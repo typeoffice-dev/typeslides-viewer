@@ -1,0 +1,32 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "1.0.0-alpha.0"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT"
+repository = "https://github.com/SlideGlance/slideglance-viewer"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace.dependencies]
+slideglance-session = { path = "crates/slideglance-session", version = "1.0.0-alpha.0" }
+slideglance-viewer = { path = "crates/slideglance-viewer", version = "1.0.0-alpha.0" }
+# slideglance-builder and slideglance-renderer, each pinned to one commit. Side by side under
+# one folder, that folder's .cargo/config.toml patches these to the sibling checkouts.
+slideglance-model = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "c3bb1e8090a334468926f34f53a48935ce2e4e1e" }
+slideglance-doc = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "c3bb1e8090a334468926f34f53a48935ce2e4e1e" }
+slideglance-canvas = { git = "https://github.com/SlideGlance/slideglance-renderer", rev = "d1276bcd9d0632215cd68ee70c6477efea57e22a" }
+egui = "0.36"
+
+[profile.release]
+debug = "line-tables-only"
+
+[patch.crates-io]
+ttf-parser = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "c3bb1e8090a334468926f34f53a48935ce2e4e1e" }

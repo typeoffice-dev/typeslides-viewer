@@ -1,0 +1,31 @@
+name: ci
+
+# Runs on pull requests and on demand; Actions minutes are limited, so pushes do not trigger it.
+on:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # The sibling repositories are private; the token reads them.
+      - run: git config --global url."https://x-access-token:${{ secrets.SLIDEGLANCE_READ_TOKEN }}@github.com/SlideGlance/".insteadOf "https://github.com/SlideGlance/"
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@nextest
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo nextest run --workspace --no-tests=pass
+  wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: git config --global url."https://x-access-token:${{ secrets.SLIDEGLANCE_READ_TOKEN }}@github.com/SlideGlance/".insteadOf "https://github.com/SlideGlance/"
+      - uses: Swatinem/rust-cache@v2
+      - run: rustup target add wasm32-unknown-unknown
+      - run: cargo check --target wasm32-unknown-unknown --workspace
