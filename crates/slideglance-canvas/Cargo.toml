@@ -1,0 +1,19 @@
+[package]
+name = "slideglance-canvas"
+description = "The egui widget that draws a slide, in view mode and in edit mode, with no UI around it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+slideglance-model.workspace = true
+slideglance-text.workspace = true
+slideglance-layout.workspace = true
+slideglance-render.workspace = true
+slideglance-raster.workspace = true
+egui.workspace = true
