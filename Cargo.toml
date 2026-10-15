@@ -20,13 +20,13 @@ slideglance-session = { path = "crates/slideglance-session", version = "1.0.0-al
 slideglance-viewer = { path = "crates/slideglance-viewer", version = "1.0.0-alpha.0" }
 # slideglance-builder and slideglance-renderer, each pinned to one commit. Side by side under
 # one folder, that folder's .cargo/config.toml patches these to the sibling checkouts.
-slideglance-model = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "c3bb1e8090a334468926f34f53a48935ce2e4e1e" }
-slideglance-doc = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "c3bb1e8090a334468926f34f53a48935ce2e4e1e" }
-slideglance-canvas = { git = "https://github.com/SlideGlance/slideglance-renderer", rev = "d1276bcd9d0632215cd68ee70c6477efea57e22a" }
+slideglance-model = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "5b8d8858681bc67c193b39c7cf39da94268c34d7" }
+slideglance-doc = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "5b8d8858681bc67c193b39c7cf39da94268c34d7" }
+slideglance-canvas = { git = "https://github.com/SlideGlance/slideglance-renderer", rev = "6fac3ee106bffb38f48fdf1fb45f575033216696" }
 egui = "0.36"
 
 [profile.release]
 debug = "line-tables-only"
 
 [patch.crates-io]
-ttf-parser = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "c3bb1e8090a334468926f34f53a48935ce2e4e1e" }
+ttf-parser = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "5b8d8858681bc67c193b39c7cf39da94268c34d7" }
