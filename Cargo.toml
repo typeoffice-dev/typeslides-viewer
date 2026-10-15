@@ -21,16 +21,16 @@ slideglance-viewer = { path = "crates/slideglance-viewer", version = "1.0.0-alph
 slideglance-canvas = { path = "crates/slideglance-canvas", version = "1.0.0-alpha.0" }
 # slideglance-builder, pinned to one commit. Side by side under one folder, that folder's
 # .cargo/config.toml patches these to the sibling checkout.
-slideglance-model = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "ad412f650f595d7d3a62c4d0855827837b6e64bf" }
-slideglance-doc = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "ad412f650f595d7d3a62c4d0855827837b6e64bf" }
-slideglance-text = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "ad412f650f595d7d3a62c4d0855827837b6e64bf" }
-slideglance-layout = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "ad412f650f595d7d3a62c4d0855827837b6e64bf" }
-slideglance-render = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "ad412f650f595d7d3a62c4d0855827837b6e64bf" }
-slideglance-raster = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "ad412f650f595d7d3a62c4d0855827837b6e64bf" }
+slideglance-model = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "12f712787543c2573b51926045a9addc0aa19078" }
+slideglance-doc = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "12f712787543c2573b51926045a9addc0aa19078" }
+slideglance-text = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "12f712787543c2573b51926045a9addc0aa19078" }
+slideglance-layout = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "12f712787543c2573b51926045a9addc0aa19078" }
+slideglance-render = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "12f712787543c2573b51926045a9addc0aa19078" }
+slideglance-raster = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "12f712787543c2573b51926045a9addc0aa19078" }
 egui = "0.36"
 
 [profile.release]
 debug = "line-tables-only"
 
 [patch.crates-io]
-ttf-parser = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "ad412f650f595d7d3a62c4d0855827837b6e64bf" }
+ttf-parser = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "12f712787543c2573b51926045a9addc0aa19078" }

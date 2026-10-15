@@ -60,6 +60,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "arrayref"
+version = "0.3.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "76a2e8124351fda1ef8aaaa3bbd7ebbcb486bbcd4225aca0aa0d84bb2db8fecb"
+
+[[package]]
 name = "arrayvec"
 version = "0.7.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -70,6 +76,12 @@ name = "autocfg"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
+
+[[package]]
+name = "base64"
+version = "0.22.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
 
 [[package]]
 name = "base64"
@@ -144,6 +156,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "byteorder-lite"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8f1fe948ff07f4bd06c30984e69f5b4899c516a3ef74f34df92a2df2ab535495"
+
+[[package]]
 name = "bytes"
 version = "1.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -184,6 +202,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "codepage"
+version = "0.1.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bdff162541cd8b79de82e2edcc7eff3a8c2a6dc3d75152636028f96d93de3b26"
+dependencies = [
+ "encoding_rs",
+]
+
+[[package]]
 name = "color"
 version = "0.3.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -204,6 +231,12 @@ dependencies = [
  "static_assertions",
  "zmij",
 ]
+
+[[package]]
+name = "core_detect"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7f8f80099a98041a3d1622845c271458a2d73e688351bf3cb999266764b81d48"
 
 [[package]]
 name = "core_maths"
@@ -245,6 +278,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a31eee39dddec8330830986fcd7625edb5a24ec90ea038215273bbc3adb08ac6"
 
 [[package]]
+name = "crunchy"
+version = "0.2.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "460fbee9c2c2f33933d720630a6a0bac33ba7053db5344fac858d4b8952d77d5"
+
+[[package]]
 name = "crypto-common"
 version = "0.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -264,6 +303,12 @@ dependencies = [
  "itoa",
  "smallvec",
 ]
+
+[[package]]
+name = "data-url"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
 
 [[package]]
 name = "derive_arbitrary"
@@ -372,6 +417,38 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "edd0f118536f44f5ccd48bcb8b111bdc3de888b58c74639dfb034a357d0f206d"
 
 [[package]]
+name = "embedded-io"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9eb1aa714776b75c7e67e1da744b81a129b3ff919c8712b5e1b32252c1f07cc7"
+
+[[package]]
+name = "emf-core"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6d6d05ddbfe79b217ff1f7611586ad188bd5df3fc27a9ab131c63a78d59073f7"
+dependencies = [
+ "embedded-io 0.7.1",
+ "snafu",
+ "strum",
+ "wmf-core",
+]
+
+[[package]]
+name = "encoding_rs"
+version = "0.8.42"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8e985e0451871ad22fb8d2b6b076e2028a502a0d3950998c2c5c0a4f9b5d9679"
+dependencies = [
+ "cfg-if",
+ "core_detect",
+ "multiversion_no_op",
+ "rustversion",
+ "scopeguard",
+ "simdutf8",
+]
+
+[[package]]
 name = "epaint"
 version = "0.36.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -429,6 +506,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
+name = "fax"
+version = "0.2.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "caf1079563223d5d59d83c85886a56e586cfd5c1a26292e971a0fa266531ac5a"
+
+[[package]]
+name = "fdeflate"
+version = "0.3.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1e6853b52649d4ac5c0bd02320cddc5ba956bdb407c4b75a2c6b75bf51500f8c"
+dependencies = [
+ "simd-adler32",
+]
+
+[[package]]
 name = "fearless_simd"
 version = "0.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -447,9 +539,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6e634e2e0ebac1ee034020da1ca582e17ffe4e0f5e985823721e168928136dcb"
 dependencies = [
  "crc32fast",
- "miniz_oxide",
+ "miniz_oxide 0.9.1",
  "zlib-rs",
 ]
+
+[[package]]
+name = "float-cmp"
+version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "98de4bbd547a563b716d8dfa9aad1cb19bfab00f4fa09a6a4ed21dbcf44ce9c4"
 
 [[package]]
 name = "foldhash"
@@ -464,6 +562,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6c92d9081c7ab3bd83ef1eecdfad090f3d966e3ce74106779664114cfe1a6274"
 dependencies = [
  "bytemuck",
+]
+
+[[package]]
+name = "fontdb"
+version = "0.23.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "457e789b3d1202543297a350643cf459f836cade38934e7a4cf6a39e7cde2905"
+dependencies = [
+ "log",
+ "slotmap",
+ "tinyvec",
+ "ttf-parser",
 ]
 
 [[package]]
@@ -501,6 +611,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "gif"
+version = "0.14.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ee8cfcc411d9adbbaba82fb72661cc1bcca13e8bba98b364e62b2dba8f960159"
+dependencies = [
+ "weezl",
+]
+
+[[package]]
 name = "glifo"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -526,6 +645,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "half"
+version = "2.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6ea2d84b969582b4b1864a92dc5d27cd2b77b622a8d79306834f1be5ba20d84b"
+dependencies = [
+ "cfg-if",
+ "crunchy",
+ "zerocopy",
+]
+
+[[package]]
 name = "harfrust"
 version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -547,6 +677,12 @@ dependencies = [
  "equivalent",
  "foldhash",
 ]
+
+[[package]]
+name = "heck"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 
 [[package]]
 name = "hmac-sha1-compact"
@@ -640,6 +776,35 @@ name = "icu_segmenter_data"
 version = "2.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ae293c039020f9ec10710af98d29ce6aa2051486638b49c9a6409f3b4a9e98ad"
+
+[[package]]
+name = "image"
+version = "0.25.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "85ab80394333c02fe689eaf900ab500fbd0c2213da414687ebf995a65d5a6104"
+dependencies = [
+ "bytemuck",
+ "byteorder-lite",
+ "image-webp",
+ "moxcms",
+ "num-traits",
+]
+
+[[package]]
+name = "image-webp"
+version = "0.2.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "525e9ff3e1a4be2fbea1fdf0e98686a6d98b4d8f937e1bf7402245af1909e8c3"
+dependencies = [
+ "byteorder-lite",
+ "quick-error",
+]
+
+[[package]]
+name = "imagesize"
+version = "0.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "09e54e57b4c48b40f7aec75635392b12b3421fa26fe8b4332e63138ed278459c"
 
 [[package]]
 name = "indexmap"
@@ -745,6 +910,16 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "miniz_oxide"
+version = "0.8.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1fa76a2c86f704bdb222d66965fb3d63269ce38518b83cb0575fca855ebb6316"
+dependencies = [
+ "adler2",
+ "simd-adler32",
+]
+
+[[package]]
+name = "miniz_oxide"
 version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b63fbc4a50860e98e7b2aa7804ded1db5cbc3aff9193adaff57a6931bf7c4b4c"
@@ -752,6 +927,22 @@ dependencies = [
  "adler2",
  "simd-adler32",
 ]
+
+[[package]]
+name = "moxcms"
+version = "0.8.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bb85c154ba489f01b25c0d36ae69a87e4a1c73a72631fc6c0eb6dde34a73e44b"
+dependencies = [
+ "num-traits",
+ "pxfm",
+]
+
+[[package]]
+name = "multiversion_no_op"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
 
 [[package]]
 name = "nohash-hasher"
@@ -839,7 +1030,7 @@ checksum = "456720daa870e4f69f8d29fded1c8deea82da4780a6b8553baa160eb0cd8d864"
 dependencies = [
  "js-sys",
  "libc",
- "miniz_oxide",
+ "miniz_oxide 0.9.1",
  "postcard",
  "rustc-hash",
  "serde",
@@ -1122,7 +1313,7 @@ version = "0.146.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d286f586303c23502786e31959de18c57bfc66299d1f55b9dc2d56c3f4863f6e"
 dependencies = [
- "base64",
+ "base64 0.23.1",
  "compact_str",
  "hmac-sha1-compact",
  "indexmap",
@@ -1274,10 +1465,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "pico-args"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5be167a7af36ee22fe3115051bc51f6e6c7054c9348e28deb4f49bd6f705a315"
+
+[[package]]
 name = "pin-project-lite"
 version = "0.2.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
+
+[[package]]
+name = "png"
+version = "0.18.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "60769b8b31b2a9f263dae2776c37b1b28ae246943cf719eb6946a1db05128a61"
+dependencies = [
+ "bitflags",
+ "crc32fast",
+ "fdeflate",
+ "flate2",
+ "miniz_oxide 0.8.9",
+]
 
 [[package]]
 name = "polycool"
@@ -1334,6 +1544,18 @@ checksum = "1cf850381ae0dbb131f36e31d6090f55363d079ab3e518ad0323b9cb6a96d115"
 dependencies = [
  "bumpalo",
 ]
+
+[[package]]
+name = "pxfm"
+version = "0.1.30"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d55d956fa96f5ec02be2e13af0e20391a5aa83d6a074e3ad368959d0fab299ea"
+
+[[package]]
+name = "quick-error"
+version = "2.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a993555f31e5a609f617c12db6250dedcac1b0a85076912c436e6fc9b2c8e6a3"
 
 [[package]]
 name = "quick-xml"
@@ -1583,6 +1805,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea"
 
 [[package]]
+name = "simdutf8"
+version = "0.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
+
+[[package]]
+name = "simplecss"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7a9c6883ca9c3c7c90e888de77b7a5c849c779d25d74a1269b0218b14e8b136c"
+dependencies = [
+ "log",
+]
+
+[[package]]
 name = "siphasher"
 version = "1.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1607,7 +1844,7 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 [[package]]
 name = "slideglance-author"
 version = "1.0.0-alpha.0"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=ad412f650f595d7d3a62c4d0855827837b6e64bf#ad412f650f595d7d3a62c4d0855827837b6e64bf"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=12f712787543c2573b51926045a9addc0aa19078#12f712787543c2573b51926045a9addc0aa19078"
 dependencies = [
  "oxc",
  "slideglance-registry",
@@ -1628,12 +1865,12 @@ dependencies = [
 [[package]]
 name = "slideglance-color"
 version = "1.0.0-alpha.0"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=ad412f650f595d7d3a62c4d0855827837b6e64bf#ad412f650f595d7d3a62c4d0855827837b6e64bf"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=12f712787543c2573b51926045a9addc0aa19078#12f712787543c2573b51926045a9addc0aa19078"
 
 [[package]]
 name = "slideglance-doc"
 version = "1.0.0-alpha.0"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=ad412f650f595d7d3a62c4d0855827837b6e64bf#ad412f650f595d7d3a62c4d0855827837b6e64bf"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=12f712787543c2573b51926045a9addc0aa19078#12f712787543c2573b51926045a9addc0aa19078"
 dependencies = [
  "slideglance-author",
  "slideglance-font",
@@ -1651,7 +1888,7 @@ dependencies = [
 [[package]]
 name = "slideglance-draw"
 version = "1.0.0-alpha.0"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=ad412f650f595d7d3a62c4d0855827837b6e64bf#ad412f650f595d7d3a62c4d0855827837b6e64bf"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=12f712787543c2573b51926045a9addc0aa19078#12f712787543c2573b51926045a9addc0aa19078"
 dependencies = [
  "kurbo",
  "slideglance-color",
@@ -1659,9 +1896,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "slideglance-emf"
+version = "1.0.0-alpha.0"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=12f712787543c2573b51926045a9addc0aa19078#12f712787543c2573b51926045a9addc0aa19078"
+dependencies = [
+ "emf-core",
+]
+
+[[package]]
 name = "slideglance-font"
 version = "1.0.0-alpha.0"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=ad412f650f595d7d3a62c4d0855827837b6e64bf#ad412f650f595d7d3a62c4d0855827837b6e64bf"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=12f712787543c2573b51926045a9addc0aa19078#12f712787543c2573b51926045a9addc0aa19078"
 dependencies = [
  "rustybuzz",
  "self_cell",
@@ -1677,7 +1922,7 @@ dependencies = [
 [[package]]
 name = "slideglance-formulary"
 version = "0.2.0"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=ad412f650f595d7d3a62c4d0855827837b6e64bf#ad412f650f595d7d3a62c4d0855827837b6e64bf"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=12f712787543c2573b51926045a9addc0aa19078#12f712787543c2573b51926045a9addc0aa19078"
 dependencies = [
  "roxmltree",
  "rustybuzz",
@@ -1685,9 +1930,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "slideglance-image"
+version = "1.0.0-alpha.0"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=12f712787543c2573b51926045a9addc0aa19078#12f712787543c2573b51926045a9addc0aa19078"
+dependencies = [
+ "gif",
+ "image",
+ "png",
+ "roxmltree",
+ "slideglance-color",
+ "slideglance-draw",
+ "tiff",
+ "usvg",
+ "zune-jpeg",
+]
+
+[[package]]
 name = "slideglance-layout"
 version = "1.0.0-alpha.0"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=ad412f650f595d7d3a62c4d0855827837b6e64bf#ad412f650f595d7d3a62c4d0855827837b6e64bf"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=12f712787543c2573b51926045a9addc0aa19078#12f712787543c2573b51926045a9addc0aa19078"
 dependencies = [
  "slideglance-model",
  "slideglance-text",
@@ -1698,7 +1959,7 @@ dependencies = [
 [[package]]
 name = "slideglance-math"
 version = "1.0.0-alpha.0"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=ad412f650f595d7d3a62c4d0855827837b6e64bf#ad412f650f595d7d3a62c4d0855827837b6e64bf"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=12f712787543c2573b51926045a9addc0aa19078#12f712787543c2573b51926045a9addc0aa19078"
 dependencies = [
  "pulldown-latex",
  "quick-xml 0.41.0",
@@ -1712,8 +1973,9 @@ dependencies = [
 [[package]]
 name = "slideglance-model"
 version = "1.0.0-alpha.0"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=ad412f650f595d7d3a62c4d0855827837b6e64bf#ad412f650f595d7d3a62c4d0855827837b6e64bf"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=12f712787543c2573b51926045a9addc0aa19078#12f712787543c2573b51926045a9addc0aa19078"
 dependencies = [
+ "quick-xml 0.37.5",
  "slideglance-color",
  "slideglance-ooxml",
  "slideglance-ooxml-derive",
@@ -1723,7 +1985,7 @@ dependencies = [
 [[package]]
 name = "slideglance-ooxml"
 version = "1.0.0-alpha.0"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=ad412f650f595d7d3a62c4d0855827837b6e64bf#ad412f650f595d7d3a62c4d0855827837b6e64bf"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=12f712787543c2573b51926045a9addc0aa19078#12f712787543c2573b51926045a9addc0aa19078"
 dependencies = [
  "quick-xml 0.37.5",
 ]
@@ -1731,7 +1993,7 @@ dependencies = [
 [[package]]
 name = "slideglance-ooxml-derive"
 version = "1.0.0-alpha.0"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=ad412f650f595d7d3a62c4d0855827837b6e64bf#ad412f650f595d7d3a62c4d0855827837b6e64bf"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=12f712787543c2573b51926045a9addc0aa19078#12f712787543c2573b51926045a9addc0aa19078"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1741,7 +2003,7 @@ dependencies = [
 [[package]]
 name = "slideglance-pptx"
 version = "1.0.0-alpha.0"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=ad412f650f595d7d3a62c4d0855827837b6e64bf#ad412f650f595d7d3a62c4d0855827837b6e64bf"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=12f712787543c2573b51926045a9addc0aa19078#12f712787543c2573b51926045a9addc0aa19078"
 dependencies = [
  "quick-xml 0.37.5",
  "slideglance-color",
@@ -1754,15 +2016,23 @@ dependencies = [
 [[package]]
 name = "slideglance-raster"
 version = "1.0.0-alpha.0"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=ad412f650f595d7d3a62c4d0855827837b6e64bf#ad412f650f595d7d3a62c4d0855827837b6e64bf"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=12f712787543c2573b51926045a9addc0aa19078#12f712787543c2573b51926045a9addc0aa19078"
 dependencies = [
+ "fearless_simd",
+ "libm",
+ "png",
+ "slideglance-color",
  "slideglance-draw",
+ "slideglance-font",
+ "slideglance-image",
+ "slideglance-text",
+ "vello_cpu",
 ]
 
 [[package]]
 name = "slideglance-registry"
 version = "1.0.0-alpha.0"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=ad412f650f595d7d3a62c4d0855827837b6e64bf#ad412f650f595d7d3a62c4d0855827837b6e64bf"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=12f712787543c2573b51926045a9addc0aa19078#12f712787543c2573b51926045a9addc0aa19078"
 dependencies = [
  "quick-xml 0.37.5",
  "serde_json",
@@ -1776,12 +2046,16 @@ dependencies = [
 [[package]]
 name = "slideglance-render"
 version = "1.0.0-alpha.0"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=ad412f650f595d7d3a62c4d0855827837b6e64bf#ad412f650f595d7d3a62c4d0855827837b6e64bf"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=12f712787543c2573b51926045a9addc0aa19078#12f712787543c2573b51926045a9addc0aa19078"
 dependencies = [
  "slideglance-color",
  "slideglance-draw",
+ "slideglance-emf",
  "slideglance-font",
+ "slideglance-image",
+ "slideglance-math",
  "slideglance-model",
+ "slideglance-ooxml",
  "slideglance-text",
  "slideglance-units",
 ]
@@ -1789,7 +2063,7 @@ dependencies = [
 [[package]]
 name = "slideglance-script"
 version = "1.0.0-alpha.0"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=ad412f650f595d7d3a62c4d0855827837b6e64bf#ad412f650f595d7d3a62c4d0855827837b6e64bf"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=12f712787543c2573b51926045a9addc0aa19078#12f712787543c2573b51926045a9addc0aa19078"
 dependencies = [
  "rquickjs",
  "slideglance-registry",
@@ -1806,21 +2080,23 @@ dependencies = [
 [[package]]
 name = "slideglance-text"
 version = "1.0.0-alpha.0"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=ad412f650f595d7d3a62c4d0855827837b6e64bf#ad412f650f595d7d3a62c4d0855827837b6e64bf"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=12f712787543c2573b51926045a9addc0aa19078#12f712787543c2573b51926045a9addc0aa19078"
 dependencies = [
  "slideglance-color",
+ "slideglance-draw",
  "slideglance-font",
  "slideglance-math",
  "slideglance-model",
  "slideglance-ooxml",
  "slideglance-units",
+ "ttf-parser",
  "unicode-segmentation",
 ]
 
 [[package]]
 name = "slideglance-units"
 version = "1.0.0-alpha.0"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=ad412f650f595d7d3a62c4d0855827837b6e64bf#ad412f650f595d7d3a62c4d0855827837b6e64bf"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=12f712787543c2573b51926045a9addc0aa19078#12f712787543c2573b51926045a9addc0aa19078"
 
 [[package]]
 name = "slideglance-viewer"
@@ -1856,6 +2132,27 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e8e2fb0f499abb4d162f2bedad68f5ef91a1682b5a03596ddb67efd37768d100"
 
 [[package]]
+name = "snafu"
+version = "0.9.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e45cb604038abb7b926b679887b3226d8d0f23874b66623625a0454be425a4b7"
+dependencies = [
+ "snafu-derive",
+]
+
+[[package]]
+name = "snafu-derive"
+version = "0.9.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "287f59010008f0d7cf5e3b03196d666c1acc46c8d3e9cf34c28a1a7157601e72"
+dependencies = [
+ "heck",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "stable_deref_trait"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1872,6 +2169,46 @@ name = "str_indices"
 version = "0.4.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d08889ec5408683408db66ad89e0e1f93dff55c73a4ccc71c427d5b277ee47e6"
+
+[[package]]
+name = "strict-num"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6637bab7722d379c8b41ba849228d680cc12d0a45ba1fa2b48f2a30577a06731"
+dependencies = [
+ "float-cmp",
+]
+
+[[package]]
+name = "strum"
+version = "0.28.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9628de9b8791db39ceda2b119bbe13134770b56c138ec1d3af810d045c04f9bd"
+dependencies = [
+ "strum_macros",
+]
+
+[[package]]
+name = "strum_macros"
+version = "0.28.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ab85eea0270ee17587ed4156089e10b9e6880ee688791d45a905f5b1ca36f664"
+dependencies = [
+ "heck",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "svgtypes"
+version = "0.16.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "695b5790b3131dafa99b3bbfd25a216edb3d216dad9ca208d4657bfb8f2abc3d"
+dependencies = [
+ "kurbo",
+ "siphasher",
+]
 
 [[package]]
 name = "syn"
@@ -1950,6 +2287,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "tiff"
+version = "0.11.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b63feaf3343d35b6ca4d50483f94843803b0f51634937cc2ec519fc32232bc52"
+dependencies = [
+ "fax",
+ "flate2",
+ "half",
+ "quick-error",
+ "weezl",
+]
+
+[[package]]
+name = "tiny-skia-path"
+version = "0.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "edca365c3faccca67d06593c5980fa6c57687de727a03131735bb85f01fdeeb9"
+dependencies = [
+ "arrayref",
+ "bytemuck",
+ "strict-num",
+]
+
+[[package]]
 name = "tinystr"
 version = "0.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1969,7 +2330,7 @@ checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 [[package]]
 name = "ttf-parser"
 version = "0.25.1"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=ad412f650f595d7d3a62c4d0855827837b6e64bf#ad412f650f595d7d3a62c4d0855827837b6e64bf"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=12f712787543c2573b51926045a9addc0aa19078#12f712787543c2573b51926045a9addc0aa19078"
 dependencies = [
  "core_maths",
 ]
@@ -2044,10 +2405,44 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c6f5d3c3b1bf09027a88a6bc961fc00497d651009560b5463668dc81b0fa87a8"
 
 [[package]]
+name = "unicode-vo"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b1d386ff53b415b7fe27b50bb44679e2cc4660272694b7b6f3326d8480823a94"
+
+[[package]]
 name = "unicode-width"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b4ac048d71ede7ee76d585517add45da530660ef4390e49b098733c6e897f254"
+
+[[package]]
+name = "usvg"
+version = "0.47.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d46cf96c5f498d36b7a9693bc6a7075c0bb9303189d61b2249b0dc3d309c07de"
+dependencies = [
+ "base64 0.22.1",
+ "data-url",
+ "flate2",
+ "fontdb",
+ "imagesize",
+ "kurbo",
+ "log",
+ "pico-args",
+ "roxmltree",
+ "rustybuzz",
+ "simplecss",
+ "siphasher",
+ "strict-num",
+ "svgtypes",
+ "tiny-skia-path",
+ "ttf-parser",
+ "unicode-bidi",
+ "unicode-script",
+ "unicode-vo",
+ "xmlwriter",
+]
 
 [[package]]
 name = "utf8_iter"
@@ -2156,10 +2551,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "weezl"
+version = "0.1.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
+
+[[package]]
 name = "windows-link"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5"
+
+[[package]]
+name = "wmf-core"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "429a38e69a41b770f0469237aa13b0f3f6e04341d749df52fb0fc6c0531249b6"
+dependencies = [
+ "base64 0.23.1",
+ "codepage",
+ "embedded-io 0.7.1",
+ "encoding_rs",
+ "snafu",
+ "strum",
+ "unicode-segmentation",
+ "unicode-width",
+]
 
 [[package]]
 name = "writeable"
@@ -2177,6 +2594,12 @@ dependencies = [
  "bytes",
  "flate2",
 ]
+
+[[package]]
+name = "xmlwriter"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "yoke"
@@ -2314,4 +2737,19 @@ dependencies = [
  "crc32fast",
  "log",
  "simd-adler32",
+]
+
+[[package]]
+name = "zune-core"
+version = "0.5.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d56377fd46368984a170bc5aac5567e52ca5da874caa60bea39fcbca78fb658b"
+
+[[package]]
+name = "zune-jpeg"
+version = "0.5.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "27bc9d5b815bc103f142aa054f561d9187d191692ec7c2d1e2b4737f8dbd7296"
+dependencies = [
+ "zune-core",
 ]
