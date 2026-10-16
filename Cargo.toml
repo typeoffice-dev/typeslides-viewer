@@ -28,11 +28,7 @@ slideglance-layout = { git = "https://github.com/SlideGlance/slideglance-builder
 slideglance-render = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "cc832b8fed7c76b53652da5f5dcc51716918a0e2" }
 slideglance-raster = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "cc832b8fed7c76b53652da5f5dcc51716918a0e2" }
 slideglance-font = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "cc832b8fed7c76b53652da5f5dcc51716918a0e2" }
-slideglance-registry = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "cc832b8fed7c76b53652da5f5dcc51716918a0e2" }
-slideglance-author = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "cc832b8fed7c76b53652da5f5dcc51716918a0e2" }
-slideglance-script = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "cc832b8fed7c76b53652da5f5dcc51716918a0e2" }
 egui = "0.36"
-sha2 = "0.10"
 notify = "8"
 fs4 = "0.13"
 

@@ -5,7 +5,8 @@ mod common;
 
 use std::cell::Cell;
 
-use common::{Rng, blue_png, next_step, session};
+use common::{Rng, blue_png, deck_copy, next_step, session};
+use slideglance_model::assets::AssetError;
 use slideglance_session::{AppliedCache, Session, SourcePatch, Work};
 
 const K: usize = 30;
@@ -189,4 +190,82 @@ fn a_module_that_leaves_the_deck_is_released() {
         s.set_file(&path, None).unwrap();
         assert_eq!(s.held_modules(), 5, "the removed module is released");
     }
+}
+
+#[test]
+fn a_deck_opened_from_a_folder_holds_its_pictures_within_the_asset_budget() {
+    let root = deck_copy("asset-budget");
+    let mut s = Session::open(&root, None).unwrap();
+    // Opening attaches the folder as the source: the store can let every picture go.
+    let mut opened = s.built().unwrap().clone();
+    opened.deck.assets.release_to(0);
+    assert_eq!(opened.deck.assets.retained_bytes(), 0);
+    // A second picture, on the second slide.
+    s.set_file("img/b.png", Some(blue_png())).unwrap();
+    let two = String::from_utf8(s.files()["slides/two.tsx"].clone()).unwrap();
+    let two = two
+        .replacen(
+            "import { P, Slide,",
+            "import { P, Picture, Slide,",
+            1,
+        )
+        .replacen(
+            "    </Slide>",
+            "      <Picture key=\"b\" src=\"img/b.png\" geometry=\"rect\"\n               frame={{ x: \"20cm\", y: \"6cm\", width: \"4cm\", height: \"4cm\" }} />\n    </Slide>",
+            1,
+        );
+    s.set_file("slides/two.tsx", Some(two.into_bytes()))
+        .unwrap();
+    assert!(
+        s.problem().is_none(),
+        "{:?}",
+        s.problem().map(ToString::to_string)
+    );
+    let assets = &s.built().unwrap().deck.assets;
+    let total = assets.retained_bytes();
+    assert_eq!(assets.distinct(), 2, "two pictures");
+    // The pictures exceed the budget: one of the two is released after every build.
+    let budget = total - 1;
+    s.set_asset_budget(budget);
+    let mut held = Vec::new();
+    for i in 0..K {
+        title(
+            &mut s,
+            "slides/one.tsx",
+            if i % 2 == 0 { "A" } else { "BB" },
+        );
+        held.push(s.built().unwrap().deck.assets.retained_bytes());
+    }
+    assert!(held.iter().all(|h| *h <= budget), "{held:?}");
+    assert!(held.iter().all(|h| *h == held[0]), "{held:?}");
+
+    // A released picture is read again from the folder, and refused once the file changed.
+    let mut built = s.built().unwrap().clone();
+    let released: Vec<String> = built
+        .deck
+        .assets
+        .paths()
+        .filter(|p| built.deck.assets.get(p).is_none())
+        .map(str::to_string)
+        .collect();
+    assert_eq!(released.len(), 1, "{released:?}");
+    let path = &released[0];
+    let on_disk = std::fs::read(root.join(path)).unwrap();
+    assert_eq!(built.deck.assets.load(path).unwrap(), on_disk.as_slice());
+    built.deck.assets.release_to(0);
+    std::fs::write(root.join(path), b"not the picture").unwrap();
+    assert_eq!(
+        built.deck.assets.load(path),
+        Err(AssetError::Changed { path: path.clone() })
+    );
+}
+
+#[test]
+fn a_deck_in_memory_releases_nothing() {
+    let mut s = session();
+    let held = s.built().unwrap().deck.assets.retained_bytes();
+    assert!(held > 0);
+    s.set_asset_budget(0);
+    title(&mut s, "slides/one.tsx", "A");
+    assert_eq!(s.built().unwrap().deck.assets.retained_bytes(), held);
 }

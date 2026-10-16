@@ -98,3 +98,30 @@ fn a_change_made_from_outside_enters_the_history_and_builds() {
     assert_eq!(std::fs::read(&file).unwrap(), original);
     assert_eq!(s.built().unwrap().deck, before);
 }
+
+#[test]
+fn an_edit_to_the_deck_config_is_taken_and_builds() {
+    let root = deck_copy("deck-config");
+    let mut s = Session::open(&root, None).unwrap();
+    let config = root.join(".slideglance/config.json");
+    for (i, text) in [
+        r#"{ "imported": [] }"#,
+        r#"{ "imported": ["slides/*.tsx"] }"#,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let builds = s.work().builds;
+        std::fs::write(&config, text).unwrap();
+        assert!(take_outside_change(&mut s), "the watch reported no change");
+        assert_eq!(
+            s.files()[".slideglance/config.json"],
+            text.as_bytes(),
+            "edit {i}"
+        );
+        assert!(s.work().builds > builds, "edit {i} built the deck again");
+        assert_eq!(s.history().depth(), (i + 1, 0));
+    }
+    // The lock beside it is not a file of the deck.
+    assert!(!s.files().contains_key(".slideglance/lock"));
+}

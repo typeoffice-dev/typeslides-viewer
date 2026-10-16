@@ -7,8 +7,10 @@ use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Duration;
 
-use slideglance_doc::{Built, DocError, Files};
+use slideglance_doc::{Built, Changed, DocError, Files, Memo, Work};
 use slideglance_font::AppFonts;
+#[cfg(not(target_arch = "wasm32"))]
+use slideglance_model::assets::{ASSET_BUDGET, AssetSource};
 
 use crate::SessionError;
 use crate::cache::PartChanges;
@@ -16,7 +18,6 @@ use crate::history::{Change, Entry, History, Origin};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::lock::WriteLock;
 use crate::patch::SourcePatch;
-use crate::pipeline::{Changed, Pipeline, Work};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::watch::FolderWatch;
 
@@ -39,7 +40,7 @@ pub struct Session {
     files: Files,
     entry: String,
     fonts: Option<Arc<AppFonts>>,
-    pipeline: Pipeline,
+    memo: Memo,
     /// The last build that succeeded.
     built: Option<Built>,
     /// Why the current files do not build, when they do not.
@@ -57,11 +58,15 @@ pub struct Session {
 impl Session {
     /// A session over files held in memory, with no folder to write to; built at once.
     pub fn from_files(files: Files, entry: &str, fonts: Option<Arc<AppFonts>>) -> Self {
+        Session::with_memo(files, entry, fonts, Memo::default())
+    }
+
+    fn with_memo(files: Files, entry: &str, fonts: Option<Arc<AppFonts>>, memo: Memo) -> Self {
         let mut session = Session {
             files,
             entry: entry.to_string(),
             fonts,
-            pipeline: Pipeline::default(),
+            memo,
             built: None,
             problem: None,
             history: History::default(),
@@ -75,7 +80,9 @@ impl Session {
     }
 
     /// Opens the deck folder `root`: takes its write lock, watches it, reads its files and
-    /// builds them. Refused with the holder named when another session holds the deck.
+    /// builds them. Refused with the holder named when another session holds the deck. Each
+    /// build releases the deck's pictures and media past [`ASSET_BUDGET`] and reads them
+    /// again from the folder when they are loaded.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn open(root: &Path, fonts: Option<Arc<AppFonts>>) -> Result<Self, SessionError> {
         let lock = WriteLock::acquire(root)?;
@@ -84,7 +91,14 @@ impl Session {
             path: root.to_path_buf(),
             error,
         })?;
-        let mut session = Session::from_files(files, slideglance_doc::ENTRY, fonts);
+        let mut memo = Memo::default();
+        memo.release_assets(
+            Arc::new(FolderSource {
+                root: root.to_path_buf(),
+            }),
+            ASSET_BUDGET,
+        );
+        let mut session = Session::with_memo(files, slideglance_doc::ENTRY, fonts, memo);
         session.folder = Some(Folder {
             root: root.to_path_buf(),
             watch,
@@ -110,12 +124,31 @@ impl Session {
 
     /// The work the builds have done, counted per step.
     pub fn work(&self) -> Work {
-        self.pipeline.work()
+        self.memo.work()
     }
 
     /// The transformed modules the fast path holds.
     pub fn held_modules(&self) -> usize {
-        self.pipeline.held()
+        self.memo.held()
+    }
+
+    /// Sets the bytes of pictures and media a build of a deck opened from a folder holds
+    /// after building ([`ASSET_BUDGET`] by default), releasing what the last build holds
+    /// past it now. A session over files in memory has nothing to read them again from and
+    /// releases nothing.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn set_asset_budget(&mut self, budget: usize) {
+        let Some(folder) = &self.folder else {
+            return;
+        };
+        let source: Arc<dyn AssetSource> = Arc::new(FolderSource {
+            root: folder.root.clone(),
+        });
+        self.memo.release_assets(Arc::clone(&source), budget);
+        if let Some(built) = &mut self.built {
+            built.deck.assets.attach_source(source);
+            built.deck.assets.release_to(budget);
+        }
     }
 
     pub fn history(&self) -> &History {
@@ -301,7 +334,7 @@ impl Session {
     fn build(&mut self) {
         let changed = std::mem::replace(&mut self.changed, Changed::Files(BTreeSet::new()));
         match self
-            .pipeline
+            .memo
             .build(&self.files, &self.entry, self.fonts.as_ref(), &changed)
         {
             Ok(built) => {
@@ -315,6 +348,19 @@ impl Session {
             }
             Err(e) => self.problem = Some(e),
         }
+    }
+}
+
+/// A deck folder as the place its asset store reads a released file again.
+#[cfg(not(target_arch = "wasm32"))]
+struct FolderSource {
+    root: PathBuf,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl AssetSource for FolderSource {
+    fn read(&self, path: &str) -> Result<Vec<u8>, String> {
+        std::fs::read(disk_path(&self.root, path)).map_err(|e| e.to_string())
     }
 }
 

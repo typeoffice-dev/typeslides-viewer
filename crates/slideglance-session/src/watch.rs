@@ -1,8 +1,8 @@
 //! File watching: changes made to a deck's files from outside the session.
 //!
 //! The watch reports the deck-relative paths of the files that changed under the deck folder,
-//! leaving out what `slideglance_doc::read_folder` leaves out (hidden entries and
-//! `node_modules`). The session reads each reported file again and takes what differs from
+//! leaving out what `slideglance_doc::read_folder` leaves out (hidden entries but the deck
+//! config, and `node_modules`). The session reads each reported file again and takes what differs from
 //! the sources it holds, so its own writes, reported like any other, change nothing.
 //!
 //! Bound: the events queue between two drains; a drain empties it.
@@ -79,6 +79,10 @@ impl FolderWatch {
     }
 }
 
+/// The deck config (`policy`, `imported`): the one hidden file of a deck, kept by
+/// `slideglance_doc::read_folder` and read by the build.
+const DECK_CONFIG: &str = ".slideglance/config.json";
+
 /// The deck path of `path` under `root`, with `/` separators; `None` outside the deck's files.
 fn deck_path(root: &Path, path: &Path) -> Option<String> {
     let relative = path.strip_prefix(root).ok()?;
@@ -87,13 +91,16 @@ fn deck_path(root: &Path, path: &Path) -> Option<String> {
         let Component::Normal(name) = c else {
             return None;
         };
-        let name = name.to_string_lossy();
-        if name.starts_with('.') || name == "node_modules" {
-            return None;
-        }
-        parts.push(name.into_owned());
+        parts.push(name.to_string_lossy().into_owned());
     }
-    (!parts.is_empty()).then(|| parts.join("/"))
+    let joined = parts.join("/");
+    if joined == DECK_CONFIG {
+        return Some(joined);
+    }
+    let outside = parts
+        .iter()
+        .any(|name| name.starts_with('.') || name == "node_modules");
+    (!parts.is_empty() && !outside).then_some(joined)
 }
 
 #[cfg(test)]
@@ -108,6 +115,15 @@ mod tests {
             Some("slides/a.tsx")
         );
         assert_eq!(deck_path(root, Path::new("/d/.slideglance/lock")), None);
+        assert_eq!(
+            deck_path(root, Path::new("/d/.slideglance/config.json")).as_deref(),
+            Some(DECK_CONFIG)
+        );
+        assert_eq!(
+            deck_path(root, Path::new("/d/.slideglance/deck.d.ts")),
+            None
+        );
+        assert_eq!(deck_path(root, Path::new("/d/slides/.config.json")), None);
         assert_eq!(deck_path(root, Path::new("/d/node_modules/x.js")), None);
         assert_eq!(deck_path(root, Path::new("/e/a.tsx")), None);
         assert_eq!(deck_path(root, Path::new("/d")), None);

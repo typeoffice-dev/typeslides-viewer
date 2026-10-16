@@ -2278,13 +2278,9 @@ version = "1.0.0-alpha.0"
 dependencies = [
  "fs4",
  "notify",
- "sha2",
- "slideglance-author",
  "slideglance-doc",
  "slideglance-font",
  "slideglance-model",
- "slideglance-registry",
- "slideglance-script",
 ]
 
 [[package]]

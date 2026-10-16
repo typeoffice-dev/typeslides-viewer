@@ -1,5 +1,6 @@
-//! The fast path equals the full path: after every step of a generated sequence of edits, the
-//! session's build is the build `slideglance_doc::build` makes from the same files.
+//! The fast path (`slideglance_doc::Memo`) equals the full path: after every step of a generated
+//! sequence of edits, the session's build is the build `slideglance_doc::build` makes from the
+//! same files.
 
 mod common;
 
@@ -7,13 +8,10 @@ use common::{Rng, Step, next_step, session};
 use slideglance_doc::{Built, ENTRY};
 use slideglance_session::Session;
 
-/// `Built` has no `PartialEq`; its two halves have.
+/// Two builds are the same deck, layout and diagnostics. The test deck holds no SmartArt, so
+/// no `NaN` makes a deck unequal to itself.
 fn same(a: Option<&Built>, b: Option<&Built>) -> bool {
-    match (a, b) {
-        (Some(a), Some(b)) => a.deck == b.deck && a.layout == b.layout,
-        (None, None) => true,
-        _ => false,
-    }
+    a == b
 }
 
 /// Whether the session's state is what the full path builds from its files; the step and the

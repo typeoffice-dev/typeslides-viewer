@@ -5,9 +5,11 @@
 //! A [`Session`] holds a deck's files and the last build made from them. Every change goes
 //! through it as source patches ([`SourcePatch`]) that change only the range they touch, enters
 //! one history that undo and redo walk ([`History`]), and builds the deck again through the
-//! fast path, which is the full build run incrementally ([`Work`] counts what it does). A deck
-//! opened from a folder holds the folder's write lock, so a second writer is refused with the
-//! holder named, and watches the folder, so a change made from outside enters the same history.
+//! fast path, `slideglance_doc::Memo`, which is the full build run incrementally ([`Work`]
+//! counts what it does). A deck opened from a folder holds the folder's write lock, so a second
+//! writer is refused with the holder named, watches the folder, so a change made from outside
+//! enters the same history, and lets its builds release pictures and media past a budget
+//! ([`Session::set_asset_budget`]), reading them again from the folder when they are loaded.
 //! The [`AppliedCache`] keeps values computed from applied values per node of the slides in use.
 
 mod cache;
@@ -15,7 +17,6 @@ mod history;
 #[cfg(not(target_arch = "wasm32"))]
 mod lock;
 mod patch;
-mod pipeline;
 mod session;
 #[cfg(not(target_arch = "wasm32"))]
 mod watch;
@@ -29,8 +30,8 @@ pub use history::{Change, Entry, HISTORY_LIMIT, History, Origin};
 #[cfg(not(target_arch = "wasm32"))]
 pub use lock::{Holder, LOCK_FILE};
 pub use patch::{PatchError, SourcePatch};
-pub use pipeline::{Changed, Pipeline, Work};
 pub use session::Session;
+pub use slideglance_doc::{Changed, Work};
 
 /// Why a session could not open a deck or take a change.
 #[derive(Debug)]
