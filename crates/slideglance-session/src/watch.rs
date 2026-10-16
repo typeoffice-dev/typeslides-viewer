@@ -79,9 +79,9 @@ impl FolderWatch {
     }
 }
 
-/// The deck config (`policy`, `imported`): the one hidden file of a deck, kept by
-/// `slideglance_doc::read_folder` and read by the build.
-const DECK_CONFIG: &str = ".slideglance/config.json";
+/// The deck config: the one hidden file of a deck, kept by `slideglance_doc::read_folder` and
+/// read by the build.
+const DECK_CONFIG: &str = slideglance_doc::CONFIG;
 
 /// The deck path of `path` under `root`, with `/` separators; `None` outside the deck's files.
 fn deck_path(root: &Path, path: &Path) -> Option<String> {
