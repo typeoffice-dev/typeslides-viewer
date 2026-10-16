@@ -7,8 +7,9 @@
 //!
 //! - each module's transformed code, keyed by its path and the SHA-256 of its source, so only
 //!   a changed module is transformed again;
-//! - the evaluated tree and the build made from it, so a change that evaluates to the same
-//!   tree (a comment, formatting) and touches no other file builds nothing. The registry and
+//! - the evaluated tree with its evaluation's diagnostics, and the build made from it, so a
+//!   change that evaluates to the same tree (a comment, formatting) and touches no other file
+//!   builds nothing. The registry and
 //!   the layout also read the files that are not modules (pictures, fonts, preserved parts),
 //!   so a change to one of those always builds.
 //!
@@ -22,10 +23,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use sha2::{Digest, Sha256};
-use slideglance_author::AuthorError;
-use slideglance_doc::{Built, DocError, Files, LayoutFailure};
+use slideglance_doc::{Built, Code, Diagnostic, DocError, Evaluated, Files, LayoutFailure};
 use slideglance_font::AppFonts;
-use slideglance_registry::{Finding, Node, Registry};
+use slideglance_registry::{Registry, Source};
 
 /// Whether a path is a source the deck's modules are made from: the rule of
 /// `slideglance_doc::evaluate`.
@@ -61,8 +61,8 @@ pub struct Work {
 pub struct Pipeline {
     /// Each module's source hash and transformed code, by path.
     transformed: BTreeMap<String, ([u8; 32], String)>,
-    /// The tree the last build evaluated, and what it built.
-    last: Option<(Node, Result<Built, Failure>)>,
+    /// What the last build evaluated, and what it built.
+    last: Option<(Evaluated, Result<Built, Failure>)>,
     work: Work,
 }
 
@@ -86,15 +86,27 @@ impl Pipeline {
         }
         let modules = modules?;
         self.work.evaluations += 1;
-        let tree = slideglance_script::evaluate(modules, entry).map_err(DocError::Script)?;
+        let evaluated = slideglance_script::evaluate(modules, entry).map_err(DocError::Script)?;
         if let Some((last, built)) = &self.last
-            && *last == tree
+            && *last == evaluated
         {
             return built.clone().map_err(Failure::into_error);
         }
         self.work.builds += 1;
-        let built = match slideglance_registry::build_deck(&Registry::new(), &tree, files) {
-            Err(findings) => Err(Failure::Model(findings)),
+        // The evaluation's diagnostics and the build's are reported together, as
+        // `slideglance_doc::build` reports them.
+        let built = match slideglance_registry::build_deck(&Registry::new(), &evaluated.root, files)
+        {
+            Ok(b) if !evaluated.diagnostics.is_empty() => {
+                let mut all = evaluated.diagnostics.clone();
+                all.extend(b.diagnostics);
+                Err(Failure::Model(all))
+            }
+            Err(found) => {
+                let mut all = evaluated.diagnostics.clone();
+                all.extend(found);
+                Err(Failure::Model(all))
+            }
             Ok(b) => match slideglance_doc::lay_out(b, files, fonts) {
                 Ok(built) => Ok(built),
                 Err(DocError::Layout(failure)) => Err(Failure::Layout(failure)),
@@ -103,7 +115,7 @@ impl Pipeline {
             },
         };
         let out = built.clone().map_err(Failure::into_error);
-        self.last = Some((tree, built));
+        self.last = Some((evaluated, built));
         out
     }
 
@@ -115,10 +127,15 @@ impl Pipeline {
         let mut errors = Vec::new();
         for (path, bytes) in files.iter().filter(|(p, _)| is_module(p)) {
             let Ok(text) = std::str::from_utf8(bytes) else {
-                errors.push(AuthorError {
-                    file: path.clone(),
-                    messages: vec!["the source is not UTF-8".into()],
-                });
+                errors.push(
+                    Diagnostic::new(Code::Syntax, "the source is not UTF-8").at(Some(Source {
+                        file: path.clone(),
+                        line: 1,
+                        column: 1,
+                        end_line: 1,
+                        end_column: 1,
+                    })),
+                );
                 continue;
             };
             let hash: [u8; 32] = Sha256::digest(bytes).into();
@@ -134,7 +151,7 @@ impl Pipeline {
                     self.transformed.insert(path.clone(), (hash, js.clone()));
                     modules.insert(path.clone(), js);
                 }
-                Err(e) => errors.push(e),
+                Err(e) => errors.extend(e),
             }
         }
         if errors.is_empty() {
@@ -158,7 +175,7 @@ impl Pipeline {
 /// Why a kept tree did not build: the steps after evaluation fail only these ways.
 #[derive(Debug, Clone)]
 enum Failure {
-    Model(Vec<Finding>),
+    Model(Vec<Diagnostic>),
     Layout(LayoutFailure),
 }
 
