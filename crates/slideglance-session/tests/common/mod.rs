@@ -1,0 +1,187 @@
+//! The test deck and a generated sequence of edits to it.
+
+#![allow(dead_code)]
+
+use std::ops::Range;
+use std::path::{Path, PathBuf};
+
+use slideglance_doc::{ENTRY, Files};
+use slideglance_session::{Session, SourcePatch};
+
+pub fn deck_folder() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/deck")
+}
+
+pub fn deck_files() -> Files {
+    slideglance_doc::read_folder(&deck_folder()).unwrap()
+}
+
+pub fn blue_png() -> Vec<u8> {
+    std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/blue.png")).unwrap()
+}
+
+/// A copy of the test deck in a folder of its own under the test's temporary directory.
+pub fn deck_copy(name: &str) -> PathBuf {
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    if root.exists() {
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+    for (path, bytes) in deck_files() {
+        let file = root.join(&path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, bytes).unwrap();
+    }
+    root
+}
+
+/// One step of a generated sequence.
+#[derive(Clone)]
+pub enum Step {
+    Patch(SourcePatch),
+    File(String, Option<Vec<u8>>),
+    Undo,
+    Redo,
+}
+
+impl std::fmt::Debug for Step {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Step::Patch(p) => write!(f, "{}[{:?}] = {:?}", p.file, p.range, p.text),
+            Step::File(path, bytes) => {
+                write!(f, "{path} = {:?} bytes", bytes.as_ref().map(Vec::len))
+            }
+            Step::Undo => f.write_str("undo"),
+            Step::Redo => f.write_str("redo"),
+        }
+    }
+}
+
+impl Step {
+    pub fn run(&self, session: &mut Session) {
+        match self {
+            Step::Patch(p) => session.edit(std::slice::from_ref(p)).unwrap(),
+            Step::File(path, bytes) => session.set_file(path, bytes.clone()).unwrap(),
+            Step::Undo => {
+                session.undo().unwrap();
+            }
+            Step::Redo => {
+                session.redo().unwrap();
+            }
+        }
+    }
+}
+
+/// A seeded xorshift generator: the same seed gives the same sequence on every platform.
+pub struct Rng(u64);
+
+impl Rng {
+    pub fn new(seed: u64) -> Self {
+        Rng(seed.max(1))
+    }
+
+    pub fn below(&mut self, n: usize) -> usize {
+        let mut x = self.0;
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        self.0 = x;
+        (x % n as u64) as usize
+    }
+
+    pub fn pick<'a, T>(&mut self, items: &'a [T]) -> &'a T {
+        &items[self.below(items.len())]
+    }
+}
+
+const WORDS: &[&str] = &[
+    "매출",
+    "Revenue",
+    "売上",
+    "营收",
+    "營收",
+    "growth 12%",
+    "",
+    "국내",
+];
+
+/// The byte range between `open` and the next `close`, after the first `after` in `text`.
+fn between(text: &str, after: &str, open: &str, close: &str) -> Range<usize> {
+    let from = text
+        .find(after)
+        .unwrap_or_else(|| panic!("{after:?} in {text}"));
+    let start = from + text[from..].find(open).unwrap() + open.len();
+    let end = start + text[start..].find(close).unwrap();
+    start..end
+}
+
+fn patch(files: &Files, file: &str, range: Range<usize>, text: String) -> Step {
+    assert!(std::str::from_utf8(&files[file]).is_ok());
+    Step::Patch(SourcePatch {
+        file: file.into(),
+        range,
+        text,
+    })
+}
+
+/// The next step of a sequence over `files`. With `history`, undo and redo steps come too.
+pub fn next_step(files: &Files, rng: &mut Rng, history: bool) -> Step {
+    let text = |f: &str| std::str::from_utf8(&files[f]).unwrap().to_string();
+    let kinds = if history { 9 } else { 7 };
+    match rng.below(kinds) {
+        0 => {
+            let one = text("slides/one.tsx");
+            let r = between(&one, "<Slide", "<Title>", "</Title>");
+            patch(files, "slides/one.tsx", r, rng.pick(WORDS).to_string())
+        }
+        1 => {
+            let one = text("slides/one.tsx");
+            let r = between(&one, "key=\"note\"", "<P>", "</P>");
+            patch(files, "slides/one.tsx", r, rng.pick(WORDS).to_string())
+        }
+        2 => {
+            let two = text("slides/two.tsx");
+            let r = between(&two, "key=\"box\"", "x: \"", "cm\"");
+            let x = ["1", "2.5", "3", "7.25", "12"];
+            patch(files, "slides/two.tsx", r, rng.pick(&x).to_string())
+        }
+        3 => {
+            // A comment: the evaluated tree stays the same.
+            let two = text("slides/two.tsx");
+            let r = between(&two, "<Title>", "{/* ", " */}");
+            patch(
+                files,
+                "slides/two.tsx",
+                r,
+                format!("note {}", rng.below(100)),
+            )
+        }
+        4 => {
+            // The master's theme: every slide inherits it.
+            let theme = text("theme.ts");
+            let r = between(&theme, "accent1", "rgb(\"", "\")");
+            let hex = ["1F4E79", "C00000", "00B050", "7030A0"];
+            patch(files, "theme.ts", r, rng.pick(&hex).to_string())
+        }
+        5 => {
+            // A picture: not a module, read by the build itself.
+            let bytes = if rng.below(2) == 0 {
+                blue_png()
+            } else {
+                deck_files()["img/a.png"].clone()
+            };
+            Step::File("img/a.png".into(), Some(bytes))
+        }
+        6 => {
+            let two = text("slides/two.tsx");
+            let r = between(&two, "const items", "[\"", "\"");
+            patch(files, "slides/two.tsx", r, rng.pick(WORDS).to_string())
+        }
+        7 => Step::Undo,
+        _ => Step::Redo,
+    }
+}
+
+/// A fresh session over the test deck, in memory.
+pub fn session() -> Session {
+    Session::from_files(deck_files(), ENTRY, None)
+}

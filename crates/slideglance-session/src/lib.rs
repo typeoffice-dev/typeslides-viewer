@@ -1,3 +1,84 @@
 //! The deck's single owner: its sources, the model they evaluate to, the identifiers that come
 //! from provenance, the write lock and the file watch. Viewers and editors read and write the deck
 //! through it and keep no copy of their own.
+//!
+//! A [`Session`] holds a deck's files and the last build made from them. Every change goes
+//! through it as source patches ([`SourcePatch`]) that change only the range they touch, enters
+//! one history that undo and redo walk ([`History`]), and builds the deck again through the
+//! fast path, which is the full build run incrementally ([`Work`] counts what it does). A deck
+//! opened from a folder holds the folder's write lock, so a second writer is refused with the
+//! holder named, and watches the folder, so a change made from outside enters the same history.
+//! The [`AppliedCache`] keeps values computed from applied values per node of the slides in use.
+
+mod cache;
+mod history;
+#[cfg(not(target_arch = "wasm32"))]
+mod lock;
+mod patch;
+mod pipeline;
+mod session;
+#[cfg(not(target_arch = "wasm32"))]
+mod watch;
+
+use std::fmt;
+#[cfg(not(target_arch = "wasm32"))]
+use std::path::PathBuf;
+
+pub use cache::{AppliedCache, NodePath, PartChanges};
+pub use history::{Change, Entry, HISTORY_LIMIT, History, Origin};
+#[cfg(not(target_arch = "wasm32"))]
+pub use lock::{Holder, LOCK_FILE};
+pub use patch::{PatchError, SourcePatch};
+pub use pipeline::{Changed, Pipeline, Work};
+pub use session::Session;
+
+/// Why a session could not open a deck or take a change.
+#[derive(Debug)]
+pub enum SessionError {
+    /// Another session holds the deck's write lock: the holder its lock file names, or `None`
+    /// when it has not written its name yet.
+    #[cfg(not(target_arch = "wasm32"))]
+    Locked { holder: Option<Holder> },
+    /// A file of the deck could not be read or written.
+    #[cfg(not(target_arch = "wasm32"))]
+    Io {
+        path: PathBuf,
+        error: std::io::Error,
+    },
+    /// The deck folder could not be watched.
+    #[cfg(not(target_arch = "wasm32"))]
+    Watch(notify::Error),
+    /// A change did not apply to the files.
+    Patch(PatchError),
+    /// A deck path that leaves the deck folder or names no file.
+    BadPath(String),
+}
+
+impl fmt::Display for SessionError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            #[cfg(not(target_arch = "wasm32"))]
+            SessionError::Locked { holder: Some(h) } => {
+                write!(f, "the deck is open for writing in {h}")
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            SessionError::Locked { holder: None } => {
+                f.write_str("the deck is open for writing in another session")
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            SessionError::Io { path, error } => write!(f, "{}: {error}", path.display()),
+            #[cfg(not(target_arch = "wasm32"))]
+            SessionError::Watch(e) => write!(f, "the deck folder cannot be watched: {e}"),
+            SessionError::Patch(e) => write!(f, "{e}"),
+            SessionError::BadPath(p) => write!(f, "{p:?} is not a path of a file in the deck"),
+        }
+    }
+}
+
+impl std::error::Error for SessionError {}
+
+impl From<PatchError> for SessionError {
+    fn from(e: PatchError) -> Self {
+        SessionError::Patch(e)
+    }
+}

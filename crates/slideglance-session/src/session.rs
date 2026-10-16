@@ -1,0 +1,326 @@
+//! The session: the one owner of an open deck's sources and the build made from them.
+
+use std::collections::BTreeSet;
+#[cfg(not(target_arch = "wasm32"))]
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+#[cfg(not(target_arch = "wasm32"))]
+use std::time::Duration;
+
+use slideglance_doc::{Built, DocError, Files};
+use slideglance_font::AppFonts;
+
+use crate::SessionError;
+use crate::cache::PartChanges;
+use crate::history::{Change, Entry, History, Origin};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::lock::WriteLock;
+use crate::patch::SourcePatch;
+use crate::pipeline::{Changed, Pipeline, Work};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::watch::FolderWatch;
+
+/// A deck folder a session writes to.
+#[cfg(not(target_arch = "wasm32"))]
+struct Folder {
+    root: PathBuf,
+    watch: FolderWatch,
+    // Held for as long as the session; dropping it releases the deck.
+    _lock: WriteLock,
+}
+
+/// An open deck: its files, the last build, the history of changes, and for a deck opened
+/// from a folder, the write lock and the watch on it.
+///
+/// Every change goes through the session: an edit applies its source patches, writes the
+/// files it changed when the deck has a folder, records how to undo it and builds the deck
+/// again through the fast path.
+pub struct Session {
+    files: Files,
+    entry: String,
+    fonts: Option<Arc<AppFonts>>,
+    pipeline: Pipeline,
+    /// The last build that succeeded.
+    built: Option<Built>,
+    /// Why the current files do not build, when they do not.
+    problem: Option<DocError>,
+    history: History,
+    /// The files changed since the last build.
+    changed: Changed,
+    /// The slides whose applied values the builds since the last [`Session::take_changes`]
+    /// changed.
+    part_changes: PartChanges,
+    #[cfg(not(target_arch = "wasm32"))]
+    folder: Option<Folder>,
+}
+
+impl Session {
+    /// A session over files held in memory, with no folder to write to; built at once.
+    pub fn from_files(files: Files, entry: &str, fonts: Option<Arc<AppFonts>>) -> Self {
+        let mut session = Session {
+            files,
+            entry: entry.to_string(),
+            fonts,
+            pipeline: Pipeline::default(),
+            built: None,
+            problem: None,
+            history: History::default(),
+            changed: Changed::All,
+            part_changes: PartChanges::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            folder: None,
+        };
+        session.build();
+        session
+    }
+
+    /// Opens the deck folder `root`: takes its write lock, watches it, reads its files and
+    /// builds them. Refused with the holder named when another session holds the deck.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn open(root: &Path, fonts: Option<Arc<AppFonts>>) -> Result<Self, SessionError> {
+        let lock = WriteLock::acquire(root)?;
+        let watch = FolderWatch::new(root)?;
+        let files = slideglance_doc::read_folder(root).map_err(|error| SessionError::Io {
+            path: root.to_path_buf(),
+            error,
+        })?;
+        let mut session = Session::from_files(files, slideglance_doc::ENTRY, fonts);
+        session.folder = Some(Folder {
+            root: root.to_path_buf(),
+            watch,
+            _lock: lock,
+        });
+        Ok(session)
+    }
+
+    /// The deck's files, by deck path.
+    pub fn files(&self) -> &Files {
+        &self.files
+    }
+
+    /// The last build that succeeded.
+    pub fn built(&self) -> Option<&Built> {
+        self.built.as_ref()
+    }
+
+    /// Why the current files do not build; `None` when the last build is theirs.
+    pub fn problem(&self) -> Option<&DocError> {
+        self.problem.as_ref()
+    }
+
+    /// The work the builds have done, counted per step.
+    pub fn work(&self) -> Work {
+        self.pipeline.work()
+    }
+
+    /// The transformed modules the fast path holds.
+    pub fn held_modules(&self) -> usize {
+        self.pipeline.held()
+    }
+
+    pub fn history(&self) -> &History {
+        &self.history
+    }
+
+    /// Sets the bytes of change text the history may hold ([`HISTORY_LIMIT`] by default).
+    ///
+    /// [`HISTORY_LIMIT`]: crate::HISTORY_LIMIT
+    pub fn set_history_limit(&mut self, limit: usize) {
+        self.history.set_limit(limit);
+    }
+
+    /// The slides whose applied values changed since the last call, for an
+    /// [`AppliedCache`](crate::AppliedCache) to drop.
+    pub fn take_changes(&mut self) -> PartChanges {
+        std::mem::take(&mut self.part_changes)
+    }
+
+    /// Applies source patches as one step of the history and builds again.
+    pub fn edit(&mut self, patches: &[SourcePatch]) -> Result<(), SessionError> {
+        let changes = patches.iter().cloned().map(Change::Patch).collect();
+        self.change(changes, Origin::Edit)
+    }
+
+    /// Sets a file's bytes, or removes it (`None`), as one step of the history; a text file is
+    /// recorded as the smallest patch between its old and new text.
+    pub fn set_file(&mut self, path: &str, bytes: Option<Vec<u8>>) -> Result<(), SessionError> {
+        let inside = path
+            .split('/')
+            .all(|part| !part.is_empty() && part != "." && part != "..")
+            && !path.contains('\\');
+        if !inside {
+            return Err(SessionError::BadPath(path.to_string()));
+        }
+        let old = self.files.get(path).map(Vec::as_slice);
+        match Change::between(path, old, bytes.as_deref()) {
+            Some(change) => self.change(vec![change], Origin::Edit),
+            None => Ok(()),
+        }
+    }
+
+    /// Undoes the latest step. `Ok(false)` when there is none.
+    pub fn undo(&mut self) -> Result<bool, SessionError> {
+        let Some(touched) = self.history.undo(&mut self.files)? else {
+            return Ok(false);
+        };
+        self.after_change(touched)?;
+        Ok(true)
+    }
+
+    /// Redoes the latest undone step. `Ok(false)` when there is none.
+    pub fn redo(&mut self) -> Result<bool, SessionError> {
+        let Some(touched) = self.history.redo(&mut self.files)? else {
+            return Ok(false);
+        };
+        self.after_change(touched)?;
+        Ok(true)
+    }
+
+    /// Takes changes made to the deck folder from outside: reads each of `paths` again and
+    /// records what differs from the files held as one step of the history. Returns whether
+    /// anything differed.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn sync(&mut self, paths: &BTreeSet<String>) -> Result<bool, SessionError> {
+        let Some(folder) = &self.folder else {
+            return Ok(false);
+        };
+        let mut changes = Vec::new();
+        for path in paths {
+            let file = disk_path(&folder.root, path);
+            let now = match std::fs::read(&file) {
+                Ok(bytes) => Some(bytes),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+                // A folder: its files are reported by their own paths.
+                Err(_) if file.is_dir() => continue,
+                Err(error) => return Err(SessionError::Io { path: file, error }),
+            };
+            let held = self.files.get(path).map(Vec::as_slice);
+            changes.extend(Change::between(path, held, now.as_deref()));
+        }
+        if changes.is_empty() {
+            return Ok(false);
+        }
+        let touched = changes.iter().map(|c| c.file().to_string()).collect();
+        let back = Entry {
+            origin: Origin::External,
+            changes,
+        }
+        .apply(&mut self.files)?;
+        self.history.record(back);
+        self.mark(touched);
+        self.build();
+        Ok(true)
+    }
+
+    /// Takes the changes the watch reported since the last call, without waiting.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn poll(&mut self) -> Result<bool, SessionError> {
+        let paths = match &self.folder {
+            Some(folder) => folder.watch.drain()?,
+            None => return Ok(false),
+        };
+        self.sync(&paths)
+    }
+
+    /// Takes the changes the watch reports, waiting up to `timeout` for the first.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn wait_for_changes(&mut self, timeout: Duration) -> Result<bool, SessionError> {
+        let paths = match &self.folder {
+            Some(folder) => folder.watch.wait(timeout)?,
+            None => return Ok(false),
+        };
+        self.sync(&paths)
+    }
+
+    /// Applies `changes` as one step of the history, writes them and builds again. When a
+    /// change does not apply, the files are left as they were.
+    fn change(&mut self, changes: Vec<Change>, origin: Origin) -> Result<(), SessionError> {
+        let entry = Entry { origin, changes };
+        let back = entry.apply(&mut self.files)?;
+        let touched = entry.files();
+        if let Err(e) = self.write(&touched) {
+            // Put the files held back; a file already written differs from them on disk
+            // now, which the watch reports and the session takes as an outside change.
+            back.apply(&mut self.files)?;
+            return Err(e);
+        }
+        self.history.record(back);
+        self.mark(touched);
+        self.build();
+        Ok(())
+    }
+
+    /// Writes the files an undo or redo changed and builds again.
+    fn after_change(&mut self, touched: BTreeSet<String>) -> Result<(), SessionError> {
+        let written = self.write(&touched);
+        self.mark(touched);
+        self.build();
+        written
+    }
+
+    /// Writes `paths` from the files held into the deck folder, if the deck has one.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn write(&self, paths: &BTreeSet<String>) -> Result<(), SessionError> {
+        let Some(folder) = &self.folder else {
+            return Ok(());
+        };
+        for path in paths {
+            let file = disk_path(&folder.root, path);
+            let io = |error| SessionError::Io {
+                path: file.clone(),
+                error,
+            };
+            match self.files.get(path) {
+                Some(bytes) => {
+                    if let Some(dir) = file.parent() {
+                        std::fs::create_dir_all(dir).map_err(io)?;
+                    }
+                    std::fs::write(&file, bytes).map_err(io)?;
+                }
+                None => match std::fs::remove_file(&file) {
+                    Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(io(e)),
+                    _ => {}
+                },
+            }
+        }
+        Ok(())
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn write(&self, _paths: &BTreeSet<String>) -> Result<(), SessionError> {
+        Ok(())
+    }
+
+    fn mark(&mut self, touched: BTreeSet<String>) {
+        if let Changed::Files(paths) = &mut self.changed {
+            paths.extend(touched);
+        }
+    }
+
+    /// Builds the files through the fast path.
+    fn build(&mut self) {
+        let changed = std::mem::replace(&mut self.changed, Changed::Files(BTreeSet::new()));
+        match self
+            .pipeline
+            .build(&self.files, &self.entry, self.fonts.as_ref(), &changed)
+        {
+            Ok(built) => {
+                let changes = match &self.built {
+                    Some(old) => PartChanges::between(&old.deck, &built.deck),
+                    None => PartChanges::everything(),
+                };
+                self.part_changes.merge(changes);
+                self.built = Some(built);
+                self.problem = None;
+            }
+            Err(e) => self.problem = Some(e),
+        }
+    }
+}
+
+/// The file at deck path `path` under `root`.
+#[cfg(not(target_arch = "wasm32"))]
+fn disk_path(root: &Path, path: &str) -> PathBuf {
+    path.split('/')
+        .fold(root.to_path_buf(), |p, part| p.join(part))
+}

@@ -1,0 +1,100 @@
+//! A deck opened from a folder: one writer per deck with the holder named, edits written to
+//! the files, and changes made from outside taken through the file watch into the same history.
+
+mod common;
+
+use std::time::{Duration, Instant};
+
+use common::deck_copy;
+use slideglance_session::{Session, SessionError, SourcePatch};
+
+/// Waits until the watch has reported a change the session took, for up to ten seconds.
+fn take_outside_change(s: &mut Session) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline {
+        if s.wait_for_changes(Duration::from_millis(500)).unwrap() {
+            return true;
+        }
+    }
+    false
+}
+
+#[test]
+fn a_second_writer_is_refused_with_the_holder_named() {
+    let root = deck_copy("second-writer");
+    let first = Session::open(&root, None).unwrap();
+    match Session::open(&root, None) {
+        Err(SessionError::Locked { holder: Some(h) }) => {
+            assert_eq!(h.pid, std::process::id());
+            assert!(!h.program.is_empty());
+            let message = SessionError::Locked { holder: Some(h) }.to_string();
+            assert!(
+                message.contains(&std::process::id().to_string()),
+                "{message}"
+            );
+        }
+        Err(e) => panic!("refused for another reason: {e}"),
+        Ok(_) => panic!("a second session opened the deck for writing"),
+    }
+    drop(first);
+    let again = Session::open(&root, None).unwrap();
+    assert!(again.problem().is_none());
+    assert!(
+        !again.files().keys().any(|k| k.starts_with('.')),
+        "the lock file is not a file of the deck"
+    );
+}
+
+#[test]
+fn an_edit_is_written_to_the_file_and_undo_writes_it_back() {
+    let root = deck_copy("edit-written");
+    let mut s = Session::open(&root, None).unwrap();
+    let file = root.join("slides/one.tsx");
+    let original = std::fs::read(&file).unwrap();
+    let source = std::str::from_utf8(&original).unwrap();
+    let at = source.find("분기 보고").unwrap();
+    s.edit(&[SourcePatch {
+        file: "slides/one.tsx".into(),
+        range: at..at + "분기 보고".len(),
+        text: "연간 보고".into(),
+    }])
+    .unwrap();
+    let written = std::fs::read(&file).unwrap();
+    assert!(std::str::from_utf8(&written).unwrap().contains("연간 보고"));
+    // The watch reports the session's own write; it differs from nothing held.
+    s.wait_for_changes(Duration::from_secs(2)).unwrap();
+    assert_eq!(
+        s.history().depth(),
+        (1, 0),
+        "its own write is not an outside change"
+    );
+
+    s.undo().unwrap();
+    assert_eq!(std::fs::read(&file).unwrap(), original);
+    s.redo().unwrap();
+    assert_eq!(std::fs::read(&file).unwrap(), written);
+}
+
+#[test]
+fn a_change_made_from_outside_enters_the_history_and_builds() {
+    let root = deck_copy("outside-change");
+    let mut s = Session::open(&root, None).unwrap();
+    let before = s.built().unwrap().deck.clone();
+    let file = root.join("slides/two.tsx");
+    let original = std::fs::read(&file).unwrap();
+    let changed = String::from_utf8(original.clone())
+        .unwrap()
+        .replace("지역별 현황", "Regions");
+    std::fs::write(&file, &changed).unwrap();
+
+    assert!(take_outside_change(&mut s), "the watch reported no change");
+    assert_eq!(s.files()["slides/two.tsx"], changed.as_bytes());
+    assert_ne!(s.built().unwrap().deck, before, "the change was built");
+    assert_eq!(s.history().depth(), (1, 0));
+    assert!(s.history().size() < 64, "kept as the smallest patch");
+
+    // Undo takes the outside change back like any other step, on disk as well.
+    s.undo().unwrap();
+    assert_eq!(std::fs::read(&file).unwrap(), original);
+    assert_eq!(s.built().unwrap().deck, before);
+}

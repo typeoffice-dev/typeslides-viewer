@@ -1,0 +1,178 @@
+//! The per-node applied-value cache.
+//!
+//! Applied values (`slideglance_model::resolve`) borrow from the deck, so the cache holds what
+//! its user computes from them as an owned value `V`, per node of a slide. A node's applied
+//! value depends on its own part and the parts it inherits from: its slide, the slide's layout,
+//! the layout's master with its theme, and the presentation's default text style and table
+//! styles. When a build changes any of those for a slide, every entry of that slide goes.
+//!
+//! Bound: entries are held only for the slides being shown or being laid out; a slide that
+//! leaves both is released at once.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use slideglance_model::deck::{Deck, Layout, Master};
+use slideglance_model::resolve::{ResolveError, Scope};
+
+/// A node of a slide: the indices that lead to it from the slide's shape tree.
+pub type NodePath = Vec<usize>;
+
+/// The slides whose applied values a build may have changed.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PartChanges {
+    /// Every slide: a part all of them inherit from changed.
+    pub all: bool,
+    /// These slides, by key.
+    pub slides: BTreeSet<String>,
+}
+
+impl PartChanges {
+    /// Every slide.
+    pub fn everything() -> Self {
+        PartChanges {
+            all: true,
+            slides: BTreeSet::new(),
+        }
+    }
+
+    /// The slides whose part, or a part they inherit from, differs between `old` and `new`.
+    pub fn between(old: &Deck, new: &Deck) -> Self {
+        if old.presentation != new.presentation || old.table_styles != new.table_styles {
+            return PartChanges::everything();
+        }
+        let slides = new
+            .slides
+            .iter()
+            .filter(|slide| {
+                let Some(before) = old.slides.iter().find(|s| s.key == slide.key) else {
+                    return true;
+                };
+                if before != *slide {
+                    return true;
+                }
+                let (Some((m_old, l_old)), Some((m_new, l_new))) =
+                    (inherited(old, &slide.layout), inherited(new, &slide.layout))
+                else {
+                    return true;
+                };
+                l_old != l_new || !same_master(m_old, m_new)
+            })
+            .map(|s| s.key.clone())
+            .collect();
+        PartChanges { all: false, slides }
+    }
+
+    /// Adds the slides of `other`.
+    pub fn merge(&mut self, other: PartChanges) {
+        self.all |= other.all;
+        if !self.all {
+            self.slides.extend(other.slides);
+        } else {
+            self.slides.clear();
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        !self.all && self.slides.is_empty()
+    }
+}
+
+/// The master and layout a slide naming `layout` inherits from.
+fn inherited<'d>(deck: &'d Deck, layout: &str) -> Option<(&'d Master, &'d Layout)> {
+    deck.masters
+        .iter()
+        .find_map(|m| m.layouts.iter().find(|l| l.key == layout).map(|l| (m, l)))
+}
+
+/// Whether two masters give their slides the same values: the master part and its theme.
+/// Its other layouts are not inherited by a slide.
+fn same_master(a: &Master, b: &Master) -> bool {
+    a.key == b.key && a.master == b.master && a.rels == b.rels && a.theme == b.theme
+}
+
+/// Owned values computed from applied values, per node of the slides in use.
+#[derive(Debug, Clone)]
+pub struct AppliedCache<V> {
+    entries: BTreeMap<String, BTreeMap<NodePath, V>>,
+    shown: BTreeSet<String>,
+    laid_out: BTreeSet<String>,
+}
+
+impl<V> Default for AppliedCache<V> {
+    fn default() -> Self {
+        AppliedCache {
+            entries: BTreeMap::new(),
+            shown: BTreeSet::new(),
+            laid_out: BTreeSet::new(),
+        }
+    }
+}
+
+impl<V: Clone> AppliedCache<V> {
+    /// The value of the node at `node` of the slide at `index` of `deck`: the cached one, or
+    /// `compute` run on the slide's scope. The value is kept only while the slide is shown or
+    /// being laid out.
+    pub fn get(
+        &mut self,
+        deck: &Deck,
+        index: usize,
+        node: &[usize],
+        compute: impl FnOnce(&Scope<'_>) -> V,
+    ) -> Result<V, ResolveError> {
+        let slide = deck.slides.get(index).ok_or(ResolveError::NoSlide(index))?;
+        if let Some(v) = self.entries.get(&slide.key).and_then(|e| e.get(node)) {
+            return Ok(v.clone());
+        }
+        let scope = Scope::slide(deck, index)?;
+        let value = compute(&scope);
+        if self.in_use(&slide.key) {
+            self.entries
+                .entry(slide.key.clone())
+                .or_default()
+                .insert(node.to_vec(), value.clone());
+        }
+        Ok(value)
+    }
+}
+
+impl<V> AppliedCache<V> {
+    /// Drops the entries of the slides a build changed.
+    pub fn invalidate(&mut self, changes: &PartChanges) {
+        if changes.all {
+            self.entries.clear();
+        } else {
+            self.entries.retain(|key, _| !changes.slides.contains(key));
+        }
+    }
+
+    /// Sets the slides being shown, releasing the slides in use no longer.
+    pub fn show(&mut self, slides: impl IntoIterator<Item = String>) {
+        self.shown = slides.into_iter().collect();
+        self.release();
+    }
+
+    /// Sets the slides being laid out, releasing the slides in use no longer.
+    pub fn lay_out(&mut self, slides: impl IntoIterator<Item = String>) {
+        self.laid_out = slides.into_iter().collect();
+        self.release();
+    }
+
+    /// The entries held.
+    pub fn len(&self) -> usize {
+        self.entries.values().map(BTreeMap::len).sum()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    fn in_use(&self, slide: &str) -> bool {
+        self.shown.contains(slide) || self.laid_out.contains(slide)
+    }
+
+    fn release(&mut self) {
+        let (shown, laid_out) = (&self.shown, &self.laid_out);
+        self.entries
+            .retain(|key, _| shown.contains(key) || laid_out.contains(key));
+    }
+}
