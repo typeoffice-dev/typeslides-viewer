@@ -53,7 +53,7 @@ fn the_fast_path_equals_the_full_path_on_every_edit() {
         let mut failing = 0;
         let mut rng = Rng::new(seed);
         for i in 0..STEPS {
-            let step = next_step(s.files(), &mut rng, true);
+            let step = next_step(&s.files().to_files().unwrap(), &mut rng, true);
             step.run(&mut s);
             failing += usize::from(s.problem().is_some());
             if let Err(e) = compare(&s) {
@@ -82,7 +82,7 @@ fn the_fast_path_equals_the_full_path_on_every_edit() {
 fn a_failing_edit_reports_what_the_full_path_reports_and_keeps_the_last_build() {
     let mut s = session();
     let before = s.built().cloned().unwrap();
-    let one = std::str::from_utf8(&s.files()["slides/one.tsx"]).unwrap();
+    let one = String::from_utf8(s.files().read("slides/one.tsx").unwrap().to_vec()).unwrap();
     let at = one.find("<Title>").unwrap();
     Step::Patch(slideglance_session::SourcePatch {
         file: "slides/one.tsx".into(),

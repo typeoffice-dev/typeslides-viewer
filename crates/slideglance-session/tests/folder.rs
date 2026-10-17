@@ -3,9 +3,11 @@
 
 mod common;
 
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use common::deck_copy;
+use slideglance_model::assets::AssetId;
 use slideglance_session::{Session, SessionError, SourcePatch};
 
 /// Waits until the watch has reported a change the session took, for up to ten seconds.
@@ -40,7 +42,7 @@ fn a_second_writer_is_refused_with_the_holder_named() {
     let again = Session::open(&root, None).unwrap();
     assert!(again.problem().is_none());
     assert!(
-        !again.files().keys().any(|k| k.starts_with('.')),
+        !again.files().paths().iter().any(|k| k.starts_with('.')),
         "the lock file is not a file of the deck"
     );
 }
@@ -88,7 +90,10 @@ fn a_change_made_from_outside_enters_the_history_and_builds() {
     std::fs::write(&file, &changed).unwrap();
 
     assert!(take_outside_change(&mut s), "the watch reported no change");
-    assert_eq!(s.files()["slides/two.tsx"], changed.as_bytes());
+    assert_eq!(
+        &*s.files().read("slides/two.tsx").unwrap(),
+        changed.as_bytes()
+    );
     assert_ne!(s.built().unwrap().deck, before, "the change was built");
     assert_eq!(s.history().depth(), (1, 0));
     assert!(s.history().size() < 64, "kept as the smallest patch");
@@ -115,7 +120,7 @@ fn an_edit_to_the_deck_config_is_taken_and_builds() {
         std::fs::write(&config, text).unwrap();
         assert!(take_outside_change(&mut s), "the watch reported no change");
         assert_eq!(
-            s.files()[".slideglance/config.json"],
+            &*s.files().read(".slideglance/config.json").unwrap(),
             text.as_bytes(),
             "edit {i}"
         );
@@ -124,4 +129,61 @@ fn an_edit_to_the_deck_config_is_taken_and_builds() {
     }
     // The lock beside it is not a file of the deck.
     assert!(!s.files().contains_key(".slideglance/lock"));
+}
+
+#[test]
+fn an_edit_to_the_plan_file_is_taken_and_evaluates() {
+    let root = deck_copy("deck-plan");
+    let mut s = Session::open(&root, None).unwrap();
+    let plan = root.join(".slideglance/plan.json");
+    std::fs::create_dir_all(plan.parent().unwrap()).unwrap();
+    for (i, text) in [
+        r#"{ "slides": [] }"#,
+        r#"{ "slides": [{ "key": "one", "title": "Revenue" }] }"#,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let evaluations = s.work().evaluations;
+        std::fs::write(&plan, text).unwrap();
+        assert!(take_outside_change(&mut s), "the watch reported no change");
+        assert_eq!(
+            &*s.files().read(".slideglance/plan.json").unwrap(),
+            text.as_bytes(),
+            "edit {i}"
+        );
+        // The build reads the plan through the queries; the session evaluates again.
+        assert!(
+            s.work().evaluations > evaluations,
+            "edit {i} reached the build"
+        );
+        assert_eq!(s.history().depth(), (i + 1, 0));
+    }
+}
+
+#[test]
+fn an_outside_change_to_a_released_picture_is_taken_and_clears_the_history() {
+    let root = deck_copy("released-outside");
+    let mut s = Session::open(&root, None).unwrap();
+    let one = String::from_utf8(s.files().read("slides/one.tsx").unwrap().to_vec()).unwrap();
+    let at = one.find("분기 보고").unwrap();
+    s.edit(&[SourcePatch {
+        file: "slides/one.tsx".into(),
+        range: at..at + "분기 보고".len(),
+        text: "연간 보고".into(),
+    }])
+    .unwrap();
+    s.set_asset_budget(0);
+    assert_eq!(s.history().depth(), (1, 0));
+    // The bytes the session held of the picture are gone from the folder too.
+    let blue = std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/blue.png")).unwrap();
+    std::fs::write(root.join("img/a.png"), &blue).unwrap();
+    assert!(take_outside_change(&mut s), "the watch reported no change");
+    assert_eq!(s.files().id("img/a.png"), Some(AssetId::of(&blue)));
+    assert!(s.problem().is_none());
+    assert_eq!(
+        s.history().depth(),
+        (0, 0),
+        "a step that cannot be undone ends the history"
+    );
 }

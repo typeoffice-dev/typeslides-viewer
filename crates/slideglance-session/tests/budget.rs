@@ -13,7 +13,7 @@ const K: usize = 30;
 
 /// Sets the title of the slide in `file` to `text`.
 fn title(s: &mut Session, file: &str, text: &str) {
-    let source = std::str::from_utf8(&s.files()[file]).unwrap();
+    let source = String::from_utf8(s.files().read(file).unwrap().to_vec()).unwrap();
     let start = source.find("<Title>").unwrap() + "<Title>".len();
     let end = source.find("</Title>").unwrap();
     s.edit(&[SourcePatch {
@@ -53,7 +53,7 @@ fn each_edit_does_the_work_its_change_needs() {
     );
 
     let w = s.work();
-    let two = std::str::from_utf8(&s.files()["slides/two.tsx"]).unwrap();
+    let two = String::from_utf8(s.files().read("slides/two.tsx").unwrap().to_vec()).unwrap();
     let at = two.find("note").unwrap();
     s.edit(&[SourcePatch {
         file: "slides/two.tsx".into(),
@@ -149,7 +149,7 @@ fn the_cache_drops_only_the_slides_a_build_changed() {
     assert_eq!(computed.get(), 3, "only the edited slide computed again");
 
     // The master's theme: every slide inherits it.
-    let theme = std::str::from_utf8(&s.files()["theme.ts"]).unwrap();
+    let theme = String::from_utf8(s.files().read("theme.ts").unwrap().to_vec()).unwrap();
     let at = theme.find("1F4E79").unwrap();
     s.edit(&[SourcePatch {
         file: "theme.ts".into(),
@@ -166,7 +166,7 @@ fn the_cache_drops_only_the_slides_a_build_changed() {
     // Changes add up until taken.
     let mut rng = Rng::new(11);
     for _ in 0..5 {
-        next_step(s.files(), &mut rng, false).run(&mut s);
+        next_step(&s.files().to_files().unwrap(), &mut rng, false).run(&mut s);
     }
     title(&mut s, "slides/one.tsx", "x");
     title(&mut s, "slides/two.tsx", "y");
@@ -192,17 +192,10 @@ fn a_module_that_leaves_the_deck_is_released() {
     }
 }
 
-#[test]
-fn a_deck_opened_from_a_folder_holds_its_pictures_within_the_asset_budget() {
-    let root = deck_copy("asset-budget");
-    let mut s = Session::open(&root, None).unwrap();
-    // Opening attaches the folder as the source: the store can let every picture go.
-    let mut opened = s.built().unwrap().clone();
-    opened.deck.assets.release_to(0);
-    assert_eq!(opened.deck.assets.retained_bytes(), 0);
-    // A second picture, on the second slide.
+/// Adds a second picture, `img/b.png`, on the second slide.
+fn add_second_picture(s: &mut Session) {
     s.set_file("img/b.png", Some(blue_png())).unwrap();
-    let two = String::from_utf8(s.files()["slides/two.tsx"].clone()).unwrap();
+    let two = String::from_utf8(s.files().read("slides/two.tsx").unwrap().to_vec()).unwrap();
     let two = two
         .replacen(
             "import { P, Slide,",
@@ -221,10 +214,24 @@ fn a_deck_opened_from_a_folder_holds_its_pictures_within_the_asset_budget() {
         "{:?}",
         s.problem().map(ToString::to_string)
     );
-    let assets = &s.built().unwrap().deck.assets;
-    let total = assets.retained_bytes();
-    assert_eq!(assets.distinct(), 2, "two pictures");
-    // The pictures exceed the budget: one of the two is released after every build.
+}
+
+#[test]
+fn a_deck_opened_from_a_folder_holds_its_files_and_builds_within_one_budget() {
+    let root = deck_copy("asset-budget");
+    let mut s = Session::open(&root, None).unwrap();
+    add_second_picture(&mut s);
+    // The files, the build the memo keeps and the build the session shows share one store.
+    let built = &s.built().unwrap().deck.assets;
+    assert!(built.shares_store(s.files().files()));
+    assert_eq!(built.distinct(), 2, "two pictures");
+    let (contents, total) = s.files().files().store_held();
+    assert_eq!(
+        contents, 2,
+        "the pictures are the deck's only files that are not modules"
+    );
+    // The pictures exceed the budget: one of the two is released after every build, for the
+    // files and every build alike.
     let budget = total - 1;
     s.set_asset_budget(budget);
     let mut held = Vec::new();
@@ -234,13 +241,27 @@ fn a_deck_opened_from_a_folder_holds_its_pictures_within_the_asset_budget() {
             "slides/one.tsx",
             if i % 2 == 0 { "A" } else { "BB" },
         );
-        held.push(s.built().unwrap().deck.assets.retained_bytes());
+        let built = &s.built().unwrap().deck.assets;
+        assert!(built.shares_store(s.files().files()));
+        held.push((
+            s.files().files().store_held(),
+            built.retained_bytes(),
+            s.files().files().retained_bytes(),
+        ));
     }
-    assert!(held.iter().all(|h| *h <= budget), "{held:?}");
+    assert!(
+        held.iter().all(|h| h.0.0 == 2 && h.0.1 <= budget),
+        "{held:?}"
+    );
     assert!(held.iter().all(|h| *h == held[0]), "{held:?}");
+    assert_eq!(
+        held[0].1, held[0].2,
+        "one release for the files and the build"
+    );
 
-    // A released picture is read again from the folder, and refused once the file changed.
-    let mut built = s.built().unwrap().clone();
+    // A released picture is read again from the folder, once for every copy, and refused
+    // once the file changed.
+    let built = s.built().unwrap().clone();
     let released: Vec<String> = built
         .deck
         .assets
@@ -251,12 +272,67 @@ fn a_deck_opened_from_a_folder_holds_its_pictures_within_the_asset_budget() {
     assert_eq!(released.len(), 1, "{released:?}");
     let path = &released[0];
     let on_disk = std::fs::read(root.join(path)).unwrap();
-    assert_eq!(built.deck.assets.load(path).unwrap(), on_disk.as_slice());
+    assert_eq!(&*built.deck.assets.load(path).unwrap(), on_disk.as_slice());
+    assert!(
+        s.files().files().get(path).is_some(),
+        "the load holds the bytes for the files too"
+    );
     built.deck.assets.release_to(0);
+    assert_eq!(s.files().files().store_held().1, 0);
     std::fs::write(root.join(path), b"not the picture").unwrap();
     assert_eq!(
-        built.deck.assets.load(path),
-        Err(AssetError::Changed { path: path.clone() })
+        built.deck.assets.load(path).err(),
+        Some(AssetError::Changed { path: path.clone() })
+    );
+}
+
+#[test]
+fn an_edit_to_a_released_picture_is_undone_from_the_folder() {
+    let root = deck_copy("released-undo");
+    let mut s = Session::open(&root, None).unwrap();
+    s.set_asset_budget(0);
+    assert_eq!(
+        s.files().files().store_held().1,
+        0,
+        "every picture released"
+    );
+    let original = std::fs::read(root.join("img/a.png")).unwrap();
+    // The old bytes are read again from the folder before they are replaced, so undo has
+    // them.
+    s.set_file("img/a.png", Some(blue_png())).unwrap();
+    assert_eq!(std::fs::read(root.join("img/a.png")).unwrap(), blue_png());
+    s.undo().unwrap();
+    assert_eq!(std::fs::read(root.join("img/a.png")).unwrap(), original);
+    assert_eq!(
+        s.files().id("img/a.png"),
+        Some(slideglance_model::assets::AssetId::of(&original))
+    );
+}
+
+#[test]
+fn repeating_a_picture_edit_k_times_keeps_the_store_flat() {
+    let root = deck_copy("picture-repeat");
+    let mut s = Session::open(&root, None).unwrap();
+    s.set_history_limit(1 << 20);
+    let original = std::fs::read(root.join("img/a.png")).unwrap();
+    // Smaller than either picture: every build releases the one it was handed.
+    let budget = blue_png().len().min(original.len()) - 1;
+    s.set_asset_budget(budget);
+    let mut held = Vec::new();
+    for i in 0..K {
+        let bytes = if i % 2 == 0 {
+            blue_png()
+        } else {
+            original.clone()
+        };
+        s.set_file("img/a.png", Some(bytes)).unwrap();
+        held.push(s.files().files().store_held());
+        assert!(s.history().size() <= 1 << 20);
+    }
+    assert!(held.iter().all(|h| h.0 == 1 && h.1 <= budget), "{held:?}");
+    assert!(
+        (K / 2..K).all(|i| held[i] == held[i - 2]),
+        "what the session holds grows with repetition: {held:?}"
     );
 }
 

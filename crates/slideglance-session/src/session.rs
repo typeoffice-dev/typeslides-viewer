@@ -7,10 +7,12 @@ use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Duration;
 
-use slideglance_doc::{Built, Changed, DocError, Files, Memo, Work};
+#[cfg(not(target_arch = "wasm32"))]
+use slideglance_doc::disk_path;
+use slideglance_doc::{AssetError, Built, Changed, DocError, Files, Memo, Sources, Work};
 use slideglance_font::AppFonts;
 #[cfg(not(target_arch = "wasm32"))]
-use slideglance_model::assets::{ASSET_BUDGET, AssetSource};
+use slideglance_model::assets::ASSET_BUDGET;
 
 use crate::SessionError;
 use crate::cache::PartChanges;
@@ -36,8 +38,12 @@ struct Folder {
 /// Every change goes through the session: an edit applies its source patches, writes the
 /// files it changed when the deck has a folder, records how to undo it and builds the deck
 /// again through the fast path.
+///
+/// Bound: the module sources whole, and of every other file its bytes up to the asset budget
+/// in one store the session's files, the memo's build and the session's build share
+/// ([`Sources`]); released after every build, for a deck opened from a folder.
 pub struct Session {
-    files: Files,
+    files: Sources,
     entry: String,
     fonts: Option<Arc<AppFonts>>,
     memo: Memo,
@@ -58,15 +64,15 @@ pub struct Session {
 impl Session {
     /// A session over files held in memory, with no folder to write to; built at once.
     pub fn from_files(files: Files, entry: &str, fonts: Option<Arc<AppFonts>>) -> Self {
-        Session::with_memo(files, entry, fonts, Memo::default())
+        Session::with_sources(Sources::from_files(files), entry, fonts)
     }
 
-    fn with_memo(files: Files, entry: &str, fonts: Option<Arc<AppFonts>>, memo: Memo) -> Self {
+    fn with_sources(files: Sources, entry: &str, fonts: Option<Arc<AppFonts>>) -> Self {
         let mut session = Session {
             files,
             entry: entry.to_string(),
             fonts,
-            memo,
+            memo: Memo::default(),
             built: None,
             problem: None,
             history: History::default(),
@@ -80,25 +86,19 @@ impl Session {
     }
 
     /// Opens the deck folder `root`: takes its write lock, watches it, reads its files and
-    /// builds them. Refused with the holder named when another session holds the deck. Each
-    /// build releases the deck's pictures and media past [`ASSET_BUDGET`] and reads them
-    /// again from the folder when they are loaded.
+    /// builds them. Refused with the holder named when another session holds the deck. The
+    /// files that are not modules, and the builds made from them, are released past
+    /// [`ASSET_BUDGET`] as they are read and after every build, and read again from the folder
+    /// when they are loaded.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn open(root: &Path, fonts: Option<Arc<AppFonts>>) -> Result<Self, SessionError> {
         let lock = WriteLock::acquire(root)?;
         let watch = FolderWatch::new(root)?;
-        let files = slideglance_doc::read_folder(root).map_err(|error| SessionError::Io {
+        let files = Sources::read_folder(root, ASSET_BUDGET).map_err(|error| SessionError::Io {
             path: root.to_path_buf(),
             error,
         })?;
-        let mut memo = Memo::default();
-        memo.release_assets(
-            Arc::new(FolderSource {
-                root: root.to_path_buf(),
-            }),
-            ASSET_BUDGET,
-        );
-        let mut session = Session::with_memo(files, slideglance_doc::ENTRY, fonts, memo);
+        let mut session = Session::with_sources(files, slideglance_doc::ENTRY, fonts);
         session.folder = Some(Folder {
             root: root.to_path_buf(),
             watch,
@@ -108,7 +108,7 @@ impl Session {
     }
 
     /// The deck's files, by deck path.
-    pub fn files(&self) -> &Files {
+    pub fn files(&self) -> &Sources {
         &self.files
     }
 
@@ -132,23 +132,12 @@ impl Session {
         self.memo.held()
     }
 
-    /// Sets the bytes of pictures and media a build of a deck opened from a folder holds
-    /// after building ([`ASSET_BUDGET`] by default), releasing what the last build holds
-    /// past it now. A session over files in memory has nothing to read them again from and
-    /// releases nothing.
-    #[cfg(not(target_arch = "wasm32"))]
+    /// Sets the bytes of the files that are not modules a deck opened from a folder holds,
+    /// with its builds, after building ([`ASSET_BUDGET`] by default), releasing past it now.
+    /// A session over files in memory has nothing to read them again from and releases
+    /// nothing.
     pub fn set_asset_budget(&mut self, budget: usize) {
-        let Some(folder) = &self.folder else {
-            return;
-        };
-        let source: Arc<dyn AssetSource> = Arc::new(FolderSource {
-            root: folder.root.clone(),
-        });
-        self.memo.release_assets(Arc::clone(&source), budget);
-        if let Some(built) = &mut self.built {
-            built.deck.assets.attach_source(source);
-            built.deck.assets.release_to(budget);
-        }
+        self.files.set_budget(budget);
     }
 
     pub fn history(&self) -> &History {
@@ -184,8 +173,12 @@ impl Session {
         if !inside {
             return Err(SessionError::BadPath(path.to_string()));
         }
-        let old = self.files.get(path).map(Vec::as_slice);
-        match Change::between(path, old, bytes.as_deref()) {
+        let old = match self.files.read(path) {
+            Ok(old) => Some(old.to_vec()),
+            Err(AssetError::Unknown(_)) => None,
+            Err(e) => return Err(SessionError::Asset(e)),
+        };
+        match Change::between(path, old.as_deref(), bytes.as_deref()) {
             Some(change) => self.change(vec![change], Origin::Edit),
             None => Ok(()),
         }
@@ -218,6 +211,8 @@ impl Session {
             return Ok(false);
         };
         let mut changes = Vec::new();
+        // Files whose released bytes changed on disk: what they held cannot be read again.
+        let mut lost = Vec::new();
         for path in paths {
             let file = disk_path(&folder.root, path);
             let now = match std::fs::read(&file) {
@@ -227,13 +222,31 @@ impl Session {
                 Err(_) if file.is_dir() => continue,
                 Err(error) => return Err(SessionError::Io { path: file, error }),
             };
-            let held = self.files.get(path).map(Vec::as_slice);
-            changes.extend(Change::between(path, held, now.as_deref()));
+            let held = match self.files.read(path) {
+                Ok(held) => Some(held.to_vec()),
+                Err(AssetError::Unknown(_)) => None,
+                Err(_) => {
+                    lost.push((path.clone(), now));
+                    continue;
+                }
+            };
+            changes.extend(Change::between(path, held.as_deref(), now.as_deref()));
         }
-        if changes.is_empty() {
+        if changes.is_empty() && lost.is_empty() {
             return Ok(false);
         }
-        let touched = changes.iter().map(|c| c.file().to_string()).collect();
+        let mut touched: BTreeSet<String> = changes.iter().map(|c| c.file().to_string()).collect();
+        if !lost.is_empty() {
+            // The step cannot be undone, so no step before it can be either.
+            self.history.clear();
+            for (path, now) in lost {
+                match now {
+                    Some(bytes) => self.files.replace(&path, bytes),
+                    None => self.files.remove_unread(&path),
+                }
+                touched.insert(path);
+            }
+        }
         let back = Entry {
             origin: Origin::External,
             changes,
@@ -303,17 +316,18 @@ impl Session {
                 path: file.clone(),
                 error,
             };
-            match self.files.get(path) {
-                Some(bytes) => {
+            match self.files.read(path) {
+                Ok(bytes) => {
                     if let Some(dir) = file.parent() {
                         std::fs::create_dir_all(dir).map_err(io)?;
                     }
-                    std::fs::write(&file, bytes).map_err(io)?;
+                    std::fs::write(&file, &*bytes).map_err(io)?;
                 }
-                None => match std::fs::remove_file(&file) {
+                Err(AssetError::Unknown(_)) => match std::fs::remove_file(&file) {
                     Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(io(e)),
                     _ => {}
                 },
+                Err(e) => return Err(SessionError::Asset(e)),
             }
         }
         Ok(())
@@ -348,25 +362,8 @@ impl Session {
             }
             Err(e) => self.problem = Some(e),
         }
+        // The build shares the files' store: one release covers the files, the build the memo
+        // keeps and the one the session shows.
+        self.files.release();
     }
-}
-
-/// A deck folder as the place its asset store reads a released file again.
-#[cfg(not(target_arch = "wasm32"))]
-struct FolderSource {
-    root: PathBuf,
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-impl AssetSource for FolderSource {
-    fn read(&self, path: &str) -> Result<Vec<u8>, String> {
-        std::fs::read(disk_path(&self.root, path)).map_err(|e| e.to_string())
-    }
-}
-
-/// The file at deck path `path` under `root`.
-#[cfg(not(target_arch = "wasm32"))]
-fn disk_path(root: &Path, path: &str) -> PathBuf {
-    path.split('/')
-        .fold(root.to_path_buf(), |p, part| p.join(part))
 }

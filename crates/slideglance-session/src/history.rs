@@ -10,7 +10,7 @@
 
 use std::collections::BTreeSet;
 
-use slideglance_doc::Files;
+use slideglance_doc::Sources;
 
 use crate::patch::{PatchError, SourcePatch};
 
@@ -57,14 +57,15 @@ impl Change {
     }
 
     /// Applies the change and returns the change that undoes it.
-    pub fn apply(&self, files: &mut Files) -> Result<Change, PatchError> {
+    pub fn apply(&self, files: &mut Sources) -> Result<Change, PatchError> {
         match self {
             Change::Patch(p) => p.apply(files).map(Change::Patch),
             Change::Write { file, bytes } => {
                 let before = match bytes {
-                    Some(b) => files.insert(file.clone(), b.clone()),
+                    Some(b) => files.insert(file, b.clone()),
                     None => files.remove(file),
-                };
+                }
+                .map_err(PatchError::Unreadable)?;
                 Ok(Change::Write {
                     file: file.clone(),
                     bytes: before,
@@ -110,7 +111,7 @@ impl Entry {
 
     /// Applies the entry's changes and returns the entry that reverses it. When a change
     /// fails, the ones applied before it are reversed and the files are as they were.
-    pub fn apply(&self, files: &mut Files) -> Result<Entry, PatchError> {
+    pub fn apply(&self, files: &mut Sources) -> Result<Entry, PatchError> {
         let mut inverse = Vec::with_capacity(self.changes.len());
         for change in &self.changes {
             match change.apply(files) {
@@ -168,7 +169,7 @@ impl History {
 
     /// Undoes the latest step on `files` and returns the files it changed, or `None` when
     /// there is no step to undo.
-    pub fn undo(&mut self, files: &mut Files) -> Result<Option<BTreeSet<String>>, PatchError> {
+    pub fn undo(&mut self, files: &mut Sources) -> Result<Option<BTreeSet<String>>, PatchError> {
         let Some(entry) = self.undo.pop() else {
             return Ok(None);
         };
@@ -187,7 +188,7 @@ impl History {
 
     /// Redoes the latest undone step on `files` and returns the files it changed, or `None`
     /// when there is no step to redo.
-    pub fn redo(&mut self, files: &mut Files) -> Result<Option<BTreeSet<String>>, PatchError> {
+    pub fn redo(&mut self, files: &mut Sources) -> Result<Option<BTreeSet<String>>, PatchError> {
         let Some(entry) = self.redo.pop() else {
             return Ok(None);
         };
@@ -203,6 +204,13 @@ impl History {
                 Err(e)
             }
         }
+    }
+
+    /// Drops every step: what came before a change that cannot be undone no longer follows
+    /// from the sources.
+    pub fn clear(&mut self) {
+        self.undo.clear();
+        self.redo.clear();
     }
 
     /// Sets the bytes of change text the stacks may hold, dropping the oldest undo steps
@@ -240,9 +248,11 @@ impl History {
 
 #[cfg(test)]
 mod tests {
+    use slideglance_doc::Files;
+
     use super::*;
 
-    fn step(files: &mut Files, history: &mut History, change: Change) {
+    fn step(files: &mut Sources, history: &mut History, change: Change) {
         let back = change.apply(files).unwrap();
         history.record(Entry {
             origin: Origin::Edit,
@@ -253,7 +263,7 @@ mod tests {
     #[test]
     fn a_file_added_and_removed_comes_back_by_undo() {
         let original = Files::from([("a.tsx".to_string(), b"a".to_vec())]);
-        let mut files = original.clone();
+        let mut files = Sources::from_files(original.clone());
         let mut history = History::default();
         step(
             &mut files,
@@ -271,18 +281,18 @@ mod tests {
                 bytes: None,
             },
         );
-        assert_eq!(files.keys().collect::<Vec<_>>(), ["b.png"]);
+        assert_eq!(files.paths(), ["b.png"]);
         while history.undo(&mut files).unwrap().is_some() {}
-        assert_eq!(files, original);
+        assert_eq!(files.to_files().unwrap(), original);
         assert_eq!(history.depth(), (0, 2));
     }
 
     #[test]
     fn the_oldest_steps_go_first_past_the_limit() {
-        let mut files = Files::from([("a.tsx".to_string(), Vec::new())]);
+        let mut files = Sources::from_files(Files::from([("a.tsx".to_string(), Vec::new())]));
         let mut history = History::new(40);
         for i in 0..10 {
-            let len = files["a.tsx"].len();
+            let len = files.read("a.tsx").unwrap().len();
             step(
                 &mut files,
                 &mut history,
@@ -297,12 +307,16 @@ mod tests {
         assert!(history.size() <= 40, "{}", history.size());
         assert_eq!(history.depth(), (8, 0));
         while history.undo(&mut files).unwrap().is_some() {}
-        assert_eq!(files["a.tsx"], b"01", "the two oldest steps were dropped");
+        assert_eq!(
+            &*files.read("a.tsx").unwrap(),
+            b"01",
+            "the two oldest steps were dropped"
+        );
     }
 
     #[test]
     fn a_new_step_drops_the_redo_steps() {
-        let mut files = Files::from([("a.tsx".to_string(), b"x".to_vec())]);
+        let mut files = Sources::from_files(Files::from([("a.tsx".to_string(), b"x".to_vec())]));
         let mut history = History::default();
         let set = |text: &str| Change::between("a.tsx", Some(b"x"), Some(text.as_bytes()));
         step(&mut files, &mut history, set("y").unwrap());

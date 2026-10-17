@@ -8,8 +8,9 @@
 //! fast path, `slideglance_doc::Memo`, which is the full build run incrementally ([`Work`]
 //! counts what it does). A deck opened from a folder holds the folder's write lock, so a second
 //! writer is refused with the holder named, watches the folder, so a change made from outside
-//! enters the same history, and lets its builds release pictures and media past a budget
-//! ([`Session::set_asset_budget`]), reading them again from the folder when they are loaded.
+//! enters the same history, and holds its files that are not modules in an asset store its
+//! builds share ([`Sources`]), released past a budget after every build
+//! ([`Session::set_asset_budget`]) and read again from the folder when they are loaded.
 //! The [`AppliedCache`] keeps values computed from applied values per node of the slides in use.
 
 mod cache;
@@ -31,7 +32,8 @@ pub use history::{Change, Entry, HISTORY_LIMIT, History, Origin};
 pub use lock::{Holder, LOCK_FILE};
 pub use patch::{PatchError, SourcePatch};
 pub use session::Session;
-pub use slideglance_doc::{Changed, Work};
+pub use slideglance_doc::{Changed, Sources, Work};
+use slideglance_model::assets::AssetError;
 
 /// Why a session could not open a deck or take a change.
 #[derive(Debug)]
@@ -53,6 +55,8 @@ pub enum SessionError {
     Patch(PatchError),
     /// A deck path that leaves the deck folder or names no file.
     BadPath(String),
+    /// A file whose bytes were released could not be read again.
+    Asset(AssetError),
 }
 
 impl fmt::Display for SessionError {
@@ -72,6 +76,7 @@ impl fmt::Display for SessionError {
             SessionError::Watch(e) => write!(f, "the deck folder cannot be watched: {e}"),
             SessionError::Patch(e) => write!(f, "{e}"),
             SessionError::BadPath(p) => write!(f, "{p:?} is not a path of a file in the deck"),
+            SessionError::Asset(e) => write!(f, "{e}"),
         }
     }
 }

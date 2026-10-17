@@ -2,8 +2,9 @@
 //!
 //! The watch reports the deck-relative paths of the files that changed under the deck folder,
 //! leaving out what `slideglance_doc::read_folder` leaves out (hidden entries but the deck
-//! config, and `node_modules`). The session reads each reported file again and takes what differs from
-//! the sources it holds, so its own writes, reported like any other, change nothing.
+//! config and the plan file, and `node_modules`). The session reads each reported file again
+//! and takes what differs from the sources it holds, so its own writes, reported like any
+//! other, change nothing.
 //!
 //! Bound: the events queue between two drains; a drain empties it.
 
@@ -79,9 +80,13 @@ impl FolderWatch {
     }
 }
 
-/// The deck config: the one hidden file of a deck, kept by `slideglance_doc::read_folder` and
-/// read by the build.
+/// The deck config: a hidden file of a deck, kept by `slideglance_doc::read_folder` and read
+/// by the build.
 const DECK_CONFIG: &str = slideglance_doc::CONFIG;
+
+/// The plan file: the other hidden file of a deck, kept by `slideglance_doc::read_folder` and
+/// read by the queries (`slideglance_doc::PLAN`).
+const DECK_PLAN: &str = ".slideglance/plan.json";
 
 /// The deck path of `path` under `root`, with `/` separators; `None` outside the deck's files.
 fn deck_path(root: &Path, path: &Path) -> Option<String> {
@@ -94,7 +99,7 @@ fn deck_path(root: &Path, path: &Path) -> Option<String> {
         parts.push(name.to_string_lossy().into_owned());
     }
     let joined = parts.join("/");
-    if joined == DECK_CONFIG {
+    if joined == DECK_CONFIG || joined == DECK_PLAN {
         return Some(joined);
     }
     let outside = parts
@@ -118,6 +123,10 @@ mod tests {
         assert_eq!(
             deck_path(root, Path::new("/d/.slideglance/config.json")).as_deref(),
             Some(DECK_CONFIG)
+        );
+        assert_eq!(
+            deck_path(root, Path::new("/d/.slideglance/plan.json")).as_deref(),
+            Some(DECK_PLAN)
         );
         assert_eq!(
             deck_path(root, Path::new("/d/.slideglance/deck.d.ts")),
