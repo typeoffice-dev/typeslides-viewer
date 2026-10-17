@@ -378,7 +378,7 @@ fn one_edit_in(view: View, name: &str) -> (u64, u64) {
 }
 
 #[test]
-fn one_change_redraws_only_its_slide_in_the_sorter_and_the_presenter_view() {
+fn one_change_redraws_only_its_slide_in_the_sorter_and_every_show_view() {
     assert_eq!(one_edit_in(View::Sorter, "viewer-sorter-edit"), (1, 1));
     assert_eq!(
         one_edit_in(View::Presenter, "viewer-presenter-edit"),
@@ -386,6 +386,7 @@ fn one_change_redraws_only_its_slide_in_the_sorter_and_the_presenter_view() {
         "the slide shown again; the next slide kept"
     );
     assert_eq!(one_edit_in(View::Show, "viewer-show-edit"), (1, 1));
+    assert_eq!(one_edit_in(View::Reading, "viewer-reading-edit"), (1, 1));
 }
 
 /// How many pages a PDF document holds: its page objects, `/Type /Page` and not `/Pages`.
