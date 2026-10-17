@@ -1,4 +1,4 @@
-//! The SlideGlance viewer in the browser, drawn into the `#slideglance` canvas of `index.html`.
+//! The SlideGlance viewer in the browser: a canvas filling the page, with the viewer in it.
 //!
 //! 「Open deck folder」 picks a deck folder; its files are read into memory and shown through
 //! `Session::view_files`. The app font set is fetched from `fonts/` beside the page, file by
@@ -44,13 +44,13 @@ mod web {
         fetching: bool,
     }
 
-    struct App {
+    struct Page {
         viewer: Viewer,
         inbox: Rc<RefCell<Inbox>>,
         picker: Option<web_sys::HtmlInputElement>,
     }
 
-    impl eframe::App for App {
+    impl eframe::App for Page {
         fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
             let mut inbox = self.inbox.borrow_mut();
             if let Some(failure) = inbox.failure.take() {
@@ -85,6 +85,7 @@ mod web {
         }
     }
 
+    /// Puts a canvas filling the page into its body and runs the viewer in it.
     pub fn start() {
         let inbox = Rc::new(RefCell::new(Inbox {
             fetching: true,
@@ -92,34 +93,42 @@ mod web {
         }));
         spawn_local(fetch_fonts(Rc::clone(&inbox)));
         let picker = folder_picker(Rc::clone(&inbox));
+        let Some(canvas) = page_canvas() else {
+            web_sys::console::error_1(&"slideglance-viewer-web: no page body to draw in".into());
+            return;
+        };
         spawn_local(async move {
-            let canvas = web_sys::window()
-                .and_then(|window| window.document())
-                .and_then(|document| document.get_element_by_id("slideglance"))
-                .and_then(|element| element.dyn_into::<web_sys::HtmlCanvasElement>().ok());
-            let Some(canvas) = canvas else {
-                web_sys::console::error_1(
-                    &"slideglance-viewer-web: the page has no <canvas id=\"slideglance\">".into(),
-                );
-                return;
-            };
-            let started = eframe::WebRunner::new()
-                .start(
-                    canvas,
-                    eframe::WebOptions::default(),
-                    Box::new(|_cc| {
-                        Ok(Box::new(App {
-                            viewer: Viewer::default(),
-                            inbox,
-                            picker,
-                        }))
-                    }),
-                )
-                .await;
-            if let Err(error) = started {
-                web_sys::console::error_1(&error);
+            let creator: eframe::AppCreator<'static> = Box::new(move |_creation| {
+                Ok(Box::new(Page {
+                    viewer: Viewer::default(),
+                    inbox,
+                    picker,
+                }))
+            });
+            let runner = eframe::WebRunner::new();
+            if let Err(e) = runner
+                .start(canvas, eframe::WebOptions::default(), creator)
+                .await
+            {
+                web_sys::console::error_1(&e);
             }
         });
+    }
+
+    /// A canvas appended to the page's body, filling it.
+    fn page_canvas() -> Option<web_sys::HtmlCanvasElement> {
+        let document = web_sys::window()?.document()?;
+        let body = document.body()?;
+        let canvas = document
+            .create_element("canvas")
+            .ok()?
+            .dyn_into::<web_sys::HtmlCanvasElement>()
+            .ok()?;
+        canvas
+            .set_attribute("style", "display:block;width:100vw;height:100vh")
+            .ok()?;
+        body.append_child(&canvas).ok()?;
+        Some(canvas)
     }
 
     /// A hidden folder input whose choice is read into `inbox`, every file under the deck

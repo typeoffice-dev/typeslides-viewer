@@ -15,7 +15,7 @@ use egui::{ColorImage, Context, TextureHandle, TextureId, TextureOptions};
 use slideglance_draw::{DisplayList, NodeKey};
 use slideglance_model::deck::Deck;
 use slideglance_raster::RasterError;
-use slideglance_render::boxes::text::{SlideCharBox, SlideText};
+use slideglance_render::boxes::text::SlideText;
 use slideglance_render::boxes::{ElementBox, element_at, element_boxes};
 use slideglance_render::{RenderError, RenderOptions, Rendered, render_slide};
 
@@ -64,12 +64,10 @@ pub struct DrawnSlide {
     /// The slide's key and its index in the deck it was drawn from.
     pub key: String,
     pub index: usize,
-    /// The drawing, with the character boxes of its words.
+    /// The drawing, with where every character of its words is drawn.
     pub rendered: Rendered,
     /// Every keyed group's box, in drawing order.
     pub boxes: Vec<ElementBox>,
-    /// Every drawn character of its shapes and table cells, on the slide.
-    pub chars: Vec<SlideCharBox>,
 }
 
 impl DrawnSlide {
@@ -128,6 +126,16 @@ pub struct SlideCache {
     sizes: BTreeMap<String, (usize, (f64, f64))>,
     pictures: BTreeMap<(String, usize, [usize; 2]), Picture>,
     clock: u64,
+    work: CacheWork,
+}
+
+/// What a [`SlideCache`] has done since it was made, counted rather than timed: the slides it
+/// drew (`slideglance_render::render_slide`, with their element boxes) and the pictures it
+/// rasterised and uploaded.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CacheWork {
+    pub drawn: u64,
+    pub rastered: u64,
 }
 
 impl SlideCache {
@@ -156,15 +164,14 @@ impl SlideCache {
             ..*options
         };
         let rendered = render_slide(deck, index, &options).map_err(CanvasError::Render)?;
+        self.work.drawn += 1;
         let boxes = element_boxes(&rendered.list, rendered.faces.as_slice())
             .map_err(|e| CanvasError::MissingFace(e.0))?;
-        let chars = SlideText::new(&rendered.list, &rendered.text).char_boxes();
         let drawn = Arc::new(DrawnSlide {
             key: slide.key.clone(),
             index,
             rendered,
             boxes,
-            chars,
         });
         self.sizes.insert(slide.key.clone(), (index, drawn.size()));
         self.drawn.insert(
@@ -235,6 +242,7 @@ impl SlideCache {
             return Ok((p.texture.id(), p.size));
         }
         let drawn = self.drawn(deck, index, options)?;
+        self.work.rastered += 1;
         let raster = slideglance_raster::render(
             &drawn.rendered.list,
             drawn.rendered.faces.as_slice(),
@@ -270,6 +278,12 @@ impl SlideCache {
             self.sizes.retain(|key, _| !slides.contains(key));
             self.pictures.retain(|(key, _, _), _| !slides.contains(key));
         }
+    }
+
+    /// What the cache has drawn and rasterised so far.
+    #[must_use]
+    pub fn work(&self) -> CacheWork {
+        self.work
     }
 
     /// The slides whose drawing is kept.

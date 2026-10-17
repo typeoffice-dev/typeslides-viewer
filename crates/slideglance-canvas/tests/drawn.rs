@@ -1,19 +1,18 @@
-//! The canvas over a built deck: the element under every point of a sweep, the caret at every
-//! place of every body, the way each body's lines run, and the bounds of what it keeps.
+//! The canvas over a built deck: the element under every point of a sweep, the bounds of what
+//! it keeps, and what one edit redraws.
 //!
-//! The deck's words are set in the test face under `tests/deck/fonts/`, so the drawing has
-//! character boxes without the app font set.
+//! The deck's words are set in the test face under `tests/deck/fonts/`, so its words are
+//! drawn without the app font set.
 
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Instant;
 
-use slideglance_canvas::{
-    Body, BodyText, DRAWN_LIMIT, DeckFonts, PICTURE_BUDGET, SlideCache, TextPos,
-};
+use slideglance_canvas::{DRAWN_LIMIT, DeckFonts, PICTURE_BUDGET, SlideCache};
 use slideglance_doc::ENTRY;
 use slideglance_font::{AppFonts, MemorySource};
 use slideglance_model::deck::Deck;
-use slideglance_session::Session;
+use slideglance_session::{Session, SourcePatch};
 
 const K: usize = 30;
 
@@ -28,20 +27,6 @@ fn session() -> Session {
 
 fn fonts(s: &Session) -> DeckFonts {
     DeckFonts::new(&s.built().unwrap().deck, s.files(), s.fonts()).unwrap()
-}
-
-/// Every body of the slide's characters.
-fn bodies(chars: &[slideglance_render::boxes::text::SlideCharBox]) -> Vec<Body> {
-    let mut out: Vec<Body> = chars
-        .iter()
-        .map(|c| Body {
-            key: c.key.clone(),
-            cell: c.cell,
-        })
-        .collect();
-    out.sort();
-    out.dedup();
-    out
 }
 
 #[test]
@@ -94,95 +79,6 @@ fn a_sweep_finds_the_smallest_element_around_every_point_and_none_outside() {
             "slide {index}: {inside} in, {outside} out"
         );
     }
-}
-
-#[test]
-fn the_caret_at_every_place_picks_that_place_back() {
-    let s = session();
-    let deck = &s.built().unwrap().deck;
-    let fonts = fonts(&s);
-    let mut cache = SlideCache::default();
-    let mut places = 0;
-    for index in 0..deck.slides.len() {
-        let drawn = cache.drawn(deck, index, &fonts.options()).unwrap();
-        for body in bodies(&drawn.chars) {
-            let text = BodyText::of(&drawn.chars, &body).unwrap();
-            let mut at = text.start();
-            loop {
-                let caret = text
-                    .caret(at)
-                    .unwrap_or_else(|| panic!("{body:?} has no caret at {at:?}"));
-                let (x, y) = (caret.x + caret.width / 2.0, caret.y + caret.height / 2.0);
-                assert_eq!(
-                    text.at(x, y),
-                    at,
-                    "{body:?}: the caret of {at:?} at ({x}, {y})"
-                );
-                places += 1;
-                let next = text.step(at, true);
-                if next == at {
-                    break;
-                }
-                assert!(next > at, "{body:?} steps forward from {at:?} to {next:?}");
-                at = next;
-            }
-            assert_eq!(at, text.end());
-        }
-    }
-    assert!(places > 60, "{places} places");
-}
-
-#[test]
-fn the_wrapped_note_steps_down_its_lines_and_the_columns_run_their_way() {
-    let s = session();
-    let deck = &s.built().unwrap().deck;
-    let fonts = fonts(&s);
-    let mut cache = SlideCache::default();
-    let words = cache.drawn(deck, 0, &fonts.options()).unwrap();
-    // Keys come from where the element is written, so the note is found by its words.
-    let note = bodies(&words.chars)
-        .into_iter()
-        .find(|b| {
-            let first = words
-                .chars
-                .iter()
-                .find(|c| c.key == b.key && c.cell == b.cell);
-            first.is_some_and(|c| c.char.text == 'S')
-        })
-        .unwrap();
-    let text = BodyText::of(&words.chars, &note).unwrap();
-    assert!(!text.is_vertical() && !text.is_backward());
-    let lines: std::collections::BTreeSet<usize> = words
-        .chars
-        .iter()
-        .filter(|c| c.key == note.key && c.char.paragraph == 0)
-        .map(|c| c.char.line)
-        .collect();
-    assert!(lines.len() >= 2, "the first paragraph wraps: {lines:?}");
-    let first = text.start();
-    let below = text.line_step(first, true);
-    assert!(below > first, "{below:?}");
-    assert_eq!(text.line_step(below, false), first);
-    assert_eq!(
-        text.paragraph_end(1),
-        Some(TextPos::new(1, "Costs held.".chars().count()))
-    );
-
-    // The column running down stands left of the one running up.
-    let columns = cache.drawn(deck, 1, &fonts.options()).unwrap();
-    let mut bodies: Vec<(f64, BodyText<'_>)> = bodies(&columns.chars)
-        .iter()
-        .map(|body| {
-            let text = BodyText::of(&columns.chars, body).unwrap();
-            (text.bounds().x, text)
-        })
-        .collect();
-    bodies.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let ways: Vec<(bool, bool)> = bodies
-        .iter()
-        .map(|(_, t)| (t.is_vertical(), t.is_backward()))
-        .collect();
-    assert_eq!(ways, [(true, false), (true, true)]);
 }
 
 /// `deck` with copies of its slides under keys of their own, `n` slides in all.
@@ -263,4 +159,72 @@ fn a_kept_picture_is_shown_without_drawing_its_slide_again() {
         .unwrap();
     assert_ne!(redrawn, shown);
     assert!(cache.holds_drawing(first));
+}
+
+#[test]
+fn an_edit_redraws_only_the_slide_it_changed_and_reuses_the_rest() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/deck");
+    let files = slideglance_doc::read_folder(&root).unwrap();
+    let app = Arc::new(AppFonts::new(MemorySource::new()).unwrap());
+    let mut s = Session::from_files(files, ENTRY, Some(app));
+    s.take_drawn_changes();
+    let ctx = egui::Context::default();
+    let mut cache = SlideCache::default();
+    let keys: Vec<String> = s
+        .built()
+        .unwrap()
+        .deck
+        .slides
+        .iter()
+        .map(|sl| sl.key.clone())
+        .collect();
+    {
+        let fonts = fonts(&s);
+        let deck = &s.built().unwrap().deck;
+        for index in 0..deck.slides.len() {
+            cache
+                .picture(&ctx, deck, index, &fonts.options(), 1.0)
+                .unwrap();
+        }
+    }
+    let source = String::from_utf8(s.files().read("slides/words.tsx").unwrap().to_vec()).unwrap();
+    let mut text = "Costs held.".to_string();
+    for (round, letter) in "abcdefghij".chars().enumerate() {
+        // One typed letter: a patch of one character, built through the session.
+        let at = source.find("Costs held.").unwrap() + text.len();
+        let typed = Instant::now();
+        s.edit(&[SourcePatch {
+            file: "slides/words.tsx".into(),
+            range: at..at,
+            text: letter.to_string(),
+        }])
+        .unwrap();
+        let built = typed.elapsed();
+        text.push(letter);
+        let changes = s.take_drawn_changes();
+        assert!(!changes.all, "round {round}: {changes:?}");
+        assert_eq!(
+            changes.slides.iter().collect::<Vec<_>>(),
+            [&keys[0]],
+            "round {round}"
+        );
+        cache.invalidate(changes.all, &changes.slides);
+        assert!(!cache.holds_drawing(&keys[0]));
+        assert!(cache.holds_drawing(&keys[1]), "the other slide is reused");
+        let fonts = fonts(&s);
+        let deck = &s.built().unwrap().deck;
+        let before = cache.work();
+        let drawn_at = Instant::now();
+        cache.picture(&ctx, deck, 0, &fonts.options(), 1.0).unwrap();
+        cache.picture(&ctx, deck, 1, &fonts.options(), 1.0).unwrap();
+        let drawn = drawn_at.elapsed();
+        let work = cache.work();
+        assert_eq!(
+            (work.drawn - before.drawn, work.rastered - before.rastered),
+            (1, 1),
+            "round {round}: one slide drawn and rasterised, the other shown as kept"
+        );
+        assert_eq!(cache.pictures().0, 2, "round {round}: one picture a slide");
+        eprintln!("letter {round}: build {built:?}, redraw of one slide {drawn:?}");
+    }
 }

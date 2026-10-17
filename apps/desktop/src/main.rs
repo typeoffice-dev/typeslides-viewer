@@ -1,55 +1,76 @@
-//! The SlideGlance viewer on the desktop: `slideglance-viewer <deck folder>` shows the deck
-//! and follows the changes its writer makes. It takes no write lock, so the editor or the
-//! author's own tools keep writing the deck while it is shown. The app font set is read from
-//! `$SLIDEGLANCE_FONTS`; without it the slides are drawn with no words.
+//! `slideglance-viewer <deck folder>`: the viewer in a desktop window. It shows the deck and
+//! follows what its writer changes on disk without taking the write lock, so whoever writes
+//! the deck keeps writing it. The app font set is the directory `$SLIDEGLANCE_FONTS` names;
+//! without one the slides are drawn with no words.
+
+#[cfg(target_arch = "wasm32")]
+fn main() {}
 
 #[cfg(not(target_arch = "wasm32"))]
 fn main() -> eframe::Result {
+    let viewer = desktop::viewer(
+        std::env::args_os().nth(1),
+        std::env::var_os("SLIDEGLANCE_FONTS"),
+    );
+    let options = eframe::NativeOptions {
+        viewport: eframe::egui::ViewportBuilder::default()
+            .with_title("SlideGlance Viewer")
+            .with_inner_size([1280.0, 800.0]),
+        ..eframe::NativeOptions::default()
+    };
+    eframe::run_native(
+        "slideglance-viewer",
+        options,
+        Box::new(|_creation| Ok(Box::new(desktop::Window { viewer }))),
+    )
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+mod desktop {
+    use std::ffi::OsString;
     use std::path::PathBuf;
     use std::sync::Arc;
 
+    use eframe::egui;
     use slideglance_font::{AppFonts, DirectorySource};
     use slideglance_session::Session;
     use slideglance_viewer::Viewer;
 
-    struct App {
-        viewer: Viewer,
+    /// The window: the viewer, drained of the writer's changes before each frame.
+    pub struct Window {
+        pub viewer: Viewer,
     }
 
-    impl eframe::App for App {
-        fn logic(&mut self, ctx: &eframe::egui::Context, _frame: &mut eframe::Frame) {
+    impl eframe::App for Window {
+        fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
             self.viewer.logic(ctx);
         }
 
-        fn ui(&mut self, ui: &mut eframe::egui::Ui, _frame: &mut eframe::Frame) {
+        fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
             self.viewer.show(ui);
         }
     }
 
-    let mut viewer = Viewer::default();
-    let (fonts, font_failure) = match std::env::var_os("SLIDEGLANCE_FONTS") {
-        Some(dir) => match AppFonts::new(DirectorySource::new(dir)) {
-            Ok(fonts) => (Some(Arc::new(fonts)), None),
-            Err(e) => (None, Some(format!("The app font set: {e}"))),
-        },
-        None => (None, None),
-    };
-    match std::env::args_os().nth(1).map(PathBuf::from) {
-        Some(root) => match Session::view(&root, fonts) {
+    /// The viewer over the deck folder `deck`, its words in the app font set under `fonts`;
+    /// what could not be opened is shown in its status line.
+    pub fn viewer(deck: Option<OsString>, fonts: Option<OsString>) -> Viewer {
+        let mut viewer = Viewer::default();
+        let (fonts, unread) = match fonts.map(|dir| AppFonts::new(DirectorySource::new(dir))) {
+            Some(Ok(set)) => (Some(Arc::new(set)), None),
+            Some(Err(e)) => (None, Some(format!("The app font set: {e}"))),
+            None => (None, None),
+        };
+        let Some(root) = deck.map(PathBuf::from) else {
+            viewer.fail("Give the deck folder: slideglance-viewer <deck folder>");
+            return viewer;
+        };
+        match Session::view(&root, fonts) {
             Ok(session) => viewer.open(session),
             Err(e) => viewer.fail(format!("{}: {e}", root.display())),
-        },
-        None => viewer.fail("usage: slideglance-viewer <deck folder>"),
+        }
+        if let Some(message) = unread {
+            viewer.fail(message);
+        }
+        viewer
     }
-    if let Some(failure) = font_failure {
-        viewer.fail(failure);
-    }
-    eframe::run_native(
-        "SlideGlance Viewer",
-        eframe::NativeOptions::default(),
-        Box::new(|_cc| Ok(Box::new(App { viewer }))),
-    )
 }
-
-#[cfg(target_arch = "wasm32")]
-fn main() {}

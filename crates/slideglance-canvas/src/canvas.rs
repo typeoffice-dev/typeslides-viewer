@@ -1,22 +1,18 @@
 //! The widget: a slide placed in the space it is given, its picture, the boxes a caller
-//! highlights, and in edit mode the selection, the caret and the handles, with pointer and
-//! key input turned into [`Intent`]s.
+//! highlights, and in edit mode the selected element's box and handles, with pointer and key
+//! input turned into [`Intent`]s. Both modes draw the same picture and hit test the same
+//! boxes; edit mode only adds input and the overlay.
 
 use std::collections::BTreeSet;
 
-use egui::output::IMEOutput;
-use egui::{
-    Color32, EventFilter, IMEPurpose, Pos2, Rect, Response, Sense, Stroke, StrokeKind, Ui, pos2,
-};
+use egui::{Color32, EventFilter, Pos2, Rect, Response, Sense, Stroke, StrokeKind, Ui, pos2};
 use slideglance_draw::{NodeKey, Rect as SlideRect};
 use slideglance_model::deck::Deck;
 use slideglance_render::RenderOptions;
 use slideglance_render::boxes::ElementBox;
-use slideglance_render::boxes::text::SlideCharBox;
 
 use crate::drawn::{CanvasError, SlideCache};
-use crate::edit::{EditState, Handle, Intent, Selection};
-use crate::text::BodyText;
+use crate::edit::{EditState, Handle, Intent};
 use crate::transform::{SlideTransform, Zoom};
 
 /// What the canvas does with input.
@@ -24,7 +20,7 @@ use crate::transform::{SlideTransform, Zoom};
 pub enum Mode {
     /// Draws the slide and reports the element under the pointer; changes nothing.
     View,
-    /// Also selects, places the caret, composes and drags, handing back [`Intent`]s.
+    /// Also selects, moves and resizes elements, handing back [`Intent`]s.
     Edit,
 }
 
@@ -81,75 +77,38 @@ pub struct Overlay {
     pub outline: Option<Rect>,
     /// The selected element's handles.
     pub handles: Vec<(Handle, Rect)>,
-    /// The selected range of words, one box a line.
-    pub selected: Vec<Rect>,
-    /// The caret, as a line.
-    pub caret: Option<[Pos2; 2]>,
-    /// The lines under what an IME is composing.
-    pub composing: Vec<[Pos2; 2]>,
 }
 
 impl Overlay {
-    /// What edit mode draws for `edit` on a slide with `boxes` and `chars`, placed by `t`;
-    /// `dragged` is the box a drag in progress would leave an element with.
+    /// What edit mode draws for `edit` on a slide with `boxes`, placed by `t`; `dragged` is
+    /// the box a drag in progress would leave the selected element with.
     #[must_use]
     pub fn of(
         edit: &EditState,
         boxes: &[ElementBox],
-        chars: &[SlideCharBox],
         t: &SlideTransform,
         dragged: Option<SlideRect>,
     ) -> Self {
-        let mut out = Overlay::default();
-        match &edit.selection {
-            Selection::None => {}
-            Selection::Element(key) => {
-                let Some(r) =
-                    dragged.or_else(|| boxes.iter().find(|b| &b.key == key).and_then(|b| b.rect))
-                else {
-                    return out;
-                };
-                out.outline = Some(t.rect_to_screen(r));
-                out.handles = Handle::ALL
-                    .iter()
-                    .map(|h| {
-                        let (x, y) = h.point(r);
-                        (
-                            *h,
-                            Rect::from_center_size(t.to_screen(x, y), egui::vec2(7.0, 7.0)),
-                        )
-                    })
-                    .collect();
-            }
-            Selection::Text(te) => {
-                let Some(text) = BodyText::of(chars, &te.body) else {
-                    return out;
-                };
-                out.outline = Some(t.rect_to_screen(text.bounds()));
-                out.selected = text
-                    .range_rects(te.range())
-                    .into_iter()
-                    .map(|r| t.rect_to_screen(r))
-                    .collect();
-                out.caret = text
-                    .caret(te.caret)
-                    .map(|c| [t.to_screen(c.x, c.y), t.to_screen(c.right(), c.bottom())]);
-                if let Some(range) = te.composing {
-                    out.composing = text
-                        .range_rects(range)
-                        .into_iter()
-                        .map(|r| {
-                            let r = t.rect_to_screen(r);
-                            match text.is_vertical() {
-                                false => [r.left_bottom(), r.right_bottom()],
-                                true => [r.left_top(), r.left_bottom()],
-                            }
-                        })
-                        .collect();
-                }
-            }
+        let Some(key) = &edit.selected else {
+            return Overlay::default();
+        };
+        let Some(r) = dragged.or_else(|| boxes.iter().find(|b| &b.key == key).and_then(|b| b.rect))
+        else {
+            return Overlay::default();
+        };
+        Overlay {
+            outline: Some(t.rect_to_screen(r)),
+            handles: Handle::ALL
+                .iter()
+                .map(|h| {
+                    let (x, y) = h.point(r);
+                    (
+                        *h,
+                        Rect::from_center_size(t.to_screen(x, y), egui::vec2(7.0, 7.0)),
+                    )
+                })
+                .collect(),
         }
-        out
     }
 
     /// The handle under the screen point `p`.
@@ -163,21 +122,12 @@ impl Overlay {
 
     fn paint(&self, painter: &egui::Painter) {
         let accent = Color32::from_rgb(0x1a, 0x73, 0xe8);
-        for r in &self.selected {
-            painter.rect_filled(*r, 0.0, accent.gamma_multiply(0.3));
-        }
         if let Some(r) = self.outline {
             painter.rect_stroke(r, 0.0, Stroke::new(1.0, accent), StrokeKind::Outside);
         }
         for (_, r) in &self.handles {
             painter.rect_filled(*r, 0.0, Color32::WHITE);
             painter.rect_stroke(*r, 0.0, Stroke::new(1.0, accent), StrokeKind::Inside);
-        }
-        for line in &self.composing {
-            painter.line_segment(*line, Stroke::new(1.5, Color32::BLACK));
-        }
-        if let Some(line) = self.caret {
-            painter.line_segment(line, Stroke::new(1.5, Color32::BLACK));
         }
     }
 }
@@ -257,41 +207,22 @@ impl<'a, 'o> Canvas<'a, 'o> {
             return out;
         }
 
-        let (boxes, chars) = (&drawn.boxes, &drawn.chars);
-        let before = Overlay::of(&state.edit, boxes, chars, &t, None);
+        let boxes = &drawn.boxes;
+        let before = Overlay::of(&state.edit, boxes, &t, None);
         let press = ui.input(|i| i.pointer.primary_pressed());
         if press && let Some(p) = pointer {
             out.response.request_focus();
-            let shift = ui.input(|i| i.modifiers.shift);
             let handle = before.handle_at(p);
-            out.intents.extend(
-                state
-                    .edit
-                    .press(boxes, chars, t.to_slide(p), 1, shift, handle),
-            );
-        }
-        if out.response.double_clicked()
-            && let Some(p) = out.response.interact_pointer_pos()
-        {
-            out.intents.extend(
-                state
-                    .edit
-                    .press(boxes, chars, t.to_slide(p), 2, false, None),
-            );
+            out.intents
+                .extend(state.edit.press(boxes, t.to_slide(p), handle));
         }
         let at = out.response.interact_pointer_pos().or(pointer);
-        if out.response.dragged()
-            && let Some(p) = at
-        {
-            state.edit.drag_to(chars, t.to_slide(p));
-        }
         if ui.input(|i| i.pointer.primary_released())
             && state.edit.drag.is_some()
             && let Some(p) = at
         {
             out.intents.extend(state.edit.release(t.to_slide(p)));
         }
-
         if out.response.has_focus() {
             let filter = EventFilter {
                 tab: false,
@@ -301,29 +232,13 @@ impl<'a, 'o> Canvas<'a, 'o> {
             };
             ui.memory_mut(|m| m.set_focus_lock_filter(out.response.id, filter));
             for event in ui.input(|i| i.filtered_events(&filter)) {
-                out.intents.extend(state.edit.event(chars, &event));
+                out.intents.extend(state.edit.event(&event));
             }
         }
-
         let dragged = at
             .and_then(|p| state.edit.dragged_box(boxes, t.to_slide(p)))
             .map(|(_, r)| r);
-        let overlay = Overlay::of(&state.edit, boxes, chars, &t, dragged);
-        overlay.paint(&painter);
-        if out.response.has_focus()
-            && let (Selection::Text(_), Some(caret), Some(bounds)) =
-                (&state.edit.selection, overlay.caret, overlay.outline)
-        {
-            let cursor_rect = Rect::from_two_pos(caret[0], caret[1]);
-            ui.ctx().output_mut(|o| {
-                o.ime = Some(IMEOutput {
-                    purpose: IMEPurpose::Normal,
-                    rect: bounds,
-                    cursor_rect,
-                    should_interrupt_composition: false,
-                });
-            });
-        }
+        Overlay::of(&state.edit, boxes, &t, dragged).paint(&painter);
         out
     }
 }
