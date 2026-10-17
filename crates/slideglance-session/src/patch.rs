@@ -6,7 +6,7 @@
 use std::fmt;
 use std::ops::Range;
 
-use slideglance_doc::Files;
+use slideglance_doc::{AssetError, Sources};
 
 /// The text that replaces a byte range of one source.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,6 +27,8 @@ pub enum PatchError {
     NotText(String),
     /// The range is reversed, past the end, or splits a character.
     BadRange { file: String, range: Range<usize> },
+    /// The file was released and could not be read again.
+    Unreadable(AssetError),
 }
 
 impl fmt::Display for PatchError {
@@ -39,6 +41,7 @@ impl fmt::Display for PatchError {
                 "{}..{} is not a range of whole characters in {file}",
                 range.start, range.end
             ),
+            PatchError::Unreadable(e) => write!(f, "{e}"),
         }
     }
 }
@@ -47,12 +50,16 @@ impl std::error::Error for PatchError {}
 
 impl SourcePatch {
     /// Applies the patch to `files` and returns the patch that undoes it.
-    pub fn apply(&self, files: &mut Files) -> Result<SourcePatch, PatchError> {
-        let bytes = files
-            .get_mut(&self.file)
-            .ok_or_else(|| PatchError::NoFile(self.file.clone()))?;
+    pub fn apply(&self, files: &mut Sources) -> Result<SourcePatch, PatchError> {
+        let mut bytes = files
+            .read(&self.file)
+            .map_err(|e| match e {
+                AssetError::Unknown(_) => PatchError::NoFile(self.file.clone()),
+                other => PatchError::Unreadable(other),
+            })?
+            .to_vec();
         let text =
-            std::str::from_utf8(bytes).map_err(|_| PatchError::NotText(self.file.clone()))?;
+            std::str::from_utf8(&bytes).map_err(|_| PatchError::NotText(self.file.clone()))?;
         let Range { start, end } = self.range;
         if start > end || !text.is_char_boundary(start) || !text.is_char_boundary(end) {
             return Err(PatchError::BadRange {
@@ -62,6 +69,7 @@ impl SourcePatch {
         }
         let removed = text[start..end].to_string();
         bytes.splice(start..end, self.text.bytes());
+        files.replace(&self.file, bytes);
         Ok(SourcePatch {
             file: self.file.clone(),
             range: start..start + self.text.len(),
@@ -107,8 +115,8 @@ impl SourcePatch {
 mod tests {
     use super::*;
 
-    fn files(text: &str) -> Files {
-        Files::from([("a.tsx".to_string(), text.as_bytes().to_vec())])
+    fn files(text: &str) -> Sources {
+        Sources::from_files([("a.tsx".to_string(), text.as_bytes().to_vec())].into())
     }
 
     #[test]
@@ -120,9 +128,9 @@ mod tests {
             text: "Revenue".into(),
         };
         let undo = patch.apply(&mut f).unwrap();
-        assert_eq!(f["a.tsx"], "<P>Revenue 증가</P>".as_bytes());
+        assert_eq!(&*f.read("a.tsx").unwrap(), "<P>Revenue 증가</P>".as_bytes());
         undo.apply(&mut f).unwrap();
-        assert_eq!(f["a.tsx"], "<P>매출 증가</P>".as_bytes());
+        assert_eq!(&*f.read("a.tsx").unwrap(), "<P>매출 증가</P>".as_bytes());
     }
 
     #[test]
@@ -137,7 +145,11 @@ mod tests {
             patch.apply(&mut f),
             Err(PatchError::BadRange { .. })
         ));
-        assert_eq!(f["a.tsx"], "매출".as_bytes(), "nothing changed");
+        assert_eq!(
+            &*f.read("a.tsx").unwrap(),
+            "매출".as_bytes(),
+            "nothing changed"
+        );
     }
 
     #[test]
@@ -167,7 +179,11 @@ mod tests {
                 .unwrap()
                 .apply(&mut f)
                 .unwrap();
-            assert_eq!(f["a.tsx"], new.as_bytes(), "{old:?} -> {new:?}");
+            assert_eq!(
+                &*f.read("a.tsx").unwrap(),
+                new.as_bytes(),
+                "{old:?} -> {new:?}"
+            );
         }
     }
 }

@@ -2,8 +2,9 @@
 //!
 //! The watch reports the deck-relative paths of the files that changed under the deck folder,
 //! leaving out what `slideglance_doc::read_folder` leaves out (hidden entries but the deck
-//! config and the plan file, and `node_modules`). The session reads each reported file again and takes what differs from
-//! the sources it holds, so its own writes, reported like any other, change nothing.
+//! config and the plan file, and `node_modules`). The session reads each reported file again
+//! and takes what differs from the sources it holds, so its own writes, reported like any
+//! other, change nothing.
 //!
 //! Bound: the events queue between two drains; a drain empties it.
 
