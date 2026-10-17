@@ -3,7 +3,8 @@
 //! 「Open deck folder」 picks a deck folder; its files are read into memory and shown through
 //! `Session::view_files`. The app font set is fetched from `fonts/` beside the page, file by
 //! file as its lock names them, before the first deck opens; a file that cannot be fetched is
-//! left out and the font set reports it when a face of it is asked for.
+//! left out and the font set reports it when a face of it is asked for. 「Export PDF」 hands
+//! the document to the browser as a download named `deck.pdf`.
 
 #[cfg(target_arch = "wasm32")]
 fn main() {
@@ -48,6 +49,9 @@ mod web {
         viewer: Viewer,
         inbox: Rc<RefCell<Inbox>>,
         picker: Option<web_sys::HtmlInputElement>,
+        /// The object URL of the last PDF handed to the browser, held until the next one so
+        /// the browser can finish reading it: one document's bytes at most.
+        download: Option<String>,
     }
 
     impl eframe::App for Page {
@@ -69,6 +73,16 @@ mod web {
         }
 
         fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+            if let Some(exported) = self.viewer.take_pdf() {
+                let notice = match exported {
+                    Ok(out) => match download("deck.pdf", &out.pdf, &mut self.download) {
+                        Ok(()) => "Downloaded deck.pdf".to_string(),
+                        Err(e) => format!("The PDF download: {e:?}"),
+                    },
+                    Err(e) => format!("The PDF: {e}"),
+                };
+                self.viewer.notify(notice);
+            }
             egui::Panel::top("slideglance-web-open").show(ui, |ui| {
                 ui.horizontal(|ui| {
                     if ui.button("Open deck folder").clicked()
@@ -103,6 +117,7 @@ mod web {
                     viewer: Viewer::default(),
                     inbox,
                     picker,
+                    download: None,
                 }))
             });
             let runner = eframe::WebRunner::new();
@@ -182,6 +197,30 @@ mod web {
             }
         }
         inbox.borrow_mut().deck = Some(deck);
+    }
+
+    /// Hands `bytes` to the browser as a PDF download named `name`, releasing the URL of the
+    /// download before it held in `last`.
+    fn download(name: &str, bytes: &[u8], last: &mut Option<String>) -> Result<(), JsValue> {
+        if let Some(url) = last.take() {
+            web_sys::Url::revoke_object_url(&url)?;
+        }
+        let document = web_sys::window()
+            .and_then(|w| w.document())
+            .ok_or_else(|| JsValue::from_str("no document"))?;
+        let parts = js_sys::Array::of1(&js_sys::Uint8Array::from(bytes));
+        let options = web_sys::BlobPropertyBag::new();
+        options.set_type("application/pdf");
+        let blob = web_sys::Blob::new_with_u8_array_sequence_and_options(&parts, &options)?;
+        let url = web_sys::Url::create_object_url_with_blob(&blob)?;
+        let link = document
+            .create_element("a")?
+            .dyn_into::<web_sys::HtmlAnchorElement>()?;
+        link.set_href(&url);
+        link.set_download(name);
+        link.click();
+        *last = Some(url);
+        Ok(())
     }
 
     /// Fetches the app font set from `fonts/` beside the page.

@@ -1,15 +1,20 @@
-//! The viewer over the canvas's test deck: the find across slides, frames drawn with no
-//! window, and the watch drained at the canvas's cadence.
+//! The viewer over the canvas's test deck (three slides, the third hidden from the show,
+//! notes on the first): the find across slides, frames drawn with no window, the watch
+//! drained at the canvas's cadence, the slide show, reading and presenter views, the slide
+//! sorter and the PDF export, with the slides each view draws counted.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use egui::{Context, RawInput, Rect, pos2, vec2};
+use egui::{
+    Context, Event, FullOutput, Key, Modifiers, RawInput, Rect, ViewportCommand, pos2, vec2,
+};
+use slideglance_canvas::CacheWork;
 use slideglance_doc::ENTRY;
 use slideglance_font::{AppFonts, MemorySource};
 use slideglance_session::{DRAIN_INTERVAL, Session};
-use slideglance_viewer::Viewer;
+use slideglance_viewer::{View, Viewer, clock};
 
 fn deck_folder() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../slideglance-canvas/tests/deck")
@@ -24,13 +29,26 @@ fn viewer() -> Viewer {
     Viewer::new(Session::view_files(files, ENTRY, Some(app())))
 }
 
-fn frame(ctx: &Context, viewer: &mut Viewer) {
-    frame_at(ctx, viewer, Instant::now());
+fn frame(ctx: &Context, viewer: &mut Viewer) -> FullOutput {
+    frame_with(ctx, viewer, Instant::now(), 0.0, Vec::new())
 }
 
-fn frame_at(ctx: &Context, viewer: &mut Viewer, now: Instant) {
+fn frame_at(ctx: &Context, viewer: &mut Viewer, now: Instant) -> FullOutput {
+    frame_with(ctx, viewer, now, 0.0, Vec::new())
+}
+
+/// One frame at the clock `now`, with egui's input time `time` and `events`.
+fn frame_with(
+    ctx: &Context,
+    viewer: &mut Viewer,
+    now: Instant,
+    time: f64,
+    events: Vec<Event>,
+) -> FullOutput {
     let input = RawInput {
         screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 800.0))),
+        time: Some(time),
+        events,
         ..RawInput::default()
     };
     let mut output = ctx.run_ui(input, |ui| {
@@ -39,6 +57,29 @@ fn frame_at(ctx: &Context, viewer: &mut Viewer, now: Instant) {
     });
     // No screen takes the pictures uploaded.
     output.textures_delta.clear();
+    output
+}
+
+fn key(k: Key) -> Vec<Event> {
+    vec![Event::Key {
+        key: k,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    }]
+}
+
+fn commands(output: &FullOutput) -> Vec<ViewportCommand> {
+    output
+        .viewport_output
+        .values()
+        .flat_map(|v| v.commands.iter().cloned())
+        .collect()
+}
+
+fn work(v: &Viewer) -> CacheWork {
+    v.canvas().cache().work()
 }
 
 #[test]
@@ -84,14 +125,14 @@ fn frames_draw_the_slide_and_its_list_within_the_canvas_bounds() {
         assert!(cache.drawn_count() <= slideglance_canvas::DRAWN_LIMIT);
         assert!(cache.pictures().1 <= slideglance_canvas::PICTURE_BUDGET);
     }
-    // The slide shown and the list's two slides.
+    // The slide shown and the list's slides.
     assert!(
         v.canvas().cache().pictures().0 >= 3,
         "{:?}",
         v.canvas().cache().pictures()
     );
     v.go_to(usize::MAX);
-    assert_eq!(v.slide(), 1, "kept within the deck");
+    assert_eq!(v.slide(), 2, "kept within the deck");
 }
 
 /// A copy of the canvas's test deck in a folder of its own.
@@ -164,4 +205,206 @@ fn a_change_the_writer_makes_is_drained_at_the_canvas_cadence_and_shown() {
     assert_eq!(v.session().unwrap().watch_pending(), Some(0));
     v.search("rose");
     assert_eq!(v.hits().0.len(), 1);
+}
+
+#[test]
+fn the_slide_show_skips_the_hidden_slide_ends_on_black_and_gives_the_screen_back() {
+    let ctx = Context::default();
+    let mut v = viewer();
+    v.search("column");
+    assert_eq!(v.slide(), 1);
+    assert!(!v.canvas().highlights.is_empty());
+    v.set_view(View::Show);
+    assert_eq!(v.showing(), Some(1));
+    assert!(v.canvas().highlights.is_empty(), "a show marks no hit");
+    v.end_show();
+    v.go_to(0);
+    v.set_view(View::Show);
+    assert_eq!(v.showing(), Some(0));
+    let out = frame(&ctx, &mut v);
+    assert!(commands(&out).contains(&ViewportCommand::Fullscreen(true)));
+    // Frames on one slide draw it once.
+    let first = work(&v);
+    for _ in 0..10 {
+        let out = frame(&ctx, &mut v);
+        assert!(commands(&out).is_empty(), "asked once");
+    }
+    assert_eq!(work(&v), first, "a slide shown is drawn once");
+
+    frame_with(&ctx, &mut v, Instant::now(), 0.0, key(Key::Space));
+    assert_eq!(v.showing(), Some(1));
+    let stepped = work(&v);
+    assert_eq!(
+        (
+            stepped.drawn - first.drawn,
+            stepped.rastered - first.rastered
+        ),
+        (0, 1),
+        "the next slide, drawn for the find, kept and rasterised once"
+    );
+    frame_with(&ctx, &mut v, Instant::now(), 0.0, key(Key::ArrowRight));
+    assert_eq!(
+        v.showing(),
+        None,
+        "the hidden third slide is skipped: the end"
+    );
+    frame_with(&ctx, &mut v, Instant::now(), 0.0, key(Key::ArrowLeft));
+    assert_eq!(
+        v.showing(),
+        Some(1),
+        "back from the end, the last slide shown"
+    );
+    v.advance(true);
+    v.advance(true);
+    assert_eq!(
+        v.view(),
+        View::Normal,
+        "forward from the end, the show ends"
+    );
+    assert_eq!(v.slide(), 1, "on the slide it showed last");
+    let out = frame(&ctx, &mut v);
+    assert!(commands(&out).contains(&ViewportCommand::Fullscreen(false)));
+    assert_eq!(
+        v.canvas().highlights.len(),
+        v.hits().0.iter().map(|h| h.boxes.len()).sum::<usize>(),
+        "the hits are marked again"
+    );
+
+    // Escape ends a show at once; a show started on the hidden slide starts after it.
+    v.go_to(2);
+    v.set_view(View::Show);
+    assert_eq!(
+        v.showing(),
+        Some(0),
+        "the first slide shown after the hidden one"
+    );
+    frame(&ctx, &mut v);
+    frame_with(&ctx, &mut v, Instant::now(), 0.0, key(Key::Escape));
+    assert_eq!(v.view(), View::Normal);
+}
+
+#[test]
+fn the_reading_view_steps_by_keys_to_the_first_and_last_shown_slides() {
+    let ctx = Context::default();
+    let mut v = viewer();
+    v.set_view(View::Sorter);
+    v.set_view(View::Reading);
+    frame(&ctx, &mut v);
+    frame_with(&ctx, &mut v, Instant::now(), 0.0, key(Key::End));
+    assert_eq!(v.showing(), Some(1), "the last slide the show shows");
+    frame_with(&ctx, &mut v, Instant::now(), 0.0, key(Key::Home));
+    assert_eq!(v.showing(), Some(0));
+    frame_with(&ctx, &mut v, Instant::now(), 0.0, key(Key::Escape));
+    assert_eq!(v.view(), View::Sorter, "back to the view it started from");
+}
+
+#[test]
+fn the_presenter_view_shows_the_next_slide_the_notes_and_the_time() {
+    let ctx = Context::default();
+    let mut v = viewer();
+    v.set_view(View::Presenter);
+    let start = Instant::now();
+    frame_with(&ctx, &mut v, start, 10.0, Vec::new());
+    assert_eq!(v.elapsed(), Some(0.0));
+    frame_with(&ctx, &mut v, start, 75.5, Vec::new());
+    assert_eq!(v.elapsed(), Some(65.5));
+    assert_eq!(clock(65.5), "01:05");
+    assert_eq!(v.notes().as_deref(), Some("Open with the regions."));
+    // The slide shown and the next one, each drawn once at its own size.
+    let w = work(&v);
+    assert_eq!((w.drawn, w.rastered), (2, 2), "{w:?}");
+    for t in 0..10 {
+        frame_with(&ctx, &mut v, start, 76.0 + f64::from(t), Vec::new());
+    }
+    assert_eq!(work(&v), w);
+    v.advance(true);
+    frame_with(&ctx, &mut v, start, 90.0, Vec::new());
+    assert_eq!(v.notes(), None, "the second slide has no notes");
+    let after = work(&v);
+    assert_eq!(
+        (after.drawn - w.drawn, after.rastered - w.rastered),
+        (0, 1),
+        "the second slide, kept, is drawn larger; the end screen draws nothing"
+    );
+}
+
+#[test]
+fn the_sorter_draws_every_slide_once_and_its_keys_step_and_open() {
+    let ctx = Context::default();
+    let mut v = viewer();
+    v.set_view(View::Sorter);
+    frame(&ctx, &mut v);
+    let w = work(&v);
+    assert_eq!(w.rastered, 3, "one picture a slide: {w:?}");
+    for _ in 0..10 {
+        frame(&ctx, &mut v);
+    }
+    assert_eq!(work(&v), w, "frames draw nothing again");
+    frame_with(&ctx, &mut v, Instant::now(), 0.0, key(Key::ArrowDown));
+    assert_eq!(
+        v.slide(),
+        2,
+        "down a row of five goes past the end and stops on the last slide"
+    );
+    frame_with(&ctx, &mut v, Instant::now(), 0.0, key(Key::ArrowUp));
+    assert_eq!(v.slide(), 2, "no row above");
+    frame_with(&ctx, &mut v, Instant::now(), 0.0, key(Key::ArrowLeft));
+    assert_eq!(v.slide(), 1);
+    frame_with(&ctx, &mut v, Instant::now(), 0.0, key(Key::Enter));
+    assert_eq!(v.view(), View::Normal);
+    assert_eq!(v.slide(), 1);
+}
+
+/// What one change the writer makes redraws in `view`: (slides drawn, pictures rasterised).
+fn one_edit_in(view: View, name: &str) -> (u64, u64) {
+    let root = deck_copy(name);
+    let ctx = Context::default();
+    let mut v = Viewer::new(Session::view(&root, Some(app())).unwrap());
+    v.set_view(view);
+    let start = Instant::now();
+    for _ in 0..3 {
+        frame_at(&ctx, &mut v, start);
+    }
+    let before = work(&v);
+    let file = root.join("slides/words.tsx");
+    let source = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, source.replace("Costs held.", "Costs fell.")).unwrap();
+    until_reported(&v);
+    frame_at(&ctx, &mut v, start + DRAIN_INTERVAL);
+    assert_eq!(v.session().unwrap().watch_pending(), Some(0));
+    frame_at(&ctx, &mut v, start + DRAIN_INTERVAL);
+    let after = work(&v);
+    (after.drawn - before.drawn, after.rastered - before.rastered)
+}
+
+#[test]
+fn one_change_redraws_only_its_slide_in_the_sorter_and_the_presenter_view() {
+    assert_eq!(one_edit_in(View::Sorter, "viewer-sorter-edit"), (1, 1));
+    assert_eq!(
+        one_edit_in(View::Presenter, "viewer-presenter-edit"),
+        (1, 1),
+        "the slide shown again; the next slide kept"
+    );
+    assert_eq!(one_edit_in(View::Show, "viewer-show-edit"), (1, 1));
+}
+
+/// How many pages a PDF document holds: its page objects, `/Type /Page` and not `/Pages`.
+fn pages(pdf: &[u8]) -> usize {
+    let needle = b"/Type /Page";
+    pdf.windows(needle.len() + 1)
+        .filter(|w| &w[..needle.len()] == needle && w[needle.len()] != b's')
+        .count()
+}
+
+#[test]
+fn the_pdf_holds_one_page_a_shown_slide_the_same_bytes_every_time() {
+    let v = viewer();
+    let shown = v.export_pdf(false).unwrap();
+    assert_eq!(pages(&shown.pdf), 2, "the hidden slide left out");
+    assert!(shown.undrawn.is_empty(), "{:?}", shown.undrawn);
+    let again = v.export_pdf(false).unwrap();
+    assert_eq!(shown.pdf, again.pdf, "deterministic");
+    let all = v.export_pdf(true).unwrap();
+    assert_eq!(pages(&all.pdf), 3);
+    assert!(Viewer::default().export_pdf(false).is_err(), "no deck");
 }

@@ -1,21 +1,39 @@
-//! The viewer: `slideglance-canvas` in view mode, wrapped in the viewer's UI (slide list,
-//! navigation, zoom, find). It opens a deck through `slideglance-session` and never edits it.
+//! The viewer: `slideglance-canvas` in view mode, wrapped in the viewer's UI. It opens a deck
+//! through `slideglance-session` and never edits it.
 //!
-//! A deck opened from a folder is watched: [`Viewer::logic`] drains the session's watch every
-//! [`DRAIN_INTERVAL`], the cadence the watch's bound is sized for, and asks for a frame at
-//! that cadence so a change made by the writer is shown while nothing else moves. The slides a
-//! build redrew are dropped from the canvas and drawn again from the new build.
+//! Views, as PowerPoint names them ([`View`]): normal (slide list, navigation, zoom, find),
+//! slide sorter (every slide as a picture in a grid), reading view (the slides one by one in
+//! the window), slide show (the slides one by one on the whole screen) and presenter view
+//! (the slide shown, the next one, the notes and the time the show has run). A show skips
+//! the slides the deck hides. The whole deck exports to PDF through `slideglance-pdf`
+//! ([`Viewer::export_pdf`]).
+//!
+//! Every view draws its slides through the one canvas state, so they share one bound
+//! ([`slideglance_canvas::SlideCache`]) and one invalidation. A deck opened from a folder is
+//! watched: [`Viewer::logic`] drains the session's watch every [`DRAIN_INTERVAL`], the cadence
+//! the watch's bound is sized for, and asks for a frame at that cadence so a change made by
+//! the writer is shown while nothing else moves. The slides a build redrew are dropped from
+//! the canvas and drawn again from the new build, in whichever view shows them.
 
-use std::fmt::Write as _;
+mod normal;
+mod pdf;
+mod show;
+mod sorter;
+
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Instant;
 
-use egui::{CentralPanel, Key, Panel, RichText, ScrollArea, Sense, TextEdit, Ui, vec2};
-use slideglance_canvas::{Canvas, CanvasState, DeckFonts, Zoom};
+use egui::{Ui, ViewportCommand};
+use slideglance_canvas::{CanvasState, DeckFonts, Zoom};
 use slideglance_draw::Rect;
+use slideglance_model::deck::Deck;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_session::DRAIN_INTERVAL;
 use slideglance_session::Session;
+
+pub use pdf::PdfExportError;
+pub use show::clock;
+pub use sorter::SORTER_WIDTH;
 
 /// How wide the slide list draws a slide, in screen points.
 pub const THUMBNAIL_WIDTH: f32 = 160.0;
@@ -30,6 +48,29 @@ pub const ZOOMS: [(&str, Zoom); 5] = [
     ("200%", Zoom::Scale(2.0)),
 ];
 
+/// How the viewer shows the deck.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum View {
+    /// The slide shown, with the slide list beside it.
+    Normal,
+    /// Every slide as a picture in a grid.
+    Sorter,
+    /// The slides one by one, fitted to the window, with a bar to step through them.
+    Reading,
+    /// The slides one by one on the whole screen.
+    Show,
+    /// The slide shown, the next one, its notes and the time the show has run.
+    Presenter,
+}
+
+impl View {
+    /// Whether the view steps through the slides as a show does.
+    #[must_use]
+    pub fn is_show(self) -> bool {
+        matches!(self, View::Reading | View::Show | View::Presenter)
+    }
+}
+
 /// One place the words searched for were found.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Hit {
@@ -41,23 +82,56 @@ pub struct Hit {
     pub excerpt: String,
 }
 
-/// The viewer's state: the session it shows, the slide shown, the canvas and the find.
+/// The viewer's state: the session it shows, the view and the slide shown, the canvas, the
+/// find and a show in progress.
 ///
-/// Bound: the canvas's ([`slideglance_canvas::SlideCache`]), the session's, and the hits of
-/// one search (released when the deck changes or another search runs).
-#[derive(Default)]
+/// Bound: the canvas's ([`slideglance_canvas::SlideCache`]), the session's, the hits of one
+/// search (released when the deck changes or another search runs) and one PDF export until
+/// the app takes it ([`Viewer::take_pdf`]).
 pub struct Viewer {
     session: Option<Session>,
     fonts: Option<Result<DeckFonts, String>>,
     canvas: CanvasState,
+    view: View,
     slide: usize,
     query: String,
     hits: Vec<Hit>,
     hit: Option<usize>,
+    show: Option<show::Show>,
+    /// The sorter's columns in its last frame, which its up and down keys step by.
+    sorter_columns: usize,
+    pdf: Option<Result<slideglance_pdf::PdfOutput, PdfExportError>>,
     /// Why the deck could not be opened, watched or drawn.
     message: Option<String>,
+    /// What the app reports of something done: where an export went.
+    notice: Option<String>,
+    /// Whether the viewer asked for the whole screen.
+    fullscreen: bool,
     #[cfg(not(target_arch = "wasm32"))]
     drained: Option<Instant>,
+}
+
+impl Default for Viewer {
+    fn default() -> Self {
+        Viewer {
+            session: None,
+            fonts: None,
+            canvas: CanvasState::default(),
+            view: View::Normal,
+            slide: 0,
+            query: String::new(),
+            hits: Vec::new(),
+            hit: None,
+            show: None,
+            sorter_columns: 1,
+            pdf: None,
+            message: None,
+            notice: None,
+            fullscreen: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            drained: None,
+        }
+    }
 }
 
 impl Viewer {
@@ -69,13 +143,16 @@ impl Viewer {
         viewer
     }
 
-    /// Shows `session` from its first slide, in place of what was shown.
+    /// Shows `session` from its first slide in the normal view, in place of what was shown.
     pub fn open(&mut self, session: Session) {
         self.session = Some(session);
         self.slide = 0;
+        self.view = View::Normal;
+        self.show = None;
         self.hits.clear();
         self.hit = None;
         self.message = None;
+        self.notice = None;
         self.canvas = CanvasState::default();
         self.rebuilt();
     }
@@ -85,13 +162,25 @@ impl Viewer {
         self.message = Some(message.into());
     }
 
+    /// Shows what was done, in the status line, until the next notice.
+    pub fn notify(&mut self, notice: impl Into<String>) {
+        self.notice = Some(notice.into());
+    }
+
     /// The session shown.
     #[must_use]
     pub fn session(&self) -> Option<&Session> {
         self.session.as_ref()
     }
 
-    /// The slide shown, from 0.
+    /// The view.
+    #[must_use]
+    pub fn view(&self) -> View {
+        self.view
+    }
+
+    /// The slide shown, from 0. In a show, the slide the show stands on, or the last one it
+    /// showed while it shows its end.
     #[must_use]
     pub fn slide(&self) -> usize {
         self.slide
@@ -115,11 +204,12 @@ impl Viewer {
         self.message.as_deref()
     }
 
+    fn deck(&self) -> Option<&Deck> {
+        self.session.as_ref()?.built().map(|b| &b.deck)
+    }
+
     fn slide_count(&self) -> usize {
-        self.session
-            .as_ref()
-            .and_then(Session::built)
-            .map_or(0, |b| b.deck.slides.len())
+        self.deck().map_or(0, |d| d.slides.len())
     }
 
     /// Shows the slide `index`, kept within the deck.
@@ -163,7 +253,8 @@ impl Viewer {
     pub fn logic(&mut self, _ctx: &egui::Context) {}
 
     /// After a build: drops the slides it redrew from the canvas, makes the deck's faces
-    /// again and drops the hits, which may stand elsewhere now.
+    /// again, drops the hits, which may stand elsewhere now, and keeps a show on a slide the
+    /// deck still has.
     fn rebuilt(&mut self) {
         let Some(session) = &mut self.session else {
             return;
@@ -181,264 +272,46 @@ impl Viewer {
             self.hit = None;
         }
         self.go_to(self.slide);
+        self.keep_show_within();
     }
 
-    /// Finds `query` on every slide and shows the first hit at or after the slide shown.
-    pub fn search(&mut self, query: &str) {
-        self.query = query.to_string();
-        self.hits.clear();
-        self.hit = None;
-        let (Some(session), Some(Ok(fonts))) = (&self.session, &self.fonts) else {
-            return;
-        };
-        let Some(built) = session.built() else {
-            return;
-        };
-        if query.is_empty() {
-            self.mark_hits();
-            return;
-        }
-        let options = fonts.options();
-        for slide in 0..built.deck.slides.len() {
-            let drawn = match self.canvas.cache_mut().drawn(&built.deck, slide, &options) {
-                Ok(d) => d,
-                Err(e) => {
-                    self.message = Some(format!("slide {}: {e}", slide + 1));
-                    continue;
-                }
-            };
-            for found in drawn.text().search(query) {
-                let e = &found.excerpt;
-                let mut excerpt = String::new();
-                let _ = write!(
-                    excerpt,
-                    "{}{}{}{}{}",
-                    if e.cut_before { "..." } else { "" },
-                    e.before,
-                    e.matched,
-                    e.after,
-                    if e.cut_after { "..." } else { "" }
-                );
-                self.hits.push(Hit {
-                    slide,
-                    boxes: found.boxes,
-                    excerpt,
-                });
-            }
-        }
-        self.hit = self
-            .hits
-            .iter()
-            .position(|h| h.slide >= self.slide)
-            .or(if self.hits.is_empty() { None } else { Some(0) });
-        if let Some(i) = self.hit {
-            self.slide = self.hits[i].slide;
-        }
-        self.mark_hits();
-    }
-
-    /// Shows the next hit, or the previous one.
-    pub fn next_hit(&mut self, forward: bool) {
-        let n = self.hits.len();
-        if n == 0 {
-            return;
-        }
-        let i = match (self.hit, forward) {
-            (None, _) => 0,
-            (Some(i), true) => (i + 1) % n,
-            (Some(i), false) => (i + n - 1) % n,
-        };
-        self.hit = Some(i);
-        self.slide = self.hits[i].slide;
-        self.mark_hits();
-    }
-
-    /// Marks on the canvas the hits on the slide shown.
-    fn mark_hits(&mut self) {
-        self.canvas.highlights = self
-            .hits
-            .iter()
-            .filter(|h| h.slide == self.slide)
-            .flat_map(|h| h.boxes.iter().copied())
-            .collect();
-    }
-
-    /// Draws the viewer in `ui`: the bar, the slide list and the slide.
+    /// Draws the viewer in `ui`, in its view. The window takes the whole screen while a
+    /// slide show runs and gives it back when the show ends, however it ended.
     pub fn show(&mut self, ui: &mut Ui) {
-        self.keys(ui);
-        Panel::top("slideglance-viewer-bar").show(ui, |ui| self.bar(ui));
-        if let Some(text) = self.status() {
-            Panel::bottom("slideglance-viewer-status")
-                .show(ui, |ui| ui.label(RichText::new(text).small()));
+        match self.view {
+            View::Normal => self.normal(ui),
+            View::Sorter => self.sorter(ui),
+            View::Reading | View::Show | View::Presenter => self.show_view(ui),
         }
-        Panel::left("slideglance-viewer-slides")
-            .resizable(false)
-            .exact_size(THUMBNAIL_WIDTH + 24.0)
-            .show(ui, |ui| self.slide_list(ui));
-        CentralPanel::default().show(ui, |ui| self.slide_view(ui));
+        let full = self.view == View::Show;
+        if full != self.fullscreen {
+            self.fullscreen = full;
+            ui.send_viewport_cmd(ViewportCommand::Fullscreen(full));
+        }
     }
 
-    /// What the status line says: why the deck is not shown or not drawn, else nothing.
+    /// What the status line says: why the deck is not shown or not drawn, else what was
+    /// done last.
     fn status(&self) -> Option<String> {
         if let Some(m) = &self.message {
             return Some(m.clone());
         }
-        let session = self.session.as_ref()?;
-        if let Some(problem) = session.problem() {
-            return Some(format!("The deck does not build: {problem}"));
+        if let Some(session) = &self.session {
+            if let Some(problem) = session.problem() {
+                return Some(format!("The deck does not build: {problem}"));
+            }
+            if let Some(Err(e)) = &self.fonts {
+                return Some(format!("The deck's faces: {e}"));
+            }
         }
-        match &self.fonts {
-            Some(Err(e)) => Some(format!("The deck's faces: {e}")),
-            _ => None,
-        }
+        self.notice.clone()
     }
+}
 
-    fn keys(&mut self, ui: &Ui) {
-        if ui.ctx().memory(|m| m.focused().is_some()) {
-            return;
-        }
-        let (next, previous, first, last) = ui.input(|i| {
-            let any = |keys: &[Key]| keys.iter().any(|k| i.key_pressed(*k));
-            (
-                any(&[Key::ArrowRight, Key::ArrowDown, Key::PageDown, Key::Space]),
-                any(&[Key::ArrowLeft, Key::ArrowUp, Key::PageUp]),
-                i.key_pressed(Key::Home),
-                i.key_pressed(Key::End),
-            )
-        });
-        if next {
-            self.go_to(self.slide + 1);
-        } else if previous {
-            self.go_to(self.slide.saturating_sub(1));
-        } else if first {
-            self.go_to(0);
-        } else if last {
-            self.go_to(usize::MAX);
-        }
-    }
-
-    fn bar(&mut self, ui: &mut Ui) {
-        ui.horizontal(|ui| {
-            let count = self.slide_count();
-            if ui.button("<").clicked() {
-                self.go_to(self.slide.saturating_sub(1));
-            }
-            ui.label(match count {
-                0 => "0 / 0".to_string(),
-                n => format!("{} / {n}", self.slide + 1),
-            });
-            if ui.button(">").clicked() {
-                self.go_to(self.slide + 1);
-            }
-            ui.separator();
-            for (name, zoom) in ZOOMS {
-                let selected = self.canvas.zoom == zoom;
-                if ui.selectable_label(selected, name).clicked() {
-                    self.canvas.zoom = zoom;
-                }
-            }
-            ui.separator();
-            let mut query = self.query.clone();
-            let field = ui.add(
-                TextEdit::singleline(&mut query)
-                    .hint_text("Find")
-                    .desired_width(180.0),
-            );
-            let entered = field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-            if entered {
-                match query == self.query && !self.hits.is_empty() {
-                    true => self.next_hit(!ui.input(|i| i.modifiers.shift)),
-                    false => self.search(&query),
-                }
-                field.request_focus();
-            } else {
-                self.query = query;
-            }
-            match (self.hits.len(), self.hit) {
-                (0, _) if !self.query.is_empty() && entered => {
-                    ui.label("No match");
-                }
-                (0, _) => {}
-                (n, Some(i)) => {
-                    ui.label(format!("{} of {n}", i + 1));
-                    ui.label(RichText::new(&self.hits[i].excerpt).weak());
-                }
-                (n, None) => {
-                    ui.label(format!("{n} found"));
-                }
-            }
-        });
-    }
-
-    fn slide_list(&mut self, ui: &mut Ui) {
-        let (Some(session), Some(Ok(fonts))) = (&self.session, &self.fonts) else {
-            return;
-        };
-        let Some(built) = session.built() else {
-            return;
-        };
-        let deck = &built.deck;
-        let options = fonts.options();
-        let Ok((width, slide_height)) = self.canvas.cache_mut().size(deck, 0, &options) else {
-            return;
-        };
-        let height = match width > 0.0 {
-            true => THUMBNAIL_WIDTH * (slide_height / width) as f32,
-            false => THUMBNAIL_WIDTH * 0.75,
-        };
-        let mut picked = None;
-        ScrollArea::vertical().show_rows(ui, height + 20.0, deck.slides.len(), |ui, rows| {
-            for index in rows {
-                ui.label(format!("{}", index + 1));
-                let (rect, response) =
-                    ui.allocate_exact_size(vec2(THUMBNAIL_WIDTH, height), Sense::click());
-                let scale =
-                    f64::from(THUMBNAIL_WIDTH * ui.ctx().pixels_per_point()) / width.max(1.0);
-                if let Ok((texture, _)) =
-                    self.canvas
-                        .cache_mut()
-                        .picture(ui.ctx(), deck, index, &options, scale)
-                {
-                    let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
-                    ui.painter().image(texture, rect, uv, egui::Color32::WHITE);
-                }
-                let stroke = match index == self.slide {
-                    true => ui.visuals().selection.stroke,
-                    false => ui.visuals().widgets.noninteractive.bg_stroke,
-                };
-                ui.painter()
-                    .rect_stroke(rect, 0.0, stroke, egui::StrokeKind::Outside);
-                if response.clicked() {
-                    picked = Some(index);
-                }
-            }
-        });
-        if let Some(index) = picked {
-            self.go_to(index);
-        }
-    }
-
-    fn slide_view(&mut self, ui: &mut Ui) {
-        let (Some(session), Some(Ok(fonts))) = (&self.session, &self.fonts) else {
-            ui.centered_and_justified(|ui| {
-                ui.label(match &self.session {
-                    None => "No deck is open.",
-                    Some(_) => "The deck has not built.",
-                });
-            });
-            return;
-        };
-        let Some(built) = session.built() else {
-            return;
-        };
-        if built.deck.slides.is_empty() {
-            ui.centered_and_justified(|ui| ui.label("The deck has no slides."));
-            return;
-        }
-        let options = fonts.options();
-        let out = Canvas::new(&built.deck, self.slide, &options).show(ui, &mut self.canvas);
-        if let Some(e) = out.error {
-            self.message = Some(format!("slide {}: {e}", self.slide + 1));
-        }
-    }
+/// Whether the slide at `index` of `deck` takes part in a show: every slide but those the
+/// deck hides (`p:sld` `show="0"`).
+fn shown_in_show(deck: &Deck, index: usize) -> bool {
+    deck.slides
+        .get(index)
+        .is_some_and(|s| s.slide.show != Some(false))
 }

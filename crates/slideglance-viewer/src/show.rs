@@ -1,0 +1,371 @@
+//! A show: the slide show on the whole screen, the reading view in the window and the
+//! presenter view, all stepping through the slides the deck does not hide, as PowerPoint's
+//! do, to a black end screen after the last.
+//!
+//! A step goes slide by slide: a slide's animations are not played, and its transition is
+//! not drawn. The presenter view's clock counts from the show's first frame by egui's input
+//! time, so no clock is read on the drawing path.
+
+use std::time::Duration;
+
+use egui::{
+    Align, CentralPanel, Color32, Frame, Key, Layout, Panel, RichText, ScrollArea, Ui, vec2,
+};
+use slideglance_canvas::{Canvas, Zoom};
+use slideglance_render::notes_text;
+
+use crate::{View, Viewer, shown_in_show};
+
+/// The share of the presenter view's width its right column takes: the next slide and the
+/// notes.
+const PRESENTER_COLUMN: f32 = 0.34;
+
+/// A show in progress.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Show {
+    /// The slide shown; `None` past the last, on the end screen.
+    at: Option<usize>,
+    /// The view to go back to when the show ends.
+    from: View,
+    /// egui's input time at the show's first frame, in seconds.
+    started: Option<f64>,
+    /// How long the show has run as of its last frame, in seconds.
+    elapsed: f64,
+}
+
+/// `seconds` as minutes and seconds, `mm:ss`, or `h:mm:ss` from an hour on.
+#[must_use]
+pub fn clock(seconds: f64) -> String {
+    let s = seconds.max(0.0) as u64;
+    match s / 3600 {
+        0 => format!("{:02}:{:02}", s / 60, s % 60),
+        h => format!("{h}:{:02}:{:02}", (s / 60) % 60, s % 60),
+    }
+}
+
+impl Viewer {
+    /// Shows the deck in `view`. A show starts on the slide shown, or on the first slide after
+    /// it the deck does not hide, and goes back to the view it started from when it ends.
+    pub fn set_view(&mut self, view: View) {
+        if view == self.view {
+            return;
+        }
+        if self.view.is_show() {
+            self.end_show();
+        }
+        if view.is_show() {
+            let at = self.deck().and_then(|deck| {
+                let n = deck.slides.len();
+                (self.slide..n)
+                    .chain(0..self.slide.min(n))
+                    .find(|i| shown_in_show(deck, *i))
+            });
+            self.show = Some(Show {
+                at,
+                from: self.view,
+                started: None,
+                elapsed: 0.0,
+            });
+            if let Some(i) = at {
+                self.slide = i;
+            }
+        }
+        self.view = view;
+        self.mark_hits();
+    }
+
+    /// Ends the show and goes back to the view it started from, on the slide it showed last.
+    pub fn end_show(&mut self) {
+        if let Some(show) = self.show.take() {
+            self.view = show.from;
+            self.mark_hits();
+        }
+    }
+
+    /// The slide the show stands on, `None` on its end screen; `None` with no show.
+    #[must_use]
+    pub fn showing(&self) -> Option<usize> {
+        self.show.as_ref()?.at
+    }
+
+    /// How long the show has run, in seconds, as of its last frame.
+    #[must_use]
+    pub fn elapsed(&self) -> Option<f64> {
+        self.show.as_ref().map(|s| s.elapsed)
+    }
+
+    /// The notes of the slide shown, as the presenter view sets them.
+    #[must_use]
+    pub fn notes(&self) -> Option<String> {
+        let deck = self.deck()?;
+        let notes = deck.slides.get(self.slide)?.notes.as_ref()?;
+        notes_text(&notes.notes)
+    }
+
+    /// The next step of the show, or the step back. Forward from the last slide the show
+    /// shows its end; forward from its end it ends. Back from its end it shows the last slide
+    /// again; back from its first slide it stays there.
+    pub fn advance(&mut self, forward: bool) {
+        let Some(deck) = self.deck() else {
+            return;
+        };
+        let n = deck.slides.len();
+        let Some(show) = &self.show else {
+            return;
+        };
+        let at = match (show.at, forward) {
+            (Some(i), true) => (i + 1..n).find(|j| shown_in_show(deck, *j)),
+            (Some(i), false) => (0..i).rev().find(|j| shown_in_show(deck, *j)).or(Some(i)),
+            (None, true) => {
+                self.end_show();
+                return;
+            }
+            (None, false) => (0..n).rev().find(|j| shown_in_show(deck, *j)),
+        };
+        self.step_to(at);
+    }
+
+    /// Shows the first slide of the show, or the last.
+    fn step_to_end(&mut self, last: bool) {
+        let Some(deck) = self.deck() else {
+            return;
+        };
+        let n = deck.slides.len();
+        let at = match last {
+            false => (0..n).find(|j| shown_in_show(deck, *j)),
+            true => (0..n).rev().find(|j| shown_in_show(deck, *j)),
+        };
+        self.step_to(at);
+    }
+
+    fn step_to(&mut self, at: Option<usize>) {
+        if let Some(show) = &mut self.show {
+            show.at = at;
+        }
+        if let Some(i) = at {
+            self.slide = i;
+        }
+    }
+
+    /// After a build: a show on a slide the deck no longer has goes to its end screen.
+    pub(crate) fn keep_show_within(&mut self) {
+        let n = self.slide_count();
+        if let Some(show) = &mut self.show
+            && show.at.is_some_and(|i| i >= n)
+        {
+            show.at = None;
+        }
+    }
+
+    /// The keys of a show: the next step, the step back, the first and the last slide, and
+    /// Escape to end it.
+    fn show_keys(&mut self, ui: &Ui) {
+        if ui.ctx().memory(|m| m.focused().is_some()) {
+            return;
+        }
+        let (next, back, first, last, end) = ui.input(|i| {
+            let any = |keys: &[Key]| keys.iter().any(|k| i.key_pressed(*k));
+            (
+                any(&[
+                    Key::ArrowRight,
+                    Key::ArrowDown,
+                    Key::PageDown,
+                    Key::Space,
+                    Key::Enter,
+                    Key::N,
+                ]),
+                any(&[
+                    Key::ArrowLeft,
+                    Key::ArrowUp,
+                    Key::PageUp,
+                    Key::Backspace,
+                    Key::P,
+                ]),
+                i.key_pressed(Key::Home),
+                i.key_pressed(Key::End),
+                i.key_pressed(Key::Escape),
+            )
+        });
+        if end {
+            self.end_show();
+        } else if next {
+            self.advance(true);
+        } else if back {
+            self.advance(false);
+        } else if first || last {
+            self.step_to_end(last);
+        }
+    }
+
+    /// The view of a show in progress.
+    pub(crate) fn show_view(&mut self, ui: &mut Ui) {
+        let now = ui.input(|i| i.time);
+        if let Some(show) = &mut self.show {
+            let started = *show.started.get_or_insert(now);
+            show.elapsed = now - started;
+        }
+        self.show_keys(ui);
+        match self.view {
+            View::Presenter => self.presenter(ui),
+            View::Reading => self.reading(ui),
+            View::Show => self.slide_show(ui),
+            // Escape ended it this frame; the view it went back to draws from the next.
+            View::Normal | View::Sorter => ui.ctx().request_repaint(),
+        }
+    }
+
+    /// The slide show: the slide fitted to the whole screen on black; a press steps on.
+    fn slide_show(&mut self, ui: &mut Ui) {
+        let black = Frame::new().fill(Color32::BLACK);
+        CentralPanel::default().frame(black).show(ui, |ui| {
+            self.show_slide(ui, self.showing());
+        });
+        if ui.input(|i| i.pointer.primary_clicked()) {
+            self.advance(true);
+        }
+    }
+
+    /// The reading view: the slide fitted to the window, a bar to step through the show.
+    fn reading(&mut self, ui: &mut Ui) {
+        Panel::bottom("slideglance-viewer-reading").show(ui, |ui| {
+            ui.horizontal(|ui| {
+                self.step_buttons(ui);
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if ui.button("Exit").clicked() {
+                        self.end_show();
+                    }
+                });
+            });
+        });
+        let dark = Frame::new().fill(Color32::from_gray(0x20));
+        CentralPanel::default().frame(dark).show(ui, |ui| {
+            self.show_slide(ui, self.showing());
+        });
+    }
+
+    /// The presenter view: the slide shown, the next one, the notes and the time.
+    fn presenter(&mut self, ui: &mut Ui) {
+        ui.ctx().request_repaint_after(Duration::from_secs(1));
+        let elapsed = self.elapsed().unwrap_or(0.0);
+        Panel::top("slideglance-viewer-presenter").show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(clock(elapsed)).monospace().strong());
+                ui.separator();
+                self.step_buttons(ui);
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if ui.button("End Show").clicked() {
+                        self.end_show();
+                    }
+                });
+            });
+        });
+        let width = ui.available_width() * PRESENTER_COLUMN;
+        let next = self.showing().and_then(|i| {
+            let deck = self.deck()?;
+            (i + 1..deck.slides.len()).find(|j| shown_in_show(deck, *j))
+        });
+        let notes = match self.showing() {
+            Some(_) => self.notes(),
+            None => None,
+        };
+        let ratio = self.slide_ratio();
+        Panel::right("slideglance-viewer-presenter-next")
+            .resizable(false)
+            .exact_size(width)
+            .show(ui, |ui| {
+                ui.label(RichText::new("Next").weak());
+                let size = vec2(ui.available_width(), ui.available_width() * ratio);
+                ui.allocate_ui(size, |ui| match (self.showing(), next) {
+                    (Some(_), Some(j)) => self.show_slide(ui, Some(j)),
+                    _ => self.end_screen(ui),
+                });
+                ui.separator();
+                ui.label(RichText::new("Notes").weak());
+                ScrollArea::vertical().show(ui, |ui| {
+                    ui.label(notes.unwrap_or_default());
+                });
+            });
+        let dark = Frame::new().fill(Color32::from_gray(0x20));
+        CentralPanel::default().frame(dark).show(ui, |ui| {
+            self.show_slide(ui, self.showing());
+        });
+    }
+
+    /// The step buttons and where the show stands.
+    fn step_buttons(&mut self, ui: &mut Ui) {
+        if ui.button("<").clicked() {
+            self.advance(false);
+        }
+        let n = self.slide_count();
+        ui.label(match self.showing() {
+            Some(i) => format!("{} / {n}", i + 1),
+            None => "End".to_string(),
+        });
+        if ui.button(">").clicked() {
+            self.advance(true);
+        }
+    }
+
+    /// The slide's height over its width, 0.75 when unknown.
+    fn slide_ratio(&mut self) -> f32 {
+        let (Some(session), Some(Ok(fonts))) = (&self.session, &self.fonts) else {
+            return 0.75;
+        };
+        let Some(built) = session.built() else {
+            return 0.75;
+        };
+        match self
+            .canvas
+            .cache_mut()
+            .size(&built.deck, 0, &fonts.options())
+        {
+            Ok((w, h)) if w > 0.0 => (h / w) as f32,
+            _ => 0.75,
+        }
+    }
+
+    /// The slide `at` fitted to the space `ui` has, or the end screen.
+    fn show_slide(&mut self, ui: &mut Ui, at: Option<usize>) {
+        let Some(index) = at else {
+            self.end_screen(ui);
+            return;
+        };
+        let (Some(session), Some(Ok(fonts))) = (&self.session, &self.fonts) else {
+            return;
+        };
+        let Some(built) = session.built() else {
+            return;
+        };
+        let options = fonts.options();
+        let out = Canvas::new(&built.deck, index, &options)
+            .zoom(Zoom::Fit)
+            .show(ui, &mut self.canvas);
+        if let Some(e) = out.error {
+            self.message = Some(format!("slide {}: {e}", index + 1));
+        }
+    }
+
+    fn end_screen(&self, ui: &mut Ui) {
+        let rect = ui.available_rect_before_wrap();
+        ui.painter().rect_filled(rect, 0.0, Color32::BLACK);
+        ui.centered_and_justified(|ui| {
+            ui.label(
+                RichText::new("End of slide show, click to exit.").color(Color32::from_gray(0xc0)),
+            );
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::clock;
+
+    #[test]
+    fn the_clock_reads_minutes_and_seconds_and_hours_from_an_hour_on() {
+        assert_eq!(clock(0.0), "00:00");
+        assert_eq!(clock(65.9), "01:05");
+        assert_eq!(clock(3599.0), "59:59");
+        assert_eq!(clock(3600.0 + 62.0), "1:01:02");
+        assert_eq!(clock(-3.0), "00:00");
+    }
+}
