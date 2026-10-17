@@ -314,9 +314,10 @@ fn repeating_a_picture_edit_k_times_keeps_the_store_flat() {
     let root = deck_copy("picture-repeat");
     let mut s = Session::open(&root, None).unwrap();
     s.set_history_limit(1 << 20);
-    let budget = blue_png().len();
-    s.set_asset_budget(budget);
     let original = std::fs::read(root.join("img/a.png")).unwrap();
+    // Smaller than either picture: every build releases the one it was handed.
+    let budget = blue_png().len().min(original.len()) - 1;
+    s.set_asset_budget(budget);
     let mut held = Vec::new();
     for i in 0..K {
         let bytes = if i % 2 == 0 {
