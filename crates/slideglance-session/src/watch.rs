@@ -85,8 +85,8 @@ impl FolderWatch {
 const DECK_CONFIG: &str = slideglance_doc::CONFIG;
 
 /// The plan file: the other hidden file of a deck, kept by `slideglance_doc::read_folder` and
-/// read by the queries (`slideglance_doc::PLAN`).
-const DECK_PLAN: &str = ".slideglance/plan.json";
+/// read by the queries.
+const DECK_PLAN: &str = slideglance_doc::PLAN;
 
 /// The deck path of `path` under `root`, with `/` separators; `None` outside the deck's files.
 fn deck_path(root: &Path, path: &Path) -> Option<String> {
