@@ -82,6 +82,9 @@ fn a_file_written_many_times_is_held_once() {
     let mut s = Session::open(&root, None).unwrap();
     let file = root.join("burst/one.txt");
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    // What the opening wrote (the lock file) and the new folder are reported apart from the
+    // file's writes, and can arrive late: take them before counting.
+    while s.wait_for_changes(Duration::from_millis(300)).unwrap() {}
     for round in 0..K {
         for i in 0..200 {
             std::fs::write(&file, format!("{round} {i}")).unwrap();

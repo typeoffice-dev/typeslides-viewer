@@ -21,4 +21,4 @@ egui.workspace = true
 
 [dev-dependencies]
 slideglance-session.workspace = true
-slideglance-text.workspace = true
+egui_kittest.workspace = true

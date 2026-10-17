@@ -7,11 +7,9 @@
 //! dies, so a lock left by a crashed process never blocks the deck.
 
 use std::fmt;
-use std::fs::{File, OpenOptions};
+use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
-
-use fs4::fs_std::FileExt;
 
 use crate::SessionError;
 
@@ -91,12 +89,16 @@ impl WriteLock {
             .truncate(false)
             .open(&path)
             .map_err(io)?;
-        if !file.try_lock_exclusive().map_err(io)? {
-            let mut text = String::new();
-            file.read_to_string(&mut text).map_err(io)?;
-            return Err(SessionError::Locked {
-                holder: Holder::read(&text),
-            });
+        match file.try_lock() {
+            Ok(()) => {}
+            Err(TryLockError::WouldBlock) => {
+                let mut text = String::new();
+                file.read_to_string(&mut text).map_err(io)?;
+                return Err(SessionError::Locked {
+                    holder: Holder::read(&text),
+                });
+            }
+            Err(TryLockError::Error(error)) => return Err(io(error)),
         }
         file.set_len(0).map_err(io)?;
         file.seek(SeekFrom::Start(0)).map_err(io)?;
