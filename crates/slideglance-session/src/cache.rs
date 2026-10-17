@@ -62,13 +62,13 @@ impl PartChanges {
         PartChanges { all: false, slides }
     }
 
-    /// The slides whose drawing may differ between `old` and `new`: those [`Self::between`]
-    /// names, and those whose slide, layout or master relates a file whose bytes changed
-    /// under the same path, or a chart, extended chart or diagram part that changed (with
-    /// the files the chart parts relate). A drawing depends on all of these, applied values
-    /// on the parts alone.
-    pub fn drawn_between(old: &Deck, new: &Deck) -> Self {
-        let mut changes = PartChanges::between(old, new);
+    /// The slides whose drawing may differ between `old` and `new`: those `applied` names
+    /// (what [`Self::between`] reports for the two decks), and those whose slide, layout or
+    /// master relates a file whose bytes changed under the same path, or a chart, extended
+    /// chart or diagram part that changed (with the files the chart parts relate). A drawing
+    /// depends on all of these, applied values on the parts alone.
+    pub fn drawn_between(old: &Deck, new: &Deck, applied: &PartChanges) -> Self {
+        let mut changes = applied.clone();
         if changes.all {
             return changes;
         }

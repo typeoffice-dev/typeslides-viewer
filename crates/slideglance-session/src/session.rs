@@ -446,10 +446,11 @@ impl Session {
         {
             Ok(built) => {
                 let (changes, drawn) = match &self.built {
-                    Some(old) => (
-                        PartChanges::between(&old.deck, &built.deck),
-                        PartChanges::drawn_between(&old.deck, &built.deck),
-                    ),
+                    Some(old) => {
+                        let applied = PartChanges::between(&old.deck, &built.deck);
+                        let drawn = PartChanges::drawn_between(&old.deck, &built.deck, &applied);
+                        (applied, drawn)
+                    }
                     None => (PartChanges::everything(), PartChanges::everything()),
                 };
                 self.part_changes.merge(changes);

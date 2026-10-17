@@ -22,12 +22,12 @@ pub const THUMBNAIL_WIDTH: f32 = 160.0;
 
 /// The zooms the viewer offers: as large as the window holds, or this many screen points a
 /// slide px.
-pub const ZOOMS: [(&str, Option<f32>); 5] = [
-    ("Fit", None),
-    ("50%", Some(0.5)),
-    ("100%", Some(1.0)),
-    ("150%", Some(1.5)),
-    ("200%", Some(2.0)),
+pub const ZOOMS: [(&str, Zoom); 5] = [
+    ("Fit", Zoom::Fit),
+    ("50%", Zoom::Scale(0.5)),
+    ("100%", Zoom::Scale(1.0)),
+    ("150%", Zoom::Scale(1.5)),
+    ("200%", Zoom::Scale(2.0)),
 ];
 
 /// One place the words searched for were found.
@@ -332,9 +332,9 @@ impl Viewer {
             }
             ui.separator();
             for (name, zoom) in ZOOMS {
-                let selected = self.canvas.zoom == zoom.map(Zoom::Scale);
+                let selected = self.canvas.zoom == zoom;
                 if ui.selectable_label(selected, name).clicked() {
-                    self.canvas.zoom = zoom.map(Zoom::Scale);
+                    self.canvas.zoom = zoom;
                 }
             }
             ui.separator();

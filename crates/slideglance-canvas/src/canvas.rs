@@ -35,7 +35,7 @@ pub const HANDLE_REACH: f32 = 6.0;
 /// highlights and the slides drawn.
 #[derive(Default)]
 pub struct CanvasState {
-    pub zoom: Option<Zoom>,
+    pub zoom: Zoom,
     pub edit: EditState,
     /// Boxes on the slide to mark, in slide px: what a search found.
     pub highlights: Vec<SlideRect>,
@@ -230,7 +230,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             }
         };
         let size = drawn.size();
-        let t = SlideTransform::place(size, rect, state.zoom.unwrap_or(Zoom::Fit));
+        let t = SlideTransform::place(size, rect, state.zoom);
         out.transform = Some(t);
         let painter = ui.painter_at(rect);
         let scale = f64::from(t.scale * ui.ctx().pixels_per_point());

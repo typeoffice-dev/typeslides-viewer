@@ -5,9 +5,10 @@ use egui::{Pos2, Rect, Vec2, vec2};
 use slideglance_draw::Rect as SlideRect;
 
 /// How large the canvas shows its slide.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Zoom {
     /// As large as the space the canvas is given holds, centred in it.
+    #[default]
     Fit,
     /// This many screen points a slide px, centred where the space is larger.
     Scale(f32),

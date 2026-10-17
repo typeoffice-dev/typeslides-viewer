@@ -13,6 +13,7 @@ mod canvas;
 mod drawn;
 mod edit;
 mod fonts;
+mod handle;
 mod text;
 mod transform;
 
