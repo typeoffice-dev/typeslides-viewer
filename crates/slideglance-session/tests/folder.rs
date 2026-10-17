@@ -125,3 +125,30 @@ fn an_edit_to_the_deck_config_is_taken_and_builds() {
     // The lock beside it is not a file of the deck.
     assert!(!s.files().contains_key(".slideglance/lock"));
 }
+
+#[test]
+fn an_edit_to_the_plan_file_is_taken_and_evaluates() {
+    let root = deck_copy("deck-plan");
+    let mut s = Session::open(&root, None).unwrap();
+    let plan = root.join(".slideglance/plan.json");
+    std::fs::create_dir_all(plan.parent().unwrap()).unwrap();
+    for (i, text) in [
+        r#"{ "slides": [] }"#,
+        r#"{ "slides": [{ "key": "one", "title": "Revenue" }] }"#,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let evaluations = s.work().evaluations;
+        std::fs::write(&plan, text).unwrap();
+        assert!(take_outside_change(&mut s), "the watch reported no change");
+        assert_eq!(
+            s.files()[".slideglance/plan.json"],
+            text.as_bytes(),
+            "edit {i}"
+        );
+        // The build reads the plan through the queries; the session evaluates again.
+        assert!(s.work().evaluations > evaluations, "edit {i} reached the build");
+        assert_eq!(s.history().depth(), (i + 1, 0));
+    }
+}
