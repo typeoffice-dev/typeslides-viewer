@@ -1,0 +1,22 @@
+[package]
+name = "slideglance-viewer-desktop"
+description = "The SlideGlance viewer on the desktop"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "slideglance-viewer"
+path = "src/main.rs"
+
+[dependencies]
+slideglance-viewer.workspace = true
+slideglance-session.workspace = true
+slideglance-font.workspace = true
+eframe.workspace = true

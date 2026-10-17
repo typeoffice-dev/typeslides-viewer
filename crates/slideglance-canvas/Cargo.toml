@@ -12,8 +12,13 @@ workspace = true
 
 [dependencies]
 slideglance-model.workspace = true
-slideglance-text.workspace = true
-slideglance-layout.workspace = true
+slideglance-doc.workspace = true
+slideglance-font.workspace = true
+slideglance-draw.workspace = true
 slideglance-render.workspace = true
 slideglance-raster.workspace = true
 egui.workspace = true
+
+[dev-dependencies]
+slideglance-session.workspace = true
+slideglance-text.workspace = true

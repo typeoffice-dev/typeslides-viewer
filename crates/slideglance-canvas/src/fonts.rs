@@ -1,0 +1,52 @@
+//! What a deck's words are drawn with: the resolver chain its layout measured them with and
+//! the substitution table, made once for a build and lent to every drawing of its slides.
+
+use std::sync::Arc;
+
+use slideglance_doc::{DeckFiles, LayoutFailure, text_resolver};
+use slideglance_font::{AppFonts, CjkPlatform, FontMapping, FontResolver, default_font_mapping};
+use slideglance_model::deck::Deck;
+use slideglance_render::{RenderOptions, TextFonts};
+
+/// The faces a build's words are drawn in. Made again when the build changes, since the
+/// deck's embedded faces and the fonts in its folder are part of the chain.
+pub struct DeckFonts {
+    /// `None` without an app font set: the slides are drawn with no words, as the
+    /// renderer reports.
+    resolver: Option<Box<dyn FontResolver>>,
+    mapping: FontMapping,
+}
+
+impl DeckFonts {
+    /// The chain `deck` was measured with (`slideglance_doc::text_resolver`): its embedded
+    /// faces, the fonts under `files`' `fonts/`, then `app`.
+    ///
+    /// # Errors
+    ///
+    /// [`LayoutFailure`] when one of the deck's faces does not parse.
+    pub fn new(
+        deck: &Deck,
+        files: &dyn DeckFiles,
+        app: Option<&Arc<AppFonts>>,
+    ) -> Result<Self, LayoutFailure> {
+        let resolver = app.map(|app| text_resolver(deck, files, app)).transpose()?;
+        Ok(DeckFonts {
+            resolver,
+            mapping: default_font_mapping(),
+        })
+    }
+
+    /// The options a slide is drawn with. The fallback lists are PowerPoint for Mac's
+    /// wherever the canvas runs, as the layout measures them.
+    #[must_use]
+    pub fn options(&self) -> RenderOptions<'_> {
+        RenderOptions {
+            text: self.resolver.as_deref().map(|resolver| TextFonts {
+                resolver,
+                mapping: &self.mapping,
+                platform: CjkPlatform::MacOs,
+            }),
+            ..RenderOptions::default()
+        }
+    }
+}

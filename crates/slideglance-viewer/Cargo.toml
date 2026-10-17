@@ -13,4 +13,9 @@ workspace = true
 [dependencies]
 slideglance-session.workspace = true
 slideglance-canvas.workspace = true
+slideglance-draw.workspace = true
 egui.workspace = true
+
+[dev-dependencies]
+slideglance-doc.workspace = true
+slideglance-font.workspace = true

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*"]
+members = ["crates/*", "apps/*"]
 
 [workspace.package]
 version = "1.0.0-alpha.0"
@@ -28,7 +28,13 @@ slideglance-layout = { git = "https://github.com/SlideGlance/slideglance-builder
 slideglance-render = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "994386b8f6ed21c28e2bb1e834ee227221a33484" }
 slideglance-raster = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "994386b8f6ed21c28e2bb1e834ee227221a33484" }
 slideglance-font = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "994386b8f6ed21c28e2bb1e834ee227221a33484" }
+slideglance-draw = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "994386b8f6ed21c28e2bb1e834ee227221a33484" }
 egui = "0.36"
+eframe = "0.36"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+web-sys = "0.3"
 notify = "8"
 fs4 = "0.13"
 
