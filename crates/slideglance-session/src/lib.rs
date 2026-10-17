@@ -8,9 +8,13 @@
 //! fast path, `slideglance_doc::Memo`, which is the full build run incrementally ([`Work`]
 //! counts what it does). A deck opened from a folder holds the folder's write lock, so a second
 //! writer is refused with the holder named, watches the folder, so a change made from outside
-//! enters the same history, and holds its files that are not modules in an asset store its
+//! enters the same history (the watch holds at most [`WATCH_CAPACITY`] changed paths between
+//! two drains, the bound a drain every [`DRAIN_INTERVAL`] is sized for, and a burst past it is
+//! taken whole by reading every file again), and holds its files that are not modules in an asset store its
 //! builds share ([`Sources`]), released past a budget after every build
 //! ([`Session::set_asset_budget`]) and read again from the folder when they are loaded.
+//! A deck opened to view it ([`Session::view`]) is read and watched the same way without the
+//! write lock, and the session refuses every change of its own.
 //! The [`AppliedCache`] keeps values computed from applied values per node of the slides in use.
 
 mod cache;
@@ -34,6 +38,8 @@ pub use patch::{PatchError, SourcePatch};
 pub use session::Session;
 pub use slideglance_doc::{Changed, Sources, Work};
 use slideglance_model::assets::AssetError;
+#[cfg(not(target_arch = "wasm32"))]
+pub use watch::{DRAIN_INTERVAL, WATCH_CAPACITY};
 
 /// Why a session could not open a deck or take a change.
 #[derive(Debug)]
@@ -57,6 +63,8 @@ pub enum SessionError {
     BadPath(String),
     /// A file whose bytes were released could not be read again.
     Asset(AssetError),
+    /// The session only views its deck ([`Session::view`]) and changes nothing of it.
+    Viewing,
 }
 
 impl fmt::Display for SessionError {
@@ -77,6 +85,7 @@ impl fmt::Display for SessionError {
             SessionError::Patch(e) => write!(f, "{e}"),
             SessionError::BadPath(p) => write!(f, "{p:?} is not a path of a file in the deck"),
             SessionError::Asset(e) => write!(f, "{e}"),
+            SessionError::Viewing => f.write_str("the deck is open for viewing only"),
         }
     }
 }

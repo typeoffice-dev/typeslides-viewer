@@ -21,15 +21,16 @@ use crate::history::{Change, Entry, History, Origin};
 use crate::lock::WriteLock;
 use crate::patch::SourcePatch;
 #[cfg(not(target_arch = "wasm32"))]
-use crate::watch::FolderWatch;
+use crate::watch::{FolderWatch, Report};
 
-/// A deck folder a session writes to.
+/// A deck folder a session reads, and writes to unless it only views it.
 #[cfg(not(target_arch = "wasm32"))]
 struct Folder {
     root: PathBuf,
     watch: FolderWatch,
-    // Held for as long as the session; dropping it releases the deck.
-    _lock: WriteLock,
+    // Held for as long as the session; dropping it releases the deck. `None` for a session
+    // that only views the deck.
+    _lock: Option<WriteLock>,
 }
 
 /// An open deck: its files, the last build, the history of changes, and for a deck opened
@@ -57,6 +58,9 @@ pub struct Session {
     /// The slides whose applied values the builds since the last [`Session::take_changes`]
     /// changed.
     part_changes: PartChanges,
+    /// Whether the session only views the deck: it takes changes made from outside and
+    /// refuses every change of its own.
+    viewing: bool,
     #[cfg(not(target_arch = "wasm32"))]
     folder: Option<Folder>,
 }
@@ -78,6 +82,7 @@ impl Session {
             history: History::default(),
             changed: Changed::All,
             part_changes: PartChanges::default(),
+            viewing: false,
             #[cfg(not(target_arch = "wasm32"))]
             folder: None,
         };
@@ -93,6 +98,34 @@ impl Session {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn open(root: &Path, fonts: Option<Arc<AppFonts>>) -> Result<Self, SessionError> {
         let lock = WriteLock::acquire(root)?;
+        Session::from_folder(root, fonts, Some(lock))
+    }
+
+    /// Opens the deck folder `root` to view it: watches it, reads its files and builds them
+    /// as [`Session::open`] does, but takes no write lock, so the session that writes the deck
+    /// may hold it. Changes made from outside are taken as they are written; every change of
+    /// its own is refused with [`SessionError::Viewing`].
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn view(root: &Path, fonts: Option<Arc<AppFonts>>) -> Result<Self, SessionError> {
+        let mut session = Session::from_folder(root, fonts, None)?;
+        session.viewing = true;
+        Ok(session)
+    }
+
+    /// A session over files held in memory that only views them: every change is refused
+    /// with [`SessionError::Viewing`].
+    pub fn view_files(files: Files, entry: &str, fonts: Option<Arc<AppFonts>>) -> Self {
+        let mut session = Session::from_files(files, entry, fonts);
+        session.viewing = true;
+        session
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn from_folder(
+        root: &Path,
+        fonts: Option<Arc<AppFonts>>,
+        lock: Option<WriteLock>,
+    ) -> Result<Self, SessionError> {
         let watch = FolderWatch::new(root)?;
         let files = Sources::read_folder(root, ASSET_BUDGET).map_err(|error| SessionError::Io {
             path: root.to_path_buf(),
@@ -105,6 +138,11 @@ impl Session {
             _lock: lock,
         });
         Ok(session)
+    }
+
+    /// Whether the session only views its deck ([`Session::view`]).
+    pub fn is_viewing(&self) -> bool {
+        self.viewing
     }
 
     /// The deck's files, by deck path.
@@ -159,6 +197,7 @@ impl Session {
 
     /// Applies source patches as one step of the history and builds again.
     pub fn edit(&mut self, patches: &[SourcePatch]) -> Result<(), SessionError> {
+        self.writable()?;
         let changes = patches.iter().cloned().map(Change::Patch).collect();
         self.change(changes, Origin::Edit)
     }
@@ -166,6 +205,7 @@ impl Session {
     /// Sets a file's bytes, or removes it (`None`), as one step of the history; a text file is
     /// recorded as the smallest patch between its old and new text.
     pub fn set_file(&mut self, path: &str, bytes: Option<Vec<u8>>) -> Result<(), SessionError> {
+        self.writable()?;
         let inside = path
             .split('/')
             .all(|part| !part.is_empty() && part != "." && part != "..")
@@ -186,6 +226,7 @@ impl Session {
 
     /// Undoes the latest step. `Ok(false)` when there is none.
     pub fn undo(&mut self) -> Result<bool, SessionError> {
+        self.writable()?;
         let Some(touched) = self.history.undo(&mut self.files)? else {
             return Ok(false);
         };
@@ -195,6 +236,7 @@ impl Session {
 
     /// Redoes the latest undone step. `Ok(false)` when there is none.
     pub fn redo(&mut self) -> Result<bool, SessionError> {
+        self.writable()?;
         let Some(touched) = self.history.redo(&mut self.files)? else {
             return Ok(false);
         };
@@ -252,30 +294,65 @@ impl Session {
             changes,
         }
         .apply(&mut self.files)?;
-        self.history.record(back);
+        // A session that only views its deck never undoes, so it keeps no history.
+        if !self.viewing {
+            self.history.record(back);
+        }
         self.mark(touched);
         self.build();
         Ok(true)
     }
 
-    /// Takes the changes the watch reported since the last call, without waiting.
+    /// Takes the changes the watch reported since the last call, without waiting. A canvas
+    /// showing the session calls it every [`DRAIN_INTERVAL`](crate::DRAIN_INTERVAL).
     #[cfg(not(target_arch = "wasm32"))]
     pub fn poll(&mut self) -> Result<bool, SessionError> {
-        let paths = match &self.folder {
+        let report = match &self.folder {
             Some(folder) => folder.watch.drain()?,
             None => return Ok(false),
         };
-        self.sync(&paths)
+        self.take_report(report)
     }
 
     /// Takes the changes the watch reports, waiting up to `timeout` for the first.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn wait_for_changes(&mut self, timeout: Duration) -> Result<bool, SessionError> {
-        let paths = match &self.folder {
+        let report = match &self.folder {
             Some(folder) => folder.watch.wait(timeout)?,
             None => return Ok(false),
         };
+        self.take_report(report)
+    }
+
+    /// The changed paths the watch holds until the next drain, at most
+    /// [`WATCH_CAPACITY`](crate::WATCH_CAPACITY);
+    /// `None` for a deck with no folder.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn watch_pending(&self) -> Option<usize> {
+        self.folder.as_ref().map(|f| f.watch.pending())
+    }
+
+    /// Syncs what a drain reported: its paths, or every file of the deck on disk and held
+    /// when more changed than the watch holds.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn take_report(&mut self, report: Report) -> Result<bool, SessionError> {
+        if !report.everything {
+            return self.sync(&report.paths);
+        }
+        let mut paths = match &self.folder {
+            Some(folder) => folder.watch.files_on_disk()?,
+            None => return Ok(false),
+        };
+        paths.extend(self.files.paths().into_iter().map(str::to_string));
         self.sync(&paths)
+    }
+
+    /// Refuses a change of the session's own when it only views its deck.
+    fn writable(&self) -> Result<(), SessionError> {
+        match self.viewing {
+            true => Err(SessionError::Viewing),
+            false => Ok(()),
+        }
     }
 
     /// Applies `changes` as one step of the history, writes them and builds again. When a

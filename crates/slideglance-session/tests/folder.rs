@@ -187,3 +187,46 @@ fn an_outside_change_to_a_released_picture_is_taken_and_clears_the_history() {
         "a step that cannot be undone ends the history"
     );
 }
+
+#[test]
+fn a_viewing_session_takes_no_lock_takes_outside_changes_and_refuses_its_own() {
+    let root = deck_copy("viewing");
+    let mut viewer = Session::view(&root, None).unwrap();
+    assert!(viewer.is_viewing());
+    // The session that writes the deck still opens it.
+    let mut writer = Session::open(&root, None).unwrap();
+    let one = String::from_utf8(writer.files().read("slides/one.tsx").unwrap().to_vec()).unwrap();
+    let at = one.find("분기 보고").unwrap();
+    let patch = SourcePatch {
+        file: "slides/one.tsx".into(),
+        range: at..at + "분기 보고".len(),
+        text: "연간 보고".into(),
+    };
+    assert!(matches!(
+        viewer.edit(std::slice::from_ref(&patch)),
+        Err(SessionError::Viewing)
+    ));
+    assert!(matches!(
+        viewer.set_file("notes.txt", Some(b"x".to_vec())),
+        Err(SessionError::Viewing)
+    ));
+    assert!(matches!(viewer.undo(), Err(SessionError::Viewing)));
+    assert!(matches!(viewer.redo(), Err(SessionError::Viewing)));
+    assert!(!root.join("notes.txt").exists(), "nothing written");
+
+    writer.edit(&[patch]).unwrap();
+    assert!(
+        take_outside_change(&mut viewer),
+        "the watch reported no change"
+    );
+    assert!(
+        std::str::from_utf8(&viewer.files().read("slides/one.tsx").unwrap())
+            .unwrap()
+            .contains("연간 보고")
+    );
+    assert_eq!(
+        viewer.history().depth(),
+        (0, 0),
+        "a viewer keeps no history"
+    );
+}

@@ -6,21 +6,93 @@
 //! and takes what differs from the sources it holds, so its own writes, reported like any
 //! other, change nothing.
 //!
-//! Bound: the events queue between two drains; a drain empties it.
+//! Bound: between two drains the watch holds each changed path once, at most
+//! [`WATCH_CAPACITY`] of them, the most a drain every [`DRAIN_INTERVAL`] is sized for. A burst
+//! past it (a checkout, a copy of a whole folder) is held as one mark instead: the next drain
+//! reports every file of the deck, on disk and held, so nothing that changed is missed. A drain
+//! empties it.
 
 use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
-use std::time::Duration;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
 
 use crate::SessionError;
 
+/// How often a canvas showing a session drains its watch ([`crate::Session::poll`]): the
+/// cadence [`WATCH_CAPACITY`] is sized for.
+pub const DRAIN_INTERVAL: Duration = Duration::from_millis(100);
+
+/// The most changed paths a watch holds between two drains. Past it the watch holds one mark
+/// that the next drain answers with every file of the deck.
+pub const WATCH_CAPACITY: usize = 1024;
+
+/// What a drain reports.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Report {
+    /// The deck paths that changed, when they fitted the watch's bound.
+    pub paths: BTreeSet<String>,
+    /// More changed than the bound holds: every file of the deck is to be read again.
+    pub everything: bool,
+}
+
+/// What the watch has seen since the last drain.
+#[derive(Default)]
+struct Pending {
+    paths: BTreeSet<String>,
+    overflowed: bool,
+    /// The first error the watch reported; later ones add nothing a caller could act on.
+    error: Option<notify::Error>,
+}
+
+impl Pending {
+    fn is_empty(&self) -> bool {
+        self.paths.is_empty() && !self.overflowed && self.error.is_none()
+    }
+
+    fn take(&mut self, event: notify::Result<Event>, root: &Path) {
+        match event {
+            Ok(event) => {
+                for path in event.paths.iter().filter_map(|p| deck_path(root, p)) {
+                    if self.overflowed {
+                        return;
+                    }
+                    if self.paths.len() >= WATCH_CAPACITY && !self.paths.contains(&path) {
+                        self.paths.clear();
+                        self.overflowed = true;
+                        return;
+                    }
+                    self.paths.insert(path);
+                }
+            }
+            Err(e) => {
+                self.error.get_or_insert(e);
+            }
+        }
+    }
+}
+
+/// The pending changes and the signal a waiting drain sleeps on, shared with the watcher's
+/// thread.
+#[derive(Default)]
+struct Shared {
+    pending: Mutex<Pending>,
+    changed: Condvar,
+}
+
+impl Shared {
+    fn lock(&self) -> MutexGuard<'_, Pending> {
+        // The lock is held only to add or take paths; a panic there leaves a usable set.
+        self.pending.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
 /// A watch on a deck folder.
 pub struct FolderWatch {
     root: PathBuf,
-    events: Receiver<notify::Result<Event>>,
+    shared: Arc<Shared>,
     // Dropping the watcher ends the watch.
     _watcher: RecommendedWatcher,
 }
@@ -33,10 +105,11 @@ impl FolderWatch {
             path: root.to_path_buf(),
             error,
         })?;
-        let (tx, events) = channel();
+        let shared = Arc::new(Shared::default());
+        let (seen, at) = (Arc::clone(&shared), root.clone());
         let mut watcher = notify::recommended_watcher(move |event| {
-            // The receiver is gone only once the watch is dropped.
-            let _ = tx.send(event);
+            seen.lock().take(event, &at);
+            seen.changed.notify_all();
         })
         .map_err(SessionError::Watch)?;
         watcher
@@ -44,39 +117,83 @@ impl FolderWatch {
             .map_err(SessionError::Watch)?;
         Ok(FolderWatch {
             root,
-            events,
+            shared,
             _watcher: watcher,
         })
     }
 
-    /// The deck paths reported since the last drain, without waiting.
-    pub fn drain(&self) -> Result<BTreeSet<String>, SessionError> {
-        let mut paths = BTreeSet::new();
-        while let Ok(event) = self.events.try_recv() {
-            self.take(event, &mut paths)?;
-        }
-        Ok(paths)
+    /// What was reported since the last drain, without waiting.
+    pub(crate) fn drain(&self) -> Result<Report, SessionError> {
+        let pending = std::mem::take(&mut *self.shared.lock());
+        self.report(pending)
     }
 
-    /// The deck paths reported, waiting up to `timeout` for the first report.
-    pub fn wait(&self, timeout: Duration) -> Result<BTreeSet<String>, SessionError> {
-        let mut paths = BTreeSet::new();
-        match self.events.recv_timeout(timeout) {
-            Ok(event) => self.take(event, &mut paths)?,
-            Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => return Ok(paths),
+    /// What was reported, waiting up to `timeout` for the first report.
+    pub(crate) fn wait(&self, timeout: Duration) -> Result<Report, SessionError> {
+        let deadline = Instant::now() + timeout;
+        let mut pending = self.shared.lock();
+        while pending.is_empty() {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                break;
+            }
+            pending = self
+                .shared
+                .changed
+                .wait_timeout(pending, left)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
         }
-        paths.extend(self.drain()?);
-        Ok(paths)
+        let taken = std::mem::take(&mut *pending);
+        drop(pending);
+        self.report(taken)
     }
 
-    fn take(
-        &self,
-        event: notify::Result<Event>,
-        paths: &mut BTreeSet<String>,
-    ) -> Result<(), SessionError> {
-        let event = event.map_err(SessionError::Watch)?;
-        paths.extend(event.paths.iter().filter_map(|p| deck_path(&self.root, p)));
-        Ok(())
+    /// The changed paths the watch holds now, at most [`WATCH_CAPACITY`]; 0 once it holds the
+    /// mark that stands for every file.
+    pub fn pending(&self) -> usize {
+        self.shared.lock().paths.len()
+    }
+
+    fn report(&self, pending: Pending) -> Result<Report, SessionError> {
+        if let Some(e) = pending.error {
+            return Err(SessionError::Watch(e));
+        }
+        Ok(Report {
+            paths: pending.paths,
+            everything: pending.overflowed,
+        })
+    }
+
+    /// Every file of the deck on disk, by deck path, as `slideglance_doc::read_folder` would
+    /// read them, without reading them.
+    pub(crate) fn files_on_disk(&self) -> Result<BTreeSet<String>, SessionError> {
+        let mut out = BTreeSet::new();
+        for kept in [DECK_CONFIG, DECK_PLAN] {
+            if self.root.join(kept).is_file() {
+                out.insert(kept.to_string());
+            }
+        }
+        let mut dirs = vec![self.root.clone()];
+        while let Some(dir) = dirs.pop() {
+            let io = |error| SessionError::Io {
+                path: dir.clone(),
+                error,
+            };
+            for entry in std::fs::read_dir(&dir).map_err(io)? {
+                let entry = entry.map_err(io)?;
+                let path = entry.path();
+                let Some(deck) = deck_path(&self.root, &path) else {
+                    continue;
+                };
+                if entry.file_type().map_err(io)?.is_dir() {
+                    dirs.push(path);
+                } else {
+                    out.insert(deck);
+                }
+            }
+        }
+        Ok(out)
     }
 }
 
