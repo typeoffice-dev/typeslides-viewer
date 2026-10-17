@@ -58,6 +58,9 @@ pub struct Session {
     /// The slides whose applied values the builds since the last [`Session::take_changes`]
     /// changed.
     part_changes: PartChanges,
+    /// The slides whose drawing the builds since the last [`Session::take_drawn_changes`]
+    /// changed.
+    drawn_changes: PartChanges,
     /// Whether the session only views the deck: it takes changes made from outside and
     /// refuses every change of its own.
     viewing: bool,
@@ -82,6 +85,7 @@ impl Session {
             history: History::default(),
             changed: Changed::All,
             part_changes: PartChanges::default(),
+            drawn_changes: PartChanges::default(),
             viewing: false,
             #[cfg(not(target_arch = "wasm32"))]
             folder: None,
@@ -150,6 +154,11 @@ impl Session {
         &self.files
     }
 
+    /// The app font set the deck is measured in, which its drawing takes too.
+    pub fn fonts(&self) -> Option<&Arc<AppFonts>> {
+        self.fonts.as_ref()
+    }
+
     /// The last build that succeeded.
     pub fn built(&self) -> Option<&Built> {
         self.built.as_ref()
@@ -193,6 +202,13 @@ impl Session {
     /// [`AppliedCache`](crate::AppliedCache) to drop.
     pub fn take_changes(&mut self) -> PartChanges {
         std::mem::take(&mut self.part_changes)
+    }
+
+    /// The slides whose drawing changed since the last call, for a canvas to draw again:
+    /// what [`Session::take_changes`] reports, and the slides whose pictures, charts or
+    /// diagrams changed ([`PartChanges::drawn_between`]).
+    pub fn take_drawn_changes(&mut self) -> PartChanges {
+        std::mem::take(&mut self.drawn_changes)
     }
 
     /// Applies source patches as one step of the history and builds again.
@@ -429,11 +445,15 @@ impl Session {
             .build(&self.files, &self.entry, self.fonts.as_ref(), &changed)
         {
             Ok(built) => {
-                let changes = match &self.built {
-                    Some(old) => PartChanges::between(&old.deck, &built.deck),
-                    None => PartChanges::everything(),
+                let (changes, drawn) = match &self.built {
+                    Some(old) => (
+                        PartChanges::between(&old.deck, &built.deck),
+                        PartChanges::drawn_between(&old.deck, &built.deck),
+                    ),
+                    None => (PartChanges::everything(), PartChanges::everything()),
                 };
                 self.part_changes.merge(changes);
+                self.drawn_changes.merge(drawn);
                 self.built = Some(built);
                 self.problem = None;
             }

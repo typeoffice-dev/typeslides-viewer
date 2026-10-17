@@ -11,7 +11,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use slideglance_model::deck::{Deck, Layout, Master};
+use slideglance_model::deck::{Deck, Layout, Master, RelTarget, Relationship};
 use slideglance_model::resolve::{ResolveError, Scope};
 
 /// A node of a slide: the indices that lead to it from the slide's shape tree.
@@ -62,6 +62,34 @@ impl PartChanges {
         PartChanges { all: false, slides }
     }
 
+    /// The slides whose drawing may differ between `old` and `new`: those [`Self::between`]
+    /// names, and those whose slide, layout or master relates a file whose bytes changed
+    /// under the same path, or a chart, extended chart or diagram part that changed (with
+    /// the files the chart parts relate). A drawing depends on all of these, applied values
+    /// on the parts alone.
+    pub fn drawn_between(old: &Deck, new: &Deck) -> Self {
+        let mut changes = PartChanges::between(old, new);
+        if changes.all {
+            return changes;
+        }
+        for slide in &new.slides {
+            if changes.slides.contains(&slide.key) {
+                continue;
+            }
+            let Some((master, layout)) = inherited(new, &slide.layout) else {
+                continue;
+            };
+            let related = slide.rels.iter().chain(&layout.rels).chain(&master.rels);
+            if related
+                .into_iter()
+                .any(|rel| target_differs(old, new, &rel.target))
+            {
+                changes.slides.insert(slide.key.clone());
+            }
+        }
+        changes
+    }
+
     /// Adds the slides of `other`.
     pub fn merge(&mut self, other: PartChanges) {
         self.all |= other.all;
@@ -82,6 +110,38 @@ fn inherited<'d>(deck: &'d Deck, layout: &str) -> Option<(&'d Master, &'d Layout
     deck.masters
         .iter()
         .find_map(|m| m.layouts.iter().find(|l| l.key == layout).map(|l| (m, l)))
+}
+
+/// Whether what `target` names differs between `old` and `new`, where both decks state the
+/// relationship alike (the part holding it is equal in both).
+fn target_differs(old: &Deck, new: &Deck, target: &RelTarget) -> bool {
+    match target {
+        RelTarget::Asset(path) => old.assets.id(path) != new.assets.id(path),
+        RelTarget::Chart(i) => match (old.charts.get(*i), new.charts.get(*i)) {
+            (Some(a), Some(b)) => a != b || rels_differ(old, new, &b.rels),
+            (a, b) => a.is_some() != b.is_some(),
+        },
+        RelTarget::ExtendedChart(i) => {
+            match (old.extended_charts.get(*i), new.extended_charts.get(*i)) {
+                (Some(a), Some(b)) => a != b || rels_differ(old, new, &b.rels),
+                (a, b) => a.is_some() != b.is_some(),
+            }
+        }
+        RelTarget::Diagram(i) => old.diagrams.get(*i) != new.diagrams.get(*i),
+        RelTarget::External(_)
+        | RelTarget::Slide(_)
+        | RelTarget::Workbook
+        | RelTarget::Tags(_)
+        | RelTarget::Internal(_) => false,
+    }
+}
+
+/// Whether a file a chart part relates has other bytes in `new` than in `old`.
+fn rels_differ(old: &Deck, new: &Deck, rels: &[Relationship]) -> bool {
+    rels.iter().any(|rel| match &rel.target {
+        RelTarget::Asset(path) => old.assets.id(path) != new.assets.id(path),
+        _ => false,
+    })
 }
 
 /// Whether two masters give their slides the same values: the master part and its theme.

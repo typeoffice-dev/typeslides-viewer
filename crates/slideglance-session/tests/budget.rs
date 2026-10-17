@@ -345,3 +345,25 @@ fn a_deck_in_memory_releases_nothing() {
     title(&mut s, "slides/one.tsx", "A");
     assert_eq!(s.built().unwrap().deck.assets.retained_bytes(), held);
 }
+
+#[test]
+fn a_picture_changed_under_its_path_redraws_its_slide_and_leaves_applied_values() {
+    let mut s = session();
+    s.take_changes();
+    s.take_drawn_changes();
+    s.set_file("img/a.png", Some(blue_png())).unwrap();
+    let applied = s.take_changes();
+    assert!(applied.is_empty(), "no part changed: {applied:?}");
+    let drawn = s.take_drawn_changes();
+    assert!(!drawn.all, "{drawn:?}");
+    assert_eq!(drawn.slides.iter().collect::<Vec<_>>(), ["one"]);
+    assert!(s.take_drawn_changes().is_empty());
+
+    // A part change is a drawing change too.
+    title(&mut s, "slides/two.tsx", "Regions");
+    assert_eq!(s.take_changes().slides.iter().collect::<Vec<_>>(), ["two"]);
+    assert_eq!(
+        s.take_drawn_changes().slides.iter().collect::<Vec<_>>(),
+        ["two"]
+    );
+}
