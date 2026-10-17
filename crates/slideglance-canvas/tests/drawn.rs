@@ -224,7 +224,11 @@ fn an_edit_redraws_only_the_slide_it_changed_and_reuses_the_rest() {
             (1, 1),
             "round {round}: one slide drawn and rasterised, the other shown as kept"
         );
-        assert_eq!(cache.pictures().0, 2, "round {round}: one picture a slide");
+        assert_eq!(
+            cache.pictures().0,
+            keys.len(),
+            "round {round}: one picture a slide"
+        );
         eprintln!("letter {round}: build {built:?}, redraw of one slide {drawn:?}");
     }
 }

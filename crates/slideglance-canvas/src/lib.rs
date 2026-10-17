@@ -2,8 +2,10 @@
 //!
 //! One [`Canvas`] serves both modes: view mode draws the slide and reports the element under
 //! the pointer; edit mode draws the same picture and hit tests the same boxes, and adds the
-//! selected element's box and resize handles and turns pointer and key input into
-//! [`Intent`]s it hands back to the caller, which changes the deck through its session. A
+//! selection (⇧ and ⌘ presses, a drag rectangle, Tab, ⌘A), its boxes and resize handles, the
+//! picture of what a drag moves or stretches, and the element whose words are entered, and
+//! turns pointer and key input into [`Intent`]s it hands back to the caller, which changes
+//! the deck through its session. Both modes zoom by ⌘+, ⌘− and ⌘0 and scroll a zoomed slide. A
 //! slide a build redrew is dropped from what the canvas keeps ([`CanvasState::invalidate`],
 //! fed by the session's drawn changes) and drawn again; every other slide is reused. Every
 //! answer is read off the drawing through `slideglance_render::boxes`; the canvas measures
@@ -17,8 +19,8 @@ mod fonts;
 mod handle;
 mod transform;
 
-pub use canvas::{Canvas, CanvasOutput, CanvasState, HANDLE_REACH, Mode, Overlay};
+pub use canvas::{Canvas, CanvasOutput, CanvasState, Ghost, HANDLE_REACH, Mode, Overlay};
 pub use drawn::{CacheWork, CanvasError, DRAWN_LIMIT, DrawnSlide, PICTURE_BUDGET, SlideCache};
-pub use edit::{Drag, EditState, Handle, Intent};
+pub use edit::{Drag, Dragged, EditState, Handle, Intent};
 pub use fonts::DeckFonts;
-pub use transform::{SlideTransform, Zoom};
+pub use transform::{SlideTransform, ZOOM_STEPS, Zoom};

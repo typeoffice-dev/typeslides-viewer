@@ -97,6 +97,12 @@ impl DrawnSlide {
         self.boxes.iter().find(|b| &b.key == key)
     }
 
+    /// Whether the element `key` draws words of its own (a shape's body or a table's cells).
+    #[must_use]
+    pub fn holds_text(&self, key: &NodeKey) -> bool {
+        self.rendered.text.iter().any(|t| t.key == key.as_str())
+    }
+
     /// The slide's words, to search them and cut them into ranges.
     #[must_use]
     pub fn text(&self) -> SlideText<'_> {

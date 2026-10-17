@@ -1,4 +1,4 @@
-import { P, Slide, TextBox, Title } from "@slideglance/components";
+import { Notes, P, Slide, TextBox, Title } from "@slideglance/components";
 
 export default function Words() {
   return (
@@ -11,6 +11,9 @@ export default function Words() {
       <TextBox key="aside" frame={{ x: "14cm", y: "5cm", width: "12cm", height: "2cm" }}>
         <P>One line</P>
       </TextBox>
+      <Notes>
+        <P>Open with the regions.</P>
+      </Notes>
     </Slide>
   );
 }
