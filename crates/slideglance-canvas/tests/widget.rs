@@ -7,8 +7,10 @@
 
 use std::path::Path;
 use std::slice;
-use std::sync::Arc;
 
+mod common;
+
+use common::app_fonts;
 use egui::{Key, Modifiers, PointerButton, Pos2, vec2};
 use egui_kittest::Harness;
 use slideglance_canvas::{
@@ -16,7 +18,6 @@ use slideglance_canvas::{
 };
 use slideglance_doc::ENTRY;
 use slideglance_draw::{NodeKey, Rect};
-use slideglance_font::{AppFonts, MemorySource};
 use slideglance_session::Session;
 
 struct State {
@@ -34,7 +35,7 @@ struct State {
 fn state(mode: Mode, index: usize) -> State {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/deck");
     let files = slideglance_doc::read_folder(&root).unwrap();
-    let app = Arc::new(AppFonts::new(MemorySource::new()).unwrap());
+    let app = app_fonts();
     let session = Session::view_files(files, ENTRY, Some(app));
     let built = session.built().unwrap();
     let fonts = DeckFonts::new(&built.deck, session.files(), session.fonts()).unwrap();

@@ -1,16 +1,17 @@
 //! The canvas over a built deck: the element under every point of a sweep, the bounds of what
 //! it keeps, and what one edit redraws.
 //!
-//! The deck's words are set in the test face under `tests/deck/fonts/`, so its words are
-//! drawn without the app font set.
+//! The deck's words are set in the test face under `tests/deck/fonts/`, which the chain reads
+//! before the app font set; the app font set ends the chain, as a layout requires.
 
 use std::path::Path;
-use std::sync::Arc;
 use std::time::Instant;
 
+mod common;
+
+use common::app_fonts;
 use slideglance_canvas::{DRAWN_LIMIT, DeckFonts, PICTURE_BUDGET, SlideCache};
 use slideglance_doc::ENTRY;
-use slideglance_font::{AppFonts, MemorySource};
 use slideglance_model::deck::Deck;
 use slideglance_session::{Session, SourcePatch};
 
@@ -19,7 +20,7 @@ const K: usize = 30;
 fn session() -> Session {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/deck");
     let files = slideglance_doc::read_folder(&root).unwrap();
-    let app = Arc::new(AppFonts::new(MemorySource::new()).unwrap());
+    let app = app_fonts();
     let s = Session::view_files(files, ENTRY, Some(app));
     assert!(s.problem().is_none(), "{:?}", s.problem());
     s
@@ -165,7 +166,7 @@ fn a_kept_picture_is_shown_without_drawing_its_slide_again() {
 fn an_edit_redraws_only_the_slide_it_changed_and_reuses_the_rest() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/deck");
     let files = slideglance_doc::read_folder(&root).unwrap();
-    let app = Arc::new(AppFonts::new(MemorySource::new()).unwrap());
+    let app = app_fonts();
     let mut s = Session::from_files(files, ENTRY, Some(app));
     s.take_drawn_changes();
     let ctx = egui::Context::default();
