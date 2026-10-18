@@ -14,6 +14,12 @@ use egui::{
 use slideglance_canvas::{Canvas, Zoom};
 use slideglance_render::notes_text;
 
+use slideglance_l10n::{Args, Message};
+
+use crate::keys::{
+    VIEWER_READING_EXIT, VIEWER_SHOW_AT_END, VIEWER_SHOW_END, VIEWER_SHOW_ENDED, VIEWER_SHOW_NEXT,
+    VIEWER_SHOW_NOTES, VIEWER_SLIDE_FAILED, VIEWER_SLIDE_POSITION,
+};
 use crate::{View, Viewer, shown_in_show};
 
 /// The share of the presenter view's width its right column takes: the next slide and the
@@ -231,7 +237,7 @@ impl Viewer {
             ui.horizontal(|ui| {
                 self.step_buttons(ui);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.button("Exit").clicked() {
+                    if ui.button(self.l10n.text(VIEWER_READING_EXIT)).clicked() {
                         self.end_show();
                     }
                 });
@@ -253,7 +259,7 @@ impl Viewer {
                 ui.separator();
                 self.step_buttons(ui);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.button("End Show").clicked() {
+                    if ui.button(self.l10n.text(VIEWER_SHOW_END)).clicked() {
                         self.end_show();
                     }
                 });
@@ -273,14 +279,14 @@ impl Viewer {
             .resizable(false)
             .exact_size(width)
             .show(ui, |ui| {
-                ui.label(RichText::new("Next").weak());
+                ui.label(RichText::from(self.l10n.text(VIEWER_SHOW_NEXT)).weak());
                 let size = vec2(ui.available_width(), ui.available_width() * ratio);
                 ui.allocate_ui(size, |ui| match (self.showing(), next) {
                     (Some(_), Some(j)) => self.show_slide(ui, Some(j)),
                     _ => self.end_screen(ui),
                 });
                 ui.separator();
-                ui.label(RichText::new("Notes").weak());
+                ui.label(RichText::from(self.l10n.text(VIEWER_SHOW_NOTES)).weak());
                 ScrollArea::vertical().show(ui, |ui| {
                     ui.label(notes.unwrap_or_default());
                 });
@@ -298,8 +304,13 @@ impl Viewer {
         }
         let n = self.slide_count();
         ui.label(match self.showing() {
-            Some(i) => format!("{} / {n}", i + 1),
-            None => "End".to_string(),
+            Some(i) => self.l10n.text_with(
+                VIEWER_SLIDE_POSITION,
+                &Args::new()
+                    .number("number", i as f64 + 1.0)
+                    .number("count", n as f64),
+            ),
+            None => self.l10n.text(VIEWER_SHOW_AT_END),
         });
         if ui.button(">").clicked() {
             self.advance(true);
@@ -341,7 +352,7 @@ impl Viewer {
             .zoom(Zoom::Fit)
             .show(ui, &mut self.canvas);
         if let Some(e) = out.error {
-            self.message = Some(format!("slide {}: {e}", index + 1));
+            self.message = Some(slide_failed(index, &e));
         }
     }
 
@@ -350,10 +361,20 @@ impl Viewer {
         ui.painter().rect_filled(rect, 0.0, Color32::BLACK);
         ui.centered_and_justified(|ui| {
             ui.label(
-                RichText::new("End of slide show, click to exit.").color(Color32::from_gray(0xc0)),
+                RichText::from(self.l10n.text(VIEWER_SHOW_ENDED)).color(Color32::from_gray(0xc0)),
             );
         });
     }
+}
+
+/// What the status line says when the slide `index` could not be drawn.
+pub(crate) fn slide_failed(index: usize, error: &impl std::fmt::Display) -> Message {
+    Message::new(
+        VIEWER_SLIDE_FAILED,
+        Args::new()
+            .number("number", index as f64 + 1.0)
+            .text("error", error),
+    )
 }
 
 #[cfg(test)]
