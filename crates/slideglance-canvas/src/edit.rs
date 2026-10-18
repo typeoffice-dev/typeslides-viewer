@@ -17,7 +17,16 @@
 //!
 //! Words are entered by a press on one of their drawn characters, or by Enter on the one
 //! element selected when it draws words; a press elsewhere in them places the caret, a drag
-//! selects, and Escape leaves them with the element selected.
+//! selects, and Escape leaves them with the element selected. A table's words are its cells':
+//! a press on a cell's characters, or anywhere in a cell of a table already selected, enters
+//! that cell, a press in another cell of the table being edited moves the caret there and
+//! reports the cell entered, and Enter on a selected table enters its first cell.
+//!
+//! Locks are kept (slideglance-editor interactions.md, 「원칙」): an element locked against
+//! selection is passed over by Tab, ⌘A and a drag rectangle (and by a press, `crate::hit`), one
+//! locked against moving stays where it is when the selection is dragged or nudged, and the
+//! words of one locked against text editing, or holding content kept as written, are not
+//! entered.
 //!
 //! Where the slide is laid out ([`Answers::layout`]), a drag of a layout item or over a layout
 //! container is a drop in the layout (`crate::place`): the place among the container's
@@ -33,7 +42,7 @@ use egui::{Event, Key, Modifiers};
 use slideglance_draw::{NodeKey, Point, Rect};
 use slideglance_layout::Axis;
 use slideglance_render::boxes::ElementBox;
-use slideglance_render::boxes::edit::ElementFrame;
+use slideglance_render::boxes::edit::{ElementFrame, Locks};
 use slideglance_text::editing::TextSpan;
 
 pub use crate::handle::{End, Handle, Side};
@@ -53,8 +62,8 @@ pub const SITE_REACH: f64 = 8.0;
 pub enum Intent {
     /// The elements now selected, in the order they were selected; empty for none.
     Select(Vec<NodeKey>),
-    /// The element whose words are now being edited, or none.
-    Text(Option<NodeKey>),
+    /// The words now being edited, or none.
+    Text(Option<Editing>),
     /// Move the elements by `(dx, dy)` slide px, all in one edit.
     Move {
         keys: Vec<NodeKey>,
@@ -72,10 +81,12 @@ pub enum Intent {
     },
     /// Move the connector's end `end` to `to`.
     Connect { key: NodeKey, end: End, to: Attach },
-    /// Replace the characters `range` of the element's words with `text`: a `\n` in it starts
-    /// a paragraph, a `\u{b}` breaks the line.
+    /// Replace the characters `range` of the element's words, or of its table cell `cell`
+    /// (row, grid column), with `text`: a `\n` in it starts a paragraph, a `\u{b}` breaks the
+    /// line.
     Replace {
         key: NodeKey,
+        cell: Option<(usize, usize)>,
         range: TextSpan,
         text: String,
     },
@@ -103,6 +114,14 @@ pub enum Flip {
     Horizontal,
     /// Top for bottom, across the horizontal line through its centre (`flipV`).
     Vertical,
+}
+
+/// The words being edited: the element's, or those of its table cell `cell` (row, grid
+/// column).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Editing {
+    pub key: NodeKey,
+    pub cell: Option<(usize, usize)>,
 }
 
 /// Where a connector's dragged end is left.
@@ -150,8 +169,18 @@ impl EditState {
         let mut out = Vec::new();
         if let Some(words) = &mut self.editing {
             if inside_element(slide, &words.key, at) {
-                if let Some(body) = slide.body(&words.key) {
-                    words.place(body.hit(point(at)), modifiers.shift);
+                // Another cell of the table being edited takes the caret.
+                let cell = match &target {
+                    Some(t) if t.key == words.key && t.cell.is_some() => t.cell,
+                    _ => words.cell,
+                };
+                if let Some(body) = slide.body(&words.key, cell) {
+                    if cell == words.cell {
+                        words.place(body.hit(point(at)), modifiers.shift);
+                    } else {
+                        *words = Words::at(words.key.clone(), cell, body.hit(point(at)));
+                        out.push(Intent::Text(Some(words.editing())));
+                    }
                     self.drag = Some(Drag::Words);
                 }
                 return out;
@@ -181,7 +210,7 @@ impl EditState {
         let before = self.selected.clone();
         let hit = target.map(|t| self.level(slide.boxes(), t));
         match (hit, toggle) {
-            (Some((key, _)), true) => match self.selected.iter().position(|k| k == &key) {
+            (Some((key, ..)), true) => match self.selected.iter().position(|k| k == &key) {
                 Some(i) => {
                     self.selected.remove(i);
                     self.drag = None;
@@ -189,7 +218,7 @@ impl EditState {
                 None => {
                     self.selected.push(key);
                     self.drag = Some(Drag::Move {
-                        keys: self.selected.clone(),
+                        keys: movable(slide, &self.selected),
                         from: at,
                     });
                 }
@@ -200,22 +229,29 @@ impl EditState {
                     kept: self.selected.clone(),
                 });
             }
-            (Some((key, glyph)), false) => match slide.body(&key).filter(|_| glyph) {
-                Some(body) => {
-                    self.selected = vec![key.clone()];
-                    self.editing = Some(Words::at(key, body.hit(point(at))));
-                    self.drag = Some(Drag::Words);
-                }
-                None => {
-                    if !self.selected.contains(&key) {
-                        self.selected = vec![key];
+            (Some((key, glyph, cell)), false) => {
+                // A cell of a table already selected is entered by a press anywhere in it.
+                let enters = glyph || (cell.is_some() && self.selected == [key.clone()]);
+                match slide
+                    .body(&key, cell)
+                    .filter(|_| enters && writable(slide, &key))
+                {
+                    Some(body) => {
+                        self.selected = vec![key.clone()];
+                        self.editing = Some(Words::at(key, cell, body.hit(point(at))));
+                        self.drag = Some(Drag::Words);
                     }
-                    self.drag = Some(Drag::Move {
-                        keys: self.selected.clone(),
-                        from: at,
-                    });
+                    None => {
+                        if !self.selected.contains(&key) {
+                            self.selected = vec![key];
+                        }
+                        self.drag = Some(Drag::Move {
+                            keys: movable(slide, &self.selected),
+                            from: at,
+                        });
+                    }
                 }
-            },
+            }
             (None, false) => {
                 self.selected.clear();
                 self.drag = Some(Drag::Marquee {
@@ -228,7 +264,7 @@ impl EditState {
             out.push(Intent::Select(self.selected.clone()));
         }
         if let Some(words) = &self.editing {
-            out.push(Intent::Text(Some(words.key.clone())));
+            out.push(Intent::Text(Some(words.editing())));
         }
         out
     }
@@ -250,20 +286,20 @@ impl EditState {
         self.drag = Some(Drag::Insert);
     }
 
-    /// The element a press on `t` takes, and whether the press is on its drawn characters:
-    /// the outermost group a member is drawn in, unless that group or one of its members is
-    /// selected.
-    fn level(&self, boxes: &[ElementBox], t: Target) -> (NodeKey, bool) {
+    /// The element a press on `t` takes, whether the press is on its drawn characters and the
+    /// table cell it is in: the outermost group a member is drawn in, unless that group or one
+    /// of its members is selected.
+    fn level(&self, boxes: &[ElementBox], t: Target) -> (NodeKey, bool, Option<(usize, usize)>) {
         if t.key == t.top {
-            return (t.key, t.glyph);
+            return (t.key, t.glyph, t.cell);
         }
         let inside = self
             .selected
             .iter()
             .any(|k| k == &t.top || top_of(boxes, k) == Some(&t.top));
         match inside {
-            true => (t.key, t.glyph),
-            false => (t.top, false),
+            true => (t.key, t.glyph, t.cell),
+            false => (t.top, false, None),
         }
     }
 
@@ -292,7 +328,7 @@ impl EditState {
                 self.editing = None;
                 return Some(Intent::Text(None));
             }
-            let body = slide.body(&words.key)?;
+            let body = slide.body(&words.key, words.cell)?;
             return words.event(event, &body);
         }
         let Event::Key {
@@ -316,7 +352,7 @@ impl EditState {
             }
             Key::Tab => {
                 let order: Vec<&NodeKey> = top_level(boxes)
-                    .filter(|b| b.rect.is_some())
+                    .filter(|b| b.rect.is_some() && !locks(slide, &b.key).no_select)
                     .map(|b| &b.key)
                     .collect();
                 let n = order.len();
@@ -337,20 +373,31 @@ impl EditState {
             }
             Key::A if modifiers.command => self.select(
                 top_level(boxes)
-                    .filter(|b| b.rect.is_some())
+                    .filter(|b| b.rect.is_some() && !locks(slide, &b.key).no_select)
                     .map(|b| b.key.clone())
                     .collect(),
             ),
             Key::Enter => match self.selected.as_slice() {
-                [key] if holds_text(key) => {
-                    let end = slide.body(key).map(|b| b.body().end()).unwrap_or_default();
-                    self.editing = Some(Words::at(key.clone(), end));
-                    Some(Intent::Text(Some(key.clone())))
+                [key] if holds_text(key) && writable(slide, key) => {
+                    // A table's words are its cells': Enter takes the first.
+                    let cell = slide
+                        .element(key)
+                        .and_then(|e| e.cells.first())
+                        .map(|c| (c.row, c.column));
+                    let end = slide
+                        .body(key, cell)
+                        .map(|b| b.body().end())
+                        .unwrap_or_default();
+                    let words = Words::at(key.clone(), cell, end);
+                    let editing = words.editing();
+                    self.editing = Some(words);
+                    Some(Intent::Text(Some(editing)))
                 }
                 _ => None,
             },
             Key::ArrowLeft | Key::ArrowRight | Key::ArrowUp | Key::ArrowDown => {
-                if self.selected.is_empty() {
+                let keys = movable(slide, &self.selected);
+                if keys.is_empty() {
                     return None;
                 }
                 let (dx, dy) = match key {
@@ -372,10 +419,7 @@ impl EditState {
                     });
                 }
                 Some(Intent::Move {
-                    keys: self.selected.clone(),
-                    dx,
-                    dy,
-                })
+                    keys, dx, dy })
             }
             _ => None,
         }
@@ -400,6 +444,27 @@ fn inside_element(slide: &dyn Answers, key: &NodeKey, at: (f64, f64)) -> bool {
         }),
         None => box_of(slide.boxes(), key).is_some_and(|r| holds(r, at)),
     }
+}
+
+/// The locks of the element `key`; none for an element without edit geometry.
+pub(crate) fn locks(slide: &dyn Answers, key: &NodeKey) -> Locks {
+    slide.element(key).map(|e| e.locks).unwrap_or_default()
+}
+
+/// The elements of `keys` a drag or a nudge moves: those not locked against moving.
+fn movable(slide: &dyn Answers, keys: &[NodeKey]) -> Vec<NodeKey> {
+    keys.iter()
+        .filter(|k| !locks(slide, k).no_move)
+        .cloned()
+        .collect()
+}
+
+/// Whether the words of the element `key` may be edited: it is not locked against text
+/// editing and holds no content kept as written.
+fn writable(slide: &dyn Answers, key: &NodeKey) -> bool {
+    slide
+        .element(key)
+        .is_none_or(|e| !e.locks.no_text_edit && !e.preserved)
 }
 
 pub(crate) fn point(at: (f64, f64)) -> Point {

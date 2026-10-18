@@ -31,7 +31,9 @@ use std::fmt;
 use std::path::PathBuf;
 
 pub use cache::{AppliedCache, NodePath, PartChanges};
-pub use history::{Change, Entry, HISTORY_LIMIT, History, Origin};
+pub use history::{
+    Change, ElementPatches, Entry, HISTORY_LIMIT, History, Origin, Part, PartError, TYPING_PAUSE,
+};
 #[cfg(not(target_arch = "wasm32"))]
 pub use lock::{Holder, LOCK_FILE};
 pub use patch::{PatchError, SourcePatch};
@@ -65,6 +67,8 @@ pub enum SessionError {
     Asset(AssetError),
     /// The session only views its deck ([`Session::view`]) and changes nothing of it.
     Viewing,
+    /// The part of an agent edit could not be reverted on its own.
+    Part(PartError),
 }
 
 impl fmt::Display for SessionError {
@@ -86,6 +90,7 @@ impl fmt::Display for SessionError {
             SessionError::BadPath(p) => write!(f, "{p:?} is not a path of a file in the deck"),
             SessionError::Asset(e) => write!(f, "{e}"),
             SessionError::Viewing => f.write_str("the deck is open for viewing only"),
+            SessionError::Part(e) => write!(f, "{e}"),
         }
     }
 }

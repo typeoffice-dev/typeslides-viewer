@@ -18,7 +18,7 @@ impl Answers for Boxes {
     fn element(&self, _: &NodeKey) -> Option<&ElementGeometry> {
         None
     }
-    fn body(&self, _: &NodeKey) -> Option<Placed<'_>> {
+    fn body(&self, _: &NodeKey, _: Option<(usize, usize)>) -> Option<Placed<'_>> {
         None
     }
     fn target(&self, x: f64, y: f64, _: f64) -> Option<Target> {
@@ -28,6 +28,7 @@ impl Answers for Boxes {
             key,
             top,
             glyph: false,
+            cell: None,
         })
     }
     fn sites_at(&self, _: f64, _: f64, _: f64, _: &NodeKey) -> Option<(NodeKey, Vec<SlideSite>)> {
@@ -331,7 +332,10 @@ fn enter_goes_into_the_words_of_the_one_element_selected_and_escape_comes_out() 
     s.selected = keys(&["t"]);
     assert_eq!(
         s.event(&enter, &boxes, has_text),
-        Some(Intent::Text(Some(key("t"))))
+        Some(Intent::Text(Some(Editing {
+            key: key("t"),
+            cell: None
+        })))
     );
     // Inside the words the keys are the words': no nudge, no Tab, no ⌘A.
     for k in [Key::ArrowDown, Key::Tab, Key::A] {

@@ -5,10 +5,11 @@
 
 use egui::Modifiers;
 use slideglance_draw::{Affine, NodeKey, Point, Rect};
-use slideglance_render::boxes::edit::ElementFrame;
+use slideglance_render::boxes::edit::{ElementFrame, OutlinePart};
 
 use super::{
-    Attach, EditState, End, Intent, SITE_REACH, Side, box_of, inside, point, spanned, top_level,
+    Attach, EditState, End, Intent, SITE_REACH, Side, box_of, inside, locks, point, spanned,
+    top_level,
 };
 use crate::handle::{adjusted, end_point, reframed, resized, rotated};
 use crate::hit::Answers;
@@ -60,11 +61,14 @@ pub enum Dragged {
     /// Each element a move, a resize or a turn would change, with the map from where it is
     /// drawn on the slide to where it would be drawn.
     Maps(Vec<(NodeKey, Affine)>),
-    /// Where the element's adjust handle `index` would stand, its value held in its range.
+    /// Where the element's adjust handle `index` would stand, its value held in its range,
+    /// and the outline its geometry draws with the values it would set
+    /// (`ElementGeometry::outline_with`).
     Adjust {
         key: NodeKey,
         index: usize,
         at: Point,
+        outline: Vec<OutlinePart>,
     },
     /// The connector's end left alone, where the dragged end would stand (on a connection
     /// site when one is near), and the connection sites of the element under the pointer.
@@ -103,7 +107,7 @@ impl EditState {
             return;
         }
         if let Some(words) = &mut self.editing
-            && let Some(body) = slide.body(&words.key)
+            && let Some(body) = slide.body(&words.key, words.cell)
         {
             words.place(body.hit(point(at)), true);
         }
@@ -173,11 +177,13 @@ impl EditState {
                 Some(Dragged::Maps(vec![(key.clone(), reframed(e, &frame)?)]))
             }
             Drag::Adjust { key, index, .. } => {
-                let (at, _) = adjusted(slide.element(key)?, *index, point(at))?;
+                let e = slide.element(key)?;
+                let (at, values) = adjusted(e, *index, point(at))?;
                 Some(Dragged::Adjust {
                     key: key.clone(),
                     index: *index,
                     at,
+                    outline: e.outline_with(&values),
                 })
             }
             Drag::End { key, end, .. } => {
@@ -233,7 +239,7 @@ impl EditState {
         match self.drag.take()? {
             Drag::Move { keys, from } => {
                 let (dx, dy) = (at.0 - from.0, at.1 - from.1);
-                if dx == 0.0 && dy == 0.0 {
+                if keys.is_empty() || (dx == 0.0 && dy == 0.0) {
                     return None;
                 }
                 Some(match moved(slide, &keys, at, scale, modifiers.command) {
@@ -285,7 +291,7 @@ impl EditState {
                     return None;
                 }
                 let mut selected = kept;
-                for b in top_level(slide.boxes()) {
+                for b in top_level(slide.boxes()).filter(|b| !locks(slide, &b.key).no_select) {
                     // An element is inside by its turned box, as PowerPoint's rectangle takes
                     // shapes; one without edit geometry by the box it is drawn in.
                     let rect = match slide.element(&b.key) {

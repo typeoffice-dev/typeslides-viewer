@@ -204,7 +204,11 @@ fn a_press_on_a_drawn_character_enters_the_words_with_the_caret_there() {
         drag: None,
     };
     let overlay = Overlay::of(&kept, &*drawn, &t, drawn.size(), None);
-    let caret = drawn.body(&textonly).unwrap().caret(w.cursor.pos).unwrap();
+    let caret = drawn
+        .body(&textonly, None)
+        .unwrap()
+        .caret(w.cursor.pos)
+        .unwrap();
     assert_eq!(
         overlay.caret,
         Some([
