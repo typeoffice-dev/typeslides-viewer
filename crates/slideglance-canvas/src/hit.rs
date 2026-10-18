@@ -8,15 +8,19 @@
 //! - a line takes a press within its half width and [`LINE_REACH`] screen points of the path
 //!   it strokes: the reading's 3 pt line was hit 8 points out and missed 10 out, and its 1 pt
 //!   line hit 6 out and missed 8 out, at 83 screen points an inch;
-//! - a master's or a layout's shape drawn on the slide takes no press.
+//! - a master's or a layout's shape drawn on the slide takes no press;
+//! - an element locked against selection (`noSelect`) takes no press, which goes to what is
+//!   drawn under it (slideglance-editor interactions.md, 「원칙」).
+//!
+//! A press on a table frame names the cell it lands in (`ElementGeometry::cell_at`).
 //!
 //! The press is tested against each element's outline as the slide draws it
 //! (`slideglance_render::boxes::edit::hits`), the topmost first; which of a group's members
 //! or the group itself is selected is edit mode's choice ([`crate::EditState::press`]).
 
-use slideglance_draw::NodeKey;
+use slideglance_draw::{NodeKey, Point};
 use slideglance_render::boxes::ElementBox;
-use slideglance_render::boxes::edit::{ElementGeometry, HitRule, SlideSite, hits, pick};
+use slideglance_render::boxes::edit::{ElementGeometry, HitRule, SlideSite, hits};
 use slideglance_text::editing::Placed;
 
 use crate::drawn::DrawnSlide;
@@ -44,6 +48,9 @@ pub struct Target {
     pub top: NodeKey,
     /// Whether the press is on one of its drawn characters.
     pub glyph: bool,
+    /// The row and the grid column of the table cell the press is in; `None` for an element
+    /// that is no table.
+    pub cell: Option<(usize, usize)>,
 }
 
 /// What edit mode reads of the slide it shows: the boxes its elements are drawn in, each
@@ -54,8 +61,8 @@ pub trait Answers {
     fn boxes(&self) -> &[ElementBox];
     /// The edit geometry of the element `key`.
     fn element(&self, key: &NodeKey) -> Option<&ElementGeometry>;
-    /// The words of the shape `key`, placed on the slide.
-    fn body(&self, key: &NodeKey) -> Option<Placed<'_>>;
+    /// The words of the shape `key`, or of its table cell `cell`, placed on the slide.
+    fn body(&self, key: &NodeKey, cell: Option<(usize, usize)>) -> Option<Placed<'_>>;
     /// The element the slide point `(x, y)` lands on at `scale` screen points a slide px.
     fn target(&self, x: f64, y: f64, scale: f64) -> Option<Target>;
     /// The topmost element other than `except` the slide point `(x, y)` lands on, with its
@@ -78,16 +85,27 @@ impl Answers for DrawnSlide {
         DrawnSlide::element(self, key)
     }
 
-    fn body(&self, key: &NodeKey) -> Option<Placed<'_>> {
-        DrawnSlide::body(self, key)
+    fn body(&self, key: &NodeKey, cell: Option<(usize, usize)>) -> Option<Placed<'_>> {
+        DrawnSlide::body(self, key, cell)
     }
 
     fn target(&self, x: f64, y: f64, scale: f64) -> Option<Target> {
-        let hit = pick(self.elements(), x, y, &hit_rule(scale))?;
+        let hit = hits(self.elements(), x, y, &hit_rule(scale))
+            .into_iter()
+            .find(|h| !h.element.locks.no_select)?;
         let key = NodeKey::new(hit.element.key.as_str()).ok()?;
         let top = NodeKey::new(hit.element.top.as_str()).ok()?;
-        let glyph = self.on_glyph(&key, x, y);
-        Some(Target { key, top, glyph })
+        let cell = hit
+            .element
+            .cell_at(Point::new(x, y))
+            .map(|c| (c.row, c.column));
+        let glyph = self.on_glyph(&key, cell, x, y);
+        Some(Target {
+            key,
+            top,
+            glyph,
+            cell,
+        })
     }
 
     fn sites_at(

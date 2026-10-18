@@ -33,7 +33,13 @@ pub struct State {
 
 /// The canvas's test deck opened from its files, writable when `writable`.
 pub fn state(mode: Mode, index: usize, writable: bool) -> State {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/deck");
+    state_of("tests/deck", mode, index, writable)
+}
+
+/// The deck in the folder `folder` of this crate opened from its files, writable when
+/// `writable`.
+pub fn state_of(folder: &str, mode: Mode, index: usize, writable: bool) -> State {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join(folder);
     let files = slideglance_doc::read_folder(&root).unwrap();
     let app = app_fonts();
     let session = match writable {

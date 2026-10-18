@@ -132,6 +132,8 @@ pub struct Overlay {
     pub connector: Option<[Pos2; 2]>,
     /// The connection sites of the element under a dragged connector end.
     pub sites: Vec<Pos2>,
+    /// The outline an adjust drag would leave, path by path, and whether each path closes.
+    pub adjusted: Vec<(Vec<Pos2>, bool)>,
 }
 
 impl Overlay {
@@ -169,7 +171,19 @@ impl Overlay {
                 overlay.sites = sites.iter().map(|p| screen(*p)).collect();
                 &[]
             }
-            Some(Dragged::Adjust { .. }) | None => &[],
+            Some(Dragged::Adjust { outline, .. }) => {
+                overlay.adjusted = outline
+                    .iter()
+                    .map(|part| {
+                        (
+                            part.points.iter().map(|p| screen(*p)).collect(),
+                            part.closed,
+                        )
+                    })
+                    .collect();
+                &[]
+            }
+            None => &[],
         };
         let map_of = |key: &NodeKey| {
             maps.iter()
@@ -185,7 +199,18 @@ impl Overlay {
             })
             .collect();
         let words = edit.editing.as_ref();
-        overlay.editing = words.and_then(|w| Some(quad(slide, &w.key)?.map(screen)));
+        // A cell's words are framed by the cell, a shape's by the shape.
+        overlay.editing = words.and_then(|w| match w.cell {
+            Some((row, column)) => {
+                let e = slide.element(&w.key)?;
+                let cell = e
+                    .cells
+                    .iter()
+                    .find(|c| (c.row, c.column) == (row, column))?;
+                Some(e.cell_corners(cell).map(screen))
+            }
+            None => Some(quad(slide, &w.key)?.map(screen)),
+        });
         if let ([key], None) = (edit.selected.as_slice(), words)
             && let Some(e) = slide.element(key)
         {
@@ -216,7 +241,7 @@ impl Overlay {
             .filter_map(|(key, m)| ghost(box_of(boxes, key)?, *m, bounds, t))
             .collect();
         if let Some(w) = words
-            && let Some(body) = slide.body(&w.key)
+            && let Some(body) = slide.body(&w.key, w.cell)
         {
             let selected = w.selection();
             overlay.selection = body
@@ -297,6 +322,13 @@ impl Overlay {
         if let Some(r) = self.marquee {
             painter.rect_filled(r, 0.0, accent.gamma_multiply(0.12));
             painter.rect_stroke(r, 0.0, Stroke::new(1.0, accent), StrokeKind::Inside);
+        }
+        for (points, closed) in &self.adjusted {
+            let stroke = Stroke::new(1.0, accent);
+            painter.add(match closed {
+                true => Shape::closed_line(points.clone(), stroke),
+                false => Shape::line(points.clone(), stroke),
+            });
         }
         if let Some([a, b]) = self.connector {
             painter.line_segment([a, b], Stroke::new(1.0, accent));
