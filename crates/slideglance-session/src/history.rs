@@ -369,7 +369,7 @@ impl History {
             // every edit made since.
             let mut range = back.range.clone();
             for edit in later(i) {
-                range = follow(range, edit).ok_or_else(|| PartError::Overlap {
+                range = follow(&back.file, range, edit).ok_or_else(|| PartError::Overlap {
                     file: back.file.clone(),
                 })?;
             }
@@ -479,10 +479,13 @@ impl History {
     }
 }
 
-/// Where `range`, text in the files before `edit`, lies after it; `None` when the edit
-/// touches it. `edit` is the change that undoes an edit, so its range is the edit's new text
+/// Where `range`, text of `file` before `edit`, lies after it; `None` when the edit touches
+/// it or writes the file whole. An edit to another file leaves it where it is. `edit` is the change that undoes an edit, so its range is the edit's new text
 /// and its text the replaced one.
-fn follow(range: Range<usize>, edit: &Change) -> Option<Range<usize>> {
+fn follow(file: &str, range: Range<usize>, edit: &Change) -> Option<Range<usize>> {
+    if edit.file() != file {
+        return Some(range);
+    }
     let Change::Patch(back) = edit else {
         return None;
     };

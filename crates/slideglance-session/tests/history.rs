@@ -385,6 +385,41 @@ mod agent {
     }
 
     #[test]
+    fn a_part_ignores_later_edits_to_other_files() {
+        let mut s = session();
+        two_elements(&mut s);
+        // An edit at the start of another file, with a range before the note's in this one.
+        s.edit(&[SourcePatch {
+            file: "slides/two.tsx".into(),
+            range: 0..0,
+            text: "// x\n".repeat(4),
+        }])
+        .unwrap();
+        s.set_file("img/b.png", Some(vec![0, 159, 146])).unwrap();
+        s.revert_part(2, 1).unwrap();
+        let t = text(&s);
+        assert!(
+            t.contains("<P>매출 증가</P>") && t.contains("연간 보고서"),
+            "{t}"
+        );
+    }
+
+    #[test]
+    fn a_part_of_a_file_written_whole_since_is_refused() {
+        let mut s = session();
+        two_elements(&mut s);
+        let held = text(&s);
+        s.set_file(FILE, None).unwrap();
+        s.set_file(FILE, Some(held.clone().into_bytes())).unwrap();
+        let err = s.revert_part(2, 0).unwrap_err();
+        assert!(
+            matches!(err, SessionError::Part(PartError::Overlap { .. })),
+            "{err}"
+        );
+        assert_eq!(text(&s), held);
+    }
+
+    #[test]
     fn only_agent_entries_have_parts_to_revert() {
         let mut s = session();
         let p = replace(&s, "분기", "연간");
