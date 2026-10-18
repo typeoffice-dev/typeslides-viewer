@@ -15,7 +15,7 @@ use egui::{
 };
 use slideglance_canvas::CacheWork;
 use slideglance_doc::ENTRY;
-use slideglance_font::{AppFonts, DirectorySource};
+use slideglance_font::{AppFonts, DirectorySource, app_font_files};
 use slideglance_session::{DRAIN_INTERVAL, Session};
 use slideglance_viewer::{View, Viewer, clock, readable_fonts};
 
@@ -431,4 +431,37 @@ fn an_app_font_set_that_reads_no_face_is_shown_and_the_deck_opens_without_it() {
 
     let fetched = std::env::var_os("SLIDEGLANCE_FONTS").expect("SLIDEGLANCE_FONTS is set");
     assert!(readable_fonts(AppFonts::new(DirectorySource::new(fetched))).is_ok());
+}
+
+/// A folder that exists but holds no font file, and one whose files are not fonts, read no
+/// face either; each is answered with the first file that did not read.
+#[test]
+fn an_empty_or_unreadable_app_font_folder_names_the_first_unread_file() {
+    let root =
+        std::env::temp_dir().join(format!("slideglance-viewer-fonts-{}", std::process::id()));
+    let empty = root.join("empty");
+    let junk = root.join("junk");
+    std::fs::create_dir_all(&empty).unwrap();
+    std::fs::create_dir_all(&junk).unwrap();
+    for file in app_font_files().unwrap() {
+        std::fs::write(junk.join(&file.file), b"not a font").unwrap();
+    }
+    let names: Vec<String> = app_font_files()
+        .unwrap()
+        .into_iter()
+        .map(|f| f.file)
+        .collect();
+
+    for dir in [&empty, &junk] {
+        let why = readable_fonts(AppFonts::new(DirectorySource::new(dir.clone())))
+            .expect_err("a set that reads no face is refused");
+        assert!(why.contains("reads no face"), "{why}");
+        assert!(
+            names.iter().any(|name| why.contains(name.as_str())),
+            "{why} names no font file"
+        );
+    }
+    let why = readable_fonts(AppFonts::new(DirectorySource::new(empty.clone()))).unwrap_err();
+    assert!(why.contains(&*empty.to_string_lossy()), "{why}");
+    std::fs::remove_dir_all(&root).unwrap();
 }
