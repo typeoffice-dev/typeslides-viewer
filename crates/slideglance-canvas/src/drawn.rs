@@ -141,24 +141,24 @@ impl DrawnSlide {
             .find(|e| e.key == key.as_str())
     }
 
-    /// The words of the shape `key` placed on the slide, answering the editing operations in
-    /// slide px (`SlideText::body`); `None` for a shape that draws no body or a slide not
-    /// drawn for edit mode.
+    /// The words of the shape `key`, or of its table cell `cell` (row, grid column), placed
+    /// on the slide, answering the editing operations in slide px (`SlideText::body`); `None`
+    /// for a shape or a cell that draws no body or a slide not drawn for edit mode.
     #[must_use]
-    pub fn body(&self, key: &NodeKey) -> Option<Placed<'_>> {
+    pub fn body(&self, key: &NodeKey, cell: Option<(usize, usize)>) -> Option<Placed<'_>> {
         self.rendered
             .text
             .iter()
             .zip(&self.bodies)
-            .find(|(t, _)| t.key == key.as_str() && t.cell.is_none())
+            .find(|(t, _)| t.key == key.as_str() && t.cell == cell)
             .and_then(|(t, at)| Some(t.body.placed((*at)?)))
     }
 
-    /// Whether the slide point `(x, y)` lies on a drawn character of the shape `key`: inside
-    /// one of its character boxes, taken back into the body's frame.
+    /// Whether the slide point `(x, y)` lies on a drawn character of the shape `key`, or of its
+    /// table cell `cell`: inside one of its character boxes, taken back into the body's frame.
     #[must_use]
-    pub fn on_glyph(&self, key: &NodeKey, x: f64, y: f64) -> bool {
-        let Some(body) = self.body(key) else {
+    pub fn on_glyph(&self, key: &NodeKey, cell: Option<(usize, usize)>, x: f64, y: f64) -> bool {
+        let Some(body) = self.body(key, cell) else {
             return false;
         };
         let Some(back) = body.at().inverse() else {
@@ -168,7 +168,7 @@ impl DrawnSlide {
         self.rendered
             .text
             .iter()
-            .filter(|t| t.key == key.as_str() && t.cell.is_none())
+            .filter(|t| t.key == key.as_str() && t.cell == cell)
             .flat_map(|t| &t.boxes)
             .any(|b| {
                 p.x >= b.rect.x

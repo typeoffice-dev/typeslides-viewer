@@ -54,7 +54,10 @@ fn on_char(s: &State, offset: usize, fraction: f64) -> Pos2 {
 /// stands for, and feeds the slides the build redrew to the canvas.
 fn apply_last(h: &mut Harness<'static, State>) {
     let s = h.state_mut();
-    let Some(Intent::Replace { key, range, text }) = s.intents.last().cloned() else {
+    let Some(Intent::Replace {
+        key, range, text, ..
+    }) = s.intents.last().cloned()
+    else {
         panic!("{:?}", s.intents.last())
     };
     assert_eq!(key, note());
@@ -95,7 +98,7 @@ fn caret_at(s: &State, pos: TextPos) -> [Pos2; 2] {
     let drawn = SlideCache::default()
         .drawn(deck, s.index, &options)
         .unwrap();
-    let c = drawn.body(&note()).unwrap().caret(pos).unwrap();
+    let c = drawn.body(&note(), None).unwrap().caret(pos).unwrap();
     let t = s.transform.unwrap();
     [t.to_screen(c.from.x, c.from.y), t.to_screen(c.to.x, c.to.y)]
 }
@@ -137,6 +140,7 @@ fn a_typed_letter_is_one_replace_that_redraws_one_slide_with_the_caret_after_it(
             h.state().intents.last(),
             Some(&Intent::Replace {
                 key: note(),
+                cell: None,
                 range: TextSpan::between(typed, typed),
                 text: letter.into()
             })
