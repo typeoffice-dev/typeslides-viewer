@@ -332,7 +332,10 @@ fn enter_goes_into_the_words_of_the_one_element_selected_and_escape_comes_out() 
     s.selected = keys(&["t"]);
     assert_eq!(
         s.event(&enter, &boxes, has_text),
-        Some(Intent::Text(Some(key("t"))))
+        Some(Intent::Text(Some(Editing {
+            key: key("t"),
+            cell: None
+        })))
     );
     // Inside the words the keys are the words': no nudge, no Tab, no ⌘A.
     for k in [Key::ArrowDown, Key::Tab, Key::A] {

@@ -15,8 +15,8 @@ use common::app_fonts;
 use egui::{Event, Key, Modifiers, Pos2, pos2};
 use harness::{State, click, harness_of, state_of};
 use slideglance_canvas::{
-    Answers, DeckFonts, Dragged, DrawnSlide, EditState, Handle, Intent, Mode, Overlay, Side,
-    SlideCache, SlideTransform, Target,
+    Answers, DeckFonts, Dragged, DrawnSlide, EditState, Editing, Handle, Intent, Mode, Overlay,
+    Side, SlideCache, SlideTransform, Target,
 };
 use slideglance_doc::ENTRY;
 use slideglance_draw::{NodeKey, Point};
@@ -59,8 +59,8 @@ fn drawn(index: usize) -> Arc<DrawnSlide> {
 }
 
 /// The locks slide's elements drawn on the slide itself: the fixed, aspect, pinned, under and
-/// glass shapes and the table.
-fn locks_slide() -> (Arc<DrawnSlide>, [NodeKey; 6]) {
+/// glass shapes, the table and the sealed group.
+fn locks_slide() -> (Arc<DrawnSlide>, [NodeKey; 7]) {
     let d = drawn(LOCKS);
     let keys: Vec<NodeKey> = d
         .elements()
@@ -204,11 +204,23 @@ fn a_corner_of_a_box_keeping_its_proportions_resizes_it_by_the_larger_change() {
 
 #[test]
 fn a_press_passes_over_an_element_locked_against_selection_and_a_locked_one_stays_put() {
-    let (d, [fixed, aspect, pinned, under, glass, table]) = locks_slide();
+    let (d, [fixed, aspect, pinned, under, glass, table, sealed]) = locks_slide();
     // The glass shape lies over the free one; a press on it selects what is under it.
     let at = (11.0 * 96.0, 1.5 * 96.0);
     let target = d.target(at.0, at.1, SCALE).unwrap();
     assert_eq!(target.key, under);
+    // So does the member of the sealed group, whose group states the lock: the press on it
+    // selects the free shape under it, not the group.
+    let at = (10.25 * 96.0, 1.5 * 96.0);
+    let target = d.target(at.0, at.1, SCALE).unwrap();
+    assert_eq!(
+        (target.key.clone(), target.top.clone()),
+        (under.clone(), under.clone())
+    );
+    let mut s = EditState::default();
+    s.press(&*d, Some(target), at, None, Modifiers::NONE);
+    assert_eq!(s.selected, [under.clone()]);
+    assert!(d.element(&sealed).is_some_and(|g| g.locks.no_select));
     // Tab and ⌘A pass over it too.
     let mut s = EditState::default();
     let mut order = Vec::new();
@@ -343,7 +355,7 @@ fn on_cell(d: &DrawnSlide, table: &NodeKey, cell: (usize, usize)) -> (f64, f64) 
 
 #[test]
 fn a_press_in_a_table_picks_its_cell_and_the_cells_words_are_edited() {
-    let (d, [.., table]) = locks_slide();
+    let (d, [.., table, _]) = locks_slide();
     // The merged first row answers as its first cell on its right half too.
     let target = d.target(6.0 * 96.0, 4.0 * 96.0, SCALE).unwrap();
     assert_eq!(
@@ -361,7 +373,10 @@ fn a_press_in_a_table_picks_its_cell_and_the_cells_words_are_edited() {
         out,
         [
             Intent::Select(vec![table.clone()]),
-            Intent::Text(Some(table.clone()))
+            Intent::Text(Some(Editing {
+                key: table.clone(),
+                cell: Some((1, 0))
+            }))
         ]
     );
     assert_eq!(s.editing.as_ref().map(|w| w.cell), Some(Some((1, 0))));
@@ -369,10 +384,18 @@ fn a_press_in_a_table_picks_its_cell_and_the_cells_words_are_edited() {
     // A press in the right cell, off its characters, moves the caret there.
     let at = (6.5 * 96.0, 5.4 * 96.0);
     let target = d.target(at.0, at.1, SCALE);
-    s.press(&*d, target, at, None, Modifiers::NONE);
+    let out = s.press(&*d, target, at, None, Modifiers::NONE);
     s.release(&*d, at, SCALE, false);
     let w = s.editing.clone().unwrap();
     assert_eq!(w.cell, Some((1, 1)));
+    // The owner of the deck is told the cell now edited.
+    assert_eq!(
+        out,
+        [Intent::Text(Some(Editing {
+            key: table.clone(),
+            cell: Some((1, 1))
+        }))]
+    );
     // A typed letter replaces in that cell's words, at the caret the cell's body answered.
     let intent = s.event(&Event::Text("x".into()), &*d, |_| true);
     assert_eq!(
@@ -403,7 +426,13 @@ fn a_press_in_a_table_picks_its_cell_and_the_cells_words_are_edited() {
         repeat: false,
         modifiers: Modifiers::NONE,
     };
-    s.event(&enter, &*d, |_| true);
+    assert_eq!(
+        s.event(&enter, &*d, |_| true),
+        Some(Intent::Text(Some(Editing {
+            key: table.clone(),
+            cell: Some((0, 0))
+        })))
+    );
     let w = s.editing.unwrap();
     assert_eq!((w.cell, w.cursor.pos), (Some((0, 0)), TextPos::new(0, 6)));
 }

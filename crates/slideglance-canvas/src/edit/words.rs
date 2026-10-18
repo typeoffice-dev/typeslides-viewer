@@ -14,7 +14,7 @@ use slideglance_text::editing::{
     Arrow, ArrowModifier, Cursor, Heading, Placed, TextPos, TextSpan, Unit,
 };
 
-use super::Intent;
+use super::{Editing, Intent};
 
 /// What an input method is composing: the text asked to stand in the body, where it stands,
 /// and the clause being converted.
@@ -50,6 +50,15 @@ impl Words {
             cursor: Cursor::from(pos),
             anchor: pos,
             composition: None,
+        }
+    }
+
+    /// Which words these are, as `Intent::Text` reports them.
+    #[must_use]
+    pub fn editing(&self) -> Editing {
+        Editing {
+            key: self.key.clone(),
+            cell: self.cell,
         }
     }
 

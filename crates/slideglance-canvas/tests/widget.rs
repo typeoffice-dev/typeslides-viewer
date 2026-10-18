@@ -12,7 +12,7 @@ mod harness;
 
 use egui::{Key, Modifiers, Pos2, vec2};
 use harness::{click, elements, frame_of, harness, harness_at, off_words, slide_size, smallest};
-use slideglance_canvas::{Intent, Mode, Overlay, SlideCache, SlideTransform, Zoom};
+use slideglance_canvas::{Editing, Intent, Mode, Overlay, SlideCache, SlideTransform, Zoom};
 use slideglance_draw::Rect;
 
 fn centre(t: &SlideTransform, r: Rect) -> Pos2 {
@@ -226,7 +226,10 @@ fn keys_select_by_tab_and_command_a_and_enter_and_leave_words() {
     assert_eq!(h.state().canvas.edit.editing, None);
     assert_eq!(h.state().canvas.edit.selected, slice::from_ref(&note.0));
     let intents = &h.state().intents;
-    assert!(intents.contains(&Intent::Text(Some(note.0.clone()))));
+    assert!(intents.contains(&Intent::Text(Some(Editing {
+        key: note.0.clone(),
+        cell: None
+    }))));
     assert_eq!(intents.last(), Some(&Intent::Text(None)));
 }
 

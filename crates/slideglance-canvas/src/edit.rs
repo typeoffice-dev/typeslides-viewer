@@ -19,8 +19,8 @@
 //! element selected when it draws words; a press elsewhere in them places the caret, a drag
 //! selects, and Escape leaves them with the element selected. A table's words are its cells':
 //! a press on a cell's characters, or anywhere in a cell of a table already selected, enters
-//! that cell, a press in another cell of the table being edited moves the caret there, and
-//! Enter on a selected table enters its first cell.
+//! that cell, a press in another cell of the table being edited moves the caret there and
+//! reports the cell entered, and Enter on a selected table enters its first cell.
 //!
 //! Locks are kept (slideglance-editor interactions.md, 「원칙」): an element locked against
 //! selection is passed over by Tab, ⌘A and a drag rectangle (and by a press, `crate::hit`), one
@@ -52,8 +52,8 @@ pub const SITE_REACH: f64 = 8.0;
 pub enum Intent {
     /// The elements now selected, in the order they were selected; empty for none.
     Select(Vec<NodeKey>),
-    /// The element whose words are now being edited, or none.
-    Text(Option<NodeKey>),
+    /// The words now being edited, or none.
+    Text(Option<Editing>),
     /// Move the elements by `(dx, dy)` slide px, all in one edit.
     Move {
         keys: Vec<NodeKey>,
@@ -80,6 +80,14 @@ pub enum Intent {
         range: TextSpan,
         text: String,
     },
+}
+
+/// The words being edited: the element's, or those of its table cell `cell` (row, grid
+/// column).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Editing {
+    pub key: NodeKey,
+    pub cell: Option<(usize, usize)>,
 }
 
 /// Where a connector's dragged end is left.
@@ -137,6 +145,7 @@ impl EditState {
                         words.place(body.hit(point(at)), modifiers.shift);
                     } else {
                         *words = Words::at(words.key.clone(), cell, body.hit(point(at)));
+                        out.push(Intent::Text(Some(words.editing())));
                     }
                     self.drag = Some(Drag::Words);
                 }
@@ -221,7 +230,7 @@ impl EditState {
             out.push(Intent::Select(self.selected.clone()));
         }
         if let Some(words) = &self.editing {
-            out.push(Intent::Text(Some(words.key.clone())));
+            out.push(Intent::Text(Some(words.editing())));
         }
         out
     }
@@ -327,8 +336,10 @@ impl EditState {
                         .body(key, cell)
                         .map(|b| b.body().end())
                         .unwrap_or_default();
-                    self.editing = Some(Words::at(key.clone(), cell, end));
-                    Some(Intent::Text(Some(key.clone())))
+                    let words = Words::at(key.clone(), cell, end);
+                    let editing = words.editing();
+                    self.editing = Some(words);
+                    Some(Intent::Text(Some(editing)))
                 }
                 _ => None,
             },

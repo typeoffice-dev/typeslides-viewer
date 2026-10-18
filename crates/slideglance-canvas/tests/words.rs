@@ -11,7 +11,7 @@ mod harness;
 use egui::{Event, ImeEvent, Key, Modifiers, Pos2};
 use egui_kittest::Harness;
 use harness::{State, click, harness_of, state};
-use slideglance_canvas::{DeckFonts, Intent, Mode, SlideCache};
+use slideglance_canvas::{DeckFonts, Editing, Intent, Mode, SlideCache};
 use slideglance_draw::NodeKey;
 use slideglance_render::RenderOptions;
 use slideglance_session::SourcePatch;
@@ -114,7 +114,13 @@ fn a_typed_letter_is_one_replace_that_redraws_one_slide_with_the_caret_after_it(
     assert_eq!(editing(&h), TextPos::new(1, 11));
     assert_eq!(
         h.state().intents,
-        [Intent::Select(vec![note()]), Intent::Text(Some(note()))]
+        [
+            Intent::Select(vec![note()]),
+            Intent::Text(Some(Editing {
+                key: note(),
+                cell: None
+            }))
+        ]
     );
     assert_eq!(
         h.state().overlay.caret,

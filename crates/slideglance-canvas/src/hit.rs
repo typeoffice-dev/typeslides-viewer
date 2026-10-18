@@ -9,8 +9,9 @@
 //!   it strokes: the reading's 3 pt line was hit 8 points out and missed 10 out, and its 1 pt
 //!   line hit 6 out and missed 8 out, at 83 screen points an inch;
 //! - a master's or a layout's shape drawn on the slide takes no press;
-//! - an element locked against selection (`noSelect`) takes no press, which goes to what is
-//!   drawn under it (slideglance-editor interactions.md, 「원칙」).
+//! - an element locked against selection (`noSelect`), or drawn in a group locked against it,
+//!   takes no press, which goes to what is drawn under it (slideglance-editor interactions.md,
+//!   「원칙」).
 //!
 //! A press on a table frame names the cell it lands in (`ElementGeometry::cell_at`).
 //!
@@ -90,9 +91,18 @@ impl Answers for DrawnSlide {
     }
 
     fn target(&self, x: f64, y: f64, scale: f64) -> Option<Target> {
-        let hit = hits(self.elements(), x, y, &hit_rule(scale))
+        let elements = self.elements();
+        // A member of a group locked against selection is passed over with its group.
+        let group_locked = |e: &ElementGeometry| {
+            e.top != e.key
+                && elements
+                    .iter()
+                    .find(|g| g.key == e.top)
+                    .is_some_and(|g| g.locks.no_select)
+        };
+        let hit = hits(elements, x, y, &hit_rule(scale))
             .into_iter()
-            .find(|h| !h.element.locks.no_select)?;
+            .find(|h| !h.element.locks.no_select && !group_locked(h.element))?;
         let key = NodeKey::new(hit.element.key.as_str()).ok()?;
         let top = NodeKey::new(hit.element.top.as_str()).ok()?;
         let cell = hit
