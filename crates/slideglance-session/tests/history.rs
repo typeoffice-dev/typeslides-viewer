@@ -385,23 +385,38 @@ mod agent {
     }
 
     #[test]
-    fn a_part_ignores_later_edits_to_other_files() {
+    fn a_part_ignores_a_later_patch_to_another_file() {
         let mut s = session();
         two_elements(&mut s);
-        // An edit at the start of another file, with a range before the note's in this one.
-        s.edit(&[SourcePatch {
+        // A patch at the start of another file, with a range before the note's in this one.
+        let patch = SourcePatch {
             file: "slides/two.tsx".into(),
             range: 0..0,
             text: "// x\n".repeat(4),
-        }])
-        .unwrap();
-        s.set_file("img/b.png", Some(vec![0, 159, 146])).unwrap();
-        s.revert_part(2, 1).unwrap();
+        };
+        s.edit(&[patch]).unwrap();
+        let two = s.files().read("slides/two.tsx").unwrap().to_vec();
+        s.revert_part(1, 1).unwrap();
         let t = text(&s);
         assert!(
             t.contains("<P>매출 증가</P>") && t.contains("연간 보고서"),
             "{t}"
         );
+        assert_eq!(&*s.files().read("slides/two.tsx").unwrap(), &two[..]);
+    }
+
+    #[test]
+    fn a_part_ignores_a_later_write_to_another_file() {
+        let mut s = session();
+        two_elements(&mut s);
+        s.set_file("img/b.png", Some(vec![0, 159, 146])).unwrap();
+        s.revert_part(1, 1).unwrap();
+        let t = text(&s);
+        assert!(
+            t.contains("<P>매출 증가</P>") && t.contains("연간 보고서"),
+            "{t}"
+        );
+        assert_eq!(&*s.files().read("img/b.png").unwrap(), &[0, 159, 146][..]);
     }
 
     #[test]
