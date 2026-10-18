@@ -211,6 +211,15 @@ impl Session {
         std::mem::take(&mut self.drawn_changes)
     }
 
+    /// Builds again with no file changed, after faces the app font set was waiting for
+    /// arrived ([`AppFonts::generation`]): the build measures with them, laying out again what
+    /// the faces that stood in for them laid out. Every slide is drawn again, since a face
+    /// that arrived may draw words its stand-in measured the same.
+    pub fn faces_arrived(&mut self) {
+        self.build();
+        self.drawn_changes.merge(PartChanges::everything());
+    }
+
     /// Applies source patches as one step of the history and builds again.
     pub fn edit(&mut self, patches: &[SourcePatch]) -> Result<(), SessionError> {
         self.writable()?;

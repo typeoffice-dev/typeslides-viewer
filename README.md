@@ -15,8 +15,10 @@ SLIDEGLANCE_FONTS=<app font set> cargo run -p slideglance-viewer-desktop -- <dec
 
 The desktop viewer shows the deck and follows the changes its writer makes; it takes no write
 lock. `apps/web` is the same viewer in the browser: build it for `wasm32-unknown-unknown`, write
-its page with `wasm-bindgen --target web` beside `index.html`, serve that folder with the app
-font set under `fonts/`, and open a deck folder from the page.
+its page with `wasm-bindgen --target web` beside `index.html` and `env.js`, serve that folder
+with the app font set under `fonts/`, and open a deck folder from the page. The page fetches
+each font file when a deck's text first asks for it; `testing/web-first-paint/measure.mjs`
+times the first deck in headless Chrome.
 
 ## License
 

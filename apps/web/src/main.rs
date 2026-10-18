@@ -1,10 +1,18 @@
 //! The SlideGlance viewer in the browser: a canvas filling the page, with the viewer in it.
 //!
 //! 「Open deck folder」 picks a deck folder; its files are read into memory and shown through
-//! `Session::view_files`. The app font set is fetched from `fonts/` beside the page, file by
-//! file as its lock names them, before the first deck opens; a file that cannot be fetched is
-//! left out and the font set reports it when a face of it is asked for. 「Export PDF」 hands
-//! the document to the browser as a download named `deck.pdf`.
+//! `Session::view_files`. The app font set is fetched from `fonts/` beside the page as a
+//! deck's text asks for its faces: only Liberation Sans, the face a family nothing maps draws
+//! in, is fetched before the first deck opens. A face asked for and not arrived answers absent,
+//! so the deck is measured and drawn with the faces that stand in for it, the file is fetched,
+//! and when it arrives the deck is built and drawn again with it; once every face asked for has
+//! arrived the slides are the ones the whole set draws. A file that cannot be fetched stays
+//! absent and the status line names it. 「Export PDF」 hands the document to the browser as a
+//! download named `deck.pdf`.
+//!
+//! The page marks two moments on the browser's performance timeline for a timing harness:
+//! `slideglance-deck-drawn` when a deck's first slide is first drawn, and
+//! `slideglance-faces-settled` when every face its builds asked for has arrived and been drawn.
 
 #[cfg(target_arch = "wasm32")]
 fn main() {
@@ -20,12 +28,15 @@ fn main() {
 #[cfg(target_arch = "wasm32")]
 mod web {
     use std::cell::RefCell;
+    use std::collections::BTreeSet;
     use std::rc::Rc;
     use std::sync::Arc;
 
     use eframe::egui;
     use slideglance_doc::{ENTRY, Files};
-    use slideglance_font::{AppFonts, MemorySource, app_font_files};
+    use slideglance_font::{
+        AppFonts, AppStyle, ArrivingSource, LAST_RESORT_FAMILIES, app_font_files,
+    };
     use slideglance_session::Session;
     use slideglance_viewer::{Viewer, readable_fonts};
     use wasm_bindgen::JsCast as _;
@@ -35,14 +46,34 @@ mod web {
     /// What the page's callbacks hand the app between frames.
     #[derive(Default)]
     struct Inbox {
-        /// The app font set, once fetched.
+        /// The app font set, once its first face arrived.
         fonts: Option<Arc<AppFonts>>,
+        /// Where the fetched files arrive; the set reads through a clone of it.
+        source: ArrivingSource,
+        /// The files fetched or being fetched.
+        requested: BTreeSet<String>,
+        /// Files that could not be fetched, not yet reported.
+        unfetched: Vec<String>,
+        /// The fetches not finished.
+        in_flight: usize,
         /// The files of a deck folder picked and read.
         deck: Option<Files>,
         /// Why something could not be read.
         failure: Option<String>,
-        /// Whether the font set is still being fetched.
+        /// Whether the first face is still being fetched.
         fetching: bool,
+    }
+
+    /// Where the page stands on the moments it marks for a timing harness.
+    #[derive(Default, PartialEq, Eq)]
+    enum Marked {
+        /// No deck drawn yet.
+        #[default]
+        Nothing,
+        /// The deck's first slide drawn, faces still arriving.
+        Drawn,
+        /// Every face asked for arrived and drawn.
+        Settled,
     }
 
     struct Page {
@@ -52,6 +83,9 @@ mod web {
         /// The object URL of the last PDF handed to the browser, held until the next one so
         /// the browser can finish reading it: one document's bytes at most.
         download: Option<String>,
+        /// The set's generation the deck was last built at.
+        built_at: u64,
+        marked: Marked,
     }
 
     impl eframe::App for Page {
@@ -64,11 +98,33 @@ mod web {
                 && let Some(files) = inbox.deck.take()
             {
                 let fonts = inbox.fonts.clone();
+                self.built_at = fonts.as_ref().map_or(0, |f| f.generation());
                 self.viewer.open(Session::view_files(files, ENTRY, fonts));
+                self.marked = Marked::Nothing;
+            }
+            if !inbox.unfetched.is_empty() {
+                let files = std::mem::take(&mut inbox.unfetched).join(", ");
+                self.viewer
+                    .notify(format!("App fonts not fetched: {files}"));
+            }
+            if let Some(fonts) = inbox.fonts.clone() {
+                // Coalesces the faces that arrived since the last build into one build.
+                let generation = fonts.generation();
+                if generation != self.built_at && self.viewer.session().is_some() {
+                    self.built_at = generation;
+                    self.viewer.faces_arrived();
+                }
+                for file in fonts.pending() {
+                    if inbox.requested.insert(file.clone()) {
+                        inbox.in_flight += 1;
+                        spawn_local(fetch_face(file, Rc::clone(&self.inbox), ctx.clone()));
+                    }
+                }
             }
             if inbox.fetching || inbox.deck.is_some() {
                 ctx.request_repaint_after(std::time::Duration::from_millis(100));
             }
+            drop(inbox);
             self.viewer.logic(ctx);
         }
 
@@ -96,6 +152,48 @@ mod web {
                 });
             });
             self.viewer.show(ui);
+            self.mark();
+        }
+    }
+
+    impl Page {
+        /// Marks the moments a timing harness reads, once per deck: its first slide drawn, and
+        /// every face its builds asked for arrived and drawn.
+        fn mark(&mut self) {
+            let Some(session) = self.viewer.session() else {
+                return;
+            };
+            if session.built().is_none() || self.marked == Marked::Settled {
+                return;
+            }
+            if self.marked == Marked::Nothing {
+                self.marked = Marked::Drawn;
+                performance_mark("slideglance-deck-drawn");
+            }
+            let inbox = self.inbox.borrow();
+            // Nothing in flight, the last arrival built, and every file still pending fetched
+            // and failed.
+            let settled = inbox.in_flight == 0
+                && inbox.fonts.as_ref().is_some_and(|fonts| {
+                    fonts.generation() == self.built_at
+                        && fonts
+                            .pending()
+                            .iter()
+                            .all(|file| inbox.requested.contains(file))
+                });
+            drop(inbox);
+            if settled {
+                self.marked = Marked::Settled;
+                performance_mark("slideglance-faces-settled");
+            }
+        }
+    }
+
+    fn performance_mark(name: &str) {
+        if let Some(performance) = web_sys::window().and_then(|w| w.performance())
+            && let Err(e) = performance.mark(name)
+        {
+            web_sys::console::error_1(&e);
         }
     }
 
@@ -118,6 +216,8 @@ mod web {
                     inbox,
                     picker,
                     download: None,
+                    built_at: 0,
+                    marked: Marked::Nothing,
                 }))
             });
             let runner = eframe::WebRunner::new();
@@ -223,29 +323,54 @@ mod web {
         Ok(())
     }
 
-    /// Fetches the app font set from `fonts/` beside the page.
+    /// Fetches the first face of the app font set from `fonts/` beside the page: the regular
+    /// face of the first last-resort family, which a family nothing maps draws in. The other
+    /// files are fetched as builds ask for them ([`fetch_face`]).
     async fn fetch_fonts(inbox: Rc<RefCell<Inbox>>) {
-        let mut source = MemorySource::new();
-        let listed = match app_font_files() {
-            Ok(files) => files,
-            Err(e) => {
-                let mut inbox = inbox.borrow_mut();
-                inbox.failure = Some(format!("The app font set: {e}"));
-                inbox.fetching = false;
-                return;
-            }
+        let first = app_font_files()
+            .map_err(|e| e.to_string())
+            .and_then(|files| {
+                files
+                    .into_iter()
+                    .find(|f| {
+                        f.family == LAST_RESORT_FAMILIES[0]
+                            && matches!(f.style, AppStyle::Regular | AppStyle::Variable)
+                    })
+                    .map(|f| f.file)
+                    .ok_or_else(|| format!("fonts.lock pins no {}", LAST_RESORT_FAMILIES[0]))
+            });
+        let source = inbox.borrow().source.clone();
+        let read = match first {
+            Ok(file) => match fetch(&format!("fonts/{file}")).await {
+                Ok(b) => {
+                    source.insert(file.clone(), Arc::new(b));
+                    inbox.borrow_mut().requested.insert(file);
+                    readable_fonts(AppFonts::new(source))
+                }
+                Err(e) => Err(format!("The app font set: {e:?}")),
+            },
+            Err(why) => Err(format!("The app font set: {why}")),
         };
-        for file in listed {
-            if let Ok(b) = fetch(&format!("fonts/{}", file.file)).await {
-                source.insert(file.file, Arc::new(b));
-            }
-        }
         let mut inbox = inbox.borrow_mut();
-        match readable_fonts(AppFonts::new(source)) {
+        match read {
             Ok(fonts) => inbox.fonts = Some(fonts),
             Err(why) => inbox.failure = Some(why),
         }
         inbox.fetching = false;
+    }
+
+    /// Fetches one file of the app font set a build asked for from `fonts/` beside the page,
+    /// and asks `ctx` for the frame that builds the deck again with it.
+    async fn fetch_face(file: String, inbox: Rc<RefCell<Inbox>>, ctx: egui::Context) {
+        let fetched = fetch(&format!("fonts/{file}")).await;
+        let mut inbox = inbox.borrow_mut();
+        inbox.in_flight -= 1;
+        match fetched {
+            Ok(b) => inbox.source.insert(file, Arc::new(b)),
+            Err(_) => inbox.unfetched.push(file),
+        }
+        drop(inbox);
+        ctx.request_repaint();
     }
 
     async fn fetch(url: &str) -> Result<Vec<u8>, JsValue> {

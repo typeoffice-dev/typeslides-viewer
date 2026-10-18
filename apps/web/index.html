@@ -4,6 +4,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SlideGlance Viewer</title>
 <style>body { margin: 0; overflow: hidden; }</style>
+<!-- The module imports the script engine's host clock as "env" (env.js beside this file). -->
+<script type="importmap">{ "imports": { "env": "./env.js" } }</script>
 <body>
 <!-- The page wasm-bindgen's web target writes beside this file: the module draws its own
      canvas into the body. The app font set is served under fonts/. -->

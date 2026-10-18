@@ -176,6 +176,15 @@ impl Viewer {
         self.rebuilt();
     }
 
+    /// Builds the deck again after faces the app font set was waiting for arrived
+    /// ([`Session::faces_arrived`]), keeping the slide and the view shown.
+    pub fn faces_arrived(&mut self) {
+        if let Some(session) = &mut self.session {
+            session.faces_arrived();
+        }
+        self.rebuilt();
+    }
+
     /// Shows why a deck could not be opened.
     pub fn fail(&mut self, message: impl Into<String>) {
         self.message = Some(message.into());
