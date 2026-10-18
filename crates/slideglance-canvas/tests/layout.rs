@@ -1,6 +1,7 @@
 //! Edit mode's drops in a laid-out slide, driven headless through egui_kittest over the layout
 //! deck (`tests/layout`): a row, a grid whose items state their cells, a column holding a row,
-//! and a shape placed free. Each drag hands back the intent the layout answers (a place among
+//! and a shape placed free, and a second slide (a row where the first one stands, and a shape
+//! locked against rotation). Each drag hands back the intent the layout answers (a place among
 //! a container's children, a grid cell, out to a free place), draws its mark while it is held
 //! and builds and draws nothing until it is released; the edit it stands for then rebuilds and
 //! redraws one slide.
@@ -13,11 +14,13 @@ use common::app_fonts;
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, vec2};
 use egui_kittest::Harness;
 use slideglance_canvas::{
-    Canvas, CanvasState, DeckFonts, Flip, Intent, Mode, Overlay, Place, PlanKey, SlideLayout,
-    SlideTransform,
+    Canvas, CanvasState, DeckFonts, EditState, Flip, Intent, Mode, Overlay, Place, PlanKey,
+    SlideCache, SlideLayout, SlideTransform,
 };
 use slideglance_doc::ENTRY;
 use slideglance_draw::NodeKey;
+use slideglance_registry::layout::PartRef;
+use slideglance_render::RenderOptions;
 use slideglance_session::{Session, SourcePatch};
 
 /// A slide px a centimetre.
@@ -27,6 +30,7 @@ const CM: f64 = 96.0 / 2.54;
 const SLIDE: &str = "slides/boxes.tsx";
 
 struct State {
+    index: usize,
     session: Session,
     fonts: DeckFonts,
     layout: SlideLayout,
@@ -45,11 +49,17 @@ fn session() -> Session {
 }
 
 fn harness() -> Harness<'static, State> {
+    harness_on(0, 0)
+}
+
+/// The canvas showing the slide at `index` with the layout of the slide at `laid`.
+fn harness_on(index: usize, laid: usize) -> Harness<'static, State> {
     let session = session();
     let built = session.built().unwrap();
     let fonts = DeckFonts::new(&built.deck, session.files(), session.fonts()).unwrap();
-    let layout = SlideLayout::of(built, 0).unwrap();
+    let layout = SlideLayout::of(built, laid).unwrap();
     let state = State {
+        index,
         session,
         fonts,
         layout,
@@ -64,7 +74,7 @@ fn harness() -> Harness<'static, State> {
             |ui, s: &mut State| {
                 let deck = &s.session.built().unwrap().deck;
                 let options = s.fonts.options();
-                let out = Canvas::new(deck, 0, &options)
+                let out = Canvas::new(deck, s.index, &options)
                     .mode(Mode::Edit)
                     .layout(&s.layout)
                     .show(ui, &mut s.canvas);
@@ -85,11 +95,8 @@ fn plan(s: &State, key: &str) -> PlanKey {
     built
         .layout
         .parts
-        .last()
-        .unwrap()
-        .laid
-        .nodes
-        .keys()
+        .iter()
+        .flat_map(|p| p.laid.nodes.keys())
         .find(|p| p.key.as_deref() == Some(key))
         .cloned()
         .unwrap()
@@ -106,7 +113,7 @@ fn element(s: &State, key: &str) -> NodeKey {
         .sites
         .shapes
         .iter()
-        .filter(|site| site.location.len() == 1)
+        .filter(|site| site.part == PartRef::Slide(0) && site.location.len() == 1)
         .map(|site| NodeKey::new(format!("boxes/{}", site.location[0]).as_str()).unwrap())
         .filter(|k| s.layout.plan(k).is_none());
     let found = free.next().unwrap();
@@ -413,18 +420,55 @@ fn an_arrow_along_the_flow_trades_a_row_item_with_its_neighbour_and_across_it_do
 }
 
 #[test]
-fn flip_mirrors_every_selected_element_and_nothing_without_a_selection() {
-    let mut h = harness();
-    assert_eq!(h.state().canvas.edit.flip(Flip::Horizontal), None);
-    click(&mut h, (22.0, 13.5));
+fn flip_mirrors_the_selected_elements_but_one_locked_against_rotation() {
+    let h = harness_on(1, 1);
     let s = h.state();
+    let deck = &s.session.built().unwrap().deck;
+    let options = RenderOptions {
+        edit_geometry: true,
+        ..s.fonts.options()
+    };
+    let drawn = SlideCache::default().drawn(deck, 1, &options).unwrap();
+    // The second slide writes p and q in the row, then the shape locked against rotation, then
+    // the plain one.
+    let (turnless, plain) = (
+        NodeKey::new("second/2").unwrap(),
+        NodeKey::new("second/3").unwrap(),
+    );
+    assert!(drawn.element(&turnless).unwrap().locks.no_rot);
+    assert!(!drawn.element(&plain).unwrap().locks.no_rot);
+    let mut edit = EditState::default();
     assert_eq!(
-        s.canvas.edit.flip(Flip::Vertical),
+        edit.flip(&*drawn, Flip::Horizontal),
+        None,
+        "nothing selected"
+    );
+    edit.selected = vec![turnless.clone(), plain.clone()];
+    assert_eq!(
+        edit.flip(&*drawn, Flip::Vertical),
         Some(Intent::Flip {
-            keys: vec![element(s, "free")],
+            keys: vec![plain],
             flip: Flip::Vertical
         })
     );
+    edit.selected = vec![turnless];
+    assert_eq!(
+        edit.flip(&*drawn, Flip::Horizontal),
+        None,
+        "PowerPoint offers no flip"
+    );
+}
+
+#[test]
+fn a_layout_of_another_slide_is_not_read_and_a_drag_is_a_free_move() {
+    // The second slide's row stands where the first slide's row does: read with the first
+    // slide's layout, the drag would land among that row's children.
+    let mut h = harness_on(1, 0);
+    drag(&mut h, (3.0, 2.5), (10.5, 2.5), Modifiers::NONE);
+    assert!(matches!(last(&h), Intent::Move { .. }), "{:?}", last(&h));
+    let mut h = harness_on(1, 1);
+    drag(&mut h, (3.0, 2.5), (10.5, 2.5), Modifiers::NONE);
+    assert!(matches!(last(&h), Intent::Place { .. }), "{:?}", last(&h));
 }
 
 #[test]
