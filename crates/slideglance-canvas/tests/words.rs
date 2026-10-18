@@ -117,6 +117,17 @@ fn a_typed_letter_is_one_replace_that_redraws_one_slide_with_the_caret_after_it(
         h.state().overlay.caret,
         Some(caret_at(h.state(), TextPos::new(1, 11)))
     );
+    // The input method is told where the caret stands, to place its candidates beside it.
+    let caret = caret_at(h.state(), TextPos::new(1, 11));
+    let ime = h
+        .output()
+        .platform_output
+        .ime
+        .expect("the input method asked for");
+    assert_eq!(
+        ime.cursor_rect,
+        egui::Rect::from_two_pos(caret[0], caret[1])
+    );
     for (round, letter) in ["a", "b", "c"].into_iter().enumerate() {
         let held = h.state().canvas.cache().work();
         h.event(Event::Text(letter.into()));
