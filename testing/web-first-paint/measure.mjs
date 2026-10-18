@@ -19,7 +19,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
+import { cpus, loadavg, tmpdir } from "node:os";
 import { extname, join, normalize, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -34,7 +34,7 @@ for (const required of ["dist", "fonts", "deck"]) {
 }
 const chrome =
   args.chrome ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const runs = Number(args.runs ?? 3);
+const runs = Number(args.runs ?? 5);
 const mbps = args.mbps ? Number(args.mbps) : undefined;
 const timeoutMs = Number(args.timeout ?? 600) * 1000;
 
@@ -89,10 +89,17 @@ async function launch() {
       "--use-angle=swiftshader",
       "--enable-unsafe-swiftshader",
       "--window-size=1280,800",
+      // One renderer and no background work: only the page measured takes the machine.
+      "--renderer-process-limit=1",
+      "--disable-extensions",
+      "--disable-background-networking",
+      "--disable-component-update",
       "about:blank",
     ],
-    { stdio: "ignore" },
+    // A process group of its own, so every helper process goes with it.
+    { stdio: "ignore", detached: true },
   );
+  live = { browser, profile };
   const portFile = join(profile, "DevToolsActivePort");
   for (let i = 0; i < 200; i++) {
     try {
@@ -102,7 +109,6 @@ async function launch() {
       await sleep(50);
     }
   }
-  browser.kill();
   throw new Error("Chrome did not open its DevTools port");
 }
 
@@ -247,18 +253,52 @@ async function evaluate(send, expression) {
 
 const round = (ms) => (ms === undefined ? null : Math.round(ms));
 
+let live;
+
+/** Kills the browser's whole process group and removes its profile; safe to call twice. */
+function stop() {
+  if (!live) return;
+  const { browser, profile } = live;
+  live = undefined;
+  try {
+    process.kill(-browser.pid, "SIGKILL");
+  } catch {
+    // The group is gone already.
+  }
+  rmSync(profile, { recursive: true, force: true });
+}
+
+process.on("exit", stop);
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+  process.on(signal, () => {
+    stop();
+    process.exit(1);
+  });
+}
+
+const median = (values) => {
+  const sorted = values.filter((v) => v !== null).sort((a, b) => a - b);
+  return sorted.length ? sorted[Math.floor(sorted.length / 2)] : null;
+};
+
 const server = await serve();
 const origin = `http://127.0.0.1:${server.address().port}`;
-const { browser, profile, url } = await launch();
 try {
+  const { url } = await launch();
   const cdp = new Cdp(url);
   await cdp.open();
   const results = [];
-  for (let i = 0; i < runs; i++) results.push(await run(cdp, origin));
-  console.log(JSON.stringify({ mbps: mbps ?? null, runs: results }, null, 2));
+  for (let i = 0; i < runs; i++) {
+    const load = Math.round((loadavg()[0] / cpus().length) * 100);
+    results.push({ load_percent: load, ...(await run(cdp, origin)) });
+  }
+  const summary = {};
+  for (const key of ["drawn_after_pick_ms", "deck_drawn_ms", "faces_settled_ms"]) {
+    const values = results.map((r) => r[key]).filter((v) => v !== null);
+    summary[key] = { median: median(values), min: Math.min(...values), max: Math.max(...values) };
+  }
+  console.log(JSON.stringify({ mbps: mbps ?? null, summary, runs: results }, null, 2));
 } finally {
-  browser.kill();
+  stop();
   server.close();
-  await sleep(500);
-  rmSync(profile, { recursive: true, force: true });
 }
