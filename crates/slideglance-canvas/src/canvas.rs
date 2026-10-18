@@ -20,7 +20,8 @@ use slideglance_render::RenderOptions;
 use crate::drawn::{CanvasError, SlideCache};
 use crate::edit::{Drag, Dragged, EditState, Handle, Intent, box_of, top_level};
 use crate::handle::handles;
-use crate::hit::Answers;
+use crate::hit::{Answers, Laid};
+use crate::place::{Mark, SlideLayout};
 use crate::transform::{SlideTransform, Zoom};
 
 /// What the canvas does with input.
@@ -132,6 +133,12 @@ pub struct Overlay {
     pub connector: Option<[Pos2; 2]>,
     /// The connection sites of the element under a dragged connector end.
     pub sites: Vec<Pos2>,
+    /// The frame of the layout container a drop would go into.
+    pub container: Option<Rect>,
+    /// The insertion line where a drop among the container's children would go.
+    pub insertion: Option<[Pos2; 2]>,
+    /// The grid cells a drop would take, and whether another item is there.
+    pub cells: Option<(Rect, bool)>,
 }
 
 impl Overlay {
@@ -168,6 +175,16 @@ impl Overlay {
                 overlay.connector = Some([screen(*fixed), screen(*to)]);
                 overlay.sites = sites.iter().map(|p| screen(*p)).collect();
                 &[]
+            }
+            Some(Dragged::Place { maps, drop }) => {
+                overlay.container = Some(t.rect_to_screen(drop.container));
+                match drop.mark {
+                    Mark::Line([a, b]) => overlay.insertion = Some([screen(a), screen(b)]),
+                    Mark::Cells { area, taken } => {
+                        overlay.cells = Some((t.rect_to_screen(area), taken));
+                    }
+                }
+                maps
             }
             Some(Dragged::Adjust { .. }) | None => &[],
         };
@@ -298,6 +315,20 @@ impl Overlay {
             painter.rect_filled(r, 0.0, accent.gamma_multiply(0.12));
             painter.rect_stroke(r, 0.0, Stroke::new(1.0, accent), StrokeKind::Inside);
         }
+        if let Some((r, taken)) = self.cells {
+            let fill = match taken {
+                true => Color32::from_rgb(0xf5, 0x7c, 0x00),
+                false => accent,
+            };
+            painter.rect_filled(r, 0.0, fill.gamma_multiply(0.25));
+            painter.rect_stroke(r, 0.0, Stroke::new(1.5, fill), StrokeKind::Inside);
+        }
+        if let Some(r) = self.container {
+            painter.rect_stroke(r, 0.0, Stroke::new(1.0, accent), StrokeKind::Inside);
+        }
+        if let Some([a, b]) = self.insertion {
+            painter.line_segment([a, b], Stroke::new(2.0, accent));
+        }
         if let Some([a, b]) = self.connector {
             painter.line_segment([a, b], Stroke::new(1.0, accent));
         }
@@ -398,6 +429,7 @@ pub struct Canvas<'a, 'o> {
     options: &'a RenderOptions<'o>,
     mode: Mode,
     zoom: Option<Zoom>,
+    layout: Option<&'a SlideLayout>,
 }
 
 impl<'a, 'o> Canvas<'a, 'o> {
@@ -410,7 +442,17 @@ impl<'a, 'o> Canvas<'a, 'o> {
             options,
             mode: Mode::View,
             zoom: None,
+            layout: None,
         }
+    }
+
+    /// The slide's laid-out tree from the build `deck` came from ([`SlideLayout::of`]), which
+    /// edit mode reads drops in a layout from; without it every drag is a free move. A layout
+    /// of another slide is not read.
+    #[must_use]
+    pub fn layout(mut self, layout: &'a SlideLayout) -> Self {
+        self.layout = Some(layout);
+        self
     }
 
     #[must_use]
@@ -500,7 +542,11 @@ impl<'a, 'o> Canvas<'a, 'o> {
             drawn.target(x, y, zoomed).map(|hit| hit.key)
         });
 
-        let slide: &dyn Answers = &*drawn;
+        let laid = Laid {
+            drawn: &drawn,
+            layout: self.layout,
+        };
+        let slide: &dyn Answers = &laid;
         let before = Overlay::of(&state.edit, slide, &t, size, None);
         // The modifiers held at the press, as the press reports them.
         let press = ui.input(|i| {
@@ -523,7 +569,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
                 .extend(state.edit.press(slide, target, (x, y), handle, modifiers));
         }
         let at = out.response.interact_pointer_pos().or(pointer);
-        let shift = ui.input(|i| i.modifiers.shift);
+        let modifiers = ui.input(|i| i.modifiers);
         if ui.input(|i| i.pointer.primary_down())
             && let Some(p) = at
         {
@@ -534,7 +580,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             && let Some(p) = at
         {
             out.intents
-                .extend(state.edit.release(slide, t.to_slide(p), zoomed, shift));
+                .extend(state.edit.release_with(slide, t.to_slide(p), zoomed, modifiers));
         }
         if out.response.has_focus() {
             let filter = EventFilter {
@@ -549,7 +595,8 @@ impl<'a, 'o> Canvas<'a, 'o> {
                     .extend(state.edit.event(&event, slide, |k| drawn.holds_text(k)));
             }
         }
-        let dragged = at.and_then(|p| state.edit.dragged(slide, t.to_slide(p), zoomed, shift));
+        let dragged =
+            at.and_then(|p| state.edit.dragged_with(slide, t.to_slide(p), zoomed, modifiers));
         out.overlay = Overlay::of(&state.edit, slide, &t, size, dragged.as_ref());
         out.overlay.paint(&painter, picture);
         // An input method places its candidates beside the caret while words are edited.

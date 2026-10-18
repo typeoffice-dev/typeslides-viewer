@@ -1,7 +1,9 @@
 //! A drag in edit mode: what it does, what it would leave where the pointer is, and the edit
 //! it hands back on release. A drag adds the pointer's movement to the answers read off the
-//! drawing (`crate::handle`), and draws and builds nothing until it is released.
+//! drawing (`crate::handle`) and the slide's layout (`crate::place`), and draws and builds
+//! nothing until it is released.
 
+use egui::Modifiers;
 use slideglance_draw::{Affine, NodeKey, Point, Rect};
 use slideglance_render::boxes::edit::ElementFrame;
 
@@ -10,6 +12,7 @@ use super::{
 };
 use crate::handle::{adjusted, end_point, reframed, resized, rotated};
 use crate::hit::Answers;
+use crate::place::{Drop, LEAVE_REACH};
 
 /// What a drag in progress does. Every place is a slide point, where the press was.
 #[derive(Clone, Debug, PartialEq)]
@@ -47,6 +50,8 @@ pub enum Drag {
     },
     /// Selects words from the caret's place at the press to the pointer.
     Words,
+    /// Carries in something the caller inserts ([`EditState::start_insert`]).
+    Insert,
 }
 
 /// What a drag in progress would leave at the slide point the pointer is at.
@@ -71,6 +76,23 @@ pub enum Dragged {
     },
     /// The rectangle being drawn.
     Marquee(Rect),
+    /// A drop in a layout container: the elements carried, each with the map from where it is
+    /// drawn to under the pointer (none for something being inserted), and where the drop
+    /// would put them.
+    Place {
+        maps: Vec<(NodeKey, Affine)>,
+        drop: Drop,
+    },
+}
+
+/// Where a move of layout items or free elements would leave them.
+enum Moved {
+    /// Free on the slide, as they are.
+    Plain,
+    /// In a layout container.
+    Into(Drop),
+    /// Out of their layout, free on the slide.
+    Out,
 }
 
 impl EditState {
@@ -97,17 +119,45 @@ impl EditState {
         scale: f64,
         snap: bool,
     ) -> Option<Dragged> {
+        let modifiers = Modifiers {
+            shift: snap,
+            ..Modifiers::NONE
+        };
+        self.dragged_with(slide, at, scale, modifiers)
+    }
+
+    /// [`EditState::dragged`] with the modifiers held: ⇧ turns by whole steps of 15 degrees,
+    /// and ⌘ places what is moved or inserted free over a layout container.
+    #[must_use]
+    pub fn dragged_with(
+        &self,
+        slide: &dyn Answers,
+        at: (f64, f64),
+        scale: f64,
+        modifiers: Modifiers,
+    ) -> Option<Dragged> {
+        let snap = modifiers.shift;
         match self.drag.as_ref()? {
             Drag::Move { keys, from } => {
                 let by = Affine::translate(at.0 - from.0, at.1 - from.1);
-                Some(Dragged::Maps(
-                    keys.iter()
-                        .filter(|k| {
-                            slide.element(k).is_some() || box_of(slide.boxes(), k).is_some()
-                        })
-                        .map(|k| (k.clone(), by))
-                        .collect(),
-                ))
+                let maps = keys
+                    .iter()
+                    .filter(|k| slide.element(k).is_some() || box_of(slide.boxes(), k).is_some())
+                    .map(|k| (k.clone(), by))
+                    .collect();
+                Some(match moved(slide, keys, at, scale, modifiers.command) {
+                    Moved::Into(drop) => Dragged::Place { maps, drop },
+                    Moved::Plain | Moved::Out => Dragged::Maps(maps),
+                })
+            }
+            Drag::Insert => {
+                let drop = (!modifiers.command)
+                    .then(|| slide.layout()?.drop_at(at, &[]))
+                    .flatten()?;
+                Some(Dragged::Place {
+                    maps: Vec::new(),
+                    drop,
+                })
             }
             Drag::Resize { key, side, from } => {
                 let e = slide.element(key)?;
@@ -161,10 +211,46 @@ impl EditState {
         scale: f64,
         snap: bool,
     ) -> Option<Intent> {
+        let modifiers = Modifiers {
+            shift: snap,
+            ..Modifiers::NONE
+        };
+        self.release_with(slide, at, scale, modifiers)
+    }
+
+    /// [`EditState::release`] with the modifiers held, as [`EditState::dragged_with`] reads
+    /// them. A move of layout items or over a layout container is handed back as a drop in
+    /// the layout ([`Intent::Place`]) or out of it ([`Intent::Free`]); something inserted, as
+    /// [`Intent::Insert`].
+    pub fn release_with(
+        &mut self,
+        slide: &dyn Answers,
+        at: (f64, f64),
+        scale: f64,
+        modifiers: Modifiers,
+    ) -> Option<Intent> {
+        let snap = modifiers.shift;
         match self.drag.take()? {
             Drag::Move { keys, from } => {
                 let (dx, dy) = (at.0 - from.0, at.1 - from.1);
-                (dx != 0.0 || dy != 0.0).then_some(Intent::Move { keys, dx, dy })
+                if dx == 0.0 && dy == 0.0 {
+                    return None;
+                }
+                Some(match moved(slide, &keys, at, scale, modifiers.command) {
+                    Moved::Plain => Intent::Move { keys, dx, dy },
+                    Moved::Into(drop) => Intent::Place {
+                        keys,
+                        to: drop.place,
+                    },
+                    Moved::Out => Intent::Free { keys, dx, dy },
+                })
+            }
+            Drag::Insert => {
+                let to = (!modifiers.command)
+                    .then(|| slide.layout()?.drop_at(at, &[]))
+                    .flatten()
+                    .map(|d| d.place);
+                Some(Intent::Insert { at, to })
             }
             Drag::Resize { key, side, from } => {
                 let e = slide.element(&key)?;
@@ -221,6 +307,42 @@ impl EditState {
             }
             Drag::Words => None,
         }
+    }
+}
+
+/// Where moving the elements `keys` to the slide point `at` would leave them, the slide shown
+/// at `scale` screen points a slide px; `free` (⌘) keeps them off any layout container. A
+/// layout container under the point takes them; failing that, a layout item goes back into
+/// its own container within [`LEAVE_REACH`] of its frame and is taken out past it, and a free
+/// element stays free.
+fn moved(slide: &dyn Answers, keys: &[NodeKey], at: (f64, f64), scale: f64, free: bool) -> Moved {
+    let Some(layout) = slide.layout() else {
+        return Moved::Plain;
+    };
+    let item = keys.iter().find_map(|k| Some((k, layout.container_of(k)?)));
+    if free {
+        return match item {
+            Some(_) => Moved::Out,
+            None => Moved::Plain,
+        };
+    }
+    let dragged: Vec<&_> = keys.iter().filter_map(|k| layout.plan(k)).collect();
+    if let Some(drop) = layout.drop_at(at, &dragged) {
+        return Moved::Into(drop);
+    }
+    let Some((_, container)) = item else {
+        return Moved::Plain;
+    };
+    let reach = if scale > 0.0 { LEAVE_REACH / scale } else { 0.0 };
+    let near = layout.frame(container).is_some_and(|r| {
+        at.0 >= r.x - reach
+            && at.0 <= r.right() + reach
+            && at.1 >= r.y - reach
+            && at.1 <= r.bottom() + reach
+    });
+    match near.then(|| layout.drop_in(container, at, &dragged)).flatten() {
+        Some(drop) => Moved::Into(drop),
+        None => Moved::Out,
     }
 }
 
