@@ -4,7 +4,6 @@ use std::collections::BTreeSet;
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-#[cfg(not(target_arch = "wasm32"))]
 use std::time::Duration;
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -16,7 +15,7 @@ use slideglance_model::assets::ASSET_BUDGET;
 
 use crate::SessionError;
 use crate::cache::PartChanges;
-use crate::history::{Change, Entry, History, Origin};
+use crate::history::{Change, ElementPatches, Entry, History, Origin, Part, PartError};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::lock::WriteLock;
 use crate::patch::SourcePatch;
@@ -224,7 +223,93 @@ impl Session {
     pub fn edit(&mut self, patches: &[SourcePatch]) -> Result<(), SessionError> {
         self.writable()?;
         let changes = patches.iter().cloned().map(Change::Patch).collect();
-        self.change(changes, Origin::Edit)
+        self.change(changes, Origin::Edit, Vec::new())
+    }
+
+    /// Applies one typed letter, or one deleted, into the text `node` (its identifier from
+    /// provenance) at time `at`, and builds again. Letters typed one after another into the
+    /// same text are one step of the history ([`History::record_typed`]).
+    pub fn type_text(
+        &mut self,
+        patch: &SourcePatch,
+        node: &str,
+        at: Duration,
+    ) -> Result<(), SessionError> {
+        self.writable()?;
+        let back = patch.apply(&mut self.files)?;
+        let touched = BTreeSet::from([patch.file.clone()]);
+        if let Err(e) = self.write(&touched) {
+            back.apply(&mut self.files)?;
+            return Err(e);
+        }
+        self.history.record_typed(back, patch, node, at);
+        self.mark(touched);
+        self.build();
+        Ok(())
+    }
+
+    /// Ends the open typed run: the caret moved or the text lost focus.
+    pub fn break_typing(&mut self) {
+        self.history.break_run();
+    }
+
+    /// Applies an agent's edit as one step of the history, labelled with the agent's name, and
+    /// builds again. Each element the edit changes comes with its patches, so its part can be
+    /// reverted on its own ([`Session::revert_part`]).
+    pub fn agent_edit(
+        &mut self,
+        name: &str,
+        elements: &[ElementPatches],
+    ) -> Result<(), SessionError> {
+        self.writable()?;
+        let mut changes = Vec::new();
+        let mut parts = Vec::new();
+        for element in elements {
+            let start = changes.len();
+            changes.extend(element.patches.iter().cloned().map(Change::Patch));
+            parts.push(Part {
+                element: element.element.clone(),
+                changes: (start..changes.len()).collect(),
+            });
+        }
+        let origin = Origin::Agent {
+            name: name.to_string(),
+        };
+        self.change(changes, origin, parts)
+    }
+
+    /// Reverts the part of an agent's edit that changed one element, as a new step of the
+    /// history; the other elements and every later step are kept. `depth` counts undo steps
+    /// back from the latest (0), `part` the entry's parts.
+    pub fn revert_part(&mut self, depth: usize, part: usize) -> Result<(), SessionError> {
+        self.writable()?;
+        let entry = self
+            .history
+            .entries()
+            .len()
+            .checked_sub(depth + 1)
+            .map(|i| &self.history.entries()[i]);
+        let Some(Entry {
+            origin: Origin::Agent { name },
+            parts,
+            ..
+        }) = entry
+        else {
+            return Err(SessionError::Part(PartError::Missing));
+        };
+        let origin = Origin::Revert {
+            agent: name.clone(),
+            element: parts
+                .get(part)
+                .ok_or(SessionError::Part(PartError::Missing))?
+                .element
+                .clone(),
+        };
+        let changes = self
+            .history
+            .revert_part(depth, part)
+            .map_err(SessionError::Part)?;
+        self.change(changes, origin, Vec::new())
     }
 
     /// Sets a file's bytes, or removes it (`None`), as one step of the history; a text file is
@@ -244,7 +329,7 @@ impl Session {
             Err(e) => return Err(SessionError::Asset(e)),
         };
         match Change::between(path, old.as_deref(), bytes.as_deref()) {
-            Some(change) => self.change(vec![change], Origin::Edit),
+            Some(change) => self.change(vec![change], Origin::Edit, Vec::new()),
             None => Ok(()),
         }
     }
@@ -317,6 +402,7 @@ impl Session {
         let back = Entry {
             origin: Origin::External,
             changes,
+            parts: Vec::new(),
         }
         .apply(&mut self.files)?;
         // A session that only views its deck never undoes, so it keeps no history.
@@ -382,8 +468,17 @@ impl Session {
 
     /// Applies `changes` as one step of the history, writes them and builds again. When a
     /// change does not apply, the files are left as they were.
-    fn change(&mut self, changes: Vec<Change>, origin: Origin) -> Result<(), SessionError> {
-        let entry = Entry { origin, changes };
+    fn change(
+        &mut self,
+        changes: Vec<Change>,
+        origin: Origin,
+        parts: Vec<Part>,
+    ) -> Result<(), SessionError> {
+        let entry = Entry {
+            origin,
+            changes,
+            parts,
+        };
         let back = entry.apply(&mut self.files)?;
         let touched = entry.files();
         if let Err(e) = self.write(&touched) {

@@ -14,7 +14,7 @@ use slideglance_text::editing::{
     Arrow, ArrowModifier, Cursor, Heading, Placed, TextPos, TextSpan, Unit,
 };
 
-use super::Intent;
+use super::{Editing, Intent};
 
 /// What an input method is composing: the text asked to stand in the body, where it stands,
 /// and the clause being converted.
@@ -30,6 +30,8 @@ pub struct Composition {
 pub struct Words {
     /// The element whose words they are.
     pub key: NodeKey,
+    /// The table cell (row, grid column) whose words they are; `None` for a shape's body.
+    pub cell: Option<(usize, usize)>,
     /// The caret, with the place along the line it keeps while moving between lines.
     pub cursor: Cursor,
     /// The other end of the selection; the caret's place for none.
@@ -38,14 +40,25 @@ pub struct Words {
 }
 
 impl Words {
-    /// The words of `key` with the caret at `pos` and nothing selected.
+    /// The words of `key`, or of its table cell `cell`, with the caret at `pos` and nothing
+    /// selected.
     #[must_use]
-    pub fn at(key: NodeKey, pos: TextPos) -> Self {
+    pub fn at(key: NodeKey, cell: Option<(usize, usize)>, pos: TextPos) -> Self {
         Words {
             key,
+            cell,
             cursor: Cursor::from(pos),
             anchor: pos,
             composition: None,
+        }
+    }
+
+    /// Which words these are, as `Intent::Text` reports them.
+    #[must_use]
+    pub fn editing(&self) -> Editing {
+        Editing {
+            key: self.key.clone(),
+            cell: self.cell,
         }
     }
 
@@ -210,6 +223,7 @@ impl Words {
         self.place(after, false);
         Intent::Replace {
             key: self.key.clone(),
+            cell: self.cell,
             range,
             text: text.to_owned(),
         }

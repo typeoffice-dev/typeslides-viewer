@@ -9,6 +9,14 @@ use egui::{
 };
 use slideglance_canvas::Canvas;
 
+use slideglance_l10n::Args;
+
+use crate::keys::{
+    VIEWER_EXPORT_PDF, VIEWER_FIND, VIEWER_FIND_COUNT, VIEWER_FIND_HIT, VIEWER_FIND_NONE,
+    VIEWER_NO_DECK, VIEWER_NO_SLIDES, VIEWER_NOT_BUILT, VIEWER_SLIDE_POSITION, VIEWER_VIEW_NORMAL,
+    VIEWER_VIEW_PRESENTER, VIEWER_VIEW_READING, VIEWER_VIEW_SHOW, VIEWER_VIEW_SORTER,
+};
+use crate::show::slide_failed;
 use crate::{Hit, THUMBNAIL_WIDTH, View, Viewer, ZOOMS, shown_in_show};
 
 /// How the slide list and the sorter mark a slide the deck hides from the show.
@@ -35,7 +43,7 @@ impl Viewer {
             let drawn = match self.canvas.cache_mut().drawn(&built.deck, slide, &options) {
                 Ok(d) => d,
                 Err(e) => {
-                    self.message = Some(format!("slide {}: {e}", slide + 1));
+                    self.message = Some(slide_failed(slide, &e));
                     continue;
                 }
             };
@@ -114,7 +122,7 @@ impl Viewer {
         Panel::top("slideglance-viewer-bar").show(ui, |ui| self.bar(ui));
         if let Some(text) = self.status() {
             Panel::bottom("slideglance-viewer-status")
-                .show(ui, |ui| ui.label(RichText::new(text).small()));
+                .show(ui, |ui| ui.label(RichText::from(text).small()));
         }
     }
 
@@ -148,39 +156,60 @@ impl Viewer {
             if ui.button("<").clicked() {
                 self.go_to(self.slide.saturating_sub(1));
             }
-            ui.label(match count {
-                0 => "0 / 0".to_string(),
-                n => format!("{} / {n}", self.slide + 1),
-            });
+            let shown = match count {
+                0 => 0.0,
+                _ => self.slide as f64 + 1.0,
+            };
+            ui.label(
+                self.l10n.text_with(
+                    VIEWER_SLIDE_POSITION,
+                    &Args::new()
+                        .number("number", shown)
+                        .number("count", count as f64),
+                ),
+            );
             if ui.button(">").clicked() {
                 self.go_to(self.slide + 1);
             }
             ui.separator();
-            for (name, view) in [("Normal", View::Normal), ("Slide Sorter", View::Sorter)] {
-                if ui.selectable_label(self.view == view, name).clicked() {
+            for (name, view) in [
+                (VIEWER_VIEW_NORMAL, View::Normal),
+                (VIEWER_VIEW_SORTER, View::Sorter),
+            ] {
+                if ui
+                    .selectable_label(self.view == view, self.l10n.text(name))
+                    .clicked()
+                {
                     self.set_view(view);
                 }
             }
             for (name, view) in [
-                ("Reading View", View::Reading),
-                ("Slide Show", View::Show),
-                ("Presenter View", View::Presenter),
+                (VIEWER_VIEW_READING, View::Reading),
+                (VIEWER_VIEW_SHOW, View::Show),
+                (VIEWER_VIEW_PRESENTER, View::Presenter),
             ] {
-                if ui.add_enabled(count > 0, egui::Button::new(name)).clicked() {
+                let button = egui::Button::new(self.l10n.text(name));
+                if ui.add_enabled(count > 0, button).clicked() {
                     self.set_view(view);
                 }
             }
             if ui
-                .add_enabled(count > 0, egui::Button::new("Export PDF"))
+                .add_enabled(
+                    count > 0,
+                    egui::Button::new(self.l10n.text(VIEWER_EXPORT_PDF)),
+                )
                 .clicked()
             {
                 self.request_pdf();
             }
             if self.view == View::Normal {
                 ui.separator();
-                for (name, zoom) in ZOOMS {
+                for zoom in ZOOMS {
                     let selected = self.canvas.zoom == zoom;
-                    if ui.selectable_label(selected, name).clicked() {
+                    if ui
+                        .selectable_label(selected, self.zoom_label(zoom))
+                        .clicked()
+                    {
                         self.canvas.zoom = zoom;
                     }
                 }
@@ -194,7 +223,7 @@ impl Viewer {
         let mut query = self.query.clone();
         let field = ui.add(
             TextEdit::singleline(&mut query)
-                .hint_text("Find")
+                .hint_text(self.l10n.text(VIEWER_FIND))
                 .desired_width(180.0),
         );
         let entered = field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
@@ -209,15 +238,25 @@ impl Viewer {
         }
         match (self.hits.len(), self.hit) {
             (0, _) if !self.query.is_empty() && entered => {
-                ui.label("No match");
+                ui.label(self.l10n.text(VIEWER_FIND_NONE));
             }
             (0, _) => {}
             (n, Some(i)) => {
-                ui.label(format!("{} of {n}", i + 1));
+                ui.label(
+                    self.l10n.text_with(
+                        VIEWER_FIND_HIT,
+                        &Args::new()
+                            .number("index", i as f64 + 1.0)
+                            .number("count", n as f64),
+                    ),
+                );
                 ui.label(RichText::new(&self.hits[i].excerpt).weak());
             }
             (n, None) => {
-                ui.label(format!("{n} found"));
+                ui.label(
+                    self.l10n
+                        .text_with(VIEWER_FIND_COUNT, &Args::new().number("count", n as f64)),
+                );
             }
         }
     }
@@ -241,7 +280,7 @@ impl Viewer {
         let mut picked = None;
         ScrollArea::vertical().show_rows(ui, height + 20.0, deck.slides.len(), |ui, rows| {
             for index in rows {
-                ui.label(format!("{}", index + 1));
+                ui.label(self.l10n.number(index as f64 + 1.0, Some(0)));
                 let (rect, response) =
                     ui.allocate_exact_size(vec2(THUMBNAIL_WIDTH, height), Sense::click());
                 let scale =
@@ -276,10 +315,10 @@ impl Viewer {
     fn slide_view(&mut self, ui: &mut Ui) {
         let (Some(session), Some(Ok(fonts))) = (&self.session, &self.fonts) else {
             ui.centered_and_justified(|ui| {
-                ui.label(match &self.session {
-                    None => "No deck is open.",
-                    Some(_) => "The deck has not built.",
-                });
+                ui.label(self.l10n.text(match &self.session {
+                    None => VIEWER_NO_DECK,
+                    Some(_) => VIEWER_NOT_BUILT,
+                }));
             });
             return;
         };
@@ -287,13 +326,13 @@ impl Viewer {
             return;
         };
         if built.deck.slides.is_empty() {
-            ui.centered_and_justified(|ui| ui.label("The deck has no slides."));
+            ui.centered_and_justified(|ui| ui.label(self.l10n.text(VIEWER_NO_SLIDES)));
             return;
         }
         let options = fonts.options();
         let out = Canvas::new(&built.deck, self.slide, &options).show(ui, &mut self.canvas);
         if let Some(e) = out.error {
-            self.message = Some(format!("slide {}: {e}", self.slide + 1));
+            self.message = Some(slide_failed(self.slide, &e));
         }
     }
 }

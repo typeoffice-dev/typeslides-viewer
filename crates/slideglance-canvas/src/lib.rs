@@ -26,7 +26,8 @@ mod transform;
 pub use canvas::{Canvas, CanvasOutput, CanvasState, Ghost, HANDLE_REACH, Mode, Overlay};
 pub use drawn::{CacheWork, CanvasError, DRAWN_LIMIT, DrawnSlide, PICTURE_BUDGET, SlideCache};
 pub use edit::{
-    Attach, Composition, Drag, Dragged, EditState, End, Handle, Intent, SITE_REACH, Side, Words,
+    Attach, Composition, Drag, Dragged, EditState, Editing, End, Handle, Intent, SITE_REACH, Side,
+    Words,
 };
 pub use fonts::DeckFonts;
 pub use handle::ROTATION_REACH;

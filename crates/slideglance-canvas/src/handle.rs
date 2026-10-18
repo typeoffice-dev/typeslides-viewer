@@ -8,6 +8,13 @@
 //! answers: a side moves in the box's own axes, so a turned box keeps its opposite side where
 //! it is; a turn is the angle the pointer swept about the box's centre, in the space the frame
 //! is stated in; an adjust handle's values are `ElementGeometry::adjust_to`'s.
+//!
+//! An element offers no handle for an operation its locks forbid or its kept content does not
+//! take (slideglance-editor interactions.md, 「원칙」): `noResize` takes its sides and a
+//! connector's ends, `noChangeAspect` its middle sides (a corner then keeps the box's
+//! proportions), `noRot` its rotation handle and `noAdjustHandles` its adjust handles; an
+//! element holding content kept as written (`ElementGeometry::preserved`) is only moved and
+//! resized, so it has neither a rotation handle nor adjust handles.
 
 use std::collections::BTreeMap;
 
@@ -32,6 +39,15 @@ pub enum Side {
 }
 
 impl Side {
+    /// Whether the handle stands on a corner of the box.
+    #[must_use]
+    pub fn is_corner(self) -> bool {
+        matches!(
+            self,
+            Side::TopLeft | Side::TopRight | Side::BottomRight | Side::BottomLeft
+        )
+    }
+
     pub const ALL: [Side; 8] = [
         Side::TopLeft,
         Side::Top,
@@ -114,10 +130,13 @@ pub enum Handle {
 /// Every handle of `e` on the slide, at `scale` screen points a slide px. A connector has its
 /// two ends and its adjust handles; a graphic frame its sides; a group its sides and the
 /// rotation handle; a shape or a picture its sides, the rotation handle and its adjust handles.
+/// A lock or kept content leaves out the handles of what it forbids.
 #[must_use]
 pub fn handles(e: &ElementGeometry, scale: f64) -> Vec<(Handle, Point)> {
     let mut out = Vec::new();
+    let locks = &e.locks;
     match e.kind {
+        ElementKind::Connector if locks.no_resize => {}
         ElementKind::Connector => {
             let at = e.box_to_slide();
             out.push((Handle::End(End::Start), at.apply(Point::new(0.0, 0.0))));
@@ -129,20 +148,25 @@ pub fn handles(e: &ElementGeometry, scale: f64) -> Vec<(Handle, Point)> {
         _ => {
             let map = box_map(e);
             let local = Rect::new(0.0, 0.0, e.frame.width, e.frame.height);
-            for side in Side::ALL {
+            let sides = Side::ALL
+                .into_iter()
+                .filter(|s| !locks.no_resize && (s.is_corner() || !locks.no_change_aspect));
+            for side in sides {
                 let (x, y) = side.point(local);
                 out.push((Handle::Resize(side), map.apply(Point::new(x, y))));
             }
             if matches!(
                 e.kind,
                 ElementKind::Shape | ElementKind::Picture | ElementKind::Group
-            ) && scale > 0.0
+            ) && !locks.no_rot
+                && !e.preserved
+                && scale > 0.0
             {
                 out.push((Handle::Rotate, e.rotation_handle(ROTATION_REACH / scale).1));
             }
         }
     }
-    if e.kind != ElementKind::Group {
+    if e.kind != ElementKind::Group && !locks.no_adjust_handles && !e.preserved {
         out.extend(
             e.adjust_handles()
                 .into_iter()
@@ -168,13 +192,18 @@ fn frame_map(e: &ElementGeometry, frame: &ElementFrame) -> Affine {
 }
 
 /// The frame `e` takes when its side `side` is dragged from the slide point `from` to `to`;
-/// `None` for a box mapped to nothing.
+/// `None` for a box mapped to nothing. Under `noChangeAspect` a corner keeps the box's
+/// proportions, by the larger of the two changes it was dragged through.
 #[must_use]
 pub fn resized(e: &ElementGeometry, side: Side, from: Point, to: Point) -> Option<ElementFrame> {
     let back = box_map(e).inverse()?;
     let (a, b) = (back.apply(from), back.apply(to));
     let f = e.frame;
-    let local = side.drag(Rect::new(0.0, 0.0, f.width, f.height), b.x - a.x, b.y - a.y);
+    let whole = Rect::new(0.0, 0.0, f.width, f.height);
+    let mut local = side.drag(whole, b.x - a.x, b.y - a.y);
+    if e.locks.no_change_aspect && side.is_corner() && f.width > 0.0 && f.height > 0.0 {
+        local = kept_aspect(side, whole, local);
+    }
     // The new box's centre, from the old box's space into the parent's: the frame turns about
     // its own centre, so the side left alone stays where it was on the slide.
     let centre = Affine::rotate(f.rotation, f.x + f.width / 2.0, f.y + f.height / 2.0)
@@ -190,6 +219,22 @@ pub fn resized(e: &ElementGeometry, side: Side, from: Point, to: Point) -> Optio
         height: local.height,
         ..f
     })
+}
+
+/// `dragged`, the box `whole` with its corner `side` dragged, scaled back to `whole`'s
+/// proportions by the larger of its two changes, the opposite corner left where it is.
+fn kept_aspect(side: Side, whole: Rect, dragged: Rect) -> Rect {
+    let k = (dragged.width / whole.width).max(dragged.height / whole.height);
+    let (w, h) = (whole.width * k, whole.height * k);
+    let x = match side {
+        Side::TopLeft | Side::BottomLeft => whole.right() - w,
+        _ => whole.x,
+    };
+    let y = match side {
+        Side::TopLeft | Side::TopRight => whole.bottom() - h,
+        _ => whole.y,
+    };
+    Rect::new(x, y, w, h)
 }
 
 /// The rotation `e` takes when its rotation handle is dragged from the slide point `from` to

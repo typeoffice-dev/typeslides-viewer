@@ -14,12 +14,21 @@
 //! the watch's bound is sized for, and asks for a frame at that cadence so a change made by
 //! the writer is shown while nothing else moves. The slides a build redrew are dropped from
 //! the canvas and drawn again from the new build, in whichever view shows them.
+//!
+//! Every text the viewer shows is a key of its `strings/<language>/viewer.ftl`, written in the
+//! UI language each frame ([`Viewer::set_language`]); status messages are kept as keys with
+//! their values ([`Message`]), so a language switch reaches them too.
 
 mod normal;
 mod pdf;
 mod show;
 mod sorter;
 
+mod l10n {
+    include!(concat!(env!("OUT_DIR"), "/l10n.rs"));
+}
+
+use std::collections::BTreeSet;
 use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Instant;
@@ -28,11 +37,14 @@ use egui::{Ui, ViewportCommand};
 use slideglance_canvas::{CanvasState, DeckFonts, Zoom};
 use slideglance_draw::Rect;
 use slideglance_font::{AppFontError, AppFonts};
+use slideglance_l10n::{Args, FALLBACK, Language, Localizer, Message, Resources, ScreenText};
 use slideglance_model::deck::Deck;
+use slideglance_render::UiLanguage;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_session::DRAIN_INTERVAL;
 use slideglance_session::Session;
 
+pub use l10n::{RESOURCES, keys};
 pub use pdf::PdfExportError;
 pub use show::clock;
 pub use sorter::SORTER_WIDTH;
@@ -45,13 +57,23 @@ pub use sorter::SORTER_WIDTH;
 /// # Errors
 ///
 /// The message to show when the set's lock does not read or the set reads no face.
-pub fn readable_fonts(set: Result<AppFonts, AppFontError>) -> Result<Arc<AppFonts>, String> {
-    let set = set.map_err(|e| format!("The app font set: {e}"))?;
+pub fn readable_fonts(set: Result<AppFonts, AppFontError>) -> Result<Arc<AppFonts>, Message> {
+    let set =
+        set.map_err(|e| Message::new(keys::VIEWER_FONTS_UNREAD, Args::new().text("error", e)))?;
     if !set.reads_a_face() {
         let first = set.failures().into_iter().next().unwrap_or_default();
-        return Err(format!("The app font set reads no face: {first}"));
+        return Err(Message::new(
+            keys::VIEWER_FONTS_NO_FACE,
+            Args::new().text("file", first),
+        ));
     }
     Ok(Arc::new(set))
+}
+
+/// The screen text the viewer shows: `slideglance-l10n`'s (units) and its own.
+#[must_use]
+pub fn resources() -> [&'static Resources; 2] {
+    [&slideglance_l10n::RESOURCES, &RESOURCES]
 }
 
 /// How wide the slide list draws a slide, in screen points.
@@ -59,12 +81,12 @@ pub const THUMBNAIL_WIDTH: f32 = 160.0;
 
 /// The zooms the viewer offers: as large as the window holds, or this many screen points a
 /// slide px.
-pub const ZOOMS: [(&str, Zoom); 5] = [
-    ("Fit", Zoom::Fit),
-    ("50%", Zoom::Scale(0.5)),
-    ("100%", Zoom::Scale(1.0)),
-    ("150%", Zoom::Scale(1.5)),
-    ("200%", Zoom::Scale(2.0)),
+pub const ZOOMS: [Zoom; 5] = [
+    Zoom::Fit,
+    Zoom::Scale(0.5),
+    Zoom::Scale(1.0),
+    Zoom::Scale(1.5),
+    Zoom::Scale(2.0),
 ];
 
 /// How the viewer shows the deck.
@@ -121,9 +143,11 @@ pub struct Viewer {
     sorter_columns: usize,
     pdf: Option<Result<slideglance_pdf::PdfOutput, PdfExportError>>,
     /// Why the deck could not be opened, watched or drawn.
-    message: Option<String>,
+    message: Option<Message>,
     /// What the app reports of something done: where an export went.
-    notice: Option<String>,
+    notice: Option<Message>,
+    /// The UI language and its parsed text.
+    l10n: Localizer,
     /// Whether the viewer asked for the whole screen.
     fullscreen: bool,
     #[cfg(not(target_arch = "wasm32"))]
@@ -146,6 +170,7 @@ impl Default for Viewer {
             pdf: None,
             message: None,
             notice: None,
+            l10n: Localizer::new(FALLBACK, &resources()),
             fullscreen: false,
             #[cfg(not(target_arch = "wasm32"))]
             drained: None,
@@ -186,13 +211,47 @@ impl Viewer {
     }
 
     /// Shows why a deck could not be opened.
-    pub fn fail(&mut self, message: impl Into<String>) {
+    pub fn fail(&mut self, message: impl Into<Message>) {
         self.message = Some(message.into());
     }
 
     /// Shows what was done, in the status line, until the next notice.
-    pub fn notify(&mut self, notice: impl Into<String>) {
+    pub fn notify(&mut self, notice: impl Into<Message>) {
         self.notice = Some(notice.into());
+    }
+
+    /// The UI language.
+    #[must_use]
+    pub fn language(&self) -> Language {
+        self.l10n.language()
+    }
+
+    /// Shows every text in `language` from the next frame: the text the next frame lays out
+    /// is read from the other language's bundle (parsed the first time it is used). The
+    /// session is not called and nothing is built. When the language the renderer draws its
+    /// own text in changes (a chart's display-unit name), the canvas drops the slides it
+    /// keeps, since it keys them by deck and slide, and draws the ones shown again.
+    pub fn set_language(&mut self, language: Language) {
+        self.l10n.set_language(language);
+        let drawn = render_language(language);
+        if let Some(Ok(fonts)) = &mut self.fonts
+            && fonts.ui_language() != drawn
+        {
+            fonts.set_ui_language(drawn);
+            self.canvas.invalidate(true, &BTreeSet::new());
+        }
+    }
+
+    /// The UI language's text, for the apps around the viewer.
+    #[must_use]
+    pub fn localizer(&self) -> &Localizer {
+        &self.l10n
+    }
+
+    /// The text of `message` in the UI language.
+    #[must_use]
+    pub fn text(&self, message: &Message) -> ScreenText {
+        self.l10n.message(message)
     }
 
     /// The session shown.
@@ -228,8 +287,8 @@ impl Viewer {
 
     /// Why the deck could not be opened, watched or drawn.
     #[must_use]
-    pub fn message(&self) -> Option<&str> {
-        self.message.as_deref()
+    pub fn message(&self) -> Option<&Message> {
+        self.message.as_ref()
     }
 
     fn deck(&self) -> Option<&Deck> {
@@ -270,7 +329,12 @@ impl Viewer {
             match session.poll() {
                 Ok(true) => self.rebuilt(),
                 Ok(false) => {}
-                Err(e) => self.message = Some(e.to_string()),
+                Err(e) => {
+                    self.message = Some(Message::new(
+                        keys::VIEWER_WATCH_FAILED,
+                        Args::new().text("error", e),
+                    ));
+                }
             }
         }
         ctx.request_repaint_after(DRAIN_INTERVAL);
@@ -292,8 +356,14 @@ impl Viewer {
         if !changes.is_empty() {
             self.canvas.invalidate(changes.all, &changes.slides);
         }
+        let drawn = render_language(self.l10n.language());
         self.fonts = session.built().map(|built| {
-            DeckFonts::new(&built.deck, session.files(), session.fonts()).map_err(|e| e.to_string())
+            DeckFonts::new(&built.deck, session.files(), session.fonts())
+                .map(|mut fonts| {
+                    fonts.set_ui_language(drawn);
+                    fonts
+                })
+                .map_err(|e| e.to_string())
         });
         if !self.hits.is_empty() {
             self.hits.clear();
@@ -320,19 +390,45 @@ impl Viewer {
 
     /// What the status line says: why the deck is not shown or not drawn, else what was
     /// done last.
-    fn status(&self) -> Option<String> {
+    fn status(&self) -> Option<ScreenText> {
         if let Some(m) = &self.message {
-            return Some(m.clone());
+            return Some(self.l10n.message(m));
         }
         if let Some(session) = &self.session {
             if let Some(problem) = session.problem() {
-                return Some(format!("The deck does not build: {problem}"));
+                return Some(self.l10n.text_with(
+                    keys::VIEWER_DECK_PROBLEM,
+                    &Args::new().text("problem", problem),
+                ));
             }
             if let Some(Err(e)) = &self.fonts {
-                return Some(format!("The deck's faces: {e}"));
+                return Some(
+                    self.l10n
+                        .text_with(keys::VIEWER_DECK_FACES, &Args::new().text("error", e)),
+                );
             }
         }
-        self.notice.clone()
+        self.notice.as_ref().map(|n| self.l10n.message(n))
+    }
+
+    /// The name of `zoom` in the bar.
+    fn zoom_label(&self, zoom: Zoom) -> ScreenText {
+        match zoom {
+            Zoom::Fit => self.l10n.text(keys::VIEWER_ZOOM_FIT),
+            Zoom::Scale(s) => self.l10n.text_with(
+                keys::VIEWER_ZOOM_PERCENT,
+                &Args::new().number("percent", (f64::from(s) * 100.0).round()),
+            ),
+        }
+    }
+}
+
+/// The language the renderer draws its own text in (a chart's display-unit name) for the UI
+/// language: the pseudo language draws English, whose text it stretches.
+fn render_language(language: Language) -> UiLanguage {
+    match language {
+        Language::Korean => UiLanguage::Korean,
+        Language::English | Language::Pseudo => UiLanguage::English,
     }
 }
 

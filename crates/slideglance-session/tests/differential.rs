@@ -100,3 +100,46 @@ fn a_failing_edit_reports_what_the_full_path_reports_and_keeps_the_last_build() 
     assert!(s.problem().is_none());
     assert!(same(s.built(), Some(&before)));
 }
+
+#[test]
+fn typed_runs_agent_edits_and_part_reverts_equal_the_full_path() {
+    use std::time::Duration;
+
+    use slideglance_session::{ElementPatches, SourcePatch};
+
+    let file = "slides/one.tsx";
+    let text = |s: &Session| String::from_utf8(s.files().read(file).unwrap().to_vec()).unwrap();
+    let mut s = session();
+    let mut caret = text(&s).find("매출 증가").unwrap() + "매출 증가".len();
+    for (i, c) in "늘었다".chars().enumerate() {
+        let patch = SourcePatch {
+            file: file.into(),
+            range: caret..caret,
+            text: c.to_string(),
+        };
+        s.type_text(&patch, "one/note/p0", Duration::from_millis(100 * i as u64))
+            .unwrap();
+        caret += c.len_utf8();
+        compare(&s).unwrap();
+    }
+    let start = text(&s).find("분기 보고").unwrap();
+    let title = SourcePatch {
+        file: file.into(),
+        range: start..start + "분기 보고".len(),
+        text: "연간".into(),
+    };
+    s.agent_edit(
+        "Claude",
+        &[ElementPatches {
+            element: "one/title".into(),
+            patches: vec![title],
+        }],
+    )
+    .unwrap();
+    compare(&s).unwrap();
+    s.revert_part(0, 0).unwrap();
+    compare(&s).unwrap();
+    while s.undo().unwrap() {
+        compare(&s).unwrap();
+    }
+}

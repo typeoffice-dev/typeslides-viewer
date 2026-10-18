@@ -6,7 +6,7 @@ use std::sync::Arc;
 use slideglance_doc::{DeckFiles, LayoutFailure, text_resolver};
 use slideglance_font::{AppFonts, CjkPlatform, FontMapping, FontResolver, default_font_mapping};
 use slideglance_model::deck::Deck;
-use slideglance_render::{RenderOptions, TextFonts};
+use slideglance_render::{RenderOptions, TextFonts, UiLanguage};
 
 /// The faces a build's words are drawn in. Made again when the build changes, since the
 /// deck's embedded faces and the fonts in its folder are part of the chain.
@@ -15,6 +15,8 @@ pub struct DeckFonts {
     /// renderer reports.
     resolver: Option<Box<dyn FontResolver>>,
     mapping: FontMapping,
+    /// The language the renderer's own text (a chart's display-unit name) is drawn in.
+    ui_language: UiLanguage,
 }
 
 impl DeckFonts {
@@ -33,7 +35,21 @@ impl DeckFonts {
         Ok(DeckFonts {
             resolver,
             mapping: default_font_mapping(),
+            ui_language: UiLanguage::default(),
         })
+    }
+
+    /// The language the renderer's own text is drawn in.
+    #[must_use]
+    pub fn ui_language(&self) -> UiLanguage {
+        self.ui_language
+    }
+
+    /// Draws the renderer's own text in `language` from the next drawing. What the canvas
+    /// keeps was drawn in the language before; the caller drops it
+    /// ([`crate::CanvasState::invalidate`]).
+    pub fn set_ui_language(&mut self, language: UiLanguage) {
+        self.ui_language = language;
     }
 
     /// The options a slide is drawn with. The fallback lists are PowerPoint for Mac's
@@ -46,6 +62,7 @@ impl DeckFonts {
                 mapping: &self.mapping,
                 platform: CjkPlatform::MacOs,
             }),
+            ui_language: self.ui_language,
             ..RenderOptions::default()
         }
     }
