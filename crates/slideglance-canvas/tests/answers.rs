@@ -219,7 +219,7 @@ fn a_press_passes_over_an_element_locked_against_selection_and_a_locked_one_stay
     );
     let mut s = EditState::default();
     s.press(&*d, Some(target), at, None, Modifiers::NONE);
-    assert_eq!(s.selected, [under.clone()]);
+    assert_eq!(s.selected, slice::from_ref(&under));
     assert!(d.element(&sealed).is_some_and(|g| g.locks.no_select));
     // Tab and ⌘A pass over it too.
     let mut s = EditState::default();
