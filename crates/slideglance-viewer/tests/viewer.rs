@@ -7,21 +7,24 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+#[path = "../../slideglance-canvas/tests/common/mod.rs"]
+mod common;
+
 use egui::{
     Context, Event, FullOutput, Key, Modifiers, RawInput, Rect, ViewportCommand, pos2, vec2,
 };
 use slideglance_canvas::CacheWork;
 use slideglance_doc::ENTRY;
-use slideglance_font::{AppFonts, MemorySource};
+use slideglance_font::{AppFonts, DirectorySource};
 use slideglance_session::{DRAIN_INTERVAL, Session};
-use slideglance_viewer::{View, Viewer, clock};
+use slideglance_viewer::{View, Viewer, clock, readable_fonts};
 
 fn deck_folder() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../slideglance-canvas/tests/deck")
 }
 
 fn app() -> Arc<AppFonts> {
-    Arc::new(AppFonts::new(MemorySource::new()).unwrap())
+    common::app_fonts()
 }
 
 fn viewer() -> Viewer {
@@ -408,4 +411,24 @@ fn the_pdf_holds_one_page_a_shown_slide_the_same_bytes_every_time() {
     let all = v.export_pdf(true).unwrap();
     assert_eq!(pages(&all.pdf), 3);
     assert!(Viewer::default().export_pdf(false).is_err(), "no deck");
+}
+
+/// A set over a folder that is not there reads no face, which a layout refuses, so it is
+/// answered with the file that did not read and the deck opens without it: built, its slides
+/// drawn with no words, and the reason shown.
+#[test]
+fn an_app_font_set_that_reads_no_face_is_shown_and_the_deck_opens_without_it() {
+    let dir = std::env::temp_dir().join("slideglance-viewer-no-such-font-folder");
+    assert!(!dir.exists(), "{} exists", dir.display());
+    let why = readable_fonts(AppFonts::new(DirectorySource::new(dir.clone())))
+        .expect_err("a set that reads no face is refused");
+    assert!(why.contains("reads no face"), "{why}");
+    assert!(why.contains(&*dir.to_string_lossy()), "{why}");
+
+    let files = slideglance_doc::read_folder(&deck_folder()).unwrap();
+    let session = Session::view_files(files, ENTRY, None);
+    assert!(session.problem().is_none(), "{:?}", session.problem());
+
+    let fetched = std::env::var_os("SLIDEGLANCE_FONTS").expect("SLIDEGLANCE_FONTS is set");
+    assert!(readable_fonts(AppFonts::new(DirectorySource::new(fetched))).is_ok());
 }

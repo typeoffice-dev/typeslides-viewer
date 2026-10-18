@@ -30,12 +30,11 @@ fn main() -> eframe::Result {
 mod desktop {
     use std::ffi::OsString;
     use std::path::PathBuf;
-    use std::sync::Arc;
 
     use eframe::egui;
     use slideglance_font::{AppFonts, DirectorySource};
     use slideglance_session::Session;
-    use slideglance_viewer::Viewer;
+    use slideglance_viewer::{Viewer, readable_fonts};
 
     /// The window: the viewer, drained of the writer's changes before each frame, and where
     /// its PDF export is written.
@@ -76,9 +75,10 @@ mod desktop {
     /// status line.
     pub fn viewer(deck: Option<OsString>, fonts: Option<OsString>) -> (Viewer, Option<PathBuf>) {
         let mut viewer = Viewer::default();
-        let (fonts, unread) = match fonts.map(|dir| AppFonts::new(DirectorySource::new(dir))) {
-            Some(Ok(set)) => (Some(Arc::new(set)), None),
-            Some(Err(e)) => (None, Some(format!("The app font set: {e}"))),
+        let set = fonts.map(|dir| readable_fonts(AppFonts::new(DirectorySource::new(dir))));
+        let (fonts, unread) = match set {
+            Some(Ok(set)) => (Some(set), None),
+            Some(Err(why)) => (None, Some(why)),
             None => (None, None),
         };
         let Some(root) = deck.map(PathBuf::from) else {

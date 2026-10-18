@@ -27,7 +27,7 @@ mod web {
     use slideglance_doc::{ENTRY, Files};
     use slideglance_font::{AppFonts, MemorySource, app_font_files};
     use slideglance_session::Session;
-    use slideglance_viewer::Viewer;
+    use slideglance_viewer::{Viewer, readable_fonts};
     use wasm_bindgen::JsCast as _;
     use wasm_bindgen::prelude::{Closure, JsValue};
     use wasm_bindgen_futures::{JsFuture, spawn_local};
@@ -241,9 +241,9 @@ mod web {
             }
         }
         let mut inbox = inbox.borrow_mut();
-        match AppFonts::new(source) {
-            Ok(fonts) => inbox.fonts = Some(Arc::new(fonts)),
-            Err(e) => inbox.failure = Some(format!("The app font set: {e}")),
+        match readable_fonts(AppFonts::new(source)) {
+            Ok(fonts) => inbox.fonts = Some(fonts),
+            Err(why) => inbox.failure = Some(why),
         }
         inbox.fetching = false;
     }

@@ -20,12 +20,14 @@ mod pdf;
 mod show;
 mod sorter;
 
+use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Instant;
 
 use egui::{Ui, ViewportCommand};
 use slideglance_canvas::{CanvasState, DeckFonts, Zoom};
 use slideglance_draw::Rect;
+use slideglance_font::{AppFontError, AppFonts};
 use slideglance_model::deck::Deck;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_session::DRAIN_INTERVAL;
@@ -34,6 +36,23 @@ use slideglance_session::Session;
 pub use pdf::PdfExportError;
 pub use show::clock;
 pub use sorter::SORTER_WIDTH;
+
+/// The app font set a deck is laid out and drawn in, or why there is none. A layout refuses a
+/// set that reads none of the faces every resolver chain ends in
+/// ([`AppFonts::reads_a_face`]), so such a set is answered with its first unread file and the
+/// deck is opened without one: its slides are drawn with no words and the reason is shown.
+///
+/// # Errors
+///
+/// The message to show when the set's lock does not read or the set reads no face.
+pub fn readable_fonts(set: Result<AppFonts, AppFontError>) -> Result<Arc<AppFonts>, String> {
+    let set = set.map_err(|e| format!("The app font set: {e}"))?;
+    if !set.reads_a_face() {
+        let first = set.failures().into_iter().next().unwrap_or_default();
+        return Err(format!("The app font set reads no face: {first}"));
+    }
+    Ok(Arc::new(set))
+}
 
 /// How wide the slide list draws a slide, in screen points.
 pub const THUMBNAIL_WIDTH: f32 = 160.0;

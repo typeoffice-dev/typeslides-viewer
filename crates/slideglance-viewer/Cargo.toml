@@ -17,8 +17,8 @@ slideglance-draw.workspace = true
 slideglance-model.workspace = true
 slideglance-render.workspace = true
 slideglance-pdf.workspace = true
+slideglance-font.workspace = true
 egui.workspace = true
 
 [dev-dependencies]
 slideglance-doc.workspace = true
-slideglance-font.workspace = true
