@@ -28,6 +28,7 @@ mod l10n {
     include!(concat!(env!("OUT_DIR"), "/l10n.rs"));
 }
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Instant;
@@ -38,6 +39,7 @@ use slideglance_draw::Rect;
 use slideglance_font::{AppFontError, AppFonts};
 use slideglance_l10n::{Args, FALLBACK, Language, Localizer, Message, Resources, ScreenText};
 use slideglance_model::deck::Deck;
+use slideglance_render::UiLanguage;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_session::DRAIN_INTERVAL;
 use slideglance_session::Session;
@@ -215,11 +217,20 @@ impl Viewer {
         self.l10n.language()
     }
 
-    /// Shows every text in `language` from the next frame. Touches neither the session nor
-    /// the canvas: no build, no slide drawn again; only the text the next frame lays out is
-    /// read from the other language's bundle (parsed the first time it is used).
+    /// Shows every text in `language` from the next frame: the text the next frame lays out
+    /// is read from the other language's bundle (parsed the first time it is used). The
+    /// session is not called and nothing is built. When the language the renderer draws its
+    /// own text in changes (a chart's display-unit name), the canvas drops the slides it
+    /// keeps, since it keys them by deck and slide, and draws the ones shown again.
     pub fn set_language(&mut self, language: Language) {
         self.l10n.set_language(language);
+        let drawn = render_language(language);
+        if let Some(Ok(fonts)) = &mut self.fonts
+            && fonts.ui_language() != drawn
+        {
+            fonts.set_ui_language(drawn);
+            self.canvas.invalidate(true, &BTreeSet::new());
+        }
     }
 
     /// The UI language's text, for the apps around the viewer.
@@ -336,8 +347,14 @@ impl Viewer {
         if !changes.is_empty() {
             self.canvas.invalidate(changes.all, &changes.slides);
         }
+        let drawn = render_language(self.l10n.language());
         self.fonts = session.built().map(|built| {
-            DeckFonts::new(&built.deck, session.files(), session.fonts()).map_err(|e| e.to_string())
+            DeckFonts::new(&built.deck, session.files(), session.fonts())
+                .map(|mut fonts| {
+                    fonts.set_ui_language(drawn);
+                    fonts
+                })
+                .map_err(|e| e.to_string())
         });
         if !self.hits.is_empty() {
             self.hits.clear();
@@ -394,6 +411,15 @@ impl Viewer {
                 &Args::new().number("percent", (f64::from(s) * 100.0).round()),
             ),
         }
+    }
+}
+
+/// The language the renderer draws its own text in (a chart's display-unit name) for the UI
+/// language: the pseudo language draws English, whose text it stretches.
+fn render_language(language: Language) -> UiLanguage {
+    match language {
+        Language::Korean => UiLanguage::Korean,
+        Language::English | Language::Pseudo => UiLanguage::English,
     }
 }
 
