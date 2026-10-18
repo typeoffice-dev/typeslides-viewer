@@ -4,7 +4,8 @@
 //! `Session::view_files`. The app font set is fetched from `fonts/` beside the page, file by
 //! file as its lock names them, before the first deck opens; a file that cannot be fetched is
 //! left out and the font set reports it when a face of it is asked for. 「Export PDF」 hands
-//! the document to the browser as a download named `deck.pdf`.
+//! the document to the browser as a download named `deck.pdf`. The UI language is the first
+//! of the browser's languages (`navigator.languages`) the viewer supports.
 
 #[cfg(target_arch = "wasm32")]
 fn main() {
@@ -26,11 +27,19 @@ mod web {
     use eframe::egui;
     use slideglance_doc::{ENTRY, Files};
     use slideglance_font::{AppFonts, MemorySource, app_font_files};
+    use slideglance_l10n::{Args, Message, choose};
     use slideglance_session::Session;
+    use slideglance_viewer::keys::{
+        VIEWER_FETCHING_FONTS, VIEWER_FONTS_UNREAD, VIEWER_OPEN_FAILED, VIEWER_OPEN_FOLDER,
+        VIEWER_PDF_DOWNLOAD_FAILED, VIEWER_PDF_DOWNLOADED, VIEWER_PDF_FAILED,
+    };
     use slideglance_viewer::{Viewer, readable_fonts};
     use wasm_bindgen::JsCast as _;
     use wasm_bindgen::prelude::{Closure, JsValue};
     use wasm_bindgen_futures::{JsFuture, spawn_local};
+
+    /// The name the PDF export is downloaded under.
+    const PDF_NAME: &str = "deck.pdf";
 
     /// What the page's callbacks hand the app between frames.
     #[derive(Default)]
@@ -40,7 +49,7 @@ mod web {
         /// The files of a deck folder picked and read.
         deck: Option<Files>,
         /// Why something could not be read.
-        failure: Option<String>,
+        failure: Option<Message>,
         /// Whether the font set is still being fetched.
         fetching: bool,
     }
@@ -75,23 +84,29 @@ mod web {
         fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
             if let Some(exported) = self.viewer.take_pdf() {
                 let notice = match exported {
-                    Ok(out) => match download("deck.pdf", &out.pdf, &mut self.download) {
-                        Ok(()) => "Downloaded deck.pdf".to_string(),
-                        Err(e) => format!("The PDF download: {e:?}"),
+                    Ok(out) => match download(PDF_NAME, &out.pdf, &mut self.download) {
+                        Ok(()) => {
+                            Message::new(VIEWER_PDF_DOWNLOADED, Args::new().text("file", PDF_NAME))
+                        }
+                        Err(e) => Message::new(
+                            VIEWER_PDF_DOWNLOAD_FAILED,
+                            Args::new().text("error", format!("{e:?}")),
+                        ),
                     },
-                    Err(e) => format!("The PDF: {e}"),
+                    Err(e) => Message::new(VIEWER_PDF_FAILED, Args::new().text("error", e)),
                 };
                 self.viewer.notify(notice);
             }
             egui::Panel::top("slideglance-web-open").show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    if ui.button("Open deck folder").clicked()
+                    let open = self.viewer.localizer().text(VIEWER_OPEN_FOLDER);
+                    if ui.button(open).clicked()
                         && let Some(picker) = &self.picker
                     {
                         picker.click();
                     }
                     if self.inbox.borrow().fetching {
-                        ui.label("Fetching the app font set");
+                        ui.label(self.viewer.localizer().text(VIEWER_FETCHING_FONTS));
                     }
                 });
             });
@@ -113,8 +128,10 @@ mod web {
         };
         spawn_local(async move {
             let creator: eframe::AppCreator<'static> = Box::new(move |_creation| {
+                let mut viewer = Viewer::default();
+                viewer.set_language(choose(browser_languages().iter().map(String::as_str)));
                 Ok(Box::new(Page {
-                    viewer: Viewer::default(),
+                    viewer,
                     inbox,
                     picker,
                     download: None,
@@ -173,6 +190,19 @@ mod web {
         Some(input)
     }
 
+    /// The browser's languages, most wanted first (`navigator.languages`).
+    fn browser_languages() -> Vec<String> {
+        let Some(window) = web_sys::window() else {
+            return Vec::new();
+        };
+        window
+            .navigator()
+            .languages()
+            .iter()
+            .filter_map(|l| l.as_string())
+            .collect()
+    }
+
     /// Reads the files of a folder picked into a deck, by their paths below it.
     async fn read_folder(files: Vec<web_sys::File>, inbox: Rc<RefCell<Inbox>>) {
         let mut deck = Files::new();
@@ -191,7 +221,12 @@ mod web {
                     deck.insert(path, b);
                 }
                 Err(e) => {
-                    inbox.borrow_mut().failure = Some(format!("{path}: {e:?}"));
+                    inbox.borrow_mut().failure = Some(Message::new(
+                        VIEWER_OPEN_FAILED,
+                        Args::new()
+                            .text("path", &path)
+                            .text("error", format!("{e:?}")),
+                    ));
                     return;
                 }
             }
@@ -230,7 +265,10 @@ mod web {
             Ok(files) => files,
             Err(e) => {
                 let mut inbox = inbox.borrow_mut();
-                inbox.failure = Some(format!("The app font set: {e}"));
+                inbox.failure = Some(Message::new(
+                    VIEWER_FONTS_UNREAD,
+                    Args::new().text("error", e),
+                ));
                 inbox.fetching = false;
                 return;
             }

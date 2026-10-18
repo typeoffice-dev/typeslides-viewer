@@ -4,6 +4,9 @@
 
 use egui::{CentralPanel, Color32, Key, RichText, ScrollArea, Sense, StrokeKind, Ui, pos2, vec2};
 
+use slideglance_l10n::Args;
+
+use crate::keys::{VIEWER_NO_SLIDES, VIEWER_SLIDE_HIDDEN};
 use crate::normal::HIDDEN_VEIL;
 use crate::{View, Viewer, shown_in_show};
 
@@ -103,9 +106,13 @@ impl Viewer {
                         };
                         ui.painter()
                             .rect_stroke(picture, 0.0, stroke, StrokeKind::Outside);
+                        let number = index as f64 + 1.0;
                         let label = match hidden {
-                            true => format!("{} (hidden)", index + 1),
-                            false => format!("{}", index + 1),
+                            true => self.l10n.text_with(
+                                VIEWER_SLIDE_HIDDEN,
+                                &Args::new().number("number", number),
+                            ),
+                            false => self.l10n.number(number, Some(0)),
                         };
                         ui.painter().text(
                             pos2(picture.left(), picture.bottom() + 3.0),
@@ -125,7 +132,7 @@ impl Viewer {
             }
         });
         if n == 0 {
-            ui.label(RichText::new("The deck has no slides.").weak());
+            ui.label(RichText::from(self.l10n.text(VIEWER_NO_SLIDES)).weak());
         }
         if let Some(index) = opened {
             self.go_to(index);
