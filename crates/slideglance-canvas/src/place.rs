@@ -87,7 +87,7 @@ impl SlideLayout {
         let plan = built.plan.parts.iter().find(|p| p.part == part)?;
         let key_at = |location: &[usize]| {
             let place: Vec<String> = location.iter().map(usize::to_string).collect();
-            NodeKey::new(&format!("{slide}/{}", place.join("."))).ok()
+            NodeKey::new(format!("{slide}/{}", place.join(".")).as_str()).ok()
         };
         let mut plans = BTreeMap::new();
         let mut stack = vec![&plan.root];
