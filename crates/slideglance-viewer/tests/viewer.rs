@@ -459,6 +459,10 @@ fn a_language_switch_redraws_the_text_and_no_slide() {
     let ctx = Context::default();
     let mut v = viewer();
     let start = Instant::now();
+    // The sorter draws every slide first, so a canvas made anew would count fewer.
+    v.set_view(View::Sorter);
+    frame_at(&ctx, &mut v, start);
+    v.set_view(View::Normal);
     for _ in 0..3 {
         frame_at(&ctx, &mut v, start);
     }
