@@ -5,127 +5,18 @@
 //! and ⌘0. No slide is drawn again during a drag or a selection, and a zoom step rasterises
 //! the kept drawing once more without drawing it.
 
-use std::path::Path;
 use std::slice;
 
 mod common;
+mod harness;
 
-use common::app_fonts;
-use egui::{Key, Modifiers, PointerButton, Pos2, vec2};
-use egui_kittest::Harness;
-use slideglance_canvas::{
-    Canvas, CanvasState, DeckFonts, Intent, Mode, Overlay, SlideCache, SlideTransform, Zoom,
-};
-use slideglance_doc::ENTRY;
-use slideglance_draw::{NodeKey, Rect};
-use slideglance_session::Session;
-
-struct State {
-    session: Session,
-    fonts: DeckFonts,
-    canvas: CanvasState,
-    mode: Mode,
-    index: usize,
-    intents: Vec<Intent>,
-    hovered: Option<NodeKey>,
-    transform: Option<SlideTransform>,
-    overlay: Overlay,
-}
-
-fn state(mode: Mode, index: usize) -> State {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/deck");
-    let files = slideglance_doc::read_folder(&root).unwrap();
-    let app = app_fonts();
-    let session = Session::view_files(files, ENTRY, Some(app));
-    let built = session.built().unwrap();
-    let fonts = DeckFonts::new(&built.deck, session.files(), session.fonts()).unwrap();
-    State {
-        session,
-        fonts,
-        canvas: CanvasState::default(),
-        mode,
-        index,
-        intents: Vec::new(),
-        hovered: None,
-        transform: None,
-        overlay: Overlay::default(),
-    }
-}
-
-fn harness_at(mode: Mode, index: usize) -> Harness<'static, State> {
-    Harness::builder()
-        .with_size(vec2(1280.0, 720.0))
-        .build_ui_state(
-            |ui, s: &mut State| {
-                let deck = &s.session.built().unwrap().deck;
-                let options = s.fonts.options();
-                let out = Canvas::new(deck, s.index, &options)
-                    .mode(s.mode)
-                    .show(ui, &mut s.canvas);
-                assert!(out.error.is_none(), "{:?}", out.error);
-                s.intents.extend(out.intents);
-                s.hovered = out.hovered;
-                s.transform = out.transform;
-                s.overlay = out.overlay;
-            },
-            state(mode, index),
-        )
-}
-
-fn harness(mode: Mode) -> Harness<'static, State> {
-    harness_at(mode, 0)
-}
-
-/// The elements of the slide shown drawn on the slide itself, with their boxes, smallest
-/// first, from a drawing of their own.
-fn elements(s: &State) -> Vec<(NodeKey, Rect)> {
-    let deck = &s.session.built().unwrap().deck;
-    let drawn = SlideCache::default()
-        .drawn(deck, s.index, &s.fonts.options())
-        .unwrap();
-    let mut out: Vec<_> = drawn
-        .boxes
-        .iter()
-        .filter(|b| b.key == b.top)
-        .filter_map(|b| Some((b.key.clone(), b.rect?)))
-        .collect();
-    out.sort_by(|a, b| (a.1.width * a.1.height).total_cmp(&(b.1.width * b.1.height)));
-    out
-}
-
-/// The smallest element of the slide, with its box.
-fn smallest(s: &State) -> (NodeKey, Rect) {
-    elements(s).remove(0)
-}
+use egui::{Key, Modifiers, Pos2, vec2};
+use harness::{click, elements, frame_of, harness, harness_at, off_words, slide_size, smallest};
+use slideglance_canvas::{Intent, Mode, Overlay, SlideCache, SlideTransform, Zoom};
+use slideglance_draw::Rect;
 
 fn centre(t: &SlideTransform, r: Rect) -> Pos2 {
     t.to_screen(r.x + r.width / 2.0, r.y + r.height / 2.0)
-}
-
-fn slide_size(s: &State) -> (f64, f64) {
-    let deck = &s.session.built().unwrap().deck;
-    SlideCache::default()
-        .drawn(deck, s.index, &s.fonts.options())
-        .unwrap()
-        .size()
-}
-
-/// A press and release at `at` with `modifiers` held.
-fn click(h: &mut Harness<'static, State>, at: Pos2, modifiers: Modifiers) {
-    h.hover_at(at);
-    h.run();
-    for pressed in [true, false] {
-        h.event_modifiers(
-            egui::Event::PointerButton {
-                pos: at,
-                button: PointerButton::Primary,
-                pressed,
-                modifiers,
-            },
-            modifiers,
-        );
-        h.run();
-    }
 }
 
 #[test]
@@ -154,7 +45,7 @@ fn a_drag_in_edit_mode_moves_the_elements_picture_without_drawing_the_slide_agai
     let size = slide_size(h.state());
     let t = h.state().transform.unwrap();
     let held = h.state().canvas.cache().work();
-    let from = centre(&t, rect);
+    let from = off_words(h.state(), &key);
     h.hover_at(from);
     h.run();
     h.drag_at(from);
@@ -183,10 +74,10 @@ fn a_drag_in_edit_mode_moves_the_elements_picture_without_drawing_the_slide_agai
             assert!((f64::from(*a) - b).abs() < 1e-4, "{uv:?} {expected_uv:?}");
         }
         let at = t.rect_to_screen(rect).translate(shift);
+        let shown = egui::Rect::from_points(&g.corners);
         assert!(
-            (g.rect.min - at.min).length() < 1e-2 && (g.rect.max - at.max).length() < 1e-2,
-            "{:?} {at:?}",
-            g.rect
+            (shown.min - at.min).length() < 1e-2 && (shown.max - at.max).length() < 1e-2,
+            "{shown:?} {at:?}"
         );
     }
     let to = from + vec2(40.0, 20.0);
@@ -214,10 +105,10 @@ fn a_shift_press_adds_an_element_and_a_drag_moves_both_pictures() {
     h.run();
     let found = elements(h.state());
     let (a, b) = (&found[0], &found[1]);
-    let t = h.state().transform.unwrap();
     let held = h.state().canvas.cache().work();
-    click(&mut h, centre(&t, a.1), Modifiers::NONE);
-    click(&mut h, centre(&t, b.1), Modifiers::SHIFT);
+    let (on_a, on_b) = (off_words(h.state(), &a.0), off_words(h.state(), &b.0));
+    click(&mut h, on_a, Modifiers::NONE);
+    click(&mut h, on_b, Modifiers::SHIFT);
     assert_eq!(
         h.state().canvas.edit.selected,
         [a.0.clone(), b.0.clone()],
@@ -226,7 +117,7 @@ fn a_shift_press_adds_an_element_and_a_drag_moves_both_pictures() {
     );
     assert_eq!(h.state().overlay.outlines.len(), 2);
     assert!(h.state().overlay.handles.is_empty(), "two selected");
-    let from = centre(&t, a.1);
+    let from = on_a;
     h.hover_at(from);
     h.run();
     h.drag_at(from);
@@ -247,12 +138,30 @@ fn a_shift_press_adds_an_element_and_a_drag_moves_both_pictures() {
 fn a_rectangle_drawn_around_an_element_selects_it() {
     let mut h = harness(Mode::Edit);
     h.run();
-    let (key, rect) = smallest(h.state());
+    let (key, drawn) = smallest(h.state());
+    let rect = frame_of(h.state(), &key);
     let t = h.state().transform.unwrap();
     let from = t.to_screen(rect.x - 4.0, rect.y - 4.0);
     let to = t.to_screen(rect.right() + 4.0, rect.bottom() + 4.0);
     // The corner pressed must lie on nothing for the press to start a rectangle.
     let start = h.state().canvas.cache().work();
+    // Around the words the text box draws but not its whole frame: PowerPoint's rectangle
+    // takes whole shapes, so nothing.
+    assert!(
+        drawn.right() + 1.0 < rect.right(),
+        "the words end short of the frame"
+    );
+    let words = t.to_screen(drawn.right() + 1.0, drawn.bottom() + 1.0);
+    h.hover_at(from);
+    h.run();
+    h.drag_at(from);
+    h.run();
+    h.drop_at(words);
+    h.run();
+    assert!(
+        h.state().canvas.edit.selected.is_empty(),
+        "the frame is not inside"
+    );
     h.hover_at(from);
     h.run();
     assert_eq!(h.state().hovered, None, "the corner lies on nothing");
@@ -290,7 +199,7 @@ fn keys_select_by_tab_and_command_a_and_enter_and_leave_words() {
     h.run();
     assert!(h.state().canvas.edit.selected.is_empty());
 
-    // The note's words: selected by a press, entered by Enter, left by Escape.
+    // The note's words: selected by a press off them, entered by Enter, left by Escape.
     let note = found
         .iter()
         .find(|(k, _)| {
@@ -302,10 +211,14 @@ fn keys_select_by_tab_and_command_a_and_enter_and_leave_words() {
         })
         .cloned()
         .unwrap();
-    click(&mut h, centre(&t, note.1), Modifiers::NONE);
+    let on_note = off_words(h.state(), &note.0);
+    click(&mut h, on_note, Modifiers::NONE);
     h.key_press(Key::Enter);
     h.run();
-    assert_eq!(h.state().canvas.edit.editing.as_ref(), Some(&note.0));
+    assert_eq!(
+        h.state().canvas.edit.editing.as_ref().map(|w| &w.key),
+        Some(&note.0)
+    );
     assert!(h.state().overlay.editing.is_some());
     assert!(h.state().overlay.handles.is_empty(), "no handles in words");
     h.key_press(Key::Escape);

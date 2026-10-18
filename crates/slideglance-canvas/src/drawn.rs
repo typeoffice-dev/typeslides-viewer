@@ -1,23 +1,32 @@
 //! What the canvas keeps of the slides it draws: each slide's drawing with the answers read
-//! off it (element boxes and character boxes), and the pictures of it uploaded to the screen.
+//! off it (element boxes, character boxes and, for edit mode, each element's edit geometry and
+//! where each body's words are placed), and the pictures of it uploaded to the screen.
 //!
 //! Bound: the drawings of at most [`DRAWN_LIMIT`] slides, the ones used last, and pictures up
 //! to [`PICTURE_BUDGET`] bytes of pixels, the ones used last; a picture is released at once
-//! past the budget, a drawing past the limit. A slide a build changed loses both at once
-//! ([`SlideCache::invalidate`]). The size of every slide drawn is kept beside them (one pair
-//! of numbers a slide of the deck), so a picture kept is found without drawing its slide again.
+//! past the budget, a drawing past the limit. A drawing made for edit mode also holds each
+//! element's geometry and flattened outline ([`Rendered::elements`]), released with the
+//! drawing. A slide a build changed loses both at once ([`SlideCache::invalidate`]). The size
+//! of every slide drawn is kept beside them (one pair of numbers a slide of the deck), so a
+//! picture kept is found without drawing its slide again.
+//!
+//! A drawing made with edit geometry serves view mode too, since the geometry is recorded
+//! beside the display list and changes none of it; a drawing made without it is drawn again
+//! the first time edit mode asks for the slide.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Arc;
 
 use egui::{ColorImage, Context, TextureHandle, TextureId, TextureOptions};
-use slideglance_draw::{DisplayList, NodeKey};
+use slideglance_draw::{Affine, DisplayList, NodeKey, Point};
 use slideglance_model::deck::Deck;
 use slideglance_raster::RasterError;
+use slideglance_render::boxes::edit::ElementGeometry;
 use slideglance_render::boxes::text::SlideText;
 use slideglance_render::boxes::{ElementBox, element_at, element_boxes};
 use slideglance_render::{RenderError, RenderOptions, Rendered, render_slide};
+use slideglance_text::editing::Placed;
 
 /// The most slides whose drawing the canvas keeps.
 pub const DRAWN_LIMIT: usize = 4;
@@ -68,6 +77,13 @@ pub struct DrawnSlide {
     pub rendered: Rendered,
     /// Every keyed group's box, in drawing order.
     pub boxes: Vec<ElementBox>,
+    /// Whether the drawing recorded edit mode's geometry ([`RenderOptions::edit_geometry`]):
+    /// each element's turned frame, outline, handles and sites, and where each shape's words
+    /// are placed on the slide.
+    pub edit: bool,
+    /// Each shape body's map from its frame to the slide, index for index with
+    /// `rendered.text`; empty unless `edit`.
+    bodies: Vec<Option<Affine>>,
 }
 
 impl DrawnSlide {
@@ -108,6 +124,59 @@ impl DrawnSlide {
     pub fn text(&self) -> SlideText<'_> {
         SlideText::new(&self.rendered.list, &self.rendered.text)
     }
+
+    /// What edit mode knows of each element of the slide, in drawing order; empty unless the
+    /// slide was drawn for edit mode.
+    #[must_use]
+    pub fn elements(&self) -> &[ElementGeometry] {
+        &self.rendered.elements
+    }
+
+    /// What edit mode knows of the element `key`.
+    #[must_use]
+    pub fn element(&self, key: &NodeKey) -> Option<&ElementGeometry> {
+        self.rendered
+            .elements
+            .iter()
+            .find(|e| e.key == key.as_str())
+    }
+
+    /// The words of the shape `key` placed on the slide, answering the editing operations in
+    /// slide px (`SlideText::body`); `None` for a shape that draws no body or a slide not
+    /// drawn for edit mode.
+    #[must_use]
+    pub fn body(&self, key: &NodeKey) -> Option<Placed<'_>> {
+        self.rendered
+            .text
+            .iter()
+            .zip(&self.bodies)
+            .find(|(t, _)| t.key == key.as_str() && t.cell.is_none())
+            .and_then(|(t, at)| Some(t.body.placed((*at)?)))
+    }
+
+    /// Whether the slide point `(x, y)` lies on a drawn character of the shape `key`: inside
+    /// one of its character boxes, taken back into the body's frame.
+    #[must_use]
+    pub fn on_glyph(&self, key: &NodeKey, x: f64, y: f64) -> bool {
+        let Some(body) = self.body(key) else {
+            return false;
+        };
+        let Some(back) = body.at().inverse() else {
+            return false;
+        };
+        let p = back.apply(Point::new(x, y));
+        self.rendered
+            .text
+            .iter()
+            .filter(|t| t.key == key.as_str() && t.cell.is_none())
+            .flat_map(|t| &t.boxes)
+            .any(|b| {
+                p.x >= b.rect.x
+                    && p.x <= b.rect.right()
+                    && p.y >= b.rect.y
+                    && p.y <= b.rect.bottom()
+            })
+    }
 }
 
 /// A picture of a slide uploaded to the screen.
@@ -146,7 +215,8 @@ pub struct CacheWork {
 
 impl SlideCache {
     /// The drawing of the slide at `index` of `deck`: the kept one, or drawn now with
-    /// `options` and the character boxes of its words.
+    /// `options` and the character boxes of its words. A kept drawing serves when it holds
+    /// edit geometry or `options` asks for none.
     ///
     /// # Errors
     ///
@@ -161,6 +231,7 @@ impl SlideCache {
         self.clock += 1;
         if let Some(kept) = self.drawn.get_mut(&slide.key)
             && kept.drawn.index == index
+            && (kept.drawn.edit || !options.edit_geometry)
         {
             kept.used = self.clock;
             return Ok(Arc::clone(&kept.drawn));
@@ -173,11 +244,24 @@ impl SlideCache {
         self.work.drawn += 1;
         let boxes = element_boxes(&rendered.list, rendered.faces.as_slice())
             .map_err(|e| CanvasError::MissingFace(e.0))?;
+        let bodies = match options.edit_geometry {
+            true => {
+                let text = SlideText::new(&rendered.list, &rendered.text);
+                rendered
+                    .text
+                    .iter()
+                    .map(|t| text.body(&t.key, t.cell).map(|b| b.at()))
+                    .collect()
+            }
+            false => Vec::new(),
+        };
         let drawn = Arc::new(DrawnSlide {
             key: slide.key.clone(),
             index,
+            edit: options.edit_geometry,
             rendered,
             boxes,
+            bodies,
         });
         self.sizes.insert(slide.key.clone(), (index, drawn.size()));
         self.drawn.insert(

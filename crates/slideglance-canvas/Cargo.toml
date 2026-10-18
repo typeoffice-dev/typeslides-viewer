@@ -17,7 +17,9 @@ slideglance-font.workspace = true
 slideglance-draw.workspace = true
 slideglance-render.workspace = true
 slideglance-raster.workspace = true
+slideglance-text.workspace = true
 egui.workspace = true
+libm.workspace = true
 
 [dev-dependencies]
 slideglance-session.workspace = true

@@ -1,10 +1,26 @@
-//! The handles of a selected element's box, and the box a drag of one leaves.
+//! The handles of the one element selected and what a drag of one leaves: the sides and
+//! corners of its turned box, the rotation handle above it, its yellow adjust handles and a
+//! connector's two ends.
+//!
+//! Where each handle stands is read off the element's edit geometry
+//! (`slideglance_render::boxes::edit::ElementGeometry`): its corners, its rotation handle, its
+//! adjust handles and its box's map to the slide. A drag adds the pointer's movement to those
+//! answers: a side moves in the box's own axes, so a turned box keeps its opposite side where
+//! it is; a turn is the angle the pointer swept about the box's centre, in the space the frame
+//! is stated in; an adjust handle's values are `ElementGeometry::adjust_to`'s.
 
-use slideglance_draw::Rect;
+use std::collections::BTreeMap;
 
-/// A corner or side of a selected element's box that a drag resizes it by.
+use slideglance_draw::{Affine, Point, Rect};
+use slideglance_render::boxes::edit::{ElementFrame, ElementGeometry, ElementKind};
+
+/// How far above the top of a selected box its rotation handle stands, in screen points.
+pub const ROTATION_REACH: f64 = 20.0;
+
+/// A side or corner of a selected element's box that a drag resizes it by, named as the box
+/// stands unturned and unflipped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Handle {
+pub enum Side {
     TopLeft,
     Top,
     TopRight,
@@ -15,16 +31,16 @@ pub enum Handle {
     Left,
 }
 
-impl Handle {
-    pub const ALL: [Handle; 8] = [
-        Handle::TopLeft,
-        Handle::Top,
-        Handle::TopRight,
-        Handle::Right,
-        Handle::BottomRight,
-        Handle::Bottom,
-        Handle::BottomLeft,
-        Handle::Left,
+impl Side {
+    pub const ALL: [Side; 8] = [
+        Side::TopLeft,
+        Side::Top,
+        Side::TopRight,
+        Side::Right,
+        Side::BottomRight,
+        Side::Bottom,
+        Side::BottomLeft,
+        Side::Left,
     ];
 
     /// Where the handle stands on `r`.
@@ -32,14 +48,14 @@ impl Handle {
     pub fn point(self, r: Rect) -> (f64, f64) {
         let (cx, cy) = (r.x + r.width / 2.0, r.y + r.height / 2.0);
         match self {
-            Handle::TopLeft => (r.x, r.y),
-            Handle::Top => (cx, r.y),
-            Handle::TopRight => (r.right(), r.y),
-            Handle::Right => (r.right(), cy),
-            Handle::BottomRight => (r.right(), r.bottom()),
-            Handle::Bottom => (cx, r.bottom()),
-            Handle::BottomLeft => (r.x, r.bottom()),
-            Handle::Left => (r.x, cy),
+            Side::TopLeft => (r.x, r.y),
+            Side::Top => (cx, r.y),
+            Side::TopRight => (r.right(), r.y),
+            Side::Right => (r.right(), cy),
+            Side::BottomRight => (r.right(), r.bottom()),
+            Side::Bottom => (cx, r.bottom()),
+            Side::BottomLeft => (r.x, r.bottom()),
+            Side::Left => (r.x, cy),
         }
     }
 
@@ -49,14 +65,14 @@ impl Handle {
     pub fn drag(self, r: Rect, dx: f64, dy: f64) -> Rect {
         let (mut left, mut top, mut right, mut bottom) = (r.x, r.y, r.right(), r.bottom());
         let (moves_left, moves_top, moves_right, moves_bottom) = match self {
-            Handle::TopLeft => (true, true, false, false),
-            Handle::Top => (false, true, false, false),
-            Handle::TopRight => (false, true, true, false),
-            Handle::Right => (false, false, true, false),
-            Handle::BottomRight => (false, false, true, true),
-            Handle::Bottom => (false, false, false, true),
-            Handle::BottomLeft => (true, false, false, true),
-            Handle::Left => (true, false, false, false),
+            Side::TopLeft => (true, true, false, false),
+            Side::Top => (false, true, false, false),
+            Side::TopRight => (false, true, true, false),
+            Side::Right => (false, false, true, false),
+            Side::BottomRight => (false, false, true, true),
+            Side::Bottom => (false, false, false, true),
+            Side::BottomLeft => (true, false, false, true),
+            Side::Left => (true, false, false, false),
         };
         if moves_left {
             left = (left + dx).min(right);
@@ -72,4 +88,172 @@ impl Handle {
         }
         Rect::new(left, top, right - left, bottom - top)
     }
+}
+
+/// One end of a connector: where its box starts and where it ends, a flip swapping them on
+/// the slide.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum End {
+    Start,
+    End,
+}
+
+/// A handle of the one element selected.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Handle {
+    /// A side or corner of its box: a drag resizes it.
+    Resize(Side),
+    /// The handle above its box: a drag turns it.
+    Rotate,
+    /// Its geometry's adjust handle at this index: a drag sets its adjust values.
+    Adjust(usize),
+    /// An end of a connector: a drag moves it, onto a connection site or anywhere.
+    End(End),
+}
+
+/// Every handle of `e` on the slide, at `scale` screen points a slide px. A connector has its
+/// two ends and its adjust handles; a graphic frame its sides; a group its sides and the
+/// rotation handle; a shape or a picture its sides, the rotation handle and its adjust handles.
+#[must_use]
+pub fn handles(e: &ElementGeometry, scale: f64) -> Vec<(Handle, Point)> {
+    let mut out = Vec::new();
+    match e.kind {
+        ElementKind::Connector => {
+            let at = e.box_to_slide();
+            out.push((Handle::End(End::Start), at.apply(Point::new(0.0, 0.0))));
+            out.push((
+                Handle::End(End::End),
+                at.apply(Point::new(e.frame.width, e.frame.height)),
+            ));
+        }
+        _ => {
+            let map = box_map(e);
+            let local = Rect::new(0.0, 0.0, e.frame.width, e.frame.height);
+            for side in Side::ALL {
+                let (x, y) = side.point(local);
+                out.push((Handle::Resize(side), map.apply(Point::new(x, y))));
+            }
+            if matches!(
+                e.kind,
+                ElementKind::Shape | ElementKind::Picture | ElementKind::Group
+            ) && scale > 0.0
+            {
+                out.push((Handle::Rotate, e.rotation_handle(ROTATION_REACH / scale).1));
+            }
+        }
+    }
+    if e.kind != ElementKind::Group {
+        out.extend(
+            e.adjust_handles()
+                .into_iter()
+                .map(|h| (Handle::Adjust(h.index), h.at)),
+        );
+    }
+    out
+}
+
+/// The map from `e`'s box, unflipped, to the slide: what its corners and its sides stand on,
+/// a flip mirroring the element inside the box and leaving the box where it is.
+#[must_use]
+pub fn box_map(e: &ElementGeometry) -> Affine {
+    frame_map(e, &e.frame)
+}
+
+/// The map from the unflipped box of `frame`, stated in `e`'s parent's space, to the slide.
+fn frame_map(e: &ElementGeometry, frame: &ElementFrame) -> Affine {
+    let (cx, cy) = (frame.x + frame.width / 2.0, frame.y + frame.height / 2.0);
+    e.to_slide
+        .then(Affine::rotate(frame.rotation, cx, cy))
+        .then(Affine::translate(frame.x, frame.y))
+}
+
+/// The frame `e` takes when its side `side` is dragged from the slide point `from` to `to`;
+/// `None` for a box mapped to nothing.
+#[must_use]
+pub fn resized(e: &ElementGeometry, side: Side, from: Point, to: Point) -> Option<ElementFrame> {
+    let back = box_map(e).inverse()?;
+    let (a, b) = (back.apply(from), back.apply(to));
+    let f = e.frame;
+    let local = side.drag(Rect::new(0.0, 0.0, f.width, f.height), b.x - a.x, b.y - a.y);
+    // The new box's centre, from the old box's space into the parent's: the frame turns about
+    // its own centre, so the side left alone stays where it was on the slide.
+    let centre = Affine::rotate(f.rotation, f.x + f.width / 2.0, f.y + f.height / 2.0)
+        .then(Affine::translate(f.x, f.y))
+        .apply(Point::new(
+            local.x + local.width / 2.0,
+            local.y + local.height / 2.0,
+        ));
+    Some(ElementFrame {
+        x: centre.x - local.width / 2.0,
+        y: centre.y - local.height / 2.0,
+        width: local.width,
+        height: local.height,
+        ..f
+    })
+}
+
+/// The rotation `e` takes when its rotation handle is dragged from the slide point `from` to
+/// `to`: its own plus the angle the pointer swept about its centre, in its parent's space,
+/// clockwise in degrees from 0 up to 360. `snap` keeps it to whole steps of 15 degrees, as ⇧
+/// does. `None` for a parent mapped to nothing.
+#[must_use]
+pub fn rotated(e: &ElementGeometry, from: Point, to: Point, snap: bool) -> Option<f64> {
+    let back = e.to_slide.inverse()?;
+    let f = e.frame;
+    let (cx, cy) = (f.x + f.width / 2.0, f.y + f.height / 2.0);
+    let angle = |p: Point| {
+        let p = back.apply(p);
+        libm::atan2(p.y - cy, p.x - cx).to_degrees()
+    };
+    let mut turned = f.rotation + angle(to) - angle(from);
+    if snap {
+        turned = (turned / 15.0).round() * 15.0;
+    }
+    Some(turned.rem_euclid(360.0))
+}
+
+/// The map from where `e` is drawn to where it would be drawn with the frame `frame`: its box
+/// stretched to the new size and placed by the new frame.
+#[must_use]
+pub fn reframed(e: &ElementGeometry, frame: &ElementFrame) -> Option<Affine> {
+    let ratio = |a: f64, b: f64| if a > 0.0 { b / a } else { 1.0 };
+    let stretch = Affine::scale(
+        ratio(e.frame.width, frame.width),
+        ratio(e.frame.height, frame.height),
+    );
+    Some(
+        frame_map(e, frame)
+            .then(stretch)
+            .then(box_map(e).inverse()?),
+    )
+}
+
+/// Where `e`'s adjust handle `index` stands when dragged to the slide point `to`, and the
+/// adjust values it sets there (`ElementGeometry::adjust_to`, which holds each value in its
+/// range).
+#[must_use]
+pub fn adjusted(
+    e: &ElementGeometry,
+    index: usize,
+    to: Point,
+) -> Option<(Point, BTreeMap<String, f64>)> {
+    let values = e.adjust_to(index, to)?;
+    let mut moved = e.clone();
+    moved.adjust = values.clone();
+    let at = moved
+        .adjust_handles()
+        .into_iter()
+        .find(|h| h.index == index)?
+        .at;
+    Some((at, values))
+}
+
+/// Where `e`'s end `end` stands on the slide.
+#[must_use]
+pub fn end_point(e: &ElementGeometry, end: End) -> Point {
+    let p = match end {
+        End::Start => Point::new(0.0, 0.0),
+        End::End => Point::new(e.frame.width, e.frame.height),
+    };
+    e.box_to_slide().apply(p)
 }

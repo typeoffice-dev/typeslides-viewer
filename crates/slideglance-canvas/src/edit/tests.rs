@@ -1,8 +1,49 @@
 use egui::{Event, Key, Modifiers};
-use slideglance_draw::{NodeKey, Rect};
-use slideglance_render::boxes::ElementBox;
+use slideglance_draw::{Affine, NodeKey, Rect};
+use slideglance_render::boxes::edit::{ElementGeometry, SlideSite};
+use slideglance_render::boxes::{ElementBox, element_at};
+use slideglance_text::editing::Placed;
 
 use super::*;
+use crate::hit::Target;
+
+/// A slide of boxes alone: no edit geometry and no words, what a unit test can build. The
+/// press lands on the smallest box around the point.
+struct Boxes(Vec<ElementBox>);
+
+impl Answers for Boxes {
+    fn boxes(&self) -> &[ElementBox] {
+        &self.0
+    }
+    fn element(&self, _: &NodeKey) -> Option<&ElementGeometry> {
+        None
+    }
+    fn body(&self, _: &NodeKey) -> Option<Placed<'_>> {
+        None
+    }
+    fn target(&self, x: f64, y: f64, _: f64) -> Option<Target> {
+        let key = element_at(&self.0, x, y)?.clone();
+        let top = self.0.iter().find(|b| b.key == key)?.top.clone();
+        Some(Target {
+            key,
+            top,
+            glyph: false,
+        })
+    }
+    fn sites_at(&self, _: f64, _: f64, _: f64, _: &NodeKey) -> Option<(NodeKey, Vec<SlideSite>)> {
+        None
+    }
+}
+
+/// A press at `at` on `slide`, landing where the slide says.
+fn press(s: &mut EditState, slide: &Boxes, at: (f64, f64), modifiers: Modifiers) -> Vec<Intent> {
+    let target = slide.target(at.0, at.1, 1.0);
+    s.press(slide, target, at, None, modifiers)
+}
+
+fn release(s: &mut EditState, slide: &Boxes, at: (f64, f64)) -> Option<Intent> {
+    s.release(slide, at, 1.0, false)
+}
 
 fn key(k: &str) -> NodeKey {
     NodeKey::new(k).unwrap()
@@ -18,8 +59,8 @@ fn element(k: &str, top: &str, r: Rect) -> ElementBox {
 
 /// The element `t` at (0, 0, 100, 40), the element `p` at (200, 0, 50, 50), the group `g` at
 /// (0, 100, 100, 100) with its child `g.1` at (10, 110, 20, 20), and `e`, which draws nothing.
-fn boxes() -> Vec<ElementBox> {
-    vec![
+fn boxes() -> Boxes {
+    Boxes(vec![
         element("t", "t", Rect::new(0.0, 0.0, 100.0, 40.0)),
         element("p", "p", Rect::new(200.0, 0.0, 50.0, 50.0)),
         element("g", "g", Rect::new(0.0, 100.0, 100.0, 100.0)),
@@ -29,7 +70,7 @@ fn boxes() -> Vec<ElementBox> {
             top: key("e"),
             rect: None,
         },
-    ]
+    ])
 }
 
 fn pressed(k: Key, modifiers: Modifiers) -> Event {
@@ -55,23 +96,23 @@ fn a_press_selects_the_element_under_it_and_a_press_on_nothing_clears_it() {
     let boxes = boxes();
     let mut s = EditState::default();
     assert_eq!(
-        s.press(&boxes, (220.0, 20.0), None, Modifiers::NONE),
+        press(&mut s, &boxes, (220.0, 20.0), Modifiers::NONE),
         [Intent::Select(keys(&["p"]))]
     );
     assert_eq!(s.selected, keys(&["p"]));
     assert_eq!(
-        s.release(&boxes, (220.0, 20.0)),
+        release(&mut s, &boxes, (220.0, 20.0)),
         None,
         "a press that went nowhere moves nothing"
     );
-    assert_eq!(s.press(&boxes, (220.0, 20.0), None, Modifiers::NONE), []);
+    assert_eq!(press(&mut s, &boxes, (220.0, 20.0), Modifiers::NONE), []);
     assert_eq!(
-        s.press(&boxes, (500.0, 500.0), None, Modifiers::NONE),
+        press(&mut s, &boxes, (500.0, 500.0), Modifiers::NONE),
         [Intent::Select(Vec::new())]
     );
     assert!(s.selected.is_empty());
     assert_eq!(
-        s.release(&boxes, (500.0, 500.0)),
+        release(&mut s, &boxes, (500.0, 500.0)),
         None,
         "an empty rectangle"
     );
@@ -82,17 +123,16 @@ fn a_press_selects_the_element_under_it_and_a_press_on_nothing_clears_it() {
 fn a_drag_moves_the_element_by_how_far_the_pointer_went() {
     let boxes = boxes();
     let mut s = EditState::default();
-    s.press(&boxes, (210.0, 10.0), None, Modifiers::NONE);
+    press(&mut s, &boxes, (210.0, 10.0), Modifiers::NONE);
     assert_eq!(
-        s.dragged(&boxes, (215.0, 30.0)),
-        Some(Dragged::Boxes(vec![(
+        s.dragged(&boxes, (215.0, 30.0), 1.0, false),
+        Some(Dragged::Maps(vec![(
             key("p"),
-            Rect::new(200.0, 0.0, 50.0, 50.0),
-            Rect::new(205.0, 20.0, 50.0, 50.0)
+            Affine::translate(5.0, 20.0)
         )]))
     );
     assert_eq!(
-        s.release(&boxes, (215.0, 30.0)),
+        release(&mut s, &boxes, (215.0, 30.0)),
         Some(Intent::Move {
             keys: keys(&["p"]),
             dx: 5.0,
@@ -105,37 +145,42 @@ fn a_drag_moves_the_element_by_how_far_the_pointer_went() {
 fn shift_and_command_presses_add_and_take_out_and_a_drag_moves_them_all() {
     let boxes = boxes();
     let mut s = EditState::default();
-    s.press(&boxes, (10.0, 10.0), None, Modifiers::NONE);
-    s.release(&boxes, (10.0, 10.0));
+    press(&mut s, &boxes, (10.0, 10.0), Modifiers::NONE);
+    release(&mut s, &boxes, (10.0, 10.0));
     assert_eq!(
-        s.press(&boxes, (220.0, 20.0), None, Modifiers::SHIFT),
+        press(&mut s, &boxes, (220.0, 20.0), Modifiers::SHIFT),
         [Intent::Select(keys(&["t", "p"]))]
     );
-    s.release(&boxes, (220.0, 20.0));
+    release(&mut s, &boxes, (220.0, 20.0));
     assert_eq!(
-        s.press(&boxes, (20.0, 120.0), None, Modifiers::COMMAND),
-        [Intent::Select(keys(&["t", "p", "g.1"]))]
+        press(&mut s, &boxes, (20.0, 120.0), Modifiers::COMMAND),
+        [Intent::Select(keys(&["t", "p", "g"]))],
+        "a member's group"
     );
-    s.release(&boxes, (20.0, 120.0));
+    release(&mut s, &boxes, (20.0, 120.0));
     assert_eq!(
-        s.press(&boxes, (10.0, 10.0), None, Modifiers::SHIFT),
-        [Intent::Select(keys(&["p", "g.1"]))],
+        press(&mut s, &boxes, (10.0, 10.0), Modifiers::SHIFT),
+        [Intent::Select(keys(&["p", "g"]))],
         "a second press takes it out"
     );
-    assert_eq!(s.release(&boxes, (30.0, 30.0)), None, "and drags nothing");
-    // A plain press on a selected element keeps the selection and moves every element in it.
-    assert_eq!(s.press(&boxes, (220.0, 20.0), None, Modifiers::NONE), []);
     assert_eq!(
-        s.release(&boxes, (223.0, 24.0)),
+        release(&mut s, &boxes, (30.0, 30.0)),
+        None,
+        "and drags nothing"
+    );
+    // A plain press on a selected element keeps the selection and moves every element in it.
+    assert_eq!(press(&mut s, &boxes, (220.0, 20.0), Modifiers::NONE), []);
+    assert_eq!(
+        release(&mut s, &boxes, (223.0, 24.0)),
         Some(Intent::Move {
-            keys: keys(&["p", "g.1"]),
+            keys: keys(&["p", "g"]),
             dx: 3.0,
             dy: 4.0
         })
     );
     // A plain press on an element not selected selects it alone.
     assert_eq!(
-        s.press(&boxes, (10.0, 10.0), None, Modifiers::NONE),
+        press(&mut s, &boxes, (10.0, 10.0), Modifiers::NONE),
         [Intent::Select(keys(&["t"]))]
     );
 }
@@ -144,55 +189,72 @@ fn shift_and_command_presses_add_and_take_out_and_a_drag_moves_them_all() {
 fn a_rectangle_selects_the_slide_elements_wholly_inside_it() {
     let boxes = boxes();
     let mut s = EditState::default();
-    s.press(&boxes, (-10.0, -10.0), None, Modifiers::NONE);
+    press(&mut s, &boxes, (-10.0, -10.0), Modifiers::NONE);
     assert_eq!(
-        s.dragged(&boxes, (120.0, 45.0)),
+        s.dragged(&boxes, (120.0, 45.0), 1.0, false),
         Some(Dragged::Marquee(Rect::new(-10.0, -10.0, 130.0, 55.0)))
     );
     // `p` is cut by the rectangle; `g.1` lies inside it but is a group's child.
     assert_eq!(
-        s.release(&boxes, (220.0, 210.0)),
+        release(&mut s, &boxes, (220.0, 210.0)),
         Some(Intent::Select(keys(&["t", "g"])))
     );
     // Drawn from the other corner with ⇧, it adds to what was selected.
-    s.press(&boxes, (260.0, 60.0), None, Modifiers::SHIFT);
+    press(&mut s, &boxes, (260.0, 60.0), Modifiers::SHIFT);
     assert_eq!(
-        s.release(&boxes, (190.0, -5.0)),
+        release(&mut s, &boxes, (190.0, -5.0)),
         Some(Intent::Select(keys(&["t", "g", "p"])))
     );
     // A rectangle around nothing new changes nothing.
-    s.press(&boxes, (300.0, 300.0), None, Modifiers::SHIFT);
-    assert_eq!(s.release(&boxes, (400.0, 400.0)), None);
+    press(&mut s, &boxes, (300.0, 300.0), Modifiers::SHIFT);
+    assert_eq!(release(&mut s, &boxes, (400.0, 400.0)), None);
 }
 
 #[test]
-fn a_handle_resizes_and_stops_at_the_opposite_side() {
-    let boxes = boxes();
-    let mut s = EditState {
-        selected: keys(&["p"]),
-        ..EditState::default()
-    };
-    s.press(
-        &boxes,
-        (250.0, 50.0),
-        Some(Handle::BottomRight),
-        Modifiers::NONE,
-    );
-    assert_eq!(
-        s.release(&boxes, (260.0, 40.0)),
-        Some(Intent::Resize {
-            key: key("p"),
-            rect: Rect::new(200.0, 0.0, 60.0, 40.0)
-        })
-    );
+fn a_side_dragged_past_the_opposite_one_stops_on_it() {
     let r = Rect::new(0.0, 0.0, 10.0, 10.0);
     assert_eq!(
-        Handle::Left.drag(r, 30.0, 0.0),
+        Side::Left.drag(r, 30.0, 0.0),
         Rect::new(10.0, 0.0, 0.0, 10.0)
     );
-    for h in Handle::ALL {
-        assert_eq!(h.drag(r, 0.0, 0.0), r, "{h:?}");
+    assert_eq!(
+        Side::BottomRight.drag(r, 5.0, -4.0),
+        Rect::new(0.0, 0.0, 15.0, 6.0)
+    );
+    for side in Side::ALL {
+        assert_eq!(side.drag(r, 0.0, 0.0), r, "{side:?}");
     }
+}
+
+#[test]
+fn a_press_on_a_group_member_selects_the_group_and_the_next_press_the_member() {
+    let boxes = boxes();
+    let mut s = EditState::default();
+    assert_eq!(
+        press(&mut s, &boxes, (20.0, 120.0), Modifiers::NONE),
+        [Intent::Select(keys(&["g"]))],
+        "the first press takes the group"
+    );
+    release(&mut s, &boxes, (20.0, 120.0));
+    assert_eq!(
+        press(&mut s, &boxes, (20.0, 120.0), Modifiers::NONE),
+        [Intent::Select(keys(&["g.1"]))],
+        "the second the member"
+    );
+    release(&mut s, &boxes, (20.0, 120.0));
+    assert_eq!(
+        press(&mut s, &boxes, (20.0, 120.0), Modifiers::NONE),
+        [],
+        "the member stays selected"
+    );
+    release(&mut s, &boxes, (20.0, 120.0));
+    // Once another element is selected, the group comes first again.
+    press(&mut s, &boxes, (10.0, 10.0), Modifiers::NONE);
+    release(&mut s, &boxes, (10.0, 10.0));
+    assert_eq!(
+        press(&mut s, &boxes, (20.0, 120.0), Modifiers::NONE),
+        [Intent::Select(keys(&["g"]))]
+    );
 }
 
 #[test]
@@ -279,8 +341,8 @@ fn enter_goes_into_the_words_of_the_one_element_selected_and_escape_comes_out() 
         );
     }
     // A press inside the element stays in its words.
-    assert_eq!(s.press(&boxes, (50.0, 20.0), None, Modifiers::NONE), []);
-    assert_eq!(s.editing, Some(key("t")));
+    assert_eq!(press(&mut s, &boxes, (50.0, 20.0), Modifiers::NONE), []);
+    assert_eq!(s.editing.as_ref().map(|w| &w.key), Some(&key("t")));
     assert_eq!(s.event(&escape, &boxes, has_text), Some(Intent::Text(None)));
     assert_eq!(s.selected, keys(&["t"]), "the element stays selected");
     assert_eq!(
@@ -291,7 +353,7 @@ fn enter_goes_into_the_words_of_the_one_element_selected_and_escape_comes_out() 
     s.selected = keys(&["t"]);
     s.event(&enter, &boxes, has_text);
     assert_eq!(
-        s.press(&boxes, (220.0, 20.0), None, Modifiers::NONE),
+        press(&mut s, &boxes, (220.0, 20.0), Modifiers::NONE),
         [Intent::Text(None), Intent::Select(keys(&["p"]))]
     );
     assert_eq!(s.editing, None);
@@ -322,14 +384,16 @@ fn arrows_nudge_the_selected_elements_and_escape_clears_them() {
 #[test]
 fn an_element_off_the_slide_is_selected_and_moved_like_any_other() {
     let mut boxes = boxes();
-    boxes.push(element("away", "away", Rect::new(-300.0, 20.0, 80.0, 30.0)));
+    boxes
+        .0
+        .push(element("away", "away", Rect::new(-300.0, 20.0, 80.0, 30.0)));
     let mut s = EditState::default();
     assert_eq!(
-        s.press(&boxes, (-260.0, 30.0), None, Modifiers::NONE),
+        press(&mut s, &boxes, (-260.0, 30.0), Modifiers::NONE),
         [Intent::Select(keys(&["away"]))]
     );
     assert_eq!(
-        s.release(&boxes, (-250.0, 30.0)),
+        release(&mut s, &boxes, (-250.0, 30.0)),
         Some(Intent::Move {
             keys: keys(&["away"]),
             dx: 10.0,

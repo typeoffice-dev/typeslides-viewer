@@ -1,21 +1,26 @@
 //! The widget: a slide placed in the space it is given, its picture, the boxes a caller
-//! highlights, and in edit mode the selection, its handles and what a drag would do, with
-//! pointer and key input turned into [`Intent`]s. Both modes draw the same picture and hit
-//! test the same boxes; edit mode only adds input and the overlay.
+//! highlights, and in edit mode the selection, its handles, the caret and what a drag would
+//! do, with pointer and key input turned into [`Intent`]s. Both modes draw the same picture.
+//! View mode reports the element whose box is under the pointer; edit mode draws the slide
+//! with its edit geometry and takes presses by each element's outline under the hit rule
+//! (`crate::hit`).
 
 use std::collections::BTreeSet;
 
+use egui::epaint::Vertex;
+use egui::output::IMEOutput;
 use egui::{
-    Color32, Event, EventFilter, Key, KeyboardShortcut, Modifiers, PointerButton, Pos2, Rect,
-    Response, Sense, Shape, Stroke, StrokeKind, TextureId, Ui, Vec2, pos2,
+    Color32, Event, EventFilter, IMEPurpose, Key, KeyboardShortcut, Mesh, Modifiers, PointerButton,
+    Pos2, Rect, Response, Sense, Shape, Stroke, StrokeKind, TextureId, Ui, Vec2, pos2,
 };
-use slideglance_draw::{NodeKey, Rect as SlideRect};
+use slideglance_draw::{Affine, NodeKey, Point, Rect as SlideRect};
 use slideglance_model::deck::Deck;
 use slideglance_render::RenderOptions;
-use slideglance_render::boxes::ElementBox;
 
 use crate::drawn::{CanvasError, SlideCache};
-use crate::edit::{Dragged, EditState, Handle, Intent, box_of, top_level};
+use crate::edit::{Drag, Dragged, EditState, Handle, Intent, box_of, top_level};
+use crate::handle::handles;
+use crate::hit::Answers;
 use crate::transform::{SlideTransform, Zoom};
 
 /// What the canvas does with input.
@@ -23,7 +28,8 @@ use crate::transform::{SlideTransform, Zoom};
 pub enum Mode {
     /// Draws the slide and reports the element under the pointer; changes nothing.
     View,
-    /// Also selects, moves and resizes elements, handing back [`Intent`]s.
+    /// Also selects, moves, resizes, turns and adjusts elements and edits their words,
+    /// handing back [`Intent`]s.
     Edit,
 }
 
@@ -76,7 +82,8 @@ pub struct CanvasOutput {
     pub response: Response,
     /// What edit mode asks the owner of the deck to do, in the order it was asked.
     pub intents: Vec<Intent>,
-    /// The element under the pointer.
+    /// The element under the pointer: in view mode the one whose box is smallest around it,
+    /// in edit mode the one the hit rule picks.
     pub hovered: Option<NodeKey>,
     /// Where the slide stood, when it was drawn.
     pub transform: Option<SlideTransform>,
@@ -89,93 +96,147 @@ pub struct CanvasOutput {
 /// A piece of the slide's picture drawn where a drag would leave the element it shows.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Ghost {
-    /// Where it is drawn, in screen points.
-    pub rect: Rect,
+    /// Where its corners are drawn, in screen points, from the piece's top left clockwise.
+    pub corners: [Pos2; 4],
     /// The part of the slide's picture it shows, from 0 to 1 across and down the slide.
     pub uv: Rect,
 }
 
-/// The shapes edit mode draws over the slide, in screen points.
+/// The shapes edit mode draws over the slide, in screen points. A box is drawn as its four
+/// corners, from its top left clockwise as it stands unturned, so a turned element's box turns
+/// with it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Overlay {
     /// The selected elements' boxes, or the boxes a drag would leave them with.
-    pub outlines: Vec<Rect>,
+    pub outlines: Vec<[Pos2; 4]>,
     /// The box of the element whose words are being edited.
-    pub editing: Option<Rect>,
-    /// The handles of the one element selected.
+    pub editing: Option<[Pos2; 4]>,
+    /// The handles of the one element selected, each with the square it is drawn in.
     pub handles: Vec<(Handle, Rect)>,
-    /// The moved or stretched pictures of the elements a drag would move or resize: each
-    /// element's pixels of the slide's picture as last drawn, cut by its box.
+    /// The moved, stretched or turned pictures of the elements a drag would change: each
+    /// element's pixels of the slide's picture as last drawn, cut by the box it is drawn in.
     pub ghosts: Vec<Ghost>,
     /// The rectangle a drag is drawing.
     pub marquee: Option<Rect>,
     /// The boxes of the elements drawn wholly outside the slide, where its picture shows
     /// nothing of them.
     pub off_slide: Vec<Rect>,
+    /// The caret, across its line's strip, while nothing is selected in the words.
+    pub caret: Option<[Pos2; 2]>,
+    /// The boxes the selected words cover, one a line and a run of one direction.
+    pub selection: Vec<[Pos2; 4]>,
+    /// The underline of an input method's composition, one segment a line and a run; true for
+    /// the clause being converted.
+    pub composition: Vec<([Pos2; 2], bool)>,
+    /// A dragged connector: from its end left alone to where the dragged end would stand.
+    pub connector: Option<[Pos2; 2]>,
+    /// The connection sites of the element under a dragged connector end.
+    pub sites: Vec<Pos2>,
 }
 
 impl Overlay {
-    /// What edit mode draws for `edit` on a slide of `size` with `boxes`, placed by `t`;
-    /// `dragged` is what a drag in progress would leave.
+    /// What edit mode draws for `edit` on a slide of `size` read through `slide`, placed by
+    /// `t`; `dragged` is what a drag in progress would leave.
     #[must_use]
     pub fn of(
         edit: &EditState,
-        boxes: &[ElementBox],
+        slide: &dyn Answers,
         t: &SlideTransform,
         size: (f64, f64),
         dragged: Option<&Dragged>,
     ) -> Self {
-        let slide = SlideRect::new(0.0, 0.0, size.0, size.1);
+        let boxes = slide.boxes();
+        let bounds = SlideRect::new(0.0, 0.0, size.0, size.1);
+        let screen = |p: Point| t.to_screen(p.x, p.y);
         let mut overlay = Overlay {
             off_slide: top_level(boxes)
                 .filter_map(|b| b.rect)
-                .filter(|r| intersection(*r, slide).is_none())
+                .filter(|r| intersection(*r, bounds).is_none())
                 .map(|r| t.rect_to_screen(r))
                 .collect(),
             ..Overlay::default()
         };
-        let moved: &[(NodeKey, SlideRect, SlideRect)] = match dragged {
-            Some(Dragged::Boxes(moved)) => moved,
+        let maps: &[(NodeKey, Affine)] = match dragged {
+            Some(Dragged::Maps(maps)) => maps,
             Some(Dragged::Marquee(r)) => {
                 overlay.marquee = Some(t.rect_to_screen(*r));
                 &[]
             }
-            None => &[],
+            Some(Dragged::End {
+                fixed, to, sites, ..
+            }) => {
+                overlay.connector = Some([screen(*fixed), screen(*to)]);
+                overlay.sites = sites.iter().map(|p| screen(*p)).collect();
+                &[]
+            }
+            Some(Dragged::Adjust { .. }) | None => &[],
         };
-        let shown = |key: &NodeKey| {
-            moved
-                .iter()
-                .find(|(k, _, _)| k == key)
-                .map(|(_, _, to)| *to)
-                .or_else(|| box_of(boxes, key))
+        let map_of = |key: &NodeKey| {
+            maps.iter()
+                .find(|(k, _)| k == key)
+                .map_or(Affine::IDENTITY, |(_, m)| *m)
         };
         overlay.outlines = edit
             .selected
             .iter()
-            .filter_map(|key| Some(t.rect_to_screen(shown(key)?)))
+            .filter_map(|key| {
+                let m = map_of(key);
+                Some(quad(slide, key)?.map(|p| screen(m.apply(p))))
+            })
             .collect();
-        overlay.editing = edit
-            .editing
-            .as_ref()
-            .and_then(|key| Some(t.rect_to_screen(box_of(boxes, key)?)));
-        if let ([key], None) = (edit.selected.as_slice(), &edit.editing)
-            && let Some(r) = shown(key)
+        let words = edit.editing.as_ref();
+        overlay.editing = words.and_then(|w| Some(quad(slide, &w.key)?.map(screen)));
+        if let ([key], None) = (edit.selected.as_slice(), words)
+            && let Some(e) = slide.element(key)
         {
-            overlay.handles = Handle::ALL
-                .iter()
-                .map(|h| {
-                    let (x, y) = h.point(r);
-                    (
-                        *h,
-                        Rect::from_center_size(t.to_screen(x, y), egui::vec2(7.0, 7.0)),
-                    )
+            let m = map_of(key);
+            let scale = f64::from(t.scale);
+            overlay.handles = handles(e, scale)
+                .into_iter()
+                .map(|(h, p)| {
+                    let p = match (h, dragged) {
+                        (Handle::Adjust(i), Some(Dragged::Adjust { index, at, .. }))
+                            if i == *index =>
+                        {
+                            *at
+                        }
+                        (Handle::End(end), Some(Dragged::End { to, .. }))
+                            if matches!(&edit.drag, Some(Drag::End { end: e, .. }) if *e == end) =>
+                        {
+                            *to
+                        }
+                        _ => m.apply(p),
+                    };
+                    (h, Rect::from_center_size(screen(p), egui::vec2(7.0, 7.0)))
                 })
                 .collect();
         }
-        overlay.ghosts = moved
+        overlay.ghosts = maps
             .iter()
-            .filter_map(|(_, from, to)| ghost(*from, *to, slide, t))
+            .filter_map(|(key, m)| ghost(box_of(boxes, key)?, *m, bounds, t))
             .collect();
+        if let Some(w) = words
+            && let Some(body) = slide.body(&w.key)
+        {
+            let selected = w.selection();
+            overlay.selection = body
+                .selection_rects(selected)
+                .iter()
+                .map(|r| r.quad.corners.map(screen))
+                .collect();
+            if selected.is_empty() {
+                overlay.caret = body
+                    .caret(w.cursor.pos)
+                    .map(|c| [screen(c.from), screen(c.to)]);
+            }
+            if let Some(c) = &w.composition {
+                overlay.composition = body
+                    .composition_marks(c.span, c.active)
+                    .iter()
+                    .map(|m| ([screen(m.from), screen(m.to)], m.active))
+                    .collect();
+            }
+        }
         overlay
     }
 
@@ -192,47 +253,105 @@ impl Overlay {
     fn paint(&self, painter: &egui::Painter, picture: Option<TextureId>) {
         let accent = Color32::from_rgb(0x1a, 0x73, 0xe8);
         let grey = Color32::from_gray(0x80);
+        let ink = Color32::from_gray(0x10);
         for r in &self.off_slide {
-            painter.extend(dashed(*r, Stroke::new(1.0, grey)));
+            painter.extend(dashed(&r_corners(*r), Stroke::new(1.0, grey)));
         }
         if let Some(texture) = picture {
             // The slide's picture as last drawn, a little see-through, so the element left
             // behind shows under it.
             let tint = Color32::from_white_alpha(0xb0);
             for g in &self.ghosts {
-                painter.image(texture, g.rect, g.uv, tint);
+                let mut mesh = Mesh::with_texture(texture);
+                let uv = [
+                    g.uv.left_top(),
+                    g.uv.right_top(),
+                    g.uv.right_bottom(),
+                    g.uv.left_bottom(),
+                ];
+                for (pos, uv) in g.corners.iter().zip(uv) {
+                    mesh.vertices.push(Vertex {
+                        pos: *pos,
+                        uv,
+                        color: tint,
+                    });
+                }
+                mesh.add_triangle(0, 1, 2);
+                mesh.add_triangle(0, 2, 3);
+                painter.add(Shape::mesh(mesh));
             }
         }
-        for r in &self.outlines {
-            painter.rect_stroke(*r, 0.0, Stroke::new(1.0, accent), StrokeKind::Outside);
+        for q in &self.selection {
+            painter.add(Shape::convex_polygon(
+                q.to_vec(),
+                accent.gamma_multiply(0.3),
+                Stroke::NONE,
+            ));
         }
-        if let Some(r) = self.editing {
-            painter.extend(dashed(r.expand(2.0), Stroke::new(1.5, accent)));
+        for q in &self.outlines {
+            painter.add(Shape::closed_line(q.to_vec(), Stroke::new(1.0, accent)));
+        }
+        if let Some(q) = self.editing {
+            painter.extend(dashed(&q, Stroke::new(1.5, accent)));
         }
         if let Some(r) = self.marquee {
             painter.rect_filled(r, 0.0, accent.gamma_multiply(0.12));
             painter.rect_stroke(r, 0.0, Stroke::new(1.0, accent), StrokeKind::Inside);
         }
-        for (_, r) in &self.handles {
-            painter.rect_filled(*r, 0.0, Color32::WHITE);
-            painter.rect_stroke(*r, 0.0, Stroke::new(1.0, accent), StrokeKind::Inside);
+        if let Some([a, b]) = self.connector {
+            painter.line_segment([a, b], Stroke::new(1.0, accent));
+        }
+        for p in &self.sites {
+            painter.circle(*p, 3.0, Color32::WHITE, Stroke::new(1.0, grey));
+        }
+        for (h, r) in &self.handles {
+            match h {
+                Handle::Resize(_) => {
+                    painter.rect_filled(*r, 0.0, Color32::WHITE);
+                    painter.rect_stroke(*r, 0.0, Stroke::new(1.0, accent), StrokeKind::Inside);
+                }
+                Handle::Rotate | Handle::End(_) => {
+                    painter.circle(
+                        r.center(),
+                        r.width() / 2.0,
+                        Color32::WHITE,
+                        Stroke::new(1.0, accent),
+                    );
+                }
+                Handle::Adjust(_) => {
+                    painter.circle(
+                        r.center(),
+                        r.width() / 2.0,
+                        Color32::from_rgb(0xff, 0xd5, 0x00),
+                        Stroke::new(1.0, grey),
+                    );
+                }
+            }
+        }
+        for ([a, b], active) in &self.composition {
+            let width = if *active { 2.0 } else { 1.0 };
+            painter.line_segment([*a, *b], Stroke::new(width, ink));
+        }
+        if let Some([a, b]) = self.caret {
+            painter.line_segment([a, b], Stroke::new(1.0, ink));
         }
     }
 }
 
-/// The ghost of an element whose box `from` a drag would turn into `to`: the part of `from`
-/// on the slide, cut from the slide's picture and mapped as `from` maps onto `to`. `None`
-/// for an element wholly off the slide, whose pixels the picture does not hold.
-fn ghost(from: SlideRect, to: SlideRect, slide: SlideRect, t: &SlideTransform) -> Option<Ghost> {
+/// The corners of the element `key` on the slide: its box as it is turned, or the box it is
+/// drawn in where it has no edit geometry.
+fn quad(slide: &dyn Answers, key: &NodeKey) -> Option<[Point; 4]> {
+    match slide.element(key) {
+        Some(e) => Some(e.corners()),
+        None => box_of(slide.boxes(), key).map(SlideRect::corners),
+    }
+}
+
+/// The ghost of an element drawn in the box `from` that a drag would move by the map `m`:
+/// the part of `from` on the slide, cut from the slide's picture and mapped. `None` for an
+/// element wholly off the slide, whose pixels the picture does not hold.
+fn ghost(from: SlideRect, m: Affine, slide: SlideRect, t: &SlideTransform) -> Option<Ghost> {
     let cut = intersection(from, slide)?;
-    let ratio = |a: f64, b: f64| if a > 0.0 { b / a } else { 1.0 };
-    let (sx, sy) = (ratio(from.width, to.width), ratio(from.height, to.height));
-    let dest = SlideRect::new(
-        to.x + (cut.x - from.x) * sx,
-        to.y + (cut.y - from.y) * sy,
-        cut.width * sx,
-        cut.height * sy,
-    );
     let uv = Rect::from_min_max(
         pos2((cut.x / slide.width) as f32, (cut.y / slide.height) as f32),
         pos2(
@@ -241,7 +360,10 @@ fn ghost(from: SlideRect, to: SlideRect, slide: SlideRect, t: &SlideTransform) -
         ),
     );
     Some(Ghost {
-        rect: t.rect_to_screen(dest),
+        corners: cut.corners().map(|p| {
+            let p = m.apply(p);
+            t.to_screen(p.x, p.y)
+        }),
         uv,
     })
 }
@@ -253,15 +375,19 @@ fn intersection(a: SlideRect, b: SlideRect) -> Option<SlideRect> {
     (x1 > x0 && y1 > y0).then(|| SlideRect::new(x0, y0, x1 - x0, y1 - y0))
 }
 
-/// The outline of `r` dashed.
-fn dashed(r: Rect, stroke: Stroke) -> Vec<Shape> {
-    let corners = [
+/// The corners of `r`, from its top left clockwise.
+fn r_corners(r: Rect) -> [Pos2; 4] {
+    [
         r.left_top(),
         r.right_top(),
         r.right_bottom(),
         r.left_bottom(),
-        r.left_top(),
-    ];
+    ]
+}
+
+/// The outline through the corners `q`, dashed.
+fn dashed(q: &[Pos2; 4], stroke: Stroke) -> Vec<Shape> {
+    let corners = [q[0], q[1], q[2], q[3], q[0]];
     Shape::dashed_line(&corners, stroke, 4.0, 3.0)
 }
 
@@ -316,7 +442,13 @@ impl<'a, 'o> Canvas<'a, 'o> {
             overlay: Overlay::default(),
             error: None,
         };
-        let drawn = match state.cache.drawn(self.deck, self.index, self.options) {
+        // Edit mode draws the slide with each element's edit geometry; the picture is the
+        // same either way.
+        let options = RenderOptions {
+            edit_geometry: self.mode == Mode::Edit,
+            ..*self.options
+        };
+        let drawn = match state.cache.drawn(self.deck, self.index, &options) {
             Ok(d) => d,
             Err(e) => {
                 out.error = Some(e);
@@ -336,36 +468,40 @@ impl<'a, 'o> Canvas<'a, 'o> {
         out.transform = Some(t);
         let painter = ui.painter_at(rect);
         let scale = f64::from(t.scale * ui.ctx().pixels_per_point());
-        let picture =
-            match state
-                .cache
-                .picture(ui.ctx(), self.deck, self.index, self.options, scale)
-            {
-                Ok((texture, _)) => {
-                    let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
-                    painter.image(texture, t.slide_rect(size), uv, Color32::WHITE);
-                    Some(texture)
-                }
-                Err(e) => {
-                    out.error = Some(e);
-                    None
-                }
-            };
+        let picture = match state
+            .cache
+            .picture(ui.ctx(), self.deck, self.index, &options, scale)
+        {
+            Ok((texture, _)) => {
+                let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+                painter.image(texture, t.slide_rect(size), uv, Color32::WHITE);
+                Some(texture)
+            }
+            Err(e) => {
+                out.error = Some(e);
+                None
+            }
+        };
         let mark = Color32::from_rgba_unmultiplied(0xff, 0xc1, 0x07, 0x60);
         for r in &state.highlights {
             painter.rect_filled(t.rect_to_screen(*r), 0.0, mark);
         }
         let pointer = out.response.hover_pos();
-        out.hovered = pointer.and_then(|p| {
-            let (x, y) = t.to_slide(p);
-            drawn.element_at(x, y).cloned()
-        });
+        let zoomed = f64::from(t.scale);
         if self.mode == Mode::View {
+            out.hovered = pointer.and_then(|p| {
+                let (x, y) = t.to_slide(p);
+                drawn.element_at(x, y).cloned()
+            });
             return out;
         }
+        out.hovered = pointer.and_then(|p| {
+            let (x, y) = t.to_slide(p);
+            drawn.target(x, y, zoomed).map(|hit| hit.key)
+        });
 
-        let boxes = &drawn.boxes;
-        let before = Overlay::of(&state.edit, boxes, &t, size, None);
+        let slide: &dyn Answers = &*drawn;
+        let before = Overlay::of(&state.edit, slide, &t, size, None);
         // The modifiers held at the press, as the press reports them.
         let press = ui.input(|i| {
             i.events.iter().find_map(|e| match e {
@@ -381,15 +517,24 @@ impl<'a, 'o> Canvas<'a, 'o> {
         if let (Some(modifiers), Some(p)) = (press, pointer) {
             out.response.request_focus();
             let handle = before.handle_at(p);
+            let (x, y) = t.to_slide(p);
+            let target = drawn.target(x, y, zoomed);
             out.intents
-                .extend(state.edit.press(boxes, t.to_slide(p), handle, modifiers));
+                .extend(state.edit.press(slide, target, (x, y), handle, modifiers));
         }
         let at = out.response.interact_pointer_pos().or(pointer);
+        let shift = ui.input(|i| i.modifiers.shift);
+        if ui.input(|i| i.pointer.primary_down())
+            && let Some(p) = at
+        {
+            state.edit.drag_words(slide, t.to_slide(p));
+        }
         if ui.input(|i| i.pointer.primary_released())
             && state.edit.drag.is_some()
             && let Some(p) = at
         {
-            out.intents.extend(state.edit.release(boxes, t.to_slide(p)));
+            out.intents
+                .extend(state.edit.release(slide, t.to_slide(p), zoomed, shift));
         }
         if out.response.has_focus() {
             let filter = EventFilter {
@@ -401,12 +546,28 @@ impl<'a, 'o> Canvas<'a, 'o> {
             ui.memory_mut(|m| m.set_focus_lock_filter(out.response.id, filter));
             for event in ui.input(|i| i.filtered_events(&filter)) {
                 out.intents
-                    .extend(state.edit.event(&event, boxes, |k| drawn.holds_text(k)));
+                    .extend(state.edit.event(&event, slide, |k| drawn.holds_text(k)));
             }
         }
-        let dragged = at.and_then(|p| state.edit.dragged(boxes, t.to_slide(p)));
-        out.overlay = Overlay::of(&state.edit, boxes, &t, size, dragged.as_ref());
+        let dragged = at.and_then(|p| state.edit.dragged(slide, t.to_slide(p), zoomed, shift));
+        out.overlay = Overlay::of(&state.edit, slide, &t, size, dragged.as_ref());
         out.overlay.paint(&painter, picture);
+        // An input method places its candidates beside the caret while words are edited.
+        if let Some([a, b]) = out
+            .overlay
+            .caret
+            .or_else(|| out.overlay.composition.last().map(|(segment, _)| *segment))
+            && out.response.has_focus()
+        {
+            ui.ctx().output_mut(|o| {
+                o.ime = Some(IMEOutput {
+                    purpose: IMEPurpose::Normal,
+                    rect,
+                    cursor_rect: Rect::from_two_pos(a, b),
+                    should_interrupt_composition: false,
+                });
+            });
+        }
         out
     }
 

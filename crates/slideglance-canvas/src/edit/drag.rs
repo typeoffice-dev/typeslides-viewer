@@ -1,0 +1,251 @@
+//! A drag in edit mode: what it does, what it would leave where the pointer is, and the edit
+//! it hands back on release. A drag adds the pointer's movement to the answers read off the
+//! drawing (`crate::handle`), and draws and builds nothing until it is released.
+
+use slideglance_draw::{Affine, NodeKey, Point, Rect};
+use slideglance_render::boxes::edit::ElementFrame;
+
+use super::{
+    Attach, EditState, End, Intent, SITE_REACH, Side, box_of, inside, point, spanned, top_level,
+};
+use crate::handle::{adjusted, end_point, reframed, resized, rotated};
+use crate::hit::Answers;
+
+/// What a drag in progress does. Every place is a slide point, where the press was.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Drag {
+    /// Moves the elements.
+    Move {
+        keys: Vec<NodeKey>,
+        from: (f64, f64),
+    },
+    /// Resizes the element by a side or a corner of its box.
+    Resize {
+        key: NodeKey,
+        side: Side,
+        from: (f64, f64),
+    },
+    /// Turns the element by its rotation handle.
+    Rotate { key: NodeKey, from: (f64, f64) },
+    /// Drags the element's adjust handle `index`.
+    Adjust {
+        key: NodeKey,
+        index: usize,
+        from: (f64, f64),
+    },
+    /// Drags the connector's end `end`.
+    End {
+        key: NodeKey,
+        end: End,
+        from: (f64, f64),
+    },
+    /// Draws a rectangle; on release the elements drawn on the slide that lie wholly inside
+    /// it are selected, after `kept` (the selection a ⇧ or ⌘ press kept).
+    Marquee {
+        from: (f64, f64),
+        kept: Vec<NodeKey>,
+    },
+    /// Selects words from the caret's place at the press to the pointer.
+    Words,
+}
+
+/// What a drag in progress would leave at the slide point the pointer is at.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Dragged {
+    /// Each element a move, a resize or a turn would change, with the map from where it is
+    /// drawn on the slide to where it would be drawn.
+    Maps(Vec<(NodeKey, Affine)>),
+    /// Where the element's adjust handle `index` would stand, its value held in its range.
+    Adjust {
+        key: NodeKey,
+        index: usize,
+        at: Point,
+    },
+    /// The connector's end left alone, where the dragged end would stand (on a connection
+    /// site when one is near), and the connection sites of the element under the pointer.
+    End {
+        key: NodeKey,
+        fixed: Point,
+        to: Point,
+        sites: Vec<Point>,
+    },
+    /// The rectangle being drawn.
+    Marquee(Rect),
+}
+
+impl EditState {
+    /// While words are being selected by a drag, puts the caret at the place under the slide
+    /// point `at`.
+    pub fn drag_words(&mut self, slide: &dyn Answers, at: (f64, f64)) {
+        if self.drag != Some(Drag::Words) {
+            return;
+        }
+        if let Some(words) = &mut self.editing
+            && let Some(body) = slide.body(&words.key)
+        {
+            words.place(body.hit(point(at)), true);
+        }
+    }
+
+    /// What the drag in progress would leave at the slide point `at`, the slide shown at
+    /// `scale` screen points a slide px; `snap` (⇧) turns by whole steps of 15 degrees.
+    #[must_use]
+    pub fn dragged(
+        &self,
+        slide: &dyn Answers,
+        at: (f64, f64),
+        scale: f64,
+        snap: bool,
+    ) -> Option<Dragged> {
+        match self.drag.as_ref()? {
+            Drag::Move { keys, from } => {
+                let by = Affine::translate(at.0 - from.0, at.1 - from.1);
+                Some(Dragged::Maps(
+                    keys.iter()
+                        .filter(|k| {
+                            slide.element(k).is_some() || box_of(slide.boxes(), k).is_some()
+                        })
+                        .map(|k| (k.clone(), by))
+                        .collect(),
+                ))
+            }
+            Drag::Resize { key, side, from } => {
+                let e = slide.element(key)?;
+                let frame = resized(e, *side, point(*from), point(at))?;
+                Some(Dragged::Maps(vec![(key.clone(), reframed(e, &frame)?)]))
+            }
+            Drag::Rotate { key, from } => {
+                let e = slide.element(key)?;
+                let frame = ElementFrame {
+                    rotation: rotated(e, point(*from), point(at), snap)?,
+                    ..e.frame
+                };
+                Some(Dragged::Maps(vec![(key.clone(), reframed(e, &frame)?)]))
+            }
+            Drag::Adjust { key, index, .. } => {
+                let (at, _) = adjusted(slide.element(key)?, *index, point(at))?;
+                Some(Dragged::Adjust {
+                    key: key.clone(),
+                    index: *index,
+                    at,
+                })
+            }
+            Drag::End { key, end, .. } => {
+                let e = slide.element(key)?;
+                let fixed = end_point(
+                    e,
+                    match end {
+                        End::Start => End::End,
+                        End::End => End::Start,
+                    },
+                );
+                let (to, _, sites) = attach(slide, key, at, scale);
+                Some(Dragged::End {
+                    key: key.clone(),
+                    fixed,
+                    to,
+                    sites,
+                })
+            }
+            Drag::Marquee { from, .. } => Some(Dragged::Marquee(spanned(*from, at))),
+            Drag::Words => None,
+        }
+    }
+
+    /// The pointer was released at the slide point `at`: a drag that went anywhere is handed
+    /// back as its edit, and a rectangle selects what lies wholly inside it.
+    pub fn release(
+        &mut self,
+        slide: &dyn Answers,
+        at: (f64, f64),
+        scale: f64,
+        snap: bool,
+    ) -> Option<Intent> {
+        match self.drag.take()? {
+            Drag::Move { keys, from } => {
+                let (dx, dy) = (at.0 - from.0, at.1 - from.1);
+                (dx != 0.0 || dy != 0.0).then_some(Intent::Move { keys, dx, dy })
+            }
+            Drag::Resize { key, side, from } => {
+                let e = slide.element(&key)?;
+                let frame = resized(e, side, point(from), point(at))?;
+                (frame != e.frame).then_some(Intent::Resize { key, frame })
+            }
+            Drag::Rotate { key, from } => {
+                let e = slide.element(&key)?;
+                let rotation = rotated(e, point(from), point(at), snap)?;
+                (rotation != e.frame.rotation).then_some(Intent::Rotate { key, rotation })
+            }
+            Drag::Adjust { key, index, from } => {
+                if at == from {
+                    return None;
+                }
+                let (_, values) = adjusted(slide.element(&key)?, index, point(at))?;
+                Some(Intent::Adjust { key, values })
+            }
+            Drag::End { key, end, from } => {
+                if at == from {
+                    return None;
+                }
+                let to = match attach(slide, &key, at, scale) {
+                    (_, Some((owner, index)), _) => Attach::Site { key: owner, index },
+                    (p, None, _) => Attach::Point { x: p.x, y: p.y },
+                };
+                Some(Intent::Connect { key, end, to })
+            }
+            Drag::Marquee { from, kept } => {
+                let area = spanned(from, at);
+                if area.width == 0.0 && area.height == 0.0 {
+                    return None;
+                }
+                let mut selected = kept;
+                for b in top_level(slide.boxes()) {
+                    // An element is inside by its turned box, as PowerPoint's rectangle takes
+                    // shapes; one without edit geometry by the box it is drawn in.
+                    let rect = match slide.element(&b.key) {
+                        Some(e) => Rect::covering(e.corners()),
+                        None => b.rect,
+                    };
+                    if let Some(r) = rect
+                        && inside(r, area)
+                        && !selected.contains(&b.key)
+                    {
+                        selected.push(b.key.clone());
+                    }
+                }
+                if selected == self.selected {
+                    return None;
+                }
+                self.selected = selected;
+                Some(Intent::Select(self.selected.clone()))
+            }
+            Drag::Words => None,
+        }
+    }
+}
+
+/// Where a connector's end dragged to the slide point `at` would stand: on the nearest
+/// connection site within [`SITE_REACH`] of the element under the point, or at the point;
+/// the site it attaches to, and every site of that element.
+fn attach(
+    slide: &dyn Answers,
+    key: &NodeKey,
+    at: (f64, f64),
+    scale: f64,
+) -> (Point, Option<(NodeKey, usize)>, Vec<Point>) {
+    let p = point(at);
+    let Some((owner, sites)) = slide.sites_at(at.0, at.1, scale, key) else {
+        return (p, None, Vec::new());
+    };
+    let reach = if scale > 0.0 { SITE_REACH / scale } else { 0.0 };
+    let near = sites
+        .iter()
+        .map(|s| (s, libm::hypot(s.at.x - p.x, s.at.y - p.y)))
+        .filter(|(_, d)| *d <= reach)
+        .min_by(|a, b| a.1.total_cmp(&b.1));
+    let points = sites.iter().map(|s| s.at).collect();
+    match near {
+        Some((s, _)) => (s.at, Some((owner, s.index)), points),
+        None => (p, None, points),
+    }
+}

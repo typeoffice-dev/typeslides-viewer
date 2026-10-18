@@ -1,0 +1,172 @@
+//! The widget driven headless through egui_kittest over the canvas's test deck: the state a
+//! harness keeps, and the presses and points the tests share. Each test binary uses part of
+//! it.
+#![allow(dead_code)]
+
+use std::path::Path;
+use std::sync::Arc;
+
+use egui::{Modifiers, PointerButton, Pos2, vec2};
+use egui_kittest::Harness;
+use slideglance_canvas::{
+    Answers, Canvas, CanvasState, DeckFonts, DrawnSlide, Intent, Mode, Overlay, SlideCache,
+    SlideTransform,
+};
+use slideglance_doc::ENTRY;
+use slideglance_draw::{NodeKey, Rect};
+use slideglance_render::RenderOptions;
+use slideglance_session::Session;
+
+use crate::common::app_fonts;
+
+pub struct State {
+    pub session: Session,
+    pub fonts: DeckFonts,
+    pub canvas: CanvasState,
+    pub mode: Mode,
+    pub index: usize,
+    pub intents: Vec<Intent>,
+    pub hovered: Option<NodeKey>,
+    pub transform: Option<SlideTransform>,
+    pub overlay: Overlay,
+}
+
+/// The canvas's test deck opened from its files, writable when `writable`.
+pub fn state(mode: Mode, index: usize, writable: bool) -> State {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/deck");
+    let files = slideglance_doc::read_folder(&root).unwrap();
+    let app = app_fonts();
+    let session = match writable {
+        true => Session::from_files(files, ENTRY, Some(app)),
+        false => Session::view_files(files, ENTRY, Some(app)),
+    };
+    let built = session.built().unwrap();
+    let fonts = DeckFonts::new(&built.deck, session.files(), session.fonts()).unwrap();
+    State {
+        session,
+        fonts,
+        canvas: CanvasState::default(),
+        mode,
+        index,
+        intents: Vec::new(),
+        hovered: None,
+        transform: None,
+        overlay: Overlay::default(),
+    }
+}
+
+pub fn harness_of(state: State) -> Harness<'static, State> {
+    Harness::builder()
+        .with_size(vec2(1280.0, 720.0))
+        .build_ui_state(
+            |ui, s: &mut State| {
+                let deck = &s.session.built().unwrap().deck;
+                let options = s.fonts.options();
+                let out = Canvas::new(deck, s.index, &options)
+                    .mode(s.mode)
+                    .show(ui, &mut s.canvas);
+                assert!(out.error.is_none(), "{:?}", out.error);
+                s.intents.extend(out.intents);
+                s.hovered = out.hovered;
+                s.transform = out.transform;
+                s.overlay = out.overlay;
+            },
+            state,
+        )
+}
+
+pub fn harness_at(mode: Mode, index: usize) -> Harness<'static, State> {
+    harness_of(state(mode, index, false))
+}
+
+pub fn harness(mode: Mode) -> Harness<'static, State> {
+    harness_at(mode, 0)
+}
+
+/// The elements of the slide shown drawn on the slide itself, with their boxes, smallest
+/// first, from a drawing of their own.
+pub fn elements(s: &State) -> Vec<(NodeKey, Rect)> {
+    let deck = &s.session.built().unwrap().deck;
+    let drawn = SlideCache::default()
+        .drawn(deck, s.index, &s.fonts.options())
+        .unwrap();
+    let mut out: Vec<_> = drawn
+        .boxes
+        .iter()
+        .filter(|b| b.key == b.top)
+        .filter_map(|b| Some((b.key.clone(), b.rect?)))
+        .collect();
+    out.sort_by(|a, b| (a.1.width * a.1.height).total_cmp(&(b.1.width * b.1.height)));
+    out
+}
+
+/// The smallest element of the slide, with its box.
+pub fn smallest(s: &State) -> (NodeKey, Rect) {
+    elements(s).remove(0)
+}
+
+/// The slide drawn for edit mode.
+pub fn edit_drawing(s: &State) -> Arc<DrawnSlide> {
+    let deck = &s.session.built().unwrap().deck;
+    let options = RenderOptions {
+        edit_geometry: true,
+        ..s.fonts.options()
+    };
+    SlideCache::default()
+        .drawn(deck, s.index, &options)
+        .unwrap()
+}
+
+/// The box the element `key`'s frame covers on the slide.
+pub fn frame_of(s: &State, key: &NodeKey) -> Rect {
+    let drawn = edit_drawing(s);
+    Rect::covering(drawn.element(key).unwrap().corners()).unwrap()
+}
+
+/// A screen point inside the element `key`'s frame that lies on none of its drawn characters,
+/// where a press takes the element as a shape: from the frame's bottom right inward, away from
+/// where its words start.
+pub fn off_words(s: &State, key: &NodeKey) -> Pos2 {
+    let drawn = edit_drawing(s);
+    let rect = frame_of(s, key);
+    let t = s.transform.unwrap();
+    for j in (1..10).rev() {
+        for i in (1..10).rev() {
+            let x = rect.x + rect.width * f64::from(i) / 10.0;
+            let y = rect.y + rect.height * f64::from(j) / 10.0;
+            if drawn
+                .target(x, y, f64::from(t.scale))
+                .is_some_and(|hit| &hit.key == key && !hit.glyph)
+            {
+                return t.to_screen(x, y);
+            }
+        }
+    }
+    panic!("no point of {key:?} off its words")
+}
+
+pub fn slide_size(s: &State) -> (f64, f64) {
+    let deck = &s.session.built().unwrap().deck;
+    SlideCache::default()
+        .drawn(deck, s.index, &s.fonts.options())
+        .unwrap()
+        .size()
+}
+
+/// A press and release at `at` with `modifiers` held.
+pub fn click(h: &mut Harness<'static, State>, at: Pos2, modifiers: Modifiers) {
+    h.hover_at(at);
+    h.run();
+    for pressed in [true, false] {
+        h.event_modifiers(
+            egui::Event::PointerButton {
+                pos: at,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers,
+            },
+            modifiers,
+        );
+        h.run();
+    }
+}

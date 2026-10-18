@@ -4135,6 +4135,7 @@ version = "1.0.0-alpha.0"
 dependencies = [
  "egui",
  "egui_kittest",
+ "libm",
  "slideglance-doc",
  "slideglance-draw",
  "slideglance-font",
@@ -4142,6 +4143,7 @@ dependencies = [
  "slideglance-raster",
  "slideglance-render",
  "slideglance-session",
+ "slideglance-text",
 ]
 
 [[package]]
