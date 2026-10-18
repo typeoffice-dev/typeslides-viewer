@@ -25,6 +25,7 @@ use slideglance_render::boxes::edit::{ElementGeometry, HitRule, SlideSite, hits}
 use slideglance_text::editing::Placed;
 
 use crate::drawn::DrawnSlide;
+use crate::place::SlideLayout;
 
 /// How far beyond a line's half width a press still lands on it, in screen points.
 pub const LINE_REACH: f64 = 7.0;
@@ -75,6 +76,49 @@ pub trait Answers {
         scale: f64,
         except: &NodeKey,
     ) -> Option<(NodeKey, Vec<SlideSite>)>;
+    /// The slide's laid-out tree, where drops in a layout are answered; `None` when the caller
+    /// gave none, and every drag is then a free move.
+    fn layout(&self) -> Option<&SlideLayout> {
+        None
+    }
+}
+
+/// A drawing with the layout of the build it was drawn from.
+pub(crate) struct Laid<'a> {
+    pub drawn: &'a DrawnSlide,
+    pub layout: Option<&'a SlideLayout>,
+}
+
+impl Answers for Laid<'_> {
+    fn boxes(&self) -> &[ElementBox] {
+        Answers::boxes(self.drawn)
+    }
+
+    fn element(&self, key: &NodeKey) -> Option<&ElementGeometry> {
+        Answers::element(self.drawn, key)
+    }
+
+    fn body(&self, key: &NodeKey, cell: Option<(usize, usize)>) -> Option<Placed<'_>> {
+        Answers::body(self.drawn, key, cell)
+    }
+
+    fn target(&self, x: f64, y: f64, scale: f64) -> Option<Target> {
+        Answers::target(self.drawn, x, y, scale)
+    }
+
+    fn sites_at(
+        &self,
+        x: f64,
+        y: f64,
+        scale: f64,
+        except: &NodeKey,
+    ) -> Option<(NodeKey, Vec<SlideSite>)> {
+        Answers::sites_at(self.drawn, x, y, scale, except)
+    }
+
+    fn layout(&self) -> Option<&SlideLayout> {
+        self.layout.filter(|l| l.slide == self.drawn.key)
+    }
 }
 
 impl Answers for DrawnSlide {

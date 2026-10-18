@@ -18,6 +18,9 @@ slideglance-draw.workspace = true
 slideglance-render.workspace = true
 slideglance-raster.workspace = true
 slideglance-text.workspace = true
+slideglance-layout.workspace = true
+slideglance-registry.workspace = true
+slideglance-units.workspace = true
 egui.workspace = true
 libm.workspace = true
 

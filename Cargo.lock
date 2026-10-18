@@ -4373,11 +4373,14 @@ dependencies = [
  "slideglance-doc",
  "slideglance-draw",
  "slideglance-font",
+ "slideglance-layout",
  "slideglance-model",
  "slideglance-raster",
+ "slideglance-registry",
  "slideglance-render",
  "slideglance-session",
  "slideglance-text",
+ "slideglance-units",
 ]
 
 [[package]]

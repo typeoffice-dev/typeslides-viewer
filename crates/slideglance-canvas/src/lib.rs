@@ -6,12 +6,15 @@
 //! outline under the hit rule, ⇧ and ⌘ presses, a drag rectangle, Tab, ⌘A), its turned boxes
 //! with their resize, rotation and adjust handles and a connector's ends, the picture of what a
 //! drag moves, stretches or turns, and the words being edited with their caret, selection and
-//! composition, and turns pointer, key and input method events into [`Intent`]s it hands back
+//! composition, the container, insertion line or cell a drop in the slide's layout would take
+//! ([`SlideLayout`], given with [`Canvas::layout`]), and turns pointer, key and input method
+//! events into [`Intent`]s it hands back
 //! to the caller, which changes the deck through its session. Both modes zoom by ⌘+, ⌘− and ⌘0
 //! and scroll a zoomed slide. A slide a build redrew is dropped from what the canvas keeps
 //! ([`CanvasState::invalidate`], fed by the session's drawn changes) and drawn again; every
 //! other slide is reused. Every answer is read off the drawing: boxes and edit geometry
-//! through `slideglance_render::boxes`, words through `slideglance_text::editing`; the canvas
+//! through `slideglance_render::boxes`, words through `slideglance_text::editing`, drops in
+//! a layout through `slideglance_layout::Laid`; the canvas
 //! measures nothing a second way. The widget has no panels, menus or toolbars: the viewer
 //! wraps view mode in its UI and the editor wraps edit mode in its own.
 
@@ -21,15 +24,18 @@ mod edit;
 mod fonts;
 mod handle;
 mod hit;
+mod place;
 mod transform;
 
 pub use canvas::{Canvas, CanvasOutput, CanvasState, Ghost, HANDLE_REACH, Mode, Overlay};
 pub use drawn::{CacheWork, CanvasError, DRAWN_LIMIT, DrawnSlide, PICTURE_BUDGET, SlideCache};
 pub use edit::{
-    Attach, Composition, Drag, Dragged, EditState, Editing, End, Handle, Intent, SITE_REACH, Side,
-    Words,
+    Attach, Composition, Drag, Dragged, EditState, Editing, End, Flip, Handle, Intent, SITE_REACH,
+    Side, Words,
 };
 pub use fonts::DeckFonts;
 pub use handle::ROTATION_REACH;
 pub use hit::{Answers, LINE_REACH, Target, hit_rule};
+pub use place::{Drop, LEAVE_REACH, Mark, Place, SlideLayout};
+pub use slideglance_registry::layout::PlanKey;
 pub use transform::{SlideTransform, ZOOM_STEPS, Zoom};

@@ -27,17 +27,27 @@
 //! locked against moving stays where it is when the selection is dragged or nudged, and the
 //! words of one locked against text editing, or holding content kept as written, are not
 //! entered.
+//!
+//! Where the slide is laid out ([`Answers::layout`]), a drag of a layout item or over a layout
+//! container is a drop in the layout (`crate::place`): the place among the container's
+//! children or the grid cell the layout answers, the item taken out to a free place past
+//! [`crate::LEAVE_REACH`] outside its container, and ⌘ held to place free over a container.
+//! An arrow key trades a layout item with its neighbour along the flow. Flipping and
+//! inserting are started by the caller's commands ([`EditState::flip`],
+//! [`EditState::start_insert`]).
 
 use std::collections::BTreeMap;
 
 use egui::{Event, Key, Modifiers};
 use slideglance_draw::{NodeKey, Point, Rect};
+use slideglance_layout::Axis;
 use slideglance_render::boxes::ElementBox;
 use slideglance_render::boxes::edit::{ElementFrame, Locks};
 use slideglance_text::editing::TextSpan;
 
 pub use crate::handle::{End, Handle, Side};
 use crate::hit::{Answers, Target};
+use crate::place::Place;
 pub use drag::{Drag, Dragged};
 pub use words::{Composition, Words};
 
@@ -80,6 +90,30 @@ pub enum Intent {
         range: TextSpan,
         text: String,
     },
+    /// Mirror the elements, each across its own centre.
+    Flip { keys: Vec<NodeKey>, flip: Flip },
+    /// Put the elements into a layout container at `to`, in the order the selection holds
+    /// them: a drop in a layout, or an arrow key that swaps a layout item with its neighbour.
+    Place { keys: Vec<NodeKey>, to: Place },
+    /// Take the elements out of their layout and place them free on the slide, each moved by
+    /// `(dx, dy)` slide px from where it is drawn.
+    Free {
+        keys: Vec<NodeKey>,
+        dx: f64,
+        dy: f64,
+    },
+    /// Insert what the caller is dragging in ([`EditState::start_insert`]): into a layout
+    /// container at `to`, or free with its top left at the slide point `at` where `to` is none.
+    Insert { at: (f64, f64), to: Option<Place> },
+}
+
+/// Which way a flip mirrors an element.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Flip {
+    /// Left for right, across the vertical line through its centre (`flipH`).
+    Horizontal,
+    /// Top for bottom, across the horizontal line through its centre (`flipV`).
+    Vertical,
 }
 
 /// The words being edited: the element's, or those of its table cell `cell` (row, grid
@@ -235,6 +269,23 @@ impl EditState {
         out
     }
 
+    /// The flip of every selected element, as the command that mirrors them asks it; `None`
+    /// with nothing selected.
+    #[must_use]
+    pub fn flip(&self, flip: Flip) -> Option<Intent> {
+        (!self.selected.is_empty()).then(|| Intent::Flip {
+            keys: self.selected.clone(),
+            flip,
+        })
+    }
+
+    /// Starts dragging in something the caller inserts, such as a shape or a component from a
+    /// gallery: until it is released over the slide ([`EditState::release`], handing back
+    /// [`Intent::Insert`]) or Escape is pressed, the canvas shows where it would go.
+    pub fn start_insert(&mut self) {
+        self.drag = Some(Drag::Insert);
+    }
+
     /// The element a press on `t` takes, whether the press is on its drawn characters and the
     /// table cell it is in: the outermost group a member is drawn in, unless that group or one
     /// of its members is selected.
@@ -257,7 +308,8 @@ impl EditState {
     ///
     /// Inside words, Escape leaves them and keeps the element selected; every other event is
     /// the words' ([`Words`]). Outside words: an arrow key nudges the selected elements by one
-    /// slide px, Tab and ⇧Tab select the next and the previous element drawn on the slide
+    /// slide px (a layout item selected alone trades places with its neighbour along the flow
+    /// instead, [`crate::SlideLayout::step`]), Tab and ⇧Tab select the next and the previous element drawn on the slide
     /// (wrapping), ⌘A selects every element drawn on the slide, Enter enters the words of the
     /// one element selected with the caret at their end, and Escape clears the selection.
     pub fn event(
@@ -354,6 +406,18 @@ impl EditState {
                     Key::ArrowUp => (0.0, -1.0),
                     _ => (0.0, 1.0),
                 };
+                // A layout item trades places with the sibling before or after it along its
+                // container's flow, rather than moving.
+                if let ([key], Some(layout)) = (self.selected.as_slice(), slide.layout())
+                    && layout.container_of(key).is_some()
+                {
+                    let axis = if dx != 0.0 { Axis::Row } else { Axis::Column };
+                    let to = layout.step(key, axis, dx + dy > 0.0)?;
+                    return Some(Intent::Place {
+                        keys: vec![key.clone()],
+                        to,
+                    });
+                }
                 Some(Intent::Move { keys, dx, dy })
             }
             _ => None,
