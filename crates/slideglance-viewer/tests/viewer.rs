@@ -452,10 +452,11 @@ fn texts(output: &FullOutput) -> Vec<String> {
     out
 }
 
-/// A language switch draws the next frame's text in the other language and nothing else:
-/// no build, no slide drawn or rastered again.
+/// A language switch draws the next frame's text in the other language and builds nothing.
+/// The slides are drawn again only when the language the renderer writes its own text in
+/// changes: English to the pseudo language keeps them, English to Korean drops them.
 #[test]
-fn a_language_switch_redraws_the_text_and_no_slide() {
+fn a_language_switch_redraws_the_text_and_the_slides_only_for_the_renderer_language() {
     let ctx = Context::default();
     let mut v = viewer();
     let start = Instant::now();
@@ -470,18 +471,119 @@ fn a_language_switch_redraws_the_text_and_no_slide() {
     assert!(english.iter().any(|t| t == "Slide Sorter"), "{english:?}");
     let (cache, builds) = (work(&v), v.session().unwrap().work());
 
+    v.set_language(Language::Pseudo);
+    let pseudo = texts(&frame_at(&ctx, &mut v, start));
+    assert!(
+        pseudo.iter().any(|t| t.starts_with('\u{27e6}')),
+        "{pseudo:?}"
+    );
+    let after = work(&v);
+    assert_eq!(
+        (after.drawn, after.rastered),
+        (cache.drawn, cache.rastered),
+        "the renderer still draws English: no slide drawn again"
+    );
+
     v.set_language(Language::Korean);
     let korean = texts(&frame_at(&ctx, &mut v, start));
     assert!(korean.iter().any(|t| t == "여러 슬라이드"), "{korean:?}");
     assert!(!korean.iter().any(|t| t == "Slide Sorter"), "{korean:?}");
     let after = work(&v);
-    assert_eq!(
-        (after.drawn, after.rastered),
-        (cache.drawn, cache.rastered),
-        "no slide drawn again"
+    assert!(
+        after.drawn > cache.drawn,
+        "the slides shown drawn again in Korean"
     );
     assert_eq!(v.session().unwrap().work(), builds, "no build");
     assert_eq!(v.language(), Language::Korean);
+}
+
+/// The test deck with a slide holding a column chart whose value axis shows thousands with an
+/// empty display-unit label, which the renderer names in the UI language.
+fn chart_deck(name: &str) -> PathBuf {
+    let root = deck_copy(name);
+    let chart = r#"import { BarChart, Slide } from "@slideglance/components";
+
+export default function Units() {
+  return (
+    <Slide layout="title-content" key="units">
+      <BarChart name="Units" frame={{ x: "2cm", y: "2cm", width: "20cm", height: "12cm" }}
+                categories={["A", "B"]} series={[{ name: "S1", values: [30000, 42000] }]}
+                shape={{ chart: { plotArea: { valAx: { dispUnits: { builtInUnit: { val: "thousands" }, dispUnitsLbl: true } } } } }} />
+    </Slide>
+  );
+}
+"#;
+    std::fs::write(root.join("slides/units.tsx"), chart).unwrap();
+    let deck = std::fs::read_to_string(root.join("deck.tsx")).unwrap();
+    let deck = deck
+        .replace(
+            "import Aside from \"./slides/aside\";",
+            "import Aside from \"./slides/aside\";\nimport Units from \"./slides/units\";",
+        )
+        .replace("<Aside />", "<Aside />\n    <Units />");
+    std::fs::write(root.join("deck.tsx"), deck).unwrap();
+    root
+}
+
+/// The slide pictures a frame uploads, each as its pixels.
+fn uploaded(ctx: &Context, viewer: &mut Viewer) -> Vec<Vec<u8>> {
+    let input = RawInput {
+        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 800.0))),
+        ..RawInput::default()
+    };
+    let mut output = ctx.run_ui(input, |ui| viewer.show(ui));
+    let pictures = output
+        .textures_delta
+        .set
+        .iter()
+        // The font atlas is egui's own texture; the slides are the others.
+        .filter(|(id, _)| **id != egui::TextureId::default())
+        .flat_map(|(_, deltas)| deltas.iter())
+        .map(|delta| match &delta.image {
+            egui::ImageData::Color(image) => {
+                image.pixels.iter().flat_map(|p| p.to_array()).collect()
+            }
+        })
+        .collect();
+    // No screen takes the pictures uploaded.
+    output.textures_delta.clear();
+    pictures
+}
+
+/// A chart's display-unit name follows a language switch: the canvas keeps no picture drawn
+/// in the language before, and the pictures drawn after the switch differ from the English
+/// ones by the unit's name.
+#[test]
+fn a_chart_unit_name_is_drawn_again_in_the_language_switched_to() {
+    let root = chart_deck("viewer-chart-units");
+    let mut v = Viewer::new(Session::view(&root, Some(app())).unwrap());
+    assert!(
+        v.session().unwrap().problem().is_none(),
+        "{:?}",
+        v.session().unwrap().problem()
+    );
+    let ctx = Context::default();
+    v.go_to(3);
+    v.set_view(View::Show);
+    let english = uploaded(&ctx, &mut v);
+    assert!(!english.is_empty(), "the chart slide drawn");
+    assert!(
+        uploaded(&ctx, &mut v).is_empty(),
+        "kept while nothing changes"
+    );
+    v.set_language(Language::Korean);
+    let korean = uploaded(&ctx, &mut v);
+    assert!(!korean.is_empty(), "the chart slide drawn again");
+    assert!(
+        korean.iter().all(|k| !english.contains(k)),
+        "the unit's name drawn in Korean"
+    );
+    v.set_language(Language::English);
+    assert_eq!(
+        uploaded(&ctx, &mut v),
+        english,
+        "English again draws the English pictures"
+    );
 }
 
 /// A status message kept before a switch is shown in the language switched to.
