@@ -2,7 +2,8 @@
 //! follows what its writer changes on disk without taking the write lock, so whoever writes
 //! the deck keeps writing it. The app font set is the directory `$SLIDEGLANCE_FONTS` names;
 //! without one the slides are drawn with no words. 「Export PDF」 writes `<deck folder>.pdf`
-//! beside the deck folder, outside what the watch follows.
+//! beside the deck folder, outside what the watch follows. The UI language is the first of
+//! the system's languages the viewer supports.
 
 #[cfg(target_arch = "wasm32")]
 fn main() {}
@@ -13,9 +14,12 @@ fn main() -> eframe::Result {
         std::env::args_os().nth(1),
         std::env::var_os("SLIDEGLANCE_FONTS"),
     );
+    let title = viewer
+        .localizer()
+        .text(slideglance_viewer::keys::VIEWER_WINDOW_TITLE);
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
-            .with_title("SlideGlance Viewer")
+            .with_title(title.as_str())
             .with_inner_size([1280.0, 800.0]),
         ..eframe::NativeOptions::default()
     };
@@ -33,7 +37,12 @@ mod desktop {
 
     use eframe::egui;
     use slideglance_font::{AppFonts, DirectorySource};
+    use slideglance_l10n::{Args, Message, choose};
     use slideglance_session::Session;
+    use slideglance_viewer::keys::{
+        VIEWER_OPEN_FAILED, VIEWER_PDF_FAILED, VIEWER_PDF_NO_FOLDER, VIEWER_PDF_SAVED,
+        VIEWER_PDF_SAVED_PARTLY, VIEWER_PDF_WRITE_FAILED, VIEWER_USAGE,
+    };
     use slideglance_viewer::{Viewer, readable_fonts};
 
     /// The window: the viewer, drained of the writer's changes before each frame, and where
@@ -54,17 +63,19 @@ mod desktop {
                 return;
             };
             let notice = match (exported, &self.pdf) {
-                (Ok(out), Some(path)) => match std::fs::write(path, &out.pdf) {
-                    Ok(()) if out.undrawn.is_empty() => format!("Saved {}", path.display()),
-                    Ok(()) => format!(
-                        "Saved {}; {} kinds of content left out of some pages",
-                        path.display(),
-                        out.undrawn.len()
-                    ),
-                    Err(e) => format!("{}: {e}", path.display()),
-                },
-                (Ok(_), None) => "No deck folder to save the PDF beside".to_string(),
-                (Err(e), _) => format!("The PDF: {e}"),
+                (Ok(out), Some(path)) => {
+                    let args = Args::new().text("path", path.display());
+                    match std::fs::write(path, &out.pdf) {
+                        Ok(()) if out.undrawn.is_empty() => Message::new(VIEWER_PDF_SAVED, args),
+                        Ok(()) => Message::new(
+                            VIEWER_PDF_SAVED_PARTLY,
+                            args.number("kinds", out.undrawn.len() as f64),
+                        ),
+                        Err(e) => Message::new(VIEWER_PDF_WRITE_FAILED, args.text("error", e)),
+                    }
+                }
+                (Ok(_), None) => Message::from(VIEWER_PDF_NO_FOLDER),
+                (Err(e), _) => Message::new(VIEWER_PDF_FAILED, Args::new().text("error", e)),
             };
             self.viewer.notify(notice);
         }
@@ -75,6 +86,8 @@ mod desktop {
     /// status line.
     pub fn viewer(deck: Option<OsString>, fonts: Option<OsString>) -> (Viewer, Option<PathBuf>) {
         let mut viewer = Viewer::default();
+        let system = sys_locale::get_locales().collect::<Vec<_>>();
+        viewer.set_language(choose(system.iter().map(String::as_str)));
         let set = fonts.map(|dir| readable_fonts(AppFonts::new(DirectorySource::new(dir))));
         let (fonts, unread) = match set {
             Some(Ok(set)) => (Some(set), None),
@@ -82,7 +95,7 @@ mod desktop {
             None => (None, None),
         };
         let Some(root) = deck.map(PathBuf::from) else {
-            viewer.fail("Give the deck folder: slideglance-viewer <deck folder>");
+            viewer.fail(VIEWER_USAGE);
             return (viewer, None);
         };
         let pdf = root.file_name().map(|name| {
@@ -92,7 +105,10 @@ mod desktop {
         });
         match Session::view(&root, fonts) {
             Ok(session) => viewer.open(session),
-            Err(e) => viewer.fail(format!("{}: {e}", root.display())),
+            Err(e) => viewer.fail(Message::new(
+                VIEWER_OPEN_FAILED,
+                Args::new().text("path", root.display()).text("error", e),
+            )),
         }
         if let Some(message) = unread {
             viewer.fail(message);

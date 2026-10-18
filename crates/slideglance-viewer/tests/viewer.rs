@@ -16,8 +16,9 @@ use egui::{
 use slideglance_canvas::CacheWork;
 use slideglance_doc::ENTRY;
 use slideglance_font::{AppFonts, DirectorySource};
+use slideglance_l10n::{Language, Localizer};
 use slideglance_session::{DRAIN_INTERVAL, Session};
-use slideglance_viewer::{View, Viewer, clock, readable_fonts};
+use slideglance_viewer::{View, Viewer, clock, readable_fonts, resources};
 
 fn deck_folder() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../slideglance-canvas/tests/deck")
@@ -422,6 +423,8 @@ fn an_app_font_set_that_reads_no_face_is_shown_and_the_deck_opens_without_it() {
     assert!(!dir.exists(), "{} exists", dir.display());
     let why = readable_fonts(AppFonts::new(DirectorySource::new(dir.clone())))
         .expect_err("a set that reads no face is refused");
+    let why = Localizer::new(Language::English, &resources()).message(&why);
+    let why = why.as_str();
     assert!(why.contains("reads no face"), "{why}");
     assert!(why.contains(&*dir.to_string_lossy()), "{why}");
 
@@ -431,4 +434,125 @@ fn an_app_font_set_that_reads_no_face_is_shown_and_the_deck_opens_without_it() {
 
     let fetched = std::env::var_os("SLIDEGLANCE_FONTS").expect("SLIDEGLANCE_FONTS is set");
     assert!(readable_fonts(AppFonts::new(DirectorySource::new(fetched))).is_ok());
+}
+
+/// Every text the frame lays out.
+fn texts(output: &FullOutput) -> Vec<String> {
+    fn walk(shape: &egui::Shape, out: &mut Vec<String>) {
+        match shape {
+            egui::Shape::Text(t) => out.push(t.galley.text().to_string()),
+            egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for clipped in &output.shapes {
+        walk(&clipped.shape, &mut out);
+    }
+    out
+}
+
+/// A language switch draws the next frame's text in the other language and nothing else:
+/// no build, no slide drawn or rastered again.
+#[test]
+fn a_language_switch_redraws_the_text_and_no_slide() {
+    let ctx = Context::default();
+    let mut v = viewer();
+    let start = Instant::now();
+    for _ in 0..3 {
+        frame_at(&ctx, &mut v, start);
+    }
+    let english = texts(&frame_at(&ctx, &mut v, start));
+    assert!(english.iter().any(|t| t == "Slide Sorter"), "{english:?}");
+    let (cache, builds) = (work(&v), v.session().unwrap().work());
+
+    v.set_language(Language::Korean);
+    let korean = texts(&frame_at(&ctx, &mut v, start));
+    assert!(korean.iter().any(|t| t == "여러 슬라이드"), "{korean:?}");
+    assert!(!korean.iter().any(|t| t == "Slide Sorter"), "{korean:?}");
+    let after = work(&v);
+    assert_eq!(
+        (after.drawn, after.rastered),
+        (cache.drawn, cache.rastered),
+        "no slide drawn again"
+    );
+    assert_eq!(v.session().unwrap().work(), builds, "no build");
+    assert_eq!(v.language(), Language::Korean);
+}
+
+/// A status message kept before a switch is shown in the language switched to.
+#[test]
+fn a_status_message_follows_the_language() {
+    let ctx = Context::default();
+    let mut v = viewer();
+    v.notify(slideglance_viewer::keys::VIEWER_PDF_NO_FOLDER);
+    let english = texts(&frame(&ctx, &mut v));
+    assert!(
+        english
+            .iter()
+            .any(|t| t == "No deck folder to save the PDF beside"),
+        "{english:?}"
+    );
+    v.set_language(Language::Korean);
+    let korean = texts(&frame(&ctx, &mut v));
+    assert!(
+        korean
+            .iter()
+            .any(|t| t == "PDF를 저장할 덱 폴더가 없습니다"),
+        "{korean:?}"
+    );
+}
+
+/// Every view in every language finds each text it looks up.
+#[test]
+fn every_view_finds_its_text_in_every_language() {
+    let ctx = Context::default();
+    for language in [Language::Korean, Language::English, Language::Pseudo] {
+        let mut v = viewer();
+        v.set_language(language);
+        for view in [
+            View::Normal,
+            View::Sorter,
+            View::Reading,
+            View::Presenter,
+            View::Show,
+        ] {
+            v.set_view(view);
+            frame(&ctx, &mut v);
+            frame(&ctx, &mut v);
+        }
+        assert!(
+            v.localizer().misses().is_empty(),
+            "{language:?}: {:?}",
+            v.localizer().misses()
+        );
+    }
+}
+
+/// The UI language is not an input of the build: the same deck exports the same PDF in
+/// every language.
+#[test]
+fn the_pdf_is_the_same_in_every_ui_language() {
+    let mut v = viewer();
+    let english = v.export_pdf(true).unwrap().pdf;
+    for language in [Language::Korean, Language::Pseudo] {
+        v.set_language(language);
+        assert_eq!(v.export_pdf(true).unwrap().pdf, english, "{language:?}");
+    }
+}
+
+/// Switching back and forth parses each language once.
+#[test]
+fn switching_languages_k_times_keeps_one_bundle_a_language() {
+    let ctx = Context::default();
+    let mut v = viewer();
+    for i in 0..200 {
+        v.set_language(if i % 2 == 0 {
+            Language::Korean
+        } else {
+            Language::English
+        });
+        frame(&ctx, &mut v);
+    }
+    assert_eq!(v.localizer().loaded(), 2);
 }
