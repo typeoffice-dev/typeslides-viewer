@@ -85,7 +85,7 @@ pub enum Dragged {
     /// would put them.
     Place {
         maps: Vec<(NodeKey, Affine)>,
-        drop: Drop,
+        drop: Box<Drop>,
     },
 }
 
@@ -94,7 +94,7 @@ enum Moved {
     /// Free on the slide, as they are.
     Plain,
     /// In a layout container.
-    Into(Drop),
+    Into(Box<Drop>),
     /// Out of their layout, free on the slide.
     Out,
 }
@@ -160,7 +160,7 @@ impl EditState {
                     .flatten()?;
                 Some(Dragged::Place {
                     maps: Vec::new(),
-                    drop,
+                    drop: Box::new(drop),
                 })
             }
             Drag::Resize { key, side, from } => {
@@ -334,20 +334,27 @@ fn moved(slide: &dyn Answers, keys: &[NodeKey], at: (f64, f64), scale: f64, free
     }
     let dragged: Vec<&_> = keys.iter().filter_map(|k| layout.plan(k)).collect();
     if let Some(drop) = layout.drop_at(at, &dragged) {
-        return Moved::Into(drop);
+        return Moved::Into(Box::new(drop));
     }
     let Some((_, container)) = item else {
         return Moved::Plain;
     };
-    let reach = if scale > 0.0 { LEAVE_REACH / scale } else { 0.0 };
+    let reach = if scale > 0.0 {
+        LEAVE_REACH / scale
+    } else {
+        0.0
+    };
     let near = layout.frame(container).is_some_and(|r| {
         at.0 >= r.x - reach
             && at.0 <= r.right() + reach
             && at.1 >= r.y - reach
             && at.1 <= r.bottom() + reach
     });
-    match near.then(|| layout.drop_in(container, at, &dragged)).flatten() {
-        Some(drop) => Moved::Into(drop),
+    match near
+        .then(|| layout.drop_in(container, at, &dragged))
+        .flatten()
+    {
+        Some(drop) => Moved::Into(Box::new(drop)),
         None => Moved::Out,
     }
 }

@@ -418,8 +418,7 @@ impl EditState {
                         to,
                     });
                 }
-                Some(Intent::Move {
-                    keys, dx, dy })
+                Some(Intent::Move { keys, dx, dy })
             }
             _ => None,
         }

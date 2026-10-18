@@ -611,8 +611,11 @@ impl<'a, 'o> Canvas<'a, 'o> {
             && state.edit.drag.is_some()
             && let Some(p) = at
         {
-            out.intents
-                .extend(state.edit.release_with(slide, t.to_slide(p), zoomed, modifiers));
+            out.intents.extend(
+                state
+                    .edit
+                    .release_with(slide, t.to_slide(p), zoomed, modifiers),
+            );
         }
         if out.response.has_focus() {
             let filter = EventFilter {
@@ -627,8 +630,11 @@ impl<'a, 'o> Canvas<'a, 'o> {
                     .extend(state.edit.event(&event, slide, |k| drawn.holds_text(k)));
             }
         }
-        let dragged =
-            at.and_then(|p| state.edit.dragged_with(slide, t.to_slide(p), zoomed, modifiers));
+        let dragged = at.and_then(|p| {
+            state
+                .edit
+                .dragged_with(slide, t.to_slide(p), zoomed, modifiers)
+        });
         out.overlay = Overlay::of(&state.edit, slide, &t, size, dragged.as_ref());
         out.overlay.paint(&painter, picture);
         // An input method places its candidates beside the caret while words are edited.

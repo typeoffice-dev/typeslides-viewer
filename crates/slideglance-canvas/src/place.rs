@@ -162,7 +162,12 @@ impl SlideLayout {
     /// What a drop at the slide point `at` into `container` would do, the dragged layout nodes
     /// `dragged` left out.
     #[must_use]
-    pub fn drop_in(&self, container: &PlanKey, at: (f64, f64), dragged: &[&PlanKey]) -> Option<Drop> {
+    pub fn drop_in(
+        &self,
+        container: &PlanKey,
+        at: (f64, f64),
+        dragged: &[&PlanKey],
+    ) -> Option<Drop> {
         let node = self.laid.nodes.get(container)?;
         let frame = self.frame(container)?;
         let (x, y) = emu(at);
@@ -209,9 +214,9 @@ impl SlideLayout {
                 })
             }
             _ => {
-                let insertion =
-                    self.laid
-                        .insertion(container, x, y, dragged.first().copied())?;
+                let insertion = self
+                    .laid
+                    .insertion(container, x, y, dragged.first().copied())?;
                 let (a, b) = insertion.line;
                 Some(Drop {
                     place: Place::Among {
