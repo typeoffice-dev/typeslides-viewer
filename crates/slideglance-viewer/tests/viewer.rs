@@ -19,7 +19,10 @@ use slideglance_doc::ENTRY;
 use slideglance_font::{AppFonts, DirectorySource, app_font_files};
 use slideglance_l10n::{Language, Localizer};
 use slideglance_session::{DRAIN_INTERVAL, Session};
-use slideglance_viewer::{BROWSER_READ_LIMITS, View, Viewer, clock, readable_fonts, resources};
+use slideglance_viewer::{
+    BROWSER_READ_LIMITS, DESKTOP_READ_LIMITS, READ_LIMITS, View, Viewer, clock, readable_fonts,
+    resources,
+};
 
 fn deck_folder() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../slideglance-canvas/tests/deck")
@@ -814,6 +817,27 @@ fn a_pptx_larger_than_the_browsers_input_limit_is_refused() {
     let why = shown(&v);
     assert!(
         why.contains("the package is larger than the input limit of 134217728 bytes"),
+        "{why}"
+    );
+}
+
+/// On the desktop the viewer reads within the desktop limits, which refuse XML the builder's
+/// default would read: XML parts within the desktop's part limit that pass its XML limit
+/// together, and the status line names the limit.
+#[test]
+fn a_pptx_whose_xml_parts_pass_the_desktop_xml_limit_together_is_refused() {
+    assert_eq!(READ_LIMITS, DESKTOP_READ_LIMITS);
+    // Three parts of 1.5 MiB: each within the desktop's 4 MiB, past its 4 MiB together and
+    // within the builder's default 32 MiB.
+    let big = with_xml_parts(exported(), 3, 3 << 19);
+    let mut v = Viewer::default();
+    v.open_pptx("xml.pptx", &big, &READ_LIMITS, Some(app()));
+    let why = shown(&v);
+    assert!(
+        why.contains(
+            "the XML parts of the package inflate past the XML limit of 4194304 bytes at the \
+             part ppt/padding/part2.xml"
+        ),
         "{why}"
     );
 }

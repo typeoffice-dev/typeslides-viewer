@@ -74,6 +74,35 @@ pub const BROWSER_READ_LIMITS: ReadLimits = ReadLimits {
     relationships: RELATIONSHIPS,
 };
 
+/// What a PPTX opened in the desktop viewer may inflate, within the desktop process's peak
+/// of 900 MB. The costs are those [`BROWSER_READ_LIMITS`] states: XML about 135 times its
+/// bytes, media about three times, a central directory at most about twelve times the
+/// package's bytes, and about 70 MB for the process with a deck of little XML open. 4 MiB of
+/// XML in all costs about 566 MB and the rest of a package of at most 80 MiB about 239 MB,
+/// together about 875 MB with the process; a package of at most 64 MiB costs at most about
+/// 875 MB with the process while its directory is parsed, before anything of it is inflated.
+/// 4 MiB is 2.8 times the most XML a corpus deck holds, and one XML part may hold all of it,
+/// six times the largest XML part of the corpus.
+pub const DESKTOP_READ_LIMITS: ReadLimits = ReadLimits {
+    input_bytes: 64 << 20,
+    part_bytes: 80 << 20,
+    xml_part_bytes: 4 << 20,
+    total_bytes: 80 << 20,
+    total_xml_bytes: 4 << 20,
+    end_records: END_RECORDS,
+    entries: ENTRIES,
+    relationships: RELATIONSHIPS,
+};
+
+/// The read limits of the platform the viewer runs on: [`BROWSER_READ_LIMITS`] in wasm32,
+/// [`DESKTOP_READ_LIMITS`] elsewhere. What an app passes to [`Viewer::open_pptx`].
+#[cfg(target_arch = "wasm32")]
+pub const READ_LIMITS: ReadLimits = BROWSER_READ_LIMITS;
+/// The read limits of the platform the viewer runs on: [`BROWSER_READ_LIMITS`] in wasm32,
+/// [`DESKTOP_READ_LIMITS`] elsewhere. What an app passes to [`Viewer::open_pptx`].
+#[cfg(not(target_arch = "wasm32"))]
+pub const READ_LIMITS: ReadLimits = DESKTOP_READ_LIMITS;
+
 /// The app font set a deck is laid out and drawn in, or why there is none. A layout refuses a
 /// set that reads none of the faces every resolver chain ends in
 /// ([`AppFonts::reads_a_face`]), so such a set is answered with its first unread file and the
