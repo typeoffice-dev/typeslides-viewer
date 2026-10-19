@@ -420,7 +420,7 @@ fn an_arrow_along_the_flow_trades_a_row_item_with_its_neighbour_and_across_it_do
 }
 
 #[test]
-fn flip_mirrors_the_selected_elements_but_one_locked_against_rotation() {
+fn flip_mirrors_the_selection_unless_every_element_is_locked_against_rotation() {
     let h = harness_on(1, 1);
     let s = h.state();
     let deck = &s.session.built().unwrap().deck;
@@ -447,9 +447,10 @@ fn flip_mirrors_the_selected_elements_but_one_locked_against_rotation() {
     assert_eq!(
         edit.flip(&*drawn, Flip::Vertical),
         Some(Intent::Flip {
-            keys: vec![plain],
+            keys: vec![turnless.clone(), plain],
             flip: Flip::Vertical
-        })
+        }),
+        "with a shape free to turn selected, PowerPoint flips the locked one too"
     );
     edit.selected = vec![turnless];
     assert_eq!(

@@ -270,22 +270,20 @@ impl EditState {
     }
 
     /// The flip of the selected elements, as the command that mirrors them asks it; `None`
-    /// when none may be flipped. PowerPoint 16.114 offers neither flip for a shape locked
-    /// against rotation (`noRot`) and no other lock takes it away, so those elements are left
-    /// out, with the ones holding content kept as written, which are only moved and resized.
+    /// when none may be flipped. PowerPoint 16.114 offers neither flip while every selected
+    /// shape is locked against rotation (`noRot`, the one lock that takes flipping away), and
+    /// flips them all, the locked ones included, once one selected shape is not. Elements
+    /// holding content kept as written are only moved and resized, so they are left out.
     #[must_use]
     pub fn flip(&self, slide: &dyn Answers, flip: Flip) -> Option<Intent> {
         let keys: Vec<NodeKey> = self
             .selected
             .iter()
-            .filter(|k| {
-                slide
-                    .element(k)
-                    .is_none_or(|e| !e.locks.no_rot && !e.preserved)
-            })
+            .filter(|k| slide.element(k).is_none_or(|e| !e.preserved))
             .cloned()
             .collect();
-        (!keys.is_empty()).then_some(Intent::Flip { keys, flip })
+        let free = keys.iter().any(|k| !locks(slide, k).no_rot);
+        free.then_some(Intent::Flip { keys, flip })
     }
 
     /// Starts dragging in something the caller inserts, such as a shape or a component from a
