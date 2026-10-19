@@ -3,6 +3,7 @@
 //! drained at the canvas's cadence, the slide show, reading and presenter views, the slide
 //! sorter and the PDF export, with the slides each view draws counted.
 
+use std::io::{Cursor, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -742,15 +743,50 @@ fn a_pptx_past_the_browser_read_limits_is_refused_with_the_limit_shown() {
     assert_eq!(v.message(), None);
     assert!(v.session().is_some_and(|s| s.built().is_some()));
 
-    // An XML part stated at 20 MiB: past the browser's 16 MiB, within the default 64 MiB.
-    let big = stated(exported(), "ppt/presentation.xml", 20 << 20);
+    // An XML part stated at 12 MiB: past the browser's 8 MiB, within the default 16 MiB.
+    let big = stated(exported(), "ppt/presentation.xml", 12 << 20);
     let mut v = Viewer::default();
     v.open_pptx("big.pptx", &big, &BROWSER_READ_LIMITS, Some(app()));
     let why = shown(&v);
     assert!(why.starts_with("big.pptx: "), "{why}");
     assert!(
         why.contains(
-            "the XML part ppt/presentation.xml inflates past the XML part limit of 16777216 bytes"
+            "the XML part ppt/presentation.xml inflates past the XML part limit of 8388608 bytes"
+        ),
+        "{why}"
+    );
+}
+
+/// `package` with `count` XML parts of `size` bytes each added, mostly white space.
+fn with_xml_parts(package: Vec<u8>, count: usize, size: usize) -> Vec<u8> {
+    let mut zip = zip::ZipWriter::new_append(Cursor::new(package)).unwrap();
+    let options = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated);
+    let mut xml = br#"<?xml version="1.0" encoding="UTF-8"?><p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">"#.to_vec();
+    xml.resize(size, b' ');
+    xml.extend_from_slice(b"</p:sld>");
+    for i in 0..count {
+        zip.start_file(format!("ppt/padding/part{i}.xml"), options)
+            .unwrap();
+        zip.write_all(&xml).unwrap();
+    }
+    zip.finish().unwrap().into_inner()
+}
+
+/// A PPTX whose XML parts, each within the browser's XML part limit, pass its XML limit
+/// together is refused, and the status line names the limit and the part it stopped at.
+#[test]
+fn a_pptx_whose_xml_parts_pass_the_browsers_xml_limit_together_is_refused() {
+    // Three parts of 5 MiB: each within the browser's 8 MiB, past its 12 MiB together and
+    // within the default 32 MiB.
+    let big = with_xml_parts(exported(), 3, 5 << 20);
+    let mut v = Viewer::default();
+    v.open_pptx("xml.pptx", &big, &BROWSER_READ_LIMITS, Some(app()));
+    let why = shown(&v);
+    assert!(
+        why.contains(
+            "the XML parts of the package inflate past the XML limit of 12582912 bytes at the \
+             part ppt/padding/part2.xml"
         ),
         "{why}"
     );

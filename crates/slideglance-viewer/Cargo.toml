@@ -27,3 +27,4 @@ slideglance-l10n-build.workspace = true
 
 [dev-dependencies]
 slideglance-doc.workspace = true
+zip.workspace = true

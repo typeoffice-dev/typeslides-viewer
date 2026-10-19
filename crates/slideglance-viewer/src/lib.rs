@@ -51,20 +51,20 @@ pub use show::clock;
 pub use sorter::SORTER_WIDTH;
 
 /// What a PPTX opened in the browser may inflate. A wasm32 page addresses at most 4 GiB.
-/// A media part costs about three times its bytes while it opens: the package's bytes, the
-/// part inflated from them and the file imported from it. A package of at most 512 MiB with
-/// parts of at most 256 MiB holds about 1.5 GiB that way, and inflating one part can briefly
-/// hold twice that part while its buffer grows. An XML part costs about fifty times its bytes
-/// through import (peak resident memory of a literal import across five corpus decks of 0.2
-/// to 1.5 MB of XML), so one XML part of at most 16 MiB costs about 800 MiB, twenty-five times
-/// the largest XML part of the corpus. Together they stay within half the address space and
-/// leave the rest to the app font set, the slides drawn and the UI. A package whose XML parts
-/// together come near 512 MiB is not held by these limits, which bound XML part by part. The
-/// end record, entry and relationship limits are the defaults, which cost little memory.
+/// Opened in the viewer, XML costs about 135 times its bytes at the peak, imported and
+/// built (peak resident memory of `feature-deck.pptx`, the corpus deck with the most XML, over
+/// a deck of little XML), so 12 MiB of XML in all costs about 1.6 GiB, eight times the most
+/// XML a corpus deck holds; one XML part may hold 8 MiB of it, twelve times the largest XML part
+/// of the corpus. A media part costs about three times its bytes while it opens (the
+/// package's bytes, the part inflated from them and the file imported from it), so the rest
+/// of a package of at most 256 MiB costs about 0.75 GiB more. Together they stay near
+/// 2.3 GiB and leave the rest to the app font set, the slides drawn and the UI. The end
+/// record, entry and relationship limits are the defaults, which cost little memory.
 pub const BROWSER_READ_LIMITS: ReadLimits = ReadLimits {
     part_bytes: 256 << 20,
-    xml_part_bytes: 16 << 20,
-    total_bytes: 512 << 20,
+    xml_part_bytes: 8 << 20,
+    total_bytes: 256 << 20,
+    total_xml_bytes: 12 << 20,
     end_records: END_RECORDS,
     entries: ENTRIES,
     relationships: RELATIONSHIPS,
