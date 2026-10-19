@@ -34,6 +34,7 @@ slideglance-raster = { git = "https://github.com/SlideGlance/slideglance-builder
 slideglance-font = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "1a0491824a684bd366a43f71a5ff07735468840d" }
 slideglance-draw = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "1a0491824a684bd366a43f71a5ff07735468840d" }
 slideglance-pdf = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "1a0491824a684bd366a43f71a5ff07735468840d" }
+slideglance-pptx = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "1a0491824a684bd366a43f71a5ff07735468840d" }
 egui = "0.37"
 eframe = "0.37"
 egui_kittest = "0.37"

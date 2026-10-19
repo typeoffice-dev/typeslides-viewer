@@ -8,10 +8,14 @@ use std::time::Duration;
 
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_doc::disk_path;
-use slideglance_doc::{AssetError, Built, Changed, DocError, Files, Memo, Sources, Work};
+use slideglance_doc::{
+    AssetError, Built, Changed, DocError, Files, ImportForm, ImportOptions, Memo, Sources, Work,
+    import_pptx_with_options,
+};
 use slideglance_font::AppFonts;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_model::assets::ASSET_BUDGET;
+use slideglance_pptx::ReadLimits;
 
 use crate::SessionError;
 use crate::cache::PartChanges;
@@ -121,6 +125,31 @@ impl Session {
         let mut session = Session::from_files(files, entry, fonts);
         session.viewing = true;
         session
+    }
+
+    /// A session that only views the PPTX package `bytes`, imported in memory in the literal
+    /// form within `limits`; nothing is written.
+    ///
+    /// # Errors
+    ///
+    /// Why the package could not be imported: a package past one of `limits` names the limit
+    /// and the part.
+    pub fn view_pptx(
+        bytes: &[u8],
+        limits: &ReadLimits,
+        fonts: Option<Arc<AppFonts>>,
+    ) -> Result<Self, DocError> {
+        let options = ImportOptions {
+            form: ImportForm::Literal,
+            limits: *limits,
+            ..ImportOptions::default()
+        };
+        let imported = import_pptx_with_options(bytes, &options)?;
+        Ok(Session::view_files(
+            imported.files,
+            slideglance_doc::ENTRY,
+            fonts,
+        ))
     }
 
     #[cfg(not(target_arch = "wasm32"))]

@@ -17,6 +17,7 @@ slideglance-draw.workspace = true
 slideglance-model.workspace = true
 slideglance-render.workspace = true
 slideglance-pdf.workspace = true
+slideglance-pptx.workspace = true
 slideglance-font.workspace = true
 egui.workspace = true
 slideglance-l10n = { workspace = true, features = ["egui"] }

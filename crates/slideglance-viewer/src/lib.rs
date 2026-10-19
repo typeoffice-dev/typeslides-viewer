@@ -39,6 +39,7 @@ use slideglance_draw::Rect;
 use slideglance_font::{AppFontError, AppFonts};
 use slideglance_l10n::{Args, FALLBACK, Language, Localizer, Message, Resources, ScreenText};
 use slideglance_model::deck::Deck;
+use slideglance_pptx::{END_RECORDS, ENTRIES, RELATIONSHIPS, ReadLimits};
 use slideglance_render::UiLanguage;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_session::DRAIN_INTERVAL;
@@ -48,6 +49,26 @@ pub use l10n::{RESOURCES, keys};
 pub use pdf::PdfExportError;
 pub use show::clock;
 pub use sorter::SORTER_WIDTH;
+
+/// What a PPTX opened in the browser may inflate. A wasm32 page addresses at most 4 GiB.
+/// A media part costs about three times its bytes while it opens: the package's bytes, the
+/// part inflated from them and the file imported from it. A package of at most 512 MiB with
+/// parts of at most 256 MiB holds about 1.5 GiB that way, and inflating one part can briefly
+/// hold twice that part while its buffer grows. An XML part costs about fifty times its bytes
+/// through import (peak resident memory of a literal import across five corpus decks of 0.2
+/// to 1.5 MB of XML), so one XML part of at most 16 MiB costs about 800 MiB, twenty-five times
+/// the largest XML part of the corpus. Together they stay within half the address space and
+/// leave the rest to the app font set, the slides drawn and the UI. A package whose XML parts
+/// together come near 512 MiB is not held by these limits, which bound XML part by part. The
+/// end record, entry and relationship limits are the defaults, which cost little memory.
+pub const BROWSER_READ_LIMITS: ReadLimits = ReadLimits {
+    part_bytes: 256 << 20,
+    xml_part_bytes: 16 << 20,
+    total_bytes: 512 << 20,
+    end_records: END_RECORDS,
+    entries: ENTRIES,
+    relationships: RELATIONSHIPS,
+};
 
 /// The app font set a deck is laid out and drawn in, or why there is none. A layout refuses a
 /// set that reads none of the faces every resolver chain ends in
@@ -199,6 +220,24 @@ impl Viewer {
         self.notice = None;
         self.canvas = CanvasState::default();
         self.rebuilt();
+    }
+
+    /// Opens the PPTX package `bytes`, named `name`, read-only within `limits` in place of
+    /// what was shown ([`Session::view_pptx`]), or shows why it cannot be opened.
+    pub fn open_pptx(
+        &mut self,
+        name: &str,
+        bytes: &[u8],
+        limits: &ReadLimits,
+        fonts: Option<Arc<AppFonts>>,
+    ) {
+        match Session::view_pptx(bytes, limits, fonts) {
+            Ok(session) => self.open(session),
+            Err(e) => self.fail(Message::new(
+                keys::VIEWER_OPEN_FAILED,
+                Args::new().text("path", name).text("error", e.to_string()),
+            )),
+        }
     }
 
     /// Builds the deck again after faces the app font set was waiting for arrived

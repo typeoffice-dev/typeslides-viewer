@@ -18,7 +18,7 @@ use slideglance_doc::ENTRY;
 use slideglance_font::{AppFonts, DirectorySource, app_font_files};
 use slideglance_l10n::{Language, Localizer};
 use slideglance_session::{DRAIN_INTERVAL, Session};
-use slideglance_viewer::{View, Viewer, clock, readable_fonts, resources};
+use slideglance_viewer::{BROWSER_READ_LIMITS, View, Viewer, clock, readable_fonts, resources};
 
 fn deck_folder() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../slideglance-canvas/tests/deck")
@@ -699,4 +699,59 @@ fn switching_languages_k_times_keeps_one_bundle_a_language() {
         frame(&ctx, &mut v);
     }
     assert_eq!(v.localizer().loaded(), 2);
+}
+
+/// The test deck exported as a PPTX package.
+fn exported() -> Vec<u8> {
+    let files = slideglance_doc::read_folder(&deck_folder()).unwrap();
+    slideglance_doc::export_pptx(&files, ENTRY, Some(&app())).unwrap()
+}
+
+/// `package` with the stated size of its entry `name` (local header and central directory)
+/// set to `size`.
+fn stated(mut package: Vec<u8>, name: &str, size: u32) -> Vec<u8> {
+    let name = name.as_bytes();
+    for at in 0..package.len().saturating_sub(4) {
+        let (field, name_at) = match &package[at..at + 4] {
+            b"PK\x03\x04" => (at + 22, at + 30),
+            b"PK\x01\x02" => (at + 24, at + 46),
+            _ => continue,
+        };
+        if package.get(name_at..name_at + name.len()) == Some(name) {
+            package[field..field + 4].copy_from_slice(&size.to_le_bytes());
+        }
+    }
+    package
+}
+
+/// The English status line `v` shows.
+fn shown(v: &Viewer) -> String {
+    let why = v.message().expect("the package is refused");
+    Localizer::new(Language::English, &resources())
+        .message(why)
+        .as_str()
+        .to_owned()
+}
+
+/// A PPTX within the browser's read limits opens read-only; one with an XML part past them is
+/// refused, and the status line names the limit and the part.
+#[test]
+fn a_pptx_past_the_browser_read_limits_is_refused_with_the_limit_shown() {
+    let mut v = Viewer::default();
+    v.open_pptx("deck.pptx", &exported(), &BROWSER_READ_LIMITS, Some(app()));
+    assert_eq!(v.message(), None);
+    assert!(v.session().is_some_and(|s| s.built().is_some()));
+
+    // An XML part stated at 20 MiB: past the browser's 16 MiB, within the default 64 MiB.
+    let big = stated(exported(), "ppt/presentation.xml", 20 << 20);
+    let mut v = Viewer::default();
+    v.open_pptx("big.pptx", &big, &BROWSER_READ_LIMITS, Some(app()));
+    let why = shown(&v);
+    assert!(why.starts_with("big.pptx: "), "{why}");
+    assert!(
+        why.contains(
+            "the XML part ppt/presentation.xml inflates past the XML part limit of 16777216 bytes"
+        ),
+        "{why}"
+    );
 }
