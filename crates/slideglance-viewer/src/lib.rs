@@ -51,6 +51,9 @@ pub use show::clock;
 pub use sorter::SORTER_WIDTH;
 
 /// What a PPTX opened in the browser may inflate. A wasm32 page addresses at most 4 GiB.
+/// Parsing a package's central directory costs at most about twelve times the package's
+/// bytes (a directory tried through every end record the limit allows), so a package of at
+/// most 128 MiB costs at most about 1.5 GiB before anything of it is inflated.
 /// Opened in the viewer, XML costs about 135 times its bytes at the peak, imported and
 /// built (peak resident memory of `feature-deck.pptx`, the corpus deck with the most XML, over
 /// a deck of little XML), so 12 MiB of XML in all costs about 1.6 GiB, eight times the most
@@ -61,6 +64,7 @@ pub use sorter::SORTER_WIDTH;
 /// 2.3 GiB and leave the rest to the app font set, the slides drawn and the UI. The end
 /// record, entry and relationship limits are the defaults, which cost little memory.
 pub const BROWSER_READ_LIMITS: ReadLimits = ReadLimits {
+    input_bytes: 128 << 20,
     part_bytes: 256 << 20,
     xml_part_bytes: 8 << 20,
     total_bytes: 256 << 20,

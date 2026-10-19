@@ -791,3 +791,29 @@ fn a_pptx_whose_xml_parts_pass_the_browsers_xml_limit_together_is_refused() {
         "{why}"
     );
 }
+
+/// `package` with the media part `ppt/media/padding.bin` of `size` zero bytes added, stored.
+fn with_media(package: Vec<u8>, size: usize) -> Vec<u8> {
+    let mut zip = zip::ZipWriter::new_append(Cursor::new(package)).unwrap();
+    let stored =
+        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    zip.start_file("ppt/media/padding.bin", stored).unwrap();
+    zip.write_all(&vec![0u8; size]).unwrap();
+    zip.finish().unwrap().into_inner()
+}
+
+/// A PPTX larger than the browser's input limit is refused before it is read, and the status
+/// line names the limit.
+#[test]
+fn a_pptx_larger_than_the_browsers_input_limit_is_refused() {
+    // A media part of 129 MiB: within the browser's part and package limits, past its input
+    // limit of 128 MiB and within the default 4 GiB.
+    let big = with_media(exported(), 129 << 20);
+    let mut v = Viewer::default();
+    v.open_pptx("large.pptx", &big, &BROWSER_READ_LIMITS, Some(app()));
+    let why = shown(&v);
+    assert!(
+        why.contains("the package is larger than the input limit of 134217728 bytes"),
+        "{why}"
+    );
+}
