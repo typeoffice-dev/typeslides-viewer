@@ -38,3 +38,5 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: rustup target add wasm32-unknown-unknown
       - run: cargo check --target wasm32-unknown-unknown --workspace
+      # The web page's code is wasm32 only: the widget lint reaches it here.
+      - run: cargo clippy --target wasm32-unknown-unknown -p slideglance-viewer-web -- -D warnings

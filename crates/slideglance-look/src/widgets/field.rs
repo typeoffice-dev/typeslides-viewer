@@ -2,8 +2,9 @@
 //! border with a ring of the light accent (viewer.md 「위젯」 글자 칸).
 
 use egui::{
-    CornerRadius, FontFamily, FontId, Rect, Response, Sense, Shape, Stroke, StrokeKind, TextEdit,
-    Ui, UiBuilder, Widget, pos2, vec2,
+    Align2, CornerRadius, CursorIcon, FontFamily, FontId, Frame, Margin, Rect, Response, RichText,
+    Role, Sense, Shape, Stroke, StrokeKind, TextEdit, Ui, UiBuilder, Widget, WidgetInfo, pos2,
+    vec2,
 };
 use slideglance_l10n::ScreenText;
 
@@ -87,19 +88,19 @@ impl Widget for TextField<'_> {
         );
         let font = FontId::new(text::BODY, FontFamily::Proportional);
         let mut edit = TextEdit::singleline(self.text)
-            .frame(egui::Frame::NONE)
+            .frame(Frame::NONE)
             .font(font)
             .text_color(INK)
             .desired_width(inner.width())
-            .margin(egui::Margin::ZERO)
-            .align(egui::Align2::LEFT_CENTER);
+            .margin(Margin::ZERO)
+            .align(Align2::LEFT_CENTER);
         if let Some(hint) = &self.hint {
-            edit = edit.hint_text(egui::RichText::new(hint.as_str()).color(INK_3));
+            edit = edit.hint_text(RichText::new(hint.as_str()).color(INK_3));
         }
         let mut child = ui.new_child(UiBuilder::new().max_rect(inner));
         let response = child
             .add_enabled(self.enabled, edit)
-            .on_hover_cursor(egui::CursorIcon::Text);
+            .on_hover_cursor(CursorIcon::Text);
         let focused = response.has_focus();
         let radius = CornerRadius::same(RADIUS);
         let border = if focused { ACCENT } else { FIELD_BORDER };
@@ -123,9 +124,7 @@ impl Widget for TextField<'_> {
             );
         }
         let name = self.name.as_str().to_owned();
-        response.widget_info(move || {
-            egui::WidgetInfo::labeled(egui::Role::TextInput, true, name.clone())
-        });
+        response.widget_info(move || WidgetInfo::labeled(Role::TextInput, true, name.clone()));
         response
     }
 }

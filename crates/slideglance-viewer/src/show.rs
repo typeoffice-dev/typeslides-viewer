@@ -6,19 +6,23 @@
 //! not drawn. The presenter view's clock counts from the show's first frame by egui's input
 //! time, so no clock is read on the drawing path.
 
+use std::fmt::Display;
 use std::time::Duration;
 
-use egui::{
-    Align, CentralPanel, Color32, Frame, Key, Layout, Panel, RichText, ScrollArea, Ui, vec2,
-};
+use egui::{Align, Key, Layout, Ui, vec2};
 use slideglance_canvas::{Canvas, Zoom};
+use slideglance_l10n::{Args, Message};
+use slideglance_look::Icon;
+use slideglance_look::widgets::{
+    Button, Edge, Label, Surface, Tone, ToolbarButton, WindowLayout, rule, scrolled,
+    toolbar_separator,
+};
 use slideglance_render::notes_text;
 
-use slideglance_l10n::{Args, Message};
-
+use crate::components::{EndScreen, PresenterText};
 use crate::keys::{
     VIEWER_READING_EXIT, VIEWER_SHOW_AT_END, VIEWER_SHOW_END, VIEWER_SHOW_ENDED, VIEWER_SHOW_NEXT,
-    VIEWER_SHOW_NOTES, VIEWER_SLIDE_FAILED, VIEWER_SLIDE_POSITION,
+    VIEWER_SHOW_NOTES, VIEWER_SHOW_PREVIOUS, VIEWER_SLIDE_FAILED, VIEWER_SLIDE_POSITION,
 };
 use crate::{View, Viewer, shown_in_show};
 
@@ -222,8 +226,7 @@ impl Viewer {
 
     /// The slide show: the slide fitted to the whole screen on black; a press steps on.
     fn slide_show(&mut self, ui: &mut Ui) {
-        let black = Frame::new().fill(Color32::BLACK);
-        CentralPanel::default().frame(black).show(ui, |ui| {
+        WindowLayout::new(ui, "show").body(Surface::Show, |ui| {
             self.show_slide(ui, self.showing());
         });
         if ui.input(|i| i.pointer.primary_clicked()) {
@@ -233,18 +236,17 @@ impl Viewer {
 
     /// The reading view: the slide fitted to the window, a bar to step through the show.
     fn reading(&mut self, ui: &mut Ui) {
-        Panel::bottom("slideglance-viewer-reading").show(ui, |ui| {
-            ui.horizontal(|ui| {
-                self.step_buttons(ui);
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.button(self.l10n.text(VIEWER_READING_EXIT)).clicked() {
-                        self.end_show();
-                    }
-                });
+        let mut layout = WindowLayout::new(ui, "reading");
+        layout.status_bar(|ui| {
+            self.step_buttons(ui);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let exit = Button::secondary(&self.look, self.l10n.text(VIEWER_READING_EXIT));
+                if ui.add(exit).clicked() {
+                    self.end_show();
+                }
             });
         });
-        let dark = Frame::new().fill(Color32::from_gray(0x20));
-        CentralPanel::default().frame(dark).show(ui, |ui| {
+        layout.body(Surface::Show, |ui| {
             self.show_slide(ui, self.showing());
         });
     }
@@ -253,18 +255,6 @@ impl Viewer {
     fn presenter(&mut self, ui: &mut Ui) {
         ui.ctx().request_repaint_after(Duration::from_secs(1));
         let elapsed = self.elapsed().unwrap_or(0.0);
-        Panel::top("slideglance-viewer-presenter").show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(clock(elapsed)).monospace().strong());
-                ui.separator();
-                self.step_buttons(ui);
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.button(self.l10n.text(VIEWER_SHOW_END)).clicked() {
-                        self.end_show();
-                    }
-                });
-            });
-        });
         let width = ui.available_width() * PRESENTER_COLUMN;
         let next = self.showing().and_then(|i| {
             let deck = self.deck()?;
@@ -275,35 +265,48 @@ impl Viewer {
             None => None,
         };
         let ratio = self.slide_ratio();
-        Panel::right("slideglance-viewer-presenter-next")
-            .resizable(false)
-            .exact_size(width)
-            .show(ui, |ui| {
-                ui.label(RichText::from(self.l10n.text(VIEWER_SHOW_NEXT)).weak());
-                let size = vec2(ui.available_width(), ui.available_width() * ratio);
-                ui.allocate_ui(size, |ui| match (self.showing(), next) {
-                    (Some(_), Some(j)) => self.show_slide(ui, Some(j)),
-                    _ => self.end_screen(ui),
-                });
-                ui.separator();
-                ui.label(RichText::from(self.l10n.text(VIEWER_SHOW_NOTES)).weak());
-                ScrollArea::vertical().show(ui, |ui| {
-                    ui.label(notes.unwrap_or_default());
-                });
+        let mut layout = WindowLayout::new(ui, "presenter");
+        layout.bar(Edge::Top, Surface::Presenter, |ui| {
+            ui.add(PresenterText::Clock(clock(elapsed)));
+            toolbar_separator(ui);
+            self.step_buttons(ui);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let end = Button::secondary(&self.look, self.l10n.text(VIEWER_SHOW_END));
+                if ui.add(end).clicked() {
+                    self.end_show();
+                }
             });
-        let dark = Frame::new().fill(Color32::from_gray(0x20));
-        CentralPanel::default().frame(dark).show(ui, |ui| {
+        });
+        layout.pane(Edge::Right, width, Surface::Presenter, |ui| {
+            ui.add(PresenterText::Heading(self.l10n.text(VIEWER_SHOW_NEXT)));
+            let size = vec2(ui.available_width(), ui.available_width() * ratio);
+            ui.allocate_ui(size, |ui| match (self.showing(), next) {
+                (Some(_), Some(j)) => self.show_slide(ui, Some(j)),
+                _ => self.end_screen(ui),
+            });
+            rule(ui, Surface::Presenter);
+            ui.add(PresenterText::Heading(self.l10n.text(VIEWER_SHOW_NOTES)));
+            scrolled(ui, "presenter notes", |ui| {
+                ui.add(PresenterText::Notes(notes.unwrap_or_default()));
+            });
+        });
+        layout.body(Surface::Presenter, |ui| {
             self.show_slide(ui, self.showing());
         });
     }
 
     /// The step buttons and where the show stands.
     fn step_buttons(&mut self, ui: &mut Ui) {
-        if ui.button("<").clicked() {
+        let previous = ToolbarButton::icon_only(
+            &self.look,
+            Icon::ChevronLeft,
+            self.l10n.text(VIEWER_SHOW_PREVIOUS),
+        );
+        if ui.add(previous).clicked() {
             self.advance(false);
         }
         let n = self.slide_count();
-        ui.label(match self.showing() {
+        let position = match self.showing() {
             Some(i) => self.l10n.text_with(
                 VIEWER_SLIDE_POSITION,
                 &Args::new()
@@ -311,8 +314,18 @@ impl Viewer {
                     .number("count", n as f64),
             ),
             None => self.l10n.text(VIEWER_SHOW_AT_END),
-        });
-        if ui.button(">").clicked() {
+        };
+        let tone = match self.view {
+            View::Presenter => Tone::Dark,
+            _ => Tone::Status,
+        };
+        ui.add(Label::new(position).tone(tone));
+        let next = ToolbarButton::icon_only(
+            &self.look,
+            Icon::ChevronRight,
+            self.l10n.text(VIEWER_SHOW_NEXT),
+        );
+        if ui.add(next).clicked() {
             self.advance(true);
         }
     }
@@ -357,18 +370,12 @@ impl Viewer {
     }
 
     fn end_screen(&self, ui: &mut Ui) {
-        let rect = ui.available_rect_before_wrap();
-        ui.painter().rect_filled(rect, 0.0, Color32::BLACK);
-        ui.centered_and_justified(|ui| {
-            ui.label(
-                RichText::from(self.l10n.text(VIEWER_SHOW_ENDED)).color(Color32::from_gray(0xc0)),
-            );
-        });
+        ui.add(EndScreen::new(self.l10n.text(VIEWER_SHOW_ENDED)));
     }
 }
 
 /// What the status line says when the slide `index` could not be drawn.
-pub(crate) fn slide_failed(index: usize, error: &impl std::fmt::Display) -> Message {
+pub(crate) fn slide_failed(index: usize, error: &impl Display) -> Message {
     Message::new(
         VIEWER_SLIDE_FAILED,
         Args::new()

@@ -13,6 +13,8 @@ viewer-export-pdf = PDF로 내보내기
 ## Navigation and zoom
 viewer-slide-position = { $number } / { $count }
 viewer-slide-hidden = { $number } (숨김)
+viewer-previous-slide = 이전 슬라이드
+viewer-next-slide = 다음 슬라이드
 viewer-zoom-fit = 창에 맞춤
 viewer-zoom-percent = { $percent }%
 viewer-find = 찾기
@@ -24,6 +26,7 @@ viewer-find-none = 찾는 내용이 없습니다
 viewer-reading-exit = 끝내기
 viewer-show-end = 쇼 마침
 viewer-show-next = 다음
+viewer-show-previous = 이전
 viewer-show-notes = 메모
 viewer-show-at-end = 끝
 viewer-show-ended = 슬라이드 쇼가 끝났습니다. 클릭하면 나갑니다.

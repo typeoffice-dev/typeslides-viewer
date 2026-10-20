@@ -6,11 +6,16 @@
 //! the system's languages the viewer supports. The window draws in the look the viewer and the
 //! editor share (`slideglance-look`), its UI fonts from the same app font set the slides use.
 
+#[cfg(not(target_arch = "wasm32"))]
+use eframe::egui::ViewportBuilder;
+#[cfg(not(target_arch = "wasm32"))]
+use eframe::{NativeOptions, Result as RunResult};
+
 #[cfg(target_arch = "wasm32")]
 fn main() {}
 
 #[cfg(not(target_arch = "wasm32"))]
-fn main() -> eframe::Result {
+fn main() -> RunResult {
     let (viewer, pdf, fonts) = desktop::viewer(
         std::env::args_os().nth(1),
         std::env::var_os("SLIDEGLANCE_FONTS"),
@@ -18,11 +23,11 @@ fn main() -> eframe::Result {
     let title = viewer
         .localizer()
         .text(slideglance_viewer::keys::VIEWER_WINDOW_TITLE);
-    let options = eframe::NativeOptions {
-        viewport: eframe::egui::ViewportBuilder::default()
+    let options = NativeOptions {
+        viewport: ViewportBuilder::default()
             .with_title(title.as_str())
             .with_inner_size([1280.0, 800.0]),
-        ..eframe::NativeOptions::default()
+        ..NativeOptions::default()
     };
     eframe::run_native(
         "slideglance-viewer",
@@ -44,10 +49,10 @@ mod desktop {
     use std::path::PathBuf;
     use std::sync::Arc;
 
-    use eframe::egui;
+    use eframe::egui::{Context, Ui};
+    use eframe::{App, Frame};
     use slideglance_font::{AppFonts, DirectorySource};
     use slideglance_l10n::{Args, Message, choose};
-    use slideglance_look::Look;
     use slideglance_session::Session;
     use slideglance_viewer::keys::{
         VIEWER_OPEN_FAILED, VIEWER_PDF_FAILED, VIEWER_PDF_NO_FOLDER, VIEWER_PDF_SAVED,
@@ -56,50 +61,44 @@ mod desktop {
     use slideglance_viewer::{Viewer, readable_fonts};
 
     /// The window: the viewer, drained of the writer's changes before each frame, where its
-    /// PDF export is written, and the look it draws in with the app font set its UI fonts
-    /// come from.
+    /// PDF export is written, and the app font set its UI fonts come from.
     pub struct Window {
         viewer: Viewer,
         pdf: Option<PathBuf>,
-        look: Look,
         fonts: Option<Arc<AppFonts>>,
     }
 
     impl Window {
-        /// The window over `viewer`, its look applied to `ctx` once: the style, and the UI
-        /// fonts of `fonts` in the viewer's UI language.
+        /// The window over `viewer`, the viewer's look applied to `ctx` once: the style, and
+        /// the UI fonts of `fonts` in the viewer's UI language.
         pub fn new(
-            ctx: &egui::Context,
-            viewer: Viewer,
+            ctx: &Context,
+            mut viewer: Viewer,
             pdf: Option<PathBuf>,
             fonts: Option<Arc<AppFonts>>,
         ) -> Self {
-            let mut look = Look::new();
             if let Some(app) = &fonts {
-                look.set_fonts(ctx, app, viewer.language());
+                let language = viewer.language();
+                viewer.look_mut().set_fonts(ctx, app, language);
             }
-            look.apply(ctx);
-            Window {
-                viewer,
-                pdf,
-                look,
-                fonts,
-            }
+            viewer.look().apply(ctx);
+            Window { viewer, pdf, fonts }
         }
     }
 
-    impl eframe::App for Window {
-        fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    impl App for Window {
+        fn logic(&mut self, ctx: &Context, _frame: &mut Frame) {
             self.viewer.logic(ctx);
             // The UI fonts follow the UI language: made again only when it changed.
+            let language = self.viewer.language();
             if let Some(app) = &self.fonts
-                && self.look.fonts().map(|(l, _)| l) != Some(self.viewer.language())
+                && self.viewer.look().fonts().map(|(l, _)| l) != Some(language)
             {
-                self.look.set_fonts(ctx, app, self.viewer.language());
+                self.viewer.look_mut().set_fonts(ctx, app, language);
             }
         }
 
-        fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        fn ui(&mut self, ui: &mut Ui, _frame: &mut Frame) {
             self.viewer.show(ui);
             let Some(exported) = self.viewer.take_pdf() else {
                 return;

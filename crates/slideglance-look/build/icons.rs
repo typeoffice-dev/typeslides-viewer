@@ -11,6 +11,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
 /// The design sizes the set may hold, in px of the icon's grid.
@@ -64,7 +65,7 @@ pub struct IconSet {
 ///
 /// Every [`IconProblem`] the folder has.
 pub fn read(dir: &Path) -> Result<Vec<IconSet>, Vec<IconProblem>> {
-    let unreadable = |path: &Path, e: std::io::Error| IconProblem::Unreadable {
+    let unreadable = |path: &Path, e: io::Error| IconProblem::Unreadable {
         path: path.to_path_buf(),
         error: e.to_string(),
     };
