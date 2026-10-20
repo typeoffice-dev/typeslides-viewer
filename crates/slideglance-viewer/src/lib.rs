@@ -26,6 +26,7 @@
 
 pub mod app_data;
 mod bar;
+mod components;
 mod normal;
 #[cfg(not(target_arch = "wasm32"))]
 mod opening;
@@ -43,12 +44,14 @@ use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Instant;
 
-use egui::{Ui, ViewportCommand};
+use egui::{Context, Ui, ViewportCommand};
 use slideglance_canvas::{CanvasState, DeckFonts, Zoom};
 use slideglance_draw::Rect;
 use slideglance_font::{AppFontError, AppFonts};
 use slideglance_l10n::{Args, FALLBACK, Language, Localizer, Message, Resources, ScreenText};
+use slideglance_look::Look;
 use slideglance_model::deck::Deck;
+use slideglance_pdf::PdfOutput;
 use slideglance_pptx::{
     END_RECORDS, ENTRIES, INPUT_BYTES, PackageOrigin, RELATIONSHIPS, ReadLimits,
 };
@@ -153,10 +156,15 @@ pub fn readable_fonts(set: Result<AppFonts, AppFontError>) -> Result<Arc<AppFont
     Ok(Arc::new(set))
 }
 
-/// The screen text the viewer shows: `slideglance-l10n`'s (units) and its own.
+/// The screen text the viewer shows: `slideglance-l10n`'s (units), `slideglance-look`'s (the
+/// start page, the recent list and the widgets) and its own.
 #[must_use]
-pub fn resources() -> [&'static Resources; 2] {
-    [&slideglance_l10n::RESOURCES, &RESOURCES]
+pub fn resources() -> [&'static Resources; 3] {
+    [
+        &slideglance_l10n::RESOURCES,
+        &slideglance_look::RESOURCES,
+        &RESOURCES,
+    ]
 }
 
 /// How wide the slide list draws a slide, in screen points.
@@ -226,13 +234,15 @@ pub struct Viewer {
     show: Option<show::Show>,
     /// The sorter's columns in its last frame, which its up and down keys step by.
     sorter_columns: usize,
-    pdf: Option<Result<slideglance_pdf::PdfOutput, PdfExportError>>,
+    pdf: Option<Result<PdfOutput, PdfExportError>>,
     /// Why the deck could not be opened, watched or drawn.
     message: Option<Message>,
     /// What the app reports of something done: where an export went.
     notice: Option<Message>,
     /// The UI language and its parsed text.
     l10n: Localizer,
+    /// The look the viewer draws in: its style, UI fonts and icons, made once.
+    look: Look,
     /// Whether the viewer asked for the whole screen.
     fullscreen: bool,
     /// Where the documents the apps keep are read and written.
@@ -263,6 +273,7 @@ impl Default for Viewer {
             message: None,
             notice: None,
             l10n: Localizer::new(FALLBACK, &resources()),
+            look: Look::new(),
             fullscreen: false,
             app_data: None,
             data_notices: app_data::DataNotices::default(),
@@ -364,6 +375,19 @@ impl Viewer {
         &self.l10n
     }
 
+    /// The look the viewer draws in, which the app applies to its context once
+    /// ([`Look::apply`]).
+    #[must_use]
+    pub fn look(&self) -> &Look {
+        &self.look
+    }
+
+    /// The look, to give it the UI fonts ([`Look::set_fonts`]) when the app font set is read
+    /// and when the UI language changes.
+    pub fn look_mut(&mut self) -> &mut Look {
+        &mut self.look
+    }
+
     /// The text of `message` in the UI language.
     #[must_use]
     pub fn text(&self, message: &Message) -> ScreenText {
@@ -425,13 +449,13 @@ impl Viewer {
     /// changed: drains the watch when [`DRAIN_INTERVAL`] has passed since the last drain, and
     /// asks `ctx` for a frame when the next one is due.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn logic(&mut self, ctx: &egui::Context) {
+    pub fn logic(&mut self, ctx: &Context) {
         self.logic_at(ctx, Instant::now());
     }
 
     /// [`Viewer::logic`] at the time `now`.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn logic_at(&mut self, ctx: &egui::Context, now: Instant) {
+    pub fn logic_at(&mut self, ctx: &Context, now: Instant) {
         self.take_dropped(ctx);
         let Some(session) = &mut self.session else {
             return;
@@ -460,7 +484,7 @@ impl Viewer {
 
     /// A deck in memory changes only when another is opened.
     #[cfg(target_arch = "wasm32")]
-    pub fn logic(&mut self, _ctx: &egui::Context) {}
+    pub fn logic(&mut self, _ctx: &Context) {}
 
     /// After a build: drops the slides it redrew from the canvas, makes the deck's faces
     /// again, drops the hits, which may stand elsewhere now, and keeps a show on a slide the

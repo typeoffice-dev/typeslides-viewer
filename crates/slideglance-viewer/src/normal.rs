@@ -3,24 +3,33 @@
 
 use std::fmt::Write as _;
 
-use egui::{
-    CentralPanel, Color32, Key, Panel, RichText, ScrollArea, Sense, StrokeKind, TextEdit, Ui, pos2,
-    vec2,
-};
+use egui::{Key, Ui, vec2};
 use slideglance_canvas::Canvas;
-
 use slideglance_l10n::Args;
+use slideglance_look::Icon;
+use slideglance_look::widgets::{
+    Edge, Label, ListSection, Notice, SectionedList, StatusSegment, StatusState, Surface,
+    TextField, Tone, ToolbarButton, WindowLayout, toolbar_separator,
+};
 
+use crate::components::{NUMBER_COLUMN, SlideTile};
 use crate::keys::{
     VIEWER_EXPORT_PDF, VIEWER_FIND, VIEWER_FIND_COUNT, VIEWER_FIND_HIT, VIEWER_FIND_NONE,
-    VIEWER_NO_DECK, VIEWER_NO_SLIDES, VIEWER_NOT_BUILT, VIEWER_SLIDE_POSITION, VIEWER_VIEW_NORMAL,
-    VIEWER_VIEW_PRESENTER, VIEWER_VIEW_READING, VIEWER_VIEW_SHOW, VIEWER_VIEW_SORTER,
+    VIEWER_NEXT_SLIDE, VIEWER_NO_DECK, VIEWER_NO_SLIDES, VIEWER_NOT_BUILT, VIEWER_PREVIOUS_SLIDE,
+    VIEWER_SLIDE_POSITION, VIEWER_VIEW_NORMAL, VIEWER_VIEW_PRESENTER, VIEWER_VIEW_READING,
+    VIEWER_VIEW_SHOW, VIEWER_VIEW_SORTER,
 };
 use crate::show::slide_failed;
 use crate::{Hit, THUMBNAIL_WIDTH, View, Viewer, ZOOMS, shown_in_show};
 
-/// How the slide list and the sorter mark a slide the deck hides from the show.
-pub(crate) const HIDDEN_VEIL: Color32 = Color32::from_rgba_premultiplied(0x80, 0x80, 0x80, 0x80);
+/// The find field's width (viewer.md 「창 구성」 도구 막대: 찾기 칸 너비 240).
+const FIND_WIDTH: f32 = 240.0;
+
+/// The space between two previews of the slide list.
+const LIST_GAP: f32 = 20.0;
+
+/// The space the slide list keeps right of its previews.
+const LIST_MARGIN: f32 = 24.0;
 
 impl Viewer {
     /// Finds `query` on every slide and shows the first hit at or after the slide shown.
@@ -109,21 +118,21 @@ impl Viewer {
     /// The normal view.
     pub(crate) fn normal(&mut self, ui: &mut Ui) {
         self.normal_keys(ui);
-        self.top_bar(ui);
-        Panel::left("slideglance-viewer-slides")
-            .resizable(false)
-            .exact_size(THUMBNAIL_WIDTH + 24.0)
-            .show(ui, |ui| self.slide_list(ui));
-        CentralPanel::default().show(ui, |ui| self.slide_view(ui));
+        let mut layout = WindowLayout::new(ui, "normal");
+        self.top_bar(&mut layout);
+        layout.pane(
+            Edge::Left,
+            THUMBNAIL_WIDTH + NUMBER_COLUMN + LIST_MARGIN,
+            Surface::Panel,
+            |ui| self.slide_list(ui),
+        );
+        layout.body(Surface::Workspace, |ui| self.slide_view(ui));
     }
 
-    /// The bar and the status line the normal view and the sorter share.
-    pub(crate) fn top_bar(&mut self, ui: &mut Ui) {
-        Panel::top("slideglance-viewer-bar").show(ui, |ui| self.toolbar(ui));
-        if let Some(text) = self.status() {
-            Panel::bottom("slideglance-viewer-status")
-                .show(ui, |ui| ui.label(RichText::from(text).small()));
-        }
+    /// The toolbar and the status bar the normal view and the sorter share.
+    pub(crate) fn top_bar(&mut self, layout: &mut WindowLayout<'_>) {
+        layout.toolbar(|ui| self.toolbar(ui));
+        layout.status_bar(|ui| self.status_segments(ui));
     }
 
     fn normal_keys(&mut self, ui: &Ui) {
@@ -151,80 +160,104 @@ impl Viewer {
     }
 
     fn toolbar(&mut self, ui: &mut Ui) {
-        ui.horizontal(|ui| {
-            let count = self.slide_count();
-            if ui.button("<").clicked() {
-                self.go_to(self.slide.saturating_sub(1));
+        let count = self.slide_count();
+        let look = &self.look;
+        let previous = ToolbarButton::icon_only(
+            look,
+            Icon::ChevronLeft,
+            self.l10n.text(VIEWER_PREVIOUS_SLIDE),
+        );
+        if ui.add(previous.enabled(count > 0)).clicked() {
+            self.go_to(self.slide.saturating_sub(1));
+        }
+        let look = &self.look;
+        let next =
+            ToolbarButton::icon_only(look, Icon::ChevronRight, self.l10n.text(VIEWER_NEXT_SLIDE));
+        if ui.add(next.enabled(count > 0)).clicked() {
+            self.go_to(self.slide + 1);
+        }
+        toolbar_separator(ui);
+        for (name, icon, view) in [
+            (VIEWER_VIEW_NORMAL, Icon::SlideText, View::Normal),
+            (VIEWER_VIEW_SORTER, Icon::SlideGrid, View::Sorter),
+        ] {
+            let button = ToolbarButton::new(&self.look, icon, self.l10n.text(name))
+                .on(self.view == view)
+                .enabled(count > 0);
+            if ui.add(button).clicked() {
+                self.set_view(view);
             }
-            let shown = match count {
-                0 => 0.0,
-                _ => self.slide as f64 + 1.0,
-            };
-            ui.label(
-                self.l10n.text_with(
-                    VIEWER_SLIDE_POSITION,
-                    &Args::new()
-                        .number("number", shown)
-                        .number("count", count as f64),
-                ),
-            );
-            if ui.button(">").clicked() {
-                self.go_to(self.slide + 1);
+        }
+        for (name, icon, view) in [
+            (VIEWER_VIEW_READING, Icon::BookOpen, View::Reading),
+            (VIEWER_VIEW_SHOW, Icon::SlidePlay, View::Show),
+            (VIEWER_VIEW_PRESENTER, Icon::Presenter, View::Presenter),
+        ] {
+            let button =
+                ToolbarButton::new(&self.look, icon, self.l10n.text(name)).enabled(count > 0);
+            if ui.add(button).clicked() {
+                self.set_view(view);
             }
-            ui.separator();
-            for (name, view) in [
-                (VIEWER_VIEW_NORMAL, View::Normal),
-                (VIEWER_VIEW_SORTER, View::Sorter),
-            ] {
-                if ui
-                    .selectable_label(self.view == view, self.l10n.text(name))
-                    .clicked()
-                {
-                    self.set_view(view);
+        }
+        toolbar_separator(ui);
+        let export = ToolbarButton::new(
+            &self.look,
+            Icon::ArrowExport,
+            self.l10n.text(VIEWER_EXPORT_PDF),
+        )
+        .enabled(count > 0);
+        if ui.add(export).clicked() {
+            self.request_pdf();
+        }
+        toolbar_separator(ui);
+        self.find_field(ui);
+    }
+
+    /// The status bar: the slide's position, what the status line says, and in the normal view
+    /// the zooms offered.
+    fn status_segments(&mut self, ui: &mut Ui) {
+        let count = self.slide_count();
+        let shown = match count {
+            0 => 0.0,
+            _ => self.slide as f64 + 1.0,
+        };
+        let position = self.l10n.text_with(
+            VIEWER_SLIDE_POSITION,
+            &Args::new()
+                .number("number", shown)
+                .number("count", count as f64),
+        );
+        ui.add(StatusSegment::new(&self.look, position));
+        if let Some(text) = self.status() {
+            ui.add(StatusSegment::new(&self.look, text));
+        }
+        if self.view == View::Normal {
+            for zoom in ZOOMS {
+                let state = match self.canvas.zoom == zoom {
+                    true => StatusState::On,
+                    false => StatusState::Plain,
+                };
+                let segment = StatusSegment::new(&self.look, self.zoom_label(zoom))
+                    .clickable(true)
+                    .state(state);
+                if ui.add(segment).clicked() {
+                    self.canvas.zoom = zoom;
                 }
             }
-            for (name, view) in [
-                (VIEWER_VIEW_READING, View::Reading),
-                (VIEWER_VIEW_SHOW, View::Show),
-                (VIEWER_VIEW_PRESENTER, View::Presenter),
-            ] {
-                let button = egui::Button::new(self.l10n.text(name));
-                if ui.add_enabled(count > 0, button).clicked() {
-                    self.set_view(view);
-                }
-            }
-            if ui
-                .add_enabled(
-                    count > 0,
-                    egui::Button::new(self.l10n.text(VIEWER_EXPORT_PDF)),
-                )
-                .clicked()
-            {
-                self.request_pdf();
-            }
-            if self.view == View::Normal {
-                ui.separator();
-                for zoom in ZOOMS {
-                    let selected = self.canvas.zoom == zoom;
-                    if ui
-                        .selectable_label(selected, self.zoom_label(zoom))
-                        .clicked()
-                    {
-                        self.canvas.zoom = zoom;
-                    }
-                }
-            }
-            ui.separator();
-            self.find_field(ui);
-        });
+        }
     }
 
     fn find_field(&mut self, ui: &mut Ui) {
         let mut query = self.query.clone();
         let field = ui.add(
-            TextEdit::singleline(&mut query)
-                .hint_text(self.l10n.text(VIEWER_FIND))
-                .desired_width(180.0),
+            TextField::new(
+                &self.look,
+                &mut query,
+                self.l10n.text(VIEWER_FIND),
+                FIND_WIDTH,
+            )
+            .icon(Icon::Search)
+            .hint(self.l10n.text(VIEWER_FIND)),
         );
         let entered = field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
         if entered {
@@ -238,25 +271,24 @@ impl Viewer {
         }
         match (self.hits.len(), self.hit) {
             (0, _) if !self.query.is_empty() && entered => {
-                ui.label(self.l10n.text(VIEWER_FIND_NONE));
+                ui.add(Label::new(self.l10n.text(VIEWER_FIND_NONE)).tone(Tone::Error));
             }
             (0, _) => {}
             (n, Some(i)) => {
-                ui.label(
-                    self.l10n.text_with(
-                        VIEWER_FIND_HIT,
-                        &Args::new()
-                            .number("index", i as f64 + 1.0)
-                            .number("count", n as f64),
-                    ),
+                let hit = self.l10n.text_with(
+                    VIEWER_FIND_HIT,
+                    &Args::new()
+                        .number("index", i as f64 + 1.0)
+                        .number("count", n as f64),
                 );
-                ui.label(RichText::new(&self.hits[i].excerpt).weak());
+                ui.add(Label::new(hit).tone(Tone::Secondary));
+                ui.add(Label::written(&self.hits[i].excerpt).tone(Tone::Faint));
             }
             (n, None) => {
-                ui.label(
-                    self.l10n
-                        .text_with(VIEWER_FIND_COUNT, &Args::new().number("count", n as f64)),
-                );
+                let found = self
+                    .l10n
+                    .text_with(VIEWER_FIND_COUNT, &Args::new().number("count", n as f64));
+                ui.add(Label::new(found).tone(Tone::Secondary));
             }
         }
     }
@@ -277,36 +309,28 @@ impl Viewer {
             true => THUMBNAIL_WIDTH * (slide_height / width) as f32,
             false => THUMBNAIL_WIDTH * 0.75,
         };
+        let size = vec2(THUMBNAIL_WIDTH, height);
+        let sections = [ListSection::rows(deck.slides.len())];
+        let scale = f64::from(THUMBNAIL_WIDTH * ui.ctx().pixels_per_point()) / width.max(1.0);
+        let (canvas, l10n, chosen) = (&mut self.canvas, &self.l10n, self.slide);
         let mut picked = None;
-        ScrollArea::vertical().show_rows(ui, height + 20.0, deck.slides.len(), |ui, rows| {
-            for index in rows {
-                ui.label(self.l10n.number(index as f64 + 1.0, Some(0)));
-                let (rect, response) =
-                    ui.allocate_exact_size(vec2(THUMBNAIL_WIDTH, height), Sense::click());
-                let scale =
-                    f64::from(THUMBNAIL_WIDTH * ui.ctx().pixels_per_point()) / width.max(1.0);
-                if let Ok((texture, _)) =
-                    self.canvas
-                        .cache_mut()
-                        .picture(ui.ctx(), deck, index, &options, scale)
-                {
-                    let uv = egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
-                    ui.painter().image(texture, rect, uv, Color32::WHITE);
-                }
-                if !shown_in_show(deck, index) {
-                    ui.painter().rect_filled(rect, 0.0, HIDDEN_VEIL);
-                }
-                let stroke = match index == self.slide {
-                    true => ui.visuals().selection.stroke,
-                    false => ui.visuals().widgets.noninteractive.bg_stroke,
-                };
-                ui.painter()
-                    .rect_stroke(rect, 0.0, stroke, StrokeKind::Outside);
-                if response.clicked() {
+        SectionedList::new(&self.look, "slide list", &sections, height + LIST_GAP).show(
+            ui,
+            |ui, row| {
+                let index = row.index;
+                let picture = canvas
+                    .cache_mut()
+                    .picture(ui.ctx(), deck, index, &options, scale)
+                    .ok()
+                    .map(|(texture, _)| texture);
+                let tile = SlideTile::new(picture, size, l10n.number(index as f64 + 1.0, Some(0)))
+                    .chosen(index == chosen)
+                    .hidden(!shown_in_show(deck, index));
+                if ui.add(tile).clicked() {
                     picked = Some(index);
                 }
-            }
-        });
+            },
+        );
         if let Some(index) = picked {
             self.go_to(index);
         }
@@ -314,19 +338,18 @@ impl Viewer {
 
     fn slide_view(&mut self, ui: &mut Ui) {
         let (Some(session), Some(Ok(fonts))) = (&self.session, &self.fonts) else {
-            ui.centered_and_justified(|ui| {
-                ui.label(self.l10n.text(match &self.session {
-                    None => VIEWER_NO_DECK,
-                    Some(_) => VIEWER_NOT_BUILT,
-                }));
-            });
+            let why = match &self.session {
+                None => VIEWER_NO_DECK,
+                Some(_) => VIEWER_NOT_BUILT,
+            };
+            ui.add(Notice::new(self.l10n.text(why)));
             return;
         };
         let Some(built) = session.built() else {
             return;
         };
         if built.deck.slides.is_empty() {
-            ui.centered_and_justified(|ui| ui.label(self.l10n.text(VIEWER_NO_SLIDES)));
+            ui.add(Notice::new(self.l10n.text(VIEWER_NO_SLIDES)));
             return;
         }
         let options = fonts.options();

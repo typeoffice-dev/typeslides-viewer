@@ -1,0 +1,158 @@
+//! The primary and secondary buttons of dialogs, message bars and information pages.
+
+use egui::{
+    Color32, CornerRadius, FontFamily, Response, Role, Sense, Stroke, StrokeKind, Ui, Vec2, Widget,
+    pos2, vec2,
+};
+use slideglance_l10n::ScreenText;
+
+use super::{line, name};
+use crate::Look;
+use crate::icons::Icon;
+use crate::tokens::button::{ButtonMetrics, LARGE, RADIUS, REGULAR};
+use crate::tokens::{
+    ACCENT, DISABLED_OPACITY, FIELD_BORDER, HOVER, INK, INK_3, LINE_WIDTH, ON_ACCENT, PANEL,
+    PRESSED,
+};
+
+/// A primary button (the accent colour with white text) or a secondary one (white with a
+/// border) (viewer.md 「위젯」 주 단추 · 보조 단추), with an optional icon before its text. A
+/// disabled secondary button draws its text faint and its icon at 35 %; a disabled primary
+/// button draws all of it at 35 %.
+#[derive(Debug)]
+pub struct Button<'a> {
+    look: &'a Look,
+    text: ScreenText,
+    primary: bool,
+    icon: Option<Icon>,
+    large: bool,
+    enabled: bool,
+}
+
+impl<'a> Button<'a> {
+    /// The primary button `text`.
+    #[must_use]
+    pub fn primary(look: &'a Look, text: ScreenText) -> Self {
+        Button {
+            look,
+            text,
+            primary: true,
+            icon: None,
+            large: false,
+            enabled: true,
+        }
+    }
+
+    /// The secondary button `text`.
+    #[must_use]
+    pub fn secondary(look: &'a Look, text: ScreenText) -> Self {
+        Button {
+            primary: false,
+            ..Button::primary(look, text)
+        }
+    }
+
+    /// Draws `icon` before the text.
+    #[must_use]
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// The start page's size.
+    #[must_use]
+    pub fn large(mut self) -> Self {
+        self.large = true;
+        self
+    }
+
+    /// Whether the button can be pressed.
+    #[must_use]
+    pub fn enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
+        self
+    }
+}
+
+impl Button<'_> {
+    fn metrics(&self) -> ButtonMetrics {
+        if self.large { LARGE } else { REGULAR }
+    }
+
+    /// The size the button takes in `ui`.
+    #[must_use]
+    pub fn size(&self, ui: &Ui) -> Vec2 {
+        let m = self.metrics();
+        let galley = line(ui, &self.text, m.text, FontFamily::Proportional, INK);
+        self.size_of(&m, galley.size().x, galley.size().y)
+    }
+
+    fn size_of(&self, m: &ButtonMetrics, text_width: f32, text_height: f32) -> Vec2 {
+        let icon = self
+            .icon
+            .map_or(0.0, |_| f32::from(m.icon.points()) + m.gap);
+        vec2(
+            m.padding.0 * 2.0 + icon + text_width,
+            m.padding.1 * 2.0 + text_height,
+        )
+    }
+}
+
+impl Widget for Button<'_> {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let m = self.metrics();
+        let dim = |c: Color32| {
+            if self.enabled {
+                c
+            } else {
+                c.gamma_multiply(DISABLED_OPACITY)
+            }
+        };
+        let (fill, stroke, ink) = if self.primary {
+            (dim(ACCENT), dim(ACCENT), dim(ON_ACCENT))
+        } else {
+            (PANEL, FIELD_BORDER, if self.enabled { INK } else { INK_3 })
+        };
+        let galley = line(ui, &self.text, m.text, FontFamily::Proportional, ink);
+        let icon_side = self
+            .icon
+            .map_or(0.0, |_| f32::from(m.icon.points()) + m.gap);
+        let size = self.size_of(&m, galley.size().x, galley.size().y);
+        let sense = if self.enabled {
+            Sense::click()
+        } else {
+            Sense::hover()
+        };
+        let (rect, response) = ui.allocate_exact_size(size, sense);
+        if ui.is_rect_visible(rect) {
+            let fill = match (self.primary, self.enabled) {
+                (false, true) if response.is_pointer_button_down_on() => PRESSED,
+                (false, true) if response.hovered() => HOVER,
+                _ => fill,
+            };
+            let radius = CornerRadius::same(RADIUS);
+            ui.painter().rect(
+                rect,
+                radius,
+                fill,
+                Stroke::new(LINE_WIDTH, stroke),
+                StrokeKind::Inside,
+            );
+            let mut x = rect.left() + m.padding.0;
+            if let Some(icon) = self.icon {
+                let side = f32::from(m.icon.points());
+                let at = pos2(x, rect.center().y - side / 2.0);
+                // A disabled primary button's colour is already at 35 %.
+                let icon_enabled = self.enabled || self.primary;
+                let icon_color = if self.primary { ink } else { INK };
+                self.look
+                    .paint_icon(ui, icon, m.icon, at, icon_color, icon_enabled);
+                x += icon_side;
+            }
+            let at = pos2(x, rect.center().y - galley.size().y / 2.0);
+            ui.painter().galley(at, galley, ink);
+        }
+        name(&response, Role::Button, self.enabled, &self.text);
+        response
+    }
+}

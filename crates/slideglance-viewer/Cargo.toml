@@ -24,6 +24,7 @@ egui.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 slideglance-l10n = { workspace = true, features = ["egui"] }
+slideglance-look.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 dirs.workspace = true

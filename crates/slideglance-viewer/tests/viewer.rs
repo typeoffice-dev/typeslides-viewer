@@ -3,7 +3,8 @@
 //! drained at the canvas's cadence, the slide show, reading and presenter views, the slide
 //! sorter and the PDF export, with the slides each view draws counted.
 
-use std::io::{Cursor, Write};
+use std::fs::File;
+use std::io::{BufWriter, Cursor, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -12,7 +13,8 @@ use std::time::{Duration, Instant};
 mod common;
 
 use egui::{
-    Context, Event, FullOutput, Key, Modifiers, RawInput, Rect, ViewportCommand, pos2, vec2,
+    Context, Event, FullOutput, ImageData, Key, Modifiers, RawInput, Rect, TextureId,
+    ViewportCommand, pos2, vec2,
 };
 use slideglance_canvas::CacheWork;
 use slideglance_doc::ENTRY;
@@ -24,6 +26,8 @@ use slideglance_viewer::{
     BROWSER_READ_LIMITS, DESKTOP_READ_LIMITS, READ_LIMITS, View, Viewer, clock, readable_fonts,
     resources,
 };
+use zip::write::SimpleFileOptions;
+use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 fn deck_folder() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../slideglance-canvas/tests/deck")
@@ -480,11 +484,17 @@ fn an_empty_or_unreadable_app_font_folder_names_the_first_unread_file() {
 }
 
 /// Every text the frame lays out.
+#[allow(
+    clippy::disallowed_types,
+    reason = "reads the shapes a frame painted and paints none"
+)]
 fn texts(output: &FullOutput) -> Vec<String> {
-    fn walk(shape: &egui::Shape, out: &mut Vec<String>) {
+    use egui::Shape;
+
+    fn walk(shape: &Shape, out: &mut Vec<String>) {
         match shape {
-            egui::Shape::Text(t) => out.push(t.galley.text().to_string()),
-            egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, out)),
+            Shape::Text(t) => out.push(t.galley.text().to_string()),
+            Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, out)),
             _ => {}
         }
     }
@@ -579,13 +589,12 @@ fn uploaded(ctx: &Context, viewer: &mut Viewer) -> Vec<Vec<u8>> {
         .textures_delta
         .set
         .iter()
-        // The font atlas is egui's own texture; the slides are the others.
-        .filter(|(id, _)| **id != egui::TextureId::default())
+        // The font atlas is egui's own texture and the icons are the look's; the slides are
+        // the others.
+        .filter(|(id, _)| **id != TextureId::default() && !viewer.look().holds_texture(**id))
         .flat_map(|(_, deltas)| deltas.iter())
         .map(|delta| match &delta.image {
-            egui::ImageData::Color(image) => {
-                image.pixels.iter().flat_map(|p| p.to_array()).collect()
-            }
+            ImageData::Color(image) => image.pixels.iter().flat_map(|p| p.to_array()).collect(),
         })
         .collect();
     // No screen takes the pictures uploaded.
@@ -773,9 +782,8 @@ fn a_pptx_past_the_browser_read_limits_is_refused_with_the_limit_shown() {
 
 /// `package` with `count` XML parts of `size` bytes each added, mostly white space.
 fn with_xml_parts(package: Vec<u8>, count: usize, size: usize) -> Vec<u8> {
-    let mut zip = zip::ZipWriter::new_append(Cursor::new(package)).unwrap();
-    let options = zip::write::SimpleFileOptions::default()
-        .compression_method(zip::CompressionMethod::Deflated);
+    let mut zip = ZipWriter::new_append(Cursor::new(package)).unwrap();
+    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
     let mut xml = br#"<?xml version="1.0" encoding="UTF-8"?><p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">"#.to_vec();
     xml.resize(size, b' ');
     xml.extend_from_slice(b"</p:sld>");
@@ -808,9 +816,8 @@ fn a_pptx_whose_xml_parts_pass_the_browsers_xml_limit_together_is_refused() {
 
 /// `package` with the media part `ppt/media/padding.bin` of `size` zero bytes added, stored.
 fn with_media(package: Vec<u8>, size: usize) -> Vec<u8> {
-    let mut zip = zip::ZipWriter::new_append(Cursor::new(package)).unwrap();
-    let stored =
-        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    let mut zip = ZipWriter::new_append(Cursor::new(package)).unwrap();
+    let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
     zip.start_file("ppt/media/padding.bin", stored).unwrap();
     zip.write_all(&vec![0u8; size]).unwrap();
     zip.finish().unwrap().into_inner()
@@ -875,10 +882,9 @@ fn a_pptx_with_a_large_video_opens_on_the_desktop_from_its_file() {
 
 /// `package` with the bytes of its first PNG part replaced by `size` bytes, stored.
 fn with_picture(package: Vec<u8>, size: usize) -> (Vec<u8>, String) {
-    let mut zip = zip::ZipArchive::new(Cursor::new(package)).unwrap();
-    let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));
-    let stored =
-        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    let mut zip = ZipArchive::new(Cursor::new(package)).unwrap();
+    let mut out = ZipWriter::new(Cursor::new(Vec::new()));
+    let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
     let mut picture = None;
     for i in 0..zip.len() {
         let mut f = zip.by_index(i).unwrap();
@@ -920,11 +926,10 @@ fn a_picture_past_the_desktop_loaded_part_limit_is_refused_when_loaded() {
 /// The PPTX `package` with a stored part of `size` zero bytes added, written to `path` in
 /// pieces, so the test never holds the part.
 fn write_with_media(package: Vec<u8>, size: u64, path: &Path) {
-    let mut zip = zip::ZipArchive::new(Cursor::new(package)).unwrap();
-    let file = std::fs::File::create(path).unwrap();
-    let mut out = zip::ZipWriter::new(std::io::BufWriter::new(file));
-    let stored =
-        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    let mut zip = ZipArchive::new(Cursor::new(package)).unwrap();
+    let file = File::create(path).unwrap();
+    let mut out = ZipWriter::new(BufWriter::new(file));
+    let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
     for i in 0..zip.len() {
         let mut f = zip.by_index(i).unwrap();
         let name = f.name().unwrap().into_owned();

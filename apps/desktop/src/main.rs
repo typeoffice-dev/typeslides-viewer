@@ -6,32 +6,40 @@
 //! directory `$SLIDEGLANCE_FONTS` names; without one the slides are drawn with no words.
 //! 「Export PDF」 writes `<presentation name>.pdf` beside the folder or file, outside what the
 //! watch follows. The UI language is the first of the system's languages the viewer supports.
+//! The window draws in the look the viewer and the editor share (`slideglance-look`), its UI
+//! fonts from the same app font set the slides use.
+
+#[cfg(not(target_arch = "wasm32"))]
+use eframe::egui::ViewportBuilder;
+#[cfg(not(target_arch = "wasm32"))]
+use eframe::{NativeOptions, Result as RunResult};
 
 #[cfg(target_arch = "wasm32")]
 fn main() {}
 
 #[cfg(not(target_arch = "wasm32"))]
-fn main() -> eframe::Result {
-    let viewer = desktop::viewer(
+fn main() -> RunResult {
+    let (viewer, fonts) = desktop::viewer(
         std::env::args_os().nth(1),
         std::env::var_os("SLIDEGLANCE_FONTS"),
     );
     let title = viewer.window_title();
-    let options = eframe::NativeOptions {
-        viewport: eframe::egui::ViewportBuilder::default()
+    let options = NativeOptions {
+        viewport: ViewportBuilder::default()
             .with_title(title.as_str())
             .with_inner_size([1280.0, 800.0])
             .with_drag_and_drop(true),
-        ..eframe::NativeOptions::default()
+        ..NativeOptions::default()
     };
     eframe::run_native(
         "slideglance-viewer",
         options,
-        Box::new(|_creation| {
-            Ok(Box::new(desktop::Window {
+        Box::new(|creation| {
+            Ok(Box::new(desktop::Window::new(
+                &creation.egui_ctx,
                 viewer,
-                title: title.as_str().to_owned(),
-            }))
+                fonts,
+            )))
         }),
     )
 }
@@ -40,8 +48,10 @@ fn main() -> eframe::Result {
 mod desktop {
     use std::ffi::OsString;
     use std::path::{Path, PathBuf};
+    use std::sync::Arc;
 
-    use eframe::egui;
+    use eframe::egui::{Context, Ui, ViewportCommand};
+    use eframe::{App, Frame};
     use slideglance_font::{AppFonts, DirectorySource};
     use slideglance_l10n::{Args, Message, choose};
     use slideglance_viewer::app_data::AppData;
@@ -53,24 +63,50 @@ mod desktop {
     use slideglance_viewer::{Viewer, readable_fonts};
 
     /// The window: the viewer, drained of the writer's changes before each frame, with the
-    /// open dialog it asks for and the PDF export it hands over.
+    /// open dialog it asks for, the PDF export it hands over, the title last given to the
+    /// window and the app font set its UI fonts come from.
     pub struct Window {
-        pub viewer: Viewer,
-        /// The title last given to the window.
-        pub title: String,
+        viewer: Viewer,
+        title: String,
+        fonts: Option<Arc<AppFonts>>,
     }
 
-    impl eframe::App for Window {
-        fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    impl Window {
+        /// The window over `viewer`, the viewer's look applied to `ctx` once: the style, and
+        /// the UI fonts of `fonts` in the viewer's UI language.
+        pub fn new(ctx: &Context, mut viewer: Viewer, fonts: Option<Arc<AppFonts>>) -> Self {
+            if let Some(app) = &fonts {
+                let language = viewer.language();
+                viewer.look_mut().set_fonts(ctx, app, language);
+            }
+            viewer.look().apply(ctx);
+            let title = viewer.window_title().as_str().to_owned();
+            Window {
+                viewer,
+                title,
+                fonts,
+            }
+        }
+    }
+
+    impl App for Window {
+        fn logic(&mut self, ctx: &Context, _frame: &mut Frame) {
             self.viewer.logic(ctx);
+            // The UI fonts follow the UI language: made again only when it changed.
+            let language = self.viewer.language();
+            if let Some(app) = &self.fonts
+                && self.viewer.look().fonts().map(|(l, _)| l) != Some(language)
+            {
+                self.viewer.look_mut().set_fonts(ctx, app, language);
+            }
         }
 
-        fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        fn ui(&mut self, ui: &mut Ui, frame: &mut Frame) {
             self.viewer.show(ui);
             let title = self.viewer.window_title();
             if title.as_str() != self.title {
                 self.title = title.as_str().to_owned();
-                ui.send_viewport_cmd(egui::ViewportCommand::Title(self.title.clone()));
+                ui.send_viewport_cmd(ViewportCommand::Title(self.title.clone()));
             }
             if self.viewer.take_open_request()
                 && let Some(path) = open_dialog(&self.viewer, frame)
@@ -103,7 +139,7 @@ mod desktop {
     /// `None` when it was cancelled. macOS picks either in one dialog. The other desktops'
     /// dialogs pick a file or a folder, not both, so they pick a file: a PPTX file, or a
     /// folder's deck module, which opens its folder ([`Viewer::open_path`]).
-    fn open_dialog(viewer: &Viewer, parent: &eframe::Frame) -> Option<PathBuf> {
+    fn open_dialog(viewer: &Viewer, parent: &Frame) -> Option<PathBuf> {
         let l10n = viewer.localizer();
         let dialog = rfd::FileDialog::new()
             .set_title(l10n.text(VIEWER_OPEN_DIALOG_TITLE).as_str())
@@ -134,10 +170,14 @@ mod desktop {
         Some(path.with_file_name(file))
     }
 
-    /// The viewer with its words in the app font set under `fonts` and the recent list of
-    /// the app data folder, showing the presentation at `path`, or the start page without
-    /// one; what could not be read is shown in its status line.
-    pub fn viewer(path: Option<OsString>, fonts: Option<OsString>) -> Viewer {
+    /// The viewer with its words in the app font set under `fonts` and the app data of this
+    /// system, showing the presentation at `path`, or the start page without one, and the font
+    /// set, which the UI fonts come from too; what could not be read is shown in its status
+    /// line.
+    pub fn viewer(
+        path: Option<OsString>,
+        fonts: Option<OsString>,
+    ) -> (Viewer, Option<Arc<AppFonts>>) {
         let mut viewer = Viewer::default();
         let system = sys_locale::get_locales().collect::<Vec<_>>();
         viewer.set_language(choose(system.iter().map(String::as_str)));
@@ -147,7 +187,7 @@ mod desktop {
             Some(Err(why)) => (None, Some(why)),
             None => (None, None),
         };
-        viewer.set_app_fonts(fonts);
+        viewer.set_app_fonts(fonts.clone());
         if let Some(data) = AppData::system() {
             viewer.set_app_data(data);
         }
@@ -157,6 +197,6 @@ mod desktop {
         if let Some(message) = unread {
             viewer.fail(message);
         }
-        viewer
+        (viewer, fonts)
     }
 }
