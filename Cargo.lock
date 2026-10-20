@@ -5042,6 +5042,7 @@ version = "1.0.0-alpha.0"
 dependencies = [
  "dirs",
  "egui",
+ "egui_kittest",
  "icu_calendar",
  "icu_datetime",
  "jiff",

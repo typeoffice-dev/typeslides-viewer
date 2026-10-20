@@ -120,13 +120,22 @@ impl Viewer {
         self.normal_keys(ui);
         let mut layout = WindowLayout::new(ui, "normal");
         self.top_bar(&mut layout);
+        // With nothing open the window body is the start page (「뷰어 · 프레젠테이션 없음」).
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.session.is_none() {
+            layout.body(Surface::Panel, |ui| self.start_page(ui));
+            return;
+        }
         layout.pane(
             Edge::Left,
             THUMBNAIL_WIDTH + NUMBER_COLUMN + LIST_MARGIN,
             Surface::Panel,
             |ui| self.slide_list(ui),
         );
-        layout.body(Surface::Workspace, |ui| self.slide_view(ui));
+        layout.body(Surface::Workspace, |ui| {
+            self.slide_view(ui);
+            self.show_bar(ui);
+        });
     }
 
     /// The toolbar and the status bar the normal view and the sorter share.
@@ -182,7 +191,7 @@ impl Viewer {
             (VIEWER_VIEW_SORTER, Icon::SlideGrid, View::Sorter),
         ] {
             let button = ToolbarButton::new(&self.look, icon, self.l10n.text(name))
-                .on(self.view == view)
+                .on(self.view == view && self.session.is_some())
                 .enabled(count > 0);
             if ui.add(button).clicked() {
                 self.set_view(view);
@@ -216,6 +225,13 @@ impl Viewer {
     /// The status bar: the slide's position, what the status line says, and in the normal view
     /// the zooms offered.
     fn status_segments(&mut self, ui: &mut Ui) {
+        // The start page's status bar holds no slide position and no zoom.
+        if self.session.is_none() {
+            if let Some(text) = self.status() {
+                ui.add(StatusSegment::new(&self.look, text));
+            }
+            return;
+        }
         let count = self.slide_count();
         let shown = match count {
             0 => 0.0,
@@ -257,7 +273,8 @@ impl Viewer {
                 FIND_WIDTH,
             )
             .icon(Icon::Search)
-            .hint(self.l10n.text(VIEWER_FIND)),
+            .hint(self.l10n.text(VIEWER_FIND))
+            .enabled(self.session.is_some()),
         );
         let entered = field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
         if entered {

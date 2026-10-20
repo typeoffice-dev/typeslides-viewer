@@ -60,7 +60,7 @@ use slideglance_render::UiLanguage;
 use slideglance_session::DRAIN_INTERVAL;
 use slideglance_session::Session;
 
-pub use bar::{Bar, BarKind, BarPress};
+pub use bar::BarCommand;
 pub use l10n::{RESOURCES, keys};
 #[cfg(not(target_arch = "wasm32"))]
 pub use opening::{OpenAgain, OpenRefusal, PptxReason, RecentRow};

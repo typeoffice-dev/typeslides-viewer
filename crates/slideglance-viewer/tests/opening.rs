@@ -5,78 +5,16 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-#[path = "../../slideglance-canvas/tests/common/mod.rs"]
-mod common;
+mod support;
 
 use egui::{Context, DroppedFile, RawInput, Rect, pos2, vec2};
 use slideglance_doc::{DocError, ENTRY};
 use slideglance_l10n::{Language, Localizer};
+use slideglance_look::widgets::{BarOutcome, MessageKind};
 use slideglance_pptx::PptxError;
-use slideglance_viewer::app_data::AppData;
 use slideglance_viewer::recent::{RECENT_MAX, RECENT_SCHEMA, RECENT_SHOWN, RecentKind, RecentList};
-use slideglance_viewer::{
-    BarKind, BarPress, OpenAgain, OpenRefusal, PptxReason, Viewer, keys, resources,
-};
-
-/// A folder of its own for the test `name`, emptied first.
-fn scratch(name: &str) -> PathBuf {
-    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join("opening")
-        .join(name);
-    if dir.exists() {
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
-}
-
-fn copy_dir(from: &Path, to: &Path) {
-    std::fs::create_dir_all(to).unwrap();
-    for entry in std::fs::read_dir(from).unwrap() {
-        let entry = entry.unwrap();
-        let target = to.join(entry.file_name());
-        if entry.file_type().unwrap().is_dir() {
-            copy_dir(&entry.path(), &target);
-        } else {
-            std::fs::copy(entry.path(), &target).unwrap();
-        }
-    }
-}
-
-/// The canvas's test deck copied into `dir` as the presentation folder `name`.
-fn deck_in(dir: &Path, name: &str) -> PathBuf {
-    let deck = dir.join(name);
-    copy_dir(
-        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../slideglance-canvas/tests/deck"),
-        &deck,
-    );
-    std::fs::canonicalize(&deck).unwrap()
-}
-
-/// The canvas's test deck exported as the PPTX file `name` in `dir`.
-fn pptx_in(dir: &Path, name: &str) -> PathBuf {
-    let files = slideglance_doc::read_folder(
-        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../slideglance-canvas/tests/deck"),
-    )
-    .unwrap();
-    let bytes = slideglance_doc::export_pptx(&files, ENTRY, Some(&common::app_fonts())).unwrap();
-    let path = dir.join(name);
-    std::fs::write(&path, bytes).unwrap();
-    std::fs::canonicalize(&path).unwrap()
-}
-
-/// A viewer that opens with the app font set and keeps its recent list in `dir`.
-fn viewer_in(dir: &Path) -> Viewer {
-    let mut v = Viewer::default();
-    v.set_app_fonts(Some(common::app_fonts()));
-    v.set_app_data(app_data(dir));
-    v
-}
-
-/// The app data folder of the viewers [`viewer_in`] makes in `dir`.
-fn app_data(dir: &Path) -> AppData {
-    AppData::new(dir.join("app-data"))
-}
+use slideglance_viewer::{BarCommand, OpenAgain, OpenRefusal, PptxReason, Viewer, keys, resources};
+use support::{app_data, common, deck_in, pptx_in, scratch, slides, viewer_in};
 
 /// The recent list the app data in `dir` holds.
 fn stored(dir: &Path) -> RecentList {
@@ -86,16 +24,10 @@ fn stored(dir: &Path) -> RecentList {
 }
 
 /// The kind of the bar `v` shows and its English sentence.
-fn bar_of(v: &Viewer) -> Option<(BarKind, String)> {
+fn bar_of(v: &Viewer) -> Option<(MessageKind, String)> {
     let english = Localizer::new(Language::English, &resources());
     v.bar()
         .map(|bar| (bar.kind, english.message(&bar.message).as_str().to_owned()))
-}
-
-fn slides(v: &Viewer) -> usize {
-    v.session()
-        .and_then(|s| s.built())
-        .map_or(0, |b| b.deck.slides.len())
 }
 
 /// The English text of `refusal`'s bar.
@@ -495,6 +427,27 @@ fn an_entry_the_editor_recorded_meanwhile_is_kept() {
     assert_eq!(paths, [c, b, a]);
 }
 
+/// A presentation folder the viewer may not read is refused as unreadable, not as a folder
+/// without the deck module.
+#[cfg(unix)]
+#[test]
+fn a_folder_that_cannot_be_read_is_refused_as_unreadable() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = scratch("unreadable-folder");
+    let deck = deck_in(&dir, "quarterly");
+    let mut v = viewer_in(&dir);
+    std::fs::set_permissions(&deck, std::fs::Permissions::from_mode(0o000)).unwrap();
+    v.open_path(&deck);
+    std::fs::set_permissions(&deck, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(
+        v.open_refusal(),
+        Some(&OpenRefusal::UnreadableFolder {
+            name: "quarterly".to_owned()
+        })
+    );
+    assert!(v.session().is_none());
+}
+
 #[test]
 fn a_file_damaged_meanwhile_keeps_the_list_the_window_holds() {
     let dir = scratch("damaged-meanwhile");
@@ -547,7 +500,7 @@ fn a_recent_file_that_does_not_read_starts_an_empty_list_and_is_written_again() 
     let file = dir.join("app-data").join("recent.json");
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     let unread = Some((
-        BarKind::Info,
+        MessageKind::Info,
         "The recent list cannot be read, so it is shown empty. Opening a presentation starts \
          a new list."
             .to_owned(),
@@ -573,7 +526,7 @@ fn a_recent_file_that_does_not_read_starts_an_empty_list_and_is_written_again() 
     std::fs::write(&file, b"{ broken").unwrap();
     let mut v = viewer_in(&dir);
     assert_eq!(bar_of(&v), unread);
-    v.bar_pressed(BarPress::Close);
+    v.bar_pressed(BarOutcome::Closed);
     assert_eq!(bar_of(&v), None);
 }
 
@@ -589,7 +542,7 @@ fn a_recent_list_that_cannot_be_written_is_kept_for_the_window_and_said() {
     assert_eq!(v.open_refusal(), None);
     assert_eq!(
         bar_of(&v).map(|(kind, _)| kind),
-        Some(BarKind::Warning),
+        Some(MessageKind::Warning),
         "{:?}",
         bar_of(&v)
     );
@@ -600,10 +553,10 @@ fn a_recent_list_that_cannot_be_written_is_kept_for_the_window_and_said() {
         .map(|e| e.unwrap().file_name())
         .collect();
     assert_eq!(left, ["recent.json"]);
-    v.bar_pressed(BarPress::Close);
+    v.bar_pressed(BarOutcome::Closed);
     // The list that did not read is told after the one not saved is closed.
-    assert_eq!(bar_of(&v).map(|(kind, _)| kind), Some(BarKind::Info));
-    v.bar_pressed(BarPress::Close);
+    assert_eq!(bar_of(&v).map(|(kind, _)| kind), Some(MessageKind::Info));
+    v.bar_pressed(BarOutcome::Closed);
     assert_eq!(bar_of(&v), None);
 }
 
@@ -655,21 +608,21 @@ fn the_bar_shows_the_most_urgent_state_and_its_buttons_act() {
     let mut v = viewer_in(&dir);
     // The start page tells the list did not read.
     let bar = v.bar().expect("the unread list is told");
-    assert_eq!(bar.kind, BarKind::Info);
-    assert_eq!(bar.action, None);
+    assert_eq!(bar.kind, MessageKind::Info);
+    assert!(bar.actions.is_empty());
     assert!(bar.closable);
 
     // A refusal comes before it, with its button.
     v.open_path(&dir.join("nothing-here"));
     let bar = v.bar().unwrap();
-    assert_eq!(bar.kind, BarKind::Error);
-    assert_eq!(bar.action, Some(keys::VIEWER_OPEN_OTHER_FOLDER));
-    v.bar_pressed(BarPress::Action);
+    assert_eq!(bar.kind, MessageKind::Error);
+    assert_eq!(bar.actions[0].text, keys::VIEWER_OPEN_OTHER_FOLDER);
+    v.bar_pressed(BarOutcome::Action(BarCommand::OpenAgain));
     assert!(v.take_open_request());
     assert_eq!(v.open_refusal(), None);
     // The unread notice is back once the refusal is closed, and closes on its own button.
-    assert_eq!(v.bar().unwrap().kind, BarKind::Info);
-    v.bar_pressed(BarPress::Close);
+    assert_eq!(v.bar().unwrap().kind, MessageKind::Info);
+    v.bar_pressed(BarOutcome::Closed);
     assert_eq!(v.bar(), None);
 
     // A list that cannot be written warns over the presentation shown.
@@ -678,8 +631,8 @@ fn the_bar_shows_the_most_urgent_state_and_its_buttons_act() {
     let deck = deck_in(&dir, "quarterly");
     v.open_path(&deck);
     let bar = v.bar().unwrap();
-    assert_eq!(bar.kind, BarKind::Warning);
-    v.bar_pressed(BarPress::Close);
+    assert_eq!(bar.kind, MessageKind::Warning);
+    v.bar_pressed(BarOutcome::Closed);
     assert_eq!(v.bar(), None);
     assert!(!v.take_open_request());
 }

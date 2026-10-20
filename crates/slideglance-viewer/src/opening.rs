@@ -21,11 +21,13 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use egui::Ui;
 use icu_calendar::Date;
 use icu_datetime::input::Time;
 use slideglance_doc::{DocError, ENTRY};
 use slideglance_font::AppFonts;
 use slideglance_l10n::{Args, DateTime, Message, ScreenText};
+use slideglance_look::widgets::{RecentEntry as StartEntry, StartAction, StartPage};
 use slideglance_pptx::{PackageOrigin, PptxError};
 use slideglance_session::Session;
 
@@ -207,11 +209,15 @@ fn target(path: &Path) -> Result<Target, OpenRefusal> {
         }
     };
     if meta.is_dir() {
-        return match path.join(ENTRY).is_file() {
-            true => Ok(Target::Folder(path.to_path_buf())),
-            false => Err(OpenRefusal::NotAPresentationFolder {
-                name: presentation_name(path, RecentKind::Folder),
-            }),
+        let name = || presentation_name(path, RecentKind::Folder);
+        // A folder that cannot be read is told as such, not as a folder without the module.
+        return match std::fs::metadata(path.join(ENTRY)) {
+            Ok(entry) if entry.is_file() => Ok(Target::Folder(path.to_path_buf())),
+            Ok(_) => Err(OpenRefusal::NotAPresentationFolder { name: name() }),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                Err(OpenRefusal::NotAPresentationFolder { name: name() })
+            }
+            Err(_) => Err(OpenRefusal::UnreadableFolder { name: name() }),
         };
     }
     if pptx {
@@ -239,6 +245,9 @@ pub(crate) struct Opening {
     shown: usize,
     /// The start page's rows, until the list changes.
     rows: Option<Vec<RecentRow>>,
+    /// The rows as the start page draws them, with the localizer revision they were written
+    /// in, until the rows or the UI language change.
+    written: Option<(u64, Vec<StartEntry>)>,
     refusal: Option<OpenRefusal>,
     requested: bool,
 }
@@ -295,6 +304,42 @@ impl Viewer {
                 })
                 .collect()
         })
+    }
+
+    /// Draws the start page in `ui` (「뷰어 · 프레젠테이션 없음」) with the bar over it, and does
+    /// what its user asked: 「찾아보기…」 asks for the open dialog, a row opens its entry.
+    pub(crate) fn start_page(&mut self, ui: &mut Ui) {
+        let revision = self.l10n.revision();
+        if self
+            .opening
+            .written
+            .as_ref()
+            .is_none_or(|(at, _)| *at != revision)
+            || self.opening.rows.is_none()
+        {
+            let rows = self.recent_rows().to_vec();
+            let written = rows
+                .into_iter()
+                .map(|row| StartEntry {
+                    name: row.name,
+                    location: row.location,
+                    modified: row.modified.map(|at| self.l10n.date_time(&at)),
+                })
+                .collect();
+            self.opening.written = Some((revision, written));
+        }
+        let entries = self
+            .opening
+            .written
+            .as_ref()
+            .map_or(&[][..], |(_, entries)| entries.as_slice());
+        let action = StartPage::new(&self.look, &self.l10n, entries).show(ui);
+        self.show_bar(ui);
+        match action {
+            Some(StartAction::Browse) => self.request_open(),
+            Some(StartAction::Open(index)) => self.open_recent(index),
+            None => {}
+        }
     }
 
     /// Asks the app to show the open dialog: 「열기」, ⌘O, 「찾아보기…」 and the error bar's

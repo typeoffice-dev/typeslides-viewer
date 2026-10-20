@@ -22,7 +22,10 @@ impl Viewer {
         self.sorter_keys(ui);
         let mut layout = WindowLayout::new(ui, "sorter");
         self.top_bar(&mut layout);
-        layout.body(Surface::Workspace, |ui| self.grid(ui));
+        layout.body(Surface::Workspace, |ui| {
+            self.grid(ui);
+            self.show_bar(ui);
+        });
     }
 
     fn sorter_keys(&mut self, ui: &Ui) {

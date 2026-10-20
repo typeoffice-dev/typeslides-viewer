@@ -1,91 +1,75 @@
 //! The window's message bar: the one place that decides which bar the window shows and what
-//! its buttons do. A screen draws the bar [`Viewer::bar`] answers and hands what was pressed to
-//! [`Viewer::bar_pressed`]; it never keeps a bar of its own. One bar shows at a time, the most
+//! its buttons do. [`Viewer::bar`] answers the bar the window's state calls for, the most
 //! urgent first: an error (a refusal to open), then a warning (app data not saved), then
-//! information (app data read as its defaults, [`crate::app_data`]).
+//! information (app data read as its defaults, [`crate::app_data`]). The window draws it through
+//! the look's [`MessageHost`] each frame ([`Viewer::show_bar`]), and what was pressed goes to
+//! [`Viewer::bar_pressed`]. No screen keeps a bar of its own: the bar is made again from the
+//! state each frame, so it follows the state and the UI language.
 
-use slideglance_l10n::{Key, Message};
+use egui::Ui;
+use slideglance_look::widgets::{Bar, BarOutcome, MessageHost, MessageKind};
 
 use crate::Viewer;
 
-/// The three kinds of message bar (viewer.md 「색」 메시지 막대).
+/// What a bar's button asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BarKind {
-    Info,
-    Warning,
-    Error,
-}
-
-/// The bar the window shows: its kind, its sentence, the button beside it and whether it
-/// has a close button.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Bar {
-    pub kind: BarKind,
-    pub message: Message,
-    /// The text of the button the bar offers, if any.
-    pub action: Option<Key>,
-    pub closable: bool,
-}
-
-/// What was pressed on the bar.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BarPress {
-    /// The bar's button.
-    Action,
-    /// The close button.
-    Close,
+pub enum BarCommand {
+    /// The open dialog again: 「다른 폴더 열기…」 · 「다른 파일 열기…」.
+    OpenAgain,
 }
 
 impl Viewer {
     /// The bar the window shows now, if any.
     #[must_use]
-    pub fn bar(&self) -> Option<Bar> {
+    pub fn bar(&self) -> Option<Bar<BarCommand>> {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(refusal) = self.open_refusal() {
-            return Some(Bar {
-                kind: BarKind::Error,
-                message: refusal.message(),
-                action: Some(refusal.again().label()),
-                closable: true,
-            });
+            return Some(
+                Bar::new(MessageKind::Error, refusal.message())
+                    .action(refusal.again().label(), BarCommand::OpenAgain)
+                    .closable(),
+            );
         }
         if let Some(message) = self.data_notices.unsaved() {
-            return Some(Bar {
-                kind: BarKind::Warning,
-                message: message.clone(),
-                action: None,
-                closable: true,
-            });
+            return Some(Bar::new(MessageKind::Warning, message.clone()).closable());
         }
         if let Some(message) = self.data_notices.fallen() {
-            return Some(Bar {
-                kind: BarKind::Info,
-                message: message.clone(),
-                action: None,
-                closable: true,
-            });
+            return Some(Bar::new(MessageKind::Info, message.clone()).closable());
         }
         None
     }
 
-    /// Does what `press` on the bar [`Viewer::bar`] shows asks: the button of a refusal asks
+    /// Does what `outcome` on the bar [`Viewer::bar`] shows asks: the button of a refusal asks
     /// for the open dialog again and closes the bar; the close button closes it.
-    pub fn bar_pressed(&mut self, press: BarPress) {
+    pub fn bar_pressed(&mut self, outcome: BarOutcome<BarCommand>) {
         #[cfg(not(target_arch = "wasm32"))]
         if self.open_refusal().is_some() {
-            if press == BarPress::Action {
+            if outcome == BarOutcome::Action(BarCommand::OpenAgain) {
                 self.request_open();
             }
             self.dismiss_open_refusal();
             return;
         }
-        if press != BarPress::Close {
+        if outcome != BarOutcome::Closed {
             return;
         }
         if self.data_notices.unsaved().is_some() {
             self.data_notices.close_unsaved();
         } else {
             self.data_notices.close_fallen();
+        }
+    }
+
+    /// Draws the bar [`Viewer::bar`] answers over the top of `ui`'s area and does what was
+    /// pressed on it.
+    pub(crate) fn show_bar(&mut self, ui: &mut Ui) {
+        let Some(bar) = self.bar() else {
+            return;
+        };
+        let mut host = MessageHost::default();
+        host.post(bar);
+        if let Some(outcome) = host.show(ui, &self.look, &self.l10n) {
+            self.bar_pressed(outcome);
         }
     }
 }
