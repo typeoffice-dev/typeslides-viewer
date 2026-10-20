@@ -14,16 +14,17 @@
 //! keeps the earlier one-step export ([`Viewer::take_pdf`]).
 
 use std::fs;
-use std::io;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use egui::Context;
 use slideglance_canvas::DeckFonts;
 use slideglance_font::AppFonts;
 use slideglance_l10n::{Args, Localizer, ScreenText};
 use slideglance_model::deck::Deck;
-use slideglance_pdf::{PdfError, PdfOutput};
+use slideglance_pdf::{PdfError, PdfOutput, Undrawn, UndrawnKind};
 use slideglance_render::UiLanguage;
 use slideglance_session::Sources;
 
@@ -111,6 +112,24 @@ pub enum ExportCause {
     Interrupted,
 }
 
+/// A kind of content a saved PDF does not carry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LeftOutKind {
+    /// Text drawn as outlines only: it cannot be selected or searched in the PDF.
+    Text,
+    /// Part of an SVG picture the PDF cannot carry.
+    SvgPicture,
+}
+
+/// One kind of content left out, and the pages of the document it is left out of.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LeftOut {
+    /// What was left out.
+    pub kind: LeftOutKind,
+    /// The pages, from 1, in document order.
+    pub pages: Vec<usize>,
+}
+
 /// What stopped a slide from being drawn into the PDF.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SlideFault {
@@ -148,8 +167,9 @@ pub enum ExportStage {
         file: String,
         /// The folder's name.
         folder: String,
-        /// How many pages left something out; 0 when every page is whole.
-        pages_left_out: usize,
+        /// What the document left out, by kind and the pages it left it out of; empty when every
+        /// page is whole.
+        left_out: Vec<LeftOut>,
     },
     /// The export failed and the bar says why.
     Failed(ExportCause),
@@ -200,7 +220,7 @@ pub(crate) struct Export {
     /// The folder of the last saved PDF, where the next dialog starts.
     pub last_folder: Option<PathBuf>,
     /// Runs the export thread; how many pages left something out, or why it failed.
-    pub jobs: JobRunner<usize, ExportCause>,
+    pub jobs: JobRunner<Vec<LeftOut>, ExportCause>,
 }
 
 impl Default for Export {
@@ -235,7 +255,7 @@ pub(crate) struct Finished {
     pub path: PathBuf,
     pub file: String,
     pub folder: String,
-    pub pages_left_out: usize,
+    pub left_out: Vec<LeftOut>,
 }
 
 pub(crate) struct Failed {
@@ -397,7 +417,7 @@ impl Viewer {
             Stage::Saved(done) => ExportStage::Saved {
                 file: done.file.clone(),
                 folder: done.folder.clone(),
-                pages_left_out: done.pages_left_out,
+                left_out: done.left_out.clone(),
             },
             Stage::Failed(failed) => ExportStage::Failed(failed.cause.clone()),
         }
@@ -464,7 +484,7 @@ impl Viewer {
             return;
         };
         self.export.stage = match end {
-            JobEnd::Done(pages_left_out) => self.finished(run.form, pages_left_out),
+            JobEnd::Done(left_out) => self.finished(run.form, left_out),
             JobEnd::Failed(cause) => Stage::Failed(Failed {
                 form: run.form,
                 cause,
@@ -476,7 +496,7 @@ impl Viewer {
         };
     }
 
-    fn finished(&mut self, form: Form, pages_left_out: usize) -> Stage {
+    fn finished(&mut self, form: Form, left_out: Vec<LeftOut>) -> Stage {
         let (Some(path), Some(file)) = (form.target(), form.file_name()) else {
             return Stage::Failed(Failed {
                 form,
@@ -497,7 +517,7 @@ impl Viewer {
             path,
             file,
             folder,
-            pages_left_out,
+            left_out,
         })
     }
 
@@ -576,14 +596,14 @@ impl Viewer {
     }
 }
 
-/// The export thread's work: draws the snapshot and writes the file; the answer is how many
-/// pages left something out.
+/// The export thread's work: draws the snapshot and writes the file; the answer is what the
+/// document left out.
 fn run(
     snapshot: &PdfSnapshot,
     target: &Path,
     replace: bool,
     control: &JobControl,
-) -> Result<usize, ExportCause> {
+) -> Result<Vec<LeftOut>, ExportCause> {
     let output = snapshot
         .export_with(&mut |drawn| control.step(drawn))
         .map_err(|e| snapshot.cause_of(&e))?;
@@ -591,31 +611,99 @@ fn run(
         return Err(ExportCause::Interrupted);
     }
     write_whole(target, &output.pdf, replace)?;
-    let mut pages: Vec<usize> = output.undrawn.iter().map(|u| u.page).collect();
-    pages.dedup();
-    Ok(pages.len())
+    Ok(left_out(&output.undrawn))
 }
 
-/// Writes `bytes` to `target` whole or not at all: to a file beside it, then renamed over it,
-/// so a failure leaves no half-written PDF and no file of that name that was not there.
-fn write_whole(target: &Path, bytes: &[u8], replace: bool) -> Result<(), ExportCause> {
+/// What the document left out, by kind in the order of [`LeftOutKind`], each with its pages.
+fn left_out(undrawn: &[Undrawn]) -> Vec<LeftOut> {
+    [
+        (UndrawnKind::Text, LeftOutKind::Text),
+        (UndrawnKind::SvgPicture, LeftOutKind::SvgPicture),
+    ]
+    .into_iter()
+    .filter_map(|(drawn_kind, kind)| {
+        let mut pages: Vec<usize> = undrawn
+            .iter()
+            .filter(|u| u.kind == drawn_kind)
+            .map(|u| u.page)
+            .collect();
+        pages.sort_unstable();
+        pages.dedup();
+        (!pages.is_empty()).then_some(LeftOut { kind, pages })
+    })
+    .collect()
+}
+
+/// Gives the part files of this process their own names.
+static PARTS: AtomicUsize = AtomicUsize::new(0);
+
+/// How many names a part file is tried under before the write fails.
+const PART_ATTEMPTS: usize = 8;
+
+/// Creates the file `path` and no other: an existing file or a symlink (even a dangling one) at
+/// `path` is refused, never written through.
+fn create_new(path: &Path) -> io::Result<fs::File> {
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+}
+
+/// Creates a part file beside `target` under a name of its own.
+fn create_part(target: &Path) -> Result<(fs::File, PathBuf), ExportCause> {
     let Some(name) = target.file_name() else {
         return Err(ExportCause::WriteFailed);
     };
-    let mut part_name = std::ffi::OsString::from(".");
-    part_name.push(name);
-    part_name.push(".part");
-    let part = target.with_file_name(part_name);
-    let written = fs::write(&part, bytes).map_err(|e| cause_of_io(&e));
-    let placed = written.and_then(|()| {
-        if !replace && target.exists() {
-            return Err(ExportCause::Appeared);
+    for _ in 0..PART_ATTEMPTS {
+        let mut part_name = std::ffi::OsString::from(".");
+        part_name.push(name);
+        part_name.push(format!(
+            ".{}-{}.part",
+            std::process::id(),
+            PARTS.fetch_add(1, Ordering::Relaxed)
+        ));
+        let part = target.with_file_name(part_name);
+        match create_new(&part) {
+            Ok(file) => return Ok((file, part)),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(cause_of_io(&e)),
         }
-        fs::rename(&part, target).map_err(|e| cause_of_io(&e))
-    });
-    if placed.is_err() {
-        // The part file is ours alone; if it cannot be removed it stays a hidden file beside
-        // the target and the next export over it replaces it.
+    }
+    Err(ExportCause::WriteFailed)
+}
+
+/// Puts `part` at `target`: over what is there when `replace`, otherwise only when nothing is
+/// there. The no-clobber placement is a hard link, which the system refuses when `target`
+/// exists; a file system without hard links gets a check and a rename.
+fn place(part: &Path, target: &Path, replace: bool) -> Result<(), ExportCause> {
+    if replace {
+        return fs::rename(part, target).map_err(|e| cause_of_io(&e));
+    }
+    match fs::hard_link(part, target) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Err(ExportCause::Appeared),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Err(cause_of_io(&e)),
+        Err(_) if target.exists() => Err(ExportCause::Appeared),
+        Err(_) => fs::rename(part, target).map_err(|e| cause_of_io(&e)),
+    }
+}
+
+/// Writes `bytes` to `target` whole or not at all: to a new file of its own beside it, then
+/// placed at `target`, so a failure leaves no half-written PDF and no file of that name that
+/// was not there; and nothing already at the part's path is written through.
+fn write_whole(target: &Path, bytes: &[u8], replace: bool) -> Result<(), ExportCause> {
+    let (mut file, part) = create_part(target)?;
+    let placed = file
+        .write_all(bytes)
+        .and_then(|()| file.sync_all())
+        .map_err(|e| cause_of_io(&e))
+        .and_then(|()| {
+            drop(file);
+            place(&part, target, replace)
+        });
+    // The part file is ours alone; once placed by rename it is gone already, and a hard link
+    // leaves it as a second name.
+    if placed.is_err() || !replace {
         let _ = fs::remove_file(&part);
     }
     placed

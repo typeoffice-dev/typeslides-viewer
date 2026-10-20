@@ -29,10 +29,10 @@ viewer-pdf-progress = Exporting to PDF · { $done }/{ $total }
 
 ## The bar after it ended
 viewer-pdf-done = Saved the file “{ $file }” in the { $folder } folder.
-viewer-pdf-done-partly = Saved the file “{ $file }” in the { $folder } folder. Some content was left out of { $count ->
-        [one] 1 page
-       *[other] { $count } pages
-    }.
+viewer-pdf-done-partly = Saved the file “{ $file }” in the { $folder } folder. { $left_out }
+viewer-pdf-page = page { $number }
+viewer-pdf-left-out-text = Some text on { $pages } is drawn as outlines only, so it cannot be selected or searched in the PDF.
+viewer-pdf-left-out-svg = Part of an SVG picture on { $pages } could not be drawn.
 viewer-pdf-failure = The PDF could not be made. { $reason }
 viewer-pdf-reveal = Show in Finder
 viewer-pdf-open = Open

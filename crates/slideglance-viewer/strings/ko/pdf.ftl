@@ -23,7 +23,10 @@ viewer-pdf-progress = PDF로 내보내는 중 · { $done }/{ $total }
 
 ## The bar after it ended
 viewer-pdf-done = 「{ $file }」 파일을 { $folder } 폴더에 저장했습니다.
-viewer-pdf-done-partly = 「{ $file }」 파일을 { $folder } 폴더에 저장했습니다. { $count }쪽에서 일부 내용을 뺐습니다.
+viewer-pdf-done-partly = 「{ $file }」 파일을 { $folder } 폴더에 저장했습니다. { $left_out }
+viewer-pdf-page = { $number }쪽
+viewer-pdf-left-out-text = { $pages }의 일부 글자는 윤곽선으로만 그려 PDF에서 선택하거나 찾을 수 없습니다.
+viewer-pdf-left-out-svg = { $pages }의 SVG 그림은 일부를 그리지 못했습니다.
 viewer-pdf-failure = PDF를 만들지 못했습니다. { $reason }
 viewer-pdf-reveal = Finder에서 보기
 viewer-pdf-open = 열기

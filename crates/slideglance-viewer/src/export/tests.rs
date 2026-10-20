@@ -14,9 +14,12 @@ use egui::Context;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_l10n::Language;
 
-use slideglance_pdf::PdfError;
+use slideglance_pdf::{PdfError, Undrawn, UndrawnKind};
 
-use super::{ExportCause, ExportStage, Failed, Finished, Form, Run, SlideFault, Stage, cause_text};
+use super::{
+    ExportCause, ExportStage, Failed, Finished, Form, LeftOut, LeftOutKind, Run, SlideFault, Stage,
+    cause_text, create_new, create_part, left_out, write_whole,
+};
 use crate::{PdfExportError, Viewer};
 
 #[path = "../../../slideglance-canvas/tests/common/mod.rs"]
@@ -26,7 +29,7 @@ mod support;
 
 use support::{RecordingHost, shot, viewer_over, window};
 
-type Answers = Sender<Result<usize, ExportCause>>;
+type Answers = Sender<Result<Vec<LeftOut>, ExportCause>>;
 
 fn deck() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../slideglance-canvas/tests/deck")
@@ -49,7 +52,7 @@ fn form() -> Form {
 /// when this returns, and sets the returned flag when it sees a cancel.
 fn running(v: &mut Viewer, done: usize, total: usize) -> (Answers, Arc<AtomicBool>) {
     let cancelled = Arc::new(AtomicBool::new(false));
-    let (send, answer) = mpsc::channel::<Result<usize, ExportCause>>();
+    let (send, answer) = mpsc::channel::<Result<Vec<LeftOut>, ExportCause>>();
     let (reported, saw) = mpsc::channel::<()>();
     let seen = Arc::clone(&cancelled);
     let job = v
@@ -122,7 +125,7 @@ fn a_running_export_shows_its_progress_in_the_status_line_and_waits_for_its_answ
 fn an_answer_ends_the_run_in_the_bar_that_says_what_it_made() {
     let mut v = viewer();
     let (answers, _cancel) = running(&mut v, 2, 2);
-    answers.send(Ok(0)).unwrap();
+    answers.send(Ok(Vec::new())).unwrap();
     let mut w = window(v);
     w.run();
     assert_eq!(
@@ -130,7 +133,7 @@ fn an_answer_ends_the_run_in_the_bar_that_says_what_it_made() {
         ExportStage::Saved {
             file: "분기 보고.pdf".to_string(),
             folder: "문서".to_string(),
-            pages_left_out: 0
+            left_out: Vec::new()
         }
     );
     w.get_by_label("「분기 보고.pdf」 파일을 문서 폴더에 저장했습니다.");
@@ -148,11 +151,22 @@ fn an_answer_ends_the_run_in_the_bar_that_says_what_it_made() {
 fn pages_that_left_content_out_are_said_in_a_warning_bar() {
     let mut v = viewer();
     let (answers, _cancel) = running(&mut v, 2, 2);
-    answers.send(Ok(2)).unwrap();
+    answers
+        .send(Ok(vec![
+            LeftOut {
+                kind: LeftOutKind::Text,
+                pages: vec![3, 5],
+            },
+            LeftOut {
+                kind: LeftOutKind::SvgPicture,
+                pages: vec![4],
+            },
+        ]))
+        .unwrap();
     let mut w = window(v);
     w.run();
     w.get_by_label(
-        "「분기 보고.pdf」 파일을 문서 폴더에 저장했습니다. 2쪽에서 일부 내용을 뺐습니다.",
+        "「분기 보고.pdf」 파일을 문서 폴더에 저장했습니다. 3쪽 · 5쪽의 일부 글자는 윤곽선으로만 그려 PDF에서 선택하거나 찾을 수 없습니다. 4쪽의 SVG 그림은 일부를 그리지 못했습니다.",
     );
     shot(&mut w, "pdf-saved-partly");
 }
@@ -224,7 +238,7 @@ fn the_buttons_of_the_saved_bar_ask_the_system_and_a_refusal_is_said_in_the_stat
         path: path.clone(),
         file: "분기 보고.pdf".to_string(),
         folder: "문서".to_string(),
-        pages_left_out: 0,
+        left_out: Vec::new(),
     });
     let mut w = window(v);
     w.run();
@@ -250,7 +264,7 @@ fn the_buttons_of_the_saved_bar_ask_the_system_and_a_refusal_is_said_in_the_stat
         path,
         file: "분기 보고.pdf".to_string(),
         folder: "문서".to_string(),
-        pages_left_out: 0,
+        left_out: Vec::new(),
     });
     let mut w = window(v);
     w.run();
@@ -389,6 +403,147 @@ fn a_page_that_cannot_be_written_is_named_by_its_slide_in_the_deck_not_by_its_pa
             fault: SlideFault::Link
         },
         "with the hidden slide exported, page 2 is slide 2"
+    );
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn what_the_document_left_out_is_grouped_by_kind_with_its_pages_in_order() {
+    let undrawn = [
+        Undrawn {
+            page: 5,
+            kind: UndrawnKind::Text,
+            count: 2,
+        },
+        Undrawn {
+            page: 3,
+            kind: UndrawnKind::Text,
+            count: 1,
+        },
+        Undrawn {
+            page: 3,
+            kind: UndrawnKind::Text,
+            count: 4,
+        },
+        Undrawn {
+            page: 4,
+            kind: UndrawnKind::SvgPicture,
+            count: 1,
+        },
+    ];
+    assert_eq!(
+        left_out(&undrawn),
+        vec![
+            LeftOut {
+                kind: LeftOutKind::Text,
+                pages: vec![3, 5]
+            },
+            LeftOut {
+                kind: LeftOutKind::SvgPicture,
+                pages: vec![4]
+            },
+        ]
+    );
+    assert!(left_out(&[]).is_empty());
+}
+
+#[test]
+fn the_bar_of_a_partly_saved_pdf_reads_in_english_with_the_same_pages() {
+    let mut v = viewer();
+    v.set_language(Language::English);
+    v.export.stage = Stage::Saved(Finished {
+        path: PathBuf::from("/tmp/Docs/q.pdf"),
+        file: "q.pdf".to_string(),
+        folder: "Docs".to_string(),
+        left_out: vec![
+            LeftOut {
+                kind: LeftOutKind::Text,
+                pages: vec![3, 5],
+            },
+            LeftOut {
+                kind: LeftOutKind::SvgPicture,
+                pages: vec![4],
+            },
+        ],
+    });
+    let bar = v.export_bar().unwrap();
+    assert_eq!(
+        v.l10n.message(&bar.message).as_str(),
+        "Saved the file \u{201c}q.pdf\u{201d} in the Docs folder. Some text on page 3 \u{b7} page 5 is drawn as outlines only, so it cannot be selected or searched in the PDF. Part of an SVG picture on page 4 could not be drawn."
+    );
+}
+
+fn scratch(name: &str) -> PathBuf {
+    let root = std::env::temp_dir().join(format!("slideglance-{name}-{}", std::process::id()));
+    if root.exists() {
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+    std::fs::create_dir_all(&root).unwrap();
+    root
+}
+
+#[cfg(unix)]
+#[test]
+fn a_part_file_is_never_written_through_a_symlink_or_over_a_file_that_is_there() {
+    let root = scratch("part-symlink");
+    let victim = root.join("victim.txt");
+    std::fs::write(&victim, b"keep me").unwrap();
+    let part = root.join(".deck.pdf.part");
+    std::os::unix::fs::symlink(&victim, &part).unwrap();
+    assert!(
+        create_new(&part).is_err(),
+        "a symlink at the part path is refused"
+    );
+    std::os::unix::fs::symlink(root.join("missing"), root.join(".dangling.part")).unwrap();
+    assert!(
+        create_new(&root.join(".dangling.part")).is_err(),
+        "so is a dangling one"
+    );
+    assert!(!root.join("missing").exists());
+    std::fs::write(root.join(".there.part"), b"mine").unwrap();
+    assert!(
+        create_new(&root.join(".there.part")).is_err(),
+        "so is a file"
+    );
+    assert_eq!(std::fs::read(&victim).unwrap(), b"keep me");
+    assert_eq!(std::fs::read(root.join(".there.part")).unwrap(), b"mine");
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_part_file_has_a_name_of_its_own_and_is_gone_whatever_the_write_does() {
+    let root = scratch("part-names");
+    let target = root.join("deck.pdf");
+    let (_a, first) = create_part(&target).unwrap();
+    let (_b, second) = create_part(&target).unwrap();
+    assert_ne!(first, second, "two parts of one target do not meet");
+    std::fs::remove_file(&first).unwrap();
+    std::fs::remove_file(&second).unwrap();
+
+    write_whole(&target, b"%PDF one", false).unwrap();
+    assert_eq!(std::fs::read(&target).unwrap(), b"%PDF one");
+    assert_eq!(
+        write_whole(&target, b"%PDF two", false),
+        Err(ExportCause::Appeared),
+        "a file that is there is not replaced without the user's word"
+    );
+    assert_eq!(std::fs::read(&target).unwrap(), b"%PDF one");
+    write_whole(&target, b"%PDF three", true).unwrap();
+    assert_eq!(std::fs::read(&target).unwrap(), b"%PDF three");
+    let left: Vec<String> = std::fs::read_dir(&root)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(
+        left,
+        ["deck.pdf"],
+        "no part file is left after a success or a failure"
+    );
+
+    let missing = root.join("gone").join("deck.pdf");
+    assert_eq!(
+        write_whole(&missing, b"x", false),
+        Err(ExportCause::FolderMissing)
     );
     std::fs::remove_dir_all(&root).unwrap();
 }

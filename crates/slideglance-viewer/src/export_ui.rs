@@ -9,12 +9,13 @@ use slideglance_look::widgets::{
 };
 
 use crate::Viewer;
-use crate::export::{Form, Stage, cause_text};
+use crate::export::{Form, LeftOut, LeftOutKind, Stage, cause_text};
 use crate::keys::{
     VIEWER_PDF_CANCEL, VIEWER_PDF_DIALOG, VIEWER_PDF_DONE, VIEWER_PDF_DONE_PARTLY,
     VIEWER_PDF_EXISTS, VIEWER_PDF_EXISTS__HINT, VIEWER_PDF_EXISTS_TITLE, VIEWER_PDF_FAILURE,
-    VIEWER_PDF_FILE_NAME, VIEWER_PDF_HIDDEN, VIEWER_PDF_HINT, VIEWER_PDF_LOCATION,
-    VIEWER_PDF_LOCATION_CHOOSE, VIEWER_PDF_LOCATION_VALUE, VIEWER_PDF_OPEN, VIEWER_PDF_REPLACE,
+    VIEWER_PDF_FILE_NAME, VIEWER_PDF_HIDDEN, VIEWER_PDF_HINT, VIEWER_PDF_LEFT_OUT_SVG,
+    VIEWER_PDF_LEFT_OUT_TEXT, VIEWER_PDF_LOCATION, VIEWER_PDF_LOCATION_CHOOSE,
+    VIEWER_PDF_LOCATION_VALUE, VIEWER_PDF_OPEN, VIEWER_PDF_PAGE, VIEWER_PDF_REPLACE,
     VIEWER_PDF_RETRY, VIEWER_PDF_REVEAL, VIEWER_PDF_RUN,
 };
 
@@ -185,15 +186,19 @@ impl Viewer {
             Stage::Saved(done) => {
                 let args = Args::new()
                     .text("file", &done.file)
-                    .text("folder", &done.folder)
-                    .number("count", done.pages_left_out as f64);
-                let (kind, key) = match done.pages_left_out {
-                    0 => (MessageKind::Info, VIEWER_PDF_DONE),
-                    _ => (MessageKind::Warning, VIEWER_PDF_DONE_PARTLY),
+                    .text("folder", &done.folder);
+                let (kind, message) = if done.left_out.is_empty() {
+                    (MessageKind::Info, Message::new(VIEWER_PDF_DONE, args))
+                } else {
+                    let left_out = self.left_out_text(&done.left_out);
+                    (
+                        MessageKind::Warning,
+                        Message::new(VIEWER_PDF_DONE_PARTLY, args.text("left_out", left_out)),
+                    )
                 };
                 Some(ExportBar {
                     kind,
-                    message: Message::new(key, args),
+                    message,
                     actions: vec![
                         (VIEWER_PDF_REVEAL, ExportBarAction::Reveal),
                         (VIEWER_PDF_OPEN, ExportBarAction::Open),
@@ -210,6 +215,35 @@ impl Viewer {
             }),
             _ => None,
         }
+    }
+
+    /// One sentence for each kind of content the document left out, naming its pages.
+    fn left_out_text(&self, left_out: &[LeftOut]) -> String {
+        let sentences: Vec<String> = left_out
+            .iter()
+            .map(|item| {
+                let pages: Vec<String> = item
+                    .pages
+                    .iter()
+                    .map(|number| {
+                        self.l10n
+                            .text_with(
+                                VIEWER_PDF_PAGE,
+                                &Args::new().number("number", *number as f64),
+                            )
+                            .to_string()
+                    })
+                    .collect();
+                let key = match item.kind {
+                    LeftOutKind::Text => VIEWER_PDF_LEFT_OUT_TEXT,
+                    LeftOutKind::SvgPicture => VIEWER_PDF_LEFT_OUT_SVG,
+                };
+                self.l10n
+                    .text_with(key, &Args::new().text("pages", pages.join(" · ")))
+                    .to_string()
+            })
+            .collect();
+        sentences.join(" ")
     }
 
     /// Draws the export's bar under the toolbar, and acts on its buttons.

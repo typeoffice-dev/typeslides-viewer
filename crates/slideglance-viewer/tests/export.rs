@@ -127,7 +127,7 @@ fn the_dialog_exports_the_shown_slides_to_a_file_named_in_the_bar_by_name_alone(
         ExportStage::Saved {
             file: "deck.pdf".to_string(),
             folder: folder_name(&out),
-            pages_left_out: 0
+            left_out: Vec::new()
         }
     );
     let saved = fs::read(out.join("deck.pdf")).unwrap();

@@ -63,7 +63,10 @@ use slideglance_session::DRAIN_INTERVAL;
 use slideglance_session::Session;
 
 #[cfg(not(target_arch = "wasm32"))]
-pub use export::{ExportCause, ExportDefaults, ExportHost, ExportStage, PdfSnapshot, SlideFault};
+pub use export::{
+    ExportCause, ExportDefaults, ExportHost, ExportStage, LeftOut, LeftOutKind, PdfSnapshot,
+    SlideFault,
+};
 use slideglance_look::Look;
 
 pub use l10n::{RESOURCES, keys};
