@@ -515,9 +515,11 @@ impl Viewer {
         self.keep_show_within();
     }
 
-    /// Draws the viewer in `ui`, in its view. The window takes the whole screen while a
-    /// slide show runs and gives it back when the show ends, however it ended.
+    /// Draws the viewer in `ui`, in its view and in its look, which the first frame applies to
+    /// the context unless the app did ([`Look::apply_once`]). The window takes the whole screen
+    /// while a slide show runs and gives it back when the show ends, however it ended.
     pub fn show(&mut self, ui: &mut Ui) {
+        self.look.apply_once(ui.ctx());
         match self.view {
             View::Normal => self.normal(ui),
             View::Sorter => self.sorter(ui),

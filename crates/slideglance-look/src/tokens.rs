@@ -160,6 +160,8 @@ pub mod text {
     pub const BODY: f32 = 12.5;
     /// The status bar (viewer.md 「치수」 창).
     pub const STATUS: f32 = 12.0;
+    /// The speaker notes pane (viewer.md 「치수」 창: 노트 13).
+    pub const NOTES: f32 = 13.0;
     /// A secondary button's and a checkbox's text (mockup `.pbtn`, `.check`).
     pub const SMALL: f32 = 12.0;
     /// A large button's text and the recent list's rows (mockup `.vw-openrow .pbtn`,
@@ -279,6 +281,12 @@ pub mod toolbar {
     pub const SEPARATOR_MARGIN: f32 = 3.0;
 }
 
+/// The window's panes (viewer.md 「창 구성」, 「치수」 창).
+pub mod window {
+    /// The slide list's width (viewer.md 「치수」 창 · 슬라이드 목록).
+    pub const SLIDE_LIST_WIDTH: f32 = 252.0;
+}
+
 /// The status bar (viewer.md 「창 구성」; mockup `.status`, `.status .seg`, `.status .vb`).
 pub mod status {
     use egui::Margin;
@@ -374,6 +382,8 @@ pub mod dialog {
 pub mod field {
     /// Its height (viewer.md).
     pub const HEIGHT: f32 = 26.0;
+    /// The toolbar's find field's width (viewer.md 「창 구성」 도구 막대: 찾기 칸 너비 240).
+    pub const FIND_WIDTH: f32 = 240.0;
     /// Its corner radius, the space at its ends and between its icon and its text.
     pub const RADIUS: u8 = 6;
     pub const PADDING: f32 = 8.0;

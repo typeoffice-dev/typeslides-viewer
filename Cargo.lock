@@ -4848,6 +4848,7 @@ dependencies = [
  "egui",
  "egui_kittest",
  "fearless_simd 0.7.0",
+ "serde_json",
  "slideglance-font",
  "slideglance-l10n",
  "slideglance-l10n-build",
