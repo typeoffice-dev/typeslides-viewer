@@ -169,7 +169,7 @@ impl FolderWatch {
     /// read them, without reading them.
     pub(crate) fn files_on_disk(&self) -> Result<BTreeSet<String>, SessionError> {
         let mut out = BTreeSet::new();
-        for kept in [DECK_CONFIG, DECK_PLAN] {
+        for kept in HIDDEN_FILES {
             if self.root.join(kept).is_file() {
                 out.insert(kept.to_string());
             }
@@ -201,9 +201,16 @@ impl FolderWatch {
 /// by the build.
 const DECK_CONFIG: &str = slideglance_doc::CONFIG;
 
-/// The plan file: the other hidden file of a deck, kept by `slideglance_doc::read_folder` and
-/// read by the queries.
+/// The plan file: a hidden file of a deck kept by `slideglance_doc::read_folder` and read by
+/// the queries.
 const DECK_PLAN: &str = slideglance_doc::PLAN;
+
+/// The glossary file: the other hidden file the queries read, kept by
+/// `slideglance_doc::read_folder`.
+const DECK_GLOSSARY: &str = slideglance_doc::GLOSSARY;
+
+/// The hidden files of a deck that `slideglance_doc::read_folder` keeps.
+const HIDDEN_FILES: [&str; 3] = [DECK_CONFIG, DECK_PLAN, DECK_GLOSSARY];
 
 /// The deck path of `path` under `root`, with `/` separators; `None` outside the deck's files.
 fn deck_path(root: &Path, path: &Path) -> Option<String> {
@@ -216,7 +223,7 @@ fn deck_path(root: &Path, path: &Path) -> Option<String> {
         parts.push(name.to_string_lossy().into_owned());
     }
     let joined = parts.join("/");
-    if joined == DECK_CONFIG || joined == DECK_PLAN {
+    if HIDDEN_FILES.contains(&joined.as_str()) {
         return Some(joined);
     }
     let outside = parts
@@ -244,6 +251,10 @@ mod tests {
         assert_eq!(
             deck_path(root, Path::new("/d/.slideglance/plan.json")).as_deref(),
             Some(DECK_PLAN)
+        );
+        assert_eq!(
+            deck_path(root, Path::new("/d/.slideglance/glossary.json")).as_deref(),
+            Some(DECK_GLOSSARY)
         );
         assert_eq!(
             deck_path(root, Path::new("/d/.slideglance/deck.d.ts")),
