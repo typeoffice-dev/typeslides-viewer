@@ -25,7 +25,7 @@ use icu_calendar::Date;
 use icu_datetime::input::Time;
 use slideglance_doc::{DocError, ENTRY};
 use slideglance_font::AppFonts;
-use slideglance_l10n::{Args, DateTime, Message};
+use slideglance_l10n::{Args, DateTime, Message, ScreenText};
 use slideglance_pptx::{PackageOrigin, PptxError};
 use slideglance_session::Session;
 
@@ -335,6 +335,19 @@ impl Viewer {
     pub fn presentation_name(&self) -> Option<String> {
         self.opened()
             .map(|(path, kind)| presentation_name(path, kind))
+    }
+
+    /// The window's title: the app's name with nothing open, else the presentation's name and
+    /// that it is read-only (viewer.md 「열기」, 「PPTX」).
+    #[must_use]
+    pub fn window_title(&self) -> ScreenText {
+        match self.presentation_name() {
+            Some(name) => self.l10n.text_with(
+                keys::VIEWER_WINDOW_TITLE_OPEN,
+                &Args::new().text("name", name),
+            ),
+            None => self.l10n.text(keys::VIEWER_WINDOW_TITLE),
+        }
     }
 
     /// Opens the presentation folder or PPTX file at `path` in place of the one shown and

@@ -112,6 +112,8 @@ fn a_presentation_folder_opens_as_a_view_session_and_is_listed_first() {
     let deck = deck_in(&dir, "quarterly");
     let mut v = viewer_in(&dir);
     assert!(v.session().is_none());
+    v.set_language(Language::English);
+    assert_eq!(v.window_title().as_str(), "SlideGlance Viewer");
 
     v.open_path(&deck);
     assert_eq!(v.open_refusal(), None);
@@ -191,6 +193,10 @@ fn a_pptx_file_opens_read_only_through_the_import_and_nothing_is_written() {
     assert_eq!(slides(&v), 3);
     assert_eq!(v.opened(), Some((file.as_path(), RecentKind::Pptx)));
     assert_eq!(v.presentation_name().as_deref(), Some("Plan 2026"));
+    v.set_language(Language::English);
+    assert_eq!(v.window_title().as_str(), "Plan 2026 · Read-only");
+    v.set_language(Language::Korean);
+    assert_eq!(v.window_title().as_str(), "Plan 2026 · 읽기 전용");
     assert_eq!(v.recent().entries()[0].kind, RecentKind::Pptx);
     // Nothing beside the file, nothing in it.
     let after: Vec<_> = std::fs::read_dir(&dir)

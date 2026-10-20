@@ -1,6 +1,7 @@
 # The viewer's screen text: its window, views, status line and the apps around it.
 
 viewer-window-title = SlideGlance 뷰어
+viewer-window-title-open = { $name } · 읽기 전용
 
 ## Views (PowerPoint's names)
 viewer-view-normal = 기본

@@ -16,9 +16,7 @@ fn main() -> eframe::Result {
         std::env::args_os().nth(1),
         std::env::var_os("SLIDEGLANCE_FONTS"),
     );
-    let title = viewer
-        .localizer()
-        .text(slideglance_viewer::keys::VIEWER_WINDOW_TITLE);
+    let title = viewer.window_title();
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_title(title.as_str())
@@ -29,7 +27,12 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "slideglance-viewer",
         options,
-        Box::new(|_creation| Ok(Box::new(desktop::Window { viewer }))),
+        Box::new(|_creation| {
+            Ok(Box::new(desktop::Window {
+                viewer,
+                title: title.as_str().to_owned(),
+            }))
+        }),
     )
 }
 
@@ -53,6 +56,8 @@ mod desktop {
     /// open dialog it asks for and the PDF export it hands over.
     pub struct Window {
         pub viewer: Viewer,
+        /// The title last given to the window.
+        pub title: String,
     }
 
     impl eframe::App for Window {
@@ -62,6 +67,11 @@ mod desktop {
 
         fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
             self.viewer.show(ui);
+            let title = self.viewer.window_title();
+            if title.as_str() != self.title {
+                self.title = title.as_str().to_owned();
+                ui.send_viewport_cmd(egui::ViewportCommand::Title(self.title.clone()));
+            }
             if self.viewer.take_open_request()
                 && let Some(path) = open_dialog(&self.viewer, frame)
             {
