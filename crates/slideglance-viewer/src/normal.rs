@@ -119,7 +119,7 @@ impl Viewer {
 
     /// The bar and the status line the normal view and the sorter share.
     pub(crate) fn top_bar(&mut self, ui: &mut Ui) {
-        Panel::top("slideglance-viewer-bar").show(ui, |ui| self.bar(ui));
+        Panel::top("slideglance-viewer-bar").show(ui, |ui| self.toolbar(ui));
         if let Some(text) = self.status() {
             Panel::bottom("slideglance-viewer-status")
                 .show(ui, |ui| ui.label(RichText::from(text).small()));
@@ -150,7 +150,7 @@ impl Viewer {
         }
     }
 
-    fn bar(&mut self, ui: &mut Ui) {
+    fn toolbar(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
             let count = self.slide_count();
             if ui.button("<").clicked() {

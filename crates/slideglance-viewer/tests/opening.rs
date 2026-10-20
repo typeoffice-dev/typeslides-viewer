@@ -12,10 +12,11 @@ use egui::{Context, DroppedFile, RawInput, Rect, pos2, vec2};
 use slideglance_doc::{DocError, ENTRY};
 use slideglance_l10n::{Language, Localizer};
 use slideglance_pptx::PptxError;
-use slideglance_viewer::recent::{
-    RECENT_MAX, RECENT_SCHEMA, RECENT_SHOWN, RecentKind, RecentList, RecentStore,
+use slideglance_viewer::app_data::AppData;
+use slideglance_viewer::recent::{RECENT_MAX, RECENT_SCHEMA, RECENT_SHOWN, RecentKind, RecentList};
+use slideglance_viewer::{
+    BarKind, BarPress, OpenAgain, OpenRefusal, PptxReason, Viewer, keys, resources,
 };
-use slideglance_viewer::{OpenAgain, OpenRefusal, PptxReason, Viewer, resources};
 
 /// A folder of its own for the test `name`, emptied first.
 fn scratch(name: &str) -> PathBuf {
@@ -68,8 +69,27 @@ fn pptx_in(dir: &Path, name: &str) -> PathBuf {
 fn viewer_in(dir: &Path) -> Viewer {
     let mut v = Viewer::default();
     v.set_app_fonts(Some(common::app_fonts()));
-    v.set_recent_store(RecentStore::new(dir.join("app-data").join("recent.json")));
+    v.set_app_data(app_data(dir));
     v
+}
+
+/// The app data folder of the viewers [`viewer_in`] makes in `dir`.
+fn app_data(dir: &Path) -> AppData {
+    AppData::new(dir.join("app-data"))
+}
+
+/// The recent list the app data in `dir` holds.
+fn stored(dir: &Path) -> RecentList {
+    let loaded = app_data(dir).load::<RecentList>();
+    assert!(loaded.fallback.is_none(), "{:?}", loaded.fallback);
+    loaded.value
+}
+
+/// The kind of the bar `v` shows and its English sentence.
+fn bar_of(v: &Viewer) -> Option<(BarKind, String)> {
+    let english = Localizer::new(Language::English, &resources());
+    v.bar()
+        .map(|bar| (bar.kind, english.message(&bar.message).as_str().to_owned()))
 }
 
 fn slides(v: &Viewer) -> usize {
@@ -110,7 +130,7 @@ fn a_presentation_folder_opens_as_a_view_session_and_is_listed_first() {
     let file = std::fs::read(dir.join("app-data").join("recent.json")).unwrap();
     let json: serde_json::Value = serde_json::from_slice(&file).unwrap();
     assert_eq!(json["schema"], RECENT_SCHEMA);
-    assert_eq!(RecentList::from_json(&file).unwrap(), *v.recent());
+    assert_eq!(stored(&dir), *v.recent());
 }
 
 #[test]
@@ -313,8 +333,7 @@ fn a_path_that_is_gone_is_refused_and_a_gone_recent_entry_leaves_the_list() {
         .collect();
     assert_eq!(paths, std::slice::from_ref(&kept));
     // The file holds what the window holds.
-    let store = RecentStore::new(dir.join("app-data").join("recent.json"));
-    assert_eq!(store.load().0, *v.recent());
+    assert_eq!(stored(&dir), *v.recent());
     assert_eq!(v.opened(), Some((kept.as_path(), RecentKind::Folder)));
 }
 
@@ -416,23 +435,27 @@ fn opening_k_times_keeps_the_list_within_its_bound() {
         assert!(v.recent_rows().len() <= RECENT_SHOWN);
     }
     assert_eq!(v.recent().entries().len(), decks.len());
-    let store = RecentStore::new(dir.join("app-data").join("recent.json"));
-    assert_eq!(store.load().0.entries().len(), decks.len());
+    assert_eq!(stored(&dir).entries().len(), decks.len());
 
-    // Entries the other app wrote past the bound are kept to it when this one writes.
-    let mut list = RecentList::default();
-    for k in 0..(2 * RECENT_MAX) {
-        list.record(slideglance_viewer::recent::RecentEntry {
-            path: dir.join(format!("elsewhere-{k}")),
-            kind: RecentKind::Folder,
-            opened: k as u64,
-        });
-    }
-    store.save(&list).unwrap();
+    // Entries another program wrote past the bound are kept to it when this one writes.
+    let entries: Vec<String> = (0..(2 * RECENT_MAX))
+        .map(|k| {
+            let path = serde_json::to_string(&dir.join(format!("elsewhere-{k}"))).unwrap();
+            format!(r#"{{"path":{path},"kind":"folder","opened":{k}}}"#)
+        })
+        .collect();
+    std::fs::write(
+        dir.join("app-data").join("recent.json"),
+        format!(r#"{{"schema":1,"entries":[{}]}}"#, entries.join(",")),
+    )
+    .unwrap();
     v.open_path(&decks[0]);
     assert_eq!(v.recent().entries().len(), RECENT_MAX);
     assert_eq!(v.recent().entries()[0].path, decks[0]);
-    assert_eq!(store.load().0.entries().len(), RECENT_MAX);
+    let file: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dir.join("app-data").join("recent.json")).unwrap())
+            .unwrap();
+    assert_eq!(file["entries"].as_array().unwrap().len(), RECENT_MAX);
     assert_eq!(v.recent_rows().len(), RECENT_SHOWN);
     v.set_recent_shown(5);
     assert_eq!(v.recent_rows().len(), 5);
@@ -448,14 +471,13 @@ fn an_entry_the_editor_recorded_meanwhile_is_kept() {
     let mut v = viewer_in(&dir);
     v.open_path(&a);
     // The editor records b in the same file while this window holds its list.
-    let store = RecentStore::new(dir.join("app-data").join("recent.json"));
-    let (mut list, _) = store.load();
+    let mut list = stored(&dir);
     list.record(slideglance_viewer::recent::RecentEntry {
         path: b.clone(),
         kind: RecentKind::Folder,
         opened: 1,
     });
-    store.save(&list).unwrap();
+    app_data(&dir).save(&list).unwrap();
     let c = deck_in(&dir, "c");
     v.open_path(&c);
     let paths: Vec<_> = v
@@ -465,6 +487,23 @@ fn an_entry_the_editor_recorded_meanwhile_is_kept() {
         .map(|e| e.path.clone())
         .collect();
     assert_eq!(paths, [c, b, a]);
+}
+
+#[test]
+fn a_file_damaged_meanwhile_keeps_the_list_the_window_holds() {
+    let dir = scratch("damaged-meanwhile");
+    let a = deck_in(&dir, "a");
+    let b = deck_in(&dir, "b");
+    let mut v = viewer_in(&dir);
+    v.open_path(&a);
+    std::fs::write(dir.join("app-data").join("recent.json"), b"{ broken").unwrap();
+    v.open_path(&b);
+    let paths: Vec<_> = stored(&dir)
+        .entries()
+        .iter()
+        .map(|e| e.path.clone())
+        .collect();
+    assert_eq!(paths, [b, a]);
 }
 
 #[test]
@@ -501,31 +540,35 @@ fn a_recent_file_that_does_not_read_starts_an_empty_list_and_is_written_again() 
     let dir = scratch("unread");
     let file = dir.join("app-data").join("recent.json");
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-    std::fs::write(&file, br#"{"schema": 99, "entries": []}"#).unwrap();
+    let unread = Some((
+        BarKind::Info,
+        "The recent list cannot be read, so it is shown empty. Opening a presentation starts \
+         a new list."
+            .to_owned(),
+    ));
     let deck = deck_in(&dir, "quarterly");
-    let mut v = viewer_in(&dir);
-    assert!(v.recent().entries().is_empty());
-    assert!(v.recent_unread().is_some());
-    // The file is left as it was until a presentation is opened.
-    assert_eq!(
-        std::fs::read(&file).unwrap(),
-        br#"{"schema": 99, "entries": []}"#
-    );
-    v.open_path(&deck);
-    assert!(v.recent_unread().is_none());
-    assert_eq!(
-        RecentList::from_json(&std::fs::read(&file).unwrap())
-            .unwrap()
-            .entries()
-            .len(),
-        1
-    );
+    // A list of a newer and of an older schema, and one that is not the list's JSON.
+    for text in [
+        &br#"{"schema": 99, "entries": []}"#[..],
+        br#"{"schema": 0, "entries": []}"#,
+        b"{ broken",
+    ] {
+        std::fs::write(&file, text).unwrap();
+        let mut v = viewer_in(&dir);
+        assert!(v.recent().entries().is_empty());
+        assert_eq!(bar_of(&v), unread);
+        // The file is left as it was until a presentation is opened.
+        assert_eq!(std::fs::read(&file).unwrap(), text);
+        v.open_path(&deck);
+        assert_eq!(bar_of(&v), None);
+        assert_eq!(stored(&dir).entries().len(), 1);
+    }
 
     std::fs::write(&file, b"{ broken").unwrap();
     let mut v = viewer_in(&dir);
-    assert!(v.recent_unread().is_some());
-    v.dismiss_recent_notice();
-    assert!(v.recent_unread().is_none());
+    assert_eq!(bar_of(&v), unread);
+    v.bar_pressed(BarPress::Close);
+    assert_eq!(bar_of(&v), None);
 }
 
 #[test]
@@ -538,7 +581,12 @@ fn a_recent_list_that_cannot_be_written_is_kept_for_the_window_and_said() {
     let mut v = viewer_in(&dir);
     v.open_path(&deck);
     assert_eq!(v.open_refusal(), None);
-    assert!(v.recent_unsaved());
+    assert_eq!(
+        bar_of(&v).map(|(kind, _)| kind),
+        Some(BarKind::Warning),
+        "{:?}",
+        bar_of(&v)
+    );
     assert_eq!(v.recent().entries().len(), 1);
     // No temporary file is left beside it.
     let left: Vec<_> = std::fs::read_dir(file.parent().unwrap())
@@ -546,8 +594,11 @@ fn a_recent_list_that_cannot_be_written_is_kept_for_the_window_and_said() {
         .map(|e| e.unwrap().file_name())
         .collect();
     assert_eq!(left, ["recent.json"]);
-    v.dismiss_recent_notice();
-    assert!(!v.recent_unsaved());
+    v.bar_pressed(BarPress::Close);
+    // The list that did not read is told after the one not saved is closed.
+    assert_eq!(bar_of(&v).map(|(kind, _)| kind), Some(BarKind::Info));
+    v.bar_pressed(BarPress::Close);
+    assert_eq!(bar_of(&v), None);
 }
 
 /// Time to first paint: from the open to the end of the first frame that draws the
@@ -585,4 +636,44 @@ fn first_paint() {
             times[4],
         );
     }
+}
+
+/// The window's one bar: a refusal first, with the button that opens the dialog again, then
+/// the recent list's notices; each closes from its close button.
+#[test]
+fn the_bar_shows_the_most_urgent_state_and_its_buttons_act() {
+    let dir = scratch("bar");
+    let file = dir.join("app-data").join("recent.json");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, b"{ broken").unwrap();
+    let mut v = viewer_in(&dir);
+    // The start page tells the list did not read.
+    let bar = v.bar().expect("the unread list is told");
+    assert_eq!(bar.kind, BarKind::Info);
+    assert_eq!(bar.action, None);
+    assert!(bar.closable);
+
+    // A refusal comes before it, with its button.
+    v.open_path(&dir.join("nothing-here"));
+    let bar = v.bar().unwrap();
+    assert_eq!(bar.kind, BarKind::Error);
+    assert_eq!(bar.action, Some(keys::VIEWER_OPEN_OTHER_FOLDER));
+    v.bar_pressed(BarPress::Action);
+    assert!(v.take_open_request());
+    assert_eq!(v.open_refusal(), None);
+    // The unread notice is back once the refusal is closed, and closes on its own button.
+    assert_eq!(v.bar().unwrap().kind, BarKind::Info);
+    v.bar_pressed(BarPress::Close);
+    assert_eq!(v.bar(), None);
+
+    // A list that cannot be written warns over the presentation shown.
+    std::fs::remove_file(&file).unwrap();
+    std::fs::create_dir_all(file.join("in-the-way")).unwrap();
+    let deck = deck_in(&dir, "quarterly");
+    v.open_path(&deck);
+    let bar = v.bar().unwrap();
+    assert_eq!(bar.kind, BarKind::Warning);
+    v.bar_pressed(BarPress::Close);
+    assert_eq!(v.bar(), None);
+    assert!(!v.take_open_request());
 }

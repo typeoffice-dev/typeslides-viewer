@@ -24,6 +24,8 @@
 //! UI language each frame ([`Viewer::set_language`]); status messages are kept as keys with
 //! their values ([`Message`]), so a language switch reaches them too.
 
+pub mod app_data;
+mod bar;
 mod normal;
 #[cfg(not(target_arch = "wasm32"))]
 mod opening;
@@ -55,6 +57,7 @@ use slideglance_render::UiLanguage;
 use slideglance_session::DRAIN_INTERVAL;
 use slideglance_session::Session;
 
+pub use bar::{Bar, BarKind, BarPress};
 pub use l10n::{RESOURCES, keys};
 #[cfg(not(target_arch = "wasm32"))]
 pub use opening::{OpenAgain, OpenRefusal, PptxReason, RecentRow};
@@ -210,7 +213,7 @@ pub struct Hit {
 /// search (released when the deck changes or another search runs), one PDF export until
 /// the app takes it ([`Viewer::take_pdf`]) and, on the desktop, the recent list
 /// ([`recent::RECENT_MAX`] entries) with the rows the start page shows and the last refusal
-/// to open.
+/// to open; one notice per app data document ([`app_data`]).
 pub struct Viewer {
     session: Option<Session>,
     fonts: Option<Result<DeckFonts, String>>,
@@ -232,6 +235,10 @@ pub struct Viewer {
     l10n: Localizer,
     /// Whether the viewer asked for the whole screen.
     fullscreen: bool,
+    /// Where the documents the apps keep are read and written.
+    app_data: Option<app_data::AppData>,
+    /// What the window tells of the app data.
+    data_notices: app_data::DataNotices,
     #[cfg(not(target_arch = "wasm32"))]
     drained: Option<Instant>,
     /// What is open, the recent list and how opening the last chosen path went.
@@ -257,6 +264,8 @@ impl Default for Viewer {
             notice: None,
             l10n: Localizer::new(FALLBACK, &resources()),
             fullscreen: false,
+            app_data: None,
+            data_notices: app_data::DataNotices::default(),
             #[cfg(not(target_arch = "wasm32"))]
             drained: None,
             #[cfg(not(target_arch = "wasm32"))]

@@ -31,8 +31,7 @@ use slideglance_session::Session;
 
 use crate::keys;
 use crate::recent::{
-    RECENT_MAX, RECENT_SHOWN, RecentEntry, RecentKind, RecentList, RecentReadError, RecentStore,
-    presentation_name,
+    RECENT_MAX, RECENT_SHOWN, RecentEntry, RecentKind, RecentList, presentation_name,
 };
 use crate::{READ_LIMITS, Viewer};
 
@@ -231,18 +230,12 @@ fn target(path: &Path) -> Result<Target, OpenRefusal> {
 }
 
 /// The desktop viewer's opening state: the app font set every presentation is opened with,
-/// what is open, the recent list and its store, the last refusal and a pending open request.
+/// what is open, the recent list, the last refusal and a pending open request.
 #[derive(Default)]
 pub(crate) struct Opening {
     fonts: Option<Arc<AppFonts>>,
     opened: Option<(PathBuf, RecentKind)>,
-    store: Option<RecentStore>,
     list: RecentList,
-    /// Why the store's file read as an empty list, until the list is written again or the
-    /// bar is closed.
-    unread: Option<RecentReadError>,
-    /// Whether the last change of the list could not be written, until the bar is closed.
-    unsaved: bool,
     shown: usize,
     /// The start page's rows, until the list changes.
     rows: Option<Vec<RecentRow>>,
@@ -265,12 +258,9 @@ impl Viewer {
         self.opening.fonts = fonts;
     }
 
-    /// Keeps the recent list in `store` and reads it.
-    pub fn set_recent_store(&mut self, store: RecentStore) {
-        let (list, unread) = store.load();
-        self.opening.list = list;
-        self.opening.unread = unread;
-        self.opening.store = Some(store);
+    /// Reads the recent list from the app data.
+    pub(crate) fn recent_loaded(&mut self) {
+        self.opening.list = self.data_loaded::<RecentList>();
         self.opening.rows = None;
     }
 
@@ -278,26 +268,6 @@ impl Viewer {
     #[must_use]
     pub fn recent(&self) -> &RecentList {
         &self.opening.list
-    }
-
-    /// Why the recent list's file read as an empty list, until the list is written again or
-    /// the bar is closed ([`Viewer::dismiss_recent_notice`]).
-    #[must_use]
-    pub fn recent_unread(&self) -> Option<&RecentReadError> {
-        self.opening.unread.as_ref()
-    }
-
-    /// Whether the last change of the recent list could not be written, until the bar is
-    /// closed ([`Viewer::dismiss_recent_notice`]).
-    #[must_use]
-    pub fn recent_unsaved(&self) -> bool {
-        self.opening.unsaved
-    }
-
-    /// Closes the bar of [`Viewer::recent_unread`] and [`Viewer::recent_unsaved`].
-    pub fn dismiss_recent_notice(&mut self) {
-        self.opening.unread = None;
-        self.opening.unsaved = false;
     }
 
     /// Shows `count` recent entries on the start page, at most [`RECENT_MAX`].
@@ -455,23 +425,22 @@ impl Viewer {
         });
     }
 
-    /// Applies `change` to the list the store holds now (the editor may have written it
-    /// since) and keeps the result; without a store, to the list held. A list the store
-    /// cannot write is kept for this window and [`Viewer::recent_unsaved`] says so.
+    /// Applies `change` to the list the app data holds now (the editor may have written it
+    /// since) and keeps the result; to the list held when there is no app data or its copy
+    /// does not read. A list that cannot be stored is kept for this window, and the window
+    /// tells it ([`Viewer::data_saved`]).
     fn change_recent(&mut self, change: impl FnOnce(&mut RecentList)) {
         self.opening.rows = None;
-        let mut list = match &self.opening.store {
-            Some(store) => store.load().0,
+        let stored = self
+            .app_data()
+            .map(|data| data.load::<RecentList>())
+            .filter(|loaded| loaded.fallback.is_none());
+        let mut list = match stored {
+            Some(loaded) => loaded.value,
             None => self.opening.list.clone(),
         };
         change(&mut list);
-        if let Some(store) = &self.opening.store {
-            let saved = store.save(&list).is_ok();
-            self.opening.unsaved = !saved;
-            if saved {
-                self.opening.unread = None;
-            }
-        }
+        self.data_saved(&list);
         self.opening.list = list;
     }
 }

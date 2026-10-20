@@ -41,11 +41,12 @@ mod desktop {
     use eframe::egui;
     use slideglance_font::{AppFonts, DirectorySource};
     use slideglance_l10n::{Args, Message, choose};
+    use slideglance_viewer::app_data::AppData;
     use slideglance_viewer::keys::{
         VIEWER_OPEN_DIALOG_FILTER, VIEWER_OPEN_DIALOG_TITLE, VIEWER_PDF_FAILED,
         VIEWER_PDF_NO_FOLDER, VIEWER_PDF_SAVED, VIEWER_PDF_SAVED_PARTLY, VIEWER_PDF_WRITE_FAILED,
     };
-    use slideglance_viewer::recent::{RecentKind, RecentStore};
+    use slideglance_viewer::recent::RecentKind;
     use slideglance_viewer::{Viewer, readable_fonts};
 
     /// The window: the viewer, drained of the writer's changes before each frame, with the
@@ -137,8 +138,8 @@ mod desktop {
             None => (None, None),
         };
         viewer.set_app_fonts(fonts);
-        if let Some(store) = RecentStore::in_app_data() {
-            viewer.set_recent_store(store);
+        if let Some(data) = AppData::system() {
+            viewer.set_app_data(data);
         }
         if let Some(path) = path {
             viewer.open_path(Path::new(&path));
