@@ -1,0 +1,185 @@
+//! The one place the viewer shows its message bars and its dialogs (viewer.md 「화면 원칙」): a
+//! screen never draws a bar or a dialog of its own. The window holds one [`MessageHost`] and
+//! one [`DialogHost`] ([`Hosts`]).
+//!
+//! [`Viewer::bar`] answers the bar the window's state calls for, the most urgent first: an
+//! error before a warning before information, and among bars of one kind a refusal to open,
+//! then the PDF export's bar, then app data not saved, then app data read as its defaults
+//! ([`crate::app_data`]). The host is posted that bar each frame and draws it
+//! ([`Viewer::show_bar`]), and what was pressed goes to [`Viewer::bar_pressed`]. The bar follows
+//! the state, and its text the UI language. Each kind of dialog is an arm of [`ViewerDialog`];
+//! what an arm does is its module's (the PDF export's in `export_ui.rs`).
+
+use egui::{Context, Ui};
+use slideglance_look::widgets::{Bar, BarOutcome, DialogHost, MessageHost, MessageKind};
+
+use crate::Viewer;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::export::Form;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::export_ui::ExportBarAction;
+
+/// The dialog the PDF export shows.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum ExportDialog {
+    /// The file name, the location and the hidden slides.
+    Form(Form),
+    /// The question about replacing the file the form names.
+    Overwrite(Form),
+}
+
+/// The dialogs the viewer shows.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum ViewerDialog {
+    #[cfg(not(target_arch = "wasm32"))]
+    Export(ExportDialog),
+}
+
+/// What a bar's button asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BarCommand {
+    /// The open dialog again: 「다른 폴더 열기…」 · 「다른 파일 열기…」.
+    OpenAgain,
+    /// A button of the PDF export's bar.
+    #[cfg(not(target_arch = "wasm32"))]
+    Export(ExportBarAction),
+}
+
+/// The hosts the viewer holds: one dialog and one bar at a time.
+#[derive(Default)]
+pub(crate) struct Hosts {
+    pub dialogs: DialogHost<ViewerDialog>,
+    pub bars: MessageHost<BarCommand>,
+}
+
+/// What the bar shown tells of, so a press reaches what posted it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Source {
+    #[cfg(not(target_arch = "wasm32"))]
+    Refusal,
+    #[cfg(not(target_arch = "wasm32"))]
+    Export,
+    Unsaved,
+    Fallen,
+}
+
+/// How urgent a bar of `kind` is: the higher, the sooner it is shown.
+fn urgency(kind: MessageKind) -> u8 {
+    match kind {
+        MessageKind::Error => 2,
+        MessageKind::Warning => 1,
+        MessageKind::Info => 0,
+    }
+}
+
+impl Viewer {
+    /// The bar the window shows now, if any.
+    #[must_use]
+    pub fn bar(&self) -> Option<Bar<BarCommand>> {
+        self.shown_bar().map(|(_, bar)| bar)
+    }
+
+    /// The bar the window shows now and what it tells of: every bar the state calls for, in
+    /// the order of [`Source`], the first of the most urgent kind.
+    fn shown_bar(&self) -> Option<(Source, Bar<BarCommand>)> {
+        let mut bars: Vec<(Source, Bar<BarCommand>)> = Vec::new();
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(refusal) = self.open_refusal() {
+            bars.push((
+                Source::Refusal,
+                Bar::new(MessageKind::Error, refusal.message())
+                    .action(refusal.again().label(), BarCommand::OpenAgain)
+                    .closable(),
+            ));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(export) = self.export_bar() {
+            let mut bar = Bar::new(export.kind, export.message).closable();
+            for (text, action) in export.actions {
+                bar = bar.action(text, BarCommand::Export(action));
+            }
+            bars.push((Source::Export, bar));
+        }
+        if let Some(message) = self.data_notices.unsaved() {
+            bars.push((
+                Source::Unsaved,
+                Bar::new(MessageKind::Warning, message.clone()).closable(),
+            ));
+        }
+        if let Some(message) = self.data_notices.fallen() {
+            bars.push((
+                Source::Fallen,
+                Bar::new(MessageKind::Info, message.clone()).closable(),
+            ));
+        }
+        let top = bars.iter().map(|(_, bar)| urgency(bar.kind)).max()?;
+        bars.into_iter().find(|(_, bar)| urgency(bar.kind) == top)
+    }
+
+    /// Does what `outcome` on the bar [`Viewer::bar`] shows asks, and closes that bar: the
+    /// button of a refusal asks for the open dialog again ([`Viewer::request_open`]), the
+    /// export's buttons show, open or export again the file; the close button only closes it.
+    /// `ctx` is the window's, which an export run again asks for frames on.
+    pub fn bar_pressed(&mut self, ctx: &Context, outcome: BarOutcome<BarCommand>) {
+        let Some((source, _)) = self.shown_bar() else {
+            return;
+        };
+        match (source, outcome) {
+            #[cfg(not(target_arch = "wasm32"))]
+            (Source::Refusal, outcome) => {
+                if outcome == BarOutcome::Action(BarCommand::OpenAgain) {
+                    self.request_open();
+                }
+                self.dismiss_open_refusal();
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            (Source::Export, BarOutcome::Action(BarCommand::Export(action))) => {
+                self.export_bar_pressed(action, ctx);
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            (Source::Export, BarOutcome::Closed) => self.close_export_bar(),
+            (Source::Unsaved, BarOutcome::Closed) => self.data_notices.close_unsaved(),
+            (Source::Fallen, BarOutcome::Closed) => self.data_notices.close_fallen(),
+            _ => {}
+        }
+        #[cfg(target_arch = "wasm32")]
+        let _ = ctx;
+    }
+
+    /// Draws the bar [`Viewer::bar`] answers at the top of what `ui` draws next, taking its
+    /// height, so the page below stands under it (the start page's frames), and does what was
+    /// pressed on it.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn show_bar_in_flow(&mut self, ui: &mut Ui) {
+        self.post_bar();
+        if let Some(outcome) = self.hosts.bars.show_in_flow(ui, &self.look, &self.l10n) {
+            self.bar_pressed(ui.ctx(), outcome);
+        }
+    }
+
+    /// Draws the bar [`Viewer::bar`] answers over the top of `ui`'s area and does what was
+    /// pressed on it.
+    pub(crate) fn show_bar(&mut self, ui: &mut Ui) {
+        self.post_bar();
+        if let Some(outcome) = self.hosts.bars.show(ui, &self.look, &self.l10n) {
+            self.bar_pressed(ui.ctx(), outcome);
+        }
+    }
+
+    /// Posts the bar [`Viewer::bar`] answers to the window's host, or clears it.
+    fn post_bar(&mut self) {
+        match self.bar() {
+            Some(bar) => self.hosts.bars.post(bar),
+            None => self.hosts.bars.clear(),
+        }
+    }
+
+    /// Draws the dialog open over the window, and acts on what the user did with it.
+    pub(crate) fn show_dialogs(&mut self, ctx: &Context) {
+        #[cfg(not(target_arch = "wasm32"))]
+        self.show_export_dialogs(ctx);
+        #[cfg(target_arch = "wasm32")]
+        let _ = ctx;
+    }
+}

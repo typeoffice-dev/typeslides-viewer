@@ -4,8 +4,9 @@
 //! is shown as its writer changes it on disk, without taking the write lock, so whoever writes
 //! it keeps writing it; a PPTX file is imported in memory, read-only. The app font set is the
 //! directory `$SLIDEGLANCE_FONTS` names; without one the slides are drawn with no words.
-//! 「Export PDF」 writes `<presentation name>.pdf` beside the folder or file, outside what the
-//! watch follows. The UI language is the first of the system's languages the viewer supports.
+//! 「PDF로 내보내기」 opens the viewer's dialog, which starts at the presentation's name and
+//! the folder it is in; the save dialog, showing the file in the Finder and opening it are the
+//! system's, through the `export` module. The UI language is the first of the system's languages the viewer supports.
 //! The window draws in the look the viewer and the editor share (`slideglance-look`), its UI
 //! fonts from the same app font set the slides use.
 
@@ -45,26 +46,27 @@ fn main() -> RunResult {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+mod export;
+
+#[cfg(not(target_arch = "wasm32"))]
 mod desktop {
     use std::ffi::OsString;
-    use std::path::{Path, PathBuf, absolute};
+    use std::path::{Path, PathBuf};
     use std::sync::Arc;
 
     use eframe::egui::{Context, Ui, ViewportCommand};
     use eframe::{App, Frame};
     use slideglance_font::{AppFonts, DirectorySource};
-    use slideglance_l10n::{Args, Message, choose};
+    use slideglance_l10n::choose;
     use slideglance_viewer::app_data::AppData;
-    use slideglance_viewer::keys::{
-        VIEWER_OPEN_DIALOG_FILTER, VIEWER_OPEN_DIALOG_TITLE, VIEWER_PDF_NO_FOLDER,
-        VIEWER_PDF_SAVED, VIEWER_PDF_SAVED_PARTLY, VIEWER_PDF_WRITE_FAILED,
-    };
-    use slideglance_viewer::recent::RecentKind;
-    use slideglance_viewer::{Viewer, readable_fonts, reason};
+    use slideglance_viewer::keys::{VIEWER_OPEN_DIALOG_FILTER, VIEWER_OPEN_DIALOG_TITLE};
+    use slideglance_viewer::{Viewer, readable_fonts};
+
+    use crate::export::Host;
 
     /// The window: the viewer, drained of the writer's changes before each frame, with the
-    /// open dialog it asks for, the PDF export it hands over, the title last given to the
-    /// window and the app font set its UI fonts come from.
+    /// open dialog it asks for, the title last given to the window and the app font set its UI
+    /// fonts come from.
     pub struct Window {
         viewer: Viewer,
         title: String,
@@ -113,32 +115,6 @@ mod desktop {
             {
                 self.viewer.open_path(&path);
             }
-            let Some(exported) = self.viewer.take_pdf() else {
-                return;
-            };
-            let notice = match (exported, pdf_path(&self.viewer)) {
-                (Ok(out), Some(path)) => {
-                    let file = name_of(&path);
-                    let folder = path.parent().map(name_of).unwrap_or_default();
-                    let args = Args::new().text("file", &file).text("folder", folder);
-                    match std::fs::write(&path, &out.pdf) {
-                        Ok(()) if out.undrawn.is_empty() => Message::new(VIEWER_PDF_SAVED, args),
-                        Ok(()) => Message::new(
-                            VIEWER_PDF_SAVED_PARTLY,
-                            args.number("kinds", out.undrawn.len() as f64),
-                        ),
-                        Err(e) => Message::new(
-                            VIEWER_PDF_WRITE_FAILED,
-                            Args::new()
-                                .text("file", file)
-                                .message("reason", reason::write_error(&e)),
-                        ),
-                    }
-                }
-                (Ok(_), None) => Message::from(VIEWER_PDF_NO_FOLDER),
-                (Err(e), _) => e.message(),
-            };
-            self.viewer.notify(notice);
         }
     }
 
@@ -165,27 +141,6 @@ mod desktop {
         picked
     }
 
-    /// Where the PDF of the presentation shown is written: `<name>.pdf` beside its folder or
-    /// file.
-    fn pdf_path(viewer: &Viewer) -> Option<PathBuf> {
-        let (path, kind) = viewer.opened()?;
-        let mut file = match kind {
-            RecentKind::Folder => path.file_name()?.to_os_string(),
-            RecentKind::Pptx => path.file_stem()?.to_os_string(),
-        };
-        file.push(".pdf");
-        Some(path.with_file_name(file))
-    }
-
-    /// The last component of `path`, the name a message calls a file or a folder by.
-    fn name_of(path: &Path) -> String {
-        absolute(path)
-            .unwrap_or_else(|_| path.to_path_buf())
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default()
-    }
-
     /// The viewer with its words in the app font set under `fonts` and the app data of this
     /// system, showing the presentation at `path`, or the start page without one, and the font
     /// set, which the UI fonts come from too; what could not be read is shown in its status
@@ -204,6 +159,7 @@ mod desktop {
             None => (None, None),
         };
         viewer.set_app_fonts(fonts.clone());
+        viewer.set_export_host(Arc::new(Host));
         if let Some(data) = AppData::system() {
             viewer.set_app_data(data);
         }

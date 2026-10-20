@@ -530,7 +530,7 @@ fn a_recent_file_that_does_not_read_starts_an_empty_list_and_is_written_again() 
     std::fs::write(&file, b"{ broken").unwrap();
     let mut v = viewer_in(&dir);
     assert_eq!(bar_of(&v), unread);
-    v.bar_pressed(BarOutcome::Closed);
+    v.bar_pressed(&Context::default(), BarOutcome::Closed);
     assert_eq!(bar_of(&v), None);
 }
 
@@ -597,10 +597,10 @@ fn a_recent_list_that_cannot_be_written_is_kept_for_the_window_and_said() {
         .map(|e| e.unwrap().file_name())
         .collect();
     assert_eq!(left, ["recent.json"]);
-    v.bar_pressed(BarOutcome::Closed);
+    v.bar_pressed(&Context::default(), BarOutcome::Closed);
     // The list that did not read is told after the one not saved is closed.
     assert_eq!(bar_of(&v).map(|(kind, _)| kind), Some(MessageKind::Info));
-    v.bar_pressed(BarOutcome::Closed);
+    v.bar_pressed(&Context::default(), BarOutcome::Closed);
     assert_eq!(bar_of(&v), None);
 }
 
@@ -661,12 +661,15 @@ fn the_bar_shows_the_most_urgent_state_and_its_buttons_act() {
     let bar = v.bar().unwrap();
     assert_eq!(bar.kind, MessageKind::Error);
     assert_eq!(bar.actions[0].text, keys::VIEWER_OPEN_OTHER_FOLDER);
-    v.bar_pressed(BarOutcome::Action(BarCommand::OpenAgain));
+    v.bar_pressed(
+        &Context::default(),
+        BarOutcome::Action(BarCommand::OpenAgain),
+    );
     assert!(v.take_open_request());
     assert_eq!(v.open_refusal(), None);
     // The unread notice is back once the refusal is closed, and closes on its own button.
     assert_eq!(v.bar().unwrap().kind, MessageKind::Info);
-    v.bar_pressed(BarOutcome::Closed);
+    v.bar_pressed(&Context::default(), BarOutcome::Closed);
     assert_eq!(v.bar(), None);
 
     // A list that cannot be written warns over the presentation shown.
@@ -676,7 +679,7 @@ fn the_bar_shows_the_most_urgent_state_and_its_buttons_act() {
     v.open_path(&deck);
     let bar = v.bar().unwrap();
     assert_eq!(bar.kind, MessageKind::Warning);
-    v.bar_pressed(BarOutcome::Closed);
+    v.bar_pressed(&Context::default(), BarOutcome::Closed);
     assert_eq!(v.bar(), None);
     assert!(!v.take_open_request());
 }

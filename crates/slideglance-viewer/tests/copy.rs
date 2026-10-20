@@ -36,15 +36,14 @@ const CONTENT: [&str; 8] = [NAME, FILE, FOLDER, FONT, VALUE, SLIDES, VERSION, CO
 
 fn fill(variable: &str) -> Option<Fill> {
     Some(match variable {
-        "number" | "count" | "index" | "percent" | "size" | "kinds" | "received" | "total" => {
-            Fill::Number
-        }
+        "number" | "count" | "index" | "percent" | "size" | "kinds" | "received" | "total"
+        | "done" => Fill::Number,
         "name" => Fill::Text(NAME),
         "file" => Fill::Text(FILE),
         "folder" => Fill::Text(FOLDER),
         "replacement" => Fill::Text(FONT),
         "value" => Fill::Text(VALUE),
-        "slides" => Fill::Text(SLIDES),
+        "slides" | "pages" | "text_pages" | "svg_pages" => Fill::Text(SLIDES),
         "version" => Fill::Text(VERSION),
         "commit" => Fill::Text(COMMIT),
         "reason" => Fill::Reason,

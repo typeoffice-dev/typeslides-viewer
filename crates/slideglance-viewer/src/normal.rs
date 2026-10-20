@@ -195,6 +195,10 @@ impl Viewer {
                     .enabled(count > 0),
             )
         };
+        #[cfg(not(target_arch = "wasm32"))]
+        let exportable = self.pdf_export_available();
+        #[cfg(target_arch = "wasm32")]
+        let exportable = count > 0;
         let mut after = Vec::new();
         match (self.hits.len(), self.hit) {
             (0, _) if self.found_none => {
@@ -235,7 +239,14 @@ impl Viewer {
             view(Icon::SlidePlay, VIEWER_VIEW_SHOW, View::Show),
             view(Icon::Presenter, VIEWER_VIEW_PRESENTER, View::Presenter),
             ToolbarItem::Separator,
-            gated(Icon::ArrowExport, VIEWER_EXPORT_PDF, BarAction::Pdf),
+            ToolbarItem::Button(
+                ToolbarCommand::new(
+                    Icon::ArrowExport,
+                    l10n.text(VIEWER_EXPORT_PDF),
+                    BarAction::Pdf,
+                )
+                .enabled(exportable),
+            ),
             ToolbarItem::Separator,
             ToolbarItem::Find(find),
         ];
@@ -244,6 +255,9 @@ impl Viewer {
             Some(BarAction::Previous) => self.go_to(self.slide.saturating_sub(1)),
             Some(BarAction::Next) => self.go_to(self.slide + 1),
             Some(BarAction::View(view)) => self.set_view(view),
+            #[cfg(not(target_arch = "wasm32"))]
+            Some(BarAction::Pdf) => self.begin_pdf_export(),
+            #[cfg(target_arch = "wasm32")]
             Some(BarAction::Pdf) => self.request_pdf(),
             None => {}
         }
@@ -262,7 +276,8 @@ impl Viewer {
         }
     }
 
-    /// The status bar's left group: the slide's position and what the status line says.
+    /// The status bar's left group: the slide's position, what the status line says and how
+    /// far a PDF export has come.
     fn status_left(&self, ui: &mut Ui) {
         // The start page's status bar holds no slide position and no zoom.
         if self.session.is_none() {
@@ -284,6 +299,10 @@ impl Viewer {
         );
         ui.add(StatusSegment::new(&self.look, position));
         if let Some(text) = self.status() {
+            ui.add(StatusSegment::new(&self.look, text));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(text) = self.export_progress() {
             ui.add(StatusSegment::new(&self.look, text));
         }
     }

@@ -28,9 +28,24 @@
 //! (no 「덱」, no other vendor's product name, no path, source position or code name) are
 //! tested over every resource file and every message.
 
+// The export thread takes a copy of the deck, and the deck model nests deep enough that the
+// compiler checks the copy is `Send` past its default depth.
+#![recursion_limit = "256"]
+
+// The tests inside the crate share their helpers with the tests beside it, which name the
+// crate from outside.
+#[cfg(all(test, not(target_arch = "wasm32")))]
+extern crate self as slideglance_viewer;
+
 pub mod app_data;
-mod bar;
 pub mod components;
+#[cfg(not(target_arch = "wasm32"))]
+mod export;
+#[cfg(not(target_arch = "wasm32"))]
+mod export_ui;
+mod hosts;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod jobs;
 mod normal;
 #[cfg(not(target_arch = "wasm32"))]
 mod opening;
@@ -66,7 +81,14 @@ use slideglance_render::UiLanguage;
 use slideglance_session::DRAIN_INTERVAL;
 use slideglance_session::Session;
 
-pub use bar::BarCommand;
+#[cfg(not(target_arch = "wasm32"))]
+pub use export::{
+    ExportCause, ExportDefaults, ExportHost, ExportStage, LeftOut, LeftOutKind, PdfSnapshot,
+    SlideFault,
+};
+#[cfg(not(target_arch = "wasm32"))]
+pub use export_ui::ExportBarAction;
+pub use hosts::BarCommand;
 pub use l10n::{RESOURCES, keys};
 #[cfg(not(target_arch = "wasm32"))]
 pub use opening::{OpenAgain, OpenRefusal, RecentRow};
@@ -238,6 +260,9 @@ pub struct Viewer {
     /// The sorter's columns in its last frame, which its up and down keys step by.
     sorter_columns: usize,
     pdf: Option<Result<PdfOutput, PdfExportError>>,
+    /// The PDF export a desktop window runs: its dialog, its thread and its bar.
+    #[cfg(not(target_arch = "wasm32"))]
+    export: export::Export,
     /// Why the deck could not be opened, watched or drawn.
     message: Option<Message>,
     /// What the app reports of something done: where an export went.
@@ -246,14 +271,14 @@ pub struct Viewer {
     l10n: Localizer,
     /// The look the viewer draws in: its style, UI fonts and icons, made once.
     look: Look,
+    /// The window's one dialog host and one message bar host.
+    hosts: hosts::Hosts,
     /// Whether the viewer asked for the whole screen.
     fullscreen: bool,
     /// Where the documents the apps keep are read and written.
     app_data: Option<app_data::AppData>,
     /// What the window tells of the app data.
     data_notices: app_data::DataNotices,
-    /// The one message bar host of the window.
-    bars: bar::Bars,
     #[cfg(not(target_arch = "wasm32"))]
     drained: Option<Instant>,
     /// What is open, the recent list and how opening the last chosen path went.
@@ -276,14 +301,16 @@ impl Default for Viewer {
             show: None,
             sorter_columns: 1,
             pdf: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            export: export::Export::default(),
             message: None,
             notice: None,
             l10n: Localizer::new(FALLBACK, &resources()),
             look: Look::new(),
+            hosts: hosts::Hosts::default(),
             fullscreen: false,
             app_data: None,
             data_notices: app_data::DataNotices::default(),
-            bars: bar::Bars::default(),
             #[cfg(not(target_arch = "wasm32"))]
             drained: None,
             #[cfg(not(target_arch = "wasm32"))]
@@ -312,6 +339,12 @@ impl Viewer {
         self.message = None;
         self.notice = None;
         self.canvas = CanvasState::default();
+        // A session handed over comes from no path; [`Viewer::open_path`] names its own after.
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.forget_opened();
+            self.reset_export();
+        }
         self.rebuilt();
     }
 
@@ -527,11 +560,15 @@ impl Viewer {
     /// while a slide show runs and gives it back when the show ends, however it ended.
     pub fn show(&mut self, ui: &mut Ui) {
         self.look.apply_once(ui.ctx());
+        #[cfg(not(target_arch = "wasm32"))]
+        self.poll_export(ui.ctx());
         match self.view {
             View::Normal => self.normal(ui),
             View::Sorter => self.sorter(ui),
             View::Reading | View::Show | View::Presenter => self.show_view(ui),
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        self.show_dialogs(ui.ctx());
         let full = self.view == View::Show;
         if full != self.fullscreen {
             self.fullscreen = full;

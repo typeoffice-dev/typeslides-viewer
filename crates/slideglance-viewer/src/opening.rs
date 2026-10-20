@@ -376,6 +376,11 @@ impl Viewer {
             .map(|(path, kind)| (path.as_path(), *kind))
     }
 
+    /// Forgets the path of the presentation shown, for one handed over from no path.
+    pub(crate) fn forget_opened(&mut self) {
+        self.opening.opened = None;
+    }
+
     /// The name of the presentation shown: its folder's name, or its file's name without the
     /// extension.
     #[must_use]
