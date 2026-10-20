@@ -40,8 +40,7 @@ use slideglance_font::{AppFontError, AppFonts};
 use slideglance_l10n::{Args, FALLBACK, Language, Localizer, Message, Resources, ScreenText};
 use slideglance_model::deck::Deck;
 use slideglance_pptx::{
-    END_RECORDS, ENTRIES, INPUT_BYTES, PART_BYTES, PackageOrigin, RELATIONSHIPS, ReadLimits,
-    TOTAL_BYTES,
+    END_RECORDS, ENTRIES, INPUT_BYTES, PackageOrigin, RELATIONSHIPS, ReadLimits,
 };
 use slideglance_render::UiLanguage;
 #[cfg(not(target_arch = "wasm32"))]
@@ -58,14 +57,16 @@ pub use sorter::SORTER_WIDTH;
 /// binary parts are inflated from them only when they are loaded, a video never before
 /// playback. A part loaded whole (a picture, an embedded font, a preview) may hold 64 MiB, and
 /// the deck's files 256 MiB together once one is loaded, the least recently loaded released to
-/// make room. A
-/// central directory costs at most twice the directory limit and 48 MB more while it is parsed
-/// (eight end records over 65,534 entries), about 80 MB at 16 MiB. Opened in the viewer, XML
-/// costs about 135 times its bytes at the peak, imported and built (peak resident memory of
-/// `feature-deck.pptx`, the corpus deck with the most XML, over a deck of little XML), so
-/// 12 MiB of XML in all costs about 1.6 GiB, eight times the most XML a corpus deck holds;
+/// make room. A central directory costs at most twice the directory limit and 48 MB more while
+/// it is parsed (eight end records over 65,534 entries), about 80 MB at 16 MiB. Opened in the
+/// viewer, XML costs about 97 times its bytes at the peak, imported and built: 135 times as the
+/// peak resident memory of `feature-deck.pptx`, the corpus deck with the most XML, over a deck
+/// of little XML measured it while the build's memo copied the evaluated tree four times,
+/// scaled by the fall of its allocation peak from 181.8 MB to 130.0 MB once the memo's trees
+/// share their subtrees. 12 MiB of XML in all costs about 1.2 GiB, eight times the most XML a
+/// corpus deck holds;
 /// one XML part may hold 8 MiB of it, twelve times the largest XML part of the corpus. With a
-/// package of at most 128 MiB and the files loaded, they stay near 2.1 GiB and leave the rest
+/// package of at most 128 MiB and the files loaded, they stay near 1.7 GiB and leave the rest
 /// to the app font set, the slides drawn and the UI. The end record, entry and relationship
 /// limits are the defaults.
 pub const BROWSER_READ_LIMITS: ReadLimits = ReadLimits {
@@ -86,23 +87,23 @@ pub const BROWSER_READ_LIMITS: ReadLimits = ReadLimits {
 /// of 900 MB. The desktop opens a package from its file ([`PackageOrigin::File`]) and holds
 /// none of its bytes: each binary part is inflated once to hash it and then from the file only
 /// when it is loaded. A part played from the package rather than loaded whole (a video) is
-/// never held, so the part, package and input limits are the builder's defaults (1 GiB,
-/// 2 GiB, 4 GiB), room for full-length videos. A part loaded whole (a picture, an embedded
-/// font, a preview) may hold 64 MiB, refused past it before it is inflated, and the deck's
+/// never held, so a part may inflate to 2 GiB and the package to 4 GiB, its own bytes 4 GiB,
+/// room for full-length videos; opening hashes each part once (one SHA-256 pass over it). A
+/// part loaded whole (a picture, an embedded font, a preview) may hold 64 MiB, refused past it before it is inflated, and the deck's
 /// files 224 MiB together once one is loaded, the least recently loaded released to make room.
-/// XML costs about 135 times its bytes once built (as [`BROWSER_READ_LIMITS`] states): 4 MiB
-/// in all costs about 566 MB, with about 70 MB for the process and 235 MB of loaded files
-/// about 871 MB. A central directory costs at most about 80 MB at the 16 MiB directory limit,
-/// before the XML is read. 4 MiB is 2.8 times the most XML a corpus deck holds, and one XML
-/// part may hold all of it, six times the largest XML part of the corpus.
+/// XML costs about 97 times its bytes once built (as [`BROWSER_READ_LIMITS`] states): 5 MiB
+/// in all costs about 509 MB, with about 70 MB for the process, 235 MB of loaded files and
+/// 80 MB for a central directory at the 16 MiB directory limit about 894 MB. 5 MiB is 3.6
+/// times the most XML a corpus deck holds, and one XML part may hold all of it, eight times
+/// the largest XML part of the corpus.
 pub const DESKTOP_READ_LIMITS: ReadLimits = ReadLimits {
     input_bytes: INPUT_BYTES,
-    part_bytes: PART_BYTES,
-    xml_part_bytes: 4 << 20,
-    total_bytes: TOTAL_BYTES,
+    part_bytes: 2 << 30,
+    xml_part_bytes: 5 << 20,
+    total_bytes: 4 << 30,
     loaded_part_bytes: 64 << 20,
     loaded_bytes: 224 << 20,
-    total_xml_bytes: 4 << 20,
+    total_xml_bytes: 5 << 20,
     directory_bytes: 16 << 20,
     end_records: END_RECORDS,
     entries: ENTRIES,
