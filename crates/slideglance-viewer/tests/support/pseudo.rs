@@ -8,6 +8,10 @@
     dead_code,
     reason = "shared by several test files, each of which uses part of it"
 )]
+#![allow(
+    clippy::disallowed_types,
+    reason = "reads the shapes a frame holds to place its texts; it draws nothing"
+)]
 
 use std::path::PathBuf;
 use std::sync::Arc;

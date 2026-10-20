@@ -15,6 +15,9 @@
 //! drawn from the smallest design at least as large as the size asked for, or the largest one
 //! when none is, scaled to the size asked for times the screen scale.
 
+use std::error::Error;
+use std::fmt::{self, Display, Formatter};
+
 use vello_cpu::kurbo::{Affine, BezPath, Point};
 use vello_cpu::peniko::Fill;
 use vello_cpu::{Level, Pixmap, RenderContext, RenderSettings, Resources};
@@ -121,8 +124,8 @@ pub enum IconError {
     Unsupported(Icon),
 }
 
-impl std::fmt::Display for IconError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl Display for IconError {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match self {
             IconError::Svg(icon, e) => write!(f, "icon {}: {e}", icon.name()),
             IconError::Unsupported(icon) => {
@@ -132,7 +135,7 @@ impl std::fmt::Display for IconError {
     }
 }
 
-impl std::error::Error for IconError {}
+impl Error for IconError {}
 
 impl Icon {
     /// The design `size` is drawn from: the grid size and its SVG.

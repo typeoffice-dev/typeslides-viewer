@@ -1,7 +1,9 @@
 //! The settings row: its name and description on the left, its value on the right (viewer.md
 //! 「위젯」 설정 행).
 
-use egui::{FontFamily, FontId, Layout, Rect, Response, Sense, Stroke, Ui, UiBuilder, pos2, vec2};
+use egui::{
+    Align, FontFamily, FontId, Layout, Rect, Response, Sense, Stroke, Ui, UiBuilder, pos2, vec2,
+};
 use slideglance_l10n::ScreenText;
 
 use crate::tokens::settings::*;
@@ -64,7 +66,7 @@ impl SettingRow {
         let mut child = ui.new_child(
             UiBuilder::new()
                 .max_rect(value_rect)
-                .layout(Layout::left_to_right(egui::Align::Center)),
+                .layout(Layout::left_to_right(Align::Center)),
         );
         let inner = value(&mut child);
         let height = text_height.max(child.min_rect().height()) + PADDING * 2.0;

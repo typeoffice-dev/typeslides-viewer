@@ -1,0 +1,145 @@
+//! The catalogue of the look's widgets: each widget, the values that shape it, and the drawing
+//! helper of the editor's UI mockup (`docs/design/mockup` there) that draws the same part, so
+//! the mockup and the code draw the same parts. The gallery test draws every widget listed here
+//! in its variants and states, and fails when a widget this module exports is missing.
+
+/// One widget of the look.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CatalogueEntry {
+    /// The widget, as `widgets` exports it.
+    pub widget: &'static str,
+    /// The values a caller passes to shape it: its variants, states and answers.
+    pub parts: &'static [&'static str],
+    /// The mockup helper drawing the same part (`template.html` or `parts/*.js`), and its CSS
+    /// class. A part the frames write inline names the class and says so.
+    pub mockup: &'static str,
+}
+
+/// Every widget of the look.
+pub const CATALOGUE: &[CatalogueEntry] = &[
+    CatalogueEntry {
+        widget: "ToolbarButton",
+        parts: &[],
+        mockup: "S (template.html, .sm) as viewerTool places it",
+    },
+    CatalogueEntry {
+        widget: "toolbar_separator",
+        parts: &[],
+        mockup: "viewerTool's .vsep",
+    },
+    CatalogueEntry {
+        widget: "toolbar_frame",
+        parts: &[],
+        mockup: "viewerTool (.vtool)",
+    },
+    CatalogueEntry {
+        widget: "StatusSegment",
+        parts: &["StatusState"],
+        mockup: "statusbar's .seg and .vb, vwStatusInd (.vw-ind)",
+    },
+    CatalogueEntry {
+        widget: "status_bar_frame",
+        parts: &[],
+        mockup: "statusbar (.status)",
+    },
+    CatalogueEntry {
+        widget: "MessageBar",
+        parts: &["MessageKind", "MessageBarResponse"],
+        mockup: "fxMsgbar (parts/00-features-shared.js, .msgbar)",
+    },
+    CatalogueEntry {
+        widget: "Dialog",
+        parts: &["DialogButton", "DialogResponse"],
+        mockup: ".scrim .dlg with .dh, .db and .df, written inline by each dialog frame",
+    },
+    CatalogueEntry {
+        widget: "MenuItem",
+        parts: &["MenuKind"],
+        mockup: ".popmenu div and .vw-ddm div; VW_MORE rows (.vw-menu div) for the dark menu",
+    },
+    CatalogueEntry {
+        widget: "menu_frame",
+        parts: &[],
+        mockup: ".popmenu, .vw-ddm; .vw-menu for the dark menu",
+    },
+    CatalogueEntry {
+        widget: "menu_separator",
+        parts: &[],
+        mockup: "hr in .popmenu and in VW_MORE",
+    },
+    CatalogueEntry {
+        widget: "Button",
+        parts: &[],
+        mockup: ".pbtn and .pbtn.primary, as fxMsgbar and vwEmpty place them",
+    },
+    CatalogueEntry {
+        widget: "TextField",
+        parts: &[],
+        mockup: "vwFind (.vw-fi) and viewerTool's .find",
+    },
+    CatalogueEntry {
+        widget: "Checkbox",
+        parts: &[],
+        mockup: "Chk (template.html, .check), vwSetCheck",
+    },
+    CatalogueEntry {
+        widget: "SettingRow",
+        parts: &[],
+        mockup: "vwSetRow (parts/70-viewer.js, .vw-sr)",
+    },
+    CatalogueEntry {
+        widget: "StartPage",
+        parts: &["StartAction"],
+        mockup: ".bs-page with h3 and .vw-openrow, written inline by 「뷰어 · 프레젠테이션 없음」",
+    },
+    CatalogueEntry {
+        widget: "RecentList",
+        parts: &["RecentEntry"],
+        mockup: "recentList (template.html, .bs-list)",
+    },
+    CatalogueEntry {
+        widget: "info_page",
+        parts: &["Columns"],
+        mockup: ".bs-page as backstage places it",
+    },
+    CatalogueEntry {
+        widget: "Label",
+        parts: &["Tone"],
+        mockup: "the frames' text spans: .vw-fc, .notes, .vw-nl",
+    },
+    CatalogueEntry {
+        widget: "Notice",
+        parts: &[],
+        mockup: "vwEmpty (parts/70-viewer.js, .vw-empty)",
+    },
+    CatalogueEntry {
+        widget: "WindowLayout",
+        parts: &["Surface", "Edge"],
+        mockup: "vwWin (parts/70-viewer.js: .win, .body, .center)",
+    },
+    CatalogueEntry {
+        widget: "rule",
+        parts: &[],
+        mockup: "the presenter view's .vw-hline and the panes' borders",
+    },
+    CatalogueEntry {
+        widget: "scrolled",
+        parts: &[],
+        mockup: "a pane's overflow-y: auto, as .vw-notes and .notes scroll",
+    },
+    CatalogueEntry {
+        widget: "SectionedList",
+        parts: &["ListSection", "SectionName", "ListRow", "ListResponse"],
+        mockup: "vwThumbs (.thumbs, .sect)",
+    },
+    CatalogueEntry {
+        widget: "MessageHost",
+        parts: &["Bar", "BarAction", "BarOutcome"],
+        mockup: "vwWin's o.top holding one fxMsgbar",
+    },
+    CatalogueEntry {
+        widget: "DialogHost",
+        parts: &["DialogSpec", "DialogOutcome"],
+        mockup: "vwWin's o.extra holding one .scrim .dlg",
+    },
+];

@@ -13,6 +13,8 @@ viewer-export-pdf = Export to PDF
 ## Navigation and zoom
 viewer-slide-position = Slide { $number } of { $count }
 viewer-slide-hidden = { $number } (hidden)
+viewer-previous-slide = Previous Slide
+viewer-next-slide = Next Slide
 viewer-zoom-fit = Fit to Window
 viewer-zoom-percent = { $percent }%
 viewer-find = Find
@@ -23,7 +25,8 @@ viewer-find-none = No results
 ## Slide show, reading and presenter views
 viewer-reading-exit = Exit
 viewer-show-end = End Show
-viewer-show-next = Next Slide
+viewer-show-next = Next
+viewer-show-previous = Previous
 viewer-show-notes = Speaker Notes
 viewer-show-at-end = End of Show
 viewer-show-ended = End of slide show. Click to exit.

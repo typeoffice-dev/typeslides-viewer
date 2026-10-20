@@ -8,3 +8,4 @@ viewer-presenter-end-label = 슬라이드 쇼 끝
 viewer-presenter-progress-name = 슬라이드 진행
 viewer-presenter-strip-name = 슬라이드 띠
 viewer-presenter-ink-color = 잉크 색
+viewer-presenter-next-heading = 다음 슬라이드

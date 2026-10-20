@@ -134,7 +134,12 @@ fn the_pseudo_run_reports_a_text_that_does_not_fit() {
         .build_ui_state(
             |ui, text: &mut String| {
                 ui.set_max_width(60.0);
-                ui.add(egui::Label::new(text.as_str()).truncate());
+                #[allow(
+                    clippy::disallowed_types,
+                    reason = "a text the frame cuts, drawn on purpose to prove the run reports it"
+                )]
+                let cut = egui::Label::new(text.as_str()).truncate();
+                ui.add(cut);
             },
             "⟦Slide Show~~~~~~~~~~~~~~~~~~~~~~~~~~⟧".to_owned(),
         );
