@@ -17,8 +17,8 @@ use slideglance_look::tokens::{
     ACCENT, ACCENT_SOFT, CHROME, CONTENT_WIDTH, DISABLED_OPACITY, ERROR, FIELD_BORDER, HOVER, INK,
     INK_2, INK_3, LINE, LINE_SOFT, MESSAGE_ERROR, MESSAGE_INFO, MESSAGE_WARNING, MessageColors,
     NOTICE_WIDTH, ON, PANE, PANEL, POPOVER_BORDER, PRESSED, PROSE_WIDTH, SELECT, SELECTION_OPACITY,
-    SIDE_GAP, SIDE_WIDTH, STATUS, WORKSPACE, dark_menu, field, menu, popover, settings, show,
-    slides, status, text, toolbar, window,
+    SIDE_GAP, SIDE_WIDTH, STATUS, WORKSPACE, dark_menu, dialog, field, menu, popover, settings,
+    show, slides, status, text, toolbar, window,
 };
 
 /// viewer.md of the builder this workspace builds against.
@@ -346,6 +346,24 @@ fn the_size_tokens_are_viewer_mds() {
         ),
         (&["읽기용 보기", "슬라이드"], vec![hex(show::BLACK)]),
         (
+            &[
+                "발표자 보기",
+                "위 도구(「쇼 마침」 · 「팁」 · 「화면 전환」 · 「슬라이드 쇼 사용」)",
+            ],
+            vec![
+                format!("이름 {}", number(text::DARK_TOOL)),
+                hex(show::TOOL_TEXT),
+                format!("아이콘 {}", IconSize::S20.points()),
+            ],
+        ),
+        (
+            &["슬라이드 쇼", "쇼 도구 막대"],
+            vec![format!(
+                "포인터 아래 단추 `#FFFFFF` {}",
+                percent(f32::from(show::TOOL_HOVER.a()) / 255.0)
+            )],
+        ),
+        (
             &["찾기", "결과 글자, 지금 결과, 결과 수 배지"],
             vec![format!("선택 색 {}", percent(SELECTION_OPACITY))],
         ),
@@ -375,6 +393,25 @@ fn the_size_tokens_are_viewer_mds() {
         "「창 구성」 슬라이드 목록",
         &row(window_rows, &["슬라이드 목록"]),
         &[format!("너비 {}", number(window::SLIDE_LIST_WIDTH))],
+    );
+    expect(
+        &mut failures,
+        "「창 구성」 좁은 창",
+        &section(&doc, "## 창 구성"),
+        &[format!("너비 {}까지", number(field::FIND_NARROW))],
+    );
+    let pdf = &tables(&doc, "### PDF로 내보내기")[0];
+    expect(
+        &mut failures,
+        "「PDF로 내보내기」 대화상자",
+        &row(pdf, &["대화상자"]),
+        &[format!("너비 {}", number(dialog::EXPORT_WIDTH))],
+    );
+    expect(
+        &mut failures,
+        "「PDF로 내보내기」 같은 이름",
+        &row(pdf, &["같은 이름"]),
+        &[format!("너비 {}", number(dialog::QUESTION_WIDTH))],
     );
     expect(
         &mut failures,
