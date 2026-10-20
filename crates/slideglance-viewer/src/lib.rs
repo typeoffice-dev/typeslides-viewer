@@ -140,10 +140,15 @@ pub fn readable_fonts(set: Result<AppFonts, AppFontError>) -> Result<Arc<AppFont
     Ok(Arc::new(set))
 }
 
-/// The screen text the viewer shows: `slideglance-l10n`'s (units) and its own.
+/// The screen text the viewer shows: `slideglance-l10n`'s (units), `slideglance-look`'s (the
+/// start page, the recent list and the widgets) and its own.
 #[must_use]
-pub fn resources() -> [&'static Resources; 2] {
-    [&slideglance_l10n::RESOURCES, &RESOURCES]
+pub fn resources() -> [&'static Resources; 3] {
+    [
+        &slideglance_l10n::RESOURCES,
+        &slideglance_look::RESOURCES,
+        &RESOURCES,
+    ]
 }
 
 /// How wide the slide list draws a slide, in screen points.
