@@ -65,12 +65,12 @@ static TEST_FILES: [ResourceFile; 2] = [
     ResourceFile::new(
         "en",
         "t.ftl",
-        "both = Both\nonly-en = Only English\ncount = { $n } items\nfixed = { NUMBER($n, minimumFractionDigits: 2) }\nname = Hello { $who }\n    .tooltip = Greets { $who }\n",
+        "both = Both\nonly-en = Only English\ncount = { $n } items\nfixed = { NUMBER($n, minimumFractionDigits: 2) }\nname = Hello { $who }\n    .tooltip = Greets { $who }\nfailed = Failed. { $reason }\nreason-sheets = Only { $n } sheets left.\n",
     ),
     ResourceFile::new(
         "ko",
         "t.ftl",
-        "both = 둘 다\ncount = 항목 { $n }개\nname = 안녕 { $who }\n    .tooltip = { $who } 인사\n",
+        "both = 둘 다\ncount = 항목 { $n }개\nname = 안녕 { $who }\n    .tooltip = { $who } 인사\nfailed = 실패했습니다. { $reason }\nreason-sheets = 종이가 { $n }장 남았습니다.\n",
     ),
 ];
 static TEST: Resources = Resources::new("test", &TEST_FILES);
@@ -101,6 +101,40 @@ fn a_text_is_found_in_the_ui_language_then_english_then_shown_as_its_key() {
         .as_str(),
         "민 인사"
     );
+}
+
+#[test]
+fn a_reason_nested_in_a_message_is_written_in_the_language_the_message_is() {
+    let mut loc = l(Language::English);
+    let kept = Message::new(
+        Key::message("failed"),
+        Args::new().message(
+            "reason",
+            Message::new(Key::message("reason-sheets"), Args::new().number("n", 3.0)),
+        ),
+    );
+    assert_eq!(loc.message(&kept).as_str(), "Failed. Only 3 sheets left.");
+    loc.set_language(Language::Korean);
+    assert_eq!(
+        loc.message(&kept).as_str(),
+        "실패했습니다. 종이가 3장 남았습니다."
+    );
+    loc.set_language(Language::Pseudo);
+    let shown = loc.message(&kept);
+    assert_eq!(
+        shown.as_str().matches('\u{27e6}').count(),
+        1,
+        "the whole is wrapped once, not each piece: {shown}"
+    );
+    assert!(shown.as_str().contains('3'), "{shown}");
+    assert!(loc.misses().is_empty(), "{:?}", loc.misses());
+    let missing = Message::new(
+        Key::message("failed"),
+        Args::new().message("reason", Message::from(Key::message("no-such-reason"))),
+    );
+    loc.set_language(Language::English);
+    assert_eq!(loc.message(&missing).as_str(), "Failed. no-such-reason");
+    assert_eq!(loc.misses(), vec!["no-such-reason".to_string()]);
 }
 
 #[test]

@@ -1,5 +1,6 @@
 //! The UI fonts, from the app font set: Selawik for Latin, then the UI language's Noto Sans CJK,
-//! then the other Noto Sans CJK faces the set can read (viewer.md 「UI 글꼴」). No font file is
+//! then the other Noto Sans CJK faces the set can read (viewer.md 「UI 글꼴」), and last STIX Two
+//! Math for the shortcut notation's keys ([`SYMBOLS`]). No font file is
 //! fetched for the UI: the faces are the ones the set already pins and checks, and egui reads
 //! the bytes the set holds without copying them.
 //!
@@ -24,6 +25,12 @@ pub const CJK: [&str; 4] = [
     "Noto Sans CJK SC",
     "Noto Sans CJK TC",
 ];
+
+/// The family every UI language's chain ends in: it holds the shortcut notation's keys
+/// (⌃ ⌥ ⇧ ⌘ − ↩ ⎋ ⌫) and the brackets 「⟦」 and 「⟧」 the pseudo language wraps every text in,
+/// which Selawik lacks and Noto Sans CJK has only in part. It is a face of the app font set,
+/// so no font is added for the UI.
+pub const SYMBOLS: &str = "STIX Two Math";
 
 /// The name of the family bold UI text is set in (headings, a dialog's title).
 pub const BOLD_FAMILY: &str = "slideglance-bold";
@@ -74,6 +81,7 @@ pub fn ui_fonts(app: &AppFonts, language: Language) -> UiFonts {
     let first = cjk_first(language);
     let mut order: Vec<&'static str> = vec![LATIN, first];
     order.extend(CJK.iter().copied().filter(|f| *f != first));
+    order.push(SYMBOLS);
 
     let mut definitions = FontDefinitions::default();
     let mut regular_names = Vec::new();

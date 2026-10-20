@@ -63,13 +63,28 @@ impl Viewer {
         }
     }
 
-    /// Draws the bar [`Viewer::bar`] answers over the top of `ui`'s area and does what was
+    /// Draws the bar [`Viewer::bar`] answers at the top of what `ui` draws next, taking its
+    /// height, so the page below stands under it (the start page's frames), and does what was
     /// pressed on it.
-    pub(crate) fn show_bar(&mut self, ui: &mut Ui) {
+    pub(crate) fn show_bar_in_flow(&mut self, ui: &mut Ui) {
+        self.post_bar();
+        if let Some(outcome) = self.bars.show_in_flow(ui, &self.look, &self.l10n) {
+            self.bar_pressed(outcome);
+        }
+    }
+
+    /// Posts the bar [`Viewer::bar`] answers to the window's host, or clears it.
+    fn post_bar(&mut self) {
         match self.bar() {
             Some(bar) => self.bars.post(bar),
             None => self.bars.clear(),
         }
+    }
+
+    /// Draws the bar [`Viewer::bar`] answers over the top of `ui`'s area and does what was
+    /// pressed on it.
+    pub(crate) fn show_bar(&mut self, ui: &mut Ui) {
+        self.post_bar();
         if let Some(outcome) = self.bars.show(ui, &self.look, &self.l10n) {
             self.bar_pressed(outcome);
         }

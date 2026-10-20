@@ -6,16 +6,18 @@ use egui::{
 };
 use slideglance_l10n::ScreenText;
 
-use super::line;
+use super::{describe, line, wrapped};
 use crate::Look;
 use crate::icons::{Icon, IconSize};
 use crate::tokens::checkbox::*;
 use crate::tokens::{
-    ACCENT, CHECK_BORDER, DISABLED_OPACITY, INK, INK_2, INK_3, LINE_WIDTH, ON_ACCENT, PANEL, text,
+    ACCENT, CHECK_BORDER, DISABLED_OPACITY, INK, INK_2, INK_3, LINE_WIDTH, ON_ACCENT, PANEL,
+    PROSE_WIDTH, text,
 };
 
 /// A checkbox toggling `checked`, labelled `text`, with an optional description under the
-/// label. Checked, the box takes the accent colour with a white `checkmark`.
+/// label, wrapped at [`PROSE_WIDTH`] and given to screen readers as the checkbox's
+/// description. Checked, the box takes the accent colour with a white `checkmark`.
 #[derive(Debug)]
 pub struct Checkbox<'a> {
     look: &'a Look,
@@ -57,13 +59,14 @@ impl Widget for Checkbox<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let ink = if self.enabled { INK } else { INK_3 };
         let label = line(ui, &self.text, text::SMALL, FontFamily::Proportional, ink);
+        let wrap_at = (ui.available_width() - BOX - GAP).clamp(0.0, PROSE_WIDTH);
         let description = self.description.as_ref().map(|d| {
-            line(
+            wrapped(
                 ui,
                 d,
                 text::SMALL,
-                FontFamily::Proportional,
                 if self.enabled { INK_2 } else { INK_3 },
+                wrap_at,
             )
         });
         let text_width = description
@@ -136,6 +139,9 @@ impl Widget for Checkbox<'_> {
         response.widget_info(move || {
             WidgetInfo::selected(Role::CheckBox, enabled, checked, name.clone())
         });
+        if let Some(d) = &self.description {
+            describe(&response, d);
+        }
         response
     }
 }

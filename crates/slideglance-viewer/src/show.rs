@@ -6,11 +6,10 @@
 //! not drawn. The presenter view's clock counts from the show's first frame by egui's input
 //! time, so no clock is read on the drawing path.
 
-use std::fmt::Display;
 use std::time::Duration;
 
 use egui::{Align, Key, Layout, Ui, vec2};
-use slideglance_canvas::{Canvas, Zoom};
+use slideglance_canvas::{Canvas, CanvasError, Zoom};
 use slideglance_l10n::{Args, Message};
 use slideglance_look::Icon;
 use slideglance_look::widgets::{
@@ -21,10 +20,11 @@ use slideglance_render::notes_text;
 
 use crate::components::{EndScreen, PresenterText};
 use crate::keys::{
-    VIEWER_READING_EXIT, VIEWER_SHOW_AT_END, VIEWER_SHOW_END, VIEWER_SHOW_ENDED, VIEWER_SHOW_NEXT,
-    VIEWER_SHOW_NOTES, VIEWER_SHOW_PREVIOUS, VIEWER_SLIDE_FAILED, VIEWER_SLIDE_POSITION,
+    VIEWER_PRESENTER_NEXT_HEADING, VIEWER_READING_EXIT, VIEWER_SHOW_AT_END, VIEWER_SHOW_END,
+    VIEWER_SHOW_ENDED, VIEWER_SHOW_NEXT, VIEWER_SHOW_NOTES, VIEWER_SHOW_PREVIOUS,
+    VIEWER_SLIDE_FAILED, VIEWER_SLIDE_POSITION,
 };
-use crate::{View, Viewer, shown_in_show};
+use crate::{View, Viewer, reason, shown_in_show};
 
 /// The share of the presenter view's width its right column takes: the next slide and the
 /// notes.
@@ -278,7 +278,9 @@ impl Viewer {
             });
         });
         layout.pane(Edge::Right, width, Surface::Presenter, |ui| {
-            ui.add(PresenterText::Heading(self.l10n.text(VIEWER_SHOW_NEXT)));
+            ui.add(PresenterText::Heading(
+                self.l10n.text(VIEWER_PRESENTER_NEXT_HEADING),
+            ));
             let size = vec2(ui.available_width(), ui.available_width() * ratio);
             ui.allocate_ui(size, |ui| match (self.showing(), next) {
                 (Some(_), Some(j)) => self.show_slide(ui, Some(j)),
@@ -375,12 +377,12 @@ impl Viewer {
 }
 
 /// What the status line says when the slide `index` could not be drawn.
-pub(crate) fn slide_failed(index: usize, error: &impl Display) -> Message {
+pub(crate) fn slide_failed(index: usize, error: &CanvasError) -> Message {
     Message::new(
         VIEWER_SLIDE_FAILED,
         Args::new()
             .number("number", index as f64 + 1.0)
-            .text("error", error),
+            .message("reason", reason::canvas_error(error)),
     )
 }
 

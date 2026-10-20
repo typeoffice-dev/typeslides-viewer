@@ -22,12 +22,14 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use egui::Ui;
-use icu_calendar::Date;
+use icu_calendar::{Date, Iso};
 use icu_datetime::input::Time;
-use slideglance_doc::{DocError, ENTRY};
+use slideglance_doc::ENTRY;
 use slideglance_font::AppFonts;
 use slideglance_l10n::{Args, DateTime, Message, ScreenText};
-use slideglance_look::widgets::{RecentEntry as StartEntry, StartAction, StartPage};
+use slideglance_look::widgets::{
+    RecentEntry as StartEntry, RecentKind as StartKind, StartAction, StartPage,
+};
 use slideglance_pptx::{PackageOrigin, PptxError};
 use slideglance_session::Session;
 
@@ -36,7 +38,7 @@ use crate::keys;
 use crate::recent::{
     RECENT_MAX, RECENT_SHOWN, RecentEntry, RecentKind, RecentList, presentation_name,
 };
-use crate::{READ_LIMITS, Viewer};
+use crate::{READ_LIMITS, Viewer, reason};
 
 /// The button of an error bar that answers a refusal: the open dialog again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,39 +49,14 @@ pub enum OpenAgain {
     File,
 }
 
-/// Why a PPTX file was not imported, as the error bar names it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PptxReason {
-    /// The package is encrypted with a password or with rights management.
-    Encrypted,
-    /// The package passes one of the viewer's read limits.
-    TooLarge,
-    /// The file could not be read.
-    Unreadable,
-    /// The file is not a package, or the package holds no presentation the import reads.
-    Damaged,
-}
-
-impl PptxReason {
-    /// The reason an import failure `error` stands for.
-    #[must_use]
-    pub fn of(error: &DocError) -> Self {
-        match error {
-            DocError::Read(PptxError::Encrypted) => PptxReason::Encrypted,
-            DocError::Read(PptxError::Limit(_)) => PptxReason::TooLarge,
-            DocError::Read(PptxError::Io(_)) => PptxReason::Unreadable,
-            _ => PptxReason::Damaged,
-        }
-    }
-}
-
 /// Why a chosen path was not opened. The presentation shown stays shown.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum OpenRefusal {
     /// A folder without the deck module: 「프레젠테이션이 아닌 폴더」.
     NotAPresentationFolder { name: String },
-    /// A PPTX file the import refused: 「열 수 없는 PPTX」.
-    UnreadablePptx { reason: PptxReason },
+    /// A PPTX file the import refused: 「열 수 없는 PPTX」, with the sentence of its kind of
+    /// failure ([`reason::doc_error`]).
+    UnreadablePptx { reason: Message },
     /// A file that is neither a presentation folder nor a PPTX file.
     NotAPresentation { name: String },
     /// A folder or file that is no longer where it was, as a recent entry or the command line
@@ -102,12 +79,10 @@ impl OpenRefusal {
                 keys::VIEWER_OPEN_NOT_A_PRESENTATION_FOLDER,
                 Args::new().text("name", name),
             ),
-            OpenRefusal::UnreadablePptx { reason } => Message::from(match reason {
-                PptxReason::Encrypted => keys::VIEWER_OPEN_PPTX_ENCRYPTED,
-                PptxReason::TooLarge => keys::VIEWER_OPEN_PPTX_TOO_LARGE,
-                PptxReason::Unreadable => keys::VIEWER_OPEN_PPTX_UNREADABLE,
-                PptxReason::Damaged => keys::VIEWER_OPEN_PPTX_DAMAGED,
-            }),
+            OpenRefusal::UnreadablePptx { reason } => Message::new(
+                keys::VIEWER_OPEN_PPTX,
+                Args::new().message("reason", reason.clone()),
+            ),
             OpenRefusal::NotAPresentation { name } => Message::new(
                 keys::VIEWER_OPEN_NOT_A_PRESENTATION,
                 Args::new().text("name", name),
@@ -171,6 +146,15 @@ pub struct RecentRow {
     pub kind: RecentKind,
 }
 
+/// The start page's rows written in one language on one day.
+struct Written {
+    /// The localizer revision they were written in.
+    revision: u64,
+    /// The local day they were written on, which a date relative to today depends on.
+    today: Option<Date<Iso>>,
+    entries: Vec<StartEntry>,
+}
+
 /// What a chosen path opens.
 #[derive(Debug, PartialEq, Eq)]
 enum Target {
@@ -198,9 +182,9 @@ fn target(path: &Path) -> Result<Target, OpenRefusal> {
                 listed: false,
             });
         }
-        Err(_) if pptx => {
+        Err(e) if pptx => {
             return Err(OpenRefusal::UnreadablePptx {
-                reason: PptxReason::Unreadable,
+                reason: reason::pptx_error(&PptxError::Io(e)),
             });
         }
         Err(_) => {
@@ -246,9 +230,9 @@ pub(crate) struct Opening {
     shown: usize,
     /// The start page's rows, until the list changes.
     rows: Option<Vec<RecentRow>>,
-    /// The rows as the start page draws them, with the localizer revision they were written
-    /// in, until the rows or the UI language change.
-    written: Option<(u64, Vec<StartEntry>)>,
+    /// The rows as the start page draws them, until the rows, the UI language or the day
+    /// change.
+    written: Option<Written>,
     refusal: Option<OpenRefusal>,
     requested: bool,
 }
@@ -310,37 +294,54 @@ impl Viewer {
     /// Draws the start page in `ui` (「뷰어 · 프레젠테이션 없음」) with the bar over it, and does
     /// what its user asked: 「찾아보기…」 asks for the open dialog, a row opens its entry.
     pub(crate) fn start_page(&mut self, ui: &mut Ui) {
-        let revision = self.l10n.revision();
-        if self
-            .opening
-            .written
-            .as_ref()
-            .is_none_or(|(at, _)| *at != revision)
-            || self.opening.rows.is_none()
-        {
-            let rows = self.recent_rows().to_vec();
-            let written = rows
-                .into_iter()
-                .map(|row| StartEntry {
-                    name: row.name,
-                    location: row.location,
-                    modified: row.modified.map(|at| self.l10n.date_time(&at)),
-                })
-                .collect();
-            self.opening.written = Some((revision, written));
-        }
+        let now = local_date_time(SystemTime::now());
+        self.write_rows(now);
+        self.show_bar_in_flow(ui);
         let entries = self
             .opening
             .written
             .as_ref()
-            .map_or(&[][..], |(_, entries)| entries.as_slice());
+            .map_or(&[][..], |written| written.entries.as_slice());
         let action = StartPage::new(&self.look, &self.l10n, entries).show(ui);
-        self.show_bar(ui);
         match action {
             Some(StartAction::Browse) => self.request_open(),
             Some(StartAction::Open(index)) => self.open_recent(index),
             None => {}
         }
+    }
+
+    /// Writes the start page's rows in the UI language as of `now`, the local time, unless
+    /// they were written for the same rows, language and day.
+    fn write_rows(&mut self, now: Option<DateTime>) {
+        let revision = self.l10n.revision();
+        let today = now.map(|at| at.date);
+        let current = self.opening.rows.is_some()
+            && self
+                .opening
+                .written
+                .as_ref()
+                .is_some_and(|w| w.revision == revision && w.today == today);
+        if current {
+            return;
+        }
+        let rows = self.recent_rows().to_vec();
+        let entries = rows
+            .into_iter()
+            .map(|row| StartEntry {
+                kind: match row.kind {
+                    RecentKind::Folder => StartKind::Folder,
+                    RecentKind::Pptx => StartKind::Pptx,
+                },
+                name: row.name,
+                location: row.location,
+                modified: row.modified.map(|at| self.l10n.date_time(&at)),
+            })
+            .collect();
+        self.opening.written = Some(Written {
+            revision,
+            today,
+            entries,
+        });
     }
 
     /// Asks the app to show the open dialog: 「열기」, ⌘O, 「찾아보기…」 and the error bar's
@@ -429,7 +430,7 @@ impl Viewer {
                     }
                     Err(e) => {
                         self.opening.refusal = Some(OpenRefusal::UnreadablePptx {
-                            reason: PptxReason::of(&e),
+                            reason: reason::doc_error(&e),
                         });
                         return;
                     }

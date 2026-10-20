@@ -4,7 +4,10 @@
 #![cfg(not(target_arch = "wasm32"))]
 
 mod common;
+#[path = "common/pseudo.rs"]
+mod pseudo;
 
+use std::cell::Cell;
 use std::sync::Arc;
 
 use std::iter;
@@ -18,15 +21,47 @@ use slideglance_l10n::{Key, Language, Localizer};
 use slideglance_look::tokens::{PANEL, STATUS, WORKSPACE};
 use slideglance_look::widgets::page::info_page_with_side;
 use slideglance_look::widgets::{
-    Bar, Button, CATALOGUE, Checkbox, Dialog, DialogButton, DialogHost, DialogSpec, Edge, Label,
-    ListSection, MenuItem, MenuKind, MessageBar, MessageHost, MessageKind, Notice, RecentEntry,
-    RecentList, SectionName, SectionedList, SettingRow, StartPage, StatusSegment, StatusState,
-    Surface, TextField, Tone, ToolbarButton, WindowLayout, menu_frame, menu_separator, rule,
-    scrolled, status_bar_frame, toolbar_frame, toolbar_separator,
+    Bar, Button, CATALOGUE, Checkbox, Dialog, DialogButton, DialogHost, DialogKind, DialogSpec,
+    Edge, Label, ListSection, MenuItem, MenuKind, MessageBar, MessageHost, MessageKind, Notice,
+    RecentEntry, RecentKind, RecentList, SectionName, SectionedList, SettingRow, StartPage,
+    StatusSegment, StatusState, Surface, TextField, Tone, ToolbarButton, WindowLayout, menu_frame,
+    menu_separator, rule, scrolled, status_bar_frame, toolbar_frame, toolbar_separator,
 };
 use slideglance_look::{Icon, Look};
 
 use common::copy;
+
+/// What a frame test does with the frame it drew.
+#[derive(Clone, Copy)]
+enum Mode {
+    /// Compare it with its snapshot, drawn in Korean.
+    Snapshot,
+    /// Read it for a text that is cut, off screen or over another, drawn in the language.
+    Fit(Language),
+}
+
+thread_local! {
+    static MODE: Cell<Mode> = const { Cell::new(Mode::Snapshot) };
+}
+
+fn language() -> Language {
+    match MODE.get() {
+        Mode::Snapshot => Language::Korean,
+        Mode::Fit(language) => language,
+    }
+}
+
+/// Ends a frame test: the snapshot `name`, or the fit check of the frame in the language the
+/// run draws in.
+fn finish(h: &mut Harness<'static, State>, name: &str) {
+    match MODE.get() {
+        Mode::Snapshot => h.snapshot(name),
+        Mode::Fit(language) => {
+            let screen = h.ctx.content_rect();
+            pseudo::assert_fits(h.output(), screen, &format!("{name}, {language:?}"));
+        }
+    }
+}
 
 struct State {
     look: Look,
@@ -47,7 +82,7 @@ fn harness(
 ) -> Harness<'static, State> {
     let state = State {
         look: Look::new(),
-        l10n: common::localizer(Language::Korean),
+        l10n: common::localizer(language()),
         app: common::app_fonts(),
         ready: false,
         text: String::new(),
@@ -62,7 +97,7 @@ fn harness(
             move |ui, s: &mut State| {
                 if !s.ready {
                     let app = Arc::clone(&s.app);
-                    s.look.set_fonts(ui.ctx(), &app, Language::Korean);
+                    s.look.set_fonts(ui.ctx(), &app, language());
                     s.look.apply(ui.ctx());
                     s.ready = true;
                 }
@@ -128,19 +163,19 @@ fn toolbar(ui: &mut Ui, s: &mut State, enabled: bool) {
 #[test]
 fn toolbar_snapshot() {
     let mut h = harness(1120.0, 56.0, 1.0, |ui, s| toolbar(ui, s, true));
-    h.snapshot("toolbar");
+    finish(&mut h, "toolbar");
 }
 
 #[test]
 fn toolbar_without_a_presentation_snapshot() {
     let mut h = harness(1120.0, 56.0, 1.0, |ui, s| toolbar(ui, s, false));
-    h.snapshot("toolbar_disabled");
+    finish(&mut h, "toolbar_disabled");
 }
 
 #[test]
 fn toolbar_at_2x_snapshot() {
     let mut h = harness(1120.0, 56.0, 2.0, |ui, s| toolbar(ui, s, true));
-    h.snapshot("toolbar_2x");
+    finish(&mut h, "toolbar_2x");
 }
 
 #[test]
@@ -193,7 +228,7 @@ fn status_bar_snapshot() {
             });
         });
     });
-    h.snapshot("status_bar");
+    finish(&mut h, "status_bar");
 }
 
 #[test]
@@ -220,7 +255,7 @@ fn message_bars_snapshot() {
                 .show(ui);
         });
     });
-    h.snapshot("message_bars");
+    finish(&mut h, "message_bars");
 }
 
 #[test]
@@ -232,7 +267,7 @@ fn dialog_snapshot() {
         let (look, l10n) = (&s.look, &s.l10n);
         let [hidden, ..] = &mut s.checks;
         Dialog::new(look, egui::Id::unique("pdf"), copy(l10n, "w-export"))
-            .width(500.0)
+            .kind(DialogKind::Export)
             .button(DialogButton::secondary(copy(l10n, "w-cancel")))
             .button(DialogButton::primary(copy(l10n, "w-export-button")))
             .show(ui.ctx(), |ui| {
@@ -249,7 +284,7 @@ fn dialog_snapshot() {
                 ui.label(copy(l10n, "w-pdf-note"));
             });
     });
-    h.snapshot("dialog");
+    finish(&mut h, "dialog");
 }
 
 #[test]
@@ -302,7 +337,7 @@ fn menus_snapshot() {
             });
         });
     });
-    h.snapshot("menus");
+    finish(&mut h, "menus");
 }
 
 #[test]
@@ -326,7 +361,7 @@ fn buttons_snapshot() {
             });
         });
     });
-    h.snapshot("buttons");
+    finish(&mut h, "buttons");
 }
 
 #[test]
@@ -359,7 +394,7 @@ fn text_fields_snapshot() {
             });
         });
     });
-    h.snapshot("text_fields");
+    finish(&mut h, "text_fields");
 }
 
 #[test]
@@ -378,7 +413,7 @@ fn checkboxes_snapshot() {
             ui.add(Checkbox::new(look, d, copy(l10n, "w-notes-pane")).enabled(false));
         });
     });
-    h.snapshot("checkboxes");
+    finish(&mut h, "checkboxes");
 }
 
 #[test]
@@ -402,7 +437,7 @@ fn settings_rows_snapshot() {
             });
         });
     });
-    h.snapshot("settings_rows");
+    finish(&mut h, "settings_rows");
 }
 
 #[test]
@@ -416,6 +451,11 @@ fn start_page_snapshot() {
         let recent: Vec<RecentEntry> = rows
             .iter()
             .map(|(name, location, modified)| RecentEntry {
+                kind: if location.ends_with(".pptx") {
+                    RecentKind::Pptx
+                } else {
+                    RecentKind::Folder
+                },
                 name: (*name).to_string(),
                 location: (*location).to_string(),
                 modified: Some(copy(&s.l10n, modified)),
@@ -423,7 +463,7 @@ fn start_page_snapshot() {
             .collect();
         StartPage::new(&s.look, &s.l10n, &recent).show(ui);
     });
-    h.snapshot("start_page");
+    finish(&mut h, "start_page");
 }
 
 #[test]
@@ -431,13 +471,28 @@ fn start_page_in_english_snapshot() {
     let mut h = harness(1600.0, 500.0, 1.0, move |ui, s| {
         s.l10n.set_language(Language::English);
         let recent = [RecentEntry {
+            kind: RecentKind::Folder,
             name: "Quarterly report".to_string(),
             location: "~/Decks/quarterly".to_string(),
             modified: Some(copy(&s.l10n, "w-today")),
         }];
         StartPage::new(&s.look, &s.l10n, &recent).show(ui);
     });
-    h.snapshot("start_page_en");
+    finish(&mut h, "start_page_en");
+}
+
+/// The start page with no recent presentation (「뷰어 · 최근 목록 없음」), under the one message
+/// bar drawn in the page's flow, which pushes the page down (「뷰어 · 최근 목록을 읽을 수 없음」).
+#[test]
+fn start_page_empty_under_a_bar_snapshot() {
+    let mut bars: MessageHost<u8> = MessageHost::default();
+    bars.post(Bar::new(MessageKind::Info, Key::message("w-fetch-fonts")).closable());
+    let mut h = harness(1600.0, 500.0, 1.0, move |ui, s| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        bars.show_in_flow(ui, &s.look, &s.l10n);
+        StartPage::new(&s.look, &s.l10n, &[]).show(ui);
+    });
+    finish(&mut h, "start_page_empty");
 }
 
 #[test]
@@ -455,10 +510,10 @@ fn labels_and_notice_snapshot() {
                 ui.set_min_width(ui.available_width());
                 ui.add(Label::new(copy(l10n, "w-next-slide")).tone(Tone::Dark));
             });
-            ui.add(Notice::new(copy(l10n, "w-no-slides")));
+            ui.add(Notice::new(copy(l10n, "w-no-slides")).hint(copy(l10n, "w-no-slides-hint")));
         });
     });
-    h.snapshot("labels");
+    finish(&mut h, "labels");
 }
 
 /// The window the layout makes: the toolbar, the status bar, a slide list of sections at the
@@ -512,7 +567,7 @@ fn window_layout_snapshot() {
             bars.show(ui, look, l10n);
         });
     });
-    h.snapshot("window_layout");
+    finish(&mut h, "window_layout");
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -534,7 +589,7 @@ fn dialog_host_snapshot() {
             look,
             |_| DialogSpec {
                 title: copy(l10n, "w-export"),
-                width: Some(500.0),
+                kind: DialogKind::Export,
                 buttons: vec![
                     DialogButton::secondary(copy(l10n, "w-cancel")),
                     DialogButton::primary(copy(l10n, "w-export-button")),
@@ -550,7 +605,7 @@ fn dialog_host_snapshot() {
             },
         );
     });
-    h.snapshot("dialog_host");
+    finish(&mut h, "dialog_host");
 }
 
 /// The widgets a pointer changes, each drawn under the pointer and while pressed.
@@ -561,6 +616,7 @@ fn pointer_states(ui: &mut Ui, s: &mut State) {
         1,
     )];
     let recent = [RecentEntry {
+        kind: RecentKind::Folder,
         name: "분기 보고".to_string(),
         location: "~/Decks/quarterly".to_string(),
         modified: Some(copy(l10n, "w-today")),
@@ -661,6 +717,10 @@ const GALLERY: &[(&str, &[&str])] = &[
     ("settings_rows", &["SettingRow"]),
     ("start_page", &["StartPage", "RecentList", "info_page"]),
     ("start_page_en", &["StartPage", "RecentList", "info_page"]),
+    (
+        "start_page_empty",
+        &["StartPage", "RecentList", "MessageHost"],
+    ),
     ("labels", &["Label", "Notice"]),
     (
         "info_page_side",
@@ -800,5 +860,80 @@ fn info_page_with_a_side_column_snapshot() {
             },
         );
     });
-    h.snapshot("info_page_side");
+    finish(&mut h, "info_page_side");
+}
+
+/// Every frame of the gallery drawn in the pseudo language (English stretched 1.4 times), in
+/// Korean and in English: no text is cut, runs off the screen or lies over another.
+#[test]
+fn every_gallery_frame_fits_in_every_language() {
+    let frames: &[(&str, fn())] = &[
+        ("toolbar_snapshot", toolbar_snapshot),
+        (
+            "toolbar_without_a_presentation_snapshot",
+            toolbar_without_a_presentation_snapshot,
+        ),
+        ("toolbar_at_2x_snapshot", toolbar_at_2x_snapshot),
+        ("status_bar_snapshot", status_bar_snapshot),
+        ("message_bars_snapshot", message_bars_snapshot),
+        ("dialog_snapshot", dialog_snapshot),
+        ("menus_snapshot", menus_snapshot),
+        ("buttons_snapshot", buttons_snapshot),
+        ("text_fields_snapshot", text_fields_snapshot),
+        ("checkboxes_snapshot", checkboxes_snapshot),
+        ("settings_rows_snapshot", settings_rows_snapshot),
+        ("start_page_snapshot", start_page_snapshot),
+        (
+            "start_page_in_english_snapshot",
+            start_page_in_english_snapshot,
+        ),
+        ("labels_and_notice_snapshot", labels_and_notice_snapshot),
+        ("window_layout_snapshot", window_layout_snapshot),
+        ("dialog_host_snapshot", dialog_host_snapshot),
+        (
+            "info_page_with_a_side_column_snapshot",
+            info_page_with_a_side_column_snapshot,
+        ),
+        (
+            "start_page_empty_under_a_bar_snapshot",
+            start_page_empty_under_a_bar_snapshot,
+        ),
+    ];
+    let mut failures = Vec::new();
+    pseudo::every_language(|language| {
+        MODE.set(Mode::Fit(language));
+        for (name, frame) in frames {
+            if std::panic::catch_unwind(frame).is_err() {
+                failures.push(format!("{name} in {language:?}"));
+            }
+        }
+    });
+    MODE.set(Mode::Snapshot);
+    assert!(
+        failures.is_empty(),
+        "frames with a text that does not fit: {failures:#?}"
+    );
+}
+
+/// Every snapshot test of this file is one the language run draws.
+#[test]
+fn the_language_run_draws_every_snapshot_test() {
+    let source = include_str!("widgets.rs");
+    let tests: Vec<&str> = source
+        .lines()
+        .filter_map(|l| l.strip_prefix("fn ")?.strip_suffix("_snapshot() {"))
+        .collect();
+    let run = source
+        .split("fn every_gallery_frame_fits_in_every_language")
+        .nth(1)
+        .and_then(|rest| rest.split("fn the_language_run").next())
+        .unwrap_or_default();
+    let missing: Vec<&&str> = tests
+        .iter()
+        .filter(|t| !run.contains(&format!("\"{t}_snapshot\"")))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "not drawn by the language run: {missing:?}"
+    );
 }

@@ -8,15 +8,16 @@ mod common;
 
 use std::sync::Arc;
 
-use egui::{FontFamily, Rect, pos2, vec2};
+use egui::{FontDefinitions, FontFamily, FontId, Rect, pos2, vec2};
 use slideglance_font::FontStyle;
 use slideglance_l10n::Language;
-use slideglance_look::fonts::{BOLD_FAMILY, bold, ui_fonts};
+use slideglance_look::fonts::{BOLD_FAMILY, SYMBOLS, bold, ui_fonts};
+use slideglance_look::tokens::text;
 use slideglance_look::tokens::{CONTENT_WIDTH, NOTICE_WIDTH, PROSE_WIDTH, SIDE_GAP, SIDE_WIDTH};
 use slideglance_look::widgets::page::{columns, notice_width, prose_width};
 use slideglance_look::widgets::{
-    Button, Checkbox, MenuItem, MenuKind, MessageBar, MessageKind, RecentEntry, StartPage,
-    StatusSegment, TextField, ToolbarButton, toolbar_separator,
+    Button, Checkbox, MenuItem, MenuKind, MessageBar, MessageKind, RecentEntry, RecentKind,
+    StartPage, StatusSegment, TextField, ToolbarButton, toolbar_separator,
 };
 use slideglance_look::{Icon, Look, keys};
 
@@ -32,7 +33,8 @@ fn the_ui_fonts_follow_viewer_md() {
             "Noto Sans CJK KR",
             "Noto Sans CJK JP",
             "Noto Sans CJK SC",
-            "Noto Sans CJK TC"
+            "Noto Sans CJK TC",
+            "STIX Two Math"
         ]
     );
     assert!(fonts.complete());
@@ -43,6 +45,53 @@ fn the_ui_fonts_follow_viewer_md() {
     assert_eq!(bold_chain[0], "Selawik Bold");
     assert_eq!(bold_chain[1], "Noto Sans CJK KR Bold");
     assert_eq!(BOLD_FAMILY, "slideglance-bold");
+}
+
+/// Every glyph the app writes that Selawik lacks has a face in every UI language's chain: the
+/// shortcut notation's keys and arrows (viewer.md 「명령 목록」, written ⌃ ⌥ ⇧ ⌘), and the
+/// brackets the pseudo language wraps every text in. The chain is read with the app font set's
+/// faces alone, egui's own left out, so a glyph only egui's fallback face has fails.
+#[test]
+fn every_language_chain_draws_the_shortcut_notation_and_the_pseudo_brackets() {
+    let app = common::app_fonts();
+    let notation: String = "⌃⌥⇧⌘−↩⎋⌫←↑→↓⟦⟧,./+-"
+        .chars()
+        .chain('0'..='9')
+        .chain('A'..='Z')
+        .collect();
+    let mut missing = Vec::new();
+    for language in [Language::Korean, Language::English, Language::Pseudo] {
+        let fonts = ui_fonts(&app, language);
+        assert_eq!(
+            fonts.chain.last().copied(),
+            Some((SYMBOLS, true)),
+            "{language:?}: {:?}",
+            fonts.chain
+        );
+        let names: Vec<String> = fonts
+            .chain
+            .iter()
+            .filter(|(_, read)| *read)
+            .map(|(family, _)| format!("{family} Regular"))
+            .collect();
+        let mut own = FontDefinitions::empty();
+        for n in &names {
+            own.font_data
+                .insert(n.clone(), Arc::clone(&fonts.definitions.font_data[n]));
+        }
+        own.families.insert(FontFamily::Proportional, names);
+        let ctx = egui::Context::default();
+        ctx.set_fonts(own);
+        let mut out = ctx.run_ui(egui::RawInput::default(), |_| {});
+        out.textures_delta.clear();
+        let font = FontId::proportional(text::BODY);
+        for c in notation.chars() {
+            if !ctx.fonts_mut(|f| f.has_glyph(&font, c)) {
+                missing.push(format!("{language:?} U+{:04X} {c}", u32::from(c)));
+            }
+        }
+    }
+    assert!(missing.is_empty(), "no face draws: {missing:#?}");
 }
 
 #[test]
@@ -138,6 +187,7 @@ fn every_widget(
     let mut on = true;
     ui.add(Checkbox::new(look, &mut on, t(keys::LOOK_RECENT_MODIFIED)));
     let recent = [RecentEntry {
+        kind: RecentKind::Pptx,
         name: "Quarterly".to_string(),
         location: "~/Decks/quarterly".to_string(),
         modified: None,

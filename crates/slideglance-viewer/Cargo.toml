@@ -18,8 +18,8 @@ slideglance-model.workspace = true
 slideglance-render.workspace = true
 slideglance-pdf.workspace = true
 slideglance-pptx.workspace = true
-slideglance-font.workspace = true
 slideglance-doc.workspace = true
+slideglance-font.workspace = true
 egui.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -39,6 +39,7 @@ web-sys = { workspace = true, features = ["Window", "Storage"] }
 slideglance-l10n-build.workspace = true
 
 [dev-dependencies]
+slideglance-l10n-build.workspace = true
 zip.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]

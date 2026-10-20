@@ -47,7 +47,7 @@ fn main() -> RunResult {
 #[cfg(not(target_arch = "wasm32"))]
 mod desktop {
     use std::ffi::OsString;
-    use std::path::{Path, PathBuf};
+    use std::path::{Path, PathBuf, absolute};
     use std::sync::Arc;
 
     use eframe::egui::{Context, Ui, ViewportCommand};
@@ -56,11 +56,11 @@ mod desktop {
     use slideglance_l10n::{Args, Message, choose};
     use slideglance_viewer::app_data::AppData;
     use slideglance_viewer::keys::{
-        VIEWER_OPEN_DIALOG_FILTER, VIEWER_OPEN_DIALOG_TITLE, VIEWER_PDF_FAILED,
-        VIEWER_PDF_NO_FOLDER, VIEWER_PDF_SAVED, VIEWER_PDF_SAVED_PARTLY, VIEWER_PDF_WRITE_FAILED,
+        VIEWER_OPEN_DIALOG_FILTER, VIEWER_OPEN_DIALOG_TITLE, VIEWER_PDF_NO_FOLDER,
+        VIEWER_PDF_SAVED, VIEWER_PDF_SAVED_PARTLY, VIEWER_PDF_WRITE_FAILED,
     };
     use slideglance_viewer::recent::RecentKind;
-    use slideglance_viewer::{Viewer, readable_fonts};
+    use slideglance_viewer::{Viewer, readable_fonts, reason};
 
     /// The window: the viewer, drained of the writer's changes before each frame, with the
     /// open dialog it asks for, the PDF export it hands over, the title last given to the
@@ -118,18 +118,25 @@ mod desktop {
             };
             let notice = match (exported, pdf_path(&self.viewer)) {
                 (Ok(out), Some(path)) => {
-                    let args = Args::new().text("path", path.display());
+                    let file = name_of(&path);
+                    let folder = path.parent().map(name_of).unwrap_or_default();
+                    let args = Args::new().text("file", &file).text("folder", folder);
                     match std::fs::write(&path, &out.pdf) {
                         Ok(()) if out.undrawn.is_empty() => Message::new(VIEWER_PDF_SAVED, args),
                         Ok(()) => Message::new(
                             VIEWER_PDF_SAVED_PARTLY,
                             args.number("kinds", out.undrawn.len() as f64),
                         ),
-                        Err(e) => Message::new(VIEWER_PDF_WRITE_FAILED, args.text("error", e)),
+                        Err(e) => Message::new(
+                            VIEWER_PDF_WRITE_FAILED,
+                            Args::new()
+                                .text("file", file)
+                                .message("reason", reason::write_error(&e)),
+                        ),
                     }
                 }
                 (Ok(_), None) => Message::from(VIEWER_PDF_NO_FOLDER),
-                (Err(e), _) => Message::new(VIEWER_PDF_FAILED, Args::new().text("error", e)),
+                (Err(e), _) => e.message(),
             };
             self.viewer.notify(notice);
         }
@@ -168,6 +175,15 @@ mod desktop {
         };
         file.push(".pdf");
         Some(path.with_file_name(file))
+    }
+
+    /// The last component of `path`, the name a message calls a file or a folder by.
+    fn name_of(path: &Path) -> String {
+        absolute(path)
+            .unwrap_or_else(|_| path.to_path_buf())
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default()
     }
 
     /// The viewer with its words in the app font set under `fonts` and the app data of this

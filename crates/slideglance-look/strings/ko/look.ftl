@@ -11,6 +11,7 @@ look-start-drop = 프레젠테이션 폴더나 PPTX 파일을 이 창에 끌어 
 look-recent-title = 최근 프레젠테이션
 look-recent-location = 위치
 look-recent-modified = 수정한 날짜
+look-recent-none = 최근에 연 프레젠테이션이 없습니다.
 
 ## Message bar
 

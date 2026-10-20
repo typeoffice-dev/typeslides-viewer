@@ -20,11 +20,13 @@
 //! their rows carry no date and the same location on every machine; the date of a real entry
 //! is the system's clock in its time zone (`opening.rs` checks it).
 
+#[path = "../../slideglance-look/tests/common/pseudo.rs"]
+mod pseudo;
 mod support;
 
 use std::path::Path;
 
-use egui::vec2;
+use egui::{Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_l10n::Language;
@@ -34,6 +36,10 @@ use support::{common, deck_in, pptx_in, scratch, viewer_in};
 
 /// The window the frames are drawn in, as the mockup's frames are.
 const WINDOW: (f32, f32) = (1280.0, 800.0);
+
+/// The windows the fit run draws each frame in: the largest, a laptop and the smallest the
+/// viewer opens.
+const WINDOWS: [(f32, f32); 3] = [(1280.0, 800.0), (1024.0, 640.0), (800.0, 600.0)];
 
 /// The recent list of the start page frames: two folders and a PPTX file that are not on
 /// disk, most recent first.
@@ -48,11 +54,12 @@ struct State {
     ready: bool,
 }
 
-/// `viewer` drawn in Korean in the window, its look applied with the app font set.
-fn harness(mut viewer: Viewer) -> Harness<'static, State> {
-    viewer.set_language(Language::Korean);
+/// `viewer` drawn in `language` in a window of `size`, its look applied with the app font
+/// set as the apps apply it.
+fn harness_in(mut viewer: Viewer, language: Language, size: (f32, f32)) -> Harness<'static, State> {
+    viewer.set_language(language);
     let mut harness = Harness::builder()
-        .with_size(vec2(WINDOW.0, WINDOW.1))
+        .with_size(vec2(size.0, size.1))
         .with_pixels_per_point(1.0)
         .build_ui_state(
             |ui, s: &mut State| {
@@ -75,6 +82,11 @@ fn harness(mut viewer: Viewer) -> Harness<'static, State> {
     harness
 }
 
+/// `viewer` drawn in Korean in the mockup's window.
+fn harness(viewer: Viewer) -> Harness<'static, State> {
+    harness_in(viewer, Language::Korean, WINDOW)
+}
+
 /// A viewer whose app data in `dir` holds `recent` as its recent list.
 fn with_recent(dir: &Path, recent: &[u8]) -> Viewer {
     let file = dir.join("app-data").join("recent.json");
@@ -88,10 +100,118 @@ fn bar_kind(harness: &Harness<'_, State>) -> Option<MessageKind> {
     harness.state().viewer.bar().map(|bar| bar.kind)
 }
 
+/// A viewer showing the presentation folder `quarterly` in `dir` that was then asked to open
+/// `chosen`, which `make` puts in `dir`.
+fn refused(dir: &Path, make: impl FnOnce(&Path) -> std::path::PathBuf) -> Viewer {
+    let deck = deck_in(dir, "quarterly");
+    let chosen = make(dir);
+    let mut viewer = viewer_in(dir);
+    viewer.open_path(&deck);
+    viewer.open_path(&chosen);
+    viewer
+}
+
+fn no_presentation_state(dir: &Path) -> Viewer {
+    with_recent(dir, RECENT.as_bytes())
+}
+
+fn no_recent_state(dir: &Path) -> Viewer {
+    viewer_in(dir)
+}
+
+fn recent_unread_state(dir: &Path) -> Viewer {
+    with_recent(dir, b"{ broken")
+}
+
+fn recent_newer_state(dir: &Path) -> Viewer {
+    with_recent(dir, br#"{"schema": 2, "entries": []}"#)
+}
+
+fn recent_gone_state(dir: &Path) -> Viewer {
+    let mut viewer = with_recent(dir, RECENT.as_bytes());
+    viewer.open_recent(1);
+    viewer
+}
+
+fn not_a_presentation_state(dir: &Path) -> Viewer {
+    refused(dir, |dir| {
+        let sheet = dir.join("매출.xlsx");
+        std::fs::write(&sheet, b"not a presentation").unwrap();
+        sheet
+    })
+}
+
+/// The folder `locked` refused as unreadable: its permissions are taken away for the open
+/// and given back after it.
+#[cfg(unix)]
+fn folder_unreadable_state(dir: &Path) -> Viewer {
+    use std::os::unix::fs::PermissionsExt;
+    let deck = deck_in(dir, "quarterly");
+    let other = deck_in(dir, "locked");
+    let mut viewer = viewer_in(dir);
+    viewer.open_path(&deck);
+    std::fs::set_permissions(&other, std::fs::Permissions::from_mode(0o000)).unwrap();
+    viewer.open_path(&other);
+    std::fs::set_permissions(&other, std::fs::Permissions::from_mode(0o755)).unwrap();
+    viewer
+}
+
+fn recent_unsaved_state(dir: &Path) -> Viewer {
+    let deck = deck_in(dir, "quarterly");
+    std::fs::create_dir_all(dir.join("app-data").join("recent.json").join("in-the-way")).unwrap();
+    let mut viewer = viewer_in(dir);
+    viewer.open_path(&deck);
+    viewer
+}
+
+fn not_a_presentation_folder_state(dir: &Path) -> Viewer {
+    refused(dir, |dir| {
+        let other = dir.join("자료");
+        std::fs::create_dir_all(&other).unwrap();
+        other
+    })
+}
+
+fn pptx_unreadable_state(dir: &Path) -> Viewer {
+    refused(dir, |dir| {
+        let broken = dir.join("broken.pptx");
+        std::fs::write(&broken, b"not a package").unwrap();
+        broken
+    })
+}
+
+fn pptx_state(dir: &Path) -> Viewer {
+    let file = pptx_in(dir, "Plan 2026.pptx");
+    let mut viewer = viewer_in(dir);
+    viewer.open_path(&file);
+    viewer
+}
+
+/// Makes the state a frame draws in a folder of its own.
+type MakeState = fn(&Path) -> Viewer;
+
+/// Every opening frame: its snapshot name and the state it draws.
+const FRAMES: &[(&str, MakeState)] = &[
+    ("opening_no_presentation", no_presentation_state),
+    ("opening_no_recent", no_recent_state),
+    ("opening_recent_unread", recent_unread_state),
+    ("opening_recent_newer", recent_newer_state),
+    ("opening_recent_gone", recent_gone_state),
+    ("opening_not_a_presentation", not_a_presentation_state),
+    #[cfg(unix)]
+    ("opening_folder_unreadable", folder_unreadable_state),
+    ("opening_recent_unsaved", recent_unsaved_state),
+    (
+        "opening_not_a_presentation_folder",
+        not_a_presentation_folder_state,
+    ),
+    ("opening_pptx_unreadable", pptx_unreadable_state),
+    ("opening_pptx", pptx_state),
+];
+
 #[test]
 fn no_presentation() {
-    let dir = scratch("frame-no-presentation");
-    let mut h = harness(with_recent(&dir, RECENT.as_bytes()));
+    let mut h = harness(no_presentation_state(&scratch("frame-no-presentation")));
     assert!(h.state().viewer.session().is_none());
     assert_eq!(h.state_mut().viewer.recent_rows().len(), 3);
     h.snapshot("opening_no_presentation");
@@ -99,8 +219,7 @@ fn no_presentation() {
 
 #[test]
 fn no_recent() {
-    let dir = scratch("frame-no-recent");
-    let mut h = harness(viewer_in(&dir));
+    let mut h = harness(no_recent_state(&scratch("frame-no-recent")));
     assert!(h.state().viewer.recent().entries().is_empty());
     assert_eq!(bar_kind(&h), None);
     h.snapshot("opening_no_recent");
@@ -108,16 +227,14 @@ fn no_recent() {
 
 #[test]
 fn recent_unread() {
-    let dir = scratch("frame-recent-unread");
-    let mut h = harness(with_recent(&dir, b"{ broken"));
+    let mut h = harness(recent_unread_state(&scratch("frame-recent-unread")));
     assert_eq!(bar_kind(&h), Some(MessageKind::Info));
     h.snapshot("opening_recent_unread");
 }
 
 #[test]
 fn recent_newer() {
-    let dir = scratch("frame-recent-newer");
-    let mut h = harness(with_recent(&dir, br#"{"schema": 2, "entries": []}"#));
+    let mut h = harness(recent_newer_state(&scratch("frame-recent-newer")));
     assert_eq!(bar_kind(&h), Some(MessageKind::Info));
     assert!(h.state().viewer.recent().entries().is_empty());
     h.snapshot("opening_recent_newer");
@@ -125,14 +242,11 @@ fn recent_newer() {
 
 #[test]
 fn recent_gone() {
-    let dir = scratch("frame-recent-gone");
-    let mut viewer = with_recent(&dir, RECENT.as_bytes());
-    viewer.open_recent(1);
+    let mut h = harness(recent_gone_state(&scratch("frame-recent-gone")));
     assert!(matches!(
-        viewer.open_refusal(),
+        h.state().viewer.open_refusal(),
         Some(OpenRefusal::NotFound { listed: true, .. })
     ));
-    let mut h = harness(viewer);
     assert_eq!(h.state().viewer.recent().entries().len(), 2);
     assert_eq!(bar_kind(&h), Some(MessageKind::Error));
     h.snapshot("opening_recent_gone");
@@ -140,92 +254,85 @@ fn recent_gone() {
 
 #[test]
 fn not_a_presentation() {
-    let dir = scratch("frame-not-a-presentation");
-    let deck = deck_in(&dir, "quarterly");
-    let sheet = dir.join("매출.xlsx");
-    std::fs::write(&sheet, b"not a presentation").unwrap();
-    let mut viewer = viewer_in(&dir);
-    viewer.open_path(&deck);
-    viewer.open_path(&sheet);
-    let mut h = harness(viewer);
+    let mut h = harness(not_a_presentation_state(&scratch(
+        "frame-not-a-presentation",
+    )));
     assert!(h.state().viewer.session().is_some());
-    assert_eq!(bar_kind(&h), Some(MessageKind::Error));
+    assert!(matches!(
+        h.state().viewer.open_refusal(),
+        Some(OpenRefusal::NotAPresentation { .. })
+    ));
     h.snapshot("opening_not_a_presentation");
 }
 
 #[cfg(unix)]
 #[test]
 fn folder_unreadable() {
-    use std::os::unix::fs::PermissionsExt;
-    let dir = scratch("frame-folder-unreadable");
-    let deck = deck_in(&dir, "quarterly");
-    let other = deck_in(&dir, "locked");
-    let mut viewer = viewer_in(&dir);
-    viewer.open_path(&deck);
-    std::fs::set_permissions(&other, std::fs::Permissions::from_mode(0o000)).unwrap();
-    viewer.open_path(&other);
-    std::fs::set_permissions(&other, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mut h = harness(folder_unreadable_state(&scratch("frame-folder-unreadable")));
     assert!(matches!(
-        viewer.open_refusal(),
+        h.state().viewer.open_refusal(),
         Some(OpenRefusal::UnreadableFolder { .. })
     ));
-    let mut h = harness(viewer);
     h.snapshot("opening_folder_unreadable");
 }
 
 #[test]
 fn recent_unsaved() {
-    let dir = scratch("frame-recent-unsaved");
-    let deck = deck_in(&dir, "quarterly");
-    std::fs::create_dir_all(dir.join("app-data").join("recent.json").join("in-the-way")).unwrap();
-    let mut viewer = viewer_in(&dir);
-    viewer.open_path(&deck);
-    let mut h = harness(viewer);
+    let mut h = harness(recent_unsaved_state(&scratch("frame-recent-unsaved")));
     assert_eq!(bar_kind(&h), Some(MessageKind::Warning));
     h.snapshot("opening_recent_unsaved");
 }
 
 #[test]
 fn not_a_presentation_folder() {
-    let dir = scratch("frame-not-a-presentation-folder");
-    let deck = deck_in(&dir, "quarterly");
-    let other = dir.join("자료");
-    std::fs::create_dir_all(&other).unwrap();
-    let mut viewer = viewer_in(&dir);
-    viewer.open_path(&deck);
-    viewer.open_path(&other);
-    let mut h = harness(viewer);
-    assert_eq!(bar_kind(&h), Some(MessageKind::Error));
+    let mut h = harness(not_a_presentation_folder_state(&scratch(
+        "frame-not-a-presentation-folder",
+    )));
+    assert!(matches!(
+        h.state().viewer.open_refusal(),
+        Some(OpenRefusal::NotAPresentationFolder { .. })
+    ));
     h.snapshot("opening_not_a_presentation_folder");
 }
 
 #[test]
 fn pptx_unreadable() {
-    let dir = scratch("frame-pptx-unreadable");
-    let deck = deck_in(&dir, "quarterly");
-    let broken = dir.join("broken.pptx");
-    std::fs::write(&broken, b"not a package").unwrap();
-    let mut viewer = viewer_in(&dir);
-    viewer.open_path(&deck);
-    viewer.open_path(&broken);
-    let mut h = harness(viewer);
-    assert_eq!(bar_kind(&h), Some(MessageKind::Error));
+    let mut h = harness(pptx_unreadable_state(&scratch("frame-pptx-unreadable")));
+    assert!(matches!(
+        h.state().viewer.open_refusal(),
+        Some(OpenRefusal::UnreadablePptx { .. })
+    ));
     h.snapshot("opening_pptx_unreadable");
 }
 
 #[test]
 fn pptx() {
-    let dir = scratch("frame-pptx");
-    let file = pptx_in(&dir, "Plan 2026.pptx");
-    let mut viewer = viewer_in(&dir);
-    viewer.open_path(&file);
-    let mut h = harness(viewer);
+    let mut h = harness(pptx_state(&scratch("frame-pptx")));
     assert_eq!(bar_kind(&h), None);
     assert_eq!(
         h.state().viewer.window_title().as_str(),
         "Plan 2026 · 읽기 전용"
     );
     h.snapshot("opening_pptx");
+}
+
+/// Every opening frame fits in the pseudo language, Korean and English, in every window: no
+/// text is cut, runs out of its clip, leaves the screen or lies over another.
+#[test]
+fn every_opening_frame_fits_in_every_language() {
+    pseudo::every_language(|language| {
+        for size in WINDOWS {
+            for (name, state) in FRAMES {
+                let dir = scratch(&format!("fits-{name}"));
+                let harness = harness_in(state(&dir), language, size);
+                pseudo::assert_fits(
+                    harness.output(),
+                    Rect::from_min_size(pos2(0.0, 0.0), vec2(size.0, size.1)),
+                    &format!("{name}, {language:?}, {size:?}"),
+                );
+            }
+        }
+    });
 }
 
 /// The start page's buttons act: 「찾아보기…」 asks for the open dialog, a row opens its entry

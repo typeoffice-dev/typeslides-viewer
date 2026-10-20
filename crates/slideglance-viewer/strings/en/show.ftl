@@ -1,0 +1,12 @@
+# The slide show and the reading view.
+
+viewer-show-all-title = All Slides
+viewer-show-all-hidden = { $number } · Hidden slide
+
+## The ink and pointer colors
+viewer-show-color-red = Red
+viewer-show-color-blue = Blue
+viewer-show-color-green = Green
+viewer-show-color-yellow = Yellow
+viewer-show-color-black = Black
+viewer-show-color-white = White

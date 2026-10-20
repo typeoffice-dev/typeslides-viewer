@@ -13,7 +13,7 @@ use slideglance_l10n::{Language, Localizer};
 use slideglance_look::widgets::{BarOutcome, MessageKind};
 use slideglance_pptx::PptxError;
 use slideglance_viewer::recent::{RECENT_MAX, RECENT_SCHEMA, RECENT_SHOWN, RecentKind, RecentList};
-use slideglance_viewer::{BarCommand, OpenAgain, OpenRefusal, PptxReason, Viewer, keys, resources};
+use slideglance_viewer::{BarCommand, OpenAgain, OpenRefusal, Viewer, keys, reason, resources};
 use support::{app_data, common, deck_in, pptx_in, scratch, slides, viewer_in};
 
 /// The recent list the app data in `dir` holds.
@@ -157,39 +157,47 @@ fn a_pptx_that_does_not_import_is_refused_with_its_reason() {
     assert_eq!(
         refusal,
         &OpenRefusal::UnreadablePptx {
-            reason: PptxReason::Damaged
+            reason: reason::pptx_error(&PptxError::Zip("x".into()))
         }
     );
     assert_eq!(refusal.again(), OpenAgain::File);
     assert_eq!(
         english(refusal),
-        "This PPTX file cannot be opened. The file is damaged or in a format that is not supported."
+        "This PPTX file cannot be opened. The file is not a PPTX file or it is damaged."
     );
     assert_eq!(v.opened(), Some((deck.as_path(), RecentKind::Folder)));
     assert_eq!(v.recent().entries().len(), 1);
 }
 
+/// A PPTX the import refuses is told by the sentence of its kind of failure, never by the
+/// error's own text.
 #[test]
 fn each_import_failure_names_its_kind() {
-    let encrypted = DocError::Read(PptxError::Encrypted);
-    assert_eq!(PptxReason::of(&encrypted), PptxReason::Encrypted);
-    let io = DocError::Read(PptxError::Io(std::io::Error::other("gone")));
-    assert_eq!(PptxReason::of(&io), PptxReason::Unreadable);
-    let zip = DocError::Read(PptxError::Zip("bad".into()));
-    assert_eq!(PptxReason::of(&zip), PptxReason::Damaged);
     let l10n = Localizer::new(Language::English, &resources());
-    for reason in [
-        PptxReason::Encrypted,
-        PptxReason::TooLarge,
-        PptxReason::Unreadable,
-        PptxReason::Damaged,
+    for (error, said) in [
+        (
+            DocError::Read(PptxError::Encrypted),
+            "The file is protected with a password",
+        ),
+        (
+            DocError::Read(PptxError::Io(std::io::Error::other("/secret/path"))),
+            "The file could not be read.",
+        ),
+        (
+            DocError::Read(PptxError::Zip("central directory".into())),
+            "The file is not a PPTX file or it is damaged.",
+        ),
     ] {
-        let text = l10n.message(&OpenRefusal::UnreadablePptx { reason }.message());
+        let refusal = OpenRefusal::UnreadablePptx {
+            reason: reason::doc_error(&error),
+        };
+        let text = l10n.message(&refusal.message());
         assert!(
             text.as_str()
-                .starts_with("This PPTX file cannot be opened. "),
+                .starts_with(&format!("This PPTX file cannot be opened. {said}")),
             "{text}"
         );
+        assert!(!text.as_str().contains("/secret/path") && !text.as_str().contains("central"));
         assert!(l10n.misses().is_empty(), "{:?}", l10n.misses());
     }
 }

@@ -13,7 +13,7 @@
 use egui::{Context, Id, Ui, UiBuilder};
 use slideglance_l10n::{Key, Localizer, Message, ScreenText};
 
-use super::dialog::{Dialog, DialogButton};
+use super::dialog::{Dialog, DialogButton, DialogKind};
 use super::message::{MessageBar, MessageKind};
 use crate::Look;
 
@@ -122,12 +122,28 @@ impl<A: Clone> MessageHost<A> {
     }
 
     /// Draws the bar shown over the top of `ui`'s area, as wide as it, after what `ui` drew
-    /// already, so it lies over it. A press on a button or on the close button takes the bar
-    /// away and answers what it meant.
+    /// already, so it lies over it, as it lies over the slide area. A press on a button or on
+    /// the close button takes the bar away and answers what it meant.
     pub fn show(&mut self, ui: &mut Ui, look: &Look, l10n: &Localizer) -> Option<BarOutcome<A>> {
-        let bar = self.shown.as_ref()?;
         let area = ui.max_rect();
         let mut child = ui.new_child(UiBuilder::new().max_rect(area).id_salt("message host"));
+        self.draw(&mut child, look, l10n)
+    }
+
+    /// Draws the bar shown at the top of what `ui` draws next, taking its height, so what
+    /// follows stands below it, as the start page does (「뷰어 · 최근 목록을 읽을 수 없음」).
+    /// Answers as [`MessageHost::show`] does.
+    pub fn show_in_flow(
+        &mut self,
+        ui: &mut Ui,
+        look: &Look,
+        l10n: &Localizer,
+    ) -> Option<BarOutcome<A>> {
+        self.draw(ui, look, l10n)
+    }
+
+    fn draw(&mut self, ui: &mut Ui, look: &Look, l10n: &Localizer) -> Option<BarOutcome<A>> {
+        let bar = self.shown.as_ref()?;
         let mut widget = MessageBar::new(look, l10n, bar.kind, l10n.message(&bar.message));
         for a in &bar.actions {
             widget = if a.primary {
@@ -139,7 +155,7 @@ impl<A: Clone> MessageHost<A> {
         if bar.closable {
             widget = widget.closable();
         }
-        let answer = widget.show(&mut child);
+        let answer = widget.show(ui);
         let outcome = match (answer.action, answer.closed) {
             (Some(i), _) => bar
                 .actions
@@ -161,8 +177,8 @@ impl<A: Clone> MessageHost<A> {
 pub struct DialogSpec {
     /// Its title.
     pub title: ScreenText,
-    /// Its width, when not the look's `DIALOG_WIDTH`.
-    pub width: Option<f32>,
+    /// Its kind, which sets its width.
+    pub kind: DialogKind,
     /// Its buttons, the primary one last.
     pub buttons: Vec<DialogButton>,
 }
@@ -219,9 +235,7 @@ impl<D> DialogHost<D> {
         let open = self.open.as_mut()?;
         let spec = spec(open);
         let mut dialog = Dialog::new(look, Id::unique("slideglance-look dialog host"), spec.title);
-        if let Some(width) = spec.width {
-            dialog = dialog.width(width);
-        }
+        dialog = dialog.kind(spec.kind);
         for button in spec.buttons {
             dialog = dialog.button(button);
         }

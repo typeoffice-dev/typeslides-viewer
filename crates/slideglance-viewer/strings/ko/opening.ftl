@@ -1,0 +1,23 @@
+# Opening a presentation: the window title, the open dialog, what cannot be opened and the
+# recent list's states (viewer.md 「열기」, 「상태의 소유와 한도」).
+
+viewer-window-title-open = { $name } · 읽기 전용
+
+## The open dialog
+viewer-open-dialog-title = 열기
+viewer-open-dialog-filter = 프레젠테이션
+
+## What cannot be opened
+viewer-open-not-a-presentation-folder = 「{ $name }」 폴더는 SlideGlance 프레젠테이션이 아니어서 열 수 없습니다.
+viewer-open-pptx = 이 PPTX 파일을 열 수 없습니다. { $reason }
+viewer-open-not-a-presentation = 「{ $name }」 파일은 프레젠테이션 폴더나 PPTX 파일이 아니어서 열 수 없습니다.
+viewer-open-not-found = 「{ $name }」 프레젠테이션을 찾을 수 없습니다.
+viewer-open-not-found-listed = 「{ $name }」 프레젠테이션을 찾을 수 없어 최근 목록에서 뺐습니다. 옮기거나 삭제했을 수 있습니다.
+viewer-open-folder-unreadable = 「{ $name }」 폴더를 읽을 수 없습니다.
+viewer-open-other-folder = 다른 폴더 열기…
+viewer-open-other-file = 다른 파일 열기…
+
+## The recent list's file
+viewer-recent-unread = 최근 목록을 읽을 수 없어 빈 목록으로 표시합니다. 프레젠테이션을 열면 목록을 다시 만듭니다.
+viewer-recent-newer = 최근 목록을 새 버전의 앱이 저장해 읽을 수 없습니다. 목록은 그대로 둡니다.
+viewer-recent-unsaved = 최근 목록을 저장하지 못했습니다. 방금 연 프레젠테이션은 다음에 시작할 때 목록에 없습니다.

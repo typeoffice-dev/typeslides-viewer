@@ -13,8 +13,8 @@ use slideglance_font::AppFonts;
 use slideglance_l10n::{Key, Language, Localizer};
 use slideglance_look::Look;
 use slideglance_look::widgets::{
-    Bar, BarOutcome, Checkbox, DialogButton, DialogHost, DialogOutcome, DialogSpec, MessageHost,
-    MessageKind,
+    Bar, BarOutcome, Checkbox, DialogButton, DialogHost, DialogKind, DialogOutcome, DialogSpec,
+    MessageHost, MessageKind,
 };
 
 use common::copy;
@@ -65,7 +65,7 @@ fn draw(ui: &mut Ui, s: &mut State) {
         look,
         |_| DialogSpec {
             title: copy(l10n, "w-export"),
-            width: None,
+            kind: DialogKind::Standard,
             buttons: vec![
                 DialogButton::secondary(copy(l10n, "w-cancel")),
                 DialogButton::primary(copy(l10n, "w-export-button")),

@@ -1,0 +1,23 @@
+# Opening a presentation: the window title, the open dialog, what cannot be opened and the
+# recent list's states (viewer.md 「열기」, 「상태의 소유와 한도」).
+
+viewer-window-title-open = { $name } · Read-only
+
+## The open dialog
+viewer-open-dialog-title = Open
+viewer-open-dialog-filter = Presentations
+
+## What cannot be opened
+viewer-open-not-a-presentation-folder = The folder “{ $name }” is not a SlideGlance presentation and cannot be opened.
+viewer-open-pptx = This PPTX file cannot be opened. { $reason }
+viewer-open-not-a-presentation = “{ $name }” is neither a presentation folder nor a PPTX file and cannot be opened.
+viewer-open-not-found = The presentation “{ $name }” cannot be found.
+viewer-open-not-found-listed = The presentation “{ $name }” cannot be found and was removed from the recent list. It may have been moved or deleted.
+viewer-open-folder-unreadable = The folder “{ $name }” cannot be read.
+viewer-open-other-folder = Open Another Folder…
+viewer-open-other-file = Open Another File…
+
+## The recent list's file
+viewer-recent-unread = The recent list cannot be read, so it is shown empty. Opening a presentation starts a new list.
+viewer-recent-newer = The recent list was saved by a newer version of the app and cannot be read. The list is left as it is.
+viewer-recent-unsaved = The recent list could not be saved. The presentation just opened will not be listed next time.
