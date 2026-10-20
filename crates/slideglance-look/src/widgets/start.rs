@@ -1,7 +1,9 @@
 //! The start page and the recent list the viewer's start page and the editor's 「파일」 tab
 //! share (viewer.md 「정보 쪽」 시작 쪽).
 
-use egui::{CursorIcon, FontFamily, Rect, Response, Role, Sense, Stroke, Ui, Widget, pos2, vec2};
+use egui::{
+    CursorIcon, FontFamily, Rect, Response, Role, Sense, Stroke, Ui, Widget, WidgetInfo, pos2, vec2,
+};
 use slideglance_l10n::{Localizer, ScreenText};
 
 use super::page::info_page;
@@ -131,8 +133,7 @@ impl<'a> RecentList<'a> {
             }
             bottom_line(ui, rect);
             let label = entry.name.clone();
-            response
-                .widget_info(move || egui::WidgetInfo::labeled(Role::Button, true, label.clone()));
+            response.widget_info(move || WidgetInfo::labeled(Role::Button, true, label.clone()));
             if response.clicked() {
                 opened = Some(index);
             }

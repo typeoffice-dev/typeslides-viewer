@@ -2,14 +2,17 @@
 //! says where the file went or why there is none. Every text is a key of `export.ftl`; the
 //! state they show is `export.rs`'s.
 
-use egui::{Context, Frame, Id, Panel, Ui, Widget};
-use slideglance_l10n::{Args, Key, Message};
+use egui::{Context, Ui, Widget};
+use slideglance_l10n::{Args, Key, Localizer, Message};
+use slideglance_look::Look;
 use slideglance_look::widgets::{
-    Button, Checkbox, Dialog, DialogButton, MessageBar, MessageKind, TextField,
+    Bar, BarOutcome, Button, Checkbox, DialogButton, DialogOutcome, DialogSpec, Label, MessageKind,
+    TextField, Tone,
 };
 
 use crate::Viewer;
-use crate::export::{Form, LeftOut, LeftOutKind, Stage, cause_text};
+use crate::export::{Form, LeftOut, LeftOutKind, Stage, cause_text, choose_location};
+use crate::hosts::{ExportDialog, ViewerBarAction, ViewerDialog};
 use crate::keys::{
     VIEWER_PDF_CANCEL, VIEWER_PDF_DIALOG, VIEWER_PDF_DONE, VIEWER_PDF_DONE_PARTLY,
     VIEWER_PDF_EXISTS, VIEWER_PDF_EXISTS__HINT, VIEWER_PDF_EXISTS_TITLE, VIEWER_PDF_FAILURE,
@@ -29,20 +32,9 @@ pub(crate) const QUESTION_WIDTH: f32 = 460.0;
 /// after the labels' column and the body's margins.
 const FIELD_WIDTH: f32 = DIALOG_WIDTH - 140.0;
 
-/// What the dialog was asked to do in a frame.
-enum DialogAnswer {
-    Stay,
-    Cancel,
-    Choose,
-    Run,
-}
-
-/// What the question was asked to do in a frame.
-enum QuestionAnswer {
-    Stay,
-    Back,
-    Replace,
-}
+/// The index of the cancel button and of the primary button among a dialog's buttons.
+const CANCEL: usize = 0;
+const PRIMARY: usize = 1;
 
 /// What a button of the export bar asks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,122 +53,101 @@ pub(crate) struct ExportBar {
 }
 
 impl Viewer {
-    /// Draws the dialog or the question while one is open, and acts on what the user did.
-    pub(crate) fn export_dialogs(&mut self, ctx: &Context) {
-        match std::mem::take(&mut self.export.stage) {
-            Stage::Dialog(mut form) => match self.export_dialog(ctx, &mut form) {
-                DialogAnswer::Stay => self.export.stage = Stage::Dialog(form),
-                DialogAnswer::Cancel => {}
-                DialogAnswer::Choose => {
-                    self.choose_export_location(&mut form);
-                    self.export.stage = Stage::Dialog(form);
+    /// Draws the export's dialog or question while one is open, and acts on what the user did.
+    pub(crate) fn show_export_dialogs(&mut self, ctx: &Context) {
+        let (hidden, shown) = self.export_counts();
+        let Some(ViewerDialog::Export(open)) = self.hosts.dialogs.current().cloned() else {
+            return;
+        };
+        let (look, l10n) = (&self.look, &self.l10n);
+        let export_host = self.export.host.clone();
+        let save_title = l10n.text(VIEWER_PDF_DIALOG);
+        let outcome = self.hosts.dialogs.show(
+            ctx,
+            look,
+            |dialog| match dialog {
+                ViewerDialog::Export(ExportDialog::Form(form)) => {
+                    let pages = if form.hidden { shown + hidden } else { shown };
+                    let ready = form.file_name().is_some() && form.folder.is_some() && pages > 0;
+                    DialogSpec {
+                        title: l10n.text(VIEWER_PDF_DIALOG),
+                        width: Some(DIALOG_WIDTH),
+                        buttons: vec![
+                            DialogButton::secondary(l10n.text(VIEWER_PDF_CANCEL)),
+                            DialogButton {
+                                enabled: ready,
+                                ..DialogButton::primary(l10n.text(VIEWER_PDF_RUN))
+                            },
+                        ],
+                    }
                 }
-                DialogAnswer::Run => self.submit_export(form, ctx),
+                ViewerDialog::Export(ExportDialog::Overwrite(_)) => DialogSpec {
+                    title: l10n.text(VIEWER_PDF_EXISTS_TITLE),
+                    width: Some(QUESTION_WIDTH),
+                    buttons: vec![
+                        DialogButton::secondary(l10n.text(VIEWER_PDF_CANCEL)),
+                        DialogButton::primary(l10n.text(VIEWER_PDF_REPLACE)),
+                    ],
+                },
             },
-            Stage::Overwrite(mut form) => match self.export_question(ctx, &form) {
-                QuestionAnswer::Stay => self.export.stage = Stage::Overwrite(form),
-                QuestionAnswer::Back => self.export.stage = Stage::Dialog(form),
-                QuestionAnswer::Replace => {
-                    form.replace = true;
+            |dialog, ui| match dialog {
+                ViewerDialog::Export(ExportDialog::Form(form)) => {
+                    let choose = export_dialog_body(ui, look, l10n, form, hidden, shown);
+                    if let (true, Some(host)) = (choose, &export_host) {
+                        choose_location(host.as_ref(), save_title.as_str(), form);
+                    }
+                }
+                ViewerDialog::Export(ExportDialog::Overwrite(form)) => {
+                    export_question_body(ui, l10n, form);
+                }
+            },
+        );
+        match (outcome, open) {
+            (Some(DialogOutcome::Pressed(ViewerDialog::Export(dialog), index)), _) => {
+                self.export_dialog_pressed(dialog, index, ctx);
+            }
+            (Some(DialogOutcome::Dismissed(ViewerDialog::Export(dialog))), _) => {
+                if let ExportDialog::Overwrite(form) = dialog {
+                    self.hosts
+                        .dialogs
+                        .open(ViewerDialog::Export(ExportDialog::Form(form)));
+                }
+            }
+            (None, ExportDialog::Form(_)) => {
+                // Enter runs the export as the primary button does.
+                if ctx.input(|i| i.key_pressed(egui::Key::Enter))
+                    && let Some(ViewerDialog::Export(ExportDialog::Form(form))) =
+                        self.hosts.dialogs.current().cloned()
+                    && self.export_form_ready(&form)
+                {
+                    self.hosts.dialogs.close();
                     self.submit_export(form, ctx);
                 }
-            },
-            other => self.export.stage = other,
+            }
+            (None, ExportDialog::Overwrite(_)) => {}
         }
     }
 
-    fn export_dialog(&self, ctx: &Context, form: &mut Form) -> DialogAnswer {
-        let (look, l10n) = (&self.look, &self.l10n);
+    /// Whether the form names a file, a folder and at least one slide.
+    fn export_form_ready(&self, form: &Form) -> bool {
         let (hidden, shown) = self.export_counts();
         let pages = if form.hidden { shown + hidden } else { shown };
-        let ready = form.file_name().is_some() && form.folder.is_some() && pages > 0;
-        let mut answer = DialogAnswer::Stay;
-        let place = match &form.folder {
-            Some(folder) => l10n.text_with(
-                VIEWER_PDF_LOCATION_VALUE,
-                &Args::new().text("folder", folder_name(folder)),
-            ),
-            None => l10n.text(VIEWER_PDF_LOCATION_CHOOSE),
-        };
-        let response = Dialog::new(
-            look,
-            Id::unique("slideglance-viewer-export-dialog"),
-            l10n.text(VIEWER_PDF_DIALOG),
-        )
-        .width(DIALOG_WIDTH)
-        .button(DialogButton::secondary(l10n.text(VIEWER_PDF_CANCEL)))
-        .button(DialogButton {
-            enabled: ready,
-            ..DialogButton::primary(l10n.text(VIEWER_PDF_RUN))
-        })
-        .show(ctx, |ui| {
-            egui::Grid::new("slideglance-viewer-export-fields")
-                .num_columns(2)
-                .show(ui, |ui| {
-                    ui.label(l10n.text(VIEWER_PDF_FILE_NAME));
-                    TextField::new(
-                        look,
-                        &mut form.name,
-                        l10n.text(VIEWER_PDF_FILE_NAME),
-                        FIELD_WIDTH,
-                    )
-                    .ui(ui);
-                    ui.end_row();
-                    ui.label(l10n.text(VIEWER_PDF_LOCATION));
-                    if Button::secondary(look, place).ui(ui).clicked() {
-                        answer = DialogAnswer::Choose;
-                    }
-                    ui.end_row();
-                });
-            Checkbox::new(
-                look,
-                &mut form.hidden,
-                l10n.text_with(
-                    VIEWER_PDF_HIDDEN,
-                    &Args::new().number("count", hidden as f64),
-                ),
-            )
-            .description(
-                l10n.text_with(VIEWER_PDF_HINT, &Args::new().number("count", pages as f64)),
-            )
-            .ui(ui);
-        });
-        match response.pressed {
-            Some(0) => DialogAnswer::Cancel,
-            Some(_) => DialogAnswer::Run,
-            None if response.dismissed => DialogAnswer::Cancel,
-            None if ready && ctx.input(|i| i.key_pressed(egui::Key::Enter)) => DialogAnswer::Run,
-            None => answer,
-        }
+        form.file_name().is_some() && form.folder.is_some() && pages > 0
     }
 
-    fn export_question(&self, ctx: &Context, form: &Form) -> QuestionAnswer {
-        let (look, l10n) = (&self.look, &self.l10n);
-        let (Some(file), Some(folder)) =
-            (form.file_name(), form.folder.as_deref().map(folder_name))
-        else {
-            return QuestionAnswer::Back;
-        };
-        let response = Dialog::new(
-            look,
-            Id::unique("slideglance-viewer-export-question"),
-            l10n.text(VIEWER_PDF_EXISTS_TITLE),
-        )
-        .width(QUESTION_WIDTH)
-        .button(DialogButton::secondary(l10n.text(VIEWER_PDF_CANCEL)))
-        .button(DialogButton::primary(l10n.text(VIEWER_PDF_REPLACE)))
-        .show(ctx, |ui| {
-            ui.label(l10n.text_with(
-                VIEWER_PDF_EXISTS,
-                &Args::new().text("file", file).text("folder", folder),
-            ));
-            ui.label(egui::RichText::new(l10n.text(VIEWER_PDF_EXISTS__HINT).as_str()).weak());
-        });
-        match response.pressed {
-            Some(0) => QuestionAnswer::Back,
-            Some(_) => QuestionAnswer::Replace,
-            None if response.dismissed => QuestionAnswer::Back,
-            None => QuestionAnswer::Stay,
+    fn export_dialog_pressed(&mut self, dialog: ExportDialog, index: usize, ctx: &Context) {
+        match (dialog, index) {
+            (ExportDialog::Form(_), CANCEL) => {}
+            (ExportDialog::Form(form), PRIMARY) => self.submit_export(form, ctx),
+            (ExportDialog::Overwrite(form), CANCEL) => self
+                .hosts
+                .dialogs
+                .open(ViewerDialog::Export(ExportDialog::Form(form))),
+            (ExportDialog::Overwrite(mut form), PRIMARY) => {
+                form.replace = true;
+                self.submit_export(form, ctx);
+            }
+            _ => {}
         }
     }
 
@@ -246,34 +217,38 @@ impl Viewer {
         sentences.join(" ")
     }
 
-    /// Draws the export's bar under the toolbar, and acts on its buttons.
+    /// Posts the export's bar to the message host while the export has one to show, draws
+    /// the host's bar over `ui`'s area, and acts on what the user did with it.
     pub(crate) fn show_export_bar(&mut self, ui: &mut Ui) {
-        let Some(bar) = self.export_bar() else {
-            return;
-        };
-        let mut pressed = None;
-        let mut closed = false;
-        Panel::top("slideglance-viewer-export-bar")
-            .frame(Frame::NONE)
-            .show(ui, |ui| {
-                let mut widget = MessageBar::new(
-                    &self.look,
-                    &self.l10n,
-                    bar.kind,
-                    self.l10n.message(&bar.message),
-                )
-                .closable();
-                for (text, _) in &bar.actions {
-                    widget = widget.action(self.l10n.text(*text));
+        match self.export_bar() {
+            Some(bar) => {
+                let mut posted: Bar<ViewerBarAction> = Bar::new(bar.kind, bar.message).closable();
+                for (text, action) in bar.actions {
+                    posted = posted.action(text, ViewerBarAction::Export(action));
                 }
-                let drawn = widget.show(ui);
-                pressed = drawn.action.map(|i| bar.actions[i].1);
-                closed = drawn.closed;
-            });
-        if closed {
-            self.export.stage = Stage::Idle;
-        } else if let Some(action) = pressed {
-            self.export_bar_pressed(action, ui.ctx());
+                if self.hosts.bars.shown() != Some(&posted) {
+                    self.hosts.bars.post(posted);
+                }
+            }
+            None => {
+                if matches!(
+                    self.hosts.bars.shown().and_then(|b| b.actions.first()),
+                    Some(a) if matches!(a.action, ViewerBarAction::Export(_))
+                ) {
+                    self.hosts.bars.clear();
+                }
+            }
+        }
+        match self.hosts.bars.show(ui, &self.look, &self.l10n) {
+            Some(BarOutcome::Action(ViewerBarAction::Export(action))) => {
+                self.export_bar_pressed(action, ui.ctx());
+            }
+            Some(BarOutcome::Closed) => {
+                if matches!(self.export.stage, Stage::Saved(_) | Stage::Failed(_)) {
+                    self.export.stage = Stage::Idle;
+                }
+            }
+            None => {}
         }
     }
 
@@ -304,4 +279,72 @@ pub(crate) fn folder_name(folder: &std::path::Path) -> String {
         || folder.display().to_string(),
         |n| n.to_string_lossy().into_owned(),
     )
+}
+
+/// The body of the export dialog: the file name, the location and the hidden slides; whether
+/// the location button was pressed.
+fn export_dialog_body(
+    ui: &mut Ui,
+    look: &Look,
+    l10n: &Localizer,
+    form: &mut Form,
+    hidden: usize,
+    shown: usize,
+) -> bool {
+    let pages = if form.hidden { shown + hidden } else { shown };
+    let place = match &form.folder {
+        Some(folder) => l10n.text_with(
+            VIEWER_PDF_LOCATION_VALUE,
+            &Args::new().text("folder", folder_name(folder)),
+        ),
+        None => l10n.text(VIEWER_PDF_LOCATION_CHOOSE),
+    };
+    let mut choose = false;
+    egui::Grid::new("slideglance-viewer-export-fields")
+        .num_columns(2)
+        .show(ui, |ui| {
+            ui.add(Label::new(l10n.text(VIEWER_PDF_FILE_NAME)).tone(Tone::Secondary));
+            TextField::new(
+                look,
+                &mut form.name,
+                l10n.text(VIEWER_PDF_FILE_NAME),
+                FIELD_WIDTH,
+            )
+            .ui(ui);
+            ui.end_row();
+            ui.add(Label::new(l10n.text(VIEWER_PDF_LOCATION)).tone(Tone::Secondary));
+            choose = Button::secondary(look, place).ui(ui).clicked();
+            ui.end_row();
+        });
+    Checkbox::new(
+        look,
+        &mut form.hidden,
+        l10n.text_with(
+            VIEWER_PDF_HIDDEN,
+            &Args::new().number("count", hidden as f64),
+        ),
+    )
+    .description(l10n.text_with(VIEWER_PDF_HINT, &Args::new().number("count", pages as f64)))
+    .ui(ui);
+    choose
+}
+
+/// The body of the question about replacing the file `form` names.
+fn export_question_body(ui: &mut Ui, l10n: &Localizer, form: &Form) {
+    let (Some(file), Some(folder)) = (form.file_name(), form.folder.as_deref().map(folder_name))
+    else {
+        return;
+    };
+    ui.add(
+        Label::new(l10n.text_with(
+            VIEWER_PDF_EXISTS,
+            &Args::new().text("file", file).text("folder", folder),
+        ))
+        .wrap(),
+    );
+    ui.add(
+        Label::new(l10n.text(VIEWER_PDF_EXISTS__HINT))
+            .tone(Tone::Secondary)
+            .wrap(),
+    );
 }

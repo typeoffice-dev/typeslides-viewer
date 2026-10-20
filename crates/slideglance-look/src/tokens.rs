@@ -160,6 +160,8 @@ pub mod text {
     pub const BODY: f32 = 12.5;
     /// The status bar (viewer.md 「치수」 창).
     pub const STATUS: f32 = 12.0;
+    /// The speaker notes pane (viewer.md 「치수」 창: 노트 13).
+    pub const NOTES: f32 = 13.0;
     /// A secondary button's and a checkbox's text (mockup `.pbtn`, `.check`).
     pub const SMALL: f32 = 12.0;
     /// A large button's text and the recent list's rows (mockup `.vw-openrow .pbtn`,
@@ -279,6 +281,12 @@ pub mod toolbar {
     pub const SEPARATOR_MARGIN: f32 = 3.0;
 }
 
+/// The window's panes (viewer.md 「창 구성」, 「치수」 창).
+pub mod window {
+    /// The slide list's width (viewer.md 「치수」 창 · 슬라이드 목록).
+    pub const SLIDE_LIST_WIDTH: f32 = 252.0;
+}
+
 /// The status bar (viewer.md 「창 구성」; mockup `.status`, `.status .seg`, `.status .vb`).
 pub mod status {
     use egui::Margin;
@@ -374,6 +382,8 @@ pub mod dialog {
 pub mod field {
     /// Its height (viewer.md).
     pub const HEIGHT: f32 = 26.0;
+    /// The toolbar's find field's width (viewer.md 「창 구성」 도구 막대: 찾기 칸 너비 240).
+    pub const FIND_WIDTH: f32 = 240.0;
     /// Its corner radius, the space at its ends and between its icon and its text.
     pub const RADIUS: u8 = 6;
     pub const PADDING: f32 = 8.0;
@@ -429,4 +439,62 @@ pub mod recent {
     pub const MODIFIED_COLUMN: f32 = 140.0;
     pub const COLUMN_GAP: f32 = 10.0;
     pub const ROW_PADDING: (f32, f32) = (6.0, 8.0);
+}
+
+/// The slide show, the reading view and the presenter view (viewer.md 「치수」 발표자 보기,
+/// 슬라이드 쇼 and 읽기용 보기).
+pub mod show {
+    use egui::Color32;
+
+    /// `#000000`: the slide show around its slide, its end screen, and what the reading view
+    /// leaves around the slide (viewer.md 「치수」 읽기용 보기 · 슬라이드).
+    pub const BLACK: Color32 = Color32::from_rgb(0x00, 0x00, 0x00);
+    /// `#191919`: the presenter view's background (viewer.md 「치수」 발표자 보기).
+    pub const PRESENTER: Color32 = Color32::from_rgb(0x19, 0x19, 0x19);
+    /// `#A3A3A3`: the presenter view's text and the show's end screen text (viewer.md 「치수」
+    /// 발표자 보기, 슬라이드 쇼 · 끝 화면 문구).
+    pub const TEXT: Color32 = Color32::from_rgb(0xA3, 0xA3, 0xA3);
+    /// `#303030`: the presenter view's separators (viewer.md 「치수」 발표자 보기).
+    pub const LINE: Color32 = Color32::from_rgb(0x30, 0x30, 0x30);
+    /// The show's end screen text: 28 points, 64 points from the top (viewer.md 「치수」 슬라이드
+    /// 쇼 · 끝 화면 문구).
+    pub const END_TEXT: f32 = 28.0;
+    pub const END_TOP: f32 = 64.0;
+    /// The presenter view's elapsed time: 28 points in `#999999` (viewer.md 「치수」 발표자 보기 ·
+    /// 경과 시간).
+    pub const CLOCK_TEXT: f32 = 28.0;
+    pub const CLOCK: Color32 = Color32::from_rgb(0x99, 0x99, 0x99);
+    /// The presenter view's 「다음 슬라이드」: 24 points (viewer.md 「치수」 발표자 보기).
+    pub const HEADING_TEXT: f32 = 24.0;
+    /// The presenter view's notes: 22 points in `#A8A8A8` (viewer.md 「치수」 발표자 보기 · 발표자
+    /// 노트).
+    pub const NOTES_TEXT: f32 = 22.0;
+    pub const NOTES: Color32 = Color32::from_rgb(0xA8, 0xA8, 0xA8);
+}
+
+/// Slide previews in the slide list and the slide sorter (viewer.md 「창 구성」, 「치수」 여러
+/// 슬라이드).
+pub mod slides {
+    use egui::Color32;
+
+    /// `#D0D0D0`: a preview's 1 point border (viewer.md 「치수」 여러 슬라이드 · 미리 보기).
+    pub const BORDER: Color32 = Color32::from_rgb(0xD0, 0xD0, 0xD0);
+    /// The accent border outside the chosen preview, 3 points (viewer.md 「치수」 여러 슬라이드
+    /// · 미리 보기).
+    pub const CHOSEN_WIDTH: f32 = 3.0;
+    /// How opaque a hidden slide's preview is drawn (viewer.md 「창 구성」: 45 %).
+    pub const HIDDEN_OPACITY: f32 = 0.45;
+    /// `#212121`: a section header's and a slide number's text (viewer.md 「치수」 여러 슬라이드).
+    pub const LABEL: Color32 = Color32::from_rgb(0x21, 0x21, 0x21);
+    /// A section header's text size (viewer.md 「치수」 여러 슬라이드 · 섹션 머리글).
+    pub const SECTION_TEXT: f32 = 12.0;
+    /// A slide number's text size under a preview (viewer.md 「치수」 여러 슬라이드 · 번호).
+    pub const NUMBER_TEXT: f32 = 13.0;
+    /// The space between a preview and its number below it (viewer.md 「치수」 여러 슬라이드 ·
+    /// 번호: 미리 보기 아래 12).
+    pub const NUMBER_GAP: f32 = 12.0;
+    /// A section header's height and the space before its text (viewer.md 「치수」 여러
+    /// 슬라이드 · 섹션 머리글: 왼쪽 6, 위 6).
+    pub const SECTION_HEIGHT: f32 = 24.0;
+    pub const SECTION_INSET: f32 = 6.0;
 }

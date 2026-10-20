@@ -8,11 +8,16 @@
 //! look the viewer and the editor share (`slideglance-look`), its UI fonts from the same app
 //! font set the slides use.
 
+#[cfg(not(target_arch = "wasm32"))]
+use eframe::egui::ViewportBuilder;
+#[cfg(not(target_arch = "wasm32"))]
+use eframe::{NativeOptions, Result as RunResult};
+
 #[cfg(target_arch = "wasm32")]
 fn main() {}
 
 #[cfg(not(target_arch = "wasm32"))]
-fn main() -> eframe::Result {
+fn main() -> RunResult {
     let (viewer, fonts) = desktop::viewer(
         std::env::args_os().nth(1),
         std::env::var_os("SLIDEGLANCE_FONTS"),
@@ -20,11 +25,11 @@ fn main() -> eframe::Result {
     let title = viewer
         .localizer()
         .text(slideglance_viewer::keys::VIEWER_WINDOW_TITLE);
-    let options = eframe::NativeOptions {
-        viewport: eframe::egui::ViewportBuilder::default()
+    let options = NativeOptions {
+        viewport: ViewportBuilder::default()
             .with_title(title.as_str())
             .with_inner_size([1280.0, 800.0]),
-        ..eframe::NativeOptions::default()
+        ..NativeOptions::default()
     };
     eframe::run_native(
         "slideglance-viewer",
@@ -48,7 +53,8 @@ mod desktop {
     use std::path::PathBuf;
     use std::sync::Arc;
 
-    use eframe::egui;
+    use eframe::egui::{Context, Ui};
+    use eframe::{App, Frame};
     use slideglance_font::{AppFonts, DirectorySource};
     use slideglance_l10n::{Args, Message, choose};
     use slideglance_session::Session;
@@ -57,8 +63,8 @@ mod desktop {
 
     use crate::export::Host;
 
-    /// The window: the viewer, drained of the writer's changes before each frame, and the look
-    /// it draws in with the app font set its UI fonts come from.
+    /// The window: the viewer, drained of the writer's changes before each frame, and the app
+    /// font set its UI fonts come from.
     pub struct Window {
         viewer: Viewer,
         fonts: Option<Arc<AppFonts>>,
@@ -67,7 +73,7 @@ mod desktop {
     impl Window {
         /// The window over `viewer`, its look applied to `ctx` once: the style, and the UI
         /// fonts of `fonts` in the viewer's UI language.
-        pub fn new(ctx: &egui::Context, mut viewer: Viewer, fonts: Option<Arc<AppFonts>>) -> Self {
+        pub fn new(ctx: &Context, mut viewer: Viewer, fonts: Option<Arc<AppFonts>>) -> Self {
             let language = viewer.language();
             if let Some(app) = &fonts {
                 viewer.look_mut().set_fonts(ctx, app, language);
@@ -77,8 +83,8 @@ mod desktop {
         }
     }
 
-    impl eframe::App for Window {
-        fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    impl App for Window {
+        fn logic(&mut self, ctx: &Context, _frame: &mut Frame) {
             self.viewer.logic(ctx);
             // The UI fonts follow the UI language: made again only when it changed.
             let language = self.viewer.language();
@@ -89,7 +95,7 @@ mod desktop {
             }
         }
 
-        fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        fn ui(&mut self, ui: &mut Ui, _frame: &mut Frame) {
             self.viewer.show(ui);
         }
     }

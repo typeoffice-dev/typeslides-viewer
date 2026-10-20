@@ -28,10 +28,12 @@
 #[cfg(all(test, not(target_arch = "wasm32")))]
 extern crate self as slideglance_viewer;
 
+mod components;
 #[cfg(not(target_arch = "wasm32"))]
 mod export;
 #[cfg(not(target_arch = "wasm32"))]
 mod export_ui;
+mod hosts;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod jobs;
 mod normal;
@@ -48,12 +50,14 @@ use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Instant;
 
-use egui::{Ui, ViewportCommand};
+use egui::{Context, Ui, ViewportCommand};
 use slideglance_canvas::{CanvasState, DeckFonts, Zoom};
 use slideglance_draw::Rect;
 use slideglance_font::{AppFontError, AppFonts};
 use slideglance_l10n::{Args, FALLBACK, Language, Localizer, Message, Resources, ScreenText};
+use slideglance_look::Look;
 use slideglance_model::deck::Deck;
+use slideglance_pdf::PdfOutput;
 use slideglance_pptx::{
     END_RECORDS, ENTRIES, INPUT_BYTES, PackageOrigin, RELATIONSHIPS, ReadLimits,
 };
@@ -67,8 +71,6 @@ pub use export::{
     ExportCause, ExportDefaults, ExportHost, ExportStage, LeftOut, LeftOutKind, PdfSnapshot,
     SlideFault,
 };
-use slideglance_look::Look;
-
 pub use l10n::{RESOURCES, keys};
 pub use pdf::PdfExportError;
 pub use show::clock;
@@ -238,7 +240,7 @@ pub struct Viewer {
     show: Option<show::Show>,
     /// The sorter's columns in its last frame, which its up and down keys step by.
     sorter_columns: usize,
-    pdf: Option<Result<slideglance_pdf::PdfOutput, PdfExportError>>,
+    pdf: Option<Result<PdfOutput, PdfExportError>>,
     /// The PDF export a desktop window runs: its dialog, its thread and its bar.
     #[cfg(not(target_arch = "wasm32"))]
     export: export::Export,
@@ -248,8 +250,10 @@ pub struct Viewer {
     notice: Option<Message>,
     /// The UI language and its parsed text.
     l10n: Localizer,
-    /// The look every widget the viewer draws reads: one, made once.
+    /// The look the viewer draws in: its style, UI fonts and icons, made once.
     look: Look,
+    /// The one dialog and the one message bar the viewer shows.
+    hosts: hosts::Hosts,
     /// Whether the viewer asked for the whole screen.
     fullscreen: bool,
     #[cfg(not(target_arch = "wasm32"))]
@@ -276,6 +280,7 @@ impl Default for Viewer {
             notice: None,
             l10n: Localizer::new(FALLBACK, &resources()),
             look: Look::new(),
+            hosts: hosts::Hosts::default(),
             fullscreen: false,
             #[cfg(not(target_arch = "wasm32"))]
             drained: None,
@@ -284,18 +289,6 @@ impl Default for Viewer {
 }
 
 impl Viewer {
-    /// The look the viewer's widgets draw in; the app applies it to its context once.
-    #[must_use]
-    pub fn look(&self) -> &Look {
-        &self.look
-    }
-
-    /// The look, for the app to give it the UI fonts when the font set or the language
-    /// changes.
-    pub fn look_mut(&mut self) -> &mut Look {
-        &mut self.look
-    }
-
     /// A viewer showing `session` from its first slide.
     #[must_use]
     pub fn new(session: Session) -> Self {
@@ -387,6 +380,19 @@ impl Viewer {
         &self.l10n
     }
 
+    /// The look the viewer draws in, which the app applies to its context once
+    /// ([`Look::apply`]).
+    #[must_use]
+    pub fn look(&self) -> &Look {
+        &self.look
+    }
+
+    /// The look, to give it the UI fonts ([`Look::set_fonts`]) when the app font set is read
+    /// and when the UI language changes.
+    pub fn look_mut(&mut self) -> &mut Look {
+        &mut self.look
+    }
+
     /// The text of `message` in the UI language.
     #[must_use]
     pub fn text(&self, message: &Message) -> ScreenText {
@@ -447,13 +453,13 @@ impl Viewer {
     /// Takes what the writer changed: drains the watch when [`DRAIN_INTERVAL`] has passed
     /// since the last drain, and asks `ctx` for a frame when the next one is due.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn logic(&mut self, ctx: &egui::Context) {
+    pub fn logic(&mut self, ctx: &Context) {
         self.logic_at(ctx, Instant::now());
     }
 
     /// [`Viewer::logic`] at the time `now`.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn logic_at(&mut self, ctx: &egui::Context, now: Instant) {
+    pub fn logic_at(&mut self, ctx: &Context, now: Instant) {
         let Some(session) = &mut self.session else {
             return;
         };
@@ -481,7 +487,7 @@ impl Viewer {
 
     /// A deck in memory changes only when another is opened.
     #[cfg(target_arch = "wasm32")]
-    pub fn logic(&mut self, _ctx: &egui::Context) {}
+    pub fn logic(&mut self, _ctx: &Context) {}
 
     /// After a build: drops the slides it redrew from the canvas, makes the deck's faces
     /// again, drops the hits, which may stand elsewhere now, and keeps a show on a slide the
@@ -523,7 +529,7 @@ impl Viewer {
             View::Reading | View::Show | View::Presenter => self.show_view(ui),
         }
         #[cfg(not(target_arch = "wasm32"))]
-        self.export_dialogs(ui.ctx());
+        self.show_dialogs(ui.ctx());
         let full = self.view == View::Show;
         if full != self.fullscreen {
             self.fullscreen = full;

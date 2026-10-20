@@ -28,6 +28,7 @@ use slideglance_pdf::{PdfError, PdfOutput, Undrawn, UndrawnKind};
 use slideglance_render::UiLanguage;
 use slideglance_session::Sources;
 
+use crate::hosts::{ExportDialog, ViewerDialog};
 use crate::jobs::{JobControl, JobEnd, JobId, JobRunner};
 use crate::keys;
 use crate::pdf::{PdfExportError, build_pdf, exported_slides};
@@ -238,8 +239,6 @@ impl Default for Export {
 pub(crate) enum Stage {
     #[default]
     Idle,
-    Dialog(Form),
-    Overwrite(Form),
     Running(Run),
     Saved(Finished),
     Failed(Failed),
@@ -391,25 +390,33 @@ impl Viewer {
             self.request_pdf();
             return;
         };
-        if matches!(self.export.stage, Stage::Dialog(_) | Stage::Overwrite(_)) {
+        if self.hosts.dialogs.current().is_some() {
             return;
         }
         let defaults = host.defaults();
-        self.export.stage = Stage::Dialog(Form {
-            name: format!("{}{EXTENSION}", defaults.deck_name),
-            folder: self.export.last_folder.clone().or(defaults.folder),
-            hidden: false,
-            replace: false,
-        });
+        self.export.stage = Stage::Idle;
+        self.hosts
+            .dialogs
+            .open(ViewerDialog::Export(ExportDialog::Form(Form {
+                name: format!("{}{EXTENSION}", defaults.deck_name),
+                folder: self.export.last_folder.clone().or(defaults.folder),
+                hidden: false,
+                replace: false,
+            })));
     }
 
     /// Where the export is.
     #[must_use]
     pub fn pdf_export_stage(&self) -> ExportStage {
+        match self.hosts.dialogs.current() {
+            Some(ViewerDialog::Export(ExportDialog::Form(_))) => return ExportStage::Dialog,
+            Some(ViewerDialog::Export(ExportDialog::Overwrite(_))) => {
+                return ExportStage::Overwrite;
+            }
+            None => {}
+        }
         match &self.export.stage {
             Stage::Idle => ExportStage::Idle,
-            Stage::Dialog(_) => ExportStage::Dialog,
-            Stage::Overwrite(_) => ExportStage::Overwrite,
             Stage::Running(run) => ExportStage::Running {
                 done: self.export.jobs.progress(run.job).map_or(0, |p| p.done),
                 total: run.total,
@@ -428,17 +435,22 @@ impl Viewer {
     pub(crate) fn reset_export(&mut self) {
         self.export.jobs.cancel_all();
         self.export.stage = Stage::Idle;
+        self.hosts.dialogs.close();
     }
 
     /// Starts the export of `form`, or asks first when its file exists and the user has not
     /// agreed to replace it.
     pub(crate) fn submit_export(&mut self, form: Form, ctx: &Context) {
         let Some(target) = form.target() else {
-            self.export.stage = Stage::Dialog(form);
+            self.hosts
+                .dialogs
+                .open(ViewerDialog::Export(ExportDialog::Form(form)));
             return;
         };
         if !form.replace && target.exists() {
-            self.export.stage = Stage::Overwrite(form);
+            self.hosts
+                .dialogs
+                .open(ViewerDialog::Export(ExportDialog::Overwrite(form)));
             return;
         }
         let snapshot = match self.pdf_snapshot(form.hidden) {
@@ -519,24 +531,6 @@ impl Viewer {
             folder,
             left_out,
         })
-    }
-
-    /// Asks the system where to save and takes the file chosen as the dialog's name and folder.
-    pub(crate) fn choose_export_location(&mut self, form: &mut Form) {
-        let Some(host) = self.export.host.clone() else {
-            return;
-        };
-        let name = form.file_name().unwrap_or_else(|| form.name.clone());
-        let title = self.l10n.text(keys::VIEWER_PDF_DIALOG);
-        if let Some(chosen) = host.choose_location(title.as_str(), form.folder.as_deref(), &name) {
-            if let Some(file) = chosen.file_name() {
-                form.name = file.to_string_lossy().into_owned();
-            }
-            if let Some(folder) = chosen.parent() {
-                form.folder = Some(folder.to_path_buf());
-            }
-            form.replace = false;
-        }
     }
 
     /// Shows the saved file in the file manager.
@@ -717,6 +711,21 @@ fn cause_of_io(error: &io::Error) -> ExportCause {
         io::ErrorKind::NotFound => ExportCause::FolderMissing,
         io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => ExportCause::DiskFull,
         _ => ExportCause::WriteFailed,
+    }
+}
+
+/// Asks the system where to save, in the save dialog titled `title`, and takes the file chosen
+/// as `form`'s name and folder; the form is left as it is when the user cancels.
+pub(crate) fn choose_location(host: &dyn ExportHost, title: &str, form: &mut Form) {
+    let name = form.file_name().unwrap_or_else(|| form.name.clone());
+    if let Some(chosen) = host.choose_location(title, form.folder.as_deref(), &name) {
+        if let Some(file) = chosen.file_name() {
+            form.name = file.to_string_lossy().into_owned();
+        }
+        if let Some(folder) = chosen.parent() {
+            form.folder = Some(folder.to_path_buf());
+        }
+        form.replace = false;
     }
 }
 

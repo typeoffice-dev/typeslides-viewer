@@ -37,11 +37,13 @@ mod l10n {
 }
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::{self, Debug, Formatter};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use egui::emath::GuiRounding;
 use egui::{
-    Color32, ColorImage, Context, Pos2, Rect, Style, TextureHandle, TextureOptions, Theme, Ui, pos2,
+    Color32, ColorImage, Context, Pos2, Rect, Style, TextureHandle, TextureId, TextureOptions,
+    Theme, Ui, pos2, vec2,
 };
 use slideglance_font::AppFonts;
 use slideglance_l10n::Language;
@@ -86,8 +88,8 @@ impl Default for Look {
     }
 }
 
-impl std::fmt::Debug for Look {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl Debug for Look {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         f.debug_struct("Look")
             .field("made", &self.made())
             .finish_non_exhaustive()
@@ -127,11 +129,14 @@ impl Look {
     }
 
     /// Makes the UI fonts for `language` from `app` and gives them to `ctx`, unless they were
-    /// made for that language already. Called when the app font set is given and when the UI
-    /// language changes; a frame never calls it.
+    /// made for that language already from faces all read ([`UiFonts::complete`]). Called when
+    /// the app font set is given, when the UI language changes and, in the browser, when faces
+    /// the set was fetching arrive; a frame never calls it.
     pub fn set_fonts(&mut self, ctx: &Context, app: &AppFonts, language: Language) -> &UiFonts {
         let current = match self.fonts.take() {
-            Some((made_for, fonts)) if made_for == language => (made_for, fonts),
+            Some((made_for, fonts)) if made_for == language && fonts.complete() => {
+                (made_for, fonts)
+            }
             _ => {
                 let fonts = ui_fonts(app, language);
                 ctx.set_fonts(fonts.definitions.clone());
@@ -162,6 +167,18 @@ impl Look {
             .unwrap_or_else(PoisonError::into_inner)
             .textures
             .len()
+    }
+
+    /// Whether `id` is one of the icon textures the look holds, as a test that counts the
+    /// slide pictures a frame uploads tells them apart.
+    #[must_use]
+    pub fn holds_texture(&self, id: TextureId) -> bool {
+        self.icons
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .textures
+            .values()
+            .any(|t| t.id() == id)
     }
 
     /// The icons that could not be drawn, with their size and scale.
@@ -232,7 +249,7 @@ impl Look {
         };
         let side = f32::from(size.points());
         let at = at.round_to_pixels(ui.ctx().pixels_per_point());
-        let rect = Rect::from_min_size(at, egui::vec2(side, side));
+        let rect = Rect::from_min_size(at, vec2(side, side));
         let tint = if enabled {
             color
         } else {

@@ -1,7 +1,9 @@
 //! The dialog frame: a white box over a dark backdrop, with a heading, a body and a row of
 //! buttons at the bottom right, the primary one at the right end (viewer.md 「위젯」 대화상자 틀).
 
-use egui::{Context, CornerRadius, Frame, Id, Layout, Margin, Modal, Stroke, Ui, Widget};
+use egui::{
+    Align, Context, CornerRadius, Frame, Id, Layout, Margin, Modal, RichText, Stroke, Ui, Widget,
+};
 use slideglance_l10n::ScreenText;
 
 use super::Button;
@@ -109,7 +111,7 @@ impl<'a> Dialog<'a> {
                 Frame::new().inner_margin(HEADING_MARGIN).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.label(
-                        egui::RichText::new(self.title.as_str())
+                        RichText::new(self.title.as_str())
                             .size(text::DIALOG_TITLE)
                             .family(bold())
                             .color(INK),
@@ -127,7 +129,7 @@ impl<'a> Dialog<'a> {
                 separator(ui);
                 Frame::new().inner_margin(FOOTER_MARGIN).show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         ui.spacing_mut().item_spacing.x = BUTTON_GAP;
                         for (index, b) in self.buttons.iter().enumerate().rev() {
                             let widget = if b.primary {

@@ -1,8 +1,8 @@
 //! The checkbox of settings rows and dialogs (viewer.md 「위젯」 확인란).
 
 use egui::{
-    CornerRadius, FontFamily, Response, Role, Sense, Stroke, StrokeKind, Ui, Widget, WidgetInfo,
-    pos2, vec2,
+    Color32, CornerRadius, FontFamily, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui, Widget,
+    WidgetInfo, pos2, vec2,
 };
 use slideglance_l10n::ScreenText;
 
@@ -90,11 +90,9 @@ impl Widget for Checkbox<'_> {
             } else {
                 rect.center().y
             };
-            let box_rect = egui::Rect::from_min_size(
-                pos2(rect.left(), first_line - BOX / 2.0),
-                vec2(BOX, BOX),
-            );
-            let dim = |c: egui::Color32| {
+            let box_rect =
+                Rect::from_min_size(pos2(rect.left(), first_line - BOX / 2.0), vec2(BOX, BOX));
+            let dim = |c: Color32| {
                 if self.enabled {
                     c
                 } else {

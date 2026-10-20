@@ -24,6 +24,9 @@ use std::collections::BTreeSet;
 use std::fmt;
 use std::sync::{Mutex, OnceLock};
 
+#[cfg(feature = "egui")]
+use egui::WidgetText;
+
 use fluent_bundle::concurrent::FluentBundle;
 use fluent_bundle::{FluentArgs, FluentError, FluentResource, FluentValue};
 use icu_locale::fallback::LocaleFallbacker;
@@ -238,16 +241,9 @@ impl fmt::Display for ScreenText {
 }
 
 #[cfg(feature = "egui")]
-impl From<ScreenText> for egui::WidgetText {
+impl From<ScreenText> for WidgetText {
     fn from(text: ScreenText) -> Self {
-        egui::WidgetText::from(text.0)
-    }
-}
-
-#[cfg(feature = "egui")]
-impl From<ScreenText> for egui::RichText {
-    fn from(text: ScreenText) -> Self {
-        egui::RichText::new(text.0)
+        WidgetText::from(text.0)
     }
 }
 

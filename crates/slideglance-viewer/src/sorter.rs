@@ -2,12 +2,12 @@
 //! picks a slide, a double press or Enter opens it in the normal view, and the arrow keys
 //! step across the grid. Only the rows on screen are drawn, through the canvas's pictures.
 
-use egui::{CentralPanel, Color32, Key, RichText, ScrollArea, Sense, StrokeKind, Ui, pos2, vec2};
-
+use egui::{Key, Ui, vec2};
 use slideglance_l10n::Args;
+use slideglance_look::widgets::{ListSection, Notice, SectionedList, Surface, WindowLayout};
 
+use crate::components::{NumberPlace, SlideTile};
 use crate::keys::{VIEWER_NO_SLIDES, VIEWER_SLIDE_HIDDEN};
-use crate::normal::HIDDEN_VEIL;
 use crate::{View, Viewer, shown_in_show};
 
 /// How wide the sorter draws a slide, in screen points.
@@ -16,15 +16,16 @@ pub const SORTER_WIDTH: f32 = 220.0;
 /// The space between two slides of the grid, in screen points.
 const GAP: f32 = 16.0;
 
-/// The height of the line under a slide that carries its number.
-const LABEL_HEIGHT: f32 = 20.0;
-
 impl Viewer {
     /// The slide sorter.
     pub(crate) fn sorter(&mut self, ui: &mut Ui) {
         self.sorter_keys(ui);
-        self.top_bar(ui);
-        CentralPanel::default().show(ui, |ui| self.grid(ui));
+        let mut layout = WindowLayout::new(ui, "sorter");
+        self.top_bar(&mut layout);
+        layout.body(Surface::Workspace, |ui| {
+            self.grid(ui);
+            self.show_bars(ui);
+        });
     }
 
     fn sorter_keys(&mut self, ui: &Ui) {
@@ -70,70 +71,52 @@ impl Viewer {
             true => SORTER_WIDTH * (slide_height / width) as f32,
             false => SORTER_WIDTH * 0.75,
         };
-        let columns = ((ui.available_width() + GAP) / (SORTER_WIDTH + GAP)).floor() as usize;
+        let size = vec2(SORTER_WIDTH, height);
+        let tile = SlideTile::outer_size(size, NumberPlace::Below);
+        let columns = ((ui.available_width() + GAP) / (tile.x + GAP)).floor() as usize;
         let columns = columns.max(1);
         self.sorter_columns = columns;
         let n = deck.slides.len();
+        if n == 0 {
+            ui.add(Notice::new(self.l10n.text(VIEWER_NO_SLIDES)));
+            return;
+        }
         let rows = n.div_ceil(columns);
         let scale = f64::from(SORTER_WIDTH * ui.ctx().pixels_per_point()) / width.max(1.0);
+        let sections = [ListSection::rows(rows)];
+        let (canvas, l10n, chosen) = (&mut self.canvas, &self.l10n, self.slide);
         let (mut picked, mut opened) = (None, None);
-        ScrollArea::vertical().show_rows(ui, height + LABEL_HEIGHT + GAP, rows, |ui, shown| {
-            for row in shown {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing = vec2(GAP, 0.0);
-                    for index in (row * columns..(row + 1) * columns).take_while(|i| *i < n) {
-                        let (rect, response) = ui.allocate_exact_size(
-                            vec2(SORTER_WIDTH, height + LABEL_HEIGHT),
-                            Sense::click(),
-                        );
-                        let picture =
-                            egui::Rect::from_min_size(rect.min, vec2(SORTER_WIDTH, height));
-                        if let Ok((texture, _)) =
-                            self.canvas
-                                .cache_mut()
-                                .picture(ui.ctx(), deck, index, &options, scale)
-                        {
-                            let uv = egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
-                            ui.painter().image(texture, picture, uv, Color32::WHITE);
-                        }
-                        let hidden = !shown_in_show(deck, index);
-                        if hidden {
-                            ui.painter().rect_filled(picture, 0.0, HIDDEN_VEIL);
-                        }
-                        let stroke = match index == self.slide {
-                            true => ui.visuals().selection.stroke,
-                            false => ui.visuals().widgets.noninteractive.bg_stroke,
-                        };
-                        ui.painter()
-                            .rect_stroke(picture, 0.0, stroke, StrokeKind::Outside);
-                        let number = index as f64 + 1.0;
-                        let label = match hidden {
-                            true => self.l10n.text_with(
-                                VIEWER_SLIDE_HIDDEN,
-                                &Args::new().number("number", number),
-                            ),
-                            false => self.l10n.number(number, Some(0)),
-                        };
-                        ui.painter().text(
-                            pos2(picture.left(), picture.bottom() + 3.0),
-                            egui::Align2::LEFT_TOP,
-                            label,
-                            egui::FontId::proportional(12.0),
-                            ui.visuals().text_color(),
-                        );
-                        if response.double_clicked() {
-                            opened = Some(index);
-                        } else if response.clicked() {
-                            picked = Some(index);
-                        }
+        SectionedList::new(&self.look, "sorter", &sections, tile.y + GAP).show(ui, |ui, row| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing = vec2(GAP, 0.0);
+                let first = row.index * columns;
+                for index in (first..first + columns).take_while(|i| *i < n) {
+                    let picture = canvas
+                        .cache_mut()
+                        .picture(ui.ctx(), deck, index, &options, scale)
+                        .ok()
+                        .map(|(texture, _)| texture);
+                    let hidden = !shown_in_show(deck, index);
+                    let number = index as f64 + 1.0;
+                    let label = match hidden {
+                        true => l10n
+                            .text_with(VIEWER_SLIDE_HIDDEN, &Args::new().number("number", number)),
+                        false => l10n.number(number, Some(0)),
+                    };
+                    let response = ui.add(
+                        SlideTile::new(picture, size, label)
+                            .number_place(NumberPlace::Below)
+                            .chosen(index == chosen)
+                            .hidden(hidden),
+                    );
+                    if response.double_clicked() {
+                        opened = Some(index);
+                    } else if response.clicked() {
+                        picked = Some(index);
                     }
-                });
-                ui.add_space(GAP);
-            }
+                }
+            });
         });
-        if n == 0 {
-            ui.label(RichText::from(self.l10n.text(VIEWER_NO_SLIDES)).weak());
-        }
         if let Some(index) = opened {
             self.go_to(index);
             self.set_view(View::Normal);
