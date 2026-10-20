@@ -71,6 +71,7 @@ use slideglance_draw::Rect;
 use slideglance_font::{AppFontError, AppFonts};
 use slideglance_l10n::{Args, FALLBACK, Language, Localizer, Message, Resources, ScreenText};
 use slideglance_look::Look;
+use slideglance_look::tokens::window::SLIDE_LIST_WIDTH;
 use slideglance_model::deck::Deck;
 use slideglance_pdf::PdfOutput;
 use slideglance_pptx::{
@@ -80,6 +81,8 @@ use slideglance_render::UiLanguage;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_session::DRAIN_INTERVAL;
 use slideglance_session::Session;
+
+use crate::components::NUMBER_COLUMN;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use export::{
@@ -190,8 +193,12 @@ pub fn resources() -> [&'static Resources; 3] {
     ]
 }
 
-/// How wide the slide list draws a slide, in screen points.
-pub const THUMBNAIL_WIDTH: f32 = 160.0;
+/// How wide the slide list draws a slide, in screen points: the list's width (viewer.md 「창
+/// 구성」 슬라이드 목록: 너비 252) less the number column and the margin right of the previews.
+pub const THUMBNAIL_WIDTH: f32 = SLIDE_LIST_WIDTH - NUMBER_COLUMN - LIST_MARGIN;
+
+/// The space the slide list keeps right of its previews.
+const LIST_MARGIN: f32 = 24.0;
 
 /// The zooms the viewer offers: as large as the window holds, or this many screen points a
 /// slide px.

@@ -14,7 +14,7 @@ use slideglance_look::Look;
 use slideglance_look::widgets::Surface;
 
 use super::{CATALOGUE, EndScreen, NumberPlace, PresenterText, SlideTile};
-use crate::resources;
+use crate::{clock, resources};
 
 /// Which snapshot draws which widget of the catalogue.
 const GALLERY: &[(&str, &[&str])] = &[
@@ -114,7 +114,7 @@ fn presenter_text_snapshot() {
         let next = s.l10n.text(Key::message("viewer-show-next"));
         Surface::Presenter.frame().show(ui, |ui| {
             ui.set_min_size(ui.available_size());
-            ui.add(PresenterText::Clock("12:34".to_string()));
+            ui.add(PresenterText::Clock(clock(754.0)));
             ui.add(PresenterText::Heading(next));
             ui.add(PresenterText::Notes(
                 "매출은 신규 계약 34건이 이끌었다고 설명한다. 4분기 막대는 예상치이므로 회색으로 \
