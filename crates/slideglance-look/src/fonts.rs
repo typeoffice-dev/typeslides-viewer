@@ -121,6 +121,21 @@ pub fn ui_fonts(app: &AppFonts, language: Language) -> UiFonts {
     UiFonts { definitions, chain }
 }
 
+/// egui's own faces with the bold family bound to them: the fonts a look draws with before an
+/// app font set is given, so a widget that sets bold text (a heading, a dialog's title) draws
+/// it in the regular face instead of finding no family.
+#[must_use]
+pub fn fallback_fonts() -> FontDefinitions {
+    let mut definitions = FontDefinitions::default();
+    let proportional = definitions
+        .families
+        .get(&FontFamily::Proportional)
+        .cloned()
+        .unwrap_or_default();
+    definitions.families.insert(bold(), proportional);
+    definitions
+}
+
 /// The face's bytes as egui reads them: the buffer the set holds, shared, not copied.
 fn font_data(face: &FontFace) -> Arc<FontData> {
     Arc::new(FontData::from_blob(face.shared_data(), face.face_index()))

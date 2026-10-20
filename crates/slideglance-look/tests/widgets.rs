@@ -16,6 +16,7 @@ use egui_kittest::kittest::Queryable;
 use slideglance_font::AppFonts;
 use slideglance_l10n::{Key, Language, Localizer};
 use slideglance_look::tokens::{PANEL, STATUS, WORKSPACE};
+use slideglance_look::widgets::page::info_page_with_side;
 use slideglance_look::widgets::{
     Bar, Button, CATALOGUE, Checkbox, Dialog, DialogButton, DialogHost, DialogSpec, Edge, Label,
     ListSection, MenuItem, MenuKind, MessageBar, MessageHost, MessageKind, Notice, RecentEntry,
@@ -662,6 +663,10 @@ const GALLERY: &[(&str, &[&str])] = &[
     ("start_page_en", &["StartPage", "RecentList", "info_page"]),
     ("labels", &["Label", "Notice"]),
     (
+        "info_page_side",
+        &["info_page_with_side", "SettingRow", "Label"],
+    ),
+    (
         "window_layout",
         &[
             "WindowLayout",
@@ -737,8 +742,9 @@ fn the_catalogue_lists_every_widget_the_look_exports() {
                 .filter(|n| !n.is_empty()),
         );
     }
-    // The page module's widget, which the catalogue lists under its own name.
+    // The page module's widgets, which the catalogue lists under their own names.
     exported.push("info_page".to_string());
+    exported.push("info_page_with_side".to_string());
     // What the module exports besides the widgets: the catalogue itself and the sizes a
     // caller lays out around a widget with.
     let besides = [
@@ -772,4 +778,27 @@ fn the_catalogue_lists_every_widget_the_look_exports() {
         stale.is_empty(),
         "in the catalogue but not exported: {stale:?}"
     );
+}
+
+#[test]
+fn info_page_with_a_side_column_snapshot() {
+    let mut h = harness(1600.0, 300.0, 1.0, |ui, s| {
+        let (look, l10n) = (&s.look, &s.l10n);
+        let [on, ..] = &mut s.checks;
+        info_page_with_side(
+            ui,
+            |ui| {
+                SettingRow::new(copy(l10n, "w-notes-pane")).show(ui, |ui| {
+                    ui.add(Checkbox::new(look, on, copy(l10n, "w-notes-pane")))
+                });
+            },
+            |ui| {
+                Frame::new().fill(WORKSPACE).show(ui, |ui| {
+                    ui.set_min_size(vec2(ui.available_width(), 160.0));
+                    ui.add(Label::new(copy(l10n, "w-language-description")).wrap());
+                });
+            },
+        );
+    });
+    h.snapshot("info_page_side");
 }
