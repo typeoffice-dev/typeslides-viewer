@@ -355,7 +355,7 @@ impl Viewer {
         let built = session.built().ok_or(PdfExportError::NotBuilt)?;
         let language = match &self.fonts {
             Some(Ok(fonts)) => fonts.ui_language(),
-            Some(Err(e)) => return Err(PdfExportError::Fonts(e.clone())),
+            Some(Err(e)) => return Err(PdfExportError::Fonts(e.to_string())),
             None => return Err(PdfExportError::NotBuilt),
         };
         Ok(PdfSnapshot {

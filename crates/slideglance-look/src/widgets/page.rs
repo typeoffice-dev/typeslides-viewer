@@ -70,3 +70,27 @@ pub fn info_page<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
         })
         .inner
 }
+
+/// Draws an information page with a side column over the whole of `ui`: white, with
+/// [`PAGE_MARGIN`] around the content column `add` draws into and the summary or preview column
+/// `side` draws into, the two centred together ([`columns`]).
+pub fn info_page_with_side<R, S>(
+    ui: &mut Ui,
+    add: impl FnOnce(&mut Ui) -> R,
+    side: impl FnOnce(&mut Ui) -> S,
+) -> (R, S) {
+    Frame::new()
+        .fill(PANEL)
+        .inner_margin(PAGE_MARGIN)
+        .show(ui, |ui| {
+            let area = ui.available_rect_before_wrap();
+            ui.set_min_size(area.size());
+            let parts = columns(area, true);
+            let mut content = ui.new_child(UiBuilder::new().max_rect(parts.content));
+            let inner = add(&mut content);
+            let side_rect = parts.side.unwrap_or(parts.content);
+            let mut aside = ui.new_child(UiBuilder::new().max_rect(side_rect));
+            (inner, side(&mut aside))
+        })
+        .inner
+}

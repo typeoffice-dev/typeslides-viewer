@@ -50,7 +50,7 @@ mod export;
 #[cfg(not(target_arch = "wasm32"))]
 mod desktop {
     use std::ffi::OsString;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf, absolute};
     use std::sync::Arc;
 
     use eframe::egui::{Context, Ui};
@@ -58,8 +58,8 @@ mod desktop {
     use slideglance_font::{AppFonts, DirectorySource};
     use slideglance_l10n::{Args, Message, choose};
     use slideglance_session::Session;
-    use slideglance_viewer::keys::{VIEWER_OPEN_FAILED, VIEWER_USAGE};
-    use slideglance_viewer::{Viewer, readable_fonts};
+    use slideglance_viewer::keys::{VIEWER_OPEN_FAILED_FOLDER, VIEWER_USAGE};
+    use slideglance_viewer::{Viewer, readable_fonts, reason};
 
     use crate::export::Host;
 
@@ -100,6 +100,15 @@ mod desktop {
         }
     }
 
+    /// The last component of `path`, the name a message calls a file or a folder by.
+    fn name_of(path: &Path) -> String {
+        absolute(path)
+            .unwrap_or_else(|_| path.to_path_buf())
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    }
+
     /// The viewer over the deck folder `deck`, its words in the app font set under `fonts`,
     /// and the font set, which the UI fonts come from too; its PDF export starts from the deck
     /// folder; what could not be opened is shown in its status line.
@@ -124,8 +133,10 @@ mod desktop {
         match Session::view(&root, fonts.clone()) {
             Ok(session) => viewer.open(session),
             Err(e) => viewer.fail(Message::new(
-                VIEWER_OPEN_FAILED,
-                Args::new().text("path", root.display()).text("error", e),
+                VIEWER_OPEN_FAILED_FOLDER,
+                Args::new()
+                    .text("name", name_of(&root))
+                    .message("reason", reason::session_error(&e)),
             )),
         }
         if let Some(message) = unread {

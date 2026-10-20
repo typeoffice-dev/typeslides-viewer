@@ -167,6 +167,9 @@ pub mod text {
     /// A large button's text and the recent list's rows (mockup `.vw-openrow .pbtn`,
     /// `.bs-list .r`).
     pub const LARGE: f32 = 13.0;
+    /// An empty area's notice title and its hint (mockup `.vw-empty h3`, `.vw-empty`).
+    pub const NOTICE_TITLE: f32 = 18.0;
+    pub const NOTICE_HINT: f32 = 14.0;
     /// A dialog's heading (mockup `.dlg .dh`).
     pub const DIALOG_TITLE: f32 = 13.5;
     /// An information page's title (viewer.md 「정보 쪽」 시작 쪽).
@@ -356,8 +359,13 @@ pub mod message {
 pub mod dialog {
     use egui::{Color32, Margin, Shadow};
 
-    /// A dialog's width unless it names its own (mockup `.dlg`).
+    /// A dialog's width unless its kind has its own (mockup `.dlg`).
     pub const DIALOG_WIDTH: f32 = 560.0;
+    /// 「PDF로 내보내기」 (viewer.md 「PDF로 내보내기」: 너비 500).
+    pub const EXPORT_WIDTH: f32 = 500.0;
+    /// A question before an action, as the overwrite question (viewer.md 「PDF로 내보내기」 같은
+    /// 이름: 대화상자(너비 460); mockup 「뷰어 · PDF 덮어쓰기 확인」 `.dlg`).
+    pub const QUESTION_WIDTH: f32 = 460.0;
     /// The backdrop: black at 18 % (mockup `.scrim`).
     pub const BACKDROP: Color32 = Color32::from_black_alpha(46);
     /// The box's corner radius.
@@ -428,6 +436,9 @@ pub mod page {
     pub const LIST_GAP: f32 = 28.0;
 }
 
+/// An empty area's notice (mockup `.vw-empty`): the space between its title and its hint.
+pub const NOTICE_GAP: f32 = 12.0;
+
 /// The recent list (viewer.md 「상태의 소유와 한도」 최근 목록; mockup `.bs-list .r`).
 pub mod recent {
     /// The most rows the list shows: the largest number the settings offer (viewer.md).
@@ -439,6 +450,9 @@ pub mod recent {
     pub const MODIFIED_COLUMN: f32 = 140.0;
     pub const COLUMN_GAP: f32 = 10.0;
     pub const ROW_PADDING: (f32, f32) = (6.0, 8.0);
+    /// The empty list's sentence: its space at its ends and above and below (mockup
+    /// 「뷰어 · 최근 목록 없음」 `.vo-none`: padding 18px 6px).
+    pub const EMPTY_PADDING: (f32, f32) = (6.0, 18.0);
 }
 
 /// The slide show, the reading view and the presenter view (viewer.md 「치수」 발표자 보기,

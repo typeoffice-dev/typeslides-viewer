@@ -18,7 +18,10 @@ mod common;
 #[path = "support/export.rs"]
 mod support;
 
-use support::{RecordingHost, shot, viewer_over, window};
+#[path = "../../slideglance-look/tests/common/pseudo.rs"]
+mod pseudo;
+
+use support::{RecordingHost, shot, viewer_over, window, window_in_fonts};
 
 fn deck_folder() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../slideglance-canvas/tests/deck")
@@ -112,6 +115,12 @@ fn the_dialog_exports_the_shown_slides_to_a_file_named_in_the_bar_by_name_alone(
     assert_eq!(name_field(&w).value().as_deref(), Some("deck.pdf"));
     w.get_by_label(&folder_name(&out));
     w.get_by_label("숨긴 슬라이드 포함 (슬라이드 1개)");
+    assert!(
+        w.get_by_label("숨긴 슬라이드 포함 (슬라이드 1개)")
+            .accesskit_node()
+            .description()
+            .is_some_and(|d| d.contains("슬라이드 2장을 한 쪽에 한 장씩 내보냅니다."))
+    );
     shot(&mut w, "pdf-dialog");
 
     w.get_by_label("내보내기").click();
@@ -164,6 +173,12 @@ fn the_hidden_slides_are_exported_when_the_dialog_asks_for_them() {
     w.run();
     w.get_by_label("숨긴 슬라이드 포함 (슬라이드 1개)").click();
     w.run();
+    assert!(
+        w.get_by_label("숨긴 슬라이드 포함 (슬라이드 1개)")
+            .accesskit_node()
+            .description()
+            .is_some_and(|d| d.contains("슬라이드 3장을 한 쪽에 한 장씩 내보냅니다."))
+    );
     w.get_by_label("내보내기").click();
     w.step();
     assert_eq!(
@@ -536,4 +551,38 @@ fn the_sorter_has_the_same_dialog_and_bar() {
     w.get_by_label("Finder에서 보기").click();
     w.run();
     assert_eq!(*host.revealed.lock().unwrap(), vec![out.join("deck.pdf")]);
+}
+
+/// The dialog, the question and the bars of the export fit their windows in the pseudo
+/// language and in both real ones.
+#[test]
+fn the_dialog_the_question_and_the_bars_fit_in_every_language() {
+    let out = scratch("export-fits");
+    fs::write(out.join("deck.pdf"), b"old").unwrap();
+    pseudo::every_language(|language| {
+        let size: [f32; 2] = [1280.0, 800.0];
+        {
+            let screen =
+                egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(size[0], size[1]));
+            let host = RecordingHost::new("deck", Some(&out));
+            let mut v = viewer_with(&host);
+            v.set_language(language);
+            v.begin_pdf_export();
+            let mut w = window_in_fonts(v, size, pseudo::ui_fonts());
+            w.run();
+            pseudo::assert_fits(
+                w.output(),
+                screen,
+                &format!("dialog, {language:?}, {size:?}"),
+            );
+            w.key_press(egui::Key::Enter);
+            w.run();
+            assert_eq!(w.state().pdf_export_stage(), ExportStage::Overwrite);
+            pseudo::assert_fits(
+                w.output(),
+                screen,
+                &format!("question, {language:?}, {size:?}"),
+            );
+        }
+    });
 }

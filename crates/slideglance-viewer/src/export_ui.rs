@@ -5,9 +5,10 @@
 use egui::{Context, Ui, Widget};
 use slideglance_l10n::{Args, Key, Localizer, Message};
 use slideglance_look::Look;
+use slideglance_look::tokens::dialog::EXPORT_WIDTH;
 use slideglance_look::widgets::{
-    Bar, BarOutcome, Button, Checkbox, DialogButton, DialogOutcome, DialogSpec, Label, MessageKind,
-    TextField, Tone,
+    Bar, BarOutcome, Button, Checkbox, DialogButton, DialogKind, DialogOutcome, DialogSpec, Label,
+    MessageKind, TextField, Tone,
 };
 
 use crate::Viewer;
@@ -16,21 +17,15 @@ use crate::hosts::{ExportDialog, ViewerBarAction, ViewerDialog};
 use crate::keys::{
     VIEWER_PDF_CANCEL, VIEWER_PDF_DIALOG, VIEWER_PDF_DONE, VIEWER_PDF_DONE_PARTLY,
     VIEWER_PDF_EXISTS, VIEWER_PDF_EXISTS__HINT, VIEWER_PDF_EXISTS_TITLE, VIEWER_PDF_FAILURE,
-    VIEWER_PDF_FILE_NAME, VIEWER_PDF_HIDDEN, VIEWER_PDF_HINT, VIEWER_PDF_LEFT_OUT_SVG,
-    VIEWER_PDF_LEFT_OUT_TEXT, VIEWER_PDF_LOCATION, VIEWER_PDF_LOCATION_CHOOSE,
-    VIEWER_PDF_LOCATION_VALUE, VIEWER_PDF_OPEN, VIEWER_PDF_PAGE, VIEWER_PDF_REPLACE,
-    VIEWER_PDF_RETRY, VIEWER_PDF_REVEAL, VIEWER_PDF_RUN,
+    VIEWER_PDF_FILE_NAME, VIEWER_PDF_HIDDEN, VIEWER_PDF_HINT, VIEWER_PDF_LEFT_OUT_BOTH,
+    VIEWER_PDF_LEFT_OUT_SVG, VIEWER_PDF_LEFT_OUT_TEXT, VIEWER_PDF_LOCATION,
+    VIEWER_PDF_LOCATION_CHOOSE, VIEWER_PDF_LOCATION_VALUE, VIEWER_PDF_OPEN, VIEWER_PDF_PAGE,
+    VIEWER_PDF_REPLACE, VIEWER_PDF_RETRY, VIEWER_PDF_REVEAL, VIEWER_PDF_RUN,
 };
 
-/// The dialog's width (viewer.md 「PDF로 내보내기」).
-pub(crate) const DIALOG_WIDTH: f32 = 500.0;
-
-/// The question's width.
-pub(crate) const QUESTION_WIDTH: f32 = 460.0;
-
-/// The width of the file name field and the location button: what is left of the dialog
-/// after the labels' column and the body's margins.
-const FIELD_WIDTH: f32 = DIALOG_WIDTH - 140.0;
+/// The width of the file name field and the location button: what is left of the export
+/// dialog after the labels' column and the body's margins.
+const FIELD_WIDTH: f32 = EXPORT_WIDTH - 140.0;
 
 /// The index of the cancel button and of the primary button among a dialog's buttons.
 const CANCEL: usize = 0;
@@ -71,7 +66,7 @@ impl Viewer {
                     let ready = form.file_name().is_some() && form.folder.is_some() && pages > 0;
                     DialogSpec {
                         title: l10n.text(VIEWER_PDF_DIALOG),
-                        width: Some(DIALOG_WIDTH),
+                        kind: DialogKind::Export,
                         buttons: vec![
                             DialogButton::secondary(l10n.text(VIEWER_PDF_CANCEL)),
                             DialogButton {
@@ -83,7 +78,7 @@ impl Viewer {
                 }
                 ViewerDialog::Export(ExportDialog::Overwrite(_)) => DialogSpec {
                     title: l10n.text(VIEWER_PDF_EXISTS_TITLE),
-                    width: Some(QUESTION_WIDTH),
+                    kind: DialogKind::Question,
                     buttons: vec![
                         DialogButton::secondary(l10n.text(VIEWER_PDF_CANCEL)),
                         DialogButton::primary(l10n.text(VIEWER_PDF_REPLACE)),
@@ -161,10 +156,12 @@ impl Viewer {
                 let (kind, message) = if done.left_out.is_empty() {
                     (MessageKind::Info, Message::new(VIEWER_PDF_DONE, args))
                 } else {
-                    let left_out = self.left_out_text(&done.left_out);
                     (
                         MessageKind::Warning,
-                        Message::new(VIEWER_PDF_DONE_PARTLY, args.text("left_out", left_out)),
+                        Message::new(
+                            VIEWER_PDF_DONE_PARTLY,
+                            args.message("reason", self.left_out_message(&done.left_out)),
+                        ),
                     )
                 };
                 Some(ExportBar {
@@ -188,13 +185,12 @@ impl Viewer {
         }
     }
 
-    /// One sentence for each kind of content the document left out, naming its pages.
-    fn left_out_text(&self, left_out: &[LeftOut]) -> String {
-        let sentences: Vec<String> = left_out
-            .iter()
-            .map(|item| {
-                let pages: Vec<String> = item
-                    .pages
+    /// The message that says, for each kind of content the document left out, which pages
+    /// it concerns.
+    fn left_out_message(&self, left_out: &[LeftOut]) -> Message {
+        let pages = |kind: LeftOutKind| {
+            left_out.iter().find(|l| l.kind == kind).map(|l| {
+                l.pages
                     .iter()
                     .map(|number| {
                         self.l10n
@@ -204,17 +200,23 @@ impl Viewer {
                             )
                             .to_string()
                     })
-                    .collect();
-                let key = match item.kind {
-                    LeftOutKind::Text => VIEWER_PDF_LEFT_OUT_TEXT,
-                    LeftOutKind::SvgPicture => VIEWER_PDF_LEFT_OUT_SVG,
-                };
-                self.l10n
-                    .text_with(key, &Args::new().text("pages", pages.join(" · ")))
-                    .to_string()
+                    .collect::<Vec<_>>()
+                    .join(" \u{b7} ")
             })
-            .collect();
-        sentences.join(" ")
+        };
+        match (pages(LeftOutKind::Text), pages(LeftOutKind::SvgPicture)) {
+            (Some(text), Some(svg)) => Message::new(
+                VIEWER_PDF_LEFT_OUT_BOTH,
+                Args::new().text("text_pages", text).text("svg_pages", svg),
+            ),
+            (Some(text), None) => {
+                Message::new(VIEWER_PDF_LEFT_OUT_TEXT, Args::new().text("pages", text))
+            }
+            (None, Some(svg)) => {
+                Message::new(VIEWER_PDF_LEFT_OUT_SVG, Args::new().text("pages", svg))
+            }
+            (None, None) => Message::new(VIEWER_PDF_DONE, Args::new()),
+        }
     }
 
     /// Posts the export's bar to the message host while the export has one to show, draws

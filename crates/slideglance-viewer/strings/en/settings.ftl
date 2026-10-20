@@ -1,0 +1,78 @@
+# Settings: the sections, and each row's name with its description. A change applies at once.
+
+viewer-settings-title = Settings
+viewer-settings-section-general = General
+viewer-settings-section-view = View
+viewer-settings-section-show = Slide Show
+viewer-settings-section-fonts = Fonts
+viewer-settings-section-pdf = PDF Export
+viewer-settings-section-accessibility = Accessibility
+viewer-settings-section-about = About
+
+## General
+viewer-settings-language = Display language
+    .description = The language of menus, buttons and messages. Slide content and exported PDFs do not change.
+viewer-settings-language-system = Use system language ({ $name })
+viewer-settings-startup = On startup
+viewer-settings-startup-start-page = Show the start page
+viewer-settings-startup-last = Open the last presentation
+viewer-settings-recent-count = Recent presentations
+viewer-settings-recent-clear = Clear List
+
+## View
+viewer-settings-on-open = When opening a presentation
+viewer-settings-on-open-view = View
+viewer-settings-on-open-last-view = Last used view
+viewer-settings-on-open-zoom = Zoom
+viewer-settings-on-open-last-zoom = Last zoom
+viewer-settings-show-notes = Show the speaker notes pane
+viewer-settings-open-comments = Open the comments pane when there are comments
+viewer-settings-mark-changed = Mark changed slides
+    .description = When off, “Just changed” is not shown. Slides are still drawn again.
+viewer-settings-follow-changes = Go to changed slides
+    .description = The slide show and the presenter view do not move, even when this is on.
+
+## Slide show
+viewer-settings-show-display = Display for the slide show
+viewer-settings-show-display-auto = Automatic (a display other than the main one)
+viewer-settings-presenter-view = Use presenter view
+viewer-settings-black-end = End with a black screen
+    .description = When off, the show ends on the last slide.
+viewer-settings-show-tools = Show tools
+viewer-settings-show-tools-on-move = When the pointer moves
+viewer-settings-show-tools-never = Never
+viewer-settings-laser-color = Laser pointer color
+viewer-settings-pen-color = Pen color
+    .description = The color when a show starts.
+viewer-settings-start-timer = Start the timer when the show starts
+
+## Fonts
+viewer-settings-installed-fonts = Use fonts installed on this computer
+viewer-settings-downloaded-fonts = Downloaded fonts
+viewer-settings-downloaded-fonts-size = { $size } MB
+viewer-settings-reveal = Show in Finder
+viewer-settings-delete-fonts = Delete Downloaded Fonts
+viewer-settings-download-all = Download All ({ $size } MB)
+
+## PDF export
+viewer-settings-pdf-folder = Save location
+viewer-settings-pdf-folder-last = Last used folder
+viewer-settings-pdf-folder-documents = Documents folder
+viewer-settings-pdf-folder-beside = Beside the presentation folder
+viewer-settings-pdf-hidden = Include hidden slides
+    .description = The starting value of the export dialog. A value changed in the dialog applies to that export only.
+viewer-settings-pdf-open = Open the file after exporting
+
+## Accessibility
+viewer-settings-a11y-announce = Tell screen readers the slide content
+    .description = When off, only the names of buttons and fields are announced.
+viewer-settings-a11y-motion = Animations and transitions
+    .description = When reduced, animations end in their last state and the next slide appears without a transition.
+viewer-settings-a11y-motion-play = Play
+viewer-settings-a11y-motion-reduce = Reduce
+viewer-settings-a11y-motion-system = Follow the system setting
+viewer-settings-a11y-focus = Always show keyboard focus
+
+## When the saved settings cannot be used
+viewer-settings-reset-message = The saved settings could not be read, so the default settings are used.
+viewer-settings-reset-version-message = The saved settings are from another version, so the default settings are used.

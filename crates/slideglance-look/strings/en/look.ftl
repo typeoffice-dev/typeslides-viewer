@@ -11,6 +11,7 @@ look-start-drop = You can also drop a presentation folder or a PPTX file on this
 look-recent-title = Recent presentations
 look-recent-location = Location
 look-recent-modified = Date modified
+look-recent-none = No presentations opened recently.
 
 ## Message bar
 

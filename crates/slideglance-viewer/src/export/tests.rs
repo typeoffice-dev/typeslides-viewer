@@ -27,7 +27,10 @@ mod common;
 #[path = "../../tests/support/export.rs"]
 mod support;
 
-use support::{RecordingHost, shot, viewer_over, window};
+#[path = "../../../slideglance-look/tests/common/pseudo.rs"]
+mod pseudo;
+
+use support::{RecordingHost, shot, viewer_over, window, window_in_fonts};
 
 type Answers = Sender<Result<Vec<LeftOut>, ExportCause>>;
 
@@ -546,4 +549,48 @@ fn a_part_file_has_a_name_of_its_own_and_is_gone_whatever_the_write_does() {
         Err(ExportCause::FolderMissing)
     );
     std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn the_bars_of_the_export_fit_their_window_in_every_language() {
+    use slideglance_l10n::Language as L;
+    pseudo::every_language(|language: L| {
+        let size: [f32; 2] = [1280.0, 800.0];
+        {
+            let screen =
+                egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(size[0], size[1]));
+            let stages = [
+                Stage::Saved(Finished {
+                    path: PathBuf::from("/tmp/Docs/q.pdf"),
+                    file: "q.pdf".to_string(),
+                    folder: "Docs".to_string(),
+                    left_out: vec![
+                        LeftOut {
+                            kind: LeftOutKind::Text,
+                            pages: vec![3, 5],
+                        },
+                        LeftOut {
+                            kind: LeftOutKind::SvgPicture,
+                            pages: vec![4],
+                        },
+                    ],
+                }),
+                Stage::Failed(Failed {
+                    form: form(),
+                    cause: ExportCause::Slide {
+                        number: 3,
+                        fault: SlideFault::Picture,
+                    },
+                }),
+            ];
+            for stage in stages {
+                let mut v = viewer();
+                v.set_language(language);
+                v.export.stage = stage;
+                let mut w = window_in_fonts(v, size, pseudo::ui_fonts());
+                w.run();
+                pseudo::assert_fits(w.output(), screen, &format!("bar, {language:?}, {size:?}"));
+            }
+        }
+    });
 }

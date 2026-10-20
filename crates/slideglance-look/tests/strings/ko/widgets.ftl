@@ -55,3 +55,4 @@ w-find-none = 결과 없음
 w-find-hit = 3개 중 1
 w-next-slide = 다음 슬라이드
 w-status-ready = 준비
+w-no-slides-hint = 작성자가 슬라이드를 더하면 여기에 표시합니다.

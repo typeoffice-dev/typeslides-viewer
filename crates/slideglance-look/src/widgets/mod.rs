@@ -28,7 +28,7 @@ use slideglance_l10n::ScreenText;
 pub use button::Button;
 pub use catalogue::{CATALOGUE, CatalogueEntry};
 pub use checkbox::Checkbox;
-pub use dialog::{Dialog, DialogButton, DialogResponse};
+pub use dialog::{Dialog, DialogButton, DialogKind, DialogResponse};
 pub use field::TextField;
 pub use host::{Bar, BarAction, BarOutcome, DialogHost, DialogOutcome, DialogSpec, MessageHost};
 pub use layout::{Edge, Surface, WindowLayout, rule, scrolled};
@@ -36,7 +36,7 @@ pub use list::{ListResponse, ListRow, ListSection, SectionName, SectionedList};
 pub use menu::{MenuItem, MenuKind, menu_frame, menu_separator};
 pub use message::{MessageBar, MessageBarResponse, MessageKind};
 pub use settings::SettingRow;
-pub use start::{RecentEntry, RecentList, StartAction, StartPage};
+pub use start::{RecentEntry, RecentKind, RecentList, StartAction, StartPage};
 pub use status::{StatusSegment, StatusState, status_bar_frame};
 pub use text::{Label, Notice, Tone};
 pub use toolbar::{ToolbarButton, toolbar_frame, toolbar_separator};
@@ -58,6 +58,27 @@ fn line_within(ui: &Ui, text: &str, size: f32, color: Color32, width: f32) -> Ar
     let mut job = LayoutJob::simple_singleline(text.to_owned(), FontId::proportional(size), color);
     job.wrap = TextWrapping::truncate_at_width(width);
     ui.painter().layout_job(job)
+}
+
+/// `text` laid out to wrap at `width`, in `size` points.
+fn wrapped(ui: &Ui, text: &ScreenText, size: f32, color: Color32, width: f32) -> Arc<Galley> {
+    ui.painter().layout(
+        text.as_str().to_owned(),
+        FontId::new(size, FontFamily::Proportional),
+        color,
+        width,
+    )
+}
+
+/// Gives the screen reader node of `response` the description `text`: what a widget draws
+/// under its name (a checkbox's or a setting's explanation).
+fn describe(response: &Response, text: &ScreenText) {
+    let description = text.as_str().to_owned();
+    response
+        .ctx
+        .accesskit_node_builder(response.id, move |node| {
+            node.set_description(description);
+        });
 }
 
 /// Names `response` to screen readers as a widget of `kind` called `text`.

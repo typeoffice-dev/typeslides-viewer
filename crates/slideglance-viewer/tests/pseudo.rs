@@ -1,0 +1,175 @@
+//! The pseudo language `en-XA` (English stretched 1.4 times) over every screen the viewer
+//! draws, on `egui_kittest` harnesses: a text that is cut, runs out of its clip, leaves the
+//! screen or lies over another text is a finding, and none is left. The same screens are
+//! drawn in Korean and English, which must fit as well.
+//!
+//! Every test file that builds an `egui_kittest` harness draws it through
+//! `support::pseudo::every_language` and reads each frame with `assert_fits`; the last test
+//! refuses a file that does not.
+
+use std::path::{Path, PathBuf};
+
+use egui::{Rect, pos2, vec2};
+use egui_kittest::Harness;
+use slideglance_doc::ENTRY;
+use slideglance_l10n::{Args, Language, Message};
+use slideglance_session::Session;
+use slideglance_viewer::{View, Viewer, keys};
+
+#[path = "../../slideglance-canvas/tests/common/mod.rs"]
+mod common;
+#[path = "../../slideglance-look/tests/common/pseudo.rs"]
+mod pseudo;
+
+/// The windows a screen is drawn in: the largest, a laptop and the smallest the viewer opens.
+const WINDOWS: [(f32, f32); 3] = [(1280.0, 800.0), (1024.0, 640.0), (800.0, 600.0)];
+
+fn deck_folder() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../slideglance-canvas/tests/deck")
+}
+
+fn viewer(language: Language) -> Viewer {
+    let files = slideglance_doc::read_folder(&deck_folder()).unwrap();
+    let mut viewer = Viewer::new(Session::view_files(files, ENTRY, Some(common::app_fonts())));
+    viewer.set_language(language);
+    viewer
+}
+
+/// `viewer` drawn in a window of `size`, run until it settles.
+fn harness(viewer: Viewer, size: (f32, f32)) -> Harness<'static, Viewer> {
+    let mut harness = Harness::builder()
+        .with_size(vec2(size.0, size.1))
+        .with_context_setup(|ctx| ctx.set_fonts(pseudo::ui_fonts()))
+        .build_ui_state(|ui, viewer: &mut Viewer| viewer.show(ui), viewer);
+    harness.run();
+    harness
+}
+
+fn screen(size: (f32, f32)) -> Rect {
+    Rect::from_min_size(pos2(0.0, 0.0), vec2(size.0, size.1))
+}
+
+/// Draws the viewer prepared by `prepare` in every window and every language.
+fn fits(what: &str, prepare: impl Fn(&mut Viewer)) {
+    pseudo::every_language(|language| {
+        for size in WINDOWS {
+            let mut v = viewer(language);
+            prepare(&mut v);
+            let harness = harness(v, size);
+            pseudo::assert_fits(
+                harness.output(),
+                screen(size),
+                &format!("{what}, {language:?}, {size:?}"),
+            );
+        }
+    });
+}
+
+#[test]
+fn the_normal_view_fits() {
+    fits("normal view", |_| {});
+}
+
+#[test]
+fn the_normal_view_fits_with_a_find_in_progress() {
+    fits("find", |v| v.search("Slide"));
+    fits("find without a result", |v| v.search("zzzzzz"));
+}
+
+#[test]
+fn the_sorter_fits() {
+    fits("sorter", |v| v.set_view(View::Sorter));
+}
+
+#[test]
+fn the_reading_view_the_show_and_the_presenter_view_fit() {
+    for view in [View::Reading, View::Show, View::Presenter] {
+        fits(&format!("{view:?}"), |v| v.set_view(view));
+    }
+}
+
+#[test]
+fn the_status_line_fits_with_each_kind_of_message() {
+    fits("a notice that names a file and a folder", |v| {
+        v.notify(Message::new(
+            keys::VIEWER_PDF_SAVED_PARTLY,
+            Args::new()
+                .text("file", "Quarterly results.pdf")
+                .text("folder", "Documents")
+                .number("kinds", 2.0),
+        ));
+    });
+    fits("a failure with its reason", |v| {
+        v.fail(Message::new(
+            keys::VIEWER_OPEN_FAILED_FILE,
+            Args::new()
+                .text("name", "Quarterly results.pptx")
+                .message("reason", Message::from(keys::VIEWER_REASON_ENCRYPTED)),
+        ));
+    });
+}
+
+#[test]
+fn the_empty_states_fit() {
+    pseudo::every_language(|language| {
+        for size in WINDOWS {
+            let mut viewer = Viewer::default();
+            viewer.set_language(language);
+            let harness = harness(viewer, size);
+            pseudo::assert_fits(
+                harness.output(),
+                screen(size),
+                &format!("no presentation, {language:?}, {size:?}"),
+            );
+        }
+    });
+}
+
+/// A finding is found: a text the frame cuts is reported, so a screen that passes does pass.
+#[test]
+fn the_pseudo_run_reports_a_text_that_does_not_fit() {
+    let mut harness = Harness::builder()
+        .with_size(vec2(120.0, 60.0))
+        .with_context_setup(|ctx| ctx.set_fonts(pseudo::ui_fonts()))
+        .build_ui_state(
+            |ui, text: &mut String| {
+                ui.set_max_width(60.0);
+                #[allow(
+                    clippy::disallowed_types,
+                    reason = "a text the frame cuts, drawn on purpose to prove the run reports it"
+                )]
+                let cut = egui::Label::new(text.as_str()).truncate();
+                ui.add(cut);
+            },
+            "⟦Slide Show~~~~~~~~~~~~~~~~~~~~~~~~~~⟧".to_owned(),
+        );
+    harness.run();
+    let found = pseudo::findings(harness.output(), screen((120.0, 60.0)));
+    assert!(
+        found
+            .iter()
+            .any(|f| matches!(f.cut, pseudo::Cut::Elided | pseudo::Cut::Clipped)),
+        "{found:?}"
+    );
+}
+
+/// Every test file of this crate that builds a kittest harness draws it in every language and
+/// reads its frames with `assert_fits`.
+#[test]
+fn every_kittest_file_runs_in_the_pseudo_language() {
+    let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+    let mut missing = Vec::new();
+    for entry in std::fs::read_dir(&tests).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|e| e != "rs") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).unwrap();
+        if text.contains("egui_kittest::")
+            && !(text.contains("every_language(") && text.contains("assert_fits("))
+        {
+            missing.push(path.display().to_string());
+        }
+    }
+    assert!(missing.is_empty(), "no pseudo-language run in {missing:?}");
+}

@@ -16,9 +16,33 @@ use crate::tokens::page::{LIST_GAP, OPEN_GAP, TITLE_GAP};
 use crate::tokens::recent::*;
 use crate::tokens::{INK, INK_2, LINE_SOFT, LINE_WIDTH, ROW_HOVER, text};
 
+/// What a recent entry is, which its row's icon shows (mockup `recentList`: `slide_text` for a
+/// presentation folder, `document_text` for a PPTX file).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RecentKind {
+    /// A presentation folder.
+    #[default]
+    Folder,
+    /// A PPTX file, opened read-only.
+    Pptx,
+}
+
+impl RecentKind {
+    /// Its row's icon.
+    #[must_use]
+    pub fn icon(self) -> Icon {
+        match self {
+            RecentKind::Folder => Icon::SlideText,
+            RecentKind::Pptx => Icon::DocumentText,
+        }
+    }
+}
+
 /// One presentation the user opened.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RecentEntry {
+    /// A presentation folder or a PPTX file.
+    pub kind: RecentKind,
     /// Its name, as its author wrote it.
     pub name: String,
     /// Where it is: its folder or file, as the platform writes the path.
@@ -38,7 +62,10 @@ pub enum StartAction {
 }
 
 /// The recent list: 「최근 프레젠테이션」, 「위치」 and 「수정한 날짜」 over one row per entry, at
-/// most [`RECENT_LIMIT`]; a press on a row asks to open it.
+/// most [`RECENT_LIMIT`]; a press on a row asks to open it. With no entries it says so under
+/// the headings (「뷰어 · 최근 목록 없음」). The date column is [`MODIFIED_COLUMN`] wide or as
+/// wide as its longest date; a name or a location longer than its column ends in an ellipsis,
+/// with the whole of it as the row's tooltip.
 #[derive(Debug)]
 pub struct RecentList<'a> {
     look: &'a Look,
@@ -60,11 +87,23 @@ impl<'a> RecentList<'a> {
     /// Draws the list as wide as `ui`; the index of the row pressed.
     pub fn show(self, ui: &mut Ui) -> Option<usize> {
         let width = ui.available_width();
+        let entries = &self.entries[..self.entries.len().min(RECENT_LIMIT)];
+        let modified_heading = self.l10n.text(keys::LOOK_RECENT_MODIFIED);
+        let modified_column = entries
+            .iter()
+            .filter_map(|e| e.modified.as_ref())
+            .chain([&modified_heading])
+            .map(|m| {
+                line(ui, m, text::LARGE, FontFamily::Proportional, INK)
+                    .size()
+                    .x
+            })
+            .fold(MODIFIED_COLUMN, f32::max);
         let name_column = (width
             - ROW_PADDING.0 * 2.0
             - ICON_COLUMN
             - LOCATION_COLUMN
-            - MODIFIED_COLUMN
+            - modified_column
             - COLUMN_GAP * 3.0)
             .max(0.0);
         let columns = [
@@ -82,7 +121,7 @@ impl<'a> RecentList<'a> {
         let headings = [
             self.l10n.text(keys::LOOK_RECENT_TITLE),
             self.l10n.text(keys::LOOK_RECENT_LOCATION),
-            self.l10n.text(keys::LOOK_RECENT_MODIFIED),
+            modified_heading,
         ];
         let heading_galleys: Vec<_> = headings
             .iter()
@@ -102,23 +141,41 @@ impl<'a> RecentList<'a> {
         name(&heading, Role::Label, true, &headings[0]);
         let mut opened = None;
         let icon_side = f32::from(IconSize::S20.points());
-        for (index, entry) in self.entries.iter().take(RECENT_LIMIT).enumerate() {
+        if entries.is_empty() {
+            let none = self.l10n.text(keys::LOOK_RECENT_NONE);
+            let galley = line(ui, &none, text::LARGE, FontFamily::Proportional, INK_2);
+            let size = vec2(width, galley.size().y + EMPTY_PADDING.1 * 2.0);
+            let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
+            let at = pos2(
+                rect.left() + EMPTY_PADDING.0,
+                rect.center().y - galley.size().y / 2.0,
+            );
+            ui.painter().galley(at, galley, INK_2);
+            bottom_line(ui, rect);
+            name(&response, Role::Label, true, &none);
+            return None;
+        }
+        for (index, entry) in entries.iter().enumerate() {
             let modified = entry.modified.as_ref().map_or("", ScreenText::as_str);
             let cells = [
                 line_within(ui, &entry.name, text::LARGE, INK, name_column),
                 line_within(ui, &entry.location, text::LARGE, INK, LOCATION_COLUMN),
-                line_within(ui, modified, text::LARGE, INK, MODIFIED_COLUMN),
+                line_within(ui, modified, text::LARGE, INK, modified_column),
             ];
+            let cut = cells[0].elided || cells[1].elided;
             let height =
                 cells.iter().map(|g| g.size().y).fold(icon_side, f32::max) + ROW_PADDING.1 * 2.0;
             let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
-            let response = response.on_hover_cursor(CursorIcon::PointingHand);
+            let mut response = response.on_hover_cursor(CursorIcon::PointingHand);
+            if cut {
+                response = response.on_hover_text(format!("{}\n{}", entry.name, entry.location));
+            }
             if response.hovered() {
                 ui.painter().rect_filled(rect, 0.0, ROW_HOVER);
             }
             self.look.paint_icon(
                 ui,
-                Icon::SlideText,
+                entry.kind.icon(),
                 IconSize::S20,
                 pos2(
                     rect.left() + ROW_PADDING.0,

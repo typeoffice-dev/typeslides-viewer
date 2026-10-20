@@ -196,7 +196,7 @@ impl Widget for EndScreen {
 pub enum PresenterText {
     /// How long the show has run, `mm:ss`: 28 points.
     Clock(String),
-    /// A heading such as 「다음」: 24 points.
+    /// A heading such as 「다음」: 24 points, wrapped.
     Heading(ScreenText),
     /// The slide's notes as their author wrote them: 22 points, wrapped.
     Notes(String),
@@ -207,7 +207,7 @@ impl Widget for PresenterText {
         let (text, size, color, wrap) = match self {
             PresenterText::Clock(t) => (t, show::CLOCK_TEXT, show::CLOCK, false),
             PresenterText::Heading(t) => {
-                (t.as_str().to_owned(), show::HEADING_TEXT, show::TEXT, false)
+                (t.as_str().to_owned(), show::HEADING_TEXT, show::TEXT, true)
             }
             PresenterText::Notes(t) => (t, show::NOTES_TEXT, show::NOTES, true),
         };

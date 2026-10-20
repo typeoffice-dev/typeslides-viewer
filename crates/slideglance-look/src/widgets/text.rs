@@ -3,12 +3,13 @@
 
 use egui::{
     Color32, FontFamily, FontId, Label as EguiLabel, Response, RichText, Role, Sense, Ui, Widget,
+    pos2,
 };
 use slideglance_l10n::ScreenText;
 
-use super::name;
-
-use crate::tokens::{ERROR, INK, INK_2, INK_3, NOTICE_WIDTH, show, text};
+use super::{describe, name};
+use crate::fonts::bold;
+use crate::tokens::{ERROR, INK, INK_2, INK_3, NOTICE_GAP, NOTICE_WIDTH, show, text};
 
 /// How a label's text is drawn: its colour and size.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -131,27 +132,38 @@ impl Widget for Label {
 }
 
 /// A notice centred in an empty area: why nothing is shown there (「열린 프레젠테이션이 없습니다」,
-/// 「슬라이드가 없습니다」), wrapped at [`NOTICE_WIDTH`].
+/// 「슬라이드가 없습니다」) as its title, and an optional hint sentence under it, both wrapped at
+/// [`NOTICE_WIDTH`] (mockup `vwEmpty`: title 18, hint 14, 12 apart). Screen readers read the
+/// title as the notice's name and the hint as its description.
 #[derive(Clone, Debug)]
 pub struct Notice {
-    text: ScreenText,
-    tone: Tone,
+    title: ScreenText,
+    hint: Option<ScreenText>,
+    dark: bool,
 }
 
 impl Notice {
-    /// The notice `text`.
+    /// The notice titled `title`.
     #[must_use]
-    pub fn new(text: ScreenText) -> Self {
+    pub fn new(title: ScreenText) -> Self {
         Notice {
-            text,
-            tone: Tone::Secondary,
+            title,
+            hint: None,
+            dark: false,
         }
     }
 
-    /// Draws the notice in `tone`, as [`Tone::Dark`] over the show.
+    /// Writes `hint` under the title.
+    #[must_use]
+    pub fn hint(mut self, hint: ScreenText) -> Self {
+        self.hint = Some(hint);
+        self
+    }
+
+    /// Draws the notice in `tone`: [`Tone::Dark`] over the show, the light colours otherwise.
     #[must_use]
     pub fn tone(mut self, tone: Tone) -> Self {
-        self.tone = tone;
+        self.dark = tone == Tone::Dark;
         self
     }
 }
@@ -159,17 +171,44 @@ impl Notice {
 impl Widget for Notice {
     fn ui(self, ui: &mut Ui) -> Response {
         let area = ui.available_rect_before_wrap();
-        let color = self.tone.color();
-        let galley = ui.painter().layout(
-            self.text.as_str().to_owned(),
-            FontId::new(self.tone.size(), FontFamily::Proportional),
-            color,
-            area.width().min(NOTICE_WIDTH),
+        let width = area.width().min(NOTICE_WIDTH);
+        let (title_color, hint_color) = if self.dark {
+            (show::TEXT, show::TEXT)
+        } else {
+            (INK, INK_2)
+        };
+        let title = ui.painter().layout(
+            self.title.as_str().to_owned(),
+            FontId::new(text::NOTICE_TITLE, bold()),
+            title_color,
+            width,
         );
+        let hint = self.hint.as_ref().map(|h| {
+            ui.painter().layout(
+                h.as_str().to_owned(),
+                FontId::new(text::NOTICE_HINT, FontFamily::Proportional),
+                hint_color,
+                width,
+            )
+        });
+        let height = title.size().y + hint.as_ref().map_or(0.0, |h| NOTICE_GAP + h.size().y);
         let response = ui.allocate_rect(area, Sense::hover());
-        let at = area.center() - galley.size() / 2.0;
-        ui.painter().galley(at, galley, color);
-        name(&response, Role::Label, true, &self.text);
+        let mut y = area.center().y - height / 2.0;
+        let title_height = title.size().y;
+        ui.painter().galley(
+            pos2(area.center().x - title.size().x / 2.0, y),
+            title,
+            title_color,
+        );
+        y += title_height + NOTICE_GAP;
+        if let Some(h) = hint {
+            ui.painter()
+                .galley(pos2(area.center().x - h.size().x / 2.0, y), h, hint_color);
+        }
+        name(&response, Role::Label, true, &self.title);
+        if let Some(h) = &self.hint {
+            describe(&response, h);
+        }
         response
     }
 }

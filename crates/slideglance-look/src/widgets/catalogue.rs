@@ -49,7 +49,7 @@ pub const CATALOGUE: &[CatalogueEntry] = &[
     },
     CatalogueEntry {
         widget: "Dialog",
-        parts: &["DialogButton", "DialogResponse"],
+        parts: &["DialogButton", "DialogResponse", "DialogKind"],
         mockup: ".scrim .dlg with .dh, .db and .df, written inline by each dialog frame",
     },
     CatalogueEntry {
@@ -94,13 +94,18 @@ pub const CATALOGUE: &[CatalogueEntry] = &[
     },
     CatalogueEntry {
         widget: "RecentList",
-        parts: &["RecentEntry"],
+        parts: &["RecentEntry", "RecentKind"],
         mockup: "recentList (template.html, .bs-list)",
     },
     CatalogueEntry {
         widget: "info_page",
         parts: &["Columns"],
         mockup: ".bs-page as backstage places it",
+    },
+    CatalogueEntry {
+        widget: "info_page_with_side",
+        parts: &["Columns"],
+        mockup: ".bs-page with its summary column, as wide as --side-max",
     },
     CatalogueEntry {
         widget: "Label",
