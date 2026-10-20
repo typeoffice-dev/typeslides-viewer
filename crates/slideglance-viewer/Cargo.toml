@@ -29,5 +29,5 @@ slideglance-l10n-build.workspace = true
 
 [dev-dependencies]
 slideglance-l10n-build.workspace = true
-egui_kittest.workspace = true
+egui_kittest = { workspace = true, features = ["wgpu", "snapshot"] }
 zip.workspace = true

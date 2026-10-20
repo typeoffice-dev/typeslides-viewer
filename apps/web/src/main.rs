@@ -44,7 +44,7 @@ mod web {
     };
     use slideglance_l10n::{Args, Message, choose};
     use slideglance_look::Icon;
-    use slideglance_look::widgets::{Label, Tone, ToolbarButton, WindowLayout};
+    use slideglance_look::widgets::{Edge, Label, Surface, Tone, ToolbarButton, WindowLayout};
     use slideglance_session::Session;
     use slideglance_viewer::keys::{
         VIEWER_FETCHING_FACES, VIEWER_FETCHING_FONTS, VIEWER_FONTS_UNFETCHED, VIEWER_FONTS_UNREAD,
@@ -169,7 +169,7 @@ mod web {
                 };
                 self.viewer.notify(notice);
             }
-            WindowLayout::new(ui, "web").toolbar(|ui| {
+            WindowLayout::new(ui, "web").bar(Edge::Top, Surface::Chrome, |ui| {
                 let l10n = self.viewer.localizer();
                 let open = ToolbarButton::new(
                     self.viewer.look(),

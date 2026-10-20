@@ -118,15 +118,13 @@ impl Look {
     }
 
     /// Makes `ctx` draw in the look: its light theme with the look's style, and the UI fonts
-    /// when they are made, else egui's own faces with the look's bold family bound to them
-    /// ([`fallback_fonts`](fonts::fallback_fonts)). Called once when the app starts; the style
-    /// is shared, not copied.
+    /// when they are made; a look given no font set leaves the context's fonts as they are.
+    /// Called once when the app starts; the style is shared, not copied.
     pub fn apply(&self, ctx: &Context) {
         ctx.set_theme(Theme::Light);
         ctx.set_style_of(Theme::Light, Arc::clone(&self.style));
-        match &self.fonts {
-            Some((_, fonts)) => ctx.set_fonts(fonts.definitions.clone()),
-            None => ctx.set_fonts(fonts::fallback_fonts()),
+        if let Some((_, fonts)) = &self.fonts {
+            ctx.set_fonts(fonts.definitions.clone());
         }
         self.count(|m| m.applied += 1);
     }

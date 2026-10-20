@@ -4,13 +4,12 @@
 use std::fmt::Write as _;
 
 use egui::{Key, Ui, vec2};
-use slideglance_canvas::Canvas;
+use slideglance_canvas::{Canvas, Zoom};
 use slideglance_l10n::Args;
 use slideglance_look::Icon;
-use slideglance_look::tokens::field::FIND_WIDTH;
 use slideglance_look::widgets::{
-    Edge, Label, ListSection, Notice, SectionedList, StatusSegment, StatusState, Surface,
-    TextField, Tone, ToolbarButton, WindowLayout, toolbar_separator,
+    Edge, FindField, Label, ListSection, Notice, SectionedList, StatusSegment, StatusState,
+    Surface, Tone, Toolbar, ToolbarCommand, ToolbarItem, WindowLayout,
 };
 
 use crate::components::{NUMBER_COLUMN, SlideTile};
@@ -24,6 +23,15 @@ use crate::keys::{
 use crate::show::slide_failed;
 use crate::{Hit, THUMBNAIL_WIDTH, View, Viewer, ZOOMS, shown_in_show};
 
+/// What a toolbar button of the normal view and the sorter does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BarAction {
+    Previous,
+    Next,
+    View(View),
+    Pdf,
+}
+
 /// The space between two previews of the slide list.
 const LIST_GAP: f32 = 20.0;
 
@@ -36,6 +44,7 @@ impl Viewer {
         self.query = query.to_string();
         self.hits.clear();
         self.hit = None;
+        self.found_none = false;
         let (Some(session), Some(Ok(fonts))) = (&self.session, &self.fonts) else {
             return;
         };
@@ -82,6 +91,7 @@ impl Viewer {
         if let Some(i) = self.hit {
             self.slide = self.hits[i].slide;
         }
+        self.found_none = self.hits.is_empty();
         self.mark_hits();
     }
 
@@ -130,8 +140,11 @@ impl Viewer {
 
     /// The toolbar and the status bar the normal view and the sorter share.
     pub(crate) fn top_bar(&mut self, layout: &mut WindowLayout<'_>) {
-        layout.toolbar(|ui| self.bar(ui));
-        layout.status_bar(|ui| self.status_segments(ui));
+        self.toolbar(layout);
+        let ((), zoom) = layout.status_bar(|ui| self.status_left(ui), |ui| self.status_right(ui));
+        if let Some(zoom) = zoom {
+            self.canvas.zoom = zoom;
+        }
     }
 
     fn normal_keys(&mut self, ui: &Ui) {
@@ -158,63 +171,90 @@ impl Viewer {
         }
     }
 
-    fn bar(&mut self, ui: &mut Ui) {
+    fn toolbar(&mut self, layout: &mut WindowLayout<'_>) {
         let count = self.slide_count();
-        let look = &self.look;
-        let previous = ToolbarButton::icon_only(
-            look,
-            Icon::ChevronLeft,
-            self.l10n.text(VIEWER_PREVIOUS_SLIDE),
-        );
-        if ui.add(previous.enabled(count > 0)).clicked() {
-            self.go_to(self.slide.saturating_sub(1));
-        }
-        let look = &self.look;
-        let next =
-            ToolbarButton::icon_only(look, Icon::ChevronRight, self.l10n.text(VIEWER_NEXT_SLIDE));
-        if ui.add(next.enabled(count > 0)).clicked() {
-            self.go_to(self.slide + 1);
-        }
-        toolbar_separator(ui);
-        for (name, icon, view) in [
-            (VIEWER_VIEW_NORMAL, Icon::SlideText, View::Normal),
-            (VIEWER_VIEW_SORTER, Icon::SlideGrid, View::Sorter),
-        ] {
-            let button = ToolbarButton::new(&self.look, icon, self.l10n.text(name))
-                .on(self.view == view)
-                .enabled(count > 0);
-            if ui.add(button).clicked() {
-                self.set_view(view);
+        let l10n = &self.l10n;
+        let gated = |icon, key, action| {
+            ToolbarItem::Button(
+                ToolbarCommand::new(icon, l10n.text(key), action).enabled(count > 0),
+            )
+        };
+        let view = |icon, key, view: View| {
+            ToolbarItem::Button(
+                ToolbarCommand::new(icon, l10n.text(key), BarAction::View(view))
+                    .on(self.view == view)
+                    .enabled(count > 0),
+            )
+        };
+        let mut after = Vec::new();
+        match (self.hits.len(), self.hit) {
+            (0, _) if self.found_none => {
+                after.push(Label::new(l10n.text(VIEWER_FIND_NONE)).tone(Tone::Error));
+            }
+            (0, _) => {}
+            (n, Some(i)) => {
+                let hit = l10n.text_with(
+                    VIEWER_FIND_HIT,
+                    &Args::new()
+                        .number("index", i as f64 + 1.0)
+                        .number("count", n as f64),
+                );
+                after.push(Label::new(hit).tone(Tone::Secondary));
+            }
+            (n, None) => {
+                let found =
+                    l10n.text_with(VIEWER_FIND_COUNT, &Args::new().number("count", n as f64));
+                after.push(Label::new(found).tone(Tone::Secondary));
             }
         }
-        for (name, icon, view) in [
-            (VIEWER_VIEW_READING, Icon::BookOpen, View::Reading),
-            (VIEWER_VIEW_SHOW, Icon::SlidePlay, View::Show),
-            (VIEWER_VIEW_PRESENTER, Icon::Presenter, View::Presenter),
-        ] {
-            let button =
-                ToolbarButton::new(&self.look, icon, self.l10n.text(name)).enabled(count > 0);
-            if ui.add(button).clicked() {
-                self.set_view(view);
+        let mut query = self.query.clone();
+        let mut find = FindField::new(&mut query, l10n.text(VIEWER_FIND)).enabled(count > 0);
+        for label in after {
+            find = find.after(label);
+        }
+        let items = vec![
+            gated(
+                Icon::ChevronLeft,
+                VIEWER_PREVIOUS_SLIDE,
+                BarAction::Previous,
+            ),
+            gated(Icon::ChevronRight, VIEWER_NEXT_SLIDE, BarAction::Next),
+            ToolbarItem::Separator,
+            view(Icon::SlideText, VIEWER_VIEW_NORMAL, View::Normal),
+            view(Icon::SlideGrid, VIEWER_VIEW_SORTER, View::Sorter),
+            view(Icon::BookOpen, VIEWER_VIEW_READING, View::Reading),
+            view(Icon::SlidePlay, VIEWER_VIEW_SHOW, View::Show),
+            view(Icon::Presenter, VIEWER_VIEW_PRESENTER, View::Presenter),
+            ToolbarItem::Separator,
+            gated(Icon::ArrowExport, VIEWER_EXPORT_PDF, BarAction::Pdf),
+            ToolbarItem::Separator,
+            ToolbarItem::Find(find),
+        ];
+        let answer = layout.toolbar(Toolbar::new(&self.look, &self.l10n, items));
+        match answer.pressed {
+            Some(BarAction::Previous) => self.go_to(self.slide.saturating_sub(1)),
+            Some(BarAction::Next) => self.go_to(self.slide + 1),
+            Some(BarAction::View(view)) => self.set_view(view),
+            Some(BarAction::Pdf) => self.request_pdf(),
+            None => {}
+        }
+        if let Some(field) = answer.find {
+            let entered = field.lost_focus() && field.ctx.input(|i| i.key_pressed(Key::Enter));
+            if entered {
+                match query == self.query && !self.hits.is_empty() {
+                    true => self.next_hit(!field.ctx.input(|i| i.modifiers.shift)),
+                    false => self.search(&query),
+                }
+                field.request_focus();
+            } else if query != self.query {
+                self.query = query;
+                self.found_none = false;
             }
         }
-        toolbar_separator(ui);
-        let export = ToolbarButton::new(
-            &self.look,
-            Icon::ArrowExport,
-            self.l10n.text(VIEWER_EXPORT_PDF),
-        )
-        .enabled(count > 0);
-        if ui.add(export).clicked() {
-            self.request_pdf();
-        }
-        toolbar_separator(ui);
-        self.find_field(ui);
     }
 
-    /// The status bar: the slide's position, what the status line says, and in the normal view
-    /// the zooms offered.
-    fn status_segments(&mut self, ui: &mut Ui) {
+    /// The status bar's left group: the slide's position and what the status line says.
+    fn status_left(&self, ui: &mut Ui) {
         let count = self.slide_count();
         let shown = match count {
             0 => 0.0,
@@ -230,66 +270,27 @@ impl Viewer {
         if let Some(text) = self.status() {
             ui.add(StatusSegment::new(&self.look, text));
         }
-        if self.view == View::Normal {
-            for zoom in ZOOMS {
-                let state = match self.canvas.zoom == zoom {
-                    true => StatusState::On,
-                    false => StatusState::Plain,
-                };
-                let segment = StatusSegment::new(&self.look, self.zoom_label(zoom))
-                    .clickable(true)
-                    .state(state);
-                if ui.add(segment).clicked() {
-                    self.canvas.zoom = zoom;
-                }
-            }
-        }
     }
 
-    fn find_field(&mut self, ui: &mut Ui) {
-        let mut query = self.query.clone();
-        let field = ui.add(
-            TextField::new(
-                &self.look,
-                &mut query,
-                self.l10n.text(VIEWER_FIND),
-                FIND_WIDTH,
-            )
-            .icon(Icon::Search)
-            .hint(self.l10n.text(VIEWER_FIND)),
-        );
-        let entered = field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-        if entered {
-            match query == self.query && !self.hits.is_empty() {
-                true => self.next_hit(!ui.input(|i| i.modifiers.shift)),
-                false => self.search(&query),
-            }
-            field.request_focus();
-        } else {
-            self.query = query;
+    /// The status bar's right group: in the normal view, the zooms offered; the one pressed.
+    fn status_right(&self, ui: &mut Ui) -> Option<Zoom> {
+        if self.view != View::Normal {
+            return None;
         }
-        match (self.hits.len(), self.hit) {
-            (0, _) if !self.query.is_empty() && entered => {
-                ui.add(Label::new(self.l10n.text(VIEWER_FIND_NONE)).tone(Tone::Error));
-            }
-            (0, _) => {}
-            (n, Some(i)) => {
-                let hit = self.l10n.text_with(
-                    VIEWER_FIND_HIT,
-                    &Args::new()
-                        .number("index", i as f64 + 1.0)
-                        .number("count", n as f64),
-                );
-                ui.add(Label::new(hit).tone(Tone::Secondary));
-                ui.add(Label::written(&self.hits[i].excerpt).tone(Tone::Faint));
-            }
-            (n, None) => {
-                let found = self
-                    .l10n
-                    .text_with(VIEWER_FIND_COUNT, &Args::new().number("count", n as f64));
-                ui.add(Label::new(found).tone(Tone::Secondary));
+        let mut pressed = None;
+        for zoom in ZOOMS {
+            let state = match self.canvas.zoom == zoom {
+                true => StatusState::On,
+                false => StatusState::Plain,
+            };
+            let segment = StatusSegment::new(&self.look, self.zoom_label(zoom))
+                .clickable(true)
+                .state(state);
+            if ui.add(segment).clicked() {
+                pressed = Some(zoom);
             }
         }
+        pressed
     }
 
     fn slide_list(&mut self, ui: &mut Ui) {

@@ -115,6 +115,20 @@ impl Label {
     }
 }
 
+impl Label {
+    /// The width the label takes on one line.
+    pub(crate) fn measure(&self, ui: &Ui) -> f32 {
+        ui.painter()
+            .layout_no_wrap(
+                self.content.as_str().to_owned(),
+                FontId::new(self.tone.size(), FontFamily::Proportional),
+                self.tone.color(),
+            )
+            .size()
+            .x
+    }
+}
+
 impl Widget for Label {
     fn ui(self, ui: &mut Ui) -> Response {
         let rich = RichText::new(self.content.as_str())

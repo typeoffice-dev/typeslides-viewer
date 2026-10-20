@@ -1,9 +1,9 @@
 //! The status bar: its frame, and the segments and indicators in it.
 
-use egui::{CornerRadius, FontFamily, Frame, Response, Role, Sense, Ui, Widget, pos2, vec2};
+use egui::{CornerRadius, Frame, Response, Role, Sense, Ui, Widget, pos2, vec2};
 use slideglance_l10n::ScreenText;
 
-use super::{line, name};
+use super::{line_within, name};
 use crate::Look;
 use crate::icons::{Icon, IconSize};
 use crate::tokens::status::*;
@@ -105,15 +105,20 @@ impl Widget for StatusSegment<'_> {
             (true, _) => INK_2,
         };
         let icon_side = self.icon.map_or(0.0, |_| f32::from(IconSize::S15.points()));
-        let galley = self.show_text.then(|| {
-            line(
-                ui,
-                &self.text,
-                text::STATUS,
-                FontFamily::Proportional,
-                color,
-            )
-        });
+        // A segment wider than the room left in its row ends in an ellipsis, its whole text the
+        // tooltip (viewer.md 「창 구성」 좁은 창).
+        let room = ui.available_width()
+            - icon_side
+            - if self.icon.is_some() { GAP } else { 0.0 }
+            - if self.state == StatusState::On {
+                ON_PADDING * 2.0
+            } else {
+                0.0
+            };
+        let galley = self
+            .show_text
+            .then(|| line_within(ui, self.text.as_str(), text::STATUS, color, room.max(0.0)));
+        let cut = galley.as_ref().is_some_and(|g| g.elided);
         let mut width = icon_side;
         if let Some(g) = &galley {
             width += g.size().x + if self.icon.is_some() { GAP } else { 0.0 };
@@ -152,7 +157,7 @@ impl Widget for StatusSegment<'_> {
                 ui.painter().galley(at, galley, color);
             }
         }
-        if !self.show_text {
+        if !self.show_text || cut {
             response = response.on_hover_text(self.text.as_str());
         }
         let kind = if self.clickable {

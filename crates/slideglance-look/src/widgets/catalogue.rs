@@ -23,6 +23,16 @@ pub const CATALOGUE: &[CatalogueEntry] = &[
         mockup: "S (template.html, .sm) as viewerTool places it",
     },
     CatalogueEntry {
+        widget: "Toolbar",
+        parts: &[
+            "ToolbarItem",
+            "ToolbarCommand",
+            "FindField",
+            "ToolbarResponse",
+        ],
+        mockup: "viewerTool (.vtool) and its narrow-window frame 「뷰어 · 좁은 창」",
+    },
+    CatalogueEntry {
         widget: "toolbar_separator",
         parts: &[],
         mockup: "viewerTool's .vsep",
@@ -36,6 +46,11 @@ pub const CATALOGUE: &[CatalogueEntry] = &[
         widget: "StatusSegment",
         parts: &["StatusState"],
         mockup: "statusbar's .seg and .vb, vwStatusInd (.vw-ind)",
+    },
+    CatalogueEntry {
+        widget: "ZoomSlider",
+        parts: &["ZoomNames", "ZoomAnswer"],
+        mockup: "statusbar's .zoom (.track and its thumb)",
     },
     CatalogueEntry {
         widget: "status_bar_frame",
@@ -71,6 +86,11 @@ pub const CATALOGUE: &[CatalogueEntry] = &[
         widget: "Button",
         parts: &[],
         mockup: ".pbtn and .pbtn.primary, as fxMsgbar and vwEmpty place them",
+    },
+    CatalogueEntry {
+        widget: "button_row",
+        parts: &[],
+        mockup: ".vw-acts and .df, the rows of .pbtn",
     },
     CatalogueEntry {
         widget: "TextField",

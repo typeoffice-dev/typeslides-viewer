@@ -5,12 +5,14 @@
 use std::fmt::{self, Debug, Formatter};
 
 use egui::{
-    Align, AsIdSalt, CentralPanel, Color32, Frame, Id, Layout, Margin, Panel, Response, ScrollArea,
-    Sense, Stroke, Ui, vec2,
+    Align, AsIdSalt, CentralPanel, Color32, Frame, Id, Layout, Margin, Panel, Rect, Response,
+    ScrollArea, Sense, Stroke, Ui, UiBuilder, pos2, vec2,
 };
 
+use super::command_bar::{Toolbar, ToolbarResponse};
 use super::status::status_bar_frame;
 use super::toolbar::toolbar_frame;
+use crate::tokens::dialog::BUTTON_GAP as BUTTON_ROW_GAP;
 use crate::tokens::status::{SEGMENT_GAP, STATUS_BAR_HEIGHT};
 use crate::tokens::toolbar::{BUTTON_GAP, TOOLBAR_HEIGHT};
 use crate::tokens::{CHROME, LINE, LINE_WIDTH, PANE, PANEL, STATUS, WORKSPACE, show};
@@ -111,8 +113,9 @@ impl<'u> WindowLayout<'u> {
         self.id.with((kind, edge, nth))
     }
 
-    /// The toolbar: [`TOOLBAR_HEIGHT`] in the chrome colour, its buttons in a row.
-    pub fn toolbar<R>(&mut self, add: impl FnOnce(&mut Ui) -> R) -> R {
+    /// The toolbar: [`TOOLBAR_HEIGHT`] in the chrome colour, `toolbar`'s items fitted to the
+    /// window's width ([`Toolbar`]).
+    pub fn toolbar<A: Clone>(&mut self, toolbar: Toolbar<'_, A>) -> ToolbarResponse<A> {
         let id = self.part_id("toolbar", Edge::Top);
         Panel::top(id)
             .resizable(false)
@@ -121,27 +124,69 @@ impl<'u> WindowLayout<'u> {
             .show(self.ui, |ui| {
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = BUTTON_GAP;
-                    add(ui)
+                    toolbar.show(ui)
                 })
                 .inner
             })
             .inner
     }
 
-    /// The status bar: [`STATUS_BAR_HEIGHT`] in the status bar's colour, its segments in a
-    /// row.
-    pub fn status_bar<R>(&mut self, add: impl FnOnce(&mut Ui) -> R) -> R {
+    /// The status bar: [`STATUS_BAR_HEIGHT`] in the status bar's colour, the segments `left`
+    /// draws at its left end and those `right` draws at its right end, both left to right. The
+    /// right group is always whole; the left one gets what is left, and a segment that does not
+    /// fit there ends in an ellipsis with its whole text as the tooltip (viewer.md 「창 구성」 좁은
+    /// 창).
+    pub fn status_bar<L, R>(
+        &mut self,
+        left: impl FnOnce(&mut Ui) -> L,
+        right: impl FnOnce(&mut Ui) -> R,
+    ) -> (L, R) {
         let id = self.part_id("status", Edge::Bottom);
+        let measured = id.with("right width");
         Panel::bottom(id)
             .resizable(false)
             .exact_size(STATUS_BAR_HEIGHT)
             .frame(status_bar_frame())
             .show(self.ui, |ui| {
-                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    ui.spacing_mut().item_spacing.x = SEGMENT_GAP;
-                    add(ui)
-                })
-                .inner
+                let area = ui.available_rect_before_wrap();
+                // The right group's width as the last frame measured it.
+                let right_width = ui.data(|d| d.get_temp::<f32>(measured)).unwrap_or(0.0);
+                // The group is given the bar's whole width to the right of where it starts, so
+                // nothing in it is shortened; what it uses is its width for the next frame.
+                let right_rect = Rect::from_min_size(
+                    pos2(area.right() - right_width, area.top()),
+                    vec2(area.width(), area.height()),
+                );
+                let mut right_ui = ui.new_child(
+                    UiBuilder::new()
+                        .max_rect(right_rect)
+                        .layout(Layout::left_to_right(Align::Center)),
+                );
+                right_ui.spacing_mut().item_spacing.x = SEGMENT_GAP;
+                let r = right(&mut right_ui);
+                let used = right_ui.min_rect().width();
+                if (used - right_width).abs() > 0.5 {
+                    ui.data_mut(|d| d.insert_temp(measured, used));
+                    ui.ctx()
+                        .request_discard("the status bar's right group took its width");
+                }
+                let left_rect = Rect::from_min_max(
+                    area.min,
+                    pos2(
+                        (area.right() - used - SEGMENT_GAP).max(area.left()),
+                        area.bottom(),
+                    ),
+                );
+                let mut left_ui = ui.new_child(
+                    UiBuilder::new()
+                        .max_rect(left_rect)
+                        .layout(Layout::left_to_right(Align::Center)),
+                );
+                left_ui.spacing_mut().item_spacing.x = SEGMENT_GAP;
+                left_ui.set_clip_rect(left_rect.intersect(ui.clip_rect()));
+                let l = left(&mut left_ui);
+                ui.advance_cursor_after_rect(area);
+                (l, r)
             })
             .inner
     }
@@ -225,4 +270,16 @@ pub fn scrolled<R>(ui: &mut Ui, id_salt: impl AsIdSalt, add: impl FnOnce(&mut Ui
         .auto_shrink(false)
         .show(ui, add)
         .inner
+}
+
+/// A row of buttons (a page's actions, a dialog's): the buttons
+/// [`dialog::BUTTON_GAP`](crate::tokens::dialog::BUTTON_GAP)
+/// apart, the row continued on a new line when they do not fit (viewer.md 「위젯」: 단추 줄이
+/// 들어가지 않으면 줄을 바꾼다).
+pub fn button_row<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(BUTTON_ROW_GAP, BUTTON_ROW_GAP);
+        add(ui)
+    })
+    .inner
 }

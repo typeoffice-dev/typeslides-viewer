@@ -5,6 +5,7 @@
 mod button;
 mod catalogue;
 mod checkbox;
+mod command_bar;
 mod dialog;
 mod field;
 mod host;
@@ -18,6 +19,7 @@ mod start;
 mod status;
 mod text;
 mod toolbar;
+mod zoom;
 
 use std::sync::Arc;
 
@@ -28,10 +30,11 @@ use slideglance_l10n::ScreenText;
 pub use button::Button;
 pub use catalogue::{CATALOGUE, CatalogueEntry};
 pub use checkbox::Checkbox;
+pub use command_bar::{FindField, Toolbar, ToolbarCommand, ToolbarItem, ToolbarResponse};
 pub use dialog::{Dialog, DialogButton, DialogKind, DialogResponse};
 pub use field::TextField;
 pub use host::{Bar, BarAction, BarOutcome, DialogHost, DialogOutcome, DialogSpec, MessageHost};
-pub use layout::{Edge, Surface, WindowLayout, rule, scrolled};
+pub use layout::{Edge, Surface, WindowLayout, button_row, rule, scrolled};
 pub use list::{ListResponse, ListRow, ListSection, SectionName, SectionedList};
 pub use menu::{MenuItem, MenuKind, menu_frame, menu_separator};
 pub use message::{MessageBar, MessageBarResponse, MessageKind};
@@ -40,6 +43,7 @@ pub use start::{RecentEntry, RecentKind, RecentList, StartAction, StartPage};
 pub use status::{StatusSegment, StatusState, status_bar_frame};
 pub use text::{Label, Notice, Tone};
 pub use toolbar::{ToolbarButton, toolbar_frame, toolbar_separator};
+pub use zoom::{ZoomAnswer, ZoomNames, ZoomSlider};
 
 pub use crate::tokens::dialog::DIALOG_WIDTH;
 pub use crate::tokens::recent::RECENT_LIMIT;

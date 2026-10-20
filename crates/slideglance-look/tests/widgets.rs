@@ -18,14 +18,15 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_font::AppFonts;
 use slideglance_l10n::{Key, Language, Localizer};
-use slideglance_look::tokens::{PANEL, STATUS, WORKSPACE};
+use slideglance_look::tokens::{PANEL, WORKSPACE};
 use slideglance_look::widgets::page::info_page_with_side;
 use slideglance_look::widgets::{
     Bar, Button, CATALOGUE, Checkbox, Dialog, DialogButton, DialogHost, DialogKind, DialogSpec,
-    Edge, Label, ListSection, MenuItem, MenuKind, MessageBar, MessageHost, MessageKind, Notice,
-    RecentEntry, RecentKind, RecentList, SectionName, SectionedList, SettingRow, StartPage,
-    StatusSegment, StatusState, Surface, TextField, Tone, ToolbarButton, WindowLayout, menu_frame,
-    menu_separator, rule, scrolled, status_bar_frame, toolbar_frame, toolbar_separator,
+    Edge, FindField, Label, ListSection, MenuItem, MenuKind, MessageBar, MessageHost, MessageKind,
+    Notice, RecentEntry, RecentKind, RecentList, SectionName, SectionedList, SettingRow, StartPage,
+    StatusSegment, StatusState, Surface, TextField, Tone, Toolbar, ToolbarButton, ToolbarCommand,
+    ToolbarItem, WindowLayout, ZoomNames, ZoomSlider, button_row, menu_frame, menu_separator, rule,
+    scrolled,
 };
 use slideglance_look::{Icon, Look};
 
@@ -59,6 +60,34 @@ fn finish(h: &mut Harness<'static, State>, name: &str) {
         Mode::Fit(language) => {
             let screen = h.ctx.content_rect();
             pseudo::assert_fits(h.output(), screen, &format!("{name}, {language:?}"));
+        }
+    }
+}
+
+/// [`finish`] for a frame whose texts `ellipsized` (copy ids) may end in an ellipsis, as the
+/// narrow window's status sentence does: they are only checked for running off the screen.
+fn finish_allowing_ellipsis(
+    h: &mut Harness<'static, State>,
+    name: &str,
+    ellipsized: &[&'static str],
+) {
+    match MODE.get() {
+        Mode::Snapshot => h.snapshot(name),
+        Mode::Fit(language) => {
+            let screen = h.ctx.content_rect();
+            let l10n = common::localizer(language);
+            let allowed: Vec<String> = ellipsized
+                .iter()
+                .map(|id| copy(&l10n, id).as_str().to_owned())
+                .collect();
+            let found: Vec<_> = pseudo::findings(h.output(), screen)
+                .into_iter()
+                .filter(|f| {
+                    !(allowed.contains(&f.text)
+                        && matches!(f.cut, pseudo::Cut::Elided | pseudo::Cut::Clipped))
+                })
+                .collect();
+            assert!(found.is_empty(), "{name}, {language:?}: {found:#?}");
         }
     }
 }
@@ -110,55 +139,112 @@ fn harness(
     harness
 }
 
+/// The viewer's toolbar as 「뷰어 · 기본」 draws it, laid out by the window's toolbar.
 fn toolbar(ui: &mut Ui, s: &mut State, enabled: bool) {
     let (look, l10n) = (&s.look, &s.l10n);
-    toolbar_frame().show(ui, |ui| {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 4.0;
-            ui.add(ToolbarButton::new(
-                look,
-                Icon::FolderOpen,
-                copy(l10n, "w-open"),
-            ));
-            toolbar_separator(ui);
-            for (icon, id) in [
-                (Icon::SlidePlay, "w-from-start"),
-                (Icon::Play, "w-from-current"),
-                (Icon::Presenter, "w-presenter"),
-            ] {
-                ui.add(ToolbarButton::new(look, icon, copy(l10n, id)).enabled(enabled));
-            }
-            toolbar_separator(ui);
-            ui.add(
-                ToolbarButton::new(look, Icon::SlideText, copy(l10n, "w-normal"))
-                    .on(enabled)
-                    .enabled(enabled),
-            );
-            ui.add(
-                ToolbarButton::new(look, Icon::SlideGrid, copy(l10n, "w-sorter")).enabled(enabled),
-            );
-            ui.add(
-                ToolbarButton::new(look, Icon::BookOpen, copy(l10n, "w-reading")).enabled(enabled),
-            );
-            toolbar_separator(ui);
-            ui.add(
-                ToolbarButton::new(look, Icon::ArrowExport, copy(l10n, "w-export"))
-                    .enabled(enabled),
-            );
-            ui.add(
-                TextField::new(look, &mut s.text, copy(l10n, "w-find"), 240.0)
-                    .icon(Icon::Search)
-                    .hint(copy(l10n, "w-find"))
-                    .enabled(enabled),
-            );
-            ui.add(ToolbarButton::icon_only(
-                look,
-                Icon::Settings,
-                copy(l10n, "w-settings"),
-            ));
-        });
-    });
+    let gated = |icon, id| {
+        ToolbarItem::Button(ToolbarCommand::new(icon, copy(l10n, id), id).enabled(enabled))
+    };
+    let items = vec![
+        ToolbarItem::Button(
+            ToolbarCommand::new(Icon::FolderOpen, copy(l10n, "w-open"), "w-open").pinned(),
+        ),
+        ToolbarItem::Separator,
+        gated(Icon::SlidePlay, "w-from-start"),
+        gated(Icon::Play, "w-from-current"),
+        gated(Icon::Presenter, "w-presenter"),
+        ToolbarItem::Separator,
+        ToolbarItem::Button(
+            ToolbarCommand::new(Icon::SlideText, copy(l10n, "w-normal"), "w-normal")
+                .on(enabled)
+                .enabled(enabled),
+        ),
+        gated(Icon::SlideGrid, "w-sorter"),
+        gated(Icon::BookOpen, "w-reading"),
+        ToolbarItem::Separator,
+        gated(Icon::ArrowExport, "w-export"),
+        ToolbarItem::Find(FindField::new(&mut s.text, copy(l10n, "w-find")).enabled(enabled)),
+        ToolbarItem::Button(
+            ToolbarCommand::new(Icon::Settings, copy(l10n, "w-settings"), "w-settings").pinned(),
+        ),
+    ];
+    let mut layout = WindowLayout::new(ui, "toolbar");
+    layout.toolbar(Toolbar::new(look, l10n, items));
+    layout.body(Surface::Workspace, |_| {});
 }
+
+/// The viewer's status bar as 「뷰어 · 기본」 draws it, with `status` among its left segments.
+fn status_bar(ui: &mut Ui, s: &mut State, status: &'static str) {
+    let (look, l10n) = (&s.look, &s.l10n);
+    let mut layout = WindowLayout::new(ui, "status");
+    layout.status_bar(
+        |ui| {
+            ui.add(StatusSegment::new(look, copy(l10n, "w-slide-position")));
+            ui.add(StatusSegment::new(look, copy(l10n, "w-language")));
+            ui.add(StatusSegment::indicator(
+                look,
+                Icon::ArrowSync,
+                copy(l10n, "w-building"),
+            ));
+            ui.add(
+                StatusSegment::indicator(look, Icon::Edit, copy(l10n, "w-editing"))
+                    .state(StatusState::Accent),
+            );
+            ui.add(StatusSegment::new(look, copy(l10n, status)));
+        },
+        |ui| {
+            ui.add(
+                StatusSegment::indicator(look, Icon::Notebook, copy(l10n, "w-notes"))
+                    .clickable(true)
+                    .state(StatusState::On),
+            );
+            ui.add(
+                StatusSegment::indicator(look, Icon::Comment, copy(l10n, "w-comments"))
+                    .clickable(true),
+            );
+            ui.add(
+                StatusSegment::icon_button(look, Icon::SlideText, copy(l10n, "w-view-normal"))
+                    .state(StatusState::On),
+            );
+            ui.add(StatusSegment::icon_button(
+                look,
+                Icon::SlideGrid,
+                copy(l10n, "w-sorter"),
+            ));
+            ui.add(StatusSegment::icon_button(
+                look,
+                Icon::BookOpen,
+                copy(l10n, "w-reading"),
+            ));
+            ui.add(StatusSegment::icon_button(
+                look,
+                Icon::SlidePlay,
+                copy(l10n, "w-view-show"),
+            ));
+            let names = ZoomNames {
+                zoom_out: copy(l10n, "w-zoom-out"),
+                zoom_in: copy(l10n, "w-zoom-in"),
+                slider: copy(l10n, "w-zoom"),
+                fit: copy(l10n, "w-zoom-fit"),
+            };
+            ZoomSlider::new(look, &ZOOM_STEPS, 0.66, copy(l10n, "w-zoom-percent"), names).show(ui);
+        },
+    );
+    layout.body(Surface::Workspace, |_| {});
+}
+
+/// The copy of the status bar's left segments, which a narrow bar may end in an ellipsis
+/// (viewer.md 「창 구성」 좁은 창).
+const STATUS_LEFT: [&str; 5] = [
+    "w-slide-position",
+    "w-language",
+    "w-building",
+    "w-editing",
+    "w-status-ready",
+];
+
+/// The canvas's zoom steps (`slideglance_canvas::ZOOM_STEPS`), as the viewer passes them.
+const ZOOM_STEPS: [f32; 11] = [0.1, 0.25, 0.33, 0.5, 0.66, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0];
 
 #[test]
 fn toolbar_snapshot() {
@@ -180,55 +266,48 @@ fn toolbar_at_2x_snapshot() {
 
 #[test]
 fn status_bar_snapshot() {
-    let mut h = harness(1100.0, 44.0, 1.0, |ui, s| {
-        let (look, l10n) = (&s.look, &s.l10n);
-        status_bar_frame().fill(STATUS).show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 16.0;
-                ui.add(StatusSegment::new(look, copy(l10n, "w-slide-position")));
-                ui.add(StatusSegment::new(look, copy(l10n, "w-language")));
-                ui.add(StatusSegment::indicator(
-                    look,
-                    Icon::ArrowSync,
-                    copy(l10n, "w-building"),
-                ));
-                ui.add(
-                    StatusSegment::indicator(look, Icon::Edit, copy(l10n, "w-editing"))
-                        .state(StatusState::Accent),
-                );
-                ui.add(
-                    StatusSegment::indicator(look, Icon::Notebook, copy(l10n, "w-notes"))
-                        .clickable(true)
-                        .state(StatusState::On),
-                );
-                ui.add(
-                    StatusSegment::indicator(look, Icon::Comment, copy(l10n, "w-comments"))
-                        .clickable(true),
-                );
-                ui.spacing_mut().item_spacing.x = 2.0;
-                ui.add(
-                    StatusSegment::icon_button(look, Icon::SlideText, copy(l10n, "w-view-normal"))
-                        .state(StatusState::On),
-                );
-                ui.add(StatusSegment::icon_button(
-                    look,
-                    Icon::SlideGrid,
-                    copy(l10n, "w-sorter"),
-                ));
-                ui.add(StatusSegment::icon_button(
-                    look,
-                    Icon::BookOpen,
-                    copy(l10n, "w-reading"),
-                ));
-                ui.add(StatusSegment::icon_button(
-                    look,
-                    Icon::SlidePlay,
-                    copy(l10n, "w-view-show"),
-                ));
-            });
-        });
+    let mut h = harness(1280.0, 60.0, 1.0, |ui, s| {
+        status_bar(ui, s, "w-status-ready")
     });
-    finish(&mut h, "status_bar");
+    finish_allowing_ellipsis(&mut h, "status_bar", &STATUS_LEFT);
+}
+
+/// A narrow window (viewer.md 「창 구성」 좁은 창), 1024 wide: names hidden from the right group
+/// on, nothing cut.
+#[test]
+fn toolbar_in_a_narrow_window_snapshot() {
+    let mut h = harness(1024.0, 56.0, 1.0, |ui, s| toolbar(ui, s, true));
+    finish(&mut h, "toolbar_narrow");
+}
+
+/// A narrower window, 300 wide: the find field an icon and the buttons that do not fit in
+/// 「더 보기」, 「열기」 and 「설정」 kept.
+#[test]
+fn toolbar_in_the_narrowest_window_snapshot() {
+    let mut h = harness(300.0, 56.0, 1.0, |ui, s| toolbar(ui, s, true));
+    finish(&mut h, "toolbar_narrowest");
+}
+
+/// The narrowest window with 「더 보기」 open: the buttons that do not fit as its items.
+#[test]
+fn toolbar_more_menu_snapshot() {
+    let mut h = harness(300.0, 340.0, 1.0, |ui, s| toolbar(ui, s, true));
+    let more = common::localizer(language()).text(slideglance_look::keys::LOOK_TOOLBAR_MORE);
+    h.get_by_label(more.as_str()).click();
+    h.run();
+    finish(&mut h, "toolbar_more");
+}
+
+/// The status bar 1280 wide with a long status sentence: the right group whole, the sentence
+/// ended with an ellipsis and whole in its tooltip.
+#[test]
+fn status_bar_with_a_long_sentence_snapshot() {
+    let mut h = harness(1280.0, 60.0, 1.0, |ui, s| {
+        status_bar(ui, s, "w-long-status")
+    });
+    let mut left = STATUS_LEFT.to_vec();
+    left.push("w-long-status");
+    finish_allowing_ellipsis(&mut h, "status_bar_long", &left);
 }
 
 #[test]
@@ -346,8 +425,7 @@ fn buttons_snapshot() {
         let (look, l10n) = (&s.look, &s.l10n);
         Frame::new().fill(PANEL).inner_margin(12).show(ui, |ui| {
             ui.set_min_size(ui.available_size());
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
+            button_row(ui, |ui| {
                 ui.add(Button::secondary(look, copy(l10n, "w-cancel")));
                 ui.add(Button::primary(look, copy(l10n, "w-export-button")));
                 ui.add(Button::secondary(look, copy(l10n, "w-cancel")).enabled(false));
@@ -399,7 +477,7 @@ fn text_fields_snapshot() {
 
 #[test]
 fn checkboxes_snapshot() {
-    let mut h = harness(700.0, 120.0, 1.0, |ui, s| {
+    let mut h = harness(700.0, 160.0, 1.0, |ui, s| {
         let (look, l10n) = (&s.look, &s.l10n);
         let [a, b, c, d] = &mut s.checks;
         Frame::new().fill(PANEL).inner_margin(12).show(ui, |ui| {
@@ -535,19 +613,29 @@ fn window_layout_snapshot() {
     let mut h = harness(1000.0, 460.0, 1.0, move |ui, s| {
         let (look, l10n) = (&s.look, &s.l10n);
         let mut layout = WindowLayout::new(ui, "gallery");
-        layout.toolbar(|ui| {
-            ui.add(ToolbarButton::new(
-                look,
-                Icon::FolderOpen,
-                copy(l10n, "w-open"),
-            ));
-            toolbar_separator(ui);
-            ui.add(ToolbarButton::new(look, Icon::SlideText, copy(l10n, "w-normal")).on(true));
-        });
-        layout.status_bar(|ui| {
-            ui.add(StatusSegment::new(look, copy(l10n, "w-slide-position")));
-            ui.add(StatusSegment::new(look, copy(l10n, "w-status-ready")));
-        });
+        layout.toolbar(Toolbar::new(
+            look,
+            l10n,
+            vec![
+                ToolbarItem::Button(ToolbarCommand::new(
+                    Icon::FolderOpen,
+                    copy(l10n, "w-open"),
+                    1,
+                )),
+                ToolbarItem::Separator,
+                ToolbarItem::Button(
+                    ToolbarCommand::new(Icon::SlideText, copy(l10n, "w-normal"), 2).on(true),
+                ),
+            ],
+        ));
+        layout.status_bar(
+            |ui| {
+                ui.add(StatusSegment::new(look, copy(l10n, "w-slide-position")));
+            },
+            |ui| {
+                ui.add(StatusSegment::new(look, copy(l10n, "w-status-ready")));
+            },
+        );
         layout.pane(Edge::Left, 220.0, Surface::Panel, |ui| {
             SectionedList::new(look, "gallery list", &sections, 28.0).show(ui, |ui, row| {
                 ui.add(Label::written(format!("{}", row.index + 1)));
@@ -699,6 +787,7 @@ const GALLERY: &[(&str, &[&str])] = &[
     (
         "toolbar",
         &[
+            "Toolbar",
             "toolbar_frame",
             "ToolbarButton",
             "toolbar_separator",
@@ -707,11 +796,18 @@ const GALLERY: &[(&str, &[&str])] = &[
     ),
     ("toolbar_disabled", &["ToolbarButton", "TextField"]),
     ("toolbar_2x", &["ToolbarButton"]),
-    ("status_bar", &["status_bar_frame", "StatusSegment"]),
+    ("toolbar_narrow", &["Toolbar", "ToolbarButton"]),
+    ("toolbar_narrowest", &["Toolbar", "ToolbarButton"]),
+    ("toolbar_more", &["Toolbar", "MenuItem", "menu_frame"]),
+    ("status_bar_long", &["StatusSegment", "ZoomSlider"]),
+    (
+        "status_bar",
+        &["status_bar_frame", "StatusSegment", "ZoomSlider"],
+    ),
     ("message_bars", &["MessageBar", "Button"]),
     ("dialog", &["Dialog", "TextField", "Checkbox"]),
     ("menus", &["menu_frame", "MenuItem", "menu_separator"]),
-    ("buttons", &["Button"]),
+    ("buttons", &["Button", "button_row"]),
     ("text_fields", &["TextField"]),
     ("checkboxes", &["Checkbox"]),
     ("settings_rows", &["SettingRow"]),
@@ -875,6 +971,19 @@ fn every_gallery_frame_fits_in_every_language() {
         ),
         ("toolbar_at_2x_snapshot", toolbar_at_2x_snapshot),
         ("status_bar_snapshot", status_bar_snapshot),
+        (
+            "toolbar_in_a_narrow_window_snapshot",
+            toolbar_in_a_narrow_window_snapshot,
+        ),
+        (
+            "toolbar_in_the_narrowest_window_snapshot",
+            toolbar_in_the_narrowest_window_snapshot,
+        ),
+        ("toolbar_more_menu_snapshot", toolbar_more_menu_snapshot),
+        (
+            "status_bar_with_a_long_sentence_snapshot",
+            status_bar_with_a_long_sentence_snapshot,
+        ),
         ("message_bars_snapshot", message_bars_snapshot),
         ("dialog_snapshot", dialog_snapshot),
         ("menus_snapshot", menus_snapshot),

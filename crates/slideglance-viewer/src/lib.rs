@@ -23,7 +23,7 @@
 //! (no 「덱」, no other vendor's product name, no path, source position or code name) are
 //! tested over every resource file and every message.
 
-mod components;
+pub mod components;
 mod normal;
 mod pdf;
 pub mod reason;
@@ -216,6 +216,8 @@ pub struct Viewer {
     slide: usize,
     query: String,
     hits: Vec<Hit>,
+    /// Whether the last search found nothing, until the query changes.
+    found_none: bool,
     hit: Option<usize>,
     show: Option<show::Show>,
     /// The sorter's columns in its last frame, which its up and down keys step by.
@@ -245,6 +247,7 @@ impl Default for Viewer {
             slide: 0,
             query: String::new(),
             hits: Vec::new(),
+            found_none: false,
             hit: None,
             show: None,
             sorter_columns: 1,

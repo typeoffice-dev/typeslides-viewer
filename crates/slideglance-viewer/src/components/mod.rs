@@ -6,11 +6,16 @@
 //!   picture is the canvas's texture; the tile places it and draws its border and marks.
 //! - [`EndScreen`]: the show's black end screen with its line of text.
 //! - [`PresenterText`]: the presenter view's elapsed time, headings and notes.
+//!
+//! [`CATALOGUE`] lists them with the mockup helper each matches.
 #![allow(
     clippy::disallowed_methods,
     clippy::disallowed_types,
     reason = "the viewer's component module draws its widgets with egui itself, as slideglance-look does"
 )]
+
+#[cfg(test)]
+mod gallery;
 
 use egui::{
     Align2, Color32, CornerRadius, FontFamily, FontId, Label as EguiLabel, Rect, Response,
@@ -18,6 +23,38 @@ use egui::{
 };
 use slideglance_l10n::ScreenText;
 use slideglance_look::tokens::{ACCENT, LINE_WIDTH, show, slides};
+
+/// One widget of this module, as the look's catalogue lists its own: the widget, the values that
+/// shape it, and the mockup helper drawing the same part. The module's gallery test draws every
+/// one and fails when a widget this module defines is missing here.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ViewerWidget {
+    /// The widget.
+    pub widget: &'static str,
+    /// The values a caller passes to shape it.
+    pub parts: &'static [&'static str],
+    /// The mockup helper drawing the same part (editor `docs/design/mockup/parts/70-viewer.js`).
+    pub mockup: &'static str,
+}
+
+/// Every widget of this module.
+pub const CATALOGUE: &[ViewerWidget] = &[
+    ViewerWidget {
+        widget: "SlideTile",
+        parts: &["NumberPlace"],
+        mockup: "vwThumbs (.vw-thumbs .th) and the sorter's tiles",
+    },
+    ViewerWidget {
+        widget: "EndScreen",
+        parts: &[],
+        mockup: "vwShow's end screen (.vw-endtxt)",
+    },
+    ViewerWidget {
+        widget: "PresenterText",
+        parts: &[],
+        mockup: "vwPresenter: .vw-timer, .vw-nl, .vw-notes",
+    },
+];
 
 /// Where a tile puts a slide's number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

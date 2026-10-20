@@ -14,48 +14,27 @@
 )]
 
 use std::path::PathBuf;
-use std::sync::Arc;
 
 use egui::epaint::TextShape;
-use egui::{FontData, FontDefinitions, FontFamily, FullOutput, Rect, Shape};
+use egui::{FontDefinitions, FullOutput, Rect, Shape};
+use slideglance_font::{AppFonts, DirectorySource};
 use slideglance_l10n::Language;
 
-/// The faces of the app font set the UI is drawn in (`viewer.md`, 「UI 글꼴」): Selawik for
-/// Latin, Noto Sans CJK KR for Korean, and STIX Two Math for the brackets of the pseudo
-/// language. The test harness has no font of its own, and a width measured with no font
-/// says nothing about a width on screen.
-const UI_FACES: [&str; 3] = [
-    "Selawik-Regular.ttf",
-    "NotoSansCJKkr-Regular.otf",
-    "STIXTwoMath-Regular.ttf",
-];
-
-/// The font definitions of the UI faces, read from the app font set `$SLIDEGLANCE_FONTS`
-/// names.
+/// The UI fonts of the pseudo language, read from the app font set `$SLIDEGLANCE_FONTS`
+/// names: the chain `slideglance-look` makes ([`slideglance_look::ui_fonts`]: Selawik, the Noto
+/// Sans CJK faces and STIX Two Math, and the bold family), which draws every language a test
+/// draws in. A width measured with no font says nothing about a width on screen.
 ///
 /// # Panics
 ///
-/// When the variable is not set or a face is not in the set.
+/// When the variable is not set or the set's lock does not read.
 #[must_use]
 pub fn ui_fonts() -> FontDefinitions {
     let dir = std::env::var_os("SLIDEGLANCE_FONTS")
         .map(PathBuf::from)
         .expect("SLIDEGLANCE_FONTS names the app font set");
-    let mut definitions = FontDefinitions::default();
-    let mut names = Vec::new();
-    for face in UI_FACES {
-        let bytes = std::fs::read(dir.join(face))
-            .unwrap_or_else(|e| panic!("the app font set holds no {face}: {e}"));
-        definitions
-            .font_data
-            .insert(face.to_owned(), Arc::new(FontData::from_owned(bytes)));
-        names.push(face.to_owned());
-    }
-    definitions
-        .families
-        .insert(FontFamily::Proportional, names.clone());
-    definitions.families.insert(FontFamily::Monospace, names);
-    definitions
+    let app = AppFonts::new(DirectorySource::new(dir)).expect("the app font set's lock reads");
+    slideglance_look::ui_fonts(&app, Language::Pseudo).definitions
 }
 
 /// The languages a screen test draws in: the pseudo language first, since it is the one that
@@ -82,6 +61,8 @@ pub struct Finding {
     pub text: String,
     /// How it fails.
     pub cut: Cut,
+    /// Where it is drawn.
+    pub at: Rect,
 }
 
 struct Placed {
@@ -127,6 +108,7 @@ pub fn findings(output: &FullOutput, screen: Rect) -> Vec<Finding> {
         let finding = |cut| Finding {
             text: p.text.clone(),
             cut,
+            at: p.rect,
         };
         if p.elided {
             found.push(finding(Cut::Elided));
@@ -155,6 +137,22 @@ pub fn findings(output: &FullOutput, screen: Rect) -> Vec<Finding> {
 /// When a text does not fit.
 pub fn assert_fits(output: &FullOutput, screen: Rect, what: &str) {
     let found = findings(output, screen);
+    assert!(found.is_empty(), "{what}: {found:#?}");
+}
+
+/// [`assert_fits`] for a window with a status bar along its bottom: a text there may end in an
+/// ellipsis (viewer.md 「창 구성」 좁은 창: the status bar's left texts shorten, whole in their
+/// tooltips), every other finding fails.
+///
+/// # Panics
+///
+/// When a text does not fit.
+pub fn assert_fits_with_status_bar(output: &FullOutput, screen: Rect, what: &str) {
+    let bar_top = screen.bottom() - slideglance_look::widgets::STATUS_BAR_HEIGHT;
+    let found: Vec<Finding> = findings(output, screen)
+        .into_iter()
+        .filter(|f| !(f.cut == Cut::Elided && f.at.center().y >= bar_top))
+        .collect();
     assert!(found.is_empty(), "{what}: {found:#?}");
 }
 

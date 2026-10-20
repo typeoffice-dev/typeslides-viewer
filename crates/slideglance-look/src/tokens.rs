@@ -174,6 +174,8 @@ pub mod text {
     pub const DIALOG_TITLE: f32 = 13.5;
     /// An information page's title (viewer.md 「정보 쪽」 시작 쪽).
     pub const PAGE_TITLE: f32 = 24.0;
+    /// The presenter view's top tools' names (viewer.md 「치수」 발표자 보기 · 위 도구: 이름 12).
+    pub const DARK_TOOL: f32 = 12.0;
     /// The dark menu's row names (viewer.md 「치수」 발표자 보기 · 메뉴).
     pub const DARK_MENU: f32 = 20.0;
     /// The dark menu's shortcuts (viewer.md 「치수」 발표자 보기 · 메뉴).
@@ -311,6 +313,25 @@ pub mod status {
     pub const RADIUS: u8 = 4;
 }
 
+/// The status bar's zoom control (mockup `statusbar` `.zoom`, `.zoom .track`, `.zoom .track i`).
+pub mod zoom {
+    use egui::Color32;
+
+    /// The space between its parts.
+    pub const GAP: f32 = 6.0;
+    /// The track: 100 x 3, `#B8B8B8`, rounded.
+    pub const TRACK_WIDTH: f32 = 100.0;
+    pub const TRACK_HEIGHT: f32 = 3.0;
+    pub const TRACK_RADIUS: u8 = 2;
+    pub const TRACK: Color32 = Color32::from_rgb(0xB8, 0xB8, 0xB8);
+    /// The thumb: a 13 point white circle with a `#A0A0A0` border.
+    pub const THUMB: f32 = 13.0;
+    pub const THUMB_BORDER: Color32 = Color32::from_rgb(0xA0, 0xA0, 0xA0);
+    /// 「−」 and 「+」: their width and the corner of their pointer-over fill.
+    pub const SIGN_WIDTH: f32 = 16.0;
+    pub const SIGN_RADIUS: u8 = 4;
+}
+
 /// The primary and secondary buttons (mockup `.pbtn`, `.vw-openrow .pbtn`).
 pub mod button {
     use crate::icons::IconSize;
@@ -392,6 +413,9 @@ pub mod field {
     pub const HEIGHT: f32 = 26.0;
     /// The toolbar's find field's width (viewer.md 「창 구성」 도구 막대: 찾기 칸 너비 240).
     pub const FIND_WIDTH: f32 = 240.0;
+    /// The narrowest the find field is drawn in a narrow window before it becomes an icon
+    /// button (viewer.md 「창 구성」 좁은 창: 너비 160).
+    pub const FIND_NARROW: f32 = 160.0;
     /// Its corner radius, the space at its ends and between its icon and its text.
     pub const RADIUS: u8 = 6;
     pub const PADDING: f32 = 8.0;
@@ -478,6 +502,12 @@ pub mod show {
     /// 경과 시간).
     pub const CLOCK_TEXT: f32 = 28.0;
     pub const CLOCK: Color32 = Color32::from_rgb(0x99, 0x99, 0x99);
+    /// `#B5B5B5`: the names and icons of the presenter view's top tools (viewer.md 「치수」 발표자
+    /// 보기 · 위 도구).
+    pub const TOOL_TEXT: Color32 = Color32::from_rgb(0xB5, 0xB5, 0xB5);
+    /// White at 16 % (premultiplied): a tool under the pointer on the dark surfaces (viewer.md 「치수」 슬라이드
+    /// 쇼 · 쇼 도구 막대).
+    pub const TOOL_HOVER: Color32 = Color32::from_rgba_premultiplied(41, 41, 41, 41);
     /// The presenter view's 「다음 슬라이드」: 24 points (viewer.md 「치수」 발표자 보기).
     pub const HEADING_TEXT: f32 = 24.0;
     /// The presenter view's notes: 22 points in `#A8A8A8` (viewer.md 「치수」 발표자 보기 · 발표자

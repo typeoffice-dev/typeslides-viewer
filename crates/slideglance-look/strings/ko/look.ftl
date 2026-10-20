@@ -16,3 +16,7 @@ look-recent-none = 최근에 연 프레젠테이션이 없습니다.
 ## Message bar
 
 look-message-close = 닫기
+
+## Toolbar
+
+look-toolbar-more = 더 보기

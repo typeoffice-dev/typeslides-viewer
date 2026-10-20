@@ -56,7 +56,7 @@ fn fits(what: &str, prepare: impl Fn(&mut Viewer)) {
             let mut v = viewer(language);
             prepare(&mut v);
             let harness = harness(v, size);
-            pseudo::assert_fits(
+            pseudo::assert_fits_with_status_bar(
                 harness.output(),
                 screen(size),
                 &format!("{what}, {language:?}, {size:?}"),

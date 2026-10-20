@@ -152,19 +152,22 @@ impl<'a> Dialog<'a> {
                 separator(ui);
                 Frame::new().inner_margin(FOOTER_MARGIN).show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.spacing_mut().item_spacing.x = BUTTON_GAP;
-                        for (index, b) in self.buttons.iter().enumerate().rev() {
-                            let widget = if b.primary {
-                                Button::primary(self.look, b.text.clone())
-                            } else {
-                                Button::secondary(self.look, b.text.clone())
-                            };
-                            if widget.enabled(b.enabled).ui(ui).clicked() {
-                                pressed = Some(index);
+                    ui.with_layout(
+                        Layout::right_to_left(Align::Center).with_main_wrap(true),
+                        |ui| {
+                            ui.spacing_mut().item_spacing.x = BUTTON_GAP;
+                            for (index, b) in self.buttons.iter().enumerate().rev() {
+                                let widget = if b.primary {
+                                    Button::primary(self.look, b.text.clone())
+                                } else {
+                                    Button::secondary(self.look, b.text.clone())
+                                };
+                                if widget.enabled(b.enabled).ui(ui).clicked() {
+                                    pressed = Some(index);
+                                }
                             }
-                        }
-                    });
+                        },
+                    );
                 });
                 inner
             });

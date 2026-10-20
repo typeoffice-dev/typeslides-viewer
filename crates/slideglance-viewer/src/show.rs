@@ -237,15 +237,19 @@ impl Viewer {
     /// The reading view: the slide fitted to the window, a bar to step through the show.
     fn reading(&mut self, ui: &mut Ui) {
         let mut layout = WindowLayout::new(ui, "reading");
-        layout.status_bar(|ui| {
-            self.step_buttons(ui);
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        let (step, exit) = layout.status_bar(
+            |ui| self.step_controls(ui),
+            |ui| {
                 let exit = Button::secondary(&self.look, self.l10n.text(VIEWER_READING_EXIT));
-                if ui.add(exit).clicked() {
-                    self.end_show();
-                }
-            });
-        });
+                ui.add(exit).clicked()
+            },
+        );
+        if let Some(forward) = step {
+            self.advance(forward);
+        }
+        if exit {
+            self.end_show();
+        }
         layout.body(Surface::Show, |ui| {
             self.show_slide(ui, self.showing());
         });
@@ -299,13 +303,25 @@ impl Viewer {
 
     /// The step buttons and where the show stands.
     fn step_buttons(&mut self, ui: &mut Ui) {
-        let previous = ToolbarButton::icon_only(
-            &self.look,
-            Icon::ChevronLeft,
-            self.l10n.text(VIEWER_SHOW_PREVIOUS),
-        );
-        if ui.add(previous).clicked() {
-            self.advance(false);
+        if let Some(forward) = self.step_controls(ui) {
+            self.advance(forward);
+        }
+    }
+
+    /// The step buttons and where the show stands, drawn on a dark surface in the presenter
+    /// view; the step asked for, forward or back.
+    fn step_controls(&self, ui: &mut Ui) -> Option<bool> {
+        let dark = self.view == View::Presenter;
+        let button = |icon, key| {
+            let b = ToolbarButton::icon_only(&self.look, icon, self.l10n.text(key));
+            if dark { b.dark() } else { b }
+        };
+        let mut step = None;
+        if ui
+            .add(button(Icon::ChevronLeft, VIEWER_SHOW_PREVIOUS))
+            .clicked()
+        {
+            step = Some(false);
         }
         let n = self.slide_count();
         let position = match self.showing() {
@@ -317,19 +333,15 @@ impl Viewer {
             ),
             None => self.l10n.text(VIEWER_SHOW_AT_END),
         };
-        let tone = match self.view {
-            View::Presenter => Tone::Dark,
-            _ => Tone::Status,
-        };
+        let tone = if dark { Tone::Dark } else { Tone::Status };
         ui.add(Label::new(position).tone(tone));
-        let next = ToolbarButton::icon_only(
-            &self.look,
-            Icon::ChevronRight,
-            self.l10n.text(VIEWER_SHOW_NEXT),
-        );
-        if ui.add(next).clicked() {
-            self.advance(true);
+        if ui
+            .add(button(Icon::ChevronRight, VIEWER_SHOW_NEXT))
+            .clicked()
+        {
+            step = Some(true);
         }
+        step
     }
 
     /// The slide's height over its width, 0.75 when unknown.

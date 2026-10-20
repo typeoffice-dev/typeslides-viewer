@@ -16,3 +16,7 @@ look-recent-none = No presentations opened recently.
 ## Message bar
 
 look-message-close = Close
+
+## Toolbar
+
+look-toolbar-more = More
