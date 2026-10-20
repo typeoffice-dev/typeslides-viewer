@@ -249,6 +249,8 @@ pub struct Viewer {
     app_data: Option<app_data::AppData>,
     /// What the window tells of the app data.
     data_notices: app_data::DataNotices,
+    /// The one message bar host of the window.
+    bars: bar::Bars,
     #[cfg(not(target_arch = "wasm32"))]
     drained: Option<Instant>,
     /// What is open, the recent list and how opening the last chosen path went.
@@ -277,6 +279,7 @@ impl Default for Viewer {
             fullscreen: false,
             app_data: None,
             data_notices: app_data::DataNotices::default(),
+            bars: bar::Bars::default(),
             #[cfg(not(target_arch = "wasm32"))]
             drained: None,
             #[cfg(not(target_arch = "wasm32"))]

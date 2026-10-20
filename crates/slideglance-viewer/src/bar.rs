@@ -1,15 +1,18 @@
 //! The window's message bar: the one place that decides which bar the window shows and what
 //! its buttons do. [`Viewer::bar`] answers the bar the window's state calls for, the most
 //! urgent first: an error (a refusal to open), then a warning (app data not saved), then
-//! information (app data read as its defaults, [`crate::app_data`]). The window draws it through
-//! the look's [`MessageHost`] each frame ([`Viewer::show_bar`]), and what was pressed goes to
-//! [`Viewer::bar_pressed`]. No screen keeps a bar of its own: the bar is made again from the
-//! state each frame, so it follows the state and the UI language.
+//! information (app data read as its defaults, [`crate::app_data`]). The window's one
+//! [`MessageHost`] is posted that bar each frame and draws it ([`Viewer::show_bar`]), and what
+//! was pressed goes to [`Viewer::bar_pressed`]. No screen keeps a bar of its own: the bar
+//! follows the state, and its text the UI language.
 
 use egui::Ui;
 use slideglance_look::widgets::{Bar, BarOutcome, MessageHost, MessageKind};
 
 use crate::Viewer;
+
+/// The window's message host.
+pub(crate) type Bars = MessageHost<BarCommand>;
 
 /// What a bar's button asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,12 +66,11 @@ impl Viewer {
     /// Draws the bar [`Viewer::bar`] answers over the top of `ui`'s area and does what was
     /// pressed on it.
     pub(crate) fn show_bar(&mut self, ui: &mut Ui) {
-        let Some(bar) = self.bar() else {
-            return;
-        };
-        let mut host = MessageHost::default();
-        host.post(bar);
-        if let Some(outcome) = host.show(ui, &self.look, &self.l10n) {
+        match self.bar() {
+            Some(bar) => self.bars.post(bar),
+            None => self.bars.clear(),
+        }
+        if let Some(outcome) = self.bars.show(ui, &self.look, &self.l10n) {
             self.bar_pressed(outcome);
         }
     }
