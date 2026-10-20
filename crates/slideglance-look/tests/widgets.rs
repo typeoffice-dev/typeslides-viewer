@@ -4,7 +4,10 @@
 #![cfg(not(target_arch = "wasm32"))]
 
 mod common;
+#[path = "common/pseudo.rs"]
+mod pseudo;
 
+use std::cell::Cell;
 use std::sync::Arc;
 
 use std::iter;
@@ -27,6 +30,38 @@ use slideglance_look::{Icon, Look};
 
 use common::copy;
 
+/// What a frame test does with the frame it drew.
+#[derive(Clone, Copy)]
+enum Mode {
+    /// Compare it with its snapshot, drawn in Korean.
+    Snapshot,
+    /// Read it for a text that is cut, off screen or over another, drawn in the language.
+    Fit(Language),
+}
+
+thread_local! {
+    static MODE: Cell<Mode> = const { Cell::new(Mode::Snapshot) };
+}
+
+fn language() -> Language {
+    match MODE.get() {
+        Mode::Snapshot => Language::Korean,
+        Mode::Fit(language) => language,
+    }
+}
+
+/// Ends a frame test: the snapshot `name`, or the fit check of the frame in the language the
+/// run draws in.
+fn finish(h: &mut Harness<'static, State>, name: &str) {
+    match MODE.get() {
+        Mode::Snapshot => h.snapshot(name),
+        Mode::Fit(language) => {
+            let screen = h.ctx.content_rect();
+            pseudo::assert_fits(h.output(), screen, &format!("{name}, {language:?}"));
+        }
+    }
+}
+
 struct State {
     look: Look,
     l10n: Localizer,
@@ -46,7 +81,7 @@ fn harness(
 ) -> Harness<'static, State> {
     let state = State {
         look: Look::new(),
-        l10n: common::localizer(Language::Korean),
+        l10n: common::localizer(language()),
         app: common::app_fonts(),
         ready: false,
         text: String::new(),
@@ -61,7 +96,7 @@ fn harness(
             move |ui, s: &mut State| {
                 if !s.ready {
                     let app = Arc::clone(&s.app);
-                    s.look.set_fonts(ui.ctx(), &app, Language::Korean);
+                    s.look.set_fonts(ui.ctx(), &app, language());
                     s.look.apply(ui.ctx());
                     s.ready = true;
                 }
@@ -127,19 +162,19 @@ fn toolbar(ui: &mut Ui, s: &mut State, enabled: bool) {
 #[test]
 fn toolbar_snapshot() {
     let mut h = harness(1120.0, 56.0, 1.0, |ui, s| toolbar(ui, s, true));
-    h.snapshot("toolbar");
+    finish(&mut h, "toolbar");
 }
 
 #[test]
 fn toolbar_without_a_presentation_snapshot() {
     let mut h = harness(1120.0, 56.0, 1.0, |ui, s| toolbar(ui, s, false));
-    h.snapshot("toolbar_disabled");
+    finish(&mut h, "toolbar_disabled");
 }
 
 #[test]
 fn toolbar_at_2x_snapshot() {
     let mut h = harness(1120.0, 56.0, 2.0, |ui, s| toolbar(ui, s, true));
-    h.snapshot("toolbar_2x");
+    finish(&mut h, "toolbar_2x");
 }
 
 #[test]
@@ -192,7 +227,7 @@ fn status_bar_snapshot() {
             });
         });
     });
-    h.snapshot("status_bar");
+    finish(&mut h, "status_bar");
 }
 
 #[test]
@@ -219,7 +254,7 @@ fn message_bars_snapshot() {
                 .show(ui);
         });
     });
-    h.snapshot("message_bars");
+    finish(&mut h, "message_bars");
 }
 
 #[test]
@@ -248,7 +283,7 @@ fn dialog_snapshot() {
                 ui.label(copy(l10n, "w-pdf-note"));
             });
     });
-    h.snapshot("dialog");
+    finish(&mut h, "dialog");
 }
 
 #[test]
@@ -301,7 +336,7 @@ fn menus_snapshot() {
             });
         });
     });
-    h.snapshot("menus");
+    finish(&mut h, "menus");
 }
 
 #[test]
@@ -325,7 +360,7 @@ fn buttons_snapshot() {
             });
         });
     });
-    h.snapshot("buttons");
+    finish(&mut h, "buttons");
 }
 
 #[test]
@@ -358,7 +393,7 @@ fn text_fields_snapshot() {
             });
         });
     });
-    h.snapshot("text_fields");
+    finish(&mut h, "text_fields");
 }
 
 #[test]
@@ -377,7 +412,7 @@ fn checkboxes_snapshot() {
             ui.add(Checkbox::new(look, d, copy(l10n, "w-notes-pane")).enabled(false));
         });
     });
-    h.snapshot("checkboxes");
+    finish(&mut h, "checkboxes");
 }
 
 #[test]
@@ -401,7 +436,7 @@ fn settings_rows_snapshot() {
             });
         });
     });
-    h.snapshot("settings_rows");
+    finish(&mut h, "settings_rows");
 }
 
 #[test]
@@ -422,7 +457,7 @@ fn start_page_snapshot() {
             .collect();
         StartPage::new(&s.look, &s.l10n, &recent).show(ui);
     });
-    h.snapshot("start_page");
+    finish(&mut h, "start_page");
 }
 
 #[test]
@@ -436,7 +471,7 @@ fn start_page_in_english_snapshot() {
         }];
         StartPage::new(&s.look, &s.l10n, &recent).show(ui);
     });
-    h.snapshot("start_page_en");
+    finish(&mut h, "start_page_en");
 }
 
 #[test]
@@ -457,7 +492,7 @@ fn labels_and_notice_snapshot() {
             ui.add(Notice::new(copy(l10n, "w-no-slides")));
         });
     });
-    h.snapshot("labels");
+    finish(&mut h, "labels");
 }
 
 /// The window the layout makes: the toolbar, the status bar, a slide list of sections at the
@@ -511,7 +546,7 @@ fn window_layout_snapshot() {
             bars.show(ui, look, l10n);
         });
     });
-    h.snapshot("window_layout");
+    finish(&mut h, "window_layout");
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -549,7 +584,7 @@ fn dialog_host_snapshot() {
             },
         );
     });
-    h.snapshot("dialog_host");
+    finish(&mut h, "dialog_host");
 }
 
 /// The widgets a pointer changes, each drawn under the pointer and while pressed.
@@ -771,5 +806,72 @@ fn the_catalogue_lists_every_widget_the_look_exports() {
     assert!(
         stale.is_empty(),
         "in the catalogue but not exported: {stale:?}"
+    );
+}
+
+/// Every frame of the gallery drawn in the pseudo language (English stretched 1.4 times), in
+/// Korean and in English: no text is cut, runs off the screen or lies over another.
+#[test]
+fn every_gallery_frame_fits_in_every_language() {
+    let frames: &[(&str, fn())] = &[
+        ("toolbar_snapshot", toolbar_snapshot),
+        (
+            "toolbar_without_a_presentation_snapshot",
+            toolbar_without_a_presentation_snapshot,
+        ),
+        ("toolbar_at_2x_snapshot", toolbar_at_2x_snapshot),
+        ("status_bar_snapshot", status_bar_snapshot),
+        ("message_bars_snapshot", message_bars_snapshot),
+        ("dialog_snapshot", dialog_snapshot),
+        ("menus_snapshot", menus_snapshot),
+        ("buttons_snapshot", buttons_snapshot),
+        ("text_fields_snapshot", text_fields_snapshot),
+        ("checkboxes_snapshot", checkboxes_snapshot),
+        ("settings_rows_snapshot", settings_rows_snapshot),
+        ("start_page_snapshot", start_page_snapshot),
+        (
+            "start_page_in_english_snapshot",
+            start_page_in_english_snapshot,
+        ),
+        ("labels_and_notice_snapshot", labels_and_notice_snapshot),
+        ("window_layout_snapshot", window_layout_snapshot),
+        ("dialog_host_snapshot", dialog_host_snapshot),
+    ];
+    let mut failures = Vec::new();
+    pseudo::every_language(|language| {
+        MODE.set(Mode::Fit(language));
+        for (name, frame) in frames {
+            if std::panic::catch_unwind(frame).is_err() {
+                failures.push(format!("{name} in {language:?}"));
+            }
+        }
+    });
+    MODE.set(Mode::Snapshot);
+    assert!(
+        failures.is_empty(),
+        "frames with a text that does not fit: {failures:#?}"
+    );
+}
+
+/// Every snapshot test of this file is one the language run draws.
+#[test]
+fn the_language_run_draws_every_snapshot_test() {
+    let source = include_str!("widgets.rs");
+    let tests: Vec<&str> = source
+        .lines()
+        .filter_map(|l| l.strip_prefix("fn ")?.strip_suffix("_snapshot() {"))
+        .collect();
+    let run = source
+        .split("fn every_gallery_frame_fits_in_every_language")
+        .nth(1)
+        .and_then(|rest| rest.split("fn the_language_run").next())
+        .unwrap_or_default();
+    let missing: Vec<&&str> = tests
+        .iter()
+        .filter(|t| !run.contains(&format!("\"{t}_snapshot\"")))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "not drawn by the language run: {missing:?}"
     );
 }

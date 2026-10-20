@@ -45,6 +45,26 @@ fn the_ui_fonts_follow_viewer_md() {
     assert_eq!(BOLD_FAMILY, "slideglance-bold");
 }
 
+/// The pseudo language wraps every text in 「⟦」 and 「⟧」, which only STIX Two Math has: a chain
+/// without it panics at the first text drawn.
+#[test]
+fn the_pseudo_language_chain_holds_the_face_of_its_brackets() {
+    let app = common::app_fonts();
+    let pseudo = ui_fonts(&app, Language::Pseudo);
+    let korean = ui_fonts(&app, Language::Korean);
+    assert_eq!(
+        pseudo.chain.last().copied(),
+        Some(("STIX Two Math", true)),
+        "{:?}",
+        pseudo.chain
+    );
+    assert!(korean.chain.iter().all(|(f, _)| *f != "STIX Two Math"));
+    assert!(
+        pseudo.definitions.families[&FontFamily::Proportional]
+            .contains(&"STIX Two Math Regular".to_string())
+    );
+}
+
 #[test]
 fn the_ui_fonts_share_the_font_sets_bytes() {
     let app = common::app_fonts();

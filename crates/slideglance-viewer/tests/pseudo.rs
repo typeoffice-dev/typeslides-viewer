@@ -18,7 +18,7 @@ use slideglance_viewer::{View, Viewer, keys};
 
 #[path = "../../slideglance-canvas/tests/common/mod.rs"]
 mod common;
-#[path = "support/pseudo.rs"]
+#[path = "../../slideglance-look/tests/common/pseudo.rs"]
 mod pseudo;
 
 /// The windows a screen is drawn in: the largest, a laptop and the smallest the viewer opens.
