@@ -872,3 +872,47 @@ fn a_pptx_with_a_large_video_opens_on_the_desktop_from_its_file() {
     assert!(v.session().is_some_and(|s| s.built().is_some()));
     std::fs::remove_file(&path).unwrap();
 }
+
+/// `package` with the bytes of its first PNG part replaced by `size` bytes, stored.
+fn with_picture(package: Vec<u8>, size: usize) -> (Vec<u8>, String) {
+    let mut zip = zip::ZipArchive::new(Cursor::new(package)).unwrap();
+    let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let stored =
+        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    let mut picture = None;
+    for i in 0..zip.len() {
+        let mut f = zip.by_index(i).unwrap();
+        let name = f.name().unwrap().into_owned();
+        out.start_file(name.as_str(), stored).unwrap();
+        if picture.is_none() && name.ends_with(".png") {
+            out.write_all(&vec![7u8; size]).unwrap();
+            picture = Some(name);
+        } else {
+            std::io::copy(&mut f, &mut out).unwrap();
+        }
+    }
+    let name = picture.expect("the deck holds a picture");
+    (out.finish().unwrap().into_inner(), name)
+}
+
+/// On the desktop a picture past the limit on a part loaded whole opens with its deck and is
+/// refused when it is loaded, while a video four times larger opens.
+#[test]
+fn a_picture_past_the_desktop_loaded_part_limit_is_refused_when_loaded() {
+    assert_eq!(READ_LIMITS, DESKTOP_READ_LIMITS);
+    // The session's test deck, which shows a picture.
+    let deck = Path::new(env!("CARGO_MANIFEST_DIR")).join("../slideglance-session/tests/deck");
+    let files = slideglance_doc::read_folder(&deck).unwrap();
+    let exported = slideglance_doc::export_pptx(&files, ENTRY, Some(&app())).unwrap();
+    let (pptx, name) = with_picture(exported, 80 << 20);
+    let mut v = Viewer::default();
+    v.open_pptx("picture.pptx", memory(pptx), &READ_LIMITS, Some(app()));
+    assert_eq!(v.message(), None);
+    let session = v.session().unwrap();
+    let path = name.strip_prefix("ppt/").unwrap();
+    let why = session
+        .files()
+        .read(path)
+        .expect_err("the picture is refused");
+    assert!(why.to_string().contains("loaded whole"), "{why}");
+}

@@ -56,14 +56,16 @@ pub use sorter::SORTER_WIDTH;
 /// What a PPTX opened in the browser may inflate. A wasm32 page addresses at most 4 GiB.
 /// The browser holds the package's bytes it was given, once: its pictures, media and other
 /// binary parts are inflated from them only when they are loaded, a video never before
-/// playback, and a build's pictures are released past the asset budget after it (150 MB). A
+/// playback. A part loaded whole (a picture, an embedded font, a preview) may hold 64 MiB, and
+/// the deck's files 256 MiB together once one is loaded, the least recently loaded released to
+/// make room. A
 /// central directory costs at most twice the directory limit and 48 MB more while it is parsed
 /// (eight end records over 65,534 entries), about 80 MB at 16 MiB. Opened in the viewer, XML
 /// costs about 135 times its bytes at the peak, imported and built (peak resident memory of
 /// `feature-deck.pptx`, the corpus deck with the most XML, over a deck of little XML), so
 /// 12 MiB of XML in all costs about 1.6 GiB, eight times the most XML a corpus deck holds;
 /// one XML part may hold 8 MiB of it, twelve times the largest XML part of the corpus. With a
-/// package of at most 128 MiB and the pictures held, they stay near 1.9 GiB and leave the rest
+/// package of at most 128 MiB and the files loaded, they stay near 2.1 GiB and leave the rest
 /// to the app font set, the slides drawn and the UI. The end record, entry and relationship
 /// limits are the defaults.
 pub const BROWSER_READ_LIMITS: ReadLimits = ReadLimits {
@@ -71,6 +73,8 @@ pub const BROWSER_READ_LIMITS: ReadLimits = ReadLimits {
     part_bytes: 256 << 20,
     xml_part_bytes: 8 << 20,
     total_bytes: 256 << 20,
+    loaded_part_bytes: 64 << 20,
+    loaded_bytes: 256 << 20,
     total_xml_bytes: 12 << 20,
     directory_bytes: 16 << 20,
     end_records: END_RECORDS,
@@ -80,22 +84,24 @@ pub const BROWSER_READ_LIMITS: ReadLimits = ReadLimits {
 
 /// What a PPTX opened in the desktop viewer may inflate, within the desktop process's peak
 /// of 900 MB. The desktop opens a package from its file ([`PackageOrigin::File`]) and holds
-/// none of its bytes: each binary part is inflated once to hash it, then from the file only
-/// when it is loaded, a video never before playback, so a deck's media cost nothing to open
-/// and the part, package and input limits are the builder's defaults (1 GiB, 2 GiB, 4 GiB),
-/// room for full-length videos. What opening holds is the XML, about 135 times its bytes
-/// once built (as [`BROWSER_READ_LIMITS`] states): 4 MiB of XML in all costs about 566 MB,
-/// with about 70 MB for the process about 640 MB. The pictures a build lays out are held
-/// until it is done and then released past the asset budget of 150 MB, about 790 MB together;
-/// a picture part is loaded whole, so one near the part limit costs its bytes while the
-/// build that lays it out runs. A central directory costs at most about 80 MB at the 16 MiB
-/// directory limit, before the XML is read. 4 MiB is 2.8 times the most XML a corpus deck
-/// holds, and one XML part may hold all of it, six times the largest XML part of the corpus.
+/// none of its bytes: each binary part is inflated once to hash it and then from the file only
+/// when it is loaded. A part played from the package rather than loaded whole (a video) is
+/// never held, so the part, package and input limits are the builder's defaults (1 GiB,
+/// 2 GiB, 4 GiB), room for full-length videos. A part loaded whole (a picture, an embedded
+/// font, a preview) may hold 64 MiB, refused past it before it is inflated, and the deck's
+/// files 224 MiB together once one is loaded, the least recently loaded released to make room.
+/// XML costs about 135 times its bytes once built (as [`BROWSER_READ_LIMITS`] states): 4 MiB
+/// in all costs about 566 MB, with about 70 MB for the process and 235 MB of loaded files
+/// about 871 MB. A central directory costs at most about 80 MB at the 16 MiB directory limit,
+/// before the XML is read. 4 MiB is 2.8 times the most XML a corpus deck holds, and one XML
+/// part may hold all of it, six times the largest XML part of the corpus.
 pub const DESKTOP_READ_LIMITS: ReadLimits = ReadLimits {
     input_bytes: INPUT_BYTES,
     part_bytes: PART_BYTES,
     xml_part_bytes: 4 << 20,
     total_bytes: TOTAL_BYTES,
+    loaded_part_bytes: 64 << 20,
+    loaded_bytes: 224 << 20,
     total_xml_bytes: 4 << 20,
     directory_bytes: 16 << 20,
     end_records: END_RECORDS,
