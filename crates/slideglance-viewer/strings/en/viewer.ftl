@@ -62,6 +62,7 @@ viewer-pdf-download-failed = The PDF download: { $error }
 
 ## Opening: the recent list and what cannot be opened
 viewer-recent-unread = The recent list cannot be read, so it is shown empty. Opening a presentation starts a new list.
+viewer-recent-newer = The recent list was saved by a newer version of the app and cannot be read. The list is left as it is.
 viewer-recent-unsaved = The recent list could not be saved. The presentation just opened will not be listed next time.
 viewer-open-not-a-presentation-folder = The folder “{ $name }” is not a SlideGlance presentation and cannot be opened.
 viewer-open-pptx = This PPTX file cannot be opened.

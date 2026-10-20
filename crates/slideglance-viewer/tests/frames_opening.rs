@@ -7,6 +7,7 @@
 //! | 「뷰어 · 프레젠테이션 없음」 | `opening_no_presentation` |
 //! | 「뷰어 · 최근 목록 없음」 | `opening_no_recent` |
 //! | 「뷰어 · 최근 목록을 읽을 수 없음」 | `opening_recent_unread` |
+//! | 「뷰어 · 새 버전의 최근 목록」 | `opening_recent_newer` |
 //! | 「뷰어 · 찾을 수 없는 최근 프레젠테이션」 | `opening_recent_gone` |
 //! | 「뷰어 · 열 수 없는 파일」 | `opening_not_a_presentation` |
 //! | 「뷰어 · 읽을 수 없는 폴더」 | `opening_folder_unreadable` |
@@ -111,6 +112,15 @@ fn recent_unread() {
     let mut h = harness(with_recent(&dir, b"{ broken"));
     assert_eq!(bar_kind(&h), Some(MessageKind::Info));
     h.snapshot("opening_recent_unread");
+}
+
+#[test]
+fn recent_newer() {
+    let dir = scratch("frame-recent-newer");
+    let mut h = harness(with_recent(&dir, br#"{"schema": 2, "entries": []}"#));
+    assert_eq!(bar_kind(&h), Some(MessageKind::Info));
+    assert!(h.state().viewer.recent().entries().is_empty());
+    h.snapshot("opening_recent_newer");
 }
 
 #[test]

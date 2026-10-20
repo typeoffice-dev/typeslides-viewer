@@ -506,12 +506,8 @@ fn a_recent_file_that_does_not_read_starts_an_empty_list_and_is_written_again() 
             .to_owned(),
     ));
     let deck = deck_in(&dir, "quarterly");
-    // A list of a newer and of an older schema, and one that is not the list's JSON.
-    for text in [
-        &br#"{"schema": 99, "entries": []}"#[..],
-        br#"{"schema": 0, "entries": []}"#,
-        b"{ broken",
-    ] {
+    // A list of an older schema, and one that is not the list's JSON.
+    for text in [&br#"{"schema": 0, "entries": []}"#[..], b"{ broken"] {
         std::fs::write(&file, text).unwrap();
         let mut v = viewer_in(&dir);
         assert!(v.recent().entries().is_empty());
@@ -528,6 +524,46 @@ fn a_recent_file_that_does_not_read_starts_an_empty_list_and_is_written_again() 
     assert_eq!(bar_of(&v), unread);
     v.bar_pressed(BarOutcome::Closed);
     assert_eq!(bar_of(&v), None);
+}
+
+#[test]
+fn a_recent_list_a_newer_app_wrote_is_left_as_it_is() {
+    let dir = scratch("newer");
+    let file = dir.join("app-data").join("recent.json");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let newer = br#"{"schema": 2, "entries": [{"path": "/elsewhere", "kind": "folder", "opened": 1, "pinned": true}]}"#;
+    std::fs::write(&file, newer).unwrap();
+    let newer_bar = Some((
+        MessageKind::Info,
+        "The recent list was saved by a newer version of the app and cannot be read. The list \
+         is left as it is."
+            .to_owned(),
+    ));
+    let deck = deck_in(&dir, "quarterly");
+    let other = deck_in(&dir, "other");
+    let mut v = viewer_in(&dir);
+    assert!(v.recent().entries().is_empty());
+    assert_eq!(bar_of(&v), newer_bar);
+    // Opening presentations adds nothing, writes nothing and raises no warning.
+    v.open_path(&deck);
+    v.open_path(&other);
+    assert_eq!(v.open_refusal(), None);
+    assert!(v.recent().entries().is_empty());
+    assert!(v.recent_rows().is_empty());
+    assert_eq!(bar_of(&v), newer_bar);
+    drop(v);
+    assert_eq!(std::fs::read(&file).unwrap(), newer);
+    // A newer list that appears while the window is open is kept too.
+    std::fs::write(&file, br#"{"schema": 1, "entries": []}"#).unwrap();
+    let mut v = viewer_in(&dir);
+    v.open_path(&deck);
+    assert_eq!(v.recent().entries().len(), 1);
+    std::fs::write(&file, newer).unwrap();
+    v.open_path(&other);
+    assert!(v.recent().entries().is_empty());
+    assert_eq!(bar_of(&v), newer_bar);
+    drop(v);
+    assert_eq!(std::fs::read(&file).unwrap(), newer);
 }
 
 #[test]

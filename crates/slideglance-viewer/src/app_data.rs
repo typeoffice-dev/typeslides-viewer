@@ -7,12 +7,14 @@
 //! document's schema version beside its fields, `{"schema": 1, …}`.
 //!
 //! A document is read whole ([`AppData::load`]) and kept within its bounds
-//! ([`Document::bound`]). One that does not read, holds another schema version or cannot be
+//! ([`Document::bound`]). One that does not read, holds an older schema version or cannot be
 //! read is answered with its defaults and the reason ([`Fallback`]), which the window shows on
 //! an information bar ([`crate::Viewer::data_loaded`]); the stored copy is left as it was until
-//! the document is saved again. A document is written whole ([`AppData::save`]): on the
-//! desktop through a temporary file renamed over the file, so a reader in the other app never
-//! sees half a file and a failed write leaves the file as it was.
+//! the document is saved again. A copy a newer app wrote ([`Fallback::Newer`]) is answered with
+//! the defaults too and is never overwritten: [`AppData::save`] refuses it
+//! ([`AppDataError::Newer`]), so the newer app finds its copy as it left it. A document is
+//! written whole: on the desktop through a temporary file renamed over the file, so a reader in
+//! the other app never sees half a file and a failed write leaves the file as it was.
 
 #[cfg(not(target_arch = "wasm32"))]
 use std::io;
@@ -52,8 +54,12 @@ pub trait Document: Serialize + DeserializeOwned + Default + Clone {
 pub enum Fallback {
     /// The stored copy is not the document's JSON.
     Damaged(serde_json::Error),
-    /// The stored copy holds another schema version, older or newer than this build's.
-    Schema { found: u32 },
+    /// The stored copy holds an older schema version than this build's; saving the document
+    /// writes it again in this build's.
+    Older { found: u32 },
+    /// The stored copy holds a newer schema version than this build's, written by a newer app;
+    /// it is kept as it is ([`AppDataError::Newer`]).
+    Newer { found: u32 },
     /// The stored copy could not be read.
     Unreadable(AppDataError),
 }
@@ -62,7 +68,8 @@ impl std::fmt::Display for Fallback {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Fallback::Damaged(e) => write!(f, "the document does not read: {e}"),
-            Fallback::Schema { found } => write!(f, "the document has schema {found}"),
+            Fallback::Older { found } => write!(f, "the document has the older schema {found}"),
+            Fallback::Newer { found } => write!(f, "the document has the newer schema {found}"),
             Fallback::Unreadable(e) => write!(f, "the document cannot be read: {e}"),
         }
     }
@@ -88,6 +95,8 @@ pub enum AppDataError {
     NotText,
     /// The document did not serialize to JSON.
     Encode(serde_json::Error),
+    /// The stored copy holds a newer schema version, which a save never overwrites.
+    Newer { found: u32 },
 }
 
 impl std::fmt::Display for AppDataError {
@@ -99,6 +108,12 @@ impl std::fmt::Display for AppDataError {
             AppDataError::Storage(e) => write!(f, "the browser's storage refused: {e}"),
             AppDataError::NotText => write!(f, "the stored copy is not text"),
             AppDataError::Encode(e) => write!(f, "the document does not serialize: {e}"),
+            AppDataError::Newer { found } => {
+                write!(
+                    f,
+                    "the stored copy has the newer schema {found}, kept as it is"
+                )
+            }
         }
     }
 }
@@ -142,12 +157,23 @@ impl AppData {
         Loaded { value, fallback }
     }
 
-    /// Stores `document`, within its bounds, in place of the stored copy.
+    /// Stores `document`, within its bounds, in place of the stored copy, unless that copy
+    /// holds a newer schema version.
     ///
     /// # Errors
     ///
-    /// What kept it from being stored; the stored copy is left as it was.
+    /// [`AppDataError::Newer`] when the stored copy is a newer app's, and what else kept the
+    /// document from being stored; the stored copy is left as it was.
     pub fn save<D: Document>(&self, document: &D) -> Result<(), AppDataError> {
+        // A copy that does not read is replaced; only a newer app's readable copy is kept.
+        if let Ok(Some(text)) = self.read(D::NAME)
+            && let Ok(stored) = serde_json::from_str::<SchemaOnly>(&text)
+            && stored.schema > D::SCHEMA
+        {
+            return Err(AppDataError::Newer {
+                found: stored.schema,
+            });
+        }
         let mut document = document.clone();
         document.bound();
         let stored = Stored {
@@ -164,8 +190,11 @@ fn parse<D: Document>(text: &str) -> Result<D, Fallback> {
     let found = serde_json::from_str::<SchemaOnly>(text)
         .map_err(Fallback::Damaged)?
         .schema;
-    if found != D::SCHEMA {
-        return Err(Fallback::Schema { found });
+    if found < D::SCHEMA {
+        return Err(Fallback::Older { found });
+    }
+    if found > D::SCHEMA {
+        return Err(Fallback::Newer { found });
     }
     serde_json::from_str(text).map_err(Fallback::Damaged)
 }
@@ -321,6 +350,8 @@ impl DataNotices {
         match result {
             // The stored copy is this build's now: what fell back is gone.
             Ok(()) => self.fallen.retain(|(name, _)| *name != D::NAME),
+            // A newer app's copy is kept on purpose; the bar of its fallback says so.
+            Err(AppDataError::Newer { .. }) => {}
             Err(_) => self.unsaved.push((D::NAME, D::unsaved_message())),
         }
     }
@@ -447,7 +478,8 @@ mod tests {
             let loaded = data.load::<Probe>();
             assert_eq!(loaded.value, Probe::default());
             match loaded.fallback {
-                Some(Fallback::Schema { found }) => assert_eq!(found < 3, older),
+                Some(Fallback::Older { found }) => assert!(older && found == 2),
+                Some(Fallback::Newer { found }) => assert!(!older && found == 4),
                 other => panic!("{other:?}"),
             }
             // The stored copy is left as it was.
@@ -481,6 +513,35 @@ mod tests {
     }
 
     #[test]
+    fn a_newer_apps_copy_is_never_overwritten_and_an_older_or_damaged_one_is() {
+        let data = scratch("newer");
+        std::fs::create_dir_all(data.dir()).unwrap();
+        let file = data.dir().join("probe.json");
+        let newer = br#"{"schema": 4, "items": [9], "more": true}"#;
+        std::fs::write(&file, newer).unwrap();
+        assert!(matches!(
+            data.save(&Probe { items: vec![1] }),
+            Err(AppDataError::Newer { found: 4 })
+        ));
+        assert_eq!(std::fs::read(&file).unwrap(), newer);
+        for replaced in [
+            &br#"{"schema": 2, "items": [9]}"#[..],
+            b"{ broken",
+            &[0xff, 0xfe],
+        ] {
+            std::fs::write(&file, replaced).unwrap();
+            data.save(&Probe { items: vec![1] }).unwrap();
+            assert_eq!(data.load::<Probe>().value.items, [1]);
+        }
+        let mut notices = DataNotices::default();
+        notices.loaded::<Probe>(Some(&Fallback::Newer { found: 4 }));
+        notices.saved::<Probe>(&Err(AppDataError::Newer { found: 4 }));
+        assert!(notices.unsaved().is_none());
+        assert!(notices.fallen().is_some());
+        std::fs::remove_dir_all(data.dir()).unwrap();
+    }
+
+    #[test]
     fn a_save_that_fails_leaves_the_copy_and_no_temporary_file() {
         let data = scratch("unsaved");
         let file = data.dir().join("probe.json");
@@ -497,7 +558,7 @@ mod tests {
     #[test]
     fn the_notices_keep_one_bar_per_document_and_leave_when_saved_or_closed() {
         let mut notices = DataNotices::default();
-        let why = Fallback::Schema { found: 1 };
+        let why = Fallback::Older { found: 1 };
         for _ in 0..50 {
             notices.loaded::<Probe>(Some(&why));
             notices.saved::<Probe>(&Err(AppDataError::NotText));

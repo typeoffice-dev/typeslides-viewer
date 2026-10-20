@@ -31,6 +31,7 @@ use slideglance_look::widgets::{RecentEntry as StartEntry, StartAction, StartPag
 use slideglance_pptx::{PackageOrigin, PptxError};
 use slideglance_session::Session;
 
+use crate::app_data::Fallback;
 use crate::keys;
 use crate::recent::{
     RECENT_MAX, RECENT_SHOWN, RecentEntry, RecentKind, RecentList, presentation_name,
@@ -485,14 +486,20 @@ impl Viewer {
 
     /// Applies `change` to the list the app data holds now (the editor may have written it
     /// since) and keeps the result; to the list held when there is no app data or its copy
-    /// does not read. A list that cannot be stored is kept for this window, and the window
+    /// does not read. A list a newer app wrote is left as it is and nothing is applied. A list that cannot be stored is kept for this window, and the window
     /// tells it ([`Viewer::data_saved`]).
     fn change_recent(&mut self, change: impl FnOnce(&mut RecentList)) {
         self.opening.rows = None;
-        let stored = self
-            .app_data()
-            .map(|data| data.load::<RecentList>())
-            .filter(|loaded| loaded.fallback.is_none());
+        let stored = self.app_data().map(|data| data.load::<RecentList>());
+        // A newer app's list is kept as it is and this window adds nothing to it.
+        if let Some(loaded) = &stored
+            && let Some(fallback @ Fallback::Newer { .. }) = &loaded.fallback
+        {
+            self.data_notices.loaded::<RecentList>(Some(fallback));
+            self.opening.list = RecentList::default();
+            return;
+        }
+        let stored = stored.filter(|loaded| loaded.fallback.is_none());
         let mut list = match stored {
             Some(loaded) => loaded.value,
             None => self.opening.list.clone(),

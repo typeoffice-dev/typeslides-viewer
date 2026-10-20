@@ -5,9 +5,10 @@
 //!
 //! The file is JSON with a schema version ([`RECENT_SCHEMA`]): `{"schema": 1, "entries":
 //! [{"path": "/…/quarterly", "kind": "folder", "opened": 1760940000}]}`, `opened` in seconds
-//! since the Unix epoch. A file that does not read, or holds another schema, is read as an
+//! since the Unix epoch. A file that does not read, or holds an older schema, is read as an
 //! empty list with the reason; the next presentation opened writes the list again in this
-//! schema.
+//! schema. A file of a newer schema, which a newer app wrote, is read as an empty list too but
+//! is never written: the presentations this window opens are not added to it.
 //!
 //! Bound: [`RECENT_MAX`] entries kept, of which the start page shows the count the settings
 //! give ([`RECENT_SHOWN`] at first). Recording a presentation already listed moves it to the
@@ -124,10 +125,15 @@ impl Document for RecentList {
         self.entries.truncate(RECENT_MAX);
     }
 
-    fn fallback_message(_: &Fallback) -> Message {
-        // The frame 「뷰어 · 최근 목록을 읽을 수 없음」 gives one sentence for a damaged copy and
-        // for one of another version alike.
-        Message::from(keys::VIEWER_RECENT_UNREAD)
+    fn fallback_message(fallback: &Fallback) -> Message {
+        match fallback {
+            // 「뷰어 · 새 버전의 최근 목록」: kept as it is.
+            Fallback::Newer { .. } => Message::from(keys::VIEWER_RECENT_NEWER),
+            // 「뷰어 · 최근 목록을 읽을 수 없음」: written again on the next open.
+            Fallback::Damaged(_) | Fallback::Older { .. } | Fallback::Unreadable(_) => {
+                Message::from(keys::VIEWER_RECENT_UNREAD)
+            }
+        }
     }
 
     fn unsaved_message() -> Message {
