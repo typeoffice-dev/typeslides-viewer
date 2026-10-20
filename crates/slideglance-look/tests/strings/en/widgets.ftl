@@ -55,3 +55,4 @@ w-find-none = No results
 w-find-hit = 1 of 3
 w-next-slide = Next Slide
 w-status-ready = Ready
+w-no-slides-hint = When the author adds slides, they are shown here.

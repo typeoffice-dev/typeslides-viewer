@@ -21,11 +21,11 @@ use slideglance_l10n::{Key, Language, Localizer};
 use slideglance_look::tokens::{PANEL, STATUS, WORKSPACE};
 use slideglance_look::widgets::page::info_page_with_side;
 use slideglance_look::widgets::{
-    Bar, Button, CATALOGUE, Checkbox, Dialog, DialogButton, DialogHost, DialogSpec, Edge, Label,
-    ListSection, MenuItem, MenuKind, MessageBar, MessageHost, MessageKind, Notice, RecentEntry,
-    RecentList, SectionName, SectionedList, SettingRow, StartPage, StatusSegment, StatusState,
-    Surface, TextField, Tone, ToolbarButton, WindowLayout, menu_frame, menu_separator, rule,
-    scrolled, status_bar_frame, toolbar_frame, toolbar_separator,
+    Bar, Button, CATALOGUE, Checkbox, Dialog, DialogButton, DialogHost, DialogKind, DialogSpec,
+    Edge, Label, ListSection, MenuItem, MenuKind, MessageBar, MessageHost, MessageKind, Notice,
+    RecentEntry, RecentKind, RecentList, SectionName, SectionedList, SettingRow, StartPage,
+    StatusSegment, StatusState, Surface, TextField, Tone, ToolbarButton, WindowLayout, menu_frame,
+    menu_separator, rule, scrolled, status_bar_frame, toolbar_frame, toolbar_separator,
 };
 use slideglance_look::{Icon, Look};
 
@@ -267,7 +267,7 @@ fn dialog_snapshot() {
         let (look, l10n) = (&s.look, &s.l10n);
         let [hidden, ..] = &mut s.checks;
         Dialog::new(look, egui::Id::unique("pdf"), copy(l10n, "w-export"))
-            .width(500.0)
+            .kind(DialogKind::Export)
             .button(DialogButton::secondary(copy(l10n, "w-cancel")))
             .button(DialogButton::primary(copy(l10n, "w-export-button")))
             .show(ui.ctx(), |ui| {
@@ -451,6 +451,11 @@ fn start_page_snapshot() {
         let recent: Vec<RecentEntry> = rows
             .iter()
             .map(|(name, location, modified)| RecentEntry {
+                kind: if location.ends_with(".pptx") {
+                    RecentKind::Pptx
+                } else {
+                    RecentKind::Folder
+                },
                 name: (*name).to_string(),
                 location: (*location).to_string(),
                 modified: Some(copy(&s.l10n, modified)),
@@ -466,6 +471,7 @@ fn start_page_in_english_snapshot() {
     let mut h = harness(1600.0, 500.0, 1.0, move |ui, s| {
         s.l10n.set_language(Language::English);
         let recent = [RecentEntry {
+            kind: RecentKind::Folder,
             name: "Quarterly report".to_string(),
             location: "~/Decks/quarterly".to_string(),
             modified: Some(copy(&s.l10n, "w-today")),
@@ -473,6 +479,20 @@ fn start_page_in_english_snapshot() {
         StartPage::new(&s.look, &s.l10n, &recent).show(ui);
     });
     finish(&mut h, "start_page_en");
+}
+
+/// The start page with no recent presentation (「뷰어 · 최근 목록 없음」), under the one message
+/// bar drawn in the page's flow, which pushes the page down (「뷰어 · 최근 목록을 읽을 수 없음」).
+#[test]
+fn start_page_empty_under_a_bar_snapshot() {
+    let mut bars: MessageHost<u8> = MessageHost::default();
+    bars.post(Bar::new(MessageKind::Info, Key::message("w-fetch-fonts")).closable());
+    let mut h = harness(1600.0, 500.0, 1.0, move |ui, s| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        bars.show_in_flow(ui, &s.look, &s.l10n);
+        StartPage::new(&s.look, &s.l10n, &[]).show(ui);
+    });
+    finish(&mut h, "start_page_empty");
 }
 
 #[test]
@@ -490,7 +510,7 @@ fn labels_and_notice_snapshot() {
                 ui.set_min_width(ui.available_width());
                 ui.add(Label::new(copy(l10n, "w-next-slide")).tone(Tone::Dark));
             });
-            ui.add(Notice::new(copy(l10n, "w-no-slides")));
+            ui.add(Notice::new(copy(l10n, "w-no-slides")).hint(copy(l10n, "w-no-slides-hint")));
         });
     });
     finish(&mut h, "labels");
@@ -569,7 +589,7 @@ fn dialog_host_snapshot() {
             look,
             |_| DialogSpec {
                 title: copy(l10n, "w-export"),
-                width: Some(500.0),
+                kind: DialogKind::Export,
                 buttons: vec![
                     DialogButton::secondary(copy(l10n, "w-cancel")),
                     DialogButton::primary(copy(l10n, "w-export-button")),
@@ -596,6 +616,7 @@ fn pointer_states(ui: &mut Ui, s: &mut State) {
         1,
     )];
     let recent = [RecentEntry {
+        kind: RecentKind::Folder,
         name: "분기 보고".to_string(),
         location: "~/Decks/quarterly".to_string(),
         modified: Some(copy(l10n, "w-today")),
@@ -696,6 +717,10 @@ const GALLERY: &[(&str, &[&str])] = &[
     ("settings_rows", &["SettingRow"]),
     ("start_page", &["StartPage", "RecentList", "info_page"]),
     ("start_page_en", &["StartPage", "RecentList", "info_page"]),
+    (
+        "start_page_empty",
+        &["StartPage", "RecentList", "MessageHost"],
+    ),
     ("labels", &["Label", "Notice"]),
     (
         "info_page_side",
@@ -868,6 +893,10 @@ fn every_gallery_frame_fits_in_every_language() {
         (
             "info_page_with_a_side_column_snapshot",
             info_page_with_a_side_column_snapshot,
+        ),
+        (
+            "start_page_empty_under_a_bar_snapshot",
+            start_page_empty_under_a_bar_snapshot,
         ),
     ];
     let mut failures = Vec::new();

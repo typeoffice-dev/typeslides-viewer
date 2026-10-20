@@ -17,8 +17,9 @@ use crate::components::{NUMBER_COLUMN, SlideTile};
 use crate::keys::{
     VIEWER_EXPORT_PDF, VIEWER_FIND, VIEWER_FIND_COUNT, VIEWER_FIND_HIT, VIEWER_FIND_NONE,
     VIEWER_NEXT_SLIDE, VIEWER_PREVIOUS_SLIDE, VIEWER_SLIDE_POSITION, VIEWER_SLIDES_EMPTY_TITLE,
-    VIEWER_SLIDES_NO_DECK_TITLE, VIEWER_SLIDES_NOT_BUILT_TITLE, VIEWER_VIEW_NORMAL,
-    VIEWER_VIEW_PRESENTER, VIEWER_VIEW_READING, VIEWER_VIEW_SHOW, VIEWER_VIEW_SORTER,
+    VIEWER_SLIDES_EMPTY_TITLE__HINT, VIEWER_SLIDES_NO_DECK_TITLE, VIEWER_SLIDES_NOT_BUILT_TITLE,
+    VIEWER_VIEW_NORMAL, VIEWER_VIEW_PRESENTER, VIEWER_VIEW_READING, VIEWER_VIEW_SHOW,
+    VIEWER_VIEW_SORTER,
 };
 use crate::show::slide_failed;
 use crate::{Hit, THUMBNAIL_WIDTH, View, Viewer, ZOOMS, shown_in_show};
@@ -347,7 +348,9 @@ impl Viewer {
             return;
         };
         if built.deck.slides.is_empty() {
-            ui.add(Notice::new(self.l10n.text(VIEWER_SLIDES_EMPTY_TITLE)));
+            let empty = Notice::new(self.l10n.text(VIEWER_SLIDES_EMPTY_TITLE))
+                .hint(self.l10n.text(VIEWER_SLIDES_EMPTY_TITLE__HINT));
+            ui.add(empty);
             return;
         }
         let options = fonts.options();

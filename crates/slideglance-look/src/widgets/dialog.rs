@@ -56,14 +56,37 @@ pub struct DialogResponse<R> {
     pub dismissed: bool,
 }
 
-/// A modal dialog titled `title`, [`DIALOG_WIDTH`] wide unless it is given another width
-/// (「PDF로 내보내기」 is 500, viewer.md 「PDF로 내보내기」).
+/// What a dialog is, which sets its width (viewer.md 「PDF로 내보내기」, mockup `.dlg`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DialogKind {
+    /// A dialog of its own: [`DIALOG_WIDTH`].
+    #[default]
+    Standard,
+    /// 「PDF로 내보내기」: [`EXPORT_WIDTH`].
+    Export,
+    /// A question before an action, as 「같은 이름의 파일이 있습니다」: [`QUESTION_WIDTH`].
+    Question,
+}
+
+impl DialogKind {
+    /// The width of a dialog of this kind.
+    #[must_use]
+    pub fn width(self) -> f32 {
+        match self {
+            DialogKind::Standard => DIALOG_WIDTH,
+            DialogKind::Export => EXPORT_WIDTH,
+            DialogKind::Question => QUESTION_WIDTH,
+        }
+    }
+}
+
+/// A modal dialog titled `title`, as wide as its [`DialogKind`] makes it.
 #[derive(Debug)]
 pub struct Dialog<'a> {
     look: &'a Look,
     id: Id,
     title: ScreenText,
-    width: f32,
+    kind: DialogKind,
     buttons: Vec<DialogButton>,
 }
 
@@ -75,15 +98,15 @@ impl<'a> Dialog<'a> {
             look,
             id,
             title,
-            width: DIALOG_WIDTH,
+            kind: DialogKind::Standard,
             buttons: Vec::new(),
         }
     }
 
-    /// Makes the dialog `width` points wide.
+    /// Makes the dialog one of `kind`, as wide as that kind is.
     #[must_use]
-    pub fn width(mut self, width: f32) -> Self {
-        self.width = width;
+    pub fn kind(mut self, kind: DialogKind) -> Self {
+        self.kind = kind;
         self
     }
 
@@ -106,7 +129,7 @@ impl<'a> Dialog<'a> {
             .backdrop_color(BACKDROP)
             .frame(frame)
             .show(ctx, |ui| {
-                ui.set_width(self.width);
+                ui.set_width(self.kind.width());
                 ui.spacing_mut().item_spacing.y = 0.0;
                 Frame::new().inner_margin(HEADING_MARGIN).show(ui, |ui| {
                     ui.set_width(ui.available_width());
