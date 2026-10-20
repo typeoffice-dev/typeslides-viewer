@@ -1,0 +1,665 @@
+//! The PDF export a desktop window runs: a dialog for the file name, the location and the
+//! hidden slides, a question when the file exists, the export itself off the UI thread with
+//! its progress in the status line, and a bar that says where the file went or why there is
+//! none.
+//!
+//! The export reads a snapshot ([`PdfSnapshot`]), an owned copy of the deck the viewer shows
+//! when the export starts and of what draws it. A writer's edit that arrives while the export
+//! runs is taken by the session as it always is: the canvas redraws the edited slide and
+//! nothing else, and the export keeps the deck it started with, so the PDF is one deck's pages.
+//! The copy is made once per export, never per edit.
+//!
+//! What only the system can do (the save dialog, showing a file in the Finder, opening it) is
+//! the app's: it gives the viewer an [`ExportHost`]. Without a host (the web app) the viewer
+//! keeps the earlier one-step export ([`Viewer::take_pdf`]).
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use egui::Context;
+use slideglance_canvas::DeckFonts;
+use slideglance_font::AppFonts;
+use slideglance_l10n::{Args, Localizer, ScreenText};
+use slideglance_model::deck::Deck;
+use slideglance_pdf::{PdfError, PdfOutput};
+use slideglance_render::UiLanguage;
+use slideglance_session::Sources;
+
+use crate::jobs::{JobControl, JobEnd, JobId, JobRunner};
+use crate::keys;
+use crate::pdf::{PdfExportError, build_pdf, exported_slides};
+use crate::{Viewer, shown_in_show};
+
+/// The extension a PDF file name ends in.
+const EXTENSION: &str = ".pdf";
+
+/// What the system does for the export dialog. The app implements it; every method may be
+/// called from the UI thread, and the viewer never calls one from the export thread.
+pub trait ExportHost: Send + Sync {
+    /// What a new export starts from.
+    fn defaults(&self) -> ExportDefaults;
+
+    /// Asks the user where to save, in the system's save dialog titled `title` (in the UI
+    /// language), opened on `folder` with `file_name` filled in; the file chosen, or `None`
+    /// when the user cancelled.
+    fn choose_location(
+        &self,
+        title: &str,
+        folder: Option<&Path>,
+        file_name: &str,
+    ) -> Option<PathBuf>;
+
+    /// Shows `file` in the file manager.
+    ///
+    /// # Errors
+    ///
+    /// The error of the system call that failed.
+    fn reveal(&self, file: &Path) -> io::Result<()>;
+
+    /// Opens `file` in the system's PDF app.
+    ///
+    /// # Errors
+    ///
+    /// The error of the system call that failed.
+    fn open(&self, file: &Path) -> io::Result<()>;
+}
+
+/// What a new export starts from, read from the app when the dialog opens.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExportDefaults {
+    /// The presentation's name, which the file name starts as (`<name>.pdf`).
+    pub deck_name: String,
+    /// The folder the location starts as when none was used before; `None` leaves the
+    /// location to the user.
+    pub folder: Option<PathBuf>,
+}
+
+/// Why an export did not produce its file, as the failure bar states it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ExportCause {
+    /// There is no slide to export.
+    NoSlides,
+    /// No presentation has built.
+    NotBuilt,
+    /// The presentation's fonts could not be read.
+    Fonts,
+    /// A slide could not be drawn into the PDF.
+    Slide {
+        /// The slide, from 1.
+        number: usize,
+        /// What about it.
+        fault: SlideFault,
+    },
+    /// The PDF document could not be put together.
+    Document,
+    /// The folder does not let the viewer write.
+    WriteDenied,
+    /// The folder is gone.
+    FolderMissing,
+    /// The disk is full.
+    DiskFull,
+    /// The file could not be written for another reason.
+    WriteFailed,
+    /// A file of that name appeared while the export ran, and the user had not agreed to
+    /// replace it.
+    Appeared,
+    /// The export thread could not be started.
+    Unstarted,
+    /// The export thread ended without an answer.
+    Interrupted,
+}
+
+/// What stopped a slide from being drawn into the PDF.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SlideFault {
+    /// The slide's content could not be drawn.
+    Content,
+    /// A picture could not be read.
+    Picture,
+    /// An effect could not be drawn.
+    Effect,
+    /// A link cannot be written into a document.
+    Link,
+    /// A face the slide's text needs is missing.
+    Face,
+}
+
+/// Where the export is, for the commands and the tests around the viewer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ExportStage {
+    /// Nothing is asked and nothing runs.
+    Idle,
+    /// The dialog is open.
+    Dialog,
+    /// The question about replacing the file is open.
+    Overwrite,
+    /// The export runs: `done` of `total` slides are drawn.
+    Running {
+        /// Slides drawn.
+        done: usize,
+        /// Slides to draw.
+        total: usize,
+    },
+    /// The file is saved and the bar says so.
+    Saved {
+        /// The file's name.
+        file: String,
+        /// The folder's name.
+        folder: String,
+        /// How many pages left something out; 0 when every page is whole.
+        pages_left_out: usize,
+    },
+    /// The export failed and the bar says why.
+    Failed(ExportCause),
+}
+
+/// The dialog's values.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Form {
+    /// The file name as typed.
+    pub name: String,
+    /// The folder the file goes in.
+    pub folder: Option<PathBuf>,
+    /// Whether the slides the presentation hides are exported too.
+    pub hidden: bool,
+    /// Whether the user agreed to replace a file of that name.
+    pub replace: bool,
+}
+
+impl Form {
+    /// The file name with its extension, or `None` when what was typed cannot name a file.
+    pub(crate) fn file_name(&self) -> Option<String> {
+        let typed = self.name.trim();
+        let stem = match typed.len().checked_sub(EXTENSION.len()) {
+            Some(at)
+                if typed.is_char_boundary(at) && typed[at..].eq_ignore_ascii_case(EXTENSION) =>
+            {
+                &typed[..at]
+            }
+            _ => typed,
+        };
+        let stem = stem.trim();
+        let named =
+            !stem.is_empty() && stem != "." && stem != ".." && !stem.contains(['/', '\\', '\0']);
+        named.then(|| format!("{stem}{EXTENSION}"))
+    }
+
+    /// The path the PDF is written to.
+    pub(crate) fn target(&self) -> Option<PathBuf> {
+        Some(self.folder.as_ref()?.join(self.file_name()?))
+    }
+}
+
+/// The state of the export the viewer holds. Bound: one stage, so one dialog, one question,
+/// one running export (one entry of the job runner, which holds one job) or one bar.
+pub(crate) struct Export {
+    pub host: Option<Arc<dyn ExportHost>>,
+    pub stage: Stage,
+    /// The folder of the last saved PDF, where the next dialog starts.
+    pub last_folder: Option<PathBuf>,
+    /// Runs the export thread; how many pages left something out, or why it failed.
+    pub jobs: JobRunner<usize, ExportCause>,
+}
+
+impl Default for Export {
+    fn default() -> Self {
+        Export {
+            host: None,
+            stage: Stage::Idle,
+            last_folder: None,
+            jobs: JobRunner::new(1),
+        }
+    }
+}
+
+#[derive(Default)]
+pub(crate) enum Stage {
+    #[default]
+    Idle,
+    Dialog(Form),
+    Overwrite(Form),
+    Running(Run),
+    Saved(Finished),
+    Failed(Failed),
+}
+
+pub(crate) struct Run {
+    pub form: Form,
+    pub total: usize,
+    pub job: JobId,
+}
+
+pub(crate) struct Finished {
+    pub path: PathBuf,
+    pub file: String,
+    pub folder: String,
+    pub pages_left_out: usize,
+}
+
+pub(crate) struct Failed {
+    pub form: Form,
+    pub cause: ExportCause,
+}
+
+/// An owned copy of the presentation as it stands, and of what draws it, to export from any
+/// thread: the deck, the files its pictures and faces are read from, the app font set and the
+/// language the renderer's own text is drawn in.
+pub struct PdfSnapshot {
+    deck: Deck,
+    files: Sources,
+    app: Option<Arc<AppFonts>>,
+    language: UiLanguage,
+    hidden: bool,
+}
+
+impl PdfSnapshot {
+    /// How many pages the export has.
+    #[must_use]
+    pub fn page_count(&self) -> usize {
+        exported_slides(&self.deck, self.hidden).len()
+    }
+
+    /// The slides drawn into a PDF document, in deck order; the export of
+    /// [`Viewer::export_pdf`] over the copy.
+    ///
+    /// # Errors
+    ///
+    /// [`PdfExportError`] when the deck's faces cannot be read, a slide cannot be drawn, or
+    /// the pages cannot be written.
+    pub fn export(&self) -> Result<PdfOutput, PdfExportError> {
+        self.export_with(&mut |_| true)
+    }
+
+    /// [`PdfSnapshot::export`], told after each slide drawn how many are drawn; `step`
+    /// answers whether to go on, and an export it stops is [`PdfExportError::Cancelled`].
+    ///
+    /// # Errors
+    ///
+    /// As [`PdfSnapshot::export`], and [`PdfExportError::Cancelled`].
+    pub fn export_with(
+        &self,
+        step: &mut dyn FnMut(usize) -> bool,
+    ) -> Result<PdfOutput, PdfExportError> {
+        let mut fonts = DeckFonts::new(&self.deck, &self.files, self.app.as_ref())
+            .map_err(|e| PdfExportError::Fonts(e.to_string()))?;
+        fonts.set_ui_language(self.language);
+        let slides = exported_slides(&self.deck, self.hidden);
+        build_pdf(&self.deck, &fonts.options(), &slides, step)
+    }
+
+    /// The slide a page of the document is, from 0.
+    fn slide_of_page(&self, page: usize) -> Option<usize> {
+        exported_slides(&self.deck, self.hidden)
+            .get(page.checked_sub(1)?)
+            .copied()
+    }
+
+    /// The failure bar's cause for an export error.
+    fn cause_of(&self, error: &PdfExportError) -> ExportCause {
+        let at = |page: usize, fault: SlideFault| match self.slide_of_page(page) {
+            Some(slide) => ExportCause::Slide {
+                number: slide + 1,
+                fault,
+            },
+            None => ExportCause::Document,
+        };
+        match error {
+            PdfExportError::NotBuilt => ExportCause::NotBuilt,
+            PdfExportError::Fonts(_) => ExportCause::Fonts,
+            PdfExportError::Render { slide, .. } => ExportCause::Slide {
+                number: slide + 1,
+                fault: SlideFault::Content,
+            },
+            PdfExportError::Pdf(PdfError::NoPages) => ExportCause::NoSlides,
+            PdfExportError::Pdf(PdfError::Invalid { page, .. }) => at(*page, SlideFault::Content),
+            PdfExportError::Pdf(PdfError::NoFace { page, .. }) => at(*page, SlideFault::Face),
+            PdfExportError::Pdf(PdfError::Image { page, .. }) => at(*page, SlideFault::Picture),
+            PdfExportError::Pdf(PdfError::Raster { page, .. }) => at(*page, SlideFault::Effect),
+            PdfExportError::Pdf(PdfError::UnsafeLink { page, .. }) => at(*page, SlideFault::Link),
+            PdfExportError::Cancelled => ExportCause::Document,
+        }
+    }
+}
+
+impl Viewer {
+    /// A copy of the presentation as it stands to export from another thread: the slides it
+    /// does not hide, and the hidden ones too when `hidden`.
+    ///
+    /// # Errors
+    ///
+    /// [`PdfExportError::NotBuilt`] when no presentation has built, and
+    /// [`PdfExportError::Fonts`] when its faces could not be read.
+    pub fn pdf_snapshot(&self, hidden: bool) -> Result<PdfSnapshot, PdfExportError> {
+        let session = self.session.as_ref().ok_or(PdfExportError::NotBuilt)?;
+        let built = session.built().ok_or(PdfExportError::NotBuilt)?;
+        let language = match &self.fonts {
+            Some(Ok(fonts)) => fonts.ui_language(),
+            Some(Err(e)) => return Err(PdfExportError::Fonts(e.clone())),
+            None => return Err(PdfExportError::NotBuilt),
+        };
+        Ok(PdfSnapshot {
+            deck: built.deck.clone(),
+            files: session.files().clone(),
+            app: session.fonts().cloned(),
+            language,
+            hidden,
+        })
+    }
+
+    /// Gives the viewer the system's part of the export; from now on the toolbar's 「PDF로
+    /// 내보내기」 opens the dialog instead of exporting at once.
+    pub fn set_export_host(&mut self, host: Arc<dyn ExportHost>) {
+        self.export.host = Some(host);
+    }
+
+    /// Whether a PDF export can start: a slide exists and none runs.
+    #[must_use]
+    pub fn pdf_export_available(&self) -> bool {
+        self.slide_count() > 0 && !matches!(self.export.stage, Stage::Running(_))
+    }
+
+    /// Opens the export dialog; the one-step export without a host
+    /// ([`Viewer::take_pdf`]). Nothing happens while an export runs, while no slide exists,
+    /// or in a show view.
+    pub fn begin_pdf_export(&mut self) {
+        if !self.pdf_export_available() || self.view.is_show() {
+            return;
+        }
+        let Some(host) = self.export.host.clone() else {
+            self.request_pdf();
+            return;
+        };
+        if matches!(self.export.stage, Stage::Dialog(_) | Stage::Overwrite(_)) {
+            return;
+        }
+        let defaults = host.defaults();
+        self.export.stage = Stage::Dialog(Form {
+            name: format!("{}{EXTENSION}", defaults.deck_name),
+            folder: self.export.last_folder.clone().or(defaults.folder),
+            hidden: false,
+            replace: false,
+        });
+    }
+
+    /// Where the export is.
+    #[must_use]
+    pub fn pdf_export_stage(&self) -> ExportStage {
+        match &self.export.stage {
+            Stage::Idle => ExportStage::Idle,
+            Stage::Dialog(_) => ExportStage::Dialog,
+            Stage::Overwrite(_) => ExportStage::Overwrite,
+            Stage::Running(run) => ExportStage::Running {
+                done: self.export.jobs.progress(run.job).map_or(0, |p| p.done),
+                total: run.total,
+            },
+            Stage::Saved(done) => ExportStage::Saved {
+                file: done.file.clone(),
+                folder: done.folder.clone(),
+                pages_left_out: done.pages_left_out,
+            },
+            Stage::Failed(failed) => ExportStage::Failed(failed.cause.clone()),
+        }
+    }
+
+    /// Drops the export of the presentation that was shown: a running one stops at its next
+    /// slide, and the dialog, the question and the bar go.
+    pub(crate) fn reset_export(&mut self) {
+        self.export.jobs.cancel_all();
+        self.export.stage = Stage::Idle;
+    }
+
+    /// Starts the export of `form`, or asks first when its file exists and the user has not
+    /// agreed to replace it.
+    pub(crate) fn submit_export(&mut self, form: Form, ctx: &Context) {
+        let Some(target) = form.target() else {
+            self.export.stage = Stage::Dialog(form);
+            return;
+        };
+        if !form.replace && target.exists() {
+            self.export.stage = Stage::Overwrite(form);
+            return;
+        }
+        let snapshot = match self.pdf_snapshot(form.hidden) {
+            Ok(snapshot) => snapshot,
+            Err(e) => {
+                let cause = match e {
+                    PdfExportError::Fonts(_) => ExportCause::Fonts,
+                    _ => ExportCause::NotBuilt,
+                };
+                self.export.stage = Stage::Failed(Failed { form, cause });
+                return;
+            }
+        };
+        let total = snapshot.page_count();
+        let replace = form.replace;
+        let started =
+            self.export
+                .jobs
+                .start(ctx, "slideglance-pdf-export", total, move |control| {
+                    run(&snapshot, &target, replace, control)
+                });
+        match started {
+            Ok(job) => self.export.stage = Stage::Running(Run { form, total, job }),
+            Err(_) => {
+                self.export.stage = Stage::Failed(Failed {
+                    form,
+                    cause: ExportCause::Unstarted,
+                });
+            }
+        }
+    }
+
+    /// Takes the end of a running export, and asks for the next look while it runs.
+    pub(crate) fn poll_export(&mut self, ctx: &Context) {
+        let ends = self.export.jobs.poll(ctx);
+        let Stage::Running(run) = &self.export.stage else {
+            return;
+        };
+        let Some((_, end)) = ends.into_iter().find(|(id, _)| *id == run.job) else {
+            return;
+        };
+        let Stage::Running(run) = std::mem::take(&mut self.export.stage) else {
+            return;
+        };
+        self.export.stage = match end {
+            JobEnd::Done(pages_left_out) => self.finished(run.form, pages_left_out),
+            JobEnd::Failed(cause) => Stage::Failed(Failed {
+                form: run.form,
+                cause,
+            }),
+            JobEnd::Interrupted => Stage::Failed(Failed {
+                form: run.form,
+                cause: ExportCause::Interrupted,
+            }),
+        };
+    }
+
+    fn finished(&mut self, form: Form, pages_left_out: usize) -> Stage {
+        let (Some(path), Some(file)) = (form.target(), form.file_name()) else {
+            return Stage::Failed(Failed {
+                form,
+                cause: ExportCause::WriteFailed,
+            });
+        };
+        let folder = path
+            .parent()
+            .map(|p| {
+                p.file_name().map_or_else(
+                    || p.display().to_string(),
+                    |n| n.to_string_lossy().into_owned(),
+                )
+            })
+            .unwrap_or_default();
+        self.export.last_folder = form.folder.clone();
+        Stage::Saved(Finished {
+            path,
+            file,
+            folder,
+            pages_left_out,
+        })
+    }
+
+    /// Asks the system where to save and takes the file chosen as the dialog's name and folder.
+    pub(crate) fn choose_export_location(&mut self, form: &mut Form) {
+        let Some(host) = self.export.host.clone() else {
+            return;
+        };
+        let name = form.file_name().unwrap_or_else(|| form.name.clone());
+        let title = self.l10n.text(keys::VIEWER_PDF_DIALOG);
+        if let Some(chosen) = host.choose_location(title.as_str(), form.folder.as_deref(), &name) {
+            if let Some(file) = chosen.file_name() {
+                form.name = file.to_string_lossy().into_owned();
+            }
+            if let Some(folder) = chosen.parent() {
+                form.folder = Some(folder.to_path_buf());
+            }
+            form.replace = false;
+        }
+    }
+
+    /// Shows the saved file in the file manager.
+    pub(crate) fn reveal_export(&mut self, path: &Path, file: &str) {
+        let Some(host) = self.export.host.clone() else {
+            return;
+        };
+        if host.reveal(path).is_err() {
+            self.notify(slideglance_l10n::Message::new(
+                keys::VIEWER_PDF_OPEN_FAILED,
+                Args::new().text("file", file),
+            ));
+        }
+    }
+
+    /// Opens the saved file in the system's PDF app.
+    pub(crate) fn open_export(&mut self, path: &Path, file: &str) {
+        let Some(host) = self.export.host.clone() else {
+            return;
+        };
+        if host.open(path).is_err() {
+            self.notify(slideglance_l10n::Message::new(
+                keys::VIEWER_PDF_OPEN_FAILED,
+                Args::new().text("file", file),
+            ));
+        }
+    }
+
+    /// How many slides the dialog's check box would add, and how many pages the export has
+    /// with and without them: `(hidden, shown)`.
+    pub(crate) fn export_counts(&self) -> (usize, usize) {
+        let Some(deck) = self.deck() else {
+            return (0, 0);
+        };
+        let shown = (0..deck.slides.len())
+            .filter(|i| shown_in_show(deck, *i))
+            .count();
+        (deck.slides.len() - shown, shown)
+    }
+
+    /// The status line's progress text while an export runs.
+    pub(crate) fn export_progress(&self) -> Option<ScreenText> {
+        let Stage::Running(run) = &self.export.stage else {
+            return None;
+        };
+        Some(
+            self.l10n.text_with(
+                keys::VIEWER_PDF_PROGRESS,
+                &Args::new()
+                    .number(
+                        "done",
+                        self.export.jobs.progress(run.job).map_or(0, |p| p.done) as f64,
+                    )
+                    .number("total", run.total as f64),
+            ),
+        )
+    }
+}
+
+/// The export thread's work: draws the snapshot and writes the file; the answer is how many
+/// pages left something out.
+fn run(
+    snapshot: &PdfSnapshot,
+    target: &Path,
+    replace: bool,
+    control: &JobControl,
+) -> Result<usize, ExportCause> {
+    let output = snapshot
+        .export_with(&mut |drawn| control.step(drawn))
+        .map_err(|e| snapshot.cause_of(&e))?;
+    if control.cancelled() {
+        return Err(ExportCause::Interrupted);
+    }
+    write_whole(target, &output.pdf, replace)?;
+    let mut pages: Vec<usize> = output.undrawn.iter().map(|u| u.page).collect();
+    pages.dedup();
+    Ok(pages.len())
+}
+
+/// Writes `bytes` to `target` whole or not at all: to a file beside it, then renamed over it,
+/// so a failure leaves no half-written PDF and no file of that name that was not there.
+fn write_whole(target: &Path, bytes: &[u8], replace: bool) -> Result<(), ExportCause> {
+    let Some(name) = target.file_name() else {
+        return Err(ExportCause::WriteFailed);
+    };
+    let mut part_name = std::ffi::OsString::from(".");
+    part_name.push(name);
+    part_name.push(".part");
+    let part = target.with_file_name(part_name);
+    let written = fs::write(&part, bytes).map_err(|e| cause_of_io(&e));
+    let placed = written.and_then(|()| {
+        if !replace && target.exists() {
+            return Err(ExportCause::Appeared);
+        }
+        fs::rename(&part, target).map_err(|e| cause_of_io(&e))
+    });
+    if placed.is_err() {
+        // The part file is ours alone; if it cannot be removed it stays a hidden file beside
+        // the target and the next export over it replaces it.
+        let _ = fs::remove_file(&part);
+    }
+    placed
+}
+
+fn cause_of_io(error: &io::Error) -> ExportCause {
+    match error.kind() {
+        io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem => {
+            ExportCause::WriteDenied
+        }
+        io::ErrorKind::NotFound => ExportCause::FolderMissing,
+        io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => ExportCause::DiskFull,
+        _ => ExportCause::WriteFailed,
+    }
+}
+
+/// The failure bar's cause in the UI language.
+pub(crate) fn cause_text(l10n: &Localizer, cause: &ExportCause) -> ScreenText {
+    let slide =
+        |key, number: usize| l10n.text_with(key, &Args::new().number("number", number as f64));
+    match cause {
+        ExportCause::NoSlides => l10n.text(keys::VIEWER_PDF_CAUSE_NO_SLIDES),
+        ExportCause::NotBuilt => l10n.text(keys::VIEWER_PDF_CAUSE_NOT_BUILT),
+        ExportCause::Fonts => l10n.text(keys::VIEWER_PDF_CAUSE_FONTS),
+        ExportCause::Slide { number, fault } => slide(
+            match fault {
+                SlideFault::Content => keys::VIEWER_PDF_CAUSE_SLIDE,
+                SlideFault::Picture => keys::VIEWER_PDF_CAUSE_PICTURE,
+                SlideFault::Effect => keys::VIEWER_PDF_CAUSE_EFFECT,
+                SlideFault::Link => keys::VIEWER_PDF_CAUSE_LINK,
+                SlideFault::Face => keys::VIEWER_PDF_CAUSE_FACE,
+            },
+            *number,
+        ),
+        ExportCause::Document => l10n.text(keys::VIEWER_PDF_CAUSE_DOCUMENT),
+        ExportCause::WriteDenied => l10n.text(keys::VIEWER_PDF_CAUSE_WRITE_DENIED),
+        ExportCause::FolderMissing => l10n.text(keys::VIEWER_PDF_CAUSE_FOLDER_MISSING),
+        ExportCause::DiskFull => l10n.text(keys::VIEWER_PDF_CAUSE_DISK_FULL),
+        ExportCause::WriteFailed => l10n.text(keys::VIEWER_PDF_CAUSE_WRITE_FAILED),
+        ExportCause::Appeared => l10n.text(keys::VIEWER_PDF_CAUSE_APPEARED),
+        ExportCause::Unstarted => l10n.text(keys::VIEWER_PDF_CAUSE_UNSTARTED),
+        ExportCause::Interrupted => l10n.text(keys::VIEWER_PDF_CAUSE_INTERRUPTED),
+    }
+}
+
+#[cfg(test)]
+mod tests;

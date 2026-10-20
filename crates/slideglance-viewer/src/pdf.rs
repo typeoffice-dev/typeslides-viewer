@@ -8,8 +8,9 @@
 
 use std::fmt;
 
+use slideglance_model::deck::Deck;
 use slideglance_pdf::{PdfError, PdfOptions, PdfOutput, PdfPage, export};
-use slideglance_render::{RenderError, Rendered, render_slide};
+use slideglance_render::{RenderError, RenderOptions, Rendered, render_slide};
 
 use crate::{Viewer, shown_in_show};
 
@@ -24,6 +25,8 @@ pub enum PdfExportError {
     Render { slide: usize, error: RenderError },
     /// The PDF backend refused the pages.
     Pdf(PdfError),
+    /// The export was stopped before it ended.
+    Cancelled,
 }
 
 impl fmt::Display for PdfExportError {
@@ -33,11 +36,59 @@ impl fmt::Display for PdfExportError {
             PdfExportError::Fonts(e) => write!(f, "the deck's faces: {e}"),
             PdfExportError::Render { slide, error } => write!(f, "slide {}: {error}", slide + 1),
             PdfExportError::Pdf(e) => write!(f, "{e}"),
+            PdfExportError::Cancelled => write!(f, "the export was stopped"),
         }
     }
 }
 
 impl std::error::Error for PdfExportError {}
+
+/// The slides of `deck` an export takes: every slide the deck does not hide, and the hidden
+/// ones too when `hidden`, in deck order.
+pub(crate) fn exported_slides(deck: &Deck, hidden: bool) -> Vec<usize> {
+    (0..deck.slides.len())
+        .filter(|i| hidden || shown_in_show(deck, *i))
+        .collect()
+}
+
+/// The deck's `slides` drawn, one page each, and written as one PDF document. `step` is told
+/// how many slides are drawn after each one and answers whether to go on.
+///
+/// # Errors
+///
+/// [`PdfExportError::Render`] for a slide the renderer refuses, [`PdfExportError::Pdf`] when
+/// the pages cannot be written, [`PdfExportError::Cancelled`] when `step` stops the export.
+pub(crate) fn build_pdf(
+    deck: &Deck,
+    options: &RenderOptions<'_>,
+    slides: &[usize],
+    step: &mut dyn FnMut(usize) -> bool,
+) -> Result<PdfOutput, PdfExportError> {
+    let mut drawn: Vec<(usize, Rendered)> = Vec::with_capacity(slides.len());
+    for &i in slides {
+        let rendered = render_slide(deck, i, options)
+            .map_err(|error| PdfExportError::Render { slide: i, error })?;
+        drawn.push((i, rendered));
+        if !step(drawn.len()) {
+            return Err(PdfExportError::Cancelled);
+        }
+    }
+    let section = |i: usize| {
+        let key = &deck.slides[i].key;
+        deck.sections
+            .iter()
+            .find(|s| s.slides.contains(key))
+            .map(|s| s.name.as_str())
+    };
+    let pages: Vec<PdfPage<'_>> = drawn
+        .iter()
+        .map(|(i, r)| PdfPage {
+            section: section(*i),
+            ..PdfPage::new(&r.list, r.faces.as_slice())
+        })
+        .collect();
+    export(&pages, &PdfOptions::default()).map_err(PdfExportError::Pdf)
+}
 
 impl Viewer {
     /// The deck as a PDF document: every slide the deck does not hide, and the hidden ones
@@ -55,30 +106,8 @@ impl Viewer {
             Some(Err(e)) => return Err(PdfExportError::Fonts(e.clone())),
             None => return Err(PdfExportError::NotBuilt),
         };
-        let options = fonts.options();
-        let drawn: Vec<(usize, Rendered)> = (0..deck.slides.len())
-            .filter(|i| hidden || shown_in_show(deck, *i))
-            .map(|i| {
-                render_slide(deck, i, &options)
-                    .map(|r| (i, r))
-                    .map_err(|error| PdfExportError::Render { slide: i, error })
-            })
-            .collect::<Result<_, _>>()?;
-        let section = |i: usize| {
-            let key = &deck.slides[i].key;
-            deck.sections
-                .iter()
-                .find(|s| s.slides.contains(key))
-                .map(|s| s.name.as_str())
-        };
-        let pages: Vec<PdfPage<'_>> = drawn
-            .iter()
-            .map(|(i, r)| PdfPage {
-                section: section(*i),
-                ..PdfPage::new(&r.list, r.faces.as_slice())
-            })
-            .collect();
-        export(&pages, &PdfOptions::default()).map_err(PdfExportError::Pdf)
+        let slides = exported_slides(deck, hidden);
+        build_pdf(deck, &fonts.options(), &slides, &mut |_| true)
     }
 
     /// Exports the deck's shown slides for the app to save ([`Viewer::take_pdf`]).

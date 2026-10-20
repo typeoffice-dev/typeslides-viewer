@@ -4,12 +4,14 @@
 use std::fmt::Write as _;
 
 use egui::{
-    CentralPanel, Color32, Key, Panel, RichText, ScrollArea, Sense, StrokeKind, TextEdit, Ui, pos2,
-    vec2,
+    Align, CentralPanel, Color32, Key, Layout, Panel, RichText, ScrollArea, Sense, StrokeKind,
+    TextEdit, Ui, pos2, vec2,
 };
 use slideglance_canvas::Canvas;
 
 use slideglance_l10n::Args;
+#[cfg(target_arch = "wasm32")]
+use slideglance_l10n::ScreenText;
 
 use crate::keys::{
     VIEWER_EXPORT_PDF, VIEWER_FIND, VIEWER_FIND_COUNT, VIEWER_FIND_HIT, VIEWER_FIND_NONE,
@@ -120,9 +122,26 @@ impl Viewer {
     /// The bar and the status line the normal view and the sorter share.
     pub(crate) fn top_bar(&mut self, ui: &mut Ui) {
         Panel::top("slideglance-viewer-bar").show(ui, |ui| self.bar(ui));
-        if let Some(text) = self.status() {
-            Panel::bottom("slideglance-viewer-status")
-                .show(ui, |ui| ui.label(RichText::from(text).small()));
+        #[cfg(not(target_arch = "wasm32"))]
+        self.export_bar(ui);
+        #[cfg(not(target_arch = "wasm32"))]
+        let progress = self.export_progress();
+        #[cfg(target_arch = "wasm32")]
+        let progress: Option<ScreenText> = None;
+        let status = self.status();
+        if status.is_some() || progress.is_some() {
+            Panel::bottom("slideglance-viewer-status").show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    if let Some(text) = status {
+                        ui.label(RichText::from(text).small());
+                    }
+                    if let Some(text) = progress {
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            ui.label(RichText::from(text).small());
+                        });
+                    }
+                });
+            });
         }
     }
 
@@ -193,13 +212,20 @@ impl Viewer {
                     self.set_view(view);
                 }
             }
+            #[cfg(not(target_arch = "wasm32"))]
+            let exportable = self.pdf_export_available();
+            #[cfg(target_arch = "wasm32")]
+            let exportable = count > 0;
             if ui
                 .add_enabled(
-                    count > 0,
+                    exportable,
                     egui::Button::new(self.l10n.text(VIEWER_EXPORT_PDF)),
                 )
                 .clicked()
             {
+                #[cfg(not(target_arch = "wasm32"))]
+                self.begin_pdf_export();
+                #[cfg(target_arch = "wasm32")]
                 self.request_pdf();
             }
             if self.view == View::Normal {

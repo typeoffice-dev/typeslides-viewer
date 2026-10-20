@@ -19,6 +19,21 @@
 //! UI language each frame ([`Viewer::set_language`]); status messages are kept as keys with
 //! their values ([`Message`]), so a language switch reaches them too.
 
+// The export thread takes a copy of the deck, and the deck model nests deep enough that the
+// compiler checks the copy is `Send` past its default depth.
+#![recursion_limit = "256"]
+
+// The tests inside the crate share their helpers with the tests beside it, which name the
+// crate from outside.
+#[cfg(all(test, not(target_arch = "wasm32")))]
+extern crate self as slideglance_viewer;
+
+#[cfg(not(target_arch = "wasm32"))]
+mod export;
+#[cfg(not(target_arch = "wasm32"))]
+mod export_ui;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod jobs;
 mod normal;
 mod pdf;
 mod show;
@@ -47,6 +62,8 @@ use slideglance_render::UiLanguage;
 use slideglance_session::DRAIN_INTERVAL;
 use slideglance_session::Session;
 
+#[cfg(not(target_arch = "wasm32"))]
+pub use export::{ExportCause, ExportDefaults, ExportHost, ExportStage, PdfSnapshot, SlideFault};
 pub use l10n::{RESOURCES, keys};
 pub use pdf::PdfExportError;
 pub use show::clock;
@@ -212,6 +229,9 @@ pub struct Viewer {
     /// The sorter's columns in its last frame, which its up and down keys step by.
     sorter_columns: usize,
     pdf: Option<Result<slideglance_pdf::PdfOutput, PdfExportError>>,
+    /// The PDF export a desktop window runs: its dialog, its thread and its bar.
+    #[cfg(not(target_arch = "wasm32"))]
+    export: export::Export,
     /// Why the deck could not be opened, watched or drawn.
     message: Option<Message>,
     /// What the app reports of something done: where an export went.
@@ -238,6 +258,8 @@ impl Default for Viewer {
             show: None,
             sorter_columns: 1,
             pdf: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            export: export::Export::default(),
             message: None,
             notice: None,
             l10n: Localizer::new(FALLBACK, &resources()),
@@ -268,6 +290,8 @@ impl Viewer {
         self.message = None;
         self.notice = None;
         self.canvas = CanvasState::default();
+        #[cfg(not(target_arch = "wasm32"))]
+        self.reset_export();
         self.rebuilt();
     }
 
@@ -466,11 +490,15 @@ impl Viewer {
     /// Draws the viewer in `ui`, in its view. The window takes the whole screen while a
     /// slide show runs and gives it back when the show ends, however it ended.
     pub fn show(&mut self, ui: &mut Ui) {
+        #[cfg(not(target_arch = "wasm32"))]
+        self.poll_export(ui.ctx());
         match self.view {
             View::Normal => self.normal(ui),
             View::Sorter => self.sorter(ui),
             View::Reading | View::Show | View::Presenter => self.show_view(ui),
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        self.export_dialogs(ui.ctx());
         let full = self.view == View::Show;
         if full != self.fullscreen {
             self.fullscreen = full;

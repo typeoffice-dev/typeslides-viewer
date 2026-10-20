@@ -1,16 +1,17 @@
 //! `slideglance-viewer <deck folder>`: the viewer in a desktop window. It shows the deck and
 //! follows what its writer changes on disk without taking the write lock, so whoever writes
 //! the deck keeps writing it. The app font set is the directory `$SLIDEGLANCE_FONTS` names;
-//! without one the slides are drawn with no words. 「Export PDF」 writes `<deck folder>.pdf`
-//! beside the deck folder, outside what the watch follows. The UI language is the first of
-//! the system's languages the viewer supports.
+//! without one the slides are drawn with no words. 「Export PDF」 opens the viewer's dialog,
+//! which starts at the deck folder's name and the folder beside it; the save dialog, showing
+//! the file in the Finder and opening it are the system's, through the `export` module. The UI
+//! language is the first of the system's languages the viewer supports.
 
 #[cfg(target_arch = "wasm32")]
 fn main() {}
 
 #[cfg(not(target_arch = "wasm32"))]
 fn main() -> eframe::Result {
-    let (viewer, pdf) = desktop::viewer(
+    let viewer = desktop::viewer(
         std::env::args_os().nth(1),
         std::env::var_os("SLIDEGLANCE_FONTS"),
     );
@@ -26,30 +27,31 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "slideglance-viewer",
         options,
-        Box::new(|_creation| Ok(Box::new(desktop::Window { viewer, pdf }))),
+        Box::new(|_creation| Ok(Box::new(desktop::Window { viewer }))),
     )
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+mod export;
 
 #[cfg(not(target_arch = "wasm32"))]
 mod desktop {
     use std::ffi::OsString;
     use std::path::PathBuf;
+    use std::sync::Arc;
 
     use eframe::egui;
     use slideglance_font::{AppFonts, DirectorySource};
     use slideglance_l10n::{Args, Message, choose};
     use slideglance_session::Session;
-    use slideglance_viewer::keys::{
-        VIEWER_OPEN_FAILED, VIEWER_PDF_FAILED, VIEWER_PDF_NO_FOLDER, VIEWER_PDF_SAVED,
-        VIEWER_PDF_SAVED_PARTLY, VIEWER_PDF_WRITE_FAILED, VIEWER_USAGE,
-    };
+    use slideglance_viewer::keys::{VIEWER_OPEN_FAILED, VIEWER_USAGE};
     use slideglance_viewer::{Viewer, readable_fonts};
 
-    /// The window: the viewer, drained of the writer's changes before each frame, and where
-    /// its PDF export is written.
+    use crate::export::Host;
+
+    /// The window: the viewer, drained of the writer's changes before each frame.
     pub struct Window {
         pub viewer: Viewer,
-        pub pdf: Option<PathBuf>,
     }
 
     impl eframe::App for Window {
@@ -59,32 +61,13 @@ mod desktop {
 
         fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
             self.viewer.show(ui);
-            let Some(exported) = self.viewer.take_pdf() else {
-                return;
-            };
-            let notice = match (exported, &self.pdf) {
-                (Ok(out), Some(path)) => {
-                    let args = Args::new().text("path", path.display());
-                    match std::fs::write(path, &out.pdf) {
-                        Ok(()) if out.undrawn.is_empty() => Message::new(VIEWER_PDF_SAVED, args),
-                        Ok(()) => Message::new(
-                            VIEWER_PDF_SAVED_PARTLY,
-                            args.number("kinds", out.undrawn.len() as f64),
-                        ),
-                        Err(e) => Message::new(VIEWER_PDF_WRITE_FAILED, args.text("error", e)),
-                    }
-                }
-                (Ok(_), None) => Message::from(VIEWER_PDF_NO_FOLDER),
-                (Err(e), _) => Message::new(VIEWER_PDF_FAILED, Args::new().text("error", e)),
-            };
-            self.viewer.notify(notice);
         }
     }
 
     /// The viewer over the deck folder `deck`, its words in the app font set under `fonts`,
-    /// and the file its PDF export is written to; what could not be opened is shown in its
-    /// status line.
-    pub fn viewer(deck: Option<OsString>, fonts: Option<OsString>) -> (Viewer, Option<PathBuf>) {
+    /// and its PDF export started from the deck folder; what could not be opened is shown in
+    /// its status line.
+    pub fn viewer(deck: Option<OsString>, fonts: Option<OsString>) -> Viewer {
         let mut viewer = Viewer::default();
         let system = sys_locale::get_locales().collect::<Vec<_>>();
         viewer.set_language(choose(system.iter().map(String::as_str)));
@@ -96,13 +79,9 @@ mod desktop {
         };
         let Some(root) = deck.map(PathBuf::from) else {
             viewer.fail(VIEWER_USAGE);
-            return (viewer, None);
+            return viewer;
         };
-        let pdf = root.file_name().map(|name| {
-            let mut file = name.to_os_string();
-            file.push(".pdf");
-            root.with_file_name(file)
-        });
+        viewer.set_export_host(Arc::new(Host::new(root.clone())));
         match Session::view(&root, fonts) {
             Ok(session) => viewer.open(session),
             Err(e) => viewer.fail(Message::new(
@@ -113,6 +92,6 @@ mod desktop {
         if let Some(message) = unread {
             viewer.fail(message);
         }
-        (viewer, pdf)
+        viewer
     }
 }

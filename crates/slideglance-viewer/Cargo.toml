@@ -28,3 +28,5 @@ slideglance-l10n-build.workspace = true
 [dev-dependencies]
 slideglance-doc.workspace = true
 zip.workspace = true
+egui_kittest = { workspace = true, features = ["wgpu"] }
+image = { version = "0.25.10", default-features = false, features = ["png"] }
