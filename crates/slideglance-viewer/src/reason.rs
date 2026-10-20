@@ -1,0 +1,147 @@
+//! Why something failed, as a sentence in the UI language. Every error the viewer reports
+//! reaches the screen through one of these: the kind of failure picks a message of
+//! `errors.ftl`, and nothing of the error's own text (a path, a source position, a code name)
+//! is shown. A message that reports a failure holds the sentence as its `$reason`
+//! ([`Args::message`]), so a language switch reaches it.
+//!
+//! The matches below name every variant of the builder's error types, so a kind added there
+//! fails to compile here until it has a sentence.
+
+use std::io::{Error, ErrorKind};
+
+use slideglance_canvas::CanvasError;
+use slideglance_doc::{Diagnostic, DocError, Severity};
+use slideglance_l10n::{Args, Message};
+use slideglance_pptx::{DisassembleError, Limit, LimitExceeded, PptxError};
+use slideglance_render::RenderError;
+use slideglance_session::SessionError;
+
+use crate::keys;
+
+const MIB: f64 = 1_048_576.0;
+
+/// A size in bytes as the megabytes the screen states, to one decimal.
+fn megabytes(bytes: u64) -> f64 {
+    (bytes as f64 / MIB * 10.0).round() / 10.0
+}
+
+/// Why the presentation could not be built.
+#[must_use]
+pub fn doc_error(error: &DocError) -> Message {
+    match error {
+        DocError::Author(diagnostics) | DocError::Model(diagnostics) => {
+            source_problems(diagnostics)
+        }
+        DocError::Script(_) => source_problems(&error.diagnostics()),
+        DocError::Assemble(_) => Message::from(keys::VIEWER_REASON_STRUCTURE),
+        DocError::Write(e) | DocError::Read(e) => pptx_error(e),
+        DocError::Disassemble(e) => disassemble_error(e),
+        DocError::Layout(_) => Message::from(keys::VIEWER_REASON_LAYOUT),
+        DocError::Clip(_) => Message::from(keys::VIEWER_REASON_UNKNOWN),
+    }
+}
+
+/// The source's problems: the errors among `diagnostics`, or all of them when none is an
+/// error; a script that failed without any is a failure of the script itself.
+fn source_problems(diagnostics: &[Diagnostic]) -> Message {
+    let errors = diagnostics
+        .iter()
+        .filter(|d| d.severity == Severity::Error)
+        .count();
+    let count = match (diagnostics.len(), errors) {
+        (0, _) => return Message::from(keys::VIEWER_REASON_SCRIPT),
+        (all, 0) => all,
+        (_, errors) => errors,
+    };
+    Message::new(
+        keys::VIEWER_REASON_SOURCE,
+        Args::new().number("count", count as f64),
+    )
+}
+
+fn disassemble_error(error: &DisassembleError) -> Message {
+    match error {
+        DisassembleError::NoPresentation => Message::from(keys::VIEWER_REASON_NO_PRESENTATION),
+        DisassembleError::MissingPart(_) | DisassembleError::Relationships { .. } => {
+            Message::from(keys::VIEWER_REASON_NOT_PACKAGE)
+        }
+    }
+}
+
+/// Why a PPTX package could not be read.
+#[must_use]
+pub fn pptx_error(error: &PptxError) -> Message {
+    match error {
+        PptxError::Zip(_) => Message::from(keys::VIEWER_REASON_NOT_PACKAGE),
+        PptxError::Io(_) => Message::from(keys::VIEWER_REASON_READ_FAILED),
+        PptxError::Encrypted => Message::from(keys::VIEWER_REASON_ENCRYPTED),
+        PptxError::Limit(limit) => limit_exceeded(limit),
+    }
+}
+
+fn limit_exceeded(exceeded: &LimitExceeded) -> Message {
+    let size = Args::new().number("size", megabytes(exceeded.bound));
+    match exceeded.limit {
+        Limit::InputBytes => Message::new(keys::VIEWER_REASON_TOO_LARGE, size),
+        Limit::LoadedPartBytes => Message::new(keys::VIEWER_REASON_PART_TOO_LARGE, size),
+        Limit::PartBytes | Limit::TotalBytes => {
+            Message::new(keys::VIEWER_REASON_TOO_MUCH_CONTENT, size)
+        }
+        Limit::XmlPartBytes | Limit::TotalXmlBytes => {
+            Message::new(keys::VIEWER_REASON_TOO_MUCH_STRUCTURE, size)
+        }
+        Limit::EndRecords | Limit::Entries | Limit::Relationships | Limit::DirectoryBytes => {
+            Message::from(keys::VIEWER_REASON_TOO_MANY_PARTS)
+        }
+    }
+}
+
+/// Why a presentation folder could not be opened or watched.
+#[must_use]
+pub fn session_error(error: &SessionError) -> Message {
+    match error {
+        #[cfg(not(target_arch = "wasm32"))]
+        SessionError::Locked { .. } => Message::from(keys::VIEWER_REASON_LOCKED),
+        #[cfg(not(target_arch = "wasm32"))]
+        SessionError::Io { .. } => Message::from(keys::VIEWER_REASON_FOLDER_UNREADABLE),
+        #[cfg(not(target_arch = "wasm32"))]
+        SessionError::Watch(_) => Message::from(keys::VIEWER_REASON_FOLDER_WATCH),
+        SessionError::Asset(_) => Message::from(keys::VIEWER_REASON_ASSET),
+        SessionError::Patch(_)
+        | SessionError::BadPath(_)
+        | SessionError::Viewing
+        | SessionError::Part(_) => Message::from(keys::VIEWER_REASON_UNKNOWN),
+    }
+}
+
+/// Why a slide could not be drawn.
+#[must_use]
+pub fn canvas_error(error: &CanvasError) -> Message {
+    match error {
+        CanvasError::Render(e) => render_error(e),
+        CanvasError::NoSlide(_) | CanvasError::MissingFace(_) | CanvasError::Raster(_) => {
+            Message::from(keys::VIEWER_REASON_SLIDE)
+        }
+    }
+}
+
+/// Why the renderer refused a slide.
+#[must_use]
+pub fn render_error(error: &RenderError) -> Message {
+    match error {
+        RenderError::NotImplemented(_) => Message::from(keys::VIEWER_REASON_SLIDE_UNSUPPORTED),
+        RenderError::Resolve(_)
+        | RenderError::Color(_)
+        | RenderError::Draw(_)
+        | RenderError::Text(_) => Message::from(keys::VIEWER_REASON_SLIDE),
+    }
+}
+
+/// Why a file could not be written.
+#[must_use]
+pub fn write_error(error: &Error) -> Message {
+    match error.kind() {
+        ErrorKind::PermissionDenied => Message::from(keys::VIEWER_REASON_WRITE_DENIED),
+        _ => Message::from(keys::VIEWER_REASON_WRITE),
+    }
+}

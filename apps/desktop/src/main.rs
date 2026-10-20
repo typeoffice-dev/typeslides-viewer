@@ -1,7 +1,7 @@
 //! `slideglance-viewer <deck folder>`: the viewer in a desktop window. It shows the deck and
 //! follows what its writer changes on disk without taking the write lock, so whoever writes
 //! the deck keeps writing it. The app font set is the directory `$SLIDEGLANCE_FONTS` names;
-//! without one the slides are drawn with no words. 「Export PDF」 writes `<deck folder>.pdf`
+//! without one the slides are drawn with no words. The PDF export writes `<deck folder>.pdf`
 //! beside the deck folder, outside what the watch follows. The UI language is the first of
 //! the system's languages the viewer supports.
 
@@ -33,17 +33,17 @@ fn main() -> eframe::Result {
 #[cfg(not(target_arch = "wasm32"))]
 mod desktop {
     use std::ffi::OsString;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf, absolute};
 
     use eframe::egui;
     use slideglance_font::{AppFonts, DirectorySource};
     use slideglance_l10n::{Args, Message, choose};
     use slideglance_session::Session;
     use slideglance_viewer::keys::{
-        VIEWER_OPEN_FAILED, VIEWER_PDF_FAILED, VIEWER_PDF_NO_FOLDER, VIEWER_PDF_SAVED,
-        VIEWER_PDF_SAVED_PARTLY, VIEWER_PDF_WRITE_FAILED, VIEWER_USAGE,
+        VIEWER_OPEN_FAILED_FOLDER, VIEWER_PDF_NO_FOLDER, VIEWER_PDF_SAVED, VIEWER_PDF_SAVED_PARTLY,
+        VIEWER_PDF_WRITE_FAILED, VIEWER_USAGE,
     };
-    use slideglance_viewer::{Viewer, readable_fonts};
+    use slideglance_viewer::{Viewer, readable_fonts, reason};
 
     /// The window: the viewer, drained of the writer's changes before each frame, and where
     /// its PDF export is written.
@@ -64,21 +64,37 @@ mod desktop {
             };
             let notice = match (exported, &self.pdf) {
                 (Ok(out), Some(path)) => {
-                    let args = Args::new().text("path", path.display());
+                    let file = name_of(path);
+                    let folder = path.parent().map(name_of).unwrap_or_default();
+                    let args = Args::new().text("file", &file).text("folder", folder);
                     match std::fs::write(path, &out.pdf) {
                         Ok(()) if out.undrawn.is_empty() => Message::new(VIEWER_PDF_SAVED, args),
                         Ok(()) => Message::new(
                             VIEWER_PDF_SAVED_PARTLY,
                             args.number("kinds", out.undrawn.len() as f64),
                         ),
-                        Err(e) => Message::new(VIEWER_PDF_WRITE_FAILED, args.text("error", e)),
+                        Err(e) => Message::new(
+                            VIEWER_PDF_WRITE_FAILED,
+                            Args::new()
+                                .text("file", file)
+                                .message("reason", reason::write_error(&e)),
+                        ),
                     }
                 }
                 (Ok(_), None) => Message::from(VIEWER_PDF_NO_FOLDER),
-                (Err(e), _) => Message::new(VIEWER_PDF_FAILED, Args::new().text("error", e)),
+                (Err(e), _) => e.message(),
             };
             self.viewer.notify(notice);
         }
+    }
+
+    /// The last component of `path`, the name a message calls a file or a folder by.
+    fn name_of(path: &Path) -> String {
+        absolute(path)
+            .unwrap_or_else(|_| path.to_path_buf())
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default()
     }
 
     /// The viewer over the deck folder `deck`, its words in the app font set under `fonts`,
@@ -106,8 +122,10 @@ mod desktop {
         match Session::view(&root, fonts) {
             Ok(session) => viewer.open(session),
             Err(e) => viewer.fail(Message::new(
-                VIEWER_OPEN_FAILED,
-                Args::new().text("path", root.display()).text("error", e),
+                VIEWER_OPEN_FAILED_FOLDER,
+                Args::new()
+                    .text("name", name_of(&root))
+                    .message("reason", reason::session_error(&e)),
             )),
         }
         if let Some(message) = unread {

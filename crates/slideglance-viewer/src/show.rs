@@ -11,7 +11,7 @@ use std::time::Duration;
 use egui::{
     Align, CentralPanel, Color32, Frame, Key, Layout, Panel, RichText, ScrollArea, Ui, vec2,
 };
-use slideglance_canvas::{Canvas, Zoom};
+use slideglance_canvas::{Canvas, CanvasError, Zoom};
 use slideglance_render::notes_text;
 
 use slideglance_l10n::{Args, Message};
@@ -20,7 +20,7 @@ use crate::keys::{
     VIEWER_READING_EXIT, VIEWER_SHOW_AT_END, VIEWER_SHOW_END, VIEWER_SHOW_ENDED, VIEWER_SHOW_NEXT,
     VIEWER_SHOW_NOTES, VIEWER_SLIDE_FAILED, VIEWER_SLIDE_POSITION,
 };
-use crate::{View, Viewer, shown_in_show};
+use crate::{View, Viewer, reason, shown_in_show};
 
 /// The share of the presenter view's width its right column takes: the next slide and the
 /// notes.
@@ -368,12 +368,12 @@ impl Viewer {
 }
 
 /// What the status line says when the slide `index` could not be drawn.
-pub(crate) fn slide_failed(index: usize, error: &impl std::fmt::Display) -> Message {
+pub(crate) fn slide_failed(index: usize, error: &CanvasError) -> Message {
     Message::new(
         VIEWER_SLIDE_FAILED,
         Args::new()
             .number("number", index as f64 + 1.0)
-            .text("error", error),
+            .message("reason", reason::canvas_error(error)),
     )
 }
 

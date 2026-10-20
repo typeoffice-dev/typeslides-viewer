@@ -45,7 +45,6 @@ mod web {
     use slideglance_viewer::keys::{
         VIEWER_FETCHING_FACES, VIEWER_FETCHING_FONTS, VIEWER_FONTS_UNFETCHED, VIEWER_FONTS_UNREAD,
         VIEWER_OPEN_FAILED, VIEWER_OPEN_FOLDER, VIEWER_PDF_DOWNLOAD_FAILED, VIEWER_PDF_DOWNLOADED,
-        VIEWER_PDF_FAILED,
     };
     use slideglance_viewer::{Viewer, readable_fonts};
     use wasm_bindgen::JsCast as _;
@@ -149,12 +148,12 @@ mod web {
                         Ok(()) => {
                             Message::new(VIEWER_PDF_DOWNLOADED, Args::new().text("file", PDF_NAME))
                         }
-                        Err(e) => Message::new(
-                            VIEWER_PDF_DOWNLOAD_FAILED,
-                            Args::new().text("error", format!("{e:?}")),
-                        ),
+                        Err(e) => {
+                            web_sys::console::error_1(&e);
+                            Message::from(VIEWER_PDF_DOWNLOAD_FAILED)
+                        }
                     },
-                    Err(e) => Message::new(VIEWER_PDF_FAILED, Args::new().text("error", e)),
+                    Err(e) => e.message(),
                 };
                 self.viewer.notify(notice);
             }
@@ -316,9 +315,10 @@ mod web {
             .collect()
     }
 
-    /// Why the app font set could not be read.
-    fn unread(error: impl std::fmt::Display) -> Message {
-        Message::new(VIEWER_FONTS_UNREAD, Args::new().text("error", error))
+    /// The message that the app font set could not be read; the cause goes to the console.
+    fn unread(cause: &impl std::fmt::Debug) -> Message {
+        web_sys::console::error_1(&format!("{cause:?}").into());
+        Message::from(VIEWER_FONTS_UNREAD)
     }
 
     /// Reads the files of a folder picked into a deck, by their paths below it.
@@ -339,12 +339,8 @@ mod web {
                     deck.insert(path, b);
                 }
                 Err(e) => {
-                    inbox.borrow_mut().failure = Some(Message::new(
-                        VIEWER_OPEN_FAILED,
-                        Args::new()
-                            .text("path", &path)
-                            .text("error", format!("{e:?}")),
-                    ));
+                    web_sys::console::error_1(&format!("{path}: {e:?}").into());
+                    inbox.borrow_mut().failure = Some(Message::from(VIEWER_OPEN_FAILED));
                     return;
                 }
             }
@@ -400,9 +396,9 @@ mod web {
                     inbox.borrow_mut().requested.insert(file);
                     readable_fonts(AppFonts::new(source))
                 }
-                Err(e) => Err(unread(format!("{e:?}"))),
+                Err(e) => Err(unread(&e)),
             },
-            Err(why) => Err(unread(why)),
+            Err(why) => Err(unread(&why)),
         };
         let mut inbox = inbox.borrow_mut();
         match read {

@@ -9,11 +9,12 @@ use egui::{
 };
 use slideglance_canvas::Canvas;
 
-use slideglance_l10n::Args;
+use slideglance_l10n::{Args, Key as TextKey};
 
 use crate::keys::{
     VIEWER_EXPORT_PDF, VIEWER_FIND, VIEWER_FIND_COUNT, VIEWER_FIND_HIT, VIEWER_FIND_NONE,
-    VIEWER_NO_DECK, VIEWER_NO_SLIDES, VIEWER_NOT_BUILT, VIEWER_SLIDE_POSITION, VIEWER_VIEW_NORMAL,
+    VIEWER_SLIDE_POSITION, VIEWER_SLIDES_EMPTY_TITLE, VIEWER_SLIDES_EMPTY_TITLE__HINT,
+    VIEWER_SLIDES_NO_DECK_TITLE, VIEWER_SLIDES_NOT_BUILT_TITLE, VIEWER_VIEW_NORMAL,
     VIEWER_VIEW_PRESENTER, VIEWER_VIEW_READING, VIEWER_VIEW_SHOW, VIEWER_VIEW_SORTER,
 };
 use crate::show::slide_failed;
@@ -151,7 +152,7 @@ impl Viewer {
     }
 
     fn bar(&mut self, ui: &mut Ui) {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             let count = self.slide_count();
             if ui.button("<").clicked() {
                 self.go_to(self.slide.saturating_sub(1));
@@ -312,21 +313,38 @@ impl Viewer {
         }
     }
 
+    /// What stands where the slide would: a title and, when there is one, the sentence under it.
+    pub(crate) fn empty_state(&self, ui: &mut Ui, title: TextKey, hint: Option<TextKey>) {
+        ui.vertical_centered(|ui| {
+            ui.add_space(ui.available_height() * 0.4);
+            ui.label(RichText::from(self.l10n.text(title)).heading());
+            if let Some(hint) = hint {
+                ui.label(RichText::from(self.l10n.text(hint)).weak());
+            }
+        });
+    }
+
     fn slide_view(&mut self, ui: &mut Ui) {
         let (Some(session), Some(Ok(fonts))) = (&self.session, &self.fonts) else {
-            ui.centered_and_justified(|ui| {
-                ui.label(self.l10n.text(match &self.session {
-                    None => VIEWER_NO_DECK,
-                    Some(_) => VIEWER_NOT_BUILT,
-                }));
-            });
+            self.empty_state(
+                ui,
+                match &self.session {
+                    None => VIEWER_SLIDES_NO_DECK_TITLE,
+                    Some(_) => VIEWER_SLIDES_NOT_BUILT_TITLE,
+                },
+                None,
+            );
             return;
         };
         let Some(built) = session.built() else {
             return;
         };
         if built.deck.slides.is_empty() {
-            ui.centered_and_justified(|ui| ui.label(self.l10n.text(VIEWER_NO_SLIDES)));
+            self.empty_state(
+                ui,
+                VIEWER_SLIDES_EMPTY_TITLE,
+                Some(VIEWER_SLIDES_EMPTY_TITLE__HINT),
+            );
             return;
         }
         let options = fonts.options();

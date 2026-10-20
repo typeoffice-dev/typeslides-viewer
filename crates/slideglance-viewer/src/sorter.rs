@@ -2,11 +2,13 @@
 //! picks a slide, a double press or Enter opens it in the normal view, and the arrow keys
 //! step across the grid. Only the rows on screen are drawn, through the canvas's pictures.
 
-use egui::{CentralPanel, Color32, Key, RichText, ScrollArea, Sense, StrokeKind, Ui, pos2, vec2};
+use egui::{CentralPanel, Color32, Key, ScrollArea, Sense, StrokeKind, Ui, pos2, vec2};
 
 use slideglance_l10n::Args;
 
-use crate::keys::{VIEWER_NO_SLIDES, VIEWER_SLIDE_HIDDEN};
+use crate::keys::{
+    VIEWER_SLIDE_HIDDEN, VIEWER_SLIDES_EMPTY_TITLE, VIEWER_SLIDES_EMPTY_TITLE__HINT,
+};
 use crate::normal::HIDDEN_VEIL;
 use crate::{View, Viewer, shown_in_show};
 
@@ -132,7 +134,11 @@ impl Viewer {
             }
         });
         if n == 0 {
-            ui.label(RichText::from(self.l10n.text(VIEWER_NO_SLIDES)).weak());
+            self.empty_state(
+                ui,
+                VIEWER_SLIDES_EMPTY_TITLE,
+                Some(VIEWER_SLIDES_EMPTY_TITLE__HINT),
+            );
         }
         if let Some(index) = opened {
             self.go_to(index);

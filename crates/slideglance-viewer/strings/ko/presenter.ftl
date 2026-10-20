@@ -1,0 +1,10 @@
+# The presenter view.
+
+viewer-presenter-paused = 일시 중지됨
+viewer-presenter-elapsed-name = 경과 시간
+viewer-presenter-clock-name = 지금 시각
+viewer-presenter-current-name = 지금 슬라이드
+viewer-presenter-end-label = 슬라이드 쇼 끝
+viewer-presenter-progress-name = 슬라이드 진행
+viewer-presenter-strip-name = 슬라이드 띠
+viewer-presenter-ink-color = 잉크 색
