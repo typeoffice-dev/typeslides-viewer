@@ -17,7 +17,6 @@ path = "src/main.rs"
 
 [dependencies]
 slideglance-viewer.workspace = true
-slideglance-session.workspace = true
 slideglance-font.workspace = true
 eframe.workspace = true
 slideglance-l10n.workspace = true
@@ -25,3 +24,4 @@ slideglance-look.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 sys-locale.workspace = true
+rfd.workspace = true

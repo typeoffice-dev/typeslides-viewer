@@ -15,6 +15,11 @@
 //! the writer is shown while nothing else moves. The slides a build redrew are dropped from
 //! the canvas and drawn again from the new build, in whichever view shows them.
 //!
+//! On the desktop the viewer opens a presentation folder or a PPTX file itself
+//! ([`Viewer::open_path`]): chosen in the open dialog the app shows when asked
+//! ([`Viewer::take_open_request`]), dropped on the window, or picked from the recent list
+//! ([`recent`]), which it keeps in the app data folder the editor shares.
+//!
 //! Every text the viewer shows is a key of its `strings/<language>/*.ftl`, one file for each
 //! screen or area, written in the UI language each frame ([`Viewer::set_language`]); status
 //! messages are kept as keys with their values ([`Message`]), so a language switch reaches
@@ -23,10 +28,15 @@
 //! (no 「덱」, no other vendor's product name, no path, source position or code name) are
 //! tested over every resource file and every message.
 
+pub mod app_data;
+mod bar;
 pub mod components;
 mod normal;
+#[cfg(not(target_arch = "wasm32"))]
+mod opening;
 mod pdf;
 pub mod reason;
+pub mod recent;
 mod show;
 mod sorter;
 
@@ -56,7 +66,10 @@ use slideglance_render::UiLanguage;
 use slideglance_session::DRAIN_INTERVAL;
 use slideglance_session::Session;
 
+pub use bar::BarCommand;
 pub use l10n::{RESOURCES, keys};
+#[cfg(not(target_arch = "wasm32"))]
+pub use opening::{OpenAgain, OpenRefusal, RecentRow};
 pub use pdf::PdfExportError;
 pub use show::clock;
 pub use sorter::SORTER_WIDTH;
@@ -206,8 +219,10 @@ pub struct Hit {
 /// find and a show in progress.
 ///
 /// Bound: the canvas's ([`slideglance_canvas::SlideCache`]), the session's, the hits of one
-/// search (released when the deck changes or another search runs) and one PDF export until
-/// the app takes it ([`Viewer::take_pdf`]).
+/// search (released when the deck changes or another search runs), one PDF export until
+/// the app takes it ([`Viewer::take_pdf`]) and, on the desktop, the recent list
+/// ([`recent::RECENT_MAX`] entries) with the rows the start page shows and the last refusal
+/// to open; one notice per app data document ([`app_data`]).
 pub struct Viewer {
     session: Option<Session>,
     fonts: Option<Result<DeckFonts, LayoutFailure>>,
@@ -233,8 +248,17 @@ pub struct Viewer {
     look: Look,
     /// Whether the viewer asked for the whole screen.
     fullscreen: bool,
+    /// Where the documents the apps keep are read and written.
+    app_data: Option<app_data::AppData>,
+    /// What the window tells of the app data.
+    data_notices: app_data::DataNotices,
+    /// The one message bar host of the window.
+    bars: bar::Bars,
     #[cfg(not(target_arch = "wasm32"))]
     drained: Option<Instant>,
+    /// What is open, the recent list and how opening the last chosen path went.
+    #[cfg(not(target_arch = "wasm32"))]
+    opening: opening::Opening,
 }
 
 impl Default for Viewer {
@@ -257,8 +281,13 @@ impl Default for Viewer {
             l10n: Localizer::new(FALLBACK, &resources()),
             look: Look::new(),
             fullscreen: false,
+            app_data: None,
+            data_notices: app_data::DataNotices::default(),
+            bars: bar::Bars::default(),
             #[cfg(not(target_arch = "wasm32"))]
             drained: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            opening: opening::Opening::new(),
         }
     }
 }
@@ -425,8 +454,9 @@ impl Viewer {
         self.mark_hits();
     }
 
-    /// Takes what the writer changed: drains the watch when [`DRAIN_INTERVAL`] has passed
-    /// since the last drain, and asks `ctx` for a frame when the next one is due.
+    /// Opens what was dropped on the window ([`Viewer::open_path`]) and takes what the writer
+    /// changed: drains the watch when [`DRAIN_INTERVAL`] has passed since the last drain, and
+    /// asks `ctx` for a frame when the next one is due.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn logic(&mut self, ctx: &Context) {
         self.logic_at(ctx, Instant::now());
@@ -435,6 +465,7 @@ impl Viewer {
     /// [`Viewer::logic`] at the time `now`.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn logic_at(&mut self, ctx: &Context, now: Instant) {
+        self.take_dropped(ctx);
         let Some(session) = &mut self.session else {
             return;
         };

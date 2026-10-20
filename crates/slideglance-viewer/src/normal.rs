@@ -129,13 +129,22 @@ impl Viewer {
         self.normal_keys(ui);
         let mut layout = WindowLayout::new(ui, "normal");
         self.top_bar(&mut layout);
+        // With nothing open the window body is the start page (「뷰어 · 프레젠테이션 없음」).
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.session.is_none() {
+            layout.body(Surface::Panel, |ui| self.start_page(ui));
+            return;
+        }
         layout.pane(
             Edge::Left,
             THUMBNAIL_WIDTH + NUMBER_COLUMN + LIST_MARGIN,
             Surface::Panel,
             |ui| self.slide_list(ui),
         );
-        layout.body(Surface::Workspace, |ui| self.slide_view(ui));
+        layout.body(Surface::Workspace, |ui| {
+            self.slide_view(ui);
+            self.show_bar(ui);
+        });
     }
 
     /// The toolbar and the status bar the normal view and the sorter share.
@@ -182,7 +191,7 @@ impl Viewer {
         let view = |icon, key, view: View| {
             ToolbarItem::Button(
                 ToolbarCommand::new(icon, l10n.text(key), BarAction::View(view))
-                    .on(self.view == view)
+                    .on(self.view == view && self.session.is_some())
                     .enabled(count > 0),
             )
         };
@@ -255,6 +264,13 @@ impl Viewer {
 
     /// The status bar's left group: the slide's position and what the status line says.
     fn status_left(&self, ui: &mut Ui) {
+        // The start page's status bar holds no slide position and no zoom.
+        if self.session.is_none() {
+            if let Some(text) = self.status() {
+                ui.add(StatusSegment::new(&self.look, text));
+            }
+            return;
+        }
         let count = self.slide_count();
         let shown = match count {
             0 => 0.0,
@@ -274,7 +290,7 @@ impl Viewer {
 
     /// The status bar's right group: in the normal view, the zooms offered; the one pressed.
     fn status_right(&self, ui: &mut Ui) -> Option<Zoom> {
-        if self.view != View::Normal {
+        if self.view != View::Normal || self.session.is_none() {
             return None;
         }
         let mut pressed = None;

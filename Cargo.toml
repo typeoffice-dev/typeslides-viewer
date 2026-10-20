@@ -67,6 +67,10 @@ icu_calendar = "2.3.0"
 fixed_decimal = { version = "0.7.2", features = ["ryu"] }
 sys-locale = "0.3.2"
 intl-memoizer = "0.5.3"
+rfd = "0.17.2"
+dirs = "7.0.0"
+jiff = "0.2.38"
+serde = { version = "1.0.229", features = ["derive"] }
 
 [profile.release]
 debug = "line-tables-only"
