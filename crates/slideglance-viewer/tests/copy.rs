@@ -53,6 +53,16 @@ fn fill(variable: &str) -> Option<Fill> {
     })
 }
 
+/// The `strings` folders the apps ship: a folder under a `tests` directory holds the text a
+/// crate's own tests draw with, not copy.
+fn shipped_folders() -> Vec<std::path::PathBuf> {
+    strings_folders(&workspace())
+        .unwrap()
+        .into_iter()
+        .filter(|f| !f.components().any(|c| c.as_os_str() == "tests"))
+        .collect()
+}
+
 fn workspace() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
@@ -61,7 +71,7 @@ fn workspace() -> std::path::PathBuf {
 /// it uses.
 fn keys_of_workspace() -> Vec<(Key, Vec<String>)> {
     let mut out = Vec::new();
-    for folder in strings_folders(&workspace()).unwrap() {
+    for folder in shipped_folders() {
         for file in read_strings(&folder)
             .unwrap()
             .into_iter()
@@ -114,7 +124,7 @@ fn localizer(language: Language) -> Localizer {
 
 #[test]
 fn the_workspace_ships_the_viewers_resources_in_every_supported_language() {
-    let folders = strings_folders(&workspace()).unwrap();
+    let folders = shipped_folders();
     let owners: Vec<_> = folders
         .iter()
         .filter_map(|f| f.parent()?.file_name()?.to_str())
@@ -213,7 +223,7 @@ fn a_sentence_ends_with_a_period_and_a_title_does_not() {
 #[test]
 fn no_korean_particle_follows_a_variable_directly() {
     let mut found = Vec::new();
-    for folder in strings_folders(&workspace()).unwrap() {
+    for folder in shipped_folders() {
         for file in read_strings(&folder).unwrap() {
             if file.lang == "ko" {
                 found.extend(
@@ -231,11 +241,9 @@ fn no_korean_particle_follows_a_variable_directly() {
 /// the English files hold none.
 #[test]
 fn each_language_folder_is_written_in_its_language() {
-    let files: Vec<FtlFile> = strings_folders(&workspace())
-        .unwrap()
+    let files: Vec<FtlFile> = shipped_folders()
         .iter()
         .flat_map(|f| read_strings(f).unwrap())
-        .filter(|f| f.path.to_string_lossy().contains("slideglance-viewer"))
         .collect();
     let mut hangul: BTreeMap<(&str, &str), usize> = BTreeMap::new();
     for f in &files {

@@ -3,14 +3,15 @@
 //! the deck keeps writing it. The app font set is the directory `$SLIDEGLANCE_FONTS` names;
 //! without one the slides are drawn with no words. The PDF export writes `<deck folder>.pdf`
 //! beside the deck folder, outside what the watch follows. The UI language is the first of
-//! the system's languages the viewer supports.
+//! the system's languages the viewer supports. The window draws in the look the viewer and the
+//! editor share (`slideglance-look`), its UI fonts from the same app font set the slides use.
 
 #[cfg(target_arch = "wasm32")]
 fn main() {}
 
 #[cfg(not(target_arch = "wasm32"))]
 fn main() -> eframe::Result {
-    let (viewer, pdf) = desktop::viewer(
+    let (viewer, pdf, fonts) = desktop::viewer(
         std::env::args_os().nth(1),
         std::env::var_os("SLIDEGLANCE_FONTS"),
     );
@@ -26,7 +27,14 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "slideglance-viewer",
         options,
-        Box::new(|_creation| Ok(Box::new(desktop::Window { viewer, pdf }))),
+        Box::new(|creation| {
+            Ok(Box::new(desktop::Window::new(
+                &creation.egui_ctx,
+                viewer,
+                pdf,
+                fonts,
+            )))
+        }),
     )
 }
 
@@ -34,10 +42,12 @@ fn main() -> eframe::Result {
 mod desktop {
     use std::ffi::OsString;
     use std::path::{Path, PathBuf, absolute};
+    use std::sync::Arc;
 
     use eframe::egui;
     use slideglance_font::{AppFonts, DirectorySource};
     use slideglance_l10n::{Args, Message, choose};
+    use slideglance_look::Look;
     use slideglance_session::Session;
     use slideglance_viewer::keys::{
         VIEWER_OPEN_FAILED_FOLDER, VIEWER_PDF_NO_FOLDER, VIEWER_PDF_SAVED, VIEWER_PDF_SAVED_PARTLY,
@@ -45,16 +55,48 @@ mod desktop {
     };
     use slideglance_viewer::{Viewer, readable_fonts, reason};
 
-    /// The window: the viewer, drained of the writer's changes before each frame, and where
-    /// its PDF export is written.
+    /// The window: the viewer, drained of the writer's changes before each frame, where its
+    /// PDF export is written, and the look it draws in with the app font set its UI fonts
+    /// come from.
     pub struct Window {
-        pub viewer: Viewer,
-        pub pdf: Option<PathBuf>,
+        viewer: Viewer,
+        pdf: Option<PathBuf>,
+        look: Look,
+        fonts: Option<Arc<AppFonts>>,
+    }
+
+    impl Window {
+        /// The window over `viewer`, its look applied to `ctx` once: the style, and the UI
+        /// fonts of `fonts` in the viewer's UI language.
+        pub fn new(
+            ctx: &egui::Context,
+            viewer: Viewer,
+            pdf: Option<PathBuf>,
+            fonts: Option<Arc<AppFonts>>,
+        ) -> Self {
+            let mut look = Look::new();
+            if let Some(app) = &fonts {
+                look.set_fonts(ctx, app, viewer.language());
+            }
+            look.apply(ctx);
+            Window {
+                viewer,
+                pdf,
+                look,
+                fonts,
+            }
+        }
     }
 
     impl eframe::App for Window {
         fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
             self.viewer.logic(ctx);
+            // The UI fonts follow the UI language: made again only when it changed.
+            if let Some(app) = &self.fonts
+                && self.look.fonts().map(|(l, _)| l) != Some(self.viewer.language())
+            {
+                self.look.set_fonts(ctx, app, self.viewer.language());
+            }
         }
 
         fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
@@ -98,9 +140,12 @@ mod desktop {
     }
 
     /// The viewer over the deck folder `deck`, its words in the app font set under `fonts`,
-    /// and the file its PDF export is written to; what could not be opened is shown in its
-    /// status line.
-    pub fn viewer(deck: Option<OsString>, fonts: Option<OsString>) -> (Viewer, Option<PathBuf>) {
+    /// the file its PDF export is written to, and the font set, which the UI fonts come from
+    /// too; what could not be opened is shown in its status line.
+    pub fn viewer(
+        deck: Option<OsString>,
+        fonts: Option<OsString>,
+    ) -> (Viewer, Option<PathBuf>, Option<Arc<AppFonts>>) {
         let mut viewer = Viewer::default();
         let system = sys_locale::get_locales().collect::<Vec<_>>();
         viewer.set_language(choose(system.iter().map(String::as_str)));
@@ -112,14 +157,14 @@ mod desktop {
         };
         let Some(root) = deck.map(PathBuf::from) else {
             viewer.fail(VIEWER_USAGE);
-            return (viewer, None);
+            return (viewer, None, fonts);
         };
         let pdf = root.file_name().map(|name| {
             let mut file = name.to_os_string();
             file.push(".pdf");
             root.with_file_name(file)
         });
-        match Session::view(&root, fonts) {
+        match Session::view(&root, fonts.clone()) {
             Ok(session) => viewer.open(session),
             Err(e) => viewer.fail(Message::new(
                 VIEWER_OPEN_FAILED_FOLDER,
@@ -131,6 +176,6 @@ mod desktop {
         if let Some(message) = unread {
             viewer.fail(message);
         }
-        (viewer, pdf)
+        (viewer, pdf, fonts)
     }
 }

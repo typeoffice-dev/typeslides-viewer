@@ -22,6 +22,7 @@ slideglance-doc.workspace = true
 slideglance-font.workspace = true
 egui.workspace = true
 slideglance-l10n = { workspace = true, features = ["egui"] }
+slideglance-look.workspace = true
 
 [build-dependencies]
 slideglance-l10n-build.workspace = true
