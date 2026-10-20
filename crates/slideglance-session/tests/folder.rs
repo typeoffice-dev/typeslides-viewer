@@ -162,6 +162,33 @@ fn an_edit_to_the_plan_file_is_taken_and_evaluates() {
 }
 
 #[test]
+fn an_edit_to_the_glossary_file_is_taken_and_builds_nothing() {
+    let root = deck_copy("deck-glossary");
+    let mut s = Session::open(&root, None).unwrap();
+    let glossary = root.join(".slideglance/glossary.json");
+    std::fs::create_dir_all(glossary.parent().unwrap()).unwrap();
+    for (i, text) in [
+        r#"{ "terms": [] }"#,
+        r#"{ "terms": [{ "use": "Revenue", "avoid": ["Sales"] }] }"#,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let builds = s.work().builds;
+        std::fs::write(&glossary, text).unwrap();
+        assert!(take_outside_change(&mut s), "the watch reported no change");
+        assert_eq!(
+            &*s.files().read(".slideglance/glossary.json").unwrap(),
+            text.as_bytes(),
+            "edit {i}"
+        );
+        // The glossary is read by the queries only: no build input changed.
+        assert_eq!(s.work().builds, builds, "edit {i} built the deck again");
+        assert_eq!(s.history().depth(), (i + 1, 0));
+    }
+}
+
+#[test]
 fn an_outside_change_to_a_released_picture_is_taken_and_clears_the_history() {
     let root = deck_copy("released-outside");
     let mut s = Session::open(&root, None).unwrap();
