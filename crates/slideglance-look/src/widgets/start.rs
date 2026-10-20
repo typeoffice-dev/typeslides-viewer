@@ -7,7 +7,7 @@ use egui::{
 use slideglance_l10n::{Localizer, ScreenText};
 
 use super::page::info_page;
-use super::{Button, line, line_within, name};
+use super::{Button, line, line_within, name, wrapped};
 use crate::Look;
 use crate::fonts::bold;
 use crate::icons::{Icon, IconSize};
@@ -99,13 +99,28 @@ impl<'a> RecentList<'a> {
                     .x
             })
             .fold(MODIFIED_COLUMN, f32::max);
-        let name_column = (width
-            - ROW_PADDING.0 * 2.0
-            - ICON_COLUMN
-            - LOCATION_COLUMN
-            - modified_column
-            - COLUMN_GAP * 3.0)
-            .max(0.0);
+        // The date column keeps its width; the name and the location, which are the
+        // presentation's own words and end in an ellipsis, share what is left, the location
+        // at most LOCATION_COLUMN, neither narrower than its heading.
+        let heading_width = |key| {
+            line(
+                ui,
+                &self.l10n.text(key),
+                text::SMALL,
+                FontFamily::Proportional,
+                INK_2,
+            )
+            .size()
+            .x
+        };
+        let shared =
+            (width - ROW_PADDING.0 * 2.0 - ICON_COLUMN - modified_column - COLUMN_GAP * 3.0)
+                .max(0.0);
+        let name_min = heading_width(keys::LOOK_RECENT_TITLE);
+        let location_column = (shared - name_min)
+            .min(LOCATION_COLUMN)
+            .max(heading_width(keys::LOOK_RECENT_LOCATION));
+        let name_column = (shared - location_column).max(0.0);
         let columns = [
             ROW_PADDING.0 + ICON_COLUMN + COLUMN_GAP,
             ROW_PADDING.0 + ICON_COLUMN + COLUMN_GAP + name_column + COLUMN_GAP,
@@ -114,7 +129,7 @@ impl<'a> RecentList<'a> {
                 + COLUMN_GAP
                 + name_column
                 + COLUMN_GAP
-                + LOCATION_COLUMN
+                + location_column
                 + COLUMN_GAP,
         ];
         ui.spacing_mut().item_spacing.y = 0.0;
@@ -159,7 +174,7 @@ impl<'a> RecentList<'a> {
             let modified = entry.modified.as_ref().map_or("", ScreenText::as_str);
             let cells = [
                 line_within(ui, &entry.name, text::LARGE, INK, name_column),
-                line_within(ui, &entry.location, text::LARGE, INK, LOCATION_COLUMN),
+                line_within(ui, &entry.location, text::LARGE, INK, location_column),
                 line_within(ui, modified, text::LARGE, INK, modified_column),
             ];
             let cut = cells[0].elided || cells[1].elided;
@@ -232,21 +247,40 @@ impl<'a> StartPage<'a> {
             title_label(ui, &title);
             ui.add_space(TITLE_GAP);
             let mut action = None;
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = OPEN_GAP;
-                let browse = Button::primary(self.look, self.l10n.text(keys::LOOK_START_BROWSE))
-                    .icon(Icon::FolderOpen)
-                    .large()
-                    .ui(ui);
-                if browse.clicked() {
-                    action = Some(StartAction::Browse);
-                }
-                let hint = self.l10n.text(keys::LOOK_START_DROP);
-                let galley = line(ui, &hint, text::BODY, FontFamily::Proportional, INK_2);
+            // The drop hint stands beside 「찾아보기…」 while it fits there on one line, and
+            // under it, wrapped at the column, when it does not.
+            let hint = self.l10n.text(keys::LOOK_START_DROP);
+            let column = ui.available_width();
+            let one_line = line(ui, &hint, text::BODY, FontFamily::Proportional, INK_2);
+            let browse = Button::primary(self.look, self.l10n.text(keys::LOOK_START_BROWSE))
+                .icon(Icon::FolderOpen)
+                .large();
+            let beside = browse.size(ui).x + OPEN_GAP + one_line.size().x <= column;
+            let draw_hint = |ui: &mut Ui| {
+                let galley = if beside {
+                    one_line.clone()
+                } else {
+                    wrapped(ui, &hint, text::BODY, INK_2, column)
+                };
                 let (rect, response) = ui.allocate_exact_size(galley.size(), Sense::hover());
                 ui.painter().galley(rect.min, galley, INK_2);
                 name(&response, Role::Label, true, &hint);
-            });
+            };
+            if beside {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = OPEN_GAP;
+                    if browse.ui(ui).clicked() {
+                        action = Some(StartAction::Browse);
+                    }
+                    draw_hint(ui);
+                });
+            } else {
+                if browse.ui(ui).clicked() {
+                    action = Some(StartAction::Browse);
+                }
+                ui.add_space(OPEN_GAP);
+                draw_hint(ui);
+            }
             ui.add_space(LIST_GAP);
             if let Some(index) = RecentList::new(self.look, self.l10n, self.recent).show(ui) {
                 action = Some(StartAction::Open(index));

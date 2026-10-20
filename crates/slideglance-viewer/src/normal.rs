@@ -7,12 +7,13 @@ use egui::{Key, Ui, vec2};
 use slideglance_canvas::{Canvas, Zoom};
 use slideglance_l10n::Args;
 use slideglance_look::Icon;
+use slideglance_look::tokens::window::SLIDE_LIST_WIDTH;
 use slideglance_look::widgets::{
     Edge, FindField, Label, ListSection, Notice, SectionedList, StatusSegment, StatusState,
     Surface, Tone, Toolbar, ToolbarCommand, ToolbarItem, WindowLayout,
 };
 
-use crate::components::{NUMBER_COLUMN, SlideTile};
+use crate::components::SlideTile;
 use crate::keys::{
     VIEWER_EXPORT_PDF, VIEWER_FIND, VIEWER_FIND_COUNT, VIEWER_FIND_HIT, VIEWER_FIND_NONE,
     VIEWER_NEXT_SLIDE, VIEWER_PREVIOUS_SLIDE, VIEWER_SLIDE_POSITION, VIEWER_SLIDES_EMPTY_TITLE,
@@ -34,9 +35,6 @@ enum BarAction {
 
 /// The space between two previews of the slide list.
 const LIST_GAP: f32 = 20.0;
-
-/// The space the slide list keeps right of its previews.
-const LIST_MARGIN: f32 = 24.0;
 
 impl Viewer {
     /// Finds `query` on every slide and shows the first hit at or after the slide shown.
@@ -129,12 +127,9 @@ impl Viewer {
         self.normal_keys(ui);
         let mut layout = WindowLayout::new(ui, "normal");
         self.top_bar(&mut layout);
-        layout.pane(
-            Edge::Left,
-            THUMBNAIL_WIDTH + NUMBER_COLUMN + LIST_MARGIN,
-            Surface::Panel,
-            |ui| self.slide_list(ui),
-        );
+        layout.pane(Edge::Left, SLIDE_LIST_WIDTH, Surface::Panel, |ui| {
+            self.slide_list(ui)
+        });
         layout.body(Surface::Workspace, |ui| self.slide_view(ui));
     }
 

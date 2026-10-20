@@ -64,28 +64,29 @@ fn finish(h: &mut Harness<'static, State>, name: &str) {
     }
 }
 
-/// [`finish`] for a frame whose texts `ellipsized` (copy ids) may end in an ellipsis, as the
-/// narrow window's status sentence does: they are only checked for running off the screen.
+/// [`finish`] for a frame whose texts may end in an ellipsis: the app's own texts `ellipsized`
+/// (copy ids), as the narrow window's status sentence does, and a presentation's own words
+/// `written` (a name, a location). Those may only be shortened with an ellipsis; any other cut
+/// fails.
 fn finish_allowing_ellipsis(
     h: &mut Harness<'static, State>,
     name: &str,
     ellipsized: &[&'static str],
+    written: &[&str],
 ) {
     match MODE.get() {
         Mode::Snapshot => h.snapshot(name),
         Mode::Fit(language) => {
             let screen = h.ctx.content_rect();
             let l10n = common::localizer(language);
-            let allowed: Vec<String> = ellipsized
+            let mut allowed: Vec<String> = ellipsized
                 .iter()
                 .map(|id| copy(&l10n, id).as_str().to_owned())
                 .collect();
+            allowed.extend(written.iter().map(|t| (*t).to_owned()));
             let found: Vec<_> = pseudo::findings(h.output(), screen)
                 .into_iter()
-                .filter(|f| {
-                    !(allowed.contains(&f.text)
-                        && matches!(f.cut, pseudo::Cut::Elided | pseudo::Cut::Clipped))
-                })
+                .filter(|f| !(allowed.contains(&f.text) && f.cut == pseudo::Cut::Elided))
                 .collect();
             assert!(found.is_empty(), "{name}, {language:?}: {found:#?}");
         }
@@ -269,7 +270,7 @@ fn status_bar_snapshot() {
     let mut h = harness(1280.0, 60.0, 1.0, |ui, s| {
         status_bar(ui, s, "w-status-ready")
     });
-    finish_allowing_ellipsis(&mut h, "status_bar", &STATUS_LEFT);
+    finish_allowing_ellipsis(&mut h, "status_bar", &STATUS_LEFT, &[]);
 }
 
 /// A narrow window (viewer.md 「창 구성」 좁은 창), 1024 wide: names hidden from the right group
@@ -307,7 +308,7 @@ fn status_bar_with_a_long_sentence_snapshot() {
     });
     let mut left = STATUS_LEFT.to_vec();
     left.push("w-long-status");
-    finish_allowing_ellipsis(&mut h, "status_bar_long", &left);
+    finish_allowing_ellipsis(&mut h, "status_bar_long", &left, &[]);
 }
 
 #[test]
@@ -557,6 +558,35 @@ fn start_page_in_english_snapshot() {
         StartPage::new(&s.look, &s.l10n, &recent).show(ui);
     });
     finish(&mut h, "start_page_en");
+}
+
+/// The start page in an 800 x 600 window: the drop hint under 「찾아보기…」 when it does not fit
+/// beside it, and the recent list's name and location giving way to the date.
+#[test]
+fn start_page_in_a_small_window_snapshot() {
+    let mut h = harness(800.0, 600.0, 1.0, move |ui, s| {
+        let recent = [
+            RecentEntry {
+                kind: RecentKind::Folder,
+                name: "분기 보고".to_string(),
+                location: "~/Decks/quarterly".to_string(),
+                modified: Some(copy(&s.l10n, "w-today")),
+            },
+            RecentEntry {
+                kind: RecentKind::Pptx,
+                name: "2026 사업계획".to_string(),
+                location: "~/Downloads/plans/2026/plan-2026-final-v3.pptx".to_string(),
+                modified: Some(copy(&s.l10n, "w-october-14")),
+            },
+        ];
+        StartPage::new(&s.look, &s.l10n, &recent).show(ui);
+    });
+    finish_allowing_ellipsis(
+        &mut h,
+        "start_page_small",
+        &[],
+        &["~/Downloads/plans/2026/plan-2026-final-v3.pptx"],
+    );
 }
 
 /// The start page with no recent presentation (「뷰어 · 최근 목록 없음」), under the one message
@@ -814,6 +844,10 @@ const GALLERY: &[(&str, &[&str])] = &[
     ("start_page", &["StartPage", "RecentList", "info_page"]),
     ("start_page_en", &["StartPage", "RecentList", "info_page"]),
     (
+        "start_page_small",
+        &["StartPage", "RecentList", "info_page"],
+    ),
+    (
         "start_page_empty",
         &["StartPage", "RecentList", "MessageHost"],
     ),
@@ -1002,6 +1036,10 @@ fn every_gallery_frame_fits_in_every_language() {
         (
             "info_page_with_a_side_column_snapshot",
             info_page_with_a_side_column_snapshot,
+        ),
+        (
+            "start_page_in_a_small_window_snapshot",
+            start_page_in_a_small_window_snapshot,
         ),
         (
             "start_page_empty_under_a_bar_snapshot",
