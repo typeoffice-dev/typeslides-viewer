@@ -7,15 +7,21 @@ mod common;
 
 use std::sync::Arc;
 
+use std::iter;
+use std::path::Path;
+
 use egui::{Frame, Ui, vec2};
 use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
 use slideglance_font::AppFonts;
-use slideglance_l10n::{Language, Localizer};
+use slideglance_l10n::{Key, Language, Localizer};
 use slideglance_look::tokens::{PANEL, STATUS, WORKSPACE};
 use slideglance_look::widgets::{
-    Button, Checkbox, Dialog, DialogButton, MenuItem, MenuKind, MessageBar, MessageKind,
-    RecentEntry, SettingRow, StartPage, StatusSegment, StatusState, TextField, ToolbarButton,
-    menu_frame, menu_separator, status_bar_frame, toolbar_frame, toolbar_separator,
+    Bar, Button, CATALOGUE, Checkbox, Dialog, DialogButton, DialogHost, DialogSpec, Edge, Label,
+    ListSection, MenuItem, MenuKind, MessageBar, MessageHost, MessageKind, Notice, RecentEntry,
+    RecentList, SectionName, SectionedList, SettingRow, StartPage, StatusSegment, StatusState,
+    Surface, TextField, Tone, ToolbarButton, WindowLayout, menu_frame, menu_separator, rule,
+    scrolled, status_bar_frame, toolbar_frame, toolbar_separator,
 };
 use slideglance_look::{Icon, Look};
 
@@ -431,4 +437,339 @@ fn start_page_in_english_snapshot() {
         StartPage::new(&s.look, &s.l10n, &recent).show(ui);
     });
     h.snapshot("start_page_en");
+}
+
+#[test]
+fn labels_and_notice_snapshot() {
+    let mut h = harness(760.0, 240.0, 1.0, |ui, s| {
+        let l10n = &s.l10n;
+        Frame::new().fill(PANEL).inner_margin(12).show(ui, |ui| {
+            ui.set_min_size(ui.available_size());
+            ui.add(Label::new(copy(l10n, "w-find")));
+            ui.add(Label::new(copy(l10n, "w-find-hit")).tone(Tone::Secondary));
+            ui.add(Label::written("...신규 계약 34건이 매출을 이끌었습니다...").tone(Tone::Faint));
+            ui.add(Label::new(copy(l10n, "w-slide-position")).tone(Tone::Status));
+            ui.add(Label::new(copy(l10n, "w-find-none")).tone(Tone::Error));
+            Surface::Presenter.frame().show(ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                ui.add(Label::new(copy(l10n, "w-next-slide")).tone(Tone::Dark));
+            });
+            ui.add(Notice::new(copy(l10n, "w-no-slides")));
+        });
+    });
+    h.snapshot("labels");
+}
+
+/// The window the layout makes: the toolbar, the status bar, a slide list of sections at the
+/// left (the second folded), a pane at the right with a rule and a scrolled part, the body,
+/// and the one message bar over it.
+#[test]
+fn window_layout_snapshot() {
+    let sections = [
+        ListSection::named(SectionName::Written("실적".to_string()), 3),
+        ListSection::named(SectionName::Written("다음 분기 계획".to_string()), 2).collapsed(true),
+        ListSection::rows(2),
+    ];
+    let mut bars: MessageHost<u8> = MessageHost::default();
+    bars.post(
+        Bar::new(MessageKind::Info, Key::message("w-fetch-fonts"))
+            .primary_action(Key::message("w-fetch"), 1)
+            .action(Key::message("w-later"), 2),
+    );
+    let mut h = harness(1000.0, 460.0, 1.0, move |ui, s| {
+        let (look, l10n) = (&s.look, &s.l10n);
+        let mut layout = WindowLayout::new(ui, "gallery");
+        layout.toolbar(|ui| {
+            ui.add(ToolbarButton::new(
+                look,
+                Icon::FolderOpen,
+                copy(l10n, "w-open"),
+            ));
+            toolbar_separator(ui);
+            ui.add(ToolbarButton::new(look, Icon::SlideText, copy(l10n, "w-normal")).on(true));
+        });
+        layout.status_bar(|ui| {
+            ui.add(StatusSegment::new(look, copy(l10n, "w-slide-position")));
+            ui.add(StatusSegment::new(look, copy(l10n, "w-status-ready")));
+        });
+        layout.pane(Edge::Left, 220.0, Surface::Panel, |ui| {
+            SectionedList::new(look, "gallery list", &sections, 28.0).show(ui, |ui, row| {
+                ui.add(Label::written(format!("{}", row.index + 1)));
+            });
+        });
+        layout.pane(Edge::Right, 260.0, Surface::Pane, |ui| {
+            ui.add(Label::new(copy(l10n, "w-next-slide")));
+            rule(ui, Surface::Pane);
+            scrolled(ui, "gallery notes", |ui| {
+                for _ in 0..12 {
+                    ui.add(Label::written("발표자 노트의 한 줄").tone(Tone::Secondary));
+                }
+            });
+        });
+        layout.body(Surface::Workspace, |ui| {
+            ui.add(Notice::new(copy(l10n, "w-no-slides")));
+            bars.show(ui, look, l10n);
+        });
+    });
+    h.snapshot("window_layout");
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct PdfDialog {
+    hidden: bool,
+}
+
+#[test]
+fn dialog_host_snapshot() {
+    let mut dialogs: DialogHost<PdfDialog> = DialogHost::default();
+    dialogs.open(PdfDialog { hidden: true });
+    let mut h = harness(800.0, 360.0, 1.0, move |ui, s| {
+        Frame::new()
+            .fill(WORKSPACE)
+            .show(ui, |ui| ui.set_min_size(ui.available_size()));
+        let (look, l10n) = (&s.look, &s.l10n);
+        dialogs.show(
+            ui.ctx(),
+            look,
+            |_| DialogSpec {
+                title: copy(l10n, "w-export"),
+                width: Some(500.0),
+                buttons: vec![
+                    DialogButton::secondary(copy(l10n, "w-cancel")),
+                    DialogButton::primary(copy(l10n, "w-export-button")),
+                ],
+            },
+            |dialog, ui| {
+                ui.add(Checkbox::new(
+                    look,
+                    &mut dialog.hidden,
+                    copy(l10n, "w-pdf-hidden"),
+                ));
+                ui.add(Label::new(copy(l10n, "w-pdf-note")).wrap());
+            },
+        );
+    });
+    h.snapshot("dialog_host");
+}
+
+/// The widgets a pointer changes, each drawn under the pointer and while pressed.
+fn pointer_states(ui: &mut Ui, s: &mut State) {
+    let (look, l10n) = (&s.look, &s.l10n);
+    let sections = [ListSection::named(
+        SectionName::Written("실적".to_string()),
+        1,
+    )];
+    let recent = [RecentEntry {
+        name: "분기 보고".to_string(),
+        location: "~/Decks/quarterly".to_string(),
+        modified: Some(copy(l10n, "w-today")),
+    }];
+    Frame::new().fill(PANEL).inner_margin(12).show(ui, |ui| {
+        ui.set_min_size(ui.available_size());
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 16.0;
+            ui.add(ToolbarButton::new(
+                look,
+                Icon::SlideGrid,
+                copy(l10n, "w-sorter"),
+            ));
+            ui.add(Button::secondary(look, copy(l10n, "w-cancel")));
+            ui.add(Button::primary(look, copy(l10n, "w-export-button")));
+            ui.add(
+                StatusSegment::indicator(look, Icon::Notebook, copy(l10n, "w-notes"))
+                    .clickable(true),
+            );
+            ui.add(Checkbox::new(
+                look,
+                &mut s.checks[1],
+                copy(l10n, "w-pdf-hidden"),
+            ));
+        });
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 16.0;
+            menu_frame(MenuKind::Light).show(ui, |ui| {
+                ui.add(MenuItem::new(look, MenuKind::Light, copy(l10n, "w-about")));
+            });
+            menu_frame(MenuKind::Dark).show(ui, |ui| {
+                ui.add(MenuItem::new(look, MenuKind::Dark, copy(l10n, "w-black")));
+            });
+            ui.allocate_ui(vec2(200.0, 60.0), |ui| {
+                SectionedList::new(look, "states list", &sections, 24.0).show(ui, |ui, _| {
+                    ui.add(Label::written("1"));
+                });
+            });
+        });
+        RecentList::new(look, &s.l10n, &recent).show(ui);
+    });
+}
+
+/// The snapshot names of [`pointer_states`]: each widget by its label, under the pointer and
+/// pressed.
+const POINTER_TARGETS: [(&str, &str); 8] = [
+    ("toolbar_button", "여러 슬라이드"),
+    ("secondary_button", "취소"),
+    ("primary_button", "내보내기"),
+    ("status_segment", "노트"),
+    ("light_menu_item", "SlideGlance Viewer 정보"),
+    ("dark_menu_item", "검은 화면"),
+    ("section_header", "실적"),
+    ("recent_row", "분기 보고"),
+];
+
+#[test]
+fn pointer_state_snapshots() {
+    let mut failures = Vec::new();
+    for (name, label) in POINTER_TARGETS {
+        for pressed in [false, true] {
+            let mut h = harness(900.0, 230.0, 1.0, pointer_states);
+            let at = h.get_by_label(label).rect().center();
+            h.hover_at(at);
+            if pressed {
+                h.drag_at(at);
+            }
+            h.run();
+            let state = if pressed { "pressed" } else { "hover" };
+            if let Err(e) = h.try_snapshot(format!("state_{state}_{name}")) {
+                failures.push(e.to_string());
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+/// Which snapshot draws which widget of the catalogue.
+const GALLERY: &[(&str, &[&str])] = &[
+    (
+        "toolbar",
+        &[
+            "toolbar_frame",
+            "ToolbarButton",
+            "toolbar_separator",
+            "TextField",
+        ],
+    ),
+    ("toolbar_disabled", &["ToolbarButton", "TextField"]),
+    ("toolbar_2x", &["ToolbarButton"]),
+    ("status_bar", &["status_bar_frame", "StatusSegment"]),
+    ("message_bars", &["MessageBar", "Button"]),
+    ("dialog", &["Dialog", "TextField", "Checkbox"]),
+    ("menus", &["menu_frame", "MenuItem", "menu_separator"]),
+    ("buttons", &["Button"]),
+    ("text_fields", &["TextField"]),
+    ("checkboxes", &["Checkbox"]),
+    ("settings_rows", &["SettingRow"]),
+    ("start_page", &["StartPage", "RecentList", "info_page"]),
+    ("start_page_en", &["StartPage", "RecentList", "info_page"]),
+    ("labels", &["Label", "Notice"]),
+    (
+        "window_layout",
+        &[
+            "WindowLayout",
+            "SectionedList",
+            "rule",
+            "scrolled",
+            "MessageHost",
+            "Notice",
+        ],
+    ),
+    ("dialog_host", &["DialogHost", "Checkbox", "Label"]),
+];
+
+/// Every widget of the catalogue is drawn by a snapshot of the gallery, and every snapshot the
+/// gallery names was written; the pointer states are drawn for every widget a pointer changes.
+#[test]
+fn every_catalogued_widget_is_in_the_gallery() {
+    let snapshots = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/snapshots");
+    let mut drawn: Vec<&str> = GALLERY
+        .iter()
+        .flat_map(|(_, w)| w.iter().copied())
+        .collect();
+    drawn.sort_unstable();
+    drawn.dedup();
+    let missing: Vec<&str> = CATALOGUE
+        .iter()
+        .map(|e| e.widget)
+        .filter(|w| !drawn.contains(w))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "widgets missing from the gallery: {missing:?}"
+    );
+    let unknown: Vec<&str> = drawn
+        .iter()
+        .copied()
+        .filter(|w| !CATALOGUE.iter().any(|e| e.widget == *w))
+        .collect();
+    assert!(
+        unknown.is_empty(),
+        "gallery widgets the catalogue lacks: {unknown:?}"
+    );
+    let states = POINTER_TARGETS
+        .iter()
+        .flat_map(|(name, _)| ["hover", "pressed"].map(|state| format!("state_{state}_{name}")));
+    for name in GALLERY.iter().map(|(n, _)| (*n).to_string()).chain(states) {
+        assert!(
+            snapshots.join(format!("{name}.png")).is_file(),
+            "the gallery names {name}, which no snapshot wrote"
+        );
+    }
+}
+
+/// Every name `widgets` exports is a widget of the catalogue or a value one of them takes,
+/// and every value the catalogue names is exported.
+#[test]
+fn the_catalogue_lists_every_widget_the_look_exports() {
+    let source = include_str!("../src/widgets/mod.rs");
+    let mut exported = Vec::new();
+    for statement in source.split(';') {
+        let statement = statement.trim();
+        let Some(rest) = statement.strip_prefix("pub use ") else {
+            continue;
+        };
+        let names = match (rest.find('{'), rest.rfind('}')) {
+            (Some(open), Some(close)) => rest[open + 1..close].to_string(),
+            _ => rest.rsplit("::").next().unwrap_or_default().to_string(),
+        };
+        exported.extend(
+            names
+                .split(',')
+                .map(|n| n.trim().to_string())
+                .filter(|n| !n.is_empty()),
+        );
+    }
+    // The page module's widget, which the catalogue lists under its own name.
+    exported.push("info_page".to_string());
+    // What the module exports besides the widgets: the catalogue itself and the sizes a
+    // caller lays out around a widget with.
+    let besides = [
+        "CATALOGUE",
+        "CatalogueEntry",
+        "DIALOG_WIDTH",
+        "RECENT_LIMIT",
+        "SETTING_VALUE_WIDTH",
+        "STATUS_BAR_HEIGHT",
+        "TOOLBAR_HEIGHT",
+    ];
+    let listed = |name: &str| {
+        CATALOGUE
+            .iter()
+            .any(|e| e.widget == name || e.parts.contains(&name))
+    };
+    let unlisted: Vec<&String> = exported
+        .iter()
+        .filter(|n| !besides.contains(&n.as_str()) && !listed(n))
+        .collect();
+    assert!(
+        unlisted.is_empty(),
+        "exported but not in the catalogue: {unlisted:?}"
+    );
+    let stale: Vec<&str> = CATALOGUE
+        .iter()
+        .flat_map(|e| iter::once(e.widget).chain(e.parts.iter().copied()))
+        .filter(|n| *n != "Columns" && !exported.iter().any(|e| e == n))
+        .collect();
+    assert!(
+        stale.is_empty(),
+        "in the catalogue but not exported: {stale:?}"
+    );
 }

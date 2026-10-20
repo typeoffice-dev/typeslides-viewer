@@ -7,6 +7,7 @@ use egui::{Key, Ui, vec2};
 use slideglance_canvas::Canvas;
 use slideglance_l10n::Args;
 use slideglance_look::Icon;
+use slideglance_look::tokens::field::FIND_WIDTH;
 use slideglance_look::widgets::{
     Edge, Label, ListSection, Notice, SectionedList, StatusSegment, StatusState, Surface,
     TextField, Tone, ToolbarButton, WindowLayout, toolbar_separator,
@@ -21,9 +22,6 @@ use crate::keys::{
 };
 use crate::show::slide_failed;
 use crate::{Hit, THUMBNAIL_WIDTH, View, Viewer, ZOOMS, shown_in_show};
-
-/// The find field's width (viewer.md 「창 구성」 도구 막대: 찾기 칸 너비 240).
-const FIND_WIDTH: f32 = 240.0;
 
 /// The space between two previews of the slide list.
 const LIST_GAP: f32 = 20.0;
