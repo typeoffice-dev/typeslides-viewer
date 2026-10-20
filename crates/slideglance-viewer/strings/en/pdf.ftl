@@ -5,6 +5,7 @@
 viewer-pdf-dialog = Export to PDF
 viewer-pdf-file-name = File name
 viewer-pdf-location = Location
+viewer-pdf-location-value = { $folder }
 viewer-pdf-location-choose = Choose folder
 viewer-pdf-hidden = Include hidden slides ({ $count ->
         [one] 1 slide

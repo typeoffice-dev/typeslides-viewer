@@ -8,7 +8,9 @@ use std::sync::{Arc, Mutex};
 
 use egui_kittest::Harness;
 use slideglance_doc::ENTRY;
+use slideglance_font::{AppFonts, DirectorySource};
 use slideglance_l10n::Language;
+use slideglance_look::Look;
 use slideglance_session::Session;
 use slideglance_viewer::{ExportDefaults, ExportHost, Viewer};
 
@@ -87,30 +89,23 @@ pub fn viewer_over(deck: &Path, app: Arc<slideglance_font::AppFonts>) -> Viewer 
     viewer
 }
 
-/// The face the window's text is drawn in: the Korean face of the app font set, which also
-/// draws Latin, so every text of both languages has its glyphs.
-fn ui_fonts() -> egui::FontDefinitions {
+/// The look the window draws in, with the UI fonts made from the app font set: the Korean
+/// face draws Latin too, so every text of both languages has its glyphs.
+fn window_look() -> Look {
     let dir = std::env::var_os("SLIDEGLANCE_FONTS")
         .map(PathBuf::from)
         .expect("SLIDEGLANCE_FONTS names the app font set");
-    let bytes = std::fs::read(dir.join("NotoSansCJKkr-Regular.otf"))
-        .expect("the app font set holds Noto Sans CJK KR Regular");
-    let mut fonts = egui::FontDefinitions::empty();
-    fonts.font_data.insert(
-        "ui".to_string(),
-        Arc::new(egui::FontData::from_owned(bytes)),
-    );
-    for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
-        fonts.families.insert(family, vec!["ui".to_string()]);
-    }
-    fonts
+    let app = AppFonts::new(DirectorySource::new(dir)).expect("the app font set's lock reads");
+    let mut look = Look::new();
+    look.set_fonts(&egui::Context::default(), &app, Language::Korean);
+    look
 }
 
 /// A window around `viewer`.
 pub fn window(viewer: Viewer) -> Harness<'static, Viewer> {
     Harness::builder()
         .with_size(egui::vec2(WINDOW[0], WINDOW[1]))
-        .with_context_setup(|ctx| ctx.set_fonts(ui_fonts()))
+        .with_context_setup(|ctx| window_look().apply(ctx))
         .wgpu()
         .build_ui_state(|ui, viewer: &mut Viewer| viewer.show(ui), viewer)
 }

@@ -4,14 +4,16 @@
 //! without one the slides are drawn with no words. 「Export PDF」 opens the viewer's dialog,
 //! which starts at the deck folder's name and the folder beside it; the save dialog, showing
 //! the file in the Finder and opening it are the system's, through the `export` module. The UI
-//! language is the first of the system's languages the viewer supports.
+//! language is the first of the system's languages the viewer supports. The window draws in the
+//! look the viewer and the editor share (`slideglance-look`), its UI fonts from the same app
+//! font set the slides use.
 
 #[cfg(target_arch = "wasm32")]
 fn main() {}
 
 #[cfg(not(target_arch = "wasm32"))]
 fn main() -> eframe::Result {
-    let viewer = desktop::viewer(
+    let (viewer, fonts) = desktop::viewer(
         std::env::args_os().nth(1),
         std::env::var_os("SLIDEGLANCE_FONTS"),
     );
@@ -27,7 +29,13 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "slideglance-viewer",
         options,
-        Box::new(|_creation| Ok(Box::new(desktop::Window { viewer }))),
+        Box::new(|creation| {
+            Ok(Box::new(desktop::Window::new(
+                &creation.egui_ctx,
+                viewer,
+                fonts,
+            )))
+        }),
     )
 }
 
@@ -49,14 +57,36 @@ mod desktop {
 
     use crate::export::Host;
 
-    /// The window: the viewer, drained of the writer's changes before each frame.
+    /// The window: the viewer, drained of the writer's changes before each frame, and the look
+    /// it draws in with the app font set its UI fonts come from.
     pub struct Window {
-        pub viewer: Viewer,
+        viewer: Viewer,
+        fonts: Option<Arc<AppFonts>>,
+    }
+
+    impl Window {
+        /// The window over `viewer`, its look applied to `ctx` once: the style, and the UI
+        /// fonts of `fonts` in the viewer's UI language.
+        pub fn new(ctx: &egui::Context, mut viewer: Viewer, fonts: Option<Arc<AppFonts>>) -> Self {
+            let language = viewer.language();
+            if let Some(app) = &fonts {
+                viewer.look_mut().set_fonts(ctx, app, language);
+            }
+            viewer.look().apply(ctx);
+            Window { viewer, fonts }
+        }
     }
 
     impl eframe::App for Window {
         fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
             self.viewer.logic(ctx);
+            // The UI fonts follow the UI language: made again only when it changed.
+            let language = self.viewer.language();
+            if let Some(app) = &self.fonts
+                && self.viewer.look().fonts().map(|(l, _)| l) != Some(language)
+            {
+                self.viewer.look_mut().set_fonts(ctx, app, language);
+            }
         }
 
         fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
@@ -65,9 +95,12 @@ mod desktop {
     }
 
     /// The viewer over the deck folder `deck`, its words in the app font set under `fonts`,
-    /// and its PDF export started from the deck folder; what could not be opened is shown in
-    /// its status line.
-    pub fn viewer(deck: Option<OsString>, fonts: Option<OsString>) -> Viewer {
+    /// and the font set, which the UI fonts come from too; its PDF export starts from the deck
+    /// folder; what could not be opened is shown in its status line.
+    pub fn viewer(
+        deck: Option<OsString>,
+        fonts: Option<OsString>,
+    ) -> (Viewer, Option<Arc<AppFonts>>) {
         let mut viewer = Viewer::default();
         let system = sys_locale::get_locales().collect::<Vec<_>>();
         viewer.set_language(choose(system.iter().map(String::as_str)));
@@ -79,10 +112,10 @@ mod desktop {
         };
         let Some(root) = deck.map(PathBuf::from) else {
             viewer.fail(VIEWER_USAGE);
-            return viewer;
+            return (viewer, fonts);
         };
         viewer.set_export_host(Arc::new(Host::new(root.clone())));
-        match Session::view(&root, fonts) {
+        match Session::view(&root, fonts.clone()) {
             Ok(session) => viewer.open(session),
             Err(e) => viewer.fail(Message::new(
                 VIEWER_OPEN_FAILED,
@@ -92,6 +125,6 @@ mod desktop {
         if let Some(message) = unread {
             viewer.fail(message);
         }
-        viewer
+        (viewer, fonts)
     }
 }

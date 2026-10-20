@@ -8,6 +8,7 @@ use egui::{
     TextEdit, Ui, pos2, vec2,
 };
 use slideglance_canvas::Canvas;
+use slideglance_look::widgets::StatusSegment;
 
 use slideglance_l10n::Args;
 #[cfg(target_arch = "wasm32")]
@@ -123,7 +124,7 @@ impl Viewer {
     pub(crate) fn top_bar(&mut self, ui: &mut Ui) {
         Panel::top("slideglance-viewer-bar").show(ui, |ui| self.bar(ui));
         #[cfg(not(target_arch = "wasm32"))]
-        self.export_bar(ui);
+        self.show_export_bar(ui);
         #[cfg(not(target_arch = "wasm32"))]
         let progress = self.export_progress();
         #[cfg(target_arch = "wasm32")]
@@ -137,7 +138,7 @@ impl Viewer {
                     }
                     if let Some(text) = progress {
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            ui.label(RichText::from(text).small());
+                            ui.add(StatusSegment::new(&self.look, text));
                         });
                     }
                 });

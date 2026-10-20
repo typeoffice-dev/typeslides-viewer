@@ -5,6 +5,7 @@
 viewer-pdf-dialog = PDF로 내보내기
 viewer-pdf-file-name = 파일 이름
 viewer-pdf-location = 위치
+viewer-pdf-location-value = { $folder }
 viewer-pdf-location-choose = 폴더 선택
 viewer-pdf-hidden = 숨긴 슬라이드 포함 (슬라이드 { $count }개)
 viewer-pdf-hint = 슬라이드 { $count }장을 한 쪽에 한 장씩 내보냅니다. 글자는 PDF에서 선택하고 찾을 수 있습니다.

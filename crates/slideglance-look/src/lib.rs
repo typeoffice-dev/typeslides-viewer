@@ -1,0 +1,248 @@
+//! The look the viewer and the editor share (viewer.md 「모양」): the colour tokens and the
+//! content widths of an information page ([`tokens`]), the egui `Style` and `Visuals` made
+//! from them ([`style`]), the UI fonts from the app font set ([`fonts`]), the Fluent icons
+//! ([`icons`]) and the widgets every viewer screen draws ([`widgets`]): toolbar button,
+//! separator, status segment and indicator, message bar, dialog frame, popover and menu,
+//! primary and secondary button, text field, checkbox, settings row, and the start page with
+//! the recent list the editor's 「파일」 tab shows alike.
+//!
+//! **Screen text only.** A widget takes the text it shows as a
+//! [`ScreenText`](slideglance_l10n::ScreenText), which only a localizer makes, never a `&str`.
+//! What the look shows of its own (the start page, the recent list's headings, a message
+//! bar's close button) is a key of its `strings/<language>/look.ftl` ([`RESOURCES`]), which an
+//! app adds to its localizer. Names a user wrote (a presentation's name, its folder) are shown
+//! as written.
+//!
+//! **Made once.** A [`Look`] makes the style once, when it is made, and an app applies it to
+//! its context once ([`Look::apply`]); a frame draws widgets that read it and makes nothing.
+//! The UI fonts are made when the app gives the look its font set and again only when the UI
+//! language changes ([`Look::set_fonts`]). An icon is drawn into a texture the first time a
+//! size of it is shown on a screen of one scale and kept ([`Look::icon`]). A writer's edit of
+//! the deck reaches none of this: the look reads no deck, so an edit redraws through the
+//! canvas alone.
+//!
+//! **Memory.** The style and the font definitions are held once; the font bytes are the app
+//! font set's, shared. The icon textures are bounded by every icon at every size and scale,
+//! `Icon::ALL.len()` x [`IconSize::ALL`] x [`Scale::ALL`] (528 textures of at most 56 x 56
+//! pixels), and held until the look is dropped.
+
+pub mod fonts;
+pub mod icons;
+pub mod style;
+pub mod tokens;
+pub mod widgets;
+
+mod l10n {
+    include!(concat!(env!("OUT_DIR"), "/l10n.rs"));
+}
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Arc, Mutex, PoisonError};
+
+use egui::emath::GuiRounding;
+use egui::{
+    Color32, ColorImage, Context, Pos2, Rect, Style, TextureHandle, TextureOptions, Theme, Ui, pos2,
+};
+use slideglance_font::AppFonts;
+use slideglance_l10n::Language;
+
+pub use fonts::{UiFonts, ui_fonts};
+pub use icons::{Icon, IconError, IconMask, IconSize, Scale, rasterize};
+pub use l10n::{RESOURCES, keys};
+
+use crate::tokens::DISABLED_OPACITY;
+
+/// What a look has made since it was made: how often, so a test can count it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Made {
+    /// Styles made: one for the look's one theme.
+    pub styles: u32,
+    /// Times the style was handed to a context.
+    pub applied: u32,
+    /// Font definitions made: one for each font set or UI language given.
+    pub fonts: u32,
+    /// Icons drawn into a texture.
+    pub icons: u32,
+}
+
+#[derive(Default)]
+struct IconCache {
+    textures: BTreeMap<(Icon, IconSize, Scale), TextureHandle>,
+    failed: BTreeSet<(Icon, IconSize, Scale)>,
+}
+
+/// The look: the style, the UI fonts last made, and the icon textures drawn so far. A look
+/// serves the one context it is applied to, whose textures it holds.
+pub struct Look {
+    style: Arc<Style>,
+    fonts: Option<(Language, UiFonts)>,
+    icons: Mutex<IconCache>,
+    made: Mutex<Made>,
+}
+
+impl Default for Look {
+    fn default() -> Self {
+        Look::new()
+    }
+}
+
+impl std::fmt::Debug for Look {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Look")
+            .field("made", &self.made())
+            .finish_non_exhaustive()
+    }
+}
+
+impl Look {
+    /// A look with its style made.
+    #[must_use]
+    pub fn new() -> Self {
+        Look {
+            style: Arc::new(style::style()),
+            fonts: None,
+            icons: Mutex::new(IconCache::default()),
+            made: Mutex::new(Made {
+                styles: 1,
+                ..Made::default()
+            }),
+        }
+    }
+
+    /// The style.
+    #[must_use]
+    pub fn style(&self) -> &Arc<Style> {
+        &self.style
+    }
+
+    /// Makes `ctx` draw in the look: its light theme with the look's style, and the UI fonts
+    /// when they are made. Called once when the app starts; the style is shared, not copied.
+    pub fn apply(&self, ctx: &Context) {
+        ctx.set_theme(Theme::Light);
+        ctx.set_style_of(Theme::Light, Arc::clone(&self.style));
+        if let Some((_, fonts)) = &self.fonts {
+            ctx.set_fonts(fonts.definitions.clone());
+        }
+        self.count(|m| m.applied += 1);
+    }
+
+    /// Makes the UI fonts for `language` from `app` and gives them to `ctx`, unless they were
+    /// made for that language already. Called when the app font set is given and when the UI
+    /// language changes; a frame never calls it.
+    pub fn set_fonts(&mut self, ctx: &Context, app: &AppFonts, language: Language) -> &UiFonts {
+        let current = match self.fonts.take() {
+            Some((made_for, fonts)) if made_for == language => (made_for, fonts),
+            _ => {
+                let fonts = ui_fonts(app, language);
+                ctx.set_fonts(fonts.definitions.clone());
+                self.count(|m| m.fonts += 1);
+                (language, fonts)
+            }
+        };
+        &self.fonts.insert(current).1
+    }
+
+    /// The UI fonts last made, and the UI language they were made for.
+    #[must_use]
+    pub fn fonts(&self) -> Option<(Language, &UiFonts)> {
+        self.fonts.as_ref().map(|(l, f)| (*l, f))
+    }
+
+    /// What the look has made.
+    #[must_use]
+    pub fn made(&self) -> Made {
+        *self.made.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// How many icon textures the look holds.
+    #[must_use]
+    pub fn textures(&self) -> usize {
+        self.icons
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .textures
+            .len()
+    }
+
+    /// The icons that could not be drawn, with their size and scale.
+    #[must_use]
+    pub fn icon_failures(&self) -> Vec<(Icon, IconSize, Scale)> {
+        self.icons
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .failed
+            .iter()
+            .copied()
+            .collect()
+    }
+
+    fn count(&self, f: impl FnOnce(&mut Made)) {
+        f(&mut self.made.lock().unwrap_or_else(PoisonError::into_inner));
+    }
+
+    /// The texture of `icon` at `size` for the scale of `ctx`'s screen, drawn the first time
+    /// it is asked for; `None` when it cannot be drawn ([`Look::icon_failures`]).
+    #[must_use]
+    pub fn icon(&self, ctx: &Context, icon: Icon, size: IconSize) -> Option<TextureHandle> {
+        let scale = Scale::for_pixels_per_point(ctx.pixels_per_point());
+        let key = (icon, size, scale);
+        let mut cache = self.icons.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(texture) = cache.textures.get(&key) {
+            return Some(texture.clone());
+        }
+        if cache.failed.contains(&key) {
+            return None;
+        }
+        match rasterize(icon, size, scale) {
+            Ok(mask) => {
+                let side = usize::from(mask.side);
+                let pixels = mask
+                    .coverage
+                    .iter()
+                    .map(|a| Color32::from_rgba_premultiplied(*a, *a, *a, *a))
+                    .collect();
+                let image = ColorImage::new([side, side], pixels);
+                let name = format!("icon {} {}@{}x", icon.name(), size.points(), scale.factor());
+                let texture = ctx.load_texture(name, image, TextureOptions::LINEAR);
+                cache.textures.insert(key, texture.clone());
+                drop(cache);
+                self.count(|m| m.icons += 1);
+                Some(texture)
+            }
+            Err(_) => {
+                cache.failed.insert(key);
+                None
+            }
+        }
+    }
+
+    /// Paints `icon` at `size` with its top left corner at `at`, in `color`; a disabled icon
+    /// is the same path at 35 % opacity.
+    pub fn paint_icon(
+        &self,
+        ui: &Ui,
+        icon: Icon,
+        size: IconSize,
+        at: Pos2,
+        color: Color32,
+        enabled: bool,
+    ) {
+        let Some(texture) = self.icon(ui.ctx(), icon, size) else {
+            return;
+        };
+        let side = f32::from(size.points());
+        let at = at.round_to_pixels(ui.ctx().pixels_per_point());
+        let rect = Rect::from_min_size(at, egui::vec2(side, side));
+        let tint = if enabled {
+            color
+        } else {
+            color.gamma_multiply(DISABLED_OPACITY)
+        };
+        ui.painter().image(
+            texture.id(),
+            rect,
+            Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+            tint,
+        );
+    }
+}

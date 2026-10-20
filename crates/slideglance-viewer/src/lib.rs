@@ -64,6 +64,8 @@ use slideglance_session::Session;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use export::{ExportCause, ExportDefaults, ExportHost, ExportStage, PdfSnapshot, SlideFault};
+use slideglance_look::Look;
+
 pub use l10n::{RESOURCES, keys};
 pub use pdf::PdfExportError;
 pub use show::clock;
@@ -157,10 +159,15 @@ pub fn readable_fonts(set: Result<AppFonts, AppFontError>) -> Result<Arc<AppFont
     Ok(Arc::new(set))
 }
 
-/// The screen text the viewer shows: `slideglance-l10n`'s (units) and its own.
+/// The screen text the viewer shows: `slideglance-l10n`'s (units), `slideglance-look`'s (the
+/// start page, the recent list and the widgets) and its own.
 #[must_use]
-pub fn resources() -> [&'static Resources; 2] {
-    [&slideglance_l10n::RESOURCES, &RESOURCES]
+pub fn resources() -> [&'static Resources; 3] {
+    [
+        &slideglance_l10n::RESOURCES,
+        &slideglance_look::RESOURCES,
+        &RESOURCES,
+    ]
 }
 
 /// How wide the slide list draws a slide, in screen points.
@@ -238,6 +245,8 @@ pub struct Viewer {
     notice: Option<Message>,
     /// The UI language and its parsed text.
     l10n: Localizer,
+    /// The look every widget the viewer draws reads: one, made once.
+    look: Look,
     /// Whether the viewer asked for the whole screen.
     fullscreen: bool,
     #[cfg(not(target_arch = "wasm32"))]
@@ -263,6 +272,7 @@ impl Default for Viewer {
             message: None,
             notice: None,
             l10n: Localizer::new(FALLBACK, &resources()),
+            look: Look::new(),
             fullscreen: false,
             #[cfg(not(target_arch = "wasm32"))]
             drained: None,
@@ -271,6 +281,18 @@ impl Default for Viewer {
 }
 
 impl Viewer {
+    /// The look the viewer's widgets draw in; the app applies it to its context once.
+    #[must_use]
+    pub fn look(&self) -> &Look {
+        &self.look
+    }
+
+    /// The look, for the app to give it the UI fonts when the font set or the language
+    /// changes.
+    pub fn look_mut(&mut self) -> &mut Look {
+        &mut self.look
+    }
+
     /// A viewer showing `session` from its first slide.
     #[must_use]
     pub fn new(session: Session) -> Self {

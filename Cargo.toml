@@ -21,6 +21,7 @@ slideglance-viewer = { path = "crates/slideglance-viewer", version = "1.0.0-alph
 slideglance-canvas = { path = "crates/slideglance-canvas", version = "1.0.0-alpha.0" }
 slideglance-l10n = { path = "crates/slideglance-l10n", version = "1.0.0-alpha.0" }
 slideglance-l10n-build = { path = "crates/slideglance-l10n-build", version = "1.0.0-alpha.0" }
+slideglance-look = { path = "crates/slideglance-look", version = "1.0.0-alpha.0" }
 # slideglance-builder, pinned to one commit. Side by side under one folder, that folder's
 # .cargo/config.toml patches these to the sibling checkout.
 slideglance-model = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "749a18c63b609bb1edb68a1218ca67c7089f9cdb" }
@@ -40,6 +41,14 @@ egui = "0.37"
 eframe = "0.37"
 egui_kittest = "0.37"
 rfd = "0.17.2"
+# The icons: read as the builder reads SVG pictures and drawn by the engine its raster backend
+# uses, at the versions and features slideglance-builder pins.
+usvg = { version = "0.48", default-features = false }
+vello_cpu = { version = "0.3", default-features = false, features = ["std", "u8_pipeline"] }
+# Lets the icons pin vello_cpu's scalar level on every target; the feature reaches the copy
+# vello_common uses only at the version it requires (0.7 for vello_cpu 0.3), as in the builder.
+fearless_simd = { version = "0.7", default-features = false, features = ["std", "force_support_fallback"] }
+wasm-bindgen-test = "0.3.79"
 wasm-bindgen = "0.2.129"
 wasm-bindgen-futures = "0.4.79"
 js-sys = "0.3.106"

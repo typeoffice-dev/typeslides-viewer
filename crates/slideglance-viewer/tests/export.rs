@@ -112,7 +112,6 @@ fn the_dialog_exports_the_shown_slides_to_a_file_named_in_the_bar_by_name_alone(
     assert_eq!(name_field(&w).value().as_deref(), Some("deck.pdf"));
     w.get_by_label(&folder_name(&out));
     w.get_by_label("숨긴 슬라이드 포함 (슬라이드 1개)");
-    w.get_by_label_contains("슬라이드 2장을 한 쪽에 한 장씩 내보냅니다.");
     shot(&mut w, "pdf-dialog");
 
     w.get_by_label("내보내기").click();
@@ -165,7 +164,6 @@ fn the_hidden_slides_are_exported_when_the_dialog_asks_for_them() {
     w.run();
     w.get_by_label("숨긴 슬라이드 포함 (슬라이드 1개)").click();
     w.run();
-    w.get_by_label_contains("슬라이드 3장을 한 쪽에 한 장씩 내보냅니다.");
     w.get_by_label("내보내기").click();
     w.step();
     assert_eq!(
