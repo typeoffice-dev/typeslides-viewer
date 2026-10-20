@@ -13,39 +13,21 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_session::{DRAIN_INTERVAL, Session};
 use slideglance_viewer::{ExportCause, ExportStage, PdfExportError, Viewer};
 
-#[path = "../../slideglance-canvas/tests/common/mod.rs"]
-mod common;
-#[path = "support/export.rs"]
 mod support;
 
 #[path = "../../slideglance-look/tests/common/pseudo.rs"]
 mod pseudo;
 
-use support::{RecordingHost, shot, viewer_over, window, window_in_fonts};
+use support::export::{RecordingHost, shot, viewer_over, window, window_in_fonts};
+use support::{common, deck_in, scratch};
 
 fn deck_folder() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../slideglance-canvas/tests/deck")
 }
 
-/// A new, empty folder of this test's own.
-fn scratch(name: &str) -> PathBuf {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
-    if root.exists() {
-        fs::remove_dir_all(&root).unwrap();
-    }
-    fs::create_dir_all(&root).unwrap();
-    root
-}
-
 /// A copy of the canvas's test deck in a folder of its own.
 fn deck_copy(name: &str) -> PathBuf {
-    let root = scratch(name);
-    for (path, bytes) in slideglance_doc::read_folder(&deck_folder()).unwrap() {
-        let file = root.join(&path);
-        fs::create_dir_all(file.parent().unwrap()).unwrap();
-        fs::write(file, bytes).unwrap();
-    }
-    root
+    deck_in(&scratch(name), "deck")
 }
 
 /// The deck in `root`, watched, showing Korean.

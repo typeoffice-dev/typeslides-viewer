@@ -1,11 +1,13 @@
-//! What the opening tests and the opening frames share: scratch folders, the canvas's test deck
-//! as a folder and as a PPTX file, and a viewer whose app data is in a scratch folder.
+//! What the viewer's integration tests share: scratch folders, the canvas's test deck as a
+//! folder and as a PPTX file, a viewer whose app data is in a scratch folder, and what the PDF
+//! export's tests share ([`export`]).
 #![allow(dead_code)]
 
 use std::path::{Path, PathBuf};
 
 #[path = "../../../slideglance-canvas/tests/common/mod.rs"]
 pub mod common;
+pub mod export;
 
 use slideglance_doc::ENTRY;
 use slideglance_viewer::Viewer;
@@ -13,9 +15,7 @@ use slideglance_viewer::app_data::AppData;
 
 /// A folder of its own for the test `name`, emptied first.
 pub fn scratch(name: &str) -> PathBuf {
-    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join("opening")
-        .join(name);
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
     if dir.exists() {
         std::fs::remove_dir_all(&dir).unwrap();
     }
