@@ -838,15 +838,15 @@ fn a_pptx_larger_than_the_browsers_input_limit_is_refused() {
 #[test]
 fn a_pptx_whose_xml_parts_pass_the_desktop_xml_limit_together_is_refused() {
     assert_eq!(READ_LIMITS, DESKTOP_READ_LIMITS);
-    // Three parts of 1.5 MiB: each within the desktop's 4 MiB, past its 4 MiB together and
+    // Three parts of 2 MiB: each within the desktop's 5 MiB, past its 5 MiB together and
     // within the builder's default 32 MiB.
-    let big = with_xml_parts(exported(), 3, 3 << 19);
+    let big = with_xml_parts(exported(), 3, 2 << 20);
     let mut v = Viewer::default();
     v.open_pptx("xml.pptx", memory(big), &READ_LIMITS, Some(app()));
     let why = shown(&v);
     assert!(
         why.contains(
-            "the XML parts of the package inflate past the XML limit of 4194304 bytes at the \
+            "the XML parts of the package inflate past the XML limit of 5242880 bytes at the \
              part ppt/padding/part2.xml"
         ),
         "{why}"
