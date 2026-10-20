@@ -40,8 +40,7 @@ use slideglance_font::{AppFontError, AppFonts};
 use slideglance_l10n::{Args, FALLBACK, Language, Localizer, Message, Resources, ScreenText};
 use slideglance_model::deck::Deck;
 use slideglance_pptx::{
-    END_RECORDS, ENTRIES, INPUT_BYTES, PART_BYTES, PackageOrigin, RELATIONSHIPS, ReadLimits,
-    TOTAL_BYTES,
+    END_RECORDS, ENTRIES, INPUT_BYTES, PackageOrigin, RELATIONSHIPS, ReadLimits,
 };
 use slideglance_render::UiLanguage;
 #[cfg(not(target_arch = "wasm32"))]
@@ -86,8 +85,8 @@ pub const BROWSER_READ_LIMITS: ReadLimits = ReadLimits {
 /// of 900 MB. The desktop opens a package from its file ([`PackageOrigin::File`]) and holds
 /// none of its bytes: each binary part is inflated once to hash it and then from the file only
 /// when it is loaded. A part played from the package rather than loaded whole (a video) is
-/// never held, so the part, package and input limits are the builder's defaults (1 GiB,
-/// 2 GiB, 4 GiB), room for full-length videos. A part loaded whole (a picture, an embedded
+/// never held, so a part may inflate to 2 GiB and the package to 4 GiB, its own bytes 4 GiB,
+/// room for full-length videos; opening hashes each part once (one SHA-256 pass over it). A part loaded whole (a picture, an embedded
 /// font, a preview) may hold 64 MiB, refused past it before it is inflated, and the deck's
 /// files 224 MiB together once one is loaded, the least recently loaded released to make room.
 /// XML costs about 135 times its bytes once built (as [`BROWSER_READ_LIMITS`] states): 4 MiB
@@ -97,9 +96,9 @@ pub const BROWSER_READ_LIMITS: ReadLimits = ReadLimits {
 /// part may hold all of it, six times the largest XML part of the corpus.
 pub const DESKTOP_READ_LIMITS: ReadLimits = ReadLimits {
     input_bytes: INPUT_BYTES,
-    part_bytes: PART_BYTES,
+    part_bytes: 2 << 30,
     xml_part_bytes: 4 << 20,
-    total_bytes: TOTAL_BYTES,
+    total_bytes: 4 << 30,
     loaded_part_bytes: 64 << 20,
     loaded_bytes: 224 << 20,
     total_xml_bytes: 4 << 20,

@@ -916,3 +916,47 @@ fn a_picture_past_the_desktop_loaded_part_limit_is_refused_when_loaded() {
         .expect_err("the picture is refused");
     assert!(why.to_string().contains("loaded whole"), "{why}");
 }
+
+/// The PPTX `package` with a stored part of `size` zero bytes added, written to `path` in
+/// pieces, so the test never holds the part.
+fn write_with_media(package: Vec<u8>, size: u64, path: &Path) {
+    let mut zip = zip::ZipArchive::new(Cursor::new(package)).unwrap();
+    let file = std::fs::File::create(path).unwrap();
+    let mut out = zip::ZipWriter::new(std::io::BufWriter::new(file));
+    let stored =
+        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    for i in 0..zip.len() {
+        let mut f = zip.by_index(i).unwrap();
+        let name = f.name().unwrap().into_owned();
+        out.start_file(name.as_str(), stored).unwrap();
+        std::io::copy(&mut f, &mut out).unwrap();
+    }
+    out.start_file("ppt/media/video.bin", stored).unwrap();
+    let piece = vec![0u8; 1 << 20];
+    let mut left = size;
+    while left > 0 {
+        let n = left.min(piece.len() as u64);
+        out.write_all(&piece[..n as usize]).unwrap();
+        left -= n;
+    }
+    out.finish().unwrap();
+}
+
+/// On the desktop a PPTX with a part past 1 GiB, a full-length video, opens from its file:
+/// the part is hashed once and held by nothing.
+#[test]
+fn a_pptx_with_a_video_past_one_gib_opens_on_the_desktop() {
+    assert_eq!(READ_LIMITS, DESKTOP_READ_LIMITS);
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("viewer-long-video.pptx");
+    write_with_media(exported(), (1 << 30) + (100 << 20), &path);
+    let mut v = Viewer::default();
+    v.open_pptx(
+        "long.pptx",
+        PackageOrigin::File(path.clone()),
+        &READ_LIMITS,
+        Some(app()),
+    );
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(v.message(), None);
+    assert!(v.session().is_some_and(|s| s.built().is_some()));
+}
