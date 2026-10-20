@@ -1,0 +1,546 @@
+//! Opening a presentation on the desktop: a presentation folder or a PPTX file chosen in the
+//! open dialog, dropped on the window, picked from the recent list or named on the command
+//! line ([`Viewer::open_path`]).
+//!
+//! A folder is a presentation when it holds the deck module ([`ENTRY`]); it is opened as a
+//! view session ([`Session::view`]), which takes no write lock. A PPTX file is imported in
+//! memory into a view session over the imported files ([`Session::view_pptx`]), read-only:
+//! nothing is written, its binary parts stay in the file until they are loaded. What cannot be
+//! opened leaves the presentation shown as it was and is answered with an [`OpenRefusal`],
+//! which the window shows as an error bar with the button that opens another one.
+//!
+//! Opening is not an edit: it builds the presentation once, in full, before the first frame
+//! that shows it, and resets the canvas. An edit made afterwards by the presentation's writer
+//! goes through the session's incremental path as before.
+//!
+//! Bound: one refusal (the last), one open request, the recent list ([`RECENT_MAX`] entries)
+//! and the rows the start page shows of it (at most the shown count), read again when the
+//! list changes.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use icu_calendar::Date;
+use icu_datetime::input::Time;
+use slideglance_doc::{DocError, ENTRY};
+use slideglance_font::AppFonts;
+use slideglance_l10n::{Args, DateTime, Message};
+use slideglance_pptx::{PackageOrigin, PptxError};
+use slideglance_session::Session;
+
+use crate::keys;
+use crate::recent::{
+    RECENT_MAX, RECENT_SHOWN, RecentEntry, RecentKind, RecentList, RecentReadError, RecentStore,
+    presentation_name,
+};
+use crate::{READ_LIMITS, Viewer};
+
+/// The button of an error bar that answers a refusal: the open dialog again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OpenAgain {
+    /// 「다른 폴더 열기…」
+    Folder,
+    /// 「다른 파일 열기…」
+    File,
+}
+
+/// Why a PPTX file was not imported, as the error bar names it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PptxReason {
+    /// The package is encrypted with a password or with rights management.
+    Encrypted,
+    /// The package passes one of the viewer's read limits.
+    TooLarge,
+    /// The file could not be read.
+    Unreadable,
+    /// The file is not a package, or the package holds no presentation the import reads.
+    Damaged,
+}
+
+impl PptxReason {
+    /// The reason an import failure `error` stands for.
+    #[must_use]
+    pub fn of(error: &DocError) -> Self {
+        match error {
+            DocError::Read(PptxError::Encrypted) => PptxReason::Encrypted,
+            DocError::Read(PptxError::Limit(_)) => PptxReason::TooLarge,
+            DocError::Read(PptxError::Io(_)) => PptxReason::Unreadable,
+            _ => PptxReason::Damaged,
+        }
+    }
+}
+
+/// Why a chosen path was not opened. The presentation shown stays shown.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum OpenRefusal {
+    /// A folder without the deck module: 「프레젠테이션이 아닌 폴더」.
+    NotAPresentationFolder { name: String },
+    /// A PPTX file the import refused: 「열 수 없는 PPTX」.
+    UnreadablePptx { reason: PptxReason },
+    /// A file that is neither a presentation folder nor a PPTX file.
+    NotAPresentation { name: String },
+    /// A folder or file that is no longer where it was, as a recent entry or the command line
+    /// named it; `listed` when it was a recent entry, which is dropped from the list.
+    NotFound {
+        name: String,
+        kind: RecentKind,
+        listed: bool,
+    },
+    /// A presentation folder that could not be read or watched.
+    UnreadableFolder { name: String },
+}
+
+impl OpenRefusal {
+    /// The sentence of the error bar.
+    #[must_use]
+    pub fn message(&self) -> Message {
+        match self {
+            OpenRefusal::NotAPresentationFolder { name } => Message::new(
+                keys::VIEWER_OPEN_NOT_A_PRESENTATION_FOLDER,
+                Args::new().text("name", name),
+            ),
+            OpenRefusal::UnreadablePptx { reason } => Message::from(match reason {
+                PptxReason::Encrypted => keys::VIEWER_OPEN_PPTX_ENCRYPTED,
+                PptxReason::TooLarge => keys::VIEWER_OPEN_PPTX_TOO_LARGE,
+                PptxReason::Unreadable => keys::VIEWER_OPEN_PPTX_UNREADABLE,
+                PptxReason::Damaged => keys::VIEWER_OPEN_PPTX_DAMAGED,
+            }),
+            OpenRefusal::NotAPresentation { name } => Message::new(
+                keys::VIEWER_OPEN_NOT_A_PRESENTATION,
+                Args::new().text("name", name),
+            ),
+            OpenRefusal::NotFound { name, listed, .. } => Message::new(
+                match listed {
+                    true => keys::VIEWER_OPEN_NOT_FOUND_LISTED,
+                    false => keys::VIEWER_OPEN_NOT_FOUND,
+                },
+                Args::new().text("name", name),
+            ),
+            OpenRefusal::UnreadableFolder { name } => Message::new(
+                keys::VIEWER_OPEN_FOLDER_UNREADABLE,
+                Args::new().text("name", name),
+            ),
+        }
+    }
+
+    /// The button the error bar offers.
+    #[must_use]
+    pub fn again(&self) -> OpenAgain {
+        match self {
+            OpenRefusal::NotAPresentationFolder { .. } | OpenRefusal::UnreadableFolder { .. } => {
+                OpenAgain::Folder
+            }
+            OpenRefusal::NotFound {
+                kind: RecentKind::Folder,
+                ..
+            } => OpenAgain::Folder,
+            OpenRefusal::UnreadablePptx { .. }
+            | OpenRefusal::NotAPresentation { .. }
+            | OpenRefusal::NotFound {
+                kind: RecentKind::Pptx,
+                ..
+            } => OpenAgain::File,
+        }
+    }
+}
+
+impl OpenAgain {
+    /// The button's text.
+    #[must_use]
+    pub fn label(self) -> slideglance_l10n::Key {
+        match self {
+            OpenAgain::Folder => keys::VIEWER_OPEN_OTHER_FOLDER,
+            OpenAgain::File => keys::VIEWER_OPEN_OTHER_FILE,
+        }
+    }
+}
+
+/// One row of the start page's recent list.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RecentRow {
+    /// The folder's name or the file's name without its extension, as written.
+    pub name: String,
+    /// The folder it is in, the home folder written `~`.
+    pub location: String,
+    /// When it was last changed, on the system's clock in its time zone; `None` when the
+    /// system does not say.
+    pub modified: Option<DateTime>,
+    pub kind: RecentKind,
+}
+
+/// What a chosen path opens.
+#[derive(Debug, PartialEq, Eq)]
+enum Target {
+    Folder(PathBuf),
+    Pptx(PathBuf),
+}
+
+/// What `path` opens, or why it opens nothing. A deck module chosen on its own (the open
+/// dialog of a desktop that picks files or folders, not both) opens its folder.
+fn target(path: &Path) -> Result<Target, OpenRefusal> {
+    let pptx = path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("pptx"));
+    let meta = match std::fs::metadata(path) {
+        Ok(meta) => meta,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            let kind = if pptx {
+                RecentKind::Pptx
+            } else {
+                RecentKind::Folder
+            };
+            return Err(OpenRefusal::NotFound {
+                name: presentation_name(path, kind),
+                kind,
+                listed: false,
+            });
+        }
+        Err(_) if pptx => {
+            return Err(OpenRefusal::UnreadablePptx {
+                reason: PptxReason::Unreadable,
+            });
+        }
+        Err(_) => {
+            return Err(OpenRefusal::UnreadableFolder {
+                name: presentation_name(path, RecentKind::Folder),
+            });
+        }
+    };
+    if meta.is_dir() {
+        return match path.join(ENTRY).is_file() {
+            true => Ok(Target::Folder(path.to_path_buf())),
+            false => Err(OpenRefusal::NotAPresentationFolder {
+                name: presentation_name(path, RecentKind::Folder),
+            }),
+        };
+    }
+    if pptx {
+        return Ok(Target::Pptx(path.to_path_buf()));
+    }
+    if path.file_name().is_some_and(|n| n == ENTRY)
+        && let Some(folder) = path.parent()
+    {
+        return Ok(Target::Folder(folder.to_path_buf()));
+    }
+    Err(OpenRefusal::NotAPresentation {
+        name: path
+            .file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
+    })
+}
+
+/// The desktop viewer's opening state: the app font set every presentation is opened with,
+/// what is open, the recent list and its store, the last refusal and a pending open request.
+#[derive(Default)]
+pub(crate) struct Opening {
+    fonts: Option<Arc<AppFonts>>,
+    opened: Option<(PathBuf, RecentKind)>,
+    store: Option<RecentStore>,
+    list: RecentList,
+    /// Why the store's file read as an empty list, until the list is written again or the
+    /// bar is closed.
+    unread: Option<RecentReadError>,
+    /// Whether the last change of the list could not be written, until the bar is closed.
+    unsaved: bool,
+    shown: usize,
+    /// The start page's rows, until the list changes.
+    rows: Option<Vec<RecentRow>>,
+    refusal: Option<OpenRefusal>,
+    requested: bool,
+}
+
+impl Opening {
+    pub(crate) fn new() -> Self {
+        Opening {
+            shown: RECENT_SHOWN,
+            ..Opening::default()
+        }
+    }
+}
+
+impl Viewer {
+    /// Opens every presentation from now on with the app font set `fonts`.
+    pub fn set_app_fonts(&mut self, fonts: Option<Arc<AppFonts>>) {
+        self.opening.fonts = fonts;
+    }
+
+    /// Keeps the recent list in `store` and reads it.
+    pub fn set_recent_store(&mut self, store: RecentStore) {
+        let (list, unread) = store.load();
+        self.opening.list = list;
+        self.opening.unread = unread;
+        self.opening.store = Some(store);
+        self.opening.rows = None;
+    }
+
+    /// The recent list, most recent first.
+    #[must_use]
+    pub fn recent(&self) -> &RecentList {
+        &self.opening.list
+    }
+
+    /// Why the recent list's file read as an empty list, until the list is written again or
+    /// the bar is closed ([`Viewer::dismiss_recent_notice`]).
+    #[must_use]
+    pub fn recent_unread(&self) -> Option<&RecentReadError> {
+        self.opening.unread.as_ref()
+    }
+
+    /// Whether the last change of the recent list could not be written, until the bar is
+    /// closed ([`Viewer::dismiss_recent_notice`]).
+    #[must_use]
+    pub fn recent_unsaved(&self) -> bool {
+        self.opening.unsaved
+    }
+
+    /// Closes the bar of [`Viewer::recent_unread`] and [`Viewer::recent_unsaved`].
+    pub fn dismiss_recent_notice(&mut self) {
+        self.opening.unread = None;
+        self.opening.unsaved = false;
+    }
+
+    /// Shows `count` recent entries on the start page, at most [`RECENT_MAX`].
+    pub fn set_recent_shown(&mut self, count: usize) {
+        self.opening.shown = count.min(RECENT_MAX);
+        self.opening.rows = None;
+    }
+
+    /// The rows the start page lists: the recent entries it shows, each with its name, the
+    /// folder it is in and the time it last changed. Read again from the file system only
+    /// when the list changed.
+    pub fn recent_rows(&mut self) -> &[RecentRow] {
+        let shown = self.opening.shown;
+        let list = &self.opening.list;
+        self.opening.rows.get_or_insert_with(|| {
+            let home = dirs::home_dir();
+            list.entries()
+                .iter()
+                .take(shown)
+                .map(|entry| RecentRow {
+                    name: entry.name(),
+                    location: location(entry.path.parent().unwrap_or(&entry.path), home.as_deref()),
+                    modified: modified(&entry.path, entry.kind).and_then(local_date_time),
+                    kind: entry.kind,
+                })
+                .collect()
+        })
+    }
+
+    /// Asks the app to show the open dialog: 「열기」, ⌘O, 「찾아보기…」 and the error bar's
+    /// 「다른 폴더 열기…」 · 「다른 파일 열기…」.
+    pub fn request_open(&mut self) {
+        self.opening.requested = true;
+    }
+
+    /// Whether the open dialog was asked for since the last call.
+    pub fn take_open_request(&mut self) -> bool {
+        std::mem::take(&mut self.opening.requested)
+    }
+
+    /// Why the last chosen path was not opened, until the bar is closed or a presentation
+    /// opens.
+    #[must_use]
+    pub fn open_refusal(&self) -> Option<&OpenRefusal> {
+        self.opening.refusal.as_ref()
+    }
+
+    /// Closes the error bar of a refusal.
+    pub fn dismiss_open_refusal(&mut self) {
+        self.opening.refusal = None;
+    }
+
+    /// The folder or file shown, and which it is.
+    #[must_use]
+    pub fn opened(&self) -> Option<(&Path, RecentKind)> {
+        self.opening
+            .opened
+            .as_ref()
+            .map(|(path, kind)| (path.as_path(), *kind))
+    }
+
+    /// The name of the presentation shown: its folder's name, or its file's name without the
+    /// extension.
+    #[must_use]
+    pub fn presentation_name(&self) -> Option<String> {
+        self.opened()
+            .map(|(path, kind)| presentation_name(path, kind))
+    }
+
+    /// Opens the presentation folder or PPTX file at `path` in place of the one shown and
+    /// lists it first among the recent presentations; or, when it is neither or cannot be
+    /// read, keeps the one shown and answers with an [`OpenRefusal`].
+    pub fn open_path(&mut self, path: &Path) {
+        let target = match target(path) {
+            Ok(target) => target,
+            Err(refusal) => {
+                self.opening.refusal = Some(refusal);
+                return;
+            }
+        };
+        let fonts = self.opening.fonts.clone();
+        let (opened, kind) = match target {
+            Target::Folder(root) => match Session::view(&root, fonts) {
+                Ok(session) => {
+                    self.open(session);
+                    (root, RecentKind::Folder)
+                }
+                Err(_) => {
+                    self.opening.refusal = Some(OpenRefusal::UnreadableFolder {
+                        name: presentation_name(&root, RecentKind::Folder),
+                    });
+                    return;
+                }
+            },
+            Target::Pptx(file) => {
+                match Session::view_pptx(PackageOrigin::File(file.clone()), &READ_LIMITS, fonts) {
+                    Ok(session) => {
+                        self.open(session);
+                        (file, RecentKind::Pptx)
+                    }
+                    Err(e) => {
+                        self.opening.refusal = Some(OpenRefusal::UnreadablePptx {
+                            reason: PptxReason::of(&e),
+                        });
+                        return;
+                    }
+                }
+            }
+        };
+        let opened = std::fs::canonicalize(&opened).unwrap_or(opened);
+        self.opening.refusal = None;
+        self.remember(RecentEntry {
+            path: opened.clone(),
+            kind,
+            opened: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs()),
+        });
+        self.opening.opened = Some((opened, kind));
+    }
+
+    /// Opens the recent entry `index` of the start page's rows; an entry no longer where it
+    /// was is dropped from the list and answered with [`OpenRefusal::NotFound`].
+    pub fn open_recent(&mut self, index: usize) {
+        let Some(entry) = self.opening.list.entries().get(index).cloned() else {
+            return;
+        };
+        if std::fs::exists(&entry.path).is_ok_and(|e| !e) {
+            self.forget(&entry.path);
+            self.opening.refusal = Some(OpenRefusal::NotFound {
+                name: entry.name(),
+                kind: entry.kind,
+                listed: true,
+            });
+            return;
+        }
+        self.open_path(&entry.path);
+    }
+
+    /// Opens the first folder or file dropped on the window this frame.
+    pub(crate) fn take_dropped(&mut self, ctx: &egui::Context) {
+        let dropped = ctx.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_path_buf()));
+        if let Some(path) = dropped {
+            self.open_path(&path);
+        }
+    }
+
+    fn remember(&mut self, entry: RecentEntry) {
+        self.change_recent(|list| list.record(entry));
+    }
+
+    fn forget(&mut self, path: &Path) {
+        self.change_recent(|list| {
+            list.remove(path);
+        });
+    }
+
+    /// Applies `change` to the list the store holds now (the editor may have written it
+    /// since) and keeps the result; without a store, to the list held. A list the store
+    /// cannot write is kept for this window and [`Viewer::recent_unsaved`] says so.
+    fn change_recent(&mut self, change: impl FnOnce(&mut RecentList)) {
+        self.opening.rows = None;
+        let mut list = match &self.opening.store {
+            Some(store) => store.load().0,
+            None => self.opening.list.clone(),
+        };
+        change(&mut list);
+        if let Some(store) = &self.opening.store {
+            let saved = store.save(&list).is_ok();
+            self.opening.unsaved = !saved;
+            if saved {
+                self.opening.unread = None;
+            }
+        }
+        self.opening.list = list;
+    }
+}
+
+/// `path` as the start page shows it: below the home folder `home` as `~/…`.
+fn location(path: &Path, home: Option<&Path>) -> String {
+    match home.and_then(|h| path.strip_prefix(h).ok()) {
+        Some(rest) if rest.as_os_str().is_empty() => "~".to_string(),
+        Some(rest) => format!("~/{}", rest.to_string_lossy()),
+        None => path.to_string_lossy().into_owned(),
+    }
+}
+
+/// When the presentation at `path` last changed: a file's modification time, and for a
+/// folder the later of the folder's and its deck module's.
+fn modified(path: &Path, kind: RecentKind) -> Option<SystemTime> {
+    let at = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+    match kind {
+        RecentKind::Pptx => at(path),
+        RecentKind::Folder => at(path).max(at(&path.join(ENTRY))),
+    }
+}
+
+/// `at` on the system's clock in the system's time zone, to the second.
+fn local_date_time(at: SystemTime) -> Option<DateTime> {
+    let zoned = jiff::Timestamp::try_from(at)
+        .ok()?
+        .to_zoned(jiff::tz::TimeZone::system());
+    let civil = zoned.datetime();
+    let date = Date::try_new_iso(
+        i32::from(civil.year()),
+        u8::try_from(civil.month()).ok()?,
+        u8::try_from(civil.day()).ok()?,
+    )
+    .ok()?;
+    let time = Time::try_new(
+        u8::try_from(civil.hour()).ok()?,
+        u8::try_from(civil.minute()).ok()?,
+        u8::try_from(civil.second()).ok()?,
+        0,
+    )
+    .ok()?;
+    Some(DateTime { date, time })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_path_below_home_is_written_from_the_tilde() {
+        let home = Path::new("/Users/someone");
+        assert_eq!(
+            location(Path::new("/Users/someone/Decks/q"), Some(home)),
+            "~/Decks/q"
+        );
+        assert_eq!(location(Path::new("/Users/someone"), Some(home)), "~");
+        assert_eq!(
+            location(Path::new("/Volumes/x/q"), Some(home)),
+            "/Volumes/x/q"
+        );
+        assert_eq!(location(Path::new("/Volumes/x/q"), None), "/Volumes/x/q");
+    }
+
+    #[test]
+    fn the_unix_epoch_is_a_civil_date() {
+        let at = local_date_time(UNIX_EPOCH).unwrap();
+        // 1970-01-01 at UTC and east of it, 1969-12-31 west of it.
+        let year = at.date.era_year().extended_year;
+        assert!(year == 1970 || year == 1969, "{year}");
+    }
+}

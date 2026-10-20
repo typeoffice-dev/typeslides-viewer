@@ -40,7 +40,6 @@ viewer-fonts-unread = 앱 글꼴 묶음: { $error }
 viewer-fonts-no-face = 앱 글꼴 묶음에서 읽은 글꼴이 없습니다: { $file }
 
 ## The apps: opening a deck and saving its PDF
-viewer-usage = 덱 폴더를 지정하세요: slideglance-viewer <덱 폴더>
 viewer-open-failed = { $path }: { $error }
 viewer-open-folder = 덱 폴더 열기
 viewer-fetching-fonts = 앱 글꼴 묶음을 받는 중
@@ -53,3 +52,21 @@ viewer-pdf-failed = PDF: { $error }
 viewer-pdf-write-failed = { $path }: { $error }
 viewer-pdf-downloaded = 내려받았습니다: { $file }
 viewer-pdf-download-failed = PDF 내려받기: { $error }
+
+## Opening: the recent list and what cannot be opened
+viewer-recent-unread = 최근 목록을 읽을 수 없어 빈 목록으로 표시합니다. 프레젠테이션을 열면 목록을 다시 만듭니다.
+viewer-recent-unsaved = 최근 목록을 저장하지 못했습니다. 방금 연 프레젠테이션은 다음에 시작할 때 목록에 없습니다.
+viewer-open-not-a-presentation-folder = 「{ $name }」 폴더는 SlideGlance 프레젠테이션이 아니어서 열 수 없습니다.
+viewer-open-pptx = 이 PPTX 파일을 열 수 없습니다.
+viewer-open-pptx-encrypted = { viewer-open-pptx } 암호로 보호된 파일입니다.
+viewer-open-pptx-too-large = { viewer-open-pptx } 뷰어로 열 수 있는 크기를 넘는 파일입니다.
+viewer-open-pptx-unreadable = { viewer-open-pptx } 파일을 읽을 수 없습니다.
+viewer-open-pptx-damaged = { viewer-open-pptx } 파일이 손상되었거나 지원하지 않는 형식입니다.
+viewer-open-not-a-presentation = 「{ $name }」 파일은 프레젠테이션 폴더나 PPTX 파일이 아니어서 열 수 없습니다.
+viewer-open-not-found = 「{ $name }」 프레젠테이션을 찾을 수 없습니다.
+viewer-open-not-found-listed = 「{ $name }」 프레젠테이션을 찾을 수 없어 최근 목록에서 뺐습니다. 옮기거나 삭제했을 수 있습니다.
+viewer-open-folder-unreadable = 「{ $name }」 폴더를 읽을 수 없습니다.
+viewer-open-other-folder = 다른 폴더 열기…
+viewer-open-dialog-title = 열기
+viewer-open-dialog-filter = 프레젠테이션
+viewer-open-other-file = 다른 파일 열기…

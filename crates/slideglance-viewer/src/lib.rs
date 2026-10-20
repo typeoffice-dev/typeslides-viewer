@@ -15,12 +15,20 @@
 //! the writer is shown while nothing else moves. The slides a build redrew are dropped from
 //! the canvas and drawn again from the new build, in whichever view shows them.
 //!
+//! On the desktop the viewer opens a presentation folder or a PPTX file itself
+//! ([`Viewer::open_path`]): chosen in the open dialog the app shows when asked
+//! ([`Viewer::take_open_request`]), dropped on the window, or picked from the recent list
+//! ([`recent`]), which it keeps in the app data folder the editor shares.
+//!
 //! Every text the viewer shows is a key of its `strings/<language>/viewer.ftl`, written in the
 //! UI language each frame ([`Viewer::set_language`]); status messages are kept as keys with
 //! their values ([`Message`]), so a language switch reaches them too.
 
 mod normal;
+#[cfg(not(target_arch = "wasm32"))]
+mod opening;
 mod pdf;
+pub mod recent;
 mod show;
 mod sorter;
 
@@ -48,6 +56,8 @@ use slideglance_session::DRAIN_INTERVAL;
 use slideglance_session::Session;
 
 pub use l10n::{RESOURCES, keys};
+#[cfg(not(target_arch = "wasm32"))]
+pub use opening::{OpenAgain, OpenRefusal, PptxReason, RecentRow};
 pub use pdf::PdfExportError;
 pub use show::clock;
 pub use sorter::SORTER_WIDTH;
@@ -197,8 +207,10 @@ pub struct Hit {
 /// find and a show in progress.
 ///
 /// Bound: the canvas's ([`slideglance_canvas::SlideCache`]), the session's, the hits of one
-/// search (released when the deck changes or another search runs) and one PDF export until
-/// the app takes it ([`Viewer::take_pdf`]).
+/// search (released when the deck changes or another search runs), one PDF export until
+/// the app takes it ([`Viewer::take_pdf`]) and, on the desktop, the recent list
+/// ([`recent::RECENT_MAX`] entries) with the rows the start page shows and the last refusal
+/// to open.
 pub struct Viewer {
     session: Option<Session>,
     fonts: Option<Result<DeckFonts, String>>,
@@ -222,6 +234,9 @@ pub struct Viewer {
     fullscreen: bool,
     #[cfg(not(target_arch = "wasm32"))]
     drained: Option<Instant>,
+    /// What is open, the recent list and how opening the last chosen path went.
+    #[cfg(not(target_arch = "wasm32"))]
+    opening: opening::Opening,
 }
 
 impl Default for Viewer {
@@ -244,6 +259,8 @@ impl Default for Viewer {
             fullscreen: false,
             #[cfg(not(target_arch = "wasm32"))]
             drained: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            opening: opening::Opening::new(),
         }
     }
 }
@@ -395,8 +412,9 @@ impl Viewer {
         self.mark_hits();
     }
 
-    /// Takes what the writer changed: drains the watch when [`DRAIN_INTERVAL`] has passed
-    /// since the last drain, and asks `ctx` for a frame when the next one is due.
+    /// Opens what was dropped on the window ([`Viewer::open_path`]) and takes what the writer
+    /// changed: drains the watch when [`DRAIN_INTERVAL`] has passed since the last drain, and
+    /// asks `ctx` for a frame when the next one is due.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn logic(&mut self, ctx: &egui::Context) {
         self.logic_at(ctx, Instant::now());
@@ -405,6 +423,7 @@ impl Viewer {
     /// [`Viewer::logic`] at the time `now`.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn logic_at(&mut self, ctx: &egui::Context, now: Instant) {
+        self.take_dropped(ctx);
         let Some(session) = &mut self.session else {
             return;
         };

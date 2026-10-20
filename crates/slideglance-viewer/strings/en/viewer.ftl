@@ -40,7 +40,6 @@ viewer-fonts-unread = The app font set: { $error }
 viewer-fonts-no-face = The app font set reads no face: { $file }
 
 ## The apps: opening a deck and saving its PDF
-viewer-usage = Give the deck folder: slideglance-viewer <deck folder>
 viewer-open-failed = { $path }: { $error }
 viewer-open-folder = Open deck folder
 viewer-fetching-fonts = Fetching the app font set
@@ -56,3 +55,21 @@ viewer-pdf-failed = The PDF: { $error }
 viewer-pdf-write-failed = { $path }: { $error }
 viewer-pdf-downloaded = Downloaded { $file }
 viewer-pdf-download-failed = The PDF download: { $error }
+
+## Opening: the recent list and what cannot be opened
+viewer-recent-unread = The recent list cannot be read, so it is shown empty. Opening a presentation starts a new list.
+viewer-recent-unsaved = The recent list could not be saved. The presentation just opened will not be listed next time.
+viewer-open-not-a-presentation-folder = The folder “{ $name }” is not a SlideGlance presentation and cannot be opened.
+viewer-open-pptx = This PPTX file cannot be opened.
+viewer-open-pptx-encrypted = { viewer-open-pptx } It is protected with a password.
+viewer-open-pptx-too-large = { viewer-open-pptx } It is larger than the viewer can open.
+viewer-open-pptx-unreadable = { viewer-open-pptx } The file cannot be read.
+viewer-open-pptx-damaged = { viewer-open-pptx } The file is damaged or in a format that is not supported.
+viewer-open-not-a-presentation = “{ $name }” is neither a presentation folder nor a PPTX file and cannot be opened.
+viewer-open-not-found = The presentation “{ $name }” cannot be found.
+viewer-open-not-found-listed = The presentation “{ $name }” cannot be found and was removed from the recent list. It may have been moved or deleted.
+viewer-open-folder-unreadable = The folder “{ $name }” cannot be read.
+viewer-open-other-folder = Open another folder…
+viewer-open-dialog-title = Open
+viewer-open-dialog-filter = Presentations
+viewer-open-other-file = Open another file…
