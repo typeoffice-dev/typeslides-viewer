@@ -8,10 +8,11 @@
 
 use std::fmt;
 
+use slideglance_l10n::{Args, Message};
 use slideglance_pdf::{PdfError, PdfOptions, PdfOutput, PdfPage, export};
 use slideglance_render::{RenderError, Rendered, render_slide};
 
-use crate::{Viewer, shown_in_show};
+use crate::{Viewer, keys, reason, shown_in_show};
 
 /// Why the deck could not be exported.
 #[derive(Debug)]
@@ -39,6 +40,44 @@ impl fmt::Display for PdfExportError {
 
 impl std::error::Error for PdfExportError {}
 
+impl PdfExportError {
+    /// The sentence that says why, in the UI language: never the error's own text.
+    #[must_use]
+    pub fn reason(&self) -> Message {
+        match self {
+            PdfExportError::NotBuilt | PdfExportError::Pdf(PdfError::NoPages) => {
+                Message::from(keys::VIEWER_REASON_PDF_NO_SLIDES)
+            }
+            PdfExportError::Fonts(_) => Message::from(keys::VIEWER_REASON_DECK_FONT),
+            PdfExportError::Render { slide, error } => Message::new(
+                keys::VIEWER_REASON_PDF_SLIDE,
+                Args::new()
+                    .number("number", *slide as f64 + 1.0)
+                    .message("reason", reason::render_error(error)),
+            ),
+            PdfExportError::Pdf(
+                PdfError::Invalid { page, .. }
+                | PdfError::NoFace { page, .. }
+                | PdfError::Image { page, .. }
+                | PdfError::Raster { page, .. }
+                | PdfError::UnsafeLink { page, .. },
+            ) => Message::new(
+                keys::VIEWER_REASON_PDF_PAGE,
+                Args::new().number("number", *page as f64),
+            ),
+        }
+    }
+
+    /// The message that reports the failure: what could not be done and why.
+    #[must_use]
+    pub fn message(&self) -> Message {
+        Message::new(
+            keys::VIEWER_PDF_FAILED_REASON,
+            Args::new().message("reason", self.reason()),
+        )
+    }
+}
+
 impl Viewer {
     /// The deck as a PDF document: every slide the deck does not hide, and the hidden ones
     /// too when `hidden`, in deck order.
@@ -52,7 +91,7 @@ impl Viewer {
         let deck = &session.built().ok_or(PdfExportError::NotBuilt)?.deck;
         let fonts = match &self.fonts {
             Some(Ok(fonts)) => fonts,
-            Some(Err(e)) => return Err(PdfExportError::Fonts(e.clone())),
+            Some(Err(e)) => return Err(PdfExportError::Fonts(e.to_string())),
             None => return Err(PdfExportError::NotBuilt),
         };
         let options = fonts.options();

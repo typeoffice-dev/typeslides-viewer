@@ -16,9 +16,9 @@ use slideglance_look::widgets::{
 use crate::components::{NUMBER_COLUMN, SlideTile};
 use crate::keys::{
     VIEWER_EXPORT_PDF, VIEWER_FIND, VIEWER_FIND_COUNT, VIEWER_FIND_HIT, VIEWER_FIND_NONE,
-    VIEWER_NEXT_SLIDE, VIEWER_NO_DECK, VIEWER_NO_SLIDES, VIEWER_NOT_BUILT, VIEWER_PREVIOUS_SLIDE,
-    VIEWER_SLIDE_POSITION, VIEWER_VIEW_NORMAL, VIEWER_VIEW_PRESENTER, VIEWER_VIEW_READING,
-    VIEWER_VIEW_SHOW, VIEWER_VIEW_SORTER,
+    VIEWER_NEXT_SLIDE, VIEWER_PREVIOUS_SLIDE, VIEWER_SLIDE_POSITION, VIEWER_SLIDES_EMPTY_TITLE,
+    VIEWER_SLIDES_NO_DECK_TITLE, VIEWER_SLIDES_NOT_BUILT_TITLE, VIEWER_VIEW_NORMAL,
+    VIEWER_VIEW_PRESENTER, VIEWER_VIEW_READING, VIEWER_VIEW_SHOW, VIEWER_VIEW_SORTER,
 };
 use crate::show::slide_failed;
 use crate::{Hit, THUMBNAIL_WIDTH, View, Viewer, ZOOMS, shown_in_show};
@@ -337,8 +337,8 @@ impl Viewer {
     fn slide_view(&mut self, ui: &mut Ui) {
         let (Some(session), Some(Ok(fonts))) = (&self.session, &self.fonts) else {
             let why = match &self.session {
-                None => VIEWER_NO_DECK,
-                Some(_) => VIEWER_NOT_BUILT,
+                None => VIEWER_SLIDES_NO_DECK_TITLE,
+                Some(_) => VIEWER_SLIDES_NOT_BUILT_TITLE,
             };
             ui.add(Notice::new(self.l10n.text(why)));
             return;
@@ -347,7 +347,7 @@ impl Viewer {
             return;
         };
         if built.deck.slides.is_empty() {
-            ui.add(Notice::new(self.l10n.text(VIEWER_NO_SLIDES)));
+            ui.add(Notice::new(self.l10n.text(VIEWER_SLIDES_EMPTY_TITLE)));
             return;
         }
         let options = fonts.options();

@@ -7,7 +7,7 @@ use slideglance_l10n::Args;
 use slideglance_look::widgets::{ListSection, Notice, SectionedList, Surface, WindowLayout};
 
 use crate::components::{NumberPlace, SlideTile};
-use crate::keys::{VIEWER_NO_SLIDES, VIEWER_SLIDE_HIDDEN};
+use crate::keys::{VIEWER_SLIDE_HIDDEN, VIEWER_SLIDES_EMPTY_TITLE};
 use crate::{View, Viewer, shown_in_show};
 
 /// How wide the sorter draws a slide, in screen points.
@@ -75,7 +75,7 @@ impl Viewer {
         self.sorter_columns = columns;
         let n = deck.slides.len();
         if n == 0 {
-            ui.add(Notice::new(self.l10n.text(VIEWER_NO_SLIDES)));
+            ui.add(Notice::new(self.l10n.text(VIEWER_SLIDES_EMPTY_TITLE)));
             return;
         }
         let rows = n.div_ceil(columns);

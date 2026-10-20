@@ -18,6 +18,7 @@ slideglance-model.workspace = true
 slideglance-render.workspace = true
 slideglance-pdf.workspace = true
 slideglance-pptx.workspace = true
+slideglance-doc.workspace = true
 slideglance-font.workspace = true
 egui.workspace = true
 slideglance-l10n = { workspace = true, features = ["egui"] }
@@ -27,5 +28,6 @@ slideglance-look.workspace = true
 slideglance-l10n-build.workspace = true
 
 [dev-dependencies]
-slideglance-doc.workspace = true
+slideglance-l10n-build.workspace = true
+egui_kittest.workspace = true
 zip.workspace = true

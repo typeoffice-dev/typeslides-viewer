@@ -1,0 +1,55 @@
+# Fonts: the lists behind the status bar, the downloads of font sets, and the names of the sets.
+
+## A list of slides, in the popovers and the confirmations
+viewer-fonts-slides = 슬라이드 { $slides }
+
+## Fonts neither the presentation nor the app holds
+viewer-fonts-substituted-title = 프레젠테이션과 앱에 없는 글꼴
+viewer-fonts-replacement-row = { $name } → { $replacement }
+viewer-fonts-substituted-hint = 작성자가 글꼴 파일을 프레젠테이션의 fonts 폴더에 넣으면 다시 그립니다. 줄 바꿈과 글자 너비가 원래 글꼴과 다를 수 있습니다.
+
+## Fonts installed on this computer
+viewer-fonts-installed-title = 이 컴퓨터에 설치된 글꼴로 그렸습니다
+viewer-fonts-installed-hint = 이 글꼴이 없는 컴퓨터에서는 다른 글꼴로 그려 배치가 다르게 보일 수 있습니다.
+viewer-fonts-installed-turn-off = 설정에서 끄기
+
+## Font sets the presentation needs and the app has not downloaded
+viewer-fonts-download-message = 이 프레젠테이션의 슬라이드 { $slides }에는 { $name } 묶음({ $size } MB)이 필요합니다.
+viewer-fonts-download = 받기
+viewer-fonts-later = 나중에
+viewer-fonts-cancel = 취소
+viewer-fonts-retry = 다시 시도
+viewer-fonts-missing-title = 글꼴이 없어 { $number }번 슬라이드를 그리지 않았습니다
+    .hint = { $name } 묶음({ $size } MB)을 받으면 그립니다.
+viewer-fonts-downloading-message = { $name } 묶음을 받는 중 · { NUMBER($received, minimumFractionDigits: 1, maximumFractionDigits: 1) }/{ NUMBER($total, minimumFractionDigits: 1, maximumFractionDigits: 1) } MB
+viewer-fonts-downloading-title = 글꼴을 받는 중입니다
+    .hint = 받으면 { $number }번 슬라이드를 그립니다.
+viewer-fonts-failed-message = { $name } 묶음을 받지 못했습니다. { $reason }
+
+## Before a show or a PDF starts with sets still missing
+viewer-fonts-confirm-title = 받지 않은 글꼴이 있습니다
+viewer-fonts-confirm-message = 슬라이드 { $slides }에는 { $name } 묶음({ $size } MB)이 필요합니다.
+viewer-fonts-confirm-hint = 받지 않고 시작하면 슬라이드 { $count }장에는 슬라이드 대신 글꼴이 없다는 안내를 표시합니다.
+viewer-fonts-confirm-start = 그대로 시작
+viewer-fonts-confirm-download-start = 받고 시작
+viewer-fonts-confirm-export = 그대로 내보내기
+viewer-fonts-confirm-download-export = 받고 내보내기
+
+## The list of font sets in Settings
+viewer-fonts-column-name = 글꼴 묶음
+viewer-fonts-column-size = 크기
+viewer-fonts-column-state = 상태
+viewer-fonts-state-included = 앱에 포함
+viewer-fonts-state-downloaded = 받음
+viewer-fonts-state-not-downloaded = 받지 않음
+viewer-fonts-state-downloading = 받는 중
+viewer-fonts-delete = 지우기
+viewer-fonts-set-base = 기본 글꼴(라틴, 아랍어, 히브리어, 데바나가리, 태국어, 수식)
+viewer-fonts-set-sans-kr = 한국어 고딕
+viewer-fonts-set-sans-jp = 일본어 고딕
+viewer-fonts-set-sans-sc = 중국어 간체 고딕
+viewer-fonts-set-sans-tc = 중국어 번체 고딕
+viewer-fonts-set-serif-kr = 한국어 명조
+viewer-fonts-set-serif-jp = 일본어 명조
+viewer-fonts-set-serif-sc = 중국어 간체 명조
+viewer-fonts-set-serif-tc = 중국어 번체 명조

@@ -1,0 +1,12 @@
+# The slide show and the reading view.
+
+viewer-show-all-title = 모든 슬라이드
+viewer-show-all-hidden = { $number } · 숨긴 슬라이드
+
+## The ink and pointer colors
+viewer-show-color-red = 빨강
+viewer-show-color-blue = 파랑
+viewer-show-color-green = 초록
+viewer-show-color-yellow = 노랑
+viewer-show-color-black = 검정
+viewer-show-color-white = 흰색

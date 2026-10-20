@@ -1,0 +1,67 @@
+# Fonts: the lists behind the status bar, the downloads of font sets, and the names of the sets.
+
+## A list of slides, in the popovers and the confirmations
+viewer-fonts-slides = { $count ->
+        [one] Slide { $slides }
+       *[other] Slides { $slides }
+    }
+
+## Fonts neither the presentation nor the app holds
+viewer-fonts-substituted-title = Fonts missing from the presentation and the app
+viewer-fonts-replacement-row = { $name } → { $replacement }
+viewer-fonts-substituted-hint = If the author puts the font files in the presentation's fonts folder, the slides are drawn again. Line breaks and character widths may differ from the original font.
+
+## Fonts installed on this computer
+viewer-fonts-installed-title = Drawn with fonts installed on this computer
+viewer-fonts-installed-hint = On a computer without these fonts, other fonts are used and the layout may look different.
+viewer-fonts-installed-turn-off = Turn off in Settings
+
+## Font sets the presentation needs and the app has not downloaded
+viewer-fonts-download-message = { $count ->
+        [one] This presentation's slide { $slides } needs the { $name } set ({ $size } MB).
+       *[other] This presentation's slides { $slides } need the { $name } set ({ $size } MB).
+    }
+viewer-fonts-download = Download
+viewer-fonts-later = Later
+viewer-fonts-cancel = Cancel
+viewer-fonts-retry = Try Again
+viewer-fonts-missing-title = Slide { $number } was not drawn because its font is missing
+    .hint = Slide { $number } is drawn once you download the { $name } set ({ $size } MB).
+viewer-fonts-downloading-message = Downloading the { $name } set · { NUMBER($received, minimumFractionDigits: 1, maximumFractionDigits: 1) }/{ NUMBER($total, minimumFractionDigits: 1, maximumFractionDigits: 1) } MB
+viewer-fonts-downloading-title = The font is being downloaded
+    .hint = Slide { $number } is drawn when it arrives.
+viewer-fonts-failed-message = The { $name } set could not be downloaded. { $reason }
+
+## Before a show or a PDF starts with sets still missing
+viewer-fonts-confirm-title = Some fonts have not been downloaded
+viewer-fonts-confirm-message = { $count ->
+        [one] Slide { $slides } needs the { $name } set ({ $size } MB).
+       *[other] Slides { $slides } need the { $name } set ({ $size } MB).
+    }
+viewer-fonts-confirm-hint = { $count ->
+        [one] If you start without downloading, that slide shows a notice that its font is missing instead of the slide.
+       *[other] If you start without downloading, those { $count } slides show a notice that their font is missing instead of the slide.
+    }
+viewer-fonts-confirm-start = Start Anyway
+viewer-fonts-confirm-download-start = Download and Start
+viewer-fonts-confirm-export = Export Anyway
+viewer-fonts-confirm-download-export = Download and Export
+
+## The list of font sets in Settings
+viewer-fonts-column-name = Font set
+viewer-fonts-column-size = Size
+viewer-fonts-column-state = State
+viewer-fonts-state-included = Included in the app
+viewer-fonts-state-downloaded = Downloaded
+viewer-fonts-state-not-downloaded = Not downloaded
+viewer-fonts-state-downloading = Downloading
+viewer-fonts-delete = Delete
+viewer-fonts-set-base = Base fonts (Latin, Arabic, Hebrew, Devanagari, Thai, math)
+viewer-fonts-set-sans-kr = Korean Gothic
+viewer-fonts-set-sans-jp = Japanese Gothic
+viewer-fonts-set-sans-sc = Simplified Chinese Gothic
+viewer-fonts-set-sans-tc = Traditional Chinese Gothic
+viewer-fonts-set-serif-kr = Korean Serif
+viewer-fonts-set-serif-jp = Japanese Serif
+viewer-fonts-set-serif-sc = Simplified Chinese Serif
+viewer-fonts-set-serif-tc = Traditional Chinese Serif

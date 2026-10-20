@@ -15,13 +15,18 @@
 //! the writer is shown while nothing else moves. The slides a build redrew are dropped from
 //! the canvas and drawn again from the new build, in whichever view shows them.
 //!
-//! Every text the viewer shows is a key of its `strings/<language>/viewer.ftl`, written in the
-//! UI language each frame ([`Viewer::set_language`]); status messages are kept as keys with
-//! their values ([`Message`]), so a language switch reaches them too.
+//! Every text the viewer shows is a key of its `strings/<language>/*.ftl`, one file for each
+//! screen or area, written in the UI language each frame ([`Viewer::set_language`]); status
+//! messages are kept as keys with their values ([`Message`]), so a language switch reaches
+//! them too. A failure reaches the screen as a sentence of `errors.ftl` chosen by the kind of
+//! the error ([`reason`]), never as the error's own text, and the copy rules of `viewer.md`
+//! (no 「덱」, no other vendor's product name, no path, source position or code name) are
+//! tested over every resource file and every message.
 
 mod components;
 mod normal;
 mod pdf;
+pub mod reason;
 mod show;
 mod sorter;
 
@@ -36,6 +41,7 @@ use std::time::Instant;
 
 use egui::{Context, Ui, ViewportCommand};
 use slideglance_canvas::{CanvasState, DeckFonts, Zoom};
+use slideglance_doc::LayoutFailure;
 use slideglance_draw::Rect;
 use slideglance_font::{AppFontError, AppFonts};
 use slideglance_l10n::{Args, FALLBACK, Language, Localizer, Message, Resources, ScreenText};
@@ -131,14 +137,9 @@ pub const READ_LIMITS: ReadLimits = DESKTOP_READ_LIMITS;
 ///
 /// The message to show when the set's lock does not read or the set reads no face.
 pub fn readable_fonts(set: Result<AppFonts, AppFontError>) -> Result<Arc<AppFonts>, Message> {
-    let set =
-        set.map_err(|e| Message::new(keys::VIEWER_FONTS_UNREAD, Args::new().text("error", e)))?;
+    let set = set.map_err(|_| Message::from(keys::VIEWER_FONTS_UNREAD))?;
     if !set.reads_a_face() {
-        let first = set.failures().into_iter().next().unwrap_or_default();
-        return Err(Message::new(
-            keys::VIEWER_FONTS_NO_FACE,
-            Args::new().text("file", first),
-        ));
+        return Err(Message::from(keys::VIEWER_FONTS_NO_FACE));
     }
     Ok(Arc::new(set))
 }
@@ -209,7 +210,7 @@ pub struct Hit {
 /// the app takes it ([`Viewer::take_pdf`]).
 pub struct Viewer {
     session: Option<Session>,
-    fonts: Option<Result<DeckFonts, String>>,
+    fonts: Option<Result<DeckFonts, LayoutFailure>>,
     canvas: CanvasState,
     view: View,
     slide: usize,
@@ -296,8 +297,10 @@ impl Viewer {
         match Session::view_pptx(origin, limits, fonts) {
             Ok(session) => self.open(session),
             Err(e) => self.fail(Message::new(
-                keys::VIEWER_OPEN_FAILED,
-                Args::new().text("path", name).text("error", e.to_string()),
+                keys::VIEWER_OPEN_FAILED_FILE,
+                Args::new()
+                    .text("name", name)
+                    .message("reason", reason::doc_error(&e)),
             )),
         }
     }
@@ -446,7 +449,7 @@ impl Viewer {
                 Err(e) => {
                     self.message = Some(Message::new(
                         keys::VIEWER_WATCH_FAILED,
-                        Args::new().text("error", e),
+                        Args::new().message("reason", reason::session_error(&e)),
                     ));
                 }
             }
@@ -472,12 +475,10 @@ impl Viewer {
         }
         let drawn = render_language(self.l10n.language());
         self.fonts = session.built().map(|built| {
-            DeckFonts::new(&built.deck, session.files(), session.fonts())
-                .map(|mut fonts| {
-                    fonts.set_ui_language(drawn);
-                    fonts
-                })
-                .map_err(|e| e.to_string())
+            DeckFonts::new(&built.deck, session.files(), session.fonts()).map(|mut fonts| {
+                fonts.set_ui_language(drawn);
+                fonts
+            })
         });
         if !self.hits.is_empty() {
             self.hits.clear();
@@ -514,14 +515,11 @@ impl Viewer {
             if let Some(problem) = session.problem() {
                 return Some(self.l10n.text_with(
                     keys::VIEWER_DECK_PROBLEM,
-                    &Args::new().text("problem", problem),
+                    &Args::new().message("reason", reason::doc_error(problem)),
                 ));
             }
-            if let Some(Err(e)) = &self.fonts {
-                return Some(
-                    self.l10n
-                        .text_with(keys::VIEWER_DECK_FACES, &Args::new().text("error", e)),
-                );
+            if let Some(Err(_)) = &self.fonts {
+                return Some(self.l10n.text(keys::VIEWER_DECK_FACES));
             }
         }
         self.notice.as_ref().map(|n| self.l10n.message(n))

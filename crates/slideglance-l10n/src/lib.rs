@@ -251,6 +251,7 @@ impl From<ScreenText> for WidgetText {
 enum ArgValue {
     Number(f64),
     Text(String),
+    Message(Box<Message>),
 }
 
 /// The values a message's variables take.
@@ -278,12 +279,26 @@ impl Args {
         self
     }
 
-    fn fluent(&self) -> FluentArgs<'_> {
+    /// `$name` is the text of `message`, written in the UI language when the message holding
+    /// this value is: a reason inside a sentence, such as why an export failed, follows a
+    /// language switch with it.
+    #[must_use]
+    pub fn message(mut self, name: &'static str, message: impl Into<Message>) -> Self {
+        self.0
+            .push((name, ArgValue::Message(Box::new(message.into()))));
+        self
+    }
+
+    fn fluent<'a>(&'a self, localizer: &Localizer) -> FluentArgs<'a> {
         let mut args = FluentArgs::with_capacity(self.0.len());
         for (name, value) in &self.0 {
             match value {
                 ArgValue::Number(n) => args.set(*name, FluentValue::from(*n)),
                 ArgValue::Text(t) => args.set(*name, FluentValue::from(t.as_str())),
+                ArgValue::Message(m) => {
+                    let (_, text) = localizer.raw(m.key, Some(&m.args));
+                    args.set(*name, FluentValue::from(text));
+                }
             }
         }
         args
@@ -475,7 +490,7 @@ impl Localizer {
     /// The text of `key` in the UI language with its variables taking `args`.
     #[must_use]
     pub fn text_with(&self, key: Key, args: &Args) -> ScreenText {
-        self.format(key, Some(&args.fluent()))
+        self.format(key, Some(args))
     }
 
     /// The text of `message` in the UI language.
@@ -484,7 +499,18 @@ impl Localizer {
         self.text_with(message.key, &message.args)
     }
 
-    fn format(&self, key: Key, args: Option<&FluentArgs<'_>>) -> ScreenText {
+    fn format(&self, key: Key, args: Option<&Args>) -> ScreenText {
+        let (language, text) = self.raw(key, args);
+        ScreenText(match language {
+            Language::Pseudo => format!("\u{27e6}{text}\u{27e7}"),
+            _ => text,
+        })
+    }
+
+    /// The text of `key` and the language it was found in, before the pseudo language wraps
+    /// it: what a message nested in another is written as.
+    fn raw(&self, key: Key, args: Option<&Args>) -> (Language, String) {
+        let fluent = args.map(|a| a.fluent(self));
         for language in self.chain() {
             let Ok(bundle) = self.bundle(language) else {
                 continue;
@@ -501,18 +527,15 @@ impl Localizer {
             };
             let mut errors: Vec<FluentError> = Vec::new();
             let text = bundle
-                .format_pattern(pattern, args, &mut errors)
+                .format_pattern(pattern, fluent.as_ref(), &mut errors)
                 .into_owned();
             if !errors.is_empty() {
                 self.miss(format!("{key}: {errors:?}"));
             }
-            return ScreenText(match language {
-                Language::Pseudo => format!("\u{27e6}{text}\u{27e7}"),
-                _ => text,
-            });
+            return (language, text);
         }
         self.miss(key.to_string());
-        ScreenText(key.to_string())
+        (FALLBACK, key.to_string())
     }
 
     fn miss(&self, what: String) {

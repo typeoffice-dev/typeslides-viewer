@@ -25,6 +25,10 @@ pub const CJK: [&str; 4] = [
     "Noto Sans CJK TC",
 ];
 
+/// The family that holds the brackets 「⟦」 and 「⟧」 the pseudo language wraps every text in:
+/// no Selawik or Noto Sans CJK face has them.
+pub const PSEUDO_BRACKETS: &str = "STIX Two Math";
+
 /// The name of the family bold UI text is set in (headings, a dialog's title).
 pub const BOLD_FAMILY: &str = "slideglance-bold";
 
@@ -74,6 +78,9 @@ pub fn ui_fonts(app: &AppFonts, language: Language) -> UiFonts {
     let first = cjk_first(language);
     let mut order: Vec<&'static str> = vec![LATIN, first];
     order.extend(CJK.iter().copied().filter(|f| *f != first));
+    if language == Language::Pseudo {
+        order.push(PSEUDO_BRACKETS);
+    }
 
     let mut definitions = FontDefinitions::default();
     let mut regular_names = Vec::new();
