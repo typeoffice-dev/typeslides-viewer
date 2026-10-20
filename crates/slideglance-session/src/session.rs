@@ -10,12 +10,11 @@ use std::time::Duration;
 use slideglance_doc::disk_path;
 use slideglance_doc::{
     AssetError, Built, Changed, DocError, Files, ImportForm, ImportOptions, Memo, Sources, Work,
-    import_pptx_with_options,
+    import_pptx_deferred,
 };
 use slideglance_font::AppFonts;
-#[cfg(not(target_arch = "wasm32"))]
 use slideglance_model::assets::ASSET_BUDGET;
-use slideglance_pptx::ReadLimits;
+use slideglance_pptx::{PackageOrigin, ReadLimits};
 
 use crate::SessionError;
 use crate::cache::PartChanges;
@@ -45,7 +44,7 @@ struct Folder {
 ///
 /// Bound: the module sources whole, and of every other file its bytes up to the asset budget
 /// in one store the session's files, the memo's build and the session's build share
-/// ([`Sources`]); released after every build, for a deck opened from a folder.
+/// ([`Sources`]); released after every build, for a deck opened from a folder or a package.
 pub struct Session {
     files: Sources,
     entry: String,
@@ -127,15 +126,18 @@ impl Session {
         session
     }
 
-    /// A session that only views the PPTX package `bytes`, imported in memory in the literal
-    /// form within `limits`; nothing is written.
+    /// A session that only views the PPTX package at `origin`, imported in the literal form
+    /// within `limits`; nothing is written. The package's pictures, media and other binary
+    /// files stay in it ([`import_pptx_deferred`]): each is inflated from the package when it is
+    /// first loaded, and released past [`ASSET_BUDGET`] after every build, to be inflated again
+    /// when it is loaded again. A video no slide draws is never inflated.
     ///
     /// # Errors
     ///
     /// Why the package could not be imported: a package past one of `limits` names the limit
     /// and the part.
     pub fn view_pptx(
-        bytes: &[u8],
+        origin: PackageOrigin,
         limits: &ReadLimits,
         fonts: Option<Arc<AppFonts>>,
     ) -> Result<Self, DocError> {
@@ -144,12 +146,11 @@ impl Session {
             limits: *limits,
             ..ImportOptions::default()
         };
-        let imported = import_pptx_with_options(bytes, &options)?;
-        Ok(Session::view_files(
-            imported.files,
-            slideglance_doc::ENTRY,
-            fonts,
-        ))
+        let mut files = import_pptx_deferred(origin, &options)?.files;
+        files.set_budget(ASSET_BUDGET);
+        let mut session = Session::with_sources(files, slideglance_doc::ENTRY, fonts);
+        session.viewing = true;
+        Ok(session)
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -207,10 +208,10 @@ impl Session {
         self.memo.held()
     }
 
-    /// Sets the bytes of the files that are not modules a deck opened from a folder holds,
-    /// with its builds, after building ([`ASSET_BUDGET`] by default), releasing past it now.
-    /// A session over files in memory has nothing to read them again from and releases
-    /// nothing.
+    /// Sets the bytes of the files that are not modules a deck opened from a folder or a
+    /// package holds, with its builds, after building ([`ASSET_BUDGET`] by default), releasing
+    /// past it now. A session over files in memory has nothing to read them again from and
+    /// releases nothing.
     pub fn set_asset_budget(&mut self, budget: usize) {
         self.files.set_budget(budget);
     }

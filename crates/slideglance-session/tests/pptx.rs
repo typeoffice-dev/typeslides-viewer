@@ -1,0 +1,34 @@
+//! A session that views a PPTX holds none of its pictures and media beyond the asset budget:
+//! each is inflated from the package when it is first loaded and again after a release.
+
+mod common;
+
+use common::deck_files;
+use slideglance_doc::ENTRY;
+use slideglance_pptx::{PackageOrigin, ReadLimits};
+use slideglance_session::Session;
+
+#[test]
+fn a_viewed_pptx_inflates_its_picture_from_the_package_and_releases_it_past_the_budget() {
+    let pptx = slideglance_doc::export_pptx(&deck_files(), ENTRY, None).unwrap();
+    let origin = PackageOrigin::Memory(pptx.into());
+    let mut s = Session::view_pptx(origin, &ReadLimits::default(), None).unwrap();
+    assert!(s.is_viewing());
+    assert!(s.built().is_some(), "{:?}", s.problem());
+    let files = s.files().files().clone();
+    let picture = files
+        .paths()
+        .find(|p| p.ends_with(".png"))
+        .unwrap()
+        .to_owned();
+    let reads = files.source_reads(&picture).unwrap();
+    assert!(reads <= 1, "inflated at most once to build");
+    s.set_asset_budget(0);
+    assert!(files.get(&picture).is_none(), "released past the budget");
+    assert!(s.files().read(&picture).is_ok());
+    assert_eq!(
+        files.source_reads(&picture),
+        Some(reads + 1),
+        "inflated from the package"
+    );
+}

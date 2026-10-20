@@ -18,6 +18,7 @@ use slideglance_canvas::CacheWork;
 use slideglance_doc::ENTRY;
 use slideglance_font::{AppFonts, DirectorySource, app_font_files};
 use slideglance_l10n::{Language, Localizer};
+use slideglance_pptx::PackageOrigin;
 use slideglance_session::{DRAIN_INTERVAL, Session};
 use slideglance_viewer::{
     BROWSER_READ_LIMITS, DESKTOP_READ_LIMITS, READ_LIMITS, View, Viewer, clock, readable_fonts,
@@ -728,6 +729,11 @@ fn stated(mut package: Vec<u8>, name: &str, size: u32) -> Vec<u8> {
     package
 }
 
+/// The package `bytes` in memory, as the browser opens one.
+fn memory(bytes: Vec<u8>) -> PackageOrigin {
+    PackageOrigin::Memory(bytes.into())
+}
+
 /// The English status line `v` shows.
 fn shown(v: &Viewer) -> String {
     let why = v.message().expect("the package is refused");
@@ -742,14 +748,19 @@ fn shown(v: &Viewer) -> String {
 #[test]
 fn a_pptx_past_the_browser_read_limits_is_refused_with_the_limit_shown() {
     let mut v = Viewer::default();
-    v.open_pptx("deck.pptx", &exported(), &BROWSER_READ_LIMITS, Some(app()));
+    v.open_pptx(
+        "deck.pptx",
+        memory(exported()),
+        &BROWSER_READ_LIMITS,
+        Some(app()),
+    );
     assert_eq!(v.message(), None);
     assert!(v.session().is_some_and(|s| s.built().is_some()));
 
     // An XML part stated at 12 MiB: past the browser's 8 MiB, within the default 16 MiB.
     let big = stated(exported(), "ppt/presentation.xml", 12 << 20);
     let mut v = Viewer::default();
-    v.open_pptx("big.pptx", &big, &BROWSER_READ_LIMITS, Some(app()));
+    v.open_pptx("big.pptx", memory(big), &BROWSER_READ_LIMITS, Some(app()));
     let why = shown(&v);
     assert!(why.starts_with("big.pptx: "), "{why}");
     assert!(
@@ -784,7 +795,7 @@ fn a_pptx_whose_xml_parts_pass_the_browsers_xml_limit_together_is_refused() {
     // within the default 32 MiB.
     let big = with_xml_parts(exported(), 3, 5 << 20);
     let mut v = Viewer::default();
-    v.open_pptx("xml.pptx", &big, &BROWSER_READ_LIMITS, Some(app()));
+    v.open_pptx("xml.pptx", memory(big), &BROWSER_READ_LIMITS, Some(app()));
     let why = shown(&v);
     assert!(
         why.contains(
@@ -813,7 +824,7 @@ fn a_pptx_larger_than_the_browsers_input_limit_is_refused() {
     // limit of 128 MiB and within the default 4 GiB.
     let big = with_media(exported(), 129 << 20);
     let mut v = Viewer::default();
-    v.open_pptx("large.pptx", &big, &BROWSER_READ_LIMITS, Some(app()));
+    v.open_pptx("large.pptx", memory(big), &BROWSER_READ_LIMITS, Some(app()));
     let why = shown(&v);
     assert!(
         why.contains("the package is larger than the input limit of 134217728 bytes"),
@@ -831,7 +842,7 @@ fn a_pptx_whose_xml_parts_pass_the_desktop_xml_limit_together_is_refused() {
     // within the builder's default 32 MiB.
     let big = with_xml_parts(exported(), 3, 3 << 19);
     let mut v = Viewer::default();
-    v.open_pptx("xml.pptx", &big, &READ_LIMITS, Some(app()));
+    v.open_pptx("xml.pptx", memory(big), &READ_LIMITS, Some(app()));
     let why = shown(&v);
     assert!(
         why.contains(
@@ -840,4 +851,24 @@ fn a_pptx_whose_xml_parts_pass_the_desktop_xml_limit_together_is_refused() {
         ),
         "{why}"
     );
+}
+
+/// On the desktop the viewer opens a PPTX from its file with a video larger than the package
+/// limits the browser and the desktop held before the package's binary parts were left in it:
+/// 96 MiB stored, read whole only to hash it.
+#[test]
+fn a_pptx_with_a_large_video_opens_on_the_desktop_from_its_file() {
+    assert_eq!(READ_LIMITS, DESKTOP_READ_LIMITS);
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("viewer-video.pptx");
+    std::fs::write(&path, with_media(exported(), 96 << 20)).unwrap();
+    let mut v = Viewer::default();
+    v.open_pptx(
+        "video.pptx",
+        PackageOrigin::File(path.clone()),
+        &READ_LIMITS,
+        Some(app()),
+    );
+    assert_eq!(v.message(), None);
+    assert!(v.session().is_some_and(|s| s.built().is_some()));
+    std::fs::remove_file(&path).unwrap();
 }

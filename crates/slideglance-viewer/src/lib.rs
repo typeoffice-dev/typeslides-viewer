@@ -39,7 +39,10 @@ use slideglance_draw::Rect;
 use slideglance_font::{AppFontError, AppFonts};
 use slideglance_l10n::{Args, FALLBACK, Language, Localizer, Message, Resources, ScreenText};
 use slideglance_model::deck::Deck;
-use slideglance_pptx::{END_RECORDS, ENTRIES, RELATIONSHIPS, ReadLimits};
+use slideglance_pptx::{
+    END_RECORDS, ENTRIES, INPUT_BYTES, PART_BYTES, PackageOrigin, RELATIONSHIPS, ReadLimits,
+    TOTAL_BYTES,
+};
 use slideglance_render::UiLanguage;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_session::DRAIN_INTERVAL;
@@ -51,44 +54,50 @@ pub use show::clock;
 pub use sorter::SORTER_WIDTH;
 
 /// What a PPTX opened in the browser may inflate. A wasm32 page addresses at most 4 GiB.
-/// Parsing a package's central directory costs at most about twelve times the package's
-/// bytes (a directory tried through every end record the limit allows), so a package of at
-/// most 128 MiB costs at most about 1.5 GiB before anything of it is inflated.
-/// Opened in the viewer, XML costs about 135 times its bytes at the peak, imported and
-/// built (peak resident memory of `feature-deck.pptx`, the corpus deck with the most XML, over
-/// a deck of little XML), so 12 MiB of XML in all costs about 1.6 GiB, eight times the most
-/// XML a corpus deck holds; one XML part may hold 8 MiB of it, twelve times the largest XML part
-/// of the corpus. A media part costs about three times its bytes while it opens (the
-/// package's bytes, the part inflated from them and the file imported from it), so the rest
-/// of a package of at most 256 MiB costs about 0.75 GiB more. Together they stay near
-/// 2.3 GiB and leave the rest to the app font set, the slides drawn and the UI. The end
-/// record, entry and relationship limits are the defaults, which cost little memory.
+/// The browser holds the package's bytes it was given, once: its pictures, media and other
+/// binary parts are inflated from them only when they are loaded, a video never before
+/// playback, and a build's pictures are released past the asset budget after it (150 MB). A
+/// central directory costs at most twice the directory limit and 48 MB more while it is parsed
+/// (eight end records over 65,534 entries), about 80 MB at 16 MiB. Opened in the viewer, XML
+/// costs about 135 times its bytes at the peak, imported and built (peak resident memory of
+/// `feature-deck.pptx`, the corpus deck with the most XML, over a deck of little XML), so
+/// 12 MiB of XML in all costs about 1.6 GiB, eight times the most XML a corpus deck holds;
+/// one XML part may hold 8 MiB of it, twelve times the largest XML part of the corpus. With a
+/// package of at most 128 MiB and the pictures held, they stay near 1.9 GiB and leave the rest
+/// to the app font set, the slides drawn and the UI. The end record, entry and relationship
+/// limits are the defaults.
 pub const BROWSER_READ_LIMITS: ReadLimits = ReadLimits {
     input_bytes: 128 << 20,
     part_bytes: 256 << 20,
     xml_part_bytes: 8 << 20,
     total_bytes: 256 << 20,
     total_xml_bytes: 12 << 20,
+    directory_bytes: 16 << 20,
     end_records: END_RECORDS,
     entries: ENTRIES,
     relationships: RELATIONSHIPS,
 };
 
 /// What a PPTX opened in the desktop viewer may inflate, within the desktop process's peak
-/// of 900 MB. The costs are those [`BROWSER_READ_LIMITS`] states: XML about 135 times its
-/// bytes, media about three times, a central directory at most about twelve times the
-/// package's bytes, and about 70 MB for the process with a deck of little XML open. 4 MiB of
-/// XML in all costs about 566 MB and the rest of a package of at most 80 MiB about 239 MB,
-/// together about 875 MB with the process; a package of at most 64 MiB costs at most about
-/// 875 MB with the process while its directory is parsed, before anything of it is inflated.
-/// 4 MiB is 2.8 times the most XML a corpus deck holds, and one XML part may hold all of it,
-/// six times the largest XML part of the corpus.
+/// of 900 MB. The desktop opens a package from its file ([`PackageOrigin::File`]) and holds
+/// none of its bytes: each binary part is inflated once to hash it, then from the file only
+/// when it is loaded, a video never before playback, so a deck's media cost nothing to open
+/// and the part, package and input limits are the builder's defaults (1 GiB, 2 GiB, 4 GiB),
+/// room for full-length videos. What opening holds is the XML, about 135 times its bytes
+/// once built (as [`BROWSER_READ_LIMITS`] states): 4 MiB of XML in all costs about 566 MB,
+/// with about 70 MB for the process about 640 MB. The pictures a build lays out are held
+/// until it is done and then released past the asset budget of 150 MB, about 790 MB together;
+/// a picture part is loaded whole, so one near the part limit costs its bytes while the
+/// build that lays it out runs. A central directory costs at most about 80 MB at the 16 MiB
+/// directory limit, before the XML is read. 4 MiB is 2.8 times the most XML a corpus deck
+/// holds, and one XML part may hold all of it, six times the largest XML part of the corpus.
 pub const DESKTOP_READ_LIMITS: ReadLimits = ReadLimits {
-    input_bytes: 64 << 20,
-    part_bytes: 80 << 20,
+    input_bytes: INPUT_BYTES,
+    part_bytes: PART_BYTES,
     xml_part_bytes: 4 << 20,
-    total_bytes: 80 << 20,
+    total_bytes: TOTAL_BYTES,
     total_xml_bytes: 4 << 20,
+    directory_bytes: 16 << 20,
     end_records: END_RECORDS,
     entries: ENTRIES,
     relationships: RELATIONSHIPS,
@@ -255,16 +264,18 @@ impl Viewer {
         self.rebuilt();
     }
 
-    /// Opens the PPTX package `bytes`, named `name`, read-only within `limits` in place of
-    /// what was shown ([`Session::view_pptx`]), or shows why it cannot be opened.
+    /// Opens the PPTX package at `origin`, named `name`, read-only within `limits` in place of
+    /// what was shown ([`Session::view_pptx`]), or shows why it cannot be opened. The desktop
+    /// passes the file ([`PackageOrigin::File`]), whose binary parts are read from it again
+    /// when they are loaded; the browser passes the bytes it was given.
     pub fn open_pptx(
         &mut self,
         name: &str,
-        bytes: &[u8],
+        origin: PackageOrigin,
         limits: &ReadLimits,
         fonts: Option<Arc<AppFonts>>,
     ) {
-        match Session::view_pptx(bytes, limits, fonts) {
+        match Session::view_pptx(origin, limits, fonts) {
             Ok(session) => self.open(session),
             Err(e) => self.fail(Message::new(
                 keys::VIEWER_OPEN_FAILED,
