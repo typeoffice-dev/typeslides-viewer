@@ -34,18 +34,21 @@ mod web {
     use std::collections::BTreeSet;
     use std::rc::Rc;
     use std::sync::Arc;
+    use std::time::Duration;
 
-    use eframe::egui;
+    use eframe::egui::{Context, Ui};
+    use eframe::{App, AppCreator, Frame, WebOptions, WebRunner};
     use slideglance_doc::{ENTRY, Files};
     use slideglance_font::{
         AppFonts, AppStyle, ArrivingSource, LAST_RESORT_FAMILIES, app_font_files,
     };
     use slideglance_l10n::{Args, Message, choose};
+    use slideglance_look::Icon;
+    use slideglance_look::widgets::{Edge, Label, Surface, Tone, ToolbarButton, WindowLayout};
     use slideglance_session::Session;
     use slideglance_viewer::keys::{
         VIEWER_FETCHING_FACES, VIEWER_FETCHING_FONTS, VIEWER_FONTS_UNFETCHED, VIEWER_FONTS_UNREAD,
         VIEWER_OPEN_FAILED, VIEWER_OPEN_FOLDER, VIEWER_PDF_DOWNLOAD_FAILED, VIEWER_PDF_DOWNLOADED,
-        VIEWER_PDF_FAILED,
     };
     use slideglance_viewer::{Viewer, readable_fonts};
     use wasm_bindgen::JsCast as _;
@@ -97,11 +100,13 @@ mod web {
         download: Option<String>,
         /// The set's generation the deck was last built at.
         built_at: u64,
+        /// The set's generation the UI fonts were last made at.
+        ui_fonts_at: Option<u64>,
         marked: Marked,
     }
 
-    impl eframe::App for Page {
-        fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    impl App for Page {
+        fn logic(&mut self, ctx: &Context, _frame: &mut Frame) {
             let mut inbox = self.inbox.borrow_mut();
             if let Some(failure) = inbox.failure.take() {
                 self.viewer.fail(failure);
@@ -122,8 +127,14 @@ mod web {
                 ));
             }
             if let Some(fonts) = inbox.fonts.clone() {
-                // Coalesces the faces that arrived since the last build into one build.
+                // The UI fonts take the faces that arrived, until the ones they use have all.
                 let generation = fonts.generation();
+                if self.ui_fonts_at != Some(generation) {
+                    self.ui_fonts_at = Some(generation);
+                    let language = self.viewer.language();
+                    self.viewer.look_mut().set_fonts(ctx, &fonts, language);
+                }
+                // Coalesces the faces that arrived since the last build into one build.
                 if generation != self.built_at && self.viewer.session().is_some() {
                     self.built_at = generation;
                     self.viewer.faces_arrived();
@@ -136,48 +147,48 @@ mod web {
                 }
             }
             if inbox.fetching || inbox.deck.is_some() {
-                ctx.request_repaint_after(std::time::Duration::from_millis(100));
+                ctx.request_repaint_after(Duration::from_millis(100));
             }
             drop(inbox);
             self.viewer.logic(ctx);
         }
 
-        fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        fn ui(&mut self, ui: &mut Ui, _frame: &mut Frame) {
             if let Some(exported) = self.viewer.take_pdf() {
                 let notice = match exported {
                     Ok(out) => match download(PDF_NAME, &out.pdf, &mut self.download) {
                         Ok(()) => {
                             Message::new(VIEWER_PDF_DOWNLOADED, Args::new().text("file", PDF_NAME))
                         }
-                        Err(e) => Message::new(
-                            VIEWER_PDF_DOWNLOAD_FAILED,
-                            Args::new().text("error", format!("{e:?}")),
-                        ),
+                        Err(e) => {
+                            web_sys::console::error_1(&e);
+                            Message::from(VIEWER_PDF_DOWNLOAD_FAILED)
+                        }
                     },
-                    Err(e) => Message::new(VIEWER_PDF_FAILED, Args::new().text("error", e)),
+                    Err(e) => e.message(),
                 };
                 self.viewer.notify(notice);
             }
-            egui::Panel::top("slideglance-web-open").show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    let open = self.viewer.localizer().text(VIEWER_OPEN_FOLDER);
-                    if ui.button(open).clicked()
-                        && let Some(picker) = &self.picker
-                    {
-                        picker.click();
-                    }
-                    let inbox = self.inbox.borrow();
-                    if inbox.fetching {
-                        ui.label(self.viewer.localizer().text(VIEWER_FETCHING_FONTS));
-                    } else if inbox.in_flight > 0 {
-                        let args = Args::new().number("count", inbox.in_flight as f64);
-                        ui.label(
-                            self.viewer
-                                .localizer()
-                                .text_with(VIEWER_FETCHING_FACES, &args),
-                        );
-                    }
-                });
+            WindowLayout::new(ui, "web").bar(Edge::Top, Surface::Chrome, |ui| {
+                let l10n = self.viewer.localizer();
+                let open = ToolbarButton::new(
+                    self.viewer.look(),
+                    Icon::FolderOpen,
+                    l10n.text(VIEWER_OPEN_FOLDER),
+                );
+                if ui.add(open).clicked()
+                    && let Some(picker) = &self.picker
+                {
+                    picker.click();
+                }
+                let inbox = self.inbox.borrow();
+                if inbox.fetching {
+                    ui.add(Label::new(l10n.text(VIEWER_FETCHING_FONTS)).tone(Tone::Secondary));
+                } else if inbox.in_flight > 0 {
+                    let args = Args::new().number("count", inbox.in_flight as f64);
+                    let fetching = l10n.text_with(VIEWER_FETCHING_FACES, &args);
+                    ui.add(Label::new(fetching).tone(Tone::Secondary));
+                }
             });
             self.viewer.show(ui);
             self.mark();
@@ -238,23 +249,22 @@ mod web {
             return;
         };
         spawn_local(async move {
-            let creator: eframe::AppCreator<'static> = Box::new(move |_creation| {
+            let creator: AppCreator<'static> = Box::new(move |creation| {
                 let mut viewer = Viewer::default();
                 viewer.set_language(choose(browser_languages().iter().map(String::as_str)));
+                viewer.look().apply(&creation.egui_ctx);
                 Ok(Box::new(Page {
                     viewer,
                     inbox,
                     picker,
                     download: None,
                     built_at: 0,
+                    ui_fonts_at: None,
                     marked: Marked::Nothing,
                 }))
             });
-            let runner = eframe::WebRunner::new();
-            if let Err(e) = runner
-                .start(canvas, eframe::WebOptions::default(), creator)
-                .await
-            {
+            let runner = WebRunner::new();
+            if let Err(e) = runner.start(canvas, WebOptions::default(), creator).await {
                 web_sys::console::error_1(&e);
             }
         });
@@ -316,9 +326,10 @@ mod web {
             .collect()
     }
 
-    /// Why the app font set could not be read.
-    fn unread(error: impl std::fmt::Display) -> Message {
-        Message::new(VIEWER_FONTS_UNREAD, Args::new().text("error", error))
+    /// The message that the app font set could not be read; the cause goes to the console.
+    fn unread(cause: &impl std::fmt::Debug) -> Message {
+        web_sys::console::error_1(&format!("{cause:?}").into());
+        Message::from(VIEWER_FONTS_UNREAD)
     }
 
     /// Reads the files of a folder picked into a deck, by their paths below it.
@@ -339,12 +350,8 @@ mod web {
                     deck.insert(path, b);
                 }
                 Err(e) => {
-                    inbox.borrow_mut().failure = Some(Message::new(
-                        VIEWER_OPEN_FAILED,
-                        Args::new()
-                            .text("path", &path)
-                            .text("error", format!("{e:?}")),
-                    ));
+                    web_sys::console::error_1(&format!("{path}: {e:?}").into());
+                    inbox.borrow_mut().failure = Some(Message::from(VIEWER_OPEN_FAILED));
                     return;
                 }
             }
@@ -400,9 +407,9 @@ mod web {
                     inbox.borrow_mut().requested.insert(file);
                     readable_fonts(AppFonts::new(source))
                 }
-                Err(e) => Err(unread(format!("{e:?}"))),
+                Err(e) => Err(unread(&e)),
             },
-            Err(why) => Err(unread(why)),
+            Err(why) => Err(unread(&why)),
         };
         let mut inbox = inbox.borrow_mut();
         match read {
@@ -414,7 +421,7 @@ mod web {
 
     /// Fetches one file of the app font set a build asked for from `fonts/` beside the page,
     /// and asks `ctx` for the frame that builds the deck again with it.
-    async fn fetch_face(file: String, inbox: Rc<RefCell<Inbox>>, ctx: egui::Context) {
+    async fn fetch_face(file: String, inbox: Rc<RefCell<Inbox>>, ctx: Context) {
         let fetched = fetch(&format!("fonts/{file}")).await;
         let mut inbox = inbox.borrow_mut();
         inbox.in_flight -= 1;

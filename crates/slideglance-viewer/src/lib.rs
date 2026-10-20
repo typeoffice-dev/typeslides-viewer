@@ -15,12 +15,18 @@
 //! the writer is shown while nothing else moves. The slides a build redrew are dropped from
 //! the canvas and drawn again from the new build, in whichever view shows them.
 //!
-//! Every text the viewer shows is a key of its `strings/<language>/viewer.ftl`, written in the
-//! UI language each frame ([`Viewer::set_language`]); status messages are kept as keys with
-//! their values ([`Message`]), so a language switch reaches them too.
+//! Every text the viewer shows is a key of its `strings/<language>/*.ftl`, one file for each
+//! screen or area, written in the UI language each frame ([`Viewer::set_language`]); status
+//! messages are kept as keys with their values ([`Message`]), so a language switch reaches
+//! them too. A failure reaches the screen as a sentence of `errors.ftl` chosen by the kind of
+//! the error ([`reason`]), never as the error's own text, and the copy rules of `viewer.md`
+//! (no 「덱」, no other vendor's product name, no path, source position or code name) are
+//! tested over every resource file and every message.
 
+pub mod components;
 mod normal;
 mod pdf;
+pub mod reason;
 mod show;
 mod sorter;
 
@@ -33,12 +39,15 @@ use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Instant;
 
-use egui::{Ui, ViewportCommand};
+use egui::{Context, Ui, ViewportCommand};
 use slideglance_canvas::{CanvasState, DeckFonts, Zoom};
+use slideglance_doc::LayoutFailure;
 use slideglance_draw::Rect;
 use slideglance_font::{AppFontError, AppFonts};
 use slideglance_l10n::{Args, FALLBACK, Language, Localizer, Message, Resources, ScreenText};
+use slideglance_look::Look;
 use slideglance_model::deck::Deck;
+use slideglance_pdf::PdfOutput;
 use slideglance_pptx::{
     END_RECORDS, ENTRIES, INPUT_BYTES, PackageOrigin, RELATIONSHIPS, ReadLimits,
 };
@@ -128,22 +137,22 @@ pub const READ_LIMITS: ReadLimits = DESKTOP_READ_LIMITS;
 ///
 /// The message to show when the set's lock does not read or the set reads no face.
 pub fn readable_fonts(set: Result<AppFonts, AppFontError>) -> Result<Arc<AppFonts>, Message> {
-    let set =
-        set.map_err(|e| Message::new(keys::VIEWER_FONTS_UNREAD, Args::new().text("error", e)))?;
+    let set = set.map_err(|_| Message::from(keys::VIEWER_FONTS_UNREAD))?;
     if !set.reads_a_face() {
-        let first = set.failures().into_iter().next().unwrap_or_default();
-        return Err(Message::new(
-            keys::VIEWER_FONTS_NO_FACE,
-            Args::new().text("file", first),
-        ));
+        return Err(Message::from(keys::VIEWER_FONTS_NO_FACE));
     }
     Ok(Arc::new(set))
 }
 
-/// The screen text the viewer shows: `slideglance-l10n`'s (units) and its own.
+/// The screen text the viewer shows: `slideglance-l10n`'s (units), `slideglance-look`'s (the
+/// start page, the recent list and the widgets) and its own.
 #[must_use]
-pub fn resources() -> [&'static Resources; 2] {
-    [&slideglance_l10n::RESOURCES, &RESOURCES]
+pub fn resources() -> [&'static Resources; 3] {
+    [
+        &slideglance_l10n::RESOURCES,
+        &slideglance_look::RESOURCES,
+        &RESOURCES,
+    ]
 }
 
 /// How wide the slide list draws a slide, in screen points.
@@ -201,23 +210,27 @@ pub struct Hit {
 /// the app takes it ([`Viewer::take_pdf`]).
 pub struct Viewer {
     session: Option<Session>,
-    fonts: Option<Result<DeckFonts, String>>,
+    fonts: Option<Result<DeckFonts, LayoutFailure>>,
     canvas: CanvasState,
     view: View,
     slide: usize,
     query: String,
     hits: Vec<Hit>,
+    /// Whether the last search found nothing, until the query changes.
+    found_none: bool,
     hit: Option<usize>,
     show: Option<show::Show>,
     /// The sorter's columns in its last frame, which its up and down keys step by.
     sorter_columns: usize,
-    pdf: Option<Result<slideglance_pdf::PdfOutput, PdfExportError>>,
+    pdf: Option<Result<PdfOutput, PdfExportError>>,
     /// Why the deck could not be opened, watched or drawn.
     message: Option<Message>,
     /// What the app reports of something done: where an export went.
     notice: Option<Message>,
     /// The UI language and its parsed text.
     l10n: Localizer,
+    /// The look the viewer draws in: its style, UI fonts and icons, made once.
+    look: Look,
     /// Whether the viewer asked for the whole screen.
     fullscreen: bool,
     #[cfg(not(target_arch = "wasm32"))]
@@ -234,6 +247,7 @@ impl Default for Viewer {
             slide: 0,
             query: String::new(),
             hits: Vec::new(),
+            found_none: false,
             hit: None,
             show: None,
             sorter_columns: 1,
@@ -241,6 +255,7 @@ impl Default for Viewer {
             message: None,
             notice: None,
             l10n: Localizer::new(FALLBACK, &resources()),
+            look: Look::new(),
             fullscreen: false,
             #[cfg(not(target_arch = "wasm32"))]
             drained: None,
@@ -285,8 +300,10 @@ impl Viewer {
         match Session::view_pptx(origin, limits, fonts) {
             Ok(session) => self.open(session),
             Err(e) => self.fail(Message::new(
-                keys::VIEWER_OPEN_FAILED,
-                Args::new().text("path", name).text("error", e.to_string()),
+                keys::VIEWER_OPEN_FAILED_FILE,
+                Args::new()
+                    .text("name", name)
+                    .message("reason", reason::doc_error(&e)),
             )),
         }
     }
@@ -336,6 +353,19 @@ impl Viewer {
     #[must_use]
     pub fn localizer(&self) -> &Localizer {
         &self.l10n
+    }
+
+    /// The look the viewer draws in, which the app applies to its context once
+    /// ([`Look::apply`]).
+    #[must_use]
+    pub fn look(&self) -> &Look {
+        &self.look
+    }
+
+    /// The look, to give it the UI fonts ([`Look::set_fonts`]) when the app font set is read
+    /// and when the UI language changes.
+    pub fn look_mut(&mut self) -> &mut Look {
+        &mut self.look
     }
 
     /// The text of `message` in the UI language.
@@ -398,13 +428,13 @@ impl Viewer {
     /// Takes what the writer changed: drains the watch when [`DRAIN_INTERVAL`] has passed
     /// since the last drain, and asks `ctx` for a frame when the next one is due.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn logic(&mut self, ctx: &egui::Context) {
+    pub fn logic(&mut self, ctx: &Context) {
         self.logic_at(ctx, Instant::now());
     }
 
     /// [`Viewer::logic`] at the time `now`.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn logic_at(&mut self, ctx: &egui::Context, now: Instant) {
+    pub fn logic_at(&mut self, ctx: &Context, now: Instant) {
         let Some(session) = &mut self.session else {
             return;
         };
@@ -422,7 +452,7 @@ impl Viewer {
                 Err(e) => {
                     self.message = Some(Message::new(
                         keys::VIEWER_WATCH_FAILED,
-                        Args::new().text("error", e),
+                        Args::new().message("reason", reason::session_error(&e)),
                     ));
                 }
             }
@@ -432,7 +462,7 @@ impl Viewer {
 
     /// A deck in memory changes only when another is opened.
     #[cfg(target_arch = "wasm32")]
-    pub fn logic(&mut self, _ctx: &egui::Context) {}
+    pub fn logic(&mut self, _ctx: &Context) {}
 
     /// After a build: drops the slides it redrew from the canvas, makes the deck's faces
     /// again, drops the hits, which may stand elsewhere now, and keeps a show on a slide the
@@ -448,12 +478,10 @@ impl Viewer {
         }
         let drawn = render_language(self.l10n.language());
         self.fonts = session.built().map(|built| {
-            DeckFonts::new(&built.deck, session.files(), session.fonts())
-                .map(|mut fonts| {
-                    fonts.set_ui_language(drawn);
-                    fonts
-                })
-                .map_err(|e| e.to_string())
+            DeckFonts::new(&built.deck, session.files(), session.fonts()).map(|mut fonts| {
+                fonts.set_ui_language(drawn);
+                fonts
+            })
         });
         if !self.hits.is_empty() {
             self.hits.clear();
@@ -463,9 +491,11 @@ impl Viewer {
         self.keep_show_within();
     }
 
-    /// Draws the viewer in `ui`, in its view. The window takes the whole screen while a
-    /// slide show runs and gives it back when the show ends, however it ended.
+    /// Draws the viewer in `ui`, in its view and in its look, which the first frame applies to
+    /// the context unless the app did ([`Look::apply_once`]). The window takes the whole screen
+    /// while a slide show runs and gives it back when the show ends, however it ended.
     pub fn show(&mut self, ui: &mut Ui) {
+        self.look.apply_once(ui.ctx());
         match self.view {
             View::Normal => self.normal(ui),
             View::Sorter => self.sorter(ui),
@@ -488,14 +518,11 @@ impl Viewer {
             if let Some(problem) = session.problem() {
                 return Some(self.l10n.text_with(
                     keys::VIEWER_DECK_PROBLEM,
-                    &Args::new().text("problem", problem),
+                    &Args::new().message("reason", reason::doc_error(problem)),
                 ));
             }
-            if let Some(Err(e)) = &self.fonts {
-                return Some(
-                    self.l10n
-                        .text_with(keys::VIEWER_DECK_FACES, &Args::new().text("error", e)),
-                );
+            if let Some(Err(_)) = &self.fonts {
+                return Some(self.l10n.text(keys::VIEWER_DECK_FACES));
             }
         }
         self.notice.as_ref().map(|n| self.l10n.message(n))

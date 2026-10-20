@@ -1,0 +1,497 @@
+//! The tokens against their one source: the 「색」 and 「치수」 tables of viewer.md (with the rows
+//! of 「창 구성」, 「정보 쪽」, 「아이콘」 and 「위젯」 that give a value), read from the builder
+//! checkout this workspace builds against, so a value changed on either side fails here.
+//!
+//! The builder is found through `cargo metadata`: the package `slideglance-model` lives at
+//! `crates/slideglance-model` of the builder repository, which cargo checks out whole for the
+//! pinned commit (in CI) or which the parent folder's patch points at (side by side).
+#![cfg(not(target_arch = "wasm32"))]
+
+use std::path::PathBuf;
+use std::process::Command;
+
+use egui::Color32;
+use serde_json::Value;
+use slideglance_look::IconSize;
+use slideglance_look::tokens::{
+    ACCENT, ACCENT_SOFT, CHROME, CONTENT_WIDTH, DISABLED_OPACITY, ERROR, FIELD_BORDER, HOVER, INK,
+    INK_2, INK_3, LINE, LINE_SOFT, MESSAGE_ERROR, MESSAGE_INFO, MESSAGE_WARNING, MessageColors,
+    NOTICE_WIDTH, ON, PANE, PANEL, POPOVER_BORDER, PRESSED, PROSE_WIDTH, SELECT, SELECTION_OPACITY,
+    SIDE_GAP, SIDE_WIDTH, STATUS, WORKSPACE, dark_menu, dialog, field, menu, popover, settings,
+    show, slides, status, text, toolbar, window,
+};
+
+/// viewer.md of the builder this workspace builds against.
+fn viewer_md() -> String {
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| env!("CARGO").to_string());
+    let out = Command::new(cargo)
+        .args(["metadata", "--format-version", "1", "--offline", "--locked"])
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .output()
+        .expect("cargo metadata runs");
+    assert!(
+        out.status.success(),
+        "cargo metadata: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let metadata: Value = serde_json::from_slice(&out.stdout).expect("cargo metadata is JSON");
+    let manifest = metadata["packages"]
+        .as_array()
+        .and_then(|packages| packages.iter().find(|p| p["name"] == "slideglance-model"))
+        .and_then(|p| p["manifest_path"].as_str())
+        .expect("the workspace depends on slideglance-model");
+    let doc = PathBuf::from(manifest)
+        .ancestors()
+        .nth(3)
+        .expect("slideglance-model sits at crates/slideglance-model of the builder")
+        .join("docs/design/viewer.md");
+    std::fs::read_to_string(&doc).unwrap_or_else(|e| panic!("{}: {e}", doc.display()))
+}
+
+/// The tables of the section titled `heading` (`### 색`), each a list of rows of cells, the
+/// header and the separator rows left out.
+fn tables(doc: &str, heading: &str) -> Vec<Vec<Vec<String>>> {
+    let start = doc
+        .lines()
+        .position(|l| l.trim() == heading)
+        .unwrap_or_else(|| panic!("viewer.md has no section {heading}"));
+    let mut tables = Vec::new();
+    let mut current: Vec<Vec<String>> = Vec::new();
+    for line in doc.lines().skip(start + 1) {
+        if line.starts_with('#') {
+            break;
+        }
+        if let Some(row) = line.trim().strip_prefix('|') {
+            let cells: Vec<String> = row
+                .trim_end_matches('|')
+                .split('|')
+                .map(|c| c.trim().to_string())
+                .collect();
+            current.push(cells);
+        } else if !current.is_empty() {
+            tables.push(std::mem::take(&mut current));
+        }
+    }
+    if !current.is_empty() {
+        tables.push(current);
+    }
+    // The header row and the `| --- |` row.
+    tables
+        .into_iter()
+        .map(|t| t.into_iter().skip(2).collect())
+        .collect()
+}
+
+/// The text of the section titled `heading`, up to the next heading.
+fn section(doc: &str, heading: &str) -> String {
+    let mut lines = doc.lines().skip_while(|l| l.trim() != heading);
+    lines
+        .next()
+        .unwrap_or_else(|| panic!("viewer.md has no section {heading}"));
+    lines
+        .take_while(|l| !l.starts_with('#'))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The colours a cell writes, in order (`#E5E5E5`).
+fn colors(cell: &str) -> Vec<Color32> {
+    let mut out = Vec::new();
+    let bytes = cell.as_bytes();
+    for (i, _) in cell.match_indices('#') {
+        let hex = cell.get(i + 1..i + 7).unwrap_or_default();
+        let after = bytes.get(i + 7).copied().unwrap_or(b' ');
+        if hex.len() == 6
+            && hex.bytes().all(|b| b.is_ascii_hexdigit())
+            && !after.is_ascii_hexdigit()
+        {
+            let v = u32::from_str_radix(hex, 16).unwrap_or_default();
+            let [_, r, g, b] = v.to_be_bytes();
+            out.push(Color32::from_rgb(r, g, b));
+        }
+    }
+    out
+}
+
+fn hex(c: Color32) -> String {
+    format!("#{:02X}{:02X}{:02X}", c.r(), c.g(), c.b())
+}
+
+/// `v` as viewer.md writes a number: `28`, `12.5`.
+fn number(v: f32) -> String {
+    if v.fract() == 0.0 {
+        format!("{v:.0}")
+    } else {
+        format!("{v}")
+    }
+}
+
+/// `v` as viewer.md writes a share: `35%`.
+fn percent(v: f32) -> String {
+    format!("{:.0}%", v * 100.0)
+}
+
+/// Whether `text` holds `value` as a whole number or colour: not inside a longer one. A full
+/// stop after it ends a sentence unless a digit follows.
+fn holds(text: &str, value: &str) -> bool {
+    let bytes = text.as_bytes();
+    text.match_indices(value).any(|(i, _)| {
+        let end = i + value.len();
+        let before = i.checked_sub(1).map(|j| bytes[j]);
+        let longer_before = before.is_some_and(|b| b.is_ascii_alphanumeric() || b == b'.');
+        let longer_after = match bytes.get(end) {
+            Some(b'.') => bytes.get(end + 1).is_some_and(u8::is_ascii_digit),
+            Some(b) => b.is_ascii_alphanumeric(),
+            None => false,
+        };
+        !longer_before && !longer_after
+    })
+}
+
+/// The row of `table` whose first cells are `keys`, all its cells joined.
+fn row(table: &[Vec<String>], keys: &[&str]) -> String {
+    table
+        .iter()
+        .find(|r| {
+            keys.iter()
+                .enumerate()
+                .all(|(i, k)| r.get(i).is_some_and(|c| c == k))
+        })
+        .unwrap_or_else(|| panic!("viewer.md has no row {keys:?}"))
+        .join(" | ")
+}
+
+fn expect(failures: &mut Vec<String>, place: &str, text: &str, values: &[String]) {
+    for v in values {
+        if !holds(text, v) {
+            failures.push(format!("{place}: viewer.md does not say {v}: {text}"));
+        }
+    }
+}
+
+/// Every row of 「색」 is a token, and every token of a row has the row's value.
+#[test]
+fn the_colour_tokens_are_viewer_mds() {
+    let doc = viewer_md();
+    let tables = tables(&doc, "### 색");
+    let named: [(&str, &[Color32]); 12] = [
+        ("크롬", &[CHROME]),
+        ("작업 영역", &[WORKSPACE]),
+        ("상태 표시줄", &[STATUS]),
+        ("강조색", &[ACCENT]),
+        ("강조색 연한 바탕", &[ACCENT_SOFT]),
+        ("선택 색", &[SELECT]),
+        ("글자", &[INK, INK_2, INK_3]),
+        ("패널 · 창", &[PANEL, PANE]),
+        ("선", &[LINE, LINE_SOFT]),
+        ("포인터 아래 · 누름", &[HOVER, PRESSED]),
+        ("보기 단추 켜짐", &[ON]),
+        ("오류 빨강", &[ERROR]),
+    ];
+    let mut failures = Vec::new();
+    let tokens = &tables[0];
+    for r in tokens {
+        let name = r[0].as_str();
+        match named.iter().find(|(n, _)| *n == name) {
+            None => failures.push(format!("「색」 row {name} has no token")),
+            Some((_, want)) => {
+                let doc_values = colors(&r[1]);
+                if doc_values != *want {
+                    failures.push(format!(
+                        "「색」 {name}: viewer.md {:?}, tokens {:?}",
+                        doc_values.iter().map(|c| hex(*c)).collect::<Vec<_>>(),
+                        want.iter().map(|c| hex(*c)).collect::<Vec<_>>()
+                    ));
+                }
+            }
+        }
+    }
+    for (name, _) in named {
+        if !tokens.iter().any(|r| r[0] == name) {
+            failures.push(format!("token {name} has no 「색」 row"));
+        }
+    }
+    let bars: [(&str, MessageColors); 3] = [
+        ("정보", MESSAGE_INFO),
+        ("경고", MESSAGE_WARNING),
+        ("오류", MESSAGE_ERROR),
+    ];
+    let messages = &tables[1];
+    assert_eq!(messages.len(), bars.len(), "「색」 메시지 막대 rows");
+    for (name, want) in bars {
+        let r = messages
+            .iter()
+            .find(|r| r[0] == name)
+            .unwrap_or_else(|| panic!("「색」 메시지 막대 has no row {name}"));
+        let doc_values: Vec<Color32> = r[1..].iter().flat_map(|c| colors(c)).collect();
+        let tokens = vec![want.fill, want.border, want.text, want.icon];
+        if doc_values != tokens {
+            failures.push(format!(
+                "메시지 막대 {name}: viewer.md {:?}, tokens {:?}",
+                doc_values.iter().map(|c| hex(*c)).collect::<Vec<_>>(),
+                tokens.iter().map(|c| hex(*c)).collect::<Vec<_>>()
+            ));
+        }
+    }
+    let prose = section(&doc, "### 색");
+    expect(
+        &mut failures,
+        "「색」 메시지 막대",
+        &prose,
+        &[
+            format!("아이콘 {}", IconSize::S16.points()),
+            format!("글자 크기는 {}", number(text::BODY)),
+        ],
+    );
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+/// The sizes, and the colours that are not in 「색」, against the rows of 「치수」, 「창 구성」,
+/// 「정보 쪽」, 「아이콘」 and 「위젯」 that give them.
+#[test]
+fn the_size_tokens_are_viewer_mds() {
+    let doc = viewer_md();
+    let mut failures = Vec::new();
+    let sizes = &tables(&doc, "### 치수")[0];
+    let checks: Vec<(&[&str], Vec<String>)> = vec![
+        (
+            &["창", "제목 표시줄 · 도구 막대"],
+            vec![
+                format!("33~{}", number(33.0 + toolbar::TOOLBAR_HEIGHT)),
+                format!("높이 {}", number(toolbar::BUTTON_HEIGHT)),
+                format!("글자 {}", number(text::BODY)),
+                hex(CHROME),
+            ],
+        ),
+        (
+            &["창", "슬라이드 목록"],
+            vec![
+                format!("너비 {}", number(window::SLIDE_LIST_WIDTH)),
+                hex(PANEL),
+            ],
+        ),
+        (
+            &["창", "발표자 노트 창 · 상태 표시줄"],
+            vec![
+                format!("973~{}", number(973.0 + status::STATUS_BAR_HEIGHT)),
+                format!("노트 {}", number(text::NOTES)),
+                format!("상태 표시줄 {}", number(text::STATUS)),
+                format!("아이콘 {}", IconSize::S15.points()),
+            ],
+        ),
+        (
+            &["발표자 보기", "바탕, 글자, 구분선"],
+            vec![hex(show::PRESENTER), hex(show::TEXT), hex(show::LINE)],
+        ),
+        (
+            &["발표자 보기", "경과 시간, 일시 중지 · 다시 시작"],
+            vec![number(show::CLOCK_TEXT), hex(show::CLOCK)],
+        ),
+        (
+            &["발표자 보기", "「다음 슬라이드」"],
+            vec![number(show::HEADING_TEXT), hex(show::TEXT)],
+        ),
+        (
+            &["발표자 보기", "발표자 노트"],
+            vec![number(show::NOTES_TEXT), hex(show::NOTES)],
+        ),
+        (
+            &["슬라이드 쇼", "끝 화면 문구"],
+            vec![
+                format!("위 {}", number(show::END_TOP)),
+                number(show::END_TEXT),
+                hex(show::TEXT),
+            ],
+        ),
+        (
+            &["발표자 보기", "메뉴"],
+            vec![
+                format!("너비 {} 이상", number(menu::DARK_MIN_WIDTH)),
+                format!(
+                    "{} × {}",
+                    number(menu::DARK_PADDING.1),
+                    number(menu::DARK_PADDING.0)
+                ),
+                hex(dark_menu::FILL),
+                format!("테두리 `{}`", hex(dark_menu::BORDER)),
+                format!("글자 {}", number(text::DARK_MENU)),
+                hex(dark_menu::TEXT),
+                format!("단축키 {}", number(text::DARK_MENU_SHORTCUT)),
+                hex(dark_menu::SHORTCUT),
+                format!("둥근 모서리 {}", menu::DARK_RADIUS),
+            ],
+        ),
+        (
+            &["여러 슬라이드", "섹션 머리글"],
+            vec![
+                format!("왼쪽 {}", number(slides::SECTION_INSET)),
+                number(slides::SECTION_TEXT),
+                hex(slides::LABEL),
+            ],
+        ),
+        (
+            &["여러 슬라이드", "미리 보기"],
+            vec![
+                format!("테두리 1 `{}`", hex(slides::BORDER)),
+                format!("강조색 {}", number(slides::CHOSEN_WIDTH)),
+            ],
+        ),
+        (
+            &["여러 슬라이드", "번호"],
+            vec![
+                format!("미리 보기 아래 {}", number(slides::NUMBER_GAP)),
+                number(slides::NUMBER_TEXT),
+                hex(slides::LABEL),
+            ],
+        ),
+        (&["읽기용 보기", "슬라이드"], vec![hex(show::BLACK)]),
+        (
+            &[
+                "발표자 보기",
+                "위 도구(「쇼 마침」 · 「팁」 · 「화면 전환」 · 「슬라이드 쇼 사용」)",
+            ],
+            vec![
+                format!("이름 {}", number(text::DARK_TOOL)),
+                hex(show::TOOL_TEXT),
+                format!("아이콘 {}", IconSize::S20.points()),
+            ],
+        ),
+        (
+            &["슬라이드 쇼", "쇼 도구 막대"],
+            vec![format!(
+                "포인터 아래 단추 `#FFFFFF` {}",
+                percent(f32::from(show::TOOL_HOVER.a()) / 255.0)
+            )],
+        ),
+        (
+            &["찾기", "결과 글자, 지금 결과, 결과 수 배지"],
+            vec![format!("선택 색 {}", percent(SELECTION_OPACITY))],
+        ),
+    ];
+    for (keys, values) in &checks {
+        expect(
+            &mut failures,
+            &format!("「치수」 {keys:?}"),
+            &row(sizes, keys),
+            values,
+        );
+    }
+
+    let window_rows = &tables(&doc, "## 창 구성")[0];
+    expect(
+        &mut failures,
+        "「창 구성」 도구 막대",
+        &row(window_rows, &["도구 막대"]),
+        &[
+            format!("높이 {}", number(toolbar::TOOLBAR_HEIGHT)),
+            format!("너비 {}", number(field::FIND_WIDTH)),
+            format!("높이 {}", number(field::HEIGHT)),
+        ],
+    );
+    expect(
+        &mut failures,
+        "「창 구성」 슬라이드 목록",
+        &row(window_rows, &["슬라이드 목록"]),
+        &[format!("너비 {}", number(window::SLIDE_LIST_WIDTH))],
+    );
+    expect(
+        &mut failures,
+        "「창 구성」 좁은 창",
+        &section(&doc, "## 창 구성"),
+        &[format!("너비 {}까지", number(field::FIND_NARROW))],
+    );
+    let pdf = &tables(&doc, "### PDF로 내보내기")[0];
+    expect(
+        &mut failures,
+        "「PDF로 내보내기」 대화상자",
+        &row(pdf, &["대화상자"]),
+        &[format!("너비 {}", number(dialog::EXPORT_WIDTH))],
+    );
+    expect(
+        &mut failures,
+        "「PDF로 내보내기」 같은 이름",
+        &row(pdf, &["같은 이름"]),
+        &[format!("너비 {}", number(dialog::QUESTION_WIDTH))],
+    );
+    expect(
+        &mut failures,
+        "「창 구성」 숨긴 슬라이드",
+        &section(&doc, "## 창 구성"),
+        &[format!("불투명도 {}", percent(slides::HIDDEN_OPACITY))],
+    );
+
+    let page = &tables(&doc, "### 정보 쪽")[0];
+    let widths: [(&str, f32); 4] = [
+        ("내용 열(제목, 목록, 표, 단추 줄)", CONTENT_WIDTH),
+        ("내용 열 안의 문단", PROSE_WIDTH),
+        ("빈 상태와 오류 안내 문구", NOTICE_WIDTH),
+        ("요약이나 미리 보기 열", SIDE_WIDTH),
+    ];
+    for (name, width) in widths {
+        expect(
+            &mut failures,
+            &format!("「정보 쪽」 {name}"),
+            &row(page, &[name]),
+            &[format!("{} pt", number(width))],
+        );
+    }
+    expect(
+        &mut failures,
+        "「정보 쪽」 요약이나 미리 보기 열",
+        &row(page, &["요약이나 미리 보기 열"]),
+        &[format!("간격 {} pt", number(SIDE_GAP))],
+    );
+
+    expect(
+        &mut failures,
+        "「아이콘」",
+        &section(&doc, "### 아이콘"),
+        &[format!("불투명도 {}", percent(DISABLED_OPACITY))],
+    );
+
+    let widgets = &tables(&doc, "### 위젯")[0];
+    let widget_checks: Vec<(&str, Vec<String>)> = vec![
+        (
+            "도구 막대 단추",
+            vec![
+                format!("아이콘 {}", IconSize::S20.points()),
+                format!("높이 {}", number(toolbar::BUTTON_HEIGHT)),
+                hex(ON),
+            ],
+        ),
+        (
+            "상태 표시줄 칸과 상태 표시",
+            vec![format!("아이콘 {}", IconSize::S15.points()), hex(ON)],
+        ),
+        (
+            "팝오버와 메뉴",
+            vec![
+                format!("테두리 `{}`", hex(POPOVER_BORDER)),
+                format!("둥근 모서리 {}", popover::RADIUS),
+            ],
+        ),
+        (
+            "글자 칸",
+            vec![
+                format!("높이 {}", number(field::HEIGHT)),
+                format!("테두리 `{}`", hex(FIELD_BORDER)),
+            ],
+        ),
+        (
+            "설정 행",
+            vec![
+                format!("설명 상한 {}", number(PROSE_WIDTH)),
+                format!("값 열 {}", number(settings::SETTING_VALUE_WIDTH)),
+            ],
+        ),
+    ];
+    for (name, values) in &widget_checks {
+        expect(
+            &mut failures,
+            &format!("「위젯」 {name}"),
+            &row(widgets, &[name]),
+            values,
+        );
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}

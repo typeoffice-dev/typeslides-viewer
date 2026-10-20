@@ -3,27 +3,33 @@
 //! drained at the canvas's cadence, the slide show, reading and presenter views, the slide
 //! sorter and the PDF export, with the slides each view draws counted.
 
-use std::io::{Cursor, Write};
+use std::fs::File;
+use std::io::{BufWriter, Cursor, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 #[path = "../../slideglance-canvas/tests/common/mod.rs"]
 mod common;
+#[path = "support/copy_rules.rs"]
+mod copy_rules;
 
 use egui::{
-    Context, Event, FullOutput, Key, Modifiers, RawInput, Rect, ViewportCommand, pos2, vec2,
+    Context, Event, FullOutput, ImageData, Key, Modifiers, RawInput, Rect, TextureId,
+    ViewportCommand, pos2, vec2,
 };
 use slideglance_canvas::CacheWork;
 use slideglance_doc::ENTRY;
 use slideglance_font::{AppFonts, DirectorySource, app_font_files};
-use slideglance_l10n::{Language, Localizer};
+use slideglance_l10n::{Language, Localizer, Message};
 use slideglance_pptx::PackageOrigin;
 use slideglance_session::{DRAIN_INTERVAL, Session};
 use slideglance_viewer::{
-    BROWSER_READ_LIMITS, DESKTOP_READ_LIMITS, READ_LIMITS, View, Viewer, clock, readable_fonts,
-    resources,
+    BROWSER_READ_LIMITS, DESKTOP_READ_LIMITS, READ_LIMITS, View, Viewer, clock, keys,
+    readable_fonts, resources,
 };
+use zip::write::SimpleFileOptions;
+use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 fn deck_folder() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../slideglance-canvas/tests/deck")
@@ -177,6 +183,9 @@ fn a_change_the_writer_makes_is_drained_at_the_canvas_cadence_and_shown() {
     let mut v = Viewer::new(Session::view(&root, Some(app())).unwrap());
     let start = Instant::now();
     frame_at(&ctx, &mut v, start);
+    // What a writer's edit does through localization: nothing. No bundle is parsed, the
+    // language does not change and no text is looked up that is not there.
+    let l10n = (v.localizer().loaded(), v.localizer().revision());
     v.search("fell");
     assert!(v.hits().0.is_empty());
 
@@ -214,6 +223,12 @@ fn a_change_the_writer_makes_is_drained_at_the_canvas_cadence_and_shown() {
     assert_eq!(v.session().unwrap().watch_pending(), Some(0));
     v.search("rose");
     assert_eq!(v.hits().0.len(), 1);
+    assert_eq!(
+        (v.localizer().loaded(), v.localizer().revision()),
+        l10n,
+        "two edits cost the localizer nothing"
+    );
+    assert!(v.localizer().misses().is_empty());
 }
 
 #[test]
@@ -419,19 +434,38 @@ fn the_pdf_holds_one_page_a_shown_slide_the_same_bytes_every_time() {
     assert!(Viewer::default().export_pdf(false).is_err(), "no deck");
 }
 
+/// The text of `message` in `language`, read against the copy rules with `names` taken as
+/// what a user wrote.
+fn copy_checked(language: Language, message: &Message, names: &[&str]) -> String {
+    let text = Localizer::new(language, &resources())
+        .message(message)
+        .to_string();
+    let broken = copy_rules::violations(language, &text, names);
+    assert!(broken.is_empty(), "{broken:#?}");
+    text
+}
+
 /// A set over a folder that is not there reads no face, which a layout refuses, so it is
-/// answered with the file that did not read and the deck opens without it: built, its slides
-/// drawn with no words, and the reason shown.
+/// answered with a sentence and the deck opens without it: built, its slides drawn with no
+/// words, and the reason shown without the folder's path.
 #[test]
 fn an_app_font_set_that_reads_no_face_is_shown_and_the_deck_opens_without_it() {
     let dir = std::env::temp_dir().join("slideglance-viewer-no-such-font-folder");
     assert!(!dir.exists(), "{} exists", dir.display());
     let why = readable_fonts(AppFonts::new(DirectorySource::new(dir.clone())))
         .expect_err("a set that reads no face is refused");
-    let why = Localizer::new(Language::English, &resources()).message(&why);
-    let why = why.as_str();
-    assert!(why.contains("reads no face"), "{why}");
-    assert!(why.contains(&*dir.to_string_lossy()), "{why}");
+    assert_eq!(
+        copy_checked(Language::English, &why, &[]),
+        "The app fonts hold no usable font."
+    );
+    assert_eq!(
+        copy_checked(Language::Korean, &why, &[]),
+        "앱 글꼴에 쓸 수 있는 글꼴이 없습니다."
+    );
+    assert!(
+        !copy_checked(Language::English, &why, &[]).contains(&*dir.to_string_lossy()),
+        "no path"
+    );
 
     let files = slideglance_doc::read_folder(&deck_folder()).unwrap();
     let session = Session::view_files(files, ENTRY, None);
@@ -442,9 +476,9 @@ fn an_app_font_set_that_reads_no_face_is_shown_and_the_deck_opens_without_it() {
 }
 
 /// A folder that exists but holds no font file, and one whose files are not fonts, read no
-/// face either; each is answered with the first file that did not read.
+/// face either; each is answered with the same sentence, naming no font file and no folder.
 #[test]
-fn an_empty_or_unreadable_app_font_folder_names_the_first_unread_file() {
+fn an_empty_or_unreadable_app_font_folder_is_answered_without_a_file_or_a_path() {
     let root =
         std::env::temp_dir().join(format!("slideglance-viewer-fonts-{}", std::process::id()));
     let empty = root.join("empty");
@@ -460,31 +494,32 @@ fn an_empty_or_unreadable_app_font_folder_names_the_first_unread_file() {
         .map(|f| f.file)
         .collect();
 
-    let english = Localizer::new(Language::English, &resources());
     for dir in [&empty, &junk] {
         let why = readable_fonts(AppFonts::new(DirectorySource::new(dir.clone())))
             .expect_err("a set that reads no face is refused");
-        let why = english.message(&why);
-        let why = why.as_str();
-        assert!(why.contains("reads no face"), "{why}");
+        assert_eq!(why, Message::from(keys::VIEWER_FONTS_NO_FACE));
+        let text = copy_checked(Language::English, &why, &[]);
+        assert!(!text.contains(&*dir.to_string_lossy()), "{text}");
         assert!(
-            names.iter().any(|name| why.contains(name.as_str())),
-            "{why} names no font file"
+            !names.iter().any(|name| text.contains(name.as_str())),
+            "{text} names a font file"
         );
     }
-    let why = readable_fonts(AppFonts::new(DirectorySource::new(empty.clone()))).unwrap_err();
-    let why = english.message(&why);
-    let why = why.as_str();
-    assert!(why.contains(&*empty.to_string_lossy()), "{why}");
     std::fs::remove_dir_all(&root).unwrap();
 }
 
 /// Every text the frame lays out.
+#[allow(
+    clippy::disallowed_types,
+    reason = "reads the shapes a frame painted and paints none"
+)]
 fn texts(output: &FullOutput) -> Vec<String> {
-    fn walk(shape: &egui::Shape, out: &mut Vec<String>) {
+    use egui::Shape;
+
+    fn walk(shape: &Shape, out: &mut Vec<String>) {
         match shape {
-            egui::Shape::Text(t) => out.push(t.galley.text().to_string()),
-            egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, out)),
+            Shape::Text(t) => out.push(t.galley.text().to_string()),
+            Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, out)),
             _ => {}
         }
     }
@@ -579,13 +614,12 @@ fn uploaded(ctx: &Context, viewer: &mut Viewer) -> Vec<Vec<u8>> {
         .textures_delta
         .set
         .iter()
-        // The font atlas is egui's own texture; the slides are the others.
-        .filter(|(id, _)| **id != egui::TextureId::default())
+        // The font atlas is egui's own texture and the icons are the look's; the slides are
+        // the others.
+        .filter(|(id, _)| **id != TextureId::default() && !viewer.look().holds_texture(**id))
         .flat_map(|(_, deltas)| deltas.iter())
         .map(|delta| match &delta.image {
-            egui::ImageData::Color(image) => {
-                image.pixels.iter().flat_map(|p| p.to_array()).collect()
-            }
+            ImageData::Color(image) => image.pixels.iter().flat_map(|p| p.to_array()).collect(),
         })
         .collect();
     // No screen takes the pictures uploaded.
@@ -634,12 +668,12 @@ fn a_chart_unit_name_is_drawn_again_in_the_language_switched_to() {
 fn a_status_message_follows_the_language() {
     let ctx = Context::default();
     let mut v = viewer();
-    v.notify(slideglance_viewer::keys::VIEWER_PDF_NO_FOLDER);
+    v.notify(keys::VIEWER_PDF_NO_FOLDER);
     let english = texts(&frame(&ctx, &mut v));
     assert!(
         english
             .iter()
-            .any(|t| t == "No deck folder to save the PDF beside"),
+            .any(|t| t == "There is no presentation folder to save the PDF in."),
         "{english:?}"
     );
     v.set_language(Language::Korean);
@@ -647,7 +681,7 @@ fn a_status_message_follows_the_language() {
     assert!(
         korean
             .iter()
-            .any(|t| t == "PDF를 저장할 덱 폴더가 없습니다"),
+            .any(|t| t == "PDF를 저장할 프레젠테이션 폴더가 없습니다."),
         "{korean:?}"
     );
 }
@@ -734,13 +768,19 @@ fn memory(bytes: Vec<u8>) -> PackageOrigin {
     PackageOrigin::Memory(bytes.into())
 }
 
-/// The English status line `v` shows.
-fn shown(v: &Viewer) -> String {
+/// The status line `v` shows in English and in Korean, each read against the copy rules with
+/// the file's `name` taken as what a user wrote. Neither names a part of the package or a
+/// number of bytes.
+fn shown(v: &Viewer, name: &str) -> (String, String) {
     let why = v.message().expect("the package is refused");
-    Localizer::new(Language::English, &resources())
-        .message(why)
-        .as_str()
-        .to_owned()
+    let (english, korean) = (
+        copy_checked(Language::English, why, &[name]),
+        copy_checked(Language::Korean, why, &[name]),
+    );
+    for text in [&english, &korean] {
+        assert!(!text.contains("ppt/") && !text.contains("bytes"), "{text}");
+    }
+    (english, korean)
 }
 
 /// A PPTX within the browser's read limits opens read-only; one with an XML part past them is
@@ -761,21 +801,22 @@ fn a_pptx_past_the_browser_read_limits_is_refused_with_the_limit_shown() {
     let big = stated(exported(), "ppt/presentation.xml", 12 << 20);
     let mut v = Viewer::default();
     v.open_pptx("big.pptx", memory(big), &BROWSER_READ_LIMITS, Some(app()));
-    let why = shown(&v);
-    assert!(why.starts_with("big.pptx: "), "{why}");
-    assert!(
-        why.contains(
-            "the XML part ppt/presentation.xml inflates past the XML part limit of 8388608 bytes"
-        ),
-        "{why}"
+    let (english, korean) = shown(&v, "big.pptx");
+    assert_eq!(
+        english,
+        "The “big.pptx” file cannot be opened. The slide data of the file is larger than the \
+         viewer reads (8 MB)."
+    );
+    assert_eq!(
+        korean,
+        "「big.pptx」 파일을 열 수 없습니다. 파일의 슬라이드 구성 데이터가 뷰어가 읽는 한도(8 MB)보다 많습니다."
     );
 }
 
 /// `package` with `count` XML parts of `size` bytes each added, mostly white space.
 fn with_xml_parts(package: Vec<u8>, count: usize, size: usize) -> Vec<u8> {
-    let mut zip = zip::ZipWriter::new_append(Cursor::new(package)).unwrap();
-    let options = zip::write::SimpleFileOptions::default()
-        .compression_method(zip::CompressionMethod::Deflated);
+    let mut zip = ZipWriter::new_append(Cursor::new(package)).unwrap();
+    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
     let mut xml = br#"<?xml version="1.0" encoding="UTF-8"?><p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">"#.to_vec();
     xml.resize(size, b' ');
     xml.extend_from_slice(b"</p:sld>");
@@ -796,21 +837,18 @@ fn a_pptx_whose_xml_parts_pass_the_browsers_xml_limit_together_is_refused() {
     let big = with_xml_parts(exported(), 3, 5 << 20);
     let mut v = Viewer::default();
     v.open_pptx("xml.pptx", memory(big), &BROWSER_READ_LIMITS, Some(app()));
-    let why = shown(&v);
-    assert!(
-        why.contains(
-            "the XML parts of the package inflate past the XML limit of 12582912 bytes at the \
-             part ppt/padding/part2.xml"
-        ),
-        "{why}"
+    let (english, _) = shown(&v, "xml.pptx");
+    assert_eq!(
+        english,
+        "The “xml.pptx” file cannot be opened. The slide data of the file is larger than the \
+         viewer reads (12 MB)."
     );
 }
 
 /// `package` with the media part `ppt/media/padding.bin` of `size` zero bytes added, stored.
 fn with_media(package: Vec<u8>, size: usize) -> Vec<u8> {
-    let mut zip = zip::ZipWriter::new_append(Cursor::new(package)).unwrap();
-    let stored =
-        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    let mut zip = ZipWriter::new_append(Cursor::new(package)).unwrap();
+    let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
     zip.start_file("ppt/media/padding.bin", stored).unwrap();
     zip.write_all(&vec![0u8; size]).unwrap();
     zip.finish().unwrap().into_inner()
@@ -825,10 +863,15 @@ fn a_pptx_larger_than_the_browsers_input_limit_is_refused() {
     let big = with_media(exported(), 129 << 20);
     let mut v = Viewer::default();
     v.open_pptx("large.pptx", memory(big), &BROWSER_READ_LIMITS, Some(app()));
-    let why = shown(&v);
-    assert!(
-        why.contains("the package is larger than the input limit of 134217728 bytes"),
-        "{why}"
+    let (english, korean) = shown(&v, "large.pptx");
+    assert_eq!(
+        english,
+        "The “large.pptx” file cannot be opened. The file is larger than the 128 MB the viewer \
+         opens."
+    );
+    assert_eq!(
+        korean,
+        "「large.pptx」 파일을 열 수 없습니다. 파일이 뷰어가 열 수 있는 크기(128 MB)를 넘습니다."
     );
 }
 
@@ -843,13 +886,11 @@ fn a_pptx_whose_xml_parts_pass_the_desktop_xml_limit_together_is_refused() {
     let big = with_xml_parts(exported(), 3, 2 << 20);
     let mut v = Viewer::default();
     v.open_pptx("xml.pptx", memory(big), &READ_LIMITS, Some(app()));
-    let why = shown(&v);
-    assert!(
-        why.contains(
-            "the XML parts of the package inflate past the XML limit of 5242880 bytes at the \
-             part ppt/padding/part2.xml"
-        ),
-        "{why}"
+    let (english, _) = shown(&v, "xml.pptx");
+    assert_eq!(
+        english,
+        "The “xml.pptx” file cannot be opened. The slide data of the file is larger than the \
+         viewer reads (5 MB)."
     );
 }
 
@@ -875,10 +916,9 @@ fn a_pptx_with_a_large_video_opens_on_the_desktop_from_its_file() {
 
 /// `package` with the bytes of its first PNG part replaced by `size` bytes, stored.
 fn with_picture(package: Vec<u8>, size: usize) -> (Vec<u8>, String) {
-    let mut zip = zip::ZipArchive::new(Cursor::new(package)).unwrap();
-    let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));
-    let stored =
-        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    let mut zip = ZipArchive::new(Cursor::new(package)).unwrap();
+    let mut out = ZipWriter::new(Cursor::new(Vec::new()));
+    let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
     let mut picture = None;
     for i in 0..zip.len() {
         let mut f = zip.by_index(i).unwrap();
@@ -920,11 +960,10 @@ fn a_picture_past_the_desktop_loaded_part_limit_is_refused_when_loaded() {
 /// The PPTX `package` with a stored part of `size` zero bytes added, written to `path` in
 /// pieces, so the test never holds the part.
 fn write_with_media(package: Vec<u8>, size: u64, path: &Path) {
-    let mut zip = zip::ZipArchive::new(Cursor::new(package)).unwrap();
-    let file = std::fs::File::create(path).unwrap();
-    let mut out = zip::ZipWriter::new(std::io::BufWriter::new(file));
-    let stored =
-        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    let mut zip = ZipArchive::new(Cursor::new(package)).unwrap();
+    let file = File::create(path).unwrap();
+    let mut out = ZipWriter::new(BufWriter::new(file));
+    let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
     for i in 0..zip.len() {
         let mut f = zip.by_index(i).unwrap();
         let name = f.name().unwrap().into_owned();

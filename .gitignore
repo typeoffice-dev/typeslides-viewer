@@ -7,3 +7,7 @@ dist/
 .claude/
 CLAUDE.md
 __pycache__/
+# Snapshot files egui_kittest writes beside a snapshot that did not match.
+*.new.png
+*.diff.png
+*.old.png

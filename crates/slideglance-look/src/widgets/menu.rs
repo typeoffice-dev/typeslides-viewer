@@ -1,0 +1,223 @@
+//! Popovers and menus: the light one of the window (viewer.md 「위젯」 팝오버와 메뉴) and the
+//! dark one of the presenter view and the show controls (viewer.md 「치수」 발표자 보기 · 메뉴).
+
+use egui::{
+    Color32, CornerRadius, FontFamily, Frame, Response, Role, Sense, Stroke, Ui, Widget, pos2, vec2,
+};
+use slideglance_l10n::ScreenText;
+
+use super::{line, name};
+use crate::Look;
+use crate::icons::{Icon, IconSize};
+use crate::tokens::{
+    INK, INK_3, LINE_SOFT, LINE_WIDTH, MENU_HOVER, PANEL, POPOVER_BORDER, dark_menu, menu, popover,
+    text,
+};
+
+/// Which menu.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MenuKind {
+    /// White, with a `#D0D0D0` border and a corner radius of 8.
+    #[default]
+    Light,
+    /// `#2B2B2B`, with a `#3D3D3D` border, a corner radius of 10 and 20 point rows.
+    Dark,
+}
+
+struct Metrics {
+    text: f32,
+    shortcut: f32,
+    padding: (f32, f32),
+    min_width: f32,
+    ink: Color32,
+    faint: Color32,
+    hover: Color32,
+    separator: Color32,
+    separator_margin: f32,
+}
+
+impl MenuKind {
+    fn metrics(self) -> Metrics {
+        match self {
+            // Rows and separators: mockup `.vw-ddm div`, `.popmenu hr`, `.popmenu small`.
+            MenuKind::Light => Metrics {
+                text: text::BODY,
+                shortcut: text::MENU_SHORTCUT,
+                padding: menu::LIGHT_PADDING,
+                min_width: menu::LIGHT_MIN_WIDTH,
+                ink: INK,
+                faint: INK_3,
+                hover: MENU_HOVER,
+                separator: LINE_SOFT,
+                separator_margin: menu::LIGHT_SEPARATOR_MARGIN,
+            },
+            // viewer.md 「치수」 발표자 보기 · 메뉴; the separator's margin is the mockup's
+            // `.vw-menu hr`.
+            MenuKind::Dark => Metrics {
+                text: text::DARK_MENU,
+                shortcut: text::DARK_MENU_SHORTCUT,
+                padding: menu::DARK_PADDING,
+                min_width: menu::DARK_MIN_WIDTH,
+                ink: dark_menu::TEXT,
+                faint: dark_menu::SHORTCUT,
+                hover: dark_menu::BORDER,
+                separator: dark_menu::BORDER,
+                separator_margin: menu::DARK_SEPARATOR_MARGIN,
+            },
+        }
+    }
+}
+
+/// The frame of a popover or menu of `kind`: its fill, border, corner, shadow and the space
+/// above and below its rows (mockup `.vw-ddm` and `.vw-menu`).
+pub fn menu_frame(kind: MenuKind) -> Frame {
+    match kind {
+        MenuKind::Light => Frame::new()
+            .fill(PANEL)
+            .stroke(Stroke::new(LINE_WIDTH, POPOVER_BORDER))
+            .corner_radius(CornerRadius::same(popover::RADIUS))
+            .shadow(popover::SHADOW)
+            .inner_margin(popover::MARGIN),
+        MenuKind::Dark => Frame::new()
+            .fill(dark_menu::FILL)
+            .stroke(Stroke::new(LINE_WIDTH, dark_menu::BORDER))
+            .corner_radius(CornerRadius::same(menu::DARK_RADIUS))
+            .shadow(menu::DARK_SHADOW)
+            .inner_margin(menu::DARK_MARGIN),
+    }
+}
+
+/// The horizontal line between groups of menu rows (viewer.md 「위젯」 구분선).
+pub fn menu_separator(ui: &mut Ui, kind: MenuKind) -> Response {
+    let m = kind.metrics();
+    // As wide as the rows above it, or the whole menu when it lays its rows out justified.
+    let width = if ui.layout().horizontal_justify() {
+        ui.available_width()
+    } else {
+        ui.min_rect().width().max(m.min_width)
+    };
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(width, 1.0 + m.separator_margin * 2.0), Sense::hover());
+    ui.painter().hline(
+        rect.x_range(),
+        rect.center().y,
+        Stroke::new(LINE_WIDTH, m.separator),
+    );
+    response
+}
+
+/// A menu row: an optional icon, its name and its shortcut at the right end.
+#[derive(Debug)]
+pub struct MenuItem<'a> {
+    look: &'a Look,
+    kind: MenuKind,
+    text: ScreenText,
+    icon: Option<Icon>,
+    shortcut: Option<ScreenText>,
+    enabled: bool,
+}
+
+impl<'a> MenuItem<'a> {
+    /// The row `text` of a `kind` menu.
+    #[must_use]
+    pub fn new(look: &'a Look, kind: MenuKind, text: ScreenText) -> Self {
+        MenuItem {
+            look,
+            kind,
+            text,
+            icon: None,
+            shortcut: None,
+            enabled: true,
+        }
+    }
+
+    /// Draws `icon` before the name.
+    #[must_use]
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// Shows `shortcut` at the right end: the command's key as the command list writes it
+    /// (「⌘P」, 「Esc」).
+    #[must_use]
+    pub fn shortcut(mut self, shortcut: ScreenText) -> Self {
+        self.shortcut = Some(shortcut);
+        self
+    }
+
+    /// Whether the row can be pressed; a disabled row draws faint.
+    #[must_use]
+    pub fn enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
+        self
+    }
+}
+
+impl Widget for MenuItem<'_> {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let m = self.kind.metrics();
+        let ink = if self.enabled { m.ink } else { m.faint };
+        let galley = line(ui, &self.text, m.text, FontFamily::Proportional, ink);
+        let shortcut = self
+            .shortcut
+            .as_ref()
+            .map(|s| line(ui, s, m.shortcut, FontFamily::Proportional, m.faint));
+        let icon = match self.kind {
+            MenuKind::Light => IconSize::S16,
+            MenuKind::Dark => IconSize::S20,
+        };
+        let icon_width = self
+            .icon
+            .map_or(0.0, |_| f32::from(icon.points()) + menu::ICON_GAP);
+        let shortcut_width = shortcut
+            .as_ref()
+            .map_or(0.0, |g| menu::SHORTCUT_GAP + g.size().x);
+        let content = m.padding.0 * 2.0 + icon_width + galley.size().x + shortcut_width;
+        // A row is as wide as the widest row of its menu when the menu lays its rows out
+        // justified, as egui's menus do.
+        let mut width = content.max(m.min_width);
+        if ui.layout().horizontal_justify() {
+            width = width.max(ui.available_width());
+        }
+        let height = m.padding.1 * 2.0 + galley.size().y;
+        let sense = if self.enabled {
+            Sense::click()
+        } else {
+            Sense::hover()
+        };
+        let (rect, response) = ui.allocate_exact_size(vec2(width, height), sense);
+        if ui.is_rect_visible(rect) {
+            if self.enabled && response.hovered() {
+                ui.painter().rect_filled(rect, 0.0, m.hover);
+            }
+            let mut x = rect.left() + m.padding.0;
+            if let Some(i) = self.icon {
+                let side = f32::from(icon.points());
+                self.look.paint_icon(
+                    ui,
+                    i,
+                    icon,
+                    pos2(x, rect.center().y - side / 2.0),
+                    m.ink,
+                    self.enabled,
+                );
+                x += icon_width;
+            }
+            ui.painter().galley(
+                pos2(x, rect.center().y - galley.size().y / 2.0),
+                galley,
+                ink,
+            );
+            if let Some(g) = shortcut {
+                let at = pos2(
+                    rect.right() - m.padding.0 - g.size().x,
+                    rect.center().y - g.size().y / 2.0,
+                );
+                ui.painter().galley(at, g, m.faint);
+            }
+        }
+        name(&response, Role::Button, self.enabled, &self.text);
+        response
+    }
+}

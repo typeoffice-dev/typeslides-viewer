@@ -1,0 +1,12 @@
+# The status bar's indicators, shown only while they hold.
+
+viewer-status-building = Drawing slides · { $number }/{ $count }
+viewer-status-editing = Being edited in { $name }
+viewer-status-editor-name = Editor
+viewer-status-fonts-missing = Fonts not downloaded { $count }
+viewer-status-fonts-downloading = Downloading fonts { $percent }%
+viewer-status-fonts-substituted = Substituted fonts { $count }
+viewer-status-fonts-installed = Fonts from this computer { $count }
+viewer-status-exporting = Exporting to PDF · { $number }/{ $count }
+viewer-status-snapshot = Presentation as opened
+viewer-status-errors = Errors { $count }

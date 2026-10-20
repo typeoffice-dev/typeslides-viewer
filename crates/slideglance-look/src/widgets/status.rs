@@ -1,0 +1,171 @@
+//! The status bar: its frame, and the segments and indicators in it.
+
+use egui::{CornerRadius, Frame, Response, Role, Sense, Ui, Widget, pos2, vec2};
+use slideglance_l10n::ScreenText;
+
+use super::{line_within, name};
+use crate::Look;
+use crate::icons::{Icon, IconSize};
+use crate::tokens::status::*;
+use crate::tokens::{ACCENT, HOVER, INK_2, INK_3, ON, STATUS, text};
+
+/// The status bar row: its colour and the space at its ends (mockup `.status`).
+pub fn status_bar_frame() -> Frame {
+    Frame::new().fill(STATUS).inner_margin(MARGIN)
+}
+
+/// How a status segment stands out.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum StatusState {
+    /// Secondary text, as most of the bar is.
+    #[default]
+    Plain,
+    /// The accent colour, as 「편집기에서 고치는 중」 is (viewer.md 「바깥 변경」).
+    Accent,
+    /// The 「켜짐」 grey behind it, as a pane that is open or the view shown.
+    On,
+}
+
+/// A status bar segment or indicator: an optional 15 point icon and its name (viewer.md
+/// 「위젯」 상태 표시줄 칸과 상태 표시). A segment with no name shows the icon alone (a view
+/// button) and names it to screen readers and in its tooltip.
+#[derive(Debug)]
+pub struct StatusSegment<'a> {
+    look: &'a Look,
+    icon: Option<Icon>,
+    text: ScreenText,
+    show_text: bool,
+    state: StatusState,
+    enabled: bool,
+    clickable: bool,
+}
+
+impl<'a> StatusSegment<'a> {
+    /// A segment showing `text`, with no icon.
+    #[must_use]
+    pub fn new(look: &'a Look, text: ScreenText) -> Self {
+        StatusSegment {
+            look,
+            icon: None,
+            text,
+            show_text: true,
+            state: StatusState::Plain,
+            enabled: true,
+            clickable: false,
+        }
+    }
+
+    /// An indicator: `icon` and `text`.
+    #[must_use]
+    pub fn indicator(look: &'a Look, icon: Icon, text: ScreenText) -> Self {
+        StatusSegment {
+            icon: Some(icon),
+            ..StatusSegment::new(look, text)
+        }
+    }
+
+    /// A button showing `icon` alone, named `text`.
+    #[must_use]
+    pub fn icon_button(look: &'a Look, icon: Icon, text: ScreenText) -> Self {
+        StatusSegment {
+            icon: Some(icon),
+            show_text: false,
+            clickable: true,
+            ..StatusSegment::new(look, text)
+        }
+    }
+
+    /// How it stands out.
+    #[must_use]
+    pub fn state(mut self, state: StatusState) -> Self {
+        self.state = state;
+        self
+    }
+
+    /// Whether it answers a press, as 「노트」 and 「메모」 do.
+    #[must_use]
+    pub fn clickable(mut self, clickable: bool) -> Self {
+        self.clickable = clickable;
+        self
+    }
+
+    /// Whether it can be pressed; a disabled segment draws faint.
+    #[must_use]
+    pub fn enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
+        self
+    }
+}
+
+impl Widget for StatusSegment<'_> {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let color = match (self.enabled, self.state) {
+            (false, _) => INK_3,
+            (true, StatusState::Accent) => ACCENT,
+            (true, _) => INK_2,
+        };
+        let icon_side = self.icon.map_or(0.0, |_| f32::from(IconSize::S15.points()));
+        // A segment wider than the room left in its row ends in an ellipsis, its whole text the
+        // tooltip (viewer.md 「창 구성」 좁은 창).
+        let room = ui.available_width()
+            - icon_side
+            - if self.icon.is_some() { GAP } else { 0.0 }
+            - if self.state == StatusState::On {
+                ON_PADDING * 2.0
+            } else {
+                0.0
+            };
+        let galley = self
+            .show_text
+            .then(|| line_within(ui, self.text.as_str(), text::STATUS, color, room.max(0.0)));
+        let cut = galley.as_ref().is_some_and(|g| g.elided);
+        let mut width = icon_side;
+        if let Some(g) = &galley {
+            width += g.size().x + if self.icon.is_some() { GAP } else { 0.0 };
+        }
+        let padding = match self.state {
+            StatusState::On => ON_PADDING,
+            _ if self.icon.is_some() && galley.is_none() => (ICON_BUTTON_WIDTH - icon_side) / 2.0,
+            _ => 0.0,
+        };
+        let size = vec2(width + padding * 2.0, SEGMENT_HEIGHT);
+        let sense = if self.clickable && self.enabled {
+            Sense::click()
+        } else {
+            Sense::hover()
+        };
+        let (rect, mut response) = ui.allocate_exact_size(size, sense);
+        if ui.is_rect_visible(rect) {
+            let fill = match self.state {
+                StatusState::On => Some(ON),
+                _ if self.clickable && self.enabled && response.hovered() => Some(HOVER),
+                _ => None,
+            };
+            if let Some(fill) = fill {
+                ui.painter()
+                    .rect_filled(rect, CornerRadius::same(RADIUS), fill);
+            }
+            let mut x = rect.left() + padding;
+            if let Some(icon) = self.icon {
+                let at = pos2(x, rect.center().y - icon_side / 2.0);
+                self.look
+                    .paint_icon(ui, icon, IconSize::S15, at, color, self.enabled);
+                x += icon_side + GAP;
+            }
+            if let Some(galley) = galley {
+                let at = pos2(x, rect.center().y - galley.size().y / 2.0);
+                ui.painter().galley(at, galley, color);
+            }
+        }
+        if !self.show_text || cut {
+            response = response.on_hover_text(self.text.as_str());
+        }
+        let kind = if self.clickable {
+            Role::Button
+        } else {
+            Role::Label
+        };
+        name(&response, kind, self.enabled, &self.text);
+        response
+    }
+}

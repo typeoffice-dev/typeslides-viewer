@@ -1,0 +1,92 @@
+//! The widgets every viewer screen draws (viewer.md 「위젯」). Each takes its text as
+//! [`ScreenText`] and draws from the tokens; none keeps state between frames beyond what egui
+//! keeps for focus and pointer.
+
+mod button;
+mod catalogue;
+mod checkbox;
+mod command_bar;
+mod dialog;
+mod field;
+mod host;
+mod layout;
+mod list;
+mod menu;
+mod message;
+pub mod page;
+mod settings;
+mod start;
+mod status;
+mod text;
+mod toolbar;
+mod zoom;
+
+use std::sync::Arc;
+
+use egui::text::{LayoutJob, TextWrapping};
+use egui::{Color32, FontFamily, FontId, Galley, Response, Role, Ui, WidgetInfo};
+use slideglance_l10n::ScreenText;
+
+pub use button::Button;
+pub use catalogue::{CATALOGUE, CatalogueEntry};
+pub use checkbox::Checkbox;
+pub use command_bar::{FindField, Toolbar, ToolbarCommand, ToolbarItem, ToolbarResponse};
+pub use dialog::{Dialog, DialogButton, DialogKind, DialogResponse};
+pub use field::TextField;
+pub use host::{Bar, BarAction, BarOutcome, DialogHost, DialogOutcome, DialogSpec, MessageHost};
+pub use layout::{Edge, Surface, WindowLayout, button_row, rule, scrolled};
+pub use list::{ListResponse, ListRow, ListSection, SectionName, SectionedList};
+pub use menu::{MenuItem, MenuKind, menu_frame, menu_separator};
+pub use message::{MessageBar, MessageBarResponse, MessageKind};
+pub use settings::SettingRow;
+pub use start::{RecentEntry, RecentKind, RecentList, StartAction, StartPage};
+pub use status::{StatusSegment, StatusState, status_bar_frame};
+pub use text::{Label, Notice, Tone};
+pub use toolbar::{ToolbarButton, toolbar_frame, toolbar_separator};
+pub use zoom::{ZoomAnswer, ZoomNames, ZoomSlider};
+
+pub use crate::tokens::dialog::DIALOG_WIDTH;
+pub use crate::tokens::recent::RECENT_LIMIT;
+pub use crate::tokens::settings::SETTING_VALUE_WIDTH;
+pub use crate::tokens::status::STATUS_BAR_HEIGHT;
+pub use crate::tokens::toolbar::TOOLBAR_HEIGHT;
+
+/// `text` laid out on one line in `size` points of `family`, in `color`.
+fn line(ui: &Ui, text: &ScreenText, size: f32, family: FontFamily, color: Color32) -> Arc<Galley> {
+    ui.painter()
+        .layout_no_wrap(text.as_str().to_owned(), FontId::new(size, family), color)
+}
+
+/// `text` laid out on one line, cut with an ellipsis to fit `width`.
+fn line_within(ui: &Ui, text: &str, size: f32, color: Color32, width: f32) -> Arc<Galley> {
+    let mut job = LayoutJob::simple_singleline(text.to_owned(), FontId::proportional(size), color);
+    job.wrap = TextWrapping::truncate_at_width(width);
+    ui.painter().layout_job(job)
+}
+
+/// `text` laid out to wrap at `width`, in `size` points.
+fn wrapped(ui: &Ui, text: &ScreenText, size: f32, color: Color32, width: f32) -> Arc<Galley> {
+    ui.painter().layout(
+        text.as_str().to_owned(),
+        FontId::new(size, FontFamily::Proportional),
+        color,
+        width,
+    )
+}
+
+/// Gives the screen reader node of `response` the description `text`: what a widget draws
+/// under its name (a checkbox's or a setting's explanation).
+fn describe(response: &Response, text: &ScreenText) {
+    let description = text.as_str().to_owned();
+    response
+        .ctx
+        .accesskit_node_builder(response.id, move |node| {
+            node.set_description(description);
+        });
+}
+
+/// Names `response` to screen readers as a widget of `kind` called `text`.
+fn name(response: &Response, kind: Role, enabled: bool, text: &ScreenText) {
+    let label = text.as_str().to_owned();
+    response.widget_info(move || WidgetInfo::labeled(kind, enabled, label.clone()));
+}
