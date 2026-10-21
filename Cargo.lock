@@ -5174,6 +5174,7 @@ dependencies = [
  "rfd",
  "slideglance-font",
  "slideglance-l10n",
+ "slideglance-look",
  "slideglance-viewer",
  "sys-locale",
 ]
