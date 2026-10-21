@@ -1,0 +1,765 @@
+//! The command table over the canvas's test deck (three slides, the third hidden from the
+//! show): every command with a chord runs from the keyboard, a disabled command does nothing
+//! from its chord or the menu's way in through `Viewer::run` (its button: `screens.rs`), every
+//! entry point runs a command through `Viewer::run`, the shortcuts page lists exactly the
+//! table, and the table's text is in every language.
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+#[path = "../../slideglance-canvas/tests/common/mod.rs"]
+mod common;
+mod drawn;
+
+use drawn::texts;
+use egui::os::OperatingSystem;
+use egui::{
+    Context, Event, FullOutput, Key, Modifiers, PointerButton, RawInput, Rect, ViewportCommand,
+    pos2, vec2,
+};
+use slideglance_canvas::Zoom;
+use slideglance_doc::ENTRY;
+use slideglance_font::AppFonts;
+use slideglance_l10n::{Language, Localizer};
+use slideglance_session::Session;
+use slideglance_viewer::commands::{
+    COMMANDS, Chord, Command, Input, MENU_BAR, MenuRow, Need, Notation, PRESENTER_TOP, STATUS_BAR,
+    Slot, TOOLBAR, chord_text, commands, sheet, sheet_for, shortcut_text,
+};
+use slideglance_viewer::{Page, View, Viewer, resources};
+
+fn deck_folder() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../slideglance-canvas/tests/deck")
+}
+
+fn app() -> Arc<AppFonts> {
+    common::app_fonts()
+}
+
+fn viewer() -> Viewer {
+    let files = slideglance_doc::read_folder(&deck_folder()).unwrap();
+    Viewer::new(Session::view_files(files, ENTRY, Some(app())))
+}
+
+const VIEWS: [View; 5] = [
+    View::Normal,
+    View::Sorter,
+    View::Reading,
+    View::Show,
+    View::Presenter,
+];
+
+fn frame_with(ctx: &Context, viewer: &mut Viewer, events: Vec<Event>) -> FullOutput {
+    let input = RawInput {
+        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 800.0))),
+        events,
+        ..RawInput::default()
+    };
+    let mut output = ctx.run_ui(input, |ui| viewer.show(ui));
+    output.textures_delta.clear();
+    output
+}
+
+fn frame(ctx: &Context, viewer: &mut Viewer) -> FullOutput {
+    frame_with(ctx, viewer, Vec::new())
+}
+
+/// The modifiers a chord is held with on the platform `ctx` runs on.
+fn modifiers(ctx: &Context, chord: &Chord) -> Modifiers {
+    let mac = ctx.os() == OperatingSystem::Mac;
+    Modifiers {
+        alt: chord.alt,
+        shift: chord.shift,
+        ctrl: chord.command && !mac,
+        mac_cmd: chord.command && mac,
+        command: chord.command,
+    }
+}
+
+fn press(ctx: &Context, viewer: &mut Viewer, chord: &Chord) -> FullOutput {
+    let event = Event::Key {
+        key: chord.key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: modifiers(ctx, chord),
+    };
+    frame_with(ctx, viewer, vec![event])
+}
+
+fn click(ctx: &Context, viewer: &mut Viewer) -> FullOutput {
+    let at = pos2(640.0, 400.0);
+    let events = [true, false]
+        .map(|pressed| Event::PointerButton {
+            pos: at,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        })
+        .to_vec();
+    frame_with(
+        ctx,
+        viewer,
+        [vec![Event::PointerMoved(at)], events].concat(),
+    )
+}
+
+fn viewport(output: &FullOutput) -> Vec<ViewportCommand> {
+    output
+        .viewport_output
+        .values()
+        .flat_map(|v| v.commands.iter().cloned())
+        .collect()
+}
+
+/// What the viewer shows and holds, to compare before and after a command that must do
+/// nothing.
+#[derive(Debug, PartialEq)]
+struct Seen {
+    view: View,
+    slide: usize,
+    showing: Option<usize>,
+    zoom: Zoom,
+    hits: usize,
+    hit: Option<usize>,
+    page: Option<Page>,
+}
+
+fn seen(v: &Viewer) -> Seen {
+    Seen {
+        view: v.view(),
+        slide: v.slide(),
+        showing: v.showing(),
+        zoom: v.canvas().zoom,
+        hits: v.hits().0.len(),
+        hit: v.hits().1,
+        page: v.page(),
+    }
+}
+
+#[test]
+fn the_table_is_in_command_order_and_its_identifiers_find_their_commands() {
+    let mut ids = BTreeSet::new();
+    for (i, spec) in COMMANDS.iter().enumerate() {
+        assert_eq!(spec.command as usize, i, "{:?}", spec.command);
+        assert_eq!(spec.command.spec().command, spec.command);
+        assert!(ids.insert(spec.id), "{} twice", spec.id);
+        assert_eq!(Command::from_id(spec.id), Some(spec.command));
+    }
+    assert_eq!(Command::from_id("nothing"), None);
+}
+
+/// Sets the viewer up so `command` is enabled.
+fn enable(ctx: &Context, v: &mut Viewer, command: Command) {
+    frame(ctx, v);
+    match command {
+        Command::NextResult | Command::PreviousResult => {
+            v.search("e");
+            assert!(v.hits().0.len() >= 3, "{:?}", v.hits().0.len());
+            v.next_hit(true);
+        }
+        Command::Normal => v.set_view(View::Sorter),
+        // The app answers 「열기」, as the web page does with its folder picker.
+        Command::Open => v.answer_open(),
+        Command::ZoomIn | Command::ZoomOut | Command::ZoomFit => {
+            assert!(v.run(ctx, Command::ZoomIn));
+        }
+        Command::PreviousSlide | Command::FirstSlide => v.go_to(2),
+        Command::FromStart | Command::FromCurrent => v.go_to(1),
+        Command::Next | Command::EndShow => {
+            v.go_to(0);
+            v.set_view(View::Show);
+        }
+        Command::Previous => {
+            v.go_to(1);
+            v.set_view(View::Show);
+        }
+        _ => {}
+    }
+    frame(ctx, v);
+    assert!(v.enabled(command), "{command:?}");
+}
+
+/// Whether what `command` does is what the viewer shows after it ran from `before`.
+fn ran(v: &mut Viewer, command: Command, before: &Seen, out: &FullOutput, ctx: &Context) {
+    let after = seen(v);
+    let hits = before.hits;
+    match command {
+        Command::ExportPdf => assert!(v.take_pdf().is_some()),
+        Command::Open => assert!(v.take_open_request()),
+        Command::Find => assert!(ctx.memory(|m| m.focused()).is_some()),
+        Command::NextResult => assert_eq!(after.hit, before.hit.map(|i| (i + 1) % hits)),
+        Command::PreviousResult => {
+            assert_eq!(after.hit, before.hit.map(|i| (i + hits - 1) % hits));
+        }
+        Command::Shortcuts => assert_eq!(after.page, Some(Page::Shortcuts)),
+        Command::CloseWindow => assert!(viewport(out).contains(&ViewportCommand::Close)),
+        Command::Normal => assert_eq!(after.view, View::Normal),
+        Command::Sorter => assert_eq!(after.view, View::Sorter),
+        Command::Reading => assert_eq!(after.view, View::Reading),
+        Command::ZoomIn | Command::ZoomOut => {
+            let (Zoom::Scale(from), Zoom::Scale(to)) = (before.zoom, after.zoom) else {
+                panic!("{:?} to {:?}", before.zoom, after.zoom);
+            };
+            assert_eq!(
+                command == Command::ZoomIn,
+                to > from,
+                "{command:?} {from} to {to}"
+            );
+            assert_ne!(to, from);
+        }
+        Command::ZoomFit => assert_eq!(after.zoom, Zoom::Fit),
+        Command::NextSlide => assert_eq!(after.slide, before.slide + 1),
+        Command::PreviousSlide => assert_eq!(after.slide, before.slide - 1),
+        Command::FirstSlide => assert_eq!(after.slide, 0),
+        Command::LastSlide => assert_eq!(after.slide, 2),
+        Command::FromStart => assert_eq!((after.view, after.showing), (View::Show, Some(0))),
+        Command::FromCurrent => assert_eq!((after.view, after.showing), (View::Show, Some(1))),
+        Command::Presenter => assert_eq!(after.view, View::Presenter),
+        Command::Next => assert_eq!(after.showing, Some(1)),
+        Command::Previous => assert_eq!(after.showing, Some(0)),
+        Command::EndShow => assert_eq!(after.view, View::Normal),
+        other => panic!("{other:?} ran"),
+    }
+}
+
+/// Every chord of every command the viewer carries runs it from the keyboard, with the
+/// effect the command has; every chord of a command it does not carry runs nothing in any
+/// view.
+#[test]
+fn every_command_runs_from_each_of_its_keys() {
+    for spec in commands() {
+        for input in spec.inputs {
+            let ctx = Context::default();
+            let mut v = viewer();
+            match (spec.when.needs, input) {
+                (Need::Absent, Input::Chord(chord)) => {
+                    for view in VIEWS {
+                        v.set_view(view);
+                        frame(&ctx, &mut v);
+                        let before = seen(&v);
+                        press(&ctx, &mut v, chord);
+                        assert_eq!(seen(&v), before, "{:?} in {view:?}", spec.command);
+                    }
+                }
+                (Need::Absent, _) => {
+                    for view in VIEWS {
+                        v.set_view(view);
+                        assert!(!v.enabled(spec.command), "{:?}", spec.command);
+                    }
+                }
+                (_, Input::Chord(chord)) => {
+                    enable(&ctx, &mut v, spec.command);
+                    let before = seen(&v);
+                    let out = press(&ctx, &mut v, chord);
+                    ran(&mut v, spec.command, &before, &out, &ctx);
+                }
+                (_, Input::Click) => {
+                    enable(&ctx, &mut v, spec.command);
+                    let before = seen(&v);
+                    let out = click(&ctx, &mut v);
+                    ran(&mut v, spec.command, &before, &out, &ctx);
+                }
+                (_, Input::NumberThenReturn) => panic!("{:?} carries a number", spec.command),
+            }
+        }
+    }
+}
+
+/// Modifiers match exactly: ⇧⌘G is not ⌘G, ⌘Return is not ⇧⌘Return, and Control held on
+/// macOS beside ⌘ is a modifier no chord has; ⌘+ is the same with ⇧, which a layout may need
+/// to type it.
+#[test]
+fn a_chord_matches_its_modifiers_exactly() {
+    let chord = |command: Command| *command.spec().chords().next().unwrap();
+    let mac = |c: &Chord| Modifiers {
+        alt: c.alt,
+        shift: c.shift,
+        ctrl: false,
+        mac_cmd: c.command,
+        command: c.command,
+    };
+    let next = chord(Command::NextResult);
+    let previous = chord(Command::PreviousResult);
+    assert!(next.matches(Key::G, mac(&next)));
+    assert!(!next.matches(Key::G, mac(&previous)));
+    assert!(previous.matches(Key::G, mac(&previous)));
+    let current = chord(Command::FromCurrent);
+    let start = chord(Command::FromStart);
+    assert!(!current.matches(Key::Enter, mac(&start)));
+    assert!(!start.matches(Key::Enter, mac(&current)));
+    let with_control = Modifiers {
+        ctrl: true,
+        ..mac(&next)
+    };
+    assert!(!next.matches(Key::G, with_control));
+    let zoom = chord(Command::ZoomIn);
+    let shifted = Modifiers {
+        shift: true,
+        ..mac(&zoom)
+    };
+    assert!(zoom.matches(Key::Plus, shifted));
+    assert!(zoom.matches(Key::Plus, mac(&zoom)));
+    let windows = Modifiers {
+        ctrl: true,
+        command: true,
+        ..Modifiers::NONE
+    };
+    assert!(chord(Command::Find).matches(Key::F, windows));
+}
+
+/// While the find field has the keyboard, a bare key is typed and gives no command; a key
+/// held with ⌘ still does.
+#[test]
+fn a_bare_key_is_typed_into_the_find_field() {
+    let ctx = Context::default();
+    let mut v = viewer();
+    frame(&ctx, &mut v);
+    v.search("e");
+    v.run(&ctx, Command::Find);
+    frame(&ctx, &mut v);
+    let (hit, slide) = (v.hits().1, v.slide());
+    let down = *Command::NextSlide.spec().chords().next().unwrap();
+    press(&ctx, &mut v, &down);
+    assert_eq!((v.hits().1, v.slide()), (hit, slide));
+    let next = *Command::NextResult.spec().chords().next().unwrap();
+    press(&ctx, &mut v, &next);
+    assert_ne!(v.hits().1, hit, "⌘G steps to the next hit from the field");
+}
+
+/// Every command but those that run anywhere does nothing with no deck open, from its chord
+/// and from `Viewer::run` (the way the menu bar runs it); the bars' buttons are pressed in
+/// `screens.rs`.
+#[test]
+fn a_disabled_command_does_nothing_from_any_entry_point() {
+    let ctx = Context::default();
+    let mut v = Viewer::default();
+    frame(&ctx, &mut v);
+    for spec in commands() {
+        if spec.when.needs == Need::Nothing && spec.when.views.contains(&View::Normal) {
+            assert!(v.enabled(spec.command), "{:?}", spec.command);
+            continue;
+        }
+        assert!(!v.enabled(spec.command), "{:?}", spec.command);
+        let before = seen(&v);
+        assert!(!v.run(&ctx, spec.command), "{:?}", spec.command);
+        assert_eq!(seen(&v), before, "{:?}", spec.command);
+        for chord in spec.chords() {
+            let out = press(&ctx, &mut v, chord);
+            assert_eq!(seen(&v), before, "{:?}", spec.command);
+            assert!(viewport(&out).is_empty(), "{:?}", spec.command);
+        }
+        assert!(v.take_pdf().is_none());
+    }
+}
+
+/// A command bound to its views does nothing in another, and a page over the view leaves
+/// only the commands that run anywhere.
+#[test]
+fn a_command_out_of_its_view_or_under_a_page_does_nothing() {
+    let ctx = Context::default();
+    let mut v = viewer();
+    v.set_view(View::Show);
+    frame(&ctx, &mut v);
+    for command in [
+        Command::Normal,
+        Command::ZoomIn,
+        Command::Find,
+        Command::FromStart,
+    ] {
+        let before = seen(&v);
+        for chord in command.spec().chords() {
+            press(&ctx, &mut v, chord);
+        }
+        assert!(!v.run(&ctx, command));
+        assert_eq!(seen(&v), before, "{command:?}");
+    }
+
+    assert!(v.run(&ctx, Command::Shortcuts));
+    frame(&ctx, &mut v);
+    let before = seen(&v);
+    for command in [
+        Command::Next,
+        Command::Previous,
+        Command::EndShow,
+        Command::LastSlide,
+    ] {
+        assert!(!v.enabled(command), "{command:?} under the page");
+        for chord in command.spec().chords() {
+            if chord.key != Key::Escape {
+                press(&ctx, &mut v, chord);
+            }
+        }
+    }
+    assert_eq!(seen(&v), before);
+    let escape = *Command::EndShow.spec().chords().next().unwrap();
+    press(&ctx, &mut v, &escape);
+    assert_eq!(v.page(), None, "Escape closes the page first");
+    assert_eq!(v.view(), View::Show, "and leaves the show running");
+    press(&ctx, &mut v, &escape);
+    assert_eq!(v.view(), View::Normal);
+}
+
+/// The sheet is the table's commands with an input, in table order within their groups, and
+/// the page draws every one of them with its keys and no other command; the web sheet leaves
+/// out the presenter view and closing the window.
+#[test]
+fn the_shortcuts_page_lists_exactly_the_table() {
+    let listed: Vec<Command> = sheet().into_iter().flat_map(|(_, rows)| rows).collect();
+    let mut table: Vec<_> = commands().filter(|s| !s.inputs.is_empty()).collect();
+    table.sort_by_key(|s| (s.group as usize, s.command as usize));
+    let table: Vec<Command> = table.into_iter().map(|s| s.command).collect();
+    assert_eq!(listed, table);
+
+    let web: Vec<Command> = sheet_for(true).into_iter().flat_map(|(_, r)| r).collect();
+    let desktop: Vec<Command> = sheet_for(false).into_iter().flat_map(|(_, r)| r).collect();
+    let left_out: Vec<Command> = desktop.into_iter().filter(|c| !web.contains(c)).collect();
+    assert_eq!(left_out, [Command::CloseWindow, Command::Presenter]);
+    let web_has = |c: Command| c.spec().on(true);
+    assert!(
+        !web_has(Command::OpenRecent),
+        "the web viewer keeps no recent list"
+    );
+
+    for language in [Language::Korean, Language::English] {
+        let ctx = Context::default();
+        let mut v = viewer();
+        v.set_language(language);
+        v.run(&ctx, Command::Shortcuts);
+        let drawn = texts(&frame(&ctx, &mut v));
+        let l10n = v.localizer();
+        let notation = Notation::of(&ctx);
+        let names: Vec<String> = listed
+            .iter()
+            .map(|c| l10n.text(c.spec().label).to_string())
+            .collect();
+        for (command, name) in listed.iter().zip(&names) {
+            assert!(drawn.contains(name), "{language:?} {name}");
+            let keys = shortcut_text(l10n, *command, notation).unwrap().to_string();
+            assert!(drawn.contains(&keys), "{language:?} {keys}");
+        }
+        for spec in COMMANDS {
+            let name = l10n.text(spec.label).to_string();
+            if !listed.contains(&spec.command) && !names.contains(&name) {
+                assert!(
+                    !drawn.contains(&name),
+                    "{language:?} {name} is not in the sheet"
+                );
+            }
+        }
+    }
+}
+
+/// Shortcuts are written in macOS glyphs in the system's order, or with the keys' names
+/// elsewhere, and the names follow the UI language.
+#[test]
+fn shortcuts_are_written_in_the_platform_notation() {
+    let english = Localizer::new(Language::English, &resources());
+    let korean = Localizer::new(Language::Korean, &resources());
+    let first = |c: Command| *c.spec().chords().next().unwrap();
+    let mac = |c: Command| chord_text(&english, &first(c), Notation::Mac);
+    let other = |c: Command| chord_text(&english, &first(c), Notation::Other);
+    assert_eq!(mac(Command::ExportPdf), "⇧⌘E");
+    assert_eq!(other(Command::ExportPdf), "Ctrl+Shift+E");
+    assert_eq!(mac(Command::ZoomFit), "⌥⌘O");
+    assert_eq!(other(Command::ZoomFit), "Ctrl+Alt+O");
+    assert_eq!(mac(Command::FromStart), "⇧⌘Return");
+    assert_eq!(other(Command::FromStart), "Ctrl+Shift+Enter");
+    assert_eq!(mac(Command::Presenter), "⌥Return");
+    assert_eq!(mac(Command::ZoomOut), "⌘\u{2212}");
+    assert_eq!(mac(Command::Settings), "⌘,");
+    assert_eq!(mac(Command::Normal), "⌘1");
+    assert_eq!(
+        shortcut_text(&korean, Command::Next, Notation::Mac)
+            .unwrap()
+            .as_str(),
+        "→ · ↓ · Space · Return · N · Page Down · 클릭"
+    );
+    assert_eq!(
+        shortcut_text(&korean, Command::GoToNumber, Notation::Mac)
+            .unwrap()
+            .as_str(),
+        "번호 · Return"
+    );
+    assert_eq!(shortcut_text(&korean, Command::About, Notation::Mac), None);
+}
+
+/// Every text the table names (commands and their other names, groups, keys, menus and the
+/// system's rows) is there in every language.
+#[test]
+fn the_table_text_is_there_in_every_language() {
+    for language in [Language::Korean, Language::English, Language::Pseudo] {
+        let l10n = Localizer::new(language, &resources());
+        for spec in COMMANDS {
+            let _ = l10n.text(spec.label);
+        }
+        for slot in TOOLBAR.iter().chain(STATUS_BAR).chain(PRESENTER_TOP) {
+            if let Some((_, Some(label))) = slot.command() {
+                let _ = l10n.text(label);
+            }
+        }
+        for menu in MENU_BAR {
+            let _ = l10n.text(menu.title);
+            for row in menu.rows {
+                match row {
+                    MenuRow::Command { label, .. } => {
+                        if let Some(label) = label {
+                            let _ = l10n.text(*label);
+                        }
+                    }
+                    MenuRow::System(system) => {
+                        let _ = l10n.text(system.label());
+                    }
+                    MenuRow::Separator => {}
+                }
+            }
+        }
+        for group in slideglance_viewer::commands::Group::ALL {
+            let _ = l10n.text(group.label());
+        }
+        for notation in [Notation::Mac, Notation::Other] {
+            for spec in COMMANDS {
+                let _ = shortcut_text(&l10n, spec.command, notation);
+            }
+        }
+        assert!(
+            l10n.misses().is_empty(),
+            "{language:?}: {:?}",
+            l10n.misses()
+        );
+    }
+}
+
+/// The menu bar holds commands of the table only, each command row once in a menu, and the
+/// view menu's checks follow the view shown.
+#[test]
+fn the_menu_bar_rows_are_commands_of_the_table() {
+    let mut v = viewer();
+    for menu in MENU_BAR {
+        let mut seen = BTreeSet::new();
+        for row in menu.rows {
+            if let MenuRow::Command { command, check, .. } = row {
+                assert!(seen.insert(*command), "{command:?} twice in a menu");
+                if *check {
+                    for view in [View::Normal, View::Sorter, View::Reading] {
+                        v.set_view(view);
+                        let on = matches!(
+                            (command, view),
+                            (Command::Normal, View::Normal)
+                                | (Command::Sorter, View::Sorter)
+                                | (Command::Reading, View::Reading)
+                        );
+                        assert_eq!(v.checked(*command), on, "{command:?} in {view:?}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Asking every command for its state each frame, as the bars and the menu bar do, draws and
+/// builds nothing.
+#[test]
+fn asking_every_command_each_frame_draws_and_builds_nothing() {
+    let ctx = Context::default();
+    let mut v = viewer();
+    for _ in 0..3 {
+        frame(&ctx, &mut v);
+    }
+    let (cache, builds) = (v.canvas().cache().work(), v.session().unwrap().work());
+    for _ in 0..100 {
+        for spec in COMMANDS {
+            let _ = v.enabled(spec.command);
+            let _ = v.checked(spec.command);
+        }
+        frame(&ctx, &mut v);
+    }
+    assert_eq!(v.canvas().cache().work(), cache);
+    assert_eq!(v.session().unwrap().work(), builds);
+}
+
+/// Every command the toolbar and the status bar place has the icon its widget draws.
+#[test]
+fn every_command_on_the_bars_has_its_icon() {
+    for slot in TOOLBAR.iter().chain(STATUS_BAR) {
+        match *slot {
+            Slot::Command(command, _) | Slot::IconOnly(command, _) => {
+                assert!(command.spec().icon.is_some(), "{command:?}");
+            }
+            Slot::Separator | Slot::Find | Slot::Zoom => {}
+        }
+    }
+}
+
+/// ⌘= is ⌘+ typed without ⇧ and zooms through the table; the canvas leaves its own zoom keys
+/// to the viewer, so ⌘0, which no command has, does nothing.
+#[test]
+fn the_zoom_keys_are_the_tables_alone() {
+    let ctx = Context::default();
+    let mut v = viewer();
+    frame(&ctx, &mut v);
+    frame(&ctx, &mut v);
+    assert_eq!(v.canvas().zoom, Zoom::Fit);
+    let key = |key| Chord {
+        key,
+        command: true,
+        alt: false,
+        shift: false,
+    };
+    press(&ctx, &mut v, &key(Key::Equals));
+    let zoomed = v.canvas().zoom;
+    assert!(matches!(zoomed, Zoom::Scale(_)), "{zoomed:?}");
+    press(&ctx, &mut v, &key(Key::Num0));
+    frame(&ctx, &mut v);
+    assert_eq!(v.canvas().zoom, zoomed, "⌘0 is no command");
+}
+
+/// The viewer's sources and the desktop app's, read for what their entry points call.
+const SOURCES: &[(&str, &str)] = &[
+    ("lib.rs", include_str!("../src/lib.rs")),
+    ("web/main.rs", include_str!("../../../apps/web/src/main.rs")),
+    ("commands.rs", include_str!("../src/commands.rs")),
+    ("dispatch.rs", include_str!("../src/dispatch.rs")),
+    ("normal.rs", include_str!("../src/normal.rs")),
+    ("pdf.rs", include_str!("../src/pdf.rs")),
+    ("shortcuts.rs", include_str!("../src/shortcuts.rs")),
+    ("show.rs", include_str!("../src/show.rs")),
+    ("sorter.rs", include_str!("../src/sorter.rs")),
+    (
+        "components/mod.rs",
+        include_str!("../src/components/mod.rs"),
+    ),
+    (
+        "components/command_button.rs",
+        include_str!("../src/components/command_button.rs"),
+    ),
+    (
+        "components/shortcut_sheet.rs",
+        include_str!("../src/components/shortcut_sheet.rs"),
+    ),
+    (
+        "desktop/main.rs",
+        include_str!("../../../apps/desktop/src/main.rs"),
+    ),
+    (
+        "desktop/menu.rs",
+        include_str!("../../../apps/desktop/src/menu.rs"),
+    ),
+];
+
+/// What `Viewer::run` does for a command, as the code that does it is written, and the files
+/// besides `dispatch.rs` that may write it, each for a reason that is no command.
+const ACTIONS: &[(&str, &[(&str, &str)])] = &[
+    (".request_pdf(", &[]),
+    (".next_hit(", &[]),
+    ("find_focus = true", &[]),
+    (".request_open(", &[]),
+    ("page = Some(", &[]),
+    ("ViewportCommand::Close", &[]),
+    (".set_view(", &[]),
+    ("canvas.zoom = ", &[]),
+    (".step_to_end(", &[]),
+    (".advance(", &[]),
+    (
+        ".end_show(",
+        &[(
+            "show.rs",
+            "a show ends when another view is set and when it steps past its end",
+        )],
+    ),
+    (
+        ".go_to(",
+        &[
+            ("lib.rs", "a rebuild keeps the slide shown within the deck"),
+            ("normal.rs", "a press in the slide list picks a slide"),
+            (
+                "sorter.rs",
+                "a press or an arrow key picks a slide of the grid",
+            ),
+        ],
+    ),
+];
+
+/// The lines of `source` that are code, not comments.
+fn code_lines(source: &str) -> impl Iterator<Item = &str> {
+    source.lines().filter(|l| !l.trim_start().starts_with("//"))
+}
+
+/// No entry point does what a command does: the bars, the keyboard, the pointer in a show,
+/// the find field, the sorter and the menu bar reach a command only through `Viewer::run`,
+/// and the code that carries a command's behaviour is called from `dispatch.rs` alone, but
+/// for the uses listed with their reasons, each of which is still there.
+#[test]
+fn every_entry_point_runs_a_command_through_dispatch() {
+    for (action, allowed) in ACTIONS {
+        let mut used = BTreeSet::new();
+        for (file, source) in SOURCES {
+            let calls = code_lines(source).filter(|l| l.contains(action)).count();
+            if calls == 0 || *file == "dispatch.rs" {
+                continue;
+            }
+            assert!(
+                allowed.iter().any(|(f, _)| f == file),
+                "{file} calls {action} {calls} times outside Viewer::run"
+            );
+            used.insert(*file);
+        }
+        for (file, reason) in *allowed {
+            assert!(used.contains(file), "{action} in {file} ({reason}) is gone");
+        }
+        let dispatch = SOURCES.iter().find(|(f, _)| *f == "dispatch.rs").unwrap().1;
+        assert!(
+            code_lines(dispatch).any(|l| l.contains(action)),
+            "{action} is not in Viewer::run"
+        );
+    }
+
+    // The menu bar asks the viewer for enablement, check marks, the language and the recent
+    // rows, and runs what is chosen through Viewer::run, or Viewer::run_recent for a recent row.
+    let menu = SOURCES
+        .iter()
+        .find(|(f, _)| *f == "desktop/menu.rs")
+        .unwrap()
+        .1;
+    let mut asked = BTreeSet::new();
+    for line in code_lines(menu) {
+        for (at, _) in line.match_indices("viewer.") {
+            let rest = &line[at + "viewer.".len()..];
+            let name: String = rest
+                .chars()
+                .take_while(|c| c.is_alphanumeric() || *c == '_')
+                .collect();
+            asked.insert(name);
+        }
+    }
+    let asked: Vec<&str> = asked.iter().map(String::as_str).collect();
+    assert_eq!(
+        asked,
+        [
+            "checked",
+            "enabled",
+            "localizer",
+            "recent_rows",
+            "run",
+            "run_recent"
+        ]
+    );
+
+    // The places a command is pressed or typed hand it to Viewer::run.
+    for (file, entry) in [
+        ("dispatch.rs", "self.run(&ctx, command)"),
+        ("show.rs", "self.run(ui.ctx(), Command::Next)"),
+        ("show.rs", "self.run(ui.ctx(), command)"),
+        ("show.rs", "self.run(&ctx, command)"),
+        ("normal.rs", "if let Some(command) = answer.pressed {"),
+        ("normal.rs", "Some(StatusPress::Command(command)) => {"),
+        ("normal.rs", "self.run(ctx, command)"),
+        ("sorter.rs", "self.run(ui.ctx(), Command::Normal)"),
+        ("desktop/menu.rs", "viewer.run(ctx, command)"),
+        ("web/main.rs", "self.viewer.run(ui.ctx(), Command::Open)"),
+    ] {
+        let source = SOURCES.iter().find(|(f, _)| *f == file).unwrap().1;
+        assert!(source.contains(entry), "{file}: {entry}");
+    }
+}

@@ -12,8 +12,12 @@ use slideglance_doc::{DocError, ENTRY};
 use slideglance_l10n::{Language, Localizer};
 use slideglance_look::widgets::{BarOutcome, MessageKind};
 use slideglance_pptx::PptxError;
+use slideglance_session::Session;
+use slideglance_viewer::commands::Command;
 use slideglance_viewer::recent::{RECENT_MAX, RECENT_SCHEMA, RECENT_SHOWN, RecentKind, RecentList};
-use slideglance_viewer::{BarCommand, OpenAgain, OpenRefusal, Viewer, keys, reason, resources};
+use slideglance_viewer::{
+    BarCommand, OpenAgain, OpenRefusal, View, Viewer, keys, reason, resources,
+};
 use support::{app_data, common, deck_in, pptx_in, scratch, slides, viewer_in};
 
 /// The recent list the app data in `dir` holds.
@@ -682,4 +686,53 @@ fn the_bar_shows_the_most_urgent_state_and_its_buttons_act() {
     v.bar_pressed(&Context::default(), BarOutcome::Closed);
     assert_eq!(v.bar(), None);
     assert!(!v.take_open_request());
+}
+
+/// 「다른 폴더 열기…」 on a refusal runs 「열기」 through the command table: it asks the app for
+/// its dialog only while the app answers 「열기」, and closes the bar either way.
+#[test]
+fn the_bar_asks_for_the_dialog_again_through_the_command_table() {
+    let dir = scratch("open-again-command");
+    let mut v = viewer_in(&dir);
+    v.open_path(&dir.join("nothing-here"));
+    v.bar_pressed(
+        &Context::default(),
+        BarOutcome::Action(BarCommand::OpenAgain),
+    );
+    assert!(v.take_open_request());
+    let mut unanswered = Viewer::default();
+    unanswered.open_path(&dir.join("nothing-here"));
+    unanswered.bar_pressed(
+        &Context::default(),
+        BarOutcome::Action(BarCommand::OpenAgain),
+    );
+    assert!(!unanswered.take_open_request(), "no app answers 「열기」");
+    assert_eq!(unanswered.open_refusal(), None);
+}
+
+/// 「최근 사용한 파일 열기」 reads the recent list: disabled while it is empty or a show runs,
+/// the command opens the most recent entry and a row of the menu bar's submenu its own.
+#[test]
+fn open_recent_runs_on_the_recent_list_through_the_command_table() {
+    let dir = scratch("open-recent-command");
+    let first = deck_in(&dir, "분기 보고");
+    let second = deck_in(&dir, "제품 소개");
+    let ctx = Context::default();
+    let mut v = viewer_in(&dir);
+    assert!(!v.enabled(Command::OpenRecent), "an empty list");
+    assert!(!v.run_recent(0));
+    v.open_path(&first);
+    v.open_path(&second);
+    let names: Vec<String> = v.recent_rows().iter().map(|r| r.name.clone()).collect();
+    assert_eq!(names, ["제품 소개", "분기 보고"]);
+    let files = slideglance_doc::read_folder(&first).unwrap();
+    v.open(Session::view_files(files, ENTRY, Some(common::app_fonts())));
+    assert_eq!(v.presentation_name(), None);
+    assert!(v.enabled(Command::OpenRecent));
+    assert!(v.run(&ctx, Command::OpenRecent));
+    assert_eq!(v.presentation_name().as_deref(), Some("제품 소개"));
+    assert!(v.run_recent(1));
+    assert_eq!(v.presentation_name().as_deref(), Some("분기 보고"));
+    v.set_view(View::Show);
+    assert!(!v.run_recent(0), "not during a show");
 }

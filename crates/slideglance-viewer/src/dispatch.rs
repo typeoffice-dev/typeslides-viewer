@@ -1,0 +1,280 @@
+//! The commands run: whether each is enabled in the viewer's state ([`Viewer::enabled`]),
+//! the one place that runs them ([`Viewer::run`]), the keyboard read against the command
+//! table, and the command buttons the bars place.
+//!
+//! Enablement reads the view, whether a page is open, the deck's slide count and whether the
+//! last search hit: values the viewer holds, read in constant time, so the bars and the menu
+//! bar can ask for every command each frame and a writer's edit adds nothing per slide.
+
+use egui::{Context, Event, Key, Modifiers, Ui, ViewportCommand};
+use slideglance_canvas::Zoom;
+use slideglance_l10n::Key as TextKey;
+
+use crate::commands::{Command, Need, Notation, commands, shortcut_text};
+use crate::components::{CommandButton, Place};
+use crate::{View, Viewer};
+
+/// An information page drawn over the whole window in place of the view.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Page {
+    /// The keyboard shortcuts.
+    Shortcuts,
+}
+
+impl Viewer {
+    /// Whether `command` runs now: the viewer built for this platform has it, its view is
+    /// shown, no page covers the view unless it runs over pages, and the state it needs is
+    /// there. A command whose behaviour the viewer does not carry is never enabled.
+    #[must_use]
+    pub fn enabled(&self, command: Command) -> bool {
+        let spec = command.spec();
+        let when = spec.when;
+        if !spec.on_this_platform()
+            || (self.page.is_some() && !when.over_pages)
+            || !when.views.contains(&self.view)
+        {
+            return false;
+        }
+        let needed = match when.needs {
+            Need::Nothing => true,
+            Need::Slides => self.slide_count() > 0,
+            Need::Hits => !self.hits.is_empty(),
+            Need::Opener => self.open_answered,
+            Need::Recent => self.has_recent(),
+            Need::Absent => false,
+        };
+        // One PDF export runs at a time.
+        #[cfg(not(target_arch = "wasm32"))]
+        if command == Command::ExportPdf {
+            return needed && self.pdf_export_available();
+        }
+        needed
+    }
+
+    /// Whether the recent list holds an entry; the web viewer keeps none.
+    fn has_recent(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        return !self.recent().entries().is_empty();
+        #[cfg(target_arch = "wasm32")]
+        false
+    }
+
+    /// Runs 「최근 사용한 파일 열기」 on the recent entry `index` (the menu bar's submenu rows;
+    /// the command itself opens the most recent, `0`) if the command is enabled, and says
+    /// whether it ran.
+    pub fn run_recent(&mut self, index: usize) -> bool {
+        if !self.enabled(Command::OpenRecent) {
+            return false;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        self.open_recent(index);
+        #[cfg(target_arch = "wasm32")]
+        let _ = index;
+        true
+    }
+
+    /// Whether `command` is on: the view shown for a view's command while a presentation is
+    /// open; every other command is off.
+    #[must_use]
+    pub fn checked(&self, command: Command) -> bool {
+        if self.session.is_none() {
+            return false;
+        }
+        match command {
+            Command::Normal => self.view == View::Normal,
+            Command::Sorter => self.view == View::Sorter,
+            Command::Reading => self.view == View::Reading,
+            _ => false,
+        }
+    }
+
+    /// Says that the app answers 「열기」 ([`Viewer::take_open_request`]) with a way to choose a
+    /// presentation; until it does, 「열기」 is disabled.
+    pub fn answer_open(&mut self) {
+        self.open_answered = true;
+    }
+
+    /// Asks the app to show its open dialog: what 「열기」 does, wherever it is given (⌘O, the
+    /// toolbar, the menu bar, the web page's folder button). The app answers it with what it
+    /// has: the web page the browser's folder picker.
+    pub fn request_open(&mut self) {
+        self.open_requested = true;
+    }
+
+    /// Whether the open dialog was asked for since the last call; the app shows it then.
+    pub fn take_open_request(&mut self) -> bool {
+        std::mem::take(&mut self.open_requested)
+    }
+
+    /// The page drawn over the view, if one is open.
+    #[must_use]
+    pub fn page(&self) -> Option<Page> {
+        self.page
+    }
+
+    /// Runs `command` if it is enabled, and says whether it ran. Every entry point (the bars,
+    /// the keyboard, the pointer in a show and the menu bar) runs a command only through this.
+    pub fn run(&mut self, ctx: &Context, command: Command) -> bool {
+        if !self.enabled(command) {
+            return false;
+        }
+        match command {
+            #[cfg(not(target_arch = "wasm32"))]
+            Command::ExportPdf => self.begin_pdf_export(),
+            #[cfg(target_arch = "wasm32")]
+            Command::ExportPdf => self.request_pdf(),
+            Command::Find => self.find_focus = true,
+            Command::NextResult => self.next_hit(true),
+            Command::PreviousResult => self.next_hit(false),
+            Command::Shortcuts => self.page = Some(Page::Shortcuts),
+            Command::CloseWindow => ctx.send_viewport_cmd(ViewportCommand::Close),
+            Command::Normal => self.set_view(View::Normal),
+            Command::Sorter => self.set_view(View::Sorter),
+            Command::Reading => self.set_view(View::Reading),
+            Command::ZoomIn | Command::ZoomOut => {
+                self.canvas.zoom = Zoom::step(self.shown_scale(), command == Command::ZoomIn);
+            }
+            Command::ZoomFit => self.canvas.zoom = Zoom::Fit,
+            Command::NextSlide => self.go_to(self.slide + 1),
+            Command::PreviousSlide => self.go_to(self.slide.saturating_sub(1)),
+            Command::FirstSlide | Command::LastSlide => {
+                let last = command == Command::LastSlide;
+                match self.view.is_show() {
+                    true => self.step_to_end(last),
+                    false => self.go_to(if last { usize::MAX } else { 0 }),
+                }
+            }
+            Command::FromStart => {
+                self.go_to(0);
+                self.set_view(View::Show);
+            }
+            Command::FromCurrent => self.set_view(View::Show),
+            Command::Presenter => self.set_view(View::Presenter),
+            Command::Next => self.advance(true),
+            Command::Previous => self.advance(false),
+            Command::EndShow => self.end_show(),
+            Command::Open => self.request_open(),
+            Command::OpenRecent => return self.run_recent(0),
+            // Never enabled: the viewer does not carry their behaviour.
+            Command::Settings
+            | Command::About
+            | Command::Notes
+            | Command::Comments
+            | Command::GoToNumber
+            | Command::AllSlides
+            | Command::BlackScreen
+            | Command::WhiteScreen
+            | Command::Pen
+            | Command::PenOff
+            | Command::Highlighter
+            | Command::Eraser
+            | Command::ClearInk
+            | Command::Laser
+            | Command::SlideZoom
+            | Command::MoreOptions
+            | Command::HidePresenter
+            | Command::ShowPresenter
+            | Command::SwapDisplays
+            | Command::UseSlideShow
+            | Command::PauseTimer
+            | Command::ResumeTimer
+            | Command::RestartTimer
+            | Command::NotesLarger
+            | Command::NotesSmaller => return false,
+        }
+        true
+    }
+
+    /// The scale the slide is shown at in the normal view: the zoom's, or the fitted scale of
+    /// the last frame; 100 % before the slide was first drawn fitted.
+    pub(crate) fn shown_scale(&self) -> f32 {
+        match self.canvas.zoom {
+            Zoom::Scale(scale) => scale,
+            Zoom::Fit => self.fitted.unwrap_or(1.0),
+        }
+    }
+
+    /// The enabled command `key` with `modifiers` gives, the first in table order.
+    fn for_key(&self, key: Key, modifiers: Modifiers) -> Option<Command> {
+        commands()
+            .filter(|s| s.chords().any(|c| c.matches(key, modifiers)))
+            .map(|s| s.command)
+            .find(|c| self.enabled(*c))
+    }
+
+    /// The keyboard of this frame, read against the command table before anything else
+    /// reads it: each key that gives an enabled command runs it and is taken from the input,
+    /// so no widget handles it again; the others are left to the views (the sorter's arrows)
+    /// and the widgets. While a text field has the keyboard, only keys held with ⌘ (Ctrl) or
+    /// ⌥ (Alt) give commands. Escape closes an open page first.
+    pub(crate) fn keyboard(&mut self, ui: &Ui) {
+        let ctx = ui.ctx().clone();
+        if self.page.is_some() && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+            self.page = None;
+            return;
+        }
+        let typing = ctx.memory(|m| m.focused().is_some());
+        let events = ui.input(|i| i.events.clone());
+        let mut taken = Vec::new();
+        for (index, event) in events.iter().enumerate() {
+            let Event::Key {
+                key,
+                pressed: true,
+                modifiers,
+                ..
+            } = event
+            else {
+                continue;
+            };
+            if typing && !modifiers.command && !modifiers.alt {
+                continue;
+            }
+            if let Some(command) = self.for_key(*key, *modifiers) {
+                self.run(&ctx, command);
+                taken.push(index);
+            }
+        }
+        if !taken.is_empty() {
+            ui.input_mut(|i| {
+                let mut index = 0;
+                i.events.retain(|_| {
+                    let keep = !taken.contains(&index);
+                    index += 1;
+                    keep
+                });
+            });
+        }
+    }
+
+    /// Draws the button of `command` at `place` (on the dark tools when `dark`), under `label`
+    /// or its own name, on when the command is on and disabled when it does not run, its keys
+    /// shown on hover, and says whether it was pressed; the bar runs the command pressed
+    /// through [`Viewer::run`].
+    pub(crate) fn draw_command(
+        &self,
+        ui: &mut Ui,
+        place: Place,
+        command: Command,
+        label: Option<TextKey>,
+        dark: bool,
+    ) -> bool {
+        let spec = command.spec();
+        let text = self.l10n.text(label.unwrap_or(spec.label));
+        let button = CommandButton::new(&self.look, place, spec.icon, text)
+            .on(self.checked(command))
+            .enabled(self.enabled(command))
+            .dark(dark)
+            .keys(shortcut_text(&self.l10n, command, Notation::of(ui.ctx())));
+        ui.add(button).clicked()
+    }
+
+    /// Shows the slide at the zoom step `scale` the status bar's slider was dragged to, when
+    /// 「확대」 runs: the slider is that command's control.
+    pub(crate) fn zoom_to(&mut self, scale: f32) -> bool {
+        if !self.enabled(Command::ZoomIn) {
+            return false;
+        }
+        self.canvas.zoom = Zoom::Scale(scale);
+        true
+    }
+}

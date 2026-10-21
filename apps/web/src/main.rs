@@ -46,6 +46,7 @@ mod web {
     use slideglance_look::Icon;
     use slideglance_look::widgets::{Edge, Label, Surface, Tone, ToolbarButton, WindowLayout};
     use slideglance_session::Session;
+    use slideglance_viewer::commands::Command;
     use slideglance_viewer::keys::{
         VIEWER_FETCHING_FACES, VIEWER_FETCHING_FONTS, VIEWER_FONTS_UNFETCHED, VIEWER_FONTS_UNREAD,
         VIEWER_OPEN_FAILED, VIEWER_OPEN_FOLDER, VIEWER_PDF_DOWNLOAD_FAILED, VIEWER_PDF_DOWNLOADED,
@@ -169,17 +170,19 @@ mod web {
                 };
                 self.viewer.notify(notice);
             }
+            // The page's folder button gives 「열기」 through the command table, as ⌘O and the
+            // viewer's own 「열기」 do; the request is answered below with the browser's picker.
+            let mut run_open = false;
             WindowLayout::new(ui, "web").bar(Edge::Top, Surface::Chrome, |ui| {
                 let l10n = self.viewer.localizer();
                 let open = ToolbarButton::new(
                     self.viewer.look(),
                     Icon::FolderOpen,
                     l10n.text(VIEWER_OPEN_FOLDER),
-                );
-                if ui.add(open).clicked()
-                    && let Some(picker) = &self.picker
-                {
-                    picker.click();
+                )
+                .enabled(self.viewer.enabled(Command::Open));
+                if ui.add(open).clicked() {
+                    run_open = true;
                 }
                 let inbox = self.inbox.borrow();
                 if inbox.fetching {
@@ -190,7 +193,15 @@ mod web {
                     ui.add(Label::new(fetching).tone(Tone::Secondary));
                 }
             });
+            if run_open {
+                self.viewer.run(ui.ctx(), Command::Open);
+            }
             self.viewer.show(ui);
+            if self.viewer.take_open_request()
+                && let Some(picker) = &self.picker
+            {
+                picker.click();
+            }
             self.mark();
         }
     }
@@ -253,6 +264,10 @@ mod web {
                 let mut viewer = Viewer::default();
                 viewer.set_language(choose(browser_languages().iter().map(String::as_str)));
                 viewer.look().apply(&creation.egui_ctx);
+                // The page answers 「열기」 with the browser's folder picker, when it has one.
+                if picker.is_some() {
+                    viewer.answer_open();
+                }
                 Ok(Box::new(Page {
                     viewer,
                     inbox,

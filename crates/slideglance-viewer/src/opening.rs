@@ -34,6 +34,7 @@ use slideglance_pptx::{PackageOrigin, PptxError};
 use slideglance_session::Session;
 
 use crate::app_data::Fallback;
+use crate::commands::Command;
 use crate::keys;
 use crate::recent::{
     RECENT_MAX, RECENT_SHOWN, RecentEntry, RecentKind, RecentList, presentation_name,
@@ -234,7 +235,6 @@ pub(crate) struct Opening {
     /// change.
     written: Option<Written>,
     refusal: Option<OpenRefusal>,
-    requested: bool,
 }
 
 impl Opening {
@@ -304,7 +304,10 @@ impl Viewer {
             .map_or(&[][..], |written| written.entries.as_slice());
         let action = StartPage::new(&self.look, &self.l10n, entries).show(ui);
         match action {
-            Some(StartAction::Browse) => self.request_open(),
+            Some(StartAction::Browse) => {
+                let ctx = ui.ctx().clone();
+                self.run(&ctx, Command::Open);
+            }
             Some(StartAction::Open(index)) => self.open_recent(index),
             None => {}
         }
@@ -342,17 +345,6 @@ impl Viewer {
             today,
             entries,
         });
-    }
-
-    /// Asks the app to show the open dialog: 「열기」, ⌘O, 「찾아보기…」 and the error bar's
-    /// 「다른 폴더 열기…」 · 「다른 파일 열기…」.
-    pub fn request_open(&mut self) {
-        self.opening.requested = true;
-    }
-
-    /// Whether the open dialog was asked for since the last call.
-    pub fn take_open_request(&mut self) -> bool {
-        std::mem::take(&mut self.opening.requested)
     }
 
     /// Why the last chosen path was not opened, until the bar is closed or a presentation

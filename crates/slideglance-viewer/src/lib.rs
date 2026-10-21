@@ -20,6 +20,11 @@
 //! ([`Viewer::take_open_request`]), dropped on the window, or picked from the recent list
 //! ([`recent`]), which it keeps in the app data folder the editor shares.
 //!
+//! Every command the viewer offers is a row of one table ([`commands::COMMANDS`]): the bars,
+//! the keyboard, the shortcuts page and the macOS menu bar the desktop app builds all read it,
+//! and every one of them runs a command through [`Viewer::run`], which runs only what
+//! [`Viewer::enabled`] allows.
+//!
 //! Every text the viewer shows is a key of its `strings/<language>/*.ftl`, one file for each
 //! screen or area, written in the UI language each frame ([`Viewer::set_language`]); status
 //! messages are kept as keys with their values ([`Message`]), so a language switch reaches
@@ -38,7 +43,9 @@
 extern crate self as slideglance_viewer;
 
 pub mod app_data;
+pub mod commands;
 pub mod components;
+mod dispatch;
 #[cfg(not(target_arch = "wasm32"))]
 mod export;
 #[cfg(not(target_arch = "wasm32"))]
@@ -52,6 +59,7 @@ mod opening;
 mod pdf;
 pub mod reason;
 pub mod recent;
+mod shortcuts;
 mod show;
 mod sorter;
 
@@ -84,6 +92,7 @@ use slideglance_session::Session;
 
 use crate::components::NUMBER_COLUMN;
 
+pub use dispatch::Page;
 #[cfg(not(target_arch = "wasm32"))]
 pub use export::{
     ExportCause, ExportDefaults, ExportHost, ExportStage, LeftOut, LeftOutKind, PdfSnapshot,
@@ -200,16 +209,6 @@ pub const THUMBNAIL_WIDTH: f32 = SLIDE_LIST_WIDTH - NUMBER_COLUMN - LIST_MARGIN;
 /// The space the slide list keeps right of its previews.
 const LIST_MARGIN: f32 = 24.0;
 
-/// The zooms the viewer offers: as large as the window holds, or this many screen points a
-/// slide px.
-pub const ZOOMS: [Zoom; 5] = [
-    Zoom::Fit,
-    Zoom::Scale(0.5),
-    Zoom::Scale(1.0),
-    Zoom::Scale(1.5),
-    Zoom::Scale(2.0),
-];
-
 /// How the viewer shows the deck.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum View {
@@ -245,13 +244,13 @@ pub struct Hit {
 }
 
 /// The viewer's state: the session it shows, the view and the slide shown, the canvas, the
-/// find and a show in progress.
+/// find, a show in progress, the page open over the view and the look its widgets draw in.
 ///
-/// Bound: the canvas's ([`slideglance_canvas::SlideCache`]), the session's, the hits of one
-/// search (released when the deck changes or another search runs), one PDF export until
-/// the app takes it ([`Viewer::take_pdf`]) and, on the desktop, the recent list
-/// ([`recent::RECENT_MAX`] entries) with the rows the start page shows and the last refusal
-/// to open; one notice per app data document ([`app_data`]).
+/// Bound: the canvas's ([`slideglance_canvas::SlideCache`]), the session's, the look's
+/// ([`Look`]: its icon textures), the hits of one search (released when the deck changes or
+/// another search runs), one PDF export until the app takes it ([`Viewer::take_pdf`]) and,
+/// on the desktop, the recent list ([`recent::RECENT_MAX`] entries) with the rows the start
+/// page shows and the last refusal to open; one notice per app data document ([`app_data`]).
 pub struct Viewer {
     session: Option<Session>,
     fonts: Option<Result<DeckFonts, LayoutFailure>>,
@@ -276,12 +275,23 @@ pub struct Viewer {
     notice: Option<Message>,
     /// The UI language and its parsed text.
     l10n: Localizer,
-    /// The look the viewer draws in: its style, UI fonts and icons, made once.
+    /// Whether the viewer asked for the whole screen.
+    fullscreen: bool,
+    /// The page drawn over the view.
+    page: Option<Page>,
+    /// Whether the find field takes the keyboard when it is next drawn.
+    find_focus: bool,
+    /// Whether 「열기」 asked the app for its open dialog since the app last looked.
+    open_requested: bool,
+    /// Whether the app answers that request ([`Viewer::answer_open`]).
+    open_answered: bool,
+    /// The scale the normal view's last frame drew a fitted slide at, which a zoom step
+    /// starts from.
+    fitted: Option<f32>,
+    /// The look the widgets draw in: its style, UI fonts and icon textures.
     look: Look,
     /// The window's one dialog host and one message bar host.
     hosts: hosts::Hosts,
-    /// Whether the viewer asked for the whole screen.
-    fullscreen: bool,
     /// Where the documents the apps keep are read and written.
     app_data: Option<app_data::AppData>,
     /// What the window tells of the app data.
@@ -313,9 +323,14 @@ impl Default for Viewer {
             message: None,
             notice: None,
             l10n: Localizer::new(FALLBACK, &resources()),
+            fullscreen: false,
+            page: None,
+            find_focus: false,
+            open_requested: false,
+            open_answered: false,
+            fitted: None,
             look: Look::new(),
             hosts: hosts::Hosts::default(),
-            fullscreen: false,
             app_data: None,
             data_notices: app_data::DataNotices::default(),
             #[cfg(not(target_arch = "wasm32"))]
@@ -345,6 +360,7 @@ impl Viewer {
         self.hit = None;
         self.message = None;
         self.notice = None;
+        self.fitted = None;
         self.canvas = CanvasState::default();
         // A session handed over comes from no path; [`Viewer::open_path`] names its own after.
         #[cfg(not(target_arch = "wasm32"))]
@@ -559,17 +575,24 @@ impl Viewer {
         self.keep_show_within();
     }
 
-    /// Draws the viewer in `ui`, in its view and in its look, which the first frame applies to
-    /// the context unless the app did ([`Look::apply_once`]). The window takes the whole screen
-    /// while a slide show runs and gives it back when the show ends, however it ended.
+    /// Draws the viewer in `ui`, in its view or the page open over it and in its look, which
+    /// the first frame applies to the context unless the app did ([`Look::apply_once`]), after
+    /// running the commands this frame's keys give. The window takes the whole screen while a
+    /// slide show runs and gives it back when the show ends, however it ended. The window's
+    /// keys are the command table's alone: egui's own zoom keys are turned off.
     pub fn show(&mut self, ui: &mut Ui) {
         self.look.apply_once(ui.ctx());
+        if ui.ctx().options(|o| o.zoom_with_keyboard) {
+            ui.ctx().options_mut(|o| o.zoom_with_keyboard = false);
+        }
+        self.keyboard(ui);
         #[cfg(not(target_arch = "wasm32"))]
         self.poll_export(ui.ctx());
-        match self.view {
-            View::Normal => self.normal(ui),
-            View::Sorter => self.sorter(ui),
-            View::Reading | View::Show | View::Presenter => self.show_view(ui),
+        match (self.page, self.view) {
+            (Some(Page::Shortcuts), _) => self.shortcuts_page(ui),
+            (None, View::Normal) => self.normal(ui),
+            (None, View::Sorter) => self.sorter(ui),
+            (None, View::Reading | View::Show | View::Presenter) => self.show_view(ui),
         }
         #[cfg(not(target_arch = "wasm32"))]
         self.show_dialogs(ui.ctx());
@@ -600,15 +623,17 @@ impl Viewer {
         self.notice.as_ref().map(|n| self.l10n.message(n))
     }
 
-    /// The name of `zoom` in the bar.
-    fn zoom_label(&self, zoom: Zoom) -> ScreenText {
-        match zoom {
-            Zoom::Fit => self.l10n.text(keys::VIEWER_ZOOM_FIT),
-            Zoom::Scale(s) => self.l10n.text_with(
-                keys::VIEWER_ZOOM_PERCENT,
-                &Args::new().number("percent", (f64::from(s) * 100.0).round()),
-            ),
-        }
+    /// The scale the normal view shows its slide at, as a percentage; `None` before a fitted
+    /// slide was first drawn.
+    fn zoom_label(&self) -> Option<ScreenText> {
+        let scale = match self.canvas.zoom {
+            Zoom::Fit => self.fitted?,
+            Zoom::Scale(s) => s,
+        };
+        Some(self.l10n.text_with(
+            keys::VIEWER_ZOOM_PERCENT,
+            &Args::new().number("percent", (f64::from(scale) * 100.0).round()),
+        ))
     }
 }
 

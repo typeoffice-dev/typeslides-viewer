@@ -1,0 +1,850 @@
+//! The viewer's commands: one table ([`COMMANDS`]) that every place a command shows or runs
+//! from reads (the toolbar [`TOOLBAR`], the status bar [`STATUS_BAR`], the presenter view's
+//! top tools [`PRESENTER_TOP`], the keyboard, the shortcuts sheet and, on macOS, the menu bar
+//! [`MENU_BAR`]), so a command's name, icon, shortcut and enablement are the same in each. A
+//! command runs only through [`crate::Viewer::run`], which does nothing when
+//! [`crate::Viewer::enabled`] says no, so no entry point runs a disabled command.
+//!
+//! A command whose behaviour the viewer does not carry is listed with [`Need::Absent`]: it is
+//! drawn disabled wherever it is placed, its shortcut is listed in the sheet, and it never
+//! runs.
+//!
+//! Shortcuts are written once, as egui keys with the logical modifiers ([`Chord::command`] is
+//! ⌘ on macOS and Ctrl elsewhere, [`Chord::alt`] is ⌥ or Alt), and drawn in the notation of
+//! the platform the window runs on ([`Notation`]): macOS glyphs in the system's order
+//! (⌃⌥⇧⌘, then the key), as its menu bar draws them, or `Ctrl+Shift+E` elsewhere.
+
+use egui::{Key, Modifiers};
+use slideglance_l10n::{Args, Key as TextKey, Localizer, ScreenText};
+use slideglance_look::Icon;
+
+use crate::View;
+use crate::keys::{
+    VIEWER_COMMAND_ABOUT, VIEWER_COMMAND_ALL_SLIDES, VIEWER_COMMAND_BLACK_SCREEN,
+    VIEWER_COMMAND_CLEAR_INK, VIEWER_COMMAND_CLOSE_WINDOW, VIEWER_COMMAND_CLOSE_WINDOW__MENU,
+    VIEWER_COMMAND_COMMENTS, VIEWER_COMMAND_END_SHOW, VIEWER_COMMAND_ERASER,
+    VIEWER_COMMAND_EXPORT_PDF, VIEWER_COMMAND_EXPORT_PDF__MENU, VIEWER_COMMAND_FIND,
+    VIEWER_COMMAND_FIND__MENU, VIEWER_COMMAND_FIRST_SLIDE, VIEWER_COMMAND_FROM_CURRENT,
+    VIEWER_COMMAND_FROM_CURRENT__MENU, VIEWER_COMMAND_FROM_START, VIEWER_COMMAND_FROM_START__MENU,
+    VIEWER_COMMAND_FROM_START__VIEW, VIEWER_COMMAND_GO_TO_NUMBER, VIEWER_COMMAND_HIDE_PRESENTER,
+    VIEWER_COMMAND_HIGHLIGHTER, VIEWER_COMMAND_LASER, VIEWER_COMMAND_LAST_SLIDE,
+    VIEWER_COMMAND_MORE_OPTIONS, VIEWER_COMMAND_NEXT, VIEWER_COMMAND_NEXT_RESULT,
+    VIEWER_COMMAND_NEXT_SLIDE, VIEWER_COMMAND_NORMAL, VIEWER_COMMAND_NOTES,
+    VIEWER_COMMAND_NOTES__MENU, VIEWER_COMMAND_NOTES_LARGER, VIEWER_COMMAND_NOTES_SMALLER,
+    VIEWER_COMMAND_OPEN, VIEWER_COMMAND_OPEN__MENU, VIEWER_COMMAND_OPEN_RECENT,
+    VIEWER_COMMAND_PAUSE_TIMER, VIEWER_COMMAND_PEN, VIEWER_COMMAND_PEN_OFF,
+    VIEWER_COMMAND_PRESENTER, VIEWER_COMMAND_PREVIOUS, VIEWER_COMMAND_PREVIOUS_RESULT,
+    VIEWER_COMMAND_PREVIOUS_SLIDE, VIEWER_COMMAND_READING, VIEWER_COMMAND_RESTART_TIMER,
+    VIEWER_COMMAND_RESUME_TIMER, VIEWER_COMMAND_SETTINGS, VIEWER_COMMAND_SETTINGS__MENU,
+    VIEWER_COMMAND_SHORTCUTS, VIEWER_COMMAND_SHORTCUTS__TIPS, VIEWER_COMMAND_SHOW_PRESENTER,
+    VIEWER_COMMAND_SLIDE_ZOOM, VIEWER_COMMAND_SORTER, VIEWER_COMMAND_SWAP_DISPLAYS,
+    VIEWER_COMMAND_USE_SLIDE_SHOW, VIEWER_COMMAND_WHITE_SCREEN, VIEWER_COMMAND_ZOOM_FIT,
+    VIEWER_COMMAND_ZOOM_IN, VIEWER_COMMAND_ZOOM_OUT, VIEWER_GROUP_PRESENTATION, VIEWER_GROUP_SHOW,
+    VIEWER_GROUP_VIEW, VIEWER_KEY_ALT, VIEWER_KEY_BACKSPACE, VIEWER_KEY_CLICK, VIEWER_KEY_CTRL,
+    VIEWER_KEY_END, VIEWER_KEY_ENTER, VIEWER_KEY_ESCAPE, VIEWER_KEY_HOME, VIEWER_KEY_NUMBER,
+    VIEWER_KEY_PAGE_DOWN, VIEWER_KEY_PAGE_UP, VIEWER_KEY_RETURN, VIEWER_KEY_SHIFT,
+    VIEWER_KEY_SPACE, VIEWER_MENU_APP, VIEWER_MENU_EDIT, VIEWER_MENU_FILE, VIEWER_MENU_HELP,
+    VIEWER_MENU_HIDE, VIEWER_MENU_HIDE_OTHERS, VIEWER_MENU_MINIMIZE, VIEWER_MENU_QUIT,
+    VIEWER_MENU_SERVICES, VIEWER_MENU_SHOW, VIEWER_MENU_SHOW_ALL, VIEWER_MENU_VIEW,
+    VIEWER_MENU_WINDOW, VIEWER_MENU_ZOOM, VIEWER_SHORTCUT,
+};
+use Command as C;
+use Group::{Presentation as P, Show as S, View as V};
+
+/// A command of the viewer. Its place in [`COMMANDS`] is its discriminant.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Command {
+    Open,
+    OpenRecent,
+    ExportPdf,
+    Find,
+    NextResult,
+    PreviousResult,
+    Settings,
+    About,
+    Shortcuts,
+    CloseWindow,
+    Normal,
+    Sorter,
+    Reading,
+    Notes,
+    Comments,
+    ZoomIn,
+    ZoomOut,
+    ZoomFit,
+    NextSlide,
+    PreviousSlide,
+    FirstSlide,
+    LastSlide,
+    FromStart,
+    FromCurrent,
+    Presenter,
+    Next,
+    Previous,
+    GoToNumber,
+    AllSlides,
+    BlackScreen,
+    WhiteScreen,
+    Pen,
+    PenOff,
+    Highlighter,
+    Eraser,
+    ClearInk,
+    Laser,
+    SlideZoom,
+    MoreOptions,
+    HidePresenter,
+    ShowPresenter,
+    SwapDisplays,
+    UseSlideShow,
+    PauseTimer,
+    ResumeTimer,
+    RestartTimer,
+    NotesLarger,
+    NotesSmaller,
+    EndShow,
+}
+
+impl Command {
+    /// The command's row of [`COMMANDS`].
+    #[must_use]
+    pub fn spec(self) -> &'static CommandSpec {
+        &COMMANDS[self as usize]
+    }
+
+    /// The command's stable identifier, which a menu item carries.
+    #[must_use]
+    pub fn id(self) -> &'static str {
+        self.spec().id
+    }
+
+    /// The command whose identifier is `id`.
+    #[must_use]
+    pub fn from_id(id: &str) -> Option<Command> {
+        COMMANDS.iter().find(|s| s.id == id).map(|s| s.command)
+    }
+}
+
+/// The groups the shortcuts sheet lists the commands in, in this order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Group {
+    Presentation,
+    View,
+    Show,
+}
+
+impl Group {
+    /// Every group, in the sheet's order.
+    pub const ALL: [Group; 3] = [Group::Presentation, Group::View, Group::Show];
+
+    /// The group's name.
+    #[must_use]
+    pub fn label(self) -> TextKey {
+        match self {
+            Group::Presentation => VIEWER_GROUP_PRESENTATION,
+            Group::View => VIEWER_GROUP_VIEW,
+            Group::Show => VIEWER_GROUP_SHOW,
+        }
+    }
+}
+
+/// A key with the modifiers held. `command` is ⌘ on macOS and Ctrl elsewhere.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Chord {
+    pub key: Key,
+    pub command: bool,
+    pub alt: bool,
+    pub shift: bool,
+}
+
+impl Chord {
+    /// Whether `key` pressed with `modifiers` is this chord. Each modifier is matched exactly,
+    /// so ⇧⌘G is not ⌘G, except ⇧ for a key that a layout may type with it (`+`, which is
+    /// also its key typed without ⇧, `=`). A Control key held on macOS, where ⌘ is the command
+    /// modifier, is a modifier no chord has.
+    #[must_use]
+    pub fn matches(&self, key: Key, modifiers: Modifiers) -> bool {
+        let plus = matches!(self.key, Key::Plus);
+        let shift = plus || modifiers.shift == self.shift;
+        let control = modifiers.ctrl == (modifiers.command && !modifiers.mac_cmd);
+        (key == self.key || (plus && key == Key::Equals))
+            && modifiers.command == self.command
+            && modifiers.alt == self.alt
+            && shift
+            && control
+    }
+}
+
+/// One way to give a command from the keyboard or the pointer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Input {
+    /// A key with modifiers.
+    Chord(Chord),
+    /// A press of the primary pointer button on the slide.
+    Click,
+    /// A slide number typed, then Return.
+    NumberThenReturn,
+}
+
+const fn bare(key: Key) -> Input {
+    Input::Chord(Chord {
+        key,
+        command: false,
+        alt: false,
+        shift: false,
+    })
+}
+
+const fn cmd(key: Key) -> Input {
+    Input::Chord(Chord {
+        key,
+        command: true,
+        alt: false,
+        shift: false,
+    })
+}
+
+const fn cmd_shift(key: Key) -> Input {
+    Input::Chord(Chord {
+        key,
+        command: true,
+        alt: false,
+        shift: true,
+    })
+}
+
+const fn cmd_alt(key: Key) -> Input {
+    Input::Chord(Chord {
+        key,
+        command: true,
+        alt: true,
+        shift: false,
+    })
+}
+
+const fn alt(key: Key) -> Input {
+    Input::Chord(Chord {
+        key,
+        command: false,
+        alt: true,
+        shift: false,
+    })
+}
+
+/// What a command needs of the viewer's state, besides its view, to be enabled.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Need {
+    /// Nothing.
+    Nothing,
+    /// A built deck with at least one slide.
+    Slides,
+    /// Hits of a search.
+    Hits,
+    /// An app that answers 「열기」 ([`crate::Viewer::answer_open`]).
+    Opener,
+    /// A recent list with at least one entry (the desktop's).
+    Recent,
+    /// The viewer does not carry the command's behaviour: it is never enabled.
+    Absent,
+}
+
+/// When a command is enabled: in which views, whether over an information page (the
+/// shortcuts sheet) that covers the view, and what else it needs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct When {
+    pub views: &'static [View],
+    pub over_pages: bool,
+    pub needs: Need,
+}
+
+/// Every view.
+const ALL: &[View] = &[
+    View::Normal,
+    View::Sorter,
+    View::Reading,
+    View::Show,
+    View::Presenter,
+];
+/// The views drawn in a window, under the menu bar.
+const WINDOWED: &[View] = &[View::Normal, View::Sorter, View::Reading];
+/// The views with the toolbar.
+const BARRED: &[View] = &[View::Normal, View::Sorter];
+const NORMAL: &[View] = &[View::Normal];
+/// The views that step through a show.
+const SHOWS: &[View] = &[View::Reading, View::Show, View::Presenter];
+/// The views of a slide show on a screen of its own.
+const SHOW: &[View] = &[View::Show, View::Presenter];
+const PRESENTER: &[View] = &[View::Presenter];
+
+const fn always() -> When {
+    When {
+        views: ALL,
+        over_pages: true,
+        needs: Need::Nothing,
+    }
+}
+
+const fn with_slides(views: &'static [View]) -> When {
+    When {
+        views,
+        over_pages: false,
+        needs: Need::Slides,
+    }
+}
+
+const fn within(views: &'static [View]) -> When {
+    When {
+        views,
+        over_pages: false,
+        needs: Need::Nothing,
+    }
+}
+
+const fn absent(views: &'static [View]) -> When {
+    When {
+        views,
+        over_pages: false,
+        needs: Need::Absent,
+    }
+}
+
+/// One row of the command table.
+#[derive(Debug)]
+pub struct CommandSpec {
+    pub command: Command,
+    /// The identifier a menu item carries ([`Command::from_id`]).
+    pub id: &'static str,
+    pub group: Group,
+    /// Its name.
+    pub label: TextKey,
+    /// The Fluent icon it is drawn with.
+    pub icon: Option<Icon>,
+    /// The inputs that give it, the first the one a menu shows.
+    pub inputs: &'static [Input],
+    pub when: When,
+    /// Whether the web viewer leaves it out: a browser window has no second display, its
+    /// window is the browser's to close and the web viewer keeps no recent list.
+    pub desktop_only: bool,
+}
+
+impl CommandSpec {
+    /// Whether the viewer built for this platform has the command.
+    #[must_use]
+    pub fn on_this_platform(&self) -> bool {
+        self.on(cfg!(target_arch = "wasm32"))
+    }
+
+    /// Whether the web viewer (`web`) or the desktop viewer has the command.
+    #[must_use]
+    pub fn on(&self, web: bool) -> bool {
+        !(self.desktop_only && web)
+    }
+
+    /// The chords that give it.
+    pub fn chords(&self) -> impl Iterator<Item = &'static Chord> {
+        self.inputs.iter().filter_map(|i| match i {
+            Input::Chord(c) => Some(c),
+            Input::Click | Input::NumberThenReturn => None,
+        })
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+const fn row(
+    command: Command,
+    id: &'static str,
+    group: Group,
+    label: TextKey,
+    icon: Option<Icon>,
+    inputs: &'static [Input],
+    when: When,
+    desktop_only: bool,
+) -> CommandSpec {
+    CommandSpec {
+        command,
+        id,
+        group,
+        label,
+        icon,
+        inputs,
+        when,
+        desktop_only,
+    }
+}
+
+/// The viewer's commands, in [`Command`]'s order, which is the order the shortcuts sheet
+/// lists them in within their groups.
+#[rustfmt::skip]
+pub const COMMANDS: &[CommandSpec] = &[
+    row(C::Open, "open", P, VIEWER_COMMAND_OPEN, Some(Icon::FolderOpen), &[cmd(Key::O)], When { views: WINDOWED, over_pages: false, needs: Need::Opener }, false),
+    row(C::OpenRecent, "open-recent", P, VIEWER_COMMAND_OPEN_RECENT, None, &[], When { views: WINDOWED, over_pages: false, needs: Need::Recent }, true),
+    row(C::ExportPdf, "export-pdf", P, VIEWER_COMMAND_EXPORT_PDF, Some(Icon::ArrowExport), &[cmd_shift(Key::E)], with_slides(WINDOWED), false),
+    row(C::Find, "find", P, VIEWER_COMMAND_FIND, Some(Icon::Search), &[cmd(Key::F)], with_slides(BARRED), false),
+    row(C::NextResult, "next-result", P, VIEWER_COMMAND_NEXT_RESULT, Some(Icon::ChevronDown), &[cmd(Key::G)], When { views: BARRED, over_pages: false, needs: Need::Hits }, false),
+    row(C::PreviousResult, "previous-result", P, VIEWER_COMMAND_PREVIOUS_RESULT, Some(Icon::ChevronUp), &[cmd_shift(Key::G)], When { views: BARRED, over_pages: false, needs: Need::Hits }, false),
+    // NOT_IMPLEMENTED: the settings page.
+    row(C::Settings, "settings", P, VIEWER_COMMAND_SETTINGS, Some(Icon::Settings), &[cmd(Key::Comma)], absent(ALL), false),
+    // NOT_IMPLEMENTED: the about page.
+    row(C::About, "about", P, VIEWER_COMMAND_ABOUT, Some(Icon::Info), &[], absent(ALL), false),
+    row(C::Shortcuts, "shortcuts", P, VIEWER_COMMAND_SHORTCUTS, Some(Icon::Info), &[cmd(Key::Slash)], always(), false),
+    row(C::CloseWindow, "close-window", P, VIEWER_COMMAND_CLOSE_WINDOW, None, &[cmd(Key::W)], always(), true),
+    row(C::Normal, "normal", V, VIEWER_COMMAND_NORMAL, Some(Icon::SlideText), &[cmd(Key::Num1)], with_slides(WINDOWED), false),
+    row(C::Sorter, "sorter", V, VIEWER_COMMAND_SORTER, Some(Icon::SlideGrid), &[cmd(Key::Num2)], with_slides(WINDOWED), false),
+    row(C::Reading, "reading", V, VIEWER_COMMAND_READING, Some(Icon::BookOpen), &[cmd(Key::Num4)], with_slides(WINDOWED), false),
+    // NOT_IMPLEMENTED: the notes pane.
+    row(C::Notes, "notes", V, VIEWER_COMMAND_NOTES, Some(Icon::Notebook), &[], absent(NORMAL), false),
+    // NOT_IMPLEMENTED: the comments pane.
+    row(C::Comments, "comments", V, VIEWER_COMMAND_COMMENTS, Some(Icon::Comment), &[], absent(BARRED), false),
+    row(C::ZoomIn, "zoom-in", V, VIEWER_COMMAND_ZOOM_IN, None, &[cmd(Key::Plus)], with_slides(NORMAL), false),
+    row(C::ZoomOut, "zoom-out", V, VIEWER_COMMAND_ZOOM_OUT, None, &[cmd(Key::Minus)], with_slides(NORMAL), false),
+    row(C::ZoomFit, "zoom-fit", V, VIEWER_COMMAND_ZOOM_FIT, Some(Icon::ZoomFit), &[cmd_alt(Key::O)], with_slides(NORMAL), false),
+    row(C::NextSlide, "next-slide", V, VIEWER_COMMAND_NEXT_SLIDE, None, &[bare(Key::ArrowDown), bare(Key::PageDown)], with_slides(NORMAL), false),
+    row(C::PreviousSlide, "previous-slide", V, VIEWER_COMMAND_PREVIOUS_SLIDE, None, &[bare(Key::ArrowUp), bare(Key::PageUp)], with_slides(NORMAL), false),
+    row(C::FirstSlide, "first-slide", V, VIEWER_COMMAND_FIRST_SLIDE, None, &[bare(Key::Home)], with_slides(ALL), false),
+    row(C::LastSlide, "last-slide", V, VIEWER_COMMAND_LAST_SLIDE, None, &[bare(Key::End)], with_slides(ALL), false),
+    row(C::FromStart, "from-start", S, VIEWER_COMMAND_FROM_START, Some(Icon::SlidePlay), &[cmd_shift(Key::Enter)], with_slides(WINDOWED), false),
+    row(C::FromCurrent, "from-current", S, VIEWER_COMMAND_FROM_CURRENT, Some(Icon::Play), &[cmd(Key::Enter)], with_slides(WINDOWED), false),
+    row(C::Presenter, "presenter", S, VIEWER_COMMAND_PRESENTER, Some(Icon::Presenter), &[alt(Key::Enter)], with_slides(WINDOWED), true),
+    row(
+        C::Next, "next", S, VIEWER_COMMAND_NEXT, Some(Icon::ChevronRight),
+        &[bare(Key::ArrowRight), bare(Key::ArrowDown), bare(Key::Space), bare(Key::Enter), bare(Key::N), bare(Key::PageDown), Input::Click],
+        within(SHOWS), false,
+    ),
+    row(
+        C::Previous, "previous", S, VIEWER_COMMAND_PREVIOUS, Some(Icon::ChevronLeft),
+        &[bare(Key::ArrowLeft), bare(Key::ArrowUp), bare(Key::Backspace), bare(Key::P), bare(Key::PageUp)],
+        within(SHOWS), false,
+    ),
+    // NOT_IMPLEMENTED: going to a slide by its number.
+    row(C::GoToNumber, "go-to-number", S, VIEWER_COMMAND_GO_TO_NUMBER, None, &[Input::NumberThenReturn], absent(SHOWS), false),
+    // NOT_IMPLEMENTED: the all-slides grid.
+    row(C::AllSlides, "all-slides", S, VIEWER_COMMAND_ALL_SLIDES, Some(Icon::SlideGrid), &[bare(Key::G)], absent(SHOW), false),
+    // NOT_IMPLEMENTED: the black screen.
+    row(C::BlackScreen, "black-screen", S, VIEWER_COMMAND_BLACK_SCREEN, None, &[bare(Key::B)], absent(SHOW), false),
+    // NOT_IMPLEMENTED: the white screen.
+    row(C::WhiteScreen, "white-screen", S, VIEWER_COMMAND_WHITE_SCREEN, None, &[bare(Key::W)], absent(SHOW), false),
+    // NOT_IMPLEMENTED: the pen.
+    row(C::Pen, "pen", S, VIEWER_COMMAND_PEN, Some(Icon::Pen), &[cmd(Key::P)], absent(SHOW), false),
+    // NOT_IMPLEMENTED: the pen.
+    row(C::PenOff, "pen-off", S, VIEWER_COMMAND_PEN_OFF, None, &[cmd(Key::A)], absent(SHOW), false),
+    // NOT_IMPLEMENTED: the highlighter.
+    row(C::Highlighter, "highlighter", S, VIEWER_COMMAND_HIGHLIGHTER, None, &[], absent(SHOW), false),
+    // NOT_IMPLEMENTED: the eraser.
+    row(C::Eraser, "eraser", S, VIEWER_COMMAND_ERASER, None, &[], absent(SHOW), false),
+    // NOT_IMPLEMENTED: ink on the slide.
+    row(C::ClearInk, "clear-ink", S, VIEWER_COMMAND_CLEAR_INK, None, &[bare(Key::E)], absent(SHOW), false),
+    // NOT_IMPLEMENTED: the laser pointer.
+    row(C::Laser, "laser", S, VIEWER_COMMAND_LASER, Some(Icon::Cursor), &[], absent(SHOW), false),
+    // NOT_IMPLEMENTED: slide zoom.
+    row(C::SlideZoom, "slide-zoom", S, VIEWER_COMMAND_SLIDE_ZOOM, Some(Icon::ZoomIn), &[], absent(SHOW), false),
+    // NOT_IMPLEMENTED: the more slide show options menu.
+    row(C::MoreOptions, "more-options", S, VIEWER_COMMAND_MORE_OPTIONS, Some(Icon::MoreHorizontal), &[], absent(SHOW), false),
+    // NOT_IMPLEMENTED: hiding the presenter view.
+    row(C::HidePresenter, "hide-presenter", S, VIEWER_COMMAND_HIDE_PRESENTER, None, &[], absent(PRESENTER), true),
+    // NOT_IMPLEMENTED: showing the presenter view again.
+    row(C::ShowPresenter, "show-presenter", S, VIEWER_COMMAND_SHOW_PRESENTER, None, &[], absent(SHOW), true),
+    // NOT_IMPLEMENTED: two displays.
+    row(C::SwapDisplays, "swap-displays", S, VIEWER_COMMAND_SWAP_DISPLAYS, Some(Icon::ArrowSwap), &[], absent(PRESENTER), true),
+    // NOT_IMPLEMENTED: two displays.
+    row(C::UseSlideShow, "use-slide-show", S, VIEWER_COMMAND_USE_SLIDE_SHOW, Some(Icon::SlidePlay), &[], absent(PRESENTER), true),
+    // NOT_IMPLEMENTED: the presenter view's timer.
+    row(C::PauseTimer, "pause-timer", S, VIEWER_COMMAND_PAUSE_TIMER, Some(Icon::Pause), &[], absent(PRESENTER), true),
+    // NOT_IMPLEMENTED: the presenter view's timer.
+    row(C::ResumeTimer, "resume-timer", S, VIEWER_COMMAND_RESUME_TIMER, Some(Icon::Play), &[], absent(PRESENTER), true),
+    // NOT_IMPLEMENTED: the presenter view's timer.
+    row(C::RestartTimer, "restart-timer", S, VIEWER_COMMAND_RESTART_TIMER, Some(Icon::ArrowCounterclockwise), &[], absent(PRESENTER), true),
+    // NOT_IMPLEMENTED: the notes' text size.
+    row(C::NotesLarger, "notes-larger", S, VIEWER_COMMAND_NOTES_LARGER, Some(Icon::FontIncrease), &[], absent(PRESENTER), true),
+    // NOT_IMPLEMENTED: the notes' text size.
+    row(C::NotesSmaller, "notes-smaller", S, VIEWER_COMMAND_NOTES_SMALLER, Some(Icon::FontDecrease), &[], absent(PRESENTER), true),
+    row(C::EndShow, "end-show", S, VIEWER_COMMAND_END_SHOW, Some(Icon::DismissCircle), &[bare(Key::Escape)], within(SHOWS), false),
+];
+
+/// The commands the viewer built for this platform has, in table order.
+pub fn commands() -> impl Iterator<Item = &'static CommandSpec> {
+    COMMANDS.iter().filter(|s| s.on_this_platform())
+}
+
+/// One place on a bar: a command, under its own name or another, with its icon and name or
+/// as its icon alone; a separator; the find field; or the zoom control, which gives
+/// 「축소」, 「확대」 and 「창에 맞춤」 (its slider picks a step of 「확대」's).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Slot {
+    Command(Command, Option<TextKey>),
+    IconOnly(Command, Option<TextKey>),
+    Separator,
+    Find,
+    Zoom,
+}
+
+/// Whether the toolbar keeps `command` in its row however narrow the window is (viewer.md
+/// 「창 구성」 좁은 창).
+#[must_use]
+pub fn pinned(command: Command) -> bool {
+    matches!(command, C::Open | C::Settings)
+}
+
+impl Slot {
+    /// The command placed here, under the name it is given, if a command is.
+    #[must_use]
+    pub fn command(self) -> Option<(Command, Option<TextKey>)> {
+        match self {
+            Slot::Command(c, l) | Slot::IconOnly(c, l) => Some((c, l)),
+            Slot::Separator | Slot::Find | Slot::Zoom => None,
+        }
+    }
+}
+
+/// The toolbar, left to right (viewer.md 「창 구성」): 「설정」 at the right end, after the
+/// find field, as its icon alone; 「열기」 and 「설정」 stay in the row however narrow the window
+/// is ([`pinned`]).
+pub const TOOLBAR: &[Slot] = &[
+    Slot::Command(C::Open, None),
+    Slot::Separator,
+    Slot::Command(C::FromStart, None),
+    Slot::Command(C::FromCurrent, None),
+    Slot::Command(C::Presenter, None),
+    Slot::Separator,
+    Slot::Command(C::Normal, None),
+    Slot::Command(C::Sorter, None),
+    Slot::Command(C::Reading, None),
+    Slot::Separator,
+    Slot::Command(C::ExportPdf, None),
+    Slot::Find,
+    Slot::IconOnly(C::Settings, None),
+];
+
+/// The status bar's right group, left to right after the slide position and the indicators:
+/// 「노트」 and 「메모」, the view buttons as their icons, then the zoom control.
+pub const STATUS_BAR: &[Slot] = &[
+    Slot::Command(C::Notes, None),
+    Slot::Command(C::Comments, None),
+    Slot::IconOnly(C::Normal, None),
+    Slot::IconOnly(C::Sorter, None),
+    Slot::IconOnly(C::Reading, None),
+    Slot::IconOnly(C::FromStart, Some(VIEWER_COMMAND_FROM_START__VIEW)),
+    Slot::Zoom,
+];
+
+/// The presenter view's top tools, left to right.
+pub const PRESENTER_TOP: &[Slot] = &[
+    Slot::Command(C::EndShow, None),
+    Slot::Command(C::Shortcuts, Some(VIEWER_COMMAND_SHORTCUTS__TIPS)),
+    Slot::Command(C::SwapDisplays, None),
+    Slot::Command(C::UseSlideShow, None),
+];
+
+/// A row the operating system supplies to the macOS menu bar, under its own name and
+/// shortcut.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SystemRow {
+    Services,
+    Hide,
+    HideOthers,
+    ShowAll,
+    Quit,
+    Minimize,
+    Zoom,
+}
+
+impl SystemRow {
+    /// The row's name, as the system writes it in the UI language.
+    #[must_use]
+    pub fn label(self) -> TextKey {
+        match self {
+            SystemRow::Services => VIEWER_MENU_SERVICES,
+            SystemRow::Hide => VIEWER_MENU_HIDE,
+            SystemRow::HideOthers => VIEWER_MENU_HIDE_OTHERS,
+            SystemRow::ShowAll => VIEWER_MENU_SHOW_ALL,
+            SystemRow::Quit => VIEWER_MENU_QUIT,
+            SystemRow::Minimize => VIEWER_MENU_MINIMIZE,
+            SystemRow::Zoom => VIEWER_MENU_ZOOM,
+        }
+    }
+}
+
+/// One row of a menu.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MenuRow {
+    /// A command, under its menu name when it has one (`label`), with its shortcut when
+    /// `shortcut`, and a check mark when it is on when `check`.
+    Command {
+        command: Command,
+        label: Option<TextKey>,
+        shortcut: bool,
+        check: bool,
+    },
+    Separator,
+    /// A row the system supplies.
+    System(SystemRow),
+}
+
+const fn item(command: Command, label: Option<TextKey>) -> MenuRow {
+    MenuRow::Command {
+        command,
+        label,
+        shortcut: true,
+        check: false,
+    }
+}
+
+const fn checked(command: Command, label: Option<TextKey>) -> MenuRow {
+    MenuRow::Command {
+        command,
+        label,
+        shortcut: true,
+        check: true,
+    }
+}
+
+/// What the system adds to a menu.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MenuRole {
+    /// The application menu, named after the app.
+    App,
+    /// Nothing.
+    Plain,
+    /// The list of the app's windows.
+    Window,
+    /// The search over the menus.
+    Help,
+}
+
+/// One menu of the macOS menu bar.
+#[derive(Debug)]
+pub struct MenuSpec {
+    pub title: TextKey,
+    pub role: MenuRole,
+    pub rows: &'static [MenuRow],
+}
+
+/// The macOS menu bar, left to right, in the order of the system's presentation app.
+pub const MENU_BAR: &[MenuSpec] = &[
+    MenuSpec {
+        title: VIEWER_MENU_APP,
+        role: MenuRole::App,
+        rows: &[
+            item(C::About, None),
+            MenuRow::Separator,
+            item(C::Settings, Some(VIEWER_COMMAND_SETTINGS__MENU)),
+            MenuRow::Separator,
+            MenuRow::System(SystemRow::Services),
+            MenuRow::Separator,
+            MenuRow::System(SystemRow::Hide),
+            MenuRow::System(SystemRow::HideOthers),
+            MenuRow::System(SystemRow::ShowAll),
+            MenuRow::Separator,
+            MenuRow::System(SystemRow::Quit),
+        ],
+    },
+    MenuSpec {
+        title: VIEWER_MENU_FILE,
+        role: MenuRole::Plain,
+        rows: &[
+            item(C::Open, Some(VIEWER_COMMAND_OPEN__MENU)),
+            item(C::OpenRecent, None),
+            MenuRow::Separator,
+            item(C::CloseWindow, Some(VIEWER_COMMAND_CLOSE_WINDOW__MENU)),
+            MenuRow::Separator,
+            item(C::ExportPdf, Some(VIEWER_COMMAND_EXPORT_PDF__MENU)),
+        ],
+    },
+    MenuSpec {
+        title: VIEWER_MENU_EDIT,
+        role: MenuRole::Plain,
+        rows: &[
+            item(C::Find, Some(VIEWER_COMMAND_FIND__MENU)),
+            item(C::NextResult, None),
+            item(C::PreviousResult, None),
+        ],
+    },
+    MenuSpec {
+        title: VIEWER_MENU_VIEW,
+        role: MenuRole::Plain,
+        rows: &[
+            checked(C::Normal, None),
+            checked(C::Sorter, None),
+            checked(C::Reading, None),
+            item(C::Presenter, None),
+            MenuRow::Command {
+                command: C::FromStart,
+                label: Some(VIEWER_COMMAND_FROM_START__VIEW),
+                shortcut: false,
+                check: false,
+            },
+            MenuRow::Separator,
+            checked(C::Notes, Some(VIEWER_COMMAND_NOTES__MENU)),
+            checked(C::Comments, None),
+            MenuRow::Separator,
+            item(C::ZoomIn, None),
+            item(C::ZoomOut, None),
+            item(C::ZoomFit, None),
+        ],
+    },
+    MenuSpec {
+        title: VIEWER_MENU_SHOW,
+        role: MenuRole::Plain,
+        rows: &[
+            item(C::FromStart, Some(VIEWER_COMMAND_FROM_START__MENU)),
+            item(C::FromCurrent, Some(VIEWER_COMMAND_FROM_CURRENT__MENU)),
+            item(C::Presenter, None),
+        ],
+    },
+    MenuSpec {
+        title: VIEWER_MENU_WINDOW,
+        role: MenuRole::Window,
+        rows: &[
+            MenuRow::System(SystemRow::Minimize),
+            MenuRow::System(SystemRow::Zoom),
+        ],
+    },
+    MenuSpec {
+        title: VIEWER_MENU_HELP,
+        role: MenuRole::Help,
+        rows: &[item(C::Shortcuts, None)],
+    },
+];
+
+/// How shortcuts are written: in macOS glyphs or with the names of the keys.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Notation {
+    Mac,
+    Other,
+}
+
+impl Notation {
+    /// The notation of the platform `ctx` runs on.
+    #[must_use]
+    pub fn of(ctx: &egui::Context) -> Notation {
+        match ctx.os() {
+            egui::os::OperatingSystem::Mac | egui::os::OperatingSystem::IOS => Notation::Mac,
+            _ => Notation::Other,
+        }
+    }
+}
+
+/// What a key cap shows: a glyph or letter, the same in every language, or a name.
+enum Cap {
+    Glyph(&'static str),
+    Name(TextKey),
+}
+
+fn cap(key: Key, notation: Notation) -> Cap {
+    match key {
+        Key::Enter => Cap::Name(match notation {
+            Notation::Mac => VIEWER_KEY_RETURN,
+            Notation::Other => VIEWER_KEY_ENTER,
+        }),
+        Key::Escape => Cap::Name(VIEWER_KEY_ESCAPE),
+        Key::Space => Cap::Name(VIEWER_KEY_SPACE),
+        Key::Backspace => Cap::Name(VIEWER_KEY_BACKSPACE),
+        Key::Home => Cap::Name(VIEWER_KEY_HOME),
+        Key::End => Cap::Name(VIEWER_KEY_END),
+        Key::PageUp => Cap::Name(VIEWER_KEY_PAGE_UP),
+        Key::PageDown => Cap::Name(VIEWER_KEY_PAGE_DOWN),
+        Key::ArrowUp => Cap::Glyph("↑"),
+        Key::ArrowDown => Cap::Glyph("↓"),
+        Key::ArrowLeft => Cap::Glyph("←"),
+        Key::ArrowRight => Cap::Glyph("→"),
+        Key::Plus => Cap::Glyph("+"),
+        Key::Minus => Cap::Glyph(match notation {
+            Notation::Mac => "\u{2212}",
+            Notation::Other => "-",
+        }),
+        other => Cap::Glyph(other.symbol_or_name()),
+    }
+}
+
+/// `chord` written in `notation`.
+#[must_use]
+pub fn chord_text(l10n: &Localizer, chord: &Chord, notation: Notation) -> String {
+    let key = match cap(chord.key, notation) {
+        Cap::Glyph(g) => g.to_string(),
+        Cap::Name(k) => l10n.text(k).as_str().to_string(),
+    };
+    match notation {
+        Notation::Mac => {
+            let mut out = String::new();
+            if chord.alt {
+                out.push('⌥');
+            }
+            if chord.shift {
+                out.push('⇧');
+            }
+            if chord.command {
+                out.push('⌘');
+            }
+            out + &key
+        }
+        Notation::Other => {
+            let mut parts = Vec::new();
+            if chord.command {
+                parts.push(l10n.text(VIEWER_KEY_CTRL).as_str().to_string());
+            }
+            if chord.alt {
+                parts.push(l10n.text(VIEWER_KEY_ALT).as_str().to_string());
+            }
+            if chord.shift {
+                parts.push(l10n.text(VIEWER_KEY_SHIFT).as_str().to_string());
+            }
+            parts.push(key);
+            parts.join("+")
+        }
+    }
+}
+
+/// Every input of `command` written in `notation`, `None` when it has none.
+#[must_use]
+pub fn shortcut_text(l10n: &Localizer, command: Command, notation: Notation) -> Option<ScreenText> {
+    let inputs = command.spec().inputs;
+    if inputs.is_empty() {
+        return None;
+    }
+    let written: Vec<String> = inputs
+        .iter()
+        .map(|input| match input {
+            Input::Chord(c) => chord_text(l10n, c, notation),
+            Input::Click => l10n.text(VIEWER_KEY_CLICK).as_str().to_string(),
+            Input::NumberThenReturn => format!(
+                "{} · {}",
+                l10n.text(VIEWER_KEY_NUMBER),
+                chord_text(l10n, &CHORD_RETURN, notation)
+            ),
+        })
+        .collect();
+    Some(l10n.text_with(
+        VIEWER_SHORTCUT,
+        &Args::new().text("keys", written.join(" · ")),
+    ))
+}
+
+const CHORD_RETURN: Chord = Chord {
+    key: Key::Enter,
+    command: false,
+    alt: false,
+    shift: false,
+};
+
+/// The shortcuts sheet of this platform's viewer ([`sheet_for`]).
+#[must_use]
+pub fn sheet() -> Vec<(Group, Vec<Command>)> {
+    sheet_for(cfg!(target_arch = "wasm32"))
+}
+
+/// The shortcuts sheet of the web viewer (`web`) or the desktop viewer: every command it has
+/// with an input, in its group, in table order; groups with no such command are left out.
+#[must_use]
+pub fn sheet_for(web: bool) -> Vec<(Group, Vec<Command>)> {
+    Group::ALL
+        .iter()
+        .map(|g| {
+            let rows = COMMANDS
+                .iter()
+                .filter(|s| s.on(web) && s.group == *g && !s.inputs.is_empty())
+                .map(|s| s.command)
+                .collect::<Vec<_>>();
+            (*g, rows)
+        })
+        .filter(|(_, rows)| !rows.is_empty())
+        .collect()
+}

@@ -11,9 +11,13 @@
 //! what an arm does is its module's (the PDF export's in `export_ui.rs`).
 
 use egui::{Context, Ui};
-use slideglance_look::widgets::{Bar, BarOutcome, DialogHost, MessageHost, MessageKind};
+#[cfg(not(target_arch = "wasm32"))]
+use slideglance_look::widgets::DialogHost;
+use slideglance_look::widgets::{Bar, BarOutcome, MessageHost, MessageKind};
 
 use crate::Viewer;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::commands::Command;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::export::Form;
 #[cfg(not(target_arch = "wasm32"))]
@@ -29,10 +33,10 @@ pub(crate) enum ExportDialog {
     Overwrite(Form),
 }
 
-/// The dialogs the viewer shows.
+/// The dialogs the viewer shows; the web page shows none of its own.
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum ViewerDialog {
-    #[cfg(not(target_arch = "wasm32"))]
     Export(ExportDialog),
 }
 
@@ -49,6 +53,7 @@ pub enum BarCommand {
 /// The hosts the viewer holds: one dialog and one bar at a time.
 #[derive(Default)]
 pub(crate) struct Hosts {
+    #[cfg(not(target_arch = "wasm32"))]
     pub dialogs: DialogHost<ViewerDialog>,
     pub bars: MessageHost<BarCommand>,
 }
@@ -118,7 +123,7 @@ impl Viewer {
     }
 
     /// Does what `outcome` on the bar [`Viewer::bar`] shows asks, and closes that bar: the
-    /// button of a refusal asks for the open dialog again ([`Viewer::request_open`]), the
+    /// button of a refusal runs 「열기」 again through the command table, the
     /// export's buttons show, open or export again the file; the close button only closes it.
     /// `ctx` is the window's, which an export run again asks for frames on.
     pub fn bar_pressed(&mut self, ctx: &Context, outcome: BarOutcome<BarCommand>) {
@@ -129,7 +134,7 @@ impl Viewer {
             #[cfg(not(target_arch = "wasm32"))]
             (Source::Refusal, outcome) => {
                 if outcome == BarOutcome::Action(BarCommand::OpenAgain) {
-                    self.request_open();
+                    self.run(ctx, Command::Open);
                 }
                 self.dismiss_open_refusal();
             }
@@ -176,10 +181,8 @@ impl Viewer {
     }
 
     /// Draws the dialog open over the window, and acts on what the user did with it.
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn show_dialogs(&mut self, ctx: &Context) {
-        #[cfg(not(target_arch = "wasm32"))]
         self.show_export_dialogs(ctx);
-        #[cfg(target_arch = "wasm32")]
-        let _ = ctx;
     }
 }

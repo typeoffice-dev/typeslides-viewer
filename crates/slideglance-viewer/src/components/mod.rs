@@ -6,6 +6,9 @@
 //!   picture is the canvas's texture; the tile places it and draws its border and marks.
 //! - [`EndScreen`]: the show's black end screen with its line of text.
 //! - [`PresenterText`]: the presenter view's elapsed time, headings and notes.
+//! - [`CommandButton`]: a command's button where a bar places it, drawn with the look's
+//!   toolbar button, status segment or button.
+//! - [`ShortcutSheet`]: the keyboard shortcuts page.
 //!
 //! [`CATALOGUE`] lists them with the mockup helper each matches.
 #![allow(
@@ -13,6 +16,12 @@
     clippy::disallowed_types,
     reason = "the viewer's component module draws its widgets with egui itself, as slideglance-look does"
 )]
+
+mod command_button;
+mod shortcut_sheet;
+
+pub(crate) use command_button::{CommandButton, Place};
+pub(crate) use shortcut_sheet::{SheetGroup, SheetRow, ShortcutSheet};
 
 #[cfg(test)]
 mod gallery;
@@ -53,6 +62,16 @@ pub const CATALOGUE: &[ViewerWidget] = &[
         widget: "PresenterText",
         parts: &[],
         mockup: "vwPresenter: .vw-timer, .vw-nl, .vw-notes",
+    },
+    ViewerWidget {
+        widget: "CommandButton",
+        parts: &["Place"],
+        mockup: "vwPresenter's .vw-tbar, vwShow's step tools, statusbar .seg and .vb, .pbtn",
+    },
+    ViewerWidget {
+        widget: "ShortcutSheet",
+        parts: &["SheetGroup", "SheetRow"],
+        mockup: "vwKeys (.vw-ktab .vw-kg)",
     },
 ];
 

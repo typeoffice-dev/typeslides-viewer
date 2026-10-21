@@ -1,36 +1,35 @@
-//! The normal view: the bar (navigation, views, zoom, find, PDF export), the slide list and
-//! the slide, and the find across the slides.
+//! The normal view: the toolbar and the status bar (each laid out by the command table), the
+//! slide list and the slide, and the find across the slides.
 
 use std::fmt::Write as _;
 
-use egui::{Key, Ui, vec2};
-use slideglance_canvas::{Canvas, Zoom};
+use egui::{Context, Key, Ui, vec2};
+use slideglance_canvas::{Canvas, ZOOM_STEPS, Zoom};
 use slideglance_l10n::Args;
-use slideglance_look::Icon;
 use slideglance_look::tokens::window::SLIDE_LIST_WIDTH;
 use slideglance_look::widgets::{
-    Edge, FindField, Label, ListSection, Notice, SectionedList, StatusSegment, StatusState,
-    Surface, Tone, Toolbar, ToolbarCommand, ToolbarItem, WindowLayout,
+    Edge, FindField, Label, ListSection, Notice, SectionedList, StatusSegment, Surface, Tone,
+    Toolbar, ToolbarCommand, ToolbarItem, WindowLayout, ZoomAnswer, ZoomNames, ZoomSlider,
 };
 
-use crate::components::SlideTile;
+use crate::commands::{Command, STATUS_BAR, Slot, TOOLBAR, pinned};
+use crate::components::{Place, SlideTile};
 use crate::keys::{
-    VIEWER_EXPORT_PDF, VIEWER_FIND, VIEWER_FIND_COUNT, VIEWER_FIND_HIT, VIEWER_FIND_NONE,
-    VIEWER_NEXT_SLIDE, VIEWER_PREVIOUS_SLIDE, VIEWER_SLIDE_POSITION, VIEWER_SLIDES_EMPTY_TITLE,
-    VIEWER_SLIDES_EMPTY_TITLE__HINT, VIEWER_SLIDES_NO_DECK_TITLE, VIEWER_SLIDES_NOT_BUILT_TITLE,
-    VIEWER_VIEW_NORMAL, VIEWER_VIEW_PRESENTER, VIEWER_VIEW_READING, VIEWER_VIEW_SHOW,
-    VIEWER_VIEW_SORTER,
+    VIEWER_COMMAND_ZOOM_FIT, VIEWER_COMMAND_ZOOM_IN, VIEWER_COMMAND_ZOOM_OUT, VIEWER_FIND,
+    VIEWER_FIND_COUNT, VIEWER_FIND_HIT, VIEWER_FIND_NONE, VIEWER_SLIDE_POSITION,
+    VIEWER_SLIDES_EMPTY_TITLE, VIEWER_SLIDES_EMPTY_TITLE__HINT, VIEWER_SLIDES_NO_DECK_TITLE,
+    VIEWER_SLIDES_NOT_BUILT_TITLE, VIEWER_ZOOM_SLIDER,
 };
 use crate::show::slide_failed;
-use crate::{Hit, THUMBNAIL_WIDTH, View, Viewer, ZOOMS, shown_in_show};
+use crate::{Hit, THUMBNAIL_WIDTH, View, Viewer, shown_in_show};
 
-/// What a toolbar button of the normal view and the sorter does.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum BarAction {
-    Previous,
-    Next,
-    View(View),
-    Pdf,
+/// What was pressed on the status bar's right group.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum StatusPress {
+    /// A command's button, or the zoom control's 「−」, 「+」 or fit button.
+    Command(Command),
+    /// The zoom slider, at this step.
+    Zoom(f32),
 }
 
 /// The space between two previews of the slide list.
@@ -124,9 +123,9 @@ impl Viewer {
 
     /// The normal view.
     pub(crate) fn normal(&mut self, ui: &mut Ui) {
-        self.normal_keys(ui);
+        let ctx = ui.ctx().clone();
         let mut layout = WindowLayout::new(ui, "normal");
-        self.top_bar(&mut layout);
+        self.top_bar(&ctx, &mut layout);
         // With nothing open the window body is the start page (「뷰어 · 프레젠테이션 없음」).
         #[cfg(not(target_arch = "wasm32"))]
         if self.session.is_none() {
@@ -142,58 +141,27 @@ impl Viewer {
         });
     }
 
-    /// The toolbar and the status bar the normal view and the sorter share.
-    pub(crate) fn top_bar(&mut self, layout: &mut WindowLayout<'_>) {
-        self.toolbar(layout);
-        let ((), zoom) = layout.status_bar(|ui| self.status_left(ui), |ui| self.status_right(ui));
-        if let Some(zoom) = zoom {
-            self.canvas.zoom = zoom;
+    /// The toolbar and the status bar the normal view and the sorter share, each laid out by
+    /// the command table; what is pressed on them runs through [`Viewer::run`] in `ctx`.
+    pub(crate) fn top_bar(&mut self, ctx: &Context, layout: &mut WindowLayout<'_>) {
+        self.toolbar(ctx, layout);
+        let ((), pressed) =
+            layout.status_bar(|ui| self.status_left(ui), |ui| self.status_right(ui));
+        match pressed {
+            Some(StatusPress::Command(command)) => {
+                self.run(ctx, command);
+            }
+            Some(StatusPress::Zoom(scale)) => {
+                self.zoom_to(scale);
+            }
+            None => {}
         }
     }
 
-    fn normal_keys(&mut self, ui: &Ui) {
-        if ui.ctx().memory(|m| m.focused().is_some()) {
-            return;
-        }
-        let (next, previous, first, last) = ui.input(|i| {
-            let any = |keys: &[Key]| keys.iter().any(|k| i.key_pressed(*k));
-            (
-                any(&[Key::ArrowRight, Key::ArrowDown, Key::PageDown, Key::Space]),
-                any(&[Key::ArrowLeft, Key::ArrowUp, Key::PageUp]),
-                i.key_pressed(Key::Home),
-                i.key_pressed(Key::End),
-            )
-        });
-        if next {
-            self.go_to(self.slide + 1);
-        } else if previous {
-            self.go_to(self.slide.saturating_sub(1));
-        } else if first {
-            self.go_to(0);
-        } else if last {
-            self.go_to(usize::MAX);
-        }
-    }
-
-    fn toolbar(&mut self, layout: &mut WindowLayout<'_>) {
-        let count = self.slide_count();
+    /// The toolbar: the table's slots as the look's toolbar row, which hides names, narrows
+    /// the find field and fills 「더 보기」 as the window narrows.
+    fn toolbar(&mut self, ctx: &Context, layout: &mut WindowLayout<'_>) {
         let l10n = &self.l10n;
-        let gated = |icon, key, action| {
-            ToolbarItem::Button(
-                ToolbarCommand::new(icon, l10n.text(key), action).enabled(count > 0),
-            )
-        };
-        let view = |icon, key, view: View| {
-            ToolbarItem::Button(
-                ToolbarCommand::new(icon, l10n.text(key), BarAction::View(view))
-                    .on(self.view == view && self.session.is_some())
-                    .enabled(count > 0),
-            )
-        };
-        #[cfg(not(target_arch = "wasm32"))]
-        let exportable = self.pdf_export_available();
-        #[cfg(target_arch = "wasm32")]
-        let exportable = count > 0;
         let mut after = Vec::new();
         match (self.hits.len(), self.hit) {
             (0, _) if self.found_none => {
@@ -216,51 +184,50 @@ impl Viewer {
             }
         }
         let mut query = self.query.clone();
-        let mut find = FindField::new(&mut query, l10n.text(VIEWER_FIND)).enabled(count > 0);
+        // 「슬라이드에서 찾기」 (Command::Find) gives the field the keyboard.
+        let focus = std::mem::take(&mut self.find_focus);
+        let mut find = FindField::new(&mut query, l10n.text(VIEWER_FIND))
+            .enabled(self.enabled(Command::Find))
+            .focus(focus);
         for label in after {
             find = find.after(label);
         }
-        let items = vec![
-            gated(
-                Icon::ChevronLeft,
-                VIEWER_PREVIOUS_SLIDE,
-                BarAction::Previous,
-            ),
-            gated(Icon::ChevronRight, VIEWER_NEXT_SLIDE, BarAction::Next),
-            ToolbarItem::Separator,
-            view(Icon::SlideText, VIEWER_VIEW_NORMAL, View::Normal),
-            view(Icon::SlideGrid, VIEWER_VIEW_SORTER, View::Sorter),
-            view(Icon::BookOpen, VIEWER_VIEW_READING, View::Reading),
-            view(Icon::SlidePlay, VIEWER_VIEW_SHOW, View::Show),
-            view(Icon::Presenter, VIEWER_VIEW_PRESENTER, View::Presenter),
-            ToolbarItem::Separator,
-            ToolbarItem::Button(
-                ToolbarCommand::new(
-                    Icon::ArrowExport,
-                    l10n.text(VIEWER_EXPORT_PDF),
-                    BarAction::Pdf,
-                )
-                .enabled(exportable),
-            ),
-            ToolbarItem::Separator,
-            ToolbarItem::Find(find),
-        ];
+        let mut find = Some(find);
+        let items = TOOLBAR
+            .iter()
+            .filter_map(|slot| match *slot {
+                Slot::Command(command, label) | Slot::IconOnly(command, label) => {
+                    let spec = command.spec();
+                    let icon = spec.icon?;
+                    let text = l10n.text(label.unwrap_or(spec.label));
+                    let button = ToolbarCommand::new(icon, text, command)
+                        .on(self.checked(command))
+                        .enabled(self.enabled(command));
+                    Some(ToolbarItem::Button(match pinned(command) {
+                        true => button.pinned(),
+                        false => button,
+                    }))
+                }
+                Slot::Separator => Some(ToolbarItem::Separator),
+                Slot::Find => find.take().map(ToolbarItem::Find),
+                Slot::Zoom => None,
+            })
+            .collect();
         let answer = layout.toolbar(Toolbar::new(&self.look, &self.l10n, items));
-        match answer.pressed {
-            Some(BarAction::Previous) => self.go_to(self.slide.saturating_sub(1)),
-            Some(BarAction::Next) => self.go_to(self.slide + 1),
-            Some(BarAction::View(view)) => self.set_view(view),
-            #[cfg(not(target_arch = "wasm32"))]
-            Some(BarAction::Pdf) => self.begin_pdf_export(),
-            #[cfg(target_arch = "wasm32")]
-            Some(BarAction::Pdf) => self.request_pdf(),
-            None => {}
+        if let Some(command) = answer.pressed {
+            self.run(ctx, command);
         }
         if let Some(field) = answer.find {
             let entered = field.lost_focus() && field.ctx.input(|i| i.key_pressed(Key::Enter));
             if entered {
                 match query == self.query && !self.hits.is_empty() {
-                    true => self.next_hit(!field.ctx.input(|i| i.modifiers.shift)),
+                    true => {
+                        let command = match field.ctx.input(|i| i.modifiers.shift) {
+                            true => Command::PreviousResult,
+                            false => Command::NextResult,
+                        };
+                        self.run(ctx, command);
+                    }
                     false => self.search(&query),
                 }
                 field.request_focus();
@@ -282,17 +249,15 @@ impl Viewer {
             return;
         }
         let count = self.slide_count();
-        let shown = match count {
-            0 => 0.0,
-            _ => self.slide as f64 + 1.0,
-        };
-        let position = self.l10n.text_with(
-            VIEWER_SLIDE_POSITION,
-            &Args::new()
-                .number("number", shown)
-                .number("count", count as f64),
-        );
-        ui.add(StatusSegment::new(&self.look, position));
+        if count > 0 {
+            let position = self.l10n.text_with(
+                VIEWER_SLIDE_POSITION,
+                &Args::new()
+                    .number("number", self.slide as f64 + 1.0)
+                    .number("count", count as f64),
+            );
+            ui.add(StatusSegment::new(&self.look, position));
+        }
         if let Some(text) = self.status() {
             ui.add(StatusSegment::new(&self.look, text));
         }
@@ -302,25 +267,69 @@ impl Viewer {
         }
     }
 
-    /// The status bar's right group: in the normal view, the zooms offered; the one pressed.
-    fn status_right(&self, ui: &mut Ui) -> Option<Zoom> {
-        if self.view != View::Normal || self.session.is_none() {
-            return None;
-        }
+    /// The status bar's right group, the table's status slots: 「노트」 · 「메모」, the view
+    /// buttons and, in the normal view, the zoom control; what was pressed.
+    fn status_right(&self, ui: &mut Ui) -> Option<StatusPress> {
+        // The start page's status bar holds only the status line.
+        self.session.as_ref()?;
         let mut pressed = None;
-        for zoom in ZOOMS {
-            let state = match self.canvas.zoom == zoom {
-                true => StatusState::On,
-                false => StatusState::Plain,
-            };
-            let segment = StatusSegment::new(&self.look, self.zoom_label(zoom))
-                .clickable(true)
-                .state(state);
-            if ui.add(segment).clicked() {
-                pressed = Some(zoom);
+        for slot in STATUS_BAR {
+            match *slot {
+                Slot::Command(command, label) => {
+                    if self.draw_command(ui, Place::Status, command, label, false) {
+                        pressed = Some(StatusPress::Command(command));
+                    }
+                }
+                Slot::IconOnly(command, label) => {
+                    if self.draw_command(ui, Place::StatusIcon, command, label, false) {
+                        pressed = Some(StatusPress::Command(command));
+                    }
+                }
+                Slot::Zoom => {
+                    if let Some(press) = self.zoom_control(ui) {
+                        pressed = Some(press);
+                    }
+                }
+                Slot::Separator | Slot::Find => {}
             }
         }
         pressed
+    }
+
+    /// The zoom control of the normal view: its 「−」 and 「+」 are 「축소」 and 「확대」, its
+    /// fit button 「창에 맞춤」, its slider a step of the zoom.
+    fn zoom_control(&self, ui: &mut Ui) -> Option<StatusPress> {
+        if self.view != View::Normal {
+            return None;
+        }
+        let shown = self.shown_scale();
+        let percent = self.zoom_label()?;
+        let l10n = &self.l10n;
+        let names = ZoomNames {
+            zoom_out: l10n.text(VIEWER_COMMAND_ZOOM_OUT),
+            zoom_in: l10n.text(VIEWER_COMMAND_ZOOM_IN),
+            slider: l10n.text(VIEWER_ZOOM_SLIDER),
+            fit: l10n.text(VIEWER_COMMAND_ZOOM_FIT),
+        };
+        let answer = ZoomSlider::new(&self.look, &ZOOM_STEPS, shown, percent, names)
+            .fitted(self.canvas.zoom == Zoom::Fit)
+            .show(ui)?;
+        // 「−」 and 「+」 answer the step next to the scale shown, which is what 「축소」 and
+        // 「확대」 show; any other step is the slider's.
+        let step = |larger| match Zoom::step(shown, larger) {
+            Zoom::Scale(scale) => Some(scale),
+            Zoom::Fit => None,
+        };
+        Some(match answer {
+            ZoomAnswer::Fit => StatusPress::Command(Command::ZoomFit),
+            ZoomAnswer::Scale(scale) if Some(scale) == step(true) => {
+                StatusPress::Command(Command::ZoomIn)
+            }
+            ZoomAnswer::Scale(scale) if Some(scale) == step(false) => {
+                StatusPress::Command(Command::ZoomOut)
+            }
+            ZoomAnswer::Scale(scale) => StatusPress::Zoom(scale),
+        })
     }
 
     fn slide_list(&mut self, ui: &mut Ui) {
@@ -385,7 +394,15 @@ impl Viewer {
             return;
         }
         let options = fonts.options();
-        let out = Canvas::new(&built.deck, self.slide, &options).show(ui, &mut self.canvas);
+        // The zoom keys are the command table's (ZoomIn, ZoomOut, ZoomFit).
+        let out = Canvas::new(&built.deck, self.slide, &options)
+            .without_zoom_keys()
+            .show(ui, &mut self.canvas);
+        if self.canvas.zoom == Zoom::Fit
+            && let Some(t) = out.transform
+        {
+            self.fitted = Some(t.scale);
+        }
         if let Some(e) = out.error {
             self.message = Some(slide_failed(self.slide, &e));
         }

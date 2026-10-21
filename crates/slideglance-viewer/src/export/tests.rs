@@ -142,7 +142,8 @@ fn an_answer_ends_the_run_in_the_bar_that_says_what_it_made() {
     );
     w.get_by_label("「분기 보고.pdf」 파일을 문서 폴더에 저장했습니다.");
     w.get_by_label("Finder에서 보기");
-    w.get_by_label("열기");
+    // The toolbar's 「열기」 opens a presentation; the bar's opens the PDF.
+    assert_eq!(w.get_all_by_label("열기").count(), 2);
     shot(&mut w, "pdf-saved");
     assert_eq!(
         w.state().export.last_folder,
@@ -248,7 +249,8 @@ fn the_buttons_of_the_saved_bar_ask_the_system_and_a_refusal_is_said_in_the_stat
     w.run();
     w.get_by_label("Finder에서 보기").click();
     w.run();
-    w.get_by_label("열기").click();
+    // The bar draws after the toolbar: the last 「열기」 is the bar's.
+    w.get_all_by_label("열기").last().unwrap().click();
     w.run();
     assert_eq!(*host.revealed.lock().unwrap(), vec![path.clone()]);
     assert_eq!(*host.opened.lock().unwrap(), vec![path.clone()]);

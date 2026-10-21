@@ -13,7 +13,9 @@ use std::time::{Duration, Instant};
 mod common;
 #[path = "support/copy_rules.rs"]
 mod copy_rules;
+mod drawn;
 
+use drawn::texts;
 use egui::{
     Context, Event, FullOutput, ImageData, Key, Modifiers, RawInput, Rect, TextureId,
     ViewportCommand, pos2, vec2,
@@ -506,28 +508,6 @@ fn an_empty_or_unreadable_app_font_folder_is_answered_without_a_file_or_a_path()
         );
     }
     std::fs::remove_dir_all(&root).unwrap();
-}
-
-/// Every text the frame lays out.
-#[allow(
-    clippy::disallowed_types,
-    reason = "reads the shapes a frame painted and paints none"
-)]
-fn texts(output: &FullOutput) -> Vec<String> {
-    use egui::Shape;
-
-    fn walk(shape: &Shape, out: &mut Vec<String>) {
-        match shape {
-            Shape::Text(t) => out.push(t.galley.text().to_string()),
-            Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, out)),
-            _ => {}
-        }
-    }
-    let mut out = Vec::new();
-    for clipped in &output.shapes {
-        walk(&clipped.shape, &mut out);
-    }
-    out
 }
 
 /// A language switch draws the next frame's text in the other language and builds nothing.

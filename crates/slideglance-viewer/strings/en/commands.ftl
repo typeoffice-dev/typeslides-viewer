@@ -1,0 +1,109 @@
+# The viewer's commands: their names where they are placed, the shortcuts sheet, the key
+# names shortcuts are written with and the macOS menu bar.
+
+## Groups of the shortcuts sheet
+viewer-group-presentation = Presentation
+viewer-group-view = View
+viewer-group-show = Slide Show
+
+## Commands
+viewer-command-open = Open
+    .menu = Open…
+viewer-command-open-recent = Open Recent
+viewer-command-export-pdf = Export to PDF
+    .menu = Export to PDF…
+viewer-command-find = Find in Slides
+    .menu = Find
+viewer-command-next-result = Find Next
+viewer-command-previous-result = Find Previous
+viewer-command-settings = Settings
+    .menu = Settings…
+viewer-command-about = About SlideGlance Viewer
+viewer-command-shortcuts = Keyboard Shortcuts
+    .tips = Tips
+viewer-command-close-window = Close Window
+    .menu = Close
+viewer-command-normal = Normal
+viewer-command-sorter = Slide Sorter
+viewer-command-reading = Reading View
+viewer-command-notes = Notes
+    .menu = Slide Notes
+viewer-command-comments = Comments
+viewer-command-zoom-in = Zoom In
+viewer-command-zoom-out = Zoom Out
+viewer-command-zoom-fit = Fit to Window
+viewer-command-next-slide = Next Slide
+viewer-command-previous-slide = Previous Slide
+viewer-command-first-slide = First Slide
+viewer-command-last-slide = Last Slide
+viewer-command-from-start = From Beginning
+    .menu = Play from Start
+    .view = Slide Show
+viewer-command-from-current = From Current Slide
+    .menu = Play from Current Slide
+viewer-command-presenter = Presenter View
+viewer-command-next = Next
+viewer-command-previous = Previous
+viewer-command-go-to-number = Go to Slide Number
+viewer-command-all-slides = See All Slides
+viewer-command-black-screen = Black Screen
+viewer-command-white-screen = White Screen
+viewer-command-pen = Pen
+viewer-command-pen-off = Pen Off
+viewer-command-highlighter = Highlighter
+viewer-command-eraser = Eraser
+viewer-command-clear-ink = Erase All Ink on Slide
+viewer-command-laser = Laser Pointer
+viewer-command-slide-zoom = Zoom into Slide
+viewer-command-more-options = More Slide Show Options
+viewer-command-hide-presenter = Hide Presenter View
+viewer-command-show-presenter = Show Presenter View
+viewer-command-swap-displays = Swap Displays
+viewer-command-use-slide-show = Use Slide Show
+viewer-command-pause-timer = Pause Timer
+viewer-command-resume-timer = Resume Timer
+viewer-command-restart-timer = Restart Timer
+viewer-command-notes-larger = Make Notes Text Larger
+viewer-command-notes-smaller = Make Notes Text Smaller
+viewer-command-end-show = End Show
+
+## The shortcuts sheet
+viewer-shortcuts-title = Keyboard Shortcuts
+viewer-shortcuts-back = Back
+# The keys of one command, written out.
+viewer-shortcut = { $keys }
+
+## Key names
+viewer-key-return = Return
+viewer-key-enter = Enter
+viewer-key-escape = Esc
+viewer-key-space = Space
+viewer-key-backspace = Backspace
+viewer-key-home = Home
+viewer-key-end = End
+viewer-key-page-up = Page Up
+viewer-key-page-down = Page Down
+viewer-key-ctrl = Ctrl
+viewer-key-alt = Alt
+viewer-key-shift = Shift
+viewer-key-click = Click
+viewer-key-number = Number
+
+## The macOS menu bar: menus and the rows the system supplies
+viewer-menu-app = SlideGlance Viewer
+viewer-menu-file = File
+viewer-menu-edit = Edit
+viewer-menu-view = View
+viewer-menu-show = Slide Show
+viewer-menu-window = Window
+viewer-menu-help = Help
+viewer-menu-services = Services
+viewer-menu-hide = Hide SlideGlance Viewer
+viewer-menu-hide-others = Hide Others
+viewer-menu-show-all = Show All
+viewer-menu-quit = Quit SlideGlance Viewer
+viewer-menu-minimize = Minimize
+viewer-menu-zoom = Zoom
+
+## The desktop app
+viewer-menu-failed = The menu bar could not be built. The app runs without it.

@@ -1,16 +1,17 @@
 //! The slide sorter: every slide as a picture in a grid, the slide shown marked. A press
-//! picks a slide, a double press or Enter opens it in the normal view, and the arrow keys
-//! step across the grid. Only the rows on screen are drawn, through the canvas's pictures.
+//! picks a slide, a double press or Enter opens it in the normal view (the command
+//! 「기본」), and the arrow keys step across the grid. Only the rows on screen are drawn, through the canvas's pictures.
 
 use egui::{Key, Ui, vec2};
 use slideglance_l10n::Args;
 use slideglance_look::widgets::{ListSection, Notice, SectionedList, Surface, WindowLayout};
 
+use crate::commands::Command;
 use crate::components::{NumberPlace, SlideTile};
 use crate::keys::{
     VIEWER_SLIDE_HIDDEN, VIEWER_SLIDES_EMPTY_TITLE, VIEWER_SLIDES_EMPTY_TITLE__HINT,
 };
-use crate::{View, Viewer, shown_in_show};
+use crate::{Viewer, shown_in_show};
 
 /// How wide the sorter draws a slide, in screen points.
 pub const SORTER_WIDTH: f32 = 220.0;
@@ -22,8 +23,9 @@ impl Viewer {
     /// The slide sorter.
     pub(crate) fn sorter(&mut self, ui: &mut Ui) {
         self.sorter_keys(ui);
+        let ctx = ui.ctx().clone();
         let mut layout = WindowLayout::new(ui, "sorter");
-        self.top_bar(&mut layout);
+        self.top_bar(&ctx, &mut layout);
         layout.body(Surface::Workspace, |ui| {
             self.grid(ui);
             self.show_bar(ui);
@@ -53,7 +55,7 @@ impl Viewer {
         } else if up && self.slide >= columns {
             self.go_to(self.slide - columns);
         } else if open {
-            self.set_view(View::Normal);
+            self.run(ui.ctx(), Command::Normal);
         }
     }
 
@@ -123,7 +125,7 @@ impl Viewer {
         });
         if let Some(index) = opened {
             self.go_to(index);
-            self.set_view(View::Normal);
+            self.run(ui.ctx(), Command::Normal);
         } else if let Some(index) = picked {
             self.go_to(index);
         }

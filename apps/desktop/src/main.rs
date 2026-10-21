@@ -6,9 +6,15 @@
 //! directory `$SLIDEGLANCE_FONTS` names; without one the slides are drawn with no words.
 //! 「PDF로 내보내기」 opens the viewer's dialog, which starts at the presentation's name and
 //! the folder it is in; the save dialog, showing the file in the Finder and opening it are the
-//! system's, through the `export` module. The UI language is the first of the system's languages the viewer supports.
-//! The window draws in the look the viewer and the editor share (`slideglance-look`), its UI
-//! fonts from the same app font set the slides use.
+//! system's, through the `export` module. The UI language is the first of the system's
+//! languages the viewer supports. The window draws in the look the viewer and the editor share
+//! (`slideglance-look`), its UI fonts from the same app font set the slides use. 「열기」 runs
+//! through the viewer's command table, which the window answers with the open dialog
+//! ([`Viewer::answer_open`]). On macOS the menu bar is built from the viewer's menu table
+//! ([`menu`]), its 「최근 사용한 파일 열기」 submenu from the recent list.
+
+#[cfg(target_os = "macos")]
+mod menu;
 
 #[cfg(not(target_arch = "wasm32"))]
 use eframe::egui::ViewportBuilder;
@@ -57,25 +63,35 @@ mod desktop {
     use eframe::egui::{Context, Ui, ViewportCommand};
     use eframe::{App, Frame};
     use slideglance_font::{AppFonts, DirectorySource};
+    #[cfg(target_os = "macos")]
+    use slideglance_l10n::Message;
     use slideglance_l10n::choose;
     use slideglance_viewer::app_data::AppData;
+    #[cfg(target_os = "macos")]
+    use slideglance_viewer::keys::VIEWER_MENU_FAILED;
     use slideglance_viewer::keys::{VIEWER_OPEN_DIALOG_FILTER, VIEWER_OPEN_DIALOG_TITLE};
     use slideglance_viewer::{Viewer, readable_fonts};
 
     use crate::export::Host;
+    #[cfg(target_os = "macos")]
+    use crate::menu::MenuBar;
 
     /// The window: the viewer, drained of the writer's changes before each frame, with the
-    /// open dialog it asks for, the title last given to the window and the app font set its UI
-    /// fonts come from.
+    /// open dialog it asks for, the title last given to the window, the app font set its UI
+    /// fonts come from and, on macOS, the menu bar.
     pub struct Window {
         viewer: Viewer,
         title: String,
         fonts: Option<Arc<AppFonts>>,
+        #[cfg(target_os = "macos")]
+        menu: Option<MenuBar>,
     }
 
     impl Window {
         /// The window over `viewer`, the viewer's look applied to `ctx` once: the style, and
-        /// the UI fonts of `fonts` in the viewer's UI language.
+        /// the UI fonts of `fonts` in the viewer's UI language. On macOS the menu bar is built and
+        /// made the app's; when it cannot be, the window runs without it and says why in the
+        /// status line.
         pub fn new(ctx: &Context, mut viewer: Viewer, fonts: Option<Arc<AppFonts>>) -> Self {
             if let Some(app) = &fonts {
                 let language = viewer.language();
@@ -83,16 +99,33 @@ mod desktop {
             }
             viewer.look().apply(ctx);
             let title = viewer.window_title().as_str().to_owned();
+            #[cfg(target_os = "macos")]
+            let menu = match MenuBar::new(ctx, &viewer) {
+                Ok(menu) => Some(menu),
+                Err(_) => {
+                    viewer.notify(Message::from(VIEWER_MENU_FAILED));
+                    None
+                }
+            };
             Window {
                 viewer,
                 title,
                 fonts,
+                #[cfg(target_os = "macos")]
+                menu,
             }
         }
     }
 
     impl App for Window {
         fn logic(&mut self, ctx: &Context, _frame: &mut Frame) {
+            #[cfg(target_os = "macos")]
+            if let Some(menu) = &mut self.menu
+                && menu.update(ctx, &mut self.viewer).is_err()
+            {
+                self.viewer.notify(Message::from(VIEWER_MENU_FAILED));
+                self.menu = None;
+            }
             self.viewer.logic(ctx);
             // The UI fonts follow the UI language: made again only when it changed.
             let language = self.viewer.language();
@@ -160,6 +193,7 @@ mod desktop {
         };
         viewer.set_app_fonts(fonts.clone());
         viewer.set_export_host(Arc::new(Host));
+        viewer.answer_open();
         if let Some(data) = AppData::system() {
             viewer.set_app_data(data);
         }
@@ -170,5 +204,17 @@ mod desktop {
             viewer.fail(message);
         }
         (viewer, fonts)
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use slideglance_viewer::commands::Command;
+
+    /// The window answers 「열기」 with its dialog, so the command runs from the start.
+    #[test]
+    fn the_desktop_viewer_answers_open() {
+        let (viewer, _) = super::desktop::viewer(None, None);
+        assert!(viewer.enabled(Command::Open));
     }
 }

@@ -461,6 +461,7 @@ pub struct Canvas<'a, 'o> {
     options: &'a RenderOptions<'o>,
     mode: Mode,
     zoom: Option<Zoom>,
+    zoom_keys: bool,
     layout: Option<&'a SlideLayout>,
 }
 
@@ -474,6 +475,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             options,
             mode: Mode::View,
             zoom: None,
+            zoom_keys: true,
             layout: None,
         }
     }
@@ -498,6 +500,14 @@ impl<'a, 'o> Canvas<'a, 'o> {
     #[must_use]
     pub fn zoom(mut self, zoom: Zoom) -> Self {
         self.zoom = Some(zoom);
+        self
+    }
+
+    /// Leaves ⌘+, ⌘=, ⌘− and ⌘0 to the host, which zooms through [`CanvasState::zoom`] from
+    /// commands of its own; scrolling still moves a zoomed slide.
+    #[must_use]
+    pub fn without_zoom_keys(mut self) -> Self {
+        self.zoom_keys = false;
         self
     }
 
@@ -656,8 +666,9 @@ impl<'a, 'o> Canvas<'a, 'o> {
         out
     }
 
-    /// ⌘+, ⌘− and ⌘0 while no other widget has the keyboard, and scrolling over a slide
-    /// larger than its space. A zoom step starts from the scale the slide is shown at now.
+    /// ⌘+, ⌘− and ⌘0 while no other widget has the keyboard and the host has not kept them
+    /// ([`Canvas::without_zoom_keys`]), and scrolling over a slide larger than its space. A
+    /// zoom step starts from the scale the slide is shown at now.
     fn zoom_input(
         &self,
         ui: &Ui,
@@ -666,9 +677,10 @@ impl<'a, 'o> Canvas<'a, 'o> {
         size: (f64, f64),
         rect: Rect,
     ) {
-        let free = ui
-            .ctx()
-            .memory(|m| m.focused().is_none_or(|id| id == response.id));
+        let free = self.zoom_keys
+            && ui
+                .ctx()
+                .memory(|m| m.focused().is_none_or(|id| id == response.id));
         if free {
             let shown = SlideTransform::place(size, rect, state.zoom, state.pan).scale;
             let (larger, smaller, fit) = ui.input_mut(|i| {

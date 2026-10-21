@@ -13,14 +13,20 @@ use slideglance_l10n::{Key, Language, Localizer};
 use slideglance_look::Look;
 use slideglance_look::widgets::Surface;
 
-use super::{CATALOGUE, EndScreen, NumberPlace, PresenterText, SlideTile};
+use super::{
+    CATALOGUE, CommandButton, EndScreen, NumberPlace, Place, PresenterText, SheetGroup, SheetRow,
+    ShortcutSheet, SlideTile,
+};
 use crate::{clock, resources};
+use slideglance_look::Icon;
 
 /// Which snapshot draws which widget of the catalogue.
 const GALLERY: &[(&str, &[&str])] = &[
     ("viewer_slide_tiles", &["SlideTile"]),
     ("viewer_end_screen", &["EndScreen"]),
     ("viewer_presenter_text", &["PresenterText"]),
+    ("viewer_command_buttons", &["CommandButton"]),
+    ("viewer_shortcut_sheet", &["ShortcutSheet"]),
 ];
 
 struct State {
@@ -111,7 +117,7 @@ fn end_screen_snapshot() {
 #[test]
 fn presenter_text_snapshot() {
     let mut h = harness(760.0, 240.0, |ui, s| {
-        let next = s.l10n.text(Key::message("viewer-show-next"));
+        let next = s.l10n.text(Key::message("viewer-presenter-next-heading"));
         Surface::Presenter.frame().show(ui, |ui| {
             ui.set_min_size(ui.available_size());
             ui.add(PresenterText::Clock(clock(754.0)));
@@ -124,6 +130,80 @@ fn presenter_text_snapshot() {
         });
     });
     h.snapshot("viewer_presenter_text");
+}
+
+/// A command's button in each place a bar puts one, on, plain and disabled: the toolbar with its
+/// name and as its icon, the presenter view's dark tools, the status bar's segment and icon
+/// button, and the reading view's button.
+#[test]
+fn command_buttons_snapshot() {
+    let mut h = harness(760.0, 260.0, |ui, s| {
+        let text = |id| s.l10n.text(Key::message(id));
+        let keys = || Some(text("viewer-command-find"));
+        let row = |ui: &mut Ui, place, icon, dark| {
+            for (on, enabled) in [(true, true), (false, true), (false, false)] {
+                ui.add(
+                    CommandButton::new(&s.look, place, icon, text("viewer-command-normal"))
+                        .on(on)
+                        .enabled(enabled)
+                        .dark(dark)
+                        .keys(keys()),
+                );
+            }
+        };
+        Frame::new().fill(Surface::Chrome.fill()).show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            ui.horizontal(|ui| row(ui, Place::Toolbar, Some(Icon::SlideText), false));
+            ui.horizontal(|ui| row(ui, Place::ToolbarIcon, Some(Icon::SlideText), false));
+        });
+        Surface::Presenter.frame().show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            ui.horizontal(|ui| row(ui, Place::Toolbar, Some(Icon::DismissCircle), true));
+        });
+        Frame::new().fill(Surface::Panel.fill()).show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            ui.horizontal(|ui| row(ui, Place::Status, Some(Icon::Notebook), false));
+            ui.horizontal(|ui| row(ui, Place::StatusIcon, Some(Icon::SlideGrid), false));
+            ui.horizontal(|ui| row(ui, Place::Button, None, false));
+        });
+    });
+    h.snapshot("viewer_command_buttons");
+}
+
+/// The keyboard shortcuts page with two groups, a long list of keys and a command the viewer
+/// does not carry yet, dimmed.
+#[test]
+fn shortcut_sheet_snapshot() {
+    let mut h = harness(1000.0, 360.0, |ui, s| {
+        let text = |id| s.l10n.text(Key::message(id));
+        let row = |name, keys, enabled| SheetRow {
+            name: text(name),
+            keys: text(keys),
+            enabled,
+        };
+        let sheet = ShortcutSheet {
+            back: text("viewer-shortcuts-back"),
+            title: text("viewer-shortcuts-title"),
+            groups: vec![
+                SheetGroup {
+                    name: text("viewer-group-view"),
+                    rows: vec![
+                        row("viewer-command-normal", "viewer-key-home", true),
+                        row("viewer-command-sorter", "viewer-key-page-down", true),
+                    ],
+                },
+                SheetGroup {
+                    name: text("viewer-group-show"),
+                    rows: vec![
+                        row("viewer-command-next", "viewer-key-space", true),
+                        row("viewer-command-black-screen", "viewer-key-escape", false),
+                    ],
+                },
+            ],
+        };
+        let _ = sheet.show(&s.look, ui);
+    });
+    h.snapshot("viewer_shortcut_sheet");
 }
 
 /// Every widget of the catalogue is drawn by a snapshot of the gallery that was written, and

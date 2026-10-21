@@ -4,24 +4,23 @@
 //!
 //! A step goes slide by slide: a slide's animations are not played, and its transition is
 //! not drawn. The presenter view's clock counts from the show's first frame by egui's input
-//! time, so no clock is read on the drawing path.
+//! time, so no clock is read on the drawing path. The keys and the press that step a show are
+//! the command table's ([`crate::commands`]).
 
 use std::time::Duration;
 
-use egui::{Align, Key, Layout, Ui, vec2};
+use egui::{Ui, vec2};
 use slideglance_canvas::{Canvas, CanvasError, Zoom};
 use slideglance_l10n::{Args, Message};
-use slideglance_look::Icon;
 use slideglance_look::widgets::{
-    Button, Edge, Label, Surface, Tone, ToolbarButton, WindowLayout, rule, scrolled,
-    toolbar_separator,
+    Edge, Label, Surface, Tone, WindowLayout, rule, scrolled, toolbar_separator,
 };
 use slideglance_render::notes_text;
 
-use crate::components::{EndScreen, PresenterText};
+use crate::commands::{Command, PRESENTER_TOP};
+use crate::components::{EndScreen, Place, PresenterText};
 use crate::keys::{
-    VIEWER_PRESENTER_NEXT_HEADING, VIEWER_READING_EXIT, VIEWER_SHOW_AT_END, VIEWER_SHOW_END,
-    VIEWER_SHOW_ENDED, VIEWER_SHOW_NEXT, VIEWER_SHOW_NOTES, VIEWER_SHOW_PREVIOUS,
+    VIEWER_PRESENTER_NEXT_HEADING, VIEWER_SHOW_AT_END, VIEWER_SHOW_ENDED, VIEWER_SHOW_NOTES,
     VIEWER_SLIDE_FAILED, VIEWER_SLIDE_POSITION,
 };
 use crate::{View, Viewer, reason, shown_in_show};
@@ -136,7 +135,7 @@ impl Viewer {
     }
 
     /// Shows the first slide of the show, or the last.
-    fn step_to_end(&mut self, last: bool) {
+    pub(crate) fn step_to_end(&mut self, last: bool) {
         let Some(deck) = self.deck() else {
             return;
         };
@@ -167,46 +166,6 @@ impl Viewer {
         }
     }
 
-    /// The keys of a show: the next step, the step back, the first and the last slide, and
-    /// Escape to end it.
-    fn show_keys(&mut self, ui: &Ui) {
-        if ui.ctx().memory(|m| m.focused().is_some()) {
-            return;
-        }
-        let (next, back, first, last, end) = ui.input(|i| {
-            let any = |keys: &[Key]| keys.iter().any(|k| i.key_pressed(*k));
-            (
-                any(&[
-                    Key::ArrowRight,
-                    Key::ArrowDown,
-                    Key::PageDown,
-                    Key::Space,
-                    Key::Enter,
-                    Key::N,
-                ]),
-                any(&[
-                    Key::ArrowLeft,
-                    Key::ArrowUp,
-                    Key::PageUp,
-                    Key::Backspace,
-                    Key::P,
-                ]),
-                i.key_pressed(Key::Home),
-                i.key_pressed(Key::End),
-                i.key_pressed(Key::Escape),
-            )
-        });
-        if end {
-            self.end_show();
-        } else if next {
-            self.advance(true);
-        } else if back {
-            self.advance(false);
-        } else if first || last {
-            self.step_to_end(last);
-        }
-    }
-
     /// The view of a show in progress.
     pub(crate) fn show_view(&mut self, ui: &mut Ui) {
         let now = ui.input(|i| i.time);
@@ -214,7 +173,6 @@ impl Viewer {
             let started = *show.started.get_or_insert(now);
             show.elapsed = now - started;
         }
-        self.show_keys(ui);
         match self.view {
             View::Presenter => self.presenter(ui),
             View::Reading => self.reading(ui),
@@ -230,25 +188,24 @@ impl Viewer {
             self.show_slide(ui, self.showing());
         });
         if ui.input(|i| i.pointer.primary_clicked()) {
-            self.advance(true);
+            self.run(ui.ctx(), Command::Next);
         }
     }
 
     /// The reading view: the slide fitted to the window, a bar to step through the show.
     fn reading(&mut self, ui: &mut Ui) {
+        let layout_ctx = ui.ctx().clone();
         let mut layout = WindowLayout::new(ui, "reading");
-        let (step, exit) = layout.status_bar(
+        let (back, exit) = layout.status_bar(
             |ui| self.step_controls(ui),
             |ui| {
-                let exit = Button::secondary(&self.look, self.l10n.text(VIEWER_READING_EXIT));
-                ui.add(exit).clicked()
+                self.draw_command(ui, Place::Button, Command::EndShow, None, false)
+                    .then_some(Command::EndShow)
             },
         );
-        if let Some(forward) = step {
-            self.advance(forward);
-        }
-        if exit {
-            self.end_show();
+        let ctx = layout_ctx;
+        for command in [back, exit].into_iter().flatten() {
+            self.run(&ctx, command);
         }
         layout.body(Surface::Show, |ui| {
             self.show_slide(ui, self.showing());
@@ -270,16 +227,21 @@ impl Viewer {
         };
         let ratio = self.slide_ratio();
         let mut layout = WindowLayout::new(ui, "presenter");
+        // The top tools have a row of their own above the time and the steps (viewer.md 「발표자
+        // 보기」), on the dark surface.
+        layout.bar(Edge::Top, Surface::Presenter, |ui| {
+            for slot in PRESENTER_TOP {
+                if let Some((command, label)) = slot.command()
+                    && self.draw_command(ui, Place::Toolbar, command, label, true)
+                {
+                    self.run(ui.ctx(), command);
+                }
+            }
+        });
         layout.bar(Edge::Top, Surface::Presenter, |ui| {
             ui.add(PresenterText::Clock(clock(elapsed)));
             toolbar_separator(ui);
             self.step_buttons(ui);
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let end = Button::secondary(&self.look, self.l10n.text(VIEWER_SHOW_END));
-                if ui.add(end).clicked() {
-                    self.end_show();
-                }
-            });
         });
         layout.pane(Edge::Right, width, Surface::Presenter, |ui| {
             ui.add(PresenterText::Heading(
@@ -303,25 +265,18 @@ impl Viewer {
 
     /// The step buttons and where the show stands.
     fn step_buttons(&mut self, ui: &mut Ui) {
-        if let Some(forward) = self.step_controls(ui) {
-            self.advance(forward);
+        if let Some(command) = self.step_controls(ui) {
+            self.run(ui.ctx(), command);
         }
     }
 
-    /// The step buttons and where the show stands, drawn on a dark surface in the presenter
-    /// view; the step asked for, forward or back.
-    fn step_controls(&self, ui: &mut Ui) -> Option<bool> {
+    /// The step buttons and where the show stands, on the dark tools in the presenter view;
+    /// the command pressed, 「이전」 or 「다음」.
+    fn step_controls(&self, ui: &mut Ui) -> Option<Command> {
         let dark = self.view == View::Presenter;
-        let button = |icon, key| {
-            let b = ToolbarButton::icon_only(&self.look, icon, self.l10n.text(key));
-            if dark { b.dark() } else { b }
-        };
-        let mut step = None;
-        if ui
-            .add(button(Icon::ChevronLeft, VIEWER_SHOW_PREVIOUS))
-            .clicked()
-        {
-            step = Some(false);
+        let mut pressed = None;
+        if self.draw_command(ui, Place::ToolbarIcon, Command::Previous, None, dark) {
+            pressed = Some(Command::Previous);
         }
         let n = self.slide_count();
         let position = match self.showing() {
@@ -335,13 +290,10 @@ impl Viewer {
         };
         let tone = if dark { Tone::Dark } else { Tone::Status };
         ui.add(Label::new(position).tone(tone));
-        if ui
-            .add(button(Icon::ChevronRight, VIEWER_SHOW_NEXT))
-            .clicked()
-        {
-            step = Some(true);
+        if self.draw_command(ui, Place::ToolbarIcon, Command::Next, None, dark) {
+            pressed = Some(Command::Next);
         }
-        step
+        pressed
     }
 
     /// The slide's height over its width, 0.75 when unknown.

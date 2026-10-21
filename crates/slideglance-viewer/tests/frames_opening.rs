@@ -367,3 +367,17 @@ fn the_start_page_and_its_bar_act() {
     assert_eq!(bar_kind(&h), None);
     assert!(!h.state_mut().viewer.take_open_request());
 }
+
+/// 「찾아보기…」 runs 「열기」 through the command table: without an app that answers it, the
+/// press asks for nothing.
+#[test]
+fn browse_runs_open_through_the_command_table() {
+    let mut h = harness(Viewer::default());
+    h.get_by_label("찾아보기…").click();
+    h.run();
+    assert!(!h.state_mut().viewer.take_open_request());
+    h.state_mut().viewer.answer_open();
+    h.get_by_label("찾아보기…").click();
+    h.run();
+    assert!(h.state_mut().viewer.take_open_request());
+}

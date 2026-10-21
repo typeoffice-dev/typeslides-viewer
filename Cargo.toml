@@ -71,6 +71,7 @@ rfd = "0.17.2"
 dirs = "7.0.0"
 jiff = "0.2.38"
 serde = { version = "1.0.229", features = ["derive"] }
+muda = { version = "0.21.2", default-features = false }
 
 [profile.release]
 debug = "line-tables-only"

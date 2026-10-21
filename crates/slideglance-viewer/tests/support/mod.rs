@@ -59,11 +59,13 @@ pub fn pptx_in(dir: &Path, name: &str) -> PathBuf {
     std::fs::canonicalize(&path).unwrap()
 }
 
-/// A viewer that opens with the app font set and keeps its recent list in `dir`.
+/// A viewer that opens with the app font set and keeps its recent list in `dir`, its 「열기」
+/// answered as the desktop answers it.
 pub fn viewer_in(dir: &Path) -> Viewer {
     let mut v = Viewer::default();
     v.set_app_fonts(Some(common::app_fonts()));
     v.set_app_data(app_data(dir));
+    v.answer_open();
     v
 }
 

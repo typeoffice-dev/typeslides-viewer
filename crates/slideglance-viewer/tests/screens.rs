@@ -1,0 +1,221 @@
+//! The screens the command table draws, as kittest snapshots in the look with the UI fonts of
+//! the app font set, in the notation of the platform the tests run on: the keyboard shortcuts
+//! page in Korean and English (「뷰어 · 키보드」), the presenter view with its 「팁」 and the page
+//! it opens; each bar's disabled buttons pressed to no effect; the page fitting in the pseudo
+//! language, Korean and English; and the page's content column measured against viewer.md
+//! 「정보 쪽」. The
+//! snapshots are written to `tests/snapshots/` for review; `UPDATE_SNAPSHOTS=1` writes them
+//! anew.
+#![cfg(not(target_arch = "wasm32"))]
+
+use std::path::Path;
+use std::sync::Arc;
+
+#[path = "../../slideglance-canvas/tests/common/mod.rs"]
+mod common;
+#[path = "../../slideglance-look/tests/common/pseudo.rs"]
+mod pseudo;
+
+use egui::os::OperatingSystem;
+use egui::{Rect, pos2, vec2};
+use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
+use slideglance_doc::ENTRY;
+use slideglance_font::AppFonts;
+use slideglance_l10n::{Language, Localizer};
+use slideglance_look::tokens::CONTENT_WIDTH;
+use slideglance_look::widgets::page::PAGE_MARGIN;
+use slideglance_session::Session;
+use slideglance_viewer::commands::{Command, STATUS_BAR, TOOLBAR, sheet};
+use slideglance_viewer::keys::{VIEWER_COMMAND_SHORTCUTS__TIPS, VIEWER_SHORTCUTS_TITLE};
+use slideglance_viewer::{Page, View, Viewer, resources};
+
+/// The viewer over the canvas's test deck, or with nothing open when `deck` is false, in
+/// `language`, its look applied with the app font
+/// set's UI fonts on the first frame, in a window `width` by `height` points on the platform
+/// the test runs on, so the keys are written as the sheet writes them there (macOS glyphs on
+/// macOS).
+fn harness(language: Language, width: f32, height: f32) -> Harness<'static, Viewer> {
+    harness_over(true, language, width, height)
+}
+
+fn harness_over(
+    deck: bool,
+    language: Language,
+    width: f32,
+    height: f32,
+) -> Harness<'static, Viewer> {
+    let app: Arc<AppFonts> = common::app_fonts();
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../slideglance-canvas/tests/deck");
+    let files = slideglance_doc::read_folder(&folder).unwrap();
+    let mut viewer = match deck {
+        true => Viewer::new(Session::view_files(files, ENTRY, Some(Arc::clone(&app)))),
+        false => Viewer::default(),
+    };
+    viewer.set_language(language);
+    let mut ready = false;
+    let mut harness = Harness::builder()
+        .with_size(vec2(width, height))
+        .build_ui_state(
+            move |ui, v: &mut Viewer| {
+                if !ready {
+                    let language = v.language();
+                    v.look_mut().set_fonts(ui.ctx(), &app, language);
+                    v.look().apply(ui.ctx());
+                    ready = true;
+                }
+                v.show(ui);
+            },
+            viewer,
+        );
+    harness.ctx.set_os(OperatingSystem::from_target_os());
+    harness.run();
+    harness
+}
+
+/// Opens the shortcuts page the way ⌘/ does.
+fn open_sheet(h: &mut Harness<'static, Viewer>) {
+    let ctx = h.ctx.clone();
+    assert!(h.state_mut().run(&ctx, Command::Shortcuts));
+    h.run();
+    assert_eq!(h.state().page(), Some(Page::Shortcuts));
+}
+
+#[test]
+fn the_shortcuts_page_in_korean_snapshot() {
+    let mut h = harness(Language::Korean, 1600.0, 1000.0);
+    open_sheet(&mut h);
+    h.snapshot("shortcuts_ko");
+}
+
+#[test]
+fn the_shortcuts_page_in_english_snapshot() {
+    let mut h = harness(Language::English, 1600.0, 1000.0);
+    open_sheet(&mut h);
+    h.snapshot("shortcuts_en");
+}
+
+/// The presenter view with 「팁」 among its top tools, and the page 「팁」 opens over it.
+#[test]
+fn the_presenter_tips_snapshot() {
+    let mut h = harness(Language::Korean, 1600.0, 1000.0);
+    h.state_mut().set_view(View::Presenter);
+    h.run();
+    h.snapshot("presenter_tips");
+    let tips = Localizer::new(Language::Korean, &resources())
+        .text(VIEWER_COMMAND_SHORTCUTS__TIPS)
+        .to_string();
+    h.get_by_label(&tips).click();
+    h.run();
+    assert_eq!(h.state().page(), Some(Page::Shortcuts));
+    assert_eq!(
+        h.state().view(),
+        View::Presenter,
+        "the show runs on under the page"
+    );
+    h.snapshot("presenter_tips_open");
+}
+
+/// The page's content column is at most [`CONTENT_WIDTH`] wide and centred in the window, and
+/// every row of the sheet stands inside it; a window narrower than the column and its margins
+/// gives the column what is left inside [`PAGE_MARGIN`] (viewer.md 「정보 쪽」). The column is
+/// read where the title starts; the harness may set the page in by a margin of its own on both
+/// sides, which keeps it centred.
+#[test]
+fn the_shortcuts_page_keeps_its_content_width() {
+    for width in [1600.0_f32, 900.0] {
+        let mut h = harness(Language::Korean, width, 1000.0);
+        open_sheet(&mut h);
+        let l10n = Localizer::new(Language::Korean, &resources());
+        let title = l10n.text(VIEWER_SHORTCUTS_TITLE).to_string();
+        // The title is the topmost text of that name; the sheet's row of the same command
+        // stands below it.
+        let at = h
+            .query_all_by_label(&title)
+            .map(|n| n.rect())
+            .min_by(|a, b| a.top().total_cmp(&b.top()))
+            .unwrap();
+        let (left, right) = (at.left(), width - at.left());
+        let column = right - left;
+        match width - 2.0 * f32::from(PAGE_MARGIN.left) > CONTENT_WIDTH + 16.0 {
+            true => assert!(
+                (column - CONTENT_WIDTH).abs() < 0.5,
+                "{width}: the column is {column} wide"
+            ),
+            false => assert!(
+                column < CONTENT_WIDTH && left >= f32::from(PAGE_MARGIN.left),
+                "{width}: the column {left}..{right} keeps its margins"
+            ),
+        }
+        for (_, rows) in sheet() {
+            for command in rows {
+                let name = l10n.text(command.spec().label).to_string();
+                for node in h.query_all_by_label(&name) {
+                    let r = node.rect();
+                    assert!(
+                        r.left() >= left - 0.5 && r.right() <= right + 0.5,
+                        "{width}: {name} at {r:?} outside {left}..{right}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// What the viewer shows and holds, to compare before and after a press that must do nothing.
+fn state(v: &mut Viewer) -> String {
+    let pdf = v.take_pdf().is_some();
+    let open = v.take_open_request();
+    format!(
+        "{:?} {} {:?} {:?} {:?} {pdf} {open}",
+        v.view(),
+        v.slide(),
+        v.showing(),
+        v.canvas().zoom,
+        v.page()
+    )
+}
+
+/// Every disabled button of the bars, pressed where it is drawn, does nothing: the toolbar
+/// with nothing open (the start page's status bar holds no command) and both bars over the
+/// test deck, where the commands the viewer does not carry are still disabled.
+#[test]
+fn a_disabled_button_does_nothing() {
+    for (deck, bars) in [(false, &[TOOLBAR][..]), (true, &[TOOLBAR, STATUS_BAR][..])] {
+        let mut h = harness_over(deck, Language::English, 1280.0, 800.0);
+        let l10n = Localizer::new(Language::English, &resources());
+        for slot in bars.iter().flat_map(|b| b.iter()) {
+            let Some((command, label)) = slot.command() else {
+                continue;
+            };
+            if h.state().enabled(command) {
+                continue;
+            }
+            let name = l10n.text(label.unwrap_or(command.spec().label)).to_string();
+            let before = state(h.state_mut());
+            let buttons = h.query_all_by_label(&name).collect::<Vec<_>>();
+            assert!(!buttons.is_empty(), "{command:?} drawn");
+            for button in buttons {
+                button.click();
+            }
+            h.run();
+            assert_eq!(state(h.state_mut()), before, "{command:?}");
+        }
+    }
+}
+
+/// The shortcuts page fits in every language, in the largest window and the smallest the
+/// viewer opens: no text cut, out of its clip, off the screen or over another. A page taller
+/// than the window scrolls; the window is as tall as the page there, so the scroll area's fold
+/// cuts no row.
+#[test]
+fn the_shortcuts_page_fits_in_every_language() {
+    pseudo::every_language(|language| {
+        for (width, height) in [(1280.0, 800.0), (800.0, 1000.0)] {
+            let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(width, height));
+            let mut h = harness(language, width, height);
+            open_sheet(&mut h);
+            pseudo::assert_fits(h.output(), screen, &format!("{language:?}, {width}"));
+        }
+    });
+}
