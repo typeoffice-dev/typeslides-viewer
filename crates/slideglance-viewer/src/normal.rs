@@ -244,8 +244,13 @@ impl Viewer {
                 }
                 field.request_focus();
             } else if query != self.query {
+                // The hits are the text searched before: a changed text is searched on Return,
+                // never stepped through as that text's hits.
                 self.query = query;
                 self.found_none = false;
+                self.hits.clear();
+                self.hit = None;
+                self.mark_hits();
             }
         }
     }
