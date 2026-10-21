@@ -9,8 +9,8 @@ use std::time::Duration;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_doc::disk_path;
 use slideglance_doc::{
-    AssetError, Built, Changed, DocError, Files, ImportForm, ImportOptions, Memo, Sources, Work,
-    import_pptx_deferred,
+    AssetError, BuildProgress, Built, Changed, DocError, Files, ImportForm, ImportOptions, Memo,
+    Sources, Work, import_pptx_deferred,
 };
 use slideglance_font::AppFonts;
 use slideglance_model::assets::ASSET_BUDGET;
@@ -119,10 +119,17 @@ pub struct Session {
 impl Session {
     /// A session over files held in memory, with no folder to write to; built at once.
     pub fn from_files(files: Files, entry: &str, fonts: Option<Arc<AppFonts>>) -> Self {
-        Session::with_sources(Sources::from_files(files), entry, fonts)
+        Session::with_sources(Sources::from_files(files), entry, fonts, None)
     }
 
-    fn with_sources(files: Sources, entry: &str, fonts: Option<Arc<AppFonts>>) -> Self {
+    /// A session over `files`, built at once; the build reports into `progress` when one is
+    /// given, and the builds after it into nothing.
+    fn with_sources(
+        files: Sources,
+        entry: &str,
+        fonts: Option<Arc<AppFonts>>,
+        progress: Option<Arc<BuildProgress>>,
+    ) -> Self {
         let mut session = Session {
             files,
             entry: entry.to_string(),
@@ -139,7 +146,12 @@ impl Session {
             #[cfg(not(target_arch = "wasm32"))]
             followed: None,
         };
+        let followed = progress.is_some();
+        session.memo.set_progress(progress);
         session.build();
+        if followed {
+            session.memo.set_progress(None);
+        }
         session
     }
 
@@ -151,7 +163,7 @@ impl Session {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn open(root: &Path, fonts: Option<Arc<AppFonts>>) -> Result<Self, SessionError> {
         let lock = WriteLock::acquire(root)?;
-        Session::from_folder(root, fonts, Some(lock))
+        Session::from_folder(root, fonts, Some(lock), None)
     }
 
     /// Opens the deck folder `root` to view it: watches it, reads its files and builds them
@@ -160,7 +172,19 @@ impl Session {
     /// its own is refused with [`SessionError::Viewing`].
     #[cfg(not(target_arch = "wasm32"))]
     pub fn view(root: &Path, fonts: Option<Arc<AppFonts>>) -> Result<Self, SessionError> {
-        let mut session = Session::from_folder(root, fonts, None)?;
+        Session::view_following(root, fonts, None)
+    }
+
+    /// [`Session::view`], its first build reporting its step and the slides it built into
+    /// `progress`, which another thread reads ([`BuildState::of`]); the builds after it
+    /// report nothing.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn view_following(
+        root: &Path,
+        fonts: Option<Arc<AppFonts>>,
+        progress: Option<Arc<BuildProgress>>,
+    ) -> Result<Self, SessionError> {
+        let mut session = Session::from_folder(root, fonts, None, progress)?;
         session.viewing = true;
         session.read_writer();
         Ok(session)
@@ -194,6 +218,17 @@ impl Session {
         limits: &ReadLimits,
         fonts: Option<Arc<AppFonts>>,
     ) -> Result<Self, DocError> {
+        Session::view_pptx_following(origin, limits, fonts, None)
+    }
+
+    /// [`Session::view_pptx`], its first build reporting into `progress` as
+    /// [`Session::view_following`]'s does.
+    pub fn view_pptx_following(
+        origin: PackageOrigin,
+        limits: &ReadLimits,
+        fonts: Option<Arc<AppFonts>>,
+        progress: Option<Arc<BuildProgress>>,
+    ) -> Result<Self, DocError> {
         #[cfg(not(target_arch = "wasm32"))]
         let followed = match &origin {
             // Watched before it is read, so a save made while it is imported is taken.
@@ -207,7 +242,7 @@ impl Session {
             PackageOrigin::Memory(_) => None,
         };
         let files = import_pptx(origin, limits)?;
-        let mut session = Session::with_sources(files, slideglance_doc::ENTRY, fonts);
+        let mut session = Session::with_sources(files, slideglance_doc::ENTRY, fonts, progress);
         session.viewing = true;
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -221,13 +256,14 @@ impl Session {
         root: &Path,
         fonts: Option<Arc<AppFonts>>,
         lock: Option<WriteLock>,
+        progress: Option<Arc<BuildProgress>>,
     ) -> Result<Self, SessionError> {
         let watch = FolderWatch::new(root)?;
         let files = Sources::read_folder(root, ASSET_BUDGET).map_err(|error| SessionError::Io {
             path: root.to_path_buf(),
             error,
         })?;
-        let mut session = Session::with_sources(files, slideglance_doc::ENTRY, fonts);
+        let mut session = Session::with_sources(files, slideglance_doc::ENTRY, fonts, progress);
         session.followed = Some(Followed {
             place: Place::Folder(Folder {
                 root: root.to_path_buf(),

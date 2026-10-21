@@ -41,7 +41,7 @@ pub use history::{
 pub use lock::{Holder, LOCK_FILE};
 pub use patch::{PatchError, SourcePatch};
 pub use session::Session;
-pub use slideglance_doc::{Changed, Sources, Work};
+pub use slideglance_doc::{BuildPhase, BuildProgress, Changed, Sources, Work};
 use slideglance_model::assets::AssetError;
 pub use state::{BuildState, SourceState, State};
 #[cfg(not(target_arch = "wasm32"))]
