@@ -173,7 +173,7 @@ impl Viewer {
     }
 
     /// Posts the bar [`Viewer::bar`] answers to the window's host, or clears it.
-    fn post_bar(&mut self) {
+    pub(crate) fn post_bar(&mut self) {
         match self.bar() {
             Some(bar) => self.hosts.bars.post(bar),
             None => self.hosts.bars.clear(),

@@ -39,6 +39,7 @@ use crate::keys;
 use crate::recent::{
     RECENT_MAX, RECENT_SHOWN, RecentEntry, RecentKind, RecentList, presentation_name,
 };
+use crate::settings::Startup;
 use crate::{READ_LIMITS, Viewer, reason};
 
 /// The button of an error bar that answers a refusal: the open dialog again.
@@ -262,6 +263,20 @@ impl Viewer {
     #[must_use]
     pub fn recent(&self) -> &RecentList {
         &self.opening.list
+    }
+
+    /// Empties the recent list and keeps the empty list in the app data.
+    pub fn clear_recent(&mut self) {
+        self.change_recent(|list| *list = RecentList::default());
+    }
+
+    /// Opens the presentation the settings ask for at start-up: the one opened last when
+    /// 「시작할 때」 says so and the recent list has one. The apps call it when they were given
+    /// no presentation to open.
+    pub fn open_startup(&mut self) {
+        if self.settings.startup == Startup::LastPresentation {
+            self.open_recent(0);
+        }
     }
 
     /// Shows `count` recent entries on the start page, at most [`RECENT_MAX`].

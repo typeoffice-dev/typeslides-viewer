@@ -20,6 +20,13 @@
 //! ([`Viewer::take_open_request`]), dropped on the window, or picked from the recent list
 //! ([`recent`]), which it keeps in the app data folder the editor shares.
 //!
+//! What a user chose is kept in the app data and applied at once ([`settings`]): the display
+//! language ([`Viewer::choose_language`]; the system's languages the app gives with
+//! [`Viewer::set_system_languages`] are followed until one is chosen) and the viewer's own
+//! values ([`Viewer::change_settings`]), each read by the behaviour it changes. The settings
+//! page, the about page and the open-source license list are pages over the view
+//! ([`Page`]); the app gives the about page its version and licenses ([`about`]).
+//!
 //! Every command the viewer offers is a row of one table ([`commands::COMMANDS`]): the bars,
 //! the keyboard, the shortcuts page and the macOS menu bar the desktop app builds all read it,
 //! and every one of them runs a command through [`Viewer::run`], which runs only what
@@ -42,6 +49,7 @@
 #[cfg(all(test, not(target_arch = "wasm32")))]
 extern crate self as slideglance_viewer;
 
+pub mod about;
 pub mod app_data;
 pub mod commands;
 pub mod components;
@@ -59,6 +67,8 @@ mod opening;
 mod pdf;
 pub mod reason;
 pub mod recent;
+pub mod settings;
+mod settings_ui;
 mod shortcuts;
 mod show;
 mod sorter;
@@ -250,7 +260,9 @@ pub struct Hit {
 /// ([`Look`]: its icon textures), the hits of one search (released when the deck changes or
 /// another search runs), one PDF export until the app takes it ([`Viewer::take_pdf`]) and,
 /// on the desktop, the recent list ([`recent::RECENT_MAX`] entries) with the rows the start
-/// page shows and the last refusal to open; one notice per app data document ([`app_data`]).
+/// page shows and the last refusal to open; one notice per app data document ([`app_data`]);
+/// the settings (a fixed number of values) and, while the license list is open, one row for each
+/// entry the app gave ([`about::AboutInfo`]), released when the page closes.
 pub struct Viewer {
     session: Option<Session>,
     fonts: Option<Result<DeckFonts, LayoutFailure>>,
@@ -294,6 +306,18 @@ pub struct Viewer {
     hosts: hosts::Hosts,
     /// Where the documents the apps keep are read and written.
     app_data: Option<app_data::AppData>,
+    /// The settings in force.
+    settings: settings::Settings,
+    /// The display language the user chose.
+    language_choice: settings::DisplayLanguage,
+    /// The system's languages, most wanted first.
+    system_languages: Vec<String>,
+    /// What the app gave the about page.
+    about: Option<about::AboutInfo>,
+    /// What the license list keeps while its page is open.
+    licenses: settings_ui::Licenses,
+    /// Whether the about page copied the version text since it was opened.
+    version_copied: bool,
     /// What the window tells of the app data.
     data_notices: app_data::DataNotices,
     #[cfg(not(target_arch = "wasm32"))]
@@ -332,6 +356,12 @@ impl Default for Viewer {
             look: Look::new(),
             hosts: hosts::Hosts::default(),
             app_data: None,
+            settings: settings::Settings::default(),
+            language_choice: settings::DisplayLanguage::default(),
+            system_languages: Vec::new(),
+            about: None,
+            licenses: settings_ui::Licenses::default(),
+            version_copied: false,
             data_notices: app_data::DataNotices::default(),
             #[cfg(not(target_arch = "wasm32"))]
             drained: None,
@@ -588,8 +618,14 @@ impl Viewer {
         self.keyboard(ui);
         #[cfg(not(target_arch = "wasm32"))]
         self.poll_export(ui.ctx());
+        // The license list's rows are kept only while its page is open, however it was closed.
+        if self.page != Some(Page::Licenses) && self.licenses.revision.is_some() {
+            self.licenses = settings_ui::Licenses::default();
+        }
         match (self.page, self.view) {
             (Some(Page::Shortcuts), _) => self.shortcuts_page(ui),
+            (Some(Page::Settings(section)), _) => self.settings_page(ui, section),
+            (Some(Page::Licenses), _) => self.licenses_page(ui),
             (None, View::Normal) => self.normal(ui),
             (None, View::Sorter) => self.sorter(ui),
             (None, View::Reading | View::Show | View::Presenter) => self.show_view(ui),

@@ -10,12 +10,12 @@ use egui::{Color32, ColorImage, Frame, TextureHandle, TextureOptions, Ui, vec2};
 use egui_kittest::Harness;
 use slideglance_font::{AppFonts, DirectorySource};
 use slideglance_l10n::{Key, Language, Localizer};
-use slideglance_look::Look;
-use slideglance_look::widgets::Surface;
+use slideglance_look::widgets::{Button, Logo, SettingRow, Surface, button_row};
+use slideglance_look::{Look, tokens};
 
 use super::{
-    CATALOGUE, CommandButton, EndScreen, NumberPlace, Place, PresenterText, SheetGroup, SheetRow,
-    ShortcutSheet, SlideTile,
+    AboutCard, CATALOGUE, CommandButton, Crumb, EndScreen, LicenseRow, LicenseTable, NumberPlace,
+    PageTitle, Place, PresenterText, SettingGroup, SheetGroup, SheetRow, ShortcutSheet, SlideTile,
 };
 use crate::{clock, resources};
 use slideglance_look::Icon;
@@ -27,6 +27,12 @@ const GALLERY: &[(&str, &[&str])] = &[
     ("viewer_presenter_text", &["PresenterText"]),
     ("viewer_command_buttons", &["CommandButton"]),
     ("viewer_shortcut_sheet", &["ShortcutSheet"]),
+    (
+        "viewer_settings_parts",
+        &["PageTitle", "SettingGroup", "Crumb"],
+    ),
+    ("viewer_about_card", &["AboutCard"]),
+    ("viewer_license_table", &["LicenseTable"]),
 ];
 
 struct State {
@@ -204,6 +210,141 @@ fn shortcut_sheet_snapshot() {
         let _ = sheet.show(&s.look, ui);
     });
     h.snapshot("viewer_shortcut_sheet");
+}
+
+/// The parts of the settings pages: the page's title, a titled group of settings and the path
+/// above the license list.
+#[test]
+fn settings_parts_snapshot() {
+    let mut h = harness(900.0, 260.0, |ui, s| {
+        let text = |id| s.l10n.text(Key::message(id));
+        Frame::new().fill(Surface::Panel.fill()).show(ui, |ui| {
+            ui.set_min_size(ui.available_size());
+            ui.spacing_mut().item_spacing.y = 0.0;
+            ui.add(PageTitle(text("viewer-settings-section-general")));
+            SettingGroup::titled(text("viewer-settings-group-language")).show(ui, |ui| {
+                SettingRow::new(text("viewer-settings-language"))
+                    .description(
+                        s.l10n
+                            .text(crate::keys::VIEWER_SETTINGS_LANGUAGE__DESCRIPTION),
+                    )
+                    .show(ui, |ui| {
+                        ui.add(Button::secondary(
+                            &s.look,
+                            s.l10n.language_name(Language::Korean),
+                        ))
+                    });
+            });
+            SettingGroup::untitled().show(ui, |ui| {
+                let mut hidden = true;
+                SettingRow::new(text("viewer-settings-pdf-hidden")).checkbox(
+                    ui,
+                    &s.look,
+                    &mut hidden,
+                );
+            });
+            Crumb::new(
+                &s.look,
+                text("viewer-settings-section-about"),
+                text("viewer-licenses-heading"),
+            )
+            .show(ui);
+        });
+    });
+    h.snapshot("viewer_settings_parts");
+}
+
+/// The about card: the logo, the name, the version, three facts and the buttons.
+#[test]
+fn about_card_snapshot() {
+    let mut h = harness(900.0, 260.0, |ui, s| {
+        let text = |id| s.l10n.text(Key::message(id));
+        Frame::new().fill(Surface::Panel.fill()).show(ui, |ui| {
+            ui.set_min_size(ui.available_size());
+            let version = s.l10n.text_with(
+                Key::message("viewer-about-version"),
+                &slideglance_l10n::Args::new()
+                    .text("version", "1.0.0-alpha.0")
+                    .text("commit", "702c12f"),
+            );
+            let facts = vec![
+                (
+                    text("viewer-about-label-made-by"),
+                    text("viewer-about-made-by"),
+                ),
+                (
+                    text("viewer-about-label-copyright"),
+                    text("viewer-about-copyright"),
+                ),
+                (
+                    text("viewer-about-label-license"),
+                    text("viewer-about-license"),
+                ),
+            ];
+            let logo = Logo::new(
+                crate::about::LOGO_SVG,
+                text("viewer-about-logo-name"),
+                tokens::about::LOGO,
+            );
+            AboutCard::new(logo, crate::about::APP_NAME, version, facts).show(ui, |ui| {
+                button_row(ui, |ui| {
+                    for id in [
+                        "viewer-about-open-source",
+                        "viewer-about-repository",
+                        "viewer-about-copy-info",
+                    ] {
+                        ui.add(Button::secondary(&s.look, text(id)));
+                    }
+                });
+            });
+        });
+    });
+    h.snapshot("viewer_about_card");
+}
+
+/// The license table: its header, rows that are cut with an ellipsis, a row under the pointer
+/// and the open row with its license text.
+#[test]
+fn license_table_snapshot() {
+    let mut h = harness(900.0, 330.0, |ui, s| {
+        let text = |id| s.l10n.text(Key::message(id));
+        let row = |name: &str, license: &str, used_by| LicenseRow {
+            name: name.to_owned(),
+            license: license.to_owned(),
+            used_by,
+        };
+        let rows = vec![
+            row(
+                "egui 0.37.0",
+                "MIT OR Apache-2.0",
+                text("viewer-licenses-use-ui-font"),
+            ),
+            row("taffy 0.9.1", "MIT", text("viewer-licenses-use-icons")),
+            row(
+                "a-library-with-a-name-that-is-far-too-long-for-its-column 12.34.56",
+                "MIT OR Apache-2.0 OR Unicode-3.0",
+                text("viewer-licenses-use-app-fonts"),
+            ),
+            row("quickjs 2024.1.13", "MIT", text("viewer-licenses-use-logo")),
+        ];
+        let table = LicenseTable {
+            headers: [
+                text("viewer-licenses-column-name"),
+                text("viewer-licenses-column-license"),
+                text("viewer-licenses-column-used-by"),
+            ],
+            rows: &rows,
+            no_text: text("viewer-licenses-no-text"),
+        };
+        let mut open = Some(1);
+        Frame::new().fill(Surface::Panel.fill()).show(ui, |ui| {
+            ui.set_min_size(ui.available_size());
+            table.show(ui, &mut open, |_| {
+                Some("MIT License\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software.")
+            });
+        });
+    });
+    h.snapshot("viewer_license_table");
 }
 
 /// Every widget of the catalogue is drawn by a snapshot of the gallery that was written, and

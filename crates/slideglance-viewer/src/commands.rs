@@ -244,6 +244,8 @@ pub enum Need {
     Opener,
     /// A recent list with at least one entry (the desktop's).
     Recent,
+    /// An app that gave the about page its version and licenses ([`crate::Viewer::set_about`]).
+    About,
     /// The viewer does not carry the command's behaviour: it is never enabled.
     Absent,
 }
@@ -382,10 +384,8 @@ pub const COMMANDS: &[CommandSpec] = &[
     row(C::Find, "find", P, VIEWER_COMMAND_FIND, Some(Icon::Search), &[cmd(Key::F)], with_slides(BARRED), false),
     row(C::NextResult, "next-result", P, VIEWER_COMMAND_NEXT_RESULT, Some(Icon::ChevronDown), &[cmd(Key::G)], When { views: BARRED, over_pages: false, needs: Need::Hits }, false),
     row(C::PreviousResult, "previous-result", P, VIEWER_COMMAND_PREVIOUS_RESULT, Some(Icon::ChevronUp), &[cmd_shift(Key::G)], When { views: BARRED, over_pages: false, needs: Need::Hits }, false),
-    // NOT_IMPLEMENTED: the settings page.
-    row(C::Settings, "settings", P, VIEWER_COMMAND_SETTINGS, Some(Icon::Settings), &[cmd(Key::Comma)], absent(ALL), false),
-    // NOT_IMPLEMENTED: the about page.
-    row(C::About, "about", P, VIEWER_COMMAND_ABOUT, Some(Icon::Info), &[], absent(ALL), false),
+    row(C::Settings, "settings", P, VIEWER_COMMAND_SETTINGS, Some(Icon::Settings), &[cmd(Key::Comma)], When { views: WINDOWED, over_pages: true, needs: Need::Nothing }, false),
+    row(C::About, "about", P, VIEWER_COMMAND_ABOUT, Some(Icon::Info), &[], When { views: WINDOWED, over_pages: true, needs: Need::About }, false),
     row(C::Shortcuts, "shortcuts", P, VIEWER_COMMAND_SHORTCUTS, Some(Icon::Info), &[cmd(Key::Slash)], always(), false),
     row(C::CloseWindow, "close-window", P, VIEWER_COMMAND_CLOSE_WINDOW, None, &[cmd(Key::W)], always(), true),
     row(C::Normal, "normal", V, VIEWER_COMMAND_NORMAL, Some(Icon::SlideText), &[cmd(Key::Num1)], with_slides(WINDOWED), false),
