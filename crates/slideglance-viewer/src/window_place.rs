@@ -19,8 +19,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::app_data::Document;
 
-/// The name of the window places document in the app data.
-pub const WINDOW_FILE: &str = "window.json";
+/// The name of the window places document in the app data, the viewer's own: the editor keeps
+/// its window apart.
+pub const WINDOW_FILE: &str = "viewer-window.json";
 
 /// The schema version of the window places document this build reads and writes.
 pub const WINDOW_SCHEMA: u32 = 1;
