@@ -13,8 +13,8 @@ SLIDEGLANCE_FONTS=<app font set> testing/e2e/run.sh \
 ```
 
 `run.sh` builds the release desktop binary and the web page (wasm32, `wasm-bindgen --target
-web`, the page and `env.js` beside it), installs `playwright-core` from `package-lock.json` and
-runs `run.mjs`, which writes `target/e2e/results.json` (each scenario's result, time, the load
+web`, the page and `env.js` beside it), installs `playwright-core` from `package-lock.json`
+(once: a later run with the same lockfile needs no network) and runs `run.mjs`, which writes `target/e2e/results.json` (each scenario's result, time, the load
 when it started and its notes) and `target/e2e/evidence/` (every capture, the mockup frame it
 was compared with and the map of the blocks that differ). Options of `run.mjs`:
 
