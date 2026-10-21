@@ -66,7 +66,7 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
 function builderRoot() {
   if (opts.builder) return resolve(opts.builder);
   const metadata = JSON.parse(
-    execFileSync("cargo", ["metadata", "--format-version", "1", "--offline"], {
+    execFileSync(process.env.CARGO ?? "cargo", ["metadata", "--format-version", "1", "--offline"], {
       cwd: ROOT,
       encoding: "utf8",
       maxBuffer: 1 << 28,
