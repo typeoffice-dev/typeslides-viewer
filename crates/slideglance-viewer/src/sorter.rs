@@ -3,12 +3,13 @@
 //! 「기본」), and the arrow keys step across the grid. Only the rows on screen are drawn, through the canvas's pictures.
 //! The grid stands as viewer.md 「치수」 여러 슬라이드 measures it: previews 200 wide, the first
 //! 35 from the workspace's left and 40 from its top, 19 apart in a row and 159 from one row's
-//! top to the next, as many in a row as leave a right margin no narrower than the left.
+//! top to the next for a 16:9 slide (the space under a row's previews kept for a slide of
+//! another shape), as many in a row as leave a right margin no narrower than the left.
 
 use egui::{Key, Ui, vec2};
 use slideglance_l10n::Args;
 use slideglance_look::tokens::slides::{
-    SORTER_GAP, SORTER_LEFT, SORTER_ROW, SORTER_TOP, SORTER_WIDTH,
+    SORTER_GAP, SORTER_LEFT, SORTER_ROW_GAP, SORTER_TOP, SORTER_WIDTH,
 };
 use slideglance_look::widgets::{ListSection, Notice, SectionedList, Surface, WindowLayout};
 
@@ -91,7 +92,8 @@ impl Viewer {
         let sections = [ListSection::rows(rows)];
         let (canvas, l10n, chosen) = (&mut self.canvas, &self.l10n, self.slide);
         let (mut picked, mut opened) = (None, None);
-        let list = SectionedList::new(&self.look, "sorter", &sections, SORTER_ROW).top(SORTER_TOP);
+        let list = SectionedList::new(&self.look, "sorter", &sections, height + SORTER_ROW_GAP)
+            .top(SORTER_TOP);
         list.show(ui, |ui, row| {
             ui.horizontal(|ui| {
                 ui.add_space(SORTER_LEFT);

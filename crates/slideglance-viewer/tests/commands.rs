@@ -299,9 +299,10 @@ fn a_press_on_the_slide_runs_the_click_command_in_each_of_its_views() {
     assert_eq!(seen_views, 3, "「다음」 in three views");
 }
 
-/// A view switch takes the keyboard from the find field it hides: after typing a query and
-/// switching to the reading view, the slide show or the presenter view, the view's keys step
-/// the show at once, with no press on the slide first.
+/// A view switch leaves the keyboard to the new view: after typing a query in the find field
+/// and switching to the reading view, the slide show or the presenter view, the view's keys
+/// step the show at once, with no press on the slide first (the find field, no longer drawn,
+/// loses the keyboard).
 #[test]
 fn a_view_switch_takes_the_keyboard_from_the_find_field() {
     for (command, view) in [

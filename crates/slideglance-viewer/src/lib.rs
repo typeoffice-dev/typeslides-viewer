@@ -291,8 +291,6 @@ pub struct Viewer {
     l10n: Localizer,
     /// Whether the viewer asked for the whole screen.
     fullscreen: bool,
-    /// The view the last frame drew, which the keyboard moves to when the view changes.
-    drawn_view: View,
     /// The page drawn over the view.
     page: Option<Page>,
     /// Whether the find field takes the keyboard when it is next drawn.
@@ -355,7 +353,6 @@ impl Default for Viewer {
             notice: None,
             l10n: Localizer::new(FALLBACK, &resources()),
             fullscreen: false,
-            drawn_view: View::Normal,
             page: None,
             find_focus: false,
             open_requested: false,
@@ -625,12 +622,6 @@ impl Viewer {
             ui.ctx().options_mut(|o| o.zoom_with_keyboard = false);
         }
         self.keyboard(ui);
-        // A view switch takes the keyboard from the field that had it (the find field the
-        // switch hides), so the new view's keys reach the command table at once.
-        if self.view != self.drawn_view {
-            self.drawn_view = self.view;
-            ui.ctx().memory_mut(|m| m.stop_text_input());
-        }
         #[cfg(not(target_arch = "wasm32"))]
         self.poll_export(ui.ctx());
         // The license list's rows are kept only while its page is open, however it was closed.
