@@ -17,7 +17,7 @@
 use egui::{Pos2, Vec2, ViewportCommand, ViewportInfo, pos2, vec2};
 use serde::{Deserialize, Serialize};
 
-use crate::app_data::Document;
+use crate::app_data::{AppData, AppDataError, Document, Loaded};
 
 /// The name of the window places document in the app data, the viewer's own: the editor keeps
 /// its window apart.
@@ -153,6 +153,18 @@ impl Document for WindowPlaces {
     }
 }
 
+/// The window places `data` holds, or the defaults with why when the stored copy does not read.
+/// No bar tells it (a place costs only where the window opens), but the reason, with its kind,
+/// goes to the app's log.
+#[must_use]
+pub fn read_places(data: &AppData) -> Loaded<WindowPlaces> {
+    let loaded = data.load::<WindowPlaces>();
+    if let Some(why) = &loaded.fallback {
+        log::warn!("the window places read as the defaults: {why}");
+    }
+    loaded
+}
+
 /// What the window does after a frame: the commands to send it, and whether to save the places
 /// now.
 #[derive(Debug, Default)]
@@ -208,9 +220,20 @@ impl WindowTracker {
         self.unsaved
     }
 
-    /// Notes that the places were saved.
-    pub fn saved(&mut self) {
-        self.unsaved = false;
+    /// Saves the places in `data`. No bar tells a failure (a place costs only where the next
+    /// window opens), but it goes to the app's log with its kind, the places stay unsaved for the
+    /// next try, and the error is the answer.
+    ///
+    /// # Errors
+    ///
+    /// What [`AppData::save`] refused with.
+    pub fn save(&mut self, data: &AppData) -> Result<(), AppDataError> {
+        let saved = data.save(&self.places);
+        match &saved {
+            Ok(()) => self.unsaved = false,
+            Err(e) => log::warn!("the window places were not saved: {e}"),
+        }
+        saved
     }
 
     /// Reads where the window stands from its viewport `info`: what to send it and whether to
@@ -294,6 +317,7 @@ impl WindowTracker {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app_data::Fallback;
     use egui::Rect;
 
     const LAPTOP: Display = Display {
@@ -363,7 +387,7 @@ mod tests {
         // Dragged onto the monitor: the laptop's place is final, the places are saved.
         let t = tracker.track(&info(Some(MONITOR), (1700.0, 200.0), (1200.0, 760.0)));
         assert!(t.save);
-        tracker.saved();
+        tracker.unsaved = false;
         assert_eq!(tracker.places().places.len(), 2);
         assert_eq!(tracker.places().last().map(|p| p.display), Some(MONITOR));
         assert_eq!(
@@ -474,5 +498,36 @@ mod tests {
         };
         places.bound();
         assert_eq!(places.places, [place(LAPTOP, (1.0, 1.0), (800.0, 600.0))]);
+    }
+
+    /// A copy that does not read gives the default places with why, and a save the file system
+    /// refuses is answered with its error and leaves the places unsaved for the next try.
+    #[test]
+    fn a_fallback_and_a_failed_save_come_back_with_their_error() {
+        let dir =
+            std::env::temp_dir().join(format!("slideglance-window-places-{}", std::process::id()));
+        if dir.exists() {
+            std::fs::remove_dir_all(&dir).unwrap();
+        }
+        std::fs::create_dir_all(&dir).unwrap();
+        let data = AppData::new(dir.clone());
+        std::fs::write(dir.join(WINDOW_FILE), "{ broken").unwrap();
+        let loaded = read_places(&data);
+        assert_eq!(loaded.value, WindowPlaces::default());
+        assert!(matches!(loaded.fallback, Some(Fallback::Damaged(_))));
+
+        let mut tracker = WindowTracker::new(loaded.value);
+        tracker.track(&info(Some(LAPTOP), (10.0, 10.0), (800.0, 600.0)));
+        tracker.track(&info(Some(LAPTOP), (20.0, 10.0), (800.0, 600.0)));
+        assert!(tracker.unsaved());
+        std::fs::remove_file(dir.join(WINDOW_FILE)).unwrap();
+        std::fs::create_dir_all(dir.join(WINDOW_FILE).join("in-the-way")).unwrap();
+        assert!(matches!(tracker.save(&data), Err(AppDataError::Io(_))));
+        assert!(tracker.unsaved(), "a failed save is tried again");
+        std::fs::remove_dir_all(dir.join(WINDOW_FILE)).unwrap();
+        tracker.save(&data).unwrap();
+        assert!(!tracker.unsaved());
+        assert_eq!(read_places(&data).value, *tracker.places());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

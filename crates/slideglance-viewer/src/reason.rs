@@ -134,6 +134,9 @@ pub fn render_error(error: &RenderError) -> Message {
         | RenderError::Color(_)
         | RenderError::Draw(_)
         | RenderError::Text(_) => Message::from(keys::VIEWER_REASON_SLIDE),
+        // Its text waits for faces that have not arrived: it is not drawn in another face
+        // (viewer.md D11).
+        RenderError::Waiting(_) => Message::from(keys::VIEWER_REASON_SLIDE_WAITING),
     }
 }
 
@@ -143,5 +146,26 @@ pub fn write_error(error: &Error) -> Message {
     match error.kind() {
         ErrorKind::PermissionDenied => Message::from(keys::VIEWER_REASON_WRITE_DENIED),
         _ => Message::from(keys::VIEWER_REASON_WRITE),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use slideglance_l10n::{Language, Localizer};
+
+    use super::*;
+    use crate::resources;
+
+    /// A slide whose text waits for faces that have not arrived is told as not drawn for its
+    /// font (viewer.md D11), not as a picture that cannot be read.
+    #[test]
+    fn a_slide_waiting_for_its_fonts_is_told_so() {
+        let waiting = render_error(&RenderError::Waiting(vec!["sans-jp".to_owned()]));
+        assert_eq!(waiting, Message::from(keys::VIEWER_REASON_SLIDE_WAITING));
+        let l10n = Localizer::new(Language::Korean, &resources());
+        assert_eq!(
+            l10n.message(&waiting).as_str(),
+            "글꼴이 없어 그리지 않았습니다."
+        );
     }
 }

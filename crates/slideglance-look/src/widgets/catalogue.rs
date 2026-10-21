@@ -35,7 +35,7 @@ pub const CATALOGUE: &[CatalogueEntry] = &[
             "FindField",
             "ToolbarResponse",
         ],
-        mockup: "viewerTool (.vtool) and the narrow-window frames 「뷰어 · 좁은 창 · …」 (parts/78-viewer-narrow.js)",
+        mockup: "viewerTool (.vtool), 「뷰어 · 좁은 창」 and the stage frames 「뷰어 · 좁은 창 · …」 (parts/78-viewer-narrow-stages.js)",
     },
     CatalogueEntry {
         widget: "toolbar_separator",

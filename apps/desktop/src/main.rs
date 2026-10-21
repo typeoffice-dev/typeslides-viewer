@@ -74,7 +74,7 @@ mod desktop {
     #[cfg(target_os = "macos")]
     use slideglance_viewer::keys::VIEWER_MENU_FAILED;
     use slideglance_viewer::keys::{VIEWER_OPEN_DIALOG_FILTER, VIEWER_OPEN_DIALOG_TITLE};
-    use slideglance_viewer::window_place::{WindowPlaces, WindowTracker};
+    use slideglance_viewer::window_place::{WindowPlaces, WindowTracker, read_places};
     use slideglance_viewer::{Viewer, readable_fonts};
 
     use crate::export::Host;
@@ -180,24 +180,22 @@ mod desktop {
     }
 
     impl Window {
-        /// Saves where the window stands on each display. A place that could not be saved
-        /// costs only where the next window opens, so a failure is not shown; the places stay
-        /// unsaved and the window tries again when it closes.
+        /// Saves where the window stands on each display ([`WindowTracker::save`]).
         fn save_places(&mut self) {
-            if let Some(data) = self.viewer.app_data()
-                && data.save(self.places.places()).is_ok()
-            {
-                self.places.saved();
+            if let Some(data) = self.viewer.app_data() {
+                // A failure is logged with its kind by the tracker and the places stay unsaved,
+                // tried again when the window closes; no bar tells it.
+                let _ = self.places.save(data);
             }
         }
     }
 
-    /// The window places the app data keeps, read as the defaults when they do not read (a
-    /// window place falls back without a word).
+    /// The window places the app data keeps, read as the defaults when they do not read: no bar
+    /// tells it, the reason goes to the log ([`read_places`]).
     pub fn places(viewer: &Viewer) -> WindowPlaces {
         viewer
             .app_data()
-            .map(|data| data.load::<WindowPlaces>().value)
+            .map(|data| read_places(data).value)
             .unwrap_or_default()
     }
 
