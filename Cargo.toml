@@ -75,6 +75,9 @@ dirs = "7.0.0"
 jiff = "0.2.38"
 serde = { version = "1.0.229", features = ["derive"] }
 muda = { version = "0.21.2", default-features = false }
+# eframe 0.37's windowing library, named for its macOS event loop options (0.30.13 is the latest
+# stable release, checked 2026-10-22; 0.31 is in beta and eframe does not take it).
+winit = { version = "0.30.13", default-features = false }
 
 [profile.release]
 debug = "line-tables-only"
