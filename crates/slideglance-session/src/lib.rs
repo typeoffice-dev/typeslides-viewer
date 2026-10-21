@@ -38,7 +38,7 @@ pub use cache::{AppliedCache, NodePath, PartChanges};
 pub use history::{
     Change, ElementPatches, Entry, HISTORY_LIMIT, History, Origin, Part, PartError, TYPING_PAUSE,
 };
-pub use lock::{Holder, LOCK_FILE};
+pub use lock::{HOLDER_BYTES, Holder, LOCK_FILE};
 pub use patch::{PatchError, SourcePatch};
 pub use session::Session;
 pub use slideglance_doc::{BuildPhase, BuildProgress, Changed, Sources, Work};
