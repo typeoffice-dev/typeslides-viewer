@@ -1,7 +1,8 @@
 //! Generates the about data of an app for its build script: the app's version, the commit it
 //! was built from and the open-source list the about page shows ([`generate`]).
 //!
-//! The list is made from the app's own dependency tree, read through `cargo metadata`: every
+//! The list is made from the app's own dependency tree for the target being built, read
+//! through `cargo metadata --filter-platform` ([`metadata_for`]): every
 //! package the app reaches through normal and build dependencies, except the workspace's own
 //! crates, with its license expression, the crates that depend on it directly and the text of
 //! its license file. The material that is not a crate (icons, fonts, the logo) is read from the
@@ -599,6 +600,31 @@ fn var(name: &'static str) -> Result<String, AboutBuildError> {
     std::env::var(name).map_err(|_| AboutBuildError::Environment(name))
 }
 
+/// What `cargo metadata` prints for the package in `manifest_dir` built for `target`: the
+/// dependency graph with only the dependencies that target builds, so a build lists what it
+/// ships and not what another platform's build would (a macOS build names no Windows or
+/// Wayland crate).
+///
+/// # Errors
+///
+/// [`AboutBuildError::Metadata`] when cargo does not run or refuses, and
+/// [`AboutBuildError::Format`] when what it prints is not text.
+pub fn metadata_for(manifest_dir: &Path, target: &str) -> Result<String, AboutBuildError> {
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
+    let output = Command::new(cargo)
+        .args(["metadata", "--format-version", "1", "--locked", "--offline"])
+        .args(["--filter-platform", target])
+        .current_dir(manifest_dir)
+        .output()
+        .map_err(|e| AboutBuildError::Metadata(e.to_string()))?;
+    if !output.status.success() {
+        return Err(AboutBuildError::Metadata(
+            String::from_utf8_lossy(&output.stderr).into_owned(),
+        ));
+    }
+    String::from_utf8(output.stdout).map_err(|e| AboutBuildError::Format(e.to_string()))
+}
+
 /// Generates `about.rs` into `OUT_DIR` for the package being built, and tells cargo which
 /// files make the build script run again. Called from a build script.
 ///
@@ -610,19 +636,7 @@ pub fn generate() -> Result<(), AboutBuildError> {
     let out_dir = PathBuf::from(var("OUT_DIR")?);
     let package = var("CARGO_PKG_NAME")?;
     let version = var("CARGO_PKG_VERSION")?;
-    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
-    let output = Command::new(cargo)
-        .args(["metadata", "--format-version", "1", "--locked", "--offline"])
-        .current_dir(&manifest_dir)
-        .output()
-        .map_err(|e| AboutBuildError::Metadata(e.to_string()))?;
-    if !output.status.success() {
-        return Err(AboutBuildError::Metadata(
-            String::from_utf8_lossy(&output.stderr).into_owned(),
-        ));
-    }
-    let metadata =
-        String::from_utf8(output.stdout).map_err(|e| AboutBuildError::Format(e.to_string()))?;
+    let metadata = metadata_for(&manifest_dir, &var("TARGET")?)?;
     let root: Metadata =
         serde_json::from_str(&metadata).map_err(|e| AboutBuildError::Format(e.to_string()))?;
     let notice_path = root.workspace_root.join("NOTICE");
@@ -768,6 +782,37 @@ mod tests {
         // A registry package's license is its own folder's: none above it is looked at.
         assert_eq!(leaf.text, None);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The desktop app's list for each target holds the crates that target builds and none
+    /// another platform's build would: the macOS list has the macOS accessibility adapter and
+    /// no Windows, Linux or Wayland crate, and the Windows list the other way round.
+    #[test]
+    fn each_target_lists_only_the_crates_it_builds() {
+        let desktop = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/desktop");
+        let names = |target: &str| -> BTreeSet<String> {
+            let metadata = metadata_for(&desktop, target).unwrap();
+            libraries(&metadata, "slideglance-viewer-desktop")
+                .unwrap()
+                .into_iter()
+                .map(|l| l.name)
+                .collect()
+        };
+        let elsewhere = [
+            "accesskit_windows",
+            "accesskit_unix",
+            "atspi",
+            "sctk-adwaita",
+        ];
+        let mac = names("x86_64-apple-darwin");
+        assert!(mac.contains("accesskit_macos"));
+        for name in elsewhere {
+            assert!(!mac.contains(name), "{name} in the macOS list");
+        }
+        let windows = names("x86_64-pc-windows-msvc");
+        assert!(windows.contains("accesskit_windows"));
+        assert!(!windows.contains("accesskit_macos"));
+        assert!(!windows.contains("sctk-adwaita"));
     }
 
     #[test]

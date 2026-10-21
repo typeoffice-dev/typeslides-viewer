@@ -5,12 +5,13 @@
 //! it keeps writing it; a PPTX file is imported in memory, read-only. The app font set is the
 //! directory `$SLIDEGLANCE_FONTS` names; without one the slides are drawn with no words.
 //! 「PDF로 내보내기」 opens the viewer's dialog, which starts at the presentation's name and
-//! the folder it is in; the save dialog, showing the file in the Finder and opening it are the
-//! system's, through the `export` module. The UI language is the one the settings
+//! the folder it is in; showing the file in the Finder and opening it are the system's,
+//! through the `export` module. The UI language is the one the settings
 //! chose, else the first of the system's languages the viewer supports. The window draws in the look the viewer and the editor share
 //! (`slideglance-look`), its UI fonts from the same app font set the slides use. 「열기」 runs
 //! through the viewer's command table, which the window answers with the open dialog
-//! ([`Viewer::answer_open`]). On macOS the menu bar is built from the viewer's menu table
+//! ([`Viewer::answer_open`]); it and the export's save dialog are the system's, shown after the
+//! frame through one host ([`dialogs`]). On macOS the menu bar is built from the viewer's menu table
 //! ([`menu`]), its 「최근 사용한 파일 열기」 submenu from the recent list.
 
 #[cfg(target_os = "macos")]
@@ -62,6 +63,8 @@ fn main() -> RunResult {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+mod dialogs;
+#[cfg(not(target_arch = "wasm32"))]
 mod export;
 
 /// The about data the build generated: the version, the commit and the open-source list.
@@ -73,7 +76,7 @@ mod about {
 #[cfg(not(target_arch = "wasm32"))]
 mod desktop {
     use std::ffi::OsString;
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
     use std::sync::Arc;
 
     use eframe::egui::{Context, Ui, ViewportBuilder, ViewportCommand};
@@ -87,11 +90,11 @@ mod desktop {
     use slideglance_viewer::app_data::AppData;
     #[cfg(target_os = "macos")]
     use slideglance_viewer::keys::VIEWER_MENU_FAILED;
-    use slideglance_viewer::keys::{VIEWER_OPEN_DIALOG_FILTER, VIEWER_OPEN_DIALOG_TITLE};
     use slideglance_viewer::window_place::{WindowPlaces, WindowTracker, read_places};
     use slideglance_viewer::{Viewer, readable_fonts};
 
     use crate::about::ABOUT;
+    use crate::dialogs::{FileDialogs, Rfd};
     use crate::export::Host;
     #[cfg(target_os = "macos")]
     use crate::menu::MenuBar;
@@ -100,10 +103,11 @@ mod desktop {
     const DEFAULT_SIZE: [f32; 2] = [1280.0, 800.0];
 
     /// The window: the viewer, drained of the writer's changes before each frame, with the
-    /// open dialog it asks for, the title last given to the window, the app font set its UI
+    /// file dialogs it asks for, the title last given to the window, the app font set its UI
     /// fonts come from, where the window stands on each display and, on macOS, the menu bar.
     pub struct Window {
         viewer: Viewer,
+        dialogs: FileDialogs<Rfd>,
         title: String,
         fonts: Option<Arc<AppFonts>>,
         places: WindowTracker,
@@ -138,6 +142,7 @@ mod desktop {
             };
             Window {
                 viewer,
+                dialogs: FileDialogs::new(Rfd),
                 title,
                 fonts,
                 places,
@@ -148,7 +153,7 @@ mod desktop {
     }
 
     impl App for Window {
-        fn logic(&mut self, ctx: &Context, _frame: &mut Frame) {
+        fn logic(&mut self, ctx: &Context, frame: &mut Frame) {
             #[cfg(target_os = "macos")]
             if let Some(menu) = &mut self.menu
                 && menu.update(ctx, &mut self.viewer).is_err()
@@ -156,6 +161,7 @@ mod desktop {
                 self.viewer.notify(Message::from(VIEWER_MENU_FAILED));
                 self.menu = None;
             }
+            self.dialogs.update(ctx, frame, &mut self.viewer);
             self.viewer.logic(ctx);
             let tracked = self.places.track(&ctx.input(|i| i.viewport().clone()));
             for command in tracked.commands {
@@ -179,17 +185,12 @@ mod desktop {
             }
         }
 
-        fn ui(&mut self, ui: &mut Ui, frame: &mut Frame) {
+        fn ui(&mut self, ui: &mut Ui, _frame: &mut Frame) {
             self.viewer.show(ui);
             let title = self.viewer.window_title();
             if title.as_str() != self.title {
                 self.title = title.as_str().to_owned();
                 ui.send_viewport_cmd(ViewportCommand::Title(self.title.clone()));
-            }
-            if self.viewer.take_open_request()
-                && let Some(path) = open_dialog(&self.viewer, frame)
-            {
-                self.viewer.open_path(&path);
             }
         }
     }
@@ -238,29 +239,6 @@ mod desktop {
                 .with_title_shown(false);
         }
         viewport
-    }
-
-    /// The open dialog over the window `parent`: a presentation folder or a PPTX file, or
-    /// `None` when it was cancelled. macOS picks either in one dialog. The other desktops'
-    /// dialogs pick a file or a folder, not both, so they pick a file: a PPTX file, or a
-    /// folder's deck module, which opens its folder ([`Viewer::open_path`]).
-    fn open_dialog(viewer: &Viewer, parent: &Frame) -> Option<PathBuf> {
-        let l10n = viewer.localizer();
-        let dialog = rfd::FileDialog::new()
-            .set_title(l10n.text(VIEWER_OPEN_DIALOG_TITLE).as_str())
-            .set_parent(parent);
-        #[cfg(target_os = "macos")]
-        let picked = dialog
-            .add_filter(l10n.text(VIEWER_OPEN_DIALOG_FILTER).as_str(), &["pptx"])
-            .pick_file_or_folder();
-        #[cfg(not(target_os = "macos"))]
-        let picked = dialog
-            .add_filter(
-                l10n.text(VIEWER_OPEN_DIALOG_FILTER).as_str(),
-                &["pptx", "tsx"],
-            )
-            .pick_file();
-        picked
     }
 
     /// The viewer with its words in the app font set under `fonts` and the app data of this

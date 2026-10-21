@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_session::{DRAIN_INTERVAL, Session};
-use slideglance_viewer::{ExportCause, ExportStage, PdfExportError, Viewer};
+use slideglance_viewer::{ExportCause, ExportStage, LocationRequest, PdfExportError, Viewer};
 
 mod support;
 
@@ -216,25 +216,32 @@ fn the_save_dialog_sets_the_name_and_the_folder_and_the_next_dialog_starts_there
     let out = scratch("export-where");
     let elsewhere = scratch("export-elsewhere");
     let host = RecordingHost::new("deck", Some(&out));
-    *host.chosen.lock().unwrap() = Some(elsewhere.join("renamed.pdf"));
     let mut v = viewer_with(&host);
     v.begin_pdf_export();
     let mut w = window(v);
     w.run();
     w.get_by_label(&folder_name(&out)).click();
     w.run();
-    {
-        let asked = host.asked.lock().unwrap();
-        assert_eq!(
-            *asked,
-            vec![(
-                "PDF로 내보내기".to_string(),
-                Some(out.clone()),
-                "deck.pdf".to_string()
-            )],
-            "the save dialog opens on the dialog's folder with its name, titled in the UI language"
-        );
-    }
+    // The save dialog is asked of the app, which shows it after the frame; a second press
+    // while it is shown asks for nothing more.
+    let request = w.state_mut().take_location_request();
+    assert_eq!(
+        request,
+        Some(LocationRequest {
+            title: "PDF로 내보내기".to_string(),
+            folder: Some(out.clone()),
+            file_name: "deck.pdf".to_string(),
+        }),
+        "the save dialog opens on the dialog's folder with its name, titled in the UI language"
+    );
+    w.get_by_label(&folder_name(&out)).click();
+    w.run();
+    assert_eq!(w.state_mut().take_location_request(), None);
+    assert_eq!(name_field(&w).value().as_deref(), Some("deck.pdf"));
+
+    w.state_mut()
+        .answer_location(Some(elsewhere.join("renamed.pdf")));
+    w.run();
     assert_eq!(name_field(&w).value().as_deref(), Some("renamed.pdf"));
     w.get_by_label(&folder_name(&elsewhere));
     w.get_by_label("내보내기").click();
@@ -247,6 +254,27 @@ fn the_save_dialog_sets_the_name_and_the_folder_and_the_next_dialog_starts_there
     w.run();
     w.get_by_label(&folder_name(&elsewhere));
     assert_eq!(name_field(&w).value().as_deref(), Some("deck.pdf"));
+}
+
+/// A cancelled save dialog leaves the form as it was, and 「위치」 asks for the dialog again.
+#[test]
+fn a_cancelled_save_dialog_leaves_the_form_and_can_be_asked_for_again() {
+    let out = scratch("export-where-cancel");
+    let host = RecordingHost::new("deck", Some(&out));
+    let mut v = viewer_with(&host);
+    v.begin_pdf_export();
+    let mut w = window(v);
+    w.run();
+    w.get_by_label(&folder_name(&out)).click();
+    w.run();
+    assert!(w.state_mut().take_location_request().is_some());
+    w.state_mut().answer_location(None);
+    w.run();
+    assert_eq!(name_field(&w).value().as_deref(), Some("deck.pdf"));
+    w.get_by_label(&folder_name(&out));
+    w.get_by_label(&folder_name(&out)).click();
+    w.run();
+    assert!(w.state_mut().take_location_request().is_some());
 }
 
 #[test]

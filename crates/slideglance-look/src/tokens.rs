@@ -667,4 +667,20 @@ pub mod slides {
     /// 슬라이드 · 섹션 머리글: 왼쪽 6, 위 6).
     pub const SECTION_HEIGHT: f32 = 24.0;
     pub const SECTION_INSET: f32 = 6.0;
+    /// Where the sorter's first preview stands in the workspace: 35 from its left, 40 from its
+    /// top, the right margin no narrower than the left (viewer.md 「치수」 여러 슬라이드 · 미리
+    /// 보기).
+    pub const SORTER_LEFT: f32 = 35.0;
+    pub const SORTER_TOP: f32 = 40.0;
+    /// A sorter preview's width with its border: 200 (viewer.md 「치수」 여러 슬라이드 · 미리
+    /// 보기: 200 × 112.5).
+    pub const SORTER_WIDTH: f32 = 200.0;
+    /// The space between two sorter previews of a row, and the distance from the top of one
+    /// row's previews to the next's (viewer.md 「치수」 여러 슬라이드 · 미리 보기: 가로 간격 19,
+    /// 행 간격 159).
+    pub const SORTER_GAP: f32 = 19.0;
+    pub const SORTER_ROW: f32 = 159.0;
+    /// What a sorter row holds below its previews, the number among it: the row distance less
+    /// the 112.5 a 16:9 preview 200 wide stands, so a slide of another shape keeps the space.
+    pub const SORTER_ROW_GAP: f32 = SORTER_ROW - SORTER_WIDTH * 9.0 / 16.0;
 }

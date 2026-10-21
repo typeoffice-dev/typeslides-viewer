@@ -108,8 +108,8 @@ use crate::components::NUMBER_COLUMN;
 pub use dispatch::Page;
 #[cfg(not(target_arch = "wasm32"))]
 pub use export::{
-    ExportCause, ExportDefaults, ExportHost, ExportStage, LeftOut, LeftOutKind, PdfSnapshot,
-    SlideFault,
+    ExportCause, ExportDefaults, ExportHost, ExportStage, LeftOut, LeftOutKind, LocationRequest,
+    PdfSnapshot, SlideFault,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use export_ui::ExportBarAction;
@@ -119,7 +119,6 @@ pub use l10n::{RESOURCES, keys};
 pub use opening::{OpenAgain, OpenRefusal, RecentRow};
 pub use pdf::PdfExportError;
 pub use show::clock;
-pub use sorter::SORTER_WIDTH;
 
 /// What a PPTX opened in the browser may inflate. A wasm32 page addresses at most 4 GiB.
 /// The browser holds the package's bytes it was given, once: its pictures, media and other

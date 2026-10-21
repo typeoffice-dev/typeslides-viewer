@@ -312,6 +312,12 @@ fn the_size_tokens_are_viewer_mds() {
         (
             &["여러 슬라이드", "미리 보기"],
             vec![
+                format!("왼쪽 {}", number(slides::SORTER_LEFT)),
+                format!("위 {}", number(slides::SORTER_TOP)),
+                format!("{} ×", number(slides::SORTER_WIDTH)),
+                format!("가로 간격 {}", number(slides::SORTER_GAP)),
+                format!("행 간격(위끝 사이) {}", number(slides::SORTER_ROW)),
+                format!("오른쪽 여백이 {} 이상", number(slides::SORTER_LEFT)),
                 format!("테두리 1 `{}`", hex(slides::BORDER)),
                 format!("강조색 {}", number(slides::CHOSEN_WIDTH)),
             ],
