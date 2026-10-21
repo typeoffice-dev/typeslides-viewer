@@ -85,6 +85,9 @@ mod web {
         failure: Option<Message>,
         /// Whether the first face is still being fetched.
         fetching: bool,
+        /// The page's egui context, once the app runs: a folder read in the background asks it
+        /// for the frame that opens the deck, as no input may come to ask for one.
+        ctx: Option<Context>,
     }
 
     /// Where the page stands on the moments it marks for a timing harness.
@@ -277,6 +280,7 @@ mod web {
                     viewer.set_app_data(data);
                 }
                 viewer.look().apply(&creation.egui_ctx);
+                inbox.borrow_mut().ctx = Some(creation.egui_ctx.clone());
                 // The page answers 「열기」 with the browser's folder picker, when it has one.
                 if picker.is_some() {
                     viewer.answer_open();
@@ -380,11 +384,20 @@ mod web {
                 Err(e) => {
                     web_sys::console::error_1(&format!("{path}: {e:?}").into());
                     inbox.borrow_mut().failure = Some(Message::from(VIEWER_OPEN_FAILED));
+                    repaint(&inbox);
                     return;
                 }
             }
         }
         inbox.borrow_mut().deck = Some(deck);
+        repaint(&inbox);
+    }
+
+    /// Asks the page for a frame, so what a background task handed `inbox` is taken in.
+    fn repaint(inbox: &Rc<RefCell<Inbox>>) {
+        if let Some(ctx) = &inbox.borrow().ctx {
+            ctx.request_repaint();
+        }
     }
 
     /// Hands `bytes` to the browser as a PDF download named `name`, releasing the URL of the
