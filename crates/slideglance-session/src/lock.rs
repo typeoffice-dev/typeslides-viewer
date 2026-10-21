@@ -5,12 +5,23 @@
 //! second session asking for the same deck, in this process or another, is refused with that
 //! holder named. The operating system releases the lock when the holder closes the file or
 //! dies, so a lock left by a crashed process never blocks the deck.
+//!
+//! A session that views the deck reads the holder without taking the lock ([`Holder::of`]):
+//! it asks for a shared lock on the file and lets it go at once. A writer's lock refuses it,
+//! and then the name the file holds is the writer's; granted, no writer holds the deck and a
+//! name left in the file is a crashed writer's. A view asks when it opens and when the lock
+//! file is reported changed, which a writer's own write of its name causes after it holds the
+//! lock; only a writer asking at the instant a view opens is refused as by another writer.
 
 use std::fmt;
+#[cfg(not(target_arch = "wasm32"))]
 use std::fs::{File, OpenOptions, TryLockError};
+#[cfg(not(target_arch = "wasm32"))]
 use std::io::{Read, Seek, SeekFrom, Write};
+#[cfg(not(target_arch = "wasm32"))]
 use std::path::Path;
 
+#[cfg(not(target_arch = "wasm32"))]
 use crate::SessionError;
 
 /// The lock file, under the deck folder.
@@ -30,7 +41,26 @@ impl fmt::Display for Holder {
 }
 
 impl Holder {
+    /// The program that holds the write lock of the deck folder `root` now, read without
+    /// taking the lock; `None` when no session holds it, or the lock file cannot be read and
+    /// so names no one.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn of(root: &Path) -> Option<Self> {
+        let mut file = File::open(root.join(LOCK_FILE)).ok()?;
+        match file.try_lock_shared() {
+            // No writer holds the lock: a name the file still holds is a crashed writer's.
+            Ok(()) => None,
+            // A file system without advisory locks answers by the name alone.
+            Err(TryLockError::WouldBlock | TryLockError::Error(_)) => {
+                let mut text = String::new();
+                file.read_to_string(&mut text).ok()?;
+                Holder::read(&text)
+            }
+        }
+    }
+
     /// This process.
+    #[cfg(not(target_arch = "wasm32"))]
     fn this() -> Self {
         let program = std::env::current_exe()
             .ok()
@@ -42,12 +72,14 @@ impl Holder {
         }
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     fn write(&self) -> String {
         format!("pid {}\nprogram {}\n", self.pid, self.program)
     }
 
     /// The holder a lock file names, or `None` when it names none (the holder has not
     /// written it yet).
+    #[cfg(not(target_arch = "wasm32"))]
     fn read(text: &str) -> Option<Self> {
         let mut pid = None;
         let mut program = None;
@@ -66,11 +98,13 @@ impl Holder {
 }
 
 /// A deck's write lock, held until dropped.
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Debug)]
 pub struct WriteLock {
     file: File,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl WriteLock {
     /// Takes the write lock of the deck folder `root`.
     pub fn acquire(root: &Path) -> Result<Self, SessionError> {
@@ -109,6 +143,7 @@ impl WriteLock {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Drop for WriteLock {
     fn drop(&mut self) {
         // The holder line goes with the lock. Closing the file releases the lock itself,
@@ -117,7 +152,7 @@ impl Drop for WriteLock {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
 

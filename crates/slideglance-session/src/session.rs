@@ -19,20 +19,63 @@ use slideglance_pptx::{PackageOrigin, ReadLimits};
 use crate::SessionError;
 use crate::cache::PartChanges;
 use crate::history::{Change, ElementPatches, Entry, History, Origin, Part, PartError};
+use crate::lock::Holder;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::lock::WriteLock;
 use crate::patch::SourcePatch;
+use crate::state::{BuildState, SourceState, State};
 #[cfg(not(target_arch = "wasm32"))]
-use crate::watch::{FolderWatch, Report};
+use crate::watch::{DRAIN_INTERVAL, FolderWatch, Report};
 
 /// A deck folder a session reads, and writes to unless it only views it.
 #[cfg(not(target_arch = "wasm32"))]
 struct Folder {
     root: PathBuf,
-    watch: FolderWatch,
     // Held for as long as the session; dropping it releases the deck. `None` for a session
     // that only views the deck.
     _lock: Option<WriteLock>,
+    /// The program holding the write lock, for a session that only views the deck.
+    writer: Option<Holder>,
+}
+
+/// A PPTX file a session views, imported again when it changes.
+#[cfg(not(target_arch = "wasm32"))]
+struct Package {
+    file: PathBuf,
+    limits: ReadLimits,
+}
+
+/// Where a session's deck lives on disk, with the watch on it.
+#[cfg(not(target_arch = "wasm32"))]
+struct Followed {
+    place: Place,
+    /// `None` while the folder or the file is gone: the watch on it is dropped, and made
+    /// again when it is back.
+    watch: Option<FolderWatch>,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+enum Place {
+    Folder(Folder),
+    Package(Package),
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Followed {
+    /// Whether the folder or the file is where the session opened it.
+    fn here(&self) -> bool {
+        match &self.place {
+            Place::Folder(f) => f.root.is_dir(),
+            Place::Package(p) => p.file.is_file(),
+        }
+    }
+
+    fn watch_again(&self) -> Result<FolderWatch, SessionError> {
+        match &self.place {
+            Place::Folder(f) => FolderWatch::new(&f.root),
+            Place::Package(p) => FolderWatch::file(&p.file),
+        }
+    }
 }
 
 /// An open deck: its files, the last build, the history of changes, and for a deck opened
@@ -54,6 +97,9 @@ pub struct Session {
     built: Option<Built>,
     /// Why the current files do not build, when they do not.
     problem: Option<DocError>,
+    /// Why the PPTX file the session views could not be imported again when it last changed;
+    /// the deck as imported before stays.
+    reimport: Option<DocError>,
     history: History,
     /// The files changed since the last build.
     changed: Changed,
@@ -67,7 +113,7 @@ pub struct Session {
     /// refuses every change of its own.
     viewing: bool,
     #[cfg(not(target_arch = "wasm32"))]
-    folder: Option<Folder>,
+    followed: Option<Followed>,
 }
 
 impl Session {
@@ -84,13 +130,14 @@ impl Session {
             memo: Memo::default(),
             built: None,
             problem: None,
+            reimport: None,
             history: History::default(),
             changed: Changed::All,
             part_changes: PartChanges::default(),
             drawn_changes: PartChanges::default(),
             viewing: false,
             #[cfg(not(target_arch = "wasm32"))]
-            folder: None,
+            followed: None,
         };
         session.build();
         session
@@ -115,6 +162,7 @@ impl Session {
     pub fn view(root: &Path, fonts: Option<Arc<AppFonts>>) -> Result<Self, SessionError> {
         let mut session = Session::from_folder(root, fonts, None)?;
         session.viewing = true;
+        session.read_writer();
         Ok(session)
     }
 
@@ -136,20 +184,35 @@ impl Session {
     ///
     /// Why the package could not be imported: a package past one of `limits` names the limit
     /// and the part.
+    ///
+    /// A package read from a file ([`PackageOrigin::File`]) is watched: when the file changes,
+    /// it is imported again and the deck built again through the fast path, which builds again
+    /// the slides whose imported files changed ([`Session::poll`]). A file that cannot be
+    /// watched is viewed as it was read.
     pub fn view_pptx(
         origin: PackageOrigin,
         limits: &ReadLimits,
         fonts: Option<Arc<AppFonts>>,
     ) -> Result<Self, DocError> {
-        let options = ImportOptions {
-            form: ImportForm::Literal,
-            limits: *limits,
-            ..ImportOptions::default()
+        #[cfg(not(target_arch = "wasm32"))]
+        let followed = match &origin {
+            // Watched before it is read, so a save made while it is imported is taken.
+            PackageOrigin::File(file) => FolderWatch::file(file).ok().map(|watch| Followed {
+                watch: Some(watch),
+                place: Place::Package(Package {
+                    file: file.clone(),
+                    limits: *limits,
+                }),
+            }),
+            PackageOrigin::Memory(_) => None,
         };
-        let mut files = import_pptx_deferred(origin, &options)?.files;
-        files.set_budget(ASSET_BUDGET);
+        let files = import_pptx(origin, limits)?;
         let mut session = Session::with_sources(files, slideglance_doc::ENTRY, fonts);
         session.viewing = true;
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            session.followed = followed;
+        }
         Ok(session)
     }
 
@@ -165,12 +228,74 @@ impl Session {
             error,
         })?;
         let mut session = Session::with_sources(files, slideglance_doc::ENTRY, fonts);
-        session.folder = Some(Folder {
-            root: root.to_path_buf(),
-            watch,
-            _lock: lock,
+        session.followed = Some(Followed {
+            place: Place::Folder(Folder {
+                root: root.to_path_buf(),
+                _lock: lock,
+                writer: None,
+            }),
+            watch: Some(watch),
         });
         Ok(session)
+    }
+
+    /// The states of the deck the screens draw: where its builds stand, the program writing
+    /// it, and whether it is still where it was opened from.
+    pub fn state(&self) -> State<'_> {
+        let build = match (&self.built, &self.problem) {
+            (Some(built), None) => BuildState::Built {
+                slides: built.deck.slides.len(),
+            },
+            (Some(_), Some(_)) => BuildState::Stale,
+            (None, _) => BuildState::Failed,
+        };
+        State {
+            build,
+            writer: self.writer(),
+            source: self.source(),
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn writer(&self) -> Option<&Holder> {
+        match &self.followed.as_ref()?.place {
+            Place::Folder(f) => f.writer.as_ref(),
+            Place::Package(_) => None,
+        }
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn writer(&self) -> Option<&Holder> {
+        None
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn source(&self) -> SourceState {
+        match &self.followed {
+            Some(Followed { watch: None, .. }) => SourceState::Gone,
+            Some(_) => SourceState::Followed,
+            None => SourceState::Fixed,
+        }
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn source(&self) -> SourceState {
+        SourceState::Fixed
+    }
+
+    /// Reads again who holds the write lock, for a session that only views a deck folder.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn read_writer(&mut self) {
+        if !self.viewing {
+            return;
+        }
+        if let Some(Followed {
+            place: Place::Folder(f),
+            watch,
+        }) = &mut self.followed
+        {
+            f.writer = watch.as_ref().and_then(|_| Holder::of(&f.root));
+        }
     }
 
     /// Whether the session only views its deck ([`Session::view`]).
@@ -196,6 +321,13 @@ impl Session {
     /// Why the current files do not build; `None` when the last build is theirs.
     pub fn problem(&self) -> Option<&DocError> {
         self.problem.as_ref()
+    }
+
+    /// Why the PPTX file viewed could not be imported again when it last changed; `None` once
+    /// an import of it succeeds. The deck as imported before stays, built as it was: the
+    /// screens show it as they did (viewer.md, the PPTX row of 「열기」).
+    pub fn reimport_problem(&self) -> Option<&DocError> {
+        self.reimport.as_ref()
     }
 
     /// The work the builds have done, counted per step.
@@ -389,17 +521,21 @@ impl Session {
     /// anything differed.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn sync(&mut self, paths: &BTreeSet<String>) -> Result<bool, SessionError> {
-        let Some(folder) = &self.folder else {
+        let Some(root) = self.root() else {
             return Ok(false);
         };
         let mut changes = Vec::new();
         // Files whose released bytes changed on disk: what they held cannot be read again.
         let mut lost = Vec::new();
+        let mut missing = false;
         for path in paths {
-            let file = disk_path(&folder.root, path);
+            let file = disk_path(root, path);
             let now = match std::fs::read(&file) {
                 Ok(bytes) => Some(bytes),
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                    missing = true;
+                    None
+                }
                 // A folder: its files are reported by their own paths.
                 Err(_) if file.is_dir() => continue,
                 Err(error) => return Err(SessionError::Io { path: file, error }),
@@ -413,6 +549,11 @@ impl Session {
                 }
             };
             changes.extend(Change::between(path, held.as_deref(), now.as_deref()));
+        }
+        // Files missing because the whole folder went are not removed from the deck: the
+        // next drain finds it gone and keeps the deck as it was.
+        if missing && !root.is_dir() {
+            return Ok(false);
         }
         if changes.is_empty() && lost.is_empty() {
             return Ok(false);
@@ -446,46 +587,142 @@ impl Session {
 
     /// Takes the changes the watch reported since the last call, without waiting. A canvas
     /// showing the session calls it every [`DRAIN_INTERVAL`](crate::DRAIN_INTERVAL).
+    ///
+    /// A deck folder or a PPTX file that is no longer where it was opened from changes
+    /// nothing: the files and the last build stay as they were and [`Session::state`] reports
+    /// it gone. When it is back, it is watched again and read whole. A view of a deck folder
+    /// reads the write lock's holder again when the lock file changes. Returns whether the
+    /// deck was built again.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn poll(&mut self) -> Result<bool, SessionError> {
-        let report = match &self.folder {
-            Some(folder) => folder.watch.drain()?,
-            None => return Ok(false),
-        };
-        self.take_report(report)
+        self.follow(None)
     }
 
-    /// Takes the changes the watch reports, waiting up to `timeout` for the first.
+    /// Takes the changes the watch reports, waiting up to `timeout` for the first, as
+    /// [`Session::poll`] takes them.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn wait_for_changes(&mut self, timeout: Duration) -> Result<bool, SessionError> {
-        let report = match &self.folder {
-            Some(folder) => folder.watch.wait(timeout)?,
-            None => return Ok(false),
-        };
-        self.take_report(report)
+        self.follow(Some(timeout))
     }
 
     /// The changed paths the watch holds until the next drain, at most
-    /// [`WATCH_CAPACITY`](crate::WATCH_CAPACITY);
-    /// `None` for a deck with no folder.
+    /// [`WATCH_CAPACITY`](crate::WATCH_CAPACITY), 0 while the deck is gone; `None` for a deck
+    /// nothing follows.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn watch_pending(&self) -> Option<usize> {
-        self.folder.as_ref().map(|f| f.watch.pending())
+        let followed = self.followed.as_ref()?;
+        Some(followed.watch.as_ref().map_or(0, FolderWatch::pending))
+    }
+
+    /// Drains the watch, or waits up to `wait` for its first report, and takes what it
+    /// reports; follows the deck gone and back.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn follow(&mut self, wait: Option<Duration>) -> Result<bool, SessionError> {
+        let Some(followed) = &mut self.followed else {
+            return Ok(false);
+        };
+        let Some(watch) = &followed.watch else {
+            if !followed.here() {
+                if let Some(timeout) = wait {
+                    std::thread::sleep(timeout.min(DRAIN_INTERVAL));
+                }
+                return Ok(false);
+            }
+            followed.watch = Some(followed.watch_again()?);
+            self.read_writer();
+            return self.take_whole();
+        };
+        let report = match wait {
+            Some(timeout) => watch.wait(timeout),
+            None => watch.drain(),
+        };
+        // Read after the drain: what a removal reported is left untaken once the deck is gone.
+        if !followed.here() {
+            followed.watch = None;
+            self.read_writer();
+            return Ok(false);
+        }
+        let report = report?;
+        if report.lock {
+            self.read_writer();
+        }
+        self.take_report(report)
+    }
+
+    /// The deck folder's root, for a deck opened from one.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn root(&self) -> Option<&Path> {
+        match &self.followed.as_ref()?.place {
+            Place::Folder(f) => Some(&f.root),
+            Place::Package(_) => None,
+        }
     }
 
     /// Syncs what a drain reported: its paths, or every file of the deck on disk and held
-    /// when more changed than the watch holds.
+    /// when more changed than the watch holds; for a PPTX file, imports it again.
     #[cfg(not(target_arch = "wasm32"))]
     fn take_report(&mut self, report: Report) -> Result<bool, SessionError> {
-        if !report.everything {
-            return self.sync(&report.paths);
+        if report.paths.is_empty() && !report.everything {
+            return Ok(false);
         }
-        let mut paths = match &self.folder {
-            Some(folder) => folder.watch.files_on_disk()?,
-            None => return Ok(false),
+        match &self.followed {
+            Some(Followed {
+                place: Place::Folder(_),
+                ..
+            }) if !report.everything => self.sync(&report.paths),
+            _ => self.take_whole(),
+        }
+    }
+
+    /// Takes the deck whole from where it lives: every file of the deck folder on disk and
+    /// held, or the PPTX file imported again.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn take_whole(&mut self) -> Result<bool, SessionError> {
+        let Some(followed) = &self.followed else {
+            return Ok(false);
         };
-        paths.extend(self.files.paths().into_iter().map(str::to_string));
-        self.sync(&paths)
+        match (&followed.place, &followed.watch) {
+            (Place::Folder(_), Some(watch)) => {
+                let mut paths = watch.files_on_disk()?;
+                paths.extend(self.files.paths().into_iter().map(str::to_string));
+                self.sync(&paths)
+            }
+            (Place::Package(package), Some(_)) => {
+                let origin = PackageOrigin::File(package.file.clone());
+                match import_pptx(origin, &package.limits) {
+                    Ok(files) => {
+                        self.reimport = None;
+                        Ok(self.take_import(files))
+                    }
+                    Err(e) => {
+                        // The deck as last imported stays shown; the next change imports it again.
+                        self.reimport = Some(e);
+                        Ok(false)
+                    }
+                }
+            }
+            (_, None) => Ok(false),
+        }
+    }
+
+    /// Takes the files a PPTX file was imported again into in place of those held, marking
+    /// as changed the files whose content differs, and builds again. Returns whether any did.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn take_import(&mut self, files: Sources) -> bool {
+        let mut paths: BTreeSet<&str> = self.files.paths().into_iter().collect();
+        paths.extend(files.paths());
+        let touched: BTreeSet<String> = paths
+            .into_iter()
+            .filter(|p| self.files.id(p) != files.id(p))
+            .map(str::to_string)
+            .collect();
+        if touched.is_empty() {
+            return false;
+        }
+        self.files = files;
+        self.mark(touched);
+        self.build();
+        true
     }
 
     /// Refuses a change of the session's own when it only views its deck.
@@ -534,11 +771,11 @@ impl Session {
     /// Writes `paths` from the files held into the deck folder, if the deck has one.
     #[cfg(not(target_arch = "wasm32"))]
     fn write(&self, paths: &BTreeSet<String>) -> Result<(), SessionError> {
-        let Some(folder) = &self.folder else {
+        let Some(root) = self.root() else {
             return Ok(());
         };
         for path in paths {
-            let file = disk_path(&folder.root, path);
+            let file = disk_path(root, path);
             let io = |error| SessionError::Io {
                 path: file.clone(),
                 error,
@@ -598,4 +835,17 @@ impl Session {
         // keeps and the one the session shows.
         self.files.release();
     }
+}
+
+/// Imports the PPTX package at `origin` in the literal form within `limits`, its binary files
+/// left in the package ([`import_pptx_deferred`]) and released past [`ASSET_BUDGET`].
+fn import_pptx(origin: PackageOrigin, limits: &ReadLimits) -> Result<Sources, DocError> {
+    let options = ImportOptions {
+        form: ImportForm::Literal,
+        limits: *limits,
+        ..ImportOptions::default()
+    };
+    let mut files = import_pptx_deferred(origin, &options)?.files;
+    files.set_budget(ASSET_BUDGET);
+    Ok(files)
 }

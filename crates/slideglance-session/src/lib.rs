@@ -14,15 +14,19 @@
 //! builds share ([`Sources`]), released past a budget after every build
 //! ([`Session::set_asset_budget`]) and read again from the folder when they are loaded.
 //! A deck opened to view it ([`Session::view`]) is read and watched the same way without the
-//! write lock, and the session refuses every change of its own.
+//! write lock, and the session refuses every change of its own; it reads who holds the write
+//! lock and follows it as it changes. A deck folder or a PPTX file viewed that is moved or
+//! removed keeps its last build and is followed again when it is back, and a PPTX file viewed
+//! ([`Session::view_pptx`]) is imported again when it changes. [`Session::state`] gives what
+//! the screens draw of all of it.
 //! The [`AppliedCache`] keeps values computed from applied values per node of the slides in use.
 
 mod cache;
 mod history;
-#[cfg(not(target_arch = "wasm32"))]
 mod lock;
 mod patch;
 mod session;
+mod state;
 #[cfg(not(target_arch = "wasm32"))]
 mod watch;
 
@@ -34,12 +38,12 @@ pub use cache::{AppliedCache, NodePath, PartChanges};
 pub use history::{
     Change, ElementPatches, Entry, HISTORY_LIMIT, History, Origin, Part, PartError, TYPING_PAUSE,
 };
-#[cfg(not(target_arch = "wasm32"))]
 pub use lock::{Holder, LOCK_FILE};
 pub use patch::{PatchError, SourcePatch};
 pub use session::Session;
 pub use slideglance_doc::{Changed, Sources, Work};
 use slideglance_model::assets::AssetError;
+pub use state::{BuildState, SourceState, State};
 #[cfg(not(target_arch = "wasm32"))]
 pub use watch::{DRAIN_INTERVAL, WATCH_CAPACITY};
 
