@@ -484,6 +484,34 @@ fn text_fields_snapshot() {
     finish(&mut h, "text_fields");
 }
 
+/// A screen reader sets a text field's whole value without giving it the keyboard first
+/// (AccessKit `SetValue`, the macOS AXValue), and the field takes it.
+#[test]
+fn a_text_field_takes_the_value_a_screen_reader_sets() {
+    let mut h = harness(600.0, 72.0, 1.0, |ui, s| {
+        let (look, l10n) = (&s.look, &s.l10n);
+        ui.add(TextField::new(
+            look,
+            &mut s.text,
+            copy(l10n, "w-pdf-file-name"),
+            240.0,
+        ));
+    });
+    let name = copy(&h.state().l10n, "w-pdf-file-name").to_string();
+    h.run();
+    assert!(h.ctx.memory(|m| m.focused()).is_none());
+    h.get_by_role_and_label(egui::accesskit::Role::TextInput, &name)
+        .set_text_value_accesskit("report.pdf");
+    h.run();
+    assert_eq!(h.state().text, "report.pdf");
+    assert_eq!(
+        h.get_by_role_and_label(egui::accesskit::Role::TextInput, &name)
+            .value()
+            .as_deref(),
+        Some("report.pdf")
+    );
+}
+
 #[test]
 fn checkboxes_snapshot() {
     let mut h = harness(700.0, 160.0, 1.0, |ui, s| {

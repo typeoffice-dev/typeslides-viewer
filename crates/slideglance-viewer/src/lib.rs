@@ -108,8 +108,8 @@ use crate::components::NUMBER_COLUMN;
 pub use dispatch::Page;
 #[cfg(not(target_arch = "wasm32"))]
 pub use export::{
-    ExportCause, ExportDefaults, ExportHost, ExportStage, LeftOut, LeftOutKind, PdfSnapshot,
-    SlideFault,
+    ExportCause, ExportDefaults, ExportHost, ExportStage, LeftOut, LeftOutKind, LocationRequest,
+    PdfSnapshot, SlideFault,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use export_ui::ExportBarAction;
@@ -119,7 +119,6 @@ pub use l10n::{RESOURCES, keys};
 pub use opening::{OpenAgain, OpenRefusal, RecentRow};
 pub use pdf::PdfExportError;
 pub use show::clock;
-pub use sorter::SORTER_WIDTH;
 
 /// What a PPTX opened in the browser may inflate. A wasm32 page addresses at most 4 GiB.
 /// The browser holds the package's bytes it was given, once: its pictures, media and other
@@ -292,6 +291,8 @@ pub struct Viewer {
     l10n: Localizer,
     /// Whether the viewer asked for the whole screen.
     fullscreen: bool,
+    /// The view the last frame drew, which the keyboard moves to when the view changes.
+    drawn_view: View,
     /// The page drawn over the view.
     page: Option<Page>,
     /// Whether the find field takes the keyboard when it is next drawn.
@@ -354,6 +355,7 @@ impl Default for Viewer {
             notice: None,
             l10n: Localizer::new(FALLBACK, &resources()),
             fullscreen: false,
+            drawn_view: View::Normal,
             page: None,
             find_focus: false,
             open_requested: false,
@@ -623,6 +625,12 @@ impl Viewer {
             ui.ctx().options_mut(|o| o.zoom_with_keyboard = false);
         }
         self.keyboard(ui);
+        // A view switch takes the keyboard from the field that had it (the find field the
+        // switch hides), so the new view's keys reach the command table at once.
+        if self.view != self.drawn_view {
+            self.drawn_view = self.view;
+            ui.ctx().memory_mut(|m| m.stop_text_input());
+        }
         #[cfg(not(target_arch = "wasm32"))]
         self.poll_export(ui.ctx());
         // The license list's rows are kept only while its page is open, however it was closed.

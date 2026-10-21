@@ -16,12 +16,9 @@ use slideglance_viewer::{ExportDefaults, ExportHost, Viewer};
 /// The window the frames are drawn in.
 pub const WINDOW: [f32; 2] = [1280.0, 800.0];
 
-/// A host standing in for the system: it answers the save dialog with what the test chose,
-/// and writes down every file shown or opened.
+/// A host standing in for the system: it writes down every file shown or opened.
 pub struct RecordingHost {
     pub defaults: ExportDefaults,
-    pub chosen: Mutex<Option<PathBuf>>,
-    pub asked: Mutex<Vec<(String, Option<PathBuf>, String)>>,
     pub revealed: Mutex<Vec<PathBuf>>,
     pub opened: Mutex<Vec<PathBuf>>,
     pub fail_system_calls: bool,
@@ -34,8 +31,6 @@ impl RecordingHost {
                 deck_name: deck_name.to_string(),
                 folder: folder.map(Path::to_path_buf),
             },
-            chosen: Mutex::new(None),
-            asked: Mutex::new(Vec::new()),
             revealed: Mutex::new(Vec::new()),
             opened: Mutex::new(Vec::new()),
             fail_system_calls: false,
@@ -46,20 +41,6 @@ impl RecordingHost {
 impl ExportHost for RecordingHost {
     fn defaults(&self) -> ExportDefaults {
         self.defaults.clone()
-    }
-
-    fn choose_location(
-        &self,
-        title: &str,
-        folder: Option<&Path>,
-        file_name: &str,
-    ) -> Option<PathBuf> {
-        self.asked.lock().unwrap().push((
-            title.to_string(),
-            folder.map(Path::to_path_buf),
-            file_name.to_string(),
-        ));
-        self.chosen.lock().unwrap().clone()
     }
 
     fn reveal(&self, file: &Path) -> io::Result<()> {
