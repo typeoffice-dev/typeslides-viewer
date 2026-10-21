@@ -1,10 +1,10 @@
 //! File watching: changes made to a deck's files from outside the session.
 //!
 //! The watch reports the deck-relative paths of the files that changed under the deck folder,
-//! leaving out what `slideglance_doc::read_folder` leaves out (hidden entries but the deck
-//! config and the plan file, and `node_modules`). The session reads each reported file again
-//! and takes what differs from the sources it holds, so its own writes, reported like any
-//! other, change nothing.
+//! leaving out what `slideglance_doc::read_folder` leaves out (hidden entries but
+//! `slideglance_doc::KEPT_HIDDEN_FILES`, and `node_modules`). The session reads each reported
+//! file again and takes what differs from the sources it holds, so its own writes, reported
+//! like any other, change nothing.
 //!
 //! Bound: between two drains the watch holds each changed path once, at most
 //! [`WATCH_CAPACITY`] of them, the most a drain every [`DRAIN_INTERVAL`] is sized for. A burst
@@ -169,7 +169,7 @@ impl FolderWatch {
     /// read them, without reading them.
     pub(crate) fn files_on_disk(&self) -> Result<BTreeSet<String>, SessionError> {
         let mut out = BTreeSet::new();
-        for kept in HIDDEN_FILES {
+        for kept in slideglance_doc::KEPT_HIDDEN_FILES {
             if self.root.join(kept).is_file() {
                 out.insert(kept.to_string());
             }
@@ -197,21 +197,6 @@ impl FolderWatch {
     }
 }
 
-/// The deck config: a hidden file of a deck, kept by `slideglance_doc::read_folder` and read
-/// by the build.
-const DECK_CONFIG: &str = slideglance_doc::CONFIG;
-
-/// The plan file: a hidden file of a deck kept by `slideglance_doc::read_folder` and read by
-/// the queries.
-const DECK_PLAN: &str = slideglance_doc::PLAN;
-
-/// The glossary file: the other hidden file the queries read, kept by
-/// `slideglance_doc::read_folder`.
-const DECK_GLOSSARY: &str = slideglance_doc::GLOSSARY;
-
-/// The hidden files of a deck that `slideglance_doc::read_folder` keeps.
-const HIDDEN_FILES: [&str; 3] = [DECK_CONFIG, DECK_PLAN, DECK_GLOSSARY];
-
 /// The deck path of `path` under `root`, with `/` separators; `None` outside the deck's files.
 fn deck_path(root: &Path, path: &Path) -> Option<String> {
     let relative = path.strip_prefix(root).ok()?;
@@ -223,7 +208,7 @@ fn deck_path(root: &Path, path: &Path) -> Option<String> {
         parts.push(name.to_string_lossy().into_owned());
     }
     let joined = parts.join("/");
-    if HIDDEN_FILES.contains(&joined.as_str()) {
+    if slideglance_doc::KEPT_HIDDEN_FILES.contains(&joined.as_str()) {
         return Some(joined);
     }
     let outside = parts
@@ -246,15 +231,15 @@ mod tests {
         assert_eq!(deck_path(root, Path::new("/d/.slideglance/lock")), None);
         assert_eq!(
             deck_path(root, Path::new("/d/.slideglance/config.json")).as_deref(),
-            Some(DECK_CONFIG)
+            Some(slideglance_doc::CONFIG)
         );
         assert_eq!(
             deck_path(root, Path::new("/d/.slideglance/plan.json")).as_deref(),
-            Some(DECK_PLAN)
+            Some(slideglance_doc::PLAN)
         );
         assert_eq!(
             deck_path(root, Path::new("/d/.slideglance/glossary.json")).as_deref(),
-            Some(DECK_GLOSSARY)
+            Some(slideglance_doc::GLOSSARY)
         );
         assert_eq!(
             deck_path(root, Path::new("/d/.slideglance/deck.d.ts")),
