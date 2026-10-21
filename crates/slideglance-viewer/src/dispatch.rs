@@ -113,6 +113,19 @@ impl Viewer {
         self.open_answered = true;
     }
 
+    /// Says whether the app's way to choose a presentation takes presentation folders as well
+    /// as PPTX files; a browser that picks no folders (iPadOS) takes files only, and what the
+    /// viewer says of choosing names files only.
+    pub fn offer_folders(&mut self, offered: bool) {
+        self.folders = offered;
+    }
+
+    /// Whether the app's way to choose a presentation takes presentation folders.
+    #[must_use]
+    pub fn offers_folders(&self) -> bool {
+        self.folders
+    }
+
     /// Asks the app to show its open dialog: what 「열기」 does, wherever it is given (⌘O, the
     /// toolbar, the menu bar, the web page's open button). The app answers it with what it
     /// has: the desktop its open dialog, the web page its menu of the browser's folder and

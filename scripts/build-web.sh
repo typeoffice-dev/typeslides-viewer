@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Builds the web viewer's static page into one folder:
+#
+#   scripts/build-web.sh <out folder> [<font folder>]
+#
+# 1. the module, with the `web-release` profile (fat LTO, one codegen unit, opt-level "s",
+#    no debug data, symbols stripped, panics abort);
+# 2. wasm-bindgen's web output, without the name and producers sections;
+# 3. wasm-opt -Oz over the module (binaryen 133), with the module's target features;
+# 4. the page: index.html and env.js, the generated script's `env` import rewritten to the
+#    relative "./env.js" so the page needs no import map;
+# 5. `<module>.br` and `<module>.gz` beside the module, which scripts/serve-web.py hands to a
+#    browser that accepts them;
+# 6. `fonts/`: a link to the font folder when one is named (the app font set, which
+#    slideglance-builder/scripts/fetch-fonts.py fetches).
+#
+# The size of the module after each step is printed in bytes. Needs cargo, wasm-bindgen (the
+# version Cargo.lock pins), wasm-opt, brotli and gzip on PATH; the wasm32 C build takes a clang
+# with the wasm32 target in CC_wasm32_unknown_unknown and AR_wasm32_unknown_unknown (the
+# workspace CLAUDE.md). Runs on macOS and Linux.
+set -euo pipefail
+
+out="${1:?usage: scripts/build-web.sh <out folder> [<font folder>]}"
+fonts="${2:-}"
+root="$(cd "$(dirname "$0")/.." && pwd)"
+target="${CARGO_TARGET_DIR:-$root/target}"
+name="slideglance-viewer-web"
+cargo_bin="${CARGO:-cargo}"
+
+for tool in wasm-bindgen wasm-opt brotli gzip; do
+  command -v "$tool" >/dev/null || { echo "build-web: $tool is not on PATH" >&2; exit 1; }
+done
+pinned="$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/version = |"/, ""); print; exit }' "$root/Cargo.lock")"
+have="$(wasm-bindgen --version | awk '{ print $2 }')"
+if [ "$pinned" != "$have" ]; then
+  echo "build-web: wasm-bindgen $have does not match the $pinned Cargo.lock pins" >&2
+  exit 1
+fi
+
+size() { wc -c < "$1" | tr -d ' '; }
+
+(cd "$root" && "$cargo_bin" build --profile web-release --target wasm32-unknown-unknown -p "$name")
+built="$target/wasm32-unknown-unknown/web-release/$name.wasm"
+echo "cargo (web-release)     $(size "$built")"
+
+mkdir -p "$out"
+wasm-bindgen --target web --no-typescript --remove-name-section --remove-producers-section \
+  --out-dir "$out" --out-name "$name" "$built"
+module="$out/${name}_bg.wasm"
+echo "wasm-bindgen            $(size "$module")"
+
+# The features the module is built with (rustc's wasm32 defaults), named since the stripped
+# module carries no target-features section for wasm-opt to read; viewer.md 「웹」 states the
+# browsers that have them all.
+features=(--enable-simd --enable-reference-types --enable-bulk-memory --enable-bulk-memory-opt
+  --enable-multivalue --enable-sign-ext --enable-nontrapping-float-to-int --enable-mutable-globals)
+wasm-opt -Oz "${features[@]}" --strip-debug --strip-producers "$module" -o "$module.opt"
+mv -- "$module.opt" "$module"
+echo "wasm-opt -Oz            $(size "$module")"
+
+script="$out/$name.js"
+grep -q 'from "env"' "$script" || { echo "build-web: $script imports no \"env\"" >&2; exit 1; }
+sed -e 's|from "env"|from "./env.js"|' "$script" > "$script.page"
+mv -- "$script.page" "$script"
+cp -- "$root/apps/web/index.html" "$root/apps/web/env.js" "$out/"
+
+brotli --best --force --output="$module.br" "$module"
+gzip -9 --keep --force "$module"
+echo "brotli                  $(size "$module.br")"
+echo "gzip -9                 $(size "$module.gz")"
+
+if [ -n "$fonts" ]; then
+  rm -f -- "$out/fonts"
+  ln -s "$(cd "$fonts" && pwd)" "$out/fonts"
+fi

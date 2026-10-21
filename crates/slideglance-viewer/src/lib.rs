@@ -87,7 +87,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use egui::{Context, Ui, ViewportCommand};
-use slideglance_canvas::{CanvasState, DeckFonts, Zoom};
+use slideglance_canvas::{CanvasError, CanvasState, DeckFonts, Zoom};
 use slideglance_doc::LayoutFailure;
 use slideglance_draw::Rect;
 use slideglance_font::{AppFontError, AppFonts};
@@ -288,6 +288,8 @@ pub struct Viewer {
     message: Option<Message>,
     /// Why the last presentation chosen was not opened.
     refusal: Option<refusal::OpenRefusal>,
+    /// The slide that could not be drawn and why, until it is drawn or the deck is built again.
+    slide_problem: Option<(usize, Message)>,
     /// What the app reports of something done: where an export went.
     notice: Option<Message>,
     /// The UI language and its parsed text.
@@ -302,6 +304,8 @@ pub struct Viewer {
     open_requested: Option<dispatch::OpenRequest>,
     /// Whether the app answers that request ([`Viewer::answer_open`]).
     open_answered: bool,
+    /// Whether the app's way to choose a presentation takes folders ([`Viewer::offer_folders`]).
+    folders: bool,
     /// The scale the normal view's last frame drew a fitted slide at, which a zoom step
     /// starts from.
     fitted: Option<f32>,
@@ -354,6 +358,7 @@ impl Default for Viewer {
             export: export::Export::default(),
             message: None,
             refusal: None,
+            slide_problem: None,
             notice: None,
             l10n: Localizer::new(FALLBACK, &resources()),
             fullscreen: false,
@@ -361,6 +366,7 @@ impl Default for Viewer {
             find_focus: false,
             open_requested: None,
             open_answered: false,
+            folders: true,
             fitted: None,
             look: Look::new(),
             title_bar: None,
@@ -400,6 +406,7 @@ impl Viewer {
         self.hit = None;
         self.message = None;
         self.refusal = None;
+        self.slide_problem = None;
         self.notice = None;
         self.fitted = None;
         self.canvas = CanvasState::default();
@@ -515,6 +522,26 @@ impl Viewer {
         self.message.as_ref()
     }
 
+    /// Why the slide the status line names could not be drawn, until it is drawn or the deck
+    /// is built again.
+    #[must_use]
+    pub fn slide_problem(&self) -> Option<&Message> {
+        self.slide_problem.as_ref().map(|(_, m)| m)
+    }
+
+    /// Notes how drawing the slide `index` went: a failure is told in the status line, and a
+    /// slide drawn takes back what was told of it.
+    pub(crate) fn drew(&mut self, index: usize, error: Option<&CanvasError>) {
+        match error {
+            Some(e) => self.slide_problem = Some((index, show::slide_failed(index, e))),
+            None => {
+                if self.slide_problem.as_ref().is_some_and(|(i, _)| *i == index) {
+                    self.slide_problem = None;
+                }
+            }
+        }
+    }
+
     fn deck(&self) -> Option<&Deck> {
         self.session.as_ref()?.built().map(|b| &b.deck)
     }
@@ -579,6 +606,8 @@ impl Viewer {
         };
         let changes = session.take_drawn_changes();
         session.take_changes();
+        // The slides are drawn again from this build, and say again what they cannot draw.
+        self.slide_problem = None;
         if !changes.is_empty() {
             self.canvas.invalidate(changes.all, &changes.slides);
         }
@@ -635,6 +664,9 @@ impl Viewer {
     /// done last.
     fn status(&self) -> Option<ScreenText> {
         if let Some(m) = &self.message {
+            return Some(self.l10n.message(m));
+        }
+        if let Some((_, m)) = &self.slide_problem {
             return Some(self.l10n.message(m));
         }
         if let Some(session) = &self.session {

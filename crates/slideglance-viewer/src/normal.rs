@@ -24,7 +24,8 @@ use crate::keys::{
 };
 #[cfg(target_arch = "wasm32")]
 use crate::keys::{
-    VIEWER_STATUS_SNAPSHOT, VIEWER_WEB_NO_DECK_TITLE, VIEWER_WEB_NO_DECK_TITLE__HINT,
+    VIEWER_STATUS_SNAPSHOT, VIEWER_WEB_FILE_ONLY_HINT, VIEWER_WEB_NO_DECK_TITLE,
+    VIEWER_WEB_NO_DECK_TITLE__HINT,
 };
 use crate::show::slide_failed;
 use crate::{Hit, THUMBNAIL_WIDTH, View, Viewer, shown_in_show};
@@ -63,7 +64,7 @@ impl Viewer {
             let drawn = match self.canvas.cache_mut().drawn(&built.deck, slide, &options) {
                 Ok(d) => d,
                 Err(e) => {
-                    self.message = Some(slide_failed(slide, &e));
+                    self.slide_problem = Some((slide, slide_failed(slide, &e)));
                     continue;
                 }
             };
@@ -401,8 +402,12 @@ impl Viewer {
     /// 받는 중」).
     fn no_presentation(&self) -> Notice {
         #[cfg(target_arch = "wasm32")]
-        return Notice::new(self.l10n.text(VIEWER_WEB_NO_DECK_TITLE))
-            .hint(self.l10n.text(VIEWER_WEB_NO_DECK_TITLE__HINT));
+        return Notice::new(self.l10n.text(VIEWER_WEB_NO_DECK_TITLE)).hint(self.l10n.text(
+            match self.offers_folders() {
+                true => VIEWER_WEB_NO_DECK_TITLE__HINT,
+                false => VIEWER_WEB_FILE_ONLY_HINT,
+            },
+        ));
         #[cfg(not(target_arch = "wasm32"))]
         Notice::new(self.l10n.text(VIEWER_SLIDES_NO_DECK_TITLE))
     }
@@ -435,8 +440,6 @@ impl Viewer {
         {
             self.fitted = Some(t.scale);
         }
-        if let Some(e) = out.error {
-            self.message = Some(slide_failed(self.slide, &e));
-        }
+        self.drew(self.slide, out.error.as_ref());
     }
 }

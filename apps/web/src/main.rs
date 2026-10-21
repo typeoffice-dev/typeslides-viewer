@@ -82,9 +82,10 @@ mod web {
         File { name: String, bytes: Vec<u8> },
     }
 
-    /// The browser's two pickers, hidden in the page: a folder's and a PPTX file's.
+    /// The browser's pickers, hidden in the page: a PPTX file's, and a folder's where the
+    /// browser picks folders ([`picks_folders`]).
     struct Pickers {
-        folder: web_sys::HtmlInputElement,
+        folder: Option<web_sys::HtmlInputElement>,
         file: web_sys::HtmlInputElement,
     }
 
@@ -136,10 +137,14 @@ mod web {
         /// The set's generation the UI fonts were last made at.
         ui_fonts_at: Option<u64>,
         marked: Marked,
+        /// The canvas the viewer draws in, whose backing store the page keeps at its size on
+        /// the screen in device pixels ([`fit_canvas`]).
+        canvas: web_sys::HtmlCanvasElement,
     }
 
     impl App for Page {
         fn logic(&mut self, ctx: &Context, _frame: &mut Frame) {
+            fit_canvas(&self.canvas, ctx);
             let mut inbox = self.inbox.borrow_mut();
             if let Some(failure) = inbox.failure.take() {
                 self.viewer.fail(failure);
@@ -249,19 +254,24 @@ mod web {
 
     impl Page {
         /// Answers 「열기」 with what it asked for: the menu of the two pickers under the page's
-        /// open button, or the picker a refusal's bar names. A row of the menu opens its picker
-        /// within the click that chose it, which the browser requires of a picker.
+        /// open button, or the picker a refusal's bar names; on a browser that picks no
+        /// folders, the file picker alone, with no menu of one row. A row of the menu opens its
+        /// picker within the click that chose it, which the browser requires of a picker.
         fn answer_open(&mut self, ui: &Ui, opener: &Response) {
             let Some(pickers) = &self.pickers else {
                 return;
             };
             let menu = opener.id.with("open-menu");
-            match self.viewer.take_open() {
-                Some(OpenRequest::Any) => Popup::open_id(ui.ctx(), menu),
-                Some(OpenRequest::Again(OpenAgain::Folder)) => pickers.folder.click(),
-                Some(OpenRequest::Again(OpenAgain::File)) => pickers.file.click(),
-                None => {}
+            match (self.viewer.take_open(), &pickers.folder) {
+                (None, _) => {}
+                (Some(_), None) => pickers.file.click(),
+                (Some(OpenRequest::Any), Some(_)) => Popup::open_id(ui.ctx(), menu),
+                (Some(OpenRequest::Again(OpenAgain::Folder)), Some(folder)) => folder.click(),
+                (Some(OpenRequest::Again(OpenAgain::File)), Some(_)) => pickers.file.click(),
             }
+            let Some(folder_picker) = &pickers.folder else {
+                return;
+            };
             let look = self.viewer.look();
             let l10n = self.viewer.localizer();
             Popup::from_response(opener)
@@ -274,7 +284,7 @@ mod web {
                         MenuItem::new(look, MenuKind::Light, l10n.text(VIEWER_WEB_OPEN_FOLDER))
                             .icon(Icon::Folder);
                     if ui.add(folder).clicked() {
-                        pickers.folder.click();
+                        folder_picker.click();
                     }
                     let file =
                         MenuItem::new(look, MenuKind::Light, l10n.text(VIEWER_WEB_OPEN_FILE))
@@ -337,9 +347,13 @@ mod web {
             web_sys::console::error_1(&"slideglance-viewer-web: drops are not taken".into());
         }
         let Some(canvas) = page_canvas() else {
-            web_sys::console::error_1(&"slideglance-viewer-web: no page body to draw in".into());
+            startup_failed(&"slideglance-viewer-web: no page body to draw in".into());
             return;
         };
+        let drawn_in = canvas.clone();
+        if ask_for_frames_on_resize(&inbox).is_none() {
+            web_sys::console::error_1(&"slideglance-viewer-web: resizes are not followed".into());
+        }
         spawn_local(async move {
             let creator: AppCreator<'static> = Box::new(move |creation| {
                 let mut viewer = Viewer::default();
@@ -351,8 +365,9 @@ mod web {
                 viewer.look().apply(&creation.egui_ctx);
                 inbox.borrow_mut().repaint = Some(creation.egui_ctx.clone());
                 // The page answers 「열기」 with the browser's pickers, when it has them.
-                if pickers.is_some() {
+                if let Some(pickers) = &pickers {
                     viewer.answer_open();
+                    viewer.offer_folders(pickers.folder.is_some());
                 }
                 Ok(Box::new(Page {
                     viewer,
@@ -362,13 +377,74 @@ mod web {
                     built_at: 0,
                     ui_fonts_at: None,
                     marked: Marked::Nothing,
+                    canvas: drawn_in,
                 }))
             });
             let runner = WebRunner::new();
             if let Err(e) = runner.start(canvas, WebOptions::default(), creator).await {
-                web_sys::console::error_1(&e);
+                startup_failed(&e);
             }
         });
+    }
+
+    /// Tells that the viewer could not start, `reason` to the console and to the page's
+    /// startup message (index.html's `startupFailed`), so the page is not left blank.
+    fn startup_failed(reason: &JsValue) {
+        web_sys::console::error_1(reason);
+        let shown = web_sys::window()
+            .and_then(|w| js_sys::Reflect::get(&w, &JsValue::from_str("startupFailed")).ok())
+            .and_then(|f| f.dyn_into::<js_sys::Function>().ok());
+        if let Some(show) = shown {
+            let text = match reason.dyn_ref::<js_sys::Error>() {
+                Some(error) => String::from(error.message()),
+                None => reason.as_string().unwrap_or_else(|| format!("{reason:?}")),
+            };
+            if let Err(e) = show.call1(&JsValue::NULL, &JsValue::from_str(&text)) {
+                web_sys::console::error_1(&e);
+            }
+        }
+    }
+
+    /// Keeps the backing store of `canvas` at its size on the screen times the device pixel
+    /// ratio, so a point of the UI is a CSS pixel at every ratio and the viewer fills the page:
+    /// eframe takes the store's size from the browser's device-pixel box, which some browsers
+    /// report wrongly at load, after a reload or when the ratio changes (another display, a
+    /// rotation, the browser's zoom). A store that was off is set and the next frame drawn at
+    /// the size; one that is right is left alone, so a frame costs one layout read.
+    fn fit_canvas(canvas: &web_sys::HtmlCanvasElement, ctx: &Context) {
+        let Some(window) = web_sys::window() else {
+            return;
+        };
+        let ratio = window.device_pixel_ratio();
+        if !(ratio.is_finite() && ratio > 0.0) {
+            return;
+        }
+        let rect = canvas.get_bounding_client_rect();
+        let side = |css: f64| (css * ratio).round().max(1.0) as u32;
+        let (width, height) = (side(rect.width()), side(rect.height()));
+        if canvas.width() != width || canvas.height() != height {
+            canvas.set_width(width);
+            canvas.set_height(height);
+            ctx.request_repaint();
+        }
+    }
+
+    /// Asks for a frame when the window's size changes (a resize, a rotation, the browser's
+    /// zoom), whose [`fit_canvas`] then sizes the canvas's backing store.
+    fn ask_for_frames_on_resize(inbox: &Rc<RefCell<Inbox>>) -> Option<()> {
+        let window = web_sys::window()?;
+        let inbox = Rc::clone(inbox);
+        let resized = Closure::<dyn FnMut()>::new(move || {
+            if let Some(ctx) = &inbox.borrow().repaint {
+                ctx.request_repaint();
+            }
+        });
+        window
+            .add_event_listener_with_callback("resize", resized.as_ref().unchecked_ref())
+            .ok()?;
+        // The listener lives as long as the page.
+        resized.forget();
+        Some(())
     }
 
     /// A canvas appended to the page's body, filling it.
@@ -390,17 +466,42 @@ mod web {
     /// The page's two pickers, each a hidden file input in the body named by its
     /// `data-open` (`folder`, `file`), whose choice is read into `inbox`.
     fn pickers(inbox: &Rc<RefCell<Inbox>>) -> Option<Pickers> {
-        let folder = picker("folder", inbox, |input| {
-            input.set_multiple(true);
-            input.set_webkitdirectory(true);
-        })?;
+        let folder = match picks_folders() {
+            true => Some(picker("folder", inbox, |input| {
+                input.set_multiple(true);
+                input.set_webkitdirectory(true);
+            })?),
+            false => None,
+        };
         let file = picker("file", inbox, |input| {
             input.set_accept(PPTX_TYPES);
         })?;
         Some(Pickers { folder, file })
     }
 
-    /// The file types the file picker offers: a PPTX package.
+    /// Whether the browser picks folders: a file input knows `webkitdirectory`, and the system
+    /// is not iOS or iPadOS, whose Safari knows the attribute and still picks files only.
+    /// iPadOS's Safari calls itself a Mac; its touch points tell it apart.
+    fn picks_folders() -> bool {
+        let Some(window) = web_sys::window() else {
+            return false;
+        };
+        let knows = window
+            .document()
+            .and_then(|d| d.create_element("input").ok())
+            .is_some_and(|input| {
+                js_sys::Reflect::has(&input, &JsValue::from_str("webkitdirectory")).unwrap_or(false)
+            });
+        let navigator = window.navigator();
+        let agent = navigator.user_agent().unwrap_or_default();
+        let platform = navigator.platform().unwrap_or_default();
+        let ios = ["iPad", "iPhone", "iPod"].iter().any(|d| agent.contains(d))
+            || (platform == "MacIntel" && navigator.max_touch_points() > 1);
+        knows && !ios
+    }
+
+    /// The file types the file picker offers: a PPTX package, by its extension and its media
+    /// type, since iOS greys out a file that matches neither.
     const PPTX_TYPES: &str =
         ".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation";
 

@@ -79,6 +79,17 @@ muda = { version = "0.21.2", default-features = false }
 [profile.release]
 debug = "line-tables-only"
 
+# The page the web viewer serves (apps/web, scripts/build-web.sh): one optimised module, as
+# small as the size measurements in the script's notes found, with no debug data or names.
+[profile.web-release]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+opt-level = "s"
+debug = false
+strip = true
+panic = "abort"
+
 [patch.crates-io]
 emf-core = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "764fc32f67474e4d15432ae784f5f11cdab7e74b" }
 kurbo = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "764fc32f67474e4d15432ae784f5f11cdab7e74b" }

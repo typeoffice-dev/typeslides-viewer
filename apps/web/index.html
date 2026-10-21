@@ -3,15 +3,53 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SlideGlance Viewer</title>
-<style>body { margin: 0; overflow: hidden; }</style>
-<!-- The module imports the script engine's host clock as "env" (env.js beside this file). -->
-<script type="importmap">{ "imports": { "env": "./env.js" } }</script>
+<style>
+  :root { color-scheme: light; }
+  body { margin: 0; overflow: hidden; background: #f3f3f3; }
+  #startup-failure { box-sizing: border-box; max-width: 640px; margin: 15vh auto 0; padding: 0 24px;
+    font: 15px/1.5 -apple-system, "Segoe UI", system-ui, sans-serif; color: #1f1f1f; }
+  #startup-failure h1 { font-size: 20px; font-weight: 600; margin: 0 0 8px; }
+  #startup-failure p { margin: 0 0 8px; color: #5c5c5c; }
+  #startup-failure code { font: 13px/1.5 ui-monospace, Menlo, monospace; color: #1f1f1f; word-break: break-word; }
+</style>
 <body>
-<!-- The page wasm-bindgen's web target writes beside this file: the module draws its own
-     canvas into the body. The app font set is served under fonts/. -->
+<!-- Shown in place of the viewer when the browser cannot start it, with the reason. The page
+     cannot read the viewer's own text before the module runs, so its two languages live here. -->
+<div id="startup-failure" hidden>
+  <h1 data-ko="이 브라우저에서 SlideGlance Viewer를 시작하지 못했습니다"
+      data-en="This browser could not start SlideGlance Viewer"></h1>
+  <p data-ko="iPadOS 16.4 이상의 Safari나 최신 Chrome · Edge · Firefox에서 엽니다."
+     data-en="Open it in Safari on iPadOS 16.4 or later, or in a current Chrome, Edge or Firefox."></p>
+  <p><span data-ko="이유: " data-en="Reason: "></span><code id="startup-reason"></code></p>
+</div>
+<script>
+  // Shows why the viewer did not start, in Korean when the browser's first language is.
+  function startupFailed(reason) {
+    var korean = /^ko\b/i.test((navigator.languages && navigator.languages[0]) || navigator.language || "");
+    var box = document.getElementById("startup-failure");
+    var texts = box.querySelectorAll("[data-ko]");
+    for (var i = 0; i < texts.length; i++) {
+      texts[i].textContent = texts[i].getAttribute(korean ? "data-ko" : "data-en");
+    }
+    document.getElementById("startup-reason").textContent = String(reason);
+    var canvases = document.getElementsByTagName("canvas");
+    for (var j = 0; j < canvases.length; j++) canvases[j].style.display = "none";
+    box.hidden = false;
+  }
+</script>
+<script nomodule>
+  startupFailed("JavaScript modules are not supported.");
+</script>
+<!-- The page wasm-bindgen's web target writes beside this file (scripts/build-web.sh): the module
+     draws its own canvas into the body. The app font set is served under fonts/. -->
 <script type="module">
-  import init from "./slideglance-viewer-web.js";
-  init();
+  try {
+    const page = await import("./slideglance-viewer-web.js");
+    await page.default();
+  } catch (e) {
+    console.error(e);
+    startupFailed(e && e.message ? `${e.name}: ${e.message}` : e);
+  }
 </script>
 </body>
 </html>

@@ -330,9 +330,7 @@ impl Viewer {
         let out = Canvas::new(&built.deck, index, &options)
             .zoom(Zoom::Fit)
             .show(ui, &mut self.canvas);
-        if let Some(e) = out.error {
-            self.message = Some(slide_failed(index, &e));
-        }
+        self.drew(index, out.error.as_ref());
     }
 
     fn end_screen(&self, ui: &mut Ui) {
