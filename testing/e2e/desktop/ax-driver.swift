@@ -17,6 +17,7 @@
 //   key    code [mods]        a key down and up posted to the app (mods: cmd shift alt ctrl)
 //   front                     the frontmost application's pid and name
 //   screens                   each display's frame (points) and backing scale
+//   onscreen                  every other app's on-screen window: owner, number, bounds
 //   activate pid              hands the keyboard back to the app `pid` (the one that held it)
 // A match is {"role"?, "name"?, "value"?, "contains"?, "enabled"?, "under"?}: `name` is
 // the title or the description, exact; `contains` is a substring of title, description or
@@ -258,6 +259,20 @@ func answer(_ req: [String: Any]) -> [String: Any] {
         let other = NSRunningApplication(processIdentifier: pid_t(req["pid"] as? Int ?? 0))
         let ok = other?.activate(options: []) ?? false
         return ["ok": ok]
+    case "onscreen":
+        // Every other app's window on the screen: who owns it, its number and its bounds.
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+        let windows = list.compactMap { w -> [String: Any]? in
+            guard (w[kCGWindowLayer as String] as? Int) == 0,
+                  (w[kCGWindowOwnerPID as String] as? Int32) != pid else { return nil }
+            let b = w[kCGWindowBounds as String] as? [String: Any] ?? [:]
+            return [
+                "owner": w[kCGWindowOwnerName as String] as? String ?? "",
+                "number": w[kCGWindowNumber as String] as? Int ?? 0,
+                "bounds": [b["X"], b["Y"], b["Width"], b["Height"]].map { ($0 as? Double) ?? 0 },
+            ]
+        }
+        return ["ok": true, "windows": windows]
     case "screens":
         let screens = NSScreen.screens.map { s -> [String: Any] in
             let f = s.frame

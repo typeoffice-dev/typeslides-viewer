@@ -5,6 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { chmodSync, copyFileSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { changed } from "./window.mjs";
 import { DECK_NAME, SIDE_MENU, check, label, menu, position, settle, start, title, using, waitPosition, waitText } from "./helpers.mjs";
 
@@ -61,7 +62,51 @@ export function seedMockupRecents(ctx, home) {
   return { names, decks };
 }
 
+/// Starts the viewer straight through LaunchServices, activated as the Finder and the Dock open
+/// an app or in the background as `open -g` does, and reads the frontmost app every 100 ms for
+/// `ms`: the pid, whether its window opened and when, if ever, it was in front.
+async function launchWatched(ctx, activate, ms = 3000) {
+  const home = ctx.folder("home-launch");
+  const args = [ctx.lane.app, ...(activate ? ["--activate"] : []), "--env", `HOME=${home}`, "--env", `SLIDEGLANCE_FONTS=${ctx.lane.fonts}`];
+  const pid = Number(execFileSync(ctx.lane.launcher, args, { encoding: "utf8" }).trim());
+  ctx.lane.started.add(pid);
+  const ask = (req) => JSON.parse(execFileSync(ctx.lane.driver, [String(pid)], { input: `${JSON.stringify(req)}\n`, encoding: "utf8" }));
+  let window = false;
+  let front = null;
+  for (let t = 0; t < ms; t += 100) {
+    await sleep(100);
+    window ||= ask({ op: "window" }).ok;
+    if (front === null && ask({ op: "front" }).pid === pid) front = t;
+  }
+  return { pid, window, front, ask };
+}
+
 export const openingScenarios = [
+  {
+    id: "desktop/launch-focus",
+    async run(ctx) {
+      // Started in the background (`open -g`), the viewer leaves the person's app in front; the
+      // window still opens behind it.
+      const person = ctx.lane.front();
+      const quiet = await launchWatched(ctx, false);
+      try {
+        check(quiet.window, "the viewer started in the background opened no window");
+        check(quiet.front === null, `the viewer started in the background came to the front after ${quiet.front} ms`);
+      } finally {
+        if (quiet.front !== null) quiet.ask({ op: "activate", pid: person.pid });
+        process.kill(quiet.pid, "SIGKILL");
+      }
+      // Opened as the Finder and the Dock open it, LaunchServices brings it forward.
+      const opened = await launchWatched(ctx, true);
+      try {
+        check(opened.front !== null, "the viewer opened as the Finder opens it did not come to the front");
+        ctx.rec.notes.push(`opened as the Finder opens it, in front after ${opened.front} ms; started in the background, never in front over 3000 ms`);
+      } finally {
+        opened.ask({ op: "activate", pid: person.pid });
+        process.kill(opened.pid, "SIGKILL");
+      }
+    },
+  },
   {
     id: "desktop/start-page",
     async run(ctx) {

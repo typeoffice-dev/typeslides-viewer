@@ -3,13 +3,13 @@
 // HOME, and driven through the accessibility driver (ax-driver.swift).
 //
 // A covered eframe window runs no UI pass (eframe 0.37 runs only `App::logic` while its window
-// is occluded), and the viewer activates itself at launch (winit), so the lane picks one of two
-// ways to share the screen with the person (`lane.focus`):
-// - "burst": the viewer stays frontmost for its scenario and the app that was frontmost before
-//   it is activated again when the scenario ends, however it ends; the lane reports each burst.
-// - "keep": the frontmost app is handed back right after launch, and every step checks that it
-//   is still frontmost, so a step that takes the person's focus fails by name. This needs a
-//   screen where the viewer's window is not covered.
+// is occluded, and AccessKit publishes nothing new either), so the viewer has to be in front to
+// be driven. The lane therefore runs only when asked to take the keyboard (`--take-focus`): the
+// viewer is started in the background (as `open -g` starts it, the person's app keeping the
+// keyboard), then brought forward for its scenario, and the app that was frontmost before it is
+// activated again when the scenario ends, however it ends. Each step checks that the viewer is
+// still in front, so a scenario whose window was covered meanwhile fails by name instead of
+// waiting on a window that draws nothing.
 
 import { execFileSync, spawn } from "node:child_process";
 import {
@@ -98,24 +98,13 @@ export class App {
     const app = new App(lane, pid, home, before);
     lane.started.add(pid);
     await app.until("the window opens", async () => (await app.window()).ok);
+    await app.driver.ask({ op: "activate", pid });
+    lane.bursts.push({ pid, started: Date.now() });
     // AccessKit builds the tree on the first query; the frame after it publishes the nodes.
     await app.until("the window publishes its controls", async () => {
       const found = await app.driver.ask({ op: "find", match: { role: "AXButton" } });
       return found.ok;
     });
-    if (lane.focus === "keep") {
-      await app.until("the viewer takes the focus it takes at launch", async () => {
-        const now = await app.driver.ask({ op: "front" });
-        return now.pid === pid;
-      }, 5000).catch(() => undefined);
-      await app.driver.ask({ op: "activate", pid: before.pid });
-      await app.checkFocus("launch");
-    } else {
-      // The viewer's own activation can come after its window; it is asked for here too so
-      // the scenario never runs behind the person's window.
-      await app.driver.ask({ op: "activate", pid });
-      lane.bursts.push({ pid, started: Date.now() });
-    }
     return app;
   }
 
@@ -127,14 +116,12 @@ export class App {
     this.driver = new Driver(lane.driver, pid);
   }
 
-  /// Fails when the frontmost app is no longer the one that was frontmost before the run.
+  /// Fails when the viewer is no longer the frontmost app: its window may be covered, and a
+  /// covered window draws and publishes nothing.
   async checkFocus(step) {
-    if (this.lane.focus !== "keep") return;
     const now = await this.driver.ask({ op: "front" });
-    if (now.pid !== this.front.pid) {
-      throw new StepError(
-        `${step}: the frontmost app changed from ${this.front.name} to ${now.name}`,
-      );
+    if (now.pid !== this.pid) {
+      throw new StepError(`${step}: ${now.name} took the front from the viewer`);
     }
   }
 
@@ -275,9 +262,7 @@ export class App {
   /// Ends the app and the driver, whatever state they are in.
   async stop() {
     if (this.driver.closed) return;
-    if (this.lane.focus !== "keep") {
-      await this.driver.ask({ op: "activate", pid: this.front.pid });
-    }
+    await this.driver.ask({ op: "activate", pid: this.front.pid });
     this.driver.close();
     if (alive(this.pid)) {
       try {

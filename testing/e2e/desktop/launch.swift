@@ -1,8 +1,11 @@
-// Starts an app bundle without activating it (NSWorkspace, `activates = false`), as a new
-// instance with the arguments and environment given, and prints its pid. The scenarios launch
-// the viewer this way so the person's frontmost app keeps the keyboard.
+// Starts an app bundle through LaunchServices (NSWorkspace), as a new instance with the
+// arguments and environment given, and prints its pid: without activating it (`open -g`), so
+// the person's frontmost app keeps the keyboard, or with `--activate` as the Finder and the Dock
+// open an app.
 //
-//   launch <bundle> [--env NAME=VALUE]... [-- <argument>...]
+//   launch <bundle> [--activate] [--env NAME=VALUE]... [-- <argument>...]
+//
+// `--activate` asks for the activation a launch from the Finder or the Dock gets.
 
 import AppKit
 import Foundation
@@ -14,10 +17,13 @@ guard !args.isEmpty else {
 }
 let bundle = URL(fileURLWithPath: args.removeFirst())
 var environment: [String: String] = [:]
+var activate = false
 var arguments: [String] = []
 while !args.isEmpty {
     let a = args.removeFirst()
-    if a == "--env", !args.isEmpty {
+    if a == "--activate" {
+        activate = true
+    } else if a == "--env", !args.isEmpty {
         let pair = args.removeFirst()
         if let eq = pair.firstIndex(of: "=") {
             environment[String(pair[..<eq])] = String(pair[pair.index(after: eq)...])
@@ -29,7 +35,7 @@ while !args.isEmpty {
 }
 
 let configuration = NSWorkspace.OpenConfiguration()
-configuration.activates = false
+configuration.activates = activate
 configuration.createsNewApplicationInstance = true
 configuration.addsToRecentItems = false
 configuration.promptsUserIfNeeded = false

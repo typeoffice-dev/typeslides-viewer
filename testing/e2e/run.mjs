@@ -4,7 +4,7 @@
 //
 //   node run.mjs --binary <release slideglance-viewer> --dist <web page folder>
 //                --fonts <app font set> --mockup <ui-mockup.html> [--mockup ...]
-//                [--plan <plan.md>] [--out <dir>] [--focus burst|keep]
+//                [--plan <plan.md>] [--out <dir>] [--take-focus]
 //                [--only features|desktop|web] [--scenario <id prefix>] [--write-frames]
 
 import { execFileSync } from "node:child_process";
@@ -34,6 +34,8 @@ function options(argv) {
     const name = a.slice(2);
     if (name === "write-frames") {
       out.writeFrames = true;
+    } else if (name === "take-focus") {
+      out.takeFocus = true;
     } else if (name === "mockup") {
       out.mockup.push(resolve(argv[++i]));
     } else {
@@ -250,21 +252,42 @@ async function main() {
   try {
     if (!opts.only || opts.only === "features") await features(browser, implemented);
     if (!opts.only || opts.only === "desktop") {
-      if (!opts.binary) throw new Error("--binary names no release binary");
-      const lane = desktopLane({
-        binary: resolve(opts.binary),
-        scratch: join(scratch, "desktop"),
-        fonts: resolve(opts.fonts),
-        focus: opts.focus ?? "burst",
-      });
-      live.lane = lane;
-      try {
-        for (const s of desktop) await scenario(s.id, (rec) => s.run({ ...shared, lane, rec }));
-      } finally {
-        lane.close();
-        if (lane.bursts.length) {
-          console.log(`ℹ the viewer held the keyboard for ${lane.bursts.length} desktop scenarios (--focus burst)`);
+      // A covered window draws nothing, so the desktop scenarios bring the viewer in front of
+      // the person's windows and take the keyboard: only when asked to.
+      if (!opts.takeFocus) {
+        await scenario("desktop/take-focus", () => {
+          throw new Error("the desktop lane brings the viewer to the front and takes the keyboard; run it with --take-focus when nobody is working at this screen");
+        });
+      } else {
+        if (!opts.binary) throw new Error("--binary names no release binary");
+        const lane = desktopLane({
+          binary: resolve(opts.binary),
+          scratch: join(scratch, "desktop"),
+          fonts: resolve(opts.fonts),
+        });
+        live.lane = lane;
+        const before = lane.screen();
+        try {
+          for (const s of desktop) await scenario(s.id, (rec) => s.run({ ...shared, lane, rec }));
+        } finally {
+          lane.close();
+          console.log(`ℹ the viewer held the keyboard for ${lane.bursts.length} launches`);
         }
+        // The person's windows and displays stand where they stood before the lane.
+        await scenario("desktop/screen-unchanged", () => {
+          const after = lane.screen();
+          const moved = [];
+          if (JSON.stringify(before.screens) !== JSON.stringify(after.screens)) {
+            moved.push(`the displays went from ${JSON.stringify(before.screens)} to ${JSON.stringify(after.screens)}`);
+          }
+          for (const w of before.windows) {
+            const now = after.windows.find((x) => x.number === w.number);
+            if (now && JSON.stringify(now.bounds) !== JSON.stringify(w.bounds)) {
+              moved.push(`${w.owner}'s window ${w.number} moved from ${w.bounds} to ${now.bounds}`);
+            }
+          }
+          if (moved.length) throw new Error(moved.join("; "));
+        });
       }
     }
     if (!opts.only || opts.only === "web") {

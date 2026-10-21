@@ -22,7 +22,7 @@ was compared with and the map of the blocks that differ). Options of `run.mjs`:
 | --- | --- |
 | `--mockup <page>` | a generated `ui-mockup.html`; several pages are read in order, a later one adding only the frames the earlier ones lack |
 | `--plan <plan.md>` | the plan whose tasks the waiting items name |
-| `--focus burst\|keep` | how the desktop lane shares the screen (below); `burst` by default |
+| `--take-focus` | runs the desktop scenarios, which bring the viewer to the front (below); without it the desktop part refuses |
 | `--only features\|desktop\|web` | one part of the lane |
 | `--scenario <prefix>` | the scenarios whose id starts with it |
 | `--write-frames` | writes `mockup-frames.json` from the mockup pages |
@@ -62,18 +62,17 @@ pointer. `desktop/launch.swift` starts the binary wrapped in a scratch app bundl
 (`dev.slideglance.viewer.e2e`) with `HOME` pointed at a scratch folder, so every scenario's app
 data (recent list, settings, language, window places) is its own.
 
-Two facts of the platform set how the lane shares the screen with the person at the machine:
-
-- the viewer activates itself when it starts (winit calls `activateIgnoringOtherApps`), even when
-  launched without activation;
-- eframe runs no UI pass while its window is fully covered (it runs only `App::logic`), so a
-  window behind the person's maximized window neither draws nor publishes anything.
-
-With `--focus burst` (the default) the viewer stays frontmost for its scenario and the app that
-was frontmost before it gets the keyboard back when the scenario ends, however it ends; the lane
-prints how many scenarios held the keyboard. With `--focus keep` the keyboard is handed back right
-after launch and every step fails by name if the frontmost app changes; it needs a screen on
-which the viewer's window is not covered.
+eframe runs no UI pass while its window is fully covered (it runs only `App::logic`), and
+AccessKit publishes nothing new either: a viewer window behind the person's maximized window
+neither draws nor answers. So the desktop part of the lane runs only with `--take-focus`, for a
+screen nobody is working at (the wave integration runs it so). Each scenario starts the viewer in
+the background, as `open -g` does, brings it to the front for the scenario, and gives the
+keyboard back to the app that had it when the scenario ends, however it ends; every step checks
+that the viewer is still in front and fails by name if not. After the scenarios the lane checks
+that every window of the other apps and every display stands where it stood before
+(`desktop/screen-unchanged`). `desktop/launch-focus` checks the launch itself: started in the
+background the viewer never comes to the front, opened as the Finder and the Dock open it
+LaunchServices brings it forward.
 
 Menus are pressed through the tree and never opened on screen. 「Finder에서 보기」, 「열기」 of a
 saved PDF and 「내보낸 뒤 파일 열기」 are checked present and not pressed: they hand the file to the
@@ -130,6 +129,7 @@ permissions) reaches the builder's checkout.
 
 ## In a wave integration
 
-The integration runs `run.sh` after its gates, with the merged editor's `ui-mockup.html` and
-the plan, and reads `results.json`. The builds are the release desktop binary and the release
+The integration runs `run.sh --take-focus` after its gates, at a screen nobody is working at,
+with the merged editor's `ui-mockup.html` and the plan, and reads `results.json`. Without
+`--take-focus` the web part and the feature checks run and the desktop part refuses. The builds are the release desktop binary and the release
 web page; the scenarios take the time `results.json` totals.

@@ -10,8 +10,8 @@ import { alive, bundle } from "./app.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
-/// Compiles the Swift helpers into `scratch` and wraps `binary`; `focus` is "burst" or "keep".
-export function desktopLane({ binary, scratch, fonts, focus }) {
+/// Compiles the Swift helpers into `scratch` and wraps `binary`.
+export function desktopLane({ binary, scratch, fonts }) {
   mkdirSync(scratch, { recursive: true });
   const driver = join(scratch, "ax-driver");
   const launcher = join(scratch, "launch");
@@ -22,7 +22,6 @@ export function desktopLane({ binary, scratch, fonts, focus }) {
     driver,
     launcher,
     fonts,
-    focus,
     scratch,
     started: new Set(),
     bursts: [],
@@ -33,6 +32,15 @@ export function desktopLane({ binary, scratch, fonts, focus }) {
         encoding: "utf8",
       });
       return JSON.parse(out);
+    },
+    /// Every other app's on-screen window and every display, as the driver reads them.
+    screen() {
+      const out = execFileSync(driver, [String(process.pid)], {
+        input: '{"op":"onscreen"}\n{"op":"screens"}\n',
+        encoding: "utf8",
+      });
+      const [windows, screens] = out.trim().split("\n").map((l) => JSON.parse(l));
+      return { windows: windows.windows, screens: screens.screens };
     },
     /// Ends every app the lane started that is still running.
     close() {

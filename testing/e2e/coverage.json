@@ -1,5 +1,8 @@
 {
   "scenarios": {
+    "desktop/launch-focus": {
+      "covers": []
+    },
     "desktop/start-page": {
       "covers": [
         "command:open@desktop",
