@@ -4,7 +4,12 @@
 //! leaving out what `slideglance_doc::read_folder` leaves out (hidden entries but
 //! `slideglance_doc::KEPT_HIDDEN_FILES`, and `node_modules`). The session reads each reported
 //! file again and takes what differs from the sources it holds, so its own writes, reported
-//! like any other, change nothing.
+//! like any other, change nothing. A change to the write lock's file is reported apart, as a
+//! mark, for a session that views the deck to read the holder again.
+//!
+//! A watch on a PPTX file ([`FolderWatch::file`]) watches the folder holding it and reports
+//! the file alone, by its name: a program that saves it writes another file and renames it
+//! over the first, which a watch on the file itself would not follow.
 //!
 //! Bound: between two drains the watch holds each changed path once, at most
 //! [`WATCH_CAPACITY`] of them, the most a drain every [`DRAIN_INTERVAL`] is sized for. A burst
@@ -20,6 +25,7 @@ use std::time::{Duration, Instant};
 use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
 
 use crate::SessionError;
+use crate::lock::LOCK_FILE;
 
 /// How often a canvas showing a session drains its watch ([`crate::Session::poll`]): the
 /// cadence [`WATCH_CAPACITY`] is sized for.
@@ -36,6 +42,16 @@ pub(crate) struct Report {
     pub paths: BTreeSet<String>,
     /// More changed than the bound holds: every file of the deck is to be read again.
     pub everything: bool,
+    /// The write lock's file, or the folder holding it, changed.
+    pub lock: bool,
+}
+
+/// What a watch reports changes of.
+enum Scope {
+    /// The files of the deck folder it watches.
+    Deck,
+    /// The file of this name in the folder it watches.
+    File(String),
 }
 
 /// What the watch has seen since the last drain.
@@ -43,19 +59,31 @@ pub(crate) struct Report {
 struct Pending {
     paths: BTreeSet<String>,
     overflowed: bool,
+    lock: bool,
     /// The first error the watch reported; later ones add nothing a caller could act on.
     error: Option<notify::Error>,
 }
 
 impl Pending {
     fn is_empty(&self) -> bool {
-        self.paths.is_empty() && !self.overflowed && self.error.is_none()
+        self.paths.is_empty() && !self.overflowed && !self.lock && self.error.is_none()
     }
 
-    fn take(&mut self, event: notify::Result<Event>, root: &Path) {
+    fn take(&mut self, event: notify::Result<Event>, root: &Path, scope: &Scope) {
         match event {
             Ok(event) => {
-                for path in event.paths.iter().filter_map(|p| deck_path(root, p)) {
+                if matches!(scope, Scope::Deck) && event.paths.iter().any(|p| is_lock(root, p)) {
+                    self.lock = true;
+                }
+                let paths = event.paths.iter().filter_map(|p| match scope {
+                    Scope::Deck => deck_path(root, p),
+                    Scope::File(name) => {
+                        let named = p.parent() == Some(root)
+                            && p.file_name().is_some_and(|n| n.to_string_lossy() == **name);
+                        named.then(|| name.clone())
+                    }
+                });
+                for path in paths {
                     if self.overflowed {
                         return;
                     }
@@ -100,6 +128,26 @@ pub struct FolderWatch {
 impl FolderWatch {
     /// Watches the deck folder `root` and everything under it.
     pub fn new(root: &Path) -> Result<Self, SessionError> {
+        FolderWatch::watch(root, Scope::Deck, RecursiveMode::Recursive)
+    }
+
+    /// Watches the file `file` through the folder holding it, reporting the file alone.
+    pub fn file(file: &Path) -> Result<Self, SessionError> {
+        let unwatchable = || SessionError::Io {
+            path: file.to_path_buf(),
+            error: std::io::Error::from(std::io::ErrorKind::InvalidInput),
+        };
+        let name = file.file_name().ok_or_else(unwatchable)?;
+        let folder = match file.parent() {
+            Some(p) if p.as_os_str().is_empty() => Path::new("."),
+            Some(p) => p,
+            None => return Err(unwatchable()),
+        };
+        let scope = Scope::File(name.to_string_lossy().into_owned());
+        FolderWatch::watch(folder, scope, RecursiveMode::NonRecursive)
+    }
+
+    fn watch(root: &Path, scope: Scope, mode: RecursiveMode) -> Result<Self, SessionError> {
         // Events name the real path (`/private/var` for `/var` on macOS).
         let root = root.canonicalize().map_err(|error| SessionError::Io {
             path: root.to_path_buf(),
@@ -108,13 +156,11 @@ impl FolderWatch {
         let shared = Arc::new(Shared::default());
         let (seen, at) = (Arc::clone(&shared), root.clone());
         let mut watcher = notify::recommended_watcher(move |event| {
-            seen.lock().take(event, &at);
+            seen.lock().take(event, &at, &scope);
             seen.changed.notify_all();
         })
         .map_err(SessionError::Watch)?;
-        watcher
-            .watch(&root, RecursiveMode::Recursive)
-            .map_err(SessionError::Watch)?;
+        watcher.watch(&root, mode).map_err(SessionError::Watch)?;
         Ok(FolderWatch {
             root,
             shared,
@@ -162,6 +208,7 @@ impl FolderWatch {
         Ok(Report {
             paths: pending.paths,
             everything: pending.overflowed,
+            lock: pending.lock,
         })
     }
 
@@ -195,6 +242,13 @@ impl FolderWatch {
         }
         Ok(out)
     }
+}
+
+/// Whether `path` is the write lock's file under `root`, or the folder holding it.
+fn is_lock(root: &Path, path: &Path) -> bool {
+    let lock = Path::new(LOCK_FILE);
+    path.strip_prefix(root)
+        .is_ok_and(|p| p == lock || Some(p) == lock.parent())
 }
 
 /// The deck path of `path` under `root`, with `/` separators; `None` outside the deck's files.
@@ -249,5 +303,33 @@ mod tests {
         assert_eq!(deck_path(root, Path::new("/d/node_modules/x.js")), None);
         assert_eq!(deck_path(root, Path::new("/e/a.tsx")), None);
         assert_eq!(deck_path(root, Path::new("/d")), None);
+    }
+
+    #[test]
+    fn the_lock_file_and_its_folder_are_marked_apart() {
+        let root = Path::new("/d");
+        assert!(is_lock(root, Path::new("/d/.slideglance/lock")));
+        assert!(is_lock(root, Path::new("/d/.slideglance")));
+        assert!(!is_lock(root, Path::new("/d/.slideglance/config.json")));
+        assert!(!is_lock(root, Path::new("/e/.slideglance/lock")));
+        let mut pending = Pending::default();
+        let event = Event::new(notify::EventKind::Any).add_path("/d/.slideglance/lock".into());
+        pending.take(Ok(event), root, &Scope::Deck);
+        assert!(pending.lock && pending.paths.is_empty());
+    }
+
+    #[test]
+    fn a_file_watch_reports_its_file_alone() {
+        let root = Path::new("/d");
+        let scope = Scope::File("talk.pptx".into());
+        let mut pending = Pending::default();
+        for other in ["/d/other.pptx", "/d/sub/talk.pptx", "/d/.slideglance/lock"] {
+            let event = Event::new(notify::EventKind::Any).add_path(other.into());
+            pending.take(Ok(event), root, &scope);
+        }
+        assert!(pending.is_empty());
+        let event = Event::new(notify::EventKind::Any).add_path("/d/talk.pptx".into());
+        pending.take(Ok(event), root, &scope);
+        assert_eq!(pending.paths, BTreeSet::from(["talk.pptx".to_string()]));
     }
 }

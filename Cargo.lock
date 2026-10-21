@@ -5111,6 +5111,8 @@ dependencies = [
 name = "slideglance-session"
 version = "1.0.0-alpha.0"
 dependencies = [
+ "libc",
+ "log",
  "notify",
  "slideglance-doc",
  "slideglance-font",
