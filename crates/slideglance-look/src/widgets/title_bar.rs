@@ -1,0 +1,171 @@
+//! The title bar an app draws itself when its window lets the content run under the system's
+//! title bar (viewer.md 「창 구성」 제목 표시줄: macOS draws the window buttons, the app the rest):
+//! the room the window buttons take, the app's buttons after them, and the presentation's name
+//! with its state centred on the window. Dragging the bar moves the window and a double click
+//! zooms it; the bar answers both and the app sends the window its commands.
+
+use std::mem;
+
+use egui::{
+    Align, FontFamily, Layout, Rect, Response, Role, Sense, Ui, UiBuilder, WidgetInfo, pos2, vec2,
+};
+use slideglance_l10n::ScreenText;
+
+use super::command_bar::ToolbarCommand;
+use super::toolbar::ToolbarButton;
+use super::{describe, line, line_within};
+use crate::Look;
+use crate::icons::{Icon, IconSize};
+use crate::tokens::toolbar::BUTTON_GAP;
+use crate::tokens::window::TITLE_GAP;
+use crate::tokens::{INK, INK_2, text};
+
+/// What the title bar's user did this frame.
+#[derive(Debug)]
+pub struct TitleBarResponse<A> {
+    /// The action of the button pressed.
+    pub pressed: Option<A>,
+    /// The bar began to be dragged: the window follows the pointer from here.
+    pub drag_started: bool,
+    /// The bar was double-clicked: the window zooms, or returns from its zoom.
+    pub double_clicked: bool,
+}
+
+/// The title bar: `buttons` after the window buttons' room, and the document `icon`, its name and
+/// its state (「· 읽기 전용」) in the middle of the window (mockup `titlebar`, `.doc-title`). The
+/// name is cut with an ellipsis, its whole text the tooltip, when the window leaves it too little
+/// room; the state is never cut.
+#[derive(Debug)]
+pub struct TitleBar<'a, A> {
+    look: &'a Look,
+    window_buttons: f32,
+    buttons: Vec<ToolbarCommand<A>>,
+    icon: Icon,
+    /// The app's name, or the presentation's as its author wrote it.
+    name: String,
+    state: Option<ScreenText>,
+}
+
+impl<'a, A: Clone> TitleBar<'a, A> {
+    /// The bar naming the app `name` (nothing is open), leaving `window_buttons` points at its
+    /// left end to the system's window buttons.
+    #[must_use]
+    pub fn new(look: &'a Look, window_buttons: f32, name: ScreenText) -> Self {
+        TitleBar::written(look, window_buttons, name.as_str())
+    }
+
+    /// The bar naming the presentation `name`, as its author wrote it.
+    #[must_use]
+    pub fn written(look: &'a Look, window_buttons: f32, name: impl Into<String>) -> Self {
+        TitleBar {
+            look,
+            window_buttons,
+            buttons: Vec::new(),
+            icon: Icon::DocumentText,
+            name: name.into(),
+            state: None,
+        }
+    }
+
+    /// Adds `button` after the window buttons' room, drawn as its icon alone.
+    #[must_use]
+    pub fn button(mut self, button: ToolbarCommand<A>) -> Self {
+        self.buttons.push(button);
+        self
+    }
+
+    /// Shows `state` after the name, in the secondary colour.
+    #[must_use]
+    pub fn state(mut self, state: ScreenText) -> Self {
+        self.state = Some(state);
+        self
+    }
+
+    /// Draws the bar over `ui`'s whole area.
+    pub fn show(mut self, ui: &mut Ui) -> TitleBarResponse<A> {
+        let area = ui.available_rect_before_wrap();
+        // The bar itself first, so the buttons drawn over it take their own presses.
+        let bar = ui.interact(
+            area,
+            ui.make_persistent_id("slideglance-look title bar"),
+            Sense::click_and_drag(),
+        );
+        let mut answer = TitleBarResponse {
+            pressed: None,
+            drag_started: bar.drag_started(),
+            double_clicked: bar.double_clicked(),
+        };
+        let mut row = ui.new_child(
+            UiBuilder::new()
+                .max_rect(Rect::from_min_max(
+                    pos2(area.left() + self.window_buttons, area.top()),
+                    area.max,
+                ))
+                .layout(Layout::left_to_right(Align::Center)),
+        );
+        row.spacing_mut().item_spacing.x = BUTTON_GAP;
+        for b in mem::take(&mut self.buttons) {
+            let button = ToolbarButton::icon_only(self.look, b.icon, b.text).enabled(b.enabled);
+            if row.add(button).clicked() {
+                answer.pressed = Some(b.action);
+            }
+        }
+        let buttons_end = row
+            .min_rect()
+            .right()
+            .max(area.left() + self.window_buttons);
+        self.title(ui, area, buttons_end + TITLE_GAP);
+        answer
+    }
+
+    /// The document's icon, name and state, centred on `area` and starting no further left than
+    /// `left`.
+    fn title(&self, ui: &Ui, area: Rect, left: f32) -> Response {
+        let icon_side = f32::from(IconSize::S16.points());
+        let state = self
+            .state
+            .as_ref()
+            .map(|s| line(ui, s, text::LARGE, FontFamily::Proportional, INK_2));
+        let state_width = state.as_ref().map_or(0.0, |g| TITLE_GAP + g.size().x);
+        let room = (area.right() - left - icon_side - TITLE_GAP - state_width).max(0.0);
+        let name_galley = line_within(ui, &self.name, text::LARGE, INK, room);
+        let width = icon_side + TITLE_GAP + name_galley.size().x + state_width;
+        let x = (area.center().x - width / 2.0).max(left);
+        let rect = Rect::from_min_size(
+            pos2(x, area.top()),
+            vec2(width.min(area.right() - x), area.height()),
+        );
+        let painter = ui.painter();
+        let mid = area.center().y;
+        self.look.paint_icon(
+            ui,
+            self.icon,
+            IconSize::S16,
+            pos2(x, mid - icon_side / 2.0),
+            INK_2,
+            true,
+        );
+        let mut at = x + icon_side + TITLE_GAP;
+        let cut = name_galley.elided;
+        let name_width = name_galley.size().x;
+        painter.galley(pos2(at, mid - name_galley.size().y / 2.0), name_galley, INK);
+        at += name_width + TITLE_GAP;
+        if let Some(state) = state {
+            painter.galley(pos2(at, mid - state.size().y / 2.0), state, INK_2);
+        }
+        let mut response = ui.interact(
+            rect,
+            ui.make_persistent_id("slideglance-look title"),
+            Sense::hover(),
+        );
+        if cut {
+            response = response.on_hover_text(self.name.as_str());
+        }
+        let label = self.name.clone();
+        response.widget_info(move || WidgetInfo::labeled(Role::Label, true, label.clone()));
+        if let Some(state) = &self.state {
+            describe(&response, state);
+        }
+        response
+    }
+}

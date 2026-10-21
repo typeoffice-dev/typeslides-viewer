@@ -374,11 +374,12 @@ impl Session {
 
     /// Builds again with no file changed, after faces the app font set was waiting for
     /// arrived ([`AppFonts::generation`]): the build measures with them, laying out again what
-    /// the faces that stood in for them laid out. Every slide is drawn again, since a face
-    /// that arrived may draw words its stand-in measured the same.
+    /// the faces that stood in for them laid out, and the slides it changed are drawn again.
+    /// No other slide is: a slide whose text asked for a face that had not arrived was not
+    /// drawn (it waits, viewer.md D11), so nothing of it is kept, and a slide that was drawn
+    /// used only faces that had arrived and draws the same.
     pub fn faces_arrived(&mut self) {
         self.build();
-        self.drawn_changes.merge(PartChanges::everything());
     }
 
     /// Applies source patches as one step of the history and builds again.

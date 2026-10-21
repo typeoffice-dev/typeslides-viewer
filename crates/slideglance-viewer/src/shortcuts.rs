@@ -3,6 +3,7 @@
 //! 「돌아가기」 and Escape go back to the view it covers.
 
 use egui::Ui;
+use slideglance_look::widgets::{Surface, WindowLayout};
 
 use crate::Viewer;
 use crate::commands::{Need, Notation, sheet, shortcut_text};
@@ -10,7 +11,7 @@ use crate::components::{SheetGroup, SheetRow, ShortcutSheet};
 use crate::keys::{VIEWER_SHORTCUTS_BACK, VIEWER_SHORTCUTS_TITLE};
 
 impl Viewer {
-    /// The shortcuts page over the whole window.
+    /// The shortcuts page over the whole window below the title bar.
     pub(crate) fn shortcuts_page(&mut self, ui: &mut Ui) {
         let notation = Notation::of(ui.ctx());
         let groups = sheet()
@@ -35,7 +36,10 @@ impl Viewer {
             title: self.l10n.text(VIEWER_SHORTCUTS_TITLE),
             groups,
         };
-        if page.show(&self.look, ui) {
+        let ctx = ui.ctx().clone();
+        let mut layout = WindowLayout::new(ui, "shortcuts");
+        self.title_bar(&ctx, &mut layout);
+        if layout.body(Surface::Panel, |ui| page.show(&self.look, ui)) {
             self.page = None;
         }
     }

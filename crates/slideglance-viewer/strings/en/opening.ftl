@@ -2,6 +2,8 @@
 # recent list's states (viewer.md 「열기」, 「상태의 소유와 한도」).
 
 viewer-window-title-open = { $name } · Read-only
+# The title bar's state after the presentation's name, in the secondary colour.
+viewer-title-read-only = · Read-only
 
 ## The open dialog
 viewer-open-dialog-title = Open

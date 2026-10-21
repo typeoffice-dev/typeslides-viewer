@@ -18,6 +18,7 @@ mod settings;
 mod start;
 mod status;
 mod text;
+mod title_bar;
 mod toolbar;
 mod zoom;
 
@@ -42,6 +43,7 @@ pub use settings::SettingRow;
 pub use start::{RecentEntry, RecentKind, RecentList, StartAction, StartPage};
 pub use status::{StatusSegment, StatusState, status_bar_frame};
 pub use text::{Label, Notice, Tone};
+pub use title_bar::{TitleBar, TitleBarResponse};
 pub use toolbar::{ToolbarButton, toolbar_frame, toolbar_separator};
 pub use zoom::{ZoomAnswer, ZoomNames, ZoomSlider};
 

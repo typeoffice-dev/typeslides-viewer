@@ -18,15 +18,16 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_font::AppFonts;
 use slideglance_l10n::{Key, Language, Localizer};
+use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use slideglance_look::tokens::{PANEL, WORKSPACE};
 use slideglance_look::widgets::page::info_page_with_side;
 use slideglance_look::widgets::{
     Bar, Button, CATALOGUE, Checkbox, Dialog, DialogButton, DialogHost, DialogKind, DialogSpec,
     Edge, FindField, Label, ListSection, MenuItem, MenuKind, MessageBar, MessageHost, MessageKind,
     Notice, RecentEntry, RecentKind, RecentList, SectionName, SectionedList, SettingRow, StartPage,
-    StatusSegment, StatusState, Surface, TextField, Tone, Toolbar, ToolbarButton, ToolbarCommand,
-    ToolbarItem, WindowLayout, ZoomNames, ZoomSlider, button_row, menu_frame, menu_separator, rule,
-    scrolled,
+    StatusSegment, StatusState, Surface, TextField, TitleBar, Tone, Toolbar, ToolbarButton,
+    ToolbarCommand, ToolbarItem, WindowLayout, ZoomNames, ZoomSlider, button_row, menu_frame,
+    menu_separator, rule, scrolled,
 };
 use slideglance_look::{Icon, Look};
 
@@ -630,6 +631,32 @@ fn labels_and_notice_snapshot() {
     finish(&mut h, "labels");
 }
 
+/// The title bar the app draws under the macOS window buttons: 「열기」 after their room and the
+/// presentation's name with 「· 읽기 전용」 in the middle; a name too long for the window ends in
+/// an ellipsis; with nothing open, the app's name alone.
+#[test]
+fn title_bar_snapshot() {
+    let mut h = harness(700.0, 120.0, 1.0, |ui, s| {
+        let (look, l10n) = (&s.look, &s.l10n);
+        let open = || ToolbarCommand::new(Icon::FolderOpen, copy(l10n, "w-open"), 1);
+        let mut layout = WindowLayout::new(ui, "title bars");
+        for (name, state) in [
+            ("w-doc-name", true),
+            ("w-doc-long", true),
+            ("w-app-name", false),
+        ] {
+            let mut bar =
+                TitleBar::new(look, WINDOW_BUTTONS_WIDTH, copy(l10n, name)).button(open());
+            if state {
+                bar = bar.state(copy(l10n, "w-read-only"));
+            }
+            layout.title_bar(bar);
+        }
+        layout.body(Surface::Workspace, |_| {});
+    });
+    finish_allowing_ellipsis(&mut h, "title_bar", &["w-doc-long"], &[]);
+}
+
 /// The window the layout makes: the toolbar, the status bar, a slide list of sections at the
 /// left (the second folded), a pane at the right with a rule and a scrolled part, the body,
 /// and the one message bar over it.
@@ -820,6 +847,7 @@ fn pointer_state_snapshots() {
 
 /// Which snapshot draws which widget of the catalogue.
 const GALLERY: &[(&str, &[&str])] = &[
+    ("title_bar", &["TitleBar", "ToolbarButton"]),
     (
         "toolbar",
         &[
@@ -1037,6 +1065,7 @@ fn every_gallery_frame_fits_in_every_language() {
             start_page_in_english_snapshot,
         ),
         ("labels_and_notice_snapshot", labels_and_notice_snapshot),
+        ("title_bar_snapshot", title_bar_snapshot),
         ("window_layout_snapshot", window_layout_snapshot),
         ("dialog_host_snapshot", dialog_host_snapshot),
         (
