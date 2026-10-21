@@ -7,7 +7,6 @@ viewer-slide-position = 슬라이드 { $number }/{ $count }
 viewer-slide-hidden = { $number } (숨김)
 viewer-zoom-percent = { $percent }%
 viewer-zoom-slider = 확대/축소
-viewer-find = 찾기
 viewer-find-hit = { $index }/{ $count }
 viewer-find-count = { $count }개 찾음
 viewer-find-none = 결과 없음

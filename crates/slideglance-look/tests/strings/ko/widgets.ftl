@@ -10,6 +10,7 @@ w-reading = 읽기용 보기
 w-export = PDF로 내보내기
 w-settings = 설정
 w-find = 슬라이드에서 찾기
+w-find-key = ⌘F
 w-slide-position = 슬라이드 3/5
 w-language = 한국어
 w-building = 슬라이드를 그리는 중 · 3/5

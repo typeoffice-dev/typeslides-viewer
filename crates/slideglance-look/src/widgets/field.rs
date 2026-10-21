@@ -1,8 +1,10 @@
 //! The text field: 26 points high, a `#C8C8C8` border, and when it has the focus the accent
 //! border with a ring of the light accent (viewer.md 「위젯」 글자 칸).
 
+use std::sync::Arc;
+
 use egui::{
-    Align2, CornerRadius, CursorIcon, FontFamily, FontId, Frame, Margin, Rect, Response, RichText,
+    Align2, CornerRadius, CursorIcon, FontFamily, FontId, Frame, Galley, Margin, Rect, Response,
     Role, Sense, Shape, Stroke, StrokeKind, TextEdit, Ui, UiBuilder, Widget, WidgetInfo, pos2,
     vec2,
 };
@@ -22,6 +24,7 @@ pub struct TextField<'a> {
     text: &'a mut String,
     name: ScreenText,
     hint: Option<ScreenText>,
+    shortcut: Option<ScreenText>,
     icon: Option<Icon>,
     width: f32,
     enabled: bool,
@@ -36,6 +39,7 @@ impl<'a> TextField<'a> {
             text,
             name,
             hint: None,
+            shortcut: None,
             icon: None,
             width,
             enabled: true,
@@ -46,6 +50,14 @@ impl<'a> TextField<'a> {
     #[must_use]
     pub fn hint(mut self, hint: ScreenText) -> Self {
         self.hint = Some(hint);
+        self
+    }
+
+    /// Shows `shortcut` at the field's end while it is empty and has no focus, in the hint's
+    /// colour and the small size (the find field's 「⌘F」).
+    #[must_use]
+    pub fn shortcut(mut self, shortcut: ScreenText) -> Self {
+        self.shortcut = Some(shortcut);
         self
     }
 
@@ -82,26 +94,51 @@ impl Widget for TextField<'_> {
             );
             left += side + GAP;
         }
-        let inner = Rect::from_min_max(
-            pos2(left, rect.top()),
-            pos2(rect.right() - PADDING, rect.bottom()),
-        );
+        let mut right = rect.right() - PADDING;
+        let shortcut = self.shortcut.as_ref().map(|s| {
+            let galley = shortcut_galley(ui, s);
+            right -= galley.size().x + GAP;
+            galley
+        });
+        let inner = Rect::from_min_max(pos2(left, rect.top()), pos2(right, rect.bottom()));
         let font = FontId::new(text::BODY, FontFamily::Proportional);
-        let mut edit = TextEdit::singleline(self.text)
+        let empty = self.text.is_empty();
+        let edit = TextEdit::singleline(self.text)
             .frame(Frame::NONE)
             .font(font)
             .text_color(INK)
             .desired_width(inner.width())
             .margin(Margin::ZERO)
             .align(Align2::LEFT_CENTER);
-        if let Some(hint) = &self.hint {
-            edit = edit.hint_text(RichText::new(hint.as_str()).color(INK_3));
-        }
         let mut child = ui.new_child(UiBuilder::new().max_rect(inner));
         let response = child
             .add_enabled(self.enabled, edit)
             .on_hover_cursor(CursorIcon::Text);
         let focused = response.has_focus();
+        // The hint is drawn here rather than by the text edit, which would shorten it: the
+        // toolbar widens the field to its hint instead (viewer.md 「위젯」: widgets never cut
+        // the app's words).
+        if let Some(hint) = &self.hint
+            && empty
+        {
+            let galley = ui.painter().layout_no_wrap(
+                hint.as_str().to_owned(),
+                FontId::new(text::BODY, FontFamily::Proportional),
+                INK_3,
+            );
+            let at = pos2(inner.left(), rect.center().y - galley.size().y / 2.0);
+            ui.painter().galley(at, galley, INK_3);
+        }
+        if let Some(galley) = shortcut
+            && empty
+            && !focused
+        {
+            let at = pos2(
+                rect.right() - PADDING - galley.size().x,
+                rect.center().y - galley.size().y / 2.0,
+            );
+            ui.painter().galley(at, galley, INK_3);
+        }
         let radius = CornerRadius::same(RADIUS);
         let border = if focused { ACCENT } else { FIELD_BORDER };
         ui.painter()
@@ -127,4 +164,13 @@ impl Widget for TextField<'_> {
         response.widget_info(move || WidgetInfo::labeled(Role::TextInput, true, name.clone()));
         response
     }
+}
+
+/// A field's shortcut text as it is drawn at the field's end.
+pub(crate) fn shortcut_galley(ui: &Ui, shortcut: &ScreenText) -> Arc<Galley> {
+    ui.painter().layout_no_wrap(
+        shortcut.as_str().to_owned(),
+        FontId::new(text::SMALL, FontFamily::Proportional),
+        INK_3,
+    )
 }

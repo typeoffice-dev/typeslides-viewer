@@ -7,7 +7,6 @@ viewer-slide-position = Slide { $number } of { $count }
 viewer-slide-hidden = { $number } (hidden)
 viewer-zoom-percent = { $percent }%
 viewer-zoom-slider = Zoom
-viewer-find = Find
 viewer-find-hit = { $index }/{ $count }
 viewer-find-count = { $count } found
 viewer-find-none = No results

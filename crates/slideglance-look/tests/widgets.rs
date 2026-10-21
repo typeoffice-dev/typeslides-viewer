@@ -164,9 +164,15 @@ fn toolbar(ui: &mut Ui, s: &mut State, enabled: bool) {
         gated(Icon::BookOpen, "w-reading"),
         ToolbarItem::Separator,
         gated(Icon::ArrowExport, "w-export"),
-        ToolbarItem::Find(FindField::new(&mut s.text, copy(l10n, "w-find")).enabled(enabled)),
+        ToolbarItem::Find(
+            FindField::new(&mut s.text, copy(l10n, "w-find"))
+                .shortcut(copy(l10n, "w-find-key"))
+                .enabled(enabled),
+        ),
         ToolbarItem::Button(
-            ToolbarCommand::new(Icon::Settings, copy(l10n, "w-settings"), "w-settings").pinned(),
+            ToolbarCommand::new(Icon::Settings, copy(l10n, "w-settings"), "w-settings")
+                .pinned()
+                .icon_only(),
         ),
     ];
     let mut layout = WindowLayout::new(ui, "toolbar");
