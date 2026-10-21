@@ -4715,6 +4715,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
+name = "slideglance-about-build"
+version = "1.0.0-alpha.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "slideglance-author"
 version = "1.0.0-alpha.0"
 source = "git+https://github.com/SlideGlance/slideglance-builder?rev=749a18c63b609bb1edb68a1218ca67c7089f9cdb#749a18c63b609bb1edb68a1218ca67c7089f9cdb"
@@ -5110,6 +5118,7 @@ dependencies = [
  "eframe",
  "muda",
  "rfd",
+ "slideglance-about-build",
  "slideglance-font",
  "slideglance-l10n",
  "slideglance-viewer",
@@ -5122,6 +5131,7 @@ version = "1.0.0-alpha.0"
 dependencies = [
  "eframe",
  "js-sys",
+ "slideglance-about-build",
  "slideglance-doc",
  "slideglance-font",
  "slideglance-l10n",

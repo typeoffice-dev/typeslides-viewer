@@ -6,8 +6,8 @@
 //! directory `$SLIDEGLANCE_FONTS` names; without one the slides are drawn with no words.
 //! 「PDF로 내보내기」 opens the viewer's dialog, which starts at the presentation's name and
 //! the folder it is in; the save dialog, showing the file in the Finder and opening it are the
-//! system's, through the `export` module. The UI language is the first of the system's
-//! languages the viewer supports. The window draws in the look the viewer and the editor share
+//! system's, through the `export` module. The UI language is the one the settings
+//! chose, else the first of the system's languages the viewer supports. The window draws in the look the viewer and the editor share
 //! (`slideglance-look`), its UI fonts from the same app font set the slides use. 「열기」 runs
 //! through the viewer's command table, which the window answers with the open dialog
 //! ([`Viewer::answer_open`]). On macOS the menu bar is built from the viewer's menu table
@@ -54,6 +54,12 @@ fn main() -> RunResult {
 #[cfg(not(target_arch = "wasm32"))]
 mod export;
 
+/// The about data the build generated: the version, the commit and the open-source list.
+#[cfg(not(target_arch = "wasm32"))]
+mod about {
+    include!(concat!(env!("OUT_DIR"), "/about.rs"));
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 mod desktop {
     use std::ffi::OsString;
@@ -65,13 +71,13 @@ mod desktop {
     use slideglance_font::{AppFonts, DirectorySource};
     #[cfg(target_os = "macos")]
     use slideglance_l10n::Message;
-    use slideglance_l10n::choose;
     use slideglance_viewer::app_data::AppData;
     #[cfg(target_os = "macos")]
     use slideglance_viewer::keys::VIEWER_MENU_FAILED;
     use slideglance_viewer::keys::{VIEWER_OPEN_DIALOG_FILTER, VIEWER_OPEN_DIALOG_TITLE};
     use slideglance_viewer::{Viewer, readable_fonts};
 
+    use crate::about::ABOUT;
     use crate::export::Host;
     #[cfg(target_os = "macos")]
     use crate::menu::MenuBar;
@@ -183,8 +189,8 @@ mod desktop {
         fonts: Option<OsString>,
     ) -> (Viewer, Option<Arc<AppFonts>>) {
         let mut viewer = Viewer::default();
-        let system = sys_locale::get_locales().collect::<Vec<_>>();
-        viewer.set_language(choose(system.iter().map(String::as_str)));
+        viewer.set_system_languages(sys_locale::get_locales().collect());
+        viewer.set_about(ABOUT);
         let set = fonts.map(|dir| readable_fonts(AppFonts::new(DirectorySource::new(dir))));
         let (fonts, unread) = match set {
             Some(Ok(set)) => (Some(set), None),
@@ -197,8 +203,9 @@ mod desktop {
         if let Some(data) = AppData::system() {
             viewer.set_app_data(data);
         }
-        if let Some(path) = path {
-            viewer.open_path(Path::new(&path));
+        match path {
+            Some(path) => viewer.open_path(Path::new(&path)),
+            None => viewer.open_startup(),
         }
         if let Some(message) = unread {
             viewer.fail(message);
