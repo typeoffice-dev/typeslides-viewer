@@ -1,13 +1,17 @@
 //! A deck measured over an app font set whose files arrive while it is shown, as the web
-//! viewer fetches them, ends drawn as the whole set draws it: once every face its builds asked
-//! for has arrived, every slide's pixels are the ones the eager set's session draws.
+//! viewer fetches them: a slide whose faces have not arrived waits rather than draw in another
+//! face (viewer.md D11), an arrival draws again only the slides that waited, and once every face
+//! its builds asked for has arrived, every slide's pixels are the ones the eager set's session
+//! draws.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use slideglance_canvas::DeckFonts;
+use slideglance_canvas::{DeckFonts, SlideCache};
 use slideglance_doc::{ENTRY, Files};
 use slideglance_font::{AppFonts, ArrivingSource, DirectorySource};
+use slideglance_render::RenderError;
 use slideglance_session::Session;
 
 fn font_dir() -> PathBuf {
@@ -33,26 +37,66 @@ fn deck() -> Files {
     files
 }
 
-/// Every slide of the session's build drawn at one device pixel a slide px, premultiplied.
-fn pixels(session: &Session) -> Vec<Vec<u8>> {
+/// Each slide of the session's build drawn at one device pixel a slide px, premultiplied, or
+/// `None` while its text waits for a face that has not arrived.
+fn pixels(session: &Session) -> Vec<Option<Vec<u8>>> {
     let deck = &session.built().expect("the deck builds").deck;
     let fonts = DeckFonts::new(deck, session.files(), session.fonts()).unwrap();
     (0..deck.slides.len())
-        .map(|index| {
-            let rendered = slideglance_render::render_slide(deck, index, &fonts.options()).unwrap();
-            slideglance_raster::render(&rendered.list, rendered.faces.as_slice(), 1.0)
-                .unwrap()
-                .premultiplied()
-                .to_vec()
-        })
+        .map(
+            |index| match slideglance_render::render_slide(deck, index, &fonts.options()) {
+                Ok(rendered) => Some(
+                    slideglance_raster::render(&rendered.list, rendered.faces.as_slice(), 1.0)
+                        .unwrap()
+                        .premultiplied()
+                        .to_vec(),
+                ),
+                Err(RenderError::Waiting(groups)) => {
+                    assert!(!groups.is_empty(), "slide {index} waits for no group");
+                    None
+                }
+                Err(e) => panic!("slide {index}: {e}"),
+            },
+        )
         .collect()
 }
 
+/// The keys of the slides of the session's build that `waiting` marks.
+fn keys(session: &Session, waiting: &[bool]) -> BTreeSet<String> {
+    let deck = &session.built().expect("the deck builds").deck;
+    deck.slides
+        .iter()
+        .zip(waiting)
+        .filter(|(_, w)| **w)
+        .map(|(s, _)| s.key.clone())
+        .collect()
+}
+
+/// Draws every slide of the session's build through `cache`, as a view does after an edit;
+/// how many slides the cache drew anew.
+fn draw_through(session: &Session, cache: &mut SlideCache) -> u64 {
+    let deck = &session.built().expect("the deck builds").deck;
+    let fonts = DeckFonts::new(deck, session.files(), session.fonts()).unwrap();
+    let before = cache.work().drawn;
+    for index in 0..deck.slides.len() {
+        // A waiting slide answers its wait; the count is of the slides drawn.
+        let _ = cache.drawn(deck, index, &fonts.options());
+    }
+    cache.work().drawn - before
+}
+
+/// Under D11 a slide whose text asks for a face that has not arrived waits: it is never drawn
+/// in another face. Every slide drawn before the faces arrive is drawn as the whole set draws
+/// it; each arrival draws again only the slides that waited (counted through the canvas's
+/// cache), and once every face has arrived every slide's pixels are the eager set's.
 #[test]
 fn faces_arriving_while_a_deck_is_shown_end_in_the_eager_pixels() {
     let dir = font_dir();
     let eager = Arc::new(AppFonts::new(DirectorySource::new(&dir)).unwrap());
-    let expected = pixels(&Session::view_files(deck(), ENTRY, Some(eager)));
+    let expected: Vec<Vec<u8>> = pixels(&Session::view_files(deck(), ENTRY, Some(eager)))
+        .into_iter()
+        .map(|p| p.expect("the eager set waits for nothing"))
+        .collect();
 
     let source = ArrivingSource::new();
     let first = "LiberationSans-Regular.ttf";
@@ -60,19 +104,19 @@ fn faces_arriving_while_a_deck_is_shown_end_in_the_eager_pixels() {
     let lazy = Arc::new(AppFonts::new(source.clone()).unwrap());
     let mut session = Session::view_files(deck(), ENTRY, Some(Arc::clone(&lazy)));
     assert!(session.problem().is_none(), "{:?}", session.problem());
-    // Drawing asks for the faces the words are drawn in, measuring for the ones they are
-    // measured in.
-    assert_ne!(
-        pixels(&session),
-        expected,
-        "the stand-in faces draw the deck as the whole set does"
+    let mut cache = SlideCache::default();
+    session.take_drawn_changes();
+    let mut drawn = pixels(&session);
+    draw_through(&session, &mut cache);
+    assert!(
+        drawn.iter().any(Option::is_none),
+        "the deck's Calibri waits for Carlito"
     );
     let asked = lazy.pending();
     assert!(
         asked.iter().any(|f| f.starts_with("Carlito")),
         "the deck's Calibri asks for Carlito: {asked:?}"
     );
-    session.take_drawn_changes();
     let mut rounds = 0;
     while !lazy.pending().is_empty() {
         rounds += 1;
@@ -81,6 +125,18 @@ fn faces_arriving_while_a_deck_is_shown_end_in_the_eager_pixels() {
             "faces keep being asked for: {:?}",
             lazy.pending()
         );
+        // A slide drawn before the arrival is drawn as the whole set draws it, never in a
+        // face standing in for one that has not arrived.
+        for (index, pixels) in drawn.iter().enumerate() {
+            if let Some(pixels) = pixels {
+                assert!(
+                    *pixels == expected[index],
+                    "slide {index} drawn in another face"
+                );
+            }
+        }
+        let waiting: Vec<bool> = drawn.iter().map(Option::is_none).collect();
+        let waited = keys(&session, &waiting);
         for file in lazy.pending() {
             source.insert(
                 file.clone(),
@@ -88,16 +144,33 @@ fn faces_arriving_while_a_deck_is_shown_end_in_the_eager_pixels() {
             );
         }
         session.faces_arrived();
+        let changes = session.take_drawn_changes();
+        assert!(!changes.all, "an arrival draws every slide again");
         assert!(
-            session.take_drawn_changes().all,
-            "an arrival draws every slide again"
+            changes.slides.is_subset(&waited),
+            "an arrival draws again {:?}, which did not wait ({waited:?})",
+            changes.slides
         );
-        pixels(&session);
+        cache.invalidate(changes.all, &changes.slides);
+        let redrawn = draw_through(&session, &mut cache);
+        drawn = pixels(&session);
+        let now_drawn = drawn
+            .iter()
+            .zip(&waiting)
+            .filter(|(p, w)| **w && p.is_some())
+            .count() as u64;
+        assert_eq!(
+            redrawn, now_drawn,
+            "the arrival drew {redrawn} slides; {now_drawn} of the waiting slides could be drawn"
+        );
     }
     assert!(lazy.failures().is_empty(), "{:?}", lazy.failures());
-    assert_eq!(
-        pixels(&session),
-        expected,
+    let drawn: Vec<Vec<u8>> = drawn
+        .into_iter()
+        .map(|p| p.expect("every face arrived"))
+        .collect();
+    assert!(
+        drawn == expected,
         "after the faces arrived the slides differ from the eager set's"
     );
 }

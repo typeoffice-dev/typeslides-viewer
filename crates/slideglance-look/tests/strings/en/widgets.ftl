@@ -63,3 +63,7 @@ w-zoom = Zoom
 w-zoom-fit = Fit to Window
 w-zoom-percent = 66%
 w-long-status = The presentation “Quarterly report” is being made again. Slides 4, 7 and 9 changed in the editor and are being drawn again; this goes away when they are done.
+w-doc-name = Quarterly report
+w-doc-long = Business results of the third quarter of 2026 and the plan for the next quarter
+w-read-only = · Read-only
+w-app-name = SlideGlance Viewer

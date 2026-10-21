@@ -26,6 +26,7 @@ viewer-reason-locked = 다른 프로그램이 프레젠테이션을 쓰는 중�
 
 ## A slide
 viewer-reason-slide = 이 슬라이드의 그림을 읽을 수 없습니다. 그림을 고치면 다시 그립니다.
+viewer-reason-slide-waiting = 글꼴이 없어 그리지 않았습니다.
 viewer-reason-slide-unsupported = 이 슬라이드에는 뷰어가 아직 그리지 못하는 내용이 있습니다.
 
 ## Fonts

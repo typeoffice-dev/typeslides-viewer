@@ -29,6 +29,7 @@ viewer-reason-locked = Another program is writing the presentation.
 
 ## A slide
 viewer-reason-slide = The picture of this slide cannot be read. Fixing the picture draws it again.
+viewer-reason-slide-waiting = It was not drawn because its font is missing.
 viewer-reason-slide-unsupported = This slide holds something the viewer cannot draw yet.
 
 ## Fonts

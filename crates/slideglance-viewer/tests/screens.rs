@@ -24,6 +24,7 @@ use slideglance_doc::ENTRY;
 use slideglance_font::AppFonts;
 use slideglance_l10n::{Language, Localizer};
 use slideglance_look::tokens::CONTENT_WIDTH;
+use slideglance_look::tokens::window::{TITLE_BAR_HEIGHT, WINDOW_BUTTONS_WIDTH};
 use slideglance_look::widgets::page::PAGE_MARGIN;
 use slideglance_session::Session;
 use slideglance_viewer::commands::{Command, STATUS_BAR, TOOLBAR, sheet};
@@ -53,6 +54,8 @@ fn harness_over(
         false => Viewer::default(),
     };
     viewer.set_language(language);
+    // As the macOS app draws it, under the system's window buttons.
+    viewer.draw_title_bar(WINDOW_BUTTONS_WIDTH);
     let mut ready = false;
     let mut harness = Harness::builder()
         .with_size(vec2(width, height))
@@ -150,7 +153,11 @@ fn the_shortcuts_page_keeps_its_content_width() {
         for (_, rows) in sheet() {
             for command in rows {
                 let name = l10n.text(command.spec().label).to_string();
-                for node in h.query_all_by_label(&name) {
+                // The title bar's 「열기」 above the page is not one of its rows.
+                let rows = h
+                    .query_all_by_label(&name)
+                    .filter(|n| n.rect().top() >= TITLE_BAR_HEIGHT);
+                for node in rows {
                     let r = node.rect();
                     assert!(
                         r.left() >= left - 0.5 && r.right() <= right + 0.5,

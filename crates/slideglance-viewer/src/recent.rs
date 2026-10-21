@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use slideglance_l10n::Message;
 
-use crate::app_data::{Document, Fallback};
+use crate::app_data::{Document, Fallback, Notified};
 use crate::keys;
 
 /// The most entries the list keeps: the largest count the settings offer (5, 10, 20).
@@ -124,7 +124,9 @@ impl Document for RecentList {
         self.entries.retain(|e| seen.insert(e.path.clone()));
         self.entries.truncate(RECENT_MAX);
     }
+}
 
+impl Notified for RecentList {
     fn fallback_message(fallback: &Fallback) -> Message {
         match fallback {
             // 「뷰어 · 새 버전의 최근 목록」: kept as it is.

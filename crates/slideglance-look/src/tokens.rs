@@ -286,10 +286,26 @@ pub mod toolbar {
     pub const SEPARATOR_MARGIN: f32 = 3.0;
 }
 
-/// The window's panes (viewer.md 「창 구성」, 「치수」 창).
+/// The window's bars and panes (viewer.md 「창 구성」, 「치수」 창).
 pub mod window {
+    /// The title bar's height (viewer.md 「치수」 창 · 제목 표시줄, 0~33).
+    pub const TITLE_BAR_HEIGHT: f32 = 33.0;
+    /// The room the macOS window buttons (close, minimize, zoom) take at the left end of a title
+    /// bar the app draws under them, up to where its own buttons start: the mockup's
+    /// `.titlebar` padding 12, the three 12 point lights 8 apart and their margin 18.
+    pub const WINDOW_BUTTONS_WIDTH: f32 = 82.0;
+    /// The space between the title bar's buttons and the presentation's name, and between the
+    /// name's icon, the name and its state (mockup `.titlebar` gap 10, `.doc-title` gap 6).
+    pub const TITLE_GAP: f32 = 6.0;
     /// The slide list's width (viewer.md 「치수」 창 · 슬라이드 목록).
     pub const SLIDE_LIST_WIDTH: f32 = 252.0;
+    /// The comments pane's width (viewer.md 「창 구성」 메모 창).
+    pub const COMMENTS_WIDTH: f32 = 300.0;
+    /// The speaker notes pane's height before it is dragged (viewer.md 「치수」 창 · 발표자 노트 창,
+    /// 923~972).
+    pub const NOTES_HEIGHT: f32 = 49.0;
+    /// The smallest window the apps open (the mockup's 「뷰어 · 작은 창의 시작 쪽」, 800 × 600).
+    pub const MIN_WINDOW: [f32; 2] = [800.0, 600.0];
 }
 
 /// The status bar (viewer.md 「창 구성」; mockup `.status`, `.status .seg`, `.status .vb`).

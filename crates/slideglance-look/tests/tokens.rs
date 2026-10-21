@@ -257,7 +257,12 @@ fn the_size_tokens_are_viewer_mds() {
         (
             &["창", "제목 표시줄 · 도구 막대"],
             vec![
-                format!("33~{}", number(33.0 + toolbar::TOOLBAR_HEIGHT)),
+                format!("0~{}", number(window::TITLE_BAR_HEIGHT)),
+                format!(
+                    "{}~{}",
+                    number(window::TITLE_BAR_HEIGHT),
+                    number(window::TITLE_BAR_HEIGHT + toolbar::TOOLBAR_HEIGHT)
+                ),
                 format!("높이 {}", number(toolbar::BUTTON_HEIGHT)),
                 format!("글자 {}", number(text::BODY)),
                 hex(CHROME),
@@ -273,6 +278,7 @@ fn the_size_tokens_are_viewer_mds() {
         (
             &["창", "발표자 노트 창 · 상태 표시줄"],
             vec![
+                format!("923~{}", number(923.0 + window::NOTES_HEIGHT)),
                 format!("973~{}", number(973.0 + status::STATUS_BAR_HEIGHT)),
                 format!("노트 {}", number(text::NOTES)),
                 format!("상태 표시줄 {}", number(text::STATUS)),
@@ -393,6 +399,24 @@ fn the_size_tokens_are_viewer_mds() {
         "「창 구성」 슬라이드 목록",
         &row(window_rows, &["슬라이드 목록"]),
         &[format!("너비 {}", number(window::SLIDE_LIST_WIDTH))],
+    );
+    expect(
+        &mut failures,
+        "「창 구성」 제목 표시줄",
+        &row(window_rows, &["제목 표시줄"]),
+        &[format!("0~{}", number(window::TITLE_BAR_HEIGHT))],
+    );
+    expect(
+        &mut failures,
+        "「창 구성」 메모 창",
+        &row(window_rows, &["메모 창"]),
+        &[format!("너비 {}", number(window::COMMENTS_WIDTH))],
+    );
+    expect(
+        &mut failures,
+        "「창 구성」 발표자 노트 창",
+        &row(window_rows, &["발표자 노트 창"]),
+        &[format!("923~{}", number(923.0 + window::NOTES_HEIGHT))],
     );
     expect(
         &mut failures,
