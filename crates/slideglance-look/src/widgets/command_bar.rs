@@ -9,7 +9,7 @@
 //! The row decides from the widths of its items each frame and keeps nothing between frames
 //! beyond the open state of its two popups, which egui keeps.
 
-use egui::{Id, Popup, PopupCloseBehavior, Response, Ui};
+use egui::{Id, Key, Popup, PopupCloseBehavior, Response, Ui};
 use slideglance_l10n::{Localizer, ScreenText};
 
 use super::field::TextField;
@@ -26,11 +26,11 @@ use crate::tokens::toolbar::{BUTTON_GAP, SEPARATOR_MARGIN};
 /// state.
 #[derive(Clone, Debug)]
 pub struct ToolbarCommand<A> {
-    icon: Icon,
-    text: ScreenText,
-    action: A,
+    pub(super) icon: Icon,
+    pub(super) text: ScreenText,
+    pub(super) action: A,
     on: bool,
-    enabled: bool,
+    pub(super) enabled: bool,
     pinned: bool,
 }
 
@@ -445,7 +445,8 @@ impl<'a, A: Clone> Toolbar<'a, A> {
 }
 
 /// The find field shown under `anchor` while the row has no room for it, open while `open_id`
-/// says so or a command asks the field to take the keyboard.
+/// says so or a command asks the field to take the keyboard; a click outside it or Escape closes
+/// it.
 fn find_popup(
     ui: &Ui,
     look: &Look,
@@ -486,7 +487,9 @@ fn find_popup(
             })
             .inner
         })?;
-    if shown.response.clicked_elsewhere() && !anchor.clicked() {
+    // A click outside or Escape closes it; Escape also takes the keyboard from the field.
+    let escaped = ui.input(|i| i.key_pressed(Key::Escape));
+    if (shown.response.clicked_elsewhere() && !anchor.clicked()) || escaped {
         set_open(ui, open_id, false);
     }
     Some(shown.inner)

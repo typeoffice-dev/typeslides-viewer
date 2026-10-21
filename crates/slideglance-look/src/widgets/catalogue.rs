@@ -18,6 +18,11 @@ pub struct CatalogueEntry {
 /// Every widget of the look.
 pub const CATALOGUE: &[CatalogueEntry] = &[
     CatalogueEntry {
+        widget: "TitleBar",
+        parts: &["TitleBarResponse"],
+        mockup: "titlebar (template.html, .titlebar, .qat, .doc-title) with viewer: 1",
+    },
+    CatalogueEntry {
         widget: "ToolbarButton",
         parts: &[],
         mockup: "S (template.html, .sm) as viewerTool places it",
@@ -30,7 +35,7 @@ pub const CATALOGUE: &[CatalogueEntry] = &[
             "FindField",
             "ToolbarResponse",
         ],
-        mockup: "viewerTool (.vtool) and its narrow-window frame 「뷰어 · 좁은 창」",
+        mockup: "viewerTool (.vtool) and the narrow-window frames 「뷰어 · 좁은 창 · …」 (parts/78-viewer-narrow.js)",
     },
     CatalogueEntry {
         widget: "toolbar_separator",
