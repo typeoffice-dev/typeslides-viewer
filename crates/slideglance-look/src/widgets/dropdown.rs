@@ -1,5 +1,8 @@
 //! The dropdown: a box showing the chosen value, with a list of the values under it while open.
+//! A screen reader presses it, opens and closes its list (AccessKit Click, Expand, Collapse)
+//! and picks from the list as a pointer does.
 
+use egui::accesskit::Action;
 use egui::{
     CornerRadius, FontFamily, Popup, Response, Role, Sense, Stroke, StrokeKind, Ui, WidgetInfo,
     pos2, vec2,
@@ -75,7 +78,21 @@ impl<'a, T: Clone> Dropdown<'a, T> {
         let needed = galley.as_ref().map_or(0.0, |g| g.size().x) + PADDING * 2.0 + GAP + arrow;
         let width = self.width.max(needed);
         let (rect, response) = ui.allocate_exact_size(vec2(width, HEIGHT), sense);
-        let open = Popup::is_id_open(ui.ctx(), Popup::default_response_id(&response));
+        let list = Popup::default_response_id(&response);
+        // A screen reader opens and closes the list by AccessKit's Expand and Collapse; its
+        // Click is the press egui answers as a pointer's.
+        let (expand, collapse) = ui.input(|i| {
+            (
+                i.has_accesskit_action_request(response.id, Action::Expand),
+                i.has_accesskit_action_request(response.id, Action::Collapse),
+            )
+        });
+        if self.enabled && expand {
+            Popup::open_id(ui.ctx(), list);
+        } else if collapse {
+            Popup::close_id(ui.ctx(), list);
+        }
+        let open = Popup::is_id_open(ui.ctx(), list);
         if ui.is_rect_visible(rect) {
             let radius = CornerRadius::same(RADIUS);
             ui.painter().rect_filled(rect, radius, PANEL);
@@ -120,7 +137,19 @@ impl<'a, T: Clone> Dropdown<'a, T> {
         let value = shown.as_ref().map_or("", ScreenText::as_str);
         let label = format!("{}: {value}", self.name.as_str());
         response.widget_info(move || WidgetInfo::labeled(Role::ComboBox, true, label.clone()));
-        pick(&self, &response, width)
+        let picked = pick(&self, &response, width);
+        // Whether the list is open as this frame leaves it: a press this frame opened or
+        // closed it.
+        let open = Popup::is_id_open(ui.ctx(), list);
+        let enabled = self.enabled;
+        ui.ctx().accesskit_node_builder(response.id, |node| {
+            node.set_expanded(open);
+            if enabled {
+                node.add_action(Action::Expand);
+                node.add_action(Action::Collapse);
+            }
+        });
+        picked
     }
 }
 
@@ -136,6 +165,9 @@ fn pick<T: Clone>(dropdown: &Dropdown<'_, T>, response: &Response, width: f32) -
                     .checked(index == dropdown.chosen);
                 if ui.add(row).clicked() {
                     picked = Some(value.clone());
+                    // A pick closes the list however it was made: a screen reader's press is
+                    // not a pointer click the list closes on by itself.
+                    ui.close();
                 }
             }
         });

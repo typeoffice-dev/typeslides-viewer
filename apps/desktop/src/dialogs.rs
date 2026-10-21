@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::task::{Context as TaskContext, Poll, Wake, Waker};
 
 use eframe::Frame;
-use eframe::egui::Context;
+use eframe::egui::{Context, ViewportCommand};
 use rfd::AsyncFileDialog;
 use slideglance_viewer::keys::{VIEWER_OPEN_DIALOG_FILTER, VIEWER_OPEN_DIALOG_TITLE};
 use slideglance_viewer::{LocationRequest, Viewer};
@@ -92,7 +92,19 @@ impl<S: System> FileDialogs<S> {
     /// once the user gave it. The answer arriving asks `ctx` for a frame, which hands it over.
     pub fn update(&mut self, ctx: &Context, parent: &Frame, viewer: &mut Viewer) {
         if self.shown.is_none() {
-            if viewer.take_open_request() {
+            let open = viewer.take_open_request();
+            let location = match open {
+                true => None,
+                false => viewer.take_location_request(),
+            };
+            // The dialog takes the keyboard only from a window that has it: a request given
+            // through accessibility (an AXPress while another app is in front) leaves the
+            // window without it, and the keys would reach the app in front or the window
+            // behind the sheet.
+            if open || location.is_some() {
+                ctx.send_viewport_cmd(ViewportCommand::Focus);
+            }
+            if open {
                 let l10n = viewer.localizer();
                 let answer = self.system.open(
                     l10n.text(VIEWER_OPEN_DIALOG_TITLE).as_str(),
@@ -100,7 +112,7 @@ impl<S: System> FileDialogs<S> {
                     parent,
                 );
                 self.shown = Some((Asked::Open, answer));
-            } else if let Some(request) = viewer.take_location_request() {
+            } else if let Some(request) = location {
                 self.shown = Some((Asked::Location, self.system.save(&request, parent)));
             }
         }
@@ -138,6 +150,7 @@ mod tests {
     use std::cell::RefCell;
     use std::rc::Rc;
 
+    use eframe::egui::RawInput;
     use slideglance_viewer::commands::Command;
 
     use super::*;
@@ -195,9 +208,22 @@ mod tests {
             "nothing shown inside the frame"
         );
 
-        dialogs.update(&ctx, &frame, &mut viewer);
+        let mut out = ctx.run_ui(RawInput::default(), |ui| {
+            dialogs.update(ui.ctx(), &frame, &mut viewer);
+        });
+        // No screen takes the font atlas the pass made.
+        out.textures_delta.clear();
         assert_eq!(system.asked.borrow().len(), 1);
         assert!(dialogs.shown.is_some());
+        let commands: Vec<ViewportCommand> = out
+            .viewport_output
+            .values()
+            .flat_map(|v| v.commands.iter().cloned())
+            .collect();
+        assert!(
+            commands.contains(&ViewportCommand::Focus),
+            "the window takes the keyboard for the dialog: {commands:?}"
+        );
         // Frames go on while the dialog is up, and show it once.
         for _ in 0..3 {
             dialogs.update(&ctx, &frame, &mut viewer);
