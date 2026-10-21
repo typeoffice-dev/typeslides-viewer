@@ -33,7 +33,7 @@ use slideglance_l10n::Language;
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use slideglance_look::widgets::{MessageKind, ToolbarButton};
 use slideglance_viewer::{OpenRefusal, Viewer};
-use support::{common, deck_in, pptx_in, scratch, viewer_in};
+use support::{KITTEST_MARGIN, common, deck_in, pptx_in, scratch, viewer_in};
 
 /// The window the frames are drawn in, as the mockup's frames are.
 const WINDOW: (f32, f32) = (1280.0, 800.0);
@@ -383,6 +383,24 @@ fn browse_runs_open_through_the_command_table() {
     h.get_by_label("찾아보기…").click();
     h.run();
     assert!(h.state_mut().viewer.take_open_request());
+}
+
+/// The find field and 「설정」 stand at the toolbar's right end, as 「뷰어 · 기본」 draws them
+/// and viewer.md 「창 구성」 puts them; the width the buttons leave lies between 「PDF로
+/// 내보내기」 and the field.
+#[test]
+fn the_find_field_and_settings_stand_at_the_right_end() {
+    let h = harness(Viewer::default());
+    let settings = h.get_by_label("설정").rect();
+    let find = h.get_by_label("슬라이드에서 찾기").rect();
+    let export = h.get_by_label("PDF로 내보내기").rect();
+    assert!(
+        WINDOW.0 - KITTEST_MARGIN - settings.max.x <= 16.0,
+        "{settings:?} in a {} wide window",
+        WINDOW.0
+    );
+    assert!(find.max.x <= settings.min.x, "{find:?} {settings:?}");
+    assert!(find.min.x - export.max.x > 100.0, "{export:?} {find:?}");
 }
 
 /// The toolbar draws as 「뷰어 · 기본」 does: the find field is hinted 「슬라이드에서 찾기」 with its
