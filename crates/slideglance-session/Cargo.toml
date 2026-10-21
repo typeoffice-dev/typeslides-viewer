@@ -18,3 +18,7 @@ slideglance-font.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 notify.workspace = true
+log.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
