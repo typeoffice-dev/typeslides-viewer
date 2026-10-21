@@ -40,10 +40,7 @@ viewer-fonts-unread = The app fonts cannot be read.
 viewer-fonts-no-face = The app fonts hold no usable font.
 
 ## The apps: opening a presentation and saving its PDF
-viewer-usage = Give the presentation folder: slideglance-viewer <presentation folder>
 viewer-open-failed = The presentation cannot be opened.
-viewer-open-failed-folder = The “{ $name }” folder cannot be opened. { $reason }
-viewer-open-failed-file = This PPTX file cannot be opened. { $reason }
 viewer-open-folder = Open Presentation Folder…
 viewer-fetching-fonts = Downloading the app fonts
 viewer-fetching-faces = Downloading the fonts the presentation asks for ({ $count })

@@ -355,13 +355,12 @@ impl Viewer {
         self.rebuilt();
     }
 
-    /// Opens the PPTX package at `origin`, named `name`, read-only within `limits` in place of
+    /// Opens the PPTX package at `origin` read-only within `limits` in place of
     /// what was shown ([`Session::view_pptx`]), or shows why it cannot be opened. The desktop
     /// passes the file ([`PackageOrigin::File`]), whose binary parts are read from it again
     /// when they are loaded; the browser passes the bytes it was given.
     pub fn open_pptx(
         &mut self,
-        name: &str,
         origin: PackageOrigin,
         limits: &ReadLimits,
         fonts: Option<Arc<AppFonts>>,
@@ -369,10 +368,8 @@ impl Viewer {
         match Session::view_pptx(origin, limits, fonts) {
             Ok(session) => self.open(session),
             Err(e) => self.fail(Message::new(
-                keys::VIEWER_OPEN_FAILED_FILE,
-                Args::new()
-                    .text("name", name)
-                    .message("reason", reason::doc_error(&e)),
+                keys::VIEWER_OPEN_PPTX,
+                Args::new().message("reason", reason::doc_error(&e)),
             )),
         }
     }

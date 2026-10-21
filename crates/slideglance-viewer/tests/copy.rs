@@ -426,7 +426,7 @@ fn the_korean_messages_read_as_viewer_md_quotes_them() {
         ),
         (
             Message::new(
-                Key::message("viewer-open-failed-file"),
+                Key::message("viewer-open-pptx"),
                 Args::new().message("reason", reason()),
             ),
             "이 PPTX 파일을 열 수 없습니다. 예기치 않은 문제가 발생했습니다.",
@@ -441,6 +441,169 @@ fn the_korean_messages_read_as_viewer_md_quotes_them() {
         (
             Message::new(Key::message("viewer-show-ended"), Args::new()),
             "슬라이드 쇼를 마쳤습니다. 클릭하면 끝냅니다.",
+        ),
+        // 「PDF로 내보내기」: the dialog, the question, the progress and the bars.
+        (
+            Message::new(Key::message("viewer-pdf-dialog"), Args::new()),
+            "PDF로 내보내기",
+        ),
+        (
+            Message::new(Key::message("viewer-pdf-file-name"), Args::new()),
+            "파일 이름",
+        ),
+        (
+            Message::new(Key::message("viewer-pdf-location"), Args::new()),
+            "위치",
+        ),
+        (
+            Message::new(
+                Key::message("viewer-pdf-hidden"),
+                Args::new().number("count", 2.0),
+            ),
+            "숨긴 슬라이드 포함 (슬라이드 2개)",
+        ),
+        (
+            Message::new(
+                Key::message("viewer-pdf-hint"),
+                Args::new().number("count", 4.0),
+            ),
+            "슬라이드 4장을 한 쪽에 한 장씩 내보냅니다. 글자는 PDF에서 선택하고 찾을 수 있습니다.",
+        ),
+        (
+            Message::new(Key::message("viewer-pdf-cancel"), Args::new()),
+            "취소",
+        ),
+        (
+            Message::new(Key::message("viewer-pdf-run"), Args::new()),
+            "내보내기",
+        ),
+        (
+            Message::new(Key::message("viewer-pdf-exists-title"), Args::new()),
+            "같은 이름의 파일이 있습니다",
+        ),
+        (
+            Message::new(
+                Key::message("viewer-pdf-exists"),
+                Args::new()
+                    .text("file", "분기 보고.pdf")
+                    .text("folder", "문서"),
+            ),
+            "「분기 보고.pdf」 파일이 문서 폴더에 이미 있습니다. 바꾸시겠습니까?",
+        ),
+        (
+            Message::new(Key::attribute("viewer-pdf-exists", "hint"), Args::new()),
+            "바꾸면 이전 파일은 되돌릴 수 없습니다. 이전 파일을 두려면 취소하고 파일 이름을 바꿉니다.",
+        ),
+        (
+            Message::new(Key::message("viewer-pdf-replace"), Args::new()),
+            "바꾸기",
+        ),
+        (
+            Message::new(
+                Key::message("viewer-pdf-progress"),
+                Args::new().number("done", 2.0).number("total", 4.0),
+            ),
+            "PDF로 내보내는 중 · 2/4",
+        ),
+        (
+            Message::new(
+                Key::message("viewer-pdf-left-out-text"),
+                Args::new().text("pages", "3쪽 · 5쪽"),
+            ),
+            "3쪽 · 5쪽의 일부 글자는 윤곽선으로만 그려 PDF에서 선택하거나 찾을 수 없습니다.",
+        ),
+        (
+            Message::new(
+                Key::message("viewer-pdf-left-out-svg"),
+                Args::new().text("pages", "4쪽"),
+            ),
+            "4쪽의 SVG 그림은 일부를 그리지 못했습니다.",
+        ),
+        (
+            Message::new(
+                Key::message("viewer-pdf-done-partly"),
+                Args::new()
+                    .text("file", "분기 보고.pdf")
+                    .text("folder", "문서")
+                    .message(
+                        "reason",
+                        Message::new(
+                            Key::message("viewer-pdf-left-out-svg"),
+                            Args::new().text("pages", "4쪽"),
+                        ),
+                    ),
+            ),
+            "「분기 보고.pdf」 파일을 문서 폴더에 저장했습니다. 4쪽의 SVG 그림은 일부를 그리지 못했습니다.",
+        ),
+        (
+            Message::new(
+                Key::message("viewer-pdf-page"),
+                Args::new().number("number", 3.0),
+            ),
+            "3쪽",
+        ),
+        (
+            Message::new(
+                Key::message("viewer-pdf-failure"),
+                Args::new().text("reason", "파일을 쓰지 못했습니다."),
+            ),
+            "PDF를 만들지 못했습니다. 파일을 쓰지 못했습니다.",
+        ),
+        (
+            Message::new(Key::message("viewer-pdf-reveal"), Args::new()),
+            "Finder에서 보기",
+        ),
+        (
+            Message::new(Key::message("viewer-pdf-open"), Args::new()),
+            "열기",
+        ),
+        (
+            Message::new(Key::message("viewer-pdf-retry"), Args::new()),
+            "다시 시도",
+        ),
+        // 「열기」: the window title and what cannot be opened.
+        (
+            Message::new(
+                Key::message("viewer-window-title-open"),
+                Args::new().text("name", "분기 보고"),
+            ),
+            "분기 보고 · 읽기 전용",
+        ),
+        (
+            Message::new(
+                Key::message("viewer-open-not-a-presentation-folder"),
+                Args::new().text("name", "분기 보고"),
+            ),
+            "「분기 보고」 폴더는 SlideGlance 프레젠테이션이 아니어서 열 수 없습니다.",
+        ),
+        (
+            Message::new(
+                Key::message("viewer-open-folder-unreadable"),
+                Args::new().text("name", "분기 보고"),
+            ),
+            "「분기 보고」 폴더를 읽을 수 없습니다.",
+        ),
+        (
+            Message::new(
+                Key::message("viewer-open-not-a-presentation"),
+                Args::new().text("name", "메모.txt"),
+            ),
+            "「메모.txt」 파일은 프레젠테이션 폴더나 PPTX 파일이 아니어서 열 수 없습니다.",
+        ),
+        (
+            Message::new(
+                Key::message("viewer-open-not-found-listed"),
+                Args::new().text("name", "분기 보고"),
+            ),
+            "「분기 보고」 프레젠테이션을 찾을 수 없어 최근 목록에서 뺐습니다. 옮기거나 삭제했을 수 있습니다.",
+        ),
+        (
+            Message::new(Key::message("viewer-open-other-folder"), Args::new()),
+            "다른 폴더 열기…",
+        ),
+        (
+            Message::new(Key::message("viewer-open-other-file"), Args::new()),
+            "다른 파일 열기…",
         ),
     ];
     let mut wrong = Vec::new();

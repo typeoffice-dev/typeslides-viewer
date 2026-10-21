@@ -40,10 +40,7 @@ viewer-fonts-unread = 앱 글꼴을 읽지 못했습니다.
 viewer-fonts-no-face = 앱 글꼴에 쓸 수 있는 글꼴이 없습니다.
 
 ## The apps: opening a presentation and saving its PDF
-viewer-usage = 프레젠테이션 폴더를 지정하세요: slideglance-viewer <프레젠테이션 폴더>
 viewer-open-failed = 프레젠테이션을 열 수 없습니다.
-viewer-open-failed-folder = 「{ $name }」 폴더를 열 수 없습니다. { $reason }
-viewer-open-failed-file = 이 PPTX 파일을 열 수 없습니다. { $reason }
 viewer-open-folder = 프레젠테이션 폴더 열기…
 viewer-fetching-fonts = 앱 글꼴을 받는 중
 viewer-fetching-faces = 프레젠테이션이 요청한 글꼴을 받는 중({ $count }개)

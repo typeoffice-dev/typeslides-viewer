@@ -786,19 +786,14 @@ fn shown(v: &Viewer, name: &str) -> (String, String) {
 #[test]
 fn a_pptx_past_the_browser_read_limits_is_refused_with_the_limit_shown() {
     let mut v = Viewer::default();
-    v.open_pptx(
-        "deck.pptx",
-        memory(exported()),
-        &BROWSER_READ_LIMITS,
-        Some(app()),
-    );
+    v.open_pptx(memory(exported()), &BROWSER_READ_LIMITS, Some(app()));
     assert_eq!(v.message(), None);
     assert!(v.session().is_some_and(|s| s.built().is_some()));
 
     // An XML part stated at 12 MiB: past the browser's 8 MiB, within the default 16 MiB.
     let big = stated(exported(), "ppt/presentation.xml", 12 << 20);
     let mut v = Viewer::default();
-    v.open_pptx("big.pptx", memory(big), &BROWSER_READ_LIMITS, Some(app()));
+    v.open_pptx(memory(big), &BROWSER_READ_LIMITS, Some(app()));
     let (english, korean) = shown(&v, "big.pptx");
     assert_eq!(
         english,
@@ -834,7 +829,7 @@ fn a_pptx_whose_xml_parts_pass_the_browsers_xml_limit_together_is_refused() {
     // within the default 32 MiB.
     let big = with_xml_parts(exported(), 3, 5 << 20);
     let mut v = Viewer::default();
-    v.open_pptx("xml.pptx", memory(big), &BROWSER_READ_LIMITS, Some(app()));
+    v.open_pptx(memory(big), &BROWSER_READ_LIMITS, Some(app()));
     let (english, _) = shown(&v, "xml.pptx");
     assert_eq!(
         english,
@@ -860,7 +855,7 @@ fn a_pptx_larger_than_the_browsers_input_limit_is_refused() {
     // limit of 128 MiB and within the default 4 GiB.
     let big = with_media(exported(), 129 << 20);
     let mut v = Viewer::default();
-    v.open_pptx("large.pptx", memory(big), &BROWSER_READ_LIMITS, Some(app()));
+    v.open_pptx(memory(big), &BROWSER_READ_LIMITS, Some(app()));
     let (english, korean) = shown(&v, "large.pptx");
     assert_eq!(
         english,
@@ -883,7 +878,7 @@ fn a_pptx_whose_xml_parts_pass_the_desktop_xml_limit_together_is_refused() {
     // within the builder's default 32 MiB.
     let big = with_xml_parts(exported(), 3, 2 << 20);
     let mut v = Viewer::default();
-    v.open_pptx("xml.pptx", memory(big), &READ_LIMITS, Some(app()));
+    v.open_pptx(memory(big), &READ_LIMITS, Some(app()));
     let (english, _) = shown(&v, "xml.pptx");
     assert_eq!(
         english,
@@ -901,12 +896,7 @@ fn a_pptx_with_a_large_video_opens_on_the_desktop_from_its_file() {
     let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("viewer-video.pptx");
     std::fs::write(&path, with_media(exported(), 96 << 20)).unwrap();
     let mut v = Viewer::default();
-    v.open_pptx(
-        "video.pptx",
-        PackageOrigin::File(path.clone()),
-        &READ_LIMITS,
-        Some(app()),
-    );
+    v.open_pptx(PackageOrigin::File(path.clone()), &READ_LIMITS, Some(app()));
     assert_eq!(v.message(), None);
     assert!(v.session().is_some_and(|s| s.built().is_some()));
     std::fs::remove_file(&path).unwrap();
@@ -944,7 +934,7 @@ fn a_picture_past_the_desktop_loaded_part_limit_is_refused_when_loaded() {
     let exported = slideglance_doc::export_pptx(&files, ENTRY, Some(&app())).unwrap();
     let (pptx, name) = with_picture(exported, 80 << 20);
     let mut v = Viewer::default();
-    v.open_pptx("picture.pptx", memory(pptx), &READ_LIMITS, Some(app()));
+    v.open_pptx(memory(pptx), &READ_LIMITS, Some(app()));
     assert_eq!(v.message(), None);
     let session = v.session().unwrap();
     let path = name.strip_prefix("ppt/").unwrap();
@@ -987,12 +977,7 @@ fn a_pptx_with_a_video_past_one_gib_opens_on_the_desktop() {
     let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("viewer-long-video.pptx");
     write_with_media(exported(), (1 << 30) + (100 << 20), &path);
     let mut v = Viewer::default();
-    v.open_pptx(
-        "long.pptx",
-        PackageOrigin::File(path.clone()),
-        &READ_LIMITS,
-        Some(app()),
-    );
+    v.open_pptx(PackageOrigin::File(path.clone()), &READ_LIMITS, Some(app()));
     std::fs::remove_file(&path).unwrap();
     assert_eq!(v.message(), None);
     assert!(v.session().is_some_and(|s| s.built().is_some()));

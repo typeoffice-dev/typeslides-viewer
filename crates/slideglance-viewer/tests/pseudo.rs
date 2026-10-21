@@ -110,10 +110,8 @@ fn the_status_line_fits_with_each_kind_of_message() {
     });
     fits("a failure with its reason", |v| {
         v.fail(Message::new(
-            keys::VIEWER_OPEN_FAILED_FILE,
-            Args::new()
-                .text("name", "Quarterly results.pptx")
-                .message("reason", Message::from(keys::VIEWER_REASON_ENCRYPTED)),
+            keys::VIEWER_OPEN_PPTX,
+            Args::new().message("reason", Message::from(keys::VIEWER_REASON_ENCRYPTED)),
         ));
     });
 }
