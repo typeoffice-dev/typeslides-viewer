@@ -289,7 +289,8 @@ impl Viewer {
         // The start page's status bar holds only the status line.
         self.session.as_ref()?;
         let mut pressed = None;
-        for slot in STATUS_BAR {
+        let mut slots = STATUS_BAR.iter().peekable();
+        while let Some(slot) = slots.next() {
             match *slot {
                 Slot::Command(command, label) => {
                     if self.draw_command(ui, Place::Status, command, label, false) {
@@ -297,9 +298,21 @@ impl Viewer {
                     }
                 }
                 Slot::IconOnly(command, label) => {
-                    if self.draw_command(ui, Place::StatusIcon, command, label, false) {
-                        pressed = Some(StatusPress::Command(command));
+                    // The view buttons stand side by side as one segment (mockup `.status
+                    // .seg` holding its `.vb`s): the icons that follow one another share it.
+                    let mut group = vec![(command, label)];
+                    while let Some(Slot::IconOnly(next, next_label)) = slots.peek().copied() {
+                        group.push((*next, *next_label));
+                        slots.next();
                     }
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 0.0;
+                        for (command, label) in group {
+                            if self.draw_command(ui, Place::StatusIcon, command, label, false) {
+                                pressed = Some(StatusPress::Command(command));
+                            }
+                        }
+                    });
                 }
                 Slot::Zoom => {
                     if let Some(press) = self.zoom_control(ui) {

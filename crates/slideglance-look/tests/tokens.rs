@@ -18,7 +18,7 @@ use slideglance_look::tokens::{
     MessageColors, NOTICE_WIDTH, ON, PANE, PANEL, POPOVER_BORDER, PRESSED, PROSE_WIDTH, SELECT,
     SELECTION_OPACITY, SIDE_GAP, SIDE_WIDTH, STATUS, WORKSPACE, about, backstage, dark_menu,
     dialog, dropdown, field, menu, popover, settings, show, slides, status, table, text, toolbar,
-    window,
+    window, zoom,
 };
 use viewer_md::viewer_md;
 
@@ -374,6 +374,31 @@ fn the_size_tokens_are_viewer_mds() {
                 format!("글자 {}", number(backstage::TEXT)),
                 format!("테두리 {}", number(backstage::CHOSEN_BORDER)),
                 format!("`{}`", hex(backstage::SEPARATOR)),
+            ],
+        ),
+        (
+            &["창", "상태 표시줄 확대/축소"],
+            vec![
+                format!("사이 {}", number(zoom::GAP)),
+                format!(
+                    "막대 {} × {}",
+                    number(zoom::TRACK_WIDTH),
+                    number(zoom::TRACK_HEIGHT)
+                ),
+                format!("손잡이 {}", number(zoom::THUMB)),
+                format!("`{}`", hex(zoom::TRACK)),
+                format!("`{}` 테두리", hex(zoom::THUMB_BORDER)),
+            ],
+        ),
+        (
+            &["창", "상태 표시줄 보기 단추"],
+            vec![
+                format!(
+                    "단추 {} × {}",
+                    number(status::ICON_BUTTON_WIDTH),
+                    number(status::SEGMENT_HEIGHT)
+                ),
+                format!("`{}`", hex(ON)),
             ],
         ),
         (

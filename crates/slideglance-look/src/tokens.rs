@@ -349,8 +349,7 @@ pub mod zoom {
     /// The thumb: a 13 point white circle with a `#A0A0A0` border.
     pub const THUMB: f32 = 13.0;
     pub const THUMB_BORDER: Color32 = Color32::from_rgb(0xA0, 0xA0, 0xA0);
-    /// 「−」 and 「+」: their width and the corner of their pointer-over fill.
-    pub const SIGN_WIDTH: f32 = 16.0;
+    /// 「−」 and 「+」: the corner of their pointer-over fill (each is as wide as its glyph).
     pub const SIGN_RADIUS: u8 = 4;
 }
 
