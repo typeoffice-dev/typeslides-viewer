@@ -48,6 +48,26 @@ pub const CATALOGUE: &[CatalogueEntry] = &[
         mockup: "viewerTool (.vtool)",
     },
     CatalogueEntry {
+        widget: "key_card",
+        parts: &[],
+        mockup: "vwKeys (parts/70-viewer.js, .vw-kg, .vw-kg h4)",
+    },
+    CatalogueEntry {
+        widget: "KeyRow",
+        parts: &[],
+        mockup: "vwKeys's rows (.vw-kg div)",
+    },
+    CatalogueEntry {
+        widget: "KeyCap",
+        parts: &[],
+        mockup: "vwKeys's keys (.vw-kg kbd)",
+    },
+    CatalogueEntry {
+        widget: "key_columns",
+        parts: &[],
+        mockup: "vwKeys's grid (.vw-ktab)",
+    },
+    CatalogueEntry {
         widget: "StatusSegment",
         parts: &["StatusState"],
         mockup: "statusbar's .seg and .vb, vwStatusInd (.vw-ind)",

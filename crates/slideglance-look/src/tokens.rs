@@ -353,6 +353,36 @@ pub mod zoom {
     pub const SIGN_RADIUS: u8 = 4;
 }
 
+/// The keyboard shortcuts sheet (viewer.md 「치수」 키보드 바로 가기; mockup `.vw-ktab`, `.vw-kg`,
+/// `.vw-kg h4`, `.vw-kg div`, `.vw-kg kbd`).
+pub mod keys {
+    use egui::Color32;
+
+    /// The space between two cards side by side.
+    pub const CARD_GAP: f32 = 14.0;
+    /// A card's border, `#E0E0E0`, its corner and the space inside it (12 at its sides, 8 above
+    /// and below).
+    pub const CARD_BORDER: Color32 = Color32::from_rgb(0xE0, 0xE0, 0xE0);
+    pub const CARD_RADIUS: u8 = 8;
+    pub const CARD_PADDING: (i8, i8) = (12, 8);
+    /// A card's heading: 13 bold, 2 above it and 6 below.
+    pub const HEADING_SIZE: f32 = 13.0;
+    pub const HEADING_ABOVE: f32 = 2.0;
+    pub const HEADING_BELOW: f32 = 6.0;
+    /// A row: 3 above and below, the gap between its name and its keys, and the line above it,
+    /// `#F3F3F3`.
+    pub const ROW_PADDING: f32 = 3.0;
+    pub const ROW_GAP: f32 = 10.0;
+    pub const ROW_LINE: Color32 = Color32::from_rgb(0xF3, 0xF3, 0xF3);
+    /// A key cap: 11.5 text, `#F1F1F1` with a `#D6D6D6` border, a corner of 4 and 5 at its
+    /// sides.
+    pub const CAP_TEXT: f32 = 11.5;
+    pub const CAP_FILL: Color32 = Color32::from_rgb(0xF1, 0xF1, 0xF1);
+    pub const CAP_BORDER: Color32 = Color32::from_rgb(0xD6, 0xD6, 0xD6);
+    pub const CAP_RADIUS: u8 = 4;
+    pub const CAP_PADDING: f32 = 5.0;
+}
+
 /// The primary and secondary buttons (mockup `.pbtn`, `.vw-openrow .pbtn`).
 pub mod button {
     use crate::icons::IconSize;

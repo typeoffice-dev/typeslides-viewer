@@ -17,8 +17,8 @@ use slideglance_look::tokens::{
     INK_2, INK_3, LINE, LINE_SOFT, LINK, MESSAGE_ERROR, MESSAGE_INFO, MESSAGE_WARNING,
     MessageColors, NOTICE_WIDTH, ON, PANE, PANEL, POPOVER_BORDER, PRESSED, PROSE_WIDTH, SELECT,
     SELECTION_OPACITY, SIDE_GAP, SIDE_WIDTH, STATUS, WORKSPACE, about, backstage, dark_menu,
-    dialog, dropdown, field, menu, popover, settings, show, slides, status, table, text, toolbar,
-    window, zoom,
+    dialog, dropdown, field, keys, menu, popover, settings, show, slides, status, table, text,
+    toolbar, window, zoom,
 };
 use viewer_md::viewer_md;
 
@@ -374,6 +374,35 @@ fn the_size_tokens_are_viewer_mds() {
                 format!("글자 {}", number(backstage::TEXT)),
                 format!("테두리 {}", number(backstage::CHOSEN_BORDER)),
                 format!("`{}`", hex(backstage::SEPARATOR)),
+            ],
+        ),
+        (
+            &["정보 쪽", "키보드 바로 가기"],
+            vec![
+                format!("카드 사이 {}", number(keys::CARD_GAP)),
+                format!(
+                    "카드 안쪽 여백 {} × {}",
+                    keys::CARD_PADDING.0,
+                    keys::CARD_PADDING.1
+                ),
+                format!("둥근 모서리 {}", keys::CARD_RADIUS),
+                format!(
+                    "머리글 위 {} · 아래 {}",
+                    number(keys::HEADING_ABOVE),
+                    number(keys::HEADING_BELOW)
+                ),
+                format!("행 위아래 {}", number(keys::ROW_PADDING)),
+                format!("이름과 키 사이 {}", number(keys::ROW_GAP)),
+                format!(
+                    "키 칸 좌우 {} · 둥근 모서리 {}",
+                    number(keys::CAP_PADDING),
+                    keys::CAP_RADIUS
+                ),
+                format!("`{}` 테두리", hex(keys::CARD_BORDER)),
+                format!("머리글 {} 굵게", number(keys::HEADING_SIZE)),
+                format!("`{}`", hex(keys::ROW_LINE)),
+                format!("`{}`에 `{}` 테두리", hex(keys::CAP_FILL), hex(keys::CAP_BORDER)),
+                format!("글자 {}", number(keys::CAP_TEXT)),
             ],
         ),
         (
