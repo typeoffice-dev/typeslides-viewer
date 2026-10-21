@@ -107,6 +107,9 @@ mod web {
         failure: Option<Message>,
         /// Whether the first face is still being fetched.
         fetching: bool,
+        /// The app's context, once it runs, which a callback asks for the frame that takes
+        /// what it handed over: the page draws only when something asks it to.
+        repaint: Option<Context>,
     }
 
     /// Where the page stands on the moments it marks for a timing harness.
@@ -346,6 +349,7 @@ mod web {
                     viewer.set_app_data(data);
                 }
                 viewer.look().apply(&creation.egui_ctx);
+                inbox.borrow_mut().repaint = Some(creation.egui_ctx.clone());
                 // The page answers 「열기」 with the browser's pickers, when it has them.
                 if pickers.is_some() {
                     viewer.answer_open();
@@ -534,17 +538,20 @@ mod web {
                 Err(e) => return unreadable(&inbox, &format!("{path}: {e:?}")),
             }
         }
-        inbox.borrow_mut().chosen = Some(Chosen::Folder {
-            name,
-            files: folder,
-        });
+        chose(
+            &inbox,
+            Chosen::Folder {
+                name,
+                files: folder,
+            },
+        );
     }
 
     /// Reads the file picked into the presentation chosen.
     async fn read_file(file: web_sys::File, inbox: Rc<RefCell<Inbox>>) {
         let name = file.name();
         match bytes(JsFuture::from(file.array_buffer()).await) {
-            Ok(bytes) => inbox.borrow_mut().chosen = Some(Chosen::File { name, bytes }),
+            Ok(bytes) => chose(&inbox, Chosen::File { name, bytes }),
             Err(e) => unreadable(&inbox, &format!("{name}: {e:?}")),
         }
     }
@@ -571,7 +578,7 @@ mod web {
             },
         };
         match chosen {
-            Ok(chosen) => inbox.borrow_mut().chosen = Some(chosen),
+            Ok(chosen) => chose(&inbox, chosen),
             Err(e) => unreadable(&inbox, &format!("{name}: {e:?}")),
         }
     }
@@ -626,10 +633,23 @@ mod web {
         JsFuture::from(promise).await?.dyn_into()
     }
 
+    /// Hands the presentation chosen and read to the app, and asks for the frame that opens it.
+    fn chose(inbox: &Rc<RefCell<Inbox>>, chosen: Chosen) {
+        let mut inbox = inbox.borrow_mut();
+        inbox.chosen = Some(chosen);
+        if let Some(ctx) = &inbox.repaint {
+            ctx.request_repaint();
+        }
+    }
+
     /// Tells that a presentation chosen could not be read; the cause goes to the console.
     fn unreadable(inbox: &Rc<RefCell<Inbox>>, cause: &str) {
         web_sys::console::error_1(&cause.into());
-        inbox.borrow_mut().failure = Some(Message::from(VIEWER_OPEN_FAILED));
+        let mut inbox = inbox.borrow_mut();
+        inbox.failure = Some(Message::from(VIEWER_OPEN_FAILED));
+        if let Some(ctx) = &inbox.repaint {
+            ctx.request_repaint();
+        }
     }
 
     /// Hands `bytes` to the browser as a PDF download named `name`, releasing the URL of the
