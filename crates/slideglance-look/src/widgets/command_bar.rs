@@ -12,7 +12,7 @@
 use egui::{Id, Popup, PopupCloseBehavior, Response, Ui};
 use slideglance_l10n::{Localizer, ScreenText};
 
-use super::field::TextField;
+use super::field::{TextField, shortcut_galley};
 use super::menu::{MenuItem, MenuKind, menu_frame};
 use super::text::Label;
 use super::toolbar::{ToolbarButton, toolbar_separator};
@@ -32,6 +32,7 @@ pub struct ToolbarCommand<A> {
     on: bool,
     enabled: bool,
     pinned: bool,
+    icon_only: bool,
 }
 
 impl<A> ToolbarCommand<A> {
@@ -45,6 +46,7 @@ impl<A> ToolbarCommand<A> {
             on: false,
             enabled: true,
             pinned: false,
+            icon_only: false,
         }
     }
 
@@ -68,6 +70,14 @@ impl<A> ToolbarCommand<A> {
         self.pinned = true;
         self
     }
+
+    /// Shows its icon alone however wide the window is (「설정」); its name stays the
+    /// tooltip and the accessible name.
+    #[must_use]
+    pub fn icon_only(mut self) -> Self {
+        self.icon_only = true;
+        self
+    }
 }
 
 /// The toolbar's find field: the query it edits, its name and hint, the labels after it
@@ -76,6 +86,7 @@ impl<A> ToolbarCommand<A> {
 pub struct FindField<'a> {
     query: &'a mut String,
     name: ScreenText,
+    shortcut: Option<ScreenText>,
     after: Vec<Label>,
     focus: bool,
     enabled: bool,
@@ -88,10 +99,19 @@ impl<'a> FindField<'a> {
         FindField {
             query,
             name,
+            shortcut: None,
             after: Vec::new(),
             focus: false,
             enabled: true,
         }
+    }
+
+    /// Shows `shortcut`, the command's key in the platform's notation, at the field's end while
+    /// it is empty (「⌘F」).
+    #[must_use]
+    pub fn shortcut(mut self, shortcut: ScreenText) -> Self {
+        self.shortcut = Some(shortcut);
+        self
     }
 
     /// Shows `label` after the field, as the result count is.
@@ -171,8 +191,11 @@ struct Widths {
     separator: f32,
     /// The find field's labels after it, with their gaps.
     after: f32,
+    /// The find field's full width: [`FIND_WIDTH`], or wider when its hint and its key need
+    /// more, since a widget never cuts the app's words.
+    find_full: f32,
     /// The narrowest the find field is drawn before it becomes an icon: [`FIND_NARROW`] when its
-    /// hint fits there, else its full width.
+    /// hint and its key fit there, else its full width.
     find_narrow: f32,
 }
 
@@ -194,11 +217,13 @@ impl<'a, A: Clone> Toolbar<'a, A> {
     fn widths(&self, ui: &Ui) -> Widths {
         let icon = ToolbarButton::icon_width();
         let mut after = 0.0;
+        let mut find_full = FIND_WIDTH;
         let mut find_narrow = FIND_WIDTH;
         let full = self
             .items
             .iter()
             .map(|item| match item {
+                ToolbarItem::Button(c) if c.icon_only => icon,
                 ToolbarItem::Button(c) => {
                     ToolbarButton::new(self.look, c.icon, c.text.clone()).width(ui)
                 }
@@ -210,12 +235,24 @@ impl<'a, A: Clone> Toolbar<'a, A> {
                         .map(|l| BUTTON_GAP + l.measure(ui))
                         .sum::<f32>();
                     let hint = Label::new(f.name.clone()).measure(ui);
-                    let needs =
-                        FIELD_PADDING * 2.0 + f32::from(IconSize::S14.points()) + FIELD_GAP + hint;
-                    if needs <= FIND_NARROW {
-                        find_narrow = FIND_NARROW;
-                    }
-                    FIND_WIDTH
+                    let key = f
+                        .shortcut
+                        .as_ref()
+                        .map_or(0.0, |k| FIELD_GAP + shortcut_galley(ui, k).size().x);
+                    // The text edit keeps room for its cursor after the text.
+                    let cursor = ui.visuals().text_cursor.stroke.width;
+                    let needs = FIELD_PADDING * 2.0
+                        + f32::from(IconSize::S14.points())
+                        + FIELD_GAP
+                        + hint
+                        + cursor
+                        + key;
+                    find_full = needs.max(FIND_WIDTH);
+                    find_narrow = match needs <= FIND_NARROW {
+                        true => FIND_NARROW,
+                        false => find_full,
+                    };
+                    find_full
                 }
             })
             .collect();
@@ -224,6 +261,7 @@ impl<'a, A: Clone> Toolbar<'a, A> {
             icon,
             separator: separator_width(),
             after,
+            find_full,
             find_narrow,
         }
     }
@@ -279,7 +317,7 @@ impl<'a, A: Clone> Toolbar<'a, A> {
         let n = self.items.len();
         let mut plan = Plan {
             shown: vec![Shown::Full; n],
-            find_width: FIND_WIDTH,
+            find_width: w.find_full,
         };
         if self.width_of(&plan, w) <= available {
             return plan;
@@ -366,7 +404,7 @@ impl<'a, A: Clone> Toolbar<'a, A> {
                 }
                 ToolbarItem::Button(c) => {
                     let button = match shown {
-                        Shown::Full => ToolbarButton::new(look, c.icon, c.text),
+                        Shown::Full if !c.icon_only => ToolbarButton::new(look, c.icon, c.text),
                         _ => ToolbarButton::icon_only(look, c.icon, c.text),
                     }
                     .on(c.on)
@@ -379,16 +417,19 @@ impl<'a, A: Clone> Toolbar<'a, A> {
                     let FindField {
                         query,
                         name,
+                        shortcut,
                         after,
                         focus,
                         enabled,
                     } = f;
-                    let field = ui.add(
-                        TextField::new(look, query, name.clone(), plan.find_width)
-                            .icon(Icon::Search)
-                            .hint(name)
-                            .enabled(enabled),
-                    );
+                    let mut field = TextField::new(look, query, name.clone(), plan.find_width)
+                        .icon(Icon::Search)
+                        .hint(name)
+                        .enabled(enabled);
+                    if let Some(shortcut) = shortcut {
+                        field = field.shortcut(shortcut);
+                    }
+                    let field = ui.add(field);
                     if focus {
                         field.request_focus();
                     }
@@ -460,6 +501,7 @@ fn find_popup(
     let FindField {
         query,
         name,
+        shortcut,
         after,
         focus,
         enabled: _,
@@ -471,11 +513,13 @@ fn find_popup(
         .frame(menu_frame(MenuKind::Light))
         .show(|ui| {
             ui.horizontal(|ui| {
-                let field = ui.add(
-                    TextField::new(look, query, name.clone(), FIND_WIDTH)
-                        .icon(Icon::Search)
-                        .hint(name),
-                );
+                let mut field = TextField::new(look, query, name.clone(), FIND_WIDTH)
+                    .icon(Icon::Search)
+                    .hint(name);
+                if let Some(shortcut) = shortcut {
+                    field = field.shortcut(shortcut);
+                }
+                let field = ui.add(field);
                 if focus {
                     field.request_focus();
                 }
