@@ -15,7 +15,16 @@ import { cpus, loadavg, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { DEFAULT_CHROME, MENU_ROWS, OPEN_BUTTON, RENDER_ARGS, serve } from "./serve.mjs";
+import {
+  DEFAULT_CHROME,
+  MENU_PROBE,
+  MENU_ROWS,
+  menuOpen,
+  OPEN_BUTTON,
+  RENDER_ARGS,
+  serve,
+  SETTLED,
+} from "./page.mjs";
 
 const args = Object.fromEntries(
   process.argv.slice(2).reduce((pairs, arg, i, all) => {
@@ -150,20 +159,26 @@ async function run(cdp, origin) {
   await loaded;
   // The page draws its canvas once the module started; the open button is in its top panel,
   // and its menu's folder row opens the folder picker. The first frame the app draws holds the
-  // button; clicks before it reach nothing, so the harness clicks until the picker opens.
+  // button; clicks before it reach nothing, so the harness clicks until the picker opens: the
+  // button while the menu is closed, the row once it is open.
   const click = async ({ x, y }) => {
     for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
       await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
     }
   };
+  const settled = () => send("Runtime.evaluate", { expression: SETTLED, awaitPromise: true });
   let backendNodeId;
   for (let attempt = 0; backendNodeId === undefined; attempt++) {
-    // Settled at once, so a timeout passing while the click is sent is not left unhandled.
-    const chooser = cdp.once("Page.fileChooserOpened", sessionId, 1_000).catch(() => undefined);
-    await click(OPEN_BUTTON);
-    await sleep(150);
-    await click(MENU_ROWS.folder);
-    backendNodeId = (await chooser)?.backendNodeId;
+    const { data } = await send("Page.captureScreenshot", { clip: { ...MENU_PROBE, scale: 1 } });
+    if (!menuOpen(Buffer.from(data, "base64"))) {
+      await click(OPEN_BUTTON);
+      await settled();
+    } else {
+      // Settled at once, so a timeout passing while the click is sent is not left unhandled.
+      const chooser = cdp.once("Page.fileChooserOpened", sessionId, 1_000).catch(() => undefined);
+      await click(MENU_ROWS.folder);
+      backendNodeId = (await chooser)?.backendNodeId;
+    }
     if (backendNodeId === undefined && attempt >= 120) {
       if (args.shot) {
         const { data } = await send("Page.captureScreenshot");

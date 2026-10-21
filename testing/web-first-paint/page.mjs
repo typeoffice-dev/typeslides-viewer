@@ -1,10 +1,12 @@
-// The web viewer's page served on a free local port: the page folder (index.html and the
-// wasm-bindgen output) at the root and the app font set under fonts/, uncached. Shared by the
-// timing harness here and the open check in ../web-open.
+// What the timing harness here and the open check in ../web-open share about the web viewer's
+// page: serving it on a free local port (the page folder with index.html and the wasm-bindgen
+// output at the root, the app font set under fonts/, uncached), the Chrome it is drawn in, and
+// where its open button and the rows of the menu it opens stand.
 
 import { createReadStream, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, normalize, resolve } from "node:path";
+import { inflateSync } from "node:zlib";
 
 const types = {
   ".html": "text/html",
@@ -55,3 +57,70 @@ export const DEFAULT_CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Go
  * opens: 「폴더 열기…」 and 「파일 열기…」. */
 export const OPEN_BUTTON = { x: 50, y: 14 };
 export const MENU_ROWS = { folder: { x: 70, y: 53 }, file: { x: 70, y: 83 } };
+
+/** A page expression that settles once the page has drawn a few more frames and a tenth of a
+ * second has passed, so a click sent before it has been handled by the app. */
+export const SETTLED =
+  "new Promise((done) => { let left = 4; const step = () => (--left ? requestAnimationFrame(step) : setTimeout(() => done(true), 100)); requestAnimationFrame(step); })";
+
+/** A point the open menu covers that the viewer's toolbar shows grey when the menu is closed:
+ * the right end of the menu's first row. The menu's rows lie over the toolbar, whose 「열기」
+ * opens the menu again, so a harness clicks the open button only while the menu is closed and a
+ * row only while it is open. */
+export const MENU_PROBE = { x: 170, y: 45, width: 1, height: 1 };
+
+/** Whether a screenshot of [`MENU_PROBE`] shows the open menu: its white, not the toolbar. */
+export function menuOpen(png) {
+  const [r, g, b] = decodePng(png).pixels;
+  return Math.min(r, g, b) >= 245;
+}
+
+/** The width, height and RGBA bytes of an 8-bit, non-interlaced PNG (Chrome's screenshots). */
+export function decodePng(png) {
+  let at = 8;
+  let width, height, channels;
+  const data = [];
+  while (at < png.length) {
+    const length = png.readUInt32BE(at);
+    const type = png.toString("latin1", at + 4, at + 8);
+    const body = png.subarray(at + 8, at + 8 + length);
+    if (type === "IHDR") {
+      width = body.readUInt32BE(0);
+      height = body.readUInt32BE(4);
+      const [depth, colour, , , interlace] = body.subarray(8, 13);
+      if (depth !== 8 || interlace !== 0) throw new Error("an unexpected PNG form");
+      channels = { 2: 3, 6: 4 }[colour];
+      if (!channels) throw new Error(`PNG colour type ${colour}`);
+    } else if (type === "IDAT") {
+      data.push(body);
+    }
+    at += 12 + length;
+  }
+  const raw = inflateSync(Buffer.concat(data));
+  const stride = width * channels;
+  const out = Buffer.alloc(width * height * 4);
+  let previous = Buffer.alloc(stride);
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)];
+    const line = Buffer.from(raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1)));
+    for (let i = 0; i < stride; i++) {
+      const left = i >= channels ? line[i - channels] : 0;
+      const up = previous[i];
+      const corner = i >= channels ? previous[i - channels] : 0;
+      const paeth = () => {
+        const p = left + up - corner;
+        const [a, b, c] = [Math.abs(p - left), Math.abs(p - up), Math.abs(p - corner)];
+        return a <= b && a <= c ? left : b <= c ? up : corner;
+      };
+      const add = [0, left, up, (left + up) >> 1, paeth()][filter];
+      line[i] = (line[i] + add) & 0xff;
+    }
+    for (let x = 0; x < width; x++) {
+      for (let c = 0; c < 4; c++) {
+        out[(y * width + x) * 4 + c] = c < channels ? line[x * channels + c] : 255;
+      }
+    }
+    previous = line;
+  }
+  return { width, height, pixels: out };
+}

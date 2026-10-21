@@ -4,7 +4,9 @@
 // - picked: the page bar's open button opens the pickers' menu, its file row opens the file
 //   picker (the input marked `data-open="file"`, taking PPTX files), and the file chosen there is
 //   read, imported and its first slide drawn;
-// - dropped: the same file dropped on the page opens the same way.
+// - dropped: the same file dropped on the page opens the same way;
+// - folder (with `--folder`): the menu's folder row opens the folder picker, and the
+//   presentation folder chosen there is read and its first slide drawn.
 //
 // A presentation counts as drawn when the page marked `slideglance-deck-drawn` and the slide area
 // differs from the empty page in at least a fifth of its pixels. Each way prints whether it
@@ -12,21 +14,25 @@
 // moment it failed when `--shot` names a file.
 //
 //   npm ci && node open.mjs --dist <page folder> --fonts <font folder> --pptx <file>
-//                           [--chrome <binary>] [--shot <png>] [--timeout <seconds>]
+//                           [--folder <presentation folder>] [--chrome <binary>]
+//                           [--shot <png>] [--timeout <seconds>]
 
 import { writeFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
-import { inflateSync } from "node:zlib";
 
 import { chromium } from "playwright-core";
 
 import {
   DEFAULT_CHROME,
+  decodePng,
+  MENU_PROBE,
   MENU_ROWS,
+  menuOpen,
   OPEN_BUTTON,
   RENDER_ARGS,
   serve,
-} from "../web-first-paint/serve.mjs";
+  SETTLED,
+} from "../web-first-paint/page.mjs";
 
 const args = Object.fromEntries(
   process.argv.slice(2).reduce((pairs, arg, i, all) => {
@@ -42,56 +48,6 @@ const pptx = resolve(args.pptx);
 
 /** The slide area of the 1280 x 800 page: right of the slide list, between the bars. */
 const SLIDE_AREA = { x: 300, y: 120, width: 940, height: 600 };
-
-/** The width, height and RGBA bytes of an 8-bit, non-interlaced PNG (Chrome's screenshots). */
-function decodePng(png) {
-  let at = 8;
-  let width, height, channels;
-  const data = [];
-  while (at < png.length) {
-    const length = png.readUInt32BE(at);
-    const type = png.toString("latin1", at + 4, at + 8);
-    const body = png.subarray(at + 8, at + 8 + length);
-    if (type === "IHDR") {
-      width = body.readUInt32BE(0);
-      height = body.readUInt32BE(4);
-      const [depth, colour, , , interlace] = body.subarray(8, 13);
-      if (depth !== 8 || interlace !== 0) throw new Error("an unexpected PNG form");
-      channels = { 2: 3, 6: 4 }[colour];
-      if (!channels) throw new Error(`PNG colour type ${colour}`);
-    } else if (type === "IDAT") {
-      data.push(body);
-    }
-    at += 12 + length;
-  }
-  const raw = inflateSync(Buffer.concat(data));
-  const stride = width * channels;
-  const out = Buffer.alloc(width * height * 4);
-  let previous = Buffer.alloc(stride);
-  for (let y = 0; y < height; y++) {
-    const filter = raw[y * (stride + 1)];
-    const line = Buffer.from(raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1)));
-    for (let i = 0; i < stride; i++) {
-      const left = i >= channels ? line[i - channels] : 0;
-      const up = previous[i];
-      const corner = i >= channels ? previous[i - channels] : 0;
-      const paeth = () => {
-        const p = left + up - corner;
-        const [a, b, c] = [Math.abs(p - left), Math.abs(p - up), Math.abs(p - corner)];
-        return a <= b && a <= c ? left : b <= c ? up : corner;
-      };
-      const add = [0, left, up, (left + up) >> 1, paeth()][filter];
-      line[i] = (line[i] + add) & 0xff;
-    }
-    for (let x = 0; x < width; x++) {
-      for (let c = 0; c < 4; c++) {
-        out[(y * width + x) * 4 + c] = c < channels ? line[x * channels + c] : 255;
-      }
-    }
-    previous = line;
-  }
-  return { width, height, pixels: out };
-}
 
 /** The share of pixels of the slide area that differ between two screenshots of it. */
 function changed(before, after) {
@@ -154,23 +110,27 @@ async function open(browser, origin, errors, missing) {
   return page;
 }
 
-/** Picks `file` through the open button's menu and its file row. The first frame the app draws
- * holds the button; clicks before it reach nothing, so the check clicks until a picker opens. */
-async function pick(page, file) {
+/** Picks `path` through the open button's menu and its `kind` row (`file`, `folder`). The first
+ * frame the app draws holds the button; clicks before it reach nothing, so the check clicks
+ * until the picker opens: the button while the menu is closed, the row once it is open. */
+async function pick(page, kind, path) {
   for (let attempt = 0; attempt < 120; attempt++) {
+    if (!menuOpen(await page.screenshot({ clip: MENU_PROBE }))) {
+      await page.mouse.click(OPEN_BUTTON.x, OPEN_BUTTON.y);
+      await page.evaluate(SETTLED);
+      continue;
+    }
     const chooser = page.waitForEvent("filechooser", { timeout: 1_000 }).catch(() => undefined);
-    await page.mouse.click(OPEN_BUTTON.x, OPEN_BUTTON.y);
-    await page.waitForTimeout(150);
-    await page.mouse.click(MENU_ROWS.file.x, MENU_ROWS.file.y);
+    await page.mouse.click(MENU_ROWS[kind].x, MENU_ROWS[kind].y);
     const opened = await chooser;
     if (!opened) continue;
-    const kind = await opened.element().evaluate((input) => input.dataset.open);
-    if (kind !== "file") await fail(page, `the menu's file row opened the ${kind} picker`);
-    if (opened.isMultiple()) await fail(page, "the file picker takes several files");
-    await opened.setFiles(file);
+    const picker = await opened.element().evaluate((input) => input.dataset.open);
+    if (picker !== kind) await fail(page, `the menu's ${kind} row opened the ${picker} picker`);
+    if (kind === "file" && opened.isMultiple()) await fail(page, "the file picker takes several files");
+    await opened.setFiles(path);
     return;
   }
-  await fail(page, "the open button's menu never opened the file picker");
+  await fail(page, `the open button's menu never opened the ${kind} picker`);
 }
 
 /** Drops `file` on the page's canvas as a browser drop of one file does. */
@@ -211,7 +171,8 @@ async function check(browser, origin, way, act) {
   if (errors.length) await fail(page, `${way}: ${errors.join("; ")}`);
   if (args.shot) writeFileSync(args.shot.replace(/\.png$/, `-${way}.png`), await page.screenshot());
   await page.close();
-  return { way, file: basename(pptx), changed: Math.round(share * 100) / 100, missing };
+  const file = basename(way === "folder" ? args.folder : pptx);
+  return { way, file, changed: Math.round(share * 100) / 100, missing };
 }
 
 const server = await serve(args.dist, args.fonts);
@@ -224,9 +185,10 @@ try {
   });
   const results = [];
   const ways = [
-    ["picked", (page) => pick(page, pptx)],
+    ["picked", (page) => pick(page, "file", pptx)],
     ["dropped", (page) => drop(page, pptx)],
   ];
+  if (args.folder) ways.push(["folder", (page) => pick(page, "folder", resolve(args.folder))]);
   // Each way is checked on its own page, so one that fails leaves the other's answer.
   for (const [way, act] of ways) {
     try {
