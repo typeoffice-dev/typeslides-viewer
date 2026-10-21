@@ -27,6 +27,7 @@ use slideglance_viewer::commands::{
     COMMANDS, Chord, Command, Input, MENU_BAR, MenuRow, Need, Notation, PRESENTER_TOP, STATUS_BAR,
     Slot, TOOLBAR, chord_text, commands, sheet, sheet_for, shortcut_text,
 };
+use slideglance_viewer::settings::Section;
 use slideglance_viewer::{Page, View, Viewer, resources};
 
 fn deck_folder() -> PathBuf {
@@ -194,6 +195,10 @@ fn ran(v: &mut Viewer, command: Command, before: &Seen, out: &FullOutput, ctx: &
             assert_eq!(after.hit, before.hit.map(|i| (i + hits - 1) % hits));
         }
         Command::Shortcuts => assert_eq!(after.page, Some(Page::Shortcuts)),
+        Command::Settings => {
+            assert_eq!(after.page, Some(Page::Settings(Section::General)));
+        }
+        Command::About => assert_eq!(after.page, Some(Page::Settings(Section::About))),
         Command::CloseWindow => assert!(viewport(out).contains(&ViewportCommand::Close)),
         Command::Normal => assert_eq!(after.view, View::Normal),
         Command::Sorter => assert_eq!(after.view, View::Sorter),

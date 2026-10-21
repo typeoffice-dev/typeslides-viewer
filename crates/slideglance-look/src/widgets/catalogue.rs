@@ -110,7 +110,22 @@ pub const CATALOGUE: &[CatalogueEntry] = &[
     CatalogueEntry {
         widget: "SettingRow",
         parts: &[],
-        mockup: "vwSetRow (parts/70-viewer.js, .vw-sr)",
+        mockup: "vwSetRow (parts/70-viewer.js, .vw-sr) and, as `checkbox`, vwSetCheck (.vw-sr.vw-chk)",
+    },
+    CatalogueEntry {
+        widget: "SideMenu",
+        parts: &["SideMenuEntry", "SideMenuAnswer"],
+        mockup: "vwSettings's .bs-menu (template.html .bs-menu, .bs-menu span, span.on, hr)",
+    },
+    CatalogueEntry {
+        widget: "Dropdown",
+        parts: &[],
+        mockup: "inp with dd (template.html .inp.dd) opening the .vw-ddm list",
+    },
+    CatalogueEntry {
+        widget: "Logo",
+        parts: &["LogoError", "rasterize_logo"],
+        mockup: "vwAbout's .vw-logo (ASSETS[\"slideglance-icon\"])",
     },
     CatalogueEntry {
         widget: "StartPage",

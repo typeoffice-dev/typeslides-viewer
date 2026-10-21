@@ -7,7 +7,8 @@ use egui::{
 };
 use slideglance_l10n::ScreenText;
 
-use super::{describe, name};
+use super::{Checkbox, describe, name};
+use crate::Look;
 use crate::tokens::settings::*;
 use crate::tokens::{INK, INK_2, LINE_SOFT, LINE_WIDTH, PROSE_WIDTH, text};
 
@@ -37,6 +38,26 @@ impl SettingRow {
     pub fn description(mut self, description: ScreenText) -> Self {
         self.description = Some(description);
         self
+    }
+
+    /// Draws the row as one that toggles `checked`: a line above, then the checkbox with the
+    /// name as its label and the description under it (mockup `.vw-sr.vw-chk`).
+    pub fn checkbox(self, ui: &mut Ui, look: &Look, checked: &mut bool) -> Response {
+        let width = ui.available_width();
+        let top = ui.cursor().min;
+        ui.painter().hline(
+            top.x..=top.x + width,
+            top.y + 0.5,
+            Stroke::new(LINE_WIDTH, LINE_SOFT),
+        );
+        ui.add_space(PADDING);
+        let mut checkbox = Checkbox::new(look, checked, self.name);
+        if let Some(description) = self.description {
+            checkbox = checkbox.description(description);
+        }
+        let response = ui.add(checkbox);
+        ui.add_space(PADDING);
+        response
     }
 
     /// Draws the row as wide as `ui`, its value drawn by `value`.

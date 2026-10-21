@@ -294,12 +294,13 @@ fn key(name: &str) -> String {
 }
 
 impl Viewer {
-    /// Keeps the app data in `data` and reads the documents the viewer holds from it (on the
-    /// desktop, the recent list).
+    /// Keeps the app data in `data` and reads the documents the viewer holds from it: the
+    /// settings and the display language and, on the desktop, the recent list.
     pub fn set_app_data(&mut self, data: AppData) {
         self.app_data = Some(data);
         #[cfg(not(target_arch = "wasm32"))]
         self.recent_loaded();
+        self.settings_loaded();
     }
 
     /// The app data, when the app gave one.

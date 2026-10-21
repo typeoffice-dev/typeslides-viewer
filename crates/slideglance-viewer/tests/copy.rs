@@ -30,12 +30,16 @@ const VALUE: &str = "SampleValue";
 const SLIDES: &str = "4, 9";
 const VERSION: &str = "1.0.0";
 const COMMIT: &str = "a1b2c3d";
+/// The names of the libraries that use another one, as the license list writes them.
+const NAMES: &str = "SampleLibrary, OtherLibrary";
 /// A command's keys as the shortcuts page and a tooltip write them: the table's key names in
 /// the UI language, joined.
 const KEYS: &str = "⇧⌘E · Esc";
 
 /// The values of the variables that carry what a user wrote or a version: content, not copy.
-const CONTENT: [&str; 8] = [NAME, FILE, FOLDER, FONT, VALUE, SLIDES, VERSION, COMMIT];
+const CONTENT: [&str; 9] = [
+    NAME, FILE, FOLDER, FONT, VALUE, SLIDES, VERSION, COMMIT, NAMES,
+];
 
 fn fill(variable: &str) -> Option<Fill> {
     Some(match variable {
@@ -50,6 +54,7 @@ fn fill(variable: &str) -> Option<Fill> {
         "slides" | "pages" | "text_pages" | "svg_pages" => Fill::Text(SLIDES),
         "version" => Fill::Text(VERSION),
         "commit" => Fill::Text(COMMIT),
+        "names" => Fill::Text(NAMES),
         "set" => Fill::Text("sans-jp"),
         "keys" => Fill::Text(KEYS),
         "reason" => Fill::Reason,

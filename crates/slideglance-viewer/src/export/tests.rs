@@ -687,3 +687,83 @@ fn the_export_bar_is_an_arm_of_the_window_bar_below_a_refusal_and_closed_through
     assert_eq!(v.bar(), None);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// The export dialog starts where the settings say: the folder of the last PDF, the documents
+/// folder or beside the presentation's folder, with the hidden slides included when they say.
+#[test]
+fn the_export_dialog_starts_as_the_settings_say() {
+    use crate::settings::PdfFolder;
+
+    let dir = scratch("export-settings");
+    let root = deck_named(&dir, "분기 보고");
+    let beside = std::fs::canonicalize(&dir).unwrap();
+    let last = PathBuf::from("/tmp/마지막");
+    let mut v = Viewer::default();
+    v.set_app_fonts(Some(common::app_fonts()));
+    v.set_export_host(host());
+    v.open_path(&root);
+    v.export.last_folder = Some(last.clone());
+    let started = |v: &mut Viewer| {
+        v.begin_pdf_export();
+        let form = dialog_form(v);
+        v.hosts.dialogs.close();
+        form
+    };
+    // The first values: the last folder, no hidden slides.
+    let form = started(&mut v);
+    assert_eq!(form.folder, Some(last.clone()));
+    assert!(!form.hidden);
+
+    v.change_settings(|s| s.pdf_folder = PdfFolder::Beside);
+    assert_eq!(started(&mut v).folder, Some(beside));
+    v.change_settings(|s| s.pdf_folder = PdfFolder::Documents);
+    match dirs::document_dir() {
+        Some(documents) => assert_eq!(started(&mut v).folder, Some(documents)),
+        None => assert_eq!(started(&mut v).folder, Some(last.clone())),
+    }
+    v.change_settings(|s| s.pdf_folder = PdfFolder::Last);
+    assert_eq!(started(&mut v).folder, Some(last));
+
+    v.change_settings(|s| s.pdf_hidden = true);
+    assert!(started(&mut v).hidden, "the checkbox starts as the setting");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A saved PDF is opened in the system's PDF app when 「내보낸 뒤 파일 열기」 is on, and only then.
+#[test]
+fn a_saved_pdf_is_opened_after_the_export_only_when_the_settings_ask() {
+    for (open, expected) in [(false, 0), (true, 1)] {
+        let host = host();
+        let mut v = viewer();
+        v.set_export_host(host.clone());
+        v.change_settings(|s| s.pdf_open = open);
+        let (answers, _cancel) = running(&mut v, 2, 2);
+        answers.send(Ok(Vec::new())).unwrap();
+        let mut w = window(v);
+        w.run();
+        assert!(matches!(
+            w.state().pdf_export_stage(),
+            ExportStage::Saved { .. }
+        ));
+        assert_eq!(
+            *host.opened.lock().unwrap(),
+            vec![PathBuf::from("/tmp/문서/분기 보고.pdf"); expected],
+            "open after exporting: {open}"
+        );
+    }
+}
+
+/// The one-step export the web page uses (no dialog) starts from the setting that the hidden
+/// slides are included, as the dialog's checkbox does.
+#[test]
+fn the_one_step_export_includes_the_hidden_slides_when_the_settings_say() {
+    let mut v = viewer();
+    let shown = v.export_pdf(false).unwrap().pdf;
+    let all = v.export_pdf(true).unwrap().pdf;
+    assert_ne!(shown, all, "the test deck hides one slide");
+    v.request_pdf();
+    assert_eq!(v.take_pdf().unwrap().unwrap().pdf, shown);
+    v.change_settings(|s| s.pdf_hidden = true);
+    v.request_pdf();
+    assert_eq!(v.take_pdf().unwrap().unwrap().pdf, all);
+}

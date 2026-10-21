@@ -24,11 +24,12 @@ use slideglance_look::widgets::page::info_page_with_side;
 use slideglance_look::widgets::{
     Bar, Button, CATALOGUE, Checkbox, Dialog, DialogButton, DialogHost, DialogKind, DialogSpec,
     Edge, FindField, Label, ListSection, MenuItem, MenuKind, MessageBar, MessageHost, MessageKind,
-    Notice, RecentEntry, RecentKind, RecentList, SectionName, SectionedList, SettingRow, StartPage,
-    StatusSegment, StatusState, Surface, TextField, TitleBar, Tone, Toolbar, ToolbarButton,
-    ToolbarCommand, ToolbarItem, WindowLayout, ZoomNames, ZoomSlider, button_row, menu_frame,
-    menu_separator, rule, scrolled,
+    Notice, RecentEntry, RecentKind, RecentList, SectionName, SectionedList, SettingRow, SideMenu,
+    SideMenuAnswer, SideMenuEntry, StartPage, StatusSegment, StatusState, Surface, TextField,
+    TitleBar, Tone, Toolbar, ToolbarButton, ToolbarCommand, ToolbarItem, WindowLayout, ZoomNames,
+    ZoomSlider, button_row, menu_frame, menu_separator, rule, scrolled,
 };
+use slideglance_look::widgets::{Dropdown, Logo, rasterize_logo};
 use slideglance_look::{Icon, Look};
 
 use common::copy;
@@ -526,6 +527,159 @@ fn settings_rows_snapshot() {
     finish(&mut h, "settings_rows");
 }
 
+/// The SlideGlance logo, as the viewer embeds it.
+const LOGO: &str = include_str!("../../slideglance-viewer/assets/slideglance-icon.svg");
+
+#[test]
+fn side_menu_snapshot() {
+    let mut h = harness(720.0, 330.0, 1.0, |ui, s| {
+        let (look, l10n) = (&s.look, &s.l10n);
+        let mut layout = WindowLayout::new(ui, "side menu");
+        let entries = vec![
+            SideMenuEntry::Row(1, Icon::Settings, copy(l10n, "w-section-general")),
+            SideMenuEntry::Row(2, Icon::ArrowExport, copy(l10n, "w-section-pdf")),
+            SideMenuEntry::Separator,
+            SideMenuEntry::Row(3, Icon::Info, copy(l10n, "w-section-about")),
+        ];
+        let menu = SideMenu::new(look, copy(l10n, "w-back"), entries).chosen(1);
+        let _: Option<SideMenuAnswer<i32>> =
+            layout.pane(Edge::Left, 200.0, Surface::Menu, |ui| menu.show(ui));
+        layout.body(Surface::Panel, |_| {});
+    });
+    finish(&mut h, "side_menu");
+}
+
+/// The menu answers the row pressed and the back row.
+#[test]
+fn the_side_menu_answers_the_row_pressed_and_the_back_row() {
+    let answers = std::rc::Rc::new(Cell::new(None));
+    let seen = std::rc::Rc::clone(&answers);
+    let mut h = harness(320.0, 330.0, 1.0, move |ui, s| {
+        let (look, l10n) = (&s.look, &s.l10n);
+        let entries = vec![
+            SideMenuEntry::Row(1, Icon::Settings, copy(l10n, "w-section-general")),
+            SideMenuEntry::Row(2, Icon::ArrowExport, copy(l10n, "w-section-pdf")),
+        ];
+        let menu = SideMenu::new(look, copy(l10n, "w-back"), entries).chosen(1);
+        if let Some(answer) = menu.show(ui) {
+            seen.set(Some(answer));
+        }
+    });
+    h.get_by_label("PDF 내보내기").click();
+    h.run();
+    assert_eq!(answers.take(), Some(SideMenuAnswer::Chosen(2)));
+    h.get_by_label("돌아가기").click();
+    h.run();
+    assert_eq!(answers.take(), Some(SideMenuAnswer::Back));
+}
+
+#[test]
+fn dropdown_snapshot() {
+    let mut h = harness(420.0, 200.0, 1.0, |ui, s| {
+        let (look, l10n) = (&s.look, &s.l10n);
+        Frame::new().fill(PANEL).inner_margin(12).show(ui, |ui| {
+            ui.set_min_size(ui.available_size());
+            let options = vec![
+                (None, copy(l10n, "w-system-language")),
+                (Some(Language::Korean), l10n.language_name(Language::Korean)),
+                (
+                    Some(Language::English),
+                    l10n.language_name(Language::English),
+                ),
+            ];
+            let _ = Dropdown::new(look, copy(l10n, "w-language-row"), options, 0, 280.0).show(ui);
+        });
+    });
+    h.get_by_role(egui::Role::ComboBox).click();
+    h.run();
+    finish(&mut h, "dropdown");
+}
+
+/// A dropdown answers the value of the name pressed in its list and shows the one chosen.
+#[test]
+fn a_dropdown_answers_the_value_pressed() {
+    let answers = std::rc::Rc::new(Cell::new(None));
+    let seen = std::rc::Rc::clone(&answers);
+    let mut h = harness(420.0, 200.0, 1.0, move |ui, s| {
+        let (look, l10n) = (&s.look, &s.l10n);
+        let options = vec![
+            (None, copy(l10n, "w-system-language")),
+            (
+                Some(Language::English),
+                l10n.language_name(Language::English),
+            ),
+        ];
+        if let Some(picked) =
+            Dropdown::new(look, copy(l10n, "w-language-row"), options, 0, 280.0).show(ui)
+        {
+            seen.set(Some(picked));
+        }
+    });
+    h.get_by_role(egui::Role::ComboBox).click();
+    h.run();
+    h.get_by_label("English").click();
+    h.run();
+    assert_eq!(answers.take(), Some(Some(Language::English)));
+}
+
+#[test]
+fn settings_checkbox_rows_snapshot() {
+    let mut h = harness(900.0, 140.0, 1.0, |ui, s| {
+        let (look, l10n) = (&s.look, &s.l10n);
+        let [on, off, ..] = &mut s.checks;
+        Frame::new().fill(PANEL).inner_margin(12).show(ui, |ui| {
+            ui.set_min_size(ui.available_size());
+            ui.spacing_mut().item_spacing.y = 0.0;
+            SettingRow::new(copy(l10n, "w-pdf-hidden-setting"))
+                .description(copy(l10n, "w-pdf-hidden-description"))
+                .checkbox(ui, look, on);
+            SettingRow::new(copy(l10n, "w-notes-pane")).checkbox(ui, look, off);
+        });
+    });
+    finish(&mut h, "settings_checkbox_rows");
+}
+
+#[test]
+fn logo_snapshot() {
+    let mut h = harness(300.0, 150.0, 1.0, |ui, s| {
+        let l10n = &s.l10n;
+        Frame::new().fill(PANEL).inner_margin(12).show(ui, |ui| {
+            ui.set_min_size(ui.available_size());
+            ui.add(Logo::new(LOGO, copy(l10n, "w-logo-name"), 112.0));
+        });
+    });
+    finish(&mut h, "logo");
+}
+
+/// The logo draws its gradients: its pixels hold the warm colours of the three slabs and the
+/// pale tile behind them, and the same SVG gives the same pixels every time.
+#[test]
+fn the_logo_draws_its_gradients_the_same_every_time() {
+    let first = rasterize_logo(LOGO, 112).unwrap();
+    assert_eq!(first, rasterize_logo(LOGO, 112).unwrap());
+    let pixel = |x: usize, y: usize| {
+        let at = (y * 112 + x) * 4;
+        [first[at], first[at + 1], first[at + 2], first[at + 3]]
+    };
+    // The tile's corner is outside its rounded square; its middle is the pale gradient.
+    assert_eq!(pixel(0, 0)[3], 0);
+    let tile = pixel(6, 56);
+    assert!(tile[3] == 255 && tile[0] > 230 && tile[1] > 230);
+    // Some pixel of the slabs is orange or magenta: red high, blue well below it.
+    let warm = (0..112 * 112).any(|i| {
+        let [r, g, b, a] = pixel(i % 112, i / 112);
+        a == 255 && r > 200 && u16::from(b) + 60 < u16::from(r) && u16::from(g) + 40 < u16::from(r)
+    });
+    assert!(warm, "no warm pixel in the logo");
+}
+
+/// A logo that holds more than filled paths is refused, not drawn without the rest.
+#[test]
+fn a_logo_with_a_stroke_is_refused() {
+    let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0 L10 10" stroke="#000"/></svg>"##;
+    assert!(rasterize_logo(svg, 10).is_err());
+}
+
 #[test]
 fn start_page_snapshot() {
     let rows = [
@@ -811,6 +965,57 @@ fn pointer_states(ui: &mut Ui, s: &mut State) {
     });
 }
 
+/// The settings page's widgets a pointer changes: a menu row and a dropdown.
+fn settings_pointer_states(ui: &mut Ui, s: &mut State) {
+    let (look, l10n) = (&s.look, &s.l10n);
+    Frame::new().fill(PANEL).inner_margin(12).show(ui, |ui| {
+        ui.set_min_size(ui.available_size());
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 24.0;
+            ui.allocate_ui(vec2(200.0, 120.0), |ui| {
+                let entries = vec![
+                    SideMenuEntry::Row(1, Icon::Settings, copy(l10n, "w-section-general")),
+                    SideMenuEntry::Row(2, Icon::ArrowExport, copy(l10n, "w-section-pdf")),
+                ];
+                let _ = SideMenu::new(look, copy(l10n, "w-back"), entries)
+                    .chosen(1)
+                    .show(ui);
+            });
+            let options = vec![(0, copy(l10n, "w-system-language"))];
+            let _ = Dropdown::new(look, copy(l10n, "w-language-row"), options, 0, 280.0).show(ui);
+        });
+    });
+}
+
+/// The settings page's pointer targets: their snapshot names and how the widget is found.
+const SETTINGS_POINTER_TARGETS: [&str; 2] = ["side_menu_row", "dropdown"];
+
+#[test]
+fn settings_pointer_state_snapshots() {
+    let mut failures = Vec::new();
+    for name in SETTINGS_POINTER_TARGETS {
+        for pressed in [false, true] {
+            let mut h = harness(620.0, 140.0, 1.0, settings_pointer_states);
+            let at = match name {
+                "side_menu_row" => h.get_by_label("PDF 내보내기"),
+                _ => h.get_by_role(egui::Role::ComboBox),
+            }
+            .rect()
+            .center();
+            h.hover_at(at);
+            if pressed {
+                h.drag_at(at);
+            }
+            h.run();
+            let state = if pressed { "pressed" } else { "hover" };
+            if let Err(e) = h.try_snapshot(format!("state_{state}_{name}")) {
+                failures.push(e.to_string());
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
 /// The snapshot names of [`pointer_states`]: each widget by its label, under the pointer and
 /// pressed.
 const POINTER_TARGETS: [(&str, &str); 8] = [
@@ -875,6 +1080,10 @@ const GALLERY: &[(&str, &[&str])] = &[
     ("text_fields", &["TextField"]),
     ("checkboxes", &["Checkbox"]),
     ("settings_rows", &["SettingRow"]),
+    ("settings_checkbox_rows", &["SettingRow", "Checkbox"]),
+    ("side_menu", &["SideMenu", "WindowLayout"]),
+    ("dropdown", &["Dropdown", "MenuItem", "menu_frame"]),
+    ("logo", &["Logo"]),
     ("start_page", &["StartPage", "RecentList", "info_page"]),
     ("start_page_en", &["StartPage", "RecentList", "info_page"]),
     (
@@ -935,7 +1144,9 @@ fn every_catalogued_widget_is_in_the_gallery() {
     );
     let states = POINTER_TARGETS
         .iter()
-        .flat_map(|(name, _)| ["hover", "pressed"].map(|state| format!("state_{state}_{name}")));
+        .map(|(name, _)| *name)
+        .chain(SETTINGS_POINTER_TARGETS)
+        .flat_map(|name| ["hover", "pressed"].map(|state| format!("state_{state}_{name}")));
     for name in GALLERY.iter().map(|(n, _)| (*n).to_string()).chain(states) {
         assert!(
             snapshots.join(format!("{name}.png")).is_file(),
@@ -1059,6 +1270,13 @@ fn every_gallery_frame_fits_in_every_language() {
         ("text_fields_snapshot", text_fields_snapshot),
         ("checkboxes_snapshot", checkboxes_snapshot),
         ("settings_rows_snapshot", settings_rows_snapshot),
+        (
+            "settings_checkbox_rows_snapshot",
+            settings_checkbox_rows_snapshot,
+        ),
+        ("side_menu_snapshot", side_menu_snapshot),
+        ("dropdown_snapshot", dropdown_snapshot),
+        ("logo_snapshot", logo_snapshot),
         ("start_page_snapshot", start_page_snapshot),
         (
             "start_page_in_english_snapshot",

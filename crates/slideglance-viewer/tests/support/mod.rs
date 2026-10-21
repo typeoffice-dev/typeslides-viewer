@@ -79,6 +79,44 @@ pub fn viewer_in(dir: &Path) -> Viewer {
     v
 }
 
+/// `viewer` in a window of `size` drawn in `language`, its look applied with the app font set as
+/// the apps apply it, and run until it settles.
+pub fn framed(
+    mut viewer: Viewer,
+    language: slideglance_l10n::Language,
+    size: (f32, f32),
+) -> egui_kittest::Harness<'static, Framed> {
+    viewer.set_language(language);
+    let mut harness = egui_kittest::Harness::builder()
+        .with_size(egui::vec2(size.0, size.1))
+        .with_pixels_per_point(1.0)
+        .build_ui_state(
+            |ui, s: &mut Framed| {
+                if !s.ready {
+                    let language = s.viewer.language();
+                    s.viewer
+                        .look_mut()
+                        .set_fonts(ui.ctx(), &common::app_fonts(), language);
+                    s.viewer.look().apply(ui.ctx());
+                    s.ready = true;
+                }
+                s.viewer.show(ui);
+            },
+            Framed {
+                viewer,
+                ready: false,
+            },
+        );
+    harness.run();
+    harness
+}
+
+/// What [`framed`] draws: the viewer and whether its look was applied.
+pub struct Framed {
+    pub viewer: Viewer,
+    ready: bool,
+}
+
 /// The app data folder of the viewers [`viewer_in`] makes in `dir`.
 pub fn app_data(dir: &Path) -> AppData {
     AppData::new(dir.join("app-data"))

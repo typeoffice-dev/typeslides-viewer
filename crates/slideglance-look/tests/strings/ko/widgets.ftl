@@ -63,6 +63,14 @@ w-zoom = 확대/축소
 w-zoom-fit = 창에 맞춤
 w-zoom-percent = 66%
 w-long-status = 「분기 보고」 프레젠테이션을 다시 만드는 중입니다. 편집기에서 슬라이드 4 · 7 · 9를 고쳐 새로 그리고 있으며, 끝나면 이 표시가 사라집니다.
+
+w-back = 돌아가기
+w-section-general = 일반
+w-section-pdf = PDF 내보내기
+w-section-about = 정보
+w-pdf-hidden-setting = 숨긴 슬라이드 포함
+w-pdf-hidden-description = 내보내기 대화상자의 처음 값입니다. 대화상자에서 바꾼 값은 그 내보내기에만 쓰입니다.
+w-logo-name = SlideGlance 로고
 w-doc-name = 분기 보고
 w-doc-long = 2026년 3분기 경영 실적과 다음 분기 실행 계획 보고 자료
 w-read-only = · 읽기 전용

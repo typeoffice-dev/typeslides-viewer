@@ -2,12 +2,14 @@
 //! dark one of the presenter view and the show controls (viewer.md 「치수」 발표자 보기 · 메뉴).
 
 use egui::{
-    Color32, CornerRadius, FontFamily, Frame, Response, Role, Sense, Stroke, Ui, Widget, pos2, vec2,
+    Color32, CornerRadius, FontFamily, Frame, Response, Role, Sense, Stroke, Ui, Widget,
+    WidgetInfo, pos2, vec2,
 };
 use slideglance_l10n::ScreenText;
 
 use super::{line, name};
 use crate::Look;
+use crate::fonts::bold;
 use crate::icons::{Icon, IconSize};
 use crate::tokens::{
     INK, INK_3, LINE_SOFT, LINE_WIDTH, MENU_HOVER, PANEL, POPOVER_BORDER, dark_menu, menu, popover,
@@ -114,6 +116,7 @@ pub struct MenuItem<'a> {
     text: ScreenText,
     icon: Option<Icon>,
     shortcut: Option<ScreenText>,
+    checked: Option<bool>,
     enabled: bool,
 }
 
@@ -127,6 +130,7 @@ impl<'a> MenuItem<'a> {
             text,
             icon: None,
             shortcut: None,
+            checked: None,
             enabled: true,
         }
     }
@@ -146,6 +150,14 @@ impl<'a> MenuItem<'a> {
         self
     }
 
+    /// Makes the row one of a choice: the chosen row (`true`) shows a check mark before its name
+    /// in bold, the others keep the space blank so the names line up (mockup `.vw-ddm div.on`).
+    #[must_use]
+    pub fn checked(mut self, checked: bool) -> Self {
+        self.checked = Some(checked);
+        self
+    }
+
     /// Whether the row can be pressed; a disabled row draws faint.
     #[must_use]
     pub fn enabled(mut self, enabled: bool) -> Self {
@@ -158,7 +170,11 @@ impl Widget for MenuItem<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let m = self.kind.metrics();
         let ink = if self.enabled { m.ink } else { m.faint };
-        let galley = line(ui, &self.text, m.text, FontFamily::Proportional, ink);
+        let family = match self.checked {
+            Some(true) => bold(),
+            _ => FontFamily::Proportional,
+        };
+        let galley = line(ui, &self.text, m.text, family, ink);
         let shortcut = self
             .shortcut
             .as_ref()
@@ -169,6 +185,7 @@ impl Widget for MenuItem<'_> {
         };
         let icon_width = self
             .icon
+            .or(self.checked.map(|_| Icon::Checkmark))
             .map_or(0.0, |_| f32::from(icon.points()) + menu::ICON_GAP);
         let shortcut_width = shortcut
             .as_ref()
@@ -192,7 +209,10 @@ impl Widget for MenuItem<'_> {
                 ui.painter().rect_filled(rect, 0.0, m.hover);
             }
             let mut x = rect.left() + m.padding.0;
-            if let Some(i) = self.icon {
+            if let Some(i) = self
+                .icon
+                .or(self.checked.filter(|c| *c).map(|_| Icon::Checkmark))
+            {
                 let side = f32::from(icon.points());
                 self.look.paint_icon(
                     ui,
@@ -217,7 +237,15 @@ impl Widget for MenuItem<'_> {
                 ui.painter().galley(at, g, m.faint);
             }
         }
-        name(&response, Role::Button, self.enabled, &self.text);
+        match self.checked {
+            Some(checked) => {
+                let label = self.text.as_str().to_owned();
+                response.widget_info(move || {
+                    WidgetInfo::selected(Role::MenuItemRadio, self.enabled, checked, label.clone())
+                });
+            }
+            None => name(&response, Role::Button, self.enabled, &self.text),
+        }
         response
     }
 }
