@@ -12,6 +12,7 @@ use egui::{
 use super::command_bar::{Toolbar, ToolbarResponse};
 use super::status::status_bar_frame;
 use super::toolbar::toolbar_frame;
+use crate::tokens::backstage::MENU_FILL;
 use crate::tokens::dialog::BUTTON_GAP as BUTTON_ROW_GAP;
 use crate::tokens::status::{SEGMENT_GAP, STATUS_BAR_HEIGHT};
 use crate::tokens::toolbar::{BUTTON_GAP, TOOLBAR_HEIGHT};
@@ -28,6 +29,8 @@ pub enum Surface {
     Panel,
     /// Panes and the variant bar.
     Pane,
+    /// The backstage menu left of the settings page.
+    Menu,
     /// The status bar.
     Status,
     /// The slide show, and what the reading view leaves around its slide.
@@ -45,6 +48,7 @@ impl Surface {
             Surface::Workspace => WORKSPACE,
             Surface::Panel => PANEL,
             Surface::Pane => PANE,
+            Surface::Menu => MENU_FILL,
             Surface::Status => STATUS,
             Surface::Show => show::BLACK,
             Surface::Presenter => show::PRESENTER,

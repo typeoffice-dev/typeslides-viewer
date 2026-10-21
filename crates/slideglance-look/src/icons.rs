@@ -206,7 +206,7 @@ fn fill_group(group: &usvg::Group, fit: Affine, ctx: &mut RenderContext) -> Opti
     Some(())
 }
 
-fn affine(t: usvg::Transform) -> Affine {
+pub(crate) fn affine(t: usvg::Transform) -> Affine {
     Affine::new([
         f64::from(t.sx),
         f64::from(t.ky),
@@ -217,7 +217,7 @@ fn affine(t: usvg::Transform) -> Affine {
     ])
 }
 
-fn bez_path(path: &usvg::tiny_skia_path::Path) -> BezPath {
+pub(crate) fn bez_path(path: &usvg::tiny_skia_path::Path) -> BezPath {
     use usvg::tiny_skia_path::PathSegment;
     let point = |p: usvg::tiny_skia_path::Point| Point::new(f64::from(p.x), f64::from(p.y));
     let mut out = BezPath::new();
