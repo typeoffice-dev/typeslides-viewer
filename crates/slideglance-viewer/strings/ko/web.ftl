@@ -5,5 +5,5 @@ viewer-web-no-deck-title = 열린 프레젠테이션이 없습니다
 viewer-web-fonts-progress = 앱 글꼴을 받는 중 · { $number }/{ $count }
 viewer-web-fonts-failed-message = 앱 글꼴을 받지 못했습니다. { $reason }
 viewer-web-fonts-failed-title = 글꼴이 없어 프레젠테이션을 그릴 수 없습니다
-    .hint = 네트워크 연결을 확인한 뒤 다시 시도하세요.
+    .hint = 네트워크를 확인한 뒤 다시 시도합니다.
 viewer-web-retry = 다시 시도

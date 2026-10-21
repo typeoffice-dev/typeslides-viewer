@@ -39,8 +39,18 @@ fn viewer(language: Language) -> Viewer {
 fn harness(viewer: Viewer, size: (f32, f32)) -> Harness<'static, Viewer> {
     let mut harness = Harness::builder()
         .with_size(vec2(size.0, size.1))
-        .with_context_setup(|ctx| ctx.set_fonts(pseudo::ui_fonts()))
-        .build_ui_state(|ui, viewer: &mut Viewer| viewer.show(ui), viewer);
+        .build_ui_state(
+            |ui, viewer: &mut Viewer| {
+                // As the apps do: the UI fonts are made from the app font set for the UI
+                // language before the frame draws.
+                let language = viewer.language();
+                viewer
+                    .look_mut()
+                    .set_fonts(ui.ctx(), &common::app_fonts(), language);
+                viewer.show(ui);
+            },
+            viewer,
+        );
     harness.run();
     harness
 }
@@ -92,11 +102,10 @@ fn the_reading_view_the_show_and_the_presenter_view_fit() {
 fn the_status_line_fits_with_each_kind_of_message() {
     fits("a notice that names a file and a folder", |v| {
         v.notify(Message::new(
-            keys::VIEWER_PDF_SAVED_PARTLY,
+            keys::VIEWER_PDF_DONE,
             Args::new()
                 .text("file", "Quarterly results.pdf")
-                .text("folder", "Documents")
-                .number("kinds", 2.0),
+                .text("folder", "Documents"),
         ));
     });
     fits("a failure with its reason", |v| {

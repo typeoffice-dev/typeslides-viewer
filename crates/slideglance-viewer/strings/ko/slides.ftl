@@ -8,8 +8,8 @@ viewer-slides-empty-title = 이 프레젠테이션에는 슬라이드가 없습�
 viewer-slides-build-failed-title = 프레젠테이션을 만들지 못했습니다
     .hint = 원문을 고치면 프레젠테이션을 다시 만들어 슬라이드를 그립니다.
 viewer-slides-open-in-editor = 편집기에서 열기
-viewer-slides-rebuild-broken-message = { $number }번 슬라이드를 고치는 중이라 마지막으로 만든 슬라이드를 표시합니다.
-viewer-slides-failed-title = { $number }번 슬라이드를 그리지 못했습니다
+viewer-slides-rebuild-broken-message = 슬라이드 { $number }{ JOSA($number, "을") } 고치는 중이라 마지막으로 만든 슬라이드를 표시합니다.
+viewer-slides-failed-title = 슬라이드 { $number }{ JOSA($number, "을") } 그리지 못했습니다
 viewer-slides-location = 슬라이드 { $number } · { $name }
 viewer-slides-location-slide = 슬라이드 { $number }
 

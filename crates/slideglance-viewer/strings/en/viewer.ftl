@@ -43,19 +43,8 @@ viewer-fonts-no-face = The app fonts hold no usable font.
 viewer-usage = Give the presentation folder: slideglance-viewer <presentation folder>
 viewer-open-failed = The presentation cannot be opened.
 viewer-open-failed-folder = The “{ $name }” folder cannot be opened. { $reason }
-viewer-open-failed-file = The “{ $name }” file cannot be opened. { $reason }
+viewer-open-failed-file = This PPTX file cannot be opened. { $reason }
 viewer-open-folder = Open Presentation Folder…
 viewer-fetching-fonts = Downloading the app fonts
 viewer-fetching-faces = Downloading the fonts the presentation asks for ({ $count })
 viewer-fonts-unfetched = Some app fonts could not be downloaded.
-viewer-pdf-saved = “{ $file }” was saved in the “{ $folder }” folder.
-viewer-pdf-saved-partly = “{ $file }” was saved in the “{ $folder }” folder. Some pages leave out { $kinds ->
-        [one] one kind of content
-       *[other] { $kinds } kinds of content
-    }.
-viewer-pdf-no-folder = There is no presentation folder to save the PDF in.
-viewer-pdf-failed = The PDF could not be created.
-viewer-pdf-failed-reason = The PDF could not be created. { $reason }
-viewer-pdf-write-failed = “{ $file }” could not be saved. { $reason }
-viewer-pdf-downloaded = “{ $file }” was downloaded.
-viewer-pdf-download-failed = The PDF could not be downloaded.

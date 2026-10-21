@@ -668,20 +668,18 @@ fn a_chart_unit_name_is_drawn_again_in_the_language_switched_to() {
 fn a_status_message_follows_the_language() {
     let ctx = Context::default();
     let mut v = viewer();
-    v.notify(keys::VIEWER_PDF_NO_FOLDER);
+    v.notify(keys::VIEWER_PDF_DOWNLOAD_FAILED);
     let english = texts(&frame(&ctx, &mut v));
     assert!(
         english
             .iter()
-            .any(|t| t == "There is no presentation folder to save the PDF in."),
+            .any(|t| t == "The PDF could not be downloaded."),
         "{english:?}"
     );
     v.set_language(Language::Korean);
     let korean = texts(&frame(&ctx, &mut v));
     assert!(
-        korean
-            .iter()
-            .any(|t| t == "PDF를 저장할 프레젠테이션 폴더가 없습니다."),
+        korean.iter().any(|t| t == "PDF를 내려받지 못했습니다."),
         "{korean:?}"
     );
 }
@@ -804,12 +802,12 @@ fn a_pptx_past_the_browser_read_limits_is_refused_with_the_limit_shown() {
     let (english, korean) = shown(&v, "big.pptx");
     assert_eq!(
         english,
-        "The “big.pptx” file cannot be opened. The slide data of the file is larger than the \
+        "This PPTX file cannot be opened. The slide data of the file is larger than the \
          viewer reads (8 MB)."
     );
     assert_eq!(
         korean,
-        "「big.pptx」 파일을 열 수 없습니다. 파일의 슬라이드 구성 데이터가 뷰어가 읽는 한도(8 MB)보다 많습니다."
+        "이 PPTX 파일을 열 수 없습니다. 파일의 슬라이드 구성 데이터가 뷰어가 읽는 한도(8 MB)보다 많습니다."
     );
 }
 
@@ -840,7 +838,7 @@ fn a_pptx_whose_xml_parts_pass_the_browsers_xml_limit_together_is_refused() {
     let (english, _) = shown(&v, "xml.pptx");
     assert_eq!(
         english,
-        "The “xml.pptx” file cannot be opened. The slide data of the file is larger than the \
+        "This PPTX file cannot be opened. The slide data of the file is larger than the \
          viewer reads (12 MB)."
     );
 }
@@ -866,12 +864,12 @@ fn a_pptx_larger_than_the_browsers_input_limit_is_refused() {
     let (english, korean) = shown(&v, "large.pptx");
     assert_eq!(
         english,
-        "The “large.pptx” file cannot be opened. The file is larger than the 128 MB the viewer \
+        "This PPTX file cannot be opened. The file is larger than the 128 MB the viewer \
          opens."
     );
     assert_eq!(
         korean,
-        "「large.pptx」 파일을 열 수 없습니다. 파일이 뷰어가 열 수 있는 크기(128 MB)를 넘습니다."
+        "이 PPTX 파일을 열 수 없습니다. 파일이 뷰어가 열 수 있는 크기(128 MB)를 넘습니다."
     );
 }
 
@@ -889,7 +887,7 @@ fn a_pptx_whose_xml_parts_pass_the_desktop_xml_limit_together_is_refused() {
     let (english, _) = shown(&v, "xml.pptx");
     assert_eq!(
         english,
-        "The “xml.pptx” file cannot be opened. The slide data of the file is larger than the \
+        "This PPTX file cannot be opened. The slide data of the file is larger than the \
          viewer reads (5 MB)."
     );
 }

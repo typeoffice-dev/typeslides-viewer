@@ -16,27 +16,43 @@ viewer-fonts-installed-title = Drawn with fonts installed on this computer
 viewer-fonts-installed-hint = On a computer without these fonts, other fonts are used and the layout may look different.
 viewer-fonts-installed-turn-off = Turn off in Settings
 
+# `$set` is the font set's id; Korean chooses a particle by it, English names the set the same way for all.
+
 ## Font sets the presentation needs and the app has not downloaded
 viewer-fonts-download-message = { $count ->
-        [one] This presentation's slide { $slides } needs the { $name } set ({ $size } MB).
-       *[other] This presentation's slides { $slides } need the { $name } set ({ $size } MB).
+        [one] This presentation's slide { $slides } needs the { $set ->
+   *[other] { $name }
+} set ({ $size } MB).
+       *[other] This presentation's slides { $slides } need the { $set ->
+   *[other] { $name }
+} set ({ $size } MB).
     }
 viewer-fonts-download = Download
 viewer-fonts-later = Later
 viewer-fonts-cancel = Cancel
 viewer-fonts-retry = Try Again
 viewer-fonts-missing-title = Slide { $number } was not drawn because its font is missing
-    .hint = Slide { $number } is drawn once you download the { $name } set ({ $size } MB).
-viewer-fonts-downloading-message = Downloading the { $name } set · { NUMBER($received, minimumFractionDigits: 1, maximumFractionDigits: 1) }/{ NUMBER($total, minimumFractionDigits: 1, maximumFractionDigits: 1) } MB
+    .hint = Slide { $number } is drawn once you download the { $set ->
+   *[other] { $name }
+} set ({ $size } MB).
+viewer-fonts-downloading-message = Downloading the { $set ->
+   *[other] { $name }
+} set · { NUMBER($received, minimumFractionDigits: 1, maximumFractionDigits: 1) }/{ NUMBER($total, minimumFractionDigits: 1, maximumFractionDigits: 1) } MB
 viewer-fonts-downloading-title = The font is being downloaded
     .hint = Slide { $number } is drawn when it arrives.
-viewer-fonts-failed-message = The { $name } set could not be downloaded. { $reason }
+viewer-fonts-failed-message = The { $set ->
+   *[other] { $name }
+} set could not be downloaded. { $reason }
 
 ## Before a show or a PDF starts with sets still missing
 viewer-fonts-confirm-title = Some fonts have not been downloaded
 viewer-fonts-confirm-message = { $count ->
-        [one] Slide { $slides } needs the { $name } set ({ $size } MB).
-       *[other] Slides { $slides } need the { $name } set ({ $size } MB).
+        [one] Slide { $slides } needs the { $set ->
+   *[other] { $name }
+} set ({ $size } MB).
+       *[other] Slides { $slides } need the { $set ->
+   *[other] { $name }
+} set ({ $size } MB).
     }
 viewer-fonts-confirm-hint = { $count ->
         [one] If you start without downloading, that slide shows a notice that its font is missing instead of the slide.

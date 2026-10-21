@@ -37,7 +37,8 @@ const CONTENT: [&str; 8] = [NAME, FILE, FOLDER, FONT, VALUE, SLIDES, VERSION, CO
 fn fill(variable: &str) -> Option<Fill> {
     Some(match variable {
         "number" | "count" | "index" | "percent" | "size" | "kinds" | "received" | "total"
-        | "done" => Fill::Number,
+        | "done" | "meridiem" | "hour" | "month" | "day" | "year" => Fill::Number,
+        "minute" => Fill::Text("05"),
         "name" => Fill::Text(NAME),
         "file" => Fill::Text(FILE),
         "folder" => Fill::Text(FOLDER),
@@ -46,6 +47,7 @@ fn fill(variable: &str) -> Option<Fill> {
         "slides" | "pages" | "text_pages" | "svg_pages" => Fill::Text(SLIDES),
         "version" => Fill::Text(VERSION),
         "commit" => Fill::Text(COMMIT),
+        "set" => Fill::Text("sans-jp"),
         "reason" => Fill::Reason,
         "axis" => Fill::Axis,
         _ => return None,
@@ -218,16 +220,19 @@ fn a_sentence_ends_with_a_period_and_a_title_does_not() {
     assert!(found.is_empty(), "{}", found.join("\n"));
 }
 
-/// A particle directly after a variable cannot agree with every value the variable takes.
+/// A particle directly after a placeable cannot agree with every value it takes, unless the
+/// placeable is `JOSA`, which chooses it by the value's spoken final sound; and a `JOSA` stands
+/// right after the placeable of the value it reads.
 #[test]
-fn no_korean_particle_follows_a_variable_directly() {
+fn no_varying_korean_particle_follows_a_placeable_directly() {
     let mut found = Vec::new();
     for folder in shipped_folders() {
         for file in read_strings(&folder).unwrap() {
             if file.lang == "ko" {
                 found.extend(
-                    copy_rules::particle_after_variable(&file.text)
+                    copy_rules::particle_after_placeable(&file.text)
                         .into_iter()
+                        .chain(copy_rules::josa_follows_its_value(&file.text))
                         .map(|v| format!("{}: {v}", file.path.display())),
                 );
             }
@@ -262,4 +267,188 @@ fn each_language_folder_is_written_in_its_language() {
             _ => {}
         }
     }
+}
+
+/// The two checks refuse what they guard: a particle after a placeable with no `JOSA`, a
+/// `JOSA` that is not behind its value or names no pair; and let the right form pass.
+#[test]
+fn the_particle_checks_refuse_what_they_guard() {
+    let bad = [
+        "a = 슬라이드 { $number }을 고칩니다.",
+        "a = { $file }」를 고칩니다.",
+        "a = 슬라이드 { $number }{ JOSA($count, \"을\") } 고칩니다.",
+        "a = 슬라이드 { $number } { JOSA($number, \"을\") } 고칩니다.",
+        "a = 슬라이드 { $number }{ JOSA($number, \"에\") } 고칩니다.",
+        "a = 슬라이드 { $number }{ JOSA(3, \"을\") } 고칩니다.",
+    ];
+    for line in bad {
+        let found: Vec<String> = copy_rules::particle_after_placeable(line)
+            .into_iter()
+            .chain(copy_rules::josa_follows_its_value(line))
+            .collect();
+        assert!(!found.is_empty(), "not refused: {line}");
+    }
+    let good = [
+        "a = 슬라이드 { $number }{ JOSA($number, \"을\") } 고칩니다.",
+        "a = 슬라이드 { $slides }{ JOSA($slides, \"으로\") } 이동합니다.",
+        "a = 「{ $file }」 파일을 열 수 없습니다.",
+        "a = { $number }번 슬라이드에서 고칩니다.",
+    ];
+    for line in good {
+        let found: Vec<String> = copy_rules::particle_after_placeable(line)
+            .into_iter()
+            .chain(copy_rules::josa_follows_its_value(line))
+            .collect();
+        assert!(found.is_empty(), "refused: {line}: {found:?}");
+    }
+}
+
+/// Each message formatted with the example values `viewer.md` uses is the sentence
+/// `viewer.md` quotes for its state (Korean), so the design's wording is the wording shipped.
+#[test]
+fn the_korean_messages_read_as_viewer_md_quotes_them() {
+    let loc = localizer(Language::Korean);
+    let reason = || Message::from(keys::VIEWER_REASON_UNKNOWN);
+    let table: Vec<(Message, &str)> = vec![
+        (
+            Message::new(
+                Key::message("viewer-slides-rebuild-broken-message"),
+                Args::new().number("number", 3.0),
+            ),
+            "슬라이드 3을 고치는 중이라 마지막으로 만든 슬라이드를 표시합니다.",
+        ),
+        (
+            Message::new(
+                Key::message("viewer-slides-rebuild-broken-message"),
+                Args::new().number("number", 2.0),
+            ),
+            "슬라이드 2를 고치는 중이라 마지막으로 만든 슬라이드를 표시합니다.",
+        ),
+        (
+            Message::new(
+                Key::message("viewer-slides-failed-title"),
+                Args::new().number("number", 3.0),
+            ),
+            "슬라이드 3을 그리지 못했습니다",
+        ),
+        (
+            Message::new(
+                Key::message("viewer-slides-failed-title"),
+                Args::new().number("number", 10.0),
+            ),
+            "슬라이드 10을 그리지 못했습니다",
+        ),
+        (
+            Message::new(
+                Key::message("viewer-fonts-download-message"),
+                Args::new()
+                    .number("count", 2.0)
+                    .text("slides", "4 · 9")
+                    .text("name", "일본어 고딕")
+                    .text("set", "sans-jp")
+                    .text("size", "33.5"),
+            ),
+            "이 프레젠테이션의 슬라이드 4 · 9를 그리려면 일본어 고딕(33.5 MB)을 받아야 합니다.",
+        ),
+        (
+            Message::new(
+                Key::message("viewer-fonts-confirm-message"),
+                Args::new()
+                    .number("count", 2.0)
+                    .text("slides", "4 · 9")
+                    .text("name", "일본어 고딕")
+                    .text("set", "sans-jp")
+                    .text("size", "33.5"),
+            ),
+            "슬라이드 4 · 9를 그리려면 일본어 고딕(33.5 MB)이 필요합니다.",
+        ),
+        (
+            Message::new(
+                Key::attribute("viewer-fonts-missing-title", "hint"),
+                Args::new()
+                    .number("number", 4.0)
+                    .text("name", "일본어 고딕")
+                    .text("set", "sans-jp")
+                    .text("size", "33.5"),
+            ),
+            "일본어 고딕(33.5 MB)을 받으면 그립니다.",
+        ),
+        (
+            Message::new(
+                Key::message("viewer-fonts-missing-title"),
+                Args::new().number("number", 4.0),
+            ),
+            "글꼴이 없어 슬라이드 4를 그리지 않았습니다",
+        ),
+        (
+            Message::new(
+                Key::attribute("viewer-fonts-downloading-title", "hint"),
+                Args::new().number("number", 4.0),
+            ),
+            "받으면 슬라이드 4를 그립니다.",
+        ),
+        (
+            Message::new(
+                Key::message("viewer-fonts-downloading-message"),
+                Args::new()
+                    .text("name", "일본어 고딕")
+                    .text("set", "sans-jp")
+                    .number("received", 14.1)
+                    .number("total", 33.5),
+            ),
+            "일본어 고딕을 받는 중 · 14.1/33.5 MB",
+        ),
+        (
+            Message::new(
+                Key::message("viewer-fonts-failed-message"),
+                Args::new()
+                    .text("name", "중국어 간체 명조")
+                    .text("set", "serif-sc")
+                    .message("reason", reason()),
+            ),
+            "중국어 간체 명조를 받지 못했습니다. 예기치 않은 문제가 발생했습니다.",
+        ),
+        (
+            Message::new(
+                Key::message("viewer-fonts-confirm-hint"),
+                Args::new().number("count", 2.0),
+            ),
+            "받지 않고 시작하면 두 슬라이드에는 슬라이드 대신 글꼴이 없다는 안내를 보입니다.",
+        ),
+        (
+            Message::new(
+                Key::message("viewer-pdf-done"),
+                Args::new()
+                    .text("file", "분기 보고.pdf")
+                    .text("folder", "문서"),
+            ),
+            "「분기 보고.pdf」 파일을 문서 폴더에 저장했습니다.",
+        ),
+        (
+            Message::new(
+                Key::message("viewer-open-failed-file"),
+                Args::new().message("reason", reason()),
+            ),
+            "이 PPTX 파일을 열 수 없습니다. 예기치 않은 문제가 발생했습니다.",
+        ),
+        (
+            Message::new(
+                Key::attribute("viewer-web-fonts-failed-title", "hint"),
+                Args::new(),
+            ),
+            "네트워크를 확인한 뒤 다시 시도합니다.",
+        ),
+        (
+            Message::new(Key::message("viewer-show-ended"), Args::new()),
+            "슬라이드 쇼를 마쳤습니다. 클릭하면 끝냅니다.",
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for (message, quoted) in table {
+        let shown = loc.message(&message).to_string();
+        if shown != quoted {
+            wrong.push(format!("{}: {shown:?} is not {quoted:?}", message.key));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

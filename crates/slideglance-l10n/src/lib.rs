@@ -18,6 +18,7 @@
 extern crate self as slideglance_l10n;
 
 mod format;
+mod josa;
 mod units;
 
 use std::collections::BTreeSet;
@@ -34,6 +35,7 @@ use icu_locale::{DataLocale, Locale};
 use unic_langid::LanguageIdentifier;
 
 pub use format::DateTime;
+pub use josa::{particle_for_number, particle_for_text};
 pub use slideglance_l10n_build::SUPPORTED;
 pub use units::Unit;
 
@@ -563,6 +565,46 @@ impl Localizer {
         ScreenText(self.formats().number(value, fraction))
     }
 
+    /// `at` as the recent list writes a modified date, relative to `now`: today with the time of
+    /// day, yesterday, this year without the year, earlier with it. Both are local times; no
+    /// clock is read, so a caller (a test too) decides what `now` is. Needs the resources of
+    /// this crate ([`RESOURCES`]) among those the localizer was made from.
+    #[must_use]
+    pub fn relative_date(&self, at: &DateTime, now: &DateTime) -> ScreenText {
+        let (y, m, d) = civil(at);
+        let days = |t: &DateTime| {
+            let (y, m, d) = civil(t);
+            days_from_civil(y, m, d)
+        };
+        let ago = days(now) - days(at);
+        let (key, args) = if ago == 0 {
+            let hour24 = i64::from(at.time.hour.number());
+            let hour = match hour24 % 12 {
+                0 => 12,
+                h => h,
+            };
+            (
+                keys::DATE_TODAY,
+                Args::new()
+                    .number("meridiem", i64::from(hour24 >= 12) as f64)
+                    .number("hour", hour as f64)
+                    .text("minute", format!("{:02}", at.time.minute.number())),
+            )
+        } else if ago == 1 {
+            (keys::DATE_YESTERDAY, Args::new())
+        } else {
+            let args = Args::new()
+                .number("month", m as f64)
+                .number("day", d as f64);
+            if y == civil(now).0 {
+                (keys::DATE_THIS_YEAR, args)
+            } else {
+                (keys::DATE_EARLIER, args.number("year", y as f64))
+            }
+        };
+        self.text_with(key, &args)
+    }
+
     /// `at` written in the UI language: the date and the time to the minute.
     #[must_use]
     pub fn date_time(&self, at: &DateTime) -> ScreenText {
@@ -582,6 +624,12 @@ fn load(language: Language, resources: &[&'static Resources]) -> Result<Bundle, 
         lang: tag,
         errors: format!("{e:?}"),
     })?;
+    bundle
+        .add_function("JOSA", josa::function)
+        .map_err(|e| LoadError::Duplicate {
+            lang: tag,
+            errors: format!("{e:?}"),
+        })?;
     bundle.set_formatter(Some(format::fluent_number));
     if language == Language::Pseudo {
         bundle.set_transform(Some(format::pseudo));
@@ -603,4 +651,23 @@ fn load(language: Language, resources: &[&'static Resources]) -> Result<Bundle, 
         }
     }
     Ok(bundle)
+}
+
+/// The year, month (1 to 12) and day of the month of `at`.
+fn civil(at: &DateTime) -> (i64, i64, i64) {
+    (
+        i64::from(at.date.year().extended_year()),
+        i64::from(at.date.month().ordinal),
+        i64::from(at.date.day_of_month().0),
+    )
+}
+
+/// Days since 1970-01-01 of a proleptic Gregorian date.
+fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
 }

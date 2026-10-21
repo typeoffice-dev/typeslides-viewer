@@ -124,7 +124,7 @@ impl PdfExportError {
     #[must_use]
     pub fn message(&self) -> Message {
         Message::new(
-            keys::VIEWER_PDF_FAILED_REASON,
+            keys::VIEWER_PDF_FAILURE,
             Args::new().message("reason", self.reason()),
         )
     }

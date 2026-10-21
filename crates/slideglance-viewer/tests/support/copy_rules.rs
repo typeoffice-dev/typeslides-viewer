@@ -156,12 +156,30 @@ fn names_a_file(text: &str) -> bool {
     false
 }
 
-/// `16:4`: digits, a colon, digits.
+/// `16:4`: digits, a colon, digits. A time of day (`2:20`, `12:05`: one or two digits, a colon,
+/// exactly two digits) is not one.
 fn has_position(text: &str) -> bool {
     let chars: Vec<char> = text.chars().collect();
-    chars
-        .windows(3)
-        .any(|w| w[0].is_ascii_digit() && w[1] == ':' && w[2].is_ascii_digit())
+    (0..chars.len()).any(|i| {
+        if chars[i] != ':' || i == 0 || !chars[i - 1].is_ascii_digit() {
+            return false;
+        }
+        let after: Vec<char> = chars[i + 1..]
+            .iter()
+            .take_while(|c| c.is_ascii_digit())
+            .copied()
+            .collect();
+        if after.is_empty() {
+            return false;
+        }
+        let before = chars[..i]
+            .iter()
+            .rev()
+            .take_while(|c| c.is_ascii_digit())
+            .count();
+        let time_of_day = after.len() == 2 && before <= 2;
+        !time_of_day
+    })
 }
 
 /// A slash with a letter beside it and no space around it (`slides/03`); a fraction such as
@@ -193,12 +211,13 @@ fn is_code_name(token: &str) -> bool {
 }
 
 /// What a Korean resource's source line breaks that only the source shows: a particle (을/를,
-/// 은/는, 이/가, 과/와, 으로/로) directly after a variable or the quote that closes one.
-/// Fluent cannot choose a particle by the last syllable of a value, so the text follows a
-/// variable with a fixed noun (「{ $file }」 파일을) or a particle that does not depend on it
-/// (에, 에서, 의).
+/// 은/는, 이/가, 과/와, 으로/로) directly after a placeable or the quote that closes one.
+/// A particle that varies with the value is the result of `JOSA`, which reads a number's
+/// spoken final sound (`{ $number }{ JOSA($number, "을") }`); Fluent cannot choose it by the
+/// last syllable of a name, so a name is followed by a fixed noun (「{ $file }」 파일을) or by a
+/// particle that does not vary (에, 에서, 의, 도, 까지).
 #[must_use]
-pub fn particle_after_variable(source: &str) -> Vec<String> {
+pub fn particle_after_placeable(source: &str) -> Vec<String> {
     const PARTICLES: [&str; 10] = ["으로", "은", "는", "이", "가", "을", "를", "과", "와", "로"];
     let mut found = Vec::new();
     for line in source.lines() {
@@ -213,11 +232,61 @@ pub fn particle_after_variable(source: &str) -> Vec<String> {
                 // 「로그」 do not follow a variable) is not one.
                 let next = after[particle.len()..].chars().next();
                 if next.is_none_or(|c| !is_hangul(c)) {
-                    found.push(format!("particle {particle:?} after a variable: {line}"));
+                    found.push(format!("particle {particle:?} after a placeable: {line}"));
                 }
             }
             rest = &rest[at + 1..];
         }
     }
     found
+}
+
+/// The pairs `JOSA` takes, by their first member.
+const JOSA_PAIRS: [&str; 10] = ["을", "를", "이", "가", "은", "는", "과", "와", "으로", "로"];
+
+/// What a use of `JOSA` breaks: it stands directly after the placeable of the value it reads
+/// (`{ $number }{ JOSA($number, "을") }`), and names one of the five pairs.
+#[must_use]
+pub fn josa_follows_its_value(source: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    for line in source.lines() {
+        let mut from = 0;
+        while let Some(at) = line[from..].find("{ JOSA(") {
+            let start = from + at;
+            let call = &line[start + "{ JOSA(".len()..];
+            let end = call.find(") }").unwrap_or(call.len());
+            let (value, pair) = call[..end].split_once(',').unwrap_or((&call[..end], ""));
+            let value = value.trim();
+            let pair = pair.trim().trim_matches('"');
+            let before = line[..start].trim_end_matches(' ');
+            let placeable = format!("{{ {value} }}");
+            if !value.starts_with('$')
+                || !before.ends_with(&placeable)
+                || line[..start].ends_with(" ")
+            {
+                found.push(format!(
+                    "JOSA does not follow the placeable of {value}: {line}"
+                ));
+            }
+            if !JOSA_PAIRS.contains(&pair) {
+                found.push(format!("JOSA names no particle pair ({pair:?}): {line}"));
+            }
+            from = start + 1;
+        }
+    }
+    found
+}
+
+#[cfg(test)]
+mod position_tests {
+    use super::has_position;
+
+    #[test]
+    fn a_time_of_day_is_not_a_source_position() {
+        assert!(!has_position("오늘 오후 2:20"));
+        assert!(!has_position("Today 12:05 PM"));
+        assert!(has_position("main.rs 16:4"));
+        assert!(has_position("line 120:7"));
+        assert!(has_position("at 3:2"));
+    }
 }

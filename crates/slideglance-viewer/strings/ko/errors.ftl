@@ -35,7 +35,7 @@ viewer-reason-download-corrupt = 받은 글꼴 파일이 손상되었습니다.
 
 ## The PDF
 viewer-reason-pdf-no-slides = 내보낼 슬라이드가 없습니다.
-viewer-reason-pdf-slide = { $number }번 슬라이드를 그리지 못했습니다. { $reason }
+viewer-reason-pdf-slide = 슬라이드 { $number }{ JOSA($number, "을") } 그리지 못했습니다. { $reason }
 viewer-reason-pdf-page = { $number }쪽에 PDF에 담을 수 없는 그림이나 링크가 있습니다.
 viewer-reason-write = 파일을 쓰지 못했습니다. 폴더가 있는지, 쓸 수 있는지 확인하세요.
 viewer-reason-write-denied = 이 폴더에는 쓸 수 없습니다. 다른 폴더를 고르세요.

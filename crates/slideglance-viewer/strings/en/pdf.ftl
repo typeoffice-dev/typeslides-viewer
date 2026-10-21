@@ -58,3 +58,7 @@ viewer-pdf-cause-write-failed = The file could not be written.
 viewer-pdf-cause-appeared = A file with the same name appeared during the export.
 viewer-pdf-cause-unstarted = The export could not be started.
 viewer-pdf-cause-interrupted = The export was interrupted.
+
+## The web page: the PDF goes to the browser's downloads
+viewer-pdf-downloaded = “{ $file }” was downloaded.
+viewer-pdf-download-failed = The PDF could not be downloaded.

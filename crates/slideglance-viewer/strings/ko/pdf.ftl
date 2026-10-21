@@ -52,3 +52,7 @@ viewer-pdf-cause-write-failed = 파일을 쓰지 못했습니다.
 viewer-pdf-cause-appeared = 내보내는 동안 같은 이름의 파일이 생겼습니다.
 viewer-pdf-cause-unstarted = 내보내기를 시작하지 못했습니다.
 viewer-pdf-cause-interrupted = 내보내기가 중단되었습니다.
+
+## The web page: the PDF goes to the browser's downloads
+viewer-pdf-downloaded = 「{ $file }」 파일을 내려받았습니다.
+viewer-pdf-download-failed = PDF를 내려받지 못했습니다.

@@ -65,18 +65,18 @@ static TEST_FILES: [ResourceFile; 2] = [
     ResourceFile::new(
         "en",
         "t.ftl",
-        "both = Both\nonly-en = Only English\ncount = { $n } items\nfixed = { NUMBER($n, minimumFractionDigits: 2) }\nname = Hello { $who }\n    .tooltip = Greets { $who }\nfailed = Failed. { $reason }\nreason-sheets = Only { $n } sheets left.\n",
+        "both = Both\nonly-en = Only English\ncount = { $n } items\nfixed = { NUMBER($n, minimumFractionDigits: 2) }\nname = Hello { $who }\n    .tooltip = Greets { $who }\nfailed = Failed. { $reason }\nreason-sheets = Only { $n } sheets left.\njosa = Slide { $n }\n",
     ),
     ResourceFile::new(
         "ko",
         "t.ftl",
-        "both = 둘 다\ncount = 항목 { $n }개\nname = 안녕 { $who }\n    .tooltip = { $who } 인사\nfailed = 실패했습니다. { $reason }\nreason-sheets = 종이가 { $n }장 남았습니다.\n",
+        "both = 둘 다\ncount = 항목 { $n }개\nname = 안녕 { $who }\n    .tooltip = { $who } 인사\nfailed = 실패했습니다. { $reason }\nreason-sheets = 종이가 { $n }장 남았습니다.\njosa = 슬라이드 { $n }{ JOSA($n, \"을\") } 고칩니다.\n    .list = 슬라이드 { $list }{ JOSA($list, \"를\") } 고칩니다.\n",
     ),
 ];
 static TEST: Resources = Resources::new("test", &TEST_FILES);
 
 fn l(language: Language) -> Localizer {
-    Localizer::new(language, &[&TEST])
+    Localizer::new(language, &[&TEST, &slideglance_l10n::RESOURCES])
 }
 
 #[test]
@@ -278,4 +278,162 @@ fn two_crates_declaring_one_id_are_refused() {
     static DUP: Resources = Resources::new("dup", &DUP_FILES);
     let loc = Localizer::new(Language::English, &[&TEST, &DUP]);
     assert!(loc.bundle_status(Language::English).is_err());
+}
+
+mod josa {
+    use slideglance_l10n::{particle_for_number, particle_for_text};
+
+    /// The particle of each pair after `n`: 을/를, 이/가, 은/는, 과/와, 으로/로.
+    fn all(n: f64) -> [&'static str; 5] {
+        ["을", "이", "은", "과", "으로"].map(|p| particle_for_number(n, p).unwrap())
+    }
+
+    #[test]
+    fn a_number_takes_the_particle_of_its_spoken_final_sound() {
+        assert_eq!(all(3.0), ["을", "이", "은", "과", "으로"], "삼");
+        assert_eq!(all(2.0), ["를", "가", "는", "와", "로"], "이");
+        assert_eq!(all(10.0), ["을", "이", "은", "과", "으로"], "십");
+        assert_eq!(all(100.0), ["을", "이", "은", "과", "으로"], "백");
+        assert_eq!(all(1000.0), ["을", "이", "은", "과", "으로"], "천");
+        assert_eq!(all(10000.0), ["을", "이", "은", "과", "으로"], "만");
+        assert_eq!(all(20.0), ["을", "이", "은", "과", "으로"], "이십");
+        assert_eq!(all(12.0), ["를", "가", "는", "와", "로"], "십이");
+        assert_eq!(all(0.0), ["을", "이", "은", "과", "으로"], "영");
+        assert_eq!(all(1000000000000.0), ["를", "가", "는", "와", "로"], "일조");
+    }
+
+    #[test]
+    fn every_last_digit_is_the_sound_it_is_spoken_with() {
+        // 영 일 이 삼 사 오 육 칠 팔 구, after 1x so that the tens never decide.
+        let ending = ["영", "일", "이", "삼", "사", "오", "육", "칠", "팔", "구"];
+        let vowel = [
+            false, false, true, false, true, true, false, false, false, true,
+        ];
+        let rieul = [
+            false, true, false, false, false, false, false, true, true, false,
+        ];
+        for digit in 1..10 {
+            let n = f64::from(10 + digit);
+            let has_vowel = particle_for_number(n, "을") == Some("를");
+            assert_eq!(
+                has_vowel, vowel[digit as usize],
+                "{} {}",
+                n, ending[digit as usize]
+            );
+            let ro = particle_for_number(n, "으로") == Some("로");
+            assert_eq!(ro, vowel[digit as usize] || rieul[digit as usize], "{n}");
+        }
+        assert_eq!(
+            particle_for_number(0.0, "으로"),
+            Some("으로"),
+            "영 is a consonant"
+        );
+        assert_eq!(
+            particle_for_number(6.0, "으로"),
+            Some("으로"),
+            "육 is ㄱ, not ㄹ"
+        );
+        assert_eq!(particle_for_number(8.0, "으로"), Some("로"), "팔 is ㄹ");
+    }
+
+    #[test]
+    fn a_list_is_read_by_its_last_number_and_a_text_with_no_number_gets_none() {
+        assert_eq!(particle_for_text("4, 9", "를"), Some("를"));
+        assert_eq!(particle_for_text("4, 9, 12", "을"), Some("를"));
+        assert_eq!(particle_for_text("4, 3", "을"), Some("을"));
+        assert_eq!(particle_for_text("Report", "을"), None);
+        assert_eq!(particle_for_number(f64::NAN, "을"), None);
+        assert_eq!(particle_for_number(3.0, "에"), None, "에 does not vary");
+    }
+}
+
+#[test]
+fn the_josa_function_is_in_every_bundle_and_follows_the_value() {
+    let loc = l(Language::Korean);
+    let text = |n: f64| {
+        loc.message(&Message::new(
+            Key::message("josa"),
+            Args::new().number("n", n),
+        ))
+        .to_string()
+    };
+    assert_eq!(text(3.0), "슬라이드 3을 고칩니다.");
+    assert_eq!(text(2.0), "슬라이드 2를 고칩니다.");
+    assert_eq!(text(10.0), "슬라이드 10을 고칩니다.");
+    let list = loc.message(&Message::new(
+        Key::attribute("josa", "list"),
+        Args::new().text("list", "4, 9"),
+    ));
+    assert_eq!(list.as_str(), "슬라이드 4, 9를 고칩니다.");
+    assert!(loc.misses().is_empty(), "{:?}", loc.misses());
+}
+
+mod relative_date {
+    use icu_calendar::{Date, Iso};
+    use icu_datetime::input::Time;
+    use slideglance_l10n::{DateTime, Language, Localizer, RESOURCES};
+
+    fn at(y: i32, m: u8, d: u8, h: u8, min: u8) -> DateTime {
+        DateTime {
+            date: Date::<Iso>::try_new_iso(y, m, d).unwrap(),
+            time: Time::try_new(h, min, 0, 0).unwrap(),
+        }
+    }
+
+    fn shown(language: Language, then: &DateTime, now: &DateTime) -> String {
+        Localizer::new(language, &[&RESOURCES])
+            .relative_date(then, now)
+            .to_string()
+    }
+
+    fn both(then: &DateTime, now: &DateTime) -> (String, String) {
+        (
+            shown(Language::Korean, then, now),
+            shown(Language::English, then, now),
+        )
+    }
+
+    #[test]
+    fn every_bucket_reads_as_viewer_md_writes_it() {
+        let now = at(2026, 10, 20, 15, 0);
+        let pairs = |then: DateTime, ko: &str, en: &str| {
+            assert_eq!(both(&then, &now), (ko.to_string(), en.to_string()));
+        };
+        pairs(at(2026, 10, 20, 14, 20), "오늘 오후 2:20", "Today 2:20 PM");
+        pairs(at(2026, 10, 19, 23, 59), "어제", "Yesterday");
+        pairs(at(2026, 10, 14, 9, 0), "10월 14일", "Oct 14");
+        pairs(at(2025, 10, 14, 9, 0), "2025년 10월 14일", "Oct 14, 2025");
+    }
+
+    #[test]
+    fn the_day_boundaries_are_calendar_days_not_24_hours() {
+        let now = at(2026, 10, 20, 0, 5);
+        let (ko, _) = both(&at(2026, 10, 20, 0, 1), &now);
+        assert_eq!(ko, "오늘 오전 12:01");
+        let (ko, _) = both(&at(2026, 10, 19, 23, 59), &now);
+        assert_eq!(ko, "어제", "four minutes earlier is yesterday");
+        let (ko, _) = both(&at(2026, 10, 18, 23, 59), &now);
+        assert_eq!(ko, "10월 18일");
+        let (_, en) = both(&at(2026, 10, 20, 12, 0), &now);
+        assert_eq!(en, "Today 12:00 PM", "noon is 12 PM");
+        let (_, en) = both(&at(2026, 10, 20, 0, 0), &now);
+        assert_eq!(en, "Today 12:00 AM", "midnight is 12 AM");
+    }
+
+    #[test]
+    fn yesterday_crosses_month_and_year_ends() {
+        let jan1 = at(2026, 1, 1, 8, 0);
+        assert_eq!(both(&at(2025, 12, 31, 23, 0), &jan1).0, "어제");
+        let mar1 = at(2026, 3, 1, 8, 0);
+        assert_eq!(both(&at(2026, 2, 28, 23, 0), &mar1).0, "어제");
+        let leap = at(2028, 3, 1, 8, 0);
+        assert_eq!(both(&at(2028, 2, 29, 23, 0), &leap).0, "어제");
+        assert_eq!(both(&at(2028, 2, 28, 23, 0), &leap).0, "2월 28일");
+    }
+
+    #[test]
+    fn the_last_day_of_the_previous_year_is_earlier_not_this_year() {
+        let now = at(2026, 1, 2, 8, 0);
+        assert_eq!(both(&at(2025, 12, 30, 8, 0), &now).0, "2025년 12월 30일");
+    }
 }

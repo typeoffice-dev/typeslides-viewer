@@ -1,5 +1,8 @@
 # Fonts: the lists behind the status bar, the downloads of font sets, and the names of the sets.
 
+# A font set's name takes its particle from its id (`$set`: sans-kr, serif-jp, base, ...): 명조 sets
+# take the vowel form, every other set the consonant form.
+
 ## A list of slides, in the popovers and the confirmations
 viewer-fonts-slides = 슬라이드 { $slides }
 
@@ -14,22 +17,56 @@ viewer-fonts-installed-hint = 이 글꼴이 없는 컴퓨터에서는 다른 글
 viewer-fonts-installed-turn-off = 설정에서 끄기
 
 ## Font sets the presentation needs and the app has not downloaded
-viewer-fonts-download-message = 이 프레젠테이션의 슬라이드 { $slides }에는 { $name } 묶음({ $size } MB)이 필요합니다.
+viewer-fonts-download-message = 이 프레젠테이션의 슬라이드 { $slides }{ JOSA($slides, "를") } 그리려면 { $name }({ $size } MB){ $set ->
+    [serif-kr] 를
+    [serif-jp] 를
+    [serif-sc] 를
+    [serif-tc] 를
+   *[other] 을
+} 받아야 합니다.
 viewer-fonts-download = 받기
 viewer-fonts-later = 나중에
 viewer-fonts-cancel = 취소
 viewer-fonts-retry = 다시 시도
-viewer-fonts-missing-title = 글꼴이 없어 { $number }번 슬라이드를 그리지 않았습니다
-    .hint = { $name } 묶음({ $size } MB)을 받으면 그립니다.
-viewer-fonts-downloading-message = { $name } 묶음을 받는 중 · { NUMBER($received, minimumFractionDigits: 1, maximumFractionDigits: 1) }/{ NUMBER($total, minimumFractionDigits: 1, maximumFractionDigits: 1) } MB
+viewer-fonts-missing-title = 글꼴이 없어 슬라이드 { $number }{ JOSA($number, "을") } 그리지 않았습니다
+    .hint = { $name }({ $size } MB){ $set ->
+    [serif-kr] 를
+    [serif-jp] 를
+    [serif-sc] 를
+    [serif-tc] 를
+   *[other] 을
+} 받으면 그립니다.
+viewer-fonts-downloading-message = { $name }{ $set ->
+    [serif-kr] 를
+    [serif-jp] 를
+    [serif-sc] 를
+    [serif-tc] 를
+   *[other] 을
+} 받는 중 · { NUMBER($received, minimumFractionDigits: 1, maximumFractionDigits: 1) }/{ NUMBER($total, minimumFractionDigits: 1, maximumFractionDigits: 1) } MB
 viewer-fonts-downloading-title = 글꼴을 받는 중입니다
-    .hint = 받으면 { $number }번 슬라이드를 그립니다.
-viewer-fonts-failed-message = { $name } 묶음을 받지 못했습니다. { $reason }
+    .hint = 받으면 슬라이드 { $number }{ JOSA($number, "을") } 그립니다.
+viewer-fonts-failed-message = { $name }{ $set ->
+    [serif-kr] 를
+    [serif-jp] 를
+    [serif-sc] 를
+    [serif-tc] 를
+   *[other] 을
+} 받지 못했습니다. { $reason }
 
 ## Before a show or a PDF starts with sets still missing
 viewer-fonts-confirm-title = 받지 않은 글꼴이 있습니다
-viewer-fonts-confirm-message = 슬라이드 { $slides }에는 { $name } 묶음({ $size } MB)이 필요합니다.
-viewer-fonts-confirm-hint = 받지 않고 시작하면 슬라이드 { $count }장에는 슬라이드 대신 글꼴이 없다는 안내를 표시합니다.
+viewer-fonts-confirm-message = 슬라이드 { $slides }{ JOSA($slides, "를") } 그리려면 { $name }({ $size } MB){ $set ->
+    [serif-kr] 가
+    [serif-jp] 가
+    [serif-sc] 가
+    [serif-tc] 가
+   *[other] 이
+} 필요합니다.
+viewer-fonts-confirm-hint = 받지 않고 시작하면 { $count ->
+    [1] 한 슬라이드에는
+    [2] 두 슬라이드에는
+   *[other] 슬라이드 { $count }장에는
+} 슬라이드 대신 글꼴이 없다는 안내를 보입니다.
 viewer-fonts-confirm-start = 그대로 시작
 viewer-fonts-confirm-download-start = 받고 시작
 viewer-fonts-confirm-export = 그대로 내보내기
