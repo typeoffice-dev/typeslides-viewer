@@ -40,6 +40,8 @@ pub enum IconSize {
     /// 16: a message bar (viewer.md 「색」 메시지 막대) and a large button (mockup
     /// `.vw-openrow .pbtn`).
     S16,
+    /// 18: the backstage menu's rows (mockup `.bs-menu svg`).
+    S18,
     /// 20: a toolbar button (viewer.md 「위젯」), the presenter view's top tools and the recent
     /// list's rows (mockup `.bs-list .r`).
     S20,
@@ -49,11 +51,12 @@ pub enum IconSize {
 
 impl IconSize {
     /// Every size, smallest first.
-    pub const ALL: [IconSize; 6] = [
+    pub const ALL: [IconSize; 7] = [
         IconSize::S12,
         IconSize::S14,
         IconSize::S15,
         IconSize::S16,
+        IconSize::S18,
         IconSize::S20,
         IconSize::S28,
     ];
@@ -67,6 +70,7 @@ impl IconSize {
             IconSize::S14 => icon::S14,
             IconSize::S15 => icon::S15,
             IconSize::S16 => icon::S16,
+            IconSize::S18 => icon::S18,
             IconSize::S20 => icon::S20,
             IconSize::S28 => icon::S28,
         }

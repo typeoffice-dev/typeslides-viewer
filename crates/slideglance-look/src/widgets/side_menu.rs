@@ -91,7 +91,7 @@ impl<'a, T: Copy + PartialEq> SideMenu<'a, T> {
             FontFamily::Proportional
         };
         let galley = line(ui, name, TEXT, family, INK);
-        let side = f32::from(IconSize::S16.points());
+        let side = f32::from(IconSize::S18.points());
         let height = (ROW_PADDING.1 * 2.0 + galley.size().y.max(side)).ceil();
         let (rect, response) =
             ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
@@ -109,7 +109,7 @@ impl<'a, T: Copy + PartialEq> SideMenu<'a, T> {
             self.look.paint_icon(
                 ui,
                 icon,
-                IconSize::S16,
+                IconSize::S18,
                 pos2(left, rect.center().y - side / 2.0),
                 INK,
                 true,

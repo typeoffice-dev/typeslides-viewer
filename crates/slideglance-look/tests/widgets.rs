@@ -938,6 +938,57 @@ fn pointer_states(ui: &mut Ui, s: &mut State) {
     });
 }
 
+/// The settings page's widgets a pointer changes: a menu row and a dropdown.
+fn settings_pointer_states(ui: &mut Ui, s: &mut State) {
+    let (look, l10n) = (&s.look, &s.l10n);
+    Frame::new().fill(PANEL).inner_margin(12).show(ui, |ui| {
+        ui.set_min_size(ui.available_size());
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 24.0;
+            ui.allocate_ui(vec2(200.0, 120.0), |ui| {
+                let entries = vec![
+                    SideMenuEntry::Row(1, Icon::Settings, copy(l10n, "w-section-general")),
+                    SideMenuEntry::Row(2, Icon::ArrowExport, copy(l10n, "w-section-pdf")),
+                ];
+                let _ = SideMenu::new(look, copy(l10n, "w-back"), entries)
+                    .chosen(1)
+                    .show(ui);
+            });
+            let options = vec![(0, copy(l10n, "w-system-language"))];
+            let _ = Dropdown::new(look, copy(l10n, "w-language-row"), options, 0, 280.0).show(ui);
+        });
+    });
+}
+
+/// The settings page's pointer targets: their snapshot names and how the widget is found.
+const SETTINGS_POINTER_TARGETS: [&str; 2] = ["side_menu_row", "dropdown"];
+
+#[test]
+fn settings_pointer_state_snapshots() {
+    let mut failures = Vec::new();
+    for name in SETTINGS_POINTER_TARGETS {
+        for pressed in [false, true] {
+            let mut h = harness(620.0, 140.0, 1.0, settings_pointer_states);
+            let at = match name {
+                "side_menu_row" => h.get_by_label("PDF 내보내기"),
+                _ => h.get_by_role(egui::Role::ComboBox),
+            }
+            .rect()
+            .center();
+            h.hover_at(at);
+            if pressed {
+                h.drag_at(at);
+            }
+            h.run();
+            let state = if pressed { "pressed" } else { "hover" };
+            if let Err(e) = h.try_snapshot(format!("state_{state}_{name}")) {
+                failures.push(e.to_string());
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
 /// The snapshot names of [`pointer_states`]: each widget by its label, under the pointer and
 /// pressed.
 const POINTER_TARGETS: [(&str, &str); 8] = [
@@ -1065,7 +1116,9 @@ fn every_catalogued_widget_is_in_the_gallery() {
     );
     let states = POINTER_TARGETS
         .iter()
-        .flat_map(|(name, _)| ["hover", "pressed"].map(|state| format!("state_{state}_{name}")));
+        .map(|(name, _)| *name)
+        .chain(SETTINGS_POINTER_TARGETS)
+        .flat_map(|name| ["hover", "pressed"].map(|state| format!("state_{state}_{name}")));
     for name in GALLERY.iter().map(|(n, _)| (*n).to_string()).chain(states) {
         assert!(
             snapshots.join(format!("{name}.png")).is_file(),

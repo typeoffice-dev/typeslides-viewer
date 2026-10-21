@@ -210,6 +210,8 @@ pub mod icon {
     /// A message bar (viewer.md 「색」 메시지 막대) and a large button (mockup
     /// `.vw-openrow .pbtn`).
     pub const S16: u16 = 16;
+    /// The backstage menu's rows (mockup `.bs-menu svg`).
+    pub const S18: u16 = 18;
     /// A toolbar button (viewer.md 「위젯」), the presenter view's top tools and the recent
     /// list's rows (mockup `.bs-list .r`).
     pub const S20: u16 = 20;

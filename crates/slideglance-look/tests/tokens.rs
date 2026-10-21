@@ -15,14 +15,20 @@ use serde_json::Value;
 use slideglance_look::IconSize;
 use slideglance_look::tokens::{
     ACCENT, ACCENT_SOFT, CHROME, CONTENT_WIDTH, DISABLED_OPACITY, ERROR, FIELD_BORDER, HOVER, INK,
-    INK_2, INK_3, LINE, LINE_SOFT, MESSAGE_ERROR, MESSAGE_INFO, MESSAGE_WARNING, MessageColors,
-    NOTICE_WIDTH, ON, PANE, PANEL, POPOVER_BORDER, PRESSED, PROSE_WIDTH, SELECT, SELECTION_OPACITY,
-    SIDE_GAP, SIDE_WIDTH, STATUS, WORKSPACE, dark_menu, dialog, field, menu, popover, settings,
-    show, slides, status, text, toolbar, window,
+    INK_2, INK_3, LINE, LINE_SOFT, LINK, MESSAGE_ERROR, MESSAGE_INFO, MESSAGE_WARNING,
+    MessageColors, NOTICE_WIDTH, ON, PANE, PANEL, POPOVER_BORDER, PRESSED, PROSE_WIDTH, SELECT,
+    SELECTION_OPACITY, SIDE_GAP, SIDE_WIDTH, STATUS, WORKSPACE, about, backstage, dark_menu,
+    dialog, dropdown, field, menu, popover, settings, show, slides, status, table, text, toolbar,
+    window,
 };
 
 /// viewer.md of the builder this workspace builds against.
 fn viewer_md() -> String {
+    // A viewer.md of another checkout, while the pinned builder does not hold its rows yet.
+    if let Some(path) = std::env::var_os("SLIDEGLANCE_VIEWER_MD") {
+        return std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("{}: {e}", PathBuf::from(path).display()));
+    }
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| env!("CARGO").to_string());
     let out = Command::new(cargo)
         .args(["metadata", "--format-version", "1", "--offline", "--locked"])
@@ -368,6 +374,80 @@ fn the_size_tokens_are_viewer_mds() {
             vec![format!("선택 색 {}", percent(SELECTION_OPACITY))],
         ),
     ];
+    let more: Vec<(&[&str], Vec<String>)> = vec![
+        (
+            &["설정 쪽", "왼쪽 메뉴"],
+            vec![
+                format!("너비 {}", number(backstage::MENU_WIDTH)),
+                format!("위아래 여백 {}", number(backstage::MENU_PADDING)),
+                format!("행 간격 {}", number(backstage::ROW_GAP)),
+                format!(
+                    "행 안쪽 여백 {} × {}",
+                    number(backstage::ROW_PADDING.0),
+                    number(backstage::ROW_PADDING.1)
+                ),
+                format!(
+                    "아이콘 {}과 이름 사이 {}",
+                    IconSize::S18.points(),
+                    number(backstage::ICON_GAP)
+                ),
+                format!(
+                    "양끝 여백 {} · 위아래 여백 {}",
+                    number(backstage::SEPARATOR_MARGIN.0),
+                    number(backstage::SEPARATOR_MARGIN.1)
+                ),
+                format!("`{}`", hex(backstage::MENU_FILL)),
+                format!("글자 {}", number(backstage::TEXT)),
+                format!("테두리 {}", number(backstage::CHOSEN_BORDER)),
+                format!("`{}`", hex(backstage::SEPARATOR)),
+            ],
+        ),
+        (
+            &["설정 쪽", "설정 그룹"],
+            vec![
+                format!("제목 {}", number(settings::GROUP_TITLE)),
+                format!("제목 아래 {}", number(settings::GROUP_TITLE_GAP)),
+                format!("그룹 아래 {}", number(settings::GROUP_GAP)),
+                format!("너비 {}", number(settings::NUMBER_DROPDOWN_WIDTH)),
+            ],
+        ),
+        (
+            &["정보 쪽", "정보 카드"],
+            vec![
+                format!("로고 {}", number(about::LOGO)),
+                format!("글 사이 {}", number(about::GAP)),
+                format!("이름 {}", number(about::NAME)),
+                format!("이름 열 {}", number(about::FACT_LABEL)),
+                format!(
+                    "항목 간격 {} × {}",
+                    number(about::FACT_GAP.0),
+                    number(about::FACT_GAP.1)
+                ),
+                format!("목록 위 {}", number(about::FACTS_TOP)),
+                format!("줄 위 {}", number(about::ACTIONS_TOP)),
+            ],
+        ),
+        (
+            &["정보 쪽", "쪽 경로"],
+            vec![
+                format!("양쪽 {}", number(about::CRUMB_GAP)),
+                format!("아래 {}", number(about::CRUMB_BELOW)),
+                format!("`{}`", hex(LINK)),
+            ],
+        ),
+        (
+            &["정보 쪽", "라이선스 표"],
+            vec![
+                format!("머리글 위아래 {}", number(table::HEADER_PADDING)),
+                format!("행 위아래 {}", number(table::ROW_PADDING)),
+                format!("칸 좌우 {}", number(table::CELL_PADDING)),
+                format!("라이선스 열 {}", percent(table::LICENSE_SHARE)),
+                format!("쓰는 곳 열 {}", percent(table::USED_BY_SHARE)),
+                format!("글자 {}", number(table::TEXT)),
+            ],
+        ),
+    ];
+    let checks: Vec<_> = checks.into_iter().chain(more).collect();
     for (keys, values) in &checks {
         expect(
             &mut failures,
@@ -475,6 +555,15 @@ fn the_size_tokens_are_viewer_mds() {
             vec![
                 format!("높이 {}", number(field::HEIGHT)),
                 format!("테두리 `{}`", hex(FIELD_BORDER)),
+            ],
+        ),
+        (
+            "드롭다운",
+            vec![
+                format!("높이 {}", number(dropdown::HEIGHT)),
+                format!("둥근 모서리 {}", dropdown::RADIUS),
+                format!("안쪽 여백 {}", number(dropdown::PADDING)),
+                format!("아이콘 {}", IconSize::S12.points()),
             ],
         ),
         (
