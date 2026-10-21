@@ -245,6 +245,14 @@ impl Opening {
             ..Opening::default()
         }
     }
+
+    /// Lets the rows and their drawing go when the list or the shown count changed. Both go
+    /// together: another reader of the rows (the macOS menu bar's 「최근 사용한 파일 열기」) reads
+    /// them again before the start page does, which must not leave the old drawing current.
+    fn forget_rows(&mut self) {
+        self.rows = None;
+        self.written = None;
+    }
 }
 
 impl Viewer {
@@ -256,7 +264,7 @@ impl Viewer {
     /// Reads the recent list from the app data.
     pub(crate) fn recent_loaded(&mut self) {
         self.opening.list = self.data_loaded::<RecentList>();
-        self.opening.rows = None;
+        self.opening.forget_rows();
     }
 
     /// The recent list, most recent first.
@@ -282,7 +290,7 @@ impl Viewer {
     /// Shows `count` recent entries on the start page, at most [`RECENT_MAX`].
     pub fn set_recent_shown(&mut self, count: usize) {
         self.opening.shown = count.min(RECENT_MAX);
-        self.opening.rows = None;
+        self.opening.forget_rows();
     }
 
     /// The rows the start page lists: the recent entries it shows, each with its name, the
@@ -505,7 +513,7 @@ impl Viewer {
     /// does not read. A list a newer app wrote is left as it is and nothing is applied. A list that cannot be stored is kept for this window, and the window
     /// tells it ([`Viewer::data_saved`]).
     fn change_recent(&mut self, change: impl FnOnce(&mut RecentList)) {
-        self.opening.rows = None;
+        self.opening.forget_rows();
         let stored = self.app_data().map(|data| data.load::<RecentList>());
         // A newer app's list is kept as it is and this window adds nothing to it.
         if let Some(loaded) = &stored
@@ -609,6 +617,54 @@ mod tests {
         let written = v.opening.written.as_ref().unwrap();
         let date = written.entries[0].modified.as_ref().unwrap();
         assert!(date.as_str().starts_with("오늘 "), "{}", date.as_str());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The start page draws the rows of the list and the count as they are now, even when the
+    /// menu bar read the rows again first: a shown count lowered and an entry dropped are seen
+    /// on the next frame.
+    #[test]
+    fn the_start_page_redraws_its_rows_when_another_reader_read_them_first() {
+        let dir =
+            std::env::temp_dir().join(format!("slideglance-rows-read-{}", std::process::id()));
+        let decks: Vec<PathBuf> = ["하나", "둘", "셋"].iter().map(|n| dir.join(n)).collect();
+        for deck in &decks {
+            std::fs::create_dir_all(deck).unwrap();
+        }
+        let mut v = Viewer::default();
+        v.set_language(Language::Korean);
+        v.set_app_data(AppData::new(dir.join("app-data")));
+        for (i, deck) in decks.iter().enumerate() {
+            v.remember(RecentEntry {
+                path: deck.clone(),
+                kind: RecentKind::Folder,
+                opened: 100 + i as u64,
+            });
+        }
+        let now = local_date_time(SystemTime::now());
+        v.write_rows(now);
+        let drawn = |v: &Viewer| v.opening.written.as_ref().unwrap().entries.len();
+        assert_eq!(drawn(&v), 3);
+        v.set_recent_shown(2);
+        v.recent_rows();
+        v.write_rows(now);
+        assert_eq!(drawn(&v), 2, "the lowered count is drawn");
+        v.forget(&decks[2]);
+        v.recent_rows();
+        v.write_rows(now);
+        let names: Vec<&str> = v
+            .opening
+            .written
+            .as_ref()
+            .unwrap()
+            .entries
+            .iter()
+            .map(|e| e.name.as_str())
+            .collect();
+        assert!(
+            !names.contains(&"셋"),
+            "the dropped entry is not drawn: {names:?}"
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
