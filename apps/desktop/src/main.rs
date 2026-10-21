@@ -17,9 +17,9 @@
 mod menu;
 
 #[cfg(not(target_arch = "wasm32"))]
-use eframe::egui::ViewportBuilder;
-#[cfg(not(target_arch = "wasm32"))]
 use eframe::{NativeOptions, Result as RunResult};
+#[cfg(not(target_arch = "wasm32"))]
+use slideglance_viewer::window_place::WindowTracker;
 
 #[cfg(target_arch = "wasm32")]
 fn main() {}
@@ -30,12 +30,12 @@ fn main() -> RunResult {
         std::env::args_os().nth(1),
         std::env::var_os("SLIDEGLANCE_FONTS"),
     );
-    let title = viewer.window_title();
+    let places = desktop::places(&viewer);
     let options = NativeOptions {
-        viewport: ViewportBuilder::default()
-            .with_title(title.as_str())
-            .with_inner_size([1280.0, 800.0])
-            .with_drag_and_drop(true),
+        viewport: desktop::viewport(&viewer, &places),
+        // The window's place is kept in the app data the viewer shares with the editor
+        // ([`WindowTracker`]), never in a store of eframe's own.
+        persist_window: false,
         ..NativeOptions::default()
     };
     eframe::run_native(
@@ -46,6 +46,7 @@ fn main() -> RunResult {
                 &creation.egui_ctx,
                 viewer,
                 fonts,
+                WindowTracker::new(places),
             )))
         }),
     )
@@ -60,29 +61,37 @@ mod desktop {
     use std::path::{Path, PathBuf};
     use std::sync::Arc;
 
-    use eframe::egui::{Context, Ui, ViewportCommand};
+    use eframe::egui::{Context, Ui, ViewportBuilder, ViewportCommand};
     use eframe::{App, Frame};
     use slideglance_font::{AppFonts, DirectorySource};
     #[cfg(target_os = "macos")]
     use slideglance_l10n::Message;
     use slideglance_l10n::choose;
+    use slideglance_look::tokens::window::MIN_WINDOW;
+    #[cfg(target_os = "macos")]
+    use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
     use slideglance_viewer::app_data::AppData;
     #[cfg(target_os = "macos")]
     use slideglance_viewer::keys::VIEWER_MENU_FAILED;
     use slideglance_viewer::keys::{VIEWER_OPEN_DIALOG_FILTER, VIEWER_OPEN_DIALOG_TITLE};
+    use slideglance_viewer::window_place::{WindowPlaces, WindowTracker};
     use slideglance_viewer::{Viewer, readable_fonts};
 
     use crate::export::Host;
     #[cfg(target_os = "macos")]
     use crate::menu::MenuBar;
 
+    /// The window's inner size when no place is kept for it.
+    const DEFAULT_SIZE: [f32; 2] = [1280.0, 800.0];
+
     /// The window: the viewer, drained of the writer's changes before each frame, with the
     /// open dialog it asks for, the title last given to the window, the app font set its UI
-    /// fonts come from and, on macOS, the menu bar.
+    /// fonts come from, where the window stands on each display and, on macOS, the menu bar.
     pub struct Window {
         viewer: Viewer,
         title: String,
         fonts: Option<Arc<AppFonts>>,
+        places: WindowTracker,
         #[cfg(target_os = "macos")]
         menu: Option<MenuBar>,
     }
@@ -92,7 +101,12 @@ mod desktop {
         /// the UI fonts of `fonts` in the viewer's UI language. On macOS the menu bar is built and
         /// made the app's; when it cannot be, the window runs without it and says why in the
         /// status line.
-        pub fn new(ctx: &Context, mut viewer: Viewer, fonts: Option<Arc<AppFonts>>) -> Self {
+        pub fn new(
+            ctx: &Context,
+            mut viewer: Viewer,
+            fonts: Option<Arc<AppFonts>>,
+            places: WindowTracker,
+        ) -> Self {
             if let Some(app) = &fonts {
                 let language = viewer.language();
                 viewer.look_mut().set_fonts(ctx, app, language);
@@ -111,6 +125,7 @@ mod desktop {
                 viewer,
                 title,
                 fonts,
+                places,
                 #[cfg(target_os = "macos")]
                 menu,
             }
@@ -127,12 +142,25 @@ mod desktop {
                 self.menu = None;
             }
             self.viewer.logic(ctx);
+            let tracked = self.places.track(&ctx.input(|i| i.viewport().clone()));
+            for command in tracked.commands {
+                ctx.send_viewport_cmd(command);
+            }
+            if tracked.save {
+                self.save_places();
+            }
             // The UI fonts follow the UI language: made again only when it changed.
             let language = self.viewer.language();
             if let Some(app) = &self.fonts
                 && self.viewer.look().fonts().map(|(l, _)| l) != Some(language)
             {
                 self.viewer.look_mut().set_fonts(ctx, app, language);
+            }
+        }
+
+        fn on_exit(&mut self) {
+            if self.places.unsaved() {
+                self.save_places();
             }
         }
 
@@ -149,6 +177,54 @@ mod desktop {
                 self.viewer.open_path(&path);
             }
         }
+    }
+
+    impl Window {
+        /// Saves where the window stands on each display. A place that could not be saved
+        /// costs only where the next window opens, so a failure is not shown; the places stay
+        /// unsaved and the window tries again when it closes.
+        fn save_places(&mut self) {
+            if let Some(data) = self.viewer.app_data()
+                && data.save(self.places.places()).is_ok()
+            {
+                self.places.saved();
+            }
+        }
+    }
+
+    /// The window places the app data keeps, read as the defaults when they do not read (a
+    /// window place falls back without a word).
+    pub fn places(viewer: &Viewer) -> WindowPlaces {
+        viewer
+            .app_data()
+            .map(|data| data.load::<WindowPlaces>().value)
+            .unwrap_or_default()
+    }
+
+    /// The window as it opens: at the place it was last left on its display, else at its
+    /// default size, never smaller than the smallest window the viewer draws for. On macOS its
+    /// content runs under the system's title bar (a full-size content view), so the viewer
+    /// draws the title bar under the system's window buttons.
+    pub fn viewport(viewer: &Viewer, places: &WindowPlaces) -> ViewportBuilder {
+        let mut viewport = ViewportBuilder::default()
+            .with_title(viewer.window_title().as_str())
+            .with_min_inner_size(MIN_WINDOW)
+            .with_drag_and_drop(true);
+        viewport = match places.last() {
+            Some(place) => viewport
+                .with_position(place.position())
+                .with_inner_size(place.size())
+                .with_maximized(place.maximized),
+            None => viewport.with_inner_size(DEFAULT_SIZE),
+        };
+        #[cfg(target_os = "macos")]
+        {
+            viewport = viewport
+                .with_fullsize_content_view(true)
+                .with_titlebar_shown(false)
+                .with_title_shown(false);
+        }
+        viewport
     }
 
     /// The open dialog over the window `parent`: a presentation folder or a PPTX file, or
@@ -192,6 +268,8 @@ mod desktop {
             None => (None, None),
         };
         viewer.set_app_fonts(fonts.clone());
+        #[cfg(target_os = "macos")]
+        viewer.draw_title_bar(WINDOW_BUTTONS_WIDTH);
         viewer.set_export_host(Arc::new(Host));
         viewer.answer_open();
         if let Some(data) = AppData::system() {

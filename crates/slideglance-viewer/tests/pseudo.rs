@@ -3,6 +3,10 @@
 //! screen or lies over another text is a finding, and none is left. The same screens are
 //! drawn in Korean and English, which must fit as well.
 //!
+//! The normal view and the sorter hold their status bar's right group whole in every window and
+//! language: every part of it stands in the bar and on the screen, and only the texts left of
+//! it may shorten.
+//!
 //! Every test file that builds an `egui_kittest` harness draws it through
 //! `support::pseudo::every_language` and reads each frame with `assert_fits`; the last test
 //! refuses a file that does not.
@@ -16,10 +20,11 @@ use slideglance_l10n::{Args, Language, Message};
 use slideglance_session::Session;
 use slideglance_viewer::{View, Viewer, keys};
 
-#[path = "../../slideglance-canvas/tests/common/mod.rs"]
-mod common;
 #[path = "../../slideglance-look/tests/common/pseudo.rs"]
 mod pseudo;
+mod support;
+
+use support::{common, status_bar, status_right};
 
 /// The windows a screen is drawn in: the largest, a laptop and the smallest the viewer opens.
 const WINDOWS: [(f32, f32); 3] = [(1280.0, 800.0), (1024.0, 640.0), (800.0, 600.0)];
@@ -65,10 +70,18 @@ fn fits(what: &str, prepare: impl Fn(&mut Viewer)) {
         for size in WINDOWS {
             let mut v = viewer(language);
             prepare(&mut v);
+            let zoom = v.view() == View::Normal;
             let harness = harness(v, size);
-            pseudo::assert_fits_with_status_bar(
+            // The status bar's right group stands whole; only its left texts may shorten.
+            let right = match harness.state().view() {
+                View::Normal | View::Sorter => status_right(&harness, language, zoom, screen(size)),
+                _ => Vec::new(),
+            };
+            pseudo::assert_fits_with_status_bar_whole(
                 harness.output(),
                 screen(size),
+                status_bar(screen(size)),
+                &right,
                 &format!("{what}, {language:?}, {size:?}"),
             );
         }

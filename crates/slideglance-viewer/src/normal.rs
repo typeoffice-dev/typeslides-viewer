@@ -6,6 +6,8 @@ use std::fmt::Write as _;
 use egui::{Context, Key, Ui, vec2};
 use slideglance_canvas::{Canvas, ZOOM_STEPS, Zoom};
 use slideglance_l10n::Args;
+#[cfg(not(target_arch = "wasm32"))]
+use slideglance_look::Icon;
 use slideglance_look::tokens::window::SLIDE_LIST_WIDTH;
 use slideglance_look::widgets::{
     Edge, FindField, Label, ListSection, Notice, SectionedList, StatusSegment, Surface, Tone,
@@ -141,9 +143,11 @@ impl Viewer {
         });
     }
 
-    /// The toolbar and the status bar the normal view and the sorter share, each laid out by
-    /// the command table; what is pressed on them runs through [`Viewer::run`] in `ctx`.
+    /// The title bar (when the viewer draws it), the toolbar and the status bar the normal view
+    /// and the sorter share, the bars laid out by the command table; what is pressed on them runs
+    /// through [`Viewer::run`] in `ctx`.
     pub(crate) fn top_bar(&mut self, ctx: &Context, layout: &mut WindowLayout<'_>) {
+        self.title_bar(ctx, layout);
         self.toolbar(ctx, layout);
         let ((), pressed) =
             layout.status_bar(|ui| self.status_left(ui), |ui| self.status_right(ui));
@@ -238,18 +242,12 @@ impl Viewer {
         }
     }
 
-    /// The status bar's left group: the slide's position, what the status line says and how
-    /// far a PDF export has come.
+    /// The status bar's left group (viewer.md 「창 구성」 상태 표시줄): the slide's position, the
+    /// UI language, the indicators that hold (how far a PDF export has come) and what the status
+    /// line says. The start page's holds no slide position.
     fn status_left(&self, ui: &mut Ui) {
-        // The start page's status bar holds no slide position and no zoom.
-        if self.session.is_none() {
-            if let Some(text) = self.status() {
-                ui.add(StatusSegment::new(&self.look, text));
-            }
-            return;
-        }
         let count = self.slide_count();
-        if count > 0 {
+        if self.session.is_some() && count > 0 {
             let position = self.l10n.text_with(
                 VIEWER_SLIDE_POSITION,
                 &Args::new()
@@ -258,11 +256,16 @@ impl Viewer {
             );
             ui.add(StatusSegment::new(&self.look, position));
         }
-        if let Some(text) = self.status() {
-            ui.add(StatusSegment::new(&self.look, text));
-        }
+        ui.add(StatusSegment::new(&self.look, self.language_name()));
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(text) = self.export_progress() {
+            ui.add(StatusSegment::indicator(
+                &self.look,
+                Icon::ArrowExport,
+                text,
+            ));
+        }
+        if let Some(text) = self.status() {
             ui.add(StatusSegment::new(&self.look, text));
         }
     }
