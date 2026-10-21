@@ -824,7 +824,11 @@ fn every_entry_point_runs_a_command_through_dispatch() {
     // The places a command is pressed or typed hand it to Viewer::run.
     for (file, entry) in [
         ("dispatch.rs", "self.run(&ctx, command)"),
-        ("show.rs", "self.run(ui.ctx(), Command::Next)"),
+        ("show.rs", "self.slide_pressed(&ctx)"),
+        (
+            "dispatch.rs",
+            ".is_some_and(|command| self.run(ctx, command))",
+        ),
         ("show.rs", "self.run(ui.ctx(), command)"),
         ("show.rs", "self.run(&ctx, command)"),
         ("normal.rs", "if let Some(command) = answer.pressed {"),
