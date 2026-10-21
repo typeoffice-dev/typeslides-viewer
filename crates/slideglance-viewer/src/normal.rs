@@ -14,13 +14,13 @@ use slideglance_look::widgets::{
     Toolbar, ToolbarCommand, ToolbarItem, WindowLayout, ZoomAnswer, ZoomNames, ZoomSlider,
 };
 
-use crate::commands::{Command, STATUS_BAR, Slot, TOOLBAR, pinned};
+use crate::commands::{Command, Notation, STATUS_BAR, Slot, TOOLBAR, pinned, shortcut_text};
 use crate::components::{Place, SlideTile};
 use crate::keys::{
-    VIEWER_COMMAND_ZOOM_FIT, VIEWER_COMMAND_ZOOM_IN, VIEWER_COMMAND_ZOOM_OUT, VIEWER_FIND,
-    VIEWER_FIND_COUNT, VIEWER_FIND_HIT, VIEWER_FIND_NONE, VIEWER_SLIDE_POSITION,
-    VIEWER_SLIDES_EMPTY_TITLE, VIEWER_SLIDES_EMPTY_TITLE__HINT, VIEWER_SLIDES_NO_DECK_TITLE,
-    VIEWER_SLIDES_NOT_BUILT_TITLE, VIEWER_ZOOM_SLIDER,
+    VIEWER_COMMAND_ZOOM_FIT, VIEWER_COMMAND_ZOOM_IN, VIEWER_COMMAND_ZOOM_OUT, VIEWER_FIND_COUNT,
+    VIEWER_FIND_HIT, VIEWER_FIND_NONE, VIEWER_SLIDE_POSITION, VIEWER_SLIDES_EMPTY_TITLE,
+    VIEWER_SLIDES_EMPTY_TITLE__HINT, VIEWER_SLIDES_NO_DECK_TITLE, VIEWER_SLIDES_NOT_BUILT_TITLE,
+    VIEWER_ZOOM_SLIDER,
 };
 use crate::show::slide_failed;
 use crate::{Hit, THUMBNAIL_WIDTH, View, Viewer, shown_in_show};
@@ -190,9 +190,13 @@ impl Viewer {
         let mut query = self.query.clone();
         // 「슬라이드에서 찾기」 (Command::Find) gives the field the keyboard.
         let focus = std::mem::take(&mut self.find_focus);
-        let mut find = FindField::new(&mut query, l10n.text(VIEWER_FIND))
+        // The field is named and hinted as its command, 「슬라이드에서 찾기」, with its key.
+        let mut find = FindField::new(&mut query, l10n.text(Command::Find.spec().label))
             .enabled(self.enabled(Command::Find))
             .focus(focus);
+        if let Some(keys) = shortcut_text(l10n, Command::Find, Notation::of(ctx)) {
+            find = find.shortcut(keys);
+        }
         for label in after {
             find = find.after(label);
         }
@@ -207,6 +211,10 @@ impl Viewer {
                     let button = ToolbarCommand::new(icon, text, command)
                         .on(self.checked(command))
                         .enabled(self.enabled(command));
+                    let button = match slot {
+                        Slot::IconOnly(..) => button.icon_only(),
+                        _ => button,
+                    };
                     Some(ToolbarItem::Button(match pinned(command) {
                         true => button.pinned(),
                         false => button,

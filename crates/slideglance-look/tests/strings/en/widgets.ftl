@@ -10,6 +10,7 @@ w-reading = Reading View
 w-export = Export to PDF
 w-settings = Settings
 w-find = Find in slides
+w-find-key = ⌘F
 w-slide-position = Slide 3 of 5
 w-language = Korean
 w-building = Drawing slides · 3/5

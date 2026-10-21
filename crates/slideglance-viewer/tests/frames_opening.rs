@@ -31,7 +31,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_l10n::Language;
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
-use slideglance_look::widgets::MessageKind;
+use slideglance_look::widgets::{MessageKind, ToolbarButton};
 use slideglance_viewer::{OpenRefusal, Viewer};
 use support::{common, deck_in, pptx_in, scratch, viewer_in};
 
@@ -383,4 +383,22 @@ fn browse_runs_open_through_the_command_table() {
     h.get_by_label("찾아보기…").click();
     h.run();
     assert!(h.state_mut().viewer.take_open_request());
+}
+
+/// The toolbar draws as 「뷰어 · 기본」 does: the find field is hinted 「슬라이드에서 찾기」 with its
+/// key, and 「설정」 is its icon alone, named for the screen reader and the tooltip.
+#[test]
+fn the_find_hint_carries_its_key_and_settings_is_an_icon() {
+    let h = harness(Viewer::default());
+    h.get_by_label("슬라이드에서 찾기");
+    let settings = h.get_by_label("설정").rect();
+    assert!(
+        settings.width() <= ToolbarButton::icon_width() + 0.5,
+        "{settings:?}"
+    );
+    let named = h.get_by_label("처음부터").rect();
+    assert!(
+        named.width() > ToolbarButton::icon_width() + 0.5,
+        "{named:?}"
+    );
 }

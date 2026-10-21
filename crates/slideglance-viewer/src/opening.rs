@@ -337,7 +337,10 @@ impl Viewer {
                 },
                 name: row.name,
                 location: row.location,
-                modified: row.modified.map(|at| self.l10n.date_time(&at)),
+                modified: row.modified.map(|at| match &now {
+                    Some(now) => self.l10n.relative_date(&at, now),
+                    None => self.l10n.date_time(&at),
+                }),
             })
             .collect();
         self.opening.written = Some(Written {
@@ -551,7 +554,10 @@ fn local_date_time(at: SystemTime) -> Option<DateTime> {
 
 #[cfg(test)]
 mod tests {
+    use slideglance_l10n::Language;
+
     use super::*;
+    use crate::app_data::AppData;
 
     #[test]
     fn a_path_below_home_is_written_from_the_tilde() {
@@ -566,6 +572,29 @@ mod tests {
             "/Volumes/x/q"
         );
         assert_eq!(location(Path::new("/Volumes/x/q"), None), "/Volumes/x/q");
+    }
+
+    /// A presentation changed today is dated 「오늘」 with its time, relative to the local day the
+    /// rows are written on.
+    #[test]
+    fn the_recent_rows_are_dated_relative_to_today() {
+        let dir = std::env::temp_dir().join(format!("slideglance-rows-{}", std::process::id()));
+        let deck = dir.join("분기 보고");
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../slideglance-canvas/tests/deck");
+        for (path, bytes) in slideglance_doc::read_folder(&source).unwrap() {
+            let file = deck.join(&path);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, bytes).unwrap();
+        }
+        let mut v = Viewer::default();
+        v.set_language(Language::Korean);
+        v.set_app_data(AppData::new(dir.join("app-data")));
+        v.open_path(&deck);
+        v.write_rows(local_date_time(SystemTime::now()));
+        let written = v.opening.written.as_ref().unwrap();
+        let date = written.entries[0].modified.as_ref().unwrap();
+        assert!(date.as_str().starts_with("오늘 "), "{}", date.as_str());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

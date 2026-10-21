@@ -29,7 +29,7 @@ use slideglance_l10n::{Args, Language, Localizer};
 use slideglance_look::tokens::toolbar::TOOLBAR_HEIGHT;
 use slideglance_look::tokens::window::{TITLE_BAR_HEIGHT, WINDOW_BUTTONS_WIDTH};
 use slideglance_viewer::keys::{
-    VIEWER_COMMAND_OPEN, VIEWER_FIND, VIEWER_STATUS_LANGUAGE, VIEWER_TITLE_READ_ONLY,
+    VIEWER_COMMAND_FIND, VIEWER_COMMAND_OPEN, VIEWER_STATUS_LANGUAGE, VIEWER_TITLE_READ_ONLY,
     VIEWER_WINDOW_TITLE,
 };
 use slideglance_viewer::{View, Viewer, resources};
@@ -115,7 +115,7 @@ fn toolbar_band(width: f32) -> Rect {
 /// Where the find field's text stands in the toolbar of `h`, a window `width` wide.
 fn find_field(h: &Harness<'_, State>, language: Language, width: f32) -> Option<Rect> {
     let band = toolbar_band(width);
-    h.query_all_by_label(&text(language, VIEWER_FIND))
+    h.query_all_by_label(&text(language, VIEWER_COMMAND_FIND))
         .filter(|n| band.contains(n.rect().center()))
         .find(|n| n.accesskit_node().role() == Role::TextInput)
         .map(|n| n.rect())
@@ -148,7 +148,7 @@ fn stage(h: &Harness<'_, State>, language: Language, width: f32, full_field: f32
     if h.query_all_by_label(&more).any(|n| in_bar(n.rect())) {
         return Stage::More;
     }
-    let find = text(language, VIEWER_FIND);
+    let find = text(language, VIEWER_COMMAND_FIND);
     let mut field = None;
     let mut button = false;
     for node in h.query_all_by_label(&find).filter(|n| in_bar(n.rect())) {
@@ -217,22 +217,25 @@ fn width_of(stages: &[(Stage, f32)], stage: Stage) -> f32 {
         .unwrap_or_else(|| panic!("the toolbar never reaches {stage:?}: {stages:?}"))
 }
 
+/// The toolbar steps through every stage in its order in Korean and English. The pseudo
+/// language's find hint is longer than the narrowed field holds, so its field turns into the icon
+/// button at once rather than cut its hint.
 #[test]
 fn the_toolbar_steps_through_the_narrow_window_stages_in_their_order() {
     for language in pseudo::LANGUAGES {
         let stages = stage_widths(language);
         let order: Vec<Stage> = stages.iter().map(|(s, _)| *s).collect();
-        assert_eq!(
-            order,
-            [
+        let expected: &[Stage] = match language {
+            Language::Pseudo => &[Stage::Names, Stage::Icons, Stage::FindButton, Stage::More],
+            Language::Korean | Language::English => &[
                 Stage::Names,
                 Stage::Icons,
                 Stage::FindNarrow,
                 Stage::FindButton,
-                Stage::More
+                Stage::More,
             ],
-            "{language:?}: {stages:?}"
-        );
+        };
+        assert_eq!(order, expected, "{language:?}: {stages:?}");
     }
 }
 
@@ -274,7 +277,7 @@ fn more_snapshot() {
 /// Presses the find field's icon button in the toolbar.
 fn open_find_popup(h: &mut Harness<'static, State>, language: Language, width: f32) {
     let band = toolbar_band(width);
-    let find = text(language, VIEWER_FIND);
+    let find = text(language, VIEWER_COMMAND_FIND);
     h.query_all_by_label(&find)
         .find(|n| band.contains(n.rect().center()) && n.accesskit_node().role() == Role::Button)
         .expect("the find field is an icon button")
@@ -303,7 +306,7 @@ fn the_find_popup_finds_on_return_and_closes_on_escape() {
     let width = width_of(&stage_widths(Language::Korean), Stage::FindButton);
     let dir = scratch("shell-find-popup");
     let mut h = harness_in(deck_viewer(&dir), Language::Korean, (width, WINDOW.1));
-    let find = text(Language::Korean, VIEWER_FIND);
+    let find = text(Language::Korean, VIEWER_COMMAND_FIND);
     let field = |h: &Harness<'static, State>| {
         h.query_all_by_label(&find)
             .any(|n| n.accesskit_node().role() == Role::TextInput)
@@ -495,8 +498,8 @@ fn every_shell_frame_fits_in_every_language() {
             );
         }
         let stages = stage_widths(language);
-        for stage in [Stage::FindNarrow, Stage::FindButton, Stage::More] {
-            let width = width_of(&stages, stage);
+        for (stage, width) in stages.iter().filter(|(s, _)| *s > Stage::Icons) {
+            let (stage, width) = (*stage, *width);
             let dir = scratch(&format!("shell-fits-{language:?}-{stage:?}"));
             let h = harness_in(deck_viewer(&dir), language, (width, WINDOW.1));
             let bars = Rect::from_min_max(pos2(0.0, 0.0), toolbar_band(width).max);
