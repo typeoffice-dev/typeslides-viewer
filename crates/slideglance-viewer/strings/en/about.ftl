@@ -21,6 +21,16 @@ viewer-licenses-use-icons = Icons
 viewer-licenses-use-ui-font = UI font
 viewer-licenses-use-app-fonts = App font set
 viewer-licenses-use-logo = Logo
-viewer-licenses-used-crates = { $names }
-viewer-licenses-used-more = { $names } and { $count } more
+viewer-licenses-use-screen = Screens and windows
+viewer-licenses-use-copy = Screen text
+viewer-licenses-use-formats = Number and date formats
+viewer-licenses-use-svg = Icons and SVG pictures
+viewer-licenses-use-drawing = Drawing slides
+viewer-licenses-use-layout = Layout
+viewer-licenses-use-script = Evaluating presentations
+viewer-licenses-uses = { $names }
+viewer-licenses-others = { $count ->
+        [one] { $count } other library
+       *[other] { $count } other libraries
+    }
 viewer-licenses-no-text = This entry's package carries no license file. Its license is the one named in the License column.

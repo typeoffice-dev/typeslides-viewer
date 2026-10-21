@@ -31,7 +31,7 @@ use slideglance_l10n::Language;
 use slideglance_l10n::Localizer;
 use slideglance_look::tokens::window::{TITLE_BAR_HEIGHT, WINDOW_BUTTONS_WIDTH};
 use slideglance_look::widgets::MessageKind;
-use slideglance_viewer::about::{AboutInfo, License, Use, UsedBy};
+use slideglance_viewer::about::{AboutInfo, License, LicenseGroup, Use, UsedBy};
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::keys::VIEWER_ABOUT_COPY_INFO;
 use slideglance_viewer::settings::{PdfFolder, Section, Startup};
@@ -90,11 +90,34 @@ const LICENSES: &[License] = &[
     },
 ];
 
+/// The rows of the list, as the frame groups them.
+const GROUPS: &[LicenseGroup] = &[
+    LicenseGroup {
+        name: "egui · eframe",
+        license: "MIT OR Apache-2.0",
+        uses: &["viewer-licenses-use-screen"],
+        members: &[0],
+    },
+    LicenseGroup {
+        name: "Fluent UI System Icons",
+        license: "MIT",
+        uses: &["viewer-licenses-use-icons"],
+        members: &[2],
+    },
+    LicenseGroup {
+        name: "taffy",
+        license: "MIT",
+        uses: &["viewer-licenses-use-layout"],
+        members: &[1],
+    },
+];
+
 /// The about data an app gives, here a fixture of the shape the build generates.
 const ABOUT: AboutInfo = AboutInfo {
     version: "1.0.0-alpha.0",
     commit: Some("702c12f"),
     licenses: LICENSES,
+    groups: GROUPS,
     texts: TEXTS,
 };
 
@@ -208,7 +231,7 @@ fn license_text_state(
     size: (f32, f32),
 ) -> Harness<'static, Framed> {
     let mut h = licenses_page(dir, language, size);
-    h.get_by_label("taffy 0.9.1, MIT").click();
+    h.get_by_label("taffy, MIT").click();
     h.run();
     h
 }
@@ -501,14 +524,17 @@ fn the_about_page_names_the_app_its_version_and_leads_to_the_licenses() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// The list's rows are its groups, as the frame lists them, then one row of the other
+/// libraries; a row opens its entries' texts under it, one row at a time.
 #[test]
-fn the_license_list_names_each_entry_and_opens_one_license_text_at_a_time() {
+fn the_license_list_names_each_group_and_opens_one_license_text_at_a_time() {
     let dir = scratch("settings-licenses");
     let mut h = page_at(&dir, Page::Licenses, Language::Korean, WINDOW);
     for row in [
-        "egui 0.37.0, MIT OR Apache-2.0",
-        "taffy 0.9.1, MIT",
-        "Fluent UI System Icons 1.1.344, MIT",
+        "egui · eframe, MIT OR Apache-2.0",
+        "Fluent UI System Icons, MIT",
+        "taffy, MIT",
+        "그 밖의 라이브러리 1개",
     ] {
         h.get_by_label(row);
     }
@@ -517,10 +543,11 @@ fn the_license_list_names_each_entry_and_opens_one_license_text_at_a_time() {
         h.query_by_label_contains("Permission is hereby granted")
             .is_none()
     );
-    h.get_by_label("egui 0.37.0, MIT OR Apache-2.0").click();
+    h.get_by_label("egui · eframe, MIT OR Apache-2.0").click();
     h.run();
+    h.get_by_label_contains("egui 0.37.0");
     h.get_by_label_contains("Permission is hereby granted");
-    h.get_by_label("taffy 0.9.1, MIT").click();
+    h.get_by_label("taffy, MIT").click();
     h.run();
     assert_eq!(
         h.query_all_by_label_contains("Permission is hereby granted")
@@ -528,11 +555,11 @@ fn the_license_list_names_each_entry_and_opens_one_license_text_at_a_time() {
         1
     );
     // An entry with no license file says so where its text would be.
-    h.get_by_label("no-license-file 1.0.0, MIT").click();
+    h.get_by_label("그 밖의 라이브러리 1개").click();
     h.run();
     h.get_by_label_contains("라이선스 파일이 없습니다");
     // The same row again closes it.
-    h.get_by_label("no-license-file 1.0.0, MIT").click();
+    h.get_by_label("그 밖의 라이브러리 1개").click();
     h.run();
     assert!(
         h.query_by_label_contains("라이선스 파일이 없습니다")
@@ -541,8 +568,8 @@ fn the_license_list_names_each_entry_and_opens_one_license_text_at_a_time() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// The list draws the rows in view only: two thousand entries put the same few rows on the
-/// screen as four.
+/// The list draws the rows in view only: two thousand rows put the same few rows on the screen
+/// as four.
 #[test]
 fn the_license_list_draws_the_rows_in_view_only() {
     let many: &'static [License] = Box::leak(
@@ -563,8 +590,20 @@ fn the_license_list_draws_the_rows_in_view_only() {
     let dir = scratch("settings-licenses-many");
     let mut v = Viewer::default();
     v.set_app_fonts(Some(support::common::app_fonts()));
+    let groups: &'static [LicenseGroup] = Box::leak(
+        (0..2000u32)
+            .map(|k| LicenseGroup {
+                name: Box::leak(format!("library-{k:04}").into_boxed_str()),
+                license: "MIT",
+                uses: &["viewer-licenses-use-layout"],
+                members: Box::leak(vec![k].into_boxed_slice()),
+            })
+            .collect::<Vec<_>>()
+            .into_boxed_slice(),
+    );
     v.set_about(AboutInfo {
         licenses: many,
+        groups,
         ..ABOUT
     });
     v.set_app_data(support::app_data(&dir));

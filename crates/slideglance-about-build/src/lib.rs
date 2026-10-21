@@ -19,6 +19,9 @@ use std::process::Command;
 
 use serde::Deserialize;
 
+/// The file beside the workspace's NOTICE that groups the open-source list ([`parse_groups`]).
+pub const GROUPS_FILE: &str = "LICENSE-GROUPS";
+
 /// How many crates a library's 「쓰는 곳」 names before it counts the rest.
 pub const USED_BY_NAMED: usize = 3;
 
@@ -35,6 +38,9 @@ pub enum AboutBuildError {
     Io(PathBuf, std::io::Error),
     /// A block of the NOTICE file is not in the form [`parse_notice`] reads.
     Notice(String),
+    /// The groups file is not in the form [`parse_groups`] reads, or a group names what the app
+    /// does not ship, or one entry falls in two groups.
+    Groups(String),
 }
 
 impl Display for AboutBuildError {
@@ -45,6 +51,7 @@ impl Display for AboutBuildError {
             AboutBuildError::Format(why) => write!(f, "cargo metadata printed: {why}"),
             AboutBuildError::Io(path, e) => write!(f, "{}: {e}", path.display()),
             AboutBuildError::Notice(why) => write!(f, "NOTICE: {why}"),
+            AboutBuildError::Groups(why) => write!(f, "LICENSE-GROUPS: {why}"),
         }
     }
 }
@@ -143,6 +150,77 @@ fn entry(name: String, body: &[String]) -> Result<NoticeEntry, AboutBuildError> 
         used_for,
         text: text.join("\n").trim().to_owned(),
     })
+}
+
+/// One row of the open-source list as the groups file writes it: its name, the names of what it
+/// stands for (a name ending in `*` stands for every name it starts), and the ids of its uses.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GroupSpec {
+    pub name: String,
+    pub members: Vec<String>,
+    pub uses: Vec<String>,
+}
+
+impl GroupSpec {
+    /// Whether the entry named `name` is a member of the group.
+    #[must_use]
+    pub fn holds(&self, name: &str) -> bool {
+        self.members.iter().any(|m| match m.strip_suffix('*') {
+            Some(prefix) => name.starts_with(prefix),
+            None => m == name,
+        })
+    }
+}
+
+/// The groups of `groups`, a file of blocks: a line that is not indented holds a group's name,
+/// and its indented lines `Members: a, b*, …` and `Uses: id, …` follow. The lines before the first
+/// block whose next lines carry both fields are its preamble and are skipped.
+///
+/// # Errors
+///
+/// [`AboutBuildError::Groups`] when a block lacks its members or its uses.
+pub fn parse_groups(groups: &str) -> Result<Vec<GroupSpec>, AboutBuildError> {
+    let list = |v: &str| -> Vec<String> {
+        v.split(',')
+            .map(|s| s.trim().to_owned())
+            .filter(|s| !s.is_empty())
+            .collect()
+    };
+    // A block's name, then its members and its uses once their lines are read.
+    type Block = (String, Option<Vec<String>>, Option<Vec<String>>);
+    let mut blocks: Vec<Block> = Vec::new();
+    for line in groups.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if !line.starts_with(' ') {
+            blocks.push((trimmed.to_owned(), None, None));
+        } else if let Some((_, members, uses)) = blocks.last_mut() {
+            if let Some(v) = trimmed.strip_prefix("Members:") {
+                *members = Some(list(v));
+            } else if let Some(v) = trimmed.strip_prefix("Uses:") {
+                *uses = Some(list(v));
+            }
+        }
+    }
+    blocks
+        .into_iter()
+        // The preamble's lines are blocks with neither field.
+        .filter(|(_, members, uses)| members.is_some() || uses.is_some())
+        .map(|(name, members, uses)| match (members, uses) {
+            (Some(members), Some(uses)) if !members.is_empty() && !uses.is_empty() => {
+                Ok(GroupSpec {
+                    name,
+                    members,
+                    uses,
+                })
+            }
+            _ => Err(AboutBuildError::Groups(format!(
+                "{name}: a group names its members and its uses"
+            ))),
+        })
+        .collect()
 }
 
 #[derive(Deserialize)]
@@ -335,14 +413,20 @@ fn license_files(folder: &Path) -> Vec<PathBuf> {
 }
 
 /// The Rust source of `ABOUT`: the libraries and the NOTICE material in one list, each license
-/// text once.
-#[must_use]
+/// text once, and the rows of `groups` over that list, each naming its members by their place in
+/// it.
+///
+/// # Errors
+///
+/// [`AboutBuildError::Groups`] when a member of a group names nothing in the list or an entry
+/// falls in two groups.
 pub fn render(
     version: &str,
     commit: Option<&str>,
     libraries: &[Library],
     notice: &[NoticeEntry],
-) -> String {
+    groups: &[GroupSpec],
+) -> Result<String, AboutBuildError> {
     let mut texts: Vec<String> = Vec::new();
     let mut index_of = |text: &str| -> usize {
         match texts.iter().position(|t| t == text) {
@@ -353,7 +437,8 @@ pub fn render(
             }
         }
     };
-    let mut rows: Vec<(String, String)> = Vec::new();
+    // (sort key, name, license, source line)
+    let mut rows: Vec<(String, String, String, String)> = Vec::new();
     for library in libraries {
         let text = library.text.as_deref().map(&mut index_of);
         let (shown, more) = library
@@ -366,6 +451,8 @@ pub fn render(
             .join(", ");
         rows.push((
             library.name.to_lowercase(),
+            library.name.clone(),
+            library.license.clone(),
             format!(
                 "    License {{ name: {:?}, version: {:?}, license: {:?}, used_by: UsedBy::Crates {{ names: &[{names}], more: {} }}, text: {} }},\n",
                 library.name,
@@ -380,6 +467,8 @@ pub fn render(
         let text = (!item.text.is_empty()).then(|| index_of(&item.text));
         rows.push((
             item.name.to_lowercase(),
+            item.name.clone(),
+            item.license.clone(),
             format!(
                 "    License {{ name: {:?}, version: {:?}, license: {:?}, used_by: UsedBy::Purpose(Use::{}), text: {} }},\n",
                 item.name,
@@ -391,26 +480,78 @@ pub fn render(
         ));
     }
     rows.sort();
+    let mut grouped: Vec<Option<&str>> = vec![None; rows.len()];
+    let mut group_rows = String::new();
+    for group in groups {
+        for member in &group.members {
+            let probe = GroupSpec {
+                name: group.name.clone(),
+                members: vec![member.clone()],
+                uses: Vec::new(),
+            };
+            if !rows.iter().any(|(_, name, _, _)| probe.holds(name)) {
+                return Err(AboutBuildError::Groups(format!(
+                    "{}: {member} names nothing the app ships",
+                    group.name
+                )));
+            }
+        }
+        let mut members = Vec::new();
+        let mut licenses: Vec<&str> = Vec::new();
+        for (index, (_, name, license, _)) in rows.iter().enumerate() {
+            if !group.holds(name) {
+                continue;
+            }
+            if let Some(other) = grouped[index] {
+                return Err(AboutBuildError::Groups(format!(
+                    "{name} is in both {other} and {}",
+                    group.name
+                )));
+            }
+            grouped[index] = Some(&group.name);
+            members.push(index.to_string());
+            if !licenses.contains(&license.as_str()) {
+                licenses.push(license);
+            }
+        }
+        let uses = group
+            .uses
+            .iter()
+            .map(|id| format!("{:?}", format!("viewer-licenses-use-{id}")))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let _ = writeln!(
+            group_rows,
+            "    LicenseGroup {{ name: {:?}, license: {:?}, uses: &[{uses}], members: &[{}] }},",
+            group.name,
+            licenses.join(" · "),
+            members.join(", "),
+        );
+    }
     let mut out = String::new();
     out.push_str("// Generated by slideglance-about-build; do not edit.\n");
-    out.push_str("use slideglance_viewer::about::{AboutInfo, License, Use, UsedBy};\n\n");
+    out.push_str(
+        "use slideglance_viewer::about::{AboutInfo, License, LicenseGroup, Use, UsedBy};\n\n",
+    );
     out.push_str("const TEXTS: &[&str] = &[\n");
     for text in &texts {
         let _ = writeln!(out, "    {text:?},");
     }
     out.push_str("];\n\nconst LICENSES: &[License] = &[\n");
-    for (_, row) in &rows {
+    for (_, _, _, row) in &rows {
         out.push_str(row);
     }
+    out.push_str("];\n\nconst GROUPS: &[LicenseGroup] = &[\n");
+    out.push_str(&group_rows);
     let _ = write!(
         out,
-        "];\n\n/// The about data of this build.\npub const ABOUT: AboutInfo = AboutInfo {{\n    version: {version:?},\n    commit: {},\n    licenses: LICENSES,\n    texts: TEXTS,\n}};\n",
+        "];\n\n/// The about data of this build.\npub const ABOUT: AboutInfo = AboutInfo {{\n    version: {version:?},\n    commit: {},\n    licenses: LICENSES,\n    groups: GROUPS,\n    texts: TEXTS,\n}};\n",
         match commit {
             Some(c) => format!("Some({c:?})"),
             None => "None".to_owned(),
         },
     );
-    out
+    Ok(out)
 }
 
 fn option(index: Option<usize>) -> String {
@@ -488,15 +629,24 @@ pub fn generate() -> Result<(), AboutBuildError> {
     let notice = std::fs::read_to_string(&notice_path)
         .map_err(|e| AboutBuildError::Io(notice_path.clone(), e))?;
     let libraries = libraries(&metadata, &package)?;
+    // The groups are optional: without the file every entry is one of the other libraries.
+    let groups_path = root.workspace_root.join(GROUPS_FILE);
+    let groups = match std::fs::read_to_string(&groups_path) {
+        Ok(text) => parse_groups(&text)?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(e) => return Err(AboutBuildError::Io(groups_path, e)),
+    };
     let source = render(
         &version,
         commit_of(&manifest_dir).as_deref(),
         &libraries,
         &parse_notice(&notice)?,
-    );
+        &groups,
+    )?;
     let target = out_dir.join("about.rs");
     std::fs::write(&target, source).map_err(|e| AboutBuildError::Io(target, e))?;
     println!("cargo:rerun-if-changed={}", notice_path.display());
+    println!("cargo:rerun-if-changed={}", groups_path.display());
     println!(
         "cargo:rerun-if-changed={}",
         root.workspace_root.join("Cargo.lock").display()
@@ -637,12 +787,86 @@ mod tests {
                 library("b", &["x"]),
             ],
             &[],
-        );
+            &[],
+        )
+        .unwrap();
         assert_eq!(source.matches("\"MIT text\"").count(), 1);
         assert!(source.contains("names: &[\"x\", \"y\", \"z\"], more: 2"));
         assert!(source.contains("version: \"1.2.3\""));
         assert!(source.contains("commit: Some(\"abc1234\")"));
-        let without = render("1.2.3", None, &[], &[]);
+        let without = render("1.2.3", None, &[], &[], &[]).unwrap();
         assert!(without.contains("commit: None"));
+    }
+
+    const GROUPS: &str = "A preamble line.\n\nOne\n  Members: a, b*\n  Uses: screen, copy\n\nTwo\n  Members: Icons Pack\n  Uses: icons\n";
+
+    #[test]
+    fn a_group_block_gives_its_members_and_its_uses_after_the_preamble() {
+        let groups = parse_groups(GROUPS).unwrap();
+        assert_eq!(groups.len(), 2);
+        assert_eq!(groups[0].members, ["a", "b*"]);
+        assert_eq!(groups[0].uses, ["screen", "copy"]);
+        assert!(groups[0].holds("bee") && !groups[0].holds("abe"));
+        assert!(parse_groups("Three\n  Members: a\n").is_err());
+    }
+
+    fn library(name: &str) -> Library {
+        Library {
+            name: name.to_owned(),
+            version: "1.0.0".to_owned(),
+            license: "MIT".to_owned(),
+            used_by: vec!["x".to_owned()],
+            text: Some(format!("{name} text")),
+        }
+    }
+
+    /// A group names its members by their place in the sorted list, the crates and the NOTICE
+    /// material alike; one that names nothing the app ships, or an entry in two groups, is refused.
+    #[test]
+    fn the_groups_name_their_members_by_place_and_refuse_what_is_not_shipped() {
+        let notice = parse_notice(NOTICE).unwrap();
+        let groups = parse_groups(GROUPS).unwrap();
+        let source = render(
+            "1.0.0",
+            None,
+            &[library("a"), library("bee"), library("c")],
+            &notice,
+            &groups,
+        )
+        .unwrap();
+        // Sorted: a, A Font, bee, c, Icons Pack.
+        assert!(source.contains("LicenseGroup { name: \"One\", license: \"MIT\", uses: &[\"viewer-licenses-use-screen\", \"viewer-licenses-use-copy\"], members: &[0, 2] }"), "{source}");
+        assert!(source.contains("LicenseGroup { name: \"Two\", license: \"MIT\", uses: &[\"viewer-licenses-use-icons\"], members: &[4] }"), "{source}");
+        let stale = parse_groups("One\n  Members: gone\n  Uses: screen\n").unwrap();
+        assert!(render("1.0.0", None, &[library("a")], &[], &stale).is_err());
+        let twice =
+            parse_groups("One\n  Members: a\n  Uses: screen\nTwo\n  Members: a*\n  Uses: copy\n")
+                .unwrap();
+        assert!(render("1.0.0", None, &[library("a")], &[], &twice).is_err());
+    }
+
+    /// Every use the repository's groups name has its name in each language the viewer ships.
+    #[test]
+    fn every_use_of_the_repositorys_groups_has_its_name_in_both_languages() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let groups =
+            parse_groups(&std::fs::read_to_string(root.join(GROUPS_FILE)).unwrap()).unwrap();
+        for lang in ["ko", "en"] {
+            let strings = std::fs::read_to_string(root.join(format!(
+                "crates/slideglance-viewer/strings/{lang}/about.ftl"
+            )))
+            .unwrap();
+            for group in &groups {
+                for id in &group.uses {
+                    assert!(
+                        strings
+                            .lines()
+                            .any(|l| l.starts_with(&format!("viewer-licenses-use-{id} ="))),
+                        "{lang}: no name for the use {id} of {}",
+                        group.name
+                    );
+                }
+            }
+        }
     }
 }

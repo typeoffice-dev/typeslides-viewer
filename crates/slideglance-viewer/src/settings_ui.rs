@@ -19,7 +19,7 @@ use slideglance_look::widgets::{
 };
 use slideglance_look::{Icon, Look};
 
-use crate::about::{APP_NAME, License, REPOSITORY, Use, UsedBy};
+use crate::about::{APP_NAME, License, REPOSITORY};
 use crate::components::{AboutCard, Crumb, LicenseRow, LicenseTable, PageTitle, SettingGroup};
 use crate::keys::{
     VIEWER_ABOUT_COPIED_MESSAGE, VIEWER_ABOUT_COPY_INFO, VIEWER_ABOUT_COPYRIGHT,
@@ -27,10 +27,8 @@ use crate::keys::{
     VIEWER_ABOUT_LICENSE, VIEWER_ABOUT_LOGO_NAME, VIEWER_ABOUT_MADE_BY, VIEWER_ABOUT_OPEN_SOURCE,
     VIEWER_ABOUT_REPOSITORY, VIEWER_ABOUT_VERSION, VIEWER_ABOUT_VERSION_ONLY,
     VIEWER_LICENSES_COLUMN_LICENSE, VIEWER_LICENSES_COLUMN_NAME, VIEWER_LICENSES_COLUMN_USED_BY,
-    VIEWER_LICENSES_HEADING, VIEWER_LICENSES_NO_TEXT, VIEWER_LICENSES_USE_APP_FONTS,
-    VIEWER_LICENSES_USE_ICONS, VIEWER_LICENSES_USE_LOGO, VIEWER_LICENSES_USE_UI_FONT,
-    VIEWER_LICENSES_USED_CRATES, VIEWER_LICENSES_USED_MORE, VIEWER_SETTINGS_BACK,
-    VIEWER_SETTINGS_GROUP_LANGUAGE, VIEWER_SETTINGS_LANGUAGE,
+    VIEWER_LICENSES_HEADING, VIEWER_LICENSES_NO_TEXT, VIEWER_LICENSES_OTHERS, VIEWER_LICENSES_USES,
+    VIEWER_SETTINGS_BACK, VIEWER_SETTINGS_GROUP_LANGUAGE, VIEWER_SETTINGS_LANGUAGE,
     VIEWER_SETTINGS_LANGUAGE__DESCRIPTION, VIEWER_SETTINGS_LANGUAGE_SYSTEM,
     VIEWER_SETTINGS_PDF_HIDDEN, VIEWER_SETTINGS_PDF_HIDDEN__DESCRIPTION,
     VIEWER_SETTINGS_SECTION_ABOUT, VIEWER_SETTINGS_SECTION_GENERAL, VIEWER_SETTINGS_SECTION_PDF,
@@ -273,10 +271,10 @@ impl Viewer {
     pub(crate) fn licenses_page(&mut self, ui: &mut Ui) {
         let mut intents = Vec::new();
         self.write_license_rows();
-        let Some(about) = self.about else {
+        if self.about.is_none() {
             self.page = None;
             return;
-        };
+        }
         let mut bars = self.take_bars();
         let mut pressed = None;
         let ctx = ui.ctx().clone();
@@ -316,11 +314,9 @@ impl Viewer {
                         rows: &licenses.rows,
                         no_text: l10n.text(VIEWER_LICENSES_NO_TEXT),
                     };
+                    let bodies = &licenses.bodies;
                     table.show(ui, &mut licenses.open, |index| {
-                        about
-                            .licenses
-                            .get(index)
-                            .and_then(|entry| about.text_of(entry))
+                        bodies.get(index).map(String::as_str)
                     });
                 });
             });
@@ -341,43 +337,53 @@ impl Viewer {
         let Some(about) = self.about else {
             return;
         };
-        self.licenses.rows = about
-            .licenses
-            .iter()
-            .map(|entry| self.license_row(entry))
-            .collect();
-        self.licenses.revision = Some(revision);
-    }
-
-    fn license_row(&self, entry: &License) -> LicenseRow {
         let l10n = &self.l10n;
-        let name = match entry.version.is_empty() {
-            true => entry.name.to_owned(),
-            false => format!("{} {}", entry.name, entry.version),
-        };
-        let used_by = match entry.used_by {
-            UsedBy::Purpose(purpose) => l10n.text(match purpose {
-                Use::Icons => VIEWER_LICENSES_USE_ICONS,
-                Use::UiFont => VIEWER_LICENSES_USE_UI_FONT,
-                Use::AppFonts => VIEWER_LICENSES_USE_APP_FONTS,
-                Use::Logo => VIEWER_LICENSES_USE_LOGO,
-            }),
-            UsedBy::Crates { names, more: 0 } => l10n.text_with(
-                VIEWER_LICENSES_USED_CRATES,
-                &Args::new().text("names", names.join(", ")),
-            ),
-            UsedBy::Crates { names, more } => l10n.text_with(
-                VIEWER_LICENSES_USED_MORE,
-                &Args::new()
-                    .text("names", names.join(", "))
-                    .number("count", f64::from(more)),
-            ),
-        };
-        LicenseRow {
-            name,
-            license: entry.license.to_owned(),
-            used_by,
+        let no_text = l10n.text(VIEWER_LICENSES_NO_TEXT);
+        let mut rows = Vec::new();
+        let mut bodies = Vec::new();
+        for group in about.groups {
+            // The uses' names in the window's language, one list.
+            let names: Vec<String> = group
+                .uses
+                .iter()
+                .map(|id| l10n.text(Key::message(id)).as_str().to_owned())
+                .collect();
+            let used_by = (!names.is_empty()).then(|| {
+                l10n.text_with(
+                    VIEWER_LICENSES_USES,
+                    &Args::new().text("names", names.join(", ")),
+                )
+            });
+            rows.push(LicenseRow {
+                name: group.name.to_owned(),
+                license: group.license.to_owned(),
+                used_by,
+            });
+            let members: Vec<&License> = group
+                .members
+                .iter()
+                .filter_map(|i| about.licenses.get(*i as usize))
+                .collect();
+            bodies.push(about.texts_of(&members, no_text.as_str()));
         }
+        let others = about.others();
+        if !others.is_empty() {
+            rows.push(LicenseRow {
+                name: l10n
+                    .text_with(
+                        VIEWER_LICENSES_OTHERS,
+                        &Args::new().number("count", others.len() as f64),
+                    )
+                    .as_str()
+                    .to_owned(),
+                license: String::new(),
+                used_by: None,
+            });
+            bodies.push(about.texts_of(&others, no_text.as_str()));
+        }
+        self.licenses.rows = rows;
+        self.licenses.bodies = bodies;
+        self.licenses.revision = Some(revision);
     }
 
     /// Does what the user did on the page, after the page was drawn.
@@ -425,6 +431,8 @@ impl Viewer {
 #[derive(Debug, Default)]
 pub(crate) struct Licenses {
     pub rows: Vec<LicenseRow>,
+    /// What opening each row shows: its entries' license texts.
+    pub bodies: Vec<String>,
     pub revision: Option<u64>,
     pub open: Option<usize>,
 }
@@ -554,7 +562,7 @@ mod tests {
     use slideglance_l10n::Language;
 
     use super::*;
-    use crate::about::{AboutInfo, License, Use, UsedBy};
+    use crate::about::{AboutInfo, License, LicenseGroup, Use, UsedBy};
 
     const LICENSES: &[License] = &[
         License {
@@ -590,10 +598,26 @@ mod tests {
         },
     ];
 
+    const GROUPS: &[LicenseGroup] = &[
+        LicenseGroup {
+            name: "egui · eframe",
+            license: "MIT OR Apache-2.0",
+            uses: &["viewer-licenses-use-screen"],
+            members: &[0],
+        },
+        LicenseGroup {
+            name: "Fluent UI System Icons",
+            license: "MIT",
+            uses: &["viewer-licenses-use-icons", "viewer-licenses-use-svg"],
+            members: &[2],
+        },
+    ];
+
     const ABOUT: AboutInfo = AboutInfo {
         version: "1.2.3",
         commit: Some("abc1234"),
         licenses: LICENSES,
+        groups: GROUPS,
         texts: &["MIT text"],
     };
 
@@ -629,36 +653,51 @@ mod tests {
         assert!(!v.version_copied, "and forgets it on another section");
     }
 
+    /// The rows are the groups, each with its uses in the language of the window, then one row
+    /// of the libraries no group stands for; opening a row shows its entries' texts.
     #[test]
-    fn a_license_row_says_where_the_entry_is_used_in_the_language_of_the_window() {
+    fn the_license_rows_are_the_groups_and_one_row_of_the_other_libraries() {
         let mut v = viewer(Language::Korean);
         v.write_license_rows();
-        let used: Vec<&str> = v.licenses.rows.iter().map(|r| r.used_by.as_str()).collect();
-        assert_eq!(
-            used,
-            [
-                "slideglance-look",
-                "slideglance-layout, slideglance-doc, slideglance-render 외 4곳",
-                "아이콘"
-            ]
-        );
         let names: Vec<&str> = v.licenses.rows.iter().map(|r| r.name.as_str()).collect();
         assert_eq!(
             names,
-            ["egui 0.37.0", "taffy 0.9.1", "Fluent UI System Icons"]
+            [
+                "egui · eframe",
+                "Fluent UI System Icons",
+                "그 밖의 라이브러리 1개"
+            ]
         );
+        let used: Vec<Option<&str>> = v
+            .licenses
+            .rows
+            .iter()
+            .map(|r| r.used_by.as_ref().map(|u| u.as_str()))
+            .collect();
+        assert_eq!(
+            used,
+            [Some("화면과 창"), Some("아이콘, 아이콘과 SVG 그림"), None]
+        );
+        assert!(v.licenses.bodies[0].starts_with("egui 0.37.0\n\nMIT text"));
+        assert!(v.licenses.bodies[2].starts_with("taffy 0.9.1\n\n"));
 
         v.set_language(Language::English);
         v.write_license_rows();
-        let used: Vec<&str> = v.licenses.rows.iter().map(|r| r.used_by.as_str()).collect();
+        let used: Vec<Option<&str>> = v
+            .licenses
+            .rows
+            .iter()
+            .map(|r| r.used_by.as_ref().map(|u| u.as_str()))
+            .collect();
         assert_eq!(
             used,
             [
-                "slideglance-look",
-                "slideglance-layout, slideglance-doc, slideglance-render and 4 more",
-                "Icons"
+                Some("Screens and windows"),
+                Some("Icons, Icons and SVG pictures"),
+                None
             ]
         );
+        assert_eq!(v.licenses.rows[2].name, "1 other library");
     }
 
     /// The rows are written once for a language, and let go with the page.
@@ -672,10 +711,14 @@ mod tests {
             let revision = v.licenses.revision;
             v.write_license_rows();
             assert_eq!(v.licenses.revision, revision, "not written again");
-            assert_eq!(v.licenses.rows.len(), LICENSES.len());
+            assert_eq!(v.licenses.rows.len(), GROUPS.len() + 1);
             v.licenses.open = Some(1);
             v.close_page();
-            assert!(v.licenses.rows.is_empty() && v.licenses.open.is_none());
+            assert!(
+                v.licenses.rows.is_empty()
+                    && v.licenses.bodies.is_empty()
+                    && v.licenses.open.is_none()
+            );
         }
         let _ = ctx;
     }
