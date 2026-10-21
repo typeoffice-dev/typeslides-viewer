@@ -25,18 +25,18 @@ slideglance-about-build = { path = "crates/slideglance-about-build", version = "
 slideglance-look = { path = "crates/slideglance-look", version = "1.0.0-alpha.0" }
 # slideglance-builder, pinned to one commit. Side by side under one folder, that folder's
 # .cargo/config.toml patches these to the sibling checkout.
-slideglance-model = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "764fc32f67474e4d15432ae784f5f11cdab7e74b" }
-slideglance-doc = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "764fc32f67474e4d15432ae784f5f11cdab7e74b" }
-slideglance-text = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "764fc32f67474e4d15432ae784f5f11cdab7e74b" }
-slideglance-layout = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "764fc32f67474e4d15432ae784f5f11cdab7e74b" }
-slideglance-registry = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "764fc32f67474e4d15432ae784f5f11cdab7e74b" }
-slideglance-units = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "764fc32f67474e4d15432ae784f5f11cdab7e74b" }
-slideglance-render = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "764fc32f67474e4d15432ae784f5f11cdab7e74b" }
-slideglance-raster = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "764fc32f67474e4d15432ae784f5f11cdab7e74b" }
-slideglance-font = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "764fc32f67474e4d15432ae784f5f11cdab7e74b" }
-slideglance-draw = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "764fc32f67474e4d15432ae784f5f11cdab7e74b" }
-slideglance-pdf = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "764fc32f67474e4d15432ae784f5f11cdab7e74b" }
-slideglance-pptx = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "764fc32f67474e4d15432ae784f5f11cdab7e74b" }
+slideglance-model = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "f3183c31cb3ceacb85f19410fdc24423a78ae6b7" }
+slideglance-doc = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "f3183c31cb3ceacb85f19410fdc24423a78ae6b7" }
+slideglance-text = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "f3183c31cb3ceacb85f19410fdc24423a78ae6b7" }
+slideglance-layout = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "f3183c31cb3ceacb85f19410fdc24423a78ae6b7" }
+slideglance-registry = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "f3183c31cb3ceacb85f19410fdc24423a78ae6b7" }
+slideglance-units = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "f3183c31cb3ceacb85f19410fdc24423a78ae6b7" }
+slideglance-render = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "f3183c31cb3ceacb85f19410fdc24423a78ae6b7" }
+slideglance-raster = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "f3183c31cb3ceacb85f19410fdc24423a78ae6b7" }
+slideglance-font = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "f3183c31cb3ceacb85f19410fdc24423a78ae6b7" }
+slideglance-draw = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "f3183c31cb3ceacb85f19410fdc24423a78ae6b7" }
+slideglance-pdf = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "f3183c31cb3ceacb85f19410fdc24423a78ae6b7" }
+slideglance-pptx = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "f3183c31cb3ceacb85f19410fdc24423a78ae6b7" }
 zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2"] }
 egui = "0.37"
 eframe = "0.37"
@@ -80,6 +80,6 @@ muda = { version = "0.21.2", default-features = false }
 debug = "line-tables-only"
 
 [patch.crates-io]
-emf-core = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "764fc32f67474e4d15432ae784f5f11cdab7e74b" }
-kurbo = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "764fc32f67474e4d15432ae784f5f11cdab7e74b" }
-ttf-parser = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "764fc32f67474e4d15432ae784f5f11cdab7e74b" }
+emf-core = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "f3183c31cb3ceacb85f19410fdc24423a78ae6b7" }
+kurbo = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "f3183c31cb3ceacb85f19410fdc24423a78ae6b7" }
+ttf-parser = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "f3183c31cb3ceacb85f19410fdc24423a78ae6b7" }
