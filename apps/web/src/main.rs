@@ -1,7 +1,13 @@
 //! The SlideGlance viewer in the browser: a canvas filling the page, with the viewer in it.
 //!
-//! 「Open deck folder」 picks a deck folder; its files are read into memory and shown through
-//! `Session::view_files`. The app font set is fetched from `fonts/` beside the page as a
+//! 「Open」 (the page bar's button, ⌘O and the viewer's own 「열기」, all through the command
+//! table) opens a menu of the browser's two pickers, one for a presentation folder and one for a
+//! PPTX file, since a browser offers no picker that takes both; the button of a refusal's bar
+//! opens the picker it names. A folder or a file dropped on the page opens too, the first of
+//! several. What was chosen is read into memory and opened by the viewer as the desktop opens
+//! it: a folder's files as a view session when they hold the deck module, a PPTX file imported
+//! within the browser's read limits; what cannot be opened is answered with the desktop's error
+//! bar. The browser reads it once and watches nothing. The app font set is fetched from `fonts/` beside the page as a
 //! deck's text asks for its faces: only Liberation Sans, the face a family nothing maps draws
 //! in, is fetched before the first deck opens. A face asked for and not arrived answers absent,
 //! so the deck is measured and drawn with the faces that stand in for it, the file is fetched,
@@ -37,23 +43,25 @@ mod web {
     use std::sync::Arc;
     use std::time::Duration;
 
-    use eframe::egui::{Context, Ui};
+    use eframe::egui::{Context, Popup, PopupCloseBehavior, Response, Ui};
     use eframe::{App, AppCreator, Frame, WebOptions, WebRunner};
-    use slideglance_doc::{ENTRY, Files};
+    use slideglance_doc::Files;
     use slideglance_font::{
         AppFonts, AppStyle, ArrivingSource, LAST_RESORT_FAMILIES, app_font_files,
     };
     use slideglance_l10n::{Args, Message};
     use slideglance_look::Icon;
-    use slideglance_look::widgets::{Edge, Label, Surface, Tone, ToolbarButton, WindowLayout};
-    use slideglance_session::Session;
+    use slideglance_look::widgets::{
+        Edge, Label, MenuItem, MenuKind, Surface, Tone, ToolbarButton, WindowLayout, menu_frame,
+    };
     use slideglance_viewer::app_data::AppData;
     use slideglance_viewer::commands::Command;
     use slideglance_viewer::keys::{
         VIEWER_FETCHING_FACES, VIEWER_FETCHING_FONTS, VIEWER_FONTS_UNFETCHED, VIEWER_FONTS_UNREAD,
-        VIEWER_OPEN_FAILED, VIEWER_OPEN_FOLDER, VIEWER_PDF_DOWNLOAD_FAILED, VIEWER_PDF_DOWNLOADED,
+        VIEWER_OPEN_FAILED, VIEWER_PDF_DOWNLOAD_FAILED, VIEWER_PDF_DOWNLOADED, VIEWER_WEB_OPEN,
+        VIEWER_WEB_OPEN_FILE, VIEWER_WEB_OPEN_FOLDER,
     };
-    use slideglance_viewer::{Viewer, readable_fonts};
+    use slideglance_viewer::{OpenAgain, OpenRequest, Viewer, readable_fonts};
     use wasm_bindgen::JsCast as _;
     use wasm_bindgen::prelude::{Closure, JsValue};
     use wasm_bindgen_futures::{JsFuture, spawn_local};
@@ -65,6 +73,20 @@ mod web {
 
     /// The name the PDF export is downloaded under.
     const PDF_NAME: &str = "deck.pdf";
+
+    /// A presentation chosen in a picker or dropped on the page, read into memory.
+    enum Chosen {
+        /// The files of the folder named `name`, by their paths below it.
+        Folder { name: String, files: Files },
+        /// The file named `name`.
+        File { name: String, bytes: Vec<u8> },
+    }
+
+    /// The browser's two pickers, hidden in the page: a folder's and a PPTX file's.
+    struct Pickers {
+        folder: web_sys::HtmlInputElement,
+        file: web_sys::HtmlInputElement,
+    }
 
     /// What the page's callbacks hand the app between frames.
     #[derive(Default)]
@@ -79,8 +101,8 @@ mod web {
         unfetched: Vec<String>,
         /// The fetches not finished.
         in_flight: usize,
-        /// The files of a deck folder picked and read.
-        deck: Option<Files>,
+        /// The presentation chosen and read, until the first face arrived and it is opened.
+        chosen: Option<Chosen>,
         /// Why something could not be read.
         failure: Option<Message>,
         /// Whether the first face is still being fetched.
@@ -102,7 +124,7 @@ mod web {
     struct Page {
         viewer: Viewer,
         inbox: Rc<RefCell<Inbox>>,
-        picker: Option<web_sys::HtmlInputElement>,
+        pickers: Option<Pickers>,
         /// The object URL of the last PDF handed to the browser, held until the next one so
         /// the browser can finish reading it: one document's bytes at most.
         download: Option<String>,
@@ -120,12 +142,18 @@ mod web {
                 self.viewer.fail(failure);
             }
             if !inbox.fetching
-                && let Some(files) = inbox.deck.take()
+                && let Some(chosen) = inbox.chosen.take()
             {
                 let fonts = inbox.fonts.clone();
-                self.built_at = fonts.as_ref().map_or(0, |f| f.generation());
-                self.viewer.open(Session::view_files(files, ENTRY, fonts));
-                self.marked = Marked::Nothing;
+                let generation = fonts.as_ref().map_or(0, |f| f.generation());
+                let opened = match chosen {
+                    Chosen::Folder { name, files } => self.viewer.open_files(&name, files, fonts),
+                    Chosen::File { name, bytes } => self.viewer.open_bytes(&name, bytes, fonts),
+                };
+                if opened {
+                    self.built_at = generation;
+                    self.marked = Marked::Nothing;
+                }
             }
             if !inbox.unfetched.is_empty() {
                 let files = std::mem::take(&mut inbox.unfetched).join(", ");
@@ -156,7 +184,7 @@ mod web {
                     }
                 }
             }
-            if inbox.fetching || inbox.deck.is_some() {
+            if inbox.fetching || inbox.chosen.is_some() {
                 ctx.request_repaint_after(Duration::from_millis(100));
             }
             drop(inbox);
@@ -179,20 +207,23 @@ mod web {
                 };
                 self.viewer.notify(notice);
             }
-            // The page's folder button gives 「열기」 through the command table, as ⌘O and the
-            // viewer's own 「열기」 do; the request is answered below with the browser's picker.
+            // The page's open button gives 「열기」 through the command table, as ⌘O and the
+            // viewer's own 「열기」 do; the request is answered below with the pickers' menu.
             let mut run_open = false;
+            let mut opener = None;
             WindowLayout::new(ui, "web").bar(Edge::Top, Surface::Chrome, |ui| {
                 let l10n = self.viewer.localizer();
                 let open = ToolbarButton::new(
                     self.viewer.look(),
                     Icon::FolderOpen,
-                    l10n.text(VIEWER_OPEN_FOLDER),
+                    l10n.text(VIEWER_WEB_OPEN),
                 )
                 .enabled(self.viewer.enabled(Command::Open));
-                if ui.add(open).clicked() {
+                let open = ui.add(open);
+                if open.clicked() {
                     run_open = true;
                 }
+                opener = Some(open);
                 let inbox = self.inbox.borrow();
                 if inbox.fetching {
                     ui.add(Label::new(l10n.text(VIEWER_FETCHING_FONTS)).tone(Tone::Secondary));
@@ -206,16 +237,51 @@ mod web {
                 self.viewer.run(ui.ctx(), Command::Open);
             }
             self.viewer.show(ui);
-            if self.viewer.take_open_request()
-                && let Some(picker) = &self.picker
-            {
-                picker.click();
+            if let Some(opener) = &opener {
+                self.answer_open(ui, opener);
             }
             self.mark();
         }
     }
 
     impl Page {
+        /// Answers 「열기」 with what it asked for: the menu of the two pickers under the page's
+        /// open button, or the picker a refusal's bar names. A row of the menu opens its picker
+        /// within the click that chose it, which the browser requires of a picker.
+        fn answer_open(&mut self, ui: &Ui, opener: &Response) {
+            let Some(pickers) = &self.pickers else {
+                return;
+            };
+            let menu = opener.id.with("open-menu");
+            match self.viewer.take_open() {
+                Some(OpenRequest::Any) => Popup::open_id(ui.ctx(), menu),
+                Some(OpenRequest::Again(OpenAgain::Folder)) => pickers.folder.click(),
+                Some(OpenRequest::Again(OpenAgain::File)) => pickers.file.click(),
+                None => {}
+            }
+            let look = self.viewer.look();
+            let l10n = self.viewer.localizer();
+            Popup::from_response(opener)
+                .id(menu)
+                .open_memory(None)
+                .close_behavior(PopupCloseBehavior::CloseOnClick)
+                .frame(menu_frame(MenuKind::Light))
+                .show(|ui| {
+                    let folder =
+                        MenuItem::new(look, MenuKind::Light, l10n.text(VIEWER_WEB_OPEN_FOLDER))
+                            .icon(Icon::Folder);
+                    if ui.add(folder).clicked() {
+                        pickers.folder.click();
+                    }
+                    let file =
+                        MenuItem::new(look, MenuKind::Light, l10n.text(VIEWER_WEB_OPEN_FILE))
+                            .icon(Icon::DocumentText);
+                    if ui.add(file).clicked() {
+                        pickers.file.click();
+                    }
+                });
+        }
+
         /// Marks the moments a timing harness reads, once per deck: its first slide drawn, and
         /// every face its builds asked for arrived and drawn.
         fn mark(&mut self) {
@@ -263,7 +329,10 @@ mod web {
             ..Inbox::default()
         }));
         spawn_local(fetch_fonts(Rc::clone(&inbox)));
-        let picker = folder_picker(Rc::clone(&inbox));
+        let pickers = pickers(&inbox);
+        if listen_for_drops(&inbox).is_none() {
+            web_sys::console::error_1(&"slideglance-viewer-web: drops are not taken".into());
+        }
         let Some(canvas) = page_canvas() else {
             web_sys::console::error_1(&"slideglance-viewer-web: no page body to draw in".into());
             return;
@@ -277,14 +346,14 @@ mod web {
                     viewer.set_app_data(data);
                 }
                 viewer.look().apply(&creation.egui_ctx);
-                // The page answers 「열기」 with the browser's folder picker, when it has one.
-                if picker.is_some() {
+                // The page answers 「열기」 with the browser's pickers, when it has them.
+                if pickers.is_some() {
                     viewer.answer_open();
                 }
                 Ok(Box::new(Page {
                     viewer,
                     inbox,
-                    picker,
+                    pickers,
                     download: None,
                     built_at: 0,
                     ui_fonts_at: None,
@@ -314,9 +383,32 @@ mod web {
         Some(canvas)
     }
 
-    /// A hidden folder input whose choice is read into `inbox`, every file under the deck
-    /// path it has below the folder picked.
-    fn folder_picker(inbox: Rc<RefCell<Inbox>>) -> Option<web_sys::HtmlInputElement> {
+    /// The page's two pickers, each a hidden file input in the body named by its
+    /// `data-open` (`folder`, `file`), whose choice is read into `inbox`.
+    fn pickers(inbox: &Rc<RefCell<Inbox>>) -> Option<Pickers> {
+        let folder = picker("folder", inbox, |input| {
+            input.set_multiple(true);
+            input.set_webkitdirectory(true);
+        })?;
+        let file = picker("file", inbox, |input| {
+            input.set_accept(PPTX_TYPES);
+        })?;
+        Some(Pickers { folder, file })
+    }
+
+    /// The file types the file picker offers: a PPTX package.
+    const PPTX_TYPES: &str =
+        ".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation";
+
+    /// A hidden file input named `kind`, set up by `shape`, appended to the page's body; what is
+    /// chosen in it is read into `inbox`: every file of a folder below the folder picked, or the
+    /// one file picked. The input is emptied after each choice, so the same choice made again
+    /// is read again.
+    fn picker(
+        kind: &'static str,
+        inbox: &Rc<RefCell<Inbox>>,
+        shape: impl FnOnce(&web_sys::HtmlInputElement),
+    ) -> Option<web_sys::HtmlInputElement> {
         let document = web_sys::window()?.document()?;
         let input = document
             .create_element("input")
@@ -324,21 +416,81 @@ mod web {
             .dyn_into::<web_sys::HtmlInputElement>()
             .ok()?;
         input.set_type("file");
-        input.set_multiple(true);
-        input.set_webkitdirectory(true);
+        input.set_hidden(true);
+        input.set_attribute("data-open", kind).ok()?;
+        shape(&input);
+        document.body()?.append_child(&input).ok()?;
         let reading = input.clone();
+        let inbox = Rc::clone(inbox);
         let changed = Closure::<dyn FnMut()>::new(move || {
             let Some(list) = reading.files() else {
                 return;
             };
             let files: Vec<web_sys::File> =
                 (0..list.length()).filter_map(|i| list.get(i)).collect();
-            spawn_local(read_folder(files, Rc::clone(&inbox)));
+            reading.set_value("");
+            match kind {
+                "folder" => spawn_local(read_folder(files, Rc::clone(&inbox))),
+                _ => {
+                    if let Some(file) = files.into_iter().next() {
+                        spawn_local(read_file(file, Rc::clone(&inbox)));
+                    }
+                }
+            }
         });
         input.set_onchange(Some(changed.as_ref().unchecked_ref()));
         // The input lives as long as the page, and so does its handler.
         changed.forget();
         Some(input)
+    }
+
+    /// Takes a folder or a file dropped on the page, the first of several, before the canvas
+    /// does: the browser hands a dropped folder's contents only to its entry, read while the
+    /// drop is handled (`webkitGetAsEntry`), which the canvas does not ask for.
+    fn listen_for_drops(inbox: &Rc<RefCell<Inbox>>) -> Option<()> {
+        let window = web_sys::window()?;
+        let capture = web_sys::AddEventListenerOptions::new();
+        capture.set_capture(true);
+        // The page takes drops wherever they land, so the browser never opens a file itself.
+        let over = Closure::<dyn FnMut(web_sys::DragEvent)>::new(|event: web_sys::DragEvent| {
+            event.prevent_default();
+        });
+        let inbox = Rc::clone(inbox);
+        let dropped =
+            Closure::<dyn FnMut(web_sys::DragEvent)>::new(move |event: web_sys::DragEvent| {
+                event.prevent_default();
+                let Some(items) = event.data_transfer().map(|t| t.items()) else {
+                    return;
+                };
+                let Some(item) = (0..items.length())
+                    .filter_map(|i| items.get(i))
+                    .find(|item| item.kind() == "file")
+                else {
+                    return;
+                };
+                // An item without an entry (a browser that gives none) is read as a file.
+                match item.webkit_get_as_entry() {
+                    Ok(Some(entry)) => spawn_local(read_entry(entry, Rc::clone(&inbox))),
+                    _ => {
+                        if let Ok(Some(file)) = item.get_as_file() {
+                            spawn_local(read_file(file, Rc::clone(&inbox)));
+                        }
+                    }
+                }
+            });
+        for (name, listener) in [("dragover", &over), ("drop", &dropped)] {
+            window
+                .add_event_listener_with_callback_and_add_event_listener_options(
+                    name,
+                    listener.as_ref().unchecked_ref(),
+                    &capture,
+                )
+                .ok()?;
+        }
+        // The listeners live as long as the page.
+        over.forget();
+        dropped.forget();
+        Some(())
     }
 
     /// The browser's languages, most wanted first (`navigator.languages`).
@@ -360,31 +512,124 @@ mod web {
         Message::from(VIEWER_FONTS_UNREAD)
     }
 
-    /// Reads the files of a folder picked into a deck, by their paths below it.
+    /// Reads the files of a folder picked, by their paths below it, into the presentation
+    /// chosen.
     async fn read_folder(files: Vec<web_sys::File>, inbox: Rc<RefCell<Inbox>>) {
-        let mut deck = Files::new();
+        let mut name = String::new();
+        let mut folder = Files::new();
         for file in files {
             let path = js_sys::Reflect::get(&file, &JsValue::from_str("webkitRelativePath"))
                 .ok()
                 .and_then(|v| v.as_string())
                 .unwrap_or_else(|| file.name());
             // The first part is the folder picked.
-            let path = path
-                .split_once('/')
-                .map_or(path.as_str(), |(_, rest)| rest)
-                .to_string();
+            let (picked, below) = path.split_once('/').unwrap_or(("", path.as_str()));
+            if name.is_empty() {
+                name = picked.to_string();
+            }
             match bytes(JsFuture::from(file.array_buffer()).await) {
                 Ok(b) => {
-                    deck.insert(path, b);
+                    folder.insert(below.to_string(), b);
                 }
-                Err(e) => {
-                    web_sys::console::error_1(&format!("{path}: {e:?}").into());
-                    inbox.borrow_mut().failure = Some(Message::from(VIEWER_OPEN_FAILED));
-                    return;
+                Err(e) => return unreadable(&inbox, &format!("{path}: {e:?}")),
+            }
+        }
+        inbox.borrow_mut().chosen = Some(Chosen::Folder {
+            name,
+            files: folder,
+        });
+    }
+
+    /// Reads the file picked into the presentation chosen.
+    async fn read_file(file: web_sys::File, inbox: Rc<RefCell<Inbox>>) {
+        let name = file.name();
+        match bytes(JsFuture::from(file.array_buffer()).await) {
+            Ok(bytes) => inbox.borrow_mut().chosen = Some(Chosen::File { name, bytes }),
+            Err(e) => unreadable(&inbox, &format!("{name}: {e:?}")),
+        }
+    }
+
+    /// Reads the folder or file dropped, `entry`, into the presentation chosen: every file
+    /// below a folder by its path below it.
+    async fn read_entry(entry: web_sys::FileSystemEntry, inbox: Rc<RefCell<Inbox>>) {
+        let name = entry.name();
+        let chosen = match entry.is_directory() {
+            true => read_tree(entry.unchecked_into())
+                .await
+                .map(|files| Chosen::Folder {
+                    name: name.clone(),
+                    files,
+                }),
+            false => match entry_file(entry.unchecked_ref()).await {
+                Ok(file) => {
+                    bytes(JsFuture::from(file.array_buffer()).await).map(|bytes| Chosen::File {
+                        name: name.clone(),
+                        bytes,
+                    })
+                }
+                Err(e) => Err(e),
+            },
+        };
+        match chosen {
+            Ok(chosen) => inbox.borrow_mut().chosen = Some(chosen),
+            Err(e) => unreadable(&inbox, &format!("{name}: {e:?}")),
+        }
+    }
+
+    /// Every file below the folder `root`, by its path below it.
+    async fn read_tree(root: web_sys::FileSystemDirectoryEntry) -> Result<Files, JsValue> {
+        // An entry's full path starts with the root's own: `/<root>/`.
+        let prefix = format!("{}/", root.full_path());
+        let mut files = Files::new();
+        let mut folders = vec![root];
+        while let Some(folder) = folders.pop() {
+            let reader = folder.create_reader();
+            // A reader hands its entries in batches until one comes back empty.
+            loop {
+                let batch = read_entries(&reader).await?;
+                if batch.length() == 0 {
+                    break;
+                }
+                for entry in batch.iter() {
+                    let entry: web_sys::FileSystemEntry = entry.unchecked_into();
+                    if entry.is_directory() {
+                        folders.push(entry.unchecked_into());
+                        continue;
+                    }
+                    let full = entry.full_path();
+                    let path = full.strip_prefix(&prefix).unwrap_or(&full).to_string();
+                    let file = entry_file(entry.unchecked_ref()).await?;
+                    files.insert(path, bytes(JsFuture::from(file.array_buffer()).await)?);
                 }
             }
         }
-        inbox.borrow_mut().deck = Some(deck);
+        Ok(files)
+    }
+
+    /// The next batch of `reader`'s entries; an empty one once it has handed them all.
+    async fn read_entries(
+        reader: &web_sys::FileSystemDirectoryReader,
+    ) -> Result<js_sys::Array, JsValue> {
+        let mut called = Ok(());
+        let promise = js_sys::Promise::new(&mut |resolve, reject| {
+            called = reader.read_entries_with_callback_and_callback(&resolve, &reject);
+        });
+        called?;
+        Ok(JsFuture::from(promise).await?.unchecked_into())
+    }
+
+    /// The file of the file entry `entry`.
+    async fn entry_file(entry: &web_sys::FileSystemFileEntry) -> Result<web_sys::File, JsValue> {
+        let promise = js_sys::Promise::new(&mut |resolve, reject| {
+            entry.file_with_callback_and_callback(&resolve, &reject);
+        });
+        JsFuture::from(promise).await?.dyn_into()
+    }
+
+    /// Tells that a presentation chosen could not be read; the cause goes to the console.
+    fn unreadable(inbox: &Rc<RefCell<Inbox>>, cause: &str) {
+        web_sys::console::error_1(&cause.into());
+        inbox.borrow_mut().failure = Some(Message::from(VIEWER_OPEN_FAILED));
     }
 
     /// Hands `bytes` to the browser as a PDF download named `name`, releasing the URL of the

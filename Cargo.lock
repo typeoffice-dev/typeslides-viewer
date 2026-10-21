@@ -5200,7 +5200,6 @@ dependencies = [
  "slideglance-font",
  "slideglance-l10n",
  "slideglance-look",
- "slideglance-session",
  "slideglance-viewer",
  "wasm-bindgen",
  "wasm-bindgen-futures",

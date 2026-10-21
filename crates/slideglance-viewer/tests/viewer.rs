@@ -746,11 +746,11 @@ fn memory(bytes: Vec<u8>) -> PackageOrigin {
     PackageOrigin::Memory(bytes.into())
 }
 
-/// The status line `v` shows in English and in Korean, each read against the copy rules with
+/// The error bar `v` shows in English and in Korean, each read against the copy rules with
 /// the file's `name` taken as what a user wrote. Neither names a part of the package or a
 /// number of bytes.
 fn shown(v: &Viewer, name: &str) -> (String, String) {
-    let why = v.message().expect("the package is refused");
+    let why = &v.open_refusal().expect("the package is refused").message();
     let (english, korean) = (
         copy_checked(Language::English, why, &[name]),
         copy_checked(Language::Korean, why, &[name]),
@@ -762,7 +762,7 @@ fn shown(v: &Viewer, name: &str) -> (String, String) {
 }
 
 /// A PPTX within the browser's read limits opens read-only; one with an XML part past them is
-/// refused, and the status line names the limit and the part.
+/// refused, and the error bar names the limit and the part.
 #[test]
 fn a_pptx_past_the_browser_read_limits_is_refused_with_the_limit_shown() {
     let mut v = Viewer::default();
@@ -802,7 +802,7 @@ fn with_xml_parts(package: Vec<u8>, count: usize, size: usize) -> Vec<u8> {
 }
 
 /// A PPTX whose XML parts, each within the browser's XML part limit, pass its XML limit
-/// together is refused, and the status line names the limit and the part it stopped at.
+/// together is refused, and the error bar names the limit and the part it stopped at.
 #[test]
 fn a_pptx_whose_xml_parts_pass_the_browsers_xml_limit_together_is_refused() {
     // Three parts of 5 MiB: each within the browser's 8 MiB, past its 12 MiB together and
@@ -827,8 +827,8 @@ fn with_media(package: Vec<u8>, size: usize) -> Vec<u8> {
     zip.finish().unwrap().into_inner()
 }
 
-/// A PPTX larger than the browser's input limit is refused before it is read, and the status
-/// line names the limit.
+/// A PPTX larger than the browser's input limit is refused before it is read, and the error
+/// bar names the limit.
 #[test]
 fn a_pptx_larger_than_the_browsers_input_limit_is_refused() {
     // A media part of 129 MiB: within the browser's part and package limits, past its input
@@ -850,7 +850,7 @@ fn a_pptx_larger_than_the_browsers_input_limit_is_refused() {
 
 /// On the desktop the viewer reads within the desktop limits, which refuse XML the builder's
 /// default would read: XML parts within the desktop's part limit that pass its XML limit
-/// together, and the status line names the limit.
+/// together, and the error bar names the limit.
 #[test]
 fn a_pptx_whose_xml_parts_pass_the_desktop_xml_limit_together_is_refused() {
     assert_eq!(READ_LIMITS, DESKTOP_READ_LIMITS);

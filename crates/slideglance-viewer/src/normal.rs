@@ -6,7 +6,6 @@ use std::fmt::Write as _;
 use egui::{Context, Key, Ui, vec2};
 use slideglance_canvas::{Canvas, ZOOM_STEPS, Zoom};
 use slideglance_l10n::Args;
-#[cfg(not(target_arch = "wasm32"))]
 use slideglance_look::Icon;
 use slideglance_look::tokens::window::SLIDE_LIST_WIDTH;
 use slideglance_look::widgets::{
@@ -16,11 +15,16 @@ use slideglance_look::widgets::{
 
 use crate::commands::{Command, Notation, STATUS_BAR, Slot, TOOLBAR, pinned, shortcut_text};
 use crate::components::{Place, SlideTile};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::keys::VIEWER_SLIDES_NO_DECK_TITLE;
 use crate::keys::{
     VIEWER_COMMAND_ZOOM_FIT, VIEWER_COMMAND_ZOOM_IN, VIEWER_COMMAND_ZOOM_OUT, VIEWER_FIND_COUNT,
     VIEWER_FIND_HIT, VIEWER_FIND_NONE, VIEWER_SLIDE_POSITION, VIEWER_SLIDES_EMPTY_TITLE,
-    VIEWER_SLIDES_EMPTY_TITLE__HINT, VIEWER_SLIDES_NO_DECK_TITLE, VIEWER_SLIDES_NOT_BUILT_TITLE,
-    VIEWER_ZOOM_SLIDER,
+    VIEWER_SLIDES_EMPTY_TITLE__HINT, VIEWER_SLIDES_NOT_BUILT_TITLE, VIEWER_ZOOM_SLIDER,
+};
+#[cfg(target_arch = "wasm32")]
+use crate::keys::{
+    VIEWER_STATUS_SNAPSHOT, VIEWER_WEB_NO_DECK_TITLE, VIEWER_WEB_NO_DECK_TITLE__HINT,
 };
 use crate::show::slide_failed;
 use crate::{Hit, THUMBNAIL_WIDTH, View, Viewer, shown_in_show};
@@ -273,6 +277,12 @@ impl Viewer {
                 text,
             ));
         }
+        // The browser reads a presentation once and watches nothing (viewer.md 「웹」).
+        #[cfg(target_arch = "wasm32")]
+        if self.session.is_some() {
+            let snapshot = self.l10n.text(VIEWER_STATUS_SNAPSHOT);
+            ui.add(StatusSegment::indicator(&self.look, Icon::Info, snapshot));
+        }
         if let Some(text) = self.status() {
             ui.add(StatusSegment::new(&self.look, text));
         }
@@ -386,13 +396,24 @@ impl Viewer {
         }
     }
 
+    /// What the slide area says with nothing open. The desktop shows the start page instead;
+    /// the web page, which has none, says where a presentation chosen is read (「뷰어 웹 · 글꼴
+    /// 받는 중」).
+    fn no_presentation(&self) -> Notice {
+        #[cfg(target_arch = "wasm32")]
+        return Notice::new(self.l10n.text(VIEWER_WEB_NO_DECK_TITLE))
+            .hint(self.l10n.text(VIEWER_WEB_NO_DECK_TITLE__HINT));
+        #[cfg(not(target_arch = "wasm32"))]
+        Notice::new(self.l10n.text(VIEWER_SLIDES_NO_DECK_TITLE))
+    }
+
     fn slide_view(&mut self, ui: &mut Ui) {
         let (Some(session), Some(Ok(fonts))) = (&self.session, &self.fonts) else {
-            let why = match &self.session {
-                None => VIEWER_SLIDES_NO_DECK_TITLE,
-                Some(_) => VIEWER_SLIDES_NOT_BUILT_TITLE,
+            let notice = match &self.session {
+                None => self.no_presentation(),
+                Some(_) => Notice::new(self.l10n.text(VIEWER_SLIDES_NOT_BUILT_TITLE)),
             };
-            ui.add(Notice::new(self.l10n.text(why)));
+            ui.add(notice);
             return;
         };
         let Some(built) = session.built() else {

@@ -67,6 +67,7 @@ mod opening;
 mod pdf;
 pub mod reason;
 pub mod recent;
+mod refusal;
 pub mod settings;
 mod settings_ui;
 mod shell;
@@ -95,9 +96,7 @@ use slideglance_look::Look;
 use slideglance_look::tokens::window::SLIDE_LIST_WIDTH;
 use slideglance_model::deck::Deck;
 use slideglance_pdf::PdfOutput;
-use slideglance_pptx::{
-    END_RECORDS, ENTRIES, INPUT_BYTES, PackageOrigin, RELATIONSHIPS, ReadLimits,
-};
+use slideglance_pptx::{END_RECORDS, ENTRIES, INPUT_BYTES, RELATIONSHIPS, ReadLimits};
 use slideglance_render::UiLanguage;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_session::DRAIN_INTERVAL;
@@ -105,7 +104,7 @@ use slideglance_session::Session;
 
 use crate::components::NUMBER_COLUMN;
 
-pub use dispatch::Page;
+pub use dispatch::{OpenRequest, Page};
 #[cfg(not(target_arch = "wasm32"))]
 pub use export::{
     ExportCause, ExportDefaults, ExportHost, ExportStage, LeftOut, LeftOutKind, PdfSnapshot,
@@ -116,8 +115,9 @@ pub use export_ui::ExportBarAction;
 pub use hosts::BarCommand;
 pub use l10n::{RESOURCES, keys};
 #[cfg(not(target_arch = "wasm32"))]
-pub use opening::{OpenAgain, OpenRefusal, RecentRow};
+pub use opening::RecentRow;
 pub use pdf::PdfExportError;
+pub use refusal::{OpenAgain, OpenRefusal};
 pub use show::clock;
 pub use sorter::SORTER_WIDTH;
 
@@ -153,7 +153,7 @@ pub const BROWSER_READ_LIMITS: ReadLimits = ReadLimits {
 };
 
 /// What a PPTX opened in the desktop viewer may inflate, within the desktop process's peak
-/// of 900 MB. The desktop opens a package from its file ([`PackageOrigin::File`]) and holds
+/// of 900 MB. The desktop opens a package from its file (`PackageOrigin::File`) and holds
 /// none of its bytes: each binary part is inflated once to hash it and then from the file only
 /// when it is loaded. A part played from the package rather than loaded whole (a video) is
 /// never held, so a part may inflate to 2 GiB and the package to 4 GiB, its own bytes 4 GiB,
@@ -286,6 +286,8 @@ pub struct Viewer {
     export: export::Export,
     /// Why the deck could not be opened, watched or drawn.
     message: Option<Message>,
+    /// Why the last presentation chosen was not opened.
+    refusal: Option<refusal::OpenRefusal>,
     /// What the app reports of something done: where an export went.
     notice: Option<Message>,
     /// The UI language and its parsed text.
@@ -296,8 +298,8 @@ pub struct Viewer {
     page: Option<Page>,
     /// Whether the find field takes the keyboard when it is next drawn.
     find_focus: bool,
-    /// Whether 「열기」 asked the app for its open dialog since the app last looked.
-    open_requested: bool,
+    /// What 「열기」 asked the app's open dialog for since the app last looked.
+    open_requested: Option<dispatch::OpenRequest>,
     /// Whether the app answers that request ([`Viewer::answer_open`]).
     open_answered: bool,
     /// The scale the normal view's last frame drew a fitted slide at, which a zoom step
@@ -351,12 +353,13 @@ impl Default for Viewer {
             #[cfg(not(target_arch = "wasm32"))]
             export: export::Export::default(),
             message: None,
+            refusal: None,
             notice: None,
             l10n: Localizer::new(FALLBACK, &resources()),
             fullscreen: false,
             page: None,
             find_focus: false,
-            open_requested: false,
+            open_requested: None,
             open_answered: false,
             fitted: None,
             look: Look::new(),
@@ -396,6 +399,7 @@ impl Viewer {
         self.hits.clear();
         self.hit = None;
         self.message = None;
+        self.refusal = None;
         self.notice = None;
         self.fitted = None;
         self.canvas = CanvasState::default();
@@ -406,25 +410,6 @@ impl Viewer {
             self.reset_export();
         }
         self.rebuilt();
-    }
-
-    /// Opens the PPTX package at `origin` read-only within `limits` in place of
-    /// what was shown ([`Session::view_pptx`]), or shows why it cannot be opened. The desktop
-    /// passes the file ([`PackageOrigin::File`]), whose binary parts are read from it again
-    /// when they are loaded; the browser passes the bytes it was given.
-    pub fn open_pptx(
-        &mut self,
-        origin: PackageOrigin,
-        limits: &ReadLimits,
-        fonts: Option<Arc<AppFonts>>,
-    ) {
-        match Session::view_pptx(origin, limits, fonts) {
-            Ok(session) => self.open(session),
-            Err(e) => self.fail(Message::new(
-                keys::VIEWER_OPEN_PPTX,
-                Args::new().message("reason", reason::doc_error(&e)),
-            )),
-        }
     }
 
     /// Builds the deck again after faces the app font set was waiting for arrived
