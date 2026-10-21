@@ -1,0 +1,318 @@
+// Opening a presentation on the desktop, as a person does it: the start page and its open
+// dialog, a presentation folder and a PPTX file named on the command line, the recent list,
+// and every way a choice is refused (viewer.md 「상태와 문구」 열기).
+
+import { chmodSync, copyFileSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import { DECK_NAME, SIDE_MENU, check, label, menu, position, settle, start, title, using, waitPosition, waitText } from "./helpers.mjs";
+
+/// The bars and the title bar of the window, which every frame shares; the body under them is
+/// the normal view V10 builds.
+const BARS = [
+  [0, 0, 1600, 73],
+  [0, 973, 1600, 27],
+];
+/// The message bar strip at the top of the slide area, with the bars.
+const BARS_AND_MESSAGE = [...BARS, [252, 73, 1348, 44]];
+
+const TEXT_REASON =
+  "the mockup is HTML in Chrome's text renderer and the app draws Selawik and Noto Sans CJK in egui: glyph shapes and word widths differ (measured 1.7% on the start page against its own frame, 4.8% against the nearest other frame)";
+
+/// The seconds since the epoch, `days` days ago at `hour`:`minute` local time.
+function opened(days, hour, minute) {
+  const d = new Date();
+  d.setDate(d.getDate() - days);
+  d.setHours(hour, minute, 0, 0);
+  return Math.floor(d.getTime() / 1000);
+}
+
+/// Writes the recent list of the app data under `home`.
+function seedRecent(home, entries) {
+  const dir = join(home, "Library", "Application Support", "SlideGlance");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "recent.json"), JSON.stringify({ schema: 1, entries }));
+}
+
+/// The open dialog the window shows is the system's (a sheet): it is up, then cancelled.
+async function openDialogShownAndCancelled(app, how) {
+  const sheet = await app.waitFor({ role: "AXSheet" }, `the open dialog after ${how}`);
+  check(sheet, `no open dialog after ${how}`);
+  // The sheet's last button cancels it, whatever language the system names it in.
+  const buttons = await app.all({ role: "AXButton", under: { role: "AXSheet" } });
+  const cancel = buttons.find((b) => ["Cancel", "취소"].includes(b.title));
+  check(cancel, `the open dialog has no cancel button (${buttons.map((b) => b.title).join(", ")})`);
+  await app.press({ role: "AXButton", name: cancel.title, under: { role: "AXSheet" } });
+  await app.waitGone({ role: "AXSheet" }, `the open dialog to close after ${how}`);
+}
+
+/// The mockup's three recent presentations (「분기 보고」 today at 2:20 PM, 「제품 소개」
+/// yesterday, 「2026 사업계획」 a week ago) as copies of the quarterly deck, listed in the
+/// recent list of `home`; returns their names and folders.
+export function seedMockupRecents(ctx, home) {
+  const names = ["분기 보고", "제품 소개", "2026 사업계획"];
+  const decks = names.map((n) => ctx.copy(ctx.decks.quarterly, n));
+  seedRecent(home, [
+    { path: decks[0], kind: "folder", opened: opened(0, 14, 20) },
+    { path: decks[1], kind: "folder", opened: opened(1, 10, 0) },
+    { path: decks[2], kind: "folder", opened: opened(7, 9, 0) },
+  ]);
+  return { names, decks };
+}
+
+export const openingScenarios = [
+  {
+    id: "desktop/start-page",
+    async run(ctx) {
+      const home = ctx.folder("home-start");
+      await using(await start(ctx, { home }), async (app) => {
+        check((await title(app)) === ctx.t("viewer-window-title"), `the window title is ${await title(app)}`);
+        await waitText(app, ctx.t("look-start-title"));
+        await waitText(app, ctx.t("look-recent-none"));
+        await app.waitFor({ role: "AXButton", name: ctx.t("look-start-browse") });
+        // The commands a presentation needs are drawn disabled; 「열기」 and 「설정」 are not.
+        for (const id of ["from-start", "from-current", "presenter", "normal", "sorter", "reading", "export-pdf"]) {
+          const node = await app.find({ role: "AXButton", name: label(ctx, id) });
+          check(node && node.enabled === false, `「${label(ctx, id)}」 is not disabled on the start page`);
+        }
+        const find = await app.find({ role: "AXTextField", name: label(ctx, "find") });
+        check(find?.enabled === false, "the find field is not disabled on the start page");
+        for (const id of ["open", "settings"]) {
+          const node = await app.find({ role: "AXButton", name: label(ctx, id) });
+          check(node && node.enabled !== false, `「${label(ctx, id)}」 is disabled on the start page`);
+        }
+        await settle();
+        const shot = await app.capture(join(ctx.evidence, "desktop-start-page.png"));
+        await ctx.compare(ctx.rec, shot, "뷰어 · 최근 목록 없음", { reason: TEXT_REASON });
+        // 「열기」 from the start page's button, the toolbar, the title bar, ⌘O and the menu.
+        await app.press({ role: "AXButton", name: ctx.t("look-start-browse") });
+        await openDialogShownAndCancelled(app, "「찾아보기…」");
+        await app.press({ role: "AXButton", name: label(ctx, "open") }, 0);
+        await openDialogShownAndCancelled(app, "the toolbar's 「열기」");
+        await app.press({ role: "AXButton", name: label(ctx, "open") }, 1);
+        await openDialogShownAndCancelled(app, "the title bar's 「열기」");
+        await app.key(31, ["cmd"]);
+        await openDialogShownAndCancelled(app, "⌘O");
+        await menu(app, ctx.ko.get("viewer-command-open.menu"));
+        await openDialogShownAndCancelled(app, "the menu row 「열기…」");
+      });
+    },
+  },
+  {
+    id: "desktop/open-folder",
+    async run(ctx) {
+      const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
+      const before = readdirSync(deck).sort();
+      await using(await start(ctx, { args: [deck] }), async (app) => {
+        await waitPosition(ctx, app, 1);
+        const [, count] = await position(ctx, app);
+        check(count === 7, `the quarterly deck shows ${count} slides`);
+        const expected = ctx.t("viewer-window-title-open", { name: DECK_NAME });
+        check((await title(app)) === expected, `the window title is ${await title(app)}, not ${expected}`);
+        for (const id of ["from-start", "from-current", "presenter", "normal", "sorter", "reading", "export-pdf"]) {
+          const node = await app.find({ role: "AXButton", name: label(ctx, id) });
+          check(node && node.enabled !== false, `「${label(ctx, id)}」 is disabled with a presentation open`);
+        }
+        await settle();
+        const shot = await app.capture(join(ctx.evidence, "desktop-open-folder.png"));
+        await ctx.compare(ctx.rec, shot, "뷰어 · 기본", {
+          regions: BARS,
+          reason: `${TEXT_REASON}; only the title bar, the toolbar and the status bar are compared, the slide list, the slide area and the notes pane being V10's`,
+        });
+      });
+      check(JSON.stringify(readdirSync(deck).sort()) === JSON.stringify(before), "opening the folder wrote into it");
+    },
+  },
+  {
+    id: "desktop/open-pptx",
+    async run(ctx) {
+      const folder = ctx.folder("pptx");
+      const file = join(folder, `${DECK_NAME}.pptx`);
+      // A copy, so the builder's file is never the one opened.
+      copyFileSync(ctx.decks.featurePptx, file);
+      await using(await start(ctx, { args: [file] }), async (app) => {
+        await app.until("the PPTX slides", async () => (await position(ctx, app))?.[1] > 1, 60000);
+        const expected = ctx.t("viewer-window-title-open", { name: DECK_NAME });
+        check((await title(app)) === expected, `the window title is ${await title(app)}, not ${expected}`);
+        await settle();
+        const shot = await app.capture(join(ctx.evidence, "desktop-open-pptx.png"));
+        await ctx.compare(ctx.rec, shot, "뷰어 · PPTX 파일", {
+          regions: BARS,
+          reason: `${TEXT_REASON}; the title bar, the toolbar and the status bar only (the body is V10's)`,
+        });
+      });
+      check(JSON.stringify(readdirSync(folder)) === JSON.stringify([`${DECK_NAME}.pptx`]), "opening the PPTX wrote beside it");
+    },
+  },
+  {
+    id: "desktop/recent-list",
+    async run(ctx) {
+      const home = ctx.folder("home-recent");
+      const { names, decks } = seedMockupRecents(ctx, home);
+      await using(await start(ctx, { home }), async (app) => {
+        for (const n of names) await app.waitFor({ role: "AXButton", name: n }, `the recent row 「${n}」`);
+        await settle();
+        const shot = await app.capture(join(ctx.evidence, "desktop-recent.png"));
+        await ctx.compare(ctx.rec, shot, "뷰어 · 프레젠테이션 없음", {
+          // The location column names the scratch folders, not the mockup's ~/Decks.
+          mask: [[880, 360, 480, 140]],
+          reason: `${TEXT_REASON}; the location column is left out, its folders being this lane's scratch`,
+        });
+        // A row opens its presentation.
+        await app.press({ role: "AXButton", name: names[1] });
+        await waitPosition(ctx, app, 1);
+        const expected = ctx.t("viewer-window-title-open", { name: names[1] });
+        check((await title(app)) === expected, `the recent row opened ${await title(app)}`);
+        // 「최근 사용한 파일 열기」 in the menu bar opens another.
+        await menu(app, names[2]);
+        await app.until("the third presentation", async () => (await title(app)) === ctx.t("viewer-window-title-open", { name: names[2] }));
+      });
+      // A presentation moved away is dropped from the list with its bar (the frame's 「제품 소개」).
+      rmSync(decks[1], { recursive: true, force: true });
+      await using(await start(ctx, { home }), async (app) => {
+        await app.press({ role: "AXButton", name: names[1] });
+        await waitText(app, ctx.t("viewer-open-not-found-listed", { name: names[1] }));
+        await app.waitFor({ role: "AXButton", name: ctx.t("viewer-open-other-folder") });
+        await app.waitGone({ role: "AXButton", name: names[1] }, "the gone row to leave the list");
+        await settle();
+        const shot = await app.capture(join(ctx.evidence, "desktop-recent-gone.png"));
+        await ctx.compare(ctx.rec, shot, "뷰어 · 찾을 수 없는 최근 프레젠테이션", {
+          mask: [[880, 360, 480, 140]],
+          reason: `${TEXT_REASON}; the location column is left out`,
+        });
+        await app.press({ role: "AXButton", name: ctx.t("viewer-open-other-folder") });
+        await openDialogShownAndCancelled(app, "「다른 폴더 열기…」");
+      });
+    },
+  },
+  {
+    id: "desktop/opening-refused",
+    async run(ctx) {
+      const home = ctx.folder("home-refused");
+      const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
+      const plain = ctx.folder("자료-parent");
+      const notDeck = join(plain, "자료");
+      mkdirSync(notDeck);
+      writeFileSync(join(notDeck, "memo.txt"), "not a deck\n");
+      const broken = join(ctx.folder("broken"), "깨진 파일.pptx");
+      writeFileSync(broken, "this is not a zip package\n");
+      // The frame's example: a folder 「quarterly」 the viewer cannot read.
+      const locked = ctx.copy(ctx.decks.quarterly, "quarterly");
+      const gone = join(ctx.folder("gone"), "옮긴 보고");
+      const t = Math.floor(Date.now() / 1000);
+      seedRecent(home, [
+        { path: deck, kind: "folder", opened: t },
+        { path: notDeck, kind: "folder", opened: t - 1 },
+        { path: broken, kind: "pptx", opened: t - 2 },
+        { path: locked, kind: "folder", opened: t - 3 },
+        { path: gone, kind: "folder", opened: t - 4 },
+      ]);
+      chmodSync(locked, 0o000);
+      try {
+        await using(await start(ctx, { home, args: [deck] }), async (app) => {
+          await waitPosition(ctx, app, 1);
+          const shown = ctx.t("viewer-window-title-open", { name: DECK_NAME });
+          const cases = [
+            ["자료", ctx.t("viewer-open-not-a-presentation-folder", { name: "자료" }), "viewer-open-other-folder", "뷰어 · 프레젠테이션이 아닌 폴더"],
+            ["깨진 파일", ctx.t("viewer-open-pptx", { reason: "" }).trim(), "viewer-open-other-file", "뷰어 · PPTX를 읽을 수 없음"],
+            ["quarterly", ctx.t("viewer-open-folder-unreadable", { name: "quarterly" }), "viewer-open-other-folder", "뷰어 · 읽을 수 없는 폴더"],
+            ["옮긴 보고", ctx.t("viewer-open-not-found-listed", { name: "옮긴 보고" }), "viewer-open-other-folder", null],
+          ];
+          for (const [row, sentence, again, frame] of cases) {
+            await menu(app, row);
+            await app.waitFor({ role: "AXStaticText", contains: sentence }, `the bar 「${sentence}」`);
+            await app.waitFor({ role: "AXButton", name: ctx.t(again) });
+            // The presentation shown stays shown.
+            check((await title(app)) === shown, `refusing 「${row}」 left ${await title(app)}`);
+            if (frame) {
+              await settle();
+              const shot = await app.capture(join(ctx.evidence, `desktop-refused-${row}.png`));
+              await ctx.compare(ctx.rec, shot, frame, {
+                regions: BARS_AND_MESSAGE,
+                reason: `${TEXT_REASON}; the bars and the message bar only (the body is V10's)`,
+              });
+            }
+            await app.press({ role: "AXButton", name: ctx.t(again) });
+            await openDialogShownAndCancelled(app, `「${ctx.t(again)}」`);
+          }
+          // The gone entry left the list: its menu row is no more.
+          await app.waitGone({ role: "AXMenuItem", name: "옮긴 보고" });
+        });
+      } finally {
+        chmodSync(locked, 0o755);
+      }
+      // A file that is neither, named on the command line.
+      // The frame's example: a spreadsheet, neither a presentation folder nor a PPTX file.
+      const text = join(ctx.folder("text"), "매출.xlsx");
+      writeFileSync(text, "hello\n");
+      await using(await start(ctx, { home, args: [text] }), async (app) => {
+        const sentence = ctx.t("viewer-open-not-a-presentation", { name: basename(text) });
+        await app.waitFor({ role: "AXStaticText", contains: sentence }, `the bar 「${sentence}」`);
+        await app.waitFor({ role: "AXButton", name: ctx.t("viewer-open-other-file") });
+        await settle();
+        const shot = await app.capture(join(ctx.evidence, "desktop-refused-file.png"));
+        await ctx.compare(ctx.rec, shot, "뷰어 · 열 수 없는 파일", {
+          regions: [[252, 73, 1348, 44]],
+          reason: `${TEXT_REASON}; the message bar only: the frame draws a presentation behind the bar (a file dropped on it, its toolbar enabled), and the command line opens none`,
+        });
+      });
+    },
+  },
+  {
+    id: "desktop/app-data-refused",
+    async run(ctx) {
+      const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
+      const cases = [
+        ["recent.json", "{ not json", "viewer-recent-unread", "뷰어 · 최근 목록을 읽을 수 없음"],
+        ["recent.json", JSON.stringify({ schema: 99, entries: [] }), "viewer-recent-newer", "뷰어 · 새 버전의 최근 목록"],
+        ["settings.json", "{ not json", "viewer-settings-reset-message", "뷰어 · 설정을 읽을 수 없음"],
+        ["settings.json", JSON.stringify({ schema: 99 }), "viewer-settings-reset-version-message", "뷰어 · 새 버전의 설정"],
+      ];
+      for (const [file, body, key, frame] of cases) {
+        const home = ctx.folder("home-data");
+        const dir = join(home, "Library", "Application Support", "SlideGlance");
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(join(dir, file), body);
+        await using(await start(ctx, { home }), async (app) => {
+          await app.waitFor({ role: "AXStaticText", contains: ctx.t(key) }, `「${ctx.t(key)}」`);
+          await settle();
+          const shot = await app.capture(join(ctx.evidence, `desktop-data-${key}.png`));
+          await ctx.compare(ctx.rec, shot, frame, { reason: TEXT_REASON });
+        });
+      }
+      // An app data folder that cannot be written: the recent list is not saved.
+      for (const [key, frame, settings] of [
+        ["viewer-recent-unsaved", "뷰어 · 최근 목록을 저장하지 못함", false],
+        ["viewer-settings-unsaved-message", "뷰어 · 설정을 저장하지 못함", true],
+      ]) {
+        const home = ctx.folder("home-readonly");
+        const dir = join(home, "Library", "Application Support", "SlideGlance");
+        mkdirSync(dir, { recursive: true });
+        chmodSync(dir, 0o555);
+        try {
+          // Opening a presentation would ask to save the recent list first, whose bar comes
+          // before the settings' one: the settings case runs on the start page.
+          await using(await start(ctx, { home, args: settings ? [] : [deck] }), async (app) => {
+            if (settings) {
+              await menu(app, ctx.ko.get("viewer-command-settings.menu"));
+              const count = await app.waitFor({ role: "AXPopUpButton", contains: ctx.t("viewer-settings-recent-count") });
+              await app.press({ role: "AXPopUpButton", name: count.title });
+              await app.press({ role: "AXMenuItem", name: "5" });
+            }
+            await app.waitFor({ role: "AXStaticText", contains: ctx.t(key) }, `「${ctx.t(key)}」`);
+            await settle();
+            const shot = await app.capture(join(ctx.evidence, `desktop-data-${key}.png`));
+            await ctx.compare(ctx.rec, shot, frame, {
+              regions: settings ? [[0, 33, 1600, 967]] : BARS_AND_MESSAGE,
+              mask: settings ? [SIDE_MENU] : undefined,
+              reason: settings
+                ? `${TEXT_REASON}; under the title bar (the frame's names a presentation this start page has not opened), the side menu left out, the frame's listing every later section`
+                : `${TEXT_REASON}; the bars and the message bar only (the body is V10's)`,
+            });
+          });
+        } finally {
+          chmodSync(dir, 0o755);
+        }
+      }
+    },
+  },
+];

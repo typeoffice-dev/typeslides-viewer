@@ -11,17 +11,15 @@
 
 import { spawn } from "node:child_process";
 import {
-  createReadStream,
   mkdtempSync,
   readFileSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from "node:fs";
-import { createServer } from "node:http";
 import { cpus, loadavg, tmpdir } from "node:os";
-import { extname, join, normalize, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { serve } from "../e2e/lib/serve.mjs";
 
 const args = Object.fromEntries(
   process.argv.slice(2).reduce((pairs, arg, i, all) => {
@@ -37,44 +35,6 @@ const chrome =
 const runs = Number(args.runs ?? 5);
 const mbps = args.mbps ? Number(args.mbps) : undefined;
 const timeoutMs = Number(args.timeout ?? 600) * 1000;
-
-const types = {
-  ".html": "text/html",
-  ".js": "text/javascript",
-  ".wasm": "application/wasm",
-  ".ttf": "font/ttf",
-  ".otf": "font/otf",
-  ".ttc": "font/collection",
-};
-
-function serve() {
-  const roots = [
-    ["/fonts/", resolve(args.fonts)],
-    ["/", resolve(args.dist)],
-  ];
-  const server = createServer((request, response) => {
-    const path = decodeURIComponent(new URL(request.url, "http://x").pathname);
-    const [prefix, root] = roots.find(([p]) => path.startsWith(p));
-    const file = normalize(join(root, path.slice(prefix.length) || "index.html"));
-    let size;
-    try {
-      size = file.startsWith(root) ? statSync(file).size : undefined;
-    } catch {
-      size = undefined;
-    }
-    if (size === undefined) {
-      response.writeHead(404).end();
-      return;
-    }
-    response.writeHead(200, {
-      "content-type": types[extname(file)] ?? "application/octet-stream",
-      "content-length": size,
-      "cache-control": "no-store",
-    });
-    createReadStream(file).pipe(response);
-  });
-  return new Promise((done) => server.listen(0, "127.0.0.1", () => done(server)));
-}
 
 async function launch() {
   const profile = mkdtempSync(join(tmpdir(), "sg-first-paint-"));
@@ -281,7 +241,7 @@ const median = (values) => {
   return sorted.length ? sorted[Math.floor(sorted.length / 2)] : null;
 };
 
-const server = await serve();
+const server = await serve(args.dist, args.fonts);
 const origin = `http://127.0.0.1:${server.address().port}`;
 try {
   const { url } = await launch();

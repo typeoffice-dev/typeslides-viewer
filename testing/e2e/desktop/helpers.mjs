@@ -1,0 +1,149 @@
+// What the desktop scenarios share beyond the app: the window at the viewer.md size, the
+// command table's shortcuts as macOS key codes, and the reads every scenario makes (the status
+// bar's slide position, the window title, the message bar).
+
+import { setTimeout as sleep } from "node:timers/promises";
+import { App, StepError } from "./app.mjs";
+
+/// The name the scenarios give their copy of the quarterly deck: the mockup's presentation,
+/// so the title bar, the export's file name and the window title read as the frames do.
+export const DECK_NAME = "분기 보고";
+
+/// Words a frame draws as an example that this run cannot draw alike: the frame's slide
+/// position (「슬라이드 3/5」 of its five-slide deck), zoom (「86%」) and version, and its zoom
+/// control's 「−」 and 「+」, which the app publishes as the buttons 「축소」 and 「확대」.
+export const EXAMPLE_WORDS = [/^슬라이드 \d+\/\d+$/, /^\d+%$/, "−+", "−", "+", /^버전 \d/];
+
+/// The column headings of the recent list and the licenses table, and a recent row's location
+/// and date: the app publishes a header row by its first heading and a row by its name (each
+/// column named is V23's).
+export const RECENT_CELLS = ["위치", "수정한 날짜", "이름", "쓰는 곳", /^~\//, /^(오늘|어제)/, /^\d+월 \d+일$/];
+
+/// The settings sections a later task adds with its behaviour (plan V28): 보기 (V10), 슬라이드
+/// 쇼 (V17), 글꼴 (V29), 접근성 (V23).
+export const LATER_SECTIONS = ["보기", "슬라이드 쇼", "글꼴", "접근성"];
+
+/// The settings page's side menu: its rows stand lower than the frame's, which lists the
+/// sections later tasks add (LATER_SECTIONS); the rows are pressed by name in the scenarios.
+export const SIDE_MENU = [0, 33, 200, 967];
+
+/// The window viewer.md measures its screens in, which the mockup frames draw (points).
+export const WINDOW = [1600, 1000];
+
+/// macOS virtual key codes of the egui keys the command table uses.
+export const KEY_CODES = {
+  A: 0, B: 11, E: 14, F: 3, G: 5, N: 45, O: 31, P: 35, W: 13,
+  Num1: 18, Num2: 19, Num4: 21,
+  Comma: 43, Slash: 44, Minus: 27, Plus: 24, Equals: 24,
+  Enter: 36, Escape: 53, Space: 49, Backspace: 51,
+  ArrowLeft: 123, ArrowRight: 124, ArrowDown: 125, ArrowUp: 126,
+  Home: 115, End: 119, PageUp: 116, PageDown: 121,
+};
+
+/// The command `id`'s row of the table.
+export function command(ctx, id) {
+  const row = ctx.commands.commands.find((c) => c.id === id);
+  if (!row) throw new Error(`no command ${id} in the table`);
+  return row;
+}
+
+/// The command's name, in the language the app shows (`lang`: "ko" or "en").
+export function label(ctx, id, lang = "ko") {
+  const strings = lang === "en" ? ctx.en : ctx.ko;
+  return strings.get(command(ctx, id).label);
+}
+
+/// The key chords of command `id` as { code, mods } the driver posts.
+export function chords(ctx, id) {
+  return command(ctx, id)
+    .inputs.filter((i) => typeof i === "object")
+    .map((c) => {
+      const code = KEY_CODES[c.key];
+      if (code === undefined) throw new Error(`no key code for ${c.key}`);
+      const mods = [];
+      if (c.command) mods.push("cmd");
+      if (c.alt) mods.push("alt");
+      if (c.shift) mods.push("shift");
+      return { code, mods, key: c.key };
+    });
+}
+
+/// Starts the viewer in `home` (a scratch folder made when absent) with `args`, sized to the
+/// viewer.md window.
+export async function start(ctx, { home, args = [], size = WINDOW, env } = {}) {
+  const app = await App.start({ lane: ctx.lane, home: home ?? ctx.folder("home"), args, env });
+  if (size) await app.resize(size[0], size[1]);
+  return app;
+}
+
+/// Runs `body` with the app and stops the app however `body` ends.
+export async function using(app, body) {
+  try {
+    return await body(app);
+  } finally {
+    await app.stop();
+  }
+}
+
+/// The status bar's 「슬라이드 n/N」 as [n, N], or null.
+export async function position(ctx, app) {
+  const head = ctx.t("viewer-slide-position").split("{")[0];
+  const node = await app.find({ role: "AXStaticText", contains: head });
+  if (!node) return null;
+  const m = node.value.match(/(\d+)\s*\/\s*(\d+)/);
+  return m ? [Number(m[1]), Number(m[2])] : null;
+}
+
+/// Waits until the slide position is `n` (of any count).
+export async function waitPosition(ctx, app, n, what) {
+  return app.until(what ?? `slide ${n}`, async () => (await position(ctx, app))?.[0] === n);
+}
+
+/// The window's title as the title bar publishes it (name and state).
+export async function title(app) {
+  const w = await app.window();
+  return w.title;
+}
+
+/// Waits for a static text that is exactly `value`.
+export function waitText(app, value, what, ms) {
+  return app.waitFor({ role: "AXStaticText", value }, what ?? `the text 「${value}」`, ms);
+}
+
+/// Presses the menu bar row named `name` (the rows are pressed through accessibility, so the
+/// menu never opens on screen).
+export function menu(app, name) {
+  return app.press({ role: "AXMenuItem", name }, 0, `the menu row 「${name}」`);
+}
+
+/// Whether the toolbar or bar button `name` is enabled; fails when there is none.
+export async function enabled(app, name, role = "AXButton") {
+  const node = await app.find({ role, name });
+  if (!node) throw new StepError(`no ${role} 「${name}」`);
+  return node.enabled !== false;
+}
+
+/// Waits until the app data file `name` reads as JSON that `holds` accepts (a change is saved
+/// on the frame after it), and returns it.
+export function waitData(app, name, holds, what) {
+  return app.until(what ?? `${name} to be saved`, () => {
+    const text = app.appData(name);
+    if (!text) return null;
+    try {
+      const value = JSON.parse(text);
+      return holds(value) ? value : null;
+    } catch {
+      return null;
+    }
+  }, 10000);
+}
+
+/// Fails with `message` unless `condition`.
+export function check(condition, message) {
+  if (!condition) throw new StepError(message);
+}
+
+/// Lets the window draw the frame after a step before it is captured.
+export async function settle(ms = 400) {
+  await sleep(ms);
+}

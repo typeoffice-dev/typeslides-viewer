@@ -1,0 +1,329 @@
+// One run of the desktop viewer for a scenario: the release binary wrapped in an app bundle in
+// the scratch folder, started without activation (launch.swift), its app data under a scratch
+// HOME, and driven through the accessibility driver (ax-driver.swift).
+//
+// A covered eframe window runs no UI pass (eframe 0.37 runs only `App::logic` while its window
+// is occluded), and the viewer activates itself at launch (winit), so the lane picks one of two
+// ways to share the screen with the person (`lane.focus`):
+// - "burst": the viewer stays frontmost for its scenario and the app that was frontmost before
+//   it is activated again when the scenario ends, however it ends; the lane reports each burst.
+// - "keep": the frontmost app is handed back right after launch, and every step checks that it
+//   is still frontmost, so a step that takes the person's focus fails by name. This needs a
+//   screen where the viewer's window is not covered.
+
+import { execFileSync, spawn } from "node:child_process";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { readPng } from "../lib/png.mjs";
+
+/// The bundle identifier of the scratch bundle; never the shipped app's.
+const BUNDLE_ID = "dev.slideglance.viewer.e2e";
+
+/// Wraps `binary` in `<dir>/SlideGlance Viewer E2E.app`, once per lane.
+export function bundle(binary, dir) {
+  const app = join(dir, "SlideGlance Viewer E2E.app");
+  const macos = join(app, "Contents", "MacOS");
+  mkdirSync(macos, { recursive: true });
+  copyFileSync(binary, join(macos, "slideglance-viewer"));
+  writeFileSync(
+    join(app, "Contents", "Info.plist"),
+    `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>slideglance-viewer</string>
+<key>CFBundleIdentifier</key><string>${BUNDLE_ID}</string>
+<key>CFBundleName</key><string>SlideGlance Viewer E2E</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>NSHighResolutionCapable</key><true/>
+</dict></plist>
+`,
+  );
+  return app;
+}
+
+/// The accessibility driver over the app `pid`: one request per line, one answer per line.
+class Driver {
+  constructor(binary, pid) {
+    this.child = spawn(binary, [String(pid)], { stdio: ["pipe", "pipe", "inherit"] });
+    this.buffer = "";
+    this.waiting = [];
+    this.child.stdout.setEncoding("utf8");
+    this.child.stdout.on("data", (chunk) => {
+      this.buffer += chunk;
+      let at;
+      while ((at = this.buffer.indexOf("\n")) >= 0) {
+        const line = this.buffer.slice(0, at);
+        this.buffer = this.buffer.slice(at + 1);
+        this.waiting.shift()?.(JSON.parse(line));
+      }
+    });
+  }
+  ask(request) {
+    if (this.closed) return Promise.resolve({ ok: false, error: "the driver is closed" });
+    return new Promise((done) => {
+      this.waiting.push(done);
+      this.child.stdin.write(`${JSON.stringify(request)}\n`);
+    });
+  }
+  close() {
+    this.closed = true;
+    this.child.stdin.end();
+    this.child.kill();
+  }
+}
+
+/// A scenario step failed: `what` it did and why.
+export class StepError extends Error {}
+
+/// The viewer started for one scenario.
+export class App {
+  /// Starts the bundle with `args`, its HOME at `home` (made when absent), the app font set at
+  /// `fonts`; resolves once its window is published to accessibility.
+  static async start({ lane, home, args = [], env = {} }) {
+    mkdirSync(home, { recursive: true });
+    const environment = { HOME: home, SLIDEGLANCE_FONTS: lane.fonts, ...env };
+    const before = lane.front();
+    const launchArgs = [lane.app];
+    for (const [k, v] of Object.entries(environment)) launchArgs.push("--env", `${k}=${v}`);
+    launchArgs.push("--", ...args);
+    const pid = Number(execFileSync(lane.launcher, launchArgs, { encoding: "utf8" }).trim());
+    const app = new App(lane, pid, home, before);
+    lane.started.add(pid);
+    await app.until("the window opens", async () => (await app.window()).ok);
+    // AccessKit builds the tree on the first query; the frame after it publishes the nodes.
+    await app.until("the window publishes its controls", async () => {
+      const found = await app.driver.ask({ op: "find", match: { role: "AXButton" } });
+      return found.ok;
+    });
+    if (lane.focus === "keep") {
+      await app.until("the viewer takes the focus it takes at launch", async () => {
+        const now = await app.driver.ask({ op: "front" });
+        return now.pid === pid;
+      }, 5000).catch(() => undefined);
+      await app.driver.ask({ op: "activate", pid: before.pid });
+      await app.checkFocus("launch");
+    } else {
+      // The viewer's own activation can come after its window; it is asked for here too so
+      // the scenario never runs behind the person's window.
+      await app.driver.ask({ op: "activate", pid });
+      lane.bursts.push({ pid, started: Date.now() });
+    }
+    return app;
+  }
+
+  constructor(lane, pid, home, front) {
+    this.lane = lane;
+    this.pid = pid;
+    this.home = home;
+    this.front = front;
+    this.driver = new Driver(lane.driver, pid);
+  }
+
+  /// Fails when the frontmost app is no longer the one that was frontmost before the run.
+  async checkFocus(step) {
+    if (this.lane.focus !== "keep") return;
+    const now = await this.driver.ask({ op: "front" });
+    if (now.pid !== this.front.pid) {
+      throw new StepError(
+        `${step}: the frontmost app changed from ${this.front.name} to ${now.name}`,
+      );
+    }
+  }
+
+  /// Polls `check` until it is truthy, `ms` at most; fails naming `what`.
+  async until(what, check, ms = 20000) {
+    const end = Date.now() + ms;
+    let last;
+    while (Date.now() < end) {
+      try {
+        last = await check();
+        if (last) return last;
+      } catch (e) {
+        if (e instanceof StepError) throw e;
+        last = e;
+      }
+      await sleep(100);
+    }
+    throw new StepError(`waited ${ms} ms for ${what}${last instanceof Error ? `: ${last.message}` : ""}`);
+  }
+
+  window() {
+    return this.driver.ask({ op: "window" });
+  }
+
+  tree() {
+    return this.driver.ask({ op: "tree" });
+  }
+
+  /// The first node `match` selects, or null.
+  async find(match, nth = 0) {
+    const r = await this.driver.ask({ op: "find", match, nth });
+    return r.ok ? r.node : null;
+  }
+
+  /// Every node `match` selects (walked from one tree read).
+  async all(match) {
+    const out = [];
+    const t = await this.tree();
+    const walk = (n, chain) => {
+      if (fits(n, match, chain)) out.push(n);
+      for (const c of n.children ?? []) walk(c, [...chain, n]);
+    };
+    for (const r of t.roots ?? []) walk(r, []);
+    return out;
+  }
+
+  /// Waits until `match` selects a node, and returns it.
+  waitFor(match, what, ms) {
+    return this.until(what ?? `a node ${JSON.stringify(match)}`, () => this.find(match), ms);
+  }
+
+  /// Waits until `match` selects nothing.
+  async waitGone(match, what, ms) {
+    await this.until(what ?? `no node ${JSON.stringify(match)}`, async () => !(await this.find(match)), ms);
+  }
+
+  async press(match, nth = 0, step) {
+    const r = await this.driver.ask({ op: "press", match, nth });
+    if (!r.ok) throw new StepError(`${step ?? "press"} ${JSON.stringify(match)}: ${r.error ?? r.code}`);
+    await this.checkFocus(step ?? `press ${JSON.stringify(match)}`);
+  }
+
+  async set(match, value, step) {
+    const r = await this.driver.ask(
+      typeof value === "number" ? { op: "set", match, number: value } : { op: "set", match, value },
+    );
+    if (!r.ok) throw new StepError(`${step ?? "set"} ${JSON.stringify(match)}: ${r.error ?? r.code}`);
+    await this.checkFocus(step ?? `set ${JSON.stringify(match)}`);
+  }
+
+  async focus(match, step) {
+    const r = await this.driver.ask({ op: "focus", match });
+    if (!r.ok) throw new StepError(`${step ?? "focus"} ${JSON.stringify(match)}: ${r.error ?? r.code}`);
+    await this.checkFocus(step ?? `focus ${JSON.stringify(match)}`);
+  }
+
+  /// Posts the key `code` (a macOS virtual key code) with `mods` to the app's process.
+  async key(code, mods = [], step) {
+    await this.driver.ask({ op: "key", code, mods });
+    await this.checkFocus(step ?? `key ${mods.join("+")}${mods.length ? "+" : ""}${code}`);
+  }
+
+  async resize(w, h) {
+    const r = await this.driver.ask({ op: "resize", w, h });
+    if (!r.ok) throw new StepError(`resize to ${w}x${h}: ${r.code}`);
+    await this.checkFocus(`resize to ${w}x${h}`);
+    return r.frame;
+  }
+
+  async move(x, y) {
+    const r = await this.driver.ask({ op: "move", x, y });
+    if (!r.ok) throw new StepError(`move to ${x},${y}: ${r.code}`);
+    return r.frame;
+  }
+
+  /// Every text the window publishes, with its rectangle in window points: each node's
+  /// title, value, description and help.
+  async texts() {
+    const w = (await this.window()).frame;
+    const out = [];
+    const t = await this.tree();
+    const walk = (n) => {
+      if (n.role === "AXMenuBar") return;
+      for (const text of [n.title, n.value, n.description, n.help]) {
+        if (text && n.frame && n.frame[2] > 0) {
+          out.push({ text, rect: [n.frame[0] - w[0], n.frame[1] - w[1], n.frame[2], n.frame[3]] });
+        }
+      }
+      for (const c of n.children ?? []) walk(c);
+    };
+    for (const r of t.roots ?? []) walk(r);
+    return out;
+  }
+
+  /// The window's own pixels (by its window number, never the screen), as { image, scale,
+  /// frame, texts } with `frame` in points and the texts the window publishes; written to
+  /// `file`.
+  async capture(file) {
+    const w = await this.window();
+    const number = w.windows?.find((x) => x.onscreen)?.number ?? w.windows?.[0]?.number;
+    if (!number) throw new StepError("capture: the window has no window number");
+    execFileSync("/usr/sbin/screencapture", ["-x", "-o", `-l${number}`, file]);
+    const image = readPng(file);
+    const [, , width] = w.frame;
+    return { image, scale: image.width / width, frame: w.frame, file, texts: await this.texts() };
+  }
+
+  /// Asks the app to quit through its menu bar's 「종료」 row (the system's), and waits for the
+  /// process to end; kills it when it does not.
+  async quit(quitName) {
+    const row = await this.find({ role: "AXMenuItem", name: quitName });
+    if (row) await this.driver.ask({ op: "press", match: { role: "AXMenuItem", name: quitName } });
+    const end = Date.now() + 10000;
+    while (Date.now() < end && alive(this.pid)) await sleep(100);
+    await this.stop();
+  }
+
+  /// Ends the app and the driver, whatever state they are in.
+  async stop() {
+    if (this.driver.closed) return;
+    if (this.lane.focus !== "keep") {
+      await this.driver.ask({ op: "activate", pid: this.front.pid });
+    }
+    this.driver.close();
+    if (alive(this.pid)) {
+      try {
+        process.kill(this.pid, "SIGKILL");
+      } catch {
+        // Already gone.
+      }
+    }
+    this.lane.started.delete(this.pid);
+  }
+
+  /// A file of the app data folder, or null when it is not there.
+  appData(name) {
+    const file = join(this.home, "Library", "Application Support", "SlideGlance", name);
+    return existsSync(file) ? readFileSync(file, "utf8") : null;
+  }
+}
+
+/// Whether `node` (with its ancestors `chain`) meets `match`, as the driver's `find` reads it.
+export function fits(node, match, chain = []) {
+  const title = node.title ?? "";
+  const description = node.description ?? "";
+  const value = node.value ?? "";
+  if (match.role && node.role !== match.role) return false;
+  if (match.name !== undefined && title !== match.name && description !== match.name) return false;
+  if (match.value !== undefined && value !== match.value) return false;
+  if (
+    match.contains !== undefined &&
+    ![title, description, value].some((s) => s.includes(match.contains))
+  ) {
+    return false;
+  }
+  if (match.enabled !== undefined && (node.enabled ?? true) !== match.enabled) return false;
+  if (match.under && !chain.some((a) => fits(a, match.under, []))) return false;
+  return true;
+}
+
+export function alive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function removeTree(dir) {
+  rmSync(dir, { recursive: true, force: true });
+}
