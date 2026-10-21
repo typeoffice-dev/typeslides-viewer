@@ -21,6 +21,7 @@ slideglance-viewer = { path = "crates/slideglance-viewer", version = "1.0.0-alph
 slideglance-canvas = { path = "crates/slideglance-canvas", version = "1.0.0-alpha.0" }
 slideglance-l10n = { path = "crates/slideglance-l10n", version = "1.0.0-alpha.0" }
 slideglance-l10n-build = { path = "crates/slideglance-l10n-build", version = "1.0.0-alpha.0" }
+slideglance-about-build = { path = "crates/slideglance-about-build", version = "1.0.0-alpha.0" }
 slideglance-look = { path = "crates/slideglance-look", version = "1.0.0-alpha.0" }
 # slideglance-builder, pinned to one commit. Side by side under one folder, that folder's
 # .cargo/config.toml patches these to the sibling checkout.

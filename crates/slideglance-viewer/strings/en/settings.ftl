@@ -1,6 +1,7 @@
 # Settings: the sections, and each row's name with its description. A change applies at once.
 
 viewer-settings-title = Settings
+viewer-settings-back = Back
 viewer-settings-section-general = General
 viewer-settings-section-view = View
 viewer-settings-section-show = Slide Show
@@ -10,6 +11,8 @@ viewer-settings-section-accessibility = Accessibility
 viewer-settings-section-about = About
 
 ## General
+viewer-settings-group-language = Language
+viewer-settings-group-start = Start
 viewer-settings-language = Display language
     .description = The language of menus, buttons and messages. Slide content and exported PDFs do not change.
 viewer-settings-language-system = Use system language ({ $name })
@@ -17,6 +20,7 @@ viewer-settings-startup = On startup
 viewer-settings-startup-start-page = Show the start page
 viewer-settings-startup-last = Open the last presentation
 viewer-settings-recent-count = Recent presentations
+    .description = The number of recent presentations the start page shows.
 viewer-settings-recent-clear = Clear List
 
 ## View
@@ -56,6 +60,7 @@ viewer-settings-download-all = Download All ({ $size } MB)
 
 ## PDF export
 viewer-settings-pdf-folder = Save location
+    .description = The folder the Export to PDF dialog opens first.
 viewer-settings-pdf-folder-last = Last used folder
 viewer-settings-pdf-folder-documents = Documents folder
 viewer-settings-pdf-folder-beside = Beside the presentation folder
@@ -76,3 +81,4 @@ viewer-settings-a11y-focus = Always show keyboard focus
 ## When the saved settings cannot be used
 viewer-settings-reset-message = The saved settings could not be read, so the default settings are used.
 viewer-settings-reset-version-message = The saved settings are from another version, so the default settings are used.
+viewer-settings-unsaved-message = The settings could not be saved. Changes are lost when you close this window.

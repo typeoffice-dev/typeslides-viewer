@@ -32,6 +32,7 @@ use crate::hosts::{ExportDialog, ViewerDialog};
 use crate::jobs::{JobControl, JobEnd, JobId, JobRunner};
 use crate::keys;
 use crate::pdf::{PdfExportError, build_pdf, exported_slides};
+use crate::settings::PdfFolder;
 use crate::{Viewer, shown_in_show};
 
 /// The extension a PDF file name ends in.
@@ -408,14 +409,27 @@ impl Viewer {
             _ => host.defaults(),
         };
         self.export.stage = Stage::Idle;
+        let folder = self.export_start_folder(defaults.folder);
         self.hosts
             .dialogs
             .open(ViewerDialog::Export(ExportDialog::Form(Form {
                 name: format!("{}{EXTENSION}", defaults.deck_name),
-                folder: self.export.last_folder.clone().or(defaults.folder),
-                hidden: false,
+                folder,
+                hidden: self.settings.pdf_hidden,
                 replace: false,
             })));
+    }
+
+    /// The folder the export dialog's location starts as: what the settings ask for (the
+    /// last folder a PDF was saved in, the documents folder, or the folder the presentation's
+    /// own folder is in), the folder `beside` names when the setting's folder is not known.
+    fn export_start_folder(&self, beside: Option<PathBuf>) -> Option<PathBuf> {
+        let last = self.export.last_folder.clone();
+        match self.settings.pdf_folder {
+            PdfFolder::Last => last.or(beside),
+            PdfFolder::Documents => dirs::document_dir().or(last).or(beside),
+            PdfFolder::Beside => beside.or(last),
+        }
     }
 
     /// Where the export is.
@@ -538,6 +552,9 @@ impl Viewer {
             })
             .unwrap_or_default();
         self.export.last_folder = form.folder.clone();
+        if self.settings.pdf_open {
+            self.open_export(&path, &file);
+        }
         Stage::Saved(Finished {
             path,
             file,

@@ -1,6 +1,7 @@
 # Settings: the sections, and each row's name with its description. A change applies at once.
 
 viewer-settings-title = 설정
+viewer-settings-back = 돌아가기
 viewer-settings-section-general = 일반
 viewer-settings-section-view = 보기
 viewer-settings-section-show = 슬라이드 쇼
@@ -10,6 +11,8 @@ viewer-settings-section-accessibility = 접근성
 viewer-settings-section-about = 정보
 
 ## General
+viewer-settings-group-language = 언어
+viewer-settings-group-start = 시작
 viewer-settings-language = 표시 언어
     .description = 메뉴, 단추, 메시지에 쓰는 언어입니다. 슬라이드 내용과 내보낸 PDF는 바뀌지 않습니다.
 viewer-settings-language-system = 시스템 언어 사용({ $name })
@@ -17,6 +20,7 @@ viewer-settings-startup = 시작할 때
 viewer-settings-startup-start-page = 시작 쪽 표시
 viewer-settings-startup-last = 마지막으로 연 프레젠테이션 열기
 viewer-settings-recent-count = 최근 프레젠테이션 수
+    .description = 시작 쪽에 보이는 최근 프레젠테이션의 개수입니다.
 viewer-settings-recent-clear = 목록 지우기
 
 ## View
@@ -56,6 +60,7 @@ viewer-settings-download-all = 모두 받기({ $size } MB)
 
 ## PDF export
 viewer-settings-pdf-folder = 저장 위치
+    .description = PDF로 내보내기 대화상자가 처음 여는 폴더입니다.
 viewer-settings-pdf-folder-last = 마지막으로 쓴 폴더
 viewer-settings-pdf-folder-documents = 문서 폴더
 viewer-settings-pdf-folder-beside = 프레젠테이션 폴더 옆
@@ -76,3 +81,4 @@ viewer-settings-a11y-focus = 키보드 포커스 항상 표시
 ## When the saved settings cannot be used
 viewer-settings-reset-message = 저장된 설정을 읽을 수 없어 처음 값으로 되돌렸습니다.
 viewer-settings-reset-version-message = 저장된 설정이 다른 버전의 것이라 처음 값으로 되돌렸습니다.
+viewer-settings-unsaved-message = 설정을 저장하지 못했습니다. 바꾼 값은 이 창을 닫으면 사라집니다.

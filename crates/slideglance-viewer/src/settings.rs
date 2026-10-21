@@ -1,0 +1,320 @@
+//! The viewer's settings: what a user chose in the settings page, applied at once and kept in
+//! the app data ([`crate::app_data`]) in two documents.
+//!
+//! - [`DisplayLanguage`] (`language.json`): the UI language, `null` for the system language.
+//!   The editor reads and writes the same document, so the language is one value for both apps.
+//! - [`Settings`] (`settings.json`): the viewer's own values. A value only appears here when a
+//!   part of the viewer reads it; the settings page shows no setting before something does.
+//!
+//! Both are JSON with a schema version. A copy that does not read or holds an older schema is
+//! answered with the defaults and the reason on an information bar; a copy a newer app wrote
+//! is answered with the defaults too but is never overwritten ([`crate::app_data`]).
+
+use serde::{Deserialize, Serialize};
+use slideglance_l10n::{Language, Message, choose};
+
+use crate::Viewer;
+use crate::app_data::{Document, Fallback, Notified};
+use crate::keys;
+
+/// The name of the language document's file and its schema version.
+pub const LANGUAGE_FILE: &str = "language.json";
+pub const LANGUAGE_SCHEMA: u32 = 1;
+
+/// The name of the viewer's settings file and its schema version.
+pub const SETTINGS_FILE: &str = "settings.json";
+pub const SETTINGS_SCHEMA: u32 = 1;
+
+/// How many recent presentations the start page may show: the counts the settings offer.
+pub const RECENT_COUNTS: [usize; 3] = [5, 10, 20];
+
+/// The count the start page shows until the settings say otherwise.
+pub const DEFAULT_RECENT_COUNT: usize = 10;
+
+/// The display language the user chose: one of [`Language::CHOOSABLE`] by its tag, or none,
+/// which follows the system's languages.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DisplayLanguage {
+    language: Option<String>,
+}
+
+impl DisplayLanguage {
+    /// The language chosen, `None` for the system language.
+    #[must_use]
+    pub fn chosen(&self) -> Option<Language> {
+        let tag = self.language.as_deref()?;
+        Language::CHOOSABLE.into_iter().find(|l| l.tag() == tag)
+    }
+
+    /// The document that chooses `language`; the system language for `None`.
+    #[must_use]
+    pub fn of(language: Option<Language>) -> Self {
+        DisplayLanguage {
+            language: language.map(|l| l.tag().to_owned()),
+        }
+    }
+}
+
+impl Document for DisplayLanguage {
+    const NAME: &'static str = LANGUAGE_FILE;
+    const SCHEMA: u32 = LANGUAGE_SCHEMA;
+
+    /// A tag that names no language the user can choose is the system language.
+    fn bound(&mut self) {
+        if self.chosen().is_none() {
+            self.language = None;
+        }
+    }
+}
+
+impl Notified for DisplayLanguage {
+    fn fallback_message(fallback: &Fallback) -> Message {
+        reset_message(fallback)
+    }
+
+    fn unsaved_message() -> Message {
+        Message::from(keys::VIEWER_SETTINGS_UNSAVED_MESSAGE)
+    }
+}
+
+/// What the viewer shows when it starts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Startup {
+    /// The start page.
+    #[default]
+    StartPage,
+    /// The presentation opened last.
+    LastPresentation,
+}
+
+/// Where the export dialog starts its location.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PdfFolder {
+    /// The folder the last PDF was saved in.
+    #[default]
+    Last,
+    /// The user's documents folder.
+    Documents,
+    /// The folder the presentation's own folder is in.
+    Beside,
+}
+
+/// The viewer's settings.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    /// What the viewer shows when it starts (desktop).
+    pub startup: Startup,
+    /// How many recent presentations the start page shows, one of [`RECENT_COUNTS`] (desktop).
+    pub recent_count: usize,
+    /// Where the export dialog starts its location (desktop).
+    pub pdf_folder: PdfFolder,
+    /// Whether the export dialog starts with the hidden slides included.
+    pub pdf_hidden: bool,
+    /// Whether the saved PDF is opened in the system's PDF app (desktop).
+    pub pdf_open: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            startup: Startup::default(),
+            recent_count: DEFAULT_RECENT_COUNT,
+            pdf_folder: PdfFolder::default(),
+            pdf_hidden: false,
+            pdf_open: false,
+        }
+    }
+}
+
+impl Document for Settings {
+    const NAME: &'static str = SETTINGS_FILE;
+    const SCHEMA: u32 = SETTINGS_SCHEMA;
+
+    /// A recent count the settings do not offer becomes the next larger one they do.
+    fn bound(&mut self) {
+        self.recent_count = RECENT_COUNTS
+            .into_iter()
+            .find(|count| *count >= self.recent_count)
+            .unwrap_or(RECENT_COUNTS[RECENT_COUNTS.len() - 1]);
+    }
+}
+
+impl Notified for Settings {
+    fn fallback_message(fallback: &Fallback) -> Message {
+        reset_message(fallback)
+    }
+
+    fn unsaved_message() -> Message {
+        Message::from(keys::VIEWER_SETTINGS_UNSAVED_MESSAGE)
+    }
+}
+
+/// The bar sentence for a document read as its defaults: another version's copy and one that
+/// does not read are told apart.
+fn reset_message(fallback: &Fallback) -> Message {
+    match fallback {
+        Fallback::Older { .. } | Fallback::Newer { .. } => {
+            Message::from(keys::VIEWER_SETTINGS_RESET_VERSION_MESSAGE)
+        }
+        Fallback::Damaged(_) | Fallback::Unreadable(_) => {
+            Message::from(keys::VIEWER_SETTINGS_RESET_MESSAGE)
+        }
+    }
+}
+
+/// The sections of the settings page this build shows, in the menu's order. A section is in
+/// this list only when the viewer has behaviour it changes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Section {
+    /// Language, start-up and the recent list.
+    General,
+    /// The values the PDF export starts from.
+    PdfExport,
+    /// The app's name, version and licenses.
+    About,
+}
+
+impl Section {
+    /// The sections above the menu's separator.
+    pub const SETTINGS: [Section; 2] = [Section::General, Section::PdfExport];
+}
+
+impl Viewer {
+    /// The settings in force.
+    #[must_use]
+    pub fn settings(&self) -> &Settings {
+        &self.settings
+    }
+
+    /// The language the user chose, `None` for the system language.
+    #[must_use]
+    pub fn chosen_language(&self) -> Option<Language> {
+        self.language_choice.chosen()
+    }
+
+    /// The language the system's languages give ([`Viewer::set_system_languages`]).
+    #[must_use]
+    pub fn system_language(&self) -> Language {
+        choose(self.system_languages.iter().map(String::as_str))
+    }
+
+    /// Gives the system's languages, most wanted first (desktop: `sys-locale`, web:
+    /// `navigator.languages`), and shows the UI in the language the user chose, or in the one
+    /// they give when the user chose none.
+    pub fn set_system_languages(&mut self, languages: Vec<String>) {
+        self.system_languages = languages;
+        self.apply_language();
+    }
+
+    /// Reads the settings and the display language from the app data and applies them.
+    pub(crate) fn settings_loaded(&mut self) {
+        self.settings = self.data_loaded::<Settings>();
+        self.language_choice = self.data_loaded::<DisplayLanguage>();
+        // An app that gave no system languages and has no language chosen keeps the language
+        // it set ([`Viewer::set_language`]).
+        if self.language_choice.chosen().is_some() || !self.system_languages.is_empty() {
+            self.apply_language();
+        }
+        self.apply_recent_count();
+    }
+
+    /// Shows the UI in the language chosen, else the system's.
+    fn apply_language(&mut self) {
+        let language = self
+            .language_choice
+            .chosen()
+            .unwrap_or_else(|| self.system_language());
+        if self.language() != language {
+            self.set_language(language);
+        }
+    }
+
+    /// Chooses the display language, `None` for the system language: shown from the next
+    /// frame and kept in the app data.
+    pub fn choose_language(&mut self, language: Option<Language>) {
+        let chosen = DisplayLanguage::of(language);
+        if chosen == self.language_choice {
+            return;
+        }
+        self.language_choice = chosen;
+        self.apply_language();
+        let saved = self.language_choice.clone();
+        self.data_saved(&saved);
+    }
+
+    /// Changes the settings with `change`, applies them at once and keeps them in the app
+    /// data.
+    pub fn change_settings(&mut self, change: impl FnOnce(&mut Settings)) {
+        let mut settings = self.settings.clone();
+        change(&mut settings);
+        settings.bound();
+        if settings == self.settings {
+            return;
+        }
+        self.settings = settings;
+        self.apply_recent_count();
+        let saved = self.settings.clone();
+        self.data_saved(&saved);
+    }
+
+    /// Shows as many recent presentations on the start page as the settings say.
+    fn apply_recent_count(&mut self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        self.set_recent_shown(self.settings.recent_count);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_recent_count_the_settings_do_not_offer_becomes_the_next_larger_one() {
+        for (stored, bound) in [
+            (0, 5),
+            (5, 5),
+            (6, 10),
+            (10, 10),
+            (11, 20),
+            (20, 20),
+            (500, 20),
+        ] {
+            let mut settings = Settings {
+                recent_count: stored,
+                ..Settings::default()
+            };
+            settings.bound();
+            assert_eq!(settings.recent_count, bound, "{stored}");
+        }
+    }
+
+    #[test]
+    fn a_language_tag_the_user_cannot_choose_is_the_system_language() {
+        for (tag, chosen) in [
+            ("ko", Some(Language::Korean)),
+            ("en", Some(Language::English)),
+            ("en-XA", None),
+            ("fr", None),
+        ] {
+            let mut document = DisplayLanguage {
+                language: Some(tag.to_owned()),
+            };
+            document.bound();
+            assert_eq!(document.chosen(), chosen, "{tag}");
+        }
+    }
+
+    #[test]
+    fn the_defaults_are_the_first_values_viewer_md_gives() {
+        let settings = Settings::default();
+        assert_eq!(settings.startup, Startup::StartPage);
+        assert_eq!(settings.recent_count, 10);
+        assert_eq!(settings.pdf_folder, PdfFolder::Last);
+        assert!(!settings.pdf_hidden && !settings.pdf_open);
+        assert_eq!(DisplayLanguage::default().chosen(), None);
+    }
+}

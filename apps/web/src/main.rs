@@ -14,8 +14,9 @@
 //! `slideglance-deck-drawn` when a deck's first slide is first drawn, and
 //! `slideglance-faces-settled` when every face its builds asked for has arrived and been drawn.
 //!
-//! The UI language is the first of the browser's languages (`navigator.languages`) the viewer
-//! supports.
+//! The UI language is the one the settings chose, else the first of the browser's languages
+//! (`navigator.languages`) the viewer supports; the settings are kept in the page's local
+//! storage.
 
 #[cfg(target_arch = "wasm32")]
 fn main() {
@@ -42,10 +43,11 @@ mod web {
     use slideglance_font::{
         AppFonts, AppStyle, ArrivingSource, LAST_RESORT_FAMILIES, app_font_files,
     };
-    use slideglance_l10n::{Args, Message, choose};
+    use slideglance_l10n::{Args, Message};
     use slideglance_look::Icon;
     use slideglance_look::widgets::{Edge, Label, Surface, Tone, ToolbarButton, WindowLayout};
     use slideglance_session::Session;
+    use slideglance_viewer::app_data::AppData;
     use slideglance_viewer::commands::Command;
     use slideglance_viewer::keys::{
         VIEWER_FETCHING_FACES, VIEWER_FETCHING_FONTS, VIEWER_FONTS_UNFETCHED, VIEWER_FONTS_UNREAD,
@@ -55,6 +57,11 @@ mod web {
     use wasm_bindgen::JsCast as _;
     use wasm_bindgen::prelude::{Closure, JsValue};
     use wasm_bindgen_futures::{JsFuture, spawn_local};
+
+    mod about {
+        include!(concat!(env!("OUT_DIR"), "/about.rs"));
+    }
+    use about::ABOUT;
 
     /// The name the PDF export is downloaded under.
     const PDF_NAME: &str = "deck.pdf";
@@ -129,10 +136,12 @@ mod web {
             }
             if let Some(fonts) = inbox.fonts.clone() {
                 // The UI fonts take the faces that arrived, until the ones they use have all.
+                // They also follow the UI language the settings can change.
                 let generation = fonts.generation();
-                if self.ui_fonts_at != Some(generation) {
+                let language = self.viewer.language();
+                let made_for = self.viewer.look().fonts().map(|(l, _)| l);
+                if self.ui_fonts_at != Some(generation) || made_for != Some(language) {
                     self.ui_fonts_at = Some(generation);
-                    let language = self.viewer.language();
                     self.viewer.look_mut().set_fonts(ctx, &fonts, language);
                 }
                 // Coalesces the faces that arrived since the last build into one build.
@@ -262,7 +271,11 @@ mod web {
         spawn_local(async move {
             let creator: AppCreator<'static> = Box::new(move |creation| {
                 let mut viewer = Viewer::default();
-                viewer.set_language(choose(browser_languages().iter().map(String::as_str)));
+                viewer.set_system_languages(browser_languages());
+                viewer.set_about(ABOUT);
+                if let Some(data) = AppData::system() {
+                    viewer.set_app_data(data);
+                }
                 viewer.look().apply(&creation.egui_ctx);
                 // The page answers 「열기」 with the browser's folder picker, when it has one.
                 if picker.is_some() {
