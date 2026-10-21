@@ -168,6 +168,28 @@ fn the_display_language_is_applied_at_once_and_kept_for_the_next_start() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// An app that gives no system languages keeps the language it set with `set_language` until
+/// the user chooses one.
+#[test]
+fn an_app_that_gave_no_system_languages_keeps_the_language_it_set() {
+    let dir = scratch("settings-language-kept");
+    let mut v = Viewer::default();
+    v.set_language(Language::Korean);
+    v.set_app_data(support::app_data(&dir));
+    assert_eq!(v.language(), Language::Korean);
+    v.choose_language(Some(Language::English));
+    assert_eq!(v.language(), Language::English);
+    let mut next = Viewer::default();
+    next.set_language(Language::Korean);
+    next.set_app_data(support::app_data(&dir));
+    assert_eq!(
+        next.language(),
+        Language::English,
+        "what the user chose wins"
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 #[test]
 fn the_settings_are_kept_with_a_schema_and_read_at_the_next_start_within_their_bounds() {
     let dir = scratch("settings-kept");

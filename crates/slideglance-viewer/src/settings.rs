@@ -210,7 +210,11 @@ impl Viewer {
     pub(crate) fn settings_loaded(&mut self) {
         self.settings = self.data_loaded::<Settings>();
         self.language_choice = self.data_loaded::<DisplayLanguage>();
-        self.apply_language();
+        // An app that gave no system languages and has no language chosen keeps the language
+        // it set ([`Viewer::set_language`]).
+        if self.language_choice.chosen().is_some() || !self.system_languages.is_empty() {
+            self.apply_language();
+        }
         self.apply_recent_count();
     }
 
