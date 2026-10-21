@@ -2,8 +2,10 @@
 // dialog, a presentation folder and a PPTX file named on the command line, the recent list,
 // and every way a choice is refused (viewer.md 「상태와 문구」 열기).
 
-import { chmodSync, copyFileSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { chmodSync, copyFileSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { changed } from "./window.mjs";
 import { DECK_NAME, SIDE_MENU, check, label, menu, position, settle, start, title, using, waitPosition, waitText } from "./helpers.mjs";
 
 /// The bars and the title bar of the window, which every frame shares; the body under them is
@@ -141,6 +143,54 @@ export const openingScenarios = [
         });
       });
       check(JSON.stringify(readdirSync(folder)) === JSON.stringify([`${DECK_NAME}.pptx`]), "opening the PPTX wrote beside it");
+    },
+  },
+  {
+    id: "desktop/pptx-reimport",
+    async run(ctx) {
+      // Another program saves the PPTX the viewer shows (written beside it and moved over it,
+      // as an app saves): the viewer imports it again and draws again only the slide that
+      // changed, with no bar.
+      const folder = ctx.folder("pptx-saved");
+      const file = join(folder, `${DECK_NAME}.pptx`);
+      copyFileSync(ctx.decks.featurePptx, file);
+      await using(await start(ctx, { args: [file] }), async (app) => {
+        await app.until("the PPTX slides", async () => (await position(ctx, app))?.[1] > 1, 60000);
+        await settle(800);
+        const w = (await app.window()).frame;
+        const thumbs = (await app.all({ role: "AXGroup" })).filter((g) => /^\d+$/.test(g.title ?? ""));
+        const thumb = (n) => {
+          const t = thumbs.find((g) => g.title === String(n));
+          return [t.frame[0] - w[0], t.frame[1] - w[1], t.frame[2], t.frame[3]];
+        };
+        const area = [252, 73, 1348, 900];
+        const before = await app.capture(join(ctx.evidence, "desktop-pptx-before.png"));
+        const work = ctx.folder("pptx-edit");
+        const slide = execFileSync("unzip", ["-p", file, "ppt/slides/slide1.xml"], { encoding: "utf8" });
+        check(slide.includes("<a:t>Scripts set side by side</a:t>"), "the feature deck's first slide changed: its title is not where the scenario edits it");
+        mkdirSync(join(work, "ppt", "slides"), { recursive: true });
+        writeFileSync(join(work, "ppt", "slides", "slide1.xml"), slide.replace("<a:t>Scripts set side by side</a:t>", "<a:t>E2E로 바꾼 제목</a:t>"));
+        const saved = join(work, "saved.pptx");
+        copyFileSync(file, saved);
+        execFileSync("zip", ["-q", saved, "ppt/slides/slide1.xml"], { cwd: work });
+        renameSync(saved, file);
+        const wrote = Date.now();
+        let after;
+        await app.until("the changed slide drawn again", async () => {
+          after = await app.capture(join(ctx.evidence, "desktop-pptx-after.png"));
+          return changed(before, after, area) > 0.002;
+        }, 30000);
+        ctx.rec.notes.push(`the re-imported slide was on the screen ${Date.now() - wrote} ms after the save`);
+        check(changed(before, after, thumb(1)) > 0.002, "the changed slide's thumbnail was not drawn again");
+        for (const n of [2, 3]) check(changed(before, after, thumb(n)) === 0, `slide ${n}'s thumbnail changed with an edit to slide 1`);
+        check(!(await app.find({ role: "AXButton", name: ctx.t("look-message-close") })), "a bar announced the re-import");
+        await ctx.compare(ctx.rec, after, "뷰어 · PPTX가 바뀌어 다시 가져옴", {
+          regions: BARS,
+          // The frame's 「방금 바뀜」 badge is V10's.
+          ignore: ["방금 바뀜"],
+          reason: `${TEXT_REASON}; the title bar, the toolbar and the status bar only (the body and its 「방금 바뀜」 are V10's)`,
+        });
+      });
     },
   },
   {

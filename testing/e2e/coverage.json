@@ -19,6 +19,11 @@
         "state:열기 · PPTX"
       ]
     },
+    "desktop/pptx-reimport": {
+      "covers": [
+        "frame:뷰어 · PPTX가 바뀌어 다시 가져옴"
+      ]
+    },
     "desktop/recent-list": {
       "covers": [
         "command:open-recent@desktop",
@@ -285,7 +290,6 @@
     "state:슬라이드 쇼와 발표자 보기 · 발표자 보기 · 노트 없음": "V17",
     "state:슬라이드 쇼와 발표자 보기 · 발표자 보기 · 펜": "V17",
     "state:슬라이드 쇼와 발표자 보기 · 발표자 보기 · 기타 옵션": "V17",
-    "frame:뷰어 · PPTX가 바뀌어 다시 가져옴": "V8",
     "frame:뷰어 · 프레젠테이션을 빌드하는 중": "V11b",
     "frame:뷰어 · 빌드하지 못한 프레젠테이션": "V11b",
     "frame:뷰어 · 슬라이드 없는 프레젠테이션": "V11b",

@@ -14,7 +14,7 @@ async function quitRow(ctx, app) {
 }
 
 /// The share of `region` (window points) that differs between two captures.
-function changed(a, b, region) {
+export function changed(a, b, region) {
   return compareBlocks(a.image, a.scale, b.image, b.scale, {
     size: [a.frame[2], a.frame[3]],
     cell: 4,
