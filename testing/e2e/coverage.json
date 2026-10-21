@@ -337,6 +337,7 @@
     "state:웹 · PDF": "V22",
     "state:웹 · 쇼": "V22",
     "state:웹 · 설정": "V22",
-    "state:바깥 변경 · PPTX 파일이 없어짐": "V11b"
+    "state:바깥 변경 · PPTX 파일이 없어짐": "V11b",
+    "frame:뷰어 · PPTX 파일이 없어짐": "V11b"
   }
 }
