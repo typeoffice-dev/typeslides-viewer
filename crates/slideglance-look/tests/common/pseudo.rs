@@ -156,6 +156,43 @@ pub fn assert_fits_with_status_bar(output: &FullOutput, screen: Rect, what: &str
     assert!(found.is_empty(), "{what}: {found:#?}");
 }
 
+/// [`assert_fits_with_status_bar`] that also holds the status bar's right group whole (viewer.md
+/// 「창 구성」 좁은 창: 「노트」 · 「메모」, the view buttons and the zoom control always show):
+/// every part of it, `right` as the screen reader sees them, lies in the status bar `bar` and on
+/// the screen, and only a text left of the group may end in an ellipsis.
+///
+/// # Panics
+///
+/// When a part of the right group is missing, cut or off the screen, or a text does not fit.
+pub fn assert_fits_with_status_bar_whole(
+    output: &FullOutput,
+    screen: Rect,
+    bar: Rect,
+    right: &[(String, Option<Rect>)],
+    what: &str,
+) {
+    let bar_top = bar.top();
+    let mut edge = screen.right();
+    for (name, rect) in right {
+        let Some(rect) = rect else {
+            panic!("{what}: the status bar's right group has no {name}");
+        };
+        assert!(
+            bar.expand(1.0).contains_rect(*rect) && screen.expand(1.0).contains_rect(*rect),
+            "{what}: {name} of the status bar's right group stands at {rect:?}, outside the bar \
+             {bar:?} on {screen:?}"
+        );
+        edge = edge.min(rect.left());
+    }
+    let found: Vec<Finding> = findings(output, screen)
+        .into_iter()
+        .filter(|f| {
+            !(f.cut == Cut::Elided && f.at.center().y >= bar_top && f.at.right() <= edge + 1.0)
+        })
+        .collect();
+    assert!(found.is_empty(), "{what}: {found:#?}");
+}
+
 /// Runs `screen` once for each language of [`LANGUAGES`].
 pub fn every_language(mut screen: impl FnMut(Language)) {
     for language in LANGUAGES {

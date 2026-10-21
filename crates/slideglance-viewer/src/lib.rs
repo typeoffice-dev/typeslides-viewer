@@ -69,9 +69,12 @@ pub mod reason;
 pub mod recent;
 pub mod settings;
 mod settings_ui;
+mod shell;
 mod shortcuts;
 mod show;
 mod sorter;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod window_place;
 
 mod l10n {
     include!(concat!(env!("OUT_DIR"), "/l10n.rs"));
@@ -302,6 +305,9 @@ pub struct Viewer {
     fitted: Option<f32>,
     /// The look the widgets draw in: its style, UI fonts and icon textures.
     look: Look,
+    /// The room the system's window buttons take at the left of the title bar, when the app
+    /// draws the title bar itself ([`Viewer::draw_title_bar`]).
+    title_bar: Option<f32>,
     /// The window's one dialog host and one message bar host.
     hosts: hosts::Hosts,
     /// Where the documents the apps keep are read and written.
@@ -354,6 +360,7 @@ impl Default for Viewer {
             open_answered: false,
             fitted: None,
             look: Look::new(),
+            title_bar: None,
             hosts: hosts::Hosts::default(),
             app_data: None,
             settings: settings::Settings::default(),

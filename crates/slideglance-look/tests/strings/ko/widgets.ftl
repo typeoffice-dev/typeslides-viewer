@@ -71,3 +71,7 @@ w-section-about = 정보
 w-pdf-hidden-setting = 숨긴 슬라이드 포함
 w-pdf-hidden-description = 내보내기 대화상자의 처음 값입니다. 대화상자에서 바꾼 값은 그 내보내기에만 쓰입니다.
 w-logo-name = SlideGlance 로고
+w-doc-name = 분기 보고
+w-doc-long = 2026년 3분기 경영 실적과 다음 분기 실행 계획 보고 자료
+w-read-only = · 읽기 전용
+w-app-name = SlideGlance Viewer

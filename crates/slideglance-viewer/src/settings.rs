@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use slideglance_l10n::{Language, Message, choose};
 
 use crate::Viewer;
-use crate::app_data::{Document, Fallback};
+use crate::app_data::{Document, Fallback, Notified};
 use crate::keys;
 
 /// The name of the language document's file and its schema version.
@@ -66,7 +66,9 @@ impl Document for DisplayLanguage {
             self.language = None;
         }
     }
+}
 
+impl Notified for DisplayLanguage {
     fn fallback_message(fallback: &Fallback) -> Message {
         reset_message(fallback)
     }
@@ -139,7 +141,9 @@ impl Document for Settings {
             .find(|count| *count >= self.recent_count)
             .unwrap_or(RECENT_COUNTS[RECENT_COUNTS.len() - 1]);
     }
+}
 
+impl Notified for Settings {
     fn fallback_message(fallback: &Fallback) -> Message {
         reset_message(fallback)
     }

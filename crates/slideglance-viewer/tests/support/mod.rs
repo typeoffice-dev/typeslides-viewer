@@ -1,6 +1,7 @@
 //! What the viewer's integration tests share: scratch folders, the canvas's test deck as a
-//! folder and as a PPTX file, a viewer whose app data is in a scratch folder, and what the PDF
-//! export's tests share ([`export`]).
+//! folder and as a PPTX file, a viewer whose app data is in a scratch folder, the parts of the
+//! status bar's right group as a frame draws them ([`status_right`]), and what the PDF export's
+//! tests share ([`export`]).
 #![allow(dead_code)]
 
 use std::path::{Path, PathBuf};
@@ -9,9 +10,18 @@ use std::path::{Path, PathBuf};
 pub mod common;
 pub mod export;
 
+use egui::{Rect, pos2};
+use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
 use slideglance_doc::ENTRY;
-use slideglance_viewer::Viewer;
+use slideglance_l10n::{Language, Localizer};
+use slideglance_look::widgets::STATUS_BAR_HEIGHT;
 use slideglance_viewer::app_data::AppData;
+use slideglance_viewer::commands::{STATUS_BAR, Slot};
+use slideglance_viewer::keys::{
+    VIEWER_COMMAND_ZOOM_FIT, VIEWER_COMMAND_ZOOM_IN, VIEWER_COMMAND_ZOOM_OUT, VIEWER_ZOOM_SLIDER,
+};
+use slideglance_viewer::{Viewer, resources};
 
 /// A folder of its own for the test `name`, emptied first.
 pub fn scratch(name: &str) -> PathBuf {
@@ -117,4 +127,60 @@ pub fn slides(v: &Viewer) -> usize {
     v.session()
         .and_then(|s| s.built())
         .map_or(0, |b| b.deck.slides.len())
+}
+
+/// The space kittest leaves around what a harness draws (`egui_kittest` draws a harness's ui
+/// inside a frame with this outer margin).
+pub const KITTEST_MARGIN: f32 = 8.0;
+
+/// The status bar of a window that fills the `screen` of a kittest harness: its bottom
+/// [`STATUS_BAR_HEIGHT`] points inside the harness's margin.
+pub fn status_bar(screen: Rect) -> Rect {
+    let inside = screen.shrink(KITTEST_MARGIN);
+    Rect::from_min_max(
+        pos2(inside.left(), inside.bottom() - STATUS_BAR_HEIGHT),
+        inside.max,
+    )
+}
+
+/// The parts of the status bar's right group, named in `language` as the command table names
+/// them, each with where the screen reader finds it in the status bar of the `screen` window
+/// `h` draws: 「노트」 · 「메모」, the view buttons and, in the normal view (`zoom`), the zoom
+/// control's 「축소」, slider, 「확대」 and 「창에 맞춤」.
+pub fn status_right<S>(
+    h: &Harness<'_, S>,
+    language: Language,
+    zoom: bool,
+    screen: Rect,
+) -> Vec<(String, Option<Rect>)> {
+    let l10n = Localizer::new(language, &resources());
+    let mut names = Vec::new();
+    for slot in STATUS_BAR {
+        match *slot {
+            Slot::Command(command, label) | Slot::IconOnly(command, label) => {
+                names.push(l10n.text(label.unwrap_or(command.spec().label)));
+            }
+            Slot::Zoom if zoom => names.extend(
+                [
+                    VIEWER_COMMAND_ZOOM_OUT,
+                    VIEWER_ZOOM_SLIDER,
+                    VIEWER_COMMAND_ZOOM_IN,
+                    VIEWER_COMMAND_ZOOM_FIT,
+                ]
+                .map(|key| l10n.text(key)),
+            ),
+            Slot::Zoom | Slot::Separator | Slot::Find => {}
+        }
+    }
+    let bar = status_bar(screen);
+    names
+        .into_iter()
+        .map(|name| {
+            let rect = h
+                .query_all_by_label(name.as_str())
+                .map(|node| node.rect())
+                .find(|rect| bar.contains(rect.center()));
+            (name.as_str().to_owned(), rect)
+        })
+        .collect()
 }

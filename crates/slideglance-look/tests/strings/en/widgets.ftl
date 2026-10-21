@@ -71,3 +71,7 @@ w-section-about = About
 w-pdf-hidden-setting = Include hidden slides
 w-pdf-hidden-description = The starting value of the export dialog. A value changed in the dialog applies to that export only.
 w-logo-name = SlideGlance logo
+w-doc-name = Quarterly report
+w-doc-long = Business results of the third quarter of 2026 and the plan for the next quarter
+w-read-only = · Read-only
+w-app-name = SlideGlance Viewer

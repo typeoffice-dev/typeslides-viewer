@@ -30,6 +30,7 @@ use egui::{Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_l10n::Language;
+use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use slideglance_look::widgets::{MessageKind, ToolbarButton};
 use slideglance_viewer::{OpenRefusal, Viewer};
 use support::{common, deck_in, pptx_in, scratch, viewer_in};
@@ -54,10 +55,12 @@ struct State {
     ready: bool,
 }
 
-/// `viewer` drawn in `language` in a window of `size`, its look applied with the app font
-/// set as the apps apply it.
+/// `viewer` drawn in `language` in a window of `size` with the title bar, its look applied with
+/// the app font set as the apps apply it.
 fn harness_in(mut viewer: Viewer, language: Language, size: (f32, f32)) -> Harness<'static, State> {
     viewer.set_language(language);
+    // As the macOS app draws it, under the system's window buttons.
+    viewer.draw_title_bar(WINDOW_BUTTONS_WIDTH);
     let mut harness = Harness::builder()
         .with_size(vec2(size.0, size.1))
         .with_pixels_per_point(1.0)

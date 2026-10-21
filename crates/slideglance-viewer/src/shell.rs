@@ -1,0 +1,80 @@
+//! The window's shell around the views (viewer.md 「창 구성」): the title bar the app draws when
+//! the platform lets its content run under the system's title bar, and the language the status
+//! bar names.
+
+use egui::{Context, ViewportCommand};
+use slideglance_l10n::{Args, ScreenText};
+use slideglance_look::widgets::{TitleBar, ToolbarCommand, WindowLayout};
+
+use crate::Viewer;
+use crate::commands::Command;
+use crate::keys::{VIEWER_STATUS_LANGUAGE, VIEWER_TITLE_READ_ONLY, VIEWER_WINDOW_TITLE};
+
+impl Viewer {
+    /// Draws the title bar in the window from the next frame, leaving `window_buttons` points at
+    /// its left end to the system's window buttons. The desktop app on macOS asks for it, whose
+    /// window runs its content under the system's title bar (a full-size content view); elsewhere
+    /// the system draws the title bar and the window title names the presentation.
+    pub fn draw_title_bar(&mut self, window_buttons: f32) {
+        self.title_bar = Some(window_buttons);
+    }
+
+    /// Whether the viewer draws the title bar.
+    #[must_use]
+    pub fn draws_title_bar(&self) -> bool {
+        self.title_bar.is_some()
+    }
+
+    /// The title bar in `layout` when the viewer draws it: 「열기」, which runs through the
+    /// command table in `ctx`, and the presentation's name with 「· 읽기 전용」, or the app's name
+    /// with nothing open. Dragging it moves the window and a double click zooms it.
+    pub(crate) fn title_bar(&mut self, ctx: &Context, layout: &mut WindowLayout<'_>) {
+        let Some(window_buttons) = self.title_bar else {
+            return;
+        };
+        let mut bar = match self.title_name() {
+            Some(name) => TitleBar::written(&self.look, window_buttons, name)
+                .state(self.l10n.text(VIEWER_TITLE_READ_ONLY)),
+            None => TitleBar::new(
+                &self.look,
+                window_buttons,
+                self.l10n.text(VIEWER_WINDOW_TITLE),
+            ),
+        };
+        let open = Command::Open.spec();
+        if let Some(icon) = open.icon {
+            bar = bar.button(
+                ToolbarCommand::new(icon, self.l10n.text(open.label), Command::Open)
+                    .enabled(self.enabled(Command::Open)),
+            );
+        }
+        let answer = layout.title_bar(bar);
+        if let Some(command) = answer.pressed {
+            self.run(ctx, command);
+        }
+        if answer.drag_started {
+            ctx.send_viewport_cmd(ViewportCommand::StartDrag);
+        }
+        if answer.double_clicked {
+            let zoomed = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
+            ctx.send_viewport_cmd(ViewportCommand::Maximized(!zoomed));
+        }
+    }
+
+    /// The presentation's name the title bar shows, when one is open from a path.
+    fn title_name(&self) -> Option<String> {
+        #[cfg(not(target_arch = "wasm32"))]
+        return self.presentation_name();
+        #[cfg(target_arch = "wasm32")]
+        None
+    }
+
+    /// The UI language as the status bar names it: in itself, so a user who cannot read the UI
+    /// finds their own (「한국어」, 「English」).
+    pub(crate) fn language_name(&self) -> ScreenText {
+        self.l10n.text_with(
+            VIEWER_STATUS_LANGUAGE,
+            &Args::new().text("name", self.l10n.language().native_name()),
+        )
+    }
+}

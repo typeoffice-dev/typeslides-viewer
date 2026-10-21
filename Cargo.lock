@@ -5155,6 +5155,7 @@ dependencies = [
  "icu_datetime",
  "image",
  "jiff",
+ "log",
  "serde",
  "serde_json",
  "slideglance-canvas",
@@ -5183,6 +5184,7 @@ dependencies = [
  "slideglance-about-build",
  "slideglance-font",
  "slideglance-l10n",
+ "slideglance-look",
  "slideglance-viewer",
  "sys-locale",
 ]

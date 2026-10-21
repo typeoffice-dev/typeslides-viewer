@@ -2,14 +2,14 @@
 //! separators between their groups and the find field, fitted to the window's width by the
 //! row itself. When the row does not fit it hides the names of the buttons group by group from
 //! the right group on (icon only, the name as the tooltip), then narrows the find field to
-//! [`FIND_NARROW`], then turns it into the 「슬라이드에서 찾기」 icon button, then shows the
-//! buttons that still do not fit, from the end, as items of a 「더 보기」 menu. A pinned button
-//! (「열기」, 「설정」) stays in the row. No name is cut.
+//! [`FIND_NARROW`] (its hint without the key), then turns it into the 「슬라이드에서 찾기」 icon
+//! button, then shows the buttons that still do not fit, from the end, as items of a 「더 보기」
+//! menu. A pinned button (「열기」, 「설정」) stays in the row. No name is cut.
 //!
 //! The row decides from the widths of its items each frame and keeps nothing between frames
 //! beyond the open state of its two popups, which egui keeps.
 
-use egui::{Id, Popup, PopupCloseBehavior, Response, Ui};
+use egui::{Id, Key, Popup, PopupCloseBehavior, Response, Ui};
 use slideglance_l10n::{Localizer, ScreenText};
 
 use super::field::{TextField, shortcut_galley};
@@ -26,11 +26,11 @@ use crate::tokens::toolbar::{BUTTON_GAP, SEPARATOR_MARGIN};
 /// state.
 #[derive(Clone, Debug)]
 pub struct ToolbarCommand<A> {
-    icon: Icon,
-    text: ScreenText,
-    action: A,
+    pub(super) icon: Icon,
+    pub(super) text: ScreenText,
+    pub(super) action: A,
     on: bool,
-    enabled: bool,
+    pub(super) enabled: bool,
     pinned: bool,
     icon_only: bool,
 }
@@ -195,7 +195,7 @@ struct Widths {
     /// more, since a widget never cuts the app's words.
     find_full: f32,
     /// The narrowest the find field is drawn before it becomes an icon: [`FIND_NARROW`] when its
-    /// hint and its key fit there, else its full width.
+    /// hint fits there without the key, else its full width.
     find_narrow: f32,
 }
 
@@ -248,7 +248,9 @@ impl<'a, A: Clone> Toolbar<'a, A> {
                         + cursor
                         + key;
                     find_full = needs.max(FIND_WIDTH);
-                    find_narrow = match needs <= FIND_NARROW {
+                    // Narrowed, the field shows its hint without the key, which stays in the
+                    // command's tooltip and menu row.
+                    find_narrow = match needs - key <= FIND_NARROW {
                         true => FIND_NARROW,
                         false => find_full,
                     };
@@ -426,7 +428,9 @@ impl<'a, A: Clone> Toolbar<'a, A> {
                         .icon(Icon::Search)
                         .hint(name)
                         .enabled(enabled);
-                    if let Some(shortcut) = shortcut {
+                    if let Some(shortcut) = shortcut
+                        && plan.find_width >= widths.find_full
+                    {
                         field = field.shortcut(shortcut);
                     }
                     let field = ui.add(field);
@@ -486,7 +490,8 @@ impl<'a, A: Clone> Toolbar<'a, A> {
 }
 
 /// The find field shown under `anchor` while the row has no room for it, open while `open_id`
-/// says so or a command asks the field to take the keyboard.
+/// says so or a command asks the field to take the keyboard; a click outside it or Escape closes
+/// it.
 fn find_popup(
     ui: &Ui,
     look: &Look,
@@ -530,7 +535,9 @@ fn find_popup(
             })
             .inner
         })?;
-    if shown.response.clicked_elsewhere() && !anchor.clicked() {
+    // A click outside or Escape closes it; Escape also takes the keyboard from the field.
+    let escaped = ui.input(|i| i.key_pressed(Key::Escape));
+    if (shown.response.clicked_elsewhere() && !anchor.clicked()) || escaped {
         set_open(ui, open_id, false);
     }
     Some(shown.inner)

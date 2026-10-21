@@ -9,7 +9,7 @@
 //! A document is read whole ([`AppData::load`]) and kept within its bounds
 //! ([`Document::bound`]). One that does not read, holds an older schema version or cannot be
 //! read is answered with its defaults and the reason ([`Fallback`]), which the window shows on
-//! an information bar ([`crate::Viewer::data_loaded`]); the stored copy is left as it was until
+//! an information bar for a [`Notified`] document ([`crate::Viewer::data_loaded`]); the stored copy is left as it was until
 //! the document is saved again. A copy a newer app wrote ([`Fallback::Newer`]) is answered with
 //! the defaults too and is never overwritten: [`AppData::save`] refuses it
 //! ([`AppDataError::Newer`]), so the newer app finds its copy as it left it. A document is
@@ -40,7 +40,13 @@ pub trait Document: Serialize + DeserializeOwned + Default + Clone {
 
     /// Keeps the document within its bounds. Applied to what is read and to what is saved.
     fn bound(&mut self);
+}
 
+/// A document whose fallbacks and failed saves the window tells on a bar
+/// ([`crate::Viewer::data_loaded`], [`crate::Viewer::data_saved`]). A document that implements
+/// [`Document`] alone (the window places) is read and saved through [`AppData`] directly and
+/// falls back without a word.
+pub trait Notified: Document {
     /// The sentence of the information bar that tells the document was read as its defaults
     /// for `fallback`.
     fn fallback_message(fallback: &Fallback) -> Message;
@@ -306,7 +312,7 @@ impl Viewer {
     /// The document `D` from the app data ([`AppData::load`]), its defaults without app data.
     /// When the stored copy did not read, the window tells it on an information bar until it
     /// is closed or `D` is saved.
-    pub fn data_loaded<D: Document>(&mut self) -> D {
+    pub fn data_loaded<D: Notified>(&mut self) -> D {
         let Some(data) = &self.app_data else {
             return D::default();
         };
@@ -317,7 +323,7 @@ impl Viewer {
 
     /// Stores `document` in the app data ([`AppData::save`]); whether it was stored. When it
     /// could not be, the window tells it on a warning bar until it is closed or `D` is saved.
-    pub fn data_saved<D: Document>(&mut self, document: &D) -> bool {
+    pub fn data_saved<D: Notified>(&mut self, document: &D) -> bool {
         let Some(data) = &self.app_data else {
             return false;
         };
@@ -339,14 +345,14 @@ pub(crate) struct DataNotices {
 }
 
 impl DataNotices {
-    pub(crate) fn loaded<D: Document>(&mut self, fallback: Option<&Fallback>) {
+    pub(crate) fn loaded<D: Notified>(&mut self, fallback: Option<&Fallback>) {
         self.fallen.retain(|(name, _)| *name != D::NAME);
         if let Some(fallback) = fallback {
             self.fallen.push((D::NAME, D::fallback_message(fallback)));
         }
     }
 
-    pub(crate) fn saved<D: Document>(&mut self, result: &Result<(), AppDataError>) {
+    pub(crate) fn saved<D: Notified>(&mut self, result: &Result<(), AppDataError>) {
         self.unsaved.retain(|(name, _)| *name != D::NAME);
         match result {
             // The stored copy is this build's now: what fell back is gone.
@@ -401,6 +407,9 @@ mod tests {
         fn bound(&mut self) {
             self.items.truncate(4);
         }
+    }
+
+    impl Notified for Probe {
         fn fallback_message(_: &Fallback) -> Message {
             Message::from(PROBE_FALLBACK)
         }

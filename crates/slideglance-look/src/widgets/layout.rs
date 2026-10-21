@@ -11,11 +11,13 @@ use egui::{
 
 use super::command_bar::{Toolbar, ToolbarResponse};
 use super::status::status_bar_frame;
+use super::title_bar::{TitleBar, TitleBarResponse};
 use super::toolbar::toolbar_frame;
 use crate::tokens::backstage::MENU_FILL;
 use crate::tokens::dialog::BUTTON_GAP as BUTTON_ROW_GAP;
 use crate::tokens::status::{SEGMENT_GAP, STATUS_BAR_HEIGHT};
 use crate::tokens::toolbar::{BUTTON_GAP, TOOLBAR_HEIGHT};
+use crate::tokens::window::TITLE_BAR_HEIGHT;
 use crate::tokens::{CHROME, LINE, LINE_WIDTH, PANE, PANEL, STATUS, WORKSPACE, show};
 
 /// What a part of the window is drawn on (viewer.md 「색」).
@@ -115,6 +117,18 @@ impl<'u> WindowLayout<'u> {
         let nth = self.parts.iter().filter(|p| **p == (kind, edge)).count();
         self.parts.push((kind, edge));
         self.id.with((kind, edge, nth))
+    }
+
+    /// The title bar: [`TITLE_BAR_HEIGHT`] in the chrome colour, drawn by the app where the
+    /// window lets its content run under the system's title bar ([`TitleBar`]).
+    pub fn title_bar<A: Clone>(&mut self, bar: TitleBar<'_, A>) -> TitleBarResponse<A> {
+        let id = self.part_id("title", Edge::Top);
+        Panel::top(id)
+            .resizable(false)
+            .exact_size(TITLE_BAR_HEIGHT)
+            .frame(Surface::Chrome.frame())
+            .show(self.ui, |ui| bar.show(ui))
+            .inner
     }
 
     /// The toolbar: [`TOOLBAR_HEIGHT`] in the chrome colour, `toolbar`'s items fitted to the

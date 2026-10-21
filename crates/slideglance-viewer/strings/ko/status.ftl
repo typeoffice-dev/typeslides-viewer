@@ -1,4 +1,7 @@
-# The status bar's indicators, shown only while they hold.
+# The status bar's segments: the UI language, named in itself (its native name fills $name),
+# and the indicators, shown only while they hold.
+
+viewer-status-language = { $name }
 
 viewer-status-building = 슬라이드를 그리는 중 · { $number }/{ $count }
 viewer-status-editing = { $name }에서 고치는 중
