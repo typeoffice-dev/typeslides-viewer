@@ -65,7 +65,7 @@ viewer-settings-pdf-folder-last = Last used folder
 viewer-settings-pdf-folder-documents = Documents folder
 viewer-settings-pdf-folder-beside = Beside the presentation folder
 viewer-settings-pdf-hidden = Include hidden slides
-    .description = The starting value of the export dialog. A value changed in the dialog applies to that export only.
+    .description = The starting value of the Export to PDF dialog.
 viewer-settings-pdf-open = Open the file after exporting
 
 ## Accessibility
