@@ -6,12 +6,13 @@
 //! last search hit: values the viewer holds, read in constant time, so the bars and the menu
 //! bar can ask for every command each frame and a writer's edit adds nothing per slide.
 
-use egui::{Context, Event, Key, Modifiers, Ui, ViewportCommand};
+use egui::{Context, Event, Key, Modifiers, Popup, Ui, ViewportCommand};
 use slideglance_canvas::Zoom;
 use slideglance_l10n::Key as TextKey;
 
 use crate::commands::{Command, Need, Notation, commands, shortcut_text};
 use crate::components::{CommandButton, Place};
+use crate::settings::Section;
 use crate::{View, Viewer};
 
 /// An information page drawn over the whole window in place of the view.
@@ -19,6 +20,10 @@ use crate::{View, Viewer};
 pub enum Page {
     /// The keyboard shortcuts.
     Shortcuts,
+    /// The settings page at a section.
+    Settings(Section),
+    /// The open-source license list, below the about section.
+    Licenses,
 }
 
 impl Viewer {
@@ -41,6 +46,7 @@ impl Viewer {
             Need::Hits => !self.hits.is_empty(),
             Need::Opener => self.open_answered,
             Need::Recent => self.has_recent(),
+            Need::About => self.about.is_some(),
             Need::Absent => false,
         };
         // One PDF export runs at a time.
@@ -106,6 +112,16 @@ impl Viewer {
         std::mem::take(&mut self.open_requested)
     }
 
+    /// Draws `page` over the view, in place of the page already over it: what the commands
+    /// 「설정」, 「SlideGlance Viewer 정보」 and 「키보드 바로 가기」 do, and what a link to a
+    /// section of the settings does (「설정에서 끄기」 opens 글꼴).
+    pub fn open_page(&mut self, page: Page) {
+        if self.page != Some(page) {
+            self.version_copied = false;
+        }
+        self.page = Some(page);
+    }
+
     /// The page drawn over the view, if one is open.
     #[must_use]
     pub fn page(&self) -> Option<Page> {
@@ -126,7 +142,9 @@ impl Viewer {
             Command::Find => self.find_focus = true,
             Command::NextResult => self.next_hit(true),
             Command::PreviousResult => self.next_hit(false),
-            Command::Shortcuts => self.page = Some(Page::Shortcuts),
+            Command::Shortcuts => self.open_page(Page::Shortcuts),
+            Command::Settings => self.open_page(Page::Settings(Section::General)),
+            Command::About => self.open_page(Page::Settings(Section::About)),
             Command::CloseWindow => ctx.send_viewport_cmd(ViewportCommand::Close),
             Command::Normal => self.set_view(View::Normal),
             Command::Sorter => self.set_view(View::Sorter),
@@ -156,9 +174,7 @@ impl Viewer {
             Command::Open => self.request_open(),
             Command::OpenRecent => return self.run_recent(0),
             // Never enabled: the viewer does not carry their behaviour.
-            Command::Settings
-            | Command::About
-            | Command::Notes
+            Command::Notes
             | Command::Comments
             | Command::GoToNumber
             | Command::AllSlides
@@ -209,8 +225,12 @@ impl Viewer {
     /// ⌥ (Alt) give commands. Escape closes an open page first.
     pub(crate) fn keyboard(&mut self, ui: &Ui) {
         let ctx = ui.ctx().clone();
-        if self.page.is_some() && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-            self.page = None;
+        // A list a dropdown of the page has open takes the key first: it closes the list.
+        if self.page.is_some()
+            && !Popup::is_any_open(&ctx)
+            && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
+        {
+            self.close_page();
             return;
         }
         let typing = ctx.memory(|m| m.focused().is_some());

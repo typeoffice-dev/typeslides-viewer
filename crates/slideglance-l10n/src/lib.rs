@@ -558,6 +558,13 @@ impl Localizer {
             .get_or_init(|| format::Formats::new(self.language.resource_tag()))
     }
 
+    /// The name of `language` in itself ([`Language::native_name`]), the same whatever the UI
+    /// language is, so a user who cannot read the UI language still finds theirs.
+    #[must_use]
+    pub fn language_name(&self, language: Language) -> ScreenText {
+        ScreenText(language.native_name().to_owned())
+    }
+
     /// `value` written in the UI language, with `fraction` digits after the point when given
     /// (rounded half to even), else as many as it has.
     #[must_use]

@@ -62,6 +62,10 @@ pub const PRESSED: Color32 = Color32::from_rgb(0xCF, 0xCF, 0xCF);
 /// `#D6D6D6`: a view button or status indicator that is on (viewer.md 「색」 보기 단추 켜짐).
 pub const ON: Color32 = Color32::from_rgb(0xD6, 0xD6, 0xD6);
 
+/// `#1F5FBF`: a link, as the 「정보」 of the breadcrumb above the license list (mockup
+/// `.vw-crumb .lnk`).
+pub const LINK: Color32 = Color32::from_rgb(0x1F, 0x5F, 0xBF);
+
 /// `#C42B1C`: error icons and 「결과 없음」 (viewer.md 「색」 오류 빨강).
 pub const ERROR: Color32 = Color32::from_rgb(0xC4, 0x2B, 0x1C);
 
@@ -206,6 +210,8 @@ pub mod icon {
     /// A message bar (viewer.md 「색」 메시지 막대) and a large button (mockup
     /// `.vw-openrow .pbtn`).
     pub const S16: u16 = 16;
+    /// The backstage menu's rows (mockup `.bs-menu svg`).
+    pub const S18: u16 = 18;
     /// A toolbar button (viewer.md 「위젯」), the presenter view's top tools and the recent
     /// list's rows (mockup `.bs-list .r`).
     pub const S20: u16 = 20;
@@ -460,6 +466,81 @@ pub mod settings {
     pub const PADDING: f32 = 11.0;
     pub const COLUMN_GAP: f32 = 24.0;
     pub const DESCRIPTION_GAP: f32 = 2.0;
+    /// A group's title size and the space below it, and the space below a group (mockup
+    /// `.vw-sg h4`, `.vw-sg`).
+    pub const GROUP_TITLE: f32 = 14.0;
+    pub const GROUP_TITLE_GAP: f32 = 4.0;
+    pub const GROUP_GAP: f32 = 24.0;
+    /// The width of the small number dropdown beside 「목록 지우기」 (mockup `.vw-num`).
+    pub const NUMBER_DROPDOWN_WIDTH: f32 = 64.0;
+}
+
+/// The backstage menu on the left of the settings page and of the editor's 파일 tab (mockup
+/// `.bs-menu`, `.bs-menu span`, `.bs-menu span.on`, `.bs-menu hr`). viewer.md gives no number for
+/// it; every value is the mockup's.
+pub mod backstage {
+    use egui::Color32;
+
+    /// The menu's width and fill (`#F0F0F0`).
+    pub const MENU_WIDTH: f32 = 200.0;
+    pub const MENU_FILL: Color32 = Color32::from_rgb(0xF0, 0xF0, 0xF0);
+    /// The space above the first row and below the last one.
+    pub const MENU_PADDING: f32 = 10.0;
+    /// The space between two rows.
+    pub const ROW_GAP: f32 = 2.0;
+    /// A row's space at its ends and above and below its name, and the gap between its icon
+    /// and its name.
+    pub const ROW_PADDING: (f32, f32) = (18.0, 9.0);
+    pub const ICON_GAP: f32 = 10.0;
+    /// A row's text size.
+    pub const TEXT: f32 = 13.5;
+    /// The chosen row's border at its left edge; its left space shrinks by as much.
+    pub const CHOSEN_BORDER: f32 = 3.0;
+    /// A separator's colour (`#D6D6D6`), and the space above and below it and at its ends.
+    pub const SEPARATOR: Color32 = Color32::from_rgb(0xD6, 0xD6, 0xD6);
+    pub const SEPARATOR_MARGIN: (f32, f32) = (14.0, 8.0);
+}
+
+/// The dropdown that shows a chosen value in a box (mockup `.inp.dd`, `.vw-sr .vw-sc .inp`).
+pub mod dropdown {
+    /// The box's height and corner radius, the space at its ends and between its value and its
+    /// arrow.
+    pub const HEIGHT: f32 = 26.0;
+    pub const RADIUS: u8 = 4;
+    pub const PADDING: f32 = 6.0;
+    pub const GAP: f32 = 6.0;
+}
+
+/// The about page (mockup `.vw-about`).
+pub mod about {
+    /// The logo's side, the gap between it and the text, and the app name's size.
+    pub const LOGO: f32 = 112.0;
+    pub const GAP: f32 = 28.0;
+    pub const NAME: f32 = 26.0;
+    /// The width of the label column of the fact list (`dl`) and its gaps.
+    pub const FACT_LABEL: f32 = 72.0;
+    pub const FACT_GAP: (f32, f32) = (12.0, 6.0);
+    /// The space above the facts and above the buttons.
+    pub const FACTS_TOP: f32 = 18.0;
+    pub const ACTIONS_TOP: f32 = 20.0;
+    /// The breadcrumb above the license list: the space either side of its arrow and below it
+    /// (mockup `.vw-crumb`).
+    pub const CRUMB_GAP: f32 = 6.0;
+    pub const CRUMB_BELOW: f32 = 10.0;
+}
+
+/// The table of names, licenses and uses (mockup `.vw-lic`).
+pub mod table {
+    /// A header cell's height and a row's height: the cell text with its space above and below
+    /// (`padding 6px 8px` and `8px`), and the space at a cell's ends.
+    pub const HEADER_PADDING: f32 = 6.0;
+    pub const ROW_PADDING: f32 = 8.0;
+    pub const CELL_PADDING: f32 = 8.0;
+    /// The text size.
+    pub const TEXT: f32 = 12.5;
+    /// The width of the second and third columns as shares of the table's width.
+    pub const LICENSE_SHARE: f32 = 0.25;
+    pub const USED_BY_SHARE: f32 = 0.3;
 }
 
 /// The information page and the start page (mockup `.bs-page`, `.bs-page h3`,

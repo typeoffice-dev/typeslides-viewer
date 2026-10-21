@@ -9,6 +9,9 @@
 //! - [`CommandButton`]: a command's button where a bar places it, drawn with the look's
 //!   toolbar button, status segment or button.
 //! - [`ShortcutSheet`]: the keyboard shortcuts page.
+//! - [`PageTitle`], [`SettingGroup`], [`Crumb`], [`AboutCard`]: the parts of the settings and
+//!   about pages.
+//! - [`LicenseTable`]: the open-source license list.
 //!
 //! [`CATALOGUE`] lists them with the mockup helper each matches.
 #![allow(
@@ -18,9 +21,13 @@
 )]
 
 mod command_button;
+mod license_table;
+mod settings_parts;
 mod shortcut_sheet;
 
 pub(crate) use command_button::{CommandButton, Place};
+pub(crate) use license_table::{LicenseRow, LicenseTable};
+pub(crate) use settings_parts::{AboutCard, Crumb, PageTitle, SettingGroup};
 pub(crate) use shortcut_sheet::{SheetGroup, SheetRow, ShortcutSheet};
 
 #[cfg(test)]
@@ -72,6 +79,31 @@ pub const CATALOGUE: &[ViewerWidget] = &[
         widget: "ShortcutSheet",
         parts: &["SheetGroup", "SheetRow"],
         mockup: "vwKeys (.vw-ktab .vw-kg)",
+    },
+    ViewerWidget {
+        widget: "PageTitle",
+        parts: &[],
+        mockup: "vwSettings's `.bs-page h3`",
+    },
+    ViewerWidget {
+        widget: "SettingGroup",
+        parts: &[],
+        mockup: "vwSetGroup (.vw-sg, .vw-sg h4)",
+    },
+    ViewerWidget {
+        widget: "Crumb",
+        parts: &[],
+        mockup: "「뷰어 · 설정 · 오픈 소스 라이선스」's .vw-crumb",
+    },
+    ViewerWidget {
+        widget: "AboutCard",
+        parts: &[],
+        mockup: "vwAbout (.vw-about, .vw-logo, .vw-ver, dl, .vw-acts2)",
+    },
+    ViewerWidget {
+        widget: "LicenseTable",
+        parts: &["LicenseRow"],
+        mockup: "「뷰어 · 설정 · 오픈 소스 라이선스」's .vw-lic",
     },
 ];
 
