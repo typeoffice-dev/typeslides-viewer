@@ -272,6 +272,76 @@ fn every_command_runs_from_each_of_its_keys() {
     }
 }
 
+/// A press on the slide gives the command the table gives a click in every view the command
+/// runs in: 「다음」 in the slide show, the reading view and the presenter view (viewer.md
+/// 「명령 목록」 「다음」).
+#[test]
+fn a_press_on_the_slide_runs_the_click_command_in_each_of_its_views() {
+    let clicked = commands().filter(|s| s.inputs.contains(&Input::Click));
+    let mut seen_views = 0;
+    for spec in clicked {
+        for view in spec.when.views {
+            let ctx = Context::default();
+            let mut v = viewer();
+            enable(&ctx, &mut v, spec.command);
+            v.end_show();
+            v.go_to(0);
+            v.set_view(*view);
+            frame(&ctx, &mut v);
+            frame(&ctx, &mut v);
+            assert!(v.enabled(spec.command), "{:?} in {view:?}", spec.command);
+            let before = seen(&v);
+            let out = click(&ctx, &mut v);
+            ran(&mut v, spec.command, &before, &out, &ctx);
+            seen_views += 1;
+        }
+    }
+    assert_eq!(seen_views, 3, "「다음」 in three views");
+}
+
+/// A view switch leaves the keyboard to the new view: after typing a query in the find field
+/// and switching to the reading view, the slide show or the presenter view, the view's keys
+/// step the show at once, with no press on the slide first (the find field, no longer drawn,
+/// loses the keyboard).
+#[test]
+fn a_view_switch_takes_the_keyboard_from_the_find_field() {
+    for (command, view) in [
+        (Command::Reading, View::Reading),
+        (Command::FromStart, View::Show),
+        (Command::Presenter, View::Presenter),
+    ] {
+        let ctx = Context::default();
+        let mut v = viewer();
+        frame(&ctx, &mut v);
+        assert!(v.run(&ctx, Command::Find));
+        frame(&ctx, &mut v);
+        assert!(
+            ctx.memory(|m| m.focused()).is_some(),
+            "the find field has the keyboard"
+        );
+        frame_with(&ctx, &mut v, vec![Event::Text("col".into())]);
+        frame(&ctx, &mut v);
+        let chord = *command.spec().chords().next().unwrap();
+        press(&ctx, &mut v, &chord);
+        assert_eq!(v.view(), view);
+        frame(&ctx, &mut v);
+        let next = Chord {
+            key: Key::ArrowRight,
+            command: false,
+            alt: false,
+            shift: false,
+        };
+        let space = Chord {
+            key: Key::Space,
+            ..next
+        };
+        press(&ctx, &mut v, &next);
+        assert_eq!(v.showing(), Some(1), "→ steps on in {view:?}");
+        press(&ctx, &mut v, &space);
+        assert_eq!(v.showing(), None, "Space steps on in {view:?}");
+    }
+}
+
 /// Modifiers match exactly: ⇧⌘G is not ⌘G, ⌘Return is not ⇧⌘Return, and Control held on
 /// macOS beside ⌘ is a modifier no chord has; ⌘+ is the same with ⇧, which a layout may need
 /// to type it.
@@ -754,7 +824,11 @@ fn every_entry_point_runs_a_command_through_dispatch() {
     // The places a command is pressed or typed hand it to Viewer::run.
     for (file, entry) in [
         ("dispatch.rs", "self.run(&ctx, command)"),
-        ("show.rs", "self.run(ui.ctx(), Command::Next)"),
+        ("show.rs", "self.slide_pressed(&ctx)"),
+        (
+            "dispatch.rs",
+            ".is_some_and(|command| self.run(ctx, command))",
+        ),
         ("show.rs", "self.run(ui.ctx(), command)"),
         ("show.rs", "self.run(&ctx, command)"),
         ("normal.rs", "if let Some(command) = answer.pressed {"),

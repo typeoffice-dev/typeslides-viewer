@@ -98,6 +98,7 @@ pub struct SectionedList<'a> {
     id: Id,
     sections: &'a [ListSection],
     row_height: f32,
+    top: f32,
     scroll_to: Option<usize>,
 }
 
@@ -115,8 +116,17 @@ impl<'a> SectionedList<'a> {
             id: Id::unique(("slideglance-look list", id_salt)),
             sections,
             row_height,
+            top: 0.0,
             scroll_to: None,
         }
+    }
+
+    /// Leaves `top` points above the first section, as the sorter leaves 40 above its first
+    /// row (viewer.md 「치수」 여러 슬라이드 · 미리 보기).
+    #[must_use]
+    pub fn top(mut self, top: f32) -> Self {
+        self.top = top;
+        self
     }
 
     /// Scrolls the row `index` (counted across sections) into view this frame.
@@ -128,7 +138,7 @@ impl<'a> SectionedList<'a> {
 
     /// Where each section's header and rows start, from the list's top, and its whole height.
     fn offsets(&self) -> (Vec<f32>, f32) {
-        let mut y = 0.0;
+        let mut y = self.top;
         let mut starts = Vec::with_capacity(self.sections.len());
         for section in self.sections {
             starts.push(y);

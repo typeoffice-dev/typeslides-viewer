@@ -10,7 +10,7 @@ use egui::{Context, Event, Key, Modifiers, Popup, Ui, ViewportCommand};
 use slideglance_canvas::Zoom;
 use slideglance_l10n::Key as TextKey;
 
-use crate::commands::{Command, Need, Notation, commands, shortcut_text};
+use crate::commands::{Command, Input, Need, Notation, commands, shortcut_text};
 use crate::components::{CommandButton, Place};
 use crate::settings::Section;
 use crate::{View, Viewer};
@@ -171,7 +171,11 @@ impl Viewer {
             Command::Next => self.advance(true),
             Command::Previous => self.advance(false),
             Command::EndShow => self.end_show(),
-            Command::Open => self.request_open(),
+            Command::Open => {
+                self.request_open();
+                // The app shows its dialog outside the frame: the next one takes the request.
+                ctx.request_repaint();
+            }
             Command::OpenRecent => return self.run_recent(0),
             // Never enabled: the viewer does not carry their behaviour.
             Command::Notes
@@ -216,6 +220,22 @@ impl Viewer {
             .filter(|s| s.chords().any(|c| c.matches(key, modifiers)))
             .map(|s| s.command)
             .find(|c| self.enabled(*c))
+    }
+
+    /// The enabled command a press of the primary pointer button on the slide gives, the
+    /// first in table order.
+    fn for_click(&self) -> Option<Command> {
+        commands()
+            .filter(|s| s.inputs.contains(&Input::Click))
+            .map(|s| s.command)
+            .find(|c| self.enabled(*c))
+    }
+
+    /// A press on the slide a show draws: runs the command the table gives the press
+    /// ([`Input::Click`]), 「다음」 in the shows, and says whether one ran.
+    pub(crate) fn slide_pressed(&mut self, ctx: &Context) -> bool {
+        self.for_click()
+            .is_some_and(|command| self.run(ctx, command))
     }
 
     /// The keyboard of this frame, read against the command table before anything else
