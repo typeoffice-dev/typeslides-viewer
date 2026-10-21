@@ -696,7 +696,9 @@ impl Session {
                         Ok(self.take_import(files))
                     }
                     Err(e) => {
-                        // The deck as last imported stays shown; the next change imports it again.
+                        // The deck as last imported stays shown, with no bar; the next change
+                        // imports it again.
+                        log::warn!("the viewed PPTX file could not be imported again: {e}");
                         self.reimport = Some(e);
                         Ok(false)
                     }
