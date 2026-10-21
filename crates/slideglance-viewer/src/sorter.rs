@@ -1,9 +1,15 @@
 //! The slide sorter: every slide as a picture in a grid, the slide shown marked. A press
 //! picks a slide, a double press or Enter opens it in the normal view (the command
 //! 「기본」), and the arrow keys step across the grid. Only the rows on screen are drawn, through the canvas's pictures.
+//! The grid stands as viewer.md 「치수」 여러 슬라이드 measures it: previews 200 wide, the first
+//! 35 from the workspace's left and 40 from its top, 19 apart in a row and 159 from one row's
+//! top to the next, as many in a row as leave a right margin no narrower than the left.
 
 use egui::{Key, Ui, vec2};
 use slideglance_l10n::Args;
+use slideglance_look::tokens::slides::{
+    SORTER_GAP, SORTER_LEFT, SORTER_ROW, SORTER_TOP, SORTER_WIDTH,
+};
 use slideglance_look::widgets::{ListSection, Notice, SectionedList, Surface, WindowLayout};
 
 use crate::commands::Command;
@@ -12,12 +18,6 @@ use crate::keys::{
     VIEWER_SLIDE_HIDDEN, VIEWER_SLIDES_EMPTY_TITLE, VIEWER_SLIDES_EMPTY_TITLE__HINT,
 };
 use crate::{Viewer, shown_in_show};
-
-/// How wide the sorter draws a slide, in screen points.
-pub const SORTER_WIDTH: f32 = 220.0;
-
-/// The space between two slides of the grid, in screen points.
-const GAP: f32 = 16.0;
 
 impl Viewer {
     /// The slide sorter.
@@ -76,9 +76,8 @@ impl Viewer {
             false => SORTER_WIDTH * 0.75,
         };
         let size = vec2(SORTER_WIDTH, height);
-        let tile = SlideTile::outer_size(size, NumberPlace::Below);
-        let columns = ((ui.available_width() + GAP) / (tile.x + GAP)).floor() as usize;
-        let columns = columns.max(1);
+        let room = ui.available_width() - 2.0 * SORTER_LEFT + SORTER_GAP;
+        let columns = ((room / (SORTER_WIDTH + SORTER_GAP)).floor() as usize).max(1);
         self.sorter_columns = columns;
         let n = deck.slides.len();
         if n == 0 {
@@ -92,9 +91,11 @@ impl Viewer {
         let sections = [ListSection::rows(rows)];
         let (canvas, l10n, chosen) = (&mut self.canvas, &self.l10n, self.slide);
         let (mut picked, mut opened) = (None, None);
-        SectionedList::new(&self.look, "sorter", &sections, tile.y + GAP).show(ui, |ui, row| {
+        let list = SectionedList::new(&self.look, "sorter", &sections, SORTER_ROW).top(SORTER_TOP);
+        list.show(ui, |ui, row| {
             ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing = vec2(GAP, 0.0);
+                ui.add_space(SORTER_LEFT);
+                ui.spacing_mut().item_spacing = vec2(SORTER_GAP, 0.0);
                 let first = row.index * columns;
                 for index in (first..first + columns).take_while(|i| *i < n) {
                     let picture = canvas

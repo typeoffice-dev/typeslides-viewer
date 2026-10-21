@@ -3,7 +3,7 @@
 //! page in Korean and English (「뷰어 · 키보드」), the presenter view with its 「팁」 and the page
 //! it opens; each bar's disabled buttons pressed to no effect; the page fitting in the pseudo
 //! language, Korean and English; and the page's content column measured against viewer.md
-//! 「정보 쪽」. The
+//! 「정보 쪽」; and the slide sorter's grid measured against viewer.md 「치수」 여러 슬라이드. The
 //! snapshots are written to `tests/snapshots/` for review; `UPDATE_SNAPSHOTS=1` writes them
 //! anew.
 #![cfg(not(target_arch = "wasm32"))]
@@ -16,6 +16,7 @@ mod common;
 #[path = "../../slideglance-look/tests/common/pseudo.rs"]
 mod pseudo;
 
+use egui::accesskit::Role;
 use egui::os::OperatingSystem;
 use egui::{Rect, pos2, vec2};
 use egui_kittest::Harness;
@@ -24,6 +25,10 @@ use slideglance_doc::ENTRY;
 use slideglance_font::AppFonts;
 use slideglance_l10n::{Language, Localizer};
 use slideglance_look::tokens::CONTENT_WIDTH;
+use slideglance_look::tokens::slides::{
+    SORTER_GAP, SORTER_LEFT, SORTER_ROW, SORTER_TOP, SORTER_WIDTH,
+};
+use slideglance_look::tokens::toolbar::TOOLBAR_HEIGHT;
 use slideglance_look::tokens::window::{TITLE_BAR_HEIGHT, WINDOW_BUTTONS_WIDTH};
 use slideglance_look::widgets::page::PAGE_MARGIN;
 use slideglance_session::Session;
@@ -82,6 +87,49 @@ fn open_sheet(h: &mut Harness<'static, Viewer>) {
     assert!(h.state_mut().run(&ctx, Command::Shortcuts));
     h.run();
     assert_eq!(h.state().page(), Some(Page::Shortcuts));
+}
+
+/// The outer margin egui_kittest's harness draws a ui inside.
+const HARNESS_MARGIN: f32 = 8.0;
+
+/// The slide sorter's grid stands as viewer.md 「치수」 여러 슬라이드 measures it: the first
+/// preview 35 from the workspace's left and 40 from its top, the previews 200 wide and 19
+/// apart, a row 159 below the one before, and as many in a row as leave a right margin no
+/// narrower than the left.
+#[test]
+fn the_sorter_grid_stands_at_the_measured_margins() {
+    let workspace_top = TITLE_BAR_HEIGHT + TOOLBAR_HEIGHT;
+    let pitch = SORTER_WIDTH + SORTER_GAP;
+    // At 700 points two previews leave the margins and a third does not; at 1280 the three
+    // slides stand in one row.
+    for (width, columns) in [(700.0, 2), (1280.0, 3)] {
+        let mut h = harness(Language::Korean, width, 800.0);
+        h.state_mut().set_view(View::Sorter);
+        h.run();
+        // The harness draws the viewer inside an outer margin of its own (egui_kittest's
+        // central panel frame, 8 on every side).
+        let (left, right) = (HARNESS_MARGIN, width - HARNESS_MARGIN);
+        let top = HARNESS_MARGIN + workspace_top;
+        let tiles: Vec<Rect> = h
+            .query_all_by_role(Role::ListItem)
+            .map(|n| n.rect())
+            .collect();
+        assert_eq!(tiles.len(), 3, "{width}");
+        for (i, tile) in tiles.iter().enumerate() {
+            let (row, column) = (i / columns, i % columns);
+            assert_eq!(
+                (tile.left(), tile.top(), tile.width()),
+                (
+                    left + SORTER_LEFT + pitch * column as f32,
+                    top + SORTER_TOP + SORTER_ROW * row as f32,
+                    SORTER_WIDTH
+                ),
+                "preview {} at {width}",
+                i + 1
+            );
+            assert!(right - tile.right() >= SORTER_LEFT, "{width}: {tile:?}");
+        }
+    }
 }
 
 #[test]
