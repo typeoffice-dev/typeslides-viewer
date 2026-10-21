@@ -114,10 +114,13 @@ impl Viewer {
         let mut intents = Vec::new();
         let mut bars = self.take_bars();
         let mut pressed = None;
+        let ctx = ui.ctx().clone();
+        let mut layout = WindowLayout::new(ui, "settings");
+        // The page runs under the macOS window buttons as the normal view does.
+        self.title_bar(&ctx, &mut layout);
         {
             let (look, l10n) = (&self.look, &self.l10n);
             let menu = Viewer::settings_menu(look, l10n, self.about.is_some(), section);
-            let mut layout = WindowLayout::new(ui, "settings");
             if let Some(answer) =
                 layout.pane(Edge::Left, MENU_WIDTH, Surface::Menu, |ui| menu.show(ui))
             {
@@ -276,6 +279,9 @@ impl Viewer {
         };
         let mut bars = self.take_bars();
         let mut pressed = None;
+        let ctx = ui.ctx().clone();
+        let mut layout = WindowLayout::new(ui, "settings");
+        self.title_bar(&ctx, &mut layout);
         {
             let Viewer {
                 look,
@@ -284,7 +290,6 @@ impl Viewer {
                 ..
             } = &mut *self;
             let menu = Viewer::settings_menu(look, l10n, true, Section::About);
-            let mut layout = WindowLayout::new(ui, "settings");
             if let Some(answer) =
                 layout.pane(Edge::Left, MENU_WIDTH, Surface::Menu, |ui| menu.show(ui))
             {

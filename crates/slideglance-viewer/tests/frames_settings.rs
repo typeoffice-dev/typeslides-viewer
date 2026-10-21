@@ -28,12 +28,15 @@ use egui::{Context, Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_l10n::Language;
+use slideglance_l10n::Localizer;
+use slideglance_look::tokens::window::{TITLE_BAR_HEIGHT, WINDOW_BUTTONS_WIDTH};
 use slideglance_look::widgets::MessageKind;
 use slideglance_viewer::about::{AboutInfo, License, Use, UsedBy};
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::keys::VIEWER_ABOUT_COPY_INFO;
 use slideglance_viewer::settings::{PdfFolder, Section, Startup};
-use slideglance_viewer::{Page, Viewer};
-use support::{Framed, framed, scratch};
+use slideglance_viewer::{Page, Viewer, resources};
+use support::{Framed, KITTEST_MARGIN, framed, scratch};
 
 /// The window the frames are drawn in, as the mockup's frames are.
 const WINDOW: (f32, f32) = (1600.0, 1000.0);
@@ -103,7 +106,29 @@ fn viewer_with_about(dir: &Path, system: &[&str]) -> Viewer {
     v.set_about(ABOUT);
     v.set_app_data(support::app_data(dir));
     v.answer_open();
+    // As the macOS app draws it, under the system's window buttons.
+    v.draw_title_bar(WINDOW_BUTTONS_WIDTH);
     v
+}
+
+/// The settings page runs under the macOS window buttons with the title bar the normal view
+/// draws, as the 「뷰어 · 설정 · …」 frames show: its side menu starts below the bar, clear of
+/// the window buttons.
+#[test]
+fn the_settings_pages_draw_the_title_bar_under_the_window_buttons() {
+    for page in [Page::Settings(Section::General), Page::Licenses] {
+        let dir = scratch(&format!("settings-title-bar-{page:?}"));
+        let h = page_at(&dir, page, Language::Korean, WINDOW);
+        assert!(
+            h.query_by_label("SlideGlance Viewer").is_some(),
+            "{page:?} shows no window title"
+        );
+        let back = h.get_by_label("돌아가기").rect();
+        assert!(
+            back.min.y >= KITTEST_MARGIN + TITLE_BAR_HEIGHT,
+            "{page:?}: 「돌아가기」 at {back:?} runs under the title bar"
+        );
+    }
 }
 
 fn write_stored(dir: &Path, name: &str, text: &str) {
@@ -164,12 +189,11 @@ fn about_copied_state(
     size: (f32, f32),
 ) -> Harness<'static, Framed> {
     let mut h = about_page(dir, language, size);
-    // The about card's buttons are the page's only buttons: the licenses, the repository and
-    // the version text, in that order.
-    h.get_all_by_role(egui::Role::Button)
-        .nth(2)
-        .expect("the page has a button for the version text")
-        .click();
+    let copy = Localizer::new(language, &resources())
+        .text(VIEWER_ABOUT_COPY_INFO)
+        .as_str()
+        .to_owned();
+    h.get_by_role_and_label(egui::Role::Button, &copy).click();
     h.run();
     h
 }
@@ -456,7 +480,8 @@ fn the_about_page_names_the_app_its_version_and_leads_to_the_licenses() {
     let mut v = viewer_with_about(&dir, &[]);
     v.open_page(Page::Settings(Section::About));
     let mut h = framed(v, Language::Korean, WINDOW);
-    h.get_by_label("SlideGlance Viewer");
+    // The title bar names the window and the card names the app.
+    assert_eq!(h.query_all_by_label("SlideGlance Viewer").count(), 2);
     h.get_by_label("버전 1.0.0-alpha.0 (702c12f)");
     h.get_by_label("SimpleCORE");
     h.get_by_label("© 2026 SimpleCORE Inc.");
