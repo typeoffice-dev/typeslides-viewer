@@ -1,0 +1,43 @@
+//! viewer.md of the builder this workspace builds against, for the tests that hold a value or
+//! a list to it (the look's tokens, the viewer's end-to-end feature list).
+//!
+//! The builder is found through `cargo metadata`: the package `slideglance-model` lives at
+//! `crates/slideglance-model` of the builder repository, which cargo checks out whole for the
+//! pinned commit (in CI) or which the parent folder's patch points at (side by side).
+
+use std::path::PathBuf;
+use std::process::Command;
+
+use serde_json::Value;
+
+/// viewer.md of the builder this workspace builds against.
+pub fn viewer_md() -> String {
+    // A viewer.md of another checkout, while the pinned builder does not hold its rows yet.
+    if let Some(path) = std::env::var_os("SLIDEGLANCE_VIEWER_MD") {
+        return std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("{}: {e}", PathBuf::from(path).display()));
+    }
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| env!("CARGO").to_string());
+    let out = Command::new(cargo)
+        .args(["metadata", "--format-version", "1", "--offline", "--locked"])
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .output()
+        .expect("cargo metadata runs");
+    assert!(
+        out.status.success(),
+        "cargo metadata: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let metadata: Value = serde_json::from_slice(&out.stdout).expect("cargo metadata is JSON");
+    let manifest = metadata["packages"]
+        .as_array()
+        .and_then(|packages| packages.iter().find(|p| p["name"] == "slideglance-model"))
+        .and_then(|p| p["manifest_path"].as_str())
+        .expect("the workspace depends on slideglance-model");
+    let doc = PathBuf::from(manifest)
+        .ancestors()
+        .nth(3)
+        .expect("slideglance-model sits at crates/slideglance-model of the builder")
+        .join("docs/design/viewer.md");
+    std::fs::read_to_string(&doc).unwrap_or_else(|e| panic!("{}: {e}", doc.display()))
+}

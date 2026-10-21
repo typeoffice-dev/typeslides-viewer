@@ -1,0 +1,1235 @@
+{
+  "commands": [
+    {
+      "desktopOnly": false,
+      "group": "Presentation",
+      "id": "open",
+      "inputs": [
+        {
+          "alt": false,
+          "command": true,
+          "key": "O",
+          "shift": false
+        }
+      ],
+      "label": "viewer-command-open",
+      "needs": "Opener",
+      "overPages": false,
+      "views": [
+        "Normal",
+        "Sorter",
+        "Reading"
+      ]
+    },
+    {
+      "desktopOnly": true,
+      "group": "Presentation",
+      "id": "open-recent",
+      "inputs": [],
+      "label": "viewer-command-open-recent",
+      "needs": "Recent",
+      "overPages": false,
+      "views": [
+        "Normal",
+        "Sorter",
+        "Reading"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Presentation",
+      "id": "export-pdf",
+      "inputs": [
+        {
+          "alt": false,
+          "command": true,
+          "key": "E",
+          "shift": true
+        }
+      ],
+      "label": "viewer-command-export-pdf",
+      "needs": "Slides",
+      "overPages": false,
+      "views": [
+        "Normal",
+        "Sorter",
+        "Reading"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Presentation",
+      "id": "find",
+      "inputs": [
+        {
+          "alt": false,
+          "command": true,
+          "key": "F",
+          "shift": false
+        }
+      ],
+      "label": "viewer-command-find",
+      "needs": "Slides",
+      "overPages": false,
+      "views": [
+        "Normal",
+        "Sorter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Presentation",
+      "id": "next-result",
+      "inputs": [
+        {
+          "alt": false,
+          "command": true,
+          "key": "G",
+          "shift": false
+        }
+      ],
+      "label": "viewer-command-next-result",
+      "needs": "Hits",
+      "overPages": false,
+      "views": [
+        "Normal",
+        "Sorter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Presentation",
+      "id": "previous-result",
+      "inputs": [
+        {
+          "alt": false,
+          "command": true,
+          "key": "G",
+          "shift": true
+        }
+      ],
+      "label": "viewer-command-previous-result",
+      "needs": "Hits",
+      "overPages": false,
+      "views": [
+        "Normal",
+        "Sorter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Presentation",
+      "id": "settings",
+      "inputs": [
+        {
+          "alt": false,
+          "command": true,
+          "key": "Comma",
+          "shift": false
+        }
+      ],
+      "label": "viewer-command-settings",
+      "needs": "Nothing",
+      "overPages": true,
+      "views": [
+        "Normal",
+        "Sorter",
+        "Reading"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Presentation",
+      "id": "about",
+      "inputs": [],
+      "label": "viewer-command-about",
+      "needs": "About",
+      "overPages": true,
+      "views": [
+        "Normal",
+        "Sorter",
+        "Reading"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Presentation",
+      "id": "shortcuts",
+      "inputs": [
+        {
+          "alt": false,
+          "command": true,
+          "key": "Slash",
+          "shift": false
+        }
+      ],
+      "label": "viewer-command-shortcuts",
+      "needs": "Nothing",
+      "overPages": true,
+      "views": [
+        "Normal",
+        "Sorter",
+        "Reading",
+        "Show",
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": true,
+      "group": "Presentation",
+      "id": "close-window",
+      "inputs": [
+        {
+          "alt": false,
+          "command": true,
+          "key": "W",
+          "shift": false
+        }
+      ],
+      "label": "viewer-command-close-window",
+      "needs": "Nothing",
+      "overPages": true,
+      "views": [
+        "Normal",
+        "Sorter",
+        "Reading",
+        "Show",
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "View",
+      "id": "normal",
+      "inputs": [
+        {
+          "alt": false,
+          "command": true,
+          "key": "Num1",
+          "shift": false
+        }
+      ],
+      "label": "viewer-command-normal",
+      "needs": "Slides",
+      "overPages": false,
+      "views": [
+        "Normal",
+        "Sorter",
+        "Reading"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "View",
+      "id": "sorter",
+      "inputs": [
+        {
+          "alt": false,
+          "command": true,
+          "key": "Num2",
+          "shift": false
+        }
+      ],
+      "label": "viewer-command-sorter",
+      "needs": "Slides",
+      "overPages": false,
+      "views": [
+        "Normal",
+        "Sorter",
+        "Reading"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "View",
+      "id": "reading",
+      "inputs": [
+        {
+          "alt": false,
+          "command": true,
+          "key": "Num4",
+          "shift": false
+        }
+      ],
+      "label": "viewer-command-reading",
+      "needs": "Slides",
+      "overPages": false,
+      "views": [
+        "Normal",
+        "Sorter",
+        "Reading"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "View",
+      "id": "notes",
+      "inputs": [],
+      "label": "viewer-command-notes",
+      "needs": "Absent",
+      "overPages": false,
+      "views": [
+        "Normal"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "View",
+      "id": "comments",
+      "inputs": [],
+      "label": "viewer-command-comments",
+      "needs": "Absent",
+      "overPages": false,
+      "views": [
+        "Normal",
+        "Sorter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "View",
+      "id": "zoom-in",
+      "inputs": [
+        {
+          "alt": false,
+          "command": true,
+          "key": "Plus",
+          "shift": false
+        }
+      ],
+      "label": "viewer-command-zoom-in",
+      "needs": "Slides",
+      "overPages": false,
+      "views": [
+        "Normal"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "View",
+      "id": "zoom-out",
+      "inputs": [
+        {
+          "alt": false,
+          "command": true,
+          "key": "Minus",
+          "shift": false
+        }
+      ],
+      "label": "viewer-command-zoom-out",
+      "needs": "Slides",
+      "overPages": false,
+      "views": [
+        "Normal"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "View",
+      "id": "zoom-fit",
+      "inputs": [
+        {
+          "alt": true,
+          "command": true,
+          "key": "O",
+          "shift": false
+        }
+      ],
+      "label": "viewer-command-zoom-fit",
+      "needs": "Slides",
+      "overPages": false,
+      "views": [
+        "Normal"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "View",
+      "id": "next-slide",
+      "inputs": [
+        {
+          "alt": false,
+          "command": false,
+          "key": "ArrowDown",
+          "shift": false
+        },
+        {
+          "alt": false,
+          "command": false,
+          "key": "PageDown",
+          "shift": false
+        }
+      ],
+      "label": "viewer-command-next-slide",
+      "needs": "Slides",
+      "overPages": false,
+      "views": [
+        "Normal"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "View",
+      "id": "previous-slide",
+      "inputs": [
+        {
+          "alt": false,
+          "command": false,
+          "key": "ArrowUp",
+          "shift": false
+        },
+        {
+          "alt": false,
+          "command": false,
+          "key": "PageUp",
+          "shift": false
+        }
+      ],
+      "label": "viewer-command-previous-slide",
+      "needs": "Slides",
+      "overPages": false,
+      "views": [
+        "Normal"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "View",
+      "id": "first-slide",
+      "inputs": [
+        {
+          "alt": false,
+          "command": false,
+          "key": "Home",
+          "shift": false
+        }
+      ],
+      "label": "viewer-command-first-slide",
+      "needs": "Slides",
+      "overPages": false,
+      "views": [
+        "Normal",
+        "Sorter",
+        "Reading",
+        "Show",
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "View",
+      "id": "last-slide",
+      "inputs": [
+        {
+          "alt": false,
+          "command": false,
+          "key": "End",
+          "shift": false
+        }
+      ],
+      "label": "viewer-command-last-slide",
+      "needs": "Slides",
+      "overPages": false,
+      "views": [
+        "Normal",
+        "Sorter",
+        "Reading",
+        "Show",
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Show",
+      "id": "from-start",
+      "inputs": [
+        {
+          "alt": false,
+          "command": true,
+          "key": "Enter",
+          "shift": true
+        }
+      ],
+      "label": "viewer-command-from-start",
+      "needs": "Slides",
+      "overPages": false,
+      "views": [
+        "Normal",
+        "Sorter",
+        "Reading"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Show",
+      "id": "from-current",
+      "inputs": [
+        {
+          "alt": false,
+          "command": true,
+          "key": "Enter",
+          "shift": false
+        }
+      ],
+      "label": "viewer-command-from-current",
+      "needs": "Slides",
+      "overPages": false,
+      "views": [
+        "Normal",
+        "Sorter",
+        "Reading"
+      ]
+    },
+    {
+      "desktopOnly": true,
+      "group": "Show",
+      "id": "presenter",
+      "inputs": [
+        {
+          "alt": true,
+          "command": false,
+          "key": "Enter",
+          "shift": false
+        }
+      ],
+      "label": "viewer-command-presenter",
+      "needs": "Slides",
+      "overPages": false,
+      "views": [
+        "Normal",
+        "Sorter",
+        "Reading"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Show",
+      "id": "next",
+      "inputs": [
+        {
+          "alt": false,
+          "command": false,
+          "key": "ArrowRight",
+          "shift": false
+        },
+        {
+          "alt": false,
+          "command": false,
+          "key": "ArrowDown",
+          "shift": false
+        },
+        {
+          "alt": false,
+          "command": false,
+          "key": "Space",
+          "shift": false
+        },
+        {
+          "alt": false,
+          "command": false,
+          "key": "Enter",
+          "shift": false
+        },
+        {
+          "alt": false,
+          "command": false,
+          "key": "N",
+          "shift": false
+        },
+        {
+          "alt": false,
+          "command": false,
+          "key": "PageDown",
+          "shift": false
+        },
+        "click"
+      ],
+      "label": "viewer-command-next",
+      "needs": "Nothing",
+      "overPages": false,
+      "views": [
+        "Reading",
+        "Show",
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Show",
+      "id": "previous",
+      "inputs": [
+        {
+          "alt": false,
+          "command": false,
+          "key": "ArrowLeft",
+          "shift": false
+        },
+        {
+          "alt": false,
+          "command": false,
+          "key": "ArrowUp",
+          "shift": false
+        },
+        {
+          "alt": false,
+          "command": false,
+          "key": "Backspace",
+          "shift": false
+        },
+        {
+          "alt": false,
+          "command": false,
+          "key": "P",
+          "shift": false
+        },
+        {
+          "alt": false,
+          "command": false,
+          "key": "PageUp",
+          "shift": false
+        }
+      ],
+      "label": "viewer-command-previous",
+      "needs": "Nothing",
+      "overPages": false,
+      "views": [
+        "Reading",
+        "Show",
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Show",
+      "id": "go-to-number",
+      "inputs": [
+        "number-return"
+      ],
+      "label": "viewer-command-go-to-number",
+      "needs": "Absent",
+      "overPages": false,
+      "views": [
+        "Reading",
+        "Show",
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Show",
+      "id": "all-slides",
+      "inputs": [
+        {
+          "alt": false,
+          "command": false,
+          "key": "G",
+          "shift": false
+        }
+      ],
+      "label": "viewer-command-all-slides",
+      "needs": "Absent",
+      "overPages": false,
+      "views": [
+        "Show",
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Show",
+      "id": "black-screen",
+      "inputs": [
+        {
+          "alt": false,
+          "command": false,
+          "key": "B",
+          "shift": false
+        }
+      ],
+      "label": "viewer-command-black-screen",
+      "needs": "Absent",
+      "overPages": false,
+      "views": [
+        "Show",
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Show",
+      "id": "white-screen",
+      "inputs": [
+        {
+          "alt": false,
+          "command": false,
+          "key": "W",
+          "shift": false
+        }
+      ],
+      "label": "viewer-command-white-screen",
+      "needs": "Absent",
+      "overPages": false,
+      "views": [
+        "Show",
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Show",
+      "id": "pen",
+      "inputs": [
+        {
+          "alt": false,
+          "command": true,
+          "key": "P",
+          "shift": false
+        }
+      ],
+      "label": "viewer-command-pen",
+      "needs": "Absent",
+      "overPages": false,
+      "views": [
+        "Show",
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Show",
+      "id": "pen-off",
+      "inputs": [
+        {
+          "alt": false,
+          "command": true,
+          "key": "A",
+          "shift": false
+        }
+      ],
+      "label": "viewer-command-pen-off",
+      "needs": "Absent",
+      "overPages": false,
+      "views": [
+        "Show",
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Show",
+      "id": "highlighter",
+      "inputs": [],
+      "label": "viewer-command-highlighter",
+      "needs": "Absent",
+      "overPages": false,
+      "views": [
+        "Show",
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Show",
+      "id": "eraser",
+      "inputs": [],
+      "label": "viewer-command-eraser",
+      "needs": "Absent",
+      "overPages": false,
+      "views": [
+        "Show",
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Show",
+      "id": "clear-ink",
+      "inputs": [
+        {
+          "alt": false,
+          "command": false,
+          "key": "E",
+          "shift": false
+        }
+      ],
+      "label": "viewer-command-clear-ink",
+      "needs": "Absent",
+      "overPages": false,
+      "views": [
+        "Show",
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Show",
+      "id": "laser",
+      "inputs": [],
+      "label": "viewer-command-laser",
+      "needs": "Absent",
+      "overPages": false,
+      "views": [
+        "Show",
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Show",
+      "id": "slide-zoom",
+      "inputs": [],
+      "label": "viewer-command-slide-zoom",
+      "needs": "Absent",
+      "overPages": false,
+      "views": [
+        "Show",
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Show",
+      "id": "more-options",
+      "inputs": [],
+      "label": "viewer-command-more-options",
+      "needs": "Absent",
+      "overPages": false,
+      "views": [
+        "Show",
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": true,
+      "group": "Show",
+      "id": "hide-presenter",
+      "inputs": [],
+      "label": "viewer-command-hide-presenter",
+      "needs": "Absent",
+      "overPages": false,
+      "views": [
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": true,
+      "group": "Show",
+      "id": "show-presenter",
+      "inputs": [],
+      "label": "viewer-command-show-presenter",
+      "needs": "Absent",
+      "overPages": false,
+      "views": [
+        "Show",
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": true,
+      "group": "Show",
+      "id": "swap-displays",
+      "inputs": [],
+      "label": "viewer-command-swap-displays",
+      "needs": "Absent",
+      "overPages": false,
+      "views": [
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": true,
+      "group": "Show",
+      "id": "use-slide-show",
+      "inputs": [],
+      "label": "viewer-command-use-slide-show",
+      "needs": "Absent",
+      "overPages": false,
+      "views": [
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": true,
+      "group": "Show",
+      "id": "pause-timer",
+      "inputs": [],
+      "label": "viewer-command-pause-timer",
+      "needs": "Absent",
+      "overPages": false,
+      "views": [
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": true,
+      "group": "Show",
+      "id": "resume-timer",
+      "inputs": [],
+      "label": "viewer-command-resume-timer",
+      "needs": "Absent",
+      "overPages": false,
+      "views": [
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": true,
+      "group": "Show",
+      "id": "restart-timer",
+      "inputs": [],
+      "label": "viewer-command-restart-timer",
+      "needs": "Absent",
+      "overPages": false,
+      "views": [
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": true,
+      "group": "Show",
+      "id": "notes-larger",
+      "inputs": [],
+      "label": "viewer-command-notes-larger",
+      "needs": "Absent",
+      "overPages": false,
+      "views": [
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": true,
+      "group": "Show",
+      "id": "notes-smaller",
+      "inputs": [],
+      "label": "viewer-command-notes-smaller",
+      "needs": "Absent",
+      "overPages": false,
+      "views": [
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Show",
+      "id": "end-show",
+      "inputs": [
+        {
+          "alt": false,
+          "command": false,
+          "key": "Escape",
+          "shift": false
+        }
+      ],
+      "label": "viewer-command-end-show",
+      "needs": "Nothing",
+      "overPages": false,
+      "views": [
+        "Reading",
+        "Show",
+        "Presenter"
+      ]
+    }
+  ],
+  "menuBar": [
+    {
+      "role": "App",
+      "rows": [
+        {
+          "check": false,
+          "command": "about",
+          "label": null,
+          "shortcut": true
+        },
+        "separator",
+        {
+          "check": false,
+          "command": "settings",
+          "label": "viewer-command-settings.menu",
+          "shortcut": true
+        },
+        "separator",
+        {
+          "label": "viewer-menu-services",
+          "system": "Services"
+        },
+        "separator",
+        {
+          "label": "viewer-menu-hide",
+          "system": "Hide"
+        },
+        {
+          "label": "viewer-menu-hide-others",
+          "system": "HideOthers"
+        },
+        {
+          "label": "viewer-menu-show-all",
+          "system": "ShowAll"
+        },
+        "separator",
+        {
+          "label": "viewer-menu-quit",
+          "system": "Quit"
+        }
+      ],
+      "title": "viewer-menu-app"
+    },
+    {
+      "role": "Plain",
+      "rows": [
+        {
+          "check": false,
+          "command": "open",
+          "label": "viewer-command-open.menu",
+          "shortcut": true
+        },
+        {
+          "check": false,
+          "command": "open-recent",
+          "label": null,
+          "shortcut": true
+        },
+        "separator",
+        {
+          "check": false,
+          "command": "close-window",
+          "label": "viewer-command-close-window.menu",
+          "shortcut": true
+        },
+        "separator",
+        {
+          "check": false,
+          "command": "export-pdf",
+          "label": "viewer-command-export-pdf.menu",
+          "shortcut": true
+        }
+      ],
+      "title": "viewer-menu-file"
+    },
+    {
+      "role": "Plain",
+      "rows": [
+        {
+          "check": false,
+          "command": "find",
+          "label": "viewer-command-find.menu",
+          "shortcut": true
+        },
+        {
+          "check": false,
+          "command": "next-result",
+          "label": null,
+          "shortcut": true
+        },
+        {
+          "check": false,
+          "command": "previous-result",
+          "label": null,
+          "shortcut": true
+        }
+      ],
+      "title": "viewer-menu-edit"
+    },
+    {
+      "role": "Plain",
+      "rows": [
+        {
+          "check": true,
+          "command": "normal",
+          "label": null,
+          "shortcut": true
+        },
+        {
+          "check": true,
+          "command": "sorter",
+          "label": null,
+          "shortcut": true
+        },
+        {
+          "check": true,
+          "command": "reading",
+          "label": null,
+          "shortcut": true
+        },
+        {
+          "check": false,
+          "command": "presenter",
+          "label": null,
+          "shortcut": true
+        },
+        {
+          "check": false,
+          "command": "from-start",
+          "label": "viewer-command-from-start.view",
+          "shortcut": false
+        },
+        "separator",
+        {
+          "check": true,
+          "command": "notes",
+          "label": "viewer-command-notes.menu",
+          "shortcut": true
+        },
+        {
+          "check": true,
+          "command": "comments",
+          "label": null,
+          "shortcut": true
+        },
+        "separator",
+        {
+          "check": false,
+          "command": "zoom-in",
+          "label": null,
+          "shortcut": true
+        },
+        {
+          "check": false,
+          "command": "zoom-out",
+          "label": null,
+          "shortcut": true
+        },
+        {
+          "check": false,
+          "command": "zoom-fit",
+          "label": null,
+          "shortcut": true
+        }
+      ],
+      "title": "viewer-menu-view"
+    },
+    {
+      "role": "Plain",
+      "rows": [
+        {
+          "check": false,
+          "command": "from-start",
+          "label": "viewer-command-from-start.menu",
+          "shortcut": true
+        },
+        {
+          "check": false,
+          "command": "from-current",
+          "label": "viewer-command-from-current.menu",
+          "shortcut": true
+        },
+        {
+          "check": false,
+          "command": "presenter",
+          "label": null,
+          "shortcut": true
+        }
+      ],
+      "title": "viewer-menu-show"
+    },
+    {
+      "role": "Window",
+      "rows": [
+        {
+          "label": "viewer-menu-minimize",
+          "system": "Minimize"
+        },
+        {
+          "label": "viewer-menu-zoom",
+          "system": "Zoom"
+        }
+      ],
+      "title": "viewer-menu-window"
+    },
+    {
+      "role": "Help",
+      "rows": [
+        {
+          "check": false,
+          "command": "shortcuts",
+          "label": null,
+          "shortcut": true
+        }
+      ],
+      "title": "viewer-menu-help"
+    }
+  ],
+  "statusBar": [
+    {
+      "command": "notes",
+      "iconOnly": false,
+      "label": null
+    },
+    {
+      "command": "comments",
+      "iconOnly": false,
+      "label": null
+    },
+    {
+      "command": "normal",
+      "iconOnly": true,
+      "label": null
+    },
+    {
+      "command": "sorter",
+      "iconOnly": true,
+      "label": null
+    },
+    {
+      "command": "reading",
+      "iconOnly": true,
+      "label": null
+    },
+    {
+      "command": "from-start",
+      "iconOnly": true,
+      "label": "viewer-command-from-start.view"
+    },
+    "zoom"
+  ],
+  "toolbar": [
+    {
+      "command": "open",
+      "iconOnly": false,
+      "label": null
+    },
+    "separator",
+    {
+      "command": "from-start",
+      "iconOnly": false,
+      "label": null
+    },
+    {
+      "command": "from-current",
+      "iconOnly": false,
+      "label": null
+    },
+    {
+      "command": "presenter",
+      "iconOnly": false,
+      "label": null
+    },
+    "separator",
+    {
+      "command": "normal",
+      "iconOnly": false,
+      "label": null
+    },
+    {
+      "command": "sorter",
+      "iconOnly": false,
+      "label": null
+    },
+    {
+      "command": "reading",
+      "iconOnly": false,
+      "label": null
+    },
+    "separator",
+    {
+      "command": "export-pdf",
+      "iconOnly": false,
+      "label": null
+    },
+    "find",
+    {
+      "command": "settings",
+      "iconOnly": true,
+      "label": null
+    }
+  ]
+}
