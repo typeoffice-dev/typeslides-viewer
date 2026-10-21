@@ -32,7 +32,13 @@ cp "$ROOT/apps/web/index.html" "$ROOT/apps/web/env.js" "$DIST/"
 built=$(date +%s)
 echo "ℹ builds took $((built - started)) s"
 
-(cd "$HERE" && npm ci --no-audit --no-fund --silent)
+# playwright-core is installed once from the lockfile; a later run uses it offline as long as
+# the lockfile is the one it was installed from.
+LOCK_HASH=$(shasum -a 256 "$HERE/package-lock.json" | cut -d' ' -f1)
+if [[ ! -d "$HERE/node_modules/playwright-core" || "$(cat "$HERE/node_modules/.lane-lock" 2>/dev/null)" != "$LOCK_HASH" ]]; then
+  (cd "$HERE" && npm ci --no-audit --no-fund --silent)
+  print -r -- "$LOCK_HASH" > "$HERE/node_modules/.lane-lock"
+fi
 node "$HERE/run.mjs" \
   --binary "$TARGET/release/slideglance-viewer" \
   --dist "$DIST" \
