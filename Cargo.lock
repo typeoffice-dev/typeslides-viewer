@@ -5208,6 +5208,7 @@ dependencies = [
  "slideglance-viewer",
  "sys-locale",
  "windows",
+ "winit",
 ]
 
 [[package]]
