@@ -1,12 +1,12 @@
-//! The system's part of the viewer's PDF export on the desktop: the save dialog (rfd), showing
-//! the file in the file manager and opening it in the PDF app.
+//! The system's part of the viewer's PDF export on the desktop: showing the file in the file
+//! manager and opening it in the PDF app. The save dialog is the window's file dialog host's
+//! (`dialogs.rs`).
 
 use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use rfd::FileDialog;
 use slideglance_viewer::ExportHost;
 
 /// The system's part of the export. The name and the folder a new export starts from are
@@ -14,23 +14,6 @@ use slideglance_viewer::ExportHost;
 pub struct Host;
 
 impl ExportHost for Host {
-    fn choose_location(
-        &self,
-        title: &str,
-        folder: Option<&Path>,
-        file_name: &str,
-    ) -> Option<PathBuf> {
-        let dialog = FileDialog::new()
-            .set_title(title)
-            .set_file_name(file_name)
-            .add_filter("PDF", &["pdf"]);
-        match folder {
-            Some(folder) => dialog.set_directory(folder),
-            None => dialog,
-        }
-        .save_file()
-    }
-
     fn reveal(&self, file: &Path) -> io::Result<()> {
         run(&reveal_invocation(Platform::current(), file)?)
     }

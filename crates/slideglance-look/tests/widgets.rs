@@ -484,6 +484,34 @@ fn text_fields_snapshot() {
     finish(&mut h, "text_fields");
 }
 
+/// A screen reader sets a text field's whole value without giving it the keyboard first
+/// (AccessKit `SetValue`, the macOS AXValue), and the field takes it.
+#[test]
+fn a_text_field_takes_the_value_a_screen_reader_sets() {
+    let mut h = harness(600.0, 72.0, 1.0, |ui, s| {
+        let (look, l10n) = (&s.look, &s.l10n);
+        ui.add(TextField::new(
+            look,
+            &mut s.text,
+            copy(l10n, "w-pdf-file-name"),
+            240.0,
+        ));
+    });
+    let name = copy(&h.state().l10n, "w-pdf-file-name").to_string();
+    h.run();
+    assert!(h.ctx.memory(|m| m.focused()).is_none());
+    h.get_by_role_and_label(egui::accesskit::Role::TextInput, &name)
+        .set_text_value_accesskit("report.pdf");
+    h.run();
+    assert_eq!(h.state().text, "report.pdf");
+    assert_eq!(
+        h.get_by_role_and_label(egui::accesskit::Role::TextInput, &name)
+            .value()
+            .as_deref(),
+        Some("report.pdf")
+    );
+}
+
 #[test]
 fn checkboxes_snapshot() {
     let mut h = harness(700.0, 160.0, 1.0, |ui, s| {
@@ -620,6 +648,95 @@ fn a_dropdown_answers_the_value_pressed() {
     h.get_by_label("English").click();
     h.run();
     assert_eq!(answers.take(), Some(Some(Language::English)));
+}
+
+/// A screen reader drives a dropdown as a pointer does: its press opens the list and a press
+/// on a name picks it and closes the list, on the frame after each; Expand and Collapse open
+/// and close the list, and the box says whether it is open.
+#[test]
+fn a_dropdown_answers_a_screen_readers_press_expand_and_collapse() {
+    use egui::accesskit::{Action, ActionRequest};
+    use egui_kittest::kittest::NodeT;
+
+    let answers = std::rc::Rc::new(Cell::new(None));
+    let seen = std::rc::Rc::clone(&answers);
+    let mut h = harness(420.0, 200.0, 1.0, move |ui, s| {
+        let (look, l10n) = (&s.look, &s.l10n);
+        let options = vec![
+            (None, copy(l10n, "w-system-language")),
+            (
+                Some(Language::English),
+                l10n.language_name(Language::English),
+            ),
+        ];
+        if let Some(picked) =
+            Dropdown::new(look, copy(l10n, "w-language-row"), options, 0, 280.0).show(ui)
+        {
+            seen.set(Some(picked));
+        }
+    });
+    let expanded = |h: &Harness<'static, State>| {
+        h.get_by_role(egui::Role::ComboBox)
+            .accesskit_node()
+            .data()
+            .is_expanded()
+    };
+    let listed = |h: &Harness<'static, State>| h.query_by_label("English").is_some();
+    h.run();
+    assert_eq!(expanded(&h), Some(false));
+    h.get_by_role(egui::Role::ComboBox).click_accesskit();
+    h.step();
+    assert_eq!(
+        expanded(&h),
+        Some(true),
+        "the press opened the list on the next frame"
+    );
+    // A list is laid out unseen on its first frame, as egui does every area it opens.
+    h.step();
+    assert!(listed(&h));
+    h.get_by_label("English").click_accesskit();
+    h.step();
+    assert_eq!(answers.take(), Some(Some(Language::English)));
+    h.run();
+    assert!(!listed(&h), "the pick closed the list");
+
+    let request = |h: &Harness<'static, State>, action| {
+        let (node, tree) = h
+            .get_by_role(egui::Role::ComboBox)
+            .accesskit_node()
+            .locate();
+        egui::Event::AccessKitActionRequest(ActionRequest {
+            action,
+            target_tree: tree,
+            target_node: node,
+            data: None,
+        })
+    };
+    let expand = request(&h, Action::Expand);
+    h.event(expand);
+    h.run();
+    assert!(listed(&h));
+    assert_eq!(expanded(&h), Some(true));
+    let collapse = request(&h, Action::Collapse);
+    h.event(collapse);
+    h.run();
+    assert!(!listed(&h));
+    assert_eq!(expanded(&h), Some(false));
+}
+
+/// A screen reader's press on a checkbox row toggles it on the frame after the press.
+#[test]
+fn a_checkbox_row_takes_a_screen_readers_press_on_the_next_frame() {
+    let mut h = harness(600.0, 80.0, 1.0, |ui, s| {
+        let (look, l10n) = (&s.look, &s.l10n);
+        let [on, ..] = &mut s.checks;
+        SettingRow::new(copy(l10n, "w-pdf-hidden-setting")).checkbox(ui, look, on);
+    });
+    h.run();
+    let before = h.state().checks[0];
+    h.get_by_role(egui::Role::CheckBox).click_accesskit();
+    h.step();
+    assert_eq!(h.state().checks[0], !before);
 }
 
 #[test]

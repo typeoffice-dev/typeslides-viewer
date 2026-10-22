@@ -9,7 +9,7 @@
 
 use std::time::Duration;
 
-use egui::{Ui, vec2};
+use egui::{Response, Sense, Ui, vec2};
 use slideglance_canvas::{Canvas, CanvasError, Zoom};
 use slideglance_l10n::{Args, Message};
 use slideglance_look::widgets::{
@@ -182,17 +182,20 @@ impl Viewer {
         }
     }
 
-    /// The slide show: the slide fitted to the whole screen on black; a press steps on.
+    /// The slide show: the slide fitted to the whole screen on black; a press on it steps on.
     fn slide_show(&mut self, ui: &mut Ui) {
+        let ctx = ui.ctx().clone();
+        let mut pressed = false;
         WindowLayout::new(ui, "show").body(Surface::Show, |ui| {
-            self.show_slide(ui, self.showing());
+            pressed = self.show_slide(ui, self.showing());
         });
-        if ui.input(|i| i.pointer.primary_clicked()) {
-            self.run(ui.ctx(), Command::Next);
+        if pressed {
+            self.slide_pressed(&ctx);
         }
     }
 
-    /// The reading view: the slide fitted to the window, a bar to step through the show.
+    /// The reading view: the slide fitted to the window, a bar to step through the show; a
+    /// press on the slide steps on.
     fn reading(&mut self, ui: &mut Ui) {
         let layout_ctx = ui.ctx().clone();
         let mut layout = WindowLayout::new(ui, "reading");
@@ -207,12 +210,17 @@ impl Viewer {
         for command in [back, exit].into_iter().flatten() {
             self.run(&ctx, command);
         }
+        let mut pressed = false;
         layout.body(Surface::Show, |ui| {
-            self.show_slide(ui, self.showing());
+            pressed = self.show_slide(ui, self.showing());
         });
+        if pressed {
+            self.slide_pressed(&ctx);
+        }
     }
 
-    /// The presenter view: the slide shown, the next one, the notes and the time.
+    /// The presenter view: the slide shown, the next one, the notes and the time; a press on
+    /// the slide shown steps on.
     fn presenter(&mut self, ui: &mut Ui) {
         ui.ctx().request_repaint_after(Duration::from_secs(1));
         let elapsed = self.elapsed().unwrap_or(0.0);
@@ -226,6 +234,7 @@ impl Viewer {
             None => None,
         };
         let ratio = self.slide_ratio();
+        let ctx = ui.ctx().clone();
         let mut layout = WindowLayout::new(ui, "presenter");
         // The top tools have a row of their own above the time and the steps (viewer.md 「발표자
         // 보기」), on the dark surface.
@@ -258,9 +267,13 @@ impl Viewer {
                 ui.add(PresenterText::Notes(notes.unwrap_or_default()));
             });
         });
+        let mut pressed = false;
         layout.body(Surface::Presenter, |ui| {
-            self.show_slide(ui, self.showing());
+            pressed = self.show_slide(ui, self.showing());
         });
+        if pressed {
+            self.slide_pressed(&ctx);
+        }
     }
 
     /// The step buttons and where the show stands.
@@ -314,28 +327,38 @@ impl Viewer {
         }
     }
 
-    /// The slide `at` fitted to the space `ui` has, or the end screen.
-    fn show_slide(&mut self, ui: &mut Ui, at: Option<usize>) {
+    /// The slide `at` fitted to the space `ui` has, or the end screen, and whether it was
+    /// pressed.
+    fn show_slide(&mut self, ui: &mut Ui, at: Option<usize>) -> bool {
         let Some(index) = at else {
-            self.end_screen(ui);
-            return;
+            return self.end_screen(ui);
         };
         let (Some(session), Some(Ok(fonts))) = (&self.session, &self.fonts) else {
-            return;
+            return false;
         };
         let Some(built) = session.built() else {
-            return;
+            return false;
         };
         let options = fonts.options();
         let out = Canvas::new(&built.deck, index, &options)
             .zoom(Zoom::Fit)
             .show(ui, &mut self.canvas);
         self.drew(index, out.error.as_ref());
+        pressed(ui, &out.response)
     }
 
-    fn end_screen(&self, ui: &mut Ui) {
-        ui.add(EndScreen::new(self.l10n.text(VIEWER_SHOW_ENDED)));
+    /// The end screen, and whether it was pressed.
+    fn end_screen(&self, ui: &mut Ui) -> bool {
+        let response = ui.add(EndScreen::new(self.l10n.text(VIEWER_SHOW_ENDED)));
+        pressed(ui, &response)
     }
+}
+
+/// Whether the primary button pressed what `response` covers. The canvas in view mode only
+/// hovers, so the press is sensed over its place.
+fn pressed(ui: &Ui, response: &Response) -> bool {
+    ui.interact(response.rect, response.id.with("press"), Sense::click())
+        .clicked()
 }
 
 /// What the status line says when the slide `index` could not be drawn.

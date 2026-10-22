@@ -13,7 +13,7 @@ use slideglance_look::widgets::{
 };
 
 use crate::Viewer;
-use crate::export::{Form, LeftOut, LeftOutKind, Stage, cause_text, choose_location};
+use crate::export::{Form, LeftOut, LeftOutKind, Stage, cause_text};
 use crate::hosts::{ExportDialog, ViewerDialog};
 use crate::keys::{
     VIEWER_PDF_CANCEL, VIEWER_PDF_DIALOG, VIEWER_PDF_DONE, VIEWER_PDF_DONE_PARTLY,
@@ -59,8 +59,7 @@ impl Viewer {
             return;
         };
         let (look, l10n) = (&self.look, &self.l10n);
-        let export_host = self.export.host.clone();
-        let save_title = l10n.text(VIEWER_PDF_DIALOG);
+        let mut locate = None;
         let outcome = self.hosts.dialogs.show(
             ctx,
             look,
@@ -91,9 +90,8 @@ impl Viewer {
             },
             |dialog, ui| match dialog {
                 ViewerDialog::Export(ExportDialog::Form(form)) => {
-                    let choose = export_dialog_body(ui, look, l10n, form, hidden, shown);
-                    if let (true, Some(host)) = (choose, &export_host) {
-                        choose_location(host.as_ref(), save_title.as_str(), form);
+                    if export_dialog_body(ui, look, l10n, form, hidden, shown) {
+                        locate = Some(form.clone());
                     }
                 }
                 ViewerDialog::Export(ExportDialog::Overwrite(form)) => {
@@ -101,6 +99,11 @@ impl Viewer {
                 }
             },
         );
+        // The save dialog is the system's: asked for here, shown by the app after the frame.
+        if let Some(form) = locate {
+            let title = self.l10n.text(VIEWER_PDF_DIALOG);
+            self.ask_location(ctx, title.as_str(), &form);
+        }
         match (outcome, open) {
             (Some(DialogOutcome::Pressed(ViewerDialog::Export(dialog), index)), _) => {
                 self.export_dialog_pressed(dialog, index, ctx);

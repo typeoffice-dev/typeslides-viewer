@@ -9,9 +9,12 @@
 //! nothing else, and the export keeps the deck it started with, so the PDF is one deck's pages.
 //! The copy is made once per export, never per edit.
 //!
-//! What only the system can do (the save dialog, showing a file in the Finder, opening it) is
-//! the app's: it gives the viewer an [`ExportHost`]. Without a host (the web app) the viewer
-//! keeps the earlier one-step export ([`Viewer::take_pdf`]).
+//! What only the system can do (showing a file in the Finder, opening it) is the app's: it
+//! gives the viewer an [`ExportHost`]. The save dialog the dialog's 「위치」 asks for is a
+//! request the app takes after the frame ([`Viewer::take_location_request`]) and answers when
+//! the user has chosen ([`Viewer::answer_location`]), as it answers 「열기」: no system dialog
+//! runs inside a frame. Without a host (the web app) the viewer keeps the earlier one-step
+//! export ([`Viewer::take_pdf`]).
 
 use std::fs;
 use std::io::{self, Write as _};
@@ -51,16 +54,6 @@ pub trait ExportHost: Send + Sync {
         }
     }
 
-    /// Asks the user where to save, in the system's save dialog titled `title` (in the UI
-    /// language), opened on `folder` with `file_name` filled in; the file chosen, or `None`
-    /// when the user cancelled.
-    fn choose_location(
-        &self,
-        title: &str,
-        folder: Option<&Path>,
-        file_name: &str,
-    ) -> Option<PathBuf>;
-
     /// Shows `file` in the file manager.
     ///
     /// # Errors
@@ -74,6 +67,27 @@ pub trait ExportHost: Send + Sync {
     ///
     /// The error of the system call that failed.
     fn open(&self, file: &Path) -> io::Result<()>;
+}
+
+/// The system's save dialog the export dialog's 「위치」 asks the app for: titled `title` (in
+/// the UI language), opened on `folder` with `file_name` filled in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LocationRequest {
+    pub title: String,
+    pub folder: Option<PathBuf>,
+    pub file_name: String,
+}
+
+/// Where the save dialog the export dialog asked for stands. Bound: one request.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Location {
+    /// None is asked for.
+    #[default]
+    Idle,
+    /// Asked for; the app has not taken it yet.
+    Asked(LocationRequest),
+    /// The app shows it and has not answered.
+    Shown,
 }
 
 /// What a new export starts from, read from the app when the dialog opens.
@@ -226,6 +240,8 @@ impl Form {
 pub(crate) struct Export {
     pub host: Option<Arc<dyn ExportHost>>,
     pub stage: Stage,
+    /// The save dialog asked for by the dialog's 「위치」.
+    pub location: Location,
     /// The folder of the last saved PDF, where the next dialog starts.
     pub last_folder: Option<PathBuf>,
     /// Runs the export thread; how many pages left something out, or why it failed.
@@ -237,6 +253,7 @@ impl Default for Export {
         Export {
             host: None,
             stage: Stage::Idle,
+            location: Location::Idle,
             last_folder: None,
             jobs: JobRunner::new(1),
         }
@@ -379,6 +396,47 @@ impl Viewer {
     /// 내보내기」 opens the dialog instead of exporting at once.
     pub fn set_export_host(&mut self, host: Arc<dyn ExportHost>) {
         self.export.host = Some(host);
+    }
+
+    /// The save dialog the export dialog's 「위치」 asked for since the last call, which the app
+    /// shows after the frame and answers with [`Viewer::answer_location`]. While it is shown,
+    /// 「위치」 asks for nothing more.
+    pub fn take_location_request(&mut self) -> Option<LocationRequest> {
+        match std::mem::take(&mut self.export.location) {
+            Location::Asked(request) => {
+                self.export.location = Location::Shown;
+                Some(request)
+            }
+            other => {
+                self.export.location = other;
+                None
+            }
+        }
+    }
+
+    /// The file the user chose in the save dialog, `None` when they cancelled: the export
+    /// dialog, if it is still open, takes its name and folder.
+    pub fn answer_location(&mut self, chosen: Option<PathBuf>) {
+        self.export.location = Location::Idle;
+        let (Some(chosen), Some(ViewerDialog::Export(ExportDialog::Form(form)))) =
+            (chosen, self.hosts.dialogs.current())
+        else {
+            return;
+        };
+        let mut form = form.clone();
+        take_location(&mut form, &chosen);
+        self.hosts
+            .dialogs
+            .open(ViewerDialog::Export(ExportDialog::Form(form)));
+    }
+
+    /// Asks the app for the save dialog over `form`, titled `title`, unless one is asked for
+    /// or shown already; the frame after this one takes it.
+    pub(crate) fn ask_location(&mut self, ctx: &Context, title: &str, form: &Form) {
+        if self.export.location == Location::Idle {
+            self.export.location = Location::Asked(location_request(title, form));
+            ctx.request_repaint();
+        }
     }
 
     /// Whether a PDF export can start: a slide exists and none runs.
@@ -744,19 +802,25 @@ fn cause_of_io(error: &io::Error) -> ExportCause {
     }
 }
 
-/// Asks the system where to save, in the save dialog titled `title`, and takes the file chosen
-/// as `form`'s name and folder; the form is left as it is when the user cancels.
-pub(crate) fn choose_location(host: &dyn ExportHost, title: &str, form: &mut Form) {
-    let name = form.file_name().unwrap_or_else(|| form.name.clone());
-    if let Some(chosen) = host.choose_location(title, form.folder.as_deref(), &name) {
-        if let Some(file) = chosen.file_name() {
-            form.name = file.to_string_lossy().into_owned();
-        }
-        if let Some(folder) = chosen.parent() {
-            form.folder = Some(folder.to_path_buf());
-        }
-        form.replace = false;
+/// The save dialog `form`'s 「위치」 asks for, titled `title`: on the form's folder with its
+/// file name.
+pub(crate) fn location_request(title: &str, form: &Form) -> LocationRequest {
+    LocationRequest {
+        title: title.to_owned(),
+        folder: form.folder.clone(),
+        file_name: form.file_name().unwrap_or_else(|| form.name.clone()),
     }
+}
+
+/// Takes the file `chosen` in the save dialog as `form`'s name and folder.
+fn take_location(form: &mut Form, chosen: &Path) {
+    if let Some(file) = chosen.file_name() {
+        form.name = file.to_string_lossy().into_owned();
+    }
+    if let Some(folder) = chosen.parent() {
+        form.folder = Some(folder.to_path_buf());
+    }
+    form.replace = false;
 }
 
 /// The failure bar's cause in the UI language.
