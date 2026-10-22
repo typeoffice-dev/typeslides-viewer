@@ -330,6 +330,26 @@ fn the_size_tokens_are_viewer_mds() {
         ),
         (&["읽기용 보기", "슬라이드"], vec![hex(show::BLACK)]),
         (
+            &["읽기용 보기", "읽기 막대"],
+            vec![
+                format!("높이 {}", number(show::READING_BAR_HEIGHT)),
+                format!("좌우 여백 {}", show::READING_BAR_MARGIN),
+                format!("(사이 {})", number(show::READING_BAR_GAP)),
+                hex(show::BLACK),
+                format!(
+                    "「슬라이드 n/N」 {} `{}`",
+                    number(text::BODY),
+                    hex(show::TEXT)
+                ),
+                format!(
+                    "이름 {} `{}`",
+                    number(text::DARK_TOOL),
+                    hex(show::TOOL_TEXT)
+                ),
+                format!("단추 높이 {}", number(toolbar::BUTTON_HEIGHT)),
+            ],
+        ),
+        (
             &[
                 "발표자 보기",
                 "위 도구(「쇼 마침」 · 「팁」 · 「화면 전환」 · 「슬라이드 쇼 사용」)",

@@ -640,6 +640,12 @@ pub mod show {
     /// 노트).
     pub const NOTES_TEXT: f32 = 22.0;
     pub const NOTES: Color32 = Color32::from_rgb(0xA8, 0xA8, 0xA8);
+    /// The reading view's bar in the band under its slide: 34 high (the band PowerPoint leaves
+    /// under a 16:9 slide in a 1600 x 1000 window), 12 from the window's sides, its buttons and
+    /// text 4 apart (viewer.md 「치수」 읽기용 보기 · 읽기 막대).
+    pub const READING_BAR_HEIGHT: f32 = 34.0;
+    pub const READING_BAR_MARGIN: i8 = 12;
+    pub const READING_BAR_GAP: f32 = 4.0;
 }
 
 /// Slide previews in the slide list and the slide sorter (viewer.md 「창 구성」, 「치수」 여러

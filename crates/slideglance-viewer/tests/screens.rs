@@ -3,8 +3,8 @@
 //! page in Korean and English (「뷰어 · 키보드」), the presenter view with its 「팁」 and the page
 //! it opens; each bar's disabled buttons pressed to no effect; the page fitting in the pseudo
 //! language, Korean and English; and the page's content column measured against viewer.md
-//! 「정보 쪽」; and the slide sorter's grid against viewer.md 「치수」 여러 슬라이드 at three
-//! widths. The
+//! 「정보 쪽」; the slide sorter's grid and the reading view's bar against viewer.md 「치수」 여러
+//! 슬라이드 and 읽기용 보기, each at three widths. The
 //! snapshots are written to `tests/snapshots/` for review; `UPDATE_SNAPSHOTS=1` writes them
 //! anew.
 #![cfg(not(target_arch = "wasm32"))]
@@ -24,15 +24,18 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_doc::ENTRY;
 use slideglance_font::AppFonts;
-use slideglance_l10n::{Language, Localizer};
+use slideglance_l10n::{Args, Language, Localizer};
 use slideglance_look::tokens::CONTENT_WIDTH;
+use slideglance_look::tokens::show::{READING_BAR_HEIGHT, READING_BAR_MARGIN};
 use slideglance_look::tokens::slides::{SORTER_GAP, SORTER_ROW, SORTER_TOP, SORTER_WIDTH};
 use slideglance_look::tokens::toolbar::TOOLBAR_HEIGHT;
 use slideglance_look::tokens::window::{TITLE_BAR_HEIGHT, WINDOW_BUTTONS_WIDTH};
 use slideglance_look::widgets::page::PAGE_MARGIN;
 use slideglance_session::Session;
 use slideglance_viewer::commands::{Command, STATUS_BAR, TOOLBAR, sheet};
-use slideglance_viewer::keys::{VIEWER_COMMAND_SHORTCUTS__TIPS, VIEWER_SHORTCUTS_TITLE};
+use slideglance_viewer::keys::{
+    VIEWER_COMMAND_SHORTCUTS__TIPS, VIEWER_SHORTCUTS_TITLE, VIEWER_SLIDE_POSITION,
+};
 use slideglance_viewer::{Page, View, Viewer, resources};
 
 /// The viewer over the canvas's test deck, or with nothing open when `deck` is false, in
@@ -137,6 +140,61 @@ fn the_sorter_grid_stands_centred_at_three_widths() {
             assert!((right - space).abs() < 0.5, "{width}: right margin {right}");
         }
         assert!(space >= SORTER_GAP, "{width}");
+    }
+}
+
+/// The reading view's bar stands in the band under the slide as viewer.md 「치수」 읽기용 보기 ·
+/// 읽기 막대 gives it, at a desktop, a tablet and a narrow window: 34 high at the window's
+/// bottom, 「이전」 12 from the left end and 「쇼 마침」 12 from the right end, and 「이전」,
+/// 「슬라이드 1/3」, 「다음」 and 「쇼 마침」 all on the bar's centre line.
+#[test]
+fn the_reading_bar_stands_on_one_centre_line_at_three_widths() {
+    let l10n = Localizer::new(Language::Korean, &resources());
+    let previous = l10n.text(Command::Previous.spec().label).to_string();
+    let next = l10n.text(Command::Next.spec().label).to_string();
+    let end = l10n.text(Command::EndShow.spec().label).to_string();
+    let position = l10n
+        .text_with(
+            VIEWER_SLIDE_POSITION,
+            &Args::new().number("number", 1.0).number("count", 3.0),
+        )
+        .to_string();
+    for (width, height) in [(1600.0, 1000.0), (1024.0, 768.0), (600.0, 600.0)] {
+        let mut h = harness(Language::Korean, width, height);
+        h.state_mut().set_view(View::Reading);
+        h.run();
+        let bottom = height - HARNESS_MARGIN;
+        let middle = bottom - READING_BAR_HEIGHT / 2.0;
+        let rect = |label: &str| h.get_by_label(label).rect();
+        let parts = [&previous, &position, &next, &end].map(|l| (l.clone(), rect(l)));
+        // Within a pixel of the bar's centre (egui rounds each part to whole pixels), and every
+        // part on the same line as the others.
+        let first = parts[0].1.center().y;
+        for (label, part) in &parts {
+            assert!(
+                (part.center().y - middle).abs() <= 1.0 && (part.center().y - first).abs() <= 0.5,
+                "{width}: 「{label}」 centred at {}, the bar's centre is {middle}: {parts:?}",
+                part.center().y
+            );
+            assert!(
+                part.top() >= bottom - READING_BAR_HEIGHT,
+                "{width}: 「{label}」 {part:?}"
+            );
+        }
+        let margin = f32::from(READING_BAR_MARGIN);
+        assert_eq!(
+            parts[0].1.left(),
+            HARNESS_MARGIN + margin,
+            "{width}: 「이전」"
+        );
+        assert_eq!(
+            parts[3].1.right(),
+            width - HARNESS_MARGIN - margin,
+            "{width}: 「쇼 마침」"
+        );
+        if width == 1600.0 {
+            h.snapshot("reading_bar");
+        }
     }
 }
 

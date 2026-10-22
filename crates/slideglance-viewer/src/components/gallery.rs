@@ -170,7 +170,7 @@ fn command_buttons_snapshot() {
             ui.set_min_width(ui.available_width());
             ui.horizontal(|ui| row(ui, Place::Status, Some(Icon::Notebook), false));
             ui.horizontal(|ui| row(ui, Place::StatusIcon, Some(Icon::SlideGrid), false));
-            ui.horizontal(|ui| row(ui, Place::Button, None, false));
+            ui.horizontal(|ui| row(ui, Place::Toolbar, None, false));
         });
     });
     h.snapshot("viewer_command_buttons");

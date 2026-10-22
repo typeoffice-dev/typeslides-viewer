@@ -21,9 +21,6 @@ pub(crate) enum Place {
     Status,
     /// The status bar, its icon alone.
     StatusIcon,
-    /// A secondary button with its icon (if it has one) and name, as the reading view's and
-    /// the presenter view's bars place it.
-    Button,
 }
 
 /// The button of one command, drawn from the values the command table and the viewer give.
@@ -110,12 +107,9 @@ impl Widget for CommandButton<'_> {
                     .state(state)
                     .enabled(self.enabled),
             ),
-            (Place::Button | Place::Toolbar | Place::ToolbarIcon, icon) => {
-                let button = Button::secondary(self.look, self.text).enabled(self.enabled);
-                ui.add(match icon {
-                    Some(icon) => button.icon(icon),
-                    None => button,
-                })
+            // A command with no icon stands on a bar as a secondary button with its name.
+            (Place::Toolbar | Place::ToolbarIcon, None) => {
+                ui.add(Button::secondary(self.look, self.text).enabled(self.enabled))
             }
         };
         match self.keys {
