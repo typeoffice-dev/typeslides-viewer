@@ -32,7 +32,7 @@ const CELL = 8;
 const OWN_TOLERANCE = 3;
 
 /// The share of cells past 24 levels a capture may differ from PowerPoint's frame at the VRT
-/// position nearest its time: the VRT holds the playback to that frame within its rows
+/// position nearest its time, within 30 ms of it: the VRT holds the playback to that frame within its rows
 /// (testing/vrt/playback.tsv), and a capture stands up to half the frame spacing (10 ms) plus
 /// the capture's own distance from the position away from it.
 const POWERPOINT_TOLERANCE = 0.06;
@@ -256,7 +256,9 @@ export const playbackScenarios = [
             const d = difference(near.own, theirs);
             const off = Math.abs(near.best.t - at);
             ctx.rec.notes.push(`${label} ${f}: the capture at t ${near.best.t} ms (${off} ms off) differs from PowerPoint's frame by ${d.mean.toFixed(2)} levels, ${(d.share * 100).toFixed(2)}% of cells past 24 (tolerance ${POWERPOINT_TOLERANCE * 100}%: the VRT row's reason, plus ${off} ms of motion)`);
-            if (off <= 60) {
+            // Held only within 30 ms of the position: a push moves the whole slide, and 60 ms of it
+            // moves 6 % of the cells by itself (measured: 6.25 % at 57 ms).
+            if (off <= 30) {
               check(d.share <= POWERPOINT_TOLERANCE, `${label}: ${f} differs from the capture at ${near.best.t} ms in ${(d.share * 100).toFixed(1)}% of its cells`);
             }
           }
