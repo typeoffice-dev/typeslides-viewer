@@ -38,9 +38,9 @@ use crate::keys::{
     VIEWER_SETTINGS_SECTION_ABOUT, VIEWER_SETTINGS_SECTION_ACCESSIBILITY,
     VIEWER_SETTINGS_SECTION_GENERAL, VIEWER_SETTINGS_SECTION_PDF,
 };
+use crate::settings::{Motion, Section};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::settings::{PdfFolder, Startup};
-use crate::settings::{Motion, Section};
 use crate::{BarCommand, Page, Viewer};
 
 /// What the user did on a page of the settings.
@@ -217,8 +217,14 @@ impl Viewer {
             let name = l10n.text(VIEWER_SETTINGS_A11Y_MOTION);
             let options = vec![
                 (Motion::Play, l10n.text(VIEWER_SETTINGS_A11Y_MOTION_PLAY)),
-                (Motion::Reduce, l10n.text(VIEWER_SETTINGS_A11Y_MOTION_REDUCE)),
-                (Motion::System, l10n.text(VIEWER_SETTINGS_A11Y_MOTION_SYSTEM)),
+                (
+                    Motion::Reduce,
+                    l10n.text(VIEWER_SETTINGS_A11Y_MOTION_REDUCE),
+                ),
+                (
+                    Motion::System,
+                    l10n.text(VIEWER_SETTINGS_A11Y_MOTION_SYSTEM),
+                ),
             ];
             let chosen = options
                 .iter()

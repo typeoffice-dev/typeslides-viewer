@@ -538,7 +538,11 @@ fn draws_any(item: &Item, keys: &BTreeSet<String>) -> bool {
     let Item::Group(group) = item else {
         return false;
     };
-    if group.key.as_ref().is_some_and(|k| keys.contains(k.as_str())) {
+    if group
+        .key
+        .as_ref()
+        .is_some_and(|k| keys.contains(k.as_str()))
+    {
         return true;
     }
     group.items.iter().any(|i| draws_any(i, keys))
@@ -659,7 +663,10 @@ mod tests {
         let idents = vec![ident("a"), ident("b"), ident("c"), ident("d"), ident("e")];
         let none = BTreeMap::new();
         let split = BTreeSet::from([ident("b"), ident("d")]);
-        assert_eq!(runs(&idents, &split, &none), vec![0..1, 1..2, 2..3, 3..4, 4..5]);
+        assert_eq!(
+            runs(&idents, &split, &none),
+            vec![0..1, 1..2, 2..3, 3..4, 4..5]
+        );
         let split = BTreeSet::from([ident("c")]);
         assert_eq!(runs(&idents, &split, &none), vec![0..2, 2..3, 3..5]);
         assert_eq!(runs(&idents, &BTreeSet::new(), &none), vec![0..5]);

@@ -266,6 +266,8 @@ fn every_command_runs_from_each_of_its_keys() {
                     let out = click(&ctx, &mut v);
                     ran(&mut v, spec.command, &before, &out, &ctx);
                 }
+                // A press on a trigger shape needs a deck with one: tests/playback.rs presses one.
+                (_, Input::ShapeClick) => {}
                 (_, Input::NumberThenReturn) => panic!("{:?} carries a number", spec.command),
             }
         }

@@ -5,6 +5,11 @@
 //! - [`SlideTile`]: a slide's preview with its number, in the slide list and the sorter. The
 //!   picture is the canvas's texture; the tile places it and draws its border and marks.
 //! - [`EndScreen`]: the show's black end screen with its line of text.
+//! - [`ShowTools`]: the show tools bar, at the screen's lower left over the slide, holding
+//!   the buttons the show passes it.
+//! - [`TriggerSpot`]: the place of a shape on the show's slide whose press starts one of the
+//!   slide's trigger sequences: the hand pointer over it, a button named after the shape for
+//!   the keyboard and the screen reader, and its focus ring.
 //! - [`PresenterText`]: the presenter view's elapsed time, headings and notes.
 //! - [`CommandButton`]: a command's button where a bar places it, drawn with the look's
 //!   toolbar button, status segment or button.
@@ -34,8 +39,9 @@ pub(crate) use shortcut_sheet::{SheetGroup, SheetRow, ShortcutSheet};
 mod gallery;
 
 use egui::{
-    Align2, Color32, CornerRadius, FontFamily, FontId, Label as EguiLabel, Rect, Response,
-    RichText, Role, Sense, Stroke, StrokeKind, TextureId, Ui, Vec2, Widget, WidgetInfo, pos2, vec2,
+    Align2, Area, Color32, Context, CornerRadius, CursorIcon, FontFamily, FontId, Frame, Id,
+    Label as EguiLabel, Order, Rect, Response, RichText, Role, Sense, Stroke, StrokeKind,
+    TextureId, Ui, Vec2, Widget, WidgetInfo, pos2, vec2,
 };
 use slideglance_l10n::ScreenText;
 use slideglance_look::tokens::{ACCENT, LINE_WIDTH, show, slides};
@@ -64,6 +70,16 @@ pub const CATALOGUE: &[ViewerWidget] = &[
         widget: "EndScreen",
         parts: &[],
         mockup: "vwShow's end screen (.vw-endtxt)",
+    },
+    ViewerWidget {
+        widget: "ShowTools",
+        parts: &[],
+        mockup: "vwCtl (.vw-ctl)",
+    },
+    ViewerWidget {
+        widget: "TriggerSpot",
+        parts: &[],
+        mockup: "none: a trigger shape draws as the slide draws it; PowerPoint shows the hand pointer over it",
     },
     ViewerWidget {
         widget: "PresenterText",
@@ -275,6 +291,86 @@ impl Widget for EndScreen {
         );
         let name = self.text.as_str().to_owned();
         response.widget_info(move || WidgetInfo::labeled(Role::Label, true, name.clone()));
+        response
+    }
+}
+
+/// The show tools bar over the screen `screen` (viewer.md 「치수」 슬라이드 쇼 · 쇼 도구 막대):
+/// a row at its lower left on `#191919` at 78 %, holding what `add` draws, the buttons the
+/// show passes it.
+#[derive(Debug)]
+pub struct ShowTools {
+    screen: Rect,
+}
+
+impl ShowTools {
+    #[must_use]
+    pub fn new(screen: Rect) -> Self {
+        ShowTools { screen }
+    }
+
+    /// Draws the bar and what `add` puts in it, and answers what `add` answers.
+    pub fn show<R>(self, ctx: &Context, add: impl FnOnce(&mut Ui) -> R) -> R {
+        let corner = pos2(
+            self.screen.left() + show::TOOLS_LEFT,
+            self.screen.bottom() - show::TOOLS_BOTTOM,
+        );
+        Area::new(Id::unique("slideglance-show-tools"))
+            .order(Order::Foreground)
+            .pivot(Align2::LEFT_BOTTOM)
+            .fixed_pos(corner)
+            .show(ctx, |ui| {
+                Frame::new()
+                    .fill(show::TOOLS_FILL)
+                    .stroke(Stroke::new(LINE_WIDTH, show::TOOLS_BORDER))
+                    .corner_radius(CornerRadius::same(show::TOOLS_RADIUS))
+                    .inner_margin(show::TOOLS_PADDING)
+                    .show(ui, |ui| {
+                        ui.spacing_mut().item_spacing.x = show::TOOLS_GAP;
+                        ui.set_min_height(show::TOOLS_BUTTON);
+                        ui.horizontal_centered(add).inner
+                    })
+                    .inner
+            })
+            .inner
+    }
+}
+
+/// The place `rect` (screen points) of a trigger shape on the show's slide, named `name` for
+/// the keyboard and the screen reader. It draws nothing of the shape, which the slide draws;
+/// it shows the hand pointer over it and a ring while it has the keyboard, and a press or
+/// Space and Return while it has the keyboard click it.
+#[derive(Debug)]
+pub struct TriggerSpot {
+    rect: Rect,
+    name: String,
+}
+
+impl TriggerSpot {
+    #[must_use]
+    pub fn new(rect: Rect, name: String) -> Self {
+        TriggerSpot { rect, name }
+    }
+}
+
+impl Widget for TriggerSpot {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let id = ui
+            .scope_id()
+            .with(("trigger", self.name.as_str(), self.rect.min.x as i32));
+        let response = ui
+            .interact(self.rect, id, Sense::click())
+            .on_hover_cursor(CursorIcon::PointingHand);
+        if response.has_focus() {
+            ui.painter().rect_stroke(
+                self.rect,
+                CornerRadius::ZERO,
+                Stroke::new(LINE_WIDTH * 2.0, ACCENT),
+                StrokeKind::Outside,
+            );
+        }
+        let name = self.name;
+        response.widget_info(move || WidgetInfo::labeled(Role::Button, true, name.clone()));
         response
     }
 }

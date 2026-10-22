@@ -183,7 +183,14 @@ fn a_change_the_writer_makes_is_drained_at_the_canvas_cadence_and_shown() {
     let root = deck_copy("viewer-watch");
     let ctx = Context::default();
     let mut v = Viewer::new(Session::view(&root, Some(app())).unwrap());
-    let start = Instant::now();
+    // What the watch still reports of the copy being written is drained first, an interval
+    // apart, so the change below is the first since the last drain.
+    let begun = Instant::now();
+    for k in 0..10 {
+        std::thread::sleep(Duration::from_millis(25));
+        frame_at(&ctx, &mut v, begun + DRAIN_INTERVAL * k);
+    }
+    let start = begun + DRAIN_INTERVAL * 11;
     frame_at(&ctx, &mut v, start);
     // What a writer's edit does through localization: nothing. No bundle is parsed, the
     // language does not change and no text is looked up that is not there.

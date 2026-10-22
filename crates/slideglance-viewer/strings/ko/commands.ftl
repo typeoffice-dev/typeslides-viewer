@@ -44,6 +44,7 @@ viewer-command-from-current = 현재 슬라이드부터
 viewer-command-presenter = 발표자 보기
 viewer-command-next = 다음
 viewer-command-previous = 이전
+viewer-command-play-trigger = 트리거 재생
 viewer-command-go-to-number = 번호의 슬라이드로
 viewer-command-all-slides = 모든 슬라이드 보기
 viewer-command-black-screen = 검은 화면
@@ -87,6 +88,7 @@ viewer-key-ctrl = Ctrl
 viewer-key-alt = Alt
 viewer-key-shift = Shift
 viewer-key-click = 클릭
+viewer-key-shape-click = 도형 클릭
 viewer-key-number = 번호
 
 ## The macOS menu bar: menus and the rows the system supplies

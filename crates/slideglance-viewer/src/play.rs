@@ -22,9 +22,21 @@ use std::sync::Arc;
 
 use slideglance_draw::NodeKey;
 use slideglance_model::deck::Deck;
+use slideglance_model::schema::{a, p};
 use slideglance_playback::{
     At, Input, NextChange, Position, ShowPlan, SlideTimeline, Timelines, TriggerAt,
 };
+
+/// A sequence a media bookmark starts (`p:cond evt="onMediaBookmark"`): the media shape and the
+/// bookmark's name. The playback reports such a sequence among what it reads and does not play
+/// ([`slideglance_playback::SlideTimeline::unplayed`]).
+// NOT_IMPLEMENTED: media bookmark triggers; they start when the media playback (plan V20)
+// reaches the bookmark.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MediaBookmark {
+    pub media: String,
+    pub name: String,
+}
 
 /// What the show draws at its position.
 pub(crate) enum Drawn {
@@ -309,9 +321,7 @@ impl Playback {
             ref other => other.clone(),
         };
         match self.plan.next(&current, Input::Click) {
-            Position::Step { slide, step, .. }
-                if matches!(current, Position::Step { slide: s, .. } if s == slide) =>
-            {
+            Position::Step { slide, step, .. } if matches!(current, Position::Step { slide: s, .. } if s == slide) => {
                 match self.timelines.get(deck, slide) {
                     Ok(timeline) => {
                         let t = timeline.step_end(step).unwrap_or(0);
@@ -359,6 +369,29 @@ impl Playback {
         }
     }
 
+    /// The shapes of the slide shown whose press starts one of its trigger sequences, or plays
+    /// its next click: each one's render key and the name the deck gives it (`p:cNvPr@name`).
+    /// None while a transition plays or past the end.
+    pub(crate) fn triggers(&mut self, deck: &Deck) -> Vec<(String, Option<String>)> {
+        let Position::Step { slide, .. } = self.position else {
+            return Vec::new();
+        };
+        let Some(summary) = self.plan.slide(slide) else {
+            return Vec::new();
+        };
+        let spids: Vec<String> = summary.triggers.iter().map(|(s, _)| s.clone()).collect();
+        let Ok(timeline) = self.timelines.get(deck, slide) else {
+            return Vec::new();
+        };
+        spids
+            .iter()
+            .filter_map(|spid| {
+                let target = timeline.targets().get(spid)?;
+                Some((target.key.clone(), shape_name(deck, slide, spid)))
+            })
+            .collect()
+    }
+
     /// After a build that redrew the slides `changed`, or every slide: their summaries are read
     /// again and their timelines dropped, and the show stays where it stands, on the slide's
     /// last step when the edit took the step away and on its end when it took the slide away.
@@ -403,7 +436,68 @@ impl Playback {
         });
         self.hold(deck);
     }
+}
 
+/// The name the deck gives the shape `spid` of the slide at `slide` (`p:cNvPr@name`), its
+/// description when it has no name.
+fn shape_name(deck: &Deck, slide: usize, spid: &str) -> Option<String> {
+    let tree = deck
+        .slides
+        .get(slide)?
+        .slide
+        .c_sld
+        .as_deref()?
+        .sp_tree
+        .as_deref()?;
+    named(tree, spid)
+}
+
+fn named(group: &p::GroupShape, spid: &str) -> Option<String> {
+    for child in &group.choice {
+        let props = match child {
+            p::GroupShapeChoiceChoice::Sp(s) => {
+                s.nv_sp_pr.as_deref().and_then(|n| n.c_nv_pr.as_deref())
+            }
+            p::GroupShapeChoiceChoice::Pic(s) => {
+                s.nv_pic_pr.as_deref().and_then(|n| n.c_nv_pr.as_deref())
+            }
+            p::GroupShapeChoiceChoice::GraphicFrame(s) => s
+                .nv_graphic_frame_pr
+                .as_deref()
+                .and_then(|n| n.c_nv_pr.as_deref()),
+            p::GroupShapeChoiceChoice::CxnSp(s) => {
+                s.nv_cxn_sp_pr.as_deref().and_then(|n| n.c_nv_pr.as_deref())
+            }
+            p::GroupShapeChoiceChoice::GrpSp(g) => {
+                let own = g.nv_grp_sp_pr.as_deref().and_then(|n| n.c_nv_pr.as_deref());
+                if let Some(found) = own.and_then(|c| name_of(c, spid)) {
+                    return Some(found);
+                }
+                if let Some(found) = named(g, spid) {
+                    return Some(found);
+                }
+                continue;
+            }
+            p::GroupShapeChoiceChoice::ContentPart(_)
+            | p::GroupShapeChoiceChoice::ContentPart14(_) => None,
+        };
+        if let Some(found) = props.and_then(|c| name_of(c, spid)) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+/// The name of the shape `props` describes when it is the shape `spid`.
+fn name_of(props: &a::NonVisualDrawingProps, spid: &str) -> Option<String> {
+    if props.id.map(|id| id.to_string()).as_deref() != Some(spid) {
+        return None;
+    }
+    props
+        .name
+        .clone()
+        .filter(|n| !n.is_empty())
+        .or_else(|| props.descr.clone().filter(|d| !d.is_empty()))
 }
 
 /// The whole ms from egui's input time `then` to `now`, to the nearest.

@@ -578,7 +578,9 @@ impl<'a, 'o> Canvas<'a, 'o> {
         let mut played = false;
         if let Some(playing) = &self.playing {
             let id = out.response.id;
-            match self.paint_played(ui, &painter, id, state, &drawn, &options, playing, &t, scale) {
+            match self.paint_played(
+                ui, &painter, id, state, &drawn, &options, playing, &t, scale,
+            ) {
                 Ok(drawn) => played = drawn,
                 Err(e) => {
                     out.error = Some(e);
@@ -726,9 +728,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         let side = ui.ctx().input(|i| i.max_texture_side) as f64;
         let scale = scale.min(side / w.max(h).max(1.0));
         let from = match playing {
-            Playing::Transition { from, .. } => {
-                Some(state.cache.drawn(self.deck, *from, options)?)
-            }
+            Playing::Transition { from, .. } => Some(state.cache.drawn(self.deck, *from, options)?),
             Playing::Step { .. } => None,
         };
         let Some(played) =

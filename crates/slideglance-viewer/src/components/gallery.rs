@@ -6,8 +6,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use egui::{Color32, ColorImage, Frame, TextureHandle, TextureOptions, Ui, vec2};
+use egui::{Color32, ColorImage, Frame, Rect, TextureHandle, TextureOptions, Ui, vec2};
 use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
 use slideglance_font::{AppFonts, DirectorySource};
 use slideglance_l10n::{Key, Language, Localizer};
 use slideglance_look::widgets::{Button, Logo, SettingRow, Surface, button_row};
@@ -15,7 +16,8 @@ use slideglance_look::{Look, tokens};
 
 use super::{
     AboutCard, CATALOGUE, CommandButton, Crumb, EndScreen, LicenseRow, LicenseTable, NumberPlace,
-    PageTitle, Place, PresenterText, SettingGroup, SheetGroup, SheetRow, ShortcutSheet, SlideTile,
+    PageTitle, Place, PresenterText, SettingGroup, SheetGroup, SheetRow, ShortcutSheet, ShowTools,
+    SlideTile, TriggerSpot,
 };
 use crate::{clock, resources};
 use slideglance_look::Icon;
@@ -24,6 +26,8 @@ use slideglance_look::Icon;
 const GALLERY: &[(&str, &[&str])] = &[
     ("viewer_slide_tiles", &["SlideTile"]),
     ("viewer_end_screen", &["EndScreen"]),
+    ("viewer_trigger_spot", &["TriggerSpot"]),
+    ("viewer_show_tools", &["ShowTools"]),
     ("viewer_presenter_text", &["PresenterText"]),
     ("viewer_command_buttons", &["CommandButton"]),
     ("viewer_shortcut_sheet", &["ShortcutSheet"]),
@@ -118,6 +122,42 @@ fn end_screen_snapshot() {
         ui.add(EndScreen::new(text));
     });
     h.snapshot("viewer_end_screen");
+}
+
+#[test]
+fn trigger_spot_snapshot() {
+    let mut h = harness(320.0, 200.0, |ui, _| {
+        let rect = Rect::from_min_size(ui.min_rect().min + vec2(40.0, 40.0), vec2(160.0, 90.0));
+        let response = ui.add(TriggerSpot::new(rect, "Button".to_owned()));
+        response.request_focus();
+    });
+    h.get_by_label("Button");
+    h.snapshot("viewer_trigger_spot");
+}
+
+#[test]
+fn show_tools_snapshot() {
+    let mut h = harness(420.0, 160.0, |ui, s| {
+        let screen = ui.max_rect();
+        let ctx = ui.ctx().clone();
+        ShowTools::new(screen).show(&ctx, |ui| {
+            let end = s.l10n.text(Key::message("viewer-command-end-show"));
+            ui.add(
+                CommandButton::new(&s.look, Place::Toolbar, Some(Icon::DismissCircle), end)
+                    .dark(true),
+            );
+            for (icon, key) in [
+                (Icon::ChevronLeft, "viewer-command-previous"),
+                (Icon::ChevronRight, "viewer-command-next"),
+            ] {
+                let text = s.l10n.text(Key::message(key));
+                ui.add(
+                    CommandButton::new(&s.look, Place::ToolbarIcon, Some(icon), text).dark(true),
+                );
+            }
+        });
+    });
+    h.snapshot("viewer_show_tools");
 }
 
 #[test]

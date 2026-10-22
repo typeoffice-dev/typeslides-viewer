@@ -90,7 +90,7 @@ use std::time::Instant;
 use egui::{Context, Ui, ViewportCommand};
 use slideglance_canvas::{CanvasState, DeckFonts, Zoom};
 use slideglance_doc::LayoutFailure;
-use slideglance_draw::Rect;
+use slideglance_draw::{NodeKey, Rect};
 use slideglance_font::{AppFontError, AppFonts};
 use slideglance_l10n::{Args, FALLBACK, Language, Localizer, Message, Resources, ScreenText};
 use slideglance_look::Look;
@@ -120,6 +120,7 @@ pub use l10n::{RESOURCES, keys};
 #[cfg(not(target_arch = "wasm32"))]
 pub use opening::{OpenAgain, OpenRefusal, RecentRow};
 pub use pdf::PdfExportError;
+pub use play::MediaBookmark;
 pub use show::clock;
 
 /// What a PPTX opened in the browser may inflate. A wasm32 page addresses at most 4 GiB.
@@ -319,6 +320,8 @@ pub struct Viewer {
     language_choice: settings::DisplayLanguage,
     /// The system's languages, most wanted first.
     system_languages: Vec<String>,
+    /// The shape a press in the show landed on while 「트리거 재생」 runs for it.
+    trigger_press: Option<NodeKey>,
     /// Whether the system asks for reduced motion; `None` until the app tells.
     system_motion: Option<bool>,
     /// What the app gave the about page.
@@ -373,6 +376,7 @@ impl Default for Viewer {
             language_choice: settings::DisplayLanguage::default(),
             system_languages: Vec::new(),
             system_motion: None,
+            trigger_press: None,
             about: None,
             licenses: settings_ui::Licenses::default(),
             version_copied: false,

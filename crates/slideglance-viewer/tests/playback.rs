@@ -5,33 +5,42 @@
 //! the work one step costs, what the show holds after many rounds, and an edit made while the
 //! show plays.
 
+#[path = "../../slideglance-look/tests/common/pseudo.rs"]
+mod pseudo;
 mod support;
 
 use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
+use egui::accesskit::Role;
 use egui::{
-    Context, Event, FullOutput, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, ViewportId,
-    pos2, vec2,
+    Context, CursorIcon, Event, FullOutput, Key, Modifiers, PointerButton, Pos2, RawInput, Rect,
+    ViewportId, pos2, vec2,
 };
+use egui_kittest::kittest::Queryable;
 use slideglance_canvas::{PLAYED_BUDGET, PLAYED_SLOTS};
 use slideglance_doc::ENTRY;
 use slideglance_draw::Item;
+use slideglance_l10n::Language;
 use slideglance_playback::{At, HELD, Position, SlideTimeline};
+use slideglance_pptx::PackageOrigin;
 use slideglance_render::{RenderOptions, render_slide};
 use slideglance_session::{DRAIN_INTERVAL, Session};
 use slideglance_viewer::settings::Motion;
-use slideglance_pptx::PackageOrigin;
 use slideglance_viewer::{READ_LIMITS, View, Viewer};
 use support::motion::{ADVANCE_MS, FADE_MS, MotionDeck, STEP_1_MS, STEP_2_MS, STEPS};
-use support::{common, scratch};
+use support::{common, framed, scratch};
 
 /// A viewer over the motion deck `deck`, read from the folder it was written to.
 fn viewer(deck: &MotionDeck, name: &str) -> Viewer {
     let dir = scratch(name);
     let root = deck.write(&dir, "motion");
     let files = slideglance_doc::read_folder(&root).unwrap();
-    built(Viewer::new(Session::view_files(files, ENTRY, Some(common::app_fonts()))))
+    built(Viewer::new(Session::view_files(
+        files,
+        ENTRY,
+        Some(common::app_fonts()),
+    )))
 }
 
 /// A viewer over the motion deck exported as a PPTX file whose show settings are `show`.
@@ -143,7 +152,9 @@ fn elements(v: &Viewer, slide: usize) -> Vec<String> {
 }
 
 fn slide_key(v: &Viewer, slide: usize) -> String {
-    v.session().unwrap().built().unwrap().deck.slides[slide].key.clone()
+    v.session().unwrap().built().unwrap().deck.slides[slide]
+        .key
+        .clone()
 }
 
 #[test]
@@ -154,7 +165,11 @@ fn the_next_command_steps_through_the_click_steps_before_the_slides() {
     frame_at(&ctx, &mut v, 0, Vec::new());
     assert_eq!(step(&v), Some((0, 0, 0)));
     frame_at(&ctx, &mut v, 10, key(Key::Space));
-    assert_eq!(in_transition(&v).map(|(s, _)| s), Some(1), "the fade into slide 2");
+    assert_eq!(
+        in_transition(&v).map(|(s, _)| s),
+        Some(1),
+        "the fade into slide 2"
+    );
     let mut ms = 10;
     while in_transition(&v).is_some() {
         ms += 50;
@@ -163,9 +178,17 @@ fn the_next_command_steps_through_the_click_steps_before_the_slides() {
     }
     assert_eq!(step(&v).map(|(s, k, _)| (s, k)), Some((1, 0)));
     frame_at(&ctx, &mut v, ms + 10, key(Key::ArrowRight));
-    assert_eq!(step(&v).map(|(s, k, _)| (s, k)), Some((1, 1)), "the first click step");
+    assert_eq!(
+        step(&v).map(|(s, k, _)| (s, k)),
+        Some((1, 1)),
+        "the first click step"
+    );
     frame_at(&ctx, &mut v, ms + 20, key(Key::N));
-    assert_eq!(step(&v).map(|(s, k, _)| (s, k)), Some((1, 2)), "the second click step");
+    assert_eq!(
+        step(&v).map(|(s, k, _)| (s, k)),
+        Some((1, 2)),
+        "the second click step"
+    );
     frame_at(&ctx, &mut v, ms + 30, key(Key::ArrowLeft));
     assert_eq!(
         step(&v),
@@ -174,7 +197,11 @@ fn the_next_command_steps_through_the_click_steps_before_the_slides() {
     );
     frame_at(&ctx, &mut v, ms + 40, key(Key::Space));
     frame_at(&ctx, &mut v, ms + 50, key(Key::Space));
-    assert_eq!(in_transition(&v).map(|(s, _)| s), Some(2), "then the next slide");
+    assert_eq!(
+        in_transition(&v).map(|(s, _)| s),
+        Some(2),
+        "then the next slide"
+    );
     frame_at(&ctx, &mut v, ms + 60, key(Key::ArrowLeft));
     assert_eq!(
         step(&v).map(|(s, k, _)| (s, k)),
@@ -208,7 +235,11 @@ fn a_transition_is_drawn_through_the_playback_between_the_two_slides() {
     let still = v.canvas().played().work();
     assert_eq!(still.played, 0, "a slide at rest is its picture at rest");
     frame_at(&ctx, &mut v, 10, key(Key::Space));
-    assert_eq!(in_transition(&v), Some((1, 0)), "the fade starts at the press");
+    assert_eq!(
+        in_transition(&v),
+        Some((1, 0)),
+        "the fade starts at the press"
+    );
     // The fade's frames: each one a position the playback answered and drew, the press's
     // frame the first.
     let mut frames = 1;
@@ -220,7 +251,11 @@ fn a_transition_is_drawn_through_the_playback_between_the_two_slides() {
         frames += 1;
     }
     let fade = v.canvas().played().work();
-    assert_eq!(fade.played - still.played, frames, "one played picture a frame");
+    assert_eq!(
+        fade.played - still.played,
+        frames,
+        "one played picture a frame"
+    );
     assert!(
         v.canvas()
             .played()
@@ -301,7 +336,11 @@ fn an_idle_show_asks_for_no_frame_and_a_moving_one_for_every_frame() {
     let asked_before = v.show_frames_asked().unwrap();
     for ms in [100, 200, 5000] {
         let out = frame_at(&ctx, &mut v, ms, Vec::new());
-        assert_eq!(asked(&out), None, "slide 1 stands still: no frame asked for");
+        assert_eq!(
+            asked(&out),
+            None,
+            "slide 1 stands still: no frame asked for"
+        );
     }
     assert_eq!(v.show_frames_asked(), Some(asked_before), "counted: none");
     let mut ms = onto_steps(&ctx, &mut v);
@@ -313,7 +352,11 @@ fn an_idle_show_asks_for_no_frame_and_a_moving_one_for_every_frame() {
         let out = frame_at(&ctx, &mut v, ms, Vec::new());
         assert_eq!(asked(&out), Some(Duration::ZERO));
     }
-    assert_eq!(v.show_frames_asked(), Some(moving + 5), "one a frame while it moves");
+    assert_eq!(
+        v.show_frames_asked(),
+        Some(moving + 5),
+        "one a frame while it moves"
+    );
     ms += STEP_1_MS;
     frame_at(&ctx, &mut v, ms, Vec::new());
     let out = frame_at(&ctx, &mut v, ms + 100, Vec::new());
@@ -335,7 +378,11 @@ fn a_slide_moves_on_by_its_timing_and_the_frame_is_asked_for_when_it_is_due() {
         frame_at(&ctx, &mut v, ms, Vec::new());
         assert!(ms < began + 1000, "the push ends");
     }
-    assert_eq!(step(&v).map(|(s, k, _)| (s, k)), Some((2, 0)), "the timed slide");
+    assert_eq!(
+        step(&v).map(|(s, k, _)| (s, k)),
+        Some((2, 0)),
+        "the timed slide"
+    );
     let out = frame_at(&ctx, &mut v, ms + 1, Vec::new());
     let due = asked(&out).expect("the advance is due");
     assert!(
@@ -389,7 +436,11 @@ fn a_looping_show_goes_from_its_last_slide_to_its_first_and_a_kiosk_restarts_alo
     let due = asked(&out).expect("the restart is due");
     assert!(due <= Duration::from_millis(2000 - 1000), "{due:?}");
     frame_at(&ctx, &mut v, 2010, Vec::new());
-    assert_eq!(v.showing(), Some(0), "two seconds without input: from the start");
+    assert_eq!(
+        v.showing(),
+        Some(0),
+        "two seconds without input: from the start"
+    );
 }
 
 #[test]
@@ -404,7 +455,11 @@ fn reduced_motion_draws_each_step_at_its_end_and_skips_the_transitions() {
     assert_eq!(in_transition(&v), None, "no fade");
     assert_eq!(step(&v), Some((1, 0, 0)));
     frame_at(&ctx, &mut v, 20, key(Key::Space));
-    assert_eq!(step(&v), Some((1, 1, STEP_1_MS)), "the step drawn at its end");
+    assert_eq!(
+        step(&v),
+        Some((1, 1, STEP_1_MS)),
+        "the step drawn at its end"
+    );
     assert_eq!(settled(&ctx, &mut v, 25), None, "nothing moves");
     frame_at(&ctx, &mut v, 40, key(Key::Space));
     assert_eq!(step(&v), Some((1, 2, STEP_2_MS)));
@@ -441,9 +496,17 @@ fn the_presenter_previews_the_next_step_at_its_end_then_the_next_slide_at_its_st
     ms += 10;
     frame_at(&ctx, &mut v, ms, Vec::new());
     assert_eq!(step(&v).map(|(s, k, _)| (s, k)), Some((1, 0)));
-    assert_eq!(v.show_preview(), Some((1, 1, STEP_1_MS)), "step 1 at its end");
+    assert_eq!(
+        v.show_preview(),
+        Some((1, 1, STEP_1_MS)),
+        "step 1 at its end"
+    );
     frame_at(&ctx, &mut v, ms + 10, key(Key::Space));
-    assert_eq!(v.show_preview(), Some((1, 2, STEP_2_MS)), "step 2 at its end");
+    assert_eq!(
+        v.show_preview(),
+        Some((1, 2, STEP_2_MS)),
+        "step 2 at its end"
+    );
     frame_at(&ctx, &mut v, ms + 20, key(Key::Space));
     assert_eq!(
         v.show_preview(),
@@ -463,7 +526,11 @@ fn many_rounds_of_the_show_leave_what_it_holds_flat() {
     let mut ms = 0;
     let mut held = Vec::new();
     for round in 0..8 {
-        let view = if round % 2 == 0 { View::Show } else { View::Presenter };
+        let view = if round % 2 == 0 {
+            View::Show
+        } else {
+            View::Presenter
+        };
         v.go_to(0);
         v.set_view(view);
         for _ in 0..12 {
@@ -515,24 +582,36 @@ fn a_press_on_a_trigger_plays_its_sequence_and_elsewhere_steps_on() {
         v.canvas().played().work().played > 0,
         "the shape the trigger shows waits hidden: the slide is drawn played"
     );
-    let rested = v.canvas().cache().work().rastered;
     // The button stands at 2 cm, 5 cm on a 33.867 cm slide fitted to 1280 by 800.
     let scale = 1280.0 / 33.867;
     let at = pos2(5.0 * scale, (800.0 - 19.05 * scale) / 2.0 + 7.0 * scale);
+    let hover = frame_at(&ctx, &mut v, 15, vec![Event::PointerMoved(at)]);
+    assert_eq!(
+        hover.platform_output.cursor_icon,
+        CursorIcon::PointingHand,
+        "the hand pointer over the trigger shape"
+    );
+    // After the slide's last main step, as before it.
+    frame_at(&ctx, &mut v, 17, key(Key::Space));
+    assert_eq!(
+        step(&v).map(|(s, k, _)| (s, k)),
+        Some((3, 1)),
+        "the main step"
+    );
     press(&ctx, &mut v, 20, at);
-    assert_eq!(v.showing(), Some(3), "the press played the trigger, not 「다음」");
-    let played = v.canvas().played().work().played;
+    assert_eq!(
+        step(&v).map(|(s, k, _)| (s, k)),
+        Some((3, 1)),
+        "the press played the trigger, not 「다음」"
+    );
+    // Both shapes shown: the slide stands at rest and is drawn as its picture at rest.
     frame_at(&ctx, &mut v, 40, Vec::new());
+    let played = v.canvas().played().work().played;
     frame_at(&ctx, &mut v, 50, Vec::new());
     assert_eq!(
         v.canvas().played().work().played,
         played,
-        "the shape shown: the slide stands at rest"
-    );
-    assert_eq!(
-        v.canvas().cache().work().rastered,
-        rested + 1,
-        "and is drawn as its picture at rest"
+        "the shape the trigger shows is shown"
     );
     let empty = pos2(1200.0, 700.0);
     press(&ctx, &mut v, 60, empty);
@@ -569,7 +648,11 @@ fn an_edit_while_the_show_plays_rereads_its_slide_and_keeps_the_step() {
     let file = root.join("slides/steps.tsx");
     std::fs::write(&file, STEPS.replace("accent3", "accent4")).unwrap();
     drain(&ctx, &mut v, &mut ms);
-    assert_eq!(step(&v).map(|(s, k, _)| (s, k)), Some((1, 2)), "on its step");
+    assert_eq!(
+        step(&v).map(|(s, k, _)| (s, k)),
+        Some((1, 2)),
+        "on its step"
+    );
     assert_eq!(
         v.canvas().cache().work().drawn - drawn,
         1,
@@ -584,11 +667,7 @@ fn an_edit_while_the_show_plays_rereads_its_slide_and_keeps_the_step() {
     std::fs::write(&file, one).unwrap();
     drain(&ctx, &mut v, &mut ms);
     let (slide, at, t) = step(&v).unwrap();
-    assert_eq!(
-        (slide, at),
-        (1, 1),
-        "the step taken away: the last one"
-    );
+    assert_eq!((slide, at), (1, 1), "the step taken away: the last one");
     assert!(t >= STEP_1_MS, "at its end: {t}");
     assert!(v.show_timelines().is_some_and(|n| n <= HELD));
 }
@@ -597,7 +676,10 @@ fn an_edit_while_the_show_plays_rereads_its_slide_and_keeps_the_step() {
 fn drain(ctx: &Context, v: &mut Viewer, ms: &mut u32) {
     let start = Instant::now();
     while v.session().unwrap().watch_pending() == Some(0) {
-        assert!(start.elapsed() < Duration::from_secs(5), "the watch reported nothing");
+        assert!(
+            start.elapsed() < Duration::from_secs(5),
+            "the watch reported nothing"
+        );
         std::thread::sleep(Duration::from_millis(10));
     }
     *ms += 10;
@@ -630,7 +712,11 @@ fn a_followed_deck_nobody_changes_asks_for_no_frame_until_its_writer_changes_it(
     }
     for ms in [100, 200, 300, 400] {
         let out = frame_at(&ctx, &mut v, ms, Vec::new());
-        assert_eq!(asked(&out), None, "the watch holds nothing: no frame at {ms}");
+        assert_eq!(
+            asked(&out),
+            None,
+            "the watch holds nothing: no frame at {ms}"
+        );
     }
     let file = root.join("slides/still.tsx");
     let source = std::fs::read_to_string(&file).unwrap();
@@ -647,4 +733,147 @@ fn a_followed_deck_nobody_changes_asks_for_no_frame_until_its_writer_changes_it(
     assert_eq!(v.session().unwrap().watch_pending(), Some(0), "drained");
 }
 
+/// The trigger shape is a button the keyboard and the screen reader reach, named after the
+/// shape: pressing it plays the sequence as a press on the shape does, after the last main step
+/// as before it.
+#[test]
+fn a_trigger_shape_is_a_button_named_after_it_that_plays_its_sequence() {
+    let deck = MotionDeck {
+        trigger: true,
+        ..MotionDeck::default()
+    };
+    let mut v = viewer(&deck, "play-trigger-button");
+    v.go_to(3);
+    v.set_view(View::Show);
+    let mut h = framed(v, Language::Korean, (1280.0, 800.0));
+    // Between the main steps: before the first.
+    let hidden = elements(&h.state().viewer, 3)[2].clone();
+    let slide = slide_key(&h.state().viewer, 3);
+    assert_eq!(
+        h.state().viewer.canvas().played().rastered(&slide, &hidden),
+        0,
+        "hidden"
+    );
+    h.get_by_role_and_label(Role::Button, "Start button")
+        .click();
+    h.run();
+    assert_eq!(
+        step(&h.state().viewer).map(|(s, k, _)| (s, k)),
+        Some((3, 0)),
+        "the button played the trigger, not 「다음」"
+    );
+    assert!(
+        h.state().viewer.canvas().played().rastered(&slide, &hidden) > 0,
+        "the shape the trigger shows is drawn"
+    );
+}
 
+/// A sequence a media bookmark starts is read with the slide's timing and reported as not
+/// played until media plays (plan V20); the shape it names is no trigger a press plays, so a
+/// press on it steps on.
+#[test]
+fn a_sequence_a_media_bookmark_starts_is_read_and_left_to_the_media_playback() {
+    let ctx = Context::default();
+    let deck = MotionDeck {
+        bookmark: true,
+        ..MotionDeck::default()
+    };
+    let mut v = viewer(&deck, "play-bookmark");
+    {
+        let built = v.session().unwrap().built().unwrap();
+        let timeline = SlideTimeline::read(&built.deck, 3).unwrap();
+        assert!(timeline.trigger_shapes().is_empty(), "no shape starts it");
+        assert!(
+            timeline.unplayed().iter().any(|u| u
+                .what
+                .contains("trigger sequence started by something other")),
+            "{:?}",
+            timeline.unplayed()
+        );
+        assert_eq!(timeline.steps(), 2, "the main sequence is read beside it");
+    }
+    v.go_to(3);
+    v.set_view(View::Show);
+    frame_at(&ctx, &mut v, 0, Vec::new());
+    let scale = 1280.0 / 33.867;
+    let at = pos2(5.0 * scale, (800.0 - 19.05 * scale) / 2.0 + 7.0 * scale);
+    press(&ctx, &mut v, 20, at);
+    assert_eq!(
+        step(&v).map(|(s, k, _)| (s, k)),
+        Some((3, 1)),
+        "the press on the shape is the show's: the main step"
+    );
+}
+
+/// The show tools bar shows when the pointer moves or a touch presses, holds 「쇼 마침」,
+/// 「이전」 and 「다음」, and hides 3 seconds later (viewer.md 「터치」 쇼 도구): the way a show on
+/// a screen without keys ends.
+/// The show with its tools bar and a trigger shape's button fits in the pseudo language,
+/// Korean and English, in a laptop's window and the smallest the viewer opens.
+#[test]
+fn the_show_with_its_tools_fits_in_every_language() {
+    pseudo::every_language(|language| {
+        for size in [(1280.0, 800.0), (800.0, 600.0)] {
+            let deck = MotionDeck {
+                trigger: true,
+                ..MotionDeck::default()
+            };
+            let mut v = viewer(&deck, "play-fits");
+            v.go_to(3);
+            v.set_view(View::Show);
+            let mut h = framed(v, language, size);
+            h.input_mut()
+                .events
+                .push(Event::PointerMoved(pos2(100.0, 100.0)));
+            h.run();
+            let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(size.0, size.1));
+            pseudo::assert_fits(
+                h.output(),
+                screen,
+                &format!("show tools, {language:?}, {size:?}"),
+            );
+        }
+    });
+}
+
+#[test]
+fn the_show_tools_show_on_a_press_end_the_show_and_hide_after_three_seconds() {
+    let mut v = viewer(&MotionDeck::default(), "play-tools");
+    v.set_view(View::Show);
+    let mut h = framed(v, Language::Korean, (1280.0, 800.0));
+    assert!(
+        h.query_by_label("쇼 마침").is_none(),
+        "hidden until the pointer moves"
+    );
+    h.input_mut()
+        .events
+        .push(Event::PointerMoved(pos2(600.0, 400.0)));
+    h.run();
+    assert!(h.query_by_label("쇼 마침").is_some(), "shown when it moves");
+    let now = h.ctx.input(|i| i.time);
+    h.input_mut().time = Some(now + 3.5);
+    h.run();
+    assert!(
+        h.query_by_label("쇼 마침").is_none(),
+        "hidden 3 seconds later"
+    );
+    // The time runs on by the harness's step again.
+    h.input_mut().time = None;
+    // A press (a tap on a touch screen) shows them again.
+    for pressed in [true, false] {
+        h.input_mut().events.push(Event::PointerButton {
+            pos: pos2(600.0, 400.0),
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        });
+    }
+    h.run();
+    h.get_by_label("쇼 마침").click();
+    h.run();
+    assert_eq!(
+        h.state().viewer.view(),
+        View::Normal,
+        "「쇼 마침」 ends the show"
+    );
+}

@@ -8,6 +8,7 @@
 
 use egui::{Context, Event, Key, Modifiers, Popup, Ui, ViewportCommand};
 use slideglance_canvas::Zoom;
+use slideglance_draw::NodeKey;
 use slideglance_l10n::Key as TextKey;
 
 use crate::commands::{Command, Input, Need, Notation, commands, shortcut_text};
@@ -47,6 +48,7 @@ impl Viewer {
             Need::Opener => self.open_answered,
             Need::Recent => self.has_recent(),
             Need::About => self.about.is_some(),
+            Need::Trigger => self.trigger_press.is_some(),
             Need::Absent => false,
         };
         // One PDF export runs at a time.
@@ -169,6 +171,7 @@ impl Viewer {
             Command::FromCurrent => self.set_view(View::Show),
             Command::Presenter => self.set_view(View::Presenter),
             Command::Next => self.advance(true),
+            Command::PlayTrigger => return self.play_trigger(),
             Command::Previous => self.advance(false),
             Command::EndShow => self.end_show(),
             Command::Open => {
@@ -222,11 +225,10 @@ impl Viewer {
             .find(|c| self.enabled(*c))
     }
 
-    /// The enabled command a press of the primary pointer button on the slide gives, the
-    /// first in table order.
-    fn for_click(&self) -> Option<Command> {
+    /// The enabled command a press `input` gives, the first in table order.
+    fn for_input(&self, input: Input) -> Option<Command> {
         commands()
-            .filter(|s| s.inputs.contains(&Input::Click))
+            .filter(|s| s.inputs.contains(&input))
             .map(|s| s.command)
             .find(|c| self.enabled(*c))
     }
@@ -234,8 +236,20 @@ impl Viewer {
     /// A press on the slide a show draws: runs the command the table gives the press
     /// ([`Input::Click`]), 「다음」 in the shows, and says whether one ran.
     pub(crate) fn slide_pressed(&mut self, ctx: &Context) -> bool {
-        self.for_click()
+        self.for_input(Input::Click)
             .is_some_and(|command| self.run(ctx, command))
+    }
+
+    /// A press on the shape `key` of the slide a show draws, which starts one of its trigger
+    /// sequences: runs the command the table gives the press ([`Input::ShapeClick`]),
+    /// 「트리거 재생」, and says whether it played.
+    pub(crate) fn shape_pressed(&mut self, ctx: &Context, key: &NodeKey) -> bool {
+        self.trigger_press = Some(key.clone());
+        let played = self
+            .for_input(Input::ShapeClick)
+            .is_some_and(|command| self.run(ctx, command));
+        self.trigger_press = None;
+        played
     }
 
     /// The keyboard of this frame, read against the command table before anything else

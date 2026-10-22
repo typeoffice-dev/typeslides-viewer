@@ -32,6 +32,9 @@ pub const ADVANCE_MS: u32 = 1000;
 pub struct MotionDeck {
     /// Whether slide 4 holds the trigger sequence.
     pub trigger: bool,
+    /// Whether slide 4's trigger sequence starts at a media bookmark (`evt="onMediaBookmark"`)
+    /// instead of a press on `button`.
+    pub bookmark: bool,
 }
 
 impl MotionDeck {
@@ -47,7 +50,16 @@ impl MotionDeck {
         std::fs::write(root.join("slides/still.tsx"), STILL).unwrap();
         std::fs::write(root.join("slides/steps.tsx"), STEPS).unwrap();
         std::fs::write(root.join("slides/timed.tsx"), TIMED).unwrap();
-        let last = if self.trigger { LAST_TRIGGER } else { LAST };
+        let last = match (self.trigger, self.bookmark) {
+            (_, true) => LAST_TRIGGER.replace(
+                r#"stCondLst: { cond: [{ evt: "onClick", delay: "0", tgtEl: { spTgt: { spid: "button" } } }] },
+          endSync"#,
+                r#"stCondLst: { cond: [{ evt: "onMediaBookmark", delay: "0", tgtEl: { spTgt: { spid: "button" } } }] },
+          endSync"#,
+            ),
+            (true, false) => LAST_TRIGGER.to_owned(),
+            (false, false) => LAST.to_owned(),
+        };
         std::fs::write(root.join("slides/last.tsx"), last).unwrap();
         std::fs::canonicalize(&root).unwrap()
     }
@@ -132,7 +144,11 @@ const EMPTY_PROPS: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="ye
 /// states, else after the elements the schema puts before them.
 fn with_show(xml: &str, show: &str) -> String {
     if let (Some(start), Some(end)) = (xml.find("<p:showPr"), xml.find("</p:showPr>")) {
-        return format!("{}{show}{}", &xml[..start], &xml[end + "</p:showPr>".len()..]);
+        return format!(
+            "{}{show}{}",
+            &xml[..start],
+            &xml[end + "</p:showPr>".len()..]
+        );
     }
     if let Some(start) = xml.find("<p:showPr")
         && let Some(close) = xml[start..].find("/>")
@@ -207,7 +223,8 @@ export default function Last() {
 }
 "#;
 
-/// Slide 4 with a trigger sequence: a press on `button` shows `hidden` (an appear).
+/// Slide 4 with a trigger sequence, a press on `button` showing `hidden` (an appear), beside
+/// its main sequence's one click step, which shows `extra`.
 const LAST_TRIGGER: &str = r#"import { Shape, Slide, Title } from "@slideglance/components";
 
 const appear = {
@@ -230,6 +247,24 @@ export default function Last() {
       tnLst: { par: [{ cTn: { id: 1, dur: "indefinite", restart: "never", nodeType: "tmRoot", childTnLst: { seq: [{
         concurrent: true, nextAc: "seek",
         cTn: {
+          id: 7, dur: "indefinite", nodeType: "mainSeq",
+          childTnLst: { par: [{ cTn: {
+            id: 8, fill: "hold", stCondLst: { cond: [{ delay: "indefinite" }] },
+            childTnLst: { par: [{ cTn: {
+              id: 9, fill: "hold", stCondLst: { cond: [{ delay: "0" }] },
+              childTnLst: { par: [{ cTn: {
+                id: 10, presetClass: "entr", presetId: 1, presetSubtype: 0, fill: "hold", grpId: 0, nodeType: "clickEffect",
+                stCondLst: { cond: [{ delay: "0" }] },
+                childTnLst: { set: [{ cBhvr: { cTn: { id: 11, dur: "1", fill: "hold", stCondLst: { cond: [{ delay: "0" }] } }, tgtEl: { spTgt: { spid: "extra" } }, attrNameLst: { attrName: ["style.visibility"] } }, to: { strVal: { val: "visible" } } }] },
+              } }] },
+            } }] },
+          } }] },
+        },
+        prevCondLst: { cond: [{ evt: "onPrev", delay: "0", tgtEl: { sldTgt: true } }] },
+        nextCondLst: { cond: [{ evt: "onNext", delay: "0", tgtEl: { sldTgt: true } }] },
+      }, {
+        concurrent: true, nextAc: "seek",
+        cTn: {
           id: 2, restart: "whenNotActive", fill: "hold", evtFilter: "cancelBubble", nodeType: "interactiveSeq",
           stCondLst: { cond: [{ evt: "onClick", delay: "0", tgtEl: { spTgt: { spid: "button" } } }] },
           endSync: { evt: "end", delay: "0", rtn: { val: "all" } },
@@ -237,11 +272,12 @@ export default function Last() {
         },
         nextCondLst: { cond: [{ evt: "onClick", delay: "0", tgtEl: { spTgt: { spid: "button" } } }] },
       }] } } }] },
-      bldLst: { bldP: [{ spid: "hidden", grpId: 0, animBg: true }] },
+      bldLst: { bldP: [{ spid: "hidden", grpId: 0, animBg: true }, { spid: "extra", grpId: 0, animBg: true }] },
     }}>
       <Title>Last</Title>
-      <Shape key="button" frame={{ x: "2cm", y: "5cm", width: "6cm", height: "4cm" }} geometry="rect" fill={{ scheme: "accent5" }} />
+      <Shape key="button" name="Start button" frame={{ x: "2cm", y: "5cm", width: "6cm", height: "4cm" }} geometry="rect" fill={{ scheme: "accent5" }} />
       <Shape key="hidden" frame={{ x: "12cm", y: "5cm", width: "6cm", height: "4cm" }} geometry="rect" fill={{ scheme: "accent2" }} />
+      <Shape key="extra" frame={{ x: "22cm", y: "5cm", width: "6cm", height: "4cm" }} geometry="rect" fill={{ scheme: "accent6" }} />
     </Slide>
   );
 }

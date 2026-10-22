@@ -107,6 +107,17 @@ function grab(number, file) {
   execFileSync("/usr/sbin/screencapture", ["-x", "-o", `-l${number}`, file]);
 }
 
+/// The mean colour of the part `rect` (fractions of the slide [x, y, w, h]) of the slide
+/// `slide` (points) in a capture.
+function region(image, scale, slide, rect) {
+  const [x, y, w, h] = rect;
+  const part = [slide[0] + x * slide[2], slide[1] + y * slide[3], w * slide[2], h * slide[3]];
+  const means = cells(image, scale, part, Math.min(part[2], part[3]));
+  return [means[0], means[1], means[2]];
+}
+
+const far = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
+
 export const playbackScenarios = [
   {
     id: "desktop/show-playback",
@@ -242,6 +253,60 @@ export const playbackScenarios = [
         };
         powerpoint(fadeShots, "s1-k2-t", "fade");
         powerpoint(pushShots, "s2-tr-t", "push");
+        await app.key(KEY_CODES.Escape, [], "Esc");
+      });
+    },
+  },
+  {
+    // A shape trigger (plan V19): the playback VRT's slide-show deck (make_deck.py --show), whose
+    // first slide has one main click step (box 2 fades in) and a trigger sequence on the shape
+    // 「trigger」 (box 4 turns by a quarter). The trigger is pressed through its button in the
+    // accessibility tree after the main step: box 4 turns and the show stays on slide 1.
+    id: "desktop/show-trigger",
+    async run(ctx) {
+      const builder = join(dirname(ctx.decks.quarterly), "..", "..");
+      const dir = ctx.folder("trigger");
+      const deck = join(dir, "show.pptx");
+      execFileSync("python3", ["-I", join(builder, "testing", "vrt", "playback", "make_deck.py"), deck, "--show"]);
+      const evidence = join(ctx.evidence, "playback");
+      mkdirSync(evidence, { recursive: true });
+      await using(await start(ctx, { args: [deck] }), async (app) => {
+        await settle(1500);
+        await app.key(KEY_CODES.Enter, ["cmd", "shift"], "「처음부터」");
+        await app.until("the show on the whole screen", async () => {
+          const w = await app.window();
+          return w.ok && w.frame[2] > 1600 ? w : null;
+        });
+        await settle(1500);
+        const w = await app.window();
+        const number = w.windows?.find((x) => x.onscreen)?.number ?? w.windows?.[0]?.number;
+        const size = [w.frame[2], w.frame[3]];
+        const shot = (name) => {
+          const file = join(evidence, `trigger-${name}.png`);
+          grab(number, file);
+          execFileSync("/usr/bin/sips", ["--matchTo", SRGB, file], { stdio: "ignore" });
+          const image = readPng(file);
+          return { image, scale: image.width / size[0] };
+        };
+        const slide = fitted(size, [16, 9]);
+        const turned = [0.6, 0.35, 0.3, 0.3];
+        const background = [0.02, 0.02, 0.05, 0.05];
+        const before = shot("before");
+        // The main click step first: the trigger plays after the slide's last main step too.
+        await app.key(KEY_CODES.Space, [], "「다음」");
+        await settle(1500);
+        const stepped = shot("stepped");
+        check(far(region(before.image, before.scale, slide, turned), region(stepped.image, stepped.scale, slide, turned)) < 8, "the main step moved box 4");
+        await app.waitFor({ role: "AXButton", name: "trigger" }, "the trigger shape's button");
+        await app.press({ role: "AXButton", name: "trigger" }, 0, "the trigger shape's button");
+        await settle(1500);
+        const after = shot("after");
+        const moved = far(region(stepped.image, stepped.scale, slide, turned), region(after.image, after.scale, slide, turned));
+        ctx.rec.notes.push(`box 4's region moved ${moved.toFixed(1)} levels after the trigger`);
+        check(moved > 20, "the trigger did not turn box 4");
+        const bg = region(after.image, after.scale, slide, background);
+        ctx.rec.notes.push(`background after the trigger: ${bg.map((v) => v.toFixed(0))}`);
+        check(far(bg, [0x30, 0x80, 0xd0]) < 16, "the trigger moved the show off slide 1");
         await app.key(KEY_CODES.Escape, [], "Esc");
       });
     },

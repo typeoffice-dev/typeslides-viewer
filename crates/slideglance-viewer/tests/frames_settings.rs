@@ -419,7 +419,8 @@ fn the_settings_page_changes_the_values_the_viewer_reads() {
     // 「접근성」: how a show plays its motion.
     h.get_by_label("접근성").click();
     h.run();
-    h.get_by_label("애니메이션과 화면 전환: 시스템 설정을 따름").click();
+    h.get_by_label("애니메이션과 화면 전환: 시스템 설정을 따름")
+        .click();
     h.run();
     h.get_by_label("줄이기").click();
     h.run();

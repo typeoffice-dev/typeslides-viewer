@@ -605,6 +605,19 @@ pub mod show {
     /// White at 16 % (premultiplied): a tool under the pointer on the dark surfaces (viewer.md 「치수」 슬라이드
     /// 쇼 · 쇼 도구 막대).
     pub const TOOL_HOVER: Color32 = Color32::from_rgba_premultiplied(41, 41, 41, 41);
+    /// The show tools bar (viewer.md 「치수」 슬라이드 쇼 · 쇼 도구 막대): 26 points from the
+    /// screen's left and 30 from its bottom, 8 points inside, buttons 44 by 44 points 4 apart,
+    /// corners 14, `#191919` at 78 % with a border of white at 12 % (premultiplied). It shows for
+    /// 3 seconds after the pointer moves or a touch presses (viewer.md 「터치」 쇼 도구).
+    pub const TOOLS_LEFT: f32 = 26.0;
+    pub const TOOLS_BOTTOM: f32 = 30.0;
+    pub const TOOLS_PADDING: f32 = 8.0;
+    pub const TOOLS_BUTTON: f32 = 44.0;
+    pub const TOOLS_GAP: f32 = 4.0;
+    pub const TOOLS_RADIUS: u8 = 14;
+    pub const TOOLS_FILL: Color32 = Color32::from_rgba_premultiplied(20, 20, 20, 199);
+    pub const TOOLS_BORDER: Color32 = Color32::from_rgba_premultiplied(31, 31, 31, 31);
+    pub const TOOLS_SHOWN: f64 = 3.0;
     /// The presenter view's 「다음 슬라이드」: 24 points (viewer.md 「치수」 발표자 보기).
     pub const HEADING_TEXT: f32 = 24.0;
     /// The presenter view's notes: 22 points in `#A8A8A8` (viewer.md 「치수」 발표자 보기 · 발표자

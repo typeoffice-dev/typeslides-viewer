@@ -198,7 +198,8 @@ pub enum Section {
 
 impl Section {
     /// The sections above the menu's separator.
-    pub const SETTINGS: [Section; 3] = [Section::General, Section::PdfExport, Section::Accessibility];
+    pub const SETTINGS: [Section; 3] =
+        [Section::General, Section::PdfExport, Section::Accessibility];
 }
 
 impl Viewer {
