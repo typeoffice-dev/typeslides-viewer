@@ -115,6 +115,9 @@ mod web {
 
     impl App for Page {
         fn logic(&mut self, ctx: &Context, _frame: &mut Frame) {
+            if let Some(reduce) = reduced_motion() {
+                self.viewer.set_system_motion(reduce);
+            }
             let mut inbox = self.inbox.borrow_mut();
             if let Some(failure) = inbox.failure.take() {
                 self.viewer.fail(failure);
@@ -342,6 +345,16 @@ mod web {
     }
 
     /// The browser's languages, most wanted first (`navigator.languages`).
+    /// Whether the browser asks for reduced motion (`prefers-reduced-motion: reduce`), which
+    /// the viewer's 「애니메이션과 화면 전환」 follows while it is set to follow the system;
+    /// `None` when the page cannot ask.
+    fn reduced_motion() -> Option<bool> {
+        let query = web_sys::window()?
+            .match_media("(prefers-reduced-motion: reduce)")
+            .ok()??;
+        Some(query.matches())
+    }
+
     fn browser_languages() -> Vec<String> {
         let Some(window) = web_sys::window() else {
             return Vec::new();

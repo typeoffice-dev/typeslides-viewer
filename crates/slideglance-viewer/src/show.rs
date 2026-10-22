@@ -1,20 +1,27 @@
 //! A show: the slide show on the whole screen, the reading view in the window and the
-//! presenter view, all stepping through the slides the deck does not hide, as PowerPoint's
-//! do, to a black end screen after the last.
+//! presenter view, all playing the slides the deck's show plays, as PowerPoint's do, to a
+//! black end screen after the last.
 //!
-//! A step goes slide by slide: a slide's animations are not played, and its transition is
-//! not drawn. The presenter view's clock counts from the show's first frame by egui's input
+//! 「다음」 and 「이전」 step through a slide's click steps before they go to another slide; the
+//! steps' animations, the transitions between slides, the deck's timings, its loop and kiosk
+//! settings and its trigger sequences play by egui's input time through the one playback
+//! ([`crate::play`]), and the canvas draws each position it answers. A frame is asked for only
+//! while something moves or when the next change is due, so a show standing still draws
+//! nothing. The presenter view's clock counts from the show's first frame by the same input
 //! time, so no clock is read on the drawing path. The keys and the press that step a show are
 //! the command table's ([`crate::commands`]).
 
+use std::collections::BTreeSet;
 use std::time::Duration;
 
-use egui::{Response, Sense, Ui, vec2};
-use slideglance_canvas::{Canvas, CanvasError, Zoom};
+use egui::{Context, Pos2, Response, Sense, Ui, vec2};
+use slideglance_canvas::{Canvas, CanvasError, Playing, Zoom};
+use slideglance_draw::NodeKey;
 use slideglance_l10n::{Args, Message};
 use slideglance_look::widgets::{
     Edge, Label, Surface, Tone, WindowLayout, rule, scrolled, toolbar_separator,
 };
+use slideglance_playback::{Input, Position};
 use slideglance_render::notes_text;
 
 use crate::commands::{Command, PRESENTER_TOP};
@@ -23,17 +30,18 @@ use crate::keys::{
     VIEWER_PRESENTER_NEXT_HEADING, VIEWER_SHOW_AT_END, VIEWER_SHOW_ENDED, VIEWER_SHOW_NOTES,
     VIEWER_SLIDE_FAILED, VIEWER_SLIDE_POSITION,
 };
-use crate::{View, Viewer, reason, shown_in_show};
+use crate::play::{Drawn, Playback};
+use crate::{View, Viewer, reason};
 
 /// The share of the presenter view's width its right column takes: the next slide and the
 /// notes.
 const PRESENTER_COLUMN: f32 = 0.34;
 
 /// A show in progress.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub(crate) struct Show {
-    /// The slide shown; `None` past the last, on the end screen.
-    at: Option<usize>,
+    /// Where the show stands and what moves it.
+    playback: Playback,
     /// The view to go back to when the show ends.
     from: View,
     /// egui's input time at the show's first frame, in seconds.
@@ -54,7 +62,7 @@ pub fn clock(seconds: f64) -> String {
 
 impl Viewer {
     /// Shows the deck in `view`. A show starts on the slide shown, or on the first slide after
-    /// it the deck does not hide, and goes back to the view it started from when it ends.
+    /// it the show plays, and goes back to the view it started from when it ends.
     pub fn set_view(&mut self, view: View) {
         if view == self.view {
             return;
@@ -63,20 +71,20 @@ impl Viewer {
             self.end_show();
         }
         if view.is_show() {
-            let at = self.deck().and_then(|deck| {
-                let n = deck.slides.len();
-                (self.slide..n)
-                    .chain(0..self.slide.min(n))
-                    .find(|i| shown_in_show(deck, *i))
-            });
-            self.show = Some(Show {
-                at,
-                from: self.view,
-                started: None,
-                elapsed: 0.0,
-            });
-            if let Some(i) = at {
-                self.slide = i;
+            let reduced = self.reduced_motion();
+            let playback = self
+                .deck()
+                .map(|deck| Playback::new(deck, self.slide, reduced));
+            if let Some(playback) = playback {
+                if let Some(i) = playback.slide() {
+                    self.slide = i;
+                }
+                self.show = Some(Show {
+                    playback,
+                    from: self.view,
+                    started: None,
+                    elapsed: 0.0,
+                });
             }
         }
         self.view = view;
@@ -91,10 +99,38 @@ impl Viewer {
         }
     }
 
-    /// The slide the show stands on, `None` on its end screen; `None` with no show.
+    /// The slide the show stands on, or comes into, `None` on its end screen; `None` with no
+    /// show.
     #[must_use]
     pub fn showing(&self) -> Option<usize> {
-        self.show.as_ref()?.at
+        self.show.as_ref()?.playback.slide()
+    }
+
+    /// Where the show stands in the deck's show plan.
+    #[must_use]
+    pub fn show_position(&self) -> Option<&Position> {
+        Some(self.show.as_ref()?.playback.position())
+    }
+
+    /// How many frames the show asked for because something moved or was due.
+    #[must_use]
+    pub fn show_frames_asked(&self) -> Option<u64> {
+        Some(self.show.as_ref()?.playback.asked())
+    }
+
+    /// What the presenter view shows as coming next: the slide, the step and the time into it;
+    /// `None` after the last slide, or with no show.
+    pub fn show_preview(&mut self) -> Option<(usize, usize, u32)> {
+        match self.drawn_now(true)? {
+            Drawn::Step { index, at, .. } => Some((index, at.step, at.t)),
+            Drawn::Transition { .. } | Drawn::End => None,
+        }
+    }
+
+    /// How many slides' timelines the show holds.
+    #[must_use]
+    pub fn show_timelines(&self) -> Option<usize> {
+        Some(self.show.as_ref()?.playback.held())
     }
 
     /// How long the show has run, in seconds, as of its last frame.
@@ -111,58 +147,101 @@ impl Viewer {
         notes_text(&notes.notes)
     }
 
-    /// The next step of the show, or the step back. Forward from the last slide the show
-    /// shows its end; forward from its end it ends. Back from its end it shows the last slide
-    /// again; back from its first slide it stays there.
+    /// The next step of the show, or the step back: a slide's click steps first, then the
+    /// slides. Forward from the last step of the last slide the show shows its end; forward
+    /// from its end it ends. Back from its end it shows the last slide at its last step; back
+    /// from its first slide's first step it stays there.
     pub fn advance(&mut self, forward: bool) {
-        let Some(deck) = self.deck() else {
+        let ended = matches!(self.show_position(), Some(Position::End));
+        if forward && ended {
+            self.end_show();
             return;
-        };
-        let n = deck.slides.len();
-        let Some(show) = &self.show else {
-            return;
-        };
-        let at = match (show.at, forward) {
-            (Some(i), true) => (i + 1..n).find(|j| shown_in_show(deck, *j)),
-            (Some(i), false) => (0..i).rev().find(|j| shown_in_show(deck, *j)).or(Some(i)),
-            (None, true) => {
-                self.end_show();
-                return;
-            }
-            (None, false) => (0..n).rev().find(|j| shown_in_show(deck, *j)),
-        };
-        self.step_to(at);
+        }
+        let input = if forward { Input::Click } else { Input::Back };
+        self.show_input(input);
     }
 
     /// Shows the first slide of the show, or the last.
     pub(crate) fn step_to_end(&mut self, last: bool) {
-        let Some(deck) = self.deck() else {
+        let Some(show) = &self.show else {
             return;
         };
-        let n = deck.slides.len();
-        let at = match last {
-            false => (0..n).find(|j| shown_in_show(deck, *j)),
-            true => (0..n).rev().find(|j| shown_in_show(deck, *j)),
-        };
-        self.step_to(at);
+        let order = show.playback.plan().order();
+        let at = if last { order.last() } else { order.first() };
+        if let Some(&i) = at {
+            self.show_input(Input::Go(i));
+        }
     }
 
-    fn step_to(&mut self, at: Option<usize>) {
-        if let Some(show) = &mut self.show {
-            show.at = at;
-        }
-        if let Some(i) = at {
+    /// Moves the show by `input` and shows the slide it stands on.
+    fn show_input(&mut self, input: Input) {
+        let (Some(session), Some(show)) = (&self.session, &mut self.show) else {
+            return;
+        };
+        let Some(built) = session.built() else {
+            return;
+        };
+        show.playback.input(&built.deck, input, None);
+        if let Some(i) = show.playback.slide() {
             self.slide = i;
         }
     }
 
-    /// After a build: a show on a slide the deck no longer has goes to its end screen.
-    pub(crate) fn keep_show_within(&mut self) {
-        let n = self.slide_count();
-        if let Some(show) = &mut self.show
-            && show.at.is_some_and(|i| i >= n)
-        {
-            show.at = None;
+    /// After a build that redrew the slides `changed`, or every slide: the show reads their
+    /// timing again and stays on the step it stands on, on its end screen when the slide is
+    /// gone.
+    pub(crate) fn show_edited(&mut self, all: bool, changed: &BTreeSet<String>) {
+        let (Some(session), Some(show)) = (&self.session, &mut self.show) else {
+            return;
+        };
+        let Some(built) = session.built() else {
+            return;
+        };
+        show.playback.edited(&built.deck, all, changed);
+        if let Some(i) = show.playback.slide() {
+            self.slide = i;
+        }
+    }
+
+    /// Moves a show to this frame's input time, before the frame's keys move it.
+    pub(crate) fn show_tick(&mut self, ctx: &Context) {
+        let (Some(session), Some(show)) = (&self.session, &mut self.show) else {
+            return;
+        };
+        let Some(built) = session.built() else {
+            return;
+        };
+        let now = ctx.input(|i| i.time);
+        show.playback.tick(&built.deck, now);
+        if let Some(i) = show.playback.slide() {
+            self.slide = i;
+        }
+    }
+
+    /// Draws each step at its end and no transition from now on, or plays them again.
+    pub(crate) fn show_motion(&mut self) {
+        let reduced = self.reduced_motion();
+        let (Some(session), Some(show)) = (&self.session, &mut self.show) else {
+            return;
+        };
+        if let Some(built) = session.built() {
+            show.playback.set_reduced(&built.deck, reduced);
+        }
+    }
+
+    /// Asks for the frame the show next changes at: the next one while something moves, one
+    /// at the time the next step or slide is due, none while the show stands still.
+    fn ask_frame(&mut self, ctx: &Context) {
+        let (Some(session), Some(show)) = (&self.session, &mut self.show) else {
+            return;
+        };
+        let Some(built) = session.built() else {
+            return;
+        };
+        match show.playback.due(&built.deck) {
+            Some(0) => ctx.request_repaint(),
+            Some(ms) => ctx.request_repaint_after(Duration::from_millis(u64::from(ms))),
+            None => {}
         }
     }
 
@@ -180,17 +259,18 @@ impl Viewer {
             // Escape ended it this frame; the view it went back to draws from the next.
             View::Normal | View::Sorter => ui.ctx().request_repaint(),
         }
+        self.ask_frame(ui.ctx());
     }
 
     /// The slide show: the slide fitted to the whole screen on black; a press on it steps on.
     fn slide_show(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
-        let mut pressed = false;
+        let mut pressed = None;
         WindowLayout::new(ui, "show").body(Surface::Show, |ui| {
-            pressed = self.show_slide(ui, self.showing());
+            pressed = self.play_slide(ui);
         });
-        if pressed {
-            self.slide_pressed(&ctx);
+        if let Some(on) = pressed {
+            self.show_pressed(&ctx, on.as_ref());
         }
     }
 
@@ -210,12 +290,12 @@ impl Viewer {
         for command in [back, exit].into_iter().flatten() {
             self.run(&ctx, command);
         }
-        let mut pressed = false;
+        let mut pressed = None;
         layout.body(Surface::Show, |ui| {
-            pressed = self.show_slide(ui, self.showing());
+            pressed = self.play_slide(ui);
         });
-        if pressed {
-            self.slide_pressed(&ctx);
+        if let Some(on) = pressed {
+            self.show_pressed(&ctx, on.as_ref());
         }
     }
 
@@ -225,10 +305,6 @@ impl Viewer {
         ui.ctx().request_repaint_after(Duration::from_secs(1));
         let elapsed = self.elapsed().unwrap_or(0.0);
         let width = ui.available_width() * PRESENTER_COLUMN;
-        let next = self.showing().and_then(|i| {
-            let deck = self.deck()?;
-            (i + 1..deck.slides.len()).find(|j| shown_in_show(deck, *j))
-        });
         let notes = match self.showing() {
             Some(_) => self.notes(),
             None => None,
@@ -257,22 +333,19 @@ impl Viewer {
                 self.l10n.text(VIEWER_PRESENTER_NEXT_HEADING),
             ));
             let size = vec2(ui.available_width(), ui.available_width() * ratio);
-            ui.allocate_ui(size, |ui| match (self.showing(), next) {
-                (Some(_), Some(j)) => self.show_slide(ui, Some(j)),
-                _ => self.end_screen(ui),
-            });
+            ui.allocate_ui(size, |ui| self.preview_slide(ui));
             rule(ui, Surface::Presenter);
             ui.add(PresenterText::Heading(self.l10n.text(VIEWER_SHOW_NOTES)));
             scrolled(ui, "presenter notes", |ui| {
                 ui.add(PresenterText::Notes(notes.unwrap_or_default()));
             });
         });
-        let mut pressed = false;
+        let mut pressed = None;
         layout.body(Surface::Presenter, |ui| {
-            pressed = self.show_slide(ui, self.showing());
+            pressed = self.play_slide(ui);
         });
-        if pressed {
-            self.slide_pressed(&ctx);
+        if let Some(on) = pressed {
+            self.show_pressed(&ctx, on.as_ref());
         }
     }
 
@@ -327,26 +400,93 @@ impl Viewer {
         }
     }
 
-    /// The slide `at` fitted to the space `ui` has, or the end screen, and whether it was
-    /// pressed.
-    fn show_slide(&mut self, ui: &mut Ui, at: Option<usize>) -> bool {
-        let Some(index) = at else {
-            return self.end_screen(ui);
+    /// The show at its position fitted to the space `ui` has: the slide at its step and time,
+    /// the change between two slides or the end screen; when it was pressed, the element under
+    /// the press.
+    fn play_slide(&mut self, ui: &mut Ui) -> Option<Option<NodeKey>> {
+        let drawn = self.drawn_now(false)?;
+        self.draw_played(ui, drawn)
+    }
+
+    /// What the presenter view shows as coming next, fitted to the space `ui` has.
+    fn preview_slide(&mut self, ui: &mut Ui) {
+        if let Some(drawn) = self.drawn_now(true) {
+            self.draw_played(ui, drawn);
+        }
+    }
+
+    /// What the show draws now, or what it shows as coming next.
+    fn drawn_now(&mut self, next: bool) -> Option<Drawn> {
+        let (session, show) = (self.session.as_ref()?, self.show.as_mut()?);
+        let deck = &session.built()?.deck;
+        Some(match next {
+            false => show.playback.drawn(deck),
+            true => show.playback.preview(deck),
+        })
+    }
+
+    /// Draws `drawn` fitted to the space `ui` has; when it was pressed, the element under the
+    /// press.
+    fn draw_played(&mut self, ui: &mut Ui, drawn: Drawn) -> Option<Option<NodeKey>> {
+        let index = match &drawn {
+            Drawn::Step { index, .. } | Drawn::Transition { index, .. } => *index,
+            Drawn::End => return self.end_screen(ui).then_some(None),
         };
         let (Some(session), Some(Ok(fonts))) = (&self.session, &self.fonts) else {
-            return false;
+            return None;
         };
-        let Some(built) = session.built() else {
-            return false;
-        };
+        let built = session.built()?;
         let options = fonts.options();
+        let playing = match &drawn {
+            Drawn::Step { timeline, at, .. } => Playing::Step { timeline, at },
+            Drawn::Transition {
+                timeline,
+                from,
+                from_timeline,
+                t,
+                ..
+            } => Playing::Transition {
+                from: *from,
+                from_timeline,
+                timeline,
+                t: *t,
+            },
+            Drawn::End => return None,
+        };
         let out = Canvas::new(&built.deck, index, &options)
             .zoom(Zoom::Fit)
+            .playing(playing)
             .show(ui, &mut self.canvas);
         if let Some(e) = &out.error {
             self.message = Some(slide_failed(index, e));
         }
-        pressed(ui, &out.response)
+        let at = pressed_at(ui, &out.response)?;
+        // The press is sensed over the canvas, so the element under it is read here, off the
+        // slide at rest where the canvas placed it.
+        let on = out.transform.and_then(|t| {
+            let (x, y) = t.to_slide(at);
+            let drawn = self
+                .canvas
+                .cache_mut()
+                .drawn(&built.deck, index, &options)
+                .ok()?;
+            drawn.element_at(x, y).cloned()
+        });
+        Some(on)
+    }
+
+    /// A press on the show: on a shape that starts one of the slide's trigger sequences the
+    /// sequence plays; anywhere else the command table's press runs, 「다음」.
+    fn show_pressed(&mut self, ctx: &Context, on: Option<&NodeKey>) {
+        let played = match (on, &self.session, &mut self.show) {
+            (Some(key), Some(session), Some(show)) => session
+                .built()
+                .is_some_and(|built| show.playback.press(&built.deck, key)),
+            _ => false,
+        };
+        if !played {
+            self.slide_pressed(ctx);
+        }
     }
 
     /// The end screen, and whether it was pressed.
@@ -359,8 +499,20 @@ impl Viewer {
 /// Whether the primary button pressed what `response` covers. The canvas in view mode only
 /// hovers, so the press is sensed over its place.
 fn pressed(ui: &Ui, response: &Response) -> bool {
-    ui.interact(response.rect, response.id.with("press"), Sense::click())
-        .clicked()
+    pressed_at(ui, response).is_some()
+}
+
+/// Where the primary button pressed what `response` covers, if it did.
+fn pressed_at(ui: &Ui, response: &Response) -> Option<Pos2> {
+    let press = ui.interact(response.rect, response.id.with("press"), Sense::click());
+    if press.clicked() {
+        press
+            .interact_pointer_pos()
+            .or_else(|| press.hover_pos())
+            .or(Some(response.rect.center()))
+    } else {
+        None
+    }
 }
 
 /// What the status line says when the slide `index` could not be drawn.

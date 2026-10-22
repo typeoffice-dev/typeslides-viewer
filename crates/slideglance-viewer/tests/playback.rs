@@ -1,0 +1,650 @@
+//! The show's playback over the motion deck (`support::motion`): 「다음」 and 「이전」 step through
+//! a slide's click steps before the slides, the transitions and the animations drawn through
+//! the playback, the deck's timings, loop and kiosk settings, the presenter's preview of what
+//! comes next, frames asked for only while something moves, 「애니메이션과 화면 전환」 reduced,
+//! the work one step costs, what the show holds after many rounds, and an edit made while the
+//! show plays.
+
+mod support;
+
+use std::collections::BTreeSet;
+use std::time::{Duration, Instant};
+
+use egui::{
+    Context, Event, FullOutput, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, ViewportId,
+    pos2, vec2,
+};
+use slideglance_canvas::{PLAYED_BUDGET, PLAYED_SLOTS};
+use slideglance_doc::ENTRY;
+use slideglance_draw::Item;
+use slideglance_playback::{At, HELD, Position, SlideTimeline};
+use slideglance_render::{RenderOptions, render_slide};
+use slideglance_session::{DRAIN_INTERVAL, Session};
+use slideglance_viewer::settings::Motion;
+use slideglance_pptx::PackageOrigin;
+use slideglance_viewer::{READ_LIMITS, View, Viewer};
+use support::motion::{ADVANCE_MS, FADE_MS, MotionDeck, STEP_1_MS, STEP_2_MS, STEPS};
+use support::{common, scratch};
+
+/// A viewer over the motion deck `deck`, read from the folder it was written to.
+fn viewer(deck: &MotionDeck, name: &str) -> Viewer {
+    let dir = scratch(name);
+    let root = deck.write(&dir, "motion");
+    let files = slideglance_doc::read_folder(&root).unwrap();
+    built(Viewer::new(Session::view_files(files, ENTRY, Some(common::app_fonts()))))
+}
+
+/// A viewer over the motion deck exported as a PPTX file whose show settings are `show`.
+fn viewer_showing(show: &str, name: &str) -> Viewer {
+    let dir = scratch(name);
+    let file = MotionDeck::default().pptx(&dir, "motion.pptx", show);
+    let session = Session::view_pptx(
+        PackageOrigin::File(file),
+        &READ_LIMITS,
+        Some(common::app_fonts()),
+    )
+    .unwrap();
+    built(Viewer::new(session))
+}
+
+/// `v`, its deck built.
+fn built(v: Viewer) -> Viewer {
+    let session = v.session().unwrap();
+    assert!(session.problem().is_none(), "{:?}", session.problem());
+    assert_eq!(session.built().unwrap().deck.slides.len(), 4);
+    v
+}
+
+/// A frame at egui's input time `ms`, with `events`.
+fn frame_at(ctx: &Context, v: &mut Viewer, ms: u32, events: Vec<Event>) -> FullOutput {
+    let input = RawInput {
+        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 800.0))),
+        time: Some(f64::from(ms) / 1000.0),
+        events,
+        ..RawInput::default()
+    };
+    let mut output = ctx.run_ui(input, |ui| {
+        v.logic_at(ui.ctx(), Instant::now());
+        v.show(ui);
+    });
+    output.textures_delta.clear();
+    output
+}
+
+/// A press and release of `k`.
+fn key(k: Key) -> Vec<Event> {
+    [true, false]
+        .map(|pressed| Event::Key {
+            key: k,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        })
+        .to_vec()
+}
+
+/// What the show asks for once the frames egui draws after an input have passed (egui draws
+/// the frame after one with input, and one more after a frame that asked for one): the frames
+/// at `ms` and `ms + 10`, the last one's answer.
+fn settled(ctx: &Context, v: &mut Viewer, ms: u32) -> Option<Duration> {
+    frame_at(ctx, v, ms, Vec::new());
+    asked(&frame_at(ctx, v, ms + 10, Vec::new()))
+}
+
+/// When the frame asked for the next one: `None` for no frame at all.
+fn asked(out: &FullOutput) -> Option<Duration> {
+    let delay = out.viewport_output.get(&ViewportId::ROOT)?.repaint_delay;
+    (delay != Duration::MAX).then_some(delay)
+}
+
+/// The slide, step and time the show stands at; `None` for a transition or the end.
+fn step(v: &Viewer) -> Option<(usize, usize, u32)> {
+    match v.show_position()? {
+        Position::Step { slide, step, t, .. } => Some((*slide, *step, *t)),
+        Position::Transition { .. } | Position::End => None,
+    }
+}
+
+fn in_transition(v: &Viewer) -> Option<(usize, u32)> {
+    match v.show_position()? {
+        Position::Transition { slide, t, .. } => Some((*slide, *t)),
+        _ => None,
+    }
+}
+
+/// The keys of the groups drawing the shapes slide `slide`'s effects target.
+fn animated(v: &Viewer, slide: usize) -> BTreeSet<String> {
+    let deck = &v.session().unwrap().built().unwrap().deck;
+    let timeline = SlideTimeline::read(deck, slide).unwrap();
+    let targets = timeline.targets();
+    timeline
+        .state(&At::step(0, 0))
+        .shapes
+        .keys()
+        .filter_map(|spid| targets.get(spid))
+        .map(|t| t.key.clone())
+        .collect()
+}
+
+/// The keys of the top-level groups of slide `slide` drawn at rest.
+fn elements(v: &Viewer, slide: usize) -> Vec<String> {
+    let deck = &v.session().unwrap().built().unwrap().deck;
+    let rendered = render_slide(deck, slide, &RenderOptions::default()).unwrap();
+    rendered
+        .list
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Group(g) => g.key.as_ref().map(|k| k.as_str().to_owned()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn slide_key(v: &Viewer, slide: usize) -> String {
+    v.session().unwrap().built().unwrap().deck.slides[slide].key.clone()
+}
+
+#[test]
+fn the_next_command_steps_through_the_click_steps_before_the_slides() {
+    let ctx = Context::default();
+    let mut v = viewer(&MotionDeck::default(), "play-steps");
+    v.set_view(View::Show);
+    frame_at(&ctx, &mut v, 0, Vec::new());
+    assert_eq!(step(&v), Some((0, 0, 0)));
+    frame_at(&ctx, &mut v, 10, key(Key::Space));
+    assert_eq!(in_transition(&v).map(|(s, _)| s), Some(1), "the fade into slide 2");
+    let mut ms = 10;
+    while in_transition(&v).is_some() {
+        ms += 50;
+        frame_at(&ctx, &mut v, ms, Vec::new());
+        assert!(ms < 10 + FADE_MS + 200, "the fade ends");
+    }
+    assert_eq!(step(&v).map(|(s, k, _)| (s, k)), Some((1, 0)));
+    frame_at(&ctx, &mut v, ms + 10, key(Key::ArrowRight));
+    assert_eq!(step(&v).map(|(s, k, _)| (s, k)), Some((1, 1)), "the first click step");
+    frame_at(&ctx, &mut v, ms + 20, key(Key::N));
+    assert_eq!(step(&v).map(|(s, k, _)| (s, k)), Some((1, 2)), "the second click step");
+    frame_at(&ctx, &mut v, ms + 30, key(Key::ArrowLeft));
+    assert_eq!(
+        step(&v),
+        Some((1, 1, STEP_1_MS)),
+        "back: the step before at its end"
+    );
+    frame_at(&ctx, &mut v, ms + 40, key(Key::Space));
+    frame_at(&ctx, &mut v, ms + 50, key(Key::Space));
+    assert_eq!(in_transition(&v).map(|(s, _)| s), Some(2), "then the next slide");
+    frame_at(&ctx, &mut v, ms + 60, key(Key::ArrowLeft));
+    assert_eq!(
+        step(&v).map(|(s, k, _)| (s, k)),
+        Some((1, 2)),
+        "back from the transition: the slide before at its last step"
+    );
+    assert_eq!(v.showing(), Some(1));
+}
+
+/// Steps the show of `v` from slide 1 onto slide 2's first step, the fade into it played to
+/// its end; the time it stands at, in ms.
+fn onto_steps(ctx: &Context, v: &mut Viewer) -> u32 {
+    v.set_view(View::Show);
+    frame_at(ctx, v, 0, Vec::new());
+    frame_at(ctx, v, 10, key(Key::Space));
+    let mut ms = 10;
+    while in_transition(v).is_some() {
+        ms += 50;
+        frame_at(ctx, v, ms, Vec::new());
+        assert!(ms < 10 + FADE_MS + 500, "the fade ends");
+    }
+    ms
+}
+
+#[test]
+fn a_transition_is_drawn_through_the_playback_between_the_two_slides() {
+    let ctx = Context::default();
+    let mut v = viewer(&MotionDeck::default(), "play-transition");
+    v.set_view(View::Show);
+    frame_at(&ctx, &mut v, 0, Vec::new());
+    let still = v.canvas().played().work();
+    assert_eq!(still.played, 0, "a slide at rest is its picture at rest");
+    frame_at(&ctx, &mut v, 10, key(Key::Space));
+    assert_eq!(in_transition(&v), Some((1, 0)), "the fade starts at the press");
+    // The fade's frames: each one a position the playback answered and drew, the press's
+    // frame the first.
+    let mut frames = 1;
+    for ms in [60, 160, 260, 360, 460] {
+        let out = frame_at(&ctx, &mut v, ms, Vec::new());
+        let (slide, t) = in_transition(&v).expect("in the fade");
+        assert_eq!((slide, t), (1, ms - 10));
+        assert_eq!(asked(&out), Some(Duration::ZERO), "a transition moves");
+        frames += 1;
+    }
+    let fade = v.canvas().played().work();
+    assert_eq!(fade.played - still.played, frames, "one played picture a frame");
+    assert!(
+        v.canvas()
+            .played()
+            .rastered(&slide_key(&v, 1), &elements(&v, 1)[0])
+            > 0,
+        "the change is drawn from the incoming slide's elements"
+    );
+    frame_at(&ctx, &mut v, 10 + FADE_MS + 20, Vec::new());
+    assert_eq!(
+        step(&v).map(|(s, k, _)| (s, k)),
+        Some((1, 0)),
+        "the fade ends on the slide's first step"
+    );
+}
+
+#[test]
+fn an_animation_is_drawn_by_its_state_and_a_step_rasterises_only_the_shape_it_moves() {
+    let ctx = Context::default();
+    let mut v = viewer(&MotionDeck::default(), "play-animation");
+    let mut ms = onto_steps(&ctx, &mut v);
+    let slide = slide_key(&v, 1);
+    let moving = animated(&v, 1);
+    assert_eq!(moving.len(), 2, "a and b: {moving:?}");
+    let elements = elements(&v, 1);
+    let still: Vec<&String> = elements.iter().filter(|k| !moving.contains(*k)).collect();
+    assert!(still.len() >= 3, "the title, fixed and kept: {still:?}");
+    frame_at(&ctx, &mut v, ms + 10, key(Key::Space));
+    ms += 10;
+    let before = v.canvas().played().work();
+    // The fade of `a` over its second: ten frames, each moving it.
+    let mut frames = 0;
+    for _ in 0..10 {
+        ms += 100;
+        let out = frame_at(&ctx, &mut v, ms, Vec::new());
+        frames += 1;
+        if frames < 10 {
+            assert_eq!(asked(&out), Some(Duration::ZERO), "the fade moves");
+        }
+    }
+    let after = v.canvas().played().work();
+    let a: Vec<u64> = moving
+        .iter()
+        .map(|k| v.canvas().played().rastered(&slide, k))
+        .collect();
+    for key in &still {
+        assert_eq!(
+            v.canvas().played().rastered(&slide, key),
+            1,
+            "{key} does not move: drawn once in the scene"
+        );
+    }
+    assert!(
+        a.iter().any(|n| *n >= frames),
+        "the fading shape drawn every frame it moved: {a:?}"
+    );
+    assert!(
+        after.layers - before.layers <= frames + 2,
+        "a frame of the step rasterises the moving shape alone: {before:?} {after:?}"
+    );
+    assert_eq!(step(&v), Some((1, 1, STEP_1_MS)), "settled at its end");
+    // Settled: frames draw nothing again.
+    let settled = v.canvas().played().work();
+    for _ in 0..5 {
+        ms += 100;
+        frame_at(&ctx, &mut v, ms, Vec::new());
+    }
+    assert_eq!(v.canvas().played().work().layers, settled.layers);
+}
+
+#[test]
+fn an_idle_show_asks_for_no_frame_and_a_moving_one_for_every_frame() {
+    let ctx = Context::default();
+    let mut v = viewer(&MotionDeck::default(), "play-pacing");
+    v.set_view(View::Show);
+    // The first frames take the whole screen, which asks for the frame after.
+    frame_at(&ctx, &mut v, 0, Vec::new());
+    frame_at(&ctx, &mut v, 50, Vec::new());
+    let asked_before = v.show_frames_asked().unwrap();
+    for ms in [100, 200, 5000] {
+        let out = frame_at(&ctx, &mut v, ms, Vec::new());
+        assert_eq!(asked(&out), None, "slide 1 stands still: no frame asked for");
+    }
+    assert_eq!(v.show_frames_asked(), Some(asked_before), "counted: none");
+    let mut ms = onto_steps(&ctx, &mut v);
+    frame_at(&ctx, &mut v, ms + 10, key(Key::Space));
+    ms += 10;
+    let moving = v.show_frames_asked().unwrap();
+    for _ in 0..5 {
+        ms += 100;
+        let out = frame_at(&ctx, &mut v, ms, Vec::new());
+        assert_eq!(asked(&out), Some(Duration::ZERO));
+    }
+    assert_eq!(v.show_frames_asked(), Some(moving + 5), "one a frame while it moves");
+    ms += STEP_1_MS;
+    frame_at(&ctx, &mut v, ms, Vec::new());
+    let out = frame_at(&ctx, &mut v, ms + 100, Vec::new());
+    assert_eq!(asked(&out), None, "settled: no frame");
+}
+
+#[test]
+fn a_slide_moves_on_by_its_timing_and_the_frame_is_asked_for_when_it_is_due() {
+    let ctx = Context::default();
+    let mut v = viewer(&MotionDeck::default(), "play-timed");
+    let mut ms = onto_steps(&ctx, &mut v);
+    for _ in 0..3 {
+        ms += 10;
+        frame_at(&ctx, &mut v, ms, key(Key::Space));
+    }
+    let began = ms;
+    while in_transition(&v).is_some() {
+        ms += 50;
+        frame_at(&ctx, &mut v, ms, Vec::new());
+        assert!(ms < began + 1000, "the push ends");
+    }
+    assert_eq!(step(&v).map(|(s, k, _)| (s, k)), Some((2, 0)), "the timed slide");
+    let out = frame_at(&ctx, &mut v, ms + 1, Vec::new());
+    let due = asked(&out).expect("the advance is due");
+    assert!(
+        due > Duration::from_millis(u64::from(ADVANCE_MS) - 200)
+            && due <= Duration::from_millis(u64::from(ADVANCE_MS)),
+        "asked for at the time it moves on: {due:?}"
+    );
+    frame_at(&ctx, &mut v, ms + ADVANCE_MS + 60, Vec::new());
+    assert_eq!(v.showing(), Some(3), "moved on by itself");
+}
+
+#[test]
+fn rehearsed_timings_are_not_used_when_the_deck_turns_them_off() {
+    let ctx = Context::default();
+    let mut v = viewer_showing(r#"<p:showPr useTimings="0"/>"#, "play-no-timings");
+    let mut ms = onto_steps(&ctx, &mut v);
+    for _ in 0..3 {
+        ms += 10;
+        frame_at(&ctx, &mut v, ms, key(Key::Space));
+    }
+    for _ in 0..40 {
+        ms += 100;
+        frame_at(&ctx, &mut v, ms, Vec::new());
+    }
+    assert_eq!(v.showing(), Some(2), "stays on the timed slide");
+}
+
+#[test]
+fn a_looping_show_goes_from_its_last_slide_to_its_first_and_a_kiosk_restarts_alone() {
+    let ctx = Context::default();
+    let mut v = viewer_showing(r#"<p:showPr loop="1"/>"#, "play-loop");
+    v.set_view(View::Show);
+    frame_at(&ctx, &mut v, 0, Vec::new());
+    frame_at(&ctx, &mut v, 5, key(Key::End));
+    assert_eq!(v.showing(), Some(3));
+    frame_at(&ctx, &mut v, 10, key(Key::Space));
+    assert_eq!(v.showing(), Some(0), "past the last slide, the first again");
+
+    let mut v = viewer_showing(
+        r#"<p:showPr><p:kiosk restart="2000"/></p:showPr>"#,
+        "play-kiosk",
+    );
+    v.go_to(2);
+    v.set_view(View::Show);
+    frame_at(&ctx, &mut v, 0, Vec::new());
+    frame_at(&ctx, &mut v, 10, key(Key::Space));
+    assert_eq!(v.showing(), Some(2), "a kiosk show takes no click");
+    frame_at(&ctx, &mut v, ADVANCE_MS + 50, Vec::new());
+    assert_eq!(v.showing(), Some(3), "it moves on by its timings");
+    let out = frame_at(&ctx, &mut v, ADVANCE_MS + 100, Vec::new());
+    let due = asked(&out).expect("the restart is due");
+    assert!(due <= Duration::from_millis(2000 - 1000), "{due:?}");
+    frame_at(&ctx, &mut v, 2010, Vec::new());
+    assert_eq!(v.showing(), Some(0), "two seconds without input: from the start");
+}
+
+#[test]
+fn reduced_motion_draws_each_step_at_its_end_and_skips_the_transitions() {
+    let ctx = Context::default();
+    let mut v = viewer(&MotionDeck::default(), "play-reduced");
+    v.change_settings(|s| s.motion = Motion::Reduce);
+    assert!(v.reduced_motion());
+    v.set_view(View::Show);
+    frame_at(&ctx, &mut v, 0, Vec::new());
+    frame_at(&ctx, &mut v, 10, key(Key::Space));
+    assert_eq!(in_transition(&v), None, "no fade");
+    assert_eq!(step(&v), Some((1, 0, 0)));
+    frame_at(&ctx, &mut v, 20, key(Key::Space));
+    assert_eq!(step(&v), Some((1, 1, STEP_1_MS)), "the step drawn at its end");
+    assert_eq!(settled(&ctx, &mut v, 25), None, "nothing moves");
+    frame_at(&ctx, &mut v, 40, key(Key::Space));
+    assert_eq!(step(&v), Some((1, 2, STEP_2_MS)));
+    // The timed slide still moves on by itself, without its push.
+    frame_at(&ctx, &mut v, 50, key(Key::Space));
+    assert_eq!(step(&v).map(|(s, k, _)| (s, k)), Some((2, 0)));
+    let out = frame_at(&ctx, &mut v, 60, Vec::new());
+    assert!(asked(&out).is_some(), "the advance is still due");
+    frame_at(&ctx, &mut v, 60 + ADVANCE_MS, Vec::new());
+    assert_eq!(step(&v).map(|(s, k, _)| (s, k)), Some((3, 0)));
+
+    // Following the system: reduced while it asks, played again when it stops.
+    let mut v = viewer(&MotionDeck::default(), "play-system");
+    assert_eq!(v.settings().motion, Motion::System);
+    v.set_system_motion(true);
+    assert!(v.reduced_motion());
+    v.set_view(View::Show);
+    frame_at(&ctx, &mut v, 0, Vec::new());
+    frame_at(&ctx, &mut v, 10, key(Key::Space));
+    assert_eq!(step(&v), Some((1, 0, 0)), "no fade while the system asks");
+    v.set_system_motion(false);
+    frame_at(&ctx, &mut v, 20, key(Key::Space));
+    assert_eq!(step(&v), Some((1, 1, 0)), "the step plays from its start");
+}
+
+#[test]
+fn the_presenter_previews_the_next_step_at_its_end_then_the_next_slide_at_its_start() {
+    let ctx = Context::default();
+    let mut v = viewer(&MotionDeck::default(), "play-preview");
+    let mut ms = onto_steps(&ctx, &mut v);
+    v.set_view(View::Normal);
+    v.go_to(1);
+    v.set_view(View::Presenter);
+    ms += 10;
+    frame_at(&ctx, &mut v, ms, Vec::new());
+    assert_eq!(step(&v).map(|(s, k, _)| (s, k)), Some((1, 0)));
+    assert_eq!(v.show_preview(), Some((1, 1, STEP_1_MS)), "step 1 at its end");
+    frame_at(&ctx, &mut v, ms + 10, key(Key::Space));
+    assert_eq!(v.show_preview(), Some((1, 2, STEP_2_MS)), "step 2 at its end");
+    frame_at(&ctx, &mut v, ms + 20, key(Key::Space));
+    assert_eq!(
+        v.show_preview(),
+        Some((2, 0, 0)),
+        "after the last step: the next slide at its start"
+    );
+    let played = v.canvas().played().held();
+    assert_eq!(played.0, 2, "the slide shown and the preview: {played:?}");
+    frame_at(&ctx, &mut v, ms + 30, key(Key::End));
+    assert_eq!(v.show_preview(), None, "after the last slide: the end");
+}
+
+#[test]
+fn many_rounds_of_the_show_leave_what_it_holds_flat() {
+    let ctx = Context::default();
+    let mut v = viewer(&MotionDeck::default(), "play-rounds");
+    let mut ms = 0;
+    let mut held = Vec::new();
+    for round in 0..8 {
+        let view = if round % 2 == 0 { View::Show } else { View::Presenter };
+        v.go_to(0);
+        v.set_view(view);
+        for _ in 0..12 {
+            ms += 10;
+            frame_at(&ctx, &mut v, ms, key(Key::Space));
+            for _ in 0..4 {
+                ms += 150;
+                frame_at(&ctx, &mut v, ms, Vec::new());
+            }
+        }
+        held.push((
+            v.canvas().played().held().0,
+            v.canvas().played().held().1,
+            v.canvas().played().rests(),
+            v.canvas().cache().drawn_count(),
+            v.show_timelines(),
+        ));
+        frame_at(&ctx, &mut v, ms + 5, key(Key::Escape));
+        ms += 5;
+        assert_eq!(v.view(), View::Normal, "round {round} ends");
+    }
+    // From the third round on, each round holds what the round of its view before it held.
+    for i in 4..held.len() {
+        assert_eq!(held[i], held[i - 2], "round {i}: {held:?}");
+    }
+    for h in &held {
+        assert!(h.0 <= PLAYED_SLOTS, "{held:?}");
+        assert!(h.2 <= PLAYED_SLOTS + 1, "{held:?}");
+        assert!(h.4.is_none_or(|n| n <= HELD), "{held:?}");
+    }
+    let bytes = v.canvas().played().held().2;
+    assert!(bytes <= PLAYED_BUDGET, "{bytes}");
+}
+
+#[test]
+fn a_press_on_a_trigger_plays_its_sequence_and_elsewhere_steps_on() {
+    let ctx = Context::default();
+    let deck = MotionDeck {
+        trigger: true,
+        ..MotionDeck::default()
+    };
+    let mut v = viewer(&deck, "play-trigger");
+    v.go_to(3);
+    v.set_view(View::Show);
+    frame_at(&ctx, &mut v, 0, Vec::new());
+    assert_eq!(v.showing(), Some(3));
+    frame_at(&ctx, &mut v, 10, Vec::new());
+    assert!(
+        v.canvas().played().work().played > 0,
+        "the shape the trigger shows waits hidden: the slide is drawn played"
+    );
+    let rested = v.canvas().cache().work().rastered;
+    // The button stands at 2 cm, 5 cm on a 33.867 cm slide fitted to 1280 by 800.
+    let scale = 1280.0 / 33.867;
+    let at = pos2(5.0 * scale, (800.0 - 19.05 * scale) / 2.0 + 7.0 * scale);
+    press(&ctx, &mut v, 20, at);
+    assert_eq!(v.showing(), Some(3), "the press played the trigger, not 「다음」");
+    let played = v.canvas().played().work().played;
+    frame_at(&ctx, &mut v, 40, Vec::new());
+    frame_at(&ctx, &mut v, 50, Vec::new());
+    assert_eq!(
+        v.canvas().played().work().played,
+        played,
+        "the shape shown: the slide stands at rest"
+    );
+    assert_eq!(
+        v.canvas().cache().work().rastered,
+        rested + 1,
+        "and is drawn as its picture at rest"
+    );
+    let empty = pos2(1200.0, 700.0);
+    press(&ctx, &mut v, 60, empty);
+    assert_eq!(v.showing(), None, "elsewhere the press steps on: the end");
+}
+
+/// A press and release of the primary button at `at`, at `ms` and 10 ms later.
+fn press(ctx: &Context, v: &mut Viewer, ms: u32, at: Pos2) {
+    let button = |pressed| Event::PointerButton {
+        pos: at,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    frame_at(ctx, v, ms, vec![Event::PointerMoved(at)]);
+    frame_at(ctx, v, ms + 1, vec![button(true)]);
+    frame_at(ctx, v, ms + 2, vec![button(false)]);
+}
+
+#[test]
+fn an_edit_while_the_show_plays_rereads_its_slide_and_keeps_the_step() {
+    let dir = scratch("play-edit");
+    let root = MotionDeck::default().write(&dir, "motion");
+    let ctx = Context::default();
+    let mut v = Viewer::new(Session::view(&root, Some(common::app_fonts())).unwrap());
+    let mut ms = onto_steps(&ctx, &mut v);
+    ms += 10;
+    frame_at(&ctx, &mut v, ms, key(Key::Space));
+    ms += 10;
+    frame_at(&ctx, &mut v, ms, key(Key::Space));
+    assert_eq!(step(&v).map(|(s, k, _)| (s, k)), Some((1, 2)));
+    let drawn = v.canvas().cache().work().drawn;
+    // A colour changed: the slide is drawn again and the show stays on its step.
+    let file = root.join("slides/steps.tsx");
+    std::fs::write(&file, STEPS.replace("accent3", "accent4")).unwrap();
+    drain(&ctx, &mut v, &mut ms);
+    assert_eq!(step(&v).map(|(s, k, _)| (s, k)), Some((1, 2)), "on its step");
+    assert_eq!(
+        v.canvas().cache().work().drawn - drawn,
+        1,
+        "the edited slide alone drawn again"
+    );
+    // The second effect taken away: the show stands on the slide's last step.
+    let one = STEPS.replace(
+        "        <FlyIn target=\"b\" from=\"left\" duration={0.5} />\n",
+        "",
+    );
+    assert_ne!(one, STEPS);
+    std::fs::write(&file, one).unwrap();
+    drain(&ctx, &mut v, &mut ms);
+    let (slide, at, t) = step(&v).unwrap();
+    assert_eq!(
+        (slide, at),
+        (1, 1),
+        "the step taken away: the last one"
+    );
+    assert!(t >= STEP_1_MS, "at its end: {t}");
+    assert!(v.show_timelines().is_some_and(|n| n <= HELD));
+}
+
+/// Waits for the watch to report a change, then drains it in a frame.
+fn drain(ctx: &Context, v: &mut Viewer, ms: &mut u32) {
+    let start = Instant::now();
+    while v.session().unwrap().watch_pending() == Some(0) {
+        assert!(start.elapsed() < Duration::from_secs(5), "the watch reported nothing");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    *ms += 10;
+    let input = RawInput {
+        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 800.0))),
+        time: Some(f64::from(*ms) / 1000.0),
+        ..RawInput::default()
+    };
+    let now = Instant::now() + DRAIN_INTERVAL;
+    let mut out = ctx.run_ui(input, |ui| {
+        v.logic_at(ui.ctx(), now);
+        v.show(ui);
+    });
+    out.textures_delta.clear();
+    *ms += 10;
+    frame_at(ctx, v, *ms, Vec::new());
+}
+
+#[test]
+fn a_followed_deck_nobody_changes_asks_for_no_frame_until_its_writer_changes_it() {
+    let dir = scratch("play-watch-idle");
+    let root = MotionDeck::default().write(&dir, "motion");
+    let ctx = Context::default();
+    let mut v = Viewer::new(Session::view(&root, Some(common::app_fonts())).unwrap());
+    v.set_view(View::Show);
+    // What the watch still reports of the deck being written is drained first.
+    for ms in 0..20 {
+        std::thread::sleep(Duration::from_millis(25));
+        frame_at(&ctx, &mut v, ms, Vec::new());
+    }
+    for ms in [100, 200, 300, 400] {
+        let out = frame_at(&ctx, &mut v, ms, Vec::new());
+        assert_eq!(asked(&out), None, "the watch holds nothing: no frame at {ms}");
+    }
+    let file = root.join("slides/still.tsx");
+    let source = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, source.replace("Still", "Calm")).unwrap();
+    let start = Instant::now();
+    while !ctx.has_requested_repaint() {
+        assert!(
+            start.elapsed() < Duration::from_secs(5),
+            "the watch asked for no frame"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    frame_at(&ctx, &mut v, 500, Vec::new());
+    assert_eq!(v.session().unwrap().watch_pending(), Some(0), "drained");
+}
+
+

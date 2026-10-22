@@ -18,7 +18,7 @@ mod drawn;
 use drawn::texts;
 use egui::{
     Context, Event, FullOutput, ImageData, Key, Modifiers, RawInput, Rect, TextureId,
-    ViewportCommand, pos2, vec2,
+    ViewportCommand, ViewportId, pos2, vec2,
 };
 use slideglance_canvas::CacheWork;
 use slideglance_doc::ENTRY;
@@ -191,6 +191,7 @@ fn a_change_the_writer_makes_is_drained_at_the_canvas_cadence_and_shown() {
     v.search("fell");
     assert!(v.hits().0.is_empty());
 
+    // The first change since the last drain is drained in the frame the watch asks for.
     let file = root.join("slides/words.tsx");
     let source = std::fs::read_to_string(&file).unwrap();
     std::fs::write(&file, source.replace("Costs held.", "Costs fell.")).unwrap();
@@ -199,29 +200,33 @@ fn a_change_the_writer_makes_is_drained_at_the_canvas_cadence_and_shown() {
     let key = v.session().unwrap().built().unwrap().deck.slides[0]
         .key
         .clone();
-    frame_at(&ctx, &mut v, start + half);
     assert!(
         v.canvas().cache().holds_drawing(&key),
         "the slide shown is kept"
     );
-    assert_ne!(
-        v.session().unwrap().watch_pending(),
-        Some(0),
-        "a frame within DRAIN_INTERVAL of the last drain leaves the watch alone"
-    );
-    v.search("fell");
-    assert!(v.hits().0.is_empty(), "not taken yet");
-    frame_at(&ctx, &mut v, start + DRAIN_INTERVAL);
+    frame_at(&ctx, &mut v, start + half);
     assert_eq!(v.session().unwrap().watch_pending(), Some(0));
     // The slide's drawing was kept before the change; the hit is on the one drawn after it.
     v.search("fell");
     assert_eq!(v.hits().0.len(), 1, "the writer's change is shown");
 
+    // A change within DRAIN_INTERVAL of the last drain waits for the interval's end.
     std::fs::write(&file, source.replace("Costs held.", "Costs rose.")).unwrap();
     until_reported(&v);
-    frame_at(&ctx, &mut v, start + DRAIN_INTERVAL + half);
-    assert_ne!(v.session().unwrap().watch_pending(), Some(0));
-    frame_at(&ctx, &mut v, start + DRAIN_INTERVAL * 2);
+    let out = frame_at(&ctx, &mut v, start + DRAIN_INTERVAL);
+    assert_ne!(
+        v.session().unwrap().watch_pending(),
+        Some(0),
+        "a frame within DRAIN_INTERVAL of the last drain leaves the watch alone"
+    );
+    let delay = out.viewport_output[&ViewportId::ROOT].repaint_delay;
+    assert!(
+        delay <= half,
+        "the frame at the interval's end is asked for: {delay:?}"
+    );
+    v.search("rose");
+    assert!(v.hits().0.is_empty(), "not taken yet");
+    frame_at(&ctx, &mut v, start + half + DRAIN_INTERVAL);
     assert_eq!(v.session().unwrap().watch_pending(), Some(0));
     v.search("rose");
     assert_eq!(v.hits().0.len(), 1);

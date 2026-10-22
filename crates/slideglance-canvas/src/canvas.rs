@@ -6,22 +6,25 @@
 //! (`crate::hit`).
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use egui::epaint::Vertex;
 use egui::output::IMEOutput;
 use egui::{
-    Color32, Event, EventFilter, IMEPurpose, Key, KeyboardShortcut, Mesh, Modifiers, PointerButton,
-    Pos2, Rect, Response, Sense, Shape, Stroke, StrokeKind, TextureId, Ui, Vec2, pos2,
+    Color32, Event, EventFilter, IMEPurpose, Id, Key, KeyboardShortcut, Mesh, Modifiers, Painter,
+    PointerButton, Pos2, Rect, Response, Sense, Shape, Stroke, StrokeKind, TextureId, Ui, Vec2,
+    pos2,
 };
 use slideglance_draw::{Affine, NodeKey, Point, Rect as SlideRect};
 use slideglance_model::deck::Deck;
 use slideglance_render::RenderOptions;
 
-use crate::drawn::{CanvasError, SlideCache};
+use crate::drawn::{CanvasError, DrawnSlide, SlideCache};
 use crate::edit::{Drag, Dragged, EditState, Handle, Intent, box_of, top_level};
 use crate::handle::handles;
 use crate::hit::{Answers, Laid};
 use crate::place::{Mark, SlideLayout};
+use crate::played::{PlayedCache, Playing, moving_keys};
 use crate::transform::{SlideTransform, Zoom};
 
 /// What the canvas does with input.
@@ -57,12 +60,20 @@ pub struct CanvasState {
     /// Boxes on the slide to mark, in slide px: what a search found.
     pub highlights: Vec<SlideRect>,
     cache: SlideCache,
+    played: PlayedCache,
 }
 
 impl CanvasState {
     /// Drops what the canvas keeps of the slides a build changed, or of every slide.
     pub fn invalidate(&mut self, all: bool, slides: &BTreeSet<String>) {
         self.cache.invalidate(all, slides);
+        self.played.invalidate(all, slides);
+    }
+
+    /// The played slides kept ([`Canvas::playing`]).
+    #[must_use]
+    pub fn played(&self) -> &PlayedCache {
+        &self.played
     }
 
     /// The drawings and pictures kept.
@@ -463,6 +474,7 @@ pub struct Canvas<'a, 'o> {
     zoom: Option<Zoom>,
     zoom_keys: bool,
     layout: Option<&'a SlideLayout>,
+    playing: Option<Playing<'a>>,
 }
 
 impl<'a, 'o> Canvas<'a, 'o> {
@@ -477,7 +489,17 @@ impl<'a, 'o> Canvas<'a, 'o> {
             zoom: None,
             zoom_keys: true,
             layout: None,
+            playing: None,
         }
+    }
+
+    /// Draws the slide at a playback position, or the change into it, instead of at rest: a
+    /// slide show's slide. The picture is drawn in layers, each rasterised again only when
+    /// what it draws changed (`crate::played`).
+    #[must_use]
+    pub fn playing(mut self, playing: Playing<'a>) -> Self {
+        self.playing = Some(playing);
+        self
     }
 
     /// The slide's laid-out tree from the build `deck` came from ([`SlideLayout::of`]), which
@@ -530,6 +552,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         // same either way.
         let options = RenderOptions {
             edit_geometry: self.mode == Mode::Edit,
+            text_ranges: self.playing.is_some_and(|p| p.text_ranges()),
             ..*self.options
         };
         let drawn = match state.cache.drawn(self.deck, self.index, &options) {
@@ -552,19 +575,35 @@ impl<'a, 'o> Canvas<'a, 'o> {
         out.transform = Some(t);
         let painter = ui.painter_at(rect);
         let scale = f64::from(t.scale * ui.ctx().pixels_per_point());
-        let picture = match state
-            .cache
-            .picture(ui.ctx(), self.deck, self.index, &options, scale)
-        {
-            Ok((texture, _)) => {
-                let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
-                painter.image(texture, t.slide_rect(size), uv, Color32::WHITE);
-                Some(texture)
+        let mut played = false;
+        if let Some(playing) = &self.playing {
+            let id = out.response.id;
+            match self.paint_played(ui, &painter, id, state, &drawn, &options, playing, &t, scale) {
+                Ok(drawn) => played = drawn,
+                Err(e) => {
+                    out.error = Some(e);
+                    return out;
+                }
             }
-            Err(e) => {
-                out.error = Some(e);
-                None
-            }
+        }
+        // A played position is drawn already; the element under the pointer is read off the
+        // slide at rest either way.
+        let picture = match played {
+            true => None,
+            false => match state
+                .cache
+                .picture(ui.ctx(), self.deck, self.index, &options, scale)
+            {
+                Ok((texture, _)) => {
+                    let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+                    painter.image(texture, t.slide_rect(size), uv, Color32::WHITE);
+                    Some(texture)
+                }
+                Err(e) => {
+                    out.error = Some(e);
+                    None
+                }
+            },
         };
         let mark = Color32::from_rgba_unmultiplied(0xff, 0xc1, 0x07, 0x60);
         for r in &state.highlights {
@@ -664,6 +703,55 @@ impl<'a, 'o> Canvas<'a, 'o> {
             });
         }
         out
+    }
+
+    /// Draws the slide at the position `playing` names, at `scale` device pixels a slide px
+    /// where `t` places it, and says whether it did: `false` when the slide stands at rest,
+    /// which its picture at rest draws.
+    #[allow(clippy::too_many_arguments)]
+    fn paint_played(
+        &self,
+        ui: &Ui,
+        painter: &Painter,
+        id: Id,
+        state: &mut CanvasState,
+        drawn: &Arc<DrawnSlide>,
+        options: &RenderOptions<'_>,
+        playing: &Playing<'_>,
+        t: &SlideTransform,
+        scale: f64,
+    ) -> Result<bool, CanvasError> {
+        // The screen takes no texture with a side past its limit.
+        let (w, h) = drawn.size();
+        let side = ui.ctx().input(|i| i.max_texture_side) as f64;
+        let scale = scale.min(side / w.max(h).max(1.0));
+        let from = match playing {
+            Playing::Transition { from, .. } => {
+                Some(state.cache.drawn(self.deck, *from, options)?)
+            }
+            Playing::Step { .. } => None,
+        };
+        let Some(played) =
+            state
+                .played
+                .played(self.deck, self.index, drawn, from.as_ref(), playing)?
+        else {
+            return Ok(false);
+        };
+        let moving = match playing {
+            Playing::Step { timeline, .. } => moving_keys(timeline),
+            Playing::Transition { .. } => BTreeSet::new(),
+        };
+        state.played.paint(
+            ui.ctx(),
+            painter,
+            id,
+            played,
+            &moving,
+            scale,
+            t.slide_rect(drawn.size()),
+        )?;
+        Ok(true)
     }
 
     /// ⌘+, ⌘− and ⌘0 while no other widget has the keyboard and the host has not kept them

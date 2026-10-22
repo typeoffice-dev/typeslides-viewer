@@ -25,6 +25,7 @@ mod fonts;
 mod handle;
 mod hit;
 mod place;
+mod played;
 mod transform;
 
 pub use canvas::{Canvas, CanvasOutput, CanvasState, Ghost, HANDLE_REACH, Mode, Overlay};
@@ -37,5 +38,6 @@ pub use fonts::DeckFonts;
 pub use handle::ROTATION_REACH;
 pub use hit::{Answers, LINE_REACH, Target, hit_rule};
 pub use place::{Drop, LEAVE_REACH, Mark, Place, SlideLayout};
+pub use played::{MAX_LAYERS, PLAYED_BUDGET, PLAYED_SLOTS, PlayWork, PlayedCache, Playing};
 pub use slideglance_registry::layout::PlanKey;
 pub use transform::{SlideTransform, ZOOM_STEPS, Zoom};

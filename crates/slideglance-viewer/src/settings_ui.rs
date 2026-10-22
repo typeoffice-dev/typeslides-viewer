@@ -29,13 +29,18 @@ use crate::keys::{
     VIEWER_LICENSES_COLUMN_LICENSE, VIEWER_LICENSES_COLUMN_NAME, VIEWER_LICENSES_COLUMN_USED_BY,
     VIEWER_LICENSES_HEADING, VIEWER_LICENSES_NO_TEXT, VIEWER_LICENSES_USE_APP_FONTS,
     VIEWER_LICENSES_USE_ICONS, VIEWER_LICENSES_USE_LOGO, VIEWER_LICENSES_USE_UI_FONT,
-    VIEWER_LICENSES_USED_CRATES, VIEWER_LICENSES_USED_MORE, VIEWER_SETTINGS_BACK,
+    VIEWER_LICENSES_USED_CRATES, VIEWER_LICENSES_USED_MORE, VIEWER_SETTINGS_A11Y_MOTION,
+    VIEWER_SETTINGS_A11Y_MOTION__DESCRIPTION, VIEWER_SETTINGS_A11Y_MOTION_PLAY,
+    VIEWER_SETTINGS_A11Y_MOTION_REDUCE, VIEWER_SETTINGS_A11Y_MOTION_SYSTEM, VIEWER_SETTINGS_BACK,
     VIEWER_SETTINGS_GROUP_LANGUAGE, VIEWER_SETTINGS_LANGUAGE,
     VIEWER_SETTINGS_LANGUAGE__DESCRIPTION, VIEWER_SETTINGS_LANGUAGE_SYSTEM,
     VIEWER_SETTINGS_PDF_HIDDEN, VIEWER_SETTINGS_PDF_HIDDEN__DESCRIPTION,
-    VIEWER_SETTINGS_SECTION_ABOUT, VIEWER_SETTINGS_SECTION_GENERAL, VIEWER_SETTINGS_SECTION_PDF,
+    VIEWER_SETTINGS_SECTION_ABOUT, VIEWER_SETTINGS_SECTION_ACCESSIBILITY,
+    VIEWER_SETTINGS_SECTION_GENERAL, VIEWER_SETTINGS_SECTION_PDF,
 };
-use crate::settings::Section;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::settings::{PdfFolder, Startup};
+use crate::settings::{Motion, Section};
 use crate::{BarCommand, Page, Viewer};
 
 /// What the user did on a page of the settings.
@@ -44,16 +49,17 @@ enum Intent {
     /// Chose the display language, `None` for the system language.
     Language(Option<Language>),
     #[cfg(not(target_arch = "wasm32"))]
-    Startup(crate::settings::Startup),
+    Startup(Startup),
     #[cfg(not(target_arch = "wasm32"))]
     RecentCount(usize),
     #[cfg(not(target_arch = "wasm32"))]
     ClearRecent,
     #[cfg(not(target_arch = "wasm32"))]
-    PdfFolder(crate::settings::PdfFolder),
+    PdfFolder(PdfFolder),
     PdfHidden(bool),
     #[cfg(not(target_arch = "wasm32"))]
     PdfOpen(bool),
+    Motion(Motion),
     /// Chose a section in the menu.
     Section(Section),
     /// Pressed the menu's back row.
@@ -76,6 +82,7 @@ impl Section {
         match self {
             Section::General => VIEWER_SETTINGS_SECTION_GENERAL,
             Section::PdfExport => VIEWER_SETTINGS_SECTION_PDF,
+            Section::Accessibility => VIEWER_SETTINGS_SECTION_ACCESSIBILITY,
             Section::About => VIEWER_SETTINGS_SECTION_ABOUT,
         }
     }
@@ -84,6 +91,7 @@ impl Section {
         match self {
             Section::General => Icon::Settings,
             Section::PdfExport => Icon::ArrowExport,
+            Section::Accessibility => Icon::Accessibility,
             Section::About => Icon::Info,
         }
     }
@@ -131,6 +139,7 @@ impl Viewer {
                     scrolled(ui, "slideglance-viewer-settings", |ui| match section {
                         Section::General => self.general_rows(ui, &mut intents),
                         Section::PdfExport => self.pdf_rows(ui, &mut intents),
+                        Section::Accessibility => self.accessibility_rows(ui, &mut intents),
                         Section::About => self.about_card(ui, look, &mut intents),
                     });
                 });
@@ -197,6 +206,32 @@ impl Viewer {
             }
             #[cfg(not(target_arch = "wasm32"))]
             self.pdf_open_row(ui, intents);
+        });
+    }
+
+    /// 「접근성」: how a show plays animations and transitions.
+    fn accessibility_rows(&self, ui: &mut Ui, intents: &mut Vec<Intent>) {
+        let (look, l10n) = (&self.look, &self.l10n);
+        ui.spacing_mut().item_spacing.y = 0.0;
+        SettingGroup::untitled().show(ui, |ui| {
+            let name = l10n.text(VIEWER_SETTINGS_A11Y_MOTION);
+            let options = vec![
+                (Motion::Play, l10n.text(VIEWER_SETTINGS_A11Y_MOTION_PLAY)),
+                (Motion::Reduce, l10n.text(VIEWER_SETTINGS_A11Y_MOTION_REDUCE)),
+                (Motion::System, l10n.text(VIEWER_SETTINGS_A11Y_MOTION_SYSTEM)),
+            ];
+            let chosen = options
+                .iter()
+                .position(|(motion, _)| *motion == self.settings.motion)
+                .unwrap_or(0);
+            let (_, picked) = SettingRow::new(name.clone())
+                .description(l10n.text(VIEWER_SETTINGS_A11Y_MOTION__DESCRIPTION))
+                .show(ui, |ui| {
+                    Dropdown::new(look, name, options, chosen, SETTING_VALUE_WIDTH).show(ui)
+                });
+            if let Some(motion) = picked {
+                intents.push(Intent::Motion(motion));
+            }
         });
     }
 
@@ -391,6 +426,7 @@ impl Viewer {
                 Intent::PdfHidden(hidden) => self.change_settings(|s| s.pdf_hidden = hidden),
                 #[cfg(not(target_arch = "wasm32"))]
                 Intent::PdfOpen(open) => self.change_settings(|s| s.pdf_open = open),
+                Intent::Motion(motion) => self.change_settings(|s| s.motion = motion),
                 Intent::Section(section) => self.open_page(Page::Settings(section)),
                 Intent::Back => self.close_page(),
                 Intent::ShowLicenses => self.open_page(Page::Licenses),
@@ -439,7 +475,6 @@ impl Viewer {
             VIEWER_SETTINGS_PDF_FOLDER_BESIDE, VIEWER_SETTINGS_PDF_FOLDER_DOCUMENTS,
             VIEWER_SETTINGS_PDF_FOLDER_LAST,
         };
-        use crate::settings::PdfFolder;
 
         let (look, l10n) = (&self.look, &self.l10n);
         let name = l10n.text(VIEWER_SETTINGS_PDF_FOLDER);
@@ -488,7 +523,7 @@ impl Viewer {
             VIEWER_SETTINGS_STARTUP, VIEWER_SETTINGS_STARTUP_LAST,
             VIEWER_SETTINGS_STARTUP_START_PAGE,
         };
-        use crate::settings::{RECENT_COUNTS, Startup};
+        use crate::settings::RECENT_COUNTS;
         use slideglance_look::tokens::settings::NUMBER_DROPDOWN_WIDTH;
 
         let (look, l10n) = (&self.look, &self.l10n);

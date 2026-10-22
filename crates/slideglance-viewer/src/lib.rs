@@ -10,9 +10,10 @@
 //!
 //! Every view draws its slides through the one canvas state, so they share one bound
 //! ([`slideglance_canvas::SlideCache`]) and one invalidation. A deck opened from a folder is
-//! watched: [`Viewer::logic`] drains the session's watch every [`DRAIN_INTERVAL`], the cadence
-//! the watch's bound is sized for, and asks for a frame at that cadence so a change made by
-//! the writer is shown while nothing else moves. The slides a build redrew are dropped from
+//! watched: the watch asks for a frame when it takes a change, and [`Viewer::logic`] drains it
+//! then, at most every [`DRAIN_INTERVAL`], the cadence the watch's bound is sized for, so a
+//! change made by the writer is shown while nothing else moves and a window whose deck does
+//! not change asks for no frame. The slides a build redrew are dropped from
 //! the canvas and drawn again from the new build, in whichever view shows them.
 //!
 //! On the desktop the viewer opens a presentation folder or a PPTX file itself
@@ -65,6 +66,7 @@ mod normal;
 #[cfg(not(target_arch = "wasm32"))]
 mod opening;
 mod pdf;
+mod play;
 pub mod reason;
 pub mod recent;
 pub mod settings;
@@ -317,6 +319,8 @@ pub struct Viewer {
     language_choice: settings::DisplayLanguage,
     /// The system's languages, most wanted first.
     system_languages: Vec<String>,
+    /// Whether the system asks for reduced motion; `None` until the app tells.
+    system_motion: Option<bool>,
     /// What the app gave the about page.
     about: Option<about::AboutInfo>,
     /// What the license list keeps while its page is open.
@@ -327,6 +331,9 @@ pub struct Viewer {
     data_notices: app_data::DataNotices,
     #[cfg(not(target_arch = "wasm32"))]
     drained: Option<Instant>,
+    /// Whether the session's watch asks the window for a frame when it takes a change.
+    #[cfg(not(target_arch = "wasm32"))]
+    waking: bool,
     /// What is open, the recent list and how opening the last chosen path went.
     #[cfg(not(target_arch = "wasm32"))]
     opening: opening::Opening,
@@ -365,12 +372,15 @@ impl Default for Viewer {
             settings: settings::Settings::default(),
             language_choice: settings::DisplayLanguage::default(),
             system_languages: Vec::new(),
+            system_motion: None,
             about: None,
             licenses: settings_ui::Licenses::default(),
             version_copied: false,
             data_notices: app_data::DataNotices::default(),
             #[cfg(not(target_arch = "wasm32"))]
             drained: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            waking: false,
             #[cfg(not(target_arch = "wasm32"))]
             opening: opening::Opening::new(),
         }
@@ -389,6 +399,10 @@ impl Viewer {
     /// Shows `session` from its first slide in the normal view, in place of what was shown.
     pub fn open(&mut self, session: Session) {
         self.session = Some(session);
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.waking = false;
+        }
         self.slide = 0;
         self.view = View::Normal;
         self.show = None;
@@ -544,8 +558,10 @@ impl Viewer {
     }
 
     /// Opens what was dropped on the window ([`Viewer::open_path`]) and takes what the writer
-    /// changed: drains the watch when [`DRAIN_INTERVAL`] has passed since the last drain, and
-    /// asks `ctx` for a frame when the next one is due.
+    /// changed: drains the watch when it holds a change and [`DRAIN_INTERVAL`] has passed since
+    /// the last drain, and asks `ctx` for a frame when the next drain is due. The watch asks
+    /// `ctx` for a frame itself when it takes a change, so a viewer whose deck nothing changes
+    /// asks for none.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn logic(&mut self, ctx: &Context) {
         self.logic_at(ctx, Instant::now());
@@ -561,23 +577,34 @@ impl Viewer {
         if session.watch_pending().is_none() {
             return;
         }
-        let due = self
-            .drained
-            .is_none_or(|at| now.duration_since(at) >= DRAIN_INTERVAL);
-        if due {
-            self.drained = Some(now);
-            match session.poll() {
-                Ok(true) => self.rebuilt(),
-                Ok(false) => {}
-                Err(e) => {
-                    self.message = Some(Message::new(
-                        keys::VIEWER_WATCH_FAILED,
-                        Args::new().message("reason", reason::session_error(&e)),
-                    ));
-                }
+        if !self.waking {
+            let wake = ctx.clone();
+            session.set_waker(Arc::new(move || wake.request_repaint()));
+            self.waking = true;
+        }
+        if !session.needs_drain() {
+            return;
+        }
+        let since = self.drained.map(|at| now.duration_since(at));
+        if since.is_some_and(|since| since < DRAIN_INTERVAL) {
+            ctx.request_repaint_after(DRAIN_INTERVAL - since.unwrap_or_default());
+            return;
+        }
+        self.drained = Some(now);
+        match session.poll() {
+            Ok(true) => self.rebuilt(),
+            Ok(false) => {}
+            Err(e) => {
+                self.message = Some(Message::new(
+                    keys::VIEWER_WATCH_FAILED,
+                    Args::new().message("reason", reason::session_error(&e)),
+                ));
             }
         }
-        ctx.request_repaint_after(DRAIN_INTERVAL);
+        // What came in during the drain, or a deck gone and looked for again, is drained next.
+        if self.session.as_ref().is_some_and(Session::needs_drain) {
+            ctx.request_repaint_after(DRAIN_INTERVAL);
+        }
     }
 
     /// A deck in memory changes only when another is opened.
@@ -608,7 +635,9 @@ impl Viewer {
             self.hit = None;
         }
         self.go_to(self.slide);
-        self.keep_show_within();
+        if !changes.is_empty() {
+            self.show_edited(changes.all, &changes.slides);
+        }
     }
 
     /// Draws the viewer in `ui`, in its view or the page open over it and in its look, which
@@ -621,6 +650,8 @@ impl Viewer {
         if ui.ctx().options(|o| o.zoom_with_keyboard) {
             ui.ctx().options_mut(|o| o.zoom_with_keyboard = false);
         }
+        // A show moves to this frame's time before the frame's keys move it on.
+        self.show_tick(ui.ctx());
         self.keyboard(ui);
         #[cfg(not(target_arch = "wasm32"))]
         self.poll_export(ui.ctx());

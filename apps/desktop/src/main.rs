@@ -57,6 +57,8 @@ fn main() -> RunResult {
 mod dialogs;
 #[cfg(not(target_arch = "wasm32"))]
 mod export;
+#[cfg(not(target_arch = "wasm32"))]
+mod motion;
 
 /// The about data the build generated: the version, the commit and the open-source list.
 #[cfg(not(target_arch = "wasm32"))]
@@ -89,19 +91,22 @@ mod desktop {
     use crate::export::Host;
     #[cfg(target_os = "macos")]
     use crate::menu::MenuBar;
+    use crate::motion::SystemMotion;
 
     /// The window's inner size when no place is kept for it.
     const DEFAULT_SIZE: [f32; 2] = [1280.0, 800.0];
 
     /// The window: the viewer, drained of the writer's changes before each frame, with the
     /// file dialogs it asks for, the title last given to the window, the app font set its UI
-    /// fonts come from, where the window stands on each display and, on macOS, the menu bar.
+    /// fonts come from, where the window stands on each display, the system's reduced-motion
+    /// setting and, on macOS, the menu bar.
     pub struct Window {
         viewer: Viewer,
         dialogs: FileDialogs<Rfd>,
         title: String,
         fonts: Option<Arc<AppFonts>>,
         places: WindowTracker,
+        motion: SystemMotion,
         #[cfg(target_os = "macos")]
         menu: Option<MenuBar>,
     }
@@ -137,6 +142,7 @@ mod desktop {
                 title,
                 fonts,
                 places,
+                motion: SystemMotion::new(),
                 #[cfg(target_os = "macos")]
                 menu,
             }
@@ -153,6 +159,9 @@ mod desktop {
                 self.menu = None;
             }
             self.dialogs.update(ctx, frame, &mut self.viewer);
+            if let Some(reduce) = self.motion.reduce() {
+                self.viewer.set_system_motion(reduce);
+            }
             self.viewer.logic(ctx);
             let tracked = self.places.track(&ctx.input(|i| i.viewport().clone()));
             for command in tracked.commands {

@@ -37,6 +37,7 @@ slideglance-font = { git = "https://github.com/SlideGlance/slideglance-builder",
 slideglance-draw = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "764fc32f67474e4d15432ae784f5f11cdab7e74b" }
 slideglance-pdf = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "764fc32f67474e4d15432ae784f5f11cdab7e74b" }
 slideglance-pptx = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "764fc32f67474e4d15432ae784f5f11cdab7e74b" }
+slideglance-playback = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "764fc32f67474e4d15432ae784f5f11cdab7e74b" }
 zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2"] }
 egui = "0.37"
 eframe = "0.37"
@@ -75,6 +76,8 @@ dirs = "7.0.0"
 jiff = "0.2.38"
 serde = { version = "1.0.229", features = ["derive"] }
 muda = { version = "0.21.2", default-features = false }
+# The macOS shell reads the system's reduced-motion setting through AppKit's safe binding.
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSWorkspace", "NSAccessibility"] }
 
 [profile.release]
 debug = "line-tables-only"

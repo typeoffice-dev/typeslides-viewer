@@ -7,6 +7,7 @@
 //! | 「뷰어 · 설정 · 일반」 | `settings_general` |
 //! | 「뷰어 · 설정 · 표시 언어 목록」 | `settings_language_list` |
 //! | 「뷰어 · 설정 · PDF 내보내기」 | `settings_pdf` |
+//! | 「뷰어 · 설정 · 접근성」 | `settings_accessibility` |
 //! | 「뷰어 · 설정 · 정보」 | `settings_about` |
 //! | 「뷰어 · 설정 · 정보 · 버전 정보를 복사함」 | `settings_about_copied` |
 //! | 「뷰어 · 설정 · 오픈 소스 라이선스」 | `settings_licenses` |
@@ -16,7 +17,8 @@
 //! | 「뷰어 · 설정을 저장하지 못함」 | `settings_unsaved` |
 //!
 //! The settings menu of a frame lists the sections whose values something reads (일반, PDF
-//! 내보내기, 정보); the mockup's frames draw the full menu the later sections complete.
+//! 내보내기, 접근성, 정보); the mockup's frames draw the full menu the later sections complete,
+//! and the 접근성 frame's rows the screen reader and focus rows V23 adds.
 
 #[path = "../../slideglance-look/tests/common/pseudo.rs"]
 mod pseudo;
@@ -31,7 +33,7 @@ use slideglance_l10n::Language;
 use slideglance_look::widgets::MessageKind;
 use slideglance_viewer::about::{AboutInfo, License, Use, UsedBy};
 use slideglance_viewer::commands::Command;
-use slideglance_viewer::settings::{PdfFolder, Section, Startup};
+use slideglance_viewer::settings::{Motion, PdfFolder, Section, Startup};
 use slideglance_viewer::{Page, Viewer};
 use support::{Framed, framed, scratch};
 
@@ -154,6 +156,14 @@ fn pdf_page(dir: &Path, language: Language, size: (f32, f32)) -> Harness<'static
     page_at(dir, Page::Settings(Section::PdfExport), language, size)
 }
 
+fn accessibility_page(
+    dir: &Path,
+    language: Language,
+    size: (f32, f32),
+) -> Harness<'static, Framed> {
+    page_at(dir, Page::Settings(Section::Accessibility), language, size)
+}
+
 fn about_page(dir: &Path, language: Language, size: (f32, f32)) -> Harness<'static, Framed> {
     page_at(dir, Page::Settings(Section::About), language, size)
 }
@@ -217,6 +227,7 @@ const FRAMES: &[(&str, MakeFrame)] = &[
     ("settings_general", general_page),
     ("settings_language_list", language_list_state),
     ("settings_pdf", pdf_page),
+    ("settings_accessibility", accessibility_page),
     ("settings_about", about_page),
     ("settings_about_copied", about_copied_state),
     ("settings_licenses", licenses_page),
@@ -254,6 +265,13 @@ fn language_list() {
 fn pdf() {
     let mut h = frame("settings_pdf");
     h.snapshot("settings_pdf");
+}
+
+#[test]
+fn accessibility() {
+    let mut h = frame("settings_accessibility");
+    h.get_by_label("애니메이션과 화면 전환: 시스템 설정을 따름");
+    h.snapshot("settings_accessibility");
 }
 
 #[test]
@@ -398,6 +416,16 @@ fn the_settings_page_changes_the_values_the_viewer_reads() {
     assert!(h.state().viewer.settings().pdf_hidden);
     assert!(h.state().viewer.settings().pdf_open);
 
+    // 「접근성」: how a show plays its motion.
+    h.get_by_label("접근성").click();
+    h.run();
+    h.get_by_label("애니메이션과 화면 전환: 시스템 설정을 따름").click();
+    h.run();
+    h.get_by_label("줄이기").click();
+    h.run();
+    assert_eq!(h.state().viewer.settings().motion, Motion::Reduce);
+    assert!(h.state().viewer.reduced_motion());
+
     // Everything the page changed is in the file the next start reads.
     let next = viewer_with_about(&dir, &[]);
     assert_eq!(next.settings(), h.state().viewer.settings());
@@ -433,10 +461,10 @@ fn the_menu_shows_only_the_sections_whose_values_something_reads() {
     let mut v = viewer_with_about(&dir, &[]);
     v.open_page(Page::Settings(Section::General));
     let h = framed(v, Language::Korean, WINDOW);
-    for shown in ["일반", "PDF 내보내기", "정보"] {
+    for shown in ["일반", "PDF 내보내기", "접근성", "정보"] {
         assert!(h.query_all_by_label(shown).count() >= 1, "{shown}");
     }
-    for later in ["보기", "슬라이드 쇼", "글꼴", "접근성"] {
+    for later in ["보기", "슬라이드 쇼", "글꼴"] {
         assert!(
             h.query_by_label(later).is_none(),
             "{later} comes with its behaviour"
