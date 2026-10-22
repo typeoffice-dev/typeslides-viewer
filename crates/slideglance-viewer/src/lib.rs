@@ -472,11 +472,7 @@ impl Viewer {
             fonts.set_ui_language(drawn);
             self.canvas.invalidate(true, &BTreeSet::new());
             #[cfg(not(target_arch = "wasm32"))]
-            {
-                let cache = self.canvas.cache_mut();
-                let source = cache.source().map(|s| s.in_language(drawn));
-                cache.set_source(source);
-            }
+            self.share_build();
         }
     }
 
@@ -543,7 +539,7 @@ impl Viewer {
     }
 
     fn deck(&self) -> Option<&Deck> {
-        self.session.as_ref()?.built().map(|b| &b.deck)
+        self.session.as_ref()?.built().map(|b| &*b.deck)
     }
 
     fn slide_count(&self) -> usize {
@@ -619,7 +615,7 @@ impl Viewer {
         });
         #[cfg(not(target_arch = "wasm32"))]
         if changed || self.canvas.cache().source().is_none() {
-            self.share_build(drawn);
+            self.share_build();
         }
         if !self.hits.is_empty() {
             self.hits.clear();
@@ -629,27 +625,19 @@ impl Viewer {
         self.keep_show_within();
     }
 
-    /// Gives the canvas's drawing threads the build shown: a copy of its deck shared with
-    /// them, its folder's files and the app font set, made once a build. A build that failed
+    /// Gives the canvas's drawing threads the build shown: its deck and the faces its words
+    /// are drawn in, both shared with this window, so nothing is copied. A build that failed
     /// leaves the threads the deck before it, which the screens still show.
     #[cfg(not(target_arch = "wasm32"))]
-    fn share_build(&mut self, language: UiLanguage) {
+    fn share_build(&mut self) {
         let Some(session) = &self.session else {
             self.canvas.cache_mut().set_source(None);
             return;
         };
-        let Some(built) = session.built() else {
+        let (Some(built), Some(Ok(fonts))) = (session.built(), &self.fonts) else {
             return;
         };
-        if !matches!(self.fonts, Some(Ok(_))) {
-            return;
-        }
-        let source = DrawSource::new(
-            Arc::new(built.deck.clone()),
-            Arc::new(session.files().clone()),
-            session.fonts().cloned(),
-            language,
-        );
+        let source = DrawSource::new(Arc::clone(&built.deck), fonts.clone());
         self.canvas.cache_mut().set_source(Some(source));
     }
 

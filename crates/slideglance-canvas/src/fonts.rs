@@ -9,11 +9,13 @@ use slideglance_model::deck::Deck;
 use slideglance_render::{RenderOptions, TextFonts, UiLanguage};
 
 /// The faces a build's words are drawn in. Made again when the build changes, since the
-/// deck's embedded faces and the fonts in its folder are part of the chain.
+/// deck's embedded faces and the fonts in its folder are part of the chain. A copy shares
+/// the chain, so the threads that draw the slides draw them in the faces the screen does.
+#[derive(Clone)]
 pub struct DeckFonts {
     /// `None` without an app font set: the slides are drawn with no words, as the
     /// renderer reports.
-    resolver: Option<Box<dyn FontResolver>>,
+    resolver: Option<Arc<dyn FontResolver + Send + Sync>>,
     mapping: FontMapping,
     /// The language the renderer's own text (a chart's display-unit name) is drawn in.
     ui_language: UiLanguage,
@@ -31,7 +33,9 @@ impl DeckFonts {
         files: &dyn DeckFiles,
         app: Option<&Arc<AppFonts>>,
     ) -> Result<Self, LayoutFailure> {
-        let resolver = app.map(|app| text_resolver(deck, files, app)).transpose()?;
+        let resolver = app
+            .map(|app| text_resolver(deck, files, app).map(Arc::from))
+            .transpose()?;
         Ok(DeckFonts {
             resolver,
             mapping: default_font_mapping(),

@@ -24,12 +24,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use egui::Context;
 use slideglance_canvas::DeckFonts;
-use slideglance_font::AppFonts;
 use slideglance_l10n::{Args, Localizer, ScreenText};
 use slideglance_model::deck::Deck;
 use slideglance_pdf::{PdfError, PdfOutput, Undrawn, UndrawnKind};
-use slideglance_render::UiLanguage;
-use slideglance_session::Sources;
 
 use crate::hosts::{ExportDialog, ViewerDialog};
 use crate::jobs::{JobControl, JobEnd, JobId, JobRunner};
@@ -287,14 +284,12 @@ pub(crate) struct Failed {
     pub cause: ExportCause,
 }
 
-/// An owned copy of the presentation as it stands, and of what draws it, to export from any
-/// thread: the deck, the files its pictures and faces are read from, the app font set and the
-/// language the renderer's own text is drawn in.
+/// The presentation as it stands and what draws it, to export from any thread: the build's
+/// deck and the faces its words are drawn in, both shared with the window, so taking it
+/// copies nothing and an edit made meanwhile leaves it as it was.
 pub struct PdfSnapshot {
-    deck: Deck,
-    files: Sources,
-    app: Option<Arc<AppFonts>>,
-    language: UiLanguage,
+    deck: Arc<Deck>,
+    fonts: DeckFonts,
     hidden: bool,
 }
 
@@ -326,11 +321,8 @@ impl PdfSnapshot {
         &self,
         step: &mut dyn FnMut(usize) -> bool,
     ) -> Result<PdfOutput, PdfExportError> {
-        let mut fonts = DeckFonts::new(&self.deck, &self.files, self.app.as_ref())
-            .map_err(|e| PdfExportError::Fonts(e.to_string()))?;
-        fonts.set_ui_language(self.language);
         let slides = exported_slides(&self.deck, self.hidden);
-        build_pdf(&self.deck, &fonts.options(), &slides, step)
+        build_pdf(&self.deck, &self.fonts.options(), &slides, step)
     }
 
     /// The slide a page of the document is, from 0.
@@ -378,16 +370,14 @@ impl Viewer {
     pub fn pdf_snapshot(&self, hidden: bool) -> Result<PdfSnapshot, PdfExportError> {
         let session = self.session.as_ref().ok_or(PdfExportError::NotBuilt)?;
         let built = session.built().ok_or(PdfExportError::NotBuilt)?;
-        let language = match &self.fonts {
-            Some(Ok(fonts)) => fonts.ui_language(),
+        let fonts = match &self.fonts {
+            Some(Ok(fonts)) => fonts.clone(),
             Some(Err(e)) => return Err(PdfExportError::Fonts(e.to_string())),
             None => return Err(PdfExportError::NotBuilt),
         };
         Ok(PdfSnapshot {
-            deck: built.deck.clone(),
-            files: session.files().clone(),
-            app: session.fonts().cloned(),
-            language,
+            deck: Arc::clone(&built.deck),
+            fonts,
             hidden,
         })
     }

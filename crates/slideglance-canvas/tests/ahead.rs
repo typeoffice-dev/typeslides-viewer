@@ -26,17 +26,11 @@ use slideglance_canvas::{
     Ahead, Canvas, DRAWERS, DrawSource, Mode, Need, PICTURE_BUDGET, SWIPE_REACH, SlideCache, Swipe,
     Zoom,
 };
-use slideglance_render::UiLanguage;
 
 /// The source the drawing threads draw the state's deck from.
 fn source(s: &State) -> DrawSource {
     let built = s.session.built().unwrap();
-    DrawSource::new(
-        Arc::new(built.deck.clone()),
-        Arc::new(s.session.files().clone()),
-        s.session.fonts().cloned(),
-        UiLanguage::default(),
-    )
+    DrawSource::new(Arc::clone(&built.deck), s.fonts.clone())
 }
 
 /// What a frame of [`ahead_harness`] saw.

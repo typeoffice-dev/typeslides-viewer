@@ -3,11 +3,10 @@
 //! ([`DrawSource`]), while the screen shows what it has in their place. A target without
 //! threads (wasm32) draws one asked picture in a frame the host says is still.
 //!
-//! Bound: at most [`DRAWERS`] slides in flight, each answered once with its pictures; the requests a frame
-//! asks for, dropped when the frame ends; and for each drawing thread the faces of one source,
-//! released when a request names another or the cache goes. A thread drawing when its source
-//! is replaced keeps that source (one copy of a deck) until the picture it draws is done; a
-//! thread ends after the request it draws when the cache is dropped.
+//! Bound: at most [`DRAWERS`] slides in flight, each answered once with its pictures, and the
+//! requests a frame asks for, dropped when the frame ends. A thread drawing when its source is
+//! replaced keeps that source (the build's deck and faces, shared) until the picture it draws
+//! is done; a thread ends after the job it draws when the cache is dropped.
 
 use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
@@ -18,10 +17,8 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use egui::ColorImage;
 #[cfg(not(target_arch = "wasm32"))]
 use egui::Context;
-use slideglance_doc::DeckFiles;
-use slideglance_font::AppFonts;
 use slideglance_model::deck::Deck;
-use slideglance_render::{RenderOptions, UiLanguage};
+use slideglance_render::RenderOptions;
 
 use crate::drawn::{CanvasError, DrawnSlide, draw_slide};
 use crate::fonts::DeckFonts;
@@ -30,49 +27,25 @@ use crate::fonts::DeckFonts;
 /// large slide that takes long and one for the list's small ones beside it.
 pub const DRAWERS: usize = 2;
 
-/// What the drawing threads draw from: one build's deck, shared with them, and what its
-/// words are drawn in. Made by the owner of the deck once a build, never a frame.
+/// What the drawing threads draw from: one build's deck and the faces its words are drawn
+/// in, both shared with the screen that shows the build, so making one copies nothing.
+#[derive(Clone)]
 pub struct DrawSource {
     deck: Arc<Deck>,
-    files: Arc<dyn DeckFiles + Send + Sync>,
-    app: Option<Arc<AppFonts>>,
-    ui_language: UiLanguage,
+    fonts: DeckFonts,
 }
 
 impl DrawSource {
-    /// The deck `deck` of a build, its folder's `files` and the app font set `app`, the
-    /// renderer's own text drawn in `ui_language`: what [`DeckFonts::new`] makes the faces of.
+    /// The deck `deck` of a build drawn in `fonts`.
     #[must_use]
-    pub fn new(
-        deck: Arc<Deck>,
-        files: Arc<dyn DeckFiles + Send + Sync>,
-        app: Option<Arc<AppFonts>>,
-        ui_language: UiLanguage,
-    ) -> Self {
-        DrawSource {
-            deck,
-            files,
-            app,
-            ui_language,
-        }
+    pub fn new(deck: Arc<Deck>, fonts: DeckFonts) -> Self {
+        DrawSource { deck, fonts }
     }
 
     /// The deck the threads draw.
     #[must_use]
     pub fn deck(&self) -> &Deck {
         &self.deck
-    }
-
-    /// The same deck and faces with the renderer's own text drawn in `ui_language`; shares
-    /// what this source holds.
-    #[must_use]
-    pub fn in_language(&self, ui_language: UiLanguage) -> DrawSource {
-        DrawSource {
-            deck: Arc::clone(&self.deck),
-            files: Arc::clone(&self.files),
-            app: self.app.clone(),
-            ui_language,
-        }
     }
 }
 
@@ -294,11 +267,10 @@ impl Threads {
     }
 }
 
-/// One drawing thread: takes jobs until the cache drops its queue, drawing each with the
-/// faces of its source, made again when the source changes.
+/// One drawing thread: takes jobs until the cache drops its queue, drawing each from its
+/// source.
 #[cfg(not(target_arch = "wasm32"))]
 fn drawer(jobs: &Mutex<Receiver<(Arc<DrawSource>, Job)>>, answer: &Sender<Landed>, ctx: &Context) {
-    let mut fonts: Option<(Arc<DrawSource>, Result<DeckFonts, CanvasError>)> = None;
     loop {
         // A poisoned queue is one whose other thread panicked; this one ends too.
         let next = match jobs.lock() {
@@ -308,28 +280,7 @@ fn drawer(jobs: &Mutex<Receiver<(Arc<DrawSource>, Job)>>, answer: &Sender<Landed
         let Ok((source, job)) = next else {
             return;
         };
-        let same = fonts
-            .as_ref()
-            .is_some_and(|(held, _)| Arc::ptr_eq(held, &source));
-        if !same {
-            let made = DeckFonts::new(&source.deck, &*source.files, source.app.as_ref())
-                .map(|mut f| {
-                    f.set_ui_language(source.ui_language);
-                    f
-                })
-                .map_err(CanvasError::Faces);
-            fonts = Some((Arc::clone(&source), made));
-        }
-        let Some((_, made)) = &fonts else {
-            return;
-        };
-        let landed = match made {
-            Ok(f) => draw_job(&source.deck, &f.options(), job),
-            Err(e) => Landed {
-                job,
-                drawn: Err(e.clone()),
-            },
-        };
+        let landed = draw_job(&source.deck, &source.fonts.options(), job);
         if answer.send(landed).is_err() {
             return;
         }
