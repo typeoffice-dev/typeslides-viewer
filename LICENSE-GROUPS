@@ -4,7 +4,9 @@ Members line names the crates of Cargo.lock and the blocks of NOTICE the row sta
 ending in * stands for every name that starts with what comes before it); the Uses line names what
 the row is used for, by ids whose names are the app's text viewer-licenses-use-<id>. The rows are
 listed in this order; whatever no row names is counted in one last row of the other libraries,
-which shows each of them with its license text.
+which shows each of them with its license text. The desktop and the web app read this file and
+ship different crates, so a member may name a crate only one of them ships; a row must name
+something each app ships.
 
 egui · eframe
   Members: egui, eframe, egui-winit, egui-wgpu, egui_glow, epaint, epaint_default_fonts, emath, ecolor

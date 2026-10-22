@@ -419,8 +419,10 @@ fn license_files(folder: &Path) -> Vec<PathBuf> {
 ///
 /// # Errors
 ///
-/// [`AboutBuildError::Groups`] when a member of a group names nothing in the list or an entry
-/// falls in two groups.
+/// [`AboutBuildError::Groups`] when a group names nothing in the list or an entry falls in two
+/// groups. A member that names nothing is allowed while another member of its group does: the
+/// desktop and the web app read the same groups and ship different crates (`egui-winit` only on
+/// the desktop).
 pub fn render(
     version: &str,
     commit: Option<&str>,
@@ -484,18 +486,11 @@ pub fn render(
     let mut grouped: Vec<Option<&str>> = vec![None; rows.len()];
     let mut group_rows = String::new();
     for group in groups {
-        for member in &group.members {
-            let probe = GroupSpec {
-                name: group.name.clone(),
-                members: vec![member.clone()],
-                uses: Vec::new(),
-            };
-            if !rows.iter().any(|(_, name, _, _)| probe.holds(name)) {
-                return Err(AboutBuildError::Groups(format!(
-                    "{}: {member} names nothing the app ships",
-                    group.name
-                )));
-            }
+        if !rows.iter().any(|(_, name, _, _)| group.holds(name)) {
+            return Err(AboutBuildError::Groups(format!(
+                "{}: names nothing the app ships",
+                group.name
+            )));
         }
         let mut members = Vec::new();
         let mut licenses: Vec<&str> = Vec::new();
@@ -866,7 +861,8 @@ mod tests {
     }
 
     /// A group names its members by their place in the sorted list, the crates and the NOTICE
-    /// material alike; one that names nothing the app ships, or an entry in two groups, is refused.
+    /// material alike; a member another app ships is passed over, while a group that names
+    /// nothing the app ships, or an entry in two groups, is refused.
     #[test]
     fn the_groups_name_their_members_by_place_and_refuse_what_is_not_shipped() {
         let notice = parse_notice(NOTICE).unwrap();
@@ -882,6 +878,8 @@ mod tests {
         // Sorted: a, A Font, bee, c, Icons Pack.
         assert!(source.contains("LicenseGroup { name: \"One\", license: \"MIT\", uses: &[\"viewer-licenses-use-screen\", \"viewer-licenses-use-copy\"], members: &[0, 2] }"), "{source}");
         assert!(source.contains("LicenseGroup { name: \"Two\", license: \"MIT\", uses: &[\"viewer-licenses-use-icons\"], members: &[4] }"), "{source}");
+        let elsewhere = parse_groups("One\n  Members: a, gone\n  Uses: screen\n").unwrap();
+        assert!(render("1.0.0", None, &[library("a")], &[], &elsewhere).is_ok());
         let stale = parse_groups("One\n  Members: gone\n  Uses: screen\n").unwrap();
         assert!(render("1.0.0", None, &[library("a")], &[], &stale).is_err());
         let twice =
