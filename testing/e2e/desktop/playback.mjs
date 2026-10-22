@@ -268,7 +268,7 @@ export const playbackScenarios = [
     },
   },
   {
-    // A shape trigger (plan V19): the playback VRT's slide-show deck (make_deck.py --show), whose
+    // A shape trigger (plan V19): the playback VRT's slide-show deck (cases/playback-show), whose
     // first slide has one main click step (box 2 fades in) and a trigger sequence on the shape
     // 「trigger」 (box 4 turns by a quarter). The trigger is pressed through its button in the
     // accessibility tree after the main step: box 4 turns and the show stays on slide 1.
@@ -277,7 +277,7 @@ export const playbackScenarios = [
       const builder = join(dirname(ctx.decks.quarterly), "..", "..");
       const dir = ctx.folder("trigger");
       const deck = join(dir, "show.pptx");
-      execFileSync("python3", ["-I", join(builder, "testing", "vrt", "playback", "make_deck.py"), deck, "--show"]);
+      copyFileSync(join(builder, "testing", "vrt", "cases", "playback-show", "deck.pptx"), deck);
       const evidence = join(ctx.evidence, "playback");
       mkdirSync(evidence, { recursive: true });
       await using(await start(ctx, { args: [deck] }), async (app) => {

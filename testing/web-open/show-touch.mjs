@@ -72,7 +72,7 @@ function changed(before, after) {
 
 /** Whether the tools bar is drawn: its fill, lighter than the black band, across its middle. */
 async function toolsShown(page) {
-  const shot = decodePng(await page.screenshot({ clip: { x: BAR.x + 2, y: BAR.y + 2, width: 4, height: 4 }, scale: "css" }));
+  const shot = decodePng(await page.screenshot({ clip: { x: BAR.x + 4, y: BAR.y + 28, width: 4, height: 4 }, scale: "css" }));
   const [r, g, b] = shot.pixels;
   return r + g + b > 30;
 }
@@ -118,10 +118,11 @@ try {
   await settle(page, 1000);
 
   // 「처음부터」.
+  // The tap on 「처음부터」 shows the tools for 3 seconds as every touch does; then they hide.
   await page.touchscreen.tap(FROM_START.x, FROM_START.y);
-  await settle(page, 1500);
+  await settle(page, 3500);
   const start = await page.screenshot({ clip: SLIDE });
-  if (await toolsShown(page)) problems.push("the show tools stand before any touch");
+  if (await toolsShown(page)) problems.push("the show tools stand 3 seconds after the last touch");
 
   // A tap: 「다음」 (the click step) and the tools.
   await page.touchscreen.tap(417, SLIDE.y + 100);
