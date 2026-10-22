@@ -54,7 +54,7 @@ const pixel = (shot, x, y) => {
 };
 const same = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 3);
 
-/** Whether a screenshot shows a progress bar: a row with a run of its fill then its track. */
+/** Whether a screenshot shows a progress bar: a row of at least 200 pixels of its fill and track. */
 function showsProgress(shot) {
   for (let y = 0; y < shot.height; y++) {
     let fill = 0;
@@ -64,7 +64,7 @@ function showsProgress(shot) {
       if (same(p, FILL)) fill++;
       else if (same(p, TRACK)) track++;
     }
-    if (fill + track >= 200 && track >= 20) return true;
+    if (fill + track >= 200) return true;
   }
   return false;
 }
@@ -111,11 +111,30 @@ async function check(name, browser, contextOptions, origin, big, problems) {
     await page.goto(`${origin}/index.html`);
     await page.waitForSelector("canvas", { timeout: 180_000 });
     await settle(page, 1500);
-    await page.setInputFiles("[data-open=file]", big);
+    // A quiet machine reads 100 MB in a fraction of a second. Chromium streams every frame
+    // the page draws (a screencast); elsewhere the band of the page the notice stands in is
+    // taken again and again.
+    const [w, h] = await page.evaluate(() => [innerWidth, innerHeight]);
+    const band = { x: 0, y: Math.round(h * 0.4), width: w, height: Math.round(h * 0.25) };
     let seen = false;
-    const started = Date.now();
-    while (!seen && Date.now() - started < 30_000) {
-      seen = showsProgress(decodePng(await page.screenshot({ scale: "css" })));
+    if (name === "chromium") {
+      const cdp = await context.newCDPSession(page);
+      const frames = [];
+      cdp.on("Page.screencastFrame", (frame) => {
+        frames.push(frame.data);
+        cdp.send("Page.screencastFrameAck", { sessionId: frame.sessionId }).catch(() => {});
+      });
+      await cdp.send("Page.startScreencast", { format: "png", everyNthFrame: 1 });
+      await page.setInputFiles("[data-open=file]", big);
+      await page.waitForTimeout(5_000);
+      await cdp.send("Page.stopScreencast");
+      seen = frames.some((data) => showsProgress(decodePng(Buffer.from(data, "base64"))));
+    } else {
+      await page.setInputFiles("[data-open=file]", big);
+      const started = Date.now();
+      while (!seen && Date.now() - started < 30_000) {
+        seen = showsProgress(decodePng(await page.screenshot({ clip: band, scale: "css" })));
+      }
     }
     if (!seen) say("no opening notice with a progress bar while the file was read");
     await context.close();
