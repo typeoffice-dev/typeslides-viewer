@@ -320,7 +320,8 @@ fn pptx() {
 }
 
 /// Every opening frame fits in the pseudo language, Korean and English, in every window: no
-/// text is cut, runs out of its clip, leaves the screen or lies over another.
+/// text is cut, runs out of its clip, leaves the screen or lies over another, save a status
+/// bar text on the left that ends in an ellipsis.
 #[test]
 fn every_opening_frame_fits_in_every_language() {
     pseudo::every_language(|language| {
@@ -328,7 +329,9 @@ fn every_opening_frame_fits_in_every_language() {
             for (name, state) in FRAMES {
                 let dir = scratch(&format!("fits-{name}"));
                 let harness = harness_in(state(&dir), language, size);
-                pseudo::assert_fits(
+                // The status bar's left texts shorten with an ellipsis when its right group
+                // leaves them too little (viewer.md 「창 구성」 좁은 창); nothing else may.
+                pseudo::assert_fits_with_status_bar(
                     harness.output(),
                     Rect::from_min_size(pos2(0.0, 0.0), vec2(size.0, size.1)),
                     &format!("{name}, {language:?}, {size:?}"),
