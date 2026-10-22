@@ -18,15 +18,17 @@ use egui::{Context, Event, Pos2, Rect, Response, Sense, Ui, vec2};
 use slideglance_canvas::{Canvas, CanvasError, Playing, Zoom};
 use slideglance_draw::NodeKey;
 use slideglance_l10n::{Args, Message};
+use slideglance_look::gesture::{Swipe, SwipeReader};
 use slideglance_look::tokens::show as show_tokens;
 use slideglance_look::widgets::{
     Edge, Label, Surface, Tone, WindowLayout, rule, scrolled, toolbar_separator,
 };
 use slideglance_playback::{Input, Position};
-use slideglance_render::notes_text;
+use slideglance_render::{notes_text, slide_size};
+use slideglance_session::Session;
 
 use crate::commands::{Command, PRESENTER_TOP};
-use crate::components::{EndScreen, Place, PresenterText, ShowTools, TriggerSpot};
+use crate::components::{EndScreen, Place, PresenterText, ShowToolButton, ShowTools, TriggerSpot};
 use crate::keys::{
     VIEWER_PRESENTER_NEXT_HEADING, VIEWER_SHOW_AT_END, VIEWER_SHOW_ENDED, VIEWER_SHOW_NOTES,
     VIEWER_SHOW_TRIGGER, VIEWER_SLIDE_FAILED, VIEWER_SLIDE_POSITION,
@@ -52,6 +54,8 @@ pub(crate) struct Show {
     /// egui's input time until which the show tools bar shows: 3 seconds after the pointer
     /// last moved or pressed.
     tools_until: Option<f64>,
+    /// The finger a swipe is read from.
+    swipes: SwipeReader,
 }
 
 /// `seconds` as minutes and seconds, `mm:ss`, or `h:mm:ss` from an hour on.
@@ -89,6 +93,7 @@ impl Viewer {
                     started: None,
                     elapsed: 0.0,
                     tools_until: None,
+                    swipes: SwipeReader::default(),
                 });
             }
         }
@@ -252,6 +257,23 @@ impl Viewer {
 
     /// The view of a show in progress.
     pub(crate) fn show_view(&mut self, ui: &mut Ui) {
+        // A finger swiped left is 「다음」 and right is 「이전」 in the show and the reading view
+        // (viewer.md 「터치 제스처」), through the command table as a key is.
+        let swiped = match (&mut self.show, self.view) {
+            (Some(show), View::Show | View::Reading) => {
+                ui.input(|i| show.swipes.read(&i.events, i.viewport_rect()))
+            }
+            _ => None,
+        };
+        match swiped {
+            Some(Swipe::Left) => {
+                self.run(ui.ctx(), Command::Next);
+            }
+            Some(Swipe::Right) => {
+                self.run(ui.ctx(), Command::Previous);
+            }
+            Some(Swipe::Up | Swipe::Down) | None => {}
+        }
         let (now, stirred) = ui.input(|i| {
             let moved = i.events.iter().any(|e| {
                 matches!(
@@ -305,19 +327,33 @@ impl Viewer {
             return None;
         }
         ctx.request_repaint_after(Duration::from_secs_f64(until - now));
-        ShowTools::new(screen).show(ctx, |ui| {
-            let mut pressed = None;
-            for (command, place) in [
-                (Command::EndShow, Place::Toolbar),
-                (Command::Previous, Place::ToolbarIcon),
-                (Command::Next, Place::ToolbarIcon),
-            ] {
-                if self.draw_command(ui, place, command, None, true) {
-                    pressed = Some(command);
+        // The slide fitted to the screen, as the show draws it.
+        let ratio = self.slide_ratio_known();
+        let height = (screen.width() * ratio).min(screen.height());
+        let width = height / ratio.max(f32::EPSILON);
+        let slide = Rect::from_center_size(screen.center(), vec2(width, height));
+        ShowTools::new(screen)
+            .touch(self.touch_input, slide)
+            .show(ctx, |ui| {
+                let mut pressed = None;
+                for (command, named) in [
+                    (Command::EndShow, true),
+                    (Command::Previous, false),
+                    (Command::Next, false),
+                ] {
+                    let spec = command.spec();
+                    let Some(icon) = spec.icon else {
+                        continue;
+                    };
+                    let button = ShowToolButton::new(&self.look, icon, self.l10n.text(spec.label))
+                        .named(named)
+                        .enabled(self.enabled(command));
+                    if ui.add(button).clicked() {
+                        pressed = Some(command);
+                    }
                 }
-            }
-            pressed
-        })
+                pressed
+            })
     }
 
     /// The reading view: the slide fitted to the window, a bar to step through the show; a
@@ -426,6 +462,17 @@ impl Viewer {
             pressed = Some(Command::Next);
         }
         pressed
+    }
+
+    /// The slide's height over its width as the last drawing knew it, 0.75 when unknown.
+    fn slide_ratio_known(&self) -> f32 {
+        let Some(built) = self.session.as_ref().and_then(Session::built) else {
+            return 0.75;
+        };
+        match slide_size(&built.deck) {
+            (w, h) if w > 0.0 => (h / w) as f32,
+            _ => 0.75,
+        }
     }
 
     /// The slide's height over its width, 0.75 when unknown.

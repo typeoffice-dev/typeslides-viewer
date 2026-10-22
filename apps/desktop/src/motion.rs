@@ -6,13 +6,19 @@
 //!   a show plays is followed at once.
 //! - Linux: GNOME's `org.gnome.desktop.interface enable-animations`, read once through
 //!   `gsettings` when the window opens; a desktop without it answers nothing.
-//! - Windows: not read. The setting (`SPI_GETCLIENTAREAANIMATION`) is reached only through
-//!   calls the workspace's code does not make (`unsafe` is forbidden), so the show plays.
+//! - Windows: Settings › Accessibility › Visual effects › Animation effects, read from the
+//!   WinRT `UISettings.AnimationsEnabled` property (the `windows` crate's projection, safe Rust)
+//!   every frame.
+
+#[cfg(target_os = "windows")]
+use windows::UI::ViewManagement::UISettings;
 
 /// What the system answers, `None` when it answers nothing the app can read.
 pub struct SystemMotion {
     #[cfg(target_os = "linux")]
     read: Option<bool>,
+    #[cfg(target_os = "windows")]
+    settings: Option<UISettings>,
 }
 
 impl SystemMotion {
@@ -21,6 +27,8 @@ impl SystemMotion {
         SystemMotion {
             #[cfg(target_os = "linux")]
             read: gnome(),
+            #[cfg(target_os = "windows")]
+            settings: UISettings::new().ok(),
         }
     }
 
@@ -38,8 +46,15 @@ impl SystemMotion {
         self.read
     }
 
+    /// Whether the system asks for reduced motion now: animations turned off.
+    #[cfg(target_os = "windows")]
+    pub fn reduce(&self) -> Option<bool> {
+        let enabled = self.settings.as_ref()?.AnimationsEnabled().ok()?;
+        Some(!enabled)
+    }
+
     /// Whether the system asks for reduced motion now.
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
     pub fn reduce(&self) -> Option<bool> {
         None
     }

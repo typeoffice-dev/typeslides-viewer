@@ -5198,6 +5198,7 @@ version = "1.0.0-alpha.0"
 dependencies = [
  "eframe",
  "muda",
+ "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "rfd",
  "slideglance-about-build",
@@ -5206,6 +5207,7 @@ dependencies = [
  "slideglance-look",
  "slideglance-viewer",
  "sys-locale",
+ "windows",
 ]
 
 [[package]]

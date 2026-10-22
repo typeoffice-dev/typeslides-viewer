@@ -618,12 +618,39 @@ pub mod show {
     pub const TOOLS_FILL: Color32 = Color32::from_rgba_premultiplied(20, 20, 20, 199);
     pub const TOOLS_BORDER: Color32 = Color32::from_rgba_premultiplied(31, 31, 31, 31);
     pub const TOOLS_SHOWN: f64 = 3.0;
+    /// A tools bar button's icon and name in white, the hover under it rounded 8 (mockup
+    /// `.vw-ctl span`); a named button (「쇼 마침」) puts its 14 point name 8 points after its icon,
+    /// 10 points inside its left end and 14 inside its right (mockup `.vw-ctl span.vk-lab`).
+    pub const TOOLS_INK: Color32 = Color32::WHITE;
+    pub const TOOLS_HOVER_RADIUS: u8 = 8;
+    pub const TOOLS_TEXT: f32 = 14.0;
+    pub const TOOLS_LABEL_GAP: f32 = 8.0;
+    pub const TOOLS_LABEL_LEFT: f32 = 10.0;
+    pub const TOOLS_LABEL_RIGHT: f32 = 14.0;
+    /// With touch input the bar stands 16 points from the screen's left, in the black band
+    /// below the slide when the band holds it with 20 points below it, else over the slide's
+    /// lower left (viewer.md 「터치」 쇼 도구, mockup `vkCtl`).
+    pub const TOOLS_TOUCH_LEFT: f32 = 16.0;
+    pub const TOOLS_TOUCH_BELOW: f32 = 20.0;
     /// The presenter view's 「다음 슬라이드」: 24 points (viewer.md 「치수」 발표자 보기).
     pub const HEADING_TEXT: f32 = 24.0;
     /// The presenter view's notes: 22 points in `#A8A8A8` (viewer.md 「치수」 발표자 보기 · 발표자
     /// 노트).
     pub const NOTES_TEXT: f32 = 22.0;
     pub const NOTES: Color32 = Color32::from_rgb(0xA8, 0xA8, 0xA8);
+}
+
+/// Touch input (viewer.md 「터치 치수」): what a widget is given in place of 「치수」 when the main
+/// input is touch, and the distances that tell a swipe from a press.
+pub mod touch {
+    /// The least width and height of anything pressed, and the space between two of them.
+    pub const TARGET: f32 = 44.0;
+    pub const GAP: f32 = 8.0;
+    /// A swipe moves at least 32 points, at least twice as far along its direction as across
+    /// it, and starts more than 16 points inside the screen's edge.
+    pub const SWIPE: f32 = 32.0;
+    pub const SWIPE_RATIO: f32 = 2.0;
+    pub const EDGE: f32 = 16.0;
 }
 
 /// Slide previews in the slide list and the slide sorter (viewer.md 「창 구성」, 「치수」 여러

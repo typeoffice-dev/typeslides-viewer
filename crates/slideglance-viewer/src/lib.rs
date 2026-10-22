@@ -320,6 +320,8 @@ pub struct Viewer {
     language_choice: settings::DisplayLanguage,
     /// The system's languages, most wanted first.
     system_languages: Vec<String>,
+    /// Whether the main input is touch (viewer.md 「너비 등급과 터치 배치」 입력 종류).
+    touch_input: bool,
     /// The shape a press in the show landed on while 「트리거 재생」 runs for it.
     trigger_press: Option<NodeKey>,
     /// Whether the system asks for reduced motion; `None` until the app tells.
@@ -377,6 +379,8 @@ impl Default for Viewer {
             system_languages: Vec::new(),
             system_motion: None,
             trigger_press: None,
+            touch_input: false,
+
             about: None,
             licenses: settings_ui::Licenses::default(),
             version_copied: false,

@@ -13,10 +13,9 @@
 // PowerPoint's movie frame there under the VRT's own reason, with the distance in time named.
 //
 // The builder's CLI is named by SLIDEGLANCE_SG (a build of the builder this workspace builds
-// against). The window's pixels are compared as captured: the viewer writes the slide's sRGB
-// values to its window unconverted, so the capture holds them under the display's profile
-// (PowerPoint converts to the display, and its own captures are converted back through the
-// profile they carry).
+// against). The viewer's window is tagged sRGB, so the system converts it to the display as it
+// converts PowerPoint's; each capture is converted back to sRGB through the display profile it
+// carries (`sips --matchTo`) before it is compared, as PowerPoint's captures are.
 
 import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
@@ -101,9 +100,17 @@ function fitted(size, slide) {
   return [(size[0] - w) / 2, (size[1] - h) / 2, w, h];
 }
 
+/// The profile captures are converted to.
+const SRGB = "/System/Library/ColorSync/Profiles/sRGB Profile.icc";
+
 /// The window's pixels, written to `file`.
 function grab(number, file) {
   execFileSync("/usr/sbin/screencapture", ["-x", "-o", `-l${number}`, file]);
+}
+
+/// The capture `file` converted to sRGB through the profile it carries.
+function toSrgb(file) {
+  execFileSync("/usr/bin/sips", ["--matchTo", SRGB, file], { stdio: "ignore" });
 }
 
 /// The mean colour of the part `rect` (fractions of the slide [x, y, w, h]) of the slide
@@ -205,6 +212,7 @@ export const playbackScenarios = [
           const frames = names.map((n) => cells(ref(n), slidePx[0] / slide[2], [0, 0, slide[2], slide[3]], CELL));
           const out = [];
           for (const shot of shots) {
+            toSrgb(shot.file);
             const image = readPng(shot.file);
             const scale = image.width / size[0];
             const own = cells(image, scale, slide, CELL);
@@ -286,6 +294,7 @@ export const playbackScenarios = [
         const shot = (name) => {
           const file = join(evidence, `trigger-${name}.png`);
           grab(number, file);
+          toSrgb(file);
           const image = readPng(file);
           return { image, scale: image.width / size[0] };
         };
@@ -309,6 +318,9 @@ export const playbackScenarios = [
         const was = region(before.image, before.scale, slide, background);
         ctx.rec.notes.push(`background before ${was.map((v) => v.toFixed(0))}, after the trigger ${bg.map((v) => v.toFixed(0))}`);
         check(far(bg, was) < 8, "the trigger moved the show off slide 1");
+        // The window is converted to the display: through its profile the background reads
+        // the slide's own sRGB 3080D0 again.
+        check(far(bg, [0x30, 0x80, 0xd0]) <= 3, `the background reads ${bg.map((v) => v.toFixed(0))} through the display profile, not 48,128,208`);
         await app.key(KEY_CODES.Escape, [], "Esc");
       });
     },

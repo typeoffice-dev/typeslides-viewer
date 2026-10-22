@@ -77,7 +77,12 @@ jiff = "0.2.38"
 serde = { version = "1.0.229", features = ["derive"] }
 muda = { version = "0.21.2", default-features = false }
 # The macOS shell reads the system's reduced-motion setting through AppKit's safe binding.
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSWorkspace", "NSAccessibility"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSWorkspace", "NSAccessibility", "NSApplication", "NSResponder", "NSWindow", "NSView", "NSColorSpace"] }
+# The macOS shell reads the main thread's windows through objc2's safe marker.
+objc2 = "0.6.5"
+# The Windows shell reads the system's animation setting through the WinRT projection, whose
+# property reads are safe Rust.
+windows = { version = "0.62.2", default-features = false, features = ["std", "UI_ViewManagement"] }
 
 [profile.release]
 debug = "line-tables-only"

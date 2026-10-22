@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use egui::accesskit::Role;
 use egui::{
     Context, CursorIcon, Event, FullOutput, Key, Modifiers, PointerButton, Pos2, RawInput, Rect,
-    ViewportId, pos2, vec2,
+    TouchDeviceId, TouchId, TouchPhase, ViewportId, pos2, vec2,
 };
 use egui_kittest::kittest::Queryable;
 use slideglance_canvas::{PLAYED_BUDGET, PLAYED_SLOTS};
@@ -29,7 +29,7 @@ use slideglance_session::{DRAIN_INTERVAL, Session};
 use slideglance_viewer::settings::Motion;
 use slideglance_viewer::{READ_LIMITS, View, Viewer};
 use support::motion::{ADVANCE_MS, FADE_MS, MotionDeck, STEP_1_MS, STEP_2_MS, STEPS};
-use support::{common, framed, scratch};
+use support::{KITTEST_MARGIN, common, framed, scratch};
 
 /// A viewer over the motion deck `deck`, read from the folder it was written to.
 fn viewer(deck: &MotionDeck, name: &str) -> Viewer {
@@ -876,4 +876,78 @@ fn the_show_tools_show_on_a_press_end_the_show_and_hide_after_three_seconds() {
         View::Normal,
         "「쇼 마침」 ends the show"
     );
+}
+
+/// One finger touching at `from`, moving and lifting at `to`, over three frames.
+fn swipe(ctx: &Context, v: &mut Viewer, ms: u32, from: Pos2, to: Pos2) {
+    let touch = |phase, pos| Event::Touch {
+        device_id: TouchDeviceId(1),
+        id: TouchId(7),
+        phase,
+        pos,
+        force: None,
+    };
+    frame_at(ctx, v, ms, vec![touch(TouchPhase::Start, from)]);
+    frame_at(
+        ctx,
+        v,
+        ms + 30,
+        vec![touch(TouchPhase::Move, from.lerp(to, 0.5))],
+    );
+    frame_at(ctx, v, ms + 60, vec![touch(TouchPhase::End, to)]);
+}
+
+/// A finger swiped left is 「다음」 and right is 「이전」 in the show and the reading view; a short
+/// move, a mostly vertical one and one from the screen's edge are no swipe (viewer.md 「터치
+/// 제스처」, 「터치 치수」).
+#[test]
+fn a_swipe_steps_the_show_and_the_reading_view_by_the_touch_distances() {
+    for view in [View::Show, View::Reading] {
+        let ctx = Context::default();
+        let mut v = viewer(&MotionDeck::default(), "play-swipe");
+        v.go_to(0);
+        v.set_view(view);
+        frame_at(&ctx, &mut v, 0, Vec::new());
+        assert_eq!(v.showing(), Some(0));
+        swipe(&ctx, &mut v, 10, pos2(600.0, 400.0), pos2(560.0, 410.0));
+        assert_eq!(v.showing(), Some(1), "{view:?}: left is 「다음」");
+        swipe(&ctx, &mut v, 200, pos2(600.0, 400.0), pos2(640.0, 400.0));
+        assert_eq!(v.showing(), Some(0), "{view:?}: right is 「이전」");
+        swipe(&ctx, &mut v, 400, pos2(600.0, 400.0), pos2(575.0, 400.0));
+        swipe(&ctx, &mut v, 600, pos2(600.0, 400.0), pos2(560.0, 375.0));
+        swipe(&ctx, &mut v, 800, pos2(8.0, 400.0), pos2(200.0, 400.0));
+        assert_eq!(
+            v.showing(),
+            Some(0),
+            "{view:?}: 25 points, a move half across and one from the edge step nothing"
+        );
+    }
+}
+
+/// With touch input the show tools stand the touch gap apart, 16 points from the left in the
+/// band below the slide, each button 44 points (viewer.md 「터치 치수」).
+#[test]
+fn with_touch_the_show_tools_take_their_touch_place_and_sizes() {
+    let mut v = viewer(&MotionDeck::default(), "play-touch-tools");
+    v.set_touch_input(true);
+    v.set_view(View::Show);
+    let mut h = framed(v, Language::Korean, (1024.0, 768.0));
+    h.input_mut()
+        .events
+        .push(Event::PointerMoved(pos2(500.0, 300.0)));
+    h.run();
+    let end = h.get_by_label("쇼 마침").rect();
+    let previous = h.get_by_label("이전").rect();
+    let next = h.get_by_label("다음").rect();
+    for r in [end, previous, next] {
+        assert!(r.height() >= 44.0 && r.width() >= 44.0, "{r:?}");
+    }
+    assert!(
+        (previous.left() - end.right() - 8.0).abs() < 0.5,
+        "{end:?} {previous:?}"
+    );
+    assert!((next.left() - previous.right() - 8.0).abs() < 0.5);
+    // A 1024 by 768 screen leaves 96 points below the slide: the bar stands in that band.
+    let slide_bottom = (768.0 + 1024.0 * 9.0 / 16.0) / 2.0 + KITTEST_MARGIN;
+    assert!(end.top() > slide_bottom, "{end:?} below {slide_bottom}");
 }

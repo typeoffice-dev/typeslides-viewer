@@ -297,6 +297,18 @@ impl Viewer {
         }
     }
 
+    /// Whether the main input is touch, as the app reads it (web: `pointer: coarse`): the
+    /// widgets that have touch sizes take them.
+    pub fn set_touch_input(&mut self, touch: bool) {
+        self.touch_input = touch;
+    }
+
+    /// Whether the main input is touch.
+    #[must_use]
+    pub fn touch_input(&self) -> bool {
+        self.touch_input
+    }
+
     /// Whether a show draws each step at its end and no transition: the settings say so, or
     /// they follow the system and the system asks for it. A system the app could not read
     /// plays them.

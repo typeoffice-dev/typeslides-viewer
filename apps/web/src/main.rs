@@ -118,6 +118,9 @@ mod web {
             if let Some(reduce) = reduced_motion() {
                 self.viewer.set_system_motion(reduce);
             }
+            if let Some(touch) = coarse_pointer() {
+                self.viewer.set_touch_input(touch);
+            }
             let mut inbox = self.inbox.borrow_mut();
             if let Some(failure) = inbox.failure.take() {
                 self.viewer.fail(failure);
@@ -352,6 +355,13 @@ mod web {
         let query = web_sys::window()?
             .match_media("(prefers-reduced-motion: reduce)")
             .ok()??;
+        Some(query.matches())
+    }
+
+    /// Whether the page's main pointer is a finger (`pointer: coarse`): the viewer then draws
+    /// its widgets at their touch sizes; `None` when the page cannot ask.
+    fn coarse_pointer() -> Option<bool> {
+        let query = web_sys::window()?.match_media("(pointer: coarse)").ok()??;
         Some(query.matches())
     }
 

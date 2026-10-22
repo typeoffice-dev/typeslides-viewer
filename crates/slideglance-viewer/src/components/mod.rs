@@ -40,11 +40,12 @@ mod gallery;
 
 use egui::{
     Align2, Area, Color32, Context, CornerRadius, CursorIcon, FontFamily, FontId, Frame, Id,
-    Label as EguiLabel, Order, Rect, Response, RichText, Role, Sense, Stroke, StrokeKind,
+    Label as EguiLabel, Order, Pos2, Rect, Response, RichText, Role, Sense, Stroke, StrokeKind,
     TextureId, Ui, Vec2, Widget, WidgetInfo, pos2, vec2,
 };
 use slideglance_l10n::ScreenText;
-use slideglance_look::tokens::{ACCENT, LINE_WIDTH, show, slides};
+use slideglance_look::tokens::{ACCENT, DISABLED_OPACITY, LINE_WIDTH, show, slides, touch};
+use slideglance_look::{Icon, IconSize, Look};
 
 /// One widget of this module, as the look's catalogue lists its own: the widget, the values that
 /// shape it, and the mockup helper drawing the same part. The module's gallery test draws every
@@ -73,7 +74,7 @@ pub const CATALOGUE: &[ViewerWidget] = &[
     },
     ViewerWidget {
         widget: "ShowTools",
-        parts: &[],
+        parts: &["ShowToolButton"],
         mockup: "vwCtl (.vw-ctl)",
     },
     ViewerWidget {
@@ -301,20 +302,51 @@ impl Widget for EndScreen {
 #[derive(Debug)]
 pub struct ShowTools {
     screen: Rect,
+    touch: bool,
+    slide: Option<Rect>,
 }
 
 impl ShowTools {
     #[must_use]
     pub fn new(screen: Rect) -> Self {
-        ShowTools { screen }
+        ShowTools {
+            screen,
+            touch: false,
+            slide: None,
+        }
+    }
+
+    /// With touch input, over the screen whose slide stands at `slide`: its buttons stand the
+    /// touch gap apart (viewer.md 「터치 치수」) and the bar in the band below the slide when it
+    /// fits there.
+    #[must_use]
+    pub fn touch(mut self, touch: bool, slide: Rect) -> Self {
+        self.touch = touch;
+        self.slide = Some(slide);
+        self
+    }
+
+    /// The bar's lower left corner for a bar `height` points high.
+    fn corner(&self, height: f32) -> Pos2 {
+        let s = self.screen;
+        match (self.touch, self.slide) {
+            (true, Some(slide)) => {
+                let band = s.bottom() - slide.bottom();
+                let lowest = s.bottom() - show::TOOLS_TOUCH_BELOW;
+                let bottom = if band >= height + 2.0 * show::TOOLS_TOUCH_BELOW {
+                    (slide.bottom() + (band - height) / 2.0 + height).min(lowest)
+                } else {
+                    lowest
+                };
+                pos2(s.left() + show::TOOLS_TOUCH_LEFT, bottom)
+            }
+            _ => pos2(s.left() + show::TOOLS_LEFT, s.bottom() - show::TOOLS_BOTTOM),
+        }
     }
 
     /// Draws the bar and what `add` puts in it, and answers what `add` answers.
     pub fn show<R>(self, ctx: &Context, add: impl FnOnce(&mut Ui) -> R) -> R {
-        let corner = pos2(
-            self.screen.left() + show::TOOLS_LEFT,
-            self.screen.bottom() - show::TOOLS_BOTTOM,
-        );
+        let corner = self.corner(show::TOOLS_BUTTON + 2.0 * show::TOOLS_PADDING);
         Area::new(Id::unique("slideglance-show-tools"))
             .order(Order::Foreground)
             .pivot(Align2::LEFT_BOTTOM)
@@ -326,13 +358,110 @@ impl ShowTools {
                     .corner_radius(CornerRadius::same(show::TOOLS_RADIUS))
                     .inner_margin(show::TOOLS_PADDING)
                     .show(ui, |ui| {
-                        ui.spacing_mut().item_spacing.x = show::TOOLS_GAP;
+                        ui.spacing_mut().item_spacing.x = match self.touch {
+                            true => touch::GAP,
+                            false => show::TOOLS_GAP,
+                        };
                         ui.set_min_height(show::TOOLS_BUTTON);
                         ui.horizontal_centered(add).inner
                     })
                     .inner
             })
             .inner
+    }
+}
+
+/// A button of the show tools bar (viewer.md 「치수」 슬라이드 쇼 · 쇼 도구 막대): 44 by 44 points,
+/// its icon 28 points in white, widened to hold its name when it shows one; white at 16 % under
+/// the pointer, faint while its command does not run.
+pub struct ShowToolButton<'a> {
+    look: &'a Look,
+    icon: Icon,
+    text: ScreenText,
+    named: bool,
+    enabled: bool,
+}
+
+impl<'a> ShowToolButton<'a> {
+    /// The button of `icon`, named `text` for the screen reader and the tooltip.
+    #[must_use]
+    pub fn new(look: &'a Look, icon: Icon, text: ScreenText) -> Self {
+        ShowToolButton {
+            look,
+            icon,
+            text,
+            named: false,
+            enabled: true,
+        }
+    }
+
+    /// Shows its name beside its icon (「쇼 마침」).
+    #[must_use]
+    pub fn named(mut self, named: bool) -> Self {
+        self.named = named;
+        self
+    }
+
+    #[must_use]
+    pub fn enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
+        self
+    }
+}
+
+impl Widget for ShowToolButton<'_> {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let font = FontId::new(show::TOOLS_TEXT, FontFamily::Proportional);
+        let galley = self.named.then(|| {
+            ui.painter()
+                .layout_no_wrap(self.text.as_str().to_owned(), font, show::TOOLS_INK)
+        });
+        let icon = f32::from(IconSize::S28.points());
+        let width = match &galley {
+            Some(g) => (show::TOOLS_LABEL_LEFT
+                + icon
+                + show::TOOLS_LABEL_GAP
+                + g.size().x
+                + show::TOOLS_LABEL_RIGHT)
+                .max(show::TOOLS_BUTTON),
+            None => show::TOOLS_BUTTON,
+        };
+        let sense = match self.enabled {
+            true => Sense::click(),
+            false => Sense::hover(),
+        };
+        let (rect, response) = ui.allocate_exact_size(vec2(width, show::TOOLS_BUTTON), sense);
+        let tint = match self.enabled {
+            true => show::TOOLS_INK,
+            false => show::TOOLS_INK.gamma_multiply(DISABLED_OPACITY),
+        };
+        if self.enabled && response.hovered() {
+            ui.painter().rect_filled(
+                rect,
+                CornerRadius::same(show::TOOLS_HOVER_RADIUS),
+                show::TOOL_HOVER,
+            );
+        }
+        let left = match &galley {
+            Some(_) => rect.left() + show::TOOLS_LABEL_LEFT,
+            None => rect.center().x - icon / 2.0,
+        };
+        let at = Rect::from_min_size(pos2(left, rect.center().y - icon / 2.0), vec2(icon, icon));
+        if let Some(texture) = self.look.icon(ui.ctx(), self.icon, IconSize::S28) {
+            let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+            ui.painter().image(texture.id(), at, uv, tint);
+        }
+        if let Some(g) = galley {
+            let pos = pos2(
+                at.right() + show::TOOLS_LABEL_GAP,
+                rect.center().y - g.size().y / 2.0,
+            );
+            ui.painter().galley(pos, g, tint);
+        }
+        let name = self.text.as_str().to_owned();
+        let enabled = self.enabled;
+        response.widget_info(move || WidgetInfo::labeled(Role::Button, enabled, name.clone()));
+        response
     }
 }
 

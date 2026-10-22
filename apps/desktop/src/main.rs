@@ -54,6 +54,8 @@ fn main() -> RunResult {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+mod colour;
+#[cfg(not(target_arch = "wasm32"))]
 mod dialogs;
 #[cfg(not(target_arch = "wasm32"))]
 mod export;
@@ -87,6 +89,7 @@ mod desktop {
     use slideglance_viewer::{Viewer, readable_fonts};
 
     use crate::about::ABOUT;
+    use crate::colour;
     use crate::dialogs::{FileDialogs, Rfd};
     use crate::export::Host;
     #[cfg(target_os = "macos")]
@@ -162,6 +165,7 @@ mod desktop {
             if let Some(reduce) = self.motion.reduce() {
                 self.viewer.set_system_motion(reduce);
             }
+            colour::tag_srgb();
             self.viewer.logic(ctx);
             let tracked = self.places.track(&ctx.input(|i| i.viewport().clone()));
             for command in tracked.commands {
