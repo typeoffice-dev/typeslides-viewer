@@ -5,7 +5,9 @@
 // same stretch of it (horizontal extents overlapping, or apart by at most `tolerance`): a
 // button's extent holds its icon as well as its label, a heading's element spans its column,
 // so extents are compared, not corners. A word the frame shows that the app lacks, or puts
-// elsewhere, is named.
+// elsewhere, is named. Lines that stack in one column (a list, a settings group, a paragraph)
+// must also stand as far apart in the app as in the frame, within `pitch` points: a line box of
+// another height moves each line by less than the tolerance but adds up down the column.
 
 function inside(rect, regions, mask) {
   const cx = rect[0] + rect[2] / 2;
@@ -21,8 +23,9 @@ const norm = (s) => s.replace(/\s+/g, " ").trim();
 const PAINTED_KEY = /^[⌃⌥⇧⌘]+\S{1,6}$/;
 
 /// `expected` and `actual` are [{ text, rect }] in window points. Returns the frame's texts
-/// considered, those the app lacks and those it puts more than `tolerance` away.
-export function compareTexts(expected, actual, { regions, mask, tolerance = 24, ignore = [] } = {}) {
+/// considered, those the app lacks, those it puts more than `tolerance` away, and the pairs of
+/// stacked lines whose distance differs by more than `pitch`.
+export function compareTexts(expected, actual, { regions, mask, tolerance = 24, pitch = 1.5, ignore = [] } = {}) {
   const considered = expected.filter(
     (e) =>
       inside(e.rect, regions, mask) &&
@@ -31,6 +34,7 @@ export function compareTexts(expected, actual, { regions, mask, tolerance = 24, 
   );
   const missing = [];
   const moved = [];
+  const placed = [];
   for (const e of considered) {
     const want = norm(e.text);
     const candidates = actual.filter((a) => {
@@ -54,7 +58,34 @@ export function compareTexts(expected, actual, { regions, mask, tolerance = 24, 
       return Math.max(dy * 2, gap);
     };
     const nearest = Math.min(...candidates.map(off));
-    if (nearest > tolerance) moved.push(`${want} (${Math.round(nearest)} pt off)`);
+    if (nearest > tolerance) {
+      moved.push(`${want} (${Math.round(nearest)} pt off)`);
+      continue;
+    }
+    const exact = candidates.filter((a) => norm(a.text) === want);
+    if (exact.length === 1) placed.push({ text: want, frame: e.rect, app: exact[0].rect });
   }
-  return { considered: considered.length, missing, moved };
+  return { considered: considered.length, missing, moved, spacing: spacing(placed, pitch) };
+}
+
+const middle = (r) => r[1] + r[3] / 2;
+
+/// Each line placed in both, against the next line below it that starts at the same left edge
+/// (within 2 points) in the frame: the two distances, frame and app, differing by more than
+/// `pitch` points.
+function spacing(placed, pitch) {
+  const out = [];
+  const lines = [...placed].sort((a, b) => middle(a.frame) - middle(b.frame));
+  for (const [i, line] of lines.entries()) {
+    const next = lines
+      .slice(i + 1)
+      .find((n) => Math.abs(n.frame[0] - line.frame[0]) <= 2 && middle(n.frame) - middle(line.frame) > 4);
+    if (!next) continue;
+    const want = middle(next.frame) - middle(line.frame);
+    const got = middle(next.app) - middle(line.app);
+    if (Math.abs(got - want) > pitch) {
+      out.push(`${line.text} → ${next.text} (${want.toFixed(1)} in the frame, ${got.toFixed(1)} in the app)`);
+    }
+  }
+  return out;
 }

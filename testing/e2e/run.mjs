@@ -228,6 +228,7 @@ async function main() {
         rec.notes.push(`「${frame}」 words: ${words.considered - words.missing.length - words.moved.length}/${words.considered} in place`);
         if (words.missing.length) problems.push(`the app does not show ${JSON.stringify(words.missing)}`);
         if (words.moved.length) problems.push(`the app puts elsewhere ${JSON.stringify(words.moved)}`);
+        if (words.spacing.length) problems.push(`lines stand apart otherwise ${JSON.stringify(words.spacing)}`);
       }
       rec.notes.push(`「${frame}」 pixels: ${(r.share * 100).toFixed(1)}% of ${r.compared} blocks differ (tolerance ${tolerance * 100}%: ${reason})`);
       if (r.share > tolerance) {
