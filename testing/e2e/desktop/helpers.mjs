@@ -87,11 +87,14 @@ export async function using(app, body) {
 
 /// The status bar's 「슬라이드 n/N」 as [n, N], or null.
 export async function position(ctx, app) {
+  // The first text that reads as the position: the reading view's title (「슬라이드 쇼 - [이름]」)
+  // starts with the same word.
   const head = ctx.t("viewer-slide-position").split("{")[0];
-  const node = await app.find({ role: "AXStaticText", contains: head });
-  if (!node) return null;
-  const m = node.value.match(/(\d+)\s*\/\s*(\d+)/);
-  return m ? [Number(m[1]), Number(m[2])] : null;
+  for (const node of await app.all({ role: "AXStaticText", contains: head })) {
+    const m = (node.value ?? "").match(/(\d+)\s*\/\s*(\d+)/);
+    if (m) return [Number(m[1]), Number(m[2])];
+  }
+  return null;
 }
 
 /// Waits until the slide position is `n` (of any count).

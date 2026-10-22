@@ -88,15 +88,16 @@ export const pdfScenarios = [
           regions: [...BARS, rect],
           reason: `${TEXT_REASON}; the bars and the dialog only (the body under it is V10's)`,
         });
-        // Export under a name of its own.
-        await app.set({ role: "AXTextField", name: ctx.t("viewer-pdf-file-name") }, "보고서.pdf");
+        // Export under the name the frames' bars name, typed in as a person would.
+        const saved = `${DECK_NAME}.pdf`;
+        await app.set({ role: "AXTextField", name: ctx.t("viewer-pdf-file-name") }, saved);
         await app.press({ role: "AXButton", name: ctx.t("viewer-pdf-run") });
-        const done = ctx.t("viewer-pdf-done", { file: "보고서.pdf", folder: basename(folder) });
+        const done = ctx.t("viewer-pdf-done", { file: saved, folder: basename(folder) });
         await app.waitFor({ role: "AXStaticText", value: done }, `「${done}」`, 60000);
         for (const key of ["viewer-pdf-reveal", "viewer-pdf-open"]) {
           await app.waitFor({ role: "AXButton", name: ctx.t(key) }, `the bar's 「${ctx.t(key)}」`);
         }
-        const file = join(folder, "보고서.pdf");
+        const file = join(folder, saved);
         check(readFileSync(file).subarray(0, 5).toString() === "%PDF-", "the saved file is not a PDF");
         check(pages(file) === 7, `the PDF has ${pages(file)} pages for 7 slides`);
         await settle();
@@ -113,9 +114,9 @@ export const pdfScenarios = [
         const before = statSync(file).mtimeMs;
         for (const answer of ["viewer-pdf-cancel", "viewer-pdf-replace"]) {
           await openDialog(ctx, app, gives[2][1], gives[2][0]);
-          await app.set({ role: "AXTextField", name: ctx.t("viewer-pdf-file-name") }, "보고서.pdf");
+          await app.set({ role: "AXTextField", name: ctx.t("viewer-pdf-file-name") }, saved);
           await app.press({ role: "AXButton", name: ctx.t("viewer-pdf-run") });
-          const asked = ctx.t("viewer-pdf-exists", { file: "보고서.pdf", folder: basename(folder) });
+          const asked = ctx.t("viewer-pdf-exists", { file: saved, folder: basename(folder) });
           await app.waitFor({ role: "AXStaticText", value: ctx.t("viewer-pdf-exists-title") }, "the overwrite question");
           await app.waitFor({ role: "AXStaticText", value: asked }, `「${asked}」`);
           if (answer === "viewer-pdf-cancel") {

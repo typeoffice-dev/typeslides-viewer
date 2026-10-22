@@ -278,7 +278,9 @@ async function main() {
         await scenario("desktop/screen-unchanged", () => {
           const after = lane.screen();
           const moved = [];
-          if (JSON.stringify(before.screens) !== JSON.stringify(after.screens)) {
+          // Each display as its frame and scale, whatever order the driver wrote the keys in.
+          const displays = (list) => JSON.stringify(list.map((d) => [d.frame, d.scale]));
+          if (displays(before.screens) !== displays(after.screens)) {
             moved.push(`the displays went from ${JSON.stringify(before.screens)} to ${JSON.stringify(after.screens)}`);
           }
           for (const w of before.windows) {

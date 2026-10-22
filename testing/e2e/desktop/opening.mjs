@@ -50,10 +50,10 @@ async function openDialogShownAndCancelled(app, how) {
 
 /// The mockup's three recent presentations (「분기 보고」 today at 2:20 PM, 「제품 소개」
 /// yesterday, 「2026 사업계획」 a week ago) as copies of the quarterly deck, listed in the
-/// recent list of `home`; returns their names and folders.
-export function seedMockupRecents(ctx, home) {
+/// recent list of `home`, or the `copies` an earlier call made; returns their names and folders.
+export function seedMockupRecents(ctx, home, copies) {
   const names = ["분기 보고", "제품 소개", "2026 사업계획"];
-  const decks = names.map((n) => ctx.copy(ctx.decks.quarterly, n));
+  const decks = copies ?? names.map((n) => ctx.copy(ctx.decks.quarterly, n));
   seedRecent(home, [
     { path: decks[0], kind: "folder", opened: opened(0, 14, 20) },
     { path: decks[1], kind: "folder", opened: opened(1, 10, 0) },
@@ -262,7 +262,9 @@ export const openingScenarios = [
         await app.until("the third presentation", async () => (await title(app)) === ctx.t("viewer-window-title-open", { name: names[2] }));
       });
       // A presentation moved away is dropped from the list with its bar (the frame's 「제품 소개」).
+      // The list is written again in the frame's order, which the openings above changed.
       rmSync(decks[1], { recursive: true, force: true });
+      seedMockupRecents(ctx, home, decks);
       await using(await start(ctx, { home }), async (app) => {
         await app.press({ role: "AXButton", name: names[1] });
         await waitText(app, ctx.t("viewer-open-not-found-listed", { name: names[1] }));
@@ -345,9 +347,13 @@ export const openingScenarios = [
         await app.waitFor({ role: "AXButton", name: ctx.t("viewer-open-other-file") });
         await settle();
         const shot = await app.capture(join(ctx.evidence, "desktop-refused-file.png"));
+        // The frame drops the file on an open presentation, so its bar stands right of the slide
+        // list; the command line opens none and the bar spans the window. The bar's right end
+        // (「다른 파일 열기…」 and its close button) stands alike in both and is compared; its
+        // sentence is the one waited for above.
         await ctx.compare(ctx.rec, shot, "뷰어 · 열 수 없는 파일", {
-          regions: [[252, 73, 1348, 44]],
-          reason: `${TEXT_REASON}; the message bar only: the frame draws a presentation behind the bar (a file dropped on it, its toolbar enabled), and the command line opens none`,
+          regions: [[1400, 73, 200, 44]],
+          reason: `${TEXT_REASON}; the message bar's right end only: the frame draws a presentation behind the bar (a file dropped on it), and the command line opens none`,
         });
       });
     },
