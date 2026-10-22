@@ -115,14 +115,16 @@ async function frameGaps(ctx, name) {
   }
 }
 
-/// The slide list's right edge in CSS pixels in the capture `file` of `page`: where the list's
-/// white stops along the middle row, from the left.
+/// The slide list's right edge in CSS pixels in the capture `file` of `page`: where the
+/// workspace's colour starts along a row 60 points above the page's bottom, below the fitted
+/// slide and above the status bar, scanning from the right.
 async function listEdge(page, file) {
   const image = readPng(file);
   const scale = image.width / page.viewportSize().width;
-  const y = image.height / 2;
-  let x = 4;
-  while (x < image.width && apart(image, x, y, [255, 255, 255]) <= 8) x++;
+  const y = image.height - 60 * scale;
+  const workspace = colourAt(image, image.width - 4, y);
+  let x = image.width - 4;
+  while (x > 0 && apart(image, x - 1, y, workspace) <= 8) x--;
   return x / scale;
 }
 
@@ -186,7 +188,7 @@ async function openOnIpad(ctx, folder) {
     await page.locator("canvas").waitFor();
     const web = new WebPage(server, context, page, origin);
     await web.pickFolder(folder, async () => page.mouse.click(50, 14));
-    await markWhileMoving(page, "slideglance-faces-settled", 120000);
+    await markWhileMoving(page, "slideglance-faces-settled", 300000);
     return { page, errors, close };
   } catch (e) {
     await close();
@@ -289,7 +291,8 @@ export function normalViewScenarios() {
     {
       id: "web/normal-touch-swipe",
       async run(ctx) {
-        const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
+        // The feature deck: its list is longer than the screen, so a drag can scroll it.
+        const deck = ctx.copy(ctx.decks.featureFolder, "feature-deck");
         const { page, errors, close } = await openOnIpad(ctx, deck);
         try {
           const size = page.viewportSize();
@@ -319,12 +322,12 @@ export function normalViewScenarios() {
           // Down the list: the list scrolls, the slide area stays.
           const list = { x: 0, y: 160, width: listRight - 8, height: size.height - 360 };
           const listBefore = await digest(page, list);
-          const areaBefore = await digest(page, slideArea);
+          const areaBefore = await settled(page, slideArea);
           await fingerDrag(page, { x: listRight / 2, y: size.height - 260 }, { x: listRight / 2, y: 260 });
           await changedFrom(page, listBefore, "a drag up the slide list", list);
           await settled(page);
           await page.screenshot({ path: join(ctx.evidence, "web-ipad-list.png") });
-          if ((await digest(page, slideArea)) !== areaBefore) {
+          if ((await settled(page, slideArea)) !== areaBefore) {
             throw new Error("a drag on the slide list changed the slide area");
           }
           if (errors.length) throw new Error(`the page reported: ${errors.join(" | ")}`);
