@@ -115,6 +115,24 @@ impl OpenAgain {
     }
 }
 
+/// A presentation chosen and being read before it opens (viewer.md 「여는 중」): what it is
+/// called, whether it is a folder or a PPTX file, and how many of its bytes were read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Reading {
+    pub name: String,
+    pub kind: RecentKind,
+    /// The bytes read so far and in all.
+    pub read: u64,
+    pub total: u64,
+    /// Whether every byte was read and the presentation is being made from them.
+    pub making: bool,
+}
+
+/// Bytes as the status line writes them: megabytes to a tenth.
+fn megabytes(bytes: u64) -> f64 {
+    (bytes as f64 / 100_000.0).round() / 10.0
+}
+
 /// Whether a file named `name` is a PPTX package, by its extension.
 fn is_pptx(name: &str) -> bool {
     name.rsplit_once('.')
@@ -136,7 +154,71 @@ impl Viewer {
 
     /// Answers a choice with `refusal`, keeping the presentation shown.
     pub(crate) fn refuse(&mut self, refusal: OpenRefusal) {
+        self.reading = None;
         self.refusal = Some(refusal);
+    }
+
+    /// Says that the presentation `name` (a folder or a PPTX file, `kind`) was chosen and is
+    /// being read, `read` of its `total` bytes so far: the slide area says so while nothing is
+    /// shown, and the status line says how far it has come. What was shown stays shown.
+    pub fn read_progress(&mut self, name: &str, kind: RecentKind, read: u64, total: u64) {
+        self.reading = Some(Reading {
+            name: name.to_string(),
+            kind,
+            read,
+            total,
+            making: false,
+        });
+    }
+
+    /// Says that every byte of the presentation being read was read and it is being made from
+    /// them: the status line says 「PPTX를 가져오는 중」 for a PPTX file and 「프레젠테이션을
+    /// 읽는 중」 for a folder, until it opens or is refused.
+    pub fn read_all(&mut self) {
+        if let Some(reading) = &mut self.reading {
+            reading.read = reading.total;
+            reading.making = true;
+        }
+    }
+
+    /// The presentation being read, until it opens or is refused.
+    #[must_use]
+    pub fn being_read(&self) -> Option<&Reading> {
+        self.reading.as_ref()
+    }
+
+    /// What the status line says of the presentation being read.
+    pub(crate) fn reading_status(&self) -> Option<Message> {
+        let reading = self.reading.as_ref()?;
+        Some(match (reading.making, reading.kind) {
+            (false, _) => Message::new(
+                keys::VIEWER_STATUS_READING,
+                Args::new()
+                    .number("received", megabytes(reading.read))
+                    .number("total", megabytes(reading.total)),
+            ),
+            (true, RecentKind::Pptx) => Message::from(keys::VIEWER_STATUS_IMPORTING),
+            (true, RecentKind::Folder) => Message::from(keys::VIEWER_STATUS_RUNNING),
+        })
+    }
+
+    /// What the slide area says while the presentation being read has nothing to show: its
+    /// title, its sentence and how far the reading has come (0 to 1).
+    pub(crate) fn reading_notice(&self) -> Option<(Message, Message, f32)> {
+        let reading = self.reading.as_ref()?;
+        let sentence = match reading.kind {
+            RecentKind::Pptx => keys::VIEWER_OPENING_FILE,
+            RecentKind::Folder => keys::VIEWER_OPENING_FOLDER,
+        };
+        let done = match reading.total {
+            0 => 1.0,
+            total => reading.read as f32 / total as f32,
+        };
+        Some((
+            Message::from(keys::VIEWER_OPENING_TITLE),
+            Message::new(sentence, Args::new().text("name", &reading.name)),
+            done,
+        ))
     }
 
     /// Opens the PPTX package at `origin` read-only within `limits` in place of what was

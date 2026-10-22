@@ -13,9 +13,13 @@ use egui::Context;
 use slideglance_doc::{ENTRY, Files};
 use slideglance_font::AppFonts;
 use slideglance_l10n::Key;
+use slideglance_l10n::{Language, Localizer};
 use slideglance_look::widgets::{BarOutcome, MessageKind};
 use slideglance_viewer::commands::Command;
-use slideglance_viewer::{BarCommand, OpenAgain, OpenRefusal, OpenRequest, Viewer, keys};
+use slideglance_viewer::recent::RecentKind;
+use slideglance_viewer::{
+    BarCommand, OpenAgain, OpenRefusal, OpenRequest, Viewer, keys, resources,
+};
 
 fn app() -> Arc<AppFonts> {
     common::app_fonts()
@@ -146,4 +150,70 @@ fn open_from_the_command_table_asks_for_either() {
     assert!(v.run(&ctx, Command::Open));
     assert_eq!(v.take_open(), Some(OpenRequest::Any));
     assert_eq!(v.take_open(), None, "asked once");
+}
+
+/// The status line `v` shows after a frame, in Korean.
+fn status_line(v: &mut Viewer) -> Vec<String> {
+    let ctx = Context::default();
+    v.set_language(Language::Korean);
+    let input = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(1280.0, 800.0),
+        )),
+        ..egui::RawInput::default()
+    };
+    let mut output = ctx.run_ui(input, |ui| v.show(ui));
+    output.textures_delta.clear();
+    fn walk(shape: &egui::epaint::Shape, texts: &mut Vec<String>) {
+        match shape {
+            egui::epaint::Shape::Text(t) => texts.push(t.galley.text().to_string()),
+            egui::epaint::Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, texts)),
+            _ => {}
+        }
+    }
+    let mut texts = Vec::new();
+    for clipped in &output.shapes {
+        walk(&clipped.shape, &mut texts);
+    }
+    texts
+}
+
+/// While a presentation chosen is read, the slide area says it is being opened and the status
+/// line how many megabytes were read; once every byte was read, that the PPTX is being
+/// imported; opening it takes both away, and so does a refusal.
+#[test]
+fn a_presentation_being_read_is_told_until_it_opens() {
+    let mut v = Viewer::default();
+    v.read_progress(
+        "2026 사업계획.pptx",
+        RecentKind::Pptx,
+        12_400_000,
+        31_000_000,
+    );
+    let shown = status_line(&mut v);
+    let korean = Localizer::new(Language::Korean, &resources());
+    let has = |texts: &[String], text: &str| texts.iter().any(|t| t.contains(text));
+    assert!(has(&shown, "파일을 읽는 중 · 12.4/31 MB"), "{shown:?}");
+    assert!(
+        has(&shown, &korean.text(keys::VIEWER_OPENING_TITLE).to_string()),
+        "{shown:?}"
+    );
+    assert!(
+        has(&shown, "「2026 사업계획.pptx」 파일을 읽는 중입니다."),
+        "{shown:?}"
+    );
+
+    v.read_all();
+    let shown = status_line(&mut v);
+    assert!(has(&shown, "PPTX를 가져오는 중"), "{shown:?}");
+
+    assert!(v.open_bytes("2026 사업계획.pptx", pptx(), Some(app())));
+    assert_eq!(v.being_read(), None);
+    let shown = status_line(&mut v);
+    assert!(!has(&shown, "PPTX를 가져오는 중"), "{shown:?}");
+
+    v.read_progress("사진", RecentKind::Folder, 0, 10);
+    assert!(!v.open_files("사진", Files::new(), Some(app())));
+    assert_eq!(v.being_read(), None, "a refusal ends the reading");
 }

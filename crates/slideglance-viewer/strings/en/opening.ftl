@@ -23,3 +23,8 @@ viewer-open-other-file = Open Another File…
 viewer-recent-unread = The recent list cannot be read, so it is shown empty. Opening a presentation starts a new list.
 viewer-recent-newer = The recent list was saved by a newer version of the app and cannot be read. The list is left as it is.
 viewer-recent-unsaved = The recent list could not be saved. The presentation just opened will not be listed next time.
+
+# Opening a presentation chosen: the slide area while its files are read (viewer.md 「여는 중」).
+viewer-opening-title = Opening the presentation
+viewer-opening-file = Reading the file “{ $name }”. Its slides are made and shown together once it is read.
+viewer-opening-folder = Reading the folder “{ $name }”. Its slides are made and shown together once it is read.

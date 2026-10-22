@@ -133,9 +133,10 @@ impl Viewer {
         let ctx = ui.ctx().clone();
         let mut layout = WindowLayout::new(ui, "normal");
         self.top_bar(&ctx, &mut layout);
-        // With nothing open the window body is the start page (「뷰어 · 프레젠테이션 없음」).
+        // With nothing open the window body is the start page (「뷰어 · 프레젠테이션 없음」),
+        // until a presentation chosen is being read (「여는 중」).
         #[cfg(not(target_arch = "wasm32"))]
-        if self.session.is_none() {
+        if self.session.is_none() && self.reading.is_none() {
             layout.body(Surface::Panel, |ui| self.start_page(ui));
             return;
         }
@@ -415,9 +416,12 @@ impl Viewer {
 
     fn slide_view(&mut self, ui: &mut Ui) {
         let (Some(session), Some(Ok(fonts))) = (&self.session, &self.fonts) else {
-            let notice = match &self.session {
-                None => self.no_presentation(),
-                Some(_) => Notice::new(self.l10n.text(VIEWER_SLIDES_NOT_BUILT_TITLE)),
+            let notice = match (&self.session, self.reading_notice()) {
+                (None, Some((title, sentence, done))) => Notice::new(self.l10n.message(&title))
+                    .hint(self.l10n.message(&sentence))
+                    .progress(done),
+                (None, None) => self.no_presentation(),
+                (Some(_), _) => Notice::new(self.l10n.text(VIEWER_SLIDES_NOT_BUILT_TITLE)),
             };
             ui.add(notice);
             return;

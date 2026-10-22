@@ -117,7 +117,7 @@ pub use l10n::{RESOURCES, keys};
 #[cfg(not(target_arch = "wasm32"))]
 pub use opening::RecentRow;
 pub use pdf::PdfExportError;
-pub use refusal::{OpenAgain, OpenRefusal};
+pub use refusal::{OpenAgain, OpenRefusal, Reading};
 pub use show::clock;
 
 /// What a PPTX opened in the browser may inflate. A wasm32 page addresses at most 4 GiB.
@@ -287,6 +287,8 @@ pub struct Viewer {
     message: Option<Message>,
     /// Why the last presentation chosen was not opened.
     refusal: Option<refusal::OpenRefusal>,
+    /// The presentation chosen and being read, until it opens or is refused.
+    reading: Option<refusal::Reading>,
     /// The slide that could not be drawn and why, until it is drawn or the deck is built again.
     slide_problem: Option<(usize, Message)>,
     /// What the app reports of something done: where an export went.
@@ -360,6 +362,7 @@ impl Default for Viewer {
             export: export::Export::default(),
             message: None,
             refusal: None,
+            reading: None,
             slide_problem: None,
             notice: None,
             l10n: Localizer::new(FALLBACK, &resources()),
@@ -409,6 +412,7 @@ impl Viewer {
         self.hit = None;
         self.message = None;
         self.refusal = None;
+        self.reading = None;
         self.slide_problem = None;
         self.notice = None;
         self.fitted = None;
@@ -433,6 +437,7 @@ impl Viewer {
 
     /// Shows why a deck could not be opened.
     pub fn fail(&mut self, message: impl Into<Message>) {
+        self.reading = None;
         self.message = Some(message.into());
     }
 
@@ -680,6 +685,9 @@ impl Viewer {
     /// What the status line says: why the deck is not shown or not drawn, else what was
     /// done last.
     fn status(&self) -> Option<ScreenText> {
+        if let Some(m) = self.reading_status() {
+            return Some(self.l10n.message(&m));
+        }
         if let Some(m) = &self.message {
             return Some(self.l10n.message(m));
         }
