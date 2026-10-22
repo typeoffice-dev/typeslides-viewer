@@ -23,9 +23,11 @@ use egui::{pos2, vec2};
 use egui_kittest::Harness;
 use harness::{State, state};
 use slideglance_canvas::{
-    Ahead, Canvas, DRAWERS, DrawSource, Mode, Need, PICTURE_BUDGET, SWIPE_REACH, SlideCache, Swipe,
-    Zoom,
+    Ahead, Canvas, DRAWERS, DRAWN_LIMIT, DrawSource, Mode, Need, PICTURE_BUDGET, SWIPE_REACH,
+    SlideCache, Swipe, Zoom,
 };
+use slideglance_model::deck::{Deck, Slide};
+use slideglance_render::RenderOptions;
 
 /// The source the drawing threads draw the state's deck from.
 fn source(s: &State) -> DrawSource {
@@ -124,21 +126,32 @@ fn a_fitted_slide_keeps_its_margin_on_the_side_that_holds_it() {
     assert!((gaps[0] - gaps[1]).abs() < 0.5 && (gaps[2] - gaps[3]).abs() < 0.5);
 }
 
-/// Asks `cache` for every slide of the state's deck at `scale`, pumping until each is drawn.
+/// Asks the state's cache for every slide of the state's deck at `scale`, pumping until each
+/// is drawn.
 fn draw_all(ctx: &Context, s: &mut State, scale: f64) {
-    let deck = &s.session.built().unwrap().deck;
+    let deck = Arc::clone(&s.session.built().unwrap().deck);
     let options = s.fonts.options();
+    draw_every(ctx, s.canvas.cache_mut(), &deck, &options, scale, false);
+}
+
+/// Asks `cache` for every slide of `deck` at `scale`, keeping their drawings when `keep`,
+/// pumping until each is drawn.
+fn draw_every(
+    ctx: &Context,
+    cache: &mut SlideCache,
+    deck: &Deck,
+    options: &RenderOptions<'_>,
+    scale: f64,
+    keep: bool,
+) {
     let end = Instant::now() + Duration::from_secs(60);
     loop {
         let mut all = true;
         for index in 0..deck.slides.len() {
-            let got =
-                s.canvas
-                    .cache_mut()
-                    .picture_ahead(ctx, deck, index, scale, Need::Shown, false);
+            let got = cache.picture_ahead(ctx, deck, index, scale, Need::Shown, keep);
             all &= matches!(got, Ahead::Drawn(_));
         }
-        s.canvas.cache_mut().pump(ctx, deck, &options, true);
+        cache.pump(ctx, deck, options, true);
         if all {
             return;
         }
@@ -226,26 +239,43 @@ fn held(cache: &SlideCache) -> (usize, usize, usize, (usize, usize)) {
     (pictures, bytes, cache.drawn_count(), cache.ahead_count())
 }
 
+/// The state's deck with copies of its slides under keys of their own, `n` slides in all.
+fn many_slides(s: &State, n: usize) -> Deck {
+    let deck = &s.session.built().unwrap().deck;
+    let mut out = Deck::clone(deck);
+    while out.slides.len() < n {
+        let mut copy = Slide::clone(&deck.slides[out.slides.len() % deck.slides.len()]);
+        copy.key = format!("copy-{}", out.slides.len());
+        out.slides.push(copy.shared());
+    }
+    out
+}
+
 #[test]
 fn asking_for_every_slide_k_times_keeps_what_the_cache_holds_flat() {
     const K: usize = 12;
     let ctx = Context::default();
-    let mut s = with_source(state(Mode::View, 0, false));
-    // Every pass asks at three sizes, as a list, a sorter and a slide do, and drops one
-    // slide, as a build does.
+    let s = state(Mode::View, 0, false);
+    let deck = Arc::new(many_slides(&s, DRAWN_LIMIT + 3));
+    let options = s.fonts.options();
+    let mut cache = SlideCache::default();
+    cache.set_source(Some(DrawSource::new(Arc::clone(&deck), s.fonts.clone())));
+    // Every pass asks at three sizes, as a list, a sorter and a slide do (the slide keeping
+    // its drawing), and drops one slide, as a build does.
     let mut first = None;
     for pass in 0..K {
-        for scale in [0.25, 0.5, 1.0] {
-            draw_all(&ctx, &mut s, scale);
-        }
-        let deck = s.session.built().unwrap().deck.clone();
+        let draw = |cache: &mut SlideCache| {
+            for (scale, keep) in [(0.25, false), (0.5, false), (1.0, true)] {
+                draw_every(&ctx, cache, &deck, &options, scale, keep);
+            }
+        };
+        draw(&mut cache);
         let key = deck.slides[pass % deck.slides.len()].key.clone();
-        s.canvas.invalidate(false, &BTreeSet::from([key]));
-        for scale in [0.25, 0.5, 1.0] {
-            draw_all(&ctx, &mut s, scale);
-        }
-        let now = held(s.canvas.cache());
+        cache.invalidate(false, &BTreeSet::from([key]));
+        draw(&mut cache);
+        let now = held(&cache);
         assert!(now.1 <= PICTURE_BUDGET, "pass {pass}: {now:?}");
+        assert!(now.2 <= DRAWN_LIMIT, "pass {pass}: {now:?}");
         assert!(now.3.1 <= DRAWERS);
         match first {
             None => first = Some(now),
