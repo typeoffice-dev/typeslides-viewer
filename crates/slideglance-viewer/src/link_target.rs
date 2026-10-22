@@ -23,8 +23,12 @@
 //!
 //! The list of kinds opened is an allowlist of documents without macros, pictures, sound and
 //! video. Everything else is refused, macro-enabled Office formats (`docm`, `xlsm`, `pptm`) and
-//! the legacy binary Office formats, which can hold macros, included. A link may point anywhere on
-//! the computer's own disks; the confirmation shows the whole path.
+//! the legacy binary Office formats, which can hold macros, included. PowerPoint 16.114 is more
+//! lenient: it opens `bmp`, `wri`, `txt`, `htm`, `html`, `gif`, `jpg` and `jpeg`, and a kind the
+//! system marks safe, without asking, and opens every other kind once the person confirms its
+//! security prompt. The viewer asks for every kind, opens only the allowlist, and leaves out `htm`
+//! and `html`, which run scripts in the browser that opens them. A link may point anywhere on the
+//! computer's own disks; the confirmation shows the whole path.
 
 use std::path::{Component, Path, PathBuf};
 
