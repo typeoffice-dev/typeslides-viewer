@@ -8,7 +8,9 @@ use std::sync::Arc;
 
 #[path = "../../slideglance-canvas/tests/common/mod.rs"]
 mod common;
+mod drawn;
 
+use drawn::texts;
 use egui::Context;
 use slideglance_doc::{ENTRY, Files};
 use slideglance_font::AppFonts;
@@ -165,18 +167,7 @@ fn status_line(v: &mut Viewer) -> Vec<String> {
     };
     let mut output = ctx.run_ui(input, |ui| v.show(ui));
     output.textures_delta.clear();
-    fn walk(shape: &egui::epaint::Shape, texts: &mut Vec<String>) {
-        match shape {
-            egui::epaint::Shape::Text(t) => texts.push(t.galley.text().to_string()),
-            egui::epaint::Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, texts)),
-            _ => {}
-        }
-    }
-    let mut texts = Vec::new();
-    for clipped in &output.shapes {
-        walk(&clipped.shape, &mut texts);
-    }
-    texts
+    texts(&output)
 }
 
 /// While a presentation chosen is read, the slide area says it is being opened and the status
