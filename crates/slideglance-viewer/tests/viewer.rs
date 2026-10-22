@@ -23,7 +23,7 @@ use egui::{
 };
 use slideglance_canvas::{CacheWork, DRAWN_LIMIT, PICTURE_BUDGET};
 use slideglance_doc::ENTRY;
-use slideglance_font::{AppFonts, DirectorySource, app_font_files};
+use slideglance_font::{AppFonts, ArrivingSource, DirectorySource, app_font_files};
 use slideglance_l10n::{Language, Localizer, Message};
 use slideglance_pptx::PackageOrigin;
 use slideglance_session::{DRAIN_INTERVAL, Session};
@@ -973,4 +973,53 @@ fn a_pptx_with_a_video_past_one_gib_opens_on_the_desktop() {
     std::fs::remove_file(&path).unwrap();
     assert_eq!(v.message(), None);
     assert!(v.session().is_some_and(|s| s.built().is_some()));
+}
+
+/// A slide whose text waits for a face that has not arrived is not drawn, and is drawn once
+/// the face arrives, though the build after the arrival leaves the slide as it was.
+#[test]
+fn a_slide_waiting_for_its_faces_is_drawn_once_they_arrive() {
+    let dir = std::env::var_os("SLIDEGLANCE_FONTS")
+        .map(PathBuf::from)
+        .expect("SLIDEGLANCE_FONTS names the app font set");
+    let mut files = slideglance_doc::read_folder(&deck_folder()).unwrap();
+    files.retain(|path, _| !path.starts_with("fonts/"));
+    let theme = String::from_utf8(files["theme.ts"].clone()).unwrap();
+    files.insert(
+        "theme.ts".into(),
+        theme
+            .replace("Slideglance Test Mtx Sample", "Calibri")
+            .into_bytes(),
+    );
+    let source = ArrivingSource::new();
+    let first = "LiberationSans-Regular.ttf";
+    source.insert(first, Arc::new(std::fs::read(dir.join(first)).unwrap()));
+    let lazy = Arc::new(AppFonts::new(source.clone()).unwrap());
+    let mut v = Viewer::new(Session::view_files(files, ENTRY, Some(Arc::clone(&lazy))));
+    let ctx = Context::default();
+    drawn(&ctx, &mut v);
+    let key = v.session().unwrap().built().unwrap().deck.slides[0]
+        .key
+        .clone();
+    assert!(
+        v.canvas().cache().kept(&key, 0).is_none(),
+        "the first slide waits for Carlito"
+    );
+    let mut rounds = 0;
+    while !lazy.pending().is_empty() {
+        rounds += 1;
+        assert!(rounds < 10, "faces keep being asked for");
+        for file in lazy.pending() {
+            source.insert(
+                file.clone(),
+                Arc::new(std::fs::read(dir.join(&file)).unwrap()),
+            );
+        }
+        v.faces_arrived();
+        drawn(&ctx, &mut v);
+    }
+    assert!(
+        v.canvas().cache().kept(&key, 0).is_some(),
+        "the first slide is drawn once its faces arrived"
+    );
 }

@@ -284,6 +284,8 @@ pub struct Viewer {
     /// How the slide list and the sorter's rows moved, which decides what is drawn ahead.
     list_motion: normal::ListMotion,
     sorter_motion: normal::ListMotion,
+    /// When a list last scrolled, a press or a finger last moved, in egui's input time.
+    moved_at: f64,
     pdf: Option<Result<PdfOutput, PdfExportError>>,
     /// The PDF export a desktop window runs: its dialog, its thread and its bar.
     #[cfg(not(target_arch = "wasm32"))]
@@ -353,6 +355,7 @@ impl Default for Viewer {
             sorter_columns: 1,
             list_motion: normal::ListMotion::default(),
             sorter_motion: normal::ListMotion::default(),
+            moved_at: f64::NEG_INFINITY,
             pdf: None,
             #[cfg(not(target_arch = "wasm32"))]
             export: export::Export::default(),
@@ -439,6 +442,9 @@ impl Viewer {
         if let Some(session) = &mut self.session {
             session.faces_arrived();
         }
+        // A slide that waited for these faces is drawn again, whether or not the build
+        // changed it.
+        self.canvas.cache_mut().retry_failed();
         self.rebuilt();
     }
 
@@ -678,8 +684,9 @@ impl Viewer {
 
     /// Hands the pictures this frame asked for to the canvas's drawing threads and takes what
     /// they drew ([`slideglance_canvas::SlideCache::pump`]); where no thread draws, draws one
-    /// in this frame only when nothing moves: no scroll, no press, no finger, and the list
-    /// shown kept its rows.
+    /// in this frame only when nothing has moved for [`STILL_AFTER`]: no scroll, no press, no
+    /// finger, and the list shown kept its rows. A slide can take a few hundred milliseconds
+    /// to draw in a browser, so a scroll in progress is never held up by one.
     fn draw_ahead(&mut self, ctx: &Context) {
         let (Some(session), Some(Ok(fonts))) = (&self.session, &self.fonts) else {
             return;
@@ -692,10 +699,15 @@ impl Viewer {
             (None, View::Sorter) => self.sorter_motion.moved,
             _ => false,
         };
-        let still = !moved
-            && ctx.input(|i| {
-                i.smooth_scroll_delta == Vec2::ZERO && !i.pointer.any_down() && !i.any_touches()
-            });
+        let (now, moving) = ctx.input(|i| {
+            let moving =
+                i.smooth_scroll_delta != Vec2::ZERO || i.pointer.any_down() || i.any_touches();
+            (i.time, moving)
+        });
+        if moved || moving {
+            self.moved_at = now;
+        }
+        let still = now - self.moved_at >= STILL_AFTER;
         self.canvas
             .cache_mut()
             .pump(ctx, &built.deck, &fonts.options(), still);
@@ -734,6 +746,10 @@ impl Viewer {
         ))
     }
 }
+
+/// How long nothing on the screen moves before a page without drawing threads draws a slide
+/// in a frame (the web): longer than the gap between two events of a scroll in progress.
+const STILL_AFTER: f64 = 0.25;
 
 /// The language the renderer draws its own text in (a chart's display-unit name) for the UI
 /// language: the pseudo language draws English, whose text it stretches.

@@ -38,7 +38,9 @@ use slideglance_render::boxes::{ElementBox, element_at, element_boxes};
 use slideglance_render::{RenderError, RenderOptions, Rendered, render_slide, slide_size};
 use slideglance_text::editing::Placed;
 
-use crate::ahead::{DRAWERS, DrawSource, Drawers, Landed, Need, Request, draw_job};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::ahead::DRAWERS;
+use crate::ahead::{DrawSource, Drawers, Landed, Need, Request, draw_job};
 
 /// The most slides whose drawing the canvas keeps.
 pub const DRAWN_LIMIT: usize = 4;
@@ -590,6 +592,12 @@ impl SlideCache {
             );
         }
         self.release_pictures();
+    }
+
+    /// Forgets why slides asked for ahead could not be drawn, so they are drawn again when next
+    /// asked for: after the faces a slide waited for arrive.
+    pub fn retry_failed(&mut self) {
+        self.failed.clear();
     }
 
     /// The drawing kept of the slide `key` at `index`, without drawing it.

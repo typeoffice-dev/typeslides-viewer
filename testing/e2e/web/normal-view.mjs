@@ -24,6 +24,20 @@ const FIT_MARGIN = 28;
 /// The slide list's width (viewer.md 「치수」 창 · 슬라이드 목록).
 const LIST_WIDTH = 252;
 
+/// Waits for the page's mark `name`, moving the pointer over the page meanwhile as a person
+/// does: a page built from viewer int/p4-wave-2 opens a picked folder on its next input event
+/// (int/p4-e2e fixes it), and the moves change nothing the scenarios read.
+async function markWhileMoving(page, name, ms) {
+  const end = Date.now() + ms;
+  for (let i = 0; Date.now() < end; i++) {
+    const marked = await page.evaluate((n) => performance.getEntriesByType("mark").some((m) => m.name === n), name);
+    if (marked) return;
+    await page.mouse.move(VIEWPORT.width / 2 + (i % 2), VIEWPORT.height - 120);
+    await sleep(250);
+  }
+  throw new Error(`the page never marked ${name}`);
+}
+
 /// How far two colours are apart: the largest of their channels' differences.
 function apart(image, x, y, colour) {
   const at = (Math.round(y) * image.width + Math.round(x)) * 4;
@@ -151,7 +165,7 @@ async function openOnIpad(ctx, folder) {
     await page.locator("canvas").waitFor();
     const web = new WebPage(server, context, page, origin);
     await web.pickFolder(folder, async () => page.mouse.click(50, 14));
-    await web.waitMark("slideglance-faces-settled");
+    await markWhileMoving(page, "slideglance-faces-settled", 120000);
     return { page, errors, close };
   } catch (e) {
     await close();
@@ -197,7 +211,7 @@ export function normalViewScenarios() {
           const page = web.page;
           const deck = ctx.copy(ctx.decks.featureFolder, "feature-deck");
           await web.pickFolder(deck);
-          await web.waitMark("slideglance-deck-drawn", 300000);
+          await markWhileMoving(page, "slideglance-deck-drawn", 300000);
           await settled(page);
           // Every frame's start, from the page's own animation frames.
           await page.evaluate(() => {
@@ -240,7 +254,7 @@ export function normalViewScenarios() {
         await usingPage(await WebPage.open(ctx), async (web) => {
           const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
           await web.pickFolder(deck);
-          await web.waitMark("slideglance-faces-settled");
+          await markWhileMoving(web.page, "slideglance-faces-settled", 120000);
           await web.page.mouse.move(VIEWPORT.width / 2, VIEWPORT.height - 120);
           await settled(web.page);
           const shot = await web.shot(join(ctx.evidence, "web-normal-fit.png"));
