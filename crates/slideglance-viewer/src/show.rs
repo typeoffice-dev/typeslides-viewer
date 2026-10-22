@@ -12,6 +12,7 @@
 //! the command table's ([`crate::commands`]).
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 use std::time::Duration;
 
 use egui::{Context, Event, Pos2, Rect, Response, Sense, Ui, vec2};
@@ -539,7 +540,10 @@ impl Viewer {
         let (Some(session), Some(Ok(fonts))) = (&self.session, &self.fonts) else {
             return None;
         };
-        let built = session.built()?;
+        // The build's deck and the fonts are shared copies, so the status line can be told how
+        // the drawing went while they are in use.
+        let deck = Arc::clone(&session.built()?.deck);
+        let fonts = fonts.clone();
         let options = fonts.options();
         let playing = match &drawn {
             Drawn::Step { timeline, at, .. } => Playing::Step { timeline, at },
@@ -557,7 +561,7 @@ impl Viewer {
             },
             Drawn::End => return None,
         };
-        let out = Canvas::new(&built.deck, index, &options)
+        let out = Canvas::new(&deck, index, &options)
             .zoom(Zoom::Fit)
             .playing(playing)
             .show(ui, &mut self.canvas);
@@ -565,7 +569,7 @@ impl Viewer {
         let press = pressed_at(ui, &out.response);
         let (Some(t), Ok(rest)) = (
             out.transform,
-            self.canvas.cache_mut().drawn(&built.deck, index, &options),
+            self.canvas.cache_mut().drawn(&deck, index, &options),
         ) else {
             return press.map(|_| None);
         };

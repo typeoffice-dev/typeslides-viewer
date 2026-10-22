@@ -383,7 +383,7 @@ impl Viewer {
             None => return Err(PdfExportError::NotBuilt),
         };
         Ok(PdfSnapshot {
-            deck: built.deck.clone(),
+            deck: Deck::clone(&built.deck),
             files: session.files().clone(),
             app: session.fonts().cloned(),
             language,

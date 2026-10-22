@@ -591,7 +591,7 @@ impl Viewer {
     }
 
     fn deck(&self) -> Option<&Deck> {
-        self.session.as_ref()?.built().map(|b| &b.deck)
+        self.session.as_ref()?.built().map(|b| b.deck.as_ref())
     }
 
     fn slide_count(&self) -> usize {
