@@ -55,19 +55,34 @@ fn the_status_line_stops_saying_a_slide_waits_once_it_is_drawn() {
     let mut v = Viewer::new(Session::view_files(deck(), ENTRY, Some(Arc::clone(&fonts))));
     let ctx = Context::default();
     frame(&ctx, &mut v);
-    assert_eq!(reason(&v), Some(keys::VIEWER_SLIDE_FAILED), "slide 1 waits for Carlito");
+    assert_eq!(
+        reason(&v),
+        Some(keys::VIEWER_SLIDE_FAILED),
+        "slide 1 waits for Carlito"
+    );
     assert_eq!(v.message(), None);
 
     let mut rounds = 0;
     while !fonts.pending().is_empty() {
         rounds += 1;
-        assert!(rounds < 10, "faces keep being asked for: {:?}", fonts.pending());
+        assert!(
+            rounds < 10,
+            "faces keep being asked for: {:?}",
+            fonts.pending()
+        );
         for file in fonts.pending() {
-            source.insert(file.clone(), Arc::new(std::fs::read(dir.join(&file)).unwrap()));
+            source.insert(
+                file.clone(),
+                Arc::new(std::fs::read(dir.join(&file)).unwrap()),
+            );
         }
         v.faces_arrived();
         frame(&ctx, &mut v);
     }
-    assert_eq!(reason(&v), None, "slide 1 is drawn with the faces that arrived");
+    assert_eq!(
+        reason(&v),
+        None,
+        "slide 1 is drawn with the faces that arrived"
+    );
     assert_eq!(v.message(), None);
 }

@@ -472,6 +472,10 @@ fn the_korean_messages_read_as_viewer_md_quotes_them() {
             "프레젠테이션 폴더나 PPTX 파일을 고르거나 이 페이지에 끌어 놓으면 이 브라우저 안에서만 읽습니다. 파일은 어디에도 올리지 않습니다.",
         ),
         (
+            Message::new(Key::message("viewer-web-file-only-hint"), Args::new()),
+            "PPTX 파일을 고르거나 이 페이지에 끌어 놓으면 이 브라우저 안에서만 읽습니다. 파일은 어디에도 올리지 않습니다.",
+        ),
+        (
             Message::new(Key::message("viewer-status-snapshot"), Args::new()),
             "열 때의 프레젠테이션",
         ),

@@ -4,6 +4,7 @@
 // - picked: the page bar's open button opens the pickers' menu, its file row opens the file
 //   picker (the input marked `data-open="file"`, taking PPTX files), and the file chosen there is
 //   read, imported and its first slide drawn;
+//   then the find field takes keys typed and Korean composed by an input method;
 // - dropped: the same file dropped on the page opens the same way;
 // - folder (with `--folder`): the menu's folder row opens the folder picker, and the
 //   presentation folder chosen there is read and its first slide drawn.
@@ -106,7 +107,7 @@ async function open(browser, origin, errors, missing) {
     else errors.push(`${path}: ${r.status()}`);
   });
   await page.goto(`${origin}/index.html`);
-  await page.waitForSelector("canvas");
+  await page.waitForSelector("canvas", { timeout: 180_000 });
   return page;
 }
 
@@ -155,6 +156,43 @@ async function drop(page, file) {
   });
 }
 
+/** Where the find field stands on the 1280 x 800 page, and the area it draws its text in. */
+const FIND_FIELD = { x: 930, y: 61 };
+const FIND_TEXT = { x: 836, y: 48, width: 180, height: 26 };
+
+/** Types into the find field as a keyboard does and as an input method composes Korean, and
+ * fails unless each reaches the field. */
+async function typeIntoFind(page) {
+  await page.mouse.click(FIND_FIELD.x, FIND_FIELD.y);
+  await settle(page);
+  const empty = await page.screenshot({ clip: FIND_TEXT });
+  await page.keyboard.type("Scripts", { delay: 30 });
+  await settle(page);
+  const typed = await page.screenshot({ clip: FIND_TEXT });
+  if (changed(empty, typed) < 0.02) await fail(page, "the keys typed did not reach the find field");
+  // An input method composes a syllable, then commits it.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.imeSetComposition", { text: "ㅎ", selectionStart: 1, selectionEnd: 1 });
+  await cdp.send("Input.imeSetComposition", { text: "한", selectionStart: 1, selectionEnd: 1 });
+  await cdp.send("Input.insertText", { text: "한" });
+  await settle(page);
+  if (changed(typed, await page.screenshot({ clip: FIND_TEXT })) < 0.005) {
+    await fail(page, "the composed text did not reach the find field");
+  }
+  await page.keyboard.press("Escape");
+}
+
+/** Waits until the page has drawn a few frames after the last input. */
+const settle = (page) =>
+  page.evaluate(
+    () =>
+      new Promise((done) => {
+        let left = 4;
+        const step = () => (--left ? requestAnimationFrame(step) : setTimeout(done, 300));
+        requestAnimationFrame(step);
+      }),
+  );
+
 /** Runs one way of opening `pptx` on a fresh page and checks its first slide is drawn. */
 async function check(browser, origin, way, act) {
   const errors = [];
@@ -169,6 +207,7 @@ async function check(browser, origin, way, act) {
   const share = changed(before, after);
   if (share < 0.2) await fail(page, `${way}: the slide area changed in ${share} of its pixels`);
   if (errors.length) await fail(page, `${way}: ${errors.join("; ")}`);
+  if (way === "picked") await typeIntoFind(page);
   if (args.shot) writeFileSync(args.shot.replace(/\.png$/, `-${way}.png`), await page.screenshot());
   await page.close();
   const file = basename(way === "folder" ? args.folder : pptx);

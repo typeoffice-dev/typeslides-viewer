@@ -235,6 +235,7 @@ impl Viewer {
             self.run(ctx, command);
         }
         if let Some(field) = answer.find {
+            self.text_field = Some(field.rect);
             let entered = field.lost_focus() && field.ctx.input(|i| i.key_pressed(Key::Enter));
             if entered {
                 match query == self.query && !self.hits.is_empty() {

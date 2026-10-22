@@ -109,10 +109,10 @@ try {
     });
     const page = await context.newPage();
     await page.goto(`${origin}/index.html`);
-    await page.waitForSelector("canvas");
+    await page.waitForSelector("canvas", { timeout: 180_000 });
     problems.push(...(await measure(page, `ratio ${ratio}, loaded`)));
     await page.reload();
-    await page.waitForSelector("canvas");
+    await page.waitForSelector("canvas", { timeout: 180_000 });
     problems.push(...(await measure(page, `ratio ${ratio}, reloaded`)));
     await page.setViewportSize({ width: 1000, height: 700 });
     problems.push(...(await measure(page, `ratio ${ratio}, resized`)));

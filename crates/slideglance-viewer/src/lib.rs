@@ -300,6 +300,9 @@ pub struct Viewer {
     page: Option<Page>,
     /// Whether the find field takes the keyboard when it is next drawn.
     find_focus: bool,
+    /// Where the last frame drew a field that takes text, in points.
+    // The slide boxes take `Rect` (slideglance-draw) in this file; the screen's is egui's.
+    text_field: Option<egui::Rect>,
     /// What 「열기」 asked the app's open dialog for since the app last looked.
     open_requested: Option<dispatch::OpenRequest>,
     /// Whether the app answers that request ([`Viewer::answer_open`]).
@@ -364,6 +367,7 @@ impl Default for Viewer {
             fullscreen: false,
             page: None,
             find_focus: false,
+            text_field: None,
             open_requested: None,
             open_answered: false,
             folders: true,
@@ -516,6 +520,15 @@ impl Viewer {
         (&self.hits, self.hit)
     }
 
+    /// Where the last frame drew a field that takes text (the find field), in points: what a
+    /// touch screen's app reads to give its text input the keyboard within the tap that lands
+    /// on it, which its system requires before it shows the on-screen keyboard.
+    #[must_use]
+    // The slide boxes take `Rect` (slideglance-draw) in this file; the screen's is egui's.
+    pub fn text_field(&self) -> Option<egui::Rect> {
+        self.text_field
+    }
+
     /// Why the deck could not be opened, watched or drawn.
     #[must_use]
     pub fn message(&self) -> Option<&Message> {
@@ -535,7 +548,11 @@ impl Viewer {
         match error {
             Some(e) => self.slide_problem = Some((index, show::slide_failed(index, e))),
             None => {
-                if self.slide_problem.as_ref().is_some_and(|(i, _)| *i == index) {
+                if self
+                    .slide_problem
+                    .as_ref()
+                    .is_some_and(|(i, _)| *i == index)
+                {
                     self.slide_problem = None;
                 }
             }
@@ -633,6 +650,7 @@ impl Viewer {
     /// keys are the command table's alone: egui's own zoom keys are turned off.
     pub fn show(&mut self, ui: &mut Ui) {
         self.look.apply_once(ui.ctx());
+        self.text_field = None;
         if ui.ctx().options(|o| o.zoom_with_keyboard) {
             ui.ctx().options_mut(|o| o.zoom_with_keyboard = false);
         }

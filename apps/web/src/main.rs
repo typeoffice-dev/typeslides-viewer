@@ -43,7 +43,7 @@ mod web {
     use std::sync::Arc;
     use std::time::Duration;
 
-    use eframe::egui::{Context, Popup, PopupCloseBehavior, Response, Ui};
+    use eframe::egui::{Context, Popup, PopupCloseBehavior, Rect, Response, Ui, pos2};
     use eframe::{App, AppCreator, Frame, WebOptions, WebRunner};
     use slideglance_doc::Files;
     use slideglance_font::{
@@ -111,6 +111,8 @@ mod web {
         /// The app's context, once it runs, which a callback asks for the frame that takes
         /// what it handed over: the page draws only when something asks it to.
         repaint: Option<Context>,
+        /// Where the last frame drew a field that takes text, in CSS pixels of the canvas.
+        text_field: Option<Rect>,
     }
 
     /// Where the page stands on the moments it marks for a timing harness.
@@ -245,6 +247,7 @@ mod web {
                 self.viewer.run(ui.ctx(), Command::Open);
             }
             self.viewer.show(ui);
+            self.inbox.borrow_mut().text_field = self.viewer.text_field();
             if let Some(opener) = &opener {
                 self.answer_open(ui, opener);
             }
@@ -351,6 +354,9 @@ mod web {
             return;
         };
         let drawn_in = canvas.clone();
+        if give_keyboard_on_tap(&inbox, &canvas).is_none() {
+            web_sys::console::error_1(&"slideglance-viewer-web: taps give no keyboard".into());
+        }
         if ask_for_frames_on_resize(&inbox).is_none() {
             web_sys::console::error_1(&"slideglance-viewer-web: resizes are not followed".into());
         }
@@ -427,6 +433,67 @@ mod web {
             canvas.set_height(height);
             ctx.request_repaint();
         }
+    }
+
+    /// Gives the keyboard to the page's text input (the one eframe types through, placed
+    /// right after the canvas) when a tap lands on the field the last frame drew for text, and
+    /// to the canvas when a tap lands elsewhere while neither has it. A touch system shows its
+    /// on-screen keyboard only for an input focused while the tap is handled, and eframe takes
+    /// a tap's text only while the canvas or its input has the keyboard; the frame that draws
+    /// the tap comes after the tap's handler.
+    fn give_keyboard_on_tap(
+        inbox: &Rc<RefCell<Inbox>>,
+        canvas: &web_sys::HtmlCanvasElement,
+    ) -> Option<()> {
+        let window = web_sys::window()?;
+        let capture = web_sys::AddEventListenerOptions::new();
+        capture.set_capture(true);
+        let inbox = Rc::clone(inbox);
+        let canvas = canvas.clone();
+        let tapped =
+            Closure::<dyn FnMut(web_sys::TouchEvent)>::new(move |event: web_sys::TouchEvent| {
+                let Some(touch) = event.changed_touches().get(0) else {
+                    return;
+                };
+                let bounds = canvas.get_bounding_client_rect();
+                let at = pos2(
+                    (f64::from(touch.client_x()) - bounds.left()) as f32,
+                    (f64::from(touch.client_y()) - bounds.top()) as f32,
+                );
+                let on_field = inbox
+                    .borrow()
+                    .text_field
+                    .is_some_and(|field| field.contains(at));
+                let text_input = canvas
+                    .next_element_sibling()
+                    .and_then(|e| e.dyn_into::<web_sys::HtmlInputElement>().ok());
+                let focused = canvas.owner_document().and_then(|d| d.active_element());
+                let canvas_element: &web_sys::Element = canvas.unchecked_ref();
+                let held = focused.as_ref().is_some_and(|f| {
+                    f == canvas_element
+                        || text_input
+                            .as_ref()
+                            .is_some_and(|i| f == i.unchecked_ref::<web_sys::Element>())
+                });
+                let focus = match (on_field, &text_input) {
+                    (true, Some(input)) => input.focus(),
+                    _ if !held => canvas.focus(),
+                    _ => Ok(()),
+                };
+                if let Err(e) = focus {
+                    web_sys::console::error_1(&e);
+                }
+            });
+        window
+            .add_event_listener_with_callback_and_add_event_listener_options(
+                "touchend",
+                tapped.as_ref().unchecked_ref(),
+                &capture,
+            )
+            .ok()?;
+        // The listener lives as long as the page.
+        tapped.forget();
+        Some(())
     }
 
     /// Asks for a frame when the window's size changes (a resize, a rotation, the browser's

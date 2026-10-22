@@ -3,6 +3,10 @@
 #
 #   scripts/build-web.sh <out folder> [<font folder>]
 #
+# `WEB_PROFILE` names another cargo profile (`release` builds in minutes, for checks; the
+# page served takes the default, `web-release`); `WEB_OPT=0` leaves out wasm-opt and the
+# compressed copies, which take most of a check build's time.
+#
 # 1. the module, with the `web-release` profile (fat LTO, one codegen unit, opt-level "s",
 #    no debug data, symbols stripped, panics abort);
 # 2. wasm-bindgen's web output, without the name and producers sections;
@@ -25,9 +29,11 @@ fonts="${2:-}"
 root="$(cd "$(dirname "$0")/.." && pwd)"
 target="${CARGO_TARGET_DIR:-$root/target}"
 name="slideglance-viewer-web"
+profile="${WEB_PROFILE:-web-release}"
+optimise="${WEB_OPT:-1}"
 cargo_bin="${CARGO:-cargo}"
 
-for tool in wasm-bindgen wasm-opt brotli gzip; do
+for tool in wasm-bindgen $([ "${WEB_OPT:-1}" = 1 ] && echo wasm-opt brotli gzip); do
   command -v "$tool" >/dev/null || { echo "build-web: $tool is not on PATH" >&2; exit 1; }
 done
 pinned="$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/version = |"/, ""); print; exit }' "$root/Cargo.lock")"
@@ -39,9 +45,9 @@ fi
 
 size() { wc -c < "$1" | tr -d ' '; }
 
-(cd "$root" && "$cargo_bin" build --profile web-release --target wasm32-unknown-unknown -p "$name")
-built="$target/wasm32-unknown-unknown/web-release/$name.wasm"
-echo "cargo (web-release)     $(size "$built")"
+(cd "$root" && "$cargo_bin" build --profile "$profile" --target wasm32-unknown-unknown -p "$name")
+built="$target/wasm32-unknown-unknown/$profile/$name.wasm"
+echo "cargo ($profile)     $(size "$built")"
 
 mkdir -p "$out"
 wasm-bindgen --target web --no-typescript --remove-name-section --remove-producers-section \
@@ -54,9 +60,11 @@ echo "wasm-bindgen            $(size "$module")"
 # browsers that have them all.
 features=(--enable-simd --enable-reference-types --enable-bulk-memory --enable-bulk-memory-opt
   --enable-multivalue --enable-sign-ext --enable-nontrapping-float-to-int --enable-mutable-globals)
-wasm-opt -Oz "${features[@]}" --strip-debug --strip-producers "$module" -o "$module.opt"
-mv -- "$module.opt" "$module"
-echo "wasm-opt -Oz            $(size "$module")"
+if [ "$optimise" = 1 ]; then
+  wasm-opt -Oz "${features[@]}" --strip-debug --strip-producers "$module" -o "$module.opt"
+  mv -- "$module.opt" "$module"
+  echo "wasm-opt -Oz            $(size "$module")"
+fi
 
 script="$out/$name.js"
 grep -q 'from "env"' "$script" || { echo "build-web: $script imports no \"env\"" >&2; exit 1; }
@@ -64,10 +72,13 @@ sed -e 's|from "env"|from "./env.js"|' "$script" > "$script.page"
 mv -- "$script.page" "$script"
 cp -- "$root/apps/web/index.html" "$root/apps/web/env.js" "$out/"
 
-brotli --best --force --output="$module.br" "$module"
-gzip -9 --keep --force "$module"
-echo "brotli                  $(size "$module.br")"
-echo "gzip -9                 $(size "$module.gz")"
+rm -f -- "$module.br" "$module.gz"
+if [ "$optimise" = 1 ]; then
+  brotli --best --force --output="$module.br" "$module"
+  gzip -9 --keep --force "$module"
+  echo "brotli                  $(size "$module.br")"
+  echo "gzip -9                 $(size "$module.gz")"
+fi
 
 if [ -n "$fonts" ]; then
   rm -f -- "$out/fonts"
