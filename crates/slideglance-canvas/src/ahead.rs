@@ -32,6 +32,13 @@ pub const DRAWERS: usize = 2;
 #[derive(Clone)]
 pub struct DrawSource {
     deck: Arc<Deck>,
+    #[cfg_attr(
+        target_arch = "wasm32",
+        expect(
+            dead_code,
+            reason = "only drawing threads read the faces, and wasm32 has none"
+        )
+    )]
     fonts: DeckFonts,
 }
 

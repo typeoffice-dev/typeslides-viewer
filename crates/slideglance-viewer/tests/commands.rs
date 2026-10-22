@@ -646,7 +646,10 @@ fn the_menu_bar_rows_are_commands_of_the_table() {
     }
 }
 
-/// A finger touching the slide area at `from`, moved to `to` and lifted, a frame a step.
+/// A finger touching the slide area at `from`, moved to `to` and lifted, a frame a step, in
+/// the order a browser sends it: the finger's pointer press in a pass of its own (eframe runs
+/// one on it), then the touch start, the moves, the pointer's release in a pass of its own and
+/// the touch end.
 fn swipe(ctx: &Context, v: &mut Viewer, from: Pos2, to: Pos2) {
     let touch = |phase, pos| Event::Touch {
         device_id: TouchDeviceId(1),
@@ -661,6 +664,7 @@ fn swipe(ctx: &Context, v: &mut Viewer, from: Pos2, to: Pos2) {
         pressed,
         modifiers: Modifiers::NONE,
     };
+    frame_with(ctx, v, vec![Event::PointerMoved(from), press(true, from)]);
     frame_with(
         ctx,
         v,
@@ -668,12 +672,10 @@ fn swipe(ctx: &Context, v: &mut Viewer, from: Pos2, to: Pos2) {
     );
     for step in 1..=8 {
         let at = from + (to - from) * (step as f32 / 8.0);
-        frame_with(
-            ctx,
-            v,
-            vec![touch(TouchPhase::Move, at), Event::PointerMoved(at)],
-        );
+        let moved = vec![touch(TouchPhase::Move, at), Event::PointerMoved(at)];
+        frame_with(ctx, v, moved);
     }
+    frame_with(ctx, v, vec![press(false, to)]);
     let lift = vec![
         press(false, to),
         Event::PointerGone,

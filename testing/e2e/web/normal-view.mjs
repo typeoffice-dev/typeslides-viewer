@@ -8,7 +8,8 @@
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { devices, webkit } from "playwright-core";
+import { chromium, devices } from "playwright-core";
+import { readPng } from "../lib/png.mjs";
 import { serve } from "../lib/serve.mjs";
 import { DECK_NAME } from "../desktop/helpers.mjs";
 import { VIEWPORT, WebPage, usingPage } from "./page.mjs";
@@ -114,6 +115,17 @@ async function frameGaps(ctx, name) {
   }
 }
 
+/// The slide list's right edge in CSS pixels in the capture `file` of `page`: where the list's
+/// white stops along the middle row, from the left.
+async function listEdge(page, file) {
+  const image = readPng(file);
+  const scale = image.width / page.viewportSize().width;
+  const y = image.height / 2;
+  let x = 4;
+  while (x < image.width && apart(image, x, y, [255, 255, 255]) <= 8) x++;
+  return x / scale;
+}
+
 /// A digest of the page's pixels inside `clip` (CSS pixels), or all of them.
 async function digest(page, clip) {
   const shot = await page.screenshot(clip ? { clip } : {});
@@ -146,13 +158,22 @@ async function settled(page, clip, ms = 120000) {
   throw new Error("the page never held still");
 }
 
-/// The page opened on the iPad descriptor in WebKit (touch, devicePixelRatio 2), the deck
-/// `folder` picked, its faces settled.
+/// The iPad Pro 11 descriptor (its screen, touch and user agent) in the
+/// installed Chrome. Playwright's WebKit leaves a picked folder's hidden files out of its file
+/// list, so a presentation folder's `.slideglance/` never reaches the page there and the deck
+/// does not build; the touch events the page reads are the same in both engines.
+///
+/// The page runs at one device pixel per CSS pixel, as the lane's other web scenarios do:
+/// under DevTools' pixel-ratio emulation eframe's canvas keeps its CSS size and lays out half
+/// its points (testing/e2e README, 「Web」), so positions would not land where a finger does.
+const IPAD = (({ defaultBrowserType, ...rest }) => ({ ...rest, deviceScaleFactor: 1 }))(devices["iPad Pro 11"]);
+
+/// The page opened on the iPad descriptor, the deck `folder` picked, its faces settled.
 async function openOnIpad(ctx, folder) {
   const server = await serve(ctx.dist, ctx.fonts);
   const origin = `http://127.0.0.1:${server.address().port}`;
-  const browser = await webkit.launch();
-  const context = await browser.newContext({ ...devices["iPad Pro 11"], locale: "ko-KR" });
+  const browser = await chromium.launch({ executablePath: ctx.chrome ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" });
+  const context = await browser.newContext({ ...IPAD, locale: "ko-KR" });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
@@ -173,33 +194,23 @@ async function openOnIpad(ctx, folder) {
   }
 }
 
-/// A finger touching the canvas at `from` (CSS pixels), moved to `to` in `steps` and lifted,
-/// as WebKit's touch events.
+/// A finger touching the page at `from` (CSS pixels), moved to `to` in `steps` frames and
+/// lifted, sent as the browser's own touch input (DevTools `Input.dispatchTouchEvent`), so the
+/// page receives the touchstart, touchmove and touchend a finger on the screen makes.
 async function fingerDrag(page, from, to, steps = 12) {
-  await page.evaluate(
-    async ({ from, to, steps }) => {
-      const canvas = document.querySelector("canvas");
-      const touchAt = (x, y) =>
-        new Touch({ identifier: 1, target: canvas, clientX: x, clientY: y, pageX: x, pageY: y });
-      const send = (type, x, y) => {
-        const t = touchAt(x, y);
-        const touches = type === "touchend" ? [] : [t];
-        canvas.dispatchEvent(
-          new TouchEvent(type, { touches, targetTouches: touches, changedTouches: [t], bubbles: true, cancelable: true }),
-        );
-      };
-      const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
-      send("touchstart", from.x, from.y);
-      await frame();
-      for (let i = 1; i <= steps; i++) {
-        send("touchmove", from.x + ((to.x - from.x) * i) / steps, from.y + ((to.y - from.y) * i) / steps);
-        await frame();
-      }
-      send("touchend", to.x, to.y);
-      await frame();
-    },
-    { from, to, steps },
-  );
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    const at = (p) => [{ x: p.x, y: p.y, id: 1 }];
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(from) });
+    for (let i = 1; i <= steps; i++) {
+      const p = { x: from.x + ((to.x - from.x) * i) / steps, y: from.y + ((to.y - from.y) * i) / steps };
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(p) });
+      await sleep(16);
+    }
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  } finally {
+    await cdp.detach();
+  }
 }
 
 export function normalViewScenarios() {
@@ -282,17 +293,23 @@ export function normalViewScenarios() {
         const { page, errors, close } = await openOnIpad(ctx, deck);
         try {
           const size = page.viewportSize();
-          ctx.rec.notes.push(`WebKit, ${devices["iPad Pro 11"].userAgent.match(/\(([^;]+)/)[1]}, ${size.width} x ${size.height} CSS px at devicePixelRatio ${devices["iPad Pro 11"].deviceScaleFactor}`);
-          const slideArea = { x: LIST_WIDTH + 20, y: 140, width: size.width - LIST_WIDTH - 40, height: size.height - 320 };
+          ctx.rec.notes.push(`Chrome on the iPad Pro 11 descriptor: ${size.width} x ${size.height} CSS px, touch, devicePixelRatio ${IPAD.deviceScaleFactor}`);
+          // The page lays the window out in points of its own; the slide area is the right part
+          // of the page past the list, whose right edge is found as the slide list's colour
+          // stopping along the middle row.
+          await page.screenshot({ path: join(ctx.evidence, "web-ipad-layout.png") });
+          const listRight = await listEdge(page, join(ctx.evidence, "web-ipad-layout.png"));
+          const slideArea = { x: listRight + 8, y: 160, width: size.width - listRight - 16, height: size.height - 360 };
           const centre = { x: slideArea.x + slideArea.width / 2, y: slideArea.y + slideArea.height / 2 };
+          const reach = Math.min(200, slideArea.width / 2 - 4);
           const first = await settled(page);
           await page.screenshot({ path: join(ctx.evidence, "web-ipad-first.png") });
           // Left: the next slide; right: back to the first, pixel for pixel.
-          await fingerDrag(page, centre, { x: centre.x - 300, y: centre.y });
+          await fingerDrag(page, centre, { x: centre.x - reach, y: centre.y });
           await changedFrom(page, first, "a swipe to the left");
           const second = await settled(page);
           await page.screenshot({ path: join(ctx.evidence, "web-ipad-next.png") });
-          await fingerDrag(page, centre, { x: centre.x + 300, y: centre.y });
+          await fingerDrag(page, centre, { x: centre.x + reach, y: centre.y });
           const back = await settled(page);
           if (back !== first) throw new Error("a swipe to the right did not come back to the first slide");
           // Up: the next slide too.
@@ -300,10 +317,10 @@ export function normalViewScenarios() {
           const up = await settled(page);
           if (up !== second) throw new Error("a swipe up did not show the next slide");
           // Down the list: the list scrolls, the slide area stays.
-          const list = { x: 0, y: 160, width: LIST_WIDTH - 8, height: size.height - 360 };
+          const list = { x: 0, y: 160, width: listRight - 8, height: size.height - 360 };
           const listBefore = await digest(page, list);
           const areaBefore = await digest(page, slideArea);
-          await fingerDrag(page, { x: 120, y: size.height - 260 }, { x: 120, y: 260 });
+          await fingerDrag(page, { x: listRight / 2, y: size.height - 260 }, { x: listRight / 2, y: 260 });
           await changedFrom(page, listBefore, "a drag up the slide list", list);
           await settled(page);
           await page.screenshot({ path: join(ctx.evidence, "web-ipad-list.png") });

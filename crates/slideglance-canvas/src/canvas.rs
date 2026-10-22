@@ -69,13 +69,14 @@ impl Swipe {
     }
 }
 
-/// A finger on the slide while [`Canvas::swipes`] reads it: where it touched, where it is,
-/// and whether the move is something other than a swipe (a second finger joined, or it
-/// scrolled a zoomed slide).
+/// A drag on the slide while [`Canvas::swipes`] reads it: where it started, where it is,
+/// whether a finger made it, and whether the move is something other than a swipe (a second
+/// finger joined, or it scrolled a zoomed slide).
 #[derive(Clone, Copy, Debug)]
 struct Touch {
     from: Pos2,
     to: Pos2,
+    finger: bool,
     other: bool,
 }
 
@@ -821,17 +822,22 @@ impl<'a, 'o> Canvas<'a, 'o> {
                 i.multi_touch().map_or(1, |t| t.num_touches),
             )
         });
-        if response.drag_started() && touching {
+        // A browser sends a finger's pointer press before its touch start, and runs a pass on
+        // the press alone, so the drag is followed from its start and taken as a finger's when
+        // a touch is seen at any point of it.
+        if response.dragged() && state.touch.is_none() {
             let from = ui
                 .input(|i| i.pointer.press_origin())
                 .or(response.interact_pointer_pos())?;
             state.touch = Some(Touch {
                 from,
                 to: from,
+                finger: false,
                 other: false,
             });
         }
         let touch = state.touch.as_mut()?;
+        touch.finger |= touching;
         if let Some(p) = response.interact_pointer_pos() {
             touch.to = p;
         }
@@ -840,7 +846,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         }
         let overhangs =
             SlideTransform::clamp_pan(size, rect, state.zoom, Vec2::splat(f32::MAX)) != Vec2::ZERO;
-        if response.dragged() && overhangs {
+        if response.dragged() && overhangs && touch.finger {
             touch.other = true;
             state.pan = SlideTransform::clamp_pan(
                 size,
@@ -853,9 +859,9 @@ impl<'a, 'o> Canvas<'a, 'o> {
             return None;
         }
         let touch = state.touch.take()?;
-        match touch.other {
-            true => None,
-            false => Swipe::of(touch.to - touch.from),
+        match touch.finger && !touch.other {
+            true => Swipe::of(touch.to - touch.from),
+            false => None,
         }
     }
 
