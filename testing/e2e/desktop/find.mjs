@@ -97,7 +97,8 @@ export const findScenarios = [
         await app.waitFor({ role: "AXStaticText", value: ctx.t("look-start-title") });
         await app.key(chords(ctx, "shortcuts")[0].code, chords(ctx, "shortcuts")[0].mods);
         await app.waitFor({ role: "AXStaticText", value: label(ctx, "shortcuts") });
-        const texts = (await app.all({ role: "AXStaticText" })).map((n) => n.value);
+        // The cards publish their group names as headings and each command as a row named by it.
+        const texts = (await app.texts()).map((t) => t.text);
         // The sheet lists exactly the desktop table's commands that have an input, by group.
         const want = [];
         for (const group of ["Presentation", "View", "Show"]) {

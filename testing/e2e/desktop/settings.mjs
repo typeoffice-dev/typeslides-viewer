@@ -194,9 +194,13 @@ export const settingsScenarios = [
           await app.waitFor({ role: "AXStaticText", value: ctx.t("viewer-licenses-heading") });
           // The list's rows are drawn as they scroll into view: its first rows are there.
           const rows = await app.all({ role: "AXRow" });
-          check(rows.length >= 10, `the licenses list shows ${rows.length} rows`);
+          check(rows.length >= 5, `the licenses list shows ${rows.length} rows`);
           const first = rows[0];
-          check(/, /.test(first.title ?? ""), `the first row reads 「${first.title}」, not 「name version, license」`);
+          check(/, /.test(first.title ?? ""), `the first row reads 「${first.title}」, not 「name, license」`);
+          // The rows are the groups, then one row of the other libraries.
+          const others = ctx.t("viewer-licenses-others").split("{")[0].trim();
+          const last = rows.at(-1)?.title ?? "";
+          check(last.startsWith(others), `the last row reads 「${last}」, not 「${others} n개」`);
           await settle();
           shot = await app.capture(join(ctx.evidence, "desktop-licenses.png"));
           await ctx.compare(ctx.rec, shot, "뷰어 · 설정 · 오픈 소스 라이선스", {
