@@ -349,7 +349,7 @@ impl PlayedCache {
                 runs = self::runs(&idents, &changed, &slot.segments);
             }
             if runs.len() > MAX_LAYERS {
-                runs = vec![0..items.len()];
+                runs = one_layer(items.len());
             }
             runs
         };
@@ -363,7 +363,7 @@ impl PlayedCache {
         }
         let at = self.slots.iter().position(|s| s.id == id).unwrap_or(0);
         if self.bytes() > PLAYED_BUDGET && self.slots[at].layers.len() > 1 {
-            self.layers(ctx, at, frame, &idents, vec![0..items.len()], scale, size)?;
+            self.layers(ctx, at, frame, &idents, one_layer(items.len()), scale, size)?;
         }
         while self.slots.len() > PLAYED_SLOTS {
             let Some(oldest) = self.oldest_but(id) else {
@@ -579,6 +579,11 @@ fn runs(
         out.push(s..idents.len());
     }
     out
+}
+
+/// Every one of `n` items in one layer.
+fn one_layer(n: usize) -> Vec<Range<usize>> {
+    std::iter::once(0..n).collect()
 }
 
 /// `items` of `list` rasterised alone at `scale` into a target of `size`, cut to the pixels
