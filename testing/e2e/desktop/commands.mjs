@@ -5,7 +5,7 @@
 
 import { join } from "node:path";
 import { StepError } from "./app.mjs";
-import { DECK_NAME, KEY_CODES, check, chords, command, label, menu, position, settle, start, using, waitPosition } from "./helpers.mjs";
+import { DECK_NAME, KEY_CODES, check, chords, command, label, menu, position, settle, start, title, using, waitPosition } from "./helpers.mjs";
 
 /// What the window shows: the page over the view, else the view.
 async function shown(ctx, app) {
@@ -349,6 +349,34 @@ export const commandScenarios = [
           await app.until(`the window to close (${how})`, async () => !(await app.window()).ok, 10000);
         });
       }
+    },
+  },
+  {
+    id: "desktop/reading-view",
+    async run(ctx) {
+      const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
+      await using(await start(ctx, { args: [deck] }), async (app) => {
+        await waitPosition(ctx, app, 1);
+        await app.key(chords(ctx, "reading")[0].code, chords(ctx, "reading")[0].mods);
+        await waitShown(ctx, app, "Reading", "the reading view after ⌘4");
+        // Its white title bar and the window both name the view and the presentation.
+        const want = ctx.t("viewer-reading-title", { name: DECK_NAME });
+        await app.waitFor({ role: "AXStaticText", value: want }, `the title bar's 「${want}」`);
+        check((await title(app)) === want, `the window title is ${await title(app)}, not ${want}`);
+        await settle();
+        const shot = await app.capture(join(ctx.evidence, "desktop-reading.png"));
+        await ctx.compare(ctx.rec, shot, "뷰어 · 읽기용 보기", {
+          regions: [
+            [0, 0, 1600, 32],
+            [0, 966, 1600, 34],
+          ],
+          reason: "the title bar and the reading bar; the slide is the quarterly deck's, not the mockup's drawing",
+        });
+        await app.key(KEY_CODES.Escape);
+        await waitShown(ctx, app, "Normal", "the normal view after Esc");
+        const back = ctx.t("viewer-window-title-open", { name: DECK_NAME });
+        check((await title(app)) === back, `the window title is ${await title(app)} after Esc, not ${back}`);
+      });
     },
   },
 ];

@@ -195,13 +195,15 @@ impl Viewer {
         }
     }
 
-    /// The reading view: the slide, the reading bar in the band under it to step through the
-    /// show and end it; a press on the slide steps on. The slide is fitted to the window less
-    /// the bar's height above and below, so it stands centred with the bar in the band under
-    /// it (viewer.md 「치수」 읽기용 보기).
+    /// The reading view: its white title bar where the app draws one, the slide, and the
+    /// reading bar in the band under it to step through the show and end it; a press on the
+    /// slide steps on. The slide is fitted to the window under the title bar less the reading
+    /// bar's height above and below, so it stands centred with the bar in the band under it
+    /// (viewer.md 「치수」 읽기용 보기).
     fn reading(&mut self, ui: &mut Ui) {
         let layout_ctx = ui.ctx().clone();
         let mut layout = WindowLayout::new(ui, "reading");
+        self.title_bar(&layout_ctx, &mut layout);
         let (back, exit) = layout.reading_bar(
             |ui| self.step_controls(ui),
             |ui| {

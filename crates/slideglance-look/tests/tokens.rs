@@ -328,6 +328,23 @@ fn the_size_tokens_are_viewer_mds() {
                 hex(slides::LABEL),
             ],
         ),
+        (
+            &["읽기용 보기", "제목 표시줄"],
+            vec![
+                format!("높이 {}", number(show::READING_TITLE_HEIGHT)),
+                format!(
+                    "창 단추 자리 {}에서 {}",
+                    number(window::WINDOW_BUTTONS_WIDTH),
+                    number(show::READING_TITLE_GAP)
+                ),
+                hex(show::READING_TITLE_FILL),
+                format!(
+                    "제목 {} `{}`",
+                    number(text::LARGE),
+                    hex(show::READING_TITLE_INK)
+                ),
+            ],
+        ),
         (&["읽기용 보기", "슬라이드"], vec![hex(show::BLACK)]),
         (
             &["읽기용 보기", "읽기 막대"],

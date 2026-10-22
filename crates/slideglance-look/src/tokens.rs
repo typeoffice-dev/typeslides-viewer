@@ -646,6 +646,13 @@ pub mod show {
     pub const READING_BAR_HEIGHT: f32 = 34.0;
     pub const READING_BAR_MARGIN: i8 = 12;
     pub const READING_BAR_GAP: f32 = 4.0;
+    /// The reading view's title bar: 32 high in `#FFFFFF`, its title in `#595959` starting
+    /// 3.5 right of the window buttons' room (viewer.md 「치수」 읽기용 보기 · 제목 표시줄; the
+    /// capture's title starts at 85.5 in a window whose buttons take 82).
+    pub const READING_TITLE_HEIGHT: f32 = 32.0;
+    pub const READING_TITLE_FILL: Color32 = Color32::from_rgb(0xFF, 0xFF, 0xFF);
+    pub const READING_TITLE_INK: Color32 = Color32::from_rgb(0x59, 0x59, 0x59);
+    pub const READING_TITLE_GAP: f32 = 3.5;
 }
 
 /// Slide previews in the slide list and the slide sorter (viewer.md 「창 구성」, 「치수」 여러

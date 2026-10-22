@@ -4,11 +4,13 @@
 
 use egui::{Context, ViewportCommand};
 use slideglance_l10n::{Args, ScreenText};
-use slideglance_look::widgets::{TitleBar, ToolbarCommand, WindowLayout};
+use slideglance_look::widgets::{TitleBar, TitleBarResponse, ToolbarCommand, WindowLayout};
 
-use crate::Viewer;
 use crate::commands::Command;
-use crate::keys::{VIEWER_STATUS_LANGUAGE, VIEWER_TITLE_READ_ONLY, VIEWER_WINDOW_TITLE};
+use crate::keys::{
+    VIEWER_READING_TITLE, VIEWER_STATUS_LANGUAGE, VIEWER_TITLE_READ_ONLY, VIEWER_WINDOW_TITLE,
+};
+use crate::{View, Viewer};
 
 impl Viewer {
     /// Draws the title bar in the window from the next frame, leaving `window_buttons` points at
@@ -32,6 +34,15 @@ impl Viewer {
         let Some(window_buttons) = self.title_bar else {
             return;
         };
+        if self.view == View::Reading {
+            // A presentation read from files rather than a path has no name: the app's stands.
+            let title = self
+                .reading_title()
+                .unwrap_or_else(|| self.l10n.text(VIEWER_WINDOW_TITLE));
+            let bar = TitleBar::reading(&self.look, window_buttons, title);
+            self.title_bar_answer(ctx, layout.title_bar::<Command>(bar));
+            return;
+        }
         let mut bar = match self.title_name() {
             Some(name) => TitleBar::written(&self.look, window_buttons, name)
                 .state(self.l10n.text(VIEWER_TITLE_READ_ONLY)),
@@ -49,6 +60,12 @@ impl Viewer {
             );
         }
         let answer = layout.title_bar(bar);
+        self.title_bar_answer(ctx, answer);
+    }
+
+    /// Runs what the title bar's user did: a button's command, a drag that moves the window, a
+    /// double click that zooms it.
+    fn title_bar_answer(&mut self, ctx: &Context, answer: TitleBarResponse<Command>) {
         if let Some(command) = answer.pressed {
             self.run(ctx, command);
         }
@@ -59,6 +76,19 @@ impl Viewer {
             let zoomed = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
             ctx.send_viewport_cmd(ViewportCommand::Maximized(!zoomed));
         }
+    }
+
+    /// The reading view's title, 「슬라이드 쇼 - [이름]」 with the presentation's name as its
+    /// author wrote it, while the reading view shows a presentation open from a path.
+    pub(crate) fn reading_title(&self) -> Option<ScreenText> {
+        if self.view != View::Reading {
+            return None;
+        }
+        let name = self.title_name()?;
+        Some(
+            self.l10n
+                .text_with(VIEWER_READING_TITLE, &Args::new().text("name", name)),
+        )
     }
 
     /// The presentation's name the title bar shows, when one is open from a path.

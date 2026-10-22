@@ -407,10 +407,14 @@ impl Viewer {
             .map(|(path, kind)| presentation_name(path, kind))
     }
 
-    /// The window's title: the app's name with nothing open, else the presentation's name and
-    /// that it is read-only (viewer.md 「열기」, 「PPTX」).
+    /// The window's title: the app's name with nothing open, the reading view's title in the
+    /// reading view, else the presentation's name and that it is read-only (viewer.md 「열기」,
+    /// 「PPTX」, 「보기」 읽기용 보기).
     #[must_use]
     pub fn window_title(&self) -> ScreenText {
+        if let Some(title) = self.reading_title() {
+            return title;
+        }
         match self.presentation_name() {
             Some(name) => self.l10n.text_with(
                 keys::VIEWER_WINDOW_TITLE_OPEN,

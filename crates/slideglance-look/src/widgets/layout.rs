@@ -17,7 +17,6 @@ use crate::tokens::backstage::MENU_FILL;
 use crate::tokens::dialog::BUTTON_GAP as BUTTON_ROW_GAP;
 use crate::tokens::status::{SEGMENT_GAP, STATUS_BAR_HEIGHT};
 use crate::tokens::toolbar::{BUTTON_GAP, TOOLBAR_HEIGHT};
-use crate::tokens::window::TITLE_BAR_HEIGHT;
 use crate::tokens::{CHROME, LINE, LINE_WIDTH, PANE, PANEL, STATUS, WORKSPACE, show};
 
 /// What a part of the window is drawn on (viewer.md 「색」).
@@ -119,14 +118,15 @@ impl<'u> WindowLayout<'u> {
         self.id.with((kind, edge, nth))
     }
 
-    /// The title bar: [`TITLE_BAR_HEIGHT`] in the chrome colour, drawn by the app where the
-    /// window lets its content run under the system's title bar ([`TitleBar`]).
+    /// The title bar, as high and in the colour [`TitleBar`] gives (the window's chrome bar or
+    /// the reading view's white one), drawn by the app where the window lets its content run
+    /// under the system's title bar.
     pub fn title_bar<A: Clone>(&mut self, bar: TitleBar<'_, A>) -> TitleBarResponse<A> {
         let id = self.part_id("title", Edge::Top);
         Panel::top(id)
             .resizable(false)
-            .exact_size(TITLE_BAR_HEIGHT)
-            .frame(Surface::Chrome.frame())
+            .exact_size(bar.height())
+            .frame(Frame::new().fill(bar.fill()).inner_margin(Margin::ZERO))
             .show(self.ui, |ui| bar.show(ui))
             .inner
     }
