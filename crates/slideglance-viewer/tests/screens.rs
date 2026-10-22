@@ -3,7 +3,8 @@
 //! page in Korean and English (「뷰어 · 키보드」), the presenter view with its 「팁」 and the page
 //! it opens; each bar's disabled buttons pressed to no effect; the page fitting in the pseudo
 //! language, Korean and English; and the page's content column measured against viewer.md
-//! 「정보 쪽」; and the slide sorter's grid measured against viewer.md 「치수」 여러 슬라이드. The
+//! 「정보 쪽」; and the slide sorter's grid against viewer.md 「치수」 여러 슬라이드 at three
+//! widths. The
 //! snapshots are written to `tests/snapshots/` for review; `UPDATE_SNAPSHOTS=1` writes them
 //! anew.
 #![cfg(not(target_arch = "wasm32"))]
@@ -25,9 +26,7 @@ use slideglance_doc::ENTRY;
 use slideglance_font::AppFonts;
 use slideglance_l10n::{Language, Localizer};
 use slideglance_look::tokens::CONTENT_WIDTH;
-use slideglance_look::tokens::slides::{
-    SORTER_GAP, SORTER_LEFT, SORTER_ROW, SORTER_TOP, SORTER_WIDTH,
-};
+use slideglance_look::tokens::slides::{SORTER_GAP, SORTER_ROW, SORTER_TOP, SORTER_WIDTH};
 use slideglance_look::tokens::toolbar::TOOLBAR_HEIGHT;
 use slideglance_look::tokens::window::{TITLE_BAR_HEIGHT, WINDOW_BUTTONS_WIDTH};
 use slideglance_look::widgets::page::PAGE_MARGIN;
@@ -92,23 +91,25 @@ fn open_sheet(h: &mut Harness<'static, Viewer>) {
 /// The outer margin egui_kittest's harness draws a ui inside.
 const HARNESS_MARGIN: f32 = 8.0;
 
-/// The slide sorter's grid stands as viewer.md 「치수」 여러 슬라이드 measures it: the first
-/// preview 35 from the workspace's left and 40 from its top, the previews 200 wide and 19
-/// apart, a row 159 below the one before, and as many in a row as leave a right margin no
-/// narrower than the left.
+/// The slide sorter's grid stands as viewer.md 「치수」 여러 슬라이드 gives it, at a desktop, a
+/// tablet and a narrow width: the previews 200 wide at every width, the first row 40 from the
+/// workspace's top and a row 159 below the one before, as many in a row as leave at least 19
+/// between them and at the ends, and the width left over shared alike by the two margins and
+/// the gaps, so the grid stands centred; a short last row keeps the columns above it.
 #[test]
-fn the_sorter_grid_stands_at_the_measured_margins() {
+fn the_sorter_grid_stands_centred_at_three_widths() {
     let workspace_top = TITLE_BAR_HEIGHT + TOOLBAR_HEIGHT;
-    let pitch = SORTER_WIDTH + SORTER_GAP;
-    // At 700 points two previews leave the margins and a third does not; at 1280 the three
-    // slides stand in one row.
-    for (width, columns) in [(700.0, 2), (1280.0, 3)] {
+    // The window's width, the previews in a row and the space each margin and gap gets, worked
+    // out by hand from the rule for the workspace the harness leaves (16 narrower): at 1600
+    // seven in a row with (1584 - 1400) / 8, at 834 three with (818 - 600) / 4, at 600 two with
+    // (584 - 400) / 3, so the third slide starts a second row under the first column.
+    for (width, columns, space) in [(1600.0, 7, 23.0), (834.0, 3, 54.5), (600.0, 2, 184.0 / 3.0)] {
         let mut h = harness(Language::Korean, width, 800.0);
         h.state_mut().set_view(View::Sorter);
         h.run();
         // The harness draws the viewer inside an outer margin of its own (egui_kittest's
         // central panel frame, 8 on every side).
-        let (left, right) = (HARNESS_MARGIN, width - HARNESS_MARGIN);
+        let left = HARNESS_MARGIN;
         let top = HARNESS_MARGIN + workspace_top;
         let tiles: Vec<Rect> = h
             .query_all_by_role(Role::ListItem)
@@ -117,18 +118,25 @@ fn the_sorter_grid_stands_at_the_measured_margins() {
         assert_eq!(tiles.len(), 3, "{width}");
         for (i, tile) in tiles.iter().enumerate() {
             let (row, column) = (i / columns, i % columns);
-            assert_eq!(
-                (tile.left(), tile.top(), tile.width()),
-                (
-                    left + SORTER_LEFT + pitch * column as f32,
-                    top + SORTER_TOP + SORTER_ROW * row as f32,
-                    SORTER_WIDTH
-                ),
-                "preview {} at {width}",
+            let want = (
+                left + space + (SORTER_WIDTH + space) * column as f32,
+                top + SORTER_TOP + SORTER_ROW * row as f32,
+                SORTER_WIDTH,
+            );
+            let got = (tile.left(), tile.top(), tile.width());
+            assert!(
+                (got.0 - want.0).abs() < 0.5 && (got.1 - want.1).abs() < 0.5 && got.2 == want.2,
+                "preview {} at {width}: {got:?}, not {want:?}",
                 i + 1
             );
-            assert!(right - tile.right() >= SORTER_LEFT, "{width}: {tile:?}");
         }
+        // A full row leaves at its right end what it leaves at its left.
+        let full = &tiles[..columns.min(tiles.len())];
+        if full.len() == columns {
+            let right = width - HARNESS_MARGIN - full[columns - 1].right();
+            assert!((right - space).abs() < 0.5, "{width}: right margin {right}");
+        }
+        assert!(space >= SORTER_GAP, "{width}");
     }
 }
 
