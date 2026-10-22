@@ -877,3 +877,4 @@ fn the_show_tools_show_on_a_press_end_the_show_and_hide_after_three_seconds() {
         "「쇼 마침」 ends the show"
     );
 }
+

@@ -4787,6 +4787,7 @@ dependencies = [
  "slideglance-font",
  "slideglance-layout",
  "slideglance-model",
+ "slideglance-playback",
  "slideglance-raster",
  "slideglance-registry",
  "slideglance-render",
@@ -5028,6 +5029,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "slideglance-playback"
+version = "1.0.0-alpha.0"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=764fc32f67474e4d15432ae784f5f11cdab7e74b#764fc32f67474e4d15432ae784f5f11cdab7e74b"
+dependencies = [
+ "libm",
+ "slideglance-color",
+ "slideglance-draw",
+ "slideglance-font",
+ "slideglance-model",
+ "slideglance-ooxml",
+ "slideglance-render",
+]
+
+[[package]]
 name = "slideglance-pptx"
 version = "1.0.0-alpha.0"
 source = "git+https://github.com/SlideGlance/slideglance-builder?rev=764fc32f67474e4d15432ae784f5f11cdab7e74b#764fc32f67474e4d15432ae784f5f11cdab7e74b"
@@ -5169,6 +5184,7 @@ dependencies = [
  "slideglance-look",
  "slideglance-model",
  "slideglance-pdf",
+ "slideglance-playback",
  "slideglance-pptx",
  "slideglance-render",
  "slideglance-session",
@@ -5182,6 +5198,7 @@ version = "1.0.0-alpha.0"
 dependencies = [
  "eframe",
  "muda",
+ "objc2-app-kit 0.3.2",
  "rfd",
  "slideglance-about-build",
  "slideglance-font",

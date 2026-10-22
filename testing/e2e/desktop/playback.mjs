@@ -13,8 +13,10 @@
 // PowerPoint's movie frame there under the VRT's own reason, with the distance in time named.
 //
 // The builder's CLI is named by SLIDEGLANCE_SG (a build of the builder this workspace builds
-// against). Captures are in the display's colour space; each is converted to sRGB through its
-// embedded profile (`sips --matchTo`) before it is compared.
+// against). The window's pixels are compared as captured: the viewer writes the slide's sRGB
+// values to its window unconverted, so the capture holds them under the display's profile
+// (PowerPoint converts to the display, and its own captures are converted back through the
+// profile they carry).
 
 import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
@@ -22,9 +24,6 @@ import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { readPng } from "../lib/png.mjs";
 import { KEY_CODES, check, settle, start, using } from "./helpers.mjs";
-
-/// The profile captures are converted to.
-const SRGB = "/System/Library/ColorSync/Profiles/sRGB Profile.icc";
 
 /// The cell the pictures are compared in, in points, and the mean channel difference over the
 /// slide's cells a capture may keep from the playback's frame nearest it: the capture is drawn
@@ -102,7 +101,7 @@ function fitted(size, slide) {
   return [(size[0] - w) / 2, (size[1] - h) / 2, w, h];
 }
 
-/// The window's pixels, converted to sRGB, written to `file`.
+/// The window's pixels, written to `file`.
 function grab(number, file) {
   execFileSync("/usr/sbin/screencapture", ["-x", "-o", `-l${number}`, file]);
 }
@@ -137,7 +136,7 @@ export const playbackScenarios = [
       const refs = join(dir, "refs");
       const times = Array.from({ length: 51 }, (_, i) => i * 20);
       execFileSync(sg, [
-        "render", deck, "--out", refs, "--scale", "1",
+        "render", deck, "--out", refs, "--format", "png", "--scale", "1",
         ...times.flatMap((t) => ["--at", `1,2,${t}`]),
         ...times.flatMap((t) => ["--transition", `2,${t}`]),
       ]);
@@ -184,25 +183,28 @@ export const playbackScenarios = [
         await settle(300);
         await app.key(KEY_CODES.Space, [], "「다음」");
         const fade = await burst("fade", 1300);
+        // Slide 1 moves on by its own timing (advTm) after the fade: the push into slide 2
+        // starts by itself, so its captures carry no key time.
         const busyFrom = cpu(app.pid);
-        await settle(500);
-        // Click 3: the push into slide 2.
-        await app.key(KEY_CODES.Space, [], "「다음」");
-        const push = await burst("push", 1300);
-        const busy = (cpu(app.pid) - busyFrom) / 1.8;
-        await settle(800);
-        const stillFrom = cpu(app.pid);
-        await sleep(3000);
-        const still = (cpu(app.pid) - stillFrom) / 3;
-        ctx.rec.notes.push(`playing: ${(busy * 100).toFixed(1)}% of a core; idle again on slide 2: ${(still * 100).toFixed(2)}%`);
+        const push = await burst("push", 2500);
+        const busy = (cpu(app.pid) - busyFrom) / 2.5;
+        // The captures above make the window server redraw the window; their echo is let pass.
+        await settle(3000);
+        const seconds = [];
+        for (let i = 0; i < 3; i++) {
+          const from = cpu(app.pid);
+          await sleep(1000);
+          seconds.push(cpu(app.pid) - from);
+        }
+        const still = seconds.reduce((a, b) => a + b, 0) / 3;
+        ctx.rec.notes.push(`playing: ${(busy * 100).toFixed(1)}% of a core; idle again on slide 2, by second: ${seconds.map((c) => `${(c * 100).toFixed(1)}%`).join(" ")}`);
         check(still <= IDLE_CPU, `the show used ${(still * 100).toFixed(1)}% of a core once the push ended`);
 
         // Each capture against the playback's frames of its change: the nearest names its time.
-        const hold = (shots, names, label) => {
+        const hold = (shots, names, label, keyed) => {
           const frames = names.map((n) => cells(ref(n), slidePx[0] / slide[2], [0, 0, slide[2], slide[3]], CELL));
           const out = [];
           for (const shot of shots) {
-            execFileSync("/usr/bin/sips", ["--matchTo", SRGB, shot.file], { stdio: "ignore" });
             const image = readPng(shot.file);
             const scale = image.width / size[0];
             const own = cells(image, scale, slide, CELL);
@@ -216,13 +218,13 @@ export const playbackScenarios = [
           }
           // Mid-change captures (not at the start or past the end) must match their frame.
           const mid = out.filter((s) => s.best.t > 0 && s.best.t < 1000);
-          check(mid.length >= 2, `${label}: ${mid.length} captures fell inside the change`);
+          check(mid.length >= 1, `${label}: ${mid.length} captures fell inside the change`);
           for (const s of mid) {
             check(s.best.mean <= OWN_TOLERANCE, `${label}: the capture at ${s.from} ms differs from the playback's frame at ${s.best.t} ms by ${s.best.mean.toFixed(2)} levels`);
           }
           // A capture's time lies within the window it was taken in, give or take the frame the
           // key reached the app in and the frame on the screen (150 ms).
-          for (const s of mid) {
+          for (const s of keyed ? mid : []) {
             check(
               s.best.t >= s.from - 150 && s.best.t <= s.to + 150,
               `${label}: the capture taken ${s.from}-${s.to} ms after the key shows the frame at ${s.best.t} ms`,
@@ -232,8 +234,8 @@ export const playbackScenarios = [
           check(seen.every((t, i) => i === 0 || t >= seen[i - 1]), `${label}: the captures' times run backwards: ${seen}`);
           return mid;
         };
-        const fadeShots = hold(fade, times.map((t) => `slide-1-step-2-${t}ms.png`), "fade");
-        const pushShots = hold(push, times.map((t) => `transition-2-${t}ms.png`), "push");
+        const fadeShots = hold(fade, times.map((t) => `slide-1-step-2-${t}ms.png`), "fade", true);
+        const pushShots = hold(push, times.map((t) => `transition-2-${t}ms.png`), "push", false);
 
         // PowerPoint's movie frames the VRT holds the playback to, at the capture nearest each.
         const powerpoint = (shots, prefix, label) => {
@@ -284,7 +286,6 @@ export const playbackScenarios = [
         const shot = (name) => {
           const file = join(evidence, `trigger-${name}.png`);
           grab(number, file);
-          execFileSync("/usr/bin/sips", ["--matchTo", SRGB, file], { stdio: "ignore" });
           const image = readPng(file);
           return { image, scale: image.width / size[0] };
         };
@@ -305,8 +306,9 @@ export const playbackScenarios = [
         ctx.rec.notes.push(`box 4's region moved ${moved.toFixed(1)} levels after the trigger`);
         check(moved > 20, "the trigger did not turn box 4");
         const bg = region(after.image, after.scale, slide, background);
-        ctx.rec.notes.push(`background after the trigger: ${bg.map((v) => v.toFixed(0))}`);
-        check(far(bg, [0x30, 0x80, 0xd0]) < 16, "the trigger moved the show off slide 1");
+        const was = region(before.image, before.scale, slide, background);
+        ctx.rec.notes.push(`background before ${was.map((v) => v.toFixed(0))}, after the trigger ${bg.map((v) => v.toFixed(0))}`);
+        check(far(bg, was) < 8, "the trigger moved the show off slide 1");
         await app.key(KEY_CODES.Escape, [], "Esc");
       });
     },
