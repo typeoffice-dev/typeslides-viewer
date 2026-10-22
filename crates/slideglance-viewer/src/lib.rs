@@ -10,9 +10,10 @@
 //!
 //! Every view draws its slides through the one canvas state, so they share one bound
 //! ([`slideglance_canvas::SlideCache`]) and one invalidation. A deck opened from a folder is
-//! watched: [`Viewer::logic`] drains the session's watch every [`DRAIN_INTERVAL`], the cadence
-//! the watch's bound is sized for, and asks for a frame at that cadence so a change made by
-//! the writer is shown while nothing else moves. The slides a build redrew are dropped from
+//! watched: the watch asks for a frame when it takes a change, and [`Viewer::logic`] drains it
+//! then, at most every [`DRAIN_INTERVAL`], the cadence the watch's bound is sized for, so a
+//! change made by the writer is shown while nothing else moves and a window whose deck does
+//! not change asks for no frame. The slides a build redrew are dropped from
 //! the canvas and drawn again from the new build, in whichever view shows them.
 //!
 //! On the desktop the viewer opens a presentation folder or a PPTX file itself
@@ -65,8 +66,10 @@ mod normal;
 #[cfg(not(target_arch = "wasm32"))]
 mod opening;
 mod pdf;
+mod play;
 pub mod reason;
 pub mod recent;
+mod refusal;
 pub mod settings;
 mod settings_ui;
 mod shell;
@@ -88,18 +91,16 @@ use std::time::Instant;
 use egui::{Context, Ui, Vec2, ViewportCommand};
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_canvas::DrawSource;
-use slideglance_canvas::{CanvasState, DeckFonts, Zoom};
+use slideglance_canvas::{CanvasError, CanvasState, DeckFonts, Zoom};
 use slideglance_doc::LayoutFailure;
-use slideglance_draw::Rect;
+use slideglance_draw::{NodeKey, Rect};
 use slideglance_font::{AppFontError, AppFonts};
 use slideglance_l10n::{Args, FALLBACK, Language, Localizer, Message, Resources, ScreenText};
 use slideglance_look::Look;
 use slideglance_look::tokens::window::SLIDE_LIST_WIDTH;
 use slideglance_model::deck::Deck;
 use slideglance_pdf::PdfOutput;
-use slideglance_pptx::{
-    END_RECORDS, ENTRIES, INPUT_BYTES, PackageOrigin, RELATIONSHIPS, ReadLimits,
-};
+use slideglance_pptx::{END_RECORDS, ENTRIES, INPUT_BYTES, RELATIONSHIPS, ReadLimits};
 use slideglance_render::UiLanguage;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_session::DRAIN_INTERVAL;
@@ -107,7 +108,7 @@ use slideglance_session::Session;
 
 use crate::components::NUMBER_COLUMN;
 
-pub use dispatch::Page;
+pub use dispatch::{OpenRequest, Page};
 #[cfg(not(target_arch = "wasm32"))]
 pub use export::{
     ExportCause, ExportDefaults, ExportHost, ExportStage, LeftOut, LeftOutKind, LocationRequest,
@@ -118,8 +119,10 @@ pub use export_ui::ExportBarAction;
 pub use hosts::BarCommand;
 pub use l10n::{RESOURCES, keys};
 #[cfg(not(target_arch = "wasm32"))]
-pub use opening::{OpenAgain, OpenRefusal, RecentRow};
+pub use opening::RecentRow;
 pub use pdf::PdfExportError;
+pub use play::MediaBookmark;
+pub use refusal::{OpenAgain, OpenRefusal, Reading};
 pub use show::clock;
 
 /// What a PPTX opened in the browser may inflate. A wasm32 page addresses at most 4 GiB.
@@ -154,7 +157,7 @@ pub const BROWSER_READ_LIMITS: ReadLimits = ReadLimits {
 };
 
 /// What a PPTX opened in the desktop viewer may inflate, within the desktop process's peak
-/// of 900 MB. The desktop opens a package from its file ([`PackageOrigin::File`]) and holds
+/// of 900 MB. The desktop opens a package from its file (`PackageOrigin::File`) and holds
 /// none of its bytes: each binary part is inflated once to hash it and then from the file only
 /// when it is loaded. A part played from the package rather than loaded whole (a video) is
 /// never held, so a part may inflate to 2 GiB and the package to 4 GiB, its own bytes 4 GiB,
@@ -292,6 +295,15 @@ pub struct Viewer {
     export: export::Export,
     /// Why the deck could not be opened, watched or drawn.
     message: Option<Message>,
+    /// Why the last presentation chosen was not opened.
+    refusal: Option<refusal::OpenRefusal>,
+    /// The presentation chosen and being read, until it opens or is refused.
+    reading: Option<refusal::Reading>,
+    /// The name of the presentation shown when it was opened from memory, by the name of the
+    /// file or folder it was read from.
+    named: Option<String>,
+    /// The slide that could not be drawn and why, until it is drawn or the deck is built again.
+    slide_problem: Option<(usize, Message)>,
     /// What the app reports of something done: where an export went.
     notice: Option<Message>,
     /// The UI language and its parsed text.
@@ -302,10 +314,15 @@ pub struct Viewer {
     page: Option<Page>,
     /// Whether the find field takes the keyboard when it is next drawn.
     find_focus: bool,
-    /// Whether 「열기」 asked the app for its open dialog since the app last looked.
-    open_requested: bool,
+    /// Where the last frame drew a field that takes text, in points.
+    // The slide boxes take `Rect` (slideglance-draw) in this file; the screen's is egui's.
+    text_field: Option<egui::Rect>,
+    /// What 「열기」 asked the app's open dialog for since the app last looked.
+    open_requested: Option<dispatch::OpenRequest>,
     /// Whether the app answers that request ([`Viewer::answer_open`]).
     open_answered: bool,
+    /// Whether the app's way to choose a presentation takes folders ([`Viewer::offer_folders`]).
+    folders: bool,
     /// The scale the normal view's last frame drew a fitted slide at, which a zoom step
     /// starts from.
     fitted: Option<f32>,
@@ -324,6 +341,12 @@ pub struct Viewer {
     language_choice: settings::DisplayLanguage,
     /// The system's languages, most wanted first.
     system_languages: Vec<String>,
+    /// Whether the main input is touch (viewer.md 「너비 등급과 터치 배치」 입력 종류).
+    touch_input: bool,
+    /// The shape a press in the show landed on while 「트리거 재생」 runs for it.
+    trigger_press: Option<NodeKey>,
+    /// Whether the system asks for reduced motion; `None` until the app tells.
+    system_motion: Option<bool>,
     /// What the app gave the about page.
     about: Option<about::AboutInfo>,
     /// What the license list keeps while its page is open.
@@ -334,6 +357,9 @@ pub struct Viewer {
     data_notices: app_data::DataNotices,
     #[cfg(not(target_arch = "wasm32"))]
     drained: Option<Instant>,
+    /// Whether the session's watch asks the window for a frame when it takes a change.
+    #[cfg(not(target_arch = "wasm32"))]
+    waking: bool,
     /// What is open, the recent list and how opening the last chosen path went.
     #[cfg(not(target_arch = "wasm32"))]
     opening: opening::Opening,
@@ -360,13 +386,19 @@ impl Default for Viewer {
             #[cfg(not(target_arch = "wasm32"))]
             export: export::Export::default(),
             message: None,
+            refusal: None,
+            reading: None,
+            named: None,
+            slide_problem: None,
             notice: None,
             l10n: Localizer::new(FALLBACK, &resources()),
             fullscreen: false,
             page: None,
             find_focus: false,
-            open_requested: false,
+            text_field: None,
+            open_requested: None,
             open_answered: false,
+            folders: true,
             fitted: None,
             look: Look::new(),
             title_bar: None,
@@ -375,12 +407,18 @@ impl Default for Viewer {
             settings: settings::Settings::default(),
             language_choice: settings::DisplayLanguage::default(),
             system_languages: Vec::new(),
+            system_motion: None,
+            trigger_press: None,
+            touch_input: false,
+
             about: None,
             licenses: settings_ui::Licenses::default(),
             version_copied: false,
             data_notices: app_data::DataNotices::default(),
             #[cfg(not(target_arch = "wasm32"))]
             drained: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            waking: false,
             #[cfg(not(target_arch = "wasm32"))]
             opening: opening::Opening::new(),
         }
@@ -399,12 +437,20 @@ impl Viewer {
     /// Shows `session` from its first slide in the normal view, in place of what was shown.
     pub fn open(&mut self, session: Session) {
         self.session = Some(session);
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.waking = false;
+        }
         self.slide = 0;
         self.view = View::Normal;
         self.show = None;
         self.hits.clear();
         self.hit = None;
         self.message = None;
+        self.refusal = None;
+        self.reading = None;
+        self.named = None;
+        self.slide_problem = None;
         self.notice = None;
         self.fitted = None;
         self.canvas = CanvasState::default();
@@ -415,25 +461,6 @@ impl Viewer {
             self.reset_export();
         }
         self.rebuilt();
-    }
-
-    /// Opens the PPTX package at `origin` read-only within `limits` in place of
-    /// what was shown ([`Session::view_pptx`]), or shows why it cannot be opened. The desktop
-    /// passes the file ([`PackageOrigin::File`]), whose binary parts are read from it again
-    /// when they are loaded; the browser passes the bytes it was given.
-    pub fn open_pptx(
-        &mut self,
-        origin: PackageOrigin,
-        limits: &ReadLimits,
-        fonts: Option<Arc<AppFonts>>,
-    ) {
-        match Session::view_pptx(origin, limits, fonts) {
-            Ok(session) => self.open(session),
-            Err(e) => self.fail(Message::new(
-                keys::VIEWER_OPEN_PPTX,
-                Args::new().message("reason", reason::doc_error(&e)),
-            )),
-        }
     }
 
     /// Builds the deck again after faces the app font set was waiting for arrived
@@ -450,6 +477,7 @@ impl Viewer {
 
     /// Shows why a deck could not be opened.
     pub fn fail(&mut self, message: impl Into<Message>) {
+        self.reading = None;
         self.message = Some(message.into());
     }
 
@@ -538,14 +566,47 @@ impl Viewer {
         (&self.hits, self.hit)
     }
 
+    /// Where the last frame drew a field that takes text (the find field), in points: what a
+    /// touch screen's app reads to give its text input the keyboard within the tap that lands
+    /// on it, which its system requires before it shows the on-screen keyboard.
+    #[must_use]
+    // The slide boxes take `Rect` (slideglance-draw) in this file; the screen's is egui's.
+    pub fn text_field(&self) -> Option<egui::Rect> {
+        self.text_field
+    }
+
     /// Why the deck could not be opened, watched or drawn.
     #[must_use]
     pub fn message(&self) -> Option<&Message> {
         self.message.as_ref()
     }
 
+    /// Why the slide the status line names could not be drawn, until it is drawn or the deck
+    /// is built again.
+    #[must_use]
+    pub fn slide_problem(&self) -> Option<&Message> {
+        self.slide_problem.as_ref().map(|(_, m)| m)
+    }
+
+    /// Notes how drawing the slide `index` went: a failure is told in the status line, and a
+    /// slide drawn takes back what was told of it.
+    pub(crate) fn drew(&mut self, index: usize, error: Option<&CanvasError>) {
+        match error {
+            Some(e) => self.slide_problem = Some((index, show::slide_failed(index, e))),
+            None => {
+                if self
+                    .slide_problem
+                    .as_ref()
+                    .is_some_and(|(i, _)| *i == index)
+                {
+                    self.slide_problem = None;
+                }
+            }
+        }
+    }
+
     fn deck(&self) -> Option<&Deck> {
-        self.session.as_ref()?.built().map(|b| &*b.deck)
+        self.session.as_ref()?.built().map(|b| b.deck.as_ref())
     }
 
     fn slide_count(&self) -> usize {
@@ -559,8 +620,10 @@ impl Viewer {
     }
 
     /// Opens what was dropped on the window ([`Viewer::open_path`]) and takes what the writer
-    /// changed: drains the watch when [`DRAIN_INTERVAL`] has passed since the last drain, and
-    /// asks `ctx` for a frame when the next one is due.
+    /// changed: drains the watch when it holds a change and [`DRAIN_INTERVAL`] has passed since
+    /// the last drain, and asks `ctx` for a frame when the next drain is due. The watch asks
+    /// `ctx` for a frame itself when it takes a change, so a viewer whose deck nothing changes
+    /// asks for none.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn logic(&mut self, ctx: &Context) {
         self.logic_at(ctx, Instant::now());
@@ -576,23 +639,34 @@ impl Viewer {
         if session.watch_pending().is_none() {
             return;
         }
-        let due = self
-            .drained
-            .is_none_or(|at| now.duration_since(at) >= DRAIN_INTERVAL);
-        if due {
-            self.drained = Some(now);
-            match session.poll() {
-                Ok(true) => self.rebuilt(),
-                Ok(false) => {}
-                Err(e) => {
-                    self.message = Some(Message::new(
-                        keys::VIEWER_WATCH_FAILED,
-                        Args::new().message("reason", reason::session_error(&e)),
-                    ));
-                }
+        if !self.waking {
+            let wake = ctx.clone();
+            session.set_waker(Arc::new(move || wake.request_repaint()));
+            self.waking = true;
+        }
+        if !session.needs_drain() {
+            return;
+        }
+        let since = self.drained.map(|at| now.duration_since(at));
+        if since.is_some_and(|since| since < DRAIN_INTERVAL) {
+            ctx.request_repaint_after(DRAIN_INTERVAL - since.unwrap_or_default());
+            return;
+        }
+        self.drained = Some(now);
+        match session.poll() {
+            Ok(true) => self.rebuilt(),
+            Ok(false) => {}
+            Err(e) => {
+                self.message = Some(Message::new(
+                    keys::VIEWER_WATCH_FAILED,
+                    Args::new().message("reason", reason::session_error(&e)),
+                ));
             }
         }
-        ctx.request_repaint_after(DRAIN_INTERVAL);
+        // What came in during the drain, or a deck gone and looked for again, is drained next.
+        if self.session.as_ref().is_some_and(Session::needs_drain) {
+            ctx.request_repaint_after(DRAIN_INTERVAL);
+        }
     }
 
     /// A deck in memory changes only when another is opened.
@@ -608,6 +682,8 @@ impl Viewer {
         };
         let changes = session.take_drawn_changes();
         session.take_changes();
+        // The slides are drawn again from this build, and say again what they cannot draw.
+        self.slide_problem = None;
         let changed = !changes.is_empty();
         if changed {
             self.canvas.invalidate(changes.all, &changes.slides);
@@ -628,7 +704,9 @@ impl Viewer {
             self.hit = None;
         }
         self.go_to(self.slide);
-        self.keep_show_within();
+        if !changes.is_empty() {
+            self.show_edited(changes.all, &changes.slides);
+        }
     }
 
     /// Gives the canvas's drawing threads the build shown: its deck and the faces its words
@@ -654,9 +732,12 @@ impl Viewer {
     /// keys are the command table's alone: egui's own zoom keys are turned off.
     pub fn show(&mut self, ui: &mut Ui) {
         self.look.apply_once(ui.ctx());
+        self.text_field = None;
         if ui.ctx().options(|o| o.zoom_with_keyboard) {
             ui.ctx().options_mut(|o| o.zoom_with_keyboard = false);
         }
+        // A show moves to this frame's time before the frame's keys move it on.
+        self.show_tick(ui.ctx());
         self.keyboard(ui);
         #[cfg(not(target_arch = "wasm32"))]
         self.poll_export(ui.ctx());
@@ -716,7 +797,13 @@ impl Viewer {
     /// What the status line says: why the deck is not shown or not drawn, else what was
     /// done last.
     fn status(&self) -> Option<ScreenText> {
+        if let Some(m) = self.reading_status() {
+            return Some(self.l10n.message(&m));
+        }
         if let Some(m) = &self.message {
+            return Some(self.l10n.message(m));
+        }
+        if let Some((_, m)) = &self.slide_problem {
             return Some(self.l10n.message(m));
         }
         if let Some(session) = &self.session {

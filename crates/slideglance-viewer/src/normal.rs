@@ -7,7 +7,6 @@ use std::ops::Range;
 use egui::{Context, Key, Ui, vec2};
 use slideglance_canvas::{Ahead, Canvas, Need, Swipe, ZOOM_STEPS, Zoom};
 use slideglance_l10n::Args;
-#[cfg(not(target_arch = "wasm32"))]
 use slideglance_look::Icon;
 use slideglance_look::tokens::slides::FIT_MARGIN;
 use slideglance_look::tokens::window::SLIDE_LIST_WIDTH;
@@ -18,11 +17,17 @@ use slideglance_look::widgets::{
 
 use crate::commands::{Command, Notation, STATUS_BAR, Slot, TOOLBAR, pinned, shortcut_text};
 use crate::components::{PendingSlide, Place, SlideTile};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::keys::VIEWER_SLIDES_NO_DECK_TITLE;
 use crate::keys::{
     VIEWER_COMMAND_ZOOM_FIT, VIEWER_COMMAND_ZOOM_IN, VIEWER_COMMAND_ZOOM_OUT, VIEWER_FIND_COUNT,
     VIEWER_FIND_HIT, VIEWER_FIND_NONE, VIEWER_SLIDE_POSITION, VIEWER_SLIDES_EMPTY_TITLE,
-    VIEWER_SLIDES_EMPTY_TITLE__HINT, VIEWER_SLIDES_NO_DECK_TITLE, VIEWER_SLIDES_NOT_BUILT_TITLE,
-    VIEWER_ZOOM_SLIDER,
+    VIEWER_SLIDES_EMPTY_TITLE__HINT, VIEWER_SLIDES_NOT_BUILT_TITLE, VIEWER_ZOOM_SLIDER,
+};
+#[cfg(target_arch = "wasm32")]
+use crate::keys::{
+    VIEWER_STATUS_SNAPSHOT, VIEWER_WEB_FILE_ONLY_HINT, VIEWER_WEB_NO_DECK_TITLE,
+    VIEWER_WEB_NO_DECK_TITLE__HINT,
 };
 use crate::show::slide_failed;
 use crate::{Hit, THUMBNAIL_WIDTH, View, Viewer, shown_in_show};
@@ -97,7 +102,7 @@ impl Viewer {
             let drawn = match self.canvas.cache_mut().drawn(&built.deck, slide, &options) {
                 Ok(d) => d,
                 Err(e) => {
-                    self.message = Some(slide_failed(slide, &e));
+                    self.slide_problem = Some((slide, slide_failed(slide, &e)));
                     continue;
                 }
             };
@@ -166,9 +171,10 @@ impl Viewer {
         let ctx = ui.ctx().clone();
         let mut layout = WindowLayout::new(ui, "normal");
         self.top_bar(&ctx, &mut layout);
-        // With nothing open the window body is the start page (「뷰어 · 프레젠테이션 없음」).
+        // With nothing open the window body is the start page (「뷰어 · 프레젠테이션 없음」),
+        // until a presentation chosen is being read (「여는 중」).
         #[cfg(not(target_arch = "wasm32"))]
-        if self.session.is_none() {
+        if self.session.is_none() && self.reading.is_none() {
             layout.body(Surface::Panel, |ui| self.start_page(ui));
             return;
         }
@@ -268,6 +274,7 @@ impl Viewer {
             self.run(ctx, command);
         }
         if let Some(field) = answer.find {
+            self.text_field = Some(field.rect);
             let entered = field.lost_focus() && field.ctx.input(|i| i.key_pressed(Key::Enter));
             if entered {
                 match query == self.query && !self.hits.is_empty() {
@@ -282,8 +289,13 @@ impl Viewer {
                 }
                 field.request_focus();
             } else if query != self.query {
+                // The hits are the text searched before: a changed text is searched on Return,
+                // never stepped through as that text's hits.
                 self.query = query;
                 self.found_none = false;
+                self.hits.clear();
+                self.hit = None;
+                self.mark_hits();
             }
         }
     }
@@ -311,6 +323,12 @@ impl Viewer {
                 text,
             ));
         }
+        // The browser reads a presentation once and watches nothing (viewer.md 「웹」).
+        #[cfg(target_arch = "wasm32")]
+        if self.session.is_some() {
+            let snapshot = self.l10n.text(VIEWER_STATUS_SNAPSHOT);
+            ui.add(StatusSegment::indicator(&self.look, Icon::Info, snapshot));
+        }
         if let Some(text) = self.status() {
             ui.add(StatusSegment::new(&self.look, text));
         }
@@ -322,7 +340,8 @@ impl Viewer {
         // The start page's status bar holds only the status line.
         self.session.as_ref()?;
         let mut pressed = None;
-        for slot in STATUS_BAR {
+        let mut slots = STATUS_BAR.iter().peekable();
+        while let Some(slot) = slots.next() {
             match *slot {
                 Slot::Command(command, label) => {
                     if self.draw_command(ui, Place::Status, command, label, false) {
@@ -330,9 +349,21 @@ impl Viewer {
                     }
                 }
                 Slot::IconOnly(command, label) => {
-                    if self.draw_command(ui, Place::StatusIcon, command, label, false) {
-                        pressed = Some(StatusPress::Command(command));
+                    // The view buttons stand side by side as one segment (mockup `.status
+                    // .seg` holding its `.vb`s): the icons that follow one another share it.
+                    let mut group = vec![(command, label)];
+                    while let Some(Slot::IconOnly(next, next_label)) = slots.peek().copied() {
+                        group.push((*next, *next_label));
+                        slots.next();
                     }
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 0.0;
+                        for (command, label) in group {
+                            if self.draw_command(ui, Place::StatusIcon, command, label, false) {
+                                pressed = Some(StatusPress::Command(command));
+                            }
+                        }
+                    });
                 }
                 Slot::Zoom => {
                     if let Some(press) = self.zoom_control(ui) {
@@ -446,13 +477,31 @@ impl Viewer {
         }
     }
 
+    /// What the slide area says with nothing open. The desktop shows the start page instead;
+    /// the web page, which has none, says where a presentation chosen is read (「뷰어 웹 · 글꼴
+    /// 받는 중」).
+    fn no_presentation(&self) -> Notice {
+        #[cfg(target_arch = "wasm32")]
+        return Notice::new(self.l10n.text(VIEWER_WEB_NO_DECK_TITLE)).hint(self.l10n.text(
+            match self.offers_folders() {
+                true => VIEWER_WEB_NO_DECK_TITLE__HINT,
+                false => VIEWER_WEB_FILE_ONLY_HINT,
+            },
+        ));
+        #[cfg(not(target_arch = "wasm32"))]
+        Notice::new(self.l10n.text(VIEWER_SLIDES_NO_DECK_TITLE))
+    }
+
     fn slide_view(&mut self, ui: &mut Ui) {
         let (Some(session), Some(Ok(fonts))) = (&self.session, &self.fonts) else {
-            let why = match &self.session {
-                None => VIEWER_SLIDES_NO_DECK_TITLE,
-                Some(_) => VIEWER_SLIDES_NOT_BUILT_TITLE,
+            let notice = match (&self.session, self.reading_notice()) {
+                (None, Some((title, sentence, done))) => Notice::new(self.l10n.message(&title))
+                    .hint(self.l10n.message(&sentence))
+                    .progress(done),
+                (None, None) => self.no_presentation(),
+                (Some(_), _) => Notice::new(self.l10n.text(VIEWER_SLIDES_NOT_BUILT_TITLE)),
             };
-            ui.add(Notice::new(self.l10n.text(why)));
+            ui.add(notice);
             return;
         };
         let Some(built) = session.built() else {
@@ -484,9 +533,7 @@ impl Viewer {
         {
             self.fitted = Some(t.scale);
         }
-        if let Some(e) = out.error {
-            self.message = Some(slide_failed(self.slide, &e));
-        }
+        self.drew(self.slide, out.error.as_ref());
         let paged = match out.swipe {
             Some(Swipe::Forward) => Some(Command::NextSlide),
             Some(Swipe::Back) => Some(Command::PreviousSlide),

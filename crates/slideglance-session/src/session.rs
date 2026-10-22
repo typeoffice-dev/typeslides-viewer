@@ -25,7 +25,7 @@ use crate::lock::WriteLock;
 use crate::patch::SourcePatch;
 use crate::state::{BuildState, SourceState, State};
 #[cfg(not(target_arch = "wasm32"))]
-use crate::watch::{DRAIN_INTERVAL, FolderWatch, Report};
+use crate::watch::{DRAIN_INTERVAL, FolderWatch, Report, Waker};
 
 /// A deck folder a session reads, and writes to unless it only views it.
 #[cfg(not(target_arch = "wasm32"))]
@@ -52,6 +52,8 @@ struct Followed {
     /// `None` while the folder or the file is gone: the watch on it is dropped, and made
     /// again when it is back.
     watch: Option<FolderWatch>,
+    /// What the watch calls when it takes a change ([`Session::set_waker`]).
+    waker: Option<Waker>,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -71,10 +73,12 @@ impl Followed {
     }
 
     fn watch_again(&self) -> Result<FolderWatch, SessionError> {
-        match &self.place {
+        let watch = match &self.place {
             Place::Folder(f) => FolderWatch::new(&f.root),
             Place::Package(p) => FolderWatch::file(&p.file),
-        }
+        }?;
+        watch.set_waker(self.waker.clone());
+        Ok(watch)
     }
 }
 
@@ -234,6 +238,7 @@ impl Session {
             // Watched before it is read, so a save made while it is imported is taken.
             PackageOrigin::File(file) => FolderWatch::file(file).ok().map(|watch| Followed {
                 watch: Some(watch),
+                waker: None,
                 place: Place::Package(Package {
                     file: file.clone(),
                     limits: *limits,
@@ -271,6 +276,7 @@ impl Session {
                 writer: None,
             }),
             watch: Some(watch),
+            waker: None,
         });
         Ok(session)
     }
@@ -328,6 +334,7 @@ impl Session {
         if let Some(Followed {
             place: Place::Folder(f),
             watch,
+            ..
         }) = &mut self.followed
         {
             f.writer = watch.as_ref().and_then(|_| Holder::of(&f.root));
@@ -640,6 +647,28 @@ impl Session {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn wait_for_changes(&mut self, timeout: Duration) -> Result<bool, SessionError> {
         self.follow(Some(timeout))
+    }
+
+    /// Calls `waker` whenever the watch on the deck takes a change, from the watcher's thread:
+    /// a window asks for a frame there and drains then ([`Session::needs_drain`]), so it asks
+    /// for none while nothing changes.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn set_waker(&mut self, waker: Waker) {
+        if let Some(followed) = &mut self.followed {
+            if let Some(watch) = &followed.watch {
+                watch.set_waker(Some(Arc::clone(&waker)));
+            }
+            followed.waker = Some(waker);
+        }
+    }
+
+    /// Whether a drain has something to take: the watch holds a change, or the deck is gone and
+    /// a drain looks for it again; `false` for a deck nothing follows.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn needs_drain(&self) -> bool {
+        self.followed
+            .as_ref()
+            .is_some_and(|f| f.watch.as_ref().is_none_or(FolderWatch::holds))
     }
 
     /// The changed paths the watch holds until the next drain, at most

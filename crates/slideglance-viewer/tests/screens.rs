@@ -3,7 +3,8 @@
 //! page in Korean and English (「뷰어 · 키보드」), the presenter view with its 「팁」 and the page
 //! it opens; each bar's disabled buttons pressed to no effect; the page fitting in the pseudo
 //! language, Korean and English; and the page's content column measured against viewer.md
-//! 「정보 쪽」; and the slide sorter's grid measured against viewer.md 「치수」 여러 슬라이드. The
+//! 「정보 쪽」; the slide sorter's grid and the reading view's bar against viewer.md 「치수」 여러
+//! 슬라이드 and 읽기용 보기, each at three widths. The
 //! snapshots are written to `tests/snapshots/` for review; `UPDATE_SNAPSHOTS=1` writes them
 //! anew.
 #![cfg(not(target_arch = "wasm32"))]
@@ -23,17 +24,18 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_doc::ENTRY;
 use slideglance_font::AppFonts;
-use slideglance_l10n::{Language, Localizer};
+use slideglance_l10n::{Args, Language, Localizer};
 use slideglance_look::tokens::CONTENT_WIDTH;
-use slideglance_look::tokens::slides::{
-    SORTER_GAP, SORTER_LEFT, SORTER_ROW, SORTER_TOP, SORTER_WIDTH,
-};
+use slideglance_look::tokens::show::{READING_BAR_HEIGHT, READING_BAR_MARGIN};
+use slideglance_look::tokens::slides::{SORTER_GAP, SORTER_ROW, SORTER_TOP, SORTER_WIDTH};
 use slideglance_look::tokens::toolbar::TOOLBAR_HEIGHT;
 use slideglance_look::tokens::window::{TITLE_BAR_HEIGHT, WINDOW_BUTTONS_WIDTH};
 use slideglance_look::widgets::page::PAGE_MARGIN;
 use slideglance_session::Session;
 use slideglance_viewer::commands::{Command, STATUS_BAR, TOOLBAR, sheet};
-use slideglance_viewer::keys::{VIEWER_COMMAND_SHORTCUTS__TIPS, VIEWER_SHORTCUTS_TITLE};
+use slideglance_viewer::keys::{
+    VIEWER_COMMAND_SHORTCUTS__TIPS, VIEWER_SHORTCUTS_TITLE, VIEWER_SLIDE_POSITION,
+};
 use slideglance_viewer::{Page, View, Viewer, resources};
 
 /// The viewer over the canvas's test deck, or with nothing open when `deck` is false, in
@@ -92,23 +94,25 @@ fn open_sheet(h: &mut Harness<'static, Viewer>) {
 /// The outer margin egui_kittest's harness draws a ui inside.
 const HARNESS_MARGIN: f32 = 8.0;
 
-/// The slide sorter's grid stands as viewer.md 「치수」 여러 슬라이드 measures it: the first
-/// preview 35 from the workspace's left and 40 from its top, the previews 200 wide and 19
-/// apart, a row 159 below the one before, and as many in a row as leave a right margin no
-/// narrower than the left.
+/// The slide sorter's grid stands as viewer.md 「치수」 여러 슬라이드 gives it, at a desktop, a
+/// tablet and a narrow width: the previews 200 wide at every width, the first row 40 from the
+/// workspace's top and a row 159 below the one before, as many in a row as leave at least 19
+/// between them and at the ends, and the width left over shared alike by the two margins and
+/// the gaps, so the grid stands centred; a short last row keeps the columns above it.
 #[test]
-fn the_sorter_grid_stands_at_the_measured_margins() {
+fn the_sorter_grid_stands_centred_at_three_widths() {
     let workspace_top = TITLE_BAR_HEIGHT + TOOLBAR_HEIGHT;
-    let pitch = SORTER_WIDTH + SORTER_GAP;
-    // At 700 points two previews leave the margins and a third does not; at 1280 the three
-    // slides stand in one row.
-    for (width, columns) in [(700.0, 2), (1280.0, 3)] {
+    // The window's width, the previews in a row and the space each margin and gap gets, worked
+    // out by hand from the rule for the workspace the harness leaves (16 narrower): at 1600
+    // seven in a row with (1584 - 1400) / 8, at 834 three with (818 - 600) / 4, at 600 two with
+    // (584 - 400) / 3, so the third slide starts a second row under the first column.
+    for (width, columns, space) in [(1600.0, 7, 23.0), (834.0, 3, 54.5), (600.0, 2, 184.0 / 3.0)] {
         let mut h = harness(Language::Korean, width, 800.0);
         h.state_mut().set_view(View::Sorter);
         h.run();
         // The harness draws the viewer inside an outer margin of its own (egui_kittest's
         // central panel frame, 8 on every side).
-        let (left, right) = (HARNESS_MARGIN, width - HARNESS_MARGIN);
+        let left = HARNESS_MARGIN;
         let top = HARNESS_MARGIN + workspace_top;
         let tiles: Vec<Rect> = h
             .query_all_by_role(Role::ListItem)
@@ -117,17 +121,79 @@ fn the_sorter_grid_stands_at_the_measured_margins() {
         assert_eq!(tiles.len(), 3, "{width}");
         for (i, tile) in tiles.iter().enumerate() {
             let (row, column) = (i / columns, i % columns);
-            assert_eq!(
-                (tile.left(), tile.top(), tile.width()),
-                (
-                    left + SORTER_LEFT + pitch * column as f32,
-                    top + SORTER_TOP + SORTER_ROW * row as f32,
-                    SORTER_WIDTH
-                ),
-                "preview {} at {width}",
+            let want = (
+                left + space + (SORTER_WIDTH + space) * column as f32,
+                top + SORTER_TOP + SORTER_ROW * row as f32,
+                SORTER_WIDTH,
+            );
+            let got = (tile.left(), tile.top(), tile.width());
+            assert!(
+                (got.0 - want.0).abs() < 0.5 && (got.1 - want.1).abs() < 0.5 && got.2 == want.2,
+                "preview {} at {width}: {got:?}, not {want:?}",
                 i + 1
             );
-            assert!(right - tile.right() >= SORTER_LEFT, "{width}: {tile:?}");
+        }
+        // A full row leaves at its right end what it leaves at its left.
+        let full = &tiles[..columns.min(tiles.len())];
+        if full.len() == columns {
+            let right = width - HARNESS_MARGIN - full[columns - 1].right();
+            assert!((right - space).abs() < 0.5, "{width}: right margin {right}");
+        }
+        assert!(space >= SORTER_GAP, "{width}");
+    }
+}
+
+/// The reading view's bar stands in the band under the slide as viewer.md 「치수」 읽기용 보기 ·
+/// 읽기 막대 gives it, at a desktop, a tablet and a narrow window: 34 high at the window's
+/// bottom, 「이전」 12 from the left end and 「쇼 마침」 12 from the right end, and 「이전」,
+/// 「슬라이드 1/3」, 「다음」 and 「쇼 마침」 all on the bar's centre line.
+#[test]
+fn the_reading_bar_stands_on_one_centre_line_at_three_widths() {
+    let l10n = Localizer::new(Language::Korean, &resources());
+    let previous = l10n.text(Command::Previous.spec().label).to_string();
+    let next = l10n.text(Command::Next.spec().label).to_string();
+    let end = l10n.text(Command::EndShow.spec().label).to_string();
+    let position = l10n
+        .text_with(
+            VIEWER_SLIDE_POSITION,
+            &Args::new().number("number", 1.0).number("count", 3.0),
+        )
+        .to_string();
+    for (width, height) in [(1600.0, 1000.0), (1024.0, 768.0), (600.0, 600.0)] {
+        let mut h = harness(Language::Korean, width, height);
+        h.state_mut().set_view(View::Reading);
+        h.run();
+        let bottom = height - HARNESS_MARGIN;
+        let middle = bottom - READING_BAR_HEIGHT / 2.0;
+        let rect = |label: &str| h.get_by_label(label).rect();
+        let parts = [&previous, &position, &next, &end].map(|l| (l.clone(), rect(l)));
+        // Within a pixel of the bar's centre (egui rounds each part to whole pixels), and every
+        // part on the same line as the others.
+        let first = parts[0].1.center().y;
+        for (label, part) in &parts {
+            assert!(
+                (part.center().y - middle).abs() <= 1.0 && (part.center().y - first).abs() <= 0.5,
+                "{width}: 「{label}」 centred at {}, the bar's centre is {middle}: {parts:?}",
+                part.center().y
+            );
+            assert!(
+                part.top() >= bottom - READING_BAR_HEIGHT,
+                "{width}: 「{label}」 {part:?}"
+            );
+        }
+        let margin = f32::from(READING_BAR_MARGIN);
+        assert_eq!(
+            parts[0].1.left(),
+            HARNESS_MARGIN + margin,
+            "{width}: 「이전」"
+        );
+        assert_eq!(
+            parts[3].1.right(),
+            width - HARNESS_MARGIN - margin,
+            "{width}: 「쇼 마침」"
+        );
+        if width == 1600.0 {
+            h.snapshot("reading_bar");
         }
     }
 }

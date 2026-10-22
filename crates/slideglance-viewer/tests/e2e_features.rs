@@ -1,0 +1,335 @@
+//! The end-to-end feature list (`testing/e2e`): every command of the command table on each
+//! app that has it, every frame of the mockup's 「뷰어」 and 「뷰어 웹」 groups
+//! (`testing/e2e/mockup-frames.json`, which the lane writes from the mockup pages and fails on
+//! when it differs) and every state viewer.md names under 「상태와 문구」 is either covered by
+//! an end-to-end scenario or waits for the plan task that builds it
+//! (`testing/e2e/coverage.json`). A command the viewer carries, or a frame a kittest draws,
+//! that has no scenario fails here; so does an entry naming an item that no longer exists.
+//!
+//! The scenarios read the command table from `testing/e2e/commands.json`, which this test
+//! writes from [`COMMANDS`], the bars and [`MENU_BAR`] when `SLIDEGLANCE_E2E_WRITE` is set and
+//! otherwise holds equal to them, so the lane drives the table the app is built from.
+#![cfg(not(target_arch = "wasm32"))]
+
+#[path = "../../slideglance-look/tests/common/viewer_md.rs"]
+mod viewer_md;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+
+use serde_json::{Value, json};
+use slideglance_l10n::Key as TextKey;
+use slideglance_viewer::commands::{
+    COMMANDS, Input, MENU_BAR, MenuRow, Need, STATUS_BAR, Slot, TOOLBAR,
+};
+use viewer_md::viewer_md;
+
+fn e2e() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing/e2e")
+}
+
+fn json(name: &str) -> Value {
+    let path = e2e().join(name);
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    serde_json::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+fn text_key(key: TextKey) -> String {
+    match key.attribute_name() {
+        Some(a) => format!("{}.{a}", key.id()),
+        None => key.id().to_string(),
+    }
+}
+
+fn slots(slots: &[Slot]) -> Value {
+    Value::Array(
+        slots
+            .iter()
+            .map(|slot| match slot {
+                Slot::Command(c, l) | Slot::IconOnly(c, l) => json!({
+                    "command": c.id(),
+                    "label": l.map(text_key),
+                    "iconOnly": matches!(slot, Slot::IconOnly(..)),
+                }),
+                Slot::Separator => json!("separator"),
+                Slot::Find => json!("find"),
+                Slot::Zoom => json!("zoom"),
+            })
+            .collect(),
+    )
+}
+
+/// The command table as the scenarios read it.
+fn command_table() -> Value {
+    let commands: Vec<Value> = COMMANDS
+        .iter()
+        .map(|spec| {
+            let inputs: Vec<Value> = spec
+                .inputs
+                .iter()
+                .map(|input| match input {
+                    Input::Chord(c) => json!({
+                        "key": format!("{:?}", c.key),
+                        "command": c.command,
+                        "alt": c.alt,
+                        "shift": c.shift,
+                    }),
+                    Input::Click => json!("click"),
+                    Input::ShapeClick => json!("shape-click"),
+                    Input::NumberThenReturn => json!("number-return"),
+                })
+                .collect();
+            json!({
+                "id": spec.id,
+                "group": format!("{:?}", spec.group),
+                "label": text_key(spec.label),
+                "inputs": inputs,
+                "views": spec.when.views.iter().map(|v| format!("{v:?}")).collect::<Vec<_>>(),
+                "overPages": spec.when.over_pages,
+                "needs": format!("{:?}", spec.when.needs),
+                "desktopOnly": spec.desktop_only,
+            })
+        })
+        .collect();
+    let menus: Vec<Value> = MENU_BAR
+        .iter()
+        .map(|menu| {
+            let rows: Vec<Value> = menu
+                .rows
+                .iter()
+                .map(|row| match row {
+                    MenuRow::Command {
+                        command,
+                        label,
+                        shortcut,
+                        check,
+                    } => json!({
+                        "command": command.id(),
+                        "label": label.map(text_key),
+                        "shortcut": shortcut,
+                        "check": check,
+                    }),
+                    MenuRow::Separator => json!("separator"),
+                    MenuRow::System(system) => json!({
+                        "system": format!("{system:?}"),
+                        "label": text_key(system.label()),
+                    }),
+                })
+                .collect();
+            json!({ "title": text_key(menu.title), "role": format!("{:?}", menu.role), "rows": rows })
+        })
+        .collect();
+    json!({
+        "commands": commands,
+        "toolbar": slots(TOOLBAR),
+        "statusBar": slots(STATUS_BAR),
+        "menuBar": menus,
+    })
+}
+
+/// `testing/e2e/commands.json` is the command table the app is built from.
+#[test]
+fn the_scenarios_read_the_command_table_the_app_is_built_from() {
+    let path = e2e().join("commands.json");
+    let table = command_table();
+    let text = format!(
+        "{}\n",
+        serde_json::to_string_pretty(&table).expect("the table writes")
+    );
+    if std::env::var_os("SLIDEGLANCE_E2E_WRITE").is_some() {
+        std::fs::write(&path, text).expect("commands.json writes");
+        return;
+    }
+    assert_eq!(
+        json("commands.json"),
+        table,
+        "testing/e2e/commands.json differs from the command table; run this test with SLIDEGLANCE_E2E_WRITE=1"
+    );
+}
+
+/// The states viewer.md names: `<subsection> · <state>` for every row of every table under
+/// 「## 상태와 문구」.
+fn states(doc: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut section: Option<&str> = None;
+    let mut row = 0;
+    let mut lines = doc.lines().skip_while(|l| l.trim() != "## 상태와 문구");
+    lines.next().expect("viewer.md has the section 상태와 문구");
+    for line in lines {
+        if line.starts_with("## ") {
+            break;
+        }
+        if let Some(name) = line.strip_prefix("### ") {
+            section = Some(name.trim());
+            row = 0;
+            continue;
+        }
+        let Some(cells) = line.trim().strip_prefix('|') else {
+            row = 0;
+            continue;
+        };
+        row += 1;
+        // The header row and the `| --- |` row.
+        if row <= 2 {
+            continue;
+        }
+        let first = cells.split('|').next().unwrap_or_default().trim();
+        if let Some(section) = section
+            && !first.is_empty()
+        {
+            out.push(format!("{section} · {first}"));
+        }
+    }
+    out
+}
+
+/// The frames a kittest draws: the 「frame」 cells of the `| Frame | Snapshot |` tables in the
+/// doc comments of this crate's tests.
+fn drawn_frames() -> BTreeSet<String> {
+    let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+    let mut out = BTreeSet::new();
+    for entry in std::fs::read_dir(&tests).expect("the tests folder reads") {
+        let path = entry.expect("a test file").path();
+        if path.extension().is_none_or(|e| e != "rs") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).expect("a test file reads");
+        for line in text.lines() {
+            let Some(row) = line.trim().strip_prefix("//! | 「") else {
+                continue;
+            };
+            if let Some((frame, rest)) = row.split_once("」 |")
+                && rest.contains('`')
+            {
+                out.insert(frame.to_string());
+            }
+        }
+    }
+    out
+}
+
+/// Every item of the feature list, with whether it must have a scenario now.
+fn items() -> BTreeMap<String, bool> {
+    let mut out = BTreeMap::new();
+    for spec in COMMANDS {
+        let shipped = spec.when.needs != Need::Absent;
+        for (platform, web) in [("desktop", false), ("web", true)] {
+            if spec.on(web) {
+                out.insert(format!("command:{}@{platform}", spec.id), shipped);
+            }
+        }
+    }
+    let drawn = drawn_frames();
+    let frames = json("mockup-frames.json");
+    for frame in frames["frames"].as_array().expect("frames is a list") {
+        let name = frame.as_str().expect("a frame name");
+        out.insert(format!("frame:{name}"), drawn.contains(name));
+    }
+    for state in states(&viewer_md()) {
+        out.insert(format!("state:{state}"), false);
+    }
+    out
+}
+
+/// Every frame a kittest draws is a frame of the mockup list, so the list read is the mockup
+/// the frames follow.
+#[test]
+fn the_frames_kittests_draw_are_in_the_mockup_list() {
+    let frames = json("mockup-frames.json");
+    let listed: BTreeSet<&str> = frames["frames"]
+        .as_array()
+        .expect("frames is a list")
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    let missing: Vec<String> = drawn_frames()
+        .into_iter()
+        .filter(|f| !listed.contains(f.as_str()))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "kittest frames absent from the mockup list: {missing:?}"
+    );
+}
+
+/// Every item is covered by a scenario or waits for a task, never both; whatever is shipped
+/// (a command the viewer carries, a frame a kittest draws) is covered; every entry names an
+/// item of the list, and a waiting entry names a plan task.
+#[test]
+fn every_feature_has_a_scenario_or_the_task_that_builds_it() {
+    let items = items();
+    let coverage = json("coverage.json");
+    let mut covered: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut failures = Vec::new();
+    for (scenario, spec) in coverage["scenarios"]
+        .as_object()
+        .expect("scenarios is a map")
+    {
+        for item in spec["covers"].as_array().expect("covers is a list") {
+            let item = item.as_str().expect("an item").to_string();
+            if !items.contains_key(&item) {
+                failures.push(format!(
+                    "{scenario} covers {item}, which is not in the list"
+                ));
+            }
+            covered.entry(item).or_default().push(scenario.clone());
+        }
+    }
+    let mut waiting: BTreeMap<String, String> = BTreeMap::new();
+    for (key, task) in coverage["waiting"].as_object().expect("waiting is a map") {
+        let task = task.as_str().expect("a task").to_string();
+        let ok = task.strip_prefix('V').is_some_and(|t| {
+            let digits = t.trim_end_matches(|c: char| c.is_ascii_lowercase());
+            !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit())
+        });
+        if !ok {
+            failures.push(format!("{key} waits for {task}, which is not a plan task"));
+        }
+        // `command:<id>` waits on every app that has the command.
+        let keys: Vec<String> = if key.starts_with("command:") && !key.contains('@') {
+            ["desktop", "web"]
+                .iter()
+                .map(|p| format!("{key}@{p}"))
+                .filter(|k| items.contains_key(k))
+                .collect()
+        } else {
+            vec![key.clone()]
+        };
+        if keys.is_empty() || keys.iter().any(|k| !items.contains_key(k)) {
+            failures.push(format!("{key} waits for {task}, but is not in the list"));
+        }
+        for k in keys {
+            waiting.insert(k, task.clone());
+        }
+    }
+    for (item, shipped) in &items {
+        match (covered.get(item), waiting.get(item)) {
+            (Some(by), Some(task)) => failures.push(format!(
+                "{item} is covered by {by:?} and still waits for {task}"
+            )),
+            (None, Some(task)) if *shipped => failures.push(format!(
+                "{item} is shipped but has no scenario (waits for {task})"
+            )),
+            (None, None) => failures.push(format!("{item} has no scenario and no task")),
+            _ => {}
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// The states list reads the tables of viewer.md: a known state of each kind is in it.
+#[test]
+fn the_state_list_reads_every_table_of_viewer_md() {
+    let states = states(&viewer_md());
+    for known in [
+        "열기 · 프레젠테이션 없음",
+        "찾기 · 결과 없음",
+        "PDF로 내보내기 · 같은 이름",
+        "웹 · 앱 글꼴 받는 중",
+    ] {
+        assert!(
+            states.iter().any(|s| s == known),
+            "{known} missing from {states:?}"
+        );
+    }
+}

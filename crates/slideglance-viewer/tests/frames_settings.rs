@@ -7,6 +7,7 @@
 //! | 「뷰어 · 설정 · 일반」 | `settings_general` |
 //! | 「뷰어 · 설정 · 표시 언어 목록」 | `settings_language_list` |
 //! | 「뷰어 · 설정 · PDF 내보내기」 | `settings_pdf` |
+//! | 「뷰어 · 설정 · 접근성」 | `settings_accessibility` |
 //! | 「뷰어 · 설정 · 정보」 | `settings_about` |
 //! | 「뷰어 · 설정 · 정보 · 버전 정보를 복사함」 | `settings_about_copied` |
 //! | 「뷰어 · 설정 · 오픈 소스 라이선스」 | `settings_licenses` |
@@ -16,7 +17,8 @@
 //! | 「뷰어 · 설정을 저장하지 못함」 | `settings_unsaved` |
 //!
 //! The settings menu of a frame lists the sections whose values something reads (일반, PDF
-//! 내보내기, 정보); the mockup's frames draw the full menu the later sections complete.
+//! 내보내기, 접근성, 정보); the mockup's frames draw the full menu the later sections complete,
+//! and the 접근성 frame's rows the screen reader and focus rows V23 adds.
 
 #[path = "../../slideglance-look/tests/common/pseudo.rs"]
 mod pseudo;
@@ -28,12 +30,15 @@ use egui::{Context, Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_l10n::Language;
+use slideglance_l10n::Localizer;
+use slideglance_look::tokens::window::{TITLE_BAR_HEIGHT, WINDOW_BUTTONS_WIDTH};
 use slideglance_look::widgets::MessageKind;
-use slideglance_viewer::about::{AboutInfo, License, Use, UsedBy};
+use slideglance_viewer::about::{AboutInfo, License, LicenseGroup, Use, UsedBy};
 use slideglance_viewer::commands::Command;
-use slideglance_viewer::settings::{PdfFolder, Section, Startup};
-use slideglance_viewer::{Page, Viewer};
-use support::{Framed, framed, scratch};
+use slideglance_viewer::keys::VIEWER_ABOUT_COPY_INFO;
+use slideglance_viewer::settings::{Motion, PdfFolder, Section, Startup};
+use slideglance_viewer::{Page, Viewer, resources};
+use support::{Framed, KITTEST_MARGIN, framed, scratch};
 
 /// The window the frames are drawn in, as the mockup's frames are.
 const WINDOW: (f32, f32) = (1600.0, 1000.0);
@@ -87,11 +92,34 @@ const LICENSES: &[License] = &[
     },
 ];
 
+/// The rows of the list, as the frame groups them.
+const GROUPS: &[LicenseGroup] = &[
+    LicenseGroup {
+        name: "egui · eframe",
+        license: "MIT OR Apache-2.0",
+        uses: &["viewer-licenses-use-screen"],
+        members: &[0],
+    },
+    LicenseGroup {
+        name: "Fluent UI System Icons",
+        license: "MIT",
+        uses: &["viewer-licenses-use-icons"],
+        members: &[2],
+    },
+    LicenseGroup {
+        name: "taffy",
+        license: "MIT",
+        uses: &["viewer-licenses-use-layout"],
+        members: &[1],
+    },
+];
+
 /// The about data an app gives, here a fixture of the shape the build generates.
 const ABOUT: AboutInfo = AboutInfo {
     version: "1.0.0-alpha.0",
     commit: Some("702c12f"),
     licenses: LICENSES,
+    groups: GROUPS,
     texts: TEXTS,
 };
 
@@ -103,7 +131,29 @@ fn viewer_with_about(dir: &Path, system: &[&str]) -> Viewer {
     v.set_about(ABOUT);
     v.set_app_data(support::app_data(dir));
     v.answer_open();
+    // As the macOS app draws it, under the system's window buttons.
+    v.draw_title_bar(WINDOW_BUTTONS_WIDTH);
     v
+}
+
+/// The settings page runs under the macOS window buttons with the title bar the normal view
+/// draws, as the 「뷰어 · 설정 · …」 frames show: its side menu starts below the bar, clear of
+/// the window buttons.
+#[test]
+fn the_settings_pages_draw_the_title_bar_under_the_window_buttons() {
+    for page in [Page::Settings(Section::General), Page::Licenses] {
+        let dir = scratch(&format!("settings-title-bar-{page:?}"));
+        let h = page_at(&dir, page, Language::Korean, WINDOW);
+        assert!(
+            h.query_by_label("SlideGlance Viewer").is_some(),
+            "{page:?} shows no window title"
+        );
+        let back = h.get_by_label("돌아가기").rect();
+        assert!(
+            back.min.y >= KITTEST_MARGIN + TITLE_BAR_HEIGHT,
+            "{page:?}: 「돌아가기」 at {back:?} runs under the title bar"
+        );
+    }
 }
 
 fn write_stored(dir: &Path, name: &str, text: &str) {
@@ -154,6 +204,14 @@ fn pdf_page(dir: &Path, language: Language, size: (f32, f32)) -> Harness<'static
     page_at(dir, Page::Settings(Section::PdfExport), language, size)
 }
 
+fn accessibility_page(
+    dir: &Path,
+    language: Language,
+    size: (f32, f32),
+) -> Harness<'static, Framed> {
+    page_at(dir, Page::Settings(Section::Accessibility), language, size)
+}
+
 fn about_page(dir: &Path, language: Language, size: (f32, f32)) -> Harness<'static, Framed> {
     page_at(dir, Page::Settings(Section::About), language, size)
 }
@@ -164,12 +222,11 @@ fn about_copied_state(
     size: (f32, f32),
 ) -> Harness<'static, Framed> {
     let mut h = about_page(dir, language, size);
-    // The about card's buttons are the page's only buttons: the licenses, the repository and
-    // the version text, in that order.
-    h.get_all_by_role(egui::Role::Button)
-        .nth(2)
-        .expect("the page has a button for the version text")
-        .click();
+    let copy = Localizer::new(language, &resources())
+        .text(VIEWER_ABOUT_COPY_INFO)
+        .as_str()
+        .to_owned();
+    h.get_by_role_and_label(egui::Role::Button, &copy).click();
     h.run();
     h
 }
@@ -184,7 +241,7 @@ fn license_text_state(
     size: (f32, f32),
 ) -> Harness<'static, Framed> {
     let mut h = licenses_page(dir, language, size);
-    h.get_by_label("taffy 0.9.1, MIT").click();
+    h.get_by_label("taffy, MIT").click();
     h.run();
     h
 }
@@ -217,6 +274,7 @@ const FRAMES: &[(&str, MakeFrame)] = &[
     ("settings_general", general_page),
     ("settings_language_list", language_list_state),
     ("settings_pdf", pdf_page),
+    ("settings_accessibility", accessibility_page),
     ("settings_about", about_page),
     ("settings_about_copied", about_copied_state),
     ("settings_licenses", licenses_page),
@@ -254,6 +312,13 @@ fn language_list() {
 fn pdf() {
     let mut h = frame("settings_pdf");
     h.snapshot("settings_pdf");
+}
+
+#[test]
+fn accessibility() {
+    let mut h = frame("settings_accessibility");
+    h.get_by_label("애니메이션과 화면 전환: 시스템 설정을 따름");
+    h.snapshot("settings_accessibility");
 }
 
 #[test]
@@ -398,6 +463,17 @@ fn the_settings_page_changes_the_values_the_viewer_reads() {
     assert!(h.state().viewer.settings().pdf_hidden);
     assert!(h.state().viewer.settings().pdf_open);
 
+    // 「접근성」: how a show plays its motion.
+    h.get_by_label("접근성").click();
+    h.run();
+    h.get_by_label("애니메이션과 화면 전환: 시스템 설정을 따름")
+        .click();
+    h.run();
+    h.get_by_label("줄이기").click();
+    h.run();
+    assert_eq!(h.state().viewer.settings().motion, Motion::Reduce);
+    assert!(h.state().viewer.reduced_motion());
+
     // Everything the page changed is in the file the next start reads.
     let next = viewer_with_about(&dir, &[]);
     assert_eq!(next.settings(), h.state().viewer.settings());
@@ -433,10 +509,10 @@ fn the_menu_shows_only_the_sections_whose_values_something_reads() {
     let mut v = viewer_with_about(&dir, &[]);
     v.open_page(Page::Settings(Section::General));
     let h = framed(v, Language::Korean, WINDOW);
-    for shown in ["일반", "PDF 내보내기", "정보"] {
+    for shown in ["일반", "PDF 내보내기", "접근성", "정보"] {
         assert!(h.query_all_by_label(shown).count() >= 1, "{shown}");
     }
-    for later in ["보기", "슬라이드 쇼", "글꼴", "접근성"] {
+    for later in ["보기", "슬라이드 쇼", "글꼴"] {
         assert!(
             h.query_by_label(later).is_none(),
             "{later} comes with its behaviour"
@@ -456,7 +532,8 @@ fn the_about_page_names_the_app_its_version_and_leads_to_the_licenses() {
     let mut v = viewer_with_about(&dir, &[]);
     v.open_page(Page::Settings(Section::About));
     let mut h = framed(v, Language::Korean, WINDOW);
-    h.get_by_label("SlideGlance Viewer");
+    // The title bar names the window and the card names the app.
+    assert_eq!(h.query_all_by_label("SlideGlance Viewer").count(), 2);
     h.get_by_label("버전 1.0.0-alpha.0 (702c12f)");
     h.get_by_label("SimpleCORE");
     h.get_by_label("© 2026 SimpleCORE Inc.");
@@ -476,14 +553,17 @@ fn the_about_page_names_the_app_its_version_and_leads_to_the_licenses() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// The list's rows are its groups, as the frame lists them, then one row of the other
+/// libraries; a row opens its entries' texts under it, one row at a time.
 #[test]
-fn the_license_list_names_each_entry_and_opens_one_license_text_at_a_time() {
+fn the_license_list_names_each_group_and_opens_one_license_text_at_a_time() {
     let dir = scratch("settings-licenses");
     let mut h = page_at(&dir, Page::Licenses, Language::Korean, WINDOW);
     for row in [
-        "egui 0.37.0, MIT OR Apache-2.0",
-        "taffy 0.9.1, MIT",
-        "Fluent UI System Icons 1.1.344, MIT",
+        "egui · eframe, MIT OR Apache-2.0",
+        "Fluent UI System Icons, MIT",
+        "taffy, MIT",
+        "그 밖의 라이브러리 1개",
     ] {
         h.get_by_label(row);
     }
@@ -492,10 +572,11 @@ fn the_license_list_names_each_entry_and_opens_one_license_text_at_a_time() {
         h.query_by_label_contains("Permission is hereby granted")
             .is_none()
     );
-    h.get_by_label("egui 0.37.0, MIT OR Apache-2.0").click();
+    h.get_by_label("egui · eframe, MIT OR Apache-2.0").click();
     h.run();
+    h.get_by_label_contains("egui 0.37.0");
     h.get_by_label_contains("Permission is hereby granted");
-    h.get_by_label("taffy 0.9.1, MIT").click();
+    h.get_by_label("taffy, MIT").click();
     h.run();
     assert_eq!(
         h.query_all_by_label_contains("Permission is hereby granted")
@@ -503,11 +584,11 @@ fn the_license_list_names_each_entry_and_opens_one_license_text_at_a_time() {
         1
     );
     // An entry with no license file says so where its text would be.
-    h.get_by_label("no-license-file 1.0.0, MIT").click();
+    h.get_by_label("그 밖의 라이브러리 1개").click();
     h.run();
     h.get_by_label_contains("라이선스 파일이 없습니다");
     // The same row again closes it.
-    h.get_by_label("no-license-file 1.0.0, MIT").click();
+    h.get_by_label("그 밖의 라이브러리 1개").click();
     h.run();
     assert!(
         h.query_by_label_contains("라이선스 파일이 없습니다")
@@ -516,8 +597,8 @@ fn the_license_list_names_each_entry_and_opens_one_license_text_at_a_time() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// The list draws the rows in view only: two thousand entries put the same few rows on the
-/// screen as four.
+/// The list draws the rows in view only: two thousand rows put the same few rows on the screen
+/// as four.
 #[test]
 fn the_license_list_draws_the_rows_in_view_only() {
     let many: &'static [License] = Box::leak(
@@ -538,8 +619,20 @@ fn the_license_list_draws_the_rows_in_view_only() {
     let dir = scratch("settings-licenses-many");
     let mut v = Viewer::default();
     v.set_app_fonts(Some(support::common::app_fonts()));
+    let groups: &'static [LicenseGroup] = Box::leak(
+        (0..2000u32)
+            .map(|k| LicenseGroup {
+                name: Box::leak(format!("library-{k:04}").into_boxed_str()),
+                license: "MIT",
+                uses: &["viewer-licenses-use-layout"],
+                members: Box::leak(vec![k].into_boxed_slice()),
+            })
+            .collect::<Vec<_>>()
+            .into_boxed_slice(),
+    );
     v.set_about(AboutInfo {
         licenses: many,
+        groups,
         ..ABOUT
     });
     v.set_app_data(support::app_data(&dir));

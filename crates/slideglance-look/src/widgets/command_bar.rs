@@ -1,10 +1,11 @@
 //! The toolbar row as the window lays it out (viewer.md 「창 구성」 「좁은 창」): its buttons, the
 //! separators between their groups and the find field, fitted to the window's width by the
-//! row itself. When the row does not fit it hides the names of the buttons group by group from
-//! the right group on (icon only, the name as the tooltip), then narrows the find field to
-//! [`FIND_NARROW`] (its hint without the key), then turns it into the 「슬라이드에서 찾기」 icon
-//! button, then shows the buttons that still do not fit, from the end, as items of a 「더 보기」
-//! menu. A pinned button (「열기」, 「설정」) stays in the row. No name is cut.
+//! row itself, the find field and the buttons after it at the row's right end. When the row
+//! does not fit it hides the names of the buttons group by group from the right group on (icon
+//! only, the name as the tooltip), then narrows the find field to [`FIND_NARROW`] (its hint
+//! without the key), then turns it into the 「슬라이드에서 찾기」 icon button, then shows the
+//! buttons that still do not fit, from the end, as items of a 「더 보기」 menu. A pinned button
+//! (「열기」, 「설정」) stays in the row. No name is cut.
 //!
 //! The row decides from the widths of its items each frame and keeps nothing between frames
 //! beyond the open state of its two popups, which egui keeps.
@@ -380,6 +381,14 @@ impl<'a, A: Clone> Toolbar<'a, A> {
         let widths = self.widths(ui);
         let plan = self.plan(ui.available_width(), &widths);
         let separators = self.visible_separators(&plan);
+        // The find field and what follows it (「설정」) stand at the row's right end (viewer.md
+        // 「창 구성」 도구 막대): the width the row leaves goes before the first of them shown.
+        let slack = (ui.available_width() - self.width_of(&plan, &widths)).max(0.0);
+        let right_from = self
+            .items
+            .iter()
+            .position(|item| matches!(item, ToolbarItem::Find(_)))
+            .and_then(|find| (find..plan.shown.len()).find(|i| plan.shown[*i] != Shown::Menu));
         let id = ui.make_persistent_id("slideglance-look toolbar");
         let find_open_id = id.with("find open");
         let mut answer = ToolbarResponse::default();
@@ -390,6 +399,9 @@ impl<'a, A: Clone> Toolbar<'a, A> {
         let look = self.look;
         for (i, item) in self.items.into_iter().enumerate() {
             let shown = plan.shown[i];
+            if Some(i) == right_from {
+                ui.add_space(slack);
+            }
             if shown == Shown::Menu {
                 if more.is_none() {
                     let name = self.l10n.text(keys::LOOK_TOOLBAR_MORE);

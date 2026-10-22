@@ -7,21 +7,25 @@
 //                    [--chrome <binary>] [--mbps <throughput>] [--runs <n>]
 //
 // The page folder holds index.html and the wasm-bindgen output; the font folder is served
-// under fonts/. The deck folder is handed to the page's folder picker.
+// under fonts/. The deck folder is handed to the folder picker the open button's menu opens.
 
 import { spawn } from "node:child_process";
-import {
-  createReadStream,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
-import { createServer } from "node:http";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { cpus, loadavg, tmpdir } from "node:os";
-import { extname, join, normalize, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { serve } from "../e2e/lib/serve.mjs";
+
+import {
+  DEFAULT_CHROME,
+  MENU_PROBE,
+  MENU_ROWS,
+  menuOpen,
+  OPEN_BUTTON,
+  RENDER_ARGS,
+  serve,
+  SETTLED,
+} from "./page.mjs";
 
 const args = Object.fromEntries(
   process.argv.slice(2).reduce((pairs, arg, i, all) => {
@@ -32,49 +36,10 @@ const args = Object.fromEntries(
 for (const required of ["dist", "fonts", "deck"]) {
   if (!args[required]) throw new Error(`--${required} is required`);
 }
-const chrome =
-  args.chrome ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+const chrome = args.chrome ?? DEFAULT_CHROME;
 const runs = Number(args.runs ?? 5);
 const mbps = args.mbps ? Number(args.mbps) : undefined;
 const timeoutMs = Number(args.timeout ?? 600) * 1000;
-
-const types = {
-  ".html": "text/html",
-  ".js": "text/javascript",
-  ".wasm": "application/wasm",
-  ".ttf": "font/ttf",
-  ".otf": "font/otf",
-  ".ttc": "font/collection",
-};
-
-function serve() {
-  const roots = [
-    ["/fonts/", resolve(args.fonts)],
-    ["/", resolve(args.dist)],
-  ];
-  const server = createServer((request, response) => {
-    const path = decodeURIComponent(new URL(request.url, "http://x").pathname);
-    const [prefix, root] = roots.find(([p]) => path.startsWith(p));
-    const file = normalize(join(root, path.slice(prefix.length) || "index.html"));
-    let size;
-    try {
-      size = file.startsWith(root) ? statSync(file).size : undefined;
-    } catch {
-      size = undefined;
-    }
-    if (size === undefined) {
-      response.writeHead(404).end();
-      return;
-    }
-    response.writeHead(200, {
-      "content-type": types[extname(file)] ?? "application/octet-stream",
-      "content-length": size,
-      "cache-control": "no-store",
-    });
-    createReadStream(file).pipe(response);
-  });
-  return new Promise((done) => server.listen(0, "127.0.0.1", () => done(server)));
-}
 
 async function launch() {
   const profile = mkdtempSync(join(tmpdir(), "sg-first-paint-"));
@@ -86,8 +51,7 @@ async function launch() {
       `--user-data-dir=${profile}`,
       "--no-first-run",
       "--no-default-browser-check",
-      "--use-angle=swiftshader",
-      "--enable-unsafe-swiftshader",
+      ...RENDER_ARGS,
       "--window-size=1280,800",
       // One renderer and no background work: only the page measured takes the machine.
       "--renderer-process-limit=1",
@@ -194,17 +158,28 @@ async function run(cdp, origin) {
   const loaded = cdp.once("Page.loadEventFired", sessionId);
   await send("Page.navigate", { url: `${origin}/index.html` });
   await loaded;
-  // The page draws its canvas once the module started; the button is in its top panel.
-  // The first frame the app draws holds the button; clicks before it reach nothing, so the
-  // harness clicks until the picker opens.
+  // The page draws its canvas once the module started; the open button is in its top panel,
+  // and its menu's folder row opens the folder picker. The first frame the app draws holds the
+  // button; clicks before it reach nothing, so the harness clicks until the picker opens: the
+  // button while the menu is closed, the row once it is open.
+  const click = async ({ x, y }) => {
+    for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
+      await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+    }
+  };
+  const settled = () => send("Runtime.evaluate", { expression: SETTLED, awaitPromise: true });
   let backendNodeId;
   for (let attempt = 0; backendNodeId === undefined; attempt++) {
-    // Settled at once, so a timeout passing while the click is sent is not left unhandled.
-    const chooser = cdp.once("Page.fileChooserOpened", sessionId, 1_000).catch(() => undefined);
-    for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
-      await send("Input.dispatchMouseEvent", { type, x: 50, y: 14, button: "left", clickCount: 1 });
+    const { data } = await send("Page.captureScreenshot", { clip: { ...MENU_PROBE, scale: 1 } });
+    if (!menuOpen(Buffer.from(data, "base64"))) {
+      await click(OPEN_BUTTON);
+      await settled();
+    } else {
+      // Settled at once, so a timeout passing while the click is sent is not left unhandled.
+      const chooser = cdp.once("Page.fileChooserOpened", sessionId, 1_000).catch(() => undefined);
+      await click(MENU_ROWS.folder);
+      backendNodeId = (await chooser)?.backendNodeId;
     }
-    backendNodeId = (await chooser)?.backendNodeId;
     if (backendNodeId === undefined && attempt >= 120) {
       if (args.shot) {
         const { data } = await send("Page.captureScreenshot");
@@ -281,7 +256,7 @@ const median = (values) => {
   return sorted.length ? sorted[Math.floor(sorted.length / 2)] : null;
 };
 
-const server = await serve();
+const server = await serve(args.dist, args.fonts);
 const origin = `http://127.0.0.1:${server.address().port}`;
 try {
   const { url } = await launch();

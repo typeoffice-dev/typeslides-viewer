@@ -8,6 +8,7 @@
 //! | 「뷰어 · 좁은 창 · 찾기 칸 줄임」 | `shell_find_narrow` |
 //! | 「뷰어 · 좁은 창 · 찾기 단추」 | `shell_find_button` |
 //! | 「뷰어 · 좁은 창 · 더 보기」 | `shell_more` |
+//! | 「뷰어 · 읽기용 보기」 | `shell_reading` |
 //!
 //! The narrow-window frames are drawn at the widest window that shows their stage, found by
 //! narrowing the window from the widest down ([`stage_widths`]); the same test holds the stages
@@ -26,11 +27,12 @@ use egui::{
 use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::{Harness, HarnessBuilder};
 use slideglance_l10n::{Args, Language, Localizer};
+use slideglance_look::tokens::show::{READING_TITLE_GAP, READING_TITLE_HEIGHT};
 use slideglance_look::tokens::toolbar::TOOLBAR_HEIGHT;
 use slideglance_look::tokens::window::{TITLE_BAR_HEIGHT, WINDOW_BUTTONS_WIDTH};
 use slideglance_viewer::keys::{
-    VIEWER_COMMAND_FIND, VIEWER_COMMAND_OPEN, VIEWER_STATUS_LANGUAGE, VIEWER_TITLE_READ_ONLY,
-    VIEWER_WINDOW_TITLE,
+    VIEWER_COMMAND_FIND, VIEWER_COMMAND_OPEN, VIEWER_FIND_NONE, VIEWER_READING_TITLE,
+    VIEWER_STATUS_LANGUAGE, VIEWER_TITLE_READ_ONLY, VIEWER_WINDOW_TITLE,
 };
 use slideglance_viewer::{View, Viewer, resources};
 use support::{KITTEST_MARGIN, common, deck_in, scratch, status_bar, status_right, viewer_in};
@@ -338,6 +340,36 @@ fn the_find_popup_finds_on_return_and_closes_on_escape() {
     assert!(!field(&h), "Escape closes the popup");
 }
 
+/// A text typed after a search is searched on Return, not taken for the next hit of the text
+/// searched before.
+#[test]
+fn return_searches_the_text_typed_after_a_search() {
+    let dir = scratch("shell-find-again");
+    let mut h = harness_in(deck_viewer(&dir), Language::Korean, WINDOW);
+    let find = text(Language::Korean, VIEWER_COMMAND_FIND);
+    h.query_all_by_label(&find)
+        .find(|n| n.accesskit_node().role() == Role::TextInput)
+        .expect("the field")
+        .focus();
+    h.run();
+    h.get_by_role(Role::TextInput).type_text("Sales");
+    h.key_press(Key::Enter);
+    h.run();
+    assert!(
+        !h.state().viewer.hits().0.is_empty(),
+        "Return finds 「Sales」"
+    );
+    h.get_by_role(Role::TextInput).type_text("zzz");
+    h.run();
+    h.key_press(Key::Enter);
+    h.run();
+    assert!(
+        h.state().viewer.hits().0.is_empty(),
+        "「Saleszzz」 is searched, not stepped through as the hits of 「Sales」"
+    );
+    h.get_by_label(&text(Language::Korean, VIEWER_FIND_NONE));
+}
+
 /// ⌘F opens the popup of a find field shown as its icon button and gives it the keyboard.
 #[test]
 fn find_opens_the_popup_of_a_find_button() {
@@ -389,6 +421,40 @@ fn a_command_picked_in_more_runs() {
         .click();
     h.run();
     assert_eq!(h.state().viewer.view(), View::Reading);
+}
+
+/// 「뷰어 · 읽기용 보기」: the reading view's white title bar names the view and the presentation,
+/// 「슬라이드 쇼 - [분기 보고]」, from 3.5 right of the window buttons' room and on the bar's
+/// centre line (viewer.md 「치수」 읽기용 보기 · 제목 표시줄), in Korean and in English, and the
+/// window's title says the same.
+#[test]
+fn the_reading_view_draws_its_title_bar() {
+    let dir = scratch("shell-reading");
+    for language in [Language::Korean, Language::English] {
+        let mut h = harness_in(deck_viewer(&dir), language, (1600.0, 1000.0));
+        h.state_mut().viewer.set_view(View::Reading);
+        h.run();
+        let want = Localizer::new(language, &resources())
+            .text_with(VIEWER_READING_TITLE, &Args::new().text("name", "분기 보고"))
+            .to_string();
+        assert!(want.contains("[분기 보고]"), "{want}");
+        assert_eq!(h.state().viewer.window_title().as_str(), want);
+        let title = h.get_by_label(&want).rect();
+        assert_eq!(
+            title.left(),
+            KITTEST_MARGIN + WINDOW_BUTTONS_WIDTH + READING_TITLE_GAP,
+            "{language:?}"
+        );
+        let middle = KITTEST_MARGIN + READING_TITLE_HEIGHT / 2.0;
+        assert!(
+            (title.center().y - middle).abs() <= 0.5,
+            "{language:?}: the title centred at {}, the bar's centre is {middle}",
+            title.center().y
+        );
+        if language == Language::Korean {
+            h.snapshot("shell_reading");
+        }
+    }
 }
 
 /// The title bar names the presentation with 「· 읽기 전용」; its 「열기」 asks for the open

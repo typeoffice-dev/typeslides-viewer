@@ -33,16 +33,17 @@ use crate::keys::{
     VIEWER_COMMAND_NOTES__MENU, VIEWER_COMMAND_NOTES_LARGER, VIEWER_COMMAND_NOTES_SMALLER,
     VIEWER_COMMAND_OPEN, VIEWER_COMMAND_OPEN__MENU, VIEWER_COMMAND_OPEN_RECENT,
     VIEWER_COMMAND_PAUSE_TIMER, VIEWER_COMMAND_PEN, VIEWER_COMMAND_PEN_OFF,
-    VIEWER_COMMAND_PRESENTER, VIEWER_COMMAND_PREVIOUS, VIEWER_COMMAND_PREVIOUS_RESULT,
-    VIEWER_COMMAND_PREVIOUS_SLIDE, VIEWER_COMMAND_READING, VIEWER_COMMAND_RESTART_TIMER,
-    VIEWER_COMMAND_RESUME_TIMER, VIEWER_COMMAND_SETTINGS, VIEWER_COMMAND_SETTINGS__MENU,
-    VIEWER_COMMAND_SHORTCUTS, VIEWER_COMMAND_SHORTCUTS__TIPS, VIEWER_COMMAND_SHOW_PRESENTER,
-    VIEWER_COMMAND_SLIDE_ZOOM, VIEWER_COMMAND_SORTER, VIEWER_COMMAND_SWAP_DISPLAYS,
-    VIEWER_COMMAND_USE_SLIDE_SHOW, VIEWER_COMMAND_WHITE_SCREEN, VIEWER_COMMAND_ZOOM_FIT,
-    VIEWER_COMMAND_ZOOM_IN, VIEWER_COMMAND_ZOOM_OUT, VIEWER_GROUP_PRESENTATION, VIEWER_GROUP_SHOW,
-    VIEWER_GROUP_VIEW, VIEWER_KEY_ALT, VIEWER_KEY_BACKSPACE, VIEWER_KEY_CLICK, VIEWER_KEY_CTRL,
-    VIEWER_KEY_END, VIEWER_KEY_ENTER, VIEWER_KEY_ESCAPE, VIEWER_KEY_HOME, VIEWER_KEY_NUMBER,
-    VIEWER_KEY_PAGE_DOWN, VIEWER_KEY_PAGE_UP, VIEWER_KEY_RETURN, VIEWER_KEY_SHIFT,
+    VIEWER_COMMAND_PLAY_TRIGGER, VIEWER_COMMAND_PRESENTER, VIEWER_COMMAND_PREVIOUS,
+    VIEWER_COMMAND_PREVIOUS_RESULT, VIEWER_COMMAND_PREVIOUS_SLIDE, VIEWER_COMMAND_READING,
+    VIEWER_COMMAND_RESTART_TIMER, VIEWER_COMMAND_RESUME_TIMER, VIEWER_COMMAND_SETTINGS,
+    VIEWER_COMMAND_SETTINGS__MENU, VIEWER_COMMAND_SHORTCUTS, VIEWER_COMMAND_SHORTCUTS__TIPS,
+    VIEWER_COMMAND_SHOW_PRESENTER, VIEWER_COMMAND_SLIDE_ZOOM, VIEWER_COMMAND_SORTER,
+    VIEWER_COMMAND_SWAP_DISPLAYS, VIEWER_COMMAND_USE_SLIDE_SHOW, VIEWER_COMMAND_WHITE_SCREEN,
+    VIEWER_COMMAND_ZOOM_FIT, VIEWER_COMMAND_ZOOM_IN, VIEWER_COMMAND_ZOOM_OUT,
+    VIEWER_GROUP_PRESENTATION, VIEWER_GROUP_SHOW, VIEWER_GROUP_VIEW, VIEWER_KEY_ALT,
+    VIEWER_KEY_BACKSPACE, VIEWER_KEY_CLICK, VIEWER_KEY_CTRL, VIEWER_KEY_END, VIEWER_KEY_ENTER,
+    VIEWER_KEY_ESCAPE, VIEWER_KEY_HOME, VIEWER_KEY_NUMBER, VIEWER_KEY_PAGE_DOWN,
+    VIEWER_KEY_PAGE_UP, VIEWER_KEY_RETURN, VIEWER_KEY_SHAPE_CLICK, VIEWER_KEY_SHIFT,
     VIEWER_KEY_SPACE, VIEWER_MENU_APP, VIEWER_MENU_EDIT, VIEWER_MENU_FILE, VIEWER_MENU_HELP,
     VIEWER_MENU_HIDE, VIEWER_MENU_HIDE_OTHERS, VIEWER_MENU_MINIMIZE, VIEWER_MENU_QUIT,
     VIEWER_MENU_SERVICES, VIEWER_MENU_SHOW, VIEWER_MENU_SHOW_ALL, VIEWER_MENU_VIEW,
@@ -81,6 +82,7 @@ pub enum Command {
     Presenter,
     Next,
     Previous,
+    PlayTrigger,
     GoToNumber,
     AllSlides,
     BlackScreen,
@@ -182,6 +184,9 @@ pub enum Input {
     Chord(Chord),
     /// A press of the primary pointer button on the slide.
     Click,
+    /// A press on a shape of the slide shown that starts one of its trigger sequences, by the
+    /// pointer or, from the keyboard, on the shape's button.
+    ShapeClick,
     /// A slide number typed, then Return.
     NumberThenReturn,
 }
@@ -246,6 +251,8 @@ pub enum Need {
     Recent,
     /// An app that gave the about page its version and licenses ([`crate::Viewer::set_about`]).
     About,
+    /// A press on a shape of the slide shown that starts one of its trigger sequences.
+    Trigger,
     /// The viewer does not carry the command's behaviour: it is never enabled.
     Absent,
 }
@@ -346,7 +353,7 @@ impl CommandSpec {
     pub fn chords(&self) -> impl Iterator<Item = &'static Chord> {
         self.inputs.iter().filter_map(|i| match i {
             Input::Chord(c) => Some(c),
-            Input::Click | Input::NumberThenReturn => None,
+            Input::Click | Input::ShapeClick | Input::NumberThenReturn => None,
         })
     }
 }
@@ -415,6 +422,7 @@ pub const COMMANDS: &[CommandSpec] = &[
         &[bare(Key::ArrowLeft), bare(Key::ArrowUp), bare(Key::Backspace), bare(Key::P), bare(Key::PageUp)],
         within(SHOWS), false,
     ),
+    row(C::PlayTrigger, "play-trigger", S, VIEWER_COMMAND_PLAY_TRIGGER, None, &[Input::ShapeClick], When { views: SHOWS, over_pages: false, needs: Need::Trigger }, false),
     // NOT_IMPLEMENTED: going to a slide by its number.
     row(C::GoToNumber, "go-to-number", S, VIEWER_COMMAND_GO_TO_NUMBER, None, &[Input::NumberThenReturn], absent(SHOWS), false),
     // NOT_IMPLEMENTED: the all-slides grid.
@@ -805,6 +813,7 @@ pub fn shortcut_text(l10n: &Localizer, command: Command, notation: Notation) -> 
         .map(|input| match input {
             Input::Chord(c) => chord_text(l10n, c, notation),
             Input::Click => l10n.text(VIEWER_KEY_CLICK).as_str().to_string(),
+            Input::ShapeClick => l10n.text(VIEWER_KEY_SHAPE_CLICK).as_str().to_string(),
             Input::NumberThenReturn => format!(
                 "{} · {}",
                 l10n.text(VIEWER_KEY_NUMBER),

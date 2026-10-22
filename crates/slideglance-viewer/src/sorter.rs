@@ -2,17 +2,16 @@
 //! picks a slide, a double press or Enter opens it in the normal view (the command
 //! 「기본」), and the arrow keys step across the grid. Only the rows on screen are shown, their
 //! pictures drawn ahead by the canvas's threads with a screenful of rows past each end.
-//! The grid stands as viewer.md 「치수」 여러 슬라이드 measures it: previews 200 wide, the first
-//! 35 from the workspace's left and 40 from its top, 19 apart in a row and 159 from one row's
-//! top to the next for a 16:9 slide (the space under a row's previews kept for a slide of
-//! another shape), as many in a row as leave a right margin no narrower than the left.
+//! The grid stands as viewer.md 「치수」 여러 슬라이드 gives it: previews 200 wide at any window
+//! width, the first row 40 from the workspace's top and 159 from one row's top to the next for
+//! a 16:9 slide (the space under a row's previews kept for a slide of another shape), as many in
+//! a row as leave at least 19 between them and at the ends, the width left over shared alike by
+//! the margins and the gaps so the grid stands centred and a short last row keeps the columns.
 
 use egui::{Key, Ui, vec2};
 use slideglance_canvas::{Ahead, Need};
 use slideglance_l10n::Args;
-use slideglance_look::tokens::slides::{
-    SORTER_GAP, SORTER_LEFT, SORTER_ROW_GAP, SORTER_TOP, SORTER_WIDTH,
-};
+use slideglance_look::tokens::slides::{SORTER_ROW_GAP, SORTER_TOP, SORTER_WIDTH, sorter_row};
 use slideglance_look::widgets::{ListSection, Notice, SectionedList, Surface, WindowLayout};
 
 use crate::commands::Command;
@@ -82,8 +81,7 @@ impl Viewer {
             false => SORTER_WIDTH * 0.75,
         };
         let size = vec2(SORTER_WIDTH, height);
-        let room = ui.available_width() - 2.0 * SORTER_LEFT + SORTER_GAP;
-        let columns = ((room / (SORTER_WIDTH + SORTER_GAP)).floor() as usize).max(1);
+        let (columns, space) = sorter_row(ui.available_width());
         self.sorter_columns = columns;
         let n = deck.slides.len();
         let rows = n.div_ceil(columns);
@@ -95,8 +93,8 @@ impl Viewer {
             .top(SORTER_TOP);
         let shown = list.show(ui, |ui, row| {
             ui.horizontal(|ui| {
-                ui.add_space(SORTER_LEFT);
-                ui.spacing_mut().item_spacing = vec2(SORTER_GAP, 0.0);
+                ui.add_space(space);
+                ui.spacing_mut().item_spacing = vec2(space, 0.0);
                 let first = row.index * columns;
                 for index in (first..first + columns).take_while(|i| *i < n) {
                     let ahead = canvas.cache_mut().picture_ahead(

@@ -102,6 +102,19 @@ pub enum PdfFolder {
     Beside,
 }
 
+/// How a show plays the steps' animations and the transitions between slides.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Motion {
+    /// Plays them.
+    Play,
+    /// Draws each step at its end and shows the next slide without a transition.
+    Reduce,
+    /// Reduces them when the system asks for reduced motion.
+    #[default]
+    System,
+}
+
 /// The viewer's settings.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -116,6 +129,8 @@ pub struct Settings {
     pub pdf_hidden: bool,
     /// Whether the saved PDF is opened in the system's PDF app (desktop).
     pub pdf_open: bool,
+    /// How a show plays animations and transitions.
+    pub motion: Motion,
 }
 
 impl Default for Settings {
@@ -126,6 +141,7 @@ impl Default for Settings {
             pdf_folder: PdfFolder::default(),
             pdf_hidden: false,
             pdf_open: false,
+            motion: Motion::default(),
         }
     }
 }
@@ -174,13 +190,16 @@ pub enum Section {
     General,
     /// The values the PDF export starts from.
     PdfExport,
+    /// How a show plays its motion.
+    Accessibility,
     /// The app's name, version and licenses.
     About,
 }
 
 impl Section {
     /// The sections above the menu's separator.
-    pub const SETTINGS: [Section; 2] = [Section::General, Section::PdfExport];
+    pub const SETTINGS: [Section; 3] =
+        [Section::General, Section::PdfExport, Section::Accessibility];
 }
 
 impl Viewer {
@@ -255,10 +274,51 @@ impl Viewer {
         if settings == self.settings {
             return;
         }
+        let motion = settings.motion != self.settings.motion;
         self.settings = settings;
         self.apply_recent_count();
+        if motion {
+            self.show_motion();
+        }
         let saved = self.settings.clone();
         self.data_saved(&saved);
+    }
+
+    /// Whether the system asks for reduced motion, as the app reads it from the system's
+    /// accessibility settings (desktop: the operating system's 「동작 줄이기」, web:
+    /// `prefers-reduced-motion`); a show playing when it changes follows at once.
+    pub fn set_system_motion(&mut self, reduce: bool) {
+        if self.system_motion == Some(reduce) {
+            return;
+        }
+        self.system_motion = Some(reduce);
+        if self.settings.motion == Motion::System {
+            self.show_motion();
+        }
+    }
+
+    /// Whether the main input is touch, as the app reads it (web: `pointer: coarse`): the
+    /// widgets that have touch sizes take them.
+    pub fn set_touch_input(&mut self, touch: bool) {
+        self.touch_input = touch;
+    }
+
+    /// Whether the main input is touch.
+    #[must_use]
+    pub fn touch_input(&self) -> bool {
+        self.touch_input
+    }
+
+    /// Whether a show draws each step at its end and no transition: the settings say so, or
+    /// they follow the system and the system asks for it. A system the app could not read
+    /// plays them.
+    #[must_use]
+    pub fn reduced_motion(&self) -> bool {
+        match self.settings.motion {
+            Motion::Play => false,
+            Motion::Reduce => true,
+            Motion::System => self.system_motion.unwrap_or(false),
+        }
     }
 
     /// Shows as many recent presentations on the start page as the settings say.
@@ -315,6 +375,7 @@ mod tests {
         assert_eq!(settings.recent_count, 10);
         assert_eq!(settings.pdf_folder, PdfFolder::Last);
         assert!(!settings.pdf_hidden && !settings.pdf_open);
+        assert_eq!(settings.motion, Motion::System);
         assert_eq!(DisplayLanguage::default().chosen(), None);
     }
 }

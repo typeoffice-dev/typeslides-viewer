@@ -1,0 +1,49 @@
+How the about page's open-source list groups the material it lists (viewer.md 「정보 쪽」 오픈 소스
+라이선스). Each block is one row of the list: a line with its name, then two indented lines. The
+Members line names the crates of Cargo.lock and the blocks of NOTICE the row stands for (a name
+ending in * stands for every name that starts with what comes before it); the Uses line names what
+the row is used for, by ids whose names are the app's text viewer-licenses-use-<id>. The rows are
+listed in this order; whatever no row names is counted in one last row of the other libraries,
+which shows each of them with its license text. The desktop and the web app read this file and
+ship different crates, so a member may name a crate only one of them ships; a row must name
+something each app ships.
+
+egui · eframe
+  Members: egui, eframe, egui-winit, egui-wgpu, egui_glow, epaint, epaint_default_fonts, emath, ecolor
+  Uses: screen
+
+Fluent UI System Icons
+  Members: Fluent UI System Icons
+  Uses: icons
+
+Selawik
+  Members: Selawik
+  Uses: ui-font
+
+Noto Sans CJK
+  Members: Noto Sans CJK
+  Uses: ui-font, app-fonts
+
+fluent-bundle
+  Members: fluent-bundle, fluent-langneg, fluent-syntax
+  Uses: copy
+
+ICU4X
+  Members: icu_*
+  Uses: formats
+
+usvg
+  Members: usvg
+  Uses: svg
+
+vello_cpu
+  Members: vello_cpu, vello_common
+  Uses: drawing
+
+taffy
+  Members: taffy
+  Uses: layout
+
+QuickJS
+  Members: rquickjs, rquickjs-core, rquickjs-sys
+  Uses: script

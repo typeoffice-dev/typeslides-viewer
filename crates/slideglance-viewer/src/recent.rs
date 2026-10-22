@@ -64,6 +64,16 @@ impl RecentEntry {
     }
 }
 
+/// The extension a PDF file name ends in.
+pub const PDF_EXTENSION: &str = ".pdf";
+
+/// The name a PDF exported from the presentation named `presentation` takes: the
+/// presentation's name and [`PDF_EXTENSION`], on the desktop and in the browser alike.
+#[must_use]
+pub fn pdf_file_name(presentation: &str) -> String {
+    format!("{presentation}{PDF_EXTENSION}")
+}
+
 /// The name a presentation at `path` is shown by: a folder's name, or a PPTX file's name
 /// without its extension.
 #[must_use]

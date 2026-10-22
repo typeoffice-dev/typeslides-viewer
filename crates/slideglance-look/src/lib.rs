@@ -27,6 +27,7 @@
 //! pixels), and held until the look is dropped.
 
 pub mod fonts;
+pub mod gesture;
 pub mod icons;
 pub mod style;
 pub mod tokens;

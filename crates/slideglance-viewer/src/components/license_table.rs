@@ -23,8 +23,8 @@ pub(crate) struct LicenseRow {
     pub name: String,
     /// Its license expression.
     pub license: String,
-    /// Where it is used.
-    pub used_by: ScreenText,
+    /// What it is used for; the row of the other libraries says none.
+    pub used_by: Option<ScreenText>,
 }
 
 /// The table, drawn from the texts it is given.
@@ -130,7 +130,7 @@ impl LicenseTable<'_> {
         let cells = [
             row.name.as_str(),
             row.license.as_str(),
-            row.used_by.as_str(),
+            row.used_by.as_ref().map_or("", ScreenText::as_str),
         ];
         for (cell, (text, span)) in cells.iter().zip(columns.spans(rect)).enumerate() {
             let color = if cell == 0 { INK } else { INK_2 };
@@ -169,9 +169,13 @@ impl LicenseTable<'_> {
             let text = galley.text().to_owned();
             read.widget_info(move || WidgetInfo::labeled(Role::Label, true, text.clone()));
         }
-        let label = format!("{}, {}", row.name, row.license);
+        let label = match row.license.is_empty() {
+            true => row.name.clone(),
+            false => format!("{}, {}", row.name, row.license),
+        };
         response.widget_info(move || WidgetInfo::selected(Role::Row, true, opened, label.clone()));
-        response.on_hover_text(cells.join(" · "))
+        let tip: Vec<&str> = cells.iter().copied().filter(|c| !c.is_empty()).collect();
+        response.on_hover_text(tip.join(" · "))
     }
 }
 

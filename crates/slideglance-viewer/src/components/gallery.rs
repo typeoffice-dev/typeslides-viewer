@@ -6,8 +6,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use egui::{Color32, ColorImage, Frame, TextureHandle, TextureOptions, Ui, vec2};
+use egui::{Color32, ColorImage, Frame, Rect, TextureHandle, TextureOptions, Ui, vec2};
 use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
 use slideglance_font::{AppFonts, DirectorySource};
 use slideglance_l10n::{Key, Language, Localizer};
 use slideglance_look::widgets::{Button, Logo, SettingRow, Surface, button_row};
@@ -16,7 +17,7 @@ use slideglance_look::{Look, tokens};
 use super::{
     AboutCard, CATALOGUE, CommandButton, Crumb, EndScreen, LicenseRow, LicenseTable, NumberPlace,
     PageTitle, PendingSlide, Place, PresenterText, SettingGroup, SheetGroup, SheetRow,
-    ShortcutSheet, SlideTile,
+    ShortcutSheet, ShowTools, SlideTile, TriggerSpot,
 };
 use crate::{clock, resources};
 use slideglance_look::Icon;
@@ -25,6 +26,8 @@ use slideglance_look::Icon;
 const GALLERY: &[(&str, &[&str])] = &[
     ("viewer_slide_tiles", &["SlideTile", "PendingSlide"]),
     ("viewer_end_screen", &["EndScreen"]),
+    ("viewer_trigger_spot", &["TriggerSpot"]),
+    ("viewer_show_tools", &["ShowTools"]),
     ("viewer_presenter_text", &["PresenterText"]),
     ("viewer_command_buttons", &["CommandButton"]),
     ("viewer_shortcut_sheet", &["ShortcutSheet"]),
@@ -124,6 +127,42 @@ fn end_screen_snapshot() {
 }
 
 #[test]
+fn trigger_spot_snapshot() {
+    let mut h = harness(320.0, 200.0, |ui, _| {
+        let rect = Rect::from_min_size(ui.min_rect().min + vec2(40.0, 40.0), vec2(160.0, 90.0));
+        let response = ui.add(TriggerSpot::new(rect, "Button".to_owned()));
+        response.request_focus();
+    });
+    h.get_by_label("Button");
+    h.snapshot("viewer_trigger_spot");
+}
+
+#[test]
+fn show_tools_snapshot() {
+    let mut h = harness(420.0, 160.0, |ui, s| {
+        let screen = ui.max_rect();
+        let ctx = ui.ctx().clone();
+        ShowTools::new(screen).show(&ctx, |ui| {
+            let end = s.l10n.text(Key::message("viewer-command-end-show"));
+            ui.add(
+                CommandButton::new(&s.look, Place::Toolbar, Some(Icon::DismissCircle), end)
+                    .dark(true),
+            );
+            for (icon, key) in [
+                (Icon::ChevronLeft, "viewer-command-previous"),
+                (Icon::ChevronRight, "viewer-command-next"),
+            ] {
+                let text = s.l10n.text(Key::message(key));
+                ui.add(
+                    CommandButton::new(&s.look, Place::ToolbarIcon, Some(icon), text).dark(true),
+                );
+            }
+        });
+    });
+    h.snapshot("viewer_show_tools");
+}
+
+#[test]
 fn presenter_text_snapshot() {
     let mut h = harness(760.0, 240.0, |ui, s| {
         let next = s.l10n.text(Key::message("viewer-presenter-next-heading"));
@@ -173,7 +212,7 @@ fn command_buttons_snapshot() {
             ui.set_min_width(ui.available_width());
             ui.horizontal(|ui| row(ui, Place::Status, Some(Icon::Notebook), false));
             ui.horizontal(|ui| row(ui, Place::StatusIcon, Some(Icon::SlideGrid), false));
-            ui.horizontal(|ui| row(ui, Place::Button, None, false));
+            ui.horizontal(|ui| row(ui, Place::Toolbar, None, false));
         });
     });
     h.snapshot("viewer_command_buttons");
@@ -305,8 +344,8 @@ fn about_card_snapshot() {
     h.snapshot("viewer_about_card");
 }
 
-/// The license table: its header, rows that are cut with an ellipsis, a row under the pointer
-/// and the open row with its license text.
+/// The license table: its header, rows that are cut with an ellipsis, a row under the pointer,
+/// the open row with its license text and the row of the other libraries.
 #[test]
 fn license_table_snapshot() {
     let mut h = harness(900.0, 330.0, |ui, s| {
@@ -318,17 +357,18 @@ fn license_table_snapshot() {
         };
         let rows = vec![
             row(
-                "egui 0.37.0",
+                "egui · eframe",
                 "MIT OR Apache-2.0",
-                text("viewer-licenses-use-ui-font"),
+                Some(text("viewer-licenses-use-screen")),
             ),
-            row("taffy 0.9.1", "MIT", text("viewer-licenses-use-icons")),
+            row("taffy", "MIT", Some(text("viewer-licenses-use-layout"))),
             row(
-                "a-library-with-a-name-that-is-far-too-long-for-its-column 12.34.56",
+                "a-library-with-a-name-that-is-far-too-long-for-its-column",
                 "MIT OR Apache-2.0 OR Unicode-3.0",
-                text("viewer-licenses-use-app-fonts"),
+                Some(text("viewer-licenses-use-app-fonts")),
             ),
-            row("quickjs 2024.1.13", "MIT", text("viewer-licenses-use-logo")),
+            row("QuickJS", "MIT", Some(text("viewer-licenses-use-script"))),
+            row("그 밖의 라이브러리 212개", "", None),
         ];
         let table = LicenseTable {
             headers: [

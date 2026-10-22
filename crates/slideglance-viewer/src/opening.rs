@@ -13,7 +13,7 @@
 //! that shows it, and resets the canvas. An edit made afterwards by the presentation's writer
 //! goes through the session's incremental path as before.
 //!
-//! Bound: one refusal (the last), one open request, the recent list ([`RECENT_MAX`] entries)
+//! Bound: the recent list ([`RECENT_MAX`] entries)
 //! and the rows the start page shows of it (at most the shown count), read again when the
 //! list changes.
 
@@ -26,7 +26,7 @@ use icu_calendar::{Date, Iso};
 use icu_datetime::input::Time;
 use slideglance_doc::ENTRY;
 use slideglance_font::AppFonts;
-use slideglance_l10n::{Args, DateTime, Message, ScreenText};
+use slideglance_l10n::{Args, DateTime, ScreenText};
 use slideglance_look::widgets::{
     RecentEntry as StartEntry, RecentKind as StartKind, StartAction, StartPage,
 };
@@ -39,101 +39,9 @@ use crate::keys;
 use crate::recent::{
     RECENT_MAX, RECENT_SHOWN, RecentEntry, RecentKind, RecentList, presentation_name,
 };
+use crate::refusal::OpenRefusal;
 use crate::settings::Startup;
 use crate::{READ_LIMITS, Viewer, reason};
-
-/// The button of an error bar that answers a refusal: the open dialog again.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum OpenAgain {
-    /// 「다른 폴더 열기…」
-    Folder,
-    /// 「다른 파일 열기…」
-    File,
-}
-
-/// Why a chosen path was not opened. The presentation shown stays shown.
-#[derive(Clone, Debug, PartialEq)]
-pub enum OpenRefusal {
-    /// A folder without the deck module: 「프레젠테이션이 아닌 폴더」.
-    NotAPresentationFolder { name: String },
-    /// A PPTX file the import refused: 「열 수 없는 PPTX」, with the sentence of its kind of
-    /// failure ([`reason::doc_error`]).
-    UnreadablePptx { reason: Message },
-    /// A file that is neither a presentation folder nor a PPTX file.
-    NotAPresentation { name: String },
-    /// A folder or file that is no longer where it was, as a recent entry or the command line
-    /// named it; `listed` when it was a recent entry, which is dropped from the list.
-    NotFound {
-        name: String,
-        kind: RecentKind,
-        listed: bool,
-    },
-    /// A presentation folder that could not be read or watched.
-    UnreadableFolder { name: String },
-}
-
-impl OpenRefusal {
-    /// The sentence of the error bar.
-    #[must_use]
-    pub fn message(&self) -> Message {
-        match self {
-            OpenRefusal::NotAPresentationFolder { name } => Message::new(
-                keys::VIEWER_OPEN_NOT_A_PRESENTATION_FOLDER,
-                Args::new().text("name", name),
-            ),
-            OpenRefusal::UnreadablePptx { reason } => Message::new(
-                keys::VIEWER_OPEN_PPTX,
-                Args::new().message("reason", reason.clone()),
-            ),
-            OpenRefusal::NotAPresentation { name } => Message::new(
-                keys::VIEWER_OPEN_NOT_A_PRESENTATION,
-                Args::new().text("name", name),
-            ),
-            OpenRefusal::NotFound { name, listed, .. } => Message::new(
-                match listed {
-                    true => keys::VIEWER_OPEN_NOT_FOUND_LISTED,
-                    false => keys::VIEWER_OPEN_NOT_FOUND,
-                },
-                Args::new().text("name", name),
-            ),
-            OpenRefusal::UnreadableFolder { name } => Message::new(
-                keys::VIEWER_OPEN_FOLDER_UNREADABLE,
-                Args::new().text("name", name),
-            ),
-        }
-    }
-
-    /// The button the error bar offers.
-    #[must_use]
-    pub fn again(&self) -> OpenAgain {
-        match self {
-            OpenRefusal::NotAPresentationFolder { .. } | OpenRefusal::UnreadableFolder { .. } => {
-                OpenAgain::Folder
-            }
-            OpenRefusal::NotFound {
-                kind: RecentKind::Folder,
-                ..
-            } => OpenAgain::Folder,
-            OpenRefusal::UnreadablePptx { .. }
-            | OpenRefusal::NotAPresentation { .. }
-            | OpenRefusal::NotFound {
-                kind: RecentKind::Pptx,
-                ..
-            } => OpenAgain::File,
-        }
-    }
-}
-
-impl OpenAgain {
-    /// The button's text.
-    #[must_use]
-    pub fn label(self) -> slideglance_l10n::Key {
-        match self {
-            OpenAgain::Folder => keys::VIEWER_OPEN_OTHER_FOLDER,
-            OpenAgain::File => keys::VIEWER_OPEN_OTHER_FILE,
-        }
-    }
-}
 
 /// One row of the start page's recent list.
 #[derive(Clone, Debug, PartialEq)]
@@ -223,7 +131,7 @@ fn target(path: &Path) -> Result<Target, OpenRefusal> {
 }
 
 /// The desktop viewer's opening state: the app font set every presentation is opened with,
-/// what is open, the recent list, the last refusal and a pending open request.
+/// what is open and the recent list.
 #[derive(Default)]
 pub(crate) struct Opening {
     fonts: Option<Arc<AppFonts>>,
@@ -235,7 +143,6 @@ pub(crate) struct Opening {
     /// The rows as the start page draws them, until the rows, the UI language or the day
     /// change.
     written: Option<Written>,
-    refusal: Option<OpenRefusal>,
 }
 
 impl Opening {
@@ -244,6 +151,14 @@ impl Opening {
             shown: RECENT_SHOWN,
             ..Opening::default()
         }
+    }
+
+    /// Lets the rows and their drawing go when the list or the shown count changed. Both go
+    /// together: another reader of the rows (the macOS menu bar's 「최근 사용한 파일 열기」) reads
+    /// them again before the start page does, which must not leave the old drawing current.
+    fn forget_rows(&mut self) {
+        self.rows = None;
+        self.written = None;
     }
 }
 
@@ -256,7 +171,7 @@ impl Viewer {
     /// Reads the recent list from the app data.
     pub(crate) fn recent_loaded(&mut self) {
         self.opening.list = self.data_loaded::<RecentList>();
-        self.opening.rows = None;
+        self.opening.forget_rows();
     }
 
     /// The recent list, most recent first.
@@ -282,7 +197,7 @@ impl Viewer {
     /// Shows `count` recent entries on the start page, at most [`RECENT_MAX`].
     pub fn set_recent_shown(&mut self, count: usize) {
         self.opening.shown = count.min(RECENT_MAX);
-        self.opening.rows = None;
+        self.opening.forget_rows();
     }
 
     /// The rows the start page lists: the recent entries it shows, each with its name, the
@@ -365,18 +280,6 @@ impl Viewer {
         });
     }
 
-    /// Why the last chosen path was not opened, until the bar is closed or a presentation
-    /// opens.
-    #[must_use]
-    pub fn open_refusal(&self) -> Option<&OpenRefusal> {
-        self.opening.refusal.as_ref()
-    }
-
-    /// Closes the error bar of a refusal.
-    pub fn dismiss_open_refusal(&mut self) {
-        self.opening.refusal = None;
-    }
-
     /// The folder or file shown, and which it is.
     #[must_use]
     pub fn opened(&self) -> Option<(&Path, RecentKind)> {
@@ -399,10 +302,14 @@ impl Viewer {
             .map(|(path, kind)| presentation_name(path, kind))
     }
 
-    /// The window's title: the app's name with nothing open, else the presentation's name and
-    /// that it is read-only (viewer.md 「열기」, 「PPTX」).
+    /// The window's title: the app's name with nothing open, the reading view's title in the
+    /// reading view, else the presentation's name and that it is read-only (viewer.md 「열기」,
+    /// 「PPTX」, 「보기」 읽기용 보기).
     #[must_use]
     pub fn window_title(&self) -> ScreenText {
+        if let Some(title) = self.reading_title() {
+            return title;
+        }
         match self.presentation_name() {
             Some(name) => self.l10n.text_with(
                 keys::VIEWER_WINDOW_TITLE_OPEN,
@@ -419,7 +326,7 @@ impl Viewer {
         let target = match target(path) {
             Ok(target) => target,
             Err(refusal) => {
-                self.opening.refusal = Some(refusal);
+                self.refuse(refusal);
                 return;
             }
         };
@@ -431,29 +338,20 @@ impl Viewer {
                     (root, RecentKind::Folder)
                 }
                 Err(_) => {
-                    self.opening.refusal = Some(OpenRefusal::UnreadableFolder {
+                    self.refuse(OpenRefusal::UnreadableFolder {
                         name: presentation_name(&root, RecentKind::Folder),
                     });
                     return;
                 }
             },
             Target::Pptx(file) => {
-                match Session::view_pptx(PackageOrigin::File(file.clone()), &READ_LIMITS, fonts) {
-                    Ok(session) => {
-                        self.open(session);
-                        (file, RecentKind::Pptx)
-                    }
-                    Err(e) => {
-                        self.opening.refusal = Some(OpenRefusal::UnreadablePptx {
-                            reason: reason::doc_error(&e),
-                        });
-                        return;
-                    }
+                if !self.open_pptx(PackageOrigin::File(file.clone()), &READ_LIMITS, fonts) {
+                    return;
                 }
+                (file, RecentKind::Pptx)
             }
         };
         let opened = std::fs::canonicalize(&opened).unwrap_or(opened);
-        self.opening.refusal = None;
         self.remember(RecentEntry {
             path: opened.clone(),
             kind,
@@ -472,7 +370,7 @@ impl Viewer {
         };
         if std::fs::exists(&entry.path).is_ok_and(|e| !e) {
             self.forget(&entry.path);
-            self.opening.refusal = Some(OpenRefusal::NotFound {
+            self.refuse(OpenRefusal::NotFound {
                 name: entry.name(),
                 kind: entry.kind,
                 listed: true,
@@ -505,7 +403,7 @@ impl Viewer {
     /// does not read. A list a newer app wrote is left as it is and nothing is applied. A list that cannot be stored is kept for this window, and the window
     /// tells it ([`Viewer::data_saved`]).
     fn change_recent(&mut self, change: impl FnOnce(&mut RecentList)) {
-        self.opening.rows = None;
+        self.opening.forget_rows();
         let stored = self.app_data().map(|data| data.load::<RecentList>());
         // A newer app's list is kept as it is and this window adds nothing to it.
         if let Some(loaded) = &stored
@@ -609,6 +507,54 @@ mod tests {
         let written = v.opening.written.as_ref().unwrap();
         let date = written.entries[0].modified.as_ref().unwrap();
         assert!(date.as_str().starts_with("오늘 "), "{}", date.as_str());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The start page draws the rows of the list and the count as they are now, even when the
+    /// menu bar read the rows again first: a shown count lowered and an entry dropped are seen
+    /// on the next frame.
+    #[test]
+    fn the_start_page_redraws_its_rows_when_another_reader_read_them_first() {
+        let dir =
+            std::env::temp_dir().join(format!("slideglance-rows-read-{}", std::process::id()));
+        let decks: Vec<PathBuf> = ["하나", "둘", "셋"].iter().map(|n| dir.join(n)).collect();
+        for deck in &decks {
+            std::fs::create_dir_all(deck).unwrap();
+        }
+        let mut v = Viewer::default();
+        v.set_language(Language::Korean);
+        v.set_app_data(AppData::new(dir.join("app-data")));
+        for (i, deck) in decks.iter().enumerate() {
+            v.remember(RecentEntry {
+                path: deck.clone(),
+                kind: RecentKind::Folder,
+                opened: 100 + i as u64,
+            });
+        }
+        let now = local_date_time(SystemTime::now());
+        v.write_rows(now);
+        let drawn = |v: &Viewer| v.opening.written.as_ref().unwrap().entries.len();
+        assert_eq!(drawn(&v), 3);
+        v.set_recent_shown(2);
+        v.recent_rows();
+        v.write_rows(now);
+        assert_eq!(drawn(&v), 2, "the lowered count is drawn");
+        v.forget(&decks[2]);
+        v.recent_rows();
+        v.write_rows(now);
+        let names: Vec<&str> = v
+            .opening
+            .written
+            .as_ref()
+            .unwrap()
+            .entries
+            .iter()
+            .map(|e| e.name.as_str())
+            .collect();
+        assert!(
+            !names.contains(&"셋"),
+            "the dropped entry is not drawn: {names:?}"
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

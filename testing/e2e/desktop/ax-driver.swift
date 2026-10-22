@@ -1,0 +1,324 @@
+// The desktop scenarios' hands: a process that reads one JSON request per line on stdin and
+// answers one JSON line on stdout, acting on one application (by pid) through the macOS
+// accessibility API only. Nothing here moves the pointer, raises a window or activates an app:
+// buttons are pressed with AXPress, text is set with AXValue, focus inside the app is moved with
+// AXFocused, the window is sized and placed with AXSize and AXPosition, and keys are posted to
+// the app's process (CGEvent.postToPid), never to the session.
+//
+// Requests ({"op": ..., ...}):
+//   tree                      the app's windows and menu bar as nested nodes
+//   find   match [nth]        the nth node (depth first) the match selects, with its path
+//   press  match [nth]        AXPress on it
+//   set    match value|number [nth]  AXValue on it (a string, or a number for a slider)
+//   focus  match [nth]        AXFocused on it
+//   window                    the app's main window: frame, window number, title
+//   resize w h | move x y     AXSize | AXPosition of the main window
+//   raise                     AXRaise on the main window: drawn above the others, not activated
+//   key    code [mods]        a key down and up posted to the app (mods: cmd shift alt ctrl)
+//   front                     the frontmost application's pid and name
+//   screens                   each display's frame (points) and backing scale
+//   onscreen                  every other app's on-screen window: owner, number, bounds
+//   activate pid              hands the keyboard back to the app `pid` (the one that held it)
+// A match is {"role"?, "name"?, "value"?, "contains"?, "enabled"?, "under"?}: `name` is
+// the title or the description, exact; `contains` is a substring of title, description or
+// value; `under` is a match an ancestor must meet.
+//
+//   swiftc -O ax-driver.swift -o ax-driver && ax-driver <pid>
+
+import AppKit
+import ApplicationServices
+import CoreGraphics
+import Foundation
+
+guard CommandLine.arguments.count == 2, let pid = pid_t(CommandLine.arguments[1]) else {
+    FileHandle.standardError.write("usage: ax-driver <pid>\n".data(using: .utf8)!)
+    exit(2)
+}
+let app = AXUIElementCreateApplication(pid)
+AXUIElementSetMessagingTimeout(app, 5)
+
+func attr(_ e: AXUIElement, _ name: String) -> AnyObject? {
+    var value: AnyObject?
+    guard AXUIElementCopyAttributeValue(e, name as CFString, &value) == .success else { return nil }
+    return value
+}
+
+func string(_ e: AXUIElement, _ name: String) -> String? {
+    guard let v = attr(e, name) else { return nil }
+    if let s = v as? String { return s }
+    if let n = v as? NSNumber { return n.stringValue }
+    return nil
+}
+
+func bool(_ e: AXUIElement, _ name: String) -> Bool? {
+    (attr(e, name) as? NSNumber)?.boolValue
+}
+
+func frame(_ e: AXUIElement) -> [Double]? {
+    guard let p = attr(e, kAXPositionAttribute), let s = attr(e, kAXSizeAttribute) else { return nil }
+    var point = CGPoint.zero
+    var size = CGSize.zero
+    // swiftlint:disable:next force_cast
+    guard AXValueGetValue(p as! AXValue, .cgPoint, &point),
+          AXValueGetValue(s as! AXValue, .cgSize, &size) else { return nil }
+    return [point.x, point.y, size.width, size.height].map { Double($0) }
+}
+
+func children(_ e: AXUIElement) -> [AXUIElement] {
+    (attr(e, kAXChildrenAttribute) as? [AXUIElement]) ?? []
+}
+
+func actions(_ e: AXUIElement) -> [String] {
+    var names: CFArray?
+    guard AXUIElementCopyActionNames(e, &names) == .success else { return [] }
+    return (names as? [String]) ?? []
+}
+
+/// One node as JSON, its children included when `deep`.
+func node(_ e: AXUIElement, path: [Int], deep: Bool) -> [String: Any] {
+    var out: [String: Any] = ["path": path]
+    out["role"] = string(e, kAXRoleAttribute) ?? ""
+    if let v = string(e, kAXSubroleAttribute) { out["subrole"] = v }
+    if let v = string(e, kAXTitleAttribute), !v.isEmpty { out["title"] = v }
+    if let v = string(e, kAXDescriptionAttribute), !v.isEmpty { out["description"] = v }
+    if let v = string(e, kAXValueAttribute), !v.isEmpty { out["value"] = v }
+    if let v = string(e, kAXHelpAttribute), !v.isEmpty { out["help"] = v }
+    if let v = string(e, kAXIdentifierAttribute), !v.isEmpty { out["identifier"] = v }
+    if let v = bool(e, kAXEnabledAttribute) { out["enabled"] = v }
+    if let v = bool(e, kAXFocusedAttribute), v { out["focused"] = v }
+    if let v = bool(e, kAXSelectedAttribute), v { out["selected"] = v }
+    if let v = frame(e) { out["frame"] = v }
+    // A menu row's shortcut: its key and its modifiers (bit 3 set: no ⌘; 0 shift, 1 option, 2 control).
+    if let v = string(e, kAXMenuItemCmdCharAttribute), !v.isEmpty { out["cmdChar"] = v }
+    if let v = attr(e, kAXMenuItemCmdVirtualKeyAttribute) as? NSNumber { out["cmdKey"] = v.intValue }
+    if let v = attr(e, kAXMenuItemCmdModifiersAttribute) as? NSNumber { out["cmdMods"] = v.intValue }
+    if let v = string(e, kAXMenuItemMarkCharAttribute), !v.isEmpty { out["mark"] = v }
+    let acts = actions(e)
+    if !acts.isEmpty { out["actions"] = acts }
+    if deep {
+        out["children"] = children(e).enumerated().map { i, c in node(c, path: path + [i], deep: true) }
+    }
+    return out
+}
+
+/// The roots the scenarios read: the app's windows, then its menu bar.
+func roots() -> [AXUIElement] {
+    var out = (attr(app, kAXWindowsAttribute) as? [AXUIElement]) ?? []
+    if let bar = attr(app, kAXMenuBarAttribute) {
+        // swiftlint:disable:next force_cast
+        out.append(bar as! AXUIElement)
+    }
+    return out
+}
+
+func matches(_ e: AXUIElement, _ m: [String: Any]) -> Bool {
+    let title = string(e, kAXTitleAttribute) ?? ""
+    let description = string(e, kAXDescriptionAttribute) ?? ""
+    let value = string(e, kAXValueAttribute) ?? ""
+    if let role = m["role"] as? String, string(e, kAXRoleAttribute) != role { return false }
+    if let name = m["name"] as? String, title != name, description != name { return false }
+    if let v = m["value"] as? String, value != v { return false }
+    if let c = m["contains"] as? String,
+       !title.contains(c), !description.contains(c), !value.contains(c) { return false }
+    if let enabled = m["enabled"] as? Bool, (bool(e, kAXEnabledAttribute) ?? true) != enabled { return false }
+    return true
+}
+
+/// The nodes `m` selects, depth first, with their paths; `under` narrows to the subtrees of
+/// the nodes it selects.
+func select(_ m: [String: Any]) -> [(AXUIElement, [Int])] {
+    var found: [(AXUIElement, [Int])] = []
+    func walk(_ e: AXUIElement, _ path: [Int], _ inside: Bool) {
+        if inside && matches(e, m) { found.append((e, path)) }
+        for (i, c) in children(e).enumerated() { walk(c, path + [i], inside) }
+    }
+    let starts: [(AXUIElement, [Int])]
+    if let under = m["under"] as? [String: Any] {
+        starts = select(under)
+    } else {
+        starts = roots().enumerated().map { ($1, [$0]) }
+    }
+    for (e, p) in starts {
+        if m["under"] != nil {
+            for (i, c) in children(e).enumerated() { walk(c, p + [i], true) }
+        } else {
+            walk(e, p, true)
+        }
+    }
+    return found
+}
+
+func target(_ req: [String: Any]) -> (AXUIElement, [Int])? {
+    guard let m = req["match"] as? [String: Any] else { return nil }
+    let nth = req["nth"] as? Int ?? 0
+    let all = select(m)
+    return nth < all.count ? all[nth] : nil
+}
+
+/// The app's main window and its CoreGraphics window number, which a capture names.
+func mainWindow() -> AXUIElement? {
+    if let w = attr(app, kAXMainWindowAttribute) {
+        // swiftlint:disable:next force_cast
+        return (w as! AXUIElement)
+    }
+    return (attr(app, kAXWindowsAttribute) as? [AXUIElement])?.first
+}
+
+func windowNumbers() -> [[String: Any]] {
+    let list = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? []
+    return list.compactMap { w in
+        guard (w[kCGWindowOwnerPID as String] as? Int32) == pid,
+              (w[kCGWindowLayer as String] as? Int) == 0 else { return nil }
+        let b = w[kCGWindowBounds as String] as? [String: Any] ?? [:]
+        return [
+            "number": w[kCGWindowNumber as String] as? Int ?? 0,
+            "onscreen": (w[kCGWindowIsOnscreen as String] as? Bool) ?? false,
+            "bounds": [b["X"], b["Y"], b["Width"], b["Height"]].map { ($0 as? Double) ?? 0 },
+            "name": w[kCGWindowName as String] as? String ?? "",
+        ]
+    }
+}
+
+/// When SLIDEGLANCE_E2E_EVENTS names a file, every input this driver gives the session (a key it
+/// posts, an app it activates) is appended to it as one line: the time in seconds since the
+/// epoch, the request, the pid it went to and where the pointer stood. The lane's watcher
+/// (watch.sh) reads it to tell the lane's own input from a person's.
+let eventLog = ProcessInfo.processInfo.environment["SLIDEGLANCE_E2E_EVENTS"]
+
+func logEvent(_ what: String, to target: pid_t) {
+    guard let path = eventLog, !path.isEmpty else { return }
+    let at = CGEvent(source: nil)?.location ?? .zero
+    let line = String(
+        format: "%.3f %@ pid=%d pointer=%.1f,%.1f\n",
+        Date().timeIntervalSince1970, what, target, at.x, at.y)
+    guard let data = line.data(using: .utf8) else { return }
+    if let handle = FileHandle(forWritingAtPath: path) {
+        handle.seekToEndOfFile()
+        handle.write(data)
+        handle.closeFile()
+    } else {
+        FileManager.default.createFile(atPath: path, contents: data)
+    }
+}
+
+let keyMods: [String: CGEventFlags] = [
+    "cmd": .maskCommand, "shift": .maskShift, "alt": .maskAlternate, "ctrl": .maskControl,
+]
+
+func post(code: Int, mods: [String]) -> Bool {
+    guard let source = CGEventSource(stateID: .privateState),
+          let down = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(code), keyDown: true),
+          let up = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(code), keyDown: false)
+    else { return false }
+    let flags = mods.reduce(CGEventFlags()) { $0.union(keyMods[$1] ?? []) }
+    down.flags = flags
+    up.flags = flags
+    down.postToPid(pid)
+    up.postToPid(pid)
+    logEvent("key \(code) \(mods.joined(separator: "+"))", to: pid)
+    return true
+}
+
+func answer(_ req: [String: Any]) -> [String: Any] {
+    let op = req["op"] as? String ?? ""
+    switch op {
+    case "tree":
+        return ["ok": true, "roots": roots().enumerated().map { node($1, path: [$0], deep: true) }]
+    case "find":
+        guard let (e, p) = target(req) else { return ["ok": false, "error": "no match"] }
+        return ["ok": true, "node": node(e, path: p, deep: req["deep"] as? Bool ?? false)]
+    case "press":
+        guard let (e, p) = target(req) else { return ["ok": false, "error": "no match"] }
+        let r = AXUIElementPerformAction(e, kAXPressAction as CFString)
+        return ["ok": r == .success, "path": p, "code": r.rawValue]
+    case "set":
+        guard let (e, p) = target(req) else { return ["ok": false, "error": "no match"] }
+        // A slider takes a number, a text field a string.
+        let value: CFTypeRef
+        if let number = req["number"] as? Double {
+            value = NSNumber(value: number)
+        } else {
+            value = (req["value"] as? String ?? "") as CFString
+        }
+        let r = AXUIElementSetAttributeValue(e, kAXValueAttribute as CFString, value)
+        return ["ok": r == .success, "path": p, "code": r.rawValue]
+    case "focus":
+        guard let (e, p) = target(req) else { return ["ok": false, "error": "no match"] }
+        let r = AXUIElementSetAttributeValue(e, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+        return ["ok": r == .success, "path": p, "code": r.rawValue]
+    case "window":
+        guard let w = mainWindow() else { return ["ok": false, "error": "no window"] }
+        return [
+            "ok": true, "frame": frame(w) ?? [], "title": string(w, kAXTitleAttribute) ?? "",
+            "windows": windowNumbers(),
+        ]
+    case "resize", "move":
+        guard let w = mainWindow() else { return ["ok": false, "error": "no window"] }
+        let a = (req["x"] as? Double ?? req["w"] as? Double) ?? 0
+        let b = (req["y"] as? Double ?? req["h"] as? Double) ?? 0
+        let r: AXError
+        if op == "resize" {
+            var size = CGSize(width: a, height: b)
+            // swiftlint:disable:next force_unwrapping
+            r = AXUIElementSetAttributeValue(w, kAXSizeAttribute as CFString, AXValueCreate(.cgSize, &size)!)
+        } else {
+            var point = CGPoint(x: a, y: b)
+            // swiftlint:disable:next force_unwrapping
+            r = AXUIElementSetAttributeValue(w, kAXPositionAttribute as CFString, AXValueCreate(.cgPoint, &point)!)
+        }
+        return ["ok": r == .success, "code": r.rawValue, "frame": frame(w) ?? []]
+    case "raise":
+        guard let w = mainWindow() else { return ["ok": false, "error": "no window"] }
+        let r = AXUIElementPerformAction(w, kAXRaiseAction as CFString)
+        return ["ok": r == .success, "code": r.rawValue]
+    case "key":
+        let ok = post(code: req["code"] as? Int ?? -1, mods: req["mods"] as? [String] ?? [])
+        return ["ok": ok]
+    case "front":
+        let front = NSWorkspace.shared.frontmostApplication
+        return ["ok": true, "pid": front?.processIdentifier ?? 0, "name": front?.localizedName ?? ""]
+    case "activate":
+        // Gives the keyboard back to the app that held it before the viewer took it.
+        let target = pid_t(req["pid"] as? Int ?? 0)
+        let other = NSRunningApplication(processIdentifier: target)
+        let ok = other?.activate(options: []) ?? false
+        logEvent("activate", to: target)
+        return ["ok": ok]
+    case "onscreen":
+        // Every other app's window on the screen: who owns it, its number and its bounds.
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+        let windows = list.compactMap { w -> [String: Any]? in
+            guard (w[kCGWindowLayer as String] as? Int) == 0,
+                  (w[kCGWindowOwnerPID as String] as? Int32) != pid else { return nil }
+            let b = w[kCGWindowBounds as String] as? [String: Any] ?? [:]
+            return [
+                "owner": w[kCGWindowOwnerName as String] as? String ?? "",
+                "number": w[kCGWindowNumber as String] as? Int ?? 0,
+                "bounds": [b["X"], b["Y"], b["Width"], b["Height"]].map { ($0 as? Double) ?? 0 },
+            ]
+        }
+        return ["ok": true, "windows": windows]
+    case "screens":
+        let screens = NSScreen.screens.map { s -> [String: Any] in
+            let f = s.frame
+            return ["frame": [f.origin.x, f.origin.y, f.width, f.height].map { Double($0) },
+                    "scale": Double(s.backingScaleFactor)]
+        }
+        return ["ok": true, "screens": screens]
+    default:
+        return ["ok": false, "error": "unknown op \(op)"]
+    }
+}
+
+while let line = readLine(strippingNewline: true) {
+    let reply: [String: Any]
+    if let data = line.data(using: .utf8),
+       let req = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
+        reply = answer(req)
+    } else {
+        reply = ["ok": false, "error": "not JSON"]
+    }
+    let data = (try? JSONSerialization.data(withJSONObject: reply)) ?? Data("{\"ok\":false}".utf8)
+    FileHandle.standardOutput.write(data)
+    FileHandle.standardOutput.write("\n".data(using: .utf8)!)
+}

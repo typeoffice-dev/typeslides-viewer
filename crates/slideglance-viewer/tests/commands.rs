@@ -279,6 +279,8 @@ fn every_command_runs_from_each_of_its_keys() {
                     let out = click(&ctx, &mut v);
                     ran(&mut v, spec.command, &before, &out, &ctx);
                 }
+                // A press on a trigger shape needs a deck with one: tests/playback.rs presses one.
+                (_, Input::ShapeClick) => {}
                 (_, Input::NumberThenReturn) => panic!("{:?} carries a number", spec.command),
             }
         }
@@ -893,7 +895,7 @@ fn every_entry_point_runs_a_command_through_dispatch() {
     // The places a command is pressed or typed hand it to Viewer::run.
     for (file, entry) in [
         ("dispatch.rs", "self.run(&ctx, command)"),
-        ("show.rs", "self.slide_pressed(&ctx)"),
+        ("show.rs", "self.slide_pressed(ctx)"),
         (
             "dispatch.rs",
             ".is_some_and(|command| self.run(ctx, command))",

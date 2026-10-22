@@ -178,20 +178,22 @@ impl<'a> ZoomSlider<'a> {
     }
 }
 
-/// 「−」 or 「+」: the sign drawn as a button named `text`.
+/// 「−」 or 「+」: the sign drawn as a button named `text`, as wide as its glyph (mockup
+/// `statusbar` `.zoom`, where the signs are its text).
 fn sign(ui: &mut Ui, glyph: &str, text: &ScreenText) -> Response {
-    let (rect, response) = ui.allocate_exact_size(vec2(SIGN_WIDTH, SEGMENT_HEIGHT), Sense::click());
+    let font = FontId::new(text::STATUS, FontFamily::Proportional);
+    let width = ui
+        .painter()
+        .layout_no_wrap(glyph.to_owned(), font.clone(), INK_2)
+        .size()
+        .x;
+    let (rect, response) = ui.allocate_exact_size(vec2(width, SEGMENT_HEIGHT), Sense::click());
     if response.hovered() {
         ui.painter()
             .rect_filled(rect, CornerRadius::same(SIGN_RADIUS), HOVER);
     }
-    ui.painter().text(
-        rect.center(),
-        Align2::CENTER_CENTER,
-        glyph,
-        FontId::new(text::STATUS, FontFamily::Proportional),
-        INK_2,
-    );
+    ui.painter()
+        .text(rect.center(), Align2::CENTER_CENTER, glyph, font, INK_2);
     let response = response.on_hover_text(text.as_str());
     name(&response, Role::Button, true, text);
     response

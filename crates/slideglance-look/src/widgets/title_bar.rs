@@ -1,13 +1,15 @@
 //! The title bar an app draws itself when its window lets the content run under the system's
 //! title bar (viewer.md 「창 구성」 제목 표시줄: macOS draws the window buttons, the app the rest):
 //! the room the window buttons take, the app's buttons after them, and the presentation's name
-//! with its state centred on the window. Dragging the bar moves the window and a double click
-//! zooms it; the bar answers both and the app sends the window its commands.
+//! with its state centred on the window; the reading view's bar is white and shows its title
+//! from the window buttons' room on. Dragging the bar moves the window and a double click zooms
+//! it; the bar answers both and the app sends the window its commands.
 
 use std::mem;
 
 use egui::{
-    Align, FontFamily, Layout, Rect, Response, Role, Sense, Ui, UiBuilder, WidgetInfo, pos2, vec2,
+    Align, Color32, FontFamily, Layout, Rect, Response, Role, Sense, Ui, UiBuilder, WidgetInfo,
+    pos2, vec2,
 };
 use slideglance_l10n::ScreenText;
 
@@ -16,9 +18,12 @@ use super::toolbar::ToolbarButton;
 use super::{describe, line, line_within};
 use crate::Look;
 use crate::icons::{Icon, IconSize};
+use crate::tokens::show::{
+    READING_TITLE_FILL, READING_TITLE_GAP, READING_TITLE_HEIGHT, READING_TITLE_INK,
+};
 use crate::tokens::toolbar::BUTTON_GAP;
-use crate::tokens::window::TITLE_GAP;
-use crate::tokens::{INK, INK_2, text};
+use crate::tokens::window::{TITLE_BAR_HEIGHT, TITLE_GAP};
+use crate::tokens::{CHROME, INK, INK_2, text};
 
 /// What the title bar's user did this frame.
 #[derive(Debug)]
@@ -44,6 +49,8 @@ pub struct TitleBar<'a, A> {
     /// The app's name, or the presentation's as its author wrote it.
     name: String,
     state: Option<ScreenText>,
+    /// The reading view's bar: white, its title from the window buttons' room on.
+    reading: bool,
 }
 
 impl<'a, A: Clone> TitleBar<'a, A> {
@@ -64,6 +71,38 @@ impl<'a, A: Clone> TitleBar<'a, A> {
             icon: Icon::DocumentText,
             name: name.into(),
             state: None,
+            reading: false,
+        }
+    }
+
+    /// The reading view's bar showing `title` (「슬라이드 쇼 - [이름]」): 32 high in white, the
+    /// title in its grey from just after the window buttons' room, with no icon or state
+    /// (viewer.md 「치수」 읽기용 보기 · 제목 표시줄).
+    #[must_use]
+    pub fn reading(look: &'a Look, window_buttons: f32, title: ScreenText) -> Self {
+        TitleBar {
+            reading: true,
+            ..TitleBar::new(look, window_buttons, title)
+        }
+    }
+
+    /// The bar's height.
+    #[must_use]
+    pub fn height(&self) -> f32 {
+        if self.reading {
+            READING_TITLE_HEIGHT
+        } else {
+            TITLE_BAR_HEIGHT
+        }
+    }
+
+    /// The bar's colour.
+    #[must_use]
+    pub fn fill(&self) -> Color32 {
+        if self.reading {
+            READING_TITLE_FILL
+        } else {
+            CHROME
         }
     }
 
@@ -114,8 +153,35 @@ impl<'a, A: Clone> TitleBar<'a, A> {
             .min_rect()
             .right()
             .max(area.left() + self.window_buttons);
-        self.title(ui, area, buttons_end + TITLE_GAP);
+        if self.reading {
+            self.reading_title(ui, area);
+        } else {
+            self.title(ui, area, buttons_end + TITLE_GAP);
+        }
         answer
+    }
+
+    /// The reading view's title, from just after the window buttons' room, cut with an
+    /// ellipsis at the bar's right end, its whole text then the tooltip.
+    fn reading_title(&self, ui: &Ui, area: Rect) -> Response {
+        let left = area.left() + self.window_buttons + READING_TITLE_GAP;
+        let room = (area.right() - left).max(0.0);
+        let galley = line_within(ui, &self.name, text::LARGE, READING_TITLE_INK, room);
+        let size = galley.size();
+        let cut = galley.elided;
+        let at = pos2(left, area.center().y - size.y / 2.0);
+        ui.painter().galley(at, galley, READING_TITLE_INK);
+        let mut response = ui.interact(
+            Rect::from_min_size(at, size),
+            ui.make_persistent_id("slideglance-look reading title"),
+            Sense::hover(),
+        );
+        if cut {
+            response = response.on_hover_text(self.name.as_str());
+        }
+        let label = self.name.clone();
+        response.widget_info(move || WidgetInfo::labeled(Role::Label, true, label.clone()));
+        response
     }
 
     /// The document's icon, name and state, centred on `area` and starting no further left than

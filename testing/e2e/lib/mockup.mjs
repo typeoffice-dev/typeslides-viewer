@@ -1,0 +1,90 @@
+// The mockup's frames as the scenarios compare with them: one frame of the generated mockup
+// page drawn at its own size (its window is 1600 x 1000 CSS px, the viewer.md window of
+// 1600 x 1000 pt), unscaled, at the capture's pixel density, and written as a PNG.
+
+import { readPng } from "./png.mjs";
+
+/// The mockup frames of `pages` (in order, a later page only adding frames the earlier ones
+/// lack) drawn in `browser`.
+export class Mockup {
+  constructor(browser, pages) {
+    this.browser = browser;
+    this.pages = pages;
+    this.where = new Map();
+  }
+
+  /// The page that holds `name`.
+  async pageOf(name) {
+    if (this.where.size === 0) {
+      const page = await this.browser.newPage();
+      try {
+        for (const file of this.pages) {
+          await page.goto(`file://${file}`);
+          // eslint-disable-next-line no-undef
+          const names = await page.evaluate(() => SCREEN_ORDER);
+          for (const n of names) if (!this.where.has(n)) this.where.set(n, file);
+        }
+      } finally {
+        await page.close();
+      }
+    }
+    const file = this.where.get(name);
+    if (!file) throw new Error(`the mockup has no frame ${name}`);
+    return file;
+  }
+
+  /// The texts frame `name` draws, each with its rectangle in window points: every element
+  /// with text of its own (its label, not its children's), as the screen shows it.
+  async texts(name) {
+    const file = await this.pageOf(name);
+    const page = await this.browser.newPage({ viewport: { width: 1900, height: 1300 } });
+    try {
+      await page.goto(`file://${file}#s=${encodeURIComponent(name)}`);
+      await page.addStyleTag({ content: ".stage .scaler { transform: none !important; }" });
+      await page.locator(".stage .scaler > *").first().waitFor();
+      return await page.evaluate(() => {
+        const win = document.querySelector(".stage .scaler > *");
+        const origin = win.getBoundingClientRect();
+        const out = [];
+        for (const el of win.querySelectorAll("*")) {
+          const own = [...el.childNodes]
+            .filter((n) => n.nodeType === Node.TEXT_NODE)
+            .map((n) => n.textContent)
+            .join("")
+            .replace(/\s+/g, " ")
+            .trim();
+          if (!own) continue;
+          const style = getComputedStyle(el);
+          if (style.visibility === "hidden" || style.display === "none") continue;
+          const r = el.getBoundingClientRect();
+          if (r.width === 0 || r.height === 0) continue;
+          out.push({ text: own, rect: [r.left - origin.left, r.top - origin.top, r.width, r.height] });
+        }
+        return out;
+      });
+    } finally {
+      await page.close();
+    }
+  }
+
+  /// Draws the window of frame `name` at `scale` pixels per point into `out`; returns the image.
+  async draw(name, scale, out) {
+    const file = await this.pageOf(name);
+    const page = await this.browser.newPage({
+      viewport: { width: 1900, height: 1300 },
+      deviceScaleFactor: scale,
+    });
+    try {
+      await page.goto(`file://${file}#s=${encodeURIComponent(name)}`);
+      await page.addStyleTag({ content: ".stage .scaler { transform: none !important; }" });
+      const win = page.locator(".stage .scaler > *").first();
+      await win.waitFor();
+      // The mockup's icons and fonts are inline; one frame settles the layout.
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r())));
+      await win.screenshot({ path: out, animations: "disabled" });
+    } finally {
+      await page.close();
+    }
+    return readPng(out);
+  }
+}

@@ -29,7 +29,9 @@ use slideglance_look::widgets::{
     TitleBar, Tone, Toolbar, ToolbarButton, ToolbarCommand, ToolbarItem, WindowLayout, ZoomNames,
     ZoomSlider, button_row, menu_frame, menu_separator, rule, scrolled,
 };
-use slideglance_look::widgets::{Dropdown, Logo, rasterize_logo};
+use slideglance_look::widgets::{
+    Dropdown, KeyCap, KeyRow, Logo, key_card, key_columns, rasterize_logo,
+};
 use slideglance_look::{Icon, Look};
 
 use common::copy;
@@ -553,6 +555,46 @@ fn settings_rows_snapshot() {
         });
     });
     finish(&mut h, "settings_rows");
+}
+
+/// The keyboard sheet's cards side by side, a long list of keys wrapping in its cap, a row of
+/// a command the viewer does not carry drawn faint, and a cap alone.
+#[test]
+fn key_cards_snapshot() {
+    let mut h = harness(900.0, 200.0, 1.0, |ui, s| {
+        let l10n = &s.l10n;
+        Frame::new().fill(PANEL).inner_margin(12).show(ui, |ui| {
+            ui.set_min_size(ui.available_size());
+            key_columns(ui, 3, |columns| {
+                key_card(
+                    &mut columns[0],
+                    &copy(l10n, "w-keys-group-presentation"),
+                    |ui| {
+                        ui.add(KeyRow::new(
+                            copy(l10n, "w-keys-open"),
+                            copy(l10n, "w-keys-open-keys"),
+                        ));
+                        ui.add(KeyRow::new(
+                            copy(l10n, "w-keys-export"),
+                            copy(l10n, "w-keys-export-keys"),
+                        ));
+                    },
+                );
+                key_card(&mut columns[1], &copy(l10n, "w-keys-group-show"), |ui| {
+                    ui.add(KeyRow::new(
+                        copy(l10n, "w-keys-next"),
+                        copy(l10n, "w-keys-next-keys"),
+                    ));
+                    ui.add(
+                        KeyRow::new(copy(l10n, "w-keys-pen"), copy(l10n, "w-keys-pen-keys"))
+                            .enabled(false),
+                    );
+                });
+                columns[2].add(KeyCap::new(copy(l10n, "w-keys-open-keys")));
+            });
+        });
+    });
+    finish(&mut h, "key_cards");
 }
 
 /// The SlideGlance logo, as the viewer embeds it.
@@ -1213,6 +1255,10 @@ const GALLERY: &[(&str, &[&str])] = &[
     ),
     ("labels", &["Label", "Notice"]),
     (
+        "key_cards",
+        &["key_columns", "key_card", "KeyRow", "KeyCap"],
+    ),
+    (
         "info_page_side",
         &["info_page_with_side", "SettingRow", "Label"],
     ),
@@ -1361,6 +1407,7 @@ fn info_page_with_a_side_column_snapshot() {
 fn every_gallery_frame_fits_in_every_language() {
     let frames: &[(&str, fn())] = &[
         ("toolbar_snapshot", toolbar_snapshot),
+        ("key_cards_snapshot", key_cards_snapshot),
         (
             "toolbar_without_a_presentation_snapshot",
             toolbar_without_a_presentation_snapshot,

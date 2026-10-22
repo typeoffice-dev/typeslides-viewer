@@ -349,9 +349,38 @@ pub mod zoom {
     /// The thumb: a 13 point white circle with a `#A0A0A0` border.
     pub const THUMB: f32 = 13.0;
     pub const THUMB_BORDER: Color32 = Color32::from_rgb(0xA0, 0xA0, 0xA0);
-    /// 「−」 and 「+」: their width and the corner of their pointer-over fill.
-    pub const SIGN_WIDTH: f32 = 16.0;
+    /// 「−」 and 「+」: the corner of their pointer-over fill (each is as wide as its glyph).
     pub const SIGN_RADIUS: u8 = 4;
+}
+
+/// The keyboard shortcuts sheet (viewer.md 「치수」 키보드 바로 가기; mockup `.vw-ktab`, `.vw-kg`,
+/// `.vw-kg h4`, `.vw-kg div`, `.vw-kg kbd`).
+pub mod keys {
+    use egui::Color32;
+
+    /// The space between two cards side by side.
+    pub const CARD_GAP: f32 = 14.0;
+    /// A card's border, `#E0E0E0`, its corner and the space inside it (12 at its sides, 8 above
+    /// and below).
+    pub const CARD_BORDER: Color32 = Color32::from_rgb(0xE0, 0xE0, 0xE0);
+    pub const CARD_RADIUS: u8 = 8;
+    pub const CARD_PADDING: (i8, i8) = (12, 8);
+    /// A card's heading: 13 bold, 2 above it and 6 below.
+    pub const HEADING_SIZE: f32 = 13.0;
+    pub const HEADING_ABOVE: f32 = 2.0;
+    pub const HEADING_BELOW: f32 = 6.0;
+    /// A row: 3 above and below, the gap between its name and its keys, and the line above it,
+    /// `#F3F3F3`.
+    pub const ROW_PADDING: f32 = 3.0;
+    pub const ROW_GAP: f32 = 10.0;
+    pub const ROW_LINE: Color32 = Color32::from_rgb(0xF3, 0xF3, 0xF3);
+    /// A key cap: 11.5 text, `#F1F1F1` with a `#D6D6D6` border, a corner of 4 and 5 at its
+    /// sides.
+    pub const CAP_TEXT: f32 = 11.5;
+    pub const CAP_FILL: Color32 = Color32::from_rgb(0xF1, 0xF1, 0xF1);
+    pub const CAP_BORDER: Color32 = Color32::from_rgb(0xD6, 0xD6, 0xD6);
+    pub const CAP_RADIUS: u8 = 4;
+    pub const CAP_PADDING: f32 = 5.0;
 }
 
 /// The primary and secondary buttons (mockup `.pbtn`, `.vw-openrow .pbtn`).
@@ -560,6 +589,19 @@ pub mod page {
 /// An empty area's notice (mockup `.vw-empty`): the space between its title and its hint.
 pub const NOTICE_GAP: f32 = 12.0;
 
+/// A notice's progress bar under its hint (viewer.md 「치수」 창 진행 막대; mockup `.vw-prog`):
+/// its size, its corner radius, the space above it, its track and its fill.
+pub mod progress {
+    use egui::Color32;
+
+    pub const WIDTH: f32 = 320.0;
+    pub const HEIGHT: f32 = 6.0;
+    pub const RADIUS: u8 = 3;
+    pub const GAP: f32 = 12.0;
+    pub const TRACK: Color32 = Color32::from_rgb(0xDE, 0xDE, 0xDE);
+    pub const FILL: Color32 = super::INK_2;
+}
+
 /// The recent list (viewer.md 「상태의 소유와 한도」 최근 목록; mockup `.bs-list .r`).
 pub mod recent {
     /// The most rows the list shows: the largest number the settings offer (viewer.md).
@@ -605,12 +647,65 @@ pub mod show {
     /// White at 16 % (premultiplied): a tool under the pointer on the dark surfaces (viewer.md 「치수」 슬라이드
     /// 쇼 · 쇼 도구 막대).
     pub const TOOL_HOVER: Color32 = Color32::from_rgba_premultiplied(41, 41, 41, 41);
+    /// The show tools bar (viewer.md 「치수」 슬라이드 쇼 · 쇼 도구 막대): 26 points from the
+    /// screen's left and 30 from its bottom, 8 points inside, buttons 44 by 44 points 4 apart,
+    /// corners 14, `#191919` at 78 % with a border of white at 12 % (premultiplied). It shows for
+    /// 3 seconds after the pointer moves or a touch presses (viewer.md 「터치」 쇼 도구).
+    pub const TOOLS_LEFT: f32 = 26.0;
+    pub const TOOLS_BOTTOM: f32 = 30.0;
+    pub const TOOLS_PADDING: f32 = 8.0;
+    pub const TOOLS_BUTTON: f32 = 44.0;
+    pub const TOOLS_GAP: f32 = 4.0;
+    pub const TOOLS_RADIUS: u8 = 14;
+    pub const TOOLS_FILL: Color32 = Color32::from_rgba_premultiplied(20, 20, 20, 199);
+    pub const TOOLS_BORDER: Color32 = Color32::from_rgba_premultiplied(31, 31, 31, 31);
+    pub const TOOLS_SHOWN: f64 = 3.0;
+    /// A tools bar button's icon and name in white, the hover under it rounded 8 (mockup
+    /// `.vw-ctl span`); a named button (「쇼 마침」) puts its 14 point name 8 points after its icon,
+    /// 10 points inside its left end and 14 inside its right (mockup `.vw-ctl span.vk-lab`).
+    pub const TOOLS_INK: Color32 = Color32::WHITE;
+    pub const TOOLS_HOVER_RADIUS: u8 = 8;
+    pub const TOOLS_TEXT: f32 = 14.0;
+    pub const TOOLS_LABEL_GAP: f32 = 8.0;
+    pub const TOOLS_LABEL_LEFT: f32 = 10.0;
+    pub const TOOLS_LABEL_RIGHT: f32 = 14.0;
+    /// With touch input the bar stands 16 points from the screen's left, in the black band
+    /// below the slide when the band holds it with 20 points below it, else over the slide's
+    /// lower left (viewer.md 「터치」 쇼 도구, mockup `vkCtl`).
+    pub const TOOLS_TOUCH_LEFT: f32 = 16.0;
+    pub const TOOLS_TOUCH_BELOW: f32 = 20.0;
     /// The presenter view's 「다음 슬라이드」: 24 points (viewer.md 「치수」 발표자 보기).
     pub const HEADING_TEXT: f32 = 24.0;
     /// The presenter view's notes: 22 points in `#A8A8A8` (viewer.md 「치수」 발표자 보기 · 발표자
     /// 노트).
     pub const NOTES_TEXT: f32 = 22.0;
     pub const NOTES: Color32 = Color32::from_rgb(0xA8, 0xA8, 0xA8);
+    /// The reading view's bar in the band under its slide: 34 high (the band PowerPoint leaves
+    /// under a 16:9 slide in a 1600 x 1000 window), 12 from the window's sides, its buttons and
+    /// text 4 apart (viewer.md 「치수」 읽기용 보기 · 읽기 막대).
+    pub const READING_BAR_HEIGHT: f32 = 34.0;
+    pub const READING_BAR_MARGIN: i8 = 12;
+    pub const READING_BAR_GAP: f32 = 4.0;
+    /// The reading view's title bar: 32 high in `#FFFFFF`, its title in `#595959` starting
+    /// 3.5 right of the window buttons' room (viewer.md 「치수」 읽기용 보기 · 제목 표시줄; the
+    /// capture's title starts at 85.5 in a window whose buttons take 82).
+    pub const READING_TITLE_HEIGHT: f32 = 32.0;
+    pub const READING_TITLE_FILL: Color32 = Color32::from_rgb(0xFF, 0xFF, 0xFF);
+    pub const READING_TITLE_INK: Color32 = Color32::from_rgb(0x59, 0x59, 0x59);
+    pub const READING_TITLE_GAP: f32 = 3.5;
+}
+
+/// Touch input (viewer.md 「터치 치수」): what a widget is given in place of 「치수」 when the main
+/// input is touch, and the distances that tell a swipe from a press.
+pub mod touch {
+    /// The least width and height of anything pressed, and the space between two of them.
+    pub const TARGET: f32 = 44.0;
+    pub const GAP: f32 = 8.0;
+    /// A swipe moves at least 32 points, at least twice as far along its direction as across
+    /// it, and starts more than 16 points inside the screen's edge.
+    pub const SWIPE: f32 = 32.0;
+    pub const SWIPE_RATIO: f32 = 2.0;
+    pub const EDGE: f32 = 16.0;
 }
 
 /// Slide previews in the slide list and the slide sorter (viewer.md 「창 구성」, 「치수」 여러
@@ -646,20 +741,30 @@ pub mod slides {
     /// 슬라이드 · 섹션 머리글: 왼쪽 6, 위 6).
     pub const SECTION_HEIGHT: f32 = 24.0;
     pub const SECTION_INSET: f32 = 6.0;
-    /// Where the sorter's first preview stands in the workspace: 35 from its left, 40 from its
-    /// top, the right margin no narrower than the left (viewer.md 「치수」 여러 슬라이드 · 미리
-    /// 보기).
-    pub const SORTER_LEFT: f32 = 35.0;
+    /// Where the sorter's first row stands: 40 from the workspace's top (viewer.md 「치수」 여러
+    /// 슬라이드 · 미리 보기).
     pub const SORTER_TOP: f32 = 40.0;
     /// A sorter preview's width with its border: 200 (viewer.md 「치수」 여러 슬라이드 · 미리
     /// 보기: 200 × 112.5).
     pub const SORTER_WIDTH: f32 = 200.0;
-    /// The space between two sorter previews of a row, and the distance from the top of one
-    /// row's previews to the next's (viewer.md 「치수」 여러 슬라이드 · 미리 보기: 가로 간격 19,
-    /// 행 간격 159).
+    /// The least space a sorter row leaves between two previews and at its ends, and the
+    /// distance from the top of one row's previews to the next's (viewer.md 「치수」 여러 슬라이드
+    /// · 미리 보기: 19 이상, 행 간격 159).
     pub const SORTER_GAP: f32 = 19.0;
     pub const SORTER_ROW: f32 = 159.0;
     /// What a sorter row holds below its previews, the number among it: the row distance less
     /// the 112.5 a 16:9 preview 200 wide stands, so a slide of another shape keeps the space.
     pub const SORTER_ROW_GAP: f32 = SORTER_ROW - SORTER_WIDTH * 9.0 / 16.0;
+
+    /// A sorter row `width` wide: how many previews it holds, as many as leave at least
+    /// [`SORTER_GAP`] between them and at the ends, and the space the width left over gives
+    /// each margin and each gap alike, so the grid stands centred and a short last row keeps
+    /// the columns above it (viewer.md 「치수」 여러 슬라이드 · 미리 보기).
+    #[must_use]
+    pub fn sorter_row(width: f32) -> (usize, f32) {
+        let fit = ((width - SORTER_GAP) / (SORTER_WIDTH + SORTER_GAP)).floor();
+        let columns = if fit >= 1.0 { fit as usize } else { 1 };
+        let space = (width - columns as f32 * SORTER_WIDTH) / (columns as f32 + 1.0);
+        (columns, space.max(0.0))
+    }
 }

@@ -1,0 +1,10 @@
+{
+  "name": "slideglance-viewer-e2e",
+  "private": true,
+  "type": "module",
+  "description": "End-to-end scenarios of the SlideGlance viewer apps: the desktop binary through the macOS accessibility tree, the web page through Playwright.",
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "playwright-core": "1.64.1"
+  }
+}

@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 #[path = "../../../slideglance-canvas/tests/common/mod.rs"]
 pub mod common;
 pub mod export;
+pub mod motion;
 
 use egui::{Rect, pos2};
 use egui_kittest::Harness;

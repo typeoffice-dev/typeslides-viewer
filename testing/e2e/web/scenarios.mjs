@@ -1,0 +1,314 @@
+// The web viewer's scenarios: the page in headless Chrome, a presentation folder handed to its
+// folder chooser, its fonts arriving, the command table from the keyboard, the show in its
+// window, the about page, and the toolbar's narrow-window stages. What is drawn is read from
+// the page's pixels (eframe's web runner publishes no accessibility tree): a command must change
+// them, and its inverse must give back the very pixels it left.
+
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { readPng } from "../lib/png.mjs";
+import { DECK_NAME } from "../desktop/helpers.mjs";
+import { VIEWPORT, WebPage, usingPage } from "./page.mjs";
+
+const TEXT_REASON =
+  "the mockup is HTML in Chrome's text renderer and the page draws Selawik and Noto Sans CJK in egui: glyph shapes and word widths differ";
+
+/// A digest of the page's pixels.
+async function digest(web) {
+  const shot = await web.page.screenshot();
+  return createHash("sha256").update(shot).digest("hex");
+}
+
+/// Waits until the pixels differ from `before` and stop changing; returns their digest.
+async function changedFrom(web, before, what, ms = 15000) {
+  const end = Date.now() + ms;
+  let last = null;
+  while (Date.now() < end) {
+    const now = await digest(web);
+    if (now !== before && now === last) return now;
+    last = now;
+    await sleep(150);
+  }
+  throw new Error(`the page did not change after ${what}`);
+}
+
+/// Waits until the pixels are `want` again.
+async function backTo(web, want, what, ms = 15000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if ((await digest(web)) === want) return;
+    await sleep(150);
+  }
+  throw new Error(`the page did not come back to its pixels after ${what}`);
+}
+
+/// The quarterly deck opened in a fresh page, its faces settled; the pointer parked where it
+/// hovers nothing.
+async function opened(ctx, options) {
+  const web = await WebPage.open(ctx, options);
+  const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
+  await web.pickFolder(deck);
+  await web.waitMark("slideglance-faces-settled");
+  await web.page.mouse.move(VIEWPORT.width / 2, VIEWPORT.height - 120);
+  await sleep(500);
+  return web;
+}
+
+/// Playwright's name for a key of the command table.
+const KEYS = {
+  Num1: "1", Num2: "2", Num4: "4", Comma: ",", Slash: "/", Minus: "-", Plus: "=",
+  Enter: "Enter", Escape: "Escape", Space: " ", Backspace: "Backspace",
+  ArrowLeft: "ArrowLeft", ArrowRight: "ArrowRight", ArrowDown: "ArrowDown", ArrowUp: "ArrowUp",
+  Home: "Home", End: "End", PageUp: "PageUp", PageDown: "PageDown",
+};
+
+/// The first key chord of command `id` in Playwright notation (⌘ is Meta: the page runs on
+/// macOS, where egui reads ⌘ as the command key).
+function chord(ctx, id, index = 0) {
+  const row = ctx.commands.commands.find((c) => c.id === id);
+  const c = row.inputs.filter((i) => typeof i === "object")[index];
+  const key = KEYS[c.key] ?? c.key;
+  return [c.command && "Meta", c.alt && "Alt", c.shift && "Shift", key].filter(Boolean).join("+");
+}
+
+/// The vertical offset, in points, of the page's drawing of the viewer against the desktop
+/// window's: the page bar's height less the title bar's. Found from the toolbar row: the shift
+/// that best lines the two images' rows up.
+function rowOffset(web, desktop, scale) {
+  const profile = (img) => {
+    const rows = [];
+    for (let y = 0; y < img.height; y += scale) {
+      let s = 0;
+      for (let x = 0; x < Math.min(img.width, 900 * scale); x += 4 * scale) {
+        const i = (y * img.width + x) * 4;
+        s += img.data[i] + img.data[i + 1] + img.data[i + 2];
+      }
+      rows.push(s);
+    }
+    return rows;
+  };
+  const a = profile(web);
+  const b = profile(desktop);
+  let best = [Infinity, 0];
+  for (let dy = -60; dy <= 60; dy++) {
+    let e = 0;
+    let n = 0;
+    for (let y = 33; y < 120; y++) {
+      if (y + dy < 0 || y + dy >= a.length) continue;
+      e += Math.abs(a[y + dy] - b[y]);
+      n++;
+    }
+    if (n && e / n < best[0]) best = [e / n, dy];
+  }
+  return best[1];
+}
+
+export function webScenarios() {
+  return [
+    {
+      id: "web/fonts-arrive",
+      async run(ctx) {
+        await usingPage(await WebPage.open(ctx), async (web) => {
+          const before = web.fontRequests.length;
+          ctx.rec.notes.push(`${before} font files fetched before a presentation was picked`);
+          const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
+          const picked = Date.now();
+          await web.pickFolder(deck);
+          const drawn = await web.waitMark("slideglance-deck-drawn");
+          const drawnShot = await web.shot(join(ctx.evidence, "web-drawn.png"));
+          const settled = await web.waitMark("slideglance-faces-settled");
+          const settledShot = await web.shot(join(ctx.evidence, "web-settled.png"));
+          const after = web.fontRequests.length - before;
+          ctx.rec.notes.push(
+            `deck drawn at ${Math.round(drawn)} ms, faces settled at ${Math.round(settled)} ms (picked ${Date.now() - picked} ms before this line); ${after} font files fetched for the deck`,
+          );
+          if (!(settled >= drawn)) throw new Error("the faces settled before the deck was first drawn");
+          if (after === 0) throw new Error("the deck's faces were never fetched");
+          const same = createHash("sha256").update(drawnShot.image.data).digest("hex") === createHash("sha256").update(settledShot.image.data).digest("hex");
+          ctx.rec.notes.push(same ? "the first drawing already had every face" : "the slides were drawn again when their faces arrived");
+          if (web.errors.length || web.failed.length) {
+            throw new Error(`the page reported: ${[...web.errors, ...web.failed].join(" | ")}`);
+          }
+        });
+      },
+    },
+    {
+      id: "web/fonts-refused",
+      async run(ctx) {
+        // The host cannot hand out one of the CJK faces the page asks for: the page keeps drawing
+        // with the faces it has and settles; the file is reported, nothing throws.
+        let refused = null;
+        const refuse = (path) => {
+          if (path.startsWith("/fonts/") && /NotoSansCJK/.test(path) && !refused) {
+            refused = path;
+          }
+          return path === refused;
+        };
+        await usingPage(await WebPage.open(ctx, { refuse }), async (web) => {
+          const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
+          await web.pickFolder(deck);
+          await web.waitMark("slideglance-faces-settled");
+          if (!refused) throw new Error("the page asked for no CJK face to refuse");
+          ctx.rec.notes.push(`refused ${refused}`);
+          await web.shot(join(ctx.evidence, "web-font-refused.png"));
+          const others = web.failed.filter((f) => f !== `503 ${refused}`);
+          if (web.errors.length || others.length) {
+            throw new Error(`the page reported: ${[...web.errors, ...others].join(" | ")}`);
+          }
+        });
+      },
+    },
+    {
+      id: "web/open-folder",
+      async run(ctx) {
+        await usingPage(await WebPage.open(ctx), async (web) => {
+          const first = ctx.copy(ctx.decks.quarterly, DECK_NAME);
+          await web.pickFolder(first);
+          await web.waitMark("slideglance-faces-settled");
+          const one = await digest(web);
+          // 「열기」 from the keyboard opens the chooser again; another folder replaces the deck.
+          const other = ctx.copy(ctx.decks.featureFolder, "feature-deck");
+          await web.pickFolder(other, () => web.press(chord(ctx, "open")));
+          await changedFrom(web, one, "the second folder", 120000);
+        });
+      },
+    },
+    {
+      id: "web/commands",
+      async run(ctx) {
+        await usingPage(await opened(ctx), async (web) => {
+          const base = await digest(web);
+          // A command and the one that undoes it, from the keyboard.
+          const pairs = [
+            ["sorter", "normal"],
+            ["reading", "end-show"],
+            ["zoom-in", "zoom-fit"],
+            ["zoom-out", "zoom-fit"],
+            ["next-slide", "previous-slide"],
+            ["last-slide", "first-slide"],
+            ["shortcuts", "end-show"],
+          ];
+          for (const [doIt, undo] of pairs) {
+            const keys = chord(ctx, doIt);
+            await web.press(keys);
+            await changedFrom(web, base, `${doIt} (${keys})`);
+            const back = undo === "end-show" ? "Escape" : chord(ctx, undo);
+            await web.press(back);
+            await backTo(web, base, `${undo} (${back}) after ${doIt}`);
+          }
+          // PageDown and PageUp, the other keys of the next and previous slide.
+          await web.press(chord(ctx, "next-slide", 1));
+          await changedFrom(web, base, "Page Down");
+          await web.press(chord(ctx, "previous-slide", 1));
+          await backTo(web, base, "Page Up");
+          // Find: the field, a search, the next and the previous hit.
+          await web.press(chord(ctx, "find"));
+          await web.page.keyboard.type("분기");
+          await web.press("Enter");
+          const found = await changedFrom(web, base, "a search for 「분기」");
+          await web.press(chord(ctx, "next-result"));
+          await changedFrom(web, found, "the next hit");
+          await web.press(chord(ctx, "previous-result"));
+          await backTo(web, found, "the previous hit");
+          // The PDF is handed to the browser as a download.
+          const download = web.page.waitForEvent("download", { timeout: 120000 });
+          await web.press(chord(ctx, "export-pdf"));
+          const file = await download;
+          const path = join(ctx.folder("download"), file.suggestedFilename());
+          await file.saveAs(path);
+          if (readFileSync(path).subarray(0, 5).toString() !== "%PDF-") throw new Error("the download is not a PDF");
+          ctx.rec.notes.push(`downloaded ${file.suggestedFilename()}`);
+          // Settings over the view.
+          const now = await digest(web);
+          await web.press(chord(ctx, "settings"));
+          await changedFrom(web, now, "settings (⌘,)");
+          const stored = await web.page.evaluate(() => Object.keys(localStorage));
+          ctx.rec.notes.push(`local storage keys: ${JSON.stringify(stored)}`);
+        });
+      },
+    },
+    {
+      id: "web/show",
+      async run(ctx) {
+        await usingPage(await opened(ctx), async (web) => {
+          const base = await digest(web);
+          for (const id of ["from-start", "from-current"]) {
+            await web.press(chord(ctx, id));
+            const shown = await changedFrom(web, base, id);
+            // The page takes the screen through the Fullscreen API only from V22 (eframe 0.37's
+            // web runner leaves the viewport's fullscreen command undone): recorded, not held.
+            const full = await web.page.evaluate(() => document.fullscreenElement !== null);
+            ctx.rec.notes.push(`${id}: the page is ${full ? "" : "not "}in fullscreen`);
+            await web.press(chord(ctx, "next"));
+            const next = await changedFrom(web, shown, "the next step of the show");
+            await web.press(chord(ctx, "previous"));
+            await changedFrom(web, next, "the previous step of the show");
+            await web.press(chord(ctx, "end-show"));
+            await backTo(web, base, `Esc after ${id}`);
+          }
+        });
+      },
+    },
+    {
+      id: "web/about",
+      async run(ctx) {
+        // 「SlideGlance Viewer 정보」 has no key: it is reached on the settings page's side
+        // menu, which is clicked where the desktop window publishes its 「정보」 row, moved by
+        // the page bar's height against the title bar's.
+        const layout = ctx.layout?.about;
+        if (!layout) throw new Error("the desktop lane did not record where 「정보」 is (desktop/about-licenses runs first)");
+        await usingPage(await opened(ctx), async (web) => {
+          await web.press(chord(ctx, "settings"));
+          await sleep(600);
+          const shot = await web.shot(join(ctx.evidence, "web-settings.png"));
+          const desktop = readPng(layout.capture);
+          const dy = rowOffset(shot.image, desktop, shot.scale);
+          ctx.rec.notes.push(`the page draws the viewer ${dy} points below the desktop window's drawing`);
+          ctx.layout.toolbarOffset = dy;
+          const before = await digest(web);
+          await web.click(layout.x, layout.y + dy);
+          await changedFrom(web, before, "the side menu's 「정보」");
+          const about = await web.shot(join(ctx.evidence, "web-about.png"));
+          await ctx.compare(ctx.rec, about, "뷰어 · 설정 · 정보", {
+            shift: [0, dy],
+            regions: [[0, 33, 1600, 900]],
+            tolerance: 0.06,
+            reason: `${TEXT_REASON}; the page bar replaces the title bar, and the side menu draws every later section`,
+          });
+        });
+      },
+    },
+    {
+      id: "web/narrow-stages",
+      async run(ctx) {
+        // The toolbar's stages at the window widths the kittests found each stage first at,
+        // read from their snapshots, compared with the stage frames. The browser window can be
+        // narrower than the desktop's smallest (800 points), so every stage is reached here.
+        const snapshots = join(ctx.viewerRoot, "crates", "slideglance-viewer", "tests", "snapshots");
+        const stages = [
+          ["뷰어 · 좁은 창 · 찾기 칸 줄임", "shell_find_narrow.png"],
+          ["뷰어 · 좁은 창 · 찾기 단추", "shell_find_button.png"],
+          ["뷰어 · 좁은 창 · 더 보기", "shell_more.png"],
+        ];
+        const dy = ctx.layout?.toolbarOffset;
+        if (dy === undefined) throw new Error("the page bar's offset is not known (web/about measures it)");
+        for (const [frame, snapshot] of stages) {
+          const width = readPng(join(snapshots, snapshot)).width;
+          await usingPage(await opened(ctx, { viewport: { width, height: 700 } }), async (web) => {
+            const shot = await web.shot(join(ctx.evidence, `web-stage-${width}.png`));
+            // The stage frames draw the title bar and the toolbar (and the open popup); the
+            // page draws its bar, then the toolbar: the toolbar rows are compared.
+            await ctx.compare(ctx.rec, shot, frame, {
+              size: [width, 223],
+              regions: [[0, 33, width, 40]],
+              shift: [0, dy],
+              reason: `${TEXT_REASON}; the toolbar row only, the page bar standing where the title bar is`,
+            });
+          });
+        }
+      },
+    },
+  ];
+}
