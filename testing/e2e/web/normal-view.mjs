@@ -8,7 +8,7 @@
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { chromium, devices } from "playwright-core";
+import { devices, webkit } from "playwright-core";
 import { readPng } from "../lib/png.mjs";
 import { serve } from "../lib/serve.mjs";
 import { DECK_NAME } from "../desktop/helpers.mjs";
@@ -37,6 +37,15 @@ async function markWhileMoving(page, name, ms) {
     await sleep(250);
   }
   throw new Error(`the page never marked ${name}`);
+}
+
+/// Picks `folder` through the page bar's 「프레젠테이션 열기…」 menu and its 「폴더 열기…」.
+function pickThroughMenu(web, folder) {
+  return web.pickFolder(folder, async () => {
+    await web.click(50, 14);
+    await sleep(150);
+    await web.click(78, 52);
+  });
 }
 
 /// How far two colours are apart: the largest of their channels' differences.
@@ -128,6 +137,21 @@ async function listEdge(page, file) {
   return x / scale;
 }
 
+/// The share of the slide list's pixels in a capture of `page` saved to `file` that are one of
+/// the pending hatch's two greys (`#F2F2F2`, `#E9E9E9`, viewer.md 「상태와 문구」 빌드하는 중).
+async function hatchShare(page, file) {
+  await page.screenshot({ path: file, clip: { x: 30, y: 120, width: LIST_WIDTH - 40, height: VIEWPORT.height - 200 } });
+  const image = readPng(file);
+  let hits = 0;
+  const n = image.width * image.height;
+  for (let i = 0; i < n; i++) {
+    const [r, g, b] = [image.data[i * 4], image.data[i * 4 + 1], image.data[i * 4 + 2]];
+    const grey = r === g && g === b;
+    if (grey && (r === 0xf2 || r === 0xe9)) hits++;
+  }
+  return hits / n;
+}
+
 /// A digest of the page's pixels inside `clip` (CSS pixels), or all of them.
 async function digest(page, clip) {
   const shot = await page.screenshot(clip ? { clip } : {});
@@ -160,22 +184,14 @@ async function settled(page, clip, ms = 120000) {
   throw new Error("the page never held still");
 }
 
-/// The iPad Pro 11 descriptor (its screen, touch and user agent) in the
-/// installed Chrome. Playwright's WebKit leaves a picked folder's hidden files out of its file
-/// list, so a presentation folder's `.slideglance/` never reaches the page there and the deck
-/// does not build; the touch events the page reads are the same in both engines.
-///
-/// The page runs at one device pixel per CSS pixel, as the lane's other web scenarios do:
-/// under DevTools' pixel-ratio emulation eframe's canvas keeps its CSS size and lays out half
-/// its points (testing/e2e README, 「Web」), so positions would not land where a finger does.
-const IPAD = (({ defaultBrowserType, ...rest }) => ({ ...rest, deviceScaleFactor: 1 }))(devices["iPad Pro 11"]);
-
-/// The page opened on the iPad descriptor, the deck `folder` picked, its faces settled.
-async function openOnIpad(ctx, folder) {
+/// The page opened in Playwright's WebKit on the iPad Pro 11 descriptor (touch, devicePixelRatio
+/// 2), the PPTX file `pptx` picked as an iPad picks one (a tap on the page bar's 「열기」 opens the
+/// file picker; iPadOS picks no folders), its first slide drawn.
+async function openOnIpad(ctx, pptx) {
   const server = await serve(ctx.dist, ctx.fonts);
   const origin = `http://127.0.0.1:${server.address().port}`;
-  const browser = await chromium.launch({ executablePath: ctx.chrome ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" });
-  const context = await browser.newContext({ ...IPAD, locale: "ko-KR" });
+  const browser = await webkit.launch();
+  const context = await browser.newContext({ ...devices["iPad Pro 11"], locale: "ko-KR" });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
@@ -186,9 +202,15 @@ async function openOnIpad(ctx, folder) {
   try {
     await page.goto(`${origin}/index.html`);
     await page.locator("canvas").waitFor();
-    const web = new WebPage(server, context, page, origin);
-    await web.pickFolder(folder, async () => page.mouse.click(50, 14));
-    await markWhileMoving(page, "slideglance-faces-settled", 300000);
+    let chooser;
+    for (let attempt = 0; attempt < 60 && !chooser; attempt++) {
+      const opened = page.waitForEvent("filechooser", { timeout: 1000 }).catch(() => undefined);
+      await page.touchscreen.tap(60, 20);
+      chooser = await opened;
+    }
+    if (!chooser) throw new Error("a tap on 「열기」 opened no picker");
+    await chooser.setFiles(pptx);
+    await markWhileMoving(page, "slideglance-deck-drawn", 300000);
     return { page, errors, close };
   } catch (e) {
     await close();
@@ -196,23 +218,19 @@ async function openOnIpad(ctx, folder) {
   }
 }
 
-/// A finger touching the page at `from` (CSS pixels), moved to `to` in `steps` frames and
-/// lifted, sent as the browser's own touch input (DevTools `Input.dispatchTouchEvent`), so the
-/// page receives the touchstart, touchmove and touchend a finger on the screen makes.
+/// One finger touching the canvas at `from` (CSS pixels), moved to `to` in `steps` and
+/// lifted, as the page's touch events.
 async function fingerDrag(page, from, to, steps = 12) {
-  const cdp = await page.context().newCDPSession(page);
-  try {
-    const at = (p) => [{ x: p.x, y: p.y, id: 1 }];
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(from) });
-    for (let i = 1; i <= steps; i++) {
-      const p = { x: from.x + ((to.x - from.x) * i) / steps, y: from.y + ((to.y - from.y) * i) / steps };
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(p) });
-      await sleep(16);
-    }
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  } finally {
-    await cdp.detach();
+  const canvas = page.locator("canvas");
+  const touch = (p) => ({ identifier: 7, clientX: p.x, clientY: p.y, pageX: p.x, pageY: p.y });
+  await canvas.dispatchEvent("touchstart", { touches: [touch(from)], changedTouches: [touch(from)] });
+  for (let i = 1; i <= steps; i++) {
+    const p = { x: from.x + ((to.x - from.x) * i) / steps, y: from.y + ((to.y - from.y) * i) / steps };
+    await page.waitForTimeout(16);
+    await canvas.dispatchEvent("touchmove", { touches: [touch(p)], changedTouches: [touch(p)] });
   }
+  await page.waitForTimeout(16);
+  await canvas.dispatchEvent("touchend", { touches: [], changedTouches: [touch(to)] });
 }
 
 export function normalViewScenarios() {
@@ -223,7 +241,7 @@ export function normalViewScenarios() {
         await usingPage(await WebPage.open(ctx), async (web) => {
           const page = web.page;
           const deck = ctx.copy(ctx.decks.featureFolder, "feature-deck");
-          await web.pickFolder(deck);
+          await pickThroughMenu(web, deck);
           await markWhileMoving(page, "slideglance-deck-drawn", 300000);
           await settled(page);
           // Every frame's start, from the page's own animation frames.
@@ -239,9 +257,12 @@ export function normalViewScenarios() {
           const from = await page.evaluate(() => performance.now());
           // A wheel step every 16 ms, more steps than the list is long: 203 previews of about
           // 150 points.
+          let hatched = null;
           for (let i = 0; i < (203 * 150) / 40 + 60; i++) {
             await page.mouse.wheel(0, 40);
             await sleep(16);
+            // Mid-scroll the previews not drawn yet stand hatched (「뷰어 · 슬라이드를 그리는 중」).
+            if (i === 200) hatched = await hatchShare(page, join(ctx.evidence, "web-normal-list-hatched.png"));
           }
           const to = await page.evaluate(() => performance.now());
           const stamps = await page.evaluate(([a, b]) => window.sgFrames.filter((t) => t >= a && t <= b), [from, to]);
@@ -253,6 +274,8 @@ export function normalViewScenarios() {
             `${gaps.length} frames in ${Math.round(to - from)} ms: median ${p50.toFixed(1)} ms, 95th ${p95.toFixed(1)} ms, max ${max.toFixed(1)} ms (bounds ${P95_BOUND_MS} and ${MAX_BOUND_MS} ms)`,
           );
           await web.shot(join(ctx.evidence, "web-normal-list-end.png"));
+          ctx.rec.notes.push(`mid-scroll, ${(hatched * 100).toFixed(1)}% of the list's pixels are the pending hatch's two greys`);
+          if (!(hatched > 0.05)) throw new Error("the previews not drawn yet were not hatched mid-scroll");
           if (p95 > P95_BOUND_MS) throw new Error(`95th percentile frame ${p95.toFixed(1)} ms`);
           if (max > MAX_BOUND_MS) throw new Error(`slowest frame ${max.toFixed(1)} ms`);
           // Once the list stands still the previews it shows are drawn.
@@ -266,7 +289,7 @@ export function normalViewScenarios() {
       async run(ctx) {
         await usingPage(await WebPage.open(ctx), async (web) => {
           const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
-          await web.pickFolder(deck);
+          await pickThroughMenu(web, deck);
           await markWhileMoving(web.page, "slideglance-faces-settled", 120000);
           await web.page.mouse.move(VIEWPORT.width / 2, VIEWPORT.height - 120);
           await settled(web.page);
@@ -292,11 +315,11 @@ export function normalViewScenarios() {
       id: "web/normal-touch-swipe",
       async run(ctx) {
         // The feature deck: its list is longer than the screen, so a drag can scroll it.
-        const deck = ctx.copy(ctx.decks.featureFolder, "feature-deck");
+        const deck = ctx.decks.featurePptx;
         const { page, errors, close } = await openOnIpad(ctx, deck);
         try {
           const size = page.viewportSize();
-          ctx.rec.notes.push(`Chrome on the iPad Pro 11 descriptor: ${size.width} x ${size.height} CSS px, touch, devicePixelRatio ${IPAD.deviceScaleFactor}`);
+          ctx.rec.notes.push(`WebKit on the iPad Pro 11 descriptor: ${size.width} x ${size.height} CSS px, touch, devicePixelRatio ${devices["iPad Pro 11"].deviceScaleFactor}`);
           // The page lays the window out in points of its own; the slide area is the right part
           // of the page past the list, whose right edge is found as the slide list's colour
           // stopping along the middle row.
