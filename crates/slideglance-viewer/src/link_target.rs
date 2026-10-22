@@ -1,0 +1,348 @@
+//! Where a file link of a deck points, checked before the viewer offers to open it. A deck is
+//! untrusted input, so the target passes three steps, in order, and any failing step refuses it:
+//!
+//! 1. The text is read as a local path: a `file:` URL with no host or `localhost`, a drive path,
+//!    an absolute or a relative path. A network or device path (`\\server`, `//server`,
+//!    `\\?\`, `\\.\`, a `file:` URL naming another host) and any other scheme are refused
+//!    before the file system is asked anything ([`Refusal::Remote`], [`Refusal::Kind`]).
+//! 2. The path is normalized as Windows reads it: every component loses its trailing dots and
+//!    spaces (`tool.exe.` and `tool.exe ` name `tool.exe`), and a `:` after the drive prefix (an
+//!    alternate data stream, `notes.txt:run.exe`) is refused.
+//! 3. The path is resolved by the file system, symbolic links followed, and the final target
+//!    must be a file whose extension is in [`OPENED`] and that is not marked executable. A
+//!    missing target is refused ([`Refusal::Missing`]).
+//!
+//! The list of kinds opened is an allowlist of documents without macros, pictures, sound and
+//! video. Everything else is refused, macro-enabled Office formats (`docm`, `xlsm`, `pptm`) and
+//! the legacy binary Office formats, which can hold macros, included. A link may point anywhere on
+//! the computer, as PowerPoint's may; the confirmation shows the whole resolved path.
+
+use std::path::{Component, Path, PathBuf};
+
+use crate::links::percent_decoded;
+use crate::recent::RecentKind;
+
+/// The file kinds a link opens, by lowercase extension: documents without macros, pictures,
+/// sound and video.
+pub(crate) const OPENED: [&str; 34] = [
+    // Documents.
+    "pdf", "txt", "rtf", "csv", "md", "docx", "dotx", "xlsx", "xltx", "pptx", "ppsx", "potx", "odt",
+    "ods", "odp", // Pictures.
+    "png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff", "heic", "webp", // Sound and video.
+    "mp3", "m4a", "wav", "aac", "aiff", "mp4", "m4v", "mov", "avi", "wmv",
+];
+
+/// Why a file link is not opened.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Refusal {
+    /// A file on another computer, a network share or a device.
+    Remote,
+    /// A kind of file links do not open, a path that names a stream or another scheme: `name`
+    /// is what the dialog calls it.
+    Kind { name: String },
+    /// Nothing at `looked`, where the path resolves before symbolic links are followed.
+    Missing { looked: PathBuf },
+}
+
+/// The file `link` points to, resolved and checked, for the presentation opened at `opened`; or
+/// why it is not opened.
+pub(crate) fn checked(link: &str, opened: Option<(&Path, RecentKind)>) -> Result<PathBuf, Refusal> {
+    let local = local_path(link)?;
+    let path = normalized(&local)?;
+    let path = if path.is_absolute() || has_drive(&local) {
+        path
+    } else {
+        match base(opened) {
+            Some(base) => base.join(path),
+            None => path,
+        }
+    };
+    let target = std::fs::canonicalize(&path).map_err(|_| Refusal::Missing {
+        looked: path.clone(),
+    })?;
+    let kind = || Refusal::Kind {
+        name: name_of(&target),
+    };
+    let meta = std::fs::metadata(&target).map_err(|_| Refusal::Missing {
+        looked: path.clone(),
+    })?;
+    if !meta.is_file() || executable(&meta) {
+        return Err(kind());
+    }
+    let extension = target
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase());
+    match extension {
+        Some(e) if OPENED.contains(&e.as_str()) => Ok(target),
+        _ => Err(kind()),
+    }
+}
+
+/// The name a refusal shows for `path`: its last component.
+fn name_of(path: &Path) -> String {
+    path.file_name().map_or_else(
+        || path.display().to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    )
+}
+
+/// The folder a relative link is read from: the PPTX file's folder, or the presentation folder.
+fn base(opened: Option<(&Path, RecentKind)>) -> Option<PathBuf> {
+    match opened {
+        Some((deck, RecentKind::Pptx)) => deck.parent().map(Path::to_path_buf),
+        Some((folder, RecentKind::Folder)) => Some(folder.to_path_buf()),
+        None => None,
+    }
+}
+
+/// The local path `link` names, `%XX` escapes decoded, or why it names none: a `file:` URL with
+/// another host, a network or device path and any other scheme are refused.
+fn local_path(link: &str) -> Result<String, Refusal> {
+    let text = link.trim();
+    let lower = text.to_ascii_lowercase();
+    let path = if lower.starts_with("file:") {
+        let rest = &text["file:".len()..];
+        if let Some(after) = rest.strip_prefix("///") {
+            format!("/{after}")
+        } else if rest.to_ascii_lowercase().starts_with("//localhost/") {
+            rest["//localhost".len()..].to_owned()
+        } else if rest.starts_with("//") || rest.starts_with("\\\\") {
+            return Err(Refusal::Remote);
+        } else {
+            rest.to_owned()
+        }
+    } else {
+        text.to_owned()
+    };
+    let mut path = percent_decoded(&path);
+    // `file:///C:/docs/a.pdf` names the drive path `C:/docs/a.pdf`.
+    if path.starts_with('/') && has_drive(&path[1..]) {
+        path.remove(0);
+    }
+    if path.starts_with("//")
+        || path.starts_with("\\\\")
+        || path.starts_with("/\\")
+        || path.starts_with("\\/")
+    {
+        return Err(Refusal::Remote);
+    }
+    if path.contains('\0') {
+        return Err(Refusal::Kind {
+            name: name_in(&path),
+        });
+    }
+    // A `:` is a drive's only when it is the second character after a letter; any other is a
+    // scheme (`smb:`, `afp:`) or an alternate data stream (`notes.txt:run.exe`).
+    let after_drive = if has_drive(&path) {
+        &path[2..]
+    } else {
+        &path[..]
+    };
+    if after_drive.contains(':') {
+        return Err(if scheme_like(&path) {
+            Refusal::Remote
+        } else {
+            Refusal::Kind {
+                name: name_in(&path),
+            }
+        });
+    }
+    Ok(path)
+}
+
+/// Whether `path` starts with a scheme (`smb://`, `afp:`): letters before the first `:`, with no
+/// separator before it, and more than one of them.
+fn scheme_like(path: &str) -> bool {
+    path.split_once(':').is_some_and(|(head, _)| {
+        head.len() > 1
+            && head
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "+-".contains(c))
+    })
+}
+
+/// Whether `path` starts with a drive (`C:`).
+fn has_drive(path: &str) -> bool {
+    let b = path.as_bytes();
+    b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':'
+}
+
+/// The last component of the text `path`, as a refusal names it.
+fn name_in(path: &str) -> String {
+    path.rsplit(['/', '\\'])
+        .find(|s| !s.is_empty())
+        .unwrap_or(path)
+        .to_owned()
+}
+
+/// `path` with each component's trailing dots and spaces dropped, as Windows reads a name; a
+/// component of dots and spaces only (other than `.` and `..`) is refused.
+fn normalized(path: &str) -> Result<PathBuf, Refusal> {
+    let (drive, rest) = if has_drive(path) {
+        (&path[..2], &path[2..])
+    } else {
+        ("", path)
+    };
+    let mut out = PathBuf::from(drive);
+    if rest.starts_with(['/', '\\']) {
+        out.push(Component::RootDir.as_os_str());
+    }
+    for part in rest.split(['/', '\\']).filter(|p| !p.is_empty()) {
+        if part == "." || part == ".." {
+            out.push(part);
+            continue;
+        }
+        let trimmed = part.trim_end_matches(['.', ' ']);
+        if trimmed.is_empty() {
+            return Err(Refusal::Kind {
+                name: part.to_owned(),
+            });
+        }
+        out.push(trimmed);
+    }
+    Ok(out)
+}
+
+#[cfg(unix)]
+fn executable(meta: &std::fs::Metadata) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    meta.permissions().mode() & 0o111 != 0
+}
+
+#[cfg(not(unix))]
+fn executable(_: &std::fs::Metadata) -> bool {
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::*;
+
+    /// A fresh folder of the test's own, removed when the test ends.
+    struct Folder(PathBuf);
+
+    impl Folder {
+        fn new(name: &str) -> Self {
+            let dir =
+                std::env::temp_dir().join(format!("sg-link-target-{}-{name}", std::process::id()));
+            let _ = fs::remove_dir_all(&dir);
+            fs::create_dir_all(&dir).expect("a folder");
+            Folder(fs::canonicalize(&dir).expect("resolved"))
+        }
+
+        fn file(&self, name: &str) -> PathBuf {
+            let path = self.0.join(name);
+            fs::write(&path, "x").expect("written");
+            path
+        }
+
+        fn opened(&self) -> Option<(&Path, RecentKind)> {
+            Some((self.0.as_path(), RecentKind::Folder))
+        }
+    }
+
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn refused_kind(r: Result<PathBuf, Refusal>) -> bool {
+        matches!(r, Err(Refusal::Kind { .. }))
+    }
+
+    #[test]
+    fn a_document_opens_at_its_resolved_path() {
+        let f = Folder::new("doc");
+        let notes = f.file("notes.txt");
+        assert_eq!(checked("notes.txt", f.opened()), Ok(notes.clone()));
+        let url = format!("file://{}", notes.display());
+        assert_eq!(checked(&url, None), Ok(notes.clone()));
+        let local = format!("file://localhost{}", notes.display());
+        assert_eq!(checked(&local, None), Ok(notes));
+    }
+
+    #[test]
+    fn a_trailing_dot_or_space_names_the_file_without_it() {
+        let f = Folder::new("trailing");
+        f.file("tool.exe");
+        assert!(refused_kind(checked("tool.exe.", f.opened())));
+        assert!(refused_kind(checked("tool.exe ", f.opened())));
+        assert!(refused_kind(checked("tool.exe. . ", f.opened())));
+        let notes = f.file("notes.txt");
+        assert_eq!(checked("notes.txt.", f.opened()), Ok(notes));
+        assert!(refused_kind(checked("...", f.opened())));
+    }
+
+    #[test]
+    fn an_alternate_data_stream_is_refused_before_the_file_system() {
+        let f = Folder::new("ads");
+        f.file("notes.txt");
+        assert!(refused_kind(checked("notes.txt:run.exe", f.opened())));
+        assert!(refused_kind(checked("C:\\docs\\notes.txt:run.exe", None)));
+        assert!(refused_kind(checked("notes.txt::$DATA", f.opened())));
+    }
+
+    #[test]
+    fn a_network_or_device_path_is_refused() {
+        for link in [
+            "\\\\server\\share\\report.pdf",
+            "//server/share/report.pdf",
+            "\\\\?\\C:\\report.pdf",
+            "\\\\.\\PhysicalDrive0",
+            "file://server/share/report.pdf",
+            "file:\\\\server\\share\\report.pdf",
+            "%5C%5Cserver%5Cshare%5Creport.pdf",
+            "smb://server/report.pdf",
+        ] {
+            assert_eq!(checked(link, None), Err(Refusal::Remote), "{link}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_an_executable_is_refused_where_it_ends() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let f = Folder::new("symlink");
+        let tool = f.file("tool.sh");
+        fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).expect("marked");
+        symlink(&tool, f.0.join("report.pdf")).expect("linked");
+        assert!(refused_kind(checked("report.pdf", f.opened())));
+        // An allowed extension marked executable is refused too.
+        let run = f.file("run.pdf");
+        fs::set_permissions(&run, fs::Permissions::from_mode(0o755)).expect("marked");
+        assert!(refused_kind(checked("run.pdf", f.opened())));
+        // A folder (an application bundle opens as the application).
+        fs::create_dir_all(f.0.join("Tool.app")).expect("a bundle");
+        assert!(refused_kind(checked("Tool.app", f.opened())));
+    }
+
+    #[test]
+    fn a_macro_enabled_or_legacy_office_file_is_refused() {
+        let f = Folder::new("macro");
+        for name in [
+            "plan.docm",
+            "plan.xlsm",
+            "plan.pptm",
+            "plan.doc",
+            "plan.ppsm",
+            "page.html",
+        ] {
+            f.file(name);
+            assert!(refused_kind(checked(name, f.opened())), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_missing_target_is_refused() {
+        let f = Folder::new("missing");
+        assert_eq!(
+            checked("gone.pdf", f.opened()),
+            Err(Refusal::Missing {
+                looked: f.0.join("gone.pdf")
+            })
+        );
+    }
+}

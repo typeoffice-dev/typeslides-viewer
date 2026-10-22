@@ -61,6 +61,8 @@ mod export_ui;
 mod hosts;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod jobs;
+#[cfg(not(target_arch = "wasm32"))]
+mod link_target;
 mod links;
 mod normal;
 #[cfg(not(target_arch = "wasm32"))]

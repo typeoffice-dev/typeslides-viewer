@@ -1,11 +1,12 @@
 //! Links in the slide show and the reading view (viewer.md 「하이퍼링크와 동작」): over a link
 //! the pointer is a pointing hand, and a press follows it. A slide jump, a custom show and the
 //! last slide viewed move the show through the playback's show plan and the show's route; a
-//! web address opens in the system's browser. A file or another presentation opens only after
-//! the person confirms it, in the system's app for it; a program, a macro and an object's
-//! action are never run, and a dialog says what the link asked for. The areas a press is tested
-//! against are the drawing's own (`slideglance_render::boxes::links`), read once per drawing of
-//! the slide shown.
+//! web address opens in the system's browser. A file or another presentation is checked first
+//! (`crate::link_target`: a local document, picture, sound or video only) and opens only after
+//! the person confirms its whole resolved path, in the system's app for it; a program, a macro
+//! and an object's action are never run, and a dialog says what the link asked for. The areas a
+//! press is tested against are the drawing's own (`slideglance_render::boxes::links`), read once
+//! per drawing of the slide shown.
 
 #[cfg(not(target_arch = "wasm32"))]
 use std::io;
@@ -30,6 +31,8 @@ use slideglance_render::boxes::links::{LinkArea, link_areas};
 use crate::hosts::ViewerDialog;
 use crate::keys;
 #[cfg(not(target_arch = "wasm32"))]
+use crate::link_target::{Refusal, checked};
+#[cfg(not(target_arch = "wasm32"))]
 use crate::recent::RecentKind;
 use crate::{View, Viewer};
 
@@ -47,21 +50,44 @@ pub trait LinkHost: Send + Sync {
     fn open(&self, file: &Path) -> io::Result<()>;
 }
 
+/// What a pressed link asks the viewer for, beyond moving the show or opening a web page.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum LinkRequest {
+    /// A file, the path as the deck states it.
+    File { file: String },
+    /// Another presentation, at slide `slide` when the link names one.
+    Presentation { file: String, slide: Option<u32> },
+    /// A program to run, which the viewer does not.
+    Program(String),
+    /// A macro to run, which the viewer does not.
+    Macro(String),
+    /// An embedded object's action, which the viewer does not run.
+    Verb,
+}
+
 /// The dialog a pressed link shows.
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum LinkDialog {
-    /// The question before a file opens: the path as the deck states it.
-    File { file: String },
-    /// The question before another presentation opens, at slide `slide` when the link names one.
-    Presentation { file: String, slide: Option<u32> },
+    /// The question before a file or another presentation opens: the whole resolved path, and
+    /// the link as the deck states it, checked again when the person confirms.
+    Open {
+        link: String,
+        path: PathBuf,
+        presentation: bool,
+        slide: Option<u32>,
+    },
     /// A program the link asks to run, which the viewer does not.
     Program(String),
     /// A macro the link asks to run, which the viewer does not.
     Macro(String),
     /// An embedded object's action the link asks to run, which the viewer does not.
     Verb,
-    /// A file or presentation confirmed but not found where it was looked for.
-    #[cfg(not(target_arch = "wasm32"))]
+    /// A file of a kind links do not open.
+    Kind { name: String },
+    /// A file on another computer, a network share or a device.
+    Remote,
+    /// Nothing where the link points.
     Missing { file: String, looked: PathBuf },
 }
 
@@ -72,8 +98,8 @@ pub(crate) enum Follow {
     Jump(SlideJump),
     /// A web page or a mail address, opened in the system's browser.
     Web(String),
-    /// A dialog first.
-    Ask(LinkDialog),
+    /// A request the viewer answers with a dialog.
+    Ask(LinkRequest),
     /// Nothing: a link whose scheme runs code (`javascript:`) is never followed.
     Refused,
 }
@@ -91,17 +117,17 @@ pub(crate) fn follow(link: &Link) -> Follow {
             if WEB_SCHEMES.iter().any(|s| lower.starts_with(s)) {
                 Follow::Web(url.clone())
             } else {
-                Follow::Ask(LinkDialog::File { file: url.clone() })
+                Follow::Ask(LinkRequest::File { file: url.clone() })
             }
         }
-        Link::File(file) => Follow::Ask(LinkDialog::File { file: file.clone() }),
-        Link::Presentation { path, slide } => Follow::Ask(LinkDialog::Presentation {
+        Link::File(file) => Follow::Ask(LinkRequest::File { file: file.clone() }),
+        Link::Presentation { path, slide } => Follow::Ask(LinkRequest::Presentation {
             file: path.clone(),
             slide: slide.map(|s| s.get()),
         }),
-        Link::Run(Run::Program(program)) => Follow::Ask(LinkDialog::Program(program.clone())),
-        Link::Run(Run::Macro(name)) => Follow::Ask(LinkDialog::Macro(name.clone())),
-        Link::Run(Run::OleVerb(_)) => Follow::Ask(LinkDialog::Verb),
+        Link::Run(Run::Program(program)) => Follow::Ask(LinkRequest::Program(program.clone())),
+        Link::Run(Run::Macro(name)) => Follow::Ask(LinkRequest::Macro(name.clone())),
+        Link::Run(Run::OleVerb(_)) => Follow::Ask(LinkRequest::Verb),
     }
 }
 
@@ -115,16 +141,8 @@ pub(crate) fn file_name(file: &str) -> String {
         .to_owned()
 }
 
-/// The name of the folder `path` is in, as a dialog names it.
-#[cfg(not(target_arch = "wasm32"))]
-fn folder_name(path: &Path) -> String {
-    path.parent()
-        .and_then(Path::file_name)
-        .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
-}
-
 /// `text` with its `%XX` escapes decoded as UTF-8; an escape that is not one is kept as it is.
-fn percent_decoded(text: &str) -> String {
+pub(crate) fn percent_decoded(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
@@ -144,62 +162,31 @@ fn percent_decoded(text: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// Where the file `file` names is, read from the presentation at `opened`: a `file:` URL and
-/// an absolute path as they are, a relative path from the folder the PPTX file is in or from
-/// the presentation folder.
+/// The dialog `request` shows once its target is checked: a file or presentation becomes the
+/// question with its resolved path, or the reason it is not opened.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn resolved(file: &str, opened: Option<(&Path, RecentKind)>) -> PathBuf {
-    let path = PathBuf::from(percent_decoded(
-        file.strip_prefix("file://").unwrap_or(file),
-    ));
-    if path.is_absolute() {
-        return path;
-    }
-    let base = match opened {
-        Some((deck, RecentKind::Pptx)) => deck.parent().map(Path::to_path_buf),
-        Some((folder, RecentKind::Folder)) => Some(folder.to_path_buf()),
-        None => None,
+fn dialog_for(request: LinkRequest, opened: Option<(&Path, RecentKind)>) -> LinkDialog {
+    let (link, presentation, slide) = match request {
+        LinkRequest::File { file } => (file, false, None),
+        LinkRequest::Presentation { file, slide } => (file, true, slide),
+        LinkRequest::Program(program) => return LinkDialog::Program(program),
+        LinkRequest::Macro(name) => return LinkDialog::Macro(name),
+        LinkRequest::Verb => return LinkDialog::Verb,
     };
-    match base {
-        Some(base) => base.join(path),
-        None => path,
+    match checked(&link, opened) {
+        Ok(path) => LinkDialog::Open {
+            link,
+            path,
+            presentation,
+            slide,
+        },
+        Err(Refusal::Remote) => LinkDialog::Remote,
+        Err(Refusal::Kind { name }) => LinkDialog::Kind { name },
+        Err(Refusal::Missing { looked }) => LinkDialog::Missing {
+            file: file_name(&link),
+            looked,
+        },
     }
-}
-
-/// The extensions of the files the systems run, or install, when they are opened: Windows'
-/// programs, scripts and shortcuts, and macOS's applications, scripts, packages and workflows.
-#[cfg(not(target_arch = "wasm32"))]
-const RUN_EXTENSIONS: [&str; 17] = [
-    "exe", "com", "bat", "cmd", "msi", "ps1", "vbs", "js", "wsf", "lnk", "scr", "app", "command",
-    "tool", "pkg", "workflow", "sh",
-];
-
-/// Whether opening `path` in the system's app for it would run something: a folder (an
-/// application bundle opens as the application), a file the system runs by its extension, or
-/// a file marked executable.
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn runs_when_opened(path: &Path) -> bool {
-    if path.is_dir() {
-        return true;
-    }
-    let extension = path
-        .extension()
-        .map(|e| e.to_string_lossy().to_ascii_lowercase());
-    if extension.is_some_and(|e| RUN_EXTENSIONS.contains(&e.as_str())) {
-        return true;
-    }
-    executable(path)
-}
-
-#[cfg(all(unix, not(target_arch = "wasm32")))]
-fn executable(path: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::metadata(path).is_ok_and(|m| m.permissions().mode() & 0o111 != 0)
-}
-
-#[cfg(all(not(unix), not(target_arch = "wasm32")))]
-fn executable(_: &Path) -> bool {
-    false
 }
 
 /// The links of the slide shown and the link pressed this frame.
@@ -272,7 +259,7 @@ impl Viewer {
         match follow(link) {
             Follow::Jump(jump) => self.jump(jump),
             Follow::Web(url) => ctx.open_url(OpenUrl::new_tab(url)),
-            Follow::Ask(dialog) => self.ask_link(dialog),
+            Follow::Ask(request) => self.ask_link(request),
             Follow::Refused => {}
         }
     }
@@ -299,13 +286,16 @@ impl Viewer {
         self.step_routed(slide_of(&to));
     }
 
-    /// Opens the dialog `dialog`; in a browser, which opens no file and runs nothing, the
-    /// status line says what the link asked for.
-    fn ask_link(&mut self, dialog: LinkDialog) {
+    /// Opens the dialog `request` calls for; in a browser, which opens no file and runs
+    /// nothing, the status line says what the link asked for.
+    fn ask_link(&mut self, request: LinkRequest) {
         #[cfg(not(target_arch = "wasm32"))]
-        self.hosts.dialogs.open(ViewerDialog::Link(dialog));
+        {
+            let dialog = dialog_for(request, self.opened());
+            self.hosts.dialogs.open(ViewerDialog::Link(dialog));
+        }
         #[cfg(target_arch = "wasm32")]
-        self.notify(web_notice(&dialog));
+        self.notify(web_notice(&request));
     }
 
     /// Draws the link dialog while one is open, and acts on what the person did: 「열기」
@@ -327,32 +317,44 @@ impl Viewer {
         }
     }
 
-    /// Opens the file or presentation `dialog` asked about, or says it is not there.
+    /// Opens the file the question `dialog` asked about. The link is checked again, and opened
+    /// only when it still resolves to the path the person confirmed; otherwise the dialog of
+    /// what it resolves to now is shown.
     #[cfg(not(target_arch = "wasm32"))]
     fn open_linked(&mut self, dialog: &LinkDialog) {
-        let (LinkDialog::File { file } | LinkDialog::Presentation { file, .. }) = dialog else {
+        let LinkDialog::Open {
+            link,
+            path,
+            presentation,
+            slide,
+        } = dialog
+        else {
             return;
         };
-        let path = resolved(file, self.opened());
-        // A file the system would run when opened is a program: the viewer runs none.
-        if runs_when_opened(&path) {
-            self.hosts
-                .dialogs
-                .open(ViewerDialog::Link(LinkDialog::Program(file.clone())));
+        let request = if *presentation {
+            LinkRequest::Presentation {
+                file: link.clone(),
+                slide: *slide,
+            }
+        } else {
+            LinkRequest::File { file: link.clone() }
+        };
+        let now = dialog_for(request, self.opened());
+        if !matches!(&now, LinkDialog::Open { path: p, .. } if p == path) {
+            self.hosts.dialogs.open(ViewerDialog::Link(now));
             return;
         }
-        let opened = path.exists()
-            && self
-                .links
-                .host
-                .as_ref()
-                .is_some_and(|host| host.open(&path).is_ok());
+        let opened = self
+            .links
+            .host
+            .as_ref()
+            .is_some_and(|host| host.open(path).is_ok());
         if !opened {
             self.hosts
                 .dialogs
                 .open(ViewerDialog::Link(LinkDialog::Missing {
-                    file: file_name(file),
-                    looked: path,
+                    file: file_name(link),
+                    looked: path.clone(),
                 }));
         }
     }
@@ -363,15 +365,12 @@ impl Viewer {
 pub(crate) fn link_spec(l10n: &Localizer, dialog: &LinkDialog) -> DialogSpec {
     let ok = || vec![DialogButton::primary(l10n.text(keys::VIEWER_LINK_OK))];
     let (title, buttons) = match dialog {
-        LinkDialog::File { .. } => (
-            keys::VIEWER_LINK_FILE_TITLE,
-            vec![
-                DialogButton::secondary(l10n.text(keys::VIEWER_LINK_CANCEL)),
-                DialogButton::primary(l10n.text(keys::VIEWER_LINK_OPEN)),
-            ],
-        ),
-        LinkDialog::Presentation { .. } => (
-            keys::VIEWER_LINK_PRESENTATION_TITLE,
+        LinkDialog::Open { presentation, .. } => (
+            if *presentation {
+                keys::VIEWER_LINK_PRESENTATION_TITLE
+            } else {
+                keys::VIEWER_LINK_FILE_TITLE
+            },
             vec![
                 DialogButton::secondary(l10n.text(keys::VIEWER_LINK_CANCEL)),
                 DialogButton::primary(l10n.text(keys::VIEWER_LINK_OPEN)),
@@ -380,6 +379,8 @@ pub(crate) fn link_spec(l10n: &Localizer, dialog: &LinkDialog) -> DialogSpec {
         LinkDialog::Program(_) => (keys::VIEWER_LINK_PROGRAM_TITLE, ok()),
         LinkDialog::Macro(_) => (keys::VIEWER_LINK_MACRO_TITLE, ok()),
         LinkDialog::Verb => (keys::VIEWER_LINK_VERB_TITLE, ok()),
+        LinkDialog::Kind { .. } => (keys::VIEWER_LINK_KIND_TITLE, ok()),
+        LinkDialog::Remote => (keys::VIEWER_LINK_REMOTE_TITLE, ok()),
         LinkDialog::Missing { .. } => (keys::VIEWER_LINK_MISSING_TITLE, ok()),
     };
     DialogSpec {
@@ -389,117 +390,112 @@ pub(crate) fn link_spec(l10n: &Localizer, dialog: &LinkDialog) -> DialogSpec {
     }
 }
 
+/// One paragraph of a link dialog.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Line {
+    /// The app's own text, the secondary hint when `true`.
+    Text(ScreenText, bool),
+    /// A path the deck's link resolves to, shown as written: it is the deck's, not the app's.
+    Path(String),
+}
+
 /// Draws what the link dialog `dialog` says.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn link_body_ui(ui: &mut Ui, l10n: &Localizer, dialog: &LinkDialog) {
-    for (text, hint) in link_body(l10n, dialog) {
-        let label = Label::new(text).wrap();
-        ui.add(if hint {
-            label.tone(Tone::Secondary)
-        } else {
-            label
-        });
+    for line in link_body(l10n, dialog) {
+        match line {
+            Line::Text(text, hint) => {
+                let label = Label::new(text).wrap();
+                ui.add(if hint {
+                    label.tone(Tone::Secondary)
+                } else {
+                    label
+                });
+            }
+            Line::Path(path) => {
+                ui.add(Label::written(path).wrap());
+            }
+        }
     }
 }
 
-/// What the link dialog `dialog` says: each paragraph and whether it is the secondary hint.
+/// What the link dialog `dialog` says, paragraph by paragraph.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn link_body(l10n: &Localizer, dialog: &LinkDialog) -> Vec<(ScreenText, bool)> {
-    let text = |message: Message| l10n.message(&message);
-    let hint = |key| (l10n.text(key), true);
+pub(crate) fn link_body(l10n: &Localizer, dialog: &LinkDialog) -> Vec<Line> {
+    let text = |message: Message| Line::Text(l10n.message(&message), false);
+    let key = |key| Line::Text(l10n.text(key), false);
+    let hint = |key| Line::Text(l10n.text(key), true);
+    let named = |key, name: &str| text(Message::new(key, Args::new().text("name", name)));
     match dialog {
-        LinkDialog::File { file } => vec![
-            (text(file_message(file)), false),
-            hint(keys::VIEWER_LINK_OPEN_HINT),
-        ],
-        LinkDialog::Presentation { file, slide } => vec![
-            (text(presentation_message(file, *slide)), false),
-            hint(keys::VIEWER_LINK_OPEN_HINT),
-        ],
-        LinkDialog::Program(program) => vec![
-            (
-                text(Message::new(
-                    keys::VIEWER_LINK_PROGRAM,
-                    Args::new().text("name", file_name(program)),
+        LinkDialog::Open {
+            path,
+            presentation,
+            slide,
+            ..
+        } => {
+            let said = match (presentation, slide) {
+                (false, _) => key(keys::VIEWER_LINK_FILE),
+                (true, None) => key(keys::VIEWER_LINK_PRESENTATION),
+                (true, Some(slide)) => text(Message::new(
+                    keys::VIEWER_LINK_PRESENTATION_SLIDE,
+                    Args::new().number("number", f64::from(*slide)),
                 )),
-                false,
-            ),
+            };
+            vec![
+                said,
+                Line::Path(path.display().to_string()),
+                hint(keys::VIEWER_LINK_OPEN_HINT),
+            ]
+        }
+        LinkDialog::Program(program) => vec![
+            named(keys::VIEWER_LINK_PROGRAM, &file_name(program)),
             hint(keys::VIEWER_LINK_PROGRAM_HINT),
         ],
         LinkDialog::Macro(name) => vec![
-            (
-                text(Message::new(
-                    keys::VIEWER_LINK_MACRO,
-                    Args::new().text("name", name.as_str()),
-                )),
-                false,
-            ),
+            named(keys::VIEWER_LINK_MACRO, name),
             hint(keys::VIEWER_LINK_MACRO_HINT),
         ],
         LinkDialog::Verb => vec![
-            (l10n.text(keys::VIEWER_LINK_VERB), false),
+            key(keys::VIEWER_LINK_VERB),
             hint(keys::VIEWER_LINK_VERB_HINT),
         ],
-        LinkDialog::Missing { file, looked } => vec![
-            (
-                text(Message::new(
-                    keys::VIEWER_LINK_MISSING,
-                    Args::new().text("file", file.as_str()),
-                )),
-                false,
-            ),
-            (
-                text(Message::new(
-                    keys::VIEWER_LINK_MISSING_WHERE,
-                    Args::new().text("folder", folder_name(looked)),
-                )),
-                true,
-            ),
+        LinkDialog::Kind { name } => vec![
+            named(keys::VIEWER_LINK_KIND, name),
+            hint(keys::VIEWER_LINK_KIND_HINT),
         ],
-    }
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn file_message(file: &str) -> Message {
-    Message::new(
-        keys::VIEWER_LINK_FILE,
-        Args::new().text("file", file_name(file)),
-    )
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn presentation_message(file: &str, slide: Option<u32>) -> Message {
-    match slide {
-        Some(slide) => Message::new(
-            keys::VIEWER_LINK_PRESENTATION_SLIDE,
-            Args::new()
-                .text("file", file_name(file))
-                .number("number", f64::from(slide)),
-        ),
-        None => Message::new(
-            keys::VIEWER_LINK_PRESENTATION,
-            Args::new().text("file", file_name(file)),
-        ),
+        LinkDialog::Remote => vec![
+            key(keys::VIEWER_LINK_REMOTE),
+            hint(keys::VIEWER_LINK_REMOTE_HINT),
+        ],
+        LinkDialog::Missing { file, looked } => vec![
+            text(Message::new(
+                keys::VIEWER_LINK_MISSING,
+                Args::new().text("file", file.as_str()),
+            )),
+            hint(keys::VIEWER_LINK_MISSING_WHERE),
+            Line::Path(looked.display().to_string()),
+        ],
     }
 }
 
 /// What the status line of a browser says for a link it cannot follow.
 #[cfg(target_arch = "wasm32")]
-fn web_notice(dialog: &LinkDialog) -> Message {
-    match dialog {
-        LinkDialog::File { file } | LinkDialog::Presentation { file, .. } => Message::new(
+fn web_notice(request: &LinkRequest) -> Message {
+    match request {
+        LinkRequest::File { file } | LinkRequest::Presentation { file, .. } => Message::new(
             keys::VIEWER_LINK_WEB_FILE,
             Args::new().text("file", file_name(file)),
         ),
-        LinkDialog::Program(program) => Message::new(
+        LinkRequest::Program(program) => Message::new(
             keys::VIEWER_LINK_PROGRAM,
             Args::new().text("name", file_name(program)),
         ),
-        LinkDialog::Macro(name) => Message::new(
+        LinkRequest::Macro(name) => Message::new(
             keys::VIEWER_LINK_MACRO,
             Args::new().text("name", name.as_str()),
         ),
-        LinkDialog::Verb => Message::new(keys::VIEWER_LINK_VERB, Args::new()),
+        LinkRequest::Verb => Message::new(keys::VIEWER_LINK_VERB, Args::new()),
     }
 }
 
@@ -521,10 +517,10 @@ mod tests {
             follow(&Link::Url("MAILTO:a@example.com".to_owned())),
             Follow::Web("MAILTO:a@example.com".to_owned())
         );
-        // A hyperlink to a document on the disk is a file: it asks first.
+        // A hyperlink to a document on the disk is a file: it is checked and asked about.
         assert_eq!(
             follow(&Link::Url("report.docx".to_owned())),
-            Follow::Ask(LinkDialog::File {
+            Follow::Ask(LinkRequest::File {
                 file: "report.docx".to_owned()
             })
         );
@@ -537,22 +533,22 @@ mod tests {
                 path: "other.pptx".to_owned(),
                 slide: NonZeroU32::new(2)
             }),
-            Follow::Ask(LinkDialog::Presentation {
+            Follow::Ask(LinkRequest::Presentation {
                 file: "other.pptx".to_owned(),
                 slide: Some(2)
             })
         );
         assert_eq!(
             follow(&Link::Run(Run::Program("/bin/sh".to_owned()))),
-            Follow::Ask(LinkDialog::Program("/bin/sh".to_owned()))
+            Follow::Ask(LinkRequest::Program("/bin/sh".to_owned()))
         );
         assert_eq!(
             follow(&Link::Run(Run::Macro("M".to_owned()))),
-            Follow::Ask(LinkDialog::Macro("M".to_owned()))
+            Follow::Ask(LinkRequest::Macro("M".to_owned()))
         );
         assert_eq!(
             follow(&Link::Run(Run::OleVerb(0))),
-            Follow::Ask(LinkDialog::Verb)
+            Follow::Ask(LinkRequest::Verb)
         );
     }
 
@@ -570,42 +566,37 @@ mod tests {
 
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
-    fn a_file_the_system_would_run_is_never_opened() {
+    fn a_file_link_asks_with_its_whole_path_or_says_why_not() {
         let dir = std::env::temp_dir().join(format!("sg-links-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("a folder");
-        let text = dir.join("notes.txt");
-        std::fs::write(&text, "x").expect("written");
-        assert!(!runs_when_opened(&text));
-        assert!(runs_when_opened(&dir.join("Setup.EXE")));
-        assert!(runs_when_opened(&dir));
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let script = dir.join("go");
-            std::fs::write(&script, "#!/bin/sh").expect("written");
-            std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755))
-                .expect("marked");
-            assert!(runs_when_opened(&script));
-        }
+        let dir = std::fs::canonicalize(&dir).expect("resolved");
+        std::fs::write(dir.join("notes.txt"), "x").expect("written");
+        std::fs::write(dir.join("plan.docm"), "x").expect("written");
+        let opened = Some((dir.as_path(), RecentKind::Folder));
+        let file = |f: &str| LinkRequest::File { file: f.to_owned() };
+        assert_eq!(
+            dialog_for(file("notes.txt"), opened),
+            LinkDialog::Open {
+                link: "notes.txt".to_owned(),
+                path: dir.join("notes.txt"),
+                presentation: false,
+                slide: None,
+            }
+        );
+        assert_eq!(
+            dialog_for(file("plan.docm"), opened),
+            LinkDialog::Kind {
+                name: "plan.docm".to_owned()
+            }
+        );
+        assert_eq!(
+            dialog_for(file("//server/a.pdf"), opened),
+            LinkDialog::Remote
+        );
+        assert!(matches!(
+            dialog_for(file("gone.pdf"), opened),
+            LinkDialog::Missing { .. }
+        ));
         std::fs::remove_dir_all(&dir).expect("removed");
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    #[test]
-    fn a_relative_path_is_read_from_the_presentations_folder() {
-        let deck = Path::new("/tmp/decks/q3.pptx");
-        assert_eq!(
-            resolved("data/q3.xlsx", Some((deck, RecentKind::Pptx))),
-            PathBuf::from("/tmp/decks/data/q3.xlsx")
-        );
-        let folder = Path::new("/tmp/decks/q3");
-        assert_eq!(
-            resolved("q3.xlsx", Some((folder, RecentKind::Folder))),
-            PathBuf::from("/tmp/decks/q3/q3.xlsx")
-        );
-        assert_eq!(
-            resolved("file:///tmp/a%20b.txt", None),
-            PathBuf::from("/tmp/a b.txt")
-        );
     }
 }
