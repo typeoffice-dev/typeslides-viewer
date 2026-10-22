@@ -11,6 +11,7 @@
 //!
 //! Bound: one refusal, the last, until its bar is closed or a presentation opens.
 
+use std::path::Path;
 use std::sync::Arc;
 
 use slideglance_doc::{ENTRY, Files};
@@ -19,7 +20,7 @@ use slideglance_l10n::{Args, Key, Message};
 use slideglance_pptx::{PackageOrigin, ReadLimits};
 use slideglance_session::Session;
 
-use crate::recent::RecentKind;
+use crate::recent::{RecentKind, pdf_file_name, presentation_name};
 use crate::{READ_LIMITS, Viewer, keys, reason};
 
 /// The button of an error bar that answers a refusal: the open dialog again.
@@ -257,7 +258,11 @@ impl Viewer {
             });
             return false;
         }
-        self.open_pptx(PackageOrigin::Memory(bytes.into()), &READ_LIMITS, fonts)
+        let opened = self.open_pptx(PackageOrigin::Memory(bytes.into()), &READ_LIMITS, fonts);
+        if opened {
+            self.named = Some(presentation_name(Path::new(name), RecentKind::Pptx));
+        }
+        opened
     }
 
     /// Opens the files of the folder named `name`, read into memory by their paths below it,
@@ -272,6 +277,19 @@ impl Viewer {
             return false;
         }
         self.open(Session::view_files(files, ENTRY, fonts));
+        self.named = Some(presentation_name(Path::new(name), RecentKind::Folder));
         true
+    }
+
+    /// The name a PDF exported from the presentation shown takes, as the desktop names it:
+    /// the name of the folder or PPTX file it was opened from ([`presentation_name`]) and
+    /// `.pdf`; `None` for a presentation handed over from no file or folder.
+    #[must_use]
+    pub fn pdf_name(&self) -> Option<String> {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(name) = self.presentation_name() {
+            return Some(pdf_file_name(&name));
+        }
+        self.named.as_deref().map(pdf_file_name)
     }
 }

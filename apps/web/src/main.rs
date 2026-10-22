@@ -14,7 +14,7 @@
 //! and when it arrives the deck is built and drawn again with it; once every face asked for has
 //! arrived the slides are the ones the whole set draws. A file that cannot be fetched stays
 //! absent and the status line names it. 「Export PDF」 hands the document to the browser as a
-//! download named `deck.pdf`.
+//! download named after the presentation, as the desktop names its file.
 //!
 //! The page marks two moments on the browser's performance timeline for a timing harness:
 //! `slideglance-deck-drawn` when a deck's first slide is first drawn, and
@@ -72,7 +72,8 @@ mod web {
     }
     use about::ABOUT;
 
-    /// The name the PDF export is downloaded under.
+    /// The name the PDF export is downloaded under when the presentation came from no file or
+    /// folder.
     const PDF_NAME: &str = "deck.pdf";
 
     /// A presentation chosen in a picker or dropped on the page, read into memory.
@@ -224,10 +225,15 @@ mod web {
 
         fn ui(&mut self, ui: &mut Ui, _frame: &mut Frame) {
             if let Some(exported) = self.viewer.take_pdf() {
+                // Named after the presentation, as the desktop's export names it.
+                let name = self
+                    .viewer
+                    .pdf_name()
+                    .unwrap_or_else(|| PDF_NAME.to_string());
                 let notice = match exported {
-                    Ok(out) => match download(PDF_NAME, &out.pdf, &mut self.download) {
+                    Ok(out) => match download(&name, &out.pdf, &mut self.download) {
                         Ok(()) => {
-                            Message::new(VIEWER_PDF_DOWNLOADED, Args::new().text("file", PDF_NAME))
+                            Message::new(VIEWER_PDF_DOWNLOADED, Args::new().text("file", name))
                         }
                         Err(e) => {
                             web_sys::console::error_1(&e);

@@ -208,3 +208,22 @@ fn a_presentation_being_read_is_told_until_it_opens() {
     assert!(!v.open_files("사진", Files::new(), Some(app())));
     assert_eq!(v.being_read(), None, "a refusal ends the reading");
 }
+
+/// A PDF exported from a presentation opened from memory is named after the file or folder it
+/// was read from, as the desktop names it: the PPTX file's name without its extension, or the
+/// folder's name, then `.pdf`.
+#[test]
+fn a_pdf_is_named_after_the_presentation_it_is_exported_from() {
+    let mut v = Viewer::default();
+    assert_eq!(v.pdf_name(), None);
+    assert!(v.open_bytes("2026 사업계획.pptx", pptx(), Some(app())));
+    assert_eq!(v.pdf_name().as_deref(), Some("2026 사업계획.pdf"));
+    assert!(v.open_files("분기 보고", deck(), Some(app())));
+    assert_eq!(v.pdf_name().as_deref(), Some("분기 보고.pdf"));
+    assert!(!v.open_bytes("notes.txt", Vec::new(), Some(app())));
+    assert_eq!(
+        v.pdf_name().as_deref(),
+        Some("분기 보고.pdf"),
+        "a refusal keeps the one shown"
+    );
+}

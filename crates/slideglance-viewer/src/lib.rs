@@ -289,6 +289,9 @@ pub struct Viewer {
     refusal: Option<refusal::OpenRefusal>,
     /// The presentation chosen and being read, until it opens or is refused.
     reading: Option<refusal::Reading>,
+    /// The name of the presentation shown when it was opened from memory, by the name of the
+    /// file or folder it was read from.
+    named: Option<String>,
     /// The slide that could not be drawn and why, until it is drawn or the deck is built again.
     slide_problem: Option<(usize, Message)>,
     /// What the app reports of something done: where an export went.
@@ -363,6 +366,7 @@ impl Default for Viewer {
             message: None,
             refusal: None,
             reading: None,
+            named: None,
             slide_problem: None,
             notice: None,
             l10n: Localizer::new(FALLBACK, &resources()),
@@ -413,6 +417,7 @@ impl Viewer {
         self.message = None;
         self.refusal = None;
         self.reading = None;
+        self.named = None;
         self.slide_problem = None;
         self.notice = None;
         self.fitted = None;
