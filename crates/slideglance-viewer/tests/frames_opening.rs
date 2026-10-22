@@ -33,7 +33,7 @@ use slideglance_l10n::Language;
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use slideglance_look::widgets::{MessageKind, ToolbarButton};
 use slideglance_viewer::{OpenRefusal, Viewer};
-use support::{common, deck_in, pptx_in, scratch, viewer_in};
+use support::{KITTEST_MARGIN, common, deck_in, pptx_in, scratch, viewer_in};
 
 /// The window the frames are drawn in, as the mockup's frames are.
 const WINDOW: (f32, f32) = (1280.0, 800.0);
@@ -320,7 +320,8 @@ fn pptx() {
 }
 
 /// Every opening frame fits in the pseudo language, Korean and English, in every window: no
-/// text is cut, runs out of its clip, leaves the screen or lies over another.
+/// text is cut, runs out of its clip, leaves the screen or lies over another, save a status
+/// bar text on the left that ends in an ellipsis.
 #[test]
 fn every_opening_frame_fits_in_every_language() {
     pseudo::every_language(|language| {
@@ -328,7 +329,9 @@ fn every_opening_frame_fits_in_every_language() {
             for (name, state) in FRAMES {
                 let dir = scratch(&format!("fits-{name}"));
                 let harness = harness_in(state(&dir), language, size);
-                pseudo::assert_fits(
+                // The status bar's left texts shorten with an ellipsis when its right group
+                // leaves them too little (viewer.md 「창 구성」 좁은 창); nothing else may.
+                pseudo::assert_fits_with_status_bar(
                     harness.output(),
                     Rect::from_min_size(pos2(0.0, 0.0), vec2(size.0, size.1)),
                     &format!("{name}, {language:?}, {size:?}"),
@@ -383,6 +386,24 @@ fn browse_runs_open_through_the_command_table() {
     h.get_by_label("찾아보기…").click();
     h.run();
     assert!(h.state_mut().viewer.take_open_request());
+}
+
+/// The find field and 「설정」 stand at the toolbar's right end, as 「뷰어 · 기본」 draws them
+/// and viewer.md 「창 구성」 puts them; the width the buttons leave lies between 「PDF로
+/// 내보내기」 and the field.
+#[test]
+fn the_find_field_and_settings_stand_at_the_right_end() {
+    let h = harness(Viewer::default());
+    let settings = h.get_by_label("설정").rect();
+    let find = h.get_by_label("슬라이드에서 찾기").rect();
+    let export = h.get_by_label("PDF로 내보내기").rect();
+    assert!(
+        WINDOW.0 - KITTEST_MARGIN - settings.max.x <= 16.0,
+        "{settings:?} in a {} wide window",
+        WINDOW.0
+    );
+    assert!(find.max.x <= settings.min.x, "{find:?} {settings:?}");
+    assert!(find.min.x - export.max.x > 100.0, "{export:?} {find:?}");
 }
 
 /// The toolbar draws as 「뷰어 · 기본」 does: the find field is hinted 「슬라이드에서 찾기」 with its

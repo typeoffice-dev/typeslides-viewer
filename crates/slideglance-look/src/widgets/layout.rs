@@ -17,7 +17,6 @@ use crate::tokens::backstage::MENU_FILL;
 use crate::tokens::dialog::BUTTON_GAP as BUTTON_ROW_GAP;
 use crate::tokens::status::{SEGMENT_GAP, STATUS_BAR_HEIGHT};
 use crate::tokens::toolbar::{BUTTON_GAP, TOOLBAR_HEIGHT};
-use crate::tokens::window::TITLE_BAR_HEIGHT;
 use crate::tokens::{CHROME, LINE, LINE_WIDTH, PANE, PANEL, STATUS, WORKSPACE, show};
 
 /// What a part of the window is drawn on (viewer.md 「색」).
@@ -119,14 +118,15 @@ impl<'u> WindowLayout<'u> {
         self.id.with((kind, edge, nth))
     }
 
-    /// The title bar: [`TITLE_BAR_HEIGHT`] in the chrome colour, drawn by the app where the
-    /// window lets its content run under the system's title bar ([`TitleBar`]).
+    /// The title bar, as high and in the colour [`TitleBar`] gives (the window's chrome bar or
+    /// the reading view's white one), drawn by the app where the window lets its content run
+    /// under the system's title bar.
     pub fn title_bar<A: Clone>(&mut self, bar: TitleBar<'_, A>) -> TitleBarResponse<A> {
         let id = self.part_id("title", Edge::Top);
         Panel::top(id)
             .resizable(false)
-            .exact_size(TITLE_BAR_HEIGHT)
-            .frame(Surface::Chrome.frame())
+            .exact_size(bar.height())
+            .frame(Frame::new().fill(bar.fill()).inner_margin(Margin::ZERO))
             .show(self.ui, |ui| bar.show(ui))
             .inner
     }
@@ -160,11 +160,46 @@ impl<'u> WindowLayout<'u> {
         right: impl FnOnce(&mut Ui) -> R,
     ) -> (L, R) {
         let id = self.part_id("status", Edge::Bottom);
-        let measured = id.with("right width");
-        Panel::bottom(id)
-            .resizable(false)
+        let panel = Panel::bottom(id)
             .exact_size(STATUS_BAR_HEIGHT)
-            .frame(status_bar_frame())
+            .frame(status_bar_frame());
+        self.ends_bar(id, panel, SEGMENT_GAP, left, right)
+    }
+
+    /// The reading view's bar in the band under its slide: [`show::READING_BAR_HEIGHT`] on the
+    /// show's black, `left` drawn at its left end and `right` at its right end as the status bar
+    /// draws its groups, [`show::READING_BAR_GAP`] apart, every part on the bar's centre line,
+    /// with no line above it: the band it stands in is the black the slide leaves (viewer.md
+    /// 「치수」 읽기용 보기 · 읽기 막대).
+    pub fn reading_bar<L, R>(
+        &mut self,
+        left: impl FnOnce(&mut Ui) -> L,
+        right: impl FnOnce(&mut Ui) -> R,
+    ) -> (L, R) {
+        let id = self.part_id("reading", Edge::Bottom);
+        let frame = Surface::Show
+            .frame()
+            .inner_margin(Margin::symmetric(show::READING_BAR_MARGIN, 0));
+        let panel = Panel::bottom(id)
+            .exact_size(show::READING_BAR_HEIGHT)
+            .frame(frame)
+            .show_separator_line(false);
+        self.ends_bar(id, panel, show::READING_BAR_GAP, left, right)
+    }
+
+    /// The bottom `panel` (its id `id`) with a group at each end `gap` apart: the right one
+    /// always whole, the left one clipped to what is left.
+    fn ends_bar<L, R>(
+        &mut self,
+        id: Id,
+        panel: Panel,
+        gap: f32,
+        left: impl FnOnce(&mut Ui) -> L,
+        right: impl FnOnce(&mut Ui) -> R,
+    ) -> (L, R) {
+        let measured = id.with("right width");
+        panel
+            .resizable(false)
             .show(self.ui, |ui| {
                 let area = ui.available_rect_before_wrap();
                 // The right group's width as the last frame measured it.
@@ -180,7 +215,7 @@ impl<'u> WindowLayout<'u> {
                         .max_rect(right_rect)
                         .layout(Layout::left_to_right(Align::Center)),
                 );
-                right_ui.spacing_mut().item_spacing.x = SEGMENT_GAP;
+                right_ui.spacing_mut().item_spacing.x = gap;
                 let r = right(&mut right_ui);
                 let used = right_ui.min_rect().width();
                 if (used - right_width).abs() > 0.5 {
@@ -190,17 +225,14 @@ impl<'u> WindowLayout<'u> {
                 }
                 let left_rect = Rect::from_min_max(
                     area.min,
-                    pos2(
-                        (area.right() - used - SEGMENT_GAP).max(area.left()),
-                        area.bottom(),
-                    ),
+                    pos2((area.right() - used - gap).max(area.left()), area.bottom()),
                 );
                 let mut left_ui = ui.new_child(
                     UiBuilder::new()
                         .max_rect(left_rect)
                         .layout(Layout::left_to_right(Align::Center)),
                 );
-                left_ui.spacing_mut().item_spacing.x = SEGMENT_GAP;
+                left_ui.spacing_mut().item_spacing.x = gap;
                 left_ui.set_clip_rect(left_rect.intersect(ui.clip_rect()));
                 let l = left(&mut left_ui);
                 ui.advance_cursor_after_rect(area);

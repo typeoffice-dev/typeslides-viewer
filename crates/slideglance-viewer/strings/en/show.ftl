@@ -1,5 +1,9 @@
 # The slide show and the reading view.
 
+# The reading view's title, in its title bar and as the window's title; the name is the
+# presentation's as its author wrote it (viewer.md 「보기」 읽기용 보기).
+viewer-reading-title = Slide Show - [{ $name }]
+
 viewer-show-all-title = All Slides
 viewer-show-all-hidden = { $number } · Hidden slide
 

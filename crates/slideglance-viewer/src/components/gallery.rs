@@ -210,7 +210,7 @@ fn command_buttons_snapshot() {
             ui.set_min_width(ui.available_width());
             ui.horizontal(|ui| row(ui, Place::Status, Some(Icon::Notebook), false));
             ui.horizontal(|ui| row(ui, Place::StatusIcon, Some(Icon::SlideGrid), false));
-            ui.horizontal(|ui| row(ui, Place::Button, None, false));
+            ui.horizontal(|ui| row(ui, Place::Toolbar, None, false));
         });
     });
     h.snapshot("viewer_command_buttons");
@@ -342,8 +342,8 @@ fn about_card_snapshot() {
     h.snapshot("viewer_about_card");
 }
 
-/// The license table: its header, rows that are cut with an ellipsis, a row under the pointer
-/// and the open row with its license text.
+/// The license table: its header, rows that are cut with an ellipsis, a row under the pointer,
+/// the open row with its license text and the row of the other libraries.
 #[test]
 fn license_table_snapshot() {
     let mut h = harness(900.0, 330.0, |ui, s| {
@@ -355,17 +355,18 @@ fn license_table_snapshot() {
         };
         let rows = vec![
             row(
-                "egui 0.37.0",
+                "egui · eframe",
                 "MIT OR Apache-2.0",
-                text("viewer-licenses-use-ui-font"),
+                Some(text("viewer-licenses-use-screen")),
             ),
-            row("taffy 0.9.1", "MIT", text("viewer-licenses-use-icons")),
+            row("taffy", "MIT", Some(text("viewer-licenses-use-layout"))),
             row(
-                "a-library-with-a-name-that-is-far-too-long-for-its-column 12.34.56",
+                "a-library-with-a-name-that-is-far-too-long-for-its-column",
                 "MIT OR Apache-2.0 OR Unicode-3.0",
-                text("viewer-licenses-use-app-fonts"),
+                Some(text("viewer-licenses-use-app-fonts")),
             ),
-            row("quickjs 2024.1.13", "MIT", text("viewer-licenses-use-logo")),
+            row("QuickJS", "MIT", Some(text("viewer-licenses-use-script"))),
+            row("그 밖의 라이브러리 212개", "", None),
         ];
         let table = LicenseTable {
             headers: [

@@ -69,6 +69,7 @@ const ABOUT: AboutInfo = AboutInfo {
     version: "1.0.0-alpha.0",
     commit: Some("702c12f"),
     licenses: LICENSES,
+    groups: &[],
     texts: TEXTS,
 };
 

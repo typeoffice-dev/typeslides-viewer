@@ -7,52 +7,20 @@
 //! pinned commit (in CI) or which the parent folder's patch points at (side by side).
 #![cfg(not(target_arch = "wasm32"))]
 
-use std::path::PathBuf;
-use std::process::Command;
+#[path = "common/viewer_md.rs"]
+mod viewer_md;
 
 use egui::Color32;
-use serde_json::Value;
 use slideglance_look::IconSize;
 use slideglance_look::tokens::{
     ACCENT, ACCENT_SOFT, CHROME, CONTENT_WIDTH, DISABLED_OPACITY, ERROR, FIELD_BORDER, HOVER, INK,
     INK_2, INK_3, LINE, LINE_SOFT, LINK, MESSAGE_ERROR, MESSAGE_INFO, MESSAGE_WARNING,
     MessageColors, NOTICE_WIDTH, ON, PANE, PANEL, POPOVER_BORDER, PRESSED, PROSE_WIDTH, SELECT,
     SELECTION_OPACITY, SIDE_GAP, SIDE_WIDTH, STATUS, WORKSPACE, about, backstage, dark_menu,
-    dialog, dropdown, field, menu, popover, progress, settings, show, slides, status, table, text,
-    toolbar, window,
+    dialog, dropdown, field, keys, menu, popover, progress, settings, show, slides, status, table,
+    text, toolbar, window, zoom,
 };
-
-/// viewer.md of the builder this workspace builds against.
-fn viewer_md() -> String {
-    // A viewer.md of another checkout, while the pinned builder does not hold its rows yet.
-    if let Some(path) = std::env::var_os("SLIDEGLANCE_VIEWER_MD") {
-        return std::fs::read_to_string(&path)
-            .unwrap_or_else(|e| panic!("{}: {e}", PathBuf::from(path).display()));
-    }
-    let cargo = std::env::var("CARGO").unwrap_or_else(|_| env!("CARGO").to_string());
-    let out = Command::new(cargo)
-        .args(["metadata", "--format-version", "1", "--offline", "--locked"])
-        .current_dir(env!("CARGO_MANIFEST_DIR"))
-        .output()
-        .expect("cargo metadata runs");
-    assert!(
-        out.status.success(),
-        "cargo metadata: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let metadata: Value = serde_json::from_slice(&out.stdout).expect("cargo metadata is JSON");
-    let manifest = metadata["packages"]
-        .as_array()
-        .and_then(|packages| packages.iter().find(|p| p["name"] == "slideglance-model"))
-        .and_then(|p| p["manifest_path"].as_str())
-        .expect("the workspace depends on slideglance-model");
-    let doc = PathBuf::from(manifest)
-        .ancestors()
-        .nth(3)
-        .expect("slideglance-model sits at crates/slideglance-model of the builder")
-        .join("docs/design/viewer.md");
-    std::fs::read_to_string(&doc).unwrap_or_else(|e| panic!("{}: {e}", doc.display()))
-}
+use viewer_md::viewer_md;
 
 /// The tables of the section titled `heading` (`### 색`), each a list of rows of cells, the
 /// header and the separator rows left out.
@@ -354,12 +322,10 @@ fn the_size_tokens_are_viewer_mds() {
         (
             &["여러 슬라이드", "미리 보기"],
             vec![
-                format!("왼쪽 {}", number(slides::SORTER_LEFT)),
                 format!("위 {}", number(slides::SORTER_TOP)),
                 format!("{} ×", number(slides::SORTER_WIDTH)),
-                format!("가로 간격 {}", number(slides::SORTER_GAP)),
                 format!("행 간격(위끝 사이) {}", number(slides::SORTER_ROW)),
-                format!("오른쪽 여백이 {} 이상", number(slides::SORTER_LEFT)),
+                format!("사이가 {} 이상", number(slides::SORTER_GAP)),
                 format!("테두리 1 `{}`", hex(slides::BORDER)),
                 format!("강조색 {}", number(slides::CHOSEN_WIDTH)),
             ],
@@ -372,7 +338,44 @@ fn the_size_tokens_are_viewer_mds() {
                 hex(slides::LABEL),
             ],
         ),
+        (
+            &["읽기용 보기", "제목 표시줄"],
+            vec![
+                format!("높이 {}", number(show::READING_TITLE_HEIGHT)),
+                format!(
+                    "창 단추 자리 {}에서 {}",
+                    number(window::WINDOW_BUTTONS_WIDTH),
+                    number(show::READING_TITLE_GAP)
+                ),
+                hex(show::READING_TITLE_FILL),
+                format!(
+                    "제목 {} `{}`",
+                    number(text::LARGE),
+                    hex(show::READING_TITLE_INK)
+                ),
+            ],
+        ),
         (&["읽기용 보기", "슬라이드"], vec![hex(show::BLACK)]),
+        (
+            &["읽기용 보기", "읽기 막대"],
+            vec![
+                format!("높이 {}", number(show::READING_BAR_HEIGHT)),
+                format!("좌우 여백 {}", show::READING_BAR_MARGIN),
+                format!("(사이 {})", number(show::READING_BAR_GAP)),
+                hex(show::BLACK),
+                format!(
+                    "「슬라이드 n/N」 {} `{}`",
+                    number(text::BODY),
+                    hex(show::TEXT)
+                ),
+                format!(
+                    "이름 {} `{}`",
+                    number(text::DARK_TOOL),
+                    hex(show::TOOL_TEXT)
+                ),
+                format!("단추 높이 {}", number(toolbar::BUTTON_HEIGHT)),
+            ],
+        ),
         (
             &[
                 "발표자 보기",
@@ -422,6 +425,64 @@ fn the_size_tokens_are_viewer_mds() {
                 format!("글자 {}", number(backstage::TEXT)),
                 format!("테두리 {}", number(backstage::CHOSEN_BORDER)),
                 format!("`{}`", hex(backstage::SEPARATOR)),
+            ],
+        ),
+        (
+            &["정보 쪽", "키보드 바로 가기"],
+            vec![
+                format!("카드 사이 {}", number(keys::CARD_GAP)),
+                format!(
+                    "카드 안쪽 여백 {} × {}",
+                    keys::CARD_PADDING.0,
+                    keys::CARD_PADDING.1
+                ),
+                format!("둥근 모서리 {}", keys::CARD_RADIUS),
+                format!(
+                    "머리글 위 {} · 아래 {}",
+                    number(keys::HEADING_ABOVE),
+                    number(keys::HEADING_BELOW)
+                ),
+                format!("행 위아래 {}", number(keys::ROW_PADDING)),
+                format!("이름과 키 사이 {}", number(keys::ROW_GAP)),
+                format!(
+                    "키 칸 좌우 {} · 둥근 모서리 {}",
+                    number(keys::CAP_PADDING),
+                    keys::CAP_RADIUS
+                ),
+                format!("`{}` 테두리", hex(keys::CARD_BORDER)),
+                format!("머리글 {} 굵게", number(keys::HEADING_SIZE)),
+                format!("`{}`", hex(keys::ROW_LINE)),
+                format!(
+                    "`{}`에 `{}` 테두리",
+                    hex(keys::CAP_FILL),
+                    hex(keys::CAP_BORDER)
+                ),
+                format!("글자 {}", number(keys::CAP_TEXT)),
+            ],
+        ),
+        (
+            &["창", "상태 표시줄 확대/축소"],
+            vec![
+                format!("사이 {}", number(zoom::GAP)),
+                format!(
+                    "막대 {} × {}",
+                    number(zoom::TRACK_WIDTH),
+                    number(zoom::TRACK_HEIGHT)
+                ),
+                format!("손잡이 {}", number(zoom::THUMB)),
+                format!("`{}`", hex(zoom::TRACK)),
+                format!("`{}` 테두리", hex(zoom::THUMB_BORDER)),
+            ],
+        ),
+        (
+            &["창", "상태 표시줄 보기 단추"],
+            vec![
+                format!(
+                    "단추 {} × {}",
+                    number(status::ICON_BUTTON_WIDTH),
+                    number(status::SEGMENT_HEIGHT)
+                ),
+                format!("`{}`", hex(ON)),
             ],
         ),
         (

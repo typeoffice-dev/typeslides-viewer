@@ -65,7 +65,7 @@ viewer-settings-pdf-folder-last = 마지막으로 쓴 폴더
 viewer-settings-pdf-folder-documents = 문서 폴더
 viewer-settings-pdf-folder-beside = 프레젠테이션 폴더 옆
 viewer-settings-pdf-hidden = 숨긴 슬라이드 포함
-    .description = 내보내기 대화상자의 처음 값입니다. 대화상자에서 바꾼 값은 그 내보내기에만 쓰입니다.
+    .description = PDF로 내보내기 대화상자의 처음 값입니다.
 viewer-settings-pdf-open = 내보낸 뒤 파일 열기
 
 ## Accessibility

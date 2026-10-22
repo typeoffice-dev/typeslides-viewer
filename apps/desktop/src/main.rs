@@ -21,6 +21,8 @@ mod menu;
 use eframe::{NativeOptions, Result as RunResult};
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_viewer::window_place::WindowTracker;
+#[cfg(target_os = "macos")]
+use winit::platform::macos::EventLoopBuilderExtMacOS as _;
 
 #[cfg(target_arch = "wasm32")]
 fn main() {}
@@ -37,6 +39,13 @@ fn main() -> RunResult {
         // The window's place is kept in the app data the viewer shares with the editor
         // ([`WindowTracker`]), never in a store of eframe's own.
         persist_window: false,
+        // The viewer does not take the keyboard itself when it starts: opened from the Finder
+        // or the Dock it comes forward through LaunchServices, and started in the background
+        // (`open -g`) it leaves the frontmost app frontmost.
+        #[cfg(target_os = "macos")]
+        event_loop_builder: Some(Box::new(|builder| {
+            builder.with_activate_ignoring_other_apps(false);
+        })),
         ..NativeOptions::default()
     };
     eframe::run_native(

@@ -20,6 +20,7 @@ use slideglance_draw::NodeKey;
 use slideglance_l10n::{Args, Message};
 use slideglance_look::gesture::{Swipe, SwipeReader};
 use slideglance_look::tokens::show as show_tokens;
+use slideglance_look::tokens::show::READING_BAR_HEIGHT;
 use slideglance_look::widgets::{
     Edge, Label, Surface, Tone, WindowLayout, rule, scrolled, toolbar_separator,
 };
@@ -356,15 +357,19 @@ impl Viewer {
             })
     }
 
-    /// The reading view: the slide fitted to the window, a bar to step through the show; a
-    /// press on the slide steps on.
+    /// The reading view: its white title bar where the app draws one, the slide, and the
+    /// reading bar in the band under it to step through the show and end it; a press on the
+    /// slide steps on. The slide is fitted to the window under the title bar less the reading
+    /// bar's height above and below, so it stands centred with the bar in the band under it
+    /// (viewer.md 「치수」 읽기용 보기).
     fn reading(&mut self, ui: &mut Ui) {
         let layout_ctx = ui.ctx().clone();
         let mut layout = WindowLayout::new(ui, "reading");
-        let (back, exit) = layout.status_bar(
+        self.title_bar(&layout_ctx, &mut layout);
+        let (back, exit) = layout.reading_bar(
             |ui| self.step_controls(ui),
             |ui| {
-                self.draw_command(ui, Place::Button, Command::EndShow, None, false)
+                self.draw_command(ui, Place::Toolbar, Command::EndShow, None, true)
                     .then_some(Command::EndShow)
             },
         );
@@ -374,6 +379,7 @@ impl Viewer {
         }
         let mut pressed = None;
         layout.body(Surface::Show, |ui| {
+            ui.add_space(READING_BAR_HEIGHT);
             pressed = self.play_slide(ui);
         });
         if let Some(on) = pressed {
@@ -441,7 +447,7 @@ impl Viewer {
     /// The step buttons and where the show stands, on the dark tools in the presenter view;
     /// the command pressed, 「이전」 or 「다음」.
     fn step_controls(&self, ui: &mut Ui) -> Option<Command> {
-        let dark = self.view == View::Presenter;
+        let dark = matches!(self.view, View::Presenter | View::Reading);
         let mut pressed = None;
         if self.draw_command(ui, Place::ToolbarIcon, Command::Previous, None, dark) {
             pressed = Some(Command::Previous);
