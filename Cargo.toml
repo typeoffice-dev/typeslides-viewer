@@ -37,6 +37,7 @@ slideglance-font = { git = "https://github.com/SlideGlance/slideglance-builder",
 slideglance-draw = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "764fc32f67474e4d15432ae784f5f11cdab7e74b" }
 slideglance-pdf = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "764fc32f67474e4d15432ae784f5f11cdab7e74b" }
 slideglance-pptx = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "764fc32f67474e4d15432ae784f5f11cdab7e74b" }
+slideglance-playback = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "764fc32f67474e4d15432ae784f5f11cdab7e74b" }
 zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2"] }
 egui = "0.37"
 eframe = "0.37"

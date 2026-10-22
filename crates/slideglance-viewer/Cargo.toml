@@ -14,6 +14,7 @@ workspace = true
 slideglance-session.workspace = true
 slideglance-canvas.workspace = true
 slideglance-draw.workspace = true
+slideglance-playback.workspace = true
 slideglance-model.workspace = true
 slideglance-render.workspace = true
 slideglance-pdf.workspace = true

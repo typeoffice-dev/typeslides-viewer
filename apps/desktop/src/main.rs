@@ -253,6 +253,7 @@ mod desktop {
         #[cfg(target_os = "macos")]
         viewer.draw_title_bar(WINDOW_BUTTONS_WIDTH);
         viewer.set_export_host(Arc::new(Host));
+        viewer.set_link_host(Arc::new(Host));
         viewer.answer_open();
         if let Some(data) = AppData::system() {
             viewer.set_app_data(data);

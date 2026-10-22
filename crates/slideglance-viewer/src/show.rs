@@ -9,12 +9,13 @@
 
 use std::time::Duration;
 
-use egui::{Response, Sense, Ui, vec2};
+use egui::{CursorIcon, Response, Sense, Ui, vec2};
 use slideglance_canvas::{Canvas, CanvasError, Zoom};
 use slideglance_l10n::{Args, Message};
 use slideglance_look::widgets::{
     Edge, Label, Surface, Tone, WindowLayout, rule, scrolled, toolbar_separator,
 };
+use slideglance_playback::{Input, Position, Route, ShowPlan};
 use slideglance_render::notes_text;
 
 use crate::commands::{Command, PRESENTER_TOP};
@@ -40,6 +41,20 @@ pub(crate) struct Show {
     started: Option<f64>,
     /// How long the show has run as of its last frame, in seconds.
     elapsed: f64,
+    /// The way the show came: a custom show a link started and the slide viewed before.
+    route: Route,
+}
+
+impl Show {
+    /// The slide shown; `None` on the end screen.
+    pub(crate) fn at(&self) -> Option<usize> {
+        self.at
+    }
+
+    /// The way the show came, which a link's move goes through.
+    pub(crate) fn route_mut(&mut self) -> &mut Route {
+        &mut self.route
+    }
 }
 
 /// `seconds` as minutes and seconds, `mm:ss`, or `h:mm:ss` from an hour on.
@@ -74,6 +89,7 @@ impl Viewer {
                 from: self.view,
                 started: None,
                 elapsed: 0.0,
+                route: Route::new(),
             });
             if let Some(i) = at {
                 self.slide = i;
@@ -122,6 +138,30 @@ impl Viewer {
         let Some(show) = &self.show else {
             return;
         };
+        if show.route.custom_show().is_some() {
+            let plan = ShowPlan::new(deck);
+            let at = match show.at {
+                Some(slide) => Position::Step {
+                    slide,
+                    step: 0,
+                    t: 0,
+                    shown: 0,
+                },
+                None => Position::End,
+            };
+            let input = if forward { Input::Click } else { Input::Back };
+            if let Some(show) = self.show.as_mut() {
+                let to = plan.next_routed(&at, &mut show.route, input);
+                let slide = match to {
+                    Position::Step { slide, .. } | Position::Transition { slide, .. } => {
+                        Some(slide)
+                    }
+                    Position::End => None,
+                };
+                self.step_routed(slide);
+            }
+            return;
+        }
         let at = match (show.at, forward) {
             (Some(i), true) => (i + 1..n).find(|j| shown_in_show(deck, *j)),
             (Some(i), false) => (0..i).rev().find(|j| shown_in_show(deck, *j)).or(Some(i)),
@@ -148,6 +188,22 @@ impl Viewer {
     }
 
     fn step_to(&mut self, at: Option<usize>) {
+        if let Some(show) = &mut self.show {
+            if let Some(left) = show.at
+                && at != Some(left)
+            {
+                show.route.left(left);
+            }
+            show.at = at;
+        }
+        if let Some(i) = at {
+            self.slide = i;
+        }
+    }
+
+    /// Shows the slide a move through the show's route reached, or its end screen; the route
+    /// has recorded the move itself.
+    pub(crate) fn step_routed(&mut self, at: Option<usize>) {
         if let Some(show) = &mut self.show {
             show.at = at;
         }
@@ -346,7 +402,35 @@ impl Viewer {
         if let Some(e) = &out.error {
             self.message = Some(slide_failed(index, e));
         }
-        pressed(ui, &out.response)
+        // A link under the pointer on the slide shown (not the presenter view's next slide): a
+        // pointing hand, and a press follows it rather than stepping the show on.
+        let pointer = ui
+            .ctx()
+            .pointer_hover_pos()
+            .filter(|p| out.response.rect.contains(*p));
+        let link = match (pointer, &out.transform) {
+            (Some(p), Some(t)) if at == self.showing() => {
+                let (x, y) = t.to_slide(p);
+                self.canvas
+                    .cache_mut()
+                    .drawn(&built.deck, index, &options)
+                    .ok()
+                    .and_then(|drawn| self.links.at(&drawn, x, y))
+            }
+            _ => None,
+        };
+        let response = match link {
+            Some(_) => out
+                .response
+                .clone()
+                .on_hover_cursor(CursorIcon::PointingHand),
+            None => out.response.clone(),
+        };
+        let pressed = pressed(ui, &response);
+        if pressed && let Some(link) = link {
+            self.links.press(link);
+        }
+        pressed
     }
 
     /// The end screen, and whether it was pressed.

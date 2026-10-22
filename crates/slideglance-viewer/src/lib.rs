@@ -61,6 +61,7 @@ mod export_ui;
 mod hosts;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod jobs;
+mod links;
 mod normal;
 #[cfg(not(target_arch = "wasm32"))]
 mod opening;
@@ -115,6 +116,8 @@ pub use export::{
 pub use export_ui::ExportBarAction;
 pub use hosts::BarCommand;
 pub use l10n::{RESOURCES, keys};
+#[cfg(not(target_arch = "wasm32"))]
+pub use links::LinkHost;
 #[cfg(not(target_arch = "wasm32"))]
 pub use opening::{OpenAgain, OpenRefusal, RecentRow};
 pub use pdf::PdfExportError;
@@ -309,6 +312,8 @@ pub struct Viewer {
     title_bar: Option<f32>,
     /// The window's one dialog host and one message bar host.
     hosts: hosts::Hosts,
+    /// The links of the slide a show shows, and the link pressed this frame.
+    links: links::Links,
     /// Where the documents the apps keep are read and written.
     app_data: Option<app_data::AppData>,
     /// The settings in force.
@@ -361,6 +366,7 @@ impl Default for Viewer {
             look: Look::new(),
             title_bar: None,
             hosts: hosts::Hosts::default(),
+            links: links::Links::default(),
             app_data: None,
             settings: settings::Settings::default(),
             language_choice: settings::DisplayLanguage::default(),
