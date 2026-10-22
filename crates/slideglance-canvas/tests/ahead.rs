@@ -3,8 +3,8 @@
 //! drawing threads land it; a slide a build changed is drawn again alone, its old picture
 //! standing in meanwhile; a picture asked for before its slide changed is not taken; and
 //! asking for every slide again and again keeps what the cache holds flat. A fitted slide
-//! keeps the margin it is given, and a finger moved across the slide is a swipe where a mouse
-//! drag, two fingers or a zoomed slide's scroll are not.
+//! keeps the margin it is given, and a finger dragged over a zoomed slide scrolls it where a
+//! mouse drag does not.
 
 // The deck the drawing threads share nests deep enough that the compiler checks it is `Send`
 // and `Sync` past its default depth.
@@ -23,8 +23,7 @@ use egui::{pos2, vec2};
 use egui_kittest::Harness;
 use harness::{State, state};
 use slideglance_canvas::{
-    Ahead, Canvas, DRAWERS, DRAWN_LIMIT, DrawSource, Mode, Need, PICTURE_BUDGET, SWIPE_REACH,
-    SlideCache, Swipe, Zoom,
+    Ahead, Canvas, DRAWERS, DRAWN_LIMIT, DrawSource, Mode, Need, PICTURE_BUDGET, SlideCache, Zoom,
 };
 use slideglance_model::deck::{Deck, Slide};
 use slideglance_render::RenderOptions;
@@ -39,13 +38,12 @@ fn source(s: &State) -> DrawSource {
 #[derive(Default)]
 struct Seen {
     waiting: bool,
-    swipe: Option<Swipe>,
     slide: Option<egui::Rect>,
     space: Option<egui::Rect>,
     drawn_in_frame: u64,
 }
 
-/// The canvas drawn ahead in view mode with a 28 point fit margin and swipes read, the cache
+/// The canvas drawn ahead in view mode with a 28 point fit margin and touch panning, the cache
 /// pumped after it as a host does, in a 1280 by 720 window.
 fn ahead_harness(mut s: State) -> Harness<'static, (State, Seen)> {
     let source = source(&s);
@@ -60,11 +58,10 @@ fn ahead_harness(mut s: State) -> Harness<'static, (State, Seen)> {
                 let out = Canvas::new(deck, s.index, &options)
                     .ahead()
                     .fit_margin(28.0)
-                    .swipes()
+                    .touch_pan()
                     .show(ui, &mut s.canvas);
                 seen.drawn_in_frame = s.canvas.cache().work().drawn - before;
                 seen.waiting = out.waiting;
-                seen.swipe = seen.swipe.or(out.swipe);
                 let size = s.canvas.cache().size_ahead(deck, s.index);
                 seen.slide = out.transform.map(|t| t.slide_rect(size));
                 seen.space = Some(out.response.rect);
@@ -326,30 +323,17 @@ fn touch_drag(h: &mut Harness<'static, (State, Seen)>, from: Pos2, to: Pos2, fin
 }
 
 #[test]
-fn a_finger_moved_across_the_slide_is_a_swipe_each_way() {
-    for (dx, dy, want) in [
-        (-200.0, 0.0, Swipe::Forward),
-        (200.0, 0.0, Swipe::Back),
-        (0.0, -150.0, Swipe::Forward),
-        (0.0, 150.0, Swipe::Back),
-    ] {
-        let mut h = ahead_harness(state(Mode::View, 0, false));
-        h.step();
-        let at = pos2(640.0, 360.0);
-        touch_drag(&mut h, at, at + vec2(dx, dy), 1);
-        assert_eq!(h.state().1.swipe, Some(want), "{dx}, {dy}");
-    }
-}
-
-#[test]
-fn a_short_move_a_mouse_drag_and_two_fingers_are_no_swipe() {
-    let at = pos2(640.0, 360.0);
+fn a_finger_on_a_zoomed_slide_scrolls_it_and_a_mouse_drag_does_not() {
     let mut h = ahead_harness(state(Mode::View, 0, false));
+    h.state_mut().0.canvas.zoom = Zoom::Scale(3.0);
     h.step();
-    touch_drag(&mut h, at, at + vec2(-(SWIPE_REACH - 10.0), 0.0), 1);
-    assert_eq!(h.state().1.swipe, None, "short of the reach");
+    let at = pos2(640.0, 360.0);
+    touch_drag(&mut h, at, at + vec2(-200.0, -100.0), 1);
+    let pan = h.state().0.canvas.pan;
+    assert!(pan.x > 150.0 && pan.y > 50.0, "{pan:?}");
 
     let mut h = ahead_harness(state(Mode::View, 0, false));
+    h.state_mut().0.canvas.zoom = Zoom::Scale(3.0);
     h.step();
     h.drag_at(at);
     h.step();
@@ -359,22 +343,5 @@ fn a_short_move_a_mouse_drag_and_two_fingers_are_no_swipe() {
     }
     h.drop_at(at + vec2(-200.0, 0.0));
     h.step();
-    assert_eq!(h.state().1.swipe, None, "a mouse drag");
-
-    let mut h = ahead_harness(state(Mode::View, 0, false));
-    h.step();
-    touch_drag(&mut h, at, at + vec2(-200.0, 0.0), 2);
-    assert_eq!(h.state().1.swipe, None, "two fingers");
-}
-
-#[test]
-fn a_finger_on_a_zoomed_slide_scrolls_it_and_does_not_swipe() {
-    let mut h = ahead_harness(state(Mode::View, 0, false));
-    h.state_mut().0.canvas.zoom = Zoom::Scale(3.0);
-    h.step();
-    let at = pos2(640.0, 360.0);
-    touch_drag(&mut h, at, at + vec2(-200.0, -100.0), 1);
-    assert_eq!(h.state().1.swipe, None);
-    let pan = h.state().0.canvas.pan;
-    assert!(pan.x > 150.0 && pan.y > 50.0, "{pan:?}");
+    assert_eq!(h.state().0.canvas.pan, egui::Vec2::ZERO, "a mouse drag");
 }

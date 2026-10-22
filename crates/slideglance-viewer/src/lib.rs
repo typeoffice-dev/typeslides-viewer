@@ -97,6 +97,7 @@ use slideglance_draw::{NodeKey, Rect};
 use slideglance_font::{AppFontError, AppFonts};
 use slideglance_l10n::{Args, FALLBACK, Language, Localizer, Message, Resources, ScreenText};
 use slideglance_look::Look;
+use slideglance_look::gesture::SwipeReader;
 use slideglance_look::tokens::window::SLIDE_LIST_WIDTH;
 use slideglance_model::deck::Deck;
 use slideglance_pdf::PdfOutput;
@@ -289,6 +290,8 @@ pub struct Viewer {
     sorter_motion: normal::ListMotion,
     /// When a list last scrolled, a press or a finger last moved, in egui's input time.
     moved_at: f64,
+    /// The finger a swipe on the normal view's slide is read from.
+    slide_swipes: SwipeReader,
     pdf: Option<Result<PdfOutput, PdfExportError>>,
     /// The PDF export a desktop window runs: its dialog, its thread and its bar.
     #[cfg(not(target_arch = "wasm32"))]
@@ -382,6 +385,7 @@ impl Default for Viewer {
             list_motion: normal::ListMotion::default(),
             sorter_motion: normal::ListMotion::default(),
             moved_at: f64::NEG_INFINITY,
+            slide_swipes: SwipeReader::default(),
             pdf: None,
             #[cfg(not(target_arch = "wasm32"))]
             export: export::Export::default(),

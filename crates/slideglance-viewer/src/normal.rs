@@ -5,9 +5,10 @@ use std::fmt::Write as _;
 use std::ops::Range;
 
 use egui::{Context, Key, Ui, vec2};
-use slideglance_canvas::{Ahead, Canvas, Need, Swipe, ZOOM_STEPS, Zoom};
+use slideglance_canvas::{Ahead, Canvas, Need, ZOOM_STEPS, Zoom};
 use slideglance_l10n::Args;
 use slideglance_look::Icon;
+use slideglance_look::gesture::Swipe;
 use slideglance_look::tokens::slides::FIT_MARGIN;
 use slideglance_look::tokens::window::SLIDE_LIST_WIDTH;
 use slideglance_look::widgets::{
@@ -515,11 +516,11 @@ impl Viewer {
         }
         let options = fonts.options();
         // The zoom keys are the command table's (ZoomIn, ZoomOut, ZoomFit), and so is the
-        // slide a swipe moves to.
+        // slide a swipe moves to (viewer.md 「터치 제스처」).
         let out = Canvas::new(&built.deck, self.slide, &options)
             .without_zoom_keys()
             .fit_margin(FIT_MARGIN)
-            .swipes()
+            .touch_pan()
             .ahead()
             .show(ui, &mut self.canvas);
         if out.waiting
@@ -534,9 +535,13 @@ impl Viewer {
             self.fitted = Some(t.scale);
         }
         self.drew(self.slide, out.error.as_ref());
-        let paged = match out.swipe {
-            Some(Swipe::Forward) => Some(Command::NextSlide),
-            Some(Swipe::Back) => Some(Command::PreviousSlide),
+        // A swipe that starts on the slide turns it, left or up to the next; on a zoomed slide
+        // larger than its space the finger scrolls it instead.
+        let screen = out.response.rect;
+        let swiped = ui.input(|i| self.slide_swipes.read(&i.events, screen));
+        let paged = match swiped.filter(|_| out.fits) {
+            Some(Swipe::Left | Swipe::Up) => Some(Command::NextSlide),
+            Some(Swipe::Right | Swipe::Down) => Some(Command::PreviousSlide),
             None => None,
         };
         if let Some(command) = paged {

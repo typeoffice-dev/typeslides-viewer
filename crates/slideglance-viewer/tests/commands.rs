@@ -704,6 +704,14 @@ fn a_swipe_across_the_slide_moves_to_the_next_or_the_previous_slide() {
     let list = pos2(120.0, 400.0);
     swipe(&ctx, &mut v, list, list + vec2(0.0, -200.0));
     assert_eq!(v.slide(), 1, "the list scrolls and changes no slide");
+    // A zoomed slide larger than its space scrolls under the finger and stays.
+    v.run(&ctx, Command::ZoomIn);
+    v.run(&ctx, Command::ZoomIn);
+    v.run(&ctx, Command::ZoomIn);
+    frame(&ctx, &mut v);
+    swipe(&ctx, &mut v, centre, centre + vec2(-300.0, 0.0));
+    assert_eq!(v.slide(), 1, "a zoomed slide scrolls");
+    assert!(v.canvas().pan.x > 0.0, "{:?}", v.canvas().pan);
 }
 
 /// Asking every command for its state each frame, as the bars and the menu bar do, draws and
@@ -907,7 +915,7 @@ fn every_entry_point_runs_a_command_through_dispatch() {
         ("normal.rs", "self.run(ctx, command)"),
         (
             "normal.rs",
-            "Some(Swipe::Forward) => Some(Command::NextSlide)",
+            "Some(Swipe::Left | Swipe::Up) => Some(Command::NextSlide)",
         ),
         ("sorter.rs", "self.run(ui.ctx(), Command::Normal)"),
         ("desktop/menu.rs", "viewer.run(ctx, command)"),
