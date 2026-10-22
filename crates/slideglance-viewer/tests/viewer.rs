@@ -7,6 +7,7 @@ use std::fs::File;
 use std::io::{BufWriter, Cursor, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 #[path = "../../slideglance-canvas/tests/common/mod.rs"]
@@ -20,7 +21,7 @@ use egui::{
     Context, Event, FullOutput, ImageData, Key, Modifiers, RawInput, Rect, TextureId,
     ViewportCommand, pos2, vec2,
 };
-use slideglance_canvas::CacheWork;
+use slideglance_canvas::{CacheWork, DRAWN_LIMIT, PICTURE_BUDGET};
 use slideglance_doc::ENTRY;
 use slideglance_font::{AppFonts, DirectorySource, app_font_files};
 use slideglance_l10n::{Language, Localizer, Message};
@@ -99,6 +100,17 @@ fn work(v: &Viewer) -> CacheWork {
     v.canvas().cache().work()
 }
 
+/// Frames until the canvas's drawing threads drew every picture the frames ask for.
+fn drawn(ctx: &Context, v: &mut Viewer) {
+    let end = Instant::now() + Duration::from_secs(120);
+    frame(ctx, v);
+    while v.canvas().cache().ahead_count() != (0, 0) {
+        assert!(Instant::now() < end, "the slides were never drawn");
+        sleep(Duration::from_millis(5));
+        frame(ctx, v);
+    }
+}
+
 #[test]
 fn the_find_marks_every_hit_on_the_slide_shown_and_walks_them_across_slides() {
     let mut v = viewer();
@@ -139,9 +151,10 @@ fn frames_draw_the_slide_and_its_list_within_the_canvas_bounds() {
         frame(&ctx, &mut v);
         assert_eq!(v.message(), None);
         let cache = v.canvas().cache();
-        assert!(cache.drawn_count() <= slideglance_canvas::DRAWN_LIMIT);
-        assert!(cache.pictures().1 <= slideglance_canvas::PICTURE_BUDGET);
+        assert!(cache.drawn_count() <= DRAWN_LIMIT);
+        assert!(cache.pictures().1 <= PICTURE_BUDGET);
     }
+    drawn(&ctx, &mut v);
     // The slide shown and the list's slides.
     assert!(
         v.canvas().cache().pictures().0 >= 3,
@@ -174,7 +187,7 @@ fn until_reported(v: &Viewer) {
             start.elapsed() < Duration::from_secs(5),
             "the watch reported nothing"
         );
-        std::thread::sleep(Duration::from_millis(10));
+        sleep(Duration::from_millis(10));
     }
 }
 
@@ -359,7 +372,7 @@ fn the_sorter_draws_every_slide_once_and_its_keys_step_and_open() {
     let ctx = Context::default();
     let mut v = viewer();
     v.set_view(View::Sorter);
-    frame(&ctx, &mut v);
+    drawn(&ctx, &mut v);
     let w = work(&v);
     assert_eq!(w.rastered, 3, "one picture a slide: {w:?}");
     for _ in 0..10 {
@@ -520,11 +533,9 @@ fn a_language_switch_redraws_the_text_and_the_slides_only_for_the_renderer_langu
     let start = Instant::now();
     // The sorter draws every slide first, so a canvas made anew would count fewer.
     v.set_view(View::Sorter);
-    frame_at(&ctx, &mut v, start);
+    drawn(&ctx, &mut v);
     v.set_view(View::Normal);
-    for _ in 0..3 {
-        frame_at(&ctx, &mut v, start);
-    }
+    drawn(&ctx, &mut v);
     let english = texts(&frame_at(&ctx, &mut v, start));
     assert!(english.iter().any(|t| t == "Slide Sorter"), "{english:?}");
     let (cache, builds) = (work(&v), v.session().unwrap().work());
@@ -544,6 +555,7 @@ fn a_language_switch_redraws_the_text_and_the_slides_only_for_the_renderer_langu
 
     v.set_language(Language::Korean);
     let korean = texts(&frame_at(&ctx, &mut v, start));
+    drawn(&ctx, &mut v);
     assert!(korean.iter().any(|t| t == "여러 슬라이드"), "{korean:?}");
     assert!(!korean.iter().any(|t| t == "Slide Sorter"), "{korean:?}");
     let after = work(&v);
