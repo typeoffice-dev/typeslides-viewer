@@ -13,6 +13,7 @@ use slideglance_l10n::Key as TextKey;
 
 use crate::commands::{Command, Input, Need, Notation, commands, shortcut_text};
 use crate::components::{CommandButton, Place};
+use crate::refusal::OpenAgain;
 use crate::settings::Section;
 use crate::{View, Viewer};
 
@@ -25,6 +26,18 @@ pub enum Page {
     Settings(Section),
     /// The open-source license list, below the about section.
     Licenses,
+}
+
+/// What 「열기」 asked the app to let its user choose.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OpenRequest {
+    /// A presentation folder or a PPTX file: 「열기」 from the bars, ⌘O, the menu bar or the
+    /// start page.
+    Any,
+    /// What the button of a refusal's error bar names: 「다른 폴더 열기…」 or 「다른 파일
+    /// 열기…」. An app whose dialog chooses folders and files alike shows it as for
+    /// [`OpenRequest::Any`].
+    Again(OpenAgain),
 }
 
 impl Viewer {
@@ -102,16 +115,35 @@ impl Viewer {
         self.open_answered = true;
     }
 
+    /// Says whether the app's way to choose a presentation takes presentation folders as well
+    /// as PPTX files; a browser that picks no folders (iPadOS) takes files only, and what the
+    /// viewer says of choosing names files only.
+    pub fn offer_folders(&mut self, offered: bool) {
+        self.folders = offered;
+    }
+
+    /// Whether the app's way to choose a presentation takes presentation folders.
+    #[must_use]
+    pub fn offers_folders(&self) -> bool {
+        self.folders
+    }
+
     /// Asks the app to show its open dialog: what 「열기」 does, wherever it is given (⌘O, the
-    /// toolbar, the menu bar, the web page's folder button). The app answers it with what it
-    /// has: the web page the browser's folder picker.
+    /// toolbar, the menu bar, the web page's open button). The app answers it with what it
+    /// has: the desktop its open dialog, the web page its menu of the browser's folder and
+    /// file pickers.
     pub fn request_open(&mut self) {
-        self.open_requested = true;
+        self.open_requested = Some(OpenRequest::Any);
     }
 
     /// Whether the open dialog was asked for since the last call; the app shows it then.
     pub fn take_open_request(&mut self) -> bool {
-        std::mem::take(&mut self.open_requested)
+        self.take_open().is_some()
+    }
+
+    /// What the open dialog was asked for with since the last call, if it was.
+    pub fn take_open(&mut self) -> Option<OpenRequest> {
+        self.open_requested.take()
     }
 
     /// Draws `page` over the view, in place of the page already over it: what the commands

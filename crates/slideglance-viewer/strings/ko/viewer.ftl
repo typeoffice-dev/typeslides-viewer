@@ -26,7 +26,6 @@ viewer-fonts-no-face = 앱 글꼴에 쓸 수 있는 글꼴이 없습니다.
 
 ## The apps: opening a presentation and fetching the fonts
 viewer-open-failed = 프레젠테이션을 열 수 없습니다.
-viewer-open-folder = 프레젠테이션 폴더 열기…
 viewer-fetching-fonts = 앱 글꼴을 받는 중
 viewer-fetching-faces = 프레젠테이션이 요청한 글꼴을 받는 중({ $count }개)
 viewer-fonts-unfetched = 앱 글꼴 일부를 받지 못했습니다.

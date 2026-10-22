@@ -13,7 +13,7 @@
 //! that shows it, and resets the canvas. An edit made afterwards by the presentation's writer
 //! goes through the session's incremental path as before.
 //!
-//! Bound: one refusal (the last), one open request, the recent list ([`RECENT_MAX`] entries)
+//! Bound: the recent list ([`RECENT_MAX`] entries)
 //! and the rows the start page shows of it (at most the shown count), read again when the
 //! list changes.
 
@@ -26,7 +26,7 @@ use icu_calendar::{Date, Iso};
 use icu_datetime::input::Time;
 use slideglance_doc::ENTRY;
 use slideglance_font::AppFonts;
-use slideglance_l10n::{Args, DateTime, Message, ScreenText};
+use slideglance_l10n::{Args, DateTime, ScreenText};
 use slideglance_look::widgets::{
     RecentEntry as StartEntry, RecentKind as StartKind, StartAction, StartPage,
 };
@@ -39,101 +39,9 @@ use crate::keys;
 use crate::recent::{
     RECENT_MAX, RECENT_SHOWN, RecentEntry, RecentKind, RecentList, presentation_name,
 };
+use crate::refusal::OpenRefusal;
 use crate::settings::Startup;
 use crate::{READ_LIMITS, Viewer, reason};
-
-/// The button of an error bar that answers a refusal: the open dialog again.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum OpenAgain {
-    /// 「다른 폴더 열기…」
-    Folder,
-    /// 「다른 파일 열기…」
-    File,
-}
-
-/// Why a chosen path was not opened. The presentation shown stays shown.
-#[derive(Clone, Debug, PartialEq)]
-pub enum OpenRefusal {
-    /// A folder without the deck module: 「프레젠테이션이 아닌 폴더」.
-    NotAPresentationFolder { name: String },
-    /// A PPTX file the import refused: 「열 수 없는 PPTX」, with the sentence of its kind of
-    /// failure ([`reason::doc_error`]).
-    UnreadablePptx { reason: Message },
-    /// A file that is neither a presentation folder nor a PPTX file.
-    NotAPresentation { name: String },
-    /// A folder or file that is no longer where it was, as a recent entry or the command line
-    /// named it; `listed` when it was a recent entry, which is dropped from the list.
-    NotFound {
-        name: String,
-        kind: RecentKind,
-        listed: bool,
-    },
-    /// A presentation folder that could not be read or watched.
-    UnreadableFolder { name: String },
-}
-
-impl OpenRefusal {
-    /// The sentence of the error bar.
-    #[must_use]
-    pub fn message(&self) -> Message {
-        match self {
-            OpenRefusal::NotAPresentationFolder { name } => Message::new(
-                keys::VIEWER_OPEN_NOT_A_PRESENTATION_FOLDER,
-                Args::new().text("name", name),
-            ),
-            OpenRefusal::UnreadablePptx { reason } => Message::new(
-                keys::VIEWER_OPEN_PPTX,
-                Args::new().message("reason", reason.clone()),
-            ),
-            OpenRefusal::NotAPresentation { name } => Message::new(
-                keys::VIEWER_OPEN_NOT_A_PRESENTATION,
-                Args::new().text("name", name),
-            ),
-            OpenRefusal::NotFound { name, listed, .. } => Message::new(
-                match listed {
-                    true => keys::VIEWER_OPEN_NOT_FOUND_LISTED,
-                    false => keys::VIEWER_OPEN_NOT_FOUND,
-                },
-                Args::new().text("name", name),
-            ),
-            OpenRefusal::UnreadableFolder { name } => Message::new(
-                keys::VIEWER_OPEN_FOLDER_UNREADABLE,
-                Args::new().text("name", name),
-            ),
-        }
-    }
-
-    /// The button the error bar offers.
-    #[must_use]
-    pub fn again(&self) -> OpenAgain {
-        match self {
-            OpenRefusal::NotAPresentationFolder { .. } | OpenRefusal::UnreadableFolder { .. } => {
-                OpenAgain::Folder
-            }
-            OpenRefusal::NotFound {
-                kind: RecentKind::Folder,
-                ..
-            } => OpenAgain::Folder,
-            OpenRefusal::UnreadablePptx { .. }
-            | OpenRefusal::NotAPresentation { .. }
-            | OpenRefusal::NotFound {
-                kind: RecentKind::Pptx,
-                ..
-            } => OpenAgain::File,
-        }
-    }
-}
-
-impl OpenAgain {
-    /// The button's text.
-    #[must_use]
-    pub fn label(self) -> slideglance_l10n::Key {
-        match self {
-            OpenAgain::Folder => keys::VIEWER_OPEN_OTHER_FOLDER,
-            OpenAgain::File => keys::VIEWER_OPEN_OTHER_FILE,
-        }
-    }
-}
 
 /// One row of the start page's recent list.
 #[derive(Clone, Debug, PartialEq)]
@@ -223,7 +131,7 @@ fn target(path: &Path) -> Result<Target, OpenRefusal> {
 }
 
 /// The desktop viewer's opening state: the app font set every presentation is opened with,
-/// what is open, the recent list, the last refusal and a pending open request.
+/// what is open and the recent list.
 #[derive(Default)]
 pub(crate) struct Opening {
     fonts: Option<Arc<AppFonts>>,
@@ -235,7 +143,6 @@ pub(crate) struct Opening {
     /// The rows as the start page draws them, until the rows, the UI language or the day
     /// change.
     written: Option<Written>,
-    refusal: Option<OpenRefusal>,
 }
 
 impl Opening {
@@ -365,18 +272,6 @@ impl Viewer {
         });
     }
 
-    /// Why the last chosen path was not opened, until the bar is closed or a presentation
-    /// opens.
-    #[must_use]
-    pub fn open_refusal(&self) -> Option<&OpenRefusal> {
-        self.opening.refusal.as_ref()
-    }
-
-    /// Closes the error bar of a refusal.
-    pub fn dismiss_open_refusal(&mut self) {
-        self.opening.refusal = None;
-    }
-
     /// The folder or file shown, and which it is.
     #[must_use]
     pub fn opened(&self) -> Option<(&Path, RecentKind)> {
@@ -419,7 +314,7 @@ impl Viewer {
         let target = match target(path) {
             Ok(target) => target,
             Err(refusal) => {
-                self.opening.refusal = Some(refusal);
+                self.refuse(refusal);
                 return;
             }
         };
@@ -431,29 +326,20 @@ impl Viewer {
                     (root, RecentKind::Folder)
                 }
                 Err(_) => {
-                    self.opening.refusal = Some(OpenRefusal::UnreadableFolder {
+                    self.refuse(OpenRefusal::UnreadableFolder {
                         name: presentation_name(&root, RecentKind::Folder),
                     });
                     return;
                 }
             },
             Target::Pptx(file) => {
-                match Session::view_pptx(PackageOrigin::File(file.clone()), &READ_LIMITS, fonts) {
-                    Ok(session) => {
-                        self.open(session);
-                        (file, RecentKind::Pptx)
-                    }
-                    Err(e) => {
-                        self.opening.refusal = Some(OpenRefusal::UnreadablePptx {
-                            reason: reason::doc_error(&e),
-                        });
-                        return;
-                    }
+                if !self.open_pptx(PackageOrigin::File(file.clone()), &READ_LIMITS, fonts) {
+                    return;
                 }
+                (file, RecentKind::Pptx)
             }
         };
         let opened = std::fs::canonicalize(&opened).unwrap_or(opened);
-        self.opening.refusal = None;
         self.remember(RecentEntry {
             path: opened.clone(),
             kind,
@@ -472,7 +358,7 @@ impl Viewer {
         };
         if std::fs::exists(&entry.path).is_ok_and(|e| !e) {
             self.forget(&entry.path);
-            self.opening.refusal = Some(OpenRefusal::NotFound {
+            self.refuse(OpenRefusal::NotFound {
                 name: entry.name(),
                 kind: entry.kind,
                 listed: true,

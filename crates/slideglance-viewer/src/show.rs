@@ -555,9 +555,7 @@ impl Viewer {
             .zoom(Zoom::Fit)
             .playing(playing)
             .show(ui, &mut self.canvas);
-        if let Some(e) = &out.error {
-            self.message = Some(slide_failed(index, e));
-        }
+        self.drew(index, out.error.as_ref());
         let press = pressed_at(ui, &out.response);
         let (Some(t), Ok(rest)) = (
             out.transform,

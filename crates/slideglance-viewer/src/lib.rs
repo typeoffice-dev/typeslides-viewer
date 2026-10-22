@@ -69,6 +69,7 @@ mod pdf;
 mod play;
 pub mod reason;
 pub mod recent;
+mod refusal;
 pub mod settings;
 mod settings_ui;
 mod shell;
@@ -88,7 +89,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use egui::{Context, Ui, ViewportCommand};
-use slideglance_canvas::{CanvasState, DeckFonts, Zoom};
+use slideglance_canvas::{CanvasError, CanvasState, DeckFonts, Zoom};
 use slideglance_doc::LayoutFailure;
 use slideglance_draw::{NodeKey, Rect};
 use slideglance_font::{AppFontError, AppFonts};
@@ -97,9 +98,7 @@ use slideglance_look::Look;
 use slideglance_look::tokens::window::SLIDE_LIST_WIDTH;
 use slideglance_model::deck::Deck;
 use slideglance_pdf::PdfOutput;
-use slideglance_pptx::{
-    END_RECORDS, ENTRIES, INPUT_BYTES, PackageOrigin, RELATIONSHIPS, ReadLimits,
-};
+use slideglance_pptx::{END_RECORDS, ENTRIES, INPUT_BYTES, RELATIONSHIPS, ReadLimits};
 use slideglance_render::UiLanguage;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_session::DRAIN_INTERVAL;
@@ -107,7 +106,7 @@ use slideglance_session::Session;
 
 use crate::components::NUMBER_COLUMN;
 
-pub use dispatch::Page;
+pub use dispatch::{OpenRequest, Page};
 #[cfg(not(target_arch = "wasm32"))]
 pub use export::{
     ExportCause, ExportDefaults, ExportHost, ExportStage, LeftOut, LeftOutKind, LocationRequest,
@@ -118,9 +117,10 @@ pub use export_ui::ExportBarAction;
 pub use hosts::BarCommand;
 pub use l10n::{RESOURCES, keys};
 #[cfg(not(target_arch = "wasm32"))]
-pub use opening::{OpenAgain, OpenRefusal, RecentRow};
+pub use opening::RecentRow;
 pub use pdf::PdfExportError;
 pub use play::MediaBookmark;
+pub use refusal::{OpenAgain, OpenRefusal, Reading};
 pub use show::clock;
 
 /// What a PPTX opened in the browser may inflate. A wasm32 page addresses at most 4 GiB.
@@ -155,7 +155,7 @@ pub const BROWSER_READ_LIMITS: ReadLimits = ReadLimits {
 };
 
 /// What a PPTX opened in the desktop viewer may inflate, within the desktop process's peak
-/// of 900 MB. The desktop opens a package from its file ([`PackageOrigin::File`]) and holds
+/// of 900 MB. The desktop opens a package from its file (`PackageOrigin::File`) and holds
 /// none of its bytes: each binary part is inflated once to hash it and then from the file only
 /// when it is loaded. A part played from the package rather than loaded whole (a video) is
 /// never held, so a part may inflate to 2 GiB and the package to 4 GiB, its own bytes 4 GiB,
@@ -288,6 +288,15 @@ pub struct Viewer {
     export: export::Export,
     /// Why the deck could not be opened, watched or drawn.
     message: Option<Message>,
+    /// Why the last presentation chosen was not opened.
+    refusal: Option<refusal::OpenRefusal>,
+    /// The presentation chosen and being read, until it opens or is refused.
+    reading: Option<refusal::Reading>,
+    /// The name of the presentation shown when it was opened from memory, by the name of the
+    /// file or folder it was read from.
+    named: Option<String>,
+    /// The slide that could not be drawn and why, until it is drawn or the deck is built again.
+    slide_problem: Option<(usize, Message)>,
     /// What the app reports of something done: where an export went.
     notice: Option<Message>,
     /// The UI language and its parsed text.
@@ -298,10 +307,15 @@ pub struct Viewer {
     page: Option<Page>,
     /// Whether the find field takes the keyboard when it is next drawn.
     find_focus: bool,
-    /// Whether 「열기」 asked the app for its open dialog since the app last looked.
-    open_requested: bool,
+    /// Where the last frame drew a field that takes text, in points.
+    // The slide boxes take `Rect` (slideglance-draw) in this file; the screen's is egui's.
+    text_field: Option<egui::Rect>,
+    /// What 「열기」 asked the app's open dialog for since the app last looked.
+    open_requested: Option<dispatch::OpenRequest>,
     /// Whether the app answers that request ([`Viewer::answer_open`]).
     open_answered: bool,
+    /// Whether the app's way to choose a presentation takes folders ([`Viewer::offer_folders`]).
+    folders: bool,
     /// The scale the normal view's last frame drew a fitted slide at, which a zoom step
     /// starts from.
     fitted: Option<f32>,
@@ -362,13 +376,19 @@ impl Default for Viewer {
             #[cfg(not(target_arch = "wasm32"))]
             export: export::Export::default(),
             message: None,
+            refusal: None,
+            reading: None,
+            named: None,
+            slide_problem: None,
             notice: None,
             l10n: Localizer::new(FALLBACK, &resources()),
             fullscreen: false,
             page: None,
             find_focus: false,
-            open_requested: false,
+            text_field: None,
+            open_requested: None,
             open_answered: false,
+            folders: true,
             fitted: None,
             look: Look::new(),
             title_bar: None,
@@ -417,6 +437,10 @@ impl Viewer {
         self.hits.clear();
         self.hit = None;
         self.message = None;
+        self.refusal = None;
+        self.reading = None;
+        self.named = None;
+        self.slide_problem = None;
         self.notice = None;
         self.fitted = None;
         self.canvas = CanvasState::default();
@@ -427,25 +451,6 @@ impl Viewer {
             self.reset_export();
         }
         self.rebuilt();
-    }
-
-    /// Opens the PPTX package at `origin` read-only within `limits` in place of
-    /// what was shown ([`Session::view_pptx`]), or shows why it cannot be opened. The desktop
-    /// passes the file ([`PackageOrigin::File`]), whose binary parts are read from it again
-    /// when they are loaded; the browser passes the bytes it was given.
-    pub fn open_pptx(
-        &mut self,
-        origin: PackageOrigin,
-        limits: &ReadLimits,
-        fonts: Option<Arc<AppFonts>>,
-    ) {
-        match Session::view_pptx(origin, limits, fonts) {
-            Ok(session) => self.open(session),
-            Err(e) => self.fail(Message::new(
-                keys::VIEWER_OPEN_PPTX,
-                Args::new().message("reason", reason::doc_error(&e)),
-            )),
-        }
     }
 
     /// Builds the deck again after faces the app font set was waiting for arrived
@@ -459,6 +464,7 @@ impl Viewer {
 
     /// Shows why a deck could not be opened.
     pub fn fail(&mut self, message: impl Into<Message>) {
+        self.reading = None;
         self.message = Some(message.into());
     }
 
@@ -545,10 +551,43 @@ impl Viewer {
         (&self.hits, self.hit)
     }
 
+    /// Where the last frame drew a field that takes text (the find field), in points: what a
+    /// touch screen's app reads to give its text input the keyboard within the tap that lands
+    /// on it, which its system requires before it shows the on-screen keyboard.
+    #[must_use]
+    // The slide boxes take `Rect` (slideglance-draw) in this file; the screen's is egui's.
+    pub fn text_field(&self) -> Option<egui::Rect> {
+        self.text_field
+    }
+
     /// Why the deck could not be opened, watched or drawn.
     #[must_use]
     pub fn message(&self) -> Option<&Message> {
         self.message.as_ref()
+    }
+
+    /// Why the slide the status line names could not be drawn, until it is drawn or the deck
+    /// is built again.
+    #[must_use]
+    pub fn slide_problem(&self) -> Option<&Message> {
+        self.slide_problem.as_ref().map(|(_, m)| m)
+    }
+
+    /// Notes how drawing the slide `index` went: a failure is told in the status line, and a
+    /// slide drawn takes back what was told of it.
+    pub(crate) fn drew(&mut self, index: usize, error: Option<&CanvasError>) {
+        match error {
+            Some(e) => self.slide_problem = Some((index, show::slide_failed(index, e))),
+            None => {
+                if self
+                    .slide_problem
+                    .as_ref()
+                    .is_some_and(|(i, _)| *i == index)
+                {
+                    self.slide_problem = None;
+                }
+            }
+        }
     }
 
     fn deck(&self) -> Option<&Deck> {
@@ -628,6 +667,8 @@ impl Viewer {
         };
         let changes = session.take_drawn_changes();
         session.take_changes();
+        // The slides are drawn again from this build, and say again what they cannot draw.
+        self.slide_problem = None;
         if !changes.is_empty() {
             self.canvas.invalidate(changes.all, &changes.slides);
         }
@@ -655,6 +696,7 @@ impl Viewer {
     /// keys are the command table's alone: egui's own zoom keys are turned off.
     pub fn show(&mut self, ui: &mut Ui) {
         self.look.apply_once(ui.ctx());
+        self.text_field = None;
         if ui.ctx().options(|o| o.zoom_with_keyboard) {
             ui.ctx().options_mut(|o| o.zoom_with_keyboard = false);
         }
@@ -687,7 +729,13 @@ impl Viewer {
     /// What the status line says: why the deck is not shown or not drawn, else what was
     /// done last.
     fn status(&self) -> Option<ScreenText> {
+        if let Some(m) = self.reading_status() {
+            return Some(self.l10n.message(&m));
+        }
         if let Some(m) = &self.message {
+            return Some(self.l10n.message(m));
+        }
+        if let Some((_, m)) = &self.slide_problem {
             return Some(self.l10n.message(m));
         }
         if let Some(session) = &self.session {

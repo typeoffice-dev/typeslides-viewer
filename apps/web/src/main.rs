@@ -1,14 +1,20 @@
 //! The SlideGlance viewer in the browser: a canvas filling the page, with the viewer in it.
 //!
-//! 「Open deck folder」 picks a deck folder; its files are read into memory and shown through
-//! `Session::view_files`. The app font set is fetched from `fonts/` beside the page as a
+//! 「Open」 (the page bar's button, ⌘O and the viewer's own 「열기」, all through the command
+//! table) opens a menu of the browser's two pickers, one for a presentation folder and one for a
+//! PPTX file, since a browser offers no picker that takes both; the button of a refusal's bar
+//! opens the picker it names. A folder or a file dropped on the page opens too, the first of
+//! several. What was chosen is read into memory and opened by the viewer as the desktop opens
+//! it: a folder's files as a view session when they hold the deck module, a PPTX file imported
+//! within the browser's read limits; what cannot be opened is answered with the desktop's error
+//! bar. The browser reads it once and watches nothing. The app font set is fetched from `fonts/` beside the page as a
 //! deck's text asks for its faces: only Liberation Sans, the face a family nothing maps draws
 //! in, is fetched before the first deck opens. A face asked for and not arrived answers absent,
 //! so the deck is measured and drawn with the faces that stand in for it, the file is fetched,
 //! and when it arrives the deck is built and drawn again with it; once every face asked for has
 //! arrived the slides are the ones the whole set draws. A file that cannot be fetched stays
 //! absent and the status line names it. 「Export PDF」 hands the document to the browser as a
-//! download named `deck.pdf`.
+//! download named after the presentation, as the desktop names its file.
 //!
 //! The page marks two moments on the browser's performance timeline for a timing harness:
 //! `slideglance-deck-drawn` when a deck's first slide is first drawn, and
@@ -37,23 +43,26 @@ mod web {
     use std::sync::Arc;
     use std::time::Duration;
 
-    use eframe::egui::{Context, Ui};
+    use eframe::egui::{Context, Popup, PopupCloseBehavior, Rect, Response, Ui, pos2};
     use eframe::{App, AppCreator, Frame, WebOptions, WebRunner};
-    use slideglance_doc::{ENTRY, Files};
+    use slideglance_doc::Files;
     use slideglance_font::{
         AppFonts, AppStyle, ArrivingSource, LAST_RESORT_FAMILIES, app_font_files,
     };
     use slideglance_l10n::{Args, Message};
     use slideglance_look::Icon;
-    use slideglance_look::widgets::{Edge, Label, Surface, Tone, ToolbarButton, WindowLayout};
-    use slideglance_session::Session;
+    use slideglance_look::widgets::{
+        Edge, Label, MenuItem, MenuKind, Surface, Tone, ToolbarButton, WindowLayout, menu_frame,
+    };
     use slideglance_viewer::app_data::AppData;
     use slideglance_viewer::commands::Command;
     use slideglance_viewer::keys::{
         VIEWER_FETCHING_FACES, VIEWER_FETCHING_FONTS, VIEWER_FONTS_UNFETCHED, VIEWER_FONTS_UNREAD,
-        VIEWER_OPEN_FAILED, VIEWER_OPEN_FOLDER, VIEWER_PDF_DOWNLOAD_FAILED, VIEWER_PDF_DOWNLOADED,
+        VIEWER_OPEN_FAILED, VIEWER_PDF_DOWNLOAD_FAILED, VIEWER_PDF_DOWNLOADED, VIEWER_WEB_OPEN,
+        VIEWER_WEB_OPEN_FILE, VIEWER_WEB_OPEN_FOLDER,
     };
-    use slideglance_viewer::{Viewer, readable_fonts};
+    use slideglance_viewer::recent::RecentKind;
+    use slideglance_viewer::{OpenAgain, OpenRequest, View, Viewer, readable_fonts};
     use wasm_bindgen::JsCast as _;
     use wasm_bindgen::prelude::{Closure, JsValue};
     use wasm_bindgen_futures::{JsFuture, spawn_local};
@@ -63,8 +72,24 @@ mod web {
     }
     use about::ABOUT;
 
-    /// The name the PDF export is downloaded under.
+    /// The name the PDF export is downloaded under when the presentation came from no file or
+    /// folder.
     const PDF_NAME: &str = "deck.pdf";
+
+    /// A presentation chosen in a picker or dropped on the page, read into memory.
+    enum Chosen {
+        /// The files of the folder named `name`, by their paths below it.
+        Folder { name: String, files: Files },
+        /// The file named `name`.
+        File { name: String, bytes: Vec<u8> },
+    }
+
+    /// The browser's pickers, hidden in the page: a PPTX file's, and a folder's where the
+    /// browser picks folders ([`picks_folders`]).
+    struct Pickers {
+        folder: Option<web_sys::HtmlInputElement>,
+        file: web_sys::HtmlInputElement,
+    }
 
     /// What the page's callbacks hand the app between frames.
     #[derive(Default)]
@@ -79,12 +104,22 @@ mod web {
         unfetched: Vec<String>,
         /// The fetches not finished.
         in_flight: usize,
-        /// The files of a deck folder picked and read.
-        deck: Option<Files>,
+        /// The presentation chosen and read, until the first face arrived and it is opened.
+        chosen: Option<Chosen>,
+        /// The presentation chosen and being read: its name, whether it is a folder, and the
+        /// bytes read of all its bytes.
+        reading: Option<(String, RecentKind, u64, u64)>,
         /// Why something could not be read.
         failure: Option<Message>,
         /// Whether the first face is still being fetched.
         fetching: bool,
+        /// The app's context, once it runs, which a callback asks for the frame that takes
+        /// what it handed over: the page draws only when something asks it to.
+        repaint: Option<Context>,
+        /// Where the last frame drew a field that takes text, in CSS pixels of the canvas.
+        text_field: Option<Rect>,
+        /// Whether the page left the browser's full screen since the app last looked.
+        left_full_screen: bool,
     }
 
     /// Where the page stands on the moments it marks for a timing harness.
@@ -102,7 +137,7 @@ mod web {
     struct Page {
         viewer: Viewer,
         inbox: Rc<RefCell<Inbox>>,
-        picker: Option<web_sys::HtmlInputElement>,
+        pickers: Option<Pickers>,
         /// The object URL of the last PDF handed to the browser, held until the next one so
         /// the browser can finish reading it: one document's bytes at most.
         download: Option<String>,
@@ -111,10 +146,19 @@ mod web {
         /// The set's generation the UI fonts were last made at.
         ui_fonts_at: Option<u64>,
         marked: Marked,
+        /// Whether the page asked for full screen for the show running.
+        full_screen: bool,
+        /// Whether the frame that says the presentation read is being made was drawn, so the
+        /// next one makes it: making it holds the page until it is made.
+        told_making: bool,
+        /// The canvas the viewer draws in, whose backing store the page keeps at its size on
+        /// the screen in device pixels ([`fit_canvas`]).
+        canvas: web_sys::HtmlCanvasElement,
     }
 
     impl App for Page {
         fn logic(&mut self, ctx: &Context, _frame: &mut Frame) {
+            fit_canvas(&self.canvas, ctx);
             if let Some(reduce) = reduced_motion() {
                 self.viewer.set_system_motion(reduce);
             }
@@ -125,13 +169,29 @@ mod web {
             if let Some(failure) = inbox.failure.take() {
                 self.viewer.fail(failure);
             }
-            if !inbox.fetching
-                && let Some(files) = inbox.deck.take()
+            if let Some((name, kind, read, total)) = inbox.reading.take() {
+                self.viewer.read_progress(&name, kind, read, total);
+            }
+            // The frame that says the presentation is being made is drawn before it is made,
+            // which holds the page until it is done.
+            if inbox.chosen.is_some() && !self.told_making {
+                self.told_making = true;
+                self.viewer.read_all();
+                ctx.request_repaint();
+            } else if !inbox.fetching
+                && let Some(chosen) = inbox.chosen.take()
             {
+                self.told_making = false;
                 let fonts = inbox.fonts.clone();
-                self.built_at = fonts.as_ref().map_or(0, |f| f.generation());
-                self.viewer.open(Session::view_files(files, ENTRY, fonts));
-                self.marked = Marked::Nothing;
+                let generation = fonts.as_ref().map_or(0, |f| f.generation());
+                let opened = match chosen {
+                    Chosen::Folder { name, files } => self.viewer.open_files(&name, files, fonts),
+                    Chosen::File { name, bytes } => self.viewer.open_bytes(&name, bytes, fonts),
+                };
+                if opened {
+                    self.built_at = generation;
+                    self.marked = Marked::Nothing;
+                }
             }
             if !inbox.unfetched.is_empty() {
                 let files = std::mem::take(&mut inbox.unfetched).join(", ");
@@ -162,7 +222,7 @@ mod web {
                     }
                 }
             }
-            if inbox.fetching || inbox.deck.is_some() {
+            if inbox.fetching || inbox.chosen.is_some() {
                 ctx.request_repaint_after(Duration::from_millis(100));
             }
             drop(inbox);
@@ -171,10 +231,15 @@ mod web {
 
         fn ui(&mut self, ui: &mut Ui, _frame: &mut Frame) {
             if let Some(exported) = self.viewer.take_pdf() {
+                // Named after the presentation, as the desktop's export names it.
+                let name = self
+                    .viewer
+                    .pdf_name()
+                    .unwrap_or_else(|| PDF_NAME.to_string());
                 let notice = match exported {
-                    Ok(out) => match download(PDF_NAME, &out.pdf, &mut self.download) {
+                    Ok(out) => match download(&name, &out.pdf, &mut self.download) {
                         Ok(()) => {
-                            Message::new(VIEWER_PDF_DOWNLOADED, Args::new().text("file", PDF_NAME))
+                            Message::new(VIEWER_PDF_DOWNLOADED, Args::new().text("file", name))
                         }
                         Err(e) => {
                             web_sys::console::error_1(&e);
@@ -185,43 +250,120 @@ mod web {
                 };
                 self.viewer.notify(notice);
             }
-            // The page's folder button gives 「열기」 through the command table, as ⌘O and the
-            // viewer's own 「열기」 do; the request is answered below with the browser's picker.
+            // The page's open button gives 「열기」 through the command table, as ⌘O and the
+            // viewer's own 「열기」 do; the request is answered below with the pickers' menu.
             let mut run_open = false;
-            WindowLayout::new(ui, "web").bar(Edge::Top, Surface::Chrome, |ui| {
-                let l10n = self.viewer.localizer();
-                let open = ToolbarButton::new(
-                    self.viewer.look(),
-                    Icon::FolderOpen,
-                    l10n.text(VIEWER_OPEN_FOLDER),
-                )
-                .enabled(self.viewer.enabled(Command::Open));
-                if ui.add(open).clicked() {
-                    run_open = true;
-                }
-                let inbox = self.inbox.borrow();
-                if inbox.fetching {
-                    ui.add(Label::new(l10n.text(VIEWER_FETCHING_FONTS)).tone(Tone::Secondary));
-                } else if inbox.in_flight > 0 {
-                    let args = Args::new().number("count", inbox.in_flight as f64);
-                    let fetching = l10n.text_with(VIEWER_FETCHING_FACES, &args);
-                    ui.add(Label::new(fetching).tone(Tone::Secondary));
-                }
-            });
+            let mut opener = None;
+            // The show takes the whole page: the page bar is left out while it runs.
+            let showing = self.viewer.view() == View::Show;
+            if !showing {
+                WindowLayout::new(ui, "web").bar(Edge::Top, Surface::Chrome, |ui| {
+                    let l10n = self.viewer.localizer();
+                    let open = ToolbarButton::new(
+                        self.viewer.look(),
+                        Icon::FolderOpen,
+                        l10n.text(VIEWER_WEB_OPEN),
+                    )
+                    .enabled(self.viewer.enabled(Command::Open));
+                    let open = ui.add(open);
+                    if open.clicked() {
+                        run_open = true;
+                    }
+                    opener = Some(open);
+                    let inbox = self.inbox.borrow();
+                    if inbox.fetching {
+                        ui.add(Label::new(l10n.text(VIEWER_FETCHING_FONTS)).tone(Tone::Secondary));
+                    } else if inbox.in_flight > 0 {
+                        let args = Args::new().number("count", inbox.in_flight as f64);
+                        let fetching = l10n.text_with(VIEWER_FETCHING_FACES, &args);
+                        ui.add(Label::new(fetching).tone(Tone::Secondary));
+                    }
+                });
+            }
             if run_open {
                 self.viewer.run(ui.ctx(), Command::Open);
             }
             self.viewer.show(ui);
-            if self.viewer.take_open_request()
-                && let Some(picker) = &self.picker
-            {
-                picker.click();
+            self.follow_show();
+            self.inbox.borrow_mut().text_field = self.viewer.text_field();
+            if let Some(opener) = &opener {
+                self.answer_open(ui, opener);
             }
             self.mark();
         }
     }
 
     impl Page {
+        /// Keeps the page in the browser's full screen while the slide show runs: asks for it
+        /// in the frame the show starts in (still within the gesture that started it), leaves
+        /// it when the show ends, and ends the show when the user leaves full screen (Esc, the
+        /// browser's own control), as the desktop ends it. A browser that refuses full screen
+        /// shows the show filling the page.
+        fn follow_show(&mut self) {
+            let showing = self.viewer.view() == View::Show;
+            let left = std::mem::take(&mut self.inbox.borrow_mut().left_full_screen);
+            if showing && left && self.full_screen {
+                self.full_screen = false;
+                if let Some(ctx) = self.inbox.borrow().repaint.clone() {
+                    self.viewer.run(&ctx, Command::EndShow);
+                }
+                return;
+            }
+            match (showing, self.full_screen) {
+                (true, false) => {
+                    self.full_screen = true;
+                    request_full_screen();
+                }
+                (false, true) => {
+                    self.full_screen = false;
+                    exit_full_screen();
+                }
+                _ => {}
+            }
+        }
+
+        /// Answers 「열기」 with what it asked for: the menu of the two pickers under the page's
+        /// open button, or the picker a refusal's bar names; on a browser that picks no
+        /// folders, the file picker alone, with no menu of one row. A row of the menu opens its
+        /// picker within the click that chose it, which the browser requires of a picker.
+        fn answer_open(&mut self, ui: &Ui, opener: &Response) {
+            let Some(pickers) = &self.pickers else {
+                return;
+            };
+            let menu = opener.id.with("open-menu");
+            match (self.viewer.take_open(), &pickers.folder) {
+                (None, _) => {}
+                (Some(_), None) => pickers.file.click(),
+                (Some(OpenRequest::Any), Some(_)) => Popup::open_id(ui.ctx(), menu),
+                (Some(OpenRequest::Again(OpenAgain::Folder)), Some(folder)) => folder.click(),
+                (Some(OpenRequest::Again(OpenAgain::File)), Some(_)) => pickers.file.click(),
+            }
+            let Some(folder_picker) = &pickers.folder else {
+                return;
+            };
+            let look = self.viewer.look();
+            let l10n = self.viewer.localizer();
+            Popup::from_response(opener)
+                .id(menu)
+                .open_memory(None)
+                .close_behavior(PopupCloseBehavior::CloseOnClick)
+                .frame(menu_frame(MenuKind::Light))
+                .show(|ui| {
+                    let folder =
+                        MenuItem::new(look, MenuKind::Light, l10n.text(VIEWER_WEB_OPEN_FOLDER))
+                            .icon(Icon::Folder);
+                    if ui.add(folder).clicked() {
+                        folder_picker.click();
+                    }
+                    let file =
+                        MenuItem::new(look, MenuKind::Light, l10n.text(VIEWER_WEB_OPEN_FILE))
+                            .icon(Icon::DocumentText);
+                    if ui.add(file).clicked() {
+                        pickers.file.click();
+                    }
+                });
+        }
+
         /// Marks the moments a timing harness reads, once per deck: its first slide drawn, and
         /// every face its builds asked for arrived and drawn.
         fn mark(&mut self) {
@@ -269,11 +411,26 @@ mod web {
             ..Inbox::default()
         }));
         spawn_local(fetch_fonts(Rc::clone(&inbox)));
-        let picker = folder_picker(Rc::clone(&inbox));
+        let pickers = pickers(&inbox);
+        if listen_for_drops(&inbox).is_none() {
+            web_sys::console::error_1(&"slideglance-viewer-web: drops are not taken".into());
+        }
         let Some(canvas) = page_canvas() else {
-            web_sys::console::error_1(&"slideglance-viewer-web: no page body to draw in".into());
+            startup_failed(&"slideglance-viewer-web: no page body to draw in".into());
             return;
         };
+        let drawn_in = canvas.clone();
+        if give_keyboard_on_tap(&inbox, &canvas).is_none() {
+            web_sys::console::error_1(&"slideglance-viewer-web: taps give no keyboard".into());
+        }
+        if follow_full_screen(&inbox).is_none() {
+            web_sys::console::error_1(
+                &"slideglance-viewer-web: full screen is not followed".into(),
+            );
+        }
+        if ask_for_frames_on_resize(&inbox).is_none() {
+            web_sys::console::error_1(&"slideglance-viewer-web: resizes are not followed".into());
+        }
         spawn_local(async move {
             let creator: AppCreator<'static> = Box::new(move |creation| {
                 let mut viewer = Viewer::default();
@@ -283,25 +440,221 @@ mod web {
                     viewer.set_app_data(data);
                 }
                 viewer.look().apply(&creation.egui_ctx);
-                // The page answers 「열기」 with the browser's folder picker, when it has one.
-                if picker.is_some() {
+                inbox.borrow_mut().repaint = Some(creation.egui_ctx.clone());
+                // The page answers 「열기」 with the browser's pickers, when it has them.
+                if let Some(pickers) = &pickers {
                     viewer.answer_open();
+                    viewer.offer_folders(pickers.folder.is_some());
                 }
                 Ok(Box::new(Page {
                     viewer,
                     inbox,
-                    picker,
+                    pickers,
                     download: None,
                     built_at: 0,
                     ui_fonts_at: None,
                     marked: Marked::Nothing,
+                    told_making: false,
+                    full_screen: false,
+                    canvas: drawn_in,
                 }))
             });
             let runner = WebRunner::new();
             if let Err(e) = runner.start(canvas, WebOptions::default(), creator).await {
-                web_sys::console::error_1(&e);
+                startup_failed(&e);
             }
         });
+    }
+
+    /// Tells that the viewer could not start, `reason` to the console and to the page's
+    /// startup message (index.html's `startupFailed`), so the page is not left blank.
+    fn startup_failed(reason: &JsValue) {
+        web_sys::console::error_1(reason);
+        let shown = web_sys::window()
+            .and_then(|w| js_sys::Reflect::get(&w, &JsValue::from_str("startupFailed")).ok())
+            .and_then(|f| f.dyn_into::<js_sys::Function>().ok());
+        if let Some(show) = shown {
+            let text = match reason.dyn_ref::<js_sys::Error>() {
+                Some(error) => String::from(error.message()),
+                None => reason.as_string().unwrap_or_else(|| format!("{reason:?}")),
+            };
+            if let Err(e) = show.call1(&JsValue::NULL, &JsValue::from_str(&text)) {
+                web_sys::console::error_1(&e);
+            }
+        }
+    }
+
+    /// Keeps the backing store of `canvas` at its size on the screen times the device pixel
+    /// ratio, so a point of the UI is a CSS pixel at every ratio and the viewer fills the page:
+    /// eframe takes the store's size from the browser's device-pixel box, which some browsers
+    /// report wrongly at load, after a reload or when the ratio changes (another display, a
+    /// rotation, the browser's zoom). A store that was off is set and the next frame drawn at
+    /// the size; one that is right is left alone, so a frame costs one layout read.
+    fn fit_canvas(canvas: &web_sys::HtmlCanvasElement, ctx: &Context) {
+        let Some(window) = web_sys::window() else {
+            return;
+        };
+        let ratio = window.device_pixel_ratio();
+        if !(ratio.is_finite() && ratio > 0.0) {
+            return;
+        }
+        let rect = canvas.get_bounding_client_rect();
+        let side = |css: f64| (css * ratio).round().max(1.0) as u32;
+        let (width, height) = (side(rect.width()), side(rect.height()));
+        if canvas.width() != width || canvas.height() != height {
+            canvas.set_width(width);
+            canvas.set_height(height);
+            ctx.request_repaint();
+        }
+    }
+
+    /// Gives the keyboard to the page's text input (the one eframe types through, placed
+    /// right after the canvas) when a tap lands on the field the last frame drew for text, and
+    /// to the canvas when a tap lands elsewhere while neither has it. A touch system shows its
+    /// on-screen keyboard only for an input focused while the tap is handled, and eframe takes
+    /// a tap's text only while the canvas or its input has the keyboard; the frame that draws
+    /// the tap comes after the tap's handler.
+    fn give_keyboard_on_tap(
+        inbox: &Rc<RefCell<Inbox>>,
+        canvas: &web_sys::HtmlCanvasElement,
+    ) -> Option<()> {
+        let window = web_sys::window()?;
+        let capture = web_sys::AddEventListenerOptions::new();
+        capture.set_capture(true);
+        let inbox = Rc::clone(inbox);
+        let canvas = canvas.clone();
+        let tapped =
+            Closure::<dyn FnMut(web_sys::TouchEvent)>::new(move |event: web_sys::TouchEvent| {
+                let Some(touch) = event.changed_touches().get(0) else {
+                    return;
+                };
+                let bounds = canvas.get_bounding_client_rect();
+                let at = pos2(
+                    (f64::from(touch.client_x()) - bounds.left()) as f32,
+                    (f64::from(touch.client_y()) - bounds.top()) as f32,
+                );
+                let on_field = inbox
+                    .borrow()
+                    .text_field
+                    .is_some_and(|field| field.contains(at));
+                let text_input = canvas
+                    .next_element_sibling()
+                    .and_then(|e| e.dyn_into::<web_sys::HtmlInputElement>().ok());
+                let focused = canvas.owner_document().and_then(|d| d.active_element());
+                let canvas_element: &web_sys::Element = canvas.unchecked_ref();
+                let held = focused.as_ref().is_some_and(|f| {
+                    f == canvas_element
+                        || text_input
+                            .as_ref()
+                            .is_some_and(|i| f == i.unchecked_ref::<web_sys::Element>())
+                });
+                let focus = match (on_field, &text_input) {
+                    (true, Some(input)) => input.focus(),
+                    _ if !held => canvas.focus(),
+                    _ => Ok(()),
+                };
+                if let Err(e) = focus {
+                    web_sys::console::error_1(&e);
+                }
+            });
+        window
+            .add_event_listener_with_callback_and_add_event_listener_options(
+                "touchend",
+                tapped.as_ref().unchecked_ref(),
+                &capture,
+            )
+            .ok()?;
+        // The listener lives as long as the page.
+        tapped.forget();
+        Some(())
+    }
+
+    /// Asks the browser to show the page in full screen. Where it has no full screen for an
+    /// element (iPhone Safari) or refuses it, the page stays as it is and the show fills it.
+    fn request_full_screen() {
+        let Some(page) = web_sys::window()
+            .and_then(|w| w.document())
+            .and_then(|d| d.document_element())
+        else {
+            return;
+        };
+        let request = js_sys::Reflect::get(&page, &JsValue::from_str("requestFullscreen"))
+            .ok()
+            .and_then(|f| f.dyn_into::<js_sys::Function>().ok());
+        let Some(request) = request else {
+            return;
+        };
+        match request.call0(&page) {
+            Ok(asked) => {
+                if let Ok(asked) = asked.dyn_into::<js_sys::Promise>() {
+                    spawn_local(async move {
+                        if let Err(e) = JsFuture::from(asked).await {
+                            web_sys::console::warn_1(&e);
+                        }
+                    });
+                }
+            }
+            Err(e) => web_sys::console::warn_1(&e),
+        }
+    }
+
+    /// Leaves the browser's full screen, if the page is in it.
+    fn exit_full_screen() {
+        let Some(document) = web_sys::window().and_then(|w| w.document()) else {
+            return;
+        };
+        if document.fullscreen_element().is_some() {
+            document.exit_fullscreen();
+        }
+    }
+
+    /// Notes when the page leaves the browser's full screen, and asks for the frame that
+    /// ends the show it was in.
+    fn follow_full_screen(inbox: &Rc<RefCell<Inbox>>) -> Option<()> {
+        let document = web_sys::window()?.document()?;
+        let watched = document.clone();
+        let inbox = Rc::clone(inbox);
+        let changed = Closure::<dyn FnMut()>::new(move || {
+            if watched.fullscreen_element().is_none() {
+                let mut inbox = inbox.borrow_mut();
+                inbox.left_full_screen = true;
+                if let Some(ctx) = &inbox.repaint {
+                    ctx.request_repaint();
+                }
+            }
+        });
+        document
+            .add_event_listener_with_callback("fullscreenchange", changed.as_ref().unchecked_ref())
+            .ok()?;
+        // The listener lives as long as the page.
+        changed.forget();
+        Some(())
+    }
+
+    /// Asks for a frame when the window's size or what the browser shows of the page changes
+    /// (a resize, a rotation, the browser's zoom, its toolbars showing or hiding), whose
+    /// [`fit_canvas`] then sizes the canvas's backing store.
+    fn ask_for_frames_on_resize(inbox: &Rc<RefCell<Inbox>>) -> Option<()> {
+        let window = web_sys::window()?;
+        let inbox = Rc::clone(inbox);
+        let resized = Closure::<dyn FnMut()>::new(move || {
+            if let Some(ctx) = &inbox.borrow().repaint {
+                ctx.request_repaint();
+            }
+        });
+        window
+            .add_event_listener_with_callback("resize", resized.as_ref().unchecked_ref())
+            .ok()?;
+        // What the browser shows of the page changes on its own as well, when its toolbars
+        // show or hide (iOS, Android).
+        if let Some(visible) = window.visual_viewport() {
+            visible
+                .add_event_listener_with_callback("resize", resized.as_ref().unchecked_ref())
+                .ok()?;
+        }
+        // The listener lives as long as the page.
+        resized.forget();
+        Some(())
     }
 
     /// A canvas appended to the page's body, filling it.
@@ -313,16 +666,69 @@ mod web {
             .ok()?
             .dyn_into::<web_sys::HtmlCanvasElement>()
             .ok()?;
+        // Fixed to the page's edges, it fills what the browser shows of the page, its toolbars
+        // left out: iOS draws them over the bottom of a `100vh` box.
         canvas
-            .set_attribute("style", "display:block;width:100vw;height:100vh")
+            .set_attribute(
+                "style",
+                "display:block;position:fixed;left:0;top:0;width:100%;height:100%",
+            )
             .ok()?;
         body.append_child(&canvas).ok()?;
         Some(canvas)
     }
 
-    /// A hidden folder input whose choice is read into `inbox`, every file under the deck
-    /// path it has below the folder picked.
-    fn folder_picker(inbox: Rc<RefCell<Inbox>>) -> Option<web_sys::HtmlInputElement> {
+    /// The page's two pickers, each a hidden file input in the body named by its
+    /// `data-open` (`folder`, `file`), whose choice is read into `inbox`.
+    fn pickers(inbox: &Rc<RefCell<Inbox>>) -> Option<Pickers> {
+        let folder = match picks_folders() {
+            true => Some(picker("folder", inbox, |input| {
+                input.set_multiple(true);
+                input.set_webkitdirectory(true);
+            })?),
+            false => None,
+        };
+        let file = picker("file", inbox, |input| {
+            input.set_accept(PPTX_TYPES);
+        })?;
+        Some(Pickers { folder, file })
+    }
+
+    /// Whether the browser picks folders: a file input knows `webkitdirectory`, and the system
+    /// is not iOS or iPadOS, whose Safari knows the attribute and still picks files only.
+    /// iPadOS's Safari calls itself a Mac; its touch points tell it apart.
+    fn picks_folders() -> bool {
+        let Some(window) = web_sys::window() else {
+            return false;
+        };
+        let knows = window
+            .document()
+            .and_then(|d| d.create_element("input").ok())
+            .is_some_and(|input| {
+                js_sys::Reflect::has(&input, &JsValue::from_str("webkitdirectory")).unwrap_or(false)
+            });
+        let navigator = window.navigator();
+        let agent = navigator.user_agent().unwrap_or_default();
+        let platform = navigator.platform().unwrap_or_default();
+        let ios = ["iPad", "iPhone", "iPod"].iter().any(|d| agent.contains(d))
+            || (platform == "MacIntel" && navigator.max_touch_points() > 1);
+        knows && !ios
+    }
+
+    /// The file types the file picker offers: a PPTX package, by its extension and its media
+    /// type, since iOS greys out a file that matches neither.
+    const PPTX_TYPES: &str =
+        ".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation";
+
+    /// A hidden file input named `kind`, set up by `shape`, appended to the page's body; what is
+    /// chosen in it is read into `inbox`: every file of a folder below the folder picked, or the
+    /// one file picked. The input is emptied after each choice, so the same choice made again
+    /// is read again.
+    fn picker(
+        kind: &'static str,
+        inbox: &Rc<RefCell<Inbox>>,
+        shape: impl FnOnce(&web_sys::HtmlInputElement),
+    ) -> Option<web_sys::HtmlInputElement> {
         let document = web_sys::window()?.document()?;
         let input = document
             .create_element("input")
@@ -330,16 +736,27 @@ mod web {
             .dyn_into::<web_sys::HtmlInputElement>()
             .ok()?;
         input.set_type("file");
-        input.set_multiple(true);
-        input.set_webkitdirectory(true);
+        input.set_hidden(true);
+        input.set_attribute("data-open", kind).ok()?;
+        shape(&input);
+        document.body()?.append_child(&input).ok()?;
         let reading = input.clone();
+        let inbox = Rc::clone(inbox);
         let changed = Closure::<dyn FnMut()>::new(move || {
             let Some(list) = reading.files() else {
                 return;
             };
             let files: Vec<web_sys::File> =
                 (0..list.length()).filter_map(|i| list.get(i)).collect();
-            spawn_local(read_folder(files, Rc::clone(&inbox)));
+            reading.set_value("");
+            match kind {
+                "folder" => spawn_local(read_folder(files, Rc::clone(&inbox))),
+                _ => {
+                    if let Some(file) = files.into_iter().next() {
+                        spawn_local(read_file(file, Rc::clone(&inbox)));
+                    }
+                }
+            }
         });
         input.set_onchange(Some(changed.as_ref().unchecked_ref()));
         // The input lives as long as the page, and so does its handler.
@@ -347,7 +764,55 @@ mod web {
         Some(input)
     }
 
-    /// The browser's languages, most wanted first (`navigator.languages`).
+    /// Takes a folder or a file dropped on the page, the first of several, before the canvas
+    /// does: the browser hands a dropped folder's contents only to its entry, read while the
+    /// drop is handled (`webkitGetAsEntry`), which the canvas does not ask for.
+    fn listen_for_drops(inbox: &Rc<RefCell<Inbox>>) -> Option<()> {
+        let window = web_sys::window()?;
+        let capture = web_sys::AddEventListenerOptions::new();
+        capture.set_capture(true);
+        // The page takes drops wherever they land, so the browser never opens a file itself.
+        let over = Closure::<dyn FnMut(web_sys::DragEvent)>::new(|event: web_sys::DragEvent| {
+            event.prevent_default();
+        });
+        let inbox = Rc::clone(inbox);
+        let dropped =
+            Closure::<dyn FnMut(web_sys::DragEvent)>::new(move |event: web_sys::DragEvent| {
+                event.prevent_default();
+                let Some(items) = event.data_transfer().map(|t| t.items()) else {
+                    return;
+                };
+                let Some(item) = (0..items.length())
+                    .filter_map(|i| items.get(i))
+                    .find(|item| item.kind() == "file")
+                else {
+                    return;
+                };
+                // An item without an entry (a browser that gives none) is read as a file.
+                match item.webkit_get_as_entry() {
+                    Ok(Some(entry)) => spawn_local(read_entry(entry, Rc::clone(&inbox))),
+                    _ => {
+                        if let Ok(Some(file)) = item.get_as_file() {
+                            spawn_local(read_file(file, Rc::clone(&inbox)));
+                        }
+                    }
+                }
+            });
+        for (name, listener) in [("dragover", &over), ("drop", &dropped)] {
+            window
+                .add_event_listener_with_callback_and_add_event_listener_options(
+                    name,
+                    listener.as_ref().unchecked_ref(),
+                    &capture,
+                )
+                .ok()?;
+        }
+        // The listeners live as long as the page.
+        over.forget();
+        dropped.forget();
+        Some(())
+    }
+
     /// Whether the browser asks for reduced motion (`prefers-reduced-motion: reduce`), which
     /// the viewer's 「애니메이션과 화면 전환」 follows while it is set to follow the system;
     /// `None` when the page cannot ask.
@@ -365,6 +830,7 @@ mod web {
         Some(query.matches())
     }
 
+    /// The browser's languages, most wanted first (`navigator.languages`).
     fn browser_languages() -> Vec<String> {
         let Some(window) = web_sys::window() else {
             return Vec::new();
@@ -383,31 +849,193 @@ mod web {
         Message::from(VIEWER_FONTS_UNREAD)
     }
 
-    /// Reads the files of a folder picked into a deck, by their paths below it.
+    /// Reads the files of a folder picked, by their paths below it, into the presentation
+    /// chosen.
     async fn read_folder(files: Vec<web_sys::File>, inbox: Rc<RefCell<Inbox>>) {
-        let mut deck = Files::new();
+        let mut name = String::new();
+        let mut below = Vec::new();
         for file in files {
             let path = js_sys::Reflect::get(&file, &JsValue::from_str("webkitRelativePath"))
                 .ok()
                 .and_then(|v| v.as_string())
                 .unwrap_or_else(|| file.name());
             // The first part is the folder picked.
-            let path = path
-                .split_once('/')
-                .map_or(path.as_str(), |(_, rest)| rest)
-                .to_string();
-            match bytes(JsFuture::from(file.array_buffer()).await) {
-                Ok(b) => {
-                    deck.insert(path, b);
+            let (picked, rest) = path.split_once('/').unwrap_or(("", path.as_str()));
+            if name.is_empty() {
+                name = picked.to_string();
+            }
+            below.push((rest.to_string(), file));
+        }
+        match read_all(&name, RecentKind::Folder, below, &inbox).await {
+            Ok(files) => chose(&inbox, Chosen::Folder { name, files }),
+            Err(e) => unreadable(&inbox, &format!("{name}: {e:?}")),
+        }
+    }
+
+    /// Reads the file picked into the presentation chosen.
+    async fn read_file(file: web_sys::File, inbox: Rc<RefCell<Inbox>>) {
+        let name = file.name();
+        match read_one(&name, file, &inbox).await {
+            Ok(bytes) => chose(&inbox, Chosen::File { name, bytes }),
+            Err(e) => unreadable(&inbox, &format!("{name}: {e:?}")),
+        }
+    }
+
+    /// Reads the folder or file dropped, `entry`, into the presentation chosen: every file
+    /// below a folder by its path below it.
+    async fn read_entry(entry: web_sys::FileSystemEntry, inbox: Rc<RefCell<Inbox>>) {
+        let name = entry.name();
+        let chosen = match entry.is_directory() {
+            true => match list_tree(entry.unchecked_into()).await {
+                Ok(files) => read_all(&name, RecentKind::Folder, files, &inbox)
+                    .await
+                    .map(|files| Chosen::Folder {
+                        name: name.clone(),
+                        files,
+                    }),
+                Err(e) => Err(e),
+            },
+            false => match entry_file(entry.unchecked_ref()).await {
+                Ok(file) => read_one(&name, file, &inbox)
+                    .await
+                    .map(|bytes| Chosen::File {
+                        name: name.clone(),
+                        bytes,
+                    }),
+                Err(e) => Err(e),
+            },
+        };
+        match chosen {
+            Ok(chosen) => chose(&inbox, chosen),
+            Err(e) => unreadable(&inbox, &format!("{name}: {e:?}")),
+        }
+    }
+
+    /// The bytes of the PPTX file `name` chosen, read with its progress told.
+    async fn read_one(
+        name: &str,
+        file: web_sys::File,
+        inbox: &Rc<RefCell<Inbox>>,
+    ) -> Result<Vec<u8>, JsValue> {
+        let mut files =
+            read_all(name, RecentKind::Pptx, vec![(String::new(), file)], inbox).await?;
+        Ok(files
+            .pop_first()
+            .map(|(_, bytes)| bytes)
+            .unwrap_or_default())
+    }
+
+    /// The bytes of `files`, by the paths they are given with, read piece by piece; how many of
+    /// all their bytes have been read is told to the page as each piece arrives, under the
+    /// presentation's `name` and `kind`.
+    async fn read_all(
+        name: &str,
+        kind: RecentKind,
+        files: Vec<(String, web_sys::File)>,
+        inbox: &Rc<RefCell<Inbox>>,
+    ) -> Result<Files, JsValue> {
+        let total = files.iter().map(|(_, f)| f.size() as u64).sum::<u64>();
+        let mut read = 0u64;
+        let tell = |read: u64| {
+            let mut inbox = inbox.borrow_mut();
+            inbox.reading = Some((name.to_string(), kind, read, total));
+            if let Some(ctx) = &inbox.repaint {
+                ctx.request_repaint();
+            }
+        };
+        tell(0);
+        let mut out = Files::new();
+        for (path, file) in files {
+            let reader: web_sys::ReadableStreamDefaultReader =
+                file.stream().get_reader().unchecked_into();
+            let mut bytes = Vec::with_capacity(file.size() as usize);
+            loop {
+                let piece = JsFuture::from(reader.read()).await?;
+                let done = js_sys::Reflect::get(&piece, &JsValue::from_str("done"))?;
+                if done.as_bool() == Some(true) {
+                    break;
                 }
-                Err(e) => {
-                    web_sys::console::error_1(&format!("{path}: {e:?}").into());
-                    inbox.borrow_mut().failure = Some(Message::from(VIEWER_OPEN_FAILED));
-                    return;
+                let value: js_sys::Uint8Array =
+                    js_sys::Reflect::get(&piece, &JsValue::from_str("value"))?.dyn_into()?;
+                let at = bytes.len();
+                bytes.resize(at + value.length() as usize, 0);
+                value.copy_to(&mut bytes[at..]);
+                read += u64::from(value.length());
+                tell(read);
+            }
+            out.insert(path, bytes);
+        }
+        Ok(out)
+    }
+
+    /// Every file below the folder `root`, by its path below it.
+    async fn list_tree(
+        root: web_sys::FileSystemDirectoryEntry,
+    ) -> Result<Vec<(String, web_sys::File)>, JsValue> {
+        // An entry's full path starts with the root's own: `/<root>/`.
+        let prefix = format!("{}/", root.full_path());
+        let mut files = Vec::new();
+        let mut folders = vec![root];
+        while let Some(folder) = folders.pop() {
+            let reader = folder.create_reader();
+            // A reader hands its entries in batches until one comes back empty.
+            loop {
+                let batch = read_entries(&reader).await?;
+                if batch.length() == 0 {
+                    break;
+                }
+                for entry in batch.iter() {
+                    let entry: web_sys::FileSystemEntry = entry.unchecked_into();
+                    if entry.is_directory() {
+                        folders.push(entry.unchecked_into());
+                        continue;
+                    }
+                    let full = entry.full_path();
+                    let path = full.strip_prefix(&prefix).unwrap_or(&full).to_string();
+                    files.push((path, entry_file(entry.unchecked_ref()).await?));
                 }
             }
         }
-        inbox.borrow_mut().deck = Some(deck);
+        Ok(files)
+    }
+
+    /// The next batch of `reader`'s entries; an empty one once it has handed them all.
+    async fn read_entries(
+        reader: &web_sys::FileSystemDirectoryReader,
+    ) -> Result<js_sys::Array, JsValue> {
+        let mut called = Ok(());
+        let promise = js_sys::Promise::new(&mut |resolve, reject| {
+            called = reader.read_entries_with_callback_and_callback(&resolve, &reject);
+        });
+        called?;
+        Ok(JsFuture::from(promise).await?.unchecked_into())
+    }
+
+    /// The file of the file entry `entry`.
+    async fn entry_file(entry: &web_sys::FileSystemFileEntry) -> Result<web_sys::File, JsValue> {
+        let promise = js_sys::Promise::new(&mut |resolve, reject| {
+            entry.file_with_callback_and_callback(&resolve, &reject);
+        });
+        JsFuture::from(promise).await?.dyn_into()
+    }
+
+    /// Hands the presentation chosen and read to the app, and asks for the frame that opens it.
+    fn chose(inbox: &Rc<RefCell<Inbox>>, chosen: Chosen) {
+        let mut inbox = inbox.borrow_mut();
+        inbox.chosen = Some(chosen);
+        if let Some(ctx) = &inbox.repaint {
+            ctx.request_repaint();
+        }
+    }
+
+    /// Tells that a presentation chosen could not be read; the cause goes to the console.
+    fn unreadable(inbox: &Rc<RefCell<Inbox>>, cause: &str) {
+        web_sys::console::error_1(&cause.into());
+        let mut inbox = inbox.borrow_mut();
+        inbox.failure = Some(Message::from(VIEWER_OPEN_FAILED));
+        if let Some(ctx) = &inbox.repaint {
+            ctx.request_repaint();
+        }
     }
 
     /// Hands `bytes` to the browser as a PDF download named `name`, releasing the URL of the

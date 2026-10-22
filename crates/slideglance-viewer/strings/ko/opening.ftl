@@ -23,3 +23,8 @@ viewer-open-other-file = 다른 파일 열기…
 viewer-recent-unread = 최근 목록을 읽을 수 없어 빈 목록으로 표시합니다. 프레젠테이션을 열면 목록을 다시 만듭니다.
 viewer-recent-newer = 최근 목록을 새 버전의 앱이 저장해 읽을 수 없습니다. 목록은 그대로 둡니다.
 viewer-recent-unsaved = 최근 목록을 저장하지 못했습니다. 방금 연 프레젠테이션은 다음에 시작할 때 목록에 없습니다.
+
+# Opening a presentation chosen: the slide area while its files are read (viewer.md 「여는 중」).
+viewer-opening-title = 프레젠테이션을 여는 중입니다
+viewer-opening-file = 「{ $name }」 파일을 읽는 중입니다. 다 읽으면 슬라이드를 만들어 한꺼번에 표시합니다.
+viewer-opening-folder = 「{ $name }」 폴더를 읽는 중입니다. 다 읽으면 슬라이드를 만들어 한꺼번에 표시합니다.

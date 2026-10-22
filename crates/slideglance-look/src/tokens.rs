@@ -560,6 +560,19 @@ pub mod page {
 /// An empty area's notice (mockup `.vw-empty`): the space between its title and its hint.
 pub const NOTICE_GAP: f32 = 12.0;
 
+/// A notice's progress bar under its hint (viewer.md 「치수」 창 진행 막대; mockup `.vw-prog`):
+/// its size, its corner radius, the space above it, its track and its fill.
+pub mod progress {
+    use egui::Color32;
+
+    pub const WIDTH: f32 = 320.0;
+    pub const HEIGHT: f32 = 6.0;
+    pub const RADIUS: u8 = 3;
+    pub const GAP: f32 = 12.0;
+    pub const TRACK: Color32 = Color32::from_rgb(0xDE, 0xDE, 0xDE);
+    pub const FILL: Color32 = super::INK_2;
+}
+
 /// The recent list (viewer.md 「상태의 소유와 한도」 최근 목록; mockup `.bs-list .r`).
 pub mod recent {
     /// The most rows the list shows: the largest number the settings offer (viewer.md).
