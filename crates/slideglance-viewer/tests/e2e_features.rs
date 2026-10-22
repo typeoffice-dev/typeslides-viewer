@@ -75,6 +75,7 @@ fn command_table() -> Value {
                         "shift": c.shift,
                     }),
                     Input::Click => json!("click"),
+                    Input::ShapeClick => json!("shape-click"),
                     Input::NumberThenReturn => json!("number-return"),
                 })
                 .collect();
