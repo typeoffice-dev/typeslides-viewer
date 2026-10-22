@@ -136,11 +136,15 @@ async function check(name, browser, contextOptions, origin, big, problems) {
     if (contextOptions.hasTouch) await page.touchscreen.tap(at.x, at.y);
     else await page.mouse.click(at.x, at.y);
     await settle(page, 800);
-    if (!(await page.evaluate(() => !!document.fullscreenElement))) say("the show did not put the page in full screen");
     if (await pageBar(page)) say("the page bar is drawn during the show");
-    await page.evaluate(() => document.exitFullscreen());
-    await settle(page, 800);
-    if (!(await pageBar(page))) say("leaving full screen did not end the show");
+    // An engine with no full screen for an element (Playwright's WebKit, iPhone Safari) is
+    // checked by the part below, which takes it away.
+    if (await page.evaluate(() => typeof Element.prototype.requestFullscreen === "function")) {
+      if (!(await page.evaluate(() => !!document.fullscreenElement))) say("the show did not put the page in full screen");
+      await page.evaluate(() => document.exitFullscreen());
+      await settle(page, 800);
+      if (!(await pageBar(page))) say("leaving full screen did not end the show");
+    }
     if (args.shot) writeFileSync(args.shot.replace(/\.png$/, `-${name}.png`), await page.screenshot());
     await context.close();
   }
