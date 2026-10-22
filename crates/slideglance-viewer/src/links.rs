@@ -31,7 +31,7 @@ use slideglance_render::boxes::links::{LinkArea, link_areas};
 use crate::hosts::ViewerDialog;
 use crate::keys;
 #[cfg(not(target_arch = "wasm32"))]
-use crate::link_target::{Refusal, checked};
+use crate::link_target::{Refusal, confirmed, lexical};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::recent::RecentKind;
 use crate::{View, Viewer};
@@ -69,8 +69,9 @@ pub(crate) enum LinkRequest {
 #[cfg(not(target_arch = "wasm32"))]
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum LinkDialog {
-    /// The question before a file or another presentation opens: the whole resolved path, and
-    /// the link as the deck states it, checked again when the person confirms.
+    /// The question before a file or another presentation opens: its whole path, and the link
+    /// as the deck states it. The file system is asked about the path only once the person
+    /// confirms.
     Open {
         link: String,
         path: PathBuf,
@@ -173,17 +174,25 @@ fn dialog_for(request: LinkRequest, opened: Option<(&Path, RecentKind)>) -> Link
         LinkRequest::Macro(name) => return LinkDialog::Macro(name),
         LinkRequest::Verb => return LinkDialog::Verb,
     };
-    match checked(&link, opened) {
+    match lexical(&link, opened) {
         Ok(path) => LinkDialog::Open {
             link,
             path,
             presentation,
             slide,
         },
-        Err(Refusal::Remote) => LinkDialog::Remote,
-        Err(Refusal::Kind { name }) => LinkDialog::Kind { name },
-        Err(Refusal::Missing { looked }) => LinkDialog::Missing {
-            file: file_name(&link),
+        Err(refusal) => refused(refusal, &link),
+    }
+}
+
+/// The dialog that says why `link` is not opened.
+#[cfg(not(target_arch = "wasm32"))]
+fn refused(refusal: Refusal, link: &str) -> LinkDialog {
+    match refusal {
+        Refusal::Remote => LinkDialog::Remote,
+        Refusal::Kind { name } => LinkDialog::Kind { name },
+        Refusal::Missing { looked } => LinkDialog::Missing {
+            file: file_name(link),
             looked,
         },
     }
@@ -317,9 +326,10 @@ impl Viewer {
         }
     }
 
-    /// Opens the file the question `dialog` asked about. The link is checked again, and opened
-    /// only when it still resolves to the path the person confirmed; otherwise the dialog of
-    /// what it resolves to now is shown.
+    /// Opens the file the question `dialog` asked about. Only now is the file system asked:
+    /// the path is resolved and checked (`crate::link_target::confirmed`); a path that
+    /// resolves to another file is asked about again with that file's path, and one that fails a
+    /// check says why.
     #[cfg(not(target_arch = "wasm32"))]
     fn open_linked(&mut self, dialog: &LinkDialog) {
         let LinkDialog::Open {
@@ -331,30 +341,37 @@ impl Viewer {
         else {
             return;
         };
-        let request = if *presentation {
-            LinkRequest::Presentation {
-                file: link.clone(),
-                slide: *slide,
+        let target = match confirmed(path) {
+            Ok(target) => target,
+            Err(refusal) => {
+                self.hosts
+                    .dialogs
+                    .open(ViewerDialog::Link(refused(refusal, link)));
+                return;
             }
-        } else {
-            LinkRequest::File { file: link.clone() }
         };
-        let now = dialog_for(request, self.opened());
-        if !matches!(&now, LinkDialog::Open { path: p, .. } if p == path) {
-            self.hosts.dialogs.open(ViewerDialog::Link(now));
+        if &target != path {
+            self.hosts
+                .dialogs
+                .open(ViewerDialog::Link(LinkDialog::Open {
+                    link: link.clone(),
+                    path: target,
+                    presentation: *presentation,
+                    slide: *slide,
+                }));
             return;
         }
         let opened = self
             .links
             .host
             .as_ref()
-            .is_some_and(|host| host.open(path).is_ok());
+            .is_some_and(|host| host.open(&target).is_ok());
         if !opened {
             self.hosts
                 .dialogs
                 .open(ViewerDialog::Link(LinkDialog::Missing {
                     file: file_name(link),
-                    looked: path.clone(),
+                    looked: target,
                 }));
         }
     }
@@ -593,10 +610,11 @@ mod tests {
             dialog_for(file("//server/a.pdf"), opened),
             LinkDialog::Remote
         );
-        assert!(matches!(
-            dialog_for(file("gone.pdf"), opened),
-            LinkDialog::Missing { .. }
-        ));
+        // A missing file is found missing only once the person confirms: nothing before asks.
+        let LinkDialog::Open { path, .. } = dialog_for(file("gone.pdf"), opened) else {
+            panic!("a question");
+        };
+        assert!(matches!(confirmed(&path), Err(Refusal::Missing { .. })));
         std::fs::remove_dir_all(&dir).expect("removed");
     }
 }

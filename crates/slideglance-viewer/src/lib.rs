@@ -64,6 +64,8 @@ pub mod jobs;
 #[cfg(not(target_arch = "wasm32"))]
 mod link_target;
 mod links;
+#[cfg(not(target_arch = "wasm32"))]
+mod local_fs;
 mod normal;
 #[cfg(not(target_arch = "wasm32"))]
 mod opening;

@@ -1,25 +1,35 @@
-//! Where a file link of a deck points, checked before the viewer offers to open it. A deck is
-//! untrusted input, so the target passes three steps, in order, and any failing step refuses it:
+//! Where a file link of a deck points, checked before and after the person confirms it. A deck
+//! is untrusted input, so the target passes these steps in order, and any failing step refuses
+//! it.
 //!
-//! 1. The text is read as a local path: a `file:` URL with no host or `localhost`, a drive path,
-//!    an absolute or a relative path. A network or device path (`\\server`, `//server`,
-//!    `\\?\`, `\\.\`, a `file:` URL naming another host) and any other scheme are refused
-//!    before the file system is asked anything ([`Refusal::Remote`], [`Refusal::Kind`]).
+//! Before the confirmation, nothing asks the file system ([`lexical`]):
+//!
+//! 1. The text, `%XX` escapes decoded, is read as a local path: a `file:` URL with no host or
+//!    `localhost`, a disk drive path, an absolute or a relative path. A network or device path
+//!    (`\\server`, `//server`, `\\?\UNC\`, `\\.\pipe`, `\??\`, a `file:` URL naming another
+//!    host), any prefix other than a disk drive (`std::path::Prefix::Disk` on Windows) and any
+//!    other scheme are refused ([`Refusal::Remote`], [`Refusal::Kind`]). So is a component holding
+//!    `?`, `*`, `"`, `<`, `>` or `|`.
 //! 2. The path is normalized as Windows reads it: every component loses its trailing dots and
 //!    spaces (`tool.exe.` and `tool.exe ` name `tool.exe`), and a `:` after the drive prefix (an
 //!    alternate data stream, `notes.txt:run.exe`) is refused.
-//! 3. The path is resolved by the file system, symbolic links followed, and the final target
-//!    must be a file whose extension is in [`OPENED`] and that is not marked executable. A
-//!    missing target is refused ([`Refusal::Missing`]).
+//! 3. The extension of the path must be in [`OPENED`].
+//!
+//! After the confirmation ([`confirmed`]), the path is resolved by the file system, symbolic
+//! links followed. The final target must be on a local file system (`crate::local_fs`), be a file
+//! that is not marked executable and have its extension in [`OPENED`]; a missing target is
+//! refused ([`Refusal::Missing`]). A path that resolves elsewhere than the one confirmed is asked
+//! about again with its resolved path.
 //!
 //! The list of kinds opened is an allowlist of documents without macros, pictures, sound and
 //! video. Everything else is refused, macro-enabled Office formats (`docm`, `xlsm`, `pptm`) and
 //! the legacy binary Office formats, which can hold macros, included. A link may point anywhere on
-//! the computer, as PowerPoint's may; the confirmation shows the whole resolved path.
+//! the computer's own disks; the confirmation shows the whole path.
 
 use std::path::{Component, Path, PathBuf};
 
 use crate::links::percent_decoded;
+use crate::local_fs;
 use crate::recent::RecentKind;
 
 /// The file kinds a link opens, by lowercase extension: documents without macros, pictures,
@@ -44,9 +54,9 @@ pub(crate) enum Refusal {
     Missing { looked: PathBuf },
 }
 
-/// The file `link` points to, resolved and checked, for the presentation opened at `opened`; or
-/// why it is not opened.
-pub(crate) fn checked(link: &str, opened: Option<(&Path, RecentKind)>) -> Result<PathBuf, Refusal> {
+/// The path `link` names for the presentation opened at `opened`, checked without asking the
+/// file system; or why it is not opened.
+pub(crate) fn lexical(link: &str, opened: Option<(&Path, RecentKind)>) -> Result<PathBuf, Refusal> {
     let local = local_path(link)?;
     let path = normalized(&local)?;
     let path = if path.is_absolute() || has_drive(&local) {
@@ -54,28 +64,48 @@ pub(crate) fn checked(link: &str, opened: Option<(&Path, RecentKind)>) -> Result
     } else {
         match base(opened) {
             Some(base) => base.join(path),
-            None => path,
+            None => return Err(Refusal::Missing { looked: path }),
         }
     };
-    let target = std::fs::canonicalize(&path).map_err(|_| Refusal::Missing {
-        looked: path.clone(),
-    })?;
-    let kind = || Refusal::Kind {
-        name: name_of(&target),
+    if !allowed(&path) {
+        return Err(Refusal::Kind {
+            name: name_of(&path),
+        });
+    }
+    Ok(path)
+}
+
+/// The file the confirmed `path` resolves to, symbolic links followed, checked on the file
+/// system; or why it is not opened.
+pub(crate) fn confirmed(path: &Path) -> Result<PathBuf, Refusal> {
+    let missing = || Refusal::Missing {
+        looked: path.to_path_buf(),
     };
-    let meta = std::fs::metadata(&target).map_err(|_| Refusal::Missing {
-        looked: path.clone(),
-    })?;
-    if !meta.is_file() || executable(&meta) {
-        return Err(kind());
+    let target = std::fs::canonicalize(path).map_err(|_| missing())?;
+    if !local_fs::is_local(&target).map_err(|_| missing())? {
+        return Err(Refusal::Remote);
     }
-    let extension = target
-        .extension()
-        .map(|e| e.to_string_lossy().to_ascii_lowercase());
-    match extension {
-        Some(e) if OPENED.contains(&e.as_str()) => Ok(target),
-        _ => Err(kind()),
+    let meta = std::fs::metadata(&target).map_err(|_| missing())?;
+    if !meta.is_file() || executable(&meta) || !allowed(&target) {
+        return Err(Refusal::Kind {
+            name: name_of(&target),
+        });
     }
+    Ok(target)
+}
+
+/// The file `link` points to for the presentation opened at `opened`: [`lexical`], then
+/// [`confirmed`].
+#[cfg(test)]
+fn checked(link: &str, opened: Option<(&Path, RecentKind)>) -> Result<PathBuf, Refusal> {
+    confirmed(&lexical(link, opened)?)
+}
+
+/// Whether `path`'s extension is one of [`OPENED`].
+fn allowed(path: &Path) -> bool {
+    path.extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .is_some_and(|e| OPENED.contains(&e.as_str()))
 }
 
 /// The name a refusal shows for `path`: its last component.
@@ -130,6 +160,30 @@ fn local_path(link: &str) -> Result<String, Refusal> {
         return Err(Refusal::Kind {
             name: name_in(&path),
         });
+    }
+    let after = if has_drive(&path) {
+        &path[2..]
+    } else {
+        &path[..]
+    };
+    // `\??\C:\x` and `\.\x` name the device namespace from the root.
+    if after.starts_with(['/', '\\']) {
+        let first = after.split(['/', '\\']).find(|p| !p.is_empty());
+        if matches!(first, Some("." | "??")) {
+            return Err(Refusal::Remote);
+        }
+    }
+    if path.contains(['?', '*', '"', '<', '>', '|']) {
+        return Err(Refusal::Kind {
+            name: name_in(&path),
+        });
+    }
+    // Windows reads prefixes the checks above do not spell out: only a disk drive is local.
+    #[cfg(windows)]
+    if Path::new(&path).components().any(
+        |c| matches!(c, Component::Prefix(p) if !matches!(p.kind(), std::path::Prefix::Disk(_))),
+    ) {
+        return Err(Refusal::Remote);
     }
     // A `:` is a drive's only when it is the second character after a letter; any other is a
     // scheme (`smb:`, `afp:`) or an alternate data stream (`notes.txt:run.exe`).
@@ -296,6 +350,11 @@ mod tests {
             "file:\\\\server\\share\\report.pdf",
             "%5C%5Cserver%5Cshare%5Creport.pdf",
             "smb://server/report.pdf",
+            "\\\\?\\UNC\\host\\share\\report.pdf",
+            "\\\\.\\pipe\\name",
+            "\\??\\C:\\report.pdf",
+            "/./report.pdf",
+            "%5C%5C%3F%5CUNC%5Chost%5Cshare%5Creport.pdf",
         ] {
             assert_eq!(checked(link, None), Err(Refusal::Remote), "{link}");
         }
@@ -333,6 +392,34 @@ mod tests {
             f.file(name);
             assert!(refused_kind(checked(name, f.opened())), "{name}");
         }
+    }
+
+    #[test]
+    fn a_wildcard_or_quote_in_a_component_is_refused() {
+        for link in [
+            "re*port.pdf",
+            "re\"port.pdf",
+            "a|b.pdf",
+            "a<b>.pdf",
+            "what?.pdf",
+        ] {
+            assert!(refused_kind(lexical(link, None)), "{link}");
+        }
+    }
+
+    #[test]
+    fn nothing_asks_the_file_system_before_the_confirmation() {
+        // A path under an automounted network folder is a path like any other until confirmed:
+        // the check reads only its text, so no mount is triggered.
+        let base = Path::new("/Users/someone/decks");
+        assert_eq!(
+            lexical(
+                "/net/host/share/report.pdf",
+                Some((base, RecentKind::Folder))
+            ),
+            Ok(PathBuf::from("/net/host/share/report.pdf"))
+        );
+        assert!(refused_kind(lexical("/net/host/share/tool.exe", None)));
     }
 
     #[test]
