@@ -108,8 +108,9 @@ impl Widget for KeyRow {
     }
 }
 
-/// Keys written in a cap: a filled, framed box of the key text, wrapping inside its width with
-/// its lines right-aligned (mockup `.vw-kg kbd`).
+/// Keys written in a cap: a filled, framed box of the key text in the UI face (viewer.md 「UI
+/// 글꼴」: the apps carry no code face), wrapping inside its width with its lines right-aligned
+/// (mockup `.vw-kg kbd`).
 #[derive(Debug)]
 pub struct KeyCap {
     keys: ScreenText,
@@ -137,7 +138,7 @@ impl KeyCap {
         let ink = if self.enabled { INK } else { INK_3 };
         let mut job = LayoutJob::single_section(
             self.keys.as_str().to_owned(),
-            TextFormat::simple(FontId::new(CAP_TEXT, FontFamily::Monospace), ink),
+            TextFormat::simple(FontId::new(CAP_TEXT, FontFamily::Proportional), ink),
         );
         job.wrap.max_width = wrap.max(1.0);
         job.halign = Align::RIGHT;
