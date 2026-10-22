@@ -244,6 +244,20 @@
     },
     "web/fonts-refused": {
       "covers": []
+    },
+    "web/normal-list-scroll-frames": {
+      "covers": [
+        "frame:뷰어 · 슬라이드를 그리는 중",
+        "state:열기 · 슬라이드를 그리는 중"
+      ]
+    },
+    "web/normal-fit-margin": {
+      "covers": [
+        "frame:뷰어 · 기본"
+      ]
+    },
+    "web/normal-touch-swipe": {
+      "covers": []
     }
   },
   "waiting": {
