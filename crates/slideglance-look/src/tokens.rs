@@ -623,6 +623,14 @@ pub mod slides {
     /// The accent border outside the chosen preview, 3 points (viewer.md 「치수」 여러 슬라이드
     /// · 미리 보기).
     pub const CHOSEN_WIDTH: f32 = 3.0;
+    /// A preview whose picture is still being drawn: stripes of `#F2F2F2` and `#E9E9E9`, each
+    /// 8 points across, at 135 degrees (viewer.md 「상태와 문구」 빌드하는 중).
+    pub const PENDING: Color32 = Color32::from_rgb(0xF2, 0xF2, 0xF2);
+    pub const PENDING_STRIPE: Color32 = Color32::from_rgb(0xE9, 0xE9, 0xE9);
+    pub const PENDING_WIDTH: f32 = 8.0;
+    /// The space a slide fitted to the normal view's slide area (「창에 맞춤」) leaves on every
+    /// side of it (viewer.md 「치수」 창 · 슬라이드 영역).
+    pub const FIT_MARGIN: f32 = 28.0;
     /// How opaque a hidden slide's preview is drawn (viewer.md 「창 구성」: 45 %).
     pub const HIDDEN_OPACITY: f32 = 0.45;
     /// `#212121`: a section header's and a slide number's text (viewer.md 「치수」 여러 슬라이드).

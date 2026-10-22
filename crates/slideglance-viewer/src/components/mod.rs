@@ -4,6 +4,7 @@
 //!
 //! - [`SlideTile`]: a slide's preview with its number, in the slide list and the sorter. The
 //!   picture is the canvas's texture; the tile places it and draws its border and marks.
+//! - [`PendingSlide`]: the hatched place of a slide whose picture is still being drawn.
 //! - [`EndScreen`]: the show's black end screen with its line of text.
 //! - [`PresenterText`]: the presenter view's elapsed time, headings and notes.
 //! - [`CommandButton`]: a command's button where a bar places it, drawn with the look's
@@ -33,6 +34,8 @@ pub(crate) use shortcut_sheet::{SheetGroup, SheetRow, ShortcutSheet};
 #[cfg(test)]
 mod gallery;
 
+use std::f32::consts::SQRT_2;
+
 use egui::{
     Align2, Color32, CornerRadius, FontFamily, FontId, Label as EguiLabel, Rect, Response,
     RichText, Role, Sense, Stroke, StrokeKind, TextureId, Ui, Vec2, Widget, WidgetInfo, pos2, vec2,
@@ -59,6 +62,11 @@ pub const CATALOGUE: &[ViewerWidget] = &[
         widget: "SlideTile",
         parts: &["NumberPlace"],
         mockup: "vwThumbs (.vw-thumbs .th) and the sorter's tiles",
+    },
+    ViewerWidget {
+        widget: "PendingSlide",
+        parts: &[],
+        mockup: "vwThumbs's pending preview (.vw-thumbs .vw-ph)",
     },
     ViewerWidget {
         widget: "EndScreen",
@@ -130,6 +138,7 @@ pub struct SlideTile {
     place: NumberPlace,
     chosen: bool,
     hidden: bool,
+    pending: bool,
 }
 
 impl SlideTile {
@@ -144,7 +153,15 @@ impl SlideTile {
             place: NumberPlace::Beside,
             chosen: false,
             hidden: false,
+            pending: false,
         }
+    }
+
+    /// Whether the slide's picture is still being drawn: the preview is hatched until it is.
+    #[must_use]
+    pub fn pending(mut self, pending: bool) -> Self {
+        self.pending = pending;
+        self
     }
 
     /// Puts the number at `place`.
@@ -193,6 +210,9 @@ impl Widget for SlideTile {
                 NumberPlace::Below => Rect::from_min_size(rect.min, self.size),
             };
             let painter = ui.painter();
+            if self.pending {
+                hatch(painter, picture);
+            }
             if let Some(texture) = self.picture {
                 let tint = if self.hidden {
                     Color32::WHITE.gamma_multiply(slides::HIDDEN_OPACITY)
@@ -242,6 +262,40 @@ impl Widget for SlideTile {
         response
             .widget_info(move || WidgetInfo::selected(Role::ListItem, true, chosen, name.clone()));
         response
+    }
+}
+
+/// The place of a slide whose picture is still being drawn, `rect` large: hatched as a
+/// pending preview is (viewer.md 「상태와 문구」 빌드하는 중).
+#[derive(Debug)]
+pub struct PendingSlide;
+
+impl Widget for PendingSlide {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let rect = ui.available_rect_before_wrap();
+        let response = ui.allocate_rect(rect, Sense::hover());
+        hatch(ui.painter(), rect);
+        response
+    }
+}
+
+/// Hatches `rect`: stripes of [`slides::PENDING_WIDTH`] in two greys at 135 degrees.
+fn hatch(painter: &egui::Painter, rect: Rect) {
+    let painter = painter.with_clip_rect(rect.intersect(painter.clip_rect()));
+    painter.rect_filled(rect, CornerRadius::ZERO, slides::PENDING);
+    let width = slides::PENDING_WIDTH;
+    // Each dark stripe runs up and to the right, its centre line where x + y is the same; from
+    // the top left corner a light stripe comes first, and the two repeat every two widths
+    // measured across them (x + y grows by the square root of 2 a point across).
+    let (from, to) = (rect.left() + rect.top(), rect.right() + rect.bottom());
+    let stroke = Stroke::new(width, slides::PENDING_STRIPE);
+    let mut c = from + 1.5 * width * SQRT_2;
+    while c - width * SQRT_2 < to {
+        // The line x + y = c across the rectangle's corners' span, clipped by the painter.
+        let a = pos2(c - rect.bottom() - width * 2.0, rect.bottom() + width * 2.0);
+        let b = pos2(c - rect.top() + width * 2.0, rect.top() - width * 2.0);
+        painter.line_segment([a, b], stroke);
+        c += 2.0 * width * SQRT_2;
     }
 }
 

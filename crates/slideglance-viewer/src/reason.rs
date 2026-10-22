@@ -119,9 +119,10 @@ pub fn session_error(error: &SessionError) -> Message {
 pub fn canvas_error(error: &CanvasError) -> Message {
     match error {
         CanvasError::Render(e) => render_error(e),
-        CanvasError::NoSlide(_) | CanvasError::MissingFace(_) | CanvasError::Raster(_) => {
-            Message::from(keys::VIEWER_REASON_SLIDE)
-        }
+        CanvasError::NoSlide(_)
+        | CanvasError::MissingFace(_)
+        | CanvasError::Raster(_)
+        | CanvasError::Faces(_) => Message::from(keys::VIEWER_REASON_SLIDE),
     }
 }
 

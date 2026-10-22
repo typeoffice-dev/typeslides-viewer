@@ -3,6 +3,8 @@
 //! have one height; only the headers and rows on screen are drawn, so a list of any length
 //! costs a frame what one screen of it costs.
 
+use std::ops::Range;
+
 use egui::{
     AsIdSalt, FontFamily, FontId, Id, Rect, Response, Role, ScrollArea, Sense, Ui, UiBuilder,
     WidgetInfo, pos2, vec2,
@@ -83,11 +85,16 @@ pub struct ListRow {
     pub index: usize,
 }
 
-/// What a list's user did this frame.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// What a list's user did this frame, and what it showed.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ListResponse {
     /// The section whose header was pressed, to fold or unfold it.
     pub toggled: Option<usize>,
+    /// The rows drawn, counted across every section as [`ListRow::index`]: the first and one
+    /// past the last; empty when no row is on the screen.
+    pub shown: Range<usize>,
+    /// How many rows the screen holds at once: the list's height in rows.
+    pub screenful: usize,
 }
 
 /// A scrolled list of sections, each a header and rows of one height. The caller keeps which
@@ -166,6 +173,7 @@ impl<'a> SectionedList<'a> {
             .show_viewport(ui, |ui, viewport| {
                 let width = ui.available_width();
                 let origin = ui.min_rect().min;
+                response.screenful = (viewport.height() / self.row_height).ceil().max(0.0) as usize;
                 ui.set_min_size(vec2(width, total));
                 if let Some(y) = target {
                     let rect =
@@ -193,6 +201,13 @@ impl<'a> SectionedList<'a> {
                         let first = (top / self.row_height).floor().max(0.0) as usize;
                         let last =
                             ((bottom / self.row_height).ceil().max(0.0) as usize).min(section.rows);
+                        if first < last {
+                            let (from, to) = (first_index + first, first_index + last);
+                            response.shown = match response.shown.is_empty() {
+                                true => from..to,
+                                false => response.shown.start.min(from)..response.shown.end.max(to),
+                            };
+                        }
                         for r in first..last {
                             let rect = Rect::from_min_size(
                                 origin + vec2(0.0, y + self.row_height * r as f32),

@@ -5,6 +5,8 @@
 #![allow(dead_code)]
 
 use std::path::{Path, PathBuf};
+use std::thread::sleep;
+use std::time::{Duration, Instant};
 
 #[path = "../../../slideglance-canvas/tests/common/mod.rs"]
 pub mod common;
@@ -22,6 +24,19 @@ use slideglance_viewer::keys::{
     VIEWER_COMMAND_ZOOM_FIT, VIEWER_COMMAND_ZOOM_IN, VIEWER_COMMAND_ZOOM_OUT, VIEWER_ZOOM_SLIDER,
 };
 use slideglance_viewer::{Viewer, resources};
+
+/// Steps `h` until the canvas's drawing threads drew every picture its frames ask for, then
+/// runs it to rest: the screen as a person sees it once its slides are drawn.
+pub fn settle<S>(h: &mut Harness<'_, S>, viewer: fn(&S) -> &Viewer) {
+    let end = Instant::now() + Duration::from_secs(120);
+    h.run();
+    while viewer(h.state()).canvas().cache().ahead_count() != (0, 0) {
+        assert!(Instant::now() < end, "the slides were never drawn");
+        sleep(Duration::from_millis(5));
+        h.step();
+    }
+    h.run();
+}
 
 /// A folder of its own for the test `name`, emptied first.
 pub fn scratch(name: &str) -> PathBuf {

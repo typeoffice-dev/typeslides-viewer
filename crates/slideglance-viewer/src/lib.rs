@@ -85,7 +85,9 @@ use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Instant;
 
-use egui::{Context, Ui, ViewportCommand};
+use egui::{Context, Ui, Vec2, ViewportCommand};
+#[cfg(not(target_arch = "wasm32"))]
+use slideglance_canvas::DrawSource;
 use slideglance_canvas::{CanvasState, DeckFonts, Zoom};
 use slideglance_doc::LayoutFailure;
 use slideglance_draw::Rect;
@@ -279,6 +281,9 @@ pub struct Viewer {
     show: Option<show::Show>,
     /// The sorter's columns in its last frame, which its up and down keys step by.
     sorter_columns: usize,
+    /// How the slide list and the sorter's rows moved, which decides what is drawn ahead.
+    list_motion: normal::ListMotion,
+    sorter_motion: normal::ListMotion,
     pdf: Option<Result<PdfOutput, PdfExportError>>,
     /// The PDF export a desktop window runs: its dialog, its thread and its bar.
     #[cfg(not(target_arch = "wasm32"))]
@@ -346,6 +351,8 @@ impl Default for Viewer {
             hit: None,
             show: None,
             sorter_columns: 1,
+            list_motion: normal::ListMotion::default(),
+            sorter_motion: normal::ListMotion::default(),
             pdf: None,
             #[cfg(not(target_arch = "wasm32"))]
             export: export::Export::default(),
@@ -464,6 +471,12 @@ impl Viewer {
         {
             fonts.set_ui_language(drawn);
             self.canvas.invalidate(true, &BTreeSet::new());
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                let cache = self.canvas.cache_mut();
+                let source = cache.source().map(|s| s.in_language(drawn));
+                cache.set_source(source);
+            }
         }
     }
 
@@ -593,7 +606,8 @@ impl Viewer {
         };
         let changes = session.take_drawn_changes();
         session.take_changes();
-        if !changes.is_empty() {
+        let changed = !changes.is_empty();
+        if changed {
             self.canvas.invalidate(changes.all, &changes.slides);
         }
         let drawn = render_language(self.l10n.language());
@@ -603,12 +617,40 @@ impl Viewer {
                 fonts
             })
         });
+        #[cfg(not(target_arch = "wasm32"))]
+        if changed || self.canvas.cache().source().is_none() {
+            self.share_build(drawn);
+        }
         if !self.hits.is_empty() {
             self.hits.clear();
             self.hit = None;
         }
         self.go_to(self.slide);
         self.keep_show_within();
+    }
+
+    /// Gives the canvas's drawing threads the build shown: a copy of its deck shared with
+    /// them, its folder's files and the app font set, made once a build. A build that failed
+    /// leaves the threads the deck before it, which the screens still show.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn share_build(&mut self, language: UiLanguage) {
+        let Some(session) = &self.session else {
+            self.canvas.cache_mut().set_source(None);
+            return;
+        };
+        let Some(built) = session.built() else {
+            return;
+        };
+        if !matches!(self.fonts, Some(Ok(_))) {
+            return;
+        }
+        let source = DrawSource::new(
+            Arc::new(built.deck.clone()),
+            Arc::new(session.files().clone()),
+            session.fonts().cloned(),
+            language,
+        );
+        self.canvas.cache_mut().set_source(Some(source));
     }
 
     /// Draws the viewer in `ui`, in its view or the page open over it and in its look, which
@@ -636,6 +678,7 @@ impl Viewer {
             (None, View::Sorter) => self.sorter(ui),
             (None, View::Reading | View::Show | View::Presenter) => self.show_view(ui),
         }
+        self.draw_ahead(ui.ctx());
         #[cfg(not(target_arch = "wasm32"))]
         self.show_dialogs(ui.ctx());
         let full = self.view == View::Show;
@@ -643,6 +686,31 @@ impl Viewer {
             self.fullscreen = full;
             ui.send_viewport_cmd(ViewportCommand::Fullscreen(full));
         }
+    }
+
+    /// Hands the pictures this frame asked for to the canvas's drawing threads and takes what
+    /// they drew ([`slideglance_canvas::SlideCache::pump`]); where no thread draws, draws one
+    /// in this frame only when nothing moves: no scroll, no press, no finger, and the list
+    /// shown kept its rows.
+    fn draw_ahead(&mut self, ctx: &Context) {
+        let (Some(session), Some(Ok(fonts))) = (&self.session, &self.fonts) else {
+            return;
+        };
+        let Some(built) = session.built() else {
+            return;
+        };
+        let moved = match (self.page, self.view) {
+            (None, View::Normal) => self.list_motion.moved,
+            (None, View::Sorter) => self.sorter_motion.moved,
+            _ => false,
+        };
+        let still = !moved
+            && ctx.input(|i| {
+                i.smooth_scroll_delta == Vec2::ZERO && !i.pointer.any_down() && !i.any_touches()
+            });
+        self.canvas
+            .cache_mut()
+            .pump(ctx, &built.deck, &fonts.options(), still);
     }
 
     /// What the status line says: why the deck is not shown or not drawn, else what was

@@ -10,6 +10,15 @@
 //! of every slide drawn is kept beside them (one pair of numbers a slide of the deck), so a
 //! picture kept is found without drawing its slide again.
 //!
+//! Pictures are drawn ahead too, off the UI thread ([`crate::ahead`]): a screen asks for the
+//! pictures it shows and the ones next to them ([`SlideCache::picture_ahead`]), shows what it
+//! has meanwhile, and [`SlideCache::pump`] hands what it asked for to the drawing threads and
+//! takes what they drew. Each slide counts how often its drawings were dropped, so a picture
+//! drawn before the slide changed is not taken. A picture of a slide a build changed stays,
+//! marked out of date, to stand in for the new one until it lands; it counts toward the
+//! budget like any other and goes when the new one lands. A slide that could not be drawn
+//! keeps why, one entry a slide, until it is dropped again.
+//!
 //! A drawing made with edit geometry serves view mode too, since the geometry is recorded
 //! beside the display list and changes none of it; a drawing made without it is drawn again
 //! the first time edit mode asks for the slide.
@@ -19,14 +28,17 @@ use std::fmt;
 use std::sync::Arc;
 
 use egui::{ColorImage, Context, TextureHandle, TextureId, TextureOptions};
+use slideglance_doc::LayoutFailure;
 use slideglance_draw::{Affine, DisplayList, NodeKey, Point};
 use slideglance_model::deck::Deck;
 use slideglance_raster::RasterError;
 use slideglance_render::boxes::edit::ElementGeometry;
 use slideglance_render::boxes::text::SlideText;
 use slideglance_render::boxes::{ElementBox, element_at, element_boxes};
-use slideglance_render::{RenderError, RenderOptions, Rendered, render_slide};
+use slideglance_render::{RenderError, RenderOptions, Rendered, render_slide, slide_size};
 use slideglance_text::editing::Placed;
+
+use crate::ahead::{DRAWERS, DrawSource, Drawers, Landed, Need, Request, draw_job};
 
 /// The most slides whose drawing the canvas keeps.
 pub const DRAWN_LIMIT: usize = 4;
@@ -36,7 +48,7 @@ pub const DRAWN_LIMIT: usize = 4;
 pub const PICTURE_BUDGET: usize = 160 << 20;
 
 /// Why the canvas could not draw a slide.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum CanvasError {
     /// The deck has no slide at this index.
     NoSlide(usize),
@@ -47,6 +59,8 @@ pub enum CanvasError {
     MissingFace(usize),
     /// The raster backend refused the drawing.
     Raster(RasterError),
+    /// A drawing thread could not read the faces of the deck it was given.
+    Faces(LayoutFailure),
 }
 
 impl fmt::Display for CanvasError {
@@ -61,6 +75,7 @@ impl fmt::Display for CanvasError {
                 )
             }
             CanvasError::Raster(e) => write!(f, "{e}"),
+            CanvasError::Faces(e) => write!(f, "{e}"),
         }
     }
 }
@@ -185,6 +200,23 @@ struct Picture {
     size: [usize; 2],
     bytes: usize,
     used: u64,
+    /// Whether the slide changed since it was drawn: it only stands in for the new picture.
+    stale: bool,
+}
+
+/// What a screen has of a slide's picture it asked to be drawn ahead
+/// ([`SlideCache::picture_ahead`]).
+#[derive(Clone, Debug)]
+pub enum Ahead {
+    /// The picture at the size asked for.
+    Drawn(TextureId),
+    /// A picture of the slide at another size, or from before it changed, shown until the
+    /// one asked for lands.
+    Standing(TextureId),
+    /// Nothing of the slide yet.
+    Waiting,
+    /// Why the slide could not be drawn.
+    Failed(CanvasError),
 }
 
 /// A slide's drawing and when it was used last.
@@ -202,6 +234,16 @@ pub struct SlideCache {
     pictures: BTreeMap<(String, usize, [usize; 2]), Picture>,
     clock: u64,
     work: CacheWork,
+    /// The drawing threads and what they draw.
+    ahead: Drawers,
+    /// How many drops there have been, the last drop of every slide and the last drop of
+    /// each slide dropped alone since: a picture asked for before its slide's last drop is
+    /// not taken.
+    drops: u64,
+    dropped_all: u64,
+    dropped: BTreeMap<String, u64>,
+    /// Why a slide asked for ahead could not be drawn, by key and index, with its drop.
+    failed: BTreeMap<(String, usize), (u64, CanvasError)>,
 }
 
 /// What a [`SlideCache`] has done since it was made, counted rather than timed: the slides it
@@ -236,33 +278,8 @@ impl SlideCache {
             kept.used = self.clock;
             return Ok(Arc::clone(&kept.drawn));
         }
-        let options = RenderOptions {
-            text_geometry: true,
-            ..*options
-        };
-        let rendered = render_slide(deck, index, &options).map_err(CanvasError::Render)?;
+        let drawn = Arc::new(draw_slide(deck, index, options)?);
         self.work.drawn += 1;
-        let boxes = element_boxes(&rendered.list, rendered.faces.as_slice())
-            .map_err(|e| CanvasError::MissingFace(e.0))?;
-        let bodies = match options.edit_geometry {
-            true => {
-                let text = SlideText::new(&rendered.list, &rendered.text);
-                rendered
-                    .text
-                    .iter()
-                    .map(|t| text.body(&t.key, t.cell).map(|b| b.at()))
-                    .collect()
-            }
-            false => Vec::new(),
-        };
-        let drawn = Arc::new(DrawnSlide {
-            key: slide.key.clone(),
-            index,
-            edit: options.edit_geometry,
-            rendered,
-            boxes,
-            bodies,
-        });
         self.sizes.insert(slide.key.clone(), (index, drawn.size()));
         self.drawn.insert(
             slide.key.clone(),
@@ -271,12 +288,7 @@ impl SlideCache {
                 used: self.clock,
             },
         );
-        while self.drawn.len() > DRAWN_LIMIT {
-            let Some(oldest) = oldest(self.drawn.iter().map(|(k, v)| (k, v.used))) else {
-                break;
-            };
-            self.drawn.remove(&oldest);
-        }
+        self.release_drawings();
         Ok(drawn)
     }
 
@@ -327,7 +339,9 @@ impl SlideCache {
         let size = [pixels(w * scale), pixels(h * scale)];
         self.clock += 1;
         let key = (slide.key.clone(), index, size);
-        if let Some(p) = self.pictures.get_mut(&key) {
+        if let Some(p) = self.pictures.get_mut(&key)
+            && !p.stale
+        {
             p.used = self.clock;
             return Ok((p.texture.id(), p.size));
         }
@@ -344,6 +358,8 @@ impl SlideCache {
         let name = format!("slide {} {}x{}", slide.key, drawn_size[0], drawn_size[1]);
         let texture = ctx.load_texture(name, image, TextureOptions::LINEAR);
         let id = texture.id();
+        self.pictures
+            .retain(|(k, i, _), p| !(p.stale && *k == slide.key && *i == index));
         self.pictures.insert(
             key,
             Picture {
@@ -351,6 +367,7 @@ impl SlideCache {
                 size: drawn_size,
                 bytes: drawn_size[0] * drawn_size[1] * 4,
                 used: self.clock,
+                stale: false,
             },
         );
         self.release_pictures();
@@ -358,16 +375,251 @@ impl SlideCache {
     }
 
     /// Drops what the canvas keeps of the slides `slides` names, or of every slide.
+    /// The pictures of those slides stay, out of date, to stand in for their new ones
+    /// ([`SlideCache::picture_ahead`]); none of them is shown as drawn again.
     pub fn invalidate(&mut self, all: bool, slides: &BTreeSet<String>) {
+        self.drops += 1;
         if all {
             self.drawn.clear();
             self.sizes.clear();
-            self.pictures.clear();
+            self.failed.clear();
+            self.dropped.clear();
+            self.dropped_all = self.drops;
+            for p in self.pictures.values_mut() {
+                p.stale = true;
+            }
         } else {
             self.drawn.retain(|key, _| !slides.contains(key));
             self.sizes.retain(|key, _| !slides.contains(key));
-            self.pictures.retain(|(key, _, _), _| !slides.contains(key));
+            self.failed.retain(|(key, _), _| !slides.contains(key));
+            for key in slides {
+                self.dropped.insert(key.clone(), self.drops);
+            }
+            for ((key, _, _), p) in &mut self.pictures {
+                if slides.contains(key) {
+                    p.stale = true;
+                }
+            }
         }
+    }
+
+    /// Makes the drawing threads draw from `source` from now on, the deck of the build the
+    /// screens show; `None` draws what is asked for in a still frame instead
+    /// ([`SlideCache::pump`]). Set once a build, after the build's drops
+    /// ([`SlideCache::invalidate`]).
+    pub fn set_source(&mut self, source: Option<DrawSource>) {
+        self.ahead.source = source.map(Arc::new);
+    }
+
+    /// The source the drawing threads draw from.
+    #[must_use]
+    pub fn source(&self) -> Option<&DrawSource> {
+        self.ahead.source.as_deref()
+    }
+
+    /// The size in slide px of the slide at `index` as kept, else the deck's slide size;
+    /// draws nothing.
+    #[must_use]
+    pub fn size_ahead(&self, deck: &Deck, index: usize) -> (f64, f64) {
+        deck.slides
+            .get(index)
+            .and_then(|slide| self.sizes.get(&slide.key))
+            .filter(|(at, _)| *at == index)
+            .map_or_else(|| slide_size(deck), |(_, size)| *size)
+    }
+
+    /// The picture of the slide at `index` of `deck` at `scale` device pixels a slide px, if
+    /// it is drawn; else asks for it as `need` this frame and answers what stands in for it.
+    /// `keep` keeps the slide's drawing beside its picture when it lands, for a canvas that
+    /// answers the pointer from it. Draws nothing: [`SlideCache::pump`] does.
+    pub fn picture_ahead(
+        &mut self,
+        ctx: &Context,
+        deck: &Deck,
+        index: usize,
+        scale: f64,
+        need: Need,
+        keep: bool,
+    ) -> Ahead {
+        let Some(slide) = deck.slides.get(index) else {
+            return Ahead::Failed(CanvasError::NoSlide(index));
+        };
+        let (w, h) = self.size_ahead(deck, index);
+        let side = ctx.input(|i| i.max_texture_side) as f64;
+        let scale = scale.min(side / w.max(h).max(1.0));
+        let size = [pixels(w * scale), pixels(h * scale)];
+        self.clock += 1;
+        let key = (slide.key.clone(), index, size);
+        if let Some(p) = self.pictures.get_mut(&key)
+            && !p.stale
+        {
+            p.used = self.clock;
+            return Ahead::Drawn(p.texture.id());
+        }
+        let drop = self.drop_of(&slide.key);
+        if let Some((at, e)) = self.failed.get(&(slide.key.clone(), index))
+            && *at == drop
+        {
+            return Ahead::Failed(e.clone());
+        }
+        self.ahead.want(Request {
+            key: slide.key.clone(),
+            index,
+            size,
+            scale,
+            epoch: drop,
+            keep,
+            need,
+        });
+        // The largest picture of the slide kept stands in, an up-to-date one before any.
+        let standing = self
+            .pictures
+            .iter_mut()
+            .filter(|((k, i, _), _)| *k == slide.key && *i == index)
+            .max_by_key(|(_, p)| (!p.stale, p.bytes))
+            .map(|(_, p)| {
+                p.used = self.clock;
+                p.texture.id()
+            });
+        standing.map_or(Ahead::Waiting, Ahead::Standing)
+    }
+
+    /// Hands what this frame asked for ([`SlideCache::picture_ahead`]) to the drawing threads,
+    /// as many as are free, most needed first, and uploads what they drew. Without a source
+    /// ([`SlideCache::set_source`]), or where no thread can run, draws the most needed one
+    /// here from `deck` with `options` when `still` (nothing on the screen moves), so a frame
+    /// that scrolls never draws. Asks `ctx` for another frame while requests wait.
+    pub fn pump(&mut self, ctx: &Context, deck: &Deck, options: &RenderOptions<'_>, still: bool) {
+        #[cfg(not(target_arch = "wasm32"))]
+        for landed in self.ahead.landed() {
+            self.land(ctx, landed);
+        }
+        let drawn = &self.drawn;
+        let kept = |key: &str, index: usize| {
+            drawn
+                .get(key)
+                .filter(|k| k.drawn.index == index)
+                .map(|k| Arc::clone(&k.drawn))
+        };
+        let mut jobs = self.ahead.take_jobs(kept).into_iter();
+        #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
+        let mut refused = None;
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(source) = self.ahead.source.clone() {
+            while self.ahead.in_flight.len() < DRAWERS {
+                let Some(job) = jobs.next() else {
+                    break;
+                };
+                if let Err(job) = self.ahead.send(ctx, Arc::clone(&source), job) {
+                    // No thread runs here: what is asked for is drawn in still frames.
+                    self.ahead.source = None;
+                    refused = Some(job);
+                    break;
+                }
+            }
+            if refused.is_none() {
+                self.ahead.asked = jobs.len();
+                return;
+            }
+        }
+        let Some(job) = refused.or_else(|| jobs.next()) else {
+            self.ahead.asked = 0;
+            return;
+        };
+        self.ahead.asked = jobs.len() + 1;
+        if still {
+            let landed = draw_job(deck, options, job);
+            self.land(ctx, landed);
+            self.ahead.asked -= 1;
+        }
+        // What waits is asked for again by the next frame's screen.
+        ctx.request_repaint();
+    }
+
+    /// Takes a slide drawn ahead and its pictures, unless the slide was dropped since they
+    /// were asked for.
+    fn land(&mut self, ctx: &Context, landed: Landed) {
+        let Landed { job, drawn } = landed;
+        if self.drop_of(&job.key) != job.epoch {
+            return;
+        }
+        let (drawing, pictures) = match drawn {
+            Ok(d) => d,
+            Err(e) => {
+                self.failed.insert((job.key, job.index), (job.epoch, e));
+                return;
+            }
+        };
+        // A job handed the kept drawing drew nothing.
+        if !self
+            .kept(&job.key, job.index)
+            .is_some_and(|k| std::ptr::eq(k, &*drawing))
+        {
+            self.work.drawn += 1;
+        }
+        self.sizes
+            .insert(job.key.clone(), (job.index, drawing.size()));
+        self.clock += 1;
+        if job.keep {
+            self.drawn.insert(
+                job.key.clone(),
+                Kept {
+                    drawn: Arc::clone(&drawing),
+                    used: self.clock,
+                },
+            );
+            self.release_drawings();
+        }
+        // What stood in for this slide goes once its new pictures are here.
+        self.pictures
+            .retain(|(k, i, _), p| !(p.stale && *k == job.key && *i == job.index));
+        for (asked, image) in pictures {
+            self.work.rastered += 1;
+            let size = [image.size[0], image.size[1]];
+            let name = format!("slide {} {}x{}", job.key, size[0], size[1]);
+            let texture = ctx.load_texture(name, image, TextureOptions::LINEAR);
+            self.pictures.insert(
+                (job.key.clone(), job.index, asked),
+                Picture {
+                    texture,
+                    size,
+                    bytes: size[0] * size[1] * 4,
+                    used: self.clock,
+                    stale: false,
+                },
+            );
+        }
+        self.release_pictures();
+    }
+
+    /// The drawing kept of the slide `key` at `index`, without drawing it.
+    #[must_use]
+    pub fn kept(&self, key: &str, index: usize) -> Option<&DrawnSlide> {
+        self.drawn
+            .get(key)
+            .map(|k| k.drawn.as_ref())
+            .filter(|d| d.index == index)
+    }
+
+    /// The drop a picture of the slide `key` asked for now is drawn after.
+    fn drop_of(&self, key: &str) -> u64 {
+        self.dropped
+            .get(key)
+            .copied()
+            .unwrap_or(0)
+            .max(self.dropped_all)
+    }
+
+    /// The pictures asked for ahead and not yet handed over, and the slides being drawn:
+    /// before a frame's pump the pictures it asked for, after it the slides the last frame
+    /// asked for that were neither drawn nor in flight.
+    #[must_use]
+    pub fn ahead_count(&self) -> (usize, usize) {
+        let waiting = match self.ahead.wanted.is_empty() {
+            true => self.ahead.asked,
+            false => self.ahead.wanted.len(),
+        };
+        (waiting, self.ahead.in_flight.len())
     }
 
     /// What the cache has drawn and rasterised so far.
@@ -397,6 +649,16 @@ impl SlideCache {
         )
     }
 
+    /// Releases the drawings used longest ago past [`DRAWN_LIMIT`].
+    fn release_drawings(&mut self) {
+        while self.drawn.len() > DRAWN_LIMIT {
+            let Some(oldest) = oldest(self.drawn.iter().map(|(k, v)| (k, v.used))) else {
+                break;
+            };
+            self.drawn.remove(&oldest);
+        }
+    }
+
     /// Releases the pictures used longest ago until the rest fit the budget. The picture
     /// used last is kept whatever its size, since the canvas is drawing it.
     fn release_pictures(&mut self) {
@@ -422,4 +684,44 @@ fn oldest<'k, K: Clone + 'k>(entries: impl Iterator<Item = (&'k K, u64)>) -> Opt
 /// A length in device pixels as the raster backend rounds it: to the nearest, at least one.
 fn pixels(v: f64) -> usize {
     v.round().max(1.0) as usize
+}
+
+/// The slide at `index` of `deck` drawn with `options` and the character boxes of its words,
+/// with the answers read off the drawing.
+///
+/// # Errors
+///
+/// [`CanvasError`] when the slide cannot be drawn.
+pub(crate) fn draw_slide(
+    deck: &Deck,
+    index: usize,
+    options: &RenderOptions<'_>,
+) -> Result<DrawnSlide, CanvasError> {
+    let slide = deck.slides.get(index).ok_or(CanvasError::NoSlide(index))?;
+    let options = RenderOptions {
+        text_geometry: true,
+        ..*options
+    };
+    let rendered = render_slide(deck, index, &options).map_err(CanvasError::Render)?;
+    let boxes = element_boxes(&rendered.list, rendered.faces.as_slice())
+        .map_err(|e| CanvasError::MissingFace(e.0))?;
+    let bodies = match options.edit_geometry {
+        true => {
+            let text = SlideText::new(&rendered.list, &rendered.text);
+            rendered
+                .text
+                .iter()
+                .map(|t| text.body(&t.key, t.cell).map(|b| b.at()))
+                .collect()
+        }
+        false => Vec::new(),
+    };
+    Ok(DrawnSlide {
+        key: slide.key.clone(),
+        index,
+        edit: options.edit_geometry,
+        rendered,
+        boxes,
+        bodies,
+    })
 }

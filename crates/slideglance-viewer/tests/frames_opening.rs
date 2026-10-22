@@ -217,6 +217,7 @@ fn no_presentation() {
     let mut h = harness(no_presentation_state(&scratch("frame-no-presentation")));
     assert!(h.state().viewer.session().is_none());
     assert_eq!(h.state_mut().viewer.recent_rows().len(), 3);
+    support::settle(&mut h, |s| &s.viewer);
     h.snapshot("opening_no_presentation");
 }
 
@@ -225,6 +226,7 @@ fn no_recent() {
     let mut h = harness(no_recent_state(&scratch("frame-no-recent")));
     assert!(h.state().viewer.recent().entries().is_empty());
     assert_eq!(bar_kind(&h), None);
+    support::settle(&mut h, |s| &s.viewer);
     h.snapshot("opening_no_recent");
 }
 
@@ -232,6 +234,7 @@ fn no_recent() {
 fn recent_unread() {
     let mut h = harness(recent_unread_state(&scratch("frame-recent-unread")));
     assert_eq!(bar_kind(&h), Some(MessageKind::Info));
+    support::settle(&mut h, |s| &s.viewer);
     h.snapshot("opening_recent_unread");
 }
 
@@ -240,6 +243,7 @@ fn recent_newer() {
     let mut h = harness(recent_newer_state(&scratch("frame-recent-newer")));
     assert_eq!(bar_kind(&h), Some(MessageKind::Info));
     assert!(h.state().viewer.recent().entries().is_empty());
+    support::settle(&mut h, |s| &s.viewer);
     h.snapshot("opening_recent_newer");
 }
 
@@ -252,6 +256,7 @@ fn recent_gone() {
     ));
     assert_eq!(h.state().viewer.recent().entries().len(), 2);
     assert_eq!(bar_kind(&h), Some(MessageKind::Error));
+    support::settle(&mut h, |s| &s.viewer);
     h.snapshot("opening_recent_gone");
 }
 
@@ -265,6 +270,7 @@ fn not_a_presentation() {
         h.state().viewer.open_refusal(),
         Some(OpenRefusal::NotAPresentation { .. })
     ));
+    support::settle(&mut h, |s| &s.viewer);
     h.snapshot("opening_not_a_presentation");
 }
 
@@ -276,6 +282,7 @@ fn folder_unreadable() {
         h.state().viewer.open_refusal(),
         Some(OpenRefusal::UnreadableFolder { .. })
     ));
+    support::settle(&mut h, |s| &s.viewer);
     h.snapshot("opening_folder_unreadable");
 }
 
@@ -283,6 +290,7 @@ fn folder_unreadable() {
 fn recent_unsaved() {
     let mut h = harness(recent_unsaved_state(&scratch("frame-recent-unsaved")));
     assert_eq!(bar_kind(&h), Some(MessageKind::Warning));
+    support::settle(&mut h, |s| &s.viewer);
     h.snapshot("opening_recent_unsaved");
 }
 
@@ -295,6 +303,7 @@ fn not_a_presentation_folder() {
         h.state().viewer.open_refusal(),
         Some(OpenRefusal::NotAPresentationFolder { .. })
     ));
+    support::settle(&mut h, |s| &s.viewer);
     h.snapshot("opening_not_a_presentation_folder");
 }
 
@@ -305,6 +314,7 @@ fn pptx_unreadable() {
         h.state().viewer.open_refusal(),
         Some(OpenRefusal::UnreadablePptx { .. })
     ));
+    support::settle(&mut h, |s| &s.viewer);
     h.snapshot("opening_pptx_unreadable");
 }
 
@@ -316,6 +326,7 @@ fn pptx() {
         h.state().viewer.window_title().as_str(),
         "Plan 2026 · 읽기 전용"
     );
+    support::settle(&mut h, |s| &s.viewer);
     h.snapshot("opening_pptx");
 }
 
