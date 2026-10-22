@@ -133,3 +133,18 @@ The integration runs `run.sh --take-focus` after its gates, at a screen nobody i
 with the merged editor's `ui-mockup.html` and the plan, and reads `results.json`. Without
 `--take-focus` the web part and the feature checks run and the desktop part refuses. The builds are the release desktop binary and the release
 web page; the scenarios take the time `results.json` totals.
+
+Where someone may come back to the screen, `desktop/watch.sh` runs the lane for them: it waits
+until the keyboard and the pointer have been idle for 600 s (polling every 60 s, for at most 6 h
+by default), then runs `run.sh --take-focus`. The idle time cannot tell a person from the lane
+during the run, since the keys the driver posts count as input, so the watcher then watches
+what only a person changes: the pointer, which the lane never moves (a move of more than 2 pt
+from where the driver last logged it), and the frontmost application (only the viewer, an app
+the driver activated, or the one frontmost when the run began). Either stops the run with
+SIGTERM, which closes the apps it launched, and the wait starts again. The driver logs every
+key it posts and every app it activates, with the time and the pointer, to the file
+`SLIDEGLANCE_E2E_EVENTS` names; the watcher sets it.
+
+```sh
+testing/e2e/desktop/watch.sh <events file> <log> -- --mockup <ui-mockup.html> --plan <plan.md>
+```

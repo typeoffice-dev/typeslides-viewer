@@ -179,6 +179,28 @@ func windowNumbers() -> [[String: Any]] {
     }
 }
 
+/// When SLIDEGLANCE_E2E_EVENTS names a file, every input this driver gives the session (a key it
+/// posts, an app it activates) is appended to it as one line: the time in seconds since the
+/// epoch, the request, the pid it went to and where the pointer stood. The lane's watcher
+/// (watch.sh) reads it to tell the lane's own input from a person's.
+let eventLog = ProcessInfo.processInfo.environment["SLIDEGLANCE_E2E_EVENTS"]
+
+func logEvent(_ what: String, to target: pid_t) {
+    guard let path = eventLog, !path.isEmpty else { return }
+    let at = CGEvent(source: nil)?.location ?? .zero
+    let line = String(
+        format: "%.3f %@ pid=%d pointer=%.1f,%.1f\n",
+        Date().timeIntervalSince1970, what, target, at.x, at.y)
+    guard let data = line.data(using: .utf8) else { return }
+    if let handle = FileHandle(forWritingAtPath: path) {
+        handle.seekToEndOfFile()
+        handle.write(data)
+        handle.closeFile()
+    } else {
+        FileManager.default.createFile(atPath: path, contents: data)
+    }
+}
+
 let keyMods: [String: CGEventFlags] = [
     "cmd": .maskCommand, "shift": .maskShift, "alt": .maskAlternate, "ctrl": .maskControl,
 ]
@@ -193,6 +215,7 @@ func post(code: Int, mods: [String]) -> Bool {
     up.flags = flags
     down.postToPid(pid)
     up.postToPid(pid)
+    logEvent("key \(code) \(mods.joined(separator: "+"))", to: pid)
     return true
 }
 
@@ -256,8 +279,10 @@ func answer(_ req: [String: Any]) -> [String: Any] {
         return ["ok": true, "pid": front?.processIdentifier ?? 0, "name": front?.localizedName ?? ""]
     case "activate":
         // Gives the keyboard back to the app that held it before the viewer took it.
-        let other = NSRunningApplication(processIdentifier: pid_t(req["pid"] as? Int ?? 0))
+        let target = pid_t(req["pid"] as? Int ?? 0)
+        let other = NSRunningApplication(processIdentifier: target)
         let ok = other?.activate(options: []) ?? false
+        logEvent("activate", to: target)
         return ["ok": ok]
     case "onscreen":
         // Every other app's window on the screen: who owns it, its number and its bounds.
