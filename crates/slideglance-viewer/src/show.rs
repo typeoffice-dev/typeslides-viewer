@@ -58,9 +58,9 @@ pub(crate) struct Show {
     tools_until: Option<f64>,
     /// The finger a swipe is read from.
     swipes: SwipeReader,
-    /// egui's input time since which nothing has moved or been due, in seconds; `None` while
-    /// something moves or is due.
-    still_since: Option<f64>,
+    /// egui's input time since which nothing has moved or been due, in seconds, and the slide
+    /// and step the show stood at then; `None` while something moves or is due.
+    still_since: Option<(f64, (usize, usize))>,
 }
 
 /// How many layers of a played slide a still frame of the show draws ahead.
@@ -573,7 +573,17 @@ impl Viewer {
         if ahead.is_empty() {
             return;
         }
-        let since = *show.still_since.get_or_insert(now);
+        // A press that moved the show starts the stillness again: the frame it shows is not
+        // slowed by drawing ahead either.
+        let here = match *show.playback.position() {
+            Position::Step { slide, step, .. } => (slide, step),
+            Position::Transition { slide, .. } => (slide, 0),
+            Position::End => return,
+        };
+        if show.still_since.is_none_or(|(_, at)| at != here) {
+            show.still_since = Some((now, here));
+        }
+        let since = show.still_since.as_ref().map_or(now, |(t, _)| *t);
         let quiet = f64::from(AHEAD_AFTER_MS) / 1000.0;
         if now - since < quiet {
             ctx.request_repaint_after(Duration::from_secs_f64(quiet - (now - since)));
