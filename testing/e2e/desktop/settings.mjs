@@ -157,6 +157,35 @@ export const settingsScenarios = [
     },
   },
   {
+    // 「접근성」: the motion setting the show follows (viewer.md 「설정」 접근성). Each choice is
+    // kept in settings.json; the frame's other rows are V23's.
+    id: "desktop/settings-accessibility",
+    async run(ctx) {
+      const home = ctx.folder("home-accessibility");
+      const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
+      await using(await start(ctx, { home, args: [deck] }), async (app) => {
+        await waitPosition(ctx, app, 1);
+        await openSettings(ctx, app, "viewer-settings-section-accessibility");
+        await app.waitFor({ role: "AXPopUpButton", contains: ctx.t("viewer-settings-a11y-motion") });
+        await settle();
+        const shot = await app.capture(join(ctx.evidence, "desktop-settings-accessibility.png"));
+        await ctx.compare(ctx.rec, shot, "뷰어 · 설정 · 접근성", {
+          reason: `${TEXT_REASON}; the side menu is left out, the frame's listing every later section, and the frame's screen reader and focus rows are V23's`,
+          mask: [SIDE_MENU],
+          ignore: [ctx.t("viewer-settings-a11y-announce"), ctx.t("viewer-settings-a11y-focus")],
+        });
+        for (const [key, value] of [
+          ["viewer-settings-a11y-motion-reduce", "reduce"],
+          ["viewer-settings-a11y-motion-play", "play"],
+          ["viewer-settings-a11y-motion-system", "system"],
+        ]) {
+          await pick(app, ctx.t("viewer-settings-a11y-motion"), ctx.t(key));
+          await waitData(app, "settings.json", (v) => v.motion === value, `settings.json to hold the motion 「${ctx.t(key)}」`);
+        }
+      });
+    },
+  },
+  {
     id: "desktop/about-licenses",
     async run(ctx) {
       // The clipboard is the person's: it is read before 「버전 정보 복사」 and put back after.
