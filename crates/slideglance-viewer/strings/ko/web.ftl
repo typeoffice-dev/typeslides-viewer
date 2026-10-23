@@ -18,7 +18,7 @@ viewer-web-retry = 다시 시도
 ## writes these into the page for every language).
 viewer-web-loading-download = 뷰어를 내려받는 중
 viewer-web-loading-prepare = 뷰어를 준비하는 중
-viewer-web-loading-start = 곧 시작합니다
+viewer-web-loading-start = 곧 시작합니다.
 viewer-web-loading-amount = { $received }/{ $total } MB · { $percent }%
 viewer-web-loading-received = { $received } MB 내려받음
 viewer-web-loading-bar = 뷰어 내려받기 진행

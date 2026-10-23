@@ -18,7 +18,7 @@ viewer-web-retry = Try Again
 ## writes these into the page for every language).
 viewer-web-loading-download = Downloading the viewer
 viewer-web-loading-prepare = Getting the viewer ready
-viewer-web-loading-start = Almost ready
+viewer-web-loading-start = Almost ready.
 viewer-web-loading-amount = { $received }/{ $total } MB · { $percent }%
 viewer-web-loading-received = { $received } MB downloaded
 viewer-web-loading-bar = Viewer download
