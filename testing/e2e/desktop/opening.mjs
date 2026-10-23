@@ -337,23 +337,23 @@ export const openingScenarios = [
       } finally {
         chmodSync(locked, 0o755);
       }
-      // A file that is neither, named on the command line.
+      // A file that is neither, named on the command line after the presentation, as the frame
+      // drops it on one: the presentation opens, then the file is refused over it.
       // The frame's example: a spreadsheet, neither a presentation folder nor a PPTX file.
       const text = join(ctx.folder("text"), "매출.xlsx");
       writeFileSync(text, "hello\n");
-      await using(await start(ctx, { home, args: [text] }), async (app) => {
+      await using(await start(ctx, { home: ctx.folder("home-refused-file"), args: [deck, text] }), async (app) => {
         const sentence = ctx.t("viewer-open-not-a-presentation", { name: basename(text) });
         await app.waitFor({ role: "AXStaticText", contains: sentence }, `the bar 「${sentence}」`);
         await app.waitFor({ role: "AXButton", name: ctx.t("viewer-open-other-file") });
+        const shown = ctx.t("viewer-window-title-open", { name: DECK_NAME });
+        check((await title(app)) === shown, `refusing the file left ${await title(app)}`);
+        await toFrameSlide(ctx, app);
         await settle();
         const shot = await app.capture(join(ctx.evidence, "desktop-refused-file.png"));
-        // The frame drops the file on an open presentation, so its bar stands right of the slide
-        // list; the command line opens none and the bar spans the window. The bar's right end
-        // (「다른 파일 열기…」 and its close button) stands alike in both and is compared; its
-        // sentence is the one waited for above.
         await ctx.compare(ctx.rec, shot, "뷰어 · 열 수 없는 파일", {
-          regions: [[1400, 73, 200, 44]],
-          reason: `${TEXT_REASON}; the message bar's right end only: the frame draws a presentation behind the bar (a file dropped on it), and the command line opens none`,
+          regions: BARS_AND_MESSAGE,
+          reason: `${TEXT_REASON}; the bars and the message bar only (the body is V10's)`,
         });
       });
     },

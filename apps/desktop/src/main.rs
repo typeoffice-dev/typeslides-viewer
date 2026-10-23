@@ -30,7 +30,7 @@ fn main() {}
 #[cfg(not(target_arch = "wasm32"))]
 fn main() -> RunResult {
     let (viewer, fonts) = desktop::viewer(
-        std::env::args_os().nth(1),
+        std::env::args_os().skip(1).collect(),
         std::env::var_os("SLIDEGLANCE_FONTS"),
     );
     let places = desktop::places(&viewer);
@@ -242,11 +242,12 @@ mod desktop {
     }
 
     /// The viewer with its words in the app font set under `fonts` and the app data of this
-    /// system, showing the presentation at `path`, or the start page without one, and the font
-    /// set, which the UI fonts come from too; what could not be read is shown in its status
-    /// line.
+    /// system, having opened each of `paths` in turn as 「열기」 would (the last presentation
+    /// that opens is shown, a path that is none answers with its bar over it), or the start page
+    /// without one, and the font set, which the UI fonts come from too; what could not be read
+    /// is shown in its status line.
     pub fn viewer(
-        path: Option<OsString>,
+        paths: Vec<OsString>,
         fonts: Option<OsString>,
     ) -> (Viewer, Option<Arc<AppFonts>>) {
         let mut viewer = Viewer::default();
@@ -266,9 +267,11 @@ mod desktop {
         if let Some(data) = AppData::system() {
             viewer.set_app_data(data);
         }
-        match path {
-            Some(path) => viewer.open_path(Path::new(&path)),
-            None => viewer.open_startup(),
+        if paths.is_empty() {
+            viewer.open_startup();
+        }
+        for path in &paths {
+            viewer.open_path(Path::new(path));
         }
         if let Some(message) = unread {
             viewer.fail(message);
@@ -284,7 +287,7 @@ mod tests {
     /// The window answers 「열기」 with its dialog, so the command runs from the start.
     #[test]
     fn the_desktop_viewer_answers_open() {
-        let (viewer, _) = super::desktop::viewer(None, None);
+        let (viewer, _) = super::desktop::viewer(Vec::new(), None);
         assert!(viewer.enabled(Command::Open));
     }
 }
