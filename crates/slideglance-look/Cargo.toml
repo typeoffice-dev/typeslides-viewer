@@ -13,7 +13,8 @@ workspace = true
 [dependencies]
 slideglance-font.workspace = true
 slideglance-l10n = { workspace = true, features = ["egui"] }
-egui.workspace = true
+# The base fonts are egui's own faces (`fonts::base_fonts`).
+egui = { workspace = true, features = ["default_fonts"] }
 usvg.workspace = true
 vello_cpu.workspace = true
 fearless_simd.workspace = true

@@ -9,7 +9,7 @@ mod support;
 
 use egui::{Context, DroppedFile, RawInput, Rect, pos2, vec2};
 use slideglance_doc::{DocError, ENTRY};
-use slideglance_l10n::{Language, Localizer};
+use slideglance_l10n::{Args, Language, Localizer, Message};
 use slideglance_look::widgets::{BarOutcome, MessageKind};
 use slideglance_pptx::PptxError;
 use slideglance_session::Session;
@@ -811,4 +811,40 @@ fn a_decomposed_file_name_is_shown_composed() {
             name: "가나 보고서.txt".into()
         })
     );
+}
+
+/// The bar that says app fonts could not be fetched stays through an opening, since every
+/// presentation opened meanwhile lacks them, names the files, asks for the retry once its
+/// 「다시 시도」 is pressed, and goes when closed.
+#[test]
+fn the_fonts_bar_outlives_an_opening_retries_and_closes() {
+    let dir = scratch("fonts-bar");
+    let file = pptx_in(&dir, "Plan 2026.pptx");
+    let mut v = Viewer::default();
+    v.set_app_fonts(Some(common::app_fonts()));
+    let unfetched = Message::new(
+        keys::VIEWER_FONTS_UNFETCHED,
+        Args::new().text("files", "NotoSansCJKkr-Regular.otf"),
+    );
+    v.fonts_failed(unfetched.clone());
+    v.open_path(&file);
+    assert_eq!(
+        bar_of(&v),
+        Some((
+            MessageKind::Error,
+            "Some app fonts could not be downloaded. Not downloaded: NotoSansCJKkr-Regular.otf"
+                .to_owned()
+        ))
+    );
+    let ctx = Context::default();
+    assert!(!v.take_fonts_retry());
+    v.bar_pressed(&ctx, BarOutcome::Action(BarCommand::RetryFonts));
+    assert_eq!(bar_of(&v), None);
+    assert!(v.take_fonts_retry());
+    assert!(!v.take_fonts_retry());
+
+    v.fonts_failed(unfetched);
+    v.bar_pressed(&ctx, BarOutcome::Closed);
+    assert_eq!(bar_of(&v), None);
+    assert!(!v.take_fonts_retry());
 }

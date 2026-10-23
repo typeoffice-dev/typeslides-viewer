@@ -41,6 +41,7 @@ viewer-reason-slide-unsupported = This slide holds something the viewer cannot d
 ## Fonts
 viewer-reason-deck-font = A font of the presentation cannot be read.
 viewer-reason-download = The font file could not be downloaded. Check the network connection.
+viewer-reason-download-missing = The server has no such font file.
 viewer-reason-download-corrupt = The downloaded font file is damaged.
 
 ## The PDF

@@ -62,7 +62,7 @@ fn fill(variable: &str) -> Option<Fill> {
         | "done" | "meridiem" | "hour" | "month" | "day" | "year" => Fill::Number,
         "minute" => Fill::Text("05"),
         "name" => Fill::Text(NAME),
-        "file" => Fill::Text(FILE),
+        "file" | "files" => Fill::Text(FILE),
         "folder" => Fill::Text(FOLDER),
         "replacement" => Fill::Text(FONT),
         "value" => Fill::Text(VALUE),

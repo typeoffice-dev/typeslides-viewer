@@ -132,16 +132,17 @@ impl Look {
     }
 
     /// Makes `ctx` draw in the look: each theme with the look's style of it, the light theme
-    /// when the system tells no theme, and the UI fonts when they are made; a look given no
-    /// font set leaves the context's fonts as they are. Which theme the context draws in is the
-    /// app's choice ([`Context::set_theme`]), which the look leaves as it is. Called once when
-    /// the app starts; the styles are shared, not copied.
+    /// when the system tells no theme, and the UI fonts when they are made, else the base fonts
+    /// every family has a face in ([`fonts::base_fonts`]). Which theme the context draws in is
+    /// the app's choice ([`Context::set_theme`]), which the look leaves as it is. Called once
+    /// when the app starts; the styles are shared, not copied.
     pub fn apply(&self, ctx: &Context) {
         ctx.options_mut(|o| o.fallback_theme = Theme::Light);
         ctx.set_style_of(Theme::Light, Arc::clone(&self.light));
         ctx.set_style_of(Theme::Dark, Arc::clone(&self.dark));
-        if let Some((_, fonts)) = &self.fonts {
-            ctx.set_fonts(fonts.definitions.clone());
+        match &self.fonts {
+            Some((_, fonts)) => ctx.set_fonts(fonts.definitions.clone()),
+            None => ctx.set_fonts(fonts::base_fonts()),
         }
         self.count(|m| m.applied += 1);
     }

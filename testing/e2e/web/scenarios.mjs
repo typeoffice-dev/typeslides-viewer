@@ -50,6 +50,44 @@ async function backTo(web, want, what, ms = 15000) {
   throw new Error(`the page did not come back to its pixels after ${what}`);
 }
 
+/// The share of the pixels in `rect` (points: x, y, width, height) of the shot `shot` that are
+/// ink: dark enough to be text, not the page, a slide's fill or a bar.
+function inkShare(shot, [x, y, w, h]) {
+  const { image, scale } = shot;
+  let ink = 0;
+  let all = 0;
+  for (let py = y * scale; py < (y + h) * scale; py += scale) {
+    for (let px = x * scale; px < (x + w) * scale; px += scale) {
+      const i = (py * image.width + px) * 4;
+      const lum = 0.2126 * image.data[i] + 0.7152 * image.data[i + 1] + 0.0722 * image.data[i + 2];
+      if (lum < 110) ink += 1;
+      all += 1;
+    }
+  }
+  return ink / all;
+}
+
+/// How many rows of the band `[y, y + h)` points of the shot hold the error bar's fill
+/// (`MESSAGE_ERROR.fill`, #FDECEA) across at least half the page's width.
+function errorBarRows(shot, y, h) {
+  const { image, scale } = shot;
+  let rows = 0;
+  for (let py = y * scale; py < (y + h) * scale; py += scale) {
+    let fill = 0;
+    for (let px = 0; px < image.width; px += 4 * scale) {
+      const i = (py * image.width + px) * 4;
+      const [r, g, b] = [image.data[i], image.data[i + 1], image.data[i + 2]];
+      if (Math.abs(r - 0xfd) <= 3 && Math.abs(g - 0xec) <= 3 && Math.abs(b - 0xea) <= 3) fill += 1;
+    }
+    if (fill * 4 * scale >= image.width / 2) rows += 1;
+  }
+  return rows;
+}
+
+/// The slide area of the page at `VIEWPORT`: right of the slide list, below the page bar and
+/// the toolbar, above the status bar.
+const SLIDE_AREA = [260, 130, VIEWPORT.width - 270, VIEWPORT.height - 170];
+
 /// The quarterly deck opened in a fresh page, its faces settled; the pointer parked where it
 /// hovers nothing.
 async function opened(ctx, options) {
@@ -141,11 +179,60 @@ export function webScenarios() {
           );
           if (!(settled >= drawn)) throw new Error("the faces settled before the deck was first drawn");
           if (after === 0) throw new Error("the deck's faces were never fetched");
+          // The slide's text is drawn once its faces arrived: ink where the text stands.
+          const ink = inkShare(settledShot, SLIDE_AREA);
+          ctx.rec.notes.push(`ink on the slide once its faces settled ${ink.toFixed(4)}`);
+          if (ink < 0.003) throw new Error("the slide's text is not drawn once its faces settled");
           const same = createHash("sha256").update(drawnShot.image.data).digest("hex") === createHash("sha256").update(settledShot.image.data).digest("hex");
           ctx.rec.notes.push(same ? "the first drawing already had every face" : "the slides were drawn again when their faces arrived");
           if (web.errors.length || web.failed.length) {
             throw new Error(`the page reported: ${[...web.errors, ...web.failed].join(" | ")}`);
           }
+        });
+      },
+    },
+    {
+      id: "web/fonts-absent",
+      async run(ctx) {
+        // The host serves no fonts/ folder: the page says so in an error bar with 「다시 시도」
+        // before anything is opened and the empty page says the presentation cannot be drawn;
+        // the bar stays once a presentation is opened, and the UI's spaces are no boxes.
+        const refuse = (path) => path.startsWith("/fonts/");
+        await usingPage(await WebPage.open(ctx, { refuse }), async (web) => {
+          await sleep(2000);
+          const empty = await web.shot(join(ctx.evidence, "web-fonts-absent.png"));
+          if (errorBarRows(empty, 40, 120) < 20) throw new Error("no error bar says the app fonts could not be fetched");
+          const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
+          await web.pickFolder(deck);
+          await web.waitMark("slideglance-deck-drawn");
+          await sleep(500);
+          const open = await web.shot(join(ctx.evidence, "web-fonts-absent-open.png"));
+          if (errorBarRows(open, 40, 160) < 20) throw new Error("the fonts error bar went when a presentation was opened");
+          const others = web.failed.filter((f) => !f.startsWith("503 /fonts/"));
+          if (others.length) throw new Error(`the page reported: ${others.join(" | ")}`);
+        });
+      },
+    },
+    {
+      id: "web/fonts-slow",
+      async run(ctx) {
+        // The CJK faces arrive late: the deck is drawn before they arrive, and once they do the
+        // slide's text is drawn with them. The drawing made while they were awaited is kept as
+        // evidence.
+        const slow = (path) => path.startsWith("/fonts/") && /NotoSansCJK/.test(path);
+        await usingPage(await WebPage.open(ctx, { slow, delay: 12000 }), async (web) => {
+          const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
+          await web.pickFolder(deck);
+          await web.waitMark("slideglance-deck-drawn");
+          await sleep(800);
+          const waiting = await web.shot(join(ctx.evidence, "web-fonts-waiting.png"));
+          const early = inkShare(waiting, SLIDE_AREA);
+          await web.waitMark("slideglance-faces-settled", 180000);
+          await sleep(800);
+          const drawn = await web.shot(join(ctx.evidence, "web-fonts-arrived.png"));
+          const text = inkShare(drawn, SLIDE_AREA);
+          ctx.rec.notes.push(`ink while awaited ${early.toFixed(4)}, once the faces arrived ${text.toFixed(4)}`);
+          if (text < 0.003) throw new Error("the slide's text is not drawn once its fonts arrived");
         });
       },
     },
@@ -167,7 +254,9 @@ export function webScenarios() {
           await web.waitMark("slideglance-faces-settled");
           if (!refused) throw new Error("the page asked for no CJK face to refuse");
           ctx.rec.notes.push(`refused ${refused}`);
-          await web.shot(join(ctx.evidence, "web-font-refused.png"));
+          await sleep(500);
+          const shot = await web.shot(join(ctx.evidence, "web-font-refused.png"));
+          if (errorBarRows(shot, 40, 160) < 20) throw new Error("no error bar names the font file that could not be fetched");
           const others = web.failed.filter((f) => f !== `503 ${refused}`);
           if (web.errors.length || others.length) {
             throw new Error(`the page reported: ${[...web.errors, ...others].join(" | ")}`);

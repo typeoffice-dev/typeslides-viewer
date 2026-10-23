@@ -16,8 +16,9 @@ export class WebPage {
   /// per CSS pixel: under DevTools' pixel-ratio emulation eframe's canvas keeps its CSS size
   /// (the observer it sizes from reports CSS pixels), so the page would lay out half as many
   /// points as it has and draw them scaled up, which a person's display does not show.
-  /// `refuse` makes the server answer 503 for the paths it picks.
-  static async open(ctx, { viewport = VIEWPORT, refuse, locale = "ko-KR" } = {}) {
+  /// `refuse` makes the server answer 503 for the paths it picks; `slow` holds back the
+  /// responses for the paths it picks by `delay` milliseconds.
+  static async open(ctx, { viewport = VIEWPORT, refuse, slow, delay = 8000, locale = "ko-KR" } = {}) {
     const server = await serve(ctx.dist, ctx.fonts, { refuse });
     const origin = `http://127.0.0.1:${server.address().port}`;
     const context = await ctx.browser.newContext({
@@ -27,6 +28,15 @@ export class WebPage {
       acceptDownloads: true,
     });
     const page = await context.newPage();
+    if (slow) {
+      await page.route(
+        (url) => slow(url.pathname),
+        async (route) => {
+          await new Promise((done) => setTimeout(done, delay));
+          await route.continue();
+        },
+      );
+    }
     const web = new WebPage(server, context, page, origin);
     page.on("request", (r) => {
       const path = new URL(r.url()).pathname;

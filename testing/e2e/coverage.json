@@ -366,6 +366,18 @@
       ]
     },
     "web/fonts-refused": {
+      "covers": [
+        "frame:뷰어 웹 · 앱 글꼴 일부를 받지 못함",
+        "state:웹 · 앱 글꼴 일부를 받지 못함"
+      ]
+    },
+    "web/fonts-absent": {
+      "covers": [
+        "frame:뷰어 웹 · 글꼴을 받지 못함",
+        "state:웹 · 앱 글꼴을 받지 못함"
+      ]
+    },
+    "web/fonts-slow": {
       "covers": []
     },
     "web/normal-list-scroll-frames": {
@@ -617,7 +629,6 @@
     "state:글꼴 · 쇼나 PDF 앞의 확인": "V29",
     "state:슬라이드 쇼와 발표자 보기 · 받지 않은 글꼴": "V29",
     "frame:뷰어 웹 · 글꼴 받는 중": "V22",
-    "frame:뷰어 웹 · 글꼴을 받지 못함": "V22",
     "frame:뷰어 웹 · 프레젠테이션": "V22",
     "frame:뷰어 웹 · 슬라이드 쇼": "V22",
     "frame:뷰어 웹 · 키보드": "V22",

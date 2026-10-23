@@ -13,7 +13,7 @@ use egui::{
 };
 use slideglance_font::FontStyle;
 use slideglance_l10n::Language;
-use slideglance_look::fonts::{BOLD_FAMILY, SYMBOLS, bold, ui_fonts};
+use slideglance_look::fonts::{BOLD_FAMILY, SYMBOLS, base_fonts, bold, ui_fonts};
 use slideglance_look::palette::Palette;
 use slideglance_look::tokens::text;
 use slideglance_look::tokens::{CONTENT_WIDTH, NOTICE_WIDTH, PROSE_WIDTH, SIDE_GAP, SIDE_WIDTH};
@@ -288,4 +288,29 @@ fn the_widgets_find_every_text_in_both_languages() {
             l10n.misses()
         );
     }
+}
+
+/// Before the app font set gives the UI any face, or when it cannot be read, every family the
+/// widgets use has a face for a space and the Latin letters: a family without one would draw
+/// every space as a box, since the browser's fallback draws no white space.
+#[test]
+fn the_base_fonts_draw_a_space_in_every_family_the_widgets_use() {
+    let ctx = egui::Context::default();
+    Look::new().apply(&ctx);
+    let mut out = ctx.run_ui(egui::RawInput::default(), |_| {});
+    out.textures_delta.clear();
+    let applied = ctx.fonts(|f| f.definitions().families.get(&bold()).cloned());
+    assert_eq!(applied, base_fonts().families.get(&bold()).cloned());
+    let mut missing = Vec::new();
+    for font in [
+        FontId::proportional(text::BODY),
+        FontId::new(text::BODY, bold()),
+    ] {
+        for c in std::iter::once(' ').chain('A'..='Z').chain('a'..='z') {
+            if !ctx.fonts_mut(|f| f.has_glyph(&font, c)) {
+                missing.push(format!("{:?} {c:?}", font.family));
+            }
+        }
+    }
+    assert!(missing.is_empty(), "no base face draws: {missing:?}");
 }

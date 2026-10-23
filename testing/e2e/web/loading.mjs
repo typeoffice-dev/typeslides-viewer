@@ -182,8 +182,14 @@ async function check(opts, mode, locale, problems, look = {}) {
       timeout: (seconds + 120) * 1000,
     });
     const reveal = await page.evaluate(() => {
-      const r = document.getElementById("loading-mark").getBoundingClientRect();
-      return { open: document.elementFromPoint(40, 60)?.tagName, mark: { x: r.x, y: r.y, width: r.width, height: r.height } };
+      const z = (e) => getComputedStyle(e).zIndex;
+      const canvas = document.querySelector("canvas");
+      return {
+        open: document.elementFromPoint(40, 60)?.tagName,
+        // The display paints above the canvas the viewer appended after it only with a stack
+        // level of its own above the canvas's.
+        above: z(document.getElementById("loading")) !== "auto" && (z(canvas) === "auto" || Number(z(document.getElementById("loading"))) > Number(z(canvas))),
+      };
     });
     // The mark is read over the glance's 0.8 s from the page's own screencast, whose frames
     // keep coming while a screenshot would wait behind a loaded machine.
