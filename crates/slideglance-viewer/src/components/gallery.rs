@@ -16,15 +16,15 @@ use slideglance_look::{Look, tokens};
 
 use super::{
     AboutCard, CATALOGUE, CommandButton, Crumb, EndScreen, LicenseRow, LicenseTable, NumberPlace,
-    PageTitle, Place, PresenterText, SettingGroup, SheetGroup, SheetRow, ShortcutSheet, ShowTools,
-    SlideTile, TriggerSpot,
+    PageTitle, PendingSlide, Place, PresenterText, SettingGroup, SheetGroup, SheetRow,
+    ShortcutSheet, ShowTools, SlideTile, TriggerSpot,
 };
 use crate::{clock, resources};
 use slideglance_look::Icon;
 
 /// Which snapshot draws which widget of the catalogue.
 const GALLERY: &[(&str, &[&str])] = &[
-    ("viewer_slide_tiles", &["SlideTile"]),
+    ("viewer_slide_tiles", &["SlideTile", "PendingSlide"]),
     ("viewer_end_screen", &["EndScreen"]),
     ("viewer_trigger_spot", &["TriggerSpot"]),
     ("viewer_show_tools", &["ShowTools"]),
@@ -97,7 +97,7 @@ fn picture(ui: &Ui, s: &mut State) -> TextureHandle {
 
 #[test]
 fn slide_tiles_snapshot() {
-    let mut h = harness(760.0, 200.0, |ui, s| {
+    let mut h = harness(1160.0, 200.0, |ui, s| {
         let texture = picture(ui, s).id();
         let number = |n: f64| s.l10n.number(n, Some(0));
         Frame::new().fill(Surface::Panel.fill()).show(ui, |ui| {
@@ -109,6 +109,8 @@ fn slide_tiles_snapshot() {
                 ui.add(SlideTile::new(Some(texture), size, number(2.0)).chosen(true));
                 ui.add(SlideTile::new(Some(texture), size, number(3.0)).hidden(true));
                 ui.add(SlideTile::new(None, size, number(4.0)).number_place(NumberPlace::Below));
+                ui.add(SlideTile::new(None, size, number(5.0)).pending(true));
+                ui.allocate_ui(size, |ui| ui.add(PendingSlide));
             });
         });
     });

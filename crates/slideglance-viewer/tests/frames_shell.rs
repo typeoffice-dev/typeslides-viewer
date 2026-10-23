@@ -195,7 +195,8 @@ fn stage_widths(language: Language) -> Vec<(Stage, f32)> {
         .width();
     while width >= NARROWEST {
         h.set_size(vec2(width, WINDOW.1));
-        h.run();
+        // The slides of the new width are drawn ahead; the toolbar is read once they landed.
+        support::settle(&mut h, |s| &s.viewer);
         let at = stage(&h, language, width, full_field);
         if let Some((last, _)) = found.last() {
             assert!(
@@ -245,6 +246,7 @@ fn the_toolbar_steps_through_the_narrow_window_stages_in_their_order() {
 fn normal_snapshot() {
     let dir = scratch("shell-normal");
     let mut h = harness_in(deck_viewer(&dir), Language::Korean, WINDOW);
+    support::settle(&mut h, |s| &s.viewer);
     h.snapshot("shell_normal");
 }
 
@@ -253,6 +255,7 @@ fn find_narrow_snapshot() {
     let width = width_of(&stage_widths(Language::Korean), Stage::FindNarrow);
     let dir = scratch("shell-find-narrow");
     let mut h = harness_in(deck_viewer(&dir), Language::Korean, (width, WINDOW.1));
+    support::settle(&mut h, |s| &s.viewer);
     h.snapshot("shell_find_narrow");
 }
 
@@ -263,6 +266,7 @@ fn find_button_snapshot() {
     let dir = scratch("shell-find-button");
     let mut h = harness_in(deck_viewer(&dir), Language::Korean, (width, WINDOW.1));
     open_find_popup(&mut h, Language::Korean, width);
+    support::settle(&mut h, |s| &s.viewer);
     h.snapshot("shell_find_button");
 }
 
@@ -273,6 +277,7 @@ fn more_snapshot() {
     let dir = scratch("shell-more");
     let mut h = harness_in(deck_viewer(&dir), Language::Korean, (width, WINDOW.1));
     open_more(&mut h, Language::Korean, width);
+    support::settle(&mut h, |s| &s.viewer);
     h.snapshot("shell_more");
 }
 

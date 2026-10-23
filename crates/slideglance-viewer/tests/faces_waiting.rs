@@ -4,6 +4,8 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::thread::sleep;
+use std::time::{Duration, Instant};
 
 use egui::{Context, RawInput, Rect, pos2, vec2};
 use slideglance_doc::{ENTRY, Files};
@@ -40,6 +42,19 @@ fn frame(ctx: &Context, viewer: &mut Viewer) {
     output.textures_delta.clear();
 }
 
+/// Frames until the canvas's drawing threads drew, or failed to draw, every picture the frames
+/// ask for, and one more, which shows what they answered.
+fn drawn(ctx: &Context, viewer: &mut Viewer) {
+    let end = Instant::now() + Duration::from_secs(120);
+    frame(ctx, viewer);
+    while viewer.canvas().cache().ahead_count() != (0, 0) {
+        assert!(Instant::now() < end, "the slides were never drawn");
+        sleep(Duration::from_millis(5));
+        frame(ctx, viewer);
+    }
+    frame(ctx, viewer);
+}
+
 /// The key of the reason the status line gives for the slide it names.
 fn reason(v: &Viewer) -> Option<Key> {
     v.slide_problem().map(|m| m.key)
@@ -54,7 +69,7 @@ fn the_status_line_stops_saying_a_slide_waits_once_it_is_drawn() {
     let fonts = Arc::new(AppFonts::new(source.clone()).unwrap());
     let mut v = Viewer::new(Session::view_files(deck(), ENTRY, Some(Arc::clone(&fonts))));
     let ctx = Context::default();
-    frame(&ctx, &mut v);
+    drawn(&ctx, &mut v);
     assert_eq!(
         reason(&v),
         Some(keys::VIEWER_SLIDE_FAILED),
@@ -77,7 +92,7 @@ fn the_status_line_stops_saying_a_slide_waits_once_it_is_drawn() {
             );
         }
         v.faces_arrived();
-        frame(&ctx, &mut v);
+        drawn(&ctx, &mut v);
     }
     assert_eq!(
         reason(&v),

@@ -7,6 +7,7 @@ use std::fs::File;
 use std::io::{BufWriter, Cursor, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 #[path = "../../slideglance-canvas/tests/common/mod.rs"]
@@ -20,9 +21,9 @@ use egui::{
     Context, Event, FullOutput, ImageData, Key, Modifiers, RawInput, Rect, TextureId,
     ViewportCommand, ViewportId, pos2, vec2,
 };
-use slideglance_canvas::CacheWork;
+use slideglance_canvas::{CacheWork, DRAWN_LIMIT, PICTURE_BUDGET};
 use slideglance_doc::ENTRY;
-use slideglance_font::{AppFonts, DirectorySource, app_font_files};
+use slideglance_font::{AppFonts, ArrivingSource, DirectorySource, app_font_files};
 use slideglance_l10n::{Language, Localizer, Message};
 use slideglance_pptx::PackageOrigin;
 use slideglance_session::{DRAIN_INTERVAL, Session};
@@ -99,6 +100,17 @@ fn work(v: &Viewer) -> CacheWork {
     v.canvas().cache().work()
 }
 
+/// Frames until the canvas's drawing threads drew every picture the frames ask for.
+fn drawn(ctx: &Context, v: &mut Viewer) {
+    let end = Instant::now() + Duration::from_secs(120);
+    frame(ctx, v);
+    while v.canvas().cache().ahead_count() != (0, 0) {
+        assert!(Instant::now() < end, "the slides were never drawn");
+        sleep(Duration::from_millis(5));
+        frame(ctx, v);
+    }
+}
+
 #[test]
 fn the_find_marks_every_hit_on_the_slide_shown_and_walks_them_across_slides() {
     let mut v = viewer();
@@ -139,9 +151,10 @@ fn frames_draw_the_slide_and_its_list_within_the_canvas_bounds() {
         frame(&ctx, &mut v);
         assert_eq!(v.message(), None);
         let cache = v.canvas().cache();
-        assert!(cache.drawn_count() <= slideglance_canvas::DRAWN_LIMIT);
-        assert!(cache.pictures().1 <= slideglance_canvas::PICTURE_BUDGET);
+        assert!(cache.drawn_count() <= DRAWN_LIMIT);
+        assert!(cache.pictures().1 <= PICTURE_BUDGET);
     }
+    drawn(&ctx, &mut v);
     // The slide shown and the list's slides.
     assert!(
         v.canvas().cache().pictures().0 >= 3,
@@ -174,7 +187,7 @@ fn until_reported(v: &Viewer) {
             start.elapsed() < Duration::from_secs(5),
             "the watch reported nothing"
         );
-        std::thread::sleep(Duration::from_millis(10));
+        sleep(Duration::from_millis(10));
     }
 }
 
@@ -371,7 +384,7 @@ fn the_sorter_draws_every_slide_once_and_its_keys_step_and_open() {
     let ctx = Context::default();
     let mut v = viewer();
     v.set_view(View::Sorter);
-    frame(&ctx, &mut v);
+    drawn(&ctx, &mut v);
     let w = work(&v);
     assert_eq!(w.rastered, 3, "one picture a slide: {w:?}");
     for _ in 0..10 {
@@ -532,11 +545,9 @@ fn a_language_switch_redraws_the_text_and_the_slides_only_for_the_renderer_langu
     let start = Instant::now();
     // The sorter draws every slide first, so a canvas made anew would count fewer.
     v.set_view(View::Sorter);
-    frame_at(&ctx, &mut v, start);
+    drawn(&ctx, &mut v);
     v.set_view(View::Normal);
-    for _ in 0..3 {
-        frame_at(&ctx, &mut v, start);
-    }
+    drawn(&ctx, &mut v);
     let english = texts(&frame_at(&ctx, &mut v, start));
     assert!(english.iter().any(|t| t == "Slide Sorter"), "{english:?}");
     let (cache, builds) = (work(&v), v.session().unwrap().work());
@@ -556,6 +567,7 @@ fn a_language_switch_redraws_the_text_and_the_slides_only_for_the_renderer_langu
 
     v.set_language(Language::Korean);
     let korean = texts(&frame_at(&ctx, &mut v, start));
+    drawn(&ctx, &mut v);
     assert!(korean.iter().any(|t| t == "여러 슬라이드"), "{korean:?}");
     assert!(!korean.iter().any(|t| t == "Slide Sorter"), "{korean:?}");
     let after = work(&v);
@@ -973,4 +985,53 @@ fn a_pptx_with_a_video_past_one_gib_opens_on_the_desktop() {
     std::fs::remove_file(&path).unwrap();
     assert_eq!(v.message(), None);
     assert!(v.session().is_some_and(|s| s.built().is_some()));
+}
+
+/// A slide whose text waits for a face that has not arrived is not drawn, and is drawn once
+/// the face arrives, though the build after the arrival leaves the slide as it was.
+#[test]
+fn a_slide_waiting_for_its_faces_is_drawn_once_they_arrive() {
+    let dir = std::env::var_os("SLIDEGLANCE_FONTS")
+        .map(PathBuf::from)
+        .expect("SLIDEGLANCE_FONTS names the app font set");
+    let mut files = slideglance_doc::read_folder(&deck_folder()).unwrap();
+    files.retain(|path, _| !path.starts_with("fonts/"));
+    let theme = String::from_utf8(files["theme.ts"].clone()).unwrap();
+    files.insert(
+        "theme.ts".into(),
+        theme
+            .replace("Slideglance Test Mtx Sample", "Calibri")
+            .into_bytes(),
+    );
+    let source = ArrivingSource::new();
+    let first = "LiberationSans-Regular.ttf";
+    source.insert(first, Arc::new(std::fs::read(dir.join(first)).unwrap()));
+    let lazy = Arc::new(AppFonts::new(source.clone()).unwrap());
+    let mut v = Viewer::new(Session::view_files(files, ENTRY, Some(Arc::clone(&lazy))));
+    let ctx = Context::default();
+    drawn(&ctx, &mut v);
+    let key = v.session().unwrap().built().unwrap().deck.slides[0]
+        .key
+        .clone();
+    assert!(
+        v.canvas().cache().kept(&key, 0).is_none(),
+        "the first slide waits for Carlito"
+    );
+    let mut rounds = 0;
+    while !lazy.pending().is_empty() {
+        rounds += 1;
+        assert!(rounds < 10, "faces keep being asked for");
+        for file in lazy.pending() {
+            source.insert(
+                file.clone(),
+                Arc::new(std::fs::read(dir.join(&file)).unwrap()),
+            );
+        }
+        v.faces_arrived();
+        drawn(&ctx, &mut v);
+    }
+    assert!(
+        v.canvas().cache().kept(&key, 0).is_some(),
+        "the first slide is drawn once its faces arrived"
+    );
 }

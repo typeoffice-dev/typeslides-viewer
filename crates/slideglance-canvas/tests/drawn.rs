@@ -152,14 +152,20 @@ fn a_kept_picture_is_shown_without_drawing_its_slide_again() {
         "the picture kept is shown as it is"
     );
 
-    // A build that changed the slide drops both.
+    // A build that changed the slide drops its drawing; its picture stays only to stand in
+    // for the new one, and is not shown as drawn.
     cache.invalidate(false, &[first.clone()].into());
-    assert_eq!(cache.pictures().0, 0);
+    assert_eq!(cache.pictures().0, 1);
     let (redrawn, _) = cache
         .picture(&ctx, &deck, 0, &fonts.options(), 0.5)
         .unwrap();
     assert_ne!(redrawn, shown);
     assert!(cache.holds_drawing(first));
+    assert_eq!(
+        cache.pictures().0,
+        1,
+        "the stand-in goes with the new picture"
+    );
 }
 
 #[test]
