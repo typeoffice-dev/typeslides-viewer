@@ -283,28 +283,20 @@ export function webScenarios() {
     {
       id: "web/narrow-stages",
       async run(ctx) {
-        // The toolbar's stages at the window widths the kittests found each stage first at,
-        // read from their snapshots, compared with the stage frames. The browser window can be
-        // narrower than the desktop's smallest (800 points), so every stage is reached here.
-        const snapshots = join(ctx.viewerRoot, "crates", "slideglance-viewer", "tests", "snapshots");
+        // The toolbar's stages at the page widths the web frames draw them at (the widest the
+        // page shows each at), the page's bar and the toolbar row compared with them.
         const stages = [
-          ["뷰어 · 좁은 창 · 찾기 칸 줄임", "shell_find_narrow.png"],
-          ["뷰어 · 좁은 창 · 찾기 단추", "shell_find_button.png"],
-          ["뷰어 · 좁은 창 · 더 보기", "shell_more.png"],
+          ["뷰어 웹 · 좁은 창 · 찾기 칸 줄임", 595],
+          ["뷰어 웹 · 좁은 창 · 찾기 단추", 515],
+          ["뷰어 웹 · 좁은 창 · 더 보기", 385],
         ];
-        const dy = ctx.layout?.toolbarOffset;
-        if (dy === undefined) throw new Error("the page bar's offset is not known (web/about measures it)");
-        for (const [frame, snapshot] of stages) {
-          const width = readPng(join(snapshots, snapshot)).width;
+        for (const [frame, width] of stages) {
           await usingPage(await opened(ctx, { viewport: { width, height: 700 } }), async (web) => {
             const shot = await web.shot(join(ctx.evidence, `web-stage-${width}.png`));
-            // The stage frames draw the title bar and the toolbar (and the open popup); the
-            // page draws its bar, then the toolbar: the toolbar rows are compared.
             await ctx.compare(ctx.rec, shot, frame, {
-              size: [width, 223],
-              regions: [[0, 33, width, 40]],
-              shift: [0, dy],
-              reason: `${TEXT_REASON}; the toolbar row only, the page bar standing where the title bar is`,
+              size: [width, 230],
+              regions: [[0, 0, width, 80]],
+              reason: `${TEXT_REASON}; the page's bar and the toolbar row only`,
             });
           });
         }
