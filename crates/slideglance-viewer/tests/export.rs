@@ -393,7 +393,7 @@ fn work_of_one_edit(name: &str, exporting: bool) -> (u64, u64) {
     let mut w = window(v);
     let ctx = w.ctx.clone();
     w.state_mut().logic_at(&ctx, start);
-    w.run();
+    support::settle(&mut w, |v| v);
     let drawn = w.state().canvas().cache().work();
 
     if exporting {
@@ -421,6 +421,7 @@ fn work_of_one_edit(name: &str, exporting: bool) -> (u64, u64) {
     w.state_mut().logic_at(&ctx, start + DRAIN_INTERVAL);
     w.run();
     settle(&mut w);
+    support::settle(&mut w, |v| v);
     let after = w.state().canvas().cache().work();
     if exporting {
         let saved = fs::read(out.join("deck.pdf")).unwrap();

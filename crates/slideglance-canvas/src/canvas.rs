@@ -19,7 +19,8 @@ use slideglance_draw::{Affine, NodeKey, Point, Rect as SlideRect};
 use slideglance_model::deck::Deck;
 use slideglance_render::RenderOptions;
 
-use crate::drawn::{CanvasError, DrawnSlide, SlideCache};
+use crate::ahead::Need;
+use crate::drawn::{Ahead, CanvasError, DrawnSlide, SlideCache};
 use crate::edit::{Drag, Dragged, EditState, Handle, Intent, box_of, top_level};
 use crate::handle::handles;
 use crate::hit::{Answers, Laid};
@@ -103,6 +104,11 @@ pub struct CanvasOutput {
     pub overlay: Overlay,
     /// Why the slide could not be drawn.
     pub error: Option<CanvasError>,
+    /// Whether the slide's picture is still being drawn and nothing of it was shown
+    /// ([`Canvas::ahead`]); the host may mark the place.
+    pub waiting: bool,
+    /// Whether the whole slide lies within its space, none of it scrolled out of sight.
+    pub fits: bool,
 }
 
 /// A piece of the slide's picture drawn where a drag would leave the element it shows.
@@ -473,6 +479,9 @@ pub struct Canvas<'a, 'o> {
     mode: Mode,
     zoom: Option<Zoom>,
     zoom_keys: bool,
+    touch_pan: bool,
+    ahead: bool,
+    fit_margin: f32,
     layout: Option<&'a SlideLayout>,
     playing: Option<Playing<'a>>,
 }
@@ -488,6 +497,9 @@ impl<'a, 'o> Canvas<'a, 'o> {
             mode: Mode::View,
             zoom: None,
             zoom_keys: true,
+            touch_pan: false,
+            ahead: false,
+            fit_margin: 0.0,
             layout: None,
             playing: None,
         }
@@ -533,11 +545,40 @@ impl<'a, 'o> Canvas<'a, 'o> {
         self
     }
 
+    /// In view mode, takes the slide's picture from what the cache's threads drew
+    /// ([`SlideCache::picture_ahead`]) instead of drawing it in this frame: until it lands
+    /// the slide shows a picture of it at another size, or nothing
+    /// ([`CanvasOutput::waiting`]). The host pumps the cache once a frame
+    /// ([`SlideCache::pump`]).
+    #[must_use]
+    pub fn ahead(mut self) -> Self {
+        self.ahead = true;
+        self
+    }
+
+    /// Leaves `margin` points of the space around a fitted slide ([`Zoom::Fit`]); a slide at
+    /// a scale takes the whole space.
+    #[must_use]
+    pub fn fit_margin(mut self, margin: f32) -> Self {
+        self.fit_margin = margin;
+        self
+    }
+
+    /// In view mode, lets a finger scroll a zoomed slide larger than its space; a swipe that
+    /// turns the slide is the host's to read (`slideglance_look::gesture`), from the slide's
+    /// rectangle ([`CanvasOutput::response`]) and whether it fits ([`CanvasOutput::fits`]).
+    #[must_use]
+    pub fn touch_pan(mut self) -> Self {
+        self.touch_pan = true;
+        self
+    }
+
     /// Draws the slide in all the space `ui` has left and takes this frame's input.
     pub fn show(self, ui: &mut Ui, state: &mut CanvasState) -> CanvasOutput {
-        let sense = match self.mode {
-            Mode::View => Sense::hover(),
-            Mode::Edit => Sense::click_and_drag(),
+        let sense = match (self.mode, self.touch_pan) {
+            (Mode::View, false) => Sense::hover(),
+            (Mode::View, true) => Sense::drag(),
+            (Mode::Edit, _) => Sense::click_and_drag(),
         };
         let (rect, response) = ui.allocate_exact_size(ui.available_size(), sense);
         let mut out = CanvasOutput {
@@ -547,7 +588,13 @@ impl<'a, 'o> Canvas<'a, 'o> {
             transform: None,
             overlay: Overlay::default(),
             error: None,
+            waiting: false,
+            fits: false,
         };
+        if self.ahead && self.mode == Mode::View {
+            self.show_ahead(ui, state, rect, &mut out);
+            return out;
+        }
         // Edit mode draws the slide with each element's edit geometry; the picture is the
         // same either way.
         let options = RenderOptions {
@@ -566,13 +613,18 @@ impl<'a, 'o> Canvas<'a, 'o> {
         if self.zoom.is_none() {
             self.zoom_input(ui, &out.response, state, size, rect);
         }
+        if self.touch_pan && self.mode == Mode::View {
+            self.touch_input(ui, &out.response, state, size, rect);
+        }
         let zoom = self.zoom.unwrap_or(state.zoom);
         let pan = match self.zoom {
             Some(_) => Vec2::ZERO,
             None => state.pan,
         };
-        let t = SlideTransform::place(size, rect, zoom, pan);
+        let space = SlideTransform::space(rect, zoom, self.fit_margin);
+        let t = SlideTransform::place(size, space, zoom, pan);
         out.transform = Some(t);
+        out.fits = rect.expand(0.5).contains_rect(t.slide_rect(size));
         let painter = ui.painter_at(rect);
         let scale = f64::from(t.scale * ui.ctx().pixels_per_point());
         let mut played = false;
@@ -707,6 +759,73 @@ impl<'a, 'o> Canvas<'a, 'o> {
         out
     }
 
+    /// View mode drawn ahead: the slide placed by the size kept or the deck's, its picture
+    /// as far as it is drawn, the hits marked, and the element under the pointer read from
+    /// its drawing once that is kept.
+    fn show_ahead(&self, ui: &Ui, state: &mut CanvasState, rect: Rect, out: &mut CanvasOutput) {
+        let size = state.cache.size_ahead(self.deck, self.index);
+        if self.zoom.is_none() {
+            self.zoom_input(ui, &out.response, state, size, rect);
+        }
+        if self.touch_pan {
+            self.touch_input(ui, &out.response, state, size, rect);
+        }
+        let zoom = self.zoom.unwrap_or(state.zoom);
+        let pan = match self.zoom {
+            Some(_) => Vec2::ZERO,
+            None => state.pan,
+        };
+        let space = SlideTransform::space(rect, zoom, self.fit_margin);
+        let t = SlideTransform::place(size, space, zoom, pan);
+        out.transform = Some(t);
+        out.fits = rect.expand(0.5).contains_rect(t.slide_rect(size));
+        let painter = ui.painter_at(rect);
+        let scale = f64::from(t.scale * ui.ctx().pixels_per_point());
+        let shown =
+            state
+                .cache
+                .picture_ahead(ui.ctx(), self.deck, self.index, scale, Need::Shown, true);
+        let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+        match shown {
+            Ahead::Drawn(texture) | Ahead::Standing(texture) => {
+                painter.image(texture, t.slide_rect(size), uv, Color32::WHITE);
+            }
+            Ahead::Waiting => out.waiting = true,
+            Ahead::Failed(e) => out.error = Some(e),
+        }
+        let mark = Color32::from_rgba_unmultiplied(0xff, 0xc1, 0x07, 0x60);
+        for r in &state.highlights {
+            painter.rect_filled(t.rect_to_screen(*r), 0.0, mark);
+        }
+        let key = self.deck.slides.get(self.index).map(|s| s.key.as_str());
+        out.hovered = out.response.hover_pos().and_then(|p| {
+            let drawn = state.cache.kept(key?, self.index)?;
+            let (x, y) = t.to_slide(p);
+            drawn.element_at(x, y).cloned()
+        });
+    }
+
+    /// A finger dragged over a zoomed slide larger than its space scrolls it.
+    fn touch_input(
+        &self,
+        ui: &Ui,
+        response: &Response,
+        state: &mut CanvasState,
+        size: (f64, f64),
+        rect: Rect,
+    ) {
+        let overhangs =
+            SlideTransform::clamp_pan(size, rect, state.zoom, Vec2::splat(f32::MAX)) != Vec2::ZERO;
+        if response.dragged() && overhangs && ui.input(|i| i.any_touches()) {
+            state.pan = SlideTransform::clamp_pan(
+                size,
+                rect,
+                state.zoom,
+                state.pan - response.drag_delta(),
+            );
+        }
+    }
+
     /// Draws the slide at the position `playing` names, at `scale` device pixels a slide px
     /// where `t` places it, and says whether it did: `false` when the slide stands at rest,
     /// which its picture at rest draws.
@@ -770,7 +889,8 @@ impl<'a, 'o> Canvas<'a, 'o> {
                 .ctx()
                 .memory(|m| m.focused().is_none_or(|id| id == response.id));
         if free {
-            let shown = SlideTransform::place(size, rect, state.zoom, state.pan).scale;
+            let space = SlideTransform::space(rect, state.zoom, self.fit_margin);
+            let shown = SlideTransform::place(size, space, state.zoom, state.pan).scale;
             let (larger, smaller, fit) = ui.input_mut(|i| {
                 (
                     ZOOM_IN.iter().any(|k| i.consume_shortcut(k)),

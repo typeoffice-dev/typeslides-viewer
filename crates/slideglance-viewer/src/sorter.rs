@@ -1,13 +1,17 @@
 //! The slide sorter: every slide as a picture in a grid, the slide shown marked. A press
 //! picks a slide, a double press or Enter opens it in the normal view (the command
-//! 「기본」), and the arrow keys step across the grid. Only the rows on screen are drawn, through the canvas's pictures.
+//! 「기본」), and the arrow keys step across the grid. Only the rows on screen are shown, their
+//! pictures drawn ahead by the canvas's threads with a screenful of rows past each end.
 //! The grid stands as viewer.md 「치수」 여러 슬라이드 gives it: previews 200 wide at any window
 //! width, the first row 40 from the workspace's top and 159 from one row's top to the next for
 //! a 16:9 slide (the space under a row's previews kept for a slide of another shape), as many in
 //! a row as leave at least 19 between them and at the ends, the width left over shared alike by
 //! the margins and the gaps so the grid stands centred and a short last row keeps the columns.
 
+use std::ops::Range;
+
 use egui::{Key, Ui, vec2};
+use slideglance_canvas::{Ahead, Need};
 use slideglance_l10n::Args;
 use slideglance_look::tokens::slides::{
     SECTION_HEIGHT, SECTION_INSET, SORTER_ROW_GAP, SORTER_TOP, SORTER_WIDTH, sorter_row,
@@ -63,17 +67,20 @@ impl Viewer {
     }
 
     fn grid(&mut self, ui: &mut Ui) {
-        let (Some(session), Some(Ok(fonts))) = (&self.session, &self.fonts) else {
+        let (Some(session), Some(Ok(_))) = (&self.session, &self.fonts) else {
             return;
         };
         let Some(built) = session.built() else {
             return;
         };
         let deck = &built.deck;
-        let options = fonts.options();
-        let Ok((width, slide_height)) = self.canvas.cache_mut().size(deck, 0, &options) else {
+        if deck.slides.is_empty() {
+            let empty = Notice::new(self.l10n.text(VIEWER_SLIDES_EMPTY_TITLE))
+                .hint(self.l10n.text(VIEWER_SLIDES_EMPTY_TITLE__HINT));
+            ui.add(empty);
             return;
-        };
+        }
+        let (width, slide_height) = self.canvas.cache().size_ahead(deck, 0);
         let height = match width > 0.0 {
             true => SORTER_WIDTH * (slide_height / width) as f32,
             false => SORTER_WIDTH * 0.75,
@@ -82,14 +89,18 @@ impl Viewer {
         let (columns, space) = sorter_row(ui.available_width());
         self.sorter_columns = columns;
         let n = deck.slides.len();
-        if n == 0 {
-            let empty = Notice::new(self.l10n.text(VIEWER_SLIDES_EMPTY_TITLE))
-                .hint(self.l10n.text(VIEWER_SLIDES_EMPTY_TITLE__HINT));
-            ui.add(empty);
-            return;
-        }
         // Each section starts a row of its own; its rows keep the grid's columns.
         let runs = slide_runs(deck);
+        // The slides of each list row, counted across the sections as the list counts its rows.
+        let row_slides: Vec<Range<usize>> = runs
+            .iter()
+            .flat_map(|run| {
+                (0..run.len.div_ceil(columns)).map(move |r| {
+                    let first = run.start + r * columns;
+                    first..(first + columns).min(run.start + run.len)
+                })
+            })
+            .collect();
         let scale = f64::from(SORTER_WIDTH * ui.ctx().pixels_per_point()) / width.max(1.0);
         let sections = self.list_sections(&runs, |run| run.len.div_ceil(columns));
         let (canvas, l10n, chosen) = (&mut self.canvas, &self.l10n, self.slide);
@@ -103,21 +114,27 @@ impl Viewer {
         let list = SectionedList::new(&self.look, "sorter", &sections, height + SORTER_ROW_GAP)
             .top(top)
             .header_gap(SORTER_TOP - SECTION_INSET - SECTION_HEIGHT);
-        let folds = list.show(ui, |ui, row| {
-            let Some(run) = runs.get(row.section) else {
+        let response = list.show(ui, |ui, row| {
+            let Some(slides) = row_slides.get(row.index).cloned() else {
                 return;
             };
             ui.horizontal(|ui| {
                 ui.add_space(space);
                 ui.spacing_mut().item_spacing = vec2(space, 0.0);
-                let first = run.start + row.row * columns;
-                let end = run.start + run.len;
-                for index in (first..first + columns).take_while(|i| *i < end) {
-                    let picture = canvas
-                        .cache_mut()
-                        .picture(ui.ctx(), deck, index, &options, scale)
-                        .ok()
-                        .map(|(texture, _)| texture);
+                for index in slides {
+                    let ahead = canvas.cache_mut().picture_ahead(
+                        ui.ctx(),
+                        deck,
+                        index,
+                        scale,
+                        Need::Shown,
+                        false,
+                    );
+                    let (picture, pending) = match ahead {
+                        Ahead::Drawn(t) | Ahead::Standing(t) => (Some(t), false),
+                        Ahead::Waiting => (None, true),
+                        Ahead::Failed(_) => (None, false),
+                    };
                     let hidden = !shown_in_show(deck, index);
                     let number = index as f64 + 1.0;
                     let label = match hidden {
@@ -128,6 +145,7 @@ impl Viewer {
                     let response = ui.add(
                         SlideTile::new(picture, size, label)
                             .number_place(NumberPlace::Below)
+                            .pending(pending)
                             .chosen(index == chosen)
                             .hidden(hidden),
                     );
@@ -139,7 +157,24 @@ impl Viewer {
                 }
             });
         });
-        self.fold_pressed(&runs, folds);
+        // The rows a screenful past each end are drawn next, slide by slide.
+        let ctx = ui.ctx().clone();
+        for row in self
+            .sorter_motion
+            .ahead(&response.shown, response.screenful, row_slides.len())
+        {
+            for index in row_slides[row].clone() {
+                let _ = self.canvas.cache_mut().picture_ahead(
+                    &ctx,
+                    deck,
+                    index,
+                    scale,
+                    Need::Ahead,
+                    false,
+                );
+            }
+        }
+        self.fold_pressed(&runs, response);
         if let Some(index) = opened {
             self.go_to(index);
             self.run(ui.ctx(), Command::Normal);

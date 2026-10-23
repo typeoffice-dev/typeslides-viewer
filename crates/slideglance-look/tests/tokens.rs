@@ -312,6 +312,10 @@ fn the_size_tokens_are_viewer_mds() {
             ],
         ),
         (
+            &["창", "슬라이드 영역"],
+            vec![format!("사방 여백 {}", number(slides::FIT_MARGIN))],
+        ),
+        (
             &["여러 슬라이드", "섹션 머리글"],
             vec![
                 format!("왼쪽 {}", number(slides::SECTION_INSET)),

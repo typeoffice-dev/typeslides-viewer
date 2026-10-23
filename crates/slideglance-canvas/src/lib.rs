@@ -12,12 +12,20 @@
 //! to the caller, which changes the deck through its session. Both modes zoom by ⌘+, ⌘− and ⌘0
 //! and scroll a zoomed slide. A slide a build redrew is dropped from what the canvas keeps
 //! ([`CanvasState::invalidate`], fed by the session's drawn changes) and drawn again; every
-//! other slide is reused. Every answer is read off the drawing: boxes and edit geometry
+//! other slide is reused. A view-mode canvas drawn ahead ([`Canvas::ahead`]) and the screens
+//! around it ask for their pictures and the ones next to them, which threads draw off the UI
+//! frame ([`SlideCache::pump`], [`DrawSource`]) while the screen shows a picture of the slide
+//! at another size or nothing. Every answer is read off the drawing: boxes and edit geometry
 //! through `slideglance_render::boxes`, words through `slideglance_text::editing`, drops in
 //! a layout through `slideglance_layout::Laid`; the canvas
 //! measures nothing a second way. The widget has no panels, menus or toolbars: the viewer
 //! wraps view mode in its UI and the editor wraps edit mode in its own.
 
+// The drawing threads share a build's deck, and the deck model nests deep enough that the
+// compiler checks it is `Send` and `Sync` past its default depth.
+#![recursion_limit = "256"]
+
+mod ahead;
 mod canvas;
 mod drawn;
 mod edit;
@@ -28,8 +36,11 @@ mod place;
 mod played;
 mod transform;
 
+pub use ahead::{DRAWERS, DrawSource, Need};
 pub use canvas::{Canvas, CanvasOutput, CanvasState, Ghost, HANDLE_REACH, Mode, Overlay};
-pub use drawn::{CacheWork, CanvasError, DRAWN_LIMIT, DrawnSlide, PICTURE_BUDGET, SlideCache};
+pub use drawn::{
+    Ahead, CacheWork, CanvasError, DRAWN_LIMIT, DrawnSlide, PICTURE_BUDGET, SlideCache,
+};
 pub use edit::{
     Attach, Composition, Drag, Dragged, EditState, Editing, End, Flip, Handle, Intent, SITE_REACH,
     Side, Words,

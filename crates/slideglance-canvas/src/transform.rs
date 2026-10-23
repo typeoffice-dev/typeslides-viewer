@@ -66,6 +66,20 @@ impl SlideTransform {
         }
     }
 
+    /// The space a slide at `zoom` is placed in within `rect`: for a fitted slide `rect` less
+    /// `margin` points on every side (less where `rect` is narrower than two margins), for a
+    /// slide at a scale the whole of `rect`, which a slide larger than it fills edge to edge.
+    #[must_use]
+    pub fn space(rect: Rect, zoom: Zoom, margin: f32) -> Rect {
+        match zoom {
+            Zoom::Fit => {
+                let room = (rect.size() - Vec2::splat(1.0)).max(Vec2::ZERO) / 2.0;
+                rect.shrink2(Vec2::splat(margin.max(0.0)).min(room))
+            }
+            Zoom::Scale(_) => rect,
+        }
+    }
+
     /// `pan` kept within how far the slide of `size` placed in `space` at `zoom` overhangs it.
     #[must_use]
     pub fn clamp_pan(size: (f64, f64), space: Rect, zoom: Zoom, pan: Vec2) -> Vec2 {
@@ -118,6 +132,26 @@ mod tests {
         assert!((rect.center().y - space.center().y).abs() < 1e-3);
         let (x, y) = t.to_slide(t.to_screen(123.5, 456.25));
         assert!((x - 123.5).abs() < 1e-3 && (y - 456.25).abs() < 1e-3);
+    }
+
+    #[test]
+    fn a_fitted_slide_keeps_its_margin_and_a_zoomed_one_none() {
+        let rect = Rect::from_min_size(pos2(252.0, 73.0), vec2(1348.0, 850.0));
+        let space = SlideTransform::space(rect, Zoom::Fit, 28.0);
+        let t = SlideTransform::place((960.0, 540.0), space, Zoom::Fit, Vec2::ZERO);
+        let slide = t.slide_rect((960.0, 540.0));
+        // The width holds the slide: 28 points left and right, centred down.
+        assert!((slide.left() - (252.0 + 28.0)).abs() < 1e-3, "{slide:?}");
+        assert!(
+            (slide.right() - (252.0 + 1348.0 - 28.0)).abs() < 1e-3,
+            "{slide:?}"
+        );
+        assert!((slide.center().y - rect.center().y).abs() < 1e-3);
+        assert_eq!(SlideTransform::space(rect, Zoom::Scale(2.0), 28.0), rect);
+        // A space narrower than two margins keeps a point of room.
+        let narrow = Rect::from_min_size(pos2(0.0, 0.0), vec2(30.0, 400.0));
+        let space = SlideTransform::space(narrow, Zoom::Fit, 28.0);
+        assert!((space.width() - 1.0).abs() < 1e-3 && space.height() > 340.0);
     }
 
     #[test]

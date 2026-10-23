@@ -2,11 +2,14 @@
 //! slide list and the slide, and the find across the slides.
 
 use std::fmt::Write as _;
+use std::ops::Range;
 
 use egui::{Context, Key, Ui, vec2};
-use slideglance_canvas::{Canvas, ZOOM_STEPS, Zoom};
+use slideglance_canvas::{Ahead, Canvas, Need, ZOOM_STEPS, Zoom};
 use slideglance_l10n::Args;
 use slideglance_look::Icon;
+use slideglance_look::gesture::Swipe;
+use slideglance_look::tokens::slides::FIT_MARGIN;
 use slideglance_look::tokens::window::SLIDE_LIST_WIDTH;
 use slideglance_look::widgets::{
     Edge, FindField, Label, Notice, SectionedList, StatusSegment, Surface, Tone, Toolbar,
@@ -14,7 +17,7 @@ use slideglance_look::widgets::{
 };
 
 use crate::commands::{Command, Notation, STATUS_BAR, Slot, TOOLBAR, pinned, shortcut_text};
-use crate::components::{Place, SlideTile};
+use crate::components::{PendingSlide, Place, SlideTile};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::keys::VIEWER_SLIDES_NO_DECK_TITLE;
 use crate::keys::{
@@ -42,6 +45,42 @@ enum StatusPress {
 
 /// The space between two previews of the slide list.
 const LIST_GAP: f32 = 20.0;
+
+/// How a list of previews moved from one frame to the next: the rows it showed last, which
+/// way it last scrolled, and whether the last frame showed other rows than the one before.
+#[derive(Debug, Default)]
+pub(crate) struct ListMotion {
+    last: Range<usize>,
+    down: bool,
+    pub(crate) moved: bool,
+}
+
+impl ListMotion {
+    /// After a frame that showed the rows `shown` of `count`, `screenful` rows being one screen:
+    /// the rows to draw next, a screenful past the end the list last scrolled toward, nearest
+    /// first, then a screenful past the other end.
+    pub(crate) fn ahead(
+        &mut self,
+        shown: &Range<usize>,
+        screenful: usize,
+        count: usize,
+    ) -> Vec<usize> {
+        self.moved = *shown != self.last;
+        if shown.start != self.last.start {
+            self.down = shown.start > self.last.start;
+        }
+        self.last = shown.clone();
+        if shown.is_empty() {
+            return Vec::new();
+        }
+        let after = shown.end..(shown.end + screenful).min(count);
+        let before = shown.start.saturating_sub(screenful)..shown.start;
+        match self.down {
+            true => after.chain(before.rev()).collect(),
+            false => before.rev().chain(after).collect(),
+        }
+    }
+}
 
 impl Viewer {
     /// Finds `query` on every slide and shows the first hit at or after the slide shown.
@@ -375,18 +414,21 @@ impl Viewer {
         })
     }
 
+    /// The slide list: the previews on the screen drawn ahead ([`Need::Shown`]), hatched
+    /// until they land, and a screenful past each end of them asked for next
+    /// ([`Need::Ahead`]), the way it last scrolled first.
     fn slide_list(&mut self, ui: &mut Ui) {
-        let (Some(session), Some(Ok(fonts))) = (&self.session, &self.fonts) else {
+        let (Some(session), Some(Ok(_))) = (&self.session, &self.fonts) else {
             return;
         };
         let Some(built) = session.built() else {
             return;
         };
         let deck = &built.deck;
-        let options = fonts.options();
-        let Ok((width, slide_height)) = self.canvas.cache_mut().size(deck, 0, &options) else {
+        if deck.slides.is_empty() {
             return;
-        };
+        }
+        let (width, slide_height) = self.canvas.cache().size_ahead(deck, 0);
         let height = match width > 0.0 {
             true => THUMBNAIL_WIDTH * (slide_height / width) as f32,
             false => THUMBNAIL_WIDTH * 0.75,
@@ -397,22 +439,43 @@ impl Viewer {
         let scale = f64::from(THUMBNAIL_WIDTH * ui.ctx().pixels_per_point()) / width.max(1.0);
         let (canvas, l10n, chosen) = (&mut self.canvas, &self.l10n, self.slide);
         let mut picked = None;
-        let folds = SectionedList::new(&self.look, "slide list", &sections, height + LIST_GAP)
-            .show(ui, |ui, row| {
+        let list = SectionedList::new(&self.look, "slide list", &sections, height + LIST_GAP).show(
+            ui,
+            |ui, row| {
                 let index = row.index;
-                let picture = canvas
-                    .cache_mut()
-                    .picture(ui.ctx(), deck, index, &options, scale)
-                    .ok()
-                    .map(|(texture, _)| texture);
+                let shown = canvas.cache_mut().picture_ahead(
+                    ui.ctx(),
+                    deck,
+                    index,
+                    scale,
+                    Need::Shown,
+                    false,
+                );
+                let (picture, pending) = match shown {
+                    Ahead::Drawn(t) | Ahead::Standing(t) => (Some(t), false),
+                    Ahead::Waiting => (None, true),
+                    Ahead::Failed(_) => (None, false),
+                };
                 let tile = SlideTile::new(picture, size, l10n.number(index as f64 + 1.0, Some(0)))
+                    .pending(pending)
                     .chosen(index == chosen)
                     .hidden(!shown_in_show(deck, index));
                 if ui.add(tile).clicked() {
                     picked = Some(index);
                 }
-            });
-        self.fold_pressed(&runs, folds);
+            },
+        );
+        let ctx = ui.ctx().clone();
+        for index in self
+            .list_motion
+            .ahead(&list.shown, list.screenful, deck.slides.len())
+        {
+            let _ =
+                self.canvas
+                    .cache_mut()
+                    .picture_ahead(&ctx, deck, index, scale, Need::Ahead, false);
+        }
+        self.fold_pressed(&runs, list);
         if let Some(index) = picked {
             self.go_to(index);
         }
@@ -455,15 +518,37 @@ impl Viewer {
             return;
         }
         let options = fonts.options();
-        // The zoom keys are the command table's (ZoomIn, ZoomOut, ZoomFit).
+        // The zoom keys are the command table's (ZoomIn, ZoomOut, ZoomFit), and so is the
+        // slide a swipe moves to (viewer.md 「터치 제스처」).
         let out = Canvas::new(&built.deck, self.slide, &options)
             .without_zoom_keys()
+            .fit_margin(FIT_MARGIN)
+            .touch_pan()
+            .ahead()
             .show(ui, &mut self.canvas);
+        if out.waiting
+            && let Some(t) = out.transform
+        {
+            let size = self.canvas.cache().size_ahead(&built.deck, self.slide);
+            ui.put(t.slide_rect(size), PendingSlide);
+        }
         if self.canvas.zoom == Zoom::Fit
             && let Some(t) = out.transform
         {
             self.fitted = Some(t.scale);
         }
         self.drew(self.slide, out.error.as_ref());
+        // A swipe that starts on the slide turns it, left or up to the next; on a zoomed slide
+        // larger than its space the finger scrolls it instead.
+        let screen = out.response.rect;
+        let swiped = ui.input(|i| self.slide_swipes.read(&i.events, screen));
+        let paged = match swiped.filter(|_| out.fits) {
+            Some(Swipe::Left | Swipe::Up) => Some(Command::NextSlide),
+            Some(Swipe::Right | Swipe::Down) => Some(Command::PreviousSlide),
+            None => None,
+        };
+        if let Some(command) = paged {
+            self.run(ui.ctx(), command);
+        }
     }
 }

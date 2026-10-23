@@ -7,6 +7,8 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::thread::sleep;
+use std::time::{Duration, Instant};
 
 #[path = "../../slideglance-canvas/tests/common/mod.rs"]
 mod common;
@@ -15,8 +17,8 @@ mod drawn;
 use drawn::texts;
 use egui::os::OperatingSystem;
 use egui::{
-    Context, Event, FullOutput, Key, Modifiers, PointerButton, RawInput, Rect, ViewportCommand,
-    pos2, vec2,
+    Context, Event, FullOutput, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, TouchDeviceId,
+    TouchId, TouchPhase, ViewportCommand, pos2, vec2,
 };
 use slideglance_canvas::Zoom;
 use slideglance_doc::ENTRY;
@@ -64,6 +66,17 @@ fn frame_with(ctx: &Context, viewer: &mut Viewer, events: Vec<Event>) -> FullOut
 
 fn frame(ctx: &Context, viewer: &mut Viewer) -> FullOutput {
     frame_with(ctx, viewer, Vec::new())
+}
+
+/// Frames until the canvas's drawing threads drew every picture the frames ask for.
+fn until_drawn(ctx: &Context, viewer: &mut Viewer) {
+    let end = Instant::now() + Duration::from_secs(120);
+    frame(ctx, viewer);
+    while viewer.canvas().cache().ahead_count() != (0, 0) {
+        assert!(Instant::now() < end, "the slides were never drawn");
+        sleep(Duration::from_millis(5));
+        frame(ctx, viewer);
+    }
 }
 
 /// The modifiers a chord is held with on the platform `ctx` runs on.
@@ -635,15 +648,79 @@ fn the_menu_bar_rows_are_commands_of_the_table() {
     }
 }
 
+/// A finger touching the slide area at `from`, moved to `to` and lifted, a frame a step, in
+/// the order a browser sends it: the finger's pointer press in a pass of its own (eframe runs
+/// one on it), then the touch start, the moves, the pointer's release in a pass of its own and
+/// the touch end.
+fn swipe(ctx: &Context, v: &mut Viewer, from: Pos2, to: Pos2) {
+    let touch = |phase, pos| Event::Touch {
+        device_id: TouchDeviceId(1),
+        id: TouchId(0),
+        phase,
+        pos,
+        force: None,
+    };
+    let press = |pressed, pos| Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    frame_with(ctx, v, vec![Event::PointerMoved(from), press(true, from)]);
+    frame_with(
+        ctx,
+        v,
+        vec![touch(TouchPhase::Start, from), press(true, from)],
+    );
+    for step in 1..=8 {
+        let at = from + (to - from) * (step as f32 / 8.0);
+        let moved = vec![touch(TouchPhase::Move, at), Event::PointerMoved(at)];
+        frame_with(ctx, v, moved);
+    }
+    frame_with(ctx, v, vec![press(false, to)]);
+    let lift = vec![
+        press(false, to),
+        Event::PointerGone,
+        touch(TouchPhase::End, to),
+    ];
+    frame_with(ctx, v, lift);
+    frame(ctx, v);
+}
+
+/// A swipe across the normal view's slide runs 「다음 슬라이드」 or 「이전 슬라이드」; a swipe
+/// across the slide list scrolls it and changes no slide.
+#[test]
+fn a_swipe_across_the_slide_moves_to_the_next_or_the_previous_slide() {
+    let ctx = Context::default();
+    let mut v = viewer();
+    frame(&ctx, &mut v);
+    let centre = pos2(760.0, 420.0);
+    swipe(&ctx, &mut v, centre, centre + vec2(-300.0, 0.0));
+    assert_eq!(v.slide(), 1, "left: the next slide");
+    swipe(&ctx, &mut v, centre, centre + vec2(0.0, -200.0));
+    assert_eq!(v.slide(), 2, "up: the next slide");
+    swipe(&ctx, &mut v, centre, centre + vec2(300.0, 0.0));
+    assert_eq!(v.slide(), 1, "right: the slide before");
+    let list = pos2(120.0, 400.0);
+    swipe(&ctx, &mut v, list, list + vec2(0.0, -200.0));
+    assert_eq!(v.slide(), 1, "the list scrolls and changes no slide");
+    // A zoomed slide larger than its space scrolls under the finger and stays.
+    v.run(&ctx, Command::ZoomIn);
+    v.run(&ctx, Command::ZoomIn);
+    v.run(&ctx, Command::ZoomIn);
+    frame(&ctx, &mut v);
+    swipe(&ctx, &mut v, centre, centre + vec2(-300.0, 0.0));
+    assert_eq!(v.slide(), 1, "a zoomed slide scrolls");
+    assert!(v.canvas().pan.x > 0.0, "{:?}", v.canvas().pan);
+}
+
 /// Asking every command for its state each frame, as the bars and the menu bar do, draws and
 /// builds nothing.
 #[test]
 fn asking_every_command_each_frame_draws_and_builds_nothing() {
     let ctx = Context::default();
     let mut v = viewer();
-    for _ in 0..3 {
-        frame(&ctx, &mut v);
-    }
+    until_drawn(&ctx, &mut v);
     let (cache, builds) = (v.canvas().cache().work(), v.session().unwrap().work());
     for _ in 0..100 {
         for spec in COMMANDS {
@@ -836,6 +913,10 @@ fn every_entry_point_runs_a_command_through_dispatch() {
         ("normal.rs", "if let Some(command) = answer.pressed {"),
         ("normal.rs", "Some(StatusPress::Command(command)) => {"),
         ("normal.rs", "self.run(ctx, command)"),
+        (
+            "normal.rs",
+            "Some(Swipe::Left | Swipe::Up) => Some(Command::NextSlide)",
+        ),
         ("sorter.rs", "self.run(ui.ctx(), Command::Normal)"),
         ("desktop/menu.rs", "viewer.run(ctx, command)"),
         ("web/main.rs", "self.viewer.run(ui.ctx(), Command::Open)"),
