@@ -169,6 +169,24 @@ async function check(opts, mode, locale, problems, look = {}) {
       if (still && seen.sweep !== "none") say(`the bar moves with reduced motion: ${seen.sweep}`);
       if (!still && seen.sweep === "none") say("the indeterminate bar does not move");
     }
+    // The reveal plays over a usable app: the mark still shows above the viewer's first frame,
+    // and a press on the toolbar's 「열기」 reaches the canvas, not the display.
+    await page.waitForFunction(() => document.getElementById("loading").classList.contains("glance"), null, {
+      timeout: (seconds + 120) * 1000,
+    });
+    const reveal = await page.evaluate(() => {
+      const r = document.getElementById("loading-mark").getBoundingClientRect();
+      return { open: document.elementFromPoint(40, 60)?.tagName, mark: { x: r.x, y: r.y, width: r.width, height: r.height } };
+    });
+    const markShot = decodePng(await page.screenshot({ clip: reveal.mark }));
+    let coloured = 0;
+    for (let i = 0; i < markShot.pixels.length; i += 4) {
+      const [r, g, b] = markShot.pixels.slice(i, i + 3);
+      if (Math.max(r, g, b) - Math.min(r, g, b) > 40) coloured += 1;
+    }
+    // Under reduced motion the reveal is a cross-fade from its first moment, so only the press is checked.
+    if (look.reducedMotion !== "reduce" && coloured < 50) say("the mark is not shown above the viewer's first frame during the reveal");
+    if (reveal.open !== "CANVAS") say(`「열기」 cannot be pressed during the reveal: a press reaches ${reveal.open}`);
     await page.waitForFunction(() => document.getElementById("loading").hidden, null, {
       timeout: (seconds + 120) * 1000,
     });

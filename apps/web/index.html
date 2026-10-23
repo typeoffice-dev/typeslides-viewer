@@ -20,9 +20,11 @@
   html, body { height: 100%; }
   body { margin: 0; overflow: hidden; background: var(--page); color: var(--ink);
     font-family: -apple-system, "Segoe UI", system-ui, sans-serif; }
-  #loading { position: fixed; inset: 0; background: var(--page); transition: opacity 0.4s ease; }
+  #loading { position: fixed; inset: 0; z-index: 1; background: var(--page); transition: opacity 0.4s ease; }
   #loading[hidden] { display: none; }
   #loading.gone { opacity: 0; }
+  /* From the first frame on the app takes the pointer: the glance and the fade play over it. */
+  #loading.glance { pointer-events: none; }
   /* The app's frame where the viewer will draw it (viewer.md 「창 구성」, 「웹」 페이지 막대). */
   .frame { position: absolute; opacity: 0.5; box-sizing: border-box; }
   .frame.page-bar { left: 0; right: 0; top: 0; height: 40px; background: var(--chrome); }
