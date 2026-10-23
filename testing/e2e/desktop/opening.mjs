@@ -7,7 +7,7 @@ import { chmodSync, copyFileSync, mkdirSync, readdirSync, renameSync, rmSync, wr
 import { basename, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { changed } from "./window.mjs";
-import { DECK_NAME, SIDE_MENU, check, label, menu, position, settle, start, title, using, waitPosition, waitText } from "./helpers.mjs";
+import { DECK_NAME, SIDE_MENU, check, label, menu, position, settle, start, title, toFrameSlide, using, waitPosition, waitText } from "./helpers.mjs";
 
 /// The bars and the title bar of the window, which every frame shares; the body under them is
 /// the normal view V10 builds.
@@ -50,10 +50,10 @@ async function openDialogShownAndCancelled(app, how) {
 
 /// The mockup's three recent presentations (「분기 보고」 today at 2:20 PM, 「제품 소개」
 /// yesterday, 「2026 사업계획」 a week ago) as copies of the quarterly deck, listed in the
-/// recent list of `home`; returns their names and folders.
-export function seedMockupRecents(ctx, home) {
+/// recent list of `home`, or the `copies` an earlier call made; returns their names and folders.
+export function seedMockupRecents(ctx, home, copies) {
   const names = ["분기 보고", "제품 소개", "2026 사업계획"];
-  const decks = names.map((n) => ctx.copy(ctx.decks.quarterly, n));
+  const decks = copies ?? names.map((n) => ctx.copy(ctx.decks.quarterly, n));
   seedRecent(home, [
     { path: decks[0], kind: "folder", opened: opened(0, 14, 20) },
     { path: decks[1], kind: "folder", opened: opened(1, 10, 0) },
@@ -262,7 +262,9 @@ export const openingScenarios = [
         await app.until("the third presentation", async () => (await title(app)) === ctx.t("viewer-window-title-open", { name: names[2] }));
       });
       // A presentation moved away is dropped from the list with its bar (the frame's 「제품 소개」).
+      // The list is written again in the frame's order, which the openings above changed.
       rmSync(decks[1], { recursive: true, force: true });
+      seedMockupRecents(ctx, home, decks);
       await using(await start(ctx, { home }), async (app) => {
         await app.press({ role: "AXButton", name: names[1] });
         await waitText(app, ctx.t("viewer-open-not-found-listed", { name: names[1] }));
@@ -283,7 +285,7 @@ export const openingScenarios = [
     id: "desktop/opening-refused",
     async run(ctx) {
       const home = ctx.folder("home-refused");
-      const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
+      const deck = ctx.copy(ctx.decks.frame, DECK_NAME);
       const plain = ctx.folder("자료-parent");
       const notDeck = join(plain, "자료");
       mkdirSync(notDeck);
@@ -304,7 +306,7 @@ export const openingScenarios = [
       chmodSync(locked, 0o000);
       try {
         await using(await start(ctx, { home, args: [deck] }), async (app) => {
-          await waitPosition(ctx, app, 1);
+          await toFrameSlide(ctx, app);
           const shown = ctx.t("viewer-window-title-open", { name: DECK_NAME });
           const cases = [
             ["자료", ctx.t("viewer-open-not-a-presentation-folder", { name: "자료" }), "viewer-open-other-folder", "뷰어 · 프레젠테이션이 아닌 폴더"],
@@ -335,19 +337,23 @@ export const openingScenarios = [
       } finally {
         chmodSync(locked, 0o755);
       }
-      // A file that is neither, named on the command line.
+      // A file that is neither, named on the command line after the presentation, as the frame
+      // drops it on one: the presentation opens, then the file is refused over it.
       // The frame's example: a spreadsheet, neither a presentation folder nor a PPTX file.
       const text = join(ctx.folder("text"), "매출.xlsx");
       writeFileSync(text, "hello\n");
-      await using(await start(ctx, { home, args: [text] }), async (app) => {
+      await using(await start(ctx, { home: ctx.folder("home-refused-file"), args: [deck, text] }), async (app) => {
         const sentence = ctx.t("viewer-open-not-a-presentation", { name: basename(text) });
         await app.waitFor({ role: "AXStaticText", contains: sentence }, `the bar 「${sentence}」`);
         await app.waitFor({ role: "AXButton", name: ctx.t("viewer-open-other-file") });
+        const shown = ctx.t("viewer-window-title-open", { name: DECK_NAME });
+        check((await title(app)) === shown, `refusing the file left ${await title(app)}`);
+        await toFrameSlide(ctx, app);
         await settle();
         const shot = await app.capture(join(ctx.evidence, "desktop-refused-file.png"));
         await ctx.compare(ctx.rec, shot, "뷰어 · 열 수 없는 파일", {
-          regions: [[252, 73, 1348, 44]],
-          reason: `${TEXT_REASON}; the message bar only: the frame draws a presentation behind the bar (a file dropped on it, its toolbar enabled), and the command line opens none`,
+          regions: BARS_AND_MESSAGE,
+          reason: `${TEXT_REASON}; the bars and the message bar only (the body is V10's)`,
         });
       });
     },
@@ -355,7 +361,7 @@ export const openingScenarios = [
   {
     id: "desktop/app-data-refused",
     async run(ctx) {
-      const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
+      const deck = ctx.copy(ctx.decks.frame, DECK_NAME);
       const cases = [
         ["recent.json", "{ not json", "viewer-recent-unread", "뷰어 · 최근 목록을 읽을 수 없음"],
         ["recent.json", JSON.stringify({ schema: 99, entries: [] }), "viewer-recent-newer", "뷰어 · 새 버전의 최근 목록"],
@@ -382,16 +388,19 @@ export const openingScenarios = [
         const home = ctx.folder("home-readonly");
         const dir = join(home, "Library", "Application Support", "SlideGlance");
         mkdirSync(dir, { recursive: true });
+        // The settings case picks the frame's 「10」 from a stored 5, so the pick is a change.
+        if (settings) writeFileSync(join(dir, "settings.json"), JSON.stringify({ schema: 1, recent_count: 5 }));
         chmodSync(dir, 0o555);
         try {
           // Opening a presentation would ask to save the recent list first, whose bar comes
           // before the settings' one: the settings case runs on the start page.
           await using(await start(ctx, { home, args: settings ? [] : [deck] }), async (app) => {
+            if (!settings) await toFrameSlide(ctx, app);
             if (settings) {
               await menu(app, ctx.ko.get("viewer-command-settings.menu"));
               const count = await app.waitFor({ role: "AXPopUpButton", contains: ctx.t("viewer-settings-recent-count") });
               await app.press({ role: "AXPopUpButton", name: count.title });
-              await app.press({ role: "AXMenuItem", name: "5" });
+              await app.press({ role: "AXMenuItem", name: "10" });
             }
             await app.waitFor({ role: "AXStaticText", contains: ctx.t(key) }, `「${ctx.t(key)}」`);
             await settle();

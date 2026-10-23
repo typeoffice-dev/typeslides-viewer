@@ -66,6 +66,9 @@ pub fn info_page<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
             ui.set_min_size(area.size());
             let column = columns(area, false).content;
             let mut child = ui.new_child(UiBuilder::new().max_rect(column));
+            // The page's parts stand apart by their own gaps alone (viewer.md 「치수」 정보 쪽),
+            // as the mockup's blocks do, not by egui's spacing between items as well.
+            child.spacing_mut().item_spacing.y = 0.0;
             add(&mut child)
         })
         .inner
@@ -87,6 +90,7 @@ pub fn info_page_with_side<R, S>(
             ui.set_min_size(area.size());
             let parts = columns(area, true);
             let mut content = ui.new_child(UiBuilder::new().max_rect(parts.content));
+            content.spacing_mut().item_spacing.y = 0.0;
             let inner = add(&mut content);
             let side_rect = parts.side.unwrap_or(parts.content);
             let mut aside = ui.new_child(UiBuilder::new().max_rect(side_rect));

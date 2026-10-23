@@ -2,7 +2,8 @@
 //! group of settings under its title, the breadcrumb above the license list and the about card.
 
 use egui::{
-    FontFamily, FontId, Label as EguiLabel, Response, RichText, Sense, Ui, Widget, pos2, vec2,
+    FontFamily, FontId, Label as EguiLabel, Rect, Response, RichText, Role, Sense, Ui, Widget,
+    WidgetInfo, pos2, vec2,
 };
 use slideglance_l10n::ScreenText;
 use slideglance_look::fonts::bold;
@@ -94,7 +95,7 @@ impl<'a> Crumb<'a> {
         let height = parent.size().y.max(arrow);
         let width = parent.size().x + about::CRUMB_GAP * 2.0 + arrow + current.size().x;
         let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
-        let parent_rect = egui::Rect::from_min_size(rect.min, parent.size());
+        let parent_rect = Rect::from_min_size(rect.min, parent.size());
         let parent_response = ui.interact(parent_rect, response.id.with("parent"), Sense::click());
         let mut x = rect.left();
         ui.painter().galley(
@@ -118,9 +119,13 @@ impl<'a> Crumb<'a> {
             INK_2,
         );
         ui.add_space(about::CRUMB_BELOW);
+        // The page's own name is read out after its parent, as the path shows it.
+        let current_rect = Rect::from_min_max(pos2(x, rect.top()), rect.max);
+        let current_name = self.current.as_str().to_owned();
+        ui.interact(current_rect, response.id.with("current"), Sense::hover())
+            .widget_info(move || WidgetInfo::labeled(Role::Label, true, current_name.clone()));
         let name = self.parent.as_str().to_owned();
-        parent_response
-            .widget_info(move || egui::WidgetInfo::labeled(egui::Role::Link, true, name.clone()));
+        parent_response.widget_info(move || WidgetInfo::labeled(Role::Link, true, name.clone()));
         parent_response.clicked()
     }
 }
@@ -163,7 +168,9 @@ impl AboutCard {
                     .size(about::NAME)
                     .family(bold())
                     .color(INK);
+                ui.add_space(about::NAME_ABOVE);
                 ui.add(EguiLabel::new(name).selectable(false).extend());
+                ui.add_space(about::NAME_BELOW);
                 let version = RichText::new(self.version.as_str())
                     .size(text::LARGE)
                     .family(FontFamily::Proportional)

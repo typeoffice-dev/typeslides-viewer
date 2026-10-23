@@ -237,7 +237,11 @@ export const settingsScenarios = [
             mask: [SIDE_MENU, [200, 160, 1400, 840]],
           });
           await app.press({ role: "AXRow", name: first.title });
-          await app.waitFor({ role: "AXStaticText", contains: "License" }, `the license text of 「${first.title}」`);
+          // An open row shows each license text after the members it covers, as names and
+          // versions joined by commas and a blank line (「ecolor 0.37.0, egui 0.37.0\n\nMIT …」).
+          await app.until(`the license texts of 「${first.title}」`, async () =>
+            (await app.all({ role: "AXStaticText" })).some((n) => /\S+ \d+\.\d+\S*\n\n\S/.test(n.value ?? "")),
+          );
           await settle();
           shot = await app.capture(join(ctx.evidence, "desktop-license-text.png"));
           await ctx.compare(ctx.rec, shot, "뷰어 · 설정 · 라이선스 전문", {

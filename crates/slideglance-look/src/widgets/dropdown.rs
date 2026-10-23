@@ -160,6 +160,8 @@ fn pick<T: Clone>(dropdown: &Dropdown<'_, T>, response: &Response, width: f32) -
         .frame(menu_frame(MenuKind::Light))
         .width(width)
         .show(|ui| {
+            // Rows stand one under the next with no gap, as the mockup's `.vw-ddm` draws them.
+            ui.spacing_mut().item_spacing.y = 0.0;
             for (index, (value, name)) in dropdown.options.iter().enumerate() {
                 let row = MenuItem::new(dropdown.look, MenuKind::Light, name.clone())
                     .checked(index == dropdown.chosen);

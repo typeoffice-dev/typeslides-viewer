@@ -146,7 +146,8 @@ impl<'a> RecentList<'a> {
             .iter()
             .map(|g| g.size().y)
             .fold(0.0, f32::max)
-            + ROW_PADDING.1 * 2.0;
+            + ROW_PADDING.1 * 2.0
+            + LINE_WIDTH;
         let (rect, heading) = ui.allocate_exact_size(vec2(width, heading_height), Sense::hover());
         for (galley, x) in heading_galleys.into_iter().zip(columns) {
             let at = pos2(rect.left() + x, rect.center().y - galley.size().y / 2.0);
@@ -159,7 +160,7 @@ impl<'a> RecentList<'a> {
         if entries.is_empty() {
             let none = self.l10n.text(keys::LOOK_RECENT_NONE);
             let galley = line(ui, &none, text::LARGE, FontFamily::Proportional, INK_2);
-            let size = vec2(width, galley.size().y + EMPTY_PADDING.1 * 2.0);
+            let size = vec2(width, galley.size().y + EMPTY_PADDING.1 * 2.0 + LINE_WIDTH);
             let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
             let at = pos2(
                 rect.left() + EMPTY_PADDING.0,
@@ -178,8 +179,9 @@ impl<'a> RecentList<'a> {
                 line_within(ui, modified, text::LARGE, INK, modified_column),
             ];
             let cut = cells[0].elided || cells[1].elided;
-            let height =
-                cells.iter().map(|g| g.size().y).fold(icon_side, f32::max) + ROW_PADDING.1 * 2.0;
+            let height = cells.iter().map(|g| g.size().y).fold(icon_side, f32::max)
+                + ROW_PADDING.1 * 2.0
+                + LINE_WIDTH;
             let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
             let mut response = response.on_hover_cursor(CursorIcon::PointingHand);
             if cut {

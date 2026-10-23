@@ -14,11 +14,11 @@ use egui::Color32;
 use slideglance_look::IconSize;
 use slideglance_look::tokens::{
     ACCENT, ACCENT_SOFT, CHROME, CONTENT_WIDTH, DISABLED_OPACITY, ERROR, FIELD_BORDER, HOVER, INK,
-    INK_2, INK_3, LINE, LINE_SOFT, LINK, MESSAGE_ERROR, MESSAGE_INFO, MESSAGE_WARNING,
+    INK_2, INK_3, LINE, LINE_SOFT, LINE_WIDTH, LINK, MESSAGE_ERROR, MESSAGE_INFO, MESSAGE_WARNING,
     MessageColors, NOTICE_WIDTH, ON, PANE, PANEL, POPOVER_BORDER, PRESSED, PROSE_WIDTH, SELECT,
-    SELECTION_OPACITY, SIDE_GAP, SIDE_WIDTH, STATUS, WORKSPACE, about, backstage, dark_menu,
-    dialog, dropdown, field, keys, menu, popover, progress, settings, show, slides, status, table,
-    text, toolbar, window, zoom,
+    SELECTION_OPACITY, SIDE_GAP, SIDE_WIDTH, STATUS, WORKSPACE, about, backstage, button,
+    dark_menu, dialog, dropdown, field, keys, menu, page, popover, progress, recent, settings, show,
+    slides, status, table, text, toolbar, window, zoom,
 };
 use viewer_md::viewer_md;
 
@@ -499,7 +499,12 @@ fn the_size_tokens_are_viewer_mds() {
             vec![
                 format!("로고 {}", number(about::LOGO)),
                 format!("글 사이 {}", number(about::GAP)),
-                format!("이름 {}", number(about::NAME)),
+                format!(
+                    "이름 {}(위 {}, 아래 {})",
+                    number(about::NAME),
+                    number(about::NAME_ABOVE),
+                    number(about::NAME_BELOW)
+                ),
                 format!("이름 열 {}", number(about::FACT_LABEL)),
                 format!(
                     "항목 간격 {} × {}",
@@ -508,6 +513,54 @@ fn the_size_tokens_are_viewer_mds() {
                 ),
                 format!("목록 위 {}", number(about::FACTS_TOP)),
                 format!("줄 위 {}", number(about::ACTIONS_TOP)),
+            ],
+        ),
+        (
+            &["정보 쪽", "단추"],
+            vec![
+                format!(
+                    "글자 {}, 안쪽 여백 위아래 {} · 좌우 {}",
+                    number(button::REGULAR.text),
+                    number(button::REGULAR.padding.1),
+                    number(button::REGULAR.padding.0)
+                ),
+                format!(
+                    "글자 {}, 안쪽 여백 {} × {}",
+                    number(button::LARGE.text),
+                    number(button::LARGE.padding.1),
+                    number(button::LARGE.padding.0)
+                ),
+                format!("테두리 {}", number(LINE_WIDTH)),
+                format!("둥근 모서리 {}", button::RADIUS),
+            ],
+        ),
+        (
+            &["시작 쪽", "최근 목록"],
+            vec![
+                format!("위 {}", number(page::LIST_GAP)),
+                format!(
+                    "행 안쪽 여백 위아래 {} · 좌우 {}",
+                    number(recent::ROW_PADDING.1),
+                    number(recent::ROW_PADDING.0)
+                ),
+                format!("아래 선 {}", number(LINE_WIDTH)),
+                format!(
+                    "문장 위아래 {} · 좌우 {}",
+                    number(recent::EMPTY_PADDING.1),
+                    number(recent::EMPTY_PADDING.0)
+                ),
+                format!("머리글 {}, 행 {}", number(text::SMALL), number(text::LARGE)),
+            ],
+        ),
+        (
+            &["메뉴", "행"],
+            vec![
+                format!(
+                    "안쪽 여백 {} × {}",
+                    number(menu::LIGHT_PADDING.1),
+                    number(menu::LIGHT_PADDING.0)
+                ),
+                format!("글자 {}", number(text::BODY)),
             ],
         ),
         (

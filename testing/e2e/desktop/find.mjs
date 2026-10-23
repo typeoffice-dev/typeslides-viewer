@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { seedMockupRecents } from "./opening.mjs";
 import { join } from "node:path";
 import { StepError } from "./app.mjs";
-import { DECK_NAME, KEY_CODES, check, chords, command, label, menu, settle, start, using, waitPosition } from "./helpers.mjs";
+import { DECK_NAME, FRAME_SLIDE, KEY_CODES, check, chords, command, label, menu, settle, start, using, waitPosition } from "./helpers.mjs";
 
 const TEXT_REASON =
   "the mockup is HTML in Chrome's text renderer and the app draws Selawik and Noto Sans CJK in egui: glyph shapes and word widths differ (1.7% measured on the start page against its own frame)";
@@ -93,8 +93,10 @@ export const findScenarios = [
   {
     id: "desktop/shortcut-sheet",
     async run(ctx) {
-      await using(await start(ctx), async (app) => {
-        await app.waitFor({ role: "AXStaticText", value: ctx.t("look-start-title") });
+      // Over the open presentation the frame's title bar names.
+      const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
+      await using(await start(ctx, { args: [deck] }), async (app) => {
+        await waitPosition(ctx, app, 1);
         await app.key(chords(ctx, "shortcuts")[0].code, chords(ctx, "shortcuts")[0].mods);
         await app.waitFor({ role: "AXStaticText", value: label(ctx, "shortcuts") });
         // The cards publish their group names as headings and each command as a row named by it.
@@ -118,7 +120,8 @@ export const findScenarios = [
         const shot = await app.capture(join(ctx.evidence, "desktop-shortcuts.png"));
         await ctx.compare(ctx.rec, shot, "뷰어 · 키보드", { reason: TEXT_REASON });
         await app.key(KEY_CODES.Escape);
-        await app.waitFor({ role: "AXStaticText", value: ctx.t("look-start-title") }, "the start page after Esc");
+        await app.waitGone({ role: "AXStaticText", value: label(ctx, "shortcuts") }, "the sheet to close on Esc");
+        await waitPosition(ctx, app, 1, "the presentation after Esc");
       });
     },
   },
@@ -146,7 +149,8 @@ export const findScenarios = [
         const after = (await app.window()).frame;
         check(after[2] >= 800 && after[3] >= 600, `the window went to ${after[2]} x ${after[3]}, under 800 x 600`);
       });
-      const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
+      // The frames' presentation, at the slide they show (its notes, its section header).
+      const deck = ctx.copy(ctx.decks.frame, DECK_NAME);
       for (const lang of ["ko", "en"]) {
         const h = ctx.folder(`home-narrow-${lang}`);
         const dir = join(h, "Library", "Application Support", "SlideGlance");
@@ -155,6 +159,7 @@ export const findScenarios = [
         const strings = lang === "en" ? ctx.en : ctx.ko;
         await using(await start(ctx, { home: h, args: [deck] }), async (app) => {
           await app.waitFor({ role: "AXStaticText", contains: strings.get("viewer-slide-position").split("{")[0] });
+          for (let n = 1; n < FRAME_SLIDE; n++) await app.key(KEY_CODES.ArrowDown);
           const stages = [];
           let previous = null;
           // The find field's width in the widest window, which a narrowed field is under.

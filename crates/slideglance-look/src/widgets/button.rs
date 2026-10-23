@@ -91,9 +91,11 @@ impl Button<'_> {
         let icon = self
             .icon
             .map_or(0.0, |_| f32::from(m.icon.points()) + m.gap);
+        // The border stands outside the padding, as the mockup's `.pbtn` (a content box with a
+        // 1px border) draws it.
         vec2(
-            m.padding.0 * 2.0 + icon + text_width,
-            m.padding.1 * 2.0 + text_height,
+            (m.padding.0 + LINE_WIDTH) * 2.0 + icon + text_width,
+            (m.padding.1 + LINE_WIDTH) * 2.0 + text_height,
         )
     }
 }
@@ -138,7 +140,7 @@ impl Widget for Button<'_> {
                 Stroke::new(LINE_WIDTH, stroke),
                 StrokeKind::Inside,
             );
-            let mut x = rect.left() + m.padding.0;
+            let mut x = rect.left() + LINE_WIDTH + m.padding.0;
             if let Some(icon) = self.icon {
                 let side = f32::from(m.icon.points());
                 let at = pos2(x, rect.center().y - side / 2.0);

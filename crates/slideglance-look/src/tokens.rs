@@ -546,6 +546,9 @@ pub mod about {
     pub const LOGO: f32 = 112.0;
     pub const GAP: f32 = 28.0;
     pub const NAME: f32 = 26.0;
+    /// The space above and below the app's name (mockup `.vw-about h2`: margin 6 0 4).
+    pub const NAME_ABOVE: f32 = 6.0;
+    pub const NAME_BELOW: f32 = 4.0;
     /// The width of the label column of the fact list (`dl`) and its gaps.
     pub const FACT_LABEL: f32 = 72.0;
     pub const FACT_GAP: (f32, f32) = (12.0, 6.0);

@@ -70,6 +70,7 @@ mod play;
 pub mod reason;
 pub mod recent;
 mod refusal;
+mod sections;
 pub mod settings;
 mod settings_ui;
 mod shell;
@@ -282,6 +283,9 @@ pub struct Viewer {
     show: Option<show::Show>,
     /// The sorter's columns in its last frame, which its up and down keys step by.
     sorter_columns: usize,
+    /// The names of the deck's sections folded under their headers in the slide list and the
+    /// sorter alike, until another presentation opens.
+    folded: Vec<String>,
     pdf: Option<Result<PdfOutput, PdfExportError>>,
     /// The PDF export a desktop window runs: its dialog, its thread and its bar.
     #[cfg(not(target_arch = "wasm32"))]
@@ -372,6 +376,7 @@ impl Default for Viewer {
             hit: None,
             show: None,
             sorter_columns: 1,
+            folded: Vec::new(),
             pdf: None,
             #[cfg(not(target_arch = "wasm32"))]
             export: export::Export::default(),
@@ -432,6 +437,7 @@ impl Viewer {
             self.waking = false;
         }
         self.slide = 0;
+        self.folded.clear();
         self.view = View::Normal;
         self.show = None;
         self.hits.clear();
