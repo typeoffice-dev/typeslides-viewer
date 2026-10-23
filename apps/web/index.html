@@ -4,35 +4,81 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SlideGlance Viewer</title>
 <style>
-  /* viewer.md 「웹」 불러오는 중의 모양: the workspace, the text and the notice progress bar
-     (「치수」 창 · 진행 막대), light and, where the browser asks for it, dark. */
+  /* viewer.md 「웹」 불러오는 중 and 불러오는 중의 모양: the app's empty frame, the SlideGlance mark
+     assembled on it with the real progress, a thin bar and the stage, light and dark. */
   :root {
     color-scheme: light dark;
     --page: #f5f5f5; --ink: #242424; --ink-2: #5c5c5c; --track: #dedede; --fill: #5c5c5c;
+    --chrome: #e5e5e5; --panel: #ffffff; --status: #f3f3f3; --line: #e2e2e2;
   }
   @media (prefers-color-scheme: dark) {
-    :root { --page: #1f1f1f; --ink: #f0f0f0; --ink-2: #b3b3b3; --track: #3d3d3d; --fill: #b3b3b3; }
+    :root {
+      --page: #1f1f1f; --ink: #f0f0f0; --ink-2: #b3b3b3; --track: #3d3d3d; --fill: #b3b3b3;
+      --chrome: #2b2b2b; --panel: #262626; --status: #2b2b2b; --line: #3d3d3d;
+    }
   }
   html, body { height: 100%; }
   body { margin: 0; overflow: hidden; background: var(--page); color: var(--ink);
     font-family: -apple-system, "Segoe UI", system-ui, sans-serif; }
-  #loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center;
-    justify-content: center; gap: 12px; background: var(--page); }
+  #loading { position: fixed; inset: 0; background: var(--page); transition: opacity 0.4s ease; }
   #loading[hidden] { display: none; }
+  #loading.gone { opacity: 0; }
+  /* The app's frame where the viewer will draw it (viewer.md 「창 구성」, 「웹」 페이지 막대). */
+  .frame { position: absolute; opacity: 0.5; box-sizing: border-box; }
+  .frame.page-bar { left: 0; right: 0; top: 0; height: 40px; background: var(--chrome); }
+  .frame.toolbar { left: 0; right: 0; top: 40px; height: 40px; background: var(--chrome);
+    border-bottom: 1px solid var(--line); }
+  .frame.list { left: 0; top: 80px; bottom: 27px; width: 252px; background: var(--panel);
+    border-right: 1px solid var(--line); }
+  .frame.status { left: 0; right: 0; bottom: 0; height: 27px; background: var(--status);
+    border-top: 1px solid var(--line); }
+  #loading-centre { position: absolute; left: 252px; right: 0; top: 80px; bottom: 27px; display: flex;
+    flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
+  @media (max-width: 599px) {
+    .frame.list { display: none; }
+    #loading-centre { left: 0; }
+  }
+  /* The mark: its slabs move by transform and fade by opacity only. `--fall` is how far the
+     bottom slab still has to come down (1 above, 0 on the floor). */
+  #loading-mark { position: relative; width: min(40vmin, 160px); aspect-ratio: 1; }
+  #loading-mark svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  #sg-slab-bottom { transform: translateY(calc(var(--fall, 1) * -640px)); transition: transform 0.3s ease-out; }
+  #sg-slab-middle, #sg-slab-top { opacity: 0; transform: translateY(-640px);
+    transition: transform 0.6s cubic-bezier(0.3, 0, 0.35, 1.25), opacity 0.2s linear; }
+  #loading[data-stage="prepare"] #sg-slab-middle,
+  #loading[data-stage="start"] #sg-slab-middle,
+  #loading[data-stage="start"] #sg-slab-top { opacity: 1; transform: translateY(0); }
+  /* With no size known the bottom slab hovers until every byte is in. */
+  #loading.unknown #sg-slab-bottom { transform: translateY(-420px); }
+  #loading.unknown #sg-slab-bottom > path { animation: loading-hover 1.6s ease-in-out infinite alternate; }
+  @keyframes loading-hover { from { transform: translateY(-30px); } to { transform: translateY(30px); } }
+  /* The glance: one light band across the complete mark, then the overlay fades. */
+  #loading-glance { opacity: 0; }
+  #loading.glance #loading-glance { opacity: 1; }
+  #loading-shine { transform: translateX(-400px); }
+  #loading.glance #loading-shine { animation: loading-shine 0.8s ease-in-out forwards; }
+  @keyframes loading-shine { to { transform: translateX(1400px); } }
   #loading-stage { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.2; }
   #loading-bar { position: relative; width: 320px; max-width: calc(100vw - 48px); height: 6px;
     border-radius: 3px; background: var(--track); overflow: hidden; }
   #loading-bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 3px;
     background: var(--fill); }
   #loading-bar.unknown i { width: 30%; animation: loading-sweep 1.4s ease-in-out infinite alternate; }
-  @keyframes loading-sweep { from { left: 0; } to { left: 70%; } }
-  @media (prefers-reduced-motion: reduce) {
-    #loading-bar.unknown i { animation: none; left: 35%; }
-  }
+  @keyframes loading-sweep { from { transform: translateX(0); } to { transform: translateX(233%); } }
   #loading-amount { font-size: 14px; line-height: 1.2; color: var(--ink-2); min-height: 1.2em; }
-  #startup-failure { box-sizing: border-box; max-width: 640px; margin: 15vh auto 0; padding: 0 24px;
+  #loading.failed #loading-stage, #loading.failed #loading-bar, #loading.failed #loading-amount { display: none; }
+  @media (prefers-reduced-motion: reduce) {
+    #sg-slab-bottom, #sg-slab-middle, #sg-slab-top { transition: opacity 0.2s linear; }
+    #sg-slab-bottom { transform: none; }
+    #sg-slab-middle, #sg-slab-top { transform: none; }
+    #loading.unknown #sg-slab-bottom { transform: none; }
+    #loading.unknown #sg-slab-bottom > path, #loading-bar.unknown i { animation: none; }
+    #loading-bar.unknown i { transform: translateX(117%); }
+    #loading.glance #loading-shine { animation: none; }
+  }
+  #startup-failure { box-sizing: border-box; max-width: 640px; padding: 0 24px; text-align: center;
     font-size: 15px; line-height: 1.5; }
-  #startup-failure h1 { font-size: 20px; font-weight: 600; margin: 0 0 8px; }
+  #startup-failure h1 { font-size: 18px; font-weight: 600; margin: 0 0 8px; }
   #startup-failure p { margin: 0 0 8px; color: var(--ink-2); }
   #startup-failure code { font: 13px/1.5 ui-monospace, Menlo, monospace; color: var(--ink); word-break: break-word; }
 </style>
@@ -41,18 +87,43 @@
      language, which scripts/build-web.sh writes here (scripts/page-text.py), and the viewer
      module's size uncompressed. -->
 <script type="application/json" id="page-text">__PAGE_TEXT__</script>
-<!-- While the viewer loads: the stage, a progress bar and how much was downloaded, where the
-     viewer's canvas will be (viewer.md 「웹」 불러오는 중). -->
-<div id="loading" data-module-bytes="__MODULE_BYTES__">
-  <p id="loading-stage" aria-live="polite"></p>
-  <div id="loading-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i></i></div>
-  <div id="loading-amount"></div>
-</div>
-<!-- Shown in place of the viewer when the browser cannot start it, with the reason. -->
-<div id="startup-failure" hidden>
-  <h1 data-text="viewer-web-startup-failed-title"></h1>
-  <p data-text="viewer-web-startup-failed-title.hint"></p>
-  <p><span data-text="viewer-web-startup-failed-reason"></span>: <code id="startup-reason"></code></p>
+<!-- While the viewer loads (viewer.md 「웹」 불러오는 중): the app's empty frame, the mark
+     assembling with the real progress, the bar, the stage and how much came in. -->
+<div id="loading" data-module-bytes="__MODULE_BYTES__" data-stage="">
+  <div class="frame page-bar" aria-hidden="true"></div>
+  <div class="frame toolbar" aria-hidden="true"></div>
+  <div class="frame list" aria-hidden="true"></div>
+  <div class="frame status" aria-hidden="true"></div>
+  <div id="loading-centre">
+    <div id="loading-mark" aria-hidden="true">
+      <!-- slideglance-look assets/slideglance-mark.svg, written here by scripts/build-web.sh. -->
+      __MARK__
+      <svg id="loading-glance" viewBox="127 160 1000 1000">
+        <defs>
+          <clipPath id="loading-mark-clip">
+            <use href="#sg-slab-bottom"/><use href="#sg-slab-middle"/><use href="#sg-slab-top"/>
+          </clipPath>
+          <linearGradient id="loading-shine-fill" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#fff" stop-opacity="0"/>
+            <stop offset="0.5" stop-color="#fff" stop-opacity="0.7"/>
+            <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
+        <g clip-path="url(#loading-mark-clip)">
+          <rect id="loading-shine" x="0" y="160" width="300" height="1000" fill="url(#loading-shine-fill)"/>
+        </g>
+      </svg>
+    </div>
+    <p id="loading-stage" aria-live="polite"></p>
+    <div id="loading-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+    <div id="loading-amount"></div>
+    <!-- Shown in place of the stage when the browser cannot start the viewer, with the reason. -->
+    <div id="startup-failure" hidden>
+      <h1 data-text="viewer-web-startup-failed-title"></h1>
+      <p data-text="viewer-web-startup-failed-title.hint"></p>
+      <p><span data-text="viewer-web-startup-failed-reason"></span>: <code id="startup-reason"></code></p>
+    </div>
+  </div>
 </div>
 <script>
   // The page's text in the browser's language: for each of `navigator.languages` in turn, the
@@ -94,21 +165,26 @@
   var whole = new Intl.NumberFormat(language || undefined, { maximumFractionDigits: 0 });
   var megabytes = function (bytes) { return tenth.format(bytes / 1e6); };
 
-  // The loading display: its stage (`downloading`, `compiling`, `starting`) and how many of the
-  // module's bytes arrived, of `total` when it is known.
+  // The loading display: its stage (`download`, `prepare`, `start`), which brings in a slab of
+  // the mark each, and how many of the module's bytes arrived, of `total` when it is known,
+  // which brings the bottom slab down.
   var loading = {
     box: document.getElementById("loading"),
     bar: document.getElementById("loading-bar"),
     stage: function (stage) {
+      this.box.setAttribute("data-stage", stage);
       document.getElementById("loading-stage").textContent = text("viewer-web-loading-" + stage);
-      if (stage !== "downloading") this.received(this.total || this.got || 0, this.total || this.got || 0);
+      if (stage !== "download") this.received(this.total || this.got || 0, this.total || this.got || 0);
     },
     received: function (got, total) {
       this.got = got;
       this.total = total;
       var amount = document.getElementById("loading-amount");
       if (total) {
-        var percent = Math.min(100, Math.floor((got / total) * 100));
+        var done = Math.min(1, got / total);
+        var percent = Math.floor(done * 100);
+        this.box.classList.remove("unknown");
+        this.box.style.setProperty("--fall", String(1 - done));
         this.bar.classList.remove("unknown");
         this.bar.firstElementChild.style.width = percent + "%";
         this.bar.setAttribute("aria-valuenow", String(percent));
@@ -117,30 +193,44 @@
           received: megabytes(got), total: megabytes(total), percent: whole.format(percent)
         });
       } else {
+        this.box.classList.add("unknown");
         this.bar.classList.add("unknown");
         this.bar.removeAttribute("aria-valuenow");
         amount.textContent = text("viewer-web-loading-received", { received: megabytes(got) });
         this.bar.setAttribute("aria-valuetext", amount.textContent);
       }
     },
-    hide: function () { this.box.hidden = true; }
+    // The glance across the complete mark, then the overlay fades and leaves the app.
+    reveal: function () {
+      var box = this.box;
+      var still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      box.classList.add("glance");
+      setTimeout(function () {
+        box.classList.add("gone");
+        setTimeout(function () { box.hidden = true; }, 450);
+      }, still ? 0 : 800);
+    }
   };
   loading.bar.setAttribute("aria-label", text("viewer-web-loading-bar"));
   var declared = Number(loading.box.getAttribute("data-module-bytes"));
   loading.moduleBytes = declared > 0 ? declared : 0;
 
   // What the viewer calls when it has drawn its first frame.
-  function startupDone() { loading.hide(); }
+  function startupDone() {
+    loading.stage("start");
+    loading.reveal();
+  }
 
-  // Shows why the viewer did not start, in place of the loading display.
+  // Shows why the viewer did not start in place of the stage; the mark stays as far as it came.
   function startupFailed(reason) {
-    loading.hide();
     var box = document.getElementById("startup-failure");
     var texts = box.querySelectorAll("[data-text]");
     for (var i = 0; i < texts.length; i++) texts[i].textContent = text(texts[i].getAttribute("data-text"));
     document.getElementById("startup-reason").textContent = String(reason);
     var canvases = document.getElementsByTagName("canvas");
     for (var j = 0; j < canvases.length; j++) canvases[j].style.display = "none";
+    loading.box.classList.add("failed");
+    loading.box.hidden = false;
     box.hidden = false;
   }
 </script>
@@ -148,12 +238,13 @@
   startupFailed("JavaScript modules are not supported.");
 </script>
 <!-- The page wasm-bindgen's web target writes beside this file (scripts/build-web.sh): the module
-     draws its own canvas into the body. The app font set is served under fonts/. -->
+     draws its own canvas into the body, under the loading display. The app font set is served
+     under fonts/. -->
 <script type="module">
   // The module's bytes are counted as they arrive and handed on as they come, so the browser
-  // compiles while it downloads. The total is the response's length when it carries the bytes
-  // as they are, and otherwise (compressed on the way) the module's size the build wrote, so
-  // the bar divides the bytes it counts by their own total.
+  // gets the viewer ready while it downloads. The total is the response's length when it carries
+  // the bytes as they are, and otherwise (compressed on the way) the module's size the build
+  // wrote, so the bar divides the bytes it counts by their own total.
   async function counted(response) {
     const encoded = response.headers.get("content-encoding");
     const length = Number(response.headers.get("content-length"));
@@ -167,7 +258,7 @@
         controller.enqueue(chunk);
       },
       flush() {
-        loading.stage("compiling");
+        loading.stage("prepare");
       },
     });
     return new Response(response.body.pipeThrough(counting), {
@@ -178,7 +269,7 @@
   }
 
   try {
-    loading.stage("downloading");
+    loading.stage("download");
     const viewer = await import("./slideglance-viewer-web.js");
     const url = new URL("./slideglance-viewer-web_bg.wasm", import.meta.url);
     const response = await fetch(url);
@@ -190,7 +281,7 @@
       && body.headers.get("content-type").split(";")[0].trim() === "application/wasm";
     const module_or_path = streams ? body : await body.arrayBuffer();
     await viewer.default({ module_or_path });
-    loading.stage("starting");
+    if (!loading.box.classList.contains("glance")) loading.stage("start");
   } catch (e) {
     console.error(e);
     startupFailed(e && e.message ? `${e.name}: ${e.message}` : e);

@@ -16,9 +16,9 @@ viewer-web-retry = Try Again
 
 ## The page while it loads the viewer, before the viewer runs (index.html; scripts/build-web.sh
 ## writes these into the page for every language).
-viewer-web-loading-downloading = Downloading the viewer
-viewer-web-loading-compiling = Preparing the viewer
-viewer-web-loading-starting = Starting the viewer
+viewer-web-loading-download = Downloading the viewer
+viewer-web-loading-prepare = Getting the viewer ready
+viewer-web-loading-start = Almost ready
 viewer-web-loading-amount = { $received }/{ $total } MB · { $percent }%
 viewer-web-loading-received = { $received } MB downloaded
 viewer-web-loading-bar = Viewer download

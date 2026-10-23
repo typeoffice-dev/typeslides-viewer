@@ -2,17 +2,19 @@
 // Playwright. The page is served by a server of the check's own that sends the viewer module
 // slowly, in pieces, so each stage stands long enough to be seen:
 //
-// - known: the module as it is, with its Content-Length: the stages go downloading, compiling,
-//   starting in that order, the percent rises to 100 and never past it, the bar is a
-//   progressbar whose aria-valuenow follows it, and the display is gone once the viewer drew
-//   its first frame;
+// - known: the module as it is, with its Content-Length: the stages go download, prepare,
+//   start in that order, the percent rises to 100 and never past it, the bar is a progressbar
+//   whose aria-valuenow follows it, the mark's bottom slab comes down as the percent rises,
+//   the middle slab comes in with prepare and the top one with start, and the display (the
+//   app's frame and the mark) is gone once the viewer drew its first frame, the app drawn in
+//   its place;
 // - compressed: the module gzip-compressed with no length: the bar divides by the module size
 //   the build wrote into the page, and still reaches 100;
 // - unknown: compressed, and the page holds no module size: the bar is indeterminate and the
 //   text says the megabytes received;
 // - each stage's text is the page text the build wrote for the page's language (en and ko);
 // - look: in light and in dark the page takes viewer.md's colours for the loading display, and
-//   with reduced motion the indeterminate bar stands still.
+//   with reduced motion the slabs and the indeterminate bar stand still.
 //
 // The lane's scenario `web/loading` runs it (scenarios.mjs), and `testing/web-open/loading.mjs`
 // runs it on its own.
@@ -22,6 +24,8 @@ import { createServer } from "node:http";
 import { extname, join, normalize, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { gzipSync } from "node:zlib";
+
+import { decodePng } from "../../web-first-paint/page.mjs";
 
 
 const MODULE = "slideglance-viewer-web_bg.wasm";
@@ -103,8 +107,16 @@ function record() {
       unknown: bar.classList.contains("unknown"),
       role: bar.getAttribute("role"),
       canvas: !!document.querySelector("canvas"),
+      fall: box.style.getPropertyValue("--fall"),
+      // Where each slab stands (its transform, read without the transition) and whether it shows.
+      slabs: ["bottom", "middle", "top"].map((name) => {
+        const slab = document.getElementById(`sg-slab-${name}`);
+        if (!slab) return null;
+        const style = getComputedStyle(slab);
+        return { opacity: Number(style.opacity), transform: style.transform };
+      }),
     };
-    if (!last || ["hidden", "stage", "amount", "value", "unknown"].some((k) => last[k] !== now[k])) {
+    if (!last || ["hidden", "stage", "amount", "value", "unknown", "fall"].some((k) => last[k] !== now[k])) {
       window.__loading.push(now);
     }
   };
@@ -166,7 +178,7 @@ async function check(opts, mode, locale, problems, look = {}) {
     for (const entry of log) {
       if (entry.stage && stages[stages.length - 1] !== entry.stage) stages.push(entry.stage);
     }
-    const wanted = ["downloading", "compiling", "starting"].map((s) => text[`viewer-web-loading-${s}`]);
+    const wanted = ["download", "prepare", "start"].map((s) => text[`viewer-web-loading-${s}`]);
     if (JSON.stringify(stages) !== JSON.stringify(wanted)) say(`stages ${JSON.stringify(stages)}, not ${JSON.stringify(wanted)}`);
     if (log.some((e) => e.role !== "progressbar")) say("the bar is not a progressbar");
     const downloading = log.filter((e) => e.stage === wanted[0]);
@@ -186,12 +198,30 @@ async function check(opts, mode, locale, problems, look = {}) {
       const end = log.filter((e) => e.stage === wanted[1]).map((e) => Number(e.value));
       if (!end.includes(100)) say(`the bar is not full once downloaded: ${end}`);
       if (downloading.some((e) => e.unknown)) say("the bar is indeterminate though the size is known");
+      // The bottom slab's way down is the percent: what is left to fall is 1 less the share.
+      const off = downloading.filter((e) => e.value !== null && Math.abs(Number(e.fall) - (1 - Number(e.value) / 100)) > 0.011);
+      if (off.length) say(`the bottom slab does not follow the percent: ${off.map((e) => `${e.value}%/${e.fall}`).slice(0, 3)}`);
+    }
+    // The middle slab shows only from prepare and the top one only from start.
+    if (downloading.some((e) => e.slabs[1]?.opacity === 1)) say("the middle slab is in before prepare");
+    if (log.filter((e) => e.stage !== wanted[2]).some((e) => e.slabs[2]?.opacity === 1)) say("the top slab is in before start");
+    if (look.reducedMotion === "reduce") {
+      const moved = log.filter((e) => e.slabs.some((slab) => slab && slab.transform !== "none" && !/^matrix\(1, 0, 0, 1, 0, 0\)$/.test(slab.transform)));
+      if (moved.length) say(`a slab is moved under reduced motion: ${moved[0].slabs.map((x) => x?.transform)}`);
     }
     const hidden = log.find((e) => e.hidden);
     if (!hidden) say("the loading display never hid");
     else if (!hidden.canvas) say("the loading display hid before the viewer's canvas existed");
     const before = log.filter((e) => !e.hidden);
     if (before.length && before[before.length - 1].stage !== wanted[2]) say("the display hid before the start stage");
+    // The app is drawn where the frame stood: its page bar in the chrome colour (`#E5E5E5`) at
+    // the top, which the frame drew at half strength.
+    await page.waitForTimeout(500);
+    const shot = decodePng(await page.screenshot({ clip: { x: 600, y: 4, width: 4, height: 4 } }));
+    const [r, g, b] = shot.pixels;
+    if (Math.abs(r - 0xe5) > 2 || Math.abs(g - 0xe5) > 2 || Math.abs(b - 0xe5) > 2) {
+      say(`the app's page bar is not drawn after the display: rgb(${r}, ${g}, ${b})`);
+    }
   } catch (e) {
     say(e.message);
   } finally {
