@@ -4,7 +4,7 @@
 use std::ops::Range;
 
 use egui::{Context, Key, Modifiers, Response, Ui, Vec2, vec2};
-use slideglance_canvas::{Ahead, Canvas, Mode, Need, ZOOM_STEPS, Zoom};
+use slideglance_canvas::{Ahead, Canvas, CanvasError, Mode, Need, ZOOM_STEPS, Zoom};
 use slideglance_l10n::Args;
 use slideglance_look::Icon;
 use slideglance_look::gesture::Swipe;
@@ -18,6 +18,7 @@ use slideglance_look::widgets::{
     WindowLayout, ZoomAnswer, ZoomNames, ZoomSlider, context_menu, report_frame,
 };
 use slideglance_session::BuildState;
+use slideglance_render::RenderError;
 
 use crate::build_state::writer_message;
 use crate::commands::{
@@ -44,10 +45,14 @@ use crate::keys::{
     VIEWER_SLIDES_BUILD_FAILED_TITLE__HINT, VIEWER_SLIDES_FAILED_TITLE, VIEWER_STATUS_ERRORS,
     VIEWER_STATUS_FONTS_INSTALLED, VIEWER_STATUS_FONTS_SUBSTITUTED,
 };
+use crate::keys::{
+    VIEWER_FONTS_DOWNLOADING_TITLE, VIEWER_FONTS_DOWNLOADING_TITLE__HINT,
+    VIEWER_FONTS_MISSING_TITLE,
+};
 #[cfg(target_arch = "wasm32")]
 use crate::keys::{
-    VIEWER_STATUS_SNAPSHOT, VIEWER_WEB_FILE_ONLY_HINT, VIEWER_WEB_NO_DECK_TITLE,
-    VIEWER_WEB_NO_DECK_TITLE__HINT,
+    VIEWER_STATUS_SNAPSHOT, VIEWER_WEB_FILE_ONLY_HINT, VIEWER_WEB_FONTS_FAILED_TITLE,
+    VIEWER_WEB_FONTS_FAILED_TITLE__HINT, VIEWER_WEB_NO_DECK_TITLE, VIEWER_WEB_NO_DECK_TITLE__HINT,
 };
 use crate::reason;
 use crate::refusal::ReadingBar;
@@ -658,6 +663,11 @@ impl Viewer {
     /// 받는 중」).
     fn no_presentation(&self) -> Notice {
         #[cfg(target_arch = "wasm32")]
+        if self.fonts_problem().is_some() {
+            return Notice::new(self.l10n.text(VIEWER_WEB_FONTS_FAILED_TITLE))
+                .hint(self.l10n.text(VIEWER_WEB_FONTS_FAILED_TITLE__HINT));
+        }
+        #[cfg(target_arch = "wasm32")]
         return Notice::new(self.l10n.text(VIEWER_WEB_NO_DECK_TITLE)).hint(self.l10n.text(
             match self.offers_folders() {
                 true => VIEWER_WEB_NO_DECK_TITLE__HINT,
@@ -742,7 +752,9 @@ impl Viewer {
             let size = self.canvas.cache().size_ahead(&built.deck, self.slide);
             ui.put(t.slide_rect(size), PendingSlide);
         }
-        if let (Some(error), Some(t)) = (&out.error, out.transform) {
+        if let (Some(error), Some(t)) = (&out.error, out.transform)
+            && !matches!(error, CanvasError::Render(RenderError::Waiting(_)))
+        {
             let size = self.canvas.cache().size_ahead(&built.deck, self.slide);
             let title = self.l10n.text_with(
                 VIEWER_SLIDES_FAILED_TITLE,
@@ -769,6 +781,9 @@ impl Viewer {
             if scrolled != Vec2::ZERO {
                 self.canvas.pan += scrolled;
             }
+        }
+        if let Some(CanvasError::Render(RenderError::Waiting(_))) = &out.error {
+            ui.put(out.response.rect, self.waiting_notice(self.slide));
         }
         self.drew(self.slide, out.error.as_ref());
         self.slide_menu(ui.ctx(), &out.response);
@@ -828,6 +843,20 @@ impl Viewer {
             .collect();
         if let Some(i) = context_menu(&self.look, response, &rows) {
             self.run(ctx, commands[i]);
+        }
+    }
+
+    /// What the slide area says over slide `index`, whose text waits for faces of the app font
+    /// set: that they are being fetched, or that they could not be and the slide is not drawn
+    /// (viewer.md 「글꼴」 글꼴 받는 중, 글꼴을 받지 못함). It is not drawn in another face.
+    fn waiting_notice(&self, index: usize) -> Notice {
+        let number = Args::new().number("number", (index + 1) as f64);
+        match self.fonts_problem() {
+            Some(_) => Notice::new(self.l10n.text_with(VIEWER_FONTS_MISSING_TITLE, &number)),
+            None => Notice::new(self.l10n.text(VIEWER_FONTS_DOWNLOADING_TITLE)).hint(
+                self.l10n
+                    .text_with(VIEWER_FONTS_DOWNLOADING_TITLE__HINT, &number),
+            ),
         }
     }
 }

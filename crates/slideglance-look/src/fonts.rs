@@ -41,6 +41,21 @@ pub fn bold() -> FontFamily {
     FontFamily::Name(BOLD_FAMILY.into())
 }
 
+/// The fonts the UI draws with before the app font set gives it any face, or when the set
+/// cannot be read: egui's own faces in every family, the bold one included, so a space and
+/// every Latin letter has a face; the browser draws what they lack.
+#[must_use]
+pub fn base_fonts() -> FontDefinitions {
+    let mut definitions = FontDefinitions::default();
+    let proportional = definitions
+        .families
+        .get(&FontFamily::Proportional)
+        .cloned()
+        .unwrap_or_default();
+    definitions.families.insert(bold(), proportional);
+    definitions
+}
+
 /// The Noto Sans CJK family a UI language reads first: its own script's. A UI language with
 /// no CJK script of its own takes the Korean face, the one the app ships.
 #[must_use]

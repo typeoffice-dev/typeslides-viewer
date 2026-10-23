@@ -25,14 +25,13 @@ use slideglance_l10n::Localizer;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_look::widgets::{DialogButton, DialogKind, DialogSpec, Label};
 
-use crate::Viewer;
 use crate::commands::Command;
 use crate::dispatch::OpenRequest;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::export::Form;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::export_ui::ExportBarAction;
-#[cfg(not(target_arch = "wasm32"))]
+use crate::Viewer;
 use crate::keys;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::links::LinkDialog;
@@ -65,6 +64,8 @@ pub(crate) enum ViewerDialog {
 pub enum BarCommand {
     /// The open dialog again: 「다른 폴더 열기…」 · 「다른 파일 열기…」.
     OpenAgain,
+    /// The app fonts that could not be fetched, fetched again: 「다시 시도」.
+    RetryFonts,
     /// A button of the PDF export's bar.
     #[cfg(not(target_arch = "wasm32"))]
     Export(ExportBarAction),
@@ -115,6 +116,7 @@ enum Source {
     Fallen,
     Locator,
     Hidden,
+    Fonts,
 }
 
 /// How urgent a bar of `kind` is: the higher, the sooner it is shown.
@@ -181,6 +183,14 @@ impl Viewer {
             bars.push((
                 Source::Unsaved,
                 Bar::new(MessageKind::Warning, message.clone()).closable(),
+            ));
+        }
+        if let Some(message) = &self.fonts_problem {
+            bars.push((
+                Source::Fonts,
+                Bar::new(MessageKind::Error, message.clone())
+                    .action(keys::VIEWER_FONTS_RETRY, BarCommand::RetryFonts)
+                    .closable(),
             ));
         }
         if let Some(message) = self.data_notices.fallen() {
@@ -289,6 +299,11 @@ impl Viewer {
             (Source::Fallen, BarOutcome::Closed) => self.data_notices.close_fallen(),
             (Source::Locator, BarOutcome::Closed) => self.locator_bar = None,
             (Source::Hidden, BarOutcome::Closed) => self.hide_bar = None,
+            (Source::Fonts, BarOutcome::Action(BarCommand::RetryFonts)) => {
+                self.fonts_problem = None;
+                self.fonts_retry = true;
+            }
+            (Source::Fonts, BarOutcome::Closed) => self.fonts_problem = None,
             _ => {}
         }
     }

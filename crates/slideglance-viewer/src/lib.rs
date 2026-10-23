@@ -411,6 +411,12 @@ pub struct Viewer {
     slide_problem: Option<(usize, Message)>,
     /// What the app reports of something done: where an export went.
     notice: Option<Message>,
+    /// Why app fonts could not be fetched, until the bar that says so is closed or its
+    /// 「다시 시도」 pressed: it outlives an opening, since every presentation opened meanwhile
+    /// lacks those faces.
+    fonts_problem: Option<Message>,
+    /// Whether the fonts bar's 「다시 시도」 was pressed, until the app takes it.
+    fonts_retry: bool,
     /// The UI language and its parsed text.
     l10n: Localizer,
     /// Where the viewer last put the window: in its place, on the whole screen or on a display.
@@ -551,6 +557,8 @@ impl Default for Viewer {
             named: None,
             slide_problem: None,
             notice: None,
+            fonts_problem: None,
+            fonts_retry: false,
             l10n: Localizer::new(FALLBACK, &resources()),
             screen: presenter::WindowScreen::Window,
             display_host: None,
@@ -741,6 +749,25 @@ impl Viewer {
     pub fn fail(&mut self, message: impl Into<Message>) {
         self.reading = None;
         self.message = Some(message.into());
+    }
+
+    /// Says in an error bar with 「다시 시도」 that app fonts could not be fetched, `message`
+    /// saying which and why, until the bar is closed or the retry pressed (viewer.md 「웹」
+    /// 앱 글꼴을 받지 못함).
+    pub fn fonts_failed(&mut self, message: impl Into<Message>) {
+        self.fonts_problem = Some(message.into());
+    }
+
+    /// Whether app fonts could not be fetched and the bar saying so is still up.
+    #[must_use]
+    pub fn fonts_problem(&self) -> Option<&Message> {
+        self.fonts_problem.as_ref()
+    }
+
+    /// Whether the fonts bar's 「다시 시도」 was pressed since this was last asked: the app
+    /// fetches the fonts that failed again.
+    pub fn take_fonts_retry(&mut self) -> bool {
+        std::mem::take(&mut self.fonts_retry)
     }
 
     /// Shows what was done, in the status line, until the next notice.

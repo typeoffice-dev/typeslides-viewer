@@ -59,8 +59,9 @@ mod web {
     use slideglance_viewer::commands::Command;
     use slideglance_viewer::keys::{
         VIEWER_FETCHING_FACES, VIEWER_FETCHING_FONTS, VIEWER_FONTS_UNFETCHED, VIEWER_FONTS_UNREAD,
-        VIEWER_OPEN_FAILED, VIEWER_PDF_DOWNLOAD_FAILED, VIEWER_PDF_DOWNLOADED, VIEWER_WEB_OPEN,
-        VIEWER_WEB_OPEN_FILE, VIEWER_WEB_OPEN_FOLDER,
+        VIEWER_OPEN_FAILED, VIEWER_PDF_DOWNLOAD_FAILED, VIEWER_PDF_DOWNLOADED,
+        VIEWER_REASON_DOWNLOAD, VIEWER_REASON_DOWNLOAD_MISSING, VIEWER_WEB_FONTS_FAILED_MESSAGE,
+        VIEWER_WEB_OPEN, VIEWER_WEB_OPEN_FILE, VIEWER_WEB_OPEN_FOLDER,
     };
     use slideglance_viewer::recent::RecentKind;
     use slideglance_viewer::{AheadLimits, OpenAgain, OpenRequest, View, Viewer, readable_fonts};
@@ -116,6 +117,8 @@ mod web {
         reading: Option<(String, RecentKind, u64, u64)>,
         /// Why something could not be read.
         failure: Option<Message>,
+        /// Why the app font set could not be read, which the fonts bar says.
+        fonts_failure: Option<Message>,
         /// Whether the first face is still being fetched.
         fetching: bool,
         /// The app's context, once it runs, which a callback asks for the frame that takes
@@ -160,6 +163,8 @@ mod web {
         /// Whether the frame that says the presentation read is being made was drawn, so the
         /// next one makes it: making it holds the page until it is made.
         told_making: bool,
+        /// The app font files that could not be fetched, which the fonts bar names.
+        unfetched: BTreeSet<String>,
         /// The canvas the viewer draws in, whose backing store the page keeps at its size on
         /// the screen in device pixels ([`fit_canvas`]).
         canvas: web_sys::HtmlCanvasElement,
@@ -174,11 +179,17 @@ mod web {
             if let Some(touch) = coarse_pointer() {
                 self.viewer.set_touch_input(touch);
             }
+            if self.viewer.take_fonts_retry() {
+                self.retry_fonts(ctx);
+            }
             let mut inbox = self.inbox.borrow_mut();
             self.viewer
                 .press_counts(std::mem::take(&mut inbox.click_counts));
             if let Some(failure) = inbox.failure.take() {
                 self.viewer.fail(failure);
+            }
+            if let Some(failure) = inbox.fonts_failure.take() {
+                self.viewer.fonts_failed(failure);
             }
             if let Some((name, kind, read, total)) = inbox.reading.take() {
                 self.viewer.read_progress(&name, kind, read, total);
@@ -205,8 +216,14 @@ mod web {
                 }
             }
             if !inbox.unfetched.is_empty() {
-                let files = std::mem::take(&mut inbox.unfetched).join(", ");
-                self.viewer.notify(Message::new(
+                self.unfetched.extend(std::mem::take(&mut inbox.unfetched));
+                let files = self
+                    .unfetched
+                    .iter()
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                self.viewer.fonts_failed(Message::new(
                     VIEWER_FONTS_UNFETCHED,
                     Args::new().text("files", files),
                 ));
@@ -310,6 +327,24 @@ mod web {
     }
 
     impl Page {
+        /// Fetches again the app fonts that could not be fetched (the fonts bar's 「다시 시도」):
+        /// the first face when the set never arrived, else the files that failed, which the
+        /// next frame asks for again since they are no longer marked requested.
+        fn retry_fonts(&mut self, ctx: &Context) {
+            let mut inbox = self.inbox.borrow_mut();
+            if inbox.fonts.is_none() {
+                if !inbox.fetching {
+                    inbox.fetching = true;
+                    spawn_local(fetch_fonts(Rc::clone(&self.inbox)));
+                }
+            } else {
+                for file in std::mem::take(&mut self.unfetched) {
+                    inbox.requested.remove(&file);
+                }
+            }
+            ctx.request_repaint();
+        }
+
         /// Keeps the page in the browser's full screen while the slide show runs: asks for it
         /// in the frame the show starts in (still within the gesture that started it), leaves
         /// it when the show ends, and ends the show when the user leaves full screen (Esc, the
@@ -487,6 +522,7 @@ mod web {
                     marked: Marked::Nothing,
                     started: false,
                     told_making: false,
+                    unfetched: BTreeSet::new(),
                     full_screen: false,
                     canvas: drawn_in,
                 }))
@@ -918,6 +954,29 @@ mod web {
         Message::from(VIEWER_FONTS_UNREAD)
     }
 
+    /// The message that the first face of the app font set, `file`, could not be fetched, so no
+    /// face draws a slide's text (viewer.md 「웹」 앱 글꼴을 받지 못함); the cause and the file
+    /// go to the console.
+    fn unfetched(file: &str, cause: &Fetched) -> Message {
+        let reason = match cause {
+            Fetched::Status(status) => {
+                web_sys::console::error_1(&format!("{file}: {status}").into());
+                match status {
+                    404 => VIEWER_REASON_DOWNLOAD_MISSING,
+                    _ => VIEWER_REASON_DOWNLOAD,
+                }
+            }
+            Fetched::Failed(e) => {
+                web_sys::console::error_2(&file.into(), e);
+                VIEWER_REASON_DOWNLOAD
+            }
+        };
+        Message::new(
+            VIEWER_WEB_FONTS_FAILED_MESSAGE,
+            Args::new().message("reason", Message::from(reason)),
+        )
+    }
+
     /// Reads the files of a folder picked, by their paths below it, into the presentation
     /// chosen.
     async fn read_folder(files: Vec<web_sys::File>, inbox: Rc<RefCell<Inbox>>) {
@@ -1155,14 +1214,14 @@ mod web {
                     inbox.borrow_mut().requested.insert(file);
                     readable_fonts(AppFonts::new(source))
                 }
-                Err(e) => Err(unread(&e)),
+                Err(e) => Err(unfetched(&file, &e)),
             },
             Err(why) => Err(unread(&why)),
         };
         let mut inbox = inbox.borrow_mut();
         match read {
             Ok(fonts) => inbox.fonts = Some(fonts),
-            Err(why) => inbox.failure = Some(why),
+            Err(why) => inbox.fonts_failure = Some(why),
         }
         inbox.fetching = false;
     }
@@ -1181,15 +1240,29 @@ mod web {
         ctx.request_repaint();
     }
 
-    async fn fetch(url: &str) -> Result<Vec<u8>, JsValue> {
+    /// Why a file could not be fetched: the server answered with this status, or the request
+    /// or the read failed.
+    #[derive(Debug)]
+    enum Fetched {
+        Status(u16),
+        Failed(JsValue),
+    }
+
+    impl From<JsValue> for Fetched {
+        fn from(e: JsValue) -> Self {
+            Fetched::Failed(e)
+        }
+    }
+
+    async fn fetch(url: &str) -> Result<Vec<u8>, Fetched> {
         let window = web_sys::window().ok_or_else(|| JsValue::from_str("no window"))?;
         let response: web_sys::Response = JsFuture::from(window.fetch_with_str(url))
             .await?
             .dyn_into()?;
         if !response.ok() {
-            return Err(JsValue::from_str(&format!("{url}: {}", response.status())));
+            return Err(Fetched::Status(response.status()));
         }
-        bytes(JsFuture::from(response.array_buffer()?).await)
+        Ok(bytes(JsFuture::from(response.array_buffer()?).await)?)
     }
 
     fn bytes(buffer: Result<JsValue, JsValue>) -> Result<Vec<u8>, JsValue> {
