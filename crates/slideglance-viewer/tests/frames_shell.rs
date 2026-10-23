@@ -195,7 +195,8 @@ fn stage_widths(language: Language) -> Vec<(Stage, f32)> {
         .width();
     while width >= NARROWEST {
         h.set_size(vec2(width, WINDOW.1));
-        h.run();
+        // The slides of the new width are drawn ahead; the toolbar is read once they landed.
+        support::settle(&mut h, |s| &s.viewer);
         let at = stage(&h, language, width, full_field);
         if let Some((last, _)) = found.last() {
             assert!(
