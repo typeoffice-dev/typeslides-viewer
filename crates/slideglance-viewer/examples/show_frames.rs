@@ -1,11 +1,12 @@
 //! Times the slide show's frames on this machine: the viewer drawn headless at a screen of
 //! `--width` by `--height` points and `--ppp` pixels a point, the show started on a PPTX and
 //! stepped every `--every` ms of input time for `--presses` presses, each frame 16 ms of input
-//! time after the last. Prints the frames' times by the show's position and what the played
-//! cache rasterised and composed.
+//! time after the last, then pressed back `--back` times as often. Prints the frames' times by
+//! the show's position, the first frame of each press back, and what the played cache
+//! rasterised and composed.
 //!
 //!   SLIDEGLANCE_FONTS=<app font set> cargo run --release -p slideglance-viewer \
-//!     --example show_frames -- <deck.pptx> [--ppp 2] [--presses 12] [--every 1600]
+//!     --example show_frames -- <deck.pptx> [--ppp 2] [--presses 12] [--every 1600] [--back 0]
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -121,6 +122,38 @@ fn main() {
             times.push(ms);
             by.entry(at).or_default().push(ms);
         }
+    }
+    // Then a press back every `--every` ms, `--back` times: the first frame of each.
+    let mut back = Vec::new();
+    for _ in 0..arg("--back", 0.0) as u32 {
+        let until = time + every;
+        while time < until {
+            time += 16.0;
+            frame(&mut v, Vec::new(), time);
+        }
+        time += 16.0;
+        let left = |pressed| Event::Key {
+            key: Key::ArrowLeft,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        };
+        let (pw, cw) = (v.canvas().played().work(), v.canvas().cache().work());
+        let ms = frame(&mut v, vec![left(true), left(false)], time);
+        let (pa, ca) = (v.canvas().played().work(), v.canvas().cache().work());
+        eprintln!(
+            "BACK {:?} {ms:.0} ms played layers {} prepared-before {} cache drawn {} rastered {}",
+            v.show_position(),
+            pa.layers - pw.layers,
+            pw.prepared,
+            ca.drawn - cw.drawn,
+            ca.rastered - cw.rastered
+        );
+        back.push(ms);
+    }
+    if !back.is_empty() {
+        println!("first frames back: {}", spread(back));
     }
     for (at, ms) in &by {
         if at.starts_with("into") || ms.iter().any(|m| *m > 8.0) {
