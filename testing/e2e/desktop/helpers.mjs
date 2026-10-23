@@ -97,6 +97,16 @@ export async function position(ctx, app) {
   return null;
 }
 
+/// The slide the mockup frames show of their example presentation (ctx.decks.frame, run.mjs).
+export const FRAME_SLIDE = 3;
+
+/// Steps the window from the first slide to the frames' slide with ↓, as a person would.
+export async function toFrameSlide(ctx, app) {
+  await waitPosition(ctx, app, 1);
+  for (let n = 1; n < FRAME_SLIDE; n++) await app.key(KEY_CODES.ArrowDown);
+  await waitPosition(ctx, app, FRAME_SLIDE, "the frames' slide");
+}
+
 /// Waits until the slide position is `n` (of any count).
 export async function waitPosition(ctx, app, n, what) {
   return app.until(what ?? `slide ${n}`, async () => (await position(ctx, app))?.[0] === n);

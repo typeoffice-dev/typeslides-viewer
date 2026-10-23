@@ -5,7 +5,7 @@
 
 import { chmodSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { DECK_NAME, check, chords, command, label, menu, settle, start, using, waitPosition } from "./helpers.mjs";
+import { DECK_NAME, check, chords, command, label, menu, settle, start, toFrameSlide, using, waitPosition } from "./helpers.mjs";
 
 const TEXT_REASON =
   "the mockup is HTML in Chrome's text renderer and the app draws Selawik and Noto Sans CJK in egui: glyph shapes and word widths differ (1.7% measured on the start page against its own frame)";
@@ -60,11 +60,12 @@ export const pdfScenarios = [
   {
     id: "desktop/pdf-export",
     async run(ctx) {
-      // In a folder 「문서」, the one the frames' bars name.
-      const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME, "문서");
+      // The frames' presentation in a folder 「문서」, the one their bars name: five slides,
+      // the fourth hidden, so a PDF without hidden slides has four pages.
+      const deck = ctx.copy(ctx.decks.frame, DECK_NAME, "문서");
       const folder = dirname(deck);
       await using(await start(ctx, { args: [deck] }), async (app) => {
-        await waitPosition(ctx, app, 1);
+        await toFrameSlide(ctx, app);
         // The dialog from the toolbar, the menu row and ⇧⌘E, each cancelled.
         const gives = [
           ["the toolbar", () => app.press({ role: "AXButton", name: label(ctx, "export-pdf") })],
@@ -99,12 +100,12 @@ export const pdfScenarios = [
         }
         const file = join(folder, saved);
         check(readFileSync(file).subarray(0, 5).toString() === "%PDF-", "the saved file is not a PDF");
-        check(pages(file) === 7, `the PDF has ${pages(file)} pages for 7 slides`);
+        check(pages(file) === 4, `the PDF has ${pages(file)} pages for the 4 shown of 5 slides`);
         await settle();
         shot = await app.capture(join(ctx.evidence, "desktop-pdf-done.png"));
         await ctx.compare(ctx.rec, shot, "뷰어 · PDF 내보내는 중과 완료", {
           regions: [...BARS, MESSAGE],
-          // The frame draws the export's progress beside its bar; this export of 7 slides ends
+          // The frame draws the export's progress beside its bar; this export of 4 pages ends
           // before a capture, and desktop/pdf-progress reads the progress on the feature deck.
           ignore: [/^PDF로 내보내는 중/],
           reason: `${TEXT_REASON}; the bars and the message bar only; the frame's progress is read in desktop/pdf-progress`,
@@ -166,7 +167,7 @@ export const pdfScenarios = [
         }
         await app.press({ role: "AXButton", name: ctx.t("viewer-pdf-retry") });
         await app.waitFor({ role: "AXStaticText", value: ctx.t("viewer-pdf-done", { file: "막힌.pdf", folder: basename(folder) }) }, "the bar after 「다시 시도」", 60000);
-        check(pages(join(folder, "막힌.pdf")) === 7, "「다시 시도」 wrote another PDF than the settings asked");
+        check(pages(join(folder, "막힌.pdf")) === 4, "「다시 시도」 wrote another PDF than the settings asked");
       });
     },
   },
@@ -200,7 +201,7 @@ export const pdfScenarios = [
       // The titles set in a face whose OS/2 fsType forbids embedding (the builder's DejaVu
       // Sans fixture, so marked, in the presentation's fonts folder): the PDF draws their
       // glyphs as outlines only, and the bar says which pages lost their text layer.
-      const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME, "문서");
+      const deck = ctx.copy(ctx.decks.frame, DECK_NAME, "문서");
       const folder = dirname(deck);
       mkdirSync(join(deck, "fonts"), { recursive: true });
       writeFileSync(join(deck, "fonts", "DejaVuSans.ttf"), restricted(readFileSync(ctx.decks.restrictedFont)));
@@ -209,7 +210,7 @@ export const pdfScenarios = [
       check(source.includes('typeface: "Calibri Light"'), "the quarterly deck's theme changed: its heading face is not where the scenario sets it");
       writeFileSync(theme, source.replace('typeface: "Calibri Light"', 'typeface: "DejaVu Sans"'));
       await using(await start(ctx, { args: [deck] }), async (app) => {
-        await waitPosition(ctx, app, 1);
+        await toFrameSlide(ctx, app);
         await app.press({ role: "AXButton", name: label(ctx, "export-pdf") });
         await app.waitFor({ role: "AXTextField", name: ctx.t("viewer-pdf-file-name") });
         await app.press({ role: "AXButton", name: ctx.t("viewer-pdf-run") });

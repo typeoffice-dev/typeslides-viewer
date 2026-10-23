@@ -63,6 +63,44 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
   });
 }
 
+/// The mockup frames' example presentation made from a copy of the quarterly deck in `dir`:
+/// five slides in one section 「실적」, the fourth hidden, the third (its notes and its comment)
+/// the one the frames show (FRAME_SLIDE in desktop/helpers.mjs). Only the copy's deck.tsx and the
+/// hidden slide's file are rewritten; the slides themselves are the quarterly deck's.
+function frameDeck(quarterly, dir) {
+  cpSync(quarterly, dir, { recursive: true });
+  writeFileSync(
+    join(dir, "deck.tsx"),
+    `import { Presentation, Section } from "@slideglance/components";
+import { CorporateMaster } from "./masters/corporate";
+import Cover from "./slides/cover";
+import Summary from "./slides/summary";
+import Results from "./slides/results";
+import Charts from "./slides/charts";
+import Plan from "./slides/plan";
+
+export default (
+  <Presentation slideSize={{ width: "33.867cm", height: "19.05cm" }}>
+    <CorporateMaster />
+    <Section name="실적">
+      <Cover />
+      <Summary />
+      <Results />
+      <Charts />
+      <Plan />
+    </Section>
+  </Presentation>
+);
+`,
+  );
+  const charts = join(dir, "slides", "charts.tsx");
+  const source = readFileSync(charts, "utf8");
+  const hidden = source.replace('<Slide layout="title-content" key="charts">', '<Slide layout="title-content" key="charts" show={false}>');
+  if (hidden === source) throw new Error("the quarterly deck's charts slide changed: the frame deck cannot hide it");
+  writeFileSync(charts, hidden);
+  return dir;
+}
+
 /// The decks the scenarios use: the builder's feature deck (folder and PPTX) and the
 /// quarterly deck, found through the builder checkout this workspace builds against.
 function builderRoot() {
@@ -163,6 +201,7 @@ async function main() {
   for (const [name, path] of Object.entries(decks)) {
     if (!existsSync(path)) throw new Error(`deck ${name} is missing at ${path}`);
   }
+  decks.frame = frameDeck(decks.quarterly, join(scratch, "frame-deck"));
   const commands = JSON.parse(readFileSync(join(HERE, "commands.json"), "utf8"));
   let made = 0;
   const shared = {
