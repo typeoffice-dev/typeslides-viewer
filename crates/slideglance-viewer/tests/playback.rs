@@ -257,6 +257,10 @@ fn a_transition_is_drawn_through_the_playback_between_the_two_slides() {
         "one played picture a frame"
     );
     assert!(
+        fade.layers - still.layers <= 2 && fade.composed - still.composed >= frames - 1,
+        "each slide rasterised once and composed from its picture as it fades: {still:?} {fade:?}"
+    );
+    assert!(
         v.canvas()
             .played()
             .rastered(&slide_key(&v, 1), &elements(&v, 1)[0])
@@ -308,12 +312,17 @@ fn an_animation_is_drawn_by_its_state_and_a_step_rasterises_only_the_shape_it_mo
         );
     }
     assert!(
-        a.iter().any(|n| *n >= frames),
-        "the fading shape drawn every frame it moved: {a:?}"
+        a.iter().all(|n| *n <= 2),
+        "the fading shape rasterised once, not every frame it moved: {a:?}"
     );
     assert!(
-        after.layers - before.layers <= frames + 2,
-        "a frame of the step rasterises the moving shape alone: {before:?} {after:?}"
+        after.composed - before.composed >= frames - 1,
+        "the fading shape composed from its picture every frame it moved, the last at rest: \
+         {before:?} {after:?}"
+    );
+    assert!(
+        after.layers == before.layers,
+        "a frame of the step rasterises nothing: {before:?} {after:?}"
     );
     assert_eq!(step(&v), Some((1, 1, STEP_1_MS)), "settled at its end");
     // Settled: frames draw nothing again.
