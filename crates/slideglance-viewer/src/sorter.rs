@@ -19,7 +19,7 @@ use slideglance_look::tokens::slides::{
 use slideglance_look::widgets::{Notice, SectionedList, Surface, WindowLayout};
 
 use crate::commands::{Command, Notation};
-use crate::components::{NumberPlace, SlideTile};
+use crate::components::{thumbnail_height, NumberPlace, SlideTile};
 use crate::hiding::tile_menu;
 use crate::keys::{
     VIEWER_SLIDE_HIDDEN, VIEWER_SLIDES_EMPTY_TITLE, VIEWER_SLIDES_EMPTY_TITLE__HINT,
@@ -82,10 +82,7 @@ impl Viewer {
             return;
         }
         let (width, slide_height) = self.canvas.cache().size_ahead(deck, 0);
-        let height = match width > 0.0 {
-            true => SORTER_WIDTH * (slide_height / width) as f32,
-            false => SORTER_WIDTH * 0.75,
-        };
+        let height = thumbnail_height(SORTER_WIDTH, width, slide_height);
         let size = vec2(SORTER_WIDTH, height);
         let (columns, space) = sorter_row(ui.available_width());
         self.sorter_columns = columns;

@@ -4,7 +4,7 @@
 use std::f32::consts::SQRT_2;
 
 use egui::{
-    Align2, Color32, CornerRadius, FontFamily, FontId, Painter, Rect, Response, Role, Sense,
+    Align2, Color32, CornerRadius, FontFamily, FontId, Painter, Pos2, Rect, Response, Role, Sense,
     Stroke, StrokeKind, TextureId, Ui, Vec2, Widget, WidgetInfo, pos2, vec2,
 };
 use slideglance_l10n::ScreenText;
@@ -313,18 +313,63 @@ pub(super) fn hatch(painter: &Painter, rect: Rect) {
         CornerRadius::ZERO,
         colors_of(painter.ctx()).slide_pending,
     );
+    let stroke = Stroke::new(
+        slides::PENDING_WIDTH,
+        colors_of(painter.ctx()).slide_pending_stripe,
+    );
+    for line in pending_stripes(rect) {
+        painter.line_segment(line, stroke);
+    }
+}
+
+/// The most stripes [`pending_stripes`] answers: a preview at the widest and tallest slide size
+/// `p:sldSz` allows ([`thumbnail_height`]) needs well under this many.
+pub(super) const MAX_STRIPES: usize = 4096;
+
+/// The centre lines of the dark stripes [`hatch`] draws over `rect`, each to be clipped by the
+/// rectangle, at most [`MAX_STRIPES`]; none for a rectangle whose corners are not finite or that
+/// has no area.
+pub(super) fn pending_stripes(rect: Rect) -> Vec<[Pos2; 2]> {
+    if !(rect.min.is_finite() && rect.max.is_finite())
+        || rect.width() <= 0.0
+        || rect.height() <= 0.0
+    {
+        return Vec::new();
+    }
     let width = slides::PENDING_WIDTH;
     // Each dark stripe runs up and to the right, its centre line where x + y is the same; from
     // the top left corner a light stripe comes first, and the two repeat every two widths
     // measured across them (x + y grows by the square root of 2 a point across).
     let (from, to) = (rect.left() + rect.top(), rect.right() + rect.bottom());
-    let stroke = Stroke::new(width, colors_of(painter.ctx()).slide_pending_stripe);
+    let mut out = Vec::new();
     let mut c = from + 1.5 * width * SQRT_2;
-    while c - width * SQRT_2 < to {
-        // The line x + y = c across the rectangle's corners' span, clipped by the painter.
-        let a = pos2(c - rect.bottom() - width * 2.0, rect.bottom() + width * 2.0);
-        let b = pos2(c - rect.top() + width * 2.0, rect.top() - width * 2.0);
-        painter.line_segment([a, b], stroke);
+    while c - width * SQRT_2 < to && out.len() < MAX_STRIPES {
+        // The line x + y = c across the rectangle's corners' span.
+        out.push([
+            pos2(c - rect.bottom() - width * 2.0, rect.bottom() + width * 2.0),
+            pos2(c - rect.top() + width * 2.0, rect.top() - width * 2.0),
+        ]);
         c += 2.0 * width * SQRT_2;
     }
+    out
 }
+
+/// The tallest and the widest a slide is against its width: `p:sldSz` holds each side between
+/// 914400 and 51206400 EMU (ECMA-376 `ST_SlideSizeCoordinate`).
+const SLIDE_ASPECT: (f64, f64) = (914_400.0 / 51_206_400.0, 51_206_400.0 / 914_400.0);
+
+/// How tall a preview `preview_width` points wide stands for a slide `width` × `height`: the
+/// slide's aspect within [`SLIDE_ASPECT`], or 3:4 when the size gives none.
+#[must_use]
+pub(crate) fn thumbnail_height(preview_width: f32, width: f64, height: f64) -> f32 {
+    let aspect = height / width;
+    let aspect = match aspect.is_finite() && aspect > 0.0 {
+        true => aspect.clamp(SLIDE_ASPECT.0, SLIDE_ASPECT.1),
+        false => 0.75,
+    };
+    preview_width * aspect as f32
+}
+
+#[cfg(test)]
+#[path = "pending_tests.rs"]
+mod pending_tests;

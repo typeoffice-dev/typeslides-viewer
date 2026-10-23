@@ -25,7 +25,7 @@ use crate::commands::{
     Command, ELEMENT_MENU, Notation, SLIDE_MENU, STATUS_BAR, Slot, TOOLBAR, left_out_of_menus,
     pinned, shortcut_text,
 };
-use crate::components::{
+use crate::components::{thumbnail_height, 
     BuildFailure, ErrorRow, FailedSlide, PendingSlide, Place, SlideScrollBars, SlideTile,
 };
 use crate::hiding::tile_menu;
@@ -549,10 +549,7 @@ impl Viewer {
             return;
         }
         let (width, slide_height) = self.canvas.cache().size_ahead(deck, 0);
-        let height = match width > 0.0 {
-            true => THUMBNAIL_WIDTH * (slide_height / width) as f32,
-            false => THUMBNAIL_WIDTH * 0.75,
-        };
+        let height = thumbnail_height(THUMBNAIL_WIDTH, width, slide_height);
         let size = vec2(THUMBNAIL_WIDTH, height);
         let runs = slide_runs(deck);
         let sections = self.list_sections(&runs, |run| run.len);
