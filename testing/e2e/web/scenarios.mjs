@@ -286,9 +286,9 @@ export function webScenarios() {
         // The toolbar's stages at the page widths the web frames draw them at (the widest the
         // page shows each at), the page's bar and the toolbar row compared with them.
         const stages = [
-          ["뷰어 웹 · 좁은 창 · 찾기 칸 줄임", 595],
-          ["뷰어 웹 · 좁은 창 · 찾기 단추", 515],
-          ["뷰어 웹 · 좁은 창 · 더 보기", 385],
+          ["뷰어 웹 · 좁은 창 · 찾기 칸 줄임", 564],
+          ["뷰어 웹 · 좁은 창 · 찾기 단추", 484],
+          ["뷰어 웹 · 좁은 창 · 더 보기", 354],
         ];
         for (const [frame, width] of stages) {
           await usingPage(await opened(ctx, { viewport: { width, height: 700 } }), async (web) => {
