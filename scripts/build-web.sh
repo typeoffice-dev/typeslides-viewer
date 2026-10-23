@@ -7,7 +7,7 @@
 # page served takes the default, `web-release`); `WEB_OPT=0` leaves out wasm-opt and the
 # compressed copies, which take most of a check build's time.
 #
-# 1. the module, with the `web-release` profile (fat LTO, one codegen unit, opt-level "s",
+# 1. the module, with the `web-release` profile (fat LTO, one codegen unit, opt-level "z",
 #    no debug data, symbols stripped, panics abort);
 # 2. wasm-bindgen's web output, without the name and producers sections;
 # 3. wasm-opt -Oz over the module (binaryen 133), with the module's target features;
