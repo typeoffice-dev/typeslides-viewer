@@ -193,7 +193,7 @@ impl AboutCard {
                             .x
                     })
                     .fold(about::FACT_LABEL, f32::max);
-                for (label, value) in &self.facts {
+                for (index, (label, value)) in self.facts.iter().enumerate() {
                     ui.horizontal_top(|ui| {
                         ui.spacing_mut().item_spacing.x = about::FACT_GAP.0;
                         ui.allocate_ui(vec2(label_width, 0.0), |ui| {
@@ -210,7 +210,10 @@ impl AboutCard {
                             .color(INK);
                         ui.add(EguiLabel::new(value).selectable(false).wrap());
                     });
-                    ui.add_space(about::FACT_GAP.1);
+                    // The gap stands between facts, not after the last (mockup `dl` row gap).
+                    if index + 1 < self.facts.len() {
+                        ui.add_space(about::FACT_GAP.1);
+                    }
                 }
                 ui.add_space(about::ACTIONS_TOP);
                 actions(ui)

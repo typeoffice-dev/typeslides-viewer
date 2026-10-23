@@ -718,6 +718,7 @@ fn the_size_tokens_are_viewer_mds() {
                 format!("둥근 모서리 {}", dropdown::RADIUS),
                 format!("안쪽 여백 {}", number(dropdown::PADDING)),
                 format!("아이콘 {}", IconSize::S12.points()),
+                format!("상자 아래 {}", number(dropdown::LIST_GAP)),
             ],
         ),
         (

@@ -538,6 +538,9 @@ pub mod dropdown {
     pub const RADIUS: u8 = 4;
     pub const PADDING: f32 = 6.0;
     pub const GAP: f32 = 6.0;
+    /// The space between the box and its list below it, which is as wide as the box (mockup
+    /// 「뷰어 · 설정 · 표시 언어 목록」 `.vw-ddm`; viewer.md 「위젯」 드롭다운).
+    pub const LIST_GAP: f32 = 16.0;
 }
 
 /// The about page (mockup `.vw-about`).

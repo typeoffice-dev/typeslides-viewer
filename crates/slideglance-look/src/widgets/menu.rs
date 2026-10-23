@@ -222,8 +222,10 @@ impl Widget for MenuItem<'_> {
                     m.ink,
                     self.enabled,
                 );
-                x += icon_width;
             }
+            // A row with an icon place keeps it whether the icon is drawn or not, so an
+            // unchecked row's name stands under the checked one's (mockup `.vw-ddm div > i`).
+            x += icon_width;
             ui.painter().galley(
                 pos2(x, rect.center().y - galley.size().y / 2.0),
                 galley,
