@@ -15,7 +15,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
 
-use egui::{Context, Event, Pos2, Rect, Response, Sense, Ui, vec2};
+use egui::{Context, CursorIcon, Event, Pos2, Rect, Response, Sense, Ui, vec2};
 use slideglance_canvas::{Canvas, CanvasError, Playing, Zoom};
 use slideglance_draw::NodeKey;
 use slideglance_l10n::{Args, Message};
@@ -573,6 +573,28 @@ impl Viewer {
         ) else {
             return press.map(|_| None);
         };
+        // A link under the pointer on the slide shown (not the presenter view's next slide): a
+        // pointing hand, and a press follows it rather than playing a trigger or stepping on.
+        // The canvas in view mode only hovers, so the pointer is read from the context and kept
+        // to the canvas's place.
+        let link = match main {
+            true => ui
+                .ctx()
+                .pointer_hover_pos()
+                .filter(|p| out.response.rect.contains(*p))
+                .and_then(|p| {
+                    let (x, y) = t.to_slide(p);
+                    self.links.at(&rest, x, y)
+                }),
+            false => None,
+        };
+        if let Some(link) = link {
+            let _ = out.response.clone().on_hover_cursor(CursorIcon::PointingHand);
+            if press.is_some() {
+                self.links.press(link);
+                return Some(None);
+            }
+        }
         // Each trigger shape's place, from the box the drawing gives it, on top of the press
         // over the slide: a press there, or Space and Return on its button, is the shape's.
         for (key, name) in &triggers {
@@ -610,9 +632,14 @@ impl Viewer {
             .unwrap_or_default()
     }
 
-    /// A press on the show: on a shape that starts one of the slide's trigger sequences the
-    /// command table's shape press runs, 「트리거 재생」; anywhere else its press, 「다음」.
+    /// A press on the show: on a link the link is followed ([`crate::links`]); on a shape that
+    /// starts one of the slide's trigger sequences the command table's shape press runs,
+    /// 「트리거 재생」; anywhere else its press, 「다음」.
     fn show_pressed(&mut self, ctx: &Context, on: Option<&NodeKey>) {
+        if let Some(link) = self.links.take_pressed() {
+            self.follow_link(ctx, &link);
+            return;
+        }
         if let Some(key) = on
             && self.is_trigger(key)
             && self.shape_pressed(ctx, key)

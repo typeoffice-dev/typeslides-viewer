@@ -23,6 +23,7 @@ use crate::keys::{
     VIEWER_PDF_LOCATION_CHOOSE, VIEWER_PDF_LOCATION_VALUE, VIEWER_PDF_OPEN, VIEWER_PDF_PAGE,
     VIEWER_PDF_REPLACE, VIEWER_PDF_RETRY, VIEWER_PDF_REVEAL, VIEWER_PDF_RUN,
 };
+use crate::links::{link_body_ui, link_spec};
 
 /// The width of the file name field and the location button: what is left of the export
 /// dialog after the labels' column and the body's margins.
@@ -87,6 +88,7 @@ impl Viewer {
                         DialogButton::primary(l10n.text(VIEWER_PDF_REPLACE)),
                     ],
                 },
+                ViewerDialog::Link(link) => link_spec(l10n, link),
             },
             |dialog, ui| match dialog {
                 ViewerDialog::Export(ExportDialog::Form(form)) => {
@@ -97,6 +99,7 @@ impl Viewer {
                 ViewerDialog::Export(ExportDialog::Overwrite(form)) => {
                     export_question_body(ui, l10n, form);
                 }
+                ViewerDialog::Link(link) => link_body_ui(ui, l10n, link),
             },
         );
         // The save dialog is the system's: asked for here, shown by the app after the frame.
@@ -126,7 +129,7 @@ impl Viewer {
                     self.submit_export(form, ctx);
                 }
             }
-            (None, ExportDialog::Overwrite(_)) => {}
+            (None, ExportDialog::Overwrite(_)) | (Some(_), _) => {}
         }
     }
 
