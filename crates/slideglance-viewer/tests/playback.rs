@@ -18,7 +18,7 @@ use egui::{
     TouchDeviceId, TouchId, TouchPhase, ViewportId, pos2, vec2,
 };
 use egui_kittest::kittest::Queryable;
-use slideglance_canvas::{PLAYED_BUDGET, PLAYED_SLOTS};
+use slideglance_canvas::{MAX_LAYERS, PLAYED_BUDGET, PLAYED_SLOTS};
 use slideglance_doc::ENTRY;
 use slideglance_draw::Item;
 use slideglance_l10n::Language;
@@ -412,14 +412,15 @@ fn a_step_rasterises_as_much_after_many_steps_as_after_the_first() {
     };
     let mut v = viewer(&deck, "play-many");
     let mut ms = onto_steps(&ctx, &mut v);
-    // Each click fades in one more shape over half a second; the shapes faded in before rest.
+    // Each click fades in one more shape over half a second; the shapes faded in before rest,
+    // and past the layers the cache keeps apart each is folded onto the layer below it.
     let mut per_step = Vec::new();
     for _ in 0..MANY {
         let before = v.canvas().played().work();
         ms += 10;
         frame_at(&ctx, &mut v, ms, key(Key::Space));
-        for _ in 0..8 {
-            ms += 100;
+        for _ in 0..4 {
+            ms += 200;
             frame_at(&ctx, &mut v, ms, Vec::new());
         }
         let after = v.canvas().played().work();
@@ -433,10 +434,45 @@ fn a_step_rasterises_as_much_after_many_steps_as_after_the_first() {
     for (k, (layers, items)) in per_step.iter().enumerate() {
         assert!(
             *layers <= 3 && *items <= 3,
-            "step {k} rasterises its own shape and what it settles on, not the shapes before: \
+            "step {k} rasterises its own shape and folds what settles, not the shapes before: \
              {per_step:?}"
         );
     }
+    assert!(
+        v.canvas().played().work().folded >= (MANY - MAX_LAYERS) as u64,
+        "the shapes past the layers kept apart folded: {:?}",
+        v.canvas().played().work()
+    );
+}
+
+#[test]
+fn large_shapes_faded_in_together_never_hold_more_than_the_budget() {
+    let ctx = Context::default();
+    let deck = MotionDeck {
+        large: true,
+        ..MotionDeck::default()
+    };
+    let mut v = viewer(&deck, "play-large");
+    // 2560 by 1600 pixels: each shape's layer takes about 10 MiB.
+    ctx.set_pixels_per_point(2.0);
+    let mut ms = onto_steps(&ctx, &mut v);
+    ms += 10;
+    frame_at(&ctx, &mut v, ms, key(Key::Space));
+    for _ in 0..2 {
+        ms += 100;
+        frame_at(&ctx, &mut v, ms, Vec::new());
+        let work = v.canvas().played().work();
+        assert!(
+            work.peak <= PLAYED_BUDGET,
+            "{} bytes held at an allocation, past the budget: {work:?}",
+            work.peak
+        );
+    }
+    assert!(
+        v.canvas().played().work().played > 0,
+        "the fades drawn played"
+    );
+    assert_eq!(step(&v).map(|(s, k, _)| (s, k)), Some((1, 1)));
 }
 
 #[test]

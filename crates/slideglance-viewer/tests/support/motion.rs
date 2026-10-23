@@ -38,6 +38,8 @@ pub struct MotionDeck {
     /// Whether slide 2 is [`MANY`] shapes faded in one a click, more than the played cache
     /// keeps layers for apart (`MAX_LAYERS`) unless it keeps the settled ones.
     pub many: bool,
+    /// Whether slide 2 is [`LARGE`] shapes each nearly the slide's size, faded in together.
+    pub large: bool,
     /// Whether slide 1 enters by a fade ([`FADE_MS`]), which the show plays from black at its
     /// start.
     pub opening: bool,
@@ -61,7 +63,11 @@ impl MotionDeck {
             false => STILL.to_owned(),
         };
         std::fs::write(root.join("slides/still.tsx"), still).unwrap();
-        let steps = if self.many { many() } else { STEPS.to_owned() };
+        let steps = match (self.many, self.large) {
+            (_, true) => many(true),
+            (true, false) => many(false),
+            (false, false) => STEPS.to_owned(),
+        };
         std::fs::write(root.join("slides/steps.tsx"), steps).unwrap();
         std::fs::write(root.join("slides/timed.tsx"), TIMED).unwrap();
         let last = match (self.trigger, self.bookmark) {
@@ -213,21 +219,36 @@ export default function Steps() {
 }
 "#;
 
-/// How many shapes the slide [`many`] fades in, one a click.
-pub const MANY: usize = 24;
+/// How many shapes the slide [`many`] fades in, one a click: far more than the played cache
+/// keeps layers for apart.
+pub const MANY: usize = 300;
 
-/// Slide 2 as [`MANY`] shapes in a grid, each faded in on a click of its own.
-fn many() -> String {
+/// How many shapes the size of the slide [`many`] fades in together when they are large: more
+/// than the played cache's byte budget holds as layers of their own on a 1280 by 800 point
+/// screen at 2 pixels a point.
+pub const LARGE: usize = 20;
+
+/// Slide 2 as [`MANY`] small shapes in a grid, each faded in on a click of its own, or
+/// [`LARGE`] shapes each nearly the slide's size (`large`), faded in together on one click.
+fn many(large: bool) -> String {
     let mut shapes = String::new();
     let mut fades = String::new();
-    for i in 0..MANY {
-        let (x, y) = (1.5 + 5.0 * (i % 6) as f64, 4.0 + 3.5 * (i / 6) as f64);
+    let count = if large { LARGE } else { MANY };
+    for i in 0..count {
+        let (x, y, w, h) = match large {
+            true => (0.5 + 0.02 * i as f64, 0.5, 32.0, 18.0),
+            false => (1.0 + 1.6 * (i % 20) as f64, 3.5 + (i / 20) as f64, 1.4, 0.8),
+        };
         shapes.push_str(&format!(
-            "      <Shape key=\"s{i}\" frame={{{{ x: \"{x}cm\", y: \"{y}cm\", width: \"4cm\", height: \"3cm\" }}}} geometry=\"rect\" fill={{{{ scheme: \"accent{}\" }}}} />\n",
+            "      <Shape key=\"s{i}\" frame={{{{ x: \"{x}cm\", y: \"{y}cm\", width: \"{w}cm\", height: \"{h}cm\" }}}} geometry=\"rect\" fill={{{{ scheme: \"accent{}\" }}}} />\n",
             1 + i % 6
         ));
+        let start = match (large, i) {
+            (true, 1..) => " start=\"withPrevious\"",
+            _ => "",
+        };
         fades.push_str(&format!(
-            "        <Fade target=\"s{i}\" duration={{0.5}} />\n"
+            "        <Fade target=\"s{i}\" duration={{0.5}}{start} />\n"
         ));
     }
     format!(
