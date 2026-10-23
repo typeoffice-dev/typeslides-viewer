@@ -17,8 +17,8 @@ use slideglance_look::tokens::{
     INK_2, INK_3, LINE, LINE_SOFT, LINE_WIDTH, LINK, MESSAGE_ERROR, MESSAGE_INFO, MESSAGE_WARNING,
     MessageColors, NOTICE_WIDTH, ON, PANE, PANEL, POPOVER_BORDER, PRESSED, PROSE_WIDTH, SELECT,
     SELECTION_OPACITY, SIDE_GAP, SIDE_WIDTH, STATUS, WORKSPACE, about, backstage, button,
-    dark_menu, dialog, dropdown, field, keys, menu, page, popover, progress, recent, settings, show,
-    slides, status, table, text, toolbar, window, zoom,
+    dark_menu, dialog, dropdown, field, keys, menu, page, popover, progress, recent, settings,
+    show, slides, status, table, text, toolbar, window, zoom,
 };
 use viewer_md::viewer_md;
 
@@ -722,6 +722,7 @@ fn the_size_tokens_are_viewer_mds() {
                 format!("둥근 모서리 {}", dropdown::RADIUS),
                 format!("안쪽 여백 {}", number(dropdown::PADDING)),
                 format!("아이콘 {}", IconSize::S12.points()),
+                format!("상자 아래 {}", number(dropdown::LIST_GAP)),
             ],
         ),
         (

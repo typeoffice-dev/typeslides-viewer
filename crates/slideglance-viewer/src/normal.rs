@@ -252,6 +252,11 @@ impl Viewer {
             .filter_map(|slot| match *slot {
                 Slot::Command(command, label) | Slot::IconOnly(command, label) => {
                     let spec = command.spec();
+                    // A command this build can never run is not shown at all (the web viewer's
+                    // 「발표자 보기」), rather than dimmed.
+                    if !spec.on_this_platform() {
+                        return None;
+                    }
                     let icon = spec.icon?;
                     let text = l10n.text(label.unwrap_or(spec.label));
                     let button = ToolbarCommand::new(icon, text, command)
