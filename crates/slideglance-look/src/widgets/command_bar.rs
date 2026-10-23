@@ -397,16 +397,26 @@ impl<'a, A: Clone> Toolbar<'a, A> {
         let mut find_anchor: Option<Response> = None;
         let mut find_field = None;
         let look = self.look;
+        // 「더 보기」 stands at the right end, first of the right group (mockup 「뷰어 · 좁은 창 ·
+        // 더 보기」), wherever the items it holds stood in the row.
+        let has_menu = plan.shown.contains(&Shown::Menu);
+        let more_name = self.l10n.text(keys::LOOK_TOOLBAR_MORE);
+        let more_button = |ui: &mut Ui| {
+            ui.add(ToolbarButton::icon_only(
+                look,
+                Icon::MoreHorizontal,
+                more_name.clone(),
+            ))
+        };
         for (i, item) in self.items.into_iter().enumerate() {
             let shown = plan.shown[i];
             if Some(i) == right_from {
                 ui.add_space(slack);
+                if has_menu {
+                    more = Some(more_button(ui));
+                }
             }
             if shown == Shown::Menu {
-                if more.is_none() {
-                    let name = self.l10n.text(keys::LOOK_TOOLBAR_MORE);
-                    more = Some(ui.add(ToolbarButton::icon_only(look, Icon::MoreHorizontal, name)));
-                }
                 menu.push(item);
                 continue;
             }
@@ -465,9 +475,15 @@ impl<'a, A: Clone> Toolbar<'a, A> {
                 }
             }
         }
+        if has_menu && more.is_none() {
+            ui.add_space(slack);
+            more = Some(more_button(ui));
+        }
         if let Some(more) = &more {
             let popup = Popup::menu(more).frame(menu_frame(MenuKind::Light));
             popup.show(|ui| {
+                // Rows stand one under the next with no gap, as the mockup's menus draw them.
+                ui.spacing_mut().item_spacing.y = 0.0;
                 for item in menu {
                     match item {
                         ToolbarItem::Button(c) => {
