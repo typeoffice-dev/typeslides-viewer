@@ -13,3 +13,15 @@ viewer-web-fonts-failed-message = 앱 글꼴을 받지 못했습니다. { $reaso
 viewer-web-fonts-failed-title = 글꼴이 없어 프레젠테이션을 그릴 수 없습니다
     .hint = 네트워크를 확인한 뒤 다시 시도합니다.
 viewer-web-retry = 다시 시도
+
+## The page while it loads the viewer, before the viewer runs (index.html; scripts/build-web.sh
+## writes these into the page for every language).
+viewer-web-loading-downloading = 뷰어를 받는 중
+viewer-web-loading-compiling = 뷰어를 준비하는 중
+viewer-web-loading-starting = 뷰어를 시작하는 중
+viewer-web-loading-amount = { $received }/{ $total } MB · { $percent }%
+viewer-web-loading-received = { $received } MB 받음
+viewer-web-loading-bar = 뷰어 받기 진행
+viewer-web-startup-failed-title = 이 브라우저에서 SlideGlance Viewer를 시작하지 못했습니다
+    .hint = iPadOS 16.4 이상의 Safari나 최신 Chrome · Edge · Firefox에서 엽니다.
+viewer-web-startup-failed-reason = 이유

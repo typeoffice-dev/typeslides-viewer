@@ -13,3 +13,15 @@ viewer-web-fonts-failed-message = The app fonts could not be downloaded. { $reas
 viewer-web-fonts-failed-title = The presentation cannot be drawn without fonts
     .hint = Check the network connection and try again.
 viewer-web-retry = Try Again
+
+## The page while it loads the viewer, before the viewer runs (index.html; scripts/build-web.sh
+## writes these into the page for every language).
+viewer-web-loading-downloading = Downloading the viewer
+viewer-web-loading-compiling = Preparing the viewer
+viewer-web-loading-starting = Starting the viewer
+viewer-web-loading-amount = { $received }/{ $total } MB · { $percent }%
+viewer-web-loading-received = { $received } MB downloaded
+viewer-web-loading-bar = Viewer download
+viewer-web-startup-failed-title = This browser could not start SlideGlance Viewer
+    .hint = Open it in Safari on iPadOS 16.4 or later, or in a current Chrome, Edge or Firefox.
+viewer-web-startup-failed-reason = Reason

@@ -4,34 +4,140 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SlideGlance Viewer</title>
 <style>
-  :root { color-scheme: light; }
+  /* viewer.md 「웹」 불러오는 중의 모양: the workspace, the text and the notice progress bar
+     (「치수」 창 · 진행 막대), light and, where the browser asks for it, dark. */
+  :root {
+    color-scheme: light dark;
+    --page: #f5f5f5; --ink: #242424; --ink-2: #5c5c5c; --track: #dedede; --fill: #5c5c5c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --page: #1f1f1f; --ink: #f0f0f0; --ink-2: #b3b3b3; --track: #3d3d3d; --fill: #b3b3b3; }
+  }
   html, body { height: 100%; }
-  body { margin: 0; overflow: hidden; background: #f3f3f3; }
+  body { margin: 0; overflow: hidden; background: var(--page); color: var(--ink);
+    font-family: -apple-system, "Segoe UI", system-ui, sans-serif; }
+  #loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 12px; background: var(--page); }
+  #loading[hidden] { display: none; }
+  #loading-stage { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.2; }
+  #loading-bar { position: relative; width: 320px; max-width: calc(100vw - 48px); height: 6px;
+    border-radius: 3px; background: var(--track); overflow: hidden; }
+  #loading-bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 3px;
+    background: var(--fill); }
+  #loading-bar.unknown i { width: 30%; animation: loading-sweep 1.4s ease-in-out infinite alternate; }
+  @keyframes loading-sweep { from { left: 0; } to { left: 70%; } }
+  @media (prefers-reduced-motion: reduce) {
+    #loading-bar.unknown i { animation: none; left: 35%; }
+  }
+  #loading-amount { font-size: 14px; line-height: 1.2; color: var(--ink-2); min-height: 1.2em; }
   #startup-failure { box-sizing: border-box; max-width: 640px; margin: 15vh auto 0; padding: 0 24px;
-    font: 15px/1.5 -apple-system, "Segoe UI", system-ui, sans-serif; color: #1f1f1f; }
+    font-size: 15px; line-height: 1.5; }
   #startup-failure h1 { font-size: 20px; font-weight: 600; margin: 0 0 8px; }
-  #startup-failure p { margin: 0 0 8px; color: #5c5c5c; }
-  #startup-failure code { font: 13px/1.5 ui-monospace, Menlo, monospace; color: #1f1f1f; word-break: break-word; }
+  #startup-failure p { margin: 0 0 8px; color: var(--ink-2); }
+  #startup-failure code { font: 13px/1.5 ui-monospace, Menlo, monospace; color: var(--ink); word-break: break-word; }
 </style>
 <body>
-<!-- Shown in place of the viewer when the browser cannot start it, with the reason. The page
-     cannot read the viewer's own text before the module runs, so its two languages live here. -->
+<!-- The text the page shows before the viewer runs: the viewer's own resources for every
+     language, which scripts/build-web.sh writes here (scripts/page-text.py), and the viewer
+     module's size uncompressed. -->
+<script type="application/json" id="page-text">__PAGE_TEXT__</script>
+<!-- While the viewer loads: the stage, a progress bar and how much was downloaded, where the
+     viewer's canvas will be (viewer.md 「웹」 불러오는 중). -->
+<div id="loading" data-module-bytes="__MODULE_BYTES__">
+  <p id="loading-stage" aria-live="polite"></p>
+  <div id="loading-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+  <div id="loading-amount"></div>
+</div>
+<!-- Shown in place of the viewer when the browser cannot start it, with the reason. -->
 <div id="startup-failure" hidden>
-  <h1 data-ko="이 브라우저에서 SlideGlance Viewer를 시작하지 못했습니다"
-      data-en="This browser could not start SlideGlance Viewer"></h1>
-  <p data-ko="iPadOS 16.4 이상의 Safari나 최신 Chrome · Edge · Firefox에서 엽니다."
-     data-en="Open it in Safari on iPadOS 16.4 or later, or in a current Chrome, Edge or Firefox."></p>
-  <p><span data-ko="이유: " data-en="Reason: "></span><code id="startup-reason"></code></p>
+  <h1 data-text="viewer-web-startup-failed-title"></h1>
+  <p data-text="viewer-web-startup-failed-title.hint"></p>
+  <p><span data-text="viewer-web-startup-failed-reason"></span>: <code id="startup-reason"></code></p>
 </div>
 <script>
-  // Shows why the viewer did not start, in Korean when the browser's first language is.
-  function startupFailed(reason) {
-    var korean = /^ko\b/i.test((navigator.languages && navigator.languages[0]) || navigator.language || "");
-    var box = document.getElementById("startup-failure");
-    var texts = box.querySelectorAll("[data-ko]");
-    for (var i = 0; i < texts.length; i++) {
-      texts[i].textContent = texts[i].getAttribute(korean ? "data-ko" : "data-en");
+  // The page's text in the browser's language: for each of `navigator.languages` in turn, the
+  // tag and then its shorter forms (`ko-KR`, `ko`), the first the page has text for; else the
+  // viewer's fallback language.
+  var page = (function () {
+    try {
+      return JSON.parse(document.getElementById("page-text").textContent);
+    } catch (e) {
+      return { fallback: "", languages: [], text: {} };
     }
+  })();
+  var language = (function () {
+    var wanted = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || ""];
+    for (var i = 0; i < wanted.length; i++) {
+      var tag = String(wanted[i]).toLowerCase();
+      while (tag) {
+        for (var j = 0; j < page.languages.length; j++) {
+          if (page.languages[j].toLowerCase() === tag) return page.languages[j];
+        }
+        tag = tag.indexOf("-") < 0 ? "" : tag.slice(0, tag.lastIndexOf("-"));
+      }
+    }
+    return page.fallback;
+  })();
+  if (language) document.documentElement.lang = language;
+
+  // The text of `key` with its `{name}` placeables filled from `values`.
+  function text(key, values) {
+    var own = page.text[language] || {};
+    var pattern = own[key] != null ? own[key] : (page.text[page.fallback] || {})[key];
+    if (pattern == null) return "";
+    return pattern.replace(/\{([a-z][a-z0-9_-]*)\}/g, function (all, name) {
+      return values && name in values ? values[name] : all;
+    });
+  }
+
+  var tenth = new Intl.NumberFormat(language || undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  var whole = new Intl.NumberFormat(language || undefined, { maximumFractionDigits: 0 });
+  var megabytes = function (bytes) { return tenth.format(bytes / 1e6); };
+
+  // The loading display: its stage (`downloading`, `compiling`, `starting`) and how many of the
+  // module's bytes arrived, of `total` when it is known.
+  var loading = {
+    box: document.getElementById("loading"),
+    bar: document.getElementById("loading-bar"),
+    stage: function (stage) {
+      document.getElementById("loading-stage").textContent = text("viewer-web-loading-" + stage);
+      if (stage !== "downloading") this.received(this.total || this.got || 0, this.total || this.got || 0);
+    },
+    received: function (got, total) {
+      this.got = got;
+      this.total = total;
+      var amount = document.getElementById("loading-amount");
+      if (total) {
+        var percent = Math.min(100, Math.floor((got / total) * 100));
+        this.bar.classList.remove("unknown");
+        this.bar.firstElementChild.style.width = percent + "%";
+        this.bar.setAttribute("aria-valuenow", String(percent));
+        this.bar.removeAttribute("aria-valuetext");
+        amount.textContent = text("viewer-web-loading-amount", {
+          received: megabytes(got), total: megabytes(total), percent: whole.format(percent)
+        });
+      } else {
+        this.bar.classList.add("unknown");
+        this.bar.removeAttribute("aria-valuenow");
+        amount.textContent = text("viewer-web-loading-received", { received: megabytes(got) });
+        this.bar.setAttribute("aria-valuetext", amount.textContent);
+      }
+    },
+    hide: function () { this.box.hidden = true; }
+  };
+  loading.bar.setAttribute("aria-label", text("viewer-web-loading-bar"));
+  var declared = Number(loading.box.getAttribute("data-module-bytes"));
+  loading.moduleBytes = declared > 0 ? declared : 0;
+
+  // What the viewer calls when it has drawn its first frame.
+  function startupDone() { loading.hide(); }
+
+  // Shows why the viewer did not start, in place of the loading display.
+  function startupFailed(reason) {
+    loading.hide();
+    var box = document.getElementById("startup-failure");
+    var texts = box.querySelectorAll("[data-text]");
+    for (var i = 0; i < texts.length; i++) texts[i].textContent = text(texts[i].getAttribute("data-text"));
     document.getElementById("startup-reason").textContent = String(reason);
     var canvases = document.getElementsByTagName("canvas");
     for (var j = 0; j < canvases.length; j++) canvases[j].style.display = "none";
@@ -44,9 +150,47 @@
 <!-- The page wasm-bindgen's web target writes beside this file (scripts/build-web.sh): the module
      draws its own canvas into the body. The app font set is served under fonts/. -->
 <script type="module">
+  // The module's bytes are counted as they arrive and handed on as they come, so the browser
+  // compiles while it downloads. The total is the response's length when it carries the bytes
+  // as they are, and otherwise (compressed on the way) the module's size the build wrote, so
+  // the bar divides the bytes it counts by their own total.
+  async function counted(response) {
+    const encoded = response.headers.get("content-encoding");
+    const length = Number(response.headers.get("content-length"));
+    const total = !encoded && length > 0 ? length : loading.moduleBytes;
+    let got = 0;
+    loading.received(0, total);
+    const counting = new TransformStream({
+      transform(chunk, controller) {
+        got += chunk.byteLength;
+        loading.received(got, total);
+        controller.enqueue(chunk);
+      },
+      flush() {
+        loading.stage("compiling");
+      },
+    });
+    return new Response(response.body.pipeThrough(counting), {
+      status: response.status,
+      statusText: response.statusText,
+      headers: { "content-type": response.headers.get("content-type") || "" },
+    });
+  }
+
   try {
-    const page = await import("./slideglance-viewer-web.js");
-    await page.default();
+    loading.stage("downloading");
+    const viewer = await import("./slideglance-viewer-web.js");
+    const url = new URL("./slideglance-viewer-web_bg.wasm", import.meta.url);
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`${url.pathname}: ${response.status} ${response.statusText}`);
+    const body = await counted(response);
+    // A module served as another type cannot be compiled while it downloads: it is read whole
+    // and compiled after.
+    const streams = typeof WebAssembly.instantiateStreaming === "function"
+      && body.headers.get("content-type").split(";")[0].trim() === "application/wasm";
+    const module_or_path = streams ? body : await body.arrayBuffer();
+    await viewer.default({ module_or_path });
+    loading.stage("starting");
   } catch (e) {
     console.error(e);
     startupFailed(e && e.message ? `${e.name}: ${e.message}` : e);

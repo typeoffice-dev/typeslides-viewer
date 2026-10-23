@@ -12,7 +12,10 @@
 # 2. wasm-bindgen's web output, without the name and producers sections;
 # 3. wasm-opt -Oz over the module (binaryen 133), with the module's target features;
 # 4. the page: index.html and env.js, the generated script's `env` import rewritten to the
-#    relative "./env.js" so the page needs no import map;
+#    relative "./env.js" so the page needs no import map; into index.html go the text it shows
+#    before the viewer runs (scripts/page-text.py: the viewer's `viewer-web-loading-*` and
+#    `viewer-web-startup-*` resources in every language) and the module's size, which its
+#    loading bar divides the downloaded bytes by when they come compressed;
 # 5. `<module>.br` and `<module>.gz` beside the module, which scripts/serve-web.py hands to a
 #    browser that accepts them;
 # 6. `fonts/`: a link to the font folder when one is named (the app font set, which
@@ -70,7 +73,19 @@ script="$out/$name.js"
 grep -q 'from "env"' "$script" || { echo "build-web: $script imports no \"env\"" >&2; exit 1; }
 sed -e 's|from "env"|from "./env.js"|' "$script" > "$script.page"
 mv -- "$script.page" "$script"
-cp -- "$root/apps/web/index.html" "$root/apps/web/env.js" "$out/"
+cp -- "$root/apps/web/env.js" "$out/"
+text="$(python3 -I "$root/scripts/page-text.py" "$root/crates/slideglance-viewer/strings" \
+  "$root/crates/slideglance-l10n/src/lib.rs" viewer-web-loading- viewer-web-startup-)"
+PAGE_TEXT="$text" MODULE_BYTES="$(size "$module")" python3 -I -c '
+import os, sys
+page = open(sys.argv[1], encoding="utf-8").read()
+for name, value in (("__PAGE_TEXT__", os.environ["PAGE_TEXT"].replace("</", "<\\/")),
+                    ("__MODULE_BYTES__", os.environ["MODULE_BYTES"])):
+    if page.count(name) != 1:
+        sys.exit(f"build-web: index.html holds {page.count(name)} {name}, not one")
+    page = page.replace(name, value)
+open(sys.argv[2], "w", encoding="utf-8").write(page)
+' "$root/apps/web/index.html" "$out/index.html"
 
 rm -f -- "$module.br" "$module.gz"
 if [ "$optimise" = 1 ]; then
