@@ -10,6 +10,7 @@ import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { readPng } from "../lib/png.mjs";
 import { DECK_NAME } from "../desktop/helpers.mjs";
+import { loadingProblems } from "./loading.mjs";
 import { VIEWPORT, WebPage, usingPage } from "./page.mjs";
 
 const TEXT_REASON =
@@ -107,6 +108,15 @@ function rowOffset(web, desktop, scale) {
 
 export function webScenarios() {
   return [
+    {
+      id: "web/loading",
+      async run(ctx) {
+        // The page before the viewer's first frame: the module sent slowly, as it is, compressed
+        // and compressed with no size known; light and dark (loading.mjs).
+        const problems = await loadingProblems({ browser: ctx.browser, dist: ctx.dist, fonts: ctx.fonts });
+        if (problems.length) throw new Error(problems.join(" | "));
+      },
+    },
     {
       id: "web/fonts-arrive",
       async run(ctx) {
