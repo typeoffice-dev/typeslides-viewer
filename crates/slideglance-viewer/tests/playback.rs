@@ -28,7 +28,7 @@ use slideglance_render::{RenderOptions, render_slide};
 use slideglance_session::{DRAIN_INTERVAL, Session};
 use slideglance_viewer::settings::Motion;
 use slideglance_viewer::{READ_LIMITS, View, Viewer};
-use support::motion::{ADVANCE_MS, FADE_MS, MotionDeck, STEP_1_MS, STEP_2_MS, STEPS};
+use support::motion::{ADVANCE_MS, FADE_MS, MANY, MotionDeck, STEP_1_MS, STEP_2_MS, STEPS};
 use support::{KITTEST_MARGIN, common, framed, scratch};
 
 /// A viewer over the motion deck `deck`, read from the folder it was written to.
@@ -332,6 +332,42 @@ fn an_animation_is_drawn_by_its_state_and_a_step_rasterises_only_the_shape_it_mo
         frame_at(&ctx, &mut v, ms, Vec::new());
     }
     assert_eq!(v.canvas().played().work().layers, settled.layers);
+}
+
+#[test]
+fn a_step_rasterises_as_much_after_many_steps_as_after_the_first() {
+    let ctx = Context::default();
+    let deck = MotionDeck {
+        many: true,
+        ..MotionDeck::default()
+    };
+    let mut v = viewer(&deck, "play-many");
+    let mut ms = onto_steps(&ctx, &mut v);
+    // Each click fades in one more shape over half a second; the shapes faded in before rest.
+    let mut per_step = Vec::new();
+    for _ in 0..MANY {
+        let before = v.canvas().played().work();
+        ms += 10;
+        frame_at(&ctx, &mut v, ms, key(Key::Space));
+        for _ in 0..8 {
+            ms += 100;
+            frame_at(&ctx, &mut v, ms, Vec::new());
+        }
+        let after = v.canvas().played().work();
+        per_step.push((after.layers - before.layers, after.items - before.items));
+    }
+    assert_eq!(
+        step(&v).map(|(s, k, _)| (s, k)),
+        Some((1, MANY)),
+        "every shape faded in"
+    );
+    for (k, (layers, items)) in per_step.iter().enumerate() {
+        assert!(
+            *layers <= 3 && *items <= 3,
+            "step {k} rasterises its own shape and what it settles on, not the shapes before: \
+             {per_step:?}"
+        );
+    }
 }
 
 #[test]

@@ -42,8 +42,11 @@ use crate::drawn::{CanvasError, DrawnSlide};
 /// The most places the cache draws played slides in at once.
 pub const PLAYED_SLOTS: usize = 2;
 
-/// The most layers one place is drawn in.
-pub const MAX_LAYERS: usize = 16;
+/// The most layers one place is drawn in: enough that every element a slide's effects target
+/// keeps a layer of its own after it settles, so a step rasterises what it moves and never the
+/// elements earlier steps left at rest. A layer holds only the pixels it covers, and
+/// [`PLAYED_BUDGET`] bounds their bytes.
+pub const MAX_LAYERS: usize = 256;
 
 /// The most bytes of pixels the layers of every place hold: about two slides at 3840 by 2160
 /// pixels.
