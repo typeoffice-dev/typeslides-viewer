@@ -23,7 +23,6 @@ import {
   menuOpen,
   OPEN_BUTTON,
   RENDER_ARGS,
-  serve,
   SETTLED,
 } from "./page.mjs";
 
@@ -65,7 +64,8 @@ async function launch() {
   );
   live = { browser, profile };
   const portFile = join(profile, "DevToolsActivePort");
-  for (let i = 0; i < 200; i++) {
+  // A loaded machine can take a while to start Chrome: up to a minute.
+  for (let i = 0; i < 1200; i++) {
     try {
       const [port, path] = readFileSync(portFile, "utf8").split("\n");
       return { browser, profile, url: `ws://127.0.0.1:${port}${path}` };
