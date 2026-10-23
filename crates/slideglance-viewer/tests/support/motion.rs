@@ -38,6 +38,9 @@ pub struct MotionDeck {
     /// Whether slide 2 is [`MANY`] shapes faded in one a click, more than the played cache
     /// keeps layers for apart (`MAX_LAYERS`) unless it keeps the settled ones.
     pub many: bool,
+    /// Whether slide 1 enters by a fade ([`FADE_MS`]), which the show plays from black at its
+    /// start.
+    pub opening: bool,
 }
 
 impl MotionDeck {
@@ -50,7 +53,14 @@ impl MotionDeck {
             std::fs::remove_file(root.join(format!("slides/{old}.tsx"))).unwrap();
         }
         std::fs::write(root.join("deck.tsx"), self.deck()).unwrap();
-        std::fs::write(root.join("slides/still.tsx"), STILL).unwrap();
+        let still = match self.opening {
+            true => STILL.replace(
+                r#"key="still">"#,
+                r#"key="still" transition={{ fade: true, spd: "fast" }}>"#,
+            ),
+            false => STILL.to_owned(),
+        };
+        std::fs::write(root.join("slides/still.tsx"), still).unwrap();
         let steps = if self.many { many() } else { STEPS.to_owned() };
         std::fs::write(root.join("slides/steps.tsx"), steps).unwrap();
         std::fs::write(root.join("slides/timed.tsx"), TIMED).unwrap();

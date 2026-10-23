@@ -240,6 +240,37 @@ fn onto_steps(ctx: &Context, v: &mut Viewer) -> u32 {
 }
 
 #[test]
+fn the_show_starts_with_the_first_slides_transition_from_black() {
+    let ctx = Context::default();
+    let deck = MotionDeck {
+        opening: true,
+        ..MotionDeck::default()
+    };
+    let mut v = viewer(&deck, "play-opening");
+    v.set_view(View::Show);
+    let out = frame_at(&ctx, &mut v, 0, Vec::new());
+    assert_eq!(
+        in_transition(&v),
+        Some((0, 0)),
+        "the show opens with slide 1's fade"
+    );
+    assert_eq!(asked(&out), Some(Duration::ZERO), "the fade moves");
+    frame_at(&ctx, &mut v, FADE_MS / 2, Vec::new());
+    assert_eq!(in_transition(&v), Some((0, FADE_MS / 2)));
+    assert_eq!(
+        v.canvas().played().work().played,
+        2,
+        "each frame of the fade drawn through the playback, from black"
+    );
+    frame_at(&ctx, &mut v, FADE_MS + 20, Vec::new());
+    assert_eq!(
+        step(&v).map(|(s, k, _)| (s, k)),
+        Some((0, 0)),
+        "the fade ends on the slide's first step"
+    );
+}
+
+#[test]
 fn a_transition_is_drawn_through_the_playback_between_the_two_slides() {
     let ctx = Context::default();
     let mut v = viewer(&MotionDeck::default(), "play-transition");
@@ -519,9 +550,10 @@ fn a_looping_show_goes_from_its_last_slide_to_its_first_and_a_kiosk_restarts_alo
     frame_at(&ctx, &mut v, 0, Vec::new());
     frame_at(&ctx, &mut v, 10, key(Key::Space));
     assert_eq!(v.showing(), Some(2), "a kiosk show takes no click");
-    frame_at(&ctx, &mut v, ADVANCE_MS + 50, Vec::new());
+    // The show starts with slide 3's push, then its time runs.
+    frame_at(&ctx, &mut v, FADE_MS + ADVANCE_MS + 50, Vec::new());
     assert_eq!(v.showing(), Some(3), "it moves on by its timings");
-    let out = frame_at(&ctx, &mut v, ADVANCE_MS + 100, Vec::new());
+    let out = frame_at(&ctx, &mut v, FADE_MS + ADVANCE_MS + 100, Vec::new());
     let due = asked(&out).expect("the restart is due");
     assert!(due <= Duration::from_millis(2000 - 1000), "{due:?}");
     frame_at(&ctx, &mut v, 2010, Vec::new());
@@ -582,7 +614,10 @@ fn the_presenter_previews_the_next_step_at_its_end_then_the_next_slide_at_its_st
     v.set_view(View::Normal);
     v.go_to(1);
     v.set_view(View::Presenter);
+    // The show starts with slide 2's fade.
     ms += 10;
+    frame_at(&ctx, &mut v, ms, Vec::new());
+    ms += FADE_MS + 20;
     frame_at(&ctx, &mut v, ms, Vec::new());
     assert_eq!(step(&v).map(|(s, k, _)| (s, k)), Some((1, 0)));
     assert_eq!(
