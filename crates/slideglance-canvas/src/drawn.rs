@@ -43,8 +43,10 @@ use slideglance_text::editing::Placed;
 use crate::ahead::DRAWERS;
 use crate::ahead::{DrawSource, Drawers, Landed, Need, Request, draw_job};
 
-/// The most slides whose drawing the canvas keeps.
-pub const DRAWN_LIMIT: usize = 4;
+/// The most slides whose drawing the canvas keeps: the slide a show shows, the ones a press on
+/// and a press back move to, which it draws ahead, and the presenter view's next, with room for
+/// one drawn again with its paragraphs apart.
+pub const DRAWN_LIMIT: usize = 6;
 
 /// The most bytes of pixels the canvas keeps uploaded to the screen: about four slides at
 /// 3840 by 2160 pixels and a slide list of small pictures.

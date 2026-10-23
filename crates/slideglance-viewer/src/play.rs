@@ -373,7 +373,8 @@ impl Playback {
 
     /// What the next press shows first when it moves to another slide, to be drawn ahead
     /// while the show stands on its last step: the change into that slide at its start and the
-    /// slide at its first step's start. Nothing while a transition plays, before a step of the
+    /// slide at its first step's start; then, on a slide's first step, the slide a press back
+    /// moves to at the step it ended on. Nothing while a transition plays, before a step of the
     /// same slide, or past the end.
     pub(crate) fn ahead(&mut self, deck: &Deck) -> Vec<Drawn> {
         let Position::Step { slide: shown, .. } = self.position else {
@@ -385,7 +386,7 @@ impl Playback {
             &mut self.route.clone(),
             Input::Click,
         );
-        match next {
+        let mut ahead = match next {
             Position::Transition { slide, from, .. } => self
                 .change(deck, slide, from, 0)
                 .into_iter()
@@ -395,7 +396,22 @@ impl Playback {
                 vec![self.step_start(deck, slide)]
             }
             _ => Vec::new(),
+        };
+        // Then what a press back to another slide shows: that slide at the step it ended on.
+        let back =
+            self.plan
+                .next_routed(&self.position.clone(), &mut self.route.clone(), Input::Back);
+        if let Position::Step { slide, step, t, .. } = back
+            && slide != shown
+            && let Ok(timeline) = self.timelines.get(deck, slide)
+        {
+            ahead.push(Drawn::Step {
+                index: slide,
+                timeline,
+                at: At::step(step, t),
+            });
         }
+        ahead
     }
 
     /// A press on the element `key` of the slide shown: when it starts one of the slide's
