@@ -102,6 +102,19 @@ fn settled(ctx: &Context, v: &mut Viewer, ms: u32) -> Option<Duration> {
 }
 
 /// When the frame asked for the next one: `None` for no frame at all.
+/// The frame `v` asks for once it has drawn ahead what the next press shows, a frame each
+/// 16 ms from `ms` while it asks for one to draw ahead in; the time it ends at is in `ms`.
+fn still(ctx: &Context, v: &mut Viewer, ms: &mut u32) -> Option<Duration> {
+    let start = *ms;
+    loop {
+        let out = frame_at(ctx, v, *ms, Vec::new());
+        match asked(&out) {
+            Some(d) if d <= Duration::from_millis(200) && *ms < start + 2000 => *ms += 16,
+            other => return other,
+        }
+    }
+}
+
 fn asked(out: &FullOutput) -> Option<Duration> {
     let delay = out.viewport_output.get(&ViewportId::ROOT)?.repaint_delay;
     (delay != Duration::MAX).then_some(delay)
@@ -276,6 +289,31 @@ fn a_transition_is_drawn_through_the_playback_between_the_two_slides() {
 }
 
 #[test]
+fn a_still_show_draws_the_next_slide_ahead_and_its_change_rasterises_nothing_new() {
+    let ctx = Context::default();
+    let mut v = viewer(&MotionDeck::default(), "play-ahead");
+    v.set_view(View::Show);
+    // Slide 1 stands still: its frames draw the fade into slide 2 ahead, a few layers each,
+    // asking for the next frame while some are left.
+    let mut ms = 0;
+    for _ in 0..20 {
+        frame_at(&ctx, &mut v, ms, Vec::new());
+        ms += 16;
+    }
+    let ahead = v.canvas().played().work();
+    assert!(ahead.prepared > 0, "the change drawn ahead: {ahead:?}");
+    assert_eq!(ahead.played, 0, "nothing played on the screen yet");
+    let out = frame_at(&ctx, &mut v, ms, key(Key::Space));
+    assert!(in_transition(&v).is_some(), "the fade starts at the press");
+    assert_eq!(asked(&out), Some(Duration::ZERO), "the fade moves");
+    let pressed = v.canvas().played().work();
+    assert_eq!(
+        pressed.layers, ahead.layers,
+        "the press's frame composes what was drawn ahead: {ahead:?} {pressed:?}"
+    );
+}
+
+#[test]
 fn an_animation_is_drawn_by_its_state_and_a_step_rasterises_only_the_shape_it_moves() {
     let ctx = Context::default();
     let mut v = viewer(&MotionDeck::default(), "play-animation");
@@ -375,11 +413,17 @@ fn an_idle_show_asks_for_no_frame_and_a_moving_one_for_every_frame() {
     let ctx = Context::default();
     let mut v = viewer(&MotionDeck::default(), "play-pacing");
     v.set_view(View::Show);
-    // The first frames take the whole screen, which asks for the frame after.
+    // The first frames take the whole screen, which asks for the frame after; then frames are
+    // asked for while the change into slide 2 is drawn ahead, a few layers each, and no more.
     frame_at(&ctx, &mut v, 0, Vec::new());
-    frame_at(&ctx, &mut v, 50, Vec::new());
+    let mut ms = 50;
+    assert_eq!(
+        still(&ctx, &mut v, &mut ms),
+        None,
+        "drawn ahead, then no frame"
+    );
     let asked_before = v.show_frames_asked().unwrap();
-    for ms in [100, 200, 5000] {
+    for ms in [ms + 50, ms + 150, ms + 5000] {
         let out = frame_at(&ctx, &mut v, ms, Vec::new());
         assert_eq!(
             asked(&out),
@@ -404,8 +448,8 @@ fn an_idle_show_asks_for_no_frame_and_a_moving_one_for_every_frame() {
     );
     ms += STEP_1_MS;
     frame_at(&ctx, &mut v, ms, Vec::new());
-    let out = frame_at(&ctx, &mut v, ms + 100, Vec::new());
-    assert_eq!(asked(&out), None, "settled: no frame");
+    ms += 100;
+    assert_eq!(still(&ctx, &mut v, &mut ms), None, "settled: no frame");
 }
 
 #[test]
@@ -755,7 +799,9 @@ fn a_followed_deck_nobody_changes_asks_for_no_frame_until_its_writer_changes_it(
         std::thread::sleep(Duration::from_millis(25));
         frame_at(&ctx, &mut v, ms, Vec::new());
     }
-    for ms in [100, 200, 300, 400] {
+    let mut ms = 100;
+    assert_eq!(still(&ctx, &mut v, &mut ms), None, "drawn ahead");
+    for ms in [ms + 100, ms + 200, ms + 300, ms + 400] {
         let out = frame_at(&ctx, &mut v, ms, Vec::new());
         assert_eq!(
             asked(&out),

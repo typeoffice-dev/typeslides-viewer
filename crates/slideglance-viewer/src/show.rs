@@ -58,6 +58,42 @@ pub(crate) struct Show {
     tools_until: Option<f64>,
     /// The finger a swipe is read from.
     swipes: SwipeReader,
+    /// egui's input time since which nothing has moved or been due, in seconds; `None` while
+    /// something moves or is due.
+    still_since: Option<f64>,
+}
+
+/// How many layers of a played slide a still frame of the show draws ahead.
+const AHEAD_LAYERS: usize = 1;
+
+/// How long the show stands still before it draws ahead, in ms.
+const AHEAD_AFTER_MS: u32 = 150;
+
+/// The slide `drawn` shows and how the canvas plays it; `None` for the end screen.
+fn playing_of(drawn: &Drawn) -> Option<(usize, Playing<'_>)> {
+    match drawn {
+        Drawn::Step {
+            index,
+            timeline,
+            at,
+        } => Some((*index, Playing::Step { timeline, at })),
+        Drawn::Transition {
+            index,
+            timeline,
+            from,
+            from_timeline,
+            t,
+        } => Some((
+            *index,
+            Playing::Transition {
+                from: *from,
+                from_timeline,
+                timeline,
+                t: *t,
+            },
+        )),
+        Drawn::End => None,
+    }
 }
 
 /// `seconds` as minutes and seconds, `mm:ss`, or `h:mm:ss` from an hour on.
@@ -96,6 +132,7 @@ impl Viewer {
                     elapsed: 0.0,
                     tools_until: None,
                     swipes: SwipeReader::default(),
+                    still_since: None,
                 });
             }
         }
@@ -505,7 +542,69 @@ impl Viewer {
     /// the press.
     fn play_slide(&mut self, ui: &mut Ui) -> Option<Option<NodeKey>> {
         let drawn = self.drawn_now(false)?;
-        self.draw_played(ui, drawn, true)
+        // The canvas takes the whole space left, which the slide drawn ahead is fitted to.
+        let rect = Rect::from_min_size(ui.cursor().min, ui.available_size());
+        let pressed = self.draw_played(ui, drawn, true);
+        self.prepare_ahead(ui.ctx(), rect);
+        pressed
+    }
+
+    /// While the show stands still, draws ahead what the next press shows first when it moves
+    /// to another slide ([`Playback::ahead`]), [`AHEAD_LAYERS`] layers a frame, and asks for
+    /// another frame while some are left; the press then draws only what changed since.
+    fn prepare_ahead(&mut self, ctx: &Context, rect: Rect) {
+        let (Some(session), Some(show), Some(Ok(fonts))) =
+            (&self.session, &mut self.show, &self.fonts)
+        else {
+            return;
+        };
+        let Some(built) = session.built() else {
+            return;
+        };
+        let deck = Arc::clone(&built.deck);
+        // Only a show that stands still with nothing due draws ahead, and only after it has
+        // stood still a moment: a move that just ended is not slowed.
+        let now = ctx.input(|i| i.time);
+        if show.playback.wait(&deck).is_some() {
+            show.still_since = None;
+            return;
+        }
+        let ahead = show.playback.ahead(&deck);
+        if ahead.is_empty() {
+            return;
+        }
+        let since = *show.still_since.get_or_insert(now);
+        let quiet = f64::from(AHEAD_AFTER_MS) / 1000.0;
+        if now - since < quiet {
+            ctx.request_repaint_after(Duration::from_secs_f64(quiet - (now - since)));
+            return;
+        }
+        let options = fonts.options();
+        let mut failed = None;
+        for drawn in ahead {
+            let Some((index, playing)) = playing_of(&drawn) else {
+                continue;
+            };
+            let prepared = Canvas::new(&deck, index, &options)
+                .zoom(Zoom::Fit)
+                .playing(playing)
+                .prepare(ctx, rect, &mut self.canvas, AHEAD_LAYERS);
+            match prepared {
+                Ok(true) => {}
+                Ok(false) => {
+                    ctx.request_repaint();
+                    break;
+                }
+                Err(e) => {
+                    failed = Some((index, e));
+                    break;
+                }
+            }
+        }
+        // A slide that cannot be drawn ahead is reported as its drawing failing.
+        if let Some((index, e)) = failed {
+            self.drew(index, Some(&e));
+        }
     }
 
     /// What the presenter view shows as coming next, fitted to the space `ui` has.
@@ -545,22 +644,7 @@ impl Viewer {
         let deck = Arc::clone(&session.built()?.deck);
         let fonts = fonts.clone();
         let options = fonts.options();
-        let playing = match &drawn {
-            Drawn::Step { timeline, at, .. } => Playing::Step { timeline, at },
-            Drawn::Transition {
-                timeline,
-                from,
-                from_timeline,
-                t,
-                ..
-            } => Playing::Transition {
-                from: *from,
-                from_timeline,
-                timeline,
-                t: *t,
-            },
-            Drawn::End => return None,
-        };
+        let (_, playing) = playing_of(&drawn)?;
         let out = Canvas::new(&deck, index, &options)
             .zoom(Zoom::Fit)
             .playing(playing)
