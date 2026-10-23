@@ -361,9 +361,10 @@ fn the_presenter_view_shows_the_next_slide_the_notes_and_the_time() {
     assert_eq!(v.elapsed(), Some(65.5));
     assert_eq!(clock(65.5), "01:05");
     assert_eq!(v.notes().as_deref(), Some("Open with the regions."));
-    // The slide shown and the next one, each drawn once at its own size.
+    // The slide shown and the next one, each drawn once at its own size, and the next one
+    // drawn ahead at the size the show will give it.
     let w = work(&v);
-    assert_eq!((w.drawn, w.rastered), (2, 2), "{w:?}");
+    assert_eq!((w.drawn, w.rastered), (2, 3), "{w:?}");
     for t in 0..10 {
         frame_with(&ctx, &mut v, start, 76.0 + f64::from(t), Vec::new());
     }
@@ -374,8 +375,8 @@ fn the_presenter_view_shows_the_next_slide_the_notes_and_the_time() {
     let after = work(&v);
     assert_eq!(
         (after.drawn - w.drawn, after.rastered - w.rastered),
-        (0, 1),
-        "the second slide, kept, is drawn larger; the end screen draws nothing"
+        (0, 0),
+        "the second slide was drawn ahead at the size it shows at; the end screen draws nothing"
     );
 }
 

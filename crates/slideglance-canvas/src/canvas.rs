@@ -11,9 +11,9 @@ use std::sync::Arc;
 use egui::epaint::Vertex;
 use egui::output::IMEOutput;
 use egui::{
-    Color32, Event, EventFilter, IMEPurpose, Id, Key, KeyboardShortcut, Mesh, Modifiers, Painter,
-    PointerButton, Pos2, Rect, Response, Sense, Shape, Stroke, StrokeKind, TextureId, Ui, Vec2,
-    pos2,
+    Color32, Context, Event, EventFilter, IMEPurpose, Id, Key, KeyboardShortcut, Mesh, Modifiers,
+    Painter, PointerButton, Pos2, Rect, Response, Sense, Shape, Stroke, StrokeKind, TextureId, Ui,
+    Vec2, pos2,
 };
 use slideglance_draw::{Affine, NodeKey, Point, Rect as SlideRect};
 use slideglance_model::deck::Deck;
@@ -757,6 +757,70 @@ impl<'a, 'o> Canvas<'a, 'o> {
             });
         }
         out
+    }
+
+    /// Draws ahead, for a canvas of `rect` that will show it, what this canvas would show:
+    /// for a played position the layers of its scene, at most `budget` of them in this call,
+    /// and for a slide at rest its picture. Answers whether all of it is drawn. A frame that
+    /// then shows it draws only what changed since.
+    ///
+    /// # Errors
+    ///
+    /// The slide's drawing, its playback or the backend failing.
+    pub fn prepare(
+        &self,
+        ctx: &Context,
+        rect: Rect,
+        state: &mut CanvasState,
+        budget: usize,
+    ) -> Result<bool, CanvasError> {
+        let options = RenderOptions {
+            edit_geometry: self.mode == Mode::Edit,
+            text_ranges: self.playing.is_some_and(|p| p.text_ranges()),
+            ..*self.options
+        };
+        let drawn = state.cache.drawn(self.deck, self.index, &options)?;
+        let size = drawn.size();
+        let zoom = self.zoom.unwrap_or(state.zoom);
+        let pan = match self.zoom {
+            Some(_) => Vec2::ZERO,
+            None => state.pan,
+        };
+        let space = SlideTransform::space(rect, zoom, self.fit_margin);
+        let t = SlideTransform::place(size, space, zoom, pan);
+        let scale = f64::from(t.scale * ctx.pixels_per_point());
+        let Some(playing) = &self.playing else {
+            state
+                .cache
+                .picture(ctx, self.deck, self.index, &options, scale)?;
+            return Ok(true);
+        };
+        let (w, h) = size;
+        let side = ctx.input(|i| i.max_texture_side) as f64;
+        let played_scale = scale.min(side / w.max(h).max(1.0));
+        let from = match playing {
+            Playing::Transition { from, .. } => {
+                Some(state.cache.drawn(self.deck, *from, &options)?)
+            }
+            Playing::Step { .. } => None,
+        };
+        let Some(played) =
+            state
+                .played
+                .played(self.deck, self.index, &drawn, from.as_ref(), playing)?
+        else {
+            state
+                .cache
+                .picture(ctx, self.deck, self.index, &options, scale)?;
+            return Ok(true);
+        };
+        let moving = match playing {
+            Playing::Step { timeline, .. } => moving_keys(timeline),
+            Playing::Transition { .. } => BTreeSet::new(),
+        };
+        state
+            .played
+            .prepare(ctx, played, &moving, played_scale, budget)
     }
 
     /// View mode drawn ahead: the slide placed by the size kept or the deck's, its picture

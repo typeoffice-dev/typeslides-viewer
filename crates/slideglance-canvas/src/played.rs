@@ -43,15 +43,18 @@ use crate::drawn::{CanvasError, DrawnSlide};
 /// The most places the cache draws played slides in at once.
 pub const PLAYED_SLOTS: usize = 2;
 
+/// The most scenes drawn ahead at once: the change into the next slide and its first step.
+pub const PREPARED: usize = 2;
+
 /// The most layers one place is drawn in: enough that every element a slide's effects target
 /// keeps a layer of its own after it settles, so a step rasterises what it moves and never the
 /// elements earlier steps left at rest. A layer holds only the pixels it covers, and
 /// [`PLAYED_BUDGET`] bounds their bytes.
 pub const MAX_LAYERS: usize = 256;
 
-/// The most bytes of pixels the layers of every place hold: about two slides at 3840 by 2160
-/// pixels.
-pub const PLAYED_BUDGET: usize = 64 << 20;
+/// The most bytes of pixels the layers of every place hold: about four slides at 3840 by 2160
+/// pixels, the slide shown, the presenter's preview and the change and the slide drawn ahead.
+pub const PLAYED_BUDGET: usize = 128 << 20;
 
 /// What a show asks the canvas to draw instead of the slide at rest.
 #[derive(Clone, Copy, Debug)]
@@ -97,6 +100,8 @@ pub struct PlayWork {
     pub items: u64,
     /// Layers drawn from a picture drawn before, moved, faded or cut by the screen.
     pub composed: u64,
+    /// Of the layers rasterised, the ones drawn ahead of the scene they show.
+    pub prepared: u64,
 }
 
 /// A position the playback answered: the scene it belongs to, its picture, and for a step the
@@ -200,6 +205,9 @@ struct Slot {
     id: Id,
     scene: Scene,
     size: [u32; 2],
+    /// Whether the place is drawn ahead of the scene it shows ([`PlayedCache::prepare`]),
+    /// for no place on the screen yet.
+    prepared: bool,
     /// The items drawn as layers of their own.
     split: BTreeSet<Ident>,
     /// Of every other item of the slide at rest, how many items drawn alone stand before it
@@ -215,6 +223,21 @@ struct Slot {
 }
 
 impl Slot {
+    fn new(id: Id, scene: Scene, size: [u32; 2], prepared: bool) -> Self {
+        Slot {
+            id,
+            scene,
+            size,
+            prepared,
+            split: BTreeSet::new(),
+            segments: BTreeMap::new(),
+            last: BTreeMap::new(),
+            layers: Vec::new(),
+            rastered: BTreeMap::new(),
+            used: 0,
+        }
+    }
+
     fn bytes(&self) -> usize {
         self.layers.iter().map(|l| l.bytes).sum()
     }
@@ -365,7 +388,6 @@ impl PlayedCache {
                 )
             }
         };
-        self.work.played += 1;
         Ok(Some(Played {
             scene,
             frame: played.frame,
@@ -393,53 +415,21 @@ impl PlayedCache {
     ) -> Result<(), CanvasError> {
         let Played { scene, frame, rest } = played;
         let frame = &frame;
+        self.work.played += 1;
         self.clock += 1;
         let bounds = frame.list.bounds();
         let size = [side(bounds.width * scale), side(bounds.height * scale)];
         let at = self.slot(id, &scene, size);
         let items = &frame.list.items;
-        let idents = idents_of(items);
-        let runs = {
-            let slot = &mut self.slots[at];
-            let fresh = slot.last.is_empty();
-            if fresh {
-                // An element an effect of the slide targets is a layer of its own from the
-                // scene's first frame, hidden or not; the elements between two of them are one.
-                let rest = rest.as_deref().unwrap_or(frame);
-                // A transition moves, fades or cuts each slide it shows as one item: each is a
-                // layer of its own, drawn from its picture as the wrap changes.
-                if matches!(scene, Scene::Transition(..)) {
-                    slot.split.extend(idents.iter().cloned());
-                }
-                let mut segment = 0;
-                for (item, ident) in rest.list.items.iter().zip(idents_of(&rest.list.items)) {
-                    if draws_any(item, moving) {
-                        slot.split.insert(ident);
-                        segment += 1;
-                    } else {
-                        slot.segments.insert(ident, segment);
-                    }
-                }
-            }
-            // Whatever else changed since the last frame becomes a layer of its own too.
-            let changed: BTreeSet<Ident> = items
-                .iter()
-                .zip(&idents)
-                .filter(|(item, ident)| !fresh && slot.last.get(*ident) != Some(*item))
-                .map(|(_, ident)| ident.clone())
-                .collect();
-            slot.split.extend(changed.iter().cloned());
-            let mut runs = runs(&idents, &slot.split, &slot.segments);
-            if runs.len() > MAX_LAYERS {
-                runs = self::runs(&idents, &changed, &slot.segments);
-            }
-            if runs.len() > MAX_LAYERS {
-                runs = one_layer(items.len());
-            }
-            runs
-        };
-        self.layers(ctx, at, frame, &idents, runs, scale, size)?;
-        // Past the budget the other places go first, then this one is drawn as one layer.
+        let idents = self.update(ctx, at, frame, rest.as_deref(), moving, scale, None)?;
+        // Past the budget the places prepared go first, then the other places, then this one
+        // is drawn as one layer.
+        while self.bytes() > PLAYED_BUDGET {
+            let Some(prepared) = self.slots.iter().position(|s| s.prepared) else {
+                break;
+            };
+            self.slots.remove(prepared);
+        }
         while self.bytes() > PLAYED_BUDGET && self.slots.len() > 1 {
             let Some(oldest) = self.oldest_but(id) else {
                 break;
@@ -448,9 +438,18 @@ impl PlayedCache {
         }
         let at = self.slots.iter().position(|s| s.id == id).unwrap_or(0);
         if self.bytes() > PLAYED_BUDGET && self.slots[at].layers.len() > 1 {
-            self.layers(ctx, at, frame, &idents, one_layer(items.len()), scale, size)?;
+            self.layers(
+                ctx,
+                at,
+                frame,
+                &idents,
+                one_layer(items.len()),
+                scale,
+                size,
+                None,
+            )?;
         }
-        while self.slots.len() > PLAYED_SLOTS {
+        while self.slots.iter().filter(|s| !s.prepared).count() > PLAYED_SLOTS {
             let Some(oldest) = self.oldest_but(id) else {
                 break;
             };
@@ -493,23 +492,176 @@ impl PlayedCache {
         Ok(())
     }
 
+    /// Brings the place at `at` up to `frame`, whose slide at rest is `rest` (`None` for a
+    /// transition) and whose effects target the elements `moving`: cuts its items into layers
+    /// and rasterises the layers whose items changed, at most `budget` of them when one is
+    /// given (the others left for a later frame). Answers the frame's idents.
+    #[allow(clippy::too_many_arguments)]
+    fn update(
+        &mut self,
+        ctx: &Context,
+        at: usize,
+        frame: &Frame,
+        rest: Option<&Frame>,
+        moving: &BTreeSet<String>,
+        scale: f64,
+        budget: Option<usize>,
+    ) -> Result<Vec<Ident>, CanvasError> {
+        let bounds = frame.list.bounds();
+        let size = [side(bounds.width * scale), side(bounds.height * scale)];
+        let scene = self.slots[at].scene.clone();
+        let items = &frame.list.items;
+        let idents = idents_of(items);
+        let runs = {
+            let slot = &mut self.slots[at];
+            let fresh = slot.last.is_empty();
+            if fresh {
+                // An element an effect of the slide targets is a layer of its own from the
+                // scene's first frame, hidden or not; the elements between two of them are one.
+                let rest = rest.unwrap_or(frame);
+                // A transition moves, fades or cuts each slide it shows as one item: each is a
+                // layer of its own, drawn from its picture as the wrap changes.
+                if matches!(&scene, Scene::Transition(..)) {
+                    slot.split.extend(idents.iter().cloned());
+                }
+                let mut segment = 0;
+                for (item, ident) in rest.list.items.iter().zip(idents_of(&rest.list.items)) {
+                    if draws_any(item, moving) {
+                        slot.split.insert(ident);
+                        segment += 1;
+                    } else {
+                        slot.segments.insert(ident, segment);
+                    }
+                }
+            }
+            // Whatever else changed since the last frame becomes a layer of its own too.
+            let changed: BTreeSet<Ident> = items
+                .iter()
+                .zip(&idents)
+                .filter(|(item, ident)| !fresh && slot.last.get(*ident) != Some(*item))
+                .map(|(_, ident)| ident.clone())
+                .collect();
+            slot.split.extend(changed.iter().cloned());
+            let mut runs = runs(&idents, &slot.split, &slot.segments);
+            if runs.len() > MAX_LAYERS {
+                runs = self::runs(&idents, &changed, &slot.segments);
+            }
+            if runs.len() > MAX_LAYERS {
+                runs = one_layer(items.len());
+            }
+            runs
+        };
+        self.layers(ctx, at, frame, &idents, runs, scale, size, budget)?;
+        Ok(idents)
+    }
+
+    /// Draws ahead what `played`, whose slide's effects target the elements `moving`, shows at
+    /// `scale` device pixels a slide px: at most `budget` of its layers are rasterised in a
+    /// place of its own, which the first frame that shows its scene at that size takes over.
+    /// Answers whether every layer is drawn.
+    ///
+    /// # Errors
+    ///
+    /// [`CanvasError::Raster`] when the backend refuses a layer.
+    pub(crate) fn prepare(
+        &mut self,
+        ctx: &Context,
+        played: Played,
+        moving: &BTreeSet<String>,
+        scale: f64,
+        budget: usize,
+    ) -> Result<bool, CanvasError> {
+        let Played { scene, frame, rest } = played;
+        let bounds = frame.list.bounds();
+        let size = [side(bounds.width * scale), side(bounds.height * scale)];
+        if self
+            .slots
+            .iter()
+            .any(|s| !s.prepared && s.scene == scene && s.size == size)
+        {
+            return Ok(true);
+        }
+        self.clock += 1;
+        let at = match self
+            .slots
+            .iter()
+            .position(|s| s.prepared && s.scene == scene && s.size == size)
+        {
+            Some(at) => at,
+            None => {
+                while self.slots.iter().filter(|s| s.prepared).count() >= PREPARED {
+                    let Some(oldest) = self
+                        .slots
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, s)| s.prepared)
+                        .min_by_key(|(_, s)| s.used)
+                        .map(|(i, _)| i)
+                    else {
+                        break;
+                    };
+                    self.slots.remove(oldest);
+                }
+                self.slots.push(Slot::new(Id::NULL, scene, size, true));
+                self.slots.len() - 1
+            }
+        };
+        self.slots[at].used = self.clock;
+        let before = self.work.layers;
+        let idents = self.update(
+            ctx,
+            at,
+            &frame,
+            rest.as_deref(),
+            moving,
+            scale,
+            Some(budget),
+        )?;
+        let slot = &mut self.slots[at];
+        slot.last = idents
+            .into_iter()
+            .zip(frame.list.items.iter().cloned())
+            .collect();
+        let drawn = self.work.layers - before;
+        self.work.prepared += drawn;
+        let done = drawn < budget as u64;
+        // A place prepared past the budget is not kept.
+        if self.bytes() > PLAYED_BUDGET {
+            self.slots.remove(at);
+            return Ok(true);
+        }
+        Ok(done)
+    }
+
     /// The index of the place `id`, made for `scene` at `size` or started again when it
     /// showed another scene or size.
     fn slot(&mut self, id: Id, scene: &Scene, size: [u32; 2]) -> usize {
-        let at = match self.slots.iter().position(|s| s.id == id) {
+        let mine = self.slots.iter().position(|s| s.id == id && !s.prepared);
+        let shows =
+            mine.is_some_and(|at| self.slots[at].scene == *scene && self.slots[at].size == size);
+        // A scene drawn ahead is taken over by the place that comes to show it.
+        let ahead = self
+            .slots
+            .iter()
+            .position(|s| s.prepared && s.scene == *scene && s.size == size);
+        if let (false, Some(ahead)) = (shows, ahead) {
+            let slot = &mut self.slots[ahead];
+            slot.id = id;
+            slot.prepared = false;
+            slot.used = self.clock;
+            if let Some(old) = mine {
+                self.slots.remove(old);
+            }
+            return self
+                .slots
+                .iter()
+                .position(|s| s.id == id && !s.prepared)
+                .unwrap_or(0);
+        }
+        let at = match mine {
             Some(at) => at,
             None => {
-                self.slots.push(Slot {
-                    id,
-                    scene: scene.clone(),
-                    size,
-                    split: BTreeSet::new(),
-                    segments: BTreeMap::new(),
-                    last: BTreeMap::new(),
-                    layers: Vec::new(),
-                    rastered: BTreeMap::new(),
-                    used: 0,
-                });
+                self.slots.push(Slot::new(id, scene.clone(), size, false));
                 self.slots.len() - 1
             }
         };
@@ -537,7 +689,7 @@ impl PlayedCache {
         self.slots
             .iter()
             .enumerate()
-            .filter(|(_, s)| s.id != id)
+            .filter(|(_, s)| s.prepared || s.id != id)
             .min_by_key(|(_, s)| s.used)
             .map(|(i, _)| i)
     }
@@ -554,7 +706,9 @@ impl PlayedCache {
         runs: Vec<Range<usize>>,
         scale: f64,
         size: [u32; 2],
+        budget: Option<usize>,
     ) -> Result<(), CanvasError> {
+        let mut drawn = 0;
         let slot = &mut self.slots[at];
         let mut old = std::mem::take(&mut slot.layers);
         let items = &frame.list.items;
@@ -580,6 +734,10 @@ impl PlayedCache {
                 layers.push(layer);
                 continue;
             }
+            if budget.is_some_and(|b| drawn >= b) {
+                continue;
+            }
+            drawn += 1;
             let picture = raster(ctx, &frame.list, frame, content, scale, size, layers.len())?;
             self.work.layers += 1;
             self.work.items += content.len() as u64;

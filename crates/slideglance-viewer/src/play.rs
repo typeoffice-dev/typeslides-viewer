@@ -243,6 +243,15 @@ impl Playback {
     /// How long until the show next changes, in ms, `Some(0)` when something moves now and
     /// `None` when nothing is due; counted as a frame asked for unless `None`.
     pub(crate) fn due(&mut self, deck: &Deck) -> Option<u32> {
+        let due = self.wait(deck);
+        if due.is_some() {
+            self.asked += 1;
+        }
+        due
+    }
+
+    /// How long until the show next changes, as [`Playback::due`] answers it, uncounted.
+    pub(crate) fn wait(&mut self, deck: &Deck) -> Option<u32> {
         let due = match self.position {
             Position::Transition { .. } => Some(0),
             Position::End => None,
@@ -268,11 +277,7 @@ impl Playback {
             }
             _ => None,
         };
-        let due = sooner(due, restart);
-        if due.is_some() {
-            self.asked += 1;
-        }
-        due
+        sooner(due, restart)
     }
 
     /// What the show draws at its position.
@@ -359,6 +364,51 @@ impl Playback {
                 self.step_start(deck, slide)
             }
             Position::End => Drawn::End,
+        }
+    }
+
+    /// What the next press shows first when it moves to another slide, to be drawn ahead
+    /// while the show stands on its last step: the change into that slide at its start and the
+    /// slide at its first step's start. Nothing while a transition plays, before a step of the
+    /// same slide, or past the end.
+    pub(crate) fn ahead(&mut self, deck: &Deck) -> Vec<Drawn> {
+        let Position::Step { slide: shown, .. } = self.position else {
+            return Vec::new();
+        };
+        // What comes next is read off a copy of the route, which drawing ahead leaves as it is.
+        let next = self.plan.next_routed(
+            &self.position.clone(),
+            &mut self.route.clone(),
+            Input::Click,
+        );
+        match next {
+            Position::Transition {
+                slide,
+                from: Some(from),
+                ..
+            } => {
+                let change = match (
+                    self.timelines.get(deck, slide),
+                    self.timelines.get(deck, from),
+                ) {
+                    (Ok(timeline), Ok(from_timeline)) => Some(Drawn::Transition {
+                        index: slide,
+                        timeline,
+                        from,
+                        from_timeline,
+                        t: 0,
+                    }),
+                    _ => None,
+                };
+                change
+                    .into_iter()
+                    .chain([self.step_start(deck, slide)])
+                    .collect()
+            }
+            Position::Step { slide, .. } | Position::Transition { slide, .. } if slide != shown => {
+                vec![self.step_start(deck, slide)]
+            }
+            _ => Vec::new(),
         }
     }
 
