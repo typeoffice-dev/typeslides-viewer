@@ -76,6 +76,14 @@ pub fn pdf_file_name(presentation: &str) -> String {
     format!("{presentation}{PDF_EXTENSION}")
 }
 
+/// `name` as the screen shows it: composed (NFC). macOS hands file names over decomposed
+/// (NFD), which would draw Hangul as separate jamo; the path itself is kept as given for
+/// reading the files.
+#[must_use]
+pub fn shown_name(name: &str) -> String {
+    name.nfc().collect()
+}
+
 /// The name a presentation at `path` is shown by: a folder's name, or a PPTX file's name
 /// without its extension.
 #[must_use]
@@ -87,11 +95,11 @@ pub fn presentation_name(path: &Path, kind: RecentKind) -> String {
     name.map_or_else(|| shown(path.as_os_str()), shown)
 }
 
-/// A file or folder name as the screen shows it: composed (NFC), as macOS file systems hand
-/// names out decomposed (「매출」 as its jamo), so a name reads, compares and is found as typed.
+/// A file or folder name as the screen shows it, through [`shown_name`], so a name reads,
+/// compares and is found as typed.
 #[must_use]
 pub fn shown(name: &OsStr) -> String {
-    name.to_string_lossy().nfc().collect()
+    shown_name(&name.to_string_lossy())
 }
 
 /// The recent presentations, most recent first, at most [`RECENT_MAX`], each path once.

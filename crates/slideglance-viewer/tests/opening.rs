@@ -777,3 +777,38 @@ fn open_recent_runs_on_the_recent_list_through_the_command_table() {
     v.set_view(View::Show);
     assert!(!v.run_recent(0), "not during a show");
 }
+
+/// A name in decomposed form (NFD), as macOS hands file names over.
+fn decomposed(name: &str) -> String {
+    use unicode_normalization::UnicodeNormalization;
+    name.nfd().collect()
+}
+
+/// A presentation whose file name comes decomposed is shown by its composed name in the
+/// window's title, the recent list and the PDF's name, and is still read from the path as given.
+#[test]
+fn a_decomposed_file_name_is_shown_composed() {
+    let dir = scratch("decomposed-name");
+    let file = pptx_in(&dir, &decomposed("가나 보고서.pptx"));
+    assert_ne!(decomposed("가나 보고서"), "가나 보고서");
+    let mut v = Viewer::default();
+    v.set_app_fonts(Some(common::app_fonts()));
+    v.open_path(&file);
+    assert_eq!(v.open_refusal(), None);
+    assert_eq!(v.opened(), Some((file.as_path(), RecentKind::Pptx)));
+    assert_eq!(v.presentation_name().as_deref(), Some("가나 보고서"));
+    v.set_language(Language::Korean);
+    assert_eq!(v.window_title().as_str(), "가나 보고서 · 읽기 전용");
+    assert_eq!(v.recent().entries()[0].name(), "가나 보고서");
+    assert_eq!(v.pdf_name().as_deref(), Some("가나 보고서.pdf"));
+
+    // The browser hands over names alone: a refused one is named composed too.
+    let mut web = Viewer::default();
+    assert!(!web.open_bytes(&decomposed("가나 보고서.txt"), b"text".to_vec(), None));
+    assert_eq!(
+        web.open_refusal(),
+        Some(&OpenRefusal::NotAPresentation {
+            name: "가나 보고서.txt".into()
+        })
+    );
+}

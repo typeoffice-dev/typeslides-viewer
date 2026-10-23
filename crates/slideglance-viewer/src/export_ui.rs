@@ -3,6 +3,8 @@
 //! host shows (`hosts.rs`). Every text is a key of `pdf.ftl`; the state they show is
 //! `export.rs`'s.
 
+use std::path::Path;
+
 use egui::{Context, Ui, Widget};
 use slideglance_l10n::{Args, Key, Localizer, Message};
 use slideglance_look::Look;
@@ -25,6 +27,7 @@ use crate::keys::{
 };
 use crate::links::{link_body_ui, link_spec};
 use crate::variants::combination_name;
+use crate::recent::shown_name;
 
 /// The width of the file name field and the location button: what is left of the export
 /// dialog after the labels' column and the body's margins.
@@ -266,10 +269,10 @@ impl Viewer {
 }
 
 /// The name of `folder` as the dialog and the bars say it: its last part.
-pub(crate) fn folder_name(folder: &std::path::Path) -> String {
+pub(crate) fn folder_name(folder: &Path) -> String {
     folder.file_name().map_or_else(
-        || folder.display().to_string(),
-        |n| n.to_string_lossy().into_owned(),
+        || shown_name(&folder.display().to_string()),
+        |n| shown_name(&n.to_string_lossy()),
     )
 }
 

@@ -20,7 +20,7 @@ use slideglance_l10n::{Args, Key, Message};
 use slideglance_pptx::{PackageOrigin, ReadLimits};
 use slideglance_session::{BuildPhase, BuildState, Session};
 
-use crate::recent::{RecentKind, pdf_file_name, presentation_name};
+use crate::recent::{RecentKind, pdf_file_name, presentation_name, shown_name};
 use crate::{READ_LIMITS, Viewer, keys, reason};
 
 /// The button of an error bar that answers a refusal: the open dialog again.
@@ -183,7 +183,7 @@ impl Viewer {
     /// shown, and the status line says how far it has come. What was shown stays shown.
     pub fn read_progress(&mut self, name: &str, kind: RecentKind, read: u64, total: u64) {
         self.reading = Some(Reading {
-            name: name.to_string(),
+            name: shown_name(name),
             kind,
             read,
             total,
@@ -356,7 +356,7 @@ impl Viewer {
     pub fn open_bytes(&mut self, name: &str, bytes: Vec<u8>, fonts: Option<Arc<AppFonts>>) -> bool {
         if !is_pptx(name) {
             self.refuse(OpenRefusal::NotAPresentation {
-                name: name.to_string(),
+                name: shown_name(name),
             });
             return false;
         }
@@ -382,7 +382,7 @@ impl Viewer {
     pub fn open_files(&mut self, name: &str, files: Files, fonts: Option<Arc<AppFonts>>) -> bool {
         if !files.contains_key(ENTRY) {
             self.refuse(OpenRefusal::NotAPresentationFolder {
-                name: name.to_string(),
+                name: shown_name(name),
             });
             return false;
         }

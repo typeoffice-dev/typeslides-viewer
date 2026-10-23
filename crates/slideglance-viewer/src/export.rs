@@ -35,7 +35,7 @@ use crate::pdf::{PdfExportError, build_pdf, exported_slides};
 use crate::settings::PdfFolder;
 use crate::{Viewer, shown_in_show};
 
-use crate::recent::{PDF_EXTENSION as EXTENSION, pdf_file_name};
+use crate::recent::{PDF_EXTENSION as EXTENSION, pdf_file_name, shown_name};
 
 /// What the system does for the export dialog. The app implements it; every method may be
 /// called from the UI thread, and the viewer never calls one from the export thread.
@@ -593,8 +593,8 @@ impl Viewer {
             .parent()
             .map(|p| {
                 p.file_name().map_or_else(
-                    || p.display().to_string(),
-                    |n| n.to_string_lossy().into_owned(),
+                    || shown_name(&p.display().to_string()),
+                    |n| shown_name(&n.to_string_lossy()),
                 )
             })
             .unwrap_or_default();
@@ -804,7 +804,7 @@ pub(crate) fn location_request(title: &str, form: &Form) -> LocationRequest {
 /// Takes the file `chosen` in the save dialog as `form`'s name and folder.
 fn take_location(form: &mut Form, chosen: &Path) {
     if let Some(file) = chosen.file_name() {
-        form.name = file.to_string_lossy().into_owned();
+        form.name = shown_name(&file.to_string_lossy());
     }
     if let Some(folder) = chosen.parent() {
         form.folder = Some(folder.to_path_buf());
