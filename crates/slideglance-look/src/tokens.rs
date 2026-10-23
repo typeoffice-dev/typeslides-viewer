@@ -592,6 +592,19 @@ pub mod page {
 /// An empty area's notice (mockup `.vw-empty`): the space between its title and its hint.
 pub const NOTICE_GAP: f32 = 12.0;
 
+/// A notice's progress bar under its hint (viewer.md 「치수」 창 진행 막대; mockup `.vw-prog`):
+/// its size, its corner radius, the space above it, its track and its fill.
+pub mod progress {
+    use egui::Color32;
+
+    pub const WIDTH: f32 = 320.0;
+    pub const HEIGHT: f32 = 6.0;
+    pub const RADIUS: u8 = 3;
+    pub const GAP: f32 = 12.0;
+    pub const TRACK: Color32 = Color32::from_rgb(0xDE, 0xDE, 0xDE);
+    pub const FILL: Color32 = super::INK_2;
+}
+
 /// The recent list (viewer.md 「상태의 소유와 한도」 최근 목록; mockup `.bs-list .r`).
 pub mod recent {
     /// The most rows the list shows: the largest number the settings offer (viewer.md).
@@ -637,6 +650,33 @@ pub mod show {
     /// White at 16 % (premultiplied): a tool under the pointer on the dark surfaces (viewer.md 「치수」 슬라이드
     /// 쇼 · 쇼 도구 막대).
     pub const TOOL_HOVER: Color32 = Color32::from_rgba_premultiplied(41, 41, 41, 41);
+    /// The show tools bar (viewer.md 「치수」 슬라이드 쇼 · 쇼 도구 막대): 26 points from the
+    /// screen's left and 30 from its bottom, 8 points inside, buttons 44 by 44 points 4 apart,
+    /// corners 14, `#191919` at 78 % with a border of white at 12 % (premultiplied). It shows for
+    /// 3 seconds after the pointer moves or a touch presses (viewer.md 「터치」 쇼 도구).
+    pub const TOOLS_LEFT: f32 = 26.0;
+    pub const TOOLS_BOTTOM: f32 = 30.0;
+    pub const TOOLS_PADDING: f32 = 8.0;
+    pub const TOOLS_BUTTON: f32 = 44.0;
+    pub const TOOLS_GAP: f32 = 4.0;
+    pub const TOOLS_RADIUS: u8 = 14;
+    pub const TOOLS_FILL: Color32 = Color32::from_rgba_premultiplied(20, 20, 20, 199);
+    pub const TOOLS_BORDER: Color32 = Color32::from_rgba_premultiplied(31, 31, 31, 31);
+    pub const TOOLS_SHOWN: f64 = 3.0;
+    /// A tools bar button's icon and name in white, the hover under it rounded 8 (mockup
+    /// `.vw-ctl span`); a named button (「쇼 마침」) puts its 14 point name 8 points after its icon,
+    /// 10 points inside its left end and 14 inside its right (mockup `.vw-ctl span.vk-lab`).
+    pub const TOOLS_INK: Color32 = Color32::WHITE;
+    pub const TOOLS_HOVER_RADIUS: u8 = 8;
+    pub const TOOLS_TEXT: f32 = 14.0;
+    pub const TOOLS_LABEL_GAP: f32 = 8.0;
+    pub const TOOLS_LABEL_LEFT: f32 = 10.0;
+    pub const TOOLS_LABEL_RIGHT: f32 = 14.0;
+    /// With touch input the bar stands 16 points from the screen's left, in the black band
+    /// below the slide when the band holds it with 20 points below it, else over the slide's
+    /// lower left (viewer.md 「터치」 쇼 도구, mockup `vkCtl`).
+    pub const TOOLS_TOUCH_LEFT: f32 = 16.0;
+    pub const TOOLS_TOUCH_BELOW: f32 = 20.0;
     /// The presenter view's 「다음 슬라이드」: 24 points (viewer.md 「치수」 발표자 보기).
     pub const HEADING_TEXT: f32 = 24.0;
     /// The presenter view's notes: 22 points in `#A8A8A8` (viewer.md 「치수」 발표자 보기 · 발표자
@@ -656,6 +696,19 @@ pub mod show {
     pub const READING_TITLE_FILL: Color32 = Color32::from_rgb(0xFF, 0xFF, 0xFF);
     pub const READING_TITLE_INK: Color32 = Color32::from_rgb(0x59, 0x59, 0x59);
     pub const READING_TITLE_GAP: f32 = 3.5;
+}
+
+/// Touch input (viewer.md 「터치 치수」): what a widget is given in place of 「치수」 when the main
+/// input is touch, and the distances that tell a swipe from a press.
+pub mod touch {
+    /// The least width and height of anything pressed, and the space between two of them.
+    pub const TARGET: f32 = 44.0;
+    pub const GAP: f32 = 8.0;
+    /// A swipe moves at least 32 points, at least twice as far along its direction as across
+    /// it, and starts more than 16 points inside the screen's edge.
+    pub const SWIPE: f32 = 32.0;
+    pub const SWIPE_RATIO: f32 = 2.0;
+    pub const EDGE: f32 = 16.0;
 }
 
 /// Slide previews in the slide list and the slide sorter (viewer.md 「창 구성」, 「치수」 여러

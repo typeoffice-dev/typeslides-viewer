@@ -26,7 +26,6 @@ viewer-fonts-no-face = The app fonts hold no usable font.
 
 ## The apps: opening a presentation and fetching the fonts
 viewer-open-failed = The presentation cannot be opened.
-viewer-open-folder = Open Presentation Folder…
 viewer-fetching-fonts = Downloading the app fonts
 viewer-fetching-faces = Downloading the fonts the presentation asks for ({ $count })
 viewer-fonts-unfetched = Some app fonts could not be downloaded.

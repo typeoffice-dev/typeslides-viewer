@@ -8,10 +8,12 @@
 
 use egui::{Context, Event, Key, Modifiers, Popup, Ui, ViewportCommand};
 use slideglance_canvas::Zoom;
+use slideglance_draw::NodeKey;
 use slideglance_l10n::Key as TextKey;
 
 use crate::commands::{Command, Input, Need, Notation, commands, shortcut_text};
 use crate::components::{CommandButton, Place};
+use crate::refusal::OpenAgain;
 use crate::settings::Section;
 use crate::{View, Viewer};
 
@@ -24,6 +26,18 @@ pub enum Page {
     Settings(Section),
     /// The open-source license list, below the about section.
     Licenses,
+}
+
+/// What 「열기」 asked the app to let its user choose.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OpenRequest {
+    /// A presentation folder or a PPTX file: 「열기」 from the bars, ⌘O, the menu bar or the
+    /// start page.
+    Any,
+    /// What the button of a refusal's error bar names: 「다른 폴더 열기…」 or 「다른 파일
+    /// 열기…」. An app whose dialog chooses folders and files alike shows it as for
+    /// [`OpenRequest::Any`].
+    Again(OpenAgain),
 }
 
 impl Viewer {
@@ -47,6 +61,7 @@ impl Viewer {
             Need::Opener => self.open_answered,
             Need::Recent => self.has_recent(),
             Need::About => self.about.is_some(),
+            Need::Trigger => self.trigger_press.is_some(),
             Need::Absent => false,
         };
         // One PDF export runs at a time.
@@ -100,16 +115,35 @@ impl Viewer {
         self.open_answered = true;
     }
 
+    /// Says whether the app's way to choose a presentation takes presentation folders as well
+    /// as PPTX files; a browser that picks no folders (iPadOS) takes files only, and what the
+    /// viewer says of choosing names files only.
+    pub fn offer_folders(&mut self, offered: bool) {
+        self.folders = offered;
+    }
+
+    /// Whether the app's way to choose a presentation takes presentation folders.
+    #[must_use]
+    pub fn offers_folders(&self) -> bool {
+        self.folders
+    }
+
     /// Asks the app to show its open dialog: what 「열기」 does, wherever it is given (⌘O, the
-    /// toolbar, the menu bar, the web page's folder button). The app answers it with what it
-    /// has: the web page the browser's folder picker.
+    /// toolbar, the menu bar, the web page's open button). The app answers it with what it
+    /// has: the desktop its open dialog, the web page its menu of the browser's folder and
+    /// file pickers.
     pub fn request_open(&mut self) {
-        self.open_requested = true;
+        self.open_requested = Some(OpenRequest::Any);
     }
 
     /// Whether the open dialog was asked for since the last call; the app shows it then.
     pub fn take_open_request(&mut self) -> bool {
-        std::mem::take(&mut self.open_requested)
+        self.take_open().is_some()
+    }
+
+    /// What the open dialog was asked for with since the last call, if it was.
+    pub fn take_open(&mut self) -> Option<OpenRequest> {
+        self.open_requested.take()
     }
 
     /// Draws `page` over the view, in place of the page already over it: what the commands
@@ -169,6 +203,7 @@ impl Viewer {
             Command::FromCurrent => self.set_view(View::Show),
             Command::Presenter => self.set_view(View::Presenter),
             Command::Next => self.advance(true),
+            Command::PlayTrigger => return self.play_trigger(),
             Command::Previous => self.advance(false),
             Command::EndShow => self.end_show(),
             Command::Open => {
@@ -222,11 +257,10 @@ impl Viewer {
             .find(|c| self.enabled(*c))
     }
 
-    /// The enabled command a press of the primary pointer button on the slide gives, the
-    /// first in table order.
-    fn for_click(&self) -> Option<Command> {
+    /// The enabled command a press `input` gives, the first in table order.
+    fn for_input(&self, input: Input) -> Option<Command> {
         commands()
-            .filter(|s| s.inputs.contains(&Input::Click))
+            .filter(|s| s.inputs.contains(&input))
             .map(|s| s.command)
             .find(|c| self.enabled(*c))
     }
@@ -234,8 +268,20 @@ impl Viewer {
     /// A press on the slide a show draws: runs the command the table gives the press
     /// ([`Input::Click`]), 「다음」 in the shows, and says whether one ran.
     pub(crate) fn slide_pressed(&mut self, ctx: &Context) -> bool {
-        self.for_click()
+        self.for_input(Input::Click)
             .is_some_and(|command| self.run(ctx, command))
+    }
+
+    /// A press on the shape `key` of the slide a show draws, which starts one of its trigger
+    /// sequences: runs the command the table gives the press ([`Input::ShapeClick`]),
+    /// 「트리거 재생」, and says whether it played.
+    pub(crate) fn shape_pressed(&mut self, ctx: &Context, key: &NodeKey) -> bool {
+        self.trigger_press = Some(key.clone());
+        let played = self
+            .for_input(Input::ShapeClick)
+            .is_some_and(|command| self.run(ctx, command));
+        self.trigger_press = None;
+        played
     }
 
     /// The keyboard of this frame, read against the command table before anything else

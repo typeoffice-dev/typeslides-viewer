@@ -102,18 +102,31 @@ impl Pending {
     }
 }
 
-/// The pending changes and the signal a waiting drain sleeps on, shared with the watcher's
-/// thread.
+/// What a watch calls on the watcher's thread when it holds a change: a window asks for a
+/// frame, so a viewer standing still drains only when there is something to drain.
+pub type Waker = Arc<dyn Fn() + Send + Sync>;
+
+/// The pending changes, the signal a waiting drain sleeps on and the waker, shared with the
+/// watcher's thread.
 #[derive(Default)]
 struct Shared {
     pending: Mutex<Pending>,
     changed: Condvar,
+    waker: Mutex<Option<Waker>>,
 }
 
 impl Shared {
     fn lock(&self) -> MutexGuard<'_, Pending> {
         // The lock is held only to add or take paths; a panic there leaves a usable set.
         self.pending.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn waker(&self) -> Option<Waker> {
+        // The lock is held only to set or copy the waker; a panic there leaves it usable.
+        self.waker
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 }
 
@@ -156,8 +169,15 @@ impl FolderWatch {
         let shared = Arc::new(Shared::default());
         let (seen, at) = (Arc::clone(&shared), root.clone());
         let mut watcher = notify::recommended_watcher(move |event| {
-            seen.lock().take(event, &at, &scope);
+            let holds = {
+                let mut pending = seen.lock();
+                pending.take(event, &at, &scope);
+                !pending.is_empty()
+            };
             seen.changed.notify_all();
+            if holds && let Some(wake) = seen.waker() {
+                wake();
+            }
         })
         .map_err(SessionError::Watch)?;
         watcher.watch(&root, mode).map_err(SessionError::Watch)?;
@@ -193,6 +213,21 @@ impl FolderWatch {
         let taken = std::mem::take(&mut *pending);
         drop(pending);
         self.report(taken)
+    }
+
+    /// Calls `waker` on the watcher's thread whenever the watch takes a change.
+    pub fn set_waker(&self, waker: Option<Waker>) {
+        *self
+            .shared
+            .waker
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = waker;
+    }
+
+    /// Whether the watch holds anything for the next drain: a changed path, the mark that
+    /// stands for every file, a change to the write lock or an error.
+    pub fn holds(&self) -> bool {
+        !self.shared.lock().is_empty()
     }
 
     /// The changed paths the watch holds now, at most [`WATCH_CAPACITY`]; 0 once it holds the

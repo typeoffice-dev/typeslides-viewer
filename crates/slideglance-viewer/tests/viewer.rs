@@ -18,7 +18,7 @@ mod drawn;
 use drawn::texts;
 use egui::{
     Context, Event, FullOutput, ImageData, Key, Modifiers, RawInput, Rect, TextureId,
-    ViewportCommand, pos2, vec2,
+    ViewportCommand, ViewportId, pos2, vec2,
 };
 use slideglance_canvas::CacheWork;
 use slideglance_doc::ENTRY;
@@ -183,7 +183,14 @@ fn a_change_the_writer_makes_is_drained_at_the_canvas_cadence_and_shown() {
     let root = deck_copy("viewer-watch");
     let ctx = Context::default();
     let mut v = Viewer::new(Session::view(&root, Some(app())).unwrap());
-    let start = Instant::now();
+    // What the watch still reports of the copy being written is drained first, an interval
+    // apart, so the change below is the first since the last drain.
+    let begun = Instant::now();
+    for k in 0..10 {
+        std::thread::sleep(Duration::from_millis(25));
+        frame_at(&ctx, &mut v, begun + DRAIN_INTERVAL * k);
+    }
+    let start = begun + DRAIN_INTERVAL * 11;
     frame_at(&ctx, &mut v, start);
     // What a writer's edit does through localization: nothing. No bundle is parsed, the
     // language does not change and no text is looked up that is not there.
@@ -191,6 +198,7 @@ fn a_change_the_writer_makes_is_drained_at_the_canvas_cadence_and_shown() {
     v.search("fell");
     assert!(v.hits().0.is_empty());
 
+    // The first change since the last drain is drained in the frame the watch asks for.
     let file = root.join("slides/words.tsx");
     let source = std::fs::read_to_string(&file).unwrap();
     std::fs::write(&file, source.replace("Costs held.", "Costs fell.")).unwrap();
@@ -199,29 +207,33 @@ fn a_change_the_writer_makes_is_drained_at_the_canvas_cadence_and_shown() {
     let key = v.session().unwrap().built().unwrap().deck.slides[0]
         .key
         .clone();
-    frame_at(&ctx, &mut v, start + half);
     assert!(
         v.canvas().cache().holds_drawing(&key),
         "the slide shown is kept"
     );
-    assert_ne!(
-        v.session().unwrap().watch_pending(),
-        Some(0),
-        "a frame within DRAIN_INTERVAL of the last drain leaves the watch alone"
-    );
-    v.search("fell");
-    assert!(v.hits().0.is_empty(), "not taken yet");
-    frame_at(&ctx, &mut v, start + DRAIN_INTERVAL);
+    frame_at(&ctx, &mut v, start + half);
     assert_eq!(v.session().unwrap().watch_pending(), Some(0));
     // The slide's drawing was kept before the change; the hit is on the one drawn after it.
     v.search("fell");
     assert_eq!(v.hits().0.len(), 1, "the writer's change is shown");
 
+    // A change within DRAIN_INTERVAL of the last drain waits for the interval's end.
     std::fs::write(&file, source.replace("Costs held.", "Costs rose.")).unwrap();
     until_reported(&v);
-    frame_at(&ctx, &mut v, start + DRAIN_INTERVAL + half);
-    assert_ne!(v.session().unwrap().watch_pending(), Some(0));
-    frame_at(&ctx, &mut v, start + DRAIN_INTERVAL * 2);
+    let out = frame_at(&ctx, &mut v, start + DRAIN_INTERVAL);
+    assert_ne!(
+        v.session().unwrap().watch_pending(),
+        Some(0),
+        "a frame within DRAIN_INTERVAL of the last drain leaves the watch alone"
+    );
+    let delay = out.viewport_output[&ViewportId::ROOT].repaint_delay;
+    assert!(
+        delay <= half,
+        "the frame at the interval's end is asked for: {delay:?}"
+    );
+    v.search("rose");
+    assert!(v.hits().0.is_empty(), "not taken yet");
+    frame_at(&ctx, &mut v, start + half + DRAIN_INTERVAL);
     assert_eq!(v.session().unwrap().watch_pending(), Some(0));
     v.search("rose");
     assert_eq!(v.hits().0.len(), 1);
@@ -746,11 +758,11 @@ fn memory(bytes: Vec<u8>) -> PackageOrigin {
     PackageOrigin::Memory(bytes.into())
 }
 
-/// The status line `v` shows in English and in Korean, each read against the copy rules with
+/// The error bar `v` shows in English and in Korean, each read against the copy rules with
 /// the file's `name` taken as what a user wrote. Neither names a part of the package or a
 /// number of bytes.
 fn shown(v: &Viewer, name: &str) -> (String, String) {
-    let why = v.message().expect("the package is refused");
+    let why = &v.open_refusal().expect("the package is refused").message();
     let (english, korean) = (
         copy_checked(Language::English, why, &[name]),
         copy_checked(Language::Korean, why, &[name]),
@@ -762,7 +774,7 @@ fn shown(v: &Viewer, name: &str) -> (String, String) {
 }
 
 /// A PPTX within the browser's read limits opens read-only; one with an XML part past them is
-/// refused, and the status line names the limit and the part.
+/// refused, and the error bar names the limit and the part.
 #[test]
 fn a_pptx_past_the_browser_read_limits_is_refused_with_the_limit_shown() {
     let mut v = Viewer::default();
@@ -802,7 +814,7 @@ fn with_xml_parts(package: Vec<u8>, count: usize, size: usize) -> Vec<u8> {
 }
 
 /// A PPTX whose XML parts, each within the browser's XML part limit, pass its XML limit
-/// together is refused, and the status line names the limit and the part it stopped at.
+/// together is refused, and the error bar names the limit and the part it stopped at.
 #[test]
 fn a_pptx_whose_xml_parts_pass_the_browsers_xml_limit_together_is_refused() {
     // Three parts of 5 MiB: each within the browser's 8 MiB, past its 12 MiB together and
@@ -827,8 +839,8 @@ fn with_media(package: Vec<u8>, size: usize) -> Vec<u8> {
     zip.finish().unwrap().into_inner()
 }
 
-/// A PPTX larger than the browser's input limit is refused before it is read, and the status
-/// line names the limit.
+/// A PPTX larger than the browser's input limit is refused before it is read, and the error
+/// bar names the limit.
 #[test]
 fn a_pptx_larger_than_the_browsers_input_limit_is_refused() {
     // A media part of 129 MiB: within the browser's part and package limits, past its input
@@ -850,7 +862,7 @@ fn a_pptx_larger_than_the_browsers_input_limit_is_refused() {
 
 /// On the desktop the viewer reads within the desktop limits, which refuse XML the builder's
 /// default would read: XML parts within the desktop's part limit that pass its XML limit
-/// together, and the status line names the limit.
+/// together, and the error bar names the limit.
 #[test]
 fn a_pptx_whose_xml_parts_pass_the_desktop_xml_limit_together_is_refused() {
     assert_eq!(READ_LIMITS, DESKTOP_READ_LIMITS);

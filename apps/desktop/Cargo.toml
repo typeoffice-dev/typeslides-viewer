@@ -34,9 +34,13 @@ rfd.workspace = true
 [target.'cfg(target_os = "macos")'.dependencies]
 muda.workspace = true
 winit.workspace = true
-objc2.workspace = true
 objc2-foundation.workspace = true
 log.workspace = true
+objc2-app-kit.workspace = true
+objc2.workspace = true
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows.workspace = true
 
 [build-dependencies]
 slideglance-about-build.workspace = true

@@ -38,8 +38,7 @@ use crate::pdf::{PdfExportError, build_pdf, exported_slides};
 use crate::settings::PdfFolder;
 use crate::{Viewer, shown_in_show};
 
-/// The extension a PDF file name ends in.
-const EXTENSION: &str = ".pdf";
+use crate::recent::{PDF_EXTENSION as EXTENSION, pdf_file_name};
 
 /// What the system does for the export dialog. The app implements it; every method may be
 /// called from the UI thread, and the viewer never calls one from the export thread.
@@ -384,7 +383,7 @@ impl Viewer {
             None => return Err(PdfExportError::NotBuilt),
         };
         Ok(PdfSnapshot {
-            deck: built.deck.clone(),
+            deck: Deck::clone(&built.deck),
             files: session.files().clone(),
             app: session.fonts().cloned(),
             language,
@@ -471,7 +470,7 @@ impl Viewer {
         self.hosts
             .dialogs
             .open(ViewerDialog::Export(ExportDialog::Form(Form {
-                name: format!("{}{EXTENSION}", defaults.deck_name),
+                name: pdf_file_name(&defaults.deck_name),
                 folder,
                 hidden: self.settings.pdf_hidden,
                 replace: false,

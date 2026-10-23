@@ -98,6 +98,14 @@
         "state:슬라이드 쇼와 발표자 보기 · 쇼"
       ]
     },
+    "desktop/show-playback": {
+      "covers": []
+    },
+    "desktop/show-trigger": {
+      "covers": [
+        "command:play-trigger@desktop"
+      ]
+    },
     "desktop/pages": {
       "covers": [
         "command:settings@desktop",
@@ -180,6 +188,11 @@
         "frame:뷰어 · 설정 · PDF 내보내기"
       ]
     },
+    "desktop/settings-accessibility": {
+      "covers": [
+        "frame:뷰어 · 설정 · 접근성"
+      ]
+    },
     "desktop/about-licenses": {
       "covers": [
         "frame:뷰어 · 설정 · 정보",
@@ -236,6 +249,11 @@
         "command:next@web",
         "command:previous@web",
         "command:end-show@web"
+      ]
+    },
+    "web/show-trigger": {
+      "covers": [
+        "command:play-trigger@web"
       ]
     },
     "web/narrow-stages": {
@@ -337,7 +355,6 @@
     "state:글꼴 · 글꼴을 받지 못함": "V29",
     "state:글꼴 · 쇼나 PDF 앞의 확인": "V29",
     "state:슬라이드 쇼와 발표자 보기 · 받지 않은 글꼴": "V29",
-    "frame:뷰어 · 설정 · 접근성": "V23",
     "frame:뷰어 웹 · 글꼴 받는 중": "V22",
     "frame:뷰어 웹 · 글꼴을 받지 못함": "V22",
     "frame:뷰어 웹 · 프레젠테이션": "V22",
@@ -365,6 +382,19 @@
     "state:웹 · 쇼": "V22",
     "state:웹 · 설정": "V22",
     "state:바깥 변경 · PPTX 파일이 없어짐": "V11b",
-    "frame:뷰어 · PPTX 파일이 없어짐": "V11b"
+    "frame:뷰어 · PPTX 파일이 없어짐": "V11b",
+    "state:열기 · 여는 중": "V22",
+    "state:웹 · 시작하지 못함": "V22",
+    "state:웹 · 열 수 없음": "V22",
+    "state:웹 · 열기 메뉴": "V22",
+    "state:웹 · 읽는 중": "V22",
+    "state:웹 · 지원 브라우저": "V22",
+    "state:웹 · 캔버스 크기": "V22",
+    "state:웹 · 폴더를 고르지 못하는 브라우저": "V22",
+    "state:웹 · 화면 키보드": "V22",
+    "frame:뷰어 웹 · 열기": "V22",
+    "frame:뷰어 웹 · 폴더를 고르지 못하는 브라우저": "V22",
+    "frame:뷰어 웹 · 열 수 없는 PPTX": "V22",
+    "frame:뷰어 웹 · 전체 화면이 없는 쇼": "V35"
   }
 }

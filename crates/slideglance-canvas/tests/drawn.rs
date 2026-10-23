@@ -12,7 +12,7 @@ mod common;
 use common::app_fonts;
 use slideglance_canvas::{DRAWN_LIMIT, DeckFonts, PICTURE_BUDGET, SlideCache};
 use slideglance_doc::ENTRY;
-use slideglance_model::deck::Deck;
+use slideglance_model::deck::{Deck, Slide};
 use slideglance_session::{Session, SourcePatch};
 
 const K: usize = 30;
@@ -86,9 +86,9 @@ fn a_sweep_finds_the_smallest_element_around_every_point_and_none_outside() {
 fn many_slides(deck: &Deck, n: usize) -> Deck {
     let mut out = deck.clone();
     while out.slides.len() < n {
-        let mut copy = deck.slides[out.slides.len() % deck.slides.len()].clone();
+        let mut copy = Slide::clone(&deck.slides[out.slides.len() % deck.slides.len()]);
         copy.key = format!("copy-{}", out.slides.len());
-        out.slides.push(copy);
+        out.slides.push(copy.shared());
     }
     out
 }

@@ -14,3 +14,6 @@ viewer-show-color-green = 초록
 viewer-show-color-yellow = 노랑
 viewer-show-color-black = 검정
 viewer-show-color-white = 흰색
+
+# The button of a shape whose press starts a trigger sequence, when the deck gives it no name.
+viewer-show-trigger = 트리거 도형

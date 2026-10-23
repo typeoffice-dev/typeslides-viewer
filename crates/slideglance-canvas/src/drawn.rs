@@ -21,6 +21,7 @@ use std::sync::Arc;
 use egui::{ColorImage, Context, TextureHandle, TextureId, TextureOptions};
 use slideglance_draw::{Affine, DisplayList, NodeKey, Point};
 use slideglance_model::deck::Deck;
+use slideglance_playback::PlaybackError;
 use slideglance_raster::RasterError;
 use slideglance_render::boxes::edit::ElementGeometry;
 use slideglance_render::boxes::text::SlideText;
@@ -47,6 +48,8 @@ pub enum CanvasError {
     MissingFace(usize),
     /// The raster backend refused the drawing.
     Raster(RasterError),
+    /// The playback refused a position of the slide.
+    Playback(PlaybackError),
 }
 
 impl fmt::Display for CanvasError {
@@ -61,6 +64,7 @@ impl fmt::Display for CanvasError {
                 )
             }
             CanvasError::Raster(e) => write!(f, "{e}"),
+            CanvasError::Playback(e) => write!(f, "{e}"),
         }
     }
 }
@@ -81,6 +85,9 @@ pub struct DrawnSlide {
     /// each element's turned frame, outline, handles and sites, and where each shape's words
     /// are placed on the slide.
     pub edit: bool,
+    /// Whether the drawing holds each paragraph of a shape's text in a group of its own
+    /// ([`RenderOptions::text_ranges`]), which a slide show's paragraph builds move.
+    pub ranges: bool,
     /// Each shape body's map from its frame to the slide, index for index with
     /// `rendered.text`; empty unless `edit`.
     bodies: Vec<Option<Affine>>,
@@ -216,7 +223,8 @@ pub struct CacheWork {
 impl SlideCache {
     /// The drawing of the slide at `index` of `deck`: the kept one, or drawn now with
     /// `options` and the character boxes of its words. A kept drawing serves when it holds
-    /// edit geometry or `options` asks for none.
+    /// edit geometry or `options` asks for none, and its paragraphs apart or `options` asks
+    /// for them together.
     ///
     /// # Errors
     ///
@@ -232,6 +240,7 @@ impl SlideCache {
         if let Some(kept) = self.drawn.get_mut(&slide.key)
             && kept.drawn.index == index
             && (kept.drawn.edit || !options.edit_geometry)
+            && (kept.drawn.ranges || !options.text_ranges)
         {
             kept.used = self.clock;
             return Ok(Arc::clone(&kept.drawn));
@@ -259,6 +268,7 @@ impl SlideCache {
             key: slide.key.clone(),
             index,
             edit: options.edit_geometry,
+            ranges: options.text_ranges,
             rendered,
             boxes,
             bodies,

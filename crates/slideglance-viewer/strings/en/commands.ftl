@@ -44,6 +44,7 @@ viewer-command-from-current = From Current Slide
 viewer-command-presenter = Presenter View
 viewer-command-next = Next
 viewer-command-previous = Previous
+viewer-command-play-trigger = Play Trigger
 viewer-command-go-to-number = Go to Slide Number
 viewer-command-all-slides = See All Slides
 viewer-command-black-screen = Black Screen
@@ -87,6 +88,7 @@ viewer-key-ctrl = Ctrl
 viewer-key-alt = Alt
 viewer-key-shift = Shift
 viewer-key-click = Click
+viewer-key-shape-click = Click a shape
 viewer-key-number = Number
 
 ## The macOS menu bar: menus and the rows the system supplies

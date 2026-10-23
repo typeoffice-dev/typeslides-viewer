@@ -16,8 +16,8 @@ use slideglance_look::widgets::DialogHost;
 use slideglance_look::widgets::{Bar, BarOutcome, MessageHost, MessageKind};
 
 use crate::Viewer;
-#[cfg(not(target_arch = "wasm32"))]
 use crate::commands::Command;
+use crate::dispatch::OpenRequest;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::export::Form;
 #[cfg(not(target_arch = "wasm32"))]
@@ -61,7 +61,6 @@ pub(crate) struct Hosts {
 /// What the bar shown tells of, so a press reaches what posted it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Source {
-    #[cfg(not(target_arch = "wasm32"))]
     Refusal,
     #[cfg(not(target_arch = "wasm32"))]
     Export,
@@ -89,7 +88,6 @@ impl Viewer {
     /// the order of [`Source`], the first of the most urgent kind.
     fn shown_bar(&self) -> Option<(Source, Bar<BarCommand>)> {
         let mut bars: Vec<(Source, Bar<BarCommand>)> = Vec::new();
-        #[cfg(not(target_arch = "wasm32"))]
         if let Some(refusal) = self.open_refusal() {
             bars.push((
                 Source::Refusal,
@@ -131,10 +129,14 @@ impl Viewer {
             return;
         };
         match (source, outcome) {
-            #[cfg(not(target_arch = "wasm32"))]
             (Source::Refusal, outcome) => {
-                if outcome == BarOutcome::Action(BarCommand::OpenAgain) {
-                    self.run(ctx, Command::Open);
+                let again = self.open_refusal().map(|refusal| refusal.again());
+                if outcome == BarOutcome::Action(BarCommand::OpenAgain)
+                    && self.run(ctx, Command::Open)
+                    && let Some(again) = again
+                {
+                    // The app that offers folders and files apart opens the one the button names.
+                    self.open_requested = Some(OpenRequest::Again(again));
                 }
                 self.dismiss_open_refusal();
             }
@@ -148,8 +150,6 @@ impl Viewer {
             (Source::Fallen, BarOutcome::Closed) => self.data_notices.close_fallen(),
             _ => {}
         }
-        #[cfg(target_arch = "wasm32")]
-        let _ = ctx;
     }
 
     /// Draws the bar [`Viewer::bar`] answers at the top of what `ui` draws next, taking its

@@ -447,6 +447,38 @@ fn the_korean_messages_read_as_viewer_md_quotes_them() {
             ),
             "네트워크를 확인한 뒤 다시 시도합니다.",
         ),
+        // 「웹」: the page bar, the open menu, the empty page and the status line.
+        (
+            Message::new(Key::message("viewer-web-open"), Args::new()),
+            "프레젠테이션 열기…",
+        ),
+        (
+            Message::new(Key::message("viewer-web-open-folder"), Args::new()),
+            "폴더 열기…",
+        ),
+        (
+            Message::new(Key::message("viewer-web-open-file"), Args::new()),
+            "파일 열기…",
+        ),
+        (
+            Message::new(Key::message("viewer-web-no-deck-title"), Args::new()),
+            "열린 프레젠테이션이 없습니다",
+        ),
+        (
+            Message::new(
+                Key::attribute("viewer-web-no-deck-title", "hint"),
+                Args::new(),
+            ),
+            "프레젠테이션 폴더나 PPTX 파일을 고르거나 이 페이지에 끌어 놓으면 이 브라우저 안에서만 읽습니다. 파일은 어디에도 올리지 않습니다.",
+        ),
+        (
+            Message::new(Key::message("viewer-web-file-only-hint"), Args::new()),
+            "PPTX 파일을 고르거나 이 페이지에 끌어 놓으면 이 브라우저 안에서만 읽습니다. 파일은 어디에도 올리지 않습니다.",
+        ),
+        (
+            Message::new(Key::message("viewer-status-snapshot"), Args::new()),
+            "열 때의 프레젠테이션",
+        ),
         (
             Message::new(Key::message("viewer-show-ended"), Args::new()),
             "슬라이드 쇼를 마쳤습니다. 클릭하면 끝냅니다.",

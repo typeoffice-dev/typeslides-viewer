@@ -45,7 +45,7 @@ pub use slideglance_doc::{BuildPhase, BuildProgress, Changed, Sources, Work};
 use slideglance_model::assets::AssetError;
 pub use state::{BuildState, SourceState, State};
 #[cfg(not(target_arch = "wasm32"))]
-pub use watch::{DRAIN_INTERVAL, WATCH_CAPACITY};
+pub use watch::{DRAIN_INTERVAL, WATCH_CAPACITY, Waker};
 
 /// Why a session could not open a deck or take a change.
 #[derive(Debug)]

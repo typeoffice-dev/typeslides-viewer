@@ -1,0 +1,330 @@
+// The slide show plays its steps and transitions (viewer.md 「보기」 슬라이드 쇼, plan V19): the
+// release binary on the builder's playback VRT deck (testing/vrt/cases/playback-authoring), its
+// window captured while an animation and a transition play, each capture held to the
+// playback's own frames and to PowerPoint's movie frames the playback VRT compares with, and
+// the show standing still asking for no frames.
+//
+// A capture's time is not the app's to tell: the show plays by its own clock, and a capture of
+// a window takes tens of ms. So each capture is held to the playback's frames of the same
+// change every 20 ms (rendered by the builder's `sg render --at` and `--transition`, the
+// playback the viewer draws through), the nearest of which names its time; the capture must
+// match that frame within the tolerance below, its time must fall inside the capture's own
+// window of time, and the capture whose time is nearest each of the VRT's positions is held to
+// PowerPoint's movie frame there under the VRT's own reason, with the distance in time named.
+//
+// The builder's CLI is named by SLIDEGLANCE_SG (a build of the builder this workspace builds
+// against). The viewer's window is tagged sRGB, so the system converts it to the display as it
+// converts PowerPoint's; each capture is converted back to sRGB through the display profile it
+// carries (`sips --matchTo`) before it is compared, as PowerPoint's captures are.
+
+import { execFileSync } from "node:child_process";
+import { copyFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { readPng } from "../lib/png.mjs";
+import { KEY_CODES, check, settle, start, using } from "./helpers.mjs";
+
+/// The cell the pictures are compared in, in points, and the mean channel difference over the
+/// slide's cells a capture may keep from the playback's frame nearest it: the capture is drawn
+/// at the screen's scale and the frame at the slide's own, so edges average differently; 3
+/// levels of 255 (measured below 1.5 on still slides).
+const CELL = 8;
+const OWN_TOLERANCE = 3;
+
+/// The share of cells past 24 levels a capture may differ from PowerPoint's frame at the VRT
+/// position nearest its time, within 30 ms of it: the VRT holds the playback to that frame within its rows
+/// (testing/vrt/playback.tsv), and a capture stands up to half the frame spacing (10 ms) plus
+/// the capture's own distance from the position away from it.
+const POWERPOINT_TOLERANCE = 0.06;
+
+/// The share of a core the idle show may use: the window waits for input and draws nothing.
+const IDLE_CPU = 0.02;
+
+/// CPU seconds the process `pid` has used.
+function cpu(pid) {
+  const out = execFileSync("/bin/ps", ["-o", "time=", "-p", String(pid)], { encoding: "utf8" }).trim();
+  const [m, s] = out.split(":");
+  return Number(m) * 60 + Number(s);
+}
+
+/// The mean colour of every `cell`-point cell of the part `rect` (points, [x, y, w, h]) of
+/// `image` drawn at `scale` pixels a point.
+function cells(image, scale, rect, cell) {
+  const [rx, ry, rw, rh] = rect;
+  const cols = Math.floor(rw / cell);
+  const rows = Math.floor(rh / cell);
+  const means = new Float64Array(cols * rows * 3);
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const x0 = Math.round((rx + c * cell) * scale);
+      const y0 = Math.round((ry + r * cell) * scale);
+      const x1 = Math.round((rx + (c + 1) * cell) * scale);
+      const y1 = Math.round((ry + (r + 1) * cell) * scale);
+      let n = 0;
+      const sum = [0, 0, 0];
+      for (let y = y0; y < Math.min(y1, image.height); y++) {
+        for (let x = x0; x < Math.min(x1, image.width); x++) {
+          const i = (y * image.width + x) * 4;
+          for (let k = 0; k < 3; k++) sum[k] += image.data[i + k];
+          n++;
+        }
+      }
+      for (let k = 0; k < 3; k++) means[(r * cols + c) * 3 + k] = sum[k] / Math.max(n, 1);
+    }
+  }
+  return means;
+}
+
+/// The mean channel difference of two cell grids, and the share of cells past `strong` levels.
+function difference(a, b, strong = 24) {
+  let sum = 0;
+  let past = 0;
+  const n = a.length / 3;
+  for (let i = 0; i < n; i++) {
+    let most = 0;
+    for (let k = 0; k < 3; k++) {
+      const d = Math.abs(a[i * 3 + k] - b[i * 3 + k]);
+      sum += d;
+      most = Math.max(most, d);
+    }
+    if (most > strong) past++;
+  }
+  return { mean: sum / (n * 3), share: past / n };
+}
+
+/// The slide's place in a window of `size` points showing it fitted, as the show does.
+function fitted(size, slide) {
+  const s = Math.min(size[0] / slide[0], size[1] / slide[1]);
+  const w = slide[0] * s;
+  const h = slide[1] * s;
+  return [(size[0] - w) / 2, (size[1] - h) / 2, w, h];
+}
+
+/// The profile captures are converted to.
+const SRGB = "/System/Library/ColorSync/Profiles/sRGB Profile.icc";
+
+/// The window's pixels, written to `file`.
+function grab(number, file) {
+  execFileSync("/usr/sbin/screencapture", ["-x", "-o", `-l${number}`, file]);
+}
+
+/// The capture `file` converted to sRGB through the profile it carries.
+function toSrgb(file) {
+  execFileSync("/usr/bin/sips", ["--matchTo", SRGB, file], { stdio: "ignore" });
+}
+
+/// The mean colour of the part `rect` (fractions of the slide [x, y, w, h]) of the slide
+/// `slide` (points) in a capture.
+function region(image, scale, slide, rect) {
+  const [x, y, w, h] = rect;
+  const part = [slide[0] + x * slide[2], slide[1] + y * slide[3], w * slide[2], h * slide[3]];
+  const means = cells(image, scale, part, Math.min(part[2], part[3]));
+  return [means[0], means[1], means[2]];
+}
+
+const far = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
+
+export const playbackScenarios = [
+  {
+    id: "desktop/show-playback",
+    async run(ctx) {
+      const sg = process.env.SLIDEGLANCE_SG;
+      check(sg && existsSync(sg), "SLIDEGLANCE_SG names no build of the builder's CLI");
+      const builder = join(dirname(ctx.decks.quarterly), "..", "..");
+      const vrt = join(builder, "testing", "vrt", "cases", "playback-authoring");
+      const dir = ctx.folder("playback");
+      const deck = join(dir, "playback.pptx");
+      copyFileSync(join(vrt, "deck.pptx"), deck);
+      const evidence = join(ctx.evidence, "playback");
+      mkdirSync(evidence, { recursive: true });
+
+      // The playback's frames of slide 1's fade (its second click step) and of the push into
+      // slide 2, every 20 ms, at the slide's own size.
+      const refs = join(dir, "refs");
+      const times = Array.from({ length: 51 }, (_, i) => i * 20);
+      execFileSync(sg, [
+        "render", deck, "--out", refs, "--format", "png", "--scale", "1",
+        ...times.flatMap((t) => ["--at", `1,2,${t}`]),
+        ...times.flatMap((t) => ["--transition", `2,${t}`]),
+      ]);
+      const ref = (name) => readPng(join(refs, name));
+      const first = ref("slide-1-step-2-0ms.png");
+      const slidePx = [first.width, first.height];
+
+      await using(await start(ctx, { args: [deck] }), async (app) => {
+        await settle(1500);
+        // 「처음부터」: the show takes the whole screen.
+        await app.key(KEY_CODES.Enter, ["cmd", "shift"], "「처음부터」");
+        await app.until("the show on the whole screen", async () => {
+          const w = await app.window();
+          return w.ok && w.frame[2] > 1600 ? w : null;
+        });
+        await settle(1500);
+        const w = await app.window();
+        const number = w.windows?.find((x) => x.onscreen)?.number ?? w.windows?.[0]?.number;
+        check(number, "the show's window has no window number");
+        const size = [w.frame[2], w.frame[3]];
+        const slide = fitted(size, slidePx);
+
+        // Standing still on slide 1 before its first click: no frame drawn.
+        const idleFrom = cpu(app.pid);
+        await sleep(3000);
+        const idle = (cpu(app.pid) - idleFrom) / 3;
+        ctx.rec.notes.push(`idle show: ${(idle * 100).toFixed(2)}% of a core over 3 s on slide 1 before its first click`);
+        check(idle <= IDLE_CPU, `the idle show used ${(idle * 100).toFixed(1)}% of a core (frames drawn while nothing moves)`);
+
+        // A burst of captures while a change plays, each with the window of time it was taken in.
+        const burst = async (name, ms) => {
+          const shots = [];
+          const began = Date.now();
+          while (Date.now() - began < ms) {
+            const file = join(evidence, `${name}-${shots.length}.png`);
+            const from = Date.now() - began;
+            grab(number, file);
+            shots.push({ file, from, to: Date.now() - began });
+          }
+          return shots;
+        };
+        // Click 1 (the appear), then click 2: the fade of slide 1's second step.
+        await app.key(KEY_CODES.Space, [], "「다음」");
+        await settle(300);
+        await app.key(KEY_CODES.Space, [], "「다음」");
+        const fade = await burst("fade", 1300);
+        // Slide 1 moves on by its own timing (advTm) after the fade: the push into slide 2
+        // starts by itself, so its captures carry no key time.
+        const busyFrom = cpu(app.pid);
+        const push = await burst("push", 2500);
+        const busy = (cpu(app.pid) - busyFrom) / 2.5;
+        // The captures above make the window server redraw the window; their echo is let pass.
+        await settle(3000);
+        const seconds = [];
+        for (let i = 0; i < 3; i++) {
+          const from = cpu(app.pid);
+          await sleep(1000);
+          seconds.push(cpu(app.pid) - from);
+        }
+        const still = seconds.reduce((a, b) => a + b, 0) / 3;
+        ctx.rec.notes.push(`playing: ${(busy * 100).toFixed(1)}% of a core; idle again on slide 2, by second: ${seconds.map((c) => `${(c * 100).toFixed(1)}%`).join(" ")}`);
+        check(still <= IDLE_CPU, `the show used ${(still * 100).toFixed(1)}% of a core once the push ended`);
+
+        // Each capture against the playback's frames of its change: the nearest names its time.
+        const hold = (shots, names, label, keyed) => {
+          const frames = names.map((n) => cells(ref(n), slidePx[0] / slide[2], [0, 0, slide[2], slide[3]], CELL));
+          const out = [];
+          for (const shot of shots) {
+            toSrgb(shot.file);
+            const image = readPng(shot.file);
+            const scale = image.width / size[0];
+            const own = cells(image, scale, slide, CELL);
+            let best = null;
+            frames.forEach((f, i) => {
+              const d = difference(own, f);
+              if (!best || d.mean < best.mean) best = { ...d, t: times[i] };
+            });
+            out.push({ ...shot, image, scale, own, best });
+            ctx.rec.notes.push(`${label} capture at ${shot.from}-${shot.to} ms: nearest playback frame t ${best.t} ms, mean ${best.mean.toFixed(2)} levels, ${(best.share * 100).toFixed(2)}% of cells past 24`);
+          }
+          // Mid-change captures (not at the start or past the end) must match their frame.
+          const mid = out.filter((s) => s.best.t > 0 && s.best.t < 1000);
+          check(mid.length >= 1, `${label}: ${mid.length} captures fell inside the change`);
+          for (const s of mid) {
+            check(s.best.mean <= OWN_TOLERANCE, `${label}: the capture at ${s.from} ms differs from the playback's frame at ${s.best.t} ms by ${s.best.mean.toFixed(2)} levels`);
+          }
+          // A capture's time lies within the window it was taken in, give or take the frame the
+          // key reached the app in and the frame on the screen (150 ms).
+          for (const s of keyed ? mid : []) {
+            check(
+              s.best.t >= s.from - 150 && s.best.t <= s.to + 150,
+              `${label}: the capture taken ${s.from}-${s.to} ms after the key shows the frame at ${s.best.t} ms`,
+            );
+          }
+          const seen = mid.map((s) => s.best.t);
+          check(seen.every((t, i) => i === 0 || t >= seen[i - 1]), `${label}: the captures' times run backwards: ${seen}`);
+          return mid;
+        };
+        const fadeShots = hold(fade, times.map((t) => `slide-1-step-2-${t}ms.png`), "fade", true);
+        const pushShots = hold(push, times.map((t) => `transition-2-${t}ms.png`), "push", false);
+
+        // PowerPoint's movie frames the VRT holds the playback to, at the capture nearest each.
+        const powerpoint = (shots, prefix, label) => {
+          const files = readdirSync(join(vrt, "playback")).filter((f) => f.startsWith(prefix));
+          for (const f of files) {
+            const at = Number(f.match(/-t(\d+)\.png$/)[1]);
+            const near = shots.reduce((a, b) => (Math.abs(b.best.t - at) < Math.abs(a.best.t - at) ? b : a));
+            const movie = readPng(join(vrt, "playback", f));
+            const theirs = cells(movie, movie.width / slide[2], [0, 0, slide[2], slide[3]], CELL);
+            const d = difference(near.own, theirs);
+            const off = Math.abs(near.best.t - at);
+            ctx.rec.notes.push(`${label} ${f}: the capture at t ${near.best.t} ms (${off} ms off) differs from PowerPoint's frame by ${d.mean.toFixed(2)} levels, ${(d.share * 100).toFixed(2)}% of cells past 24 (tolerance ${POWERPOINT_TOLERANCE * 100}%: the VRT row's reason, plus ${off} ms of motion)`);
+            // Held only within 30 ms of the position: a push moves the whole slide, and 60 ms of it
+            // moves 6 % of the cells by itself (measured: 6.25 % at 57 ms).
+            if (off <= 30) {
+              check(d.share <= POWERPOINT_TOLERANCE, `${label}: ${f} differs from the capture at ${near.best.t} ms in ${(d.share * 100).toFixed(1)}% of its cells`);
+            }
+          }
+        };
+        powerpoint(fadeShots, "s1-k2-t", "fade");
+        powerpoint(pushShots, "s2-tr-t", "push");
+        await app.key(KEY_CODES.Escape, [], "Esc");
+      });
+    },
+  },
+  {
+    // A shape trigger (plan V19): the playback VRT's slide-show deck (cases/playback-show), whose
+    // first slide has one main click step (box 2 fades in) and a trigger sequence on the shape
+    // 「trigger」 (box 4 turns by a quarter). The trigger is pressed through its button in the
+    // accessibility tree after the main step: box 4 turns and the show stays on slide 1.
+    id: "desktop/show-trigger",
+    async run(ctx) {
+      const builder = join(dirname(ctx.decks.quarterly), "..", "..");
+      const dir = ctx.folder("trigger");
+      const deck = join(dir, "show.pptx");
+      copyFileSync(join(builder, "testing", "vrt", "cases", "playback-show", "deck.pptx"), deck);
+      const evidence = join(ctx.evidence, "playback");
+      mkdirSync(evidence, { recursive: true });
+      await using(await start(ctx, { args: [deck] }), async (app) => {
+        await settle(1500);
+        await app.key(KEY_CODES.Enter, ["cmd", "shift"], "「처음부터」");
+        await app.until("the show on the whole screen", async () => {
+          const w = await app.window();
+          return w.ok && w.frame[2] > 1600 ? w : null;
+        });
+        await settle(1500);
+        const w = await app.window();
+        const number = w.windows?.find((x) => x.onscreen)?.number ?? w.windows?.[0]?.number;
+        const size = [w.frame[2], w.frame[3]];
+        const shot = (name) => {
+          const file = join(evidence, `trigger-${name}.png`);
+          grab(number, file);
+          toSrgb(file);
+          const image = readPng(file);
+          return { image, scale: image.width / size[0] };
+        };
+        const slide = fitted(size, [16, 9]);
+        const turned = [0.6, 0.35, 0.3, 0.3];
+        const background = [0.02, 0.02, 0.05, 0.05];
+        const before = shot("before");
+        // The main click step first: the trigger plays after the slide's last main step too.
+        await app.key(KEY_CODES.Space, [], "「다음」");
+        await settle(1500);
+        const stepped = shot("stepped");
+        check(far(region(before.image, before.scale, slide, turned), region(stepped.image, stepped.scale, slide, turned)) < 8, "the main step moved box 4");
+        await app.waitFor({ role: "AXButton", name: "trigger" }, "the trigger shape's button");
+        await app.press({ role: "AXButton", name: "trigger" }, 0, "the trigger shape's button");
+        await settle(1500);
+        const after = shot("after");
+        const moved = far(region(stepped.image, stepped.scale, slide, turned), region(after.image, after.scale, slide, turned));
+        ctx.rec.notes.push(`box 4's region moved ${moved.toFixed(1)} levels after the trigger`);
+        check(moved > 20, "the trigger did not turn box 4");
+        const bg = region(after.image, after.scale, slide, background);
+        const was = region(before.image, before.scale, slide, background);
+        ctx.rec.notes.push(`background before ${was.map((v) => v.toFixed(0))}, after the trigger ${bg.map((v) => v.toFixed(0))}`);
+        check(far(bg, was) < 8, "the trigger moved the show off slide 1");
+        // The window is converted to the display: through its profile the background reads
+        // the slide's own sRGB 3080D0 again.
+        check(far(bg, [0x30, 0x80, 0xd0]) <= 3, `the background reads ${bg.map((v) => v.toFixed(0))} through the display profile, not 48,128,208`);
+        await app.key(KEY_CODES.Escape, [], "Esc");
+      });
+    },
+  },
+];

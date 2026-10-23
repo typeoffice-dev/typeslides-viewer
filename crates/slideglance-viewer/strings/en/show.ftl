@@ -14,3 +14,6 @@ viewer-show-color-green = Green
 viewer-show-color-yellow = Yellow
 viewer-show-color-black = Black
 viewer-show-color-white = White
+
+# The button of a shape whose press starts a trigger sequence, when the deck gives it no name.
+viewer-show-trigger = Trigger shape

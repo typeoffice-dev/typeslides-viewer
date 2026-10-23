@@ -2,14 +2,14 @@
 //! area (viewer.md 「정보 쪽」 빈 상태와 오류 안내 문구).
 
 use egui::{
-    Color32, FontFamily, FontId, Label as EguiLabel, Response, RichText, Role, Sense, Ui, Widget,
-    pos2,
+    Color32, CornerRadius, FontFamily, FontId, Label as EguiLabel, Rect, Response, RichText, Role,
+    Sense, Ui, Widget, pos2, vec2,
 };
 use slideglance_l10n::ScreenText;
 
 use super::{describe, name};
 use crate::fonts::bold;
-use crate::tokens::{ERROR, INK, INK_2, INK_3, NOTICE_GAP, NOTICE_WIDTH, show, text};
+use crate::tokens::{ERROR, INK, INK_2, INK_3, NOTICE_GAP, NOTICE_WIDTH, progress, show, text};
 
 /// How a label's text is drawn: its colour and size.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -154,6 +154,7 @@ pub struct Notice {
     title: ScreenText,
     hint: Option<ScreenText>,
     dark: bool,
+    progress: Option<f32>,
 }
 
 impl Notice {
@@ -164,7 +165,16 @@ impl Notice {
             title,
             hint: None,
             dark: false,
+            progress: None,
         }
+    }
+
+    /// Draws a progress bar under the hint, filled to `done` (0 to 1) of its width: how far
+    /// what the notice waits for has come (「프레젠테이션을 여는 중입니다」 and the bytes read).
+    #[must_use]
+    pub fn progress(mut self, done: f32) -> Self {
+        self.progress = Some(done.clamp(0.0, 1.0));
+        self
     }
 
     /// Writes `hint` under the title.
@@ -205,7 +215,11 @@ impl Widget for Notice {
                 width,
             )
         });
-        let height = title.size().y + hint.as_ref().map_or(0.0, |h| NOTICE_GAP + h.size().y);
+        let bar = self
+            .progress
+            .map(|_| progress::GAP + progress::HEIGHT)
+            .unwrap_or(0.0);
+        let height = title.size().y + hint.as_ref().map_or(0.0, |h| NOTICE_GAP + h.size().y) + bar;
         let response = ui.allocate_rect(area, Sense::hover());
         let mut y = area.center().y - height / 2.0;
         let title_height = title.size().y;
@@ -216,8 +230,21 @@ impl Widget for Notice {
         );
         y += title_height + NOTICE_GAP;
         if let Some(h) = hint {
+            let hint_height = h.size().y;
             ui.painter()
                 .galley(pos2(area.center().x - h.size().x / 2.0, y), h, hint_color);
+            y += hint_height;
+        }
+        if let Some(done) = self.progress {
+            let width = progress::WIDTH.min(area.width());
+            let track = Rect::from_min_size(
+                pos2(area.center().x - width / 2.0, y + progress::GAP),
+                vec2(width, progress::HEIGHT),
+            );
+            let radius = CornerRadius::same(progress::RADIUS);
+            ui.painter().rect_filled(track, radius, progress::TRACK);
+            let filled = Rect::from_min_size(track.min, vec2(width * done, progress::HEIGHT));
+            ui.painter().rect_filled(filled, radius, progress::FILL);
         }
         name(&response, Role::Label, true, &self.title);
         if let Some(h) = &self.hint {
