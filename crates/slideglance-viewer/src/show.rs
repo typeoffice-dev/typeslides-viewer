@@ -589,10 +589,9 @@ impl Viewer {
             false => None,
         };
         if let Some(link) = link {
-            let _ = out
-                .response
-                .clone()
-                .on_hover_cursor(CursorIcon::PointingHand);
+            // The canvas's response reports no hover in view mode, so the hand is set on the
+            // context, the pointer already found over the canvas.
+            ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
             if press.is_some() {
                 self.links.press(link);
                 return Some(None);
