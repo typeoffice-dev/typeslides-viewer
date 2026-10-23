@@ -262,6 +262,16 @@
     },
     "web/fonts-refused": {
       "covers": []
+    },
+    "web/loading": {
+      "covers": [
+        "frame:뷰어 웹 · 불러오는 중",
+        "frame:뷰어 웹 · 불러오는 중 · 준비",
+        "frame:뷰어 웹 · 불러오는 중 · 시작",
+        "frame:뷰어 웹 · 불러오는 중 · 크기를 모름",
+        "state:웹 · 불러오는 중",
+        "state:웹 · 불러오는 중의 모양"
+      ]
     }
   },
   "waiting": {
