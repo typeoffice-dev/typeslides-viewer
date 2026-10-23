@@ -15,6 +15,9 @@
 //!    alternate data stream, `notes.txt:run.exe`) is refused.
 //! 3. The extension of the path must be in [`OPENED`].
 //!
+//! A file of a kind PowerPoint also opens without asking ([`UNASKED`]) is not asked about: the
+//! press on the link is the confirmation, and the checks below run at once.
+//!
 //! After the confirmation ([`confirmed`]), the path is resolved by the file system, symbolic
 //! links followed. The final target must be on a local file system (`crate::local_fs`), be a file
 //! that is not marked executable and have its extension in [`OPENED`]; a missing target is
@@ -46,6 +49,19 @@ pub(crate) const OPENED: [&str; 34] = [
     "png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff", "heic", "webp", // Sound and video.
     "mp3", "m4a", "wav", "aac", "aiff", "mp4", "m4v", "mov", "avi", "wmv",
 ];
+
+/// The kinds a link opens without asking, by lowercase extension: those PowerPoint 16.114 opens
+/// without its security prompt (Hlink.framework: `bmp`, `wri`, `txt`, `htm`, `html`, `gif`,
+/// `jpg`, `jpeg`; REA ev_b9562e54, ev_f1ad38cc) that are also in [`OPENED`]. A kind PowerPoint
+/// opens unasked only because the system marks it safe (ev_cf63f767) is asked about here.
+pub(crate) const UNASKED: [&str; 5] = ["txt", "bmp", "gif", "jpg", "jpeg"];
+
+/// Whether `path` is of a kind a link opens without asking ([`UNASKED`]).
+pub(crate) fn unasked(path: &Path) -> bool {
+    path.extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .is_some_and(|e| UNASKED.contains(&e.as_str()))
+}
 
 /// Why a file link is not opened.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -425,6 +441,16 @@ mod tests {
             Ok(PathBuf::from("/net/host/share/report.pdf"))
         );
         assert!(refused_kind(lexical("/net/host/share/tool.exe", None)));
+    }
+
+    #[test]
+    fn only_the_kinds_powerpoint_also_opens_unasked_skip_the_question() {
+        for name in ["a.txt", "a.BMP", "a.gif", "a.jpg", "a.JPEG"] {
+            assert!(unasked(Path::new(name)), "{name}");
+        }
+        for name in ["a.pdf", "a.html", "a.htm", "a.wri", "a.docx", "a"] {
+            assert!(!unasked(Path::new(name)), "{name}");
+        }
     }
 
     #[test]

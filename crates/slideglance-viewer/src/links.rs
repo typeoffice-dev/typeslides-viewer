@@ -31,7 +31,7 @@ use slideglance_render::boxes::links::{LinkArea, link_areas};
 use crate::hosts::ViewerDialog;
 use crate::keys;
 #[cfg(not(target_arch = "wasm32"))]
-use crate::link_target::{Refusal, confirmed, lexical};
+use crate::link_target::{Refusal, confirmed, lexical, unasked};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::recent::RecentKind;
 use crate::{View, Viewer};
@@ -301,7 +301,15 @@ impl Viewer {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let dialog = dialog_for(request, self.opened());
-            self.hosts.dialogs.open(ViewerDialog::Link(dialog));
+            match &dialog {
+                // A kind PowerPoint opens without asking: the press is the confirmation.
+                LinkDialog::Open {
+                    path,
+                    presentation: false,
+                    ..
+                } if unasked(path) => self.open_linked(&dialog),
+                _ => self.hosts.dialogs.open(ViewerDialog::Link(dialog)),
+            }
         }
         #[cfg(target_arch = "wasm32")]
         self.notify(web_notice(&request));
@@ -326,7 +334,8 @@ impl Viewer {
         }
     }
 
-    /// Opens the file the question `dialog` asked about. Only now is the file system asked:
+    /// Opens the file the question `dialog` asked about, or the file of a kind opened unasked
+    /// whose link was pressed. Only now is the file system asked:
     /// the path is resolved and checked (`crate::link_target::confirmed`); a path that
     /// resolves to another file is asked about again with that file's path, and one that fails a
     /// check says why.
@@ -350,7 +359,9 @@ impl Viewer {
                 return;
             }
         };
-        if &target != path {
+        // A path that resolves to another file, or one asked about only because its kind is
+        // opened unasked and whose target is of another kind, is asked about with its target.
+        if &target != path || (unasked(path) && !unasked(&target)) {
             self.hosts
                 .dialogs
                 .open(ViewerDialog::Link(LinkDialog::Open {
