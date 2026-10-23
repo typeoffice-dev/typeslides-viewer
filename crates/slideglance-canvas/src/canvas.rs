@@ -799,9 +799,9 @@ impl<'a, 'o> Canvas<'a, 'o> {
         let side = ctx.input(|i| i.max_texture_side) as f64;
         let played_scale = scale.min(side / w.max(h).max(1.0));
         let from = match playing {
-            Playing::Transition { from, .. } => {
-                Some(state.cache.drawn(self.deck, *from, &options)?)
-            }
+            Playing::Transition { from, .. } => from
+                .map(|from| state.cache.drawn(self.deck, from, &options))
+                .transpose()?,
             Playing::Step { .. } => None,
         };
         let Some(played) =
@@ -911,7 +911,9 @@ impl<'a, 'o> Canvas<'a, 'o> {
         let side = ui.ctx().input(|i| i.max_texture_side) as f64;
         let scale = scale.min(side / w.max(h).max(1.0));
         let from = match playing {
-            Playing::Transition { from, .. } => Some(state.cache.drawn(self.deck, *from, options)?),
+            Playing::Transition { from, .. } => from
+                .map(|from| state.cache.drawn(self.deck, from, options))
+                .transpose()?,
             Playing::Step { .. } => None,
         };
         let Some(played) =

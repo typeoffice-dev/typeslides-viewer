@@ -46,11 +46,12 @@ pub(crate) enum Drawn {
         timeline: Arc<SlideTimeline>,
         at: At,
     },
-    /// The change into the slide `index` from the slide `from`, `t` ms into it.
+    /// The change into the slide `index` from the slide `from`, or from black (`None`), `t` ms
+    /// into it.
     Transition {
         index: usize,
         timeline: Arc<SlideTimeline>,
-        from: usize,
+        from: Option<usize>,
         from_timeline: Arc<SlideTimeline>,
         t: u32,
     },
@@ -296,25 +297,28 @@ impl Playback {
                 Err(_) => Drawn::End,
             },
             Position::Transition { slide, from, t } => {
-                let Some(from) = from else {
-                    return self.step_start(deck, slide);
-                };
-                match (
-                    self.timelines.get(deck, slide),
-                    self.timelines.get(deck, from),
-                ) {
-                    (Ok(timeline), Ok(from_timeline)) => Drawn::Transition {
-                        index: slide,
-                        timeline,
-                        from,
-                        from_timeline,
-                        t,
-                    },
-                    _ => Drawn::End,
-                }
+                self.change(deck, slide, from, t).unwrap_or(Drawn::End)
             }
             Position::End => Drawn::End,
         }
+    }
+
+    /// The change into the slide `slide` from the slide `from`, or from black when the show
+    /// comes from no slide, `t` ms into it; `None` when a timeline cannot be read.
+    fn change(&mut self, deck: &Deck, slide: usize, from: Option<usize>, t: u32) -> Option<Drawn> {
+        let timeline = self.timelines.get(deck, slide).ok()?;
+        // Black has no effects: the slide's own timeline stands in for the outgoing one.
+        let from_timeline = match from {
+            Some(from) => self.timelines.get(deck, from).ok()?,
+            None => Arc::clone(&timeline),
+        };
+        Some(Drawn::Transition {
+            index: slide,
+            timeline,
+            from,
+            from_timeline,
+            t,
+        })
     }
 
     /// The slide `slide` at its first step's start.
@@ -382,30 +386,12 @@ impl Playback {
             Input::Click,
         );
         match next {
-            Position::Transition {
-                slide,
-                from: Some(from),
-                ..
-            } => {
-                let change = match (
-                    self.timelines.get(deck, slide),
-                    self.timelines.get(deck, from),
-                ) {
-                    (Ok(timeline), Ok(from_timeline)) => Some(Drawn::Transition {
-                        index: slide,
-                        timeline,
-                        from,
-                        from_timeline,
-                        t: 0,
-                    }),
-                    _ => None,
-                };
-                change
-                    .into_iter()
-                    .chain([self.step_start(deck, slide)])
-                    .collect()
-            }
-            Position::Step { slide, .. } | Position::Transition { slide, .. } if slide != shown => {
+            Position::Transition { slide, from, .. } => self
+                .change(deck, slide, from, 0)
+                .into_iter()
+                .chain([self.step_start(deck, slide)])
+                .collect(),
+            Position::Step { slide, .. } if slide != shown => {
                 vec![self.step_start(deck, slide)]
             }
             _ => Vec::new(),

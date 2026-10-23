@@ -29,9 +29,10 @@ use egui::{
     Color32, ColorImage, Context, Id, Mesh, Painter, Rect, Shape, TextureHandle, TextureId,
     TextureOptions, Vec2, pos2,
 };
+use slideglance_color::{ResolvedColor, Rgb};
 use slideglance_draw::{
-    Affine, DisplayList, Fill, GradientStop, Item, Mask, MaskKind, Opacity, Paint, Path, PathEl,
-    Point, Rect as SlideRect, Spread,
+    Affine, DisplayList, Fill, FillRule, GradientStop, Item, Mask, MaskKind, Opacity, Paint, Path,
+    PathEl, PathItem, Point, Rect as SlideRect, Spread,
 };
 use slideglance_model::deck::Deck;
 use slideglance_playback::{
@@ -64,10 +65,11 @@ pub enum Playing<'a> {
         timeline: &'a SlideTimeline,
         at: &'a At,
     },
-    /// The change into the slide from the slide at `from`, `t` ms into the slide's
-    /// transition: `from` at the end of its last step, the slide at its first step's start.
+    /// The change into the slide from the slide at `from`, or from black (`None`), `t` ms into
+    /// the slide's transition: `from` at the end of its last step, the slide at its first
+    /// step's start.
     Transition {
-        from: usize,
+        from: Option<usize>,
         from_timeline: &'a SlideTimeline,
         timeline: &'a SlideTimeline,
         t: u32,
@@ -365,8 +367,11 @@ impl PlayedCache {
                 t,
                 ..
             } => {
-                let from = from.ok_or(CanvasError::Playback(PlaybackError::NoSlide(index)))?;
-                let outgoing = self.rest(&from.key, from);
+                // A show that comes from no slide changes into the slide from black.
+                let (outgoing, from_key) = match from {
+                    Some(from) => (self.rest(&from.key, from), from.key.clone()),
+                    None => (Arc::new(black(&rest)?), String::new()),
+                };
                 let played = transition_into(
                     deck,
                     index,
@@ -381,11 +386,7 @@ impl PlayedCache {
                     t,
                 )
                 .map_err(CanvasError::Playback)?;
-                (
-                    Scene::Transition(from.key.clone(), into.key.clone()),
-                    played,
-                    None,
-                )
+                (Scene::Transition(from_key, into.key.clone()), played, None)
             }
         };
         Ok(Some(Played {
@@ -1001,6 +1002,26 @@ fn rect_of(path: &Path) -> Option<SlideRect> {
     (4..=5).contains(&points).then_some(bounds)
 }
 
+/// A picture of `like`'s size filled black: what a show coming from no slide changes from.
+fn black(like: &Frame) -> Result<Frame, CanvasError> {
+    let bounds = like.list.bounds();
+    let refused = |e| CanvasError::Playback(PlaybackError::Draw(e));
+    let mut list = DisplayList::new(bounds.width, bounds.height).map_err(refused)?;
+    let path = Path::rect(bounds).map_err(refused)?;
+    list.items.push(Item::Path(PathItem::filled(
+        path,
+        Fill {
+            paint: Paint::Solid(ResolvedColor::opaque(Rgb::new(0, 0, 0))),
+            rule: FillRule::NonZero,
+        },
+    )));
+    Ok(Frame {
+        list,
+        faces: Vec::new(),
+        text_ranges: Vec::new(),
+    })
+}
+
 /// The part two rectangles share; `None` when they share none.
 fn intersection(a: SlideRect, b: SlideRect) -> Option<SlideRect> {
     let (x0, y0) = (a.x.max(b.x), a.y.max(b.y));
@@ -1184,8 +1205,6 @@ fn side(v: f64) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use slideglance_color::{ResolvedColor, Rgb as ColorRgb};
-    use slideglance_draw::{FillRule, PathItem};
     use slideglance_playback::transition::Transition;
     use slideglance_playback::{TransitionKind, transition};
 
@@ -1224,7 +1243,7 @@ mod tests {
         list.items.push(Item::Path(PathItem::filled(
             Path::rect(SlideRect::new(0.0, 0.0, w, h)).unwrap(),
             Fill {
-                paint: Paint::Solid(ResolvedColor::opaque(ColorRgb::new(rgb.0, rgb.1, rgb.2))),
+                paint: Paint::Solid(ResolvedColor::opaque(Rgb::new(rgb.0, rgb.1, rgb.2))),
                 rule: FillRule::NonZero,
             },
         )));
