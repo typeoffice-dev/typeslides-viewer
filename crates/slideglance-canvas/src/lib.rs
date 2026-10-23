@@ -32,6 +32,7 @@ mod edit;
 mod fonts;
 mod handle;
 mod hit;
+mod layer_pixels;
 mod place;
 mod played;
 mod transform;

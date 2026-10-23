@@ -935,8 +935,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             &moving,
             scale,
             t.slide_rect(drawn.size()),
-        )?;
-        Ok(true)
+        )
     }
 
     /// ⌘+, ⌘− and ⌘0 while no other widget has the keyboard and the host has not kept them

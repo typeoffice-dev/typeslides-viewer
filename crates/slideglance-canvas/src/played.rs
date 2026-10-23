@@ -26,8 +26,7 @@ use std::sync::Arc;
 
 use egui::epaint::Vertex;
 use egui::{
-    Color32, ColorImage, Context, Id, Mesh, Painter, Rect, Shape, TextureHandle, TextureId,
-    TextureOptions, Vec2, pos2,
+    Color32, Context, Id, Mesh, Painter, Rect, Shape, TextureHandle, TextureId, Vec2, pos2,
 };
 use slideglance_color::{ResolvedColor, Rgb};
 use slideglance_draw::{
@@ -40,6 +39,7 @@ use slideglance_playback::{
 };
 
 use crate::drawn::{CanvasError, DrawnSlide};
+use crate::layer_pixels::{PixelBox, Pixels, box_bytes, draw, over, reach, upload};
 
 /// The most places the cache draws played slides in at once.
 pub const PLAYED_SLOTS: usize = 2;
@@ -47,11 +47,12 @@ pub const PLAYED_SLOTS: usize = 2;
 /// The most scenes drawn ahead at once: the change into the next slide and its first step.
 pub const PREPARED: usize = 2;
 
-/// The most layers one place is drawn in: enough that every element a slide's effects target
-/// keeps a layer of its own after it settles, so a step rasterises what it moves and never the
-/// elements earlier steps left at rest. A layer holds only the pixels it covers, and
-/// [`PLAYED_BUDGET`] bounds their bytes.
-pub const MAX_LAYERS: usize = 256;
+/// The most layers one place is drawn in: enough for the elements one step of a slide moves
+/// together to stay apart (72 fade-ins start together on one measured slide), the bytes of all
+/// of them bounded by [`PLAYED_BUDGET`]. Past it an element drawn alone that stands still is
+/// folded onto the layer below it: drawn alone onto that layer's pixels, so a fold costs the
+/// one element and never the elements folded before it.
+pub const MAX_LAYERS: usize = 96;
 
 /// The most bytes of pixels the layers of every place hold: about four slides at 3840 by 2160
 /// pixels, the slide shown, the presenter's preview and the change and the slide drawn ahead.
@@ -104,6 +105,11 @@ pub struct PlayWork {
     pub composed: u64,
     /// Of the layers rasterised, the ones drawn ahead of the scene they show.
     pub prepared: u64,
+    /// Elements folded onto a layer's pixels.
+    pub folded: u64,
+    /// The most bytes of pixels held at once, counted at each allocation with the raster
+    /// target it takes.
+    pub peak: usize,
 }
 
 /// A position the playback answered: the scene it belongs to, its picture, and for a step the
@@ -131,6 +137,10 @@ type Ident = (Option<String>, usize);
 struct Layer {
     items: Vec<Item>,
     picture: Option<(TextureHandle, Rect)>,
+    /// The pixels of a layer the screen draws as they stand, kept so an element can be folded
+    /// onto them.
+    pixels: Option<Pixels>,
+    /// The bytes the texture and the kept pixels take.
     bytes: usize,
     /// The move, fade and cut the screen applies to the picture, for a layer whose item only
     /// wraps a picture it has drawn already; `None` for a picture drawn as it stands.
@@ -218,6 +228,11 @@ struct Slot {
     segments: BTreeMap<Ident, usize>,
     /// The items each layer draws, by ident, with the items of the last frame.
     last: BTreeMap<Ident, Item>,
+    /// The items that changed in some frame of the scene: the ones folded first.
+    moved: BTreeSet<Ident>,
+    /// Whether the scene's layers did not fit in [`PLAYED_BUDGET`]: it is drawn as one layer
+    /// from then on.
+    over: bool,
     layers: Vec<Layer>,
     /// How often each item was rasterised since the scene began.
     rastered: BTreeMap<Ident, u64>,
@@ -234,6 +249,8 @@ impl Slot {
             split: BTreeSet::new(),
             segments: BTreeMap::new(),
             last: BTreeMap::new(),
+            moved: BTreeSet::new(),
+            over: false,
             layers: Vec::new(),
             rastered: BTreeMap::new(),
             used: 0,
@@ -413,7 +430,7 @@ impl PlayedCache {
         moving: &BTreeSet<String>,
         scale: f64,
         rect: Rect,
-    ) -> Result<(), CanvasError> {
+    ) -> Result<bool, CanvasError> {
         let Played { scene, frame, rest } = played;
         let frame = &frame;
         self.work.played += 1;
@@ -422,33 +439,20 @@ impl PlayedCache {
         let size = [side(bounds.width * scale), side(bounds.height * scale)];
         let at = self.slot(id, &scene, size);
         let items = &frame.list.items;
-        let idents = self.update(ctx, at, frame, rest.as_deref(), moving, scale, None)?;
-        // Past the budget the places prepared go first, then the other places, then this one
-        // is drawn as one layer.
-        while self.bytes() > PLAYED_BUDGET {
-            let Some(prepared) = self.slots.iter().position(|s| s.prepared) else {
-                break;
+        let (idents, fits) = self.update(ctx, at, frame, rest.as_deref(), moving, scale, None)?;
+        if !fits {
+            // Past the budget the places prepared go first, then the other places, then this
+            // one is drawn as one layer; one that does not fit even so is not drawn played.
+            self.slots.retain(|s| s.id == id && !s.prepared);
+            let Some(at) = self.slots.iter().position(|s| s.id == id) else {
+                return Ok(false);
             };
-            self.slots.remove(prepared);
-        }
-        while self.bytes() > PLAYED_BUDGET && self.slots.len() > 1 {
-            let Some(oldest) = self.oldest_but(id) else {
-                break;
-            };
-            self.slots.remove(oldest);
-        }
-        let at = self.slots.iter().position(|s| s.id == id).unwrap_or(0);
-        if self.bytes() > PLAYED_BUDGET && self.slots[at].layers.len() > 1 {
-            self.layers(
-                ctx,
-                at,
-                frame,
-                &idents,
-                one_layer(items.len()),
-                scale,
-                size,
-                None,
-            )?;
+            self.slots[at].over = true;
+            let all = one_layer(items.len());
+            if !self.layers(ctx, at, frame, &idents, all, scale, size, None)? {
+                self.slots.clear();
+                return Ok(false);
+            }
         }
         while self.slots.iter().filter(|s| !s.prepared).count() > PLAYED_SLOTS {
             let Some(oldest) = self.oldest_but(id) else {
@@ -457,7 +461,7 @@ impl PlayedCache {
             self.slots.remove(oldest);
         }
         let Some(slot) = self.slots.iter_mut().find(|s| s.id == id) else {
-            return Ok(());
+            return Ok(false);
         };
         slot.last = idents.iter().cloned().zip(items.iter().cloned()).collect();
         let full = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
@@ -490,13 +494,14 @@ impl PlayedCache {
             };
             clipped.add(Shape::mesh(mesh));
         }
-        Ok(())
+        Ok(true)
     }
 
     /// Brings the place at `at` up to `frame`, whose slide at rest is `rest` (`None` for a
     /// transition) and whose effects target the elements `moving`: cuts its items into layers
     /// and rasterises the layers whose items changed, at most `budget` of them when one is
-    /// given (the others left for a later frame). Answers the frame's idents.
+    /// given (the others left for a later frame). Answers the frame's idents and whether its
+    /// layers fit in [`PLAYED_BUDGET`] (`layers`).
     #[allow(clippy::too_many_arguments)]
     fn update(
         &mut self,
@@ -507,7 +512,7 @@ impl PlayedCache {
         moving: &BTreeSet<String>,
         scale: f64,
         budget: Option<usize>,
-    ) -> Result<Vec<Ident>, CanvasError> {
+    ) -> Result<(Vec<Ident>, bool), CanvasError> {
         let bounds = frame.list.bounds();
         let size = [side(bounds.width * scale), side(bounds.height * scale)];
         let scene = self.slots[at].scene.clone();
@@ -543,17 +548,16 @@ impl PlayedCache {
                 .map(|(_, ident)| ident.clone())
                 .collect();
             slot.split.extend(changed.iter().cloned());
+            slot.moved.extend(changed.iter().cloned());
             let mut runs = runs(&idents, &slot.split, &slot.segments);
-            if runs.len() > MAX_LAYERS {
-                runs = self::runs(&idents, &changed, &slot.segments);
-            }
-            if runs.len() > MAX_LAYERS {
+            fold_still(&mut runs, &idents, &changed, slot);
+            if runs.len() > MAX_LAYERS || slot.over {
                 runs = one_layer(items.len());
             }
             runs
         };
-        self.layers(ctx, at, frame, &idents, runs, scale, size, budget)?;
-        Ok(idents)
+        let fits = self.layers(ctx, at, frame, &idents, runs, scale, size, budget)?;
+        Ok((idents, fits))
     }
 
     /// Draws ahead what `played`, whose slide's effects target the elements `moving`, shows at
@@ -609,7 +613,7 @@ impl PlayedCache {
         };
         self.slots[at].used = self.clock;
         let before = self.work.layers;
-        let idents = self.update(
+        let (idents, fits) = self.update(
             ctx,
             at,
             &frame,
@@ -618,6 +622,11 @@ impl PlayedCache {
             scale,
             Some(budget),
         )?;
+        if !fits {
+            // A scene drawn ahead that does not fit beside what is held is not kept.
+            self.slots.remove(at);
+            return Ok(true);
+        }
         let slot = &mut self.slots[at];
         slot.last = idents
             .into_iter()
@@ -625,13 +634,7 @@ impl PlayedCache {
             .collect();
         let drawn = self.work.layers - before;
         self.work.prepared += drawn;
-        let done = drawn < budget as u64;
-        // A place prepared past the budget is not kept.
-        if self.bytes() > PLAYED_BUDGET {
-            self.slots.remove(at);
-            return Ok(true);
-        }
-        Ok(done)
+        Ok(drawn < budget as u64)
     }
 
     /// The index of the place `id`, made for `scene` at `size` or started again when it
@@ -672,17 +675,14 @@ impl PlayedCache {
             slot.size = size;
             slot.layers.clear();
             slot.last.clear();
+            slot.moved.clear();
+            slot.over = false;
             slot.rastered.clear();
             slot.split.clear();
             slot.segments.clear();
         }
         slot.used = self.clock;
         at
-    }
-
-    /// The bytes of pixels every place's layers hold.
-    fn bytes(&self) -> usize {
-        self.slots.iter().map(Slot::bytes).sum()
     }
 
     /// The place used longest ago other than `id`.
@@ -695,8 +695,12 @@ impl PlayedCache {
             .map(|(i, _)| i)
     }
 
-    /// The layers of the place at `at` for the items `runs` cuts the frame's items into,
-    /// reusing every layer whose items are unchanged.
+    /// The layers of the place at `at` for the items `runs` cuts the frame's items into: a
+    /// layer whose items are unchanged is reused, one holding the pixels of a run's first items
+    /// has the others folded onto them, and any other is rasterised into the box its items
+    /// reach, at most `count` of them when one is given. Each allocation is counted against
+    /// [`PLAYED_BUDGET`] with every place's pixels and the raster target before it is made:
+    /// answers `false`, the place left without layers, when the next one would pass it.
     #[allow(clippy::too_many_arguments)]
     fn layers(
         &mut self,
@@ -707,59 +711,188 @@ impl PlayedCache {
         runs: Vec<Range<usize>>,
         scale: f64,
         size: [u32; 2],
-        budget: Option<usize>,
-    ) -> Result<(), CanvasError> {
-        let mut drawn = 0;
-        let slot = &mut self.slots[at];
-        let mut old = std::mem::take(&mut slot.layers);
+        count: Option<usize>,
+    ) -> Result<bool, CanvasError> {
+        let others: usize = self
+            .slots
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i != at)
+            .map(|(_, s)| s.bytes())
+            .sum();
         let items = &frame.list.items;
-        let mut layers = Vec::with_capacity(runs.len());
-        for run in runs {
-            let wanted = &items[run.clone()];
-            // A layer of one item that only moves, fades or cuts what it wraps is drawn from
-            // the picture of what it wraps, which stays the same while the wrap moves.
-            let unwrapped = match wanted {
-                [item] => unwrap(item),
-                _ => None,
-            };
-            let (wrap, content) = match &unwrapped {
-                Some((wrap, inner)) => (Some(wrap.clone()), std::slice::from_ref(inner)),
-                None => (None, wanted),
-            };
-            if let Some(i) = old.iter().position(|l| l.items.as_slice() == content) {
-                let mut layer = old.swap_remove(i);
+        // What each run draws: its wrap and the items its picture holds.
+        let wanted: Vec<(Range<usize>, Option<Wrap>, Vec<Item>)> = runs
+            .into_iter()
+            .map(|run| {
+                let unwrapped = match &items[run.clone()] {
+                    [item] => unwrap(item),
+                    _ => None,
+                };
+                match unwrapped {
+                    Some((wrap, inner)) => (run, Some(wrap), vec![inner]),
+                    None => (run.clone(), None, items[run].to_vec()),
+                }
+            })
+            .collect();
+        let work = &mut self.work;
+        let slot = &mut self.slots[at];
+        // The old layers no run takes are let go before anything is drawn.
+        let mut old: Vec<Option<Layer>> = std::mem::take(&mut slot.layers)
+            .into_iter()
+            .filter(|l| wanted.iter().any(|(_, _, c)| l.items == *c || folds(l, c)))
+            .map(Some)
+            .collect();
+        let mut live = others + old.iter().flatten().map(|l| l.bytes).sum::<usize>();
+        let mut layers = Vec::with_capacity(wanted.len());
+        let mut drawn = 0;
+        for (run, wrap, content) in wanted {
+            if let Some(mut layer) = old
+                .iter_mut()
+                .find_map(|l| l.take_if(|l| l.items == content))
+            {
                 if wrap.is_some() {
-                    self.work.composed += 1;
+                    work.composed += 1;
                 }
                 layer.wrap = wrap;
                 layers.push(layer);
                 continue;
             }
-            if budget.is_some_and(|b| drawn >= b) {
+            if let Some(mut layer) = old
+                .iter_mut()
+                .find_map(|l| l.take_if(|l| folds(l, &content)))
+            {
+                let extra = &content[layer.items.len()..];
+                if let (Some(target), Some(base)) = (reach(extra, scale, size), &layer.pixels) {
+                    // The fold takes the element's raster target and the box holding both
+                    // twice, its texture and its pixels, in place of the layer's.
+                    let both = union_box(base, target);
+                    let need = box_bytes(target) + 2 * box_bytes(both);
+                    if live - layer.bytes + need > PLAYED_BUDGET {
+                        slot.layers.clear();
+                        return Ok(false);
+                    }
+                    if let Some(top) = draw(&frame.list, &frame.faces, extra, scale, target)? {
+                        let pixels = over(base, &top);
+                        let bytes = 2 * pixels.bytes();
+                        work.peak = work
+                            .peak
+                            .max(live - layer.bytes + box_bytes(target) + bytes);
+                        let name = format!("played layer {} folded", layers.len());
+                        layer.picture = Some(upload(ctx, &pixels, size, name));
+                        live = live - layer.bytes + bytes;
+                        layer.bytes = bytes;
+                        layer.pixels = Some(pixels);
+                    }
+                }
+                work.folded += extra.len() as u64;
+                work.items += extra.len() as u64;
+                for ident in &idents[run.start + layer.items.len()..run.end] {
+                    *slot.rastered.entry(ident.clone()).or_default() += 1;
+                }
+                layer.items = content;
+                layers.push(layer);
+                continue;
+            }
+            if count.is_some_and(|c| drawn >= c) {
                 continue;
             }
             drawn += 1;
-            let picture = raster(ctx, &frame.list, frame, content, scale, size, layers.len())?;
-            self.work.layers += 1;
-            self.work.items += content.len() as u64;
+            work.layers += 1;
+            work.items += content.len() as u64;
             if wrap.is_some() {
-                self.work.composed += 1;
+                work.composed += 1;
             }
             for ident in &idents[run] {
                 *slot.rastered.entry(ident.clone()).or_default() += 1;
             }
-            let bytes = picture
-                .as_ref()
-                .map_or(0, |(t, _)| t.size()[0] * t.size()[1] * 4);
+            // A layer the screen draws as it stands keeps its pixels for a fold.
+            let keep = wrap.is_none();
+            let (picture, pixels, bytes) = match reach(&content, scale, size) {
+                None => (None, None, 0),
+                Some(target) => {
+                    let need = box_bytes(target) * if keep { 3 } else { 2 };
+                    if live + need > PLAYED_BUDGET {
+                        slot.layers.clear();
+                        return Ok(false);
+                    }
+                    match draw(&frame.list, &frame.faces, &content, scale, target)? {
+                        None => (None, None, 0),
+                        Some(pixels) => {
+                            let name = format!("played layer {}", layers.len());
+                            let picture = upload(ctx, &pixels, size, name);
+                            let bytes = pixels.bytes() * if keep { 2 } else { 1 };
+                            work.peak = work.peak.max(live + box_bytes(target) + bytes);
+                            (Some(picture), keep.then_some(pixels), bytes)
+                        }
+                    }
+                }
+            };
+            live += bytes;
             layers.push(Layer {
-                items: content.to_vec(),
+                items: content,
                 picture,
+                pixels,
                 bytes,
                 wrap,
             });
         }
         slot.layers = layers;
-        Ok(())
+        Ok(true)
+    }
+}
+
+/// Whether `layer` holds the pixels of `content`'s first items, so the others can be folded
+/// onto them.
+fn folds(layer: &Layer, content: &[Item]) -> bool {
+    layer.pixels.is_some()
+        && layer.wrap.is_none()
+        && content.len() > layer.items.len()
+        && content.starts_with(&layer.items)
+}
+
+/// The box holding `pixels` and `target`.
+fn union_box(pixels: &Pixels, target: PixelBox) -> PixelBox {
+    [
+        pixels.at[0].min(target[0]),
+        pixels.at[1].min(target[1]),
+        (pixels.at[0] + pixels.size[0]).max(target[2]),
+        (pixels.at[1] + pixels.size[1]).max(target[3]),
+    ]
+}
+
+/// Past [`MAX_LAYERS`], folds into the layer below it each element drawn alone that did not
+/// change this frame (`changed`), the ones that moved in the scene first, while the layer below
+/// is a run of elements drawn together: the element joins that run, now and in the frames after,
+/// until it changes again.
+fn fold_still(
+    runs: &mut Vec<Range<usize>>,
+    idents: &[Ident],
+    changed: &BTreeSet<Ident>,
+    slot: &mut Slot,
+) {
+    for moved_first in [true, false] {
+        let mut r = 1;
+        while runs.len() > MAX_LAYERS && r < runs.len() {
+            let ident = &idents[runs[r].start];
+            let below = runs[r - 1].clone();
+            let still = runs[r].len() == 1
+                && slot.split.contains(ident)
+                && !changed.contains(ident)
+                && (!moved_first || slot.moved.contains(ident));
+            let together = idents[below.clone()]
+                .iter()
+                .all(|i| !changed.contains(i) && !slot.split.contains(i));
+            let segment = slot.segments.get(&idents[below.start]).copied();
+            if let (true, true, Some(segment)) = (still, together, segment) {
+                slot.split.remove(ident);
+                slot.segments.insert(ident.clone(), segment);
+                runs[r - 1].end = runs[r].end;
+                runs.remove(r);
+                continue;
+            }
+            r += 1;
+        }
     }
 }
 
@@ -1134,65 +1267,6 @@ fn one_layer(n: usize) -> Vec<Range<usize>> {
     std::iter::once(0..n).collect()
 }
 
-/// `items` of `list` rasterised alone at `scale` into a target of `size`, cut to the pixels
-/// they cover and uploaded; `None` when they cover none.
-fn raster(
-    ctx: &Context,
-    list: &DisplayList,
-    frame: &Frame,
-    items: &[Item],
-    scale: f64,
-    size: [u32; 2],
-    n: usize,
-) -> Result<Option<(TextureHandle, Rect)>, CanvasError> {
-    let raster = slideglance_raster::render_items(
-        list,
-        &frame.faces,
-        items,
-        Affine::scale(scale, scale),
-        size[0],
-        size[1],
-    )
-    .map_err(CanvasError::Raster)?;
-    let (w, h) = (raster.width() as usize, raster.height() as usize);
-    let pixels = raster.premultiplied();
-    let Some((x0, y0, x1, y1)) = covered(pixels, w, h) else {
-        return Ok(None);
-    };
-    let (cw, ch) = (x1 - x0, y1 - y0);
-    let mut cut = Vec::with_capacity(cw * ch * 4);
-    for y in y0..y1 {
-        let row = (y * w + x0) * 4;
-        cut.extend_from_slice(&pixels[row..row + cw * 4]);
-    }
-    let image = ColorImage::from_rgba_premultiplied([cw, ch], &cut);
-    let texture = ctx.load_texture(
-        format!("played layer {n} {cw}x{ch}"),
-        image,
-        TextureOptions::LINEAR,
-    );
-    let (fw, fh) = (w as f32, h as f32);
-    let place = Rect::from_min_max(
-        pos2(x0 as f32 / fw, y0 as f32 / fh),
-        pos2(x1 as f32 / fw, y1 as f32 / fh),
-    );
-    Ok(Some((texture, place)))
-}
-
-/// The box of the pixels of a `w` by `h` premultiplied picture that are not wholly
-/// transparent, as left, top, right and bottom (the last two past the box).
-fn covered(pixels: &[u8], w: usize, h: usize) -> Option<(usize, usize, usize, usize)> {
-    let alpha = |x: usize, y: usize| pixels[(y * w + x) * 4 + 3];
-    let top = (0..h).find(|&y| (0..w).any(|x| alpha(x, y) != 0))?;
-    let bottom = (top..h).rev().find(|&y| (0..w).any(|x| alpha(x, y) != 0))? + 1;
-    let left = (0..w).find(|&x| (top..bottom).any(|y| alpha(x, y) != 0))?;
-    let right = (left..w)
-        .rev()
-        .find(|&x| (top..bottom).any(|y| alpha(x, y) != 0))?
-        + 1;
-    Some((left, top, right, bottom))
-}
-
 /// A length in device pixels as the raster backend rounds it: to the nearest, at least one.
 fn side(v: f64) -> u32 {
     let px = v.round().max(1.0);
@@ -1311,15 +1385,5 @@ mod tests {
                 }
             }
         }
-    }
-
-    #[test]
-    fn the_covered_box_holds_every_pixel_drawn() {
-        let (w, h) = (6, 4);
-        let mut pixels = vec![0u8; w * h * 4];
-        pixels[(w + 2) * 4 + 3] = 9;
-        pixels[(2 * w + 4) * 4 + 3] = 1;
-        assert_eq!(covered(&pixels, w, h), Some((2, 1, 5, 3)));
-        assert_eq!(covered(&vec![0u8; w * h * 4], w, h), None);
     }
 }
