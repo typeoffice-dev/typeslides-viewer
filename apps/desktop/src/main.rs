@@ -16,6 +16,11 @@
 
 #[cfg(target_os = "macos")]
 mod menu;
+// The one module of the workspace that may use `unsafe`: it receives macOS's open-documents
+// event and nothing else (see its documentation).
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+mod open_documents;
 
 #[cfg(not(target_arch = "wasm32"))]
 use eframe::{NativeOptions, Result as RunResult};
@@ -52,6 +57,12 @@ fn main() -> RunResult {
         "slideglance-viewer",
         options,
         Box::new(|creation| {
+            // A failure leaves the Finder's documents unopened in a running window, which goes
+            // to the app's log; the command line, 「열기」 and dropping still open them.
+            #[cfg(target_os = "macos")]
+            if let Err(why) = open_documents::install(&creation.egui_ctx) {
+                log::warn!("the Finder's open-documents event is not received: {why:?}");
+            }
             Ok(Box::new(desktop::Window::new(
                 &creation.egui_ctx,
                 viewer,
@@ -160,6 +171,11 @@ mod desktop {
             {
                 self.viewer.notify(Message::from(VIEWER_MENU_FAILED));
                 self.menu = None;
+            }
+            // The documents the Finder asked the running app to open, as 「열기」 opens them.
+            #[cfg(target_os = "macos")]
+            for path in crate::open_documents::take() {
+                self.viewer.open_path(&path);
             }
             self.dialogs.update(ctx, frame, &mut self.viewer);
             self.viewer.logic(ctx);

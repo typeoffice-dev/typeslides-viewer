@@ -359,6 +359,40 @@ export const openingScenarios = [
     },
   },
   {
+    id: "desktop/finder-open",
+    async run(ctx) {
+      // The Finder's route (「다음으로 열기」, a double click): `open -a` hands the documents to
+      // the running app as the system's open-documents event, never as its command line.
+      const deck = ctx.copy(ctx.decks.frame, DECK_NAME);
+      const other = ctx.copy(ctx.decks.frame, "제품 소개");
+      const text = join(ctx.folder("finder-text"), "매출.xlsx");
+      writeFileSync(text, "hello\n");
+      await using(await start(ctx, { home: ctx.folder("home-finder") }), async (app) => {
+        await app.waitFor({ role: "AXStaticText", value: ctx.t("look-start-title") });
+        execFileSync("open", ["-a", ctx.lane.app, deck]);
+        await app.until("the Finder's presentation", async () => (await title(app)) === ctx.t("viewer-window-title-open", { name: DECK_NAME }));
+        await toFrameSlide(ctx, app);
+        // A file that is neither: refused over the presentation shown.
+        execFileSync("open", ["-a", ctx.lane.app, text]);
+        const sentence = ctx.t("viewer-open-not-a-presentation", { name: basename(text) });
+        await app.waitFor({ role: "AXStaticText", contains: sentence }, `the bar 「${sentence}」`);
+        check((await title(app)) === ctx.t("viewer-window-title-open", { name: DECK_NAME }), `refusing the file left ${await title(app)}`);
+        await settle();
+        const shot = await app.capture(join(ctx.evidence, "desktop-finder-refused-file.png"));
+        await ctx.compare(ctx.rec, shot, "뷰어 · 열 수 없는 파일", {
+          regions: BARS_AND_MESSAGE,
+          reason: `${TEXT_REASON}; the bars and the message bar only (the body is V10's)`,
+        });
+        // Another presentation opened from the Finder takes the window's place.
+        execFileSync("open", ["-a", ctx.lane.app, other]);
+        await app.until("the second presentation", async () => (await title(app)) === ctx.t("viewer-window-title-open", { name: "제품 소개" }));
+        // The documents went to the window that runs, not to a second instance of the app.
+        const instances = execFileSync("pgrep", ["-f", join(ctx.lane.app, "Contents", "MacOS")], { encoding: "utf8" }).trim().split("\n");
+        check(instances.length === 1, `the Finder's documents started ${instances.length} instances of the app`);
+      });
+    },
+  },
+  {
     id: "desktop/app-data-refused",
     async run(ctx) {
       const deck = ctx.copy(ctx.decks.frame, DECK_NAME);
