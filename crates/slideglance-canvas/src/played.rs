@@ -26,11 +26,12 @@ use std::sync::Arc;
 
 use egui::epaint::Vertex;
 use egui::{
-    Color32, ColorImage, Context, Id, Mesh, Painter, Rect, Shape, TextureHandle, TextureOptions,
-    Vec2, pos2,
+    Color32, ColorImage, Context, Id, Mesh, Painter, Rect, Shape, TextureHandle, TextureId,
+    TextureOptions, Vec2, pos2,
 };
 use slideglance_draw::{
-    Affine, DisplayList, Item, Opacity, Path, PathEl, Point, Rect as SlideRect,
+    Affine, DisplayList, Fill, GradientStop, Item, Mask, MaskKind, Opacity, Paint, Path, PathEl,
+    Point, Rect as SlideRect, Spread,
 };
 use slideglance_model::deck::Deck;
 use slideglance_playback::{
@@ -130,13 +131,68 @@ struct Layer {
 }
 
 /// What a layer's wrapping groups do that the screen composes on the picture of what they
-/// wrap: the map from the picture's slide px to the slide's, its opacity and the rectangle of
-/// the slide it is cut to.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// wrap: the map from the picture's slide px to the slide's, its opacity, the rectangle of the
+/// slide it is cut to and the soft edge a wipe or a split masks it with.
+#[derive(Clone, Debug, PartialEq)]
 struct Wrap {
     at: Affine,
     opacity: f32,
     clip: Option<SlideRect>,
+    ramp: Option<Ramp>,
+}
+
+/// A mask whose alpha changes along one axis of the picture alone, as a wipe's and a split's
+/// do: offset 0 at `from` and 1 at `to` along x (`across`) or y, in the picture's slide px,
+/// and the alphas at the offsets `stops` names, in order, the ends carried on past them.
+#[derive(Clone, Debug, PartialEq)]
+struct Ramp {
+    across: bool,
+    from: f64,
+    to: f64,
+    stops: Vec<(f64, f32)>,
+}
+
+impl Ramp {
+    /// The alpha at `x` along the axis: coming from below (`after` false) or from above, so a
+    /// hard edge (two stops at one offset) has each side's alpha.
+    fn alpha(&self, x: f64, after: bool) -> f32 {
+        let span = self.to - self.from;
+        let t = if span == 0.0 {
+            0.0
+        } else {
+            (x - self.from) / span
+        };
+        let Some(first) = self.stops.first() else {
+            return 0.0;
+        };
+        let last = self.stops[self.stops.len() - 1];
+        if t < first.0 || (t == first.0 && !after) {
+            return first.1;
+        }
+        if t > last.0 || (t == last.0 && after) {
+            return last.1;
+        }
+        for w in self.stops.windows(2) {
+            let (a, b) = (w[0], w[1]);
+            let inside = if after {
+                t >= a.0 && t < b.0
+            } else {
+                t > a.0 && t <= b.0
+            };
+            if inside {
+                let k = ((t - a.0) / (b.0 - a.0)) as f32;
+                return a.1 + (b.1 - a.1) * k;
+            }
+        }
+        last.1
+    }
+
+    /// Where along the axis the alpha's slope changes, in the picture's slide px.
+    fn breaks(&self) -> impl Iterator<Item = f64> + '_ {
+        self.stops
+            .iter()
+            .map(|(o, _)| self.from + (self.to - self.from) * o)
+    }
 }
 
 /// A place a played slide is drawn in.
@@ -410,7 +466,7 @@ impl PlayedCache {
             let Some((texture, cut)) = &layer.picture else {
                 continue;
             };
-            let Some(wrap) = layer.wrap else {
+            let Some(wrap) = &layer.wrap else {
                 let on = Rect::from_min_max(
                     rect.lerp_inside(cut.min.to_vec2()),
                     rect.lerp_inside(cut.max.to_vec2()),
@@ -418,37 +474,7 @@ impl PlayedCache {
                 painter.image(texture.id(), on, full, Color32::WHITE);
                 continue;
             };
-            // The picture's corners in slide px, moved by the wrap and placed on the screen.
-            let corners = [
-                (cut.min.x, cut.min.y),
-                (cut.max.x, cut.min.y),
-                (cut.max.x, cut.max.y),
-                (cut.min.x, cut.max.y),
-            ]
-            .map(|(u, v)| {
-                let p = wrap
-                    .at
-                    .apply(Point::new(f64::from(u) * w, f64::from(v) * h));
-                rect.lerp_inside(Vec2::new((p.x / w) as f32, (p.y / h) as f32))
-            });
-            let uv = [
-                full.left_top(),
-                full.right_top(),
-                full.right_bottom(),
-                full.left_bottom(),
-            ];
-            let alpha = (wrap.opacity.clamp(0.0, 1.0) * 255.0).round() as u8;
-            let tint = Color32::from_rgba_premultiplied(alpha, alpha, alpha, alpha);
-            let mut mesh = Mesh::with_texture(texture.id());
-            for (pos, uv) in corners.into_iter().zip(uv) {
-                mesh.vertices.push(Vertex {
-                    pos,
-                    uv,
-                    color: tint,
-                });
-            }
-            mesh.add_triangle(0, 1, 2);
-            mesh.add_triangle(0, 2, 3);
+            let mesh = wrapped_mesh(texture.id(), *cut, wrap, (w, h), rect);
             let clipped = match wrap.clip {
                 Some(c) => {
                     let on = Rect::from_min_max(
@@ -542,7 +568,7 @@ impl PlayedCache {
                 _ => None,
             };
             let (wrap, content) = match &unwrapped {
-                Some((wrap, inner)) => (Some(*wrap), std::slice::from_ref(inner)),
+                Some((wrap, inner)) => (Some(wrap.clone()), std::slice::from_ref(inner)),
                 None => (None, wanted),
             };
             if let Some(i) = old.iter().position(|l| l.items.as_slice() == content) {
@@ -578,32 +604,105 @@ impl PlayedCache {
     }
 }
 
+/// The picture `texture`, cut from the slide's unit rectangle `cut`, moved and faded by
+/// `wrap` and placed on the screen rectangle `rect` of a slide `size` px: one quad, or a strip
+/// of quads along a ramp, each corner's alpha the ramp's there.
+fn wrapped_mesh(texture: TextureId, cut: Rect, wrap: &Wrap, size: (f64, f64), rect: Rect) -> Mesh {
+    let (w, h) = size;
+    let (x0, y0) = (f64::from(cut.min.x) * w, f64::from(cut.min.y) * h);
+    let (x1, y1) = (f64::from(cut.max.x) * w, f64::from(cut.max.y) * h);
+    let (lo, hi) = match &wrap.ramp {
+        Some(r) if r.across => (x0, x1),
+        Some(_) => (y0, y1),
+        None => (x0, x1),
+    };
+    let mut cuts = vec![lo, hi];
+    if let Some(ramp) = &wrap.ramp {
+        cuts.extend(ramp.breaks().filter(|x| *x > lo && *x < hi));
+        cuts.sort_by(f64::total_cmp);
+    }
+    let on_screen = |x: f64, y: f64| {
+        let p = wrap.at.apply(Point::new(x, y));
+        rect.lerp_inside(Vec2::new((p.x / w) as f32, (p.y / h) as f32))
+    };
+    let tint = |alpha: f32| {
+        let a = (wrap.opacity.clamp(0.0, 1.0) * alpha.clamp(0.0, 1.0) * 255.0).round() as u8;
+        Color32::from_rgba_premultiplied(a, a, a, a)
+    };
+    let mut mesh = Mesh::with_texture(texture);
+    for pair in cuts.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        if b <= a && cuts.len() > 2 {
+            continue;
+        }
+        let (start, end) = match &wrap.ramp {
+            Some(r) => (tint(r.alpha(a, true)), tint(r.alpha(b, false))),
+            None => (tint(1.0), tint(1.0)),
+        };
+        let across = wrap.ramp.as_ref().is_none_or(|r| r.across);
+        // The quad's corners from `a` to `b` along the axis, the whole picture the other way.
+        let corners = if across {
+            [(a, y0, start), (b, y0, end), (b, y1, end), (a, y1, start)]
+        } else {
+            [(x0, a, start), (x1, a, start), (x1, b, end), (x0, b, end)]
+        };
+        let base = mesh.vertices.len() as u32;
+        for (x, y, color) in corners {
+            let uv = pos2(
+                ((x - x0) / (x1 - x0).max(f64::MIN_POSITIVE)) as f32,
+                ((y - y0) / (y1 - y0).max(f64::MIN_POSITIVE)) as f32,
+            );
+            mesh.vertices.push(Vertex {
+                pos: on_screen(x, y),
+                uv,
+                color,
+            });
+        }
+        mesh.add_triangle(base, base + 1, base + 2);
+        mesh.add_triangle(base, base + 2, base + 3);
+    }
+    mesh
+}
+
 /// `item` as wrapping groups around what they draw: groups of the playback's own (no key) with
-/// no mask, filter, link or snap, whose transforms, opacities and clips standing square to the
-/// slide fold into one `Wrap`. What they draw is the item inside a chain of one-item groups, or
-/// the innermost group itself without its transform, opacity and clip when it holds several
-/// items (a whole slide a transition moves or fades). `None` when `item` is no such group or a
-/// clip is not a rectangle standing square to the slide.
+/// no filter, link or snap, whose transforms, opacities, clips standing square to the slide
+/// and one mask that is a [`Ramp`] fold into one `Wrap`. What they draw is the item inside a
+/// chain of one-item groups, or the innermost group itself without its transform, opacity,
+/// clip and mask when it holds several items (a whole slide a transition moves, fades or
+/// wipes). `None` when `item` is no such group, a clip is not a rectangle standing square to
+/// the slide, or a group below the ramp's moves what it masks.
 fn unwrap(item: &Item) -> Option<(Wrap, Item)> {
     let mut wrap = Wrap {
         at: Affine::IDENTITY,
         opacity: 1.0,
         clip: None,
+        ramp: None,
     };
+    // The map of the masked group's space, which the picture's must stay.
+    let mut ramp_at = None;
     let mut inner = item;
     let mut depth = 0;
     while let Item::Group(group) = inner {
         let plain = group.key.is_none()
-            && group.mask.is_none()
             && group.filter.is_none()
             && group.link.is_none()
             && group.snap.is_none();
         let bare = group.transform == Affine::IDENTITY
             && group.opacity == Opacity::OPAQUE
-            && group.clip.is_none();
+            && group.clip.is_none()
+            && group.mask.is_none();
         if !plain || (group.items.len() != 1 && bare) {
             break;
         }
+        // A mask other than one ramp is drawn into the picture, with what it masks.
+        let ramp = match &group.mask {
+            Some(_) if wrap.ramp.is_some() => break,
+            Some(mask) => match ramp_of(mask) {
+                Some(ramp) => Some(ramp),
+                None => break,
+            },
+            None => None,
+        };
         let at = wrap.at.then(group.transform);
         if let Some(clip) = &group.clip {
             let cut = rect_of(&clip.path).filter(|_| at.is_axis_aligned())?;
@@ -613,6 +712,16 @@ fn unwrap(item: &Item) -> Option<(Wrap, Item)> {
                 None => cut,
             });
         }
+        if let Some((ramp, cut)) = ramp {
+            // Past the mask's rectangle the mask shows nothing.
+            let cut = at.covering(cut);
+            wrap.clip = Some(match wrap.clip {
+                Some(c) => intersection(c, cut)?,
+                None => cut,
+            });
+            wrap.ramp = Some(ramp);
+            ramp_at = Some(at);
+        }
         wrap.at = at;
         wrap.opacity *= group.opacity.get() as f32;
         depth += 1;
@@ -621,11 +730,92 @@ fn unwrap(item: &Item) -> Option<(Wrap, Item)> {
             core.transform = Affine::IDENTITY;
             core.opacity = Opacity::OPAQUE;
             core.clip = None;
+            core.mask = None;
+            if ramp_at.is_some_and(|a| a != wrap.at) {
+                return None;
+            }
             return Some((wrap, Item::Group(core)));
         }
         inner = &group.items[0];
     }
+    if ramp_at.is_some_and(|a| a != wrap.at) {
+        return None;
+    }
     (depth > 0).then(|| (wrap, inner.clone()))
+}
+
+/// `mask` as a [`Ramp`] in its group's space and the rectangle past which it shows nothing:
+/// one rectangle standing square to the axes (in groups that only move or scale it), filled
+/// white with a linear gradient along x or y whose ends carry on. A mask that draws nothing
+/// is a ramp of alpha 0. `None` for any other mask.
+fn ramp_of(mask: &Mask) -> Option<(Ramp, SlideRect)> {
+    let Some(mut item) = (match mask.items.as_slice() {
+        [] => None,
+        [item] => Some(item),
+        _ => return None,
+    }) else {
+        let ramp = Ramp {
+            across: true,
+            from: 0.0,
+            to: 1.0,
+            stops: vec![(0.0, 0.0)],
+        };
+        return Some((ramp, SlideRect::new(0.0, 0.0, 0.0, 0.0)));
+    };
+    let mut at = Affine::IDENTITY;
+    while let Item::Group(g) = item {
+        let bare = g.items.len() == 1
+            && g.clip.is_none()
+            && g.mask.is_none()
+            && g.filter.is_none()
+            && g.opacity == Opacity::OPAQUE;
+        if !bare {
+            return None;
+        }
+        at = at.then(g.transform);
+        item = &g.items[0];
+    }
+    let Item::Path(path) = item else {
+        return None;
+    };
+    let Some(Fill {
+        paint: Paint::Linear(gradient),
+        ..
+    }) = &path.fill
+    else {
+        return None;
+    };
+    if path.stroke.is_some() || gradient.spread != Spread::Pad || !at.is_axis_aligned() {
+        return None;
+    }
+    let cut = at.covering(rect_of(&path.path)?);
+    let to_space = at.then(gradient.transform);
+    if !to_space.is_axis_aligned() {
+        return None;
+    }
+    let (a, b) = (to_space.apply(gradient.start), to_space.apply(gradient.end));
+    let across = (a.y - b.y).abs() < 1e-9;
+    if !across && (a.x - b.x).abs() >= 1e-9 {
+        return None;
+    }
+    let white = |c: &GradientStop| {
+        let k = c.color.rgb;
+        (k.r, k.g, k.b) == (255, 255, 255)
+    };
+    let stops = gradient.stops.as_slice();
+    if mask.kind == MaskKind::Luminance && !stops.iter().all(white) {
+        return None;
+    }
+    let ramp = Ramp {
+        across,
+        from: if across { a.x } else { a.y },
+        to: if across { b.x } else { b.y },
+        stops: stops
+            .iter()
+            .map(|s| (s.offset, s.color.alpha.clamp(0.0, 1.0) as f32))
+            .collect(),
+    };
+    Some((ramp, cut))
 }
 
 /// The rectangle `path` outlines, when it is one standing square to its axes.
@@ -836,6 +1026,11 @@ fn side(v: f64) -> u32 {
 
 #[cfg(test)]
 mod tests {
+    use slideglance_color::{ResolvedColor, Rgb as ColorRgb};
+    use slideglance_draw::{FillRule, PathItem};
+    use slideglance_playback::transition::Transition;
+    use slideglance_playback::{TransitionKind, transition};
+
     use super::*;
 
     fn ident(key: &str) -> Ident {
@@ -863,6 +1058,82 @@ mod tests {
         let segments = BTreeMap::from([(ident("a"), 0), (ident("b"), 1), (ident("c"), 1)]);
         let split = BTreeSet::from([ident("x")]);
         assert_eq!(runs(&idents, &split, &segments), vec![0..1, 1..3]);
+    }
+
+    /// A frame of `w` by `h` px filled with one colour.
+    fn filled(w: f64, h: f64, rgb: (u8, u8, u8)) -> Frame {
+        let mut list = DisplayList::new(w, h).unwrap();
+        list.items.push(Item::Path(PathItem::filled(
+            Path::rect(SlideRect::new(0.0, 0.0, w, h)).unwrap(),
+            Fill {
+                paint: Paint::Solid(ResolvedColor::opaque(ColorRgb::new(rgb.0, rgb.1, rgb.2))),
+                rule: FillRule::NonZero,
+            },
+        )));
+        Frame {
+            list,
+            faces: Vec::new(),
+            text_ranges: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_split_composed_from_its_picture_shows_what_its_mask_shows() {
+        let (w, h) = (96.0, 54.0);
+        let (from, into) = (filled(w, h, (0, 0, 255)), filled(w, h, (255, 0, 0)));
+        for (horizontal, out) in [(false, true), (true, false)] {
+            let split = Transition {
+                kind: TransitionKind::Split { horizontal, out },
+                duration: 1000,
+            };
+            for t in [150, 500, 850] {
+                let played = transition(&from, &into, &split, t).unwrap();
+                let list = &played.frame.list;
+                let incoming = &list.items[1];
+                let (wrap, inner) = unwrap(incoming).expect("the incoming slide under its ramp");
+                assert!(wrap.ramp.is_some(), "the split's mask is a ramp");
+                // What the backend draws of the masked slide, and of its picture alone.
+                let masked = slideglance_raster::render_items(
+                    list,
+                    &[],
+                    std::slice::from_ref(incoming),
+                    Affine::IDENTITY,
+                    96,
+                    54,
+                )
+                .unwrap();
+                let picture = slideglance_raster::render_items(
+                    list,
+                    &[],
+                    std::slice::from_ref(&inner),
+                    Affine::IDENTITY,
+                    96,
+                    54,
+                )
+                .unwrap();
+                let (m, p) = (masked.premultiplied(), picture.premultiplied());
+                let ramp = wrap.ramp.as_ref().unwrap();
+                let clip = wrap.clip.unwrap();
+                for y in 0..54 {
+                    for x in 0..96 {
+                        let (cx, cy) = (f64::from(x) + 0.5, f64::from(y) + 0.5);
+                        let along = if ramp.across { cx } else { cy };
+                        let inside = cx >= clip.x
+                            && cx <= clip.right()
+                            && cy >= clip.y
+                            && cy <= clip.bottom();
+                        let alpha = if inside { ramp.alpha(along, true) } else { 0.0 };
+                        let i = ((y * 96 + x) * 4 + 3) as usize;
+                        let want = f32::from(p[i]) * alpha * wrap.opacity;
+                        assert!(
+                            (want - f32::from(m[i])).abs() <= 3.0,
+                            "split {horizontal} {out} at {t} ms, pixel {x},{y}: {} drawn, {want} composed",
+                            m[i]
+                        );
+                    }
+                }
+            }
+        }
     }
 
     #[test]

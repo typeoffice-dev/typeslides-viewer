@@ -26,5 +26,6 @@ egui.workspace = true
 libm.workspace = true
 
 [dev-dependencies]
+slideglance-color.workspace = true
 slideglance-session.workspace = true
 egui_kittest.workspace = true

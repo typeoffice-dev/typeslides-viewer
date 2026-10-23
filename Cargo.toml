@@ -35,6 +35,7 @@ slideglance-render = { git = "https://github.com/SlideGlance/slideglance-builder
 slideglance-raster = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "7ae0696189a564de3659b6d720fcadbb07b189d8" }
 slideglance-font = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "7ae0696189a564de3659b6d720fcadbb07b189d8" }
 slideglance-draw = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "7ae0696189a564de3659b6d720fcadbb07b189d8" }
+slideglance-color = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "7ae0696189a564de3659b6d720fcadbb07b189d8" }
 slideglance-pdf = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "7ae0696189a564de3659b6d720fcadbb07b189d8" }
 slideglance-pptx = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "7ae0696189a564de3659b6d720fcadbb07b189d8" }
 slideglance-playback = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "7ae0696189a564de3659b6d720fcadbb07b189d8" }
