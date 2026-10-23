@@ -99,6 +99,7 @@ pub struct SectionedList<'a> {
     sections: &'a [ListSection],
     row_height: f32,
     top: f32,
+    header_gap: f32,
     scroll_to: Option<usize>,
 }
 
@@ -117,6 +118,7 @@ impl<'a> SectionedList<'a> {
             sections,
             row_height,
             top: 0.0,
+            header_gap: 0.0,
             scroll_to: None,
         }
     }
@@ -126,6 +128,15 @@ impl<'a> SectionedList<'a> {
     #[must_use]
     pub fn top(mut self, top: f32) -> Self {
         self.top = top;
+        self
+    }
+
+    /// Leaves `gap` points between a section's header and its first row, as the sorter keeps
+    /// its first row 40 below the workspace's top under a header 6 below it (viewer.md 「치수」
+    /// 여러 슬라이드).
+    #[must_use]
+    pub fn header_gap(mut self, gap: f32) -> Self {
+        self.header_gap = gap;
         self
     }
 
@@ -143,7 +154,7 @@ impl<'a> SectionedList<'a> {
         for section in self.sections {
             starts.push(y);
             if section.name.is_some() {
-                y += SECTION_HEIGHT;
+                y += SECTION_HEIGHT + self.header_gap;
             }
             if !section.collapsed {
                 y += self.row_height * section.rows as f32;
@@ -185,7 +196,7 @@ impl<'a> SectionedList<'a> {
                         {
                             response.toggled = Some(s);
                         }
-                        y += SECTION_HEIGHT;
+                        y += SECTION_HEIGHT + self.header_gap;
                     }
                     if !section.collapsed && section.rows > 0 {
                         let top = viewport.min.y - y;
@@ -225,7 +236,7 @@ impl<'a> SectionedList<'a> {
                     return None;
                 }
                 let header = if section.name.is_some() {
-                    SECTION_HEIGHT
+                    SECTION_HEIGHT + self.header_gap
                 } else {
                     0.0
                 };

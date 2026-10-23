@@ -9,14 +9,17 @@
 
 use egui::{Key, Ui, vec2};
 use slideglance_l10n::Args;
-use slideglance_look::tokens::slides::{SORTER_ROW_GAP, SORTER_TOP, SORTER_WIDTH, sorter_row};
-use slideglance_look::widgets::{ListSection, Notice, SectionedList, Surface, WindowLayout};
+use slideglance_look::tokens::slides::{
+    SECTION_HEIGHT, SECTION_INSET, SORTER_ROW_GAP, SORTER_TOP, SORTER_WIDTH, sorter_row,
+};
+use slideglance_look::widgets::{Notice, SectionedList, Surface, WindowLayout};
 
 use crate::commands::Command;
 use crate::components::{NumberPlace, SlideTile};
 use crate::keys::{
     VIEWER_SLIDE_HIDDEN, VIEWER_SLIDES_EMPTY_TITLE, VIEWER_SLIDES_EMPTY_TITLE__HINT,
 };
+use crate::sections::slide_runs;
 use crate::{Viewer, shown_in_show};
 
 impl Viewer {
@@ -85,19 +88,31 @@ impl Viewer {
             ui.add(empty);
             return;
         }
-        let rows = n.div_ceil(columns);
+        // Each section starts a row of its own; its rows keep the grid's columns.
+        let runs = slide_runs(deck);
         let scale = f64::from(SORTER_WIDTH * ui.ctx().pixels_per_point()) / width.max(1.0);
-        let sections = [ListSection::rows(rows)];
+        let sections = self.list_sections(&runs, |run| run.len.div_ceil(columns));
         let (canvas, l10n, chosen) = (&mut self.canvas, &self.l10n, self.slide);
         let (mut picked, mut opened) = (None, None);
+        // A first section's header stands 6 below the workspace's top and its previews keep
+        // their 40 (viewer.md 「치수」 여러 슬라이드 · 섹션 머리글, 미리 보기).
+        let top = match runs.first().is_some_and(|run| run.name.is_some()) {
+            true => SECTION_INSET,
+            false => SORTER_TOP,
+        };
         let list = SectionedList::new(&self.look, "sorter", &sections, height + SORTER_ROW_GAP)
-            .top(SORTER_TOP);
-        list.show(ui, |ui, row| {
+            .top(top)
+            .header_gap(SORTER_TOP - SECTION_INSET - SECTION_HEIGHT);
+        let folds = list.show(ui, |ui, row| {
+            let Some(run) = runs.get(row.section) else {
+                return;
+            };
             ui.horizontal(|ui| {
                 ui.add_space(space);
                 ui.spacing_mut().item_spacing = vec2(space, 0.0);
-                let first = row.index * columns;
-                for index in (first..first + columns).take_while(|i| *i < n) {
+                let first = run.start + row.row * columns;
+                let end = run.start + run.len;
+                for index in (first..first + columns).take_while(|i| *i < end) {
                     let picture = canvas
                         .cache_mut()
                         .picture(ui.ctx(), deck, index, &options, scale)
@@ -124,6 +139,7 @@ impl Viewer {
                 }
             });
         });
+        self.fold_pressed(&runs, folds);
         if let Some(index) = opened {
             self.go_to(index);
             self.run(ui.ctx(), Command::Normal);

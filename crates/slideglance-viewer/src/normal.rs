@@ -10,8 +10,8 @@ use slideglance_l10n::Args;
 use slideglance_look::Icon;
 use slideglance_look::tokens::window::SLIDE_LIST_WIDTH;
 use slideglance_look::widgets::{
-    Edge, FindField, Label, ListSection, Notice, SectionedList, StatusSegment, Surface, Tone,
-    Toolbar, ToolbarCommand, ToolbarItem, WindowLayout, ZoomAnswer, ZoomNames, ZoomSlider,
+    Edge, FindField, Label, Notice, SectionedList, StatusSegment, Surface, Tone, Toolbar,
+    ToolbarCommand, ToolbarItem, WindowLayout, ZoomAnswer, ZoomNames, ZoomSlider,
 };
 
 use crate::commands::{Command, Notation, STATUS_BAR, Slot, TOOLBAR, pinned, shortcut_text};
@@ -22,6 +22,7 @@ use crate::keys::{
     VIEWER_SLIDES_EMPTY_TITLE__HINT, VIEWER_SLIDES_NO_DECK_TITLE, VIEWER_SLIDES_NOT_BUILT_TITLE,
     VIEWER_ZOOM_SLIDER,
 };
+use crate::sections::slide_runs;
 use crate::show::slide_failed;
 use crate::{Hit, THUMBNAIL_WIDTH, View, Viewer, shown_in_show};
 
@@ -378,13 +379,13 @@ impl Viewer {
             false => THUMBNAIL_WIDTH * 0.75,
         };
         let size = vec2(THUMBNAIL_WIDTH, height);
-        let sections = [ListSection::rows(deck.slides.len())];
+        let runs = slide_runs(deck);
+        let sections = self.list_sections(&runs, |run| run.len);
         let scale = f64::from(THUMBNAIL_WIDTH * ui.ctx().pixels_per_point()) / width.max(1.0);
         let (canvas, l10n, chosen) = (&mut self.canvas, &self.l10n, self.slide);
         let mut picked = None;
-        SectionedList::new(&self.look, "slide list", &sections, height + LIST_GAP).show(
-            ui,
-            |ui, row| {
+        let folds = SectionedList::new(&self.look, "slide list", &sections, height + LIST_GAP)
+            .show(ui, |ui, row| {
                 let index = row.index;
                 let picture = canvas
                     .cache_mut()
@@ -397,8 +398,8 @@ impl Viewer {
                 if ui.add(tile).clicked() {
                     picked = Some(index);
                 }
-            },
-        );
+            });
+        self.fold_pressed(&runs, folds);
         if let Some(index) = picked {
             self.go_to(index);
         }

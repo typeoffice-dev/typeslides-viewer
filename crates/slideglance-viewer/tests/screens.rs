@@ -22,12 +22,14 @@ use egui::os::OperatingSystem;
 use egui::{Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use slideglance_doc::ENTRY;
+use slideglance_doc::{ENTRY, Files};
 use slideglance_font::AppFonts;
 use slideglance_l10n::{Args, Language, Localizer};
 use slideglance_look::tokens::CONTENT_WIDTH;
 use slideglance_look::tokens::show::{READING_BAR_HEIGHT, READING_BAR_MARGIN};
-use slideglance_look::tokens::slides::{SORTER_GAP, SORTER_ROW, SORTER_TOP, SORTER_WIDTH};
+use slideglance_look::tokens::slides::{
+    SECTION_INSET, SORTER_GAP, SORTER_ROW, SORTER_TOP, SORTER_WIDTH,
+};
 use slideglance_look::tokens::toolbar::TOOLBAR_HEIGHT;
 use slideglance_look::tokens::window::{TITLE_BAR_HEIGHT, WINDOW_BUTTONS_WIDTH};
 use slideglance_look::widgets::page::PAGE_MARGIN;
@@ -53,12 +55,27 @@ fn harness_over(
     width: f32,
     height: f32,
 ) -> Harness<'static, Viewer> {
-    let app: Arc<AppFonts> = common::app_fonts();
+    let files = deck.then(test_deck);
+    harness_of(files, language, width, height)
+}
+
+/// The canvas's test deck's files.
+fn test_deck() -> Files {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../slideglance-canvas/tests/deck");
-    let files = slideglance_doc::read_folder(&folder).unwrap();
-    let mut viewer = match deck {
-        true => Viewer::new(Session::view_files(files, ENTRY, Some(Arc::clone(&app)))),
-        false => Viewer::default(),
+    slideglance_doc::read_folder(&folder).unwrap()
+}
+
+/// The viewer over `files`, or with nothing open, as [`harness`] draws it.
+fn harness_of(
+    files: Option<Files>,
+    language: Language,
+    width: f32,
+    height: f32,
+) -> Harness<'static, Viewer> {
+    let app: Arc<AppFonts> = common::app_fonts();
+    let mut viewer = match files {
+        Some(files) => Viewer::new(Session::view_files(files, ENTRY, Some(Arc::clone(&app)))),
+        None => Viewer::default(),
     };
     viewer.set_language(language);
     // As the macOS app draws it, under the system's window buttons.
@@ -141,6 +158,89 @@ fn the_sorter_grid_stands_centred_at_three_widths() {
         }
         assert!(space >= SORTER_GAP, "{width}");
     }
+}
+
+/// The test deck in two sections, 「개요」 with its first slide and 「실적」 with the other two.
+fn sectioned_deck() -> Files {
+    let mut files = test_deck();
+    let entry = files.get_mut(ENTRY).expect("the test deck's entry");
+    let source = String::from_utf8(entry.clone()).unwrap();
+    let sectioned = source
+        .replace(
+            "import { Presentation } from",
+            "import { Presentation, Section } from",
+        )
+        .replace(
+            "    <Words />\n    <Columns />\n    <Aside />",
+            "    <Section name=\"개요\">\n      <Words />\n    </Section>\n    <Section name=\"실적\">\n      <Columns />\n      <Aside />\n    </Section>",
+        );
+    assert_ne!(sectioned, source, "the test deck's entry changed");
+    *entry = sectioned.into_bytes();
+    files
+}
+
+/// The slide list and the sorter group the slides under their sections' headers (viewer.md
+/// 「창 구성」 슬라이드 목록, 「치수」 여러 슬라이드 · 섹션 머리글): each section's header above
+/// its slides, a section's first preview starting a row of its own in the sorter, and a press
+/// on a header folding its slides away in both views.
+#[test]
+fn the_slide_list_and_the_sorter_fold_the_sections() {
+    let mut h = harness_of(Some(sectioned_deck()), Language::Korean, 1600.0, 1000.0);
+    let headers = |h: &Harness<'static, Viewer>| -> Vec<(String, Rect)> {
+        ["개요", "실적"]
+            .iter()
+            .filter_map(|name| {
+                h.query_by_label(name)
+                    .map(|n| ((*name).to_owned(), n.rect()))
+            })
+            .collect()
+    };
+    let tiles = |h: &Harness<'static, Viewer>| -> Vec<Rect> {
+        h.query_all_by_role(Role::ListItem)
+            .map(|n| n.rect())
+            .collect()
+    };
+    // The slide list: 「개요」, slide 1, 「실적」, slides 2 and 3, one under the other.
+    let shown = headers(&h);
+    assert_eq!(shown.len(), 2, "{shown:?}");
+    let list = tiles(&h);
+    assert_eq!(list.len(), 3, "{list:?}");
+    assert!(
+        shown[0].1.bottom() <= list[0].top() + 0.5,
+        "{shown:?} {list:?}"
+    );
+    assert!(
+        list[0].bottom() <= shown[1].1.top() + 0.5,
+        "{shown:?} {list:?}"
+    );
+    assert!(
+        shown[1].1.bottom() <= list[1].top() + 0.5,
+        "{shown:?} {list:?}"
+    );
+    // The sorter: 「실적」's first preview starts a row under 「개요」's, in the first column.
+    h.state_mut().set_view(View::Sorter);
+    h.run();
+    let grid = tiles(&h);
+    assert_eq!(grid.len(), 3, "{grid:?}");
+    // 「개요」's header 6 below the workspace's top, its preview at the 40 the sorter keeps.
+    let workspace_top = HARNESS_MARGIN + TITLE_BAR_HEIGHT + TOOLBAR_HEIGHT;
+    let first = h.get_by_label("개요").rect();
+    assert_eq!(first.top(), workspace_top + SECTION_INSET, "{first:?}");
+    assert_eq!(grid[0].top(), workspace_top + SORTER_TOP, "{grid:?}");
+    assert!(grid[1].top() > grid[0].bottom(), "{grid:?}");
+    assert_eq!(grid[1].left(), grid[0].left(), "{grid:?}");
+    assert_eq!(grid[2].top(), grid[1].top(), "{grid:?}");
+    h.snapshot("sorter_sections");
+    // Folding 「실적」 in the sorter folds it in the slide list too.
+    h.get_by_label("실적").click();
+    h.run();
+    assert_eq!(tiles(&h).len(), 1, "the sorter folded 「실적」");
+    h.state_mut().set_view(View::Normal);
+    h.run();
+    assert_eq!(tiles(&h).len(), 1, "the slide list keeps 「실적」 folded");
+    h.get_by_label("실적").click();
+    h.run();
+    assert_eq!(tiles(&h).len(), 3, "a second press unfolds it");
 }
 
 /// The reading view's bar stands in the band under the slide as viewer.md 「치수」 읽기용 보기 ·
