@@ -88,7 +88,6 @@ impl Viewer {
         let size = vec2(SORTER_WIDTH, height);
         let (columns, space) = sorter_row(ui.available_width());
         self.sorter_columns = columns;
-        let n = deck.slides.len();
         // Each section starts a row of its own; its rows keep the grid's columns.
         let runs = slide_runs(deck);
         // The slides of each list row, counted across the sections as the list counts its rows.
