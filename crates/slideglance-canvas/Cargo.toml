@@ -15,6 +15,7 @@ slideglance-model.workspace = true
 slideglance-doc.workspace = true
 slideglance-font.workspace = true
 slideglance-draw.workspace = true
+slideglance-color.workspace = true
 slideglance-render.workspace = true
 slideglance-raster.workspace = true
 slideglance-playback.workspace = true
@@ -26,6 +27,5 @@ egui.workspace = true
 libm.workspace = true
 
 [dev-dependencies]
-slideglance-color.workspace = true
 slideglance-session.workspace = true
 egui_kittest.workspace = true
