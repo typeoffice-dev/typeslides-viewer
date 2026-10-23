@@ -4782,6 +4782,7 @@ dependencies = [
  "egui",
  "egui_kittest",
  "libm",
+ "slideglance-color",
  "slideglance-doc",
  "slideglance-draw",
  "slideglance-font",
