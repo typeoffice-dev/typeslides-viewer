@@ -456,8 +456,8 @@ impl Viewer {
 fn location(path: &Path, home: Option<&Path>) -> String {
     match home.and_then(|h| path.strip_prefix(h).ok()) {
         Some(rest) if rest.as_os_str().is_empty() => "~".to_string(),
-        Some(rest) => format!("~/{}", rest.to_string_lossy()),
-        None => path.to_string_lossy().into_owned(),
+        Some(rest) => format!("~/{}", shown_name(&rest.to_string_lossy())),
+        None => shown_name(&path.to_string_lossy()),
     }
 }
 

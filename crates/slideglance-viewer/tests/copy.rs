@@ -2,14 +2,26 @@
 //! every message the resources format, in both languages, with the values a screen fills the
 //! variables with. The rules are `viewer.md`'s 「문구 규칙」; `support/copy_rules.rs` holds them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+use std::sync::Arc;
+
+#[allow(
+    clippy::disallowed_types,
+    reason = "the glyph check asks the UI fonts by face, as no widget does"
+)]
+use egui::FontId;
+use egui::{FontDefinitions, FontFamily, RawInput};
+use slideglance_look::fonts::{bold, ui_fonts};
 
 use slideglance_l10n::keys::DATE_YESTERDAY;
 use slideglance_l10n::{Args, Key, Language, Localizer, Message, SUPPORTED};
 use slideglance_l10n_build::{FtlFile, check_tree, declared, read_strings, strings_folders};
 use slideglance_viewer::{keys, resources};
 
+#[path = "../../slideglance-canvas/tests/common/mod.rs"]
+#[allow(dead_code)]
+mod common;
 #[path = "support/copy_rules.rs"]
 mod copy_rules;
 
@@ -666,4 +678,74 @@ fn the_korean_messages_read_as_viewer_md_quotes_them() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Every character of every message in every UI language has a face in that language's UI
+/// fonts, regular and bold, read with the app font set's faces alone (egui's own left out): a
+/// character no face draws would show as a box.
+#[test]
+#[allow(
+    clippy::disallowed_types,
+    clippy::disallowed_methods,
+    reason = "the glyph check asks the UI fonts by face, as no widget does"
+)]
+fn every_character_of_every_message_has_a_ui_face() {
+    let app = common::app_fonts();
+    let keys = keys_of_workspace();
+    let mut missing = BTreeSet::new();
+    for language in [Language::Korean, Language::English, Language::Pseudo] {
+        let mut used = BTreeSet::new();
+        let l10n = localizer(language);
+        for (key, variables) in &keys {
+            for number in [1.0, 3.0] {
+                used.extend(
+                    l10n.text_with(*key, &args_for(*key, variables, number))
+                        .as_str()
+                        .chars(),
+                );
+            }
+        }
+        used.retain(|c| !c.is_control());
+        let fonts = ui_fonts(&app, language);
+        let mut own = FontDefinitions::empty();
+        for (family, names) in [
+            (
+                FontFamily::Proportional,
+                &fonts.definitions.families[&FontFamily::Proportional],
+            ),
+            (bold(), &fonts.definitions.families[&bold()]),
+        ] {
+            let ours: Vec<String> = names
+                .iter()
+                .filter(|n| {
+                    fonts
+                        .chain
+                        .iter()
+                        .any(|(f, read)| *read && n.starts_with(f))
+                })
+                .cloned()
+                .collect();
+            for n in &ours {
+                own.font_data
+                    .insert(n.clone(), Arc::clone(&fonts.definitions.font_data[n]));
+            }
+            own.families.insert(family, ours);
+        }
+        let ctx = egui::Context::default();
+        ctx.set_fonts(own);
+        let mut out = ctx.run_ui(RawInput::default(), |_| {});
+        out.textures_delta.clear();
+        for font in [FontId::proportional(14.0), FontId::new(14.0, bold())] {
+            for &c in &used {
+                if !ctx.fonts_mut(|f| f.has_glyph(&font, c)) {
+                    missing.insert(format!(
+                        "{language:?} {:?} U+{:04X} {c:?}",
+                        font.family,
+                        u32::from(c)
+                    ));
+                }
+            }
+        }
+    }
+    assert!(missing.is_empty(), "no UI face draws: {missing:#?}");
 }
