@@ -24,6 +24,10 @@ const norm = (s) => s.replace(/\s+/g, " ").trim();
 /// the key is in the command's menu row and tooltip, so the field does not publish it.
 const PAINTED_KEY = /^[⌃⌥⇧⌘]+\S{1,6}$/;
 
+/// A separator the frame sets as a text of its own between key names (「 · 」): the app paints
+/// it inside the keys' text.
+const SEPARATOR = /^[\s·]+$/;
+
 /// `expected` and `actual` are [{ text, rect }] in window points. Returns the frame's texts
 /// considered, those the app lacks, those it puts more than `tolerance` away, and the pairs of
 /// stacked lines whose distance differs by more than `pitch`.
@@ -32,6 +36,7 @@ export function compareTexts(expected, actual, { regions, mask, tolerance = 24, 
     (e) =>
       inside(e.rect, regions, mask) &&
       !PAINTED_KEY.test(e.text) &&
+      !SEPARATOR.test(e.text) &&
       !ignore.some((i) => (i instanceof RegExp ? i.test(e.text) : i === e.text)),
   );
   const missing = [];
