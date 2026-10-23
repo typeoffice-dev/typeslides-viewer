@@ -46,7 +46,7 @@ const PRESENTER_COLUMN: f32 = 0.34;
 #[derive(Clone, Debug)]
 pub(crate) struct Show {
     /// Where the show stands and what moves it.
-    playback: Playback,
+    pub(crate) playback: Playback,
     /// The view to go back to when the show ends.
     from: View,
     /// egui's input time at the show's first frame, in seconds.
@@ -589,7 +589,10 @@ impl Viewer {
             false => None,
         };
         if let Some(link) = link {
-            let _ = out.response.clone().on_hover_cursor(CursorIcon::PointingHand);
+            let _ = out
+                .response
+                .clone()
+                .on_hover_cursor(CursorIcon::PointingHand);
             if press.is_some() {
                 self.links.press(link);
                 return Some(None);

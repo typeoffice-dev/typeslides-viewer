@@ -150,7 +150,9 @@ impl Playback {
     /// Moves the show by `input`, as of egui's input time `now`.
     pub(crate) fn input(&mut self, deck: &Deck, input: Input, now: Option<f64>) {
         let before = self.slide();
-        self.position = self.plan.next_routed(&self.position, &mut self.route, input);
+        self.position = self
+            .plan
+            .next_routed(&self.position, &mut self.route, input);
         if self.slide() != before {
             self.triggers.clear();
         }
@@ -336,7 +338,10 @@ impl Playback {
             ref other => other.clone(),
         };
         // What comes next is read off a copy of the route, which a preview leaves as it is.
-        match self.plan.next_routed(&current, &mut self.route.clone(), Input::Click) {
+        match self
+            .plan
+            .next_routed(&current, &mut self.route.clone(), Input::Click)
+        {
             Position::Step { slide, step, .. } if matches!(current, Position::Step { slide: s, .. } if s == slide) => {
                 match self.timelines.get(deck, slide) {
                     Ok(timeline) => {
