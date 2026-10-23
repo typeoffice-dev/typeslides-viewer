@@ -44,8 +44,9 @@ use crate::layer_pixels::{PixelBox, Pixels, box_bytes, draw, over, reach, upload
 /// The most places the cache draws played slides in at once.
 pub const PLAYED_SLOTS: usize = 2;
 
-/// The most scenes drawn ahead at once: the change into the next slide and its first step.
-pub const PREPARED: usize = 2;
+/// The most scenes drawn ahead at once: the change into the next slide, its first step and
+/// the previous slide at the step it ended on.
+pub const PREPARED: usize = 3;
 
 /// The most layers one place is drawn in: enough for the elements one step of a slide moves
 /// together to stay apart (72 fade-ins start together on one measured slide), the bytes of all
@@ -273,6 +274,9 @@ struct Rest {
 #[derive(Default)]
 pub struct PlayedCache {
     slots: Vec<Slot>,
+    /// The scenes, at their sizes, that did not fit beside what is held when drawn ahead: not
+    /// tried again until an edit or a scene shown frees the budget.
+    refused: Vec<(Scene, [u32; 2])>,
     rests: Vec<Rest>,
     clock: u64,
     work: PlayWork,
@@ -319,6 +323,7 @@ impl PlayedCache {
 
     /// Drops what is held of the slides `slides` names, or of every slide.
     pub fn invalidate(&mut self, all: bool, slides: &BTreeSet<String>) {
+        self.refused.clear();
         if all {
             self.slots.clear();
             self.rests.clear();
@@ -437,6 +442,9 @@ impl PlayedCache {
         self.clock += 1;
         let bounds = frame.list.bounds();
         let size = [side(bounds.width * scale), side(bounds.height * scale)];
+        if !self.slots.iter().any(|s| s.id == id && s.scene == scene) {
+            self.refused.clear();
+        }
         let at = self.slot(id, &scene, size);
         let items = &frame.list.items;
         let (idents, fits) = self.update(ctx, at, frame, rest.as_deref(), moving, scale, None)?;
@@ -579,10 +587,11 @@ impl PlayedCache {
         let Played { scene, frame, rest } = played;
         let bounds = frame.list.bounds();
         let size = [side(bounds.width * scale), side(bounds.height * scale)];
-        if self
-            .slots
-            .iter()
-            .any(|s| !s.prepared && s.scene == scene && s.size == size)
+        if self.refused.contains(&(scene.clone(), size))
+            || self
+                .slots
+                .iter()
+                .any(|s| !s.prepared && s.scene == scene && s.size == size)
         {
             return Ok(true);
         }
@@ -624,7 +633,8 @@ impl PlayedCache {
         )?;
         if !fits {
             // A scene drawn ahead that does not fit beside what is held is not kept.
-            self.slots.remove(at);
+            let refused = self.slots.remove(at);
+            self.refused.push((refused.scene, refused.size));
             return Ok(true);
         }
         let slot = &mut self.slots[at];
@@ -713,6 +723,9 @@ impl PlayedCache {
         size: [u32; 2],
         count: Option<usize>,
     ) -> Result<bool, CanvasError> {
+        // Pixels are kept for a fold only where one can come: a place cut into more than half
+        // the layers it may hold. A fold onto a layer without them rasterises its run once.
+        let foldable = runs.len() > MAX_LAYERS / 2;
         let others: usize = self
             .slots
             .iter()
@@ -807,7 +820,7 @@ impl PlayedCache {
                 *slot.rastered.entry(ident.clone()).or_default() += 1;
             }
             // A layer the screen draws as it stands keeps its pixels for a fold.
-            let keep = wrap.is_none();
+            let keep = foldable && wrap.is_none();
             let (picture, pixels, bytes) = match reach(&content, scale, size) {
                 None => (None, None, 0),
                 Some(target) => {
