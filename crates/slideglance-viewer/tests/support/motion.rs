@@ -35,6 +35,9 @@ pub struct MotionDeck {
     /// Whether slide 4's trigger sequence starts at a media bookmark (`evt="onMediaBookmark"`)
     /// instead of a press on `button`.
     pub bookmark: bool,
+    /// Whether slide 2 is [`MANY`] shapes faded in one a click, more than the played cache
+    /// keeps layers for apart (`MAX_LAYERS`) unless it keeps the settled ones.
+    pub many: bool,
 }
 
 impl MotionDeck {
@@ -48,7 +51,8 @@ impl MotionDeck {
         }
         std::fs::write(root.join("deck.tsx"), self.deck()).unwrap();
         std::fs::write(root.join("slides/still.tsx"), STILL).unwrap();
-        std::fs::write(root.join("slides/steps.tsx"), STEPS).unwrap();
+        let steps = if self.many { many() } else { STEPS.to_owned() };
+        std::fs::write(root.join("slides/steps.tsx"), steps).unwrap();
         std::fs::write(root.join("slides/timed.tsx"), TIMED).unwrap();
         let last = match (self.trigger, self.bookmark) {
             (_, true) => LAST_TRIGGER.replace(
@@ -198,6 +202,39 @@ export default function Steps() {
   );
 }
 "#;
+
+/// How many shapes the slide [`many`] fades in, one a click.
+pub const MANY: usize = 24;
+
+/// Slide 2 as [`MANY`] shapes in a grid, each faded in on a click of its own.
+fn many() -> String {
+    let mut shapes = String::new();
+    let mut fades = String::new();
+    for i in 0..MANY {
+        let (x, y) = (1.5 + 5.0 * (i % 6) as f64, 4.0 + 3.5 * (i / 6) as f64);
+        shapes.push_str(&format!(
+            "      <Shape key=\"s{i}\" frame={{{{ x: \"{x}cm\", y: \"{y}cm\", width: \"4cm\", height: \"3cm\" }}}} geometry=\"rect\" fill={{{{ scheme: \"accent{}\" }}}} />\n",
+            1 + i % 6
+        ));
+        fades.push_str(&format!(
+            "        <Fade target=\"s{i}\" duration={{0.5}} />\n"
+        ));
+    }
+    format!(
+        r#"import {{ Animate, Fade, Shape, Slide, Title }} from "@slideglance/components";
+
+export default function Steps() {{
+  return (
+    <Slide layout="title-content" key="steps" transition={{{{ fade: true, spd: "fast" }}}}>
+      <Title>Steps</Title>
+{shapes}      <Animate>
+{fades}      </Animate>
+    </Slide>
+  );
+}}
+"#
+    )
+}
 
 const TIMED: &str = r#"import { Shape, Slide, Title } from "@slideglance/components";
 
