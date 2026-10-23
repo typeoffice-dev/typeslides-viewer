@@ -11,6 +11,8 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::thread::sleep;
+use std::time::{Duration, Instant};
 
 #[path = "../../slideglance-canvas/tests/common/mod.rs"]
 mod common;
@@ -230,6 +232,14 @@ fn the_slide_list_and_the_sorter_fold_the_sections() {
     assert!(grid[1].top() > grid[0].bottom(), "{grid:?}");
     assert_eq!(grid[1].left(), grid[0].left(), "{grid:?}");
     assert_eq!(grid[2].top(), grid[1].top(), "{grid:?}");
+    // The previews are drawn by the canvas's threads: the snapshot waits until they land.
+    let end = Instant::now() + Duration::from_secs(120);
+    while h.state().canvas().cache().ahead_count() != (0, 0) {
+        assert!(Instant::now() < end, "the previews were never drawn");
+        sleep(Duration::from_millis(5));
+        h.step();
+    }
+    h.run();
     h.snapshot("sorter_sections");
     // Folding 「실적」 in the sorter folds it in the slide list too.
     h.get_by_label("실적").click();
