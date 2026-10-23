@@ -88,6 +88,28 @@ function errorBarRows(shot, y, h) {
 /// the toolbar, above the status bar.
 const SLIDE_AREA = [260, 130, VIEWPORT.width - 270, VIEWPORT.height - 170];
 
+/// Where the quarterly deck's first slide sets its title at `VIEWPORT`, and the band across
+/// the slide area's middle where the slide area's notice stands.
+const TITLE_BAND = [300, 180, 1000, 70];
+const CARD_BAND = [600, 420, 700, 140];
+/// Inside the slide list's first preview at `VIEWPORT`.
+const FIRST_TILE = [40, 100, 170, 80];
+
+/// The share of the pixels in `rect` (points) of the shot that are `colour`, within 2.
+function colourShare(shot, [x, y, w, h], [r, g, b]) {
+  const { image, scale } = shot;
+  let hit = 0;
+  let all = 0;
+  for (let py = y * scale; py < (y + h) * scale; py += scale) {
+    for (let px = x * scale; px < (x + w) * scale; px += scale) {
+      const i = (py * image.width + px) * 4;
+      if (Math.abs(image.data[i] - r) <= 2 && Math.abs(image.data[i + 1] - g) <= 2 && Math.abs(image.data[i + 2] - b) <= 2) hit += 1;
+      all += 1;
+    }
+  }
+  return hit / all;
+}
+
 /// The quarterly deck opened in a fresh page, its faces settled; the pointer parked where it
 /// hovers nothing.
 async function opened(ctx, options) {
@@ -216,9 +238,9 @@ export function webScenarios() {
     {
       id: "web/fonts-slow",
       async run(ctx) {
-        // The CJK faces arrive late: the deck is drawn before they arrive, and once they do the
-        // slide's text is drawn with them. The drawing made while they were awaited is kept as
-        // evidence.
+        // The CJK faces arrive late: until they do, the slides whose Hangul waits for them are
+        // not drawn in another face (no `.notdef` boxes where the title stands; the slide area
+        // says the fonts are being fetched), and once they arrive the title is drawn.
         const slow = (path) => path.startsWith("/fonts/") && /NotoSansCJK/.test(path);
         await usingPage(await WebPage.open(ctx, { slow, delay: 12000 }), async (web) => {
           const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
@@ -226,13 +248,18 @@ export function webScenarios() {
           await web.waitMark("slideglance-deck-drawn");
           await sleep(800);
           const waiting = await web.shot(join(ctx.evidence, "web-fonts-waiting.png"));
-          const early = inkShare(waiting, SLIDE_AREA);
+          const before = inkShare(waiting, TITLE_BAND);
+          const card = inkShare(waiting, CARD_BAND);
+          const stripes = colourShare(waiting, FIRST_TILE, [0xe9, 0xe9, 0xe9]);
           await web.waitMark("slideglance-faces-settled", 180000);
           await sleep(800);
           const drawn = await web.shot(join(ctx.evidence, "web-fonts-arrived.png"));
-          const text = inkShare(drawn, SLIDE_AREA);
-          ctx.rec.notes.push(`ink while awaited ${early.toFixed(4)}, once the faces arrived ${text.toFixed(4)}`);
-          if (text < 0.003) throw new Error("the slide's text is not drawn once its fonts arrived");
+          const after = inkShare(drawn, TITLE_BAND);
+          ctx.rec.notes.push(`title ink while awaited ${before.toFixed(4)}, card ink ${card.toFixed(4)}, title ink once arrived ${after.toFixed(4)}, striped preview ${stripes.toFixed(3)}`);
+          if (before > 0.002) throw new Error("the title is drawn in another face (boxes) while its fonts are fetched");
+          if (card < 0.001) throw new Error("the slide area does not say its fonts are being fetched");
+          if (stripes < 0.2) throw new Error(`the first preview is not striped while it waits (${stripes.toFixed(3)})`);
+          if (after < 0.01) throw new Error("the title is not drawn once its fonts arrived");
         });
       },
     },
