@@ -359,12 +359,38 @@ fn a_still_show_draws_the_previous_slide_ahead_and_going_back_draws_nothing_new(
     }
     assert_eq!(v.showing(), Some(3));
     let before = v.canvas().cache().work();
+    let ahead = v.canvas().played().work();
     frame_at(&ctx, &mut v, ms, key(Key::ArrowLeft));
     assert_eq!(v.showing(), Some(2), "back to slide 3");
     let after = v.canvas().cache().work();
     assert_eq!(
         after.rastered, before.rastered,
         "slide 3 was drawn ahead: {before:?} {after:?}"
+    );
+    assert_eq!(
+        v.canvas().played().work(),
+        ahead,
+        "the press's frame draws nothing ahead"
+    );
+
+    // Back from slide 2's first step to slide 1, which the fade into slide 2 leaves: the press's
+    // frame shows slide 1 and draws nothing ahead; the show stands still again first.
+    let mut v = viewer(&MotionDeck::default(), "play-back-still");
+    v.go_to(1);
+    v.set_view(View::Show);
+    let mut ms = 0;
+    for _ in 0..60 {
+        frame_at(&ctx, &mut v, ms, Vec::new());
+        ms += 16;
+    }
+    assert_eq!(step(&v).map(|(s, k, _)| (s, k)), Some((1, 0)));
+    let ahead = v.canvas().played().work();
+    frame_at(&ctx, &mut v, ms, key(Key::ArrowLeft));
+    assert_eq!(v.showing(), Some(0), "back to slide 1");
+    assert_eq!(
+        v.canvas().played().work(),
+        ahead,
+        "the press's frame draws nothing ahead: the show stands still again first"
     );
 }
 
