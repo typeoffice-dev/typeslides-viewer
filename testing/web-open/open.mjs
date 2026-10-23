@@ -157,8 +157,8 @@ async function drop(page, file) {
 }
 
 /** Where the find field stands on the 1280 x 800 page, and the area it draws its text in. */
-const FIND_FIELD = { x: 930, y: 61 };
-const FIND_TEXT = { x: 836, y: 48, width: 180, height: 26 };
+const FIND_FIELD = { x: 1110, y: 61 };
+const FIND_TEXT = { x: 1020, y: 48, width: 180, height: 26 };
 
 /** Types into the find field as a keyboard does and as an input method composes Korean, and
  * fails unless each reaches the field. */

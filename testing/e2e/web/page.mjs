@@ -6,6 +6,7 @@
 
 import { serve } from "../lib/serve.mjs";
 import { readPng } from "../lib/png.mjs";
+import { MENU_PROBE, MENU_ROWS, OPEN_BUTTON, SETTLED, menuOpen } from "../../web-first-paint/page.mjs";
 
 /// The CSS size the page is opened at: the viewer.md window.
 export const VIEWPORT = { width: 1600, height: 1000 };
@@ -82,20 +83,40 @@ export class WebPage {
     await this.page.keyboard.press(keys);
   }
 
-  /// Clicks the page bar's 「프레젠테이션 폴더 열기…」 until the folder chooser opens (the first
-  /// frames are drawn before the button is), and hands it `folder`.
-  async pickFolder(folder, give) {
+  /// Opens the 「열기」 menu (the page bar's button, or `give` when it names another way, as
+  /// ⌘O) until it shows, then its folder row, and hands the folder chooser `folder`.
+  pickFolder(folder, give) {
+    return this.pick("folder", folder, give);
+  }
+
+  /// The same through the menu's file row, handing the file chooser the PPTX file `file`.
+  pickFile(file, give) {
+    return this.pick("file", file, give);
+  }
+
+  /// Opens the 「열기」 menu until it shows (the first frames are drawn before the button is),
+  /// clicks its `kind` row and hands the chooser it opens `path`.
+  async pick(kind, path, give) {
     for (let attempt = 0; attempt < 120; attempt++) {
+      // A menu opened from the keyboard shows its first row focused, which the probe does not
+      // read as the menu's white, so the row is clicked once the frames after `give` settle.
+      if (give) {
+        await give();
+        await this.page.evaluate(SETTLED);
+      } else if (!menuOpen(await this.page.screenshot({ clip: MENU_PROBE }))) {
+        await this.click(OPEN_BUTTON.x, OPEN_BUTTON.y);
+        await this.page.evaluate(SETTLED);
+        continue;
+      }
       const chooser = this.page.waitForEvent("filechooser", { timeout: 1000 }).catch(() => null);
-      if (give) await give();
-      else await this.click(50, 14);
+      await this.click(MENU_ROWS[kind].x, MENU_ROWS[kind].y);
       const picked = await chooser;
       if (picked) {
-        await picked.setFiles(folder);
+        await picked.setFiles(path);
         return;
       }
     }
-    throw new Error("the page never opened its folder chooser");
+    throw new Error(`the page never opened its ${kind} chooser`);
   }
 
   /// The page's pixels as { image, scale }.

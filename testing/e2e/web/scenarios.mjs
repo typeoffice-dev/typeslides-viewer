@@ -1,12 +1,12 @@
 // The web viewer's scenarios: the page in headless Chrome, a presentation folder handed to its
 // folder chooser, its fonts arriving, the command table from the keyboard, the show in its
-// window, the about page, and the toolbar's narrow-window stages. What is drawn is read from
-// the page's pixels (eframe's web runner publishes no accessibility tree): a command must change
-// them, and its inverse must give back the very pixels it left.
+// window and a shape trigger in it, the about page, and the toolbar's narrow-window stages.
+// What is drawn is read from the page's pixels (eframe's web runner publishes no accessibility
+// tree): a command must change them, and its inverse must give back the very pixels it left.
 
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { copyFileSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { readPng } from "../lib/png.mjs";
 import { DECK_NAME } from "../desktop/helpers.mjs";
@@ -248,6 +248,68 @@ export function webScenarios() {
             await web.press(chord(ctx, "end-show"));
             await backTo(web, base, `Esc after ${id}`);
           }
+        });
+      },
+    },
+    {
+      // A shape trigger on the page: the playback VRT's slide-show deck (cases/playback-show)
+      // picked as a PPTX file. Its first slide has one main click step (box 2 fades in) and a
+      // trigger sequence on the shape 「trigger」 (box 4 turns by a quarter). The page publishes
+      // no tree, so the shape is clicked where the show draws it: the slide fitted to the page.
+      id: "web/show-trigger",
+      async run(ctx) {
+        const builder = join(dirname(ctx.decks.quarterly), "..", "..");
+        const deck = join(ctx.folder("trigger"), "show.pptx");
+        copyFileSync(join(builder, "testing", "vrt", "cases", "playback-show", "deck.pptx"), deck);
+        await usingPage(await WebPage.open(ctx), async (web) => {
+          await web.pickFile(deck);
+          await web.waitMark("slideglance-deck-drawn");
+          await web.page.mouse.move(VIEWPORT.width / 2, VIEWPORT.height - 120);
+          await sleep(500);
+          const base = await digest(web);
+          await web.press(chord(ctx, "from-start"));
+          await changedFrom(web, base, "from-start");
+          // The slide fitted to the page, 16:9, in CSS pixels.
+          const width = Math.min(VIEWPORT.width, (VIEWPORT.height * 16) / 9);
+          const height = (width * 9) / 16;
+          const slide = [(VIEWPORT.width - width) / 2, (VIEWPORT.height - height) / 2, width, height];
+          const at = (x, y) => [slide[0] + x * slide[2], slide[1] + y * slide[3]];
+          const turned = [0.6, 0.35, 0.3, 0.3];
+          const background = [0.02, 0.02, 0.05, 0.05];
+          const region = (shot, [x, y, w, h]) => {
+            const [left, top] = at(x, y);
+            let sum = [0, 0, 0];
+            let n = 0;
+            for (let py = Math.round(top * shot.scale); py < (top + h * slide[3]) * shot.scale; py += 2) {
+              for (let px = Math.round(left * shot.scale); px < (left + w * slide[2]) * shot.scale; px += 2) {
+                const i = (py * shot.image.width + px) * 4;
+                sum = sum.map((v, c) => v + shot.image.data[i + c]);
+                n++;
+              }
+            }
+            return sum.map((v) => v / n);
+          };
+          const far = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
+          await sleep(1500);
+          const before = await web.shot(join(ctx.evidence, "web-trigger-before.png"));
+          // The main click step first: the trigger plays after the slide's last main step too.
+          await web.press(chord(ctx, "next"));
+          await sleep(1500);
+          const stepped = await web.shot(join(ctx.evidence, "web-trigger-stepped.png"));
+          if (far(region(before, turned), region(stepped, turned)) >= 8) throw new Error("the main step moved box 4");
+          // The trigger shape's centre: x 0.5, y 0.815 of the slide.
+          const [x, y] = at(0.5, 0.815);
+          await web.click(x, y);
+          await sleep(1500);
+          const after = await web.shot(join(ctx.evidence, "web-trigger-after.png"));
+          const moved = far(region(stepped, turned), region(after, turned));
+          ctx.rec.notes.push(`box 4's region moved ${moved.toFixed(1)} levels after the click on the trigger`);
+          if (moved <= 20) throw new Error("the click on the trigger did not turn box 4");
+          if (far(region(after, background), region(before, background)) >= 8) {
+            throw new Error("the click on the trigger moved the show off slide 1");
+          }
+          await web.press(chord(ctx, "end-show"));
+          await backTo(web, base, "Esc after the trigger");
         });
       },
     },

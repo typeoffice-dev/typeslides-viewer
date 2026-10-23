@@ -33,7 +33,7 @@ const timeoutMs = Number(args.timeout ?? 180) * 1000;
 
 /** Where the page's controls stand on the iPad Pro 11's 834 x 1194 page, in CSS pixels. */
 const OPEN_BUTTON = { x: 60, y: 20 };
-const FIND_FIELD = { x: 460, y: 61 };
+const FIND_FIELD = { x: 660, y: 61 };
 
 const marks = (page) =>
   page.evaluate(() => performance.getEntriesByType("mark").map((m) => m.name));
@@ -127,7 +127,7 @@ try {
   await settle(page);
   const focused = await page.evaluate(() => document.activeElement?.tagName === "INPUT");
   if (!focused) problems.push("a tap on the find field gives no text input the keyboard");
-  const field = { x: 360, y: 46, width: 200, height: 30 };
+  const field = { x: 575, y: 46, width: 180, height: 30 };
   const empty = await page.screenshot({ clip: field });
   await page.keyboard.insertText("Scripts");
   await settle(page);
