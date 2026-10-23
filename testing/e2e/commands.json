@@ -601,6 +601,22 @@
     {
       "desktopOnly": false,
       "group": "Show",
+      "id": "play-trigger",
+      "inputs": [
+        "shape-click"
+      ],
+      "label": "viewer-command-play-trigger",
+      "needs": "Trigger",
+      "overPages": false,
+      "views": [
+        "Reading",
+        "Show",
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Show",
       "id": "go-to-number",
       "inputs": [
         "number-return"
