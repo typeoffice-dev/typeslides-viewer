@@ -146,6 +146,8 @@ mod web {
         /// The set's generation the UI fonts were last made at.
         ui_fonts_at: Option<u64>,
         marked: Marked,
+        /// Whether the page was told the viewer drew its first frame.
+        started: bool,
         /// Whether the page asked for full screen for the show running.
         full_screen: bool,
         /// Whether the frame that says the presentation read is being made was drawn, so the
@@ -230,6 +232,11 @@ mod web {
         }
 
         fn ui(&mut self, ui: &mut Ui, _frame: &mut Frame) {
+            // The page's loading display stands until the first frame is drawn.
+            if !self.started {
+                self.started = true;
+                call_page("startupDone", None);
+            }
             if let Some(exported) = self.viewer.take_pdf() {
                 // Named after the presentation, as the desktop's export names it.
                 let name = self
@@ -454,6 +461,7 @@ mod web {
                     built_at: 0,
                     ui_fonts_at: None,
                     marked: Marked::Nothing,
+                    started: false,
                     told_making: false,
                     full_screen: false,
                     canvas: drawn_in,
@@ -470,17 +478,28 @@ mod web {
     /// startup message (index.html's `startupFailed`), so the page is not left blank.
     fn startup_failed(reason: &JsValue) {
         web_sys::console::error_1(reason);
-        let shown = web_sys::window()
-            .and_then(|w| js_sys::Reflect::get(&w, &JsValue::from_str("startupFailed")).ok())
+        let text = match reason.dyn_ref::<js_sys::Error>() {
+            Some(error) => String::from(error.message()),
+            None => reason.as_string().unwrap_or_else(|| format!("{reason:?}")),
+        };
+        call_page("startupFailed", Some(&JsValue::from_str(&text)));
+    }
+
+    /// Calls the page's function `name` (index.html), with `argument` when there is one; a
+    /// page without it is left as it is.
+    fn call_page(name: &str, argument: Option<&JsValue>) {
+        let function = web_sys::window()
+            .and_then(|w| js_sys::Reflect::get(&w, &JsValue::from_str(name)).ok())
             .and_then(|f| f.dyn_into::<js_sys::Function>().ok());
-        if let Some(show) = shown {
-            let text = match reason.dyn_ref::<js_sys::Error>() {
-                Some(error) => String::from(error.message()),
-                None => reason.as_string().unwrap_or_else(|| format!("{reason:?}")),
-            };
-            if let Err(e) = show.call1(&JsValue::NULL, &JsValue::from_str(&text)) {
-                web_sys::console::error_1(&e);
-            }
+        let Some(function) = function else {
+            return;
+        };
+        let called = match argument {
+            Some(argument) => function.call1(&JsValue::NULL, argument),
+            None => function.call0(&JsValue::NULL),
+        };
+        if let Err(e) = called {
+            web_sys::console::error_1(&e);
         }
     }
 

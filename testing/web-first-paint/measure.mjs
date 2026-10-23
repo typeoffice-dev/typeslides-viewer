@@ -23,7 +23,6 @@ import {
   menuOpen,
   OPEN_BUTTON,
   RENDER_ARGS,
-  serve,
   SETTLED,
 } from "./page.mjs";
 
