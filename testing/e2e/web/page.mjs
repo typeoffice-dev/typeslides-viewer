@@ -43,7 +43,19 @@ export class WebPage {
       if (r.status() >= 400 && path !== "/favicon.ico") web.failed.push(`${r.status()} ${path}`);
     });
     await page.goto(`${origin}/index.html`);
-    await page.locator("canvas").waitFor();
+    // The page has started when the module drew its canvas; a page whose module did not load
+    // (an unresolved import, a missing feature) shows its startup failure instead, and the
+    // lane stops there with the reason rather than timing out on a blank page.
+    const started = await Promise.race([
+      page.locator("canvas").waitFor({ timeout: 60000 }).then(() => true),
+      page.locator("#startup-failure:not([hidden])").waitFor({ timeout: 60000 }).then(() => false),
+    ]).catch(() => null);
+    if (started !== true) {
+      const reason = await page.locator("#startup-reason").textContent().catch(() => "");
+      await context.close();
+      server.close();
+      throw new Error(`the page did not start: ${reason || web.errors.join("; ") || "no canvas in 60 s"}`);
+    }
     return web;
   }
 
