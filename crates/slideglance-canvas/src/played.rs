@@ -24,8 +24,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use std::sync::Arc;
 
-use egui::{Color32, ColorImage, Context, Id, Painter, Rect, TextureHandle, TextureOptions, pos2};
-use slideglance_draw::{Affine, DisplayList, Item};
+use egui::epaint::Vertex;
+use egui::{
+    Color32, ColorImage, Context, Id, Mesh, Painter, Rect, Shape, TextureHandle, TextureOptions,
+    Vec2, pos2,
+};
+use slideglance_draw::{
+    Affine, DisplayList, Item, Opacity, Path, PathEl, Point, Rect as SlideRect,
+};
 use slideglance_model::deck::Deck;
 use slideglance_playback::{
     At, Frame, PlaybackError, SlidePicture, SlideTimeline, play, transition_into,
@@ -85,6 +91,8 @@ pub struct PlayWork {
     pub layers: u64,
     /// Top-level items those layers drew.
     pub items: u64,
+    /// Layers drawn from a picture drawn before, moved, faded or cut by the screen.
+    pub composed: u64,
 }
 
 /// A position the playback answered: the scene it belongs to, its picture, and for a step the
@@ -113,6 +121,19 @@ struct Layer {
     items: Vec<Item>,
     picture: Option<(TextureHandle, Rect)>,
     bytes: usize,
+    /// The move, fade and cut the screen applies to the picture, for a layer whose item only
+    /// wraps a picture it has drawn already; `None` for a picture drawn as it stands.
+    wrap: Option<Wrap>,
+}
+
+/// What a layer's wrapping groups do that the screen composes on the picture of what they
+/// wrap: the map from the picture's slide px to the slide's, its opacity and the rectangle of
+/// the slide it is cut to.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Wrap {
+    at: Affine,
+    opacity: f32,
+    clip: Option<SlideRect>,
 }
 
 /// A place a played slide is drawn in.
@@ -326,6 +347,11 @@ impl PlayedCache {
                 // An element an effect of the slide targets is a layer of its own from the
                 // scene's first frame, hidden or not; the elements between two of them are one.
                 let rest = rest.as_deref().unwrap_or(frame);
+                // A transition moves, fades or cuts each slide it shows as one item: each is a
+                // layer of its own, drawn from its picture as the wrap changes.
+                if matches!(scene, Scene::Transition(..)) {
+                    slot.split.extend(idents.iter().cloned());
+                }
                 let mut segment = 0;
                 for (item, ident) in rest.list.items.iter().zip(idents_of(&rest.list.items)) {
                     if draws_any(item, moving) {
@@ -376,15 +402,64 @@ impl PlayedCache {
         };
         slot.last = idents.iter().cloned().zip(items.iter().cloned()).collect();
         let full = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+        let (w, h) = (bounds.width, bounds.height);
         for layer in &slot.layers {
             let Some((texture, cut)) = &layer.picture else {
                 continue;
             };
-            let on = Rect::from_min_max(
-                rect.lerp_inside(cut.min.to_vec2()),
-                rect.lerp_inside(cut.max.to_vec2()),
-            );
-            painter.image(texture.id(), on, full, Color32::WHITE);
+            let Some(wrap) = layer.wrap else {
+                let on = Rect::from_min_max(
+                    rect.lerp_inside(cut.min.to_vec2()),
+                    rect.lerp_inside(cut.max.to_vec2()),
+                );
+                painter.image(texture.id(), on, full, Color32::WHITE);
+                continue;
+            };
+            // The picture's corners in slide px, moved by the wrap and placed on the screen.
+            let corners = [
+                (cut.min.x, cut.min.y),
+                (cut.max.x, cut.min.y),
+                (cut.max.x, cut.max.y),
+                (cut.min.x, cut.max.y),
+            ]
+            .map(|(u, v)| {
+                let p = wrap
+                    .at
+                    .apply(Point::new(f64::from(u) * w, f64::from(v) * h));
+                rect.lerp_inside(Vec2::new((p.x / w) as f32, (p.y / h) as f32))
+            });
+            let uv = [
+                full.left_top(),
+                full.right_top(),
+                full.right_bottom(),
+                full.left_bottom(),
+            ];
+            let alpha = (wrap.opacity.clamp(0.0, 1.0) * 255.0).round() as u8;
+            let tint = Color32::from_rgba_premultiplied(alpha, alpha, alpha, alpha);
+            let mut mesh = Mesh::with_texture(texture.id());
+            for (pos, uv) in corners.into_iter().zip(uv) {
+                mesh.vertices.push(Vertex {
+                    pos,
+                    uv,
+                    color: tint,
+                });
+            }
+            mesh.add_triangle(0, 1, 2);
+            mesh.add_triangle(0, 2, 3);
+            let clipped = match wrap.clip {
+                Some(c) => {
+                    let on = Rect::from_min_max(
+                        rect.lerp_inside(Vec2::new((c.x / w) as f32, (c.y / h) as f32)),
+                        rect.lerp_inside(Vec2::new(
+                            (c.right() / w) as f32,
+                            (c.bottom() / h) as f32,
+                        )),
+                    );
+                    painter.with_clip_rect(painter.clip_rect().intersect(on))
+                }
+                None => painter.clone(),
+            };
+            clipped.add(Shape::mesh(mesh));
         }
         Ok(())
     }
@@ -457,13 +532,31 @@ impl PlayedCache {
         let mut layers = Vec::with_capacity(runs.len());
         for run in runs {
             let wanted = &items[run.clone()];
-            if let Some(i) = old.iter().position(|l| l.items.as_slice() == wanted) {
-                layers.push(old.swap_remove(i));
+            // A layer of one item that only moves, fades or cuts what it wraps is drawn from
+            // the picture of what it wraps, which stays the same while the wrap moves.
+            let unwrapped = match wanted {
+                [item] => unwrap(item),
+                _ => None,
+            };
+            let (wrap, content) = match &unwrapped {
+                Some((wrap, inner)) => (Some(*wrap), std::slice::from_ref(inner)),
+                None => (None, wanted),
+            };
+            if let Some(i) = old.iter().position(|l| l.items.as_slice() == content) {
+                let mut layer = old.swap_remove(i);
+                if wrap.is_some() {
+                    self.work.composed += 1;
+                }
+                layer.wrap = wrap;
+                layers.push(layer);
                 continue;
             }
-            let picture = raster(ctx, &frame.list, frame, wanted, scale, size, layers.len())?;
+            let picture = raster(ctx, &frame.list, frame, content, scale, size, layers.len())?;
             self.work.layers += 1;
-            self.work.items += wanted.len() as u64;
+            self.work.items += content.len() as u64;
+            if wrap.is_some() {
+                self.work.composed += 1;
+            }
             for ident in &idents[run] {
                 *slot.rastered.entry(ident.clone()).or_default() += 1;
             }
@@ -471,14 +564,97 @@ impl PlayedCache {
                 .as_ref()
                 .map_or(0, |(t, _)| t.size()[0] * t.size()[1] * 4);
             layers.push(Layer {
-                items: wanted.to_vec(),
+                items: content.to_vec(),
                 picture,
                 bytes,
+                wrap,
             });
         }
         slot.layers = layers;
         Ok(())
     }
+}
+
+/// `item` as wrapping groups around what they draw: groups of the playback's own (no key) with
+/// no mask, filter, link or snap, whose transforms, opacities and clips standing square to the
+/// slide fold into one `Wrap`. What they draw is the item inside a chain of one-item groups, or
+/// the innermost group itself without its transform, opacity and clip when it holds several
+/// items (a whole slide a transition moves or fades). `None` when `item` is no such group or a
+/// clip is not a rectangle standing square to the slide.
+fn unwrap(item: &Item) -> Option<(Wrap, Item)> {
+    let mut wrap = Wrap {
+        at: Affine::IDENTITY,
+        opacity: 1.0,
+        clip: None,
+    };
+    let mut inner = item;
+    let mut depth = 0;
+    while let Item::Group(group) = inner {
+        let plain = group.key.is_none()
+            && group.mask.is_none()
+            && group.filter.is_none()
+            && group.link.is_none()
+            && group.snap.is_none();
+        let bare = group.transform == Affine::IDENTITY
+            && group.opacity == Opacity::OPAQUE
+            && group.clip.is_none();
+        if !plain || (group.items.len() != 1 && bare) {
+            break;
+        }
+        let at = wrap.at.then(group.transform);
+        if let Some(clip) = &group.clip {
+            let cut = rect_of(&clip.path).filter(|_| at.is_axis_aligned())?;
+            let cut = at.covering(cut);
+            wrap.clip = Some(match wrap.clip {
+                Some(c) => intersection(c, cut)?,
+                None => cut,
+            });
+        }
+        wrap.at = at;
+        wrap.opacity *= group.opacity.get() as f32;
+        depth += 1;
+        if group.items.len() != 1 {
+            let mut core = group.clone();
+            core.transform = Affine::IDENTITY;
+            core.opacity = Opacity::OPAQUE;
+            core.clip = None;
+            return Some((wrap, Item::Group(core)));
+        }
+        inner = &group.items[0];
+    }
+    (depth > 0).then(|| (wrap, inner.clone()))
+}
+
+/// The rectangle `path` outlines, when it is one standing square to its axes.
+fn rect_of(path: &Path) -> Option<SlideRect> {
+    let bounds = path.control_bounds();
+    let corners = bounds.corners();
+    let on = |p: &Point| {
+        corners
+            .iter()
+            .any(|c| (c.x - p.x).abs() < 1e-6 && (c.y - p.y).abs() < 1e-6)
+    };
+    let mut points = 0;
+    for el in path.elements() {
+        match el {
+            PathEl::MoveTo(p) | PathEl::LineTo(p) => {
+                if !on(p) {
+                    return None;
+                }
+                points += 1;
+            }
+            PathEl::Close => {}
+            PathEl::QuadTo(..) | PathEl::CubicTo(..) => return None,
+        }
+    }
+    (4..=5).contains(&points).then_some(bounds)
+}
+
+/// The part two rectangles share; `None` when they share none.
+fn intersection(a: SlideRect, b: SlideRect) -> Option<SlideRect> {
+    let (x0, y0) = (a.x.max(b.x), a.y.max(b.y));
+    let (x1, y1) = (a.right().min(b.right()), a.bottom().min(b.bottom()));
+    (x1 > x0 && y1 > y0).then(|| SlideRect::new(x0, y0, x1 - x0, y1 - y0))
 }
 
 /// Whether every shape `timeline`'s effects target draws at `at` as it rests.
