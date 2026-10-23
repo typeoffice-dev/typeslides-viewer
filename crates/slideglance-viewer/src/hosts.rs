@@ -8,7 +8,8 @@
 //! ([`crate::app_data`]). The host is posted that bar each frame and draws it
 //! ([`Viewer::show_bar`]), and what was pressed goes to [`Viewer::bar_pressed`]. The bar follows
 //! the state, and its text the UI language. Each kind of dialog is an arm of [`ViewerDialog`];
-//! what an arm does is its module's (the PDF export's in `export_ui.rs`).
+//! what an arm does is its module's (the PDF export's in `export_ui.rs`, a pressed link's in
+//! `links.rs`).
 
 use egui::{Context, Ui};
 #[cfg(not(target_arch = "wasm32"))]
@@ -22,6 +23,8 @@ use crate::dispatch::OpenRequest;
 use crate::export::Form;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::export_ui::ExportBarAction;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::links::LinkDialog;
 
 /// The dialog the PDF export shows.
 #[cfg(not(target_arch = "wasm32"))]
@@ -38,6 +41,8 @@ pub(crate) enum ExportDialog {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum ViewerDialog {
     Export(ExportDialog),
+    /// A link pressed in a show ([`crate::links`]).
+    Link(LinkDialog),
 }
 
 /// What a bar's button asks for.
@@ -184,5 +189,6 @@ impl Viewer {
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn show_dialogs(&mut self, ctx: &Context) {
         self.show_export_dialogs(ctx);
+        self.show_link_dialogs(ctx);
     }
 }

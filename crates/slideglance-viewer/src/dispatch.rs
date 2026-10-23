@@ -265,9 +265,14 @@ impl Viewer {
             .find(|c| self.enabled(*c))
     }
 
-    /// A press on the slide a show draws: runs the command the table gives the press
-    /// ([`Input::Click`]), 「다음」 in the shows, and says whether one ran.
+    /// A press on the slide a show draws: follows the link pressed ([`crate::links`]), or runs
+    /// the command the table gives the press ([`Input::Click`]), 「다음」 in the shows, and says
+    /// whether one ran.
     pub(crate) fn slide_pressed(&mut self, ctx: &Context) -> bool {
+        if let Some(link) = self.links.take_pressed() {
+            self.follow_link(ctx, &link);
+            return true;
+        }
         self.for_input(Input::Click)
             .is_some_and(|command| self.run(ctx, command))
     }
@@ -288,8 +293,13 @@ impl Viewer {
     /// reads it: each key that gives an enabled command runs it and is taken from the input,
     /// so no widget handles it again; the others are left to the views (the sorter's arrows)
     /// and the widgets. While a text field has the keyboard, only keys held with ⌘ (Ctrl) or
-    /// ⌥ (Alt) give commands. Escape closes an open page first.
+    /// ⌥ (Alt) give commands. Escape closes an open page first. A dialog open takes the
+    /// keyboard: no key gives a command behind it, so Escape closes it rather than the show.
     pub(crate) fn keyboard(&mut self, ui: &Ui) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.hosts.dialogs.current().is_some() {
+            return;
+        }
         let ctx = ui.ctx().clone();
         // A list a dropdown of the page has open takes the key first: it closes the list.
         if self.page.is_some()

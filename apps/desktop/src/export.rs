@@ -1,13 +1,14 @@
 //! The system's part of the viewer's PDF export on the desktop: showing the file in the file
 //! manager and opening it in the PDF app. The save dialog is the window's file dialog host's
-//! (`dialogs.rs`).
+//! (`dialogs.rs`). A file or presentation a show's link names, once the person confirmed it,
+//! opens the same way, in the app the system gives its kind.
 
 use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use slideglance_viewer::ExportHost;
+use slideglance_viewer::{ExportHost, LinkHost};
 
 /// The system's part of the export. The name and the folder a new export starts from are
 /// the viewer's, read from the presentation it opened.
@@ -18,6 +19,12 @@ impl ExportHost for Host {
         run(&reveal_invocation(Platform::current(), file)?)
     }
 
+    fn open(&self, file: &Path) -> io::Result<()> {
+        run(&open_invocation(Platform::current(), file)?)
+    }
+}
+
+impl LinkHost for Host {
     fn open(&self, file: &Path) -> io::Result<()> {
         run(&open_invocation(Platform::current(), file)?)
     }
@@ -63,7 +70,7 @@ struct Invocation {
     args: Vec<Arg>,
 }
 
-/// The program that opens `file` in the system's PDF app.
+/// The program that opens `file` in the app the system gives its kind (a PDF in the PDF app).
 fn open_invocation(platform: Platform, file: &Path) -> io::Result<Invocation> {
     let file = absolute(file)?;
     let (program, args) = match platform {

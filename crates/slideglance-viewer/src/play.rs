@@ -20,11 +20,11 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use slideglance_draw::NodeKey;
+use slideglance_draw::{NodeKey, SlideJump};
 use slideglance_model::deck::Deck;
 use slideglance_model::schema::{a, p};
 use slideglance_playback::{
-    At, Input, NextChange, Position, ShowPlan, SlideTimeline, Timelines, TriggerAt,
+    At, Input, NextChange, Position, Route, ShowPlan, SlideTimeline, Timelines, TriggerAt,
 };
 
 /// A sequence a media bookmark starts (`p:cond evt="onMediaBookmark"`): the media shape and the
@@ -63,6 +63,9 @@ pub(crate) enum Drawn {
 pub(crate) struct Playback {
     plan: ShowPlan,
     position: Position,
+    /// The way the show came: a custom show a link started and the slide viewed before, which
+    /// every move goes through.
+    route: Route,
     /// The trigger sequences played on the slide shown, in the order they were started.
     triggers: Vec<TriggerAt>,
     timelines: Timelines,
@@ -98,6 +101,7 @@ impl Playback {
         let mut playback = Playback {
             plan,
             position,
+            route: Route::new(),
             triggers: Vec::new(),
             timelines: Timelines::new(),
             clock: None,
@@ -146,7 +150,7 @@ impl Playback {
     /// Moves the show by `input`, as of egui's input time `now`.
     pub(crate) fn input(&mut self, deck: &Deck, input: Input, now: Option<f64>) {
         let before = self.slide();
-        self.position = self.plan.next(&self.position, input);
+        self.position = self.plan.next_routed(&self.position, &mut self.route, input);
         if self.slide() != before {
             self.triggers.clear();
         }
@@ -154,6 +158,12 @@ impl Playback {
             self.input_at = Some(now);
         }
         self.hold(deck);
+    }
+
+    /// Moves the show as a link's `jump` asks, through the plan and the show's route, as of
+    /// egui's input time `now`.
+    pub(crate) fn follow(&mut self, deck: &Deck, jump: SlideJump, now: Option<f64>) {
+        self.input(deck, Input::Jump(jump), now);
     }
 
     /// Moves the show to egui's input time `now`: the time passed since the last frame, in
@@ -174,6 +184,7 @@ impl Playback {
             && waited(input, now) >= restart
         {
             self.position = self.plan.start();
+            self.route = Route::new();
             self.triggers.clear();
             self.input_at = Some(now);
             self.hold(deck);
@@ -185,7 +196,9 @@ impl Playback {
             return;
         }
         let before = self.slide();
-        self.position = self.plan.next(&self.position, Input::Elapsed(ms));
+        self.position = self
+            .plan
+            .next_routed(&self.position, &mut self.route, Input::Elapsed(ms));
         if self.slide() == before {
             self.triggers = ShowPlan::elapse_triggers(&self.triggers, ms);
         } else {
@@ -201,7 +214,9 @@ impl Playback {
             return;
         }
         if let Position::Transition { slide, .. } = self.position {
-            self.position = self.plan.next(&self.position, Input::Click);
+            self.position = self
+                .plan
+                .next_routed(&self.position, &mut self.route, Input::Click);
             debug_assert!(matches!(self.position, Position::Step { slide: s, .. } if s == slide));
         }
         if let Position::Step {
@@ -320,7 +335,8 @@ impl Playback {
             },
             ref other => other.clone(),
         };
-        match self.plan.next(&current, Input::Click) {
+        // What comes next is read off a copy of the route, which a preview leaves as it is.
+        match self.plan.next_routed(&current, &mut self.route.clone(), Input::Click) {
             Position::Step { slide, step, .. } if matches!(current, Position::Step { slide: s, .. } if s == slide) => {
                 match self.timelines.get(deck, slide) {
                     Ok(timeline) => {
