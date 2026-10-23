@@ -30,7 +30,10 @@ deadline=$(( $(date +%s) + LIMIT * 3600 ))
 attempt=0
 while (( $(date +%s) < deadline )); do
   i=$(idle)
-  if (( i <= ${GATE:-600} )); then
+  # GATE holds only for the first attempt: once a person stopped a run, the next one waits 600 s.
+  gate=${GATE:-600}
+  (( attempt > 0 )) && gate=600
+  if (( i <= gate )); then
     say "waiting, idle ${i}s"
     sleep 60
     continue
