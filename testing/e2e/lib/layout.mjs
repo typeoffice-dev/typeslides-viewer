@@ -60,7 +60,11 @@ export function compareTexts(expected, actual, { regions, mask, tolerance = 24, 
       continue;
     }
     const off = (a) => {
-      const dy = Math.abs(a.rect[1] + a.rect[3] / 2 - (e.rect[1] + e.rect[3] / 2));
+      // A node that holds the text among others (a settings row publishing its description)
+      // is as tall as its row: the text is in place when its middle lies inside the node.
+      const middleY = e.rect[1] + e.rect[3] / 2;
+      const inside = a.rect[3] > e.rect[3] * 2 && middleY >= a.rect[1] && middleY <= a.rect[1] + a.rect[3];
+      const dy = inside ? 0 : Math.abs(a.rect[1] + a.rect[3] / 2 - middleY);
       const gap = Math.max(0, a.rect[0] - (e.rect[0] + e.rect[2]), e.rect[0] - (a.rect[0] + a.rect[2]));
       return Math.max(dy * 2, gap);
     };

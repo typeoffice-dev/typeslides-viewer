@@ -23,12 +23,10 @@ started=$(date +%s)
 echo "▶ desktop binary (release)"
 (cd "$ROOT" && "$CARGO" build --release -p slideglance-viewer-desktop)
 echo "▶ web page (release, wasm32)"
-(cd "$ROOT" && "$CARGO" build --release --target wasm32-unknown-unknown -p slideglance-viewer-web)
+# The page as scripts/build-web.sh builds it (its `env` import rewritten so the page starts),
+# at the quicker release profile and without wasm-opt, which only shrink it.
 rm -rf -- "${DIST:?}"
-mkdir -p "$DIST"
-wasm-bindgen --target web --no-typescript --out-dir "$DIST" \
-  "$TARGET/wasm32-unknown-unknown/release/slideglance-viewer-web.wasm"
-cp "$ROOT/apps/web/index.html" "$ROOT/apps/web/env.js" "$DIST/"
+WEB_PROFILE=release WEB_OPT=0 CARGO="$CARGO" CARGO_TARGET_DIR="$TARGET" "$ROOT/scripts/build-web.sh" "$DIST"
 built=$(date +%s)
 echo "ℹ builds took $((built - started)) s"
 

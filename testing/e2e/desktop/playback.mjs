@@ -189,12 +189,13 @@ export const playbackScenarios = [
         await app.key(KEY_CODES.Space, [], "「다음」");
         await settle(300);
         await app.key(KEY_CODES.Space, [], "「다음」");
-        const fade = await burst("fade", 1300);
-        // Slide 1 moves on by its own timing (advTm) after the fade: the push into slide 2
-        // starts by itself, so its captures carry no key time.
+        // Slide 1 moves on by its own timing (advTm) right after the fade, so the push into
+        // slide 2 runs while the fade's captures are still being taken: one burst covers both,
+        // each capture taking about 700 ms, and each is given to the change whose frames it is
+        // nearest (below).
         const busyFrom = cpu(app.pid);
-        const push = await burst("push", 2500);
-        const busy = (cpu(app.pid) - busyFrom) / 2.5;
+        const played = await burst("play", 3800);
+        const busy = (cpu(app.pid) - busyFrom) / 3.8;
         // The captures above make the window server redraw the window; their echo is let pass.
         await settle(3000);
         const seconds = [];
@@ -242,8 +243,21 @@ export const playbackScenarios = [
           check(seen.every((t, i) => i === 0 || t >= seen[i - 1]), `${label}: the captures' times run backwards: ${seen}`);
           return mid;
         };
-        const fadeShots = hold(fade, times.map((t) => `slide-1-step-2-${t}ms.png`), "fade", true);
-        const pushShots = hold(push, times.map((t) => `transition-2-${t}ms.png`), "push", false);
+        const fadeNames = times.map((t) => `slide-1-step-2-${t}ms.png`);
+        const pushNames = times.map((t) => `transition-2-${t}ms.png`);
+        const nearest = (names, own) =>
+          Math.min(...names.map((n) => difference(own, cells(ref(n), slidePx[0] / slide[2], [0, 0, slide[2], slide[3]], CELL)).mean));
+        const fade = [];
+        const push = [];
+        for (const shot of played) {
+          toSrgb(shot.file);
+          const image = readPng(shot.file);
+          const own = cells(image, image.width / size[0], slide, CELL);
+          (nearest(fadeNames, own) <= nearest(pushNames, own) ? fade : push).push(shot);
+        }
+        ctx.rec.notes.push(`burst: ${played.length} captures, ${fade.length} nearest the fade, ${push.length} nearest the push`);
+        const fadeShots = hold(fade, fadeNames, "fade", true);
+        const pushShots = hold(push, pushNames, "push", false);
 
         // PowerPoint's movie frames the VRT holds the playback to, at the capture nearest each.
         const powerpoint = (shots, prefix, label) => {

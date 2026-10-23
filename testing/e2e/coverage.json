@@ -52,6 +52,9 @@
         "state:열기 · 열 수 없는 파일"
       ]
     },
+    "desktop/finder-open": {
+      "covers": []
+    },
     "desktop/app-data-refused": {
       "covers": [
         "frame:뷰어 · 최근 목록을 읽을 수 없음",
@@ -255,6 +258,7 @@
     },
     "web/narrow-stages": {
       "covers": [
+        "state:웹 · 도구 막대",
         "frame:뷰어 웹 · 좁은 창 · 찾기 칸 줄임",
         "frame:뷰어 웹 · 좁은 창 · 찾기 단추",
         "frame:뷰어 웹 · 좁은 창 · 더 보기",

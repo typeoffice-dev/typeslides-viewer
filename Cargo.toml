@@ -87,6 +87,7 @@ windows = { version = "0.62.2", default-features = false, features = ["std", "UI
 # eframe 0.37's windowing library, named for its macOS event loop options (0.30.13 is the latest
 # stable release, checked 2026-10-22; 0.31 is in beta and eframe does not take it).
 winit = { version = "0.30.13", default-features = false }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSURL", "NSString"] }
 
 [profile.release]
 debug = "line-tables-only"
