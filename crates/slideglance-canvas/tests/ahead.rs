@@ -2,7 +2,8 @@
 //! the frame that first asks for it and draws nothing there, and shows the picture once the
 //! drawing threads land it; a slide a build changed is drawn again alone, its old picture
 //! standing in meanwhile; a picture asked for before its slide changed is not taken; and
-//! asking for every slide again and again keeps what the cache holds flat. A fitted slide
+//! asking for every slide again and again keeps what the cache holds flat. The slides next to
+//! the one shown are drawn ahead at its size once it is drawn. A fitted slide
 //! keeps the margin it is given, and a finger dragged over a zoomed slide scrolls it where a
 //! mouse drag does not.
 
@@ -92,9 +93,10 @@ fn a_slide_drawn_ahead_is_drawn_off_its_frame_and_shown_once_it_lands() {
     assert_eq!(h.state().1.drawn_in_frame, 0, "the frame drew no slide");
     assert_eq!(h.state().0.canvas.cache().ahead_count(), (0, 1));
     until(&mut h, |(_, seen)| !seen.waiting);
+    // The slide shown, then the one a move on goes to, drawn ahead once it is drawn.
+    until(&mut h, |(s, _)| s.canvas.cache().ahead_count() == (0, 0));
     let (s, _) = h.state();
-    assert!(s.canvas.cache().pictures().0 >= 1);
-    assert_eq!(s.canvas.cache().ahead_count(), (0, 0));
+    assert!(s.canvas.cache().pictures().0 >= 2);
     let key = &s.session.built().unwrap().deck.slides[0].key;
     assert!(
         s.canvas.cache().holds_drawing(key),
@@ -344,4 +346,31 @@ fn a_finger_on_a_zoomed_slide_scrolls_it_and_a_mouse_drag_does_not() {
     h.drop_at(at + vec2(-200.0, 0.0));
     h.step();
     assert_eq!(h.state().0.canvas.pan, egui::Vec2::ZERO, "a mouse drag");
+}
+
+#[test]
+fn the_slides_next_to_the_one_shown_are_drawn_ahead_at_its_size() {
+    let mut h = ahead_harness(state(Mode::View, 1, false));
+    until(&mut h, |(_, seen)| !seen.waiting);
+    // The neighbours are asked for once the slide shown is drawn, and land later.
+    until(&mut h, |(s, _)| {
+        let deck = &s.session.built().unwrap().deck;
+        deck.slides
+            .iter()
+            .all(|slide| s.canvas.cache().holds_drawing(&slide.key))
+            && s.canvas.cache().ahead_count() == (0, 0)
+    });
+    let (s, _) = h.state();
+    assert_eq!(
+        s.canvas.cache().pictures().0,
+        3,
+        "the slide shown and both neighbours"
+    );
+    let drawn = s.canvas.cache().work().drawn;
+
+    // A move on shows the next slide drawn in its first frame, with nothing drawn for it.
+    h.state_mut().0.index = 2;
+    h.step();
+    assert!(!h.state().1.waiting, "the next slide is drawn at once");
+    assert_eq!(h.state().0.canvas.cache().work().drawn, drawn);
 }

@@ -31,7 +31,11 @@ use slideglance_viewer::{Viewer, resources};
 pub fn settle<S>(h: &mut Harness<'_, S>, viewer: fn(&S) -> &Viewer) {
     let end = Instant::now() + Duration::from_secs(120);
     h.run();
-    while viewer(h.state()).canvas().cache().ahead_count() != (0, 0) {
+    // The frame after the slide shown lands asks for the slides next to it.
+    while viewer(h.state()).canvas().cache().ahead_count() != (0, 0) || {
+        h.step();
+        viewer(h.state()).canvas().cache().ahead_count() != (0, 0)
+    } {
         assert!(Instant::now() < end, "the slides were never drawn");
         sleep(Duration::from_millis(5));
         h.step();
