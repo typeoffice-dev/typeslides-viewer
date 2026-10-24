@@ -13,6 +13,7 @@ viewer-web-fonts-failed-message = 앱 글꼴을 받지 못했습니다. { $reaso
 viewer-web-fonts-failed-title = 글꼴이 없어 프레젠테이션을 그릴 수 없습니다
     .hint = 네트워크를 확인한 뒤 다시 시도합니다.
 viewer-web-retry = 다시 시도
+viewer-web-slow-origin = 이 주소에서는 브라우저가 뷰어를 느리게 실행해 프레젠테이션을 여는 데 몇 분이 걸릴 수 있습니다. HTTPS 주소로 여세요.
 
 ## The page while it loads the viewer, before the viewer runs (index.html; scripts/build-web.sh
 ## writes these into the page for every language).

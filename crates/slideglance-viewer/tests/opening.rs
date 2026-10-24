@@ -848,3 +848,17 @@ fn the_fonts_bar_outlives_an_opening_retries_and_closes() {
     assert_eq!(bar_of(&v), None);
     assert!(!v.take_fonts_retry());
 }
+
+/// The bar that says the browser runs the viewer slowly at this address is a warning, says to
+/// open the page at an HTTPS address, and goes when closed.
+#[test]
+fn the_slow_origin_bar_warns_and_closes() {
+    let mut v = Viewer::default();
+    assert_eq!(bar_of(&v), None);
+    v.slow_origin();
+    let (kind, text) = bar_of(&v).expect("a bar");
+    assert_eq!(kind, MessageKind::Warning);
+    assert!(text.contains("HTTPS"), "{text}");
+    v.bar_pressed(&Context::default(), BarOutcome::Closed);
+    assert_eq!(bar_of(&v), None);
+}

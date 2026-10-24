@@ -15,10 +15,10 @@ const TYPES = {
   ".ttc": "font/collection",
 };
 
-/// Serves `dist` at the root and `fonts` under /fonts/ on a free port of 127.0.0.1; resolves
-/// to the listening server. `refuse(path)`, when given, answers 503 for the paths it returns
-/// true for, as a host that cannot hand out a file does.
-export function serve(dist, fonts, { refuse } = {}) {
+/// Serves `dist` at the root and `fonts` under /fonts/ on a free port of `host` (127.0.0.1
+/// unless given); resolves to the listening server. `refuse(path)`, when given, answers 503 for
+/// the paths it returns true for, as a host that cannot hand out a file does.
+export function serve(dist, fonts, { refuse, host = "127.0.0.1" } = {}) {
   const roots = [
     ["/fonts/", resolve(fonts)],
     ["/", resolve(dist)],
@@ -48,5 +48,5 @@ export function serve(dist, fonts, { refuse } = {}) {
     });
     createReadStream(file).pipe(response);
   });
-  return new Promise((done) => server.listen(0, "127.0.0.1", () => done(server)));
+  return new Promise((done) => server.listen(0, host, () => done(server)));
 }

@@ -417,6 +417,9 @@ pub struct Viewer {
     fonts_problem: Option<Message>,
     /// Whether the fonts bar's 「다시 시도」 was pressed, until the app takes it.
     fonts_retry: bool,
+    /// Whether the page runs where the browser executes the viewer without its compiler, until
+    /// the bar that says so is closed (web).
+    slow_origin: bool,
     /// The UI language and its parsed text.
     l10n: Localizer,
     /// Where the viewer last put the window: in its place, on the whole screen or on a display.
@@ -559,6 +562,7 @@ impl Default for Viewer {
             notice: None,
             fonts_problem: None,
             fonts_retry: false,
+            slow_origin: false,
             l10n: Localizer::new(FALLBACK, &resources()),
             screen: presenter::WindowScreen::Window,
             display_host: None,
@@ -756,6 +760,14 @@ impl Viewer {
     /// 앱 글꼴을 받지 못함).
     pub fn fonts_failed(&mut self, message: impl Into<Message>) {
         self.fonts_problem = Some(message.into());
+    }
+
+    /// Says in a warning bar that the browser runs the viewer without its compiler at this
+    /// address, so opening and drawing a presentation takes many times longer: Safari and other
+    /// WebKit browsers do so for a page served over plain HTTP from anywhere but this computer
+    /// (viewer.md 「웹」 느리게 실행하는 주소).
+    pub fn slow_origin(&mut self) {
+        self.slow_origin = true;
     }
 
     /// Whether app fonts could not be fetched and the bar saying so is still up.

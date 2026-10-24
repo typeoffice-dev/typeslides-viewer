@@ -5,10 +5,13 @@
 // tree): a command must change them, and its inverse must give back the very pixels it left.
 
 import { createHash } from "node:crypto";
-import { copyFileSync, readFileSync } from "node:fs";
+import { networkInterfaces } from "node:os";
+import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { readPng } from "../lib/png.mjs";
+import { webkit } from "playwright-core";
+import { decodePngBytes, readPng } from "../lib/png.mjs";
+import { serve } from "../lib/serve.mjs";
 import { decodePng } from "../../web-first-paint/page.mjs";
 import { DECK_NAME, check } from "../desktop/helpers.mjs";
 import { loadingProblems } from "./loading.mjs";
@@ -82,6 +85,35 @@ function errorBarRows(shot, y, h) {
     if (fill * 4 * scale >= image.width / 2) rows += 1;
   }
   return rows;
+}
+
+/// How many rows of the band `[y, y + h)` points of a screenshot `png` (a PNG buffer at one
+/// device pixel a point) hold the warning bar's fill (`MESSAGE_WARNING.fill`, #FFF7E0) across at
+/// least half its width.
+function warningBarRows(png, y, h) {
+  const image = decodePngBytes(png);
+  let rows = 0;
+  for (let py = y; py < y + h; py++) {
+    let fill = 0;
+    for (let px = 0; px < image.width; px += 4) {
+      const i = (py * image.width + px) * 4;
+      const [r, g, b] = [image.data[i], image.data[i + 1], image.data[i + 2]];
+      if (Math.abs(r - 0xff) <= 3 && Math.abs(g - 0xf7) <= 3 && Math.abs(b - 0xe0) <= 3) fill += 1;
+    }
+    if (fill * 4 >= image.width / 2) rows += 1;
+  }
+  return rows;
+}
+
+/// An IPv4 address of this machine other than loopback: a page served there over plain HTTP
+/// is not a secure context.
+function outwardAddress() {
+  for (const list of Object.values(networkInterfaces())) {
+    for (const a of list ?? []) {
+      if (a.family === "IPv4" && !a.internal) return a.address;
+    }
+  }
+  return null;
 }
 
 /// The slide area of the page at `VIEWPORT`: right of the slide list, below the page bar and
@@ -261,6 +293,45 @@ export function webScenarios() {
           if (stripes < 0.2) throw new Error(`the first preview is not striped while it waits (${stripes.toFixed(3)})`);
           if (after < 0.01) throw new Error("the title is not drawn once its fonts arrived");
         });
+      },
+    },
+    {
+      id: "web/slow-origin",
+      async run(ctx) {
+        // WebKit runs the page's WebAssembly without its compiler where the page is not a secure
+        // context: served over plain HTTP from an outward address the page warns at once; from
+        // 127.0.0.1, a secure context, it does not.
+        const address = outwardAddress();
+        if (!address) throw new Error("this machine has no outward IPv4 address to serve the page at");
+        const browser = await webkit.launch();
+        try {
+          const rows = {};
+          for (const host of [address, "127.0.0.1"]) {
+            const server = await serve(ctx.dist, ctx.fonts, { host });
+            const page = await browser.newPage({ viewport: VIEWPORT, deviceScaleFactor: 1, locale: "ko-KR" });
+            try {
+              await page.goto(`http://${host}:${server.address().port}/index.html`);
+              await page.locator("canvas").waitFor();
+              await page.waitForFunction(() => document.getElementById("loading")?.hidden ?? true, null, { timeout: 120000 });
+              await sleep(1500);
+              const png = await page.screenshot();
+              if (host === address) writeFileSync(join(ctx.evidence, "web-slow-origin.png"), png);
+              rows[host === address ? "outward" : "loopback"] = {
+                secure: await page.evaluate(() => window.isSecureContext),
+                bar: warningBarRows(png, 40, 120),
+              };
+            } finally {
+              await page.close();
+              server.close();
+            }
+          }
+          ctx.rec.notes.push(`WebKit at ${JSON.stringify(rows)}`);
+          if (rows.outward.secure) throw new Error(`the page at ${address} is a secure context; the check needs one that is not`);
+          if (rows.outward.bar < 20) throw new Error("no warning bar where WebKit runs the viewer slowly");
+          if (rows.loopback.bar > 0) throw new Error("a warning bar on 127.0.0.1, where WebKit runs the viewer at full speed");
+        } finally {
+          await browser.close();
+        }
       },
     },
     {

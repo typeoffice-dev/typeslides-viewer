@@ -502,6 +502,9 @@ mod web {
                 });
                 viewer.set_system_languages(browser_languages());
                 viewer.set_about(ABOUT);
+                if runs_slowly_here() {
+                    viewer.slow_origin();
+                }
                 if let Some(data) = AppData::system() {
                     viewer.set_app_data(data);
                 }
@@ -818,6 +821,23 @@ mod web {
         let ios = ["iPad", "iPhone", "iPod"].iter().any(|d| agent.contains(d))
             || (platform == "MacIntel" && navigator.max_touch_points() > 1);
         knows && !ios
+    }
+
+    /// Whether the browser runs the page's WebAssembly without its compiler: WebKit (Safari, and
+    /// every browser on iOS and iPadOS) does so for a page that is not a secure context, which
+    /// a page served over plain HTTP from anywhere but this computer is. Opening a presentation
+    /// then takes many times longer (viewer.md 「웹」 느리게 실행하는 주소).
+    fn runs_slowly_here() -> bool {
+        let Some(window) = web_sys::window() else {
+            return false;
+        };
+        let agent = window.navigator().user_agent().unwrap_or_default();
+        let blink_or_gecko = ["Chrome/", "Chromium/", "Edg/", "Firefox/"]
+            .iter()
+            .any(|engine| agent.contains(engine));
+        let webkit = agent.contains("AppleWebKit/") && !blink_or_gecko;
+        let ios = ["iPad", "iPhone", "iPod"].iter().any(|d| agent.contains(d));
+        (webkit || ios) && !window.is_secure_context()
     }
 
     /// The file types the file picker offers: a PPTX package, by its extension and its media
