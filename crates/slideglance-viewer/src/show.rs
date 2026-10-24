@@ -16,7 +16,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use egui::{Context, CursorIcon, Event, Pos2, Rect, Response, Sense, Ui, vec2};
-use slideglance_canvas::{Canvas, CanvasError, Playing, Zoom};
+use slideglance_canvas::{AheadLimits, Canvas, CanvasError, Playing, Zoom};
 use slideglance_draw::NodeKey;
 use slideglance_l10n::{Args, Message};
 use slideglance_look::gesture::{Swipe, SwipeReader};
@@ -58,13 +58,18 @@ pub(crate) struct Show {
     tools_until: Option<f64>,
     /// The finger a swipe is read from.
     swipes: SwipeReader,
-    /// egui's input time since which nothing has moved or been due, in seconds; `None` while
-    /// something moves or is due.
-    still_since: Option<f64>,
+    /// egui's input time since which nothing has moved or been due, in seconds, and the slide
+    /// and step the show stood at then; `None` while something moves or is due.
+    still_since: Option<(f64, (usize, usize))>,
 }
 
-/// How many layers of a played slide a still frame of the show draws ahead.
-const AHEAD_LAYERS: usize = 1;
+/// How much a still frame of the show draws ahead unless the host says otherwise
+/// ([`Viewer::set_ahead`]): one layer of a played slide, laying slides out first.
+pub(crate) const AHEAD: AheadLimits = AheadLimits {
+    layers: 1,
+    lay_out: true,
+    pixels: None,
+};
 
 /// How long the show stands still before it draws ahead, in ms.
 const AHEAD_AFTER_MS: u32 = 150;
@@ -138,6 +143,12 @@ impl Viewer {
         }
         self.view = view;
         self.mark_hits();
+    }
+
+    /// Sets how much a still frame of the show draws ahead: a host whose frames share one thread
+    /// with the drawing keeps it to rasters it can make within a frame.
+    pub fn set_ahead(&mut self, ahead: AheadLimits) {
+        self.ahead = ahead;
     }
 
     /// Ends the show and goes back to the view it started from, on the slide it showed last.
@@ -550,7 +561,8 @@ impl Viewer {
     }
 
     /// While the show stands still, draws ahead what the next press shows first when it moves
-    /// to another slide ([`Playback::ahead`]), [`AHEAD_LAYERS`] layers a frame, and asks for
+    /// to another slide ([`Playback::ahead`]), as much as [`Viewer::set_ahead`] lets a frame
+    /// draw, and asks for
     /// another frame while some are left; the press then draws only what changed since.
     fn prepare_ahead(&mut self, ctx: &Context, rect: Rect) {
         let (Some(session), Some(show), Some(Ok(fonts))) =
@@ -573,7 +585,17 @@ impl Viewer {
         if ahead.is_empty() {
             return;
         }
-        let since = *show.still_since.get_or_insert(now);
+        // A press that moved the show starts the stillness again: the frame it shows is not
+        // slowed by drawing ahead either.
+        let here = match *show.playback.position() {
+            Position::Step { slide, step, .. } => (slide, step),
+            Position::Transition { slide, .. } => (slide, 0),
+            Position::End => return,
+        };
+        if show.still_since.is_none_or(|(_, at)| at != here) {
+            show.still_since = Some((now, here));
+        }
+        let since = show.still_since.as_ref().map_or(now, |(t, _)| *t);
         let quiet = f64::from(AHEAD_AFTER_MS) / 1000.0;
         if now - since < quiet {
             ctx.request_repaint_after(Duration::from_secs_f64(quiet - (now - since)));
@@ -588,7 +610,7 @@ impl Viewer {
             let prepared = Canvas::new(&deck, index, &options)
                 .zoom(Zoom::Fit)
                 .playing(playing)
-                .prepare(ctx, rect, &mut self.canvas, AHEAD_LAYERS);
+                .prepare(ctx, rect, &mut self.canvas, self.ahead);
             match prepared {
                 Ok(true) => {}
                 Ok(false) => {

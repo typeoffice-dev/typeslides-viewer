@@ -3,9 +3,13 @@
 // steps and transitions run, in headless Chrome or WebKit, on a PPTX the page opens.
 //
 //   node measure.mjs (--url <page> | --dist <page folder> --fonts <font folder>) --pptx <file>
-//                    [--browser chromium|webkit] [--presses <n>] [--every <ms>] [--out <json>]
+//                    [--browser chromium|webkit] [--presses <n>] [--every <ms>] [--back <n>]
+//                    [--out <json>]
 //
 // A frame of the show is the gap between two animation frames; one display frame is 16.7 ms.
+// With --back, the show is then pressed back (the left arrow) that many times, `--every` ms
+// apart, and the gap that holds each press's first frame is reported apart. Long tasks that
+// start more than a second after every press, while the show stands still, are reported apart.
 
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -25,6 +29,7 @@ if (!args.pptx || !(args.url || (args.dist && args.fonts))) {
 }
 const presses = Number(args.presses ?? 12);
 const every = Number(args.every ?? 1600);
+const backs = Number(args.back ?? 0);
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
 const settle = (page, ms) => page.waitForTimeout(ms);
@@ -80,9 +85,18 @@ try {
   await page.mouse.click(120, 61);
   await settle(page, 2500);
   const from = await page.evaluate(() => performance.now());
+  const pressAt = [];
   for (let i = 0; i < presses; i++) {
+    pressAt.push(await page.evaluate(() => performance.now()));
     await page.keyboard.press("Space");
     if (i === 1 && args.shot) writeFileSync(args.shot.replace(".png", "-mid.png"), await page.screenshot());
+    await settle(page, every);
+  }
+  const backAt = [];
+  for (let i = 0; i < backs; i++) {
+    backAt.push(await page.evaluate(() => performance.now()));
+    pressAt.push(backAt[backAt.length - 1]);
+    await page.keyboard.press("ArrowLeft");
     await settle(page, every);
   }
   const to = await page.evaluate(() => performance.now());
@@ -100,8 +114,27 @@ try {
     over_33: gaps.filter((g) => g > 33.4).length,
     long_tasks: spread(long.filter(([s]) => s >= from && s <= to).map(([, d]) => d)),
   };
+  // A long task that starts more than a second after every press runs while the show stands
+  // still: drawing ahead, which should stay within a frame.
+  const still = long.filter(
+    ([s]) => s >= from && s <= to && pressAt.every((p) => s < p || s - p > 1000),
+  );
+  result.still_long_tasks = spread(still.map(([, d]) => d));
+  if (backAt.length) {
+    // The longer of the two gaps after each press: the one it lands in and the frame it draws.
+    result.first_frames_back_ms = spread(
+      backAt.map((t) => {
+        const after = inside.findIndex((f) => f > t);
+        if (after < 1) return 0;
+        const gap = (i) => (i < inside.length ? inside[i] - inside[i - 1] : 0);
+        return Math.max(gap(after), gap(after + 1));
+      }),
+    );
+  }
   console.log(JSON.stringify(result, null, 2));
-  if (args.out) writeFileSync(args.out, JSON.stringify({ ...result, gaps }, null, 2));
+  // Each still long task: how long after the last press it started, and how long it took.
+  const after = still.map(([s, d]) => [Math.round(s - Math.max(...pressAt.filter((p) => p < s))), d]);
+  if (args.out) writeFileSync(args.out, JSON.stringify({ ...result, still: after, gaps }, null, 2));
 } finally {
   await browser.close();
   server?.close();
