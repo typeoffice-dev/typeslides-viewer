@@ -62,7 +62,7 @@ mod web {
         VIEWER_WEB_OPEN_FILE, VIEWER_WEB_OPEN_FOLDER,
     };
     use slideglance_viewer::recent::RecentKind;
-    use slideglance_viewer::{OpenAgain, OpenRequest, View, Viewer, readable_fonts};
+    use slideglance_viewer::{AheadLimits, OpenAgain, OpenRequest, View, Viewer, readable_fonts};
     use wasm_bindgen::JsCast as _;
     use wasm_bindgen::prelude::{Closure, JsValue};
     use wasm_bindgen_futures::{JsFuture, spawn_local};
@@ -75,6 +75,10 @@ mod web {
     /// The name the PDF export is downloaded under when the presentation came from no file or
     /// folder.
     const PDF_NAME: &str = "deck.pdf";
+
+    /// The most pixels a still frame of the show rasterises ahead on the page: a raster this
+    /// size takes well under a display frame here.
+    const AHEAD_PIXELS: usize = 65_536;
 
     /// A presentation chosen in a picker or dropped on the page, read into memory.
     enum Chosen {
@@ -441,6 +445,14 @@ mod web {
         spawn_local(async move {
             let creator: AppCreator<'static> = Box::new(move |creation| {
                 let mut viewer = Viewer::default();
+                // The page's frames and its drawing share one thread: a still frame of the show
+                // draws ahead only slides already laid out, and no raster past a size it makes
+                // within a frame.
+                viewer.set_ahead(AheadLimits {
+                    layers: 1,
+                    lay_out: false,
+                    pixels: Some(AHEAD_PIXELS),
+                });
                 viewer.set_system_languages(browser_languages());
                 viewer.set_about(ABOUT);
                 if let Some(data) = AppData::system() {
