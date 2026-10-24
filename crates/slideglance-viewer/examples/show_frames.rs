@@ -139,18 +139,7 @@ fn main() {
             repeat: false,
             modifiers: Modifiers::NONE,
         };
-        let (pw, cw) = (v.canvas().played().work(), v.canvas().cache().work());
-        let ms = frame(&mut v, vec![left(true), left(false)], time);
-        let (pa, ca) = (v.canvas().played().work(), v.canvas().cache().work());
-        eprintln!(
-            "BACK {:?} {ms:.0} ms played layers {} prepared-before {} cache drawn {} rastered {}",
-            v.show_position(),
-            pa.layers - pw.layers,
-            pw.prepared,
-            ca.drawn - cw.drawn,
-            ca.rastered - cw.rastered
-        );
-        back.push(ms);
+        back.push(frame(&mut v, vec![left(true), left(false)], time));
     }
     if !back.is_empty() {
         println!("first frames back: {}", spread(back));

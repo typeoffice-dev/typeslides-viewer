@@ -471,6 +471,17 @@ fn dashed(q: &[Pos2; 4], stroke: Stroke) -> Vec<Shape> {
     Shape::dashed_line(&corners, stroke, 4.0, 3.0)
 }
 
+/// How much a frame draws ahead ([`Canvas::prepare`]): at most `layers` layers of a played
+/// scene, slides laid out first or only ones already laid out (`lay_out`), and when `pixels`
+/// says so, no raster of more pixels than that. A host whose frames share one thread with the
+/// drawing (the web page) keeps each still frame's share small.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AheadLimits {
+    pub layers: usize,
+    pub lay_out: bool,
+    pub pixels: Option<usize>,
+}
+
 /// The slide widget.
 pub struct Canvas<'a, 'o> {
     deck: &'a Deck,
@@ -759,10 +770,10 @@ impl<'a, 'o> Canvas<'a, 'o> {
         out
     }
 
-    /// Draws ahead, for a canvas of `rect` that will show it, what this canvas would show:
-    /// for a played position the layers of its scene, at most `budget` of them in this call,
-    /// and for a slide at rest its picture. Answers whether all of it is drawn. A frame that
-    /// then shows it draws only what changed since.
+    /// Draws ahead, for a canvas of `rect` that will show it, what this canvas would show,
+    /// within `ahead`: for a played position the layers of its scene, and for a slide at rest
+    /// its picture. Answers whether all it may draw is drawn. A frame that then shows it draws
+    /// only what changed since.
     ///
     /// # Errors
     ///
@@ -772,13 +783,19 @@ impl<'a, 'o> Canvas<'a, 'o> {
         ctx: &Context,
         rect: Rect,
         state: &mut CanvasState,
-        budget: usize,
+        ahead: AheadLimits,
     ) -> Result<bool, CanvasError> {
         let options = RenderOptions {
             edit_geometry: self.mode == Mode::Edit,
             text_ranges: self.playing.is_some_and(|p| p.text_ranges()),
             ..*self.options
         };
+        let laid_out = |state: &CanvasState, index: usize| {
+            ahead.lay_out || state.cache.holds(self.deck, index, &options)
+        };
+        if !laid_out(state, self.index) {
+            return Ok(true);
+        }
         let drawn = state.cache.drawn(self.deck, self.index, &options)?;
         let size = drawn.size();
         let zoom = self.zoom.unwrap_or(state.zoom);
@@ -789,16 +806,26 @@ impl<'a, 'o> Canvas<'a, 'o> {
         let space = SlideTransform::space(rect, zoom, self.fit_margin);
         let t = SlideTransform::place(size, space, zoom, pan);
         let scale = f64::from(t.scale * ctx.pixels_per_point());
+        // A picture at rest is the whole slide's raster: drawn ahead only when it fits.
+        let whole = (size.0 * scale) * (size.1 * scale);
+        let picture_fits = ahead.pixels.is_none_or(|p| whole <= p as f64);
         let Some(playing) = &self.playing else {
-            state
-                .cache
-                .picture(ctx, self.deck, self.index, &options, scale)?;
+            if picture_fits {
+                state
+                    .cache
+                    .picture(ctx, self.deck, self.index, &options, scale)?;
+            }
             return Ok(true);
         };
         let (w, h) = size;
         let side = ctx.input(|i| i.max_texture_side) as f64;
         let played_scale = scale.min(side / w.max(h).max(1.0));
         let from = match playing {
+            Playing::Transition {
+                from: Some(from), ..
+            } if !laid_out(state, *from) => {
+                return Ok(true);
+            }
             Playing::Transition { from, .. } => from
                 .map(|from| state.cache.drawn(self.deck, from, &options))
                 .transpose()?,
@@ -809,18 +836,25 @@ impl<'a, 'o> Canvas<'a, 'o> {
                 .played
                 .played(self.deck, self.index, &drawn, from.as_ref(), playing)?
         else {
-            state
-                .cache
-                .picture(ctx, self.deck, self.index, &options, scale)?;
+            if picture_fits {
+                state
+                    .cache
+                    .picture(ctx, self.deck, self.index, &options, scale)?;
+            }
             return Ok(true);
         };
         let moving = match playing {
             Playing::Step { timeline, .. } => moving_keys(timeline),
             Playing::Transition { .. } => BTreeSet::new(),
         };
-        state
-            .played
-            .prepare(ctx, played, &moving, played_scale, budget)
+        state.played.prepare(
+            ctx,
+            played,
+            &moving,
+            played_scale,
+            ahead.layers,
+            ahead.pixels,
+        )
     }
 
     /// View mode drawn ahead: the slide placed by the size kept or the deck's, its picture

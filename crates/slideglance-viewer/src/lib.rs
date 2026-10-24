@@ -133,6 +133,8 @@ pub use pdf::PdfExportError;
 pub use play::MediaBookmark;
 pub use refusal::{OpenAgain, OpenRefusal, Reading};
 pub use show::clock;
+/// How much a still frame of the show draws ahead ([`Viewer::set_ahead`]).
+pub use slideglance_canvas::AheadLimits;
 
 /// What a PPTX opened in the browser may inflate. A wasm32 page addresses at most 4 GiB.
 /// The browser holds the package's bytes it was given, once: its pictures, media and other
@@ -291,6 +293,8 @@ pub struct Viewer {
     found_none: bool,
     hit: Option<usize>,
     show: Option<show::Show>,
+    /// How much a still frame of the show draws ahead.
+    ahead: AheadLimits,
     /// The sorter's columns in its last frame, which its up and down keys step by.
     sorter_columns: usize,
     /// The names of the deck's sections folded under their headers in the slide list and the
@@ -394,6 +398,7 @@ impl Default for Viewer {
             found_none: false,
             hit: None,
             show: None,
+            ahead: show::AHEAD,
             sorter_columns: 1,
             folded: Vec::new(),
             list_motion: normal::ListMotion::default(),
