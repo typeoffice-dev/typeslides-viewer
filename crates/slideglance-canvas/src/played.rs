@@ -377,11 +377,16 @@ impl PlayedCache {
         let rest = self.rest(&into.key, into);
         let (scene, played, at_rest_frame) = match *playing {
             Playing::Step { timeline, at } => {
-                if at_rest(timeline, at) {
+                // A slide at rest is its picture at rest, unless its steps are drawn in layers
+                // already: those draw it at rest too, where the picture would be a raster of the
+                // whole slide in the frame its last effect ends.
+                let scene = Scene::Step(into.key.clone());
+                let layered = self.slots.iter().any(|s| !s.prepared && s.scene == scene);
+                if !layered && at_rest(timeline, at) {
                     return Ok(None);
                 }
                 let played = play(&rest, timeline, at).map_err(CanvasError::Playback)?;
-                (Scene::Step(into.key.clone()), played, Some(rest))
+                (scene, played, Some(rest))
             }
             Playing::Transition {
                 from_timeline,
@@ -447,7 +452,8 @@ impl PlayedCache {
         }
         let at = self.slot(id, &scene, size);
         let items = &frame.list.items;
-        let (idents, fits) = self.update(ctx, at, frame, rest.as_deref(), moving, scale, None)?;
+        let (idents, fits) =
+            self.update(ctx, at, frame, rest.as_deref(), moving, scale, None, None)?;
         if !fits {
             // Past the budget the places prepared go first, then the other places, then this
             // one is drawn as one layer; one that does not fit even so is not drawn played.
@@ -457,7 +463,7 @@ impl PlayedCache {
             };
             self.slots[at].over = true;
             let all = one_layer(items.len());
-            if !self.layers(ctx, at, frame, &idents, all, scale, size, None)? {
+            if !self.layers(ctx, at, frame, &idents, all, scale, size, None, None)? {
                 self.slots.clear();
                 return Ok(false);
             }
@@ -520,6 +526,7 @@ impl PlayedCache {
         moving: &BTreeSet<String>,
         scale: f64,
         budget: Option<usize>,
+        pixels: Option<usize>,
     ) -> Result<(Vec<Ident>, bool), CanvasError> {
         let bounds = frame.list.bounds();
         let size = [side(bounds.width * scale), side(bounds.height * scale)];
@@ -564,7 +571,7 @@ impl PlayedCache {
             }
             runs
         };
-        let fits = self.layers(ctx, at, frame, &idents, runs, scale, size, budget)?;
+        let fits = self.layers(ctx, at, frame, &idents, runs, scale, size, budget, pixels)?;
         Ok((idents, fits))
     }
 
@@ -583,6 +590,7 @@ impl PlayedCache {
         moving: &BTreeSet<String>,
         scale: f64,
         budget: usize,
+        pixels: Option<usize>,
     ) -> Result<bool, CanvasError> {
         let Played { scene, frame, rest } = played;
         let bounds = frame.list.bounds();
@@ -630,6 +638,7 @@ impl PlayedCache {
             moving,
             scale,
             Some(budget),
+            pixels,
         )?;
         if !fits {
             // A scene drawn ahead that does not fit beside what is held is not kept.
@@ -722,6 +731,7 @@ impl PlayedCache {
         scale: f64,
         size: [u32; 2],
         count: Option<usize>,
+        pixels: Option<usize>,
     ) -> Result<bool, CanvasError> {
         // Pixels are kept for a fold only where one can come: a place cut into more than half
         // the layers it may hold. A fold onto a layer without them rasterises its run once.
@@ -807,7 +817,11 @@ impl PlayedCache {
                 layers.push(layer);
                 continue;
             }
-            if count.is_some_and(|c| drawn >= c) {
+            // A raster past `pixels` is left for the frame that shows it.
+            let big = |target: Option<PixelBox>| {
+                pixels.is_some_and(|p| target.is_some_and(|t| box_bytes(t) / 4 > p))
+            };
+            if count.is_some_and(|c| drawn >= c) || big(reach(&content, scale, size)) {
                 continue;
             }
             drawn += 1;

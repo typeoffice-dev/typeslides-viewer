@@ -8,7 +8,8 @@
 //
 // A frame of the show is the gap between two animation frames; one display frame is 16.7 ms.
 // With --back, the show is then pressed back (the left arrow) that many times, `--every` ms
-// apart, and the gap that holds each press's first frame is reported apart.
+// apart, and the gap that holds each press's first frame is reported apart. Long tasks that
+// start more than a second after every press, while the show stands still, are reported apart.
 
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -84,7 +85,9 @@ try {
   await page.mouse.click(120, 61);
   await settle(page, 2500);
   const from = await page.evaluate(() => performance.now());
+  const pressAt = [];
   for (let i = 0; i < presses; i++) {
+    pressAt.push(await page.evaluate(() => performance.now()));
     await page.keyboard.press("Space");
     if (i === 1 && args.shot) writeFileSync(args.shot.replace(".png", "-mid.png"), await page.screenshot());
     await settle(page, every);
@@ -92,6 +95,7 @@ try {
   const backAt = [];
   for (let i = 0; i < backs; i++) {
     backAt.push(await page.evaluate(() => performance.now()));
+    pressAt.push(backAt[backAt.length - 1]);
     await page.keyboard.press("ArrowLeft");
     await settle(page, every);
   }
@@ -110,6 +114,12 @@ try {
     over_33: gaps.filter((g) => g > 33.4).length,
     long_tasks: spread(long.filter(([s]) => s >= from && s <= to).map(([, d]) => d)),
   };
+  // A long task that starts more than a second after every press runs while the show stands
+  // still: drawing ahead, which should stay within a frame.
+  const still = long.filter(
+    ([s]) => s >= from && s <= to && pressAt.every((p) => s < p || s - p > 1000),
+  );
+  result.still_long_tasks = spread(still.map(([, d]) => d));
   if (backAt.length) {
     // The longer of the two gaps after each press: the one it lands in and the frame it draws.
     result.first_frames_back_ms = spread(
@@ -122,7 +132,9 @@ try {
     );
   }
   console.log(JSON.stringify(result, null, 2));
-  if (args.out) writeFileSync(args.out, JSON.stringify({ ...result, gaps }, null, 2));
+  // Each still long task: how long after the last press it started, and how long it took.
+  const after = still.map(([s, d]) => [Math.round(s - Math.max(...pressAt.filter((p) => p < s))), d]);
+  if (args.out) writeFileSync(args.out, JSON.stringify({ ...result, still: after, gaps }, null, 2));
 } finally {
   await browser.close();
   server?.close();

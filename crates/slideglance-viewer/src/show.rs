@@ -16,7 +16,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use egui::{Context, CursorIcon, Event, Pos2, Rect, Response, Sense, Ui, vec2};
-use slideglance_canvas::{Canvas, CanvasError, Playing, Zoom};
+use slideglance_canvas::{AheadLimits, Canvas, CanvasError, Playing, Zoom};
 use slideglance_draw::NodeKey;
 use slideglance_l10n::{Args, Message};
 use slideglance_look::gesture::{Swipe, SwipeReader};
@@ -63,8 +63,13 @@ pub(crate) struct Show {
     still_since: Option<(f64, (usize, usize))>,
 }
 
-/// How many layers of a played slide a still frame of the show draws ahead.
-const AHEAD_LAYERS: usize = 1;
+/// How much a still frame of the show draws ahead unless the host says otherwise
+/// ([`Viewer::set_ahead`]): one layer of a played slide, laying slides out first.
+pub(crate) const AHEAD: AheadLimits = AheadLimits {
+    layers: 1,
+    lay_out: true,
+    pixels: None,
+};
 
 /// How long the show stands still before it draws ahead, in ms.
 const AHEAD_AFTER_MS: u32 = 150;
@@ -138,6 +143,12 @@ impl Viewer {
         }
         self.view = view;
         self.mark_hits();
+    }
+
+    /// Sets how much a still frame of the show draws ahead: a host whose frames share one thread
+    /// with the drawing keeps it to rasters it can make within a frame.
+    pub fn set_ahead(&mut self, ahead: AheadLimits) {
+        self.ahead = ahead;
     }
 
     /// Ends the show and goes back to the view it started from, on the slide it showed last.
@@ -550,7 +561,8 @@ impl Viewer {
     }
 
     /// While the show stands still, draws ahead what the next press shows first when it moves
-    /// to another slide ([`Playback::ahead`]), [`AHEAD_LAYERS`] layers a frame, and asks for
+    /// to another slide ([`Playback::ahead`]), as much as [`Viewer::set_ahead`] lets a frame
+    /// draw, and asks for
     /// another frame while some are left; the press then draws only what changed since.
     fn prepare_ahead(&mut self, ctx: &Context, rect: Rect) {
         let (Some(session), Some(show), Some(Ok(fonts))) =
@@ -598,7 +610,7 @@ impl Viewer {
             let prepared = Canvas::new(&deck, index, &options)
                 .zoom(Zoom::Fit)
                 .playing(playing)
-                .prepare(ctx, rect, &mut self.canvas, AHEAD_LAYERS);
+                .prepare(ctx, rect, &mut self.canvas, self.ahead);
             match prepared {
                 Ok(true) => {}
                 Ok(false) => {

@@ -611,6 +611,20 @@ impl SlideCache {
         self.failed.clear();
     }
 
+    /// Whether the drawing of slide `index` of `deck` that `options` ask for is kept, so
+    /// [`SlideCache::drawn`] answers it without laying the slide out.
+    #[must_use]
+    pub fn holds(&self, deck: &Deck, index: usize, options: &RenderOptions<'_>) -> bool {
+        let Some(slide) = deck.slides.get(index) else {
+            return false;
+        };
+        self.drawn.get(&slide.key).is_some_and(|kept| {
+            kept.drawn.index == index
+                && (kept.drawn.edit || !options.edit_geometry)
+                && (kept.drawn.ranges || !options.text_ranges)
+        })
+    }
+
     /// The drawing kept of the slide `key` at `index`, without drawing it.
     #[must_use]
     pub fn kept(&self, key: &str, index: usize) -> Option<&DrawnSlide> {

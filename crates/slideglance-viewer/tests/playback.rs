@@ -27,7 +27,7 @@ use slideglance_pptx::PackageOrigin;
 use slideglance_render::{RenderOptions, render_slide};
 use slideglance_session::{DRAIN_INTERVAL, Session};
 use slideglance_viewer::settings::Motion;
-use slideglance_viewer::{READ_LIMITS, View, Viewer};
+use slideglance_viewer::{AheadLimits, READ_LIMITS, View, Viewer};
 use support::motion::{ADVANCE_MS, FADE_MS, MANY, MotionDeck, STEP_1_MS, STEP_2_MS, STEPS};
 use support::{KITTEST_MARGIN, common, framed, scratch};
 
@@ -341,6 +341,47 @@ fn a_still_show_draws_the_next_slide_ahead_and_its_change_rasterises_nothing_new
     assert_eq!(
         pressed.layers, ahead.layers,
         "the press's frame composes what was drawn ahead: {ahead:?} {pressed:?}"
+    );
+}
+
+#[test]
+fn a_host_sharing_its_thread_draws_ahead_no_layout_and_no_large_raster() {
+    let ctx = Context::default();
+    let mut v = viewer(&MotionDeck::default(), "play-ahead-limits");
+    // The web page's limits: slides already laid out only, rasters of at most 4096 pixels.
+    v.set_ahead(AheadLimits {
+        layers: 1,
+        lay_out: false,
+        pixels: Some(4096),
+    });
+    v.set_view(View::Show);
+    let mut ms = 0;
+    for _ in 0..20 {
+        frame_at(&ctx, &mut v, ms, Vec::new());
+        ms += 16;
+    }
+    let drawn = v.canvas().cache().work();
+    let played = v.canvas().played().work();
+    assert_eq!(drawn.drawn, 1, "slide 2 is not laid out ahead: {drawn:?}");
+    assert_eq!(played.prepared, 0, "nothing rasterised ahead: {played:?}");
+    // Laid out once (shown and left), slide 2's change still draws ahead no whole-slide raster.
+    frame_at(&ctx, &mut v, ms, key(Key::Space));
+    for _ in 0..40 {
+        ms += 16;
+        frame_at(&ctx, &mut v, ms, Vec::new());
+    }
+    frame_at(&ctx, &mut v, ms, key(Key::ArrowLeft));
+    frame_at(&ctx, &mut v, ms, key(Key::ArrowLeft));
+    let before = v.canvas().played().work();
+    for _ in 0..20 {
+        ms += 16;
+        frame_at(&ctx, &mut v, ms, Vec::new());
+    }
+    assert_eq!(v.showing(), Some(0));
+    assert_eq!(
+        v.canvas().played().work().prepared,
+        before.prepared,
+        "no raster past the limit drawn ahead"
     );
 }
 
@@ -819,14 +860,14 @@ fn a_press_on_a_trigger_plays_its_sequence_and_elsewhere_steps_on() {
         Some((3, 1)),
         "the press played the trigger, not 「다음」"
     );
-    // Both shapes shown: the slide stands at rest and is drawn as its picture at rest.
+    // Both shapes shown: the slide stands at rest, drawn from the layers its steps left.
     frame_at(&ctx, &mut v, 40, Vec::new());
-    let played = v.canvas().played().work().played;
+    let layers = v.canvas().played().work().layers;
     frame_at(&ctx, &mut v, 50, Vec::new());
     assert_eq!(
-        v.canvas().played().work().played,
-        played,
-        "the shape the trigger shows is shown"
+        v.canvas().played().work().layers,
+        layers,
+        "the shape the trigger shows is shown, nothing drawn again"
     );
     let empty = pos2(1200.0, 700.0);
     press(&ctx, &mut v, 60, empty);
