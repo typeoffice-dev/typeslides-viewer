@@ -3,7 +3,9 @@
 //! recent presentations, kept in the app data folder the editor shares. A presentation folder
 //! is shown as its writer changes it on disk, without taking the write lock, so whoever writes
 //! it keeps writing it; a PPTX file is imported in memory, read-only. The app font set is the
-//! directory `$SLIDEGLANCE_FONTS` names; without one the slides are drawn with no words.
+//! directory `$SLIDEGLANCE_FONTS` names, else the one packaged with the app, and the fonts
+//! installed on the machine are read between the deck's and the set's ([`fonts`]); without the
+//! set the slides are drawn with the installed fonts alone.
 //! 「PDF로 내보내기」 opens the viewer's dialog, which starts at the presentation's name and
 //! the folder it is in; showing the file in the Finder and opening it are the system's,
 //! through the `export` module. The UI language is the one the settings
@@ -34,9 +36,10 @@ fn main() {}
 
 #[cfg(not(target_arch = "wasm32"))]
 fn main() -> RunResult {
+    let exe = std::env::current_exe().ok();
     let (viewer, fonts) = desktop::viewer(
         std::env::args_os().skip(1).collect(),
-        std::env::var_os("SLIDEGLANCE_FONTS"),
+        fonts::app_font_dir(std::env::var_os("SLIDEGLANCE_FONTS"), exe.as_deref()),
     );
     let places = desktop::places(&viewer);
     let options = NativeOptions {
@@ -80,6 +83,8 @@ mod dialogs;
 #[cfg(not(target_arch = "wasm32"))]
 mod export;
 #[cfg(not(target_arch = "wasm32"))]
+mod fonts;
+#[cfg(not(target_arch = "wasm32"))]
 mod motion;
 
 /// The about data the build generated: the version, the commit and the open-source list.
@@ -91,27 +96,28 @@ mod about {
 #[cfg(not(target_arch = "wasm32"))]
 mod desktop {
     use std::ffi::OsString;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
     use std::sync::Arc;
 
     use eframe::egui::{Context, Ui, ViewportBuilder, ViewportCommand};
     use eframe::{App, Frame};
-    use slideglance_font::{AppFonts, DirectorySource};
+    use slideglance_font::{AppFonts, InstalledFonts};
     #[cfg(target_os = "macos")]
     use slideglance_l10n::Message;
     use slideglance_look::tokens::window::MIN_WINDOW;
     #[cfg(target_os = "macos")]
     use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
+    use slideglance_viewer::Viewer;
     use slideglance_viewer::app_data::AppData;
     #[cfg(target_os = "macos")]
     use slideglance_viewer::keys::VIEWER_MENU_FAILED;
     use slideglance_viewer::window_place::{WindowPlaces, WindowTracker, read_places};
-    use slideglance_viewer::{Viewer, readable_fonts};
 
     use crate::about::ABOUT;
     use crate::colour;
     use crate::dialogs::{FileDialogs, Rfd};
     use crate::export::Host;
+    use crate::fonts::{FontWatch, desktop_fonts};
     #[cfg(target_os = "macos")]
     use crate::menu::MenuBar;
     use crate::motion::SystemMotion;
@@ -121,13 +127,14 @@ mod desktop {
 
     /// The window: the viewer, drained of the writer's changes before each frame, with the
     /// file dialogs it asks for, the title last given to the window, the app font set its UI
-    /// fonts come from, where the window stands on each display, the system's reduced-motion
-    /// setting and, on macOS, the menu bar.
+    /// fonts come from, the watch over the installed fonts' folders, where the window stands on
+    /// each display, the system's reduced-motion setting and, on macOS, the menu bar.
     pub struct Window {
         viewer: Viewer,
         dialogs: FileDialogs<Rfd>,
         title: String,
         fonts: Option<Arc<AppFonts>>,
+        font_watch: Option<FontWatch>,
         places: WindowTracker,
         motion: SystemMotion,
         #[cfg(target_os = "macos")]
@@ -159,11 +166,16 @@ mod desktop {
                     None
                 }
             };
+            let font_watch = fonts
+                .as_ref()
+                .and_then(|set| set.installed())
+                .and_then(|installed| FontWatch::new(installed));
             Window {
                 viewer,
                 dialogs: FileDialogs::new(Rfd),
                 title,
                 fonts,
+                font_watch,
                 places,
                 motion: SystemMotion::new(),
                 #[cfg(target_os = "macos")]
@@ -187,6 +199,18 @@ mod desktop {
                 self.viewer.open_path(&path);
             }
             self.dialogs.update(ctx, frame, &mut self.viewer);
+            // A font installed or removed: the folders' listing is read again and, when the
+            // index changed, the presentation is built again; only the slides whose families
+            // the change touched are laid out again.
+            if self.font_watch.as_ref().is_some_and(FontWatch::take)
+                && self
+                    .fonts
+                    .as_ref()
+                    .and_then(|set| set.installed())
+                    .is_some_and(|installed| installed.refresh())
+            {
+                self.viewer.faces_arrived();
+            }
             if let Some(reduce) = self.motion.reduce() {
                 self.viewer.set_system_motion(reduce);
             }
@@ -270,24 +294,17 @@ mod desktop {
         viewport
     }
 
-    /// The viewer with its words in the app font set under `fonts` and the app data of this
-    /// system, having opened each of `paths` in turn as 「열기」 would (the last presentation
-    /// that opens is shown, a path that is none answers with its bar over it), or the start page
-    /// without one, and the font set, which the UI fonts come from too; what could not be read
-    /// is shown in its status line.
-    pub fn viewer(
-        paths: Vec<OsString>,
-        fonts: Option<OsString>,
-    ) -> (Viewer, Option<Arc<AppFonts>>) {
+    /// The viewer with its words in the app font set under `fonts` and the fonts installed on
+    /// this system ([`desktop_fonts`]) and the app data of this system, having opened each of
+    /// `paths` in turn as 「열기」 would (the last presentation that opens is shown, a path that
+    /// is none answers with its bar over it), or the start page without one, and the font set,
+    /// which the UI fonts come from too; that the app set could not be read is shown in its
+    /// status line.
+    pub fn viewer(paths: Vec<OsString>, fonts: Option<PathBuf>) -> (Viewer, Option<Arc<AppFonts>>) {
         let mut viewer = Viewer::default();
         viewer.set_system_languages(sys_locale::get_locales().collect());
         viewer.set_about(ABOUT);
-        let set = fonts.map(|dir| readable_fonts(AppFonts::new(DirectorySource::new(dir))));
-        let (fonts, unread) = match set {
-            Some(Ok(set)) => (Some(set), None),
-            Some(Err(why)) => (None, Some(why)),
-            None => (None, None),
-        };
+        let (fonts, message) = desktop_fonts(fonts, InstalledFonts::system());
         viewer.set_app_fonts(fonts.clone());
         #[cfg(target_os = "macos")]
         viewer.draw_title_bar(WINDOW_BUTTONS_WIDTH);
@@ -303,8 +320,10 @@ mod desktop {
         for path in &paths {
             viewer.open_path(Path::new(path));
         }
-        if let Some(message) = unread {
-            viewer.fail(message);
+        match (&fonts, message) {
+            (Some(_), Some(message)) => viewer.notify(message),
+            (None, Some(message)) => viewer.fail(message),
+            (_, None) => {}
         }
         (viewer, fonts)
     }
