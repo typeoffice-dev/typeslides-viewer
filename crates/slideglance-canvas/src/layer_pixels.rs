@@ -2,8 +2,8 @@
 //! target they are rasterised into, the cut of what they cover, an element folded onto the pixels
 //! a layer holds, and the upload of a cut as a texture.
 //!
-//! Bound: a raster target is the reach of its items, never past the place's target; a box no
-//! rule can bound (a filter, whose spill this module does not know) is the whole target.
+//! Bound: a raster target is the reach of its items, never past the place's target: a filter's
+//! reach is its region, past which it draws nothing.
 
 use egui::{ColorImage, Context, Rect, TextureHandle, TextureOptions, pos2};
 use slideglance_draw::{Affine, DisplayList, Item, Rect as SlideRect};
@@ -35,17 +35,15 @@ pub(crate) fn box_bytes(b: PixelBox) -> usize {
     (b[2] - b[0]) * (b[3] - b[1]) * 4
 }
 
-/// What an item can draw: nothing, inside a box of slide px, or anywhere.
+/// What an item can draw: nothing, or inside a box of slide px.
 enum Reach {
     Nothing,
     Inside(SlideRect),
-    Anywhere,
 }
 
 impl Reach {
     fn join(self, other: Reach) -> Reach {
         match (self, other) {
-            (Reach::Anywhere, _) | (_, Reach::Anywhere) => Reach::Anywhere,
             (Reach::Nothing, r) | (r, Reach::Nothing) => r,
             (Reach::Inside(a), Reach::Inside(b)) => Reach::Inside(a.union(b)),
         }
@@ -53,8 +51,7 @@ impl Reach {
 }
 
 /// The device pixels of a target of `size` at `scale` pixels a slide px that `items` can draw
-/// into, with two pixels for the edges' smoothing; the whole target when a rule cannot bound
-/// them, `None` when they draw nothing.
+/// into, with two pixels for the edges' smoothing; `None` when they draw nothing.
 pub(crate) fn reach(items: &[Item], scale: f64, size: [u32; 2]) -> Option<PixelBox> {
     let reach = items.iter().fold(Reach::Nothing, |r, item| {
         r.join(reach_of(item, Affine::IDENTITY))
@@ -62,7 +59,6 @@ pub(crate) fn reach(items: &[Item], scale: f64, size: [u32; 2]) -> Option<PixelB
     let (w, h) = (size[0] as usize, size[1] as usize);
     match reach {
         Reach::Nothing => None,
-        Reach::Anywhere => Some([0, 0, w, h]),
         Reach::Inside(r) => {
             let edge = |v: f64, limit: usize| (v.max(0.0) as usize).min(limit);
             let x0 = edge((r.x * scale).floor() - 2.0, w);
@@ -107,14 +103,15 @@ fn reach_of(item: &Item, at: Affine) -> Reach {
         }
         Item::Picture(p) => Reach::Inside(at.covering(p.dest())),
         Item::Group(g) => {
-            if g.filter.is_some() {
-                return Reach::Anywhere;
-            }
             let here = at.then(g.transform);
-            let inside = g
-                .items
-                .iter()
-                .fold(Reach::Nothing, |r, i| r.join(reach_of(i, here)));
+            // A filter draws nothing past its region, however far its blur or offset reaches.
+            let inside = match &g.filter {
+                Some(filter) => Reach::Inside(here.covering(filter.region())),
+                None => g
+                    .items
+                    .iter()
+                    .fold(Reach::Nothing, |r, i| r.join(reach_of(i, here))),
+            };
             match (inside, &g.clip) {
                 (Reach::Inside(r), Some(clip)) => {
                     let c = here.covering(clip.path.control_bounds());
@@ -246,7 +243,38 @@ fn covered(pixels: &[u8], w: usize, h: usize) -> Option<(usize, usize, usize, us
 
 #[cfg(test)]
 mod tests {
+    use slideglance_color::{ResolvedColor, Rgb};
+    use slideglance_draw::{
+        Fill, FillRule, Filter, Group, Input as FilterInput, Paint, Path, PathItem, Primitive,
+    };
+
     use super::*;
+
+    #[test]
+    fn a_filtered_group_reaches_its_filter_region_not_the_whole_target() {
+        let square = Item::Path(PathItem::filled(
+            Path::rect(SlideRect::new(100.0, 100.0, 50.0, 50.0)).unwrap(),
+            Fill {
+                paint: Paint::Solid(ResolvedColor::opaque(Rgb::new(0, 0, 0))),
+                rule: FillRule::NonZero,
+            },
+        ));
+        let blur = Primitive::GaussianBlur {
+            input: FilterInput::SourceGraphic,
+            std_dev_x: 4.0,
+            std_dev_y: 4.0,
+        };
+        let mut shadow = Group::new(vec![square]);
+        shadow.filter = Some(Box::new(
+            Filter::new(SlideRect::new(80.0, 80.0, 90.0, 90.0), vec![blur]).unwrap(),
+        ));
+        let reach = reach(&[Item::Group(shadow)], 2.0, [1000, 1000]);
+        assert_eq!(
+            reach,
+            Some([158, 158, 342, 342]),
+            "the region at 2 px, with the edges"
+        );
+    }
 
     #[test]
     fn the_covered_box_holds_every_pixel_drawn() {
