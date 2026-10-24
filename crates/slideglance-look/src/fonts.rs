@@ -69,8 +69,9 @@ impl UiFonts {
 
 /// The UI fonts for `language` from `app`: the regular family is Selawik, the UI language's
 /// Noto Sans CJK and the other Noto Sans CJK faces `app` reads, in that order; the bold family
-/// is Selawik Bold and the UI language's Noto Sans CJK Bold, then the regular chain. egui's own
-/// faces stay last, so a set that reads none of these still draws the UI's text.
+/// is Selawik Bold and the UI language's Noto Sans CJK Bold, then the regular chain. A set that
+/// reads none of these takes the faces its chains end in ([`AppFonts::last_resort_faces`]), and
+/// egui's own faces stay last, so the UI's text is drawn whatever the set reads.
 #[must_use]
 pub fn ui_fonts(app: &AppFonts, language: Language) -> UiFonts {
     let regular = FontStyle::default();
@@ -92,6 +93,16 @@ pub fn ui_fonts(app: &AppFonts, language: Language) -> UiFonts {
         if let Some(face) = face {
             let name = format!("{family} Regular");
             definitions.font_data.insert(name.clone(), font_data(&face));
+            regular_names.push(name);
+        }
+    }
+    // A set that reads none of these faces (its files are missing on the desktop) ends in the
+    // faces its chains end in, the installed fonts' last resort, so the UI's Korean text is
+    // drawn as the slides' is.
+    if regular_names.is_empty() {
+        for (index, face) in app.last_resort_faces().iter().enumerate() {
+            let name = format!("last resort {index}");
+            definitions.font_data.insert(name.clone(), font_data(face));
             regular_names.push(name);
         }
     }

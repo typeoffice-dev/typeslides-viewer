@@ -1,0 +1,233 @@
+//! The fonts the desktop viewer measures and draws with: the app font set the app ships, read
+//! from the folder `$SLIDEGLANCE_FONTS` names or else from the one packaged with the app, and the
+//! fonts installed on the machine (step 3 of the chain, `docs/design/architecture.md` 「글꼴」).
+//!
+//! When the app set reads none of its faces (the folder is missing or unreadable), the slides are
+//! drawn with the installed fonts alone, whose last resort the builder supplies
+//! ([`AppFonts::last_resort_faces`]), and the viewer says the app fonts could not be read.
+//!
+//! The installed fonts are indexed once per process ([`InstalledFonts::system`]). A [`FontWatch`]
+//! over their folders marks a change; the window then reads the folders' listing again
+//! ([`InstalledFonts::refresh`]) and, when the index changed, builds the presentation again, which
+//! lays out again only the slides whose families the change touched.
+
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
+use slideglance_font::{AppFonts, DirectorySource, InstalledFonts, MemorySource};
+use slideglance_l10n::Message;
+use slideglance_viewer::keys;
+
+/// The folder of the app font set: the one `env` names (`$SLIDEGLANCE_FONTS`), else the one
+/// packaged with the executable at `exe` when it exists ([`packaged_fonts`]).
+pub fn app_font_dir(env: Option<OsString>, exe: Option<&Path>) -> Option<PathBuf> {
+    if let Some(dir) = env.filter(|d| !d.is_empty()) {
+        return Some(PathBuf::from(dir));
+    }
+    exe.and_then(packaged_fonts).filter(|dir| dir.is_dir())
+}
+
+/// Where a packaged app keeps its font set beside the executable at `exe`: `Resources/fonts` of
+/// the macOS app bundle (`<name>.app/Contents/MacOS/<exe>`), a `fonts` folder beside the
+/// executable elsewhere.
+pub fn packaged_fonts(exe: &Path) -> Option<PathBuf> {
+    let dir = exe.parent()?;
+    if cfg!(target_os = "macos") {
+        Some(dir.parent()?.join("Resources").join("fonts"))
+    } else {
+        Some(dir.join("fonts"))
+    }
+}
+
+/// The app font set over `dir` reading `installed` between the deck's faces and its own, and
+/// the message the viewer shows about it: none when the set reads its faces, that the slides are
+/// drawn with the installed fonts when it reads none of them, that no font could be read when the
+/// installed fonts end in no face either (no set is returned then).
+pub fn desktop_fonts(
+    dir: Option<PathBuf>,
+    installed: Arc<InstalledFonts>,
+) -> (Option<Arc<AppFonts>>, Option<Message>) {
+    let set = match dir {
+        Some(dir) => AppFonts::new(DirectorySource::new(dir)),
+        None => AppFonts::new(MemorySource::new()),
+    };
+    let Ok(set) = set else {
+        return (None, Some(Message::from(keys::VIEWER_FONTS_UNREAD)));
+    };
+    let own = set.reads_an_own_face();
+    let set = set.with_installed(installed);
+    if own {
+        (Some(Arc::new(set)), None)
+    } else if set.reads_a_face() {
+        (
+            Some(Arc::new(set)),
+            Some(Message::from(keys::VIEWER_FONTS_INSTALLED_ONLY)),
+        )
+    } else {
+        (None, Some(Message::from(keys::VIEWER_FONTS_NO_FACE)))
+    }
+}
+
+/// A watch over the folders of the installed fonts that marks any change in them.
+pub struct FontWatch {
+    changed: Arc<AtomicBool>,
+    // Held for as long as the watch is: dropping it ends the watch.
+    _watcher: RecommendedWatcher,
+}
+
+impl FontWatch {
+    /// A watch over every folder of `installed` that exists. A folder that cannot be watched is
+    /// left out and logged; none watched answers `None`.
+    pub fn new(installed: &InstalledFonts) -> Option<Self> {
+        let changed = Arc::new(AtomicBool::new(false));
+        let mark = Arc::clone(&changed);
+        let mut watcher = notify::recommended_watcher(move |event: notify::Result<Event>| {
+            if event.is_ok() {
+                mark.store(true, Ordering::Release);
+            }
+        })
+        .map_err(|why| log::warn!("the installed fonts are not watched: {why}"))
+        .ok()?;
+        let mut watched = 0;
+        for dir in installed.directories().iter().filter(|d| d.is_dir()) {
+            match watcher.watch(dir, RecursiveMode::Recursive) {
+                Ok(()) => watched += 1,
+                Err(why) => log::warn!("{} is not watched: {why}", dir.display()),
+            }
+        }
+        (watched > 0).then_some(Self {
+            changed,
+            _watcher: watcher,
+        })
+    }
+
+    /// Whether a folder changed since the last call.
+    pub fn take(&self) -> bool {
+        self.changed.swap(false, Ordering::AcqRel)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::*;
+
+    /// A folder of its own for one test, removed after.
+    struct Folder(PathBuf);
+
+    impl Folder {
+        fn new(name: &str) -> Self {
+            let dir = std::env::temp_dir()
+                .join(format!("sg-desktop-fonts-{}-{name}", std::process::id()));
+            // A folder an earlier run left holds nothing this one reads.
+            let _ = fs::remove_dir_all(&dir);
+            fs::create_dir_all(&dir).expect("the folder is made");
+            Self(dir)
+        }
+    }
+
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn app_font_set() -> PathBuf {
+        PathBuf::from(
+            std::env::var_os("SLIDEGLANCE_FONTS")
+                .expect("SLIDEGLANCE_FONTS names the app font set; run scripts/fetch-fonts.py"),
+        )
+    }
+
+    #[test]
+    fn the_variable_names_the_folder_before_the_packaged_one() {
+        let folder = Folder::new("variable");
+        let exe = folder
+            .0
+            .join("SlideGlance Viewer.app/Contents/MacOS/slideglance-viewer");
+        let packaged = packaged_fonts(&exe).expect("the executable has a folder");
+        fs::create_dir_all(&packaged).expect("the packaged folder is made");
+        assert_eq!(
+            app_font_dir(Some("/somewhere/fonts".into()), Some(&exe)),
+            Some(PathBuf::from("/somewhere/fonts"))
+        );
+        // An empty variable is no variable.
+        assert_eq!(
+            app_font_dir(Some(OsString::new()), Some(&exe)),
+            Some(packaged)
+        );
+    }
+
+    #[test]
+    fn a_packaged_app_reads_the_folder_beside_its_executable() {
+        let folder = Folder::new("packaged");
+        let exe = folder
+            .0
+            .join("SlideGlance Viewer.app/Contents/MacOS/slideglance-viewer");
+        let expected = if cfg!(target_os = "macos") {
+            folder
+                .0
+                .join("SlideGlance Viewer.app/Contents/Resources/fonts")
+        } else {
+            folder.0.join("SlideGlance Viewer.app/Contents/MacOS/fonts")
+        };
+        assert_eq!(packaged_fonts(&exe), Some(expected.clone()));
+        // Not packaged (a build in `target/release`): no folder, so no set folder.
+        assert_eq!(app_font_dir(None, Some(&exe)), None);
+        fs::create_dir_all(&expected).expect("the packaged folder is made");
+        assert_eq!(app_font_dir(None, Some(&exe)), Some(expected));
+        assert_eq!(app_font_dir(None, None), None);
+    }
+
+    #[test]
+    fn a_readable_set_is_used_with_the_installed_fonts_and_says_nothing() {
+        let installed = Arc::new(InstalledFonts::in_directories(Vec::new()));
+        let (set, message) = desktop_fonts(Some(app_font_set()), Arc::clone(&installed));
+        let set = set.expect("the app font set reads");
+        assert!(message.is_none(), "{message:?}");
+        assert!(set.reads_an_own_face());
+        assert!(set.installed().is_some_and(|i| Arc::ptr_eq(i, &installed)));
+    }
+
+    #[test]
+    fn a_missing_set_draws_with_the_installed_fonts_and_says_so() {
+        let folder = Folder::new("installed-only");
+        // The machine's fonts stand in as one installed face of the app set's.
+        let source = app_font_set().join("LiberationSans-Regular.ttf");
+        fs::copy(&source, folder.0.join("installed.ttf")).expect("the face is copied");
+        let installed = Arc::new(
+            InstalledFonts::in_directories(vec![folder.0.clone()])
+                .with_last_resort(&["Liberation Sans"]),
+        );
+        let missing = folder.0.join("no-such-folder");
+        let (set, message) = desktop_fonts(Some(missing), Arc::clone(&installed));
+        let set = set.expect("the installed fonts end the chain");
+        assert_eq!(
+            message,
+            Some(Message::from(keys::VIEWER_FONTS_INSTALLED_ONLY))
+        );
+        assert!(!set.reads_an_own_face());
+        assert_eq!(set.last_resort_faces().len(), 1);
+
+        // No folder at all reads the same way.
+        let (set, message) = desktop_fonts(None, installed);
+        assert!(set.is_some());
+        assert_eq!(
+            message,
+            Some(Message::from(keys::VIEWER_FONTS_INSTALLED_ONLY))
+        );
+    }
+
+    #[test]
+    fn no_set_and_no_installed_face_is_refused() {
+        let folder = Folder::new("nothing");
+        let installed = Arc::new(InstalledFonts::in_directories(vec![folder.0.clone()]));
+        let (set, message) = desktop_fonts(Some(folder.0.join("no-such-folder")), installed);
+        assert!(set.is_none());
+        assert_eq!(message, Some(Message::from(keys::VIEWER_FONTS_NO_FACE)));
+    }
+}
