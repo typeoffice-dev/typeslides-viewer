@@ -72,7 +72,11 @@ fn frame(ctx: &Context, viewer: &mut Viewer) -> FullOutput {
 fn until_drawn(ctx: &Context, viewer: &mut Viewer) {
     let end = Instant::now() + Duration::from_secs(120);
     frame(ctx, viewer);
-    while viewer.canvas().cache().ahead_count() != (0, 0) {
+    // The frame after the slide shown lands asks for the slides next to it.
+    while viewer.canvas().cache().ahead_count() != (0, 0) || {
+        frame(ctx, viewer);
+        viewer.canvas().cache().ahead_count() != (0, 0)
+    } {
         assert!(Instant::now() < end, "the slides were never drawn");
         sleep(Duration::from_millis(5));
         frame(ctx, viewer);

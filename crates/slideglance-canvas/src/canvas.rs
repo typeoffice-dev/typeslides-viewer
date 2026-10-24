@@ -883,6 +883,24 @@ impl<'a, 'o> Canvas<'a, 'o> {
             state
                 .cache
                 .picture_ahead(ui.ctx(), self.deck, self.index, scale, Need::Shown, true);
+        // Once the slide shown is drawn, the slides a move on and a move back go to are drawn
+        // ahead at its scale, so moving to one shows it drawn rather than its smaller
+        // picture stretched while it is drawn.
+        if matches!(shown, Ahead::Drawn(_)) {
+            let neighbours = [self.index.checked_add(1), self.index.checked_sub(1)];
+            for index in neighbours.into_iter().flatten() {
+                if index < self.deck.slides.len() {
+                    let _ = state.cache.picture_ahead(
+                        ui.ctx(),
+                        self.deck,
+                        index,
+                        scale,
+                        Need::Ahead,
+                        true,
+                    );
+                }
+            }
+        }
         let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
         match shown {
             Ahead::Drawn(texture) | Ahead::Standing(texture) => {
