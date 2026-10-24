@@ -371,6 +371,12 @@
         "state:웹 · 앱 글꼴 일부를 받지 못함"
       ]
     },
+    "web/slow-origin": {
+      "covers": [
+        "frame:뷰어 웹 · 느리게 실행하는 주소",
+        "state:웹 · 느리게 실행하는 주소"
+      ]
+    },
     "web/fonts-absent": {
       "covers": [
         "frame:뷰어 웹 · 글꼴을 받지 못함",

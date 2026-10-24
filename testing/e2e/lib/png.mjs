@@ -8,7 +8,12 @@ const SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 /// The image in `file` as { width, height, data } with four bytes per pixel (RGBA).
 export function readPng(file) {
-  const bytes = readFileSync(file);
+  return decodePngBytes(readFileSync(file), file);
+}
+
+/// The PNG `bytes` (named `name` in errors) as [`readPng`] answers a file.
+export function decodePngBytes(bytes, name = "the image") {
+  const file = name;
   if (!bytes.subarray(0, 8).equals(SIGNATURE)) throw new Error(`${file}: not a PNG`);
   let at = 8;
   let header;

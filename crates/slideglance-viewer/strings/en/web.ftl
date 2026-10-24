@@ -13,6 +13,7 @@ viewer-web-fonts-failed-message = The app fonts could not be downloaded. { $reas
 viewer-web-fonts-failed-title = The presentation cannot be drawn without fonts
     .hint = Check the network connection and try again.
 viewer-web-retry = Try Again
+viewer-web-slow-origin = At this address the browser runs the viewer slowly, so opening a presentation can take minutes. Open it at an HTTPS address.
 
 ## The page while it loads the viewer, before the viewer runs (index.html; scripts/build-web.sh
 ## writes these into the page for every language).

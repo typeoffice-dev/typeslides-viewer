@@ -117,6 +117,7 @@ enum Source {
     Locator,
     Hidden,
     Fonts,
+    SlowOrigin,
 }
 
 /// How urgent a bar of `kind` is: the higher, the sooner it is shown.
@@ -191,6 +192,12 @@ impl Viewer {
                 Bar::new(MessageKind::Error, message.clone())
                     .action(keys::VIEWER_FONTS_RETRY, BarCommand::RetryFonts)
                     .closable(),
+            ));
+        }
+        if self.slow_origin {
+            bars.push((
+                Source::SlowOrigin,
+                Bar::new(MessageKind::Warning, keys::VIEWER_WEB_SLOW_ORIGIN).closable(),
             ));
         }
         if let Some(message) = self.data_notices.fallen() {
@@ -304,6 +311,7 @@ impl Viewer {
                 self.fonts_retry = true;
             }
             (Source::Fonts, BarOutcome::Closed) => self.fonts_problem = None,
+            (Source::SlowOrigin, BarOutcome::Closed) => self.slow_origin = false,
             _ => {}
         }
     }
