@@ -8,7 +8,8 @@
 # compressed copies, which take most of a check build's time.
 #
 # 1. the module, with the `web-release` profile (fat LTO, one codegen unit, opt-level "z",
-#    no debug data, symbols stripped, panics abort);
+#    no debug data, symbols stripped, panics abort) and simd128, which the raster engine runs at
+#    on wasm32 (slideglance-builder's Cargo.toml, the `vello_cpu` note);
 # 2. wasm-bindgen's web output, without the name and producers sections;
 # 3. wasm-opt -Oz over the module (binaryen 133), with the module's target features;
 # 4. the page: index.html and env.js, the generated script's `env` import rewritten to the
@@ -49,7 +50,8 @@ fi
 
 size() { wc -c < "$1" | tr -d ' '; }
 
-(cd "$root" && "$cargo_bin" build --profile "$profile" --target wasm32-unknown-unknown -p "$name")
+(cd "$root" && CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="-C target-feature=+simd128" \
+  "$cargo_bin" build --profile "$profile" --target wasm32-unknown-unknown -p "$name")
 built="$target/wasm32-unknown-unknown/$profile/$name.wasm"
 echo "cargo ($profile)     $(size "$built")"
 
@@ -59,7 +61,7 @@ wasm-bindgen --target web --no-typescript --remove-name-section --remove-produce
 module="$out/${name}_bg.wasm"
 echo "wasm-bindgen            $(size "$module")"
 
-# The features the module is built with (rustc's wasm32 defaults), named since the stripped
+# The features the module is built with (rustc's wasm32 defaults and simd128), named since the stripped
 # module carries no target-features section for wasm-opt to read; viewer.md 「웹」 states the
 # browsers that have them all.
 features=(--enable-simd --enable-reference-types --enable-bulk-memory --enable-bulk-memory-opt
