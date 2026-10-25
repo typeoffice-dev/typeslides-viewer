@@ -30,6 +30,10 @@ use crate::fonts::DeckFonts;
 /// not hold the list back.
 pub const DRAWERS: usize = 4;
 
+/// The most bytes of decoded pictures the drawing threads keep between rasters: beside
+/// [`DRAWERS`] slides in flight and the screen's picture budget, modest on a 16 GB machine.
+pub const IMAGE_BUDGET: usize = 256 << 20;
+
 /// What the drawing threads draw from: one build's deck and the faces its words are drawn
 /// in, both shared with the screen that shows the build, so making one copies nothing.
 #[derive(Clone)]
@@ -148,7 +152,6 @@ pub(crate) fn draw_job(
 }
 
 /// The drawing threads and what is in flight.
-#[derive(Default)]
 pub(crate) struct Drawers {
     /// The source requests are drawn from, set by the deck's owner.
     pub source: Option<Arc<DrawSource>>,
@@ -163,6 +166,20 @@ pub(crate) struct Drawers {
     pub images: Arc<ImageCache>,
     #[cfg(not(target_arch = "wasm32"))]
     threads: Option<Threads>,
+}
+
+impl Default for Drawers {
+    fn default() -> Self {
+        Self {
+            source: None,
+            wanted: Vec::new(),
+            in_flight: Vec::new(),
+            asked: 0,
+            images: Arc::new(ImageCache::new(IMAGE_BUDGET)),
+            #[cfg(not(target_arch = "wasm32"))]
+            threads: None,
+        }
+    }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
