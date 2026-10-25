@@ -22,7 +22,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { readPng } from "../lib/png.mjs";
-import { KEY_CODES, check, settle, start, using } from "./helpers.mjs";
+import { DECK_NAME, KEY_CODES, check, settle, start, using } from "./helpers.mjs";
 
 /// The cell the pictures are compared in, in points, and the mean channel difference over the
 /// slide's cells a capture may keep from the playback's frame nearest it: the capture is drawn
@@ -337,6 +337,85 @@ export const playbackScenarios = [
         // The window is converted to the display: through its profile the background reads
         // the slide's own sRGB 3080D0 again.
         check(far(bg, [0x30, 0x80, 0xd0]) <= 3, `the background reads ${bg.map((v) => v.toFixed(0))} through the display profile, not 48,128,208`);
+        await app.key(KEY_CODES.Escape, [], "Esc");
+      });
+    },
+  },
+  {
+    // The show tools bar appears and hides as PowerPoint for Mac's slide show controls do
+    // (viewer.md 「보기」 슬라이드 쇼): shown at the show's start, hidden with the pointer once it
+    // rests 3 s, not shown by a click that steps the show, shown by a pointer move and kept while
+    // the pointer stands over it. The pointer is moved and clicked as a person's is (the driver's
+    // `pointer`), and the window is captured in each state.
+    id: "desktop/show-tools",
+    async run(ctx) {
+      const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
+      const evidence = join(ctx.evidence, "show-tools");
+      mkdirSync(evidence, { recursive: true });
+      const END = { role: "AXButton", name: "쇼 마침" };
+      await using(await start(ctx, { args: [deck] }), async (app) => {
+        await settle(1500);
+        const opened = (await app.window()).frame;
+        // The pointer rests on the slide area before the show, so the show's own pointer place
+        // is no move.
+        const middle = [opened[0] + opened[2] / 2, opened[1] + opened[3] / 2];
+        await app.pointer(middle[0], middle[1], false, "the pointer to the window's middle");
+        await settle(500);
+        await app.key(KEY_CODES.Enter, ["cmd", "shift"], "「처음부터」");
+        await app.waitFor(END, "the show tools at the show's start", 3000);
+        const w = await app.until("the show on the whole screen", async () => {
+          const now = await app.window();
+          return now.ok && now.frame[2] > 1600 ? now : null;
+        });
+        const number = w.windows?.find((x) => x.onscreen)?.number ?? w.windows?.[0]?.number;
+        check(number, "the show's window has no window number");
+        // The window's number is read again for each capture.
+        const shot = async (name) => {
+          const now = await app.window();
+          check(now.ok && now.frame[2] > 1600, `the show left the whole screen before the capture ${name}`);
+          const file = join(evidence, `${name}.png`);
+          grab(now.windows?.find((x) => x.onscreen)?.number ?? number, file);
+          toSrgb(file);
+          return readPng(file);
+        };
+        const centre = [w.frame[0] + w.frame[2] / 2, w.frame[1] + w.frame[3] / 2];
+        const started = Date.now();
+        await app.waitGone(END, "the show tools hidden once the pointer rested", 6000);
+        ctx.rec.notes.push(`tools hidden ${Date.now() - started} ms after the show covered the screen`);
+        const rested = await shot("rested");
+        // A click where the pointer stands steps the show and leaves the bar hidden.
+        // The show's first pointer place on its screen is where the pointer stood, no move;
+        // the move after it is.
+        await app.pointer(centre[0] - 4, centre[1], false, "the pointer onto the show");
+        await app.pointer(centre[0], centre[1], false, "the pointer to the show's middle");
+        await app.waitFor(END, "the show tools after the pointer moved", 2000);
+        await app.waitGone(END, "the show tools hidden again", 6000);
+        await app.pointer(centre[0], centre[1], true, "a click on the slide");
+        await settle(1500);
+        check(!(await app.find(END)), "a click showed the show tools");
+        const clicked = await shot("clicked");
+        const slide = fitted([w.frame[2], w.frame[3]], [16, 9]);
+        const scale = rested.width / w.frame[2];
+        const stepped = difference(cells(rested, scale, slide, CELL), cells(clicked, scale, slide, CELL));
+        check(stepped.mean > 1, "the click did not step the show");
+        // A pointer move shows the bar.
+        await app.pointer(centre[0] + 40, centre[1] + 20, false, "a pointer move");
+        await app.waitFor(END, "the show tools after a pointer move", 2000);
+        await shot("moved");
+        // Over the bar it stays past the idle time.
+        const button = await app.find(END);
+        await app.pointer(button.frame[0] + button.frame[2] / 2, button.frame[1] + button.frame[3] / 2, false, "the pointer onto the bar");
+        await sleep(5000);
+        check(await app.find(END), "the show tools hid under the pointer");
+        await shot("hovered");
+        // Off the bar, it hides once the pointer has rested.
+        await app.pointer(centre[0], centre[1], false, "the pointer off the bar");
+        const left = Date.now();
+        await settle(2000);
+        check(await app.find(END), "the show tools hid before the pointer rested 3 s");
+        await app.waitGone(END, "the show tools hidden after the pointer left the bar", 4000);
+        ctx.rec.notes.push(`tools hidden ${Date.now() - left} ms after the pointer left the bar`);
+        await shot("left");
         await app.key(KEY_CODES.Escape, [], "Esc");
       });
     },

@@ -42,7 +42,7 @@ mod gallery;
 use std::f32::consts::SQRT_2;
 
 use egui::{
-    Align2, Area, Context, CornerRadius, CursorIcon, FontFamily, FontId, Frame, Id,
+    Align2, Area, Context, CornerRadius, CursorIcon, FontFamily, FontId, Frame, Id, InnerResponse,
     Label as EguiLabel, Order, Pos2, Rect, Response, RichText, Role, Sense, Stroke, StrokeKind,
     TextureId, Ui, Vec2, Widget, WidgetInfo, pos2, vec2,
 };
@@ -406,10 +406,13 @@ impl ShowTools {
         }
     }
 
-    /// Draws the bar and what `add` puts in it, and answers what `add` answers.
-    pub fn show<R>(self, ctx: &Context, add: impl FnOnce(&mut Ui) -> R) -> R {
+    /// Draws the bar and what `add` puts in it, and answers what `add` answers with the bar's
+    /// response, which tells whether the pointer stands over it.
+    pub fn show<R>(self, ctx: &Context, add: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
         let corner = self.corner(show::TOOLS_BUTTON + 2.0 * show::TOOLS_PADDING);
+        // The bar shows and hides at once, as PowerPoint's slide show controls do.
         Area::new(Id::unique("slideglance-show-tools"))
+            .fade_in(false)
             .order(Order::Foreground)
             .pivot(Align2::LEFT_BOTTOM)
             .fixed_pos(corner)
@@ -429,7 +432,6 @@ impl ShowTools {
                     })
                     .inner
             })
-            .inner
     }
 }
 

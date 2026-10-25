@@ -204,6 +204,14 @@ export class App {
     await this.checkFocus(step ?? `key ${mods.join("+")}${mods.length ? "+" : ""}${code}`);
   }
 
+  /// Moves the pointer to the screen point (x, y), or with `click` presses and releases the left
+  /// button where it stands.
+  async pointer(x, y, click = false, step) {
+    const r = await this.driver.ask({ op: "pointer", x, y, click });
+    if (!r.ok) throw new StepError(`${step ?? "pointer"} at ${x},${y}: ${r.error ?? "not posted"}`);
+    await this.checkFocus(step ?? `pointer at ${x},${y}`);
+  }
+
   async resize(w, h) {
     const r = await this.driver.ask({ op: "resize", w, h });
     if (!r.ok) throw new StepError(`resize to ${w}x${h}: ${r.code}`);

@@ -15,13 +15,13 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::show_tools::ToolsShown;
 use crate::shown::Shown;
-use egui::{Context, CursorIcon, Event, Pos2, Rect, Response, Sense, Ui, vec2};
+use egui::{Context, CursorIcon, Pos2, Rect, Response, Sense, Ui, vec2};
 use slideglance_canvas::{AheadLimits, Canvas, CanvasError, Playing, Zoom};
 use slideglance_draw::NodeKey;
 use slideglance_l10n::{Args, Message};
 use slideglance_look::gesture::{Swipe, SwipeReader};
-use slideglance_look::tokens::show as show_tokens;
 use slideglance_look::tokens::show::READING_BAR_HEIGHT;
 use slideglance_look::wheel::{Pages, Turn, WheelPager};
 use slideglance_look::widgets::{
@@ -54,9 +54,8 @@ pub(crate) struct Show {
     started: Option<f64>,
     /// How long the show has run as of its last frame, in seconds.
     elapsed: f64,
-    /// egui's input time until which the show tools bar shows: 3 seconds after the pointer
-    /// last moved or pressed.
-    tools_until: Option<f64>,
+    /// Whether the show tools bar shows, and until when.
+    tools: ToolsShown,
     /// The finger a swipe is read from.
     swipes: SwipeReader,
     /// The wheel notches that turn the show.
@@ -138,7 +137,7 @@ impl Viewer {
                     from: self.view,
                     started: None,
                     elapsed: 0.0,
-                    tools_until: None,
+                    tools: ToolsShown::default(),
                     swipes: SwipeReader::default(),
                     wheel: WheelPager::default(),
                     still_since: None,
@@ -343,23 +342,11 @@ impl Viewer {
             };
             self.run(ui.ctx(), command);
         }
-        let (now, stirred) = ui.input(|i| {
-            let moved = i.events.iter().any(|e| {
-                matches!(
-                    e,
-                    Event::PointerMoved(_)
-                        | Event::PointerButton { pressed: true, .. }
-                        | Event::Touch { .. }
-                )
-            });
-            (i.time, moved)
-        });
+        let now = ui.input(|i| i.time);
         if let Some(show) = &mut self.show {
             let started = *show.started.get_or_insert(now);
             show.elapsed = now - started;
-            if stirred {
-                show.tools_until = Some(now + show_tokens::TOOLS_SHOWN);
-            }
+            ui.input(|i| show.tools.read(&i.events, i.viewport_rect(), now));
         }
         match self.view {
             View::Presenter => self.presenter(ui),
@@ -389,19 +376,22 @@ impl Viewer {
     /// The show tools bar while it shows (viewer.md 「보기」 슬라이드 쇼, 「터치」 쇼 도구): 「쇼
     /// 마침」 with its name first, then 「이전」 and 「다음」; the command pressed. The frame it
     /// hides at is asked for.
-    fn show_tools(&self, ctx: &Context, screen: Rect) -> Option<Command> {
+    fn show_tools(&mut self, ctx: &Context, screen: Rect) -> Option<Command> {
         let now = ctx.input(|i| i.time);
-        let until = self.show.as_ref()?.tools_until?;
-        if now >= until {
+        let Some(left) = self.show.as_ref()?.tools.left(now) else {
+            // The pointer hides with the bar (crate::show_tools); a touch screen has none to hide.
+            if !self.touch_input {
+                ctx.set_cursor_icon(CursorIcon::None);
+            }
             return None;
-        }
-        ctx.request_repaint_after(Duration::from_secs_f64(until - now));
+        };
+        ctx.request_repaint_after(Duration::from_secs_f64(left));
         // The slide fitted to the screen, as the show draws it.
         let ratio = self.slide_ratio_known();
         let height = (screen.width() * ratio).min(screen.height());
         let width = height / ratio.max(f32::EPSILON);
         let slide = Rect::from_center_size(screen.center(), vec2(width, height));
-        ShowTools::new(screen)
+        let drawn = ShowTools::new(screen)
             .touch(self.touch_input, slide)
             .show(ctx, |ui| {
                 let mut pressed = None;
@@ -422,7 +412,14 @@ impl Viewer {
                     }
                 }
                 pressed
-            })
+            });
+        // The bar stays while the pointer stands over it.
+        if drawn.response.contains_pointer()
+            && let Some(show) = &mut self.show
+        {
+            show.tools.hovered(now);
+        }
+        drawn.inner
     }
 
     /// The reading view: its white title bar where the app draws one, the slide, and the

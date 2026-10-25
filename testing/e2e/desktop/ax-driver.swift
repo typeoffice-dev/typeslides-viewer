@@ -1,6 +1,6 @@
 // The desktop scenarios' hands: a process that reads one JSON request per line on stdin and
 // answers one JSON line on stdout, acting on one application (by pid) through the macOS
-// accessibility API only. Nothing but `scroll` moves the pointer, raises a window or activates an app:
+// accessibility API only. Nothing but `scroll` and `pointer` moves the pointer, raises a window or activates an app:
 // buttons are pressed with AXPress, text is set with AXValue, focus inside the app is moved with
 // AXFocused, the window is sized and placed with AXSize and AXPosition, and keys are posted to
 // the app's process (CGEvent.postToPid), never to the session.
@@ -19,6 +19,8 @@
 //                             ms apart: each {"unit": "line"|"pixel", "dy", "dx"?, "phase"?,
 //                             "momentum"?} with the NSEvent phase and momentum phase numbers
 //                             (began 1, changed 2, ended 4; momentum begin 1, continue 2, end 3)
+//   pointer x y [click]       the pointer moved to the screen point (x, y) by a mouse-moved event,
+//                             or, with `click`, a left press and release where it stands, unmoved
 //   front                     the frontmost application's pid and name
 //   screens                   each display's frame (points) and backing scale
 //   onscreen                  every other app's on-screen window: owner, number, bounds
@@ -255,6 +257,29 @@ func scroll(at: CGPoint, events: [[String: Any]], gap: Int) -> Bool {
     return true
 }
 
+/// The pointer as a person moves it: a mouse-moved event to the session at a screen point, which
+/// moves the pointer there and reaches the window under it, or a left press and release at the
+/// point where the pointer already stands (AppKit gives a mouse event only to the window under
+/// the session's pointer). Unlike `scroll` it leaves the pointer where it put it: its place is
+/// what the scenario tests.
+func pointer(at: CGPoint, click: Bool) -> Bool {
+    guard let source = CGEventSource(stateID: .hidSystemState) else { return false }
+    let here = CGEvent(source: nil)?.location ?? at
+    let types: [CGEventType] = click ? [.leftMouseDown, .leftMouseUp] : [.mouseMoved]
+    for type in types {
+        guard let e = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: at, mouseButton: .left)
+        else { return false }
+        if !click {
+            e.setIntegerValueField(.mouseEventDeltaX, value: Int64(at.x - here.x))
+            e.setIntegerValueField(.mouseEventDeltaY, value: Int64(at.y - here.y))
+        }
+        e.post(tap: .cghidEventTap)
+        usleep(60_000)
+    }
+    logEvent("pointer \(click ? "click" : "move") at \(at.x),\(at.y) from \(here.x),\(here.y)", to: pid)
+    return true
+}
+
 func answer(_ req: [String: Any]) -> [String: Any] {
     let op = req["op"] as? String ?? ""
     switch op {
@@ -314,6 +339,9 @@ func answer(_ req: [String: Any]) -> [String: Any] {
         let at = CGPoint(x: req["x"] as? Double ?? 0, y: req["y"] as? Double ?? 0)
         let events = req["events"] as? [[String: Any]] ?? []
         return ["ok": scroll(at: at, events: events, gap: req["gap"] as? Int ?? 16)]
+    case "pointer":
+        let at = CGPoint(x: req["x"] as? Double ?? 0, y: req["y"] as? Double ?? 0)
+        return ["ok": pointer(at: at, click: req["click"] as? Bool ?? false)]
     case "front":
         let front = NSWorkspace.shared.frontmostApplication
         return ["ok": true, "pid": front?.processIdentifier ?? 0, "name": front?.localizedName ?? ""]

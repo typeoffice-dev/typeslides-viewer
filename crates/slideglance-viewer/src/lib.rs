@@ -83,6 +83,7 @@ mod settings_ui;
 mod shell;
 mod shortcuts;
 mod show;
+mod show_tools;
 mod shown;
 mod sorter;
 #[cfg(not(target_arch = "wasm32"))]

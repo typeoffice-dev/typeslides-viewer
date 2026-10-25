@@ -23,6 +23,7 @@ use slideglance_canvas::{MAX_LAYERS, PLAYED_BUDGET, PLAYED_SLOTS};
 use slideglance_doc::ENTRY;
 use slideglance_draw::Item;
 use slideglance_l10n::Language;
+use slideglance_look::tokens::show::TOOLS_SHOWN;
 use slideglance_playback::{At, HELD, Position, SlideTimeline};
 use slideglance_pptx::PackageOrigin;
 use slideglance_render::{RenderOptions, render_slide};
@@ -66,6 +67,9 @@ fn built(v: Viewer) -> Viewer {
 }
 
 /// A frame at egui's input time `ms`, with `events`.
+/// A time past the tools bar a show starts with, in ms (`TOOLS_SHOWN` and a frame).
+const TOOLS_HIDDEN_MS: u32 = (TOOLS_SHOWN * 1000.0) as u32 + 50;
+
 fn frame_at(ctx: &Context, v: &mut Viewer, ms: u32, events: Vec<Event>) -> FullOutput {
     let input = RawInput {
         screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 800.0))),
@@ -577,10 +581,11 @@ fn an_idle_show_asks_for_no_frame_and_a_moving_one_for_every_frame() {
     let ctx = Context::default();
     let mut v = viewer(&MotionDeck::default(), "play-pacing");
     v.set_view(View::Show);
-    // The first frames take the whole screen, which asks for the frame after; then frames are
-    // asked for while the change into slide 2 is drawn ahead, a few layers each, and no more.
+    // The first frames take the whole screen, which asks for the frame after, and show the
+    // tools bar, which asks for the frame it hides at; then frames are asked for while the
+    // change into slide 2 is drawn ahead, a few layers each, and no more.
     frame_at(&ctx, &mut v, 0, Vec::new());
-    let mut ms = 50;
+    let mut ms = TOOLS_HIDDEN_MS;
     assert_eq!(
         still(&ctx, &mut v, &mut ms),
         None,
@@ -612,7 +617,8 @@ fn an_idle_show_asks_for_no_frame_and_a_moving_one_for_every_frame() {
     );
     ms += STEP_1_MS;
     frame_at(&ctx, &mut v, ms, Vec::new());
-    ms += 100;
+    // Past the tools bar the show started with, which asks for the frame it hides at.
+    ms = (ms + 100).max(TOOLS_HIDDEN_MS);
     assert_eq!(still(&ctx, &mut v, &mut ms), None, "settled: no frame");
 }
 
@@ -714,15 +720,17 @@ fn reduced_motion_draws_each_step_at_its_end_and_skips_the_transitions() {
         Some((1, 1, STEP_1_MS)),
         "the step drawn at its end"
     );
-    assert_eq!(settled(&ctx, &mut v, 25), None, "nothing moves");
-    frame_at(&ctx, &mut v, 40, key(Key::Space));
+    // Past the tools bar the show started with, which asks for the frame it hides at.
+    let t = TOOLS_HIDDEN_MS;
+    assert_eq!(settled(&ctx, &mut v, t), None, "nothing moves");
+    frame_at(&ctx, &mut v, t + 40, key(Key::Space));
     assert_eq!(step(&v), Some((1, 2, STEP_2_MS)));
     // The timed slide still moves on by itself, without its push.
-    frame_at(&ctx, &mut v, 50, key(Key::Space));
+    frame_at(&ctx, &mut v, t + 50, key(Key::Space));
     assert_eq!(step(&v).map(|(s, k, _)| (s, k)), Some((2, 0)));
-    let out = frame_at(&ctx, &mut v, 60, Vec::new());
+    let out = frame_at(&ctx, &mut v, t + 60, Vec::new());
     assert!(asked(&out).is_some(), "the advance is still due");
-    frame_at(&ctx, &mut v, 60 + ADVANCE_MS, Vec::new());
+    frame_at(&ctx, &mut v, t + 60 + ADVANCE_MS, Vec::new());
     assert_eq!(step(&v).map(|(s, k, _)| (s, k)), Some((3, 0)));
 
     // Following the system: reduced while it asks, played again when it stops.
@@ -967,7 +975,8 @@ fn a_followed_deck_nobody_changes_asks_for_no_frame_until_its_writer_changes_it(
         std::thread::sleep(Duration::from_millis(25));
         frame_at(&ctx, &mut v, ms, Vec::new());
     }
-    let mut ms = 100;
+    // Past the tools bar the show starts with.
+    let mut ms = TOOLS_HIDDEN_MS;
     assert_eq!(still(&ctx, &mut v, &mut ms), None, "drawn ahead");
     for ms in [ms + 100, ms + 200, ms + 300, ms + 400] {
         let out = frame_at(&ctx, &mut v, ms, Vec::new());
@@ -1096,29 +1105,26 @@ fn the_show_with_its_tools_fits_in_every_language() {
 }
 
 #[test]
-fn the_show_tools_show_on_a_press_end_the_show_and_hide_after_three_seconds() {
+fn the_show_tools_show_at_the_start_and_on_a_move_not_on_a_press_and_end_the_show() {
     let mut v = viewer(&MotionDeck::default(), "play-tools");
     v.set_view(View::Show);
     let mut h = framed(v, Language::Korean, (1280.0, 800.0));
     assert!(
-        h.query_by_label("쇼 마침").is_none(),
-        "hidden until the pointer moves"
+        h.query_by_label("쇼 마침").is_some(),
+        "the show starts with them"
     );
     h.input_mut()
         .events
         .push(Event::PointerMoved(pos2(600.0, 400.0)));
     h.run();
-    assert!(h.query_by_label("쇼 마침").is_some(), "shown when it moves");
     let now = h.ctx.input(|i| i.time);
     h.input_mut().time = Some(now + 3.5);
     h.run();
     assert!(
         h.query_by_label("쇼 마침").is_none(),
-        "hidden 3 seconds later"
+        "hidden 3 seconds after the pointer rested"
     );
-    // The time runs on by the harness's step again.
-    h.input_mut().time = None;
-    // A press (a tap on a touch screen) shows them again.
+    // A press where the pointer stands steps the show and leaves them hidden.
     for pressed in [true, false] {
         h.input_mut().events.push(Event::PointerButton {
             pos: pos2(600.0, 400.0),
@@ -1127,9 +1133,30 @@ fn the_show_tools_show_on_a_press_end_the_show_and_hide_after_three_seconds() {
             modifiers: Modifiers::NONE,
         });
     }
-    h.run();
-    h.get_by_label("쇼 마침").click();
-    h.run();
+    // Frame by frame on from there: the step the press plays asks for every frame.
+    for i in 1..=3 {
+        h.input_mut().time = Some(now + 3.5 + f64::from(i) * 0.1);
+        h.step();
+    }
+    assert!(
+        h.query_by_label("쇼 마침").is_none(),
+        "a press does not show them"
+    );
+    // A move shows them; 「쇼 마침」 pressed ends the show. The frames keep the time going on
+    // from the press, the step it plays asking for every frame.
+    h.input_mut()
+        .events
+        .push(Event::PointerMoved(pos2(610.0, 400.0)));
+    for (i, click) in [false, false, true, false, false, false]
+        .into_iter()
+        .enumerate()
+    {
+        if click {
+            h.get_by_label("쇼 마침").click();
+        }
+        h.input_mut().time = Some(now + 3.8 + 0.05 * i as f64);
+        h.step();
+    }
     assert_eq!(
         h.state().viewer.view(),
         View::Normal,
