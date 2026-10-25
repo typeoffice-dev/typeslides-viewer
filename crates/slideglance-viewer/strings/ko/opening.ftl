@@ -28,3 +28,9 @@ viewer-recent-unsaved = 최근 목록을 저장하지 못했습니다. 방금 �
 viewer-opening-title = 프레젠테이션을 여는 중입니다
 viewer-opening-file = 「{ $name }」 파일을 읽는 중입니다. 다 읽으면 슬라이드를 만들어 한꺼번에 표시합니다.
 viewer-opening-folder = 「{ $name }」 폴더를 읽는 중입니다. 다 읽으면 슬라이드를 만들어 한꺼번에 표시합니다.
+
+# Its first build, once read: the slide area by the build step (viewer.md 「빌드하는 중」).
+viewer-making-title = 프레젠테이션을 만드는 중입니다
+viewer-making-running = 원문을 실행하는 중입니다. 다 만들면 슬라이드를 한꺼번에 표시합니다.
+viewer-making-slides = 슬라이드를 만드는 중입니다 · { $number }/{ $count }. 다 만들면 슬라이드를 한꺼번에 표시합니다.
+viewer-making-laying-out = 슬라이드를 배치하는 중입니다. 다 만들면 슬라이드를 한꺼번에 표시합니다.

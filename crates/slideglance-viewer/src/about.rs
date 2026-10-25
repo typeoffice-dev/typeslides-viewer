@@ -15,6 +15,10 @@ pub const APP_NAME: &str = "SlideGlance Viewer";
 /// © SimpleCORE Inc.; `NOTICE` names its source).
 pub const LOGO_SVG: &str = include_str!("../assets/slideglance-icon.svg");
 
+/// The app's icon: the logo drawn at 1024 px inside the 100 px margin of a macOS app icon,
+/// with transparent rounded corners (the 1024 px image of `apps/desktop/packaging/AppIcon.icns`).
+pub const APP_ICON_PNG: &[u8] = include_bytes!("../assets/slideglance-icon.png");
+
 /// The address of the app's source repository.
 pub const REPOSITORY: &str = "https://github.com/SlideGlance/slideglance-viewer";
 

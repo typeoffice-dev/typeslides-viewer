@@ -36,6 +36,9 @@ use crate::{View, Viewer, keys, reason};
 /// How long the header says a change from outside was taken.
 pub const UPDATED_FOR: Duration = Duration::from_secs(3);
 
+/// How often the window reads the first build's progress while a presentation is opened.
+const OPENING_POLL: Duration = Duration::from_millis(100);
+
 /// A presentation being opened on its thread.
 pub(crate) struct PendingOpen {
     pub thread: SessionThread<Message>,
@@ -200,6 +203,9 @@ impl Viewer {
         if let Some(reading) = &mut self.reading {
             reading.progress = pending.thread.opening_state();
         }
+        // The build's step and count are read from its progress, which wakes nobody: the
+        // window looks again at this interval while the presentation is being opened.
+        ctx.request_repaint_after(OPENING_POLL);
         let mut answer = None;
         for event in pending.thread.events() {
             if let Event::Opened(opened) = event {

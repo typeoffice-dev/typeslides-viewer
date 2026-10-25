@@ -18,7 +18,7 @@ use slideglance_doc::{ENTRY, Files};
 use slideglance_font::AppFonts;
 use slideglance_l10n::{Args, Key, Message};
 use slideglance_pptx::{PackageOrigin, ReadLimits};
-use slideglance_session::{BuildState, Session};
+use slideglance_session::{BuildPhase, BuildState, Session};
 
 use crate::recent::{RecentKind, pdf_file_name, presentation_name};
 use crate::{READ_LIMITS, Viewer, keys, reason};
@@ -131,6 +131,23 @@ pub struct Reading {
     pub progress: Option<BuildState>,
 }
 
+/// What the slide area says of a presentation being read ([`Viewer::reading_notice`]).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ReadingNotice {
+    pub title: Message,
+    pub hint: Message,
+    pub bar: ReadingBar,
+}
+
+/// How far a presentation being read has come.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum ReadingBar {
+    /// This much of it (0 to 1).
+    Done(f32),
+    /// Running, how far not known.
+    Busy,
+}
+
 /// Bytes as the status line writes them: megabytes to a tenth.
 fn megabytes(bytes: u64) -> f64 {
     (bytes as f64 / 100_000.0).round() / 10.0
@@ -191,49 +208,96 @@ impl Viewer {
         self.reading.as_ref()
     }
 
-    /// What the status line says of the presentation being read.
+    /// What the status line says of the presentation being read: the bytes read, then the
+    /// step its first build is at (viewer.md 「빌드하는 중」).
     pub(crate) fn reading_status(&self) -> Option<Message> {
         let reading = self.reading.as_ref()?;
-        if let Some(BuildState::Building { done, total, .. }) = reading.progress
-            && reading.making
-            && total > 0
-        {
+        if !reading.making {
             return Some(Message::new(
-                keys::VIEWER_STATUS_BUILDING,
-                Args::new()
-                    .number("number", done as f64)
-                    .number("count", total as f64),
-            ));
-        }
-        Some(match (reading.making, reading.kind) {
-            (false, _) => Message::new(
                 keys::VIEWER_STATUS_READING,
                 Args::new()
                     .number("received", megabytes(reading.read))
                     .number("total", megabytes(reading.total)),
+            ));
+        }
+        Some(match reading.progress {
+            Some(BuildState::Building {
+                phase: BuildPhase::BuildingSlides,
+                done,
+                total,
+            }) if total > 0 => Message::new(
+                keys::VIEWER_STATUS_BUILDING,
+                Args::new()
+                    .number("number", done as f64)
+                    .number("count", total as f64),
             ),
-            (true, RecentKind::Pptx) => Message::from(keys::VIEWER_STATUS_IMPORTING),
-            (true, RecentKind::Folder) => Message::from(keys::VIEWER_STATUS_RUNNING),
+            Some(BuildState::Building {
+                phase: BuildPhase::LayingOut,
+                ..
+            }) => Message::from(keys::VIEWER_STATUS_LAYING_OUT),
+            _ => match reading.kind {
+                RecentKind::Pptx => Message::from(keys::VIEWER_STATUS_IMPORTING),
+                RecentKind::Folder => Message::from(keys::VIEWER_STATUS_RUNNING),
+            },
         })
     }
 
     /// What the slide area says while the presentation being read has nothing to show: its
-    /// title, its sentence and how far the reading has come (0 to 1).
-    pub(crate) fn reading_notice(&self) -> Option<(Message, Message, f32)> {
+    /// bytes being read (「여는 중」), then its first build's step (「빌드하는 중」), each with
+    /// how far it has come when that is known.
+    pub(crate) fn reading_notice(&self) -> Option<ReadingNotice> {
         let reading = self.reading.as_ref()?;
-        let sentence = match reading.kind {
-            RecentKind::Pptx => keys::VIEWER_OPENING_FILE,
-            RecentKind::Folder => keys::VIEWER_OPENING_FOLDER,
+        let opening = |bar| {
+            let sentence = match reading.kind {
+                RecentKind::Pptx => keys::VIEWER_OPENING_FILE,
+                RecentKind::Folder => keys::VIEWER_OPENING_FOLDER,
+            };
+            ReadingNotice {
+                title: Message::from(keys::VIEWER_OPENING_TITLE),
+                hint: Message::new(sentence, Args::new().text("name", &reading.name)),
+                bar,
+            }
         };
-        let done = match reading.total {
-            0 => 1.0,
-            total => reading.read as f32 / total as f32,
+        let making = |hint, bar| ReadingNotice {
+            title: Message::from(keys::VIEWER_MAKING_TITLE),
+            hint,
+            bar,
         };
-        Some((
-            Message::from(keys::VIEWER_OPENING_TITLE),
-            Message::new(sentence, Args::new().text("name", &reading.name)),
-            done,
-        ))
+        Some(match (reading.making, reading.progress) {
+            // The bytes are counted only where they are read into memory (the browser); the
+            // desktop reads the files on the session's thread, which counts no bytes.
+            (false, _) if reading.total > 0 => {
+                opening(ReadingBar::Done(reading.read as f32 / reading.total as f32))
+            }
+            (false, _) | (true, None) => opening(ReadingBar::Busy),
+            (
+                true,
+                Some(BuildState::Building {
+                    phase: BuildPhase::BuildingSlides,
+                    done,
+                    total,
+                }),
+            ) if total > 0 => making(
+                Message::new(
+                    keys::VIEWER_MAKING_SLIDES,
+                    Args::new()
+                        .number("number", done as f64)
+                        .number("count", total as f64),
+                ),
+                ReadingBar::Done(done as f32 / total as f32),
+            ),
+            (
+                true,
+                Some(BuildState::Building {
+                    phase: BuildPhase::LayingOut,
+                    ..
+                }),
+            ) => making(
+                Message::from(keys::VIEWER_MAKING_LAYING_OUT),
+                ReadingBar::Busy,
+            ),
+            (true, Some(_)) => making(Message::from(keys::VIEWER_MAKING_RUNNING), ReadingBar::Busy),
+        })
     }
 
     /// Opens the PPTX package at `origin` read-only within `limits` in place of what was
@@ -305,5 +369,76 @@ impl Viewer {
             return Some(pdf_file_name(&name));
         }
         self.named.as_deref().map(pdf_file_name)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn building(phase: BuildPhase, done: usize, total: usize) -> Option<BuildState> {
+        Some(BuildState::Building { phase, done, total })
+    }
+
+    /// The notice of a folder opened on the desktop moves through the build's steps as its
+    /// thread reports them, and its bar fills with the slides built.
+    #[test]
+    fn the_opening_notice_follows_the_build_steps() {
+        let mut v = Viewer::default();
+        // A folder opened on the desktop: no bytes counted, made on its thread.
+        v.read_progress("deck", RecentKind::Folder, 0, 0);
+        v.read_all();
+        let notice = |v: &Viewer| v.reading_notice().expect("being read");
+        let first = notice(&v);
+        assert_eq!(first.title, Message::from(keys::VIEWER_OPENING_TITLE));
+        assert_eq!(first.bar, ReadingBar::Busy);
+
+        let steps = [
+            (
+                building(BuildPhase::Evaluating, 0, 0),
+                keys::VIEWER_MAKING_RUNNING,
+            ),
+            (
+                building(BuildPhase::BuildingSlides, 3, 12),
+                keys::VIEWER_MAKING_SLIDES,
+            ),
+            (
+                building(BuildPhase::LayingOut, 12, 12),
+                keys::VIEWER_MAKING_LAYING_OUT,
+            ),
+        ];
+        for (progress, key) in steps {
+            v.reading.as_mut().expect("being read").progress = progress;
+            let shown = notice(&v);
+            assert_eq!(shown.title, Message::from(keys::VIEWER_MAKING_TITLE));
+            assert_eq!(shown.hint.key, key);
+        }
+
+        v.reading.as_mut().expect("being read").progress =
+            building(BuildPhase::BuildingSlides, 3, 12);
+        assert_eq!(notice(&v).bar, ReadingBar::Done(0.25));
+        v.reading.as_mut().expect("being read").progress =
+            building(BuildPhase::BuildingSlides, 9, 12);
+        assert_eq!(notice(&v).bar, ReadingBar::Done(0.75));
+        assert_eq!(
+            v.reading_status(),
+            Some(Message::new(
+                keys::VIEWER_STATUS_BUILDING,
+                Args::new().number("number", 9.0).number("count", 12.0),
+            ))
+        );
+    }
+
+    /// Bytes read into memory fill the bar as they come.
+    #[test]
+    fn bytes_read_fill_the_bar() {
+        let mut v = Viewer::default();
+        v.read_progress("a.pptx", RecentKind::Pptx, 25, 100);
+        assert_eq!(
+            v.reading_notice().map(|n| n.bar),
+            Some(ReadingBar::Done(0.25))
+        );
+        v.read_all();
+        assert_eq!(v.reading_notice().map(|n| n.bar), Some(ReadingBar::Busy));
     }
 }

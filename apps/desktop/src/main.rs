@@ -99,7 +99,8 @@ mod desktop {
     use std::path::{Path, PathBuf};
     use std::sync::Arc;
 
-    use eframe::egui::{Context, Ui, ViewportBuilder, ViewportCommand};
+    use eframe::egui::{Context, IconData, Ui, ViewportBuilder, ViewportCommand};
+    use eframe::icon_data::from_png_bytes;
     use eframe::{App, Frame};
     use slideglance_font::{AppFonts, InstalledFonts};
     #[cfg(target_os = "macos")]
@@ -108,6 +109,7 @@ mod desktop {
     #[cfg(target_os = "macos")]
     use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
     use slideglance_viewer::Viewer;
+    use slideglance_viewer::about::APP_ICON_PNG;
     use slideglance_viewer::app_data::AppData;
     #[cfg(target_os = "macos")]
     use slideglance_viewer::keys::VIEWER_MENU_FAILED;
@@ -268,12 +270,26 @@ mod desktop {
             .unwrap_or_default()
     }
 
+    /// The SlideGlance icon, which eframe sets as the app's icon at runtime (the Dock's on
+    /// macOS, the taskbar's on Windows) in place of the bundle's. The PNG is committed with the
+    /// app and decodes; were it ever not to, an empty icon leaves the bundle's in place.
+    fn app_icon() -> Arc<IconData> {
+        match from_png_bytes(APP_ICON_PNG) {
+            Ok(icon) => Arc::new(icon),
+            Err(e) => {
+                log::warn!("the app icon does not decode: {e}");
+                Arc::new(IconData::default())
+            }
+        }
+    }
+
     /// The window as it opens: at the place it was last left on its display, else at its
     /// default size, never smaller than the smallest window the viewer draws for. On macOS its
     /// content runs under the system's title bar (a full-size content view), so the viewer
     /// draws the title bar under the system's window buttons.
     pub fn viewport(viewer: &Viewer, places: &WindowPlaces) -> ViewportBuilder {
         let mut viewport = ViewportBuilder::default()
+            .with_icon(app_icon())
             .with_title(viewer.window_title().as_str())
             .with_min_inner_size(MIN_WINDOW)
             .with_drag_and_drop(true);
@@ -331,12 +347,26 @@ mod desktop {
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
+    use slideglance_viewer::Viewer;
     use slideglance_viewer::commands::Command;
+    use slideglance_viewer::window_place::WindowPlaces;
 
     /// The window answers 「열기」 with its dialog, so the command runs from the start.
     #[test]
     fn the_desktop_viewer_answers_open() {
         let (viewer, _) = super::desktop::viewer(Vec::new(), None);
         assert!(viewer.enabled(Command::Open));
+    }
+
+    /// The window carries the SlideGlance icon, so eframe sets it as the app's icon in place of
+    /// egui's own.
+    #[test]
+    fn the_window_carries_the_slideglance_icon() {
+        let viewport = super::desktop::viewport(&Viewer::default(), &WindowPlaces::default());
+        let icon = viewport.icon.expect("the window has an icon");
+        assert_eq!((icon.width, icon.height), (1024, 1024));
+        assert_eq!(icon.rgba.len(), 1024 * 1024 * 4);
+        // The 100 px margin of a macOS app icon is transparent.
+        assert_eq!(icon.rgba[3], 0, "the corner is transparent");
     }
 }

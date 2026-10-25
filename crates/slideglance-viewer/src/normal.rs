@@ -31,6 +31,7 @@ use crate::keys::{
     VIEWER_STATUS_SNAPSHOT, VIEWER_WEB_FILE_ONLY_HINT, VIEWER_WEB_NO_DECK_TITLE,
     VIEWER_WEB_NO_DECK_TITLE__HINT,
 };
+use crate::refusal::ReadingBar;
 use crate::sections::slide_runs;
 use crate::show::slide_failed;
 use crate::{Hit, THUMBNAIL_WIDTH, View, Viewer, shown_in_show};
@@ -505,9 +506,14 @@ impl Viewer {
     fn slide_view(&mut self, ui: &mut Ui) {
         let (Some(session), Some(Ok(fonts))) = (&self.shown, &self.fonts) else {
             let notice = match (&self.shown, self.reading_notice()) {
-                (None, Some((title, sentence, done))) => Notice::new(self.l10n.message(&title))
-                    .hint(self.l10n.message(&sentence))
-                    .progress(done),
+                (None, Some(reading)) => {
+                    let notice = Notice::new(self.l10n.message(&reading.title))
+                        .hint(self.l10n.message(&reading.hint));
+                    match reading.bar {
+                        ReadingBar::Done(done) => notice.progress(done),
+                        ReadingBar::Busy => notice.busy(),
+                    }
+                }
                 (None, None) => self.no_presentation(),
                 (Some(_), _) => Notice::new(self.l10n.text(VIEWER_SLIDES_NOT_BUILT_TITLE)),
             };

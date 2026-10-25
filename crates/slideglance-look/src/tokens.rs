@@ -598,6 +598,8 @@ pub const NOTICE_GAP: f32 = 12.0;
 /// A notice's progress bar under its hint (viewer.md 「치수」 창 진행 막대; mockup `.vw-prog`):
 /// its size, its corner radius, the space above it, its track and its fill.
 pub mod progress {
+    use std::time::Duration;
+
     use egui::Color32;
 
     pub const WIDTH: f32 = 320.0;
@@ -606,6 +608,11 @@ pub mod progress {
     pub const GAP: f32 = 12.0;
     pub const TRACK: Color32 = Color32::from_rgb(0xDE, 0xDE, 0xDE);
     pub const FILL: Color32 = super::INK_2;
+    /// A busy bar: its segment's share of the track, the time it takes to cross, and the
+    /// interval between its frames.
+    pub const BUSY_SEGMENT: f32 = 0.3;
+    pub const BUSY_PERIOD: Duration = Duration::from_millis(1500);
+    pub const BUSY_FRAME: Duration = Duration::from_millis(33);
 }
 
 /// The recent list (viewer.md 「상태의 소유와 한도」 최근 목록; mockup `.bs-list .r`).

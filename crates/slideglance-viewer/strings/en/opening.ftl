@@ -28,3 +28,9 @@ viewer-recent-unsaved = The recent list could not be saved. The presentation jus
 viewer-opening-title = Opening the presentation
 viewer-opening-file = Reading the file “{ $name }”. Its slides are made and shown together once it is read.
 viewer-opening-folder = Reading the folder “{ $name }”. Its slides are made and shown together once it is read.
+
+# Its first build, once read: the slide area by the build step (viewer.md 「빌드하는 중」).
+viewer-making-title = Making the presentation
+viewer-making-running = Running the source. Its slides are shown together once they are made.
+viewer-making-slides = Making slides · { $number }/{ $count }. They are shown together once they are made.
+viewer-making-laying-out = Laying out the slides. They are shown together once they are made.
