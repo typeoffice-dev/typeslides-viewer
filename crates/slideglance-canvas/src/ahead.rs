@@ -18,6 +18,7 @@ use egui::ColorImage;
 #[cfg(not(target_arch = "wasm32"))]
 use egui::Context;
 use slideglance_model::deck::Deck;
+use slideglance_raster::ImageCache;
 use slideglance_render::RenderOptions;
 
 use crate::drawn::{CanvasError, DrawnSlide, draw_slide};
@@ -117,7 +118,12 @@ pub(crate) struct Landed {
 
 /// Does `job` from `deck` with `options`: draws the slide unless the job holds its drawing,
 /// and makes its pictures.
-pub(crate) fn draw_job(deck: &Deck, options: &RenderOptions<'_>, mut job: Job) -> Landed {
+pub(crate) fn draw_job(
+    deck: &Deck,
+    options: &RenderOptions<'_>,
+    images: &ImageCache,
+    mut job: Job,
+) -> Landed {
     let drawn = match job.drawn.take() {
         Some(drawn) => Ok(drawn),
         None => draw_slide(deck, job.index, options).map(Arc::new),
@@ -125,10 +131,11 @@ pub(crate) fn draw_job(deck: &Deck, options: &RenderOptions<'_>, mut job: Job) -
     let drawn = drawn.and_then(|drawn| {
         let mut pictures = Vec::with_capacity(job.sizes.len());
         for (size, scale) in &job.sizes {
-            let raster = slideglance_raster::render(
+            let raster = slideglance_raster::render_cached(
                 &drawn.rendered.list,
                 drawn.rendered.faces.as_slice(),
                 *scale,
+                Some(images),
             )
             .map_err(CanvasError::Raster)?;
             let made = [raster.width() as usize, raster.height() as usize];
@@ -151,6 +158,9 @@ pub(crate) struct Drawers {
     pub in_flight: Vec<Job>,
     /// How many slides the last frame asked for that were neither drawn nor in flight.
     pub asked: usize,
+    /// Decoded pictures shared by every raster the cache makes, so a photo is decoded once
+    /// across edits and sizes; a changed picture has a new key.
+    pub images: Arc<ImageCache>,
     #[cfg(not(target_arch = "wasm32"))]
     threads: Option<Threads>,
 }
@@ -218,7 +228,7 @@ impl Drawers {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn send(&mut self, ctx: &Context, source: Arc<DrawSource>, job: Job) -> Result<(), Job> {
         if self.threads.is_none() {
-            self.threads = Threads::start(ctx);
+            self.threads = Threads::start(ctx, &self.images);
         }
         let Some(threads) = &self.threads else {
             return Err(job);
@@ -258,16 +268,17 @@ impl Drawers {
 impl Threads {
     /// [`DRAWERS`] threads taking jobs from one queue; each asks `ctx` for a frame when a job
     /// is done. `None` when the system gives no thread.
-    fn start(ctx: &Context) -> Option<Threads> {
+    fn start(ctx: &Context, images: &Arc<ImageCache>) -> Option<Threads> {
         let (send, jobs) = mpsc::channel::<(Arc<DrawSource>, Job)>();
         let (answer, landed) = mpsc::channel();
         let jobs = Arc::new(Mutex::new(jobs));
         let mut started = 0;
         for n in 0..DRAWERS {
             let (jobs, answer, ctx) = (Arc::clone(&jobs), answer.clone(), ctx.clone());
+            let images = Arc::clone(images);
             let spawned = std::thread::Builder::new()
                 .name(format!("slide drawer {n}"))
-                .spawn(move || drawer(&jobs, &answer, &ctx));
+                .spawn(move || drawer(&jobs, &answer, &ctx, &images));
             if spawned.is_ok() {
                 started += 1;
             }
@@ -279,7 +290,12 @@ impl Threads {
 /// One drawing thread: takes jobs until the cache drops its queue, drawing each from its
 /// source.
 #[cfg(not(target_arch = "wasm32"))]
-fn drawer(jobs: &Mutex<Receiver<(Arc<DrawSource>, Job)>>, answer: &Sender<Landed>, ctx: &Context) {
+fn drawer(
+    jobs: &Mutex<Receiver<(Arc<DrawSource>, Job)>>,
+    answer: &Sender<Landed>,
+    ctx: &Context,
+    images: &ImageCache,
+) {
     loop {
         // A poisoned queue is one whose other thread panicked; this one ends too.
         let next = match jobs.lock() {
@@ -289,7 +305,7 @@ fn drawer(jobs: &Mutex<Receiver<(Arc<DrawSource>, Job)>>, answer: &Sender<Landed
         let Ok((source, job)) = next else {
             return;
         };
-        let landed = draw_job(&source.deck, &source.fonts.options(), job);
+        let landed = draw_job(&source.deck, &source.fonts.options(), images, job);
         if answer.send(landed).is_err() {
             return;
         }
