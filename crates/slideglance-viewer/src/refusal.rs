@@ -18,7 +18,7 @@ use slideglance_doc::{ENTRY, Files};
 use slideglance_font::AppFonts;
 use slideglance_l10n::{Args, Key, Message};
 use slideglance_pptx::{PackageOrigin, ReadLimits};
-use slideglance_session::Session;
+use slideglance_session::{BuildState, Session};
 
 use crate::recent::{RecentKind, pdf_file_name, presentation_name};
 use crate::{READ_LIMITS, Viewer, keys, reason};
@@ -127,6 +127,8 @@ pub struct Reading {
     pub total: u64,
     /// Whether every byte was read and the presentation is being made from them.
     pub making: bool,
+    /// Where its first build stands while it is made, when the session building it says so.
+    pub progress: Option<BuildState>,
 }
 
 /// Bytes as the status line writes them: megabytes to a tenth.
@@ -169,6 +171,7 @@ impl Viewer {
             read,
             total,
             making: false,
+            progress: None,
         });
     }
 
@@ -191,6 +194,17 @@ impl Viewer {
     /// What the status line says of the presentation being read.
     pub(crate) fn reading_status(&self) -> Option<Message> {
         let reading = self.reading.as_ref()?;
+        if let Some(BuildState::Building { done, total, .. }) = reading.progress
+            && reading.making
+            && total > 0
+        {
+            return Some(Message::new(
+                keys::VIEWER_STATUS_BUILDING,
+                Args::new()
+                    .number("number", done as f64)
+                    .number("count", total as f64),
+            ));
+        }
         Some(match (reading.making, reading.kind) {
             (false, _) => Message::new(
                 keys::VIEWER_STATUS_READING,

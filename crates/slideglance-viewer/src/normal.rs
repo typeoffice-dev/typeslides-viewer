@@ -89,7 +89,7 @@ impl Viewer {
         self.hits.clear();
         self.hit = None;
         self.found_none = false;
-        let (Some(session), Some(Ok(fonts))) = (&self.session, &self.fonts) else {
+        let (Some(session), Some(Ok(fonts))) = (&self.shown, &self.fonts) else {
             return;
         };
         let Some(built) = session.built() else {
@@ -176,7 +176,7 @@ impl Viewer {
         // With nothing open the window body is the start page (「뷰어 · 프레젠테이션 없음」),
         // until a presentation chosen is being read (「여는 중」).
         #[cfg(not(target_arch = "wasm32"))]
-        if self.session.is_none() && self.reading.is_none() {
+        if self.shown.is_none() && self.reading.is_none() {
             layout.body(Surface::Panel, |ui| self.start_page(ui));
             return;
         }
@@ -312,7 +312,7 @@ impl Viewer {
     /// line says. The start page's holds no slide position.
     fn status_left(&self, ui: &mut Ui) {
         let count = self.slide_count();
-        if self.session.is_some() && count > 0 {
+        if self.shown.is_some() && count > 0 {
             let position = self.l10n.text_with(
                 VIEWER_SLIDE_POSITION,
                 &Args::new()
@@ -332,7 +332,7 @@ impl Viewer {
         }
         // The browser reads a presentation once and watches nothing (viewer.md 「웹」).
         #[cfg(target_arch = "wasm32")]
-        if self.session.is_some() {
+        if self.shown.is_some() {
             let snapshot = self.l10n.text(VIEWER_STATUS_SNAPSHOT);
             ui.add(StatusSegment::indicator(&self.look, Icon::Info, snapshot));
         }
@@ -345,7 +345,7 @@ impl Viewer {
     /// buttons and, in the normal view, the zoom control; what was pressed.
     fn status_right(&self, ui: &mut Ui) -> Option<StatusPress> {
         // The start page's status bar holds only the status line.
-        self.session.as_ref()?;
+        self.shown.as_ref()?;
         let mut pressed = None;
         let mut slots = STATUS_BAR.iter().peekable();
         while let Some(slot) = slots.next() {
@@ -423,7 +423,7 @@ impl Viewer {
     /// until they land, and a screenful past each end of them asked for next
     /// ([`Need::Ahead`]), the way it last scrolled first.
     fn slide_list(&mut self, ui: &mut Ui) {
-        let (Some(session), Some(Ok(_))) = (&self.session, &self.fonts) else {
+        let (Some(session), Some(Ok(_))) = (&self.shown, &self.fonts) else {
             return;
         };
         let Some(built) = session.built() else {
@@ -502,8 +502,8 @@ impl Viewer {
     }
 
     fn slide_view(&mut self, ui: &mut Ui) {
-        let (Some(session), Some(Ok(fonts))) = (&self.session, &self.fonts) else {
-            let notice = match (&self.session, self.reading_notice()) {
+        let (Some(session), Some(Ok(fonts))) = (&self.shown, &self.fonts) else {
+            let notice = match (&self.shown, self.reading_notice()) {
                 (None, Some((title, sentence, done))) => Notice::new(self.l10n.message(&title))
                     .hint(self.l10n.message(&sentence))
                     .progress(done),

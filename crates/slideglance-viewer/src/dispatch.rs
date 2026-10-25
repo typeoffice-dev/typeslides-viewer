@@ -98,7 +98,7 @@ impl Viewer {
     /// open; every other command is off.
     #[must_use]
     pub fn checked(&self, command: Command) -> bool {
-        if self.session.is_none() {
+        if self.shown.is_none() {
             return false;
         }
         match command {

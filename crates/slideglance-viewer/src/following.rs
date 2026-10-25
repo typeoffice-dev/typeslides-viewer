@@ -1,0 +1,234 @@
+//! A presentation opened from a path on the desktop, followed on a thread of its own
+//! ([`SessionThread`]): the window never waits for it to open or to build again.
+//!
+//! **Opening.** [`Viewer::open_path`] starts the thread and the window draws at once: the slide
+//! area says the presentation is being opened (viewer.md 「여는 중」) and the status line how far
+//! its first build has come. What was shown stays shown and every command it allows keeps
+//! working; the presentation replaces it when the thread has built it, or a refusal answers.
+//!
+//! **Changes made from outside.** The thread builds what changed once the folder has been quiet
+//! for [`slideglance_session::QUIET`], one build at a time, the latest state winning, through the
+//! session's fast path. The window keeps showing the build it holds until the next one lands,
+//! then shows it and says so in the header (「변경 내용을 반영했습니다」) for
+//! [`UPDATED_FOR`]. A build that fails keeps the one shown and says why in the status line.
+//!
+//! **Changes that wait** ([`Refresh`]): during a slide show or the presenter view, for a PPTX
+//! file, and with 「변경 내용 자동 반영」 off, the thread holds the changes and the header offers
+//! 「반영」, which takes them; a show that ends takes them too, unless the setting is off or the
+//! presentation is a PPTX file.
+//!
+//! Bound: one thread for the presentation shown and one for a presentation being opened, which
+//! a later open replaces; one snapshot shown.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use egui::Context;
+use slideglance_l10n::{Args, Message};
+use slideglance_session::{Event, OpenError, Opening, SessionThread};
+
+use crate::recent::{RecentKind, presentation_name};
+use crate::refusal::{OpenRefusal, Reading};
+use crate::shown::Shown;
+use crate::{View, Viewer, keys, reason};
+
+/// How long the header says a change from outside was taken.
+pub const UPDATED_FOR: Duration = Duration::from_secs(3);
+
+/// A presentation being opened on its thread.
+pub(crate) struct PendingOpen {
+    pub thread: SessionThread<Message>,
+    pub path: PathBuf,
+    pub kind: RecentKind,
+}
+
+/// Why changes made from outside wait to be applied.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RefreshReason {
+    /// A slide show or the presenter view runs.
+    Show,
+    /// The presentation is a PPTX file: it is imported again only when asked.
+    Pptx,
+    /// 「변경 내용 자동 반영」 is off.
+    Manual,
+}
+
+/// What the window knows of the changes made from outside.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Refresh {
+    /// Whether the thread holds the changes, as last told.
+    pub held: bool,
+    /// Whether a change waits to be applied.
+    pub waiting: bool,
+    /// When the last change was taken and shown, while the header says so.
+    pub updated: Option<Instant>,
+}
+
+impl Viewer {
+    /// Whether a presentation chosen is being opened on its thread.
+    #[must_use]
+    pub fn opening_pending(&self) -> bool {
+        self.pending.is_some()
+    }
+
+    /// Why changes made from outside would wait now, `None` when they are taken as they come.
+    #[must_use]
+    pub fn refresh_reason(&self) -> Option<RefreshReason> {
+        let kind = self.opened().map(|(_, kind)| kind);
+        if kind == Some(RecentKind::Pptx) {
+            Some(RefreshReason::Pptx)
+        } else if matches!(self.view, View::Show | View::Presenter) {
+            Some(RefreshReason::Show)
+        } else if !self.settings.auto_apply {
+            Some(RefreshReason::Manual)
+        } else {
+            None
+        }
+    }
+
+    /// Whether a change made from outside waits to be applied.
+    #[must_use]
+    pub fn refresh_waiting(&self) -> bool {
+        self.refresh.waiting
+    }
+
+    /// Whether the header says a change from outside was just taken.
+    #[must_use]
+    pub fn refresh_updated(&self) -> bool {
+        self.refresh.updated.is_some()
+    }
+
+    /// Closes the header's notice that the last change was taken.
+    pub fn close_refresh_updated(&mut self) {
+        self.refresh.updated = None;
+    }
+
+    /// Takes the changes that wait: 「반영」 in the header.
+    pub fn apply_refresh(&mut self) {
+        if let Some(thread) = &self.thread {
+            thread.apply();
+        }
+        self.refresh.waiting = false;
+    }
+
+    /// Starts opening `path` (`kind`) on a thread of its own; the window shows that it is
+    /// being opened until the thread answers. Says whether the thread started.
+    pub(crate) fn start_open(&mut self, opening: Opening, path: PathBuf, kind: RecentKind) -> bool {
+        let fonts = self.opening.fonts.clone();
+        let Ok(thread) = SessionThread::start(opening, fonts, reason::doc_error) else {
+            return false;
+        };
+        self.reading = Some(Reading {
+            name: presentation_name(&path, kind),
+            kind,
+            read: 0,
+            total: 0,
+            making: true,
+            progress: None,
+        });
+        self.refusal = None;
+        self.pending = Some(PendingOpen { thread, path, kind });
+        self.pending_waking = false;
+        true
+    }
+
+    /// Takes what the threads reported since the last frame: a presentation opened or
+    /// refused, a change built, a change that waits. Asks `ctx` for a frame while the header
+    /// says a change was taken, and tells the thread whether to hold changes.
+    pub(crate) fn follow_threads(&mut self, ctx: &Context, now: Instant) {
+        self.take_opened(ctx);
+        let Some(thread) = &self.thread else {
+            return;
+        };
+        if !self.waking {
+            let wake = ctx.clone();
+            thread.set_waker(Arc::new(move || wake.request_repaint()));
+            self.waking = true;
+        }
+        let hold = self.refresh_reason().is_some();
+        if hold != self.refresh.held {
+            thread.hold(hold);
+            self.refresh.held = hold;
+            if !hold {
+                self.refresh.waiting = false;
+            }
+        }
+        for event in thread.events() {
+            match event {
+                Event::Built(snapshot) => {
+                    self.shown = Some(Shown::new(snapshot));
+                    self.message = None;
+                    self.rebuilt();
+                    self.refresh.waiting = false;
+                    self.refresh.updated = Some(now);
+                }
+                Event::Waiting => self.refresh.waiting = true,
+                Event::Failed(e) => {
+                    self.message = Some(Message::new(
+                        keys::VIEWER_WATCH_FAILED,
+                        Args::new().message("reason", reason::session_error(&e)),
+                    ));
+                }
+                // A thread reports its opening once, to the pending open.
+                Event::Opened(_) => {}
+            }
+        }
+        if let Some(at) = self.refresh.updated {
+            let shown = now.duration_since(at);
+            if shown >= UPDATED_FOR {
+                self.refresh.updated = None;
+            } else {
+                ctx.request_repaint_after(UPDATED_FOR - shown);
+            }
+        }
+    }
+
+    /// Takes the answer of the presentation being opened, if it came: shows it, or refuses it
+    /// keeping what was shown.
+    fn take_opened(&mut self, ctx: &Context) {
+        let Some(pending) = &self.pending else {
+            return;
+        };
+        if !self.pending_waking {
+            let wake = ctx.clone();
+            pending
+                .thread
+                .set_waker(Arc::new(move || wake.request_repaint()));
+            self.pending_waking = true;
+        }
+        if let Some(reading) = &mut self.reading {
+            reading.progress = pending.thread.opening_state();
+        }
+        let mut answer = None;
+        for event in pending.thread.events() {
+            if let Event::Opened(opened) = event {
+                answer = Some(opened);
+            }
+        }
+        let Some(opened) = answer else {
+            return;
+        };
+        let Some(PendingOpen { thread, path, kind }) = self.pending.take() else {
+            return;
+        };
+        match opened {
+            Ok(snapshot) => {
+                self.session = None;
+                self.shown = Some(Shown::new(snapshot));
+                self.thread = Some(thread);
+                self.show_opened();
+                self.opened_from(path, kind);
+            }
+            Err(error) => {
+                let name = presentation_name(&path, kind);
+                self.refuse(match error {
+                    OpenError::Doc(e) => OpenRefusal::UnreadablePptx {
+                        reason: reason::doc_error(&e),
+                    },
+                    OpenError::Session(_) => OpenRefusal::UnreadableFolder { name },
+                });
+            }
+        }
+    }
+}

@@ -15,6 +15,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::shown::Shown;
 use egui::{Context, CursorIcon, Event, Pos2, Rect, Response, Sense, Ui, vec2};
 use slideglance_canvas::{AheadLimits, Canvas, CanvasError, Playing, Zoom};
 use slideglance_draw::NodeKey;
@@ -27,7 +28,6 @@ use slideglance_look::widgets::{
 };
 use slideglance_playback::{Input, Position};
 use slideglance_render::{notes_text, slide_size};
-use slideglance_session::Session;
 
 use crate::commands::{Command, PRESENTER_TOP};
 use crate::components::{EndScreen, Place, PresenterText, ShowToolButton, ShowTools, TriggerSpot};
@@ -235,7 +235,7 @@ impl Viewer {
 
     /// Moves the show by `input` and shows the slide it stands on.
     fn show_input(&mut self, input: Input) {
-        let (Some(session), Some(show)) = (&self.session, &mut self.show) else {
+        let (Some(session), Some(show)) = (&self.shown, &mut self.show) else {
             return;
         };
         let Some(built) = session.built() else {
@@ -251,7 +251,7 @@ impl Viewer {
     /// timing again and stays on the step it stands on, on its end screen when the slide is
     /// gone.
     pub(crate) fn show_edited(&mut self, all: bool, changed: &BTreeSet<String>) {
-        let (Some(session), Some(show)) = (&self.session, &mut self.show) else {
+        let (Some(session), Some(show)) = (&self.shown, &mut self.show) else {
             return;
         };
         let Some(built) = session.built() else {
@@ -265,7 +265,7 @@ impl Viewer {
 
     /// Moves a show to this frame's input time, before the frame's keys move it.
     pub(crate) fn show_tick(&mut self, ctx: &Context) {
-        let (Some(session), Some(show)) = (&self.session, &mut self.show) else {
+        let (Some(session), Some(show)) = (&self.shown, &mut self.show) else {
             return;
         };
         let Some(built) = session.built() else {
@@ -281,7 +281,7 @@ impl Viewer {
     /// Draws each step at its end and no transition from now on, or plays them again.
     pub(crate) fn show_motion(&mut self) {
         let reduced = self.reduced_motion();
-        let (Some(session), Some(show)) = (&self.session, &mut self.show) else {
+        let (Some(session), Some(show)) = (&self.shown, &mut self.show) else {
             return;
         };
         if let Some(built) = session.built() {
@@ -292,7 +292,7 @@ impl Viewer {
     /// Asks for the frame the show next changes at: the next one while something moves, one
     /// at the time the next step or slide is due, none while the show stands still.
     fn ask_frame(&mut self, ctx: &Context) {
-        let (Some(session), Some(show)) = (&self.session, &mut self.show) else {
+        let (Some(session), Some(show)) = (&self.shown, &mut self.show) else {
             return;
         };
         let Some(built) = session.built() else {
@@ -521,7 +521,7 @@ impl Viewer {
 
     /// The slide's height over its width as the last drawing knew it, 0.75 when unknown.
     fn slide_ratio_known(&self) -> f32 {
-        let Some(built) = self.session.as_ref().and_then(Session::built) else {
+        let Some(built) = self.shown.as_ref().and_then(Shown::built) else {
             return 0.75;
         };
         match slide_size(&built.deck) {
@@ -532,7 +532,7 @@ impl Viewer {
 
     /// The slide's height over its width, 0.75 when unknown.
     fn slide_ratio(&mut self) -> f32 {
-        let (Some(session), Some(Ok(fonts))) = (&self.session, &self.fonts) else {
+        let (Some(session), Some(Ok(fonts))) = (&self.shown, &self.fonts) else {
             return 0.75;
         };
         let Some(built) = session.built() else {
@@ -566,7 +566,7 @@ impl Viewer {
     /// another frame while some are left; the press then draws only what changed since.
     fn prepare_ahead(&mut self, ctx: &Context, rect: Rect) {
         let (Some(session), Some(show), Some(Ok(fonts))) =
-            (&self.session, &mut self.show, &self.fonts)
+            (&self.shown, &mut self.show, &self.fonts)
         else {
             return;
         };
@@ -638,7 +638,7 @@ impl Viewer {
 
     /// What the show draws now, or what it shows as coming next.
     fn drawn_now(&mut self, next: bool) -> Option<Drawn> {
-        let (session, show) = (self.session.as_ref()?, self.show.as_mut()?);
+        let (session, show) = (self.shown.as_ref()?, self.show.as_mut()?);
         let deck = &session.built()?.deck;
         Some(match next {
             false => show.playback.drawn(deck),
@@ -658,7 +658,7 @@ impl Viewer {
             Drawn::Step { index, .. } | Drawn::Transition { index, .. } => *index,
             Drawn::End => return self.end_screen(ui).then_some(None),
         };
-        let (Some(session), Some(Ok(fonts))) = (&self.session, &self.fonts) else {
+        let (Some(session), Some(Ok(fonts))) = (&self.shown, &self.fonts) else {
             return None;
         };
         // The build's deck and the fonts are shared copies, so the status line can be told how
@@ -731,7 +731,7 @@ impl Viewer {
 
     /// The trigger shapes of the slide the show stands on, with their names.
     fn trigger_shapes(&mut self) -> Vec<(String, Option<String>)> {
-        let (Some(session), Some(show)) = (&self.session, &mut self.show) else {
+        let (Some(session), Some(show)) = (&self.shown, &mut self.show) else {
             return Vec::new();
         };
         session
@@ -759,7 +759,7 @@ impl Viewer {
 
     /// Whether `key` is a shape of the slide shown whose press starts a trigger sequence.
     fn is_trigger(&mut self, key: &NodeKey) -> bool {
-        let (Some(session), Some(show)) = (&self.session, &mut self.show) else {
+        let (Some(session), Some(show)) = (&self.shown, &mut self.show) else {
             return false;
         };
         session.built().is_some_and(|built| {
@@ -774,7 +774,7 @@ impl Viewer {
     /// whether it played.
     pub(crate) fn play_trigger(&mut self) -> bool {
         let (Some(key), Some(session), Some(show)) =
-            (self.trigger_press.clone(), &self.session, &mut self.show)
+            (self.trigger_press.clone(), &self.shown, &mut self.show)
         else {
             return false;
         };

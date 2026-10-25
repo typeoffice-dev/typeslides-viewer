@@ -67,7 +67,7 @@ impl Viewer {
     }
 
     fn grid(&mut self, ui: &mut Ui) {
-        let (Some(session), Some(Ok(_))) = (&self.session, &self.fonts) else {
+        let (Some(session), Some(Ok(_))) = (&self.shown, &self.fonts) else {
             return;
         };
         let Some(built) = session.built() else {

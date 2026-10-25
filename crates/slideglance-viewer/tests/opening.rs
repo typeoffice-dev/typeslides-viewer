@@ -47,13 +47,14 @@ fn a_presentation_folder_opens_as_a_view_session_and_is_listed_first() {
     let dir = scratch("folder");
     let deck = deck_in(&dir, "quarterly");
     let mut v = viewer_in(&dir);
-    assert!(v.session().is_none());
+    assert!(v.presentation().is_none());
     v.set_language(Language::English);
     assert_eq!(v.window_title().as_str(), "SlideGlance Viewer");
 
     v.open_path(&deck);
+    support::opened(&mut v);
     assert_eq!(v.open_refusal(), None);
-    assert!(v.session().is_some_and(|s| s.is_viewing()));
+    assert!(v.presentation().is_some());
     assert_eq!(slides(&v), 3);
     assert_eq!(v.opened(), Some((deck.as_path(), RecentKind::Folder)));
     assert_eq!(v.presentation_name().as_deref(), Some("quarterly"));
@@ -80,9 +81,11 @@ fn a_folder_without_the_deck_module_is_refused_and_the_shown_one_stays() {
     std::fs::write(other.join("notes.txt"), "text").unwrap();
     let mut v = viewer_in(&dir);
     v.open_path(&deck);
+    support::opened(&mut v);
     v.go_to(2);
 
     v.open_path(&other);
+    support::opened(&mut v);
     let refusal = v.open_refusal().expect("the folder is refused");
     assert_eq!(
         refusal,
@@ -124,8 +127,9 @@ fn a_pptx_file_opens_read_only_through_the_import_and_nothing_is_written() {
     v.set_app_fonts(Some(common::app_fonts()));
 
     v.open_path(&file);
+    support::opened(&mut v);
     assert_eq!(v.open_refusal(), None);
-    assert!(v.session().is_some_and(|s| s.is_viewing()));
+    assert!(v.presentation().is_some());
     assert_eq!(slides(&v), 3);
     assert_eq!(v.opened(), Some((file.as_path(), RecentKind::Pptx)));
     assert_eq!(v.presentation_name().as_deref(), Some("Plan 2026"));
@@ -155,8 +159,10 @@ fn a_pptx_that_does_not_import_is_refused_with_its_reason() {
     std::fs::write(&broken, b"not a package").unwrap();
     let mut v = viewer_in(&dir);
     v.open_path(&deck);
+    support::opened(&mut v);
 
     v.open_path(&broken);
+    support::opened(&mut v);
     let refusal = v.open_refusal().expect("the file is refused");
     assert_eq!(
         refusal,
@@ -213,6 +219,7 @@ fn a_file_that_is_no_presentation_is_refused() {
     std::fs::write(&sheet, b"sheet").unwrap();
     let mut v = viewer_in(&dir);
     v.open_path(&sheet);
+    support::opened(&mut v);
     let refusal = v.open_refusal().unwrap();
     assert_eq!(
         refusal,
@@ -221,7 +228,7 @@ fn a_file_that_is_no_presentation_is_refused() {
         }
     );
     assert_eq!(refusal.again(), OpenAgain::File);
-    assert!(v.session().is_none());
+    assert!(v.presentation().is_none());
     assert!(v.recent().entries().is_empty());
 }
 
@@ -231,6 +238,7 @@ fn the_deck_module_chosen_on_its_own_opens_its_folder() {
     let deck = deck_in(&dir, "quarterly");
     let mut v = viewer_in(&dir);
     v.open_path(&deck.join(ENTRY));
+    support::opened(&mut v);
     assert_eq!(v.open_refusal(), None);
     assert_eq!(v.opened(), Some((deck.as_path(), RecentKind::Folder)));
 }
@@ -242,11 +250,14 @@ fn a_path_that_is_gone_is_refused_and_a_gone_recent_entry_leaves_the_list() {
     let gone = deck_in(&dir, "제품 소개");
     let mut v = viewer_in(&dir);
     v.open_path(&gone);
+    support::opened(&mut v);
     v.open_path(&kept);
+    support::opened(&mut v);
     assert_eq!(v.recent().entries().len(), 2);
 
     std::fs::remove_dir_all(&gone).unwrap();
     v.open_path(&gone);
+    support::opened(&mut v);
     assert_eq!(
         v.open_refusal(),
         Some(&OpenRefusal::NotFound {
@@ -260,6 +271,7 @@ fn a_path_that_is_gone_is_refused_and_a_gone_recent_entry_leaves_the_list() {
     // The second row is the presentation that is gone.
     assert_eq!(v.recent().entries()[1].path, gone);
     v.open_recent(1);
+    support::opened(&mut v);
     let refusal = v.open_refusal().unwrap();
     assert_eq!(
         refusal,
@@ -294,13 +306,17 @@ fn a_recent_row_opens_its_presentation() {
     let b = pptx_in(&dir, "b.pptx");
     let mut v = viewer_in(&dir);
     v.open_path(&a);
+    support::opened(&mut v);
     v.open_path(&b);
+    support::opened(&mut v);
     assert_eq!(v.recent().entries()[1].path, a);
     v.open_recent(1);
+    support::opened(&mut v);
     assert_eq!(v.opened(), Some((a.as_path(), RecentKind::Folder)));
     assert_eq!(v.recent().entries()[0].path, a);
     // A row past the list opens nothing.
     v.open_recent(99);
+    support::opened(&mut v);
     assert_eq!(v.opened(), Some((a.as_path(), RecentKind::Folder)));
     assert_eq!(v.open_refusal(), None);
 }
@@ -333,6 +349,7 @@ fn drop_frame(ctx: &Context, v: &mut Viewer, files: Vec<PathBuf>) {
         v.show(ui);
     });
     output.textures_delta.clear();
+    support::opened(v);
 }
 
 #[test]
@@ -380,6 +397,7 @@ fn opening_k_times_keeps_the_list_within_its_bound() {
     let mut v = viewer_in(&dir);
     for k in 0..30 {
         v.open_path(&decks[k % decks.len()]);
+        support::opened(&mut v);
         assert_eq!(v.open_refusal(), None);
         assert!(v.recent().entries().len() <= decks.len());
         assert!(v.recent_rows().len() <= RECENT_SHOWN);
@@ -400,6 +418,7 @@ fn opening_k_times_keeps_the_list_within_its_bound() {
     )
     .unwrap();
     v.open_path(&decks[0]);
+    support::opened(&mut v);
     assert_eq!(v.recent().entries().len(), RECENT_MAX);
     assert_eq!(v.recent().entries()[0].path, decks[0]);
     let file: serde_json::Value =
@@ -420,6 +439,7 @@ fn an_entry_the_editor_recorded_meanwhile_is_kept() {
     let b = deck_in(&dir, "b");
     let mut v = viewer_in(&dir);
     v.open_path(&a);
+    support::opened(&mut v);
     // The editor records b in the same file while this window holds its list.
     let mut list = stored(&dir);
     list.record(slideglance_viewer::recent::RecentEntry {
@@ -430,6 +450,7 @@ fn an_entry_the_editor_recorded_meanwhile_is_kept() {
     app_data(&dir).save(&list).unwrap();
     let c = deck_in(&dir, "c");
     v.open_path(&c);
+    support::opened(&mut v);
     let paths: Vec<_> = v
         .recent()
         .entries()
@@ -450,6 +471,7 @@ fn a_folder_that_cannot_be_read_is_refused_as_unreadable() {
     let mut v = viewer_in(&dir);
     std::fs::set_permissions(&deck, std::fs::Permissions::from_mode(0o000)).unwrap();
     v.open_path(&deck);
+    support::opened(&mut v);
     std::fs::set_permissions(&deck, std::fs::Permissions::from_mode(0o755)).unwrap();
     assert_eq!(
         v.open_refusal(),
@@ -457,7 +479,7 @@ fn a_folder_that_cannot_be_read_is_refused_as_unreadable() {
             name: "quarterly".to_owned()
         })
     );
-    assert!(v.session().is_none());
+    assert!(v.presentation().is_none());
 }
 
 #[test]
@@ -467,8 +489,10 @@ fn a_file_damaged_meanwhile_keeps_the_list_the_window_holds() {
     let b = deck_in(&dir, "b");
     let mut v = viewer_in(&dir);
     v.open_path(&a);
+    support::opened(&mut v);
     std::fs::write(dir.join("app-data").join("recent.json"), b"{ broken").unwrap();
     v.open_path(&b);
+    support::opened(&mut v);
     let paths: Vec<_> = stored(&dir)
         .entries()
         .iter()
@@ -484,7 +508,9 @@ fn the_rows_name_the_folder_it_is_in_and_when_it_changed() {
     let file = pptx_in(&dir, "Plan 2026.pptx");
     let mut v = viewer_in(&dir);
     v.open_path(&deck);
+    support::opened(&mut v);
     v.open_path(&file);
+    support::opened(&mut v);
     v.set_language(Language::Korean);
     let rows = v.recent_rows().to_vec();
     assert_eq!(rows.len(), 2);
@@ -527,6 +553,7 @@ fn a_recent_file_that_does_not_read_starts_an_empty_list_and_is_written_again() 
         // The file is left as it was until a presentation is opened.
         assert_eq!(std::fs::read(&file).unwrap(), text);
         v.open_path(&deck);
+        support::opened(&mut v);
         assert_eq!(bar_of(&v), None);
         assert_eq!(stored(&dir).entries().len(), 1);
     }
@@ -558,7 +585,9 @@ fn a_recent_list_a_newer_app_wrote_is_left_as_it_is() {
     assert_eq!(bar_of(&v), newer_bar);
     // Opening presentations adds nothing, writes nothing and raises no warning.
     v.open_path(&deck);
+    support::opened(&mut v);
     v.open_path(&other);
+    support::opened(&mut v);
     assert_eq!(v.open_refusal(), None);
     assert!(v.recent().entries().is_empty());
     assert!(v.recent_rows().is_empty());
@@ -569,9 +598,11 @@ fn a_recent_list_a_newer_app_wrote_is_left_as_it_is() {
     std::fs::write(&file, br#"{"schema": 1, "entries": []}"#).unwrap();
     let mut v = viewer_in(&dir);
     v.open_path(&deck);
+    support::opened(&mut v);
     assert_eq!(v.recent().entries().len(), 1);
     std::fs::write(&file, newer).unwrap();
     v.open_path(&other);
+    support::opened(&mut v);
     assert!(v.recent().entries().is_empty());
     assert_eq!(bar_of(&v), newer_bar);
     drop(v);
@@ -587,6 +618,7 @@ fn a_recent_list_that_cannot_be_written_is_kept_for_the_window_and_said() {
     std::fs::create_dir_all(file.join("in-the-way")).unwrap();
     let mut v = viewer_in(&dir);
     v.open_path(&deck);
+    support::opened(&mut v);
     assert_eq!(v.open_refusal(), None);
     assert_eq!(
         bar_of(&v).map(|(kind, _)| kind),
@@ -628,6 +660,7 @@ fn first_paint() {
             v.set_app_fonts(Some(fonts.clone()));
             let start = std::time::Instant::now();
             v.open_path(&path);
+            support::opened(&mut v);
             assert_eq!(v.open_refusal(), None, "{}", path.display());
             drop_frame(&ctx, &mut v, Vec::new());
             times.push(start.elapsed().as_secs_f64() * 1000.0);
@@ -662,6 +695,7 @@ fn the_bar_shows_the_most_urgent_state_and_its_buttons_act() {
 
     // A refusal comes before it, with its button.
     v.open_path(&dir.join("nothing-here"));
+    support::opened(&mut v);
     let bar = v.bar().unwrap();
     assert_eq!(bar.kind, MessageKind::Error);
     assert_eq!(bar.actions[0].text, keys::VIEWER_OPEN_OTHER_FOLDER);
@@ -681,6 +715,7 @@ fn the_bar_shows_the_most_urgent_state_and_its_buttons_act() {
     std::fs::create_dir_all(file.join("in-the-way")).unwrap();
     let deck = deck_in(&dir, "quarterly");
     v.open_path(&deck);
+    support::opened(&mut v);
     let bar = v.bar().unwrap();
     assert_eq!(bar.kind, MessageKind::Warning);
     v.bar_pressed(&Context::default(), BarOutcome::Closed);
@@ -695,6 +730,7 @@ fn the_bar_asks_for_the_dialog_again_through_the_command_table() {
     let dir = scratch("open-again-command");
     let mut v = viewer_in(&dir);
     v.open_path(&dir.join("nothing-here"));
+    support::opened(&mut v);
     v.bar_pressed(
         &Context::default(),
         BarOutcome::Action(BarCommand::OpenAgain),
@@ -702,6 +738,7 @@ fn the_bar_asks_for_the_dialog_again_through_the_command_table() {
     assert!(v.take_open_request());
     let mut unanswered = Viewer::default();
     unanswered.open_path(&dir.join("nothing-here"));
+    support::opened(&mut unanswered);
     unanswered.bar_pressed(
         &Context::default(),
         BarOutcome::Action(BarCommand::OpenAgain),
@@ -722,7 +759,9 @@ fn open_recent_runs_on_the_recent_list_through_the_command_table() {
     assert!(!v.enabled(Command::OpenRecent), "an empty list");
     assert!(!v.run_recent(0));
     v.open_path(&first);
+    support::opened(&mut v);
     v.open_path(&second);
+    support::opened(&mut v);
     let names: Vec<String> = v.recent_rows().iter().map(|r| r.name.clone()).collect();
     assert_eq!(names, ["제품 소개", "분기 보고"]);
     let files = slideglance_doc::read_folder(&first).unwrap();
@@ -730,8 +769,10 @@ fn open_recent_runs_on_the_recent_list_through_the_command_table() {
     assert_eq!(v.presentation_name(), None);
     assert!(v.enabled(Command::OpenRecent));
     assert!(v.run(&ctx, Command::OpenRecent));
+    support::opened(&mut v);
     assert_eq!(v.presentation_name().as_deref(), Some("제품 소개"));
     assert!(v.run_recent(1));
+    support::opened(&mut v);
     assert_eq!(v.presentation_name().as_deref(), Some("분기 보고"));
     v.set_view(View::Show);
     assert!(!v.run_recent(0), "not during a show");

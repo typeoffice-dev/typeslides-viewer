@@ -110,7 +110,9 @@ fn refused(dir: &Path, make: impl FnOnce(&Path) -> std::path::PathBuf) -> Viewer
     let chosen = make(dir);
     let mut viewer = viewer_in(dir);
     viewer.open_path(&deck);
+    support::opened(&mut viewer);
     viewer.open_path(&chosen);
+    support::opened(&mut viewer);
     viewer
 }
 
@@ -133,6 +135,7 @@ fn recent_newer_state(dir: &Path) -> Viewer {
 fn recent_gone_state(dir: &Path) -> Viewer {
     let mut viewer = with_recent(dir, RECENT.as_bytes());
     viewer.open_recent(1);
+    support::opened(&mut viewer);
     viewer
 }
 
@@ -153,8 +156,10 @@ fn folder_unreadable_state(dir: &Path) -> Viewer {
     let other = deck_in(dir, "locked");
     let mut viewer = viewer_in(dir);
     viewer.open_path(&deck);
+    support::opened(&mut viewer);
     std::fs::set_permissions(&other, std::fs::Permissions::from_mode(0o000)).unwrap();
     viewer.open_path(&other);
+    support::opened(&mut viewer);
     std::fs::set_permissions(&other, std::fs::Permissions::from_mode(0o755)).unwrap();
     viewer
 }
@@ -164,6 +169,7 @@ fn recent_unsaved_state(dir: &Path) -> Viewer {
     std::fs::create_dir_all(dir.join("app-data").join("recent.json").join("in-the-way")).unwrap();
     let mut viewer = viewer_in(dir);
     viewer.open_path(&deck);
+    support::opened(&mut viewer);
     viewer
 }
 
@@ -187,6 +193,7 @@ fn pptx_state(dir: &Path) -> Viewer {
     let file = pptx_in(dir, "Plan 2026.pptx");
     let mut viewer = viewer_in(dir);
     viewer.open_path(&file);
+    support::opened(&mut viewer);
     viewer
 }
 
@@ -215,7 +222,7 @@ const FRAMES: &[(&str, MakeState)] = &[
 #[test]
 fn no_presentation() {
     let mut h = harness(no_presentation_state(&scratch("frame-no-presentation")));
-    assert!(h.state().viewer.session().is_none());
+    assert!(h.state().viewer.presentation().is_none());
     assert_eq!(h.state_mut().viewer.recent_rows().len(), 3);
     support::settle(&mut h, |s| &s.viewer);
     h.snapshot("opening_no_presentation");
@@ -265,7 +272,7 @@ fn not_a_presentation() {
     let mut h = harness(not_a_presentation_state(&scratch(
         "frame-not-a-presentation",
     )));
-    assert!(h.state().viewer.session().is_some());
+    assert!(h.state().viewer.presentation().is_some());
     assert!(matches!(
         h.state().viewer.open_refusal(),
         Some(OpenRefusal::NotAPresentation { .. })
@@ -377,6 +384,7 @@ fn the_start_page_and_its_bar_act() {
     assert_eq!(bar_kind(&h), None);
 
     h.state_mut().viewer.open_recent(0);
+    support::opened(&mut h.state_mut().viewer);
     h.run();
     assert_eq!(bar_kind(&h), Some(MessageKind::Error));
     h.get_by_label("닫기").click();

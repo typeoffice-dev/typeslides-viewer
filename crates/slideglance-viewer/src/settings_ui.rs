@@ -58,6 +58,8 @@ enum Intent {
     PdfHidden(bool),
     #[cfg(not(target_arch = "wasm32"))]
     PdfOpen(bool),
+    #[cfg(not(target_arch = "wasm32"))]
+    AutoApply(bool),
     Motion(Motion),
     /// Chose a section in the menu.
     Section(Section),
@@ -444,6 +446,8 @@ impl Viewer {
                 Intent::PdfHidden(hidden) => self.change_settings(|s| s.pdf_hidden = hidden),
                 #[cfg(not(target_arch = "wasm32"))]
                 Intent::PdfOpen(open) => self.change_settings(|s| s.pdf_open = open),
+                #[cfg(not(target_arch = "wasm32"))]
+                Intent::AutoApply(on) => self.change_settings(|s| s.auto_apply = on),
                 Intent::Motion(motion) => self.change_settings(|s| s.motion = motion),
                 Intent::Section(section) => self.open_page(Page::Settings(section)),
                 Intent::Back => self.close_page(),
@@ -538,6 +542,7 @@ impl Viewer {
     /// 「시작」: what the viewer shows when it starts and the recent list (desktop).
     fn start_rows(&self, ui: &mut Ui, intents: &mut Vec<Intent>) {
         use crate::keys::{
+            VIEWER_SETTINGS_AUTO_APPLY, VIEWER_SETTINGS_AUTO_APPLY__DESCRIPTION,
             VIEWER_SETTINGS_GROUP_START, VIEWER_SETTINGS_RECENT_CLEAR,
             VIEWER_SETTINGS_RECENT_COUNT, VIEWER_SETTINGS_RECENT_COUNT__DESCRIPTION,
             VIEWER_SETTINGS_STARTUP, VIEWER_SETTINGS_STARTUP_LAST,
@@ -593,6 +598,13 @@ impl Viewer {
             }
             if clear {
                 intents.push(Intent::ClearRecent);
+            }
+            let mut on = self.settings.auto_apply;
+            SettingRow::new(l10n.text(VIEWER_SETTINGS_AUTO_APPLY))
+                .description(l10n.text(VIEWER_SETTINGS_AUTO_APPLY__DESCRIPTION))
+                .checkbox(ui, look, &mut on);
+            if on != self.settings.auto_apply {
+                intents.push(Intent::AutoApply(on));
             }
         });
     }

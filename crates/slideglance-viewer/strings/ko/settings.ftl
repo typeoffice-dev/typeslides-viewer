@@ -22,6 +22,8 @@ viewer-settings-startup-last = 마지막으로 연 프레젠테이션 열기
 viewer-settings-recent-count = 최근 프레젠테이션 수
     .description = 시작 쪽에 보이는 최근 프레젠테이션의 개수입니다.
 viewer-settings-recent-clear = 목록 지우기
+viewer-settings-auto-apply = 변경 내용 자동 반영
+    .description = 파일이 바뀌면 바로 다시 그립니다. 끄면 「반영」을 눌러 반영합니다.
 
 ## View
 viewer-settings-on-open = 프레젠테이션을 열 때

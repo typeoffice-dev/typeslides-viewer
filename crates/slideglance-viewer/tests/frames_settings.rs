@@ -33,6 +33,7 @@ use slideglance_l10n::Language;
 use slideglance_l10n::Localizer;
 use slideglance_look::tokens::window::{TITLE_BAR_HEIGHT, WINDOW_BUTTONS_WIDTH};
 use slideglance_look::widgets::MessageKind;
+use slideglance_session::Session;
 use slideglance_viewer::about::{AboutInfo, License, LicenseGroup, Use, UsedBy};
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::keys::VIEWER_ABOUT_COPY_INFO;
@@ -407,7 +408,7 @@ fn the_settings_page_changes_the_language_at_once_and_builds_nothing() {
     let dir = scratch("settings-page-language");
     let deck = support::deck_in(&dir, "quarterly");
     let mut v = viewer_with_about(&dir, &["ko-KR"]);
-    v.open_path(&deck);
+    v.open(Session::view(&deck, Some(support::common::app_fonts())).unwrap());
     let builds = v.session().unwrap().work();
     v.open_page(Page::Settings(Section::General));
     let mut h = framed(v, Language::Korean, WINDOW);

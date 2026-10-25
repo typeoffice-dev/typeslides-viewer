@@ -57,6 +57,7 @@ struct State {
 fn deck_viewer(dir: &Path) -> Viewer {
     let mut viewer = viewer_in(dir);
     viewer.open_path(&deck_in(dir, "분기 보고"));
+    support::opened(&mut viewer);
     viewer.draw_title_bar(WINDOW_BUTTONS_WIDTH);
     viewer
 }

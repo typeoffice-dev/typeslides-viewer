@@ -266,7 +266,7 @@ impl Viewer {
 
     /// Moves the show as `jump` asks, through the show's playback, which keeps its route.
     pub(crate) fn jump(&mut self, jump: SlideJump) {
-        let (Some(session), Some(show)) = (&self.session, &mut self.show) else {
+        let (Some(session), Some(show)) = (&self.shown, &mut self.show) else {
             return;
         };
         let Some(built) = session.built() else {

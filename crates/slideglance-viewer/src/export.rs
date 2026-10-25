@@ -367,7 +367,7 @@ impl Viewer {
     /// [`PdfExportError::NotBuilt`] when no presentation has built, and
     /// [`PdfExportError::Fonts`] when its faces could not be read.
     pub fn pdf_snapshot(&self, hidden: bool) -> Result<PdfSnapshot, PdfExportError> {
-        let session = self.session.as_ref().ok_or(PdfExportError::NotBuilt)?;
+        let session = self.shown.as_ref().ok_or(PdfExportError::NotBuilt)?;
         let built = session.built().ok_or(PdfExportError::NotBuilt)?;
         let fonts = match &self.fonts {
             Some(Ok(fonts)) => fonts.clone(),

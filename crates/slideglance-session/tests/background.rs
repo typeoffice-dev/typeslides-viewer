@@ -1,0 +1,167 @@
+//! A session on its own thread: it opens the deck off the caller's thread, builds a burst of
+//! writes once the deck is quiet, takes a write made while it builds with exactly one more
+//! build on the files as they are then, keeps the last build when the files stop building and
+//! tries nothing again, and holds changes until they are applied.
+
+mod common;
+
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+use common::deck_copy;
+use slideglance_doc::DocError;
+use slideglance_session::{Event, Opening, QUIET, SessionThread, Snapshot};
+
+/// How long the tests wait for an event before they call it lost.
+const PATIENCE: Duration = Duration::from_secs(30);
+
+fn describe(error: &DocError) -> String {
+    error.to_string()
+}
+
+fn start(root: &Path) -> (SessionThread<String>, Snapshot<String>) {
+    let thread = SessionThread::start(Opening::Folder(root.to_path_buf()), None, describe).unwrap();
+    match thread.wait_event(PATIENCE) {
+        Some(Event::Opened(Ok(snapshot))) => (thread, snapshot),
+        _ => panic!("the deck did not open"),
+    }
+}
+
+/// The next built snapshot, skipping nothing else: any other event fails the test.
+fn next_built(thread: &SessionThread<String>) -> Snapshot<String> {
+    match thread.wait_event(PATIENCE) {
+        Some(Event::Built(snapshot)) => snapshot,
+        Some(Event::Waiting) => panic!("a change was held"),
+        Some(Event::Failed(e)) => panic!("the watch failed: {e}"),
+        Some(Event::Opened(_)) => panic!("opened twice"),
+        None => panic!("no build came"),
+    }
+}
+
+/// The events within `span`, waiting all of it.
+fn events_within(thread: &SessionThread<String>, span: Duration) -> Vec<Event<String>> {
+    let end = Instant::now() + span;
+    let mut out = Vec::new();
+    while let Some(left) = end.checked_duration_since(Instant::now()) {
+        if let Some(event) = thread.wait_event(left) {
+            out.push(event);
+        }
+    }
+    out
+}
+
+fn retitle(root: &Path, title: &str) {
+    let file = root.join("slides/two.tsx");
+    let text = std::fs::read_to_string(&file).unwrap();
+    let start = text.find("<Title>").unwrap() + "<Title>".len();
+    let end = start + text[start..].find("</Title>").unwrap();
+    std::fs::write(&file, format!("{}{title}{}", &text[..start], &text[end..])).unwrap();
+}
+
+fn holds_title(snapshot: &Snapshot<String>, title: &str) -> bool {
+    snapshot
+        .files
+        .modules()
+        .get("slides/two.tsx")
+        .is_some_and(|bytes| String::from_utf8_lossy(bytes).contains(title))
+}
+
+#[test]
+fn a_burst_of_writes_is_built_once_on_the_last_one() {
+    let root = deck_copy("background-burst");
+    let (thread, opened) = start(&root);
+    assert!(opened.deck.is_some(), "the deck opened built");
+    for round in 0..5 {
+        retitle(&root, &format!("Burst {round}"));
+        std::thread::sleep(QUIET / 5);
+    }
+    let built = next_built(&thread);
+    assert!(holds_title(&built, "Burst 4"), "the last write is built");
+    assert!(built.problem.is_none());
+    let more = events_within(&thread, QUIET * 3);
+    assert!(
+        more.is_empty(),
+        "one build for the burst, {} more",
+        more.len()
+    );
+}
+
+#[test]
+fn a_write_while_a_build_runs_is_taken_by_exactly_one_more_build() {
+    let root = deck_copy("background-latest");
+    let (thread, _) = start(&root);
+    retitle(&root, "First");
+    // The deck goes quiet, the build starts; the second write lands while it runs or right
+    // after, and is built once more on the files as they are then.
+    std::thread::sleep(QUIET + Duration::from_millis(20));
+    retitle(&root, "Second");
+    let mut builds = Vec::new();
+    for event in events_within(&thread, QUIET * 6) {
+        if let Event::Built(snapshot) = event {
+            builds.push(snapshot);
+        }
+    }
+    assert!(
+        (1..=2).contains(&builds.len()),
+        "at most one build after the one running: {}",
+        builds.len()
+    );
+    assert!(
+        holds_title(builds.last().unwrap(), "Second"),
+        "the latest wins"
+    );
+}
+
+#[test]
+fn a_build_that_fails_keeps_the_last_deck_and_is_not_tried_again() {
+    let root = deck_copy("background-broken");
+    let (thread, opened) = start(&root);
+    let slides = opened.deck.as_ref().unwrap().slides.len();
+    std::fs::write(root.join("slides/two.tsx"), "export default (\n").unwrap();
+    let built = next_built(&thread);
+    assert!(built.problem.is_some(), "the problem is said");
+    let deck = built.deck.as_ref().expect("the last deck that built stays");
+    assert_eq!(deck.slides.len(), slides);
+    let more = events_within(&thread, QUIET * 4);
+    assert!(
+        more.is_empty(),
+        "nothing is tried again: {} events",
+        more.len()
+    );
+}
+
+#[test]
+fn held_changes_wait_until_they_are_applied() {
+    let root = deck_copy("background-held");
+    let (thread, _) = start(&root);
+    thread.hold(true);
+    retitle(&root, "Held");
+    let events = events_within(&thread, QUIET * 3);
+    assert_eq!(events.len(), 1, "one notice, no build");
+    assert!(matches!(events[0], Event::Waiting));
+    thread.apply();
+    let built = next_built(&thread);
+    assert!(holds_title(&built, "Held"));
+}
+
+#[test]
+fn opening_runs_off_the_callers_thread() {
+    let root = deck_copy("background-open");
+    let asked = Instant::now();
+    let thread = SessionThread::start(Opening::Folder(root.clone()), None, describe).unwrap();
+    // The call returns before the deck is built.
+    assert!(
+        asked.elapsed() < Duration::from_millis(100),
+        "{:?}",
+        asked.elapsed()
+    );
+    assert!(matches!(
+        thread.wait_event(PATIENCE),
+        Some(Event::Opened(Ok(_)))
+    ));
+    let missing = SessionThread::start(Opening::Folder(root.join("none")), None, describe).unwrap();
+    assert!(matches!(
+        missing.wait_event(PATIENCE),
+        Some(Event::Opened(Err(_)))
+    ));
+}

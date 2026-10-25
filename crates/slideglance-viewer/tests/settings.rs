@@ -348,12 +348,13 @@ fn the_start_up_setting_opens_the_last_presentation_or_the_start_page() {
     let deck = deck_in(&dir, "quarterly");
     let mut first = viewer_in(&dir);
     first.open_path(&deck);
-    assert!(first.session().is_some());
+    support::opened(&mut first);
+    assert!(first.presentation().is_some());
 
     let mut start = viewer_with_about(&dir, &[]);
     start.open_startup();
     assert!(
-        start.session().is_none(),
+        start.presentation().is_none(),
         "the start page is the first value"
     );
 
@@ -361,7 +362,11 @@ fn the_start_up_setting_opens_the_last_presentation_or_the_start_page() {
     last.change_settings(|s| s.startup = Startup::LastPresentation);
     let mut next = viewer_with_about(&dir, &[]);
     next.open_startup();
-    assert!(next.session().is_some(), "the presentation opened last");
+    support::opened(&mut next);
+    assert!(
+        next.presentation().is_some(),
+        "the presentation opened last"
+    );
     assert_eq!(next.presentation_name().as_deref(), Some("quarterly"));
 
     // With nothing in the list there is nothing to open.
@@ -369,7 +374,7 @@ fn the_start_up_setting_opens_the_last_presentation_or_the_start_page() {
     let mut v = viewer_with_about(&empty, &[]);
     v.change_settings(|s| s.startup = Startup::LastPresentation);
     v.open_startup();
-    assert!(v.session().is_none());
+    assert!(v.presentation().is_none());
     std::fs::remove_dir_all(&dir).unwrap();
     std::fs::remove_dir_all(&empty).unwrap();
 }
@@ -400,6 +405,7 @@ fn settings_and_about_open_through_the_command_table_and_escape_goes_back() {
 
     let deck = deck_in(&dir, "quarterly");
     v.open_path(&deck);
+    support::opened(&mut v);
     assert!(v.run(&ctx, Command::Settings));
     assert_eq!(v.slide(), 0, "the view under the page is as it was");
     std::fs::remove_dir_all(&dir).unwrap();

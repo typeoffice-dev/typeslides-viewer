@@ -30,3 +30,11 @@ viewer-open-failed = 프레젠테이션을 열 수 없습니다.
 viewer-fetching-fonts = 앱 글꼴을 받는 중
 viewer-fetching-faces = 프레젠테이션이 요청한 글꼴을 받는 중({ $count }개)
 viewer-fonts-unfetched = 앱 글꼴 일부를 받지 못했습니다.
+
+## Changes made to the open presentation from outside
+viewer-refresh-show = 프레젠테이션이 바뀌었습니다. 슬라이드 쇼가 끝나면 반영합니다.
+viewer-refresh-pptx = PPTX 파일이 바뀌었습니다.
+viewer-refresh-manual = 프레젠테이션이 바뀌었습니다.
+viewer-refresh-apply = 반영
+viewer-refresh-reimport = 다시 가져오기
+viewer-refresh-updated = 변경 내용을 반영했습니다.

@@ -13,6 +13,8 @@
 
 use egui::{Context, Ui};
 #[cfg(not(target_arch = "wasm32"))]
+use slideglance_l10n::Message;
+#[cfg(not(target_arch = "wasm32"))]
 use slideglance_look::widgets::DialogHost;
 use slideglance_look::widgets::{Bar, BarOutcome, MessageHost, MessageKind};
 
@@ -53,6 +55,9 @@ pub enum BarCommand {
     /// A button of the PDF export's bar.
     #[cfg(not(target_arch = "wasm32"))]
     Export(ExportBarAction),
+    /// 「반영」 · 「다시 가져오기」: takes the changes made from outside that wait.
+    #[cfg(not(target_arch = "wasm32"))]
+    Refresh,
 }
 
 /// The hosts the viewer holds: one dialog and one bar at a time.
@@ -69,6 +74,10 @@ enum Source {
     Refusal,
     #[cfg(not(target_arch = "wasm32"))]
     Export,
+    #[cfg(not(target_arch = "wasm32"))]
+    Refresh,
+    #[cfg(not(target_arch = "wasm32"))]
+    Updated,
     Unsaved,
     Fallen,
 }
@@ -109,6 +118,10 @@ impl Viewer {
             }
             bars.push((Source::Export, bar));
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(bar) = self.refresh_bar() {
+            bars.push(bar);
+        }
         if let Some(message) = self.data_notices.unsaved() {
             bars.push((
                 Source::Unsaved,
@@ -123,6 +136,34 @@ impl Viewer {
         }
         let top = bars.iter().map(|(_, bar)| urgency(bar.kind)).max()?;
         bars.into_iter().find(|(_, bar)| urgency(bar.kind) == top)
+    }
+
+    /// The header bar of changes made from outside: the one that waits with its button, or
+    /// that the last one was taken.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn refresh_bar(&self) -> Option<(Source, Bar<BarCommand>)> {
+        use crate::following::RefreshReason;
+        use crate::keys::{
+            VIEWER_REFRESH_APPLY, VIEWER_REFRESH_MANUAL, VIEWER_REFRESH_PPTX,
+            VIEWER_REFRESH_REIMPORT, VIEWER_REFRESH_SHOW, VIEWER_REFRESH_UPDATED,
+        };
+
+        if self.refresh_waiting() {
+            let (message, button) = match self.refresh_reason() {
+                Some(RefreshReason::Show) => (VIEWER_REFRESH_SHOW, VIEWER_REFRESH_APPLY),
+                Some(RefreshReason::Pptx) => (VIEWER_REFRESH_PPTX, VIEWER_REFRESH_REIMPORT),
+                Some(RefreshReason::Manual) | None => (VIEWER_REFRESH_MANUAL, VIEWER_REFRESH_APPLY),
+            };
+            let bar = Bar::new(MessageKind::Info, Message::from(message))
+                .primary_action(button, BarCommand::Refresh);
+            return Some((Source::Refresh, bar));
+        }
+        self.refresh_updated().then(|| {
+            (
+                Source::Updated,
+                Bar::new(MessageKind::Info, Message::from(VIEWER_REFRESH_UPDATED)).closable(),
+            )
+        })
     }
 
     /// Does what `outcome` on the bar [`Viewer::bar`] shows asks, and closes that bar: the
@@ -151,6 +192,10 @@ impl Viewer {
             }
             #[cfg(not(target_arch = "wasm32"))]
             (Source::Export, BarOutcome::Closed) => self.close_export_bar(),
+            #[cfg(not(target_arch = "wasm32"))]
+            (Source::Refresh, BarOutcome::Action(BarCommand::Refresh)) => self.apply_refresh(),
+            #[cfg(not(target_arch = "wasm32"))]
+            (Source::Updated, BarOutcome::Closed) => self.close_refresh_updated(),
             (Source::Unsaved, BarOutcome::Closed) => self.data_notices.close_unsaved(),
             (Source::Fallen, BarOutcome::Closed) => self.data_notices.close_fallen(),
             _ => {}
