@@ -5,6 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { seedMockupRecents } from "./opening.mjs";
 import { DECK_NAME, SIDE_MENU, check, label, menu, settle, start, using, waitData, waitPosition } from "./helpers.mjs";
 
 const TEXT_REASON =
@@ -47,9 +48,14 @@ function pixel(shot, x, y) {
   return "#" + [0, 1, 2].map((i) => image.data[at + i].toString(16).padStart(2, "0")).join("");
 }
 
-// The chrome colour of each theme (viewer.md 「색」 크롬), read in the toolbar's empty middle.
-const CHROME = { light: "#e5e5e5", dark: "#212121" };
+// Which theme a toolbar pixel reads as: the chrome of each theme (viewer.md 「색」 크롬, light
+// `#E5E5E5`, dark `#212121`) as the capture holds it after the display's colour management, which
+// moves each channel by a few steps; read in the toolbar's empty middle.
 const TOOLBAR_GAP = [1100, 52];
+function themeOf(hex) {
+  const grey = parseInt(hex.slice(1, 3), 16);
+  return grey >= 0xc8 ? "light" : grey <= 0x40 ? "dark" : "neither";
+}
 
 /// Waits until the window's toolbar is drawn in `theme`'s chrome, capturing it each time.
 async function waitTheme(app, file, theme, what) {
@@ -58,10 +64,10 @@ async function waitTheme(app, file, theme, what) {
   while (Date.now() < end) {
     const shot = await app.capture(file);
     seen = pixel(shot, ...TOOLBAR_GAP);
-    if (seen === CHROME[theme]) return shot;
+    if (themeOf(seen) === theme) return shot;
     await settle(200);
   }
-  throw new Error(`${what}: the toolbar stays ${seen}, not the ${theme} chrome ${CHROME[theme]}`);
+  throw new Error(`${what}: the toolbar stays ${seen}, not the ${theme} chrome`);
 }
 
 export const settingsScenarios = [
@@ -161,15 +167,32 @@ export const settingsScenarios = [
       const shot = (name) => join(ctx.evidence, `desktop-theme-${name}.png`);
       try {
         setSystemDark(true);
+        const { names } = seedMockupRecents(ctx, home);
         await using(await start(ctx, { home }), async (app) => {
-          await app.waitFor({ role: "AXStaticText", value: ctx.t("look-recent-none") }, "the start page");
+          for (const n of names) await app.waitFor({ role: "AXButton", name: n }, `the recent row 「${n}」`);
+          await settle();
           const s = await waitTheme(app, shot("start-dark"), "dark", "the start page with the system dark");
-          await ctx.compare(ctx.rec, s, "뷰어 · 어둡게 · 프레젠테이션 없음", { reason: TEXT_REASON, ignore: ["최근 프레젠테이션 없음", "분기 보고", "제품 소개", "팀 회의"] });
+          // As 「뷰어 · 프레젠테이션 없음」 is held (desktop/recent-list).
+          await ctx.compare(ctx.rec, s, "뷰어 · 어둡게 · 프레젠테이션 없음", {
+            mask: [[880, 360, 480, 140]],
+            reason: `${TEXT_REASON}; the location column is left out, its folders being this lane's scratch`,
+          });
         });
         await using(await start(ctx, { home, args: [deck] }), async (app) => {
           await waitPosition(ctx, app, 1);
           let s = await waitTheme(app, shot("normal-dark"), "dark", "the normal view with the system dark");
-          await ctx.compare(ctx.rec, s, "뷰어 · 어둡게 · 기본", { reason: `${TEXT_REASON}; the frame's deck is the mockup's own five slides`, tolerance: 0.3 });
+          // As 「뷰어 · 기본」 is held (desktop/open-folder): the title bar, the toolbar and the
+          // status bar, the body being V10's.
+          await ctx.compare(ctx.rec, s, "뷰어 · 어둡게 · 기본", {
+            regions: [
+              [0, 0, 1600, 73],
+              [0, 973, 1600, 27],
+            ],
+            // Light glyphs on the dark chrome leave more anti-aliased blocks than dark ones on
+            // the light chrome: 9.1% measured, the bars' colours equal.
+            tolerance: 0.1,
+            reason: `${TEXT_REASON}; only the title bar, the toolbar and the status bar are compared, the slide list, the slide area and the notes pane being V10's`,
+          });
           // The system turns light while the window runs: the next frames are light.
           setSystemDark(false);
           await waitTheme(app, shot("normal-light"), "light", "the normal view after the system turned light");
