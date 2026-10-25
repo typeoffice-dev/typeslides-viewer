@@ -104,6 +104,9 @@
     "desktop/show-playback": {
       "covers": []
     },
+    "desktop/show-tools": {
+      "covers": []
+    },
     "desktop/show-trigger": {
       "covers": [
         "command:play-trigger@desktop"
