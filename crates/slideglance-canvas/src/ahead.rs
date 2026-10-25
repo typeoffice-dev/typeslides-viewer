@@ -24,8 +24,10 @@ use crate::drawn::{CanvasError, DrawnSlide, draw_slide};
 use crate::fonts::DeckFonts;
 
 /// How many threads draw ahead, and so how many pictures are in flight at most: one for a
-/// large slide that takes long and one for the list's small ones beside it.
-pub const DRAWERS: usize = 2;
+/// large slide that takes long and three for the list's small ones beside it. The raster
+/// backend draws a large slide and its filters on threads of its own, so the large one does
+/// not hold the list back.
+pub const DRAWERS: usize = 4;
 
 /// What the drawing threads draw from: one build's deck and the faces its words are drawn
 /// in, both shared with the screen that shows the build, so making one copies nothing.
