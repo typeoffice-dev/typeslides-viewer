@@ -5,6 +5,7 @@
 //! | Frame | Snapshot |
 //! | --- | --- |
 //! | 「뷰어 · 프레젠테이션 없음」 | `opening_no_presentation` |
+//! | 「뷰어 · 어둡게 · 프레젠테이션 없음」 | `opening_no_presentation_dark` |
 //! | 「뷰어 · 최근 목록 없음」 | `opening_no_recent` |
 //! | 「뷰어 · 최근 목록을 읽을 수 없음」 | `opening_recent_unread` |
 //! | 「뷰어 · 새 버전의 최근 목록」 | `opening_recent_newer` |
@@ -32,6 +33,7 @@ use egui_kittest::kittest::Queryable;
 use slideglance_l10n::Language;
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use slideglance_look::widgets::{MessageKind, ToolbarButton};
+use slideglance_viewer::settings::Appearance;
 use slideglance_viewer::{OpenRefusal, Viewer};
 use support::{KITTEST_MARGIN, common, deck_in, pptx_in, scratch, viewer_in};
 
@@ -227,6 +229,17 @@ fn no_presentation() {
     assert_eq!(h.state_mut().viewer.recent_rows().len(), 3);
     support::settle(&mut h, |s| &s.viewer);
     h.snapshot("opening_no_presentation");
+}
+
+/// The start page in the dark theme.
+#[test]
+fn no_presentation_dark() {
+    let mut v = no_presentation_state(&scratch("frame-no-presentation-dark"));
+    v.change_settings(|s| s.appearance = Appearance::Dark);
+    let mut h = harness(v);
+    support::settle(&mut h, |s| &s.viewer);
+    assert_eq!(h.ctx.theme(), Theme::Dark);
+    h.snapshot("opening_no_presentation_dark");
 }
 
 #[test]

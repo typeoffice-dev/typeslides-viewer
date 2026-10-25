@@ -817,12 +817,19 @@ impl Viewer {
     }
 
     /// Draws the viewer in `ui`, in its view or the page open over it and in its look, which
-    /// the first frame applies to the context unless the app did ([`Look::apply_once`]), after
+    /// the first frame applies to the context unless the app did ([`Look::apply_once`]) and in the
+    /// theme the settings choose, after
     /// running the commands this frame's keys give. The window takes the whole screen while a
     /// slide show runs and gives it back when the show ends, however it ended. The window's
     /// keys are the command table's alone: egui's own zoom keys are turned off.
     pub fn show(&mut self, ui: &mut Ui) {
         self.look.apply_once(ui.ctx());
+        // The theme the settings choose; the system's is followed by egui frame by frame. A
+        // switch repaints the chrome in the other palette and rebuilds nothing.
+        let theme = self.settings.appearance.preference();
+        if ui.ctx().options(|o| o.theme_preference) != theme {
+            ui.ctx().set_theme(theme);
+        }
         self.text_field = None;
         if ui.ctx().options(|o| o.zoom_with_keyboard) {
             ui.ctx().options_mut(|o| o.zoom_with_keyboard = false);

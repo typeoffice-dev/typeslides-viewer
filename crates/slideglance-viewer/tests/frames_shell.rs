@@ -5,6 +5,7 @@
 //! | Frame | Snapshot |
 //! | --- | --- |
 //! | 「뷰어 · 기본」 | `shell_normal` |
+//! | 「뷰어 · 어둡게 · 기본」 | `shell_normal_dark` |
 //! | 「뷰어 · 좁은 창 · 찾기 칸 줄임」 | `shell_find_narrow` |
 //! | 「뷰어 · 좁은 창 · 찾기 단추」 | `shell_find_button` |
 //! | 「뷰어 · 좁은 창 · 더 보기」 | `shell_more` |
@@ -35,6 +36,7 @@ use slideglance_viewer::keys::{
     VIEWER_COMMAND_FIND, VIEWER_COMMAND_OPEN, VIEWER_FIND_NONE, VIEWER_READING_TITLE,
     VIEWER_STATUS_LANGUAGE, VIEWER_TITLE_READ_ONLY, VIEWER_WINDOW_TITLE,
 };
+use slideglance_viewer::settings::Appearance;
 use slideglance_viewer::{View, Viewer, resources};
 use support::{KITTEST_MARGIN, common, deck_in, scratch, status_bar, status_right, viewer_in};
 
@@ -250,6 +252,18 @@ fn normal_snapshot() {
     let mut h = harness_in(deck_viewer(&dir), Language::Korean, WINDOW);
     support::settle(&mut h, |s| &s.viewer);
     h.snapshot("shell_normal");
+}
+
+/// The normal view in the dark theme: the chrome in the dark palette, the slide as authored.
+#[test]
+fn normal_dark_snapshot() {
+    let dir = scratch("shell-normal-dark");
+    let mut v = deck_viewer(&dir);
+    v.change_settings(|s| s.appearance = Appearance::Dark);
+    let mut h = harness_in(v, Language::Korean, WINDOW);
+    support::settle(&mut h, |s| &s.viewer);
+    assert_eq!(h.ctx.theme(), Theme::Dark);
+    h.snapshot("shell_normal_dark");
 }
 
 #[test]

@@ -186,6 +186,13 @@
     "desktop/settings-general": {
       "covers": []
     },
+    "desktop/settings-theme": {
+      "covers": [
+        "frame:뷰어 · 어둡게 · 기본",
+        "frame:뷰어 · 어둡게 · 프레젠테이션 없음",
+        "frame:뷰어 · 어둡게 · 설정 · 일반"
+      ]
+    },
     "desktop/settings-pdf": {
       "covers": [
         "frame:뷰어 · 설정 · PDF 내보내기"

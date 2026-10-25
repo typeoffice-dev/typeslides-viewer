@@ -8,6 +8,8 @@
 //! `docs/design/mockup`), which viewer.md names as the source of a value it calls 「목업」.
 //! Each constant says which.
 
+use egui::Color32;
+
 /// What the dark menu of the presenter view and the show controls is drawn in (viewer.md
 /// 「치수」 발표자 보기 · 메뉴, and the row under the pointer from the mockup `.vw-menu div.hov`).
 pub mod dark_menu {
@@ -73,6 +75,10 @@ pub mod text {
     /// A light menu row's shortcut (mockup `.popmenu small`).
     pub const MENU_SHORTCUT: f32 = 10.5;
 }
+
+/// The tint an image is drawn with to show its own pixels: a slide's picture, the logo. It is
+/// the same in both themes, since a slide is drawn as authored.
+pub const AS_DRAWN: Color32 = Color32::WHITE;
 
 /// The width of every line and border the widgets draw.
 pub const LINE_WIDTH: f32 = 1.0;

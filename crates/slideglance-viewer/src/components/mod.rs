@@ -42,13 +42,13 @@ mod gallery;
 use std::f32::consts::SQRT_2;
 
 use egui::{
-    Align2, Area, Color32, Context, CornerRadius, CursorIcon, FontFamily, FontId, Frame, Id,
+    Align2, Area, Context, CornerRadius, CursorIcon, FontFamily, FontId, Frame, Id,
     Label as EguiLabel, Order, Pos2, Rect, Response, RichText, Role, Sense, Stroke, StrokeKind,
     TextureId, Ui, Vec2, Widget, WidgetInfo, pos2, vec2,
 };
 use slideglance_l10n::ScreenText;
 use slideglance_look::palette::{colors, colors_of};
-use slideglance_look::tokens::{DISABLED_OPACITY, LINE_WIDTH, show, slides, touch};
+use slideglance_look::tokens::{AS_DRAWN, DISABLED_OPACITY, LINE_WIDTH, show, slides, touch};
 use slideglance_look::{Icon, IconSize, Look};
 
 /// One widget of this module, as the look's catalogue lists its own: the widget, the values that
@@ -233,9 +233,9 @@ impl Widget for SlideTile {
             }
             if let Some(texture) = self.picture {
                 let tint = if self.hidden {
-                    Color32::WHITE.gamma_multiply(slides::HIDDEN_OPACITY)
+                    AS_DRAWN.gamma_multiply(slides::HIDDEN_OPACITY)
                 } else {
-                    Color32::WHITE
+                    AS_DRAWN
                 };
                 let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
                 painter.image(texture, picture, uv, tint);

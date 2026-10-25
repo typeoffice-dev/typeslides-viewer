@@ -103,6 +103,7 @@ impl Widget for StatusSegment<'_> {
         let color = match (self.enabled, self.state) {
             (false, _) => colors(ui).ink_3,
             (true, StatusState::Accent) => colors(ui).accent,
+            (true, StatusState::On) => colors(ui).on_ink,
             (true, _) => colors(ui).ink_2,
         };
         let icon_side = self.icon.map_or(0.0, |_| f32::from(IconSize::S15.points()));

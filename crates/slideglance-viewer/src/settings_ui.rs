@@ -30,14 +30,16 @@ use crate::keys::{
     VIEWER_LICENSES_HEADING, VIEWER_LICENSES_NO_TEXT, VIEWER_LICENSES_OTHERS, VIEWER_LICENSES_USES,
     VIEWER_SETTINGS_A11Y_MOTION, VIEWER_SETTINGS_A11Y_MOTION__DESCRIPTION,
     VIEWER_SETTINGS_A11Y_MOTION_PLAY, VIEWER_SETTINGS_A11Y_MOTION_REDUCE,
-    VIEWER_SETTINGS_A11Y_MOTION_SYSTEM, VIEWER_SETTINGS_BACK, VIEWER_SETTINGS_GROUP_LANGUAGE,
-    VIEWER_SETTINGS_LANGUAGE, VIEWER_SETTINGS_LANGUAGE__DESCRIPTION,
-    VIEWER_SETTINGS_LANGUAGE_SYSTEM, VIEWER_SETTINGS_PDF_HIDDEN,
-    VIEWER_SETTINGS_PDF_HIDDEN__DESCRIPTION, VIEWER_SETTINGS_SECTION_ABOUT,
-    VIEWER_SETTINGS_SECTION_ACCESSIBILITY, VIEWER_SETTINGS_SECTION_GENERAL,
-    VIEWER_SETTINGS_SECTION_PDF,
+    VIEWER_SETTINGS_A11Y_MOTION_SYSTEM, VIEWER_SETTINGS_APPEARANCE,
+    VIEWER_SETTINGS_APPEARANCE__DESCRIPTION, VIEWER_SETTINGS_APPEARANCE_DARK,
+    VIEWER_SETTINGS_APPEARANCE_LIGHT, VIEWER_SETTINGS_APPEARANCE_SYSTEM, VIEWER_SETTINGS_BACK,
+    VIEWER_SETTINGS_GROUP_APPEARANCE, VIEWER_SETTINGS_GROUP_LANGUAGE, VIEWER_SETTINGS_LANGUAGE,
+    VIEWER_SETTINGS_LANGUAGE__DESCRIPTION, VIEWER_SETTINGS_LANGUAGE_SYSTEM,
+    VIEWER_SETTINGS_PDF_HIDDEN, VIEWER_SETTINGS_PDF_HIDDEN__DESCRIPTION,
+    VIEWER_SETTINGS_SECTION_ABOUT, VIEWER_SETTINGS_SECTION_ACCESSIBILITY,
+    VIEWER_SETTINGS_SECTION_GENERAL, VIEWER_SETTINGS_SECTION_PDF,
 };
-use crate::settings::{Motion, Section};
+use crate::settings::{Appearance, Motion, Section};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::settings::{PdfFolder, Startup};
 use crate::{BarCommand, Page, Viewer};
@@ -47,6 +49,8 @@ use crate::{BarCommand, Page, Viewer};
 enum Intent {
     /// Chose the display language, `None` for the system language.
     Language(Option<Language>),
+    /// Chose the theme of the screens.
+    Appearance(Appearance),
     #[cfg(not(target_arch = "wasm32"))]
     Startup(Startup),
     #[cfg(not(target_arch = "wasm32"))]
@@ -190,8 +194,40 @@ impl Viewer {
                 intents.push(Intent::Language(language));
             }
         });
+        self.appearance_rows(ui, intents);
         #[cfg(not(target_arch = "wasm32"))]
         self.start_rows(ui, intents);
+    }
+
+    /// 「일반 › 모양」: the theme the screens are drawn in.
+    fn appearance_rows(&self, ui: &mut Ui, intents: &mut Vec<Intent>) {
+        let (look, l10n) = (&self.look, &self.l10n);
+        SettingGroup::titled(l10n.text(VIEWER_SETTINGS_GROUP_APPEARANCE)).show(ui, |ui| {
+            let name = l10n.text(VIEWER_SETTINGS_APPEARANCE);
+            let options = vec![
+                (
+                    Appearance::System,
+                    l10n.text(VIEWER_SETTINGS_APPEARANCE_SYSTEM),
+                ),
+                (
+                    Appearance::Light,
+                    l10n.text(VIEWER_SETTINGS_APPEARANCE_LIGHT),
+                ),
+                (Appearance::Dark, l10n.text(VIEWER_SETTINGS_APPEARANCE_DARK)),
+            ];
+            let chosen = options
+                .iter()
+                .position(|(appearance, _)| *appearance == self.settings.appearance)
+                .unwrap_or(0);
+            let (_, picked) = SettingRow::new(name.clone())
+                .description(l10n.text(VIEWER_SETTINGS_APPEARANCE__DESCRIPTION))
+                .show(ui, |ui| {
+                    Dropdown::new(look, name, options, chosen, SETTING_VALUE_WIDTH).show(ui)
+                });
+            if let Some(appearance) = picked {
+                intents.push(Intent::Appearance(appearance));
+            }
+        });
     }
 
     /// 「PDF 내보내기」: where the export dialog starts and what it starts with.
@@ -448,6 +484,9 @@ impl Viewer {
                 Intent::PdfOpen(open) => self.change_settings(|s| s.pdf_open = open),
                 #[cfg(not(target_arch = "wasm32"))]
                 Intent::AutoApply(on) => self.change_settings(|s| s.auto_apply = on),
+                Intent::Appearance(appearance) => {
+                    self.change_settings(|s| s.appearance = appearance);
+                }
                 Intent::Motion(motion) => self.change_settings(|s| s.motion = motion),
                 Intent::Section(section) => self.open_page(Page::Settings(section)),
                 Intent::Back => self.close_page(),
