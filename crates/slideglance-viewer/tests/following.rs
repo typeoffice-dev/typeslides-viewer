@@ -200,7 +200,7 @@ fn a_change_that_does_not_build_keeps_the_last_build_and_says_why() {
         let mut out = ctx.run_ui(input, |ui| v.show(ui));
         out.textures_delta.clear();
         let said = [
-            "수정된 파일을 열 수 없어 이전 내용을 표시합니다",
+            "수정된 파일을 열 수 없어 이전 내용을 표시합니다.",
             "Couldn't open the changed file. Showing the previous version.",
         ];
         texts(&out)
