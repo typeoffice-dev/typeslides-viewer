@@ -21,6 +21,7 @@ viewer-settings-appearance-dark = 어둡게
 viewer-settings-group-start = 시작
 viewer-settings-language = 표시 언어
     .description = 메뉴, 단추, 메시지에 쓰는 언어입니다. 슬라이드 내용과 내보낸 PDF는 바뀌지 않습니다.
+viewer-settings-language-macos = 메뉴, 단추, 메시지에 쓰는 언어입니다. 슬라이드 내용과 내보낸 PDF는 바뀌지 않습니다. 열기·저장 대화 상자는 앱을 다시 시작하면 이 언어로 표시합니다.
 viewer-settings-language-system = 시스템 언어 사용({ $name })
 viewer-settings-startup = 시작할 때
 viewer-settings-startup-start-page = 시작 쪽 표시
@@ -28,8 +29,8 @@ viewer-settings-startup-last = 마지막으로 연 프레젠테이션 열기
 viewer-settings-recent-count = 최근 프레젠테이션 수
     .description = 시작 쪽에 보이는 최근 프레젠테이션의 개수입니다.
 viewer-settings-recent-clear = 목록 지우기
-viewer-settings-auto-apply = 변경 내용 자동 반영
-    .description = 파일이 바뀌면 바로 다시 그립니다. 끄면 「반영」을 눌러 반영합니다.
+viewer-settings-auto-apply = 파일이 수정되면 자동으로 새로 고침
+    .description = 파일이 수정되면 바로 다시 표시합니다. 끄면 「새로 고침」을 눌러야 다시 표시합니다.
 
 ## View
 viewer-settings-on-open = 프레젠테이션을 열 때

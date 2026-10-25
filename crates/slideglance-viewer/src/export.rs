@@ -487,7 +487,7 @@ impl Viewer {
             Some(ViewerDialog::Export(ExportDialog::Overwrite(_))) => {
                 return ExportStage::Overwrite;
             }
-            Some(ViewerDialog::Link(_)) | None => {}
+            Some(ViewerDialog::Link(_) | ViewerDialog::Failure(_)) | None => {}
         }
         match &self.export.stage {
             Stage::Idle => ExportStage::Idle,

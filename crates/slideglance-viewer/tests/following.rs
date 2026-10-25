@@ -1,18 +1,21 @@
 //! A presentation opened from a path is followed on a thread of its own: its frames keep running
 //! while it builds, a change made from outside replaces what is shown once it is built and the
-//! header says so, and during a slide show or with 「변경 내용 자동 반영」 off the change waits
-//! for 「반영」 (or the show's end).
+//! header says so, and during a slide show or with 「파일이 수정되면 자동으로 새로 고침」 off the
+//! change waits for 「새로 고침」 (or the show's end).
 
 #![cfg(not(target_arch = "wasm32"))]
 
+mod drawn;
 mod support;
 
 use std::path::{Path, PathBuf};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
+use drawn::texts;
 use egui::{Context, RawInput, Rect, pos2, vec2};
-use slideglance_viewer::{View, Viewer};
+use slideglance_look::widgets::BarOutcome;
+use slideglance_viewer::{View, Viewer, keys};
 use support::{deck_in, scratch, viewer_in};
 
 /// How long a test waits for the thread before it calls the change lost.
@@ -119,7 +122,11 @@ fn with_the_setting_off_a_change_waits_for_apply() {
         frame(&ctx, &mut v);
         sleep(Duration::from_millis(25));
     }
-    assert_eq!(first_words(&v), before, "nothing is taken before 「반영」");
+    assert_eq!(
+        first_words(&v),
+        before,
+        "nothing is taken before 「새로 고침」"
+    );
     v.apply_refresh();
     frames_until(&ctx, &mut v, |v| first_words(v) != before);
     assert!(!v.refresh_waiting());
@@ -161,4 +168,48 @@ fn a_pptx_file_that_changed_is_imported_again_when_asked() {
         !v.refresh_waiting() && v.refresh_updated()
     });
     assert_eq!(v.presentation().map(|d| d.slides.len()), slides);
+}
+
+/// Files changed so that they no longer build keep the last build shown, and the header says
+/// so with 「자세히」, which tells why.
+#[test]
+fn a_change_that_does_not_build_keeps_the_last_build_and_says_why() {
+    let dir = scratch("following-broken");
+    let deck = deck_in(&dir, "quarterly");
+    let ctx = Context::default();
+    let mut v = viewer_in(&dir);
+    v.open_path(&deck);
+    frames_until(&ctx, &mut v, |v| !v.opening_pending());
+    let before = first_words(&v);
+    let file = deck.join("slides/words.tsx");
+    let text = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, text.replace("</Title>", "")).unwrap();
+    let failed = |v: &Viewer| {
+        v.bar()
+            .is_some_and(|bar| bar.message.key == keys::VIEWER_REFRESH_FAILED)
+    };
+    frames_until(&ctx, &mut v, failed);
+    assert_eq!(first_words(&v), before, "the last build stays shown");
+    let bar = v.bar().unwrap();
+    assert_eq!(bar.actions[0].text, keys::VIEWER_REFRESH_DETAILS);
+    let shown = |v: &mut Viewer| {
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 800.0))),
+            ..RawInput::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| v.show(ui));
+        out.textures_delta.clear();
+        let said = [
+            "수정된 파일을 열 수 없어 이전 내용을 표시합니다",
+            "Couldn't open the changed file. Showing the previous version.",
+        ];
+        texts(&out)
+            .iter()
+            .filter(|t| said.contains(&t.as_str()))
+            .count()
+    };
+    assert_eq!(shown(&mut v), 1, "the bar says it");
+    v.bar_pressed(&ctx, BarOutcome::Action(bar.actions[0].action));
+    shown(&mut v);
+    assert_eq!(shown(&mut v), 2, "「자세히」 opens a dialog titled with it");
 }

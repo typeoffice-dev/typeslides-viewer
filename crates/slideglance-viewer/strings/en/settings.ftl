@@ -21,6 +21,7 @@ viewer-settings-appearance-dark = Dark
 viewer-settings-group-start = Start
 viewer-settings-language = Display language
     .description = The language of menus, buttons and messages. Slide content and exported PDFs do not change.
+viewer-settings-language-macos = The language of menus, buttons and messages. Slide content and exported PDFs do not change. The open and save dialogs use it after the app restarts.
 viewer-settings-language-system = Use system language ({ $name })
 viewer-settings-startup = On startup
 viewer-settings-startup-start-page = Show the start page
@@ -28,8 +29,8 @@ viewer-settings-startup-last = Open the last presentation
 viewer-settings-recent-count = Recent presentations
     .description = The number of recent presentations the start page shows.
 viewer-settings-recent-clear = Clear List
-viewer-settings-auto-apply = Apply changes automatically
-    .description = Draws the slides again as soon as the files change. When off, click Apply.
+viewer-settings-auto-apply = Reload automatically when the file changes
+    .description = Shows the file again as soon as it changes. When off, click Reload.
 
 ## View
 viewer-settings-on-open = When opening a presentation
