@@ -31,6 +31,7 @@ pub mod gesture;
 pub mod icons;
 pub mod style;
 pub mod tokens;
+pub mod wheel;
 pub mod widgets;
 
 mod l10n {

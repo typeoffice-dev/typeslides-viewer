@@ -11,6 +11,7 @@ use slideglance_look::Icon;
 use slideglance_look::gesture::Swipe;
 use slideglance_look::tokens::slides::FIT_MARGIN;
 use slideglance_look::tokens::window::SLIDE_LIST_WIDTH;
+use slideglance_look::wheel::{Pages, Turn};
 use slideglance_look::widgets::{
     Edge, FindField, Label, Notice, SectionedList, StatusSegment, Surface, Tone, Toolbar,
     ToolbarCommand, ToolbarItem, WindowLayout, ZoomAnswer, ZoomNames, ZoomSlider,
@@ -553,6 +554,24 @@ impl Viewer {
             None => None,
         };
         if let Some(command) = paged {
+            self.run(ui.ctx(), command);
+        }
+        // Scrolling over a slide that fits its space turns it, as PowerPoint's normal view
+        // does (viewer.md 「스크롤로 슬라이드 넘기기」); over a zoomed slide larger than its
+        // space the canvas scrolls the slide and never turns it.
+        let over = out.response.contains_pointer();
+        let turns = ui.input(|i| {
+            if over && out.fits {
+                self.slide_wheel.read(&i.events, i.time, Pages::Normal)
+            } else {
+                Vec::new()
+            }
+        });
+        for turn in turns {
+            let command = match turn {
+                Turn::Next => Command::NextSlide,
+                Turn::Previous => Command::PreviousSlide,
+            };
             self.run(ui.ctx(), command);
         }
     }

@@ -23,6 +23,7 @@ use slideglance_l10n::{Args, Message};
 use slideglance_look::gesture::{Swipe, SwipeReader};
 use slideglance_look::tokens::show as show_tokens;
 use slideglance_look::tokens::show::READING_BAR_HEIGHT;
+use slideglance_look::wheel::{Pages, Turn, WheelPager};
 use slideglance_look::widgets::{
     Edge, Label, Surface, Tone, WindowLayout, rule, scrolled, toolbar_separator,
 };
@@ -58,6 +59,8 @@ pub(crate) struct Show {
     tools_until: Option<f64>,
     /// The finger a swipe is read from.
     swipes: SwipeReader,
+    /// The wheel notches that turn the show.
+    wheel: WheelPager,
     /// egui's input time since which nothing has moved or been due, in seconds, and the slide
     /// and step the show stood at then; `None` while something moves or is due.
     still_since: Option<(f64, (usize, usize))>,
@@ -137,6 +140,7 @@ impl Viewer {
                     elapsed: 0.0,
                     tools_until: None,
                     swipes: SwipeReader::default(),
+                    wheel: WheelPager::default(),
                     still_since: None,
                 });
             }
@@ -323,6 +327,21 @@ impl Viewer {
                 self.run(ui.ctx(), Command::Previous);
             }
             Some(Swipe::Up | Swipe::Down) | None => {}
+        }
+        // A wheel notch either way turns the show as PowerPoint's does: down or right is
+        // 「다음」, up or left 「이전」 (viewer.md 「스크롤로 슬라이드 넘기기」).
+        let turns = match (&mut self.show, self.view) {
+            (Some(show), View::Show | View::Reading) => {
+                ui.input(|i| show.wheel.read(&i.events, i.time, Pages::Show))
+            }
+            _ => Vec::new(),
+        };
+        for turn in turns {
+            let command = match turn {
+                Turn::Next => Command::Next,
+                Turn::Previous => Command::Previous,
+            };
+            self.run(ui.ctx(), command);
         }
         let (now, stirred) = ui.input(|i| {
             let moved = i.events.iter().any(|e| {

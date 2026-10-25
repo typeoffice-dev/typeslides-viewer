@@ -80,6 +80,9 @@
         "command:last-slide@desktop"
       ]
     },
+    "desktop/slide-scroll": {
+      "covers": []
+    },
     "desktop/zoom": {
       "covers": [
         "command:zoom-in@desktop",
