@@ -1308,7 +1308,7 @@ checksum = "9eb1aa714776b75c7e67e1da744b81a129b3ff919c8712b5e1b32252c1f07cc7"
 [[package]]
 name = "emf-core"
 version = "0.1.1"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0ad6a5d3ddfd5dc350e503ef6812884175019cfb#0ad6a5d3ddfd5dc350e503ef6812884175019cfb"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=6704f355614d96e024c514be915b8819f2a9afc5#6704f355614d96e024c514be915b8819f2a9afc5"
 dependencies = [
  "embedded-io 0.7.1",
  "snafu",
@@ -2646,7 +2646,7 @@ dependencies = [
 [[package]]
 name = "kurbo"
 version = "0.13.1"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0ad6a5d3ddfd5dc350e503ef6812884175019cfb#0ad6a5d3ddfd5dc350e503ef6812884175019cfb"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=6704f355614d96e024c514be915b8819f2a9afc5#6704f355614d96e024c514be915b8819f2a9afc5"
 dependencies = [
  "arrayvec",
  "euclid",
@@ -3402,6 +3402,15 @@ checksum = "5df339f526ea9a60e371768d50efc2f2508c7203290731565d1f7a6f71d21747"
 dependencies = [
  "libc",
  "libredox",
+]
+
+[[package]]
+name = "ordered-channel"
+version = "1.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "95be4d57809897b5a7539fc15a7dfe0e84141bc3dfaa2e9b1b27caa90acf61ab"
+dependencies = [
+ "crossbeam-channel",
 ]
 
 [[package]]
@@ -4766,7 +4775,7 @@ dependencies = [
 [[package]]
 name = "slideglance-author"
 version = "1.0.0-alpha.0"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0ad6a5d3ddfd5dc350e503ef6812884175019cfb#0ad6a5d3ddfd5dc350e503ef6812884175019cfb"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=6704f355614d96e024c514be915b8819f2a9afc5#6704f355614d96e024c514be915b8819f2a9afc5"
 dependencies = [
  "oxc",
  "schemars",
@@ -4800,7 +4809,7 @@ dependencies = [
 [[package]]
 name = "slideglance-color"
 version = "1.0.0-alpha.0"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0ad6a5d3ddfd5dc350e503ef6812884175019cfb#0ad6a5d3ddfd5dc350e503ef6812884175019cfb"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=6704f355614d96e024c514be915b8819f2a9afc5#6704f355614d96e024c514be915b8819f2a9afc5"
 dependencies = [
  "libm",
 ]
@@ -4808,7 +4817,7 @@ dependencies = [
 [[package]]
 name = "slideglance-data"
 version = "1.0.0-alpha.0"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0ad6a5d3ddfd5dc350e503ef6812884175019cfb#0ad6a5d3ddfd5dc350e503ef6812884175019cfb"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=6704f355614d96e024c514be915b8819f2a9afc5#6704f355614d96e024c514be915b8819f2a9afc5"
 dependencies = [
  "csv",
  "encoding_rs",
@@ -4822,7 +4831,7 @@ dependencies = [
 [[package]]
 name = "slideglance-doc"
 version = "1.0.0-alpha.0"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0ad6a5d3ddfd5dc350e503ef6812884175019cfb#0ad6a5d3ddfd5dc350e503ef6812884175019cfb"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=6704f355614d96e024c514be915b8819f2a9afc5#6704f355614d96e024c514be915b8819f2a9afc5"
 dependencies = [
  "base64",
  "libm",
@@ -4849,7 +4858,7 @@ dependencies = [
 [[package]]
 name = "slideglance-draw"
 version = "1.0.0-alpha.0"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0ad6a5d3ddfd5dc350e503ef6812884175019cfb#0ad6a5d3ddfd5dc350e503ef6812884175019cfb"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=6704f355614d96e024c514be915b8819f2a9afc5#6704f355614d96e024c514be915b8819f2a9afc5"
 dependencies = [
  "kurbo",
  "libm",
@@ -4860,7 +4869,7 @@ dependencies = [
 [[package]]
 name = "slideglance-emf"
 version = "1.0.0-alpha.0"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0ad6a5d3ddfd5dc350e503ef6812884175019cfb#0ad6a5d3ddfd5dc350e503ef6812884175019cfb"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=6704f355614d96e024c514be915b8819f2a9afc5#6704f355614d96e024c514be915b8819f2a9afc5"
 dependencies = [
  "emf-core",
 ]
@@ -4868,7 +4877,7 @@ dependencies = [
 [[package]]
 name = "slideglance-font"
 version = "1.0.0-alpha.0"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0ad6a5d3ddfd5dc350e503ef6812884175019cfb#0ad6a5d3ddfd5dc350e503ef6812884175019cfb"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=6704f355614d96e024c514be915b8819f2a9afc5#6704f355614d96e024c514be915b8819f2a9afc5"
 dependencies = [
  "rustybuzz",
  "self_cell",
@@ -4884,7 +4893,7 @@ dependencies = [
 [[package]]
 name = "slideglance-formulary"
 version = "0.3.0"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0ad6a5d3ddfd5dc350e503ef6812884175019cfb#0ad6a5d3ddfd5dc350e503ef6812884175019cfb"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=6704f355614d96e024c514be915b8819f2a9afc5#6704f355614d96e024c514be915b8819f2a9afc5"
 dependencies = [
  "harfrust 0.14.0",
  "read-fonts 0.45.1",
@@ -4895,7 +4904,7 @@ dependencies = [
 [[package]]
 name = "slideglance-image"
 version = "1.0.0-alpha.0"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0ad6a5d3ddfd5dc350e503ef6812884175019cfb#0ad6a5d3ddfd5dc350e503ef6812884175019cfb"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=6704f355614d96e024c514be915b8819f2a9afc5#6704f355614d96e024c514be915b8819f2a9afc5"
 dependencies = [
  "gif",
  "image",
@@ -4935,7 +4944,7 @@ dependencies = [
 [[package]]
 name = "slideglance-layout"
 version = "1.0.0-alpha.0"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0ad6a5d3ddfd5dc350e503ef6812884175019cfb#0ad6a5d3ddfd5dc350e503ef6812884175019cfb"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=6704f355614d96e024c514be915b8819f2a9afc5#6704f355614d96e024c514be915b8819f2a9afc5"
 dependencies = [
  "libm",
  "slideglance-model",
@@ -4963,7 +4972,7 @@ dependencies = [
 [[package]]
 name = "slideglance-math"
 version = "1.0.0-alpha.0"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0ad6a5d3ddfd5dc350e503ef6812884175019cfb#0ad6a5d3ddfd5dc350e503ef6812884175019cfb"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=6704f355614d96e024c514be915b8819f2a9afc5#6704f355614d96e024c514be915b8819f2a9afc5"
 dependencies = [
  "pulldown-latex",
  "quick-xml 0.42.0",
@@ -4979,7 +4988,7 @@ dependencies = [
 [[package]]
 name = "slideglance-model"
 version = "1.0.0-alpha.0"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0ad6a5d3ddfd5dc350e503ef6812884175019cfb#0ad6a5d3ddfd5dc350e503ef6812884175019cfb"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=6704f355614d96e024c514be915b8819f2a9afc5#6704f355614d96e024c514be915b8819f2a9afc5"
 dependencies = [
  "kurbo",
  "libm",
@@ -4996,7 +5005,7 @@ dependencies = [
 [[package]]
 name = "slideglance-ooxml"
 version = "1.0.0-alpha.0"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0ad6a5d3ddfd5dc350e503ef6812884175019cfb#0ad6a5d3ddfd5dc350e503ef6812884175019cfb"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=6704f355614d96e024c514be915b8819f2a9afc5#6704f355614d96e024c514be915b8819f2a9afc5"
 dependencies = [
  "quick-xml 0.42.0",
 ]
@@ -5004,7 +5013,7 @@ dependencies = [
 [[package]]
 name = "slideglance-ooxml-derive"
 version = "1.0.0-alpha.0"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0ad6a5d3ddfd5dc350e503ef6812884175019cfb#0ad6a5d3ddfd5dc350e503ef6812884175019cfb"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=6704f355614d96e024c514be915b8819f2a9afc5#6704f355614d96e024c514be915b8819f2a9afc5"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -5014,7 +5023,7 @@ dependencies = [
 [[package]]
 name = "slideglance-pdf"
 version = "1.0.0-alpha.0"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0ad6a5d3ddfd5dc350e503ef6812884175019cfb#0ad6a5d3ddfd5dc350e503ef6812884175019cfb"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=6704f355614d96e024c514be915b8819f2a9afc5#6704f355614d96e024c514be915b8819f2a9afc5"
 dependencies = [
  "libm",
  "miniz_oxide 0.9.1",
@@ -5032,7 +5041,7 @@ dependencies = [
 [[package]]
 name = "slideglance-playback"
 version = "1.0.0-alpha.0"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0ad6a5d3ddfd5dc350e503ef6812884175019cfb#0ad6a5d3ddfd5dc350e503ef6812884175019cfb"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=6704f355614d96e024c514be915b8819f2a9afc5#6704f355614d96e024c514be915b8819f2a9afc5"
 dependencies = [
  "libm",
  "slideglance-color",
@@ -5046,7 +5055,7 @@ dependencies = [
 [[package]]
 name = "slideglance-pptx"
 version = "1.0.0-alpha.0"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0ad6a5d3ddfd5dc350e503ef6812884175019cfb#0ad6a5d3ddfd5dc350e503ef6812884175019cfb"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=6704f355614d96e024c514be915b8819f2a9afc5#6704f355614d96e024c514be915b8819f2a9afc5"
 dependencies = [
  "flate2",
  "quick-xml 0.42.0",
@@ -5061,7 +5070,7 @@ dependencies = [
 [[package]]
 name = "slideglance-raster"
 version = "1.0.0-alpha.0"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0ad6a5d3ddfd5dc350e503ef6812884175019cfb#0ad6a5d3ddfd5dc350e503ef6812884175019cfb"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=6704f355614d96e024c514be915b8819f2a9afc5#6704f355614d96e024c514be915b8819f2a9afc5"
 dependencies = [
  "fearless_simd 0.7.0",
  "libm",
@@ -5078,7 +5087,7 @@ dependencies = [
 [[package]]
 name = "slideglance-registry"
 version = "1.0.0-alpha.0"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0ad6a5d3ddfd5dc350e503ef6812884175019cfb#0ad6a5d3ddfd5dc350e503ef6812884175019cfb"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=6704f355614d96e024c514be915b8819f2a9afc5#6704f355614d96e024c514be915b8819f2a9afc5"
 dependencies = [
  "libm",
  "quick-xml 0.42.0",
@@ -5096,7 +5105,7 @@ dependencies = [
 [[package]]
 name = "slideglance-render"
 version = "1.0.0-alpha.0"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0ad6a5d3ddfd5dc350e503ef6812884175019cfb#0ad6a5d3ddfd5dc350e503ef6812884175019cfb"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=6704f355614d96e024c514be915b8819f2a9afc5#6704f355614d96e024c514be915b8819f2a9afc5"
 dependencies = [
  "libm",
  "roxmltree",
@@ -5116,7 +5125,7 @@ dependencies = [
 [[package]]
 name = "slideglance-script"
 version = "1.0.0-alpha.0"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0ad6a5d3ddfd5dc350e503ef6812884175019cfb#0ad6a5d3ddfd5dc350e503ef6812884175019cfb"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=6704f355614d96e024c514be915b8819f2a9afc5#6704f355614d96e024c514be915b8819f2a9afc5"
 dependencies = [
  "rquickjs",
  "slideglance-author",
@@ -5139,7 +5148,7 @@ dependencies = [
 [[package]]
 name = "slideglance-text"
 version = "1.0.0-alpha.0"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0ad6a5d3ddfd5dc350e503ef6812884175019cfb#0ad6a5d3ddfd5dc350e503ef6812884175019cfb"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=6704f355614d96e024c514be915b8819f2a9afc5#6704f355614d96e024c514be915b8819f2a9afc5"
 dependencies = [
  "icu_provider_blob",
  "icu_segmenter",
@@ -5160,7 +5169,7 @@ dependencies = [
 [[package]]
 name = "slideglance-units"
 version = "1.0.0-alpha.0"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0ad6a5d3ddfd5dc350e503ef6812884175019cfb#0ad6a5d3ddfd5dc350e503ef6812884175019cfb"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=6704f355614d96e024c514be915b8819f2a9afc5#6704f355614d96e024c514be915b8819f2a9afc5"
 
 [[package]]
 name = "slideglance-viewer"
@@ -5555,6 +5564,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "thread_local"
+version = "1.1.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1ad99c4c6d32803332c548b1af0540b357b3f5fc0be8f6c6bfe8b2e6ae784070"
+dependencies = [
+ "cfg-if",
+]
+
+[[package]]
 name = "tiff"
 version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5719,7 +5737,7 @@ dependencies = [
 [[package]]
 name = "ttf-parser"
 version = "0.25.1"
-source = "git+https://github.com/SlideGlance/slideglance-builder?rev=0ad6a5d3ddfd5dc350e503ef6812884175019cfb#0ad6a5d3ddfd5dc350e503ef6812884175019cfb"
+source = "git+https://github.com/SlideGlance/slideglance-builder?rev=6704f355614d96e024c514be915b8819f2a9afc5#6704f355614d96e024c514be915b8819f2a9afc5"
 dependencies = [
  "core_maths",
  "libm",
@@ -5957,8 +5975,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ed1fec424fbba6acf6cbc78bb526447eb77590d95f40419d598870fe37535212"
 dependencies = [
  "bytemuck",
+ "crossbeam-channel",
  "glifo 0.4.0",
  "hashbrown 0.17.1",
+ "ordered-channel",
+ "rayon",
+ "thread_local",
  "vello_common 0.3.0",
 ]
 
