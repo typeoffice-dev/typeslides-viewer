@@ -10,6 +10,7 @@
 //! answered with the defaults and the reason on an information bar; a copy a newer app wrote
 //! is answered with the defaults too but is never overwritten ([`crate::app_data`]).
 
+use egui::ThemePreference;
 use serde::{Deserialize, Serialize};
 use slideglance_l10n::{Language, Message, choose};
 
@@ -102,6 +103,33 @@ pub enum PdfFolder {
     Beside,
 }
 
+/// Which theme the app's screens are drawn in (viewer.md 「설정」 일반 › 모양). The slides and the
+/// show are drawn alike in both.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Appearance {
+    /// The theme of the system's appearance (web: `prefers-color-scheme`), followed while it
+    /// changes; the light one when the system tells none.
+    #[default]
+    System,
+    /// The light theme.
+    Light,
+    /// The dark theme.
+    Dark,
+}
+
+impl Appearance {
+    /// The theme preference egui draws with.
+    #[must_use]
+    pub fn preference(self) -> ThemePreference {
+        match self {
+            Appearance::System => ThemePreference::System,
+            Appearance::Light => ThemePreference::Light,
+            Appearance::Dark => ThemePreference::Dark,
+        }
+    }
+}
+
 /// How a show plays the steps' animations and the transitions between slides.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -119,6 +147,8 @@ pub enum Motion {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    /// Which theme the screens are drawn in.
+    pub appearance: Appearance,
     /// What the viewer shows when it starts (desktop).
     pub startup: Startup,
     /// How many recent presentations the start page shows, one of [`RECENT_COUNTS`] (desktop).
@@ -139,6 +169,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Settings {
+            appearance: Appearance::default(),
             startup: Startup::default(),
             recent_count: DEFAULT_RECENT_COUNT,
             pdf_folder: PdfFolder::default(),
@@ -380,6 +411,7 @@ mod tests {
         assert_eq!(settings.pdf_folder, PdfFolder::Last);
         assert!(!settings.pdf_hidden && !settings.pdf_open);
         assert_eq!(settings.motion, Motion::System);
+        assert_eq!(settings.appearance, Appearance::System);
         assert_eq!(DisplayLanguage::default().chosen(), None);
     }
 }

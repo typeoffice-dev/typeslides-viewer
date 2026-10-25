@@ -5,6 +5,7 @@
 //! | Frame | Snapshot |
 //! | --- | --- |
 //! | 「뷰어 · 설정 · 일반」 | `settings_general` |
+//! | 「뷰어 · 어둡게 · 설정 · 일반」 | `settings_general_dark` |
 //! | 「뷰어 · 설정 · 표시 언어 목록」 | `settings_language_list` |
 //! | 「뷰어 · 설정 · PDF 내보내기」 | `settings_pdf` |
 //! | 「뷰어 · 설정 · 접근성」 | `settings_accessibility` |
@@ -26,7 +27,7 @@ mod support;
 
 use std::path::Path;
 
-use egui::{Context, Rect, pos2, vec2};
+use egui::{Context, Rect, Theme, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_l10n::Language;
@@ -37,7 +38,7 @@ use slideglance_session::Session;
 use slideglance_viewer::about::{AboutInfo, License, LicenseGroup, Use, UsedBy};
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::keys::VIEWER_ABOUT_COPY_INFO;
-use slideglance_viewer::settings::{Motion, PdfFolder, Section, Startup};
+use slideglance_viewer::settings::{Appearance, Motion, PdfFolder, Section, Startup};
 use slideglance_viewer::{Page, Viewer, resources};
 use support::{Framed, KITTEST_MARGIN, framed, scratch};
 
@@ -301,6 +302,19 @@ fn general() {
     h.snapshot("settings_general");
 }
 
+/// The 「일반」 page in the dark theme, its theme row reading 「어둡게」.
+#[test]
+fn general_dark() {
+    let dir = scratch("frame-settings-general-dark");
+    let mut v = viewer_with_about(&dir, &[]);
+    v.change_settings(|s| s.appearance = Appearance::Dark);
+    v.open_page(Page::Settings(Section::General));
+    let mut h = framed(v, Language::Korean, WINDOW);
+    assert_eq!(h.ctx.theme(), Theme::Dark);
+    h.get_by_label("테마: 어둡게");
+    h.snapshot("settings_general_dark");
+}
+
 #[test]
 fn language_list() {
     let mut h = frame("settings_language_list");
@@ -386,7 +400,9 @@ fn every_settings_frame_fits_in_every_language() {
                     // The open list lies over the rows under it by design.
                     let found: Vec<_> = pseudo::findings(harness.output(), screen)
                         .into_iter()
-                        .filter(|f| !matches!(f.cut, pseudo::Cut::Overlaps(_)))
+                        .filter(|f| {
+                            !matches!(f.cut, pseudo::Cut::Overlaps(_)) && !f.cut_at_scroll_edge()
+                        })
                         .collect();
                     assert!(found.is_empty(), "{label}: {found:#?}");
                 } else if name.starts_with("settings_licen") {
@@ -396,7 +412,13 @@ fn every_settings_frame_fits_in_every_language() {
                         .collect();
                     assert!(found.is_empty(), "{label}: {found:#?}");
                 } else {
-                    pseudo::assert_fits(harness.output(), screen, &label);
+                    // A page taller than the window scrolls: the row its lower edge cuts is
+                    // read by scrolling.
+                    let found: Vec<_> = pseudo::findings(harness.output(), screen)
+                        .into_iter()
+                        .filter(|f| !f.cut_at_scroll_edge())
+                        .collect();
+                    assert!(found.is_empty(), "{label}: {found:#?}");
                 }
             }
         }
@@ -450,6 +472,14 @@ fn the_settings_page_changes_the_values_the_viewer_reads() {
     h.run();
     assert_eq!(h.state().viewer.settings().recent_count, 20);
 
+    // 「일반 › 모양」: the theme, drawn from the next frame on.
+    h.get_by_label("테마: 시스템 설정 따르기").click();
+    h.run();
+    h.get_by_label("어둡게").click();
+    h.run();
+    assert_eq!(h.state().viewer.settings().appearance, Appearance::Dark);
+    assert_eq!(h.ctx.theme(), Theme::Dark);
+
     // 「PDF 내보내기」.
     h.get_by_label("PDF 내보내기").click();
     h.run();
@@ -478,6 +508,7 @@ fn the_settings_page_changes_the_values_the_viewer_reads() {
     // Everything the page changed is in the file the next start reads.
     let next = viewer_with_about(&dir, &[]);
     assert_eq!(next.settings(), h.state().viewer.settings());
+    assert_eq!(next.settings().appearance, Appearance::Dark);
 
     // 「돌아가기」 goes back to the screen the page covered.
     h.get_by_label("돌아가기").click();

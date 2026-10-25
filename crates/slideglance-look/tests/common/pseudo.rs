@@ -63,6 +63,23 @@ pub struct Finding {
     pub cut: Cut,
     /// Where it is drawn.
     pub at: Rect,
+    /// The area it is clipped to.
+    pub clip: Rect,
+}
+
+impl Finding {
+    /// Whether the text stands past the bottom edge of the area it is clipped to, cut by it or
+    /// wholly under it, as a scrolled page leaves the rows under its lower edge: they are read
+    /// by scrolling.
+    #[must_use]
+    pub fn cut_at_scroll_edge(&self) -> bool {
+        let clip = self.clip.expand(1.0);
+        matches!(self.cut, Cut::Clipped | Cut::OffScreen)
+            && self.at.top() >= clip.top()
+            && self.at.bottom() > clip.bottom()
+            && self.at.left() >= clip.left()
+            && self.at.right() <= clip.right()
+    }
 }
 
 struct Placed {
@@ -109,6 +126,7 @@ pub fn findings(output: &FullOutput, screen: Rect) -> Vec<Finding> {
             text: p.text.clone(),
             cut,
             at: p.rect,
+            clip: p.clip,
         };
         if p.elided {
             found.push(finding(Cut::Elided));

@@ -65,8 +65,10 @@ pub struct Palette {
     pub hover: Color32,
     /// A button being pressed (viewer.md 「색」 포인터 아래 · 누름).
     pub pressed: Color32,
-    /// A view button or status indicator that is on (viewer.md 「색」 보기 단추 켜짐).
+    /// A view button or status indicator that is on, and its text and icon (viewer.md 「색」
+    /// 보기 단추 켜짐).
     pub on: Color32,
+    pub on_ink: Color32,
     /// A link, as the 「정보」 of the breadcrumb above the license list (viewer.md 「색」 링크;
     /// mockup `.vw-crumb .lnk`).
     pub link: Color32,
@@ -140,6 +142,7 @@ pub const LIGHT: Palette = Palette {
     hover: rgb(0xD9D9D9),
     pressed: rgb(0xCFCFCF),
     on: rgb(0xD6D6D6),
+    on_ink: rgb(0x5C5C5C),
     link: rgb(0x1F5FBF),
     error: rgb(0xC42B1C),
     popover_border: rgb(0xD0D0D0),
@@ -203,6 +206,7 @@ pub const DARK: Palette = Palette {
     hover: rgb(0x3D3D3D),
     pressed: rgb(0x4A4A4A),
     on: rgb(0x626262),
+    on_ink: rgb(0xFFFFFF),
     link: rgb(0x7AAEF5),
     error: rgb(0xFF6B5B),
     popover_border: rgb(0x4A4A4A),

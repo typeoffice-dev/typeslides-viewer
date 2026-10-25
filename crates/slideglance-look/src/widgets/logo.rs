@@ -7,8 +7,7 @@ use std::error::Error;
 use std::fmt::{self, Display, Formatter};
 
 use egui::{
-    Color32, ColorImage, Rect, Response, Role, Sense, TextureHandle, TextureOptions, Ui, Widget,
-    pos2, vec2,
+    ColorImage, Rect, Response, Role, Sense, TextureHandle, TextureOptions, Ui, Widget, pos2, vec2,
 };
 use slideglance_l10n::ScreenText;
 use usvg::{Paint, SpreadMethod};
@@ -19,6 +18,7 @@ use vello_cpu::{Level, Pixmap, RenderContext, RenderSettings, Resources};
 
 use super::name;
 use crate::icons::{affine, bez_path};
+use crate::tokens::AS_DRAWN;
 
 /// Why a logo was not drawn.
 #[derive(Debug)]
@@ -175,7 +175,7 @@ impl Widget for Logo {
                     texture.id(),
                     rect,
                     Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                    Color32::WHITE,
+                    AS_DRAWN,
                 );
             }
         }

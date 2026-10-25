@@ -11,11 +11,17 @@
     --page: #f5f5f5; --ink: #242424; --ink-2: #5c5c5c; --track: #dedede; --fill: #5c5c5c;
     --chrome: #e5e5e5; --panel: #ffffff; --status: #f3f3f3; --line: #e2e2e2;
   }
+  /* The dark theme: the system's appearance unless the settings chose a theme (the page reads
+     the settings' 「테마」 before it draws, below). */
   @media (prefers-color-scheme: dark) {
-    :root {
-      --page: #1f1f1f; --ink: #f0f0f0; --ink-2: #b3b3b3; --track: #3d3d3d; --fill: #b3b3b3;
-      --chrome: #2b2b2b; --panel: #262626; --status: #2b2b2b; --line: #3d3d3d;
+    :root:not([data-theme="light"]) {
+      --page: #2d2d2d; --ink: #ffffff; --ink-2: #a7a6a6; --track: #454545; --fill: #a7a6a6;
+      --chrome: #212121; --panel: #303030; --status: #2c2c2c; --line: #3c3c3c;
     }
+  }
+  :root[data-theme="dark"] {
+    --page: #2d2d2d; --ink: #ffffff; --ink-2: #a7a6a6; --track: #454545; --fill: #a7a6a6;
+    --chrome: #212121; --panel: #303030; --status: #2c2c2c; --line: #3c3c3c;
   }
   html, body { height: 100%; }
   body { margin: 0; overflow: hidden; background: var(--page); color: var(--ink);
@@ -84,6 +90,22 @@
   #startup-failure p { margin: 0 0 8px; color: var(--ink-2); }
   #startup-failure code { font: 13px/1.5 ui-monospace, Menlo, monospace; color: var(--ink); word-break: break-word; }
 </style>
+<script>
+  // The theme the settings chose (the app data's settings.json in local storage, as the viewer
+  // keeps it), so the loading display is drawn in the theme the viewer then draws in. A page
+  // with no settings or no storage follows the system.
+  (function () {
+    try {
+      var stored = JSON.parse(localStorage.getItem("SlideGlance/settings.json") || "{}");
+      if (stored.appearance === "light" || stored.appearance === "dark") {
+        document.documentElement.dataset.theme = stored.appearance;
+        document.documentElement.style.colorScheme = stored.appearance;
+      }
+    } catch (e) {
+      // Unreadable settings are the viewer's to report; the page follows the system.
+    }
+  })();
+</script>
 <body>
 <!-- The text the page shows before the viewer runs: the viewer's own resources for every
      language, which scripts/build-web.sh writes here (scripts/page-text.py), and the viewer

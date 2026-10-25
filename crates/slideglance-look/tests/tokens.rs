@@ -156,7 +156,7 @@ fn rows(p: &Palette) -> Vec<(&'static str, Vec<Color32>)> {
         ("패널 · 창", vec![p.panel, p.pane]),
         ("선", vec![p.line, p.line_soft]),
         ("포인터 아래 · 누름", vec![p.hover, p.pressed]),
-        ("보기 단추 켜짐", vec![p.on]),
+        ("보기 단추 켜짐", vec![p.on, p.on_ink]),
         ("링크", vec![p.link]),
         ("오류 빨강", vec![p.error]),
         (
