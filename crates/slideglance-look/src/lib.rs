@@ -13,8 +13,14 @@
 //! app adds to its localizer. Names a user wrote (a presentation's name, its folder) are shown
 //! as written.
 //!
-//! **Made once.** A [`Look`] makes the style once, when it is made, and an app applies it to
-//! its context once ([`Look::apply`]); a frame draws widgets that read it and makes nothing.
+//! **Themes.** The look has a light and a dark theme ([`palette`]). A widget draws in the
+//! palette of the theme its context draws in, so switching the theme repaints the next frame in
+//! the other palette and makes nothing; the slides, which the canvas draws, are drawn as
+//! authored in both.
+//!
+//! **Made once.** A [`Look`] makes the style of each theme once, when it is made, and an app
+//! applies them to its context once ([`Look::apply`]); a frame draws widgets that read them
+//! and makes nothing.
 //! The UI fonts are made when the app gives the look its font set and again only when the UI
 //! language changes ([`Look::set_fonts`]). An icon is drawn into a texture the first time a
 //! size of it is shown on a screen of one scale and kept ([`Look::icon`]). A writer's edit of
@@ -29,6 +35,7 @@
 pub mod fonts;
 pub mod gesture;
 pub mod icons;
+pub mod palette;
 pub mod style;
 pub mod tokens;
 pub mod wheel;
@@ -59,9 +66,9 @@ use crate::tokens::DISABLED_OPACITY;
 /// What a look has made since it was made: how often, so a test can count it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Made {
-    /// Styles made: one for the look's one theme.
+    /// Styles made: one for each theme.
     pub styles: u32,
-    /// Times the style was handed to a context.
+    /// Times the styles were handed to a context.
     pub applied: u32,
     /// Font definitions made: one for each font set or UI language given.
     pub fonts: u32,
@@ -75,10 +82,11 @@ struct IconCache {
     failed: BTreeSet<(Icon, IconSize, Scale)>,
 }
 
-/// The look: the style, the UI fonts last made, and the icon textures drawn so far. A look
+/// The look: the style of each theme, the UI fonts last made, and the icon textures drawn so far. A look
 /// serves the one context it is applied to, whose textures it holds.
 pub struct Look {
-    style: Arc<Style>,
+    light: Arc<Style>,
+    dark: Arc<Style>,
     fonts: Option<(Language, UiFonts)>,
     icons: Mutex<IconCache>,
     made: Mutex<Made>,
@@ -99,32 +107,39 @@ impl Debug for Look {
 }
 
 impl Look {
-    /// A look with its style made.
+    /// A look with the style of each theme made.
     #[must_use]
     pub fn new() -> Self {
         Look {
-            style: Arc::new(style::style()),
+            light: Arc::new(style::style(Theme::Light)),
+            dark: Arc::new(style::style(Theme::Dark)),
             fonts: None,
             icons: Mutex::new(IconCache::default()),
             made: Mutex::new(Made {
-                styles: 1,
+                styles: 2,
                 ..Made::default()
             }),
         }
     }
 
-    /// The style.
+    /// The style of `theme`.
     #[must_use]
-    pub fn style(&self) -> &Arc<Style> {
-        &self.style
+    pub fn style(&self, theme: Theme) -> &Arc<Style> {
+        match theme {
+            Theme::Light => &self.light,
+            Theme::Dark => &self.dark,
+        }
     }
 
-    /// Makes `ctx` draw in the look: its light theme with the look's style, and the UI fonts
-    /// when they are made; a look given no font set leaves the context's fonts as they are.
-    /// Called once when the app starts; the style is shared, not copied.
+    /// Makes `ctx` draw in the look: each theme with the look's style of it, the light theme
+    /// when the system tells no theme, and the UI fonts when they are made; a look given no
+    /// font set leaves the context's fonts as they are. Which theme the context draws in is the
+    /// app's choice ([`Context::set_theme`]), which the look leaves as it is. Called once when
+    /// the app starts; the styles are shared, not copied.
     pub fn apply(&self, ctx: &Context) {
-        ctx.set_theme(Theme::Light);
-        ctx.set_style_of(Theme::Light, Arc::clone(&self.style));
+        ctx.options_mut(|o| o.fallback_theme = Theme::Light);
+        ctx.set_style_of(Theme::Light, Arc::clone(&self.light));
+        ctx.set_style_of(Theme::Dark, Arc::clone(&self.dark));
         if let Some((_, fonts)) = &self.fonts {
             ctx.set_fonts(fonts.definitions.clone());
         }

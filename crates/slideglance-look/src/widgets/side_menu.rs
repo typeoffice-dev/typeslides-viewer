@@ -8,8 +8,9 @@ use super::line;
 use crate::Look;
 use crate::fonts::bold;
 use crate::icons::{Icon, IconSize};
+use crate::palette::colors;
+use crate::tokens::LINE_WIDTH;
 use crate::tokens::backstage::*;
-use crate::tokens::{ACCENT, HOVER, INK, LINE_WIDTH, PANEL};
 
 /// One row or separator of a [`SideMenu`] below its back row.
 #[derive(Clone, Debug)]
@@ -90,18 +91,18 @@ impl<'a, T: Copy + PartialEq> SideMenu<'a, T> {
         } else {
             FontFamily::Proportional
         };
-        let galley = line(ui, name, TEXT, family, INK);
+        let galley = line(ui, name, TEXT, family, colors(ui).ink);
         let side = f32::from(IconSize::S18.points());
         let height = (ROW_PADDING.1 * 2.0 + galley.size().y.max(side)).ceil();
         let (rect, response) =
             ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
         if ui.is_rect_visible(rect) {
             if chosen {
-                ui.painter().rect_filled(rect, 0.0, PANEL);
+                ui.painter().rect_filled(rect, 0.0, colors(ui).panel);
                 let border = Rect::from_min_size(rect.min, vec2(CHOSEN_BORDER, rect.height()));
-                ui.painter().rect_filled(border, 0.0, ACCENT);
+                ui.painter().rect_filled(border, 0.0, colors(ui).accent);
             } else if response.hovered() {
-                ui.painter().rect_filled(rect, 0.0, HOVER);
+                ui.painter().rect_filled(rect, 0.0, colors(ui).hover);
             }
             // The chosen row's border takes space from its left padding, so the name stays
             // where it is.
@@ -111,7 +112,7 @@ impl<'a, T: Copy + PartialEq> SideMenu<'a, T> {
                 icon,
                 IconSize::S18,
                 pos2(left, rect.center().y - side / 2.0),
-                INK,
+                colors(ui).ink,
                 true,
             );
             ui.painter().galley(
@@ -120,7 +121,7 @@ impl<'a, T: Copy + PartialEq> SideMenu<'a, T> {
                     rect.center().y - galley.size().y / 2.0,
                 ),
                 galley,
-                INK,
+                colors(ui).ink,
             );
         }
         let label = name.as_str().to_owned();
@@ -141,7 +142,7 @@ fn separator(ui: &mut Ui) -> Response {
     ui.painter().hline(
         rect.left() + SEPARATOR_MARGIN.0..=rect.right() - SEPARATOR_MARGIN.0,
         rect.center().y,
-        Stroke::new(LINE_WIDTH, SEPARATOR),
+        Stroke::new(LINE_WIDTH, colors(ui).menu_separator),
     );
     response
 }

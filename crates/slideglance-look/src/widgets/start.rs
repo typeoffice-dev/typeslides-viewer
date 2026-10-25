@@ -12,9 +12,10 @@ use crate::Look;
 use crate::fonts::bold;
 use crate::icons::{Icon, IconSize};
 use crate::keys;
+use crate::palette::colors;
 use crate::tokens::page::{LIST_GAP, OPEN_GAP, TITLE_GAP};
 use crate::tokens::recent::*;
-use crate::tokens::{INK, INK_2, LINE_SOFT, LINE_WIDTH, ROW_HOVER, text};
+use crate::tokens::{LINE_WIDTH, text};
 
 /// What a recent entry is, which its row's icon shows (mockup `recentList`: `slide_text` for a
 /// presentation folder, `document_text` for a PPTX file).
@@ -94,7 +95,7 @@ impl<'a> RecentList<'a> {
             .filter_map(|e| e.modified.as_ref())
             .chain([&modified_heading])
             .map(|m| {
-                line(ui, m, text::LARGE, FontFamily::Proportional, INK)
+                line(ui, m, text::LARGE, FontFamily::Proportional, colors(ui).ink)
                     .size()
                     .x
             })
@@ -108,7 +109,7 @@ impl<'a> RecentList<'a> {
                 &self.l10n.text(key),
                 text::SMALL,
                 FontFamily::Proportional,
-                INK_2,
+                colors(ui).ink_2,
             )
             .size()
             .x
@@ -140,7 +141,15 @@ impl<'a> RecentList<'a> {
         ];
         let heading_galleys: Vec<_> = headings
             .iter()
-            .map(|h| line(ui, h, text::SMALL, FontFamily::Proportional, INK_2))
+            .map(|h| {
+                line(
+                    ui,
+                    h,
+                    text::SMALL,
+                    FontFamily::Proportional,
+                    colors(ui).ink_2,
+                )
+            })
             .collect();
         let heading_height = heading_galleys
             .iter()
@@ -151,7 +160,7 @@ impl<'a> RecentList<'a> {
         let (rect, heading) = ui.allocate_exact_size(vec2(width, heading_height), Sense::hover());
         for (galley, x) in heading_galleys.into_iter().zip(columns) {
             let at = pos2(rect.left() + x, rect.center().y - galley.size().y / 2.0);
-            ui.painter().galley(at, galley, INK_2);
+            ui.painter().galley(at, galley, colors(ui).ink_2);
         }
         bottom_line(ui, rect);
         name(&heading, Role::Label, true, &headings[0]);
@@ -159,14 +168,20 @@ impl<'a> RecentList<'a> {
         let icon_side = f32::from(IconSize::S20.points());
         if entries.is_empty() {
             let none = self.l10n.text(keys::LOOK_RECENT_NONE);
-            let galley = line(ui, &none, text::LARGE, FontFamily::Proportional, INK_2);
+            let galley = line(
+                ui,
+                &none,
+                text::LARGE,
+                FontFamily::Proportional,
+                colors(ui).ink_2,
+            );
             let size = vec2(width, galley.size().y + EMPTY_PADDING.1 * 2.0 + LINE_WIDTH);
             let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
             let at = pos2(
                 rect.left() + EMPTY_PADDING.0,
                 rect.center().y - galley.size().y / 2.0,
             );
-            ui.painter().galley(at, galley, INK_2);
+            ui.painter().galley(at, galley, colors(ui).ink_2);
             bottom_line(ui, rect);
             name(&response, Role::Label, true, &none);
             return None;
@@ -174,9 +189,15 @@ impl<'a> RecentList<'a> {
         for (index, entry) in entries.iter().enumerate() {
             let modified = entry.modified.as_ref().map_or("", ScreenText::as_str);
             let cells = [
-                line_within(ui, &entry.name, text::LARGE, INK, name_column),
-                line_within(ui, &entry.location, text::LARGE, INK, location_column),
-                line_within(ui, modified, text::LARGE, INK, modified_column),
+                line_within(ui, &entry.name, text::LARGE, colors(ui).ink, name_column),
+                line_within(
+                    ui,
+                    &entry.location,
+                    text::LARGE,
+                    colors(ui).ink,
+                    location_column,
+                ),
+                line_within(ui, modified, text::LARGE, colors(ui).ink, modified_column),
             ];
             let cut = cells[0].elided || cells[1].elided;
             let height = cells.iter().map(|g| g.size().y).fold(icon_side, f32::max)
@@ -188,7 +209,7 @@ impl<'a> RecentList<'a> {
                 response = response.on_hover_text(format!("{}\n{}", entry.name, entry.location));
             }
             if response.hovered() {
-                ui.painter().rect_filled(rect, 0.0, ROW_HOVER);
+                ui.painter().rect_filled(rect, 0.0, colors(ui).row_hover);
             }
             self.look.paint_icon(
                 ui,
@@ -198,12 +219,12 @@ impl<'a> RecentList<'a> {
                     rect.left() + ROW_PADDING.0,
                     rect.center().y - icon_side / 2.0,
                 ),
-                INK,
+                colors(ui).ink,
                 true,
             );
             for (galley, x) in cells.into_iter().zip(columns) {
                 let at = pos2(rect.left() + x, rect.center().y - galley.size().y / 2.0);
-                ui.painter().galley(at, galley, INK);
+                ui.painter().galley(at, galley, colors(ui).ink);
             }
             bottom_line(ui, rect);
             let label = entry.name.clone();
@@ -220,7 +241,7 @@ fn bottom_line(ui: &Ui, rect: Rect) {
     ui.painter().hline(
         rect.x_range(),
         rect.bottom() - 0.5,
-        Stroke::new(LINE_WIDTH, LINE_SOFT),
+        Stroke::new(LINE_WIDTH, colors(ui).line_soft),
     );
 }
 
@@ -253,7 +274,13 @@ impl<'a> StartPage<'a> {
             // under it, wrapped at the column, when it does not.
             let hint = self.l10n.text(keys::LOOK_START_DROP);
             let column = ui.available_width();
-            let one_line = line(ui, &hint, text::BODY, FontFamily::Proportional, INK_2);
+            let one_line = line(
+                ui,
+                &hint,
+                text::BODY,
+                FontFamily::Proportional,
+                colors(ui).ink_2,
+            );
             let browse = Button::primary(self.look, self.l10n.text(keys::LOOK_START_BROWSE))
                 .icon(Icon::FolderOpen)
                 .large();
@@ -262,10 +289,10 @@ impl<'a> StartPage<'a> {
                 let galley = if beside {
                     one_line.clone()
                 } else {
-                    wrapped(ui, &hint, text::BODY, INK_2, column)
+                    wrapped(ui, &hint, text::BODY, colors(ui).ink_2, column)
                 };
                 let (rect, response) = ui.allocate_exact_size(galley.size(), Sense::hover());
-                ui.painter().galley(rect.min, galley, INK_2);
+                ui.painter().galley(rect.min, galley, colors(ui).ink_2);
                 name(&response, Role::Label, true, &hint);
             };
             if beside {
@@ -293,9 +320,9 @@ impl<'a> StartPage<'a> {
 }
 
 fn title_label(ui: &mut Ui, title: &ScreenText) -> Response {
-    let galley = line(ui, title, text::PAGE_TITLE, bold(), INK);
+    let galley = line(ui, title, text::PAGE_TITLE, bold(), colors(ui).ink);
     let (rect, response) = ui.allocate_exact_size(galley.size(), Sense::hover());
-    ui.painter().galley(rect.min, galley, INK);
+    ui.painter().galley(rect.min, galley, colors(ui).ink);
     name(&response, Role::Label, true, title);
     response
 }

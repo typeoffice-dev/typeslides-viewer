@@ -12,8 +12,9 @@ use egui::{
     pos2, vec2,
 };
 use slideglance_l10n::ScreenText;
+use slideglance_look::palette::colors;
 use slideglance_look::tokens::table::*;
-use slideglance_look::tokens::{INK, INK_2, LINE_SOFT, LINE_WIDTH, PANE, ROW_HOVER, text};
+use slideglance_look::tokens::{LINE_WIDTH, text};
 
 /// One row of the table. The name, license and use are shown as written or as the app wrote
 /// them; a row cut short at the column's end shows all of it as its tooltip.
@@ -60,7 +61,7 @@ impl LicenseTable<'_> {
             let galley = ui.painter().layout(
                 shown,
                 FontId::new(text::SMALL, FontFamily::Proportional),
-                INK_2,
+                colors(ui).ink_2,
                 width - CELL_PADDING * 4.0,
             );
             (index, galley)
@@ -125,7 +126,7 @@ impl LicenseTable<'_> {
         );
         let opened = body.is_some_and(|(open, _)| *open == index);
         if response.hovered() {
-            ui.painter().rect_filled(rect, 0.0, ROW_HOVER);
+            ui.painter().rect_filled(rect, 0.0, colors(ui).row_hover);
         }
         let cells = [
             row.name.as_str(),
@@ -133,7 +134,11 @@ impl LicenseTable<'_> {
             row.used_by.as_ref().map_or("", ScreenText::as_str),
         ];
         for (cell, (text, span)) in cells.iter().zip(columns.spans(rect)).enumerate() {
-            let color = if cell == 0 { INK } else { INK_2 };
+            let color = if cell == 0 {
+                colors(ui).ink
+            } else {
+                colors(ui).ink_2
+            };
             let galley = fitted(ui, text, font, color, span.width() - CELL_PADDING * 2.0);
             let at = pos2(
                 span.left() + CELL_PADDING,
@@ -144,21 +149,21 @@ impl LicenseTable<'_> {
         ui.painter().hline(
             rect.x_range(),
             rect.bottom() - LINE_WIDTH / 2.0,
-            egui::Stroke::new(LINE_WIDTH, LINE_SOFT),
+            egui::Stroke::new(LINE_WIDTH, colors(ui).line_soft),
         );
         if let Some((_, galley)) = body.filter(|_| opened) {
             let block = Rect::from_min_size(
                 pos2(rect.left(), rect.bottom()),
                 vec2(rect.width(), galley.size().y + CELL_PADDING * 2.0),
             );
-            ui.painter().rect_filled(block, 0.0, PANE);
+            ui.painter().rect_filled(block, 0.0, colors(ui).pane);
             ui.painter().galley(
                 pos2(
                     block.left() + CELL_PADDING * 2.0,
                     block.top() + CELL_PADDING,
                 ),
                 galley.clone(),
-                INK_2,
+                colors(ui).ink_2,
             );
             // Screen readers read the license text as the text of the row's block.
             let read = ui.interact(
@@ -219,19 +224,19 @@ impl Columns {
                 ui,
                 header.as_str(),
                 font,
-                INK_2,
+                colors(ui).ink_2,
                 span.width() - CELL_PADDING * 2.0,
             );
             let at = pos2(
                 span.left() + CELL_PADDING,
                 span.center().y - galley.size().y / 2.0,
             );
-            ui.painter().galley(at, galley, INK_2);
+            ui.painter().galley(at, galley, colors(ui).ink_2);
         }
         ui.painter().hline(
             rect.x_range(),
             rect.bottom() - LINE_WIDTH / 2.0,
-            egui::Stroke::new(LINE_WIDTH, LINE_SOFT),
+            egui::Stroke::new(LINE_WIDTH, colors(ui).line_soft),
         );
     }
 }

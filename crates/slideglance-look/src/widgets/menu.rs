@@ -11,10 +11,8 @@ use super::{line, name};
 use crate::Look;
 use crate::fonts::bold;
 use crate::icons::{Icon, IconSize};
-use crate::tokens::{
-    INK, INK_3, LINE_SOFT, LINE_WIDTH, MENU_HOVER, PANEL, POPOVER_BORDER, dark_menu, menu, popover,
-    text,
-};
+use crate::palette::{Palette, colors};
+use crate::tokens::{LINE_WIDTH, dark_menu, menu, popover, text};
 
 /// Which menu.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -39,7 +37,7 @@ struct Metrics {
 }
 
 impl MenuKind {
-    fn metrics(self) -> Metrics {
+    fn metrics(self, p: &Palette) -> Metrics {
         match self {
             // Rows and separators: mockup `.vw-ddm div`, `.popmenu hr`, `.popmenu small`.
             MenuKind::Light => Metrics {
@@ -47,10 +45,10 @@ impl MenuKind {
                 shortcut: text::MENU_SHORTCUT,
                 padding: menu::LIGHT_PADDING,
                 min_width: menu::LIGHT_MIN_WIDTH,
-                ink: INK,
-                faint: INK_3,
-                hover: MENU_HOVER,
-                separator: LINE_SOFT,
+                ink: p.ink,
+                faint: p.ink_3,
+                hover: p.menu_hover,
+                separator: p.line_soft,
                 separator_margin: menu::LIGHT_SEPARATOR_MARGIN,
             },
             // viewer.md 「치수」 발표자 보기 · 메뉴; the separator's margin is the mockup's
@@ -72,11 +70,11 @@ impl MenuKind {
 
 /// The frame of a popover or menu of `kind`: its fill, border, corner, shadow and the space
 /// above and below its rows (mockup `.vw-ddm` and `.vw-menu`).
-pub fn menu_frame(kind: MenuKind) -> Frame {
+pub fn menu_frame(kind: MenuKind, p: &Palette) -> Frame {
     match kind {
         MenuKind::Light => Frame::new()
-            .fill(PANEL)
-            .stroke(Stroke::new(LINE_WIDTH, POPOVER_BORDER))
+            .fill(p.panel)
+            .stroke(Stroke::new(LINE_WIDTH, p.popover_border))
             .corner_radius(CornerRadius::same(popover::RADIUS))
             .shadow(popover::SHADOW)
             .inner_margin(popover::MARGIN),
@@ -91,7 +89,7 @@ pub fn menu_frame(kind: MenuKind) -> Frame {
 
 /// The horizontal line between groups of menu rows (viewer.md 「위젯」 구분선).
 pub fn menu_separator(ui: &mut Ui, kind: MenuKind) -> Response {
-    let m = kind.metrics();
+    let m = kind.metrics(colors(ui));
     // As wide as the rows above it, or the whole menu when it lays its rows out justified.
     let width = if ui.layout().horizontal_justify() {
         ui.available_width()
@@ -168,7 +166,7 @@ impl<'a> MenuItem<'a> {
 
 impl Widget for MenuItem<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let m = self.kind.metrics();
+        let m = self.kind.metrics(colors(ui));
         let ink = if self.enabled { m.ink } else { m.faint };
         let family = match self.checked {
             Some(true) => bold(),

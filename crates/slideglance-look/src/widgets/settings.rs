@@ -9,8 +9,9 @@ use slideglance_l10n::ScreenText;
 
 use super::{Checkbox, describe, name};
 use crate::Look;
+use crate::palette::colors;
 use crate::tokens::settings::*;
-use crate::tokens::{INK, INK_2, LINE_SOFT, LINE_WIDTH, PROSE_WIDTH, text};
+use crate::tokens::{LINE_WIDTH, PROSE_WIDTH, text};
 
 /// One setting: `name` and an optional `description` (wrapped at [`PROSE_WIDTH`]) on the left,
 /// the value the caller draws in a column on the right, a line above. The value column is
@@ -48,7 +49,7 @@ impl SettingRow {
         ui.painter().hline(
             top.x..=top.x + width,
             top.y + 0.5,
-            Stroke::new(LINE_WIDTH, LINE_SOFT),
+            Stroke::new(LINE_WIDTH, colors(ui).line_soft),
         );
         ui.add_space(PADDING);
         let mut checkbox = Checkbox::new(look, checked, self.name);
@@ -74,14 +75,14 @@ impl SettingRow {
         let title = ui.painter().layout(
             self.name.as_str().to_owned(),
             FontId::new(text::LARGE, FontFamily::Proportional),
-            INK,
+            colors(ui).ink,
             left_width,
         );
         let description = self.description.as_ref().map(|d| {
             ui.painter().layout(
                 d.as_str().to_owned(),
                 FontId::new(text::SMALL, FontFamily::Proportional),
-                INK_2,
+                colors(ui).ink_2,
                 text_width,
             )
         });
@@ -112,16 +113,17 @@ impl SettingRow {
         ui.painter().hline(
             rect.x_range(),
             rect.top() + 0.5,
-            Stroke::new(LINE_WIDTH, LINE_SOFT),
+            Stroke::new(LINE_WIDTH, colors(ui).line_soft),
         );
         let text_top = rect.center().y - text_height / 2.0;
         let title_height = title.size().y;
-        ui.painter().galley(pos2(rect.left(), text_top), title, INK);
+        ui.painter()
+            .galley(pos2(rect.left(), text_top), title, colors(ui).ink);
         if let Some(d) = description {
             ui.painter().galley(
                 pos2(rect.left(), text_top + title_height + DESCRIPTION_GAP),
                 d,
-                INK_2,
+                colors(ui).ink_2,
             );
         }
         let group = response.clone();

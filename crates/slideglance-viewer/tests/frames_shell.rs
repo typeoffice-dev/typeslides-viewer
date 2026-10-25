@@ -22,7 +22,8 @@ mod support;
 use std::path::Path;
 
 use egui::{
-    Event, Key, Modifiers, PointerButton, Rect, Role, ViewportCommand, ViewportId, pos2, vec2,
+    Event, Key, Modifiers, PointerButton, Rect, Role, Theme, ViewportCommand, ViewportId, pos2,
+    vec2,
 };
 use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::{Harness, HarnessBuilder};
@@ -466,6 +467,7 @@ fn the_title_bar_names_the_presentation_and_moves_the_window() {
     let dir = scratch("shell-title-bar");
     // Frames as short as a display's, so two clicks a frame apart make a double click.
     let builder = Harness::builder()
+        .with_theme(Theme::Light)
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(64);
     let mut h = harness_stepping(deck_viewer(&dir), Language::Korean, WINDOW, builder);

@@ -7,7 +7,8 @@ use egui::{
 };
 use slideglance_l10n::ScreenText;
 use slideglance_look::fonts::bold;
-use slideglance_look::tokens::{INK, INK_2, LINK, about, page, settings, text};
+use slideglance_look::palette::colors;
+use slideglance_look::tokens::{about, page, settings, text};
 use slideglance_look::widgets::Logo;
 use slideglance_look::{Icon, IconSize, Look};
 
@@ -21,7 +22,7 @@ impl Widget for PageTitle {
         let rich = RichText::new(self.0.as_str())
             .size(text::PAGE_TITLE)
             .family(bold())
-            .color(INK);
+            .color(colors(ui).ink);
         let response = ui.add(EguiLabel::new(rich).selectable(false).extend());
         ui.add_space(page::TITLE_GAP);
         response
@@ -52,7 +53,7 @@ impl SettingGroup {
             let rich = RichText::new(title.as_str())
                 .size(settings::GROUP_TITLE)
                 .family(bold())
-                .color(INK);
+                .color(colors(ui).ink);
             ui.add(EguiLabel::new(rich).selectable(false).extend());
             ui.add_space(settings::GROUP_TITLE_GAP);
         }
@@ -89,8 +90,8 @@ impl<'a> Crumb<'a> {
                 color,
             )
         };
-        let parent = font(ui, &self.parent, LINK);
-        let current = font(ui, &self.current, INK_2);
+        let parent = font(ui, &self.parent, colors(ui).link);
+        let current = font(ui, &self.current, colors(ui).ink_2);
         let arrow = f32::from(IconSize::S12.points());
         let height = parent.size().y.max(arrow);
         let width = parent.size().x + about::CRUMB_GAP * 2.0 + arrow + current.size().x;
@@ -101,7 +102,7 @@ impl<'a> Crumb<'a> {
         ui.painter().galley(
             pos2(x, rect.center().y - parent.size().y / 2.0),
             parent,
-            LINK,
+            colors(ui).link,
         );
         x += parent_rect.width() + about::CRUMB_GAP;
         self.look.paint_icon(
@@ -109,14 +110,14 @@ impl<'a> Crumb<'a> {
             Icon::ChevronRight,
             IconSize::S12,
             pos2(x, rect.center().y - arrow / 2.0),
-            INK_2,
+            colors(ui).ink_2,
             true,
         );
         x += arrow + about::CRUMB_GAP;
         ui.painter().galley(
             pos2(x, rect.center().y - current.size().y / 2.0),
             current,
-            INK_2,
+            colors(ui).ink_2,
         );
         ui.add_space(about::CRUMB_BELOW);
         // The page's own name is read out after its parent, as the path shows it.
@@ -167,14 +168,14 @@ impl AboutCard {
                 let name = RichText::new(self.name)
                     .size(about::NAME)
                     .family(bold())
-                    .color(INK);
+                    .color(colors(ui).ink);
                 ui.add_space(about::NAME_ABOVE);
                 ui.add(EguiLabel::new(name).selectable(false).extend());
                 ui.add_space(about::NAME_BELOW);
                 let version = RichText::new(self.version.as_str())
                     .size(text::LARGE)
                     .family(FontFamily::Proportional)
-                    .color(INK_2);
+                    .color(colors(ui).ink_2);
                 ui.add(EguiLabel::new(version).selectable(false).wrap());
                 ui.add_space(about::FACTS_TOP);
                 // The labels share a column as wide as the widest of them (at least
@@ -187,7 +188,7 @@ impl AboutCard {
                             .layout_no_wrap(
                                 label.as_str().to_owned(),
                                 FontId::new(text::LARGE, FontFamily::Proportional),
-                                INK_2,
+                                colors(ui).ink_2,
                             )
                             .size()
                             .x
@@ -201,13 +202,13 @@ impl AboutCard {
                             let label = RichText::new(label.as_str())
                                 .size(text::LARGE)
                                 .family(FontFamily::Proportional)
-                                .color(INK_2);
+                                .color(colors(ui).ink_2);
                             ui.add(EguiLabel::new(label).selectable(false).extend());
                         });
                         let value = RichText::new(value.as_str())
                             .size(text::LARGE)
                             .family(FontFamily::Proportional)
-                            .color(INK);
+                            .color(colors(ui).ink);
                         ui.add(EguiLabel::new(value).selectable(false).wrap());
                     });
                     // The gap stands between facts, not after the last (mockup `dl` row gap).

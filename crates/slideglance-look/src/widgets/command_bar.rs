@@ -20,6 +20,7 @@ use super::toolbar::{ToolbarButton, toolbar_separator};
 use crate::Look;
 use crate::icons::{Icon, IconSize};
 use crate::keys;
+use crate::palette::colors;
 use crate::tokens::field::{FIND_NARROW, FIND_WIDTH, GAP as FIELD_GAP, PADDING as FIELD_PADDING};
 use crate::tokens::toolbar::{BUTTON_GAP, SEPARATOR_MARGIN};
 
@@ -480,7 +481,7 @@ impl<'a, A: Clone> Toolbar<'a, A> {
             more = Some(more_button(ui));
         }
         if let Some(more) = &more {
-            let popup = Popup::menu(more).frame(menu_frame(MenuKind::Light));
+            let popup = Popup::menu(more).frame(menu_frame(MenuKind::Light, colors(ui)));
             popup.show(|ui| {
                 // Rows stand one under the next with no gap, as the mockup's menus draw them.
                 ui.spacing_mut().item_spacing.y = 0.0;
@@ -543,7 +544,7 @@ fn find_popup(
         .id(open_id.with("popup"))
         .open(open)
         .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
-        .frame(menu_frame(MenuKind::Light))
+        .frame(menu_frame(MenuKind::Light, colors(ui)))
         .show(|ui| {
             ui.horizontal(|ui| {
                 let mut field = TextField::new(look, query, name.clone(), FIND_WIDTH)

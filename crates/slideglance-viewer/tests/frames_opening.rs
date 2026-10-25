@@ -26,7 +26,7 @@ mod support;
 
 use std::path::Path;
 
-use egui::{Rect, pos2, vec2};
+use egui::{Rect, Theme, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_l10n::Language;
@@ -62,6 +62,7 @@ fn harness_in(mut viewer: Viewer, language: Language, size: (f32, f32)) -> Harne
     // As the macOS app draws it, under the system's window buttons.
     viewer.draw_title_bar(WINDOW_BUTTONS_WIDTH);
     let mut harness = Harness::builder()
+        .with_theme(Theme::Light)
         .with_size(vec2(size.0, size.1))
         .with_pixels_per_point(1.0)
         .build_ui_state(

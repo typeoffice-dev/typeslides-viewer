@@ -47,7 +47,8 @@ use egui::{
     TextureId, Ui, Vec2, Widget, WidgetInfo, pos2, vec2,
 };
 use slideglance_l10n::ScreenText;
-use slideglance_look::tokens::{ACCENT, DISABLED_OPACITY, LINE_WIDTH, show, slides, touch};
+use slideglance_look::palette::{colors, colors_of};
+use slideglance_look::tokens::{DISABLED_OPACITY, LINE_WIDTH, show, slides, touch};
 use slideglance_look::{Icon, IconSize, Look};
 
 /// One widget of this module, as the look's catalogue lists its own: the widget, the values that
@@ -242,20 +243,23 @@ impl Widget for SlideTile {
             painter.rect_stroke(
                 picture,
                 CornerRadius::ZERO,
-                Stroke::new(LINE_WIDTH, slides::BORDER),
+                Stroke::new(LINE_WIDTH, colors(ui).slide_border),
                 StrokeKind::Inside,
             );
             if self.chosen {
                 painter.rect_stroke(
                     picture,
                     CornerRadius::ZERO,
-                    Stroke::new(slides::CHOSEN_WIDTH, ACCENT),
+                    Stroke::new(slides::CHOSEN_WIDTH, colors(ui).accent),
                     StrokeKind::Outside,
                 );
             }
             let font = FontId::new(slides::NUMBER_TEXT, FontFamily::Proportional);
-            let galley =
-                painter.layout_no_wrap(self.number.as_str().to_owned(), font, slides::LABEL);
+            let galley = painter.layout_no_wrap(
+                self.number.as_str().to_owned(),
+                font,
+                colors(ui).slide_label,
+            );
             let at = match self.place {
                 NumberPlace::Beside => pos2(
                     rect.left() + NUMBER_COLUMN / 2.0 - galley.size().x / 2.0,
@@ -266,12 +270,12 @@ impl Widget for SlideTile {
                 }
             };
             let number_rect = Rect::from_min_size(at, galley.size());
-            painter.galley(at, galley, slides::LABEL);
+            painter.galley(at, galley, colors(ui).slide_label);
             if self.hidden {
                 painter.hline(
                     number_rect.x_range(),
                     number_rect.center().y,
-                    Stroke::new(LINE_WIDTH, slides::LABEL),
+                    Stroke::new(LINE_WIDTH, colors(ui).slide_label),
                 );
             }
         }
@@ -299,13 +303,17 @@ impl Widget for PendingSlide {
 /// Hatches `rect`: stripes of [`slides::PENDING_WIDTH`] in two greys at 135 degrees.
 fn hatch(painter: &egui::Painter, rect: Rect) {
     let painter = painter.with_clip_rect(rect.intersect(painter.clip_rect()));
-    painter.rect_filled(rect, CornerRadius::ZERO, slides::PENDING);
+    painter.rect_filled(
+        rect,
+        CornerRadius::ZERO,
+        colors_of(painter.ctx()).slide_pending,
+    );
     let width = slides::PENDING_WIDTH;
     // Each dark stripe runs up and to the right, its centre line where x + y is the same; from
     // the top left corner a light stripe comes first, and the two repeat every two widths
     // measured across them (x + y grows by the square root of 2 a point across).
     let (from, to) = (rect.left() + rect.top(), rect.right() + rect.bottom());
-    let stroke = Stroke::new(width, slides::PENDING_STRIPE);
+    let stroke = Stroke::new(width, colors_of(painter.ctx()).slide_pending_stripe);
     let mut c = from + 1.5 * width * SQRT_2;
     while c - width * SQRT_2 < to {
         // The line x + y = c across the rectangle's corners' span, clipped by the painter.
@@ -548,7 +556,7 @@ impl Widget for TriggerSpot {
             ui.painter().rect_stroke(
                 self.rect,
                 CornerRadius::ZERO,
-                Stroke::new(LINE_WIDTH * 2.0, ACCENT),
+                Stroke::new(LINE_WIDTH * 2.0, colors(ui).accent),
                 StrokeKind::Outside,
             );
         }

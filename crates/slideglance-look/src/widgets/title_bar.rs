@@ -18,12 +18,11 @@ use super::toolbar::ToolbarButton;
 use super::{describe, line, line_within};
 use crate::Look;
 use crate::icons::{Icon, IconSize};
-use crate::tokens::show::{
-    READING_TITLE_FILL, READING_TITLE_GAP, READING_TITLE_HEIGHT, READING_TITLE_INK,
-};
+use crate::palette::{Palette, colors};
+use crate::tokens::show::{READING_TITLE_GAP, READING_TITLE_HEIGHT};
+use crate::tokens::text;
 use crate::tokens::toolbar::BUTTON_GAP;
 use crate::tokens::window::{TITLE_BAR_HEIGHT, TITLE_GAP};
-use crate::tokens::{CHROME, INK, INK_2, text};
 
 /// What the title bar's user did this frame.
 #[derive(Debug)]
@@ -98,11 +97,11 @@ impl<'a, A: Clone> TitleBar<'a, A> {
 
     /// The bar's colour.
     #[must_use]
-    pub fn fill(&self) -> Color32 {
+    pub fn fill(&self, p: &Palette) -> Color32 {
         if self.reading {
-            READING_TITLE_FILL
+            p.reading_title_fill
         } else {
-            CHROME
+            p.chrome
         }
     }
 
@@ -166,11 +165,18 @@ impl<'a, A: Clone> TitleBar<'a, A> {
     fn reading_title(&self, ui: &Ui, area: Rect) -> Response {
         let left = area.left() + self.window_buttons + READING_TITLE_GAP;
         let room = (area.right() - left).max(0.0);
-        let galley = line_within(ui, &self.name, text::LARGE, READING_TITLE_INK, room);
+        let galley = line_within(
+            ui,
+            &self.name,
+            text::LARGE,
+            colors(ui).reading_title_ink,
+            room,
+        );
         let size = galley.size();
         let cut = galley.elided;
         let at = pos2(left, area.center().y - size.y / 2.0);
-        ui.painter().galley(at, galley, READING_TITLE_INK);
+        ui.painter()
+            .galley(at, galley, colors(ui).reading_title_ink);
         let mut response = ui.interact(
             Rect::from_min_size(at, size),
             ui.make_persistent_id("slideglance-look reading title"),
@@ -188,13 +194,18 @@ impl<'a, A: Clone> TitleBar<'a, A> {
     /// `left`.
     fn title(&self, ui: &Ui, area: Rect, left: f32) -> Response {
         let icon_side = f32::from(IconSize::S16.points());
-        let state = self
-            .state
-            .as_ref()
-            .map(|s| line(ui, s, text::LARGE, FontFamily::Proportional, INK_2));
+        let state = self.state.as_ref().map(|s| {
+            line(
+                ui,
+                s,
+                text::LARGE,
+                FontFamily::Proportional,
+                colors(ui).ink_2,
+            )
+        });
         let state_width = state.as_ref().map_or(0.0, |g| TITLE_GAP + g.size().x);
         let room = (area.right() - left - icon_side - TITLE_GAP - state_width).max(0.0);
-        let name_galley = line_within(ui, &self.name, text::LARGE, INK, room);
+        let name_galley = line_within(ui, &self.name, text::LARGE, colors(ui).ink, room);
         let width = icon_side + TITLE_GAP + name_galley.size().x + state_width;
         let x = (area.center().x - width / 2.0).max(left);
         let rect = Rect::from_min_size(
@@ -208,16 +219,24 @@ impl<'a, A: Clone> TitleBar<'a, A> {
             self.icon,
             IconSize::S16,
             pos2(x, mid - icon_side / 2.0),
-            INK_2,
+            colors(ui).ink_2,
             true,
         );
         let mut at = x + icon_side + TITLE_GAP;
         let cut = name_galley.elided;
         let name_width = name_galley.size().x;
-        painter.galley(pos2(at, mid - name_galley.size().y / 2.0), name_galley, INK);
+        painter.galley(
+            pos2(at, mid - name_galley.size().y / 2.0),
+            name_galley,
+            colors(ui).ink,
+        );
         at += name_width + TITLE_GAP;
         if let Some(state) = state {
-            painter.galley(pos2(at, mid - state.size().y / 2.0), state, INK_2);
+            painter.galley(
+                pos2(at, mid - state.size().y / 2.0),
+                state,
+                colors(ui).ink_2,
+            );
         }
         let mut response = ui.interact(
             rect,

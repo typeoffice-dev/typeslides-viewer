@@ -6,6 +6,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use egui::Theme;
 use egui_kittest::Harness;
 use slideglance_doc::ENTRY;
 use slideglance_font::{AppFonts, DirectorySource};
@@ -85,6 +86,7 @@ pub fn window(viewer: Viewer) -> Harness<'static, Viewer> {
         .clone();
     viewer.look().apply(&egui::Context::default());
     Harness::builder()
+        .with_theme(Theme::Light)
         .with_size(egui::vec2(WINDOW[0], WINDOW[1]))
         .with_context_setup(move |ctx| ctx.set_fonts(made.clone()))
         .wgpu()
@@ -107,6 +109,7 @@ pub fn window_in_fonts(
         .entry(slideglance_look::fonts::bold())
         .or_insert(regular);
     Harness::builder()
+        .with_theme(Theme::Light)
         .with_size(egui::vec2(size[0], size[1]))
         .with_context_setup(move |ctx| ctx.set_fonts(fonts.clone()))
         .build_ui_state(|ui, viewer: &mut Viewer| viewer.show(ui), viewer)

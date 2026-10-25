@@ -11,15 +11,16 @@ use slideglance_l10n::ScreenText;
 
 use super::name;
 use crate::fonts::bold;
+use crate::palette::colors;
 use crate::tokens::keys::*;
-use crate::tokens::{INK, INK_3, LINE_WIDTH, PANEL, text};
+use crate::tokens::{LINE_WIDTH, text};
 
 /// One group of the sheet drawn as a card: its name, then the rows `add` draws (mockup
 /// `.vw-kg`). Screen readers read the card as a group named by its name.
 pub fn key_card<R>(ui: &mut Ui, title: &ScreenText, add: impl FnOnce(&mut Ui) -> R) -> R {
     Frame::new()
-        .fill(PANEL)
-        .stroke(Stroke::new(LINE_WIDTH, CARD_BORDER))
+        .fill(colors(ui).panel)
+        .stroke(Stroke::new(LINE_WIDTH, colors(ui).keys_card_border))
         .corner_radius(CornerRadius::same(CARD_RADIUS))
         .inner_margin(Margin::symmetric(CARD_PADDING.0, CARD_PADDING.1))
         .show(ui, |ui| {
@@ -29,10 +30,10 @@ pub fn key_card<R>(ui: &mut Ui, title: &ScreenText, add: impl FnOnce(&mut Ui) ->
             let heading = ui.painter().layout_no_wrap(
                 title.as_str().to_owned(),
                 FontId::new(HEADING_SIZE, bold()),
-                INK,
+                colors(ui).ink,
             );
             let (rect, response) = ui.allocate_exact_size(heading.size(), Sense::hover());
-            ui.painter().galley(rect.min, heading, INK);
+            ui.painter().galley(rect.min, heading, colors(ui).ink);
             name(&response, Role::Heading, true, title);
             ui.add_space(HEADING_BELOW);
             add(ui)
@@ -75,9 +76,13 @@ impl Widget for KeyRow {
         ui.painter().hline(
             top.x..=top.x + width,
             top.y + LINE_WIDTH / 2.0,
-            Stroke::new(LINE_WIDTH, ROW_LINE),
+            Stroke::new(LINE_WIDTH, colors(ui).keys_row_line),
         );
-        let ink = if self.enabled { INK } else { INK_3 };
+        let ink = if self.enabled {
+            colors(ui).ink
+        } else {
+            colors(ui).ink_3
+        };
         let label = ui.painter().layout_no_wrap(
             self.name.as_str().to_owned(),
             FontId::new(text::BODY, FontFamily::Proportional),
@@ -135,7 +140,11 @@ impl KeyCap {
     }
 
     fn galley(&self, ui: &Ui, wrap: f32) -> std::sync::Arc<egui::Galley> {
-        let ink = if self.enabled { INK } else { INK_3 };
+        let ink = if self.enabled {
+            colors(ui).ink
+        } else {
+            colors(ui).ink_3
+        };
         let mut job = LayoutJob::single_section(
             self.keys.as_str().to_owned(),
             TextFormat::simple(FontId::new(CAP_TEXT, FontFamily::Proportional), ink),
@@ -156,11 +165,15 @@ impl KeyCap {
         ui.painter().rect(
             rect,
             CornerRadius::same(CAP_RADIUS),
-            CAP_FILL,
-            Stroke::new(LINE_WIDTH, CAP_BORDER),
+            colors(ui).keys_cap_fill,
+            Stroke::new(LINE_WIDTH, colors(ui).keys_cap_border),
             egui::StrokeKind::Inside,
         );
-        let ink = if self.enabled { INK } else { INK_3 };
+        let ink = if self.enabled {
+            colors(ui).ink
+        } else {
+            colors(ui).ink_3
+        };
         // A right-aligned galley's lines end at its origin's x.
         let origin = pos2(
             rect.right() - CAP_PADDING - LINE_WIDTH,

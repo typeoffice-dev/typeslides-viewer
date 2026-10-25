@@ -13,7 +13,7 @@
 
 use std::path::{Path, PathBuf};
 
-use egui::{Rect, pos2, vec2};
+use egui::{Rect, Theme, pos2, vec2};
 use egui_kittest::Harness;
 use slideglance_doc::ENTRY;
 use slideglance_l10n::{Args, Language, Message};
@@ -43,6 +43,7 @@ fn viewer(language: Language) -> Viewer {
 /// `viewer` drawn in a window of `size`, run until it settles.
 fn harness(viewer: Viewer, size: (f32, f32)) -> Harness<'static, Viewer> {
     let mut harness = Harness::builder()
+        .with_theme(Theme::Light)
         .with_size(vec2(size.0, size.1))
         .build_ui_state(
             |ui, viewer: &mut Viewer| {
@@ -149,6 +150,7 @@ fn the_empty_states_fit() {
 #[test]
 fn the_pseudo_run_reports_a_text_that_does_not_fit() {
     let mut harness = Harness::builder()
+        .with_theme(Theme::Light)
         .with_size(vec2(120.0, 60.0))
         .with_context_setup(|ctx| ctx.set_fonts(pseudo::ui_fonts()))
         .build_ui_state(

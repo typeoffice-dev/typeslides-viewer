@@ -13,7 +13,7 @@ pub mod common;
 pub mod export;
 pub mod motion;
 
-use egui::{Rect, pos2};
+use egui::{Rect, Theme, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_doc::ENTRY;
@@ -121,6 +121,7 @@ pub fn framed(
 ) -> egui_kittest::Harness<'static, Framed> {
     viewer.set_language(language);
     let mut harness = egui_kittest::Harness::builder()
+        .with_theme(Theme::Light)
         .with_size(egui::vec2(size.0, size.1))
         .with_pixels_per_point(1.0)
         .build_ui_state(

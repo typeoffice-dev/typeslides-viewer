@@ -8,10 +8,9 @@ use super::{Button, name};
 use crate::Look;
 use crate::icons::{Icon, IconSize};
 use crate::keys;
+use crate::palette::{MessageColors, Palette, colors};
 use crate::tokens::message::*;
-use crate::tokens::{
-    LINE_WIDTH, MESSAGE_ERROR, MESSAGE_INFO, MESSAGE_WARNING, MessageColors, text,
-};
+use crate::tokens::{LINE_WIDTH, text};
 
 /// What a message bar says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,11 +26,11 @@ pub enum MessageKind {
 impl MessageKind {
     /// Its colours.
     #[must_use]
-    pub fn colors(self) -> MessageColors {
+    pub fn colors(self, p: &Palette) -> MessageColors {
         match self {
-            MessageKind::Info => MESSAGE_INFO,
-            MessageKind::Warning => MESSAGE_WARNING,
-            MessageKind::Error => MESSAGE_ERROR,
+            MessageKind::Info => p.message_info,
+            MessageKind::Warning => p.message_warning,
+            MessageKind::Error => p.message_error,
         }
     }
 
@@ -107,7 +106,7 @@ impl<'a> MessageBar<'a> {
 
     /// Draws the bar at the top of `ui`'s space, as wide as it.
     pub fn show(self, ui: &mut Ui) -> MessageBarResponse {
-        let colors = self.kind.colors();
+        let colors = self.kind.colors(colors(ui));
         let font = FontId::new(text::BODY, FontFamily::Proportional);
         let icon_side = f32::from(IconSize::S16.points());
         let close_side = f32::from(IconSize::S12.points());

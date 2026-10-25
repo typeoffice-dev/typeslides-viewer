@@ -6,7 +6,7 @@ mod common;
 
 use std::sync::Arc;
 
-use egui::{Key as EguiKey, Ui, vec2};
+use egui::{Key as EguiKey, Theme, Ui, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_font::AppFonts;
@@ -96,6 +96,7 @@ fn harness() -> Harness<'static, State> {
         dialog_outcomes: Vec::new(),
     };
     Harness::builder()
+        .with_theme(Theme::Light)
         .with_size(vec2(1000.0, 500.0))
         .build_ui_state(draw, state)
 }

@@ -13,9 +13,10 @@ use super::line;
 use super::menu::{MenuItem, MenuKind, menu_frame};
 use crate::Look;
 use crate::icons::{Icon, IconSize};
+use crate::palette::{colors, colors_of};
 use crate::tokens::dropdown::*;
 use crate::tokens::field::RING;
-use crate::tokens::{ACCENT, ACCENT_SOFT, FIELD_BORDER, INK, INK_3, LINE_WIDTH, PANEL, text};
+use crate::tokens::{LINE_WIDTH, text};
 
 /// A dropdown of `options`, each a value of `T` with its name; `chosen` is the index of the
 /// one shown. The box is [`HEIGHT`] high and `width` wide; pressed, it opens the list of names
@@ -68,7 +69,11 @@ impl<'a, T: Clone> Dropdown<'a, T> {
         } else {
             Sense::hover()
         };
-        let ink = if self.enabled { INK } else { INK_3 };
+        let ink = if self.enabled {
+            colors(ui).ink
+        } else {
+            colors(ui).ink_3
+        };
         let galley = shown
             .as_ref()
             .map(|name| line(ui, name, text::BODY, FontFamily::Proportional, ink));
@@ -95,8 +100,12 @@ impl<'a, T: Clone> Dropdown<'a, T> {
         let open = Popup::is_id_open(ui.ctx(), list);
         if ui.is_rect_visible(rect) {
             let radius = CornerRadius::same(RADIUS);
-            ui.painter().rect_filled(rect, radius, PANEL);
-            let border = if open { ACCENT } else { FIELD_BORDER };
+            ui.painter().rect_filled(rect, radius, colors(ui).panel);
+            let border = if open {
+                colors(ui).accent
+            } else {
+                colors(ui).field_border
+            };
             ui.painter().rect_stroke(
                 rect,
                 radius,
@@ -107,7 +116,7 @@ impl<'a, T: Clone> Dropdown<'a, T> {
                 ui.painter().rect_stroke(
                     rect.expand(RING / 2.0),
                     CornerRadius::same(RADIUS + 1),
-                    Stroke::new(RING, ACCENT_SOFT),
+                    Stroke::new(RING, colors(ui).accent_soft),
                     StrokeKind::Middle,
                 );
             }
@@ -157,7 +166,7 @@ impl<'a, T: Clone> Dropdown<'a, T> {
 fn pick<T: Clone>(dropdown: &Dropdown<'_, T>, response: &Response, width: f32) -> Option<T> {
     let mut picked = None;
     Popup::menu(response)
-        .frame(menu_frame(MenuKind::Light))
+        .frame(menu_frame(MenuKind::Light, colors_of(&response.ctx)))
         .gap(LIST_GAP)
         .width(width)
         .show(|ui| {

@@ -9,11 +9,9 @@ use slideglance_l10n::ScreenText;
 use super::{describe, line, wrapped};
 use crate::Look;
 use crate::icons::{Icon, IconSize};
+use crate::palette::colors;
 use crate::tokens::checkbox::*;
-use crate::tokens::{
-    ACCENT, CHECK_BORDER, DISABLED_OPACITY, INK, INK_2, INK_3, LINE_WIDTH, ON_ACCENT, PANEL,
-    PROSE_WIDTH, text,
-};
+use crate::tokens::{DISABLED_OPACITY, LINE_WIDTH, PROSE_WIDTH, text};
 
 /// A checkbox toggling `checked`, labelled `text`, with an optional description under the
 /// label, wrapped at [`PROSE_WIDTH`] and given to screen readers as the checkbox's
@@ -57,7 +55,11 @@ impl<'a> Checkbox<'a> {
 
 impl Widget for Checkbox<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let ink = if self.enabled { INK } else { INK_3 };
+        let ink = if self.enabled {
+            colors(ui).ink
+        } else {
+            colors(ui).ink_3
+        };
         let label = line(ui, &self.text, text::SMALL, FontFamily::Proportional, ink);
         let wrap_at = (ui.available_width() - BOX - GAP).clamp(0.0, PROSE_WIDTH);
         let description = self.description.as_ref().map(|d| {
@@ -65,7 +67,11 @@ impl Widget for Checkbox<'_> {
                 ui,
                 d,
                 text::SMALL,
-                if self.enabled { INK_2 } else { INK_3 },
+                if self.enabled {
+                    colors(ui).ink_2
+                } else {
+                    colors(ui).ink_3
+                },
                 wrap_at,
             )
         });
@@ -104,22 +110,23 @@ impl Widget for Checkbox<'_> {
             };
             let radius = CornerRadius::same(RADIUS);
             if *self.checked {
-                ui.painter().rect_filled(box_rect, radius, dim(ACCENT));
+                ui.painter()
+                    .rect_filled(box_rect, radius, dim(colors(ui).accent));
                 let side = f32::from(IconSize::S12.points());
                 self.look.paint_icon(
                     ui,
                     Icon::Checkmark,
                     IconSize::S12,
                     box_rect.center() - vec2(side, side) / 2.0,
-                    ON_ACCENT,
+                    colors(ui).on_accent,
                     self.enabled,
                 );
             } else {
                 ui.painter().rect(
                     box_rect,
                     radius,
-                    PANEL,
-                    Stroke::new(LINE_WIDTH, dim(CHECK_BORDER)),
+                    colors(ui).panel,
+                    Stroke::new(LINE_WIDTH, dim(colors(ui).check_border)),
                     StrokeKind::Inside,
                 );
             }
@@ -131,7 +138,7 @@ impl Widget for Checkbox<'_> {
                 ui.painter().galley(
                     pos2(x, label_top + label_height + DESCRIPTION_GAP),
                     d,
-                    INK_2,
+                    colors(ui).ink_2,
                 );
             }
         }
