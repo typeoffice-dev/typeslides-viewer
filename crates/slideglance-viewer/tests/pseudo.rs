@@ -176,7 +176,8 @@ fn the_pseudo_run_reports_a_text_that_does_not_fit() {
 }
 
 /// Every test file of this crate that builds a kittest harness draws it in every language and
-/// reads its frames with `assert_fits` (or `assert_fits_with_status_bar`, which allows the status
+/// reads its frames with `assert_fits` (or `assert_fits_scrolled`, which allows the rows a
+/// scrolled page leaves under its edge, or `assert_fits_with_status_bar`, which allows the status
 /// bar's left ellipsis).
 #[test]
 fn every_kittest_file_runs_in_the_pseudo_language() {
@@ -190,7 +191,9 @@ fn every_kittest_file_runs_in_the_pseudo_language() {
         let text = std::fs::read_to_string(&path).unwrap();
         if text.contains("egui_kittest::")
             && !(text.contains("every_language(")
-                && (text.contains("assert_fits(") || text.contains("assert_fits_with_status_bar(")))
+                && (text.contains("assert_fits(")
+                    || text.contains("assert_fits_scrolled(")
+                    || text.contains("assert_fits_with_status_bar(")))
         {
             missing.push(path.display().to_string());
         }

@@ -148,6 +148,20 @@ pub fn findings(output: &FullOutput, screen: Rect) -> Vec<Finding> {
     found
 }
 
+/// Fails with every finding of `output` on `screen` as [`assert_fits`] does, but for the rows a
+/// scrolled page leaves under its lower edge, which are read by scrolling.
+///
+/// # Panics
+///
+/// When a text does not fit.
+pub fn assert_fits_scrolled(output: &FullOutput, screen: Rect, what: &str) {
+    let found: Vec<_> = findings(output, screen)
+        .into_iter()
+        .filter(|f| !f.cut_at_scroll_edge())
+        .collect();
+    assert!(found.is_empty(), "{what}: {found:#?}");
+}
+
 /// Fails with every finding of `output` on `screen`, naming `what` the frame shows.
 ///
 /// # Panics

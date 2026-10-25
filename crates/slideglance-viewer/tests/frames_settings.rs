@@ -412,13 +412,8 @@ fn every_settings_frame_fits_in_every_language() {
                         .collect();
                     assert!(found.is_empty(), "{label}: {found:#?}");
                 } else {
-                    // A page taller than the window scrolls: the row its lower edge cuts is
-                    // read by scrolling.
-                    let found: Vec<_> = pseudo::findings(harness.output(), screen)
-                        .into_iter()
-                        .filter(|f| !f.cut_at_scroll_edge())
-                        .collect();
-                    assert!(found.is_empty(), "{label}: {found:#?}");
+                    // A page taller than the window scrolls.
+                    pseudo::assert_fits_scrolled(harness.output(), screen, &label);
                 }
             }
         }
