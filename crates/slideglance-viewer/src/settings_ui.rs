@@ -42,7 +42,7 @@ use crate::keys::{
 use crate::settings::{Appearance, Motion, Section};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::settings::{PdfFolder, Startup};
-use crate::{BarCommand, Page, Viewer, keys};
+use crate::{BarCommand, Page, Viewer};
 
 /// What the user did on a page of the settings.
 #[derive(Clone, Debug, PartialEq)]
@@ -186,7 +186,7 @@ impl Viewer {
                 .unwrap_or(0);
             let name = l10n.text(VIEWER_SETTINGS_LANGUAGE);
             let (_, picked) = SettingRow::new(name.clone())
-                .description(l10n.text(keys::VIEWER_SETTINGS_LANGUAGE__DESCRIPTION))
+                .description(l10n.text(VIEWER_SETTINGS_LANGUAGE__DESCRIPTION))
                 .show(ui, |ui| {
                     Dropdown::new(look, name, options, chosen, SETTING_VALUE_WIDTH).show(ui)
                 });
