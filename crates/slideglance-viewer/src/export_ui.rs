@@ -14,7 +14,7 @@ use slideglance_look::widgets::{
 
 use crate::Viewer;
 use crate::export::{Form, LeftOut, LeftOutKind, Stage, cause_text};
-use crate::hosts::{ExportDialog, ViewerDialog};
+use crate::hosts::{ExportDialog, ViewerDialog, failure_body, failure_spec};
 use crate::keys::{
     VIEWER_PDF_CANCEL, VIEWER_PDF_DIALOG, VIEWER_PDF_DONE, VIEWER_PDF_DONE_PARTLY,
     VIEWER_PDF_EXISTS, VIEWER_PDF_EXISTS__HINT, VIEWER_PDF_EXISTS_TITLE, VIEWER_PDF_FAILURE,
@@ -89,6 +89,7 @@ impl Viewer {
                     ],
                 },
                 ViewerDialog::Link(link) => link_spec(l10n, link),
+                ViewerDialog::Failure(_) => failure_spec(l10n),
             },
             |dialog, ui| match dialog {
                 ViewerDialog::Export(ExportDialog::Form(form)) => {
@@ -100,6 +101,7 @@ impl Viewer {
                     export_question_body(ui, l10n, form);
                 }
                 ViewerDialog::Link(link) => link_body_ui(ui, l10n, link),
+                ViewerDialog::Failure(problem) => failure_body(ui, l10n, problem),
             },
         );
         // The save dialog is the system's: asked for here, shown by the app after the frame.

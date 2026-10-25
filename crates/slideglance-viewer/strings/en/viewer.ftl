@@ -32,9 +32,9 @@ viewer-fetching-faces = Downloading the fonts the presentation asks for ({ $coun
 viewer-fonts-unfetched = Some app fonts could not be downloaded.
 
 ## Changes made to the open presentation from outside
-viewer-refresh-show = The presentation changed. The changes are applied when the slide show ends.
-viewer-refresh-pptx = The PPTX file changed.
-viewer-refresh-manual = The presentation changed.
-viewer-refresh-apply = Apply
-viewer-refresh-reimport = Import Again
-viewer-refresh-updated = Changes applied.
+viewer-refresh-changed = The file changed.
+viewer-refresh-reload = Reload
+viewer-refresh-updated = The file changed. Showing the latest version.
+viewer-refresh-failed = Couldn't open the changed file. Showing the previous version.
+viewer-refresh-details = Details
+viewer-refresh-details-ok = OK

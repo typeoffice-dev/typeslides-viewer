@@ -42,7 +42,7 @@ use crate::keys::{
 use crate::settings::{Appearance, Motion, Section};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::settings::{PdfFolder, Startup};
-use crate::{BarCommand, Page, Viewer};
+use crate::{BarCommand, Page, Viewer, keys};
 
 /// What the user did on a page of the settings.
 #[derive(Clone, Debug, PartialEq)]
@@ -185,8 +185,13 @@ impl Viewer {
                 .position(|(language, _)| *language == self.chosen_language())
                 .unwrap_or(0);
             let name = l10n.text(VIEWER_SETTINGS_LANGUAGE);
+            // On macOS the system's open and save dialogs take the language at the next launch.
+            #[cfg(target_os = "macos")]
+            let description = keys::VIEWER_SETTINGS_LANGUAGE_MACOS;
+            #[cfg(not(target_os = "macos"))]
+            let description = keys::VIEWER_SETTINGS_LANGUAGE__DESCRIPTION;
             let (_, picked) = SettingRow::new(name.clone())
-                .description(l10n.text(VIEWER_SETTINGS_LANGUAGE__DESCRIPTION))
+                .description(l10n.text(description))
                 .show(ui, |ui| {
                     Dropdown::new(look, name, options, chosen, SETTING_VALUE_WIDTH).show(ui)
                 });

@@ -42,6 +42,9 @@ fn main() -> RunResult {
         fonts::app_font_dir(std::env::var_os("SLIDEGLANCE_FONTS"), exe.as_deref()),
     );
     let places = desktop::places(&viewer);
+    // Before AppKit starts and reads the app's languages for its panels.
+    #[cfg(target_os = "macos")]
+    dialog_language::follow(viewer.chosen_language());
     let options = NativeOptions {
         viewport: desktop::viewport(&viewer, &places),
         // The window's place is kept in the app data the viewer shares with the editor
@@ -78,6 +81,8 @@ fn main() -> RunResult {
 
 #[cfg(not(target_arch = "wasm32"))]
 mod colour;
+#[cfg(target_os = "macos")]
+mod dialog_language;
 #[cfg(not(target_arch = "wasm32"))]
 mod dialogs;
 #[cfg(not(target_arch = "wasm32"))]
@@ -103,6 +108,8 @@ mod desktop {
     use eframe::icon_data::from_png_bytes;
     use eframe::{App, Frame};
     use slideglance_font::{AppFonts, InstalledFonts};
+    #[cfg(target_os = "macos")]
+    use slideglance_l10n::Language;
     #[cfg(target_os = "macos")]
     use slideglance_l10n::Message;
     use slideglance_look::tokens::window::MIN_WINDOW;
@@ -141,6 +148,9 @@ mod desktop {
         motion: SystemMotion,
         #[cfg(target_os = "macos")]
         menu: Option<MenuBar>,
+        /// The language last written for the system's dialogs.
+        #[cfg(target_os = "macos")]
+        dialog_language: Option<Language>,
     }
 
     impl Window {
@@ -172,9 +182,13 @@ mod desktop {
                 .as_ref()
                 .and_then(|set| set.installed())
                 .and_then(|installed| FontWatch::new(installed));
+            #[cfg(target_os = "macos")]
+            let dialog_language = viewer.chosen_language();
             Window {
                 viewer,
                 dialogs: FileDialogs::new(Rfd),
+                #[cfg(target_os = "macos")]
+                dialog_language,
                 title,
                 fonts,
                 font_watch,
@@ -224,6 +238,12 @@ mod desktop {
             }
             if tracked.save {
                 self.save_places();
+            }
+            // The system's dialogs follow the language chosen from the next launch on.
+            #[cfg(target_os = "macos")]
+            if self.viewer.chosen_language() != self.dialog_language {
+                self.dialog_language = self.viewer.chosen_language();
+                crate::dialog_language::follow(self.dialog_language);
             }
             // The UI fonts follow the UI language: made again only when it changed.
             let language = self.viewer.language();

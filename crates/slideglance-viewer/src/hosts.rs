@@ -18,6 +18,11 @@ use slideglance_l10n::Message;
 use slideglance_look::widgets::DialogHost;
 use slideglance_look::widgets::{Bar, BarOutcome, MessageHost, MessageKind};
 
+#[cfg(not(target_arch = "wasm32"))]
+use slideglance_l10n::Localizer;
+#[cfg(not(target_arch = "wasm32"))]
+use slideglance_look::widgets::{DialogButton, DialogKind, DialogSpec, Label};
+
 use crate::Viewer;
 use crate::commands::Command;
 use crate::dispatch::OpenRequest;
@@ -25,6 +30,8 @@ use crate::dispatch::OpenRequest;
 use crate::export::Form;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::export_ui::ExportBarAction;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::keys;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::links::LinkDialog;
 
@@ -45,6 +52,8 @@ pub(crate) enum ViewerDialog {
     Export(ExportDialog),
     /// A link pressed in a show ([`crate::links`]).
     Link(LinkDialog),
+    /// Why the changed files did not build (「자세히」 on the bar that says so).
+    Failure(Message),
 }
 
 /// What a bar's button asks for.
@@ -55,9 +64,12 @@ pub enum BarCommand {
     /// A button of the PDF export's bar.
     #[cfg(not(target_arch = "wasm32"))]
     Export(ExportBarAction),
-    /// 「반영」 · 「다시 가져오기」: takes the changes made from outside that wait.
+    /// 「새로 고침」: takes the changes made from outside that wait.
     #[cfg(not(target_arch = "wasm32"))]
     Refresh,
+    /// 「자세히」: why the changed files did not build.
+    #[cfg(not(target_arch = "wasm32"))]
+    Details,
 }
 
 /// The hosts the viewer holds: one dialog and one bar at a time.
@@ -78,6 +90,8 @@ enum Source {
     Refresh,
     #[cfg(not(target_arch = "wasm32"))]
     Updated,
+    #[cfg(not(target_arch = "wasm32"))]
+    Failed,
     Unsaved,
     Fallen,
 }
@@ -142,20 +156,21 @@ impl Viewer {
     /// that the last one was taken.
     #[cfg(not(target_arch = "wasm32"))]
     fn refresh_bar(&self) -> Option<(Source, Bar<BarCommand>)> {
-        use crate::following::RefreshReason;
         use crate::keys::{
-            VIEWER_REFRESH_APPLY, VIEWER_REFRESH_MANUAL, VIEWER_REFRESH_PPTX,
-            VIEWER_REFRESH_REIMPORT, VIEWER_REFRESH_SHOW, VIEWER_REFRESH_UPDATED,
+            VIEWER_REFRESH_CHANGED, VIEWER_REFRESH_DETAILS, VIEWER_REFRESH_FAILED,
+            VIEWER_REFRESH_RELOAD, VIEWER_REFRESH_UPDATED,
         };
 
+        if self.rebuild_problem().is_some() {
+            let bar = Bar::new(MessageKind::Warning, Message::from(VIEWER_REFRESH_FAILED))
+                .action(VIEWER_REFRESH_DETAILS, BarCommand::Details);
+            return Some((Source::Failed, bar));
+        }
+        // A slide show, a PPTX file and 「파일이 수정되면 자동으로 새로 고침」 off all wait for
+        // the same button.
         if self.refresh_waiting() {
-            let (message, button) = match self.refresh_reason() {
-                Some(RefreshReason::Show) => (VIEWER_REFRESH_SHOW, VIEWER_REFRESH_APPLY),
-                Some(RefreshReason::Pptx) => (VIEWER_REFRESH_PPTX, VIEWER_REFRESH_REIMPORT),
-                Some(RefreshReason::Manual) | None => (VIEWER_REFRESH_MANUAL, VIEWER_REFRESH_APPLY),
-            };
-            let bar = Bar::new(MessageKind::Info, Message::from(message))
-                .primary_action(button, BarCommand::Refresh);
+            let bar = Bar::new(MessageKind::Info, Message::from(VIEWER_REFRESH_CHANGED))
+                .primary_action(VIEWER_REFRESH_RELOAD, BarCommand::Refresh);
             return Some((Source::Refresh, bar));
         }
         self.refresh_updated().then(|| {
@@ -196,6 +211,12 @@ impl Viewer {
             (Source::Refresh, BarOutcome::Action(BarCommand::Refresh)) => self.apply_refresh(),
             #[cfg(not(target_arch = "wasm32"))]
             (Source::Updated, BarOutcome::Closed) => self.close_refresh_updated(),
+            #[cfg(not(target_arch = "wasm32"))]
+            (Source::Failed, BarOutcome::Action(BarCommand::Details)) => {
+                if let Some(problem) = self.rebuild_problem().cloned() {
+                    self.hosts.dialogs.open(ViewerDialog::Failure(problem));
+                }
+            }
             (Source::Unsaved, BarOutcome::Closed) => self.data_notices.close_unsaved(),
             (Source::Fallen, BarOutcome::Closed) => self.data_notices.close_fallen(),
             _ => {}
@@ -235,5 +256,49 @@ impl Viewer {
     pub(crate) fn show_dialogs(&mut self, ctx: &Context) {
         self.show_export_dialogs(ctx);
         self.show_link_dialogs(ctx);
+        self.show_failure_dialog(ctx);
     }
+
+    /// Why the changed files did not build, while the last build that did stays shown;
+    /// `None` when the files build or nothing was built from them yet.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn rebuild_problem(&self) -> Option<&Message> {
+        let shown = self.shown.as_ref()?;
+        shown.built()?;
+        shown.problem()
+    }
+
+    /// Draws why the changed files did not build while that dialog is open; its button and
+    /// Esc close it.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn show_failure_dialog(&mut self, ctx: &Context) {
+        let Some(ViewerDialog::Failure(problem)) = self.hosts.dialogs.current().cloned() else {
+            return;
+        };
+        let (look, l10n) = (&self.look, &self.l10n);
+        self.hosts.dialogs.show(
+            ctx,
+            look,
+            |_| failure_spec(l10n),
+            |_, ui| failure_body(ui, l10n, &problem),
+        );
+    }
+}
+
+/// The title, width and button of the dialog that says why the changed files did not build.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn failure_spec(l10n: &Localizer) -> DialogSpec {
+    DialogSpec {
+        title: l10n.text(keys::VIEWER_REFRESH_FAILED),
+        kind: DialogKind::Question,
+        buttons: vec![DialogButton::primary(
+            l10n.text(keys::VIEWER_REFRESH_DETAILS_OK),
+        )],
+    }
+}
+
+/// Draws why the changed files did not build: the build's own message.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn failure_body(ui: &mut Ui, l10n: &Localizer, problem: &Message) {
+    ui.add(Label::new(l10n.message(problem)).wrap());
 }
