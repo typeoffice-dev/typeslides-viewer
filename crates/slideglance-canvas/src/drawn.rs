@@ -360,10 +360,11 @@ impl SlideCache {
         }
         let drawn = self.drawn(deck, index, options)?;
         self.work.rastered += 1;
-        let raster = slideglance_raster::render(
+        let raster = slideglance_raster::render_cached(
             &drawn.rendered.list,
             drawn.rendered.faces.as_slice(),
             scale,
+            Some(&self.ahead.images),
         )
         .map_err(CanvasError::Raster)?;
         let drawn_size = [raster.width() as usize, raster.height() as usize];
@@ -541,7 +542,7 @@ impl SlideCache {
         };
         self.ahead.asked = jobs.len() + 1;
         if still {
-            let landed = draw_job(deck, options, job);
+            let landed = draw_job(deck, options, &self.ahead.images, job);
             self.land(ctx, landed);
             self.ahead.asked -= 1;
         }
