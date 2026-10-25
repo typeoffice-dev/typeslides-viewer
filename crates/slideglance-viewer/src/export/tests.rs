@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
+use std::thread::sleep;
 use std::time::Duration;
 
 use egui::Context;
@@ -32,6 +33,15 @@ mod support;
 mod pseudo;
 
 use support::{RecordingHost, shot, viewer_over, window, window_in_fonts};
+
+/// Waits until the presentation `v` was asked to open has opened or been refused.
+fn opened(v: &mut Viewer) {
+    let ctx = Context::default();
+    while v.opening_pending() {
+        sleep(Duration::from_millis(5));
+        v.logic(&ctx);
+    }
+}
 
 type Answers = Sender<Result<Vec<LeftOut>, ExportCause>>;
 
@@ -625,6 +635,7 @@ fn a_presentation_opened_from_a_path_names_the_export_and_one_handed_over_takes_
     v.set_app_fonts(Some(common::app_fonts()));
     v.set_export_host(host());
     v.open_path(&root);
+    opened(&mut v);
     assert_eq!(v.slide_count(), 3);
     v.begin_pdf_export();
     let form = dialog_form(&v);
@@ -678,6 +689,7 @@ fn the_export_bar_is_an_arm_of_the_window_bar_below_a_refusal_and_closed_through
     let stray = dir.join("notes.txt");
     std::fs::write(&stray, b"not a presentation").unwrap();
     v.open_path(&stray);
+    opened(&mut v);
     assert_eq!(v.bar().map(|b| b.kind), Some(MessageKind::Error));
     v.bar_pressed(&Context::default(), BarOutcome::Closed);
     assert_eq!(v.bar().map(|b| b.kind), Some(MessageKind::Info));
@@ -702,6 +714,7 @@ fn the_export_dialog_starts_as_the_settings_say() {
     v.set_app_fonts(Some(common::app_fonts()));
     v.set_export_host(host());
     v.open_path(&root);
+    opened(&mut v);
     v.export.last_folder = Some(last.clone());
     let started = |v: &mut Viewer| {
         v.begin_pdf_export();

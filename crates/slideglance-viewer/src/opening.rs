@@ -5,13 +5,15 @@
 //! A folder is a presentation when it holds the deck module ([`ENTRY`]); it is opened as a
 //! view session ([`Session::view`]), which takes no write lock. A PPTX file is imported in
 //! memory into a view session over the imported files ([`Session::view_pptx`]), read-only:
-//! nothing is written, its binary parts stay in the file until they are loaded. What cannot be
-//! opened leaves the presentation shown as it was and is answered with an [`OpenRefusal`],
-//! which the window shows as an error bar with the button that opens another one.
+//! nothing is written, its binary parts stay in the file until they are loaded. Either session
+//! lives on a thread of its own ([`crate::following`]), so the window draws while it opens. What
+//! cannot be opened leaves the presentation shown as it was and is answered with an
+//! [`OpenRefusal`], which the window shows as an error bar with the button that opens another
+//! one.
 //!
-//! Opening is not an edit: it builds the presentation once, in full, before the first frame
-//! that shows it, and resets the canvas. An edit made afterwards by the presentation's writer
-//! goes through the session's incremental path as before.
+//! Opening is not an edit: it builds the presentation once, in full, before it is shown, and
+//! resets the canvas. An edit made afterwards by the presentation's writer goes through the
+//! session's incremental path as before.
 //!
 //! Bound: the recent list ([`RECENT_MAX`] entries)
 //! and the rows the start page shows of it (at most the shown count), read again when the
@@ -30,7 +32,10 @@ use slideglance_l10n::{Args, DateTime, ScreenText};
 use slideglance_look::widgets::{
     RecentEntry as StartEntry, RecentKind as StartKind, StartAction, StartPage,
 };
-use slideglance_pptx::{PackageOrigin, PptxError};
+use slideglance_pptx::PptxError;
+// The session crate names what a thread opens `Opening`, as this module names its own state.
+use slideglance_session::Opening as OpenTarget;
+#[cfg(doc)]
 use slideglance_session::Session;
 
 use crate::app_data::Fallback;
@@ -134,7 +139,7 @@ fn target(path: &Path) -> Result<Target, OpenRefusal> {
 /// what is open and the recent list.
 #[derive(Default)]
 pub(crate) struct Opening {
-    fonts: Option<Arc<AppFonts>>,
+    pub(crate) fonts: Option<Arc<AppFonts>>,
     opened: Option<(PathBuf, RecentKind)>,
     list: RecentList,
     shown: usize,
@@ -330,27 +335,24 @@ impl Viewer {
                 return;
             }
         };
-        let fonts = self.opening.fonts.clone();
-        let (opened, kind) = match target {
-            Target::Folder(root) => match Session::view(&root, fonts) {
-                Ok(session) => {
-                    self.open(session);
-                    (root, RecentKind::Folder)
-                }
-                Err(_) => {
-                    self.refuse(OpenRefusal::UnreadableFolder {
-                        name: presentation_name(&root, RecentKind::Folder),
-                    });
-                    return;
-                }
-            },
-            Target::Pptx(file) => {
-                if !self.open_pptx(PackageOrigin::File(file.clone()), &READ_LIMITS, fonts) {
-                    return;
-                }
-                (file, RecentKind::Pptx)
-            }
+        let (opening, path, kind) = match target {
+            Target::Folder(root) => (OpenTarget::Folder(root.clone()), root, RecentKind::Folder),
+            Target::Pptx(file) => (
+                OpenTarget::Pptx(file.clone(), READ_LIMITS),
+                file,
+                RecentKind::Pptx,
+            ),
         };
+        if !self.start_open(opening, path.clone(), kind) {
+            self.refuse(OpenRefusal::UnreadableFolder {
+                name: presentation_name(&path, kind),
+            });
+        }
+    }
+
+    /// Lists the presentation just opened from `opened` (`kind`) first among the recent
+    /// presentations and names it as the one shown.
+    pub(crate) fn opened_from(&mut self, opened: PathBuf, kind: RecentKind) {
         let opened = std::fs::canonicalize(&opened).unwrap_or(opened);
         self.remember(RecentEntry {
             path: opened.clone(),
@@ -467,6 +469,10 @@ fn local_date_time(at: SystemTime) -> Option<DateTime> {
 
 #[cfg(test)]
 mod tests {
+    use std::thread::sleep;
+    use std::time::Duration;
+
+    use egui::Context;
     use slideglance_l10n::Language;
 
     use super::*;
@@ -503,6 +509,11 @@ mod tests {
         v.set_language(Language::Korean);
         v.set_app_data(AppData::new(dir.join("app-data")));
         v.open_path(&deck);
+        let ctx = Context::default();
+        while v.opening_pending() {
+            sleep(Duration::from_millis(5));
+            v.logic(&ctx);
+        }
         v.write_rows(local_date_time(SystemTime::now()));
         let written = v.opening.written.as_ref().unwrap();
         let date = written.entries[0].modified.as_ref().unwrap();

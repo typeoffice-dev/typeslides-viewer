@@ -1,0 +1,63 @@
+//! What a screen draws of a session's build, held apart from the session: the deck of the last
+//! build that succeeded and what the screens read of the session beside it. A window whose
+//! session lives on another thread ([`crate::SessionThread`]) holds the snapshots it is sent;
+//! one whose session it owns takes a snapshot after each build ([`Snapshot::take`]).
+//!
+//! Bound: the deck and the font set are shared, not copied; the files are a
+//! clone of the module sources and of the other files' shared store.
+
+use std::sync::Arc;
+
+use slideglance_doc::{DocError, Sources};
+use slideglance_font::AppFonts;
+use slideglance_model::deck::Deck;
+
+use crate::Session;
+use crate::cache::PartChanges;
+use crate::lock::Holder;
+use crate::state::{BuildState, SourceState};
+
+/// What a window draws of one build: the deck of the last build that succeeded and what the
+/// screens read of the session beside it, its problems as the window says them (`P`).
+#[derive(Clone)]
+pub struct Snapshot<P> {
+    /// The deck of the last build that succeeded, `None` while none has.
+    pub deck: Option<Arc<Deck>>,
+    /// The deck's files as they were built.
+    pub files: Sources,
+    /// The app font set the deck is measured in.
+    pub fonts: Option<Arc<AppFonts>>,
+    /// Why the files do not build; `None` when the deck is theirs.
+    pub problem: Option<P>,
+    /// Why the PPTX file could not be imported again when it last changed.
+    pub reimport: Option<P>,
+    /// Where the builds stand.
+    pub build: BuildState,
+    /// The program holding the deck folder's write lock.
+    pub writer: Option<Holder>,
+    /// Where the deck is read from.
+    pub source: SourceState,
+    /// The slides whose drawing changed since the snapshot before.
+    pub drawn_changes: PartChanges,
+}
+
+impl<P> Snapshot<P> {
+    /// What `session` holds now, its drawn changes taken, its problems said by `describe`.
+    pub fn take(session: &mut Session, describe: fn(&DocError) -> P) -> Self {
+        let drawn_changes = session.take_drawn_changes();
+        session.take_changes();
+        let state = session.state();
+        let (build, writer, source) = (state.build, state.writer.cloned(), state.source);
+        Snapshot {
+            deck: session.built().map(|b| Arc::clone(&b.deck)),
+            files: session.files().clone(),
+            fonts: session.fonts().cloned(),
+            problem: session.problem().map(describe),
+            reimport: session.reimport_problem().map(describe),
+            build,
+            writer,
+            source,
+            drawn_changes,
+        }
+    }
+}

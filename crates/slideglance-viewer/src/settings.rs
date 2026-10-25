@@ -131,6 +131,9 @@ pub struct Settings {
     pub pdf_open: bool,
     /// How a show plays animations and transitions.
     pub motion: Motion,
+    /// Whether changes made to the open presentation folder from outside are drawn as they
+    /// come; when off they wait for 「반영」 in the header (desktop).
+    pub auto_apply: bool,
 }
 
 impl Default for Settings {
@@ -142,6 +145,7 @@ impl Default for Settings {
             pdf_hidden: false,
             pdf_open: false,
             motion: Motion::default(),
+            auto_apply: true,
         }
     }
 }

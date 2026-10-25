@@ -59,6 +59,8 @@ mod dispatch;
 mod export;
 #[cfg(not(target_arch = "wasm32"))]
 mod export_ui;
+#[cfg(not(target_arch = "wasm32"))]
+mod following;
 mod hosts;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod jobs;
@@ -81,6 +83,7 @@ mod settings_ui;
 mod shell;
 mod shortcuts;
 mod show;
+mod shown;
 mod sorter;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod window_place;
@@ -112,6 +115,13 @@ use slideglance_render::UiLanguage;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_session::DRAIN_INTERVAL;
 use slideglance_session::Session;
+#[cfg(not(target_arch = "wasm32"))]
+use slideglance_session::SessionThread;
+
+#[cfg(not(target_arch = "wasm32"))]
+use crate::following::{PendingOpen, Refresh};
+
+use crate::shown::Shown;
 
 use crate::components::NUMBER_COLUMN;
 
@@ -283,6 +293,20 @@ pub struct Hit {
 /// entry the app gave ([`about::AboutInfo`]), released when the page closes.
 pub struct Viewer {
     session: Option<Session>,
+    /// What the screens draw of the presentation's last build, from `session` or `thread`.
+    shown: Option<Shown>,
+    /// The session of a presentation opened from a path, on a thread of its own.
+    #[cfg(not(target_arch = "wasm32"))]
+    thread: Option<SessionThread<Message>>,
+    /// Changes from outside wait to be applied ([`Refresh`]).
+    #[cfg(not(target_arch = "wasm32"))]
+    refresh: Refresh,
+    /// A presentation chosen and being opened on its thread.
+    #[cfg(not(target_arch = "wasm32"))]
+    pending: Option<PendingOpen>,
+    /// Whether the pending open's thread asks for frames.
+    #[cfg(not(target_arch = "wasm32"))]
+    pending_waking: bool,
     fonts: Option<Result<DeckFonts, LayoutFailure>>,
     canvas: CanvasState,
     view: View,
@@ -389,6 +413,15 @@ impl Default for Viewer {
     fn default() -> Self {
         Viewer {
             session: None,
+            shown: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            thread: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            refresh: Refresh::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            pending: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            pending_waking: false,
             fonts: None,
             canvas: CanvasState::default(),
             view: View::Normal,
@@ -459,11 +492,23 @@ impl Viewer {
     }
 
     /// Shows `session` from its first slide in the normal view, in place of what was shown.
-    pub fn open(&mut self, session: Session) {
+    pub fn open(&mut self, mut session: Session) {
+        self.shown = Some(Shown::of(&mut session));
         self.session = Some(session);
         #[cfg(not(target_arch = "wasm32"))]
         {
+            self.thread = None;
+        }
+        self.show_opened();
+    }
+
+    /// Shows the presentation just opened ([`Viewer::open`], or a session's thread that
+    /// opened it) from its first slide in the normal view, in place of what was shown.
+    fn show_opened(&mut self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
             self.waking = false;
+            self.refresh = Refresh::default();
         }
         self.slide = 0;
         self.folded.clear();
@@ -491,8 +536,15 @@ impl Viewer {
     /// Builds the deck again after faces the app font set was waiting for arrived
     /// ([`Session::faces_arrived`]), keeping the slide and the view shown.
     pub fn faces_arrived(&mut self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(thread) = &self.thread {
+            // The thread builds and sends the build, which is shown when it lands.
+            thread.rebuild();
+            return;
+        }
         if let Some(session) = &mut self.session {
             session.faces_arrived();
+            self.shown = Some(Shown::of(session));
         }
         // A slide that waited for these faces is drawn again, whether or not the build
         // changed it.
@@ -560,10 +612,17 @@ impl Viewer {
         self.l10n.message(message)
     }
 
-    /// The session shown.
+    /// The session shown when the viewer owns it: one handed over ([`Viewer::open`]), not the
+    /// session of a presentation opened from a path, which lives on a thread of its own.
     #[must_use]
     pub fn session(&self) -> Option<&Session> {
         self.session.as_ref()
+    }
+
+    /// The deck shown: the last build of the presentation open that succeeded.
+    #[must_use]
+    pub fn presentation(&self) -> Option<&Deck> {
+        self.deck()
     }
 
     /// The view.
@@ -631,7 +690,7 @@ impl Viewer {
     }
 
     fn deck(&self) -> Option<&Deck> {
-        self.session.as_ref()?.built().map(|b| b.deck.as_ref())
+        self.shown.as_ref()?.built().map(|b| b.deck.as_ref())
     }
 
     fn slide_count(&self) -> usize {
@@ -658,6 +717,7 @@ impl Viewer {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn logic_at(&mut self, ctx: &Context, now: Instant) {
         self.take_dropped(ctx);
+        self.follow_threads(ctx, now);
         let Some(session) = &mut self.session else {
             return;
         };
@@ -679,7 +739,10 @@ impl Viewer {
         }
         self.drained = Some(now);
         match session.poll() {
-            Ok(true) => self.rebuilt(),
+            Ok(true) => {
+                self.shown = Some(Shown::of(session));
+                self.rebuilt();
+            }
             Ok(false) => {}
             Err(e) => {
                 self.message = Some(Message::new(
@@ -702,11 +765,10 @@ impl Viewer {
     /// again, drops the hits, which may stand elsewhere now, and keeps a show on a slide the
     /// deck still has.
     fn rebuilt(&mut self) {
-        let Some(session) = &mut self.session else {
+        let Some(session) = &mut self.shown else {
             return;
         };
         let changes = session.take_drawn_changes();
-        session.take_changes();
         // The slides are drawn again from this build, and say again what they cannot draw.
         self.slide_problem = None;
         let changed = !changes.is_empty();
@@ -739,7 +801,7 @@ impl Viewer {
     /// leaves the threads the deck before it, which the screens still show.
     #[cfg(not(target_arch = "wasm32"))]
     fn share_build(&mut self) {
-        let Some(session) = &self.session else {
+        let Some(session) = &self.shown else {
             self.canvas.cache_mut().set_source(None);
             return;
         };
@@ -794,7 +856,7 @@ impl Viewer {
     /// finger, and the list shown kept its rows. A slide can take a few hundred milliseconds
     /// to draw in a browser, so a scroll in progress is never held up by one.
     fn draw_ahead(&mut self, ctx: &Context) {
-        let (Some(session), Some(Ok(fonts))) = (&self.session, &self.fonts) else {
+        let (Some(session), Some(Ok(fonts))) = (&self.shown, &self.fonts) else {
             return;
         };
         let Some(built) = session.built() else {
@@ -831,11 +893,11 @@ impl Viewer {
         if let Some((_, m)) = &self.slide_problem {
             return Some(self.l10n.message(m));
         }
-        if let Some(session) = &self.session {
+        if let Some(session) = &self.shown {
             if let Some(problem) = session.problem() {
                 return Some(self.l10n.text_with(
                     keys::VIEWER_DECK_PROBLEM,
-                    &Args::new().message("reason", reason::doc_error(problem)),
+                    &Args::new().message("reason", problem.clone()),
                 ));
             }
             if let Some(Err(_)) = &self.fonts {

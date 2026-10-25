@@ -1,0 +1,304 @@
+//! A session that lives on a thread of its own, for a window that must never wait for a deck:
+//! the thread opens the deck folder or the PPTX file, builds it, follows the changes made to it
+//! from outside and builds again, and hands the window a [`Snapshot`] of each build. The window
+//! keeps drawing the snapshot it holds while the thread works.
+//!
+//! A [`Session`] cannot leave the thread that made it (its build holds the script runtime and the
+//! layout plan, neither of which may cross threads), so the thread makes it and keeps it; what
+//! crosses is the snapshot, whose parts are shared, not copied, except the deck's module sources.
+//!
+//! **Changes from outside.** The watch wakes the thread at each change. The thread drains the
+//! watch and builds once the deck has been quiet for [`QUIET`], so a burst of writes is one
+//! build. One build runs at a time: a change written while it runs waits in the watch and is
+//! taken by exactly one more build once the deck is quiet again, on the files as they are then;
+//! the build that ran is kept, since a build cannot stop half way through the fast path without
+//! leaving it inconsistent. A build that fails keeps the last one that succeeded
+//! ([`Snapshot::problem`]) and is not tried again until something changes.
+//!
+//! **Held changes.** While the window holds changes ([`SessionThread::hold`]), the thread takes
+//! nothing and reports [`Event::Waiting`] once for each change it holds back; [`SessionThread::apply`]
+//! takes what waits at once.
+//!
+//! Bound: one session and its build on the thread; one snapshot of each build in the channel to
+//! the window until the window takes it, a clone of the module sources and the other files'
+//! shared store; one command queue.
+
+use std::path::PathBuf;
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+use slideglance_doc::{BuildProgress, DocError};
+use slideglance_font::AppFonts;
+use slideglance_pptx::{PackageOrigin, ReadLimits};
+
+use crate::snapshot::Snapshot;
+use crate::state::BuildState;
+use crate::watch::Waker;
+use crate::{Session, SessionError};
+
+/// How long the deck must go without a change before the thread builds what changed.
+pub const QUIET: Duration = Duration::from_millis(500);
+
+/// What the thread opens.
+#[derive(Clone, Debug)]
+pub enum Opening {
+    /// A deck folder, viewed ([`Session::view`]).
+    Folder(PathBuf),
+    /// A PPTX file, imported within these limits ([`Session::view_pptx`]).
+    Pptx(PathBuf, ReadLimits),
+}
+
+/// Why the thread could not open the deck.
+#[derive(Debug)]
+pub enum OpenError {
+    /// The folder could not be read or watched.
+    Session(SessionError),
+    /// The PPTX file could not be imported.
+    Doc(DocError),
+}
+
+/// What the thread tells the window.
+pub enum Event<P> {
+    /// The deck opened and built: its first snapshot, or why it did not open.
+    Opened(Result<Snapshot<P>, OpenError>),
+    /// A change from outside was built: the new snapshot.
+    Built(Snapshot<P>),
+    /// A change from outside waits until the window applies it ([`SessionThread::hold`]).
+    Waiting,
+    /// The watch failed; the deck stays as it was built.
+    Failed(SessionError),
+}
+
+/// What the window tells the thread.
+enum Command {
+    /// The watch took a change.
+    Changed,
+    /// Hold the changes from outside, or stop holding them.
+    Hold(bool),
+    /// Take what waits now, held or not.
+    Apply,
+    /// Build again with no file changed (installed faces changed).
+    Rebuild,
+    /// The window dropped its end: end the thread.
+    Stop,
+}
+
+/// A session living on its own thread, and what it last reported.
+pub struct SessionThread<P> {
+    commands: Sender<Command>,
+    events: Receiver<Event<P>>,
+    progress: Arc<BuildProgress>,
+    waker: Arc<Mutex<Option<Waker>>>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl<P: Send + 'static> SessionThread<P> {
+    /// Starts a thread that opens `opening` measured in `fonts`, saying the deck's problems
+    /// with `describe`; it reports [`Event::Opened`] first.
+    pub fn start(
+        opening: Opening,
+        fonts: Option<Arc<AppFonts>>,
+        describe: fn(&DocError) -> P,
+    ) -> Result<Self, std::io::Error> {
+        let (commands, inbox) = mpsc::channel();
+        let (outbox, events) = mpsc::channel();
+        let progress = Arc::new(BuildProgress::default());
+        let waker: Arc<Mutex<Option<Waker>>> = Arc::new(Mutex::new(None));
+        let worker = Worker {
+            inbox,
+            outbox,
+            changes: commands.clone(),
+            waker: Arc::clone(&waker),
+            describe,
+        };
+        let followed = Arc::clone(&progress);
+        let thread = std::thread::Builder::new()
+            .name("slideglance-session".to_owned())
+            .spawn(move || worker.run(opening, fonts, followed))?;
+        Ok(SessionThread {
+            commands,
+            events,
+            progress,
+            waker,
+            thread: Some(thread),
+        })
+    }
+
+    /// Calls `waker` from the thread each time it has an event for the window.
+    pub fn set_waker(&self, waker: Waker) {
+        *self.waker.lock().unwrap_or_else(PoisonError::into_inner) = Some(waker);
+    }
+
+    /// Where the first build stands while it runs ([`BuildState::of`]).
+    pub fn opening_state(&self) -> Option<BuildState> {
+        BuildState::of(&self.progress)
+    }
+
+    /// The events the thread reported since the last call, without waiting.
+    pub fn events(&self) -> Vec<Event<P>> {
+        self.events.try_iter().collect()
+    }
+
+    /// Waits up to `timeout` for the next event.
+    pub fn wait_event(&self, timeout: Duration) -> Option<Event<P>> {
+        self.events.recv_timeout(timeout).ok()
+    }
+
+    /// Holds the changes made from outside until [`SessionThread::apply`], or stops holding
+    /// them, taking what waits.
+    pub fn hold(&self, hold: bool) {
+        // A thread that ended has nothing to hold.
+        let _ = self.commands.send(Command::Hold(hold));
+    }
+
+    /// Takes the changes that wait now.
+    pub fn apply(&self) {
+        let _ = self.commands.send(Command::Apply);
+    }
+
+    /// Builds again with no file changed.
+    pub fn rebuild(&self) {
+        let _ = self.commands.send(Command::Rebuild);
+    }
+}
+
+impl<P> Drop for SessionThread<P> {
+    fn drop(&mut self) {
+        // The thread ends at the stop; a build it runs finishes first, and the window does not
+        // wait for it (the handle is let go, not joined).
+        let _ = self.commands.send(Command::Stop);
+        drop(self.thread.take());
+    }
+}
+
+/// The thread's side.
+struct Worker<P> {
+    inbox: Receiver<Command>,
+    outbox: Sender<Event<P>>,
+    changes: Sender<Command>,
+    waker: Arc<Mutex<Option<Waker>>>,
+    describe: fn(&DocError) -> P,
+}
+
+impl<P> Worker<P> {
+    fn send(&self, event: Event<P>) -> bool {
+        let sent = self.outbox.send(event).is_ok();
+        let waker = self
+            .waker
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        if let Some(wake) = waker {
+            wake();
+        }
+        sent
+    }
+
+    fn run(self, opening: Opening, fonts: Option<Arc<AppFonts>>, progress: Arc<BuildProgress>) {
+        let opened = match opening {
+            Opening::Folder(root) => {
+                Session::view_following(&root, fonts, Some(progress)).map_err(OpenError::Session)
+            }
+            Opening::Pptx(file, limits) => Session::view_pptx_following(
+                PackageOrigin::File(file),
+                &limits,
+                fonts,
+                Some(progress),
+            )
+            .map_err(OpenError::Doc),
+        };
+        let mut session = match opened {
+            Ok(session) => session,
+            Err(e) => {
+                self.send(Event::Opened(Err(e)));
+                return;
+            }
+        };
+        let changes = self.changes.clone();
+        session.set_waker(Arc::new(move || {
+            let _ = changes.send(Command::Changed);
+        }));
+        if !self.send(Event::Opened(Ok(Snapshot::take(
+            &mut session,
+            self.describe,
+        )))) {
+            return;
+        }
+        self.follow(&mut session);
+    }
+
+    /// Takes changes until the window drops its end.
+    fn follow(&self, session: &mut Session) {
+        let mut held = false;
+        let mut told = false;
+        // When the last change came, while one waits to be built.
+        let mut last: Option<Instant> = session.needs_drain().then(Instant::now);
+        loop {
+            let command = match last {
+                Some(at) if !held => {
+                    let quiet = at.elapsed();
+                    if quiet >= QUIET {
+                        last = None;
+                        if !self.take(session) {
+                            return;
+                        }
+                        continue;
+                    }
+                    self.inbox.recv_timeout(QUIET - quiet)
+                }
+                _ => self
+                    .inbox
+                    .recv()
+                    .map_err(|_| RecvTimeoutError::Disconnected),
+            };
+            match command {
+                Ok(Command::Changed) => {
+                    last = Some(Instant::now());
+                    if held && !told {
+                        told = true;
+                        if !self.send(Event::Waiting) {
+                            return;
+                        }
+                    }
+                }
+                Ok(Command::Hold(hold)) => {
+                    held = hold;
+                    told = false;
+                    if held && last.is_some() {
+                        told = true;
+                        if !self.send(Event::Waiting) {
+                            return;
+                        }
+                    }
+                }
+                Ok(Command::Apply) => {
+                    told = false;
+                    last = None;
+                    if !self.take(session) {
+                        return;
+                    }
+                }
+                Ok(Command::Rebuild) => {
+                    session.faces_arrived();
+                    if !self.send(Event::Built(Snapshot::take(session, self.describe))) {
+                        return;
+                    }
+                }
+                Ok(Command::Stop) | Err(RecvTimeoutError::Disconnected) => return,
+                Err(RecvTimeoutError::Timeout) => {}
+            }
+        }
+    }
+
+    /// Drains the watch and builds what it reported; says whether the window still listens.
+    fn take(&self, session: &mut Session) -> bool {
+        match session.poll() {
+            // A drain that changed nothing the deck builds from (the write lock, a gone
+            // folder) still changes what the screens show of the session.
+            Ok(_) => self.send(Event::Built(Snapshot::take(session, self.describe))),
+            Err(e) => self.send(Event::Failed(e)),
+        }
+    }
+}

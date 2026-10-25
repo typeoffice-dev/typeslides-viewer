@@ -22,6 +22,8 @@ viewer-settings-startup-last = Open the last presentation
 viewer-settings-recent-count = Recent presentations
     .description = The number of recent presentations the start page shows.
 viewer-settings-recent-clear = Clear List
+viewer-settings-auto-apply = Apply changes automatically
+    .description = Draws the slides again as soon as the files change. When off, click Apply.
 
 ## View
 viewer-settings-on-open = When opening a presentation

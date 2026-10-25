@@ -1,3 +1,4 @@
+#![recursion_limit = "256"]
 //! The deck's single owner: its sources, the model they evaluate to, the identifiers that come
 //! from provenance, the write lock and the file watch. Viewers and editors read and write the deck
 //! through it and keep no copy of their own.
@@ -21,11 +22,14 @@
 //! the screens draw of all of it.
 //! The [`AppliedCache`] keeps values computed from applied values per node of the slides in use.
 
+#[cfg(not(target_arch = "wasm32"))]
+mod background;
 mod cache;
 mod history;
 mod lock;
 mod patch;
 mod session;
+mod snapshot;
 mod state;
 #[cfg(not(target_arch = "wasm32"))]
 mod watch;
@@ -34,6 +38,8 @@ use std::fmt;
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 
+#[cfg(not(target_arch = "wasm32"))]
+pub use background::{Event, OpenError, Opening, QUIET, SessionThread};
 pub use cache::{AppliedCache, NodePath, PartChanges};
 pub use history::{
     Change, ElementPatches, Entry, HISTORY_LIMIT, History, Origin, Part, PartError, TYPING_PAUSE,
@@ -43,6 +49,7 @@ pub use patch::{PatchError, SourcePatch};
 pub use session::Session;
 pub use slideglance_doc::{BuildPhase, BuildProgress, Changed, Sources, Work};
 use slideglance_model::assets::AssetError;
+pub use snapshot::Snapshot;
 pub use state::{BuildState, SourceState, State};
 #[cfg(not(target_arch = "wasm32"))]
 pub use watch::{DRAIN_INTERVAL, WATCH_CAPACITY, Waker};

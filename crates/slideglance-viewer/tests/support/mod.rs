@@ -26,6 +26,19 @@ use slideglance_viewer::keys::{
 };
 use slideglance_viewer::{Viewer, resources};
 
+/// Waits until the presentation `viewer` was asked to open has opened or been refused: a
+/// presentation opened from a path opens on a thread of its own, and the window takes the
+/// answer in a later frame.
+pub fn opened(viewer: &mut Viewer) {
+    let ctx = egui::Context::default();
+    let end = Instant::now() + Duration::from_secs(120);
+    while viewer.opening_pending() {
+        assert!(Instant::now() < end, "the presentation never opened");
+        sleep(Duration::from_millis(5));
+        viewer.logic(&ctx);
+    }
+}
+
 /// Steps `h` until the canvas's drawing threads drew every picture its frames ask for, then
 /// runs it to rest: the screen as a person sees it once its slides are drawn.
 pub fn settle<S>(h: &mut Harness<'_, S>, viewer: fn(&S) -> &Viewer) {
@@ -144,9 +157,7 @@ pub fn app_data(dir: &Path) -> AppData {
 
 /// How many slides the presentation `v` shows has.
 pub fn slides(v: &Viewer) -> usize {
-    v.session()
-        .and_then(|s| s.built())
-        .map_or(0, |b| b.deck.slides.len())
+    v.presentation().map_or(0, |d| d.slides.len())
 }
 
 /// The space kittest leaves around what a harness draws (`egui_kittest` draws a harness's ui
