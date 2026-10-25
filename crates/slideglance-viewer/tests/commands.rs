@@ -17,8 +17,8 @@ mod drawn;
 use drawn::texts;
 use egui::os::OperatingSystem;
 use egui::{
-    Context, Event, FullOutput, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, TouchDeviceId,
-    TouchId, TouchPhase, ViewportCommand, pos2, vec2,
+    Context, Event, FullOutput, Key, Modifiers, MouseWheelSource, MouseWheelUnit, PointerButton,
+    Pos2, RawInput, Rect, TouchDeviceId, TouchId, TouchPhase, ViewportCommand, pos2, vec2,
 };
 use slideglance_canvas::Zoom;
 use slideglance_doc::ENTRY;
@@ -689,6 +689,126 @@ fn swipe(ctx: &Context, v: &mut Viewer, from: Pos2, to: Pos2) {
     ];
     frame_with(ctx, v, lift);
     frame(ctx, v);
+}
+
+/// Wheel events over `at` in one frame at input time `time`.
+fn wheel(ctx: &Context, v: &mut Viewer, time: f64, at: Pos2, events: Vec<Event>) {
+    let mut all = vec![Event::PointerMoved(at)];
+    all.extend(events);
+    let input = RawInput {
+        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 800.0))),
+        time: Some(time),
+        events: all,
+        ..RawInput::default()
+    };
+    let mut output = ctx.run_ui(input, |ui| v.show(ui));
+    output.textures_delta.clear();
+}
+
+fn notch(dy: f32) -> Event {
+    Event::MouseWheel {
+        unit: MouseWheelUnit::Line,
+        delta: vec2(0.0, dy),
+        phase: TouchPhase::Move,
+        source: MouseWheelSource::Wheel,
+        modifiers: Modifiers::NONE,
+    }
+}
+
+fn precise(phase: TouchPhase, dy: f32) -> Event {
+    Event::MouseWheel {
+        unit: MouseWheelUnit::Point,
+        delta: vec2(0.0, dy),
+        phase,
+        source: MouseWheelSource::Trackpad,
+        modifiers: Modifiers::NONE,
+    }
+}
+
+/// Scrolling over the normal view's slide turns it as PowerPoint's normal view does (viewer.md
+/// 「스크롤로 슬라이드 넘기기」): a notch a slide, a trackpad gesture a slide each 50 points,
+/// nothing past the first or the last slide, nothing over the list, and over a zoomed slide
+/// larger than its space the slide scrolls and stays.
+#[test]
+fn scrolling_over_the_slide_turns_it_by_the_measured_thresholds() {
+    let ctx = Context::default();
+    let mut v = viewer();
+    frame(&ctx, &mut v);
+    let centre = pos2(760.0, 420.0);
+    wheel(&ctx, &mut v, 1.0, centre, vec![notch(-1.0)]);
+    assert_eq!(v.slide(), 1, "a notch down: the next slide");
+    wheel(&ctx, &mut v, 1.02, centre, vec![notch(1.0)]);
+    assert_eq!(v.slide(), 0, "a notch up: the slide before");
+    wheel(&ctx, &mut v, 1.04, centre, vec![notch(1.0)]);
+    assert_eq!(v.slide(), 0, "nothing before the first slide");
+    let small = vec![
+        precise(TouchPhase::Start, -10.0),
+        precise(TouchPhase::Move, -39.0),
+        precise(TouchPhase::End, 0.0),
+    ];
+    wheel(&ctx, &mut v, 2.0, centre, small);
+    assert_eq!(v.slide(), 0, "49 points turn nothing");
+    wheel(
+        &ctx,
+        &mut v,
+        3.0,
+        centre,
+        vec![precise(TouchPhase::Start, -10.0)],
+    );
+    wheel(
+        &ctx,
+        &mut v,
+        3.02,
+        centre,
+        vec![precise(TouchPhase::Move, -40.0)],
+    );
+    assert_eq!(v.slide(), 1, "50 points turn a slide");
+    wheel(
+        &ctx,
+        &mut v,
+        3.04,
+        centre,
+        vec![precise(TouchPhase::Move, -60.0)],
+    );
+    assert_eq!(v.slide(), 1, "the next turn rests");
+    wheel(
+        &ctx,
+        &mut v,
+        3.2,
+        centre,
+        vec![precise(TouchPhase::Move, -1.0)],
+    );
+    wheel(
+        &ctx,
+        &mut v,
+        3.22,
+        centre,
+        vec![precise(TouchPhase::End, 0.0)],
+    );
+    assert_eq!(v.slide(), 2, "after the rest the points kept turn the next");
+    v.go_to(usize::MAX);
+    let last = v.slide();
+    frame(&ctx, &mut v);
+    wheel(&ctx, &mut v, 4.0, centre, vec![notch(-1.0)]);
+    assert_eq!(v.slide(), last, "nothing past the last slide");
+    v.go_to(1);
+    frame(&ctx, &mut v);
+    wheel(&ctx, &mut v, 5.0, pos2(120.0, 400.0), vec![notch(-1.0)]);
+    assert_eq!(v.slide(), 1, "the list scrolls and changes no slide");
+    v.run(&ctx, Command::ZoomIn);
+    v.run(&ctx, Command::ZoomIn);
+    v.run(&ctx, Command::ZoomIn);
+    frame(&ctx, &mut v);
+    for i in 0..60 {
+        wheel(
+            &ctx,
+            &mut v,
+            6.0 + f64::from(i) * 0.05,
+            centre,
+            vec![notch(-1.0)],
+        );
+    }
+    assert_eq!(v.slide(), 1, "a zoomed slide scrolls and stays");
 }
 
 /// A swipe across the normal view's slide runs 「다음 슬라이드」 or 「이전 슬라이드」; a swipe

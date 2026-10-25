@@ -133,6 +133,57 @@ export const commandScenarios = [
     },
   },
   {
+    id: "desktop/slide-scroll",
+    async run(ctx) {
+      // Scrolling over the slide turns it as PowerPoint's normal view does (viewer.md 「스크롤로
+      // 슬라이드 넘기기」): a wheel notch a slide; a trackpad gesture a slide once it has
+      // scrolled 50 points, none below; momentum none; nothing before the first slide; and in
+      // the reading view a notch either way steps it.
+      const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
+      await using(await start(ctx, { args: [deck] }), async (app) => {
+        await waitPosition(ctx, app, 1);
+        const [x, y, w, h] = (await app.window()).frame;
+        const at = { x: x + w * 0.6, y: y + h * 0.5 };
+        const scroll = async (events, gap) => {
+          const r = await app.driver.ask({ op: "scroll", ...at, events, gap });
+          if (!r.ok) throw new StepError("the scroll events were not posted");
+          await settle();
+        };
+        const line = (dy, dx = 0) => ({ unit: "line", dy, dx });
+        const pixel = (dy, phase, momentum = 0) => ({ unit: "pixel", dy, phase, momentum });
+        const stays = async (n, what) => {
+          await settle();
+          const now = (await position(ctx, app))?.[0];
+          if (now !== n) throw new StepError(`${what}: slide ${now}, not ${n}`);
+        };
+        await scroll([line(-1)]);
+        await waitPosition(ctx, app, 2, "a notch down: slide 2");
+        await scroll([line(1)]);
+        await waitPosition(ctx, app, 1, "a notch up: slide 1");
+        await scroll([line(1)]);
+        await stays(1, "a notch up on the first slide");
+        await scroll([line(0, -1)]);
+        await stays(1, "a sideways notch");
+        await scroll([pixel(-10, 1), pixel(-39, 2), pixel(0, 4)]);
+        await stays(1, "a gesture of 49 points");
+        await scroll([pixel(-10, 1), pixel(-40, 2), pixel(0, 4)]);
+        await waitPosition(ctx, app, 2, "a gesture of 50 points: slide 2");
+        await scroll([pixel(-20, 0, 1), ...Array(30).fill(pixel(-20, 0, 2)), pixel(0, 0, 3)]);
+        await stays(2, "momentum");
+        await scroll([pixel(-60, 1), pixel(-60, 2), pixel(-60, 2), pixel(0, 4)], 200);
+        await waitPosition(ctx, app, 4, "a gesture of two rested 60-point steps: slide 4");
+        await menu(app, menuRow(ctx, "reading"));
+        await waitShown(ctx, app, "Reading");
+        await scroll([line(-1)]);
+        await waitPosition(ctx, app, 5, "a notch in the reading view: slide 5");
+        await scroll([line(0, 1)]);
+        await waitPosition(ctx, app, 4, "a notch left in the reading view: slide 4");
+        await app.key(KEY_CODES.Escape);
+        await waitShown(ctx, app, "Normal");
+      });
+    },
+  },
+  {
     id: "desktop/zoom",
     async run(ctx) {
       const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);

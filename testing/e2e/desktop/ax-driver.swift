@@ -1,6 +1,6 @@
 // The desktop scenarios' hands: a process that reads one JSON request per line on stdin and
 // answers one JSON line on stdout, acting on one application (by pid) through the macOS
-// accessibility API only. Nothing here moves the pointer, raises a window or activates an app:
+// accessibility API only. Nothing but `scroll` moves the pointer, raises a window or activates an app:
 // buttons are pressed with AXPress, text is set with AXValue, focus inside the app is moved with
 // AXFocused, the window is sized and placed with AXSize and AXPosition, and keys are posted to
 // the app's process (CGEvent.postToPid), never to the session.
@@ -15,6 +15,10 @@
 //   resize w h | move x y     AXSize | AXPosition of the main window
 //   raise                     AXRaise on the main window: drawn above the others, not activated
 //   key    code [mods]        a key down and up posted to the app (mods: cmd shift alt ctrl)
+//   scroll x y events [gap]   scroll events at the screen point (x, y) with the pointer there, `gap`
+//                             ms apart: each {"unit": "line"|"pixel", "dy", "dx"?, "phase"?,
+//                             "momentum"?} with the NSEvent phase and momentum phase numbers
+//                             (began 1, changed 2, ended 4; momentum begin 1, continue 2, end 3)
 //   front                     the frontmost application's pid and name
 //   screens                   each display's frame (points) and backing scale
 //   onscreen                  every other app's on-screen window: owner, number, bounds
@@ -219,6 +223,38 @@ func post(code: Int, mods: [String]) -> Bool {
     return true
 }
 
+/// Scroll events at a screen point. AppKit delivers a scroll only to the window under the
+/// session's pointer and drops one posted to the process, so this is the one request that moves
+/// the pointer: it warps it to the point, posts the events to the session and warps it back to
+/// where it stood (the event log records both places).
+func scroll(at: CGPoint, events: [[String: Any]], gap: Int) -> Bool {
+    guard let source = CGEventSource(stateID: .hidSystemState) else { return false }
+    let back = CGEvent(source: nil)?.location ?? at
+    CGWarpMouseCursorPosition(at)
+    defer { CGWarpMouseCursorPosition(back) }
+    usleep(100_000)
+    for spec in events {
+        let pixel = spec["unit"] as? String == "pixel"
+        let dy = Int32(spec["dy"] as? Int ?? 0)
+        let dx = Int32(spec["dx"] as? Int ?? 0)
+        guard let e = CGEvent(
+            scrollWheelEvent2Source: source, units: pixel ? .pixel : .line, wheelCount: 2,
+            wheel1: dy, wheel2: dx, wheel3: 0)
+        else { return false }
+        if pixel {
+            e.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+            e.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(spec["phase"] as? Int ?? 0))
+            e.setIntegerValueField(.scrollWheelEventMomentumPhase, value: Int64(spec["momentum"] as? Int ?? 0))
+        }
+        e.location = at
+        e.post(tap: .cghidEventTap)
+        usleep(useconds_t(gap * 1000))
+    }
+    usleep(100_000)
+    logEvent("scroll \(events.count) at \(at.x),\(at.y) back to \(back.x),\(back.y)", to: pid)
+    return true
+}
+
 func answer(_ req: [String: Any]) -> [String: Any] {
     let op = req["op"] as? String ?? ""
     switch op {
@@ -274,6 +310,10 @@ func answer(_ req: [String: Any]) -> [String: Any] {
     case "key":
         let ok = post(code: req["code"] as? Int ?? -1, mods: req["mods"] as? [String] ?? [])
         return ["ok": ok]
+    case "scroll":
+        let at = CGPoint(x: req["x"] as? Double ?? 0, y: req["y"] as? Double ?? 0)
+        let events = req["events"] as? [[String: Any]] ?? []
+        return ["ok": scroll(at: at, events: events, gap: req["gap"] as? Int ?? 16)]
     case "front":
         let front = NSWorkspace.shared.frontmostApplication
         return ["ok": true, "pid": front?.processIdentifier ?? 0, "name": front?.localizedName ?? ""]

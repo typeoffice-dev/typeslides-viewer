@@ -14,8 +14,9 @@ use std::time::{Duration, Instant};
 
 use egui::accesskit::Role;
 use egui::{
-    Context, CursorIcon, Event, FullOutput, Key, Modifiers, PointerButton, Pos2, RawInput, Rect,
-    TouchDeviceId, TouchId, TouchPhase, ViewportId, pos2, vec2,
+    Context, CursorIcon, Event, FullOutput, Key, Modifiers, MouseWheelSource, MouseWheelUnit,
+    PointerButton, Pos2, RawInput, Rect, TouchDeviceId, TouchId, TouchPhase, ViewportId, pos2,
+    vec2,
 };
 use egui_kittest::kittest::Queryable;
 use slideglance_canvas::{MAX_LAYERS, PLAYED_BUDGET, PLAYED_SLOTS};
@@ -1208,4 +1209,77 @@ fn with_touch_the_show_tools_take_their_touch_place_and_sizes() {
     // A 1024 by 768 screen leaves 96 points below the slide: the bar stands in that band.
     let slide_bottom = (768.0 + 1024.0 * 9.0 / 16.0) / 2.0 + KITTEST_MARGIN;
     assert!(end.top() > slide_bottom, "{end:?} below {slide_bottom}");
+}
+
+/// A wheel event of `unit` from `source`, `delta` points or lines.
+fn wheel_event(
+    unit: MouseWheelUnit,
+    source: MouseWheelSource,
+    phase: TouchPhase,
+    delta: egui::Vec2,
+) -> Event {
+    Event::MouseWheel {
+        unit,
+        delta,
+        phase,
+        source,
+        modifiers: Modifiers::NONE,
+    }
+}
+
+/// A wheel notch either way steps the show and the reading view as PowerPoint's show does:
+/// down or right is 「다음」, up or left 「이전」; a trackpad gesture steps nothing (viewer.md
+/// 「스크롤로 슬라이드 넘기기」).
+#[test]
+fn a_wheel_notch_steps_the_show_and_the_reading_view() {
+    let line = |d| {
+        wheel_event(
+            MouseWheelUnit::Line,
+            MouseWheelSource::Wheel,
+            TouchPhase::Move,
+            d,
+        )
+    };
+    for view in [View::Show, View::Reading] {
+        let ctx = Context::default();
+        let mut v = viewer(&MotionDeck::default(), "play-wheel");
+        v.go_to(0);
+        v.set_view(view);
+        frame_at(&ctx, &mut v, 0, Vec::new());
+        let at = Event::PointerMoved(pos2(600.0, 400.0));
+        frame_at(&ctx, &mut v, 10, vec![at.clone(), line(vec2(0.0, -1.0))]);
+        assert_eq!(v.showing(), Some(1), "{view:?}: down is 「다음」");
+        frame_at(&ctx, &mut v, 200, vec![at.clone(), line(vec2(0.0, 1.0))]);
+        assert_eq!(v.showing(), Some(0), "{view:?}: up is 「이전」");
+        frame_at(&ctx, &mut v, 400, vec![at.clone(), line(vec2(-1.0, 0.0))]);
+        assert_eq!(v.showing(), Some(1), "{view:?}: right is 「다음」");
+        frame_at(&ctx, &mut v, 600, vec![at.clone(), line(vec2(1.0, 0.0))]);
+        assert_eq!(v.showing(), Some(0), "{view:?}: left is 「이전」");
+        let precise = |phase, dy| {
+            wheel_event(
+                MouseWheelUnit::Point,
+                MouseWheelSource::Trackpad,
+                phase,
+                vec2(0.0, dy),
+            )
+        };
+        frame_at(
+            &ctx,
+            &mut v,
+            800,
+            vec![at.clone(), precise(TouchPhase::Start, 0.0)],
+        );
+        frame_at(
+            &ctx,
+            &mut v,
+            820,
+            vec![at.clone(), precise(TouchPhase::Move, -200.0)],
+        );
+        frame_at(&ctx, &mut v, 840, vec![at, precise(TouchPhase::End, 0.0)]);
+        assert_eq!(
+            v.showing(),
+            Some(0),
+            "{view:?}: a trackpad gesture steps nothing"
+        );
+    }
 }

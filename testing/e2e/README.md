@@ -57,8 +57,9 @@ adds its scenario in the same change.
 
 `desktop/ax-driver.swift` acts on one app by pid through the accessibility API only: AXPress,
 AXValue, AXFocused, AXSize and AXPosition, keys posted to the app's process, and the window
-captured by its window number (`screencapture -l`), never the screen. It never moves the
-pointer. `desktop/launch.swift` starts the binary wrapped in a scratch app bundle
+captured by its window number (`screencapture -l`), never the screen. It moves the pointer only to scroll: AppKit gives a scroll
+only to the window under the session's pointer, so `scroll` warps the pointer to the point,
+posts the scroll events and warps it back. `desktop/launch.swift` starts the binary wrapped in a scratch app bundle
 (`dev.slideglance.viewer.e2e`) with `HOME` pointed at a scratch folder, so every scenario's app
 data (recent list, settings, language, window places) is its own.
 
