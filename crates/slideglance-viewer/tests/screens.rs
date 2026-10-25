@@ -21,7 +21,7 @@ mod pseudo;
 
 use egui::accesskit::Role;
 use egui::os::OperatingSystem;
-use egui::{Rect, pos2, vec2};
+use egui::{Rect, Theme, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_doc::{ENTRY, Files};
@@ -84,6 +84,7 @@ fn harness_of(
     viewer.draw_title_bar(WINDOW_BUTTONS_WIDTH);
     let mut ready = false;
     let mut harness = Harness::builder()
+        .with_theme(Theme::Light)
         .with_size(vec2(width, height))
         .build_ui_state(
             move |ui, v: &mut Viewer| {

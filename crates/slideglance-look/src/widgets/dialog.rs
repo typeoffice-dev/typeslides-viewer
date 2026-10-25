@@ -9,8 +9,9 @@ use slideglance_l10n::ScreenText;
 use super::Button;
 use crate::Look;
 use crate::fonts::bold;
+use crate::palette::{colors, colors_of};
 use crate::tokens::dialog::*;
-use crate::tokens::{INK, LINE_SOFT, LINE_WIDTH, PANEL, text};
+use crate::tokens::{LINE_WIDTH, text};
 
 /// One button of a dialog's button row.
 #[derive(Clone, Debug)]
@@ -119,8 +120,9 @@ impl<'a> Dialog<'a> {
 
     /// Draws the dialog over everything in `ctx`, its body drawn by `body`.
     pub fn show<R>(self, ctx: &Context, body: impl FnOnce(&mut Ui) -> R) -> DialogResponse<R> {
+        let p = colors_of(ctx);
         let frame = Frame::new()
-            .fill(PANEL)
+            .fill(p.panel)
             .corner_radius(CornerRadius::same(RADIUS))
             .shadow(SHADOW)
             .inner_margin(Margin::ZERO);
@@ -137,7 +139,7 @@ impl<'a> Dialog<'a> {
                         RichText::new(self.title.as_str())
                             .size(text::DIALOG_TITLE)
                             .family(bold())
-                            .color(INK),
+                            .color(p.ink),
                     );
                 });
                 separator(ui);
@@ -184,7 +186,7 @@ fn separator(ui: &mut Ui) {
     ui.painter().hline(
         rect.x_range(),
         rect.top() + 0.5,
-        Stroke::new(LINE_WIDTH, LINE_SOFT),
+        Stroke::new(LINE_WIDTH, colors(ui).line_soft),
     );
     ui.add_space(1.0);
 }

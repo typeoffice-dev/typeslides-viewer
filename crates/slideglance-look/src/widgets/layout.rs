@@ -13,11 +13,11 @@ use super::command_bar::{Toolbar, ToolbarResponse};
 use super::status::status_bar_frame;
 use super::title_bar::{TitleBar, TitleBarResponse};
 use super::toolbar::toolbar_frame;
-use crate::tokens::backstage::MENU_FILL;
+use crate::palette::{Palette, colors};
 use crate::tokens::dialog::BUTTON_GAP as BUTTON_ROW_GAP;
 use crate::tokens::status::{SEGMENT_GAP, STATUS_BAR_HEIGHT};
 use crate::tokens::toolbar::{BUTTON_GAP, TOOLBAR_HEIGHT};
-use crate::tokens::{CHROME, LINE, LINE_WIDTH, PANE, PANEL, STATUS, WORKSPACE, show};
+use crate::tokens::{LINE_WIDTH, show};
 
 /// What a part of the window is drawn on (viewer.md 「색」).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,14 +43,14 @@ pub enum Surface {
 impl Surface {
     /// The surface's colour.
     #[must_use]
-    pub fn fill(self) -> Color32 {
+    pub fn fill(self, p: &Palette) -> Color32 {
         match self {
-            Surface::Chrome => CHROME,
-            Surface::Workspace => WORKSPACE,
-            Surface::Panel => PANEL,
-            Surface::Pane => PANE,
-            Surface::Menu => MENU_FILL,
-            Surface::Status => STATUS,
+            Surface::Chrome => p.chrome,
+            Surface::Workspace => p.workspace,
+            Surface::Panel => p.panel,
+            Surface::Pane => p.pane,
+            Surface::Menu => p.menu_fill,
+            Surface::Status => p.status,
             Surface::Show => show::BLACK,
             Surface::Presenter => show::PRESENTER,
         }
@@ -63,8 +63,8 @@ impl Surface {
     }
 
     /// A frame filling its area with the surface's colour, with no margin.
-    pub fn frame(self) -> Frame {
-        Frame::new().fill(self.fill()).inner_margin(Margin::ZERO)
+    pub fn frame(self, p: &Palette) -> Frame {
+        Frame::new().fill(self.fill(p)).inner_margin(Margin::ZERO)
     }
 }
 
@@ -126,7 +126,11 @@ impl<'u> WindowLayout<'u> {
         Panel::top(id)
             .resizable(false)
             .exact_size(bar.height())
-            .frame(Frame::new().fill(bar.fill()).inner_margin(Margin::ZERO))
+            .frame(
+                Frame::new()
+                    .fill(bar.fill(colors(self.ui)))
+                    .inner_margin(Margin::ZERO),
+            )
             .show(self.ui, |ui| bar.show(ui))
             .inner
     }
@@ -138,7 +142,7 @@ impl<'u> WindowLayout<'u> {
         Panel::top(id)
             .resizable(false)
             .exact_size(TOOLBAR_HEIGHT)
-            .frame(toolbar_frame())
+            .frame(toolbar_frame(colors(self.ui)))
             .show(self.ui, |ui| {
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = BUTTON_GAP;
@@ -162,7 +166,7 @@ impl<'u> WindowLayout<'u> {
         let id = self.part_id("status", Edge::Bottom);
         let panel = Panel::bottom(id)
             .exact_size(STATUS_BAR_HEIGHT)
-            .frame(status_bar_frame());
+            .frame(status_bar_frame(colors(self.ui)));
         self.ends_bar(id, panel, SEGMENT_GAP, left, right)
     }
 
@@ -178,7 +182,7 @@ impl<'u> WindowLayout<'u> {
     ) -> (L, R) {
         let id = self.part_id("reading", Edge::Bottom);
         let frame = Surface::Show
-            .frame()
+            .frame(colors(self.ui))
             .inner_margin(Margin::symmetric(show::READING_BAR_MARGIN, 0));
         let panel = Panel::bottom(id)
             .exact_size(show::READING_BAR_HEIGHT)
@@ -253,7 +257,7 @@ impl<'u> WindowLayout<'u> {
         };
         panel
             .resizable(false)
-            .frame(toolbar_frame().fill(surface.fill()))
+            .frame(toolbar_frame(colors(self.ui)).fill(surface.fill(colors(self.ui))))
             .show(self.ui, |ui| {
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = BUTTON_GAP;
@@ -283,7 +287,7 @@ impl<'u> WindowLayout<'u> {
         panel
             .resizable(false)
             .exact_size(width)
-            .frame(surface.frame())
+            .frame(surface.frame(colors(self.ui)))
             .show(self.ui, add)
             .inner
     }
@@ -291,7 +295,7 @@ impl<'u> WindowLayout<'u> {
     /// The body: what the bars and panes left, on `surface`.
     pub fn body<R>(self, surface: Surface, add: impl FnOnce(&mut Ui) -> R) -> R {
         CentralPanel::default()
-            .frame(surface.frame())
+            .frame(surface.frame(colors(self.ui)))
             .show(self.ui, add)
             .inner
     }
@@ -301,7 +305,11 @@ impl<'u> WindowLayout<'u> {
 /// or the presenter view's separator colour on a dark surface (viewer.md 「색」 선, 「치수」 발표자
 /// 보기).
 pub fn rule(ui: &mut Ui, surface: Surface) -> Response {
-    let color = if surface.dark() { show::LINE } else { LINE };
+    let color = if surface.dark() {
+        show::LINE
+    } else {
+        colors(ui).line
+    };
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), LINE_WIDTH), Sense::hover());
     ui.painter().hline(

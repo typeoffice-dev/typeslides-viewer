@@ -8,15 +8,14 @@ use slideglance_l10n::ScreenText;
 use super::{line, name};
 use crate::Look;
 use crate::icons::{Icon, IconSize};
+use crate::palette::{Palette, colors};
 use crate::tokens::toolbar::*;
-use crate::tokens::{
-    CHROME, DISABLED_OPACITY, HOVER, INK, INK_3, LINE, LINE_WIDTH, ON, PRESSED, show, text,
-};
+use crate::tokens::{DISABLED_OPACITY, LINE_WIDTH, show, text};
 
 /// The toolbar row: the chrome colour, a line under it and the space at its ends (mockup
 /// `.vtool`).
-pub fn toolbar_frame() -> Frame {
-    Frame::new().fill(CHROME).inner_margin(MARGIN)
+pub fn toolbar_frame(p: &Palette) -> Frame {
+    Frame::new().fill(p.chrome).inner_margin(MARGIN)
 }
 
 /// A toolbar button: a 20 point icon and its name to the right, 28 points high (viewer.md
@@ -84,10 +83,10 @@ impl<'a> ToolbarButton<'a> {
 
     /// The name's size and colour, the icon's colour and the fills under the pointer, pressed
     /// and on.
-    fn colors(&self) -> (f32, Color32, Color32, [Color32; 3]) {
+    fn colors(&self, p: &Palette) -> (f32, Color32, Color32, [Color32; 3]) {
         match (self.dark, self.enabled) {
-            (false, true) => (text::BODY, INK, INK, [HOVER, PRESSED, ON]),
-            (false, false) => (text::BODY, INK_3, INK, [HOVER, PRESSED, ON]),
+            (false, true) => (text::BODY, p.ink, p.ink, [p.hover, p.pressed, p.on]),
+            (false, false) => (text::BODY, p.ink_3, p.ink, [p.hover, p.pressed, p.on]),
             (true, enabled) => {
                 let ink = if enabled {
                     show::TOOL_TEXT
@@ -106,7 +105,7 @@ impl ToolbarButton<'_> {
     #[must_use]
     pub fn width(&self, ui: &Ui) -> f32 {
         let icon_side = f32::from(IconSize::S20.points());
-        let (size_pt, color, ..) = self.colors();
+        let (size_pt, color, ..) = self.colors(colors(ui));
         let text_width = match self.show_text {
             true => {
                 GAP + line(ui, &self.text, size_pt, FontFamily::Proportional, color)
@@ -128,7 +127,7 @@ impl ToolbarButton<'_> {
 impl Widget for ToolbarButton<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let icon_side = f32::from(IconSize::S20.points());
-        let (size_pt, color, icon_color, [hover, pressed, on]) = self.colors();
+        let (size_pt, color, icon_color, [hover, pressed, on]) = self.colors(colors(ui));
         let galley = self
             .show_text
             .then(|| line(ui, &self.text, size_pt, FontFamily::Proportional, color));
@@ -187,6 +186,6 @@ pub fn toolbar_separator(ui: &mut Ui) -> Response {
     );
     let x = rect.center().x;
     ui.painter()
-        .vline(x, rect.y_range(), Stroke::new(LINE_WIDTH, LINE));
+        .vline(x, rect.y_range(), Stroke::new(LINE_WIDTH, colors(ui).line));
     response
 }

@@ -4,8 +4,9 @@
 
 use egui::{Frame, Rect, Ui, UiBuilder, pos2, vec2};
 
+use crate::palette::colors;
 pub use crate::tokens::page::PAGE_MARGIN;
-use crate::tokens::{CONTENT_WIDTH, NOTICE_WIDTH, PANEL, PROSE_WIDTH, SIDE_GAP, SIDE_WIDTH};
+use crate::tokens::{CONTENT_WIDTH, NOTICE_WIDTH, PROSE_WIDTH, SIDE_GAP, SIDE_WIDTH};
 
 /// Where the columns of an information page stand in its area.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -59,7 +60,7 @@ pub fn notice_width(area: f32) -> f32 {
 /// content column `add` draws into.
 pub fn info_page<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     Frame::new()
-        .fill(PANEL)
+        .fill(colors(ui).panel)
         .inner_margin(PAGE_MARGIN)
         .show(ui, |ui| {
             let area = ui.available_rect_before_wrap();
@@ -83,7 +84,7 @@ pub fn info_page_with_side<R, S>(
     side: impl FnOnce(&mut Ui) -> S,
 ) -> (R, S) {
     Frame::new()
-        .fill(PANEL)
+        .fill(colors(ui).panel)
         .inner_margin(PAGE_MARGIN)
         .show(ui, |ui| {
             let area = ui.available_rect_before_wrap();

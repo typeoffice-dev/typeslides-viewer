@@ -6,6 +6,7 @@ mod common;
 
 use std::sync::Arc;
 
+use egui::Theme;
 use egui::vec2;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
@@ -32,6 +33,7 @@ fn descriptions_reach_the_screen_reader() {
         on: true,
     };
     let mut h = Harness::builder()
+        .with_theme(Theme::Light)
         .with_size(vec2(1000.0, 400.0))
         .build_ui_state(
             |ui, s: &mut State| {

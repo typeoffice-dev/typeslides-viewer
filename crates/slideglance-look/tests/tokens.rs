@@ -12,13 +12,12 @@ mod viewer_md;
 
 use egui::Color32;
 use slideglance_look::IconSize;
+use slideglance_look::palette::{DARK, LIGHT, MessageColors, Palette};
 use slideglance_look::tokens::{
-    ACCENT, ACCENT_SOFT, CHROME, CONTENT_WIDTH, DISABLED_OPACITY, ERROR, FIELD_BORDER, HOVER, INK,
-    INK_2, INK_3, LINE, LINE_SOFT, LINE_WIDTH, LINK, MESSAGE_ERROR, MESSAGE_INFO, MESSAGE_WARNING,
-    MessageColors, NOTICE_WIDTH, ON, PANE, PANEL, POPOVER_BORDER, PRESSED, PROSE_WIDTH, SELECT,
-    SELECTION_OPACITY, SIDE_GAP, SIDE_WIDTH, STATUS, WORKSPACE, about, backstage, button,
-    dark_menu, dialog, dropdown, field, keys, menu, page, popover, progress, recent, settings,
-    show, slides, status, table, text, toolbar, window, zoom,
+    CONTENT_WIDTH, DISABLED_OPACITY, LINE_WIDTH, NOTICE_WIDTH, PROSE_WIDTH, SELECTION_OPACITY,
+    SIDE_GAP, SIDE_WIDTH, about, backstage, button, dark_menu, dialog, dropdown, field, keys, menu,
+    page, popover, progress, recent, settings, show, slides, status, table, text, toolbar, window,
+    zoom,
 };
 use viewer_md::viewer_md;
 
@@ -143,68 +142,115 @@ fn expect(failures: &mut Vec<String>, place: &str, text: &str, values: &[String]
     }
 }
 
-/// Every row of 「색」 is a token, and every token of a row has the row's value.
+/// The palette fields each row of 「색」 gives, in the order the row writes its values.
+fn rows(p: &Palette) -> Vec<(&'static str, Vec<Color32>)> {
+    vec![
+        ("크롬", vec![p.chrome]),
+        ("작업 영역", vec![p.workspace]),
+        ("상태 표시줄", vec![p.status]),
+        ("강조색", vec![p.accent]),
+        ("강조색 연한 바탕", vec![p.accent_soft]),
+        ("강조색 위 글자", vec![p.on_accent]),
+        ("선택 색", vec![p.select]),
+        ("글자", vec![p.ink, p.ink_2, p.ink_3]),
+        ("패널 · 창", vec![p.panel, p.pane]),
+        ("선", vec![p.line, p.line_soft]),
+        ("포인터 아래 · 누름", vec![p.hover, p.pressed]),
+        ("보기 단추 켜짐", vec![p.on]),
+        ("링크", vec![p.link]),
+        ("오류 빨강", vec![p.error]),
+        (
+            "테두리",
+            vec![p.popover_border, p.field_border, p.check_border],
+        ),
+        ("행 포인터 아래", vec![p.menu_hover, p.row_hover]),
+        ("확대/축소 막대", vec![p.zoom_track, p.zoom_thumb_border]),
+        (
+            "단축키 표",
+            vec![
+                p.keys_card_border,
+                p.keys_row_line,
+                p.keys_cap_fill,
+                p.keys_cap_border,
+            ],
+        ),
+        ("왼쪽 메뉴", vec![p.menu_fill, p.menu_separator]),
+        ("진행 막대", vec![p.progress_track, p.progress_fill]),
+        (
+            "읽기용 보기 제목",
+            vec![p.reading_title_fill, p.reading_title_ink],
+        ),
+        (
+            "미리 보기",
+            vec![
+                p.slide_border,
+                p.slide_pending,
+                p.slide_pending_stripe,
+                p.slide_label,
+            ],
+        ),
+    ]
+}
+
+fn names(c: &[Color32]) -> Vec<String> {
+    c.iter().map(|c| hex(*c)).collect()
+}
+
+/// Every row of 「색」 is a palette field, and every field of a row has the row's light value in
+/// [`LIGHT`] and its dark value in [`DARK`]; the two message bar tables are the bars of each.
 #[test]
 fn the_colour_tokens_are_viewer_mds() {
     let doc = viewer_md();
     let tables = tables(&doc, "### 색");
-    let named: [(&str, &[Color32]); 12] = [
-        ("크롬", &[CHROME]),
-        ("작업 영역", &[WORKSPACE]),
-        ("상태 표시줄", &[STATUS]),
-        ("강조색", &[ACCENT]),
-        ("강조색 연한 바탕", &[ACCENT_SOFT]),
-        ("선택 색", &[SELECT]),
-        ("글자", &[INK, INK_2, INK_3]),
-        ("패널 · 창", &[PANEL, PANE]),
-        ("선", &[LINE, LINE_SOFT]),
-        ("포인터 아래 · 누름", &[HOVER, PRESSED]),
-        ("보기 단추 켜짐", &[ON]),
-        ("오류 빨강", &[ERROR]),
-    ];
     let mut failures = Vec::new();
     let tokens = &tables[0];
+    let (light, dark) = (rows(&LIGHT), rows(&DARK));
     for r in tokens {
         let name = r[0].as_str();
-        match named.iter().find(|(n, _)| *n == name) {
-            None => failures.push(format!("「색」 row {name} has no token")),
-            Some((_, want)) => {
-                let doc_values = colors(&r[1]);
-                if doc_values != *want {
-                    failures.push(format!(
-                        "「색」 {name}: viewer.md {:?}, tokens {:?}",
-                        doc_values.iter().map(|c| hex(*c)).collect::<Vec<_>>(),
-                        want.iter().map(|c| hex(*c)).collect::<Vec<_>>()
-                    ));
-                }
+        let Some(at) = light.iter().position(|(n, _)| *n == name) else {
+            failures.push(format!("「색」 row {name} has no token"));
+            continue;
+        };
+        for (theme, cell, want) in [
+            ("밝게", &r[1], &light[at].1),
+            ("어둡게", &r[2], &dark[at].1),
+        ] {
+            let doc_values = colors(cell);
+            if doc_values != *want {
+                failures.push(format!(
+                    "「색」 {name} {theme}: viewer.md {:?}, tokens {:?}",
+                    names(&doc_values),
+                    names(want)
+                ));
             }
         }
     }
-    for (name, _) in named {
-        if !tokens.iter().any(|r| r[0] == name) {
+    for (name, _) in &light {
+        if !tokens.iter().any(|r| r[0] == *name) {
             failures.push(format!("token {name} has no 「색」 row"));
         }
     }
-    let bars: [(&str, MessageColors); 3] = [
-        ("정보", MESSAGE_INFO),
-        ("경고", MESSAGE_WARNING),
-        ("오류", MESSAGE_ERROR),
-    ];
-    let messages = &tables[1];
-    assert_eq!(messages.len(), bars.len(), "「색」 메시지 막대 rows");
-    for (name, want) in bars {
-        let r = messages
-            .iter()
-            .find(|r| r[0] == name)
-            .unwrap_or_else(|| panic!("「색」 메시지 막대 has no row {name}"));
-        let doc_values: Vec<Color32> = r[1..].iter().flat_map(|c| colors(c)).collect();
-        let tokens = vec![want.fill, want.border, want.text, want.icon];
-        if doc_values != tokens {
-            failures.push(format!(
-                "메시지 막대 {name}: viewer.md {:?}, tokens {:?}",
-                doc_values.iter().map(|c| hex(*c)).collect::<Vec<_>>(),
-                tokens.iter().map(|c| hex(*c)).collect::<Vec<_>>()
-            ));
+    for (table, p) in [(&tables[1], &LIGHT), (&tables[2], &DARK)] {
+        let bars: [(&str, MessageColors); 3] = [
+            ("정보", p.message_info),
+            ("경고", p.message_warning),
+            ("오류", p.message_error),
+        ];
+        assert_eq!(table.len(), bars.len(), "「색」 메시지 막대 rows");
+        for (name, want) in bars {
+            let r = table
+                .iter()
+                .find(|r| r[0] == name)
+                .unwrap_or_else(|| panic!("「색」 메시지 막대 has no row {name}"));
+            let doc_values: Vec<Color32> = r[1..].iter().flat_map(|c| colors(c)).collect();
+            let tokens = vec![want.fill, want.border, want.text, want.icon];
+            if doc_values != tokens {
+                failures.push(format!(
+                    "메시지 막대 {name}: viewer.md {:?}, tokens {:?}",
+                    names(&doc_values),
+                    names(&tokens)
+                ));
+            }
         }
     }
     let prose = section(&doc, "### 색");
@@ -239,7 +285,7 @@ fn the_size_tokens_are_viewer_mds() {
                 ),
                 format!("높이 {}", number(toolbar::BUTTON_HEIGHT)),
                 format!("글자 {}", number(text::BODY)),
-                hex(CHROME),
+                hex(LIGHT.chrome),
             ],
         ),
         (
@@ -248,15 +294,15 @@ fn the_size_tokens_are_viewer_mds() {
                 format!("{} × {}", number(progress::WIDTH), number(progress::HEIGHT)),
                 format!("반지름 {}", progress::RADIUS),
                 format!("안내 문구 아래 {}", number(progress::GAP)),
-                hex(progress::TRACK),
-                hex(progress::FILL),
+                hex(LIGHT.progress_track),
+                hex(LIGHT.progress_fill),
             ],
         ),
         (
             &["창", "슬라이드 목록"],
             vec![
                 format!("너비 {}", number(window::SLIDE_LIST_WIDTH)),
-                hex(PANEL),
+                hex(LIGHT.panel),
             ],
         ),
         (
@@ -320,7 +366,7 @@ fn the_size_tokens_are_viewer_mds() {
             vec![
                 format!("왼쪽 {}", number(slides::SECTION_INSET)),
                 number(slides::SECTION_TEXT),
-                hex(slides::LABEL),
+                hex(LIGHT.slide_label),
             ],
         ),
         (
@@ -330,7 +376,7 @@ fn the_size_tokens_are_viewer_mds() {
                 format!("{} ×", number(slides::SORTER_WIDTH)),
                 format!("행 간격(위끝 사이) {}", number(slides::SORTER_ROW)),
                 format!("사이가 {} 이상", number(slides::SORTER_GAP)),
-                format!("테두리 1 `{}`", hex(slides::BORDER)),
+                format!("테두리 1 `{}`", hex(LIGHT.slide_border)),
                 format!("강조색 {}", number(slides::CHOSEN_WIDTH)),
             ],
         ),
@@ -339,7 +385,7 @@ fn the_size_tokens_are_viewer_mds() {
             vec![
                 format!("미리 보기 아래 {}", number(slides::NUMBER_GAP)),
                 number(slides::NUMBER_TEXT),
-                hex(slides::LABEL),
+                hex(LIGHT.slide_label),
             ],
         ),
         (
@@ -351,11 +397,11 @@ fn the_size_tokens_are_viewer_mds() {
                     number(window::WINDOW_BUTTONS_WIDTH),
                     number(show::READING_TITLE_GAP)
                 ),
-                hex(show::READING_TITLE_FILL),
+                hex(LIGHT.reading_title_fill),
                 format!(
                     "제목 {} `{}`",
                     number(text::LARGE),
-                    hex(show::READING_TITLE_INK)
+                    hex(LIGHT.reading_title_ink)
                 ),
             ],
         ),
@@ -425,10 +471,10 @@ fn the_size_tokens_are_viewer_mds() {
                     number(backstage::SEPARATOR_MARGIN.0),
                     number(backstage::SEPARATOR_MARGIN.1)
                 ),
-                format!("`{}`", hex(backstage::MENU_FILL)),
+                format!("`{}`", hex(LIGHT.menu_fill)),
                 format!("글자 {}", number(backstage::TEXT)),
                 format!("테두리 {}", number(backstage::CHOSEN_BORDER)),
-                format!("`{}`", hex(backstage::SEPARATOR)),
+                format!("`{}`", hex(LIGHT.menu_separator)),
             ],
         ),
         (
@@ -453,13 +499,13 @@ fn the_size_tokens_are_viewer_mds() {
                     number(keys::CAP_PADDING),
                     keys::CAP_RADIUS
                 ),
-                format!("`{}` 테두리", hex(keys::CARD_BORDER)),
+                format!("`{}` 테두리", hex(LIGHT.keys_card_border)),
                 format!("머리글 {} 굵게", number(keys::HEADING_SIZE)),
-                format!("`{}`", hex(keys::ROW_LINE)),
+                format!("`{}`", hex(LIGHT.keys_row_line)),
                 format!(
                     "`{}`에 `{}` 테두리",
-                    hex(keys::CAP_FILL),
-                    hex(keys::CAP_BORDER)
+                    hex(LIGHT.keys_cap_fill),
+                    hex(LIGHT.keys_cap_border)
                 ),
                 format!("글자 {}", number(keys::CAP_TEXT)),
             ],
@@ -474,8 +520,8 @@ fn the_size_tokens_are_viewer_mds() {
                     number(zoom::TRACK_HEIGHT)
                 ),
                 format!("손잡이 {}", number(zoom::THUMB)),
-                format!("`{}`", hex(zoom::TRACK)),
-                format!("`{}` 테두리", hex(zoom::THUMB_BORDER)),
+                format!("`{}`", hex(LIGHT.zoom_track)),
+                format!("`{}` 테두리", hex(LIGHT.zoom_thumb_border)),
             ],
         ),
         (
@@ -486,7 +532,7 @@ fn the_size_tokens_are_viewer_mds() {
                     number(status::ICON_BUTTON_WIDTH),
                     number(status::SEGMENT_HEIGHT)
                 ),
-                format!("`{}`", hex(ON)),
+                format!("`{}`", hex(LIGHT.on)),
             ],
         ),
         (
@@ -572,7 +618,7 @@ fn the_size_tokens_are_viewer_mds() {
             vec![
                 format!("양쪽 {}", number(about::CRUMB_GAP)),
                 format!("아래 {}", number(about::CRUMB_BELOW)),
-                format!("`{}`", hex(LINK)),
+                format!("`{}`", hex(LIGHT.link)),
             ],
         ),
         (
@@ -694,17 +740,17 @@ fn the_size_tokens_are_viewer_mds() {
             vec![
                 format!("아이콘 {}", IconSize::S20.points()),
                 format!("높이 {}", number(toolbar::BUTTON_HEIGHT)),
-                hex(ON),
+                hex(LIGHT.on),
             ],
         ),
         (
             "상태 표시줄 칸과 상태 표시",
-            vec![format!("아이콘 {}", IconSize::S15.points()), hex(ON)],
+            vec![format!("아이콘 {}", IconSize::S15.points()), hex(LIGHT.on)],
         ),
         (
             "팝오버와 메뉴",
             vec![
-                format!("테두리 `{}`", hex(POPOVER_BORDER)),
+                format!("테두리 `{}`", hex(LIGHT.popover_border)),
                 format!("둥근 모서리 {}", popover::RADIUS),
             ],
         ),
@@ -712,7 +758,7 @@ fn the_size_tokens_are_viewer_mds() {
             "글자 칸",
             vec![
                 format!("높이 {}", number(field::HEIGHT)),
-                format!("테두리 `{}`", hex(FIELD_BORDER)),
+                format!("테두리 `{}`", hex(LIGHT.field_border)),
             ],
         ),
         (

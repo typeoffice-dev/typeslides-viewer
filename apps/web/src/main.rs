@@ -51,6 +51,7 @@ mod web {
     };
     use slideglance_l10n::{Args, Message};
     use slideglance_look::Icon;
+    use slideglance_look::palette::colors;
     use slideglance_look::widgets::{
         Edge, Label, MenuItem, MenuKind, Surface, Tone, ToolbarButton, WindowLayout, menu_frame,
     };
@@ -358,7 +359,7 @@ mod web {
                 .id(menu)
                 .open_memory(None)
                 .close_behavior(PopupCloseBehavior::CloseOnClick)
-                .frame(menu_frame(MenuKind::Light))
+                .frame(menu_frame(MenuKind::Light, colors(ui)))
                 .show(|ui| {
                     let folder =
                         MenuItem::new(look, MenuKind::Light, l10n.text(VIEWER_WEB_OPEN_FOLDER))

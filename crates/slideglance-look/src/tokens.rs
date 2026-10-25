@@ -1,4 +1,5 @@
-//! The tokens of the look: colours, the content widths of an information page and the sizes
+//! The tokens of the look: the colours that do not follow the theme (the themed ones are the
+//! [`palette`](crate::palette)'s), the content widths of an information page and the sizes
 //! the widgets are drawn at, in screen points.
 //!
 //! Every value comes from the public viewer design (`slideglance-builder`
@@ -6,84 +7,6 @@
 //! from the viewer frames of the editor's UI mockup (`slideglance-editor`
 //! `docs/design/mockup`), which viewer.md names as the source of a value it calls 「목업」.
 //! Each constant says which.
-
-use egui::Color32;
-
-/// `#E5E5E5`: the title bar, the toolbar and every window background that is not an
-/// information page (viewer.md 「색」 크롬).
-pub const CHROME: Color32 = Color32::from_rgb(0xE5, 0xE5, 0xE5);
-
-/// `#F5F5F5`: the slide area, the slide sorter and the window with no presentation open
-/// (viewer.md 「색」 작업 영역).
-pub const WORKSPACE: Color32 = Color32::from_rgb(0xF5, 0xF5, 0xF5);
-
-/// `#F3F3F3`: the status bar (viewer.md 「색」 상태 표시줄).
-pub const STATUS: Color32 = Color32::from_rgb(0xF3, 0xF3, 0xF3);
-
-/// `#B04024`: a chosen thumbnail's border, a chosen button, the find field's border, the
-/// 「방금 바뀜」 badge and 「편집기에서 고치는 중」 (viewer.md 「색」 강조색).
-pub const ACCENT: Color32 = Color32::from_rgb(0xB0, 0x40, 0x24);
-
-/// `#F6E3DE`: the find field's focus ring and a chosen dropdown (viewer.md 「색」 강조색 연한
-/// 바탕).
-pub const ACCENT_SOFT: Color32 = Color32::from_rgb(0xF6, 0xE3, 0xDE);
-
-/// `#2F6FD8`: find highlights and badges, the font download progress (viewer.md 「색」 선택
-/// 색).
-pub const SELECT: Color32 = Color32::from_rgb(0x2F, 0x6F, 0xD8);
-
-/// `#242424`: body text (viewer.md 「색」 글자).
-pub const INK: Color32 = Color32::from_rgb(0x24, 0x24, 0x24);
-
-/// `#5C5C5C`: secondary text (viewer.md 「색」 글자).
-pub const INK_2: Color32 = Color32::from_rgb(0x5C, 0x5C, 0x5C);
-
-/// `#9A9A9A`: faint text and icons, and disabled text (viewer.md 「색」 글자).
-pub const INK_3: Color32 = Color32::from_rgb(0x9A, 0x9A, 0x9A);
-
-/// `#FFFFFF`: the slide list and information pages (viewer.md 「색」 패널).
-pub const PANEL: Color32 = Color32::from_rgb(0xFF, 0xFF, 0xFF);
-
-/// `#FAFAFA`: panes and the variant bar (viewer.md 「색」 창).
-pub const PANE: Color32 = Color32::from_rgb(0xFA, 0xFA, 0xFA);
-
-/// `#D4D4D4`: borders between areas (viewer.md 「색」 선).
-pub const LINE: Color32 = Color32::from_rgb(0xD4, 0xD4, 0xD4);
-
-/// `#E2E2E2`: borders between table rows (viewer.md 「색」 선).
-pub const LINE_SOFT: Color32 = Color32::from_rgb(0xE2, 0xE2, 0xE2);
-
-/// `#D9D9D9`: a button under the pointer (viewer.md 「색」 포인터 아래).
-pub const HOVER: Color32 = Color32::from_rgb(0xD9, 0xD9, 0xD9);
-
-/// `#CFCFCF`: a button being pressed (viewer.md 「색」 누름).
-pub const PRESSED: Color32 = Color32::from_rgb(0xCF, 0xCF, 0xCF);
-
-/// `#D6D6D6`: a view button or status indicator that is on (viewer.md 「색」 보기 단추 켜짐).
-pub const ON: Color32 = Color32::from_rgb(0xD6, 0xD6, 0xD6);
-
-/// `#1F5FBF`: a link, as the 「정보」 of the breadcrumb above the license list (mockup
-/// `.vw-crumb .lnk`).
-pub const LINK: Color32 = Color32::from_rgb(0x1F, 0x5F, 0xBF);
-
-/// `#C42B1C`: error icons and 「결과 없음」 (viewer.md 「색」 오류 빨강).
-pub const ERROR: Color32 = Color32::from_rgb(0xC4, 0x2B, 0x1C);
-
-/// `#D0D0D0`: the border of a popover or menu (viewer.md 「위젯」 팝오버와 메뉴).
-pub const POPOVER_BORDER: Color32 = Color32::from_rgb(0xD0, 0xD0, 0xD0);
-
-/// `#C8C8C8`: the border of a text field (viewer.md 「위젯」 글자 칸) and of a secondary
-/// button (mockup `.pbtn`).
-pub const FIELD_BORDER: Color32 = Color32::from_rgb(0xC8, 0xC8, 0xC8);
-
-/// `#A8A8A8`: the border of an unchecked checkbox (mockup `.check i`).
-pub const CHECK_BORDER: Color32 = Color32::from_rgb(0xA8, 0xA8, 0xA8);
-
-/// `#EEF4FD`: the menu row under the pointer (mockup `.popmenu div.hov`).
-pub const MENU_HOVER: Color32 = Color32::from_rgb(0xEE, 0xF4, 0xFD);
-
-/// `#F3F3F3`: the recent list's row under the pointer (mockup `.bs-list .r.hov`).
-pub const ROW_HOVER: Color32 = Color32::from_rgb(0xF3, 0xF3, 0xF3);
 
 /// What the dark menu of the presenter view and the show controls is drawn in (viewer.md
 /// 「치수」 발표자 보기 · 메뉴, and the row under the pointer from the mockup `.vw-menu div.hov`).
@@ -99,43 +22,6 @@ pub mod dark_menu {
     /// `#8A8A8A`: a row's shortcut.
     pub const SHORTCUT: Color32 = Color32::from_rgb(0x8A, 0x8A, 0x8A);
 }
-
-/// The colours of one kind of message bar (viewer.md 「색」 메시지 막대).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct MessageColors {
-    /// The bar's background.
-    pub fill: Color32,
-    /// Its border.
-    pub border: Color32,
-    /// Its text.
-    pub text: Color32,
-    /// Its icon.
-    pub icon: Color32,
-}
-
-/// The information bar.
-pub const MESSAGE_INFO: MessageColors = MessageColors {
-    fill: Color32::from_rgb(0xEE, 0xF4, 0xFD),
-    border: Color32::from_rgb(0xB9, 0xCF, 0xF3),
-    text: Color32::from_rgb(0x1F, 0x3F, 0x78),
-    icon: Color32::from_rgb(0x2F, 0x6F, 0xD8),
-};
-
-/// The warning bar.
-pub const MESSAGE_WARNING: MessageColors = MessageColors {
-    fill: Color32::from_rgb(0xFF, 0xF7, 0xE0),
-    border: Color32::from_rgb(0xF0, 0xD4, 0x8A),
-    text: Color32::from_rgb(0x6B, 0x4E, 0x00),
-    icon: Color32::from_rgb(0xB8, 0x86, 0x0B),
-};
-
-/// The error bar.
-pub const MESSAGE_ERROR: MessageColors = MessageColors {
-    fill: Color32::from_rgb(0xFD, 0xEC, 0xEA),
-    border: Color32::from_rgb(0xF1, 0xB0, 0xA8),
-    text: Color32::from_rgb(0x7A, 0x1A, 0x12),
-    icon: Color32::from_rgb(0xC4, 0x2B, 0x1C),
-};
 
 /// How opaque a disabled button's icon is painted: the same path at 35 % (viewer.md 「아이콘」).
 pub const DISABLED_OPACITY: f32 = 0.35;
@@ -187,10 +73,6 @@ pub mod text {
     /// A light menu row's shortcut (mockup `.popmenu small`).
     pub const MENU_SHORTCUT: f32 = 10.5;
 }
-
-/// `#FFFFFF`: text and icons on the accent colour (viewer.md 「위젯」 주 단추: 흰 글자) and a
-/// checked checkbox's mark.
-pub const ON_ACCENT: Color32 = Color32::WHITE;
 
 /// The width of every line and border the widgets draw.
 pub const LINE_WIDTH: f32 = 1.0;
@@ -337,7 +219,6 @@ pub mod status {
 
 /// The status bar's zoom control (mockup `statusbar` `.zoom`, `.zoom .track`, `.zoom .track i`).
 pub mod zoom {
-    use egui::Color32;
 
     /// The space between its parts.
     pub const GAP: f32 = 6.0;
@@ -345,10 +226,8 @@ pub mod zoom {
     pub const TRACK_WIDTH: f32 = 100.0;
     pub const TRACK_HEIGHT: f32 = 3.0;
     pub const TRACK_RADIUS: u8 = 2;
-    pub const TRACK: Color32 = Color32::from_rgb(0xB8, 0xB8, 0xB8);
     /// The thumb: a 13 point white circle with a `#A0A0A0` border.
     pub const THUMB: f32 = 13.0;
-    pub const THUMB_BORDER: Color32 = Color32::from_rgb(0xA0, 0xA0, 0xA0);
     /// 「−」 and 「+」: the corner of their pointer-over fill (each is as wide as its glyph).
     pub const SIGN_RADIUS: u8 = 4;
 }
@@ -356,13 +235,11 @@ pub mod zoom {
 /// The keyboard shortcuts sheet (viewer.md 「치수」 키보드 바로 가기; mockup `.vw-ktab`, `.vw-kg`,
 /// `.vw-kg h4`, `.vw-kg div`, `.vw-kg kbd`).
 pub mod keys {
-    use egui::Color32;
 
     /// The space between two cards side by side.
     pub const CARD_GAP: f32 = 14.0;
-    /// A card's border, `#E0E0E0`, its corner and the space inside it (12 at its sides, 8 above
-    /// and below).
-    pub const CARD_BORDER: Color32 = Color32::from_rgb(0xE0, 0xE0, 0xE0);
+    /// A card's corner and the space inside it (12 at its sides, 8 above and below); its border
+    /// is the palette's `keys_card_border`.
     pub const CARD_RADIUS: u8 = 8;
     pub const CARD_PADDING: (i8, i8) = (12, 8);
     /// A card's heading: 13 bold, 2 above it and 6 below.
@@ -373,12 +250,9 @@ pub mod keys {
     /// `#F3F3F3`.
     pub const ROW_PADDING: f32 = 3.0;
     pub const ROW_GAP: f32 = 10.0;
-    pub const ROW_LINE: Color32 = Color32::from_rgb(0xF3, 0xF3, 0xF3);
     /// A key cap: 11.5 text, `#F1F1F1` with a `#D6D6D6` border, a corner of 4 and 5 at its
     /// sides.
     pub const CAP_TEXT: f32 = 11.5;
-    pub const CAP_FILL: Color32 = Color32::from_rgb(0xF1, 0xF1, 0xF1);
-    pub const CAP_BORDER: Color32 = Color32::from_rgb(0xD6, 0xD6, 0xD6);
     pub const CAP_RADIUS: u8 = 4;
     pub const CAP_PADDING: f32 = 5.0;
 }
@@ -508,11 +382,9 @@ pub mod settings {
 /// `.bs-menu`, `.bs-menu span`, `.bs-menu span.on`, `.bs-menu hr`). viewer.md gives no number for
 /// it; every value is the mockup's.
 pub mod backstage {
-    use egui::Color32;
 
     /// The menu's width and fill (`#F0F0F0`).
     pub const MENU_WIDTH: f32 = 200.0;
-    pub const MENU_FILL: Color32 = Color32::from_rgb(0xF0, 0xF0, 0xF0);
     /// The space above the first row and below the last one.
     pub const MENU_PADDING: f32 = 10.0;
     /// The space between two rows.
@@ -525,8 +397,8 @@ pub mod backstage {
     pub const TEXT: f32 = 13.5;
     /// The chosen row's border at its left edge; its left space shrinks by as much.
     pub const CHOSEN_BORDER: f32 = 3.0;
-    /// A separator's colour (`#D6D6D6`), and the space above and below it and at its ends.
-    pub const SEPARATOR: Color32 = Color32::from_rgb(0xD6, 0xD6, 0xD6);
+    /// The space above and below a separator and at its ends; its colour is the palette's
+    /// `menu_separator`.
     pub const SEPARATOR_MARGIN: (f32, f32) = (14.0, 8.0);
 }
 
@@ -600,14 +472,10 @@ pub const NOTICE_GAP: f32 = 12.0;
 pub mod progress {
     use std::time::Duration;
 
-    use egui::Color32;
-
     pub const WIDTH: f32 = 320.0;
     pub const HEIGHT: f32 = 6.0;
     pub const RADIUS: u8 = 3;
     pub const GAP: f32 = 12.0;
-    pub const TRACK: Color32 = Color32::from_rgb(0xDE, 0xDE, 0xDE);
-    pub const FILL: Color32 = super::INK_2;
     /// A busy bar: its segment's share of the track, the time it takes to cross, and the
     /// interval between its frames.
     pub const BUSY_SEGMENT: f32 = 0.3;
@@ -703,8 +571,6 @@ pub mod show {
     /// 3.5 right of the window buttons' room (viewer.md 「치수」 읽기용 보기 · 제목 표시줄; the
     /// capture's title starts at 85.5 in a window whose buttons take 82).
     pub const READING_TITLE_HEIGHT: f32 = 32.0;
-    pub const READING_TITLE_FILL: Color32 = Color32::from_rgb(0xFF, 0xFF, 0xFF);
-    pub const READING_TITLE_INK: Color32 = Color32::from_rgb(0x59, 0x59, 0x59);
     pub const READING_TITLE_GAP: f32 = 3.5;
 }
 
@@ -724,25 +590,19 @@ pub mod touch {
 /// Slide previews in the slide list and the slide sorter (viewer.md 「창 구성」, 「치수」 여러
 /// 슬라이드).
 pub mod slides {
-    use egui::Color32;
 
-    /// `#D0D0D0`: a preview's 1 point border (viewer.md 「치수」 여러 슬라이드 · 미리 보기).
-    pub const BORDER: Color32 = Color32::from_rgb(0xD0, 0xD0, 0xD0);
     /// The accent border outside the chosen preview, 3 points (viewer.md 「치수」 여러 슬라이드
     /// · 미리 보기).
     pub const CHOSEN_WIDTH: f32 = 3.0;
-    /// A preview whose picture is still being drawn: stripes of `#F2F2F2` and `#E9E9E9`, each
-    /// 8 points across, at 135 degrees (viewer.md 「상태와 문구」 빌드하는 중).
-    pub const PENDING: Color32 = Color32::from_rgb(0xF2, 0xF2, 0xF2);
-    pub const PENDING_STRIPE: Color32 = Color32::from_rgb(0xE9, 0xE9, 0xE9);
+    /// A preview whose picture is still being drawn: stripes of the palette's `slide_pending`
+    /// and `slide_pending_stripe`, each 8 points across, at 135 degrees (viewer.md 「상태와 문구」
+    /// 빌드하는 중).
     pub const PENDING_WIDTH: f32 = 8.0;
     /// The space a slide fitted to the normal view's slide area (「창에 맞춤」) leaves on every
     /// side of it (viewer.md 「치수」 창 · 슬라이드 영역).
     pub const FIT_MARGIN: f32 = 28.0;
     /// How opaque a hidden slide's preview is drawn (viewer.md 「창 구성」: 45 %).
     pub const HIDDEN_OPACITY: f32 = 0.45;
-    /// `#212121`: a section header's and a slide number's text (viewer.md 「치수」 여러 슬라이드).
-    pub const LABEL: Color32 = Color32::from_rgb(0x21, 0x21, 0x21);
     /// A section header's text size (viewer.md 「치수」 여러 슬라이드 · 섹션 머리글).
     pub const SECTION_TEXT: f32 = 12.0;
     /// A slide number's text size under a preview (viewer.md 「치수」 여러 슬라이드 · 번호).

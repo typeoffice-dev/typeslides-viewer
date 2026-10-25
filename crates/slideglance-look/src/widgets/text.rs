@@ -9,7 +9,8 @@ use slideglance_l10n::ScreenText;
 
 use super::{describe, name};
 use crate::fonts::bold;
-use crate::tokens::{ERROR, INK, INK_2, INK_3, NOTICE_GAP, NOTICE_WIDTH, progress, show, text};
+use crate::palette::{Palette, colors};
+use crate::tokens::{NOTICE_GAP, NOTICE_WIDTH, progress, show, text};
 
 /// How a label's text is drawn: its colour and size.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -33,12 +34,12 @@ pub enum Tone {
 impl Tone {
     /// The colour of text in this tone.
     #[must_use]
-    pub fn color(self) -> Color32 {
+    pub fn color(self, p: &Palette) -> Color32 {
         match self {
-            Tone::Body => INK,
-            Tone::Secondary | Tone::Status => INK_2,
-            Tone::Faint => INK_3,
-            Tone::Error => ERROR,
+            Tone::Body => p.ink,
+            Tone::Secondary | Tone::Status => p.ink_2,
+            Tone::Faint => p.ink_3,
+            Tone::Error => p.error,
             Tone::Dark => show::TEXT,
         }
     }
@@ -122,7 +123,7 @@ impl Label {
             .layout_no_wrap(
                 self.content.as_str().to_owned(),
                 FontId::new(self.tone.size(), FontFamily::Proportional),
-                self.tone.color(),
+                self.tone.color(colors(ui)),
             )
             .size()
             .x
@@ -134,7 +135,7 @@ impl Widget for Label {
         let rich = RichText::new(self.content.as_str())
             .size(self.tone.size())
             .family(FontFamily::Proportional)
-            .color(self.tone.color());
+            .color(self.tone.color(colors(ui)));
         let label = EguiLabel::new(rich).selectable(false);
         let label = if self.wrap {
             label.wrap()
@@ -230,7 +231,7 @@ impl Widget for Notice {
         let (title_color, hint_color) = if self.dark {
             (show::TEXT, show::TEXT)
         } else {
-            (INK, INK_2)
+            (colors(ui).ink, colors(ui).ink_2)
         };
         let title = ui.painter().layout(
             self.title.as_str().to_owned(),
@@ -273,7 +274,8 @@ impl Widget for Notice {
                 vec2(width, progress::HEIGHT),
             );
             let radius = CornerRadius::same(progress::RADIUS);
-            ui.painter().rect_filled(track, radius, progress::TRACK);
+            ui.painter()
+                .rect_filled(track, radius, colors(ui).progress_track);
             let (from, to) = match bar {
                 Bar::Done(done) => (0.0, done),
                 Bar::Busy => {
@@ -285,7 +287,8 @@ impl Widget for Notice {
                 pos2(track.min.x + width * from, track.min.y),
                 pos2(track.min.x + width * to, track.max.y),
             );
-            ui.painter().rect_filled(filled, radius, progress::FILL);
+            ui.painter()
+                .rect_filled(filled, radius, colors(ui).progress_fill);
         }
         name(&response, Role::Label, true, &self.title);
         if let Some(h) = &self.hint {

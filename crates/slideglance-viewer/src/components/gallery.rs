@@ -6,11 +6,12 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use egui::{Color32, ColorImage, Frame, Rect, TextureHandle, TextureOptions, Ui, vec2};
+use egui::{Color32, ColorImage, Frame, Rect, TextureHandle, TextureOptions, Theme, Ui, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_font::{AppFonts, DirectorySource};
 use slideglance_l10n::{Key, Language, Localizer};
+use slideglance_look::palette::colors;
 use slideglance_look::widgets::{Button, Logo, SettingRow, Surface, button_row};
 use slideglance_look::{Look, tokens};
 
@@ -65,6 +66,7 @@ fn harness(
         picture: None,
     };
     let mut h = Harness::builder()
+        .with_theme(Theme::Light)
         .with_size(vec2(width, height))
         .build_ui_state(
             move |ui, s: &mut State| {
@@ -100,19 +102,23 @@ fn slide_tiles_snapshot() {
     let mut h = harness(1160.0, 200.0, |ui, s| {
         let texture = picture(ui, s).id();
         let number = |n: f64| s.l10n.number(n, Some(0));
-        Frame::new().fill(Surface::Panel.fill()).show(ui, |ui| {
-            ui.set_min_size(ui.available_size());
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = 24.0;
-                let size = vec2(160.0, 90.0);
-                ui.add(SlideTile::new(Some(texture), size, number(1.0)));
-                ui.add(SlideTile::new(Some(texture), size, number(2.0)).chosen(true));
-                ui.add(SlideTile::new(Some(texture), size, number(3.0)).hidden(true));
-                ui.add(SlideTile::new(None, size, number(4.0)).number_place(NumberPlace::Below));
-                ui.add(SlideTile::new(None, size, number(5.0)).pending(true));
-                ui.allocate_ui(size, |ui| ui.add(PendingSlide));
+        Frame::new()
+            .fill(Surface::Panel.fill(colors(ui)))
+            .show(ui, |ui| {
+                ui.set_min_size(ui.available_size());
+                ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing.x = 24.0;
+                    let size = vec2(160.0, 90.0);
+                    ui.add(SlideTile::new(Some(texture), size, number(1.0)));
+                    ui.add(SlideTile::new(Some(texture), size, number(2.0)).chosen(true));
+                    ui.add(SlideTile::new(Some(texture), size, number(3.0)).hidden(true));
+                    ui.add(
+                        SlideTile::new(None, size, number(4.0)).number_place(NumberPlace::Below),
+                    );
+                    ui.add(SlideTile::new(None, size, number(5.0)).pending(true));
+                    ui.allocate_ui(size, |ui| ui.add(PendingSlide));
+                });
             });
-        });
     });
     h.snapshot("viewer_slide_tiles");
 }
@@ -166,7 +172,7 @@ fn show_tools_snapshot() {
 fn presenter_text_snapshot() {
     let mut h = harness(760.0, 240.0, |ui, s| {
         let next = s.l10n.text(Key::message("viewer-presenter-next-heading"));
-        Surface::Presenter.frame().show(ui, |ui| {
+        Surface::Presenter.frame(colors(ui)).show(ui, |ui| {
             ui.set_min_size(ui.available_size());
             ui.add(PresenterText::Clock(clock(754.0)));
             ui.add(PresenterText::Heading(next));
@@ -199,21 +205,25 @@ fn command_buttons_snapshot() {
                 );
             }
         };
-        Frame::new().fill(Surface::Chrome.fill()).show(ui, |ui| {
-            ui.set_min_width(ui.available_width());
-            ui.horizontal(|ui| row(ui, Place::Toolbar, Some(Icon::SlideText), false));
-            ui.horizontal(|ui| row(ui, Place::ToolbarIcon, Some(Icon::SlideText), false));
-        });
-        Surface::Presenter.frame().show(ui, |ui| {
+        Frame::new()
+            .fill(Surface::Chrome.fill(colors(ui)))
+            .show(ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                ui.horizontal(|ui| row(ui, Place::Toolbar, Some(Icon::SlideText), false));
+                ui.horizontal(|ui| row(ui, Place::ToolbarIcon, Some(Icon::SlideText), false));
+            });
+        Surface::Presenter.frame(colors(ui)).show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             ui.horizontal(|ui| row(ui, Place::Toolbar, Some(Icon::DismissCircle), true));
         });
-        Frame::new().fill(Surface::Panel.fill()).show(ui, |ui| {
-            ui.set_min_width(ui.available_width());
-            ui.horizontal(|ui| row(ui, Place::Status, Some(Icon::Notebook), false));
-            ui.horizontal(|ui| row(ui, Place::StatusIcon, Some(Icon::SlideGrid), false));
-            ui.horizontal(|ui| row(ui, Place::Toolbar, None, false));
-        });
+        Frame::new()
+            .fill(Surface::Panel.fill(colors(ui)))
+            .show(ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                ui.horizontal(|ui| row(ui, Place::Status, Some(Icon::Notebook), false));
+                ui.horizontal(|ui| row(ui, Place::StatusIcon, Some(Icon::SlideGrid), false));
+                ui.horizontal(|ui| row(ui, Place::Toolbar, None, false));
+            });
     });
     h.snapshot("viewer_command_buttons");
 }
@@ -260,38 +270,40 @@ fn shortcut_sheet_snapshot() {
 fn settings_parts_snapshot() {
     let mut h = harness(900.0, 260.0, |ui, s| {
         let text = |id| s.l10n.text(Key::message(id));
-        Frame::new().fill(Surface::Panel.fill()).show(ui, |ui| {
-            ui.set_min_size(ui.available_size());
-            ui.spacing_mut().item_spacing.y = 0.0;
-            ui.add(PageTitle(text("viewer-settings-section-general")));
-            SettingGroup::titled(text("viewer-settings-group-language")).show(ui, |ui| {
-                SettingRow::new(text("viewer-settings-language"))
-                    .description(
-                        s.l10n
-                            .text(crate::keys::VIEWER_SETTINGS_LANGUAGE__DESCRIPTION),
-                    )
-                    .show(ui, |ui| {
-                        ui.add(Button::secondary(
-                            &s.look,
-                            s.l10n.language_name(Language::Korean),
-                        ))
-                    });
-            });
-            SettingGroup::untitled().show(ui, |ui| {
-                let mut hidden = true;
-                SettingRow::new(text("viewer-settings-pdf-hidden")).checkbox(
-                    ui,
+        Frame::new()
+            .fill(Surface::Panel.fill(colors(ui)))
+            .show(ui, |ui| {
+                ui.set_min_size(ui.available_size());
+                ui.spacing_mut().item_spacing.y = 0.0;
+                ui.add(PageTitle(text("viewer-settings-section-general")));
+                SettingGroup::titled(text("viewer-settings-group-language")).show(ui, |ui| {
+                    SettingRow::new(text("viewer-settings-language"))
+                        .description(
+                            s.l10n
+                                .text(crate::keys::VIEWER_SETTINGS_LANGUAGE__DESCRIPTION),
+                        )
+                        .show(ui, |ui| {
+                            ui.add(Button::secondary(
+                                &s.look,
+                                s.l10n.language_name(Language::Korean),
+                            ))
+                        });
+                });
+                SettingGroup::untitled().show(ui, |ui| {
+                    let mut hidden = true;
+                    SettingRow::new(text("viewer-settings-pdf-hidden")).checkbox(
+                        ui,
+                        &s.look,
+                        &mut hidden,
+                    );
+                });
+                Crumb::new(
                     &s.look,
-                    &mut hidden,
-                );
+                    text("viewer-settings-section-about"),
+                    text("viewer-licenses-heading"),
+                )
+                .show(ui);
             });
-            Crumb::new(
-                &s.look,
-                text("viewer-settings-section-about"),
-                text("viewer-licenses-heading"),
-            )
-            .show(ui);
-        });
     });
     h.snapshot("viewer_settings_parts");
 }
@@ -301,45 +313,47 @@ fn settings_parts_snapshot() {
 fn about_card_snapshot() {
     let mut h = harness(900.0, 260.0, |ui, s| {
         let text = |id| s.l10n.text(Key::message(id));
-        Frame::new().fill(Surface::Panel.fill()).show(ui, |ui| {
-            ui.set_min_size(ui.available_size());
-            let version = s.l10n.text_with(
-                Key::message("viewer-about-version"),
-                &slideglance_l10n::Args::new()
-                    .text("version", "1.0.0-alpha.0")
-                    .text("commit", "702c12f"),
-            );
-            let facts = vec![
-                (
-                    text("viewer-about-label-made-by"),
-                    text("viewer-about-made-by"),
-                ),
-                (
-                    text("viewer-about-label-copyright"),
-                    text("viewer-about-copyright"),
-                ),
-                (
-                    text("viewer-about-label-license"),
-                    text("viewer-about-license"),
-                ),
-            ];
-            let logo = Logo::new(
-                crate::about::LOGO_SVG,
-                text("viewer-about-logo-name"),
-                tokens::about::LOGO,
-            );
-            AboutCard::new(logo, crate::about::APP_NAME, version, facts).show(ui, |ui| {
-                button_row(ui, |ui| {
-                    for id in [
-                        "viewer-about-open-source",
-                        "viewer-about-repository",
-                        "viewer-about-copy-info",
-                    ] {
-                        ui.add(Button::secondary(&s.look, text(id)));
-                    }
+        Frame::new()
+            .fill(Surface::Panel.fill(colors(ui)))
+            .show(ui, |ui| {
+                ui.set_min_size(ui.available_size());
+                let version = s.l10n.text_with(
+                    Key::message("viewer-about-version"),
+                    &slideglance_l10n::Args::new()
+                        .text("version", "1.0.0-alpha.0")
+                        .text("commit", "702c12f"),
+                );
+                let facts = vec![
+                    (
+                        text("viewer-about-label-made-by"),
+                        text("viewer-about-made-by"),
+                    ),
+                    (
+                        text("viewer-about-label-copyright"),
+                        text("viewer-about-copyright"),
+                    ),
+                    (
+                        text("viewer-about-label-license"),
+                        text("viewer-about-license"),
+                    ),
+                ];
+                let logo = Logo::new(
+                    crate::about::LOGO_SVG,
+                    text("viewer-about-logo-name"),
+                    tokens::about::LOGO,
+                );
+                AboutCard::new(logo, crate::about::APP_NAME, version, facts).show(ui, |ui| {
+                    button_row(ui, |ui| {
+                        for id in [
+                            "viewer-about-open-source",
+                            "viewer-about-repository",
+                            "viewer-about-copy-info",
+                        ] {
+                            ui.add(Button::secondary(&s.look, text(id)));
+                        }
+                    });
                 });
             });
-        });
     });
     h.snapshot("viewer_about_card");
 }
@@ -380,7 +394,7 @@ fn license_table_snapshot() {
             no_text: text("viewer-licenses-no-text"),
         };
         let mut open = Some(1);
-        Frame::new().fill(Surface::Panel.fill()).show(ui, |ui| {
+        Frame::new().fill(Surface::Panel.fill(colors(ui))).show(ui, |ui| {
             ui.set_min_size(ui.available_size());
             table.show(ui, &mut open, |_| {
                 Some("MIT License\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software.")

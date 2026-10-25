@@ -13,9 +13,10 @@ use super::status::{StatusSegment, StatusState};
 use super::{line, name};
 use crate::Look;
 use crate::icons::Icon;
+use crate::palette::colors;
 use crate::tokens::status::SEGMENT_HEIGHT;
 use crate::tokens::zoom::*;
-use crate::tokens::{HOVER, INK_2, LINE_WIDTH, PANEL, text};
+use crate::tokens::{LINE_WIDTH, text};
 
 /// The names the control gives screen readers and tooltips.
 #[derive(Clone, Debug)]
@@ -134,14 +135,14 @@ impl<'a> ZoomSlider<'a> {
         }
         if ui.is_rect_visible(rect) {
             let painter = ui.painter();
-            painter.rect_filled(bar, CornerRadius::same(TRACK_RADIUS), TRACK);
+            painter.rect_filled(bar, CornerRadius::same(TRACK_RADIUS), colors(ui).zoom_track);
             let x = bar.left() + bar.width() * self.position(self.scale);
             let thumb = Rect::from_center_size(pos2(x, bar.center().y), vec2(THUMB, THUMB));
             painter.rect(
                 thumb,
                 CornerRadius::same(u8::MAX),
-                PANEL,
-                Stroke::new(LINE_WIDTH, THUMB_BORDER),
+                colors(ui).panel,
+                Stroke::new(LINE_WIDTH, colors(ui).zoom_thumb_border),
                 StrokeKind::Inside,
             );
         }
@@ -159,10 +160,10 @@ impl<'a> ZoomSlider<'a> {
             &self.percent,
             text::STATUS,
             FontFamily::Proportional,
-            INK_2,
+            colors(ui).ink_2,
         );
         let (rect, response) = ui.allocate_exact_size(galley.size(), Sense::hover());
-        ui.painter().galley(rect.min, galley, INK_2);
+        ui.painter().galley(rect.min, galley, colors(ui).ink_2);
         name(&response, Role::Label, true, &self.percent);
         let state = if self.fitted {
             StatusState::On
@@ -184,16 +185,21 @@ fn sign(ui: &mut Ui, glyph: &str, text: &ScreenText) -> Response {
     let font = FontId::new(text::STATUS, FontFamily::Proportional);
     let width = ui
         .painter()
-        .layout_no_wrap(glyph.to_owned(), font.clone(), INK_2)
+        .layout_no_wrap(glyph.to_owned(), font.clone(), colors(ui).ink_2)
         .size()
         .x;
     let (rect, response) = ui.allocate_exact_size(vec2(width, SEGMENT_HEIGHT), Sense::click());
     if response.hovered() {
         ui.painter()
-            .rect_filled(rect, CornerRadius::same(SIGN_RADIUS), HOVER);
+            .rect_filled(rect, CornerRadius::same(SIGN_RADIUS), colors(ui).hover);
     }
-    ui.painter()
-        .text(rect.center(), Align2::CENTER_CENTER, glyph, font, INK_2);
+    ui.painter().text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        glyph,
+        font,
+        colors(ui).ink_2,
+    );
     let response = response.on_hover_text(text.as_str());
     name(&response, Role::Button, true, text);
     response

@@ -6,12 +6,13 @@ use slideglance_l10n::ScreenText;
 use super::{line_within, name};
 use crate::Look;
 use crate::icons::{Icon, IconSize};
+use crate::palette::{Palette, colors};
 use crate::tokens::status::*;
-use crate::tokens::{ACCENT, HOVER, INK_2, INK_3, ON, STATUS, text};
+use crate::tokens::text;
 
 /// The status bar row: its colour and the space at its ends (mockup `.status`).
-pub fn status_bar_frame() -> Frame {
-    Frame::new().fill(STATUS).inner_margin(MARGIN)
+pub fn status_bar_frame(p: &Palette) -> Frame {
+    Frame::new().fill(p.status).inner_margin(MARGIN)
 }
 
 /// How a status segment stands out.
@@ -100,9 +101,9 @@ impl<'a> StatusSegment<'a> {
 impl Widget for StatusSegment<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let color = match (self.enabled, self.state) {
-            (false, _) => INK_3,
-            (true, StatusState::Accent) => ACCENT,
-            (true, _) => INK_2,
+            (false, _) => colors(ui).ink_3,
+            (true, StatusState::Accent) => colors(ui).accent,
+            (true, _) => colors(ui).ink_2,
         };
         let icon_side = self.icon.map_or(0.0, |_| f32::from(IconSize::S15.points()));
         // A segment wider than the room left in its row ends in an ellipsis, its whole text the
@@ -137,8 +138,8 @@ impl Widget for StatusSegment<'_> {
         let (rect, mut response) = ui.allocate_exact_size(size, sense);
         if ui.is_rect_visible(rect) {
             let fill = match self.state {
-                StatusState::On => Some(ON),
-                _ if self.clickable && self.enabled && response.hovered() => Some(HOVER),
+                StatusState::On => Some(colors(ui).on),
+                _ if self.clickable && self.enabled && response.hovered() => Some(colors(ui).hover),
                 _ => None,
             };
             if let Some(fill) = fill {

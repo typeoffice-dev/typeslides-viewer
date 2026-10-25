@@ -7,19 +7,19 @@ mod common;
 #[path = "common/pseudo.rs"]
 mod pseudo;
 
+use slideglance_look::palette::colors;
 use std::cell::Cell;
 use std::sync::Arc;
 
 use std::iter;
 use std::path::Path;
 
-use egui::{Frame, Ui, vec2};
+use egui::{Frame, Theme, Ui, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_font::AppFonts;
 use slideglance_l10n::{Key, Language, Localizer};
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
-use slideglance_look::tokens::{PANEL, WORKSPACE};
 use slideglance_look::widgets::page::info_page_with_side;
 use slideglance_look::widgets::{
     Bar, Button, CATALOGUE, Checkbox, Dialog, DialogButton, DialogHost, DialogKind, DialogSpec,
@@ -125,6 +125,7 @@ fn harness(
         frames: 0,
     };
     let mut harness = Harness::builder()
+        .with_theme(Theme::Light)
         .with_size(vec2(width, height))
         .with_pixels_per_point(pixels_per_point)
         .build_ui_state(
@@ -325,7 +326,7 @@ fn status_bar_with_a_long_sentence_snapshot() {
 fn message_bars_snapshot() {
     let mut h = harness(1100.0, 160.0, 1.0, |ui, s| {
         let (look, l10n) = (&s.look, &s.l10n);
-        Frame::new().fill(WORKSPACE).show(ui, |ui| {
+        Frame::new().fill(colors(ui).workspace).show(ui, |ui| {
             ui.set_min_size(ui.available_size());
             ui.spacing_mut().item_spacing.y = 12.0;
             MessageBar::new(look, l10n, MessageKind::Error, copy(l10n, "w-not-a-deck"))
@@ -352,7 +353,7 @@ fn message_bars_snapshot() {
 fn dialog_snapshot() {
     let mut h = harness(800.0, 420.0, 1.0, |ui, s| {
         Frame::new()
-            .fill(WORKSPACE)
+            .fill(colors(ui).workspace)
             .show(ui, |ui| ui.set_min_size(ui.available_size()));
         let (look, l10n) = (&s.look, &s.l10n);
         let [hidden, ..] = &mut s.checks;
@@ -382,11 +383,11 @@ fn menus_snapshot() {
     let mut h = harness(820.0, 420.0, 1.0, |ui, s| {
         let look = &s.look;
         let l10n = &s.l10n;
-        Frame::new().fill(WORKSPACE).show(ui, |ui| {
+        Frame::new().fill(colors(ui).workspace).show(ui, |ui| {
             ui.set_min_size(ui.available_size());
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing = vec2(40.0, 0.0);
-                menu_frame(MenuKind::Light).show(ui, |ui| {
+                menu_frame(MenuKind::Light, colors(ui)).show(ui, |ui| {
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 0.0;
                         ui.add(
@@ -405,7 +406,7 @@ fn menus_snapshot() {
                         );
                     })
                 });
-                menu_frame(MenuKind::Dark).show(ui, |ui| {
+                menu_frame(MenuKind::Dark, colors(ui)).show(ui, |ui| {
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 0.0;
                         let row = |id, key: Option<&'static str>| {
@@ -434,21 +435,24 @@ fn menus_snapshot() {
 fn buttons_snapshot() {
     let mut h = harness(760.0, 96.0, 1.0, |ui, s| {
         let (look, l10n) = (&s.look, &s.l10n);
-        Frame::new().fill(PANEL).inner_margin(12).show(ui, |ui| {
-            ui.set_min_size(ui.available_size());
-            button_row(ui, |ui| {
-                ui.add(Button::secondary(look, copy(l10n, "w-cancel")));
-                ui.add(Button::primary(look, copy(l10n, "w-export-button")));
-                ui.add(Button::secondary(look, copy(l10n, "w-cancel")).enabled(false));
-                ui.add(Button::primary(look, copy(l10n, "w-export-button")).enabled(false));
-                ui.add(
-                    Button::primary(look, copy(l10n, "w-open"))
-                        .icon(Icon::FolderOpen)
-                        .large(),
-                );
-                ui.add(Button::secondary(look, copy(l10n, "w-open-other")).icon(Icon::Folder));
+        Frame::new()
+            .fill(colors(ui).panel)
+            .inner_margin(12)
+            .show(ui, |ui| {
+                ui.set_min_size(ui.available_size());
+                button_row(ui, |ui| {
+                    ui.add(Button::secondary(look, copy(l10n, "w-cancel")));
+                    ui.add(Button::primary(look, copy(l10n, "w-export-button")));
+                    ui.add(Button::secondary(look, copy(l10n, "w-cancel")).enabled(false));
+                    ui.add(Button::primary(look, copy(l10n, "w-export-button")).enabled(false));
+                    ui.add(
+                        Button::primary(look, copy(l10n, "w-open"))
+                            .icon(Icon::FolderOpen)
+                            .large(),
+                    );
+                    ui.add(Button::secondary(look, copy(l10n, "w-open-other")).icon(Icon::Folder));
+                });
             });
-        });
     });
     finish(&mut h, "buttons");
 }
@@ -458,30 +462,33 @@ fn text_fields_snapshot() {
     let mut h = harness(900.0, 72.0, 1.0, |ui, s| {
         let first = s.frames == 1;
         let (look, l10n) = (&s.look, &s.l10n);
-        Frame::new().fill(PANEL).inner_margin(12).show(ui, |ui| {
-            ui.set_min_size(ui.available_size());
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 16.0;
-                ui.add(
-                    TextField::new(look, &mut s.text, copy(l10n, "w-find"), 240.0)
-                        .icon(Icon::Search)
-                        .hint(copy(l10n, "w-find")),
-                );
-                let focused = ui.add(
-                    TextField::new(look, &mut s.filled, copy(l10n, "w-pdf-file-name"), 240.0)
-                        .icon(Icon::Search),
-                );
-                if first {
-                    focused.request_focus();
-                }
-                let mut faint = String::new();
-                ui.add(
-                    TextField::new(look, &mut faint, copy(l10n, "w-find"), 240.0)
-                        .hint(copy(l10n, "w-find"))
-                        .enabled(false),
-                );
+        Frame::new()
+            .fill(colors(ui).panel)
+            .inner_margin(12)
+            .show(ui, |ui| {
+                ui.set_min_size(ui.available_size());
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 16.0;
+                    ui.add(
+                        TextField::new(look, &mut s.text, copy(l10n, "w-find"), 240.0)
+                            .icon(Icon::Search)
+                            .hint(copy(l10n, "w-find")),
+                    );
+                    let focused = ui.add(
+                        TextField::new(look, &mut s.filled, copy(l10n, "w-pdf-file-name"), 240.0)
+                            .icon(Icon::Search),
+                    );
+                    if first {
+                        focused.request_focus();
+                    }
+                    let mut faint = String::new();
+                    ui.add(
+                        TextField::new(look, &mut faint, copy(l10n, "w-find"), 240.0)
+                            .hint(copy(l10n, "w-find"))
+                            .enabled(false),
+                    );
+                });
             });
-        });
     });
     finish(&mut h, "text_fields");
 }
@@ -519,16 +526,19 @@ fn checkboxes_snapshot() {
     let mut h = harness(700.0, 160.0, 1.0, |ui, s| {
         let (look, l10n) = (&s.look, &s.l10n);
         let [a, b, c, d] = &mut s.checks;
-        Frame::new().fill(PANEL).inner_margin(12).show(ui, |ui| {
-            ui.set_min_size(ui.available_size());
-            ui.add(Checkbox::new(look, a, copy(l10n, "w-pdf-hidden")));
-            ui.add(Checkbox::new(look, b, copy(l10n, "w-pdf-hidden")));
-            ui.add(
-                Checkbox::new(look, c, copy(l10n, "w-notes-pane"))
-                    .description(copy(l10n, "w-language-description")),
-            );
-            ui.add(Checkbox::new(look, d, copy(l10n, "w-notes-pane")).enabled(false));
-        });
+        Frame::new()
+            .fill(colors(ui).panel)
+            .inner_margin(12)
+            .show(ui, |ui| {
+                ui.set_min_size(ui.available_size());
+                ui.add(Checkbox::new(look, a, copy(l10n, "w-pdf-hidden")));
+                ui.add(Checkbox::new(look, b, copy(l10n, "w-pdf-hidden")));
+                ui.add(
+                    Checkbox::new(look, c, copy(l10n, "w-notes-pane"))
+                        .description(copy(l10n, "w-language-description")),
+                );
+                ui.add(Checkbox::new(look, d, copy(l10n, "w-notes-pane")).enabled(false));
+            });
     });
     finish(&mut h, "checkboxes");
 }
@@ -538,21 +548,24 @@ fn settings_rows_snapshot() {
     let mut h = harness(1000.0, 170.0, 1.0, |ui, s| {
         let (look, l10n) = (&s.look, &s.l10n);
         let [on, ..] = &mut s.checks;
-        Frame::new().fill(PANEL).inner_margin(12).show(ui, |ui| {
-            ui.set_min_size(ui.available_size());
-            ui.spacing_mut().item_spacing.y = 0.0;
-            SettingRow::new(copy(l10n, "w-language-row"))
-                .description(copy(l10n, "w-language-description"))
-                .show(ui, |ui| {
-                    ui.add(Button::secondary(look, copy(l10n, "w-system-language")))
+        Frame::new()
+            .fill(colors(ui).panel)
+            .inner_margin(12)
+            .show(ui, |ui| {
+                ui.set_min_size(ui.available_size());
+                ui.spacing_mut().item_spacing.y = 0.0;
+                SettingRow::new(copy(l10n, "w-language-row"))
+                    .description(copy(l10n, "w-language-description"))
+                    .show(ui, |ui| {
+                        ui.add(Button::secondary(look, copy(l10n, "w-system-language")))
+                    });
+                SettingRow::new(copy(l10n, "w-open-at-start")).show(ui, |ui| {
+                    ui.add(Button::secondary(look, copy(l10n, "w-start-page")))
                 });
-            SettingRow::new(copy(l10n, "w-open-at-start")).show(ui, |ui| {
-                ui.add(Button::secondary(look, copy(l10n, "w-start-page")))
+                SettingRow::new(copy(l10n, "w-notes-pane")).show(ui, |ui| {
+                    ui.add(Checkbox::new(look, on, copy(l10n, "w-notes-pane")))
+                });
             });
-            SettingRow::new(copy(l10n, "w-notes-pane")).show(ui, |ui| {
-                ui.add(Checkbox::new(look, on, copy(l10n, "w-notes-pane")))
-            });
-        });
     });
     finish(&mut h, "settings_rows");
 }
@@ -563,36 +576,39 @@ fn settings_rows_snapshot() {
 fn key_cards_snapshot() {
     let mut h = harness(900.0, 200.0, 1.0, |ui, s| {
         let l10n = &s.l10n;
-        Frame::new().fill(PANEL).inner_margin(12).show(ui, |ui| {
-            ui.set_min_size(ui.available_size());
-            key_columns(ui, 3, |columns| {
-                key_card(
-                    &mut columns[0],
-                    &copy(l10n, "w-keys-group-presentation"),
-                    |ui| {
-                        ui.add(KeyRow::new(
-                            copy(l10n, "w-keys-open"),
-                            copy(l10n, "w-keys-open-keys"),
-                        ));
-                        ui.add(KeyRow::new(
-                            copy(l10n, "w-keys-export"),
-                            copy(l10n, "w-keys-export-keys"),
-                        ));
-                    },
-                );
-                key_card(&mut columns[1], &copy(l10n, "w-keys-group-show"), |ui| {
-                    ui.add(KeyRow::new(
-                        copy(l10n, "w-keys-next"),
-                        copy(l10n, "w-keys-next-keys"),
-                    ));
-                    ui.add(
-                        KeyRow::new(copy(l10n, "w-keys-pen"), copy(l10n, "w-keys-pen-keys"))
-                            .enabled(false),
+        Frame::new()
+            .fill(colors(ui).panel)
+            .inner_margin(12)
+            .show(ui, |ui| {
+                ui.set_min_size(ui.available_size());
+                key_columns(ui, 3, |columns| {
+                    key_card(
+                        &mut columns[0],
+                        &copy(l10n, "w-keys-group-presentation"),
+                        |ui| {
+                            ui.add(KeyRow::new(
+                                copy(l10n, "w-keys-open"),
+                                copy(l10n, "w-keys-open-keys"),
+                            ));
+                            ui.add(KeyRow::new(
+                                copy(l10n, "w-keys-export"),
+                                copy(l10n, "w-keys-export-keys"),
+                            ));
+                        },
                     );
+                    key_card(&mut columns[1], &copy(l10n, "w-keys-group-show"), |ui| {
+                        ui.add(KeyRow::new(
+                            copy(l10n, "w-keys-next"),
+                            copy(l10n, "w-keys-next-keys"),
+                        ));
+                        ui.add(
+                            KeyRow::new(copy(l10n, "w-keys-pen"), copy(l10n, "w-keys-pen-keys"))
+                                .enabled(false),
+                        );
+                    });
+                    columns[2].add(KeyCap::new(copy(l10n, "w-keys-open-keys")));
                 });
-                columns[2].add(KeyCap::new(copy(l10n, "w-keys-open-keys")));
             });
-        });
     });
     finish(&mut h, "key_cards");
 }
@@ -647,18 +663,22 @@ fn the_side_menu_answers_the_row_pressed_and_the_back_row() {
 fn dropdown_snapshot() {
     let mut h = harness(420.0, 200.0, 1.0, |ui, s| {
         let (look, l10n) = (&s.look, &s.l10n);
-        Frame::new().fill(PANEL).inner_margin(12).show(ui, |ui| {
-            ui.set_min_size(ui.available_size());
-            let options = vec![
-                (None, copy(l10n, "w-system-language")),
-                (Some(Language::Korean), l10n.language_name(Language::Korean)),
-                (
-                    Some(Language::English),
-                    l10n.language_name(Language::English),
-                ),
-            ];
-            let _ = Dropdown::new(look, copy(l10n, "w-language-row"), options, 0, 280.0).show(ui);
-        });
+        Frame::new()
+            .fill(colors(ui).panel)
+            .inner_margin(12)
+            .show(ui, |ui| {
+                ui.set_min_size(ui.available_size());
+                let options = vec![
+                    (None, copy(l10n, "w-system-language")),
+                    (Some(Language::Korean), l10n.language_name(Language::Korean)),
+                    (
+                        Some(Language::English),
+                        l10n.language_name(Language::English),
+                    ),
+                ];
+                let _ =
+                    Dropdown::new(look, copy(l10n, "w-language-row"), options, 0, 280.0).show(ui);
+            });
     });
     h.get_by_role(egui::Role::ComboBox).click();
     h.run();
@@ -786,14 +806,17 @@ fn settings_checkbox_rows_snapshot() {
     let mut h = harness(900.0, 140.0, 1.0, |ui, s| {
         let (look, l10n) = (&s.look, &s.l10n);
         let [on, off, ..] = &mut s.checks;
-        Frame::new().fill(PANEL).inner_margin(12).show(ui, |ui| {
-            ui.set_min_size(ui.available_size());
-            ui.spacing_mut().item_spacing.y = 0.0;
-            SettingRow::new(copy(l10n, "w-pdf-hidden-setting"))
-                .description(copy(l10n, "w-pdf-hidden-description"))
-                .checkbox(ui, look, on);
-            SettingRow::new(copy(l10n, "w-notes-pane")).checkbox(ui, look, off);
-        });
+        Frame::new()
+            .fill(colors(ui).panel)
+            .inner_margin(12)
+            .show(ui, |ui| {
+                ui.set_min_size(ui.available_size());
+                ui.spacing_mut().item_spacing.y = 0.0;
+                SettingRow::new(copy(l10n, "w-pdf-hidden-setting"))
+                    .description(copy(l10n, "w-pdf-hidden-description"))
+                    .checkbox(ui, look, on);
+                SettingRow::new(copy(l10n, "w-notes-pane")).checkbox(ui, look, off);
+            });
     });
     finish(&mut h, "settings_checkbox_rows");
 }
@@ -802,10 +825,13 @@ fn settings_checkbox_rows_snapshot() {
 fn logo_snapshot() {
     let mut h = harness(300.0, 150.0, 1.0, |ui, s| {
         let l10n = &s.l10n;
-        Frame::new().fill(PANEL).inner_margin(12).show(ui, |ui| {
-            ui.set_min_size(ui.available_size());
-            ui.add(Logo::new(LOGO, copy(l10n, "w-logo-name"), 112.0));
-        });
+        Frame::new()
+            .fill(colors(ui).panel)
+            .inner_margin(12)
+            .show(ui, |ui| {
+                ui.set_min_size(ui.available_size());
+                ui.add(Logo::new(LOGO, copy(l10n, "w-logo-name"), 112.0));
+            });
     });
     finish(&mut h, "logo");
 }
@@ -927,19 +953,24 @@ fn start_page_empty_under_a_bar_snapshot() {
 fn labels_and_notice_snapshot() {
     let mut h = harness(760.0, 240.0, 1.0, |ui, s| {
         let l10n = &s.l10n;
-        Frame::new().fill(PANEL).inner_margin(12).show(ui, |ui| {
-            ui.set_min_size(ui.available_size());
-            ui.add(Label::new(copy(l10n, "w-find")));
-            ui.add(Label::new(copy(l10n, "w-find-hit")).tone(Tone::Secondary));
-            ui.add(Label::written("...신규 계약 34건이 매출을 이끌었습니다...").tone(Tone::Faint));
-            ui.add(Label::new(copy(l10n, "w-slide-position")).tone(Tone::Status));
-            ui.add(Label::new(copy(l10n, "w-find-none")).tone(Tone::Error));
-            Surface::Presenter.frame().show(ui, |ui| {
-                ui.set_min_width(ui.available_width());
-                ui.add(Label::new(copy(l10n, "w-next-slide")).tone(Tone::Dark));
+        Frame::new()
+            .fill(colors(ui).panel)
+            .inner_margin(12)
+            .show(ui, |ui| {
+                ui.set_min_size(ui.available_size());
+                ui.add(Label::new(copy(l10n, "w-find")));
+                ui.add(Label::new(copy(l10n, "w-find-hit")).tone(Tone::Secondary));
+                ui.add(
+                    Label::written("...신규 계약 34건이 매출을 이끌었습니다...").tone(Tone::Faint),
+                );
+                ui.add(Label::new(copy(l10n, "w-slide-position")).tone(Tone::Status));
+                ui.add(Label::new(copy(l10n, "w-find-none")).tone(Tone::Error));
+                Surface::Presenter.frame(colors(ui)).show(ui, |ui| {
+                    ui.set_min_width(ui.available_width());
+                    ui.add(Label::new(copy(l10n, "w-next-slide")).tone(Tone::Dark));
+                });
+                ui.add(Notice::new(copy(l10n, "w-no-slides")).hint(copy(l10n, "w-no-slides-hint")));
             });
-            ui.add(Notice::new(copy(l10n, "w-no-slides")).hint(copy(l10n, "w-no-slides-hint")));
-        });
     });
     finish(&mut h, "labels");
 }
@@ -1045,7 +1076,7 @@ fn dialog_host_snapshot() {
     dialogs.open(PdfDialog { hidden: true });
     let mut h = harness(800.0, 360.0, 1.0, move |ui, s| {
         Frame::new()
-            .fill(WORKSPACE)
+            .fill(colors(ui).workspace)
             .show(ui, |ui| ui.set_min_size(ui.available_size()));
         let (look, l10n) = (&s.look, &s.l10n);
         dialogs.show(
@@ -1085,65 +1116,72 @@ fn pointer_states(ui: &mut Ui, s: &mut State) {
         location: "~/Decks/quarterly".to_string(),
         modified: Some(copy(l10n, "w-today")),
     }];
-    Frame::new().fill(PANEL).inner_margin(12).show(ui, |ui| {
-        ui.set_min_size(ui.available_size());
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 16.0;
-            ui.add(ToolbarButton::new(
-                look,
-                Icon::SlideGrid,
-                copy(l10n, "w-sorter"),
-            ));
-            ui.add(Button::secondary(look, copy(l10n, "w-cancel")));
-            ui.add(Button::primary(look, copy(l10n, "w-export-button")));
-            ui.add(
-                StatusSegment::indicator(look, Icon::Notebook, copy(l10n, "w-notes"))
-                    .clickable(true),
-            );
-            ui.add(Checkbox::new(
-                look,
-                &mut s.checks[1],
-                copy(l10n, "w-pdf-hidden"),
-            ));
-        });
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = 16.0;
-            menu_frame(MenuKind::Light).show(ui, |ui| {
-                ui.add(MenuItem::new(look, MenuKind::Light, copy(l10n, "w-about")));
+    Frame::new()
+        .fill(colors(ui).panel)
+        .inner_margin(12)
+        .show(ui, |ui| {
+            ui.set_min_size(ui.available_size());
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 16.0;
+                ui.add(ToolbarButton::new(
+                    look,
+                    Icon::SlideGrid,
+                    copy(l10n, "w-sorter"),
+                ));
+                ui.add(Button::secondary(look, copy(l10n, "w-cancel")));
+                ui.add(Button::primary(look, copy(l10n, "w-export-button")));
+                ui.add(
+                    StatusSegment::indicator(look, Icon::Notebook, copy(l10n, "w-notes"))
+                        .clickable(true),
+                );
+                ui.add(Checkbox::new(
+                    look,
+                    &mut s.checks[1],
+                    copy(l10n, "w-pdf-hidden"),
+                ));
             });
-            menu_frame(MenuKind::Dark).show(ui, |ui| {
-                ui.add(MenuItem::new(look, MenuKind::Dark, copy(l10n, "w-black")));
-            });
-            ui.allocate_ui(vec2(200.0, 60.0), |ui| {
-                SectionedList::new(look, "states list", &sections, 24.0).show(ui, |ui, _| {
-                    ui.add(Label::written("1"));
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 16.0;
+                menu_frame(MenuKind::Light, colors(ui)).show(ui, |ui| {
+                    ui.add(MenuItem::new(look, MenuKind::Light, copy(l10n, "w-about")));
+                });
+                menu_frame(MenuKind::Dark, colors(ui)).show(ui, |ui| {
+                    ui.add(MenuItem::new(look, MenuKind::Dark, copy(l10n, "w-black")));
+                });
+                ui.allocate_ui(vec2(200.0, 60.0), |ui| {
+                    SectionedList::new(look, "states list", &sections, 24.0).show(ui, |ui, _| {
+                        ui.add(Label::written("1"));
+                    });
                 });
             });
+            RecentList::new(look, &s.l10n, &recent).show(ui);
         });
-        RecentList::new(look, &s.l10n, &recent).show(ui);
-    });
 }
 
 /// The settings page's widgets a pointer changes: a menu row and a dropdown.
 fn settings_pointer_states(ui: &mut Ui, s: &mut State) {
     let (look, l10n) = (&s.look, &s.l10n);
-    Frame::new().fill(PANEL).inner_margin(12).show(ui, |ui| {
-        ui.set_min_size(ui.available_size());
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = 24.0;
-            ui.allocate_ui(vec2(200.0, 120.0), |ui| {
-                let entries = vec![
-                    SideMenuEntry::Row(1, Icon::Settings, copy(l10n, "w-section-general")),
-                    SideMenuEntry::Row(2, Icon::ArrowExport, copy(l10n, "w-section-pdf")),
-                ];
-                let _ = SideMenu::new(look, copy(l10n, "w-back"), entries)
-                    .chosen(1)
-                    .show(ui);
+    Frame::new()
+        .fill(colors(ui).panel)
+        .inner_margin(12)
+        .show(ui, |ui| {
+            ui.set_min_size(ui.available_size());
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 24.0;
+                ui.allocate_ui(vec2(200.0, 120.0), |ui| {
+                    let entries = vec![
+                        SideMenuEntry::Row(1, Icon::Settings, copy(l10n, "w-section-general")),
+                        SideMenuEntry::Row(2, Icon::ArrowExport, copy(l10n, "w-section-pdf")),
+                    ];
+                    let _ = SideMenu::new(look, copy(l10n, "w-back"), entries)
+                        .chosen(1)
+                        .show(ui);
+                });
+                let options = vec![(0, copy(l10n, "w-system-language"))];
+                let _ =
+                    Dropdown::new(look, copy(l10n, "w-language-row"), options, 0, 280.0).show(ui);
             });
-            let options = vec![(0, copy(l10n, "w-system-language"))];
-            let _ = Dropdown::new(look, copy(l10n, "w-language-row"), options, 0, 280.0).show(ui);
         });
-    });
 }
 
 /// The settings page's pointer targets: their snapshot names and how the widget is found.
@@ -1391,7 +1429,7 @@ fn info_page_with_a_side_column_snapshot() {
                 });
             },
             |ui| {
-                Frame::new().fill(WORKSPACE).show(ui, |ui| {
+                Frame::new().fill(colors(ui).workspace).show(ui, |ui| {
                     ui.set_min_size(vec2(ui.available_width(), 160.0));
                     ui.add(Label::new(copy(l10n, "w-language-description")).wrap());
                 });

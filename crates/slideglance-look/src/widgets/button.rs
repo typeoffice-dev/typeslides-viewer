@@ -9,11 +9,9 @@ use slideglance_l10n::ScreenText;
 use super::{line, name};
 use crate::Look;
 use crate::icons::Icon;
+use crate::palette::colors;
 use crate::tokens::button::{ButtonMetrics, LARGE, RADIUS, REGULAR};
-use crate::tokens::{
-    ACCENT, DISABLED_OPACITY, FIELD_BORDER, HOVER, INK, INK_3, LINE_WIDTH, ON_ACCENT, PANEL,
-    PRESSED,
-};
+use crate::tokens::{DISABLED_OPACITY, LINE_WIDTH};
 
 /// A primary button (the accent colour with white text) or a secondary one (white with a
 /// border) (viewer.md 「위젯」 주 단추 · 보조 단추), with an optional icon before its text. A
@@ -83,7 +81,13 @@ impl Button<'_> {
     #[must_use]
     pub fn size(&self, ui: &Ui) -> Vec2 {
         let m = self.metrics();
-        let galley = line(ui, &self.text, m.text, FontFamily::Proportional, INK);
+        let galley = line(
+            ui,
+            &self.text,
+            m.text,
+            FontFamily::Proportional,
+            colors(ui).ink,
+        );
         self.size_of(&m, galley.size().x, galley.size().y)
     }
 
@@ -111,9 +115,21 @@ impl Widget for Button<'_> {
             }
         };
         let (fill, stroke, ink) = if self.primary {
-            (dim(ACCENT), dim(ACCENT), dim(ON_ACCENT))
+            (
+                dim(colors(ui).accent),
+                dim(colors(ui).accent),
+                dim(colors(ui).on_accent),
+            )
         } else {
-            (PANEL, FIELD_BORDER, if self.enabled { INK } else { INK_3 })
+            (
+                colors(ui).panel,
+                colors(ui).field_border,
+                if self.enabled {
+                    colors(ui).ink
+                } else {
+                    colors(ui).ink_3
+                },
+            )
         };
         let galley = line(ui, &self.text, m.text, FontFamily::Proportional, ink);
         let icon_side = self
@@ -128,8 +144,8 @@ impl Widget for Button<'_> {
         let (rect, response) = ui.allocate_exact_size(size, sense);
         if ui.is_rect_visible(rect) {
             let fill = match (self.primary, self.enabled) {
-                (false, true) if response.is_pointer_button_down_on() => PRESSED,
-                (false, true) if response.hovered() => HOVER,
+                (false, true) if response.is_pointer_button_down_on() => colors(ui).pressed,
+                (false, true) if response.hovered() => colors(ui).hover,
                 _ => fill,
             };
             let radius = CornerRadius::same(RADIUS);
@@ -146,7 +162,7 @@ impl Widget for Button<'_> {
                 let at = pos2(x, rect.center().y - side / 2.0);
                 // A disabled primary button's colour is already at 35 %.
                 let icon_enabled = self.enabled || self.primary;
-                let icon_color = if self.primary { ink } else { INK };
+                let icon_color = if self.primary { ink } else { colors(ui).ink };
                 self.look
                     .paint_icon(ui, icon, m.icon, at, icon_color, icon_enabled);
                 x += icon_side;

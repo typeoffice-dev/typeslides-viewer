@@ -12,8 +12,9 @@ use slideglance_l10n::ScreenText;
 
 use crate::Look;
 use crate::icons::{Icon, IconSize};
+use crate::palette::colors;
 use crate::tokens::field::*;
-use crate::tokens::{ACCENT, ACCENT_SOFT, FIELD_BORDER, INK, INK_3, LINE_WIDTH, PANEL, text};
+use crate::tokens::{LINE_WIDTH, text};
 
 /// A one-line text field editing `text`, `width` points wide, with an optional icon before the
 /// text and a hint shown while it is empty. The find field of the toolbar is one, 240 wide
@@ -89,7 +90,7 @@ impl Widget for TextField<'_> {
                 icon,
                 IconSize::S14,
                 pos2(left, rect.center().y - side / 2.0),
-                INK_3,
+                colors(ui).ink_3,
                 self.enabled,
             );
             left += side + GAP;
@@ -106,7 +107,7 @@ impl Widget for TextField<'_> {
         let edit = TextEdit::singleline(self.text)
             .frame(Frame::NONE)
             .font(font)
-            .text_color(INK)
+            .text_color(colors(ui).ink)
             .desired_width(inner.width())
             .margin(Margin::ZERO)
             .align(Align2::LEFT_CENTER);
@@ -124,10 +125,10 @@ impl Widget for TextField<'_> {
             let galley = ui.painter().layout_no_wrap(
                 hint.as_str().to_owned(),
                 FontId::new(text::BODY, FontFamily::Proportional),
-                INK_3,
+                colors(ui).ink_3,
             );
             let at = pos2(inner.left(), rect.center().y - galley.size().y / 2.0);
-            ui.painter().galley(at, galley, INK_3);
+            ui.painter().galley(at, galley, colors(ui).ink_3);
         }
         if let Some(galley) = shortcut
             && empty
@@ -137,12 +138,16 @@ impl Widget for TextField<'_> {
                 rect.right() - PADDING - galley.size().x,
                 rect.center().y - galley.size().y / 2.0,
             );
-            ui.painter().galley(at, galley, INK_3);
+            ui.painter().galley(at, galley, colors(ui).ink_3);
         }
         let radius = CornerRadius::same(RADIUS);
-        let border = if focused { ACCENT } else { FIELD_BORDER };
+        let border = if focused {
+            colors(ui).accent
+        } else {
+            colors(ui).field_border
+        };
         ui.painter()
-            .set(frame, Shape::rect_filled(rect, radius, PANEL));
+            .set(frame, Shape::rect_filled(rect, radius, colors(ui).panel));
         ui.painter().set(
             ring,
             Shape::rect_stroke(
@@ -156,7 +161,7 @@ impl Widget for TextField<'_> {
             ui.painter().rect_stroke(
                 rect.expand(RING / 2.0),
                 CornerRadius::same(RADIUS + 1),
-                Stroke::new(RING, ACCENT_SOFT),
+                Stroke::new(RING, colors(ui).accent_soft),
                 StrokeKind::Middle,
             );
         }
@@ -171,6 +176,6 @@ pub(crate) fn shortcut_galley(ui: &Ui, shortcut: &ScreenText) -> Arc<Galley> {
     ui.painter().layout_no_wrap(
         shortcut.as_str().to_owned(),
         FontId::new(text::SMALL, FontFamily::Proportional),
-        INK_3,
+        colors(ui).ink_3,
     )
 }

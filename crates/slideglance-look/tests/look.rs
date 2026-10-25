@@ -8,10 +8,13 @@ mod common;
 
 use std::sync::Arc;
 
-use egui::{FontDefinitions, FontFamily, FontId, Rect, pos2, vec2};
+use egui::{
+    FontDefinitions, FontFamily, FontId, RawInput, Rect, Theme, ThemePreference, pos2, vec2,
+};
 use slideglance_font::FontStyle;
 use slideglance_l10n::Language;
 use slideglance_look::fonts::{BOLD_FAMILY, SYMBOLS, bold, ui_fonts};
+use slideglance_look::palette::Palette;
 use slideglance_look::tokens::text;
 use slideglance_look::tokens::{CONTENT_WIDTH, NOTICE_WIDTH, PROSE_WIDTH, SIDE_GAP, SIDE_WIDTH};
 use slideglance_look::widgets::page::{columns, notice_width, prose_width};
@@ -225,14 +228,50 @@ fn the_style_is_made_once_and_frames_make_nothing() {
             "frame {frame} drew an icon again"
         );
     }
+    // A context the system tells no theme draws in the light one.
     assert!(Arc::ptr_eq(
         style.as_ref().expect("a frame ran"),
-        look.style()
+        look.style(Theme::Light)
     ));
     let made = look.made();
-    assert_eq!((made.styles, made.applied), (1, 1));
+    assert_eq!((made.styles, made.applied), (2, 1));
     assert_eq!(made.icons as usize, look.textures());
     assert!(look.icon_failures().is_empty());
+}
+
+/// Switching the theme hands the context the look's other style, made when the look was, and
+/// makes nothing: no style, no font, no icon. With the system's choice the context follows the
+/// theme the system tells, frame by frame.
+#[test]
+fn a_theme_switch_hands_the_other_style_and_makes_nothing() {
+    let ctx = egui::Context::default();
+    let look = Look::new();
+    look.apply(&ctx);
+    let l10n = common::localizer(Language::Korean);
+    let mut text = String::new();
+    frame_without_renderer(&ctx, |ui| every_widget(ui, &look, &l10n, &mut text));
+    let icons = look.made().icons;
+    for theme in [Theme::Dark, Theme::Light, Theme::Dark] {
+        ctx.set_theme(theme);
+        frame_without_renderer(&ctx, |ui| every_widget(ui, &look, &l10n, &mut text));
+        assert!(Arc::ptr_eq(&ctx.global_style(), look.style(theme)));
+        assert_eq!(
+            ctx.global_style().visuals.panel_fill,
+            Palette::of(theme).chrome
+        );
+    }
+    ctx.set_theme(ThemePreference::System);
+    for system in [Theme::Dark, Theme::Light] {
+        let input = RawInput {
+            system_theme: Some(system),
+            ..RawInput::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| every_widget(ui, &look, &l10n, &mut text));
+        out.textures_delta.clear();
+        assert_eq!(ctx.theme(), system);
+    }
+    let made = look.made();
+    assert_eq!((made.styles, made.applied, made.icons), (2, 1, icons));
 }
 
 #[test]

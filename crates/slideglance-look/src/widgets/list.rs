@@ -13,8 +13,8 @@ use slideglance_l10n::ScreenText;
 
 use crate::Look;
 use crate::icons::{Icon, IconSize};
-use crate::tokens::HOVER;
-use crate::tokens::slides::{LABEL, SECTION_HEIGHT, SECTION_INSET, SECTION_TEXT};
+use crate::palette::colors;
+use crate::tokens::slides::{SECTION_HEIGHT, SECTION_INSET, SECTION_TEXT};
 
 /// A section's name: screen text the app provides, or a name the presentation gives it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -274,7 +274,7 @@ impl<'a> SectionedList<'a> {
     ) -> Response {
         let response = ui.interact(rect, self.id.with(("header", index)), Sense::click());
         if response.hovered() {
-            ui.painter().rect_filled(rect, 0.0, HOVER);
+            ui.painter().rect_filled(rect, 0.0, colors(ui).hover);
         }
         let chevron = if collapsed {
             Icon::ChevronRight
@@ -288,17 +288,20 @@ impl<'a> SectionedList<'a> {
             chevron,
             IconSize::S12,
             pos2(rect.left() + SECTION_INSET, middle - side / 2.0),
-            LABEL,
+            colors(ui).slide_label,
             true,
         );
         let galley = ui.painter().layout_no_wrap(
             section_name.as_str().to_owned(),
             FontId::new(SECTION_TEXT, FontFamily::Proportional),
-            LABEL,
+            colors(ui).slide_label,
         );
         let x = rect.left() + SECTION_INSET + side + SECTION_INSET;
-        ui.painter()
-            .galley(pos2(x, middle - galley.size().y / 2.0), galley, LABEL);
+        ui.painter().galley(
+            pos2(x, middle - galley.size().y / 2.0),
+            galley,
+            colors(ui).slide_label,
+        );
         let label = section_name.as_str().to_owned();
         let expanded = !collapsed;
         response.widget_info(move || {
