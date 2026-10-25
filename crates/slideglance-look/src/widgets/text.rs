@@ -154,7 +154,16 @@ pub struct Notice {
     title: ScreenText,
     hint: Option<ScreenText>,
     dark: bool,
-    progress: Option<f32>,
+    progress: Option<Bar>,
+}
+
+/// The bar under a notice's hint.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Bar {
+    /// Filled to this much of its width (0 to 1).
+    Done(f32),
+    /// A segment sweeping along it: running, how far not known.
+    Busy,
 }
 
 impl Notice {
@@ -173,7 +182,16 @@ impl Notice {
     /// what the notice waits for has come (「프레젠테이션을 여는 중입니다」 and the bytes read).
     #[must_use]
     pub fn progress(mut self, done: f32) -> Self {
-        self.progress = Some(done.clamp(0.0, 1.0));
+        self.progress = Some(Bar::Done(done.clamp(0.0, 1.0)));
+        self
+    }
+
+    /// Draws a bar under the hint with a segment sweeping along it: what the notice waits for
+    /// is running and how far it has come is not known. The notice asks for frames at
+    /// [`progress::BUSY_FRAME`] while it is drawn, and for none once it is not.
+    #[must_use]
+    pub fn busy(mut self) -> Self {
+        self.progress = Some(Bar::Busy);
         self
     }
 
@@ -190,6 +208,19 @@ impl Notice {
         self.dark = tone == Tone::Dark;
         self
     }
+}
+
+/// Where a busy bar's segment stands at `time` seconds, as the start and end of the track's
+/// width (0 to 1): it enters at the left, crosses, and leaves at the right once each
+/// [`progress::BUSY_PERIOD`].
+fn busy_segment(time: f64) -> (f32, f32) {
+    let period = progress::BUSY_PERIOD.as_secs_f64();
+    let at = (time.rem_euclid(period) / period) as f32;
+    let head = at * (1.0 + progress::BUSY_SEGMENT);
+    (
+        (head - progress::BUSY_SEGMENT).clamp(0.0, 1.0),
+        head.clamp(0.0, 1.0),
+    )
 }
 
 impl Widget for Notice {
@@ -235,7 +266,7 @@ impl Widget for Notice {
                 .galley(pos2(area.center().x - h.size().x / 2.0, y), h, hint_color);
             y += hint_height;
         }
-        if let Some(done) = self.progress {
+        if let Some(bar) = self.progress {
             let width = progress::WIDTH.min(area.width());
             let track = Rect::from_min_size(
                 pos2(area.center().x - width / 2.0, y + progress::GAP),
@@ -243,7 +274,17 @@ impl Widget for Notice {
             );
             let radius = CornerRadius::same(progress::RADIUS);
             ui.painter().rect_filled(track, radius, progress::TRACK);
-            let filled = Rect::from_min_size(track.min, vec2(width * done, progress::HEIGHT));
+            let (from, to) = match bar {
+                Bar::Done(done) => (0.0, done),
+                Bar::Busy => {
+                    ui.ctx().request_repaint_after(progress::BUSY_FRAME);
+                    busy_segment(ui.input(|i| i.time))
+                }
+            };
+            let filled = Rect::from_min_max(
+                pos2(track.min.x + width * from, track.min.y),
+                pos2(track.min.x + width * to, track.max.y),
+            );
             ui.painter().rect_filled(filled, radius, progress::FILL);
         }
         name(&response, Role::Label, true, &self.title);
@@ -251,5 +292,21 @@ impl Widget for Notice {
             describe(&response, h);
         }
         response
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::busy_segment;
+
+    /// A busy bar's segment enters at the left, crosses, and leaves at the right each period.
+    #[test]
+    fn the_busy_segment_crosses_the_track() {
+        assert_eq!(busy_segment(0.0), (0.0, 0.0));
+        let (from, to) = busy_segment(0.75);
+        assert!(from > 0.0 && to < 1.0 && to > from, "{from} {to}");
+        assert_eq!(busy_segment(1.5), (0.0, 0.0));
+        let (from, to) = busy_segment(1.49);
+        assert!(from > 0.95 && to == 1.0, "{from} {to}");
     }
 }

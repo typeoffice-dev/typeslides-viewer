@@ -3,7 +3,7 @@
 
 viewer-status-language = { $name }
 
-viewer-status-building = Drawing slides · { $number }/{ $count }
+viewer-status-building = Making slides · { $number }/{ $count }
 viewer-status-editing = Being edited in { $name }
 viewer-status-editor-name = Editor
 viewer-status-fonts-missing = Fonts not downloaded { $count }
@@ -14,5 +14,6 @@ viewer-status-exporting = Exporting to PDF · { $number }/{ $count }
 viewer-status-reading = Reading the file · { $received }/{ $total } MB
 viewer-status-importing = Importing the PPTX
 viewer-status-running = Reading the presentation
+viewer-status-laying-out = Laying out the slides
 viewer-status-snapshot = Presentation as opened
 viewer-status-errors = Errors { $count }
