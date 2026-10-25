@@ -387,6 +387,10 @@ pub struct Viewer {
     settings: settings::Settings,
     /// The display language the user chose.
     language_choice: settings::DisplayLanguage,
+    /// Whether the bar says that the system's dialogs take a language chosen while the app
+    /// runs at the next launch (macOS reads the app's languages once).
+    #[cfg(target_os = "macos")]
+    restart_notice: bool,
     /// The system's languages, most wanted first.
     system_languages: Vec<String>,
     /// Whether the main input is touch (viewer.md 「너비 등급과 터치 배치」 입력 종류).
@@ -468,6 +472,8 @@ impl Default for Viewer {
             app_data: None,
             settings: settings::Settings::default(),
             language_choice: settings::DisplayLanguage::default(),
+            #[cfg(target_os = "macos")]
+            restart_notice: false,
             system_languages: Vec::new(),
             system_motion: None,
             trigger_press: None,

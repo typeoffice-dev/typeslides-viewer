@@ -92,6 +92,8 @@ enum Source {
     Updated,
     #[cfg(not(target_arch = "wasm32"))]
     Failed,
+    #[cfg(target_os = "macos")]
+    Restart,
     Unsaved,
     Fallen,
 }
@@ -135,6 +137,17 @@ impl Viewer {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(bar) = self.refresh_bar() {
             bars.push(bar);
+        }
+        #[cfg(target_os = "macos")]
+        if self.restart_notice {
+            bars.push((
+                Source::Restart,
+                Bar::new(
+                    MessageKind::Info,
+                    Message::from(keys::VIEWER_SETTINGS_LANGUAGE_RESTART),
+                )
+                .closable(),
+            ));
         }
         if let Some(message) = self.data_notices.unsaved() {
             bars.push((
@@ -217,6 +230,8 @@ impl Viewer {
                     self.hosts.dialogs.open(ViewerDialog::Failure(problem));
                 }
             }
+            #[cfg(target_os = "macos")]
+            (Source::Restart, BarOutcome::Closed) => self.restart_notice = false,
             (Source::Unsaved, BarOutcome::Closed) => self.data_notices.close_unsaved(),
             (Source::Fallen, BarOutcome::Closed) => self.data_notices.close_fallen(),
             _ => {}

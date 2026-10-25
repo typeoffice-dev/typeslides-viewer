@@ -296,6 +296,10 @@ impl Viewer {
         }
         self.language_choice = chosen;
         self.apply_language();
+        #[cfg(target_os = "macos")]
+        {
+            self.restart_notice = true;
+        }
         let saved = self.language_choice.clone();
         self.data_saved(&saved);
     }

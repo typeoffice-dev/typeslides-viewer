@@ -185,13 +185,8 @@ impl Viewer {
                 .position(|(language, _)| *language == self.chosen_language())
                 .unwrap_or(0);
             let name = l10n.text(VIEWER_SETTINGS_LANGUAGE);
-            // On macOS the system's open and save dialogs take the language at the next launch.
-            #[cfg(target_os = "macos")]
-            let description = keys::VIEWER_SETTINGS_LANGUAGE_MACOS;
-            #[cfg(not(target_os = "macos"))]
-            let description = keys::VIEWER_SETTINGS_LANGUAGE__DESCRIPTION;
             let (_, picked) = SettingRow::new(name.clone())
-                .description(l10n.text(description))
+                .description(l10n.text(keys::VIEWER_SETTINGS_LANGUAGE__DESCRIPTION))
                 .show(ui, |ui| {
                     Dropdown::new(look, name, options, chosen, SETTING_VALUE_WIDTH).show(ui)
                 });

@@ -191,6 +191,24 @@ fn an_app_that_gave_no_system_languages_keeps_the_language_it_set() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// On macOS a language chosen while the app runs reaches the system's open and save dialogs
+/// at the next launch, and a bar says so until it is closed.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_language_chosen_while_running_says_the_dialogs_follow_at_the_next_launch() {
+    use slideglance_look::widgets::BarOutcome;
+    use slideglance_viewer::keys::VIEWER_SETTINGS_LANGUAGE_RESTART;
+
+    let mut v = Viewer::default();
+    assert!(v.bar().is_none());
+    v.choose_language(Some(Language::English));
+    let bar = v.bar().expect("a bar says it");
+    assert_eq!(bar.message.key, VIEWER_SETTINGS_LANGUAGE_RESTART);
+    assert!(bar.closable);
+    v.bar_pressed(&Context::default(), BarOutcome::Closed);
+    assert!(v.bar().is_none());
+}
+
 #[test]
 fn the_settings_are_kept_with_a_schema_and_read_at_the_next_start_within_their_bounds() {
     let dir = scratch("settings-kept");
