@@ -142,6 +142,9 @@ mod desktop {
     #[cfg(target_os = "macos")]
     use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
     use slideglance_viewer::Viewer;
+
+    #[cfg(target_os = "macos")]
+    use crate::dialog_language;
     use slideglance_viewer::about::APP_ICON_PNG;
     use slideglance_viewer::app_data::AppData;
     use slideglance_viewer::window_place::{WindowPlaces, read_places};
@@ -202,12 +205,23 @@ mod desktop {
         viewport
     }
 
+    /// The system's languages, most wanted first. On macOS the process's own list starts with
+    /// the language the app wrote for its dialogs ([`dialog_language`]), so the global one is
+    /// read.
+    fn system_languages() -> Vec<String> {
+        #[cfg(target_os = "macos")]
+        if let Some(languages) = dialog_language::system_languages() {
+            return languages;
+        }
+        sys_locale::get_locales().collect()
+    }
+
     /// A viewer as every window of this system starts: its words in the app font set
     /// `fonts` (the UI fonts too), the system's languages, the about page's data, the export and
     /// link hosts, the open dialog answered and the app data of this system.
     pub fn configured(fonts: Option<Arc<AppFonts>>) -> Viewer {
         let mut viewer = Viewer::default();
-        viewer.set_system_languages(sys_locale::get_locales().collect());
+        viewer.set_system_languages(system_languages());
         viewer.set_about(ABOUT);
         viewer.set_app_fonts(fonts);
         #[cfg(target_os = "macos")]
