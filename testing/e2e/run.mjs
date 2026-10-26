@@ -13,7 +13,7 @@ import { cpus, loadavg } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
-import { EXAMPLE_WORDS, LATER_SECTIONS, RECENT_CELLS } from "./desktop/helpers.mjs";
+import { EXAMPLE_WORDS, LATER_SECTIONS, RECENT_CELLS, setSystemDark, systemDark } from "./desktop/helpers.mjs";
 import { desktopLane } from "./desktop/lane.mjs";
 import { desktopScenarios } from "./desktop/scenarios.mjs";
 import { compareBlocks } from "./lib/compare.mjs";
@@ -56,10 +56,11 @@ const frames = [];
 let failedFrames = 0;
 /// The desktop lane's apps, stopped however the lane ends (Playwright stops its browser on
 /// these signals itself).
-const live = { lane: null };
+const live = { lane: null, dark: null };
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
   process.on(signal, () => {
     live.lane?.close();
+    if (live.dark !== null) setSystemDark(live.dark);
     process.exit(1);
   });
 }
@@ -115,6 +116,18 @@ function builderRoot() {
   );
   const model = metadata.packages.find((p) => p.name === "slideglance-model");
   return resolve(dirname(model.manifest_path), "../..");
+}
+
+/// The builder's CLI the playback scenario renders with: SLIDEGLANCE_SG, else a build in the
+/// builder checkout's target folder.
+function findSg(builder) {
+  const named = process.env.SLIDEGLANCE_SG;
+  if (named) {
+    if (!existsSync(named)) throw new Error(`SLIDEGLANCE_SG names ${named}, which does not exist`);
+    return resolve(named);
+  }
+  const target = join(builder, "target");
+  return ["release", "debug"].map((p) => join(target, p, "sg")).find((p) => existsSync(p)) ?? null;
 }
 
 async function scenario(id, fn) {
@@ -213,6 +226,9 @@ async function main() {
     mockup,
     browser,
     decks,
+    /// The builder's CLI, or the reason there is none.
+    sg: findSg(builder),
+    sgMissing: `no build of the builder's CLI: run \`cargo build --release -p slideglance-cli\` in ${builder} or set SLIDEGLANCE_SG to an sg binary`,
     /// A new empty folder of this lane's scratch.
     folder(name) {
       const dir = join(scratch, `${String(++made).padStart(3, "0")}-${name}`);
@@ -308,10 +324,16 @@ async function main() {
         });
         live.lane = lane;
         const before = lane.screen();
+        // The mockup frames are light: the system is held light while the lane runs (a scenario
+        // that turns it dark puts it back) and the person's appearance is restored after.
+        live.dark = systemDark();
+        if (live.dark) setSystemDark(false);
         try {
           for (const s of desktop) await scenario(s.id, (rec) => s.run({ ...shared, lane, rec }));
         } finally {
           lane.close();
+          if (live.dark) setSystemDark(true);
+          live.dark = null;
           console.log(`ℹ the viewer held the keyboard for ${lane.bursts.length} launches`);
         }
         // The person's windows and displays stand where they stood before the lane.

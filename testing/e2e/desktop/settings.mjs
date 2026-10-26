@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { seedMockupRecents } from "./opening.mjs";
-import { DECK_NAME, SIDE_MENU, check, label, menu, settle, start, using, waitData, waitPosition } from "./helpers.mjs";
+import { DECK_NAME, SIDE_MENU, check, label, menu, setSystemDark, settle, start, systemDark, using, waitData, waitPosition } from "./helpers.mjs";
 
 const TEXT_REASON =
   "the mockup is HTML in Chrome's text renderer and the app draws Selawik and Noto Sans CJK in egui: glyph shapes and word widths differ (1.7% measured on the start page against its own frame)";
@@ -29,16 +29,6 @@ async function pick(app, name, item) {
   await app.press({ role: "AXPopUpButton", name: button.title });
   await app.waitFor({ role: "AXMenuItem", name: item }, `the item 「${item}」`);
   await app.press({ role: "AXMenuItem", name: item });
-}
-
-
-/// The system's appearance: whether macOS draws dark (System Events' appearance preferences).
-function systemDark() {
-  return execFileSync("/usr/bin/osascript", ["-e", 'tell application "System Events" to tell appearance preferences to get dark mode']).toString().trim() === "true";
-}
-
-function setSystemDark(dark) {
-  execFileSync("/usr/bin/osascript", ["-e", `tell application "System Events" to tell appearance preferences to set dark mode to ${dark}`]);
 }
 
 /// The colour of the capture's pixel at `x`, `y` in points, as `#rrggbb`.

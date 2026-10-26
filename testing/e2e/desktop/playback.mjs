@@ -12,13 +12,13 @@
 // window of time, and the capture whose time is nearest each of the VRT's positions is held to
 // PowerPoint's movie frame there under the VRT's own reason, with the distance in time named.
 //
-// The builder's CLI is named by SLIDEGLANCE_SG (a build of the builder this workspace builds
-// against). The viewer's window is tagged sRGB, so the system converts it to the display as it
+// The builder's CLI is the lane's (run.mjs: SLIDEGLANCE_SG, else a build in the builder checkout
+// this workspace builds against). The viewer's window is tagged sRGB, so the system converts it to the display as it
 // converts PowerPoint's; each capture is converted back to sRGB through the display profile it
 // carries (`sips --matchTo`) before it is compared, as PowerPoint's captures are.
 
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
+import { copyFileSync, mkdirSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { readPng } from "../lib/png.mjs";
@@ -128,8 +128,8 @@ export const playbackScenarios = [
   {
     id: "desktop/show-playback",
     async run(ctx) {
-      const sg = process.env.SLIDEGLANCE_SG;
-      check(sg && existsSync(sg), "SLIDEGLANCE_SG names no build of the builder's CLI");
+      const sg = ctx.sg;
+      check(sg, ctx.sgMissing);
       const builder = join(dirname(ctx.decks.quarterly), "..", "..");
       const vrt = join(builder, "testing", "vrt", "cases", "playback-authoring");
       const dir = ctx.folder("playback");

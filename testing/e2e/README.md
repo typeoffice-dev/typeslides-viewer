@@ -34,6 +34,12 @@ later, Google Chrome, the `wasm-bindgen` CLI of the version `Cargo.lock` pins, a
 terminal granted Accessibility and Screen Recording. Playwright is `playwright-core` 1.64.1, which
 drives the installed Chrome and downloads no browser.
 
+The playback scenario renders with the builder's CLI: `SLIDEGLANCE_SG` when set, else `sg` under
+the builder checkout's `target/release` or `target/debug` (`cargo build --release -p
+slideglance-cli` there). The mockup frames are light, so the desktop part sets the system's
+appearance to light while it runs and puts the person's appearance back when it ends or is
+interrupted.
+
 ## The feature list
 
 The lane answers to a list generated from where each item is defined:

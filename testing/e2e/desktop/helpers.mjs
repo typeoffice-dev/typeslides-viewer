@@ -2,6 +2,7 @@
 // command table's shortcuts as macOS key codes, and the reads every scenario makes (the status
 // bar's slide position, the window title, the message bar).
 
+import { execFileSync } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { App, StepError } from "./app.mjs";
 
@@ -159,4 +160,13 @@ export function check(condition, message) {
 /// Lets the window draw the frame after a step before it is captured.
 export async function settle(ms = 400) {
   await sleep(ms);
+}
+
+/// The system's appearance: whether macOS draws dark (System Events' appearance preferences).
+export function systemDark() {
+  return execFileSync("/usr/bin/osascript", ["-e", 'tell application "System Events" to tell appearance preferences to get dark mode']).toString().trim() === "true";
+}
+
+export function setSystemDark(dark) {
+  execFileSync("/usr/bin/osascript", ["-e", `tell application "System Events" to tell appearance preferences to set dark mode to ${dark}`]);
 }

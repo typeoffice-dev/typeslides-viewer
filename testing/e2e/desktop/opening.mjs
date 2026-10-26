@@ -194,8 +194,8 @@ export const openingScenarios = [
     id: "desktop/pptx-reimport",
     async run(ctx) {
       // Another program saves the PPTX the viewer shows (written beside it and moved over it,
-      // as an app saves): the viewer imports it again and draws again only the slide that
-      // changed, with no bar.
+      // as an app saves): viewer.md 「바깥에서 바뀜」 holds a PPTX file to 「파일이 수정되었습니다.」 ·
+      // 「새로 고침」, and the press imports it again and draws again only the slide that changed.
       const folder = ctx.folder("pptx-saved");
       const file = join(folder, `${DECK_NAME}.pptx`);
       copyFileSync(ctx.decks.featurePptx, file);
@@ -219,16 +219,22 @@ export const openingScenarios = [
         copyFileSync(file, saved);
         execFileSync("zip", ["-q", saved, "ppt/slides/slide1.xml"], { cwd: work });
         renameSync(saved, file);
+        const reload = ctx.t("viewer-refresh-reload");
+        await app.waitFor({ role: "AXButton", name: reload }, "the bar 「파일이 수정되었습니다.」 · 「새로 고침」", 30000);
+        await settle(800);
+        const waiting = await app.capture(join(ctx.evidence, "desktop-pptx-changed.png"));
+        check(changed(before, waiting, thumb(1)) === 0, "the changed slide was drawn again before 「새로 고침」");
+        await app.press({ role: "AXButton", name: reload });
         const wrote = Date.now();
         let after;
         await app.until("the changed slide drawn again", async () => {
           after = await app.capture(join(ctx.evidence, "desktop-pptx-after.png"));
           return changed(before, after, area) > 0.002;
         }, 30000);
-        ctx.rec.notes.push(`the re-imported slide was on the screen ${Date.now() - wrote} ms after the save`);
+        ctx.rec.notes.push(`the re-imported slide was on the screen ${Date.now() - wrote} ms after 「새로 고침」`);
         check(changed(before, after, thumb(1)) > 0.002, "the changed slide's thumbnail was not drawn again");
         for (const n of [2, 3]) check(changed(before, after, thumb(n)) === 0, `slide ${n}'s thumbnail changed with an edit to slide 1`);
-        check(!(await app.find({ role: "AXButton", name: ctx.t("look-message-close") })), "a bar announced the re-import");
+        check(!(await app.find({ role: "AXButton", name: reload })), "the bar stayed after 「새로 고침」");
         await ctx.compare(ctx.rec, after, "뷰어 · PPTX가 바뀌어 다시 가져옴", {
           regions: BARS,
           // The frame's 「방금 바뀜」 badge is V10's.
