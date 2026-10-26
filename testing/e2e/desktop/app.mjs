@@ -206,8 +206,8 @@ export class App {
 
   /// Moves the pointer to the screen point (x, y), or with `click` presses and releases the left
   /// button where it stands.
-  async pointer(x, y, click = false, step) {
-    const r = await this.driver.ask({ op: "pointer", x, y, click });
+  async pointer(x, y, click = false, step, secondary = false) {
+    const r = await this.driver.ask({ op: "pointer", x, y, click, secondary });
     if (!r.ok) throw new StepError(`${step ?? "pointer"} at ${x},${y}: ${r.error ?? "not posted"}`);
     await this.checkFocus(step ?? `pointer at ${x},${y}`);
   }
@@ -255,6 +255,18 @@ export class App {
     const image = readPng(file);
     const [, , width] = w.frame;
     return { image, scale: image.width / width, frame: w.frame, file, texts: await this.texts() };
+  }
+
+  /// The app's windows on the screen: their window numbers, bounds (points) and titles.
+  async windows() {
+    const w = await this.driver.ask({ op: "window" });
+    return (w.windows ?? []).filter((x) => x.onscreen);
+  }
+
+  /// The pixels of the window numbered `number`, written to `file`.
+  captureNumber(number, file) {
+    execFileSync("/usr/sbin/screencapture", ["-x", "-o", `-l${number}`, file]);
+    return file;
   }
 
   /// Asks the app to quit through its menu bar's 「종료」 row (the system's), and waits for the

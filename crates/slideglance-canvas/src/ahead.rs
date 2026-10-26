@@ -16,7 +16,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 
 use egui::ColorImage;
 #[cfg(not(target_arch = "wasm32"))]
-use egui::Context;
+use egui::{Context, ViewportId};
 use slideglance_model::deck::Deck;
 use slideglance_raster::ImageCache;
 use slideglance_render::RenderOptions;
@@ -236,6 +236,18 @@ impl Drawers {
         jobs
     }
 
+    /// Draws from now on through `images`, decoded pictures shared with other caches (the
+    /// app's other windows). Threads started over the cache's own pictures end, and what they
+    /// had in flight is asked for again by the next frame.
+    pub fn share_images(&mut self, images: Arc<ImageCache>) {
+        self.images = images;
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.threads = None;
+        }
+        self.in_flight.clear();
+    }
+
     /// Hands `job` to a drawing thread, starting the threads on first use; gives the job
     /// back when no thread runs, to be drawn in a frame.
     ///
@@ -283,9 +295,11 @@ impl Drawers {
 
 #[cfg(not(target_arch = "wasm32"))]
 impl Threads {
-    /// [`DRAWERS`] threads taking jobs from one queue; each asks `ctx` for a frame when a job
-    /// is done. `None` when the system gives no thread.
+    /// [`DRAWERS`] threads taking jobs from one queue; each asks `ctx` for a frame of the
+    /// viewport this frame draws (the window of this cache, among the app's windows) when a
+    /// job is done. `None` when the system gives no thread.
     fn start(ctx: &Context, images: &Arc<ImageCache>) -> Option<Threads> {
+        let viewport = ctx.viewport_id();
         let (send, jobs) = mpsc::channel::<(Arc<DrawSource>, Job)>();
         let (answer, landed) = mpsc::channel();
         let jobs = Arc::new(Mutex::new(jobs));
@@ -295,7 +309,7 @@ impl Threads {
             let images = Arc::clone(images);
             let spawned = std::thread::Builder::new()
                 .name(format!("slide drawer {n}"))
-                .spawn(move || drawer(&jobs, &answer, &ctx, &images));
+                .spawn(move || drawer(&jobs, &answer, &ctx, viewport, &images));
             if spawned.is_ok() {
                 started += 1;
             }
@@ -311,6 +325,7 @@ fn drawer(
     jobs: &Mutex<Receiver<(Arc<DrawSource>, Job)>>,
     answer: &Sender<Landed>,
     ctx: &Context,
+    viewport: ViewportId,
     images: &ImageCache,
 ) {
     loop {
@@ -326,6 +341,6 @@ fn drawer(
         if answer.send(landed).is_err() {
             return;
         }
-        ctx.request_repaint();
+        ctx.request_repaint_of(viewport);
     }
 }

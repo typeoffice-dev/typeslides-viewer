@@ -32,7 +32,7 @@ use slideglance_doc::LayoutFailure;
 use slideglance_draw::{Affine, DisplayList, NodeKey, Point};
 use slideglance_model::deck::Deck;
 use slideglance_playback::PlaybackError;
-use slideglance_raster::RasterError;
+use slideglance_raster::{ImageCache, RasterError};
 use slideglance_render::boxes::edit::ElementGeometry;
 use slideglance_render::boxes::text::SlideText;
 use slideglance_render::boxes::{ElementBox, element_at, element_boxes};
@@ -267,6 +267,14 @@ pub struct CacheWork {
 }
 
 impl SlideCache {
+    /// Decodes every picture from now on into `images`, shared with the caches of the app's
+    /// other windows, in place of the cache's own ([`IMAGE_BUDGET`] each).
+    ///
+    /// [`IMAGE_BUDGET`]: crate::IMAGE_BUDGET
+    pub fn share_images(&mut self, images: Arc<ImageCache>) {
+        self.ahead.share_images(images);
+    }
+
     /// The drawing of the slide at `index` of `deck`: the kept one, or drawn now with
     /// `options` and the character boxes of its words. A kept drawing serves when it holds
     /// edit geometry or `options` asks for none, and its paragraphs apart or `options` asks

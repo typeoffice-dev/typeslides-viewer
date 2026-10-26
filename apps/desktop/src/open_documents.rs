@@ -1,21 +1,26 @@
-//! The system's open-documents event on macOS: a presentation the Finder opens with the running
+//! The system's open-documents events on macOS: a presentation the Finder opens with the running
 //! viewer (「다음으로 열기」, a double click, `open -a`) arrives as the application delegate's
-//! `application:openURLs:`. winit installs its own delegate (`WinitApplicationDelegate`), so the
-//! method is added to that class, not a delegate of the app's own, and winit's launch and
-//! terminate handling stays as it is. The method turns each file URL into a path and queues it;
-//! the window takes the queue each frame ([`take`]) and opens the paths as 「열기」 does.
+//! `application:openURLs:`, and a press on the app's Dock icon as
+//! `applicationShouldHandleReopen:hasVisibleWindows:`. winit installs its own delegate
+//! (`WinitApplicationDelegate`), so the methods are added to that class, not a delegate of the
+//! app's own, and winit's launch and terminate handling stays as it is. The first turns each file
+//! URL into a path and queues it; the app takes the queue each frame ([`take`]) and opens the
+//! paths as 「열기」 does. The second notes that the app was asked to come back with no window
+//! shown ([`take_reopen`]), which opens the start page as the system's presentation app opens
+//! its start gallery (viewer.md 「여러 창」).
 //!
 //! This module is the only code of the workspace with `unsafe`: it receives the system's
-//! open-file event and does nothing else.
+//! open events and does nothing else.
 
 use std::ffi::{CStr, c_char};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::{mem, ptr};
 
 use eframe::egui::Context;
 use objc2::ffi::class_addMethod;
-use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
+use objc2::runtime::{AnyClass, AnyObject, Bool, Imp, Sel};
 use objc2::sel;
 use objc2_foundation::{NSArray, NSURL};
 
@@ -26,9 +31,14 @@ const DELEGATE_CLASS: &CStr = c"WinitApplicationDelegate";
 /// selector, the application and the array of URLs.
 const OPEN_URLS_TYPES: &CStr = c"v@:@@";
 
-/// The paths the system asked to open, until the window takes them, and the context whose
-/// window is woken to take them.
+/// `applicationShouldHandleReopen:hasVisibleWindows:`'s type encoding: returns `BOOL`, takes
+/// the receiver, the selector, the application and a `BOOL`.
+const REOPEN_TYPES: &CStr = c"c@:@c";
+
+/// The paths the system asked to open, until the app takes them, whether it asked the app to
+/// come back with no window shown, and the context whose app is woken to take them.
 static QUEUE: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+static REOPEN: AtomicBool = AtomicBool::new(false);
 static WAKE: OnceLock<Context> = OnceLock::new();
 
 /// Why the event could not be received.
@@ -42,8 +52,9 @@ pub enum InstallError {
     Refused,
 }
 
-/// Makes winit's application delegate answer `application:openURLs:`, waking `ctx`'s window for
-/// each event. Called once the event loop exists (from the app's creator, inside
+/// Makes winit's application delegate answer `application:openURLs:` and
+/// `applicationShouldHandleReopen:hasVisibleWindows:`, waking `ctx`'s app for each event.
+/// Called once the event loop exists (from the app's creator, inside
 /// `applicationDidFinishLaunching:`, before the system hands over the documents a launch was
 /// asked to open).
 pub fn install(ctx: &Context) -> Result<(), InstallError> {
@@ -73,10 +84,64 @@ pub fn install(ctx: &Context) -> Result<(), InstallError> {
         )
     };
     if added.as_bool() {
+        install_reopen(class)
+    } else {
+        Err(InstallError::Refused)
+    }
+}
+
+/// Adds `applicationShouldHandleReopen:hasVisibleWindows:` to winit's delegate `class`.
+fn install_reopen(class: &AnyClass) -> Result<(), InstallError> {
+    let selector = sel!(applicationShouldHandleReopen:hasVisibleWindows:);
+    if class.responds_to(selector) {
+        return Err(InstallError::AlreadyAnswered);
+    }
+    type Reopen = unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject, Bool) -> Bool;
+    let method: Reopen = reopen;
+    // SAFETY: as for `application:openURLs:` below: the runtime calls the stored pointer with
+    // the arguments `REOPEN_TYPES` declares, which are `reopen`'s own.
+    let imp: Imp = unsafe { mem::transmute::<Reopen, Imp>(method) };
+    let class_ptr = ptr::from_ref::<AnyClass>(class).cast_mut();
+    // SAFETY: `class_ptr` is a registered class the runtime returned, the selector is a valid
+    // `Sel`, `imp` has the signature the encoding states, and the encoding is a NUL-terminated
+    // C string that lives for the program.
+    let added = unsafe {
+        class_addMethod(
+            class_ptr,
+            selector,
+            imp,
+            REOPEN_TYPES.as_ptr().cast::<c_char>(),
+        )
+    };
+    if added.as_bool() {
         Ok(())
     } else {
         Err(InstallError::Refused)
     }
+}
+
+/// `applicationShouldHandleReopen:hasVisibleWindows:`: with no window shown, notes that the app
+/// opens the start page and wakes it; answers `NO` either way, so the system does nothing more
+/// (it would bring back a minimized window, which the app does as the user does, from the Dock's
+/// own icon of that window).
+unsafe extern "C-unwind" fn reopen(
+    _this: *mut AnyObject,
+    _cmd: Sel,
+    _app: *mut AnyObject,
+    visible: Bool,
+) -> Bool {
+    if !visible.as_bool() {
+        REOPEN.store(true, Ordering::Relaxed);
+        if let Some(ctx) = WAKE.get() {
+            ctx.request_repaint();
+        }
+    }
+    Bool::NO
+}
+
+/// Whether the system asked the app to come back with no window shown since the last call.
+pub fn take_reopen() -> bool {
+    REOPEN.swap(false, Ordering::Relaxed)
 }
 
 /// `application:openURLs:`: queues the paths of the file URLs and wakes the window.

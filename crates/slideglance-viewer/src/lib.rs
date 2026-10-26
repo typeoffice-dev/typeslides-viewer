@@ -88,6 +88,8 @@ mod shown;
 mod sorter;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod window_place;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod windows;
 
 mod l10n {
     include!(concat!(env!("OUT_DIR"), "/l10n.rs"));
@@ -147,6 +149,7 @@ pub use refusal::{OpenAgain, OpenRefusal, Reading};
 pub use show::clock;
 /// How much a still frame of the show draws ahead ([`Viewer::set_ahead`]).
 pub use slideglance_canvas::AheadLimits;
+pub use slideglance_canvas::{IMAGE_BUDGET, ImageCache};
 
 /// What a PPTX opened in the browser may inflate. A wasm32 page addresses at most 4 GiB.
 /// The browser holds the package's bytes it was given, once: its pictures, media and other
@@ -229,6 +232,17 @@ pub fn readable_fonts(set: Result<AppFonts, AppFontError>) -> Result<Arc<AppFont
         return Err(Message::from(keys::VIEWER_FONTS_NO_FACE));
     }
     Ok(Arc::new(set))
+}
+
+/// What a thread calls to ask for a frame of the window `ctx` draws this frame. A thread
+/// outside the frame cannot name the window itself (egui answers the app's first window then),
+/// so the window's viewport is taken while the frame runs; with several windows open, only the
+/// window whose session or job woke is drawn again.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn wake_window(ctx: &Context) -> impl Fn() + Send + Sync + 'static {
+    let viewport = ctx.viewport_id();
+    let ctx = ctx.clone();
+    move || ctx.request_repaint_of(viewport)
 }
 
 /// The screen text the viewer shows: `slideglance-l10n`'s (units), `slideglance-look`'s (the
@@ -415,6 +429,12 @@ pub struct Viewer {
     /// What is open, the recent list and how opening the last chosen path went.
     #[cfg(not(target_arch = "wasm32"))]
     opening: opening::Opening,
+    /// What the viewer knows of its app's windows and asked of them.
+    #[cfg(not(target_arch = "wasm32"))]
+    windows: windows::Windows,
+    /// The decoded pictures this window shares with the app's other windows, kept for the
+    /// canvas each presentation opened starts again with.
+    images: Option<Arc<ImageCache>>,
 }
 
 impl Default for Viewer {
@@ -489,6 +509,9 @@ impl Default for Viewer {
             waking: false,
             #[cfg(not(target_arch = "wasm32"))]
             opening: opening::Opening::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            windows: windows::Windows::default(),
+            images: None,
         }
     }
 }
@@ -502,8 +525,28 @@ impl Viewer {
         viewer
     }
 
+    /// Whether the window shows a presentation or is opening one, as opposed to the start
+    /// page.
+    #[must_use]
+    pub fn shows_presentation(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.pending.is_some() {
+            return true;
+        }
+        self.shown.is_some()
+    }
+
+    /// Decodes the slides' pictures into `images`, shared with the app's other windows, in
+    /// place of a cache of this window's own: the canvas of every presentation this window
+    /// opens draws through it.
+    pub fn share_images(&mut self, images: Arc<ImageCache>) {
+        self.canvas.share_images(Arc::clone(&images));
+        self.images = Some(images);
+    }
+
     /// Shows `session` from its first slide in the normal view, in place of what was shown.
     pub fn open(&mut self, mut session: Session) {
+        self.refusal = None;
         self.shown = Some(Shown::of(&mut session));
         self.session = Some(session);
         #[cfg(not(target_arch = "wasm32"))]
@@ -521,20 +564,29 @@ impl Viewer {
             self.waking = false;
             self.refresh = Refresh::default();
         }
-        self.slide = 0;
+        #[cfg(not(target_arch = "wasm32"))]
+        let start = self.windows.take_start_slide().unwrap_or(0);
+        #[cfg(target_arch = "wasm32")]
+        let start = 0;
+        self.slide = start;
         self.folded.clear();
         self.view = View::Normal;
         self.show = None;
         self.hits.clear();
         self.hit = None;
         self.message = None;
-        self.refusal = None;
+        // A refusal still up came after this presentation was chosen (opening it closed the
+        // ones before, [`Viewer::open_path`]): a path that is none named after it on the
+        // command line, which stays told over it.
         self.reading = None;
         self.named = None;
         self.slide_problem = None;
         self.notice = None;
         self.fitted = None;
         self.canvas = CanvasState::default();
+        if let Some(images) = &self.images {
+            self.canvas.share_images(Arc::clone(images));
+        }
         // A session handed over comes from no path; [`Viewer::open_path`] names its own after.
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -736,8 +788,7 @@ impl Viewer {
             return;
         }
         if !self.waking {
-            let wake = ctx.clone();
-            session.set_waker(Arc::new(move || wake.request_repaint()));
+            session.set_waker(Arc::new(wake_window(ctx)));
             self.waking = true;
         }
         if !session.needs_drain() {

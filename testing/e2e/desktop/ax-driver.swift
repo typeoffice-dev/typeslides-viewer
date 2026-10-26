@@ -19,8 +19,9 @@
 //                             ms apart: each {"unit": "line"|"pixel", "dy", "dx"?, "phase"?,
 //                             "momentum"?} with the NSEvent phase and momentum phase numbers
 //                             (began 1, changed 2, ended 4; momentum begin 1, continue 2, end 3)
-//   pointer x y [click]       the pointer moved to the screen point (x, y) by a mouse-moved event,
-//                             or, with `click`, a left press and release where it stands, unmoved
+//   pointer x y [click] [secondary]  the pointer moved to the screen point (x, y) by a mouse-moved
+//                             event, or, with `click`, a left press and release where it stands,
+//                             unmoved (a right one with `secondary`)
 //   front                     the frontmost application's pid and name
 //   screens                   each display's frame (points) and backing scale
 //   onscreen                  every other app's on-screen window: owner, number, bounds
@@ -262,12 +263,14 @@ func scroll(at: CGPoint, events: [[String: Any]], gap: Int) -> Bool {
 /// point where the pointer already stands (AppKit gives a mouse event only to the window under
 /// the session's pointer). Unlike `scroll` it leaves the pointer where it put it: its place is
 /// what the scenario tests.
-func pointer(at: CGPoint, click: Bool) -> Bool {
+func pointer(at: CGPoint, click: Bool, secondary: Bool = false) -> Bool {
     guard let source = CGEventSource(stateID: .hidSystemState) else { return false }
     let here = CGEvent(source: nil)?.location ?? at
-    let types: [CGEventType] = click ? [.leftMouseDown, .leftMouseUp] : [.mouseMoved]
+    let press: [CGEventType] = secondary ? [.rightMouseDown, .rightMouseUp] : [.leftMouseDown, .leftMouseUp]
+    let types: [CGEventType] = click ? press : [.mouseMoved]
     for type in types {
-        guard let e = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: at, mouseButton: .left)
+        let button: CGMouseButton = secondary ? .right : .left
+        guard let e = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: at, mouseButton: button)
         else { return false }
         if !click {
             e.setIntegerValueField(.mouseEventDeltaX, value: Int64(at.x - here.x))
@@ -341,7 +344,7 @@ func answer(_ req: [String: Any]) -> [String: Any] {
         return ["ok": scroll(at: at, events: events, gap: req["gap"] as? Int ?? 16)]
     case "pointer":
         let at = CGPoint(x: req["x"] as? Double ?? 0, y: req["y"] as? Double ?? 0)
-        return ["ok": pointer(at: at, click: req["click"] as? Bool ?? false)]
+        return ["ok": pointer(at: at, click: req["click"] as? Bool ?? false, secondary: req["secondary"] as? Bool ?? false)]
     case "front":
         let front = NSWorkspace.shared.frontmostApplication
         return ["ok": true, "pid": front?.processIdentifier ?? 0, "name": front?.localizedName ?? ""]

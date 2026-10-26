@@ -28,10 +28,11 @@ use crate::keys::{
     VIEWER_COMMAND_FROM_CURRENT__MENU, VIEWER_COMMAND_FROM_START, VIEWER_COMMAND_FROM_START__MENU,
     VIEWER_COMMAND_FROM_START__VIEW, VIEWER_COMMAND_GO_TO_NUMBER, VIEWER_COMMAND_HIDE_PRESENTER,
     VIEWER_COMMAND_HIGHLIGHTER, VIEWER_COMMAND_LASER, VIEWER_COMMAND_LAST_SLIDE,
-    VIEWER_COMMAND_MORE_OPTIONS, VIEWER_COMMAND_NEXT, VIEWER_COMMAND_NEXT_RESULT,
-    VIEWER_COMMAND_NEXT_SLIDE, VIEWER_COMMAND_NORMAL, VIEWER_COMMAND_NOTES,
-    VIEWER_COMMAND_NOTES__MENU, VIEWER_COMMAND_NOTES_LARGER, VIEWER_COMMAND_NOTES_SMALLER,
-    VIEWER_COMMAND_OPEN, VIEWER_COMMAND_OPEN__MENU, VIEWER_COMMAND_OPEN_RECENT,
+    VIEWER_COMMAND_MORE_OPTIONS, VIEWER_COMMAND_NEW_WINDOW, VIEWER_COMMAND_NEXT,
+    VIEWER_COMMAND_NEXT_RESULT, VIEWER_COMMAND_NEXT_SLIDE, VIEWER_COMMAND_NEXT_WINDOW,
+    VIEWER_COMMAND_NORMAL, VIEWER_COMMAND_NOTES, VIEWER_COMMAND_NOTES__MENU,
+    VIEWER_COMMAND_NOTES_LARGER, VIEWER_COMMAND_NOTES_SMALLER, VIEWER_COMMAND_OPEN,
+    VIEWER_COMMAND_OPEN__MENU, VIEWER_COMMAND_OPEN_IN_NEW_WINDOW, VIEWER_COMMAND_OPEN_RECENT,
     VIEWER_COMMAND_PAUSE_TIMER, VIEWER_COMMAND_PEN, VIEWER_COMMAND_PEN_OFF,
     VIEWER_COMMAND_PLAY_TRIGGER, VIEWER_COMMAND_PRESENTER, VIEWER_COMMAND_PREVIOUS,
     VIEWER_COMMAND_PREVIOUS_RESULT, VIEWER_COMMAND_PREVIOUS_SLIDE, VIEWER_COMMAND_READING,
@@ -57,6 +58,7 @@ use Group::{Presentation as P, Show as S, View as V};
 pub enum Command {
     Open,
     OpenRecent,
+    OpenInNewWindow,
     ExportPdf,
     Find,
     NextResult,
@@ -65,6 +67,8 @@ pub enum Command {
     About,
     Shortcuts,
     CloseWindow,
+    NewWindow,
+    NextWindow,
     Normal,
     Sorter,
     Reading,
@@ -249,6 +253,13 @@ pub enum Need {
     Opener,
     /// A recent list with at least one entry (the desktop's).
     Recent,
+    /// An app that opens windows ([`crate::Viewer::answer_windows`]) and a presentation opened
+    /// from a path shown in this one.
+    NewWindow,
+    /// An app that opens windows and has another window open.
+    OtherWindow,
+    /// An app that opens windows and a recent list with at least one entry.
+    RecentWindow,
     /// An app that gave the about page its version and licenses ([`crate::Viewer::set_about`]).
     About,
     /// A press on a shape of the slide shown that starts one of its trigger sequences.
@@ -387,6 +398,7 @@ const fn row(
 pub const COMMANDS: &[CommandSpec] = &[
     row(C::Open, "open", P, VIEWER_COMMAND_OPEN, Some(Icon::FolderOpen), &[cmd(Key::O)], When { views: WINDOWED, over_pages: false, needs: Need::Opener }, false),
     row(C::OpenRecent, "open-recent", P, VIEWER_COMMAND_OPEN_RECENT, None, &[], When { views: WINDOWED, over_pages: false, needs: Need::Recent }, true),
+    row(C::OpenInNewWindow, "open-in-new-window", P, VIEWER_COMMAND_OPEN_IN_NEW_WINDOW, None, &[], When { views: WINDOWED, over_pages: false, needs: Need::RecentWindow }, true),
     row(C::ExportPdf, "export-pdf", P, VIEWER_COMMAND_EXPORT_PDF, Some(Icon::ArrowExport), &[cmd_shift(Key::E)], with_slides(WINDOWED), false),
     row(C::Find, "find", P, VIEWER_COMMAND_FIND, Some(Icon::Search), &[cmd(Key::F)], with_slides(BARRED), false),
     row(C::NextResult, "next-result", P, VIEWER_COMMAND_NEXT_RESULT, Some(Icon::ChevronDown), &[cmd(Key::G)], When { views: BARRED, over_pages: false, needs: Need::Hits }, false),
@@ -395,6 +407,8 @@ pub const COMMANDS: &[CommandSpec] = &[
     row(C::About, "about", P, VIEWER_COMMAND_ABOUT, Some(Icon::Info), &[], When { views: WINDOWED, over_pages: true, needs: Need::About }, false),
     row(C::Shortcuts, "shortcuts", P, VIEWER_COMMAND_SHORTCUTS, Some(Icon::Info), &[cmd(Key::Slash)], always(), false),
     row(C::CloseWindow, "close-window", P, VIEWER_COMMAND_CLOSE_WINDOW, None, &[cmd(Key::W)], always(), true),
+    row(C::NewWindow, "new-window", P, VIEWER_COMMAND_NEW_WINDOW, None, &[], When { views: WINDOWED, over_pages: true, needs: Need::NewWindow }, true),
+    row(C::NextWindow, "next-window", P, VIEWER_COMMAND_NEXT_WINDOW, None, &[cmd(Key::Backtick)], When { views: ALL, over_pages: true, needs: Need::OtherWindow }, true),
     row(C::Normal, "normal", V, VIEWER_COMMAND_NORMAL, Some(Icon::SlideText), &[cmd(Key::Num1)], with_slides(WINDOWED), false),
     row(C::Sorter, "sorter", V, VIEWER_COMMAND_SORTER, Some(Icon::SlideGrid), &[cmd(Key::Num2)], with_slides(WINDOWED), false),
     row(C::Reading, "reading", V, VIEWER_COMMAND_READING, Some(Icon::BookOpen), &[cmd(Key::Num4)], with_slides(WINDOWED), false),
@@ -585,6 +599,9 @@ pub enum MenuRow {
     Separator,
     /// A row the system supplies.
     System(SystemRow),
+    /// The app's open windows, one row each under its title, the window in front checked;
+    /// choosing a row brings that window forward (viewer.md 「여러 창」 창 목록).
+    Windows,
 }
 
 const fn item(command: Command, label: Option<TextKey>) -> MenuRow {
@@ -612,7 +629,7 @@ pub enum MenuRole {
     App,
     /// Nothing.
     Plain,
-    /// The list of the app's windows.
+    /// The menu the system takes for the window commands (minimize, zoom).
     Window,
     /// The search over the menus.
     Help,
@@ -704,6 +721,21 @@ pub const MENU_BAR: &[MenuSpec] = &[
         rows: &[
             MenuRow::System(SystemRow::Minimize),
             MenuRow::System(SystemRow::Zoom),
+            MenuRow::Separator,
+            MenuRow::Command {
+                command: C::NewWindow,
+                label: None,
+                shortcut: false,
+                check: false,
+            },
+            MenuRow::Command {
+                command: C::NextWindow,
+                label: None,
+                shortcut: false,
+                check: false,
+            },
+            MenuRow::Separator,
+            MenuRow::Windows,
         ],
     },
     MenuSpec {

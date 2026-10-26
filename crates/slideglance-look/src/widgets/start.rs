@@ -2,10 +2,12 @@
 //! share (viewer.md 「정보 쪽」 시작 쪽).
 
 use egui::{
-    CursorIcon, FontFamily, Rect, Response, Role, Sense, Stroke, Ui, Widget, WidgetInfo, pos2, vec2,
+    CursorIcon, FontFamily, Popup, Rect, Response, Role, Sense, Stroke, Ui, Widget, WidgetInfo,
+    pos2, vec2,
 };
 use slideglance_l10n::{Localizer, ScreenText};
 
+use super::menu::{MenuItem, MenuKind, menu_frame};
 use super::page::info_page;
 use super::{Button, line, line_within, name, wrapped};
 use crate::Look;
@@ -60,6 +62,18 @@ pub enum StartAction {
     Browse,
     /// A row of the recent list: open the entry at this index.
     Open(usize),
+    /// The one item of a row's shortcut menu ([`StartPage::row_menu`]) on the entry at this
+    /// index.
+    RowMenu(usize),
+}
+
+/// What the recent list's user asked for on a row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RecentAction {
+    /// The row was pressed: open the entry at this index.
+    Open(usize),
+    /// The item of the row's shortcut menu was chosen on the entry at this index.
+    Menu(usize),
 }
 
 /// The recent list: 「최근 프레젠테이션」, 「위치」 and 「수정한 날짜」 over one row per entry, at
@@ -72,6 +86,7 @@ pub struct RecentList<'a> {
     look: &'a Look,
     l10n: &'a Localizer,
     entries: &'a [RecentEntry],
+    row_menu: Option<ScreenText>,
 }
 
 impl<'a> RecentList<'a> {
@@ -82,11 +97,28 @@ impl<'a> RecentList<'a> {
             look,
             l10n,
             entries,
+            row_menu: None,
         }
+    }
+
+    /// Gives each row a shortcut menu, opened by a secondary click, of one item named `item`.
+    #[must_use]
+    pub fn row_menu(mut self, item: ScreenText) -> Self {
+        self.row_menu = Some(item);
+        self
     }
 
     /// Draws the list as wide as `ui`; the index of the row pressed.
     pub fn show(self, ui: &mut Ui) -> Option<usize> {
+        match self.show_rows(ui) {
+            Some(RecentAction::Open(index)) => Some(index),
+            Some(RecentAction::Menu(_)) | None => None,
+        }
+    }
+
+    /// Draws the list as wide as `ui`; what was asked for on a row: pressing it, or the item
+    /// of its shortcut menu ([`RecentList::row_menu`]).
+    pub fn show_rows(self, ui: &mut Ui) -> Option<RecentAction> {
         let width = ui.available_width();
         let entries = &self.entries[..self.entries.len().min(RECENT_LIMIT)];
         let modified_heading = self.l10n.text(keys::LOOK_RECENT_MODIFIED);
@@ -230,7 +262,20 @@ impl<'a> RecentList<'a> {
             let label = entry.name.clone();
             response.widget_info(move || WidgetInfo::labeled(Role::Button, true, label.clone()));
             if response.clicked() {
-                opened = Some(index);
+                opened = Some(RecentAction::Open(index));
+            }
+            if let Some(item) = &self.row_menu {
+                let menu =
+                    Popup::context_menu(&response).frame(menu_frame(MenuKind::Light, colors(ui)));
+                menu.show(|ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    if ui
+                        .add(MenuItem::new(self.look, MenuKind::Light, item.clone()))
+                        .clicked()
+                    {
+                        opened = Some(RecentAction::Menu(index));
+                    }
+                });
             }
         }
         opened
@@ -253,13 +298,27 @@ pub struct StartPage<'a> {
     look: &'a Look,
     l10n: &'a Localizer,
     recent: &'a [RecentEntry],
+    row_menu: Option<ScreenText>,
 }
 
 impl<'a> StartPage<'a> {
     /// The page listing `recent`, in `l10n`'s language.
     #[must_use]
     pub fn new(look: &'a Look, l10n: &'a Localizer, recent: &'a [RecentEntry]) -> Self {
-        StartPage { look, l10n, recent }
+        StartPage {
+            look,
+            l10n,
+            recent,
+            row_menu: None,
+        }
+    }
+
+    /// Gives each row of the recent list a shortcut menu of one item named `item`
+    /// ([`StartAction::RowMenu`]).
+    #[must_use]
+    pub fn row_menu(mut self, item: ScreenText) -> Self {
+        self.row_menu = Some(item);
+        self
     }
 
     /// Draws the page over the whole of `ui`; what its user asked for.
@@ -311,8 +370,14 @@ impl<'a> StartPage<'a> {
                 draw_hint(ui);
             }
             ui.add_space(LIST_GAP);
-            if let Some(index) = RecentList::new(self.look, self.l10n, self.recent).show(ui) {
-                action = Some(StartAction::Open(index));
+            let mut list = RecentList::new(self.look, self.l10n, self.recent);
+            if let Some(item) = self.row_menu {
+                list = list.row_menu(item);
+            }
+            match list.show_rows(ui) {
+                Some(RecentAction::Open(index)) => action = Some(StartAction::Open(index)),
+                Some(RecentAction::Menu(index)) => action = Some(StartAction::RowMenu(index)),
+                None => {}
             }
             action
         })

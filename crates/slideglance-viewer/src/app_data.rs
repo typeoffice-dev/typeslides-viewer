@@ -303,6 +303,15 @@ impl Viewer {
         self.settings_loaded();
     }
 
+    /// Reads again the documents another window of the app may have changed since this window
+    /// read them: the settings, the display language and, on the desktop, the recent list. The
+    /// desktop app calls it on every other window when one window changed them.
+    pub fn reread_app_data(&mut self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        self.recent_loaded();
+        self.settings_loaded();
+    }
+
     /// The app data, when the app gave one.
     #[must_use]
     pub fn app_data(&self) -> Option<&AppData> {

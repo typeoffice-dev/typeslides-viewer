@@ -1,19 +1,21 @@
 //! The macOS menu bar, built with `muda` from the viewer's menu table
-//! ([`slideglance_viewer::commands::MENU_BAR`]). Each command row carries the command's
-//! identifier, name and first chord, and a choice runs the command through the viewer's one
-//! entry point ([`Viewer::run`]), which does nothing when it is disabled. Before each frame
-//! the rows are enabled and checked as the viewer says, set only where that changed. The rows
-//! the system supplies take its names and shortcuts; the window menu lists the windows and
-//! the help menu holds the system's search. The bar is built again when the UI language
-//! changes. 「최근 사용한 파일 열기」 is a submenu of the recent list's entries, filled again
-//! when the list changes; a choice there opens that entry ([`Viewer::run_recent`]).
+//! ([`slideglance_viewer::commands::MENU_BAR`]). The app has one bar for all its windows (viewer.md
+//! 「여러 창」): its rows are enabled and checked as the viewer of the window in front says, set
+//! only where that changed, and a choice is handed to that window ([`MenuBar::take_choices`]),
+//! which runs a command through the viewer's one entry point ([`Viewer::run`]), doing nothing
+//! when it is disabled. Each command row carries the command's identifier, name and first chord.
+//! The rows the system supplies take its names and shortcuts, and the help menu holds the
+//! system's search. The bar is built again when the UI language changes. 「최근 사용한 파일
+//! 열기」 is a submenu of the recent list's entries, filled again when the list changes; a choice
+//! there opens that entry ([`Viewer::run_recent`]). The window menu ends in the list of the
+//! app's windows, one row each under its title, the window in front checked.
 //!
 //! A chord a row carries is taken by the menu before the window sees it, so a key reaches
 //! either the menu or the viewer's keyboard, never both.
 
 use std::sync::mpsc::{Receiver, channel};
 
-use eframe::egui::{self, Context};
+use eframe::egui::{self, Context, ViewportId};
 use muda::accelerator::{Key as MenuKey, KeyAccelerator, Modifiers as MenuModifiers, NamedKey};
 use muda::{
     CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem, Submenu,
@@ -39,6 +41,39 @@ enum Item {
 /// The prefix of the identifiers of the recent submenu's rows, which end in the entry's index.
 const RECENT_ID: &str = "open-recent:";
 
+/// The prefix of the identifiers of the window list's rows, which end in the window's place in
+/// the list.
+const WINDOW_ID: &str = "window:";
+
+/// A choice made on the bar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MenuChoice {
+    /// A command row.
+    Command(Command),
+    /// The recent submenu's row of the entry at this index.
+    Recent(usize),
+    /// The window list's row at this place in the list.
+    Window(usize),
+}
+
+/// What a row identifier chooses.
+fn choice(id: &str) -> Option<MenuChoice> {
+    if let Some(index) = recent_index(id) {
+        return Some(MenuChoice::Recent(index));
+    }
+    if let Some(place) = id.strip_prefix(WINDOW_ID).and_then(|n| n.parse().ok()) {
+        return Some(MenuChoice::Window(place));
+    }
+    Command::from_id(id).map(MenuChoice::Command)
+}
+
+/// One window as the window list names it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ListedWindow {
+    pub title: String,
+    pub front: bool,
+}
+
 /// The identifier of the recent submenu's row for the entry `index`.
 fn recent_id(index: usize) -> String {
     format!("{RECENT_ID}{index}")
@@ -54,15 +89,19 @@ pub struct MenuBar {
     /// Kept so the system's menu stays the one built.
     _menu: Menu,
     rows: Vec<Row>,
+    /// The window menu and where its window list starts in it.
+    windows_menu: Option<(Submenu, usize)>,
     revision: u64,
     events: Receiver<MenuEvent>,
     /// The names the recent submenu lists, in the list's order.
     recent: Vec<String>,
+    /// The windows the window list names, in its order.
+    listed: Vec<ListedWindow>,
 }
 
 impl MenuBar {
     /// Builds the bar in `viewer`'s UI language and makes it the app's. A choice asks `ctx`
-    /// for a frame, which runs it.
+    /// for a frame of the app's first window, whose logic hands it to the window in front.
     ///
     /// # Errors
     ///
@@ -72,43 +111,58 @@ impl MenuBar {
         let ctx = ctx.clone();
         MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
             if sender.send(event).is_ok() {
-                ctx.request_repaint();
+                ctx.request_repaint_of(ViewportId::ROOT);
             }
         }));
-        let (menu, rows) = build(viewer.localizer())?;
+        let (menu, rows, windows_menu) = build(viewer.localizer())?;
         menu.init_for_nsapp();
         Ok(MenuBar {
             _menu: menu,
             rows,
+            windows_menu,
             revision: viewer.localizer().revision(),
             events,
             recent: Vec::new(),
+            listed: Vec::new(),
         })
     }
 
-    /// Runs the commands chosen since the last frame, builds the bar again after a language
-    /// switch and sets each row's enablement and check mark from `viewer`.
+    /// The choices made on the bar since the last call, in the order they were made.
+    pub fn take_choices(&mut self) -> Vec<MenuChoice> {
+        self.events
+            .try_iter()
+            .filter_map(|event| choice(event.id().as_ref()))
+            .collect()
+    }
+
+    /// Builds the bar again after a language switch, sets each row's enablement and check mark
+    /// from `viewer`, the viewer of the window in front, and lists `windows`.
     ///
     /// # Errors
     ///
-    /// What `muda` reports when the bar is built again.
-    pub fn update(&mut self, ctx: &Context, viewer: &mut Viewer) -> muda::Result<()> {
-        while let Ok(event) = self.events.try_recv() {
-            let id = event.id().as_ref();
-            if let Some(index) = recent_index(id) {
-                viewer.run_recent(index);
-            } else if let Some(command) = Command::from_id(id) {
-                viewer.run(ctx, command);
-            }
-        }
+    /// What `muda` reports when the bar is built again or a row cannot be added.
+    pub fn update(&mut self, viewer: &mut Viewer, windows: &[ListedWindow]) -> muda::Result<()> {
         let revision = viewer.localizer().revision();
         if revision != self.revision {
-            let (menu, rows) = build(viewer.localizer())?;
+            let (menu, rows, windows_menu) = build(viewer.localizer())?;
             menu.init_for_nsapp();
             self._menu = menu;
             self.rows = rows;
+            self.windows_menu = windows_menu;
             self.revision = revision;
             self.recent.clear();
+            self.listed.clear();
+        }
+        if windows != self.listed.as_slice()
+            && let Some((submenu, start)) = &self.windows_menu
+        {
+            while submenu.remove_at(*start).is_some() {}
+            for (place, window) in windows.iter().enumerate() {
+                let id = format!("{WINDOW_ID}{place}");
+                let row = CheckMenuItem::with_id(id, &window.title, true, window.front, None);
+                submenu.append(&row)?;
+            }
+            self.listed = windows.to_vec();
         }
         let rows = viewer.recent_rows();
         let names: Vec<String> = rows.iter().map(|r| r.name.clone()).collect();
@@ -148,10 +202,14 @@ impl MenuBar {
 }
 
 /// The bar of [`MENU_BAR`] in `l10n`'s language, every command row disabled until the first
-/// [`MenuBar::update`] sets it.
-fn build(l10n: &Localizer) -> muda::Result<(Menu, Vec<Row>)> {
+/// [`MenuBar::update`] sets it, and the menu that ends in the window list with where the list
+/// starts in it.
+type Built = (Menu, Vec<Row>, Option<(Submenu, usize)>);
+
+fn build(l10n: &Localizer) -> muda::Result<Built> {
     let menu = Menu::new();
     let mut rows = Vec::new();
+    let mut windows_menu = None;
     for spec in MENU_BAR {
         let submenu = Submenu::new(l10n.text(spec.title).as_str(), true);
         for row in spec.rows {
@@ -201,16 +259,18 @@ fn build(l10n: &Localizer) -> muda::Result<(Menu, Vec<Row>)> {
                 }
                 MenuRow::Separator => submenu.append(&PredefinedMenuItem::separator())?,
                 MenuRow::System(system) => submenu.append(&system_row(l10n, system))?,
+                MenuRow::Windows => windows_menu = Some((submenu.clone(), submenu.items().len())),
             }
         }
+        // The window menu lists the windows itself, so it is not given to the system, which
+        // would list them a second time.
         match spec.role {
-            MenuRole::Window => submenu.set_as_windows_menu_for_nsapp(),
             MenuRole::Help => submenu.set_as_help_menu_for_nsapp(),
-            MenuRole::App | MenuRole::Plain => {}
+            MenuRole::App | MenuRole::Plain | MenuRole::Window => {}
         }
         menu.append(&submenu as &dyn IsMenuItem)?;
     }
-    Ok((menu, rows))
+    Ok((menu, rows, windows_menu))
 }
 
 /// The row the system supplies for `row`, under its name in `l10n`'s language.
@@ -270,13 +330,18 @@ fn accelerator(chord: &Chord) -> Option<KeyAccelerator> {
 mod tests {
     use slideglance_viewer::commands::{MENU_BAR, MenuRow};
 
-    use super::{accelerator, recent_id, recent_index};
+    use super::{MenuChoice, WINDOW_ID, accelerator, choice, recent_id, recent_index};
 
     /// A row of the recent submenu names its entry, and no command's row reads as one.
     #[test]
     fn a_recent_row_names_its_entry_and_no_command_row_is_one() {
         for index in [0, 1, 19] {
             assert_eq!(recent_index(&recent_id(index)), Some(index));
+            assert_eq!(choice(&recent_id(index)), Some(MenuChoice::Recent(index)));
+            assert_eq!(
+                choice(&format!("{WINDOW_ID}{index}")),
+                Some(MenuChoice::Window(index))
+            );
         }
         for spec in MENU_BAR {
             for row in spec.rows {

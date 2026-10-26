@@ -25,9 +25,9 @@ use slideglance_look::widgets::{
     Bar, Button, CATALOGUE, Checkbox, Dialog, DialogButton, DialogHost, DialogKind, DialogSpec,
     Edge, FindField, Label, ListSection, MenuItem, MenuKind, MessageBar, MessageHost, MessageKind,
     Notice, RecentEntry, RecentKind, RecentList, SectionName, SectionedList, SettingRow, SideMenu,
-    SideMenuAnswer, SideMenuEntry, StartPage, StatusSegment, StatusState, Surface, TextField,
-    TitleBar, Tone, Toolbar, ToolbarButton, ToolbarCommand, ToolbarItem, WindowLayout, ZoomNames,
-    ZoomSlider, button_row, menu_frame, menu_separator, rule, scrolled,
+    SideMenuAnswer, SideMenuEntry, StartAction, StartPage, StatusSegment, StatusState, Surface,
+    TextField, TitleBar, Tone, Toolbar, ToolbarButton, ToolbarCommand, ToolbarItem, WindowLayout,
+    ZoomNames, ZoomSlider, button_row, menu_frame, menu_separator, rule, scrolled,
 };
 use slideglance_look::widgets::{
     Dropdown, KeyCap, KeyRow, Logo, key_card, key_columns, rasterize_logo,
@@ -889,6 +889,55 @@ fn start_page_snapshot() {
         StartPage::new(&s.look, &s.l10n, &recent).show(ui);
     });
     finish(&mut h, "start_page");
+}
+
+/// A secondary click on a recent row opens its shortcut menu of one item; choosing the item
+/// answers with the row's entry, and a plain press still opens the entry. Without a row menu a
+/// secondary click opens nothing.
+#[test]
+fn a_recent_row_opens_its_shortcut_menu() {
+    use std::rc::Rc;
+
+    let chosen: Rc<Cell<Option<StartAction>>> = Rc::new(Cell::new(None));
+    let menu = Rc::new(Cell::new(true));
+    let (seen, with_menu) = (Rc::clone(&chosen), Rc::clone(&menu));
+    let mut h = harness(1600.0, 900.0, 1.0, move |ui, s| {
+        let recent = [
+            ("분기 보고", "~/Decks/quarterly"),
+            ("제품 소개", "~/Decks/product"),
+        ]
+        .map(|(name, location)| RecentEntry {
+            kind: RecentKind::Folder,
+            name: name.to_string(),
+            location: location.to_string(),
+            modified: None,
+        });
+        let mut page = StartPage::new(&s.look, &s.l10n, &recent);
+        if with_menu.get() {
+            page = page.row_menu(copy(&s.l10n, "w-open-in-new-window"));
+        }
+        if let Some(action) = page.show(ui) {
+            seen.set(Some(action));
+        }
+    });
+    h.get_by_label("제품 소개").click_secondary();
+    h.run();
+    finish(&mut h, "start_page_row_menu");
+    h.get_by_label(copy(&common::localizer(language()), "w-open-in-new-window").as_str())
+        .click();
+    h.run();
+    assert_eq!(chosen.take(), Some(StartAction::RowMenu(1)));
+    h.get_by_label("분기 보고").click();
+    h.run();
+    assert_eq!(chosen.take(), Some(StartAction::Open(0)));
+    menu.set(false);
+    h.run();
+    h.get_by_label("분기 보고").click_secondary();
+    h.run();
+    assert!(
+        h.query_by_label(copy(&common::localizer(language()), "w-open-in-new-window").as_str())
+            .is_none()
+    );
 }
 
 #[test]

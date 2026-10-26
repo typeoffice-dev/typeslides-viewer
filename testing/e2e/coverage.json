@@ -310,6 +310,15 @@
         "state:웹 · 불러오는 중",
         "state:웹 · 불러오는 중의 모양"
       ]
+    },
+    "desktop/windows": {
+      "covers": [
+        "command:new-window@desktop",
+        "command:next-window@desktop",
+        "command:open-in-new-window@desktop",
+        "frame:뷰어 · 시작 쪽 · 새 창에서 열기",
+        "frame:뷰어 · 창 없음"
+      ]
     }
   },
   "waiting": {

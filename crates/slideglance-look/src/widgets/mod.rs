@@ -48,7 +48,7 @@ pub use menu::{MenuItem, MenuKind, menu_frame, menu_separator};
 pub use message::{MessageBar, MessageBarResponse, MessageKind};
 pub use settings::SettingRow;
 pub use side_menu::{SideMenu, SideMenuAnswer, SideMenuEntry};
-pub use start::{RecentEntry, RecentKind, RecentList, StartAction, StartPage};
+pub use start::{RecentAction, RecentEntry, RecentKind, RecentList, StartAction, StartPage};
 pub use status::{StatusSegment, StatusState, status_bar_frame};
 pub use text::{Label, Notice, Tone};
 pub use title_bar::{TitleBar, TitleBarResponse};

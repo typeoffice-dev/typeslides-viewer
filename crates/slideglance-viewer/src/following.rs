@@ -31,7 +31,7 @@ use slideglance_session::{Event, OpenError, Opening, SessionThread};
 use crate::recent::{RecentKind, presentation_name};
 use crate::refusal::{OpenRefusal, Reading};
 use crate::shown::Shown;
-use crate::{View, Viewer, keys, reason};
+use crate::{View, Viewer, keys, reason, wake_window};
 
 /// How long the header says a change from outside was taken.
 pub const UPDATED_FOR: Duration = Duration::from_secs(3);
@@ -145,8 +145,7 @@ impl Viewer {
             return;
         };
         if !self.waking {
-            let wake = ctx.clone();
-            thread.set_waker(Arc::new(move || wake.request_repaint()));
+            thread.set_waker(Arc::new(wake_window(ctx)));
             self.waking = true;
         }
         let hold = self.refresh_reason().is_some();
@@ -194,10 +193,7 @@ impl Viewer {
             return;
         };
         if !self.pending_waking {
-            let wake = ctx.clone();
-            pending
-                .thread
-                .set_waker(Arc::new(move || wake.request_repaint()));
+            pending.thread.set_waker(Arc::new(wake_window(ctx)));
             self.pending_waking = true;
         }
         if let Some(reading) = &mut self.reading {

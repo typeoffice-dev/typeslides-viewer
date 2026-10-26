@@ -30,6 +30,7 @@ use slideglance_viewer::commands::{
     Slot, TOOLBAR, chord_text, commands, sheet, sheet_for, shortcut_text,
 };
 use slideglance_viewer::settings::Section;
+use slideglance_viewer::windows::WindowRequest;
 use slideglance_viewer::{Page, View, Viewer, resources};
 
 fn deck_folder() -> PathBuf {
@@ -180,6 +181,11 @@ fn enable(ctx: &Context, v: &mut Viewer, command: Command) {
         Command::Normal => v.set_view(View::Sorter),
         // The app answers 「열기」, as the web page does with its folder picker.
         Command::Open => v.answer_open(),
+        // The desktop app opens windows and has two open.
+        Command::NextWindow => {
+            v.answer_windows();
+            v.set_window_count(2);
+        }
         Command::ZoomIn | Command::ZoomOut | Command::ZoomFit => {
             assert!(v.run(ctx, Command::ZoomIn));
         }
@@ -217,6 +223,9 @@ fn ran(v: &mut Viewer, command: Command, before: &Seen, out: &FullOutput, ctx: &
         }
         Command::About => assert_eq!(after.page, Some(Page::Settings(Section::About))),
         Command::CloseWindow => assert!(viewport(out).contains(&ViewportCommand::Close)),
+        Command::NextWindow => {
+            assert_eq!(v.take_window_requests(), [WindowRequest::NextWindow]);
+        }
         Command::Normal => assert_eq!(after.view, View::Normal),
         Command::Sorter => assert_eq!(after.view, View::Sorter),
         Command::Reading => assert_eq!(after.view, View::Reading),
@@ -509,7 +518,14 @@ fn the_shortcuts_page_lists_exactly_the_table() {
     let web: Vec<Command> = sheet_for(true).into_iter().flat_map(|(_, r)| r).collect();
     let desktop: Vec<Command> = sheet_for(false).into_iter().flat_map(|(_, r)| r).collect();
     let left_out: Vec<Command> = desktop.into_iter().filter(|c| !web.contains(c)).collect();
-    assert_eq!(left_out, [Command::CloseWindow, Command::Presenter]);
+    assert_eq!(
+        left_out,
+        [
+            Command::CloseWindow,
+            Command::NextWindow,
+            Command::Presenter
+        ]
+    );
     let web_has = |c: Command| c.spec().on(true);
     assert!(
         !web_has(Command::OpenRecent),
@@ -605,7 +621,7 @@ fn the_table_text_is_there_in_every_language() {
                     MenuRow::System(system) => {
                         let _ = l10n.text(system.label());
                     }
-                    MenuRow::Separator => {}
+                    MenuRow::Separator | MenuRow::Windows => {}
                 }
             }
         }
@@ -924,6 +940,10 @@ const SOURCES: &[(&str, &str)] = &[
         "desktop/menu.rs",
         include_str!("../../../apps/desktop/src/menu.rs"),
     ),
+    (
+        "desktop/host.rs",
+        include_str!("../../../apps/desktop/src/host.rs"),
+    ),
 ];
 
 /// What `Viewer::run` does for a command, as the code that does it is written, and the files
@@ -993,8 +1013,9 @@ fn every_entry_point_runs_a_command_through_dispatch() {
         );
     }
 
-    // The menu bar asks the viewer for enablement, check marks, the language and the recent
-    // rows, and runs what is chosen through Viewer::run, or Viewer::run_recent for a recent row.
+    // The menu bar asks the viewer of the window in front for enablement, check marks, the
+    // language and the recent rows; the window host runs what is chosen in that window's frame
+    // through Viewer::run, or Viewer::run_recent for a recent row.
     let menu = SOURCES
         .iter()
         .find(|(f, _)| *f == "desktop/menu.rs")
@@ -1012,17 +1033,18 @@ fn every_entry_point_runs_a_command_through_dispatch() {
         }
     }
     let asked: Vec<&str> = asked.iter().map(String::as_str).collect();
-    assert_eq!(
-        asked,
-        [
-            "checked",
-            "enabled",
-            "localizer",
-            "recent_rows",
-            "run",
-            "run_recent"
-        ]
-    );
+    assert_eq!(asked, ["checked", "enabled", "localizer", "recent_rows"]);
+    let host = SOURCES
+        .iter()
+        .find(|(f, _)| *f == "desktop/host.rs")
+        .unwrap()
+        .1;
+    for entry in [".viewer.run(&ctx, command)", ".viewer.run_recent(index)"] {
+        assert!(
+            code_lines(host).any(|l| l.contains(entry)),
+            "the window host does not run menu choices with {entry}"
+        );
+    }
 
     // The places a command is pressed or typed hand it to Viewer::run.
     for (file, entry) in [
@@ -1042,7 +1064,7 @@ fn every_entry_point_runs_a_command_through_dispatch() {
             "Some(Swipe::Left | Swipe::Up) => Some(Command::NextSlide)",
         ),
         ("sorter.rs", "self.run(ui.ctx(), Command::Normal)"),
-        ("desktop/menu.rs", "viewer.run(ctx, command)"),
+        ("desktop/host.rs", "window.viewer.run(&ctx, command)"),
         ("web/main.rs", "self.viewer.run(ui.ctx(), Command::Open)"),
     ] {
         let source = SOURCES.iter().find(|(f, _)| *f == file).unwrap().1;

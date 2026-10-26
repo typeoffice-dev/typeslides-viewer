@@ -17,6 +17,7 @@ use egui::{
 };
 use slideglance_draw::{Affine, NodeKey, Point, Rect as SlideRect};
 use slideglance_model::deck::Deck;
+use slideglance_raster::ImageCache;
 use slideglance_render::RenderOptions;
 
 use crate::ahead::Need;
@@ -81,6 +82,12 @@ impl CanvasState {
     #[must_use]
     pub fn cache(&self) -> &SlideCache {
         &self.cache
+    }
+
+    /// Decodes every picture from now on into `images`, which the app's other windows share
+    /// ([`SlideCache::share_images`]).
+    pub fn share_images(&mut self, images: Arc<ImageCache>) {
+        self.cache.share_images(images);
     }
 
     /// The drawings and pictures kept, for a caller that draws slides of its own (a slide
