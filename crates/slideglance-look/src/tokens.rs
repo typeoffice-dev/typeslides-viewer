@@ -74,6 +74,11 @@ pub mod text {
     pub const DARK_MENU_SHORTCUT: f32 = 18.0;
     /// A light menu row's shortcut (mockup `.popmenu small`).
     pub const MENU_SHORTCUT: f32 = 10.5;
+    /// The line under a name in a status indicator's popover: the slides it is used on, why it
+    /// was not read (mockup `.vw-popr small`).
+    pub const POPOVER_DETAIL: f32 = 11.0;
+    /// The hint at the foot of a status indicator's popover (mockup `.vw-popf`).
+    pub const POPOVER_HINT: f32 = 11.5;
 }
 
 /// The tint an image is drawn with to show its own pixels: a slide's picture, the logo. It is
@@ -122,6 +127,19 @@ pub mod popover {
     };
     /// The space above and below the rows (mockup `.vw-ddm`).
     pub const MARGIN: Margin = Margin::symmetric(0, 4);
+    /// A status indicator's popover: its width (viewer.md 「위젯」 상태 표시의 팝오버; mockup
+    /// `.vw-pop`).
+    pub const REPORT_WIDTH: f32 = 380.0;
+    /// The space at a report header's ends and above and below its text (mockup `.vw-poph`).
+    pub const HEADER_PADDING: (f32, f32) = (14.0, 9.0);
+    /// The space at a report row's ends and above and below its text (mockup `.vw-popr`).
+    pub const ROW_PADDING: (f32, f32) = (14.0, 7.0);
+    /// The space at a report hint's ends and above and below its text (mockup `.vw-popf`).
+    pub const HINT_PADDING: (f32, f32) = (14.0, 8.0);
+    /// The column of the arrow between a name and what stands in for it, and the gap on each
+    /// side of it (mockup `.vw-popr`: `1fr 18px 1fr`, gap 6).
+    pub const ARROW_COLUMN: f32 = 18.0;
+    pub const ROW_GAP: f32 = 6.0;
 }
 
 /// Menu rows (mockup `.vw-ddm div`, `.popmenu hr`, `.vw-menu div`, `.vw-menu hr`; the dark

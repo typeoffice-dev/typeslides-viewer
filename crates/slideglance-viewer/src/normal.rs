@@ -4,23 +4,27 @@
 use std::fmt::Write as _;
 use std::ops::Range;
 
-use egui::{Context, Key, Ui, vec2};
+use egui::{Context, Key, Response, Ui, vec2};
 use slideglance_canvas::{Ahead, Canvas, Need, ZOOM_STEPS, Zoom};
 use slideglance_l10n::Args;
 use slideglance_look::Icon;
 use slideglance_look::gesture::Swipe;
+use slideglance_look::palette::colors_of;
 use slideglance_look::tokens::slides::FIT_MARGIN;
 use slideglance_look::tokens::window::SLIDE_LIST_WIDTH;
 use slideglance_look::wheel::{Pages, Turn};
 use slideglance_look::widgets::{
-    Edge, FindField, Label, Notice, SectionedList, StatusSegment, Surface, Tone, Toolbar,
-    ToolbarCommand, ToolbarItem, WindowLayout, ZoomAnswer, ZoomNames, ZoomSlider,
+    Edge, FindField, Label, Notice, Report, SectionedList, StatusSegment, StatusState, Surface,
+    Tone, Toolbar, ToolbarCommand, ToolbarItem, WindowLayout, ZoomAnswer, ZoomNames, ZoomSlider,
+    report_frame,
 };
 
 use crate::commands::{Command, Notation, STATUS_BAR, Slot, TOOLBAR, pinned, shortcut_text};
 use crate::components::{PendingSlide, Place, SlideTile};
+use crate::hosts::StatusPopover;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::keys::VIEWER_SLIDES_NO_DECK_TITLE;
+use crate::keys::VIEWER_STATUS_FONTS_SUBSTITUTED;
 use crate::keys::{
     VIEWER_COMMAND_ZOOM_FIT, VIEWER_COMMAND_ZOOM_IN, VIEWER_COMMAND_ZOOM_OUT, VIEWER_FIND_COUNT,
     VIEWER_FIND_HIT, VIEWER_FIND_NONE, VIEWER_SLIDE_POSITION, VIEWER_SLIDES_EMPTY_TITLE,
@@ -197,8 +201,11 @@ impl Viewer {
     pub(crate) fn top_bar(&mut self, ctx: &Context, layout: &mut WindowLayout<'_>) {
         self.title_bar(ctx, layout);
         self.toolbar(ctx, layout);
-        let ((), pressed) =
+        let (fonts, pressed) =
             layout.status_bar(|ui| self.status_left(ui), |ui| self.status_right(ui));
+        if let Some(anchor) = fonts {
+            self.font_popover(&anchor);
+        }
         match pressed {
             Some(StatusPress::Command(command)) => {
                 self.run(ctx, command);
@@ -312,7 +319,7 @@ impl Viewer {
     /// The status bar's left group (viewer.md 「창 구성」 상태 표시줄): the slide's position, the
     /// UI language, the indicators that hold (how far a PDF export has come) and what the status
     /// line says. The start page's holds no slide position.
-    fn status_left(&self, ui: &mut Ui) {
+    fn status_left(&self, ui: &mut Ui) -> Option<Response> {
         let count = self.slide_count();
         if self.shown.is_some() && count > 0 {
             let position = self.l10n.text_with(
@@ -324,6 +331,7 @@ impl Viewer {
             ui.add(StatusSegment::new(&self.look, position));
         }
         ui.add(StatusSegment::new(&self.look, self.language_name()));
+        let fonts = self.font_indicator(ui);
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(text) = self.export_progress() {
             ui.add(StatusSegment::indicator(
@@ -341,6 +349,48 @@ impl Viewer {
         if let Some(text) = self.status() {
             ui.add(StatusSegment::new(&self.look, text));
         }
+        fonts
+    }
+
+    /// 「글꼴 대체 n」 while the report has a row, on while its popover is open; its response,
+    /// which the popover opens from.
+    fn font_indicator(&self, ui: &mut Ui) -> Option<Response> {
+        self.shown.as_ref()?;
+        let count = self.font_report.count();
+        if count == 0 {
+            return None;
+        }
+        let text = self.l10n.text_with(
+            VIEWER_STATUS_FONTS_SUBSTITUTED,
+            &Args::new().number("count", count as f64),
+        );
+        let state = match self.hosts.popovers.is_open(&StatusPopover::Fonts) {
+            true => StatusState::On,
+            false => StatusState::Plain,
+        };
+        Some(
+            ui.add(
+                StatusSegment::indicator(&self.look, Icon::TextFont, text)
+                    .clickable(true)
+                    .state(state),
+            ),
+        )
+    }
+
+    /// The fonts report's popover above `anchor`, 「글꼴 대체 n」: a press on the indicator opens
+    /// or closes it through the popover host.
+    fn font_popover(&mut self, anchor: &Response) {
+        if anchor.clicked() {
+            self.hosts.popovers.toggle(StatusPopover::Fonts);
+        }
+        let sections = self.font_report.sections(&self.l10n);
+        let look = &self.look;
+        let frame = report_frame(colors_of(&anchor.ctx));
+        self.hosts
+            .popovers
+            .show(&StatusPopover::Fonts, anchor, frame, |ui| {
+                ui.add(Report::new(look, &sections));
+            });
     }
 
     /// The status bar's right group, the table's status slots: 「노트」 · 「메모」, the view

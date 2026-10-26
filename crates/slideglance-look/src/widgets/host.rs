@@ -1,5 +1,5 @@
-//! The one place each app shows its message bars and its dialogs (viewer.md 「화면 원칙」: 메시지
-//! 막대와 대화상자는 각각 한 곳에서 처리한다).
+//! The one place each app shows its message bars, its dialogs and its status popovers
+//! (viewer.md 「화면 원칙」: 메시지 막대와 대화상자는 각각 한 곳에서 처리한다).
 //!
 //! A host holds what is shown, never what it does: a bar's buttons and a dialog are values of
 //! the app's own type, which the host hands back when the user presses one, so the behaviour
@@ -7,10 +7,14 @@
 //! values) and a button as a [`Key`], and writes them in the UI language each frame, so a
 //! language switch reaches what is shown.
 //!
-//! Bound: one bar and one dialog. Posting a bar replaces the one shown (viewer.md 「창 구성」:
-//! 한 번에 하나); opening a dialog replaces the one open.
+//! Bound: one bar, one dialog and one popover. Posting a bar replaces the one shown (viewer.md
+//! 「창 구성」: 한 번에 하나); opening a dialog replaces the one open, and so does opening a
+//! popover.
 
-use egui::{Context, Id, Ui, UiBuilder};
+use egui::{
+    Context, Frame, Id, Key as EguiKey, Popup, PopupCloseBehavior, RectAlign, Response, Ui,
+    UiBuilder,
+};
 use slideglance_l10n::{Key, Localizer, Message, ScreenText};
 
 use super::dialog::{Dialog, DialogButton, DialogKind};
@@ -249,5 +253,79 @@ impl<D> DialogHost<D> {
             Some(index) => DialogOutcome::Pressed(value, index),
             None => DialogOutcome::Dismissed(value),
         })
+    }
+}
+
+/// The popover host: the one status indicator popover open, above the indicator that opened
+/// it (viewer.md 「위젯」 상태 표시의 팝오버). A press on its indicator opens it and a second
+/// press closes it; a click elsewhere or Escape closes it too. It holds which popover is open,
+/// a value of the app's own type, never what the popover shows.
+///
+/// Bound: one popover.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PopoverHost<P> {
+    open: Option<P>,
+}
+
+impl<P> Default for PopoverHost<P> {
+    fn default() -> Self {
+        PopoverHost { open: None }
+    }
+}
+
+impl<P: PartialEq> PopoverHost<P> {
+    /// Opens `popover`, or closes it when it is the one open.
+    pub fn toggle(&mut self, popover: P) {
+        if self.open.as_ref() == Some(&popover) {
+            self.open = None;
+        } else {
+            self.open = Some(popover);
+        }
+    }
+
+    /// Closes the popover open.
+    pub fn close(&mut self) {
+        self.open = None;
+    }
+
+    /// Whether `popover` is the one open.
+    #[must_use]
+    pub fn is_open(&self, popover: &P) -> bool {
+        self.open.as_ref() == Some(popover)
+    }
+
+    /// The popover open.
+    #[must_use]
+    pub fn current(&self) -> Option<&P> {
+        self.open.as_ref()
+    }
+
+    /// Draws `popover`, when it is the one open, above `anchor`, its left edge on the
+    /// anchor's, in `frame`; `body` draws what it holds. A click outside it and its anchor, or
+    /// Escape, closes it.
+    pub fn show(
+        &mut self,
+        popover: &P,
+        anchor: &Response,
+        frame: Frame,
+        body: impl FnOnce(&mut Ui),
+    ) {
+        if !self.is_open(popover) {
+            return;
+        }
+        let shown = Popup::from_response(anchor)
+            .id(anchor.id.with("popover host"))
+            .open(true)
+            .align(RectAlign::TOP_START)
+            .close_behavior(PopupCloseBehavior::IgnoreClicks)
+            .frame(frame)
+            .show(body);
+        let escaped = anchor.ctx.input(|i| i.key_pressed(EguiKey::Escape));
+        let elsewhere = shown
+            .as_ref()
+            .is_some_and(|s| s.response.clicked_elsewhere() && !anchor.clicked());
+        if escaped || elsewhere {
+            self.open = None;
+        }
     }
 }

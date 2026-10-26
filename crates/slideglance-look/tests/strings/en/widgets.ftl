@@ -86,3 +86,15 @@ w-keys-next = Next
 w-keys-next-keys = → · ↓ · Space · Return · N · Page Down · Click
 w-keys-pen = Pen
 w-keys-pen-keys = ⌘P
+
+w-fonts-indicator = Font substitution 2
+w-fonts-title = Fonts missing from the presentation and the app
+w-fonts-slides-1 = Slides 1, 3
+w-fonts-slides-2 = Slide 5
+w-fonts-row-1 = Pretendard → Noto Sans CJK KR
+w-fonts-row-2 = Montserrat → Liberation Sans
+w-fonts-hint = If the author puts the font files in the presentation's fonts folder, the slides are drawn again. Line breaks and character widths may differ from the original font.
+w-fonts-unread-title = Fonts in the presentation that could not be read
+w-fonts-unread-reason = The font file is damaged.
+w-fonts-unread-row = Brand Face · The font file is damaged.
+w-fonts-unread-hint = Text set in these fonts is drawn with the app's fonts.

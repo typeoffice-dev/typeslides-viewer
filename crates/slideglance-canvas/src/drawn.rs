@@ -8,7 +8,10 @@
 //! element's geometry and flattened outline ([`Rendered::elements`]), released with the
 //! drawing. A slide a build changed loses both at once ([`SlideCache::invalidate`]). The size
 //! of every slide drawn is kept beside them (one pair of numbers a slide of the deck), so a
-//! picture kept is found without drawing its slide again.
+//! picture kept is found without drawing its slide again, and so is what its text was drawn
+//! in ([`SlideFonts`], the families a face of another family drew, a few rows a slide): the
+//! font report reads it for every slide drawn since the slide last changed
+//! ([`SlideCache::fonts`]), whatever drawing was released since.
 //!
 //! Pictures are drawn ahead too, off the UI thread ([`crate::ahead`]): a screen asks for the
 //! pictures it shows and the ones next to them ([`SlideCache::picture_ahead`]), shows what it
@@ -30,6 +33,7 @@ use std::sync::Arc;
 use egui::{ColorImage, Context, TextureHandle, TextureId, TextureOptions};
 use slideglance_doc::LayoutFailure;
 use slideglance_draw::{Affine, DisplayList, NodeKey, Point};
+use slideglance_font::SlideFonts;
 use slideglance_model::deck::Deck;
 use slideglance_playback::PlaybackError;
 use slideglance_raster::{ImageCache, RasterError};
@@ -98,6 +102,8 @@ pub struct DrawnSlide {
     pub index: usize,
     /// The drawing, with where every character of its words is drawn.
     pub rendered: Rendered,
+    /// What the slide's text was drawn in: the families a face of another family drew.
+    pub fonts: SlideFonts,
     /// Every keyed group's box, in drawing order.
     pub boxes: Vec<ElementBox>,
     /// Whether the drawing recorded edit mode's geometry ([`RenderOptions::edit_geometry`]):
@@ -242,6 +248,11 @@ pub struct SlideCache {
     drawn: BTreeMap<String, Kept>,
     /// Each slide's size in slide px, with the index it was drawn at.
     sizes: BTreeMap<String, (usize, (f64, f64))>,
+    /// What each slide drawn since it last changed had its text drawn in, with the index it
+    /// was drawn at.
+    fonts: BTreeMap<String, (usize, SlideFonts)>,
+    /// Counts the changes to `fonts`, so a reader folds them again only when it moved.
+    fonts_changes: u64,
     pictures: BTreeMap<(String, usize, [usize; 2]), Picture>,
     clock: u64,
     work: CacheWork,
@@ -302,6 +313,7 @@ impl SlideCache {
         let drawn = Arc::new(draw_slide(deck, index, options)?);
         self.work.drawn += 1;
         self.sizes.insert(slide.key.clone(), (index, drawn.size()));
+        self.note_fonts(&slide.key, index, &drawn.fonts);
         self.drawn.insert(
             slide.key.clone(),
             Kept {
@@ -404,6 +416,10 @@ impl SlideCache {
         if all {
             self.drawn.clear();
             self.sizes.clear();
+            if !self.fonts.is_empty() {
+                self.fonts.clear();
+                self.fonts_changes += 1;
+            }
             self.failed.clear();
             self.dropped.clear();
             self.dropped_all = self.drops;
@@ -413,6 +429,11 @@ impl SlideCache {
         } else {
             self.drawn.retain(|key, _| !slides.contains(key));
             self.sizes.retain(|key, _| !slides.contains(key));
+            let before = self.fonts.len();
+            self.fonts.retain(|key, _| !slides.contains(key));
+            if self.fonts.len() != before {
+                self.fonts_changes += 1;
+            }
             self.failed.retain(|(key, _), _| !slides.contains(key));
             for key in slides {
                 self.dropped.insert(key.clone(), self.drops);
@@ -581,6 +602,7 @@ impl SlideCache {
         }
         self.sizes
             .insert(job.key.clone(), (job.index, drawing.size()));
+        self.note_fonts(&job.key, job.index, &drawing.fonts);
         self.clock += 1;
         if job.keep {
             self.drawn.insert(
@@ -612,6 +634,37 @@ impl SlideCache {
             );
         }
         self.release_pictures();
+    }
+
+    /// Keeps what the slide `key` at `index` had its text drawn in, counting a change only
+    /// when it differs from what was kept.
+    fn note_fonts(&mut self, key: &str, index: usize, fonts: &SlideFonts) {
+        let same = self
+            .fonts
+            .get(key)
+            .is_some_and(|(at, kept)| *at == index && kept == fonts);
+        if !same {
+            self.fonts.insert(key.to_owned(), (index, fonts.clone()));
+            self.fonts_changes += 1;
+        }
+    }
+
+    /// What the text of each slide of `deck` drawn since it last changed was drawn in, by the
+    /// slide's index, in key order. A slide not drawn yet, or drawn at another index, is not
+    /// among them.
+    pub fn fonts<'a>(&'a self, deck: &'a Deck) -> impl Iterator<Item = (usize, &'a SlideFonts)> {
+        self.fonts.iter().filter_map(|(key, (index, fonts))| {
+            deck.slides
+                .get(*index)
+                .filter(|slide| slide.key == *key)
+                .map(|_| (*index, fonts))
+        })
+    }
+
+    /// How often [`SlideCache::fonts`] changed: equal counts answer equal lists.
+    #[must_use]
+    pub fn fonts_changes(&self) -> u64 {
+        self.fonts_changes
     }
 
     /// Forgets why slides asked for ahead could not be drawn, so they are drawn again when next
@@ -744,7 +797,8 @@ pub(crate) fn draw_slide(
         text_geometry: true,
         ..*options
     };
-    let rendered = render_slide(deck, index, &options).map_err(CanvasError::Render)?;
+    let (rendered, fonts) = SlideFonts::recording(|| render_slide(deck, index, &options));
+    let rendered = rendered.map_err(CanvasError::Render)?;
     let boxes = element_boxes(&rendered.list, rendered.faces.as_slice())
         .map_err(|e| CanvasError::MissingFace(e.0))?;
     let bodies = match options.edit_geometry {
@@ -764,6 +818,7 @@ pub(crate) fn draw_slide(
         edit: options.edit_geometry,
         ranges: options.text_ranges,
         rendered,
+        fonts,
         boxes,
         bodies,
     })

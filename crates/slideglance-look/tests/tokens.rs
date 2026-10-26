@@ -755,6 +755,38 @@ fn the_size_tokens_are_viewer_mds() {
             ],
         ),
         (
+            "상태 표시의 팝오버",
+            vec![
+                format!("너비 {}", number(popover::REPORT_WIDTH)),
+                format!(
+                    "안쪽 여백 {} × {}",
+                    number(popover::HEADER_PADDING.0),
+                    number(popover::HEADER_PADDING.1)
+                ),
+                format!(
+                    "안쪽 여백 {} × {}",
+                    number(popover::ROW_PADDING.0),
+                    number(popover::ROW_PADDING.1)
+                ),
+                format!(
+                    "안쪽 여백 {} × {}",
+                    number(popover::HINT_PADDING.0),
+                    number(popover::HINT_PADDING.1)
+                ),
+                format!(
+                    "글자 {}의 `{}`",
+                    number(text::POPOVER_DETAIL),
+                    hex(LIGHT.ink_3)
+                ),
+                format!("글자 {})", number(text::POPOVER_HINT)),
+                format!("너비 {} 칸", number(popover::ARROW_COLUMN)),
+                format!("아이콘 {}", IconSize::S12.points()),
+                format!("칸 사이 {}", number(popover::ROW_GAP)),
+                format!("`{}` 바탕", hex(LIGHT.pane)),
+                format!("`{}`", hex(LIGHT.line_soft)),
+            ],
+        ),
+        (
             "글자 칸",
             vec![
                 format!("높이 {}", number(field::HEIGHT)),
