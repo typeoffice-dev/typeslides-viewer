@@ -207,4 +207,19 @@ pub const CATALOGUE: &[CatalogueEntry] = &[
         parts: &["DialogSpec", "DialogOutcome"],
         mockup: "vwWin's o.extra holding one .scrim .dlg",
     },
+    CatalogueEntry {
+        widget: "PopoverHost",
+        parts: &[],
+        mockup: "vwWin's o.extra holding one .apop .vw-pop over its vwStatusInd",
+    },
+    CatalogueEntry {
+        widget: "Report",
+        parts: &["ReportSection", "ReportRow"],
+        mockup: ".vw-pop, .vw-poph, .vw-popr (with small), .vw-popf (70-viewer.js)",
+    },
+    CatalogueEntry {
+        widget: "report_frame",
+        parts: &[],
+        mockup: ".vw-pop (70-viewer.js)",
+    },
 ];

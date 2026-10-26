@@ -10,6 +10,18 @@ viewer-fonts-slides = { $count ->
 viewer-fonts-substituted-title = Fonts missing from the presentation and the app
 viewer-fonts-replacement-row = { $name } → { $replacement }
 viewer-fonts-substituted-hint = If the author puts the font files in the presentation's fonts folder, the slides are drawn again. Line breaks and character widths may differ from the original font.
+viewer-fonts-not-drawn = Not drawn
+
+## Fonts the presentation holds that were not read, and why
+viewer-fonts-unread-title = Fonts in the presentation that could not be read
+viewer-fonts-unread-row = { $name } · { $reason }
+viewer-fonts-unread-hint = Text set in these fonts is drawn with the app's fonts.
+viewer-fonts-unread-missing = The font file is missing from the presentation.
+viewer-fonts-unread-compressed = The font is compressed in a way the app cannot read.
+viewer-fonts-unread-malformed = The font file is damaged.
+viewer-fonts-unread-not-a-font = The file is not a font file.
+viewer-fonts-unread-not-enabled = Not used, because the presentation was saved with font embedding off.
+viewer-fonts-unread-bare = Not used, because the font is not saved in the embedded font format.
 
 ## Fonts installed on this computer
 viewer-fonts-installed-title = Drawn with fonts installed on this computer

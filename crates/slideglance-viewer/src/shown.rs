@@ -8,6 +8,7 @@
 
 use std::sync::Arc;
 
+use slideglance_doc::UnreadFace;
 use slideglance_font::AppFonts;
 use slideglance_l10n::Message;
 use slideglance_model::deck::Deck;
@@ -56,6 +57,12 @@ impl Shown {
     #[must_use]
     pub fn fonts(&self) -> Option<&Arc<AppFonts>> {
         self.snapshot.fonts.as_ref()
+    }
+
+    /// The fonts the deck shown supplies that gave nothing to measure with, and why.
+    #[must_use]
+    pub fn unread_faces(&self) -> &[UnreadFace] {
+        &self.snapshot.unread_faces
     }
 
     /// Why the files do not build; `None` when the deck shown is theirs.

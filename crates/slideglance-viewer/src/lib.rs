@@ -61,6 +61,7 @@ mod export;
 mod export_ui;
 #[cfg(not(target_arch = "wasm32"))]
 mod following;
+mod font_report;
 mod hosts;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod jobs;
@@ -137,7 +138,8 @@ pub use export::{
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use export_ui::ExportBarAction;
-pub use hosts::BarCommand;
+pub use font_report::{FontReport, UnreadFont};
+pub use hosts::{BarCommand, StatusPopover};
 pub use l10n::{RESOURCES, keys};
 #[cfg(not(target_arch = "wasm32"))]
 pub use links::LinkHost;
@@ -393,6 +395,8 @@ pub struct Viewer {
     title_bar: Option<f32>,
     /// The window's one dialog host and one message bar host.
     hosts: hosts::Hosts,
+    /// What 「글꼴 대체 n」 and its popover show, folded again when a build or a drawing moves it.
+    font_report: FontReport,
     /// The links of the slide a show shows, and the link pressed this frame.
     links: links::Links,
     /// Where the documents the apps keep are read and written.
@@ -488,6 +492,7 @@ impl Default for Viewer {
             look: Look::new(),
             title_bar: None,
             hosts: hosts::Hosts::default(),
+            font_report: FontReport::default(),
             links: links::Links::default(),
             app_data: None,
             settings: settings::Settings::default(),
@@ -722,6 +727,18 @@ impl Viewer {
         self.text_field
     }
 
+    /// What 「글꼴 대체 n」 and its popover show.
+    #[must_use]
+    pub fn font_report(&self) -> &FontReport {
+        &self.font_report
+    }
+
+    /// The status indicator's popover open.
+    #[must_use]
+    pub fn status_popover(&self) -> Option<StatusPopover> {
+        self.hosts.popovers.current().copied()
+    }
+
     /// Why the deck could not be opened, watched or drawn.
     #[must_use]
     pub fn message(&self) -> Option<&Message> {
@@ -892,6 +909,8 @@ impl Viewer {
         if ui.ctx().options(|o| o.zoom_with_keyboard) {
             ui.ctx().options_mut(|o| o.zoom_with_keyboard = false);
         }
+        self.font_report
+            .refresh(self.shown.as_ref(), self.canvas.cache());
         // A show moves to this frame's time before the frame's keys move it on.
         self.show_tick(ui.ctx());
         self.keyboard(ui);

@@ -1,6 +1,6 @@
-//! The one place the viewer shows its message bars and its dialogs (viewer.md 「화면 원칙」): a
-//! screen never draws a bar or a dialog of its own. The window holds one [`MessageHost`] and
-//! one [`DialogHost`] ([`Hosts`]).
+//! The one place the viewer shows its message bars, its dialogs and its status popovers
+//! (viewer.md 「화면 원칙」): a screen never draws a bar, a dialog or a popover of its own. The
+//! window holds one [`MessageHost`], one [`DialogHost`] and one [`PopoverHost`] ([`Hosts`]).
 //!
 //! [`Viewer::bar`] answers the bar the window's state calls for, the most urgent first: an
 //! error before a warning before information, and among bars of one kind a refusal to open,
@@ -16,7 +16,7 @@ use egui::{Context, Ui};
 use slideglance_l10n::Message;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_look::widgets::DialogHost;
-use slideglance_look::widgets::{Bar, BarOutcome, MessageHost, MessageKind};
+use slideglance_look::widgets::{Bar, BarOutcome, MessageHost, MessageKind, PopoverHost};
 
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_l10n::Localizer;
@@ -78,6 +78,15 @@ pub(crate) struct Hosts {
     #[cfg(not(target_arch = "wasm32"))]
     pub dialogs: DialogHost<ViewerDialog>,
     pub bars: MessageHost<BarCommand>,
+    /// The status indicator's popover open.
+    pub popovers: PopoverHost<StatusPopover>,
+}
+
+/// The popovers the status bar's indicators open.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StatusPopover {
+    /// 「글꼴 대체 n」's list of the fonts drawn in another face and the fonts not read.
+    Fonts,
 }
 
 /// What the bar shown tells of, so a press reaches what posted it.

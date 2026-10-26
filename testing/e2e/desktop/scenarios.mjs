@@ -2,6 +2,7 @@
 
 import { commandScenarios } from "./commands.mjs";
 import { findScenarios } from "./find.mjs";
+import { fontsScenarios } from "./fonts.mjs";
 import { openingScenarios } from "./opening.mjs";
 import { pdfScenarios } from "./pdf.mjs";
 import { playbackScenarios } from "./playback.mjs";
@@ -13,6 +14,7 @@ export function desktopScenarios() {
     ...openingScenarios,
     ...commandScenarios,
     ...findScenarios,
+    ...fontsScenarios,
     ...pdfScenarios,
     ...playbackScenarios,
     ...settingsScenarios,

@@ -4,6 +4,7 @@
 //! tests share ([`export`]).
 #![allow(dead_code)]
 
+use std::io::{Cursor, Read, Write};
 use std::path::{Path, PathBuf};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
@@ -16,7 +17,7 @@ pub mod motion;
 use egui::{Rect, Theme, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use slideglance_doc::ENTRY;
+use slideglance_doc::{ENTRY, EmbedFonts};
 use slideglance_l10n::{Language, Localizer};
 use slideglance_look::widgets::STATUS_BAR_HEIGHT;
 use slideglance_viewer::app_data::AppData;
@@ -25,6 +26,8 @@ use slideglance_viewer::keys::{
     VIEWER_COMMAND_ZOOM_FIT, VIEWER_COMMAND_ZOOM_IN, VIEWER_COMMAND_ZOOM_OUT, VIEWER_ZOOM_SLIDER,
 };
 use slideglance_viewer::{Viewer, resources};
+use zip::write::SimpleFileOptions;
+use zip::{ZipArchive, ZipWriter};
 
 /// Waits until the presentation `viewer` was asked to open has opened or been refused: a
 /// presentation opened from a path opens on a thread of its own, and the window takes the
@@ -99,6 +102,44 @@ pub fn pptx_in(dir: &Path, name: &str) -> PathBuf {
     let bytes = slideglance_doc::export_pptx(&files, ENTRY, Some(&common::app_fonts())).unwrap();
     let path = dir.join(name);
     std::fs::write(&path, bytes).unwrap();
+    std::fs::canonicalize(&path).unwrap()
+}
+
+/// The canvas's test deck exported as the PPTX file `name` in `dir` with its face embedded
+/// (`EmbedFonts::All`) and `embedTrueTypeFonts` left out of `ppt/presentation.xml`, so the
+/// embedded face is listed and not used (`UnreadReason::NotEnabled`): its text is drawn in
+/// another face.
+pub fn pptx_with_unused_face(dir: &Path, name: &str) -> PathBuf {
+    let files = slideglance_doc::read_folder(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../slideglance-canvas/tests/deck"),
+    )
+    .unwrap();
+    let fonts = common::app_fonts();
+    let built = slideglance_doc::build(&files, ENTRY, Some(&fonts)).unwrap();
+    let (exported, _) =
+        slideglance_doc::write_pptx_embedding(&built, &files, Some(&fonts), EmbedFonts::All)
+            .unwrap();
+    let bytes = exported.bytes;
+    let mut archive = ZipArchive::new(Cursor::new(bytes)).unwrap();
+    let mut out = ZipWriter::new(Cursor::new(Vec::new()));
+    let mut stated = false;
+    for i in 0..archive.len() {
+        let mut part = archive.by_index(i).unwrap();
+        let path = part.name().unwrap().into_owned();
+        let mut content = Vec::new();
+        part.read_to_end(&mut content).unwrap();
+        if path == "ppt/presentation.xml" {
+            let xml = String::from_utf8(content).unwrap();
+            assert!(xml.contains("<p:embeddedFontLst>"), "{xml}");
+            stated = xml.contains(r#" embedTrueTypeFonts="1""#);
+            content = xml.replace(r#" embedTrueTypeFonts="1""#, "").into_bytes();
+        }
+        out.start_file(path, SimpleFileOptions::default()).unwrap();
+        out.write_all(&content).unwrap();
+    }
+    assert!(stated, "the export states embedTrueTypeFonts");
+    let path = dir.join(name);
+    std::fs::write(&path, out.finish().unwrap().into_inner()).unwrap();
     std::fs::canonicalize(&path).unwrap()
 }
 

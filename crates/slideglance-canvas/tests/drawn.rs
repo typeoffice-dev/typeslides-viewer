@@ -4,6 +4,7 @@
 //! The deck's words are set in the test face under `tests/deck/fonts/`, which the chain reads
 //! before the app font set; the app font set ends the chain, as a layout requires.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::Instant;
 
@@ -238,4 +239,47 @@ fn an_edit_redraws_only_the_slide_it_changed_and_reuses_the_rest() {
         );
         eprintln!("letter {round}: build {built:?}, redraw of one slide {drawn:?}");
     }
+}
+
+/// What each slide's text was drawn in is kept one entry a slide however often the slides are
+/// drawn and dropped: a dropped slide's entry goes with its drawing and comes back when it is
+/// drawn again, and drawing a slide to the same answer is no change.
+#[test]
+fn the_fonts_of_the_slides_drawn_stay_one_a_slide() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/deck");
+    let mut files = slideglance_doc::read_folder(&root).unwrap();
+    let theme = String::from_utf8(files["theme.ts"].clone()).unwrap();
+    assert!(theme.contains("Slideglance Test Mtx Sample"));
+    files.insert(
+        "theme.ts".to_string(),
+        theme
+            .replace("Slideglance Test Mtx Sample", "Pretendard")
+            .into_bytes(),
+    );
+    let s = Session::view_files(files, ENTRY, Some(app_fonts()));
+    assert!(s.problem().is_none(), "{:?}", s.problem());
+    let deck = &s.built().unwrap().deck;
+    let fonts = fonts(&s);
+    let mut cache = SlideCache::default();
+    let first = BTreeSet::from([deck.slides[0].key.clone()]);
+    let mut changes = Vec::new();
+    for _ in 0..K {
+        for index in 0..deck.slides.len() {
+            cache.drawn(deck, index, &fonts.options()).unwrap();
+        }
+        let kept: Vec<_> = cache.fonts(deck).collect();
+        assert_eq!(kept.len(), deck.slides.len());
+        assert!(
+            kept.iter()
+                .any(|(_, f)| f.substituted.iter().any(|r| r.requested == "Pretendard")),
+            "{kept:?}"
+        );
+        changes.push(cache.fonts_changes());
+        cache.invalidate(false, &first);
+        assert_eq!(cache.fonts(deck).count(), deck.slides.len() - 1);
+        assert!(cache.fonts(deck).all(|(index, _)| index != 0));
+    }
+    // Each round drops slide 1's entry and keeps it again: two changes a round, whatever K.
+    let steps: Vec<u64> = changes.windows(2).map(|w| w[1] - w[0]).collect();
+    assert!(steps.iter().all(|s| *s == 2), "{changes:?}");
 }

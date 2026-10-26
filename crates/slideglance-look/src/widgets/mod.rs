@@ -17,6 +17,7 @@ mod logo;
 mod menu;
 mod message;
 pub mod page;
+mod popover;
 mod settings;
 mod side_menu;
 mod start;
@@ -39,13 +40,16 @@ pub use command_bar::{FindField, Toolbar, ToolbarCommand, ToolbarItem, ToolbarRe
 pub use dialog::{Dialog, DialogButton, DialogKind, DialogResponse};
 pub use dropdown::Dropdown;
 pub use field::TextField;
-pub use host::{Bar, BarAction, BarOutcome, DialogHost, DialogOutcome, DialogSpec, MessageHost};
+pub use host::{
+    Bar, BarAction, BarOutcome, DialogHost, DialogOutcome, DialogSpec, MessageHost, PopoverHost,
+};
 pub use keys::{KeyCap, KeyRow, key_card, key_columns};
 pub use layout::{Edge, Surface, WindowLayout, button_row, rule, scrolled};
 pub use list::{ListResponse, ListRow, ListSection, SectionName, SectionedList};
 pub use logo::{Logo, LogoError, rasterize_logo};
 pub use menu::{MenuItem, MenuKind, menu_frame, menu_separator};
 pub use message::{MessageBar, MessageBarResponse, MessageKind};
+pub use popover::{Report, ReportRow, ReportSection, report_frame};
 pub use settings::SettingRow;
 pub use side_menu::{SideMenu, SideMenuAnswer, SideMenuEntry};
 pub use start::{RecentAction, RecentEntry, RecentKind, RecentList, StartAction, StartPage};

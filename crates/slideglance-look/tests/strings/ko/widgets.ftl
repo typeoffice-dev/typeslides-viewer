@@ -86,3 +86,15 @@ w-keys-next = 다음
 w-keys-next-keys = → · ↓ · Space · Return · N · Page Down · 클릭
 w-keys-pen = 펜
 w-keys-pen-keys = ⌘P
+
+w-fonts-indicator = 글꼴 대체 2
+w-fonts-title = 프레젠테이션과 앱에 없는 글꼴
+w-fonts-slides-1 = 슬라이드 1, 3
+w-fonts-slides-2 = 슬라이드 5
+w-fonts-row-1 = Pretendard → Noto Sans CJK KR
+w-fonts-row-2 = Montserrat → Liberation Sans
+w-fonts-hint = 작성자가 글꼴 파일을 프레젠테이션의 fonts 폴더에 넣으면 다시 그립니다. 줄 바꿈과 글자 너비가 원래 글꼴과 다를 수 있습니다.
+w-fonts-unread-title = 프레젠테이션에 있지만 읽지 못한 글꼴
+w-fonts-unread-reason = 글꼴 파일이 손상되었습니다.
+w-fonts-unread-row = Brand Face · 글꼴 파일이 손상되었습니다.
+w-fonts-unread-hint = 이 글꼴로 지정한 글자는 앱의 글꼴로 그립니다.

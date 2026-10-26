@@ -4,11 +4,12 @@
 //! one whose session it owns takes a snapshot after each build ([`Snapshot::take`]).
 //!
 //! Bound: the deck and the font set are shared, not copied; the files are a
-//! clone of the module sources and of the other files' shared store.
+//! clone of the module sources and of the other files' shared store; the unread fonts are one
+//! entry per font part or file the deck supplies.
 
 use std::sync::Arc;
 
-use slideglance_doc::{DocError, Sources};
+use slideglance_doc::{DocError, Sources, UnreadFace};
 use slideglance_font::AppFonts;
 use slideglance_model::deck::Deck;
 
@@ -27,6 +28,9 @@ pub struct Snapshot<P> {
     pub files: Sources,
     /// The app font set the deck is measured in.
     pub fonts: Option<Arc<AppFonts>>,
+    /// The fonts the deck of the last build supplies, embedded or in its `fonts/` folder, that
+    /// gave nothing to measure with, and why.
+    pub unread_faces: Vec<UnreadFace>,
     /// Why the files do not build; `None` when the deck is theirs.
     pub problem: Option<P>,
     /// Why the PPTX file could not be imported again when it last changed.
@@ -52,6 +56,10 @@ impl<P> Snapshot<P> {
             deck: session.built().map(|b| Arc::clone(&b.deck)),
             files: session.files().clone(),
             fonts: session.fonts().cloned(),
+            unread_faces: session
+                .built()
+                .map(|b| b.layout.unread_faces.clone())
+                .unwrap_or_default(),
             problem: session.problem().map(describe),
             reimport: session.reimport_problem().map(describe),
             build,

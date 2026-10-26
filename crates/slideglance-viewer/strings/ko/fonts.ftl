@@ -10,6 +10,18 @@ viewer-fonts-slides = 슬라이드 { $slides }
 viewer-fonts-substituted-title = 프레젠테이션과 앱에 없는 글꼴
 viewer-fonts-replacement-row = { $name } → { $replacement }
 viewer-fonts-substituted-hint = 작성자가 글꼴 파일을 프레젠테이션의 fonts 폴더에 넣으면 다시 그립니다. 줄 바꿈과 글자 너비가 원래 글꼴과 다를 수 있습니다.
+viewer-fonts-not-drawn = 그리지 않음
+
+## Fonts the presentation holds that were not read, and why
+viewer-fonts-unread-title = 프레젠테이션에 있지만 읽지 못한 글꼴
+viewer-fonts-unread-row = { $name } · { $reason }
+viewer-fonts-unread-hint = 이 글꼴로 지정한 글자는 앱의 글꼴로 그립니다.
+viewer-fonts-unread-missing = 프레젠테이션에 글꼴 파일이 없습니다.
+viewer-fonts-unread-compressed = 앱이 풀 수 없는 방식으로 압축된 글꼴입니다.
+viewer-fonts-unread-malformed = 글꼴 파일이 손상되었습니다.
+viewer-fonts-unread-not-a-font = 글꼴 파일이 아닙니다.
+viewer-fonts-unread-not-enabled = 글꼴 포함을 끄고 저장한 프레젠테이션이라 쓰지 않습니다.
+viewer-fonts-unread-bare = 포함 글꼴 형식으로 저장되지 않아 쓰지 않습니다.
 
 ## Fonts installed on this computer
 viewer-fonts-installed-title = 이 컴퓨터에 설치된 글꼴로 그렸습니다

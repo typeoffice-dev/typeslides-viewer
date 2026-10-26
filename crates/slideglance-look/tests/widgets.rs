@@ -24,10 +24,11 @@ use slideglance_look::widgets::page::info_page_with_side;
 use slideglance_look::widgets::{
     Bar, Button, CATALOGUE, Checkbox, Dialog, DialogButton, DialogHost, DialogKind, DialogSpec,
     Edge, FindField, Label, ListSection, MenuItem, MenuKind, MessageBar, MessageHost, MessageKind,
-    Notice, RecentEntry, RecentKind, RecentList, SectionName, SectionedList, SettingRow, SideMenu,
-    SideMenuAnswer, SideMenuEntry, StartAction, StartPage, StatusSegment, StatusState, Surface,
-    TextField, TitleBar, Tone, Toolbar, ToolbarButton, ToolbarCommand, ToolbarItem, WindowLayout,
-    ZoomNames, ZoomSlider, button_row, menu_frame, menu_separator, rule, scrolled,
+    Notice, PopoverHost, RecentEntry, RecentKind, RecentList, Report, ReportRow, ReportSection,
+    SectionName, SectionedList, SettingRow, SideMenu, SideMenuAnswer, SideMenuEntry, StartAction,
+    StartPage, StatusSegment, StatusState, Surface, TextField, TitleBar, Tone, Toolbar,
+    ToolbarButton, ToolbarCommand, ToolbarItem, WindowLayout, ZoomNames, ZoomSlider, button_row,
+    menu_frame, menu_separator, report_frame, rule, scrolled,
 };
 use slideglance_look::widgets::{
     Dropdown, KeyCap, KeyRow, Logo, key_card, key_columns, rasterize_logo,
@@ -1152,6 +1153,72 @@ fn dialog_host_snapshot() {
     finish(&mut h, "dialog_host");
 }
 
+/// The fonts indicator's popover open over a status bar: a section of rows with what stands
+/// in for each and one whose rows say why each was not read, each with its hint.
+#[test]
+fn report_popover_snapshot() {
+    let mut popovers: PopoverHost<u8> = PopoverHost::default();
+    popovers.toggle(0);
+    let mut h = harness(800.0, 420.0, 1.0, move |ui, s| {
+        let (look, l10n) = (&s.look, &s.l10n);
+        let mut layout = WindowLayout::new(ui, "report");
+        let (anchor, ()) = layout.status_bar(
+            |ui| {
+                ui.add(
+                    StatusSegment::indicator(look, Icon::TextFont, copy(l10n, "w-fonts-indicator"))
+                        .clickable(true)
+                        .state(StatusState::On),
+                )
+            },
+            |_| {},
+        );
+        let row =
+            |name: &str, slides: &'static str, label: &'static str, replacement: &str| ReportRow {
+                name: name.to_owned(),
+                detail: Some(copy(l10n, slides)),
+                replacement: Some(replacement.to_owned()),
+                label: copy(l10n, label),
+            };
+        let sections = vec![
+            ReportSection {
+                title: copy(l10n, "w-fonts-title"),
+                rows: vec![
+                    row(
+                        "Pretendard",
+                        "w-fonts-slides-1",
+                        "w-fonts-row-1",
+                        "Noto Sans CJK KR",
+                    ),
+                    row(
+                        "Montserrat",
+                        "w-fonts-slides-2",
+                        "w-fonts-row-2",
+                        "Liberation Sans",
+                    ),
+                ],
+                hint: Some(copy(l10n, "w-fonts-hint")),
+            },
+            ReportSection {
+                title: copy(l10n, "w-fonts-unread-title"),
+                rows: vec![ReportRow {
+                    name: "Brand Face".to_owned(),
+                    detail: Some(copy(l10n, "w-fonts-unread-reason")),
+                    replacement: None,
+                    label: copy(l10n, "w-fonts-unread-row"),
+                }],
+                hint: Some(copy(l10n, "w-fonts-unread-hint")),
+            },
+        ];
+        popovers.show(&0, &anchor, report_frame(colors(ui)), |ui| {
+            ui.add(Report::new(look, &sections));
+        });
+    });
+    let l10n = common::localizer(language());
+    h.get_by_label(copy(&l10n, "w-fonts-row-1").as_str());
+    h.get_by_label(copy(&l10n, "w-fonts-unread-row").as_str());
+    finish(&mut h, "report_popover");
+}
+
 /// The widgets a pointer changes, each drawn under the pointer and while pressed.
 fn pointer_states(ui: &mut Ui, s: &mut State) {
     let (look, l10n) = (&s.look, &s.l10n);
@@ -1361,6 +1428,10 @@ const GALLERY: &[(&str, &[&str])] = &[
         ],
     ),
     ("dialog_host", &["DialogHost", "Checkbox", "Label"]),
+    (
+        "report_popover",
+        &["PopoverHost", "Report", "report_frame", "StatusSegment"],
+    ),
 ];
 
 /// Every widget of the catalogue is drawn by a snapshot of the gallery, and every snapshot the
@@ -1537,6 +1608,7 @@ fn every_gallery_frame_fits_in_every_language() {
         ("title_bar_snapshot", title_bar_snapshot),
         ("window_layout_snapshot", window_layout_snapshot),
         ("dialog_host_snapshot", dialog_host_snapshot),
+        ("report_popover_snapshot", report_popover_snapshot),
         (
             "info_page_with_a_side_column_snapshot",
             info_page_with_a_side_column_snapshot,
