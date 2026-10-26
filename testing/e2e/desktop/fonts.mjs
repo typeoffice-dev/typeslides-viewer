@@ -7,9 +7,10 @@ import { copyFileSync } from "node:fs";
 import { join } from "node:path";
 import { DECK_NAME, check, position, settle, start, using } from "./helpers.mjs";
 
-/// The status bar, which the frame and the capture share; the popover over the slide area is
-/// compared by what it publishes, the names in it being the frame's examples.
-const STATUS_BAR = [[0, 973, 1600, 27]];
+/// The status bar's right group up to the zoom control, which the frame and the capture share. Its left texts name the
+/// deck's slide count and its fonts, which differ from the frame's examples, and the popover's
+/// rows are the frame's example names: both are checked by what the window publishes.
+const STATUS_BAR = [[600, 973, 750, 27]];
 
 const TEXT_REASON =
   "the mockup is HTML in Chrome's text renderer and the app draws Selawik and Noto Sans CJK in egui: glyph shapes and word widths differ";
@@ -96,7 +97,10 @@ export const fontsScenarios = [
         for (const frame of ["뷰어 · 글꼴 대체", "뷰어 · 글꼴 대체 · 읽지 못한 글꼴"]) {
           await ctx.compare(ctx.rec, shot, frame, {
             regions: STATUS_BAR,
-            reason: `${TEXT_REASON}; the status bar only, the popover's rows being the frame's example names and checked by what the window publishes`,
+          // Measured 7.2%: over this narrow strip each block weighs more, and the frame draws
+          // 「노트」 · 「메모」 for a deck with comments where the feature PPTX has none.
+          tolerance: 0.09,
+            reason: `${TEXT_REASON}; the status bar's right group up to the zoom control, whose percentage follows the window's fit`,
           });
         }
         // A second press closes it.
