@@ -1,10 +1,13 @@
-// The window kept where it was left, and a writer editing the presentation while the viewer
-// shows it (viewer.md 「상태의 소유와 한도」 창 크기와 위치, 「바깥 변경」, 「실시간 편집 경로」).
+// The window kept where it was left, a writer editing the presentation while the viewer
+// shows it, and several windows (viewer.md 「상태의 소유와 한도」 창 크기와 위치, 「바깥 변경」,
+// 「실시간 편집 경로」, 「여러 창」).
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { compareBlocks } from "../lib/compare.mjs";
-import { DECK_NAME, check, settle, start, using, waitPosition } from "./helpers.mjs";
+import { alive } from "./app.mjs";
+import { DECK_NAME, chords, check, menu, settle, start, using, waitPosition } from "./helpers.mjs";
 
 /// The app menu's 「종료」 row: the system's, its name carrying the app's.
 async function quitRow(ctx, app) {
@@ -96,6 +99,110 @@ export const windowScenarios = [
         check(changed(after, third, thumb(3)) === 0, "slide 3's thumbnail changed with an edit to slide 2");
         await waitPosition(ctx, app, 1, "the viewer still on slide 1");
       });
+    },
+  },
+  {
+    id: "desktop/windows",
+    async run(ctx) {
+      // Each presentation in a window of its own; 「새 창」 copies the window in front at its
+      // place; 「다음 창」; closing one window leaves the others working; with the last closed
+      // the app runs on with its menu bar; the Dock's reopen opens the start page, whose recent
+      // row's 「새 창에서 열기」 opens the presentation beside it.
+      const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
+      const pptx = ctx.copy(ctx.decks.featurePptx, "feature-deck.pptx");
+      const shots = [];
+      const shoot = async (app, name) => {
+        for (const [n, w] of (await app.windows()).entries()) {
+          shots.push(app.captureNumber(w.number, join(ctx.evidence, `desktop-windows-${name}-${n + 1}.png`)));
+        }
+      };
+      const count = async (app, n, what) => {
+        await app.until(what ?? `${n} windows`, async () => (await app.windows()).length === n, 30000);
+      };
+      // The light theme the mockup's frames draw, whatever the system's appearance.
+      const home = ctx.folder("home-windows");
+      const data = join(home, "Library", "Application Support", "SlideGlance");
+      mkdirSync(data, { recursive: true });
+      writeFileSync(join(data, "settings.json"), JSON.stringify({ schema: 1, appearance: "light" }));
+      await using(await start(ctx, { home, args: [deck, pptx], size: null }), async (app) => {
+        await count(app, 2, "a window for each presentation given");
+        const want = [ctx.t("viewer-window-title-open", { name: "feature-deck" }), ctx.t("viewer-window-title-open", { name: DECK_NAME })].sort().join();
+        let titles;
+        await app.until("each window titled by its presentation", async () => {
+          titles = (await app.windows()).map((w) => w.name).sort();
+          return titles.join() === want;
+        }, 60000).catch(() => check(false, `the windows are titled ${JSON.stringify(titles)}`));
+        await waitPosition(ctx, app, 1);
+        await settle(1500);
+        await shoot(app, "two");
+
+        await menu(app, ctx.t("viewer-command-new-window"));
+        await count(app, 3, "a third window from 「새 창」");
+        let all;
+        await app.until("the new window titled by its presentation", async () => {
+          all = await app.windows();
+          return all.every((w) => w.name !== ctx.t("viewer-window-title"));
+        }, 60000);
+        const twins = all.filter((w) => all.filter((o) => o.name === w.name).length === 2);
+        check(twins.length === 2, `「새 창」 made no second window of one presentation: ${JSON.stringify(all.map((w) => w.name))}`);
+        check(twins[0].bounds.join() === twins[1].bounds.join(), `the new window stands at ${twins[0].bounds}, the one it copies at ${twins[1].bounds}`);
+        const rows = await app.all({ role: "AXMenuItem" });
+        for (const w of all) {
+          check(rows.filter((r) => r.title === w.name).length >= 1, `the window list has no row 「${w.name}」`);
+        }
+        await settle(1500);
+        await shoot(app, "new-window");
+
+        await menu(app, ctx.t("viewer-command-next-window"));
+        await settle();
+        const close = chords(ctx, "close-window")[0];
+        await app.key(close.code, close.mods);
+        await count(app, 2, "two windows after ⌘W closed one");
+        // The window left in front keeps working: its slide list steps to slide 2.
+        const next = chords(ctx, "next-slide")[0];
+        await app.key(next.code, next.mods);
+        await settle(800);
+        await shoot(app, "closed-one");
+        await app.key(close.code, close.mods);
+        await count(app, 1);
+        await app.key(close.code, close.mods);
+        await count(app, 0, "no window after the last ⌘W");
+        check(alive(app.pid), "the app ended with its last window");
+        const open = await app.find({ role: "AXMenuItem", name: ctx.ko.get("viewer-command-open.menu") });
+        check(open && open.enabled !== false, "「열기…」 is not enabled with no window");
+        ctx.rec.notes.push("with no window the app runs on, its menu bar enabled as the start page's (「뷰어 · 창 없음」)");
+
+        // The Dock's reopen: the start page.
+        execFileSync("/usr/bin/open", ["-a", ctx.lane.app]);
+        await count(app, 1, "the start page after the Dock's reopen");
+        await app.waitFor({ role: "AXStaticText", value: ctx.t("look-start-title") });
+        await app.resize(1600, 1000);
+        await settle(800);
+        const row = await app.find({ role: "AXButton", name: DECK_NAME });
+        check(row, `no recent row 「${DECK_NAME}」`);
+        // The menu opens at the pointer: the point of the row where the frame draws it.
+        const win = (await app.window()).frame;
+        const [px, py] = [win[0] + 470, Math.max(row.frame[1] + 2, Math.min(win[1] + 250, row.frame[1] + row.frame[3] - 2))];
+        await app.pointer(px, py, false);
+        await app.pointer(px, py, true, "secondary click on the recent row", true);
+        const item = ctx.t("viewer-command-open-in-new-window");
+        await app.waitFor({ contains: item }, "the row's shortcut menu");
+        const shot = await app.capture(join(ctx.evidence, "desktop-windows-row-menu.png"));
+        await ctx.compare(ctx.rec, shot, "뷰어 · 시작 쪽 · 새 창에서 열기", {
+          regions: [[0, 33, 1600, 280]],
+          reason: "the start page's heading and recent rows with the row menu; the rows are this lane's recent list, not the frame's examples, and the menu stands at the pointer, which the frame puts at an example point",
+          ignore: [item, "분기 보고", "제품 소개", "2026 사업계획", "~/Decks/quarterly", "~/Decks/product", "~/Decks/plan-2026", "오늘 오후 2:20", "어제", "10월 14일"],
+        });
+        await app.press({ contains: item }, 0, `「${item}」`);
+        await count(app, 2, "the start page and the presentation beside it");
+        check(
+          (await app.windows()).some((w) => w.name === ctx.t("viewer-window-title")),
+          "the start page did not stay",
+        );
+        await settle(1500);
+        await shoot(app, "open-in-new-window");
+      });
+      ctx.rec.notes.push(`captures: ${shots.length}`);
     },
   },
 ];

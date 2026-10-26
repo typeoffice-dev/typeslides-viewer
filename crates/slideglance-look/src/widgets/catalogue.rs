@@ -154,8 +154,8 @@ pub const CATALOGUE: &[CatalogueEntry] = &[
     },
     CatalogueEntry {
         widget: "RecentList",
-        parts: &["RecentEntry", "RecentKind"],
-        mockup: "recentList (template.html, .bs-list)",
+        parts: &["RecentEntry", "RecentKind", "RecentAction"],
+        mockup: "recentList (template.html, .bs-list); its row menu is the .vw-ddm of 「뷰어 · 시작 쪽 · 새 창에서 열기」",
     },
     CatalogueEntry {
         widget: "info_page",

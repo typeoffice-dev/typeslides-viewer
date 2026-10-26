@@ -21,6 +21,7 @@ w-view-normal = 기본
 w-view-show = 슬라이드 쇼
 w-not-a-deck = 「자료」 폴더는 SlideGlance 프레젠테이션이 아니어서 열 수 없습니다.
 w-open-other = 다른 폴더 열기…
+w-open-in-new-window = 새 창에서 열기
 w-rebuild-broken = 슬라이드 5를 고치는 중이라 마지막으로 만든 슬라이드를 표시합니다.
 w-fetch-fonts = 이 프레젠테이션의 슬라이드 4 · 9를 그리려면 일본어 고딕(33.5 MB)을 받아야 합니다.
 w-fetch = 받기

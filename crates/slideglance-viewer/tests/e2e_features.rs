@@ -110,6 +110,7 @@ fn command_table() -> Value {
                         "check": check,
                     }),
                     MenuRow::Separator => json!("separator"),
+                    MenuRow::Windows => json!("windows"),
                     MenuRow::System(system) => json!({
                         "system": format!("{system:?}"),
                         "label": text_key(system.label()),

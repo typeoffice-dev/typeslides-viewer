@@ -20,6 +20,8 @@ use std::time::Duration;
 
 use egui::Context;
 
+use crate::wake_window;
+
 /// How often running jobs are looked at while the window is otherwise idle.
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
 
@@ -40,14 +42,15 @@ pub struct JobProgress {
 pub struct JobControl {
     progress: Arc<AtomicUsize>,
     cancel: Arc<AtomicBool>,
-    ctx: Context,
+    /// Asks the window that started the job for a frame.
+    wake: Arc<dyn Fn() + Send + Sync>,
 }
 
 impl JobControl {
     /// Tells the runner `done` steps are done and asks the window to draw the new progress.
     pub fn report(&self, done: usize) {
         self.progress.store(done, Ordering::Relaxed);
-        self.ctx.request_repaint();
+        (self.wake)();
     }
 
     /// Whether the viewer cancelled the job; the job ends at its next check.
@@ -143,7 +146,7 @@ impl<T: Send + 'static, E: Send + 'static> JobRunner<T, E> {
         let control = JobControl {
             progress: Arc::clone(&progress),
             cancel: Arc::clone(&cancel),
-            ctx: ctx.clone(),
+            wake: Arc::new(wake_window(ctx)),
         };
         std::thread::Builder::new()
             .name(name.to_string())
@@ -151,7 +154,7 @@ impl<T: Send + 'static, E: Send + 'static> JobRunner<T, E> {
                 let end = work(&control);
                 // The window may be gone: nobody reads the answer then.
                 let _ = send.send(end);
-                control.ctx.request_repaint();
+                (control.wake)();
             })
             .map_err(JobStartError::Thread)?;
         let id = JobId(self.next);

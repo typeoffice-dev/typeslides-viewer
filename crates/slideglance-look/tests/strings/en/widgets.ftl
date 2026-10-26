@@ -21,6 +21,7 @@ w-view-normal = Normal
 w-view-show = Slide Show
 w-not-a-deck = The folder “Data” is not a SlideGlance presentation, so it cannot be opened.
 w-open-other = Open Another Folder…
+w-open-in-new-window = Open in New Window
 w-rebuild-broken = Slide 5 is being changed, so the slides last made are shown.
 w-fetch-fonts = To draw slides 4 and 9 of this presentation, Japanese Gothic (33.5 MB) must be downloaded.
 w-fetch = Download

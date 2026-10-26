@@ -36,6 +36,20 @@
       ]
     },
     {
+      "desktopOnly": true,
+      "group": "Presentation",
+      "id": "open-in-new-window",
+      "inputs": [],
+      "label": "viewer-command-open-in-new-window",
+      "needs": "RecentWindow",
+      "overPages": false,
+      "views": [
+        "Normal",
+        "Sorter",
+        "Reading"
+      ]
+    },
+    {
       "desktopOnly": false,
       "group": "Presentation",
       "id": "export-pdf",
@@ -188,6 +202,43 @@
       ],
       "label": "viewer-command-close-window",
       "needs": "Nothing",
+      "overPages": true,
+      "views": [
+        "Normal",
+        "Sorter",
+        "Reading",
+        "Show",
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": true,
+      "group": "Presentation",
+      "id": "new-window",
+      "inputs": [],
+      "label": "viewer-command-new-window",
+      "needs": "NewWindow",
+      "overPages": true,
+      "views": [
+        "Normal",
+        "Sorter",
+        "Reading"
+      ]
+    },
+    {
+      "desktopOnly": true,
+      "group": "Presentation",
+      "id": "next-window",
+      "inputs": [
+        {
+          "alt": false,
+          "command": true,
+          "key": "Backtick",
+          "shift": false
+        }
+      ],
+      "label": "viewer-command-next-window",
+      "needs": "OtherWindow",
       "overPages": true,
       "views": [
         "Normal",
@@ -1147,7 +1198,22 @@
         {
           "label": "viewer-menu-zoom",
           "system": "Zoom"
-        }
+        },
+        "separator",
+        {
+          "check": false,
+          "command": "new-window",
+          "label": null,
+          "shortcut": false
+        },
+        {
+          "check": false,
+          "command": "next-window",
+          "label": null,
+          "shortcut": false
+        },
+        "separator",
+        "windows"
       ],
       "title": "viewer-menu-window"
     },

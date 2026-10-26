@@ -237,13 +237,21 @@ impl Viewer {
             .written
             .as_ref()
             .map_or(&[][..], |written| written.entries.as_slice());
-        let action = StartPage::new(&self.look, &self.l10n, entries).show(ui);
-        match action {
+        let mut page = StartPage::new(&self.look, &self.l10n, entries);
+        // 「새 창에서 열기」 is a row's shortcut menu where the app opens windows.
+        if self.enabled(Command::OpenInNewWindow) {
+            page = page.row_menu(self.l10n.text(Command::OpenInNewWindow.spec().label));
+        }
+        match page.show(ui) {
             Some(StartAction::Browse) => {
                 let ctx = ui.ctx().clone();
                 self.run(&ctx, Command::Open);
             }
             Some(StartAction::Open(index)) => self.open_recent(index),
+            Some(StartAction::RowMenu(index)) if self.enabled(Command::OpenInNewWindow) => {
+                self.open_recent_in_new_window(index);
+            }
+            Some(StartAction::RowMenu(_)) => {}
             None => {}
         }
     }
@@ -350,6 +358,19 @@ impl Viewer {
         }
     }
 
+    /// Whether `path` is neither a presentation folder nor a PPTX file: then the window answers
+    /// with the refusal 「열기」 gives and keeps what it shows. The window host asks it of the
+    /// window a presentation was chosen in before it opens a new window for it.
+    pub fn refuse_unopenable(&mut self, path: &Path) -> bool {
+        match target(path) {
+            Ok(_) => false,
+            Err(refusal) => {
+                self.refuse(refusal);
+                true
+            }
+        }
+    }
+
     /// Lists the presentation just opened from `opened` (`kind`) first among the recent
     /// presentations and names it as the one shown.
     pub(crate) fn opened_from(&mut self, opened: PathBuf, kind: RecentKind) {
@@ -366,27 +387,19 @@ impl Viewer {
 
     /// Opens the recent entry `index` of the start page's rows; an entry no longer where it
     /// was is dropped from the list and answered with [`OpenRefusal::NotFound`].
+    /// The entry is handed to the app's window host when the app answers windows
+    /// ([`crate::windows`]).
     pub fn open_recent(&mut self, index: usize) {
-        let Some(entry) = self.opening.list.entries().get(index).cloned() else {
-            return;
-        };
-        if std::fs::exists(&entry.path).is_ok_and(|e| !e) {
-            self.forget(&entry.path);
-            self.refuse(OpenRefusal::NotFound {
-                name: entry.name(),
-                kind: entry.kind,
-                listed: true,
-            });
-            return;
+        if let Some(path) = self.recent_path(index) {
+            self.open_chosen(&path);
         }
-        self.open_path(&entry.path);
     }
 
     /// Opens the first folder or file dropped on the window this frame.
     pub(crate) fn take_dropped(&mut self, ctx: &egui::Context) {
         let dropped = ctx.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_path_buf()));
         if let Some(path) = dropped {
-            self.open_path(&path);
+            self.open_chosen(&path);
         }
     }
 
@@ -394,7 +407,7 @@ impl Viewer {
         self.change_recent(|list| list.record(entry));
     }
 
-    fn forget(&mut self, path: &Path) {
+    pub(crate) fn forget_recent(&mut self, path: &Path) {
         self.change_recent(|list| {
             list.remove(path);
         });
@@ -550,7 +563,7 @@ mod tests {
         v.recent_rows();
         v.write_rows(now);
         assert_eq!(drawn(&v), 2, "the lowered count is drawn");
-        v.forget(&decks[2]);
+        v.forget_recent(&decks[2]);
         v.recent_rows();
         v.write_rows(now);
         let names: Vec<&str> = v

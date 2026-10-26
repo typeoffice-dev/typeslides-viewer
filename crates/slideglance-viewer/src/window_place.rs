@@ -200,9 +200,18 @@ impl WindowTracker {
     #[must_use]
     pub fn new(places: WindowPlaces) -> Self {
         let placed_for = places.last().map(|p| p.display);
+        WindowTracker::placed_for(places, placed_for)
+    }
+
+    /// The tracker of a window opened at a place of its own on `display` (「새 창」 opens at the
+    /// place of the window it copies), `places` being the places the app data holds.
+    #[must_use]
+    pub fn placed_for(places: WindowPlaces, display: Option<Display>) -> Self {
         WindowTracker {
             places,
-            stage: Stage::Opening { placed_for },
+            stage: Stage::Opening {
+                placed_for: display,
+            },
             display: None,
             unsaved: false,
         }
@@ -220,14 +229,22 @@ impl WindowTracker {
         self.unsaved
     }
 
-    /// Saves the places in `data`. No bar tells a failure (a place costs only where the next
-    /// window opens), but it goes to the app's log with its kind, the places stay unsaved for the
-    /// next try, and the error is the answer.
+    /// Saves the places in `data`: the places `data` holds now, which another window of the app
+    /// may have saved since this one read them, with this window's place on its display put
+    /// first, so the window that moved or closed last gives the place the next window opens at.
+    /// No bar tells a failure (a place costs only where the next window opens), but it goes to
+    /// the app's log with its kind, the places stay unsaved for the next try, and the error is
+    /// the answer.
     ///
     /// # Errors
     ///
     /// What [`AppData::save`] refused with.
     pub fn save(&mut self, data: &AppData) -> Result<(), AppDataError> {
+        let mut stored = read_places(data).value;
+        if let Some(own) = self.places.last() {
+            stored.record(*own);
+        }
+        self.places = stored;
         let saved = data.save(&self.places);
         match &saved {
             Ok(()) => self.unsaved = false,
@@ -529,5 +546,62 @@ mod tests {
         assert!(!tracker.unsaved());
         assert_eq!(read_places(&data).value, *tracker.places());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Two windows save one places document: each save keeps what the other saved and puts the
+    /// saving window's place first, so the window that moved or closed last gives the place the
+    /// next window opens at, and a place another window kept on another display stays.
+    #[test]
+    fn the_window_that_saved_last_gives_the_next_windows_place() {
+        let dir =
+            std::env::temp_dir().join(format!("slideglance-two-windows-{}", std::process::id()));
+        if dir.exists() {
+            std::fs::remove_dir_all(&dir).unwrap();
+        }
+        std::fs::create_dir_all(&dir).unwrap();
+        let data = AppData::new(dir.clone());
+        let mut first = WindowTracker::new(WindowPlaces::default());
+        let mut second = WindowTracker::new(WindowPlaces::default());
+        first.track(&info(Some(MONITOR), (100.0, 80.0), (1200.0, 760.0)));
+        second.track(&info(Some(LAPTOP), (40.0, 30.0), (900.0, 600.0)));
+        second.track(&info(Some(LAPTOP), (60.0, 30.0), (900.0, 600.0)));
+        first.track(&info(Some(MONITOR), (120.0, 90.0), (1200.0, 760.0)));
+        first.save(&data).unwrap();
+        second.save(&data).unwrap();
+        let kept = read_places(&data).value;
+        assert_eq!(
+            kept.last(),
+            Some(&place(LAPTOP, (60.0, 30.0), (900.0, 600.0)))
+        );
+        assert_eq!(
+            kept.on(MONITOR),
+            Some(&place(MONITOR, (120.0, 90.0), (1200.0, 760.0)))
+        );
+        first.save(&data).unwrap();
+        assert_eq!(
+            read_places(&data).value.last(),
+            Some(&place(MONITOR, (120.0, 90.0), (1200.0, 760.0))),
+            "the first window saved last"
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A window opened at a place of its own (「새 창」 at the place of the window it copies) is
+    /// not moved to the kept place of its display when it reports where it landed, and a
+    /// window opened at the kept place of another display is.
+    #[test]
+    fn a_new_window_at_its_own_place_stays_there() {
+        let mut places = WindowPlaces::default();
+        places.record(place(MONITOR, (10.0, 10.0), (1000.0, 700.0)));
+        places.record(place(LAPTOP, (30.0, 40.0), (900.0, 600.0)));
+        let mut copy = WindowTracker::placed_for(places.clone(), Some(MONITOR));
+        let tracked = copy.track(&info(Some(MONITOR), (300.0, 120.0), (1200.0, 800.0)));
+        assert!(tracked.commands.is_empty(), "{:?}", tracked.commands);
+        let mut kept = WindowTracker::new(places);
+        let tracked = kept.track(&info(Some(MONITOR), (300.0, 120.0), (1200.0, 800.0)));
+        assert!(
+            !tracked.commands.is_empty(),
+            "placed for the laptop, it lands on the monitor"
+        );
     }
 }

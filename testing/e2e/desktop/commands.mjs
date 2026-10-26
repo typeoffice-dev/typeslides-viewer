@@ -359,10 +359,13 @@ export const commandScenarios = [
         const menus = bar.children.slice(1);
         check(menus.length === ctx.commands.menuBar.length, `the menu bar has ${menus.length} menus, the table ${ctx.commands.menuBar.length}`);
         const mismatches = [];
+        // The window list names the one window open by its title.
+        const windowTitle = await title(app);
         ctx.commands.menuBar.forEach((spec, i) => {
           const items = (menus[i].children?.[0]?.children ?? []).filter((n) => n.role === "AXMenuItem");
           const want = spec.rows.map((row) => {
             if (row === "separator") return "─";
+            if (row === "windows") return windowTitle;
             if (row.system) return ctx.ko.get(row.label);
             return ctx.ko.get(row.label ?? command(ctx, row.command).label);
           });

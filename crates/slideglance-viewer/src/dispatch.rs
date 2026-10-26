@@ -60,6 +60,9 @@ impl Viewer {
             Need::Hits => !self.hits.is_empty(),
             Need::Opener => self.open_answered,
             Need::Recent => self.has_recent(),
+            Need::NewWindow | Need::OtherWindow | Need::RecentWindow => {
+                self.window_need(when.needs)
+            }
             Need::About => self.about.is_some(),
             Need::Trigger => self.trigger_press.is_some(),
             Need::Absent => false,
@@ -70,6 +73,22 @@ impl Viewer {
             return needed && self.pdf_export_available();
         }
         needed
+    }
+
+    /// Whether a need of the window commands is met; the web viewer opens no windows.
+    fn window_need(&self, need: Need) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        return match need {
+            Need::NewWindow => self.can_open_new_window(),
+            Need::OtherWindow => self.has_other_window(),
+            Need::RecentWindow => self.can_open_recent_in_new_window(),
+            _ => false,
+        };
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = need;
+            false
+        }
     }
 
     /// Whether the recent list holds an entry; the web viewer keeps none.
@@ -212,6 +231,15 @@ impl Viewer {
                 ctx.request_repaint();
             }
             Command::OpenRecent => return self.run_recent(0),
+            #[cfg(not(target_arch = "wasm32"))]
+            Command::OpenInNewWindow => self.open_recent_in_new_window(0),
+            #[cfg(not(target_arch = "wasm32"))]
+            Command::NewWindow => self.request_new_window(),
+            #[cfg(not(target_arch = "wasm32"))]
+            Command::NextWindow => self.request_next_window(),
+            // Desktop only: never enabled in the browser.
+            #[cfg(target_arch = "wasm32")]
+            Command::OpenInNewWindow | Command::NewWindow | Command::NextWindow => return false,
             // Never enabled: the viewer does not carry their behaviour.
             Command::Notes
             | Command::Comments
