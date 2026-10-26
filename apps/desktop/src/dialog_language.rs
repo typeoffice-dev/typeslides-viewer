@@ -9,10 +9,13 @@
 //! The value is written with the `defaults` tool: setting it through `NSUserDefaults` needs
 //! `unsafe`, which only the open-documents module may use. The app is only ever told the
 //! bundle's identifier; a binary run outside its bundle has none and writes nothing.
+//!
+//! The app's own `AppleLanguages` comes first in what the process reads as its preferred
+//! languages, so the system's languages are read from the global domain ([`system_languages`]).
 
 use std::process::Command;
 
-use objc2_foundation::NSBundle;
+use objc2_foundation::{NSArray, NSBundle, NSString, NSUserDefaults, ns_string};
 use slideglance_l10n::Language;
 
 /// Makes the system's dialogs follow `language`, `None` for the system's languages. Says
@@ -37,4 +40,22 @@ pub fn follow(language: Option<Language>) -> bool {
             false
         }
     }
+}
+
+/// The system's languages, most wanted first: the user's global `AppleLanguages`, which the
+/// app's own value written by [`follow`] does not hide. `None` when the global domain holds no
+/// list, in which case the process's preferred languages are the system's.
+pub fn system_languages() -> Option<Vec<String>> {
+    let global = NSUserDefaults::standardUserDefaults()
+        .persistentDomainForName(ns_string!("NSGlobalDomain"))?;
+    let list = global
+        .objectForKey(ns_string!("AppleLanguages"))?
+        .downcast::<NSArray>()
+        .ok()?;
+    let languages: Vec<String> = list
+        .iter()
+        .filter_map(|item| item.downcast::<NSString>().ok())
+        .map(|tag| tag.to_string())
+        .collect();
+    (!languages.is_empty()).then_some(languages)
 }
