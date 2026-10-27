@@ -83,6 +83,15 @@ fn frame_at(ctx: &Context, v: &mut Viewer, ms: u32, events: Vec<Event>) -> FullO
     output
 }
 
+/// Frames at `ms` until what the drawing threads draw for `v` has landed.
+fn drawn_by_threads(ctx: &Context, v: &mut Viewer, ms: u32) {
+    let drawing = Instant::now() + Duration::from_secs(60);
+    while v.canvas().cache().ahead_count().1 > 0 && Instant::now() < drawing {
+        std::thread::sleep(Duration::from_millis(5));
+        frame_at(ctx, v, ms, Vec::new());
+    }
+}
+
 /// One frame at egui's input time `ms`, with `events`.
 fn frame_once(ctx: &Context, v: &mut Viewer, ms: u32, events: Vec<Event>) -> FullOutput {
     let input = RawInput {
@@ -723,6 +732,29 @@ fn a_looping_show_goes_from_its_last_slide_to_its_first_and_a_kiosk_restarts_alo
 }
 
 #[test]
+fn a_kiosk_restarts_while_a_transition_waits_for_its_slides() {
+    let ctx = Context::default();
+    let mut v = viewer_showing(
+        r#"<p:showPr><p:kiosk restart="2000"/></p:showPr>"#,
+        "play-kiosk-waiting",
+    );
+    v.go_to(2);
+    v.set_view(View::Show);
+    // The show starts with slide 3's push, whose slides the drawing threads draw: the frame
+    // after its first is the first the push could play in.
+    frame_once(&ctx, &mut v, 0, Vec::new());
+    assert!(in_transition(&v).is_some(), "the push into slide 3");
+    assert_eq!(v.show_waits(), Some(true), "it waits for its slides");
+    // No frame drew the push before the restart is due.
+    frame_once(&ctx, &mut v, 2010, Vec::new());
+    assert_eq!(
+        v.showing(),
+        Some(0),
+        "two seconds without input: from the start, waiting or not"
+    );
+}
+
+#[test]
 fn reduced_motion_draws_each_step_at_its_end_and_skips_the_transitions() {
     let ctx = Context::default();
     let mut v = viewer(&MotionDeck::default(), "play-reduced");
@@ -799,10 +831,11 @@ fn the_presenter_previews_the_next_step_at_its_end_then_the_next_slide_at_its_st
     );
     let played = v.canvas().played().held();
     // The next slide at its start stands at rest: the preview shows its picture, and what its
-    // place drew played before is let go.
+    // place drew played before is let go. Beside the slide shown is the push into the next
+    // slide, drawn ahead from the moment the last step played.
     assert_eq!(
-        played.0, 1,
-        "the slide shown, the preview at rest: {played:?}"
+        played.0, 2,
+        "the slide shown and the change drawn ahead, the preview at rest: {played:?}"
     );
     frame_at(&ctx, &mut v, ms + 30, key(Key::End));
     assert_eq!(v.show_preview(), None, "after the last slide: the end");
@@ -822,12 +855,15 @@ fn many_rounds_of_the_show_leave_what_it_holds_flat() {
         };
         v.go_to(0);
         v.set_view(view);
+        // Each frame's drawing threads land before the next, so every round draws the same.
         for _ in 0..12 {
             ms += 10;
             frame_at(&ctx, &mut v, ms, key(Key::Space));
+            drawn_by_threads(&ctx, &mut v, ms);
             for _ in 0..4 {
                 ms += 150;
                 frame_at(&ctx, &mut v, ms, Vec::new());
+                drawn_by_threads(&ctx, &mut v, ms);
             }
         }
         held.push((

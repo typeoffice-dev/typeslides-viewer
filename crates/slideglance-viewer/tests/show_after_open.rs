@@ -337,3 +337,76 @@ fn a_transition_between_slides_slow_to_draw_never_holds_up_a_frame() {
         "a frame of the show took {longest:?}"
     );
 }
+
+/// One frame of `v` whose window reports `fullscreen`; whether it asked for the next at once.
+fn frame_reporting(ctx: &Context, v: &mut Viewer, fullscreen: Option<bool>) -> bool {
+    let mut input = RawInput {
+        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 800.0))),
+        ..RawInput::default()
+    };
+    if let Some(info) = input.viewports.get_mut(&ViewportId::ROOT) {
+        info.fullscreen = fullscreen;
+    }
+    let mut output = ctx.run_ui(input, |ui| {
+        v.logic(ui.ctx());
+        v.show(ui);
+    });
+    output.textures_delta.clear();
+    output
+        .viewport_output
+        .get(&ViewportId::ROOT)
+        .is_some_and(|o| o.repaint_delay == Duration::ZERO)
+}
+
+#[test]
+fn a_window_done_taking_the_whole_screen_is_drawn_again() {
+    let dir = scratch("show-fullscreen");
+    let deck = deck_in(&dir, "quarterly");
+    let mut v = viewer_in(&dir);
+    let mut w = Window::new();
+    v.open_path(&deck);
+    w.until(&mut v, "opening", |v, _| !v.opening_pending());
+    v.set_view(View::Show);
+    // The show stands still on its first slide, the window not yet reported whole.
+    let ctx = w.ctx.clone();
+    let end = Instant::now() + STALL;
+    while frame_reporting(&ctx, &mut v, Some(false)) {
+        assert!(Instant::now() < end, "the show never stood still");
+        sleep(Duration::from_millis(5));
+    }
+    assert!(
+        frame_reporting(&ctx, &mut v, Some(true)),
+        "the frame the window reports the whole screen in asks for another"
+    );
+}
+
+#[test]
+fn the_next_change_is_drawn_ahead_while_the_change_before_it_plays() {
+    let dir = scratch("show-ahead-in-change");
+    let deck = glowing_deck_with(&dir, 2, FADE_IN);
+    let mut v = viewer_in(&dir);
+    let mut w = Window::new();
+    v.open_path(&deck);
+    w.until(&mut v, "opening", |v, _| !v.opening_pending());
+    v.set_view(View::Show);
+    w.until(&mut v, "slide 1", |v, painted| {
+        matches!(v.show_position(), Some(Position::Step { slide: 0, .. })) && !painted.is_empty()
+    });
+    v.advance(true);
+    w.ctx.request_repaint();
+    // The fade into slide 2 plays: the place showing it, and the fade into slide 3 drawn
+    // ahead beside it.
+    let mut ahead = false;
+    w.until(&mut v, "the fade into slide 2", |v, _| {
+        let playing = matches!(
+            v.show_position(),
+            Some(Position::Transition { slide: 1, .. })
+        ) && v.show_waits() == Some(false);
+        ahead |= playing && v.canvas().played().held().0 >= 2;
+        !matches!(v.show_position(), Some(Position::Transition { .. }))
+    });
+    assert!(
+        ahead,
+        "the next change was not drawn ahead while the fade played"
+    );
+}

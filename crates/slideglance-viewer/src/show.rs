@@ -17,8 +17,8 @@ use std::time::Duration;
 
 use crate::show_tools::ToolsShown;
 use crate::shown::Shown;
-use egui::{Context, CursorIcon, Pos2, Rect, Response, Sense, Ui, vec2};
-use slideglance_canvas::{AheadLimits, Canvas, CanvasError, Playing, Zoom};
+use egui::{Context, CursorIcon, Pos2, Rect, Response, Sense, Ui, Vec2, vec2};
+use slideglance_canvas::{AheadLimits, Canvas, CanvasError, Playing, Prepared, Zoom};
 use slideglance_draw::NodeKey;
 use slideglance_l10n::{Args, Message};
 use slideglance_look::gesture::{Swipe, SwipeReader};
@@ -66,6 +66,8 @@ pub(crate) struct Show {
     /// The step the show's own slide last drew, which stays on the screen while a transition
     /// from it waits for its slides to be drawn.
     last_step: Option<Drawn>,
+    /// The slide and step whose next press is drawn ahead whole, and the size it is drawn at.
+    ahead_drawn: Option<((usize, usize), Vec2)>,
 }
 
 /// How much a still frame of the show draws ahead unless the host says otherwise
@@ -145,6 +147,7 @@ impl Viewer {
                     wheel: WheelPager::default(),
                     still_since: None,
                     last_step: None,
+                    ahead_drawn: None,
                 });
             }
         }
@@ -191,6 +194,14 @@ impl Viewer {
         match self.drawn_now(true)? {
             Drawn::Step { index, at, .. } => Some((index, at.step, at.t)),
             Drawn::Transition { .. } | Drawn::End => None,
+        }
+    }
+
+    /// Draws ahead again what the show drew ahead: the slides were dropped or are drawn
+    /// differently now.
+    pub(crate) fn forget_ahead(&mut self) {
+        if let Some(show) = &mut self.show {
+            show.ahead_drawn = None;
         }
     }
 
@@ -271,6 +282,8 @@ impl Viewer {
             return;
         };
         show.playback.edited(&built.deck, all, changed);
+        // What was drawn ahead of the edit is drawn again.
+        show.ahead_drawn = None;
         if let Some(i) = show.playback.slide() {
             self.slide = i;
         }
@@ -620,6 +633,13 @@ impl Viewer {
             .ready(ctx, rect, &mut self.canvas);
         let waits = match ready {
             Ok(ready) => !ready,
+            // A change whose drawing stopped part way is passed over to its slide, its
+            // failure reported: drawing it in the frame would stop the window too.
+            Err(CanvasError::Stopped) => {
+                show.playback.pass_change(&deck);
+                self.drew(index, Some(&CanvasError::Stopped));
+                return self.drawn_now(false);
+            }
             // A change whose slides cannot be drawn ahead is drawn in the frame, which
             // reports the failure.
             Err(_) => false,
@@ -636,11 +656,15 @@ impl Viewer {
         }
     }
 
-    /// While the show stands still, draws ahead what the next press shows first when it moves
-    /// to another slide ([`Playback::ahead`]), as much as [`Viewer::set_ahead`] lets a frame
-    /// draw, and asks for
-    /// another frame while some are left; the press then draws only what changed since.
+    /// Draws ahead what the next press shows first when it moves to another slide
+    /// ([`Playback::ahead`]), as much as [`Viewer::set_ahead`] lets a frame draw, and asks for
+    /// another frame while some are left; the press then draws only what changed since. Where
+    /// drawing threads run, it is drawn there from the moment the slide comes on, while its
+    /// transition and steps play, and asked for once a step; without them, only while the
+    /// show stands still, after it has stood still a moment, so a frame that moves is not
+    /// slowed.
     fn prepare_ahead(&mut self, ctx: &Context, rect: Rect) {
+        let threads = self.canvas.cache().source().is_some();
         let (Some(session), Some(show), Some(Ok(fonts))) =
             (&self.shown, &mut self.show, &self.fonts)
         else {
@@ -650,15 +674,9 @@ impl Viewer {
             return;
         };
         let deck = Arc::clone(&built.deck);
-        // Only a show that stands still with nothing due draws ahead, and only after it has
-        // stood still a moment: a move that just ended is not slowed.
         let now = ctx.input(|i| i.time);
-        if show.playback.wait(&deck).is_some() {
+        if !threads && show.playback.wait(&deck).is_some() {
             show.still_since = None;
-            return;
-        }
-        let ahead = show.playback.ahead(&deck);
-        if ahead.is_empty() {
             return;
         }
         // A press that moved the show starts the stillness again: the frame it shows is not
@@ -668,17 +686,28 @@ impl Viewer {
             Position::Transition { slide, .. } => (slide, 0),
             Position::End => return,
         };
-        if show.still_since.is_none_or(|(_, at)| at != here) {
-            show.still_since = Some((now, here));
-        }
-        let since = show.still_since.as_ref().map_or(now, |(t, _)| *t);
-        let quiet = f64::from(AHEAD_AFTER_MS) / 1000.0;
-        if now - since < quiet {
-            ctx.request_repaint_after(Duration::from_secs_f64(quiet - (now - since)));
+        // A transition waiting for its slides has the drawing threads to itself.
+        if show.ahead_drawn == Some((here, rect.size())) || show.playback.waits() {
             return;
+        }
+        let ahead = show.playback.ahead(&deck);
+        if ahead.is_empty() {
+            return;
+        }
+        if !threads {
+            if show.still_since.is_none_or(|(_, at)| at != here) {
+                show.still_since = Some((now, here));
+            }
+            let since = show.still_since.as_ref().map_or(now, |(t, _)| *t);
+            let quiet = f64::from(AHEAD_AFTER_MS) / 1000.0;
+            if now - since < quiet {
+                ctx.request_repaint_after(Duration::from_secs_f64(quiet - (now - since)));
+                return;
+            }
         }
         let options = fonts.options();
         let mut failed = None;
+        let mut all = true;
         for drawn in ahead {
             let Some((index, playing)) = playing_of(&drawn) else {
                 continue;
@@ -687,10 +716,14 @@ impl Viewer {
                 .zoom(Zoom::Fit)
                 .playing(playing)
                 .ahead()
-                .prepare(ctx, rect, &mut self.canvas, self.ahead);
+                .prepared(ctx, rect, &mut self.canvas, self.ahead);
             match prepared {
-                Ok(true) => {}
-                Ok(false) => {
+                Ok(Prepared::Ready) => {}
+                // A scene refused for want of room is asked for again in later frames, once
+                // a place lets go of what it holds.
+                Ok(Prepared::Waiting | Prepared::Refused) => all = false,
+                Ok(Prepared::More) => {
+                    all = false;
                     ctx.request_repaint();
                     break;
                 }
@@ -699,6 +732,13 @@ impl Viewer {
                     break;
                 }
             }
+        }
+        // Everything drawn ahead for this step is not asked for again until the show moves.
+        if all
+            && failed.is_none()
+            && let Some(show) = &mut self.show
+        {
+            show.ahead_drawn = Some((here, rect.size()));
         }
         // A slide that cannot be drawn ahead is reported as its drawing failing.
         if let Some((index, e)) = failed {

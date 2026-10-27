@@ -123,7 +123,8 @@ pub fn canvas_error(error: &CanvasError) -> Message {
         | CanvasError::MissingFace(_)
         | CanvasError::Raster(_)
         | CanvasError::Faces(_)
-        | CanvasError::Playback(_) => Message::from(keys::VIEWER_REASON_SLIDE),
+        | CanvasError::Playback(_)
+        | CanvasError::Stopped => Message::from(keys::VIEWER_REASON_SLIDE),
     }
 }
 
