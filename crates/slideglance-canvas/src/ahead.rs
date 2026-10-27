@@ -13,11 +13,15 @@
 //! [`LAYERS_IN_FLIGHT`] are in flight; their answers wait in the queue until the played cache
 //! takes them.
 
+#[cfg(not(target_arch = "wasm32"))]
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::Mutex;
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::mpsc::{self, Receiver, Sender};
+#[cfg(not(target_arch = "wasm32"))]
+use std::thread::JoinHandle;
 
 #[cfg(not(target_arch = "wasm32"))]
 use egui::ViewportId;
@@ -140,10 +144,13 @@ pub(crate) struct LayerJob {
     pub items: Vec<Item>,
     pub scale: f64,
     pub target: PixelBox,
+    /// Whether the pixels are kept beside their picture, for an element folded onto them;
+    /// else only where they stand is answered with the picture.
+    pub keep: bool,
 }
 
 /// A layer drawn: its job's id and its pixels with their picture as a texture takes it,
-/// `None` when they cover nothing.
+/// `None` when they cover nothing. Pixels not kept hold no data.
 pub(crate) struct LayerLanded {
     pub id: u64,
     pub pixels: Result<Option<(Pixels, ColorImage)>, CanvasError>,
@@ -163,8 +170,11 @@ pub(crate) fn draw_layer(job: &LayerJob) -> LayerLanded {
     LayerLanded {
         id: job.id,
         pixels: drawn.map(|p| {
-            p.map(|p| {
+            p.map(|mut p| {
                 let image = image_of(&p);
+                if !job.keep {
+                    p.data = Vec::new();
+                }
                 (p, image)
             })
         }),
@@ -262,6 +272,8 @@ impl Default for Drawers {
 struct Threads {
     send: Sender<Work>,
     landed: Receiver<Answer>,
+    /// The threads, whose ending before the queue is dropped says one has died.
+    handles: Vec<JoinHandle<()>>,
 }
 
 impl Drawers {
@@ -420,6 +432,13 @@ impl Drawers {
                 }
             }
         }
+        // A thread that ended took what it drew with it: the threads are started again by the
+        // next job, and what was in flight is asked for again, never waited for.
+        if threads.handles.iter().any(JoinHandle::is_finished) {
+            self.threads = None;
+            self.in_flight.clear();
+            self.layers_in_flight.clear();
+        }
     }
 
     /// The jobs done since the last call.
@@ -451,18 +470,22 @@ impl Threads {
         let (send, jobs) = mpsc::channel::<Work>();
         let (answer, landed) = mpsc::channel();
         let jobs = Arc::new(Mutex::new(jobs));
-        let mut started = 0;
+        let mut handles = Vec::with_capacity(DRAWERS);
         for n in 0..DRAWERS {
             let (jobs, answer, ctx) = (Arc::clone(&jobs), answer.clone(), ctx.clone());
             let images = Arc::clone(images);
             let spawned = std::thread::Builder::new()
                 .name(format!("slide drawer {n}"))
                 .spawn(move || drawer(&jobs, &answer, &ctx, viewport, &images));
-            if spawned.is_ok() {
-                started += 1;
+            if let Ok(handle) = spawned {
+                handles.push(handle);
             }
         }
-        (started > 0).then_some(Threads { send, landed })
+        (!handles.is_empty()).then_some(Threads {
+            send,
+            landed,
+            handles,
+        })
     }
 }
 
@@ -485,15 +508,112 @@ fn drawer(
         let Ok(work) = next else {
             return;
         };
+        // A drawing that panics is answered as stopped, so the screen never waits for it and
+        // the thread draws on.
         let landed = match work {
             Work::Slide(source, job) => {
-                Answer::Slide(draw_job(&source.deck, &source.fonts.options(), images, job))
+                let asked = Job {
+                    drawn: None,
+                    ..job.clone()
+                };
+                let drawn = catch_unwind(AssertUnwindSafe(|| {
+                    draw_job(&source.deck, &source.fonts.options(), images, job)
+                }));
+                Answer::Slide(drawn.unwrap_or_else(|_| Landed {
+                    job: asked,
+                    drawn: Err(CanvasError::Stopped),
+                }))
             }
-            Work::Layer(job) => Answer::Layer(draw_layer(&job)),
+            Work::Layer(job) => {
+                let drawn = catch_unwind(AssertUnwindSafe(|| draw_layer(&job)));
+                Answer::Layer(drawn.unwrap_or(LayerLanded {
+                    id: job.id,
+                    pixels: Err(CanvasError::Stopped),
+                }))
+            }
         };
         if answer.send(landed).is_err() {
             return;
         }
         ctx.request_repaint_of(viewport);
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use std::time::{Duration, Instant};
+
+    use slideglance_color::{ResolvedColor, Rgb};
+    use slideglance_draw::{DisplayList, Fill, FillRule, Paint, Path, PathItem, Rect};
+
+    use super::*;
+
+    /// A frame of one 64 px square.
+    fn square() -> Arc<Frame> {
+        let mut list = DisplayList::new(64.0, 64.0).unwrap();
+        list.items.push(Item::Path(PathItem::filled(
+            Path::rect(Rect::new(0.0, 0.0, 64.0, 64.0)).unwrap(),
+            Fill {
+                paint: Paint::Solid(ResolvedColor::opaque(Rgb::new(0, 0, 255))),
+                rule: FillRule::NonZero,
+            },
+        )));
+        Arc::new(Frame {
+            list,
+            faces: Vec::new(),
+            text_ranges: Vec::new(),
+        })
+    }
+
+    /// The layers landed within a minute, until `count` have.
+    fn landed(drawers: &mut Drawers, count: usize) -> Vec<LayerLanded> {
+        let end = Instant::now() + Duration::from_secs(60);
+        let mut all = Vec::new();
+        while all.len() < count && Instant::now() < end {
+            all.extend(drawers.take_layers());
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        all
+    }
+
+    // A box whose right edge stands left of its left one makes the raster's arithmetic
+    // overflow, which panics where overflow is checked.
+    #[cfg(debug_assertions)]
+    #[test]
+    fn a_layer_whose_drawing_panics_lands_as_stopped_and_the_threads_draw_on() {
+        let ctx = Context::default();
+        let mut drawers = Drawers::default();
+        let frame = square();
+        let job = |id, target| LayerJob {
+            id,
+            frame: Arc::clone(&frame),
+            items: frame.list.items.clone(),
+            scale: 1.0,
+            target,
+            keep: false,
+        };
+        for id in 1..=DRAWERS as u64 {
+            assert!(drawers.send_layer(&ctx, job(id, [10, 0, 5, 5])).is_ok());
+        }
+        let stopped = landed(&mut drawers, DRAWERS);
+        assert_eq!(stopped.len(), DRAWERS, "every panicked layer is answered");
+        assert!(
+            stopped
+                .iter()
+                .all(|l| matches!(l.pixels, Err(CanvasError::Stopped)))
+        );
+        assert!(drawers.layers_in_flight.is_empty(), "none is waited for");
+        assert!(drawers.send_layer(&ctx, job(99, [0, 0, 64, 64])).is_ok());
+        let drawn = landed(&mut drawers, 1);
+        assert!(
+            matches!(
+                drawn.as_slice(),
+                [LayerLanded {
+                    id: 99,
+                    pixels: Ok(Some(_))
+                }]
+            ),
+            "the threads draw on"
+        );
     }
 }

@@ -821,6 +821,22 @@ impl<'a, 'o> Canvas<'a, 'o> {
         Ok(self.prepare_scene(ctx, rect, state, ahead)? != Prepared::More)
     }
 
+    /// [`Canvas::prepare`], answering how far what it draws ahead is drawn: all of it, some left
+    /// for later frames, or some drawn by the drawing threads, whose landing wakes the window.
+    ///
+    /// # Errors
+    ///
+    /// The slide's drawing, its playback or the backend failing.
+    pub fn prepared(
+        &self,
+        ctx: &Context,
+        rect: Rect,
+        state: &mut CanvasState,
+        ahead: AheadLimits,
+    ) -> Result<Prepared, CanvasError> {
+        self.prepare_scene(ctx, rect, state, ahead)
+    }
+
     /// Whether a show's change between two slides ([`Playing::Transition`]) can play in a
     /// canvas of `rect` without a frame rasterising: every layer of it drawn. Where drawing
     /// threads run ([`SlideCache::set_source`]) the layers it lacks are drawn there, and the
@@ -846,7 +862,11 @@ impl<'a, 'o> Canvas<'a, 'o> {
             lay_out: true,
             pixels: None,
         };
-        Ok(self.prepare_scene(ctx, rect, state, all)? == Prepared::Ready)
+        // A change refused for want of room is drawn in its frames, never waited for.
+        Ok(matches!(
+            self.prepare_scene(ctx, rect, state, all)?,
+            Prepared::Ready | Prepared::Refused
+        ))
     }
 
     /// [`Canvas::prepare`], answering how far the scene is drawn. A change between slides is
@@ -897,6 +917,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             };
             match sampled.prepare_frame(ctx, rect, state, ahead)? {
                 Prepared::More => return Ok(Prepared::More),
+                Prepared::Refused => return Ok(Prepared::Refused),
                 Prepared::Waiting => answer = Prepared::Waiting,
                 Prepared::Ready => {}
             }
@@ -935,7 +956,9 @@ impl<'a, 'o> Canvas<'a, 'o> {
                 true,
             ) {
                 Ahead::Failed(e) => Err(e),
-                _ => Ok(Prepared::Ready),
+                Ahead::Drawn(_) => Ok(Prepared::Ready),
+                // Asked for, it is done here: the thread that draws it wakes the window.
+                Ahead::Standing(_) | Ahead::Waiting => Ok(Prepared::Waiting),
             };
         }
         let laid_out = |state: &CanvasState, index: usize| {

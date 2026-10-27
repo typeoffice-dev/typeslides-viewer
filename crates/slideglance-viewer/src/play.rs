@@ -161,6 +161,17 @@ impl Playback {
         }
     }
 
+    /// Passes over the transition the show stands in to its slide's first step, as a click
+    /// does: its slides cannot be drawn.
+    pub(crate) fn pass_change(&mut self, deck: &Deck) {
+        if matches!(self.position, Position::Transition { .. }) {
+            self.position = self
+                .plan
+                .next_routed(&self.position, &mut self.route, Input::Click);
+            self.hold(deck);
+        }
+    }
+
     /// Whether the show stands in a transition whose slides the screen has not drawn yet,
     /// held at the time it stands at.
     pub(crate) fn waits(&self) -> bool {
@@ -199,6 +210,20 @@ impl Playback {
             self.input_at.get_or_insert(now);
             return;
         };
+        // A kiosk show left without input restarts, a transition waiting for its slides or
+        // not.
+        if let Some(restart) = self.plan.restart_after()
+            && let Some(input) = self.input_at
+            && waited(input, now) >= restart
+        {
+            self.position = self.plan.start();
+            self.route = Route::new();
+            self.triggers.clear();
+            self.input_at = Some(now);
+            self.carry = 0.0;
+            self.hold(deck);
+            return;
+        }
         // A transition waiting for its slides starts when they are drawn, not before.
         if self.waits() {
             self.carry = 0.0;
@@ -209,17 +234,6 @@ impl Playback {
         let passed = (now - last).max(0.0) * 1000.0 + self.carry;
         let ms = passed.round().min(f64::from(u32::MAX));
         self.carry = passed - ms;
-        if let Some(restart) = self.plan.restart_after()
-            && let Some(input) = self.input_at
-            && waited(input, now) >= restart
-        {
-            self.position = self.plan.start();
-            self.route = Route::new();
-            self.triggers.clear();
-            self.input_at = Some(now);
-            self.hold(deck);
-            return;
-        }
         // Whole ms, so the count fits the plan's clock.
         let ms = ms as u32;
         if ms == 0 {
@@ -407,18 +421,27 @@ impl Playback {
     /// What the next press shows first when it moves to another slide, to be drawn ahead
     /// while the show stands on its last step: the change into that slide at its start and the
     /// slide at its first step's start; then, on a slide's first step, the slide a press back
-    /// moves to at the step it ended on. Nothing while a transition plays, before a step of the
-    /// same slide, or past the end.
+    /// moves to at the step it ended on. A transition is read as the first step it ends on, so
+    /// what follows is drawn ahead while it plays. Nothing before a step of the same slide, or
+    /// past the end.
     pub(crate) fn ahead(&mut self, deck: &Deck) -> Vec<Drawn> {
-        let Position::Step { slide: shown, .. } = self.position else {
+        let here = match self.position {
+            Position::Step { .. } => self.position.clone(),
+            Position::Transition { slide, .. } => Position::Step {
+                slide,
+                step: 0,
+                t: 0,
+                shown: 0,
+            },
+            Position::End => return Vec::new(),
+        };
+        let Position::Step { slide: shown, .. } = here else {
             return Vec::new();
         };
         // What comes next is read off a copy of the route, which drawing ahead leaves as it is.
-        let next = self.plan.next_routed(
-            &self.position.clone(),
-            &mut self.route.clone(),
-            Input::Click,
-        );
+        let next = self
+            .plan
+            .next_routed(&here, &mut self.route.clone(), Input::Click);
         let mut ahead = match next {
             Position::Transition { slide, from, .. } => self
                 .change(deck, slide, from, 0)
@@ -431,9 +454,9 @@ impl Playback {
             _ => Vec::new(),
         };
         // Then what a press back to another slide shows: that slide at the step it ended on.
-        let back =
-            self.plan
-                .next_routed(&self.position.clone(), &mut self.route.clone(), Input::Back);
+        let back = self
+            .plan
+            .next_routed(&here, &mut self.route.clone(), Input::Back);
         if let Position::Step { slide, step, t, .. } = back
             && slide != shown
             && let Ok(timeline) = self.timelines.get(deck, slide)

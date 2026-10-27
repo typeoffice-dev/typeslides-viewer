@@ -371,9 +371,12 @@ export const playbackScenarios = [
         });
         await settle(1500);
         const w = await app.window();
-        const number = w.windows?.find((x) => x.onscreen)?.number ?? w.windows?.[0]?.number;
         const size = [w.frame[2], w.frame[3]];
-        const shot = (name) => {
+        // The window is read again for each capture: the system may replace the one that
+        // took the whole screen a moment after it did, and a capture names the one shown.
+        const shot = async (name) => {
+          const now = await app.window();
+          const number = now.windows?.find((x) => x.onscreen)?.number ?? now.windows?.[0]?.number;
           const file = join(evidence, `trigger-${name}.png`);
           grab(number, file);
           toSrgb(file);
@@ -383,16 +386,16 @@ export const playbackScenarios = [
         const slide = fitted(size, [16, 9]);
         const turned = [0.6, 0.35, 0.3, 0.3];
         const background = [0.02, 0.02, 0.05, 0.05];
-        const before = shot("before");
+        const before = await shot("before");
         // The main click step first: the trigger plays after the slide's last main step too.
         await app.key(KEY_CODES.Space, [], "「다음」");
         await settle(1500);
-        const stepped = shot("stepped");
+        const stepped = await shot("stepped");
         check(far(region(before.image, before.scale, slide, turned), region(stepped.image, stepped.scale, slide, turned)) < 8, "the main step moved box 4");
         await app.waitFor({ role: "AXButton", name: "trigger" }, "the trigger shape's button");
         await app.press({ role: "AXButton", name: "trigger" }, 0, "the trigger shape's button");
         await settle(1500);
-        const after = shot("after");
+        const after = await shot("after");
         const moved = far(region(stepped.image, stepped.scale, slide, turned), region(after.image, after.scale, slide, turned));
         ctx.rec.notes.push(`box 4's region moved ${moved.toFixed(1)} levels after the trigger`);
         check(moved > 20, "the trigger did not turn box 4");

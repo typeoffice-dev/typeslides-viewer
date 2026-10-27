@@ -72,6 +72,8 @@ pub enum CanvasError {
     Faces(LayoutFailure),
     /// The playback refused a position of the slide.
     Playback(PlaybackError),
+    /// The drawing stopped part way: the thread drawing it panicked.
+    Stopped,
 }
 
 impl fmt::Display for CanvasError {
@@ -88,6 +90,7 @@ impl fmt::Display for CanvasError {
             CanvasError::Raster(e) => write!(f, "{e}"),
             CanvasError::Faces(e) => write!(f, "{e}"),
             CanvasError::Playback(e) => write!(f, "{e}"),
+            CanvasError::Stopped => write!(f, "the drawing stopped part way"),
         }
     }
 }

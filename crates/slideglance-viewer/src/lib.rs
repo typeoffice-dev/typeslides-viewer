@@ -372,6 +372,8 @@ pub struct Viewer {
     l10n: Localizer,
     /// Whether the viewer asked for the whole screen.
     fullscreen: bool,
+    /// Whether the window last reported that it takes the whole screen.
+    fullscreen_seen: Option<bool>,
     /// The page drawn over the view.
     page: Option<Page>,
     /// Whether the find field takes the keyboard when it is next drawn.
@@ -482,6 +484,7 @@ impl Default for Viewer {
             notice: None,
             l10n: Localizer::new(FALLBACK, &resources()),
             fullscreen: false,
+            fullscreen_seen: None,
             page: None,
             find_focus: false,
             text_field: None,
@@ -617,6 +620,7 @@ impl Viewer {
         // A slide that waited for these faces is drawn again, whether or not the build
         // changed it.
         self.canvas.cache_mut().retry_failed();
+        self.forget_ahead();
         self.rebuilt();
     }
 
@@ -650,6 +654,7 @@ impl Viewer {
         {
             fonts.set_ui_language(drawn);
             self.canvas.invalidate(true, &BTreeSet::new());
+            self.forget_ahead();
             #[cfg(not(target_arch = "wasm32"))]
             self.share_build();
         }
@@ -935,6 +940,14 @@ impl Viewer {
         if full != self.fullscreen {
             self.fullscreen = full;
             ui.send_viewport_cmd(ViewportCommand::Fullscreen(full));
+        }
+        // The system shows the window's frames composed into its move to or from the whole
+        // screen, and may show a frame drawn during it unfinished; once the window reports
+        // the move done, it is drawn again so the screen holds a whole frame.
+        let seen = ui.input(|i| i.viewport().fullscreen);
+        if seen != self.fullscreen_seen {
+            self.fullscreen_seen = seen;
+            ui.ctx().request_repaint();
         }
     }
 

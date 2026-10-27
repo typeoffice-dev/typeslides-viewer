@@ -52,7 +52,9 @@ pub use fonts::DeckFonts;
 pub use handle::ROTATION_REACH;
 pub use hit::{Answers, LINE_REACH, Target, hit_rule};
 pub use place::{Drop, LEAVE_REACH, Mark, Place, SlideLayout};
-pub use played::{MAX_LAYERS, PLAYED_BUDGET, PLAYED_SLOTS, PlayWork, PlayedCache, Playing};
+pub use played::{
+    MAX_LAYERS, PLAYED_BUDGET, PLAYED_SLOTS, PlayWork, PlayedCache, Playing, Prepared,
+};
 pub use slideglance_raster::ImageCache;
 pub use slideglance_registry::layout::PlanKey;
 pub use transform::{SlideTransform, ZOOM_STEPS, Zoom};
