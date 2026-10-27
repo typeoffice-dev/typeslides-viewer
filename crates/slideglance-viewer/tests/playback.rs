@@ -70,7 +70,21 @@ fn built(v: Viewer) -> Viewer {
 /// A time past the tools bar a show starts with, in ms (`TOOLS_SHOWN` and a frame).
 const TOOLS_HIDDEN_MS: u32 = (TOOLS_SHOWN * 1000.0) as u32 + 50;
 
+///
+/// A transition that waits for the drawing threads to draw its slides is drawn again at the
+/// same time once they land, as their landing wakes the window: its time passes only after.
 fn frame_at(ctx: &Context, v: &mut Viewer, ms: u32, events: Vec<Event>) -> FullOutput {
+    let mut output = frame_once(ctx, v, ms, events);
+    let drawing = Instant::now() + Duration::from_secs(60);
+    while v.show_waits() == Some(true) && Instant::now() < drawing {
+        std::thread::sleep(Duration::from_millis(2));
+        output = frame_once(ctx, v, ms, Vec::new());
+    }
+    output
+}
+
+/// One frame at egui's input time `ms`, with `events`.
+fn frame_once(ctx: &Context, v: &mut Viewer, ms: u32, events: Vec<Event>) -> FullOutput {
     let input = RawInput {
         screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 800.0))),
         time: Some(f64::from(ms) / 1000.0),
@@ -108,11 +122,17 @@ fn settled(ctx: &Context, v: &mut Viewer, ms: u32) -> Option<Duration> {
 
 /// When the frame asked for the next one: `None` for no frame at all.
 /// The frame `v` asks for once it has drawn ahead what the next press shows, a frame each
-/// 16 ms from `ms` while it asks for one to draw ahead in; the time it ends at is in `ms`.
+/// 16 ms from `ms` while it asks for one to draw ahead in or the drawing threads draw for it
+/// (whose landing asks for one); the time it ends at is in `ms`.
 fn still(ctx: &Context, v: &mut Viewer, ms: &mut u32) -> Option<Duration> {
     let start = *ms;
+    let drawing = Instant::now() + Duration::from_secs(60);
     loop {
         let out = frame_at(ctx, v, *ms, Vec::new());
+        if v.canvas().cache().ahead_count().1 > 0 && Instant::now() < drawing {
+            std::thread::sleep(Duration::from_millis(5));
+            continue;
+        }
         match asked(&out) {
             Some(d) if d <= Duration::from_millis(200) && *ms < start + 2000 => *ms += 16,
             other => return other,
@@ -329,13 +349,11 @@ fn a_still_show_draws_the_next_slide_ahead_and_its_change_rasterises_nothing_new
     let ctx = Context::default();
     let mut v = viewer(&MotionDeck::default(), "play-ahead");
     v.set_view(View::Show);
-    // Slide 1 stands still: its frames draw the fade into slide 2 ahead, a few layers each,
-    // asking for the next frame while some are left.
+    // Slide 1 stands still: its frames draw the fade into slide 2 ahead, its layers drawn by
+    // the drawing threads and uploaded a few a frame, asking for the next frame while some
+    // are left.
     let mut ms = 0;
-    for _ in 0..20 {
-        frame_at(&ctx, &mut v, ms, Vec::new());
-        ms += 16;
-    }
+    still(&ctx, &mut v, &mut ms);
     let ahead = v.canvas().played().work();
     assert!(ahead.prepared > 0, "the change drawn ahead: {ahead:?}");
     assert_eq!(ahead.played, 0, "nothing played on the screen yet");
@@ -780,7 +798,12 @@ fn the_presenter_previews_the_next_step_at_its_end_then_the_next_slide_at_its_st
         "after the last step: the next slide at its start"
     );
     let played = v.canvas().played().held();
-    assert_eq!(played.0, 2, "the slide shown and the preview: {played:?}");
+    // The next slide at its start stands at rest: the preview shows its picture, and what its
+    // place drew played before is let go.
+    assert_eq!(
+        played.0, 1,
+        "the slide shown, the preview at rest: {played:?}"
+    );
     frame_at(&ctx, &mut v, ms + 30, key(Key::End));
     assert_eq!(v.show_preview(), None, "after the last slide: the end");
 }

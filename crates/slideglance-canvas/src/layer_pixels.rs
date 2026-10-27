@@ -214,7 +214,22 @@ pub(crate) fn upload(
     size: [u32; 2],
     name: String,
 ) -> (TextureHandle, Rect) {
-    let image = ColorImage::from_rgba_premultiplied(pixels.size, &pixels.data);
+    upload_image(ctx, image_of(pixels), pixels, size, name)
+}
+
+/// The picture of `pixels`, as a texture takes it.
+pub(crate) fn image_of(pixels: &Pixels) -> ColorImage {
+    ColorImage::from_rgba_premultiplied(pixels.size, &pixels.data)
+}
+
+/// [`upload`], from `image`, the picture of `pixels` made already ([`image_of`]).
+pub(crate) fn upload_image(
+    ctx: &Context,
+    image: ColorImage,
+    pixels: &Pixels,
+    size: [u32; 2],
+    name: String,
+) -> (TextureHandle, Rect) {
     let texture = ctx.load_texture(name, image, TextureOptions::LINEAR);
     let (fw, fh) = (size[0] as f32, size[1] as f32);
     let place = Rect::from_min_max(

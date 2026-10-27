@@ -18,7 +18,7 @@
 // carries (`sips --matchTo`) before it is compared, as PowerPoint's captures are.
 
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { readPng } from "../lib/png.mjs";
@@ -151,6 +151,44 @@ async function showAndStep(ctx, app, name, evidence) {
   }
   await app.key(KEY_CODES.Escape, [], "Esc");
 }
+
+/// The canvas's test deck with `count` slides after its own of six large panels that glow and
+/// soften at their edges, each coming in by a slow fade: slides whose picture takes long to
+/// draw at a full screen's size, as the viewer test `show_after_open` builds them.
+function glowingFadeDeck(ctx, name, count) {
+  const deck = join(ctx.folder(name), name);
+  cpSync(join(ctx.viewerRoot, "crates", "slideglance-canvas", "tests", "deck"), deck, { recursive: true });
+  let slides = "";
+  // Each slide its own colour, so a change between two of them shows.
+  const fills = ["#4472C4", "#70AD47", "#C00000", "#7030A0"];
+  for (let i = 0; i < count; i++) {
+    let shapes = "";
+    for (let j = 0; j < 6; j++) {
+      const [x, y] = [1 + (j % 3) * 11, 3 + Math.floor(j / 3) * 8];
+      shapes += `      <Shape key="panel-${j}" frame={{ x: "${x}cm", y: "${y}cm", width: "10cm", height: "7cm" }} geometry="roundRect" fill="${fills[i % fills.length]}" line="none" spPr={{ effectLst: { glow: { rad: "18pt", srgbClr: { val: "FFC000", alpha: { val: "60%" } } }, softEdge: { rad: "10pt" } } }} />\n`;
+    }
+    slides += `    <Slide layout="title-content" key="glow-${i}" transition={{ fade: true, spd: "slow" }}>\n${shapes}    </Slide>\n`;
+  }
+  writeFileSync(join(deck, "deck.tsx"), `import { Presentation, Shape, Slide } from "@slideglance/components";
+import { CorporateMaster } from "./masters/corporate";
+import Words from "./slides/words";
+
+export default (
+  <Presentation slideSize={{ width: "33.867cm", height: "19.05cm" }}>
+    <CorporateMaster />
+    <Words />
+${slides}  </Presentation>
+);
+`);
+  return deck;
+}
+
+/// The longest the window may take to answer the accessibility tree while a fade between
+/// slides slow to draw waits for them and plays: the drawing threads draw both slides, so the
+/// window's thread only composes them, and answers within a second while the threads take
+/// every core (965 ms measured). A raster of one such slide at a Retina screen's size on the
+/// window's thread takes longer than the bound.
+const ANSWER_BOUND = 2000;
 
 export const playbackScenarios = [
   {
@@ -481,6 +519,50 @@ export const playbackScenarios = [
       await using(await start(ctx, { home, size: null }), async (app) => {
         await app.press({ role: "AXButton", name: "recent-feature" }, 0, "the recent row");
         await showAndStep(ctx, app, "recent", evidence);
+      });
+    },
+  },
+  {
+    // A slide show of slides slow to draw, each coming in by a slow fade: each 「다음」 changes
+    // the slide drawn, and the window keeps answering while the fade waits for its slides and
+    // plays.
+    id: "desktop/show-transition-heavy",
+    async run(ctx) {
+      const evidence = join(ctx.evidence, "show-transition-heavy");
+      mkdirSync(evidence, { recursive: true });
+      const deck = glowingFadeDeck(ctx, "glowing-fade", 3);
+      await using(await start(ctx, { args: [deck], size: null }), async (app) => {
+        await settle(1500);
+        await app.until("the show on the whole screen", async () => {
+          await app.key(KEY_CODES.Enter, ["cmd", "shift"]);
+          const w = await app.window();
+          return w.ok && w.frame[2] > 1600;
+        }, 60000);
+        await settle(1500);
+        const whole = (shot) => cells(shot.image, shot.scale, [0, 0, shot.frame[2], shot.frame[3]], CELL);
+        let before = await app.capture(join(evidence, "glowing-0.png"));
+        let slowest = 0;
+        for (let n = 1; n <= 3; n++) {
+          await app.key(KEY_CODES.Space, [], "「다음」");
+          const pressed = Date.now();
+          let after;
+          // The window answers throughout: each question to it is timed.
+          await app.until(`the slide drawn after 「다음」 ${n}`, async () => {
+            const asked = Date.now();
+            const w = await app.window();
+            slowest = Math.max(slowest, Date.now() - asked);
+            check(w.ok, "the window answers during the fade");
+            after = await app.capture(join(evidence, `glowing-${n}.png`));
+            return difference(whole(after), whole(before)).share > 0;
+          }, 20000);
+          ctx.rec.notes.push(`「다음」 ${n}: changed ${Date.now() - pressed} ms after the press`);
+          // The slide drawn ahead stands once the fade ends.
+          await settle(2500);
+          before = await app.capture(join(evidence, `glowing-${n}-rest.png`));
+        }
+        ctx.rec.notes.push(`the slowest answer of the window during the fades: ${slowest} ms`);
+        check(slowest < ANSWER_BOUND, `the window took ${slowest} ms to answer during a fade`);
+        await app.key(KEY_CODES.Escape, [], "Esc");
       });
     },
   },

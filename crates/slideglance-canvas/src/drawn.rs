@@ -454,6 +454,11 @@ impl SlideCache {
         self.ahead.source = source.map(Arc::new);
     }
 
+    /// The drawing threads, which also draw a show's layers ahead (`crate::played`).
+    pub(crate) fn drawers(&mut self) -> &mut Drawers {
+        &mut self.ahead
+    }
+
     /// The source the drawing threads draw from.
     #[must_use]
     pub fn source(&self) -> Option<&DrawSource> {
@@ -716,16 +721,19 @@ impl SlideCache {
             .max(self.dropped_all)
     }
 
-    /// The pictures asked for ahead and not yet handed over, and the slides being drawn:
-    /// before a frame's pump the pictures it asked for, after it the slides the last frame
-    /// asked for that were neither drawn nor in flight.
+    /// The pictures asked for ahead and not yet handed over, and the slides and played
+    /// layers being drawn: before a frame's pump the pictures it asked for, after it the slides
+    /// the last frame asked for that were neither drawn nor in flight.
     #[must_use]
     pub fn ahead_count(&self) -> (usize, usize) {
         let waiting = match self.ahead.wanted.is_empty() {
             true => self.ahead.asked,
             false => self.ahead.wanted.len(),
         };
-        (waiting, self.ahead.in_flight.len())
+        (
+            waiting,
+            self.ahead.in_flight.len() + self.ahead.layers_in_flight.len(),
+        )
     }
 
     /// What the cache has drawn and rasterised so far.

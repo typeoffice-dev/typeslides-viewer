@@ -39,6 +39,7 @@ pub struct MediaBookmark {
 }
 
 /// What the show draws at its position.
+#[derive(Clone, Debug)]
 pub(crate) enum Drawn {
     /// The slide `index` at `at` of `timeline`.
     Step {
@@ -78,6 +79,9 @@ pub(crate) struct Playback {
     input_at: Option<f64>,
     /// Each step drawn at its end and no transition drawn.
     reduced: bool,
+    /// The transition, by its slide and the slide it comes from, whose slides the screen
+    /// has drawn: until then its time does not pass, so it plays whole from its start.
+    change_drawn: Option<(usize, Option<usize>)>,
     /// The frames asked for because something moved or was due.
     asked: u64,
     /// How many slides the deck had when the plan was read.
@@ -109,6 +113,7 @@ impl Playback {
             carry: 0.0,
             input_at: None,
             reduced,
+            change_drawn: None,
             asked: 0,
             slides: deck.slides.len(),
         };
@@ -148,6 +153,23 @@ impl Playback {
         self.hold(deck);
     }
 
+    /// The screen has drawn the slides of the transition the show stands in: its time passes
+    /// from now on.
+    pub(crate) fn change_drawn(&mut self) {
+        if let Position::Transition { slide, from, .. } = self.position {
+            self.change_drawn = Some((slide, from));
+        }
+    }
+
+    /// Whether the show stands in a transition whose slides the screen has not drawn yet,
+    /// held at the time it stands at.
+    pub(crate) fn waits(&self) -> bool {
+        match self.position {
+            Position::Transition { slide, from, .. } => self.change_drawn != Some((slide, from)),
+            _ => false,
+        }
+    }
+
     /// Moves the show by `input`, as of egui's input time `now`.
     pub(crate) fn input(&mut self, deck: &Deck, input: Input, now: Option<f64>) {
         let before = self.slide();
@@ -177,6 +199,11 @@ impl Playback {
             self.input_at.get_or_insert(now);
             return;
         };
+        // A transition waiting for its slides starts when they are drawn, not before.
+        if self.waits() {
+            self.carry = 0.0;
+            return;
+        }
         // To the nearest ms, so a frame time that is a whole number of ms in seconds counts as
         // that many; what rounding left over goes to the next frame.
         let passed = (now - last).max(0.0) * 1000.0 + self.carry;
@@ -213,6 +240,10 @@ impl Playback {
     /// With motion reduced, holds the position at the end of its step: a transition is passed
     /// over and a step stands at the time it settles.
     fn hold(&mut self, deck: &Deck) {
+        // A transition left is drawn again when the show comes to it again.
+        if !matches!(self.position, Position::Transition { .. }) {
+            self.change_drawn = None;
+        }
         if !self.reduced {
             return;
         }
@@ -254,6 +285,8 @@ impl Playback {
     /// How long until the show next changes, as [`Playback::due`] answers it, uncounted.
     pub(crate) fn wait(&mut self, deck: &Deck) -> Option<u32> {
         let due = match self.position {
+            // A transition waiting for its slides is woken by their landing.
+            Position::Transition { .. } if self.waits() => None,
             Position::Transition { .. } => Some(0),
             Position::End => None,
             Position::Step { slide, step, t, .. } => {
@@ -469,6 +502,8 @@ impl Playback {
     /// again and their timelines dropped, and the show stays where it stands, on the slide's
     /// last step when the edit took the step away and on its end when it took the slide away.
     pub(crate) fn edited(&mut self, deck: &Deck, all: bool, changed: &BTreeSet<String>) {
+        // The slides of a transition the edit redrew are drawn again before it plays on.
+        self.change_drawn = None;
         if all || self.slides != deck.slides.len() {
             self.plan = ShowPlan::new(deck);
             self.timelines = Timelines::new();

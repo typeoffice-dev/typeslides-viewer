@@ -115,6 +115,9 @@
     "desktop/show-after-open": {
       "covers": []
     },
+    "desktop/show-transition-heavy": {
+      "covers": []
+    },
     "desktop/pages": {
       "covers": [
         "command:settings@desktop",
