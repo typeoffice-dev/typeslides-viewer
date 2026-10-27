@@ -112,6 +112,9 @@
         "command:play-trigger@desktop"
       ]
     },
+    "desktop/show-after-open": {
+      "covers": []
+    },
     "desktop/pages": {
       "covers": [
         "command:settings@desktop",
@@ -270,6 +273,9 @@
         "command:previous@web",
         "command:end-show@web"
       ]
+    },
+    "web/show-after-open": {
+      "covers": []
     },
     "web/show-trigger": {
       "covers": [

@@ -18,7 +18,7 @@
 // carries (`sips --matchTo`) before it is compared, as PowerPoint's captures are.
 
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readdirSync } from "node:fs";
+import { copyFileSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { readPng } from "../lib/png.mjs";
@@ -123,6 +123,34 @@ function region(image, scale, slide, rect) {
 }
 
 const far = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
+
+/// Gives 「처음부터」 again and again until the show takes the screen, then 「다음」 three times,
+/// each changing the slide drawn within 10 s, and ends the show.
+async function showAndStep(ctx, app, name, evidence) {
+  const began = Date.now();
+  await app.until(`the show of ${name} started as soon as it opened`, async () => {
+    await app.key(KEY_CODES.Enter, ["cmd", "shift"]);
+    const w = await app.window();
+    return w.ok && w.frame[2] > 1600;
+  }, 60000);
+  ctx.rec.notes.push(`${name}: the show took the screen ${Date.now() - began} ms after the launch`);
+  // The window takes the screen in an animation; the picture is read once it stands.
+  await settle(name.endsWith("-quick") ? 0 : 1500);
+  const whole = (shot) => cells(shot.image, shot.scale, [0, 0, shot.frame[2], shot.frame[3]], CELL);
+  let before = await app.capture(join(evidence, `${name}-0.png`));
+  for (let n = 1; n <= 12; n++) {
+    await app.key(KEY_CODES.Space, [], "「다음」");
+    const pressed = Date.now();
+    let after;
+    await app.until(`${name}: the slide drawn after 「다음」 ${n}`, async () => {
+      after = await app.capture(join(evidence, `${name}-${n}.png`));
+      return difference(whole(after), whole(before)).share > 0;
+    }, 10000);
+    ctx.rec.notes.push(`${name}: 「다음」 ${n} drawn ${Date.now() - pressed} ms after the press`);
+    before = after;
+  }
+  await app.key(KEY_CODES.Escape, [], "Esc");
+}
 
 export const playbackScenarios = [
   {
@@ -417,6 +445,42 @@ export const playbackScenarios = [
         ctx.rec.notes.push(`tools hidden ${Date.now() - left} ms after the pointer left the bar`);
         await shot("left");
         await app.key(KEY_CODES.Escape, [], "Esc");
+      });
+    },
+  },
+  {
+    // A slide show started the moment a presentation folder opens draws each slide it steps
+    // to: 「처음부터」 is given again and again from the launch until the show takes the screen,
+    // and each 「다음」 then changes the slide drawn. The builder's feature deck (many slides,
+    // pictures, charts) and the small quarterly deck, each named on the command line; the
+    // feature deck opened beside another presentation, in a second window; and the feature deck
+    // opened from the start page's recent list.
+    id: "desktop/show-after-open",
+    async run(ctx) {
+      const evidence = join(ctx.evidence, "show-after-open");
+      mkdirSync(evidence, { recursive: true });
+      const runs = [
+        ["feature", [ctx.decks.featureFolder]],
+        ["quarterly", [ctx.decks.quarterly]],
+        ["second", [ctx.decks.quarterly, ctx.decks.featureFolder]],
+        ["feature-quick", [ctx.decks.featureFolder]],
+      ];
+      for (const [name, sources] of runs) {
+        const args = sources.map((source, i) => ctx.copy(source, `${name}-${i}`));
+        await using(await start(ctx, { args, size: null }), (app) => showAndStep(ctx, app, name, evidence));
+      }
+      const home = ctx.folder("home-show-after-open");
+      const recent = ctx.copy(ctx.decks.featureFolder, "recent-feature");
+      const data = join(home, "Library", "Application Support", "SlideGlance");
+      mkdirSync(data, { recursive: true });
+      const entry = { path: recent, kind: "folder", opened: Math.floor(Date.now() / 1000) };
+      writeFileSync(join(data, "recent.json"), JSON.stringify({ schema: 1, entries: [entry] }));
+      // The window kept maximized, as the zoom button leaves it.
+      const place = { x: 420, y: 180, width: 1100, height: 760, maximized: true };
+      writeFileSync(join(data, "viewer-window.json"), JSON.stringify({ schema: 1, places: [place] }));
+      await using(await start(ctx, { home, size: null }), async (app) => {
+        await app.press({ role: "AXButton", name: "recent-feature" }, 0, "the recent row");
+        await showAndStep(ctx, app, "recent", evidence);
       });
     },
   },

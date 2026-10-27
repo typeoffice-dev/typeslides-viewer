@@ -363,6 +363,20 @@ impl PlayedCache {
         frame
     }
 
+    /// Whether `playing` shows the slide `key` at rest, its picture at rest serving: a step
+    /// at which every shape its effects target rests, of a slide whose steps are not drawn in
+    /// layers already ([`PlayedCache::played`] answers `None` for it). Draws nothing.
+    pub(crate) fn shows_rest(&self, key: &str, playing: &Playing<'_>) -> bool {
+        let Playing::Step { timeline, at } = *playing else {
+            return false;
+        };
+        let layered = self
+            .slots
+            .iter()
+            .any(|s| !s.prepared && matches!(&s.scene, Scene::Step(k) if k == key));
+        !layered && at_rest(timeline, at)
+    }
+
     /// The display list of `playing` and the scene it belongs to, or `None` when the slide
     /// `into` stands at rest: every shape its effects target draws as it rests, so its
     /// picture at rest serves.

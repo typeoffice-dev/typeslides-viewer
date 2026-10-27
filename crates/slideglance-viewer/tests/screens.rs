@@ -11,13 +11,12 @@
 
 use std::path::Path;
 use std::sync::Arc;
-use std::thread::sleep;
-use std::time::{Duration, Instant};
 
-#[path = "../../slideglance-canvas/tests/common/mod.rs"]
-mod common;
 #[path = "../../slideglance-look/tests/common/pseudo.rs"]
 mod pseudo;
+mod support;
+
+use support::common;
 
 use egui::accesskit::Role;
 use egui::os::OperatingSystem;
@@ -234,13 +233,7 @@ fn the_slide_list_and_the_sorter_fold_the_sections() {
     assert_eq!(grid[1].left(), grid[0].left(), "{grid:?}");
     assert_eq!(grid[2].top(), grid[1].top(), "{grid:?}");
     // The previews are drawn by the canvas's threads: the snapshot waits until they land.
-    let end = Instant::now() + Duration::from_secs(120);
-    while h.state().canvas().cache().ahead_count() != (0, 0) {
-        assert!(Instant::now() < end, "the previews were never drawn");
-        sleep(Duration::from_millis(5));
-        h.step();
-    }
-    h.run();
+    support::settle(&mut h, |v| v);
     h.snapshot("sorter_sections");
     // Folding 「실적」 in the sorter folds it in the slide list too.
     h.get_by_label("실적").click();
@@ -273,7 +266,8 @@ fn the_reading_bar_stands_on_one_centre_line_at_three_widths() {
     for (width, height) in [(1600.0, 1000.0), (1024.0, 768.0), (600.0, 600.0)] {
         let mut h = harness(Language::Korean, width, height);
         h.state_mut().set_view(View::Reading);
-        h.run();
+        // The slide is drawn by the canvas's threads, as the show draws a slide at rest.
+        support::settle(&mut h, |v| v);
         let bottom = height - HARNESS_MARGIN;
         let middle = bottom - READING_BAR_HEIGHT / 2.0;
         let rect = |label: &str| h.get_by_label(label).rect();
@@ -327,6 +321,11 @@ fn the_shortcuts_page_in_english_snapshot() {
 #[test]
 fn the_presenter_tips_snapshot() {
     let mut h = harness(Language::Korean, 1600.0, 1000.0);
+    // The slides are drawn by the canvas's threads, as the show draws a slide at rest; the
+    // view is opened again over the pictures they drew, its clock at the start.
+    h.state_mut().set_view(View::Presenter);
+    support::settle(&mut h, |v| v);
+    h.state_mut().end_show();
     h.state_mut().set_view(View::Presenter);
     h.run();
     h.snapshot("presenter_tips");

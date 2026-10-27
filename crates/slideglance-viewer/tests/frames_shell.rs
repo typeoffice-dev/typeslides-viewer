@@ -450,7 +450,8 @@ fn the_reading_view_draws_its_title_bar() {
     for language in [Language::Korean, Language::English] {
         let mut h = harness_in(deck_viewer(&dir), language, (1600.0, 1000.0));
         h.state_mut().viewer.set_view(View::Reading);
-        h.run();
+        // The slide is drawn by the canvas's threads, as the show draws a slide at rest.
+        support::settle(&mut h, |s| &s.viewer);
         let want = Localizer::new(language, &resources())
             .text_with(VIEWER_READING_TITLE, &Args::new().text("name", "분기 보고"))
             .to_string();

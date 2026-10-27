@@ -574,6 +574,21 @@ impl<'a, 'o> Canvas<'a, 'o> {
         self
     }
 
+    /// Whether this canvas takes its slide's picture from the cache's threads: a slide at
+    /// rest, or a show's position at which the slide rests ([`Canvas::playing`]), while
+    /// drawing threads run ([`SlideCache::set_source`]). A position that moves is drawn in the
+    /// frame from its layers; without threads (wasm32) a show draws in the frame as well, so
+    /// it never shows a slide missing while a still frame draws it.
+    fn rest_drawn_ahead(&self, state: &CanvasState) -> bool {
+        let Some(playing) = &self.playing else {
+            return true;
+        };
+        let Some(slide) = self.deck.slides.get(self.index) else {
+            return false;
+        };
+        state.cache.source().is_some() && state.played.shows_rest(&slide.key, playing)
+    }
+
     /// Leaves `margin` points of the space around a fitted slide ([`Zoom::Fit`]); a slide at
     /// a scale takes the whole space.
     #[must_use]
@@ -609,7 +624,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             waiting: false,
             fits: false,
         };
-        if self.ahead && self.mode == Mode::View {
+        if self.ahead && self.mode == Mode::View && self.rest_drawn_ahead(state) {
             self.show_ahead(ui, state, rect, &mut out);
             return out;
         }
@@ -797,6 +812,27 @@ impl<'a, 'o> Canvas<'a, 'o> {
             text_ranges: self.playing.is_some_and(|p| p.text_ranges()),
             ..*self.options
         };
+        // A show's slide at rest is drawn ahead by the cache's threads at the scale it will
+        // be shown at, off this frame; its picture lands for the frame that shows it.
+        if self.ahead && self.playing.is_some() && self.rest_drawn_ahead(state) {
+            let size = state.cache.size_ahead(self.deck, self.index);
+            let space =
+                SlideTransform::space(rect, self.zoom.unwrap_or(state.zoom), self.fit_margin);
+            let t = SlideTransform::place(size, space, self.zoom.unwrap_or(state.zoom), Vec2::ZERO);
+            let scale = f64::from(t.scale * ctx.pixels_per_point());
+            // Asked for, it is done here: the thread that draws it wakes the window.
+            return match state.cache.picture_ahead(
+                ctx,
+                self.deck,
+                self.index,
+                scale,
+                Need::Ahead,
+                true,
+            ) {
+                Ahead::Failed(e) => Err(e),
+                _ => Ok(true),
+            };
+        }
         let laid_out = |state: &CanvasState, index: usize| {
             ahead.lay_out || state.cache.holds(self.deck, index, &options)
         };
@@ -892,8 +928,9 @@ impl<'a, 'o> Canvas<'a, 'o> {
                 .picture_ahead(ui.ctx(), self.deck, self.index, scale, Need::Shown, true);
         // Once the slide shown is drawn, the slides a move on and a move back go to are drawn
         // ahead at its scale, so moving to one shows it drawn rather than its smaller
-        // picture stretched while it is drawn.
-        if matches!(shown, Ahead::Drawn(_)) {
+        // picture stretched while it is drawn. A show knows what its next press shows, which
+        // its host draws ahead ([`Canvas::prepare`]).
+        if matches!(shown, Ahead::Drawn(_)) && self.playing.is_none() {
             let neighbours = [self.index.checked_add(1), self.index.checked_sub(1)];
             for index in neighbours.into_iter().flatten() {
                 if index < self.deck.slides.len() {
