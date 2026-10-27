@@ -78,7 +78,7 @@ export const selectScenarios = [
         const whole = await copy(web, "⌘C on the selected title");
         if (whole !== TITLE) throw new Error(`⌘C on the selected title copied ${JSON.stringify(whole)}`);
         const element = await web.shot(join(ctx.evidence, "web-select-element.png"));
-        await ctx.compare(ctx.rec, element, "뷰어 웹 · 요소 선택", { regions: [[0, 0, VIEWPORT.width, 80]], reason: `${TEXT_REASON}; the page's bar and the toolbar row only, the frame's slide being the example deck's` });
+        await ctx.compare(ctx.rec, element, "뷰어 웹 · 요소 선택", { shift: [0, -31], regions: [[0, 78, VIEWPORT.width, 30]], reason: `${TEXT_REASON}; the toolbar row only, read 31 points higher: the frame draws a browser window and a title bar above the page, and its slide is the example deck's` });
 
         // A drag over the start of the line copies those words.
         const [fx, fy] = at(COVER.lineStart);
@@ -94,7 +94,7 @@ export const selectScenarios = [
         }
         ctx.rec.notes.push(`dragged and copied ${JSON.stringify(part)}`);
         const text = await web.shot(join(ctx.evidence, "web-select-text.png"));
-        await ctx.compare(ctx.rec, text, "뷰어 웹 · 텍스트 선택", { regions: [[0, 0, VIEWPORT.width, 80]], reason: `${TEXT_REASON}; the page's bar and the toolbar row only, the frame's slide being the example deck's` });
+        await ctx.compare(ctx.rec, text, "뷰어 웹 · 텍스트 선택", { shift: [0, -31], regions: [[0, 78, VIEWPORT.width, 30]], reason: `${TEXT_REASON}; the toolbar row only, read 31 points higher: the frame draws a browser window and a title bar above the page, and its slide is the example deck's` });
 
         // A double click copies the word under it.
         const word = at(COVER.inWord);
@@ -107,14 +107,18 @@ export const selectScenarios = [
         for (const [index, id] of [[0, "copy-text"], [1, "copy-location"]]) {
           await web.press("Escape");
           await web.press("Escape");
-          await web.page.mouse.click(below[0], below[1], { button: "right" });
-          await sleep(300);
+          await web.page.mouse.move(below[0], below[1]);
+          await sleep(100);
+          await web.page.mouse.down({ button: "right" });
+          await sleep(100);
+          await web.page.mouse.up({ button: "right" });
+          await sleep(400);
           if (await web.page.evaluate(() => window.__menuPrevented) !== true) {
             throw new Error("the browser's own context menu was not prevented over the canvas");
           }
           if (index === 0) {
             const shot = await web.shot(join(ctx.evidence, "web-select-menu.png"));
-            await ctx.compare(ctx.rec, shot, "뷰어 웹 · 요소 바로 가기 메뉴", { regions: [[0, 0, VIEWPORT.width, 80]], reason: `${TEXT_REASON}; the page's bar and the toolbar row only, the frame's slide being the example deck's` });
+            await ctx.compare(ctx.rec, shot, "뷰어 웹 · 요소 바로 가기 메뉴", { shift: [0, -31], regions: [[0, 78, VIEWPORT.width, 30]], reason: `${TEXT_REASON}; the toolbar row only, read 31 points higher: the frame draws a browser window and a title bar above the page, and its slide is the example deck's` });
           }
           await setClipboard(web, MARKER);
           const [dx, dy] = MENU_ROW(index);

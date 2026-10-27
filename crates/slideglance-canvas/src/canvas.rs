@@ -1201,21 +1201,27 @@ impl<'a, 'o> Canvas<'a, 'o> {
             let (x, y) = t.to_slide(p);
             let target = drawn.target(x, y, zoomed);
             let secondary = button == PointerButton::Secondary;
+            // A second primary press near the first within the double-click delay selects
+            // the word under it, in place of placing the anchor; two presses in one frame are
+            // such a pair.
+            let double = !secondary
+                && state.last_press.is_some_and(|(at, q)| {
+                    (index > 0 || now - at <= delay) && q.distance(p) <= DOUBLE_REACH
+                });
+            if !secondary {
+                state.last_press = (!double).then_some((now, p));
+            }
+            if double && state.edit.editing.is_some() {
+                state.edit.read_word(slide, (x, y));
+                continue;
+            }
             out.intents.extend(
                 state
                     .edit
                     .read_press(slide, target, (x, y), modifiers, secondary),
             );
-            // A second primary press near the first within the double-click delay selects
-            // the word under it; two presses in one frame are such a pair.
-            if !secondary {
-                let double = state.last_press.is_some_and(|(at, q)| {
-                    (index > 0 || now - at <= delay) && q.distance(p) <= DOUBLE_REACH
-                });
-                state.last_press = (!double).then_some((now, p));
-                if double {
-                    state.edit.read_word(slide, (x, y));
-                }
+            if double {
+                state.edit.read_word(slide, (x, y));
             }
         }
         let at = out.response.interact_pointer_pos().or(pointer);

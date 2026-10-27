@@ -123,6 +123,8 @@ pub fn context_menu(look: &Look, response: &Response, rows: &[ContextRow]) -> Op
             }
             if ui.add(item).clicked() {
                 pressed = Some(i);
+                // A row pressed by a screen reader is no pointer click: close the menu here.
+                ui.close();
             }
         }
     });
