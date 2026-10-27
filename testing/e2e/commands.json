@@ -995,6 +995,44 @@
         "Show",
         "Presenter"
       ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Presentation",
+      "id": "copy",
+      "inputs": [
+        "copy"
+      ],
+      "label": "viewer-command-copy",
+      "needs": "Selection",
+      "overPages": false,
+      "views": [
+        "Normal"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Presentation",
+      "id": "copy-text",
+      "inputs": [],
+      "label": "viewer-command-copy-text",
+      "needs": "Selection",
+      "overPages": false,
+      "views": [
+        "Normal"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Presentation",
+      "id": "copy-location",
+      "inputs": [],
+      "label": "viewer-command-copy-location",
+      "needs": "Selection",
+      "overPages": false,
+      "views": [
+        "Normal"
+      ]
     }
   ],
   "menuBar": [

@@ -12,6 +12,7 @@ use slideglance_doc::UnreadFace;
 use slideglance_font::AppFonts;
 use slideglance_l10n::Message;
 use slideglance_model::deck::Deck;
+use slideglance_registry::Sites;
 use slideglance_session::{PartChanges, Session, Snapshot, Sources};
 
 use crate::reason;
@@ -45,6 +46,13 @@ impl Shown {
     #[must_use]
     pub fn built(&self) -> Option<&ShownBuilt> {
         self.built.as_ref()
+    }
+
+    /// Where the elements of the last build were written, to name one
+    /// (`slideglance_doc::locate`).
+    #[must_use]
+    pub fn sites(&self) -> Option<&Arc<Sites>> {
+        self.snapshot.sites.as_ref()
     }
 
     /// The presentation's files as they were built.

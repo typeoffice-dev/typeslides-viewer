@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 use std::ops::Range;
 
 use egui::{Context, Key, Response, Ui, vec2};
-use slideglance_canvas::{Ahead, Canvas, Need, ZOOM_STEPS, Zoom};
+use slideglance_canvas::{Ahead, Canvas, Mode, Need, ZOOM_STEPS, Zoom};
 use slideglance_l10n::Args;
 use slideglance_look::Icon;
 use slideglance_look::gesture::Swipe;
@@ -14,16 +14,19 @@ use slideglance_look::tokens::slides::FIT_MARGIN;
 use slideglance_look::tokens::window::SLIDE_LIST_WIDTH;
 use slideglance_look::wheel::{Pages, Turn};
 use slideglance_look::widgets::{
-    Edge, FindField, Label, Notice, Report, SectionedList, StatusSegment, StatusState, Surface,
-    Tone, Toolbar, ToolbarCommand, ToolbarItem, WindowLayout, ZoomAnswer, ZoomNames, ZoomSlider,
-    report_frame,
+    ContextRow, Edge, FindField, Label, Notice, Report, SectionedList, StatusSegment, StatusState,
+    Surface, Tone, Toolbar, ToolbarCommand, ToolbarItem, WindowLayout, ZoomAnswer, ZoomNames,
+    ZoomSlider, context_menu, report_frame,
 };
 
-use crate::commands::{Command, Notation, STATUS_BAR, Slot, TOOLBAR, pinned, shortcut_text};
+use crate::commands::{
+    Command, ELEMENT_MENU, Notation, STATUS_BAR, Slot, TOOLBAR, pinned, shortcut_text,
+};
 use crate::components::{PendingSlide, Place, SlideTile};
 use crate::hosts::StatusPopover;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::keys::VIEWER_SLIDES_NO_DECK_TITLE;
+use crate::keys::VIEWER_SLIDES_SHOWN;
 use crate::keys::VIEWER_STATUS_FONTS_SUBSTITUTED;
 use crate::keys::{
     VIEWER_COMMAND_ZOOM_FIT, VIEWER_COMMAND_ZOOM_IN, VIEWER_COMMAND_ZOOM_OUT, VIEWER_FIND_COUNT,
@@ -554,6 +557,13 @@ impl Viewer {
     }
 
     fn slide_view(&mut self, ui: &mut Ui) {
+        let shown_key = self
+            .deck()
+            .and_then(|d| d.slides.get(self.slide))
+            .map(|s| s.key.clone());
+        if let Some(key) = shown_key {
+            self.keep_selection_on(&key);
+        }
         let (Some(session), Some(Ok(fonts))) = (&self.shown, &self.fonts) else {
             let notice = match (&self.shown, self.reading_notice()) {
                 (None, Some(reading)) => {
@@ -581,8 +591,15 @@ impl Viewer {
         }
         let options = fonts.options();
         // The zoom keys are the command table's (ZoomIn, ZoomOut, ZoomFit), and so is the
-        // slide a swipe moves to (viewer.md 「터치 제스처」).
+        // slide a swipe moves to (viewer.md 「터치 제스처」). A press selects an element and
+        // its words to copy them (viewer.md 「텍스트 선택과 복사」).
+        let label = self.l10n.text_with(
+            VIEWER_SLIDES_SHOWN,
+            &Args::new().number("number", (self.slide + 1) as f64),
+        );
         let out = Canvas::new(&built.deck, self.slide, &options)
+            .mode(Mode::Read)
+            .label(label.as_str())
             .without_zoom_keys()
             .fit_margin(FIT_MARGIN)
             .touch_pan()
@@ -600,6 +617,7 @@ impl Viewer {
             self.fitted = Some(t.scale);
         }
         self.drew(self.slide, out.error.as_ref());
+        self.element_menu(ui.ctx(), &out.response);
         // A swipe that starts on the slide turns it, left or up to the next; on a zoomed slide
         // larger than its space the finger scrolls it instead.
         let screen = out.response.rect;
@@ -629,6 +647,26 @@ impl Viewer {
                 Turn::Previous => Command::PreviousSlide,
             };
             self.run(ui.ctx(), command);
+        }
+    }
+
+    /// The menu a secondary click on the element selected opens: its rows are
+    /// [`ELEMENT_MENU`]'s commands, run through the table.
+    fn element_menu(&mut self, ctx: &Context, response: &Response) {
+        if !self.has_selection() {
+            return;
+        }
+        let notation = Notation::of(ctx);
+        let rows: Vec<ContextRow> = ELEMENT_MENU
+            .iter()
+            .map(|c| ContextRow {
+                text: self.l10n.text(c.spec().label),
+                shortcut: shortcut_text(&self.l10n, *c, notation),
+                enabled: self.enabled(*c),
+            })
+            .collect();
+        if let Some(i) = context_menu(&self.look, response, &rows) {
+            self.run(ctx, ELEMENT_MENU[i]);
         }
     }
 }

@@ -6,6 +6,7 @@ import { fontsScenarios } from "./fonts.mjs";
 import { openingScenarios } from "./opening.mjs";
 import { pdfScenarios } from "./pdf.mjs";
 import { playbackScenarios } from "./playback.mjs";
+import { selectScenarios } from "./select.mjs";
 import { settingsScenarios } from "./settings.mjs";
 import { windowScenarios } from "./window.mjs";
 
@@ -14,6 +15,7 @@ export function desktopScenarios() {
     ...openingScenarios,
     ...commandScenarios,
     ...findScenarios,
+    ...selectScenarios,
     ...fontsScenarios,
     ...pdfScenarios,
     ...playbackScenarios,

@@ -212,6 +212,21 @@ export class App {
     await this.checkFocus(step ?? `pointer at ${x},${y}`);
   }
 
+  /// Presses the left button `count` times in a row (2: a double click) at the screen point
+  /// (x, y), where the pointer was moved first.
+  async clicks(x, y, count, step) {
+    const r = await this.driver.ask({ op: "clicks", x, y, count });
+    if (!r.ok) throw new StepError(`${step ?? "clicks"} at ${x},${y}: ${r.error ?? "not posted"}`);
+    await this.checkFocus(step ?? `${count} clicks at ${x},${y}`);
+  }
+
+  /// Drags with the left button from the screen point `from` to `to`.
+  async drag(from, to, step) {
+    const r = await this.driver.ask({ op: "drag", x: from[0], y: from[1], x2: to[0], y2: to[1] });
+    if (!r.ok) throw new StepError(`${step ?? "drag"} ${from} to ${to}: ${r.error ?? "not posted"}`);
+    await this.checkFocus(step ?? `drag ${from} to ${to}`);
+  }
+
   async resize(w, h) {
     const r = await this.driver.ask({ op: "resize", w, h });
     if (!r.ok) throw new StepError(`resize to ${w}x${h}: ${r.code}`);

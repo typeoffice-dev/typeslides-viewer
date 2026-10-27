@@ -65,6 +65,7 @@ impl Viewer {
             }
             Need::About => self.about.is_some(),
             Need::Trigger => self.trigger_press.is_some(),
+            Need::Selection => self.has_selection(),
             Need::Absent => false,
         };
         // One PDF export runs at a time.
@@ -225,6 +226,9 @@ impl Viewer {
             Command::PlayTrigger => return self.play_trigger(),
             Command::Previous => self.advance(false),
             Command::EndShow => self.end_show(),
+            Command::Copy | Command::CopyText | Command::CopyLocation => {
+                return self.copy(ctx, command);
+            }
             Command::Open => {
                 self.request_open();
                 // The app shows its dialog outside the frame: the next one takes the request.
@@ -341,6 +345,18 @@ impl Viewer {
         let events = ui.input(|i| i.events.clone());
         let mut taken = Vec::new();
         for (index, event) in events.iter().enumerate() {
+            // ⌘C comes as the platform's copy event, inside the browser's own copy event on
+            // the web, where only then may the page write the clipboard; a text field with the
+            // keyboard copies its own selection.
+            if *event == Event::Copy {
+                if !typing
+                    && let Some(command) = self.for_input(Input::Copy)
+                    && self.run(&ctx, command)
+                {
+                    taken.push(index);
+                }
+                continue;
+            }
             let Event::Key {
                 key,
                 pressed: true,

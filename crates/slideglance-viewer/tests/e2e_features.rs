@@ -77,6 +77,7 @@ fn command_table() -> Value {
                     Input::Click => json!("click"),
                     Input::ShapeClick => json!("shape-click"),
                     Input::NumberThenReturn => json!("number-return"),
+                    Input::Copy => json!("copy"),
                 })
                 .collect();
             json!({

@@ -295,6 +295,9 @@ fn every_command_runs_from_each_of_its_keys() {
                 // A press on a trigger shape needs a deck with one: tests/playback.rs presses one.
                 (_, Input::ShapeClick) => {}
                 (_, Input::NumberThenReturn) => panic!("{:?} carries a number", spec.command),
+                // The copy event needs an element selected on the slide: tests/frames_select.rs
+                // gives it.
+                (_, Input::Copy) => {}
             }
         }
     }

@@ -3,7 +3,8 @@
 //! session lives on another thread ([`crate::SessionThread`]) holds the snapshots it is sent;
 //! one whose session it owns takes a snapshot after each build ([`Snapshot::take`]).
 //!
-//! Bound: the deck and the font set are shared, not copied; the files are a
+//! Bound: the deck, the sites where its elements were written and the font set are shared, not
+//! copied; the files are a
 //! clone of the module sources and of the other files' shared store; the unread fonts are one
 //! entry per font part or file the deck supplies.
 
@@ -12,6 +13,7 @@ use std::sync::Arc;
 use slideglance_doc::{DocError, Sources, UnreadFace};
 use slideglance_font::AppFonts;
 use slideglance_model::deck::Deck;
+use slideglance_registry::Sites;
 
 use crate::Session;
 use crate::cache::PartChanges;
@@ -24,6 +26,9 @@ use crate::state::{BuildState, SourceState};
 pub struct Snapshot<P> {
     /// The deck of the last build that succeeded, `None` while none has.
     pub deck: Option<Arc<Deck>>,
+    /// Where the elements of the last build that succeeded were written: what
+    /// `slideglance_doc::locate` reads beside the deck to name an element.
+    pub sites: Option<Arc<Sites>>,
     /// The deck's files as they were built.
     pub files: Sources,
     /// The app font set the deck is measured in.
@@ -54,6 +59,7 @@ impl<P> Snapshot<P> {
         let (build, writer, source) = (state.build, state.writer.cloned(), state.source);
         Snapshot {
             deck: session.built().map(|b| Arc::clone(&b.deck)),
+            sites: session.built().map(|b| Arc::clone(&b.sites)),
             files: session.files().clone(),
             fonts: session.fonts().cloned(),
             unread_faces: session

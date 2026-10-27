@@ -22,7 +22,8 @@ use crate::View;
 use crate::keys::{
     VIEWER_COMMAND_ABOUT, VIEWER_COMMAND_ALL_SLIDES, VIEWER_COMMAND_BLACK_SCREEN,
     VIEWER_COMMAND_CLEAR_INK, VIEWER_COMMAND_CLOSE_WINDOW, VIEWER_COMMAND_CLOSE_WINDOW__MENU,
-    VIEWER_COMMAND_COMMENTS, VIEWER_COMMAND_END_SHOW, VIEWER_COMMAND_ERASER,
+    VIEWER_COMMAND_COMMENTS, VIEWER_COMMAND_COPY, VIEWER_COMMAND_COPY_LOCATION,
+    VIEWER_COMMAND_COPY_TEXT, VIEWER_COMMAND_END_SHOW, VIEWER_COMMAND_ERASER,
     VIEWER_COMMAND_EXPORT_PDF, VIEWER_COMMAND_EXPORT_PDF__MENU, VIEWER_COMMAND_FIND,
     VIEWER_COMMAND_FIND__MENU, VIEWER_COMMAND_FIRST_SLIDE, VIEWER_COMMAND_FROM_CURRENT,
     VIEWER_COMMAND_FROM_CURRENT__MENU, VIEWER_COMMAND_FROM_START, VIEWER_COMMAND_FROM_START__MENU,
@@ -109,6 +110,9 @@ pub enum Command {
     NotesLarger,
     NotesSmaller,
     EndShow,
+    Copy,
+    CopyText,
+    CopyLocation,
 }
 
 impl Command {
@@ -193,6 +197,9 @@ pub enum Input {
     ShapeClick,
     /// A slide number typed, then Return.
     NumberThenReturn,
+    /// The platform's copy, ⌘C (Ctrl+C): its own event (`egui::Event::Copy`), which the
+    /// browser gives inside its copy event, the one place a page may write the clipboard.
+    Copy,
 }
 
 const fn bare(key: Key) -> Input {
@@ -264,6 +271,8 @@ pub enum Need {
     About,
     /// A press on a shape of the slide shown that starts one of its trigger sequences.
     Trigger,
+    /// One element of the slide shown selected (`slideglance_canvas::Mode::Read`).
+    Selection,
     /// The viewer does not carry the command's behaviour: it is never enabled.
     Absent,
 }
@@ -364,7 +373,7 @@ impl CommandSpec {
     pub fn chords(&self) -> impl Iterator<Item = &'static Chord> {
         self.inputs.iter().filter_map(|i| match i {
             Input::Chord(c) => Some(c),
-            Input::Click | Input::ShapeClick | Input::NumberThenReturn => None,
+            Input::Click | Input::ShapeClick | Input::NumberThenReturn | Input::Copy => None,
         })
     }
 }
@@ -480,7 +489,14 @@ pub const COMMANDS: &[CommandSpec] = &[
     // NOT_IMPLEMENTED: the notes' text size.
     row(C::NotesSmaller, "notes-smaller", S, VIEWER_COMMAND_NOTES_SMALLER, Some(Icon::FontDecrease), &[], absent(PRESENTER), true),
     row(C::EndShow, "end-show", S, VIEWER_COMMAND_END_SHOW, Some(Icon::DismissCircle), &[bare(Key::Escape)], within(SHOWS), false),
+    row(C::Copy, "copy", P, VIEWER_COMMAND_COPY, None, &[Input::Copy], When { views: NORMAL, over_pages: false, needs: Need::Selection }, false),
+    row(C::CopyText, "copy-text", P, VIEWER_COMMAND_COPY_TEXT, None, &[], When { views: NORMAL, over_pages: false, needs: Need::Selection }, false),
+    row(C::CopyLocation, "copy-location", P, VIEWER_COMMAND_COPY_LOCATION, None, &[], When { views: NORMAL, over_pages: false, needs: Need::Selection }, false),
 ];
+
+/// The rows of the menu a secondary click on an element of the slide opens (viewer.md
+/// 「텍스트 선택과 복사」).
+pub const ELEMENT_MENU: &[Command] = &[C::CopyText, C::CopyLocation];
 
 /// The commands the viewer built for this platform has, in table order.
 pub fn commands() -> impl Iterator<Item = &'static CommandSpec> {
@@ -851,6 +867,7 @@ pub fn shortcut_text(l10n: &Localizer, command: Command, notation: Notation) -> 
                 l10n.text(VIEWER_KEY_NUMBER),
                 chord_text(l10n, &CHORD_RETURN, notation)
             ),
+            Input::Copy => chord_text(l10n, &CHORD_COPY, notation),
         })
         .collect();
     Some(l10n.text_with(
@@ -862,6 +879,14 @@ pub fn shortcut_text(l10n: &Localizer, command: Command, notation: Notation) -> 
 const CHORD_RETURN: Chord = Chord {
     key: Key::Enter,
     command: false,
+    alt: false,
+    shift: false,
+};
+
+/// The keys of the platform's copy ([`Input::Copy`]), as the sheet and the menus write them.
+const CHORD_COPY: Chord = Chord {
+    key: Key::C,
+    command: true,
     alt: false,
     shift: false,
 };

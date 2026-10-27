@@ -20,6 +20,7 @@ slideglance-render.workspace = true
 slideglance-pdf.workspace = true
 slideglance-pptx.workspace = true
 slideglance-doc.workspace = true
+slideglance-registry.workspace = true
 slideglance-font.workspace = true
 egui.workspace = true
 serde.workspace = true

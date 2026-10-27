@@ -52,6 +52,7 @@ extern crate self as slideglance_viewer;
 
 pub mod about;
 pub mod app_data;
+mod clip;
 pub mod commands;
 pub mod components;
 mod dispatch;
@@ -327,6 +328,8 @@ pub struct Viewer {
     pending_waking: bool,
     fonts: Option<Result<DeckFonts, LayoutFailure>>,
     canvas: CanvasState,
+    /// Whether the presentation shown is a PPTX package viewed, not a deck folder.
+    package: bool,
     view: View,
     slide: usize,
     query: String,
@@ -458,6 +461,7 @@ impl Default for Viewer {
             pending_waking: false,
             fonts: None,
             canvas: CanvasState::default(),
+            package: false,
             view: View::Normal,
             slide: 0,
             query: String::new(),
@@ -555,6 +559,7 @@ impl Viewer {
     /// Shows `session` from its first slide in the normal view, in place of what was shown.
     pub fn open(&mut self, mut session: Session) {
         self.refusal = None;
+        self.package = false;
         self.shown = Some(Shown::of(&mut session));
         self.session = Some(session);
         #[cfg(not(target_arch = "wasm32"))]

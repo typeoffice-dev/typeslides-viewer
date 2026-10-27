@@ -283,6 +283,46 @@ func pointer(at: CGPoint, click: Bool, secondary: Bool = false) -> Bool {
     return true
 }
 
+/// A left press at `count` times in a row at the point the pointer stands on (a double click
+/// when 2), each press carrying its click count as AppKit counts them.
+func clicks(at: CGPoint, count: Int) -> Bool {
+    guard let source = CGEventSource(stateID: .hidSystemState) else { return false }
+    for n in 1...max(count, 1) {
+        for type in [CGEventType.leftMouseDown, .leftMouseUp] {
+            guard let e = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: at, mouseButton: .left)
+            else { return false }
+            e.setIntegerValueField(.mouseEventClickState, value: Int64(n))
+            e.post(tap: .cghidEventTap)
+            usleep(40_000)
+        }
+    }
+    logEvent("pointer \(count) clicks at \(at.x),\(at.y)", to: pid)
+    return true
+}
+
+/// A left drag from `from` to `to` in `steps` moves, as a person selects text: a press at
+/// `from`, dragged events along the line, a release at `to`. The pointer stays at `to`.
+func drag(from: CGPoint, to: CGPoint, steps: Int) -> Bool {
+    guard let source = CGEventSource(stateID: .hidSystemState) else { return false }
+    func send(_ type: CGEventType, _ at: CGPoint) -> Bool {
+        guard let e = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: at, mouseButton: .left)
+        else { return false }
+        e.post(tap: .cghidEventTap)
+        usleep(30_000)
+        return true
+    }
+    guard send(.mouseMoved, from), send(.leftMouseDown, from) else { return false }
+    let n = max(steps, 1)
+    for i in 1...n {
+        let t = CGFloat(i) / CGFloat(n)
+        let at = CGPoint(x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t)
+        guard send(.leftMouseDragged, at) else { return false }
+    }
+    guard send(.leftMouseUp, to) else { return false }
+    logEvent("drag from \(from.x),\(from.y) to \(to.x),\(to.y)", to: pid)
+    return true
+}
+
 func answer(_ req: [String: Any]) -> [String: Any] {
     let op = req["op"] as? String ?? ""
     switch op {
@@ -345,6 +385,13 @@ func answer(_ req: [String: Any]) -> [String: Any] {
     case "pointer":
         let at = CGPoint(x: req["x"] as? Double ?? 0, y: req["y"] as? Double ?? 0)
         return ["ok": pointer(at: at, click: req["click"] as? Bool ?? false, secondary: req["secondary"] as? Bool ?? false)]
+    case "clicks":
+        let at = CGPoint(x: req["x"] as? Double ?? 0, y: req["y"] as? Double ?? 0)
+        return ["ok": clicks(at: at, count: req["count"] as? Int ?? 1)]
+    case "drag":
+        let from = CGPoint(x: req["x"] as? Double ?? 0, y: req["y"] as? Double ?? 0)
+        let to = CGPoint(x: req["x2"] as? Double ?? 0, y: req["y2"] as? Double ?? 0)
+        return ["ok": drag(from: from, to: to, steps: req["steps"] as? Int ?? 8)]
     case "front":
         let front = NSWorkspace.shared.frontmostApplication
         return ["ok": true, "pid": front?.processIdentifier ?? 0, "name": front?.localizedName ?? ""]
