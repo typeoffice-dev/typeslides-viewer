@@ -297,3 +297,35 @@ fn a_deck_file_linked_out_of_the_deck_is_refused_on_open_and_on_sync() {
         "{error}"
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn an_edit_to_a_file_replaced_by_a_link_out_of_the_deck_is_not_written_outside() {
+    let root = deck_copy("write-linked-out");
+    let mut s = Session::open(&root, None).unwrap();
+    let file = root.join("slides/one.tsx");
+    let original = std::fs::read(&file).unwrap();
+    let outside = root.with_file_name("write-linked-out-one.tsx");
+    std::fs::write(&outside, &original).unwrap();
+    std::fs::remove_file(&file).unwrap();
+    std::os::unix::fs::symlink(&outside, &file).unwrap();
+
+    let source = std::str::from_utf8(&original).unwrap();
+    let at = source.find("분기 보고").unwrap();
+    let error = s
+        .edit(&[SourcePatch {
+            file: "slides/one.tsx".into(),
+            range: at..at + "분기 보고".len(),
+            text: "연간 보고".into(),
+        }])
+        .expect_err("the write through the link is refused");
+    assert!(
+        error.to_string().contains("outside the deck folder"),
+        "{error}"
+    );
+    assert_eq!(
+        std::fs::read(&outside).unwrap(),
+        original,
+        "nothing written outside"
+    );
+}

@@ -11,7 +11,7 @@ use slideglance_doc::{
     Sources, Work, import_pptx_deferred,
 };
 #[cfg(not(target_arch = "wasm32"))]
-use slideglance_doc::{disk_path, read_deck_file};
+use slideglance_doc::{disk_path, read_deck_file, remove_deck_file, write_deck_file};
 use slideglance_font::AppFonts;
 use slideglance_model::assets::ASSET_BUDGET;
 use slideglance_pptx::{PackageOrigin, ReadLimits};
@@ -836,7 +836,8 @@ impl Session {
         written
     }
 
-    /// Writes `paths` from the files held into the deck folder, if the deck has one.
+    /// Writes `paths` from the files held into the deck folder, if the deck has one, never
+    /// through a link that leads out of the deck folder.
     #[cfg(not(target_arch = "wasm32"))]
     fn write(&self, paths: &BTreeSet<String>) -> Result<(), SessionError> {
         let Some(root) = self.root() else {
@@ -849,13 +850,8 @@ impl Session {
                 error,
             };
             match self.files.read(path) {
-                Ok(bytes) => {
-                    if let Some(dir) = file.parent() {
-                        std::fs::create_dir_all(dir).map_err(io)?;
-                    }
-                    std::fs::write(&file, &*bytes).map_err(io)?;
-                }
-                Err(AssetError::Unknown(_)) => match std::fs::remove_file(&file) {
+                Ok(bytes) => write_deck_file(root, path, &bytes).map_err(io)?,
+                Err(AssetError::Unknown(_)) => match remove_deck_file(root, path) {
                     Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(io(e)),
                     _ => {}
                 },
