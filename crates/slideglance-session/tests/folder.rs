@@ -257,3 +257,43 @@ fn a_viewing_session_takes_no_lock_takes_outside_changes_and_refuses_its_own() {
         "a viewer keeps no history"
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn a_deck_file_linked_out_of_the_deck_is_refused_on_open_and_on_sync() {
+    let root = deck_copy("linked-out");
+    let outside = root.with_file_name("linked-out-secret.txt");
+    std::fs::write(&outside, "secret").unwrap();
+    std::os::unix::fs::symlink(&outside, root.join("leak.txt")).unwrap();
+    match Session::open(&root, None) {
+        Err(e) => {
+            let message = e.to_string();
+            assert!(
+                message.contains("leak.txt") && message.contains("outside the deck folder"),
+                "{message}"
+            );
+        }
+        Ok(_) => panic!("a deck with a file linked out of it opened"),
+    }
+
+    std::fs::remove_file(root.join("leak.txt")).unwrap();
+    let mut s = Session::open(&root, None).unwrap();
+    std::fs::rename(
+        root.join("slides/one.tsx"),
+        root.with_file_name("linked-out-one.tsx"),
+    )
+    .unwrap();
+    std::os::unix::fs::symlink(
+        root.with_file_name("linked-out-one.tsx"),
+        root.join("slides/one.tsx"),
+    )
+    .unwrap();
+    let paths = ["slides/one.tsx".to_string()].into_iter().collect();
+    let error = s
+        .sync(&paths)
+        .expect_err("a file linked out of the deck is read");
+    assert!(
+        error.to_string().contains("outside the deck folder"),
+        "{error}"
+    );
+}

@@ -6,12 +6,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-#[cfg(not(target_arch = "wasm32"))]
-use slideglance_doc::disk_path;
 use slideglance_doc::{
     AssetError, BuildProgress, Built, Changed, DocError, Files, ImportForm, ImportOptions, Memo,
     Sources, Work, import_pptx_deferred,
 };
+#[cfg(not(target_arch = "wasm32"))]
+use slideglance_doc::{disk_path, read_deck_file};
 use slideglance_font::AppFonts;
 use slideglance_model::assets::ASSET_BUDGET;
 use slideglance_pptx::{PackageOrigin, ReadLimits};
@@ -574,7 +574,7 @@ impl Session {
         let mut missing = false;
         for path in paths {
             let file = disk_path(root, path);
-            let now = match std::fs::read(&file) {
+            let now = match read_deck_file(root, path) {
                 Ok(bytes) => Some(bytes),
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                     missing = true;
