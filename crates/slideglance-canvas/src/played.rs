@@ -25,7 +25,8 @@
 //! drawn is ready ([`Prepared::Ready`]), and a show waits for that before it plays it, so no
 //! frame of a change between slides rasterises one. Without threads (wasm32) they are
 //! rasterised in the frame as before. At most [`crate::ahead::LAYERS_IN_FLIGHT`] layers wait
-//! on the threads; the ones of a scene no place holds any more are let go.
+//! on the threads, drawn or landed, each counted against [`PLAYED_BUDGET`] at twice its raster
+//! target until it is uploaded; the ones of a scene no place holds any more are let go.
 //!
 //! Live editing: an edit drops the places of the slides it changed and the layers waiting for
 //! them; what lands for them after is thrown away. Nothing of another slide is redrawn.
@@ -288,6 +289,9 @@ struct Pending {
     scene: Scene,
     size: [u32; 2],
     items: Vec<Item>,
+    /// The bytes it is counted at against [`PLAYED_BUDGET`] until it is uploaded or let go:
+    /// its raster target twice, the pixels and the picture made of them.
+    reserved: usize,
     landed: Option<Result<Option<(Pixels, ColorImage)>, CanvasError>>,
 }
 
@@ -944,8 +948,13 @@ impl PlayedCache {
                 layers.push(layer);
                 continue;
             }
+            // A raster past `pixels` is left for the frame that shows it.
+            let big = |target: Option<PixelBox>| {
+                pixels.is_some_and(|p| target.is_some_and(|t| box_bytes(t) / 4 > p))
+            };
             // A layer drawn by the threads is uploaded once it lands, as many in a frame as
-            // `count` lets; until then the place waits for it.
+            // `count` lets; until then the place waits for it. What the threads draw and what
+            // landed is counted against the budget with what the places hold.
             if let Some(pool) = pool.as_mut() {
                 let keep = foldable && wrap.is_none();
                 let target = reach(&content, scale, size);
@@ -964,6 +973,7 @@ impl PlayedCache {
                         let Some(answer) = pending.remove(at).landed else {
                             continue;
                         };
+                        let waiting: usize = pending.iter().map(|p| p.reserved).sum();
                         drawn += 1;
                         work.layers += 1;
                         work.items += content.len() as u64;
@@ -977,7 +987,8 @@ impl PlayedCache {
                             None => (None, None, 0),
                             Some((pixels, image)) => {
                                 let bytes = pixels.bytes() * if keep { 2 } else { 1 };
-                                if live + bytes > PLAYED_BUDGET {
+                                // Past the budget the pixels landed are let go.
+                                if live + waiting + bytes > PLAYED_BUDGET {
                                     slot.layers.clear();
                                     return Ok(false);
                                 }
@@ -1002,12 +1013,27 @@ impl PlayedCache {
                         slot.waiting = true;
                         continue;
                     }
-                    // Past the layers the threads draw at once, it is sent when one lands.
-                    (Some(_), None) if pool.drawers.layers_in_flight.len() >= LAYERS_IN_FLIGHT => {
+                    // A raster past `pixels` is not sent either.
+                    (Some(target), None) if big(Some(target)) => continue,
+                    // Past the layers waited for at once, drawn or landed, it is sent when one
+                    // is uploaded.
+                    (Some(_), None) if pending.len() >= LAYERS_IN_FLIGHT => {
                         slot.waiting = true;
                         continue;
                     }
                     (Some(target), None) => {
+                        let reserved = 2 * box_bytes(target);
+                        let waiting: usize = pending.iter().map(|p| p.reserved).sum();
+                        if live + waiting + reserved > PLAYED_BUDGET {
+                            // It is sent once what is waited for is uploaded; with nothing
+                            // waited for, the scene does not fit.
+                            if pending.is_empty() {
+                                slot.layers.clear();
+                                return Ok(false);
+                            }
+                            slot.waiting = true;
+                            continue;
+                        }
                         *next_job += 1;
                         let job = LayerJob {
                             id: *next_job,
@@ -1023,6 +1049,7 @@ impl PlayedCache {
                                 scene: slot.scene.clone(),
                                 size,
                                 items: content,
+                                reserved,
                                 landed: None,
                             });
                             slot.waiting = true;
@@ -1031,10 +1058,6 @@ impl PlayedCache {
                     }
                 }
             }
-            // A raster past `pixels` is left for the frame that shows it.
-            let big = |target: Option<PixelBox>| {
-                pixels.is_some_and(|p| target.is_some_and(|t| box_bytes(t) / 4 > p))
-            };
             if count.is_some_and(|c| drawn >= c) || big(reach(&content, scale, size)) {
                 continue;
             }
@@ -1574,6 +1597,62 @@ mod tests {
             faces: Vec::new(),
             text_ranges: Vec::new(),
         }
+    }
+
+    #[test]
+    #[cfg(not(target_arch = "wasm32"))]
+    fn layers_waited_for_on_the_threads_stay_within_the_budget() {
+        // Forty layers of 2000 by 2000 pixels, 16 MB each: far past the budget together.
+        let side = 2000.0;
+        let mut frame = filled(side, side, (0, 0, 0));
+        for n in 0..40u8 {
+            let mut one = filled(side, side, (n, 0, 0));
+            frame.list.items.append(&mut one.list.items);
+        }
+        let ctx = Context::default();
+        let mut drawers = Drawers::default();
+        let mut cache = PlayedCache::default();
+        let scene = Scene::Transition("a".to_owned(), "b".to_owned());
+        let mut answer = Prepared::Waiting;
+        for _ in 0..2000 {
+            let played = Played {
+                scene: scene.clone(),
+                frame: Frame {
+                    list: frame.list.clone(),
+                    faces: Vec::new(),
+                    text_ranges: Vec::new(),
+                },
+                rest: None,
+            };
+            answer = cache
+                .prepare(
+                    &ctx,
+                    played,
+                    &BTreeSet::new(),
+                    1.0,
+                    usize::MAX,
+                    None,
+                    Some(&mut drawers),
+                )
+                .unwrap();
+            let waiting: usize = cache.pending.iter().map(|p| p.reserved).sum();
+            let held = cache.held().2;
+            assert!(
+                held + waiting <= PLAYED_BUDGET,
+                "{held} bytes held and {waiting} waited for"
+            );
+            assert!(cache.pending.len() <= LAYERS_IN_FLIGHT);
+            if answer != Prepared::Waiting {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert_eq!(
+            answer,
+            Prepared::Ready,
+            "the scene refused, drawn in its frames"
+        );
+        assert!(cache.pending.is_empty(), "nothing waited for once refused");
     }
 
     #[test]
