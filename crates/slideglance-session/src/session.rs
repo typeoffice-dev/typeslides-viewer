@@ -882,8 +882,8 @@ impl Session {
             Ok(built) => {
                 let (changes, drawn) = match &self.built {
                     Some(old) => {
-                        let applied = PartChanges::between(&old.deck, &built.deck);
-                        let drawn = PartChanges::drawn_between(&old.deck, &built.deck, &applied);
+                        let applied = PartChanges::between(old, &built);
+                        let drawn = PartChanges::drawn_between(old, &built, &applied);
                         (applied, drawn)
                     }
                     None => (PartChanges::everything(), PartChanges::everything()),
