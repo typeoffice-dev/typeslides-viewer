@@ -23,6 +23,7 @@ import { Mockup } from "./lib/mockup.mjs";
 import { readStrings, text } from "./lib/strings.mjs";
 import { normalViewScenarios } from "./web/normal-view.mjs";
 import { webScenarios } from "./web/scenarios.mjs";
+import { selectScenarios as webSelectScenarios } from "./web/select.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "../..");
@@ -304,7 +305,7 @@ async function main() {
   };
   mkdirSync(shared.evidence, { recursive: true });
   const desktop = desktopScenarios();
-  const web = [...webScenarios(), ...normalViewScenarios()];
+  const web = [...webScenarios(), ...normalViewScenarios(), ...webSelectScenarios];
   const implemented = [...desktop, ...web].map((s) => s.id);
   try {
     if (!opts.only || opts.only === "features") await features(browser, implemented);

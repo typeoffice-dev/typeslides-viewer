@@ -335,6 +335,26 @@
         "frame:뷰어 · 시작 쪽 · 새 창에서 열기",
         "frame:뷰어 · 창 없음"
       ]
+    },
+    "desktop/select-copy": {
+      "covers": [
+        "command:copy-location@desktop",
+        "command:copy-text@desktop",
+        "command:copy@desktop",
+        "frame:뷰어 · 요소 바로 가기 메뉴",
+        "frame:뷰어 · 요소 선택",
+        "frame:뷰어 · 텍스트 선택"
+      ]
+    },
+    "web/select-copy": {
+      "covers": [
+        "command:copy-location@web",
+        "command:copy-text@web",
+        "command:copy@web",
+        "frame:뷰어 웹 · 요소 바로 가기 메뉴",
+        "frame:뷰어 웹 · 요소 선택",
+        "frame:뷰어 웹 · 텍스트 선택"
+      ]
     }
   },
   "waiting": {

@@ -22,3 +22,4 @@ viewer-slides-state-font-missing = Font not downloaded
 viewer-slides-state-building = Being drawn
 viewer-slides-section-collapse = Collapse section
 viewer-slides-section-expand = Expand section
+viewer-slides-shown = Slide { $number }

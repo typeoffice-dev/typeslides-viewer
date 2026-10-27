@@ -314,6 +314,7 @@ impl Viewer {
         match Session::view_pptx(origin, limits, fonts) {
             Ok(session) => {
                 self.open(session);
+                self.package = true;
                 true
             }
             Err(e) => {

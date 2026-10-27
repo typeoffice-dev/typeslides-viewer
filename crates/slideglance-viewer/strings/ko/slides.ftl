@@ -22,3 +22,4 @@ viewer-slides-state-font-missing = 글꼴 없음
 viewer-slides-state-building = 그리는 중
 viewer-slides-section-collapse = 섹션 접기
 viewer-slides-section-expand = 섹션 펼치기
+viewer-slides-shown = 슬라이드 { $number }

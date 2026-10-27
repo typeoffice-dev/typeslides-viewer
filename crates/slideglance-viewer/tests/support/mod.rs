@@ -156,12 +156,23 @@ pub fn viewer_in(dir: &Path) -> Viewer {
 /// `viewer` in a window of `size` drawn in `language`, its look applied with the app font set as
 /// the apps apply it, and run until it settles.
 pub fn framed(
-    mut viewer: Viewer,
+    viewer: Viewer,
     language: slideglance_l10n::Language,
     size: (f32, f32),
 ) -> egui_kittest::Harness<'static, Framed> {
+    framed_stepping(viewer, language, size, 0.25)
+}
+
+/// [`framed`] whose every step moves the clock by `step` seconds.
+pub fn framed_stepping(
+    mut viewer: Viewer,
+    language: slideglance_l10n::Language,
+    size: (f32, f32),
+    step: f32,
+) -> egui_kittest::Harness<'static, Framed> {
     viewer.set_language(language);
     let mut harness = egui_kittest::Harness::builder()
+        .with_step_dt(step)
         .with_theme(Theme::Light)
         .with_size(egui::vec2(size.0, size.1))
         .with_pixels_per_point(1.0)
