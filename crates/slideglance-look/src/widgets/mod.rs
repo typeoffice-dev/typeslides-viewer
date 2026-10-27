@@ -47,7 +47,7 @@ pub use keys::{KeyCap, KeyRow, key_card, key_columns};
 pub use layout::{Edge, Surface, WindowLayout, button_row, rule, scrolled};
 pub use list::{ListResponse, ListRow, ListSection, SectionName, SectionedList};
 pub use logo::{Logo, LogoError, rasterize_logo};
-pub use menu::{MenuItem, MenuKind, menu_frame, menu_separator};
+pub use menu::{ContextRow, MenuItem, MenuKind, context_menu, menu_frame, menu_separator};
 pub use message::{MessageBar, MessageBarResponse, MessageKind};
 pub use popover::{Report, ReportRow, ReportSection, report_frame};
 pub use settings::SettingRow;
