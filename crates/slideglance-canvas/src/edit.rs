@@ -52,6 +52,7 @@ pub use drag::{Drag, Dragged};
 pub use words::{Composition, Words};
 
 mod drag;
+mod read;
 mod words;
 
 /// How near a connection site, in screen points, a dragged connector end attaches to it.
