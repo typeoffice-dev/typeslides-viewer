@@ -20,6 +20,7 @@ use egui::epaint::Shape;
 use egui::{Context, RawInput, Rect, TextureId, ViewportId, pos2, vec2};
 use slideglance_doc::{ENTRY, Files};
 use slideglance_font::{AppFonts, ArrivingSource};
+use slideglance_playback::Position;
 use slideglance_session::Session;
 use slideglance_viewer::{View, Viewer};
 use support::{deck_in, scratch, viewer_in};
@@ -35,6 +36,8 @@ struct Window {
     next: Option<Instant>,
     /// The longest a frame ran since [`Window::new`], not counting the wait for it.
     longest: Duration,
+    /// The longest side of a texture the screen takes, `None` for egui's default.
+    texture_side: Option<usize>,
 }
 
 impl Window {
@@ -43,6 +46,7 @@ impl Window {
             ctx: Context::default(),
             next: Some(Instant::now()),
             longest: Duration::ZERO,
+            texture_side: None,
         }
     }
 
@@ -66,6 +70,7 @@ impl Window {
         }
         let input = RawInput {
             screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 800.0))),
+            max_texture_side: self.texture_side,
             ..RawInput::default()
         };
         let started = Instant::now();
@@ -212,6 +217,11 @@ fn a_show_started_before_its_faces_arrive_draws_its_slides_once_they_do() {
 /// edges after its own: slides whose picture takes a long time to draw at a full screen's
 /// size, as photographs framed by glowing panels do.
 fn glowing_deck(dir: &Path, count: usize) -> PathBuf {
+    glowing_deck_with(dir, count, "")
+}
+
+/// [`glowing_deck`], each glowing slide's element carrying `attributes` after its key.
+fn glowing_deck_with(dir: &Path, count: usize, attributes: &str) -> PathBuf {
     let deck = deck_in(dir, "glowing");
     let mut slides = String::new();
     for i in 0..count {
@@ -223,7 +233,7 @@ fn glowing_deck(dir: &Path, count: usize) -> PathBuf {
             ));
         }
         slides.push_str(&format!(
-            "    <Slide layout=\"title-content\" key=\"glow-{i}\">\n{shapes}    </Slide>\n"
+            "    <Slide layout=\"title-content\" key=\"glow-{i}\"{attributes}>\n{shapes}    </Slide>\n"
         ));
     }
     let source = format!(
@@ -269,6 +279,59 @@ fn a_show_of_slides_slow_to_draw_never_holds_up_a_frame() {
         w.ctx.request_repaint();
     }
     let longest = w.longest;
+    assert!(
+        longest < FRAME_BOUND,
+        "a frame of the show took {longest:?}"
+    );
+}
+
+/// The glowing slides, each coming in by a fade (`docs/design/playback.md` 「화면 전환」).
+const FADE_IN: &str = " transition={{ fade: true, spd: \"slow\" }}";
+
+#[test]
+fn a_transition_between_slides_slow_to_draw_never_holds_up_a_frame() {
+    let dir = scratch("show-glowing-fade");
+    let deck = glowing_deck_with(&dir, 2, FADE_IN);
+    let mut v = viewer_in(&dir);
+    let mut w = Window::new();
+    // A Retina screen whose textures take a whole slide at its size, as a GPU's do: each slide
+    // a change shows is a layer of 2560 by 1440 pixels.
+    w.ctx.set_pixels_per_point(2.0);
+    w.texture_side = Some(16384);
+    v.open_path(&deck);
+    w.until(&mut v, "opening", |v, _| !v.opening_pending());
+    assert_eq!(
+        v.presentation().map(|d| d.slides.len()),
+        Some(3),
+        "{:?}",
+        v.open_refusal()
+    );
+    v.set_view(View::Show);
+    let mut changes = 0;
+    for slide in 0..3 {
+        // Each slide comes in by its fade, then is shown at rest.
+        let mut faded = false;
+        w.until(&mut v, &format!("slide {}", slide + 1), |v, painted| {
+            faded |= matches!(v.show_position(), Some(Position::Transition { .. }));
+            matches!(v.show_position(), Some(Position::Step { slide: s, .. }) if *s == slide)
+                && !painted.is_empty()
+        });
+        if slide > 0 {
+            assert!(faded, "slide {} came in without its fade", slide + 1);
+            changes += 1;
+        }
+        let stood = Instant::now() + Duration::from_millis(500);
+        while let Some(left) = stood.checked_duration_since(Instant::now()) {
+            if w.frame_within(&mut v, left).is_none() {
+                break;
+            }
+        }
+        v.advance(true);
+        w.ctx.request_repaint();
+    }
+    assert_eq!(changes, 2);
+    let longest = w.longest;
+    eprintln!("longest frame of the show with fades: {longest:?}");
     assert!(
         longest < FRAME_BOUND,
         "a frame of the show took {longest:?}"

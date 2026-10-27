@@ -17,6 +17,8 @@ use egui::{
 };
 use slideglance_draw::{Affine, NodeKey, Point, Rect as SlideRect};
 use slideglance_model::deck::Deck;
+use slideglance_playback::TransitionKind;
+use slideglance_playback::transition::Transition;
 use slideglance_raster::ImageCache;
 use slideglance_render::RenderOptions;
 
@@ -26,7 +28,7 @@ use crate::edit::{Drag, Dragged, EditState, Handle, Intent, box_of, top_level};
 use crate::handle::handles;
 use crate::hit::{Answers, Laid};
 use crate::place::{Mark, SlideLayout};
-use crate::played::{PlayedCache, Playing, moving_keys};
+use crate::played::{PlayedCache, Playing, Prepared, moving_keys};
 use crate::transform::{SlideTransform, Zoom};
 
 /// What the canvas does with input.
@@ -489,6 +491,11 @@ pub struct AheadLimits {
     pub pixels: Option<usize>,
 }
 
+/// The points of a change between slides, as fractions of its time, whose frames draw it
+/// ahead ([`Canvas::prepare`]): its start, its middle and its end, between which a transition
+/// shows each slide it draws.
+const TRANSITION_SAMPLES: [(u32, u32); 3] = [(0, 1), (1, 2), (1, 1)];
+
 /// The slide widget.
 pub struct Canvas<'a, 'o> {
     deck: &'a Deck,
@@ -625,6 +632,10 @@ impl<'a, 'o> Canvas<'a, 'o> {
             fits: false,
         };
         if self.ahead && self.mode == Mode::View && self.rest_drawn_ahead(state) {
+            // A show's slide at rest is its picture: what the place drew played is over.
+            if self.playing.is_some() {
+                state.played.leave(out.response.id);
+            }
             self.show_ahead(ui, state, rect, &mut out);
             return out;
         }
@@ -807,6 +818,100 @@ impl<'a, 'o> Canvas<'a, 'o> {
         state: &mut CanvasState,
         ahead: AheadLimits,
     ) -> Result<bool, CanvasError> {
+        Ok(self.prepare_scene(ctx, rect, state, ahead)? != Prepared::More)
+    }
+
+    /// Whether a show's change between two slides ([`Playing::Transition`]) can play in a
+    /// canvas of `rect` without a frame rasterising: every layer of it drawn. Where drawing
+    /// threads run ([`SlideCache::set_source`]) the layers it lacks are drawn there, and the
+    /// window is woken as they land; without them, and for any other position, it is ready,
+    /// drawn in the frame that shows it.
+    ///
+    /// # Errors
+    ///
+    /// The slides' drawing, the playback or the backend failing.
+    pub fn ready(
+        &self,
+        ctx: &Context,
+        rect: Rect,
+        state: &mut CanvasState,
+    ) -> Result<bool, CanvasError> {
+        if state.cache.source().is_none()
+            || !matches!(self.playing, Some(Playing::Transition { .. }))
+        {
+            return Ok(true);
+        }
+        let all = AheadLimits {
+            layers: usize::MAX,
+            lay_out: true,
+            pixels: None,
+        };
+        Ok(self.prepare_scene(ctx, rect, state, all)? == Prepared::Ready)
+    }
+
+    /// [`Canvas::prepare`], answering how far the scene is drawn. A change between slides is
+    /// drawn ahead from its frames at [`TRANSITION_SAMPLES`] points of its time, so a slide
+    /// one of its frames does not draw (faded in from nothing at its start) is drawn too; a
+    /// morph, whose shapes change in every frame, from the frame asked for alone.
+    fn prepare_scene(
+        &self,
+        ctx: &Context,
+        rect: Rect,
+        state: &mut CanvasState,
+        ahead: AheadLimits,
+    ) -> Result<Prepared, CanvasError> {
+        let Some(Playing::Transition {
+            from,
+            from_timeline,
+            timeline,
+            t,
+        }) = self.playing
+        else {
+            return self.prepare_frame(ctx, rect, state, ahead);
+        };
+        let change = self
+            .deck
+            .slides
+            .get(self.index)
+            .and_then(|s| Transition::of(s.slide.transition.as_deref()));
+        let times: Vec<u32> = match change {
+            Some(c) if !matches!(c.kind, TransitionKind::Morph(_)) => {
+                let last = c.duration.saturating_sub(1);
+                TRANSITION_SAMPLES
+                    .iter()
+                    .map(|(n, d)| last * n / d)
+                    .collect()
+            }
+            _ => vec![t],
+        };
+        let mut answer = Prepared::Ready;
+        for at in times {
+            let sampled = Canvas {
+                playing: Some(Playing::Transition {
+                    from,
+                    from_timeline,
+                    timeline,
+                    t: at,
+                }),
+                ..*self
+            };
+            match sampled.prepare_frame(ctx, rect, state, ahead)? {
+                Prepared::More => return Ok(Prepared::More),
+                Prepared::Waiting => answer = Prepared::Waiting,
+                Prepared::Ready => {}
+            }
+        }
+        Ok(answer)
+    }
+
+    /// Draws ahead the frame this canvas shows ([`Canvas::prepare_scene`]).
+    fn prepare_frame(
+        &self,
+        ctx: &Context,
+        rect: Rect,
+        state: &mut CanvasState,
+        ahead: AheadLimits,
+    ) -> Result<Prepared, CanvasError> {
         let options = RenderOptions {
             edit_geometry: self.mode == Mode::Edit,
             text_ranges: self.playing.is_some_and(|p| p.text_ranges()),
@@ -830,14 +935,14 @@ impl<'a, 'o> Canvas<'a, 'o> {
                 true,
             ) {
                 Ahead::Failed(e) => Err(e),
-                _ => Ok(true),
+                _ => Ok(Prepared::Ready),
             };
         }
         let laid_out = |state: &CanvasState, index: usize| {
             ahead.lay_out || state.cache.holds(self.deck, index, &options)
         };
         if !laid_out(state, self.index) {
-            return Ok(true);
+            return Ok(Prepared::Ready);
         }
         let drawn = state.cache.drawn(self.deck, self.index, &options)?;
         let size = drawn.size();
@@ -858,7 +963,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
                     .cache
                     .picture(ctx, self.deck, self.index, &options, scale)?;
             }
-            return Ok(true);
+            return Ok(Prepared::Ready);
         };
         let (w, h) = size;
         let side = ctx.input(|i| i.max_texture_side) as f64;
@@ -867,7 +972,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             Playing::Transition {
                 from: Some(from), ..
             } if !laid_out(state, *from) => {
-                return Ok(true);
+                return Ok(Prepared::Ready);
             }
             Playing::Transition { from, .. } => from
                 .map(|from| state.cache.drawn(self.deck, from, &options))
@@ -884,11 +989,16 @@ impl<'a, 'o> Canvas<'a, 'o> {
                     .cache
                     .picture(ctx, self.deck, self.index, &options, scale)?;
             }
-            return Ok(true);
+            return Ok(Prepared::Ready);
         };
         let moving = match playing {
             Playing::Step { timeline, .. } => moving_keys(timeline),
             Playing::Transition { .. } => BTreeSet::new(),
+        };
+        // Where drawing threads run, the layers are rasterised there.
+        let drawers = match state.cache.source() {
+            Some(_) => Some(state.cache.drawers()),
+            None => None,
         };
         state.played.prepare(
             ctx,
@@ -897,6 +1007,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             played_scale,
             ahead.layers,
             ahead.pixels,
+            drawers,
         )
     }
 

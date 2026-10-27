@@ -7,6 +7,11 @@
 //! requests a frame asks for, dropped when the frame ends. A thread drawing when its source is
 //! replaced keeps that source (the build's deck and faces, shared) until the picture it draws
 //! is done; a thread ends after the job it draws when the cache is dropped.
+//!
+//! The same threads draw the layers of a show's played scene drawn ahead ([`LayerJob`]): one
+//! run of a scene's display list into its box of pixels, answered once. At most
+//! [`LAYERS_IN_FLIGHT`] are in flight; their answers wait in the queue until the played cache
+//! takes them.
 
 use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
@@ -14,15 +19,20 @@ use std::sync::Mutex;
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::mpsc::{self, Receiver, Sender};
 
-use egui::ColorImage;
 #[cfg(not(target_arch = "wasm32"))]
-use egui::{Context, ViewportId};
+use egui::ViewportId;
+use egui::{ColorImage, Context};
+use slideglance_draw::Item;
 use slideglance_model::deck::Deck;
+use slideglance_playback::Frame;
 use slideglance_raster::ImageCache;
 use slideglance_render::RenderOptions;
 
 use crate::drawn::{CanvasError, DrawnSlide, draw_slide};
 use crate::fonts::DeckFonts;
+use crate::layer_pixels::{PixelBox, Pixels};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::layer_pixels::{draw, image_of};
 
 /// How many threads draw ahead, and so how many pictures are in flight at most: one for a
 /// large slide that takes long and three for the list's small ones beside it. The raster
@@ -33,6 +43,10 @@ pub const DRAWERS: usize = 4;
 /// The most bytes of decoded pictures the drawing threads keep between rasters: beside
 /// [`DRAWERS`] slides in flight and the screen's picture budget, modest on a 16 GB machine.
 pub const IMAGE_BUDGET: usize = 256 << 20;
+
+/// The most layers of played scenes the threads draw at once: a scene drawn ahead asks for
+/// the layers it lacks together, the change between two slides two of them.
+pub const LAYERS_IN_FLIGHT: usize = 16;
 
 /// What the drawing threads draw from: one build's deck and the faces its words are drawn
 /// in, both shared with the screen that shows the build, so making one copies nothing.
@@ -111,6 +125,66 @@ pub(crate) struct Landed {
     pub drawn: Result<(Arc<DrawnSlide>, Pictures), CanvasError>,
 }
 
+/// One layer of a played scene: the items `items` of `frame`'s list rasterised at `scale`
+/// into the box `target`, told from others by `id`.
+#[cfg_attr(
+    target_arch = "wasm32",
+    expect(
+        dead_code,
+        reason = "only drawing threads draw a layer, and wasm32 has none"
+    )
+)]
+pub(crate) struct LayerJob {
+    pub id: u64,
+    pub frame: Arc<Frame>,
+    pub items: Vec<Item>,
+    pub scale: f64,
+    pub target: PixelBox,
+}
+
+/// A layer drawn: its job's id and its pixels with their picture as a texture takes it,
+/// `None` when they cover nothing.
+pub(crate) struct LayerLanded {
+    pub id: u64,
+    pub pixels: Result<Option<(Pixels, ColorImage)>, CanvasError>,
+}
+
+/// Draws `job`.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn draw_layer(job: &LayerJob) -> LayerLanded {
+    let drawn = draw(
+        &job.frame.list,
+        &job.frame.faces,
+        &job.items,
+        job.scale,
+        job.target,
+    );
+    // The picture is made here too, a copy of every pixel the window's thread is spared.
+    LayerLanded {
+        id: job.id,
+        pixels: drawn.map(|p| {
+            p.map(|p| {
+                let image = image_of(&p);
+                (p, image)
+            })
+        }),
+    }
+}
+
+/// What a drawing thread is handed.
+#[cfg(not(target_arch = "wasm32"))]
+enum Work {
+    Slide(Arc<DrawSource>, Job),
+    Layer(LayerJob),
+}
+
+/// What a drawing thread answers.
+#[cfg(not(target_arch = "wasm32"))]
+enum Answer {
+    Slide(Landed),
+    Layer(LayerLanded),
+}
+
 /// Does `job` from `deck` with `options`: draws the slide unless the job holds its drawing,
 /// and makes its pictures.
 pub(crate) fn draw_job(
@@ -155,6 +229,13 @@ pub(crate) struct Drawers {
     /// Decoded pictures shared by every raster the cache makes, so a photo is decoded once
     /// across edits and sizes; a changed picture has a new key.
     pub images: Arc<ImageCache>,
+    /// The ids of the layers the threads draw now.
+    pub layers_in_flight: Vec<u64>,
+    /// The layers drawn and not yet taken ([`Drawers::take_layers`]).
+    layers_landed: Vec<LayerLanded>,
+    /// The slides drawn and not yet taken ([`Drawers::landed`]).
+    #[cfg(not(target_arch = "wasm32"))]
+    slides_landed: Vec<Landed>,
     #[cfg(not(target_arch = "wasm32"))]
     threads: Option<Threads>,
 }
@@ -167,6 +248,10 @@ impl Default for Drawers {
             in_flight: Vec::new(),
             asked: 0,
             images: Arc::new(ImageCache::new(IMAGE_BUDGET)),
+            layers_in_flight: Vec::new(),
+            layers_landed: Vec::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            slides_landed: Vec::new(),
             #[cfg(not(target_arch = "wasm32"))]
             threads: None,
         }
@@ -175,8 +260,8 @@ impl Default for Drawers {
 
 #[cfg(not(target_arch = "wasm32"))]
 struct Threads {
-    send: Sender<(Arc<DrawSource>, Job)>,
-    landed: Receiver<Landed>,
+    send: Sender<Work>,
+    landed: Receiver<Answer>,
 }
 
 impl Drawers {
@@ -243,6 +328,7 @@ impl Drawers {
             self.threads = None;
         }
         self.in_flight.clear();
+        self.layers_in_flight.clear();
     }
 
     /// Hands `job` to a drawing thread, starting the threads on first use; gives the job
@@ -264,21 +350,83 @@ impl Drawers {
             drawn: None,
             ..job.clone()
         };
-        if let Err(mpsc::SendError((_, job))) = threads.send.send((source, job)) {
+        if let Err(mpsc::SendError(work)) = threads.send.send(Work::Slide(source, job)) {
             self.threads = None;
+            let Work::Slide(_, job) = work else {
+                unreachable!("the work sent is a slide's");
+            };
             return Err(job);
         }
         self.in_flight.push(flying);
         Ok(())
     }
 
+    /// Hands the layer `job` to a drawing thread, starting the threads on first use; gives it
+    /// back when no thread runs. The caller keeps to [`LAYERS_IN_FLIGHT`].
+    ///
+    /// # Errors
+    ///
+    /// The job, when no drawing thread could be started or every one has ended.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn send_layer(&mut self, ctx: &Context, job: LayerJob) -> Result<(), LayerJob> {
+        if self.threads.is_none() {
+            self.threads = Threads::start(ctx, &self.images);
+        }
+        let Some(threads) = &self.threads else {
+            return Err(job);
+        };
+        let id = job.id;
+        if let Err(mpsc::SendError(work)) = threads.send.send(Work::Layer(job)) {
+            self.threads = None;
+            let Work::Layer(job) = work else {
+                unreachable!("the work sent is a layer's");
+            };
+            return Err(job);
+        }
+        self.layers_in_flight.push(id);
+        Ok(())
+    }
+
+    /// No layer is handed to a thread where none runs.
+    #[cfg(target_arch = "wasm32")]
+    #[expect(
+        clippy::unused_self,
+        reason = "the same call as the targets with threads"
+    )]
+    pub fn send_layer(&mut self, _ctx: &Context, job: LayerJob) -> Result<(), LayerJob> {
+        Err(job)
+    }
+
+    /// The layers drawn since the last call.
+    pub fn take_layers(&mut self) -> Vec<LayerLanded> {
+        #[cfg(not(target_arch = "wasm32"))]
+        self.receive();
+        std::mem::take(&mut self.layers_landed)
+    }
+
+    /// Takes what the threads answered, the slides kept for [`Drawers::landed`] and the
+    /// layers for [`Drawers::take_layers`].
+    #[cfg(not(target_arch = "wasm32"))]
+    fn receive(&mut self) {
+        let Some(threads) = &self.threads else {
+            return;
+        };
+        for answer in threads.landed.try_iter() {
+            match answer {
+                Answer::Slide(l) => self.slides_landed.push(l),
+                Answer::Layer(l) => {
+                    self.layers_in_flight.retain(|id| *id != l.id);
+                    self.layers_landed.push(l);
+                }
+            }
+        }
+    }
+
     /// The jobs done since the last call.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn landed(&mut self) -> Vec<Landed> {
-        let Some(threads) = &self.threads else {
-            return Vec::new();
-        };
-        let landed: Vec<Landed> = threads.landed.try_iter().collect();
+        self.receive();
+        let landed = std::mem::take(&mut self.slides_landed);
         for l in &landed {
             if let Some(at) = self.in_flight.iter().position(|j| {
                 j.key == l.job.key
@@ -300,7 +448,7 @@ impl Threads {
     /// job is done. `None` when the system gives no thread.
     fn start(ctx: &Context, images: &Arc<ImageCache>) -> Option<Threads> {
         let viewport = ctx.viewport_id();
-        let (send, jobs) = mpsc::channel::<(Arc<DrawSource>, Job)>();
+        let (send, jobs) = mpsc::channel::<Work>();
         let (answer, landed) = mpsc::channel();
         let jobs = Arc::new(Mutex::new(jobs));
         let mut started = 0;
@@ -322,8 +470,8 @@ impl Threads {
 /// source.
 #[cfg(not(target_arch = "wasm32"))]
 fn drawer(
-    jobs: &Mutex<Receiver<(Arc<DrawSource>, Job)>>,
-    answer: &Sender<Landed>,
+    jobs: &Mutex<Receiver<Work>>,
+    answer: &Sender<Answer>,
     ctx: &Context,
     viewport: ViewportId,
     images: &ImageCache,
@@ -334,10 +482,15 @@ fn drawer(
             Ok(queue) => queue.recv(),
             Err(_) => return,
         };
-        let Ok((source, job)) = next else {
+        let Ok(work) = next else {
             return;
         };
-        let landed = draw_job(&source.deck, &source.fonts.options(), images, job);
+        let landed = match work {
+            Work::Slide(source, job) => {
+                Answer::Slide(draw_job(&source.deck, &source.fonts.options(), images, job))
+            }
+            Work::Layer(job) => Answer::Layer(draw_layer(&job)),
+        };
         if answer.send(landed).is_err() {
             return;
         }

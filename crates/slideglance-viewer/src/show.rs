@@ -63,6 +63,9 @@ pub(crate) struct Show {
     /// egui's input time since which nothing has moved or been due, in seconds, and the slide
     /// and step the show stood at then; `None` while something moves or is due.
     still_since: Option<(f64, (usize, usize))>,
+    /// The step the show's own slide last drew, which stays on the screen while a transition
+    /// from it waits for its slides to be drawn.
+    last_step: Option<Drawn>,
 }
 
 /// How much a still frame of the show draws ahead unless the host says otherwise
@@ -141,6 +144,7 @@ impl Viewer {
                     swipes: SwipeReader::default(),
                     wheel: WheelPager::default(),
                     still_since: None,
+                    last_step: None,
                 });
             }
         }
@@ -188,6 +192,12 @@ impl Viewer {
             Drawn::Step { index, at, .. } => Some((index, at.step, at.t)),
             Drawn::Transition { .. } | Drawn::End => None,
         }
+    }
+
+    /// Whether the transition the show stands in waits for its slides to be drawn.
+    #[must_use]
+    pub fn show_waits(&self) -> Option<bool> {
+        Some(self.show.as_ref()?.playback.waits())
     }
 
     /// How many slides' timelines the show holds.
@@ -571,9 +581,59 @@ impl Viewer {
         let drawn = self.drawn_now(false)?;
         // The canvas takes the whole space left, which the slide drawn ahead is fitted to.
         let rect = Rect::from_min_size(ui.cursor().min, ui.available_size());
+        // A change from black waits on black.
+        let drawn = self.change_ready(ui.ctx(), rect, drawn)?;
+        if let (Drawn::Step { .. }, Some(show)) = (&drawn, &mut self.show) {
+            show.last_step = Some(drawn.clone());
+        }
         let pressed = self.draw_played(ui, drawn, true);
         self.prepare_ahead(ui.ctx(), rect);
         pressed
+    }
+
+    /// What the show draws in place of `drawn`, fitted to `rect`: a transition whose slides
+    /// are not all drawn yet waits for them, its time held at its start, and the slide it
+    /// comes from stays on the screen meanwhile (`None` for a change from black, which waits
+    /// on black). The drawing threads draw them and wake the window as they land; without
+    /// threads it is drawn in the frame and never waits. A transition that started drawn is
+    /// not asked again.
+    fn change_ready(&mut self, ctx: &Context, rect: Rect, drawn: Drawn) -> Option<Drawn> {
+        let Drawn::Transition { index, from, .. } = &drawn else {
+            return Some(drawn);
+        };
+        if !self.show.as_ref()?.playback.waits() {
+            return Some(drawn);
+        }
+        let (index, from) = (*index, *from);
+        let (Some(session), Some(show), Some(Ok(fonts))) =
+            (&self.shown, &mut self.show, &self.fonts)
+        else {
+            return Some(drawn);
+        };
+        let deck = Arc::clone(&session.built()?.deck);
+        let options = fonts.options();
+        let (_, playing) = playing_of(&drawn)?;
+        let ready = Canvas::new(&deck, index, &options)
+            .zoom(Zoom::Fit)
+            .playing(playing)
+            .ahead()
+            .ready(ctx, rect, &mut self.canvas);
+        let waits = match ready {
+            Ok(ready) => !ready,
+            // A change whose slides cannot be drawn ahead is drawn in the frame, which
+            // reports the failure.
+            Err(_) => false,
+        };
+        if !waits {
+            show.playback.change_drawn();
+            return Some(drawn);
+        }
+        match (&show.last_step, from) {
+            (Some(step @ Drawn::Step { index, .. }), Some(from)) if *index == from => {
+                Some(step.clone())
+            }
+            _ => None,
+        }
     }
 
     /// While the show stands still, draws ahead what the next press shows first when it moves

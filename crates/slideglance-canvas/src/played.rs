@@ -19,6 +19,16 @@
 //! pixels in all, past which a place is drawn as one layer. The slides' pictures at rest
 //! ([`Frame`]) are held for at most [`PLAYED_SLOTS`] + 1 slides and released when a build
 //! redraws their slide ([`PlayedCache::invalidate`]).
+//!
+//! Drawn ahead where drawing threads run, a scene's layers are rasterised on them
+//! ([`crate::ahead::LayerJob`]) and only uploaded in a frame: a scene whose layers are all
+//! drawn is ready ([`Prepared::Ready`]), and a show waits for that before it plays it, so no
+//! frame of a change between slides rasterises one. Without threads (wasm32) they are
+//! rasterised in the frame as before. At most [`crate::ahead::LAYERS_IN_FLIGHT`] layers wait
+//! on the threads; the ones of a scene no place holds any more are let go.
+//!
+//! Live editing: an edit drops the places of the slides it changed and the layers waiting for
+//! them; what lands for them after is thrown away. Nothing of another slide is redrawn.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
@@ -26,7 +36,8 @@ use std::sync::Arc;
 
 use egui::epaint::Vertex;
 use egui::{
-    Color32, Context, Id, Mesh, Painter, Rect, Shape, TextureHandle, TextureId, Vec2, pos2,
+    Color32, ColorImage, Context, Id, Mesh, Painter, Rect, Shape, TextureHandle, TextureId, Vec2,
+    pos2,
 };
 use slideglance_color::{ResolvedColor, Rgb};
 use slideglance_draw::{
@@ -38,8 +49,9 @@ use slideglance_playback::{
     At, Frame, PlaybackError, SlidePicture, SlideTimeline, play, transition_into,
 };
 
+use crate::ahead::{Drawers, LAYERS_IN_FLIGHT, LayerJob};
 use crate::drawn::{CanvasError, DrawnSlide};
-use crate::layer_pixels::{PixelBox, Pixels, box_bytes, draw, over, reach, upload};
+use crate::layer_pixels::{PixelBox, Pixels, box_bytes, draw, over, reach, upload, upload_image};
 
 /// The most places the cache draws played slides in at once.
 pub const PLAYED_SLOTS: usize = 2;
@@ -146,6 +158,9 @@ struct Layer {
     /// The move, fade and cut the screen applies to the picture, for a layer whose item only
     /// wraps a picture it has drawn already; `None` for a picture drawn as it stands.
     wrap: Option<Wrap>,
+    /// Whether the last frame drew nothing of it: a layer of a change between slides, or of a
+    /// scene drawn ahead, that another of its frames draws, kept for that one.
+    idle: bool,
 }
 
 /// What a layer's wrapping groups do that the screen composes on the picture of what they
@@ -235,6 +250,8 @@ struct Slot {
     /// from then on.
     over: bool,
     layers: Vec<Layer>,
+    /// Whether layers of the place are drawn by the drawing threads and not yet landed.
+    waiting: bool,
     /// How often each item was rasterised since the scene began.
     rastered: BTreeMap<Ident, u64>,
     used: u64,
@@ -253,6 +270,7 @@ impl Slot {
             moved: BTreeSet::new(),
             over: false,
             layers: Vec::new(),
+            waiting: false,
             rastered: BTreeMap::new(),
             used: 0,
         }
@@ -261,6 +279,33 @@ impl Slot {
     fn bytes(&self) -> usize {
         self.layers.iter().map(|l| l.bytes).sum()
     }
+}
+
+/// A layer of a scene drawn ahead that the drawing threads draw: the place's scene and size
+/// and the items it draws, with its pixels once it has landed.
+struct Pending {
+    id: u64,
+    scene: Scene,
+    size: [u32; 2],
+    items: Vec<Item>,
+    landed: Option<Result<Option<(Pixels, ColorImage)>, CanvasError>>,
+}
+
+/// How far a scene drawn ahead is ([`PlayedCache::prepare`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Prepared {
+    /// Every layer is drawn: a frame that shows the scene only composes them.
+    Ready,
+    /// Layers are left for later frames to draw.
+    More,
+    /// Layers are drawn by the drawing threads, whose landing wakes the window.
+    Waiting,
+}
+
+/// The drawing threads a scene drawn ahead rasterises on, and its frame shared with them.
+pub(crate) struct Pool<'a> {
+    pub drawers: &'a mut Drawers,
+    pub frame: Arc<Frame>,
 }
 
 /// A slide's picture at rest, as the playback reads it, with the drawing it was made from.
@@ -278,6 +323,10 @@ pub struct PlayedCache {
     /// tried again until an edit or a scene shown frees the budget.
     refused: Vec<(Scene, [u32; 2])>,
     rests: Vec<Rest>,
+    /// The layers the drawing threads draw for scenes drawn ahead, and the id the next one
+    /// takes.
+    pending: Vec<Pending>,
+    next_job: u64,
     clock: u64,
     work: PlayWork,
 }
@@ -327,8 +376,13 @@ impl PlayedCache {
         if all {
             self.slots.clear();
             self.rests.clear();
+            self.pending.clear();
             return;
         }
+        self.pending.retain(|p| match &p.scene {
+            Scene::Step(k) => !slides.contains(k),
+            Scene::Transition(a, b) => !slides.contains(a) && !slides.contains(b),
+        });
         self.rests.retain(|r| !slides.contains(&r.key));
         self.slots.retain(|s| match &s.scene {
             Scene::Step(k) => !slides.contains(k),
@@ -361,6 +415,12 @@ impl PlayedCache {
             self.rests.remove(0);
         }
         frame
+    }
+
+    /// Lets go of what the place `id` drew played: it shows a slide at rest now, its
+    /// picture at rest serving, and the change or the steps it drew are over.
+    pub(crate) fn leave(&mut self, id: Id) {
+        self.slots.retain(|s| s.prepared || s.id != id);
     }
 
     /// Whether `playing` shows the slide `key` at rest, its picture at rest serving: a step
@@ -466,8 +526,17 @@ impl PlayedCache {
         }
         let at = self.slot(id, &scene, size);
         let items = &frame.list.items;
-        let (idents, fits) =
-            self.update(ctx, at, frame, rest.as_deref(), moving, scale, None, None)?;
+        let (idents, fits) = self.update(
+            ctx,
+            at,
+            frame,
+            rest.as_deref(),
+            moving,
+            scale,
+            None,
+            None,
+            None,
+        )?;
         if !fits {
             // Past the budget the places prepared go first, then the other places, then this
             // one is drawn as one layer; one that does not fit even so is not drawn played.
@@ -477,7 +546,7 @@ impl PlayedCache {
             };
             self.slots[at].over = true;
             let all = one_layer(items.len());
-            if !self.layers(ctx, at, frame, &idents, all, scale, size, None, None)? {
+            if !self.layers(ctx, at, frame, &idents, all, scale, size, None, None, None)? {
                 self.slots.clear();
                 return Ok(false);
             }
@@ -494,7 +563,7 @@ impl PlayedCache {
         slot.last = idents.iter().cloned().zip(items.iter().cloned()).collect();
         let full = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
         let (w, h) = (bounds.width, bounds.height);
-        for layer in &slot.layers {
+        for layer in slot.layers.iter().filter(|l| !l.idle) {
             let Some((texture, cut)) = &layer.picture else {
                 continue;
             };
@@ -541,6 +610,7 @@ impl PlayedCache {
         scale: f64,
         budget: Option<usize>,
         pixels: Option<usize>,
+        pool: Option<Pool<'_>>,
     ) -> Result<(Vec<Ident>, bool), CanvasError> {
         let bounds = frame.list.bounds();
         let size = [side(bounds.width * scale), side(bounds.height * scale)];
@@ -585,18 +655,22 @@ impl PlayedCache {
             }
             runs
         };
-        let fits = self.layers(ctx, at, frame, &idents, runs, scale, size, budget, pixels)?;
+        let fits = self.layers(
+            ctx, at, frame, &idents, runs, scale, size, budget, pixels, pool,
+        )?;
         Ok((idents, fits))
     }
 
     /// Draws ahead what `played`, whose slide's effects target the elements `moving`, shows at
     /// `scale` device pixels a slide px: at most `budget` of its layers are rasterised in a
     /// place of its own, which the first frame that shows its scene at that size takes over.
-    /// Answers whether every layer is drawn.
+    /// With `drawers` running threads the layers are rasterised there and `budget` of the ones
+    /// landed uploaded. Answers how far the scene is drawn.
     ///
     /// # Errors
     ///
     /// [`CanvasError::Raster`] when the backend refuses a layer.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn prepare(
         &mut self,
         ctx: &Context,
@@ -605,17 +679,28 @@ impl PlayedCache {
         scale: f64,
         budget: usize,
         pixels: Option<usize>,
-    ) -> Result<bool, CanvasError> {
+        mut drawers: Option<&mut Drawers>,
+    ) -> Result<Prepared, CanvasError> {
         let Played { scene, frame, rest } = played;
         let bounds = frame.list.bounds();
         let size = [side(bounds.width * scale), side(bounds.height * scale)];
+        if let Some(d) = drawers.as_deref_mut() {
+            for landed in d.take_layers() {
+                if let Some(p) = self.pending.iter_mut().find(|p| p.id == landed.id) {
+                    p.landed = Some(landed.pixels);
+                }
+            }
+            // A layer whose threads ended before it landed is asked for again.
+            self.pending
+                .retain(|p| p.landed.is_some() || d.layers_in_flight.contains(&p.id));
+        }
         if self.refused.contains(&(scene.clone(), size))
             || self
                 .slots
                 .iter()
                 .any(|s| !s.prepared && s.scene == scene && s.size == size)
         {
-            return Ok(true);
+            return Ok(Prepared::Ready);
         }
         self.clock += 1;
         let at = match self
@@ -643,7 +728,16 @@ impl PlayedCache {
             }
         };
         self.slots[at].used = self.clock;
+        // The layers waited for of a scene no place holds are let go.
+        let slots = &self.slots;
+        self.pending
+            .retain(|p| slots.iter().any(|s| s.scene == p.scene && s.size == p.size));
         let before = self.work.layers;
+        let frame = Arc::new(frame);
+        let pool = drawers.map(|drawers| Pool {
+            drawers,
+            frame: Arc::clone(&frame),
+        });
         let (idents, fits) = self.update(
             ctx,
             at,
@@ -653,21 +747,29 @@ impl PlayedCache {
             scale,
             Some(budget),
             pixels,
+            pool,
         )?;
         if !fits {
             // A scene drawn ahead that does not fit beside what is held is not kept.
             let refused = self.slots.remove(at);
             self.refused.push((refused.scene, refused.size));
-            return Ok(true);
+            return Ok(Prepared::Ready);
         }
         let slot = &mut self.slots[at];
         slot.last = idents
             .into_iter()
             .zip(frame.list.items.iter().cloned())
             .collect();
+        let waiting = slot.waiting;
         let drawn = self.work.layers - before;
         self.work.prepared += drawn;
-        Ok(drawn < budget as u64)
+        Ok(if drawn >= budget as u64 {
+            Prepared::More
+        } else if waiting {
+            Prepared::Waiting
+        } else {
+            Prepared::Ready
+        })
     }
 
     /// The index of the place `id`, made for `scene` at `size` or started again when it
@@ -733,7 +835,9 @@ impl PlayedCache {
     /// has the others folded onto them, and any other is rasterised into the box its items
     /// reach, at most `count` of them when one is given. Each allocation is counted against
     /// [`PLAYED_BUDGET`] with every place's pixels and the raster target before it is made:
-    /// answers `false`, the place left without layers, when the next one would pass it.
+    /// answers `false`, the place left without layers, when the next one would pass it. With
+    /// `pool` a layer is rasterised on the drawing threads and uploaded once it lands, the
+    /// place waiting for it until then.
     #[allow(clippy::too_many_arguments)]
     fn layers(
         &mut self,
@@ -746,6 +850,7 @@ impl PlayedCache {
         size: [u32; 2],
         count: Option<usize>,
         pixels: Option<usize>,
+        mut pool: Option<Pool<'_>>,
     ) -> Result<bool, CanvasError> {
         // Pixels are kept for a fold only where one can come: a place cut into more than half
         // the layers it may hold. A fold onto a layer without them rasterises its run once.
@@ -773,11 +878,17 @@ impl PlayedCache {
             })
             .collect();
         let work = &mut self.work;
+        let pending = &mut self.pending;
+        let next_job = &mut self.next_job;
         let slot = &mut self.slots[at];
-        // The old layers no run takes are let go before anything is drawn.
+        slot.waiting = false;
+        // The old layers no run takes are let go before anything is drawn, but for a change
+        // between slides and a scene drawn ahead: what one frame does not draw another does (a
+        // slide faded in from nothing at the change's start), so it is kept for the scene.
+        let keeps = slot.prepared || matches!(slot.scene, Scene::Transition(..));
         let mut old: Vec<Option<Layer>> = std::mem::take(&mut slot.layers)
             .into_iter()
-            .filter(|l| wanted.iter().any(|(_, _, c)| l.items == *c || folds(l, c)))
+            .filter(|l| keeps || wanted.iter().any(|(_, _, c)| l.items == *c || folds(l, c)))
             .map(Some)
             .collect();
         let mut live = others + old.iter().flatten().map(|l| l.bytes).sum::<usize>();
@@ -792,6 +903,7 @@ impl PlayedCache {
                     work.composed += 1;
                 }
                 layer.wrap = wrap;
+                layer.idle = false;
                 layers.push(layer);
                 continue;
             }
@@ -828,8 +940,96 @@ impl PlayedCache {
                     *slot.rastered.entry(ident.clone()).or_default() += 1;
                 }
                 layer.items = content;
+                layer.idle = false;
                 layers.push(layer);
                 continue;
+            }
+            // A layer drawn by the threads is uploaded once it lands, as many in a frame as
+            // `count` lets; until then the place waits for it.
+            if let Some(pool) = pool.as_mut() {
+                let keep = foldable && wrap.is_none();
+                let target = reach(&content, scale, size);
+                let found = pending
+                    .iter()
+                    .position(|p| p.scene == slot.scene && p.size == size && p.items == content);
+                let landed = found.is_some_and(|at| pending[at].landed.is_some());
+                match (target, found) {
+                    // Nothing to draw: an empty layer, as a raster would give.
+                    (None, _) => {}
+                    (Some(target), Some(at)) if landed => {
+                        if count.is_some_and(|c| drawn >= c) {
+                            slot.waiting = true;
+                            continue;
+                        }
+                        let Some(answer) = pending.remove(at).landed else {
+                            continue;
+                        };
+                        drawn += 1;
+                        work.layers += 1;
+                        work.items += content.len() as u64;
+                        if wrap.is_some() {
+                            work.composed += 1;
+                        }
+                        for ident in &idents[run] {
+                            *slot.rastered.entry(ident.clone()).or_default() += 1;
+                        }
+                        let (picture, kept, bytes) = match answer? {
+                            None => (None, None, 0),
+                            Some((pixels, image)) => {
+                                let bytes = pixels.bytes() * if keep { 2 } else { 1 };
+                                if live + bytes > PLAYED_BUDGET {
+                                    slot.layers.clear();
+                                    return Ok(false);
+                                }
+                                let name = format!("played layer {}", layers.len());
+                                let picture = upload_image(ctx, image, &pixels, size, name);
+                                work.peak = work.peak.max(live + box_bytes(target) + bytes);
+                                (Some(picture), keep.then_some(pixels), bytes)
+                            }
+                        };
+                        live += bytes;
+                        layers.push(Layer {
+                            items: content,
+                            picture,
+                            pixels: kept,
+                            bytes,
+                            wrap,
+                            idle: false,
+                        });
+                        continue;
+                    }
+                    (Some(_), Some(_)) => {
+                        slot.waiting = true;
+                        continue;
+                    }
+                    // Past the layers the threads draw at once, it is sent when one lands.
+                    (Some(_), None) if pool.drawers.layers_in_flight.len() >= LAYERS_IN_FLIGHT => {
+                        slot.waiting = true;
+                        continue;
+                    }
+                    (Some(target), None) => {
+                        *next_job += 1;
+                        let job = LayerJob {
+                            id: *next_job,
+                            frame: Arc::clone(&pool.frame),
+                            items: content.clone(),
+                            scale,
+                            target,
+                        };
+                        // A layer no thread takes is drawn below, in this frame.
+                        if pool.drawers.send_layer(ctx, job).is_ok() {
+                            pending.push(Pending {
+                                id: *next_job,
+                                scene: slot.scene.clone(),
+                                size,
+                                items: content,
+                                landed: None,
+                            });
+                            slot.waiting = true;
+                            continue;
+                        }
+                    }
+                }
             }
             // A raster past `pixels` is left for the frame that shows it.
             let big = |target: Option<PixelBox>| {
@@ -876,7 +1076,14 @@ impl PlayedCache {
                 pixels,
                 bytes,
                 wrap,
+                idle: false,
             });
+        }
+        if keeps {
+            layers.extend(old.into_iter().flatten().map(|mut l| {
+                l.idle = true;
+                l
+            }));
         }
         slot.layers = layers;
         Ok(true)
