@@ -467,6 +467,19 @@ fn secondary_click(h: &mut Harness<'static, State>, at: egui::Pos2) {
     }
 }
 
+/// A row pressed by a screen reader (an AccessKit click, no pointer) answers and closes the
+/// menu as a pointer press does.
+#[test]
+fn a_context_menu_row_pressed_by_a_screen_reader_closes_the_menu() {
+    let mut h = harness(420.0, 320.0, 1.0, context_area);
+    secondary_click(&mut h, egui::pos2(40.0, 40.0));
+    let about = copy(&h.state().l10n, "w-about").as_str().to_owned();
+    h.get_by_label(&about).click_accesskit();
+    h.run();
+    assert_eq!(h.state().text, "0");
+    assert!(h.query_by_label(&about).is_none());
+}
+
 #[test]
 fn context_menu_snapshot() {
     let mut h = harness(420.0, 320.0, 1.0, context_area);

@@ -15,11 +15,11 @@ export const TITLE = "SlideGlance 2 분기 보고";
 /// The slide's size in slide px.
 const SLIDE = [1280, 720];
 
-/// Points on the cover, in slide px: the start of the title's line, a point inside its first
+/// Points on the cover, in slide px: a point on the first character of the title's line, a point inside its first
 /// word, the end of a drag over part of the line, and a point of the title's box under its
 /// words.
 export const COVER = {
-  lineStart: [54, 65],
+  lineStart: [62, 65],
   inWord: [120, 65],
   dragTo: [250, 65],
   belowWords: [900, 125],
