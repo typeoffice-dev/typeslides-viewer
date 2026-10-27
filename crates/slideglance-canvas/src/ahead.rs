@@ -102,15 +102,6 @@ pub(crate) struct Job {
     pub drawn: Option<Arc<DrawnSlide>>,
 }
 
-impl Job {
-    /// Whether the job makes the picture `request` asks for.
-    fn makes(&self, request: &Request) -> bool {
-        self.key == request.key
-            && self.index == request.index
-            && self.sizes.iter().any(|(size, _)| *size == request.size)
-    }
-}
-
 /// A slide's pictures, each with the size it was asked at.
 pub(crate) type Pictures = Vec<([usize; 2], ColorImage)>;
 
@@ -189,9 +180,15 @@ struct Threads {
 }
 
 impl Drawers {
-    /// Asks for `request` this frame, unless it is in flight or asked already.
+    /// Asks for `request` this frame, unless it is in flight or asked already. A slide in
+    /// flight at another size is asked for again once it lands, whose landing wakes the
+    /// window: the job then takes the drawing kept, and the slide is laid out once.
     pub fn want(&mut self, request: Request) {
-        if self.in_flight.iter().any(|j| j.makes(&request)) {
+        if self
+            .in_flight
+            .iter()
+            .any(|j| j.key == request.key && j.index == request.index && j.epoch == request.epoch)
+        {
             return;
         }
         let same = |r: &Request| {
@@ -284,7 +281,10 @@ impl Drawers {
         let landed: Vec<Landed> = threads.landed.try_iter().collect();
         for l in &landed {
             if let Some(at) = self.in_flight.iter().position(|j| {
-                j.key == l.job.key && j.index == l.job.index && j.sizes == l.job.sizes
+                j.key == l.job.key
+                    && j.index == l.job.index
+                    && j.epoch == l.job.epoch
+                    && j.sizes == l.job.sizes
             }) {
                 self.in_flight.remove(at);
             }

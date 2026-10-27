@@ -668,9 +668,20 @@ impl SlideCache {
     }
 
     /// Forgets why slides asked for ahead could not be drawn, so they are drawn again when next
-    /// asked for: after the faces a slide waited for arrive.
+    /// asked for: after the faces a slide waited for arrive. The slides being drawn now are
+    /// drawn again too, since a thread may draw one without the faces that arrived: what it
+    /// answers is thrown away when it lands, and the next frame asks for the slide again.
     pub fn retry_failed(&mut self) {
+        let mut again: BTreeSet<String> = self.failed.keys().map(|(key, _)| key.clone()).collect();
+        again.extend(self.ahead.in_flight.iter().map(|job| job.key.clone()));
         self.failed.clear();
+        if again.is_empty() {
+            return;
+        }
+        self.drops += 1;
+        for key in again {
+            self.dropped.insert(key, self.drops);
+        }
     }
 
     /// Whether the drawing of slide `index` of `deck` that `options` ask for is kept, so

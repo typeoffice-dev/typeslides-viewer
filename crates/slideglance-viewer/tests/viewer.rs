@@ -100,14 +100,25 @@ fn work(v: &Viewer) -> CacheWork {
     v.canvas().cache().work()
 }
 
-/// Frames until the canvas's drawing threads drew every picture the frames ask for.
+/// Frames until the canvas's drawing threads drew every picture the frames ask for, the
+/// slides next to the one shown included, which the frame after it lands asks for.
 fn drawn(ctx: &Context, v: &mut Viewer) {
+    drawn_at(ctx, v, Instant::now(), 0.0);
+}
+
+/// [`drawn`] with the clock at `now` and egui's input time at `time`.
+fn drawn_at(ctx: &Context, v: &mut Viewer, now: Instant, time: f64) {
     let end = Instant::now() + Duration::from_secs(120);
-    frame(ctx, v);
-    while v.canvas().cache().ahead_count() != (0, 0) {
+    let idle = |v: &Viewer| v.canvas().cache().ahead_count() == (0, 0);
+    let frame = |v: &mut Viewer| frame_with(ctx, v, now, time, Vec::new());
+    frame(v);
+    while !idle(v) || {
+        frame(v);
+        !idle(v)
+    } {
         assert!(Instant::now() < end, "the slides were never drawn");
         sleep(Duration::from_millis(5));
-        frame(ctx, v);
+        frame(v);
     }
 }
 
@@ -274,7 +285,9 @@ fn the_slide_show_skips_the_hidden_slide_ends_on_black_and_gives_the_screen_back
     assert_eq!(v.showing(), Some(0));
     let out = frame(&ctx, &mut v);
     assert!(commands(&out).contains(&ViewportCommand::Fullscreen(true)));
-    // Frames on one slide draw it once.
+    // The drawing threads draw the slide shown and the slides next to it; frames on one slide
+    // then draw nothing more.
+    drawn(&ctx, &mut v);
     let first = work(&v);
     for _ in 0..10 {
         let out = frame(&ctx, &mut v);
@@ -290,8 +303,8 @@ fn the_slide_show_skips_the_hidden_slide_ends_on_black_and_gives_the_screen_back
             stepped.drawn - first.drawn,
             stepped.rastered - first.rastered
         ),
-        (0, 1),
-        "the next slide, drawn for the find, kept and rasterised once"
+        (0, 0),
+        "the next slide was drawn ahead at the size the show gives it: the press draws nothing"
     );
     frame_with(&ctx, &mut v, Instant::now(), 0.0, key(Key::ArrowRight));
     assert_eq!(
@@ -362,7 +375,8 @@ fn the_presenter_view_shows_the_next_slide_the_notes_and_the_time() {
     assert_eq!(clock(65.5), "01:05");
     assert_eq!(v.notes().as_deref(), Some("Open with the regions."));
     // The slide shown and the next one, each drawn once at its own size, and the next one
-    // drawn ahead at the size the show will give it.
+    // drawn ahead at the size the show will give it, by the drawing threads.
+    drawn_at(&ctx, &mut v, start, 75.5);
     let w = work(&v);
     assert_eq!((w.drawn, w.rastered), (2, 3), "{w:?}");
     for t in 0..10 {
@@ -414,9 +428,7 @@ fn one_edit_in(view: View, name: &str) -> (u64, u64) {
     let mut v = Viewer::new(Session::view(&root, Some(app())).unwrap());
     v.set_view(view);
     let start = Instant::now();
-    for _ in 0..3 {
-        frame_at(&ctx, &mut v, start);
-    }
+    drawn_at(&ctx, &mut v, start, 0.0);
     let before = work(&v);
     let file = root.join("slides/words.tsx");
     let source = std::fs::read_to_string(&file).unwrap();
@@ -424,7 +436,7 @@ fn one_edit_in(view: View, name: &str) -> (u64, u64) {
     until_reported(&v);
     frame_at(&ctx, &mut v, start + DRAIN_INTERVAL);
     assert_eq!(v.session().unwrap().watch_pending(), Some(0));
-    frame_at(&ctx, &mut v, start + DRAIN_INTERVAL);
+    drawn_at(&ctx, &mut v, start + DRAIN_INTERVAL, 0.0);
     let after = work(&v);
     (after.drawn - before.drawn, after.rastered - before.rastered)
 }
@@ -608,28 +620,56 @@ export default function Units() {
     root
 }
 
-/// The slide pictures a frame uploads, each as its pixels.
+/// The slide pictures the frames upload until the drawing threads drew all they were asked
+/// for, each as its pixels: of the slide shown only, the slides next to it drawn ahead left
+/// out. Empty when the slide shown was kept.
 fn uploaded(ctx: &Context, viewer: &mut Viewer) -> Vec<Vec<u8>> {
-    let input = RawInput {
+    let input = || RawInput {
         screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 800.0))),
         ..RawInput::default()
     };
-    let mut output = ctx.run_ui(input, |ui| viewer.show(ui));
-    let pictures = output
-        .textures_delta
-        .set
-        .iter()
+    let end = Instant::now() + Duration::from_secs(120);
+    let mut pictures: Vec<(TextureId, Vec<u8>)> = Vec::new();
+    let mut idle_frames = 0;
+    let mut painted = Vec::new();
+    while idle_frames < 2 {
+        assert!(Instant::now() < end, "the slides were never drawn");
+        let mut output = ctx.run_ui(input(), |ui| viewer.show(ui));
         // The font atlas is egui's own texture and the icons are the look's; the slides are
         // the others.
-        .filter(|(id, _)| **id != TextureId::default() && !viewer.look().holds_texture(**id))
-        .flat_map(|(_, deltas)| deltas.iter())
-        .map(|delta| match &delta.image {
-            ImageData::Color(image) => image.pixels.iter().flat_map(|p| p.to_array()).collect(),
-        })
-        .collect();
-    // No screen takes the pictures uploaded.
-    output.textures_delta.clear();
+        for (id, deltas) in &output.textures_delta.set {
+            if *id == TextureId::default() || viewer.look().holds_texture(*id) {
+                continue;
+            }
+            for delta in deltas {
+                let ImageData::Color(image) = &delta.image;
+                pictures.push((
+                    *id,
+                    image.pixels.iter().flat_map(|p| p.to_array()).collect(),
+                ));
+            }
+        }
+        painted = output
+            .shapes
+            .iter()
+            .filter_map(|c| match &c.shape {
+                egui::Shape::Mesh(m) => Some(m.texture_id),
+                _ => None,
+            })
+            .collect();
+        // No screen takes the pictures uploaded.
+        output.textures_delta.clear();
+        idle_frames = match viewer.canvas().cache().ahead_count() == (0, 0) {
+            true => idle_frames + 1,
+            false => 0,
+        };
+        sleep(Duration::from_millis(5));
+    }
     pictures
+        .into_iter()
+        .filter(|(id, _)| painted.contains(id))
+        .map(|(_, pixels)| pixels)
+        .collect()
 }
 
 /// A chart's display-unit name follows a language switch: the canvas keeps no picture drawn

@@ -9,6 +9,7 @@ import { copyFileSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { readPng } from "../lib/png.mjs";
+import { decodePng } from "../../web-first-paint/page.mjs";
 import { DECK_NAME } from "../desktop/helpers.mjs";
 import { loadingProblems } from "./loading.mjs";
 import { VIEWPORT, WebPage, usingPage } from "./page.mjs";
@@ -257,6 +258,41 @@ export function webScenarios() {
             await changedFrom(web, next, "the previous step of the show");
             await web.press(chord(ctx, "end-show"));
             await backTo(web, base, `Esc after ${id}`);
+          }
+        });
+      },
+    },
+    {
+      // The show started the moment a presentation folder is picked, before its fonts settle:
+      // 「처음부터」 is pressed again and again until the page changes to the show, and each
+      // 「다음」 then changes the slide drawn; the builder's feature deck.
+      id: "web/show-after-open",
+      async run(ctx) {
+        await usingPage(await WebPage.open(ctx), async (web) => {
+          const deck = ctx.copy(ctx.decks.featureFolder, "feature-deck");
+          await web.pickFolder(deck);
+          const began = Date.now();
+          const before = await digest(web);
+          // The show has no status bar: the page's bottom row is the show's black.
+          const inShow = async () => {
+            const clip = { x: 4, y: VIEWPORT.height - 6, width: 2, height: 2 };
+            const shot = decodePng(await web.page.screenshot({ clip }));
+            return shot.pixels[0] < 40 && shot.pixels[1] < 40 && shot.pixels[2] < 40;
+          };
+          while (!(await inShow())) {
+            if (Date.now() - began > 120000) throw new Error("the show never started after the folder was picked");
+            await web.press(chord(ctx, "from-start"));
+            await sleep(100);
+          }
+          let shown = await changedFrom(web, before, "「처음부터」", 120000);
+          ctx.rec.notes.push(`the show started ${Date.now() - began} ms after the folder was picked`);
+          await web.page.screenshot({ path: join(ctx.evidence, "web-show-after-open-0.png") });
+          for (let n = 1; n <= 6; n++) {
+            const pressed = Date.now();
+            await web.press(chord(ctx, "next"));
+            shown = await changedFrom(web, shown, `「다음」 ${n}`).finally(() =>
+              web.page.screenshot({ path: join(ctx.evidence, `web-show-after-open-${n}.png`) }));
+            ctx.rec.notes.push(`「다음」 ${n} drawn ${Date.now() - pressed} ms after the press`);
           }
         });
       },

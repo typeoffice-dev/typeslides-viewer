@@ -626,6 +626,7 @@ impl Viewer {
             let prepared = Canvas::new(&deck, index, &options)
                 .zoom(Zoom::Fit)
                 .playing(playing)
+                .ahead()
                 .prepare(ctx, rect, &mut self.canvas, self.ahead);
             match prepared {
                 Ok(true) => {}
@@ -686,13 +687,24 @@ impl Viewer {
         let out = Canvas::new(&deck, index, &options)
             .zoom(Zoom::Fit)
             .playing(playing)
+            .ahead()
             .show(ui, &mut self.canvas);
         self.drew(index, out.error.as_ref());
         let press = pressed_at(ui, &out.response);
-        let (Some(t), Ok(rest)) = (
-            out.transform,
-            self.canvas.cache_mut().drawn(&deck, index, &options),
-        ) else {
+        // A slide whose picture the drawing threads still draw has no drawing kept yet. Its
+        // drawing is laid out here (no raster) only when a press needs it or its trigger
+        // shapes take presses; else the pointer over a link waits for it to land.
+        let key = deck.slides.get(index).map(|s| s.key.as_str());
+        let cache = self.canvas.cache();
+        let drawn_here = cache.source().is_none()
+            || key.is_some_and(|k| cache.kept(k, index).is_some())
+            || press.is_some()
+            || !triggers.is_empty();
+        let rest = match drawn_here {
+            true => self.canvas.cache_mut().drawn(&deck, index, &options).ok(),
+            false => None,
+        };
+        let (Some(t), Some(rest)) = (out.transform, rest) else {
             return press.map(|_| None);
         };
         // A link under the pointer on the slide shown (not the presenter view's next slide): a
