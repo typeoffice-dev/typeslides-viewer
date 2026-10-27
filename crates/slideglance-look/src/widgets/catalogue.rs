@@ -103,6 +103,11 @@ pub const CATALOGUE: &[CatalogueEntry] = &[
         mockup: ".popmenu, .vw-ddm; .vw-menu for the dark menu",
     },
     CatalogueEntry {
+        widget: "context_menu",
+        parts: &["ContextRow"],
+        mockup: ".vw-ddm of 「뷰어 · 요소 바로 가기 메뉴」",
+    },
+    CatalogueEntry {
         widget: "menu_separator",
         parts: &[],
         mockup: "hr in .popmenu and in VW_MORE",

@@ -22,13 +22,13 @@ use slideglance_l10n::{Key, Language, Localizer};
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use slideglance_look::widgets::page::info_page_with_side;
 use slideglance_look::widgets::{
-    Bar, Button, CATALOGUE, Checkbox, Dialog, DialogButton, DialogHost, DialogKind, DialogSpec,
-    Edge, FindField, Label, ListSection, MenuItem, MenuKind, MessageBar, MessageHost, MessageKind,
-    Notice, PopoverHost, RecentEntry, RecentKind, RecentList, Report, ReportRow, ReportSection,
-    SectionName, SectionedList, SettingRow, SideMenu, SideMenuAnswer, SideMenuEntry, StartAction,
-    StartPage, StatusSegment, StatusState, Surface, TextField, TitleBar, Tone, Toolbar,
-    ToolbarButton, ToolbarCommand, ToolbarItem, WindowLayout, ZoomNames, ZoomSlider, button_row,
-    menu_frame, menu_separator, report_frame, rule, scrolled,
+    Bar, Button, CATALOGUE, Checkbox, ContextRow, Dialog, DialogButton, DialogHost, DialogKind,
+    DialogSpec, Edge, FindField, Label, ListSection, MenuItem, MenuKind, MessageBar, MessageHost,
+    MessageKind, Notice, PopoverHost, RecentEntry, RecentKind, RecentList, Report, ReportRow,
+    ReportSection, SectionName, SectionedList, SettingRow, SideMenu, SideMenuAnswer, SideMenuEntry,
+    StartAction, StartPage, StatusSegment, StatusState, Surface, TextField, TitleBar, Tone,
+    Toolbar, ToolbarButton, ToolbarCommand, ToolbarItem, WindowLayout, ZoomNames, ZoomSlider,
+    button_row, context_menu, menu_frame, menu_separator, report_frame, rule, scrolled,
 };
 use slideglance_look::widgets::{
     Dropdown, KeyCap, KeyRow, Logo, key_card, key_columns, rasterize_logo,
@@ -430,6 +430,66 @@ fn menus_snapshot() {
         });
     });
     finish(&mut h, "menus");
+}
+
+/// A slide-sized area whose secondary click opens the context menu of two rows, the second
+/// disabled; the row pressed is written to the state's text.
+fn context_area(ui: &mut Ui, s: &mut State) {
+    let (_, response) = ui.allocate_exact_size(vec2(400.0, 300.0), egui::Sense::click());
+    let rows = [
+        ContextRow {
+            text: copy(&s.l10n, "w-about"),
+            shortcut: Some(copy(&s.l10n, "w-key-settings")),
+            enabled: true,
+        },
+        ContextRow {
+            text: copy(&s.l10n, "w-export"),
+            shortcut: None,
+            enabled: false,
+        },
+    ];
+    if let Some(i) = context_menu(&s.look, &response, &rows) {
+        s.text = i.to_string();
+    }
+}
+
+fn secondary_click(h: &mut Harness<'static, State>, at: egui::Pos2) {
+    h.hover_at(at);
+    h.run();
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Secondary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.run();
+    }
+}
+
+#[test]
+fn context_menu_snapshot() {
+    let mut h = harness(420.0, 320.0, 1.0, context_area);
+    secondary_click(&mut h, egui::pos2(40.0, 40.0));
+    finish(&mut h, "context_menu");
+}
+
+#[test]
+fn a_context_menu_answers_the_row_pressed_and_closes_on_escape() {
+    let mut h = harness(420.0, 320.0, 1.0, context_area);
+    secondary_click(&mut h, egui::pos2(40.0, 40.0));
+    let about = copy(&h.state().l10n, "w-about").as_str().to_owned();
+    h.get_by_label(&about).click();
+    h.run();
+    assert_eq!(h.state().text, "0");
+    assert!(
+        h.query_by_label(&about).is_none(),
+        "a pressed row closes the menu"
+    );
+    secondary_click(&mut h, egui::pos2(40.0, 40.0));
+    h.key_press(egui::Key::Escape);
+    h.run();
+    assert!(h.query_by_label(&about).is_none(), "Escape closes the menu");
 }
 
 #[test]
@@ -1389,6 +1449,7 @@ const GALLERY: &[(&str, &[&str])] = &[
     ("message_bars", &["MessageBar", "Button"]),
     ("dialog", &["Dialog", "TextField", "Checkbox"]),
     ("menus", &["menu_frame", "MenuItem", "menu_separator"]),
+    ("context_menu", &["context_menu", "MenuItem", "menu_frame"]),
     ("buttons", &["Button", "button_row"]),
     ("text_fields", &["TextField"]),
     ("checkboxes", &["Checkbox"]),
@@ -1588,6 +1649,7 @@ fn every_gallery_frame_fits_in_every_language() {
         ("message_bars_snapshot", message_bars_snapshot),
         ("dialog_snapshot", dialog_snapshot),
         ("menus_snapshot", menus_snapshot),
+        ("context_menu_snapshot", context_menu_snapshot),
         ("buttons_snapshot", buttons_snapshot),
         ("text_fields_snapshot", text_fields_snapshot),
         ("checkboxes_snapshot", checkboxes_snapshot),

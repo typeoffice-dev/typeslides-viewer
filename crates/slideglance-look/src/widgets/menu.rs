@@ -2,7 +2,7 @@
 //! dark one of the presenter view and the show controls (viewer.md 「치수」 발표자 보기 · 메뉴).
 
 use egui::{
-    Color32, CornerRadius, FontFamily, Frame, Response, Role, Sense, Stroke, Ui, Widget,
+    Color32, CornerRadius, FontFamily, Frame, Popup, Response, Role, Sense, Stroke, Ui, Widget,
     WidgetInfo, pos2, vec2,
 };
 use slideglance_l10n::ScreenText;
@@ -11,7 +11,7 @@ use super::{line, name};
 use crate::Look;
 use crate::fonts::bold;
 use crate::icons::{Icon, IconSize};
-use crate::palette::{Palette, colors};
+use crate::palette::{Palette, colors, colors_of};
 use crate::tokens::{LINE_WIDTH, dark_menu, menu, popover, text};
 
 /// Which menu.
@@ -104,6 +104,37 @@ pub fn menu_separator(ui: &mut Ui, kind: MenuKind) -> Response {
         Stroke::new(LINE_WIDTH, m.separator),
     );
     response
+}
+
+/// The light menu a secondary click on `response` opens at the pointer (viewer.md 「위젯」
+/// 바로 가기 메뉴; mockup `.vw-ddm`), a row for each of `rows` with its shortcut, a disabled
+/// row drawn faint. Escape or a press outside closes it, as a pressed row does. Answers the
+/// index of the row pressed this frame.
+pub fn context_menu(look: &Look, response: &Response, rows: &[ContextRow]) -> Option<usize> {
+    let frame = menu_frame(MenuKind::Light, colors_of(&response.ctx));
+    let mut pressed = None;
+    Popup::context_menu(response).frame(frame).show(|ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        for (i, row) in rows.iter().enumerate() {
+            let mut item =
+                MenuItem::new(look, MenuKind::Light, row.text.clone()).enabled(row.enabled);
+            if let Some(s) = &row.shortcut {
+                item = item.shortcut(s.clone());
+            }
+            if ui.add(item).clicked() {
+                pressed = Some(i);
+            }
+        }
+    });
+    pressed
+}
+
+/// A row of a [`context_menu`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ContextRow {
+    pub text: ScreenText,
+    pub shortcut: Option<ScreenText>,
+    pub enabled: bool,
 }
 
 /// A menu row: an optional icon, its name and its shortcut at the right end.
