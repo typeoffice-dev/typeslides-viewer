@@ -62,7 +62,13 @@ pub fn state_of(folder: &str, mode: Mode, index: usize, writable: bool) -> State
 }
 
 pub fn harness_of(state: State) -> Harness<'static, State> {
+    harness_stepping(state, 0.25)
+}
+
+/// [`harness_of`] whose every step moves the clock by `step` seconds.
+pub fn harness_stepping(state: State, step: f32) -> Harness<'static, State> {
     Harness::builder()
+        .with_step_dt(step)
         .with_size(vec2(1280.0, 720.0))
         .build_ui_state(
             |ui, s: &mut State| {

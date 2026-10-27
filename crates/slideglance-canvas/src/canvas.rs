@@ -12,8 +12,8 @@ use egui::epaint::Vertex;
 use egui::output::IMEOutput;
 use egui::{
     Color32, Context, Event, EventFilter, IMEPurpose, Id, Key, KeyboardShortcut, Mesh, Modifiers,
-    Painter, PointerButton, Pos2, Rect, Response, Sense, Shape, Stroke, StrokeKind, TextureId, Ui,
-    Vec2, pos2,
+    Painter, PointerButton, Pos2, Rect, Response, Role, Sense, Shape, Stroke, StrokeKind,
+    TextureId, Ui, Vec2, WidgetInfo, pos2,
 };
 use slideglance_draw::{Affine, NodeKey, Point, Rect as SlideRect};
 use slideglance_model::deck::Deck;
@@ -39,7 +39,15 @@ pub enum Mode {
     /// Also selects, moves, resizes, turns and adjusts elements and edits their words,
     /// handing back [`Intent`]s.
     Edit,
+    /// Also selects one element at a time and the words it draws, to copy them, handing back
+    /// [`Intent::Select`] and [`Intent::Text`] only: edit mode's selection without its
+    /// changes (`crate::edit::read`). The slide shown is drawn with its edit geometry from the
+    /// first press on it.
+    Read,
 }
+
+/// How far apart, in screen points, the two presses of a double click may be.
+const DOUBLE_REACH: f32 = 6.0;
 
 /// How far from a handle, in screen points, a press still takes it.
 pub const HANDLE_REACH: f32 = 6.0;
@@ -65,6 +73,8 @@ pub struct CanvasState {
     pub highlights: Vec<SlideRect>,
     cache: SlideCache,
     played: PlayedCache,
+    /// When and where read mode's last primary press was, to tell a double click.
+    last_press: Option<(f64, Pos2)>,
 }
 
 impl CanvasState {
@@ -109,6 +119,8 @@ pub struct CanvasOutput {
     pub hovered: Option<NodeKey>,
     /// Where the slide stood, when it was drawn.
     pub transform: Option<SlideTransform>,
+    /// The rectangle the slide is drawn in on the screen, when it was drawn.
+    pub slide: Option<Rect>,
     /// What edit mode drew over the slide.
     pub overlay: Overlay,
     /// Why the slide could not be drawn.
@@ -509,6 +521,7 @@ pub struct Canvas<'a, 'o> {
     fit_margin: f32,
     layout: Option<&'a SlideLayout>,
     playing: Option<Playing<'a>>,
+    label: Option<String>,
 }
 
 impl<'a, 'o> Canvas<'a, 'o> {
@@ -527,7 +540,16 @@ impl<'a, 'o> Canvas<'a, 'o> {
             fit_margin: 0.0,
             layout: None,
             playing: None,
+            label: None,
         }
+    }
+
+    /// Publishes the slide to assistive technology as an image named `label` (the host's
+    /// words for it, such as 「슬라이드 3」), with the rectangle it is shown in.
+    #[must_use]
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = Some(label.into());
+        self
     }
 
     /// Draws the slide at a playback position, or the change into it, instead of at rest: a
@@ -615,34 +637,58 @@ impl<'a, 'o> Canvas<'a, 'o> {
 
     /// Draws the slide in all the space `ui` has left and takes this frame's input.
     pub fn show(self, ui: &mut Ui, state: &mut CanvasState) -> CanvasOutput {
+        let label = self.label.clone();
+        let out = self.show_slide(ui, state);
+        // The slide's node stands where the slide is drawn, not over the space around it.
+        if let (Some(_), Some(r)) = (label, out.slide) {
+            ui.ctx().accesskit_node_builder(out.response.id, |node| {
+                node.set_bounds(egui::accesskit::Rect {
+                    x0: f64::from(r.min.x),
+                    y0: f64::from(r.min.y),
+                    x1: f64::from(r.max.x),
+                    y1: f64::from(r.max.y),
+                });
+            });
+        }
+        out
+    }
+
+    fn show_slide(self, ui: &mut Ui, state: &mut CanvasState) -> CanvasOutput {
         let sense = match (self.mode, self.touch_pan) {
             (Mode::View, false) => Sense::hover(),
             (Mode::View, true) => Sense::drag(),
-            (Mode::Edit, _) => Sense::click_and_drag(),
+            (Mode::Edit | Mode::Read, _) => Sense::click_and_drag(),
         };
         let (rect, response) = ui.allocate_exact_size(ui.available_size(), sense);
+        if let Some(label) = &self.label {
+            response.widget_info(|| WidgetInfo::labeled(Role::Image, true, label));
+        }
         let mut out = CanvasOutput {
             response,
             intents: Vec::new(),
             hovered: None,
             transform: None,
+            slide: None,
             overlay: Overlay::default(),
             error: None,
             waiting: false,
             fits: false,
         };
-        if self.ahead && self.mode == Mode::View && self.rest_drawn_ahead(state) {
+        if self.ahead && self.mode != Mode::Edit && self.rest_drawn_ahead(state) {
             // A show's slide at rest is its picture: what the place drew played is over.
             if self.playing.is_some() {
                 state.played.leave(out.response.id);
             }
             self.show_ahead(ui, state, rect, &mut out);
+            if self.mode == Mode::Read {
+                self.read_input(ui, state, &mut out, rect);
+            }
             return out;
         }
         // Edit mode draws the slide with each element's edit geometry; the picture is the
         // same either way.
         let options = RenderOptions {
-            edit_geometry: self.mode == Mode::Edit,
+            edit_geometry: self.mode != Mode::View,
             text_ranges: self.playing.is_some_and(|p| p.text_ranges()),
             ..*self.options
         };
@@ -668,6 +714,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         let space = SlideTransform::space(rect, zoom, self.fit_margin);
         let t = SlideTransform::place(size, space, zoom, pan);
         out.transform = Some(t);
+        out.slide = Some(t.slide_rect(size));
         out.fits = rect.expand(0.5).contains_rect(t.slide_rect(size));
         let painter = ui.painter_at(rect);
         let scale = f64::from(t.scale * ui.ctx().pixels_per_point());
@@ -709,11 +756,14 @@ impl<'a, 'o> Canvas<'a, 'o> {
         }
         let pointer = out.response.hover_pos();
         let zoomed = f64::from(t.scale);
-        if self.mode == Mode::View {
+        if self.mode != Mode::Edit {
             out.hovered = pointer.and_then(|p| {
                 let (x, y) = t.to_slide(p);
                 drawn.element_at(x, y).cloned()
             });
+            if self.mode == Mode::Read {
+                self.read_input(ui, state, &mut out, rect);
+            }
             return out;
         }
         out.hovered = pointer.and_then(|p| {
@@ -913,6 +963,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
                     timeline,
                     t: at,
                 }),
+                label: None,
                 ..*self
             };
             match sampled.prepare_frame(ctx, rect, state, ahead)? {
@@ -1053,6 +1104,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         let space = SlideTransform::space(rect, zoom, self.fit_margin);
         let t = SlideTransform::place(size, space, zoom, pan);
         out.transform = Some(t);
+        out.slide = Some(t.slide_rect(size));
         out.fits = rect.expand(0.5).contains_rect(t.slide_rect(size));
         let painter = ui.painter_at(rect);
         let scale = f64::from(t.scale * ui.ctx().pixels_per_point());
@@ -1097,6 +1149,104 @@ impl<'a, 'o> Canvas<'a, 'o> {
             let (x, y) = t.to_slide(p);
             drawn.element_at(x, y).cloned()
         });
+    }
+
+    /// Read mode's input (`crate::edit::read`) on the slide `out` placed, and the selection
+    /// drawn over it. The slide's drawing with its edit geometry is taken from the cache
+    /// only once a press lands or while something is selected, so a slide only looked at
+    /// draws nothing more than view mode.
+    fn read_input(&self, ui: &Ui, state: &mut CanvasState, out: &mut CanvasOutput, rect: Rect) {
+        let Some(t) = out.transform else {
+            return;
+        };
+        let pointer = out.response.hover_pos();
+        // Every press of this frame, in order: a double click can land within one frame.
+        let presses: Vec<(PointerButton, Modifiers, f64)> = ui.input(|i| {
+            i.events
+                .iter()
+                .filter_map(|e| match e {
+                    Event::PointerButton {
+                        button: button @ (PointerButton::Primary | PointerButton::Secondary),
+                        pressed: true,
+                        modifiers,
+                        ..
+                    } => Some((*button, *modifiers, i.time)),
+                    _ => None,
+                })
+                .collect()
+        });
+        let pointer_in = pointer.filter(|p| rect.contains(*p));
+        if (presses.is_empty() || pointer_in.is_none()) && state.edit.selected.is_empty() {
+            return;
+        }
+        let options = RenderOptions {
+            edit_geometry: true,
+            text_ranges: false,
+            ..*self.options
+        };
+        let drawn = match state.cache.drawn(self.deck, self.index, &options) {
+            Ok(d) => d,
+            Err(e) => {
+                out.error = Some(e);
+                return;
+            }
+        };
+        let slide: &dyn Answers = &*drawn;
+        let zoomed = f64::from(t.scale);
+        let delay = ui.ctx().options(|o| o.input_options.max_double_click_delay);
+        for (index, (button, modifiers, now)) in presses.into_iter().enumerate() {
+            let Some(p) = pointer_in else {
+                break;
+            };
+            let (x, y) = t.to_slide(p);
+            let target = drawn.target(x, y, zoomed);
+            let secondary = button == PointerButton::Secondary;
+            out.intents.extend(
+                state
+                    .edit
+                    .read_press(slide, target, (x, y), modifiers, secondary),
+            );
+            // A second primary press near the first within the double-click delay selects
+            // the word under it; two presses in one frame are such a pair.
+            if !secondary {
+                let double = state.last_press.is_some_and(|(at, q)| {
+                    (index > 0 || now - at <= delay) && q.distance(p) <= DOUBLE_REACH
+                });
+                state.last_press = (!double).then_some((now, p));
+                if double {
+                    state.edit.read_word(slide, (x, y));
+                }
+            }
+        }
+        let at = out.response.interact_pointer_pos().or(pointer);
+        if ui.input(|i| i.pointer.primary_down())
+            && let Some(p) = at
+        {
+            state.edit.drag_words(slide, t.to_slide(p));
+        }
+        if ui.input(|i| i.pointer.primary_released()) {
+            state.edit.drag = None;
+        }
+        // Read mode takes no keyboard focus, so the host's keys (arrows that turn the slide)
+        // stay the host's; Escape and ⌘A are read while no other widget has the keyboard.
+        if !state.edit.selected.is_empty() && ui.memory(|m| m.focused().is_none()) {
+            let events = ui.input(|i| i.events.clone());
+            for event in events {
+                out.intents.extend(state.edit.read_event(&event, slide));
+            }
+        }
+        let size = drawn.size();
+        let mut overlay = Overlay::of(&state.edit, slide, &t, size, None);
+        // Reading draws the selection alone: no caret, handles or editing frame.
+        overlay.caret = None;
+        overlay.handles.clear();
+        overlay.editing = None;
+        overlay.off_slide.clear();
+        if state.edit.editing.is_some() {
+            overlay.outlines.clear();
+        }
+        overlay.paint(&ui.painter_at(rect), None);
+        out.overlay = overlay;
     }
 
     /// A finger dragged over a zoomed slide larger than its space scrolls it.
