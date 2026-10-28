@@ -1042,6 +1042,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         let (w, h) = size;
         let side = ctx.input(|i| i.max_texture_side) as f64;
         let played_scale = scale.min(side / w.max(h).max(1.0));
+        state.played.fit_budget(slide_bytes(size, played_scale));
         let from = match playing {
             Playing::Transition {
                 from: Some(from), ..
@@ -1296,6 +1297,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         let (w, h) = drawn.size();
         let side = ui.ctx().input(|i| i.max_texture_side) as f64;
         let scale = scale.min(side / w.max(h).max(1.0));
+        state.played.fit_budget(slide_bytes((w, h), scale));
         let from = match playing {
             Playing::Transition { from, .. } => from
                 .map(|from| state.cache.drawn(self.deck, from, options))
@@ -1361,4 +1363,11 @@ impl<'a, 'o> Canvas<'a, 'o> {
         }
         state.pan = SlideTransform::clamp_pan(size, rect, state.zoom, state.pan);
     }
+}
+
+/// The bytes of a whole slide of `size` slide px drawn at `scale` device pixels a slide px.
+fn slide_bytes(size: (f64, f64), scale: f64) -> usize {
+    // Rounded up, as the raster's target is.
+    let side = |v: f64| (v * scale).ceil().max(0.0) as usize;
+    side(size.0).saturating_mul(side(size.1)).saturating_mul(4)
 }

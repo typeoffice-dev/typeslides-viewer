@@ -15,8 +15,10 @@
 //!
 //! Bound: [`PLAYED_SLOTS`] places drawn (the show's slide and the presenter's preview), the
 //! one used longest ago released first; at most [`MAX_LAYERS`] layers a place, past which the
-//! elements that did not move this frame are drawn together; and [`PLAYED_BUDGET`] bytes of
-//! pixels in all, past which a place is drawn as one layer. The slides' pictures at rest
+//! elements that did not move this frame are drawn together; and the budget's bytes of pixels
+//! in all, past which a place is drawn as one layer: [`PLAYED_BUDGET`], or [`SHOW_LAYERS`]
+//! whole slides at the size a show draws them, at most an eighth of the memory free
+//! ([`PlayedCache::fit_budget`]). The slides' pictures at rest
 //! ([`Frame`]) are held for at most [`PLAYED_SLOTS`] + 1 slides and released when a build
 //! redraws their slide ([`PlayedCache::invalidate`]).
 //!
@@ -25,7 +27,7 @@
 //! drawn is ready ([`Prepared::Ready`]), and a show waits for that before it plays it, so no
 //! frame of a change between slides rasterises one. Without threads (wasm32) they are
 //! rasterised in the frame as before. At most [`crate::ahead::LAYERS_IN_FLIGHT`] layers wait
-//! on the threads, drawn or landed, each counted against [`PLAYED_BUDGET`] at its raster target
+//! on the threads, drawn or landed, each counted against the budget at its raster target
 //! (twice where its pixels are kept) until it is uploaded; the ones of a scene no place holds any more are let go.
 //!
 //! Live editing: an edit drops the places of the slides it changed and the layers waiting for
@@ -34,6 +36,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use std::sync::Arc;
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::OnceLock;
 
 use egui::epaint::Vertex;
 use egui::{
@@ -49,6 +53,8 @@ use slideglance_model::deck::Deck;
 use slideglance_playback::{
     At, Frame, PlaybackError, SlidePicture, SlideTimeline, play, transition_into,
 };
+#[cfg(not(target_arch = "wasm32"))]
+use sysinfo::{MemoryRefreshKind, RefreshKind, System};
 
 use crate::ahead::{Drawers, LAYERS_IN_FLIGHT, LayerJob};
 use crate::drawn::{CanvasError, DrawnSlide};
@@ -71,6 +77,35 @@ pub const MAX_LAYERS: usize = 96;
 /// The most bytes of pixels the layers of every place hold: about four slides at 3840 by 2160
 /// pixels, the slide shown, the presenter's preview and the change and the slide drawn ahead.
 pub const PLAYED_BUDGET: usize = 128 << 20;
+
+/// The layers of a whole slide at the size a show draws it that the budget holds at least
+/// ([`PlayedCache::fit_budget`]): the change that plays and the next one drawn ahead beside
+/// it, two slides each, and the two the slide shown or the presenter's preview hold.
+pub const SHOW_LAYERS: usize = 6;
+
+/// The share of the memory free when the budget is first sized that it may take at most.
+#[cfg(not(target_arch = "wasm32"))]
+const MEMORY_SHARE: usize = 8;
+
+/// The most bytes the budget may grow to: an eighth of the memory free when first asked,
+/// read once. Without a reading (wasm32), [`PLAYED_BUDGET`].
+fn budget_cap() -> usize {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        static CAP: OnceLock<usize> = OnceLock::new();
+        *CAP.get_or_init(|| {
+            let system = System::new_with_specifics(
+                RefreshKind::nothing().with_memory(MemoryRefreshKind::nothing().with_ram()),
+            );
+            let free = usize::try_from(system.available_memory()).unwrap_or(usize::MAX);
+            (free / MEMORY_SHARE).max(PLAYED_BUDGET)
+        })
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        PLAYED_BUDGET
+    }
+}
 
 /// What a show asks the canvas to draw instead of the slide at rest.
 #[derive(Clone, Copy, Debug)]
@@ -247,7 +282,7 @@ struct Slot {
     last: BTreeMap<Ident, Item>,
     /// The items that changed in some frame of the scene: the ones folded first.
     moved: BTreeSet<Ident>,
-    /// Whether the scene's layers did not fit in [`PLAYED_BUDGET`]: it is drawn as one layer
+    /// Whether the scene's layers did not fit in the budget: it is drawn as one layer
     /// from then on.
     over: bool,
     layers: Vec<Layer>,
@@ -289,7 +324,7 @@ struct Pending {
     scene: Scene,
     size: [u32; 2],
     items: Vec<Item>,
-    /// The bytes it is counted at against [`PLAYED_BUDGET`] until it is uploaded or let go:
+    /// The bytes it is counted at against the budget until it is uploaded or let go:
     /// its raster target, twice for a layer whose pixels are kept beside their picture.
     reserved: usize,
     landed: Option<Result<Option<(Pixels, ColorImage)>, CanvasError>>,
@@ -304,7 +339,7 @@ pub enum Prepared {
     More,
     /// Layers are drawn by the drawing threads, whose landing wakes the window.
     Waiting,
-    /// The scene does not fit in [`PLAYED_BUDGET`] beside what the places hold: the frame
+    /// The scene does not fit in the budget beside what the places hold: the frame
     /// that shows it draws it, and it is drawn ahead again once a place lets go of what it
     /// holds.
     Refused,
@@ -324,7 +359,6 @@ struct Rest {
 }
 
 /// The played slides a canvas draws.
-#[derive(Default)]
 pub struct PlayedCache {
     slots: Vec<Slot>,
     /// The scenes, at their sizes, that did not fit beside what is held when drawn ahead: not
@@ -335,11 +369,51 @@ pub struct PlayedCache {
     /// takes.
     pending: Vec<Pending>,
     next_job: u64,
+    /// The bytes of pixels every place may hold, [`PLAYED_BUDGET`] or more for a large show
+    /// ([`PlayedCache::fit_budget`]).
+    budget: usize,
     clock: u64,
     work: PlayWork,
 }
 
+impl Default for PlayedCache {
+    fn default() -> Self {
+        PlayedCache {
+            slots: Vec::new(),
+            refused: Vec::new(),
+            rests: Vec::new(),
+            pending: Vec::new(),
+            next_job: 0,
+            budget: PLAYED_BUDGET,
+            clock: 0,
+            work: PlayWork::default(),
+        }
+    }
+}
+
 impl PlayedCache {
+    /// The bytes of pixels every place may hold now.
+    #[must_use]
+    pub fn budget(&self) -> usize {
+        self.budget
+    }
+
+    /// Grows the budget for a show whose whole slide takes `layer` bytes at the size it is
+    /// drawn: to [`SHOW_LAYERS`] of them, at most an eighth of the memory free when first
+    /// asked. It does not shrink for a smaller place (the presenter's preview) until every
+    /// slide is dropped ([`PlayedCache::invalidate`]); a scene refused before is tried again
+    /// when it grows.
+    pub fn fit_budget(&mut self, layer: usize) {
+        let budget = layer
+            .saturating_mul(SHOW_LAYERS)
+            .min(budget_cap())
+            .max(self.budget);
+        if budget > self.budget {
+            self.refused.clear();
+            self.budget = budget;
+        }
+    }
+
     /// What the played drawing has done so far.
     #[must_use]
     pub fn work(&self) -> PlayWork {
@@ -385,6 +459,7 @@ impl PlayedCache {
             self.slots.clear();
             self.rests.clear();
             self.pending.clear();
+            self.budget = PLAYED_BUDGET;
             return;
         }
         self.pending.retain(|p| match &p.scene {
@@ -867,6 +942,7 @@ impl PlayedCache {
         pixels: Option<usize>,
         mut pool: Option<Pool<'_>>,
     ) -> Result<bool, CanvasError> {
+        let budget = self.budget;
         // Pixels are kept for a fold only where one can come: a place cut into more than half
         // the layers it may hold. A fold onto a layer without them rasterises its run once.
         let foldable = runs.len() > MAX_LAYERS / 2;
@@ -932,7 +1008,7 @@ impl PlayedCache {
                     // twice, its texture and its pixels, in place of the layer's.
                     let both = union_box(base, target);
                     let need = box_bytes(target) + 2 * box_bytes(both);
-                    if live - layer.bytes + need > PLAYED_BUDGET {
+                    if live - layer.bytes + need > budget {
                         slot.layers.clear();
                         return Ok(false);
                     }
@@ -999,7 +1075,7 @@ impl PlayedCache {
                             Some((pixels, image)) => {
                                 let bytes = image.pixels.len() * 4 * if keep { 2 } else { 1 };
                                 // Past the budget the pixels landed are let go.
-                                if live + waiting + bytes > PLAYED_BUDGET {
+                                if live + waiting + bytes > budget {
                                     slot.layers.clear();
                                     return Ok(false);
                                 }
@@ -1035,7 +1111,7 @@ impl PlayedCache {
                     (Some(target), None) => {
                         let reserved = box_bytes(target) * if keep { 2 } else { 1 };
                         let waiting: usize = pending.iter().map(|p| p.reserved).sum();
-                        if live + waiting + reserved > PLAYED_BUDGET {
+                        if live + waiting + reserved > budget {
                             // It is sent once what is waited for is uploaded; with nothing
                             // waited for, the scene does not fit.
                             if pending.is_empty() {
@@ -1088,7 +1164,7 @@ impl PlayedCache {
                 None => (None, None, 0),
                 Some(target) => {
                     let need = box_bytes(target) * if keep { 3 } else { 2 };
-                    if live + need > PLAYED_BUDGET {
+                    if live + need > budget {
                         slot.layers.clear();
                         return Ok(false);
                     }
@@ -1565,6 +1641,8 @@ mod tests {
     use slideglance_playback::transition::Transition;
     use slideglance_playback::{TransitionKind, transition};
 
+    use egui::RawInput;
+
     use super::*;
 
     fn ident(key: &str) -> Ident {
@@ -1609,6 +1687,66 @@ mod tests {
             faces: Vec::new(),
             text_ranges: Vec::new(),
         }
+    }
+
+    /// A change between two slides of `side` by `side * 9 / 16` px, each a layer of its own.
+    fn change(w: f64, h: f64, from: &str, into: &str) -> Played {
+        let mut frame = filled(w, h, (0, 0, 255));
+        frame
+            .list
+            .items
+            .append(&mut filled(w, h, (255, 0, 0)).list.items);
+        Played {
+            scene: Scene::Transition(from.to_owned(), into.to_owned()),
+            frame,
+            rest: None,
+        }
+    }
+
+    #[test]
+    fn a_change_drawn_ahead_fits_beside_the_one_held_at_a_retina_screens_size() {
+        // A 4K Retina show: each slide a layer of 4096 by 2304 pixels, 36 MB.
+        let (w, h) = (4096.0, 2304.0);
+        let layer = 4096 * 2304 * 4;
+        let ctx = Context::default();
+        // A screen whose textures take a whole slide, as a GPU's do.
+        let input = RawInput {
+            max_texture_side: Some(16384),
+            ..RawInput::default()
+        };
+        let mut out = ctx.run_ui(input, |_| {});
+        out.textures_delta.clear();
+        let none = BTreeSet::new();
+        let ahead = |cache: &mut PlayedCache, from, into| {
+            cache
+                .prepare(
+                    &ctx,
+                    change(w, h, from, into),
+                    &none,
+                    1.0,
+                    usize::MAX,
+                    None,
+                    None,
+                )
+                .unwrap()
+        };
+        let mut fixed = PlayedCache::default();
+        assert_eq!(ahead(&mut fixed, "a", "b"), Prepared::Ready);
+        assert_eq!(
+            ahead(&mut fixed, "b", "c"),
+            Prepared::Refused,
+            "past the fixed budget beside the change held"
+        );
+        let mut sized = PlayedCache::default();
+        sized.fit_budget(layer);
+        assert!(sized.budget() >= 4 * layer, "{}", sized.budget());
+        assert_eq!(ahead(&mut sized, "a", "b"), Prepared::Ready);
+        assert_eq!(
+            ahead(&mut sized, "b", "c"),
+            Prepared::Ready,
+            "the next change fits beside the one held"
+        );
+        assert!(sized.held().2 <= sized.budget());
     }
 
     #[test]

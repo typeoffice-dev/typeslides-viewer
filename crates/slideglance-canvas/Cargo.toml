@@ -26,6 +26,9 @@ slideglance-units.workspace = true
 egui.workspace = true
 libm.workspace = true
 
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+sysinfo.workspace = true
+
 [dev-dependencies]
 slideglance-session.workspace = true
 egui_kittest.workspace = true

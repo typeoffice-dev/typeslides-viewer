@@ -670,6 +670,13 @@ fn a_slide_moves_on_by_its_timing_and_the_frame_is_asked_for_when_it_is_due() {
         Some((2, 0)),
         "the timed slide"
     );
+    // What the slide draws ahead lands and is uploaded first, a frame each at once.
+    drawn_by_threads(&ctx, &mut v, ms);
+    for _ in 0..50 {
+        if asked(&frame_at(&ctx, &mut v, ms, Vec::new())) != Some(Duration::ZERO) {
+            break;
+        }
+    }
     let out = frame_at(&ctx, &mut v, ms + 1, Vec::new());
     let due = asked(&out).expect("the advance is due");
     assert!(
