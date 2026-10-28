@@ -65,6 +65,13 @@ impl Viewer {
         }
     }
 
+    /// The click count the system gave each primary press since the last frame (the DOM's
+    /// `detail` on the web), which tells the canvas a double or triple click by the events'
+    /// own times ([`slideglance_canvas::CanvasState::press_counts`]).
+    pub fn press_counts(&mut self, counts: impl IntoIterator<Item = u32>) {
+        self.canvas.press_counts(counts);
+    }
+
     /// Drops the selection when the slide shown is no longer the one it was made on.
     pub(crate) fn keep_selection_on(&mut self, slide_key: &str) {
         let on = self.canvas.edit.selected.first().is_none_or(|k| {

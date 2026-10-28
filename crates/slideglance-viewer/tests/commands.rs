@@ -1074,3 +1074,36 @@ fn every_entry_point_runs_a_command_through_dispatch() {
         assert!(source.contains(entry), "{file}: {entry}");
     }
 }
+
+/// The edit menu starts with 「복사」 carrying ⌘C, the platform's copy, so the menu shows the key
+/// a person copies the selection with.
+#[test]
+fn the_edit_menu_copies_with_command_c() {
+    let edit = MENU_BAR
+        .iter()
+        .find(|m| {
+            m.rows.iter().any(|r| {
+                matches!(
+                    r,
+                    MenuRow::Command {
+                        command: Command::Find,
+                        ..
+                    }
+                )
+            })
+        })
+        .expect("the edit menu");
+    assert!(matches!(
+        edit.rows.first(),
+        Some(MenuRow::Command {
+            command: Command::Copy,
+            shortcut: true,
+            ..
+        })
+    ));
+    let chord = Command::Copy.spec().menu_chord().expect("a chord");
+    assert_eq!(
+        (chord.key, chord.command, chord.alt, chord.shift),
+        (Key::C, true, false, false)
+    );
+}

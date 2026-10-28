@@ -328,6 +328,9 @@ pub struct Viewer {
     pending_waking: bool,
     fonts: Option<Result<DeckFonts, LayoutFailure>>,
     canvas: CanvasState,
+    /// Whether a text field had the keyboard in the last frame: its own ⌘C copies then, so the
+    /// menu's 「복사」 is off and leaves the key to it.
+    typing: bool,
     /// Whether the presentation shown is a PPTX package viewed, not a deck folder.
     package: bool,
     view: View,
@@ -461,6 +464,7 @@ impl Default for Viewer {
             pending_waking: false,
             fonts: None,
             canvas: CanvasState::default(),
+            typing: false,
             package: false,
             view: View::Normal,
             slide: 0,

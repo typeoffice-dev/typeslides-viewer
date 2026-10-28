@@ -6,8 +6,6 @@
 //! then the selection. Nothing moves, resizes, turns or is typed, and no lock against editing
 //! keeps words from being selected: reading is not editing.
 
-use std::collections::BTreeMap;
-
 use egui::{Event, Key, Modifiers};
 use slideglance_draw::NodeKey;
 
@@ -76,16 +74,21 @@ impl EditState {
         out
     }
 
-    /// A double click at the slide point `at` in read mode: the word under it is selected
-    /// when it lies in the words selected.
-    pub fn read_word(&mut self, slide: &dyn Answers, at: (f64, f64)) {
+    /// The `clicks`-th press of a multiple click at the slide point `at` in read mode, in the
+    /// words selected: a double click selects the word under it, a triple click (or more) its
+    /// paragraph.
+    pub fn read_word(&mut self, slide: &dyn Answers, at: (f64, f64), clicks: u32) {
         let Some(words) = &mut self.editing else {
             return;
         };
         let Some(body) = slide.body(&words.key, words.cell) else {
             return;
         };
-        let word = body.word_at(body.hit(point(at)));
+        let pos = body.hit(point(at));
+        let word = match clicks {
+            2 => body.word_at(pos),
+            _ => body.paragraph_at(pos),
+        };
         words.anchor = word.start;
         words.place(word.end, true);
         self.drag = None;
@@ -126,9 +129,9 @@ impl EditState {
         }
     }
 
-    /// The words selected, as text read off the drawing: each character the body draws within
-    /// the selection, a place that draws none (the space a line wraps at) as a space, a
-    /// paragraph's end as `\n`; `None` when no words are selected.
+    /// The words selected, as the body laid out on the drawing gives them
+    /// (`slideglance_text::editing::Placed::text`): paragraphs and line breaks as `\n`; `None`
+    /// when no words are selected.
     #[must_use]
     pub fn selected_text(&self, drawn: &DrawnSlide) -> Option<String> {
         let words = self.editing.as_ref()?;
@@ -136,35 +139,8 @@ impl EditState {
         if span.is_empty() {
             return None;
         }
-        let placed = drawn
-            .rendered
-            .text
-            .iter()
-            .find(|t| t.key == words.key.as_str() && t.cell == words.cell)?;
-        let drawn_chars: BTreeMap<(usize, usize), char> = placed
-            .boxes
-            .iter()
-            .map(|b| ((b.paragraph, b.offset), b.text))
-            .collect();
-        let mut out = String::new();
-        for paragraph in span.start.paragraph..=span.end.paragraph {
-            if paragraph > span.start.paragraph {
-                out.push('\n');
-            }
-            let first = match paragraph == span.start.paragraph {
-                true => span.start.offset,
-                false => 0,
-            };
-            let last = match paragraph == span.end.paragraph {
-                true => span.end.offset,
-                false => placed.body.paragraph_len(paragraph),
-            };
-            // A place no character is drawn at is the white space a line wraps at.
-            out.extend(
-                (first..last).map(|o| drawn_chars.get(&(paragraph, o)).copied().unwrap_or(' ')),
-            );
-        }
-        Some(out)
+        let body = Answers::body(drawn, &words.key, words.cell)?;
+        Some(body.text(span))
     }
 
     /// The one element selected.

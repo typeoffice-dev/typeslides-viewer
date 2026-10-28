@@ -5,7 +5,7 @@
 //! with its edit geometry and takes presses by each element's outline under the hit rule
 //! (`crate::hit`).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
 use std::sync::Arc;
 
 use egui::epaint::Vertex;
@@ -73,8 +73,12 @@ pub struct CanvasState {
     pub highlights: Vec<SlideRect>,
     cache: SlideCache,
     played: PlayedCache,
-    /// When and where read mode's last primary press was, to tell a double click.
+    /// When and where read mode's last primary press was, to tell a double click where the
+    /// host gives no click counts.
     last_press: Option<(f64, Pos2)>,
+    /// The click count the system gave each primary press since the last frame, in order
+    /// ([`CanvasState::press_counts`]).
+    click_counts: VecDeque<u32>,
 }
 
 impl CanvasState {
@@ -82,6 +86,15 @@ impl CanvasState {
     pub fn invalidate(&mut self, all: bool, slides: &BTreeSet<String>) {
         self.cache.invalidate(all, slides);
         self.played.invalidate(all, slides);
+    }
+
+    /// The click count the system gave each primary press of the coming frame, in the order
+    /// pressed: 1 for a press, 2 for the second of a double click, 3 for a triple click. The
+    /// system counts by the events' own times, so a double click is told however late its
+    /// frame is drawn; a press it gives no count for is told by the frames' times. Counts the
+    /// frame does not take are dropped.
+    pub fn press_counts(&mut self, counts: impl IntoIterator<Item = u32>) {
+        self.click_counts.extend(counts);
     }
 
     /// The played slides kept ([`Canvas::playing`]).
@@ -1161,6 +1174,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             return;
         };
         let pointer = out.response.hover_pos();
+        let mut counts = std::mem::take(&mut state.click_counts);
         // Every press of this frame, in order: a double click can land within one frame.
         let presses: Vec<(PointerButton, Modifiers, f64)> = ui.input(|i| {
             i.events
@@ -1205,15 +1219,21 @@ impl<'a, 'o> Canvas<'a, 'o> {
             // A second primary press near the first within the double-click delay selects
             // the word under it, in place of placing the anchor; two presses in one frame are
             // such a pair.
-            let double = !secondary
-                && state.last_press.is_some_and(|(at, q)| {
-                    (index > 0 || now - at <= delay) && q.distance(p) <= DOUBLE_REACH
-                });
+            let count = if secondary {
+                1
+            } else {
+                counts.pop_front().unwrap_or_else(|| {
+                    let double = state.last_press.is_some_and(|(at, q)| {
+                        (index > 0 || now - at <= delay) && q.distance(p) <= DOUBLE_REACH
+                    });
+                    if double { 2 } else { 1 }
+                })
+            };
             if !secondary {
-                state.last_press = (!double).then_some((now, p));
+                state.last_press = (count == 1).then_some((now, p));
             }
-            if double && state.edit.editing.is_some() {
-                state.edit.read_word(slide, (x, y));
+            if count > 1 && state.edit.editing.is_some() {
+                state.edit.read_word(slide, (x, y), count);
                 continue;
             }
             out.intents.extend(
@@ -1221,8 +1241,8 @@ impl<'a, 'o> Canvas<'a, 'o> {
                     .edit
                     .read_press(slide, target, (x, y), modifiers, secondary),
             );
-            if double {
-                state.edit.read_word(slide, (x, y));
+            if count > 1 {
+                state.edit.read_word(slide, (x, y), count);
             }
         }
         let at = out.response.interact_pointer_pos().or(pointer);

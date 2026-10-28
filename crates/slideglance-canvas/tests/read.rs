@@ -197,3 +197,56 @@ fn arrow_keys_and_drags_never_move_an_element() {
     assert!(!changes(&h.state().intents), "{:?}", h.state().intents);
     assert!(h.state().overlay.ghosts.is_empty());
 }
+
+/// Presses a frame apart at `at`, each frame `step` seconds, the system's click count given
+/// for each primary press where `counts` holds one.
+fn presses(
+    step: f32,
+    at_char: (usize, usize),
+    counts: &[u32],
+    presses: usize,
+) -> Harness<'static, State> {
+    let mut h = harness_stepping(state(Mode::Read, 0, false), step);
+    h.run();
+    let at = on_char(h.state(), at_char.0, at_char.1, 0.5);
+    h.hover_at(at);
+    h.run();
+    for n in 0..presses {
+        if let Some(c) = counts.get(n) {
+            h.state_mut().canvas.press_counts([*c]);
+        }
+        for pressed in [true, false] {
+            h.event(Event::PointerButton {
+                pos: at,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            });
+            h.step();
+        }
+    }
+    h.run();
+    h
+}
+
+#[test]
+fn a_double_click_the_system_counts_selects_the_word_however_slow_the_frames_are() {
+    // Frames two seconds apart, far past the double-click delay: the system's count tells it.
+    let h = presses(2.0, (0, 7), &[1, 2], 2);
+    assert_eq!(selected_text(&h).as_deref(), Some("grew "));
+    // Without the count the same slow presses are two single presses.
+    let h = presses(2.0, (0, 7), &[], 2);
+    assert_eq!(selected_text(&h), None);
+}
+
+#[test]
+fn a_triple_click_selects_the_paragraph() {
+    let h = presses(1.0 / 60.0, (1, 1), &[1, 2, 3], 3);
+    let w = h.state().canvas.edit.editing.clone().unwrap();
+    assert_eq!(w.selection().start, TextPos::new(1, 0));
+    assert!(
+        selected_text(&h).unwrap().starts_with("Costs"),
+        "{:?}",
+        selected_text(&h)
+    );
+}

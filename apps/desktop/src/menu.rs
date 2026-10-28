@@ -227,7 +227,7 @@ fn build(l10n: &Localizer) -> muda::Result<Built> {
                     let text = l10n.text(label.unwrap_or(cmd.label));
                     let id = MenuId::new(command.id());
                     let accelerator = match shortcut {
-                        true => cmd.chords().next().and_then(accelerator),
+                        true => cmd.menu_chord().and_then(accelerator),
                         false => None,
                     };
                     let item = match (command, check) {
@@ -362,7 +362,7 @@ mod tests {
                     shortcut: true,
                     ..
                 } = row
-                    && let Some(chord) = command.spec().chords().next()
+                    && let Some(chord) = command.spec().menu_chord()
                 {
                     assert!(accelerator(chord).is_some(), "{command:?}");
                 }

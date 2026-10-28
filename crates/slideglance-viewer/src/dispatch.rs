@@ -65,7 +65,8 @@ impl Viewer {
             }
             Need::About => self.about.is_some(),
             Need::Trigger => self.trigger_press.is_some(),
-            Need::Selection => self.has_selection(),
+            // A text field with the keyboard copies its own selection.
+            Need::Selection => self.has_selection() && !(command == Command::Copy && self.typing),
             Need::Absent => false,
         };
         // One PDF export runs at a time.
@@ -342,6 +343,7 @@ impl Viewer {
             return;
         }
         let typing = ctx.memory(|m| m.focused().is_some());
+        self.typing = typing;
         let events = ui.input(|i| i.events.clone());
         let mut taken = Vec::new();
         for (index, event) in events.iter().enumerate() {
