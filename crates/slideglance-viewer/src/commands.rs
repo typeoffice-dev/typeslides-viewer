@@ -376,6 +376,15 @@ impl CommandSpec {
             Input::Click | Input::ShapeClick | Input::NumberThenReturn | Input::Copy => None,
         })
     }
+
+    /// The chord a menu row of the command carries: its first chord, or ⌘C for the
+    /// platform's copy.
+    #[must_use]
+    pub fn menu_chord(&self) -> Option<&'static Chord> {
+        self.chords()
+            .next()
+            .or_else(|| self.inputs.contains(&Input::Copy).then_some(&CHORD_COPY))
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -694,6 +703,8 @@ pub const MENU_BAR: &[MenuSpec] = &[
         title: VIEWER_MENU_EDIT,
         role: MenuRole::Plain,
         rows: &[
+            item(C::Copy, None),
+            MenuRow::Separator,
             item(C::Find, Some(VIEWER_COMMAND_FIND__MENU)),
             item(C::NextResult, None),
             item(C::PreviousResult, None),

@@ -1115,6 +1115,13 @@
       "rows": [
         {
           "check": false,
+          "command": "copy",
+          "label": null,
+          "shortcut": true
+        },
+        "separator",
+        {
+          "check": false,
           "command": "find",
           "label": "viewer-command-find.menu",
           "shortcut": true

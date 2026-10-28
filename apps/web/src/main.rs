@@ -123,6 +123,8 @@ mod web {
         repaint: Option<Context>,
         /// Where the last frame drew a field that takes text, in CSS pixels of the canvas.
         text_field: Option<Rect>,
+        /// The click count (`detail`) of each primary press on the canvas since the last frame.
+        click_counts: Vec<u32>,
         /// Whether the page left the browser's full screen since the app last looked.
         left_full_screen: bool,
     }
@@ -173,6 +175,8 @@ mod web {
                 self.viewer.set_touch_input(touch);
             }
             let mut inbox = self.inbox.borrow_mut();
+            self.viewer
+                .press_counts(std::mem::take(&mut inbox.click_counts));
             if let Some(failure) = inbox.failure.take() {
                 self.viewer.fail(failure);
             }
@@ -432,6 +436,9 @@ mod web {
             return;
         };
         let drawn_in = canvas.clone();
+        if count_clicks(&inbox, &canvas).is_none() {
+            web_sys::console::error_1(&"slideglance-viewer-web: clicks are not counted".into());
+        }
         if give_keyboard_on_tap(&inbox, &canvas).is_none() {
             web_sys::console::error_1(&"slideglance-viewer-web: taps give no keyboard".into());
         }
@@ -598,6 +605,32 @@ mod web {
             .ok()?;
         // The listener lives as long as the page.
         tapped.forget();
+        Some(())
+    }
+
+    /// Records the click count the browser gives each primary press on the canvas (the
+    /// `mousedown` event's `detail`, counted by the events' own times), for the canvas to tell
+    /// a double or triple click however late its frame is drawn.
+    fn count_clicks(inbox: &Rc<RefCell<Inbox>>, canvas: &web_sys::HtmlCanvasElement) -> Option<()> {
+        let capture = web_sys::AddEventListenerOptions::new();
+        capture.set_capture(true);
+        let inbox = Rc::clone(inbox);
+        let pressed =
+            Closure::<dyn FnMut(web_sys::MouseEvent)>::new(move |event: web_sys::MouseEvent| {
+                if event.button() == 0 {
+                    let count = u32::try_from(event.detail()).unwrap_or(1).max(1);
+                    inbox.borrow_mut().click_counts.push(count);
+                }
+            });
+        canvas
+            .add_event_listener_with_callback_and_add_event_listener_options(
+                "mousedown",
+                pressed.as_ref().unchecked_ref(),
+                &capture,
+            )
+            .ok()?;
+        // The listener lives as long as the page.
+        pressed.forget();
         Some(())
     }
 
