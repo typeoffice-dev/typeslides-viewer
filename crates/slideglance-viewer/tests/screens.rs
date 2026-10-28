@@ -128,7 +128,8 @@ fn the_sorter_grid_stands_centred_at_three_widths() {
     for (width, columns, space) in [(1600.0, 7, 23.0), (834.0, 3, 54.5), (600.0, 2, 184.0 / 3.0)] {
         let mut h = harness(Language::Korean, width, 800.0);
         h.state_mut().set_view(View::Sorter);
-        h.run();
+        // The previews are drawn by the canvas's threads, whose landings wake frames.
+        support::settle(&mut h, |v| v);
         // The harness draws the viewer inside an outer margin of its own (egui_kittest's
         // central panel frame, 8 on every side).
         let left = HARNESS_MARGIN;
