@@ -59,6 +59,7 @@ js-sys = "0.3.106"
 web-sys = "0.3.106"
 notify = "8.2"
 libm = "0.2.16"
+sysinfo = { version = "0.39.6", default-features = false, features = ["system"] }
 fluent-bundle = "0.16.0"
 fluent-syntax = "0.12.0"
 unic-langid = "0.9.6"
