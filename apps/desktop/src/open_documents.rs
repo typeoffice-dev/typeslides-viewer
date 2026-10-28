@@ -9,8 +9,8 @@
 //! shown ([`take_reopen`]), which opens the start page as the system's presentation app opens
 //! its start gallery (viewer.md 「여러 창」).
 //!
-//! This module is the only code of the workspace with `unsafe`: it receives the system's
-//! open events and does nothing else.
+//! This module and the click-counts module are the only code of the workspace with `unsafe`:
+//! it receives the system's open events and does nothing else.
 
 use std::ffi::{CStr, c_char};
 use std::path::PathBuf;

@@ -8,8 +8,9 @@ license.workspace = true
 repository.workspace = true
 publish = false
 
-# The workspace's lints, with unsafe denied rather than forbidden so that the one module that
-# receives macOS's open-documents event (src/open_documents.rs) can allow it; nothing else may.
+# The workspace's lints, with unsafe denied rather than forbidden so that the two modules that
+# receive macOS's events (src/open_documents.rs, the open-documents event, and
+# src/click_counts.rs, the click counts) can allow it; nothing else may.
 [lints.rust]
 unsafe_code = "deny"
 
@@ -39,6 +40,7 @@ winit.workspace = true
 objc2-foundation.workspace = true
 objc2-app-kit.workspace = true
 objc2.workspace = true
+block2.workspace = true
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows.workspace = true

@@ -7,7 +7,7 @@
 //! while the app runs reaches the system's dialogs at the next launch.
 //!
 //! The value is written with the `defaults` tool: setting it through `NSUserDefaults` needs
-//! `unsafe`, which only the open-documents module may use. The app is only ever told the
+//! `unsafe`, which only the open-documents and click-counts modules may use. The app is only ever told the
 //! bundle's identifier; a binary run outside its bundle has none and writes nothing.
 //!
 //! The app's own `AppleLanguages` comes first in what the process reads as its preferred

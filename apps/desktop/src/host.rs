@@ -367,6 +367,11 @@ impl Host {
         }
         if info.focused == Some(true) {
             self.front = id;
+            // The window in front receives the presses: it takes their system click counts.
+            #[cfg(target_os = "macos")]
+            self.windows[at]
+                .viewer
+                .press_counts(crate::click_counts::take());
         }
         self.follow_fonts(&ctx);
         let count = self.shown().count();

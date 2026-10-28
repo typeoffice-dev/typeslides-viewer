@@ -21,11 +21,15 @@
 
 #[cfg(target_os = "macos")]
 mod menu;
-// The one module of the workspace that may use `unsafe`: it receives macOS's open-documents
-// events and nothing else (see its documentation).
+// One of the two modules of the workspace that may use `unsafe`: it receives macOS's
+// open-documents events and nothing else (see its documentation).
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
 mod open_documents;
+// The other: it installs the event monitor that reads macOS's click counts and nothing else.
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+mod click_counts;
 
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
@@ -76,6 +80,11 @@ fn main() -> RunResult {
             #[cfg(target_os = "macos")]
             if let Err(why) = open_documents::install(&creation.egui_ctx) {
                 log::warn!("the Finder's open-documents event is not received: {why:?}");
+            }
+            // Without the monitor a double click is told by the frames' times.
+            #[cfg(target_os = "macos")]
+            if !click_counts::install() {
+                log::warn!("the system's click counts are not received");
             }
             let ctx = &creation.egui_ctx;
             host::install(host::Host::new(ctx, viewer, fonts, places));
