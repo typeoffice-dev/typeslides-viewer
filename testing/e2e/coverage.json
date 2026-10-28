@@ -339,20 +339,34 @@
     "desktop/select-copy": {
       "covers": [
         "command:copy-location@desktop",
+        "command:copy-slide-location@desktop",
         "command:copy-text@desktop",
         "command:copy@desktop",
+        "command:paste-location@desktop",
+        "frame:뷰어 · 바뀐 슬라이드로 이동",
+        "frame:뷰어 · 붙여 넣은 위치로 이동",
+        "frame:뷰어 · 슬라이드 바로 가기 메뉴",
         "frame:뷰어 · 요소 바로 가기 메뉴",
         "frame:뷰어 · 요소 선택",
+        "frame:뷰어 · 위치가 아닌 텍스트",
+        "frame:뷰어 · 위치를 찾지 못함",
         "frame:뷰어 · 텍스트 선택"
       ]
     },
     "web/select-copy": {
       "covers": [
         "command:copy-location@web",
+        "command:copy-slide-location@web",
         "command:copy-text@web",
         "command:copy@web",
+        "command:paste-location@web",
+        "frame:뷰어 웹 · 바뀐 슬라이드로 이동",
+        "frame:뷰어 웹 · 붙여 넣은 위치로 이동",
+        "frame:뷰어 웹 · 슬라이드 바로 가기 메뉴",
         "frame:뷰어 웹 · 요소 바로 가기 메뉴",
         "frame:뷰어 웹 · 요소 선택",
+        "frame:뷰어 웹 · 위치가 아닌 텍스트",
+        "frame:뷰어 웹 · 위치를 찾지 못함",
         "frame:뷰어 웹 · 텍스트 선택"
       ]
     }

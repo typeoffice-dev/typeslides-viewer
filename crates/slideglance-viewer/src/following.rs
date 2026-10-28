@@ -219,7 +219,6 @@ impl Viewer {
                 self.session = None;
                 self.shown = Some(Shown::new(snapshot));
                 self.thread = Some(thread);
-                self.package = kind == RecentKind::Pptx;
                 self.show_opened();
                 self.opened_from(path, kind);
             }

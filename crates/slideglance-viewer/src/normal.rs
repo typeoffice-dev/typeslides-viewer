@@ -20,7 +20,7 @@ use slideglance_look::widgets::{
 };
 
 use crate::commands::{
-    Command, ELEMENT_MENU, Notation, STATUS_BAR, Slot, TOOLBAR, pinned, shortcut_text,
+    Command, ELEMENT_MENU, Notation, SLIDE_MENU, STATUS_BAR, Slot, TOOLBAR, pinned, shortcut_text,
 };
 use crate::components::{PendingSlide, Place, SlideTile};
 use crate::hosts::StatusPopover;
@@ -617,7 +617,7 @@ impl Viewer {
             self.fitted = Some(t.scale);
         }
         self.drew(self.slide, out.error.as_ref());
-        self.element_menu(ui.ctx(), &out.response);
+        self.slide_menu(ui.ctx(), &out.response);
         // A swipe that starts on the slide turns it, left or up to the next; on a zoomed slide
         // larger than its space the finger scrolls it instead.
         let screen = out.response.rect;
@@ -650,14 +650,16 @@ impl Viewer {
         }
     }
 
-    /// The menu a secondary click on the element selected opens: its rows are
-    /// [`ELEMENT_MENU`]'s commands, run through the table.
-    fn element_menu(&mut self, ctx: &Context, response: &Response) {
-        if !self.has_selection() {
-            return;
-        }
+    /// The menu a secondary click on the slide opens, its rows run through the table:
+    /// [`ELEMENT_MENU`]'s commands on an element, which the press selected, and
+    /// [`SLIDE_MENU`]'s where no element is.
+    fn slide_menu(&mut self, ctx: &Context, response: &Response) {
+        let menu = match self.has_selection() {
+            true => ELEMENT_MENU,
+            false => SLIDE_MENU,
+        };
         let notation = Notation::of(ctx);
-        let rows: Vec<ContextRow> = ELEMENT_MENU
+        let rows: Vec<ContextRow> = menu
             .iter()
             .map(|c| ContextRow {
                 text: self.l10n.text(c.spec().label),
@@ -666,7 +668,7 @@ impl Viewer {
             })
             .collect();
         if let Some(i) = context_menu(&self.look, response, &rows) {
-            self.run(ctx, ELEMENT_MENU[i]);
+            self.run(ctx, menu[i]);
         }
     }
 }

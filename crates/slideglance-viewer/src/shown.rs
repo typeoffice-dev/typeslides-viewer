@@ -13,7 +13,7 @@ use slideglance_font::AppFonts;
 use slideglance_l10n::Message;
 use slideglance_model::deck::Deck;
 use slideglance_registry::Sites;
-use slideglance_session::{PartChanges, Session, Snapshot, Sources};
+use slideglance_session::{PackageNames, PartChanges, Session, Snapshot, Sources};
 
 use crate::reason;
 
@@ -53,6 +53,12 @@ impl Shown {
     #[must_use]
     pub fn sites(&self) -> Option<&Arc<Sites>> {
         self.snapshot.sites.as_ref()
+    }
+
+    /// What names the slides of the PPTX package shown; `None` for a deck folder.
+    #[must_use]
+    pub fn package(&self) -> Option<&PackageNames> {
+        self.snapshot.package.as_deref()
     }
 
     /// The presentation's files as they were built.

@@ -298,6 +298,9 @@ fn every_command_runs_from_each_of_its_keys() {
                 // The copy event needs an element selected on the slide: tests/frames_select.rs
                 // gives it.
                 (_, Input::Copy) => {}
+                // The paste event carries a locator to resolve against a deck:
+                // tests/frames_select.rs pastes one.
+                (_, Input::Paste) => {}
             }
         }
     }
