@@ -224,6 +224,10 @@ export const openingScenarios = [
         await settle(800);
         const waiting = await app.capture(join(ctx.evidence, "desktop-pptx-changed.png"));
         check(changed(before, waiting, thumb(1)) === 0, "the changed slide was drawn again before 「새로 고침」");
+        await ctx.compare(ctx.rec, waiting, "뷰어 · 바깥에서 바뀐 내용 · 반영 대기", {
+          regions: BARS,
+          reason: `${TEXT_REASON}; the title bar, the toolbar and the status bar only (the frame's slides are the example deck's)`,
+        });
         await app.press({ role: "AXButton", name: reload });
         const wrote = Date.now();
         let after;
@@ -235,6 +239,10 @@ export const openingScenarios = [
         check(changed(before, after, thumb(1)) > 0.002, "the changed slide's thumbnail was not drawn again");
         for (const n of [2, 3]) check(changed(before, after, thumb(n)) === 0, `slide ${n}'s thumbnail changed with an edit to slide 1`);
         check(!(await app.find({ role: "AXButton", name: reload })), "the bar stayed after 「새로 고침」");
+        await ctx.compare(ctx.rec, after, "뷰어 · 바깥에서 바뀐 내용 · 반영함", {
+          regions: BARS,
+          reason: `${TEXT_REASON}; the title bar, the toolbar and the status bar only (the frame's slides are the example deck's)`,
+        });
         await ctx.compare(ctx.rec, after, "뷰어 · PPTX가 바뀌어 다시 가져옴", {
           regions: BARS,
           // The frame's 「방금 바뀜」 badge is V10's.
