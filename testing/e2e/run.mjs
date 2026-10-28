@@ -5,7 +5,7 @@
 //   node run.mjs --binary <release slideglance-viewer> --dist <web page folder>
 //                --fonts <app font set> --mockup <ui-mockup.html> [--mockup ...]
 //                [--plan <plan.md>] [--out <dir>] [--take-focus]
-//                [--only features|desktop|web] [--scenario <id prefix>] [--write-frames]
+//                [--only features|desktop|web] [--scenario <id prefix>[,<id prefix>...]] [--write-frames]
 
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -24,6 +24,7 @@ import { readStrings, text } from "./lib/strings.mjs";
 import { normalViewScenarios } from "./web/normal-view.mjs";
 import { webScenarios } from "./web/scenarios.mjs";
 import { selectScenarios as webSelectScenarios } from "./web/select.mjs";
+import { hidingScenarios as webHidingScenarios } from "./web/hiding.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "../..");
@@ -132,7 +133,7 @@ function findSg(builder) {
 }
 
 async function scenario(id, fn) {
-  if (opts.scenario && !id.startsWith(opts.scenario)) return;
+  if (opts.scenario && !opts.scenario.split(",").some((p) => id.startsWith(p))) return;
   const started = Date.now();
   const load = Math.round((loadavg()[0] / cpus().length) * 100);
   const record = { id, load_percent: load, notes: [] };
@@ -305,7 +306,7 @@ async function main() {
   };
   mkdirSync(shared.evidence, { recursive: true });
   const desktop = desktopScenarios();
-  const web = [...webScenarios(), ...normalViewScenarios(), ...webSelectScenarios];
+  const web = [...webScenarios(), ...normalViewScenarios(), ...webSelectScenarios, ...webHidingScenarios];
   const implemented = [...desktop, ...web].map((s) => s.id);
   try {
     if (!opts.only || opts.only === "features") await features(browser, implemented);

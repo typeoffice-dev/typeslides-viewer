@@ -18,8 +18,9 @@ use slideglance_look::tokens::slides::{
 };
 use slideglance_look::widgets::{Notice, SectionedList, Surface, WindowLayout};
 
-use crate::commands::Command;
+use crate::commands::{Command, Notation};
 use crate::components::{NumberPlace, SlideTile};
+use crate::hiding::tile_menu;
 use crate::keys::{
     VIEWER_SLIDE_HIDDEN, VIEWER_SLIDES_EMPTY_TITLE, VIEWER_SLIDES_EMPTY_TITLE__HINT,
 };
@@ -102,15 +103,18 @@ impl Viewer {
             .collect();
         let scale = f64::from(SORTER_WIDTH * ui.ctx().pixels_per_point()) / width.max(1.0);
         let sections = self.list_sections(&runs, |run| run.len.div_ceil(columns));
+        let copy = self.enabled(Command::CopySlideLocation);
         let (canvas, l10n, chosen) = (&mut self.canvas, &self.l10n, self.slide);
-        let (mut picked, mut opened) = (None, None);
+        let (look, chosen_set) = (&self.look, &self.picked);
+        let notation = Notation::of(ui.ctx());
+        let (mut picked, mut opened, mut menu) = (None, None, None);
         // A first section's header stands 6 below the workspace's top and its previews keep
         // their 40 (viewer.md 「치수」 여러 슬라이드 · 섹션 머리글, 미리 보기).
         let top = match runs.first().is_some_and(|run| run.name.is_some()) {
             true => SECTION_INSET,
             false => SORTER_TOP,
         };
-        let list = SectionedList::new(&self.look, "sorter", &sections, height + SORTER_ROW_GAP)
+        let list = SectionedList::new(look, "sorter", &sections, height + SORTER_ROW_GAP)
             .top(top)
             .header_gap(SORTER_TOP - SECTION_INSET - SECTION_HEIGHT);
         let response = list.show(ui, |ui, row| {
@@ -145,13 +149,18 @@ impl Viewer {
                         SlideTile::new(picture, size, label)
                             .number_place(NumberPlace::Below)
                             .pending(pending)
-                            .chosen(index == chosen)
+                            .chosen(index == chosen || chosen_set.contains(&index))
                             .hidden(hidden),
                     );
                     if response.double_clicked() {
                         opened = Some(index);
                     } else if response.clicked() {
-                        picked = Some(index);
+                        picked = Some((index, ui.input(|i| i.modifiers)));
+                    }
+                    if let Some(asked) = tile_menu(
+                        look, l10n, notation, &response, deck, chosen_set, chosen, index, copy,
+                    ) {
+                        menu = Some(asked);
                     }
                 }
             });
@@ -175,10 +184,14 @@ impl Viewer {
         }
         self.fold_pressed(&runs, response);
         if let Some(index) = opened {
+            self.picked.clear();
             self.go_to(index);
             self.run(ui.ctx(), Command::Normal);
-        } else if let Some(index) = picked {
-            self.go_to(index);
+        } else if let Some((index, modifiers)) = picked {
+            self.pick_slide(index, modifiers);
+        }
+        if let Some(menu) = menu {
+            self.tile_menu_pressed(&ctx, menu);
         }
     }
 }

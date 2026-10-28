@@ -20,9 +20,11 @@ use slideglance_look::widgets::{
 };
 
 use crate::commands::{
-    Command, ELEMENT_MENU, Notation, SLIDE_MENU, STATUS_BAR, Slot, TOOLBAR, pinned, shortcut_text,
+    Command, ELEMENT_MENU, Notation, SLIDE_MENU, STATUS_BAR, Slot, TOOLBAR, left_out_of_menus,
+    pinned, shortcut_text,
 };
 use crate::components::{PendingSlide, Place, SlideTile};
+use crate::hiding::tile_menu;
 use crate::hosts::StatusPopover;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::keys::VIEWER_SLIDES_NO_DECK_TITLE;
@@ -497,9 +499,13 @@ impl Viewer {
         let runs = slide_runs(deck);
         let sections = self.list_sections(&runs, |run| run.len);
         let scale = f64::from(THUMBNAIL_WIDTH * ui.ctx().pixels_per_point()) / width.max(1.0);
+        let copy = self.enabled(Command::CopySlideLocation);
         let (canvas, l10n, chosen) = (&mut self.canvas, &self.l10n, self.slide);
+        let (look, chosen_set) = (&self.look, &self.picked);
+        let notation = Notation::of(ui.ctx());
         let mut picked = None;
-        let list = SectionedList::new(&self.look, "slide list", &sections, height + LIST_GAP).show(
+        let mut menu = None;
+        let list = SectionedList::new(look, "slide list", &sections, height + LIST_GAP).show(
             ui,
             |ui, row| {
                 let index = row.index;
@@ -518,10 +524,16 @@ impl Viewer {
                 };
                 let tile = SlideTile::new(picture, size, l10n.number(index as f64 + 1.0, Some(0)))
                     .pending(pending)
-                    .chosen(index == chosen)
+                    .chosen(index == chosen || chosen_set.contains(&index))
                     .hidden(!shown_in_show(deck, index));
-                if ui.add(tile).clicked() {
-                    picked = Some(index);
+                let response = ui.add(tile);
+                if response.clicked() {
+                    picked = Some((index, ui.input(|i| i.modifiers)));
+                }
+                if let Some(asked) = tile_menu(
+                    look, l10n, notation, &response, deck, chosen_set, chosen, index, copy,
+                ) {
+                    menu = Some(asked);
                 }
             },
         );
@@ -536,8 +548,11 @@ impl Viewer {
                     .picture_ahead(&ctx, deck, index, scale, Need::Ahead, false);
         }
         self.fold_pressed(&runs, list);
-        if let Some(index) = picked {
-            self.go_to(index);
+        if let Some((index, modifiers)) = picked {
+            self.pick_slide(index, modifiers);
+        }
+        if let Some(menu) = menu {
+            self.tile_menu_pressed(&ctx, menu);
         }
     }
 
@@ -659,7 +674,12 @@ impl Viewer {
             false => SLIDE_MENU,
         };
         let notation = Notation::of(ctx);
-        let rows: Vec<ContextRow> = menu
+        let commands: Vec<Command> = menu
+            .iter()
+            .copied()
+            .filter(|c| !left_out_of_menus(*c, self.enabled(*c)))
+            .collect();
+        let rows: Vec<ContextRow> = commands
             .iter()
             .map(|c| ContextRow {
                 text: self.l10n.text(c.spec().label),
@@ -668,7 +688,7 @@ impl Viewer {
             })
             .collect();
         if let Some(i) = context_menu(&self.look, response, &rows) {
-            self.run(ctx, menu[i]);
+            self.run(ctx, commands[i]);
         }
     }
 }

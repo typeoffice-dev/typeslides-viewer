@@ -19,9 +19,10 @@
 //                             ms apart: each {"unit": "line"|"pixel", "dy", "dx"?, "phase"?,
 //                             "momentum"?} with the NSEvent phase and momentum phase numbers
 //                             (began 1, changed 2, ended 4; momentum begin 1, continue 2, end 3)
-//   pointer x y [click] [secondary]  the pointer moved to the screen point (x, y) by a mouse-moved
-//                             event, or, with `click`, a left press and release where it stands,
-//                             unmoved (a right one with `secondary`)
+//   pointer x y [click] [secondary] [mods]  the pointer moved to the screen point (x, y) by a
+//                             mouse-moved event, or, with `click`, a left press and release where
+//                             it stands, unmoved (a right one with `secondary`), with the modifier
+//                             keys `mods` held (cmd shift alt ctrl)
 //   front                     the frontmost application's pid and name
 //   screens                   each display's frame (points) and backing scale
 //   onscreen                  every other app's on-screen window: owner, number, bounds
@@ -263,7 +264,8 @@ func scroll(at: CGPoint, events: [[String: Any]], gap: Int) -> Bool {
 /// point where the pointer already stands (AppKit gives a mouse event only to the window under
 /// the session's pointer). Unlike `scroll` it leaves the pointer where it put it: its place is
 /// what the scenario tests.
-func pointer(at: CGPoint, click: Bool, secondary: Bool = false) -> Bool {
+func pointer(at: CGPoint, click: Bool, secondary: Bool = false, mods: [String] = []) -> Bool {
+    let flags = mods.reduce(CGEventFlags()) { $0.union(keyMods[$1] ?? []) }
     guard let source = CGEventSource(stateID: .hidSystemState) else { return false }
     let here = CGEvent(source: nil)?.location ?? at
     let press: [CGEventType] = secondary ? [.rightMouseDown, .rightMouseUp] : [.leftMouseDown, .leftMouseUp]
@@ -279,6 +281,7 @@ func pointer(at: CGPoint, click: Bool, secondary: Bool = false) -> Bool {
             // A single press: an event left without its click count carries the one the
             // source last posted (a double click's 2), which the app reads as AppKit's count.
             e.setIntegerValueField(.mouseEventClickState, value: 1)
+            e.flags = flags
         }
         e.post(tap: .cghidEventTap)
         usleep(60_000)
@@ -392,7 +395,8 @@ func answer(_ req: [String: Any]) -> [String: Any] {
         return ["ok": scroll(at: at, events: events, gap: req["gap"] as? Int ?? 16)]
     case "pointer":
         let at = CGPoint(x: req["x"] as? Double ?? 0, y: req["y"] as? Double ?? 0)
-        return ["ok": pointer(at: at, click: req["click"] as? Bool ?? false, secondary: req["secondary"] as? Bool ?? false)]
+        let mods = req["mods"] as? [String] ?? []
+        return ["ok": pointer(at: at, click: req["click"] as? Bool ?? false, secondary: req["secondary"] as? Bool ?? false, mods: mods)]
     case "clicks":
         let at = CGPoint(x: req["x"] as? Double ?? 0, y: req["y"] as? Double ?? 0)
         return ["ok": clicks(at: at, count: req["count"] as? Int ?? 1)]

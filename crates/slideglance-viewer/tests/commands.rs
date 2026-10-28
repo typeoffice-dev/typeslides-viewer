@@ -922,6 +922,7 @@ const SOURCES: &[(&str, &str)] = &[
     ("commands.rs", include_str!("../src/commands.rs")),
     ("dispatch.rs", include_str!("../src/dispatch.rs")),
     ("normal.rs", include_str!("../src/normal.rs")),
+    ("hiding.rs", include_str!("../src/hiding.rs")),
     ("pdf.rs", include_str!("../src/pdf.rs")),
     ("shortcuts.rs", include_str!("../src/shortcuts.rs")),
     ("show.rs", include_str!("../src/show.rs")),
@@ -976,7 +977,10 @@ const ACTIONS: &[(&str, &[(&str, &str)])] = &[
         ".go_to(",
         &[
             ("lib.rs", "a rebuild keeps the slide shown within the deck"),
-            ("normal.rs", "a press in the slide list picks a slide"),
+            (
+                "hiding.rs",
+                "a press in a slide list, or its menu opened on another slide, picks a slide",
+            ),
             (
                 "sorter.rs",
                 "a press or an arrow key picks a slide of the grid",

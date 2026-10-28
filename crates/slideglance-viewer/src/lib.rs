@@ -63,6 +63,7 @@ mod export_ui;
 #[cfg(not(target_arch = "wasm32"))]
 mod following;
 mod font_report;
+mod hiding;
 mod hosts;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod jobs;
@@ -337,6 +338,17 @@ pub struct Viewer {
     /// What the last pasted locator found, on the message bar until it is closed or the next
     /// one is pasted.
     locator_bar: Option<(MessageKind, Message)>,
+    /// The slides picked in the slide list or in 「여러 슬라이드」 ([`Viewer::pick_slide`]).
+    picked: BTreeSet<usize>,
+    /// What came of the last 「슬라이드 숨기기」 or 「숨기기 취소」, on the message bar until it
+    /// is closed or the next one answers.
+    hide_bar: Option<(MessageKind, Message)>,
+    /// Whether the bar said once that hidden slides of this presentation live in memory only.
+    memory_told: bool,
+    /// Whether the next build from the session's thread is its answer to slides hidden or
+    /// shown, which the header does not call a change from outside.
+    #[cfg(not(target_arch = "wasm32"))]
+    own_build: bool,
     view: View,
     slide: usize,
     query: String,
@@ -471,6 +483,11 @@ impl Default for Viewer {
             typing: false,
             pasted: None,
             locator_bar: None,
+            picked: BTreeSet::new(),
+            hide_bar: None,
+            memory_told: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            own_build: false,
             view: View::Normal,
             slide: 0,
             query: String::new(),
@@ -581,6 +598,9 @@ impl Viewer {
     /// opened it) from its first slide in the normal view, in place of what was shown.
     fn show_opened(&mut self) {
         self.locator_bar = None;
+        self.picked.clear();
+        self.hide_bar = None;
+        self.memory_told = false;
         #[cfg(not(target_arch = "wasm32"))]
         {
             self.waking = false;
@@ -867,6 +887,8 @@ impl Viewer {
             return;
         };
         let changes = session.take_drawn_changes();
+        let count = session.built().map_or(0, |b| b.deck.slides.len());
+        self.picked.retain(|&i| i < count);
         // The slides are drawn again from this build, and say again what they cannot draw.
         self.slide_problem = None;
         let changed = !changes.is_empty();

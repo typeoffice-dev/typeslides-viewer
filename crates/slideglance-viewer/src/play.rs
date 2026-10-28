@@ -90,9 +90,10 @@ pub(crate) struct Playback {
 
 impl Playback {
     /// The show of `deck` from the slide `start`, or the first slide after it the show plays,
-    /// or its first.
-    pub(crate) fn new(deck: &Deck, start: usize, reduced: bool) -> Self {
-        let plan = ShowPlan::new(deck);
+    /// or its first; with the hidden slides played in their places when `hidden_shown`.
+    pub(crate) fn new(deck: &Deck, start: usize, reduced: bool, hidden_shown: bool) -> Self {
+        let mut plan = ShowPlan::new(deck);
+        plan.set_hidden_shown(deck, hidden_shown);
         let order = plan.order();
         let first = order
             .iter()
@@ -148,6 +149,12 @@ impl Playback {
     }
 
     /// Whether the steps are drawn at their end.
+    /// Plays the hidden slides in their places from now on, or leaves them out; the show
+    /// stays on the slide it stands on, hidden or not, and goes on from it in the new order.
+    pub(crate) fn set_hidden_shown(&mut self, deck: &Deck, shown: bool) {
+        self.plan.set_hidden_shown(deck, shown);
+    }
+
     pub(crate) fn set_reduced(&mut self, deck: &Deck, reduced: bool) {
         self.reduced = reduced;
         self.hold(deck);
@@ -254,6 +261,10 @@ impl Playback {
     /// With motion reduced, holds the position at the end of its step: a transition is passed
     /// over and a step stands at the time it settles.
     fn hold(&mut self, deck: &Deck) {
+        // A hidden slide the show came to is stepped back through from now on.
+        if let Some(slide) = self.slide() {
+            self.plan.mark_seen(slide);
+        }
         // A transition left is drawn again when the show comes to it again.
         if !matches!(self.position, Position::Transition { .. }) {
             self.change_drawn = None;
@@ -528,7 +539,9 @@ impl Playback {
         // The slides of a transition the edit redrew are drawn again before it plays on.
         self.change_drawn = None;
         if all || self.slides != deck.slides.len() {
+            let hidden_shown = self.plan.hidden_shown();
             self.plan = ShowPlan::new(deck);
+            self.plan.set_hidden_shown(deck, hidden_shown);
             self.timelines = Timelines::new();
             self.slides = deck.slides.len();
         } else {
