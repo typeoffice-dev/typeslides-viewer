@@ -46,7 +46,9 @@ pub fn opened(viewer: &mut Viewer) {
 /// runs it to rest: the screen as a person sees it once its slides are drawn.
 pub fn settle<S>(h: &mut Harness<'_, S>, viewer: fn(&S) -> &Viewer) {
     let end = Instant::now() + Duration::from_secs(120);
-    h.run();
+    // One frame asks for the slides: a run would count the frames their landing wakes against
+    // its limit, which a loaded machine passes.
+    h.step();
     // The frame after the slide shown lands asks for the slides next to it.
     while viewer(h.state()).canvas().cache().ahead_count() != (0, 0) || {
         h.step();
