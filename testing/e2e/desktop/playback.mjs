@@ -543,7 +543,20 @@ export const playbackScenarios = [
         }, 60000);
         await settle(1500);
         const whole = (shot) => cells(shot.image, shot.scale, [0, 0, shot.frame[2], shot.frame[3]], CELL);
-        let before = await app.capture(join(evidence, "glowing-0.png"));
+        // The picture a press is held to is one the window stands at: the show tools bar the
+        // show starts with hides on its own a few seconds in, which would read as the slide
+        // changing.
+        const standing = async (name) => {
+          let last = await app.capture(join(evidence, `${name}.png`));
+          for (let k = 0; k < 20; k++) {
+            await settle(500);
+            const next = await app.capture(join(evidence, `${name}.png`));
+            if (difference(whole(next), whole(last)).share === 0) return next;
+            last = next;
+          }
+          throw new Error(`${name}: the window never stood still`);
+        };
+        let before = await standing("glowing-0");
         let slowest = 0;
         for (let n = 1; n <= 3; n++) {
           await app.key(KEY_CODES.Space, [], "「다음」");
@@ -561,7 +574,7 @@ export const playbackScenarios = [
           ctx.rec.notes.push(`「다음」 ${n}: changed ${Date.now() - pressed} ms after the press`);
           // The slide drawn ahead stands once the fade ends.
           await settle(2500);
-          before = await app.capture(join(evidence, `glowing-${n}-rest.png`));
+          before = await standing(`glowing-${n}-rest`);
         }
         ctx.rec.notes.push(`the slowest answer of the window during the fades: ${slowest} ms`);
         check(slowest < ANSWER_BOUND, `the window took ${slowest} ms to answer during a fade`);
