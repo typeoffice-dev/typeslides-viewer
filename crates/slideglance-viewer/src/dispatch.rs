@@ -227,8 +227,17 @@ impl Viewer {
             Command::PlayTrigger => return self.play_trigger(),
             Command::Previous => self.advance(false),
             Command::EndShow => self.end_show(),
-            Command::Copy | Command::CopyText | Command::CopyLocation => {
+            Command::Copy
+            | Command::CopyText
+            | Command::CopyLocation
+            | Command::CopySlideLocation => {
                 return self.copy(ctx, command);
+            }
+            Command::PasteLocation => {
+                let Some(text) = self.pasted.clone() else {
+                    return false;
+                };
+                return self.paste_location(&text);
             }
             Command::Open => {
                 self.request_open();
@@ -355,6 +364,17 @@ impl Viewer {
                     && let Some(command) = self.for_input(Input::Copy)
                     && self.run(&ctx, command)
                 {
+                    taken.push(index);
+                }
+                continue;
+            }
+            // ⌘V comes as the platform's paste event with the clipboard's text, inside the
+            // browser's own paste event on the web; a text field with the keyboard pastes it.
+            if let Event::Paste(text) = event {
+                if !typing && let Some(command) = self.for_input(Input::Paste) {
+                    self.pasted = Some(text.clone());
+                    self.run(&ctx, command);
+                    self.pasted = None;
                     taken.push(index);
                 }
                 continue;

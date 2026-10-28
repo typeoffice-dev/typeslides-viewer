@@ -46,7 +46,7 @@ pub use history::{
 };
 pub use lock::{HOLDER_BYTES, Holder, LOCK_FILE};
 pub use patch::{PatchError, SourcePatch};
-pub use session::Session;
+pub use session::{PackageNames, Session};
 pub use slideglance_doc::{BuildPhase, BuildProgress, Changed, Sources, Work};
 use slideglance_model::assets::AssetError;
 pub use snapshot::Snapshot;

@@ -105,6 +105,7 @@ enum Source {
     Restart,
     Unsaved,
     Fallen,
+    Locator,
 }
 
 /// How urgent a bar of `kind` is: the higher, the sooner it is shown.
@@ -169,6 +170,9 @@ impl Viewer {
                 Source::Fallen,
                 Bar::new(MessageKind::Info, message.clone()).closable(),
             ));
+        }
+        if let Some((kind, message)) = &self.locator_bar {
+            bars.push((Source::Locator, Bar::new(*kind, message.clone()).closable()));
         }
         let top = bars.iter().map(|(_, bar)| urgency(bar.kind)).max()?;
         bars.into_iter().find(|(_, bar)| urgency(bar.kind) == top)
@@ -243,6 +247,7 @@ impl Viewer {
             (Source::Restart, BarOutcome::Closed) => self.restart_notice = false,
             (Source::Unsaved, BarOutcome::Closed) => self.data_notices.close_unsaved(),
             (Source::Fallen, BarOutcome::Closed) => self.data_notices.close_fallen(),
+            (Source::Locator, BarOutcome::Closed) => self.locator_bar = None,
             _ => {}
         }
     }

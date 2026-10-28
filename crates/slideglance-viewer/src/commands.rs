@@ -23,33 +23,33 @@ use crate::keys::{
     VIEWER_COMMAND_ABOUT, VIEWER_COMMAND_ALL_SLIDES, VIEWER_COMMAND_BLACK_SCREEN,
     VIEWER_COMMAND_CLEAR_INK, VIEWER_COMMAND_CLOSE_WINDOW, VIEWER_COMMAND_CLOSE_WINDOW__MENU,
     VIEWER_COMMAND_COMMENTS, VIEWER_COMMAND_COPY, VIEWER_COMMAND_COPY_LOCATION,
-    VIEWER_COMMAND_COPY_TEXT, VIEWER_COMMAND_END_SHOW, VIEWER_COMMAND_ERASER,
-    VIEWER_COMMAND_EXPORT_PDF, VIEWER_COMMAND_EXPORT_PDF__MENU, VIEWER_COMMAND_FIND,
-    VIEWER_COMMAND_FIND__MENU, VIEWER_COMMAND_FIRST_SLIDE, VIEWER_COMMAND_FROM_CURRENT,
-    VIEWER_COMMAND_FROM_CURRENT__MENU, VIEWER_COMMAND_FROM_START, VIEWER_COMMAND_FROM_START__MENU,
-    VIEWER_COMMAND_FROM_START__VIEW, VIEWER_COMMAND_GO_TO_NUMBER, VIEWER_COMMAND_HIDE_PRESENTER,
-    VIEWER_COMMAND_HIGHLIGHTER, VIEWER_COMMAND_LASER, VIEWER_COMMAND_LAST_SLIDE,
-    VIEWER_COMMAND_MORE_OPTIONS, VIEWER_COMMAND_NEW_WINDOW, VIEWER_COMMAND_NEXT,
-    VIEWER_COMMAND_NEXT_RESULT, VIEWER_COMMAND_NEXT_SLIDE, VIEWER_COMMAND_NEXT_WINDOW,
-    VIEWER_COMMAND_NORMAL, VIEWER_COMMAND_NOTES, VIEWER_COMMAND_NOTES__MENU,
-    VIEWER_COMMAND_NOTES_LARGER, VIEWER_COMMAND_NOTES_SMALLER, VIEWER_COMMAND_OPEN,
-    VIEWER_COMMAND_OPEN__MENU, VIEWER_COMMAND_OPEN_IN_NEW_WINDOW, VIEWER_COMMAND_OPEN_RECENT,
-    VIEWER_COMMAND_PAUSE_TIMER, VIEWER_COMMAND_PEN, VIEWER_COMMAND_PEN_OFF,
-    VIEWER_COMMAND_PLAY_TRIGGER, VIEWER_COMMAND_PRESENTER, VIEWER_COMMAND_PREVIOUS,
-    VIEWER_COMMAND_PREVIOUS_RESULT, VIEWER_COMMAND_PREVIOUS_SLIDE, VIEWER_COMMAND_READING,
-    VIEWER_COMMAND_RESTART_TIMER, VIEWER_COMMAND_RESUME_TIMER, VIEWER_COMMAND_SETTINGS,
-    VIEWER_COMMAND_SETTINGS__MENU, VIEWER_COMMAND_SHORTCUTS, VIEWER_COMMAND_SHORTCUTS__TIPS,
-    VIEWER_COMMAND_SHOW_PRESENTER, VIEWER_COMMAND_SLIDE_ZOOM, VIEWER_COMMAND_SORTER,
-    VIEWER_COMMAND_SWAP_DISPLAYS, VIEWER_COMMAND_USE_SLIDE_SHOW, VIEWER_COMMAND_WHITE_SCREEN,
-    VIEWER_COMMAND_ZOOM_FIT, VIEWER_COMMAND_ZOOM_IN, VIEWER_COMMAND_ZOOM_OUT,
-    VIEWER_GROUP_PRESENTATION, VIEWER_GROUP_SHOW, VIEWER_GROUP_VIEW, VIEWER_KEY_ALT,
-    VIEWER_KEY_BACKSPACE, VIEWER_KEY_CLICK, VIEWER_KEY_CTRL, VIEWER_KEY_END, VIEWER_KEY_ENTER,
-    VIEWER_KEY_ESCAPE, VIEWER_KEY_HOME, VIEWER_KEY_NUMBER, VIEWER_KEY_PAGE_DOWN,
-    VIEWER_KEY_PAGE_UP, VIEWER_KEY_RETURN, VIEWER_KEY_SHAPE_CLICK, VIEWER_KEY_SHIFT,
-    VIEWER_KEY_SPACE, VIEWER_MENU_APP, VIEWER_MENU_EDIT, VIEWER_MENU_FILE, VIEWER_MENU_HELP,
-    VIEWER_MENU_HIDE, VIEWER_MENU_HIDE_OTHERS, VIEWER_MENU_MINIMIZE, VIEWER_MENU_QUIT,
-    VIEWER_MENU_SERVICES, VIEWER_MENU_SHOW, VIEWER_MENU_SHOW_ALL, VIEWER_MENU_VIEW,
-    VIEWER_MENU_WINDOW, VIEWER_MENU_ZOOM, VIEWER_SHORTCUT,
+    VIEWER_COMMAND_COPY_SLIDE_LOCATION, VIEWER_COMMAND_COPY_TEXT, VIEWER_COMMAND_END_SHOW,
+    VIEWER_COMMAND_ERASER, VIEWER_COMMAND_EXPORT_PDF, VIEWER_COMMAND_EXPORT_PDF__MENU,
+    VIEWER_COMMAND_FIND, VIEWER_COMMAND_FIND__MENU, VIEWER_COMMAND_FIRST_SLIDE,
+    VIEWER_COMMAND_FROM_CURRENT, VIEWER_COMMAND_FROM_CURRENT__MENU, VIEWER_COMMAND_FROM_START,
+    VIEWER_COMMAND_FROM_START__MENU, VIEWER_COMMAND_FROM_START__VIEW, VIEWER_COMMAND_GO_TO_NUMBER,
+    VIEWER_COMMAND_HIDE_PRESENTER, VIEWER_COMMAND_HIGHLIGHTER, VIEWER_COMMAND_LASER,
+    VIEWER_COMMAND_LAST_SLIDE, VIEWER_COMMAND_MORE_OPTIONS, VIEWER_COMMAND_NEW_WINDOW,
+    VIEWER_COMMAND_NEXT, VIEWER_COMMAND_NEXT_RESULT, VIEWER_COMMAND_NEXT_SLIDE,
+    VIEWER_COMMAND_NEXT_WINDOW, VIEWER_COMMAND_NORMAL, VIEWER_COMMAND_NOTES,
+    VIEWER_COMMAND_NOTES__MENU, VIEWER_COMMAND_NOTES_LARGER, VIEWER_COMMAND_NOTES_SMALLER,
+    VIEWER_COMMAND_OPEN, VIEWER_COMMAND_OPEN__MENU, VIEWER_COMMAND_OPEN_IN_NEW_WINDOW,
+    VIEWER_COMMAND_OPEN_RECENT, VIEWER_COMMAND_PASTE_LOCATION, VIEWER_COMMAND_PAUSE_TIMER,
+    VIEWER_COMMAND_PEN, VIEWER_COMMAND_PEN_OFF, VIEWER_COMMAND_PLAY_TRIGGER,
+    VIEWER_COMMAND_PRESENTER, VIEWER_COMMAND_PREVIOUS, VIEWER_COMMAND_PREVIOUS_RESULT,
+    VIEWER_COMMAND_PREVIOUS_SLIDE, VIEWER_COMMAND_READING, VIEWER_COMMAND_RESTART_TIMER,
+    VIEWER_COMMAND_RESUME_TIMER, VIEWER_COMMAND_SETTINGS, VIEWER_COMMAND_SETTINGS__MENU,
+    VIEWER_COMMAND_SHORTCUTS, VIEWER_COMMAND_SHORTCUTS__TIPS, VIEWER_COMMAND_SHOW_PRESENTER,
+    VIEWER_COMMAND_SLIDE_ZOOM, VIEWER_COMMAND_SORTER, VIEWER_COMMAND_SWAP_DISPLAYS,
+    VIEWER_COMMAND_USE_SLIDE_SHOW, VIEWER_COMMAND_WHITE_SCREEN, VIEWER_COMMAND_ZOOM_FIT,
+    VIEWER_COMMAND_ZOOM_IN, VIEWER_COMMAND_ZOOM_OUT, VIEWER_GROUP_PRESENTATION, VIEWER_GROUP_SHOW,
+    VIEWER_GROUP_VIEW, VIEWER_KEY_ALT, VIEWER_KEY_BACKSPACE, VIEWER_KEY_CLICK, VIEWER_KEY_CTRL,
+    VIEWER_KEY_END, VIEWER_KEY_ENTER, VIEWER_KEY_ESCAPE, VIEWER_KEY_HOME, VIEWER_KEY_NUMBER,
+    VIEWER_KEY_PAGE_DOWN, VIEWER_KEY_PAGE_UP, VIEWER_KEY_RETURN, VIEWER_KEY_SHAPE_CLICK,
+    VIEWER_KEY_SHIFT, VIEWER_KEY_SPACE, VIEWER_MENU_APP, VIEWER_MENU_EDIT, VIEWER_MENU_FILE,
+    VIEWER_MENU_HELP, VIEWER_MENU_HIDE, VIEWER_MENU_HIDE_OTHERS, VIEWER_MENU_MINIMIZE,
+    VIEWER_MENU_QUIT, VIEWER_MENU_SERVICES, VIEWER_MENU_SHOW, VIEWER_MENU_SHOW_ALL,
+    VIEWER_MENU_VIEW, VIEWER_MENU_WINDOW, VIEWER_MENU_ZOOM, VIEWER_SHORTCUT,
 };
 use Command as C;
 use Group::{Presentation as P, Show as S, View as V};
@@ -113,6 +113,8 @@ pub enum Command {
     Copy,
     CopyText,
     CopyLocation,
+    CopySlideLocation,
+    PasteLocation,
 }
 
 impl Command {
@@ -200,6 +202,11 @@ pub enum Input {
     /// The platform's copy, ⌘C (Ctrl+C): its own event (`egui::Event::Copy`), which the
     /// browser gives inside its copy event, the one place a page may write the clipboard.
     Copy,
+    /// The platform's paste, ⌘V (Ctrl+V): its own event (`egui::Event::Paste`) with the
+    /// clipboard's text, which the browser gives inside its paste event, the one place a page
+    /// may read the clipboard. Only while no text field has the keyboard: a field pastes into
+    /// itself.
+    Paste,
 }
 
 const fn bare(key: Key) -> Input {
@@ -373,7 +380,11 @@ impl CommandSpec {
     pub fn chords(&self) -> impl Iterator<Item = &'static Chord> {
         self.inputs.iter().filter_map(|i| match i {
             Input::Chord(c) => Some(c),
-            Input::Click | Input::ShapeClick | Input::NumberThenReturn | Input::Copy => None,
+            Input::Click
+            | Input::ShapeClick
+            | Input::NumberThenReturn
+            | Input::Copy
+            | Input::Paste => None,
         })
     }
 
@@ -501,11 +512,18 @@ pub const COMMANDS: &[CommandSpec] = &[
     row(C::Copy, "copy", P, VIEWER_COMMAND_COPY, None, &[Input::Copy], When { views: NORMAL, over_pages: false, needs: Need::Selection }, false),
     row(C::CopyText, "copy-text", P, VIEWER_COMMAND_COPY_TEXT, None, &[], When { views: NORMAL, over_pages: false, needs: Need::Selection }, false),
     row(C::CopyLocation, "copy-location", P, VIEWER_COMMAND_COPY_LOCATION, None, &[], When { views: NORMAL, over_pages: false, needs: Need::Selection }, false),
+    row(C::CopySlideLocation, "copy-slide-location", P, VIEWER_COMMAND_COPY_SLIDE_LOCATION, None, &[], When { views: NORMAL, over_pages: false, needs: Need::Slides }, false),
+    // Keyboard only: a menu row carrying ⌘V would take the key before the platform's paste
+    // event brings the clipboard's text, and neither app reads the clipboard on its own.
+    row(C::PasteLocation, "paste-location", P, VIEWER_COMMAND_PASTE_LOCATION, None, &[Input::Paste], When { views: NORMAL, over_pages: false, needs: Need::Slides }, false),
 ];
 
 /// The rows of the menu a secondary click on an element of the slide opens (viewer.md
 /// 「텍스트 선택과 복사」).
-pub const ELEMENT_MENU: &[Command] = &[C::CopyText, C::CopyLocation];
+pub const ELEMENT_MENU: &[Command] = &[C::CopyText, C::CopyLocation, C::CopySlideLocation];
+
+/// The rows of the menu a secondary click on the slide where no element is opens.
+pub const SLIDE_MENU: &[Command] = &[C::CopySlideLocation];
 
 /// The commands the viewer built for this platform has, in table order.
 pub fn commands() -> impl Iterator<Item = &'static CommandSpec> {
@@ -879,6 +897,7 @@ pub fn shortcut_text(l10n: &Localizer, command: Command, notation: Notation) -> 
                 chord_text(l10n, &CHORD_RETURN, notation)
             ),
             Input::Copy => chord_text(l10n, &CHORD_COPY, notation),
+            Input::Paste => chord_text(l10n, &CHORD_PASTE, notation),
         })
         .collect();
     Some(l10n.text_with(
@@ -897,6 +916,14 @@ const CHORD_RETURN: Chord = Chord {
 /// The keys of the platform's copy ([`Input::Copy`]), as the sheet and the menus write them.
 const CHORD_COPY: Chord = Chord {
     key: Key::C,
+    command: true,
+    alt: false,
+    shift: false,
+};
+
+/// The keys of the platform's paste ([`Input::Paste`]), as the sheet writes them.
+const CHORD_PASTE: Chord = Chord {
+    key: Key::V,
     command: true,
     alt: false,
     shift: false,

@@ -1,6 +1,6 @@
 //! The session: the one owner of an open deck's sources and the build made from them.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -116,8 +116,21 @@ pub struct Session {
     /// Whether the session only views the deck: it takes changes made from outside and
     /// refuses every change of its own.
     viewing: bool,
+    /// What names the slides of the PPTX package the session views; `None` for a deck folder.
+    package: Option<Arc<PackageNames>>,
     #[cfg(not(target_arch = "wasm32"))]
     followed: Option<Followed>,
+}
+
+/// What a locator names a viewed package's slides by (`slideglance_doc::DeckOrigin::Package`):
+/// the package's file name as the person has it, and each slide's identifier in its slide
+/// list by the slide's key, from its last import.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PackageNames {
+    /// The file name alone, never a path; empty for a package read from memory and not named
+    /// ([`Session::name_package`]).
+    pub file: String,
+    pub slide_ids: BTreeMap<String, u32>,
 }
 
 impl Session {
@@ -147,6 +160,7 @@ impl Session {
             part_changes: PartChanges::default(),
             drawn_changes: PartChanges::default(),
             viewing: false,
+            package: None,
             #[cfg(not(target_arch = "wasm32"))]
             followed: None,
         };
@@ -246,9 +260,18 @@ impl Session {
             }),
             PackageOrigin::Memory(_) => None,
         };
-        let files = import_pptx(origin, limits)?;
+        let file = match &origin {
+            #[cfg(not(target_arch = "wasm32"))]
+            PackageOrigin::File(path) => path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            PackageOrigin::Memory(_) => String::new(),
+        };
+        let (files, slide_ids) = import_pptx(origin, limits)?;
         let mut session = Session::with_sources(files, slideglance_doc::ENTRY, fonts, progress);
         session.viewing = true;
+        session.package = Some(Arc::new(PackageNames { file, slide_ids }));
         #[cfg(not(target_arch = "wasm32"))]
         {
             session.followed = followed;
@@ -354,6 +377,19 @@ impl Session {
     /// The app font set the deck is measured in, which its drawing takes too.
     pub fn fonts(&self) -> Option<&Arc<AppFonts>> {
         self.fonts.as_ref()
+    }
+
+    /// What names the slides of the PPTX package the session views; `None` for a deck folder.
+    pub fn package(&self) -> Option<&Arc<PackageNames>> {
+        self.package.as_ref()
+    }
+
+    /// Names the PPTX package the session views `file` (a file name, not a path), as a
+    /// locator names it: a package read from memory comes with no name of its own.
+    pub fn name_package(&mut self, file: &str) {
+        if let Some(names) = &mut self.package {
+            Arc::make_mut(names).file = file.to_string();
+        }
     }
 
     /// The last build that succeeded.
@@ -756,8 +792,13 @@ impl Session {
             (Place::Package(package), Some(_)) => {
                 let origin = PackageOrigin::File(package.file.clone());
                 match import_pptx(origin, &package.limits) {
-                    Ok(files) => {
+                    Ok((files, slide_ids)) => {
                         self.reimport = None;
+                        if let Some(names) = &mut self.package
+                            && names.slide_ids != slide_ids
+                        {
+                            Arc::make_mut(names).slide_ids = slide_ids;
+                        }
                         Ok(self.take_import(files))
                     }
                     Err(e) => {
@@ -903,13 +944,18 @@ impl Session {
 
 /// Imports the PPTX package at `origin` in the literal form within `limits`, its binary files
 /// left in the package ([`import_pptx_deferred`]) and released past [`ASSET_BUDGET`].
-fn import_pptx(origin: PackageOrigin, limits: &ReadLimits) -> Result<Sources, DocError> {
+/// Returns the files with each slide's identifier in the package's slide list by its key.
+fn import_pptx(
+    origin: PackageOrigin,
+    limits: &ReadLimits,
+) -> Result<(Sources, BTreeMap<String, u32>), DocError> {
     let options = ImportOptions {
         form: ImportForm::Literal,
         limits: *limits,
         ..ImportOptions::default()
     };
-    let mut files = import_pptx_deferred(origin, &options)?.files;
+    let imported = import_pptx_deferred(origin, &options)?;
+    let mut files = imported.files;
     files.set_budget(ASSET_BUDGET);
-    Ok(files)
+    Ok((files, imported.slide_ids))
 }

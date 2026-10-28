@@ -311,10 +311,24 @@ impl Viewer {
         limits: &ReadLimits,
         fonts: Option<Arc<AppFonts>>,
     ) -> bool {
+        self.open_pptx_named(origin, limits, fonts, None)
+    }
+
+    /// [`Viewer::open_pptx`], the package named `name` (a file name) where it is read from
+    /// memory, so a locator names it as the person has it.
+    fn open_pptx_named(
+        &mut self,
+        origin: PackageOrigin,
+        limits: &ReadLimits,
+        fonts: Option<Arc<AppFonts>>,
+        name: Option<&str>,
+    ) -> bool {
         match Session::view_pptx(origin, limits, fonts) {
-            Ok(session) => {
+            Ok(mut session) => {
+                if let Some(name) = name {
+                    session.name_package(name);
+                }
                 self.open(session);
-                self.package = true;
                 true
             }
             Err(e) => {
@@ -337,7 +351,15 @@ impl Viewer {
             });
             return false;
         }
-        let opened = self.open_pptx(PackageOrigin::Memory(bytes.into()), &READ_LIMITS, fonts);
+        let file = Path::new(name)
+            .file_name()
+            .map_or_else(|| name.to_string(), |n| n.to_string_lossy().into_owned());
+        let opened = self.open_pptx_named(
+            PackageOrigin::Memory(bytes.into()),
+            &READ_LIMITS,
+            fonts,
+            Some(&file),
+        );
         if opened {
             self.named = Some(presentation_name(Path::new(name), RecentKind::Pptx));
         }

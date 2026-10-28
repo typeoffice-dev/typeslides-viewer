@@ -114,6 +114,7 @@ use slideglance_look::Look;
 use slideglance_look::gesture::SwipeReader;
 use slideglance_look::tokens::window::SLIDE_LIST_WIDTH;
 use slideglance_look::wheel::WheelPager;
+use slideglance_look::widgets::MessageKind;
 use slideglance_model::deck::Deck;
 use slideglance_pdf::PdfOutput;
 use slideglance_pptx::{END_RECORDS, ENTRIES, INPUT_BYTES, RELATIONSHIPS, ReadLimits};
@@ -331,8 +332,11 @@ pub struct Viewer {
     /// Whether a text field had the keyboard in the last frame: its own ⌘C copies then, so the
     /// menu's 「복사」 is off and leaves the key to it.
     typing: bool,
-    /// Whether the presentation shown is a PPTX package viewed, not a deck folder.
-    package: bool,
+    /// The text the platform's paste brought, while 「붙여 넣은 위치로 이동」 runs with it.
+    pasted: Option<String>,
+    /// What the last pasted locator found, on the message bar until it is closed or the next
+    /// one is pasted.
+    locator_bar: Option<(MessageKind, Message)>,
     view: View,
     slide: usize,
     query: String,
@@ -465,7 +469,8 @@ impl Default for Viewer {
             fonts: None,
             canvas: CanvasState::default(),
             typing: false,
-            package: false,
+            pasted: None,
+            locator_bar: None,
             view: View::Normal,
             slide: 0,
             query: String::new(),
@@ -563,7 +568,6 @@ impl Viewer {
     /// Shows `session` from its first slide in the normal view, in place of what was shown.
     pub fn open(&mut self, mut session: Session) {
         self.refusal = None;
-        self.package = false;
         self.shown = Some(Shown::of(&mut session));
         self.session = Some(session);
         #[cfg(not(target_arch = "wasm32"))]
@@ -576,6 +580,7 @@ impl Viewer {
     /// Shows the presentation just opened ([`Viewer::open`], or a session's thread that
     /// opened it) from its first slide in the normal view, in place of what was shown.
     fn show_opened(&mut self) {
+        self.locator_bar = None;
         #[cfg(not(target_arch = "wasm32"))]
         {
             self.waking = false;

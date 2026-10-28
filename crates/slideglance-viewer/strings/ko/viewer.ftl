@@ -38,3 +38,6 @@ viewer-refresh-updated = 파일이 수정되어 최신 내용으로 다시 표�
 viewer-refresh-failed = 수정된 파일을 열 수 없어 이전 내용을 표시합니다.
 viewer-refresh-details = 자세히
 viewer-refresh-details-ok = 확인
+viewer-locator-invalid = 붙여 넣은 텍스트는 슬라이드나 요소의 위치가 아닙니다.
+viewer-locator-not-found = 붙여 넣은 위치에 맞는 슬라이드나 요소가 이 프레젠테이션에 없습니다.
+viewer-locator-changed = 위치를 복사한 뒤 슬라이드 { $number }의 내용이 바뀌었습니다.

@@ -7,6 +7,11 @@
 //! | 「뷰어 · 요소 선택」 | `select_element` |
 //! | 「뷰어 · 텍스트 선택」 | `select_text` |
 //! | 「뷰어 · 요소 바로 가기 메뉴」 | `select_menu` |
+//! | 「뷰어 · 슬라이드 바로 가기 메뉴」 | `select_slide_menu` |
+//! | 「뷰어 · 붙여 넣은 위치로 이동」 | `paste_jumped` |
+//! | 「뷰어 · 위치가 아닌 텍스트」 | `paste_invalid` |
+//! | 「뷰어 · 위치를 찾지 못함」 | `paste_not_found` |
+//! | 「뷰어 · 바뀐 슬라이드로 이동」 | `paste_changed` |
 //!
 //! The slide is the canvas's test deck's first, 「words」: the text box `words/1` at 2 cm, 5 cm,
 //! 9 cm by 6 cm, whose first paragraph starts 「Sales grew」. Points on the slide are slide px
@@ -19,14 +24,16 @@ mod support;
 use egui::{Event, Modifiers, OutputCommand, PointerButton, Pos2, Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use slideglance_doc::Locator;
+use slideglance_doc::{Locator, LocatorElement};
 use slideglance_l10n::{Args, Language, Localizer};
+use slideglance_look::widgets::MessageKind;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::keys::{
-    VIEWER_COMMAND_COPY_LOCATION, VIEWER_COMMAND_COPY_TEXT, VIEWER_SLIDES_SHOWN,
+    VIEWER_COMMAND_COPY_LOCATION, VIEWER_COMMAND_COPY_SLIDE_LOCATION, VIEWER_COMMAND_COPY_TEXT,
+    VIEWER_LOCATOR_CHANGED, VIEWER_LOCATOR_INVALID, VIEWER_LOCATOR_NOT_FOUND, VIEWER_SLIDES_SHOWN,
 };
 use slideglance_viewer::{Viewer, resources};
-use support::{Framed, deck_in, framed, framed_stepping, scratch, viewer_in};
+use support::{Framed, deck_in, framed, framed_stepping, pptx_in, scratch, viewer_in};
 
 const WINDOW: (f32, f32) = (1280.0, 800.0);
 
@@ -246,6 +253,204 @@ fn menu_snapshot() {
     h.snapshot("select_menu");
 }
 
+/// A point of the first slide where no element is, in slide px.
+const NOTHING: (f32, f32) = (1200.0, 700.0);
+
+/// The text the menu row `key` puts on the clipboard, the menu opened by a secondary press at
+/// the slide px `(x, y)`.
+fn copy_from_menu(
+    h: &mut Harness<'static, Framed>,
+    (x, y): (f32, f32),
+    key: slideglance_l10n::Key,
+) -> Option<String> {
+    let p = at(h, x, y);
+    press(h, p, PointerButton::Secondary);
+    h.get_by_label(&text(Language::Korean, key)).click();
+    h.step();
+    let out = copied(h);
+    h.run();
+    out
+}
+
+/// Pastes `text` on the slide as ⌘V does while no text field has the keyboard.
+fn paste(h: &mut Harness<'static, Framed>, text: &str) {
+    h.event(Event::Paste(text.to_string()));
+    h.run();
+    support::settle(h, |s| &s.viewer);
+}
+
+/// The kind and the message key of the bar the viewer shows.
+fn bar(h: &Harness<'static, Framed>) -> Option<(MessageKind, slideglance_l10n::Key)> {
+    let bar = h.state().viewer.bar()?;
+    Some((bar.kind, bar.message.key))
+}
+
+#[test]
+fn the_slide_menu_copies_the_slide_location() {
+    let mut h = harness("select-slide-menu", Language::Korean);
+    let location = copy_from_menu(&mut h, NOTHING, VIEWER_COMMAND_COPY_SLIDE_LOCATION)
+        .expect("a slide location copied");
+    let parsed: Locator = location.parse().expect("the locator reads back");
+    assert_eq!(parsed.to_string(), location);
+    assert_eq!(parsed.key.as_deref(), Some("words"), "{location}");
+    assert_eq!(parsed.slide, Some(1));
+    assert_eq!(parsed.element, None, "{location}");
+    assert!(
+        parsed.file.is_some_and(|f| f.ends_with(".tsx")),
+        "{location}"
+    );
+    assert!(
+        h.query_by_label(&text(Language::Korean, VIEWER_COMMAND_COPY_TEXT))
+            .is_none(),
+        "the slide menu has no element rows"
+    );
+}
+
+#[test]
+fn the_element_menu_copies_the_slide_location_too() {
+    let mut h = harness("select-menu-slide", Language::Korean);
+    let slide = copy_from_menu(&mut h, NOTHING, VIEWER_COMMAND_COPY_SLIDE_LOCATION).unwrap();
+    let from_element =
+        copy_from_menu(&mut h, BELOW_WORDS, VIEWER_COMMAND_COPY_SLIDE_LOCATION).unwrap();
+    assert_eq!(from_element, slide);
+}
+
+#[test]
+fn a_viewed_pptx_is_named_by_its_file_and_slide_identifiers() {
+    let dir = scratch("select-pptx");
+    let mut viewer = viewer_in(&dir);
+    viewer.open_path(&pptx_in(&dir, "quarterly.pptx"));
+    support::opened(&mut viewer);
+    let mut h = framed(viewer, Language::Korean, WINDOW);
+    support::settle(&mut h, |s| &s.viewer);
+    let slide = copy_from_menu(&mut h, NOTHING, VIEWER_COMMAND_COPY_SLIDE_LOCATION).unwrap();
+    assert!(slide.starts_with("quarterly.pptx#sld"), "{slide}");
+    let element = copy_from_menu(&mut h, BELOW_WORDS, VIEWER_COMMAND_COPY_LOCATION).unwrap();
+    let parsed: Locator = element.parse().unwrap();
+    assert!(
+        matches!(parsed.element, Some(LocatorElement::Shape(_))),
+        "{element}"
+    );
+    assert!(element.starts_with("quarterly.pptx#sld"), "{element}");
+    // The locator goes back to its slide and element from another slide.
+    let selected = h.state().viewer.canvas().edit.selected.clone();
+    h.state_mut().viewer.go_to(2);
+    h.run();
+    paste(&mut h, &element);
+    assert_eq!(h.state().viewer.slide(), 0);
+    assert_eq!(h.state().viewer.canvas().edit.selected, selected);
+}
+
+#[test]
+fn a_pasted_locator_goes_to_its_slide_and_selects_its_element() {
+    let mut h = harness("paste-jump", Language::Korean);
+    select_element(&mut h);
+    let selected = h.state().viewer.canvas().edit.selected.clone();
+    let element = copy_from_menu(&mut h, BELOW_WORDS, VIEWER_COMMAND_COPY_LOCATION).unwrap();
+    h.state_mut().viewer.go_to(2);
+    h.run();
+    assert!(h.state().viewer.canvas().edit.selected.is_empty());
+    // Within a sentence, as a person pastes it from a message.
+    paste(&mut h, &format!("please fix {element} today"));
+    assert_eq!(h.state().viewer.slide(), 0);
+    assert_eq!(h.state().viewer.canvas().edit.selected, selected);
+    assert_eq!(bar(&h), None, "a slide unchanged says nothing");
+    assert!(
+        h.state().viewer.enabled(Command::Copy),
+        "the element is selected"
+    );
+    // A slide locator goes to the slide and selects nothing.
+    let slide = copy_from_menu(&mut h, NOTHING, VIEWER_COMMAND_COPY_SLIDE_LOCATION).unwrap();
+    h.state_mut().viewer.go_to(1);
+    h.run();
+    paste(&mut h, &slide);
+    assert_eq!(h.state().viewer.slide(), 0);
+    assert!(h.state().viewer.canvas().edit.selected.is_empty());
+}
+
+#[test]
+fn a_text_that_is_no_locator_or_finds_nothing_changes_nothing() {
+    let mut h = harness("paste-nothing", Language::Korean);
+    h.state_mut().viewer.go_to(1);
+    h.run();
+    paste(&mut h, "just some words");
+    assert_eq!(h.state().viewer.slide(), 1);
+    assert_eq!(
+        bar(&h),
+        Some((MessageKind::Warning, VIEWER_LOCATOR_INVALID))
+    );
+    paste(&mut h, "slides/gone.tsx:3#gone/title");
+    assert_eq!(h.state().viewer.slide(), 1);
+    assert_eq!(
+        bar(&h),
+        Some((MessageKind::Warning, VIEWER_LOCATOR_NOT_FOUND))
+    );
+    // An element the slide does not have finds nothing either.
+    paste(&mut h, "slides/words.tsx:3#words/nothing-here");
+    assert_eq!(h.state().viewer.slide(), 1);
+    assert_eq!(
+        bar(&h),
+        Some((MessageKind::Warning, VIEWER_LOCATOR_NOT_FOUND))
+    );
+}
+
+#[test]
+fn a_slide_changed_since_the_copy_is_gone_to_with_a_notice() {
+    let mut h = harness("paste-changed", Language::Korean);
+    let slide = copy_from_menu(&mut h, NOTHING, VIEWER_COMMAND_COPY_SLIDE_LOCATION).unwrap();
+    let mut locator: Locator = slide.parse().unwrap();
+    locator.hash = Some("000000000000".into());
+    h.state_mut().viewer.go_to(2);
+    h.run();
+    paste(&mut h, &locator.to_string());
+    assert_eq!(h.state().viewer.slide(), 0);
+    assert_eq!(bar(&h), Some((MessageKind::Info, VIEWER_LOCATOR_CHANGED)));
+}
+
+#[test]
+fn a_paste_into_a_text_field_is_left_to_it() {
+    let mut h = harness("paste-field", Language::Korean);
+    let slide = copy_from_menu(&mut h, NOTHING, VIEWER_COMMAND_COPY_SLIDE_LOCATION).unwrap();
+    h.state_mut().viewer.go_to(2);
+    h.run();
+    let ctx = h.ctx.clone();
+    h.state_mut().viewer.run(&ctx, Command::Find);
+    h.run();
+    paste(&mut h, &slide);
+    assert_eq!(h.state().viewer.slide(), 2, "the find field took the paste");
+}
+
+#[test]
+fn slide_menu_snapshot() {
+    let mut h = harness("select-slide-menu-shot", Language::Korean);
+    let p = at(&h, NOTHING.0, NOTHING.1);
+    press(&mut h, p, PointerButton::Secondary);
+    support::settle(&mut h, |s| &s.viewer);
+    h.snapshot("select_slide_menu");
+}
+
+#[test]
+fn paste_snapshots() {
+    let mut h = harness("paste-shots", Language::Korean);
+    let element = copy_from_menu(&mut h, BELOW_WORDS, VIEWER_COMMAND_COPY_LOCATION).unwrap();
+    h.state_mut().viewer.go_to(2);
+    h.run();
+    paste(&mut h, &element);
+    h.snapshot("paste_jumped");
+    h.state_mut().viewer.go_to(2);
+    h.run();
+    paste(&mut h, "just some words");
+    h.snapshot("paste_invalid");
+    paste(&mut h, "slides/gone.tsx:3#gone/title");
+    h.snapshot("paste_not_found");
+    let mut locator: Locator = element.parse().unwrap();
+    locator.hash = Some("000000000000".into());
+    h.state_mut().viewer.go_to(2);
+    h.run();
+    paste(&mut h, &locator.to_string());
+    h.snapshot("paste_changed");
+}
+
 /// The element's menu fits in the pseudo language, Korean and English.
 #[test]
 fn every_select_frame_fits_in_every_language() {
@@ -263,6 +468,26 @@ fn every_select_frame_fits_in_every_language() {
             h.output(),
             Rect::from_min_size(pos2(0.0, 0.0), vec2(WINDOW.0, WINDOW.1)),
             &format!("element menu, {language:?}"),
+        );
+        h.key_press(egui::Key::Escape);
+        h.run();
+        let p = r.min + vec2(NOTHING.0, NOTHING.1) * (r.width() / 1280.0);
+        press(&mut h, p, PointerButton::Secondary);
+        pseudo::assert_fits(
+            h.output(),
+            Rect::from_min_size(pos2(0.0, 0.0), vec2(WINDOW.0, WINDOW.1)),
+            &format!("slide menu, {language:?}"),
+        );
+        h.key_press(egui::Key::Escape);
+        h.run();
+        h.state_mut().viewer.go_to(1);
+        h.run();
+        h.event(Event::Paste("slides/gone.tsx:3#gone/title".into()));
+        h.run();
+        pseudo::assert_fits(
+            h.output(),
+            Rect::from_min_size(pos2(0.0, 0.0), vec2(WINDOW.0, WINDOW.1)),
+            &format!("locator not found bar, {language:?}"),
         );
     });
 }

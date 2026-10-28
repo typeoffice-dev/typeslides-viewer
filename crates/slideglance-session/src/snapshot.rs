@@ -3,8 +3,8 @@
 //! session lives on another thread ([`crate::SessionThread`]) holds the snapshots it is sent;
 //! one whose session it owns takes a snapshot after each build ([`Snapshot::take`]).
 //!
-//! Bound: the deck, the sites where its elements were written and the font set are shared, not
-//! copied; the files are a
+//! Bound: the deck, the sites where its elements were written, the package's slide names and the
+//! font set are shared, not copied; the files are a
 //! clone of the module sources and of the other files' shared store; the unread fonts are one
 //! entry per font part or file the deck supplies.
 
@@ -18,6 +18,7 @@ use slideglance_registry::Sites;
 use crate::Session;
 use crate::cache::PartChanges;
 use crate::lock::Holder;
+use crate::session::PackageNames;
 use crate::state::{BuildState, SourceState};
 
 /// What a window draws of one build: the deck of the last build that succeeded and what the
@@ -29,6 +30,9 @@ pub struct Snapshot<P> {
     /// Where the elements of the last build that succeeded were written: what
     /// `slideglance_doc::locate` reads beside the deck to name an element.
     pub sites: Option<Arc<Sites>>,
+    /// What names the slides of the PPTX package viewed, as a locator names them; `None` for a
+    /// deck folder.
+    pub package: Option<Arc<PackageNames>>,
     /// The deck's files as they were built.
     pub files: Sources,
     /// The app font set the deck is measured in.
@@ -60,6 +64,7 @@ impl<P> Snapshot<P> {
         Snapshot {
             deck: session.built().map(|b| Arc::clone(&b.deck)),
             sites: session.built().map(|b| Arc::clone(&b.sites)),
+            package: session.package().cloned(),
             files: session.files().clone(),
             fonts: session.fonts().cloned(),
             unread_faces: session

@@ -1033,6 +1033,32 @@
       "views": [
         "Normal"
       ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Presentation",
+      "id": "copy-slide-location",
+      "inputs": [],
+      "label": "viewer-command-copy-slide-location",
+      "needs": "Slides",
+      "overPages": false,
+      "views": [
+        "Normal"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Presentation",
+      "id": "paste-location",
+      "inputs": [
+        "paste"
+      ],
+      "label": "viewer-command-paste-location",
+      "needs": "Slides",
+      "overPages": false,
+      "views": [
+        "Normal"
+      ]
     }
   ],
   "menuBar": [

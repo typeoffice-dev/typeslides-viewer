@@ -38,3 +38,6 @@ viewer-refresh-updated = The file changed. Showing the latest version.
 viewer-refresh-failed = Couldn't open the changed file. Showing the previous version.
 viewer-refresh-details = Details
 viewer-refresh-details-ok = OK
+viewer-locator-invalid = The pasted text isn't a slide or element location.
+viewer-locator-not-found = Nothing in this presentation matches the pasted location.
+viewer-locator-changed = Slide { $number } has changed since its location was copied.
