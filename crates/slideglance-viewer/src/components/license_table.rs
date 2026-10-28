@@ -219,7 +219,15 @@ impl Columns {
     }
 
     fn paint_header(&self, ui: &Ui, rect: Rect, headers: &[ScreenText; 3], font: &FontId) {
-        for (header, span) in headers.iter().zip(self.spans(rect)) {
+        for (column, (header, span)) in headers.iter().zip(self.spans(rect)).enumerate() {
+            // Each header is a node of its own, so a screen reader reads the column's name.
+            let name = header.as_str().to_owned();
+            ui.interact(
+                span,
+                ui.scope_id().with(("license-header", column)),
+                Sense::hover(),
+            )
+            .widget_info(move || WidgetInfo::labeled(Role::ColumnHeader, true, name.clone()));
             let galley = fitted(
                 ui,
                 header.as_str(),
