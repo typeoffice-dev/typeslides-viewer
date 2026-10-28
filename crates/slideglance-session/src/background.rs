@@ -23,6 +23,7 @@
 //! the window until the window takes it, a clone of the module sources and the other files'
 //! shared store; one command queue.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -36,7 +37,7 @@ use slideglance_pptx::{PackageOrigin, ReadLimits};
 use crate::snapshot::Snapshot;
 use crate::state::BuildState;
 use crate::watch::Waker;
-use crate::{Session, SessionError};
+use crate::{Saved, Session, SessionError};
 
 /// How long the deck must go without a change before the thread builds what changed.
 pub const QUIET: Duration = Duration::from_millis(500);
@@ -69,6 +70,14 @@ pub enum Event<P> {
     Waiting,
     /// The watch failed; the deck stays as it was built.
     Failed(SessionError),
+    /// The slides asked to be hidden or shown again ([`SessionThread::set_slides_hidden`]):
+    /// where the change was kept, or why it was refused. A change kept is followed by the
+    /// snapshot of its build ([`Event::Built`]).
+    Hidden {
+        slides: BTreeSet<usize>,
+        hidden: bool,
+        result: Result<Saved, SessionError>,
+    },
 }
 
 /// What the window tells the thread.
@@ -81,6 +90,11 @@ enum Command {
     Apply,
     /// Build again with no file changed (installed faces changed).
     Rebuild,
+    /// Hide the slides from the slide show, or show them there again.
+    SetHidden {
+        slides: BTreeSet<usize>,
+        hidden: bool,
+    },
     /// The window dropped its end: end the thread.
     Stop,
 }
@@ -162,6 +176,12 @@ impl<P: Send + 'static> SessionThread<P> {
     pub fn rebuild(&self) {
         let _ = self.commands.send(Command::Rebuild);
     }
+
+    /// Hides the slides at `slides` from the slide show (`hidden`) or shows them there again
+    /// ([`Session::set_slides_hidden`]); the thread answers [`Event::Hidden`].
+    pub fn set_slides_hidden(&self, slides: BTreeSet<usize>, hidden: bool) {
+        let _ = self.commands.send(Command::SetHidden { slides, hidden });
+    }
 }
 
 impl<P> Drop for SessionThread<P> {
@@ -234,7 +254,9 @@ impl<P> Worker<P> {
         let mut held = false;
         let mut told = false;
         // When the last change came, while one waits to be built.
-        let mut last: Option<Instant> = session.needs_drain().then(Instant::now);
+        // A change that reads as held (files written as the deck was read) is none.
+        let waiting = session.needs_drain() && session.outside_change().unwrap_or(true);
+        let mut last: Option<Instant> = waiting.then(Instant::now);
         loop {
             let command = match last {
                 Some(at) if !held => {
@@ -255,6 +277,17 @@ impl<P> Worker<P> {
             };
             match command {
                 Ok(Command::Changed) => {
+                    // The session's own write (slides hidden) is no change to take.
+                    match session.outside_change() {
+                        Ok(true) => {}
+                        Ok(false) => continue,
+                        Err(e) => {
+                            if !self.send(Event::Failed(e)) {
+                                return;
+                            }
+                            continue;
+                        }
+                    }
                     last = Some(Instant::now());
                     if held && !told {
                         told = true;
@@ -283,6 +316,20 @@ impl<P> Worker<P> {
                 Ok(Command::Rebuild) => {
                     session.faces_arrived();
                     if !self.send(Event::Built(Snapshot::take(session, self.describe))) {
+                        return;
+                    }
+                }
+                Ok(Command::SetHidden { slides, hidden }) => {
+                    let result = session.set_slides_hidden(&slides, hidden);
+                    let kept = result.is_ok();
+                    if !self.send(Event::Hidden {
+                        slides,
+                        hidden,
+                        result,
+                    }) {
+                        return;
+                    }
+                    if kept && !self.send(Event::Built(Snapshot::take(session, self.describe))) {
                         return;
                     }
                 }

@@ -67,6 +67,8 @@ impl Viewer {
             Need::Trigger => self.trigger_press.is_some(),
             // A text field with the keyboard copies its own selection.
             Need::Selection => self.has_selection() && !(command == Command::Copy && self.typing),
+            Need::ShownSlide => self.targets_hold(false),
+            Need::HiddenSlide => self.targets_hold(true),
             Need::Absent => false,
         };
         // One PDF export runs at a time.
@@ -126,6 +128,7 @@ impl Viewer {
             Command::Normal => self.view == View::Normal,
             Command::Sorter => self.view == View::Sorter,
             Command::Reading => self.view == View::Reading,
+            Command::ShowHidden => self.settings.show_hidden,
             _ => false,
         }
     }
@@ -227,6 +230,12 @@ impl Viewer {
             Command::PlayTrigger => return self.play_trigger(),
             Command::Previous => self.advance(false),
             Command::EndShow => self.end_show(),
+            Command::HideSlide => self.set_slides_hidden(true),
+            Command::UnhideSlide => self.set_slides_hidden(false),
+            Command::ShowHidden => {
+                let shown = !self.settings.show_hidden;
+                self.change_settings(|s| s.show_hidden = shown);
+            }
             Command::Copy
             | Command::CopyText
             | Command::CopyLocation

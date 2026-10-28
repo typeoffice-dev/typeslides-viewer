@@ -206,8 +206,8 @@ export class App {
 
   /// Moves the pointer to the screen point (x, y), or with `click` presses and releases the left
   /// button where it stands.
-  async pointer(x, y, click = false, step, secondary = false) {
-    const r = await this.driver.ask({ op: "pointer", x, y, click, secondary });
+  async pointer(x, y, click = false, step, secondary = false, mods = []) {
+    const r = await this.driver.ask({ op: "pointer", x, y, click, secondary, mods });
     if (!r.ok) throw new StepError(`${step ?? "pointer"} at ${x},${y}: ${r.error ?? "not posted"}`);
     await this.checkFocus(step ?? `pointer at ${x},${y}`);
   }

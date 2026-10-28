@@ -5,6 +5,8 @@ viewer-window-title = SlideGlance Viewer
 ## Navigation and zoom
 viewer-slide-position = Slide { $number } of { $count }
 viewer-slide-hidden = { $number } (hidden)
+viewer-hide-failed = The slides could not be hidden or shown. { $reason }
+viewer-hide-memory = This presentation is not saved to a file, so hidden slides go back as they were when this window closes.
 viewer-zoom-percent = { $percent }%
 viewer-zoom-slider = Zoom
 viewer-find-hit = { $index }/{ $count }

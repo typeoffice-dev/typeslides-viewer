@@ -1059,6 +1059,48 @@
       "views": [
         "Normal"
       ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Show",
+      "id": "hide-slide",
+      "inputs": [],
+      "label": "viewer-command-hide-slide",
+      "needs": "ShownSlide",
+      "overPages": false,
+      "views": [
+        "Normal",
+        "Sorter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Show",
+      "id": "unhide-slide",
+      "inputs": [],
+      "label": "viewer-command-unhide-slide",
+      "needs": "HiddenSlide",
+      "overPages": false,
+      "views": [
+        "Normal",
+        "Sorter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Show",
+      "id": "show-hidden",
+      "inputs": [],
+      "label": "viewer-command-show-hidden",
+      "needs": "Slides",
+      "overPages": false,
+      "views": [
+        "Normal",
+        "Sorter",
+        "Reading",
+        "Show",
+        "Presenter"
+      ]
     }
   ],
   "menuBar": [
@@ -1253,6 +1295,25 @@
         {
           "check": false,
           "command": "presenter",
+          "label": null,
+          "shortcut": true
+        },
+        "separator",
+        {
+          "check": false,
+          "command": "hide-slide",
+          "label": null,
+          "shortcut": true
+        },
+        {
+          "check": false,
+          "command": "unhide-slide",
+          "label": null,
+          "shortcut": true
+        },
+        {
+          "check": true,
+          "command": "show-hidden",
           "label": null,
           "shortcut": true
         }

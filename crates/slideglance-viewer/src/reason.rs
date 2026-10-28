@@ -10,7 +10,7 @@
 use std::io::{Error, ErrorKind};
 
 use slideglance_canvas::CanvasError;
-use slideglance_doc::{Diagnostic, DocError, Severity};
+use slideglance_doc::{Diagnostic, DocError, HiddenError, Severity};
 use slideglance_l10n::{Args, Message};
 use slideglance_pptx::{DisassembleError, Limit, LimitExceeded, PptxError};
 use slideglance_render::RenderError;
@@ -107,9 +107,20 @@ pub fn session_error(error: &SessionError) -> Message {
         #[cfg(not(target_arch = "wasm32"))]
         SessionError::Watch(_) => Message::from(keys::VIEWER_REASON_FOLDER_WATCH),
         SessionError::Asset(_) => Message::from(keys::VIEWER_REASON_ASSET),
+        SessionError::Unbuilt => Message::from(keys::VIEWER_REASON_HIDE_UNBUILT),
+        SessionError::Hidden(HiddenError::Shared(slide)) => Message::new(
+            keys::VIEWER_REASON_HIDE_SHARED,
+            Args::new().number("number", *slide as f64 + 1.0),
+        ),
+        SessionError::Hidden(HiddenError::Source { slide, .. }) => Message::new(
+            keys::VIEWER_REASON_HIDE_WRITTEN,
+            Args::new().number("number", *slide as f64 + 1.0),
+        ),
+        SessionError::Package(_) => Message::from(keys::VIEWER_REASON_HIDE_PACKAGE),
         SessionError::Patch(_)
         | SessionError::BadPath(_)
         | SessionError::Viewing
+        | SessionError::Hidden(_)
         | SessionError::Part(_) => Message::from(keys::VIEWER_REASON_UNKNOWN),
     }
 }

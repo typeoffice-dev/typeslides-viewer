@@ -130,9 +130,10 @@ impl Viewer {
         }
         if view.is_show() {
             let reduced = self.reduced_motion();
+            let hidden_shown = self.settings.show_hidden;
             let playback = self
                 .deck()
-                .map(|deck| Playback::new(deck, self.slide, reduced));
+                .map(|deck| Playback::new(deck, self.slide, reduced, hidden_shown));
             if let Some(playback) = playback {
                 if let Some(i) = playback.slide() {
                     self.slide = i;
@@ -312,6 +313,18 @@ impl Viewer {
         };
         if let Some(built) = session.built() {
             show.playback.set_reduced(&built.deck, reduced);
+        }
+    }
+
+    /// Plays the hidden slides in the show from now on, or leaves them out, as the setting
+    /// says (「숨긴 슬라이드 표시」).
+    pub(crate) fn show_hidden_slides(&mut self) {
+        let shown = self.settings.show_hidden;
+        let (Some(session), Some(show)) = (&self.shown, &mut self.show) else {
+            return;
+        };
+        if let Some(built) = session.built() {
+            show.playback.set_hidden_shown(&built.deck, shown);
         }
     }
 

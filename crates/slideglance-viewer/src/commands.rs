@@ -28,19 +28,20 @@ use crate::keys::{
     VIEWER_COMMAND_FIND, VIEWER_COMMAND_FIND__MENU, VIEWER_COMMAND_FIRST_SLIDE,
     VIEWER_COMMAND_FROM_CURRENT, VIEWER_COMMAND_FROM_CURRENT__MENU, VIEWER_COMMAND_FROM_START,
     VIEWER_COMMAND_FROM_START__MENU, VIEWER_COMMAND_FROM_START__VIEW, VIEWER_COMMAND_GO_TO_NUMBER,
-    VIEWER_COMMAND_HIDE_PRESENTER, VIEWER_COMMAND_HIGHLIGHTER, VIEWER_COMMAND_LASER,
-    VIEWER_COMMAND_LAST_SLIDE, VIEWER_COMMAND_MORE_OPTIONS, VIEWER_COMMAND_NEW_WINDOW,
-    VIEWER_COMMAND_NEXT, VIEWER_COMMAND_NEXT_RESULT, VIEWER_COMMAND_NEXT_SLIDE,
-    VIEWER_COMMAND_NEXT_WINDOW, VIEWER_COMMAND_NORMAL, VIEWER_COMMAND_NOTES,
-    VIEWER_COMMAND_NOTES__MENU, VIEWER_COMMAND_NOTES_LARGER, VIEWER_COMMAND_NOTES_SMALLER,
-    VIEWER_COMMAND_OPEN, VIEWER_COMMAND_OPEN__MENU, VIEWER_COMMAND_OPEN_IN_NEW_WINDOW,
-    VIEWER_COMMAND_OPEN_RECENT, VIEWER_COMMAND_PASTE_LOCATION, VIEWER_COMMAND_PAUSE_TIMER,
-    VIEWER_COMMAND_PEN, VIEWER_COMMAND_PEN_OFF, VIEWER_COMMAND_PLAY_TRIGGER,
-    VIEWER_COMMAND_PRESENTER, VIEWER_COMMAND_PREVIOUS, VIEWER_COMMAND_PREVIOUS_RESULT,
-    VIEWER_COMMAND_PREVIOUS_SLIDE, VIEWER_COMMAND_READING, VIEWER_COMMAND_RESTART_TIMER,
-    VIEWER_COMMAND_RESUME_TIMER, VIEWER_COMMAND_SETTINGS, VIEWER_COMMAND_SETTINGS__MENU,
-    VIEWER_COMMAND_SHORTCUTS, VIEWER_COMMAND_SHORTCUTS__TIPS, VIEWER_COMMAND_SHOW_PRESENTER,
-    VIEWER_COMMAND_SLIDE_ZOOM, VIEWER_COMMAND_SORTER, VIEWER_COMMAND_SWAP_DISPLAYS,
+    VIEWER_COMMAND_HIDE_PRESENTER, VIEWER_COMMAND_HIDE_SLIDE, VIEWER_COMMAND_HIGHLIGHTER,
+    VIEWER_COMMAND_LASER, VIEWER_COMMAND_LAST_SLIDE, VIEWER_COMMAND_MORE_OPTIONS,
+    VIEWER_COMMAND_NEW_WINDOW, VIEWER_COMMAND_NEXT, VIEWER_COMMAND_NEXT_RESULT,
+    VIEWER_COMMAND_NEXT_SLIDE, VIEWER_COMMAND_NEXT_WINDOW, VIEWER_COMMAND_NORMAL,
+    VIEWER_COMMAND_NOTES, VIEWER_COMMAND_NOTES__MENU, VIEWER_COMMAND_NOTES_LARGER,
+    VIEWER_COMMAND_NOTES_SMALLER, VIEWER_COMMAND_OPEN, VIEWER_COMMAND_OPEN__MENU,
+    VIEWER_COMMAND_OPEN_IN_NEW_WINDOW, VIEWER_COMMAND_OPEN_RECENT, VIEWER_COMMAND_PASTE_LOCATION,
+    VIEWER_COMMAND_PAUSE_TIMER, VIEWER_COMMAND_PEN, VIEWER_COMMAND_PEN_OFF,
+    VIEWER_COMMAND_PLAY_TRIGGER, VIEWER_COMMAND_PRESENTER, VIEWER_COMMAND_PREVIOUS,
+    VIEWER_COMMAND_PREVIOUS_RESULT, VIEWER_COMMAND_PREVIOUS_SLIDE, VIEWER_COMMAND_READING,
+    VIEWER_COMMAND_RESTART_TIMER, VIEWER_COMMAND_RESUME_TIMER, VIEWER_COMMAND_SETTINGS,
+    VIEWER_COMMAND_SETTINGS__MENU, VIEWER_COMMAND_SHORTCUTS, VIEWER_COMMAND_SHORTCUTS__TIPS,
+    VIEWER_COMMAND_SHOW_HIDDEN, VIEWER_COMMAND_SHOW_PRESENTER, VIEWER_COMMAND_SLIDE_ZOOM,
+    VIEWER_COMMAND_SORTER, VIEWER_COMMAND_SWAP_DISPLAYS, VIEWER_COMMAND_UNHIDE_SLIDE,
     VIEWER_COMMAND_USE_SLIDE_SHOW, VIEWER_COMMAND_WHITE_SCREEN, VIEWER_COMMAND_ZOOM_FIT,
     VIEWER_COMMAND_ZOOM_IN, VIEWER_COMMAND_ZOOM_OUT, VIEWER_GROUP_PRESENTATION, VIEWER_GROUP_SHOW,
     VIEWER_GROUP_VIEW, VIEWER_KEY_ALT, VIEWER_KEY_BACKSPACE, VIEWER_KEY_CLICK, VIEWER_KEY_CTRL,
@@ -115,6 +116,9 @@ pub enum Command {
     CopyLocation,
     CopySlideLocation,
     PasteLocation,
+    HideSlide,
+    UnhideSlide,
+    ShowHidden,
 }
 
 impl Command {
@@ -280,6 +284,11 @@ pub enum Need {
     Trigger,
     /// One element of the slide shown selected (`slideglance_canvas::Mode::Read`).
     Selection,
+    /// A slide the command acts on (the slides picked in the list, else the one shown) that
+    /// the show plays.
+    ShownSlide,
+    /// A slide the command acts on that the show skips.
+    HiddenSlide,
     /// The viewer does not carry the command's behaviour: it is never enabled.
     Absent,
 }
@@ -516,14 +525,30 @@ pub const COMMANDS: &[CommandSpec] = &[
     // Keyboard only: a menu row carrying ⌘V would take the key before the platform's paste
     // event brings the clipboard's text, and neither app reads the clipboard on its own.
     row(C::PasteLocation, "paste-location", P, VIEWER_COMMAND_PASTE_LOCATION, None, &[Input::Paste], When { views: NORMAL, over_pages: false, needs: Need::Slides }, false),
+    row(C::HideSlide, "hide-slide", S, VIEWER_COMMAND_HIDE_SLIDE, Some(Icon::EyeOff), &[], When { views: BARRED, over_pages: false, needs: Need::ShownSlide }, false),
+    row(C::UnhideSlide, "unhide-slide", S, VIEWER_COMMAND_UNHIDE_SLIDE, None, &[], When { views: BARRED, over_pages: false, needs: Need::HiddenSlide }, false),
+    row(C::ShowHidden, "show-hidden", S, VIEWER_COMMAND_SHOW_HIDDEN, None, &[], with_slides(ALL), false),
 ];
 
 /// The rows of the menu a secondary click on an element of the slide opens (viewer.md
 /// 「텍스트 선택과 복사」).
 pub const ELEMENT_MENU: &[Command] = &[C::CopyText, C::CopyLocation, C::CopySlideLocation];
 
-/// The rows of the menu a secondary click on the slide where no element is opens.
-pub const SLIDE_MENU: &[Command] = &[C::CopySlideLocation];
+/// The rows of the menu a secondary click on the slide where no element is opens; of
+/// 「슬라이드 숨기기」 and 「숨기기 취소」 only the one that applies is shown.
+pub const SLIDE_MENU: &[Command] = &[C::CopySlideLocation, C::HideSlide, C::UnhideSlide];
+
+/// The rows of the menu a secondary click on a slide of the slide list or of 「여러 슬라이드」
+/// opens, for the slides picked there; of 「슬라이드 숨기기」 and 「숨기기 취소」 only the one
+/// that applies is shown.
+pub const SLIDE_LIST_MENU: &[Command] = &[C::HideSlide, C::UnhideSlide, C::CopySlideLocation];
+
+/// Whether a context menu leaves `command` out now: 「슬라이드 숨기기」 or 「숨기기 취소」 when it
+/// does not apply to the slides it acts on.
+#[must_use]
+pub fn left_out_of_menus(command: Command, enabled: bool) -> bool {
+    matches!(command, C::HideSlide | C::UnhideSlide) && !enabled
+}
 
 /// The commands the viewer built for this platform has, in table order.
 pub fn commands() -> impl Iterator<Item = &'static CommandSpec> {
@@ -758,6 +783,10 @@ pub const MENU_BAR: &[MenuSpec] = &[
             item(C::FromStart, Some(VIEWER_COMMAND_FROM_START__MENU)),
             item(C::FromCurrent, Some(VIEWER_COMMAND_FROM_CURRENT__MENU)),
             item(C::Presenter, None),
+            MenuRow::Separator,
+            item(C::HideSlide, None),
+            item(C::UnhideSlide, None),
+            checked(C::ShowHidden, None),
         ],
     },
     MenuSpec {

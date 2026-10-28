@@ -58,6 +58,8 @@ viewer-settings-laser-color = Laser pointer color
 viewer-settings-pen-color = Pen color
     .description = The color when a show starts.
 viewer-settings-start-timer = Start the timer when the show starts
+viewer-settings-show-hidden = Show hidden slides
+    .description = A slide show plays hidden slides too, in their places. It can also be changed from the menu during a show.
 
 ## Fonts
 viewer-settings-installed-fonts = Use fonts installed on this computer

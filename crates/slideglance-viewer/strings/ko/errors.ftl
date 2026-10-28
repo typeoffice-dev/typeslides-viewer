@@ -24,6 +24,12 @@ viewer-reason-folder-unreadable = 폴더가 있는지, 읽을 수 있는지 확�
 viewer-reason-folder-watch = 이후의 변경은 표시하지 않습니다.
 viewer-reason-locked = 다른 프로그램이 프레젠테이션을 쓰는 중입니다.
 
+## Hiding a slide
+viewer-reason-hide-unbuilt = 프레젠테이션의 원문에 문제가 있어 슬라이드를 찾을 수 없습니다.
+viewer-reason-hide-shared = 슬라이드 { $number }{ JOSA($number, "은") } 다른 슬라이드와 같은 코드로 만들어 따로 바꿀 수 없습니다.
+viewer-reason-hide-written = 슬라이드 { $number }의 숨김 여부는 코드가 계산하므로 여기서 바꿀 수 없습니다.
+viewer-reason-hide-package = PPTX 파일에 쓰지 못했습니다.
+
 ## A slide
 viewer-reason-slide = 이 슬라이드의 그림을 읽을 수 없습니다. 그림을 고치면 다시 그립니다.
 viewer-reason-slide-waiting = 글꼴이 없어 그리지 않았습니다.

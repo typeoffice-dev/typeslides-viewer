@@ -58,6 +58,8 @@ viewer-settings-laser-color = 레이저 포인터 색
 viewer-settings-pen-color = 펜 색
     .description = 쇼를 시작할 때의 색입니다.
 viewer-settings-start-timer = 쇼를 시작하면 타이머 시작
+viewer-settings-show-hidden = 숨긴 슬라이드 표시
+    .description = 슬라이드 쇼에서 숨긴 슬라이드도 제자리에 보여 줍니다. 쇼 중에 메뉴에서도 바꿀 수 있습니다.
 
 ## Fonts
 viewer-settings-installed-fonts = 컴퓨터에 설치된 글꼴 사용

@@ -162,8 +162,15 @@ impl Viewer {
                     self.shown = Some(Shown::new(snapshot));
                     self.message = None;
                     self.rebuilt();
-                    self.refresh.waiting = false;
-                    self.refresh.updated = Some(now);
+                    // Slides this window hid or showed are no change from outside.
+                    if !std::mem::take(&mut self.own_build) {
+                        self.refresh.waiting = false;
+                        self.refresh.updated = Some(now);
+                    }
+                }
+                Event::Hidden { result, .. } => {
+                    self.own_build = result.is_ok();
+                    self.hidden_answered(result);
                 }
                 Event::Waiting => self.refresh.waiting = true,
                 Event::Failed(e) => {

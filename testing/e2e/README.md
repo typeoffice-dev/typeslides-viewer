@@ -24,7 +24,7 @@ was compared with and the map of the blocks that differ). Options of `run.mjs`:
 | `--plan <plan.md>` | the plan whose tasks the waiting items name |
 | `--take-focus` | runs the desktop scenarios, which bring the viewer to the front (below); without it the desktop part refuses |
 | `--only features\|desktop\|web` | one part of the lane |
-| `--scenario <prefix>` | the scenarios whose id starts with it |
+| `--scenario <prefix>[,<prefix>...]` | the scenarios whose id starts with one of them |
 | `--write-frames` | writes `mockup-frames.json` from the mockup pages |
 | `--builder <checkout>` | the builder checkout the decks come from; by default the one `cargo metadata` resolves |
 | `--chrome <binary>` | the Chrome the web scenarios and the mockup frames use |

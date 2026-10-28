@@ -37,7 +37,8 @@ use crate::keys::{
     VIEWER_SETTINGS_LANGUAGE__DESCRIPTION, VIEWER_SETTINGS_LANGUAGE_SYSTEM,
     VIEWER_SETTINGS_PDF_HIDDEN, VIEWER_SETTINGS_PDF_HIDDEN__DESCRIPTION,
     VIEWER_SETTINGS_SECTION_ABOUT, VIEWER_SETTINGS_SECTION_ACCESSIBILITY,
-    VIEWER_SETTINGS_SECTION_GENERAL, VIEWER_SETTINGS_SECTION_PDF,
+    VIEWER_SETTINGS_SECTION_GENERAL, VIEWER_SETTINGS_SECTION_PDF, VIEWER_SETTINGS_SECTION_SHOW,
+    VIEWER_SETTINGS_SHOW_HIDDEN, VIEWER_SETTINGS_SHOW_HIDDEN__DESCRIPTION,
 };
 use crate::settings::{Appearance, Motion, Section};
 #[cfg(not(target_arch = "wasm32"))]
@@ -60,6 +61,7 @@ enum Intent {
     #[cfg(not(target_arch = "wasm32"))]
     PdfFolder(PdfFolder),
     PdfHidden(bool),
+    ShowHidden(bool),
     #[cfg(not(target_arch = "wasm32"))]
     PdfOpen(bool),
     #[cfg(not(target_arch = "wasm32"))]
@@ -86,6 +88,7 @@ impl Section {
     fn label(self) -> Key {
         match self {
             Section::General => VIEWER_SETTINGS_SECTION_GENERAL,
+            Section::Show => VIEWER_SETTINGS_SECTION_SHOW,
             Section::PdfExport => VIEWER_SETTINGS_SECTION_PDF,
             Section::Accessibility => VIEWER_SETTINGS_SECTION_ACCESSIBILITY,
             Section::About => VIEWER_SETTINGS_SECTION_ABOUT,
@@ -95,6 +98,7 @@ impl Section {
     fn icon(self) -> Icon {
         match self {
             Section::General => Icon::Settings,
+            Section::Show => Icon::SlidePlay,
             Section::PdfExport => Icon::ArrowExport,
             Section::Accessibility => Icon::Accessibility,
             Section::About => Icon::Info,
@@ -146,6 +150,7 @@ impl Viewer {
                     ui.add(PageTitle(l10n.text(section.label())));
                     scrolled(ui, "slideglance-viewer-settings", |ui| match section {
                         Section::General => self.general_rows(ui, &mut intents),
+                        Section::Show => self.show_rows(ui, &mut intents),
                         Section::PdfExport => self.pdf_rows(ui, &mut intents),
                         Section::Accessibility => self.accessibility_rows(ui, &mut intents),
                         Section::About => self.about_card(ui, look, &mut intents),
@@ -226,6 +231,21 @@ impl Viewer {
                 });
             if let Some(appearance) = picked {
                 intents.push(Intent::Appearance(appearance));
+            }
+        });
+    }
+
+    /// 「슬라이드 쇼」: whether a show plays the hidden slides.
+    fn show_rows(&self, ui: &mut Ui, intents: &mut Vec<Intent>) {
+        let (look, l10n) = (&self.look, &self.l10n);
+        ui.spacing_mut().item_spacing.y = 0.0;
+        SettingGroup::untitled().show(ui, |ui| {
+            let mut shown = self.settings.show_hidden;
+            SettingRow::new(l10n.text(VIEWER_SETTINGS_SHOW_HIDDEN))
+                .description(l10n.text(VIEWER_SETTINGS_SHOW_HIDDEN__DESCRIPTION))
+                .checkbox(ui, look, &mut shown);
+            if shown != self.settings.show_hidden {
+                intents.push(Intent::ShowHidden(shown));
             }
         });
     }
@@ -480,6 +500,7 @@ impl Viewer {
                 #[cfg(not(target_arch = "wasm32"))]
                 Intent::PdfFolder(folder) => self.change_settings(|s| s.pdf_folder = folder),
                 Intent::PdfHidden(hidden) => self.change_settings(|s| s.pdf_hidden = hidden),
+                Intent::ShowHidden(shown) => self.change_settings(|s| s.show_hidden = shown),
                 #[cfg(not(target_arch = "wasm32"))]
                 Intent::PdfOpen(open) => self.change_settings(|s| s.pdf_open = open),
                 #[cfg(not(target_arch = "wasm32"))]

@@ -46,9 +46,11 @@ pub use history::{
 };
 pub use lock::{HOLDER_BYTES, Holder, LOCK_FILE};
 pub use patch::{PatchError, SourcePatch};
-pub use session::{PackageNames, Session};
+pub use session::{PackageNames, Saved, Session};
+use slideglance_doc::HiddenError;
 pub use slideglance_doc::{BuildPhase, BuildProgress, Changed, Sources, Work};
 use slideglance_model::assets::AssetError;
+use slideglance_pptx::ShownError;
 pub use snapshot::Snapshot;
 pub use state::{BuildState, SourceState, State};
 #[cfg(not(target_arch = "wasm32"))]
@@ -80,6 +82,12 @@ pub enum SessionError {
     Viewing,
     /// The part of an agent edit could not be reverted on its own.
     Part(PartError),
+    /// The current sources do not build, so the elements of the slides are not known.
+    Unbuilt,
+    /// A slide's hidden state is not written on the slide's own element.
+    Hidden(HiddenError),
+    /// The PPTX file could not take the slides' hidden state.
+    Package(ShownError),
 }
 
 impl fmt::Display for SessionError {
@@ -102,6 +110,9 @@ impl fmt::Display for SessionError {
             SessionError::Asset(e) => write!(f, "{e}"),
             SessionError::Viewing => f.write_str("the deck is open for viewing only"),
             SessionError::Part(e) => write!(f, "{e}"),
+            SessionError::Unbuilt => f.write_str("the deck's current sources do not build"),
+            SessionError::Hidden(e) => write!(f, "{e}"),
+            SessionError::Package(e) => write!(f, "{e}"),
         }
     }
 }

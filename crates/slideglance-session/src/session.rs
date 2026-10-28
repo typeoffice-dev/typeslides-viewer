@@ -27,6 +27,12 @@ use crate::state::{BuildState, SourceState, State};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::watch::{DRAIN_INTERVAL, FolderWatch, Report, Waker};
 
+mod hidden;
+
+pub use hidden::Saved;
+#[cfg(not(target_arch = "wasm32"))]
+use hidden::Stamp;
+
 /// A deck folder a session reads, and writes to unless it only views it.
 #[cfg(not(target_arch = "wasm32"))]
 struct Folder {
@@ -43,6 +49,9 @@ struct Folder {
 struct Package {
     file: PathBuf,
     limits: ReadLimits,
+    /// The file as the session last wrote it ([`Session::set_slides_hidden`]): a change the
+    /// watch reports of the file still so is the session's own and is not imported again.
+    own: Option<Stamp>,
 }
 
 /// Where a session's deck lives on disk, with the watch on it.
@@ -120,6 +129,10 @@ pub struct Session {
     package: Option<Arc<PackageNames>>,
     #[cfg(not(target_arch = "wasm32"))]
     followed: Option<Followed>,
+    /// What a drain found changed from outside while a window held the changes
+    /// ([`Session::outside_change`]), taken with the next drain.
+    #[cfg(not(target_arch = "wasm32"))]
+    stashed: Option<Report>,
 }
 
 /// What a locator names a viewed package's slides by (`slideglance_doc::DeckOrigin::Package`):
@@ -163,6 +176,8 @@ impl Session {
             package: None,
             #[cfg(not(target_arch = "wasm32"))]
             followed: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            stashed: None,
         };
         let followed = progress.is_some();
         session.memo.set_progress(progress);
@@ -256,6 +271,7 @@ impl Session {
                 place: Place::Package(Package {
                     file: file.clone(),
                     limits: *limits,
+                    own: None,
                 }),
             }),
             PackageOrigin::Memory(_) => None,
@@ -744,10 +760,23 @@ impl Session {
             self.read_writer();
             return Ok(false);
         }
-        let report = report?;
+        let mut report = report?;
+        if let Some(stashed) = self.stashed.take() {
+            report.everything |= stashed.everything;
+            report.paths.extend(stashed.paths);
+        }
         if report.lock {
             self.read_writer();
         }
+        // A deck folder's own writes read as held, which its sync finds; a PPTX file is known
+        // by how it was written, before it is imported again.
+        let report = match &self.followed {
+            Some(Followed {
+                place: Place::Package(_),
+                ..
+            }) => self.without_own(report)?,
+            _ => report,
+        };
         self.take_report(report)
     }
 

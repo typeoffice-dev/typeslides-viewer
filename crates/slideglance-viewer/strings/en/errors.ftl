@@ -27,6 +27,12 @@ viewer-reason-folder-unreadable = Check that the folder exists and can be read.
 viewer-reason-folder-watch = Changes made later are not shown.
 viewer-reason-locked = Another program is writing the presentation.
 
+## Hiding a slide
+viewer-reason-hide-unbuilt = The presentation's source has problems, so its slides cannot be found.
+viewer-reason-hide-shared = Slide { $number } is made by the same code as other slides and cannot be changed on its own.
+viewer-reason-hide-written = Whether slide { $number } is hidden is computed by its code and cannot be changed here.
+viewer-reason-hide-package = The PPTX file could not be written.
+
 ## A slide
 viewer-reason-slide = The picture of this slide cannot be read. Fixing the picture draws it again.
 viewer-reason-slide-waiting = It was not drawn because its font is missing.

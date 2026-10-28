@@ -369,6 +369,24 @@
         "frame:뷰어 웹 · 위치를 찾지 못함",
         "frame:뷰어 웹 · 텍스트 선택"
       ]
+    },
+    "desktop/hide-slides": {
+      "covers": [
+        "command:hide-slide@desktop",
+        "command:show-hidden@desktop",
+        "command:unhide-slide@desktop",
+        "frame:뷰어 · 숨긴 슬라이드 바로 가기 메뉴",
+        "frame:뷰어 · 슬라이드 목록 바로 가기 메뉴",
+        "frame:뷰어 · 슬라이드를 숨기지 못함"
+      ]
+    },
+    "web/hide-slides": {
+      "covers": [
+        "command:hide-slide@web",
+        "command:show-hidden@web",
+        "command:unhide-slide@web",
+        "frame:뷰어 웹 · 숨긴 슬라이드를 저장하지 않음"
+      ]
     }
   },
   "waiting": {
