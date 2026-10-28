@@ -275,6 +275,10 @@ func pointer(at: CGPoint, click: Bool, secondary: Bool = false) -> Bool {
         if !click {
             e.setIntegerValueField(.mouseEventDeltaX, value: Int64(at.x - here.x))
             e.setIntegerValueField(.mouseEventDeltaY, value: Int64(at.y - here.y))
+        } else {
+            // A single press: an event left without its click count carries the one the
+            // source last posted (a double click's 2), which the app reads as AppKit's count.
+            e.setIntegerValueField(.mouseEventClickState, value: 1)
         }
         e.post(tap: .cghidEventTap)
         usleep(60_000)
@@ -307,6 +311,10 @@ func drag(from: CGPoint, to: CGPoint, steps: Int) -> Bool {
     func send(_ type: CGEventType, _ at: CGPoint) -> Bool {
         guard let e = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: at, mouseButton: .left)
         else { return false }
+        // A drag starts with a single press (see `pointer`).
+        if type != .mouseMoved {
+            e.setIntegerValueField(.mouseEventClickState, value: 1)
+        }
         e.post(tap: .cghidEventTap)
         usleep(30_000)
         return true

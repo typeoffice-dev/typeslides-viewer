@@ -1,7 +1,12 @@
 // Selecting on the slide and copying, on the desktop (viewer.md 「텍스트 선택과 복사」): a press
 // selects the cover's title and ⌘C copies its text, a drag over its words copies them, a double
 // click copies a word, and the element's menu (a secondary click) copies its text and its
-// locator, which `sg layout --at` reads back to the same element. The slide is found by the node
+// locator, which `sg layout --at` reads back to the same element. A secondary click where no
+// element is opens the slide's menu, whose 「슬라이드 위치 복사」 copies the slide's locator, read
+// back to the same slide and no element. A locator put on the pasteboard and pasted with ⌘V on
+// another slide goes back to its slide and selects its element; a text that is no locator, a
+// locator naming nothing, and a locator of a changed slide each show their message bar. The
+// slide is found by the node
 // the canvas publishes for it (「슬라이드 1」) and the points on it are the cover's (lib/select.mjs).
 // The clipboard is read with pbpaste; what the person had on it is put back however the
 // scenario ends.
@@ -9,11 +14,15 @@
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { StepError } from "./app.mjs";
-import { DECK_NAME, KEY_CODES, check, label, settle, start, using, waitPosition } from "./helpers.mjs";
-import { COVER, TITLE, onSlide, roundTrip } from "../lib/select.mjs";
+import { DECK_NAME, KEY_CODES, check, label, settle, start, using, waitPosition, waitText } from "./helpers.mjs";
+import { COVER, NOT_A_LOCATOR, NOWHERE, TITLE, changedHash, onSlide, roundTrip, roundTripSlide } from "../lib/select.mjs";
 
-/// macOS's virtual key code of C.
+/// macOS's virtual key codes of C and V.
 const KEY_C = 8;
+const KEY_V = 9;
+
+/// A point of the cover where no element is, in slide px.
+const EMPTY = [640, 450];
 
 const TEXT_REASON =
   "the mockup is HTML in Chrome's text renderer and the app draws Selawik and Noto Sans CJK in egui: glyph shapes and word widths differ";
@@ -89,6 +98,7 @@ export const selectScenarios = [
 
           // The element's menu: its text, then its locator.
           const menuRow = (id) => ({ role: "AXButton", name: label(ctx, id) });
+          let elementLocator = null;
           for (const id of ["copy-text", "copy-location"]) {
             await app.key(KEY_CODES.Escape);
             await app.key(KEY_CODES.Escape);
@@ -108,9 +118,70 @@ export const selectScenarios = [
               check(got === TITLE, `「텍스트 복사」 copied ${JSON.stringify(got)}`);
             } else {
               const answer = roundTrip(ctx, deck, got);
+              elementLocator = got;
               ctx.rec.notes.push(`locator ${got}; sg layout --at answered ${answer.split("\n")[0]}`);
             }
           }
+
+          // The slide's menu, where no element is: the slide's locator.
+          const empty = at(EMPTY);
+          await app.key(KEY_CODES.Escape);
+          await app.key(KEY_CODES.Escape);
+          await app.pointer(empty[0], empty[1]);
+          await app.pointer(empty[0], empty[1], true, "a secondary press where no element is", true);
+          const slideRow = menuRow("copy-slide-location");
+          await app.waitFor(slideRow, `the menu row 「${label(ctx, "copy-slide-location")}」`);
+          if (await app.find(menuRow("copy-text"))) throw new StepError("the slide's menu has the element's rows");
+          await settle();
+          const slideMenu = await app.capture(join(ctx.evidence, "desktop-select-slide-menu.png"));
+          await ctx.compare(ctx.rec, slideMenu, "뷰어 · 슬라이드 바로 가기 메뉴", { regions: BARS, reason: `${TEXT_REASON}; the bars alone, the frame's slide being the example deck's` });
+          setPasteboard(marker);
+          await app.press(slideRow, 0, `the menu row 「${label(ctx, "copy-slide-location")}」`);
+          const slideLocator = await copied(app, marker, "the slide's locator");
+          await app.waitGone(slideRow, "the menu to close");
+          ctx.rec.notes.push(`slide locator ${slideLocator}; sg layout --at answered ${roundTripSlide(ctx, deck, slideLocator, "cover", 1)}`);
+
+          // ⌘V of a locator on another slide goes back to its slide and selects its element.
+          const paste = async (text, what) => {
+            setPasteboard(text);
+            await app.key(KEY_V, ["cmd"], what);
+          };
+          const barText = (key, args) => waitText(app, ctx.t(key, args), `the bar 「${ctx.t(key, args)}」`);
+          const toThird = async () => {
+            await app.key(KEY_CODES.PageDown);
+            await app.key(KEY_CODES.PageDown);
+            await waitPosition(ctx, app, 3);
+          };
+          await toThird();
+          await paste(elementLocator, "⌘V of the title's locator on slide 3");
+          await waitPosition(ctx, app, 1, "the jump back to slide 1");
+          const selected = await copy("⌘C on the element the paste selected");
+          check(selected === TITLE, `⌘C after the paste copied ${JSON.stringify(selected)}`);
+          await settle();
+          const jumped = await app.capture(join(ctx.evidence, "desktop-paste-jumped.png"));
+          await ctx.compare(ctx.rec, jumped, "뷰어 · 붙여 넣은 위치로 이동", { regions: BARS, reason: `${TEXT_REASON}; the bars alone, the frame's slide being the example deck's` });
+
+          // A text that is no locator, and a locator naming nothing, change nothing.
+          await toThird();
+          for (const [text, key, frame, shot] of [
+            [NOT_A_LOCATOR, "viewer-locator-invalid", "뷰어 · 위치가 아닌 텍스트", "desktop-paste-invalid.png"],
+            [NOWHERE, "viewer-locator-not-found", "뷰어 · 위치를 찾지 못함", "desktop-paste-not-found.png"],
+          ]) {
+            await paste(text, `⌘V of ${JSON.stringify(text)}`);
+            await barText(key);
+            await waitPosition(ctx, app, 3, "slide 3 still shown");
+            await settle();
+            const image = await app.capture(join(ctx.evidence, shot));
+            await ctx.compare(ctx.rec, image, frame, { regions: BARS, reason: `${TEXT_REASON}; the bars alone, the frame's slide being the example deck's` });
+          }
+
+          // A locator of a slide changed since it was copied still goes there, with a notice.
+          await paste(changedHash(elementLocator), "⌘V of a locator with another content hash");
+          await waitPosition(ctx, app, 1, "the jump to the changed slide");
+          await barText("viewer-locator-changed", { number: 1 });
+          await settle();
+          const changed = await app.capture(join(ctx.evidence, "desktop-paste-changed.png"));
+          await ctx.compare(ctx.rec, changed, "뷰어 · 바뀐 슬라이드로 이동", { regions: BARS, reason: `${TEXT_REASON}; the bars alone, the frame's slide being the example deck's` });
         });
       } catch (e) {
         throw e instanceof StepError ? e : new StepError(String(e?.message ?? e));
