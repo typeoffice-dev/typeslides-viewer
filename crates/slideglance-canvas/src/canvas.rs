@@ -91,10 +91,11 @@ impl CanvasState {
     /// The click count the system gave each primary press of the coming frame, in the order
     /// pressed: 1 for a press, 2 for the second of a double click, 3 for a triple click. The
     /// system counts by the events' own times, so a double click is told however late its
-    /// frame is drawn; a press it gives no count for is told by the frames' times. Counts the
-    /// frame does not take are dropped.
+    /// frame is drawn; a press it gives no count for is told by the frames' times. The counts
+    /// replace those of an earlier frame the canvas did not read (a press on another screen),
+    /// so a count is only ever paired with a press of its own frame.
     pub fn press_counts(&mut self, counts: impl IntoIterator<Item = u32>) {
-        self.click_counts.extend(counts);
+        self.click_counts = counts.into_iter().collect();
     }
 
     /// The played slides kept ([`Canvas::playing`]).
