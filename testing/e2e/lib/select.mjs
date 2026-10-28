@@ -31,21 +31,66 @@ export function onSlide(rect, p) {
   return [rect[0] + p[0] * k, rect[1] + p[1] * k];
 }
 
-/// Checks the locator `text` copied from the cover's title: it reads as the builder's one-line
-/// form, and `sg layout <deck> --at <text> --json` finds the same slide by its key and content
-/// hash and the element at the copied location. Returns the CLI's answer.
-export function roundTrip(ctx, deck, text) {
-  if (!text.startsWith("sg: ")) throw new Error(`the copied location is not a locator: ${JSON.stringify(text)}`);
-  if (!/\bkey=cover\b/.test(text)) throw new Error(`the locator names another slide: ${text}`);
+/// The answer of `sg layout <deck> --at <text> --json` for the locator `text`.
+function at(ctx, deck, text) {
   if (!ctx.sg) throw new Error(ctx.sgMissing);
-  const out = JSON.parse(
+  return JSON.parse(
     execFileSync(ctx.sg, ["layout", deck, "--at", text, "--json"], { maxBuffer: 64 << 20 }).toString(),
   );
+}
+
+/// The slide number, the element's place (`2` or `2.1`, from 1) and the content hash the locator
+/// `text` states: the place is the parenthesis's for an element named by its key
+/// (`slides/cover.tsx:3#cover/title  (slide 1, element 1, @85525e49a235)`) and the path's for
+/// one named by its place (`slides/cover.tsx:6#cover/1  (slide 1, @2e526a38906a)`); `null` for a
+/// slide locator.
+export function stated(text) {
+  const m = text.match(/#[^/\s]+(?:\/(\S+))?(?: "[^"]*")?\s+\(slide (\d+)(?:, element ([\d.]+))?, @([0-9a-f]+)\)/);
+  if (!m) throw new Error(`the copied location is not a locator: ${JSON.stringify(text)}`);
+  const path = m[1] ?? null;
+  const element = m[3] ?? (path && /^[\d.]+$/.test(path) ? path : null);
+  return { slide: Number(m[2]), path, element, hash: m[4] };
+}
+
+/// Checks the locator `text` copied from the cover's title: it reads as the builder's one-line
+/// form naming the cover by its key, and `sg layout <deck> --at <text> --json` finds the same
+/// slide by its key and content hash and the element at the place the locator states, holding
+/// the title. Returns the CLI's answer.
+export function roundTrip(ctx, deck, text) {
+  const s = stated(text);
+  if (!/#cover\//.test(text) || s.path === null || s.element === null) throw new Error(`the locator names no element of the cover: ${text}`);
+  const out = at(ctx, deck, text);
   if (out.slide_by !== "key-and-hash") throw new Error(`sg found the slide by ${out.slide_by}: ${JSON.stringify(out).slice(0, 400)}`);
-  const at = text.match(/\bat=(\S+)/)?.[1];
-  if (at && (out.location ?? []).join(".") !== at) {
-    throw new Error(`sg found the element at ${JSON.stringify(out.location)}, the locator says ${at}`);
-  }
+  if (!out.element_by) throw new Error(`sg found no element: ${JSON.stringify(out).slice(0, 400)}`);
+  const place = (out.location ?? []).map((i) => i + 1).join(".");
+  if (place !== s.element) throw new Error(`sg found the element at ${place}, the locator says ${s.element}`);
   if (out.text !== TITLE) throw new Error(`sg found the element with the text ${JSON.stringify(out.text)}`);
   return `${out.element_by} ${JSON.stringify(out.location)}`;
 }
+
+/// Checks the slide locator `text` copied from slide `number`, whose key is `key`: it names the
+/// slide alone, and `sg layout <deck> --at <text> --json` finds that slide by its key and content
+/// hash and no element. Returns the CLI's answer.
+export function roundTripSlide(ctx, deck, text, key, number) {
+  const s = stated(text);
+  if (!new RegExp(`#${key}(\\s|$)`).test(text) || s.path !== null || s.slide !== number) {
+    throw new Error(`the locator does not name slide ${number} (${key}) alone: ${text}`);
+  }
+  const out = at(ctx, deck, text);
+  if (out.slide !== number || out.key !== key) throw new Error(`sg found slide ${out.slide} (${out.key})`);
+  if (out.slide_by !== "key-and-hash") throw new Error(`sg found the slide by ${out.slide_by}`);
+  if (out.element_by !== null && out.element_by !== undefined) throw new Error(`sg found an element by ${out.element_by}`);
+  return `slide ${out.slide} by ${out.slide_by}, element_by ${out.element_by}`;
+}
+
+/// `text`, a locator, with its content hash replaced: the slide it names reads as changed
+/// since it was copied.
+export function changedHash(text) {
+  return text.replace(/@[0-9a-f]+\)/, "@000000000000)");
+}
+
+/// A locator of a slide no deck has.
+export const NOWHERE = "slides/gone.tsx:3#gone/title";
+
+/// A text that is no locator.
+export const NOT_A_LOCATOR = "just some words";
