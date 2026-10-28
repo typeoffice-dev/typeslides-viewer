@@ -42,7 +42,7 @@ function at(ctx, deck, text) {
 /// The slide number, the element's place (`2` or `2.1`, from 1) and the content hash the locator
 /// `text` states: the place is the parenthesis's for an element named by its key
 /// (`slides/cover.tsx:3#cover/title  (slide 1, element 1, @85525e49a235)`) and the path's for
-/// one named by its place (`slides/cover.tsx:6#cover/1  (slide 1, @2e526a38906a)`); `null` for a
+/// one named by its place (`slides/cover.tsx:6#cover/1  (slide 1, element 1, @2e526a38906a)`); `null` for a
 /// slide locator.
 export function stated(text) {
   const m = text.match(/#[^/\s]+(?:\/(\S+))?(?: "[^"]*")?\s+\(slide (\d+)(?:, element ([\d.]+))?, @([0-9a-f]+)\)/);
