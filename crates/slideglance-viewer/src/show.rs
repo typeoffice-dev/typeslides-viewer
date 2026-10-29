@@ -17,7 +17,10 @@ use std::time::Duration;
 
 use crate::show_tools::ToolsShown;
 use crate::shown::Shown;
-use egui::{Context, CursorIcon, Pos2, Rect, Response, Role, Sense, Ui, Vec2, WidgetInfo, vec2};
+use egui::{
+    Context, CursorIcon, PointerButton, Pos2, Rect, Response, Role, Sense, Ui, Vec2, WidgetInfo,
+    vec2,
+};
 use slideglance_canvas::{AheadLimits, Canvas, CanvasError, Playing, Prepared, Zoom};
 use slideglance_draw::NodeKey;
 use slideglance_l10n::{Args, Message};
@@ -25,7 +28,7 @@ use slideglance_look::gesture::{Swipe, SwipeReader};
 use slideglance_look::tokens::show::READING_BAR_HEIGHT;
 use slideglance_look::wheel::{Pages, Turn, WheelPager};
 use slideglance_look::widgets::{Label, Surface, Tone, WindowLayout};
-use slideglance_playback::{Input, Position};
+use slideglance_playback::{Input, Position, TriggerAt, TriggerEvent};
 use slideglance_render::{notes_text, slide_size};
 
 use crate::commands::Command;
@@ -67,6 +70,9 @@ pub(crate) struct Show {
     last_step: Option<Drawn>,
     /// The slide and step whose next press is drawn ahead whole, and the size it is drawn at.
     ahead_drawn: Option<((usize, usize), Vec2)>,
+    /// What the pointer did on the show's own slide in the frame just drawn: the element it
+    /// stands on, and the element it double clicked; `None` before the slide is drawn.
+    pointed: Option<(Option<NodeKey>, Option<NodeKey>)>,
 }
 
 /// How much a still frame of the show draws ahead unless the host says otherwise
@@ -150,6 +156,7 @@ impl Viewer {
                     still_since: None,
                     last_step: None,
                     ahead_drawn: None,
+                    pointed: None,
                 });
             }
         }
@@ -183,6 +190,13 @@ impl Viewer {
     #[must_use]
     pub fn show_position(&self) -> Option<&Position> {
         Some(self.show.as_ref()?.playback.position())
+    }
+
+    /// The trigger sequences played on the slide the show stands on, in the order they were
+    /// started; `None` with no show.
+    #[must_use]
+    pub fn show_triggers(&self) -> Option<&[TriggerAt]> {
+        Some(self.show.as_ref()?.playback.played_triggers())
     }
 
     /// How many frames the show asked for because something moved or was due.
@@ -561,8 +575,32 @@ impl Viewer {
             show.last_step = Some(drawn.clone());
         }
         let pressed = self.draw_played(ui, drawn, true);
+        self.pointer_moved(ui.ctx());
         self.prepare_ahead(ui.ctx(), rect);
         pressed
+    }
+
+    /// Delivers what the pointer did on the show's own slide this frame to the slide's trigger
+    /// sequences: moving onto or off a shape, and a double click on one.
+    fn pointer_moved(&mut self, ctx: &Context) {
+        let (Some(session), Some(show)) = (&self.shown, &mut self.show) else {
+            return;
+        };
+        let Some((over, double)) = show.pointed.take() else {
+            return;
+        };
+        let Some(built) = session.built() else {
+            return;
+        };
+        let mut played = show.playback.pointer_on(&built.deck, over.as_ref());
+        if let Some(key) = double {
+            played |= show
+                .playback
+                .fire(&built.deck, &key, TriggerEvent::DoubleClick);
+        }
+        if played {
+            ctx.request_repaint();
+        }
     }
 
     /// What the show draws in place of `drawn`, fitted to `rect`: a transition whose slides
@@ -792,6 +830,25 @@ impl Viewer {
         let (Some(t), Some(rest)) = (out.transform, rest) else {
             return press.map(|_| None);
         };
+        // The element under the pointer on the show's own slide, and the one double clicked,
+        // for the sequences a pointer starts (`Self::pointer_moved`).
+        if main && !triggers.is_empty() {
+            let pointer = ui
+                .ctx()
+                .pointer_hover_pos()
+                .filter(|p| out.response.rect.contains(*p));
+            let over = pointer.and_then(|p| {
+                let (x, y) = t.to_slide(p);
+                rest.element_at(x, y).cloned()
+            });
+            let double = ui
+                .input(|i| i.pointer.button_double_clicked(PointerButton::Primary))
+                .then(|| over.clone())
+                .flatten();
+            if let Some(show) = &mut self.show {
+                show.pointed = Some((over, double));
+            }
+        }
         // A link under the pointer on the slide shown (not the presenter view's next slide): a
         // pointing hand, and a press follows it rather than playing a trigger or stepping on.
         // The canvas in view mode only hovers, so the pointer is read from the context and kept
@@ -855,7 +912,8 @@ impl Viewer {
 
     /// A press on the show: on a link the link is followed ([`crate::links`]); on a shape that
     /// starts one of the slide's trigger sequences the command table's shape press runs,
-    /// 「트리거 재생」; anywhere else its press, 「다음」.
+    /// 「트리거 재생」, and a shape whose sequence waits for a double click keeps the press;
+    /// anywhere else its press, 「다음」.
     pub(crate) fn show_pressed(&mut self, ctx: &Context, on: Option<&NodeKey>) {
         if let Some(link) = self.links.take_pressed() {
             self.follow_link(ctx, &link);
@@ -863,11 +921,23 @@ impl Viewer {
         }
         if let Some(key) = on
             && self.is_trigger(key)
-            && self.shape_pressed(ctx, key)
+            && (self.shape_pressed(ctx, key) || self.waits_double_click(key))
         {
             return;
         }
         self.slide_pressed(ctx);
+    }
+
+    /// Whether a sequence of the slide shown starts on a double click on `key`: a single press
+    /// there is the first half of one and does not step the show on.
+    fn waits_double_click(&mut self, key: &NodeKey) -> bool {
+        let (Some(session), Some(show)) = (&self.shown, &mut self.show) else {
+            return false;
+        };
+        session.built().is_some_and(|built| {
+            show.playback
+                .awaits(&built.deck, key, &TriggerEvent::DoubleClick)
+        })
     }
 
     /// Whether `key` is a shape of the slide shown whose press starts a trigger sequence.

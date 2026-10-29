@@ -35,6 +35,9 @@ pub struct MotionDeck {
     /// Whether slide 4's trigger sequence starts at a media bookmark (`evt="onMediaBookmark"`)
     /// instead of a press on `button`.
     pub bookmark: bool,
+    /// The event on `button` slide 4's trigger sequence starts on in place of a press
+    /// (`onMouseOver`, `onMouseOut`, `onDblClick`).
+    pub pointer: Option<&'static str>,
     /// Whether slide 2 is [`MANY`] shapes faded in one a click, more than the played cache
     /// keeps layers for apart (`MAX_LAYERS`) unless it keeps the settled ones.
     pub many: bool,
@@ -77,7 +80,17 @@ impl MotionDeck {
                 r#"stCondLst: { cond: [{ evt: "onMediaBookmark", delay: "0", tgtEl: { spTgt: { spid: "button" } } }] },
           endSync"#,
             ),
-            (true, false) => LAST_TRIGGER.to_owned(),
+            (true, false) => match self.pointer {
+                Some(evt) => LAST_TRIGGER.replace(
+                    r#"stCondLst: { cond: [{ evt: "onClick", delay: "0", tgtEl: { spTgt: { spid: "button" } } }] },
+          endSync"#,
+                    &format!(
+                        r#"stCondLst: {{ cond: [{{ evt: "{evt}", delay: "0", tgtEl: {{ spTgt: {{ spid: "button" }} }} }}] }},
+          endSync"#
+                    ),
+                ),
+                None => LAST_TRIGGER.to_owned(),
+            },
             (false, false) => LAST.to_owned(),
         };
         std::fs::write(root.join("slides/last.tsx"), last).unwrap();

@@ -24,7 +24,8 @@ use slideglance_draw::{NodeKey, SlideJump};
 use slideglance_model::deck::Deck;
 use slideglance_model::schema::{a, p};
 use slideglance_playback::{
-    At, Input, NextChange, Position, Route, ShowPlan, SlideTimeline, Timelines, TriggerAt,
+    At, Fired, Input, NextChange, Position, Route, ShowPlan, SlideTimeline, Timelines, TriggerAt,
+    TriggerEvent,
 };
 
 /// A sequence a media bookmark starts (`p:cond evt="onMediaBookmark"`): the media shape and the
@@ -86,6 +87,9 @@ pub(crate) struct Playback {
     asked: u64,
     /// How many slides the deck had when the plan was read.
     slides: usize,
+    /// The slide and the shape (`p:cNvPr@id`) the pointer stood on in the last frame, which a
+    /// pointer moving off it leaves ([`TriggerEvent::PointerOut`]).
+    pointed: Option<(usize, String)>,
 }
 
 impl Playback {
@@ -117,6 +121,7 @@ impl Playback {
             change_drawn: None,
             asked: 0,
             slides: deck.slides.len(),
+            pointed: None,
         };
         playback.hold(deck);
         playback
@@ -128,6 +133,11 @@ impl Playback {
             Position::Step { slide, .. } | Position::Transition { slide, .. } => Some(slide),
             Position::End => None,
         }
+    }
+
+    /// The trigger sequences played on the slide shown, in the order they were started.
+    pub(crate) fn played_triggers(&self) -> &[TriggerAt] {
+        &self.triggers
     }
 
     pub(crate) fn position(&self) -> &Position {
@@ -485,27 +495,91 @@ impl Playback {
     /// trigger sequences, or plays its next click, that is played and `true` is answered;
     /// `false` leaves the press to the show.
     pub(crate) fn press(&mut self, deck: &Deck, key: &NodeKey) -> bool {
+        self.fire(deck, key, TriggerEvent::Click)
+    }
+
+    /// The input `event` on the element `key` of the slide shown: when one of the slide's
+    /// trigger sequences waits for it, that sequence plays (or its next click) and `true` is
+    /// answered.
+    pub(crate) fn fire(&mut self, deck: &Deck, key: &NodeKey, event: TriggerEvent) -> bool {
         let Position::Step { slide, .. } = self.position else {
             return false;
         };
-        let Ok(timeline) = self.timelines.get(deck, slide) else {
+        let Some(spid) = self.spid_of(deck, slide, key) else {
             return false;
         };
-        let spid = timeline
+        self.fire_on(slide, spid, event)
+    }
+
+    /// The pointer standing on the element `key` of the slide shown, or on none of it: moving
+    /// off a shape fires [`TriggerEvent::PointerOut`] on it and moving onto one
+    /// [`TriggerEvent::PointerOver`] (`p:cond evt="onMouseOut"`, `"onMouseOver"`); `true` when a
+    /// sequence played. A pointer standing still fires nothing.
+    pub(crate) fn pointer_on(&mut self, deck: &Deck, key: Option<&NodeKey>) -> bool {
+        let Position::Step { slide, .. } = self.position else {
+            self.pointed = None;
+            return false;
+        };
+        let now = key
+            .and_then(|k| self.spid_of(deck, slide, k))
+            .map(|spid| (slide, spid));
+        if now == self.pointed {
+            return false;
+        }
+        let before = std::mem::replace(&mut self.pointed, now.clone());
+        let mut played = false;
+        // A shape of a slide the show has left is not left again.
+        if let Some((was, spid)) = before
+            && was == slide
+        {
+            played |= self.fire_on(slide, spid, TriggerEvent::PointerOut);
+        }
+        if let Some((_, spid)) = now {
+            played |= self.fire_on(slide, spid, TriggerEvent::PointerOver);
+        }
+        played
+    }
+
+    /// Whether one of the shown slide's trigger sequences starts on `event` on the element
+    /// `key`.
+    pub(crate) fn awaits(&mut self, deck: &Deck, key: &NodeKey, event: &TriggerEvent) -> bool {
+        let Position::Step { slide, .. } = self.position else {
+            return false;
+        };
+        let Some(spid) = self.spid_of(deck, slide, key) else {
+            return false;
+        };
+        self.plan.slide(slide).is_some_and(|s| {
+            s.triggers
+                .iter()
+                .zip(&s.trigger_events)
+                .any(|((shape, _), e)| *shape == spid && e == event)
+        })
+    }
+
+    /// The shape (`p:cNvPr@id`) of the slide `slide` the element `key` draws.
+    fn spid_of(&mut self, deck: &Deck, slide: usize, key: &NodeKey) -> Option<String> {
+        let timeline = self.timelines.get(deck, slide).ok()?;
+        timeline
             .targets()
             .iter()
             .find(|(_, target)| target.key == key.as_str())
-            .map(|(spid, _)| spid.clone());
-        let Some(spid) = spid else {
-            return false;
-        };
-        match self.plan.click_shape(slide, &self.triggers, &spid) {
-            Some(played) => {
+            .map(|(spid, _)| spid.clone())
+    }
+
+    fn fire_on(&mut self, slide: usize, spid: String, event: TriggerEvent) -> bool {
+        // A media event is delivered by media playback (plan 04 V20); the pointer and the
+        // presses the show delivers are never one.
+        match self
+            .plan
+            .fire(slide, &self.triggers, &Fired { spid, event })
+        {
+            Ok(Some(played)) => {
                 self.triggers = played;
                 self.input_at = self.clock;
                 true
             }
-            None => false,
+            Ok(None) | Err(_) => false,
         }
     }
 

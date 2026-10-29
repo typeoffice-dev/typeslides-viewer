@@ -950,6 +950,63 @@ fn a_press_on_a_trigger_plays_its_sequence_and_elsewhere_steps_on() {
     assert_eq!(v.showing(), None, "elsewhere the press steps on: the end");
 }
 
+#[test]
+fn the_pointer_moving_onto_off_and_double_clicking_a_shape_plays_its_sequence() {
+    // The button stands at 2 cm, 5 cm on a 33.867 cm slide fitted to 1280 by 800.
+    let scale = 1280.0 / 33.867;
+    let on = pos2(5.0 * scale, (800.0 - 19.05 * scale) / 2.0 + 7.0 * scale);
+    let off = pos2(1200.0, 700.0);
+    for (evt, name) in [
+        ("onMouseOver", "play-pointer-over"),
+        ("onMouseOut", "play-pointer-out"),
+        ("onDblClick", "play-double-click"),
+    ] {
+        let ctx = Context::default();
+        let deck = MotionDeck {
+            trigger: true,
+            pointer: Some(evt),
+            ..MotionDeck::default()
+        };
+        let mut v = viewer(&deck, name);
+        v.go_to(3);
+        v.set_view(View::Show);
+        frame_at(&ctx, &mut v, 0, Vec::new());
+        frame_at(&ctx, &mut v, 10, vec![Event::PointerMoved(off)]);
+        let played = |v: &Viewer| v.show_triggers().map(<[_]>::len);
+        assert_eq!(
+            played(&v),
+            Some(0),
+            "{evt}: nothing before the pointer comes"
+        );
+        frame_at(&ctx, &mut v, 20, vec![Event::PointerMoved(on)]);
+        frame_at(&ctx, &mut v, 30, vec![Event::PointerMoved(on)]);
+        match evt {
+            "onMouseOver" => assert_eq!(played(&v), Some(1), "{evt}: onto the shape"),
+            _ => assert_eq!(played(&v), Some(0), "{evt}: onto the shape plays nothing"),
+        }
+        match evt {
+            "onMouseOut" => {
+                frame_at(&ctx, &mut v, 40, vec![Event::PointerMoved(off)]);
+                assert_eq!(played(&v), Some(1), "{evt}: off the shape");
+            }
+            "onDblClick" => {
+                let button = |pressed| Event::PointerButton {
+                    pos: on,
+                    button: PointerButton::Primary,
+                    pressed,
+                    modifiers: Modifiers::NONE,
+                };
+                for (k, pressed) in [true, false, true, false].into_iter().enumerate() {
+                    frame_at(&ctx, &mut v, 40 + 20 * k as u32, vec![button(pressed)]);
+                }
+                assert_eq!(played(&v), Some(1), "{evt}: a double click on the shape");
+            }
+            _ => {}
+        }
+        assert_eq!(v.showing(), Some(3), "{evt}: the show stays on the slide");
+    }
+}
+
 /// A press and release of the primary button at `at`, at `ms` and 10 ms later.
 fn press(ctx: &Context, v: &mut Viewer, ms: u32, at: Pos2) {
     let button = |pressed| Event::PointerButton {
