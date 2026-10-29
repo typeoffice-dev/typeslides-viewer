@@ -504,10 +504,12 @@ fn another_presentation_opened_during_an_export_takes_the_dialog_and_the_bar_wit
         slideglance_doc::ENTRY,
         Some(common::app_fonts()),
     ));
-    w.run();
+    // The deck opened draws its slides ahead on the cache's threads, and the frames repaint
+    // until each picture lands.
+    w.run_steps(16);
     assert_eq!(w.state().pdf_export_stage(), ExportStage::Idle);
     std::thread::sleep(Duration::from_millis(500));
-    w.run();
+    w.run_steps(16);
     assert_eq!(
         w.state().pdf_export_stage(),
         ExportStage::Idle,

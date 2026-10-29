@@ -1717,6 +1717,7 @@ fn every_gallery_frame_fits_in_every_language() {
         ),
         ("labels_and_notice_snapshot", labels_and_notice_snapshot),
         ("title_bar_snapshot", title_bar_snapshot),
+        ("focus_ring_snapshot", focus_ring_snapshot),
         ("window_layout_snapshot", window_layout_snapshot),
         ("dialog_host_snapshot", dialog_host_snapshot),
         ("report_popover_snapshot", report_popover_snapshot),
