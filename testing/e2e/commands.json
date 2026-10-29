@@ -673,7 +673,7 @@
         "number-return"
       ],
       "label": "viewer-command-go-to-number",
-      "needs": "Absent",
+      "needs": "Slides",
       "overPages": false,
       "views": [
         "Reading",
@@ -694,7 +694,7 @@
         }
       ],
       "label": "viewer-command-all-slides",
-      "needs": "Absent",
+      "needs": "Slides",
       "overPages": false,
       "views": [
         "Show",
@@ -714,7 +714,7 @@
         }
       ],
       "label": "viewer-command-black-screen",
-      "needs": "Absent",
+      "needs": "Slides",
       "overPages": false,
       "views": [
         "Show",
@@ -734,7 +734,7 @@
         }
       ],
       "label": "viewer-command-white-screen",
-      "needs": "Absent",
+      "needs": "Slides",
       "overPages": false,
       "views": [
         "Show",
@@ -754,7 +754,7 @@
         }
       ],
       "label": "viewer-command-pen",
-      "needs": "Absent",
+      "needs": "Slides",
       "overPages": false,
       "views": [
         "Show",
@@ -774,7 +774,7 @@
         }
       ],
       "label": "viewer-command-pen-off",
-      "needs": "Absent",
+      "needs": "Slides",
       "overPages": false,
       "views": [
         "Show",
@@ -787,7 +787,7 @@
       "id": "highlighter",
       "inputs": [],
       "label": "viewer-command-highlighter",
-      "needs": "Absent",
+      "needs": "Slides",
       "overPages": false,
       "views": [
         "Show",
@@ -800,7 +800,7 @@
       "id": "eraser",
       "inputs": [],
       "label": "viewer-command-eraser",
-      "needs": "Absent",
+      "needs": "Slides",
       "overPages": false,
       "views": [
         "Show",
@@ -820,7 +820,7 @@
         }
       ],
       "label": "viewer-command-clear-ink",
-      "needs": "Absent",
+      "needs": "Ink",
       "overPages": false,
       "views": [
         "Show",
@@ -831,9 +831,16 @@
       "desktopOnly": false,
       "group": "Show",
       "id": "laser",
-      "inputs": [],
+      "inputs": [
+        {
+          "alt": false,
+          "command": true,
+          "key": "L",
+          "shift": false
+        }
+      ],
       "label": "viewer-command-laser",
-      "needs": "Absent",
+      "needs": "Slides",
       "overPages": false,
       "views": [
         "Show",
@@ -846,7 +853,7 @@
       "id": "slide-zoom",
       "inputs": [],
       "label": "viewer-command-slide-zoom",
-      "needs": "Absent",
+      "needs": "Slides",
       "overPages": false,
       "views": [
         "Show",
@@ -859,7 +866,7 @@
       "id": "more-options",
       "inputs": [],
       "label": "viewer-command-more-options",
-      "needs": "Absent",
+      "needs": "Slides",
       "overPages": false,
       "views": [
         "Show",
@@ -872,7 +879,7 @@
       "id": "hide-presenter",
       "inputs": [],
       "label": "viewer-command-hide-presenter",
-      "needs": "Absent",
+      "needs": "Presenter",
       "overPages": false,
       "views": [
         "Presenter"
@@ -884,7 +891,7 @@
       "id": "show-presenter",
       "inputs": [],
       "label": "viewer-command-show-presenter",
-      "needs": "Absent",
+      "needs": "Presenter",
       "overPages": false,
       "views": [
         "Show",

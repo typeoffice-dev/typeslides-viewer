@@ -8,9 +8,7 @@ use std::time::Instant;
 
 #[path = "../../slideglance-canvas/tests/common/mod.rs"]
 mod common;
-mod drawn;
 
-use drawn::texts;
 use egui::{
     Context, CursorIcon, Event, FullOutput, Modifiers, PointerButton, Pos2, RawInput, Rect, pos2,
     vec2,
@@ -62,8 +60,10 @@ fn frame(ctx: &Context, viewer: &mut Viewer, time: f64, events: Vec<Event>) -> F
     output
 }
 
+/// Whether the bar shows: the pointer hides with it, and the bar's tools carry no text
+/// without touch input.
 fn tools_shown(output: &FullOutput) -> bool {
-    texts(output).iter().any(|t| t == "End Show")
+    output.platform_output.cursor_icon != CursorIcon::None
 }
 
 /// A click where the pointer stands: its press and release.

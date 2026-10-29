@@ -44,8 +44,8 @@ export const STATUS_INDICATORS = [135, 973, 330, 27];
 
 /// macOS virtual key codes of the egui keys the command table uses.
 export const KEY_CODES = {
-  A: 0, B: 11, E: 14, F: 3, G: 5, N: 45, O: 31, P: 35, W: 13,
-  Num1: 18, Num2: 19, Num4: 21,
+  A: 0, B: 11, E: 14, F: 3, G: 5, L: 37, N: 45, O: 31, P: 35, W: 13,
+  Num1: 18, Num2: 19, Num3: 20, Num4: 21, Num9: 25,
   Comma: 43, Slash: 44, Minus: 27, Plus: 24, Equals: 24, Backtick: 50,
   Enter: 36, Escape: 53, Space: 49, Backspace: 51,
   ArrowLeft: 123, ArrowRight: 124, ArrowDown: 125, ArrowUp: 126,

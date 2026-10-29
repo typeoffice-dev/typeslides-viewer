@@ -577,7 +577,7 @@ pub mod recent {
 /// The slide show, the reading view and the presenter view (viewer.md 「치수」 발표자 보기,
 /// 슬라이드 쇼 and 읽기용 보기).
 pub mod show {
-    use egui::Color32;
+    use egui::{Color32, Vec2};
 
     /// `#000000`: the slide show around its slide, its end screen, and what the reading view
     /// leaves around the slide (viewer.md 「치수」 읽기용 보기 · 슬라이드).
@@ -663,6 +663,70 @@ pub mod show {
         Color32::from_rgb(0x10, 0x7C, 0x10),
         Color32::from_rgb(0x00, 0x63, 0xB1),
     ];
+    /// The pen's stroke, in slide heights: 4.2 points on a slide 1152 points high, with round
+    /// ends (PowerPoint 16.114, measured on a slowly drawn stroke).
+    pub const PEN_WIDTH: f32 = 4.2 / 1152.0;
+    /// The highlighter: `#FFFF00` at 50 % (premultiplied), its flat nib 5 wide and 21.5 high on
+    /// a slide 1152 points high, in slide heights (PowerPoint 16.114, measured).
+    pub const HIGHLIGHTER: Color32 = Color32::from_rgba_premultiplied(128, 128, 0, 128);
+    pub const HIGHLIGHTER_NIB: Vec2 = Vec2::new(5.0 / 1152.0, 21.5 / 1152.0);
+    /// How far from a stroke the eraser's press reaches, in screen points.
+    pub const ERASER_REACH: f32 = 6.0;
+    /// The laser pointer: a ring 8 points across in its colour, filled with the colour mixed
+    /// 59 % toward white, in a glow reaching 12 points from its centre (PowerPoint 16.114,
+    /// measured: a red ring around `#FF9696`).
+    pub const LASER_DIAMETER: f32 = 8.0;
+    /// The colour a deck's show settings give the pen, `#RRGGBB`: the slide's content, not a
+    /// colour of the UI.
+    #[must_use]
+    pub const fn deck_ink(r: u8, g: u8, b: u8) -> Color32 {
+        Color32::from_rgb(r, g, b)
+    }
+    /// The laser pointer's core: `ring` mixed [`LASER_CORE_WHITE`] toward white.
+    #[must_use]
+    pub fn laser_core(ring: Color32) -> Color32 {
+        let mix = |c: u8| {
+            let c = f32::from(c);
+            (c + (255.0 - c) * LASER_CORE_WHITE).round() as u8
+        };
+        Color32::from_rgb(mix(ring.r()), mix(ring.g()), mix(ring.b()))
+    }
+    pub const LASER_RING: f32 = 1.5;
+    pub const LASER_CORE_WHITE: f32 = 0.59;
+    pub const LASER_GLOW: f32 = 12.0;
+    /// Slide zoom magnifies the slide 2 times; an arrow moves it a tenth of the screen's width
+    /// (PowerPoint 16.114, measured).
+    pub const SLIDE_ZOOM: f32 = 2.0;
+    pub const ZOOM_ARROW_STEP: f32 = 0.1;
+    /// The white screen (viewer.md 「치수」 검은 화면 · 흰 화면).
+    pub const WHITE: Color32 = Color32::from_rgb(0xFF, 0xFF, 0xFF);
+    /// The all-slides grid on a 2560 point wide screen, scaled to the screen's width (viewer.md
+    /// 「치수」 슬라이드 쇼 · 모든 슬라이드): `#191919` behind, 112 points above and 160 at the
+    /// sides, previews 520 by 292.5 four to a row, 40 apart across and 56 down, the heading 24
+    /// points and the numbers 18 in `#A3A3A3`, the current slide's border `#DA6A53` 4 wide, a
+    /// hidden slide's preview at 40 %.
+    pub const GRID_SCREEN: f32 = 2560.0;
+    pub const GRID_TOP: f32 = 112.0;
+    pub const GRID_SIDE: f32 = 160.0;
+    pub const GRID_TILE: Vec2 = Vec2::new(520.0, 292.5);
+    pub const GRID_COLUMNS: usize = 4;
+    pub const GRID_GAP_X: f32 = 40.0;
+    pub const GRID_GAP_Y: f32 = 56.0;
+    pub const GRID_HEADING: f32 = 24.0;
+    pub const GRID_NUMBER: f32 = 18.0;
+    pub const GRID_CURRENT: Color32 = Color32::from_rgb(0xDA, 0x6A, 0x53);
+    pub const GRID_CURRENT_WIDTH: f32 = 4.0;
+    pub const GRID_HIDDEN_OPACITY: f32 = 0.4;
+    /// The grid's heading stands 32 points above the first row, a slide's number 10 below its
+    /// preview (mockup `.vw-jump`).
+    pub const GRID_HEADING_GAP: f32 = 32.0;
+    pub const GRID_NUMBER_GAP: f32 = 10.0;
+    /// The pen menu's colours: swatches 22 across, 10 apart, edged `#555555`, the chosen one
+    /// ringed 2 wide in `#E0E0E0` 2 outside it (mockup `.vw-colors`).
+    pub const SWATCH: f32 = 22.0;
+    pub const SWATCH_GAP: f32 = 10.0;
+    pub const SWATCH_EDGE: Color32 = Color32::from_rgb(0x55, 0x55, 0x55);
+    pub const SWATCH_CHOSEN: Color32 = Color32::from_rgb(0xE0, 0xE0, 0xE0);
 }
 
 /// A colour swatch (mockup `.vw-sw`): 20 across, 8 apart, a border of black at 18 %
@@ -784,6 +848,13 @@ pub mod presenter {
 /// Touch input (viewer.md 「터치 치수」): what a widget is given in place of 「치수」 when the main
 /// input is touch, and the distances that tell a swipe from a press.
 pub mod touch {
+    /// In the show, two fingers drawn together to 70 % of their distance open the all-slides
+    /// grid, spread to 140 % zoom the slide, and one finger held 0.5 s within 8 points is the
+    /// laser pointer while it stays down (viewer.md 「터치 제스처」).
+    pub const PINCH_GRID: f32 = 0.7;
+    pub const SPREAD_ZOOM: f32 = 1.4;
+    pub const LONG_PRESS: f64 = 0.5;
+    pub const LONG_PRESS_REACH: f32 = 8.0;
     /// The least width and height of anything pressed, and the space between two of them.
     pub const TARGET: f32 = 44.0;
     pub const GAP: f32 = 8.0;

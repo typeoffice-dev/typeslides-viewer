@@ -15,11 +15,13 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::show_ink::ShowInk;
+use crate::show_pen::starting_ink;
 use crate::show_tools::ToolsShown;
 use crate::shown::Shown;
 use egui::{
-    Context, CursorIcon, PointerButton, Pos2, Rect, Response, Role, Sense, Ui, Vec2, WidgetInfo,
-    vec2,
+    Context, CursorIcon, PointerButton, Pos2, Rect, Response, Role, Sense, Ui, UiBuilder, Vec2,
+    WidgetInfo, vec2,
 };
 use slideglance_canvas::{AheadLimits, Canvas, CanvasError, Playing, Prepared, Zoom};
 use slideglance_draw::NodeKey;
@@ -73,6 +75,11 @@ pub(crate) struct Show {
     /// What the pointer did on the show's own slide in the frame just drawn: the element it
     /// stands on, and the element it double clicked; `None` before the slide is drawn.
     pointed: Option<(Option<NodeKey>, Option<NodeKey>)>,
+    /// The pen, the laser, the zoom, the blank screens, the grid and the digits typed
+    /// ([`crate::show_pen`]).
+    pub(crate) ink: ShowInk,
+    /// Where the slide shown stood fitted to its space in the last frame, unzoomed.
+    pub(crate) fitted: Option<Rect>,
 }
 
 /// How much a still frame of the show draws ahead unless the host says otherwise
@@ -136,11 +143,16 @@ impl Viewer {
         if view.is_show() {
             let reduced = self.reduced_motion();
             let hidden_shown = self.settings.show_hidden;
-            let playback = self
-                .deck()
-                .map(|deck| Playback::new(deck, self.slide, reduced, hidden_shown));
+            let pen = self.settings.pen_colour;
+            let laser = self.settings.laser_colour;
+            let playback = self.deck().map(|deck| {
+                (
+                    Playback::new(deck, self.slide, reduced, hidden_shown),
+                    starting_ink(deck, self.slide, pen, laser),
+                )
+            });
             let presenting = self.presenting();
-            if let Some(playback) = playback {
+            if let Some((playback, ink)) = playback {
                 if let Some(i) = playback.slide() {
                     self.slide = i;
                 }
@@ -157,6 +169,8 @@ impl Viewer {
                     last_step: None,
                     ahead_drawn: None,
                     pointed: None,
+                    ink,
+                    fitted: None,
                 });
             }
         }
@@ -273,6 +287,11 @@ impl Viewer {
         if let Some(&i) = at {
             self.show_input(Input::Go(i));
         }
+    }
+
+    /// Goes to the slide at deck index `index`, a hidden one too.
+    pub(crate) fn show_input_go(&mut self, index: usize) {
+        self.show_input(Input::Go(index));
     }
 
     /// Moves the show by `input` and shows the slide it stands on.
@@ -397,6 +416,13 @@ impl Viewer {
         }
         let now = ui.input(|i| i.time);
         let starts = self.settings.timer_starts;
+        // What the tools held for a slide ends when the show leaves it, by a step, a link, a
+        // timing or a jump.
+        let at = self.showing();
+        if let Some(show) = &mut self.show {
+            show.ink.follow(at);
+        }
+        self.show_gestures(ui.ctx());
         if let Some(show) = &mut self.show {
             show.presenting.frame(now, starts);
             show.elapsed = show.presenting.timer.map_or(0.0, |t| t.elapsed(now));
@@ -432,6 +458,11 @@ impl Viewer {
     pub(crate) fn slide_show(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         let screen = ui.max_rect();
+        // The grid and the blank screens cover the show and its tools bar (PowerPoint 16.114
+        // shows no bar over a black screen, measured).
+        if self.slide_grid(ui) || self.blank_screen(ui) {
+            return;
+        }
         let mut pressed = None;
         WindowLayout::new(ui, "show").body(Surface::Show, |ui| {
             pressed = self.play_slide(ui);
@@ -443,9 +474,10 @@ impl Viewer {
         }
     }
 
-    /// The show tools bar while it shows (viewer.md 「보기」 슬라이드 쇼, 「터치」 쇼 도구): 「쇼
-    /// 마침」 with its name first, then 「이전」 and 「다음」; the command pressed. The frame it
-    /// hides at is asked for.
+    /// The show tools bar while it shows (viewer.md 「보기」 슬라이드 쇼, 「터치」 쇼 도구): with
+    /// touch input 「쇼 마침」 with its name first; then 「이전」, 「다음」, 「펜」, 「레이저 포인터」,
+    /// 「슬라이드 확대」, 「모든 슬라이드 보기」 and 「기타 슬라이드 쇼 옵션」; the command pressed. The
+    /// frame it hides at is asked for. A tool on keeps the pointer: the laser draws its dot.
     fn show_tools(&mut self, ctx: &Context, screen: Rect) -> Option<Command> {
         let now = ctx.input(|i| i.time);
         // 「쇼 도구 표시」 「표시 안 함」 leaves a pointer without the bar; touch shows it still.
@@ -453,7 +485,7 @@ impl Viewer {
         let left = self.show.as_ref()?.tools.left(now).filter(|_| !never);
         let Some(left) = left else {
             // The pointer hides with the bar (crate::show_tools); a touch screen has none to hide.
-            if !self.touch_input {
+            if !self.touch_input && !self.tool_takes_presses() {
                 ctx.set_cursor_icon(CursorIcon::None);
             }
             return None;
@@ -468,23 +500,19 @@ impl Viewer {
             .touch(self.touch_input, slide)
             .show(ctx, |ui| {
                 let mut pressed = None;
-                for (command, named) in [
-                    (Command::EndShow, true),
-                    (Command::Previous, false),
-                    (Command::Next, false),
-                ] {
-                    let spec = command.spec();
-                    let Some(icon) = spec.icon else {
-                        continue;
-                    };
-                    let button = ShowToolButton::new(&self.look, icon, self.l10n.text(spec.label))
-                        .named(named)
-                        .enabled(self.enabled(command));
-                    if ui.add(button).clicked() {
-                        pressed = Some(command);
+                if self.touch_input {
+                    let spec = Command::EndShow.spec();
+                    if let Some(icon) = spec.icon {
+                        let button =
+                            ShowToolButton::new(&self.look, icon, self.l10n.text(spec.label))
+                                .named(true)
+                                .enabled(self.enabled(Command::EndShow));
+                        if ui.add(button).clicked() {
+                            pressed = Some(Command::EndShow);
+                        }
                     }
                 }
-                pressed
+                self.show_tool_buttons(ui).or(pressed)
             });
         // The bar stays while the pointer stands over it.
         if drawn.response.contains_pointer()
@@ -552,7 +580,7 @@ impl Viewer {
     }
 
     /// The slide's height over its width as the last drawing knew it, 0.75 when unknown.
-    fn slide_ratio_known(&self) -> f32 {
+    pub(crate) fn slide_ratio_known(&self) -> f32 {
         let Some(built) = self.shown.as_ref().and_then(Shown::built) else {
             return 0.75;
         };
@@ -795,7 +823,25 @@ impl Viewer {
             true => canvas.label(label.as_str()).reading(self.settings.announce),
             false => canvas,
         };
-        let out = canvas.show(ui, &mut self.canvas);
+        // The slide shown is drawn magnified when the show is zoomed, drawn again at that size
+        // so it stays sharp, within the space it is given.
+        let space = Rect::from_min_size(ui.cursor().min, ui.available_size());
+        let (fitted, place) = match main {
+            true => self.zoomed_place(space, self.slide_ratio_known()),
+            false => (space, space),
+        };
+        let out = if place == fitted {
+            canvas.show(ui, &mut self.canvas)
+        } else {
+            let mut zoomed = ui.new_child(UiBuilder::new().max_rect(place));
+            zoomed.set_clip_rect(space.intersect(ui.clip_rect()));
+            let out = canvas.show(&mut zoomed, &mut self.canvas);
+            ui.allocate_rect(space, Sense::hover());
+            out
+        };
+        if main && let Some(show) = &mut self.show {
+            show.fitted = Some(fitted);
+        }
         self.drew(index, out.error.as_ref());
         // A slide that cannot be drawn stands as the normal view's card on the show's black,
         // and the show moves past it as past any slide (viewer.md 「빌드와 오류」).
@@ -813,7 +859,15 @@ impl Viewer {
                 t.slide_rect(size),
             ));
         }
-        let press = pressed_at(ui, &out.response, label.as_str());
+        let mut press = pressed_at(ui, &out.response, label.as_str());
+        // With a tool on, a press on the slide is the tool's (crate::show_pen).
+        if main && self.show_ink().is_some() {
+            let slide = out.slide.unwrap_or(place);
+            self.ink_over(ui, space, fitted, slide);
+            if self.tool_takes_presses() {
+                press = None;
+            }
+        }
         // A slide whose picture the drawing threads still draw has no drawing kept yet. Its
         // drawing is laid out here (no raster) only when a press needs it or its trigger
         // shapes take presses; else the pointer over a link waits for it to land.

@@ -13,6 +13,10 @@
 //! - [`EndScreen`]: the show's black end screen with its line of text.
 //! - [`ShowTools`]: the show tools bar, at the screen's lower left over the slide, holding
 //!   the buttons the show passes it.
+//! - [`InkLayer`]: the ink of the show's slide and the laser pointer over it.
+//! - [`BlankScreen`]: the show's black or white screen.
+//! - [`ShowGrid`]: the all-slides grid over the show.
+//! - [`show_menu`]: the pen menu and the 「기타 슬라이드 쇼 옵션」 menu of the show tools.
 //! - [`TriggerSpot`]: the place of a shape on the show's slide whose press starts one of the
 //!   slide's trigger sequences: the hand pointer over it, a button named after the shape for
 //!   the keyboard and the screen reader, and its focus ring.
@@ -41,6 +45,7 @@ mod panes;
 mod presenter;
 mod settings_parts;
 mod shortcut_sheet;
+mod show_layers;
 mod slide_tile;
 
 pub(crate) use command_button::{CommandButton, Place};
@@ -56,6 +61,9 @@ pub(crate) use presenter::{
 };
 pub(crate) use settings_parts::{AboutCard, Crumb, PageTitle, SettingGroup};
 pub(crate) use shortcut_sheet::{SheetGroup, SheetRow, ShortcutSheet};
+pub(crate) use show_layers::{
+    BlankScreen, GridSlide, InkLayer, ShowGrid, ShowMenuPressed, ShowMenuRow, show_menu,
+};
 pub use slide_tile::{NUMBER_COLUMN, NumberPlace, PendingSlide, SlideTile};
 
 #[cfg(test)]
@@ -131,6 +139,26 @@ pub const CATALOGUE: &[ViewerWidget] = &[
         widget: "ShowTools",
         parts: &["ShowToolButton"],
         mockup: "vwCtl (.vw-ctl)",
+    },
+    ViewerWidget {
+        widget: "InkLayer",
+        parts: &[],
+        mockup: "VW_INK, .vg-hl and .vg-laser over vwShow",
+    },
+    ViewerWidget {
+        widget: "BlankScreen",
+        parts: &[],
+        mockup: "vwShow(0) (black) and the white screen's .vw-full",
+    },
+    ViewerWidget {
+        widget: "ShowGrid",
+        parts: &["GridSlide"],
+        mockup: "vwJump (.vw-jump)",
+    },
+    ViewerWidget {
+        widget: "show_menu",
+        parts: &["ShowMenuRow", "ShowMenuPressed"],
+        mockup: "VW_PEN_MENU and VW_MORE (.vw-menu, .vw-colors)",
     },
     ViewerWidget {
         widget: "TriggerSpot",
@@ -349,6 +377,7 @@ pub struct ShowToolButton<'a> {
     text: ScreenText,
     named: bool,
     enabled: bool,
+    on: bool,
 }
 
 impl<'a> ShowToolButton<'a> {
@@ -361,7 +390,15 @@ impl<'a> ShowToolButton<'a> {
             text,
             named: false,
             enabled: true,
+            on: false,
         }
+    }
+
+    /// Draws it pressed: the tool it turns on is on (mockup `.vw-ctl span.hov`).
+    #[must_use]
+    pub fn on(mut self, on: bool) -> Self {
+        self.on = on;
+        self
     }
 
     /// Shows its name beside its icon (「쇼 마침」).
@@ -404,7 +441,7 @@ impl Widget for ShowToolButton<'_> {
             true => show::TOOLS_INK,
             false => show::TOOLS_INK.gamma_multiply(DISABLED_OPACITY),
         };
-        if self.enabled && response.hovered() {
+        if self.on || (self.enabled && response.hovered()) {
             ui.painter().rect_filled(
                 rect,
                 CornerRadius::same(show::TOOLS_HOVER_RADIUS),
@@ -428,8 +465,12 @@ impl Widget for ShowToolButton<'_> {
             ui.painter().galley(pos, g, tint);
         }
         let name = self.text.as_str().to_owned();
-        let enabled = self.enabled;
-        response.widget_info(move || WidgetInfo::labeled(Role::Button, enabled, name.clone()));
+        let (enabled, on) = (self.enabled, self.on);
+        response.widget_info(move || {
+            let mut info = WidgetInfo::labeled(Role::Button, enabled, name.clone());
+            info.selected = on.then_some(true);
+            info
+        });
         response
     }
 }
