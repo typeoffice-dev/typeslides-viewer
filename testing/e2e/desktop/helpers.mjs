@@ -15,14 +15,9 @@ export const DECK_NAME = "분기 보고";
 /// control's 「−」 and 「+」, which the app publishes as the buttons 「축소」 and 「확대」.
 export const EXAMPLE_WORDS = [/^슬라이드 \d+\/\d+$/, /^\d+%$/, "−+", "−", "+", /^버전 \d/];
 
-/// The column headings of the recent list and the licenses table, and a recent row's location
-/// and date: the app publishes a header row by its first heading and a row by its name (each
-/// column named is V23's).
-export const RECENT_CELLS = ["위치", "수정한 날짜", "이름", "쓰는 곳", /^~\//, /^(오늘|어제)/, /^\d+월 \d+일$/];
-
 /// The settings sections a later task adds with its behaviour (plan V28): 보기 (V10), 슬라이드
-/// 쇼 (V17), 글꼴 (V29), 접근성 (V23).
-export const LATER_SECTIONS = ["보기", "슬라이드 쇼", "글꼴", "접근성"];
+/// 쇼 (V17), 글꼴 (V29).
+export const LATER_SECTIONS = ["보기", "슬라이드 쇼", "글꼴"];
 
 /// The settings page's side menu: its rows stand lower than the frame's, which lists the
 /// sections later tasks add (LATER_SECTIONS); the rows are pressed by name in the scenarios.

@@ -6,7 +6,8 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { seedMockupRecents } from "./opening.mjs";
-import { DECK_NAME, SIDE_MENU, check, label, menu, setSystemDark, settle, start, systemDark, using, waitData, waitPosition } from "./helpers.mjs";
+import { TITLE } from "../lib/select.mjs";
+import { DECK_NAME, KEY_CODES, SIDE_MENU, check, label, menu, setSystemDark, settle, start, systemDark, using, waitData, waitPosition } from "./helpers.mjs";
 
 const TEXT_REASON =
   "the mockup is HTML in Chrome's text renderer and the app draws Selawik and Noto Sans CJK in egui: glyph shapes and word widths differ (1.7% measured on the start page against its own frame)";
@@ -260,8 +261,10 @@ export const settingsScenarios = [
     },
   },
   {
-    // 「접근성」: the motion setting the show follows (viewer.md 「설정」 접근성). Each choice is
-    // kept in settings.json; the frame's other rows are V23's.
+    // 「접근성」: what a screen reader is told of the slides, the motion setting the show
+    // follows and when the focus ring is drawn (viewer.md 「설정」 접근성). Each choice is kept
+    // in settings.json, and the cover's title is read from the slide only while the first row is
+    // on.
     id: "desktop/settings-accessibility",
     async run(ctx) {
       const home = ctx.folder("home-accessibility");
@@ -273,9 +276,8 @@ export const settingsScenarios = [
         await settle();
         const shot = await app.capture(join(ctx.evidence, "desktop-settings-accessibility.png"));
         await ctx.compare(ctx.rec, shot, "뷰어 · 설정 · 접근성", {
-          reason: `${TEXT_REASON}; the side menu is left out, the frame's listing every later section, and the frame's screen reader and focus rows are V23's`,
+          reason: `${TEXT_REASON}; the side menu is left out, the frame's listing every later section`,
           mask: [SIDE_MENU],
-          ignore: [ctx.t("viewer-settings-a11y-announce"), ctx.t("viewer-settings-a11y-focus")],
         });
         for (const [key, value] of [
           ["viewer-settings-a11y-motion-reduce", "reduce"],
@@ -285,6 +287,25 @@ export const settingsScenarios = [
           await pick(app, ctx.t("viewer-settings-a11y-motion"), ctx.t(key));
           await waitData(app, "settings.json", (v) => v.motion === value, `settings.json to hold the motion 「${ctx.t(key)}」`);
         }
+        // The cover's title is read from the slide while the setting is on, and only then.
+        const title = { role: "AXStaticText", value: TITLE };
+        const announce = await app.waitFor({ role: "AXCheckBox", contains: ctx.t("viewer-settings-a11y-announce") });
+        check(announce.value === "1", "「화면 읽기 프로그램에 슬라이드 내용 알리기」 does not start on");
+        await app.key(KEY_CODES.Escape);
+        await app.waitFor(title, "the cover's title read from the slide");
+        await openSettings(ctx, app, "viewer-settings-section-accessibility");
+        await app.press({ role: "AXCheckBox", name: announce.title });
+        await waitData(app, "settings.json", (v) => v.announce === false, "settings.json to hold the slide content not told");
+        await app.key(KEY_CODES.Escape);
+        await waitPosition(ctx, app, 1);
+        await app.waitGone(title, "the cover's title no longer read");
+        await openSettings(ctx, app, "viewer-settings-section-accessibility");
+        await app.press({ role: "AXCheckBox", name: announce.title });
+        await waitData(app, "settings.json", (v) => v.announce === true, "settings.json to hold the slide content told");
+        const focus = await app.waitFor({ role: "AXCheckBox", contains: ctx.t("viewer-settings-a11y-focus") });
+        check(focus.value === "0", "「키보드 포커스 항상 표시」 does not start off");
+        await app.press({ role: "AXCheckBox", name: focus.title });
+        await waitData(app, "settings.json", (v) => v.focus_always === true, "settings.json to hold the focus always shown");
       });
     },
   },

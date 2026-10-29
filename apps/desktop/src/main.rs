@@ -46,6 +46,8 @@ fn main() {}
 
 #[cfg(not(target_arch = "wasm32"))]
 fn main() -> RunResult {
+    // Held until the windows close, so the lines of the whole run reach the file.
+    let _log = desktop::app_log();
     let exe = std::env::current_exe().ok();
     let paths: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
     let font_dir = fonts::app_font_dir(std::env::var_os("SLIDEGLANCE_FONTS"), exe.as_deref());
@@ -154,6 +156,7 @@ mod desktop {
     use crate::dialog_language;
     use slideglance_viewer::about::APP_ICON_PNG;
     use slideglance_viewer::app_data::AppData;
+    use slideglance_viewer::app_log::AppLog;
     use slideglance_viewer::window_place::{WindowPlaces, read_places};
 
     use crate::about::ABOUT;
@@ -240,6 +243,16 @@ mod desktop {
             viewer.set_app_data(data);
         }
         viewer
+    }
+
+    /// The app's log in this system's app data folder (`slideglance_viewer::app_log`); `None`
+    /// when the system names no data folder or the log cannot be started, which goes to the
+    /// standard error since no log takes it.
+    pub fn app_log() -> Option<AppLog> {
+        let data = AppData::system()?;
+        AppLog::install(data.dir())
+            .map_err(|why| eprintln!("slideglance-viewer: the app's log is not written: {why}"))
+            .ok()
     }
 
     /// The first window's viewer, with the app font set under `fonts` and the fonts installed

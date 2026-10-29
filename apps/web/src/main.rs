@@ -422,6 +422,10 @@ mod web {
 
     /// Puts a canvas filling the page into its body and runs the viewer in it.
     pub fn start() {
+        // The `log` lines of the shared code go to the browser's console.
+        if let Err(e) = eframe::WebLogger::init(log::LevelFilter::Warn) {
+            web_sys::console::error_1(&format!("slideglance-viewer-web: no log: {e}").into());
+        }
         let inbox = Rc::new(RefCell::new(Inbox {
             fetching: true,
             ..Inbox::default()

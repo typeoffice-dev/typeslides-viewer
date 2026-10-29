@@ -52,6 +52,8 @@ extern crate self as slideglance_viewer;
 
 pub mod about;
 pub mod app_data;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod app_log;
 pub mod build_state;
 pub mod changed;
 mod clip;
@@ -125,7 +127,7 @@ use slideglance_look::Look;
 use slideglance_look::gesture::SwipeReader;
 use slideglance_look::tokens::window::SLIDE_LIST_WIDTH;
 use slideglance_look::wheel::WheelPager;
-use slideglance_look::widgets::MessageKind;
+use slideglance_look::widgets::{MessageKind, focus_ring};
 use slideglance_model::deck::Deck;
 use slideglance_pdf::PdfOutput;
 use slideglance_pptx::{END_RECORDS, ENTRIES, INPUT_BYTES, RELATIONSHIPS, ReadLimits};
@@ -1069,6 +1071,7 @@ impl Viewer {
         self.draw_ahead(ui.ctx());
         #[cfg(not(target_arch = "wasm32"))]
         self.show_dialogs(ui.ctx());
+        focus_ring(ui.ctx(), self.settings.focus_always);
         let full = self.view == View::Show;
         if full != self.fullscreen {
             self.fullscreen = full;

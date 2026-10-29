@@ -28,7 +28,8 @@ use slideglance_look::widgets::{
     ReportSection, SectionName, SectionedList, SettingRow, SideMenu, SideMenuAnswer, SideMenuEntry,
     StartAction, StartPage, StatusSegment, StatusState, Surface, TextField, TitleBar, Tone,
     Toolbar, ToolbarButton, ToolbarCommand, ToolbarItem, WindowLayout, ZoomNames, ZoomSlider,
-    button_row, context_menu, menu_frame, menu_separator, report_frame, rule, scrolled,
+    button_row, context_menu, focus_ring, focus_shown, menu_frame, menu_separator, report_frame,
+    rule, scrolled,
 };
 use slideglance_look::widgets::{
     Dropdown, KeyCap, KeyRow, Logo, key_card, key_columns, rasterize_logo,
@@ -536,6 +537,30 @@ fn buttons_snapshot() {
             });
     });
     finish(&mut h, "buttons");
+}
+
+#[test]
+fn focus_ring_snapshot() {
+    let mut h = harness(420.0, 72.0, 1.0, |ui, s| {
+        let (look, l10n) = (&s.look, &s.l10n);
+        Frame::new()
+            .fill(colors(ui).panel)
+            .inner_margin(12)
+            .show(ui, |ui| {
+                ui.set_min_size(ui.available_size());
+                button_row(ui, |ui| {
+                    ui.add(Button::secondary(look, copy(l10n, "w-cancel")));
+                    ui.add(Button::primary(look, copy(l10n, "w-export-button")));
+                });
+            });
+        focus_ring(ui.ctx(), false);
+    });
+    // Tab gives the first button the focus, and the ring is drawn around it. egui's key is
+    // written in full: `Key` here is the copy key of slideglance-l10n.
+    h.key_press(egui::Key::Tab);
+    h.run();
+    assert!(focus_shown(&h.ctx, false));
+    finish(&mut h, "focus_ring");
 }
 
 #[test]
@@ -1449,6 +1474,7 @@ fn pointer_state_snapshots() {
 /// Which snapshot draws which widget of the catalogue.
 const GALLERY: &[(&str, &[&str])] = &[
     ("title_bar", &["TitleBar", "ToolbarButton"]),
+    ("focus_ring", &["focus_ring", "Button"]),
     (
         "toolbar",
         &[

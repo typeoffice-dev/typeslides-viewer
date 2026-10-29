@@ -9,6 +9,7 @@ mod command_bar;
 mod dialog;
 mod dropdown;
 mod field;
+mod focus;
 mod host;
 mod keys;
 mod layout;
@@ -30,7 +31,9 @@ mod zoom;
 use std::sync::Arc;
 
 use egui::text::{LayoutJob, TextWrapping};
-use egui::{Color32, FontFamily, FontId, Galley, Response, Role, Ui, WidgetInfo};
+use egui::{
+    Color32, FontFamily, FontId, Galley, Id, Rect, Response, Role, Sense, Ui, UiBuilder, WidgetInfo,
+};
 use slideglance_l10n::ScreenText;
 
 pub use button::Button;
@@ -42,6 +45,7 @@ pub use command_bar::{
 pub use dialog::{Dialog, DialogButton, DialogKind, DialogResponse};
 pub use dropdown::Dropdown;
 pub use field::TextField;
+pub use focus::{focus_ring, focus_shown};
 pub use host::{
     Bar, BarAction, BarOutcome, DialogHost, DialogOutcome, DialogSpec, MessageHost, PopoverHost,
 };
@@ -105,4 +109,24 @@ fn describe(response: &Response, text: &ScreenText) {
 fn name(response: &Response, kind: Role, enabled: bool, text: &ScreenText) {
     let label = text.as_str().to_owned();
     response.widget_info(move || WidgetInfo::labeled(kind, enabled, label.clone()));
+}
+
+/// Names each cell of a table row to screen readers: a node of `role` for each `(rect, text)`
+/// with text, under the node `parent` (the row, or the table for a header row), in column
+/// order. The nodes sense no press, so the row keeps the pointer.
+pub fn table_cells(ui: &mut Ui, parent: Id, role: Role, cells: &[(Rect, &str)]) {
+    let inside = ui.new_child(
+        UiBuilder::new()
+            .max_rect(ui.max_rect())
+            .accessibility_parent(parent),
+    );
+    for (column, (rect, text)) in cells.iter().enumerate() {
+        if text.is_empty() {
+            continue;
+        }
+        let label = (*text).to_owned();
+        inside
+            .interact(*rect, parent.with(("cell", column)), Sense::hover())
+            .widget_info(move || WidgetInfo::labeled(role, true, &label));
+    }
 }

@@ -15,6 +15,7 @@ use slideglance_l10n::ScreenText;
 use slideglance_look::palette::colors;
 use slideglance_look::tokens::table::*;
 use slideglance_look::tokens::{LINE_WIDTH, text};
+use slideglance_look::widgets::table_cells;
 
 /// One row of the table. The name, license and use are shown as written or as the app wrote
 /// them; a row cut short at the column's end shows all of it as its tooltip.
@@ -174,6 +175,9 @@ impl LicenseTable<'_> {
             let text = galley.text().to_owned();
             read.widget_info(move || WidgetInfo::labeled(Role::Label, true, text.clone()));
         }
+        // Each cell is read as a cell of its column.
+        let row_cells: Vec<(Rect, &str)> = columns.spans(rect).into_iter().zip(cells).collect();
+        table_cells(ui, response.id, Role::Cell, &row_cells);
         let label = match row.license.is_empty() {
             true => row.name.clone(),
             false => format!("{}, {}", row.name, row.license),

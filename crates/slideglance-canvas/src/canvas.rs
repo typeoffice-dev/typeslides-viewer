@@ -13,7 +13,7 @@ use egui::output::IMEOutput;
 use egui::{
     Color32, Context, Event, EventFilter, IMEPurpose, Id, Key, KeyboardShortcut, Mesh, Modifiers,
     Painter, PointerButton, Pos2, Rect, Response, Role, Sense, Shadow, Shape, Stroke, StrokeKind,
-    TextureId, Ui, Vec2, WidgetInfo, pos2,
+    TextureId, Ui, UiBuilder, Vec2, WidgetInfo, pos2,
 };
 use slideglance_draw::{Affine, NodeKey, Point, Rect as SlideRect};
 use slideglance_model::deck::Deck;
@@ -30,6 +30,7 @@ use crate::hit::{Answers, Laid};
 use crate::notes::NotesCache;
 use crate::place::{Mark, SlideLayout};
 use crate::played::{PlayedCache, Playing, Prepared, moving_keys};
+use crate::reading::slide_reading;
 use crate::transform::{SlideTransform, Zoom};
 
 /// What the canvas does with input.
@@ -563,6 +564,7 @@ pub struct Canvas<'a, 'o> {
     layout: Option<&'a SlideLayout>,
     playing: Option<Playing<'a>>,
     label: Option<String>,
+    reading: bool,
 }
 
 impl<'a, 'o> Canvas<'a, 'o> {
@@ -583,6 +585,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             layout: None,
             playing: None,
             label: None,
+            reading: false,
         }
     }
 
@@ -591,6 +594,14 @@ impl<'a, 'o> Canvas<'a, 'o> {
     #[must_use]
     pub fn label(mut self, label: impl Into<String>) -> Self {
         self.label = Some(label.into());
+        self
+    }
+
+    /// With [`Canvas::label`] and `on`, publishes under the slide's node the words and
+    /// alternative text of its elements in reading order ([`slide_reading`]), a node each.
+    #[must_use]
+    pub fn reading(mut self, on: bool) -> Self {
+        self.reading = on;
         self
     }
 
@@ -687,6 +698,10 @@ impl<'a, 'o> Canvas<'a, 'o> {
     /// Draws the slide in all the space `ui` has left and takes this frame's input.
     pub fn show(self, ui: &mut Ui, state: &mut CanvasState) -> CanvasOutput {
         let label = self.label.clone();
+        let reading = self
+            .reading
+            .then(|| self.deck.slides.get(self.index).map(|s| slide_reading(s)))
+            .flatten();
         let out = self.show_slide(ui, state);
         // The slide's node stands where the slide is drawn, not over the space around it.
         if let (Some(_), Some(r)) = (label, out.slide) {
@@ -698,6 +713,20 @@ impl<'a, 'o> Canvas<'a, 'o> {
                     y1: f64::from(r.max.y),
                 });
             });
+            // Each element read is a node under the slide's, made in reading order so the
+            // tree's order is the reading order; the nodes sense no press, so the slide
+            // keeps the pointer.
+            if let Some(reading) = reading {
+                let parent = out.response.id;
+                let inside =
+                    ui.new_child(UiBuilder::new().max_rect(r).accessibility_parent(parent));
+                for (i, element) in reading.iter().enumerate() {
+                    let spoken = element.spoken();
+                    inside
+                        .interact(r, parent.with(("reading", i)), Sense::hover())
+                        .widget_info(move || WidgetInfo::labeled(Role::Label, true, &spoken));
+                }
+            }
         }
         out
     }

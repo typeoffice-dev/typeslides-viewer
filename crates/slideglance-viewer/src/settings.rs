@@ -187,6 +187,13 @@ pub struct Settings {
     pub last_view: OpenView,
     /// The zoom last used in the normal view, `None` fitted, which [`OpenZoom::Last`] opens at.
     pub last_zoom: Option<f32>,
+    /// Whether a screen reader is told each slide's words and alternative text in reading
+    /// order (「화면 읽기 프로그램에 슬라이드 내용 알리기」); when off it is told the names of the
+    /// buttons and fields only.
+    pub announce: bool,
+    /// Whether the focus ring is drawn after a press too, not only after the keyboard moved the
+    /// focus (「키보드 포커스 항상 표시」).
+    pub focus_always: bool,
 }
 
 /// The view a presentation opens in (설정 › 보기 「프레젠테이션을 열 때」 「보기」).
@@ -234,6 +241,8 @@ impl Default for Settings {
             follow_changes: false,
             last_view: OpenView::Normal,
             last_zoom: None,
+            announce: true,
+            focus_always: false,
         }
     }
 }

@@ -13,7 +13,7 @@ import { cpus, loadavg } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
-import { EXAMPLE_WORDS, LATER_SECTIONS, RECENT_CELLS, setSystemDark, systemDark } from "./desktop/helpers.mjs";
+import { EXAMPLE_WORDS, LATER_SECTIONS, setSystemDark, systemDark } from "./desktop/helpers.mjs";
 import { desktopLane } from "./desktop/lane.mjs";
 import { desktopScenarios } from "./desktop/scenarios.mjs";
 import { compareBlocks } from "./lib/compare.mjs";
@@ -275,9 +275,9 @@ async function main() {
       });
       const problems = [];
       if (shot.texts) {
-        // Left out of every frame: its example values, the recent list's cells the app does
-        // not publish yet and the settings sections later tasks add (desktop/helpers.mjs).
-        const always = [...EXAMPLE_WORDS, ...RECENT_CELLS, ...LATER_SECTIONS];
+        // Left out of every frame: its example values and the settings sections later tasks
+        // add (desktop/helpers.mjs).
+        const always = [...EXAMPLE_WORDS, ...LATER_SECTIONS];
         const words = compareTexts(await mockup.texts(frame), shot.texts, {
           regions,
           mask,

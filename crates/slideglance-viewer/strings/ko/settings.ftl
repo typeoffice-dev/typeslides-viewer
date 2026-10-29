@@ -84,13 +84,14 @@ viewer-settings-pdf-open = 내보낸 뒤 파일 열기
 
 ## Accessibility
 viewer-settings-a11y-announce = 화면 읽기 프로그램에 슬라이드 내용 알리기
-    .description = 끄면 단추와 칸의 이름만 알립니다.
+    .description = 슬라이드의 글자와 대체 텍스트를 읽기 순서대로 알립니다.
 viewer-settings-a11y-motion = 애니메이션과 화면 전환
     .description = 줄이면 애니메이션은 마지막 모양으로 보이고 화면 전환 없이 다음 슬라이드로 바뀝니다.
 viewer-settings-a11y-motion-play = 재생
 viewer-settings-a11y-motion-reduce = 줄이기
 viewer-settings-a11y-motion-system = 시스템 설정을 따름
 viewer-settings-a11y-focus = 키보드 포커스 항상 표시
+    .description = 마우스로 누른 뒤에도 고른 단추와 칸에 포커스 테두리를 그립니다.
 
 ## When the saved settings cannot be used
 viewer-settings-reset-message = 저장된 설정을 읽을 수 없어 처음 값으로 되돌렸습니다.

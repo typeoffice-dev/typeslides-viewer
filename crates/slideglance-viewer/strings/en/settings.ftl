@@ -84,13 +84,14 @@ viewer-settings-pdf-open = Open the file after exporting
 
 ## Accessibility
 viewer-settings-a11y-announce = Tell screen readers the slide content
-    .description = When off, only the names of buttons and fields are announced.
+    .description = Tells each slide's words and alternative text in reading order.
 viewer-settings-a11y-motion = Animations and transitions
     .description = When reduced, animations end in their last state and the next slide appears without a transition.
 viewer-settings-a11y-motion-play = Play
 viewer-settings-a11y-motion-reduce = Reduce
 viewer-settings-a11y-motion-system = Follow the system setting
 viewer-settings-a11y-focus = Always show keyboard focus
+    .description = Draws the focus ring on the chosen button or field after a mouse press too.
 
 ## When the saved settings cannot be used
 viewer-settings-reset-message = The saved settings could not be read, so the default settings are used.
