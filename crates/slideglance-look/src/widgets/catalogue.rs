@@ -23,6 +23,11 @@ pub const CATALOGUE: &[CatalogueEntry] = &[
         mockup: "titlebar (template.html, .titlebar, .qat, .doc-title) with viewer: 1",
     },
     CatalogueEntry {
+        widget: "focus_ring",
+        parts: &["focus_shown"],
+        mockup: "the focus outline (template.html, .nav-find:focus: 2px accent outline)",
+    },
+    CatalogueEntry {
         widget: "ToolbarButton",
         parts: &[],
         mockup: "S (template.html, .sm) as viewerTool places it",

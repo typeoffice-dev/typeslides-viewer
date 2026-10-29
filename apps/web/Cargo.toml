@@ -16,6 +16,7 @@ slideglance-viewer.workspace = true
 slideglance-doc.workspace = true
 slideglance-font.workspace = true
 eframe.workspace = true
+log.workspace = true
 slideglance-l10n.workspace = true
 slideglance-look.workspace = true
 

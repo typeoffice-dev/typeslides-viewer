@@ -36,6 +36,7 @@ mod layer_pixels;
 mod notes;
 mod place;
 mod played;
+mod reading;
 mod transform;
 
 pub use ahead::{DRAWERS, DrawSource, IMAGE_BUDGET, Need};
@@ -57,6 +58,7 @@ pub use place::{Drop, LEAVE_REACH, Mark, Place, SlideLayout};
 pub use played::{
     MAX_LAYERS, PLAYED_BUDGET, PLAYED_SLOTS, PlayWork, PlayedCache, Playing, Prepared,
 };
+pub use reading::{Reading, slide_reading};
 pub use slideglance_raster::ImageCache;
 pub use slideglance_registry::layout::PlanKey;
 pub use transform::{SlideTransform, ZOOM_STEPS, Zoom};

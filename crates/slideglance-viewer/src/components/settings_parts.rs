@@ -95,7 +95,8 @@ impl<'a> Crumb<'a> {
         let arrow = f32::from(IconSize::S12.points());
         let height = parent.size().y.max(arrow);
         let width = parent.size().x + about::CRUMB_GAP * 2.0 + arrow + current.size().x;
-        let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
+        // Only the parent's name takes a press; the path itself is not a control.
+        let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
         let parent_rect = Rect::from_min_size(rect.min, parent.size());
         let parent_response = ui.interact(parent_rect, response.id.with("parent"), Sense::click());
         let mut x = rect.left();

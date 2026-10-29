@@ -19,8 +19,7 @@
 //! | 「뷰어 · 설정을 저장하지 못함」 | `settings_unsaved` |
 //!
 //! The settings menu of a frame lists the sections whose values something reads (일반, 보기, PDF
-//! 내보내기, 접근성, 정보); the mockup's frames draw the full menu the later sections complete,
-//! and the 접근성 frame's rows the screen reader and focus rows V23 adds.
+//! 내보내기, 접근성, 정보); the mockup's frames draw the full menu the later sections complete.
 
 #[path = "../../slideglance-look/tests/common/pseudo.rs"]
 mod pseudo;
@@ -28,9 +27,10 @@ mod support;
 
 use std::path::Path;
 
+use egui::accesskit::Role;
 use egui::{Context, Rect, Theme, pos2, vec2};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_l10n::Language;
 use slideglance_l10n::Localizer;
 use slideglance_look::tokens::window::{TITLE_BAR_HEIGHT, WINDOW_BUTTONS_WIDTH};
@@ -544,6 +544,16 @@ fn the_settings_page_changes_the_values_the_viewer_reads() {
     h.run();
     assert_eq!(h.state().viewer.settings().motion, Motion::Reduce);
     assert!(h.state().viewer.reduced_motion());
+    // 「접근성」: what a screen reader is told of the slides and when the focus ring shows.
+    assert!(h.state().viewer.settings().announce);
+    h.get_by_label("화면 읽기 프로그램에 슬라이드 내용 알리기")
+        .click();
+    h.run();
+    assert!(!h.state().viewer.settings().announce);
+    assert!(!h.state().viewer.settings().focus_always);
+    h.get_by_label("키보드 포커스 항상 표시").click();
+    h.run();
+    assert!(h.state().viewer.settings().focus_always);
 
     // Everything the page changed is in the file the next start reads.
     let next = viewer_with_about(&dir, &[]);
@@ -640,7 +650,8 @@ fn the_license_list_names_each_group_and_opens_one_license_text_at_a_time() {
         "taffy, MIT",
         "그 밖의 라이브러리 1개",
     ] {
-        h.get_by_label(row);
+        // A row's cells are named too; the row is the node of the row's role.
+        h.get_by_role_and_label(Role::Row, row);
     }
     // The text of the first row opens under it; a second row closes the first.
     assert!(
@@ -659,11 +670,13 @@ fn the_license_list_names_each_group_and_opens_one_license_text_at_a_time() {
         1
     );
     // An entry with no license file says so where its text would be.
-    h.get_by_label("그 밖의 라이브러리 1개").click();
+    h.get_by_role_and_label(Role::Row, "그 밖의 라이브러리 1개")
+        .click();
     h.run();
     h.get_by_label_contains("라이선스 파일이 없습니다");
     // The same row again closes it.
-    h.get_by_label("그 밖의 라이브러리 1개").click();
+    h.get_by_role_and_label(Role::Row, "그 밖의 라이브러리 1개")
+        .click();
     h.run();
     assert!(
         h.query_by_label_contains("라이선스 파일이 없습니다")
@@ -713,7 +726,10 @@ fn the_license_list_draws_the_rows_in_view_only() {
     v.set_app_data(support::app_data(&dir));
     v.open_page(Page::Licenses);
     let h = framed(v, Language::Korean, WINDOW);
-    let drawn = h.query_all_by_label_contains("library-").count();
+    let drawn = h
+        .query_all_by_label_contains("library-")
+        .filter(|n| n.accesskit_node().role() == Role::Row)
+        .count();
     assert!(
         (10..=40).contains(&drawn),
         "{drawn} rows drawn of 2000: only the rows in view"

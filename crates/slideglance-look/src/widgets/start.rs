@@ -9,7 +9,7 @@ use slideglance_l10n::{Localizer, ScreenText};
 
 use super::menu::{MenuItem, MenuKind, menu_frame};
 use super::page::info_page;
-use super::{Button, line, line_within, name, wrapped};
+use super::{Button, line, line_within, name, table_cells, wrapped};
 use crate::Look;
 use crate::fonts::bold;
 use crate::icons::{Icon, IconSize};
@@ -195,7 +195,14 @@ impl<'a> RecentList<'a> {
             ui.painter().galley(at, galley, colors(ui).ink_2);
         }
         bottom_line(ui, rect);
-        name(&heading, Role::Label, true, &headings[0]);
+        // Each heading is a column header of its own, over its column.
+        let spans = column_spans(rect, &columns);
+        let heading_cells: Vec<(Rect, &str)> = spans
+            .iter()
+            .zip(&headings)
+            .map(|(span, h)| (*span, h.as_str()))
+            .collect();
+        table_cells(ui, heading.id, Role::ColumnHeader, &heading_cells);
         let mut opened = None;
         let icon_side = f32::from(IconSize::S20.points());
         if entries.is_empty() {
@@ -261,6 +268,15 @@ impl<'a> RecentList<'a> {
             bottom_line(ui, rect);
             let label = entry.name.clone();
             response.widget_info(move || WidgetInfo::labeled(Role::Button, true, label.clone()));
+            // The row's cells after its name, which names the row itself, are read as cells of
+            // their columns.
+            let texts = [entry.location.as_str(), modified];
+            let row_cells: Vec<(Rect, &str)> = column_spans(rect, &columns)
+                .into_iter()
+                .skip(1)
+                .zip(texts)
+                .collect();
+            table_cells(ui, response.id, Role::Cell, &row_cells);
             if response.clicked() {
                 opened = Some(RecentAction::Open(index));
             }
@@ -280,6 +296,13 @@ impl<'a> RecentList<'a> {
         }
         opened
     }
+}
+
+/// The rectangles of the three columns starting at `columns` (from the row's left) in a row
+/// `rect`, each reaching the next column's start or the row's end.
+fn column_spans(rect: Rect, columns: &[f32; 3]) -> [Rect; 3] {
+    let x = |i: usize| columns.get(i).map_or(rect.right(), |c| rect.left() + c);
+    [0, 1, 2].map(|i| Rect::from_x_y_ranges(x(i)..=x(i + 1), rect.y_range()))
 }
 
 fn bottom_line(ui: &Ui, rect: Rect) {

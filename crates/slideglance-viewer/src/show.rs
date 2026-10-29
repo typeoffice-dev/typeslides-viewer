@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use crate::show_tools::ToolsShown;
 use crate::shown::Shown;
-use egui::{Context, CursorIcon, Pos2, Rect, Response, Sense, Ui, Vec2, vec2};
+use egui::{Context, CursorIcon, Pos2, Rect, Response, Role, Sense, Ui, Vec2, WidgetInfo, vec2};
 use slideglance_canvas::{AheadLimits, Canvas, CanvasError, Playing, Prepared, Zoom};
 use slideglance_draw::NodeKey;
 use slideglance_l10n::{Args, Message};
@@ -37,6 +37,7 @@ use crate::components::{
 use crate::keys::{
     VIEWER_PRESENTER_NEXT_HEADING, VIEWER_SHOW_AT_END, VIEWER_SHOW_ENDED, VIEWER_SHOW_NOTES,
     VIEWER_SHOW_TRIGGER, VIEWER_SLIDE_FAILED, VIEWER_SLIDE_POSITION, VIEWER_SLIDES_FAILED_TITLE,
+    VIEWER_SLIDES_SHOWN,
 };
 use crate::play::{Drawn, Playback};
 use crate::{View, Viewer, reason};
@@ -800,11 +801,21 @@ impl Viewer {
         let fonts = fonts.clone();
         let options = fonts.options();
         let (_, playing) = playing_of(&drawn)?;
-        let out = Canvas::new(&deck, index, &options)
+        // The slide shown is named and read to a screen reader; the presenter view's next
+        // slide is a preview and is not.
+        let label = self.l10n.text_with(
+            VIEWER_SLIDES_SHOWN,
+            &Args::new().number("number", (index + 1) as f64),
+        );
+        let canvas = Canvas::new(&deck, index, &options)
             .zoom(Zoom::Fit)
             .playing(playing)
-            .ahead()
-            .show(ui, &mut self.canvas);
+            .ahead();
+        let canvas = match main {
+            true => canvas.label(label.as_str()).reading(self.settings.announce),
+            false => canvas,
+        };
+        let out = canvas.show(ui, &mut self.canvas);
         self.drew(index, out.error.as_ref());
         // A slide that cannot be drawn stands as the normal view's card on the show's black,
         // and the show moves past it as past any slide (viewer.md 「빌드와 오류」).
@@ -822,7 +833,7 @@ impl Viewer {
                 t.slide_rect(size),
             ));
         }
-        let press = pressed_at(ui, &out.response);
+        let press = pressed_at(ui, &out.response, label.as_str());
         // A slide whose picture the drawing threads still draw has no drawing kept yet. Its
         // drawing is laid out here (no raster) only when a press needs it or its trigger
         // shapes take presses; else the pointer over a link waits for it to land.
@@ -945,20 +956,24 @@ impl Viewer {
 
     /// The end screen, and whether it was pressed.
     fn end_screen(&self, ui: &mut Ui) -> bool {
-        let response = ui.add(EndScreen::new(self.l10n.text(VIEWER_SHOW_ENDED)));
-        pressed(ui, &response)
+        let ended = self.l10n.text(VIEWER_SHOW_ENDED);
+        let response = ui.add(EndScreen::new(ended.clone()));
+        pressed(ui, &response, ended.as_str())
     }
 }
 
 /// Whether the primary button pressed what `response` covers. The canvas in view mode only
-/// hovers, so the press is sensed over its place.
-fn pressed(ui: &Ui, response: &Response) -> bool {
-    pressed_at(ui, response).is_some()
+/// hovers, so the press is sensed over its place, a button named `name` to a screen reader.
+fn pressed(ui: &Ui, response: &Response, name: &str) -> bool {
+    pressed_at(ui, response, name).is_some()
 }
 
-/// Where the primary button pressed what `response` covers, if it did.
-fn pressed_at(ui: &Ui, response: &Response) -> Option<Pos2> {
+/// Where the primary button pressed what `response` covers, if it did; the place pressed is a
+/// button named `name`.
+fn pressed_at(ui: &Ui, response: &Response, name: &str) -> Option<Pos2> {
     let press = ui.interact(response.rect, response.id.with("press"), Sense::click());
+    let name = name.to_owned();
+    press.widget_info(move || WidgetInfo::labeled(Role::Button, true, &name));
     if press.clicked() {
         press
             .interact_pointer_pos()

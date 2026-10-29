@@ -728,6 +728,7 @@ impl Viewer {
         let out = Canvas::new(&built.deck, self.slide, &options)
             .mode(Mode::Read)
             .label(label.as_str())
+            .reading(self.settings.announce)
             .without_zoom_keys()
             .fit_margin(FIT_MARGIN)
             .shadow(SLIDE_SHADOW)

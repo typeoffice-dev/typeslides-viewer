@@ -28,6 +28,8 @@ use crate::keys::{
     VIEWER_ABOUT_REPOSITORY, VIEWER_ABOUT_VERSION, VIEWER_ABOUT_VERSION_ONLY,
     VIEWER_LICENSES_COLUMN_LICENSE, VIEWER_LICENSES_COLUMN_NAME, VIEWER_LICENSES_COLUMN_USED_BY,
     VIEWER_LICENSES_HEADING, VIEWER_LICENSES_NO_TEXT, VIEWER_LICENSES_OTHERS, VIEWER_LICENSES_USES,
+    VIEWER_SETTINGS_A11Y_ANNOUNCE, VIEWER_SETTINGS_A11Y_ANNOUNCE__DESCRIPTION,
+    VIEWER_SETTINGS_A11Y_FOCUS, VIEWER_SETTINGS_A11Y_FOCUS__DESCRIPTION,
     VIEWER_SETTINGS_A11Y_MOTION, VIEWER_SETTINGS_A11Y_MOTION__DESCRIPTION,
     VIEWER_SETTINGS_A11Y_MOTION_PLAY, VIEWER_SETTINGS_A11Y_MOTION_REDUCE,
     VIEWER_SETTINGS_A11Y_MOTION_SYSTEM, VIEWER_SETTINGS_APPEARANCE,
@@ -73,6 +75,8 @@ enum Intent {
     Motion(Motion),
     /// Changed a value of the 「보기」 section.
     View(ViewIntent),
+    Announce(bool),
+    FocusAlways(bool),
     /// Chose a section in the menu.
     Section(Section),
     /// Pressed the menu's back row.
@@ -305,11 +309,19 @@ impl Viewer {
         let _ = (ui, intents);
     }
 
-    /// 「접근성」: how a show plays animations and transitions.
+    /// 「접근성」: what a screen reader is told of the slides, how a show plays animations and
+    /// transitions, and when the focus ring is drawn.
     fn accessibility_rows(&self, ui: &mut Ui, intents: &mut Vec<Intent>) {
         let (look, l10n) = (&self.look, &self.l10n);
         ui.spacing_mut().item_spacing.y = 0.0;
         SettingGroup::untitled().show(ui, |ui| {
+            let mut announce = self.settings.announce;
+            SettingRow::new(l10n.text(VIEWER_SETTINGS_A11Y_ANNOUNCE))
+                .description(l10n.text(VIEWER_SETTINGS_A11Y_ANNOUNCE__DESCRIPTION))
+                .checkbox(ui, look, &mut announce);
+            if announce != self.settings.announce {
+                intents.push(Intent::Announce(announce));
+            }
             let name = l10n.text(VIEWER_SETTINGS_A11Y_MOTION);
             let options = vec![
                 (Motion::Play, l10n.text(VIEWER_SETTINGS_A11Y_MOTION_PLAY)),
@@ -333,6 +345,13 @@ impl Viewer {
                 });
             if let Some(motion) = picked {
                 intents.push(Intent::Motion(motion));
+            }
+            let mut focus = self.settings.focus_always;
+            SettingRow::new(l10n.text(VIEWER_SETTINGS_A11Y_FOCUS))
+                .description(l10n.text(VIEWER_SETTINGS_A11Y_FOCUS__DESCRIPTION))
+                .checkbox(ui, look, &mut focus);
+            if focus != self.settings.focus_always {
+                intents.push(Intent::FocusAlways(focus));
             }
         });
     }
@@ -548,6 +567,8 @@ impl Viewer {
                 }
                 Intent::Motion(motion) => self.change_settings(|s| s.motion = motion),
                 Intent::View(intent) => self.apply_view_intent(intent),
+                Intent::Announce(on) => self.change_settings(|s| s.announce = on),
+                Intent::FocusAlways(on) => self.change_settings(|s| s.focus_always = on),
                 Intent::Section(section) => self.open_page(Page::Settings(section)),
                 Intent::Back => self.close_page(),
                 Intent::ShowLicenses => self.open_page(Page::Licenses),
