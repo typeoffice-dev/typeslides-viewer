@@ -5,10 +5,12 @@ import { commandScenarios } from "./commands.mjs";
 import { findScenarios } from "./find.mjs";
 import { fontsScenarios } from "./fonts.mjs";
 import { hidingScenarios } from "./hiding.mjs";
+import { linkScenarios } from "./links.mjs";
 import { normalScenarios } from "./normal.mjs";
 import { openingScenarios } from "./opening.mjs";
 import { pdfScenarios } from "./pdf.mjs";
 import { playbackScenarios } from "./playback.mjs";
+import { presenterScenarios } from "./presenter.mjs";
 import { selectScenarios } from "./select.mjs";
 import { settingsScenarios } from "./settings.mjs";
 import { windowScenarios } from "./window.mjs";
@@ -25,6 +27,8 @@ export function desktopScenarios() {
     ...fontsScenarios,
     ...pdfScenarios,
     ...playbackScenarios,
+    ...presenterScenarios,
+    ...linkScenarios,
     ...settingsScenarios,
     ...windowScenarios,
   ];

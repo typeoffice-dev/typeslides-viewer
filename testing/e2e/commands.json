@@ -872,7 +872,7 @@
       "id": "hide-presenter",
       "inputs": [],
       "label": "viewer-command-hide-presenter",
-      "needs": "Absent",
+      "needs": "Presenter",
       "overPages": false,
       "views": [
         "Presenter"
@@ -884,7 +884,7 @@
       "id": "show-presenter",
       "inputs": [],
       "label": "viewer-command-show-presenter",
-      "needs": "Absent",
+      "needs": "Presenter",
       "overPages": false,
       "views": [
         "Show",
@@ -897,7 +897,7 @@
       "id": "swap-displays",
       "inputs": [],
       "label": "viewer-command-swap-displays",
-      "needs": "Absent",
+      "needs": "Presenter",
       "overPages": false,
       "views": [
         "Presenter"
@@ -909,7 +909,7 @@
       "id": "use-slide-show",
       "inputs": [],
       "label": "viewer-command-use-slide-show",
-      "needs": "Absent",
+      "needs": "Presenter",
       "overPages": false,
       "views": [
         "Presenter"
@@ -921,7 +921,7 @@
       "id": "pause-timer",
       "inputs": [],
       "label": "viewer-command-pause-timer",
-      "needs": "Absent",
+      "needs": "Presenter",
       "overPages": false,
       "views": [
         "Presenter"
@@ -933,7 +933,7 @@
       "id": "resume-timer",
       "inputs": [],
       "label": "viewer-command-resume-timer",
-      "needs": "Absent",
+      "needs": "Presenter",
       "overPages": false,
       "views": [
         "Presenter"
@@ -945,7 +945,7 @@
       "id": "restart-timer",
       "inputs": [],
       "label": "viewer-command-restart-timer",
-      "needs": "Absent",
+      "needs": "Presenter",
       "overPages": false,
       "views": [
         "Presenter"
@@ -957,7 +957,7 @@
       "id": "notes-larger",
       "inputs": [],
       "label": "viewer-command-notes-larger",
-      "needs": "Absent",
+      "needs": "Presenter",
       "overPages": false,
       "views": [
         "Presenter"
@@ -969,7 +969,7 @@
       "id": "notes-smaller",
       "inputs": [],
       "label": "viewer-command-notes-smaller",
-      "needs": "Absent",
+      "needs": "Presenter",
       "overPages": false,
       "views": [
         "Presenter"

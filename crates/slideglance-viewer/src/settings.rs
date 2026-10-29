@@ -144,6 +144,75 @@ pub enum Motion {
     System,
 }
 
+/// The display a slide show is shown on (설정 › 슬라이드 쇼 「쇼를 띄울 디스플레이」, desktop).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ShowDisplay {
+    /// A display that is not the main one, when there is one.
+    #[default]
+    Auto,
+    /// The display of this name, while it is connected; else as [`ShowDisplay::Auto`].
+    Named(String),
+}
+
+/// When the slide show's tools bar shows with a pointer (설정 › 슬라이드 쇼 「쇼 도구 표시」).
+/// Touch input shows it on every press whatever this says.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ToolsBar {
+    /// For a while after the pointer moves.
+    #[default]
+    OnMove,
+    /// Never.
+    Never,
+}
+
+/// The laser pointer's colour (설정 › 슬라이드 쇼 「레이저 포인터 색」).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum LaserColour {
+    #[default]
+    Red,
+    Green,
+    Blue,
+}
+
+/// The pen's ink colour a show starts with (설정 › 슬라이드 쇼 「펜 색」): the pen menu's six.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum InkColour {
+    /// `#D13438`.
+    #[default]
+    Red,
+    /// `#0063B1`.
+    Blue,
+    /// `#107C10`.
+    Green,
+    /// `#FFB900`.
+    Yellow,
+    /// `#000000`.
+    Black,
+    /// `#FFFFFF`.
+    White,
+}
+
+impl InkColour {
+    /// Every colour, in the pen menu's order.
+    pub const ALL: [InkColour; 6] = [
+        InkColour::Red,
+        InkColour::Blue,
+        InkColour::Green,
+        InkColour::Yellow,
+        InkColour::Black,
+        InkColour::White,
+    ];
+}
+
+impl LaserColour {
+    /// Every colour, in the settings' order.
+    pub const ALL: [LaserColour; 3] = [LaserColour::Red, LaserColour::Green, LaserColour::Blue];
+}
+
 /// The viewer's settings.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -164,6 +233,23 @@ pub struct Settings {
     pub motion: Motion,
     /// Whether a show plays the hidden slides in their places (「숨긴 슬라이드 표시」).
     pub show_hidden: bool,
+    /// The display a slide show is shown on beside the presenter view (desktop).
+    pub show_display: ShowDisplay,
+    /// Whether a slide show started with two displays or more shows the presenter view on this
+    /// one (「발표자 보기 사용」, desktop).
+    pub presenter_view: bool,
+    /// Whether a show ends on the black end screen; when off it ends after its last slide
+    /// (「검은 화면으로 끝내기」).
+    pub end_black: bool,
+    /// When the show's tools bar shows with a pointer (「쇼 도구 표시」).
+    pub show_tools: ToolsBar,
+    /// The laser pointer's colour (「레이저 포인터 색」).
+    pub laser_colour: LaserColour,
+    /// The pen's ink colour a show starts with (「펜 색」).
+    pub pen_colour: InkColour,
+    /// Whether the presenter view's timer runs from the show's start; when off it waits at
+    /// zero for 「타이머 계속」 (「쇼를 시작하면 타이머 시작」, desktop).
+    pub timer_starts: bool,
     /// Whether changes made to the open presentation folder from outside are drawn as they
     /// come; when off they wait for 「반영」 in the header (desktop).
     pub auto_apply: bool,
@@ -231,6 +317,13 @@ impl Default for Settings {
             pdf_open: false,
             motion: Motion::default(),
             show_hidden: false,
+            show_display: ShowDisplay::Auto,
+            presenter_view: true,
+            end_black: true,
+            show_tools: ToolsBar::OnMove,
+            laser_colour: LaserColour::Red,
+            pen_colour: InkColour::Red,
+            timer_starts: true,
             auto_apply: true,
             installed_fonts: true,
             open_view: OpenView::Normal,

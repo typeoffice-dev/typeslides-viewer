@@ -647,6 +647,138 @@ pub mod show {
     /// capture's title starts at 85.5 in a window whose buttons take 82).
     pub const READING_TITLE_HEIGHT: f32 = 32.0;
     pub const READING_TITLE_GAP: f32 = 3.5;
+    /// The pen's six ink colours, red first (viewer.md 「보기」 펜): `#D13438`, `#0063B1`,
+    /// `#107C10`, `#FFB900`, `#000000`, `#FFFFFF`.
+    pub const INK_COLORS: [Color32; 6] = [
+        Color32::from_rgb(0xD1, 0x34, 0x38),
+        Color32::from_rgb(0x00, 0x63, 0xB1),
+        Color32::from_rgb(0x10, 0x7C, 0x10),
+        Color32::from_rgb(0xFF, 0xB9, 0x00),
+        Color32::from_rgb(0x00, 0x00, 0x00),
+        Color32::from_rgb(0xFF, 0xFF, 0xFF),
+    ];
+    /// The laser pointer's three colours, red first (viewer.md 「설정」 레이저 포인터 색).
+    pub const LASER_COLORS: [Color32; 3] = [
+        Color32::from_rgb(0xD1, 0x34, 0x38),
+        Color32::from_rgb(0x10, 0x7C, 0x10),
+        Color32::from_rgb(0x00, 0x63, 0xB1),
+    ];
+}
+
+/// A colour swatch (mockup `.vw-sw`): 20 across, 8 apart, a border of black at 18 %
+/// (premultiplied); chosen, a white ring of 2 and a ring of the selection colour of 2 outside it.
+pub mod swatch {
+    use egui::Color32;
+
+    pub const SIDE: f32 = 20.0;
+    pub const GAP: f32 = 8.0;
+    pub const BORDER: Color32 = Color32::from_rgba_premultiplied(0, 0, 0, 46);
+    pub const BORDER_WIDTH: f32 = 1.0;
+    pub const RING_GAP: f32 = 2.0;
+    pub const RING_WIDTH: f32 = 2.0;
+    /// The white ring between a chosen swatch and its selection ring.
+    pub const RING: Color32 = Color32::WHITE;
+}
+
+/// The presenter view's places (viewer.md 「치수」 발표자 보기), in points of the 2560 × 1440
+/// display they were read on, each a left, top, width and height or the edge named. On another
+/// screen a place scales by the screen's width and height over these, and a size (text, icons,
+/// borders) by the smaller of the two ([`crate::widgets::PresenterLayout`]).
+pub mod presenter {
+    use egui::Color32;
+
+    /// The display the places were read on.
+    pub const WIDTH: f32 = 2560.0;
+    pub const HEIGHT: f32 = 1440.0;
+    /// The top tools: from 18 at the left and 14 at the top, each an icon of 20 over its name
+    /// of 12, 6 apart, the tools 14 apart (the icons' centres stand 41 apart; mockup
+    /// `.vw-tbar`), in `#B5B5B5`.
+    pub const TOP_LEFT: f32 = 18.0;
+    pub const TOP_TOP: f32 = 14.0;
+    pub const TOP_ICON: f32 = 20.0;
+    pub const TOP_TEXT: f32 = 12.0;
+    pub const TOP_NAME_GAP: f32 = 6.0;
+    pub const TOP_GAP: f32 = 14.0;
+    pub const TOOL: Color32 = Color32::from_rgb(0xB5, 0xB5, 0xB5);
+    /// The elapsed time and its pause and restart buttons: the text box from 25 at the left
+    /// and 72 at the top, the icons of 20 18 apart (mockup `.vw-timer`); 「일시 중지됨」 in 18
+    /// `#DA6A53` after them.
+    pub const TIMER_LEFT: f32 = 25.0;
+    pub const TIMER_TOP: f32 = 72.0;
+    pub const TIMER_ICON: f32 = 20.0;
+    pub const TIMER_GAP: f32 = 18.0;
+    pub const PAUSED_TEXT: f32 = 18.0;
+    pub const PAUSED: Color32 = Color32::from_rgb(0xDA, 0x6A, 0x53);
+    /// The time of day: its right end at 1531.5 (the slide shown ends at 1537), its text box at
+    /// 72 like the elapsed time's, 28 points in `#A3A3A3`.
+    pub const CLOCK_RIGHT: f32 = 1531.5;
+    /// The slide shown.
+    pub const CURRENT: [f32; 4] = [24.0, 112.0, 1513.0, 851.0];
+    /// The bottom tools: from 26 at the left and 978 at the top, each 30 × 35 around its icon
+    /// of 28, 8 apart (the icons' tops at 982.5; mockup `.vw-tools`), in `#A3A3A3`, `#303030`
+    /// under the pointer and while its menu is open.
+    pub const TOOLS_LEFT: f32 = 26.0;
+    pub const TOOLS_TOP: f32 = 978.0;
+    pub const TOOLS_SIZE: [f32; 2] = [30.0, 35.0];
+    pub const TOOLS_ICON: f32 = 28.0;
+    pub const TOOLS_GAP: f32 = 8.0;
+    pub const TOOLS_HOVER: Color32 = Color32::from_rgb(0x30, 0x30, 0x30);
+    pub const TOOLS_RADIUS: u8 = 6;
+    /// 「이전」: 19 × 34 at 681, 979.5, `#4A4A4A` on the first slide; 「다음」 as far right of the
+    /// progress bar as 「이전」 stands left of 「슬라이드 n/N」 (mockup `.vw-nav`, gap 22).
+    pub const PREVIOUS: [f32; 4] = [681.0, 979.5, 19.0, 34.0];
+    pub const NAV_GAP: f32 = 22.0;
+    pub const NAV_OFF: Color32 = Color32::from_rgb(0x4A, 0x4A, 0x4A);
+    /// 「슬라이드 n/N」: from 723.5 at the left, the text box at 976, 18 points in `#999999`.
+    pub const POSITION_LEFT: f32 = 723.5;
+    pub const POSITION_TOP: f32 = 976.0;
+    pub const POSITION_TEXT: f32 = 18.0;
+    /// The progress bar under it: 110 × 7.5 at 723, 1006, its ends round, on `#2B2B2B` filled
+    /// `#DA6A53` by the share of the show's slides reached.
+    pub const PROGRESS: [f32; 4] = [723.0, 1006.0, 110.0, 7.5];
+    pub const PROGRESS_TRACK: Color32 = Color32::from_rgb(0x2B, 0x2B, 0x2B);
+    pub const PROGRESS_FILL: Color32 = Color32::from_rgb(0xDA, 0x6A, 0x53);
+    /// The line left of the right column: at 1561 from 60 down, 1 wide.
+    pub const COLUMN_LINE: [f32; 2] = [1561.0, 60.0];
+    /// 「다음 슬라이드」: from 1573.5 at the left, the text box at 72.
+    pub const NEXT_HEADING: [f32; 2] = [1573.5, 72.0];
+    /// The slide shown next, and the end of the show in its place: black, 「슬라이드 쇼 끝」
+    /// centred in 22.
+    pub const NEXT: [f32; 4] = [1776.0, 112.0, 571.0, 321.0];
+    pub const NEXT_END_TEXT: f32 = 22.0;
+    /// The line over the notes: at 443 from 1562 to the right edge.
+    pub const NOTES_LINE: [f32; 2] = [1562.0, 443.0];
+    /// The notes: from 1593 at the left and 454 at the top to 32 from the right edge and 1230,
+    /// 22 points with lines 1.5 apart in `#A8A8A8`, 「이 슬라이드에는 발표자 노트가 없습니다.」 in
+    /// `#6B6B6B`. 「노트 글자 크게」 and 「노트 글자 작게」 step the size by [`NOTES_STEP`] between
+    /// [`NOTES_LEAST`] and [`NOTES_MOST`].
+    pub const NOTES: [f32; 2] = [1593.0, 454.0];
+    pub const NOTES_RIGHT: f32 = 32.0;
+    pub const NOTES_BOTTOM: f32 = 1230.0;
+    pub const NOTES_LINE_HEIGHT: f32 = 1.5;
+    pub const NO_NOTES: Color32 = Color32::from_rgb(0x6B, 0x6B, 0x6B);
+    pub const NOTES_STEP: f32 = 4.0;
+    pub const NOTES_LEAST: f32 = 10.0;
+    pub const NOTES_MOST: f32 = 58.0;
+    /// 「노트 글자 크게」 and 「노트 글자 작게」: icons of 20 from 1577 at the left and 1250 at the
+    /// top, 15 apart.
+    pub const NOTES_SIZE: [f32; 2] = [1577.0, 1250.0];
+    pub const NOTES_SIZE_ICON: f32 = 20.0;
+    pub const NOTES_SIZE_GAP: f32 = 15.0;
+    /// The slide strip at the bottom: from 1286, previews 208 × 117 (their 1 point border in
+    /// `#D0D0D0` inside) from 3 at the left, 224 apart; the slide shown in a `#DA6A53` border
+    /// of 3 outside, a hidden slide at 40 % with its number struck; the number 4 below in 11
+    /// `#A3A3A3`.
+    pub const STRIP_TOP: f32 = 1286.0;
+    pub const STRIP_LEFT: f32 = 3.0;
+    pub const STRIP_TILE: [f32; 2] = [208.0, 117.0];
+    pub const STRIP_STEP: f32 = 224.0;
+    pub const STRIP_BORDER: Color32 = Color32::from_rgb(0xD0, 0xD0, 0xD0);
+    pub const STRIP_CURRENT: Color32 = Color32::from_rgb(0xDA, 0x6A, 0x53);
+    pub const STRIP_CURRENT_WIDTH: f32 = 3.0;
+    pub const STRIP_HIDDEN_OPACITY: f32 = 0.4;
+    pub const STRIP_NUMBER_GAP: f32 = 4.0;
+    pub const STRIP_NUMBER_TEXT: f32 = 11.0;
 }
 
 /// Touch input (viewer.md 「터치 치수」): what a widget is given in place of 「치수」 when the main

@@ -16,8 +16,8 @@ use slideglance_look::palette::{DARK, LIGHT, MessageColors, Palette};
 use slideglance_look::tokens::{
     CONTENT_WIDTH, DISABLED_OPACITY, LINE_WIDTH, NOTICE_WIDTH, PROSE_WIDTH, SELECTION_OPACITY,
     SIDE_GAP, SIDE_WIDTH, about, backstage, button, dark_menu, dialog, dropdown, errors, field,
-    icon, keys, menu, page, popover, progress, recent, settings, show, slides, status, table, text,
-    toolbar, window, zoom,
+    icon, keys, menu, page, popover, presenter, progress, recent, settings, show, slides, status,
+    table, text, toolbar, window, zoom,
 };
 use viewer_md::viewer_md;
 
@@ -91,6 +91,17 @@ fn hex(c: Color32) -> String {
 }
 
 /// `v` as viewer.md writes a number: `28`, `12.5`.
+/// A place `[left, top, width, height]` as viewer.md writes it: `왼쪽 24, 위 112, 1513 × 851`.
+fn place([left, top, width, height]: [f32; 4]) -> String {
+    format!(
+        "왼쪽 {}, 위 {}, {} × {}",
+        number(left),
+        number(top),
+        number(width),
+        number(height)
+    )
+}
+
 fn number(v: f32) -> String {
     if v.fract() == 0.0 {
         format!("{v:.0}")
@@ -328,6 +339,116 @@ fn the_size_tokens_are_viewer_mds() {
         (
             &["발표자 보기", "「다음 슬라이드」"],
             vec![number(show::HEADING_TEXT), hex(show::TEXT)],
+        ),
+        (
+            &["발표자 보기", "지금 슬라이드"],
+            vec![place(presenter::CURRENT)],
+        ),
+        (
+            &["발표자 보기", "다음 슬라이드"],
+            vec![place(presenter::NEXT)],
+        ),
+        (
+            &["발표자 보기", "이전 단추"],
+            vec![place(presenter::PREVIOUS), hex(presenter::NAV_OFF)],
+        ),
+        (
+            &["발표자 보기", "진행 막대"],
+            vec![
+                place(presenter::PROGRESS),
+                hex(presenter::PROGRESS_TRACK),
+                hex(presenter::PROGRESS_FILL),
+            ],
+        ),
+        (
+            &["발표자 보기", "세로 구분선"],
+            vec![
+                format!("왼쪽 {}", number(presenter::COLUMN_LINE[0])),
+                format!("위 {}부터", number(presenter::COLUMN_LINE[1])),
+            ],
+        ),
+        (
+            &["발표자 보기", "가로 구분선"],
+            vec![
+                format!("위 {}", number(presenter::NOTES_LINE[1])),
+                format!("왼쪽 {}부터", number(presenter::NOTES_LINE[0])),
+            ],
+        ),
+        (
+            &["발표자 보기", "발표자 노트"],
+            vec![
+                format!("왼쪽 {}", number(presenter::NOTES[0])),
+                format!("오른쪽 여백 {}", number(presenter::NOTES_RIGHT)),
+                format!("줄 간격 {}", number(presenter::NOTES_LINE_HEIGHT)),
+            ],
+        ),
+        (
+            &["발표자 보기", "노트 글자 크게 · 작게"],
+            vec![
+                format!("왼쪽 {}", number(presenter::NOTES_SIZE[0])),
+                format!("위 {}", number(presenter::NOTES_SIZE[1])),
+                format!("아이콘 {}", number(presenter::NOTES_SIZE_ICON)),
+                hex(presenter::TOOL),
+            ],
+        ),
+        (
+            &["발표자 보기", "슬라이드 띠"],
+            vec![
+                format!("위 {}", number(presenter::STRIP_TOP)),
+                format!(
+                    "{} × {}",
+                    number(presenter::STRIP_TILE[0]),
+                    number(presenter::STRIP_TILE[1])
+                ),
+                format!("왼쪽 {}부터", number(presenter::STRIP_LEFT)),
+                format!("간격 {}", number(presenter::STRIP_STEP)),
+                hex(presenter::STRIP_BORDER),
+                format!(
+                    "`{}` {} 테두리",
+                    hex(presenter::STRIP_CURRENT),
+                    number(presenter::STRIP_CURRENT_WIDTH)
+                ),
+                format!("번호 {}", number(presenter::STRIP_NUMBER_TEXT)),
+            ],
+        ),
+        (
+            &[
+                "발표자 보기",
+                "위 도구(「쇼 마침」 · 「팁」 · 「화면 전환」 · 「슬라이드 쇼 사용」)",
+            ],
+            vec![
+                format!("왼쪽 {}", number(presenter::TOP_LEFT)),
+                format!("위 {}", number(presenter::TOP_TOP)),
+                format!("아이콘 {}", number(presenter::TOP_ICON)),
+                format!("이름 {}", number(presenter::TOP_TEXT)),
+                hex(presenter::TOOL),
+            ],
+        ),
+        (
+            &["발표자 보기", "경과 시간, 일시 중지 · 다시 시작"],
+            vec![
+                format!("왼쪽 {}", number(presenter::TIMER_LEFT)),
+                format!("글자 상자 위 {}", number(presenter::TIMER_TOP)),
+                format!("아이콘 {}", number(presenter::TIMER_ICON)),
+            ],
+        ),
+        (
+            &["발표자 보기", "지금 시각"],
+            vec![format!("오른쪽 끝 {}", number(presenter::CLOCK_RIGHT))],
+        ),
+        (
+            &[
+                "발표자 보기",
+                "아래 도구(펜 · 레이저 포인터 · 슬라이드 확대 · 모든 슬라이드 보기 · 기타 슬라이드 쇼 옵션)",
+            ],
+            vec![
+                format!("왼쪽 {}", number(presenter::TOOLS_LEFT)),
+                format!("아이콘 {}", number(presenter::TOOLS_ICON)),
+            ],
+        ),
+        (
+            &["발표자 보기", "「일시 중지됨」"],
+            vec![number(presenter::PAUSED_TEXT), hex(presenter::PAUSED)],
         ),
         (
             &["발표자 보기", "발표자 노트"],

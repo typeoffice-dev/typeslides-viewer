@@ -291,6 +291,10 @@ pub enum Need {
     HiddenSlide,
     /// A presentation holding at least one comment.
     Comments,
+    /// A presenter view in the state the command changes ([`crate::Viewer::enabled`]): a
+    /// running timer to pause, a paused one to resume, notes not at their largest or smallest
+    /// size, the presenter view shown to hide or hidden to show, two displays to swap.
+    Presenter,
     /// The viewer does not carry the command's behaviour: it is never enabled.
     Absent,
 }
@@ -344,6 +348,14 @@ const fn within(views: &'static [View]) -> When {
         views,
         over_pages: false,
         needs: Need::Nothing,
+    }
+}
+
+const fn presenting(views: &'static [View]) -> When {
+    When {
+        views,
+        over_pages: false,
+        needs: Need::Presenter,
     }
 }
 
@@ -499,24 +511,15 @@ pub const COMMANDS: &[CommandSpec] = &[
     row(C::SlideZoom, "slide-zoom", S, VIEWER_COMMAND_SLIDE_ZOOM, Some(Icon::ZoomIn), &[], absent(SHOW), false),
     // NOT_IMPLEMENTED: the more slide show options menu.
     row(C::MoreOptions, "more-options", S, VIEWER_COMMAND_MORE_OPTIONS, Some(Icon::MoreHorizontal), &[], absent(SHOW), false),
-    // NOT_IMPLEMENTED: hiding the presenter view.
-    row(C::HidePresenter, "hide-presenter", S, VIEWER_COMMAND_HIDE_PRESENTER, None, &[], absent(PRESENTER), true),
-    // NOT_IMPLEMENTED: showing the presenter view again.
-    row(C::ShowPresenter, "show-presenter", S, VIEWER_COMMAND_SHOW_PRESENTER, None, &[], absent(SHOW), true),
-    // NOT_IMPLEMENTED: two displays.
-    row(C::SwapDisplays, "swap-displays", S, VIEWER_COMMAND_SWAP_DISPLAYS, Some(Icon::ArrowSwap), &[], absent(PRESENTER), true),
-    // NOT_IMPLEMENTED: two displays.
-    row(C::UseSlideShow, "use-slide-show", S, VIEWER_COMMAND_USE_SLIDE_SHOW, Some(Icon::SlidePlay), &[], absent(PRESENTER), true),
-    // NOT_IMPLEMENTED: the presenter view's timer.
-    row(C::PauseTimer, "pause-timer", S, VIEWER_COMMAND_PAUSE_TIMER, Some(Icon::Pause), &[], absent(PRESENTER), true),
-    // NOT_IMPLEMENTED: the presenter view's timer.
-    row(C::ResumeTimer, "resume-timer", S, VIEWER_COMMAND_RESUME_TIMER, Some(Icon::Play), &[], absent(PRESENTER), true),
-    // NOT_IMPLEMENTED: the presenter view's timer.
-    row(C::RestartTimer, "restart-timer", S, VIEWER_COMMAND_RESTART_TIMER, Some(Icon::ArrowCounterclockwise), &[], absent(PRESENTER), true),
-    // NOT_IMPLEMENTED: the notes' text size.
-    row(C::NotesLarger, "notes-larger", S, VIEWER_COMMAND_NOTES_LARGER, Some(Icon::FontIncrease), &[], absent(PRESENTER), true),
-    // NOT_IMPLEMENTED: the notes' text size.
-    row(C::NotesSmaller, "notes-smaller", S, VIEWER_COMMAND_NOTES_SMALLER, Some(Icon::FontDecrease), &[], absent(PRESENTER), true),
+    row(C::HidePresenter, "hide-presenter", S, VIEWER_COMMAND_HIDE_PRESENTER, None, &[], presenting(PRESENTER), true),
+    row(C::ShowPresenter, "show-presenter", S, VIEWER_COMMAND_SHOW_PRESENTER, None, &[], presenting(SHOW), true),
+    row(C::SwapDisplays, "swap-displays", S, VIEWER_COMMAND_SWAP_DISPLAYS, Some(Icon::ArrowSwap), &[], presenting(PRESENTER), true),
+    row(C::UseSlideShow, "use-slide-show", S, VIEWER_COMMAND_USE_SLIDE_SHOW, Some(Icon::SlidePlay), &[], presenting(PRESENTER), true),
+    row(C::PauseTimer, "pause-timer", S, VIEWER_COMMAND_PAUSE_TIMER, Some(Icon::Pause), &[], presenting(PRESENTER), true),
+    row(C::ResumeTimer, "resume-timer", S, VIEWER_COMMAND_RESUME_TIMER, Some(Icon::Play), &[], presenting(PRESENTER), true),
+    row(C::RestartTimer, "restart-timer", S, VIEWER_COMMAND_RESTART_TIMER, Some(Icon::ArrowCounterclockwise), &[], presenting(PRESENTER), true),
+    row(C::NotesLarger, "notes-larger", S, VIEWER_COMMAND_NOTES_LARGER, Some(Icon::FontIncrease), &[], presenting(PRESENTER), true),
+    row(C::NotesSmaller, "notes-smaller", S, VIEWER_COMMAND_NOTES_SMALLER, Some(Icon::FontDecrease), &[], presenting(PRESENTER), true),
     row(C::EndShow, "end-show", S, VIEWER_COMMAND_END_SHOW, Some(Icon::DismissCircle), &[bare(Key::Escape)], within(SHOWS), false),
     row(C::Copy, "copy", P, VIEWER_COMMAND_COPY, None, &[Input::Copy], When { views: NORMAL, over_pages: false, needs: Need::Selection }, false),
     row(C::CopyText, "copy-text", P, VIEWER_COMMAND_COPY_TEXT, None, &[], When { views: NORMAL, over_pages: false, needs: Need::Selection }, false),
@@ -615,6 +618,10 @@ pub const STATUS_BAR: &[Slot] = &[
     Slot::IconOnly(C::FromStart, Some(VIEWER_COMMAND_FROM_START__VIEW)),
     Slot::Zoom,
 ];
+
+/// The presenter view's bottom tools, left to right (viewer.md 「발표자 보기」).
+pub const PRESENTER_BOTTOM: &[Command] =
+    &[C::Pen, C::Laser, C::SlideZoom, C::AllSlides, C::MoreOptions];
 
 /// The presenter view's top tools, left to right.
 pub const PRESENTER_TOP: &[Slot] = &[

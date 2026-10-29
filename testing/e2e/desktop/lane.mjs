@@ -2,7 +2,7 @@
 // binary wrapped in a scratch app bundle, the app font set, the way the lane shares the screen
 // (app.mjs) and the apps it started, which `close` ends whatever happened.
 
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,13 +10,16 @@ import { alive, bundle } from "./app.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
-/// Compiles the Swift helpers into `scratch` and wraps `binary`.
+/// Compiles the helpers into `scratch` (the Swift driver and launcher, the Objective-C virtual
+/// display) and wraps `binary`.
 export function desktopLane({ binary, scratch, fonts }) {
   mkdirSync(scratch, { recursive: true });
   const driver = join(scratch, "ax-driver");
   const launcher = join(scratch, "launch");
   execFileSync("swiftc", ["-O", join(HERE, "ax-driver.swift"), "-o", driver]);
   execFileSync("swiftc", ["-O", join(HERE, "launch.swift"), "-o", launcher]);
+  const virtualDisplay = join(scratch, "virtual-display");
+  execFileSync("clang", ["-O2", "-fobjc-arc", "-framework", "Foundation", "-framework", "CoreGraphics", join(HERE, "virtual-display.m"), "-o", virtualDisplay]);
   const lane = {
     app: bundle(binary, scratch),
     driver,
@@ -25,6 +28,43 @@ export function desktopLane({ binary, scratch, fonts }) {
     scratch,
     started: new Set(),
     bursts: [],
+    displays: new Set(),
+    /// Adds a display `width` by `height` points for as long as the scenario needs it; resolves
+    /// once the system lists it, with `stop` that removes it (the lane's `close` removes any
+    /// left).
+    async addDisplay(width, height) {
+      const child = spawn(virtualDisplay, [String(width), String(height)], { stdio: ["pipe", "pipe", "pipe"] });
+      lane.displays.add(child);
+      const id = await new Promise((resolve, reject) => {
+        let out = "";
+        let err = "";
+        const timer = setTimeout(() => reject(new Error("the virtual display never came up")), 15000);
+        child.stdout.on("data", (d) => {
+          out += d;
+          if (out.includes("\n")) {
+            clearTimeout(timer);
+            resolve(Number(out.trim()));
+          }
+        });
+        child.stderr.on("data", (d) => (err += d));
+        child.on("exit", (code) => {
+          clearTimeout(timer);
+          reject(new Error(`the virtual display ended (${code}): ${err.trim()}`));
+        });
+      });
+      return {
+        id,
+        async stop() {
+          if (child.exitCode !== null) return;
+          const ended = new Promise((resolve) => child.on("exit", resolve));
+          child.stdin.end();
+          const timer = setTimeout(() => child.kill("SIGKILL"), 5000);
+          await ended;
+          clearTimeout(timer);
+          lane.displays.delete(child);
+        },
+      };
+    },
     /// The frontmost app now, as the driver reads it.
     front() {
       const out = execFileSync(driver, [String(process.pid)], {
@@ -54,6 +94,10 @@ export function desktopLane({ binary, scratch, fonts }) {
         }
       }
       lane.started.clear();
+      for (const child of lane.displays) {
+        if (child.exitCode === null) child.kill("SIGKILL");
+      }
+      lane.displays.clear();
     },
   };
   return lane;

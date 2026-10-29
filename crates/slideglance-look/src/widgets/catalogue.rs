@@ -205,6 +205,16 @@ pub const CATALOGUE: &[CatalogueEntry] = &[
         mockup: "a pane's overflow-y: auto, as .vw-notes and .notes scroll",
     },
     CatalogueEntry {
+        widget: "scrolled_across",
+        parts: &[],
+        mockup: "the presenter view's slide strip (parts/70-viewer.js: .vw-strip, .vw-sbar)",
+    },
+    CatalogueEntry {
+        widget: "Swatches",
+        parts: &[],
+        mockup: "vwSwatches (parts/70-viewer.js: .vw-sw, .vw-sw i.on)",
+    },
+    CatalogueEntry {
         widget: "SectionedList",
         parts: &["ListSection", "SectionName", "ListRow", "ListResponse"],
         mockup: "vwThumbs (.thumbs, .sect)",

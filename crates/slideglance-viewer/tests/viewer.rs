@@ -18,7 +18,7 @@ mod drawn;
 
 use drawn::texts;
 use egui::{
-    Context, Event, FullOutput, ImageData, Key, Modifiers, RawInput, Rect, TextureId,
+    Context, Event, FullOutput, ImageData, Key, Modifiers, RawInput, Rect, TextureId, UiBuilder,
     ViewportCommand, ViewportId, pos2, vec2,
 };
 use slideglance_canvas::{CacheWork, DRAWN_LIMIT, PICTURE_BUDGET};
@@ -27,6 +27,7 @@ use slideglance_font::{AppFonts, ArrivingSource, DirectorySource, app_font_files
 use slideglance_l10n::{Language, Localizer, Message};
 use slideglance_pptx::PackageOrigin;
 use slideglance_session::{DRAIN_INTERVAL, Session};
+use slideglance_viewer::presenter::{DisplayHost, DisplayInfo};
 use slideglance_viewer::{
     BROWSER_READ_LIMITS, DESKTOP_READ_LIMITS, READ_LIMITS, View, Viewer, clock, keys,
     readable_fonts, resources,
@@ -374,11 +375,12 @@ fn the_presenter_view_shows_the_next_slide_the_notes_and_the_time() {
     assert_eq!(v.elapsed(), Some(65.5));
     assert_eq!(clock(65.5), "01:05");
     assert_eq!(v.notes().as_deref(), Some("Open with the regions."));
-    // The slide shown and the next one, each drawn once at its own size, and the next one
-    // drawn ahead at the size the show will give it, by the drawing threads.
+    // The slide shown and the next one, each drawn once at its own size, the next one drawn
+    // ahead at the size the show will give it, by the drawing threads, and the strip's preview
+    // of each of the three slides.
     drawn_at(&ctx, &mut v, start, 75.5);
     let w = work(&v);
-    assert_eq!((w.drawn, w.rastered), (2, 3), "{w:?}");
+    assert_eq!((w.drawn, w.rastered), (3, 6), "{w:?}");
     for t in 0..10 {
         frame_with(&ctx, &mut v, start, 76.0 + f64::from(t), Vec::new());
     }
@@ -446,11 +448,109 @@ fn one_change_redraws_only_its_slide_in_the_sorter_and_every_show_view() {
     assert_eq!(one_edit_in(View::Sorter, "viewer-sorter-edit"), (1, 1));
     assert_eq!(
         one_edit_in(View::Presenter, "viewer-presenter-edit"),
-        (1, 1),
-        "the slide shown again; the next slide kept"
+        (1, 2),
+        "the slide shown again and its strip preview; the next slide and the other previews kept"
     );
     assert_eq!(one_edit_in(View::Show, "viewer-show-edit"), (1, 1));
     assert_eq!(one_edit_in(View::Reading, "viewer-reading-edit"), (1, 1));
+}
+
+/// A computer with two displays, the first the main one.
+struct TwoDisplays;
+
+impl DisplayHost for TwoDisplays {
+    fn displays(&self) -> Vec<DisplayInfo> {
+        ["Built-in", "Projector"]
+            .iter()
+            .enumerate()
+            .map(|(i, name)| DisplayInfo {
+                name: (*name).to_owned(),
+                main: i == 0,
+            })
+            .collect()
+    }
+}
+
+/// One frame of the presenter view and of the slide show beside it, as the app draws them in one
+/// pass (the slide show is an immediate viewport of the presenter view's window).
+fn both_screens(ctx: &Context, v: &mut Viewer, now: Instant) {
+    let input = RawInput {
+        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 800.0))),
+        time: Some(0.0),
+        ..RawInput::default()
+    };
+    let mut output = ctx.run_ui(input, |ui| {
+        v.logic_at(ui.ctx(), now);
+        let screen = ui.max_rect();
+        v.show(ui);
+        // The slide show's viewport is a screen of its own the size of this one.
+        ui.scope_builder(UiBuilder::new().max_rect(screen), |ui| v.audience(ui));
+    });
+    output.textures_delta.clear();
+}
+
+/// [`both_screens`] until the drawing threads drew every picture the frames ask for.
+fn both_drawn(ctx: &Context, v: &mut Viewer, now: Instant) {
+    let end = Instant::now() + Duration::from_secs(120);
+    let idle = |v: &Viewer| v.canvas().cache().ahead_count() == (0, 0);
+    both_screens(ctx, v, now);
+    while !idle(v) || {
+        both_screens(ctx, v, now);
+        !idle(v)
+    } {
+        assert!(Instant::now() < end, "the slides were never drawn");
+        sleep(Duration::from_millis(5));
+        both_screens(ctx, v, now);
+    }
+}
+
+/// What one change the writer makes to `file` redraws while the presenter view and the slide
+/// show stand on two displays: (slides drawn, pictures rasterised).
+fn one_edit_on_two_screens(name: &str, file: &str, from: &str, to: &str) -> (u64, u64) {
+    let root = deck_copy(name);
+    let ctx = Context::default();
+    let mut v = Viewer::new(Session::view(&root, Some(app())).unwrap());
+    v.set_display_host(Arc::new(TwoDisplays));
+    v.set_view(View::Presenter);
+    assert!(v.show_screens().is_some(), "two displays");
+    let start = Instant::now();
+    both_drawn(&ctx, &mut v, start);
+    let before = work(&v);
+    let path = root.join(file);
+    let source = std::fs::read_to_string(&path).unwrap();
+    assert!(source.contains(from), "{file} holds {from}");
+    std::fs::write(&path, source.replace(from, to)).unwrap();
+    until_reported(&v);
+    both_screens(&ctx, &mut v, start + DRAIN_INTERVAL);
+    assert_eq!(v.session().unwrap().watch_pending(), Some(0));
+    both_drawn(&ctx, &mut v, start + DRAIN_INTERVAL);
+    let after = work(&v);
+    (after.drawn - before.drawn, after.rastered - before.rastered)
+}
+
+#[test]
+fn one_change_redraws_the_slide_shown_on_both_screens_and_another_only_in_the_strip() {
+    assert_eq!(
+        one_edit_on_two_screens(
+            "viewer-two-shown",
+            "slides/words.tsx",
+            "Costs held.",
+            "Costs fell."
+        ),
+        (1, 3),
+        "the slide shown drawn once and rasterised at its three sizes: the presenter view's, the \
+         slide show's and the strip's"
+    );
+    assert_eq!(
+        one_edit_on_two_screens(
+            "viewer-two-other",
+            "slides/aside.tsx",
+            "width: \"6cm\"",
+            "width: \"7cm\""
+        ),
+        (1, 1),
+        "the hidden slide, neither shown nor next: its strip preview alone"
+    );
 }
 
 /// How many pages a PDF document holds: its page objects, `/Type /Page` and not `/Pages`.

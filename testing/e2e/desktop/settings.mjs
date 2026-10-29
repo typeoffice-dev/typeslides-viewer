@@ -9,7 +9,7 @@ import { seedMockupRecents } from "./opening.mjs";
 import { TITLE } from "../lib/select.mjs";
 import { DECK_NAME, KEY_CODES, SIDE_MENU, check, label, menu, setSystemDark, settle, start, systemDark, using, waitData, waitPosition } from "./helpers.mjs";
 
-const TEXT_REASON =
+export const TEXT_REASON =
   "the mockup is HTML in Chrome's text renderer and the app draws Selawik and Noto Sans CJK in egui: glyph shapes and word widths differ (1.7% measured on the start page against its own frame)";
 
 function appData(home) {
@@ -18,14 +18,14 @@ function appData(home) {
   return dir;
 }
 
-async function openSettings(ctx, app, section) {
+export async function openSettings(ctx, app, section) {
   await menu(app, ctx.ko.get("viewer-command-settings.menu"));
   await app.waitFor({ role: "AXRadioButton", name: ctx.t("viewer-settings-section-general") });
   if (section) await app.press({ role: "AXRadioButton", name: ctx.t(section) });
 }
 
 /// Picks `item` in the dropdown whose name starts with `name`.
-async function pick(app, name, item) {
+export async function pick(app, name, item) {
   const button = await app.waitFor({ role: "AXPopUpButton", contains: name }, `the dropdown 「${name}」`);
   await app.press({ role: "AXPopUpButton", name: button.title });
   await app.waitFor({ role: "AXMenuItem", name: item }, `the item 「${item}」`);

@@ -30,6 +30,7 @@ use egui::WidgetText;
 
 use fluent_bundle::concurrent::FluentBundle;
 use fluent_bundle::{FluentArgs, FluentError, FluentResource, FluentValue};
+use icu_datetime::input::Time;
 use icu_locale::fallback::LocaleFallbacker;
 use icu_locale::{DataLocale, Locale};
 use unic_langid::LanguageIdentifier;
@@ -610,6 +611,16 @@ impl Localizer {
             }
         };
         self.text_with(key, &args)
+    }
+
+    /// The time of day `hour`:`minute` written in the UI language, as a clock shows it
+    /// (「오후 2:40」, 「2:40 PM」).
+    #[must_use]
+    pub fn time_of_day(&self, hour: u8, minute: u8) -> ScreenText {
+        match Time::try_new(hour, minute, 0, 0) {
+            Ok(at) => ScreenText(self.formats().time_of_day(&at)),
+            Err(_) => ScreenText(format!("{hour}:{minute:02}")),
+        }
     }
 
     /// `at` written in the UI language: the date and the time to the minute.

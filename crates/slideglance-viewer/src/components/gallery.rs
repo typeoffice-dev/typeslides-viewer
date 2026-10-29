@@ -22,10 +22,13 @@ use slideglance_render::boxes::search::SearchExcerpt;
 
 use super::{
     AboutCard, BuildFailure, CATALOGUE, CommandButton, CommentsList, Crumb, EndScreen, ErrorRow,
-    FailedSlide, FindResults, LicenseRow, LicenseTable, NotesView, NumberPlace, PageTitle,
-    PendingSlide, Place, PresenterText, ResultRow, SettingGroup, SheetGroup, SheetRow,
-    ShortcutSheet, ShowTools, SlideScrollBars, SlideTile, ThreadCard, TriggerSpot, test_app_fonts,
+    FailedSlide, FindResults, LicenseRow, LicenseTable, NextEnd, NotesView, NumberPlace, PageTitle,
+    PendingSlide, Place, PresenterButton, PresenterLine, PresenterProgress, PresenterText,
+    PresenterTool, ResultRow, SettingGroup, SheetGroup, SheetRow, ShortcutSheet, ShowTools,
+    SlideScrollBars, SlideTile, StripTile, ThreadCard, TriggerSpot, test_app_fonts,
 };
+use crate::about::{APP_NAME, LOGO_SVG};
+use crate::keys::{VIEWER_COMMAND_SHORTCUTS__TIPS, VIEWER_SETTINGS_LANGUAGE__DESCRIPTION};
 use crate::{clock, resources};
 use slideglance_look::Icon;
 
@@ -37,7 +40,18 @@ const GALLERY: &[(&str, &[&str])] = &[
     ("viewer_end_screen", &["EndScreen"]),
     ("viewer_trigger_spot", &["TriggerSpot"]),
     ("viewer_show_tools", &["ShowTools"]),
-    ("viewer_presenter_text", &["PresenterText"]),
+    (
+        "viewer_presenter_parts",
+        &[
+            "PresenterTool",
+            "PresenterButton",
+            "PresenterText",
+            "PresenterProgress",
+            "PresenterLine",
+            "NextEnd",
+            "StripTile",
+        ],
+    ),
     ("viewer_command_buttons", &["CommandButton"]),
     ("viewer_shortcut_sheet", &["ShortcutSheet"]),
     (
@@ -255,22 +269,90 @@ fn show_tools_snapshot() {
     h.snapshot("viewer_show_tools");
 }
 
+/// The presenter view's parts at the size the display they were read on gives them: the top
+/// tools, the timer's text and buttons with 「일시 중지됨」, the time of day, the position with its
+/// progress, 「이전」 off and 「다음」, a bottom tool on and off, the heading, notes and the line
+/// for no notes, a separating line, the end of the show in the next slide's place, and strip
+/// previews (the slide shown, a hidden one, one still drawn).
 #[test]
-fn presenter_text_snapshot() {
-    let mut h = harness(760.0, 240.0, |ui, s| {
-        let next = s.l10n.text(Key::message("viewer-presenter-next-heading"));
+fn presenter_parts_snapshot() {
+    let mut h = harness(900.0, 420.0, |ui, s| {
+        let texture = picture(ui, s).id();
+        let t = |key: &'static str| s.l10n.text(Key::message(key));
+        let look = &s.look;
         Surface::Presenter.frame(colors(ui)).show(ui, |ui| {
             ui.set_min_size(ui.available_size());
-            ui.add(PresenterText::Clock(clock(754.0)));
-            ui.add(PresenterText::Heading(next));
-            ui.add(PresenterText::Notes(
-                "매출은 신규 계약 34건이 이끌었다고 설명한다. 4분기 막대는 예상치이므로 회색으로 \
-                 표시했다는 점을 말한다."
-                    .to_string(),
-            ));
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 14.0;
+                ui.add(PresenterTool::new(look, Icon::DismissCircle, t("viewer-command-end-show"), 1.0));
+                ui.add(PresenterTool::new(look, Icon::Info, s.l10n.text(VIEWER_COMMAND_SHORTCUTS__TIPS), 1.0));
+                ui.add(
+                    PresenterTool::new(look, Icon::ArrowSwap, t("viewer-command-swap-displays"), 1.0)
+                        .enabled(false),
+                );
+            });
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 18.0;
+                ui.add(PresenterText::elapsed(clock(482.0), 1.0));
+                let icon = vec2(20.0, 20.0);
+                ui.add(PresenterButton::new(look, Icon::Play, t("viewer-command-resume-timer"), icon, 20.0).timer());
+                ui.add(
+                    PresenterButton::new(look, Icon::ArrowCounterclockwise, t("viewer-command-restart-timer"), icon, 20.0)
+                        .timer(),
+                );
+                ui.add(PresenterText::paused(t("viewer-presenter-paused"), 1.0));
+                ui.add(PresenterText::time_of_day(s.l10n.time_of_day(14, 40), 1.0));
+            });
+            ui.horizontal(|ui| {
+                let tool = vec2(30.0, 35.0);
+                ui.add(PresenterButton::new(look, Icon::Pen, t("viewer-command-pen"), tool, 28.0).tool().on(true));
+                ui.add(PresenterButton::new(look, Icon::Cursor, t("viewer-command-laser"), tool, 28.0).tool());
+                let step = vec2(19.0, 34.0);
+                ui.add(
+                    PresenterButton::new(look, Icon::ChevronLeft, t("viewer-command-previous"), step, 34.0)
+                        .step()
+                        .enabled(false),
+                );
+                ui.vertical(|ui| {
+                    ui.add(PresenterText::position(
+                        s.l10n.text_with(
+                            Key::message("viewer-slide-position"),
+                            &Args::new().number("number", 3.0).number("count", 5.0),
+                        ),
+                        1.0,
+                    ));
+                    ui.allocate_ui(vec2(110.0, 7.5), |ui| ui.add(PresenterProgress::new(0.6)));
+                });
+                ui.add(PresenterButton::new(look, Icon::ChevronRight, t("viewer-command-next"), step, 34.0).step());
+                ui.add(
+                    PresenterButton::new(look, Icon::FontIncrease, t("viewer-command-notes-larger"), vec2(20.0, 20.0), 20.0)
+                        .notes_size(),
+                );
+            });
+            ui.horizontal_top(|ui| {
+                ui.vertical(|ui| {
+                    ui.set_width(300.0);
+                    ui.add(PresenterText::heading(t("viewer-presenter-next-heading"), 1.0));
+                    ui.add(PresenterText::notes(
+                        "매출은 신규 계약 34건이 이끌었다고 설명한다. 4분기 막대는 예상치이므로 회색으로 \
+                         표시했다는 점을 말한다.",
+                        22.0,
+                    ));
+                    ui.allocate_ui(vec2(300.0, 1.0), |ui| ui.add(PresenterLine));
+                    ui.add(PresenterText::no_notes(t("viewer-notes-empty-message"), 22.0));
+                });
+                ui.allocate_ui(vec2(220.0, 124.0), |ui| {
+                    ui.add(NextEnd::new(t("viewer-presenter-end-label"), 22.0))
+                });
+                let size = vec2(104.0, 58.5);
+                let name = |n: &str| n.to_owned();
+                ui.add(StripTile::new(Some(texture), size, s.l10n.number(1.0, Some(0)), name("1"), 1.0).current(true));
+                ui.add(StripTile::new(Some(texture), size, s.l10n.number(2.0, Some(0)), name("2"), 1.0).hidden(true));
+                ui.add(StripTile::new(None, size, s.l10n.number(3.0, Some(0)), name("3"), 1.0));
+            });
         });
     });
-    h.snapshot("viewer_presenter_text");
+    h.snapshot("viewer_presenter_parts");
 }
 
 /// A command's button in each place a bar puts one, on, plain and disabled: the toolbar with its
@@ -365,10 +447,7 @@ fn settings_parts_snapshot() {
                 ui.add(PageTitle(text("viewer-settings-section-general")));
                 SettingGroup::titled(text("viewer-settings-group-language")).show(ui, |ui| {
                     SettingRow::new(text("viewer-settings-language"))
-                        .description(
-                            s.l10n
-                                .text(crate::keys::VIEWER_SETTINGS_LANGUAGE__DESCRIPTION),
-                        )
+                        .description(s.l10n.text(VIEWER_SETTINGS_LANGUAGE__DESCRIPTION))
                         .show(ui, |ui| {
                             ui.add(Button::secondary(
                                 &s.look,
@@ -425,11 +504,11 @@ fn about_card_snapshot() {
                     ),
                 ];
                 let logo = Logo::new(
-                    crate::about::LOGO_SVG,
+                    LOGO_SVG,
                     text("viewer-about-logo-name"),
                     tokens::about::LOGO,
                 );
-                AboutCard::new(logo, crate::about::APP_NAME, version, facts).show(ui, |ui| {
+                AboutCard::new(logo, APP_NAME, version, facts).show(ui, |ui| {
                     button_row(ui, |ui| {
                         for id in [
                             "viewer-about-open-source",

@@ -318,11 +318,11 @@ impl Viewer {
     }
 
     /// The window's title: the app's name with nothing open, the reading view's title in the
-    /// reading view, else the presentation's name and that it is read-only (viewer.md 「열기」,
-    /// 「PPTX」, 「보기」 읽기용 보기).
+    /// reading view, the presenter view's in the presenter view, else the presentation's name
+    /// and that it is read-only (viewer.md 「열기」, 「PPTX」, 「보기」 읽기용 보기 and 발표자 보기).
     #[must_use]
     pub fn window_title(&self) -> ScreenText {
-        if let Some(title) = self.reading_title() {
+        if let Some(title) = self.reading_title().or_else(|| self.presenter_title()) {
             return title;
         }
         // The presentation being opened names the window from the moment it was chosen.

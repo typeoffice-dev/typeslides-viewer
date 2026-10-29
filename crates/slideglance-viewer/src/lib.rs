@@ -86,11 +86,13 @@ mod notes_pane;
 mod opening;
 mod pdf;
 mod play;
+pub mod presenter;
 pub mod reason;
 pub mod recent;
 mod refusal;
 mod sections;
 pub mod settings;
+mod settings_show;
 mod settings_ui;
 mod settings_view;
 mod shell;
@@ -113,7 +115,7 @@ use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Instant;
 
-use egui::{Context, Theme, Ui, Vec2, ViewportCommand};
+use egui::{Context, Theme, Ui, Vec2};
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_canvas::DrawSource;
 use slideglance_canvas::{CanvasError, CanvasState, DeckFonts, Zoom};
@@ -408,8 +410,12 @@ pub struct Viewer {
     notice: Option<Message>,
     /// The UI language and its parsed text.
     l10n: Localizer,
-    /// Whether the viewer asked for the whole screen.
-    fullscreen: bool,
+    /// Where the viewer last put the window: in its place, on the whole screen or on a display.
+    screen: presenter::WindowScreen,
+    /// How the system's displays are read ([`Viewer::set_display_host`]).
+    display_host: Option<Arc<dyn presenter::DisplayHost>>,
+    /// How the time of day is read when a show starts ([`Viewer::set_time_of_day`]).
+    time_of_day: fn() -> Option<u32>,
     /// Whether the window last reported that it takes the whole screen.
     fullscreen_seen: Option<bool>,
     /// The page drawn over the view.
@@ -543,7 +549,9 @@ impl Default for Viewer {
             slide_problem: None,
             notice: None,
             l10n: Localizer::new(FALLBACK, &resources()),
-            fullscreen: false,
+            screen: presenter::WindowScreen::Window,
+            display_host: None,
+            time_of_day: presenter::system_time_of_day,
             fullscreen_seen: None,
             page: None,
             find_focus: false,
@@ -1072,11 +1080,7 @@ impl Viewer {
         #[cfg(not(target_arch = "wasm32"))]
         self.show_dialogs(ui.ctx());
         focus_ring(ui.ctx(), self.settings.focus_always);
-        let full = self.view == View::Show;
-        if full != self.fullscreen {
-            self.fullscreen = full;
-            ui.send_viewport_cmd(ViewportCommand::Fullscreen(full));
-        }
+        self.place_window(ui);
         // The system shows the window's frames composed into its move to or from the whole
         // screen, and may show a frame drawn during it unfinished; once the window reports
         // the move done, it is drawn again so the screen holds a whole frame.
