@@ -170,6 +170,10 @@ impl Opening {
 impl Viewer {
     /// Opens every presentation from now on with the app font set `fonts`.
     pub fn set_app_fonts(&mut self, fonts: Option<Arc<AppFonts>>) {
+        self.installed_seen = fonts
+            .as_ref()
+            .map(|f| f.installed_seen())
+            .unwrap_or_default();
         self.opening.fonts = fonts;
     }
 
@@ -323,7 +327,9 @@ impl Viewer {
         if let Some(title) = self.reading_title() {
             return title;
         }
-        match self.presentation_name() {
+        // The presentation being opened names the window from the moment it was chosen.
+        let opening = || self.being_read().map(|reading| reading.name.clone());
+        match self.presentation_name().or_else(opening) {
             Some(name) => self.l10n.text_with(
                 keys::VIEWER_WINDOW_TITLE_OPEN,
                 &Args::new().text("name", name),
@@ -355,6 +361,15 @@ impl Viewer {
             self.refuse(OpenRefusal::UnreadableFolder {
                 name: presentation_name(&path, kind),
             });
+        }
+    }
+
+    /// Opens the presentation shown again from where it was opened, measured in the app font
+    /// set given since ([`Viewer::set_app_fonts`]): the app does so when 「컴퓨터에 설치된 글꼴
+    /// 사용」 changes, which changes the fonts every slide may be measured in.
+    pub fn reopen(&mut self) {
+        if let Some((path, _)) = self.opened().map(|(p, k)| (p.to_path_buf(), k)) {
+            self.open_path(&path);
         }
     }
 

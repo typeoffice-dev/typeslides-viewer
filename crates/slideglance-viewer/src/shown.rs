@@ -4,7 +4,7 @@
 //! viewer's own or lives on a thread of its own (the desktop's, [`slideglance_session::SessionThread`]),
 //! so a build running elsewhere never holds up a frame.
 //!
-//! Bound: one snapshot, replaced by the next build's.
+//! Bound: one snapshot and the errors of its build, replaced by the next build's.
 
 use std::sync::Arc;
 
@@ -13,14 +13,21 @@ use slideglance_font::AppFonts;
 use slideglance_l10n::Message;
 use slideglance_model::deck::Deck;
 use slideglance_registry::Sites;
-use slideglance_session::{PackageNames, PartChanges, Session, Snapshot, Sources};
+#[cfg(not(target_arch = "wasm32"))]
+use slideglance_session::SourceState;
+use slideglance_session::{
+    BuildState, Holder, PackageNames, PartChanges, Session, Snapshot, Sources,
+};
 
+use crate::build_state::{BuildError, build_errors};
 use crate::reason;
 
 /// What the viewer shows of a presentation's build.
 pub struct Shown {
     snapshot: Snapshot<Message>,
     built: Option<ShownBuilt>,
+    /// The errors the slide area lists while the files do not build.
+    errors: Vec<BuildError>,
 }
 
 /// The last build that succeeded: its deck, shared with the snapshot.
@@ -33,7 +40,12 @@ impl Shown {
     #[must_use]
     pub fn new(snapshot: Snapshot<Message>) -> Self {
         let built = snapshot.deck.clone().map(|deck| ShownBuilt { deck });
-        Shown { snapshot, built }
+        let errors = build_errors(&snapshot.placed);
+        Shown {
+            snapshot,
+            built,
+            errors,
+        }
     }
 
     /// What `session` holds now, its drawn changes taken.
@@ -83,6 +95,31 @@ impl Shown {
     #[must_use]
     pub fn problem(&self) -> Option<&Message> {
         self.snapshot.problem.as_ref()
+    }
+
+    /// The errors of the files that do not build, as the slide area lists them.
+    #[must_use]
+    pub fn errors(&self) -> &[BuildError] {
+        &self.errors
+    }
+
+    /// Where the builds stand.
+    #[must_use]
+    pub fn build(&self) -> BuildState {
+        self.snapshot.build
+    }
+
+    /// The program holding the presentation folder's write lock.
+    #[must_use]
+    pub fn writer(&self) -> Option<&Holder> {
+        self.snapshot.writer.as_ref()
+    }
+
+    /// Where the presentation is read from.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[must_use]
+    pub fn source(&self) -> SourceState {
+        self.snapshot.source
     }
 
     /// The slides whose drawing changed since the snapshot before, taken.

@@ -98,3 +98,4 @@ w-fonts-unread-title = 프레젠테이션에 있지만 읽지 못한 글꼴
 w-fonts-unread-reason = 글꼴 파일이 손상되었습니다.
 w-fonts-unread-row = Brand Face · 글꼴 파일이 손상되었습니다.
 w-fonts-unread-hint = 이 글꼴로 지정한 글자는 앱의 글꼴로 그립니다.
+w-fonts-link = 설정에서 끄기

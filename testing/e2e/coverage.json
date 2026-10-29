@@ -67,6 +67,58 @@
         "frame:뷰어 · 설정을 저장하지 못함"
       ]
     },
+    "desktop/build-building": {
+      "covers": [
+        "frame:뷰어 · 프레젠테이션을 빌드하는 중",
+        "state:빌드와 오류 · 빌드하는 중"
+      ]
+    },
+    "desktop/build-failed": {
+      "covers": [
+        "frame:뷰어 · 빌드하지 못한 프레젠테이션",
+        "state:빌드와 오류 · 빌드하지 못함"
+      ]
+    },
+    "desktop/build-broken": {
+      "covers": [
+        "state:빌드와 오류 · 다시 빌드가 깨짐"
+      ]
+    },
+    "desktop/build-no-slides": {
+      "covers": [
+        "frame:뷰어 · 슬라이드 없는 프레젠테이션",
+        "state:빌드와 오류 · 슬라이드 없음"
+      ]
+    },
+    "desktop/build-slide-failed": {
+      "covers": [
+        "frame:뷰어 · 그리지 못한 슬라이드",
+        "state:빌드와 오류 · 그리지 못한 슬라이드"
+      ]
+    },
+    "desktop/build-folder-gone": {
+      "covers": [
+        "frame:뷰어 · 프레젠테이션 폴더가 없어짐",
+        "state:바깥 변경 · 폴더가 없어짐"
+      ]
+    },
+    "desktop/build-pptx-gone": {
+      "covers": [
+        "frame:뷰어 · PPTX 파일이 없어짐",
+        "state:바깥 변경 · PPTX 파일이 없어짐"
+      ]
+    },
+    "desktop/build-writer": {
+      "covers": [
+        "state:바깥 변경 · 쓰는 프로그램"
+      ]
+    },
+    "desktop/build-installed-fonts": {
+      "covers": [
+        "frame:뷰어 · 이 컴퓨터의 글꼴",
+        "state:글꼴 · 이 컴퓨터의 글꼴"
+      ]
+    },
     "desktop/views": {
       "covers": [
         "command:normal@desktop",
@@ -446,18 +498,6 @@
     "state:슬라이드 쇼와 발표자 보기 · 발표자 보기 · 노트 없음": "V17",
     "state:슬라이드 쇼와 발표자 보기 · 발표자 보기 · 펜": "V17",
     "state:슬라이드 쇼와 발표자 보기 · 발표자 보기 · 기타 옵션": "V17",
-    "frame:뷰어 · 프레젠테이션을 빌드하는 중": "V11b",
-    "frame:뷰어 · 빌드하지 못한 프레젠테이션": "V11b",
-    "frame:뷰어 · 슬라이드 없는 프레젠테이션": "V11b",
-    "frame:뷰어 · 그리지 못한 슬라이드": "V11b",
-    "frame:뷰어 · 프레젠테이션 폴더가 없어짐": "V11b",
-    "state:빌드와 오류 · 빌드하는 중": "V11b",
-    "state:빌드와 오류 · 빌드하지 못함": "V11b",
-    "state:빌드와 오류 · 다시 빌드가 깨짐": "V11b",
-    "state:빌드와 오류 · 슬라이드 없음": "V11b",
-    "state:빌드와 오류 · 그리지 못한 슬라이드": "V11b",
-    "state:바깥 변경 · 쓰는 프로그램": "V11b",
-    "state:바깥 변경 · 폴더가 없어짐": "V11b",
     "frame:뷰어 · 슬라이드에서 찾기": "V12",
     "frame:뷰어 · 찾기 결과 없음": "V12",
     "state:찾기 · 결과 있음": "V12",
@@ -465,8 +505,6 @@
     "state:찾기 · 닫기": "V12",
     "frame:뷰어 · 여러 슬라이드": "V13",
     "frame:뷰어 · 문서 변형 보기": "V21",
-    "frame:뷰어 · 이 컴퓨터의 글꼴": "V15",
-    "state:글꼴 · 이 컴퓨터의 글꼴": "V15",
     "frame:뷰어 · 글꼴 받기 확인": "V29",
     "frame:뷰어 · 글꼴 받는 중": "V29",
     "frame:뷰어 · 슬라이드 쇼 · 받지 않은 글꼴": "V29",
@@ -502,8 +540,6 @@
     "state:웹 · PDF": "V22",
     "state:웹 · 쇼": "V22",
     "state:웹 · 설정": "V22",
-    "state:바깥 변경 · PPTX 파일이 없어짐": "V11b",
-    "frame:뷰어 · PPTX 파일이 없어짐": "V11b",
     "frame:뷰어 · 설정 · 표시 언어를 바꿈": "V31",
     "frame:뷰어 · 슬라이드 쇼 · 개체 동작 링크": "V17",
     "frame:뷰어 · 슬라이드 쇼 · 다른 프레젠테이션 링크 확인": "V17",

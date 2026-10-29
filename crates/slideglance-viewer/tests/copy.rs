@@ -56,6 +56,10 @@ fn fill(variable: &str) -> Option<Fill> {
         "commit" => Fill::Text(COMMIT),
         "names" => Fill::Text(NAMES),
         "set" => Fill::Text("sans-jp"),
+        // Select a sentence or a name by a diagnostic's code or an element's area, and are
+        // never shown themselves.
+        "code" => Fill::Text("part-invalid"),
+        "area" => Fill::Text("chart"),
         "keys" => Fill::Text(KEYS),
         "reason" => Fill::Reason,
         "axis" => Fill::Axis,

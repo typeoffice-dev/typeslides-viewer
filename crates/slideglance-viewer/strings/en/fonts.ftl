@@ -26,6 +26,7 @@ viewer-fonts-unread-bare = Not used, because the font is not saved in the embedd
 ## Fonts installed on this computer
 viewer-fonts-installed-title = Drawn with fonts installed on this computer
 viewer-fonts-installed-hint = On a computer without these fonts, other fonts are used and the layout may look different.
+viewer-fonts-installed-row = { $name } · { $slides }
 viewer-fonts-installed-turn-off = Turn off in Settings
 
 # `$set` is the font set's id; Korean chooses a particle by it, English names the set the same way for all.

@@ -536,15 +536,21 @@ fn the_menu_shows_only_the_sections_whose_values_something_reads() {
     let mut v = viewer_with_about(&dir, &[]);
     v.open_page(Page::Settings(Section::General));
     let h = framed(v, Language::Korean, WINDOW);
-    for shown in ["일반", "슬라이드 쇼", "PDF 내보내기", "접근성", "정보"] {
+    // 「글꼴」 holds 「컴퓨터에 설치된 글꼴 사용」, which the desktop reads.
+    for shown in [
+        "일반",
+        "슬라이드 쇼",
+        "글꼴",
+        "PDF 내보내기",
+        "접근성",
+        "정보",
+    ] {
         assert!(h.query_all_by_label(shown).count() >= 1, "{shown}");
     }
-    for later in ["보기", "글꼴"] {
-        assert!(
-            h.query_by_label(later).is_none(),
-            "{later} comes with its behaviour"
-        );
-    }
+    assert!(
+        h.query_by_label("보기").is_none(),
+        "보기 comes with its behaviour"
+    );
     // Without about data the menu has no 「정보」.
     let mut v = Viewer::default();
     v.run(&Context::default(), Command::Settings);

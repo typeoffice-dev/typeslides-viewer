@@ -41,25 +41,26 @@ pub enum ZoomAnswer {
 }
 
 /// The zoom control over `steps` (ascending scales), showing `scale`, the scale the slide is
-/// drawn at now (a fitted one included), as `percent`.
+/// drawn at now (a fitted one included), as `percent`; before a slide is drawn the scale is not
+/// known and reads as a dash (mockup `statusbar` zoom 「—」).
 #[derive(Debug)]
 pub struct ZoomSlider<'a> {
     look: &'a Look,
     steps: &'a [f32],
     scale: f32,
-    percent: ScreenText,
+    percent: Option<ScreenText>,
     names: ZoomNames,
     fitted: bool,
 }
 
 impl<'a> ZoomSlider<'a> {
-    /// The control over `steps` at `scale`, written `percent`.
+    /// The control over `steps` at `scale`, written `percent`, `None` while no slide is drawn.
     #[must_use]
     pub fn new(
         look: &'a Look,
         steps: &'a [f32],
         scale: f32,
-        percent: ScreenText,
+        percent: Option<ScreenText>,
         names: ZoomNames,
     ) -> Self {
         ZoomSlider {
@@ -149,22 +150,36 @@ impl<'a> ZoomSlider<'a> {
         let (slider_name, percent) = (self.names.slider.as_str().to_owned(), self.percent.clone());
         track.widget_info(move || {
             let mut info = WidgetInfo::labeled(Role::Slider, true, slider_name.clone());
-            info.current_text_value = Some(percent.as_str().to_owned());
+            info.current_text_value = percent.as_ref().map(|p| p.as_str().to_owned());
             info
         });
         if sign(ui, "+", &self.names.zoom_in).clicked() {
             answer = self.step(true).map(ZoomAnswer::Scale);
         }
-        let galley = line(
-            ui,
-            &self.percent,
-            text::STATUS,
-            FontFamily::Proportional,
-            colors(ui).ink_2,
-        );
-        let (rect, response) = ui.allocate_exact_size(galley.size(), Sense::hover());
-        ui.painter().galley(rect.min, galley, colors(ui).ink_2);
-        name(&response, Role::Label, true, &self.percent);
+        match &self.percent {
+            Some(percent) => {
+                let galley = line(
+                    ui,
+                    percent,
+                    text::STATUS,
+                    FontFamily::Proportional,
+                    colors(ui).ink_2,
+                );
+                let (rect, response) = ui.allocate_exact_size(galley.size(), Sense::hover());
+                ui.painter().galley(rect.min, galley, colors(ui).ink_2);
+                name(&response, Role::Label, true, percent);
+            }
+            // A scale not known yet: the dash glyph the control draws, as it draws its signs.
+            None => {
+                let font = FontId::new(text::STATUS, FontFamily::Proportional);
+                let galley =
+                    ui.painter()
+                        .layout_no_wrap("\u{2014}".to_owned(), font, colors(ui).ink_2);
+                let (rect, response) = ui.allocate_exact_size(galley.size(), Sense::hover());
+                ui.painter().galley(rect.min, galley, colors(ui).ink_2);
+                response.widget_info(|| WidgetInfo::labeled(Role::Label, true, "\u{2014}"));
+            }
+        }
         let state = if self.fitted {
             StatusState::On
         } else {

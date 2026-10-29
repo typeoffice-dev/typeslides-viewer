@@ -7,8 +7,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use slideglance_doc::{
-    AssetError, BuildProgress, Built, Changed, DocError, Files, ImportForm, ImportOptions, Memo,
-    Sources, Work, import_pptx_deferred,
+    AssetError, BuildProgress, Built, Changed, DiagnosticPlace, DocError, Files, ImportForm,
+    ImportOptions, Memo, PlacedDiagnostic, Sources, Work, import_pptx_deferred, place_diagnostics,
 };
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_doc::{disk_path, read_deck_file, remove_deck_file, write_deck_file};
@@ -418,6 +418,35 @@ impl Session {
         self.problem.as_ref()
     }
 
+    /// The diagnostics of [`Session::problem`], each with the slide and the element it stands
+    /// on as a reader finds them ([`place_diagnostics`]); empty while the files build. Only an
+    /// evaluation that ran on the files held places them: what failed before it (a module that
+    /// does not transform or does not run) stands on no slide, since the tree kept is an older
+    /// files' tree.
+    #[must_use]
+    pub fn placed_problems(&self) -> Vec<PlacedDiagnostic> {
+        let Some(problem) = &self.problem else {
+            return Vec::new();
+        };
+        let diagnostics = problem.diagnostics();
+        match (problem, self.memo.evaluated()) {
+            (DocError::Model(_), Some(evaluated)) => {
+                place_diagnostics(&evaluated.root, &diagnostics)
+            }
+            _ => diagnostics
+                .into_iter()
+                .map(|diagnostic| PlacedDiagnostic {
+                    diagnostic,
+                    place: DiagnosticPlace {
+                        slide: None,
+                        slide_key: None,
+                        element: None,
+                    },
+                })
+                .collect(),
+        }
+    }
+
     /// Why the PPTX file viewed could not be imported again when it last changed; `None` once
     /// an import of it succeeds. The deck as imported before stays, built as it was: the
     /// screens show it as they did (viewer.md, the PPTX row of 「열기」).
@@ -711,6 +740,20 @@ impl Session {
                 watch.set_waker(Some(Arc::clone(&waker)));
             }
             followed.waker = Some(waker);
+        }
+    }
+
+    /// Whether the folder or the file went from where it was opened, `Some(true)`, or came
+    /// back there, `Some(false)`, since the session last looked; `None` while it stays as it
+    /// was and for a deck nothing follows. One look at the file system.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn place_moved(&self) -> Option<bool> {
+        let followed = self.followed.as_ref()?;
+        let here = followed.here();
+        match (followed.watch.is_some(), here) {
+            (true, false) => Some(true),
+            (false, true) => Some(false),
+            _ => None,
         }
     }
 

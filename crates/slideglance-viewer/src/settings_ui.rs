@@ -37,8 +37,9 @@ use crate::keys::{
     VIEWER_SETTINGS_LANGUAGE__DESCRIPTION, VIEWER_SETTINGS_LANGUAGE_SYSTEM,
     VIEWER_SETTINGS_PDF_HIDDEN, VIEWER_SETTINGS_PDF_HIDDEN__DESCRIPTION,
     VIEWER_SETTINGS_SECTION_ABOUT, VIEWER_SETTINGS_SECTION_ACCESSIBILITY,
-    VIEWER_SETTINGS_SECTION_GENERAL, VIEWER_SETTINGS_SECTION_PDF, VIEWER_SETTINGS_SECTION_SHOW,
-    VIEWER_SETTINGS_SHOW_HIDDEN, VIEWER_SETTINGS_SHOW_HIDDEN__DESCRIPTION,
+    VIEWER_SETTINGS_SECTION_FONTS, VIEWER_SETTINGS_SECTION_GENERAL, VIEWER_SETTINGS_SECTION_PDF,
+    VIEWER_SETTINGS_SECTION_SHOW, VIEWER_SETTINGS_SHOW_HIDDEN,
+    VIEWER_SETTINGS_SHOW_HIDDEN__DESCRIPTION,
 };
 use crate::settings::{Appearance, Motion, Section};
 #[cfg(not(target_arch = "wasm32"))]
@@ -66,6 +67,8 @@ enum Intent {
     PdfOpen(bool),
     #[cfg(not(target_arch = "wasm32"))]
     AutoApply(bool),
+    #[cfg(not(target_arch = "wasm32"))]
+    InstalledFonts(bool),
     Motion(Motion),
     /// Chose a section in the menu.
     Section(Section),
@@ -89,6 +92,7 @@ impl Section {
         match self {
             Section::General => VIEWER_SETTINGS_SECTION_GENERAL,
             Section::Show => VIEWER_SETTINGS_SECTION_SHOW,
+            Section::Fonts => VIEWER_SETTINGS_SECTION_FONTS,
             Section::PdfExport => VIEWER_SETTINGS_SECTION_PDF,
             Section::Accessibility => VIEWER_SETTINGS_SECTION_ACCESSIBILITY,
             Section::About => VIEWER_SETTINGS_SECTION_ABOUT,
@@ -99,6 +103,7 @@ impl Section {
         match self {
             Section::General => Icon::Settings,
             Section::Show => Icon::SlidePlay,
+            Section::Fonts => Icon::TextFont,
             Section::PdfExport => Icon::ArrowExport,
             Section::Accessibility => Icon::Accessibility,
             Section::About => Icon::Info,
@@ -151,6 +156,7 @@ impl Viewer {
                     scrolled(ui, "slideglance-viewer-settings", |ui| match section {
                         Section::General => self.general_rows(ui, &mut intents),
                         Section::Show => self.show_rows(ui, &mut intents),
+                        Section::Fonts => self.font_rows(ui, &mut intents),
                         Section::PdfExport => self.pdf_rows(ui, &mut intents),
                         Section::Accessibility => self.accessibility_rows(ui, &mut intents),
                         Section::About => self.about_card(ui, look, &mut intents),
@@ -267,6 +273,28 @@ impl Viewer {
             #[cfg(not(target_arch = "wasm32"))]
             self.pdf_open_row(ui, intents);
         });
+    }
+
+    /// 「글꼴」: whether the fonts installed on the machine are read (desktop). The browser reads
+    /// none, so its section holds nothing.
+    fn font_rows(&self, ui: &mut Ui, intents: &mut Vec<Intent>) {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            use crate::keys::VIEWER_SETTINGS_INSTALLED_FONTS;
+
+            let (look, l10n) = (&self.look, &self.l10n);
+            ui.spacing_mut().item_spacing.y = 0.0;
+            SettingGroup::untitled().show(ui, |ui| {
+                let mut on = self.settings.installed_fonts;
+                SettingRow::new(l10n.text(VIEWER_SETTINGS_INSTALLED_FONTS))
+                    .checkbox(ui, look, &mut on);
+                if on != self.settings.installed_fonts {
+                    intents.push(Intent::InstalledFonts(on));
+                }
+            });
+        }
+        #[cfg(target_arch = "wasm32")]
+        let _ = (ui, intents);
     }
 
     /// 「접근성」: how a show plays animations and transitions.
@@ -505,6 +533,8 @@ impl Viewer {
                 Intent::PdfOpen(open) => self.change_settings(|s| s.pdf_open = open),
                 #[cfg(not(target_arch = "wasm32"))]
                 Intent::AutoApply(on) => self.change_settings(|s| s.auto_apply = on),
+                #[cfg(not(target_arch = "wasm32"))]
+                Intent::InstalledFonts(on) => self.change_settings(|s| s.installed_fonts = on),
                 Intent::Appearance(appearance) => {
                     self.change_settings(|s| s.appearance = appearance);
                 }

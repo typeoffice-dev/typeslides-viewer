@@ -13,10 +13,12 @@
 
 use egui::{Context, Ui};
 #[cfg(not(target_arch = "wasm32"))]
-use slideglance_l10n::Message;
+use slideglance_l10n::{Args, Message};
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_look::widgets::DialogHost;
 use slideglance_look::widgets::{Bar, BarOutcome, MessageHost, MessageKind, PopoverHost};
+#[cfg(not(target_arch = "wasm32"))]
+use slideglance_session::SourceState;
 
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_l10n::Localizer;
@@ -34,6 +36,8 @@ use crate::export_ui::ExportBarAction;
 use crate::keys;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::links::LinkDialog;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::recent::RecentKind;
 
 /// The dialog the PDF export shows.
 #[cfg(not(target_arch = "wasm32"))]
@@ -87,6 +91,8 @@ pub(crate) struct Hosts {
 pub enum StatusPopover {
     /// 「글꼴 대체 n」's list of the fonts drawn in another face and the fonts not read.
     Fonts,
+    /// 「이 컴퓨터의 글꼴 n」's list of the fonts installed on the machine that drew slides.
+    Installed,
 }
 
 /// What the bar shown tells of, so a press reaches what posted it.
@@ -101,6 +107,8 @@ enum Source {
     Updated,
     #[cfg(not(target_arch = "wasm32"))]
     Failed,
+    #[cfg(not(target_arch = "wasm32"))]
+    Gone,
     #[cfg(target_os = "macos")]
     Restart,
     Unsaved,
@@ -146,6 +154,15 @@ impl Viewer {
             bars.push((Source::Export, bar));
         }
         #[cfg(not(target_arch = "wasm32"))]
+        if let Some(message) = self.gone_message() {
+            bars.push((
+                Source::Gone,
+                Bar::new(MessageKind::Error, message)
+                    .action(keys::VIEWER_EXTERNAL_REOPEN, BarCommand::OpenAgain)
+                    .closable(),
+            ));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
         if let Some(bar) = self.refresh_bar() {
             bars.push(bar);
         }
@@ -188,11 +205,24 @@ impl Viewer {
     fn refresh_bar(&self) -> Option<(Source, Bar<BarCommand>)> {
         use crate::keys::{
             VIEWER_REFRESH_CHANGED, VIEWER_REFRESH_DETAILS, VIEWER_REFRESH_FAILED,
-            VIEWER_REFRESH_RELOAD, VIEWER_REFRESH_UPDATED,
+            VIEWER_REFRESH_RELOAD, VIEWER_REFRESH_UPDATED, VIEWER_SLIDES_REBUILD_BROKEN_MESSAGE,
         };
 
         if self.rebuild_problem().is_some() {
-            let bar = Bar::new(MessageKind::Warning, Message::from(VIEWER_REFRESH_FAILED))
+            // The slide being fixed, when an error stands on one (「다시 빌드가 깨짐」); else
+            // that the changed files do not build.
+            let fixing = self
+                .shown
+                .as_ref()
+                .and_then(|shown| shown.errors().iter().find_map(|e| e.slide));
+            let message = match fixing {
+                Some(number) => Message::new(
+                    VIEWER_SLIDES_REBUILD_BROKEN_MESSAGE,
+                    Args::new().number("number", number as f64),
+                ),
+                None => Message::from(VIEWER_REFRESH_FAILED),
+            };
+            let bar = Bar::new(MessageKind::Warning, message)
                 .action(VIEWER_REFRESH_DETAILS, BarCommand::Details);
             return Some((Source::Failed, bar));
         }
@@ -241,6 +271,12 @@ impl Viewer {
             (Source::Refresh, BarOutcome::Action(BarCommand::Refresh)) => self.apply_refresh(),
             #[cfg(not(target_arch = "wasm32"))]
             (Source::Updated, BarOutcome::Closed) => self.close_refresh_updated(),
+            #[cfg(not(target_arch = "wasm32"))]
+            (Source::Gone, BarOutcome::Action(BarCommand::OpenAgain)) => {
+                self.run(ctx, Command::Open);
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            (Source::Gone, BarOutcome::Closed) => self.gone_closed = true,
             #[cfg(not(target_arch = "wasm32"))]
             (Source::Failed, BarOutcome::Action(BarCommand::Details)) => {
                 if let Some(problem) = self.rebuild_problem().cloned() {
@@ -291,6 +327,20 @@ impl Viewer {
         self.show_export_dialogs(ctx);
         self.show_link_dialogs(ctx);
         self.show_failure_dialog(ctx);
+    }
+
+    /// What the bar says while the presentation's folder or PPTX file is gone from where it was
+    /// opened (「폴더가 없어짐」 · 「PPTX 파일이 없어짐」), unless its bar was closed since it went.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn gone_message(&self) -> Option<Message> {
+        let shown = self.shown.as_ref()?;
+        if shown.source() != SourceState::Gone || self.gone_closed {
+            return None;
+        }
+        Some(Message::from(match self.opened() {
+            Some((_, RecentKind::Pptx)) => keys::VIEWER_EXTERNAL_PPTX_MISSING_MESSAGE,
+            _ => keys::VIEWER_EXTERNAL_FOLDER_MISSING_MESSAGE,
+        }))
     }
 
     /// Why the changed files did not build, while the last build that did stays shown;

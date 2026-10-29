@@ -219,8 +219,8 @@ pub const CATALOGUE: &[CatalogueEntry] = &[
     },
     CatalogueEntry {
         widget: "Report",
-        parts: &["ReportSection", "ReportRow"],
-        mockup: ".vw-pop, .vw-poph, .vw-popr (with small), .vw-popf (70-viewer.js)",
+        parts: &["ReportSection", "ReportRow", "ReportAnswer"],
+        mockup: ".vw-pop, .vw-poph, .vw-popr (with small), .vw-popf and its .lnk (70-viewer.js)",
     },
     CatalogueEntry {
         widget: "report_frame",

@@ -240,7 +240,14 @@ fn status_bar(ui: &mut Ui, s: &mut State, status: &'static str) {
                 slider: copy(l10n, "w-zoom"),
                 fit: copy(l10n, "w-zoom-fit"),
             };
-            ZoomSlider::new(look, &ZOOM_STEPS, 0.66, copy(l10n, "w-zoom-percent"), names).show(ui);
+            ZoomSlider::new(
+                look,
+                &ZOOM_STEPS,
+                0.66,
+                Some(copy(l10n, "w-zoom-percent")),
+                names,
+            )
+            .show(ui);
         },
     );
     layout.body(Surface::Workspace, |_| {});
@@ -1283,10 +1290,13 @@ fn report_popover_snapshot() {
             },
         ];
         popovers.show(&0, &anchor, report_frame(colors(ui)), |ui| {
-            ui.add(Report::new(look, &sections));
+            Report::new(look, &sections)
+                .link(copy(l10n, "w-fonts-link"))
+                .show(ui);
         });
     });
     let l10n = common::localizer(language());
+    h.get_by_label(copy(&l10n, "w-fonts-link").as_str());
     h.get_by_label(copy(&l10n, "w-fonts-row-1").as_str());
     h.get_by_label(copy(&l10n, "w-fonts-unread-row").as_str());
     finish(&mut h, "report_popover");

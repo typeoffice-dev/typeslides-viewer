@@ -673,6 +673,26 @@ impl SlideCache {
         })
     }
 
+    /// Drops what the canvas keeps of every slide whose text asked the faces installed on the
+    /// machine for one of `families` (spelled as `slideglance_font::InstalledRecord::asked`
+    /// spells them), as [`SlideCache::invalidate`] drops a slide: an installed font added or
+    /// removed draws again only the slides that asked for its family. A slide not drawn since
+    /// it last changed has nothing kept to drop.
+    pub fn invalidate_installed(&mut self, families: &BTreeSet<String>) {
+        if families.is_empty() {
+            return;
+        }
+        let touched: BTreeSet<String> = self
+            .fonts
+            .iter()
+            .filter(|(_, (_, fonts))| fonts.installed.touches(families))
+            .map(|(key, _)| key.clone())
+            .collect();
+        if !touched.is_empty() {
+            self.invalidate(false, &touched);
+        }
+    }
+
     /// How often [`SlideCache::fonts`] changed: equal counts answer equal lists.
     #[must_use]
     pub fn fonts_changes(&self) -> u64 {

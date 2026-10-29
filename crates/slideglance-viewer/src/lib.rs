@@ -52,6 +52,7 @@ extern crate self as slideglance_viewer;
 
 pub mod about;
 pub mod app_data;
+pub mod build_state;
 mod clip;
 pub mod commands;
 pub mod components;
@@ -63,6 +64,8 @@ mod export_ui;
 #[cfg(not(target_arch = "wasm32"))]
 mod following;
 mod font_report;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod frames_building;
 mod hiding;
 mod hosts;
 #[cfg(not(target_arch = "wasm32"))]
@@ -109,6 +112,8 @@ use slideglance_canvas::DrawSource;
 use slideglance_canvas::{CanvasError, CanvasState, DeckFonts, Zoom};
 use slideglance_doc::LayoutFailure;
 use slideglance_draw::{NodeKey, Rect};
+#[cfg(not(target_arch = "wasm32"))]
+use slideglance_font::InstalledSeen;
 use slideglance_font::{AppFontError, AppFonts};
 use slideglance_l10n::{Args, FALLBACK, Language, Localizer, Message, Resources, ScreenText};
 use slideglance_look::Look;
@@ -122,13 +127,14 @@ use slideglance_pptx::{END_RECORDS, ENTRIES, INPUT_BYTES, RELATIONSHIPS, ReadLim
 use slideglance_render::UiLanguage;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_session::DRAIN_INTERVAL;
-use slideglance_session::Session;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_session::SessionThread;
+use slideglance_session::{Holder, Session};
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::following::{PendingOpen, Refresh};
 
+use crate::settings::Section;
 use crate::shown::Shown;
 
 use crate::components::NUMBER_COLUMN;
@@ -349,6 +355,18 @@ pub struct Viewer {
     /// shown, which the header does not call a change from outside.
     #[cfg(not(target_arch = "wasm32"))]
     own_build: bool,
+    /// Whether the bar saying the presentation's folder or file is gone was closed, until it
+    /// is back.
+    #[cfg(not(target_arch = "wasm32"))]
+    gone_closed: bool,
+    /// The installed faces the shown slides were drawn with, which an installed font change
+    /// is compared with ([`Viewer::installed_fonts_changed`]).
+    #[cfg(not(target_arch = "wasm32"))]
+    installed_seen: InstalledSeen,
+    /// The families an installed font change touched, `Some(None)` for every family, until the
+    /// build after it is shown ([`Viewer::installed_fonts_changed`]).
+    #[cfg(not(target_arch = "wasm32"))]
+    installed_changed: Option<Option<BTreeSet<String>>>,
     view: View,
     slide: usize,
     query: String,
@@ -488,6 +506,12 @@ impl Default for Viewer {
             memory_told: false,
             #[cfg(not(target_arch = "wasm32"))]
             own_build: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            gone_closed: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            installed_seen: InstalledSeen::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            installed_changed: None,
             view: View::Normal,
             slide: 0,
             query: String::new(),
@@ -658,6 +682,29 @@ impl Viewer {
         self.rebuilt();
     }
 
+    /// Fonts were installed on the machine or removed from it: the presentation is built again,
+    /// which lays out again only the slides that measured a family the change touched, and once
+    /// that build is shown the slides drawn with such a family are drawn again, in the faces
+    /// read now ([`slideglance_canvas::SlideCache::invalidate_installed`]). A slide that asked
+    /// nothing of the changed families keeps its picture.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn installed_fonts_changed(&mut self) {
+        let now = self
+            .opening
+            .fonts
+            .as_ref()
+            .map(|fonts| fonts.installed_seen())
+            .unwrap_or_default();
+        self.installed_changed = Some(self.installed_seen.changed_families(&now));
+        self.installed_seen = now;
+        self.faces_arrived();
+    }
+
+    /// Opens 설정 › 글꼴: 「설정에서 끄기」 of 「이 컴퓨터의 글꼴」.
+    pub(crate) fn open_font_settings(&mut self) {
+        self.open_page(Page::Settings(Section::Fonts));
+    }
+
     /// Shows why a deck could not be opened.
     pub fn fail(&mut self, message: impl Into<Message>) {
         self.reading = None;
@@ -776,6 +823,13 @@ impl Viewer {
     #[must_use]
     pub fn status_popover(&self) -> Option<StatusPopover> {
         self.hosts.popovers.current().copied()
+    }
+
+    /// The program holding the write lock of the presentation folder shown, which the status
+    /// bar names (「편집기에서 고치는 중」).
+    #[must_use]
+    pub fn writer(&self) -> Option<&Holder> {
+        self.shown.as_ref()?.writer()
     }
 
     /// Why the deck could not be opened, watched or drawn.
@@ -902,8 +956,9 @@ impl Viewer {
                 fonts
             })
         });
+        // The installed font change is dropped whatever the build changed.
         #[cfg(not(target_arch = "wasm32"))]
-        if changed || self.canvas.cache().source().is_none() {
+        if self.drop_installed_change() | changed || self.canvas.cache().source().is_none() {
             self.share_build();
         }
         if !self.hits.is_empty() {
@@ -914,6 +969,21 @@ impl Viewer {
         if !changes.is_empty() {
             self.show_edited(changes.all, &changes.slides);
         }
+    }
+
+    /// Drops what the canvas keeps of the slides drawn in a family the installed font change
+    /// before this build touched, so they are drawn again through faces read now; whether there
+    /// was such a change.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn drop_installed_change(&mut self) -> bool {
+        let Some(families) = self.installed_changed.take() else {
+            return false;
+        };
+        match families {
+            Some(families) => self.canvas.cache_mut().invalidate_installed(&families),
+            None => self.canvas.cache_mut().invalidate(true, &BTreeSet::new()),
+        }
+        true
     }
 
     /// Gives the canvas's drawing threads the build shown: its deck and the faces its words
@@ -1027,11 +1097,10 @@ impl Viewer {
         if let Some(m) = &self.message {
             return Some(self.l10n.message(m));
         }
-        if let Some((_, m)) = &self.slide_problem {
-            return Some(self.l10n.message(m));
-        }
+        // A slide that could not be drawn says why on its card and marks its preview.
         if let Some(session) = &self.shown {
-            if let Some(problem) = session.problem() {
+            // Files that never built have the slide area's list of errors and 「오류 n」.
+            if let Some(problem) = session.problem().filter(|_| session.built().is_some()) {
                 return Some(self.l10n.text_with(
                     keys::VIEWER_DECK_PROBLEM,
                     &Args::new().message("reason", problem.clone()),

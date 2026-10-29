@@ -98,3 +98,4 @@ w-fonts-unread-title = Fonts in the presentation that could not be read
 w-fonts-unread-reason = The font file is damaged.
 w-fonts-unread-row = Brand Face · The font file is damaged.
 w-fonts-unread-hint = Text set in these fonts is drawn with the app's fonts.
+w-fonts-link = Turn off in Settings
