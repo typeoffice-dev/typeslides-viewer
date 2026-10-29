@@ -116,6 +116,9 @@ pub struct DrawnSlide {
     /// Whether the drawing holds each paragraph of a shape's text in a group of its own
     /// ([`RenderOptions::text_ranges`]), which a slide show's paragraph builds move.
     pub ranges: bool,
+    /// Whether it also holds each word and letter in a group of its own
+    /// ([`RenderOptions::text_units`]), which effects played word by word or letter by letter move.
+    pub units: bool,
     /// Each shape body's map from its frame to the slide, index for index with
     /// `rendered.text`; empty unless `edit`.
     bodies: Vec<Option<Affine>>,
@@ -309,6 +312,7 @@ impl SlideCache {
             && kept.drawn.index == index
             && (kept.drawn.edit || !options.edit_geometry)
             && (kept.drawn.ranges || !options.text_ranges)
+            && (kept.drawn.units || !options.text_units)
         {
             kept.used = self.clock;
             return Ok(Arc::clone(&kept.drawn));
@@ -703,6 +707,7 @@ impl SlideCache {
             kept.drawn.index == index
                 && (kept.drawn.edit || !options.edit_geometry)
                 && (kept.drawn.ranges || !options.text_ranges)
+                && (kept.drawn.units || !options.text_units)
         })
     }
 
@@ -839,6 +844,7 @@ pub(crate) fn draw_slide(
         index,
         edit: options.edit_geometry,
         ranges: options.text_ranges,
+        units: options.text_units,
         rendered,
         fonts,
         boxes,

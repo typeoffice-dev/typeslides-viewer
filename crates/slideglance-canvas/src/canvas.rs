@@ -704,6 +704,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         let options = RenderOptions {
             edit_geometry: self.mode != Mode::View,
             text_ranges: self.playing.is_some_and(|p| p.text_ranges()),
+            text_units: self.playing.is_some_and(|p| p.text_units()),
             ..*self.options
         };
         let drawn = match state.cache.drawn(self.deck, self.index, &options) {
@@ -1001,6 +1002,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         let options = RenderOptions {
             edit_geometry: self.mode == Mode::Edit,
             text_ranges: self.playing.is_some_and(|p| p.text_ranges()),
+            text_units: self.playing.is_some_and(|p| p.text_units()),
             ..*self.options
         };
         // A show's slide at rest is drawn ahead by the cache's threads at the scale it will
@@ -1068,10 +1070,14 @@ impl<'a, 'o> Canvas<'a, 'o> {
                 .transpose()?,
             Playing::Step { .. } => None,
         };
-        let Some(played) =
-            state
-                .played
-                .played(self.deck, self.index, &drawn, from.as_ref(), playing)?
+        let Some(played) = state.played.played(
+            self.deck,
+            self.index,
+            &drawn,
+            from.as_ref(),
+            playing,
+            &options,
+        )?
         else {
             if picture_fits {
                 state
@@ -1198,6 +1204,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         let options = RenderOptions {
             edit_geometry: true,
             text_ranges: false,
+            text_units: false,
             ..*self.options
         };
         let drawn = match state.cache.drawn(self.deck, self.index, &options) {
@@ -1325,10 +1332,14 @@ impl<'a, 'o> Canvas<'a, 'o> {
                 .transpose()?,
             Playing::Step { .. } => None,
         };
-        let Some(played) =
-            state
-                .played
-                .played(self.deck, self.index, drawn, from.as_ref(), playing)?
+        let Some(played) = state.played.played(
+            self.deck,
+            self.index,
+            drawn,
+            from.as_ref(),
+            playing,
+            options,
+        )?
         else {
             return Ok(false);
         };

@@ -51,8 +51,10 @@ use slideglance_draw::{
 };
 use slideglance_model::deck::Deck;
 use slideglance_playback::{
-    At, Frame, PlaybackError, SlidePicture, SlideTimeline, play, transition_into,
+    At, Frame, PlaybackError, SlidePicture, SlideRedraw, SlideTimeline, play_redrawn,
+    transition_into, transition_into_redrawn,
 };
+use slideglance_render::RenderOptions;
 #[cfg(not(target_arch = "wasm32"))]
 use sysinfo::{MemoryRefreshKind, RefreshKind, System};
 
@@ -137,6 +139,19 @@ impl Playing<'_> {
                 timeline,
                 ..
             } => from_timeline.draws_text_ranges() || timeline.draws_text_ranges(),
+        }
+    }
+
+    /// Whether the slide at rest is drawn with each word and letter apart: an effect of a slide
+    /// it draws plays a shape's text word by word or letter by letter.
+    pub(crate) fn text_units(&self) -> bool {
+        match self {
+            Playing::Step { timeline, .. } => timeline.draws_text_units(),
+            Playing::Transition {
+                from_timeline,
+                timeline,
+                ..
+            } => from_timeline.draws_text_units() || timeline.draws_text_units(),
         }
     }
 }
@@ -535,6 +550,7 @@ impl PlayedCache {
         into: &Arc<DrawnSlide>,
         from: Option<&Arc<DrawnSlide>>,
         playing: &Playing<'_>,
+        options: &RenderOptions<'_>,
     ) -> Result<Option<Played>, CanvasError> {
         let rest = self.rest(&into.key, into);
         let (scene, played, at_rest_frame) = match *playing {
@@ -547,23 +563,40 @@ impl PlayedCache {
                 if !layered && at_rest(timeline, at) {
                     return Ok(None);
                 }
-                let played = play(&rest, timeline, at).map_err(CanvasError::Playback)?;
+                // An element whose colours or text format the position changes is drawn again
+                // with them, in the options the slide at rest was drawn in.
+                let redraw = SlideRedraw {
+                    deck,
+                    index,
+                    options: timeline.drawing(options),
+                };
+                let played =
+                    play_redrawn(&rest, timeline, at, &redraw).map_err(CanvasError::Playback)?;
                 (scene, played, Some(rest))
             }
             Playing::Transition {
+                from: playing_from,
                 from_timeline,
                 timeline,
                 t,
-                ..
             } => {
-                // A show that comes from no slide changes into the slide from black.
-                let (outgoing, from_key) = match from {
-                    Some(from) => (self.rest(&from.key, from), from.key.clone()),
-                    None => (Arc::new(black(&rest)?), String::new()),
+                // A show that comes from no slide changes into the slide from black, which no
+                // effect draws on.
+                let (outgoing, from_key, from_index) = match (from, playing_from) {
+                    (Some(from), Some(i)) => (self.rest(&from.key, from), from.key.clone(), i),
+                    _ => (Arc::new(black(&rest)?), String::new(), index),
                 };
-                let played = transition_into(
+                let outgoing_redraw = SlideRedraw {
+                    deck,
+                    index: from_index,
+                    options: from_timeline.drawing(options),
+                };
+                let incoming_redraw = SlideRedraw {
                     deck,
                     index,
+                    options: timeline.drawing(options),
+                };
+                let pictures = (
                     SlidePicture {
                         rest: &outgoing,
                         timeline: from_timeline,
@@ -572,8 +605,19 @@ impl PlayedCache {
                         rest: &rest,
                         timeline,
                     },
-                    t,
-                )
+                );
+                let played = if from_key.is_empty() {
+                    transition_into(deck, index, pictures.0, pictures.1, t)
+                } else {
+                    transition_into_redrawn(
+                        deck,
+                        index,
+                        pictures.0,
+                        pictures.1,
+                        t,
+                        (&outgoing_redraw, &incoming_redraw),
+                    )
+                }
                 .map_err(CanvasError::Playback)?;
                 (Scene::Transition(from_key, into.key.clone()), played, None)
             }

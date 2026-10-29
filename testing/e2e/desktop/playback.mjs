@@ -350,6 +350,69 @@ export const playbackScenarios = [
     },
   },
   {
+    // A colour effect (plan V18d): the playback VRT's colour deck (cases/playback-colours), whose
+    // first slide changes a box's fill from blue to yellow on its click. The show draws the box
+    // again in the colour the position gives it: a capture after the change matches the
+    // playback's frame at its end, and not the box at rest.
+    id: "desktop/show-colour",
+    async run(ctx) {
+      const sg = ctx.sg;
+      check(sg, ctx.sgMissing);
+      const builder = join(dirname(ctx.decks.quarterly), "..", "..");
+      const dir = ctx.folder("colour");
+      const deck = join(dir, "colours.pptx");
+      copyFileSync(join(builder, "testing", "vrt", "cases", "playback-colours", "deck.pptx"), deck);
+      const evidence = join(ctx.evidence, "colour");
+      mkdirSync(evidence, { recursive: true });
+      const refs = join(dir, "refs");
+      execFileSync(sg, ["render", deck, "--out", refs, "--format", "png", "--scale", "1", "--at", "1,1,0", "--at", "1,1,1000"]);
+      const before = readPng(join(refs, "slide-1-step-1-0ms.png"));
+      const after = readPng(join(refs, "slide-1-step-1-1000ms.png"));
+      const slidePx = [after.width, after.height];
+      await using(await start(ctx, { args: [deck] }), async (app) => {
+        await settle(1500);
+        await app.key(KEY_CODES.Enter, ["cmd", "shift"], "「처음부터」");
+        await app.until("the show on the whole screen", async () => {
+          const w = await app.window();
+          return w.ok && w.frame[2] > 1600 ? w : null;
+        });
+        await settle(1500);
+        const w = await app.window();
+        const number = w.windows?.find((x) => x.onscreen)?.number ?? w.windows?.[0]?.number;
+        check(number, "the show's window has no window number");
+        const size = [w.frame[2], w.frame[3]];
+        const slide = fitted(size, slidePx);
+        await app.key(KEY_CODES.Space, [], "「다음」");
+        // The change lasts 1000 ms and the slide moves on 1000 ms after it ends: captures over
+        // that second, the one nearest the end frame kept.
+        await sleep(900);
+        const grid = (png) => cells(png, slidePx[0] / slide[2], [0, 0, slide[2], slide[3]], CELL);
+        const end = grid(after);
+        const rest = grid(before);
+        let toEnd = null;
+        let toRest = null;
+        const began = Date.now();
+        for (let i = 0; Date.now() - began < 1000; i++) {
+          const file = join(evidence, `after-${i}.png`);
+          grab(number, file);
+          toSrgb(file);
+          const image = readPng(file);
+          const own = cells(image, image.width / size[0], slide, CELL);
+          const d = difference(own, end);
+          if (!toEnd || d.mean < toEnd.mean) {
+            toEnd = d;
+            toRest = difference(own, rest);
+          }
+        }
+        ctx.rec.notes.push(`colour: the capture differs from the playback's end frame by ${toEnd.mean.toFixed(2)} levels and from the box at rest by ${toRest.mean.toFixed(2)}`);
+        // The screen's profile moves saturated colours by several levels, so the capture is held
+        // nearer the end frame than the box at rest by a wide margin rather than to a bound.
+        check(toEnd.mean * 4 <= toRest.mean, `colour: the capture is ${toEnd.mean.toFixed(2)} levels from the end frame and ${toRest.mean.toFixed(2)} from the box at rest`);
+        await app.key(KEY_CODES.Escape, [], "Esc");
+      });
+    },
+  },
+  {
     // A shape trigger (plan V19): the playback VRT's slide-show deck (cases/playback-show), whose
     // first slide has one main click step (box 2 fades in) and a trigger sequence on the shape
     // 「trigger」 (box 4 turns by a quarter). The trigger is pressed through its button in the

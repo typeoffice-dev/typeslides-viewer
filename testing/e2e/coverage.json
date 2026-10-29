@@ -106,6 +106,9 @@
     "desktop/show-playback": {
       "covers": []
     },
+    "desktop/show-colour": {
+      "covers": []
+    },
     "desktop/show-tools": {
       "covers": []
     },
