@@ -1,26 +1,29 @@
-//! The fonts report behind the status bar's 「글꼴 대체 n」 (viewer.md 「상태와 문구」 글꼴 대체):
-//! the families the slides drawn so far had drawn in another face, each with its slides and the
-//! face drawn instead, and the fonts the presentation supplies that were not read, each with
-//! why.
+//! The fonts report behind the status bar's 「글꼴 대체 n」 and 「이 컴퓨터의 글꼴 n」 (viewer.md
+//! 「상태와 문구」 글꼴): the families the slides drawn so far had drawn in another face, each with
+//! its slides and the face drawn instead, the families they had drawn in a face installed on the
+//! machine, each with its slides, and the fonts the presentation supplies that were not read,
+//! each with why.
 //!
-//! The first part is read from what the drawings recorded ([`SlideCache::fonts`]): every slide
+//! The first two parts are read from what the drawings recorded ([`SlideCache::fonts`]): every slide
 //! drawn since it last changed, whatever drawing was released since. The second is the
 //! build's ([`Shown::unread_faces`]). The report is folded again only when either moved: a
 //! new build or a slide drawn with another answer, so one edit, which drops the slides it
 //! changed and draws them again, folds it once over the few rows each drawn slide keeps.
 //!
-//! Bound: one row per family and the face that drew it, and one per font the deck supplies.
+//! Bound: one row per family and the face that drew it, one per family and the installed face
+//! that drew it, and one per font the deck supplies.
 
 use std::sync::Arc;
 
 use slideglance_canvas::SlideCache;
 use slideglance_doc::{UnreadFace, UnreadReason};
-use slideglance_font::{DeckFontUse, SubstitutedFamily};
+use slideglance_font::{DeckFontUse, InstalledFamily, SubstitutedFamily};
 use slideglance_l10n::{Args, Key, Localizer};
 use slideglance_look::widgets::{ReportRow, ReportSection};
 use slideglance_model::deck::Deck;
 
 use crate::keys::{
+    VIEWER_FONTS_INSTALLED_HINT, VIEWER_FONTS_INSTALLED_ROW, VIEWER_FONTS_INSTALLED_TITLE,
     VIEWER_FONTS_NOT_DRAWN, VIEWER_FONTS_REPLACEMENT_ROW, VIEWER_FONTS_SLIDES,
     VIEWER_FONTS_SUBSTITUTED_HINT, VIEWER_FONTS_SUBSTITUTED_TITLE, VIEWER_FONTS_UNREAD_BARE,
     VIEWER_FONTS_UNREAD_COMPRESSED, VIEWER_FONTS_UNREAD_HINT, VIEWER_FONTS_UNREAD_MALFORMED,
@@ -45,6 +48,8 @@ pub struct FontReport {
     seen: Option<(usize, u64)>,
     /// The families drawn in another face, by family, then by the face.
     pub substituted: Vec<SubstitutedFamily>,
+    /// The families drawn in a face installed on the machine, by family, then by the face.
+    pub installed: Vec<InstalledFamily>,
     /// The fonts not read, once each by name and reason, in the order the build lists them.
     pub unread: Vec<UnreadFont>,
 }
@@ -64,7 +69,9 @@ impl FontReport {
             return;
         }
         self.seen = Some(seen);
-        self.substituted = DeckFontUse::of(cache.fonts(&built.deck), &[]).substituted;
+        let used = DeckFontUse::of(cache.fonts(&built.deck), &[]);
+        self.substituted = used.substituted;
+        self.installed = used.installed;
         self.unread = unread_fonts(shown.unread_faces());
     }
 
@@ -157,6 +164,53 @@ impl FontReport {
             });
         }
         sections
+    }
+}
+
+impl FontReport {
+    /// The popover of 「이 컴퓨터의 글꼴 n」 in the UI language of `l10n`: its header, a row per
+    /// family with the slides drawn in it (the installed face after an arrow when its family
+    /// is not the one named) and the hint.
+    #[must_use]
+    pub fn installed_sections(&self, l10n: &Localizer) -> Vec<ReportSection> {
+        let rows = self
+            .installed
+            .iter()
+            .map(|family| {
+                let slides = l10n.text_with(
+                    VIEWER_FONTS_SLIDES,
+                    &Args::new()
+                        .text("slides", slide_list(&family.slides))
+                        .number("count", family.slides.len() as f64),
+                );
+                let replacement = (family.used != family.requested).then(|| family.used.clone());
+                let label = match &replacement {
+                    Some(used) => l10n.text_with(
+                        VIEWER_FONTS_REPLACEMENT_ROW,
+                        &Args::new()
+                            .text("name", &family.requested)
+                            .text("replacement", used),
+                    ),
+                    None => l10n.text_with(
+                        VIEWER_FONTS_INSTALLED_ROW,
+                        &Args::new()
+                            .text("name", &family.requested)
+                            .text("slides", slides.as_str()),
+                    ),
+                };
+                ReportRow {
+                    name: family.requested.clone(),
+                    detail: Some(slides),
+                    replacement,
+                    label,
+                }
+            })
+            .collect();
+        vec![ReportSection {
+            title: l10n.text(VIEWER_FONTS_INSTALLED_TITLE),
+            rows,
+            hint: Some(l10n.text(VIEWER_FONTS_INSTALLED_HINT)),
+        }]
     }
 }
 

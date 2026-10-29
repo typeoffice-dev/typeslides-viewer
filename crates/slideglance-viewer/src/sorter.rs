@@ -133,10 +133,10 @@ impl Viewer {
                         Need::Shown,
                         false,
                     );
-                    let (picture, pending) = match ahead {
-                        Ahead::Drawn(t) | Ahead::Standing(t) => (Some(t), false),
-                        Ahead::Waiting => (None, true),
-                        Ahead::Failed(_) => (None, false),
+                    let (picture, pending, failed) = match ahead {
+                        Ahead::Drawn(t) | Ahead::Standing(t) => (Some(t), false, false),
+                        Ahead::Waiting => (None, true, false),
+                        Ahead::Failed(_) => (None, false, true),
                     };
                     let hidden = !shown_in_show(deck, index);
                     let number = index as f64 + 1.0;
@@ -149,6 +149,7 @@ impl Viewer {
                         SlideTile::new(picture, size, label)
                             .number_place(NumberPlace::Below)
                             .pending(pending)
+                            .failed(failed.then_some(look))
                             .chosen(index == chosen || chosen_set.contains(&index))
                             .hidden(hidden),
                     );

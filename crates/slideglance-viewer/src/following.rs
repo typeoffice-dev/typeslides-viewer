@@ -26,7 +26,7 @@ use std::time::{Duration, Instant};
 
 use egui::Context;
 use slideglance_l10n::{Args, Message};
-use slideglance_session::{Event, OpenError, Opening, SessionThread};
+use slideglance_session::{Event, OpenError, Opening, SessionThread, SourceState};
 
 use crate::recent::{RecentKind, presentation_name};
 use crate::refusal::{OpenRefusal, Reading};
@@ -159,11 +159,18 @@ impl Viewer {
         for event in thread.events() {
             match event {
                 Event::Built(snapshot) => {
+                    // A folder or file back where it was gone from is followed again: the next
+                    // time it goes, the bar says so again.
+                    let gone = snapshot.source == SourceState::Gone;
+                    if !gone {
+                        self.gone_closed = false;
+                    }
                     self.shown = Some(Shown::new(snapshot));
                     self.message = None;
                     self.rebuilt();
-                    // Slides this window hid or showed are no change from outside.
-                    if !std::mem::take(&mut self.own_build) {
+                    // Slides this window hid or showed are no change from outside, and a folder
+                    // or file gone is told by its own bar.
+                    if !std::mem::take(&mut self.own_build) && !gone {
                         self.refresh.waiting = false;
                         self.refresh.updated = Some(now);
                     }
@@ -223,6 +230,7 @@ impl Viewer {
         };
         match opened {
             Ok(snapshot) => {
+                self.gone_closed = false;
                 self.session = None;
                 self.shown = Some(Shown::new(snapshot));
                 self.thread = Some(thread);

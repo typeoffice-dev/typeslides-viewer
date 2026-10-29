@@ -110,6 +110,8 @@ pub mod icon {
     pub const S20: u16 = 20;
     /// The presenter view's bottom tools and the show controls (viewer.md 「치수」).
     pub const S28: u16 = 28;
+    /// A slide that could not be drawn (viewer.md 「치수」 창 · 그리지 못한 슬라이드).
+    pub const S48: u16 = 48;
 }
 
 /// Popovers and the light menu (viewer.md 「위젯」 팝오버와 메뉴; mockup `.vw-pop`, `.vw-ddm`).
@@ -488,6 +490,20 @@ pub mod page {
     pub const LIST_GAP: f32 = 28.0;
 }
 
+/// The list of errors under the notice of a presentation that did not build (viewer.md 「치수」
+/// 창 · 오류 목록; mockup `.vw-diag`): its widest, a row's padding (across, down), the space
+/// between a row's icon and its sentence, the corner radius, the sentence's and the place's sizes
+/// and the space above the list.
+pub mod errors {
+    pub const WIDTH: f32 = 760.0;
+    pub const ROW_PADDING: (f32, f32) = (14.0, 8.0);
+    pub const ICON_GAP: f32 = 8.0;
+    pub const RADIUS: u8 = 8;
+    pub const TEXT: f32 = 12.5;
+    pub const PLACE: f32 = 11.0;
+    pub const GAP: f32 = 12.0;
+}
+
 /// An empty area's notice (mockup `.vw-empty`): the space between its title and its hint.
 pub const NOTICE_GAP: f32 = 12.0;
 
@@ -614,6 +630,7 @@ pub mod touch {
 /// Slide previews in the slide list and the slide sorter (viewer.md 「창 구성」, 「치수」 여러
 /// 슬라이드).
 pub mod slides {
+    use egui::{Color32, Shadow};
 
     /// The accent border outside the chosen preview, 3 points (viewer.md 「치수」 여러 슬라이드
     /// · 미리 보기).
@@ -652,6 +669,18 @@ pub mod slides {
     /// What a sorter row holds below its previews, the number among it: the row distance less
     /// the 112.5 a 16:9 preview 200 wide stands, so a slide of another shape keeps the space.
     pub const SORTER_ROW_GAP: f32 = SORTER_ROW - SORTER_WIDTH * 9.0 / 16.0;
+    /// The card in the place of a slide that could not be drawn (viewer.md 「치수」 창 ·
+    /// 그리지 못한 슬라이드; mockup `.vw-fail`): the space between its icon, title and reason,
+    /// the title's and the reason's sizes, and its shadow.
+    pub const FAILED_GAP: f32 = 10.0;
+    pub const FAILED_TITLE: f32 = 16.0;
+    pub const FAILED_REASON: f32 = 13.0;
+    pub const FAILED_SHADOW: Shadow = Shadow {
+        offset: [0, 1],
+        blur: 4,
+        spread: 0,
+        color: Color32::from_black_alpha(64),
+    };
 
     /// A sorter row `width` wide: how many previews it holds, as many as leave at least
     /// [`SORTER_GAP`] between them and at the ends, and the space the width left over gives

@@ -15,9 +15,9 @@ use slideglance_look::IconSize;
 use slideglance_look::palette::{DARK, LIGHT, MessageColors, Palette};
 use slideglance_look::tokens::{
     CONTENT_WIDTH, DISABLED_OPACITY, LINE_WIDTH, NOTICE_WIDTH, PROSE_WIDTH, SELECTION_OPACITY,
-    SIDE_GAP, SIDE_WIDTH, about, backstage, button, dark_menu, dialog, dropdown, field, keys, menu,
-    page, popover, progress, recent, settings, show, slides, status, table, text, toolbar, window,
-    zoom,
+    SIDE_GAP, SIDE_WIDTH, about, backstage, button, dark_menu, dialog, dropdown, errors, field,
+    icon, keys, menu, page, popover, progress, recent, settings, show, slides, status, table, text,
+    toolbar, window, zoom,
 };
 use viewer_md::viewer_md;
 
@@ -355,6 +355,35 @@ fn the_size_tokens_are_viewer_mds() {
                 format!("단축키 {}", number(text::DARK_MENU_SHORTCUT)),
                 hex(dark_menu::SHORTCUT),
                 format!("둥근 모서리 {}", menu::DARK_RADIUS),
+            ],
+        ),
+        (
+            &["창", "그리지 못한 슬라이드"],
+            vec![
+                format!("아이콘 {}", icon::S48),
+                format!("사이 {}", number(slides::FAILED_GAP)),
+                format!("제목 {}", number(slides::FAILED_TITLE)),
+                format!("이유 {}", number(slides::FAILED_REASON)),
+            ],
+        ),
+        (
+            &["창", "오류 목록"],
+            vec![
+                format!("안내 문구 아래 {}", number(errors::GAP)),
+                format!("너비 {} 상한", number(errors::WIDTH)),
+                format!("둥근 모서리 {}", errors::RADIUS),
+                format!(
+                    "행 안쪽 {} × {}",
+                    number(errors::ROW_PADDING.0),
+                    number(errors::ROW_PADDING.1)
+                ),
+                format!(
+                    "아이콘 {}와 문장 사이 {}",
+                    IconSize::S15.points(),
+                    number(errors::ICON_GAP)
+                ),
+                format!("문장 {}", number(errors::TEXT)),
+                format!("위치 {}", number(errors::PLACE)),
             ],
         ),
         (

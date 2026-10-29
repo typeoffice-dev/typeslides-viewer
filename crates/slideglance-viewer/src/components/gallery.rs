@@ -3,22 +3,23 @@
 //! (`UPDATE_SNAPSHOTS=1` writes them anew), and a widget this module defines but the catalogue
 //! or the gallery lacks fails a test.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
 use egui::{Color32, ColorImage, Frame, Rect, TextureHandle, TextureOptions, Theme, Ui, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use slideglance_font::{AppFonts, DirectorySource};
-use slideglance_l10n::{Key, Language, Localizer};
+use slideglance_font::AppFonts;
+use slideglance_l10n::{Args, Key, Language, Localizer};
 use slideglance_look::palette::colors;
 use slideglance_look::widgets::{Button, Logo, SettingRow, Surface, button_row};
 use slideglance_look::{Look, tokens};
 
 use super::{
-    AboutCard, CATALOGUE, CommandButton, Crumb, EndScreen, LicenseRow, LicenseTable, NumberPlace,
-    PageTitle, PendingSlide, Place, PresenterText, SettingGroup, SheetGroup, SheetRow,
-    ShortcutSheet, ShowTools, SlideTile, TriggerSpot,
+    AboutCard, BuildFailure, CATALOGUE, CommandButton, Crumb, EndScreen, ErrorRow, FailedSlide,
+    LicenseRow, LicenseTable, NumberPlace, PageTitle, PendingSlide, Place, PresenterText,
+    SettingGroup, SheetGroup, SheetRow, ShortcutSheet, ShowTools, SlideTile, TriggerSpot,
+    test_app_fonts,
 };
 use crate::{clock, resources};
 use slideglance_look::Icon;
@@ -26,6 +27,8 @@ use slideglance_look::Icon;
 /// Which snapshot draws which widget of the catalogue.
 const GALLERY: &[(&str, &[&str])] = &[
     ("viewer_slide_tiles", &["SlideTile", "PendingSlide"]),
+    ("viewer_failed_slide", &["FailedSlide"]),
+    ("viewer_build_failure", &["BuildFailure"]),
     ("viewer_end_screen", &["EndScreen"]),
     ("viewer_trigger_spot", &["TriggerSpot"]),
     ("viewer_show_tools", &["ShowTools"]),
@@ -47,13 +50,6 @@ struct State {
     picture: Option<TextureHandle>,
 }
 
-fn app_fonts() -> Arc<AppFonts> {
-    let dir = std::env::var_os("SLIDEGLANCE_FONTS")
-        .map(PathBuf::from)
-        .expect("SLIDEGLANCE_FONTS names the app font set");
-    Arc::new(AppFonts::new(DirectorySource::new(dir)).expect("the app font set's lock reads"))
-}
-
 fn harness(
     width: f32,
     height: f32,
@@ -62,7 +58,7 @@ fn harness(
     let state = State {
         look: Look::new(),
         l10n: Localizer::new(Language::Korean, &resources()),
-        app: app_fonts(),
+        app: test_app_fonts(),
         picture: None,
     };
     let mut h = Harness::builder()
@@ -99,7 +95,7 @@ fn picture(ui: &Ui, s: &mut State) -> TextureHandle {
 
 #[test]
 fn slide_tiles_snapshot() {
-    let mut h = harness(1160.0, 200.0, |ui, s| {
+    let mut h = harness(1360.0, 200.0, |ui, s| {
         let texture = picture(ui, s).id();
         let number = |n: f64| s.l10n.number(n, Some(0));
         Frame::new()
@@ -116,11 +112,63 @@ fn slide_tiles_snapshot() {
                         SlideTile::new(None, size, number(4.0)).number_place(NumberPlace::Below),
                     );
                     ui.add(SlideTile::new(None, size, number(5.0)).pending(true));
+                    ui.add(SlideTile::new(None, size, number(6.0)).failed(Some(&s.look)));
                     ui.allocate_ui(size, |ui| ui.add(PendingSlide));
                 });
             });
     });
     h.snapshot("viewer_slide_tiles");
+}
+
+#[test]
+fn failed_slide_snapshot() {
+    let mut h = harness(640.0, 400.0, |ui, s| {
+        let rect = Rect::from_min_size(ui.min_rect().min + vec2(40.0, 40.0), vec2(560.0, 315.0));
+        let title = s.l10n.text_with(
+            Key::message("viewer-slides-failed-title"),
+            &Args::new().number("number", 3.0),
+        );
+        let reason = s.l10n.text(Key::message("viewer-reason-slide"));
+        ui.add(FailedSlide::new(&s.look, title, reason, rect));
+    });
+    h.snapshot("viewer_failed_slide");
+}
+
+#[test]
+fn build_failure_snapshot() {
+    let mut h = harness(1000.0, 480.0, |ui, s| {
+        let title = s
+            .l10n
+            .text(Key::message("viewer-slides-build-failed-title"));
+        let hint = s
+            .l10n
+            .text(Key::attribute("viewer-slides-build-failed-title", "hint"));
+        let rows = [
+            ErrorRow {
+                sentence: s.l10n.text_with(
+                    Key::message("viewer-diagnostic"),
+                    &Args::new().text("code", "part-invalid"),
+                ),
+                place: Some(
+                    s.l10n.text_with(
+                        Key::message("viewer-slides-location"),
+                        &Args::new()
+                            .number("number", 3.0)
+                            .text("name", "분기 핵심 지표"),
+                    ),
+                ),
+            },
+            ErrorRow {
+                sentence: s.l10n.text_with(
+                    Key::message("viewer-diagnostic"),
+                    &Args::new().text("code", "module-unresolved"),
+                ),
+                place: None,
+            },
+        ];
+        ui.add(BuildFailure::new(&s.look, title, hint, &rows));
+    });
+    h.snapshot("viewer_build_failure");
 }
 
 #[test]

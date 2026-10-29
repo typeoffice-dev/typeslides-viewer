@@ -5,6 +5,8 @@
 //! - [`SlideTile`]: a slide's preview with its number, in the slide list and the sorter. The
 //!   picture is the canvas's texture; the tile places it and draws its border and marks.
 //! - [`PendingSlide`]: the hatched place of a slide whose picture is still being drawn.
+//! - [`FailedSlide`]: the white card in the place of a slide that could not be drawn.
+//! - [`BuildFailure`]: the slide area of a presentation that did not build, with its errors.
 //! - [`EndScreen`]: the show's black end screen with its line of text.
 //! - [`ShowTools`]: the show tools bar, at the screen's lower left over the slide, holding
 //!   the buttons the show passes it.
@@ -27,11 +29,13 @@
 )]
 
 mod command_button;
+mod failure;
 mod license_table;
 mod settings_parts;
 mod shortcut_sheet;
 
 pub(crate) use command_button::{CommandButton, Place};
+pub(crate) use failure::{BuildFailure, ErrorRow, FailedSlide};
 pub(crate) use license_table::{LicenseRow, LicenseTable};
 pub(crate) use settings_parts::{AboutCard, Crumb, PageTitle, SettingGroup};
 pub(crate) use shortcut_sheet::{SheetGroup, SheetRow, ShortcutSheet};
@@ -40,16 +44,31 @@ pub(crate) use shortcut_sheet::{SheetGroup, SheetRow, ShortcutSheet};
 mod gallery;
 
 use std::f32::consts::SQRT_2;
+#[cfg(test)]
+use std::path::PathBuf;
+#[cfg(test)]
+use std::sync::Arc;
 
 use egui::{
     Align2, Area, Context, CornerRadius, CursorIcon, FontFamily, FontId, Frame, Id, InnerResponse,
     Label as EguiLabel, Order, Pos2, Rect, Response, RichText, Role, Sense, Stroke, StrokeKind,
     TextureId, Ui, Vec2, Widget, WidgetInfo, pos2, vec2,
 };
+#[cfg(test)]
+use slideglance_font::{AppFonts, DirectorySource};
 use slideglance_l10n::ScreenText;
 use slideglance_look::palette::{colors, colors_of};
 use slideglance_look::tokens::{AS_DRAWN, DISABLED_OPACITY, LINE_WIDTH, show, slides, touch};
 use slideglance_look::{Icon, IconSize, Look};
+
+/// The app font set the crate's own kittests measure with, from `$SLIDEGLANCE_FONTS`.
+#[cfg(test)]
+pub(crate) fn test_app_fonts() -> Arc<AppFonts> {
+    let dir = std::env::var_os("SLIDEGLANCE_FONTS")
+        .map(PathBuf::from)
+        .expect("SLIDEGLANCE_FONTS names the app font set");
+    Arc::new(AppFonts::new(DirectorySource::new(dir)).expect("the app font set's lock reads"))
+}
 
 /// One widget of this module, as the look's catalogue lists its own: the widget, the values that
 /// shape it, and the mockup helper drawing the same part. The module's gallery test draws every
@@ -75,6 +94,16 @@ pub const CATALOGUE: &[ViewerWidget] = &[
         widget: "PendingSlide",
         parts: &[],
         mockup: "vwThumbs's pending preview (.vw-thumbs .vw-ph)",
+    },
+    ViewerWidget {
+        widget: "FailedSlide",
+        parts: &[],
+        mockup: "the failed slide's card (.vw-fail)",
+    },
+    ViewerWidget {
+        widget: "BuildFailure",
+        parts: &["ErrorRow"],
+        mockup: "vwEmpty with the list of errors (.vw-empty, .vw-diag)",
     },
     ViewerWidget {
         widget: "EndScreen",
@@ -149,7 +178,7 @@ pub const NUMBER_COLUMN: f32 = 24.0;
 /// accent border outside it when chosen, drawn at 45 % when the deck hides the slide (its
 /// number struck through), and its number beside or below it.
 #[derive(Debug)]
-pub struct SlideTile {
+pub struct SlideTile<'a> {
     picture: Option<TextureId>,
     size: Vec2,
     number: ScreenText,
@@ -157,9 +186,11 @@ pub struct SlideTile {
     chosen: bool,
     hidden: bool,
     pending: bool,
+    /// The look the `image_off` mark of a slide that could not be drawn is painted from.
+    failed: Option<&'a Look>,
 }
 
-impl SlideTile {
+impl<'a> SlideTile<'a> {
     /// The tile of the slide numbered `number`, its picture `size` points large; `picture` is
     /// the canvas's texture, `None` while it cannot be drawn.
     #[must_use]
@@ -172,7 +203,16 @@ impl SlideTile {
             chosen: false,
             hidden: false,
             pending: false,
+            failed: None,
         }
+    }
+
+    /// Marks the preview of a slide that could not be drawn with the `image_off` icon, painted
+    /// from `look`, or takes the mark off with `None`.
+    #[must_use]
+    pub fn failed(mut self, look: Option<&'a Look>) -> Self {
+        self.failed = look;
+        self
     }
 
     /// Whether the slide's picture is still being drawn: the preview is hatched until it is.
@@ -216,7 +256,7 @@ impl SlideTile {
     }
 }
 
-impl Widget for SlideTile {
+impl Widget for SlideTile<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let outer = SlideTile::outer_size(self.size, self.place);
         let (rect, response) = ui.allocate_exact_size(outer, Sense::click());
@@ -230,6 +270,17 @@ impl Widget for SlideTile {
             let painter = ui.painter();
             if self.pending {
                 hatch(painter, picture);
+            }
+            if let Some(look) = self.failed {
+                let side = f32::from(IconSize::S28.points());
+                look.paint_icon(
+                    ui,
+                    Icon::ImageOff,
+                    IconSize::S28,
+                    picture.center() - vec2(side, side) / 2.0,
+                    colors(ui).ink_3,
+                    true,
+                );
             }
             if let Some(texture) = self.picture {
                 let tint = if self.hidden {

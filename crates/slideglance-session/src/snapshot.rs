@@ -6,11 +6,12 @@
 //! Bound: the deck, the sites where its elements were written, the package's slide names and the
 //! font set are shared, not copied; the files are a
 //! clone of the module sources and of the other files' shared store; the unread fonts are one
-//! entry per font part or file the deck supplies.
+//! entry per font part or file the deck supplies; the placed problems one entry per diagnostic
+//! of a build that failed.
 
 use std::sync::Arc;
 
-use slideglance_doc::{DocError, Sources, UnreadFace};
+use slideglance_doc::{DocError, PlacedDiagnostic, Sources, UnreadFace};
 use slideglance_font::AppFonts;
 use slideglance_model::deck::Deck;
 use slideglance_registry::Sites;
@@ -42,6 +43,8 @@ pub struct Snapshot<P> {
     pub unread_faces: Vec<UnreadFace>,
     /// Why the files do not build; `None` when the deck is theirs.
     pub problem: Option<P>,
+    /// The diagnostics of the problem, each where it stands ([`Session::placed_problems`]).
+    pub placed: Vec<PlacedDiagnostic>,
     /// Why the PPTX file could not be imported again when it last changed.
     pub reimport: Option<P>,
     /// Where the builds stand.
@@ -72,6 +75,7 @@ impl<P> Snapshot<P> {
                 .map(|b| b.layout.unread_faces.clone())
                 .unwrap_or_default(),
             problem: session.problem().map(describe),
+            placed: session.placed_problems(),
             reimport: session.reimport_problem().map(describe),
             build,
             writer,

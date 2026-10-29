@@ -42,13 +42,14 @@ pub fn packaged_fonts(exe: &Path) -> Option<PathBuf> {
     }
 }
 
-/// The app font set over `dir` reading `installed` between the deck's faces and its own, and
-/// the message the viewer shows about it: none when the set reads its faces, that the slides are
-/// drawn with the installed fonts when it reads none of them, that no font could be read when the
-/// installed fonts end in no face either (no set is returned then).
+/// The app font set over `dir` reading `installed` between the deck's faces and its own (none
+/// while 「컴퓨터에 설치된 글꼴 사용」 is off), and the message the viewer shows about it: none
+/// when the set reads its faces, that the slides are drawn with the installed fonts when it reads
+/// none of them, that no font could be read when the installed fonts end in no face either (no
+/// set is returned then).
 pub fn desktop_fonts(
     dir: Option<PathBuf>,
-    installed: Arc<InstalledFonts>,
+    installed: Option<Arc<InstalledFonts>>,
 ) -> (Option<Arc<AppFonts>>, Option<Message>) {
     let set = match dir {
         Some(dir) => AppFonts::new(DirectorySource::new(dir)),
@@ -58,7 +59,10 @@ pub fn desktop_fonts(
         return (None, Some(Message::from(keys::VIEWER_FONTS_UNREAD)));
     };
     let own = set.reads_an_own_face();
-    let set = set.with_installed(installed);
+    let set = match installed {
+        Some(installed) => set.with_installed(installed),
+        None => set,
+    };
     if own {
         (Some(Arc::new(set)), None)
     } else if set.reads_a_face() {
@@ -186,7 +190,7 @@ mod tests {
     #[test]
     fn a_readable_set_is_used_with_the_installed_fonts_and_says_nothing() {
         let installed = Arc::new(InstalledFonts::in_directories(Vec::new()));
-        let (set, message) = desktop_fonts(Some(app_font_set()), Arc::clone(&installed));
+        let (set, message) = desktop_fonts(Some(app_font_set()), Some(Arc::clone(&installed)));
         let set = set.expect("the app font set reads");
         assert!(message.is_none(), "{message:?}");
         assert!(set.reads_an_own_face());
@@ -204,7 +208,7 @@ mod tests {
                 .with_last_resort(&["Liberation Sans"]),
         );
         let missing = folder.0.join("no-such-folder");
-        let (set, message) = desktop_fonts(Some(missing), Arc::clone(&installed));
+        let (set, message) = desktop_fonts(Some(missing), Some(Arc::clone(&installed)));
         let set = set.expect("the installed fonts end the chain");
         assert_eq!(
             message,
@@ -214,7 +218,7 @@ mod tests {
         assert_eq!(set.last_resort_faces().len(), 1);
 
         // No folder at all reads the same way.
-        let (set, message) = desktop_fonts(None, installed);
+        let (set, message) = desktop_fonts(None, Some(installed));
         assert!(set.is_some());
         assert_eq!(
             message,
@@ -222,11 +226,20 @@ mod tests {
         );
     }
 
+    /// With 「컴퓨터에 설치된 글꼴 사용」 off the set reads no installed face.
+    #[test]
+    fn a_set_with_the_installed_fonts_off_reads_none() {
+        let (set, message) = desktop_fonts(Some(app_font_set()), None);
+        let set = set.expect("the app font set reads");
+        assert!(message.is_none(), "{message:?}");
+        assert!(set.installed().is_none());
+    }
+
     #[test]
     fn no_set_and_no_installed_face_is_refused() {
         let folder = Folder::new("nothing");
         let installed = Arc::new(InstalledFonts::in_directories(vec![folder.0.clone()]));
-        let (set, message) = desktop_fonts(Some(folder.0.join("no-such-folder")), installed);
+        let (set, message) = desktop_fonts(Some(folder.0.join("no-such-folder")), Some(installed));
         assert!(set.is_none());
         assert_eq!(message, Some(Message::from(keys::VIEWER_FONTS_NO_FACE)));
     }

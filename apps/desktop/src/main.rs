@@ -48,10 +48,8 @@ fn main() {}
 fn main() -> RunResult {
     let exe = std::env::current_exe().ok();
     let paths: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
-    let (viewer, fonts) = desktop::viewer(
-        paths.is_empty(),
-        fonts::app_font_dir(std::env::var_os("SLIDEGLANCE_FONTS"), exe.as_deref()),
-    );
+    let font_dir = fonts::app_font_dir(std::env::var_os("SLIDEGLANCE_FONTS"), exe.as_deref());
+    let (viewer, fonts) = desktop::viewer(paths.is_empty(), font_dir.clone());
     let places = desktop::places(&viewer);
     // Before AppKit starts and reads the app's languages for its panels.
     #[cfg(target_os = "macos")]
@@ -87,7 +85,7 @@ fn main() -> RunResult {
                 log::warn!("the system's click counts are not received");
             }
             let ctx = &creation.egui_ctx;
-            host::install(host::Host::new(ctx, viewer, fonts, places));
+            host::install(host::Host::new(ctx, viewer, (fonts, font_dir), places));
             host::with(|host| {
                 for path in &paths {
                     host.open_given(ctx, path);
@@ -249,8 +247,14 @@ mod desktop {
     /// that the app set could not be read is shown in its status line. With no presentation
     /// given (`startup`), it opens what 「시작할 때」 asks for.
     pub fn viewer(startup: bool, fonts: Option<PathBuf>) -> (Viewer, Option<Arc<AppFonts>>) {
-        let (fonts, message) = desktop_fonts(fonts, InstalledFonts::system());
-        let mut viewer = configured(fonts.clone());
+        let mut viewer = configured(None);
+        // The settings read with the app data say whether the installed fonts are read.
+        let installed = viewer
+            .settings()
+            .installed_fonts
+            .then(InstalledFonts::system);
+        let (fonts, message) = desktop_fonts(fonts, installed);
+        viewer.set_app_fonts(fonts.clone());
         if startup {
             viewer.open_startup();
         }

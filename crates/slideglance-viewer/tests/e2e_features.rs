@@ -189,11 +189,19 @@ fn states(doc: &str) -> Vec<String> {
 /// The frames a kittest draws: the 「frame」 cells of the `| Frame | Snapshot |` tables in the
 /// doc comments of this crate's tests.
 fn drawn_frames() -> BTreeSet<String> {
-    let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut out = BTreeSet::new();
-    for entry in std::fs::read_dir(&tests).expect("the tests folder reads") {
-        let path = entry.expect("a test file").path();
-        if path.extension().is_none_or(|e| e != "rs") {
+    // The kittests in `tests/`, and those inside the crate that draw a state no public call
+    // reaches (`src/frames_*.rs`).
+    let files = ["tests", "src"].into_iter().flat_map(|dir| {
+        std::fs::read_dir(root.join(dir))
+            .expect("the folder reads")
+            .map(|entry| entry.expect("a file").path())
+    });
+    for path in files {
+        let in_src = path.parent().is_some_and(|p| p.ends_with("src"));
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if path.extension().is_none_or(|e| e != "rs") || (in_src && !name.starts_with("frames_")) {
             continue;
         }
         let text = std::fs::read_to_string(&path).expect("a test file reads");

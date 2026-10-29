@@ -166,6 +166,10 @@ pub struct Settings {
     /// Whether changes made to the open presentation folder from outside are drawn as they
     /// come; when off they wait for 「반영」 in the header (desktop).
     pub auto_apply: bool,
+    /// Whether the fonts installed on the machine answer between the presentation's fonts and
+    /// the app's (「컴퓨터에 설치된 글꼴 사용」, desktop): the app builds the presentation again
+    /// when it changes.
+    pub installed_fonts: bool,
 }
 
 impl Default for Settings {
@@ -180,6 +184,7 @@ impl Default for Settings {
             motion: Motion::default(),
             show_hidden: false,
             auto_apply: true,
+            installed_fonts: true,
         }
     }
 }
@@ -228,6 +233,8 @@ pub enum Section {
     General,
     /// How a slide show plays.
     Show,
+    /// Whether the fonts installed on the machine are read (desktop).
+    Fonts,
     /// The values the PDF export starts from.
     PdfExport,
     /// How a show plays its motion.
@@ -237,7 +244,17 @@ pub enum Section {
 }
 
 impl Section {
-    /// The sections above the menu's separator.
+    /// The sections above the menu's separator. The browser reads no installed fonts and has
+    /// no 「글꼴」.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub const SETTINGS: [Section; 5] = [
+        Section::General,
+        Section::Show,
+        Section::Fonts,
+        Section::PdfExport,
+        Section::Accessibility,
+    ];
+    #[cfg(target_arch = "wasm32")]
     pub const SETTINGS: [Section; 4] = [
         Section::General,
         Section::Show,

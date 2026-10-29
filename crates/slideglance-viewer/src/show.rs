@@ -31,10 +31,12 @@ use slideglance_playback::{Input, Position};
 use slideglance_render::{notes_text, slide_size};
 
 use crate::commands::{Command, PRESENTER_TOP};
-use crate::components::{EndScreen, Place, PresenterText, ShowToolButton, ShowTools, TriggerSpot};
+use crate::components::{
+    EndScreen, FailedSlide, Place, PresenterText, ShowToolButton, ShowTools, TriggerSpot,
+};
 use crate::keys::{
     VIEWER_PRESENTER_NEXT_HEADING, VIEWER_SHOW_AT_END, VIEWER_SHOW_ENDED, VIEWER_SHOW_NOTES,
-    VIEWER_SHOW_TRIGGER, VIEWER_SLIDE_FAILED, VIEWER_SLIDE_POSITION,
+    VIEWER_SHOW_TRIGGER, VIEWER_SLIDE_FAILED, VIEWER_SLIDE_POSITION, VIEWER_SLIDES_FAILED_TITLE,
 };
 use crate::play::{Drawn, Playback};
 use crate::{View, Viewer, reason};
@@ -803,6 +805,22 @@ impl Viewer {
             .ahead()
             .show(ui, &mut self.canvas);
         self.drew(index, out.error.as_ref());
+        // A slide that cannot be drawn stands as the normal view's card on the show's black,
+        // and the show moves past it as past any slide (viewer.md 「빌드와 오류」).
+        if let (Some(error), Some(t)) = (&out.error, out.transform) {
+            let size = self.canvas.cache().size_ahead(&deck, index);
+            let title = self.l10n.text_with(
+                VIEWER_SLIDES_FAILED_TITLE,
+                &Args::new().number("number", index as f64 + 1.0),
+            );
+            let reason = self.l10n.message(&reason::canvas_error(error));
+            ui.add(FailedSlide::new(
+                &self.look,
+                title,
+                reason,
+                t.slide_rect(size),
+            ));
+        }
         let press = pressed_at(ui, &out.response);
         // A slide whose picture the drawing threads still draw has no drawing kept yet. Its
         // drawing is laid out here (no raster) only when a press needs it or its trigger

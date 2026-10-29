@@ -15,6 +15,11 @@
 //! leaving it inconsistent. A build that fails keeps the last one that succeeded
 //! ([`Snapshot::problem`]) and is not tried again until something changes.
 //!
+//! **A place that moves.** A watch may report nothing when the folder or the file it watches
+//! is itself moved or removed, so the thread looks for it each [`QUIET`] while no change is
+//! about to be built: gone, it is marked so at once (nothing is built); back, it is followed again
+//! and read whole at once, held or not, as it was when opened.
+//!
 //! **Held changes.** While the window holds changes ([`SessionThread::hold`]), the thread takes
 //! nothing and reports [`Event::Waiting`] once for each change it holds back; [`SessionThread::apply`]
 //! takes what waits at once.
@@ -270,10 +275,9 @@ impl<P> Worker<P> {
                     }
                     self.inbox.recv_timeout(QUIET - quiet)
                 }
-                _ => self
-                    .inbox
-                    .recv()
-                    .map_err(|_| RecvTimeoutError::Disconnected),
+                // Nothing waits: the folder or the file is looked for each [`QUIET`], since a
+                // watch may report nothing when the watched place itself moves.
+                _ => self.inbox.recv_timeout(QUIET),
             };
             match command {
                 Ok(Command::Changed) => {
@@ -334,6 +338,27 @@ impl<P> Worker<P> {
                     }
                 }
                 Ok(Command::Stop) | Err(RecvTimeoutError::Disconnected) => return,
+                Err(RecvTimeoutError::Timeout) if last.is_none() || held => {
+                    match session.place_moved() {
+                        // Gone: the drain marks it so and builds nothing, held or not; what was held
+                        // went with it.
+                        Some(true) => {
+                            last = None;
+                            if !self.take(session) {
+                                return;
+                            }
+                        }
+                        // Back: followed again and read whole at once, held or not, as it was
+                        // opened (viewer.md 「폴더가 없어짐」, 「PPTX 파일이 없어짐」).
+                        Some(false) => {
+                            last = None;
+                            if !self.take(session) {
+                                return;
+                            }
+                        }
+                        None => {}
+                    }
+                }
                 Err(RecvTimeoutError::Timeout) => {}
             }
         }

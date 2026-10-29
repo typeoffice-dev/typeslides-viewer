@@ -26,6 +26,7 @@ viewer-fonts-unread-bare = 포함 글꼴 형식으로 저장되지 않아 쓰지
 ## Fonts installed on this computer
 viewer-fonts-installed-title = 이 컴퓨터에 설치된 글꼴로 그렸습니다
 viewer-fonts-installed-hint = 이 글꼴이 없는 컴퓨터에서는 다른 글꼴로 그려 배치가 다르게 보일 수 있습니다.
+viewer-fonts-installed-row = { $name } · { $slides }
 viewer-fonts-installed-turn-off = 설정에서 끄기
 
 ## Font sets the presentation needs and the app has not downloaded

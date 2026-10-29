@@ -14,35 +14,43 @@ use slideglance_look::tokens::slides::FIT_MARGIN;
 use slideglance_look::tokens::window::SLIDE_LIST_WIDTH;
 use slideglance_look::wheel::{Pages, Turn};
 use slideglance_look::widgets::{
-    ContextRow, Edge, FindField, Label, Notice, Report, SectionedList, StatusSegment, StatusState,
-    Surface, Tone, Toolbar, ToolbarCommand, ToolbarItem, WindowLayout, ZoomAnswer, ZoomNames,
-    ZoomSlider, context_menu, report_frame,
+    ContextRow, Edge, FindField, Label, ListSection, Notice, Report, SectionedList, StatusSegment,
+    StatusState, Surface, Tone, Toolbar, ToolbarCommand, ToolbarItem, WindowLayout, ZoomAnswer,
+    ZoomNames, ZoomSlider, context_menu, report_frame,
 };
+use slideglance_session::BuildState;
 
+use crate::build_state::writer_message;
 use crate::commands::{
     Command, ELEMENT_MENU, Notation, SLIDE_MENU, STATUS_BAR, Slot, TOOLBAR, left_out_of_menus,
     pinned, shortcut_text,
 };
-use crate::components::{PendingSlide, Place, SlideTile};
+use crate::components::{BuildFailure, ErrorRow, FailedSlide, PendingSlide, Place, SlideTile};
 use crate::hiding::tile_menu;
 use crate::hosts::StatusPopover;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::keys::VIEWER_SLIDES_NO_DECK_TITLE;
 use crate::keys::VIEWER_SLIDES_SHOWN;
-use crate::keys::VIEWER_STATUS_FONTS_SUBSTITUTED;
 use crate::keys::{
     VIEWER_COMMAND_ZOOM_FIT, VIEWER_COMMAND_ZOOM_IN, VIEWER_COMMAND_ZOOM_OUT, VIEWER_FIND_COUNT,
     VIEWER_FIND_HIT, VIEWER_FIND_NONE, VIEWER_SLIDE_POSITION, VIEWER_SLIDES_EMPTY_TITLE,
     VIEWER_SLIDES_EMPTY_TITLE__HINT, VIEWER_SLIDES_NOT_BUILT_TITLE, VIEWER_ZOOM_SLIDER,
+};
+use crate::keys::{
+    VIEWER_FONTS_INSTALLED_TURN_OFF, VIEWER_SLIDES_BUILD_FAILED_TITLE,
+    VIEWER_SLIDES_BUILD_FAILED_TITLE__HINT, VIEWER_SLIDES_FAILED_TITLE, VIEWER_STATUS_ERRORS,
+    VIEWER_STATUS_FONTS_INSTALLED, VIEWER_STATUS_FONTS_SUBSTITUTED,
 };
 #[cfg(target_arch = "wasm32")]
 use crate::keys::{
     VIEWER_STATUS_SNAPSHOT, VIEWER_WEB_FILE_ONLY_HINT, VIEWER_WEB_NO_DECK_TITLE,
     VIEWER_WEB_NO_DECK_TITLE__HINT,
 };
+use crate::reason;
 use crate::refusal::ReadingBar;
 use crate::sections::slide_runs;
 use crate::show::slide_failed;
+use crate::shown::Shown;
 use crate::{Hit, THUMBNAIL_WIDTH, View, Viewer, shown_in_show};
 
 /// What was pressed on the status bar's right group.
@@ -52,6 +60,12 @@ enum StatusPress {
     Command(Command),
     /// The zoom slider, at this step.
     Zoom(f32),
+}
+
+/// The status bar's indicators that open a popover, each the response it opens from.
+pub(crate) struct StatusAnchors {
+    fonts: Option<Response>,
+    installed: Option<Response>,
 }
 
 /// The space between two previews of the slide list.
@@ -206,10 +220,13 @@ impl Viewer {
     pub(crate) fn top_bar(&mut self, ctx: &Context, layout: &mut WindowLayout<'_>) {
         self.title_bar(ctx, layout);
         self.toolbar(ctx, layout);
-        let (fonts, pressed) =
+        let (anchors, pressed) =
             layout.status_bar(|ui| self.status_left(ui), |ui| self.status_right(ui));
-        if let Some(anchor) = fonts {
+        if let Some(anchor) = anchors.fonts {
             self.font_popover(&anchor);
+        }
+        if let Some(anchor) = anchors.installed {
+            self.installed_popover(&anchor);
         }
         match pressed {
             Some(StatusPress::Command(command)) => {
@@ -322,21 +339,41 @@ impl Viewer {
     }
 
     /// The status bar's left group (viewer.md 「창 구성」 상태 표시줄): the slide's position, the
-    /// UI language, the indicators that hold (how far a PDF export has come) and what the status
-    /// line says. The start page's holds no slide position.
-    fn status_left(&self, ui: &mut Ui) -> Option<Response> {
+    /// UI language, the indicators that hold (the errors of files that do not build, the
+    /// program writing the presentation, the fonts, how far a PDF export has come) and what the
+    /// status line says. The start page's holds no slide position, and a presentation that did
+    /// not build none either; one without slides stands at 「슬라이드 0/0」.
+    fn status_left(&self, ui: &mut Ui) -> StatusAnchors {
         let count = self.slide_count();
-        if self.shown.is_some() && count > 0 {
+        if self.deck().is_some() {
+            let number = match count {
+                0 => 0.0,
+                _ => self.slide as f64 + 1.0,
+            };
             let position = self.l10n.text_with(
                 VIEWER_SLIDE_POSITION,
                 &Args::new()
-                    .number("number", self.slide as f64 + 1.0)
+                    .number("number", number)
                     .number("count", count as f64),
             );
             ui.add(StatusSegment::new(&self.look, position));
         }
         ui.add(StatusSegment::new(&self.look, self.language_name()));
+        if let Some(count) = self.error_count() {
+            let errors = self.l10n.text_with(
+                VIEWER_STATUS_ERRORS,
+                &Args::new().number("count", count as f64),
+            );
+            ui.add(StatusSegment::new(&self.look, errors));
+        }
+        if let Some(writer) = self.shown.as_ref().and_then(Shown::writer) {
+            let text = self.l10n.message(&writer_message(writer));
+            ui.add(
+                StatusSegment::indicator(&self.look, Icon::Edit, text).state(StatusState::Accent),
+            );
+        }
         let fonts = self.font_indicator(ui);
+        let installed = self.installed_indicator(ui);
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(text) = self.export_progress() {
             ui.add(StatusSegment::indicator(
@@ -354,7 +391,64 @@ impl Viewer {
         if let Some(text) = self.status() {
             ui.add(StatusSegment::new(&self.look, text));
         }
-        fonts
+        StatusAnchors { fonts, installed }
+    }
+
+    /// How many errors the slide area lists while the files have never built; `None` once
+    /// they have, or while nothing is shown.
+    fn error_count(&self) -> Option<usize> {
+        let shown = self.shown.as_ref()?;
+        (shown.build() == BuildState::Failed && shown.built().is_none())
+            .then(|| shown.errors().len())
+    }
+
+    /// 「이 컴퓨터의 글꼴 n」 while a slide drawn so far was drawn in a font installed on the
+    /// machine, on while its popover is open; its response, which the popover opens from.
+    fn installed_indicator(&self, ui: &mut Ui) -> Option<Response> {
+        self.shown.as_ref()?;
+        let count = self.font_report.installed.len();
+        if count == 0 {
+            return None;
+        }
+        let text = self.l10n.text_with(
+            VIEWER_STATUS_FONTS_INSTALLED,
+            &Args::new().number("count", count as f64),
+        );
+        let state = match self.hosts.popovers.is_open(&StatusPopover::Installed) {
+            true => StatusState::On,
+            false => StatusState::Plain,
+        };
+        Some(
+            ui.add(
+                StatusSegment::indicator(&self.look, Icon::Desktop, text)
+                    .clickable(true)
+                    .state(state),
+            ),
+        )
+    }
+
+    /// The popover of 「이 컴퓨터의 글꼴 n」 above `anchor`: the families drawn in fonts
+    /// installed on the machine with their slides, the hint and 「설정에서 끄기」, which opens
+    /// 설정 › 글꼴.
+    fn installed_popover(&mut self, anchor: &Response) {
+        if anchor.clicked() {
+            self.hosts.popovers.toggle(StatusPopover::Installed);
+        }
+        let sections = self.font_report.installed_sections(&self.l10n);
+        let link = self.l10n.text(VIEWER_FONTS_INSTALLED_TURN_OFF);
+        let look = &self.look;
+        let frame = report_frame(colors_of(&anchor.ctx));
+        let mut turn_off = false;
+        self.hosts
+            .popovers
+            .show(&StatusPopover::Installed, anchor, frame, |ui| {
+                let answer = Report::new(look, &sections).link(link).show(ui);
+                turn_off = answer.link.is_some_and(|l| l.clicked());
+            });
+        if turn_off {
+            self.hosts.popovers.close();
+            self.open_font_settings();
+        }
     }
 
     /// 「글꼴 대체 n」 while the report has a row, on while its popover is open; its response,
@@ -447,7 +541,8 @@ impl Viewer {
             return None;
         }
         let shown = self.shown_scale();
-        let percent = self.zoom_label()?;
+        // Before a slide is drawn (none built, none in the presentation) no scale is known.
+        let percent = self.zoom_label();
         let l10n = &self.l10n;
         let names = ZoomNames {
             zoom_out: l10n.text(VIEWER_COMMAND_ZOOM_OUT),
@@ -480,6 +575,10 @@ impl Viewer {
     /// until they land, and a screenful past each end of them asked for next
     /// ([`Need::Ahead`]), the way it last scrolled first.
     fn slide_list(&mut self, ui: &mut Ui) {
+        if self.shown.is_none() {
+            self.pending_list(ui);
+            return;
+        }
         let (Some(session), Some(Ok(_))) = (&self.shown, &self.fonts) else {
             return;
         };
@@ -517,13 +616,14 @@ impl Viewer {
                     Need::Shown,
                     false,
                 );
-                let (picture, pending) = match shown {
-                    Ahead::Drawn(t) | Ahead::Standing(t) => (Some(t), false),
-                    Ahead::Waiting => (None, true),
-                    Ahead::Failed(_) => (None, false),
+                let (picture, pending, failed) = match shown {
+                    Ahead::Drawn(t) | Ahead::Standing(t) => (Some(t), false, false),
+                    Ahead::Waiting => (None, true, false),
+                    Ahead::Failed(_) => (None, false, true),
                 };
                 let tile = SlideTile::new(picture, size, l10n.number(index as f64 + 1.0, Some(0)))
                     .pending(pending)
+                    .failed(failed.then_some(look))
                     .chosen(index == chosen || chosen_set.contains(&index))
                     .hidden(!shown_in_show(deck, index));
                 let response = ui.add(tile);
@@ -554,6 +654,24 @@ impl Viewer {
         if let Some(menu) = menu {
             self.tile_menu_pressed(&ctx, menu);
         }
+    }
+
+    /// The slide list while a presentation's first build runs: once it knows how many slides
+    /// it makes, that many hatched previews of a 16:9 slide (viewer.md 「상태와 문구」 빌드하는 중).
+    fn pending_list(&mut self, ui: &mut Ui) {
+        let Some(count) = self.pending_slides() else {
+            return;
+        };
+        let size = vec2(THUMBNAIL_WIDTH, THUMBNAIL_WIDTH * 9.0 / 16.0);
+        let sections = [ListSection::rows(count)];
+        let l10n = &self.l10n;
+        SectionedList::new(&self.look, "pending list", &sections, size.y + LIST_GAP).show(
+            ui,
+            |ui, row| {
+                let number = l10n.number(row.index as f64 + 1.0, Some(0));
+                ui.add(SlideTile::new(None, size, number).pending(true));
+            },
+        );
     }
 
     /// What the slide area says with nothing open. The desktop shows the start page instead;
@@ -590,6 +708,23 @@ impl Viewer {
                     }
                 }
                 (None, None) => self.no_presentation(),
+                (Some(shown), _) if shown.build() == BuildState::Failed => {
+                    let rows: Vec<ErrorRow> = shown
+                        .errors()
+                        .iter()
+                        .map(|e| ErrorRow {
+                            sentence: self.l10n.message(&e.sentence),
+                            place: e.place.as_ref().map(|p| self.l10n.message(p)),
+                        })
+                        .collect();
+                    ui.add(BuildFailure::new(
+                        &self.look,
+                        self.l10n.text(VIEWER_SLIDES_BUILD_FAILED_TITLE),
+                        self.l10n.text(VIEWER_SLIDES_BUILD_FAILED_TITLE__HINT),
+                        &rows,
+                    ));
+                    return;
+                }
                 (Some(_), _) => Notice::new(self.l10n.text(VIEWER_SLIDES_NOT_BUILT_TITLE)),
             };
             ui.add(notice);
@@ -625,6 +760,20 @@ impl Viewer {
         {
             let size = self.canvas.cache().size_ahead(&built.deck, self.slide);
             ui.put(t.slide_rect(size), PendingSlide);
+        }
+        if let (Some(error), Some(t)) = (&out.error, out.transform) {
+            let size = self.canvas.cache().size_ahead(&built.deck, self.slide);
+            let title = self.l10n.text_with(
+                VIEWER_SLIDES_FAILED_TITLE,
+                &Args::new().number("number", self.slide as f64 + 1.0),
+            );
+            let reason = self.l10n.message(&reason::canvas_error(error));
+            ui.add(FailedSlide::new(
+                &self.look,
+                title,
+                reason,
+                t.slide_rect(size),
+            ));
         }
         if self.canvas.zoom == Zoom::Fit
             && let Some(t) = out.transform

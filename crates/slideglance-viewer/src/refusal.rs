@@ -245,6 +245,15 @@ impl Viewer {
     /// What the slide area says while the presentation being read has nothing to show: its
     /// bytes being read (「여는 중」), then its first build's step (「빌드하는 중」), each with
     /// how far it has come when that is known.
+    /// How many slides the first build of the presentation being opened makes, once it knows:
+    /// the slide list holds that many hatched previews until they are drawn.
+    pub(crate) fn pending_slides(&self) -> Option<usize> {
+        match self.reading.as_ref()?.progress {
+            Some(BuildState::Building { total, .. }) if total > 0 => Some(total),
+            _ => None,
+        }
+    }
+
     pub(crate) fn reading_notice(&self) -> Option<ReadingNotice> {
         let reading = self.reading.as_ref()?;
         let opening = |bar| {

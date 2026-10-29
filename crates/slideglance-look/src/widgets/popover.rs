@@ -6,8 +6,8 @@
 use std::sync::Arc;
 
 use egui::{
-    Color32, CornerRadius, FontFamily, FontId, Frame, Galley, Response, Role, Sense, Stroke, Ui,
-    Widget, pos2, vec2,
+    Color32, CornerRadius, CursorIcon, FontFamily, FontId, Frame, Galley, Rect, Response, Role,
+    Sense, Stroke, Ui, Widget, pos2, vec2,
 };
 use slideglance_l10n::ScreenText;
 
@@ -49,39 +49,104 @@ pub struct ReportSection {
     pub hint: Option<ScreenText>,
 }
 
-/// A status indicator's popover content: its sections, one under another.
+/// A status indicator's popover content: its sections, one under another, and an optional
+/// link at its foot (「설정에서 끄기」 under 「이 컴퓨터의 글꼴」's hint).
 #[derive(Debug)]
 pub struct Report<'a> {
     look: &'a Look,
     sections: &'a [ReportSection],
+    link: Option<ScreenText>,
+}
+
+/// What a drawn report answers: the box, and its link when it has one.
+#[derive(Debug)]
+pub struct ReportAnswer {
+    pub response: Response,
+    pub link: Option<Response>,
 }
 
 impl<'a> Report<'a> {
     /// The report of `sections`.
     #[must_use]
     pub fn new(look: &'a Look, sections: &'a [ReportSection]) -> Self {
-        Report { look, sections }
+        Report {
+            look,
+            sections,
+            link: None,
+        }
+    }
+
+    /// Ends the report with the link `text`, on the hints' fill under the last section.
+    #[must_use]
+    pub fn link(mut self, text: ScreenText) -> Self {
+        self.link = Some(text);
+        self
+    }
+
+    /// Draws the report in `ui` and answers its box and its link.
+    pub fn show(self, ui: &mut Ui) -> ReportAnswer {
+        let width = popover::REPORT_WIDTH;
+        ui.set_width(width);
+        ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+        let mut link = None;
+        let response = ui
+            .vertical(|ui| {
+                for (i, section) in self.sections.iter().enumerate() {
+                    header(ui, &section.title, i > 0);
+                    for row in &section.rows {
+                        report_row(ui, self.look, row);
+                    }
+                    if let Some(hint) = &section.hint {
+                        let last = i + 1 == self.sections.len() && self.link.is_none();
+                        report_hint(ui, hint, last);
+                    }
+                }
+                if let Some(text) = &self.link {
+                    link = Some(report_link(ui, text));
+                }
+            })
+            .response;
+        ReportAnswer { response, link }
     }
 }
 
 impl Widget for Report<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let width = popover::REPORT_WIDTH;
-        ui.set_width(width);
-        ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-        ui.vertical(|ui| {
-            for (i, section) in self.sections.iter().enumerate() {
-                header(ui, &section.title, i > 0);
-                for row in &section.rows {
-                    report_row(ui, self.look, row);
-                }
-                if let Some(hint) = &section.hint {
-                    report_hint(ui, hint, i + 1 == self.sections.len());
-                }
-            }
-        })
-        .response
+        self.show(ui).response
     }
+}
+
+/// The link at a report's foot, in the link colour on the hints' fill, the box's lower corners
+/// rounded with it; the hand pointer over it.
+fn report_link(ui: &mut Ui, text: &ScreenText) -> Response {
+    let p = colors(ui);
+    let (pad_x, pad_y) = popover::HINT_PADDING;
+    let width = popover::REPORT_WIDTH;
+    let galley = wrapped(ui, text, text::POPOVER_HINT, p.link, width - pad_x * 2.0);
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(width, galley.size().y + pad_y * 2.0), Sense::click());
+    if ui.is_rect_visible(rect) {
+        let corners = CornerRadius {
+            nw: 0,
+            ne: 0,
+            sw: popover::RADIUS,
+            se: popover::RADIUS,
+        };
+        ui.painter().rect_filled(rect, corners, p.pane);
+        let at = pos2(rect.left() + pad_x, rect.top());
+        let text_rect = Rect::from_min_size(at, galley.size());
+        ui.painter().galley(at, galley, p.link);
+        if response.hovered() {
+            ui.painter().hline(
+                text_rect.x_range(),
+                text_rect.bottom(),
+                Stroke::new(LINE_WIDTH, p.link),
+            );
+        }
+    }
+    let response = response.on_hover_cursor(CursorIcon::PointingHand);
+    name(&response, Role::Link, true, text);
+    response
 }
 
 /// A section's bold header, with a line above it when a section stands above; the line under

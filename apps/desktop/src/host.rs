@@ -26,14 +26,14 @@
 use std::cell::RefCell;
 use std::fs;
 use std::mem;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
 use eframe::egui::{
     Context, Pos2, Ui, Vec2, ViewportBuilder, ViewportCommand, ViewportId, ViewportInfo,
 };
-use slideglance_font::AppFonts;
+use slideglance_font::{AppFonts, InstalledFonts};
 use slideglance_l10n::Language;
 #[cfg(target_os = "macos")]
 use slideglance_l10n::Message;
@@ -49,7 +49,7 @@ use slideglance_viewer::{IMAGE_BUDGET, ImageCache, Viewer};
 use crate::colour;
 use crate::desktop;
 use crate::dialogs::{Answered, FileDialogs, Rfd, take_ask};
-use crate::fonts::FontWatch;
+use crate::fonts::{FontWatch, desktop_fonts};
 #[cfg(target_os = "macos")]
 use crate::menu::{ListedWindow, MenuBar, MenuChoice};
 use crate::motion::SystemMotion;
@@ -183,6 +183,9 @@ pub struct Host {
     /// The number the next window's viewport is named after.
     next: u64,
     fonts: Option<Arc<AppFonts>>,
+    /// The folder of the app font set, which the set is read from again when 「컴퓨터에 설치된
+    /// 글꼴 사용」 changes.
+    font_dir: Option<PathBuf>,
     images: Arc<ImageCache>,
     font_watch: Option<FontWatch>,
     motion: SystemMotion,
@@ -205,7 +208,7 @@ impl Host {
     pub fn new(
         ctx: &Context,
         mut first: Viewer,
-        fonts: Option<Arc<AppFonts>>,
+        (fonts, font_dir): (Option<Arc<AppFonts>>, Option<PathBuf>),
         places: WindowPlaces,
     ) -> Self {
         let images = Arc::new(ImageCache::new(IMAGE_BUDGET));
@@ -247,6 +250,7 @@ impl Host {
             front: ViewportId::ROOT,
             next: 1,
             fonts,
+            font_dir,
             images,
             font_watch,
             motion: SystemMotion::new(),
@@ -373,6 +377,7 @@ impl Host {
                 .viewer
                 .press_counts(crate::click_counts::take());
         }
+        self.follow_font_setting(&ctx, at);
         self.follow_fonts(&ctx);
         let count = self.shown().count();
         let reduce = self.motion.reduce();
@@ -715,6 +720,35 @@ impl Host {
         let _ = at;
     }
 
+    /// 「컴퓨터에 설치된 글꼴 사용」 changed in a window's settings: the app font set is read
+    /// again with the installed fonts or without them, every window takes it and opens its
+    /// presentation again, and the installed fonts are watched only while they are read.
+    fn follow_font_setting(&mut self, ctx: &Context, at: usize) {
+        let wanted = self.windows[at].viewer.settings().installed_fonts;
+        let reads = self
+            .fonts
+            .as_ref()
+            .is_some_and(|set| set.installed().is_some());
+        if wanted == reads || self.fonts.is_none() {
+            return;
+        }
+        let installed = wanted.then(InstalledFonts::system);
+        let (fonts, message) = desktop_fonts(self.font_dir.clone(), installed);
+        self.font_watch = fonts
+            .as_ref()
+            .and_then(|set| set.installed())
+            .and_then(|installed| FontWatch::new(installed));
+        self.fonts = fonts;
+        for window in &mut self.windows {
+            window.viewer.set_app_fonts(self.fonts.clone());
+            window.viewer.reopen();
+            if let Some(message) = &message {
+                window.viewer.notify(message.clone());
+            }
+            ctx.request_repaint_of(window.id);
+        }
+    }
+
     /// A font installed or removed: the folders' listing is read again and, when the index
     /// changed, every window builds its presentation again; only the slides whose families the
     /// change touched are laid out again.
@@ -727,7 +761,7 @@ impl Host {
                 .is_some_and(|installed| installed.refresh())
         {
             for window in &mut self.windows {
-                window.viewer.faces_arrived();
+                window.viewer.installed_fonts_changed();
                 ctx.request_repaint_of(window.id);
             }
         }
