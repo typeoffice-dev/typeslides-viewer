@@ -19,9 +19,9 @@ mod support;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use egui::{Context, Event, Modifiers, PointerButton, Rect, pos2, vec2};
+use egui::{Context, Event, Modifiers, PointerButton, Rect, Role, pos2, vec2};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_doc::ENTRY;
 use slideglance_l10n::Language;
 use slideglance_l10n::Localizer;
@@ -193,9 +193,20 @@ fn harness_in(v: Viewer, language: Language) -> Harness<'static, Framed> {
     h
 }
 
-/// A secondary press on the slide list's row of slide `number`.
+/// A secondary press on the slide list's row of slide `number`, named by its number and the
+/// states it is marked with.
 fn menu_on(h: &mut Harness<'static, Framed>, number: &str) {
-    let p = h.get_by_label(number).rect().center();
+    let marked = format!("{number}, ");
+    let p = h
+        .get_all_by_role(Role::ListItem)
+        .find(|n| {
+            n.accesskit_node()
+                .label()
+                .is_some_and(|l| l == number || l.starts_with(&marked))
+        })
+        .expect("the slide list has the row")
+        .rect()
+        .center();
     h.hover_at(p);
     h.run();
     for pressed in [true, false] {

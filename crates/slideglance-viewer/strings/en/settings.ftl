@@ -33,17 +33,20 @@ viewer-settings-auto-apply = Reload automatically when the file changes
     .description = Shows the file again as soon as it changes. When off, click Reload.
 
 ## View
-viewer-settings-on-open = When opening a presentation
+viewer-settings-group-on-open = When opening a presentation
+viewer-settings-group-changes = Changes from outside
 viewer-settings-on-open-view = View
 viewer-settings-on-open-last-view = Last used view
 viewer-settings-on-open-zoom = Zoom
 viewer-settings-on-open-last-zoom = Last zoom
 viewer-settings-show-notes = Show the speaker notes pane
+    .description = Opens the speaker notes pane under the slide in the normal view.
 viewer-settings-open-comments = Open the comments pane when there are comments
+    .description = Opens the comments pane on the right when a presentation with comments opens.
 viewer-settings-mark-changed = Mark changed slides
-    .description = When off, “Just changed” is not shown. Slides are still drawn again.
+    .description = Marks a slide an editor or an agent changed “Just changed” in the slide list.
 viewer-settings-follow-changes = Go to changed slides
-    .description = The slide show and the presenter view do not move, even when this is on.
+    .description = Opens a slide that changes while you look at another. Never during a slide show.
 
 ## Slide show
 viewer-settings-show-display = Display for the slide show

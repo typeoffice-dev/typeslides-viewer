@@ -444,16 +444,56 @@
         "command:unhide-slide@web",
         "frame:뷰어 웹 · 숨긴 슬라이드를 저장하지 않음"
       ]
+    },
+    "desktop/notes-pane": {
+      "covers": [
+        "command:notes@desktop",
+        "frame:뷰어 · 노트 창 접음"
+      ]
+    },
+    "desktop/zoom-scroll": {
+      "covers": [
+        "frame:뷰어 · 확대"
+      ]
+    },
+    "desktop/find-results": {
+      "covers": [
+        "frame:뷰어 · 슬라이드에서 찾기",
+        "frame:뷰어 · 찾기 결과 없음",
+        "state:찾기 · 결과 있음",
+        "state:찾기 · 결과 없음",
+        "state:찾기 · 닫기"
+      ]
+    },
+    "desktop/comments": {
+      "covers": [
+        "command:comments@desktop",
+        "frame:뷰어 · 메모 창"
+      ]
+    },
+    "desktop/changed-outside": {
+      "covers": [
+        "frame:뷰어 · 바깥에서 바뀐 프레젠테이션"
+      ]
+    },
+    "desktop/settings-view": {
+      "covers": [
+        "frame:뷰어 · 설정 · 보기"
+      ]
+    },
+    "desktop/sorter-frame": {
+      "covers": [
+        "frame:뷰어 · 여러 슬라이드"
+      ]
+    },
+    "web/panes": {
+      "covers": [
+        "command:notes@web",
+        "command:comments@web"
+      ]
     }
   },
   "waiting": {
-    "command:notes": "V10",
-    "frame:뷰어 · 바깥에서 바뀐 프레젠테이션": "V10",
-    "frame:뷰어 · 노트 창 접음": "V10",
-    "frame:뷰어 · 확대": "V10",
-    "frame:뷰어 · 설정 · 보기": "V10",
-    "command:comments": "V16",
-    "frame:뷰어 · 메모 창": "V16",
     "command:go-to-number": "V17",
     "command:all-slides": "V17",
     "command:black-screen": "V17",
@@ -498,12 +538,6 @@
     "state:슬라이드 쇼와 발표자 보기 · 발표자 보기 · 노트 없음": "V17",
     "state:슬라이드 쇼와 발표자 보기 · 발표자 보기 · 펜": "V17",
     "state:슬라이드 쇼와 발표자 보기 · 발표자 보기 · 기타 옵션": "V17",
-    "frame:뷰어 · 슬라이드에서 찾기": "V12",
-    "frame:뷰어 · 찾기 결과 없음": "V12",
-    "state:찾기 · 결과 있음": "V12",
-    "state:찾기 · 결과 없음": "V12",
-    "state:찾기 · 닫기": "V12",
-    "frame:뷰어 · 여러 슬라이드": "V13",
     "frame:뷰어 · 문서 변형 보기": "V21",
     "frame:뷰어 · 글꼴 받기 확인": "V29",
     "frame:뷰어 · 글꼴 받는 중": "V29",

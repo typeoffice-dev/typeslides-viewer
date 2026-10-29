@@ -33,17 +33,20 @@ viewer-settings-auto-apply = 파일이 수정되면 자동으로 새로 고침
     .description = 파일이 수정되면 바로 다시 표시합니다. 끄면 「새로 고침」을 눌러야 다시 표시합니다.
 
 ## View
-viewer-settings-on-open = 프레젠테이션을 열 때
+viewer-settings-group-on-open = 프레젠테이션을 열 때
+viewer-settings-group-changes = 바깥에서 바뀐 내용
 viewer-settings-on-open-view = 보기
 viewer-settings-on-open-last-view = 마지막으로 쓴 보기
 viewer-settings-on-open-zoom = 확대
 viewer-settings-on-open-last-zoom = 마지막 배율
 viewer-settings-show-notes = 발표자 노트 창 표시
+    .description = 기본 보기의 슬라이드 아래에 발표자 노트 창을 엽니다.
 viewer-settings-open-comments = 메모가 있으면 메모 창 열기
+    .description = 메모가 있는 프레젠테이션을 열 때 오른쪽에 메모 창을 엽니다.
 viewer-settings-mark-changed = 바뀐 슬라이드 표시
-    .description = 끄면 「방금 바뀜」을 표시하지 않습니다. 슬라이드는 그대로 다시 그립니다.
+    .description = 편집기나 에이전트가 고친 슬라이드에 슬라이드 목록에서 「방금 바뀜」을 표시합니다.
 viewer-settings-follow-changes = 바뀐 슬라이드로 이동
-    .description = 켜도 슬라이드 쇼와 발표자 보기에서는 이동하지 않습니다.
+    .description = 보고 있지 않은 슬라이드가 바뀌면 그 슬라이드를 엽니다. 슬라이드 쇼 중에는 이동하지 않습니다.
 
 ## Slide show
 viewer-settings-show-display = 쇼를 띄울 디스플레이

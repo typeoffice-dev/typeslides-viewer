@@ -38,12 +38,13 @@ use crate::keys::{
     VIEWER_SETTINGS_PDF_HIDDEN, VIEWER_SETTINGS_PDF_HIDDEN__DESCRIPTION,
     VIEWER_SETTINGS_SECTION_ABOUT, VIEWER_SETTINGS_SECTION_ACCESSIBILITY,
     VIEWER_SETTINGS_SECTION_FONTS, VIEWER_SETTINGS_SECTION_GENERAL, VIEWER_SETTINGS_SECTION_PDF,
-    VIEWER_SETTINGS_SECTION_SHOW, VIEWER_SETTINGS_SHOW_HIDDEN,
+    VIEWER_SETTINGS_SECTION_SHOW, VIEWER_SETTINGS_SECTION_VIEW, VIEWER_SETTINGS_SHOW_HIDDEN,
     VIEWER_SETTINGS_SHOW_HIDDEN__DESCRIPTION,
 };
 use crate::settings::{Appearance, Motion, Section};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::settings::{PdfFolder, Startup};
+use crate::settings_view::ViewIntent;
 use crate::{BarCommand, Page, Viewer};
 
 /// What the user did on a page of the settings.
@@ -70,6 +71,8 @@ enum Intent {
     #[cfg(not(target_arch = "wasm32"))]
     InstalledFonts(bool),
     Motion(Motion),
+    /// Changed a value of the 「보기」 section.
+    View(ViewIntent),
     /// Chose a section in the menu.
     Section(Section),
     /// Pressed the menu's back row.
@@ -91,6 +94,7 @@ impl Section {
     fn label(self) -> Key {
         match self {
             Section::General => VIEWER_SETTINGS_SECTION_GENERAL,
+            Section::View => VIEWER_SETTINGS_SECTION_VIEW,
             Section::Show => VIEWER_SETTINGS_SECTION_SHOW,
             Section::Fonts => VIEWER_SETTINGS_SECTION_FONTS,
             Section::PdfExport => VIEWER_SETTINGS_SECTION_PDF,
@@ -102,6 +106,7 @@ impl Section {
     fn icon(self) -> Icon {
         match self {
             Section::General => Icon::Settings,
+            Section::View => Icon::SlideText,
             Section::Show => Icon::SlidePlay,
             Section::Fonts => Icon::TextFont,
             Section::PdfExport => Icon::ArrowExport,
@@ -155,6 +160,9 @@ impl Viewer {
                     ui.add(PageTitle(l10n.text(section.label())));
                     scrolled(ui, "slideglance-viewer-settings", |ui| match section {
                         Section::General => self.general_rows(ui, &mut intents),
+                        Section::View => {
+                            intents.extend(self.view_rows(ui).into_iter().map(Intent::View));
+                        }
                         Section::Show => self.show_rows(ui, &mut intents),
                         Section::Fonts => self.font_rows(ui, &mut intents),
                         Section::PdfExport => self.pdf_rows(ui, &mut intents),
@@ -539,6 +547,7 @@ impl Viewer {
                     self.change_settings(|s| s.appearance = appearance);
                 }
                 Intent::Motion(motion) => self.change_settings(|s| s.motion = motion),
+                Intent::View(intent) => self.apply_view_intent(intent),
                 Intent::Section(section) => self.open_page(Page::Settings(section)),
                 Intent::Back => self.close_page(),
                 Intent::ShowLicenses => self.open_page(Page::Licenses),

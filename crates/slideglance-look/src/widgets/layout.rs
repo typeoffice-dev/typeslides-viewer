@@ -4,9 +4,11 @@
 
 use std::fmt::{self, Debug, Formatter};
 
+use std::ops::RangeInclusive;
+
 use egui::{
-    Align, AsIdSalt, CentralPanel, Color32, Frame, Id, Layout, Margin, Panel, Rect, Response,
-    ScrollArea, Sense, Stroke, Ui, UiBuilder, pos2, vec2,
+    Align, AsIdSalt, CentralPanel, Color32, CursorIcon, Frame, Id, Layout, Margin, Panel, Rect,
+    Response, Role, ScrollArea, Sense, Stroke, Ui, UiBuilder, WidgetInfo, pos2, vec2,
 };
 
 use super::command_bar::{Toolbar, ToolbarResponse};
@@ -17,7 +19,7 @@ use crate::palette::{Palette, colors};
 use crate::tokens::dialog::BUTTON_GAP as BUTTON_ROW_GAP;
 use crate::tokens::status::{SEGMENT_GAP, STATUS_BAR_HEIGHT};
 use crate::tokens::toolbar::{BUTTON_GAP, TOOLBAR_HEIGHT};
-use crate::tokens::{LINE_WIDTH, show};
+use crate::tokens::{LINE_WIDTH, RESIZE_REACH, show};
 
 /// What a part of the window is drawn on (viewer.md 「색」).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -290,6 +292,73 @@ impl<'u> WindowLayout<'u> {
             .frame(surface.frame(colors(self.ui)))
             .show(self.ui, add)
             .inner
+    }
+
+    /// A pane at `edge` on `surface` whose size the person drags at its inner edge: `size`
+    /// points across, kept within `range`, and changed by the drag. The edge is a splitter
+    /// named `name` for the screen reader, its pointer the resize cursor.
+    pub fn resizable_pane<R>(
+        &mut self,
+        edge: Edge,
+        size: &mut f32,
+        range: RangeInclusive<f32>,
+        name: &str,
+        surface: Surface,
+        add: impl FnOnce(&mut Ui) -> R,
+    ) -> R {
+        let id = self.part_id("resizable pane", edge);
+        *size = size.clamp(*range.start(), *range.end());
+        let panel = match edge {
+            Edge::Top => Panel::top(id),
+            Edge::Bottom => Panel::bottom(id),
+            Edge::Left => Panel::left(id),
+            Edge::Right => Panel::right(id),
+        };
+        let shown = panel
+            .resizable(false)
+            .exact_size(*size)
+            .frame(surface.frame(colors(self.ui)))
+            .show(self.ui, add);
+        let rect = shown.response.rect;
+        let reach = RESIZE_REACH / 2.0;
+        let (handle, cursor) = match edge {
+            Edge::Top => (
+                Rect::from_x_y_ranges(
+                    rect.x_range(),
+                    rect.bottom() - reach..=rect.bottom() + reach,
+                ),
+                CursorIcon::ResizeVertical,
+            ),
+            Edge::Bottom => (
+                Rect::from_x_y_ranges(rect.x_range(), rect.top() - reach..=rect.top() + reach),
+                CursorIcon::ResizeVertical,
+            ),
+            Edge::Left => (
+                Rect::from_x_y_ranges(rect.right() - reach..=rect.right() + reach, rect.y_range()),
+                CursorIcon::ResizeHorizontal,
+            ),
+            Edge::Right => (
+                Rect::from_x_y_ranges(rect.left() - reach..=rect.left() + reach, rect.y_range()),
+                CursorIcon::ResizeHorizontal,
+            ),
+        };
+        let response = self
+            .ui
+            .interact(handle, id.with("resize"), Sense::drag())
+            .on_hover_cursor(cursor);
+        let named = name.to_owned();
+        response.widget_info(move || WidgetInfo::labeled(Role::Splitter, true, named.clone()));
+        if response.dragged() {
+            let delta = response.drag_delta();
+            let grown = match edge {
+                Edge::Top => delta.y,
+                Edge::Bottom => -delta.y,
+                Edge::Left => delta.x,
+                Edge::Right => -delta.x,
+            };
+            *size = (*size + grown).clamp(*range.start(), *range.end());
+        }
+        shown.inner
     }
 
     /// The body: what the bars and panes left, on `surface`.

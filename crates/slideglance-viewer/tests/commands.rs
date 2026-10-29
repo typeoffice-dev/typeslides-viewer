@@ -660,11 +660,14 @@ fn the_menu_bar_rows_are_commands_of_the_table() {
                 if *check {
                     for view in [View::Normal, View::Sorter, View::Reading] {
                         v.set_view(view);
+                        // The notes pane opens with the presentation in the normal view; the test
+                        // deck has no comments, so the comments pane never shows.
                         let on = matches!(
                             (command, view),
                             (Command::Normal, View::Normal)
                                 | (Command::Sorter, View::Sorter)
                                 | (Command::Reading, View::Reading)
+                                | (Command::Notes, View::Normal)
                         );
                         assert_eq!(v.checked(*command), on, "{command:?} in {view:?}");
                     }
@@ -963,7 +966,13 @@ const ACTIONS: &[(&str, &[(&str, &str)])] = &[
     ("page = Some(", &[]),
     ("ViewportCommand::Close", &[]),
     (".set_view(", &[]),
-    ("canvas.zoom = ", &[]),
+    (
+        "canvas.zoom = ",
+        &[(
+            "lib.rs",
+            "a presentation opens at the last zoom when the settings ask for it",
+        )],
+    ),
     (".step_to_end(", &[]),
     (".advance(", &[]),
     (

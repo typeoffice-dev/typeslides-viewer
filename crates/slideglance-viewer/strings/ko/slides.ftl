@@ -23,3 +23,5 @@ viewer-slides-state-building = 그리는 중
 viewer-slides-section-collapse = 섹션 접기
 viewer-slides-section-expand = 섹션 펼치기
 viewer-slides-shown = 슬라이드 { $number }
+viewer-slides-state-changed = 방금 바뀜
+viewer-slides-state-hits = 결과 { $count }개

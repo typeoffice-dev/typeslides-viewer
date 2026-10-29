@@ -36,7 +36,9 @@ use slideglance_l10n::ScreenText;
 pub use button::Button;
 pub use catalogue::{CATALOGUE, CatalogueEntry};
 pub use checkbox::Checkbox;
-pub use command_bar::{FindField, Toolbar, ToolbarCommand, ToolbarItem, ToolbarResponse};
+pub use command_bar::{
+    FindField, FindStep, FindSteps, Toolbar, ToolbarCommand, ToolbarItem, ToolbarResponse,
+};
 pub use dialog::{Dialog, DialogButton, DialogKind, DialogResponse};
 pub use dropdown::Dropdown;
 pub use field::TextField;

@@ -7,6 +7,7 @@
 //! | 「뷰어 · 설정 · 일반」 | `settings_general` |
 //! | 「뷰어 · 어둡게 · 설정 · 일반」 | `settings_general_dark` |
 //! | 「뷰어 · 설정 · 표시 언어 목록」 | `settings_language_list` |
+//! | 「뷰어 · 설정 · 보기」 | `settings_view` |
 //! | 「뷰어 · 설정 · PDF 내보내기」 | `settings_pdf` |
 //! | 「뷰어 · 설정 · 접근성」 | `settings_accessibility` |
 //! | 「뷰어 · 설정 · 정보」 | `settings_about` |
@@ -17,7 +18,7 @@
 //! | 「뷰어 · 새 버전의 설정」 | `settings_newer` |
 //! | 「뷰어 · 설정을 저장하지 못함」 | `settings_unsaved` |
 //!
-//! The settings menu of a frame lists the sections whose values something reads (일반, PDF
+//! The settings menu of a frame lists the sections whose values something reads (일반, 보기, PDF
 //! 내보내기, 접근성, 정보); the mockup's frames draw the full menu the later sections complete,
 //! and the 접근성 frame's rows the screen reader and focus rows V23 adds.
 
@@ -38,7 +39,9 @@ use slideglance_session::Session;
 use slideglance_viewer::about::{AboutInfo, License, LicenseGroup, Use, UsedBy};
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::keys::VIEWER_ABOUT_COPY_INFO;
-use slideglance_viewer::settings::{Appearance, Motion, PdfFolder, Section, Startup};
+use slideglance_viewer::settings::{
+    Appearance, Motion, OpenView, OpenZoom, PdfFolder, Section, Startup,
+};
 use slideglance_viewer::{Page, Viewer, resources};
 use support::{Framed, KITTEST_MARGIN, framed, scratch};
 
@@ -202,6 +205,10 @@ fn language_list_state(
     h
 }
 
+fn view_page(dir: &Path, language: Language, size: (f32, f32)) -> Harness<'static, Framed> {
+    page_at(dir, Page::Settings(Section::View), language, size)
+}
+
 fn pdf_page(dir: &Path, language: Language, size: (f32, f32)) -> Harness<'static, Framed> {
     page_at(dir, Page::Settings(Section::PdfExport), language, size)
 }
@@ -275,6 +282,7 @@ fn unsaved_state(dir: &Path, language: Language, size: (f32, f32)) -> Harness<'s
 const FRAMES: &[(&str, MakeFrame)] = &[
     ("settings_general", general_page),
     ("settings_language_list", language_list_state),
+    ("settings_view", view_page),
     ("settings_pdf", pdf_page),
     ("settings_accessibility", accessibility_page),
     ("settings_about", about_page),
@@ -321,6 +329,43 @@ fn language_list() {
     h.get_by_label("한국어");
     h.get_by_label("English");
     h.snapshot("settings_language_list");
+}
+
+#[test]
+fn view() {
+    let mut h = frame("settings_view");
+    h.snapshot("settings_view");
+}
+
+/// Each row of 「보기」 changes the value the viewer opens a presentation with.
+#[test]
+fn the_view_section_changes_the_values_a_presentation_opens_with() {
+    let dir = scratch("settings-page-view");
+    let mut v = viewer_with_about(&dir, &[]);
+    v.open_page(Page::Settings(Section::View));
+    let mut h = framed(v, Language::Korean, WINDOW);
+    h.get_by_label("보기: 기본").click();
+    h.run();
+    h.get_by_label("여러 슬라이드").click();
+    h.run();
+    h.get_by_label("확대: 창에 맞춤").click();
+    h.run();
+    h.get_by_label("마지막 배율").click();
+    h.run();
+    for name in [
+        "발표자 노트 창 표시",
+        "메모가 있으면 메모 창 열기",
+        "바뀐 슬라이드 표시",
+        "바뀐 슬라이드로 이동",
+    ] {
+        h.get_by_label(name).click();
+        h.run();
+    }
+    let s = h.state().viewer.settings().clone();
+    assert_eq!(s.open_view, OpenView::Sorter);
+    assert_eq!(s.open_zoom, OpenZoom::Last);
+    assert!(!s.show_notes && s.open_comments && !s.mark_changed && s.follow_changes);
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
@@ -539,6 +584,7 @@ fn the_menu_shows_only_the_sections_whose_values_something_reads() {
     // 「글꼴」 holds 「컴퓨터에 설치된 글꼴 사용」, which the desktop reads.
     for shown in [
         "일반",
+        "보기",
         "슬라이드 쇼",
         "글꼴",
         "PDF 내보내기",
@@ -547,10 +593,6 @@ fn the_menu_shows_only_the_sections_whose_values_something_reads() {
     ] {
         assert!(h.query_all_by_label(shown).count() >= 1, "{shown}");
     }
-    assert!(
-        h.query_by_label("보기").is_none(),
-        "보기 comes with its behaviour"
-    );
     // Without about data the menu has no 「정보」.
     let mut v = Viewer::default();
     v.run(&Context::default(), Command::Settings);

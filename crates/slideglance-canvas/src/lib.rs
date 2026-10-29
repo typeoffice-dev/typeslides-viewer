@@ -33,13 +33,14 @@ mod fonts;
 mod handle;
 mod hit;
 mod layer_pixels;
+mod notes;
 mod place;
 mod played;
 mod transform;
 
 pub use ahead::{DRAWERS, DrawSource, IMAGE_BUDGET, Need};
 pub use canvas::{
-    AheadLimits, Canvas, CanvasOutput, CanvasState, Ghost, HANDLE_REACH, Mode, Overlay,
+    AheadLimits, Canvas, CanvasOutput, CanvasState, Ghost, HANDLE_REACH, Highlight, Mode, Overlay,
 };
 pub use drawn::{
     Ahead, CacheWork, CanvasError, DRAWN_LIMIT, DrawnSlide, PICTURE_BUDGET, SlideCache,
@@ -51,6 +52,7 @@ pub use edit::{
 pub use fonts::DeckFonts;
 pub use handle::ROTATION_REACH;
 pub use hit::{Answers, LINE_REACH, Target, hit_rule};
+pub use notes::{DrawnNotes, NOTES_LIMIT, NotesCache};
 pub use place::{Drop, LEAVE_REACH, Mark, Place, SlideLayout};
 pub use played::{
     MAX_LAYERS, PLAYED_BUDGET, PLAYED_SLOTS, PlayWork, PlayedCache, Playing, Prepared,

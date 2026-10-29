@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use slideglance_l10n::keys::DATE_YESTERDAY;
 use slideglance_l10n::{Args, Key, Language, Localizer, Message, SUPPORTED};
 use slideglance_l10n_build::{FtlFile, check_tree, declared, read_strings, strings_folders};
 use slideglance_viewer::{keys, resources};
@@ -17,6 +18,8 @@ mod copy_rules;
 /// which is how a `$path` or `$error` slot is kept out of the resources.
 enum Fill {
     Number,
+    /// A date as the UI language writes it.
+    Date,
     Text(&'static str),
     Reason,
     Axis,
@@ -61,6 +64,7 @@ fn fill(variable: &str) -> Option<Fill> {
         "code" => Fill::Text("part-invalid"),
         "area" => Fill::Text("chart"),
         "keys" => Fill::Text(KEYS),
+        "date" => Fill::Date,
         "reason" => Fill::Reason,
         "axis" => Fill::Axis,
         _ => return None,
@@ -116,6 +120,9 @@ fn args_for(key: Key, variables: &[String], number: f64) -> Args {
         match fill(variable) {
             Some(Fill::Number) => args = args.number(name, number),
             Some(Fill::Text(text)) => args = args.text(name, text),
+            Some(Fill::Date) => {
+                args = args.message(name, Message::from(DATE_YESTERDAY));
+            }
             Some(Fill::Reason) => {
                 args = args.message(name, Message::from(keys::VIEWER_REASON_UNKNOWN));
             }

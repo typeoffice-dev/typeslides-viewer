@@ -90,8 +90,30 @@ pub struct FindField<'a> {
     name: ScreenText,
     shortcut: Option<ScreenText>,
     after: Vec<Label>,
+    steps: Option<FindSteps>,
     focus: bool,
     enabled: bool,
+}
+
+/// The previous and next result buttons after the find field's labels: their names (with
+/// their keys, the buttons' tooltips) and whether there is a result to step to.
+#[derive(Clone, Debug)]
+pub struct FindSteps {
+    /// The previous result button's name.
+    pub previous: ScreenText,
+    /// The next result button's name.
+    pub next: ScreenText,
+    /// Whether there is a result to step to.
+    pub enabled: bool,
+}
+
+/// A step through the find's results, pressed after the field.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FindStep {
+    /// 「이전 결과」.
+    Previous,
+    /// 「다음 결과」.
+    Next,
 }
 
 impl<'a> FindField<'a> {
@@ -103,9 +125,17 @@ impl<'a> FindField<'a> {
             name,
             shortcut: None,
             after: Vec::new(),
+            steps: None,
             focus: false,
             enabled: true,
         }
+    }
+
+    /// Draws the previous and next result buttons after the labels.
+    #[must_use]
+    pub fn steps(mut self, steps: FindSteps) -> Self {
+        self.steps = Some(steps);
+        self
     }
 
     /// Shows `shortcut`, the command's key in the platform's notation, at the field's end while
@@ -157,6 +187,8 @@ pub struct ToolbarResponse<A> {
     pub pressed: Option<A>,
     /// The find field, where it is drawn this frame.
     pub find: Option<Response>,
+    /// The result step pressed after the field.
+    pub step: Option<FindStep>,
 }
 
 impl<A> Default for ToolbarResponse<A> {
@@ -164,6 +196,7 @@ impl<A> Default for ToolbarResponse<A> {
         ToolbarResponse {
             pressed: None,
             find: None,
+            step: None,
         }
     }
 }
@@ -235,7 +268,8 @@ impl<'a, A: Clone> Toolbar<'a, A> {
                         .after
                         .iter()
                         .map(|l| BUTTON_GAP + l.measure(ui))
-                        .sum::<f32>();
+                        .sum::<f32>()
+                        + f.steps.as_ref().map_or(0.0, |_| 2.0 * (BUTTON_GAP + icon));
                     let hint = Label::new(f.name.clone()).measure(ui);
                     let key = f
                         .shortcut
@@ -444,6 +478,7 @@ impl<'a, A: Clone> Toolbar<'a, A> {
                         name,
                         shortcut,
                         after,
+                        steps,
                         focus,
                         enabled,
                     } = f;
@@ -462,6 +497,9 @@ impl<'a, A: Clone> Toolbar<'a, A> {
                     }
                     for label in after {
                         ui.add(label);
+                    }
+                    if let Some(steps) = steps {
+                        answer.step = step_buttons(ui, look, steps);
                     }
                     answer.find = Some(field);
                 }
@@ -511,8 +549,11 @@ impl<'a, A: Clone> Toolbar<'a, A> {
                 find_anchor = Some(more.clone());
             }
         }
-        if let (Some(anchor), Some(f)) = (find_anchor, find_field) {
-            answer.find = find_popup(ui, look, find_open_id, &anchor, f);
+        if let (Some(anchor), Some(f)) = (find_anchor, find_field)
+            && let Some((field, step)) = find_popup(ui, look, find_open_id, &anchor, f)
+        {
+            answer.find = Some(field);
+            answer.step = answer.step.or(step);
         }
         answer
     }
@@ -527,7 +568,7 @@ fn find_popup(
     open_id: Id,
     anchor: &Response,
     f: FindField<'_>,
-) -> Option<Response> {
+) -> Option<(Response, Option<FindStep>)> {
     if f.focus {
         set_open(ui, open_id, true);
     }
@@ -537,6 +578,7 @@ fn find_popup(
         name,
         shortcut,
         after,
+        steps,
         focus,
         enabled: _,
     } = f;
@@ -560,7 +602,8 @@ fn find_popup(
                 for label in after {
                     ui.add(label);
                 }
-                field
+                let step = steps.and_then(|steps| step_buttons(ui, look, steps));
+                (field, step)
             })
             .inner
         })?;
@@ -570,6 +613,21 @@ fn find_popup(
         set_open(ui, open_id, false);
     }
     Some(shown.inner)
+}
+
+/// The previous and next result buttons; the one pressed.
+fn step_buttons(ui: &mut Ui, look: &Look, steps: FindSteps) -> Option<FindStep> {
+    let previous =
+        ToolbarButton::icon_only(look, Icon::ChevronUp, steps.previous).enabled(steps.enabled);
+    let next = ToolbarButton::icon_only(look, Icon::ChevronDown, steps.next).enabled(steps.enabled);
+    let mut step = None;
+    if ui.add(previous).clicked() {
+        step = Some(FindStep::Previous);
+    }
+    if ui.add(next).clicked() {
+        step = Some(FindStep::Next);
+    }
+    step
 }
 
 fn toggle(ui: &Ui, id: Id) {

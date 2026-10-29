@@ -317,7 +317,7 @@
       "id": "notes",
       "inputs": [],
       "label": "viewer-command-notes",
-      "needs": "Absent",
+      "needs": "Slides",
       "overPages": false,
       "views": [
         "Normal"
@@ -329,7 +329,7 @@
       "id": "comments",
       "inputs": [],
       "label": "viewer-command-comments",
-      "needs": "Absent",
+      "needs": "Comments",
       "overPages": false,
       "views": [
         "Normal",

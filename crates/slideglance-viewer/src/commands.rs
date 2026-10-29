@@ -289,6 +289,8 @@ pub enum Need {
     ShownSlide,
     /// A slide the command acts on that the show skips.
     HiddenSlide,
+    /// A presentation holding at least one comment.
+    Comments,
     /// The viewer does not carry the command's behaviour: it is never enabled.
     Absent,
 }
@@ -450,10 +452,8 @@ pub const COMMANDS: &[CommandSpec] = &[
     row(C::Normal, "normal", V, VIEWER_COMMAND_NORMAL, Some(Icon::SlideText), &[cmd(Key::Num1)], with_slides(WINDOWED), false),
     row(C::Sorter, "sorter", V, VIEWER_COMMAND_SORTER, Some(Icon::SlideGrid), &[cmd(Key::Num2)], with_slides(WINDOWED), false),
     row(C::Reading, "reading", V, VIEWER_COMMAND_READING, Some(Icon::BookOpen), &[cmd(Key::Num4)], with_slides(WINDOWED), false),
-    // NOT_IMPLEMENTED: the notes pane.
-    row(C::Notes, "notes", V, VIEWER_COMMAND_NOTES, Some(Icon::Notebook), &[], absent(NORMAL), false),
-    // NOT_IMPLEMENTED: the comments pane.
-    row(C::Comments, "comments", V, VIEWER_COMMAND_COMMENTS, Some(Icon::Comment), &[], absent(BARRED), false),
+    row(C::Notes, "notes", V, VIEWER_COMMAND_NOTES, Some(Icon::Notebook), &[], with_slides(NORMAL), false),
+    row(C::Comments, "comments", V, VIEWER_COMMAND_COMMENTS, Some(Icon::Comment), &[], When { views: BARRED, over_pages: false, needs: Need::Comments }, false),
     row(C::ZoomIn, "zoom-in", V, VIEWER_COMMAND_ZOOM_IN, None, &[cmd(Key::Plus)], with_slides(NORMAL), false),
     row(C::ZoomOut, "zoom-out", V, VIEWER_COMMAND_ZOOM_OUT, None, &[cmd(Key::Minus)], with_slides(NORMAL), false),
     row(C::ZoomFit, "zoom-fit", V, VIEWER_COMMAND_ZOOM_FIT, Some(Icon::ZoomFit), &[cmd_alt(Key::O)], with_slides(NORMAL), false),

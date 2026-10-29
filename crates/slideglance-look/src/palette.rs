@@ -115,6 +115,10 @@ pub struct Palette {
     pub slide_pending: Color32,
     pub slide_pending_stripe: Color32,
     pub slide_label: Color32,
+    /// The plate under a hidden slide's eye mark (viewer.md 「색」 숨긴 슬라이드 표시).
+    pub hidden_plate: Color32,
+    /// A zoomed slide's scroll bars (viewer.md 「색」 스크롤 막대).
+    pub scroll_thumb: Color32,
 }
 
 const fn rgb(hex: u32) -> Color32 {
@@ -184,6 +188,8 @@ pub const LIGHT: Palette = Palette {
     slide_pending: rgb(0xF2F2F2),
     slide_pending_stripe: rgb(0xE9E9E9),
     slide_label: rgb(0x212121),
+    hidden_plate: rgb(0xFFFFFF),
+    scroll_thumb: rgb(0xC9C9C9),
 };
 
 /// The dark theme: the colours measured from PowerPoint for Mac in the dark appearance where a
@@ -248,6 +254,8 @@ pub const DARK: Palette = Palette {
     slide_pending: rgb(0x3A3A3A),
     slide_pending_stripe: rgb(0x333333),
     slide_label: rgb(0xFFFFFF),
+    hidden_plate: rgb(0x2B2B2B),
+    scroll_thumb: rgb(0x5A5A5A),
 };
 
 impl Palette {

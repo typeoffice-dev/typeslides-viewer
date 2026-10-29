@@ -23,3 +23,8 @@ viewer-slides-state-building = Being drawn
 viewer-slides-section-collapse = Collapse section
 viewer-slides-section-expand = Expand section
 viewer-slides-shown = Slide { $number }
+viewer-slides-state-changed = Just changed
+viewer-slides-state-hits = { $count ->
+        [one] 1 result
+       *[other] { $count } results
+    }

@@ -189,6 +189,8 @@ fn rows(p: &Palette) -> Vec<(&'static str, Vec<Color32>)> {
                 p.slide_label,
             ],
         ),
+        ("숨긴 슬라이드 표시", vec![p.hidden_plate]),
+        ("스크롤 막대", vec![p.scroll_thumb]),
     ]
 }
 

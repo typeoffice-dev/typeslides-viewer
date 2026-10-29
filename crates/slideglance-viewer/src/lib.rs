@@ -53,14 +53,17 @@ extern crate self as slideglance_viewer;
 pub mod about;
 pub mod app_data;
 pub mod build_state;
+pub mod changed;
 mod clip;
 pub mod commands;
+pub mod comments;
 pub mod components;
 mod dispatch;
 #[cfg(not(target_arch = "wasm32"))]
 mod export;
 #[cfg(not(target_arch = "wasm32"))]
 mod export_ui;
+mod find;
 #[cfg(not(target_arch = "wasm32"))]
 mod following;
 mod font_report;
@@ -76,6 +79,7 @@ mod links;
 #[cfg(not(target_arch = "wasm32"))]
 mod local_fs;
 mod normal;
+mod notes_pane;
 #[cfg(not(target_arch = "wasm32"))]
 mod opening;
 mod pdf;
@@ -86,6 +90,7 @@ mod refusal;
 mod sections;
 pub mod settings;
 mod settings_ui;
+mod settings_view;
 mod shell;
 mod shortcuts;
 mod show;
@@ -106,12 +111,12 @@ use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Instant;
 
-use egui::{Context, Ui, Vec2, ViewportCommand};
+use egui::{Context, Theme, Ui, Vec2, ViewportCommand};
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_canvas::DrawSource;
 use slideglance_canvas::{CanvasError, CanvasState, DeckFonts, Zoom};
 use slideglance_doc::LayoutFailure;
-use slideglance_draw::{NodeKey, Rect};
+use slideglance_draw::NodeKey;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_font::InstalledSeen;
 use slideglance_font::{AppFontError, AppFonts};
@@ -134,11 +139,12 @@ use slideglance_session::{Holder, Session};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::following::{PendingOpen, Refresh};
 
-use crate::settings::Section;
+use crate::settings::{OpenView, OpenZoom, Section};
 use crate::shown::Shown;
 
 use crate::components::NUMBER_COLUMN;
 
+pub use comments::{Note, Thread, has_comments, threads};
 pub use dispatch::{OpenRequest, Page};
 #[cfg(not(target_arch = "wasm32"))]
 pub use export::{
@@ -147,6 +153,7 @@ pub use export::{
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use export_ui::ExportBarAction;
+pub use find::{Hit, HitPlace};
 pub use font_report::{FontReport, UnreadFont};
 pub use hosts::{BarCommand, StatusPopover};
 pub use l10n::{RESOURCES, keys};
@@ -295,17 +302,6 @@ impl View {
     pub fn is_show(self) -> bool {
         matches!(self, View::Reading | View::Show | View::Presenter)
     }
-}
-
-/// One place the words searched for were found.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Hit {
-    /// The slide, from 0.
-    pub slide: usize,
-    /// The boxes the found words cover on the slide, in slide px.
-    pub boxes: Vec<Rect>,
-    /// The found words with a little of what stands around them.
-    pub excerpt: String,
 }
 
 /// The viewer's state: the session it shows, the view and the slide shown, the canvas, the
@@ -481,6 +477,14 @@ pub struct Viewer {
     /// The decoded pictures this window shares with the app's other windows, kept for the
     /// canvas each presentation opened starts again with.
     images: Option<Arc<ImageCache>>,
+    /// The speaker notes pane of the normal view.
+    notes_pane: notes_pane::NotesPane,
+    /// The comments pane and the threads it shows.
+    comments: comments::CommentsPane,
+    /// The slides that just changed from outside.
+    changed: changed::ChangedMarks,
+    /// The theme the last frame drew in, whose selection colour the find's marks take.
+    theme: Theme,
 }
 
 impl Default for Viewer {
@@ -574,6 +578,10 @@ impl Default for Viewer {
             #[cfg(not(target_arch = "wasm32"))]
             windows: windows::Windows::default(),
             images: None,
+            notes_pane: notes_pane::NotesPane::default(),
+            comments: comments::CommentsPane::default(),
+            changed: changed::ChangedMarks::default(),
+            theme: Theme::Light,
         }
     }
 }
@@ -636,10 +644,17 @@ impl Viewer {
         let start = 0;
         self.slide = start;
         self.folded.clear();
-        self.view = View::Normal;
+        self.view = match self.settings.open_view {
+            OpenView::Sorter => View::Sorter,
+            OpenView::Last if self.settings.last_view == OpenView::Sorter => View::Sorter,
+            OpenView::Normal | OpenView::Last => View::Normal,
+        };
         self.show = None;
         self.hits.clear();
         self.hit = None;
+        self.changed.clear();
+        self.notes_pane.open = self.settings.show_notes;
+        self.comments = comments::CommentsPane::default();
         self.message = None;
         // A refusal still up came after this presentation was chosen (opening it closed the
         // ones before, [`Viewer::open_path`]): a path that is none named after it on the
@@ -650,6 +665,9 @@ impl Viewer {
         self.notice = None;
         self.fitted = None;
         self.canvas = CanvasState::default();
+        if let (OpenZoom::Last, Some(scale)) = (self.settings.open_zoom, self.settings.last_zoom) {
+            self.canvas.zoom = Zoom::Scale(scale);
+        }
         if let Some(images) = &self.images {
             self.canvas.share_images(Arc::clone(images));
         }
@@ -660,6 +678,7 @@ impl Viewer {
             self.reset_export();
         }
         self.rebuilt();
+        self.comments.open = self.settings.open_comments && !self.comments.threads.is_empty();
     }
 
     /// Builds the deck again after faces the app font set was waiting for arrived
@@ -866,6 +885,11 @@ impl Viewer {
         self.shown.as_ref()?.built().map(|b| b.deck.as_ref())
     }
 
+    /// The deck shown, shared.
+    fn deck_arc(&self) -> Option<Arc<Deck>> {
+        self.shown.as_ref()?.built().map(|b| Arc::clone(&b.deck))
+    }
+
     fn slide_count(&self) -> usize {
         self.deck().map_or(0, |d| d.slides.len())
     }
@@ -961,12 +985,15 @@ impl Viewer {
         if self.drop_installed_change() | changed || self.canvas.cache().source().is_none() {
             self.share_build();
         }
-        if !self.hits.is_empty() {
-            self.hits.clear();
-            self.hit = None;
+        let deck = self.deck_arc();
+        self.comments
+            .rebuilt(deck.as_deref(), changes.all, &changes.slides);
+        if changed {
+            self.search_again(changes.all, &changes.slides);
         }
         self.go_to(self.slide);
-        if !changes.is_empty() {
+        if changed {
+            self.note_changes(changes.all, &changes.slides);
             self.show_edited(changes.all, &changes.slides);
         }
     }

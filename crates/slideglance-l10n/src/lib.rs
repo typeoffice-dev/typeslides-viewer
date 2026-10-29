@@ -34,7 +34,7 @@ use icu_locale::fallback::LocaleFallbacker;
 use icu_locale::{DataLocale, Locale};
 use unic_langid::LanguageIdentifier;
 
-pub use format::DateTime;
+pub use format::{DateTime, parse_date_time};
 pub use josa::{particle_for_number, particle_for_text};
 pub use slideglance_l10n_build::SUPPORTED;
 pub use units::Unit;

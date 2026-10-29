@@ -12,7 +12,7 @@ use egui::epaint::Vertex;
 use egui::output::IMEOutput;
 use egui::{
     Color32, Context, Event, EventFilter, IMEPurpose, Id, Key, KeyboardShortcut, Mesh, Modifiers,
-    Painter, PointerButton, Pos2, Rect, Response, Role, Sense, Shape, Stroke, StrokeKind,
+    Painter, PointerButton, Pos2, Rect, Response, Role, Sense, Shadow, Shape, Stroke, StrokeKind,
     TextureId, Ui, Vec2, WidgetInfo, pos2,
 };
 use slideglance_draw::{Affine, NodeKey, Point, Rect as SlideRect};
@@ -27,6 +27,7 @@ use crate::drawn::{Ahead, CanvasError, DrawnSlide, SlideCache};
 use crate::edit::{Drag, Dragged, EditState, Handle, Intent, box_of, top_level};
 use crate::handle::handles;
 use crate::hit::{Answers, Laid};
+use crate::notes::NotesCache;
 use crate::place::{Mark, SlideLayout};
 use crate::played::{PlayedCache, Playing, Prepared, moving_keys};
 use crate::transform::{SlideTransform, Zoom};
@@ -61,6 +62,28 @@ const ZOOM_IN: [KeyboardShortcut; 2] = [
 const ZOOM_OUT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Minus);
 const ZOOM_FIT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Num0);
 
+/// A box on the slide the caller marks, in slide px, filled and outlined in the caller's colours.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Highlight {
+    /// The box, in slide px.
+    pub rect: SlideRect,
+    /// What fills it.
+    pub fill: Color32,
+    /// The outline drawn outside it, if any.
+    pub stroke: Option<Stroke>,
+}
+
+impl Highlight {
+    /// Paints the highlight on `painter` through `t`.
+    fn paint(&self, painter: &Painter, t: &SlideTransform) {
+        let rect = t.rect_to_screen(self.rect);
+        painter.rect_filled(rect, 2.0, self.fill);
+        if let Some(stroke) = self.stroke {
+            painter.rect_stroke(rect, 2.0, stroke, StrokeKind::Outside);
+        }
+    }
+}
+
 /// What the canvas keeps between frames: the zoom and how far a zoomed slide is scrolled,
 /// edit mode's state, the boxes the caller highlights and the slides drawn.
 #[derive(Default)]
@@ -69,8 +92,10 @@ pub struct CanvasState {
     /// How far a slide larger than its space is scrolled, in screen points from its top left.
     pub pan: Vec2,
     pub edit: EditState,
-    /// Boxes on the slide to mark, in slide px: what a search found.
-    pub highlights: Vec<SlideRect>,
+    /// Boxes on the slide to mark: what a search found, an element a comment points at.
+    pub highlights: Vec<Highlight>,
+    /// The notes of the slides as the notes pane shows them.
+    pub notes: NotesCache,
     cache: SlideCache,
     played: PlayedCache,
     /// When and where read mode's last primary press was, to tell a double click where the
@@ -86,6 +111,7 @@ impl CanvasState {
     pub fn invalidate(&mut self, all: bool, slides: &BTreeSet<String>) {
         self.cache.invalidate(all, slides);
         self.played.invalidate(all, slides);
+        self.notes.invalidate(all, slides);
     }
 
     /// The click count the system gave each primary press of the coming frame, in the order
@@ -533,6 +559,7 @@ pub struct Canvas<'a, 'o> {
     touch_pan: bool,
     ahead: bool,
     fit_margin: f32,
+    shadow: Option<Shadow>,
     layout: Option<&'a SlideLayout>,
     playing: Option<Playing<'a>>,
     label: Option<String>,
@@ -552,6 +579,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             touch_pan: false,
             ahead: false,
             fit_margin: 0.0,
+            shadow: None,
             layout: None,
             playing: None,
             label: None,
@@ -637,6 +665,13 @@ impl<'a, 'o> Canvas<'a, 'o> {
     #[must_use]
     pub fn fit_margin(mut self, margin: f32) -> Self {
         self.fit_margin = margin;
+        self
+    }
+
+    /// Draws `shadow` under the slide, as a slide stands on its workspace.
+    #[must_use]
+    pub fn shadow(mut self, shadow: Shadow) -> Self {
+        self.shadow = Some(shadow);
         self
     }
 
@@ -732,6 +767,9 @@ impl<'a, 'o> Canvas<'a, 'o> {
         out.slide = Some(t.slide_rect(size));
         out.fits = rect.expand(0.5).contains_rect(t.slide_rect(size));
         let painter = ui.painter_at(rect);
+        if let Some(shadow) = self.shadow {
+            painter.add(shadow.as_shape(t.slide_rect(size), 0));
+        }
         let scale = f64::from(t.scale * ui.ctx().pixels_per_point());
         let mut played = false;
         if let Some(playing) = &self.playing {
@@ -765,9 +803,8 @@ impl<'a, 'o> Canvas<'a, 'o> {
                 }
             },
         };
-        let mark = Color32::from_rgba_unmultiplied(0xff, 0xc1, 0x07, 0x60);
-        for r in &state.highlights {
-            painter.rect_filled(t.rect_to_screen(*r), 0.0, mark);
+        for h in &state.highlights {
+            h.paint(&painter, &t);
         }
         let pointer = out.response.hover_pos();
         let zoomed = f64::from(t.scale);
@@ -1128,6 +1165,9 @@ impl<'a, 'o> Canvas<'a, 'o> {
         out.slide = Some(t.slide_rect(size));
         out.fits = rect.expand(0.5).contains_rect(t.slide_rect(size));
         let painter = ui.painter_at(rect);
+        if let Some(shadow) = self.shadow {
+            painter.add(shadow.as_shape(t.slide_rect(size), 0));
+        }
         let scale = f64::from(t.scale * ui.ctx().pixels_per_point());
         let shown =
             state
@@ -1160,9 +1200,8 @@ impl<'a, 'o> Canvas<'a, 'o> {
             Ahead::Waiting => out.waiting = true,
             Ahead::Failed(e) => out.error = Some(e),
         }
-        let mark = Color32::from_rgba_unmultiplied(0xff, 0xc1, 0x07, 0x60);
-        for r in &state.highlights {
-            painter.rect_filled(t.rect_to_screen(*r), 0.0, mark);
+        for h in &state.highlights {
+            h.paint(&painter, &t);
         }
         let key = self.deck.slides.get(self.index).map(|s| s.key.as_str());
         out.hovered = out.response.hover_pos().and_then(|p| {

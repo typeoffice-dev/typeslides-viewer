@@ -1,0 +1,330 @@
+//! A slide's preview in the slide list and the sorter, with its marks (mockup `vwThumbs`), and
+//! the hatched place of a slide whose picture is still being drawn.
+
+use std::f32::consts::SQRT_2;
+
+use egui::{
+    Align2, Color32, CornerRadius, FontFamily, FontId, Painter, Rect, Response, Role, Sense,
+    Stroke, StrokeKind, TextureId, Ui, Vec2, Widget, WidgetInfo, pos2, vec2,
+};
+use slideglance_l10n::ScreenText;
+use slideglance_look::palette::{colors, colors_of};
+use slideglance_look::tokens::find::{BADGE_HEIGHT, BADGE_INSET, BADGE_PADDING, BADGE_TEXT};
+use slideglance_look::tokens::{AS_DRAWN, LINE_WIDTH, slides};
+use slideglance_look::{Icon, IconSize, Look};
+
+/// Where a tile puts a slide's number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NumberPlace {
+    /// In a column left of the preview, as the slide list does.
+    Beside,
+    /// Under the preview, as the sorter does.
+    Below,
+}
+
+/// The width of the number column left of a slide list preview.
+pub const NUMBER_COLUMN: f32 = 24.0;
+
+/// The side of the hidden mark's plate at the preview's lower right, its inset and the icon in
+/// it (mockup `.vw-hidic`: 18 × 18 at 4, icon 13).
+const HIDDEN_PLATE: f32 = 18.0;
+const HIDDEN_RADIUS: u8 = 4;
+
+/// A slide's preview: the canvas's picture `size` points large with a 1 point border, the
+/// accent border outside it when chosen, drawn at 45 % when the deck hides the slide (its
+/// number struck through, an eye mark at its lower right), and its number beside or below it.
+/// Its marks: the number of find hits on the slide and 「방금 바뀜」 as badges at its top right,
+/// and the mark of a slide that could not be drawn in place of its picture.
+#[derive(Debug)]
+pub struct SlideTile<'a> {
+    look: Option<&'a Look>,
+    picture: Option<TextureId>,
+    size: Vec2,
+    number: ScreenText,
+    place: NumberPlace,
+    chosen: bool,
+    hidden: bool,
+    pending: bool,
+    failed: bool,
+    hits: Option<ScreenText>,
+    changed: Option<ScreenText>,
+    states: Vec<ScreenText>,
+}
+
+impl<'a> SlideTile<'a> {
+    /// The tile of the slide numbered `number`, its picture `size` points large; `picture` is
+    /// the canvas's texture, `None` while it cannot be drawn.
+    #[must_use]
+    pub fn new(picture: Option<TextureId>, size: Vec2, number: ScreenText) -> Self {
+        SlideTile {
+            look: None,
+            picture,
+            size,
+            number,
+            place: NumberPlace::Beside,
+            chosen: false,
+            hidden: false,
+            pending: false,
+            failed: false,
+            hits: None,
+            changed: None,
+            states: Vec::new(),
+        }
+    }
+
+    /// The look whose icons draw the hidden and failed marks; without it they are left out.
+    #[must_use]
+    pub fn look(mut self, look: &'a Look) -> Self {
+        self.look = Some(look);
+        self
+    }
+
+    /// Whether the slide's picture is still being drawn: the preview is hatched until it is.
+    #[must_use]
+    pub fn pending(mut self, pending: bool) -> Self {
+        self.pending = pending;
+        self
+    }
+
+    /// Puts the number at `place`.
+    #[must_use]
+    pub fn number_place(mut self, place: NumberPlace) -> Self {
+        self.place = place;
+        self
+    }
+
+    /// Whether the slide is the one chosen.
+    #[must_use]
+    pub fn chosen(mut self, chosen: bool) -> Self {
+        self.chosen = chosen;
+        self
+    }
+
+    /// Whether the deck hides the slide from the show.
+    #[must_use]
+    pub fn hidden(mut self, hidden: bool) -> Self {
+        self.hidden = hidden;
+        self
+    }
+
+    /// Marks the preview of a slide that could not be drawn with the `image_off` icon, painted
+    /// from `look`, or takes the mark off with `None`.
+    #[must_use]
+    pub fn failed(mut self, look: Option<&'a Look>) -> Self {
+        self.failed = look.is_some();
+        if look.is_some() {
+            self.look = look;
+        }
+        self
+    }
+
+    /// The number of find hits on the slide, written as the badge shows it.
+    #[must_use]
+    pub fn hits(mut self, count: Option<ScreenText>) -> Self {
+        self.hits = count;
+        self
+    }
+
+    /// 「방금 바뀜」 when the slide just changed from outside.
+    #[must_use]
+    pub fn changed(mut self, text: Option<ScreenText>) -> Self {
+        self.changed = text;
+        self
+    }
+
+    /// What the screen reader says of the tile after its number: its marks in words.
+    #[must_use]
+    pub fn states(mut self, states: Vec<ScreenText>) -> Self {
+        self.states = states;
+        self
+    }
+
+    /// The space the tile takes: the preview and its number.
+    #[must_use]
+    pub fn outer_size(size: Vec2, place: NumberPlace) -> Vec2 {
+        match place {
+            NumberPlace::Beside => vec2(NUMBER_COLUMN + size.x, size.y),
+            NumberPlace::Below => vec2(
+                size.x,
+                size.y + slides::NUMBER_GAP + slides::NUMBER_TEXT * 1.5,
+            ),
+        }
+    }
+
+    /// The marks drawn over the picture.
+    fn marks(&self, ui: &Ui, picture: Rect) {
+        let painter = ui.painter();
+        let p = colors(ui);
+        if self.failed {
+            painter.rect_filled(picture, CornerRadius::ZERO, AS_DRAWN);
+            if let Some(look) = self.look {
+                let side = f32::from(IconSize::S28.points());
+                let at = picture.center() - vec2(side, side) / 2.0;
+                look.paint_icon(ui, Icon::ImageOff, IconSize::S28, at, p.ink_3, true);
+            }
+        }
+        if self.hidden
+            && let Some(look) = self.look
+        {
+            let plate = Rect::from_min_size(
+                picture.right_bottom()
+                    - vec2(BADGE_INSET + HIDDEN_PLATE, BADGE_INSET + HIDDEN_PLATE),
+                vec2(HIDDEN_PLATE, HIDDEN_PLATE),
+            );
+            painter.rect_filled(
+                plate,
+                CornerRadius::same(HIDDEN_RADIUS),
+                p.hidden_plate.gamma_multiply(slides::HIDDEN_PLATE_OPACITY),
+            );
+            let side = f32::from(IconSize::S12.points());
+            let at = plate.center() - vec2(side, side) / 2.0;
+            look.paint_icon(ui, Icon::EyeOff, IconSize::S12, at, p.ink_2, true);
+        }
+        let mut right = picture.right() - BADGE_INSET;
+        for (text, fill) in [(&self.hits, p.select), (&self.changed, p.accent)] {
+            if let Some(text) = text {
+                right = badge(painter, text, fill, p.on_accent, right, picture.top()) - BADGE_INSET;
+            }
+        }
+    }
+}
+
+/// A badge with `text` on `fill`, its right edge at `right` and its top `BADGE_INSET` below
+/// `top`; where its left edge stands.
+fn badge(
+    painter: &Painter,
+    text: &ScreenText,
+    fill: Color32,
+    ink: Color32,
+    right: f32,
+    top: f32,
+) -> f32 {
+    let font = FontId::new(BADGE_TEXT, FontFamily::Proportional);
+    let galley = painter.layout_no_wrap(text.as_str().to_owned(), font, ink);
+    let width = (galley.size().x + 2.0 * BADGE_PADDING).max(BADGE_HEIGHT);
+    let rect = Rect::from_min_size(
+        pos2(right - width, top + BADGE_INSET),
+        vec2(width, BADGE_HEIGHT),
+    );
+    painter.rect_filled(rect, CornerRadius::same((BADGE_HEIGHT / 2.0) as u8), fill);
+    let at = Align2::CENTER_CENTER
+        .align_size_within_rect(galley.size(), rect)
+        .min;
+    painter.galley(at, galley, ink);
+    rect.left()
+}
+
+impl Widget for SlideTile<'_> {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let outer = SlideTile::outer_size(self.size, self.place);
+        let (rect, response) = ui.allocate_exact_size(outer, Sense::click());
+        if ui.is_rect_visible(rect) {
+            let picture = match self.place {
+                NumberPlace::Beside => {
+                    Rect::from_min_size(rect.min + vec2(NUMBER_COLUMN, 0.0), self.size)
+                }
+                NumberPlace::Below => Rect::from_min_size(rect.min, self.size),
+            };
+            let painter = ui.painter();
+            if self.pending {
+                hatch(painter, picture);
+            }
+            if let Some(texture) = self.picture {
+                let tint = if self.hidden {
+                    AS_DRAWN.gamma_multiply(slides::HIDDEN_OPACITY)
+                } else {
+                    AS_DRAWN
+                };
+                let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+                painter.image(texture, picture, uv, tint);
+            }
+            self.marks(ui, picture);
+            let painter = ui.painter();
+            painter.rect_stroke(
+                picture,
+                CornerRadius::ZERO,
+                Stroke::new(LINE_WIDTH, colors(ui).slide_border),
+                StrokeKind::Inside,
+            );
+            if self.chosen {
+                painter.rect_stroke(
+                    picture,
+                    CornerRadius::ZERO,
+                    Stroke::new(slides::CHOSEN_WIDTH, colors(ui).accent),
+                    StrokeKind::Outside,
+                );
+            }
+            let font = FontId::new(slides::NUMBER_TEXT, FontFamily::Proportional);
+            let galley = painter.layout_no_wrap(
+                self.number.as_str().to_owned(),
+                font,
+                colors(ui).slide_label,
+            );
+            let at = match self.place {
+                NumberPlace::Beside => pos2(
+                    rect.left() + NUMBER_COLUMN / 2.0 - galley.size().x / 2.0,
+                    rect.top(),
+                ),
+                NumberPlace::Below => {
+                    pos2(picture.left(), picture.bottom() + slides::NUMBER_GAP / 2.0)
+                }
+            };
+            let number_rect = Rect::from_min_size(at, galley.size());
+            painter.galley(at, galley, colors(ui).slide_label);
+            if self.hidden {
+                painter.hline(
+                    number_rect.x_range(),
+                    number_rect.center().y,
+                    Stroke::new(LINE_WIDTH, colors(ui).slide_label),
+                );
+            }
+        }
+        let mut name = self.number.as_str().to_owned();
+        for state in &self.states {
+            name.push_str(", ");
+            name.push_str(state.as_str());
+        }
+        let chosen = self.chosen;
+        response
+            .widget_info(move || WidgetInfo::selected(Role::ListItem, true, chosen, name.clone()));
+        response
+    }
+}
+
+/// The place of a slide whose picture is still being drawn, `rect` large: hatched as a
+/// pending preview is (viewer.md 「상태와 문구」 빌드하는 중).
+#[derive(Debug)]
+pub struct PendingSlide;
+
+impl Widget for PendingSlide {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let rect = ui.available_rect_before_wrap();
+        let response = ui.allocate_rect(rect, Sense::hover());
+        hatch(ui.painter(), rect);
+        response
+    }
+}
+
+/// Hatches `rect`: stripes of [`slides::PENDING_WIDTH`] in two greys at 135 degrees.
+fn hatch(painter: &Painter, rect: Rect) {
+    let painter = painter.with_clip_rect(rect.intersect(painter.clip_rect()));
+    painter.rect_filled(
+        rect,
+        CornerRadius::ZERO,
+        colors_of(painter.ctx()).slide_pending,
+    );
+    let width = slides::PENDING_WIDTH;
+    // Each dark stripe runs up and to the right, its centre line where x + y is the same; from
+    // the top left corner a light stripe comes first, and the two repeat every two widths
+    // measured across them (x + y grows by the square root of 2 a point across).
+    let (from, to) = (rect.left() + rect.top(), rect.right() + rect.bottom());
+    let stroke = Stroke::new(width, colors_of(painter.ctx()).slide_pending_stripe);
+    let mut c = from + 1.5 * width * SQRT_2;
+    while c - width * SQRT_2 < to {
+        // The line x + y = c across the rectangle's corners' span, clipped by the painter.
+        let a = pos2(c - rect.bottom() - width * 2.0, rect.bottom() + width * 2.0);
+        let b = pos2(c - rect.top() + width * 2.0, rect.top() - width * 2.0);
+        painter.line_segment([a, b], stroke);
+        c += 2.0 * width * SQRT_2;
+    }
+}

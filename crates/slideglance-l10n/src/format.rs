@@ -9,7 +9,7 @@ use fluent_bundle::types::FluentNumber;
 use icu_calendar::Iso;
 use icu_datetime::DateTimeFormatter;
 use icu_datetime::fieldsets::YMDT;
-use icu_datetime::input::DateTime as IcuDateTime;
+use icu_datetime::input::{Date, DateTime as IcuDateTime, Time};
 use icu_decimal::DecimalFormatter;
 use icu_decimal::options::{DecimalFormatterOptions, GroupingStrategy};
 use icu_locale::Locale;
@@ -19,6 +19,29 @@ use unic_langid::LanguageIdentifier;
 
 /// A date and time of day, in the ISO calendar.
 pub type DateTime = IcuDateTime<Iso>;
+
+/// The date and time of day an XML Schema `dateTime` (`2026-10-16T16:12:00.000Z`) writes, as
+/// written: a zone suffix is read past and not applied. `None` when the text is not one.
+#[must_use]
+pub fn parse_date_time(text: &str) -> Option<DateTime> {
+    let (date, time) = text.trim().split_once('T')?;
+    let mut d = date.splitn(3, '-');
+    let year: i32 = d.next()?.parse().ok()?;
+    let month: u8 = d.next()?.parse().ok()?;
+    let day: u8 = d.next()?.parse().ok()?;
+    let clock = time.split(['Z', '+', '-']).next().unwrap_or_default();
+    let mut t = clock.splitn(3, ':');
+    let hour: u8 = t.next()?.parse().ok()?;
+    let minute: u8 = t.next()?.parse().ok()?;
+    let second: u8 = match t.next() {
+        Some(s) => s.split('.').next()?.parse().ok()?,
+        None => 0,
+    };
+    Some(DateTime {
+        date: Date::try_new_iso(year, month, day).ok()?,
+        time: Time::try_new(hour, minute, second, 0).ok()?,
+    })
+}
 
 /// One language's formatters. A formatter whose data the build lacks leaves its values
 /// written as Rust writes them.
@@ -137,5 +160,21 @@ fn accented(c: char) -> char {
         'c' => 'ç',
         'n' => 'ñ',
         c => c,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_schema_date_time_is_read_as_written() {
+        let at = parse_date_time("2026-10-16T16:12:05.250Z").unwrap();
+        assert_eq!(at.date, Date::try_new_iso(2026, 10, 16).unwrap());
+        assert_eq!(at.time, Time::try_new(16, 12, 5, 0).unwrap());
+        assert!(parse_date_time("2026-10-01T09:00").is_some());
+        assert!(parse_date_time("2026-10-01T09:00:00+09:00").is_some());
+        assert!(parse_date_time("yesterday").is_none());
+        assert!(parse_date_time("2026-13-01T09:00:00").is_none());
     }
 }

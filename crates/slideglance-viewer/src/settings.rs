@@ -12,6 +12,7 @@
 
 use egui::ThemePreference;
 use serde::{Deserialize, Serialize};
+use slideglance_canvas::ZOOM_STEPS;
 use slideglance_l10n::{Language, Message, choose};
 
 use crate::Viewer;
@@ -144,7 +145,7 @@ pub enum Motion {
 }
 
 /// The viewer's settings.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     /// Which theme the screens are drawn in.
@@ -170,6 +171,46 @@ pub struct Settings {
     /// the app's (「컴퓨터에 설치된 글꼴 사용」, desktop): the app builds the presentation again
     /// when it changes.
     pub installed_fonts: bool,
+    /// The view a presentation opens in.
+    pub open_view: OpenView,
+    /// The zoom a presentation opens at.
+    pub open_zoom: OpenZoom,
+    /// Whether the normal view shows the speaker notes pane under the slide.
+    pub show_notes: bool,
+    /// Whether a presentation with comments opens with the comments pane.
+    pub open_comments: bool,
+    /// Whether the slide list marks a slide changed from outside 「방금 바뀜」.
+    pub mark_changed: bool,
+    /// Whether a slide changed from outside is opened; never in a show.
+    pub follow_changes: bool,
+    /// The view last used, which [`OpenView::Last`] opens in.
+    pub last_view: OpenView,
+    /// The zoom last used in the normal view, `None` fitted, which [`OpenZoom::Last`] opens at.
+    pub last_zoom: Option<f32>,
+}
+
+/// The view a presentation opens in (설정 › 보기 「프레젠테이션을 열 때」 「보기」).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum OpenView {
+    /// The normal view.
+    #[default]
+    Normal,
+    /// The slide sorter.
+    Sorter,
+    /// The view last used.
+    Last,
+}
+
+/// The zoom a presentation opens at (설정 › 보기 「프레젠테이션을 열 때」 「확대」).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum OpenZoom {
+    /// Fitted to the window.
+    #[default]
+    Fit,
+    /// The zoom last used.
+    Last,
 }
 
 impl Default for Settings {
@@ -185,6 +226,14 @@ impl Default for Settings {
             show_hidden: false,
             auto_apply: true,
             installed_fonts: true,
+            open_view: OpenView::Normal,
+            open_zoom: OpenZoom::Fit,
+            show_notes: true,
+            open_comments: false,
+            mark_changed: true,
+            follow_changes: false,
+            last_view: OpenView::Normal,
+            last_zoom: None,
         }
     }
 }
@@ -195,6 +244,13 @@ impl Document for Settings {
 
     /// A recent count the settings do not offer becomes the next larger one they do.
     fn bound(&mut self) {
+        if self.last_view == OpenView::Last {
+            self.last_view = OpenView::Normal;
+        }
+        self.last_zoom = self
+            .last_zoom
+            .filter(|z| z.is_finite())
+            .map(|z| z.clamp(ZOOM_STEPS[0], ZOOM_STEPS[ZOOM_STEPS.len() - 1]));
         self.recent_count = RECENT_COUNTS
             .into_iter()
             .find(|count| *count >= self.recent_count)
@@ -231,6 +287,8 @@ fn reset_message(fallback: &Fallback) -> Message {
 pub enum Section {
     /// Language, start-up and the recent list.
     General,
+    /// What a presentation opens with and how outside changes are shown.
+    View,
     /// How a slide show plays.
     Show,
     /// Whether the fonts installed on the machine are read (desktop).
@@ -247,16 +305,18 @@ impl Section {
     /// The sections above the menu's separator. The browser reads no installed fonts and has
     /// no 「글꼴」.
     #[cfg(not(target_arch = "wasm32"))]
-    pub const SETTINGS: [Section; 5] = [
+    pub const SETTINGS: [Section; 6] = [
         Section::General,
+        Section::View,
         Section::Show,
         Section::Fonts,
         Section::PdfExport,
         Section::Accessibility,
     ];
     #[cfg(target_arch = "wasm32")]
-    pub const SETTINGS: [Section; 4] = [
+    pub const SETTINGS: [Section; 5] = [
         Section::General,
+        Section::View,
         Section::Show,
         Section::PdfExport,
         Section::Accessibility,
