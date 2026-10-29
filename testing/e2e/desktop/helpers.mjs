@@ -13,7 +13,18 @@ export const DECK_NAME = "분기 보고";
 /// Words a frame draws as an example that this run cannot draw alike: the frame's slide
 /// position (「슬라이드 3/5」 of its five-slide deck), zoom (「86%」) and version, and its zoom
 /// control's 「−」 and 「+」, which the app publishes as the buttons 「축소」 and 「확대」.
-export const EXAMPLE_WORDS = [/^슬라이드 \d+\/\d+$/, /^\d+%$/, "−+", "−", "+", /^버전 \d/];
+export const EXAMPLE_WORDS = [
+  /^슬라이드 \d+\/\d+$/,
+  /^\d+%$/,
+  "−+",
+  "−",
+  "+",
+  /^버전 \d/,
+  // A recent row's location and date: the frame's are its examples, the app's this run's.
+  /^~\//,
+  /^(오늘|어제)/,
+  /^\d+월 \d+일$/,
+];
 
 /// The settings sections a later task adds with its behaviour (plan V28): 보기 (V10), 슬라이드
 /// 쇼 (V17), 글꼴 (V29).
