@@ -5294,6 +5294,7 @@ dependencies = [
  "slideglance-registry",
  "slideglance-render",
  "slideglance-session",
+ "unicode-normalization",
  "web-sys",
  "zip",
 ]
