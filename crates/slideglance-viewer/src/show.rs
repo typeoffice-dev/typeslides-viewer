@@ -24,27 +24,20 @@ use slideglance_l10n::{Args, Message};
 use slideglance_look::gesture::{Swipe, SwipeReader};
 use slideglance_look::tokens::show::READING_BAR_HEIGHT;
 use slideglance_look::wheel::{Pages, Turn, WheelPager};
-use slideglance_look::widgets::{
-    Edge, Label, Surface, Tone, WindowLayout, rule, scrolled, toolbar_separator,
-};
+use slideglance_look::widgets::{Label, Surface, Tone, WindowLayout};
 use slideglance_playback::{Input, Position};
 use slideglance_render::{notes_text, slide_size};
 
-use crate::commands::{Command, PRESENTER_TOP};
-use crate::components::{
-    EndScreen, FailedSlide, Place, PresenterText, ShowToolButton, ShowTools, TriggerSpot,
-};
+use crate::commands::Command;
+use crate::components::{EndScreen, FailedSlide, Place, ShowToolButton, ShowTools, TriggerSpot};
 use crate::keys::{
-    VIEWER_PRESENTER_NEXT_HEADING, VIEWER_SHOW_AT_END, VIEWER_SHOW_ENDED, VIEWER_SHOW_NOTES,
-    VIEWER_SHOW_TRIGGER, VIEWER_SLIDE_FAILED, VIEWER_SLIDE_POSITION, VIEWER_SLIDES_FAILED_TITLE,
-    VIEWER_SLIDES_SHOWN,
+    VIEWER_SHOW_AT_END, VIEWER_SHOW_ENDED, VIEWER_SHOW_TRIGGER, VIEWER_SLIDE_FAILED,
+    VIEWER_SLIDE_POSITION, VIEWER_SLIDES_FAILED_TITLE, VIEWER_SLIDES_SHOWN,
 };
 use crate::play::{Drawn, Playback};
+use crate::presenter::Presenting;
+use crate::settings::ToolsBar;
 use crate::{View, Viewer, reason};
-
-/// The share of the presenter view's width its right column takes: the next slide and the
-/// notes.
-const PRESENTER_COLUMN: f32 = 0.34;
 
 /// A show in progress.
 #[derive(Clone, Debug)]
@@ -53,10 +46,13 @@ pub(crate) struct Show {
     pub(crate) playback: Playback,
     /// The view to go back to when the show ends.
     from: View,
-    /// egui's input time at the show's first frame, in seconds.
-    started: Option<f64>,
-    /// How long the show has run as of its last frame, in seconds.
+    /// How long the presenter view's timer has counted as of the show's last frame, in
+    /// seconds.
     elapsed: f64,
+    /// The presenter view's timer, notes size and screens.
+    pub(crate) presenting: Presenting,
+    /// The slide the presenter view's strip last scrolled to.
+    pub(crate) strip_at: Option<usize>,
     /// Whether the show tools bar shows, and until when.
     tools: ToolsShown,
     /// The finger a swipe is read from.
@@ -137,6 +133,7 @@ impl Viewer {
             let playback = self
                 .deck()
                 .map(|deck| Playback::new(deck, self.slide, reduced, hidden_shown));
+            let presenting = self.presenting();
             if let Some(playback) = playback {
                 if let Some(i) = playback.slide() {
                     self.slide = i;
@@ -144,8 +141,9 @@ impl Viewer {
                 self.show = Some(Show {
                     playback,
                     from: self.view,
-                    started: None,
                     elapsed: 0.0,
+                    presenting,
+                    strip_at: None,
                     tools: ToolsShown::default(),
                     swipes: SwipeReader::default(),
                     wheel: WheelPager::default(),
@@ -248,6 +246,7 @@ impl Viewer {
         }
         let input = if forward { Input::Click } else { Input::Back };
         self.show_input(input);
+        self.end_unless_black();
     }
 
     /// Shows the first slide of the show, or the last.
@@ -263,7 +262,7 @@ impl Viewer {
     }
 
     /// Moves the show by `input` and shows the slide it stands on.
-    fn show_input(&mut self, input: Input) {
+    pub(crate) fn show_input(&mut self, input: Input) {
         let (Some(session), Some(show)) = (&self.shown, &mut self.show) else {
             return;
         };
@@ -383,13 +382,19 @@ impl Viewer {
             self.run(ui.ctx(), command);
         }
         let now = ui.input(|i| i.time);
+        let starts = self.settings.timer_starts;
         if let Some(show) = &mut self.show {
-            let started = *show.started.get_or_insert(now);
-            show.elapsed = now - started;
+            show.presenting.frame(now, starts);
+            show.elapsed = show.presenting.timer.map_or(0.0, |t| t.elapsed(now));
             ui.input(|i| show.tools.read(&i.events, i.viewport_rect(), now));
         }
+        // With 「검은 화면으로 끝내기」 off a show ends where it would show its end screen.
+        if self.end_unless_black() {
+            ui.ctx().request_repaint();
+            return;
+        }
         match self.view {
-            View::Presenter => self.presenter(ui),
+            View::Presenter => self.presenter_screens(ui),
             View::Reading => self.reading(ui),
             View::Show => self.slide_show(ui),
             // Escape ended it this frame; the view it went back to draws from the next.
@@ -398,8 +403,19 @@ impl Viewer {
         self.ask_frame(ui.ctx());
     }
 
+    /// Ends the show when it stands on its end screen and 「검은 화면으로 끝내기」 is off, and
+    /// says whether it ended.
+    fn end_unless_black(&mut self) -> bool {
+        let ended = matches!(self.show_position(), Some(Position::End));
+        if ended && !self.settings.end_black {
+            self.end_show();
+            return true;
+        }
+        false
+    }
+
     /// The slide show: the slide fitted to the whole screen on black; a press on it steps on.
-    fn slide_show(&mut self, ui: &mut Ui) {
+    pub(crate) fn slide_show(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         let screen = ui.max_rect();
         let mut pressed = None;
@@ -418,7 +434,10 @@ impl Viewer {
     /// hides at is asked for.
     fn show_tools(&mut self, ctx: &Context, screen: Rect) -> Option<Command> {
         let now = ctx.input(|i| i.time);
-        let Some(left) = self.show.as_ref()?.tools.left(now) else {
+        // 「쇼 도구 표시」 「표시 안 함」 leaves a pointer without the bar; touch shows it still.
+        let never = self.settings.show_tools == ToolsBar::Never && !self.touch_input;
+        let left = self.show.as_ref()?.tools.left(now).filter(|_| !never);
+        let Some(left) = left else {
             // The pointer hides with the bar (crate::show_tools); a touch screen has none to hide.
             if !self.touch_input {
                 ctx.set_cursor_icon(CursorIcon::None);
@@ -492,67 +511,10 @@ impl Viewer {
         }
     }
 
-    /// The presenter view: the slide shown, the next one, the notes and the time; a press on
-    /// the slide shown steps on.
-    fn presenter(&mut self, ui: &mut Ui) {
-        ui.ctx().request_repaint_after(Duration::from_secs(1));
-        let elapsed = self.elapsed().unwrap_or(0.0);
-        let width = ui.available_width() * PRESENTER_COLUMN;
-        let notes = match self.showing() {
-            Some(_) => self.notes(),
-            None => None,
-        };
-        let ratio = self.slide_ratio();
-        let ctx = ui.ctx().clone();
-        let mut layout = WindowLayout::new(ui, "presenter");
-        // The top tools have a row of their own above the time and the steps (viewer.md 「발표자
-        // 보기」), on the dark surface.
-        layout.bar(Edge::Top, Surface::Presenter, |ui| {
-            for slot in PRESENTER_TOP {
-                if let Some((command, label)) = slot.command()
-                    && self.draw_command(ui, Place::Toolbar, command, label, true)
-                {
-                    self.run(ui.ctx(), command);
-                }
-            }
-        });
-        layout.bar(Edge::Top, Surface::Presenter, |ui| {
-            ui.add(PresenterText::Clock(clock(elapsed)));
-            toolbar_separator(ui);
-            self.step_buttons(ui);
-        });
-        layout.pane(Edge::Right, width, Surface::Presenter, |ui| {
-            ui.add(PresenterText::Heading(
-                self.l10n.text(VIEWER_PRESENTER_NEXT_HEADING),
-            ));
-            let size = vec2(ui.available_width(), ui.available_width() * ratio);
-            ui.allocate_ui(size, |ui| self.preview_slide(ui));
-            rule(ui, Surface::Presenter);
-            ui.add(PresenterText::Heading(self.l10n.text(VIEWER_SHOW_NOTES)));
-            scrolled(ui, "presenter notes", |ui| {
-                ui.add(PresenterText::Notes(notes.unwrap_or_default()));
-            });
-        });
-        let mut pressed = None;
-        layout.body(Surface::Presenter, |ui| {
-            pressed = self.play_slide(ui);
-        });
-        if let Some(on) = pressed {
-            self.show_pressed(&ctx, on.as_ref());
-        }
-    }
-
-    /// The step buttons and where the show stands.
-    fn step_buttons(&mut self, ui: &mut Ui) {
-        if let Some(command) = self.step_controls(ui) {
-            self.run(ui.ctx(), command);
-        }
-    }
-
-    /// The step buttons and where the show stands, on the dark tools in the presenter view;
-    /// the command pressed, 「이전」 or 「다음」.
+    /// The reading view's step buttons and where the show stands, on its dark bar; the command
+    /// pressed, 「이전」 or 「다음」.
     fn step_controls(&self, ui: &mut Ui) -> Option<Command> {
-        let dark = matches!(self.view, View::Presenter | View::Reading);
+        let dark = self.view == View::Reading;
         let mut pressed = None;
         if self.draw_command(ui, Place::ToolbarIcon, Command::Previous, None, dark) {
             pressed = Some(Command::Previous);
@@ -586,28 +548,10 @@ impl Viewer {
         }
     }
 
-    /// The slide's height over its width, 0.75 when unknown.
-    fn slide_ratio(&mut self) -> f32 {
-        let (Some(session), Some(Ok(fonts))) = (&self.shown, &self.fonts) else {
-            return 0.75;
-        };
-        let Some(built) = session.built() else {
-            return 0.75;
-        };
-        match self
-            .canvas
-            .cache_mut()
-            .size(&built.deck, 0, &fonts.options())
-        {
-            Ok((w, h)) if w > 0.0 => (h / w) as f32,
-            _ => 0.75,
-        }
-    }
-
     /// The show at its position fitted to the space `ui` has: the slide at its step and time,
     /// the change between two slides or the end screen; when it was pressed, the element under
     /// the press.
-    fn play_slide(&mut self, ui: &mut Ui) -> Option<Option<NodeKey>> {
+    pub(crate) fn play_slide(&mut self, ui: &mut Ui) -> Option<Option<NodeKey>> {
         let drawn = self.drawn_now(false)?;
         // The canvas takes the whole space left, which the slide drawn ahead is fitted to.
         let rect = Rect::from_min_size(ui.cursor().min, ui.available_size());
@@ -763,15 +707,8 @@ impl Viewer {
         }
     }
 
-    /// What the presenter view shows as coming next, fitted to the space `ui` has.
-    fn preview_slide(&mut self, ui: &mut Ui) {
-        if let Some(drawn) = self.drawn_now(true) {
-            self.draw_played(ui, drawn, false);
-        }
-    }
-
     /// What the show draws now, or what it shows as coming next.
-    fn drawn_now(&mut self, next: bool) -> Option<Drawn> {
+    pub(crate) fn drawn_now(&mut self, next: bool) -> Option<Drawn> {
         let (session, show) = (self.shown.as_ref()?, self.show.as_mut()?);
         let deck = &session.built()?.deck;
         Some(match next {
@@ -783,7 +720,12 @@ impl Viewer {
     /// Draws `drawn` fitted to the space `ui` has, and on the show's own slide (`main`, not a
     /// preview) the places of its trigger shapes; when it was pressed, the element under the
     /// press.
-    fn draw_played(&mut self, ui: &mut Ui, drawn: Drawn, main: bool) -> Option<Option<NodeKey>> {
+    pub(crate) fn draw_played(
+        &mut self,
+        ui: &mut Ui,
+        drawn: Drawn,
+        main: bool,
+    ) -> Option<Option<NodeKey>> {
         let triggers = match main {
             true => self.trigger_shapes(),
             false => Vec::new(),
@@ -914,7 +856,7 @@ impl Viewer {
     /// A press on the show: on a link the link is followed ([`crate::links`]); on a shape that
     /// starts one of the slide's trigger sequences the command table's shape press runs,
     /// 「트리거 재생」; anywhere else its press, 「다음」.
-    fn show_pressed(&mut self, ctx: &Context, on: Option<&NodeKey>) {
+    pub(crate) fn show_pressed(&mut self, ctx: &Context, on: Option<&NodeKey>) {
         if let Some(link) = self.links.take_pressed() {
             self.follow_link(ctx, &link);
             return;

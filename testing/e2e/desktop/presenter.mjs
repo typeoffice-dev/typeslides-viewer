@@ -1,0 +1,349 @@
+// The presenter view and the displays a show stands on (viewer.md 「보기」 발표자 보기, 「두
+// 디스플레이」, 「상태와 문구」 슬라이드 쇼와 발표자 보기), and the 「슬라이드 쇼」 settings that
+// change them.
+//
+// On one display the presenter view stands in the window. The scenarios that need a second
+// display add one for as long as they run (desktop/virtual-display.m, the lane's addDisplay):
+// 1600 x 900 points at scale 1, the size the mockup draws a whole screen at, so the presenter
+// view and the slide show on it are held to their frames without scaling. The slide show is
+// sent to the main display through 「쇼를 띄울 디스플레이」, which leaves the presenter view on
+// the added one.
+
+import { join } from "node:path";
+import { StepError } from "./app.mjs";
+import { waitShown } from "./commands.mjs";
+import {
+  DECK_NAME, KEY_CODES, SIDE_MENU, check, label, settle, start, toFrameSlide, using, waitData, waitPosition,
+} from "./helpers.mjs";
+import { TEXT_REASON, openSettings, pick } from "./settings.mjs";
+
+/// The added display's size, the mockup's whole screen.
+export const SCREEN = [1600, 900];
+
+/// The frames' example values the app draws as this run's: the elapsed time (「12:34」, 「08:02」),
+/// the time of day (「오후 2:40」) and the notes of the frames' example slide, which the frame
+/// deck's third slide does not hold.
+const PRESENTER_EXAMPLES = [
+  /^\d{2}:\d{2}$/,
+  /^(오전|오후) \d{1,2}:\d{2}$/,
+  /^매출은 신규 계약/,
+];
+
+/// The places on the 2560 x 1440 layout the frames draw at 1600 x 900 that this run fills with
+/// its own: the slide shown, the next slide, the notes and the strip draw the frame deck as the
+/// app does and the mockup draws its own example slides; the elapsed time and the time of day
+/// read the clock.
+const SLIDES_REASON =
+  "the slides, the next slide, the strip and the notes draw the frame deck as the app renders it, the mockup its own HTML drawing of the example slides; the elapsed time and the time of day read this run's clock";
+
+/// The parts of a presenter frame `size` points large left out of the pixel comparison: the
+/// slide shown, the next slide, the notes and the strip (viewer.md 「치수」 발표자 보기, scaled).
+function presenterMask([w, h]) {
+  const x = (v) => (v / 2560) * w;
+  const y = (v) => (v / 1440) * h;
+  return [
+    [x(24), y(112), x(1513), y(851)],
+    [x(1776), y(112), x(571), y(321)],
+    [x(1593), y(454), x(2560 - 32 - 1593), y(1230 - 454)],
+    [0, y(1286), w, h - y(1286)],
+    [x(25), y(72), x(400), y(40)],
+    [x(1200), y(72), x(340), y(40)],
+  ];
+}
+
+/// The app's windows on the screen, by size: the one `size` points large and the others.
+async function windowsBy(app, size) {
+  // A window on the whole of a display brings a title bar strip above it, which is no window.
+  const all = (await app.windows()).filter((w) => w.bounds[1] >= 0 && w.bounds[3] > 40);
+  const fits = (w) => Math.abs(w.bounds[2] - size[0]) < 2 && Math.abs(w.bounds[3] - size[1]) < 2;
+  return { on: all.filter(fits), off: all.filter((w) => !fits(w)), all };
+}
+
+/// Waits until the app shows `count` windows, one of them `size` points large.
+async function waitWindows(app, count, size, what) {
+  let last;
+  try {
+    return await app.until(what, async () => {
+      const w = await windowsBy(app, size);
+      last = w.all;
+      return w.all.length === count && w.on.length >= 1 ? w : null;
+    }, 15000);
+  } catch (e) {
+    throw new StepError(`${e.message}; the app's windows: ${JSON.stringify(last)}`);
+  }
+}
+
+
+/// The elapsed time the presenter view shows, `mm:ss`.
+async function elapsed(app) {
+  const nodes = await app.all({ role: "AXStaticText" });
+  const node = nodes.find((n) => /^\d{2}:\d{2}$/.test(n.value ?? ""));
+  if (!node) throw new StepError("the presenter view shows no elapsed time");
+  return node.value;
+}
+
+/// A button of the presenter view, by the command's name.
+function button(ctx, id) {
+  return { role: "AXButton", name: label(ctx, id) };
+}
+
+/// Presses 「다음」 in the presenter view until `text` shows, at most `most` times.
+async function nextUntil(ctx, app, text, most) {
+  for (let i = 0; i < most; i++) {
+    if (await app.find({ role: "AXStaticText", value: text })) return;
+    await app.press(button(ctx, "next"));
+    await settle(300);
+  }
+  await app.waitFor({ role: "AXStaticText", value: text }, `「${text}」 after 「다음」`);
+}
+
+/// Opens 설정 › 슬라이드 쇼 and picks for 「쇼를 띄울 디스플레이」 the display that is neither the
+/// automatic choice nor the added one: the main display; back to the view after.
+async function showOnMainDisplay(ctx, app) {
+  await openSettings(ctx, app, "viewer-settings-section-show");
+  const name = ctx.t("viewer-settings-show-display");
+  const dropdown = await app.waitFor({ role: "AXPopUpButton", contains: name }, `the dropdown 「${name}」`);
+  await app.press({ role: "AXPopUpButton", name: dropdown.title });
+  const auto = ctx.t("viewer-settings-show-display-auto");
+  const items = await app.until("the connected displays listed", async () => {
+    const all = await app.all({ role: "AXMenuItem" });
+    const named = all.filter((n) => n.title && n.title !== auto && n.title !== "SlideGlance E2E");
+    return named.length && all.some((n) => n.title === "SlideGlance E2E") ? named : null;
+  });
+  await app.press({ role: "AXMenuItem", name: items[0].title });
+  await waitData(app, "settings.json", (v) => v.show_display?.named === items[0].title, "settings.json to name the main display for the show");
+  await app.press({ role: "AXRadioButton", name: ctx.t("viewer-settings-back") });
+  return items[0].title;
+}
+
+export const presenterScenarios = [
+  {
+    // One display: the presenter view in the window with its own dark title bar, its timer, the
+    // notes' size, the last slide's places, the end, and 「슬라이드 쇼 사용」 leaving the slide
+    // show alone on the whole screen.
+    id: "desktop/presenter-window",
+    async run(ctx) {
+      const deck = ctx.copy(ctx.decks.frame, DECK_NAME);
+      await using(await start(ctx, { args: [deck], size: [1280, 800] }), async (app) => {
+        const screens = await app.driver.ask({ op: "screens" });
+        check(screens.screens.length === 1, `the presenter view stands in the window only with one display; ${screens.screens.length} are connected`);
+        await toFrameSlide(ctx, app);
+        await app.press(button(ctx, "presenter"));
+        await waitShown(ctx, app, "Presenter", "the presenter view in the window");
+        check((await app.windows()).length === 1, "the presenter view on one display opened a second window");
+        await app.waitFor({ role: "AXStaticText", value: ctx.t("viewer-presenter-title", { name: DECK_NAME }) }, "the presenter view's title bar");
+        await settle(800);
+        const shot = await app.capture(join(ctx.evidence, "desktop-presenter-window.png"));
+        await ctx.compare(ctx.rec, shot, "뷰어 · 발표자 보기 · 창", {
+          size: [1280, 800],
+          reason: `${TEXT_REASON}; ${SLIDES_REASON}`,
+          mask: presenterMask([1280, 768]).map(([x, y, w, h]) => [x, y + 32, w, h]),
+          ignore: PRESENTER_EXAMPLES,
+          tolerance: 0.05,
+        });
+
+        // The timer pauses, resumes and restarts; the show goes on meanwhile.
+        await app.press(button(ctx, "pause-timer"));
+        await app.waitFor({ role: "AXStaticText", value: ctx.t("viewer-presenter-paused") }, "「일시 중지됨」");
+        await app.waitFor(button(ctx, "resume-timer"), "「타이머 계속」 in place of 「타이머 일시 중지」");
+        const stood = await elapsed(app);
+        await settle(2200);
+        check((await elapsed(app)) === stood, `the paused timer moved from ${stood}`);
+        await app.press(button(ctx, "resume-timer"));
+        await app.until("the timer running again", async () => (await elapsed(app)) !== stood, 5000);
+        await app.press(button(ctx, "restart-timer"));
+        await app.until("the timer back at zero", async () => /^00:0[0-2]$/.test(await elapsed(app)), 5000);
+
+        // The notes' text grows and shrinks.
+        const notes = { role: "AXStaticText", contains: "전년 대비" };
+        const first = (await app.waitFor(notes, "the third slide's notes")).frame[3];
+        await app.press(button(ctx, "notes-larger"));
+        await app.until("the notes larger", async () => (await app.find(notes)).frame[3] > first, 5000);
+        await app.press(button(ctx, "notes-smaller"));
+        await app.until("the notes back to their size", async () => Math.abs((await app.find(notes)).frame[3] - first) < 1, 5000);
+
+        // The last slide: the end of the show in the next slide's place and no notes; then the
+        // end screen.
+        await nextUntil(ctx, app, ctx.t("viewer-presenter-end-label"), 4);
+        await app.waitFor({ role: "AXStaticText", value: ctx.t("viewer-notes-empty-message") }, "the last slide's missing notes");
+        await app.press(button(ctx, "next"));
+        await app.waitFor({ role: "AXStaticText", value: ctx.t("viewer-show-at-end") }, "「쇼 끝」 after the last slide");
+        await app.press(button(ctx, "previous"));
+
+        // 「슬라이드 쇼 사용」 leaves the slide show alone on the whole screen; Esc ends it.
+        await app.press(button(ctx, "use-slide-show"));
+        await waitShown(ctx, app, "Show", "the slide show alone after 「슬라이드 쇼 사용」");
+        await settle(1200);
+        await app.key(KEY_CODES.Escape);
+        await waitShown(ctx, app, "Normal", "the normal view after Esc");
+      });
+    },
+  },
+  {
+    // Two displays: the presenter view on one, the slide show on the other, both on the whole
+    // display; 「처음부터」 starts both while 「발표자 보기 사용」 is on and the slide show alone
+    // when it is off; 「화면 전환」 swaps them and 「슬라이드 쇼 사용」 leaves the slide show alone.
+    id: "desktop/two-displays",
+    async run(ctx) {
+      const display = await ctx.lane.addDisplay(SCREEN[0], SCREEN[1]);
+      try {
+        const deck = ctx.copy(ctx.decks.frame, DECK_NAME);
+        await using(await start(ctx, { args: [deck] }), async (app) => {
+          await waitPosition(ctx, app, 1);
+          const main = await showOnMainDisplay(ctx, app);
+          ctx.rec.notes.push(`the slide show goes on 「${main}」, the presenter view on the added display (${display.id})`);
+          await toFrameSlide(ctx, app);
+          await app.press(button(ctx, "presenter"));
+          let w = await waitWindows(app, 2, SCREEN, "the presenter view on the added display and the slide show on the main one");
+          await settle(1500);
+          let shot = await app.captureWindow(w.on[0], join(ctx.evidence, "desktop-presenter.png"));
+          await ctx.compare(ctx.rec, shot, "뷰어 · 발표자 보기", {
+            size: SCREEN,
+            reason: `${TEXT_REASON}; ${SLIDES_REASON}`,
+            mask: presenterMask(SCREEN),
+            ignore: PRESENTER_EXAMPLES,
+            tolerance: 0.05,
+          });
+          // The slide show stands on the main display, the slide shown.
+          const audience = w.off[0];
+          check(audience.bounds[0] === 0 && audience.bounds[1] === 0, `the slide show stands at ${audience.bounds}, not on the main display`);
+          app.captureNumber(audience.number, join(ctx.evidence, "desktop-two-displays-audience.png"));
+          ctx.rec.notes.push(
+            "「뷰어 · 두 디스플레이」 draws both screens side by side at 48.5 %: each is held by its own frame (「뷰어 · 발표자 보기」 above, the slide show by its place and slide below), not the composite",
+          );
+
+          // The paused timer's frame.
+          await app.press(button(ctx, "pause-timer"));
+          await app.waitFor({ role: "AXStaticText", value: ctx.t("viewer-presenter-paused") });
+          await settle(400);
+          shot = await app.captureWindow(w.on[0], join(ctx.evidence, "desktop-presenter-paused.png"));
+          await ctx.compare(ctx.rec, shot, "뷰어 · 발표자 보기 · 타이머 일시 중지", {
+            size: SCREEN,
+            reason: `${TEXT_REASON}; ${SLIDES_REASON}`,
+            mask: presenterMask(SCREEN),
+            ignore: PRESENTER_EXAMPLES,
+            tolerance: 0.05,
+          });
+          await app.press(button(ctx, "resume-timer"));
+
+          // The last slide, with no notes.
+          await nextUntil(ctx, app, ctx.t("viewer-presenter-end-label"), 4);
+          await settle(600);
+          shot = await app.captureWindow(w.on[0], join(ctx.evidence, "desktop-presenter-last.png"));
+          await ctx.compare(ctx.rec, shot, "뷰어 · 발표자 보기 · 노트 없는 마지막 슬라이드", {
+            size: SCREEN,
+            reason: `${TEXT_REASON}; ${SLIDES_REASON}`,
+            mask: presenterMask(SCREEN).filter((_, i) => i !== 1 && i !== 2),
+            // The frame's sentence is the whole notes box (.vw-notes, 584 x 485 at this size),
+            // the app's the line it draws at the box's top left: their places are compared by
+            // the pixels here, which hold the line where the frame draws it.
+            ignore: [...PRESENTER_EXAMPLES, ctx.t("viewer-notes-empty-message")],
+            tolerance: 0.05,
+          });
+
+          // 「화면 전환」 swaps the displays.
+          await app.press(button(ctx, "swap-displays"));
+          w = await app.until("the presenter view on the main display and the slide show on the added one", async () => {
+            const now = await windowsBy(app, SCREEN);
+            if (now.all.length !== 2 || now.on.length !== 1) return null;
+            const show = now.on[0];
+            const presenter = now.off[0];
+            return presenter.bounds[0] === 0 && show.bounds[0] !== 0 ? now : null;
+          }, 15000);
+          await app.waitFor({ role: "AXButton", name: ctx.ko.get("viewer-command-shortcuts.tips") }, "the presenter view after the swap");
+
+          // 「슬라이드 쇼 사용」: the slide show alone, on its display.
+          await app.press(button(ctx, "use-slide-show"));
+          await app.until("the slide show alone on the added display", async () => {
+            const now = await windowsBy(app, SCREEN);
+            return now.all.length === 1 && now.on.length === 1;
+          }, 15000);
+          await app.key(KEY_CODES.Escape);
+          await waitShown(ctx, app, "Normal", "the window back after the show");
+
+          // 「처음부터」 with two displays starts the presenter view; with 「발표자 보기 사용」 off,
+          // the slide show alone on its display.
+          await app.press(button(ctx, "from-start"));
+          await waitWindows(app, 2, SCREEN, "「처음부터」 starting the presenter view and the slide show");
+          await app.key(KEY_CODES.Escape);
+          await waitShown(ctx, app, "Normal");
+          await openSettings(ctx, app, "viewer-settings-section-show");
+          const presenterView = await app.waitFor({ role: "AXCheckBox", contains: ctx.t("viewer-settings-presenter-view") });
+          await app.press({ role: "AXCheckBox", name: presenterView.title });
+          await waitData(app, "settings.json", (v) => v.presenter_view === false, "settings.json to hold the presenter view off");
+          await app.press({ role: "AXRadioButton", name: ctx.t("viewer-settings-back") });
+          await app.press(button(ctx, "from-start"));
+          await app.until("the slide show alone on the main display", async () => {
+            const all = (await app.windows()).filter((w) => w.bounds[1] >= 0 && w.bounds[3] > 40);
+            return all.length === 1 && all[0].bounds[0] === 0 && all[0].bounds[2] !== SCREEN[0];
+          }, 15000);
+          // The window takes the screen in an animation; keys wait for it to end.
+          await settle(1500);
+          await app.key(KEY_CODES.Escape);
+          await waitShown(ctx, app, "Normal");
+        });
+      } finally {
+        await display.stop();
+      }
+    },
+  },
+  {
+    // 설정 › 슬라이드 쇼: its frame, and each row read by what it changes: the show ends after
+    // its last slide with 「검은 화면으로 끝내기」 off, the colours are kept, the timer waits at
+    // zero with 「쇼를 시작하면 타이머 시작」 off.
+    id: "desktop/settings-show",
+    async run(ctx) {
+      const home = ctx.folder("home-show");
+      const deck = ctx.copy(ctx.decks.frame, DECK_NAME);
+      await using(await start(ctx, { home, args: [deck] }), async (app) => {
+        await waitPosition(ctx, app, 1);
+        await openSettings(ctx, app, "viewer-settings-section-show");
+        await app.waitFor({ role: "AXPopUpButton", contains: ctx.t("viewer-settings-show-tools") });
+        await settle();
+        const shot = await app.capture(join(ctx.evidence, "desktop-settings-show.png"));
+        await ctx.compare(ctx.rec, shot, "뷰어 · 설정 · 슬라이드 쇼", {
+          reason: `${TEXT_REASON}; the side menu is left out, the frame's listing every later section`,
+          mask: [SIDE_MENU],
+          // The look's checkbox sets its text 8 after the box, the frame's rows further in; the
+          // same widget the other settings frames hold.
+          ignore: [ctx.t("viewer-settings-show-hidden.description")],
+        });
+        const black = await app.waitFor({ role: "AXCheckBox", contains: ctx.t("viewer-settings-black-end") });
+        await app.press({ role: "AXCheckBox", name: black.title });
+        await waitData(app, "settings.json", (v) => v.end_black === false, "settings.json to hold the end screen off");
+        await pick(app, ctx.t("viewer-settings-show-tools"), ctx.t("viewer-settings-show-tools-never"));
+        await waitData(app, "settings.json", (v) => v.show_tools === "never", "settings.json to hold the tools never shown");
+        await app.press({ role: "AXRadioButton", name: ctx.t("viewer-show-color-green") }, 0, "the laser pointer's green");
+        await waitData(app, "settings.json", (v) => v.laser_colour === "green", "settings.json to hold the green laser");
+        await app.press({ role: "AXRadioButton", name: ctx.t("viewer-show-color-blue") }, 1, "the pen's blue");
+        await waitData(app, "settings.json", (v) => v.pen_colour === "blue", "settings.json to hold the blue pen");
+        const timer = await app.waitFor({ role: "AXCheckBox", contains: ctx.t("viewer-settings-start-timer") });
+        await app.press({ role: "AXCheckBox", name: timer.title });
+        await waitData(app, "settings.json", (v) => v.timer_starts === false, "settings.json to hold the timer waiting");
+        await app.press({ role: "AXRadioButton", name: ctx.t("viewer-settings-back") });
+
+        // No end screen: the next after the last slide ends the show.
+        await app.press(button(ctx, "from-start"));
+        await waitShown(ctx, app, "Show");
+        await settle(1500);
+        // The shown slides are 1, 2, 3 and 5 (the fourth is hidden).
+        for (const n of [2, 3, 5]) {
+          await app.key(KEY_CODES.ArrowRight);
+          await app.waitFor({ role: "AXButton", name: ctx.t("viewer-slides-shown", { number: n }) }, `slide ${n} in the show`);
+          await settle(800);
+        }
+        await app.key(KEY_CODES.ArrowRight);
+        await waitShown(ctx, app, "Normal", "the show ended after its last slide, with no end screen");
+
+        // The timer waits at zero.
+        await app.press(button(ctx, "presenter"));
+        await waitShown(ctx, app, "Presenter");
+        await app.waitFor({ role: "AXStaticText", value: ctx.t("viewer-presenter-paused") }, "「일시 중지됨」 from the show's start");
+        await settle(1500);
+        check((await elapsed(app)) === "00:00", "the timer did not wait at zero");
+        await app.press(button(ctx, "end-show"));
+        await waitShown(ctx, app, "Normal");
+      });
+    },
+  },
+];

@@ -8,7 +8,7 @@ use fluent_bundle::FluentValue;
 use fluent_bundle::types::FluentNumber;
 use icu_calendar::Iso;
 use icu_datetime::DateTimeFormatter;
-use icu_datetime::fieldsets::YMDT;
+use icu_datetime::fieldsets::{T, YMDT};
 use icu_datetime::input::{Date, DateTime as IcuDateTime, Time};
 use icu_decimal::DecimalFormatter;
 use icu_decimal::options::{DecimalFormatterOptions, GroupingStrategy};
@@ -48,6 +48,7 @@ pub fn parse_date_time(text: &str) -> Option<DateTime> {
 pub(crate) struct Formats {
     decimal: Option<DecimalFormatter>,
     date_time: Option<DateTimeFormatter<YMDT>>,
+    time: Option<DateTimeFormatter<T>>,
 }
 
 impl Formats {
@@ -56,6 +57,7 @@ impl Formats {
         Formats {
             decimal: DecimalFormatter::try_new((&locale).into(), Default::default()).ok(),
             date_time: DateTimeFormatter::try_new((&locale).into(), YMDT::medium()).ok(),
+            time: DateTimeFormatter::try_new((&locale).into(), T::hm()).ok(),
         }
     }
 
@@ -66,6 +68,13 @@ impl Formats {
         match &self.decimal {
             Some(f) => f.format_to_string(&decimal),
             None => decimal.to_string(),
+        }
+    }
+
+    pub(crate) fn time_of_day(&self, at: &Time) -> String {
+        match &self.time {
+            Some(f) => f.format(at).to_string(),
+            None => format!("{}:{:02}", at.hour.number(), at.minute.number()),
         }
     }
 

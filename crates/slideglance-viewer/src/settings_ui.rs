@@ -40,12 +40,12 @@ use crate::keys::{
     VIEWER_SETTINGS_PDF_HIDDEN, VIEWER_SETTINGS_PDF_HIDDEN__DESCRIPTION,
     VIEWER_SETTINGS_SECTION_ABOUT, VIEWER_SETTINGS_SECTION_ACCESSIBILITY,
     VIEWER_SETTINGS_SECTION_FONTS, VIEWER_SETTINGS_SECTION_GENERAL, VIEWER_SETTINGS_SECTION_PDF,
-    VIEWER_SETTINGS_SECTION_SHOW, VIEWER_SETTINGS_SECTION_VIEW, VIEWER_SETTINGS_SHOW_HIDDEN,
-    VIEWER_SETTINGS_SHOW_HIDDEN__DESCRIPTION,
+    VIEWER_SETTINGS_SECTION_SHOW, VIEWER_SETTINGS_SECTION_VIEW,
 };
 use crate::settings::{Appearance, Motion, Section};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::settings::{PdfFolder, Startup};
+use crate::settings_show::ShowIntent;
 use crate::settings_view::ViewIntent;
 use crate::{BarCommand, Page, Viewer};
 
@@ -65,7 +65,8 @@ enum Intent {
     #[cfg(not(target_arch = "wasm32"))]
     PdfFolder(PdfFolder),
     PdfHidden(bool),
-    ShowHidden(bool),
+    /// Changed a value of the 「슬라이드 쇼」 section.
+    Show(ShowIntent),
     #[cfg(not(target_arch = "wasm32"))]
     PdfOpen(bool),
     #[cfg(not(target_arch = "wasm32"))]
@@ -167,7 +168,9 @@ impl Viewer {
                         Section::View => {
                             intents.extend(self.view_rows(ui).into_iter().map(Intent::View));
                         }
-                        Section::Show => self.show_rows(ui, &mut intents),
+                        Section::Show => {
+                            intents.extend(self.show_rows(ui).into_iter().map(Intent::Show));
+                        }
                         Section::Fonts => self.font_rows(ui, &mut intents),
                         Section::PdfExport => self.pdf_rows(ui, &mut intents),
                         Section::Accessibility => self.accessibility_rows(ui, &mut intents),
@@ -249,21 +252,6 @@ impl Viewer {
                 });
             if let Some(appearance) = picked {
                 intents.push(Intent::Appearance(appearance));
-            }
-        });
-    }
-
-    /// 「슬라이드 쇼」: whether a show plays the hidden slides.
-    fn show_rows(&self, ui: &mut Ui, intents: &mut Vec<Intent>) {
-        let (look, l10n) = (&self.look, &self.l10n);
-        ui.spacing_mut().item_spacing.y = 0.0;
-        SettingGroup::untitled().show(ui, |ui| {
-            let mut shown = self.settings.show_hidden;
-            SettingRow::new(l10n.text(VIEWER_SETTINGS_SHOW_HIDDEN))
-                .description(l10n.text(VIEWER_SETTINGS_SHOW_HIDDEN__DESCRIPTION))
-                .checkbox(ui, look, &mut shown);
-            if shown != self.settings.show_hidden {
-                intents.push(Intent::ShowHidden(shown));
             }
         });
     }
@@ -555,7 +543,7 @@ impl Viewer {
                 #[cfg(not(target_arch = "wasm32"))]
                 Intent::PdfFolder(folder) => self.change_settings(|s| s.pdf_folder = folder),
                 Intent::PdfHidden(hidden) => self.change_settings(|s| s.pdf_hidden = hidden),
-                Intent::ShowHidden(shown) => self.change_settings(|s| s.show_hidden = shown),
+                Intent::Show(intent) => self.apply_show_intent(intent),
                 #[cfg(not(target_arch = "wasm32"))]
                 Intent::PdfOpen(open) => self.change_settings(|s| s.pdf_open = open),
                 #[cfg(not(target_arch = "wasm32"))]

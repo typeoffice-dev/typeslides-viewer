@@ -278,6 +278,43 @@ export class App {
     return (w.windows ?? []).filter((x) => x.onscreen);
   }
 
+  /// The pixels of the app's on-screen window `win` (one of [`App.windows`]), written to `file`,
+  /// with every text the app publishes inside it in that window's points: a window other than
+  /// the main one (the slide show beside the presenter view) read as `capture` reads the main.
+  async captureWindow(win, file) {
+    // A window moving onto a display of its own has no image until the move ends; a window on
+    // the whole of an added display may give none by its number at all, and is read from the
+    // screen where it stands (its pixels alone: it covers that display).
+    for (let tries = 0; ; tries++) {
+      try {
+        this.captureNumber(win.number, file);
+        break;
+      } catch (e) {
+        if (tries >= 4) {
+          const [x, y, w, h] = win.bounds;
+          execFileSync("/usr/sbin/screencapture", ["-x", `-R${x},${y},${w},${h}`, file]);
+          break;
+        }
+        await sleep(250);
+      }
+    }
+    const image = readPng(file);
+    const [x, y, w, h] = win.bounds;
+    const texts = [];
+    const walk = (n) => {
+      if (n.role === "AXMenuBar") return;
+      const f = n.frame;
+      if (f && f[2] > 0 && f[0] >= x - 1 && f[1] >= y - 1 && f[0] + f[2] <= x + w + 1 && f[1] + f[3] <= y + h + 1) {
+        for (const text of [n.title, n.value, n.description, n.help]) {
+          if (text) texts.push({ text, rect: [f[0] - x, f[1] - y, f[2], f[3]] });
+        }
+      }
+      for (const c of n.children ?? []) walk(c);
+    };
+    for (const r of (await this.tree()).roots ?? []) walk(r);
+    return { image, scale: image.width / w, frame: win.bounds, file, texts };
+  }
+
   /// The pixels of the window numbered `number`, written to `file`.
   captureNumber(number, file) {
     execFileSync("/usr/sbin/screencapture", ["-x", "-o", `-l${number}`, file]);

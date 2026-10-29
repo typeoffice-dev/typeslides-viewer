@@ -491,6 +491,49 @@
         "command:notes@web",
         "command:comments@web"
       ]
+    },
+    "desktop/presenter-window": {
+      "covers": [
+        "frame:뷰어 · 발표자 보기 · 창",
+        "command:pause-timer@desktop",
+        "command:resume-timer@desktop",
+        "command:restart-timer@desktop",
+        "command:notes-larger@desktop",
+        "command:notes-smaller@desktop",
+        "command:use-slide-show@desktop",
+        "state:슬라이드 쇼와 발표자 보기 · 발표자 보기 · 타이머 일시 중지",
+        "state:슬라이드 쇼와 발표자 보기 · 발표자 보기 · 마지막 슬라이드",
+        "state:슬라이드 쇼와 발표자 보기 · 발표자 보기 · 노트 없음"
+      ]
+    },
+    "desktop/two-displays": {
+      "covers": [
+        "frame:뷰어 · 발표자 보기",
+        "frame:뷰어 · 발표자 보기 · 타이머 일시 중지",
+        "frame:뷰어 · 발표자 보기 · 노트 없는 마지막 슬라이드",
+        "frame:뷰어 · 두 디스플레이",
+        "command:swap-displays@desktop"
+      ]
+    },
+    "desktop/settings-show": {
+      "covers": [
+        "frame:뷰어 · 설정 · 슬라이드 쇼"
+      ]
+    },
+    "desktop/show-links": {
+      "covers": [
+        "frame:뷰어 · 슬라이드 쇼 · 링크 위의 포인터",
+        "frame:뷰어 · 슬라이드 쇼 · 링크로 이동한 뒤",
+        "frame:뷰어 · 슬라이드 쇼 · 맞춤 쇼 링크",
+        "frame:뷰어 · 슬라이드 쇼 · 프로그램 링크",
+        "frame:뷰어 · 슬라이드 쇼 · 매크로 링크",
+        "frame:뷰어 · 슬라이드 쇼 · 개체 동작 링크",
+        "frame:뷰어 · 슬라이드 쇼 · 파일 링크 확인",
+        "frame:뷰어 · 슬라이드 쇼 · 링크 대상 없음",
+        "frame:뷰어 · 슬라이드 쇼 · 다른 프레젠테이션 링크 확인",
+        "frame:뷰어 · 슬라이드 쇼 · 열지 않는 파일",
+        "frame:뷰어 · 슬라이드 쇼 · 열지 않는 위치"
+      ]
     }
   },
   "waiting": {
@@ -508,34 +551,17 @@
     "command:more-options": "V17",
     "command:hide-presenter": "V17",
     "command:show-presenter": "V17",
-    "command:swap-displays": "V17",
-    "command:use-slide-show": "V17",
-    "command:pause-timer": "V17",
-    "command:resume-timer": "V17",
-    "command:restart-timer": "V17",
-    "command:notes-larger": "V17",
-    "command:notes-smaller": "V17",
     "frame:뷰어 · 슬라이드 쇼": "V17",
-    "frame:뷰어 · 슬라이드 쇼 · 링크 위의 포인터": "V17",
-    "frame:뷰어 · 슬라이드 쇼 · 링크로 이동한 뒤": "V17",
     "frame:뷰어 · 슬라이드 쇼 · 레이저 포인터": "V17",
     "frame:뷰어 · 슬라이드 쇼 · 슬라이드 확대": "V17",
     "frame:뷰어 · 슬라이드 쇼 · 모든 슬라이드": "V17",
     "frame:뷰어 · 슬라이드 쇼 · 검은 화면": "V17",
     "frame:뷰어 · 슬라이드 쇼 끝": "V17",
-    "frame:뷰어 · 발표자 보기": "V17",
-    "frame:뷰어 · 두 디스플레이": "V17",
-    "frame:뷰어 · 발표자 보기 · 타이머 일시 중지": "V17",
-    "frame:뷰어 · 발표자 보기 · 노트 없는 마지막 슬라이드": "V17",
     "frame:뷰어 · 발표자 보기 · 펜": "V17",
     "frame:뷰어 · 발표자 보기 · 기타 옵션": "V17",
-    "frame:뷰어 · 설정 · 슬라이드 쇼": "V17",
     "state:슬라이드 쇼와 발표자 보기 · 모든 슬라이드": "V17",
     "state:슬라이드 쇼와 발표자 보기 · 검은 화면 · 흰 화면": "V17",
     "state:슬라이드 쇼와 발표자 보기 · 끝 화면": "V17",
-    "state:슬라이드 쇼와 발표자 보기 · 발표자 보기 · 타이머 일시 중지": "V17",
-    "state:슬라이드 쇼와 발표자 보기 · 발표자 보기 · 마지막 슬라이드": "V17",
-    "state:슬라이드 쇼와 발표자 보기 · 발표자 보기 · 노트 없음": "V17",
     "state:슬라이드 쇼와 발표자 보기 · 발표자 보기 · 펜": "V17",
     "state:슬라이드 쇼와 발표자 보기 · 발표자 보기 · 기타 옵션": "V17",
     "frame:뷰어 · 문서 변형 보기": "V21",
@@ -575,15 +601,6 @@
     "state:웹 · 쇼": "V22",
     "state:웹 · 설정": "V22",
     "frame:뷰어 · 설정 · 표시 언어를 바꿈": "V31",
-    "frame:뷰어 · 슬라이드 쇼 · 개체 동작 링크": "V17",
-    "frame:뷰어 · 슬라이드 쇼 · 다른 프레젠테이션 링크 확인": "V17",
-    "frame:뷰어 · 슬라이드 쇼 · 링크 대상 없음": "V17",
-    "frame:뷰어 · 슬라이드 쇼 · 맞춤 쇼 링크": "V17",
-    "frame:뷰어 · 슬라이드 쇼 · 매크로 링크": "V17",
-    "frame:뷰어 · 슬라이드 쇼 · 열지 않는 위치": "V17",
-    "frame:뷰어 · 슬라이드 쇼 · 열지 않는 파일": "V17",
-    "frame:뷰어 · 슬라이드 쇼 · 파일 링크 확인": "V17",
-    "frame:뷰어 · 슬라이드 쇼 · 프로그램 링크": "V17",
     "frame:뷰어 웹 · 느리게 실행하는 주소": "V22",
     "frame:뷰어 웹 · 앱 글꼴 일부를 받지 못함": "V22"
   }

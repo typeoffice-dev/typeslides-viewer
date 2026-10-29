@@ -49,17 +49,24 @@ viewer-settings-follow-changes = 바뀐 슬라이드로 이동
     .description = 보고 있지 않은 슬라이드가 바뀌면 그 슬라이드를 엽니다. 슬라이드 쇼 중에는 이동하지 않습니다.
 
 ## Slide show
+viewer-settings-group-show-screens = 화면
+viewer-settings-group-pointer-pen = 포인터와 펜
+viewer-settings-group-presenter = 발표자 보기
 viewer-settings-show-display = 쇼를 띄울 디스플레이
+    .description = 디스플레이가 하나면 이 화면에 띄웁니다.
 viewer-settings-show-display-auto = 자동(주 디스플레이가 아닌 화면)
+# A connected display, by the name the system gives it.
+viewer-settings-show-display-named = { $name }
 viewer-settings-presenter-view = 발표자 보기 사용
+    .description = 디스플레이가 둘 이상이면 청중 화면에 쇼를, 이 화면에 발표자 보기를 띄웁니다.
 viewer-settings-black-end = 검은 화면으로 끝내기
-    .description = 끄면 마지막 슬라이드에서 쇼를 마칩니다.
+    .description = 마지막 슬라이드 다음에 끝 화면을 보입니다. 끄면 마지막 슬라이드에서 쇼를 마칩니다.
 viewer-settings-show-tools = 쇼 도구 표시
 viewer-settings-show-tools-on-move = 포인터를 움직이면
 viewer-settings-show-tools-never = 표시 안 함
 viewer-settings-laser-color = 레이저 포인터 색
 viewer-settings-pen-color = 펜 색
-    .description = 쇼를 시작할 때의 색입니다.
+    .description = 잉크는 쇼를 마치면 지우고 프레젠테이션에 저장하지 않습니다.
 viewer-settings-start-timer = 쇼를 시작하면 타이머 시작
 viewer-settings-show-hidden = 숨긴 슬라이드 표시
     .description = 슬라이드 쇼에서 숨긴 슬라이드도 제자리에 보여 줍니다. 쇼 중에 메뉴에서도 바꿀 수 있습니다.

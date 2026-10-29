@@ -125,6 +125,8 @@ mod dialog_language;
 #[cfg(not(target_arch = "wasm32"))]
 mod dialogs;
 #[cfg(not(target_arch = "wasm32"))]
+mod displays;
+#[cfg(not(target_arch = "wasm32"))]
 mod export;
 #[cfg(not(target_arch = "wasm32"))]
 mod fonts;
@@ -160,6 +162,7 @@ mod desktop {
     use slideglance_viewer::window_place::{WindowPlaces, read_places};
 
     use crate::about::ABOUT;
+    use crate::displays::Displays;
     use crate::export::Host;
     use crate::fonts::desktop_fonts;
 
@@ -238,6 +241,7 @@ mod desktop {
         viewer.draw_title_bar(WINDOW_BUTTONS_WIDTH);
         viewer.set_export_host(Arc::new(Host));
         viewer.set_link_host(Arc::new(Host));
+        viewer.set_display_host(Arc::new(Displays));
         viewer.answer_open();
         if let Some(data) = AppData::system() {
             viewer.set_app_data(data);

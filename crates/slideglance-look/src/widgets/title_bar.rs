@@ -19,7 +19,7 @@ use super::{describe, line, line_within};
 use crate::Look;
 use crate::icons::{Icon, IconSize};
 use crate::palette::{Palette, colors};
-use crate::tokens::show::{READING_TITLE_GAP, READING_TITLE_HEIGHT};
+use crate::tokens::show::{self, READING_TITLE_GAP, READING_TITLE_HEIGHT};
 use crate::tokens::text;
 use crate::tokens::toolbar::BUTTON_GAP;
 use crate::tokens::window::{TITLE_BAR_HEIGHT, TITLE_GAP};
@@ -50,6 +50,8 @@ pub struct TitleBar<'a, A> {
     state: Option<ScreenText>,
     /// The reading view's bar: white, its title from the window buttons' room on.
     reading: bool,
+    /// The presenter view's bar in a window: the reading view's on the presenter view's dark.
+    dark: bool,
 }
 
 impl<'a, A: Clone> TitleBar<'a, A> {
@@ -71,6 +73,7 @@ impl<'a, A: Clone> TitleBar<'a, A> {
             name: name.into(),
             state: None,
             reading: false,
+            dark: false,
         }
     }
 
@@ -85,6 +88,18 @@ impl<'a, A: Clone> TitleBar<'a, A> {
         }
     }
 
+    /// The presenter view's bar in a window showing `title` (「발표자 보기 - [이름]」): the
+    /// reading view's bar on the presenter view's `#191919`, its title in `#A3A3A3` (viewer.md
+    /// 「치수」 발표자 보기 · 창의 제목 표시줄).
+    #[must_use]
+    pub fn presenter(look: &'a Look, window_buttons: f32, title: ScreenText) -> Self {
+        TitleBar {
+            reading: true,
+            dark: true,
+            ..TitleBar::new(look, window_buttons, title)
+        }
+    }
+
     /// The bar's height.
     #[must_use]
     pub fn height(&self) -> f32 {
@@ -95,10 +110,18 @@ impl<'a, A: Clone> TitleBar<'a, A> {
         }
     }
 
+    /// Whether it is drawn on the presenter view's dark.
+    #[must_use]
+    pub fn dark(&self) -> bool {
+        self.dark
+    }
+
     /// The bar's colour.
     #[must_use]
     pub fn fill(&self, p: &Palette) -> Color32 {
-        if self.reading {
+        if self.dark {
+            show::PRESENTER
+        } else if self.reading {
             p.reading_title_fill
         } else {
             p.chrome
@@ -165,18 +188,15 @@ impl<'a, A: Clone> TitleBar<'a, A> {
     fn reading_title(&self, ui: &Ui, area: Rect) -> Response {
         let left = area.left() + self.window_buttons + READING_TITLE_GAP;
         let room = (area.right() - left).max(0.0);
-        let galley = line_within(
-            ui,
-            &self.name,
-            text::LARGE,
-            colors(ui).reading_title_ink,
-            room,
-        );
+        let ink = match self.dark {
+            true => show::TEXT,
+            false => colors(ui).reading_title_ink,
+        };
+        let galley = line_within(ui, &self.name, text::LARGE, ink, room);
         let size = galley.size();
         let cut = galley.elided;
         let at = pos2(left, area.center().y - size.y / 2.0);
-        ui.painter()
-            .galley(at, galley, colors(ui).reading_title_ink);
+        ui.painter().galley(at, galley, ink);
         let mut response = ui.interact(
             Rect::from_min_size(at, size),
             ui.make_persistent_id("slideglance-look reading title"),

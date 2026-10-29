@@ -70,6 +70,7 @@ impl Viewer {
             Need::ShownSlide => self.targets_hold(false),
             Need::HiddenSlide => self.targets_hold(true),
             Need::Comments => !self.comments.threads.is_empty(),
+            Need::Presenter => self.presenter_need(command),
             Need::Absent => false,
         };
         // One PDF export runs at a time.
@@ -229,9 +230,9 @@ impl Viewer {
             }
             Command::FromStart => {
                 self.go_to(0);
-                self.set_view(View::Show);
+                self.start_show();
             }
-            Command::FromCurrent => self.set_view(View::Show),
+            Command::FromCurrent => self.start_show(),
             Command::Presenter => self.set_view(View::Presenter),
             Command::Next => self.advance(true),
             Command::PlayTrigger => return self.play_trigger(),
@@ -284,8 +285,8 @@ impl Viewer {
             | Command::ClearInk
             | Command::Laser
             | Command::SlideZoom
-            | Command::MoreOptions
-            | Command::HidePresenter
+            | Command::MoreOptions => return false,
+            Command::HidePresenter
             | Command::ShowPresenter
             | Command::SwapDisplays
             | Command::UseSlideShow
@@ -293,7 +294,10 @@ impl Viewer {
             | Command::ResumeTimer
             | Command::RestartTimer
             | Command::NotesLarger
-            | Command::NotesSmaller => return false,
+            | Command::NotesSmaller => {
+                let now = ctx.input(|i| i.time);
+                self.presenter_command(command, now);
+            }
         }
         true
     }

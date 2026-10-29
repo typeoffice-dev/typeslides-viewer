@@ -19,6 +19,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_font::AppFonts;
 use slideglance_l10n::{Key, Language, Localizer};
+use slideglance_look::tokens::show;
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use slideglance_look::widgets::page::info_page_with_side;
 use slideglance_look::widgets::{
@@ -32,7 +33,8 @@ use slideglance_look::widgets::{
     rule, scrolled,
 };
 use slideglance_look::widgets::{
-    Dropdown, KeyCap, KeyRow, Logo, key_card, key_columns, rasterize_logo,
+    Dropdown, KeyCap, KeyRow, Logo, Swatches, key_card, key_columns, rasterize_logo,
+    scrolled_across,
 };
 use slideglance_look::{Icon, Look};
 
@@ -647,6 +649,36 @@ fn checkboxes_snapshot() {
             });
     });
     finish(&mut h, "checkboxes");
+}
+
+/// The ink colours with the first chosen, and a row of labels wider than its place that scrolls
+/// across.
+#[test]
+fn swatches_snapshot() {
+    let mut h = harness(700.0, 120.0, 1.0, |ui, s| {
+        let l10n = &s.l10n;
+        Frame::new()
+            .fill(colors(ui).panel)
+            .inner_margin(12)
+            .show(ui, |ui| {
+                ui.set_min_size(ui.available_size());
+                let swatches: Vec<_> = show::INK_COLORS
+                    .iter()
+                    .map(|c| (*c, copy(l10n, "w-notes-pane")))
+                    .collect();
+                Swatches::new(&swatches, Some(0)).show(ui);
+                ui.allocate_ui(egui::vec2(300.0, 40.0), |ui| {
+                    scrolled_across(ui, "across", |ui| {
+                        ui.horizontal(|ui| {
+                            for _ in 0..6 {
+                                ui.add(Label::new(copy(l10n, "w-notes-pane")));
+                            }
+                        });
+                    });
+                });
+            });
+    });
+    finish(&mut h, "swatches");
 }
 
 #[test]
@@ -1502,6 +1534,7 @@ const GALLERY: &[(&str, &[&str])] = &[
     ("buttons", &["Button", "button_row"]),
     ("text_fields", &["TextField"]),
     ("checkboxes", &["Checkbox"]),
+    ("swatches", &["Swatches", "scrolled_across", "Label"]),
     ("settings_rows", &["SettingRow"]),
     ("settings_checkbox_rows", &["SettingRow", "Checkbox"]),
     ("side_menu", &["SideMenu", "WindowLayout"]),
@@ -1616,6 +1649,7 @@ fn the_catalogue_lists_every_widget_the_look_exports() {
     let besides = [
         "CATALOGUE",
         "CatalogueEntry",
+        "PresenterLayout",
         "DIALOG_WIDTH",
         "RECENT_LIMIT",
         "SETTING_VALUE_WIDTH",

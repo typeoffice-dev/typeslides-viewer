@@ -8,7 +8,8 @@ use slideglance_look::widgets::{TitleBar, TitleBarResponse, ToolbarCommand, Wind
 
 use crate::commands::Command;
 use crate::keys::{
-    VIEWER_READING_TITLE, VIEWER_STATUS_LANGUAGE, VIEWER_TITLE_READ_ONLY, VIEWER_WINDOW_TITLE,
+    VIEWER_PRESENTER_TITLE, VIEWER_READING_TITLE, VIEWER_STATUS_LANGUAGE, VIEWER_TITLE_READ_ONLY,
+    VIEWER_WINDOW_TITLE,
 };
 use crate::{View, Viewer};
 
@@ -40,6 +41,14 @@ impl Viewer {
                 .reading_title()
                 .unwrap_or_else(|| self.l10n.text(VIEWER_WINDOW_TITLE));
             let bar = TitleBar::reading(&self.look, window_buttons, title);
+            self.title_bar_answer(ctx, layout.title_bar::<Command>(bar));
+            return;
+        }
+        if self.view == View::Presenter {
+            let title = self
+                .presenter_title()
+                .unwrap_or_else(|| self.l10n.text(VIEWER_WINDOW_TITLE));
+            let bar = TitleBar::presenter(&self.look, window_buttons, title);
             self.title_bar_answer(ctx, layout.title_bar::<Command>(bar));
             return;
         }
@@ -78,6 +87,19 @@ impl Viewer {
         }
     }
 
+    /// The presenter view's title in a window, 「발표자 보기 - [이름]」 with the presentation's
+    /// name as its author wrote it, while it shows a presentation open from a path.
+    pub(crate) fn presenter_title(&self) -> Option<ScreenText> {
+        if self.view != View::Presenter {
+            return None;
+        }
+        let name = self.title_name()?;
+        Some(
+            self.l10n
+                .text_with(VIEWER_PRESENTER_TITLE, &Args::new().text("name", name)),
+        )
+    }
+
     /// The reading view's title, 「슬라이드 쇼 - [이름]」 with the presentation's name as its
     /// author wrote it, while the reading view shows a presentation open from a path.
     pub(crate) fn reading_title(&self) -> Option<ScreenText> {
@@ -92,7 +114,7 @@ impl Viewer {
     }
 
     /// The presentation's name the title bar shows, when one is open from a path.
-    fn title_name(&self) -> Option<String> {
+    pub(crate) fn title_name(&self) -> Option<String> {
         #[cfg(not(target_arch = "wasm32"))]
         return self.presentation_name();
         #[cfg(target_arch = "wasm32")]

@@ -125,9 +125,11 @@ impl<'u> WindowLayout<'u> {
     /// under the system's title bar.
     pub fn title_bar<A: Clone>(&mut self, bar: TitleBar<'_, A>) -> TitleBarResponse<A> {
         let id = self.part_id("title", Edge::Top);
+        // The presenter view's dark bar meets the view under it without a line.
         Panel::top(id)
             .resizable(false)
             .exact_size(bar.height())
+            .show_separator_line(!bar.dark())
             .frame(
                 Frame::new()
                     .fill(bar.fill(colors(self.ui)))
@@ -393,6 +395,20 @@ pub fn rule(ui: &mut Ui, surface: Surface) -> Response {
 /// keeps its scroll position apart from the other scrolled parts of the window.
 pub fn scrolled<R>(ui: &mut Ui, id_salt: impl AsIdSalt, add: impl FnOnce(&mut Ui) -> R) -> R {
     ScrollArea::vertical()
+        .id_salt(id_salt)
+        .auto_shrink(false)
+        .show(ui, add)
+        .inner
+}
+
+/// A row that scrolls left and right when what `add` draws is wider than it (the presenter
+/// view's slide strip); `id_salt` keeps its scroll position apart.
+pub fn scrolled_across<R>(
+    ui: &mut Ui,
+    id_salt: impl AsIdSalt,
+    add: impl FnOnce(&mut Ui) -> R,
+) -> R {
+    ScrollArea::horizontal()
         .id_salt(id_salt)
         .auto_shrink(false)
         .show(ui, add)

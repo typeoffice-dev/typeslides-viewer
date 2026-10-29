@@ -306,7 +306,7 @@ impl Widget for PendingSlide {
 }
 
 /// Hatches `rect`: stripes of [`slides::PENDING_WIDTH`] in two greys at 135 degrees.
-fn hatch(painter: &Painter, rect: Rect) {
+pub(super) fn hatch(painter: &Painter, rect: Rect) {
     let painter = painter.with_clip_rect(rect.intersect(painter.clip_rect()));
     painter.rect_filled(
         rect,

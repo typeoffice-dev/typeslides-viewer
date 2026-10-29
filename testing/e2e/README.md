@@ -29,7 +29,7 @@ was compared with and the map of the blocks that differ). Options of `run.mjs`:
 | `--builder <checkout>` | the builder checkout the decks come from; by default the one `cargo metadata` resolves |
 | `--chrome <binary>` | the Chrome the web scenarios and the mockup frames use |
 
-Tools: macOS with `swiftc` (the driver and the launcher are compiled at the start), Node 20 or
+Tools: macOS with `swiftc` (the driver and the launcher are compiled at the start) and `clang` (the virtual display, below), Node 20 or
 later, Google Chrome, the `wasm-bindgen` CLI of the version `Cargo.lock` pins, and the
 terminal granted Accessibility and Screen Recording. Playwright is `playwright-core` 1.64.1, which
 drives the installed Chrome and downloads no browser.
@@ -39,6 +39,14 @@ the builder checkout's `target/release` or `target/debug` (`cargo build --releas
 slideglance-cli` there). The mockup frames are light, so the desktop part sets the system's
 appearance to light while it runs and puts the person's appearance back when it ends or is
 interrupted.
+
+The scenarios that need a second display (the presenter view beside the slide show, the links
+pressed in a show held to their whole-screen frames) add one for as long as they run:
+`desktop/virtual-display.m`, compiled at the start, adds a 1600 x 900 point display at scale 1
+through CoreGraphics' virtual display classes and removes it when the scenario ends or the lane
+stops it. The link scenario writes its decks from the frame deck: the builder's CLI exports it to
+PPTX and `desktop/link_decks.py` writes one copy per link, its third slide covered by a clear
+shape that runs the link.
 
 ## The feature list
 

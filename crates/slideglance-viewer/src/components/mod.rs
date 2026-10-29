@@ -16,7 +16,9 @@
 //! - [`TriggerSpot`]: the place of a shape on the show's slide whose press starts one of the
 //!   slide's trigger sequences: the hand pointer over it, a button named after the shape for
 //!   the keyboard and the screen reader, and its focus ring.
-//! - [`PresenterText`]: the presenter view's elapsed time, headings and notes.
+//! - [`PresenterTool`], [`PresenterButton`], [`PresenterText`], [`PresenterProgress`],
+//!   [`PresenterLine`], [`NextEnd`], [`StripTile`]: the parts of the presenter view, at the size
+//!   its screen gives them.
 //! - [`CommandButton`]: a command's button where a bar places it, drawn with the look's
 //!   toolbar button, status segment or button.
 //! - [`ShortcutSheet`]: the keyboard shortcuts page.
@@ -33,8 +35,10 @@
 
 mod command_button;
 mod failure;
+mod ink;
 mod license_table;
 mod panes;
+mod presenter;
 mod settings_parts;
 mod shortcut_sheet;
 mod slide_tile;
@@ -45,6 +49,10 @@ pub(crate) use license_table::{LicenseRow, LicenseTable};
 pub use panes::{
     CommentsAnswer, CommentsList, FindResults, NotesView, ResultRow, SlideScrollBars, ThreadCard,
     element_mark, hit_mark,
+};
+pub(crate) use presenter::{
+    NextEnd, PresenterButton, PresenterLine, PresenterProgress, PresenterText, PresenterTool,
+    StripTile,
 };
 pub(crate) use settings_parts::{AboutCard, Crumb, PageTitle, SettingGroup};
 pub(crate) use shortcut_sheet::{SheetGroup, SheetRow, ShortcutSheet};
@@ -60,8 +68,8 @@ use std::sync::Arc;
 
 use egui::{
     Align2, Area, Context, CornerRadius, CursorIcon, FontFamily, FontId, Frame, Id, InnerResponse,
-    Label as EguiLabel, Order, Pos2, Rect, Response, RichText, Role, Sense, Stroke, StrokeKind, Ui,
-    Widget, WidgetInfo, pos2, vec2,
+    Order, Pos2, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui, Widget, WidgetInfo, pos2,
+    vec2,
 };
 #[cfg(test)]
 use slideglance_font::{AppFonts, DirectorySource};
@@ -130,9 +138,39 @@ pub const CATALOGUE: &[ViewerWidget] = &[
         mockup: "none: a trigger shape draws as the slide draws it; PowerPoint shows the hand pointer over it",
     },
     ViewerWidget {
+        widget: "PresenterTool",
+        parts: &[],
+        mockup: "vwPresenter's .vw-tbar",
+    },
+    ViewerWidget {
+        widget: "PresenterButton",
+        parts: &[],
+        mockup: "vwPresenter's .vw-tools, .vw-timer svg, .vw-nav svg, .vw-fsz",
+    },
+    ViewerWidget {
         widget: "PresenterText",
         parts: &[],
-        mockup: "vwPresenter: .vw-timer, .vw-nl, .vw-notes",
+        mockup: "vwPresenter: .vw-timer, .vw-clock, .vw-nl, .vw-pos, .vw-paused, .vw-notes",
+    },
+    ViewerWidget {
+        widget: "PresenterProgress",
+        parts: &[],
+        mockup: "vwPresenter's .vw-prog",
+    },
+    ViewerWidget {
+        widget: "PresenterLine",
+        parts: &[],
+        mockup: "vwPresenter's .vw-vline, .vw-hline",
+    },
+    ViewerWidget {
+        widget: "NextEnd",
+        parts: &[],
+        mockup: "vwPresenter's .vw-next.vw-endn",
+    },
+    ViewerWidget {
+        widget: "StripTile",
+        parts: &[],
+        mockup: "vwPresenter's .vw-strip .vw-st2",
     },
     ViewerWidget {
         widget: "CommandButton",
@@ -432,34 +470,5 @@ impl Widget for TriggerSpot {
         let name = self.name;
         response.widget_info(move || WidgetInfo::labeled(Role::Button, true, name.clone()));
         response
-    }
-}
-
-/// Text on the presenter view (viewer.md 「치수」 발표자 보기).
-#[derive(Debug)]
-pub enum PresenterText {
-    /// How long the show has run, `mm:ss`: 28 points.
-    Clock(String),
-    /// A heading such as 「다음」: 24 points, wrapped.
-    Heading(ScreenText),
-    /// The slide's notes as their author wrote them: 22 points, wrapped.
-    Notes(String),
-}
-
-impl Widget for PresenterText {
-    fn ui(self, ui: &mut Ui) -> Response {
-        let (text, size, color, wrap) = match self {
-            PresenterText::Clock(t) => (t, show::CLOCK_TEXT, show::CLOCK, false),
-            PresenterText::Heading(t) => {
-                (t.as_str().to_owned(), show::HEADING_TEXT, show::TEXT, true)
-            }
-            PresenterText::Notes(t) => (t, show::NOTES_TEXT, show::NOTES, true),
-        };
-        let rich = RichText::new(text)
-            .size(size)
-            .family(FontFamily::Proportional)
-            .color(color);
-        let label = EguiLabel::new(rich).selectable(false);
-        ui.add(if wrap { label.wrap() } else { label.extend() })
     }
 }

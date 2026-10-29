@@ -28,7 +28,7 @@ use slideglance_playback::{At, HELD, Position, SlideTimeline};
 use slideglance_pptx::PackageOrigin;
 use slideglance_render::{RenderOptions, render_slide};
 use slideglance_session::{DRAIN_INTERVAL, Session};
-use slideglance_viewer::settings::Motion;
+use slideglance_viewer::settings::{Motion, ToolsBar};
 use slideglance_viewer::{AheadLimits, READ_LIMITS, View, Viewer};
 use support::motion::{ADVANCE_MS, FADE_MS, MANY, MotionDeck, STEP_1_MS, STEP_2_MS, STEPS};
 use support::{KITTEST_MARGIN, common, framed, scratch};
@@ -1229,6 +1229,26 @@ fn the_show_tools_show_at_the_start_and_on_a_move_not_on_a_press_and_end_the_sho
         View::Normal,
         "「쇼 마침」 ends the show"
     );
+}
+
+/// With 「쇼 도구 표시」 set to 「표시 안 함」 the bar never shows with a pointer: not at the show's
+/// start and not on a move.
+#[test]
+fn the_show_tools_never_show_with_a_pointer_when_the_setting_says_never() {
+    let mut v = viewer(&MotionDeck::default(), "play-tools-never");
+    v.change_settings(|s| s.show_tools = ToolsBar::Never);
+    v.set_view(View::Show);
+    let mut h = framed(v, Language::Korean, (1280.0, 800.0));
+    assert!(h.query_by_label("쇼 마침").is_none(), "not at the start");
+    h.input_mut()
+        .events
+        .push(Event::PointerMoved(pos2(600.0, 400.0)));
+    h.run();
+    h.input_mut()
+        .events
+        .push(Event::PointerMoved(pos2(640.0, 420.0)));
+    h.run();
+    assert!(h.query_by_label("쇼 마침").is_none(), "not on a move");
 }
 
 /// One finger touching at `from`, moving and lifting at `to`, over three frames.

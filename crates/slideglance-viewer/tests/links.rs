@@ -12,7 +12,7 @@ mod drawn;
 
 use drawn::texts;
 use egui::{Context, Event, FullOutput, Key, Modifiers, PointerButton, RawInput, Rect, pos2, vec2};
-use slideglance_doc::ENTRY;
+use slideglance_doc::{ENTRY, export_pptx, read_folder};
 use slideglance_font::AppFonts;
 use slideglance_pptx::PackageOrigin;
 use slideglance_session::Session;
@@ -27,8 +27,8 @@ fn app() -> Arc<AppFonts> {
 /// The test deck as a PPTX, its first slide covered by a rectangle whose click runs `action`.
 fn linked(action: &str) -> Vec<u8> {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../slideglance-canvas/tests/deck");
-    let files = slideglance_doc::read_folder(&folder).expect("the deck reads");
-    let package = slideglance_doc::export_pptx(&files, ENTRY, Some(&app())).expect("exported");
+    let files = read_folder(&folder).expect("the deck reads");
+    let package = export_pptx(&files, ENTRY, Some(&app())).expect("exported");
     let mut zip = ZipArchive::new(Cursor::new(package)).expect("a package");
     let mut out = ZipWriter::new(Cursor::new(Vec::new()));
     for i in 0..zip.len() {
@@ -105,6 +105,103 @@ fn shown(action: &str) -> (Context, Viewer) {
     v.set_view(View::Show);
     frame(&ctx, &mut v, Vec::new());
     (ctx, v)
+}
+
+/// The canvas's test deck with four slides of its own, the first covered by a shape linked to the
+/// fourth, opened in a viewer.
+fn jumping() -> Viewer {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../slideglance-canvas/tests/deck");
+    let mut files = read_folder(&folder).expect("the deck reads");
+    files.retain(|path, _| !path.starts_with("slides/"));
+    let slide = |key: &str, link: &str| {
+        format!(
+            r#"import {{ Shape, Slide }} from "@slideglance/components";
+export default function S() {{
+  return (
+    <Slide layout="title-content" key="{key}">
+      <Shape key="cover" geometry="rect" fill={{{{ scheme: "accent1" }}}} line="none" {link}
+             frame={{{{ x: "0cm", y: "0cm", width: "33.867cm", height: "19.05cm" }}}} />
+    </Slide>
+  );
+}}
+"#
+        )
+        .into_bytes()
+    };
+    files.insert(
+        "slides/one.tsx".to_owned(),
+        slide("one", r#"hyperlink="slide:four""#),
+    );
+    for key in ["two", "three", "four"] {
+        files.insert(format!("slides/{key}.tsx"), slide(key, ""));
+    }
+    let deck = r#"import { Presentation } from "@slideglance/components";
+import { CorporateMaster } from "./masters/corporate";
+import One from "./slides/one";
+import Two from "./slides/two";
+import Three from "./slides/three";
+import Four from "./slides/four";
+export default (
+  <Presentation slideSize={{ width: "33.867cm", height: "19.05cm" }}>
+    <CorporateMaster />
+    <One />
+    <Two />
+    <Three />
+    <Four />
+  </Presentation>
+);
+"#;
+    files.insert(ENTRY.to_owned(), deck.as_bytes().to_vec());
+    Viewer::new(Session::view_files(files, ENTRY, Some(app())))
+}
+
+/// After a slide jump 「이전」 goes to the slide before the one jumped to in the show's order, not
+/// back to the slide that held the link, as PowerPoint 16.114's show does (builder
+/// testing/powerpoint-probes/show-links, jumpback.pptx).
+#[test]
+fn back_after_a_slide_jump_goes_to_the_slide_before_the_one_jumped_to() {
+    let ctx = Context::default();
+    let mut v = jumping();
+    v.go_to(0);
+    v.set_view(View::Show);
+    frame(&ctx, &mut v, Vec::new());
+    press(&ctx, &mut v);
+    assert_eq!(v.showing(), Some(3), "the link went to the fourth slide");
+    let back = Event::Key {
+        key: Key::ArrowLeft,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    };
+    frame(&ctx, &mut v, vec![back.clone()]);
+    assert_eq!(
+        v.showing(),
+        Some(2),
+        "back: the third slide, not the first that held the link"
+    );
+    frame(&ctx, &mut v, vec![back]);
+    assert_eq!(v.showing(), Some(1));
+}
+
+/// With 「검은 화면으로 끝내기」 off, a link that ends the show ends it at once, with no end
+/// screen.
+#[test]
+fn with_the_black_end_off_a_link_that_ends_the_show_leaves_it() {
+    let ctx = Context::default();
+    let package = linked("ppaction://hlinkshowjump?jump=endshow");
+    let mut v = Viewer::default();
+    v.open_pptx(
+        PackageOrigin::Memory(package.into()),
+        &DESKTOP_READ_LIMITS,
+        Some(app()),
+    );
+    v.change_settings(|s| s.end_black = false);
+    v.go_to(0);
+    v.set_view(View::Show);
+    frame(&ctx, &mut v, Vec::new());
+    press(&ctx, &mut v);
+    assert_eq!(v.view(), View::Normal, "the show ended, no end screen");
 }
 
 #[test]
