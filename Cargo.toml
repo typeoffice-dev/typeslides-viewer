@@ -43,6 +43,7 @@ zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2
 egui = "0.37"
 eframe = "0.37"
 egui_kittest = "0.37"
+image = { version = "0.25.10", default-features = false, features = ["png"] }
 # The icons: read as the builder reads SVG pictures and drawn by the engine its raster backend
 # uses, at the versions and features slideglance-builder pins.
 usvg = { version = "0.48", default-features = false }

@@ -5,8 +5,8 @@
 use egui::text::LayoutJob;
 use egui::{
     Align, Align2, Area, Color32, CornerRadius, FontFamily, FontId, Frame, Id, Label as EguiLabel,
-    Layout, Margin, Order, Rect, Response, RichText, Role, ScrollArea, Sense, Stroke, StrokeKind,
-    TextFormat, TextureId, Theme, Ui, Vec2, Widget, WidgetInfo, pos2, vec2,
+    Layout, Margin, Order, Rect, Response, RichText, Role, ScrollArea, Sense, Stroke, TextFormat,
+    TextureId, Theme, Ui, Vec2, Widget, WidgetInfo, pos2, vec2,
 };
 use slideglance_canvas::Highlight;
 use slideglance_draw::Rect as SlideRect;
@@ -81,14 +81,7 @@ impl Widget for NotesView {
                         let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
                         painter.image(texture, rect, uv, AS_DRAWN);
                         for m in marks {
-                            let r = Rect::from_min_size(
-                                rect.min + vec2(m.rect.x as f32, m.rect.y as f32) * k,
-                                vec2(m.rect.width as f32, m.rect.height as f32) * k,
-                            );
-                            painter.rect_filled(r, 2.0, m.fill);
-                            if let Some(stroke) = m.stroke {
-                                painter.rect_stroke(r, 2.0, stroke, StrokeKind::Outside);
-                            }
+                            m.paint(painter, |x, y| rect.min + vec2(x as f32, y as f32) * k, k);
                         }
                         response
                     })
@@ -567,16 +560,9 @@ fn bar(ui: &mut Ui, thumb: Rect, id: &str) -> Vec2 {
 pub fn hit_mark(theme: Theme, rect: SlideRect, current: bool) -> Highlight {
     let select = Palette::of(theme).select;
     match current {
-        true => Highlight {
-            rect,
-            fill: select.gamma_multiply(CURRENT_OPACITY),
-            stroke: Some(Stroke::new(CURRENT_OUTLINE, select)),
-        },
-        false => Highlight {
-            rect,
-            fill: select.gamma_multiply(SELECTION_OPACITY),
-            stroke: None,
-        },
+        true => Highlight::boxed(rect, select.gamma_multiply(CURRENT_OPACITY))
+            .stroke(Stroke::new(CURRENT_OUTLINE, select)),
+        false => Highlight::boxed(rect, select.gamma_multiply(SELECTION_OPACITY)),
     }
 }
 
@@ -585,9 +571,5 @@ pub fn hit_mark(theme: Theme, rect: SlideRect, current: bool) -> Highlight {
 #[must_use]
 pub fn element_mark(theme: Theme, rect: SlideRect) -> Highlight {
     let select = Palette::of(theme).select;
-    Highlight {
-        rect,
-        fill: Color32::TRANSPARENT,
-        stroke: Some(Stroke::new(CURRENT_OUTLINE, select)),
-    }
+    Highlight::boxed(rect, Color32::TRANSPARENT).stroke(Stroke::new(CURRENT_OUTLINE, select))
 }

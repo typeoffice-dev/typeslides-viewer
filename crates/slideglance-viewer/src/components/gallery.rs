@@ -498,11 +498,13 @@ fn notes_view_snapshot() {
         let name = s.l10n.text(Key::message("viewer-notes-pane-name"));
         let empty = s.l10n.text(Key::message("viewer-notes-empty-message"));
         let select = colors(ui).select;
-        let marks = vec![Highlight {
-            rect: DrawRect::new(20.0, 20.0, 60.0, 20.0),
-            fill: select.gamma_multiply(tokens::find::CURRENT_OPACITY),
-            stroke: Some(Stroke::new(tokens::find::CURRENT_OUTLINE, select)),
-        }];
+        let marks = vec![
+            Highlight::boxed(
+                DrawRect::new(20.0, 20.0, 60.0, 20.0),
+                select.gamma_multiply(tokens::find::CURRENT_OPACITY),
+            )
+            .stroke(Stroke::new(tokens::find::CURRENT_OUTLINE, select)),
+        ];
         ui.horizontal_top(|ui| {
             ui.allocate_ui(vec2(300.0, 160.0), |ui| {
                 ui.add(NotesView::picture(

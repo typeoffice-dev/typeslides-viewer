@@ -51,7 +51,7 @@ slideglance-l10n-build.workspace = true
 [dev-dependencies]
 slideglance-l10n-build.workspace = true
 zip.workspace = true
-image = { version = "0.25.10", default-features = false, features = ["png"] }
+image.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 egui_kittest = { workspace = true, features = ["wgpu", "snapshot"] }

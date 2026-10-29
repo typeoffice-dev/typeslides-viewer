@@ -26,11 +26,13 @@ use crate::ahead::Need;
 use crate::drawn::{Ahead, CanvasError, DrawnSlide, SlideCache};
 use crate::edit::{Drag, Dragged, EditState, Handle, Intent, box_of, top_level};
 use crate::handle::handles;
+use crate::highlight::Highlight;
 use crate::hit::{Answers, Laid};
 use crate::notes::NotesCache;
 use crate::place::{Mark, SlideLayout};
 use crate::played::{PlayedCache, Playing, Prepared, moving_keys};
 use crate::reading::slide_reading;
+use crate::style::{HandleShape, OverlayStyle};
 use crate::transform::{SlideTransform, Zoom};
 
 /// What the canvas does with input.
@@ -63,28 +65,6 @@ const ZOOM_IN: [KeyboardShortcut; 2] = [
 const ZOOM_OUT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Minus);
 const ZOOM_FIT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Num0);
 
-/// A box on the slide the caller marks, in slide px, filled and outlined in the caller's colours.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Highlight {
-    /// The box, in slide px.
-    pub rect: SlideRect,
-    /// What fills it.
-    pub fill: Color32,
-    /// The outline drawn outside it, if any.
-    pub stroke: Option<Stroke>,
-}
-
-impl Highlight {
-    /// Paints the highlight on `painter` through `t`.
-    fn paint(&self, painter: &Painter, t: &SlideTransform) {
-        let rect = t.rect_to_screen(self.rect);
-        painter.rect_filled(rect, 2.0, self.fill);
-        if let Some(stroke) = self.stroke {
-            painter.rect_stroke(rect, 2.0, stroke, StrokeKind::Outside);
-        }
-    }
-}
-
 /// What the canvas keeps between frames: the zoom and how far a zoomed slide is scrolled,
 /// edit mode's state, the boxes the caller highlights and the slides drawn.
 #[derive(Default)]
@@ -97,6 +77,8 @@ pub struct CanvasState {
     pub highlights: Vec<Highlight>,
     /// The notes of the slides as the notes pane shows them.
     pub notes: NotesCache,
+    /// How edit mode's overlay is drawn, or that it is not drawn.
+    pub overlay_style: OverlayStyle,
     cache: SlideCache,
     played: PlayedCache,
     /// When and where read mode's last primary press was, to tell a double click where the
@@ -370,18 +352,36 @@ impl Overlay {
             .map(|(h, _)| *h)
     }
 
-    /// Draws the overlay; `picture` is the slide's picture the ghosts are cut from.
-    fn paint(&self, painter: &egui::Painter, picture: Option<TextureId>) {
-        let accent = Color32::from_rgb(0x1a, 0x73, 0xe8);
-        let grey = Color32::from_gray(0x80);
-        let ink = Color32::from_gray(0x10);
+    /// The overlay with every handle `size` screen points across, about the same centre.
+    #[must_use]
+    pub fn with_handle_size(mut self, size: f32) -> Self {
+        for (_, r) in &mut self.handles {
+            *r = Rect::from_center_size(r.center(), egui::vec2(size, size));
+        }
+        self
+    }
+
+    /// Draws the overlay in `style`; `picture` is the slide's picture the ghosts are cut from.
+    /// A style not painted draws nothing.
+    fn paint(&self, painter: &egui::Painter, picture: Option<TextureId>, style: &OverlayStyle) {
+        if !style.painted {
+            return;
+        }
+        let accent = style.accent;
+        let grey = style.muted;
+        let ink = style.ink;
+        let line = Stroke::new(style.stroke, accent);
+        let dashed = |q: &[Pos2; 4], stroke: Stroke| {
+            let corners = [q[0], q[1], q[2], q[3], q[0]];
+            Shape::dashed_line(&corners, stroke, style.dash.0, style.dash.1)
+        };
         for r in &self.off_slide {
-            painter.extend(dashed(&r_corners(*r), Stroke::new(1.0, grey)));
+            painter.extend(dashed(&r_corners(*r), Stroke::new(style.stroke, grey)));
         }
         if let Some(texture) = picture {
             // The slide's picture as last drawn, a little see-through, so the element left
             // behind shows under it.
-            let tint = Color32::from_white_alpha(0xb0);
+            let tint = Color32::from_white_alpha(style.ghost_alpha);
             for g in &self.ghosts {
                 let mut mesh = Mesh::with_texture(texture);
                 let uv = [
@@ -405,77 +405,84 @@ impl Overlay {
         for q in &self.selection {
             painter.add(Shape::convex_polygon(
                 q.to_vec(),
-                accent.gamma_multiply(0.3),
+                accent.gamma_multiply(style.selection_fill),
                 Stroke::NONE,
             ));
         }
         for q in &self.outlines {
-            painter.add(Shape::closed_line(q.to_vec(), Stroke::new(1.0, accent)));
+            painter.add(Shape::closed_line(q.to_vec(), line));
         }
         if let Some(q) = self.editing {
-            painter.extend(dashed(&q, Stroke::new(1.5, accent)));
+            painter.extend(dashed(&q, Stroke::new(style.frame_stroke, accent)));
         }
         if let Some(r) = self.marquee {
-            painter.rect_filled(r, 0.0, accent.gamma_multiply(0.12));
-            painter.rect_stroke(r, 0.0, Stroke::new(1.0, accent), StrokeKind::Inside);
+            painter.rect_filled(r, 0.0, accent.gamma_multiply(style.marquee_fill));
+            painter.rect_stroke(r, 0.0, line, StrokeKind::Inside);
         }
         if let Some((r, taken)) = self.cells {
             let fill = match taken {
-                true => Color32::from_rgb(0xf5, 0x7c, 0x00),
+                true => style.taken,
                 false => accent,
             };
-            painter.rect_filled(r, 0.0, fill.gamma_multiply(0.25));
-            painter.rect_stroke(r, 0.0, Stroke::new(1.5, fill), StrokeKind::Inside);
+            painter.rect_filled(r, 0.0, fill.gamma_multiply(style.cells_fill));
+            painter.rect_stroke(
+                r,
+                0.0,
+                Stroke::new(style.frame_stroke, fill),
+                StrokeKind::Inside,
+            );
         }
         if let Some(r) = self.container {
-            painter.rect_stroke(r, 0.0, Stroke::new(1.0, accent), StrokeKind::Inside);
+            painter.rect_stroke(r, 0.0, line, StrokeKind::Inside);
         }
         if let Some([a, b]) = self.insertion {
-            painter.line_segment([a, b], Stroke::new(2.0, accent));
+            painter.line_segment([a, b], Stroke::new(style.strong_stroke, accent));
         }
         for (points, closed) in &self.adjusted {
-            let stroke = Stroke::new(1.0, accent);
             painter.add(match closed {
-                true => Shape::closed_line(points.clone(), stroke),
-                false => Shape::line(points.clone(), stroke),
+                true => Shape::closed_line(points.clone(), line),
+                false => Shape::line(points.clone(), line),
             });
         }
         if let Some([a, b]) = self.connector {
-            painter.line_segment([a, b], Stroke::new(1.0, accent));
+            painter.line_segment([a, b], line);
         }
         for p in &self.sites {
-            painter.circle(*p, 3.0, Color32::WHITE, Stroke::new(1.0, grey));
+            painter.circle(
+                *p,
+                style.site_radius,
+                style.handle_fill,
+                Stroke::new(style.stroke, grey),
+            );
         }
         for (h, r) in &self.handles {
-            match h {
-                Handle::Resize(_) => {
-                    painter.rect_filled(*r, 0.0, Color32::WHITE);
-                    painter.rect_stroke(*r, 0.0, Stroke::new(1.0, accent), StrokeKind::Inside);
-                }
-                Handle::Rotate | Handle::End(_) => {
-                    painter.circle(
-                        r.center(),
-                        r.width() / 2.0,
-                        Color32::WHITE,
-                        Stroke::new(1.0, accent),
-                    );
-                }
-                Handle::Adjust(_) => {
-                    painter.circle(
-                        r.center(),
-                        r.width() / 2.0,
-                        Color32::from_rgb(0xff, 0xd5, 0x00),
-                        Stroke::new(1.0, grey),
-                    );
-                }
+            let (fill, outline) = match h {
+                Handle::Adjust(_) => (style.adjust_fill, grey),
+                _ => (style.handle_fill, accent),
+            };
+            let stroke = Stroke::new(style.stroke, outline);
+            let square = match style.handle_shape {
+                HandleShape::Square => true,
+                HandleShape::Round => false,
+                HandleShape::Mixed => matches!(h, Handle::Resize(_)),
+            };
+            if square {
+                painter.rect_filled(*r, 0.0, fill);
+                painter.rect_stroke(*r, 0.0, stroke, StrokeKind::Inside);
+            } else {
+                painter.circle(r.center(), r.width() / 2.0, fill, stroke);
             }
         }
         for ([a, b], active) in &self.composition {
-            let width = if *active { 2.0 } else { 1.0 };
+            let width = if *active {
+                style.strong_stroke
+            } else {
+                style.stroke
+            };
             painter.line_segment([*a, *b], Stroke::new(width, ink));
         }
         if let Some([a, b]) = self.caret {
-            painter.line_segment([a, b], Stroke::new(1.0, ink));
+            painter.line_segment([a, b], Stroke::new(style.stroke, ink));
         }
     }
 }
@@ -525,12 +532,6 @@ fn r_corners(r: Rect) -> [Pos2; 4] {
         r.right_bottom(),
         r.left_bottom(),
     ]
-}
-
-/// The outline through the corners `q`, dashed.
-fn dashed(q: &[Pos2; 4], stroke: Stroke) -> Vec<Shape> {
-    let corners = [q[0], q[1], q[2], q[3], q[0]];
-    Shape::dashed_line(&corners, stroke, 4.0, 3.0)
 }
 
 /// How much a frame draws ahead ([`Canvas::prepare`]): at most `layers` layers of a played
@@ -833,7 +834,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             },
         };
         for h in &state.highlights {
-            h.paint(&painter, &t);
+            h.paint(&painter, |x, y| t.to_screen(x, y), t.scale);
         }
         let pointer = out.response.hover_pos();
         let zoomed = f64::from(t.scale);
@@ -857,7 +858,8 @@ impl<'a, 'o> Canvas<'a, 'o> {
             layout: self.layout,
         };
         let slide: &dyn Answers = &laid;
-        let before = Overlay::of(&state.edit, slide, &t, size, None);
+        let handle_size = state.overlay_style.handle_size;
+        let before = Overlay::of(&state.edit, slide, &t, size, None).with_handle_size(handle_size);
         // The modifiers held at the press, as the press reports them.
         let press = ui.input(|i| {
             i.events.iter().find_map(|e| match e {
@@ -913,8 +915,9 @@ impl<'a, 'o> Canvas<'a, 'o> {
                 .edit
                 .dragged_with(slide, t.to_slide(p), zoomed, modifiers)
         });
-        out.overlay = Overlay::of(&state.edit, slide, &t, size, dragged.as_ref());
-        out.overlay.paint(&painter, picture);
+        out.overlay = Overlay::of(&state.edit, slide, &t, size, dragged.as_ref())
+            .with_handle_size(handle_size);
+        out.overlay.paint(&painter, picture, &state.overlay_style);
         // An input method places its candidates beside the caret while words are edited.
         if let Some([a, b]) = out
             .overlay
@@ -1230,7 +1233,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             Ahead::Failed(e) => out.error = Some(e),
         }
         for h in &state.highlights {
-            h.paint(&painter, &t);
+            h.paint(&painter, |x, y| t.to_screen(x, y), t.scale);
         }
         let key = self.deck.slides.get(self.index).map(|s| s.key.as_str());
         out.hovered = out.response.hover_pos().and_then(|p| {
@@ -1348,7 +1351,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         if state.edit.editing.is_some() {
             overlay.outlines.clear();
         }
-        overlay.paint(&ui.painter_at(rect), None);
+        overlay.paint(&ui.painter_at(rect), None, &state.overlay_style);
         out.overlay = overlay;
     }
 

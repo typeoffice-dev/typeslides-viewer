@@ -21,6 +21,13 @@
 //! ([`Session::view_pptx`]) is imported again when it changes. [`Session::state`] gives what
 //! the screens draw of all of it.
 //! The [`AppliedCache`] keeps values computed from applied values per node of the slides in use.
+//!
+//! # Embedding API
+//!
+//! An app that shows a deck in its own interface (`slideglance-embed`,
+//! `docs/design/embedding.md` in slideglance-builder) uses these, kept across releases and
+//! changed only with an entry in this crate's `CHANGELOG.md`: [`Session`], [`SessionThread`]
+//! with its [`Event`]s, [`Snapshot`], [`SourcePatch`], [`Saved`] and [`Waker`].
 
 #[cfg(not(target_arch = "wasm32"))]
 mod background;
