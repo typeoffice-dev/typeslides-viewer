@@ -872,7 +872,7 @@
       "id": "hide-presenter",
       "inputs": [],
       "label": "viewer-command-hide-presenter",
-      "needs": "Presenter",
+      "needs": "Absent",
       "overPages": false,
       "views": [
         "Presenter"
@@ -884,7 +884,7 @@
       "id": "show-presenter",
       "inputs": [],
       "label": "viewer-command-show-presenter",
-      "needs": "Presenter",
+      "needs": "Absent",
       "overPages": false,
       "views": [
         "Show",

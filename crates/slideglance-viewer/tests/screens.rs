@@ -322,6 +322,8 @@ fn the_shortcuts_page_in_english_snapshot() {
 #[test]
 fn the_presenter_tips_snapshot() {
     let mut h = harness(Language::Korean, 1600.0, 1000.0);
+    // The time of day the mockup's frames show, 오후 2:40, not the clock's.
+    h.state_mut().set_time_of_day(|| Some(14 * 3600 + 40 * 60));
     // The slides are drawn by the canvas's threads, as the show draws a slide at rest; the
     // view is opened again over the pictures they drew, its clock at the start.
     h.state_mut().set_view(View::Presenter);
@@ -329,6 +331,10 @@ fn the_presenter_tips_snapshot() {
     h.state_mut().end_show();
     h.state_mut().set_view(View::Presenter);
     h.run();
+    // The timer at zero, whatever number of frames the run took.
+    let ctx = h.ctx.clone();
+    h.state_mut().run(&ctx, Command::RestartTimer);
+    h.step();
     h.snapshot("presenter_tips");
     let tips = Localizer::new(Language::Korean, &resources())
         .text(VIEWER_COMMAND_SHORTCUTS__TIPS)

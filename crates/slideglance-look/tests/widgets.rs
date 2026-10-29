@@ -1736,6 +1736,7 @@ fn every_gallery_frame_fits_in_every_language() {
         ("buttons_snapshot", buttons_snapshot),
         ("text_fields_snapshot", text_fields_snapshot),
         ("checkboxes_snapshot", checkboxes_snapshot),
+        ("swatches_snapshot", swatches_snapshot),
         ("settings_rows_snapshot", settings_rows_snapshot),
         (
             "settings_checkbox_rows_snapshot",

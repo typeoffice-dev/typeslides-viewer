@@ -1,7 +1,7 @@
 //! The presenter view (viewer.md 「보기」 발표자 보기, 「두 디스플레이」, 「치수」 발표자 보기) over
 //! the canvas's test deck (three slides, the third hidden from the show, notes on the first):
-//! the measured layout scaled to the screen, the timer, the notes' size, the slide strip, hiding
-//! and showing the presenter view, the displays a show stands on and their swap, how a show
+//! the measured layout scaled to the screen, the timer, the notes' size, the slide strip, the
+//! displays a show stands on and their swap, how a show
 //! ends with 「검은 화면으로 끝내기」 off, and the frames of the mockup's 「뷰어」 group it draws,
 //! kept as snapshots under `tests/snapshots/` (`UPDATE_SNAPSHOTS=1` writes them again):
 //!
@@ -95,6 +95,14 @@ fn presenter(name: &str) -> Harness<'static, Framed> {
     drawn(v, (1600.0, 900.0))
 }
 
+/// The timer back at zero and one step on, so a snapshot reads 「00:00」 whatever number of frames
+/// the slides took to be drawn.
+fn clock_at_zero(h: &mut Harness<'static, Framed>) {
+    let ctx = h.ctx.clone();
+    h.state_mut().viewer.run(&ctx, Command::RestartTimer);
+    h.step();
+}
+
 fn run(h: &mut Harness<'static, Framed>, command: Command) -> bool {
     let ctx = h.ctx.clone();
     let ran = h.state_mut().viewer.run(&ctx, command);
@@ -117,6 +125,7 @@ fn the_presenter_view_snapshot() {
     // The slide shown (its picture and the press over it) and its strip preview; a harness
     // opens no window of its own, so the slide show is not embedded in this one.
     assert_eq!(h.get_all_by_label("슬라이드 1").count(), 3);
+    clock_at_zero(&mut h);
     h.snapshot("presenter");
 }
 
@@ -190,9 +199,7 @@ fn the_timer_pauses_resumes_and_restarts_and_the_show_runs_on() {
 #[test]
 fn the_paused_timer_snapshot() {
     let mut h = presenter("presenter-paused");
-    for _ in 0..8 {
-        h.step();
-    }
+    clock_at_zero(&mut h);
     assert!(run(&mut h, Command::PauseTimer));
     h.snapshot("presenter_paused");
 }
@@ -244,6 +251,7 @@ fn the_last_slide_shows_the_end_of_the_show_next_and_no_notes() {
     settle(&mut h, |s| &s.viewer);
     h.get_by_label(&text(VIEWER_PRESENTER_END_LABEL));
     h.get_by_label("이 슬라이드에는 발표자 노트가 없습니다.");
+    clock_at_zero(&mut h);
     h.snapshot("presenter_last");
     assert!(run(&mut h, Command::Next));
     assert_eq!(h.state().viewer.showing(), None, "the end screen");
@@ -264,28 +272,6 @@ fn a_press_on_the_strip_goes_to_its_slide_hidden_too() {
 }
 
 #[test]
-fn hiding_the_presenter_view_shows_the_show_here_and_showing_it_returns() {
-    let mut h = presenter("presenter-hide");
-    assert!(run(&mut h, Command::Next));
-    assert!(run(&mut h, Command::HidePresenter));
-    assert!(h.state().viewer.presenter_hidden());
-    assert!(
-        h.query_by_label(&text(VIEWER_PRESENTER_NEXT_HEADING))
-            .is_none(),
-        "the show stands in its place"
-    );
-    assert!(!h.state().viewer.enabled(Command::HidePresenter));
-    assert!(run(&mut h, Command::ShowPresenter));
-    assert!(!h.state().viewer.presenter_hidden());
-    assert_eq!(
-        h.state().viewer.showing(),
-        Some(1),
-        "the show stood where it was"
-    );
-    h.get_by_label(&text(VIEWER_PRESENTER_NEXT_HEADING));
-}
-
-#[test]
 fn the_displays_swap_and_the_slide_show_alone_takes_its_display() {
     let mut h = presenter("presenter-swap");
     assert!(run(&mut h, Command::SwapDisplays));
@@ -301,9 +287,6 @@ fn the_displays_swap_and_the_slide_show_alone_takes_its_display() {
     assert_eq!(h.state().viewer.view(), View::Show);
     assert_eq!(h.state().viewer.showing(), Some(1), "the show runs on");
     assert!(!h.state().viewer.enabled(Command::SwapDisplays));
-    // From the slide show alone 「발표자 보기 표시」 brings the presenter view back.
-    assert!(run(&mut h, Command::ShowPresenter));
-    assert_eq!(h.state().viewer.view(), View::Presenter);
 }
 
 #[test]
@@ -357,6 +340,7 @@ fn the_presenter_view_in_a_window_has_its_own_title_bar_snapshot() {
     let mut h = drawn(v, (1280.0, 800.0));
     assert_eq!(h.state().viewer.show_screens(), None);
     h.get_by_label("발표자 보기 - [분기 보고]");
+    clock_at_zero(&mut h);
     h.snapshot("presenter_window");
 }
 

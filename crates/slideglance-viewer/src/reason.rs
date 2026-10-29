@@ -37,7 +37,8 @@ pub fn doc_error(error: &DocError) -> Message {
         DocError::Write(e) | DocError::Read(e) => pptx_error(e),
         DocError::Disassemble(e) => disassemble_error(e),
         DocError::Layout(_) => Message::from(keys::VIEWER_REASON_LAYOUT),
-        DocError::Clip(_) => Message::from(keys::VIEWER_REASON_UNKNOWN),
+        // A clipboard package and an edit merged into an imported package are not the viewer's.
+        DocError::Clip(_) | DocError::Merge(_) => Message::from(keys::VIEWER_REASON_UNKNOWN),
     }
 }
 

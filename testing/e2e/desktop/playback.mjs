@@ -22,6 +22,7 @@ import { copyFileSync, cpSync, mkdirSync, readdirSync, writeFileSync } from "nod
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { readPng } from "../lib/png.mjs";
+import { mainNumber } from "./app.mjs";
 import { DECK_NAME, KEY_CODES, check, settle, start, using } from "./helpers.mjs";
 
 /// The cell the pictures are compared in, in points, and the mean channel difference over the
@@ -227,7 +228,7 @@ export const playbackScenarios = [
         });
         await settle(1500);
         const w = await app.window();
-        const number = w.windows?.find((x) => x.onscreen)?.number ?? w.windows?.[0]?.number;
+        const number = mainNumber(w.windows);
         check(number, "the show's window has no window number");
         const size = [w.frame[2], w.frame[3]];
         const slide = fitted(size, slidePx);
@@ -378,7 +379,7 @@ export const playbackScenarios = [
         });
         await settle(1500);
         const w = await app.window();
-        const number = w.windows?.find((x) => x.onscreen)?.number ?? w.windows?.[0]?.number;
+        const number = mainNumber(w.windows);
         check(number, "the show's window has no window number");
         const size = [w.frame[2], w.frame[3]];
         const slide = fitted(size, slidePx);
@@ -439,7 +440,7 @@ export const playbackScenarios = [
         // took the whole screen a moment after it did, and a capture names the one shown.
         const shot = async (name) => {
           const now = await app.window();
-          const number = now.windows?.find((x) => x.onscreen)?.number ?? now.windows?.[0]?.number;
+          const number = mainNumber(now.windows);
           const file = join(evidence, `trigger-${name}.png`);
           grab(number, file);
           toSrgb(file);
@@ -499,14 +500,14 @@ export const playbackScenarios = [
           const now = await app.window();
           return now.ok && now.frame[2] > 1600 ? now : null;
         });
-        const number = w.windows?.find((x) => x.onscreen)?.number ?? w.windows?.[0]?.number;
+        const number = mainNumber(w.windows);
         check(number, "the show's window has no window number");
         // The window's number is read again for each capture.
         const shot = async (name) => {
           const now = await app.window();
           check(now.ok && now.frame[2] > 1600, `the show left the whole screen before the capture ${name}`);
           const file = join(evidence, `${name}.png`);
-          grab(now.windows?.find((x) => x.onscreen)?.number ?? number, file);
+          grab(mainNumber(now.windows) ?? number, file);
           toSrgb(file);
           return readPng(file);
         };
