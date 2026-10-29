@@ -71,6 +71,7 @@ impl Viewer {
             Need::HiddenSlide => self.targets_hold(true),
             Need::Comments => !self.comments.threads.is_empty(),
             Need::Presenter => self.presenter_need(command),
+            Need::Ink => self.has_ink(),
             Need::Absent => false,
         };
         // One PDF export runs at a time.
@@ -133,6 +134,14 @@ impl Viewer {
             Command::ShowHidden => self.settings.show_hidden,
             Command::Notes => self.view == View::Normal && self.notes_pane.open,
             Command::Comments => self.comments.open && !self.comments.threads.is_empty(),
+            Command::Pen
+            | Command::Highlighter
+            | Command::Eraser
+            | Command::Laser
+            | Command::SlideZoom
+            | Command::AllSlides
+            | Command::BlackScreen
+            | Command::WhiteScreen => self.tool_on(command),
             _ => false,
         }
     }
@@ -273,7 +282,6 @@ impl Viewer {
             Command::OpenInNewWindow | Command::NewWindow | Command::NextWindow => return false,
             Command::Notes => self.notes_pane.open = !self.notes_pane.open,
             Command::Comments => self.comments.open = !self.comments.open,
-            // Never enabled: the viewer does not carry their behaviour.
             Command::GoToNumber
             | Command::AllSlides
             | Command::BlackScreen
@@ -285,7 +293,7 @@ impl Viewer {
             | Command::ClearInk
             | Command::Laser
             | Command::SlideZoom
-            | Command::MoreOptions => return false,
+            | Command::MoreOptions => return self.run_show_tool(command),
             Command::HidePresenter
             | Command::ShowPresenter
             | Command::SwapDisplays
@@ -377,9 +385,24 @@ impl Viewer {
         let typing = ctx.text_edit_focused();
         let control = !typing && !self.view.is_show() && ctx.memory(|m| m.focused().is_some());
         self.typing = typing;
+        // A menu of the show tools open takes Escape: it closes the menu, not the show.
+        if self.view.is_show()
+            && Popup::is_any_open(&ctx)
+            && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
+        {
+            Popup::close_all(&ctx);
+            return;
+        }
         let events = ui.input(|i| i.events.clone());
-        let mut taken = Vec::new();
+        // The show reads its own keys first: digits, a blank screen, Escape over a tool.
+        let mut taken = match self.view.is_show() {
+            true => self.show_keys(&ctx, &events),
+            false => Vec::new(),
+        };
         for (index, event) in events.iter().enumerate() {
+            if taken.contains(&index) {
+                continue;
+            }
             // ⌘C comes as the platform's copy event, inside the browser's own copy event on
             // the web, where only then may the page write the clipboard; a text field with the
             // keyboard copies its own selection.

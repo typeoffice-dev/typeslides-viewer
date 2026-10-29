@@ -1,0 +1,206 @@
+//! The slide show frames of the mockup's 「뷰어」 group that the show's tools draw, each drawn by
+//! the viewer in the state the frame shows and kept as a snapshot under `tests/snapshots/`
+//! (`UPDATE_SNAPSHOTS=1` writes them again):
+//!
+//! | Frame | Snapshot |
+//! | --- | --- |
+//! | 「뷰어 · 슬라이드 쇼」 | `show_tools_bar` |
+//! | 「뷰어 · 슬라이드 쇼 · 모든 슬라이드」 | `show_grid` |
+//! | 「뷰어 · 슬라이드 쇼 · 검은 화면」 | `show_black` |
+//! | 「뷰어 · 슬라이드 쇼 · 흰 화면」 | `show_white` |
+//! | 「뷰어 · 슬라이드 쇼 · 레이저 포인터」 | `show_laser` |
+//! | 「뷰어 · 슬라이드 쇼 · 슬라이드 확대」 | `show_zoom` |
+//! | 「뷰어 · 슬라이드 쇼 · 펜」 | `show_pen` |
+//! | 「뷰어 · 슬라이드 쇼 · 기타 옵션」 | `show_more` |
+//!
+//! The show is the canvas's test deck on a 1280 by 720 screen, standing on its second slide.
+
+#[path = "../../slideglance-look/tests/common/pseudo.rs"]
+mod pseudo;
+mod support;
+
+use egui::accesskit::Role;
+use egui::{Event, Modifiers, PointerButton, Pos2, pos2};
+use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
+use slideglance_l10n::Language;
+use slideglance_viewer::commands::Command;
+use slideglance_viewer::{View, Viewer};
+use support::{Framed, deck_in, framed, scratch, settle, viewer_in};
+
+const SCREEN: (f32, f32) = (1280.0, 720.0);
+
+/// The canvas's test deck's show on its second slide, settled.
+fn show(name: &str) -> Harness<'static, Framed> {
+    let dir = scratch(name);
+    let deck = deck_in(&dir, "deck");
+    let mut viewer = viewer_in(&dir);
+    viewer.open_path(&deck);
+    support::opened(&mut viewer);
+    let mut h = framed(viewer, Language::Korean, SCREEN);
+    settle(&mut h, |s| &s.viewer);
+    h.state_mut().viewer.go_to(1);
+    h.state_mut().viewer.set_view(View::Show);
+    settle(&mut h, |s| &s.viewer);
+    assert_eq!(h.state().viewer.showing(), Some(1));
+    h
+}
+
+fn run(h: &mut Harness<'static, Framed>, command: Command) {
+    let ctx = h.ctx.clone();
+    assert!(h.state_mut().viewer.run(&ctx, command), "{command:?} ran");
+    h.run();
+}
+
+/// Moves the pointer to `at`, so the show tools bar shows.
+fn point(h: &mut Harness<'static, Framed>, at: Pos2) {
+    h.event(Event::PointerMoved(pos2(at.x - 3.0, at.y)));
+    h.step();
+    h.event(Event::PointerMoved(at));
+    h.run();
+}
+
+fn press(h: &mut Harness<'static, Framed>, at: Pos2, pressed: bool) {
+    h.event(Event::PointerButton {
+        pos: at,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    });
+    h.step();
+}
+
+fn viewer<'h>(h: &'h Harness<'static, Framed>) -> &'h Viewer {
+    &h.state().viewer
+}
+
+#[test]
+fn tools_bar() {
+    let mut h = show("frames-show-bar");
+    point(&mut h, pos2(640.0, 360.0));
+    h.get_by_label("레이저 포인터");
+    h.get_by_label("모든 슬라이드 보기");
+    h.snapshot("show_tools_bar");
+}
+
+#[test]
+fn grid() {
+    let mut h = show("frames-show-grid");
+    run(&mut h, Command::AllSlides);
+    settle(&mut h, |s| &s.viewer);
+    h.get_by_label("2");
+    h.snapshot("show_grid");
+    // The deck hides its third slide; the grid goes to it.
+    h.get_by_label("3 · 숨긴 슬라이드").click();
+    h.run();
+    assert_eq!(viewer(&h).showing(), Some(2));
+    assert!(!viewer(&h).checked(Command::AllSlides));
+}
+
+#[test]
+fn black_and_white() {
+    let mut h = show("frames-show-black");
+    run(&mut h, Command::BlackScreen);
+    h.snapshot("show_black");
+    run(&mut h, Command::BlackScreen);
+    run(&mut h, Command::WhiteScreen);
+    h.snapshot("show_white");
+    assert!(viewer(&h).checked(Command::WhiteScreen));
+}
+
+#[test]
+fn laser() {
+    let mut h = show("frames-show-laser");
+    run(&mut h, Command::Laser);
+    point(&mut h, pos2(900.0, 500.0));
+    h.snapshot("show_laser");
+}
+
+#[test]
+fn zoom() {
+    let mut h = show("frames-show-zoom");
+    run(&mut h, Command::SlideZoom);
+    let at = pos2(400.0, 500.0);
+    point(&mut h, at);
+    press(&mut h, at, true);
+    press(&mut h, at, false);
+    settle(&mut h, |s| &s.viewer);
+    assert_eq!(
+        viewer(&h).showing(),
+        Some(1),
+        "the zoom's press stepped the show"
+    );
+    h.snapshot("show_zoom");
+}
+
+#[test]
+fn pen() {
+    let mut h = show("frames-show-pen");
+    run(&mut h, Command::Pen);
+    point(&mut h, pos2(300.0, 300.0));
+    press(&mut h, pos2(300.0, 300.0), true);
+    for x in [340.0, 400.0, 480.0, 560.0] {
+        h.event(Event::PointerMoved(pos2(x, 300.0 + (x - 300.0) * 0.05)));
+        h.step();
+    }
+    press(&mut h, pos2(560.0, 313.0), false);
+    h.run();
+    assert_eq!(viewer(&h).showing(), Some(1), "the stroke stepped the show");
+    assert!(
+        viewer(&h).enabled(Command::ClearInk),
+        "the stroke left no ink"
+    );
+    h.get_by_role_and_label(Role::Button, "펜").click();
+    h.run();
+    h.get_by_label("형광펜");
+    h.snapshot("show_pen");
+}
+
+#[test]
+fn more() {
+    let mut h = show("frames-show-more");
+    point(&mut h, pos2(640.0, 360.0));
+    h.get_by_label("기타 슬라이드 쇼 옵션").click();
+    h.run();
+    h.get_by_label("흰 화면");
+    h.snapshot("show_more");
+    h.get_by_label("검은 화면").click();
+    h.run();
+    assert!(viewer(&h).checked(Command::BlackScreen));
+}
+
+/// The show tools bar, the pen menu, the 「기타 슬라이드 쇼 옵션」 menu and the grid fit in the
+/// pseudo language, Korean and English.
+#[test]
+fn every_show_frame_fits_in_every_language() {
+    let screen = egui::Rect::from_min_size(pos2(0.0, 0.0), egui::vec2(SCREEN.0, SCREEN.1));
+    pseudo::every_language(|language| {
+        let mut h = show(&format!("frames-show-fits-{language:?}"));
+        h.state_mut().viewer.set_language(language);
+        h.run();
+        point(&mut h, pos2(640.0, 360.0));
+        pseudo::assert_fits(h.output(), screen, &format!("show tools, {language:?}"));
+        let ctx = h.ctx.clone();
+        let label = |c: Command| {
+            slideglance_l10n::Localizer::new(language, &slideglance_viewer::resources())
+                .text(c.spec().label)
+                .as_str()
+                .to_owned()
+        };
+        h.get_by_role_and_label(Role::Button, &label(Command::Pen))
+            .click();
+        h.run();
+        pseudo::assert_fits(h.output(), screen, &format!("pen menu, {language:?}"));
+        h.key_press(egui::Key::Escape);
+        h.run();
+        point(&mut h, pos2(600.0, 360.0));
+        h.get_by_label(&label(Command::MoreOptions)).click();
+        h.run();
+        pseudo::assert_fits(h.output(), screen, &format!("more options, {language:?}"));
+        h.key_press(egui::Key::Escape);
+        h.run();
+        assert!(h.state_mut().viewer.run(&ctx, Command::AllSlides));
+        settle(&mut h, |s| &s.viewer);
+        pseudo::assert_fits(h.output(), screen, &format!("grid, {language:?}"));
+    });
+}

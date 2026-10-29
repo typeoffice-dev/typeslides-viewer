@@ -118,6 +118,45 @@ async function showOnMainDisplay(ctx, app) {
 
 export const presenterScenarios = [
   {
+    // The presenter view's bottom tools open the show's menus (viewer.md 「발표자 보기」): the pen
+    // menu, and 「기타 슬라이드 쇼 옵션」, whose 「발표자 보기 숨기기」 puts the show in its place and
+    // whose 「발표자 보기 표시」, from the show tools bar's same menu, brings it back.
+    id: "desktop/presenter-menus",
+    async run(ctx) {
+      const deck = ctx.copy(ctx.decks.frame, DECK_NAME);
+      await using(await start(ctx, { args: [deck], size: [1280, 800] }), async (app) => {
+        await toFrameSlide(ctx, app);
+        await app.press(button(ctx, "presenter"));
+        await waitShown(ctx, app, "Presenter", "the presenter view in the window");
+        await settle(800);
+        await app.press(button(ctx, "pen"), 0, "the presenter view's pen");
+        await app.waitFor({ name: ctx.t("viewer-command-highlighter") }, "the pen menu's 「형광펜」", 5000);
+        await app.capture(join(ctx.evidence, "desktop-presenter-pen.png"));
+        await app.key(KEY_CODES.Escape, [], "Esc closes the pen menu");
+        await app.waitGone({ name: ctx.t("viewer-command-highlighter") }, "the pen menu closed", 5000);
+        await waitShown(ctx, app, "Presenter", "the presenter view kept after Esc over its menu");
+        await app.press(button(ctx, "more-options"), 0, "the presenter view's more options");
+        const hide = { role: "AXButton", name: ctx.t("viewer-command-hide-presenter") };
+        await app.waitFor(hide, "「발표자 보기 숨기기」", 5000);
+        await app.capture(join(ctx.evidence, "desktop-presenter-more.png"));
+        await app.press(hide, 0, "「발표자 보기 숨기기」");
+        await app.until("the presenter view hidden", async () => !(await app.find({ role: "AXButton", name: ctx.ko.get("viewer-command-shortcuts.tips") })), 10000);
+        // The show takes the whole screen in an animation; the pointer moves once it stands.
+        await settle(2000);
+        const w = await app.window();
+        const centre = [w.frame[0] + w.frame[2] / 2, w.frame[1] + w.frame[3] / 2];
+        await app.pointer(centre[0] - 30, centre[1], false, "a pointer move");
+        await app.pointer(centre[0], centre[1] + 10, false, "a pointer move");
+        await app.waitFor(button(ctx, "more-options"), "the show tools' more options", 5000);
+        await app.press(button(ctx, "more-options"), 0, "the show tools' more options");
+        const show = { role: "AXButton", name: ctx.t("viewer-command-show-presenter") };
+        await app.press(show, 0, "「발표자 보기 표시」");
+        await waitShown(ctx, app, "Presenter", "the presenter view back");
+        await app.key(KEY_CODES.Escape, [], "Esc");
+      });
+    },
+  },
+  {
     // One display: the presenter view in the window with its own dark title bar, its timer, the
     // notes' size, the last slide's places, the end, and 「슬라이드 쇼 사용」 leaving the slide
     // show alone on the whole screen.

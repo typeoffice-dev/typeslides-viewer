@@ -21,13 +21,15 @@ use slideglance_look::{Look, tokens};
 use slideglance_render::boxes::search::SearchExcerpt;
 
 use super::{
-    AboutCard, BuildFailure, CATALOGUE, CommandButton, CommentsList, Crumb, EndScreen, ErrorRow,
-    FailedSlide, FindResults, LicenseRow, LicenseTable, NextEnd, NotesView, NumberPlace, PageTitle,
-    PendingSlide, Place, PresenterButton, PresenterLine, PresenterProgress, PresenterText,
-    PresenterTool, ResultRow, SettingGroup, SheetGroup, SheetRow, ShortcutSheet, ShowTools,
-    SlideScrollBars, SlideTile, StripTile, ThreadCard, TriggerSpot, test_app_fonts,
+    AboutCard, BlankScreen, BuildFailure, CATALOGUE, CommandButton, CommentsList, Crumb, EndScreen,
+    ErrorRow, FailedSlide, FindResults, GridSlide, InkLayer, LicenseRow, LicenseTable, NextEnd,
+    NotesView, NumberPlace, PageTitle, PendingSlide, Place, PresenterButton, PresenterLine,
+    PresenterProgress, PresenterText, PresenterTool, ResultRow, SettingGroup, SheetGroup, SheetRow,
+    ShortcutSheet, ShowGrid, ShowMenuRow, ShowToolButton, ShowTools, SlideScrollBars, SlideTile,
+    StripTile, ThreadCard, TriggerSpot, show_menu, test_app_fonts,
 };
 use crate::about::{APP_NAME, LOGO_SVG};
+use crate::commands::{Command, Notation, shortcut_text};
 use crate::keys::{VIEWER_COMMAND_SHORTCUTS__TIPS, VIEWER_SETTINGS_LANGUAGE__DESCRIPTION};
 use crate::{clock, resources};
 use slideglance_look::Icon;
@@ -40,6 +42,10 @@ const GALLERY: &[(&str, &[&str])] = &[
     ("viewer_end_screen", &["EndScreen"]),
     ("viewer_trigger_spot", &["TriggerSpot"]),
     ("viewer_show_tools", &["ShowTools"]),
+    ("viewer_show_ink", &["InkLayer"]),
+    ("viewer_blank_screen", &["BlankScreen"]),
+    ("viewer_show_grid", &["ShowGrid"]),
+    ("viewer_show_menu", &["show_menu"]),
     (
         "viewer_presenter_parts",
         &[
@@ -267,6 +273,113 @@ fn show_tools_snapshot() {
         });
     });
     h.snapshot("viewer_show_tools");
+}
+
+#[test]
+fn show_ink_snapshot() {
+    use crate::show_ink::{InkColor, Nib, Stroke as InkStroke};
+    use egui::pos2;
+    let strokes = vec![
+        InkStroke {
+            nib: Nib::Pen,
+            color: InkColor::Menu(0),
+            points: vec![pos2(0.1, 0.3), pos2(0.5, 0.32), pos2(0.9, 0.3)],
+        },
+        InkStroke {
+            nib: Nib::Highlighter,
+            color: InkColor::Menu(0),
+            points: vec![pos2(0.2, 0.6), pos2(1.2, 0.6)],
+        },
+        InkStroke {
+            nib: Nib::Pen,
+            color: InkColor::Rgb(0x00, 0xB0, 0x50),
+            points: vec![pos2(1.4, 0.2), pos2(1.5, 0.8)],
+        },
+    ];
+    let mut h = harness(480.0, 270.0, move |ui, _| {
+        let slide = ui.max_rect();
+        ui.add(InkLayer::new(slide, &strokes).laser(Some(pos2(1.2, 0.8)), 0));
+    });
+    h.snapshot("viewer_show_ink");
+}
+
+#[test]
+fn blank_screen_snapshot() {
+    let mut h = harness(320.0, 180.0, |ui, s| {
+        let name = s.l10n.text(Key::message("viewer-command-white-screen"));
+        ui.columns(2, |c| {
+            c[0].add(BlankScreen::new(false, name.clone()));
+            c[1].add(BlankScreen::new(true, name.clone()));
+        });
+    });
+    h.snapshot("viewer_blank_screen");
+}
+
+#[test]
+fn show_grid_snapshot() {
+    let mut h = harness(1280.0, 720.0, |ui, s| {
+        let texture = picture(ui, s).id();
+        let slides: Vec<GridSlide> = (1..=6)
+            .map(|n| GridSlide {
+                picture: Some(texture),
+                label: match n == 4 {
+                    true => s.l10n.text_with(
+                        Key::message("viewer-show-all-hidden"),
+                        &Args::new().number("number", f64::from(n)),
+                    ),
+                    false => s.l10n.number(f64::from(n), Some(0)),
+                },
+                current: n == 3,
+                hidden: n == 4,
+            })
+            .collect();
+        let heading = s.l10n.text(Key::message("viewer-show-all-title"));
+        ShowGrid::new(heading, &slides, 0.5625).show(ui);
+    });
+    h.get_by_label("3");
+    h.snapshot("viewer_show_grid");
+}
+
+#[test]
+fn show_menu_snapshot() {
+    let mut h = harness(520.0, 520.0, |ui, s| {
+        let pen = s.l10n.text(Key::message("viewer-command-pen"));
+        let response = ui.add(ShowToolButton::new(&s.look, Icon::Pen, pen));
+        let item = |command: Command, checked: Option<bool>| ShowMenuRow::Item {
+            text: s.l10n.text(command.spec().label),
+            shortcut: shortcut_text(&s.l10n, command, Notation::Mac),
+            checked,
+            enabled: true,
+        };
+        let rows = vec![
+            item(Command::Pen, Some(true)),
+            item(Command::Highlighter, Some(false)),
+            item(Command::Eraser, Some(false)),
+            ShowMenuRow::Separator,
+            ShowMenuRow::Colors {
+                text: s.l10n.text(Key::message("viewer-presenter-ink-color")),
+                colors: [
+                    "viewer-show-color-red",
+                    "viewer-show-color-blue",
+                    "viewer-show-color-green",
+                    "viewer-show-color-yellow",
+                    "viewer-show-color-black",
+                    "viewer-show-color-white",
+                ]
+                .iter()
+                .map(|k| s.l10n.text(Key::message(k)))
+                .collect(),
+                chosen: 0,
+            },
+            ShowMenuRow::Separator,
+            item(Command::ClearInk, None),
+            item(Command::PenOff, None),
+        ];
+        show_menu(&s.look, &response, &rows);
+    });
+    h.get_by_label("펜").click();
+    h.run();
+    h.snapshot("viewer_show_menu");
 }
 
 /// The presenter view's parts at the size the display they were read on gives them: the top
@@ -739,6 +852,7 @@ fn every_viewer_widget_is_catalogued_and_in_the_gallery() {
         include_str!("mod.rs"),
         include_str!("slide_tile.rs"),
         include_str!("panes.rs"),
+        include_str!("show_layers.rs"),
     ]
     .concat();
     let defined: Vec<&str> = source

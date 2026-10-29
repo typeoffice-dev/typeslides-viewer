@@ -110,7 +110,7 @@ function grab(number, file) {
 }
 
 /// The capture `file` converted to sRGB through the profile it carries.
-function toSrgb(file) {
+export function toSrgb(file) {
   execFileSync("/usr/bin/sips", ["--matchTo", SRGB, file], { stdio: "ignore" });
 }
 
@@ -553,7 +553,8 @@ export const playbackScenarios = [
       const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
       const evidence = join(ctx.evidence, "show-tools");
       mkdirSync(evidence, { recursive: true });
-      const END = { role: "AXButton", name: "쇼 마침" };
+      // The bar's 「다음」: the show screen has no other.
+      const END = { role: "AXButton", name: "다음" };
       await using(await start(ctx, { args: [deck] }), async (app) => {
         await settle(1500);
         const opened = (await app.window()).frame;

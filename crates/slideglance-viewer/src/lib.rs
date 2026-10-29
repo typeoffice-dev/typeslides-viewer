@@ -98,6 +98,8 @@ mod settings_view;
 mod shell;
 mod shortcuts;
 mod show;
+mod show_ink;
+mod show_pen;
 mod show_tools;
 mod shown;
 mod sorter;

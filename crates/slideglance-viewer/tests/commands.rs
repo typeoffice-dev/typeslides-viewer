@@ -200,10 +200,57 @@ fn enable(ctx: &Context, v: &mut Viewer, command: Command) {
             v.go_to(1);
             v.set_view(View::Show);
         }
+        Command::GoToNumber
+        | Command::AllSlides
+        | Command::BlackScreen
+        | Command::WhiteScreen
+        | Command::Pen
+        | Command::Highlighter
+        | Command::Eraser
+        | Command::Laser
+        | Command::SlideZoom
+        | Command::MoreOptions => {
+            v.go_to(0);
+            v.set_view(View::Show);
+        }
+        Command::PenOff => {
+            v.go_to(0);
+            v.set_view(View::Show);
+            frame(ctx, v);
+            assert!(v.run(ctx, Command::Pen));
+        }
+        // A stroke drawn with the pen across the slide's middle.
+        Command::ClearInk => {
+            v.go_to(0);
+            v.set_view(View::Show);
+            until_drawn(ctx, v);
+            assert!(v.run(ctx, Command::Pen));
+            frame(ctx, v);
+            draw_stroke(ctx, v);
+        }
         _ => {}
     }
     frame(ctx, v);
     assert!(v.enabled(command), "{command:?}");
+}
+
+/// A drag across the middle of the screen, a pointer's press, moves and release in frames.
+fn draw_stroke(ctx: &Context, v: &mut Viewer) {
+    let (from, to) = (pos2(400.0, 300.0), pos2(600.0, 320.0));
+    let button = |pos, pressed| Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    frame_with(ctx, v, vec![Event::PointerMoved(from)]);
+    frame_with(ctx, v, vec![button(from, true)]);
+    for i in 1..=4 {
+        let at = from + (to - from) * (i as f32 / 4.0);
+        frame_with(ctx, v, vec![Event::PointerMoved(at)]);
+    }
+    frame_with(ctx, v, vec![button(to, false)]);
+    frame(ctx, v);
 }
 
 /// Whether what `command` does is what the viewer shows after it ran from `before`.
@@ -252,6 +299,17 @@ fn ran(v: &mut Viewer, command: Command, before: &Seen, out: &FullOutput, ctx: &
         Command::Next => assert_eq!(after.showing, Some(1)),
         Command::Previous => assert_eq!(after.showing, Some(0)),
         Command::EndShow => assert_eq!(after.view, View::Normal),
+        Command::GoToNumber => assert_eq!(after.showing, Some(2)),
+        Command::AllSlides
+        | Command::BlackScreen
+        | Command::WhiteScreen
+        | Command::Pen
+        | Command::Highlighter
+        | Command::Eraser
+        | Command::Laser
+        | Command::SlideZoom => assert!(v.checked(command), "{command:?} is on"),
+        Command::PenOff => assert!(!v.checked(Command::Pen)),
+        Command::ClearInk => assert!(!v.enabled(Command::ClearInk), "the ink went"),
         other => panic!("{other:?} ran"),
     }
 }
@@ -295,7 +353,21 @@ fn every_command_runs_from_each_of_its_keys() {
                 }
                 // A press on a trigger shape needs a deck with one: tests/playback.rs presses one.
                 (_, Input::ShapeClick) => {}
-                (_, Input::NumberThenReturn) => panic!("{:?} carries a number", spec.command),
+                // The slide's number typed, then Return.
+                (_, Input::NumberThenReturn) => {
+                    enable(&ctx, &mut v, spec.command);
+                    let before = seen(&v);
+                    let typed = |key| Event::Key {
+                        key,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers: Modifiers::NONE,
+                    };
+                    frame_with(&ctx, &mut v, vec![typed(Key::Num3)]);
+                    let out = frame_with(&ctx, &mut v, vec![typed(Key::Enter)]);
+                    ran(&mut v, spec.command, &before, &out, &ctx);
+                }
                 // The copy event needs an element selected on the slide: tests/frames_select.rs
                 // gives it.
                 (_, Input::Copy) => {}
@@ -1163,4 +1235,75 @@ fn the_edit_menu_copies_with_command_c() {
         (chord.key, chord.command, chord.alt, chord.shift),
         (Key::C, true, false, false)
     );
+}
+
+/// Two fingers moved from `apart` points apart to `to` apart about the screen's middle, in
+/// frames.
+fn pinch(ctx: &Context, v: &mut Viewer, apart: f32, to: f32) {
+    let middle = pos2(640.0, 400.0);
+    let at = |id, d: f32| middle + vec2(if id == 0 { -d } else { d } / 2.0, 0.0);
+    let touch = |id, phase, d: f32| Event::Touch {
+        device_id: TouchDeviceId(1),
+        id: TouchId(id),
+        phase,
+        pos: at(id, d),
+        force: None,
+    };
+    // The platform reports the first finger as the pointer, pressed, as it does for any touch.
+    let button = |pressed, d| Event::PointerButton {
+        pos: at(0, d),
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    frame_with(
+        ctx,
+        v,
+        vec![Event::PointerMoved(at(0, apart)), button(true, apart)],
+    );
+    frame_with(
+        ctx,
+        v,
+        vec![
+            touch(0, TouchPhase::Start, apart),
+            touch(1, TouchPhase::Start, apart),
+        ],
+    );
+    for step in 1..=8 {
+        let d = apart + (to - apart) * step as f32 / 8.0;
+        frame_with(
+            ctx,
+            v,
+            vec![
+                touch(0, TouchPhase::Move, d),
+                touch(1, TouchPhase::Move, d),
+                Event::PointerMoved(at(0, d)),
+            ],
+        );
+    }
+    frame_with(
+        ctx,
+        v,
+        vec![touch(0, TouchPhase::End, to), touch(1, TouchPhase::End, to)],
+    );
+    frame_with(ctx, v, vec![button(false, to), Event::PointerGone]);
+    frame(ctx, v);
+}
+
+/// In the show with touch input, two fingers drawn together open the all-slides grid and two
+/// fingers spread zoom the slide (viewer.md 「터치 제스처」).
+#[test]
+fn a_pinch_opens_the_grid_and_a_spread_zooms_the_show() {
+    let ctx = Context::default();
+    let mut v = viewer();
+    v.set_touch_input(true);
+    frame(&ctx, &mut v);
+    v.set_view(View::Show);
+    frame(&ctx, &mut v);
+    pinch(&ctx, &mut v, 400.0, 160.0);
+    assert!(v.checked(Command::AllSlides), "the pinch opened no grid");
+    assert!(v.run(&ctx, Command::AllSlides));
+    frame(&ctx, &mut v);
+    pinch(&ctx, &mut v, 160.0, 400.0);
+    assert!(v.checked(Command::SlideZoom), "the spread zoomed nothing");
 }

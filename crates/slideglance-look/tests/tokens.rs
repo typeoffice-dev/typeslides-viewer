@@ -463,6 +463,67 @@ fn the_size_tokens_are_viewer_mds() {
             ],
         ),
         (
+            &["슬라이드 쇼", "모든 슬라이드"],
+            vec![
+                format!("위 {}", number(show::GRID_TOP)),
+                format!("좌우 {}", number(show::GRID_SIDE)),
+                format!(
+                    "{} × {}",
+                    number(show::GRID_TILE.x),
+                    number(show::GRID_TILE.y)
+                ),
+                format!("가로 간격 {}", number(show::GRID_GAP_X)),
+                format!("행 간격 {}", number(show::GRID_GAP_Y)),
+                format!("사이 {}", number(show::GRID_HEADING_GAP)),
+                format!("아래 {}", number(show::GRID_NUMBER_GAP)),
+                format!("머리글 {}", number(show::GRID_HEADING)),
+                format!("번호 {}", number(show::GRID_NUMBER)),
+                hex(show::GRID_CURRENT),
+                format!("{} 테두리", number(show::GRID_CURRENT_WIDTH)),
+                format!("{}%", number(show::GRID_HIDDEN_OPACITY * 100.0)),
+            ],
+        ),
+        (
+            &["슬라이드 쇼", "펜 · 형광펜"],
+            vec![
+                format!(
+                    "1152에 {}",
+                    number((show::PEN_WIDTH * 1152.0 * 10.0).round() / 10.0)
+                ),
+                format!(
+                    "폭 {} × 높이 {}",
+                    number((show::HIGHLIGHTER_NIB.x * 1152.0 * 10.0).round() / 10.0),
+                    number((show::HIGHLIGHTER_NIB.y * 1152.0 * 10.0).round() / 10.0)
+                ),
+                "`#FFFF00` 50%".to_owned(),
+            ],
+        ),
+        (
+            &["슬라이드 쇼", "레이저 포인터"],
+            vec![
+                format!("지름 {}", number(show::LASER_DIAMETER)),
+                format!("선 {}", number(show::LASER_RING)),
+                format!("{}까지", number(show::LASER_GLOW)),
+                format!("{}%", number((show::LASER_CORE_WHITE * 100.0).round())),
+            ],
+        ),
+        (
+            &["슬라이드 쇼", "슬라이드 확대"],
+            vec![
+                format!("{}배", number(show::SLIDE_ZOOM)),
+                format!("{}%", number(show::ZOOM_ARROW_STEP * 100.0)),
+            ],
+        ),
+        (
+            &["슬라이드 쇼", "펜 메뉴의 잉크 색"],
+            vec![
+                format!("지름 {}", number(show::SWATCH)),
+                format!("간격 {}", number(show::SWATCH_GAP)),
+                hex(show::SWATCH_EDGE),
+                hex(show::SWATCH_CHOSEN),
+            ],
+        ),
+        (
             &["발표자 보기", "메뉴"],
             vec![
                 format!("너비 {} 이상", number(menu::DARK_MIN_WIDTH)),

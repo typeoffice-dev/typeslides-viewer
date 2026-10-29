@@ -295,6 +295,8 @@ pub enum Need {
     /// running timer to pause, a paused one to resume, notes not at their largest or smallest
     /// size, the presenter view shown to hide or hidden to show, two displays to swap.
     Presenter,
+    /// Ink on the slide the show stands on.
+    Ink,
     /// The viewer does not carry the command's behaviour: it is never enabled.
     Absent,
 }
@@ -356,14 +358,6 @@ const fn presenting(views: &'static [View]) -> When {
         views,
         over_pages: false,
         needs: Need::Presenter,
-    }
-}
-
-const fn absent(views: &'static [View]) -> When {
-    When {
-        views,
-        over_pages: false,
-        needs: Need::Absent,
     }
 }
 
@@ -487,34 +481,20 @@ pub const COMMANDS: &[CommandSpec] = &[
         within(SHOWS), false,
     ),
     row(C::PlayTrigger, "play-trigger", S, VIEWER_COMMAND_PLAY_TRIGGER, None, &[Input::ShapeClick], When { views: SHOWS, over_pages: false, needs: Need::Trigger }, false),
-    // NOT_IMPLEMENTED: going to a slide by its number.
-    row(C::GoToNumber, "go-to-number", S, VIEWER_COMMAND_GO_TO_NUMBER, None, &[Input::NumberThenReturn], absent(SHOWS), false),
-    // NOT_IMPLEMENTED: the all-slides grid.
-    row(C::AllSlides, "all-slides", S, VIEWER_COMMAND_ALL_SLIDES, Some(Icon::SlideGrid), &[bare(Key::G)], absent(SHOW), false),
-    // NOT_IMPLEMENTED: the black screen.
-    row(C::BlackScreen, "black-screen", S, VIEWER_COMMAND_BLACK_SCREEN, None, &[bare(Key::B)], absent(SHOW), false),
-    // NOT_IMPLEMENTED: the white screen.
-    row(C::WhiteScreen, "white-screen", S, VIEWER_COMMAND_WHITE_SCREEN, None, &[bare(Key::W)], absent(SHOW), false),
-    // NOT_IMPLEMENTED: the pen.
-    row(C::Pen, "pen", S, VIEWER_COMMAND_PEN, Some(Icon::Pen), &[cmd(Key::P)], absent(SHOW), false),
-    // NOT_IMPLEMENTED: the pen.
-    row(C::PenOff, "pen-off", S, VIEWER_COMMAND_PEN_OFF, None, &[cmd(Key::A)], absent(SHOW), false),
-    // NOT_IMPLEMENTED: the highlighter.
-    row(C::Highlighter, "highlighter", S, VIEWER_COMMAND_HIGHLIGHTER, None, &[], absent(SHOW), false),
-    // NOT_IMPLEMENTED: the eraser.
-    row(C::Eraser, "eraser", S, VIEWER_COMMAND_ERASER, None, &[], absent(SHOW), false),
-    // NOT_IMPLEMENTED: ink on the slide.
-    row(C::ClearInk, "clear-ink", S, VIEWER_COMMAND_CLEAR_INK, None, &[bare(Key::E)], absent(SHOW), false),
-    // NOT_IMPLEMENTED: the laser pointer.
-    row(C::Laser, "laser", S, VIEWER_COMMAND_LASER, Some(Icon::Cursor), &[], absent(SHOW), false),
-    // NOT_IMPLEMENTED: slide zoom.
-    row(C::SlideZoom, "slide-zoom", S, VIEWER_COMMAND_SLIDE_ZOOM, Some(Icon::ZoomIn), &[], absent(SHOW), false),
-    // NOT_IMPLEMENTED: the more slide show options menu.
-    row(C::MoreOptions, "more-options", S, VIEWER_COMMAND_MORE_OPTIONS, Some(Icon::MoreHorizontal), &[], absent(SHOW), false),
-    // NOT_IMPLEMENTED: its place, the 「기타 슬라이드 쇼 옵션」 menu (the behaviour is Viewer::presenter_command).
-    row(C::HidePresenter, "hide-presenter", S, VIEWER_COMMAND_HIDE_PRESENTER, None, &[], absent(PRESENTER), true),
-    // NOT_IMPLEMENTED: its place, the 「기타 슬라이드 쇼 옵션」 menu (the behaviour is Viewer::presenter_command).
-    row(C::ShowPresenter, "show-presenter", S, VIEWER_COMMAND_SHOW_PRESENTER, None, &[], absent(SHOW), true),
+    row(C::GoToNumber, "go-to-number", S, VIEWER_COMMAND_GO_TO_NUMBER, None, &[Input::NumberThenReturn], with_slides(SHOWS), false),
+    row(C::AllSlides, "all-slides", S, VIEWER_COMMAND_ALL_SLIDES, Some(Icon::SlideGrid), &[bare(Key::G)], with_slides(SHOW), false),
+    row(C::BlackScreen, "black-screen", S, VIEWER_COMMAND_BLACK_SCREEN, None, &[bare(Key::B)], with_slides(SHOW), false),
+    row(C::WhiteScreen, "white-screen", S, VIEWER_COMMAND_WHITE_SCREEN, None, &[bare(Key::W)], with_slides(SHOW), false),
+    row(C::Pen, "pen", S, VIEWER_COMMAND_PEN, Some(Icon::Pen), &[cmd(Key::P)], with_slides(SHOW), false),
+    row(C::PenOff, "pen-off", S, VIEWER_COMMAND_PEN_OFF, None, &[cmd(Key::A)], with_slides(SHOW), false),
+    row(C::Highlighter, "highlighter", S, VIEWER_COMMAND_HIGHLIGHTER, None, &[], with_slides(SHOW), false),
+    row(C::Eraser, "eraser", S, VIEWER_COMMAND_ERASER, None, &[], with_slides(SHOW), false),
+    row(C::ClearInk, "clear-ink", S, VIEWER_COMMAND_CLEAR_INK, None, &[bare(Key::E)], When { views: SHOW, over_pages: false, needs: Need::Ink }, false),
+    row(C::Laser, "laser", S, VIEWER_COMMAND_LASER, Some(Icon::Cursor), &[cmd(Key::L)], with_slides(SHOW), false),
+    row(C::SlideZoom, "slide-zoom", S, VIEWER_COMMAND_SLIDE_ZOOM, Some(Icon::ZoomIn), &[], with_slides(SHOW), false),
+    row(C::MoreOptions, "more-options", S, VIEWER_COMMAND_MORE_OPTIONS, Some(Icon::MoreHorizontal), &[], with_slides(SHOW), false),
+    row(C::HidePresenter, "hide-presenter", S, VIEWER_COMMAND_HIDE_PRESENTER, None, &[], presenting(PRESENTER), true),
+    row(C::ShowPresenter, "show-presenter", S, VIEWER_COMMAND_SHOW_PRESENTER, None, &[], presenting(SHOW), true),
     row(C::SwapDisplays, "swap-displays", S, VIEWER_COMMAND_SWAP_DISPLAYS, Some(Icon::ArrowSwap), &[], presenting(PRESENTER), true),
     row(C::UseSlideShow, "use-slide-show", S, VIEWER_COMMAND_USE_SLIDE_SHOW, Some(Icon::SlidePlay), &[], presenting(PRESENTER), true),
     row(C::PauseTimer, "pause-timer", S, VIEWER_COMMAND_PAUSE_TIMER, Some(Icon::Pause), &[], presenting(PRESENTER), true),

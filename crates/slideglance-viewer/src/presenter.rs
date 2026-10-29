@@ -26,7 +26,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use egui::{
-    Align, Layout, Rect, Ui, UiBuilder, Vec2, ViewportBuilder, ViewportCommand, ViewportId, vec2,
+    Align, Layout, Rect, Response, Ui, UiBuilder, Vec2, ViewportBuilder, ViewportCommand,
+    ViewportId, vec2,
 };
 use slideglance_canvas::{Ahead, Need};
 use slideglance_draw::NodeKey;
@@ -580,15 +581,22 @@ impl Viewer {
             |ui| {
                 ui.spacing_mut().item_spacing.x = p::TOOLS_GAP * scale;
                 for command in PRESENTER_BOTTOM {
-                    if self.presenter_icon_sized(
+                    let Some(response) = self.presenter_icon_response(
                         ui,
                         *command,
                         tools_size,
                         p::TOOLS_ICON * scale,
                         |b| b.tool(),
-                    ) {
-                        commands.push(*command);
-                    }
+                    ) else {
+                        continue;
+                    };
+                    // The pen and 「기타 슬라이드 쇼 옵션」 open their menus (crate::show_pen).
+                    let pressed = match command {
+                        Command::Pen => self.pen_menu(&response),
+                        Command::MoreOptions => self.more_menu(&response),
+                        _ => response.clicked().then_some(*command),
+                    };
+                    commands.extend(pressed);
                 }
             },
         );
@@ -760,6 +768,24 @@ impl Viewer {
             .enabled(self.enabled(command))
             .on(self.checked(command));
         ui.add(style(button)).clicked()
+    }
+
+    /// The button of `command` as [`Viewer::presenter_icon_sized`] draws it, its response
+    /// answered for a menu to open under it; `None` for a command without an icon.
+    fn presenter_icon_response(
+        &self,
+        ui: &mut Ui,
+        command: Command,
+        size: Vec2,
+        side: f32,
+        style: impl FnOnce(PresenterButton<'_>) -> PresenterButton<'_>,
+    ) -> Option<Response> {
+        let spec = command.spec();
+        let icon = spec.icon?;
+        let button = PresenterButton::new(&self.look, icon, self.l10n.text(spec.label), size, side)
+            .enabled(self.enabled(command))
+            .on(self.checked(command));
+        Some(ui.add(style(button)))
     }
 
     /// 「이전」 or 「다음」, drawn off where it moves the show nowhere.

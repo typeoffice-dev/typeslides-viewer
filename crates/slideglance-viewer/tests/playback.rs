@@ -1234,7 +1234,7 @@ fn the_show_tools_show_at_the_start_and_on_a_move_not_on_a_press_and_end_the_sho
     v.set_view(View::Show);
     let mut h = framed(v, Language::Korean, (1280.0, 800.0));
     assert!(
-        h.query_by_label("쇼 마침").is_some(),
+        h.query_by_label("모든 슬라이드 보기").is_some(),
         "the show starts with them"
     );
     h.input_mut()
@@ -1245,7 +1245,7 @@ fn the_show_tools_show_at_the_start_and_on_a_move_not_on_a_press_and_end_the_sho
     h.input_mut().time = Some(now + 3.5);
     h.run();
     assert!(
-        h.query_by_label("쇼 마침").is_none(),
+        h.query_by_label("모든 슬라이드 보기").is_none(),
         "hidden 3 seconds after the pointer rested"
     );
     // A press where the pointer stands steps the show and leaves them hidden.
@@ -1263,10 +1263,10 @@ fn the_show_tools_show_at_the_start_and_on_a_move_not_on_a_press_and_end_the_sho
         h.step();
     }
     assert!(
-        h.query_by_label("쇼 마침").is_none(),
+        h.query_by_label("모든 슬라이드 보기").is_none(),
         "a press does not show them"
     );
-    // A move shows them; 「쇼 마침」 pressed ends the show. The frames keep the time going on
+    // A move shows them; 「쇼 마침」 pressed in 「기타 슬라이드 쇼 옵션」 ends the show. The frames keep the time going on
     // from the press, the step it plays asking for every frame.
     h.input_mut()
         .events
@@ -1276,6 +1276,10 @@ fn the_show_tools_show_at_the_start_and_on_a_move_not_on_a_press_and_end_the_sho
         .enumerate()
     {
         if click {
+            h.get_by_label("기타 슬라이드 쇼 옵션").click();
+            for _ in 0..3 {
+                h.step();
+            }
             h.get_by_label("쇼 마침").click();
         }
         h.input_mut().time = Some(now + 3.8 + 0.05 * i as f64);
@@ -1296,7 +1300,7 @@ fn the_show_tools_never_show_with_a_pointer_when_the_setting_says_never() {
     v.change_settings(|s| s.show_tools = ToolsBar::Never);
     v.set_view(View::Show);
     let mut h = framed(v, Language::Korean, (1280.0, 800.0));
-    assert!(h.query_by_label("쇼 마침").is_none(), "not at the start");
+    assert!(h.query_by_label("모든 슬라이드 보기").is_none(), "not at the start");
     h.input_mut()
         .events
         .push(Event::PointerMoved(pos2(600.0, 400.0)));
@@ -1305,7 +1309,7 @@ fn the_show_tools_never_show_with_a_pointer_when_the_setting_says_never() {
         .events
         .push(Event::PointerMoved(pos2(640.0, 420.0)));
     h.run();
-    assert!(h.query_by_label("쇼 마침").is_none(), "not on a move");
+    assert!(h.query_by_label("모든 슬라이드 보기").is_none(), "not on a move");
 }
 
 /// One finger touching at `from`, moving and lifting at `to`, over three frames.

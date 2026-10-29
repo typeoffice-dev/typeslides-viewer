@@ -13,6 +13,7 @@ import { playbackScenarios } from "./playback.mjs";
 import { presenterScenarios } from "./presenter.mjs";
 import { selectScenarios } from "./select.mjs";
 import { settingsScenarios } from "./settings.mjs";
+import { showToolsScenarios } from "./showtools.mjs";
 import { windowScenarios } from "./window.mjs";
 
 export function desktopScenarios() {
@@ -29,6 +30,7 @@ export function desktopScenarios() {
     ...playbackScenarios,
     ...presenterScenarios,
     ...linkScenarios,
+    ...showToolsScenarios,
     ...settingsScenarios,
     ...windowScenarios,
   ];

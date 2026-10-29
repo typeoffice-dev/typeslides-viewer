@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { readPng } from "../lib/png.mjs";
 import { decodePng } from "../../web-first-paint/page.mjs";
-import { DECK_NAME } from "../desktop/helpers.mjs";
+import { DECK_NAME, check } from "../desktop/helpers.mjs";
 import { loadingProblems } from "./loading.mjs";
 import { VIEWPORT, WebPage, usingPage } from "./page.mjs";
 
@@ -290,6 +290,128 @@ export function webScenarios() {
             await web.press(chord(ctx, "end-show"));
             await backTo(web, base, `Esc after ${id}`);
           }
+        });
+      },
+    },
+    {
+      // The show's tools on the page (viewer.md 「보기」 슬라이드 쇼, 「펜」): the number then
+      // Return, the grid (G), the black and white screens (B, W), the pen (⌘P) drawing and E
+      // clearing, the laser (⌘L), 「펜 끄기」 (⌘A), and from the show tools bar the pen menu's
+      // highlighter and eraser, slide zoom and the 「기타 슬라이드 쇼 옵션」 menu. The page
+      // publishes no tree, so the bar's buttons are pressed where it draws them: 26 from the
+      // left, 30 from the bottom, 8 inside, buttons 44 wide 4 apart.
+      id: "web/show-tools",
+      async run(ctx) {
+        await usingPage(await opened(ctx), async (web) => {
+          const mouse = web.page.mouse;
+          const bar = (i) => ({ x: 26 + 8 + 22 + i * 48, y: VIEWPORT.height - 30 - 8 - 22 });
+          const press = async (i) => {
+            await mouse.move(VIEWPORT.width / 2 + 3, VIEWPORT.height / 2);
+            await mouse.move(VIEWPORT.width / 2, VIEWPORT.height / 2);
+            await sleep(200);
+            await mouse.click(bar(i).x, bar(i).y);
+          };
+          /// The dark menu open above the bar's button `i`: its top left, found by its #2B2B2B
+          /// fill going up from just above the bar in the button's column.
+          const menuTop = async (i) => {
+            const shot = decodePng(await web.page.screenshot());
+            const x = Math.round(bar(i).x + 30);
+            const fill = (y) => {
+              const j = (y * shot.width + x) * 4;
+              const p = shot.pixels;
+              return Math.abs(p[j] - 0x2b) < 4 && Math.abs(p[j + 1] - 0x2b) < 4 && Math.abs(p[j + 2] - 0x2b) < 4;
+            };
+            // A menu's bottom stands within a few points of the bar; the slide's own dark pixels
+            // further up are not looked at.
+            let y = Math.round(bar(i).y - 30);
+            const lowest = y - 60;
+            while (y > lowest && !fill(y)) y--;
+            if (y === lowest) throw new Error("no menu over the page");
+            while (y > 0 && (fill(y - 1) || fill(y - 2) || fill(y - 3))) y--;
+            return { x: x - 30, y: y - 8 };
+          };
+          const row = async (button, i) => {
+            const top = await menuTop(button);
+            await mouse.click(top.x + 60, top.y + 8 + 42.5 * i + 21);
+          };
+          await web.press(chord(ctx, "from-start"));
+          const slide1 = await changedFrom(web, await digest(web), "「처음부터」");
+          await web.press("3");
+          await web.press("Enter");
+          const slide3 = await changedFrom(web, slide1, "3 then Return");
+          await web.press("1");
+          await web.press("Enter");
+          await backTo(web, slide1, "1 then Return");
+          await web.press(chord(ctx, "black-screen"));
+          await changedFrom(web, slide1, "B");
+          await web.press("ArrowRight");
+          await backTo(web, slide1, "→ over the black screen");
+          await web.press(chord(ctx, "white-screen"));
+          await changedFrom(web, slide1, "W");
+          await web.press("Escape");
+          await backTo(web, slide1, "Esc over the white screen");
+          await web.press(chord(ctx, "all-slides"));
+          await changedFrom(web, slide1, "G");
+          await web.press("Escape");
+          await backTo(web, slide1, "Esc over the grid");
+          // The pen draws, and the stroke steps nothing; E clears it.
+          await web.press(chord(ctx, "pen"));
+          await mouse.move(500, 500);
+          await mouse.down();
+          await mouse.move(700, 520, { steps: 6 });
+          await mouse.up();
+          const inked = await changedFrom(web, slide1, "a stroke with the pen");
+          check(inked !== slide3, "the stroke stepped the show");
+          // E takes the ink away; the tools bar the drag showed may still stand, so the page is
+          // held to having changed from the inked one, not to its first pixels.
+          await web.press(chord(ctx, "clear-ink"));
+          await changedFrom(web, inked, "E");
+          await sleep(3500);
+          // The highlighter and the eraser from the pen menu.
+          await press(2);
+          await sleep(300);
+          await row(2, 1);
+          await mouse.move(500, 400);
+          await mouse.down();
+          await mouse.move(800, 400, { steps: 6 });
+          await mouse.up();
+          await changedFrom(web, slide1, "a stroke with the highlighter");
+          await press(2);
+          await sleep(300);
+          await row(2, 2);
+          const lit = await digest(web);
+          await mouse.click(650, 400);
+          await changedFrom(web, lit, "the eraser on the stroke");
+          await web.press(chord(ctx, "pen-off"));
+          // The laser's ring where the pointer stands, and gone with ⌘L again.
+          await web.press(chord(ctx, "laser"));
+          await mouse.move(800, 450);
+          await changedFrom(web, slide1, "⌘L");
+          await web.press(chord(ctx, "laser"));
+          await mouse.move(VIEWPORT.width / 2, VIEWPORT.height - 120);
+          // Slide zoom from the bar, left by Esc.
+          await press(4);
+          await sleep(300);
+          await mouse.click(600, 400);
+          await sleep(1500);
+          const zoomed = await digest(web);
+          check(zoomed !== slide1, "the press did not zoom the slide");
+          await web.press("Escape");
+          await web.press("Escape");
+          // The 「기타 슬라이드 쇼 옵션」 menu opens over the show and Esc closes it, leaving the show.
+          await press(6);
+          await sleep(300);
+          await menuTop(6);
+          await web.press("Escape");
+          await mouse.move(VIEWPORT.width / 2, VIEWPORT.height / 2);
+          // The tools bar, whose fill reads as the menu's over the slide, hides once the
+          // pointer rests.
+          await sleep(3500);
+          let open = true;
+          await menuTop(6).catch(() => {
+            open = false;
+          });
+          check(!open, "Esc left the menu open");
         });
       },
     },

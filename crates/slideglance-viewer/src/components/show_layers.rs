@@ -1,0 +1,509 @@
+//! What the show draws over or in place of its slide: the ink and the laser pointer, the black
+//! and white screens, the all-slides grid and the menus of the show tools (viewer.md 「보기」
+//! 슬라이드 쇼, 「펜」, 「치수」 슬라이드 쇼).
+
+use egui::epaint::{Mesh, PathShape, PathStroke};
+use egui::{
+    Align2, Color32, CornerRadius, FontFamily, FontId, Popup, PopupCloseBehavior, Pos2, Rect,
+    Response, Role, ScrollArea, Sense, Shape, Stroke, StrokeKind, TextureId, Ui, Vec2, Widget,
+    WidgetInfo, pos2, vec2,
+};
+use slideglance_l10n::ScreenText;
+use slideglance_look::Look;
+use slideglance_look::palette::colors_of;
+use slideglance_look::tokens::{LINE_WIDTH, dark_menu, menu, show, text};
+use slideglance_look::widgets::{MenuItem, MenuKind, menu_frame, menu_separator};
+
+use crate::show_ink::{InkColor, Nib, Stroke as InkStroke};
+
+/// The colour `color` draws in.
+fn ink_color(color: InkColor) -> Color32 {
+    match color {
+        InkColor::Menu(i) => show::INK_COLORS
+            .get(i)
+            .copied()
+            .unwrap_or(show::INK_COLORS[0]),
+        InkColor::Rgb(r, g, b) => show::deck_ink(r, g, b),
+    }
+}
+
+/// The ink of one slide and the laser pointer over it, drawn over the slide standing at
+/// `slide` (screen points) and kept within `clip`. With [`InkLayer::sense`] it takes the
+/// presses and drags over the slide, which the pen, the eraser, the laser and the zoom read;
+/// it publishes no node of its own, the slide's node standing for the place.
+pub struct InkLayer<'a> {
+    slide: Rect,
+    clip: Rect,
+    strokes: &'a [InkStroke],
+    drawing: Option<&'a InkStroke>,
+    laser: Option<(Pos2, Color32)>,
+    sense: bool,
+}
+
+impl<'a> InkLayer<'a> {
+    /// The ink `strokes` of the slide at `slide`.
+    #[must_use]
+    pub fn new(slide: Rect, strokes: &'a [InkStroke]) -> Self {
+        InkLayer {
+            slide,
+            clip: slide,
+            strokes,
+            drawing: None,
+            laser: None,
+            sense: false,
+        }
+    }
+
+    /// Keeps the ink within `clip`: a zoomed slide stands larger than the screen.
+    #[must_use]
+    pub fn clip(mut self, clip: Rect) -> Self {
+        self.clip = clip;
+        self
+    }
+
+    /// The stroke a drag draws now.
+    #[must_use]
+    pub fn drawing(mut self, stroke: Option<&'a InkStroke>) -> Self {
+        self.drawing = stroke;
+        self
+    }
+
+    /// The laser pointer's dot at `at` (slide heights) in the laser's colour `color` (its
+    /// place in `LASER_COLORS`).
+    #[must_use]
+    pub fn laser(mut self, at: Option<Pos2>, color: usize) -> Self {
+        let color = show::LASER_COLORS
+            .get(color)
+            .copied()
+            .unwrap_or(show::LASER_COLORS[0]);
+        self.laser = at.map(|a| (a, color));
+        self
+    }
+
+    /// Takes the presses and drags over the slide.
+    #[must_use]
+    pub fn sense(mut self, sense: bool) -> Self {
+        self.sense = sense;
+        self
+    }
+
+    fn to_screen(&self, at: Pos2) -> Pos2 {
+        self.slide.min + at.to_vec2() * self.slide.height()
+    }
+
+    fn stroke_shape(&self, stroke: &InkStroke) -> Vec<Shape> {
+        let points: Vec<Pos2> = stroke.points.iter().map(|p| self.to_screen(*p)).collect();
+        let h = self.slide.height();
+        match stroke.nib {
+            Nib::Pen => {
+                let width = show::PEN_WIDTH * h;
+                let color = ink_color(stroke.color);
+                let mut shapes = vec![Shape::Path(PathShape::line(
+                    points.clone(),
+                    PathStroke::new(width, color),
+                ))];
+                // Round ends, as PowerPoint's pen draws them; a single press is a dot.
+                for end in [points.first(), points.last()].into_iter().flatten() {
+                    shapes.push(Shape::circle_filled(*end, width / 2.0, color));
+                }
+                shapes
+            }
+            Nib::Highlighter => {
+                let nib = show::HIGHLIGHTER_NIB * h;
+                vec![Shape::mesh(flat_nib_ribbon(
+                    &points,
+                    nib,
+                    show::HIGHLIGHTER,
+                ))]
+            }
+        }
+    }
+}
+
+/// The ribbon a flat nib `nib` wide and high leaves along `points`, one mesh so the stroke
+/// blends with what is under it once: across each step the ribbon is as thick as the nib's
+/// extent across that step.
+fn flat_nib_ribbon(points: &[Pos2], nib: Vec2, color: Color32) -> Mesh {
+    let mut mesh = Mesh::default();
+    let half = nib / 2.0;
+    if points.len() == 1 {
+        mesh.add_colored_rect(Rect::from_center_size(points[0], nib), color);
+        return mesh;
+    }
+    for pair in points.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        let along = (b - a).normalized();
+        let across = vec2(-along.y, along.x);
+        // The nib's extent across the step, from its half sizes.
+        let reach = (half.x * across.x).abs() + (half.y * across.y).abs();
+        let side = across * reach;
+        let base = mesh.vertices.len() as u32;
+        for p in [a + side, a - side, b + side, b - side] {
+            mesh.colored_vertex(p, color);
+        }
+        mesh.add_triangle(base, base + 1, base + 2);
+        mesh.add_triangle(base + 1, base + 3, base + 2);
+    }
+    mesh
+}
+
+/// The laser pointer's dot at `at`: a glow, a ring in `color` and a core of `color` toward
+/// white (viewer.md 「치수」 슬라이드 쇼 · 레이저 포인터).
+fn laser_shapes(at: Pos2, color: Color32) -> Vec<Shape> {
+    let radius = show::LASER_DIAMETER / 2.0;
+    let mut shapes = Vec::new();
+    // The glow fades out in steps from the ring to its reach.
+    let steps = 4;
+    for i in (1..=steps).rev() {
+        let r = radius + (show::LASER_GLOW - radius) * i as f32 / steps as f32;
+        let alpha = 0.12 * (steps - i + 1) as f32 / steps as f32;
+        shapes.push(Shape::circle_filled(at, r, color.gamma_multiply(alpha)));
+    }
+    let core = show::laser_core(color);
+    shapes.push(Shape::circle_filled(at, radius, core));
+    shapes.push(Shape::circle_stroke(
+        at,
+        radius - show::LASER_RING / 2.0,
+        Stroke::new(show::LASER_RING, color),
+    ));
+    shapes
+}
+
+impl Widget for InkLayer<'_> {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let sense = match self.sense {
+            true => Sense::click_and_drag(),
+            false => Sense::hover(),
+        };
+        let place = self.slide.intersect(self.clip);
+        let response = ui.interact(place, ui.scope_id().with("ink"), sense);
+        let painter = ui.painter_at(self.clip);
+        for stroke in self.strokes.iter().chain(self.drawing) {
+            painter.extend(self.stroke_shape(stroke));
+        }
+        if let Some((at, color)) = self.laser {
+            painter.extend(laser_shapes(self.to_screen(at), color));
+        }
+        response
+    }
+}
+
+/// The black or white screen in place of the slide: all of the space in `#000000` or
+/// `#FFFFFF`; a press on it is read by the show.
+pub struct BlankScreen {
+    color: Color32,
+    name: ScreenText,
+}
+
+impl BlankScreen {
+    /// The white screen when `white`, else the black one, named `name` to the screen reader.
+    #[must_use]
+    pub fn new(white: bool, name: ScreenText) -> Self {
+        let color = match white {
+            true => show::WHITE,
+            false => show::BLACK,
+        };
+        BlankScreen { color, name }
+    }
+}
+
+impl Widget for BlankScreen {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let rect = ui.available_rect_before_wrap();
+        let response = ui.allocate_rect(rect, Sense::click());
+        ui.painter()
+            .rect_filled(rect, CornerRadius::ZERO, self.color);
+        let name = self.name.as_str().to_owned();
+        response.widget_info(move || WidgetInfo::labeled(Role::Image, true, name.clone()));
+        response
+    }
+}
+
+/// A slide of the all-slides grid: its picture, its number and whether it is the slide shown
+/// or a hidden one.
+pub struct GridSlide {
+    pub picture: Option<TextureId>,
+    pub label: ScreenText,
+    pub current: bool,
+    pub hidden: bool,
+}
+
+/// The all-slides grid over the whole show (viewer.md 「치수」 슬라이드 쇼 · 모든 슬라이드):
+/// the heading and the slides four to a row, scaled from the 2560 point screen it is measured
+/// on to the screen's width, scrolled when the rows pass the screen's foot.
+pub struct ShowGrid<'a> {
+    heading: ScreenText,
+    slides: &'a [GridSlide],
+    ratio: f32,
+}
+
+impl<'a> ShowGrid<'a> {
+    /// The grid headed `heading` of `slides`, each `ratio` (height over width) of its width.
+    #[must_use]
+    pub fn new(heading: ScreenText, slides: &'a [GridSlide], ratio: f32) -> Self {
+        ShowGrid {
+            heading,
+            slides,
+            ratio,
+        }
+    }
+
+    /// The width of a slide's picture on a screen `width` points wide.
+    #[must_use]
+    pub fn tile_width(width: f32) -> f32 {
+        show::GRID_TILE.x * width / show::GRID_SCREEN
+    }
+
+    /// Draws the grid and answers the slide pressed, by its place in `slides`.
+    pub fn show(self, ui: &mut Ui) -> Option<usize> {
+        let screen = ui.available_rect_before_wrap();
+        ui.painter()
+            .rect_filled(screen, CornerRadius::ZERO, show::PRESENTER);
+        let k = screen.width() / show::GRID_SCREEN;
+        let tile = vec2(show::GRID_TILE.x * k, show::GRID_TILE.x * k * self.ratio);
+        let gap = vec2(show::GRID_GAP_X * k, show::GRID_GAP_Y * k);
+        let number = FontId::new(show::GRID_NUMBER * k.max(0.5), FontFamily::Proportional);
+        let heading = FontId::new(show::GRID_HEADING * k.max(0.5), FontFamily::Proportional);
+        let mut pressed = None;
+        ScrollArea::vertical()
+            .id_salt("slideglance-show-grid")
+            .show(ui, |ui| {
+                let left = screen.left() + show::GRID_SIDE * k;
+                let heading_galley = ui.painter().layout_no_wrap(
+                    self.heading.as_str().to_owned(),
+                    heading,
+                    show::TEXT,
+                );
+                let heading_at = pos2(left, screen.top() + show::GRID_TOP * k);
+                let top = heading_at.y + heading_galley.size().y + show::GRID_HEADING_GAP * k;
+                ui.painter().galley(heading_at, heading_galley, show::TEXT);
+                let rows = self.slides.len().div_ceil(show::GRID_COLUMNS);
+                let row_height = tile.y + gap.y;
+                let height = top - screen.top() + rows as f32 * row_height;
+                ui.allocate_space(vec2(screen.width(), height));
+                for (i, slide) in self.slides.iter().enumerate() {
+                    let (row, column) = (i / show::GRID_COLUMNS, i % show::GRID_COLUMNS);
+                    let min = pos2(
+                        left + column as f32 * (tile.x + gap.x),
+                        top + row as f32 * row_height,
+                    );
+                    let rect = Rect::from_min_size(min, tile);
+                    let response =
+                        ui.interact(rect, ui.scope_id().with(("grid", i)), Sense::click());
+                    let name = slide.label.as_str().to_owned();
+                    response
+                        .widget_info(move || WidgetInfo::labeled(Role::Button, true, name.clone()));
+                    let opacity = match slide.hidden {
+                        true => show::GRID_HIDDEN_OPACITY,
+                        false => 1.0,
+                    };
+                    let painter = ui.painter();
+                    match slide.picture {
+                        Some(texture) => painter.image(
+                            texture,
+                            rect,
+                            Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)),
+                            show::WHITE.gamma_multiply(opacity),
+                        ),
+                        None => painter.rect_filled(
+                            rect,
+                            CornerRadius::ZERO,
+                            show::LINE.gamma_multiply(opacity),
+                        ),
+                    };
+                    if slide.current {
+                        painter.rect_stroke(
+                            rect,
+                            CornerRadius::ZERO,
+                            Stroke::new(show::GRID_CURRENT_WIDTH, show::GRID_CURRENT),
+                            StrokeKind::Outside,
+                        );
+                    }
+                    painter.text(
+                        pos2(rect.left(), rect.bottom() + show::GRID_NUMBER_GAP * k),
+                        Align2::LEFT_TOP,
+                        slide.label.as_str(),
+                        number.clone(),
+                        show::TEXT,
+                    );
+                    if response.clicked() {
+                        pressed = Some(i);
+                    }
+                }
+            });
+        pressed
+    }
+}
+
+/// A row of a show tools menu.
+pub enum ShowMenuRow {
+    /// A command's row: its name, its key, whether it is the tool on and whether it runs.
+    Item {
+        text: ScreenText,
+        shortcut: Option<ScreenText>,
+        checked: Option<bool>,
+        enabled: bool,
+    },
+    /// The line between groups.
+    Separator,
+    /// The pen's colours under their name, the chosen one ringed.
+    Colors {
+        text: ScreenText,
+        /// The names of the pen's colours, in the order of `INK_COLORS`.
+        colors: Vec<ScreenText>,
+        chosen: usize,
+    },
+}
+
+/// What was pressed in a show tools menu.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ShowMenuPressed {
+    /// The row at this place in the rows.
+    Row(usize),
+    /// The colour at this place of the colours row.
+    Color(usize),
+}
+
+/// The dark menu a press on the show tools button `response` opens above it (viewer.md
+/// 「치수」 발표자 보기 · 메뉴; mockup `VW_PEN_MENU`, `VW_MORE`). Escape or a press outside
+/// closes it, as a pressed row does.
+pub fn show_menu(
+    look: &Look,
+    response: &Response,
+    rows: &[ShowMenuRow],
+) -> Option<ShowMenuPressed> {
+    let frame = menu_frame(MenuKind::Dark, colors_of(&response.ctx));
+    let mut pressed = None;
+    Popup::menu(response)
+        .frame(frame)
+        .close_behavior(PopupCloseBehavior::CloseOnClick)
+        .show(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            for (i, row) in rows.iter().enumerate() {
+                match row {
+                    ShowMenuRow::Item {
+                        text,
+                        shortcut,
+                        checked,
+                        enabled,
+                    } => {
+                        let mut item =
+                            MenuItem::new(look, MenuKind::Dark, text.clone()).enabled(*enabled);
+                        if let Some(s) = shortcut {
+                            item = item.shortcut(s.clone());
+                        }
+                        if let Some(c) = checked {
+                            item = item.checked(*c);
+                        }
+                        if ui.add(item).clicked() {
+                            pressed = Some(ShowMenuPressed::Row(i));
+                            ui.close();
+                        }
+                    }
+                    ShowMenuRow::Separator => {
+                        menu_separator(ui, MenuKind::Dark);
+                    }
+                    ShowMenuRow::Colors {
+                        text,
+                        colors,
+                        chosen,
+                    } => {
+                        if let Some(c) = ui
+                            .add(InkColors::new(text, colors, *chosen))
+                            .inner_pressed()
+                        {
+                            pressed = Some(ShowMenuPressed::Color(c));
+                            ui.close();
+                        }
+                    }
+                }
+            }
+        });
+    pressed
+}
+
+/// The colours row of the pen menu: its name and a swatch per colour, the chosen one ringed
+/// (mockup `.vw-colors`).
+struct InkColors<'a> {
+    text: &'a ScreenText,
+    colors: &'a [ScreenText],
+    chosen: usize,
+}
+
+impl<'a> InkColors<'a> {
+    fn new(text: &'a ScreenText, colors: &'a [ScreenText], chosen: usize) -> Self {
+        InkColors {
+            text,
+            colors,
+            chosen,
+        }
+    }
+}
+
+/// The swatch pressed in an [`InkColors`] row, carried on its response's id.
+trait InnerPressed {
+    fn inner_pressed(&self) -> Option<usize>;
+}
+
+impl InnerPressed for Response {
+    fn inner_pressed(&self) -> Option<usize> {
+        self.ctx
+            .data_mut(|d| d.remove_temp::<usize>(self.id.with("swatch")))
+    }
+}
+
+impl Widget for InkColors<'_> {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let font = FontId::new(text::DARK_MENU, FontFamily::Proportional);
+        let galley =
+            ui.painter()
+                .layout_no_wrap(self.text.as_str().to_owned(), font, dark_menu::TEXT);
+        let padding = menu::DARK_PADDING;
+        let swatches = self.colors.len() as f32 * (show::SWATCH + show::SWATCH_GAP);
+        let width = (padding.0 * 2.0 + galley.size().x + show::SWATCH_GAP * 2.0 + swatches)
+            .max(ui.available_width());
+        let height = padding.1 * 2.0 + galley.size().y.max(show::SWATCH);
+        let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+        let painter = ui.painter();
+        painter.galley(
+            pos2(
+                rect.left() + padding.0,
+                rect.center().y - galley.size().y / 2.0,
+            ),
+            galley,
+            dark_menu::TEXT,
+        );
+        let mut x = rect.right() - padding.0 - swatches + show::SWATCH_GAP;
+        for (i, (color, name)) in show::INK_COLORS.iter().zip(self.colors).enumerate() {
+            let at = Rect::from_min_size(
+                pos2(x, rect.center().y - show::SWATCH / 2.0),
+                Vec2::splat(show::SWATCH),
+            );
+            let swatch = ui.interact(at, response.id.with(("swatch", i)), Sense::click());
+            let named = name.as_str().to_owned();
+            let chosen = i == self.chosen;
+            swatch.widget_info(move || {
+                WidgetInfo::selected(Role::RadioButton, true, chosen, named.clone())
+            });
+            painter.circle_filled(at.center(), show::SWATCH / 2.0, *color);
+            painter.circle_stroke(
+                at.center(),
+                show::SWATCH / 2.0,
+                Stroke::new(LINE_WIDTH, show::SWATCH_EDGE),
+            );
+            if chosen {
+                painter.circle_stroke(
+                    at.center(),
+                    show::SWATCH / 2.0 + 3.0,
+                    Stroke::new(2.0, show::SWATCH_CHOSEN),
+                );
+            }
+            if swatch.clicked() {
+                ui.ctx()
+                    .data_mut(|d| d.insert_temp(response.id.with("swatch"), i));
+            }
+            x += show::SWATCH + show::SWATCH_GAP;
+        }
+        response
+    }
+}
