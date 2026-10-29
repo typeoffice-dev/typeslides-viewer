@@ -13,9 +13,10 @@
 # element a screen draws is a widget of `slideglance-look`, or of the viewer's component module when
 # only the viewer draws it. The entries below the marker refuse, everywhere else, the egui calls a
 # screen would draw with itself: the egui widgets, the painter, colours and font sizes written in
-# place. `slideglance-look` and `slideglance-canvas` carry their own clippy.toml with the entries
-# above the marker only (the look draws the widgets; the canvas draws the slides, which are not UI),
-# and the look's `lint` test keeps those copies equal to them; the viewer's component module allows
+# place. `slideglance-look`, `slideglance-canvas` and `slideglance-embed` carry their own clippy.toml
+# with the entries above the marker only (the look draws the widgets; the canvas draws the slides,
+# which are not UI; the embedding hands the host app's colours to the slides), and the look's
+# `lint` test keeps those copies equal to them; the viewer's component module allows
 # the two lints in its scope. The paths name egui, which some crates here do not depend on, hence
 # `allow-invalid`.
 disallowed-methods = [

@@ -4855,6 +4855,7 @@ version = "0.1.0-preview.14"
 dependencies = [
  "egui",
  "egui_kittest",
+ "image",
  "libm",
  "slideglance-color",
  "slideglance-doc",
@@ -4930,6 +4931,27 @@ dependencies = [
  "libm",
  "slideglance-color",
  "slideglance-units",
+]
+
+[[package]]
+name = "slideglance-embed"
+version = "1.0.0-alpha.0"
+dependencies = [
+ "eframe",
+ "egui",
+ "egui_kittest",
+ "js-sys",
+ "slideglance-canvas",
+ "slideglance-doc",
+ "slideglance-draw",
+ "slideglance-font",
+ "slideglance-model",
+ "slideglance-playback",
+ "slideglance-pptx",
+ "slideglance-session",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
 ]
 
 [[package]]
