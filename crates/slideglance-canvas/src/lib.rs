@@ -20,6 +20,17 @@
 //! a layout through `slideglance_layout::Laid`; the canvas
 //! measures nothing a second way. The widget has no panels, menus or toolbars: the viewer
 //! wraps view mode in its UI and the editor wraps edit mode in its own.
+//!
+//! # Embedding API
+//!
+//! An app that draws its own interface and shows slides in areas of it (`slideglance-embed`,
+//! `docs/design/embedding.md` in slideglance-builder) uses these, kept across releases and
+//! changed only with an entry in this crate's `CHANGELOG.md`: [`Canvas`], [`CanvasState`],
+//! [`CanvasOutput`], [`Mode`], [`Highlight`] and [`HighlightArea`], [`Overlay`] and
+//! [`OverlayStyle`] with [`HandleShape`], [`SlideTransform`], [`Zoom`], [`SlideCache`],
+//! [`DrawnSlide`] with its [`DrawnSlide::element_box`], [`DrawnSlide::element`] and
+//! [`DrawnSlide::element_at`], [`DrawnNotes`], and [`Playing`]. Edit mode ends at the
+//! [`Intent`]s it hands back: turning one into source patches for the session is the host's.
 
 // The drawing threads share a build's deck, and the deck model nests deep enough that the
 // compiler checks it is `Send` and `Sync` past its default depth.
@@ -31,17 +42,19 @@ mod drawn;
 mod edit;
 mod fonts;
 mod handle;
+mod highlight;
 mod hit;
 mod layer_pixels;
 mod notes;
 mod place;
 mod played;
 mod reading;
+mod style;
 mod transform;
 
 pub use ahead::{DRAWERS, DrawSource, IMAGE_BUDGET, Need};
 pub use canvas::{
-    AheadLimits, Canvas, CanvasOutput, CanvasState, Ghost, HANDLE_REACH, Highlight, Mode, Overlay,
+    AheadLimits, Canvas, CanvasOutput, CanvasState, Ghost, HANDLE_REACH, Mode, Overlay,
 };
 pub use drawn::{
     Ahead, CacheWork, CanvasError, DRAWN_LIMIT, DrawnSlide, PICTURE_BUDGET, SlideCache,
@@ -52,6 +65,7 @@ pub use edit::{
 };
 pub use fonts::DeckFonts;
 pub use handle::ROTATION_REACH;
+pub use highlight::{Highlight, HighlightArea};
 pub use hit::{Answers, LINE_REACH, Target, hit_rule};
 pub use notes::{DrawnNotes, NOTES_LIMIT, NotesCache};
 pub use place::{Drop, LEAVE_REACH, Mark, Place, SlideLayout};
@@ -61,4 +75,5 @@ pub use played::{
 pub use reading::{Reading, slide_reading};
 pub use slideglance_raster::ImageCache;
 pub use slideglance_registry::layout::PlanKey;
+pub use style::{HandleShape, OverlayStyle};
 pub use transform::{SlideTransform, ZOOM_STEPS, Zoom};
