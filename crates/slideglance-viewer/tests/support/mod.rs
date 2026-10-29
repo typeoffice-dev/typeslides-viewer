@@ -21,7 +21,7 @@ use slideglance_doc::{ENTRY, EmbedFonts};
 use slideglance_l10n::{Language, Localizer};
 use slideglance_look::widgets::STATUS_BAR_HEIGHT;
 use slideglance_viewer::app_data::AppData;
-use slideglance_viewer::commands::{STATUS_BAR, Slot};
+use slideglance_viewer::commands::{Command, STATUS_BAR, Slot};
 use slideglance_viewer::keys::{
     VIEWER_COMMAND_ZOOM_FIT, VIEWER_COMMAND_ZOOM_IN, VIEWER_COMMAND_ZOOM_OUT, VIEWER_ZOOM_SLIDER,
 };
@@ -93,6 +93,41 @@ pub fn deck_in(dir: &Path, name: &str) -> PathBuf {
         &deck,
     );
     std::fs::canonicalize(&deck).unwrap()
+}
+
+/// A copy of the canvas's test deck in `dir` with a modern comment and its reply on the first
+/// slide and a legacy comment on the second.
+pub fn commented_deck(dir: &Path) -> PathBuf {
+    let root = deck_in(dir, "commented");
+    let words = root.join("slides/words.tsx");
+    let source = std::fs::read_to_string(&words).unwrap();
+    let source = source
+        .replace(
+            "import { Notes, P, Slide, TextBox, Title } from \"@slideglance/components\";",
+            "import { Comment, Notes, P, Slide, TextBox, Title } from \"@slideglance/components\";",
+        )
+        .replace(
+            "      <Notes>",
+            "      <Comment key=\"check\" author=\"김지원\" initials=\"JW\" created=\"2026-10-01T09:00:00.000\" pos={{ x: \"20cm\", y: \"5cm\" }} replies={[{ author: \"이도윤\", created: \"2026-10-01T10:30:00.000\", text: \"확인 완료\" }]}>\n        Is this final?\n      </Comment>\n      <Notes>",
+        );
+    std::fs::write(&words, source).unwrap();
+    // A legacy comment is preserved content, kept in a module of its own that the imported
+    // profile checks.
+    std::fs::write(
+        root.join("slides/columns-comment.tsx"),
+        "// slideglance: imported\nimport { LegacyComment } from \"@slideglance/components/preserved\";\n\nexport function ColumnsComment() {\n  return (\n    <LegacyComment author=\"박서연\" created=\"2026-09-30T15:00:00.000\" pos={{ x: 10, y: 10 }}>\n      Swap the columns.\n    </LegacyComment>\n  );\n}\n",
+    )
+    .unwrap();
+    let columns = root.join("slides/columns.tsx");
+    let source = std::fs::read_to_string(&columns).unwrap();
+    let source = source
+        .replace(
+            "import { Shape, Slide } from \"@slideglance/components\";",
+            "import { Shape, Slide } from \"@slideglance/components\";\nimport { ColumnsComment } from \"./columns-comment\";",
+        )
+        .replace("    </Slide>", "      <ColumnsComment />\n    </Slide>");
+    std::fs::write(&columns, source).unwrap();
+    root
 }
 
 /// The canvas's test deck exported as the PPTX file `name` in `dir`.
@@ -241,10 +276,16 @@ pub fn status_right<S>(
 ) -> Vec<(String, Option<Rect>)> {
     let l10n = Localizer::new(language, &resources());
     let mut names = Vec::new();
+    let mut optional = Vec::new();
     for slot in STATUS_BAR {
         match *slot {
             Slot::Command(command, label) | Slot::IconOnly(command, label) => {
-                names.push(l10n.text(label.unwrap_or(command.spec().label)));
+                let name = l10n.text(label.unwrap_or(command.spec().label));
+                // 「메모」 stands only for a presentation with comments.
+                if command == Command::Comments {
+                    optional.push(name.as_str().to_owned());
+                }
+                names.push(name);
             }
             Slot::Zoom if zoom => names.extend(
                 [
@@ -268,5 +309,6 @@ pub fn status_right<S>(
                 .find(|rect| bar.contains(rect.center()));
             (name.as_str().to_owned(), rect)
         })
+        .filter(|(name, rect)| rect.is_some() || !optional.contains(name))
         .collect()
 }

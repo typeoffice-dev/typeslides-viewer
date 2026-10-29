@@ -22,7 +22,7 @@ async function shown(ctx, app) {
   return "unknown";
 }
 
-async function waitShown(ctx, app, want, what) {
+export async function waitShown(ctx, app, want, what) {
   let last;
   await app.until(what ?? `the window to show ${want}`, async () => {
     last = await shown(ctx, app);
@@ -33,13 +33,13 @@ async function waitShown(ctx, app, want, what) {
 }
 
 /// The zoom the status bar shows, in percent.
-async function zoom(ctx, app) {
+export async function zoom(ctx, app) {
   const node = await app.find({ role: "AXSlider", name: ctx.t("viewer-zoom-slider") });
   return node ? Number(node.value.replace(/[^0-9]/g, "")) : null;
 }
 
 /// The menu bar row of command `id` (its menu name, or its name), or null.
-function menuRow(ctx, id) {
+export function menuRow(ctx, id) {
   for (const m of ctx.commands.menuBar) {
     for (const row of m.rows) {
       if (row.command === id) return ctx.ko.get(row.label ?? command(ctx, id).label);
@@ -63,7 +63,7 @@ function barButtons(ctx, id) {
 
 /// Every way command `id` is given from outside: its bar buttons (each, by its index among
 /// the buttons of that name), its menu row and its keys.
-function entries(ctx, id) {
+export function entries(ctx, id) {
   const out = [];
   const seen = new Map();
   for (const name of barButtons(ctx, id)) {

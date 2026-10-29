@@ -420,7 +420,8 @@ fn a_disabled_button_does_nothing() {
             let Some((command, label)) = slot.command() else {
                 continue;
             };
-            if h.state().enabled(command) {
+            // 「메모」 is not drawn at all for a presentation without comments.
+            if h.state().enabled(command) || command == Command::Comments {
                 continue;
             }
             let name = l10n.text(label.unwrap_or(command.spec().label)).to_string();

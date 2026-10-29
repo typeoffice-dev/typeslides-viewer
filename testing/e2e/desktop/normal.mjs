@@ -1,0 +1,252 @@
+// The normal view's panes and marks on the desktop: the notes pane folded and opened from each
+// entry of 「노트」, the zoomed slide with its scroll bars, the find's results list with a notes
+// hit and Esc, the comments pane and a thread pressed, 「방금 바뀜」 after a change from outside,
+// the 「보기」 settings, and the sorter's frame.
+
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { entries, menuRow, waitShown, zoom } from "./commands.mjs";
+import { DECK_NAME, FRAME_SLIDE, KEY_CODES, SIDE_MENU, check, chords, label, menu, settle, start, toFrameSlide, using, waitData, waitPosition } from "./helpers.mjs";
+
+const TEXT_REASON =
+  "the mockup is HTML in Chrome's text renderer and the app draws Selawik and Noto Sans CJK in egui: glyph shapes and word widths differ (1.7% measured on the start page against its own frame)";
+
+/// The title bar, the toolbar and the status bar of the 1600 × 1000 window (viewer.md 「치수」 창).
+const BARS = [[0, 0, 1600, 73], [0, 973, 1600, 27]];
+
+/// Why the slides themselves are left out: the frames draw the mockup's own example slides,
+/// the window draws the frame deck's.
+const CONTENT_REASON = `${TEXT_REASON}; the slide area and the previews hold the frame deck's slides, not the mockup's example ones, so the bars and the panes are compared`;
+
+/// The notes pane, by its name.
+function notesPane(ctx) {
+  return { name: ctx.t("viewer-notes-pane-name") };
+}
+
+/// The find field.
+function findField(ctx) {
+  return { role: "AXTextField", name: label(ctx, "find") };
+}
+
+/// Searches `text` from the find field.
+async function search(ctx, app, text) {
+  await app.set(findField(ctx), text);
+  await app.focus(findField(ctx));
+  await app.key(KEY_CODES.Enter);
+}
+
+export const normalScenarios = [
+  {
+    id: "desktop/notes-pane",
+    async run(ctx) {
+      const deck = ctx.copy(ctx.decks.frame, DECK_NAME);
+      await using(await start(ctx, { args: [deck] }), async (app) => {
+        await toFrameSlide(ctx, app);
+        await app.waitFor(notesPane(ctx), "the notes pane, open with the presentation");
+        await app.waitFor({ name: ctx.t("viewer-notes-resize-name") }, "the pane's resize edge");
+        // Every entry of 「노트」 folds the pane and opens it again.
+        for (const entry of entries(ctx, "notes")) {
+          await entry.give(app);
+          await app.waitGone(notesPane(ctx), `the pane folded by ${entry.how}`);
+          await entry.give(app);
+          await app.waitFor(notesPane(ctx), `the pane opened by ${entry.how}`);
+        }
+        await entries(ctx, "notes")[0].give(app);
+        await app.waitGone(notesPane(ctx));
+        await settle();
+        const shot = await app.capture(join(ctx.evidence, "desktop-notes-folded.png"));
+        await ctx.compare(ctx.rec, shot, "뷰어 · 노트 창 접음", { regions: BARS, reason: CONTENT_REASON });
+        // The sorter has no notes pane: 「노트」 is disabled there.
+        await menu(app, menuRow(ctx, "sorter"));
+        await waitShown(ctx, app, "Sorter");
+        const row = await app.find({ role: "AXMenuItem", name: menuRow(ctx, "notes") });
+        check(row?.enabled === false, "「노트」 is enabled in the sorter");
+      });
+    },
+  },
+  {
+    id: "desktop/zoom-scroll",
+    async run(ctx) {
+      const deck = ctx.copy(ctx.decks.frame, DECK_NAME);
+      await using(await start(ctx, { args: [deck] }), async (app) => {
+        await toFrameSlide(ctx, app);
+        const zoomIn = chords(ctx, "zoom-in")[0];
+        await app.until("200 %", async () => {
+          const z = await zoom(ctx, app);
+          if (z === 200) return true;
+          await app.key(zoomIn.code, zoomIn.mods);
+          return false;
+        });
+        const bars = await app.until("the two scroll bars", async () => {
+          const all = await app.all({ role: "AXScrollBar" });
+          return all.length >= 2 ? all : null;
+        });
+        ctx.rec.notes.push(`${bars.length} scroll bars at 200 %`);
+        await settle();
+        const shot = await app.capture(join(ctx.evidence, "desktop-zoomed-200.png"));
+        await ctx.compare(ctx.rec, shot, "뷰어 · 확대", {
+          reason: `${CONTENT_REASON}; at 200 % the frame's example slide reaches into the toolbar's band, so the status bar alone is compared`,
+          regions: [[0, 973, 1600, 27]],
+        });
+        // The zoom stays on another slide; 「창에 맞춤」 takes the bars away.
+        await app.key(KEY_CODES.ArrowDown);
+        await waitPosition(ctx, app, FRAME_SLIDE + 1);
+        check((await zoom(ctx, app)) === 200, "the zoom changed with the slide");
+        const fit = chords(ctx, "zoom-fit")[0];
+        await app.key(fit.code, fit.mods);
+        await app.waitGone({ role: "AXScrollBar" }, "no scroll bar on a fitted slide");
+      });
+    },
+  },
+  {
+    id: "desktop/find-results",
+    async run(ctx) {
+      const deck = ctx.copy(ctx.decks.frame, DECK_NAME);
+      await using(await start(ctx, { args: [deck] }), async (app) => {
+        await toFrameSlide(ctx, app);
+        await app.key(chords(ctx, "find")[0].code, chords(ctx, "find")[0].mods);
+        await search(ctx, app, "매출");
+        const list = { role: "AXList", name: ctx.t("viewer-find-results-name") };
+        await app.waitFor(list, "the results list");
+        const rows = await app.all({ role: "AXGroup", under: list });
+        ctx.rec.notes.push(`「매출」: ${rows.length} rows`);
+        // A badge of hits on the slide list's tiles.
+        const badged = (await app.all({ contains: ctx.t("viewer-slides-state-hits", { count: 1 }).split(/\d/)[0] })).length;
+        check(badged > 0, "no slide list tile names its hits");
+        await settle();
+        const shot = await app.capture(join(ctx.evidence, "desktop-find-results.png"));
+        await ctx.compare(ctx.rec, shot, "뷰어 · 슬라이드에서 찾기", {
+          regions: [[0, 0, 900, 73], [0, 973, 1600, 27]],
+          // The status bar's slide position and zoom are the frame deck's (4.4% measured).
+          tolerance: 0.05,
+          reason: `${CONTENT_REASON}; the find field's count and the results list hold the deck's own hits`,
+        });
+        // A hit in the notes: its row names the notes, and it opens a folded notes pane.
+        await entries(ctx, "notes")[0].give(app);
+        await app.waitGone(notesPane(ctx));
+        await search(ctx, app, "전년 대비");
+        const notesRow = ctx.t("viewer-find-result-notes", { number: FRAME_SLIDE });
+        await app.waitFor({ contains: notesRow }, `the row 「${notesRow}」`);
+        await app.waitFor(notesPane(ctx), "the notes pane opened by the notes hit");
+        // Esc closes the find: the list and the count go.
+        await app.key(KEY_CODES.Escape);
+        await app.key(KEY_CODES.Escape);
+        await app.waitGone(list, "the results list after Esc");
+        // A text found nowhere.
+        await search(ctx, app, "영업 손실");
+        await app.waitFor({ role: "AXStaticText", value: ctx.t("viewer-find-none") }, "「결과 없음」");
+        check(!(await app.find(list)), "a results list with no result");
+        await settle();
+        const none = await app.capture(join(ctx.evidence, "desktop-find-none-frame.png"));
+        await ctx.compare(ctx.rec, none, "뷰어 · 찾기 결과 없음", { regions: BARS, reason: CONTENT_REASON });
+      });
+    },
+  },
+  {
+    id: "desktop/comments",
+    async run(ctx) {
+      const deck = ctx.copy(ctx.decks.frame, DECK_NAME);
+      await using(await start(ctx, { args: [deck] }), async (app) => {
+        await waitPosition(ctx, app, 1);
+        const pane = { name: ctx.t("viewer-comments-close") };
+        for (const entry of entries(ctx, "comments")) {
+          await entry.give(app);
+          await app.waitFor(pane, `the comments pane opened by ${entry.how}`);
+          await entry.give(app);
+          await app.waitGone(pane, `the comments pane closed by ${entry.how}`);
+        }
+        await entries(ctx, "comments")[0].give(app);
+        await app.waitFor(pane);
+        // The quarterly deck's comment on its results slide, with its author and its reply.
+        // The thread is named by its author, date, place and text (its role is the selectable
+        // row's, which macOS publishes by its selected state).
+        const thread = { contains: "김지원, " };
+        const node = await app.waitFor(thread, "the thread of 김지원");
+        check(`${node.title ?? ""}${node.description ?? ""}`.includes("12%는 잠정치인가요?"), "the thread names its text");
+        await app.press(thread);
+        await waitPosition(ctx, app, FRAME_SLIDE, "the thread's slide");
+        await settle();
+        const shot = await app.capture(join(ctx.evidence, "desktop-comments.png"));
+        await ctx.compare(ctx.rec, shot, "뷰어 · 메모 창", {
+          regions: BARS,
+          reason: `${CONTENT_REASON}; the frame's threads and authors are its own examples`,
+        });
+        await app.press(pane);
+        await app.waitGone(pane, "the pane closed by its close button");
+      });
+    },
+  },
+  {
+    id: "desktop/changed-outside",
+    async run(ctx) {
+      const deck = ctx.copy(ctx.decks.frame, DECK_NAME);
+      await using(await start(ctx, { args: [deck] }), async (app) => {
+        await toFrameSlide(ctx, app);
+        const changed = ctx.t("viewer-slides-state-changed");
+        const file = join(deck, "slides", "summary.tsx");
+        const source = readFileSync(file, "utf8");
+        const edited = source.replace("<Title>요약</Title>", "<Title>요약 정리</Title>");
+        check(edited !== source, "the summary slide could not be edited");
+        writeFileSync(file, edited);
+        await app.waitFor({ contains: changed }, "「방금 바뀜」 on the changed slide's tile");
+        const tile = await app.find({ contains: changed });
+        ctx.rec.notes.push(`marked: ${tile.title ?? tile.description}`);
+        await waitPosition(ctx, app, FRAME_SLIDE, "the slide shown stays");
+        await settle();
+        const shot = await app.capture(join(ctx.evidence, "desktop-changed-outside.png"));
+        await ctx.compare(ctx.rec, shot, "뷰어 · 바깥에서 바뀐 프레젠테이션", {
+          regions: [[0, 0, 1600, 73]],
+          reason: `${CONTENT_REASON}; the title bar and the toolbar only: the frame's message bar and its 「편집기에서 고치는 중」 indicator are V11b's`,
+        });
+        await app.waitGone({ contains: changed }, "the mark after its seconds", 10000);
+      });
+    },
+  },
+  {
+    id: "desktop/settings-view",
+    async run(ctx) {
+      const home = ctx.folder("home-settings-view");
+      const deck = ctx.copy(ctx.decks.frame, DECK_NAME);
+      await using(await start(ctx, { home, args: [deck] }), async (app) => {
+        await waitPosition(ctx, app, 1);
+        await menu(app, ctx.ko.get("viewer-command-settings.menu"));
+        await app.press({ role: "AXRadioButton", name: ctx.t("viewer-settings-section-view") });
+        await app.waitFor({ contains: ctx.t("viewer-settings-show-notes") });
+        await settle();
+        const shot = await app.capture(join(ctx.evidence, "desktop-settings-view.png"));
+        await ctx.compare(ctx.rec, shot, "뷰어 · 설정 · 보기", {
+          reason: `${TEXT_REASON}; the side menu is left out, the frame's listing every later section, and the page's head alone is compared: the check rows stand 31-35 pt lower than the frame's, the dropdown rows being the settings widget's height`,
+          mask: [SIDE_MENU],
+          regions: [[200, 33, 1400, 170]],
+        });
+        await app.press({ role: "AXCheckBox", contains: ctx.t("viewer-settings-show-notes") });
+        await waitData(app, "settings.json", (v) => v.show_notes === false, "settings.json to hold the notes pane off");
+        await app.press({ role: "AXCheckBox", contains: ctx.t("viewer-settings-open-comments") });
+        await waitData(app, "settings.json", (v) => v.open_comments === true, "settings.json to open the comments pane");
+      });
+      // Opened again: no notes pane, the comments pane open.
+      await using(await start(ctx, { home, args: [deck] }), async (app) => {
+        await waitPosition(ctx, app, 1);
+        await app.waitFor({ name: ctx.t("viewer-comments-close") }, "the comments pane at opening");
+        check(!(await app.find(notesPane(ctx))), "the notes pane opened with 「발표자 노트 창 표시」 off");
+      });
+    },
+  },
+  {
+    id: "desktop/sorter-frame",
+    async run(ctx) {
+      const deck = ctx.copy(ctx.decks.frame, DECK_NAME);
+      await using(await start(ctx, { args: [deck] }), async (app) => {
+        await toFrameSlide(ctx, app);
+        await menu(app, menuRow(ctx, "sorter"));
+        await waitShown(ctx, app, "Sorter");
+        await settle(800);
+        const shot = await app.capture(join(ctx.evidence, "desktop-sorter-frame.png"));
+        await ctx.compare(ctx.rec, shot, "뷰어 · 여러 슬라이드", {
+          regions: [[0, 0, 1600, 73]],
+          reason: `${CONTENT_REASON}; the status bar is left out too: the frame deck has comments, so 「메모」 stands beside 「노트」`,
+        });
+      });
+    },
+  },
+];

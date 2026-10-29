@@ -92,6 +92,36 @@ pub const LINE_WIDTH: f32 = 1.0;
 /// (viewer.md 「치수」 찾기).
 pub const SELECTION_OPACITY: f32 = 0.22;
 
+/// How wide the strip along a pane's edge that takes a drag to resize it is, centred on the edge.
+pub const RESIZE_REACH: f32 = 8.0;
+
+/// The find's marks and its results list (viewer.md 「치수」 찾기, mockup `.vw-hl`, `.vw-fres`,
+/// `.vw-thumbs .vw-hit`).
+pub mod find {
+    /// How much of the selection colour the current hit is drawn in: 38 %.
+    pub const CURRENT_OPACITY: f32 = 0.38;
+    /// The selection-colour outline around the current hit, and around the element a comment
+    /// points at.
+    pub const CURRENT_OUTLINE: f32 = 3.0;
+    /// The results list's width, and its space from the slide area's right and top edges.
+    pub const RESULTS_WIDTH: f32 = 330.0;
+    pub const RESULTS_RIGHT: f32 = 12.0;
+    pub const RESULTS_TOP: f32 = 10.0;
+    /// The results list's text, its rows' padding, the place column and its corner radius.
+    pub const RESULTS_TEXT: f32 = 12.5;
+    pub const ROW_PADDING: [f32; 2] = [12.0, 7.0];
+    pub const PLACE_WIDTH: f32 = 74.0;
+    pub const RESULTS_RADIUS: u8 = 8;
+    /// The most rows the results list shows before it scrolls.
+    pub const RESULTS_HEIGHT: f32 = 420.0;
+    /// A badge on a preview: its text, height, corner radius, padding and space from the
+    /// preview's top right corner (the hit count and 「방금 바뀜」 alike).
+    pub const BADGE_TEXT: f32 = 10.5;
+    pub const BADGE_HEIGHT: f32 = 16.0;
+    pub const BADGE_PADDING: f32 = 5.0;
+    pub const BADGE_INSET: f32 = 4.0;
+}
+
 /// The sides of the icon sizes, in points ([`IconSize`](crate::IconSize)).
 pub mod icon {
     /// A message bar's close button and a checkbox's mark (mockup `.fx-msg-x`).
@@ -218,6 +248,11 @@ pub mod window {
     /// The speaker notes pane's height before it is dragged (viewer.md 「치수」 창 · 발표자 노트 창,
     /// 923~972).
     pub const NOTES_HEIGHT: f32 = 49.0;
+    /// The least and the most height a drag gives the notes pane.
+    pub const NOTES_MIN: f32 = 40.0;
+    pub const NOTES_MAX: f32 = 480.0;
+    /// The space between the notes pane's edges and its text (mockup `.notes` padding 10 12).
+    pub const NOTES_INSET: f32 = 10.0;
     /// The smallest window the apps open (the mockup's 「뷰어 · 작은 창의 시작 쪽」, 800 × 600).
     pub const MIN_WINDOW: [f32; 2] = [800.0, 600.0];
 }
@@ -632,6 +667,15 @@ pub mod touch {
 pub mod slides {
     use egui::{Color32, Shadow};
 
+    /// The shadow a slide casts on its workspace in the normal view: 0 1 4 at 25 % black
+    /// (mockup `.vw-host`).
+    pub const SLIDE_SHADOW: Shadow = Shadow {
+        offset: [0, 1],
+        blur: 4,
+        spread: 0,
+        color: Color32::from_black_alpha(64),
+    };
+
     /// The accent border outside the chosen preview, 3 points (viewer.md 「치수」 여러 슬라이드
     /// · 미리 보기).
     pub const CHOSEN_WIDTH: f32 = 3.0;
@@ -644,6 +688,9 @@ pub mod slides {
     pub const FIT_MARGIN: f32 = 28.0;
     /// How opaque a hidden slide's preview is drawn (viewer.md 「창 구성」: 45 %).
     pub const HIDDEN_OPACITY: f32 = 0.45;
+    /// How opaque the plate under a hidden slide's eye mark is (viewer.md 「색」 숨긴 슬라이드
+    /// 표시: 90 %).
+    pub const HIDDEN_PLATE_OPACITY: f32 = 0.9;
     /// A section header's text size (viewer.md 「치수」 여러 슬라이드 · 섹션 머리글).
     pub const SECTION_TEXT: f32 = 12.0;
     /// A slide number's text size under a preview (viewer.md 「치수」 여러 슬라이드 · 번호).

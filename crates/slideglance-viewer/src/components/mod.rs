@@ -5,6 +5,9 @@
 //! - [`SlideTile`]: a slide's preview with its number, in the slide list and the sorter. The
 //!   picture is the canvas's texture; the tile places it and draws its border and marks.
 //! - [`PendingSlide`]: the hatched place of a slide whose picture is still being drawn.
+//! - [`NotesView`]: the speaker notes of the slide shown, as the canvas drew them.
+//! - [`FindResults`]: the find's results list over the slide area.
+//! - [`CommentsList`]: the comments pane's header, steps and thread cards.
 //! - [`FailedSlide`]: the white card in the place of a slide that could not be drawn.
 //! - [`BuildFailure`]: the slide area of a presentation that did not build, with its errors.
 //! - [`EndScreen`]: the show's black end screen with its line of text.
@@ -31,19 +34,25 @@
 mod command_button;
 mod failure;
 mod license_table;
+mod panes;
 mod settings_parts;
 mod shortcut_sheet;
+mod slide_tile;
 
 pub(crate) use command_button::{CommandButton, Place};
 pub(crate) use failure::{BuildFailure, ErrorRow, FailedSlide};
 pub(crate) use license_table::{LicenseRow, LicenseTable};
+pub use panes::{
+    CommentsAnswer, CommentsList, FindResults, NotesView, ResultRow, SlideScrollBars, ThreadCard,
+    element_mark, hit_mark,
+};
 pub(crate) use settings_parts::{AboutCard, Crumb, PageTitle, SettingGroup};
 pub(crate) use shortcut_sheet::{SheetGroup, SheetRow, ShortcutSheet};
+pub use slide_tile::{NUMBER_COLUMN, NumberPlace, PendingSlide, SlideTile};
 
 #[cfg(test)]
 mod gallery;
 
-use std::f32::consts::SQRT_2;
 #[cfg(test)]
 use std::path::PathBuf;
 #[cfg(test)]
@@ -51,14 +60,14 @@ use std::sync::Arc;
 
 use egui::{
     Align2, Area, Context, CornerRadius, CursorIcon, FontFamily, FontId, Frame, Id, InnerResponse,
-    Label as EguiLabel, Order, Pos2, Rect, Response, RichText, Role, Sense, Stroke, StrokeKind,
-    TextureId, Ui, Vec2, Widget, WidgetInfo, pos2, vec2,
+    Label as EguiLabel, Order, Pos2, Rect, Response, RichText, Role, Sense, Stroke, StrokeKind, Ui,
+    Widget, WidgetInfo, pos2, vec2,
 };
 #[cfg(test)]
 use slideglance_font::{AppFonts, DirectorySource};
 use slideglance_l10n::ScreenText;
-use slideglance_look::palette::{colors, colors_of};
-use slideglance_look::tokens::{AS_DRAWN, DISABLED_OPACITY, LINE_WIDTH, show, slides, touch};
+use slideglance_look::palette::colors;
+use slideglance_look::tokens::{DISABLED_OPACITY, LINE_WIDTH, show, touch};
 use slideglance_look::{Icon, IconSize, Look};
 
 /// The app font set the crate's own kittests measure with, from `$SLIDEGLANCE_FONTS`.
@@ -156,224 +165,31 @@ pub const CATALOGUE: &[ViewerWidget] = &[
         mockup: "vwAbout (.vw-about, .vw-logo, .vw-ver, dl, .vw-acts2)",
     },
     ViewerWidget {
+        widget: "NotesView",
+        parts: &[],
+        mockup: "vwNotes (.notes.ro)",
+    },
+    ViewerWidget {
+        widget: "FindResults",
+        parts: &["ResultRow"],
+        mockup: "「뷰어 · 슬라이드에서 찾기」's .vw-fres",
+    },
+    ViewerWidget {
+        widget: "CommentsList",
+        parts: &["ThreadCard", "CommentsAnswer"],
+        mockup: "vgComments (.pn-pane, .pn-th)",
+    },
+    ViewerWidget {
+        widget: "SlideScrollBars",
+        parts: &[],
+        mockup: "「뷰어 · 확대」's .vw-sb",
+    },
+    ViewerWidget {
         widget: "LicenseTable",
         parts: &["LicenseRow"],
         mockup: "「뷰어 · 설정 · 오픈 소스 라이선스」's .vw-lic",
     },
 ];
-
-/// Where a tile puts a slide's number.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NumberPlace {
-    /// In a column left of the preview, as the slide list does.
-    Beside,
-    /// Under the preview, as the sorter does.
-    Below,
-}
-
-/// The width of the number column left of a slide list preview.
-pub const NUMBER_COLUMN: f32 = 24.0;
-
-/// A slide's preview: the canvas's picture `size` points large with a 1 point border, the
-/// accent border outside it when chosen, drawn at 45 % when the deck hides the slide (its
-/// number struck through), and its number beside or below it.
-#[derive(Debug)]
-pub struct SlideTile<'a> {
-    picture: Option<TextureId>,
-    size: Vec2,
-    number: ScreenText,
-    place: NumberPlace,
-    chosen: bool,
-    hidden: bool,
-    pending: bool,
-    /// The look the `image_off` mark of a slide that could not be drawn is painted from.
-    failed: Option<&'a Look>,
-}
-
-impl<'a> SlideTile<'a> {
-    /// The tile of the slide numbered `number`, its picture `size` points large; `picture` is
-    /// the canvas's texture, `None` while it cannot be drawn.
-    #[must_use]
-    pub fn new(picture: Option<TextureId>, size: Vec2, number: ScreenText) -> Self {
-        SlideTile {
-            picture,
-            size,
-            number,
-            place: NumberPlace::Beside,
-            chosen: false,
-            hidden: false,
-            pending: false,
-            failed: None,
-        }
-    }
-
-    /// Marks the preview of a slide that could not be drawn with the `image_off` icon, painted
-    /// from `look`, or takes the mark off with `None`.
-    #[must_use]
-    pub fn failed(mut self, look: Option<&'a Look>) -> Self {
-        self.failed = look;
-        self
-    }
-
-    /// Whether the slide's picture is still being drawn: the preview is hatched until it is.
-    #[must_use]
-    pub fn pending(mut self, pending: bool) -> Self {
-        self.pending = pending;
-        self
-    }
-
-    /// Puts the number at `place`.
-    #[must_use]
-    pub fn number_place(mut self, place: NumberPlace) -> Self {
-        self.place = place;
-        self
-    }
-
-    /// Whether the slide is the one chosen.
-    #[must_use]
-    pub fn chosen(mut self, chosen: bool) -> Self {
-        self.chosen = chosen;
-        self
-    }
-
-    /// Whether the deck hides the slide from the show.
-    #[must_use]
-    pub fn hidden(mut self, hidden: bool) -> Self {
-        self.hidden = hidden;
-        self
-    }
-
-    /// The space the tile takes: the preview and its number.
-    #[must_use]
-    pub fn outer_size(size: Vec2, place: NumberPlace) -> Vec2 {
-        match place {
-            NumberPlace::Beside => vec2(NUMBER_COLUMN + size.x, size.y),
-            NumberPlace::Below => vec2(
-                size.x,
-                size.y + slides::NUMBER_GAP + slides::NUMBER_TEXT * 1.5,
-            ),
-        }
-    }
-}
-
-impl Widget for SlideTile<'_> {
-    fn ui(self, ui: &mut Ui) -> Response {
-        let outer = SlideTile::outer_size(self.size, self.place);
-        let (rect, response) = ui.allocate_exact_size(outer, Sense::click());
-        if ui.is_rect_visible(rect) {
-            let picture = match self.place {
-                NumberPlace::Beside => {
-                    Rect::from_min_size(rect.min + vec2(NUMBER_COLUMN, 0.0), self.size)
-                }
-                NumberPlace::Below => Rect::from_min_size(rect.min, self.size),
-            };
-            let painter = ui.painter();
-            if self.pending {
-                hatch(painter, picture);
-            }
-            if let Some(look) = self.failed {
-                let side = f32::from(IconSize::S28.points());
-                look.paint_icon(
-                    ui,
-                    Icon::ImageOff,
-                    IconSize::S28,
-                    picture.center() - vec2(side, side) / 2.0,
-                    colors(ui).ink_3,
-                    true,
-                );
-            }
-            if let Some(texture) = self.picture {
-                let tint = if self.hidden {
-                    AS_DRAWN.gamma_multiply(slides::HIDDEN_OPACITY)
-                } else {
-                    AS_DRAWN
-                };
-                let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
-                painter.image(texture, picture, uv, tint);
-            }
-            painter.rect_stroke(
-                picture,
-                CornerRadius::ZERO,
-                Stroke::new(LINE_WIDTH, colors(ui).slide_border),
-                StrokeKind::Inside,
-            );
-            if self.chosen {
-                painter.rect_stroke(
-                    picture,
-                    CornerRadius::ZERO,
-                    Stroke::new(slides::CHOSEN_WIDTH, colors(ui).accent),
-                    StrokeKind::Outside,
-                );
-            }
-            let font = FontId::new(slides::NUMBER_TEXT, FontFamily::Proportional);
-            let galley = painter.layout_no_wrap(
-                self.number.as_str().to_owned(),
-                font,
-                colors(ui).slide_label,
-            );
-            let at = match self.place {
-                NumberPlace::Beside => pos2(
-                    rect.left() + NUMBER_COLUMN / 2.0 - galley.size().x / 2.0,
-                    rect.top(),
-                ),
-                NumberPlace::Below => {
-                    pos2(picture.left(), picture.bottom() + slides::NUMBER_GAP / 2.0)
-                }
-            };
-            let number_rect = Rect::from_min_size(at, galley.size());
-            painter.galley(at, galley, colors(ui).slide_label);
-            if self.hidden {
-                painter.hline(
-                    number_rect.x_range(),
-                    number_rect.center().y,
-                    Stroke::new(LINE_WIDTH, colors(ui).slide_label),
-                );
-            }
-        }
-        let (name, chosen) = (self.number.as_str().to_owned(), self.chosen);
-        response
-            .widget_info(move || WidgetInfo::selected(Role::ListItem, true, chosen, name.clone()));
-        response
-    }
-}
-
-/// The place of a slide whose picture is still being drawn, `rect` large: hatched as a
-/// pending preview is (viewer.md 「상태와 문구」 빌드하는 중).
-#[derive(Debug)]
-pub struct PendingSlide;
-
-impl Widget for PendingSlide {
-    fn ui(self, ui: &mut Ui) -> Response {
-        let rect = ui.available_rect_before_wrap();
-        let response = ui.allocate_rect(rect, Sense::hover());
-        hatch(ui.painter(), rect);
-        response
-    }
-}
-
-/// Hatches `rect`: stripes of [`slides::PENDING_WIDTH`] in two greys at 135 degrees.
-fn hatch(painter: &egui::Painter, rect: Rect) {
-    let painter = painter.with_clip_rect(rect.intersect(painter.clip_rect()));
-    painter.rect_filled(
-        rect,
-        CornerRadius::ZERO,
-        colors_of(painter.ctx()).slide_pending,
-    );
-    let width = slides::PENDING_WIDTH;
-    // Each dark stripe runs up and to the right, its centre line where x + y is the same; from
-    // the top left corner a light stripe comes first, and the two repeat every two widths
-    // measured across them (x + y grows by the square root of 2 a point across).
-    let (from, to) = (rect.left() + rect.top(), rect.right() + rect.bottom());
-    let stroke = Stroke::new(width, colors_of(painter.ctx()).slide_pending_stripe);
-    let mut c = from + 1.5 * width * SQRT_2;
-    while c - width * SQRT_2 < to {
-        // The line x + y = c across the rectangle's corners' span, clipped by the painter.
-        let a = pos2(c - rect.bottom() - width * 2.0, rect.bottom() + width * 2.0);
-        let b = pos2(c - rect.top() + width * 2.0, rect.top() - width * 2.0);
-        painter.line_segment([a, b], stroke);
-        c += 2.0 * width * SQRT_2;
-    }
-}
 
 /// The show's end screen: black, its line 28 points large and 64 points from the top,
 /// centred (viewer.md 「치수」 슬라이드 쇼 · 끝 화면 문구).

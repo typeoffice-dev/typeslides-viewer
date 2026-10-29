@@ -33,6 +33,8 @@ pub const CATALOGUE: &[CatalogueEntry] = &[
             "ToolbarItem",
             "ToolbarCommand",
             "FindField",
+            "FindSteps",
+            "FindStep",
             "ToolbarResponse",
         ],
         mockup: "viewerTool (.vtool), 「뷰어 · 좁은 창」 and the stage frames 「뷰어 · 좁은 창 · …」 (parts/78-viewer-narrow-stages.js)",

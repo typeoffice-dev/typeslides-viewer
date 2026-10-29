@@ -155,6 +155,7 @@ impl Viewer {
             }
         }
         self.view = view;
+        self.remember_view();
         self.mark_hits();
     }
 

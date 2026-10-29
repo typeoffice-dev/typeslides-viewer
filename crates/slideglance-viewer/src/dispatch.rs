@@ -14,7 +14,7 @@ use slideglance_l10n::Key as TextKey;
 use crate::commands::{Command, Input, Need, Notation, commands, shortcut_text};
 use crate::components::{CommandButton, Place};
 use crate::refusal::OpenAgain;
-use crate::settings::Section;
+use crate::settings::{OpenView, Section};
 use crate::{View, Viewer};
 
 /// An information page drawn over the whole window in place of the view.
@@ -69,6 +69,7 @@ impl Viewer {
             Need::Selection => self.has_selection() && !(command == Command::Copy && self.typing),
             Need::ShownSlide => self.targets_hold(false),
             Need::HiddenSlide => self.targets_hold(true),
+            Need::Comments => !self.comments.threads.is_empty(),
             Need::Absent => false,
         };
         // One PDF export runs at a time.
@@ -129,6 +130,8 @@ impl Viewer {
             Command::Sorter => self.view == View::Sorter,
             Command::Reading => self.view == View::Reading,
             Command::ShowHidden => self.settings.show_hidden,
+            Command::Notes => self.view == View::Normal && self.notes_pane.open,
+            Command::Comments => self.comments.open && !self.comments.threads.is_empty(),
             _ => false,
         }
     }
@@ -209,8 +212,12 @@ impl Viewer {
             Command::Reading => self.set_view(View::Reading),
             Command::ZoomIn | Command::ZoomOut => {
                 self.canvas.zoom = Zoom::step(self.shown_scale(), command == Command::ZoomIn);
+                self.remember_zoom();
             }
-            Command::ZoomFit => self.canvas.zoom = Zoom::Fit,
+            Command::ZoomFit => {
+                self.canvas.zoom = Zoom::Fit;
+                self.remember_zoom();
+            }
             Command::NextSlide => self.go_to(self.slide + 1),
             Command::PreviousSlide => self.go_to(self.slide.saturating_sub(1)),
             Command::FirstSlide | Command::LastSlide => {
@@ -263,10 +270,10 @@ impl Viewer {
             // Desktop only: never enabled in the browser.
             #[cfg(target_arch = "wasm32")]
             Command::OpenInNewWindow | Command::NewWindow | Command::NextWindow => return false,
+            Command::Notes => self.notes_pane.open = !self.notes_pane.open,
+            Command::Comments => self.comments.open = !self.comments.open,
             // Never enabled: the viewer does not carry their behaviour.
-            Command::Notes
-            | Command::Comments
-            | Command::GoToNumber
+            Command::GoToNumber
             | Command::AllSlides
             | Command::BlackScreen
             | Command::WhiteScreen
@@ -446,6 +453,31 @@ impl Viewer {
             return false;
         }
         self.canvas.zoom = Zoom::Scale(scale);
+        self.remember_zoom();
         true
+    }
+
+    /// Keeps the normal view's zoom as the one a presentation opens at under 「마지막 배율」.
+    fn remember_zoom(&mut self) {
+        let last = match self.canvas.zoom {
+            Zoom::Scale(scale) => Some(scale),
+            Zoom::Fit => None,
+        };
+        if self.settings.last_zoom != last {
+            self.change_settings(|s| s.last_zoom = last);
+        }
+    }
+
+    /// Keeps the normal view or the sorter as the view a presentation opens in under
+    /// 「마지막으로 쓴 보기」.
+    pub(crate) fn remember_view(&mut self) {
+        let last = match self.view {
+            View::Normal => OpenView::Normal,
+            View::Sorter => OpenView::Sorter,
+            View::Reading | View::Show | View::Presenter => return,
+        };
+        if self.settings.last_view != last {
+            self.change_settings(|s| s.last_view = last);
+        }
     }
 }

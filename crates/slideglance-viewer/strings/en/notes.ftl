@@ -10,3 +10,7 @@ viewer-comments-replies = { $count ->
        *[other] { $count } replies
     }
 viewer-comments-author-unknown = Unknown author
+viewer-comments-previous = Previous
+viewer-comments-next = Next
+viewer-comments-close = Close the comments pane
+viewer-comments-resolved = Resolved · { $date }

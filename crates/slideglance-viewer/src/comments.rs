@@ -1,0 +1,471 @@
+//! The comments pane (viewer.md 「메모 창」, D5): the deck's comment threads in slide order, read
+//! only, with their authors, dates, anchored elements, text and replies. A thread pressed shows
+//! its slide and outlines the element it points at for a moment. The threads are read from the
+//! deck's modern comments (`p188`, with their replies and status) and its legacy comments, which
+//! a TSX deck and an imported PPTX alike carry.
+//!
+//! Bound: one thread for each comment of the build shown, read again when a build changes the
+//! slides holding them; the outline is one box, released when its time passes.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+use std::time::Duration;
+
+use egui::{Context, Ui};
+use slideglance_canvas::DrawnSlide;
+use slideglance_doc::body_text;
+use slideglance_draw::{NodeKey, Rect};
+use slideglance_l10n::{Args, DateTime, Localizer, parse_date_time};
+use slideglance_look::tokens::window::COMMENTS_WIDTH;
+use slideglance_look::widgets::{Edge, Surface, WindowLayout};
+use slideglance_model::deck::{Deck, Slide};
+use slideglance_model::schema::{p, p188};
+
+use crate::Viewer;
+use crate::components::{CommentsAnswer, CommentsList, ThreadCard};
+use crate::keys::{
+    VIEWER_COMMENTS_AUTHOR_UNKNOWN, VIEWER_COMMENTS_CLOSE, VIEWER_COMMENTS_NEXT,
+    VIEWER_COMMENTS_PANE_NAME, VIEWER_COMMENTS_PREVIOUS, VIEWER_COMMENTS_RESOLVED,
+    VIEWER_SLIDES_LOCATION, VIEWER_SLIDES_LOCATION_SLIDE,
+};
+
+/// How long the element a thread points at stays outlined after the thread is pressed, in
+/// seconds of egui's input time.
+pub(crate) const FLASH_SECONDS: f64 = 1.5;
+
+/// One comment or reply as the pane shows it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Note {
+    /// Its author's name, `None` when the deck names no author for it.
+    pub author: Option<String>,
+    /// Its author's initials.
+    pub initials: Option<String>,
+    /// When it was written, as the deck writes it.
+    pub date: Option<DateTime>,
+    /// Its text.
+    pub text: String,
+}
+
+/// One comment thread of a slide.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Thread {
+    /// The slide, from 0.
+    pub slide: usize,
+    /// The key of the slide, which a build keeps the thread by.
+    pub key: String,
+    /// The comment opening the thread.
+    pub comment: Note,
+    /// The replies, in the order written.
+    pub replies: Vec<Note>,
+    /// Whether the thread is resolved (or closed): folded and dimmed.
+    pub resolved: bool,
+    /// The `p:cNvPr` id of the element the comment points at, if it points at one.
+    pub element: Option<i64>,
+}
+
+/// The deck's comment threads, slide by slide, each slide's modern comments before its legacy
+/// ones, each in the order the slide holds them.
+#[must_use]
+pub fn threads(deck: &Deck) -> Vec<Thread> {
+    (0..deck.slides.len())
+        .flat_map(|index| slide_threads(deck, index))
+        .collect()
+}
+
+/// The comment threads of the slide at `index`, its modern comments before its legacy ones.
+fn slide_threads(deck: &Deck, index: usize) -> Vec<Thread> {
+    let Some(slide) = deck.slides.get(index) else {
+        return Vec::new();
+    };
+    let modern = slide.comments.iter().map(|c| modern_thread(deck, index, c));
+    let legacy = slide
+        .legacy_comments
+        .iter()
+        .map(|c| legacy_thread(deck, index, c));
+    modern.chain(legacy).collect()
+}
+
+/// Whether the deck holds a comment.
+#[must_use]
+pub fn has_comments(deck: &Deck) -> bool {
+    deck.slides
+        .iter()
+        .any(|s| !s.comments.is_empty() || !s.legacy_comments.is_empty())
+}
+
+/// A modern comment's thread.
+fn modern_thread(deck: &Deck, slide: usize, c: &p188::Comment) -> Thread {
+    let note = |author_id: Option<&String>, created: Option<&String>, body: Option<&_>| {
+        let author =
+            author_id.and_then(|id| deck.authors.iter().find(|a| a.id.as_ref() == Some(id)));
+        Note {
+            author: author.and_then(|a| a.name.clone()),
+            initials: author.and_then(|a| a.initials.clone()),
+            date: created.and_then(|d| parse_date_time(d)),
+            text: body.map(body_text).unwrap_or_default(),
+        }
+    };
+    let replies = c
+        .reply_lst
+        .iter()
+        .flat_map(|l| &l.reply)
+        .map(|r| {
+            note(
+                r.author_id.as_ref(),
+                r.created.as_ref(),
+                r.tx_body.as_deref(),
+            )
+        })
+        .collect();
+    Thread {
+        slide,
+        key: deck.slides[slide].key.clone(),
+        comment: note(
+            c.author_id.as_ref(),
+            c.created.as_ref(),
+            c.tx_body.as_deref(),
+        ),
+        replies,
+        resolved: matches!(
+            c.status,
+            Some(p188::CommentStatus::Resolved | p188::CommentStatus::Closed)
+        ),
+        element: match &c.choice {
+            Some(p188::CommentChoiceChoice::DeMkLst(list)) => {
+                element_id(list.unknown.children.iter().map(|(_, c)| c.xml.as_str()))
+            }
+            _ => None,
+        },
+    }
+}
+
+/// A legacy comment's thread: no replies, never resolved, pointing at a place, not an element.
+fn legacy_thread(deck: &Deck, slide: usize, c: &p::Comment) -> Thread {
+    let author = c
+        .author_id
+        .and_then(|id| deck.legacy_authors.iter().find(|a| a.id == Some(id)));
+    Thread {
+        slide,
+        key: deck.slides[slide].key.clone(),
+        comment: Note {
+            author: author.and_then(|a| a.name.clone()),
+            initials: author.and_then(|a| a.initials.clone()),
+            date: c.dt.as_deref().and_then(parse_date_time),
+            text: c.text.clone().unwrap_or_default(),
+        },
+        replies: Vec::new(),
+        resolved: false,
+        element: None,
+    }
+}
+
+/// The `id` of the drawing element a moniker list names (`ac:spMk`, `ac:picMk`, `ac:grpSpMk`,
+/// `ac:cxnSpMk`, `ac:graphicFrameMk`): the last moniker in it other than the document's and
+/// the slide's, which only say where the element stands.
+fn element_id<'x>(fragments: impl Iterator<Item = &'x str>) -> Option<i64> {
+    let mut found = None;
+    for xml in fragments {
+        let mut rest = xml;
+        while let Some(at) = rest.find('<') {
+            rest = &rest[at + 1..];
+            let name_end = rest
+                .find(|c: char| c.is_whitespace() || c == '>' || c == '/')
+                .unwrap_or(rest.len());
+            let name = &rest[..name_end];
+            let local = name.rsplit(':').next().unwrap_or(name);
+            if local.ends_with("Mk") && local != "docMk" && local != "sldMk" {
+                let tag = &rest[..rest.find('>').unwrap_or(rest.len())];
+                if let Some(id) = attribute(tag, "id").and_then(|v| v.parse().ok()) {
+                    found = Some(id);
+                }
+            }
+        }
+    }
+    found
+}
+
+/// The value of the attribute `name` in the tag text `tag`.
+fn attribute<'t>(tag: &'t str, name: &str) -> Option<&'t str> {
+    let mut rest = tag;
+    while let Some(at) = rest.find(name) {
+        let before = rest[..at].chars().last();
+        let after = &rest[at + name.len()..];
+        if before.is_some_and(char::is_whitespace) && after.starts_with("=\"") {
+            let value = &after[2..];
+            return value.find('"').map(|end| &value[..end]);
+        }
+        rest = after;
+    }
+    None
+}
+
+/// The key the renderer gives the element of `slide` whose `p:cNvPr` id is `id`: the slide's
+/// key, then the element's index in each group down to it (`slideglance_render`'s shape tree
+/// keys), and its name.
+fn element_key(slide: &Slide, id: i64) -> Option<(NodeKey, Option<String>)> {
+    let tree = slide.slide.c_sld.as_deref()?.sp_tree.as_deref()?;
+    let (path, name) = find_element(tree, id)?;
+    let key = format!("{}/{}", slide.key, path);
+    Some((NodeKey::new(key.as_str()).ok()?, name))
+}
+
+/// The index path of the element whose `p:cNvPr` id is `id` in `group`, dot separated, and its
+/// name.
+fn find_element(group: &p::GroupShape, id: i64) -> Option<(String, Option<String>)> {
+    for (index, child) in group.choice.iter().enumerate() {
+        let props = match child {
+            p::GroupShapeChoiceChoice::Sp(s) => {
+                s.nv_sp_pr.as_deref().and_then(|n| n.c_nv_pr.as_deref())
+            }
+            p::GroupShapeChoiceChoice::GrpSp(g) => {
+                g.nv_grp_sp_pr.as_deref().and_then(|n| n.c_nv_pr.as_deref())
+            }
+            p::GroupShapeChoiceChoice::GraphicFrame(f) => f
+                .nv_graphic_frame_pr
+                .as_deref()
+                .and_then(|n| n.c_nv_pr.as_deref()),
+            p::GroupShapeChoiceChoice::CxnSp(c) => {
+                c.nv_cxn_sp_pr.as_deref().and_then(|n| n.c_nv_pr.as_deref())
+            }
+            p::GroupShapeChoiceChoice::Pic(pic) => {
+                pic.nv_pic_pr.as_deref().and_then(|n| n.c_nv_pr.as_deref())
+            }
+            p::GroupShapeChoiceChoice::ContentPart(_)
+            | p::GroupShapeChoiceChoice::ContentPart14(_) => None,
+        };
+        if props.is_some_and(|p| p.id == Some(id)) {
+            return Some((index.to_string(), props.and_then(|p| p.name.clone())));
+        }
+        if let p::GroupShapeChoiceChoice::GrpSp(g) = child
+            && let Some((path, name)) = find_element(g, id)
+        {
+            return Some((format!("{index}.{path}"), name));
+        }
+    }
+    None
+}
+
+/// What the comments pane keeps between frames.
+#[derive(Debug, Default)]
+pub(crate) struct CommentsPane {
+    /// Whether the pane is open (the status bar's 「메모」 on).
+    pub open: bool,
+    /// The threads of the build shown.
+    pub threads: Vec<Thread>,
+    /// The thread last pressed or stepped to.
+    pub current: Option<usize>,
+    /// The element outlined on its slide, by the slide's key, until this input time.
+    pub flash: Option<(usize, Rect, Option<f64>)>,
+}
+
+impl CommentsPane {
+    /// The box outlined on the slide at `slide`, if any.
+    pub(crate) fn flash_on(&self, slide: usize) -> Option<Rect> {
+        self.flash
+            .as_ref()
+            .filter(|(s, _, _)| *s == slide)
+            .map(|(_, r, _)| *r)
+    }
+
+    /// After a build that changed `changed` (every slide when `all`): the threads of the slides
+    /// it changed are read again from `deck`, the others kept, renumbered to where their slides
+    /// stand now.
+    pub(crate) fn rebuilt(&mut self, deck: Option<&Deck>, all: bool, changed: &BTreeSet<String>) {
+        let Some(deck) = deck else {
+            *self = CommentsPane {
+                open: self.open,
+                ..CommentsPane::default()
+            };
+            return;
+        };
+        if all {
+            self.threads = threads(deck);
+        } else if !changed.is_empty() {
+            let mut kept: BTreeMap<String, Vec<Thread>> = BTreeMap::new();
+            for t in std::mem::take(&mut self.threads) {
+                kept.entry(t.key.clone()).or_default().push(t);
+            }
+            for (index, slide) in deck.slides.iter().enumerate() {
+                match changed.contains(&slide.key) {
+                    true => self.threads.extend(slide_threads(deck, index)),
+                    false => {
+                        self.threads
+                            .extend(kept.remove(&slide.key).into_iter().flatten().map(|mut t| {
+                                t.slide = index;
+                                t
+                            }))
+                    }
+                }
+            }
+        } else {
+            return;
+        }
+        self.current = self.current.filter(|i| *i < self.threads.len());
+        self.flash = None;
+    }
+}
+
+/// The name a note's author is shown by: as the deck writes it, or the line for an author the
+/// deck does not name.
+fn author_name(l10n: &Localizer, note: &Note) -> String {
+    match &note.author {
+        Some(name) => name.clone(),
+        None => l10n
+            .text(VIEWER_COMMENTS_AUTHOR_UNKNOWN)
+            .as_str()
+            .to_owned(),
+    }
+}
+
+impl Viewer {
+    /// Whether the comments pane is open.
+    #[must_use]
+    pub fn comments_open(&self) -> bool {
+        self.comments.open
+    }
+
+    /// The comment threads of the build shown, and the one last shown.
+    #[must_use]
+    pub fn comment_threads(&self) -> (&[Thread], Option<usize>) {
+        (&self.comments.threads, self.comments.current)
+    }
+
+    /// The comments pane at the right of the window, when open and the deck has comments.
+    pub(crate) fn comments_pane(&mut self, layout: &mut WindowLayout<'_>) {
+        if !self.comments.open || self.comments.threads.is_empty() {
+            return;
+        }
+        let answer = layout.pane(Edge::Right, COMMENTS_WIDTH, Surface::Pane, |ui| {
+            self.comments_list(ui)
+        });
+        match answer {
+            Some(CommentsAnswer::Close) => self.comments.open = false,
+            Some(CommentsAnswer::Previous) => self.step_thread(false),
+            Some(CommentsAnswer::Next) => self.step_thread(true),
+            Some(CommentsAnswer::Thread(i)) => self.show_thread(i),
+            None => {}
+        }
+    }
+
+    /// The pane's header, its 「이전」 · 「다음」 and the threads' cards.
+    fn comments_list(&self, ui: &mut Ui) -> Option<CommentsAnswer> {
+        let l10n = &self.l10n;
+        let deck = self.deck();
+        let cards: Vec<ThreadCard> = self
+            .comments
+            .threads
+            .iter()
+            .map(|t| {
+                let number = t.slide as f64 + 1.0;
+                let element = t.element.and_then(|id| {
+                    let slide = deck?.slides.get(t.slide)?;
+                    element_key(slide, id).and_then(|(_, name)| name)
+                });
+                let place = match element {
+                    Some(name) => l10n.text_with(
+                        VIEWER_SLIDES_LOCATION,
+                        &Args::new().number("number", number).text("name", name),
+                    ),
+                    None => l10n.text_with(
+                        VIEWER_SLIDES_LOCATION_SLIDE,
+                        &Args::new().number("number", number),
+                    ),
+                };
+                let date = |note: &Note| note.date.as_ref().map(|d| l10n.date_time(d));
+                let mut when = date(&t.comment);
+                if t.resolved {
+                    when = Some(l10n.text_with(
+                        VIEWER_COMMENTS_RESOLVED,
+                        &Args::new().text(
+                            "date",
+                            when.map(|w| w.as_str().to_owned()).unwrap_or_default(),
+                        ),
+                    ));
+                }
+                ThreadCard {
+                    author: author_name(l10n, &t.comment),
+                    initials: t.comment.initials.clone(),
+                    when,
+                    place,
+                    text: t.comment.text.clone(),
+                    replies: t
+                        .replies
+                        .iter()
+                        .map(|r| (author_name(l10n, r), date(r), r.text.clone()))
+                        .collect(),
+                    resolved: t.resolved,
+                }
+            })
+            .collect();
+        CommentsList::new(
+            &self.look,
+            l10n.text(VIEWER_COMMENTS_PANE_NAME),
+            l10n.text(VIEWER_COMMENTS_CLOSE),
+            [
+                l10n.text(VIEWER_COMMENTS_PREVIOUS),
+                l10n.text(VIEWER_COMMENTS_NEXT),
+            ],
+            &cards,
+            self.comments.current,
+        )
+        .show(ui)
+    }
+
+    /// Steps to the next thread, or the previous one, and shows it.
+    fn step_thread(&mut self, forward: bool) {
+        let n = self.comments.threads.len();
+        if n == 0 {
+            return;
+        }
+        let i = match (self.comments.current, forward) {
+            (None, _) => 0,
+            (Some(i), true) => (i + 1) % n,
+            (Some(i), false) => (i + n - 1) % n,
+        };
+        self.show_thread(i);
+    }
+
+    /// Shows the thread `i`: its slide, and the element it points at outlined for a moment.
+    pub fn show_thread(&mut self, i: usize) {
+        let Some(thread) = self.comments.threads.get(i).cloned() else {
+            return;
+        };
+        self.comments.current = Some(i);
+        self.slide = thread.slide;
+        self.comments.flash = thread
+            .element
+            .and_then(|id| self.element_box(thread.slide, id))
+            .map(|r| (thread.slide, r, None));
+        self.mark_hits();
+    }
+
+    /// The box the element of the slide at `slide` whose `p:cNvPr` id is `id` covers.
+    fn element_box(&mut self, slide: usize, id: i64) -> Option<Rect> {
+        let deck = self.deck_arc()?;
+        let (key, _) = element_key(deck.slides.get(slide)?, id)?;
+        let Some(Ok(fonts)) = &self.fonts else {
+            return None;
+        };
+        let options = fonts.options();
+        let drawn: Arc<DrawnSlide> = self.canvas.cache_mut().drawn(&deck, slide, &options).ok()?;
+        drawn.element_box(&key).and_then(|b| b.rect)
+    }
+
+    /// Starts the outline's time on its first frame and lets it go when its time passes,
+    /// asking for the frame that does.
+    pub(crate) fn follow_flash(&mut self, now: f64, ctx: &Context) {
+        let Some((_, _, until)) = &mut self.comments.flash else {
+            return;
+        };
+        let until = *until.get_or_insert(now + FLASH_SECONDS);
+        if now >= until {
+            self.comments.flash = None;
+            self.mark_hits();
+        } else {
+            ctx.request_repaint_after(Duration::from_secs_f64(until - now));
+        }
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests;

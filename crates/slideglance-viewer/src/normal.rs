@@ -1,22 +1,21 @@
 //! The normal view: the toolbar and the status bar (each laid out by the command table), the
 //! slide list and the slide, and the find across the slides.
 
-use std::fmt::Write as _;
 use std::ops::Range;
 
-use egui::{Context, Key, Response, Ui, vec2};
+use egui::{Context, Key, Modifiers, Response, Ui, Vec2, vec2};
 use slideglance_canvas::{Ahead, Canvas, Mode, Need, ZOOM_STEPS, Zoom};
 use slideglance_l10n::Args;
 use slideglance_look::Icon;
 use slideglance_look::gesture::Swipe;
 use slideglance_look::palette::colors_of;
-use slideglance_look::tokens::slides::FIT_MARGIN;
+use slideglance_look::tokens::slides::{FIT_MARGIN, SLIDE_SHADOW};
 use slideglance_look::tokens::window::SLIDE_LIST_WIDTH;
 use slideglance_look::wheel::{Pages, Turn};
 use slideglance_look::widgets::{
-    ContextRow, Edge, FindField, Label, ListSection, Notice, Report, SectionedList, StatusSegment,
-    StatusState, Surface, Tone, Toolbar, ToolbarCommand, ToolbarItem, WindowLayout, ZoomAnswer,
-    ZoomNames, ZoomSlider, context_menu, report_frame,
+    ContextRow, Edge, FindField, FindStep, FindSteps, Label, ListSection, Notice, Report,
+    SectionedList, StatusSegment, StatusState, Surface, Tone, Toolbar, ToolbarCommand, ToolbarItem,
+    WindowLayout, ZoomAnswer, ZoomNames, ZoomSlider, context_menu, report_frame,
 };
 use slideglance_session::BuildState;
 
@@ -25,7 +24,9 @@ use crate::commands::{
     Command, ELEMENT_MENU, Notation, SLIDE_MENU, STATUS_BAR, Slot, TOOLBAR, left_out_of_menus,
     pinned, shortcut_text,
 };
-use crate::components::{BuildFailure, ErrorRow, FailedSlide, PendingSlide, Place, SlideTile};
+use crate::components::{
+    BuildFailure, ErrorRow, FailedSlide, PendingSlide, Place, SlideScrollBars, SlideTile,
+};
 use crate::hiding::tile_menu;
 use crate::hosts::StatusPopover;
 #[cfg(not(target_arch = "wasm32"))]
@@ -34,7 +35,9 @@ use crate::keys::VIEWER_SLIDES_SHOWN;
 use crate::keys::{
     VIEWER_COMMAND_ZOOM_FIT, VIEWER_COMMAND_ZOOM_IN, VIEWER_COMMAND_ZOOM_OUT, VIEWER_FIND_COUNT,
     VIEWER_FIND_HIT, VIEWER_FIND_NONE, VIEWER_SLIDE_POSITION, VIEWER_SLIDES_EMPTY_TITLE,
-    VIEWER_SLIDES_EMPTY_TITLE__HINT, VIEWER_SLIDES_NOT_BUILT_TITLE, VIEWER_ZOOM_SLIDER,
+    VIEWER_SLIDES_EMPTY_TITLE__HINT, VIEWER_SLIDES_NOT_BUILT_TITLE, VIEWER_SLIDES_STATE_CHANGED,
+    VIEWER_SLIDES_STATE_FAILED, VIEWER_SLIDES_STATE_HIDDEN, VIEWER_SLIDES_STATE_HITS,
+    VIEWER_ZOOM_SLIDER,
 };
 use crate::keys::{
     VIEWER_FONTS_INSTALLED_TURN_OFF, VIEWER_SLIDES_BUILD_FAILED_TITLE,
@@ -49,9 +52,8 @@ use crate::keys::{
 use crate::reason;
 use crate::refusal::ReadingBar;
 use crate::sections::slide_runs;
-use crate::show::slide_failed;
 use crate::shown::Shown;
-use crate::{Hit, THUMBNAIL_WIDTH, View, Viewer, shown_in_show};
+use crate::{THUMBNAIL_WIDTH, View, Viewer, shown_in_show};
 
 /// What was pressed on the status bar's right group.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -108,94 +110,10 @@ impl ListMotion {
 }
 
 impl Viewer {
-    /// Finds `query` on every slide and shows the first hit at or after the slide shown.
-    pub fn search(&mut self, query: &str) {
-        self.query = query.to_string();
-        self.hits.clear();
-        self.hit = None;
-        self.found_none = false;
-        let (Some(session), Some(Ok(fonts))) = (&self.shown, &self.fonts) else {
-            return;
-        };
-        let Some(built) = session.built() else {
-            return;
-        };
-        if query.is_empty() {
-            self.mark_hits();
-            return;
-        }
-        let options = fonts.options();
-        for slide in 0..built.deck.slides.len() {
-            let drawn = match self.canvas.cache_mut().drawn(&built.deck, slide, &options) {
-                Ok(d) => d,
-                Err(e) => {
-                    self.slide_problem = Some((slide, slide_failed(slide, &e)));
-                    continue;
-                }
-            };
-            for found in drawn.text().search(query) {
-                let e = &found.excerpt;
-                let mut excerpt = String::new();
-                let _ = write!(
-                    excerpt,
-                    "{}{}{}{}{}",
-                    if e.cut_before { "..." } else { "" },
-                    e.before,
-                    e.matched,
-                    e.after,
-                    if e.cut_after { "..." } else { "" }
-                );
-                self.hits.push(Hit {
-                    slide,
-                    boxes: found.boxes,
-                    excerpt,
-                });
-            }
-        }
-        self.hit = self
-            .hits
-            .iter()
-            .position(|h| h.slide >= self.slide)
-            .or(if self.hits.is_empty() { None } else { Some(0) });
-        if let Some(i) = self.hit {
-            self.slide = self.hits[i].slide;
-        }
-        self.found_none = self.hits.is_empty();
-        self.mark_hits();
-    }
-
-    /// Shows the next hit, or the previous one.
-    pub fn next_hit(&mut self, forward: bool) {
-        let n = self.hits.len();
-        if n == 0 {
-            return;
-        }
-        let i = match (self.hit, forward) {
-            (None, _) => 0,
-            (Some(i), true) => (i + 1) % n,
-            (Some(i), false) => (i + n - 1) % n,
-        };
-        self.hit = Some(i);
-        self.slide = self.hits[i].slide;
-        self.mark_hits();
-    }
-
-    /// Marks on the canvas the hits on the slide shown; a show marks none.
-    pub(crate) fn mark_hits(&mut self) {
-        self.canvas.highlights = match self.view.is_show() {
-            true => Vec::new(),
-            false => self
-                .hits
-                .iter()
-                .filter(|h| h.slide == self.slide)
-                .flat_map(|h| h.boxes.iter().copied())
-                .collect(),
-        };
-    }
-
     /// The normal view.
     pub(crate) fn normal(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
+        self.follow_theme(ui);
         let mut layout = WindowLayout::new(ui, "normal");
         self.top_bar(&ctx, &mut layout);
         // With nothing open the window body is the start page (「뷰어 · 프레젠테이션 없음」),
@@ -205,12 +123,27 @@ impl Viewer {
             layout.body(Surface::Panel, |ui| self.start_page(ui));
             return;
         }
+        let now = ctx.input(|i| i.time);
+        self.changed.follow(now, &ctx);
+        self.follow_flash(now, &ctx);
+        if self.page.is_none()
+            && !self.query.is_empty()
+            && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
+        {
+            self.close_find();
+        }
         layout.pane(Edge::Left, SLIDE_LIST_WIDTH, Surface::Panel, |ui| {
             self.slide_list(ui)
         });
+        self.comments_pane(&mut layout);
         layout.body(Surface::Workspace, |ui| {
-            self.slide_view(ui);
-            self.show_bar(ui);
+            let mut center = WindowLayout::new(ui, "normal center");
+            self.notes_pane(&mut center);
+            center.body(Surface::Workspace, |ui| {
+                self.slide_view(ui);
+                self.find_results(ui);
+                self.show_bar(ui);
+            });
         });
     }
 
@@ -277,6 +210,15 @@ impl Viewer {
         for label in after {
             find = find.after(label);
         }
+        // The previous and next result buttons stand beside a search's count (viewer.md 「찾기」
+        // 결과 있음, 결과 없음).
+        if !self.hits.is_empty() || self.found_none {
+            find = find.steps(FindSteps {
+                previous: l10n.text(Command::PreviousResult.spec().label),
+                next: l10n.text(Command::NextResult.spec().label),
+                enabled: self.enabled(Command::NextResult),
+            });
+        }
         let mut find = Some(find);
         let items = TOOLBAR
             .iter()
@@ -310,6 +252,15 @@ impl Viewer {
         let answer = layout.toolbar(Toolbar::new(&self.look, &self.l10n, items));
         if let Some(command) = answer.pressed {
             self.run(ctx, command);
+        }
+        match answer.step {
+            Some(FindStep::Previous) => {
+                self.run(ctx, Command::PreviousResult);
+            }
+            Some(FindStep::Next) => {
+                self.run(ctx, Command::NextResult);
+            }
+            None => {}
         }
         if let Some(field) = answer.find {
             self.text_field = Some(field.rect);
@@ -501,6 +452,8 @@ impl Viewer {
         let mut slots = STATUS_BAR.iter().peekable();
         while let Some(slot) = slots.next() {
             match *slot {
+                // 「메모」 stands only when the presentation has comments (viewer.md 「메모 창」).
+                Slot::Command(Command::Comments, _) if self.comments.threads.is_empty() => {}
                 Slot::Command(command, label) => {
                     if self.draw_command(ui, Place::Status, command, label, false) {
                         pressed = Some(StatusPress::Command(command));
@@ -599,8 +552,10 @@ impl Viewer {
         let sections = self.list_sections(&runs, |run| run.len);
         let scale = f64::from(THUMBNAIL_WIDTH * ui.ctx().pixels_per_point()) / width.max(1.0);
         let copy = self.enabled(Command::CopySlideLocation);
+        let counts: Vec<usize> = (0..deck.slides.len()).map(|i| self.hits_on(i)).collect();
+        let hits_on = |i: usize| counts.get(i).copied().unwrap_or(0);
         let (canvas, l10n, chosen) = (&mut self.canvas, &self.l10n, self.slide);
-        let (look, chosen_set) = (&self.look, &self.picked);
+        let (look, chosen_set, changed) = (&self.look, &self.picked, &self.changed);
         let notation = Notation::of(ui.ctx());
         let mut picked = None;
         let mut menu = None;
@@ -621,11 +576,34 @@ impl Viewer {
                     Ahead::Waiting => (None, true, false),
                     Ahead::Failed(_) => (None, false, true),
                 };
+                let hidden = !shown_in_show(deck, index);
+                let hits = hits_on(index);
+                let just_changed = changed.holds(&deck.slides[index].key);
+                let mut states = Vec::new();
+                if hidden {
+                    states.push(l10n.text(VIEWER_SLIDES_STATE_HIDDEN));
+                }
+                if failed {
+                    states.push(l10n.text(VIEWER_SLIDES_STATE_FAILED));
+                }
+                if hits > 0 {
+                    states.push(l10n.text_with(
+                        VIEWER_SLIDES_STATE_HITS,
+                        &Args::new().number("count", hits as f64),
+                    ));
+                }
+                if just_changed {
+                    states.push(l10n.text(VIEWER_SLIDES_STATE_CHANGED));
+                }
                 let tile = SlideTile::new(picture, size, l10n.number(index as f64 + 1.0, Some(0)))
+                    .look(look)
                     .pending(pending)
                     .failed(failed.then_some(look))
                     .chosen(index == chosen || chosen_set.contains(&index))
-                    .hidden(!shown_in_show(deck, index));
+                    .hidden(hidden)
+                    .hits((hits > 0).then(|| l10n.number(hits as f64, Some(0))))
+                    .changed(just_changed.then(|| l10n.text(VIEWER_SLIDES_STATE_CHANGED)))
+                    .states(states);
                 let response = ui.add(tile);
                 if response.clicked() {
                     picked = Some((index, ui.input(|i| i.modifiers)));
@@ -752,6 +730,7 @@ impl Viewer {
             .label(label.as_str())
             .without_zoom_keys()
             .fit_margin(FIT_MARGIN)
+            .shadow(SLIDE_SHADOW)
             .touch_pan()
             .ahead()
             .show(ui, &mut self.canvas);
@@ -779,6 +758,15 @@ impl Viewer {
             && let Some(t) = out.transform
         {
             self.fitted = Some(t.scale);
+        }
+        if !out.fits
+            && let Some(t) = out.transform
+        {
+            let size = self.canvas.cache().size_ahead(&built.deck, self.slide);
+            let scrolled = SlideScrollBars::new(out.response.rect, t.slide_rect(size)).show(ui);
+            if scrolled != Vec2::ZERO {
+                self.canvas.pan += scrolled;
+            }
         }
         self.drew(self.slide, out.error.as_ref());
         self.slide_menu(ui.ctx(), &out.response);

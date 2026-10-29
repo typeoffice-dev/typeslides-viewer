@@ -17,6 +17,10 @@ import { VIEWPORT, WebPage, usingPage } from "./page.mjs";
 const TEXT_REASON =
   "the mockup is HTML in Chrome's text renderer and the page draws Selawik and Noto Sans CJK in egui: glyph shapes and word widths differ";
 
+/// The status bar's 「노트」 and 「메모」 at the page's 1600 × 1000, in page points.
+const STATUS_NOTES = { x: 1172, y: 987 };
+const STATUS_COMMENTS = { x: 1235, y: 987 };
+
 /// A digest of the page's pixels.
 async function digest(web) {
   const shot = await web.page.screenshot();
@@ -237,6 +241,33 @@ export function webScenarios() {
           await changedFrom(web, now, "settings (⌘,)");
           const stored = await web.page.evaluate(() => Object.keys(localStorage));
           ctx.rec.notes.push(`local storage keys: ${JSON.stringify(stored)}`);
+        });
+      },
+    },
+    {
+      id: "web/panes",
+      async run(ctx) {
+        // eframe's web runner publishes no accessibility tree: 「노트」 and 「메모」 are pressed where
+        // the status bar draws them at the page's 1600 × 1000 (the right group's place, measured
+        // with the frame tests' harness over the quarterly deck), and what they do is read from
+        // the page's pixels.
+        await usingPage(await opened(ctx), async (web) => {
+          const park = () => web.page.mouse.move(VIEWPORT.width / 2, VIEWPORT.height - 120);
+          const press = async ({ x, y }) => {
+            await web.click(x, y);
+            await park();
+          };
+          const base = await digest(web);
+          await press(STATUS_NOTES);
+          await changedFrom(web, base, "「노트」 folding the notes pane");
+          await press(STATUS_NOTES);
+          await backTo(web, base, "「노트」 opening the notes pane again");
+          await press(STATUS_COMMENTS);
+          const open = await changedFrom(web, base, "「메모」 opening the comments pane");
+          await web.shot(join(ctx.evidence, "web-comments.png"));
+          await press(STATUS_COMMENTS);
+          await backTo(web, base, "「메모」 closing the comments pane");
+          ctx.rec.notes.push(`comments pane drawn (${open.slice(0, 8)})`);
         });
       },
     },
