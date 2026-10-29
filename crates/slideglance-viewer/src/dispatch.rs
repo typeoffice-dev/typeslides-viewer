@@ -367,7 +367,11 @@ impl Viewer {
             self.close_page();
             return;
         }
-        let typing = ctx.memory(|m| m.focused().is_some());
+        // A text field with the keyboard types every plain key. Any other control the keyboard
+        // or a press focused (a button, a list row) takes only the keys that press it, Space
+        // and Return, outside a show, whose screen holds no such control.
+        let typing = ctx.text_edit_focused();
+        let control = !typing && !self.view.is_show() && ctx.memory(|m| m.focused().is_some());
         self.typing = typing;
         let events = ui.input(|i| i.events.clone());
         let mut taken = Vec::new();
@@ -405,6 +409,9 @@ impl Viewer {
                 continue;
             };
             if typing && !modifiers.command && !modifiers.alt {
+                continue;
+            }
+            if control && modifiers.is_none() && matches!(key, Key::Space | Key::Enter) {
                 continue;
             }
             if let Some(command) = self.for_key(*key, *modifiers) {
