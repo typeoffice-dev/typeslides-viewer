@@ -4831,7 +4831,7 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
 name = "slideglance-about-build"
-version = "1.0.0-alpha.0"
+version = "0.1.0-preview.14"
 dependencies = [
  "serde",
  "serde_json",
@@ -4851,7 +4851,7 @@ dependencies = [
 
 [[package]]
 name = "slideglance-canvas"
-version = "1.0.0-alpha.0"
+version = "0.1.0-preview.14"
 dependencies = [
  "egui",
  "egui_kittest",
@@ -4985,7 +4985,7 @@ dependencies = [
 
 [[package]]
 name = "slideglance-l10n"
-version = "1.0.0-alpha.0"
+version = "0.1.0-preview.14"
 dependencies = [
  "egui",
  "fixed_decimal",
@@ -5002,7 +5002,7 @@ dependencies = [
 
 [[package]]
 name = "slideglance-l10n-build"
-version = "1.0.0-alpha.0"
+version = "0.1.0-preview.14"
 dependencies = [
  "fluent-syntax",
 ]
@@ -5021,7 +5021,7 @@ dependencies = [
 
 [[package]]
 name = "slideglance-look"
-version = "1.0.0-alpha.0"
+version = "0.1.0-preview.14"
 dependencies = [
  "egui",
  "egui_kittest",
@@ -5202,7 +5202,7 @@ dependencies = [
 
 [[package]]
 name = "slideglance-session"
-version = "1.0.0-alpha.0"
+version = "0.1.0-preview.14"
 dependencies = [
  "libc",
  "log",
@@ -5243,7 +5243,7 @@ source = "git+https://github.com/SlideGlance/slideglance-builder?rev=f22fe94232b
 
 [[package]]
 name = "slideglance-viewer"
-version = "1.0.0-alpha.0"
+version = "0.1.0-preview.14"
 dependencies = [
  "dirs",
  "egui",
@@ -5278,7 +5278,7 @@ dependencies = [
 
 [[package]]
 name = "slideglance-viewer-desktop"
-version = "1.0.0-alpha.0"
+version = "0.1.0-preview.14"
 dependencies = [
  "block2 0.6.2",
  "eframe",
@@ -5301,7 +5301,7 @@ dependencies = [
 
 [[package]]
 name = "slideglance-viewer-web"
-version = "1.0.0-alpha.0"
+version = "0.1.0-preview.14"
 dependencies = [
  "eframe",
  "js-sys",
