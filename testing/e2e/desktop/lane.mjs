@@ -3,7 +3,8 @@
 // (app.mjs) and the apps it started, which `close` ends whatever happened.
 
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { alive, bundle } from "./app.mjs";
@@ -18,8 +19,17 @@ export function desktopLane({ binary, scratch, fonts }) {
   const launcher = join(scratch, "launch");
   execFileSync("swiftc", ["-O", join(HERE, "ax-driver.swift"), "-o", driver]);
   execFileSync("swiftc", ["-O", join(HERE, "launch.swift"), "-o", launcher]);
-  const virtualDisplay = join(scratch, "virtual-display");
-  execFileSync("clang", ["-O2", "-fobjc-arc", "-framework", "Foundation", "-framework", "CoreGraphics", join(HERE, "virtual-display.m"), "-o", virtualDisplay]);
+  // The system lets a virtual display be made only by a binary it has seen make one: a rebuilt
+  // binary, even byte-identical, hangs in CGVirtualDisplay's initialiser. So the helper is built
+  // once into a cache that outlives the lane and kept (SLIDEGLANCE_E2E_VIRTUAL_DISPLAY names
+  // another one).
+  const virtualDisplay =
+    process.env.SLIDEGLANCE_E2E_VIRTUAL_DISPLAY ??
+    join(homedir(), "Library", "Caches", "dev.slideglance.e2e", "virtual-display");
+  if (!existsSync(virtualDisplay)) {
+    mkdirSync(dirname(virtualDisplay), { recursive: true });
+    execFileSync("clang", ["-O2", "-fobjc-arc", "-framework", "Foundation", "-framework", "CoreGraphics", join(HERE, "virtual-display.m"), "-o", virtualDisplay]);
+  }
   const lane = {
     app: bundle(binary, scratch),
     driver,

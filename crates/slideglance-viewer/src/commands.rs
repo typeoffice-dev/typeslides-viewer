@@ -511,8 +511,10 @@ pub const COMMANDS: &[CommandSpec] = &[
     row(C::SlideZoom, "slide-zoom", S, VIEWER_COMMAND_SLIDE_ZOOM, Some(Icon::ZoomIn), &[], absent(SHOW), false),
     // NOT_IMPLEMENTED: the more slide show options menu.
     row(C::MoreOptions, "more-options", S, VIEWER_COMMAND_MORE_OPTIONS, Some(Icon::MoreHorizontal), &[], absent(SHOW), false),
-    row(C::HidePresenter, "hide-presenter", S, VIEWER_COMMAND_HIDE_PRESENTER, None, &[], presenting(PRESENTER), true),
-    row(C::ShowPresenter, "show-presenter", S, VIEWER_COMMAND_SHOW_PRESENTER, None, &[], presenting(SHOW), true),
+    // NOT_IMPLEMENTED: its place, the 「기타 슬라이드 쇼 옵션」 menu (the behaviour is Viewer::presenter_command).
+    row(C::HidePresenter, "hide-presenter", S, VIEWER_COMMAND_HIDE_PRESENTER, None, &[], absent(PRESENTER), true),
+    // NOT_IMPLEMENTED: its place, the 「기타 슬라이드 쇼 옵션」 menu (the behaviour is Viewer::presenter_command).
+    row(C::ShowPresenter, "show-presenter", S, VIEWER_COMMAND_SHOW_PRESENTER, None, &[], absent(SHOW), true),
     row(C::SwapDisplays, "swap-displays", S, VIEWER_COMMAND_SWAP_DISPLAYS, Some(Icon::ArrowSwap), &[], presenting(PRESENTER), true),
     row(C::UseSlideShow, "use-slide-show", S, VIEWER_COMMAND_USE_SLIDE_SHOW, Some(Icon::SlidePlay), &[], presenting(PRESENTER), true),
     row(C::PauseTimer, "pause-timer", S, VIEWER_COMMAND_PAUSE_TIMER, Some(Icon::Pause), &[], presenting(PRESENTER), true),

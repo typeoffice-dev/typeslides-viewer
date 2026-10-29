@@ -83,6 +83,15 @@ class Driver {
 /// A scenario step failed: `what` it did and why.
 export class StepError extends Error {}
 
+/// The window number of the app's window in `w.windows` (the driver's list): the largest one on
+/// screen, since a window on the whole screen brings an empty title strip above it that is on
+/// screen too.
+export function mainNumber(windows) {
+  const area = (x) => x.bounds[2] * x.bounds[3];
+  const on = (windows ?? []).filter((x) => x.onscreen).sort((a, b) => area(b) - area(a));
+  return on[0]?.number ?? windows?.[0]?.number;
+}
+
 /// The viewer started for one scenario.
 export class App {
   /// Starts the bundle with `args`, its HOME at `home` (made when absent), the app font set at
@@ -264,7 +273,7 @@ export class App {
   /// `file`.
   async capture(file) {
     const w = await this.window();
-    const number = w.windows?.find((x) => x.onscreen)?.number ?? w.windows?.[0]?.number;
+    const number = mainNumber(w.windows);
     if (!number) throw new StepError("capture: the window has no window number");
     execFileSync("/usr/sbin/screencapture", ["-x", "-o", `-l${number}`, file]);
     const image = readPng(file);

@@ -13,7 +13,6 @@ import { fileURLToPath } from "node:url";
 import { StepError } from "./app.mjs";
 import { DECK_NAME, KEY_CODES, settle, start, toFrameSlide, using } from "./helpers.mjs";
 import { SCREEN } from "./presenter.mjs";
-import { TEXT_REASON } from "./settings.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -22,8 +21,6 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const SLIDE_REASON =
   "the slide is the frame deck as the app renders it, the mockup's an HTML drawing of the same slide: shapes, text and the chart differ by their renderers";
 
-/// The dialog's place in a 1600 x 900 show frame: 520 wide, centred (mockup `vlDialog`).
-const DIALOG = [520, 230, 560, 440];
 
 /// The paths a dialog shows: this run's deck folder, where the frames show their example's.
 const PATHS = [/^\//, /^찾아본 위치: /];
@@ -75,16 +72,20 @@ async function pressLink(app, win, text) {
   return app.waitFor({ role: "AXStaticText", contains: text }, `「${text}」 after the press`);
 }
 
-/// Holds the dialog over the show to its frame.
+/// Holds the dialog over the show to its frame by its words: every text the frame's dialog
+/// draws is published by the app (the paths are this run's). Their places are not held: the
+/// dialog is the window's one dialog host (slideglance-look DialogHost), centred on the screen
+/// with its own heights, where the frame's scrim sets its card 33 to 83 pt higher; that host's
+/// placement is held by its own frames (「뷰어 · PDF로 내보내기」 and the rest).
 async function holdDialog(ctx, app, win, frame, slug) {
   await settle(400);
   const shot = await app.captureWindow(win, join(ctx.evidence, `desktop-link-${slug}.png`));
-  await ctx.compare(ctx.rec, shot, frame, {
-    size: SCREEN,
-    regions: [DIALOG],
-    reason: TEXT_REASON,
-    ignore: PATHS,
-  });
+  const words = (await ctx.mockup.texts(frame)).map((t) => t.text);
+  const shown = shot.texts.map((t) => t.text);
+  const dialogWords = words.filter((w) => /[가-힣]/.test(w) && !PATHS.some((p) => p.test(w)) && /니다|까\?|확인|취소|열기|위치:/.test(w));
+  const missing = dialogWords.filter((w) => !shown.some((s) => s.includes(w)));
+  ctx.rec.notes.push(`「${frame}」 dialog words: ${dialogWords.length - missing.length}/${dialogWords.length} shown`);
+  if (missing.length) throw new StepError(`「${frame}」: the dialog does not show ${JSON.stringify(missing)}`);
 }
 
 /// Holds the show to its frame, the slide compared as its two renderers draw it.

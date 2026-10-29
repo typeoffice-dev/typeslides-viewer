@@ -42,7 +42,7 @@ interrupted.
 
 The scenarios that need a second display (the presenter view beside the slide show, the links
 pressed in a show held to their whole-screen frames) add one for as long as they run:
-`desktop/virtual-display.m`, compiled at the start, adds a 1600 x 900 point display at scale 1
+`desktop/virtual-display.m`, built once into `~/Library/Caches/dev.slideglance.e2e/` and kept there (the system lets only a binary it has seen make a virtual display make one again), adds a 1600 x 900 point display at scale 1
 through CoreGraphics' virtual display classes and removes it when the scenario ends or the lane
 stops it. The link scenario writes its decks from the frame deck: the builder's CLI exports it to
 PPTX and `desktop/link_decks.py` writes one copy per link, its third slide covered by a clear
