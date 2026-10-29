@@ -15,10 +15,12 @@
 //! front, so opening the same ones again and again never grows the list.
 
 use std::collections::BTreeSet;
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use slideglance_l10n::Message;
+use unicode_normalization::UnicodeNormalization;
 
 use crate::app_data::{Document, Fallback, Notified};
 use crate::keys;
@@ -82,10 +84,14 @@ pub fn presentation_name(path: &Path, kind: RecentKind) -> String {
         RecentKind::Folder => path.file_name(),
         RecentKind::Pptx => path.file_stem(),
     };
-    name.map_or_else(
-        || path.to_string_lossy().into_owned(),
-        |n| n.to_string_lossy().into_owned(),
-    )
+    name.map_or_else(|| shown(path.as_os_str()), shown)
+}
+
+/// A file or folder name as the screen shows it: composed (NFC), as macOS file systems hand
+/// names out decomposed (「매출」 as its jamo), so a name reads, compares and is found as typed.
+#[must_use]
+pub fn shown(name: &OsStr) -> String {
+    name.to_string_lossy().nfc().collect()
 }
 
 /// The recent presentations, most recent first, at most [`RECENT_MAX`], each path once.
@@ -163,6 +169,18 @@ mod tests {
             kind: RecentKind::Folder,
             opened,
         }
+    }
+
+    #[test]
+    fn a_decomposed_name_is_shown_composed() {
+        // 「매출」 as macOS file systems hand it out: its jamo, one after another.
+        let decomposed = "\u{1106}\u{1162}\u{110e}\u{116e}\u{11af}";
+        let path = PathBuf::from(format!("/tmp/{decomposed}.pptx"));
+        assert_eq!(presentation_name(&path, RecentKind::Pptx), "매출");
+        assert_eq!(
+            shown(OsStr::new(&format!("{decomposed}.xlsx"))),
+            "매출.xlsx"
+        );
     }
 
     #[test]

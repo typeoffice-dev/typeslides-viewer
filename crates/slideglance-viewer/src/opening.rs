@@ -42,7 +42,7 @@ use crate::app_data::Fallback;
 use crate::commands::Command;
 use crate::keys;
 use crate::recent::{
-    RECENT_MAX, RECENT_SHOWN, RecentEntry, RecentKind, RecentList, presentation_name,
+    RECENT_MAX, RECENT_SHOWN, RecentEntry, RecentKind, RecentList, presentation_name, shown,
 };
 use crate::refusal::OpenRefusal;
 use crate::settings::Startup;
@@ -129,9 +129,7 @@ fn target(path: &Path) -> Result<Target, OpenRefusal> {
         return Ok(Target::Folder(folder.to_path_buf()));
     }
     Err(OpenRefusal::NotAPresentation {
-        name: path
-            .file_name()
-            .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
+        name: path.file_name().map_or_else(String::new, shown),
     })
 }
 
