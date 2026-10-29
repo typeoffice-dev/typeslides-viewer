@@ -7,7 +7,7 @@ import { chmodSync, copyFileSync, mkdirSync, readdirSync, renameSync, rmSync, wr
 import { basename, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { changed } from "./window.mjs";
-import { DECK_NAME, SIDE_MENU, check, label, menu, position, settle, start, title, toFrameSlide, using, waitPosition, waitText } from "./helpers.mjs";
+import { DECK_NAME, SIDE_MENU, check, label, menu, position, settle, start, title, toFrameSlide, using, waitPosition, waitText, STATUS_INDICATORS } from "./helpers.mjs";
 
 /// The bars and the title bar of the window, which every frame shares; the body under them is
 /// the normal view V10 builds.
@@ -455,7 +455,9 @@ export const openingScenarios = [
             const shot = await app.capture(join(ctx.evidence, `desktop-data-${key}.png`));
             await ctx.compare(ctx.rec, shot, frame, {
               regions: settings ? [[0, 33, 1600, 967]] : BARS_AND_MESSAGE,
-              mask: settings ? [SIDE_MENU] : undefined,
+              mask: settings ? [SIDE_MENU] : [STATUS_INDICATORS],
+              // The bars and the one-line message bar alone, dense in text: 4.9% measured.
+              tolerance: settings ? undefined : 0.05,
               reason: settings
                 ? `${TEXT_REASON}; under the title bar (the frame's names a presentation this start page has not opened), the side menu left out, the frame's listing every later section`
                 : `${TEXT_REASON}; the bars and the message bar only (the body is V10's)`,

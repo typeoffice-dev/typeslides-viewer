@@ -5,7 +5,7 @@
 
 import { join } from "node:path";
 import { StepError } from "./app.mjs";
-import { DECK_NAME, KEY_CODES, check, chords, command, label, menu, position, settle, start, title, using, waitPosition } from "./helpers.mjs";
+import { DECK_NAME, KEY_CODES, check, chords, command, label, menu, position, settle, start, title, using, waitPosition, tile } from "./helpers.mjs";
 
 /// What the window shows: the page over the view, else the view.
 async function shown(ctx, app) {
@@ -120,14 +120,14 @@ export const commandScenarios = [
         ];
         for (const [id, from, after] of steps) {
           for (const c of chords(ctx, id)) {
-            await app.press({ role: "AXGroup", name: String(from) });
+            await app.press(tile(from));
             await waitPosition(ctx, app, from, `slide ${from} before ${id}`);
             await app.key(c.code, c.mods);
             await waitPosition(ctx, app, after, `slide ${after} after ${c.key} (${id})`);
           }
         }
         // A list row picks its slide.
-        await app.press({ role: "AXGroup", name: "3" });
+        await app.press(tile(3));
         await waitPosition(ctx, app, 3, "slide 3 after its list row");
       });
     },

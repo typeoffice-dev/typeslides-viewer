@@ -5,7 +5,7 @@
 
 import { chmodSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { DECK_NAME, check, chords, command, label, menu, settle, start, toFrameSlide, using, waitPosition } from "./helpers.mjs";
+import { DECK_NAME, check, chords, command, label, menu, settle, start, toFrameSlide, using, waitPosition, STATUS_INDICATORS } from "./helpers.mjs";
 
 const TEXT_REASON =
   "the mockup is HTML in Chrome's text renderer and the app draws Selawik and Noto Sans CJK in egui: glyph shapes and word widths differ (1.7% measured on the start page against its own frame)";
@@ -223,7 +223,9 @@ export const pdfScenarios = [
         const shot = await app.capture(join(ctx.evidence, "desktop-pdf-partly.png"));
         await ctx.compare(ctx.rec, shot, "뷰어 · PDF 일부 내용을 빼고 저장", {
           regions: [...BARS, MESSAGE],
-          // The frame's example loses glyphs on pages 3 and 5 and an SVG picture on page 4.
+          // The frame's example loses glyphs on pages 3 and 5 and an SVG picture on page 4: the
+          // sentence after the file name is the deck's, as are the status bar's indicators.
+          mask: [STATUS_INDICATORS, [580, 73, 820, 44]],
           ignore: [/^「분기 보고\.pdf」 파일을 문서 폴더에 저장했습니다\. /],
           reason: `${TEXT_REASON}; the bars and the message bar only; the bar's sentence is held above, its losses being this deck's`,
         });

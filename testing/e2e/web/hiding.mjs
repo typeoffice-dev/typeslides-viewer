@@ -26,7 +26,7 @@ export const hidingScenarios = [
     async run(ctx) {
       // Where the settings page draws its side menu's 「슬라이드 쇼」, the box of 「숨긴 슬라이드
       // 표시」 and 「돌아가기」 in the page's 1600 x 1000 viewport, the memory bar up.
-      const layout = { section: { x: 78, y: 158 }, checkbox: { x: 426, y: 169 }, back: { x: 70, y: 67 } };
+      const layout = { section: { x: 78, y: 196 }, checkbox: { x: 426, y: 169 }, back: { x: 70, y: 67 } };
       const dy = 0;
       const web = await WebPage.open(ctx);
       await usingPage(web, async (web) => {

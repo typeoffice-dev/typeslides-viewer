@@ -136,6 +136,9 @@ export const windowScenarios = [
         await settle(1500);
         await shoot(app, "two");
 
+        // The menu bar follows the window in front, whose presentation may still be opening.
+        const newWindow = { role: "AXMenuItem", name: ctx.t("viewer-command-new-window") };
+        await app.until("「새 창」 enabled", async () => (await app.find(newWindow))?.enabled !== false, 30000);
         await menu(app, ctx.t("viewer-command-new-window"));
         await count(app, 3, "a third window from 「새 창」");
         let all;
@@ -143,8 +146,14 @@ export const windowScenarios = [
           all = await app.windows();
           return all.every((w) => w.name !== ctx.t("viewer-window-title"));
         }, 60000);
-        const twins = all.filter((w) => all.filter((o) => o.name === w.name).length === 2);
+        const twinsOf = (windows) => windows.filter((w) => windows.filter((o) => o.name === w.name).length === 2);
+        let twins = twinsOf(all);
         check(twins.length === 2, `「새 창」 made no second window of one presentation: ${JSON.stringify(all.map((w) => w.name))}`);
+        // The window opens through the system's opening animation, which grows it into its place.
+        await app.until("the new window at the place of the one it copies", async () => {
+          twins = twinsOf(await app.windows());
+          return twins.length === 2 && twins[0].bounds.join() === twins[1].bounds.join();
+        }, 5000).catch(() => undefined);
         check(twins[0].bounds.join() === twins[1].bounds.join(), `the new window stands at ${twins[0].bounds}, the one it copies at ${twins[1].bounds}`);
         const rows = await app.all({ role: "AXMenuItem" });
         for (const w of all) {

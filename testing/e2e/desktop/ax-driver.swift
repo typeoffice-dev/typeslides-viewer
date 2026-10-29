@@ -27,9 +27,10 @@
 //   screens                   each display's frame (points) and backing scale
 //   onscreen                  every other app's on-screen window: owner, number, bounds
 //   activate pid              hands the keyboard back to the app `pid` (the one that held it)
-// A match is {"role"?, "name"?, "value"?, "contains"?, "enabled"?, "under"?}: `name` is
-// the title or the description, exact; `contains` is a substring of title, description or
-// value; `under` is a match an ancestor must meet.
+// A match is {"role"?, "name"?, "lead"?, "value"?, "contains"?, "enabled"?, "under"?}: `name`
+// is the title or the description, exact; `lead` is the title or the description, or its first
+// part before ", " (a slide list row's number before its states); `contains` is a substring of
+// title, description or value; `under` is a match an ancestor must meet.
 //
 //   swiftc -O ax-driver.swift -o ax-driver && ax-driver <pid>
 
@@ -125,6 +126,8 @@ func matches(_ e: AXUIElement, _ m: [String: Any]) -> Bool {
     let value = string(e, kAXValueAttribute) ?? ""
     if let role = m["role"] as? String, string(e, kAXRoleAttribute) != role { return false }
     if let name = m["name"] as? String, title != name, description != name { return false }
+    if let lead = m["lead"] as? String,
+       ![title, description].contains(where: { $0 == lead || $0.hasPrefix(lead + ", ") }) { return false }
     if let v = m["value"] as? String, value != v { return false }
     if let c = m["contains"] as? String,
        !title.contains(c), !description.contains(c), !value.contains(c) { return false }
