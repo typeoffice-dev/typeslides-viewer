@@ -180,19 +180,38 @@ async function check(opts, mode, locale, problems, look = {}) {
       const r = document.getElementById("loading-mark").getBoundingClientRect();
       return { open: document.elementFromPoint(40, 60)?.tagName, mark: { x: r.x, y: r.y, width: r.width, height: r.height } };
     });
-    // The mark is read over the glance's 0.8 s, not at its first moment, when the slabs the
-    // start stage brings in are still on their way.
+    // The mark is read over the glance's 0.8 s from the page's own screencast, whose frames
+    // keep coming while a screenshot would wait behind a loaded machine.
     let coloured = 0;
-    for (let shot = 0; shot < 8 && coloured < 50; shot++) {
-      const gone = await page.evaluate(() => document.getElementById("loading").classList.contains("gone"));
-      if (gone) break;
-      const markShot = decodePng(await page.screenshot({ clip: reveal.mark }));
-      let count = 0;
-      for (let i = 0; i < markShot.pixels.length; i += 4) {
-        const [r, g, b] = markShot.pixels.slice(i, i + 3);
-        if (Math.max(r, g, b) - Math.min(r, g, b) > 40) count += 1;
+    {
+      const cdp = await page.context().newCDPSession(page);
+      const frames = [];
+      cdp.on("Page.screencastFrame", (f) => {
+        frames.push(f.data);
+        cdp.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => undefined);
+      });
+      await cdp.send("Page.startScreencast", { format: "png", everyNthFrame: 1 });
+      const end = Date.now() + 2000;
+      while (Date.now() < end && frames.length < 12) {
+        const hidden = await page.evaluate(() => document.getElementById("loading").hidden);
+        if (hidden) break;
+        await new Promise((r) => setTimeout(r, 50));
       }
-      coloured = Math.max(coloured, count);
+      await cdp.send("Page.stopScreencast").catch(() => undefined);
+      await cdp.detach().catch(() => undefined);
+      for (const data of frames) {
+        const image = decodePng(Buffer.from(data, "base64"));
+        const k = image.width / 1280;
+        let count = 0;
+        for (let y = Math.round(reveal.mark.y * k); y < Math.round((reveal.mark.y + reveal.mark.height) * k); y++) {
+          for (let x = Math.round(reveal.mark.x * k); x < Math.round((reveal.mark.x + reveal.mark.width) * k); x++) {
+            const at = (y * image.width + x) * 4;
+            const [r, g, b] = [image.pixels[at], image.pixels[at + 1], image.pixels[at + 2]];
+            if (Math.max(r, g, b) - Math.min(r, g, b) > 40) count += 1;
+          }
+        }
+        coloured = Math.max(coloured, count);
+      }
     }
     // Under reduced motion the reveal is a cross-fade from its first moment, so only the press is checked.
     if (look.reducedMotion !== "reduce" && coloured < 50) say("the mark is not shown above the viewer's first frame during the reveal");

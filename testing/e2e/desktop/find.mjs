@@ -140,11 +140,9 @@ export const findScenarios = [
         const shot = await app.capture(join(ctx.evidence, "desktop-small-start.png"));
         await ctx.compare(ctx.rec, shot, "뷰어 · 작은 창의 시작 쪽", {
           size: [800, 600],
-          // The location column names the scratch folders, not the mockup's ~/Decks, and the
-          // date column the times this run opened them, not the mockup's.
+          // The location column names the scratch folders, not the mockup's ~/Decks.
           mask: [[380, 250, 220, 120]],
-          ignore: [/^(오늘|어제)/, /^\d+월 \d+일$/],
-          reason: `${TEXT_REASON}; the location column is left out and the dates are this run's`,
+          reason: `${TEXT_REASON}; the location column is left out`,
         });
         // Narrower than the smallest window is refused by the window itself.
         await app.resize(600, 500);
