@@ -475,6 +475,74 @@ export const playbackScenarios = [
     },
   },
   {
+    // Trigger sequences a pointer starts (plan V18e): the playback VRT generator's pointer deck
+    // (make_deck.py --pointer), whose first slide holds three white boxes over three black ones,
+    // each black box turned by a quarter when the pointer moves onto the first white box, off the
+    // second, and double clicks the third. The pointer is moved and clicked as a person's is, and
+    // the show stays on slide 1.
+    id: "desktop/show-pointer-triggers",
+    async run(ctx) {
+      const builder = join(dirname(ctx.decks.quarterly), "..", "..");
+      const dir = ctx.folder("pointer-triggers");
+      const deck = join(dir, "pointer.pptx");
+      execFileSync("python3", ["-I", join(builder, "testing", "vrt", "playback", "make_deck.py"), deck, "--pointer"]);
+      const evidence = join(ctx.evidence, "playback");
+      mkdirSync(evidence, { recursive: true });
+      await using(await start(ctx, { args: [deck] }), async (app) => {
+        await settle(1500);
+        await app.key(KEY_CODES.Enter, ["cmd", "shift"], "「처음부터」");
+        const w = await app.until("the show on the whole screen", async () => {
+          const now = await app.window();
+          return now.ok && now.frame[2] > 1600 ? now : null;
+        });
+        await settle(1500);
+        const size = [w.frame[2], w.frame[3]];
+        const slide = fitted(size, [16, 9]);
+        const shot = async (name) => {
+          const now = await app.window();
+          const number = now.windows?.find((x) => x.onscreen)?.number ?? now.windows?.[0]?.number;
+          const file = join(evidence, `pointer-${name}.png`);
+          grab(number, file);
+          toSrgb(file);
+          const image = readPng(file);
+          return { image, scale: image.width / size[0] };
+        };
+        // The deck's boxes in slide px of its 960 by 540 slide, as fractions of the slide.
+        const box = ([x, y, bw, bh]) => [x / 960, y / 540, bw / 960, bh / 540];
+        const sources = [[120, 80, 160, 120], [400, 80, 160, 120], [680, 80, 160, 120]].map(box);
+        // The middle of each turned box's right end, which a quarter turn uncovers.
+        const ends = [[260, 360, 20, 20], [540, 360, 20, 20], [820, 360, 20, 20]].map(box);
+        const at = (r) => [w.frame[0] + slide[0] + (r[0] + r[2] / 2) * slide[2], w.frame[1] + slide[1] + (r[1] + r[3] / 2) * slide[3]];
+        const empty = [w.frame[0] + slide[0] + slide[2] * 0.5, w.frame[1] + slide[1] + slide[3] * 0.95];
+        await app.pointer(empty[0], empty[1], false, "the pointer onto an empty part of the slide");
+        await settle(800);
+        let before = await shot("before");
+        const turned = async (k, name) => {
+          await settle(1500);
+          const after = await shot(name);
+          const moved = far(region(before.image, before.scale, slide, ends[k]), region(after.image, after.scale, slide, ends[k]));
+          ctx.rec.notes.push(`${name}: box ${k}'s end moved ${moved.toFixed(1)} levels`);
+          check(moved > 20, `${name} did not turn box ${k}`);
+          before = after;
+        };
+        const [x0, y0] = at(sources[0]);
+        await app.pointer(x0, y0, false, "the pointer onto the first box");
+        await turned(0, "over");
+        const [x1, y1] = at(sources[1]);
+        await app.pointer(x1, y1, false, "the pointer onto the second box");
+        await settle(500);
+        await app.pointer(empty[0], empty[1], false, "the pointer off the second box");
+        await turned(1, "out");
+        const [x2, y2] = at(sources[2]);
+        await app.clicks(x2, y2, 2, "a double click on the third box");
+        await turned(2, "double");
+        const bg = region(before.image, before.scale, slide, [0.02, 0.9, 0.05, 0.05]);
+        check(far(bg, [0x30, 0x80, 0xd0]) <= 3, `the show left slide 1: its background reads ${bg.map((v) => v.toFixed(0))}`);
+        await app.key(KEY_CODES.Escape, [], "Esc");
+      });
+    },
+  },
+  {
     // The show tools bar appears and hides as PowerPoint for Mac's slide show controls do
     // (viewer.md 「보기」 슬라이드 쇼): shown at the show's start, hidden with the pointer once it
     // rests 3 s, not shown by a click that steps the show, shown by a pointer move and kept while
