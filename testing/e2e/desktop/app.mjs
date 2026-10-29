@@ -323,6 +323,9 @@ export function fits(node, match, chain = []) {
   const value = node.value ?? "";
   if (match.role && node.role !== match.role) return false;
   if (match.name !== undefined && title !== match.name && description !== match.name) return false;
+  if (match.lead !== undefined && ![title, description].some((s) => s === match.lead || s.startsWith(`${match.lead}, `))) {
+    return false;
+  }
   if (match.value !== undefined && value !== match.value) return false;
   if (
     match.contains !== undefined &&

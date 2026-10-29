@@ -7,7 +7,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import { copyFileSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { DECK_NAME, check, position, settle, start, using, waitPosition } from "./helpers.mjs";
+import { DECK_NAME, check, position, settle, start, using, waitPosition, tile } from "./helpers.mjs";
 
 /// The bars and the title bar of the window, which every frame shares.
 const BARS = [
@@ -190,7 +190,7 @@ export default (
       breakSlide(file, 3);
       await using(await start(ctx, { args: [file] }), async (app) => {
         await app.until("the PPTX slides", async () => (await position(ctx, app))?.[1] > 3, 60000);
-        await app.press({ role: "AXGroup", name: "3" });
+        await app.press(tile(3));
         await waitPosition(ctx, app, 3);
         const card = await app.waitFor({ role: "AXImage", contains: "그리지 못했습니다" }, "the card in the slide's place", 30000);
         ctx.rec.notes.push(`card: ${card.title ?? card.description}`);
@@ -200,7 +200,7 @@ export default (
           regions: BARS,
           reason: `${TEXT_REASON}; the bars only: the frame's slides are the example deck's`,
         });
-        await app.press({ role: "AXGroup", name: "4" });
+        await app.press(tile(4));
         await waitPosition(ctx, app, 4);
       });
     },

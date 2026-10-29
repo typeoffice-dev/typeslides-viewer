@@ -285,6 +285,10 @@ async function main() {
         });
         rec.notes.push(`「${frame}」 words: ${words.considered - words.missing.length - words.moved.length}/${words.considered} in place`);
         if (words.missing.length) problems.push(`the app does not show ${JSON.stringify(words.missing)}`);
+        // What the app published, beside the capture, to read a missing or moved text against.
+        if (words.missing.length || words.moved.length) {
+          writeFileSync(join(shared.evidence, `${slug}.texts.json`), JSON.stringify(shot.texts, null, 1));
+        }
         if (words.moved.length) problems.push(`the app puts elsewhere ${JSON.stringify(words.moved)}`);
         if (words.spacing.length) problems.push(`lines stand apart otherwise ${JSON.stringify(words.spacing)}`);
       }

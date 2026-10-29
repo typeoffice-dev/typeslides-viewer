@@ -6,7 +6,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { entries, menuRow, waitShown, zoom } from "./commands.mjs";
-import { DECK_NAME, FRAME_SLIDE, KEY_CODES, SIDE_MENU, check, chords, label, menu, settle, start, toFrameSlide, using, waitData, waitPosition } from "./helpers.mjs";
+import { DECK_NAME, FRAME_SLIDE, KEY_CODES, SIDE_MENU, check, chords, label, menu, settle, start, toFrameSlide, using, waitData, waitPosition, STATUS_INDICATORS } from "./helpers.mjs";
 
 const TEXT_REASON =
   "the mockup is HTML in Chrome's text renderer and the app draws Selawik and Noto Sans CJK in egui: glyph shapes and word widths differ (1.7% measured on the start page against its own frame)";
@@ -87,6 +87,7 @@ export const normalScenarios = [
         await ctx.compare(ctx.rec, shot, "뷰어 · 확대", {
           reason: `${CONTENT_REASON}; at 200 % the frame's example slide reaches into the toolbar's band, so the status bar alone is compared`,
           regions: [[0, 973, 1600, 27]],
+          mask: [STATUS_INDICATORS],
         });
         // The zoom stays on another slide; 「창에 맞춤」 takes the bars away.
         await app.key(KEY_CODES.ArrowDown);
@@ -117,6 +118,7 @@ export const normalScenarios = [
         const shot = await app.capture(join(ctx.evidence, "desktop-find-results.png"));
         await ctx.compare(ctx.rec, shot, "뷰어 · 슬라이드에서 찾기", {
           regions: [[0, 0, 900, 73], [0, 973, 1600, 27]],
+          mask: [STATUS_INDICATORS],
           // The status bar's slide position and zoom are the frame deck's (4.4% measured).
           tolerance: 0.05,
           reason: `${CONTENT_REASON}; the find field's count and the results list hold the deck's own hits`,
@@ -169,6 +171,7 @@ export const normalScenarios = [
         const shot = await app.capture(join(ctx.evidence, "desktop-comments.png"));
         await ctx.compare(ctx.rec, shot, "뷰어 · 메모 창", {
           regions: BARS,
+          mask: [STATUS_INDICATORS],
           reason: `${CONTENT_REASON}; the frame's threads and authors are its own examples`,
         });
         await app.press(pane);

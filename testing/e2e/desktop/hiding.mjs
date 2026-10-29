@@ -8,7 +8,7 @@ import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { StepError } from "./app.mjs";
-import { DECK_NAME, KEY_CODES, chords, check, label, menu, position, settle, start, using, waitPosition } from "./helpers.mjs";
+import { DECK_NAME, KEY_CODES, chords, check, label, menu, position, settle, start, using, waitPosition, tile } from "./helpers.mjs";
 
 const TEXT_REASON =
   "the mockup is HTML in Chrome's text renderer and the app draws Selawik and Noto Sans CJK in egui: glyph shapes and word widths differ";
@@ -20,7 +20,7 @@ function row(ctx, id) {
 
 /// The centre of the slide list's row of slide `n`, in screen points.
 async function listRow(app, n) {
-  const node = await app.waitFor({ role: "AXGroup", name: String(n) }, `the slide list's row ${n}`);
+  const node = await app.waitFor(tile(n), `the slide list's row ${n}`);
   const [x, y, w, h] = node.frame;
   return [x + w / 2, y + h / 2];
 }
@@ -45,29 +45,43 @@ function holdLock(deck) {
   return { held, release: () => child.stdin.end() };
 }
 
-/// Plays the show from the beginning and moves it on until it leaves slide 1 (the cover's
-/// transition and steps take the first presses), ends it, and checks the slide it stood on,
-/// which the normal view shows after it.
+/// The slide the show stands on, as its slide area names it to a screen reader
+/// (「슬라이드 n」), or null before it is drawn.
+async function showSlide(ctx, app) {
+  const head = ctx.t("viewer-slides-shown", { number: 0 }).replace(/0$/, "");
+  for (const node of await app.all({ role: "AXButton", contains: head })) {
+    const m = (node.title || node.description || "").match(/^\D*(\d+)$/);
+    if (m) return Number(m[1]);
+  }
+  return null;
+}
+
+/// Plays the show from the beginning and moves it on, one press at a time, until it leaves
+/// slide 1 (the cover's transition and steps take the first presses), then ends it and checks
+/// the slide it stood on, which the normal view shows after it.
 async function nextInShow(ctx, app, expected, what) {
   const start = chords(ctx, "from-start")[0];
-  for (let presses = 1; presses <= 8; presses++) {
-    await app.waitFor({ role: "AXGroup", name: "1" }, "slide 1 in the list");
-    await app.press({ role: "AXGroup", name: "1" }, 0, "slide 1 in the list");
-    await waitPosition(ctx, app, 1);
-    await app.key(start.code, start.mods, "「처음부터」");
+  await app.waitFor(tile(1), "slide 1 in the list");
+  await app.press(tile(1), 0, "slide 1 in the list");
+  await waitPosition(ctx, app, 1);
+  await app.key(start.code, start.mods, "「처음부터」");
+  // The keys go to the show once its window has taken the whole screen: pressed while the
+  // window still grows into it, they wait behind the change.
+  await app.until("the show on the whole screen", async () => {
+    const w = await app.window();
+    return w.ok && w.frame[2] > 1600;
+  }, 30000);
+  await app.until("the show on slide 1", async () => (await showSlide(ctx, app)) === 1, 15000);
+  let at = 1;
+  for (let presses = 1; presses <= 8 && at === 1; presses++) {
+    await app.key(KEY_CODES.ArrowRight, [], "「다음」 in the show");
     await settle();
-    for (let i = 0; i < presses; i++) {
-      await app.key(KEY_CODES.ArrowRight, [], "「다음」 in the show");
-      await settle();
-    }
-    await app.key(KEY_CODES.Escape, [], "「쇼 마침」");
-    const at = await app.until("the normal view after the show", async () => (await position(ctx, app))?.[0], 15000);
-    if (at !== 1) {
-      check(at === expected, `${what}: the show left slide 1 for slide ${at}`);
-      return;
-    }
+    at = await showSlide(ctx, app);
   }
-  throw new StepError(`${what}: the show never left slide 1`);
+  await app.key(KEY_CODES.Escape, [], "「쇼 마침」");
+  const after = await app.until("the normal view after the show", async () => (await position(ctx, app))?.[0], 15000);
+  check(at !== 1, `${what}: the show never left slide 1`);
+  check(at === expected && after === expected, `${what}: the show left slide 1 for slide ${at}, the normal view then shows ${after}`);
 }
 
 export const hidingScenarios = [

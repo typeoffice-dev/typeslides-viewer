@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { seedMockupRecents } from "./opening.mjs";
 import { join } from "node:path";
 import { StepError } from "./app.mjs";
-import { DECK_NAME, FRAME_SLIDE, KEY_CODES, check, chords, command, label, menu, settle, start, using, waitPosition } from "./helpers.mjs";
+import { DECK_NAME, FRAME_SLIDE, KEY_CODES, check, chords, command, label, menu, settle, start, using, waitPosition, tile, STATUS_INDICATORS } from "./helpers.mjs";
 
 const TEXT_REASON =
   "the mockup is HTML in Chrome's text renderer and the app draws Selawik and Noto Sans CJK in egui: glyph shapes and word widths differ (1.7% measured on the start page against its own frame)";
@@ -37,7 +37,7 @@ export const findScenarios = [
         const field = { role: "AXTextField", name: label(ctx, "find") };
         // ⌘F and the menu row give the field the keyboard.
         for (const give of [() => app.key(chords(ctx, "find")[0].code, ["cmd"]), () => menu(app, row(ctx, "find"))]) {
-          await app.focus({ role: "AXGroup", name: "1" }).catch(() => undefined);
+          await app.focus(tile(1)).catch(() => undefined);
           await give();
           await app.until("the find field to take the keyboard", async () => (await app.find(field))?.focused === true);
         }
@@ -140,9 +140,11 @@ export const findScenarios = [
         const shot = await app.capture(join(ctx.evidence, "desktop-small-start.png"));
         await ctx.compare(ctx.rec, shot, "뷰어 · 작은 창의 시작 쪽", {
           size: [800, 600],
-          // The location column names the scratch folders, not the mockup's ~/Decks.
+          // The location column names the scratch folders, not the mockup's ~/Decks, and the
+          // date column the times this run opened them, not the mockup's.
           mask: [[380, 250, 220, 120]],
-          reason: `${TEXT_REASON}; the location column is left out`,
+          ignore: [/^(오늘|어제)/, /^\d+월 \d+일$/],
+          reason: `${TEXT_REASON}; the location column is left out and the dates are this run's`,
         });
         // Narrower than the smallest window is refused by the window itself.
         await app.resize(600, 500);
@@ -195,6 +197,10 @@ export const findScenarios = [
             await ctx.compare(ctx.rec, shot, "뷰어 · 좁은 창", {
               size: [1024, 1000],
               regions: [[0, 0, 1024, 73], [0, 973, 1024, 27]],
+              // The zoom slider stands at this deck's fit, not the frame's example 75 %.
+              mask: [STATUS_INDICATORS, [770, 973, 190, 27]],
+              // The same words in a 1024 window's fewer blocks: 4.6% measured.
+              tolerance: 0.05,
               reason: `${TEXT_REASON}; the title bar, the toolbar and the status bar only (the body is V10's)`,
             });
           }

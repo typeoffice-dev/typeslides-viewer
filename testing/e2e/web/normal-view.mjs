@@ -39,15 +39,6 @@ async function markWhileMoving(page, name, ms) {
   throw new Error(`the page never marked ${name}`);
 }
 
-/// Picks `folder` through the page bar's 「프레젠테이션 열기…」 menu and its 「폴더 열기…」.
-function pickThroughMenu(web, folder) {
-  return web.pickFolder(folder, async () => {
-    await web.click(50, 14);
-    await sleep(150);
-    await web.click(78, 52);
-  });
-}
-
 /// How far two colours are apart: the largest of their channels' differences.
 function apart(image, x, y, colour) {
   const at = (Math.round(y) * image.width + Math.round(x)) * 4;
@@ -241,7 +232,7 @@ export function normalViewScenarios() {
         await usingPage(await WebPage.open(ctx), async (web) => {
           const page = web.page;
           const deck = ctx.copy(ctx.decks.featureFolder, "feature-deck");
-          await pickThroughMenu(web, deck);
+          await web.pickFolder(deck);
           await markWhileMoving(page, "slideglance-deck-drawn", 300000);
           await settled(page);
           // Every frame's start, from the page's own animation frames.
@@ -289,7 +280,7 @@ export function normalViewScenarios() {
       async run(ctx) {
         await usingPage(await WebPage.open(ctx), async (web) => {
           const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
-          await pickThroughMenu(web, deck);
+          await web.pickFolder(deck);
           await markWhileMoving(web.page, "slideglance-faces-settled", 120000);
           await web.page.mouse.move(VIEWPORT.width / 2, VIEWPORT.height - 120);
           await settled(web.page);

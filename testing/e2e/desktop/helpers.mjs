@@ -26,6 +26,11 @@ export const SIDE_MENU = [0, 33, 200, 967];
 /// The window viewer.md measures its screens in, which the mockup frames draw (points).
 export const WINDOW = [1600, 1000];
 
+/// The status bar's indicators after 「한국어」 (「글꼴 대체 n」, 「이 컴퓨터의 글꼴 n」), in frame points:
+/// they follow the fonts the scenario's deck asks for and this machine installs, which the
+/// frame's example deck does not draw, so a frame that shows none masks them.
+export const STATUS_INDICATORS = [135, 973, 330, 27];
+
 /// macOS virtual key codes of the egui keys the command table uses.
 export const KEY_CODES = {
   A: 0, B: 11, E: 14, F: 3, G: 5, N: 45, O: 31, P: 35, W: 13,
@@ -112,6 +117,12 @@ export async function waitPosition(ctx, app, n, what) {
 export async function title(app) {
   const w = await app.window();
   return w.title;
+}
+
+/// The slide list's row of slide `n`: its name is the number, followed by its states (「숨김」,
+/// 「방금 바뀜」 and the rest) after a comma when it has any.
+export function tile(n) {
+  return { role: "AXGroup", lead: String(n) };
 }
 
 /// Waits for a static text that is exactly `value`.

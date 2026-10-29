@@ -135,8 +135,10 @@ async function pageText(page, language) {
 /** viewer.md 「웹」 불러오는 중의 모양: the page, the stage text and the bar's track, light and dark. */
 const LOOK = {
   light: ["rgb(245, 245, 245)", "rgb(36, 36, 36)", "rgb(222, 222, 222)"],
-  dark: ["rgb(31, 31, 31)", "rgb(240, 240, 240)", "rgb(61, 61, 61)"],
+  dark: ["rgb(45, 45, 45)", "rgb(255, 255, 255)", "rgb(69, 69, 69)"],
 };
+/** The chrome grey of the app's page bar (viewer.md 「색」), light and dark. */
+const CHROME = { light: 0xe5, dark: 0x21 };
 
 async function check(opts, mode, locale, problems, look = {}) {
   const { browser, seconds } = opts;
@@ -178,11 +180,19 @@ async function check(opts, mode, locale, problems, look = {}) {
       const r = document.getElementById("loading-mark").getBoundingClientRect();
       return { open: document.elementFromPoint(40, 60)?.tagName, mark: { x: r.x, y: r.y, width: r.width, height: r.height } };
     });
-    const markShot = decodePng(await page.screenshot({ clip: reveal.mark }));
+    // The mark is read over the glance's 0.8 s, not at its first moment, when the slabs the
+    // start stage brings in are still on their way.
     let coloured = 0;
-    for (let i = 0; i < markShot.pixels.length; i += 4) {
-      const [r, g, b] = markShot.pixels.slice(i, i + 3);
-      if (Math.max(r, g, b) - Math.min(r, g, b) > 40) coloured += 1;
+    for (let shot = 0; shot < 8 && coloured < 50; shot++) {
+      const gone = await page.evaluate(() => document.getElementById("loading").classList.contains("gone"));
+      if (gone) break;
+      const markShot = decodePng(await page.screenshot({ clip: reveal.mark }));
+      let count = 0;
+      for (let i = 0; i < markShot.pixels.length; i += 4) {
+        const [r, g, b] = markShot.pixels.slice(i, i + 3);
+        if (Math.max(r, g, b) - Math.min(r, g, b) > 40) count += 1;
+      }
+      coloured = Math.max(coloured, count);
     }
     // Under reduced motion the reveal is a cross-fade from its first moment, so only the press is checked.
     if (look.reducedMotion !== "reduce" && coloured < 50) say("the mark is not shown above the viewer's first frame during the reveal");
@@ -232,12 +242,13 @@ async function check(opts, mode, locale, problems, look = {}) {
     else if (!hidden.canvas) say("the loading display hid before the viewer's canvas existed");
     const before = log.filter((e) => !e.hidden);
     if (before.length && before[before.length - 1].stage !== wanted[2]) say("the display hid before the start stage");
-    // The app is drawn where the frame stood: its page bar in the chrome colour (`#E5E5E5`) at
-    // the top, which the frame drew at half strength.
+    // The app is drawn where the frame stood: its page bar in the chrome colour (`#E5E5E5`, dark
+    // `#212121`) at the top, which the frame drew at half strength.
     await page.waitForTimeout(500);
     const shot = decodePng(await page.screenshot({ clip: { x: 600, y: 4, width: 4, height: 4 } }));
     const [r, g, b] = shot.pixels;
-    if (Math.abs(r - 0xe5) > 2 || Math.abs(g - 0xe5) > 2 || Math.abs(b - 0xe5) > 2) {
+    const chrome = CHROME[scheme];
+    if (Math.abs(r - chrome) > 2 || Math.abs(g - chrome) > 2 || Math.abs(b - chrome) > 2) {
       say(`the app's page bar is not drawn after the display: rgb(${r}, ${g}, ${b})`);
     }
   } catch (e) {
