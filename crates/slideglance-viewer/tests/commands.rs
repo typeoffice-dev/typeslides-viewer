@@ -17,8 +17,9 @@ mod drawn;
 use drawn::texts;
 use egui::os::OperatingSystem;
 use egui::{
-    Context, Event, FullOutput, Key, Modifiers, MouseWheelSource, MouseWheelUnit, PointerButton,
-    Pos2, RawInput, Rect, TouchDeviceId, TouchId, TouchPhase, ViewportCommand, pos2, vec2,
+    Context, Event, FullOutput, Id, Key, Modifiers, MouseWheelSource, MouseWheelUnit,
+    PointerButton, Pos2, RawInput, Rect, TouchDeviceId, TouchId, TouchPhase, ViewportCommand, pos2,
+    vec2,
 };
 use slideglance_canvas::Zoom;
 use slideglance_doc::ENTRY;
@@ -374,6 +375,46 @@ fn a_view_switch_takes_the_keyboard_from_the_find_field() {
         press(&ctx, &mut v, &space);
         assert_eq!(v.showing(), None, "Space steps on in {view:?}");
     }
+}
+
+/// A control the keyboard or a press focused (a list row, a button) is no text field: the show
+/// steps on from →, Space and Esc ends it while one has the focus, and in the normal view only
+/// Space and Return are left to the control while ↓ still turns the slide.
+#[test]
+fn a_focused_control_leaves_the_keys_to_the_commands() {
+    let ctx = Context::default();
+    let mut v = viewer();
+    frame(&ctx, &mut v);
+    let control = Id::unique("a focused control");
+    let focus = |ctx: &Context| ctx.memory_mut(|m| m.request_focus(control));
+    let key = |key| Chord {
+        key,
+        command: false,
+        alt: false,
+        shift: false,
+    };
+    focus(&ctx);
+    press(&ctx, &mut v, &key(Key::ArrowDown));
+    assert_eq!(v.slide(), 1, "↓ turns the slide past a focused control");
+    let start = *Command::FromStart.spec().chords().next().unwrap();
+    press(&ctx, &mut v, &start);
+    assert_eq!(v.view(), View::Show);
+    frame(&ctx, &mut v);
+    let at = v.showing();
+    focus(&ctx);
+    press(&ctx, &mut v, &key(Key::ArrowRight));
+    assert_ne!(
+        v.showing(),
+        at,
+        "→ steps the show on past a focused control"
+    );
+    focus(&ctx);
+    press(&ctx, &mut v, &key(Key::Escape));
+    assert_eq!(
+        v.view(),
+        View::Normal,
+        "Esc ends the show past a focused control"
+    );
 }
 
 /// Modifiers match exactly: ⇧⌘G is not ⌘G, ⌘Return is not ⇧⌘Return, and Control held on
