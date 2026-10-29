@@ -519,6 +519,37 @@ fn another_presentation_opened_during_an_export_takes_the_dialog_and_the_bar_wit
 }
 
 #[test]
+fn a_deck_opened_stops_asking_for_frames_once_its_pictures_drawn_ahead_land() {
+    let host = RecordingHost::new("deck", None);
+    let mut w = window(viewer_with(&host));
+    w.run();
+    let files = slideglance_doc::read_folder(&deck_folder()).unwrap();
+    w.state_mut().open(Session::view_files(
+        files,
+        slideglance_doc::ENTRY,
+        Some(common::app_fonts()),
+    ));
+    // Each picture that lands asks for one frame; the deck has a bounded number of them, so the
+    // frames stop within a bounded number of rounds.
+    let start = Instant::now();
+    loop {
+        std::thread::sleep(Duration::from_millis(100));
+        if w.try_run().is_ok() {
+            break;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(30),
+            "the opened deck kept asking for frames"
+        );
+    }
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(
+        w.try_run().is_ok(),
+        "frames asked for again with nothing new drawn"
+    );
+}
+
+#[test]
 fn many_exports_in_a_row_hold_one_stage_and_one_file() {
     let out = scratch("export-repeat");
     let host = RecordingHost::new("deck", Some(&out));
