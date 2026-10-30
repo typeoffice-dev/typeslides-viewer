@@ -13,6 +13,7 @@ use slideglance_doc::{
 };
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_doc::{disk_path, read_deck_file, remove_deck_file, write_deck_file};
+use slideglance_doc::steps::block_on;
 use slideglance_font::AppFonts;
 use slideglance_model::assets::ASSET_BUDGET;
 use slideglance_pptx::{PackageOrigin, ReadLimits};
@@ -166,6 +167,19 @@ impl Session {
         fonts: Option<Arc<AppFonts>>,
         progress: Option<Arc<BuildProgress>>,
     ) -> Self {
+        block_on(Session::with_sources_stepping(files, entry, fonts, progress))
+    }
+
+    /// [`Session::with_sources`] whose first build runs in steps
+    /// ([`slideglance_doc::Memo::build_stepping`]): it yields after the evaluation, after each
+    /// slide built and as the layout starts, so an owner with no thread to spare (the browser)
+    /// runs it between its frames. Run to its end it makes what the build at once makes.
+    async fn with_sources_stepping(
+        files: Sources,
+        entry: &str,
+        fonts: Option<Arc<AppFonts>>,
+        progress: Option<Arc<BuildProgress>>,
+    ) -> Self {
         let mut session = Session {
             files,
             entry: entry.to_string(),
@@ -189,10 +203,25 @@ impl Session {
         };
         let followed = progress.is_some();
         session.memo.set_progress(progress);
-        session.build();
+        session.build_stepping().await;
         if followed {
             session.memo.set_progress(None);
         }
+        session
+    }
+
+    /// [`Session::view_files`] whose first build runs in steps and reports into `progress`
+    /// ([`Session::with_sources_stepping`]): what the browser opens between its frames.
+    pub async fn view_files_stepping(
+        files: Files,
+        entry: &str,
+        fonts: Option<Arc<AppFonts>>,
+        progress: Option<Arc<BuildProgress>>,
+    ) -> Self {
+        let mut session =
+            Session::with_sources_stepping(Sources::from_files(files), entry, fonts, progress)
+                .await;
+        session.viewing = true;
         session
     }
 
@@ -300,6 +329,30 @@ impl Session {
         {
             session.followed = followed;
         }
+        Ok(session)
+    }
+
+    /// [`Session::view_pptx`] of a package that is not watched, its first build run in steps and
+    /// reporting into `progress` ([`Session::with_sources_stepping`]): what the browser opens
+    /// between its frames. The import runs in the first step.
+    ///
+    /// # Errors
+    ///
+    /// Why the package could not be imported, as [`Session::view_pptx`] says.
+    pub async fn view_pptx_stepping(
+        origin: PackageOrigin,
+        limits: ReadLimits,
+        fonts: Option<Arc<AppFonts>>,
+        progress: Option<Arc<BuildProgress>>,
+    ) -> Result<Self, DocError> {
+        let (files, slide_ids) = import_pptx(origin, &limits)?;
+        let mut session =
+            Session::with_sources_stepping(files, slideglance_doc::ENTRY, fonts, progress).await;
+        session.viewing = true;
+        session.package = Some(Arc::new(PackageNames {
+            file: String::new(),
+            slide_ids,
+        }));
         Ok(session)
     }
 
@@ -1020,6 +1073,11 @@ impl Session {
 
     /// Builds the files through the fast path, in the variant viewed.
     fn build(&mut self) {
+        block_on(self.build_stepping());
+    }
+
+    /// [`Session::build`] run in steps ([`slideglance_doc::Memo::build_stepping`]).
+    async fn build_stepping(&mut self) {
         let changed = std::mem::replace(&mut self.changed, Changed::Files(BTreeSet::new()));
         let config_read = match &changed {
             Changed::All => true,
@@ -1028,13 +1086,17 @@ impl Session {
         if config_read {
             self.read_variants();
         }
-        match self.memo.build_variant(
-            &self.files,
-            &self.entry,
-            self.fonts.as_ref(),
-            &changed,
-            &self.variant,
-        ) {
+        match self
+            .memo
+            .build_variant_stepping(
+                &self.files,
+                &self.entry,
+                self.fonts.as_ref(),
+                &changed,
+                &self.variant,
+            )
+            .await
+        {
             Ok(built) => {
                 let (changes, drawn) = match &self.built {
                     Some(old) => {
