@@ -242,14 +242,20 @@ export const fontFetchScenarios = [
           await settle();
           const shot = await app.capture(join(ctx.evidence, "desktop-fonts-question.png"));
           await ctx.compare(ctx.rec, shot, "뷰어 · 슬라이드 쇼 · 받지 않은 글꼴", {
-            regions: [[395, 330, 300, 26], [690, 445, 195, 30]],
+            regions: [[395, 330, 300, 26]],
             tolerance: 0.15,
-            reason: `${TEXT_REASON}; the dialog's title and buttons`,
+            reason: `${TEXT_REASON}; the dialog's title, the slide behind its buttons being this deck's`,
           });
           // 「그대로 시작」 starts the show; the slide that waits stands as a card on its black.
           await app.press({ role: "AXButton", name: ctx.t("viewer-fonts-confirm-start") });
-          await app.key(KEY_CODES.ArrowRight);
-          await app.until("the card in the show", () => card(ctx, app, 2), 30000);
+          // The show starts on the first slide; the second, whose group is missing, stands as a
+          // card. A key posted while the show still opens is lost, so it is posted until then.
+          await app.until("the card in the show", async () => {
+            if (await card(ctx, app, 2)) return true;
+            await app.key(KEY_CODES.ArrowRight);
+            await sleep(1500);
+            return card(ctx, app, 2);
+          }, 30000);
           await app.key(KEY_CODES.Escape);
           check(source.asked.length === 0, `the show fetched ${source.asked.join(", ")}`);
         });

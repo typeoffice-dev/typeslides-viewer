@@ -27,12 +27,13 @@ use egui::{Rect, Theme, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_font::AppFonts;
-use slideglance_l10n::{Key, Language, Localizer};
+use slideglance_l10n::{Args, Key, Language, Localizer};
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::font_fetch::{FetchFailure, FontTransport};
 use slideglance_viewer::keys::{
     VIEWER_FONTS_CONFIRM_START, VIEWER_FONTS_CONFIRM_TITLE, VIEWER_FONTS_DOWNLOAD,
+    VIEWER_FONTS_MISSING_TITLE,
 };
 use slideglance_viewer::settings::Section;
 use slideglance_viewer::{Page, View, Viewer, resources};
@@ -271,6 +272,20 @@ fn question() {
     h.get_by_label(&korean(VIEWER_FONTS_CONFIRM_START)).click();
     h.run();
     assert_eq!(h.state().viewer.view(), View::Show);
+    // The show starts on the first slide, whose card stands on the show's black.
+    let title = Localizer::new(Language::Korean, &resources())
+        .text_with(
+            VIEWER_FONTS_MISSING_TITLE,
+            &Args::new().number("number", 1.0),
+        )
+        .as_str()
+        .to_owned();
+    let end = Instant::now() + Duration::from_secs(60);
+    while h.query_by_label(&title).is_none() {
+        assert!(Instant::now() < end, "the show shows no card for slide 1");
+        sleep(Duration::from_millis(20));
+        h.step();
+    }
 }
 
 #[test]
