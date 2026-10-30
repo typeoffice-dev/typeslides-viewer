@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use slideglance_doc::steps::block_on;
 use slideglance_doc::{
     AssetError, Axis, BuildProgress, Built, CONFIG, Changed, DiagnosticPlace, DocError, Files,
     ImportForm, ImportOptions, Memo, PlacedDiagnostic, Sources, VariantSelection, VariantSettings,
@@ -13,7 +14,6 @@ use slideglance_doc::{
 };
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_doc::{disk_path, read_deck_file, remove_deck_file, write_deck_file};
-use slideglance_doc::steps::block_on;
 use slideglance_font::AppFonts;
 use slideglance_model::assets::ASSET_BUDGET;
 use slideglance_pptx::{PackageOrigin, ReadLimits};
@@ -167,7 +167,9 @@ impl Session {
         fonts: Option<Arc<AppFonts>>,
         progress: Option<Arc<BuildProgress>>,
     ) -> Self {
-        block_on(Session::with_sources_stepping(files, entry, fonts, progress))
+        block_on(Session::with_sources_stepping(
+            files, entry, fonts, progress,
+        ))
     }
 
     /// [`Session::with_sources`] whose first build runs in steps

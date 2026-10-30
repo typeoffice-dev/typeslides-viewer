@@ -52,14 +52,8 @@ impl FontGroupTable<'_> {
         let font = FontId::new(TEXT, FontFamily::Proportional);
         let line = ui.ctx().fonts_mut(|f| f.row_height(&font));
         let width = ui.available_width();
-        let button_height = self
-            .rows
-            .iter()
-            .filter_map(|r| r.action.as_ref())
-            .map(|t| Button::secondary(self.look, t.clone()).size(ui).y)
-            .fold(line, f32::max);
-        // A row is as tall as its tallest cell: a name or a state a narrow table wraps, or the
-        // button.
+        // A row is as tall as its tallest cell: a name or a state a narrow table wraps, or its
+        // button; a row without one is as tall as a line (mockup `.vw-fonts td`).
         let wrapped = |text: &ScreenText, share: f32| {
             ui.painter()
                 .layout(
@@ -71,42 +65,45 @@ impl FontGroupTable<'_> {
                 .size()
                 .y
         };
-        let heights: Vec<f32> = self
-            .rows
-            .iter()
-            .map(|row| {
-                let state = match &row.state {
-                    FontGroupState::Text(t)
-                    | FontGroupState::Fetched(t)
-                    | FontGroupState::Fetching(_, t) => t,
-                };
-                // The state's words stop before the row's button, which may reach into their
-                // column where a language writes it long.
-                let row_rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(width, line));
-                let [state_span, ..] = [spans(row_rect)[2]];
-                let state_width = (self.state_right(ui, row_rect, row)
-                    - state_span.left()
-                    - CELL_PADDING * 2.0
-                    - FONT_PROGRESS_WIDTH
-                    - FONT_MARK_GAP)
-                    .max(0.0);
-                let state_height = ui
-                    .painter()
-                    .layout(
-                        state.as_str().to_owned(),
-                        font.clone(),
-                        colors(ui).ink_2,
-                        state_width,
-                    )
-                    .size()
-                    .y;
-                let tallest = wrapped(&row.name, FONT_SHARES[0])
-                    .max(wrapped(&row.size, FONT_SHARES[1]))
-                    .max(state_height)
-                    .max(button_height);
-                ROW_PADDING * 2.0 + tallest
-            })
-            .collect();
+        let heights: Vec<f32> =
+            self.rows
+                .iter()
+                .map(|row| {
+                    let state = match &row.state {
+                        FontGroupState::Text(t)
+                        | FontGroupState::Fetched(t)
+                        | FontGroupState::Fetching(_, t) => t,
+                    };
+                    // The state's words stop before the row's button, which may reach into their
+                    // column where a language writes it long.
+                    let row_rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(width, line));
+                    let [state_span, ..] = [spans(row_rect)[2]];
+                    let state_width = (self.state_right(ui, row_rect, row)
+                        - state_span.left()
+                        - CELL_PADDING * 2.0
+                        - FONT_PROGRESS_WIDTH
+                        - FONT_MARK_GAP)
+                        .max(0.0);
+                    let state_height = ui
+                        .painter()
+                        .layout(
+                            state.as_str().to_owned(),
+                            font.clone(),
+                            colors(ui).ink_2,
+                            state_width,
+                        )
+                        .size()
+                        .y;
+                    let tallest =
+                        wrapped(&row.name, FONT_SHARES[0])
+                            .max(wrapped(&row.size, FONT_SHARES[1]))
+                            .max(state_height)
+                            .max(row.action.as_ref().map_or(line, |t| {
+                                Button::secondary(self.look, t.clone()).size(ui).y
+                            }));
+                    ROW_PADDING * 2.0 + tallest
+                })
+                .collect();
         let header_height = self
             .headers
             .iter()
