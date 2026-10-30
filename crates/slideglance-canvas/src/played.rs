@@ -138,12 +138,17 @@ impl Playing<'_> {
                 from_timeline,
                 timeline,
                 ..
-            } => from_timeline.draws_text_ranges() || timeline.draws_text_ranges(),
+            } => {
+                from_timeline.draws_text_ranges()
+                    || timeline.draws_text_ranges()
+                    || timeline.morphs_units()
+            }
         }
     }
 
     /// Whether the slide at rest is drawn with each word and letter apart: an effect of a slide
-    /// it draws plays a shape's text word by word or letter by letter.
+    /// it draws plays a shape's text word by word or letter by letter, or the change into the
+    /// slide is a morph by word or by letter.
     pub(crate) fn text_units(&self) -> bool {
         match self {
             Playing::Step { timeline, .. } => timeline.draws_text_units(),
@@ -151,7 +156,24 @@ impl Playing<'_> {
                 from_timeline,
                 timeline,
                 ..
-            } => from_timeline.draws_text_units() || timeline.draws_text_units(),
+            } => {
+                from_timeline.draws_text_units()
+                    || timeline.draws_text_units()
+                    || timeline.morphs_units()
+            }
+        }
+    }
+
+    /// Whether the slide at rest is drawn with each chart part apart: an effect of a slide it
+    /// draws builds a chart part by part.
+    pub(crate) fn graphic_parts(&self) -> bool {
+        match self {
+            Playing::Step { timeline, .. } => timeline.draws_graphic_parts(),
+            Playing::Transition {
+                from_timeline,
+                timeline,
+                ..
+            } => from_timeline.draws_graphic_parts() || timeline.draws_graphic_parts(),
         }
     }
 }

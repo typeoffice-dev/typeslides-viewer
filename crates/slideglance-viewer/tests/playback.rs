@@ -1300,7 +1300,10 @@ fn the_show_tools_never_show_with_a_pointer_when_the_setting_says_never() {
     v.change_settings(|s| s.show_tools = ToolsBar::Never);
     v.set_view(View::Show);
     let mut h = framed(v, Language::Korean, (1280.0, 800.0));
-    assert!(h.query_by_label("모든 슬라이드 보기").is_none(), "not at the start");
+    assert!(
+        h.query_by_label("모든 슬라이드 보기").is_none(),
+        "not at the start"
+    );
     h.input_mut()
         .events
         .push(Event::PointerMoved(pos2(600.0, 400.0)));
@@ -1309,7 +1312,10 @@ fn the_show_tools_never_show_with_a_pointer_when_the_setting_says_never() {
         .events
         .push(Event::PointerMoved(pos2(640.0, 420.0)));
     h.run();
-    assert!(h.query_by_label("모든 슬라이드 보기").is_none(), "not on a move");
+    assert!(
+        h.query_by_label("모든 슬라이드 보기").is_none(),
+        "not on a move"
+    );
 }
 
 /// One finger touching at `from`, moving and lifting at `to`, over three frames.

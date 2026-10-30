@@ -770,6 +770,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             edit_geometry: self.mode != Mode::View,
             text_ranges: self.playing.is_some_and(|p| p.text_ranges()),
             text_units: self.playing.is_some_and(|p| p.text_units()),
+            graphic_parts: self.playing.is_some_and(|p| p.graphic_parts()),
             ..*self.options
         };
         let drawn = match state.cache.drawn(self.deck, self.index, &options) {
@@ -1072,6 +1073,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             edit_geometry: self.mode == Mode::Edit,
             text_ranges: self.playing.is_some_and(|p| p.text_ranges()),
             text_units: self.playing.is_some_and(|p| p.text_units()),
+            graphic_parts: self.playing.is_some_and(|p| p.graphic_parts()),
             ..*self.options
         };
         // A show's slide at rest is drawn ahead by the cache's threads at the scale it will
