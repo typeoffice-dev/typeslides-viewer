@@ -23,6 +23,7 @@ import { Mockup } from "./lib/mockup.mjs";
 import { readStrings, text } from "./lib/strings.mjs";
 import { normalViewScenarios } from "./web/normal-view.mjs";
 import { webScenarios } from "./web/scenarios.mjs";
+import { touchScenarios } from "./web/touch.mjs";
 import { selectScenarios as webSelectScenarios } from "./web/select.mjs";
 import { hidingScenarios as webHidingScenarios } from "./web/hiding.mjs";
 
@@ -266,12 +267,12 @@ async function main() {
     /// holds 3% (1.7% measured on the start page against its own frame, 4.8% against the
     /// nearest other frame); bars and dialogs alone, denser in text, hold 4% (2.2% measured on
     /// the start page's bars).
-    async compare(rec, shot, frame, { size = [1600, 1000], mask, regions, shift, tolerance, reason, ignore }) {
+    async compare(rec, shot, frame, { size = [1600, 1000], mask, regions, shift, tolerance, reason, ignore, part }) {
       if (tolerance === undefined) {
         tolerance = regions ? 0.04 : 0.03;
       }
       const slug = frame.replace(/[^\p{L}\p{N}]+/gu, "-");
-      const reference = await mockup.draw(frame, shot.scale, join(shared.evidence, `${slug}.mockup.png`));
+      const reference = await mockup.draw(frame, shot.scale, join(shared.evidence, `${slug}.mockup.png`), part);
       const r = compareBlocks(shot.image, shot.scale, reference, shot.scale, {
         size,
         cell: 4,
@@ -318,7 +319,7 @@ async function main() {
   };
   mkdirSync(shared.evidence, { recursive: true });
   const desktop = desktopScenarios();
-  const web = [...webScenarios(), ...normalViewScenarios(), ...webSelectScenarios, ...webHidingScenarios];
+  const web = [...webScenarios(), ...normalViewScenarios(), ...webSelectScenarios, ...webHidingScenarios, ...touchScenarios];
   const implemented = [...desktop, ...web].map((s) => s.id);
   try {
     if (!opts.only || opts.only === "features") await features(browser, implemented);

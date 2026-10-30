@@ -29,6 +29,7 @@ viewer-command-next-window = Next Window
 viewer-command-normal = Normal
 viewer-command-sorter = Slide Sorter
 viewer-command-reading = Reading View
+viewer-command-slide-list = Slide list
 viewer-command-notes = Notes
     .menu = Slide Notes
 viewer-command-comments = Comments

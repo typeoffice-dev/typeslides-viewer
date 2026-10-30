@@ -28,11 +28,12 @@ use slideglance_l10n::{Language, Localizer};
 use slideglance_session::Session;
 use slideglance_viewer::commands::{
     COMMANDS, Chord, Command, Input, MENU_BAR, MenuRow, Need, Notation, PRESENTER_TOP, STATUS_BAR,
-    Slot, TOOLBAR, chord_text, commands, sheet, sheet_for, shortcut_text,
+    Slot, TOOLBAR, TOOLBAR_PHONE, TOOLBAR_PHONE_WIDE, chord_text, commands, sheet, sheet_for,
+    shortcut_text,
 };
 use slideglance_viewer::settings::Section;
 use slideglance_viewer::windows::WindowRequest;
-use slideglance_viewer::{Page, View, Viewer, resources};
+use slideglance_viewer::{ExportStage, Page, View, Viewer, resources};
 
 fn deck_folder() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../slideglance-canvas/tests/deck")
@@ -258,7 +259,8 @@ fn ran(v: &mut Viewer, command: Command, before: &Seen, out: &FullOutput, ctx: &
     let after = seen(v);
     let hits = before.hits;
     match command {
-        Command::ExportPdf => assert!(v.take_pdf().is_some()),
+        // No app takes the export's system part here: the browser's download dialog opens.
+        Command::ExportPdf => assert_eq!(v.pdf_export_stage(), ExportStage::Dialog),
         Command::Open => assert!(v.take_open_request()),
         Command::Find => assert!(ctx.memory(|m| m.focused()).is_some()),
         Command::NextResult => assert_eq!(after.hit, before.hit.map(|i| (i + 1) % hits)),
@@ -998,12 +1000,17 @@ fn asking_every_command_each_frame_draws_and_builds_nothing() {
 /// Every command the toolbar and the status bar place has the icon its widget draws.
 #[test]
 fn every_command_on_the_bars_has_its_icon() {
-    for slot in TOOLBAR.iter().chain(STATUS_BAR) {
+    for slot in TOOLBAR
+        .iter()
+        .chain(TOOLBAR_PHONE)
+        .chain(TOOLBAR_PHONE_WIDE)
+        .chain(STATUS_BAR)
+    {
         match *slot {
-            Slot::Command(command, _) | Slot::IconOnly(command, _) => {
+            Slot::Command(command, _) | Slot::IconOnly(command, _) | Slot::Menu(command) => {
                 assert!(command.spec().icon.is_some(), "{command:?}");
             }
-            Slot::Separator | Slot::Find | Slot::Zoom => {}
+            Slot::Separator | Slot::Find | Slot::Zoom | Slot::Position | Slot::FindButton => {}
         }
     }
 }
@@ -1037,6 +1044,8 @@ const SOURCES: &[(&str, &str)] = &[
     ("web/main.rs", include_str!("../../../apps/web/src/main.rs")),
     ("commands.rs", include_str!("../src/commands.rs")),
     ("dispatch.rs", include_str!("../src/dispatch.rs")),
+    ("gestures.rs", include_str!("../src/gestures.rs")),
+    ("export.rs", include_str!("../src/export.rs")),
     ("normal.rs", include_str!("../src/normal.rs")),
     ("hiding.rs", include_str!("../src/hiding.rs")),
     ("pdf.rs", include_str!("../src/pdf.rs")),
@@ -1072,7 +1081,10 @@ const SOURCES: &[(&str, &str)] = &[
 /// What `Viewer::run` does for a command, as the code that does it is written, and the files
 /// besides `dispatch.rs` that may write it, each for a reason that is no command.
 const ACTIONS: &[(&str, &[(&str, &str)])] = &[
-    (".request_pdf(", &[]),
+    (
+        ".begin_download(",
+        &[("export.rs", "an export with no app to save it")],
+    ),
     (".next_hit(", &[]),
     ("find_focus = true", &[]),
     (".request_open(", &[]),
@@ -1188,13 +1200,11 @@ fn every_entry_point_runs_a_command_through_dispatch() {
         ),
         ("show.rs", "self.run(ui.ctx(), command)"),
         ("show.rs", "self.run(&ctx, command)"),
-        ("normal.rs", "if let Some(command) = answer.pressed {"),
+        ("normal.rs", "Some(Pressed::Command(command)) => {"),
         ("normal.rs", "Some(StatusPress::Command(command)) => {"),
         ("normal.rs", "self.run(ctx, command)"),
-        (
-            "normal.rs",
-            "Some(Swipe::Left | Swipe::Up) => Some(Command::NextSlide)",
-        ),
+        ("normal.rs", "self.swiped(ui.ctx(), swipe)"),
+        ("gestures.rs", "Some(command) => self.run(ctx, command)"),
         ("sorter.rs", "self.run(ui.ctx(), Command::Normal)"),
         ("desktop/host.rs", "window.viewer.run(&ctx, command)"),
         ("web/main.rs", "self.viewer.run(ui.ctx(), Command::Open)"),

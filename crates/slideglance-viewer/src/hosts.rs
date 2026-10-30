@@ -29,6 +29,7 @@ use slideglance_look::widgets::{DialogButton, DialogKind, DialogSpec, Label};
 use crate::Viewer;
 use crate::commands::Command;
 use crate::dispatch::OpenRequest;
+use crate::download::DownloadForm;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::export::Form;
 #[cfg(not(target_arch = "wasm32"))]
@@ -56,6 +57,8 @@ pub(crate) enum ExportDialog {
 pub(crate) enum ViewerDialog {
     #[cfg(not(target_arch = "wasm32"))]
     Export(ExportDialog),
+    /// The PDF export the browser saves ([`crate::download`]).
+    Download(DownloadForm),
     /// A link pressed in a show ([`crate::links`]).
     #[cfg(not(target_arch = "wasm32"))]
     Link(LinkDialog),

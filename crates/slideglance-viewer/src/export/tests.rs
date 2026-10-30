@@ -21,6 +21,7 @@ use super::{
     ExportCause, ExportStage, Failed, Finished, Form, LeftOut, LeftOutKind, Run, SlideFault, Stage,
     cause_text, create_new, create_part, left_out, write_whole,
 };
+use crate::commands::Command;
 use crate::hosts::{ExportDialog, ViewerDialog};
 use crate::{PdfExportError, Viewer};
 
@@ -766,17 +767,27 @@ fn a_saved_pdf_is_opened_after_the_export_only_when_the_settings_ask() {
     }
 }
 
-/// The one-step export the web page uses (no dialog) starts from the setting that the hidden
-/// slides are included, as the dialog's checkbox does.
+/// The download dialog the web page uses (no export host) starts from the setting that the
+/// hidden slides are included, as the desktop dialog's checkbox does, and 「내보내기」 makes the
+/// PDF under the name typed.
 #[test]
-fn the_one_step_export_includes_the_hidden_slides_when_the_settings_say() {
+fn the_download_dialog_starts_from_the_settings_and_exports_under_the_name_typed() {
     let mut v = viewer();
     let shown = v.export_pdf(false).unwrap().pdf;
     let all = v.export_pdf(true).unwrap().pdf;
     assert_ne!(shown, all, "the test deck hides one slide");
-    v.request_pdf();
-    assert_eq!(v.take_pdf().unwrap().unwrap().pdf, shown);
-    v.change_settings(|s| s.pdf_hidden = true);
-    v.request_pdf();
-    assert_eq!(v.take_pdf().unwrap().unwrap().pdf, all);
+    let ctx = Context::default();
+    for (setting, expected) in [(false, &shown), (true, &all)] {
+        v.change_settings(|s| s.pdf_hidden = setting);
+        assert!(v.run(&ctx, Command::ExportPdf));
+        let Some(ViewerDialog::Download(form)) = v.hosts.dialogs.current().cloned() else {
+            panic!("no download dialog");
+        };
+        assert_eq!(form.hidden, setting);
+        v.hosts.dialogs.close();
+        v.download_name = Some("분기.pdf".into());
+        v.pdf = Some(v.export_pdf(form.hidden));
+        assert_eq!(&v.take_pdf().unwrap().unwrap().pdf, expected);
+        assert_eq!(v.pdf_name().as_deref(), Some("분기.pdf"));
+    }
 }

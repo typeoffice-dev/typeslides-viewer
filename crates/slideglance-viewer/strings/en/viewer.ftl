@@ -17,6 +17,7 @@ viewer-find-none = No results
 viewer-show-notes = Speaker Notes
 viewer-show-at-end = End of Show
 viewer-show-ended = End of slide show. Click to exit.
+    .touch = End of slide show. Tap to exit.
 
 ## What the status line says
 viewer-deck-problem = The presentation could not be built. { $reason }

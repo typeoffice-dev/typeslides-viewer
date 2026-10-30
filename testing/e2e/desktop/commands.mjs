@@ -81,6 +81,22 @@ export function entries(ctx, id) {
 
 export const commandScenarios = [
   {
+    // 「슬라이드 목록」 opens the phone's drawer: a desktop window, never shorter than 600, is
+    // never a phone, so its toolbar holds no 「슬라이드 n/N」 button and the command is offered
+    // nowhere (viewer.md 「휴대폰 등급」).
+    id: "desktop/phone-drawer-absent",
+    async run(ctx) {
+      const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
+      await using(await start(ctx, { args: [deck] }), async (app) => {
+        await waitPosition(ctx, app, 1);
+        const name = ctx.t("viewer-command-slide-list");
+        check(!(await app.find({ role: "AXButton", name })), `the desktop offers 「${name}」`);
+        const position = ctx.t("viewer-slide-position", { number: 1, count: 5 });
+        check(!(await app.find({ role: "AXButton", name: position })), "the desktop toolbar holds the phone's 「슬라이드 n/N」");
+      });
+    },
+  },
+  {
     id: "desktop/views",
     async run(ctx) {
       const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);

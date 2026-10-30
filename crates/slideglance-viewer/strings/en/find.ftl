@@ -7,3 +7,4 @@ viewer-find-results-title = { $count ->
     }
 viewer-find-result-slide = Slide { $number }
 viewer-find-result-notes = Slide { $number } · Notes
+viewer-find-close = Close

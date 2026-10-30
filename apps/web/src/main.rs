@@ -45,7 +45,7 @@ mod web {
     use std::time::Duration;
 
     use eframe::egui::{
-        Context, Key, Modifiers, Popup, PopupCloseBehavior, Rect, Response, Ui, pos2,
+        Context, Key, Modifiers, Popup, PopupCloseBehavior, Rect, Response, Ui, Vec2, pos2, vec2,
     };
     use eframe::{App, AppCreator, Frame, WebOptions, WebRunner};
     use js_sys::Uint8Array;
@@ -197,6 +197,9 @@ mod web {
             if self.viewer.take_fonts_retry() {
                 self.retry_fonts(ctx);
             }
+            // The orientation and the phone class are read from the layout viewport, which the
+            // on-screen keyboard does not shorten (viewer.md 「너비 등급과 터치 배치」 방향).
+            self.viewer.set_layout_size(layout_viewport());
             let mut inbox = self.inbox.borrow_mut();
             self.viewer
                 .press_counts(std::mem::take(&mut inbox.click_counts));
@@ -400,13 +403,23 @@ mod web {
                 }
                 return;
             }
+            // A phone shows the show on the whole screen held landscape, where the browser can
+            // lock the screen's orientation (Android's Chrome), and gives it back at the end
+            // (viewer.md 「휴대폰 등급」 슬라이드 쇼).
+            let phone = self.viewer.form().phone;
             match (showing, self.full_screen) {
                 (true, false) => {
                     self.full_screen = true;
                     request_full_screen();
+                    if phone {
+                        orientation("lock", Some("landscape"));
+                    }
                 }
                 (false, true) => {
                     self.full_screen = false;
+                    if phone {
+                        orientation("unlock", None);
+                    }
                     exit_full_screen();
                 }
                 _ => {}
@@ -422,14 +435,19 @@ mod web {
                 return;
             };
             let menu = opener.id.with("open-menu");
-            match (self.viewer.take_open(), &pickers.folder) {
+            // A phone opens files only (viewer.md 「휴대폰의 제약」), whatever the browser picks.
+            let folders = pickers
+                .folder
+                .as_ref()
+                .filter(|_| self.viewer.offers_folders());
+            match (self.viewer.take_open(), folders) {
                 (None, _) => {}
                 (Some(_), None) => pickers.file.click(),
                 (Some(OpenRequest::Any), Some(_)) => Popup::open_id(ui.ctx(), menu),
                 (Some(OpenRequest::Again(OpenAgain::Folder)), Some(folder)) => folder.click(),
                 (Some(OpenRequest::Again(OpenAgain::File)), Some(_)) => pickers.file.click(),
             }
-            let Some(folder_picker) = &pickers.folder else {
+            let Some(folder_picker) = folders else {
                 return;
             };
             let look = self.viewer.look();
@@ -1048,6 +1066,46 @@ mod web {
             .match_media("(prefers-reduced-motion: reduce)")
             .ok()??;
         Some(query.matches())
+    }
+
+    /// The layout viewport's size in CSS pixels (`innerWidth` x `innerHeight`), the points the
+    /// viewer reads its orientation and phone class from.
+    fn layout_viewport() -> Option<Vec2> {
+        let window = web_sys::window()?;
+        let width = window.inner_width().ok()?.as_f64()?;
+        let height = window.inner_height().ok()?.as_f64()?;
+        Some(vec2(width as f32, height as f32))
+    }
+
+    /// Calls `screen.orientation[method](argument)`, where the browser has it: Android's Chrome
+    /// locks the orientation of a page in full screen; iOS has no lock and is left as it is.
+    fn orientation(method: &str, argument: Option<&str>) {
+        let Some(screen) = web_sys::window().and_then(|w| w.screen().ok()) else {
+            return;
+        };
+        let Some(orientation) = Reflect::get(&screen, &JsValue::from_str("orientation")).ok()
+        else {
+            return;
+        };
+        let call = Reflect::get(&orientation, &JsValue::from_str(method))
+            .ok()
+            .and_then(|f| f.dyn_into::<Function>().ok());
+        let Some(call) = call else {
+            return;
+        };
+        let asked = match argument {
+            Some(a) => call.call1(&orientation, &JsValue::from_str(a)),
+            None => call.call0(&orientation),
+        };
+        // A lock the browser refuses (not in full screen yet, or no lock) leaves the page as it
+        // is; its rejected promise is handled so the console shows no unhandled rejection.
+        if let Ok(promise) = asked.and_then(|p| p.dyn_into::<Promise>()) {
+            spawn_local(async move {
+                if let Err(e) = JsFuture::from(promise).await {
+                    web_sys::console::info_1(&e);
+                }
+            });
+        }
     }
 
     /// Whether the page's main pointer is a finger (`pointer: coarse`): the viewer then draws

@@ -28,12 +28,12 @@ use slideglance_l10n::{Args, Localizer, Message, ScreenText};
 use slideglance_model::deck::Deck;
 use slideglance_pdf::{PdfError, PdfOutput, Undrawn, UndrawnKind};
 
+use crate::Viewer;
 use crate::hosts::{ExportDialog, ViewerDialog};
 use crate::jobs::{JobControl, JobEnd, JobId, JobRunner};
 use crate::keys;
 use crate::pdf::{Notices, PdfExportError, build_pdf, exported_slides};
 use crate::settings::PdfFolder;
-use crate::{Viewer, shown_in_show};
 
 use crate::recent::{PDF_EXTENSION as EXTENSION, pdf_file_name, shown_name};
 
@@ -451,7 +451,7 @@ impl Viewer {
             return;
         }
         let Some(host) = self.export.host.clone() else {
-            self.request_pdf();
+            self.begin_download();
             return;
         };
         if self.hosts.dialogs.current().is_some() {
@@ -492,7 +492,9 @@ impl Viewer {
     #[must_use]
     pub fn pdf_export_stage(&self) -> ExportStage {
         match self.hosts.dialogs.current() {
-            Some(ViewerDialog::Export(ExportDialog::Form(_))) => return ExportStage::Dialog,
+            Some(ViewerDialog::Export(ExportDialog::Form(_)) | ViewerDialog::Download(_)) => {
+                return ExportStage::Dialog;
+            }
             Some(ViewerDialog::Export(ExportDialog::Overwrite(_))) => {
                 return ExportStage::Overwrite;
             }
@@ -659,13 +661,7 @@ impl Viewer {
     /// How many slides the dialog's check box would add, and how many pages the export has
     /// with and without them: `(hidden, shown)`.
     pub(crate) fn export_counts(&self) -> (usize, usize) {
-        let Some(deck) = self.deck() else {
-            return (0, 0);
-        };
-        let shown = (0..deck.slides.len())
-            .filter(|i| shown_in_show(deck, *i))
-            .count();
-        (deck.slides.len() - shown, shown)
+        self.slide_counts()
     }
 
     /// The status line's progress text while an export runs.

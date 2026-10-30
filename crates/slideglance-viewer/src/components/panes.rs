@@ -12,6 +12,7 @@ use slideglance_canvas::Highlight;
 use slideglance_draw::Rect as SlideRect;
 use slideglance_l10n::ScreenText;
 use slideglance_look::fonts::bold;
+use slideglance_look::form::Metrics;
 use slideglance_look::palette::Palette;
 use slideglance_look::palette::colors;
 use slideglance_look::tokens::find::{
@@ -128,6 +129,7 @@ pub struct FindResults<'a> {
     title: ScreenText,
     rows: &'a [ResultRow],
     current: Option<usize>,
+    place: Option<Rect>,
 }
 
 impl<'a> FindResults<'a> {
@@ -146,17 +148,35 @@ impl<'a> FindResults<'a> {
             title,
             rows,
             current,
+            place: None,
         }
+    }
+
+    /// Draws the list in `rect`, as wide as it and at most as high, in place of the slide
+    /// area's top right: under the touch tablet's find popup, or under the phone's slide
+    /// (viewer.md 「너비 등급과 터치 배치」 도구 막대, 「휴대폰 등급」 찾기).
+    #[must_use]
+    pub fn placed(mut self, rect: Rect) -> Self {
+        self.place = Some(rect);
+        self
     }
 
     /// Draws the list over the top right of `ui`'s area; the row pressed.
     pub fn show(self, ui: &mut Ui) -> Option<usize> {
         let _ = self.look;
         let area = ui.max_rect();
-        let at = pos2(
-            area.right() - RESULTS_RIGHT - RESULTS_WIDTH,
-            area.top() + RESULTS_TOP,
-        );
+        let (at, width, height, area) = match self.place {
+            Some(rect) => (rect.min, rect.width(), rect.height(), rect),
+            None => (
+                pos2(
+                    area.right() - RESULTS_RIGHT - RESULTS_WIDTH,
+                    area.top() + RESULTS_TOP,
+                ),
+                RESULTS_WIDTH,
+                RESULTS_HEIGHT,
+                area,
+            ),
+        };
         let p = colors(ui);
         let mut pressed = None;
         let name = self.name.as_str().to_owned();
@@ -171,7 +191,7 @@ impl<'a> FindResults<'a> {
                     .corner_radius(CornerRadius::same(RESULTS_RADIUS))
                     .shadow(ui.style().visuals.popup_shadow)
                     .show(ui, |ui| {
-                        ui.set_width(RESULTS_WIDTH);
+                        ui.set_width(width);
                         ui.spacing_mut().item_spacing = Vec2::ZERO;
                         let title = RichText::new(self.title.as_str())
                             .size(RESULTS_TEXT)
@@ -185,10 +205,11 @@ impl<'a> FindResults<'a> {
                         rule(ui, Surface::Panel);
                         let list = ScrollArea::vertical()
                             .id_salt("slideglance-viewer find rows")
-                            .max_height(RESULTS_HEIGHT)
+                            .max_height(height)
                             .show(ui, |ui| {
                                 for (i, row) in self.rows.iter().enumerate() {
-                                    if result_row(ui, row, self.current == Some(i)).clicked() {
+                                    if result_row(ui, row, width, self.current == Some(i)).clicked()
+                                    {
                                         pressed = Some(i);
                                     }
                                 }
@@ -203,7 +224,7 @@ impl<'a> FindResults<'a> {
 }
 
 /// One row of the results list, lit when `current`.
-fn result_row(ui: &mut Ui, row: &ResultRow, current: bool) -> Response {
+fn result_row(ui: &mut Ui, row: &ResultRow, width: f32, current: bool) -> Response {
     let p = colors(ui);
     let font = FontId::new(RESULTS_TEXT, FontFamily::Proportional);
     let e = &row.excerpt;
@@ -218,14 +239,16 @@ fn result_row(ui: &mut Ui, row: &ResultRow, current: bool) -> Response {
     words.append(&before, 0.0, plain.clone());
     words.append(&e.matched, 0.0, marked);
     words.append(&after, 0.0, plain);
-    words.wrap.max_width = RESULTS_WIDTH - 2.0 * ROW_PADDING[0] - PLACE_WIDTH;
+    words.wrap.max_width = width - 2.0 * ROW_PADDING[0] - PLACE_WIDTH;
     words.wrap.max_rows = 1;
     let galley = ui.fonts_mut(|f| f.layout_job(words));
     let place = ui
         .painter()
         .layout_no_wrap(row.place.as_str().to_owned(), font, p.ink_2);
-    let height = galley.size().y.max(place.size().y) + 2.0 * ROW_PADDING[1];
-    let (rect, response) = ui.allocate_exact_size(vec2(RESULTS_WIDTH, height), Sense::click());
+    // At the touch sizes a row is at least the touch target high.
+    let height = (galley.size().y.max(place.size().y) + 2.0 * ROW_PADDING[1])
+        .max(Metrics::of(ui).min_target);
+    let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
     let painter = ui.painter();
     let fill = match (current, response.hovered()) {
         (true, _) => p.menu_hover,
@@ -239,12 +262,9 @@ fn result_row(ui: &mut Ui, row: &ResultRow, current: bool) -> Response {
         Stroke::new(LINE_WIDTH, p.line_soft),
     );
     let left = rect.left() + ROW_PADDING[0];
-    painter.galley(pos2(left, rect.top() + ROW_PADDING[1]), place, p.ink_2);
-    painter.galley(
-        pos2(left + PLACE_WIDTH, rect.top() + ROW_PADDING[1]),
-        galley,
-        p.ink,
-    );
+    let top = rect.center().y - galley.size().y.max(place.size().y) / 2.0;
+    painter.galley(pos2(left, top), place, p.ink_2);
+    painter.galley(pos2(left + PLACE_WIDTH, top), galley, p.ink);
     let name = format!(
         "{} {}{}{}",
         row.place.as_str(),

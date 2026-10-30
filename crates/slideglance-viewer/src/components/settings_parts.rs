@@ -2,11 +2,12 @@
 //! group of settings under its title, the breadcrumb above the license list and the about card.
 
 use egui::{
-    FontFamily, FontId, Label as EguiLabel, Rect, Response, RichText, Role, Sense, Ui, Widget,
-    WidgetInfo, pos2, vec2,
+    Align, FontFamily, FontId, Label as EguiLabel, Layout, Rect, Response, RichText, Role, Sense,
+    Ui, Widget, WidgetInfo, pos2, vec2,
 };
 use slideglance_l10n::ScreenText;
 use slideglance_look::fonts::bold;
+use slideglance_look::form::Form;
 use slideglance_look::palette::colors;
 use slideglance_look::tokens::{about, page, settings, text};
 use slideglance_look::widgets::Logo;
@@ -160,9 +161,14 @@ impl AboutCard {
     }
 
     /// Draws the card, the buttons under the facts drawn by `actions`.
+    /// On a phone the logo stands above the text (viewer.md 「휴대폰 등급」 설정).
     pub(crate) fn show<R>(self, ui: &mut Ui, actions: impl FnOnce(&mut Ui) -> R) -> R {
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = about::GAP;
+        let layout = match Form::get(ui.ctx()).phone {
+            true => Layout::top_down(Align::Min),
+            false => Layout::left_to_right(Align::Min),
+        };
+        ui.with_layout(layout, |ui| {
+            ui.spacing_mut().item_spacing = vec2(about::GAP, about::GAP);
             ui.add(self.logo);
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;

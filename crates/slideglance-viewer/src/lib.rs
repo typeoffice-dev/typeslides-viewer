@@ -61,6 +61,7 @@ pub mod commands;
 pub mod comments;
 pub mod components;
 mod dispatch;
+mod download;
 #[cfg(not(target_arch = "wasm32"))]
 mod export;
 #[cfg(not(target_arch = "wasm32"))]
@@ -72,8 +73,10 @@ pub mod font_fetch;
 mod font_report;
 pub mod font_store;
 mod fonts_ui;
+mod form;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod frames_building;
+mod gestures;
 mod hiding;
 mod hosts;
 #[cfg(not(target_arch = "wasm32"))]
@@ -88,6 +91,7 @@ mod notes_pane;
 #[cfg(not(target_arch = "wasm32"))]
 mod opening;
 mod pdf;
+mod phone;
 mod play;
 pub mod presenter;
 pub mod reason;
@@ -124,7 +128,7 @@ use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Instant;
 
-use egui::{Context, Theme, Ui, Vec2};
+use egui::{Context, InputOptions, Rect, Theme, Ui, Vec2};
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_canvas::DrawSource;
 use slideglance_canvas::{CanvasError, CanvasState, DeckFonts, Zoom};
@@ -135,7 +139,8 @@ use slideglance_font::InstalledSeen;
 use slideglance_font::{AppFontError, AppFonts};
 use slideglance_l10n::{Args, FALLBACK, Language, Localizer, Message, Resources, ScreenText};
 use slideglance_look::Look;
-use slideglance_look::gesture::SwipeReader;
+use slideglance_look::form::Form;
+use slideglance_look::gesture::{DoublePressReader, SwipeReader};
 use slideglance_look::tokens::window::SLIDE_LIST_WIDTH;
 use slideglance_look::wheel::WheelPager;
 use slideglance_look::widgets::{MessageKind, focus_ring};
@@ -402,9 +407,13 @@ pub struct Viewer {
     moved_at: f64,
     /// The finger a swipe on the normal view's slide is read from.
     slide_swipes: SwipeReader,
+    /// The double presses on the slide area (「창에 맞춤」).
+    double_presses: DoublePressReader,
     /// The scrolling over the normal view's slide that turns it.
     slide_wheel: WheelPager,
     pdf: Option<Result<PdfOutput, PdfExportError>>,
+    /// The file name typed in the download dialog, which the app saves the PDF under.
+    download_name: Option<String>,
     /// The PDF export a desktop window runs: its dialog, its thread and its bar.
     #[cfg(not(target_arch = "wasm32"))]
     export: export::Export,
@@ -454,7 +463,7 @@ pub struct Viewer {
     find_focus: bool,
     /// Where the last frame drew a field that takes text, in points.
     // The slide boxes take `Rect` (slideglance-draw) in this file; the screen's is egui's.
-    text_field: Option<egui::Rect>,
+    text_field: Option<Rect>,
     /// What 「열기」 asked the app's open dialog for since the app last looked.
     open_requested: Option<dispatch::OpenRequest>,
     /// Whether the app answers that request ([`Viewer::answer_open`]).
@@ -489,6 +498,25 @@ pub struct Viewer {
     system_languages: Vec<String>,
     /// Whether the main input is touch (viewer.md 「너비 등급과 터치 배치」 입력 종류).
     touch_input: bool,
+    /// The size the orientation and the phone class are read from, where it is not the
+    /// window's ([`Viewer::set_layout_size`]).
+    layout_size: Option<Vec2>,
+    /// The window's height this frame, which the keyboard shortens.
+    window_height: f32,
+    /// The window's form this frame ([`Viewer::form`]), read once it was read
+    /// (`form_read`), and the click duration egui had for a pointer.
+    form: Form,
+    form_read: bool,
+    pointer_click_duration: f64,
+    /// Whether the phone's slide list drawer and notes sheet are open.
+    drawer_open: bool,
+    notes_sheet_open: bool,
+    /// Whether the phone's find bar stands in the toolbar's place, and where the find field's
+    /// popup stood this frame (the touch tablet's), for the results list under it.
+    find_bar: bool,
+    find_popup: Option<Rect>,
+    /// Whether the narrow layout's settings show their menu page rather than a section's.
+    settings_menu_page: bool,
     /// The shape a press in the show landed on while 「트리거 재생」 runs for it.
     trigger_press: Option<NodeKey>,
     /// Whether the system asks for reduced motion; `None` until the app tells.
@@ -569,8 +597,10 @@ impl Default for Viewer {
             sorter_motion: normal::ListMotion::default(),
             moved_at: f64::NEG_INFINITY,
             slide_swipes: SwipeReader::default(),
+            double_presses: DoublePressReader::default(),
             slide_wheel: WheelPager::default(),
             pdf: None,
+            download_name: None,
             #[cfg(not(target_arch = "wasm32"))]
             export: export::Export::default(),
             message: None,
@@ -612,6 +642,16 @@ impl Default for Viewer {
             system_motion: None,
             trigger_press: None,
             touch_input: false,
+            layout_size: None,
+            window_height: 0.0,
+            form: Form::default(),
+            form_read: false,
+            pointer_click_duration: InputOptions::default().max_click_duration,
+            drawer_open: false,
+            notes_sheet_open: false,
+            find_bar: false,
+            find_popup: None,
+            settings_menu_page: false,
 
             about: None,
             licenses: settings_ui::Licenses::default(),
@@ -913,7 +953,7 @@ impl Viewer {
     /// on it, which its system requires before it shows the on-screen keyboard.
     #[must_use]
     // The slide boxes take `Rect` (slideglance-draw) in this file; the screen's is egui's.
-    pub fn text_field(&self) -> Option<egui::Rect> {
+    pub fn text_field(&self) -> Option<Rect> {
         self.text_field
     }
 
@@ -1127,6 +1167,7 @@ impl Viewer {
     /// keys are the command table's alone: egui's own zoom keys are turned off.
     pub fn show(&mut self, ui: &mut Ui) {
         self.look.apply_once(ui.ctx());
+        self.read_form(ui.ctx());
         // The theme the settings choose; the system's is followed by egui frame by frame. A
         // switch repaints the chrome in the other palette and rebuilds nothing.
         let theme = self.settings.appearance.preference();
@@ -1158,6 +1199,7 @@ impl Viewer {
         }
         self.draw_ahead(ui.ctx());
         self.show_dialogs(ui.ctx());
+        self.show_download_dialog(ui.ctx());
         focus_ring(ui.ctx(), self.settings.focus_always);
         self.place_window(ui);
         // The system shows the window's frames composed into its move to or from the whole

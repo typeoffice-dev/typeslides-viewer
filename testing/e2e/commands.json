@@ -1108,6 +1108,18 @@
         "Show",
         "Presenter"
       ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "View",
+      "id": "slide-list",
+      "inputs": [],
+      "label": "viewer-command-slide-list",
+      "needs": "Drawer",
+      "overPages": false,
+      "views": [
+        "Normal"
+      ]
     }
   ],
   "menuBar": [
@@ -1447,6 +1459,109 @@
       "label": null
     },
     "find",
+    {
+      "command": "settings",
+      "iconOnly": true,
+      "label": null
+    }
+  ],
+  "toolbarPhone": [
+    {
+      "command": "open",
+      "iconOnly": false,
+      "label": null
+    },
+    {
+      "command": "from-start",
+      "iconOnly": false,
+      "label": null
+    },
+    {
+      "command": "from-current",
+      "iconOnly": false,
+      "label": null
+    },
+    {
+      "command": "normal",
+      "menu": true
+    },
+    {
+      "command": "sorter",
+      "menu": true
+    },
+    {
+      "command": "reading",
+      "menu": true
+    },
+    "separator",
+    {
+      "command": "comments",
+      "menu": true
+    },
+    "separator",
+    {
+      "command": "export-pdf",
+      "menu": true
+    },
+    {
+      "command": "find",
+      "iconOnly": true
+    },
+    {
+      "command": "settings",
+      "iconOnly": true,
+      "label": null
+    }
+  ],
+  "toolbarPhoneWide": [
+    {
+      "command": "open",
+      "iconOnly": false,
+      "label": null
+    },
+    {
+      "command": "from-start",
+      "iconOnly": true,
+      "label": null
+    },
+    {
+      "command": "from-current",
+      "iconOnly": true,
+      "label": null
+    },
+    {
+      "command": "normal",
+      "iconOnly": true,
+      "label": null
+    },
+    {
+      "command": "sorter",
+      "iconOnly": true,
+      "label": null
+    },
+    {
+      "command": "reading",
+      "iconOnly": true,
+      "label": null
+    },
+    {
+      "command": "export-pdf",
+      "iconOnly": true,
+      "label": null
+    },
+    {
+      "command": "slide-list",
+      "position": true
+    },
+    {
+      "command": "notes",
+      "iconOnly": true,
+      "label": null
+    },
+    {
+      "command": "find",
+      "iconOnly": true
+    },
     {
       "command": "settings",
       "iconOnly": true,

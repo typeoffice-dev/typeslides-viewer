@@ -24,7 +24,7 @@ slideglance-look.workspace = true
 wasm-bindgen.workspace = true
 wasm-bindgen-futures.workspace = true
 js-sys.workspace = true
-web-sys = { workspace = true, features = ["Window", "Document", "Node", "Element", "HtmlElement", "HtmlCanvasElement", "HtmlInputElement", "FileList", "File", "Blob", "BlobPropertyBag", "Url", "HtmlAnchorElement", "Response", "Navigator", "Performance", "MediaQueryList", "console", "AddEventListenerOptions", "EventTarget", "DragEvent", "DataTransfer", "DataTransferItem", "DataTransferItemList", "FileSystemEntry", "FileSystemFileEntry", "FileSystemDirectoryEntry", "FileSystemDirectoryReader", "DomRect", "TouchEvent", "MouseEvent", "UiEvent", "TouchList", "Touch", "ReadableStream", "ReadableStreamDefaultReader", "VisualViewport", "Cache", "CacheStorage"] }
+web-sys = { workspace = true, features = ["Window", "Document", "Node", "Element", "HtmlElement", "HtmlCanvasElement", "HtmlInputElement", "FileList", "File", "Blob", "BlobPropertyBag", "Url", "HtmlAnchorElement", "Response", "Navigator", "Performance", "MediaQueryList", "console", "AddEventListenerOptions", "EventTarget", "DragEvent", "DataTransfer", "DataTransferItem", "DataTransferItemList", "FileSystemEntry", "FileSystemFileEntry", "FileSystemDirectoryEntry", "FileSystemDirectoryReader", "DomRect", "TouchEvent", "MouseEvent", "UiEvent", "TouchList", "Touch", "ReadableStream", "ReadableStreamDefaultReader", "VisualViewport", "Cache", "CacheStorage", "Screen"] }
 
 [build-dependencies]
 slideglance-about-build.workspace = true

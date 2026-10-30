@@ -20,6 +20,7 @@ use slideglance_look::widgets::{
 use slideglance_look::{Icon, Look};
 
 use crate::about::{APP_NAME, License, REPOSITORY};
+use crate::commands::Command;
 use crate::components::{AboutCard, Crumb, LicenseRow, LicenseTable, PageTitle, SettingGroup};
 use crate::keys::{
     VIEWER_ABOUT_COPIED_MESSAGE, VIEWER_ABOUT_COPY_INFO, VIEWER_ABOUT_COPYRIGHT,
@@ -53,6 +54,8 @@ use crate::{BarCommand, Page, Viewer};
 /// What the user did on a page of the settings.
 #[derive(Clone, Debug, PartialEq)]
 enum Intent {
+    /// Pressed 「설정」 in the narrow page's breadcrumb: the menu page again.
+    Menu,
     /// Chose the display language, `None` for the system language.
     Language(Option<Language>),
     /// Chose the theme of the screens.
@@ -156,31 +159,52 @@ impl Viewer {
         {
             let (look, l10n) = (&self.look, &self.l10n);
             let menu = Viewer::settings_menu(look, l10n, self.about.is_some(), section);
-            if let Some(answer) =
-                layout.pane(Edge::Left, MENU_WIDTH, Surface::Menu, |ui| menu.show(ui))
-            {
-                intents.push(menu_intent(answer));
-            }
-            layout.body(Surface::Panel, |ui| {
-                // The window's bar stands at the top of the page and moves the page below it.
-                pressed = bars.show_in_flow(ui, look, l10n);
-                info_page(ui, |ui| {
-                    ui.add(PageTitle(l10n.text(section.label())));
-                    scrolled(ui, "slideglance-viewer-settings", |ui| match section {
-                        Section::General => self.general_rows(ui, &mut intents),
-                        Section::View => {
-                            intents.extend(self.view_rows(ui).into_iter().map(Intent::View));
+            // The narrow layout has no room for the menu beside the page: the menu is a page of
+            // its own across the window, and a section's page names its way back in a
+            // breadcrumb (viewer.md 「너비 등급과 터치 배치」 설정 쪽).
+            let narrow = self.form.narrow();
+            if narrow && self.settings_menu_page {
+                if let Some(answer) = layout.body(Surface::Menu, |ui| menu.show(ui)) {
+                    intents.push(menu_intent(answer));
+                }
+            } else {
+                if !narrow
+                    && let Some(answer) =
+                        layout.pane(Edge::Left, MENU_WIDTH, Surface::Menu, |ui| menu.show(ui))
+                {
+                    intents.push(menu_intent(answer));
+                }
+                layout.body(Surface::Panel, |ui| {
+                    // The window's bar stands at the top of the page and moves the page below it.
+                    pressed = bars.show_in_flow(ui, look, l10n);
+                    info_page(ui, |ui| {
+                        if narrow {
+                            let crumb = Crumb::new(
+                                look,
+                                l10n.text(Command::Settings.spec().label),
+                                l10n.text(section.label()),
+                            );
+                            if crumb.show(ui) {
+                                intents.push(Intent::Menu);
+                            }
                         }
-                        Section::Show => {
-                            intents.extend(self.show_rows(ui).into_iter().map(Intent::Show));
-                        }
-                        Section::Fonts => self.font_rows(ui, &mut intents),
-                        Section::PdfExport => self.pdf_rows(ui, &mut intents),
-                        Section::Accessibility => self.accessibility_rows(ui, &mut intents),
-                        Section::About => self.about_card(ui, look, &mut intents),
+                        ui.add(PageTitle(l10n.text(section.label())));
+                        scrolled(ui, "slideglance-viewer-settings", |ui| match section {
+                            Section::General => self.general_rows(ui, &mut intents),
+                            Section::View => {
+                                intents.extend(self.view_rows(ui).into_iter().map(Intent::View));
+                            }
+                            Section::Show => {
+                                intents.extend(self.show_rows(ui).into_iter().map(Intent::Show));
+                            }
+                            Section::Fonts => self.font_rows(ui, &mut intents),
+                            Section::PdfExport => self.pdf_rows(ui, &mut intents),
+                            Section::Accessibility => self.accessibility_rows(ui, &mut intents),
+                            Section::About => self.about_card(ui, look, &mut intents),
+                        });
                     });
                 });
-            });
+            }
         }
         self.hosts.bars = bars;
         if let Some(outcome) = pressed {
@@ -571,7 +595,11 @@ impl Viewer {
                 Intent::View(intent) => self.apply_view_intent(intent),
                 Intent::Announce(on) => self.change_settings(|s| s.announce = on),
                 Intent::FocusAlways(on) => self.change_settings(|s| s.focus_always = on),
-                Intent::Section(section) => self.open_page(Page::Settings(section)),
+                Intent::Section(section) => {
+                    self.settings_menu_page = false;
+                    self.open_page(Page::Settings(section));
+                }
+                Intent::Menu => self.settings_menu_page = true,
                 Intent::Back => self.close_page(),
                 Intent::ShowLicenses => self.open_page(Page::Licenses),
                 Intent::CopyVersion => {

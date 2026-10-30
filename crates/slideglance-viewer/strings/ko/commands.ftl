@@ -29,6 +29,7 @@ viewer-command-next-window = 다음 창
 viewer-command-normal = 기본
 viewer-command-sorter = 여러 슬라이드
 viewer-command-reading = 읽기용 보기
+viewer-command-slide-list = 슬라이드 목록
 viewer-command-notes = 노트
     .menu = 슬라이드 노트
 viewer-command-comments = 메모

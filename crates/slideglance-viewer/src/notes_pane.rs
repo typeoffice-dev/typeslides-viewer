@@ -5,6 +5,8 @@
 //!
 //! Bound: the canvas's notes cache ([`slideglance_canvas::NOTES_LIMIT`] drawings, one picture).
 
+use std::sync::Arc;
+
 use egui::{Ui, vec2};
 use slideglance_color::{ResolvedColor, Rgb};
 use slideglance_look::palette::{LIGHT, colors};
@@ -76,9 +78,17 @@ impl Viewer {
         self.notes_pane.open
     }
 
-    /// The notes pane at the bottom of the normal view's body, when open and a slide is shown.
-    pub(crate) fn notes_pane(&mut self, layout: &mut WindowLayout<'_>) {
+    /// The notes pane at the bottom of the normal view's body, when open and a slide is shown:
+    /// as high as its edge was dragged, or `fixed` high (the height a portrait window leaves
+    /// under the strip).
+    pub(crate) fn notes_pane(&mut self, layout: &mut WindowLayout<'_>, fixed: Option<f32>) {
         if !self.notes_pane.open || self.slide_count() == 0 {
+            return;
+        }
+        if let Some(height) = fixed {
+            layout.pane(Edge::Bottom, height, Surface::Panel, |ui| {
+                self.notes_body(ui)
+            });
             return;
         }
         let name = self.l10n.text(VIEWER_NOTES_RESIZE_NAME);
@@ -95,7 +105,7 @@ impl Viewer {
     }
 
     /// The notes of the slide shown, drawn at the pane's width, or the line saying it has none.
-    fn notes_body(&mut self, ui: &mut Ui) {
+    pub(crate) fn notes_body(&mut self, ui: &mut Ui) {
         let width = f64::from(ui.available_width() / POINTS_PER_PX)
             .round()
             .max(1.0);
@@ -113,7 +123,7 @@ impl Viewer {
         let Some(built) = session.built() else {
             return;
         };
-        let deck = std::sync::Arc::clone(&built.deck);
+        let deck = Arc::clone(&built.deck);
         let options = fonts.options();
         let pane = self.notes_pane.options();
         let scale = f64::from(POINTS_PER_PX * ui.ctx().pixels_per_point());

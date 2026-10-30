@@ -14,6 +14,7 @@ use slideglance_l10n::Key as TextKey;
 use crate::commands::{Chord, Command, Input, Need, Notation, commands, shortcut_text};
 use crate::components::{CommandButton, Place};
 use crate::font_fetch::After;
+use crate::normal::{ListPlace, Placement};
 use crate::refusal::OpenAgain;
 use crate::settings::{OpenView, Section};
 use crate::{View, Viewer};
@@ -71,6 +72,9 @@ impl Viewer {
             Need::ShownSlide => self.targets_hold(false),
             Need::HiddenSlide => self.targets_hold(true),
             Need::Comments => !self.comments.threads.is_empty(),
+            Need::Drawer => {
+                self.slide_count() > 0 && Placement::of(self.form()).list == ListPlace::Drawer
+            }
             Need::Presenter => self.presenter_need(command),
             Need::Ink => self.has_ink(),
             Need::Absent => false,
@@ -156,7 +160,8 @@ impl Viewer {
             Command::Sorter => self.view == View::Sorter,
             Command::Reading => self.view == View::Reading,
             Command::ShowHidden => self.settings.show_hidden,
-            Command::Notes => self.view == View::Normal && self.notes_pane.open,
+            Command::Notes => self.view == View::Normal && self.notes_open_here(),
+            Command::SlideList => self.drawer_open,
             Command::Comments => self.comments.open && !self.comments.threads.is_empty(),
             Command::Pen
             | Command::Highlighter
@@ -183,10 +188,11 @@ impl Viewer {
         self.folders = offered;
     }
 
-    /// Whether the app's way to choose a presentation takes presentation folders.
+    /// Whether the app's way to choose a presentation takes presentation folders: never on a
+    /// phone, which opens PPTX files only (viewer.md 「휴대폰의 제약」).
     #[must_use]
     pub fn offers_folders(&self) -> bool {
-        self.folders
+        self.folders && !self.form().phone
     }
 
     /// Asks the app to show its open dialog: what 「열기」 does, wherever it is given (⌘O, the
@@ -247,12 +253,21 @@ impl Viewer {
             #[cfg(not(target_arch = "wasm32"))]
             Command::ExportPdf => self.begin_pdf_export(),
             #[cfg(target_arch = "wasm32")]
-            Command::ExportPdf => self.request_pdf(),
-            Command::Find => self.find_focus = true,
+            Command::ExportPdf => self.begin_download(),
+            Command::Find => {
+                self.find_focus = true;
+                // The phone opens its find bar in the toolbar's place (read where the form is).
+                self.find_bar = true;
+            }
             Command::NextResult => self.next_hit(true),
             Command::PreviousResult => self.next_hit(false),
             Command::Shortcuts => self.open_page(Page::Shortcuts),
-            Command::Settings => self.open_page(Page::Settings(Section::General)),
+            Command::Settings => {
+                // Opened in the narrow layout, the settings show their menu first; a wider
+                // window shows the menu beside the page whatever this says.
+                self.settings_menu_page = true;
+                self.open_page(Page::Settings(Section::General));
+            }
             Command::About => self.open_page(Page::Settings(Section::About)),
             Command::CloseWindow => ctx.send_viewport_cmd(ViewportCommand::Close),
             Command::Normal => self.set_view(View::Normal),
@@ -318,7 +333,8 @@ impl Viewer {
             // Desktop only: never enabled in the browser.
             #[cfg(target_arch = "wasm32")]
             Command::OpenInNewWindow | Command::NewWindow | Command::NextWindow => return false,
-            Command::Notes => self.notes_pane.open = !self.notes_pane.open,
+            Command::Notes => self.toggle_notes(),
+            Command::SlideList => self.drawer_open = !self.drawer_open,
             Command::Comments => self.comments.open = !self.comments.open,
             Command::GoToNumber
             | Command::AllSlides

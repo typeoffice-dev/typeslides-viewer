@@ -725,10 +725,112 @@
     },
     "web/build-progress": {
       "covers": []
+    },
+    "desktop/phone-drawer-absent": {
+      "covers": [
+        "command:slide-list@desktop"
+      ]
+    },
+    "web/touch-tablet": {
+      "covers": [
+        "frame:뷰어 태블릿 · 기본 · 가로",
+        "frame:뷰어 태블릿 · 기본 · 세로",
+        "frame:뷰어 태블릿 · 기본 · 좁은 폭",
+        "frame:뷰어 태블릿 · 기본 · 터치 목표",
+        "frame:뷰어 태블릿 · 발표자 보기 없음",
+        "frame:뷰어 태블릿 · 시작 쪽",
+        "frame:뷰어 태블릿 · 열기 메뉴"
+      ]
+    },
+    "web/touch-loading": {
+      "covers": [
+        "frame:뷰어 태블릿 · 앱 글꼴을 기다리는 중",
+        "frame:뷰어 태블릿 · 파일을 읽는 중",
+        "frame:뷰어 태블릿 · 프레젠테이션을 만드는 중",
+        "frame:뷰어 휴대폰 · 앱 글꼴을 기다리는 중",
+        "frame:뷰어 휴대폰 · 파일을 읽는 중",
+        "frame:뷰어 휴대폰 · 프레젠테이션을 만드는 중"
+      ]
+    },
+    "web/touch-tablet-views": {
+      "covers": [
+        "frame:뷰어 태블릿 · 기본 · 단추 이름",
+        "frame:뷰어 태블릿 · 여러 슬라이드",
+        "frame:뷰어 태블릿 · 읽기용 보기"
+      ]
+    },
+    "web/touch-tablet-show": {
+      "covers": [
+        "frame:뷰어 태블릿 · 슬라이드 쇼 · 가로",
+        "frame:뷰어 태블릿 · 슬라이드 쇼 · 세로",
+        "frame:뷰어 태블릿 · 슬라이드 쇼 · 펜",
+        "frame:뷰어 태블릿 · 슬라이드 쇼 끝"
+      ]
+    },
+    "web/touch-tablet-find": {
+      "covers": [
+        "frame:뷰어 태블릿 · 찾기 · 가로 화상 키보드",
+        "frame:뷰어 태블릿 · 찾기 · 화상 키보드"
+      ]
+    },
+    "web/touch-tablet-export": {
+      "covers": [
+        "frame:뷰어 태블릿 · PDF 내려받음",
+        "frame:뷰어 태블릿 · PDF로 내보내기"
+      ]
+    },
+    "web/touch-tablet-settings": {
+      "covers": [
+        "frame:뷰어 태블릿 · 설정 · 일반",
+        "frame:뷰어 태블릿 · 설정 · 정보",
+        "frame:뷰어 태블릿 · 설정 · 좁은 폭"
+      ]
+    },
+    "web/touch-tablet-message": {
+      "covers": [
+        "frame:뷰어 태블릿 · 메시지 막대 · 좁은 폭"
+      ]
+    },
+    "web/touch-tablet-gestures": {
+      "covers": []
+    },
+    "web/touch-phone": {
+      "covers": [
+        "command:slide-list@web",
+        "frame:뷰어 휴대폰 · 기본 · Android",
+        "frame:뷰어 휴대폰 · 기본 · 가로",
+        "frame:뷰어 휴대폰 · 기본 · 더 보기",
+        "frame:뷰어 휴대폰 · 기본 · 세로",
+        "frame:뷰어 휴대폰 · 노트 시트",
+        "frame:뷰어 휴대폰 · 슬라이드 목록 서랍",
+        "frame:뷰어 휴대폰 · 시작 쪽"
+      ]
+    },
+    "web/touch-phone-views": {
+      "covers": [
+        "frame:뷰어 휴대폰 · 슬라이드 쇼 · Android 가로",
+        "frame:뷰어 휴대폰 · 슬라이드 쇼 · iPhone 가로",
+        "frame:뷰어 휴대폰 · 슬라이드 쇼 · 세로",
+        "frame:뷰어 휴대폰 · 여러 슬라이드",
+        "frame:뷰어 휴대폰 · 읽기용 보기"
+      ]
+    },
+    "web/touch-phone-pages": {
+      "covers": [
+        "frame:뷰어 휴대폰 · PDF 내려받음",
+        "frame:뷰어 휴대폰 · PDF로 내보내기",
+        "frame:뷰어 휴대폰 · 메시지 막대",
+        "frame:뷰어 휴대폰 · 설정",
+        "frame:뷰어 휴대폰 · 설정 · 일반",
+        "frame:뷰어 휴대폰 · 설정 · 정보",
+        "frame:뷰어 휴대폰 · 찾기 · 화상 키보드"
+      ]
     }
   },
   "waiting": {
     "frame:뷰어 웹 · 전체 화면이 없는 쇼": "V35",
-    "frame:뷰어 · 설정 · 표시 언어를 바꿈": "V31"
+    "frame:뷰어 · 설정 · 표시 언어를 바꿈": "V31",
+    "frame:뷰어 태블릿 · 대화상자 · 좁은 폭": "V29",
+    "frame:뷰어 휴대폰 · 대화상자 시트": "V29"
   }
 }

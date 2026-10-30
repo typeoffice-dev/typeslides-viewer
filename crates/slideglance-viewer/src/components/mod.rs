@@ -302,6 +302,7 @@ pub struct ShowTools {
     screen: Rect,
     touch: bool,
     slide: Option<Rect>,
+    rows: bool,
 }
 
 impl ShowTools {
@@ -311,7 +312,16 @@ impl ShowTools {
             screen,
             touch: false,
             slide: None,
+            rows: false,
         }
+    }
+
+    /// Lets the buttons stand on two rows, where `add` ends the first ([`Ui::end_row`]): the
+    /// phone held upright has no room for one (viewer.md 「휴대폰 등급」 슬라이드 쇼).
+    #[must_use]
+    pub fn rows(mut self, rows: bool) -> Self {
+        self.rows = rows;
+        self
     }
 
     /// With touch input, over the screen whose slide stands at `slide`: its buttons stand the
@@ -345,7 +355,13 @@ impl ShowTools {
     /// Draws the bar and what `add` puts in it, and answers what `add` answers with the bar's
     /// response, which tells whether the pointer stands over it.
     pub fn show<R>(self, ctx: &Context, add: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
-        let corner = self.corner(show::TOOLS_BUTTON + 2.0 * show::TOOLS_PADDING);
+        let lines = if self.rows { 2.0 } else { 1.0 };
+        let gap = match self.touch {
+            true => touch::GAP,
+            false => show::TOOLS_GAP,
+        };
+        let corner = self
+            .corner(show::TOOLS_BUTTON * lines + gap * (lines - 1.0) + 2.0 * show::TOOLS_PADDING);
         // The bar shows and hides at once, as PowerPoint's slide show controls do.
         Area::new(Id::unique("slideglance-show-tools"))
             .fade_in(false)
@@ -359,12 +375,12 @@ impl ShowTools {
                     .corner_radius(CornerRadius::same(show::TOOLS_RADIUS))
                     .inner_margin(show::TOOLS_PADDING)
                     .show(ui, |ui| {
-                        ui.spacing_mut().item_spacing.x = match self.touch {
-                            true => touch::GAP,
-                            false => show::TOOLS_GAP,
-                        };
+                        ui.spacing_mut().item_spacing = vec2(gap, gap);
                         ui.set_min_height(show::TOOLS_BUTTON);
-                        ui.horizontal_centered(add).inner
+                        match self.rows {
+                            true => ui.horizontal_wrapped(add).inner,
+                            false => ui.horizontal_centered(add).inner,
+                        }
                     })
                     .inner
             })

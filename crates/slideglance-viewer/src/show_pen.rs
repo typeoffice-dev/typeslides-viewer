@@ -19,7 +19,7 @@ use slideglance_look::tokens::touch;
 use slideglance_model::deck::Deck;
 use slideglance_playback::ShowSettings;
 
-use crate::commands::{Command, Notation, shortcut_text};
+use crate::commands::{Command, Gesture, Notation, gesture_command, shortcut_text};
 use crate::components::{
     BlankScreen, GridSlide, InkLayer, ShowGrid, ShowMenuPressed, ShowMenuRow, ShowToolButton,
     show_menu,
@@ -495,8 +495,18 @@ impl Viewer {
                     }
                 }
             }
+            // The phone held upright ends the first row after the steps.
+            if command == Command::Next && self.show_tool_rows() {
+                ui.end_row();
+            }
         }
         pressed
+    }
+
+    /// Whether the show tools stand on two rows: a phone held upright.
+    pub(crate) fn show_tool_rows(&self) -> bool {
+        let form = self.form();
+        form.phone && form.portrait()
     }
 
     /// A row of a show tools menu for `command`.
@@ -592,9 +602,16 @@ impl Viewer {
     /// two fingers drawn together open the grid, spread they zoom the slide about their middle,
     /// and one finger held still is the laser pointer while it stays down, its release no step.
     pub(crate) fn show_gestures(&mut self, ctx: &Context) {
-        if !self.touch_input || !matches!(self.view, View::Show | View::Presenter) {
+        if !matches!(self.view, View::Show | View::Presenter) {
             return;
         }
+        // A gesture reaches the show only where the gesture table gives it its command and
+        // the command table enables that command.
+        let allowed = |v: &Viewer, gesture: Gesture, command: Command| {
+            gesture_command(v.view, gesture) == Some(command) && v.enabled(command)
+        };
+        let zooms = allowed(self, Gesture::Spread, Command::SlideZoom);
+        let lasers = allowed(self, Gesture::LongPress, Command::Laser);
         let fitted = self.show.as_ref().and_then(|s| s.fitted);
         let (multi, held, down) = ctx.input(|i| {
             let p = &i.pointer;
@@ -604,7 +621,9 @@ impl Viewer {
                 .press_origin()
                 .zip(p.interact_pos())
                 .is_some_and(|(o, at)| o.distance(at) <= touch::LONG_PRESS_REACH);
-            let long = still && near && since.is_some_and(|s| s >= touch::LONG_PRESS);
+            // A finger's hold, not a mouse button's.
+            let long =
+                still && near && i.any_touches() && since.is_some_and(|s| s >= touch::LONG_PRESS);
             (
                 i.multi_touch(),
                 long.then(|| p.interact_pos()).flatten(),
@@ -622,8 +641,8 @@ impl Viewer {
                 tools.pinch = Some(pinch);
                 if pinch <= touch::PINCH_GRID && !tools.grid {
                     tools.pinch = Some(1.0);
-                    command = Some(Command::AllSlides);
-                } else if pinch >= touch::SPREAD_ZOOM && tools.zoom.is_none() {
+                    command = Some(Gesture::Pinch);
+                } else if pinch >= touch::SPREAD_ZOOM && tools.zoom.is_none() && zooms {
                     tools.pinch = Some(1.0);
                     if let Some(fitted) = fitted {
                         tools.zoom = Some(SlideZoom::at(fitted, m.center_pos));
@@ -633,7 +652,7 @@ impl Viewer {
             None => tools.pinch = None,
         }
         match (held, fitted) {
-            (Some(at), Some(fitted)) if tools.tool == Tool::Arrow && multi.is_none() => {
+            (Some(at), Some(fitted)) if tools.tool == Tool::Arrow && multi.is_none() && lasers => {
                 tools.held_laser = true;
                 tools.pointer = Some(((at - fitted.min) / fitted.height().max(1.0)).to_pos2());
                 ctx.request_repaint();
@@ -649,8 +668,8 @@ impl Viewer {
         if down && !tools.held_laser {
             ctx.request_repaint_after(Duration::from_secs_f64(touch::LONG_PRESS));
         }
-        if let Some(command) = command {
-            self.run(ctx, command);
+        if let Some(gesture) = command {
+            self.gesture(ctx, gesture);
         }
     }
 }
