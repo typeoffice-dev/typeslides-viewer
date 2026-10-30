@@ -51,10 +51,7 @@ mod support;
 
 use std::path::PathBuf;
 
-use egui::{
-    Context, Event, Modifiers, PointerButton, Pos2, Rect, Role, TouchDeviceId, TouchId, TouchPhase,
-    pos2, vec2,
-};
+use egui::{Context, Event, Pos2, Rect, Role, TouchDeviceId, TouchId, TouchPhase, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_l10n::{Args, Language, Localizer, Message};
@@ -63,6 +60,7 @@ use slideglance_viewer::about::AboutInfo;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::keys::{VIEWER_PDF_DOWNLOADED, VIEWER_SLIDE_POSITION};
 use slideglance_viewer::{View, Viewer, resources};
+use support::touch::{finger, tap};
 use support::{Framed, deck_in, framed, framed_stepping, scratch, settle, viewer_in};
 
 /// The page sizes of the frames, in points: the tablet held landscape and upright and half of a
@@ -105,37 +103,6 @@ fn drawn(v: Viewer, size: (f32, f32)) -> Harness<'static, Framed> {
     let mut h = framed(v, Language::Korean, size);
     settle(&mut h, |s| &s.viewer);
     h
-}
-
-/// One finger pressing at `at` and lifting there, as a browser reports a tap: the touch and
-/// the pointer events egui's web runner makes of it.
-fn tap(h: &mut Harness<'static, Framed>, at: Pos2) {
-    finger(h, at, TouchPhase::Start);
-    // One frame between the press and the lift: a press held past the long press is no click.
-    h.step();
-    finger(h, at, TouchPhase::End);
-    h.run();
-}
-
-fn finger(h: &mut Harness<'static, Framed>, at: Pos2, phase: TouchPhase) {
-    let events = &mut h.input_mut().events;
-    events.push(Event::Touch {
-        device_id: TouchDeviceId(1),
-        id: TouchId(1),
-        phase,
-        pos: at,
-        force: None,
-    });
-    events.push(Event::PointerMoved(at));
-    match phase {
-        TouchPhase::Start | TouchPhase::End => events.push(Event::PointerButton {
-            pos: at,
-            button: PointerButton::Primary,
-            pressed: phase == TouchPhase::Start,
-            modifiers: Modifiers::NONE,
-        }),
-        TouchPhase::Move | TouchPhase::Cancel => {}
-    }
 }
 
 /// The centre of the first node labelled `label` that a press reaches.

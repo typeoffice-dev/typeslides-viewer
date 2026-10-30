@@ -8,6 +8,11 @@ import { serve } from "../lib/serve.mjs";
 import { readPng } from "../lib/png.mjs";
 import { MENU_PROBE, MENU_ROWS, OPEN_BUTTON, SETTLED, menuOpen } from "../../web-first-paint/page.mjs";
 
+/// The pickers' menu at the touch sizes: its 44 point rows under the primary button, and a
+/// point inside it that is the menu's white while it is open.
+const TOUCH_MENU_ROWS = { folder: { x: 70, y: 77 }, file: { x: 70, y: 123 } };
+const TOUCH_MENU_PROBE = { x: 170, y: 60, width: 1, height: 1 };
+
 /// The CSS size the page is opened at: the viewer.md window.
 export const VIEWPORT = { width: 1600, height: 1000 };
 
@@ -46,6 +51,9 @@ export class WebPage {
       );
     }
     const web = new WebPage(server, context, page, origin);
+    // A touch screen (`pointer: coarse`) draws the page bar's 「프레젠테이션 열기…」 as the
+    // primary button and its menu at the touch sizes.
+    web.touch = Boolean(device.hasTouch);
     page.on("request", (r) => {
       const path = new URL(r.url()).pathname;
       if (path.startsWith("/fonts/")) web.fontRequests.push({ path, at: Date.now() });
@@ -85,6 +93,7 @@ export class WebPage {
     this.fontRequests = [];
     this.errors = [];
     this.failed = [];
+    this.touch = false;
   }
 
   /// The performance marks, name → ms since navigation.
@@ -133,13 +142,14 @@ export class WebPage {
       if (give) {
         await give();
         await this.page.evaluate(SETTLED);
-      } else if (!menuOpen(await this.page.screenshot({ clip: MENU_PROBE }))) {
+      } else if (!menuOpen(await this.page.screenshot({ clip: this.touch ? TOUCH_MENU_PROBE : MENU_PROBE }))) {
         await this.click(OPEN_BUTTON.x, OPEN_BUTTON.y);
         await this.page.evaluate(SETTLED);
         continue;
       }
       const chooser = this.page.waitForEvent("filechooser", { timeout: 1000 }).catch(() => null);
-      await this.click(MENU_ROWS[kind].x, MENU_ROWS[kind].y);
+      const row = (this.touch ? TOUCH_MENU_ROWS : MENU_ROWS)[kind];
+      await this.click(row.x, row.y);
       const picked = await chooser;
       if (picked) {
         await picked.setFiles(path);

@@ -9,6 +9,8 @@
 //! | 「뷰어 · 글꼴을 받지 못함」 | `fonts_fetch_failed` |
 //! | 「뷰어 · 슬라이드 쇼 · 받지 않은 글꼴」 | `fonts_fetch_question` |
 //! | 「뷰어 · 설정 · 글꼴」 | `settings_fonts` |
+//! | 「뷰어 태블릿 · 대화상자 · 좁은 폭」 | `touch_fonts_question_narrow` |
+//! | 「뷰어 휴대폰 · 대화상자 시트」 | `phone_fonts_question` |
 //!
 //! Each opens the canvas's test deck with a run of Japanese on its first slide, over the app
 //! font set as a packaged app reads it: the Japanese Gothic group is not fetched.
@@ -32,12 +34,12 @@ use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::font_fetch::{FetchFailure, FontTransport};
 use slideglance_viewer::keys::{
-    VIEWER_FONTS_CONFIRM_START, VIEWER_FONTS_CONFIRM_TITLE, VIEWER_FONTS_DOWNLOAD,
-    VIEWER_FONTS_MISSING_TITLE,
+    VIEWER_FONTS_CANCEL, VIEWER_FONTS_CONFIRM_DOWNLOAD_START, VIEWER_FONTS_CONFIRM_START,
+    VIEWER_FONTS_CONFIRM_TITLE, VIEWER_FONTS_DOWNLOAD, VIEWER_FONTS_MISSING_TITLE,
 };
 use slideglance_viewer::settings::Section;
 use slideglance_viewer::{Page, View, Viewer, resources};
-use support::{common, scratch, viewer_in};
+use support::{common, scratch, touch, viewer_in};
 
 /// The window the frames are drawn in, as the mockup's frames are.
 const WINDOW: (f32, f32) = (1280.0, 800.0);
@@ -102,6 +104,20 @@ struct State {
 /// The viewer of `dir`'s app data with the Japanese deck opened over the store of the
 /// essential groups, fetching through `transport`, drawing the title bar.
 fn opened(dir: &Path, transport: Arc<Gated>) -> Viewer {
+    let mut viewer = opened_bare(dir, transport);
+    viewer.draw_title_bar(WINDOW_BUTTONS_WIDTH);
+    viewer
+}
+
+/// The deck opened as [`opened`] does, on a touch screen in a page: no title bar, the widgets
+/// at their touch sizes.
+fn opened_touch(dir: &Path, transport: Arc<Gated>) -> Viewer {
+    let mut viewer = opened_bare(dir, transport);
+    viewer.set_touch_input(true);
+    viewer
+}
+
+fn opened_bare(dir: &Path, transport: Arc<Gated>) -> Viewer {
     let store = support::shipped_store(dir);
     let deck = support::japanese_deck_in(dir, "분기 보고");
     let mut viewer = viewer_in(dir);
@@ -112,7 +128,6 @@ fn opened(dir: &Path, transport: Arc<Gated>) -> Viewer {
     viewer.set_font_transport(transport);
     viewer.open_path(&deck);
     support::opened(&mut viewer);
-    viewer.draw_title_bar(WINDOW_BUTTONS_WIDTH);
     viewer
 }
 
@@ -221,6 +236,24 @@ fn question_state(dir: &Path, language: Language, size: (f32, f32)) -> Harness<'
     h
 }
 
+/// The question before a show on a touch screen: in the narrow class a dialog with its buttons
+/// stacked, on a phone a sheet (mockup 「뷰어 태블릿 · 대화상자 · 좁은 폭」, 「뷰어 휴대폰 ·
+/// 대화상자 시트」).
+fn touch_question_state(
+    dir: &Path,
+    language: Language,
+    size: (f32, f32),
+) -> Harness<'static, State> {
+    let mut h = harness_in(opened_touch(dir, Gated::new(0, false)), language, size);
+    until(&mut h, "the confirmation", |v| v.bar().is_some());
+    let ctx = h.ctx.clone();
+    assert!(h.state_mut().viewer.run(&ctx, Command::LastSlide));
+    support::settle(&mut h, |s| &s.viewer);
+    assert!(h.state_mut().viewer.run(&ctx, Command::FromStart));
+    h.run();
+    h
+}
+
 fn settings_state(dir: &Path, language: Language, size: (f32, f32)) -> Harness<'static, State> {
     let mut viewer = opened(dir, Gated::new(0, false));
     // The Japanese Gothic group is fetched, as the mockup shows it.
@@ -308,6 +341,76 @@ fn settings() {
 /// Every frame fits in the pseudo language, Korean and English, in every window: no text is
 /// cut, runs out of its clip, leaves the screen or lies over another, save a status bar text
 /// on the left that ends in an ellipsis and the settings rows a scroll reaches.
+/// The touch screens' sizes of the question: the narrow class (590 x 740) and the phone held
+/// upright (393 x 659).
+const TOUCH_QUESTIONS: [(&str, (f32, f32)); 2] = [
+    ("touch_fonts_question_narrow", (590.0, 740.0)),
+    ("phone_fonts_question", (393.0, 659.0)),
+];
+
+#[test]
+fn touch_question_narrow() {
+    touch_question(TOUCH_QUESTIONS[0]);
+}
+
+#[test]
+fn phone_question() {
+    touch_question(TOUCH_QUESTIONS[1]);
+}
+
+/// The question at `size`, kept as the snapshot `name`: its buttons stacked, a press outside
+/// leaving it open.
+fn touch_question((name, size): (&str, (f32, f32))) {
+    let dir = scratch(&format!("frame-fetch-{name}"));
+    let mut h = touch_question_state(&dir, Language::Korean, size);
+    h.get_by_label(&korean(VIEWER_FONTS_CONFIRM_TITLE));
+    h.snapshot(name);
+    // The buttons stand one under the next, the primary one on top.
+    let start = h.get_by_label(&korean(VIEWER_FONTS_CONFIRM_START)).rect();
+    let fetch = h
+        .get_by_label(&korean(VIEWER_FONTS_CONFIRM_DOWNLOAD_START))
+        .rect();
+    assert!(
+        fetch.bottom() <= start.top(),
+        "{name}: 「받고 시작」 stands above 「그대로 시작」"
+    );
+    assert_eq!(h.state().viewer.view(), View::Normal);
+    // The question closes by its buttons only: a press outside leaves it.
+    touch::tap(&mut h, pos2(size.0 / 2.0, 30.0));
+    h.get_by_label(&korean(VIEWER_FONTS_CONFIRM_TITLE));
+}
+
+#[test]
+fn touch_questions_fit_in_every_language() {
+    pseudo::every_language(|language| {
+        let title = Localizer::new(language, &resources())
+            .text(VIEWER_FONTS_CONFIRM_TITLE)
+            .as_str()
+            .to_owned();
+        let cancel = Localizer::new(language, &resources())
+            .text(VIEWER_FONTS_CANCEL)
+            .as_str()
+            .to_owned();
+        for (name, size) in TOUCH_QUESTIONS {
+            let dir = scratch(&format!("fetch-fits-{name}-{language:?}"));
+            let h = touch_question_state(&dir, language, size);
+            let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(size.0, size.1));
+            // The question's own texts: those clipped to its frame, from its title to 「취소」.
+            // The page's texts under it (the phone's sheet covers the notes and the status bar)
+            // are covered, not cut.
+            let frame = h
+                .get_by_label(&title)
+                .rect()
+                .union(h.get_by_label(&cancel).rect());
+            let found: Vec<_> = pseudo::findings(h.output(), screen)
+                .into_iter()
+                .filter(|f| f.clip.expand(1.0).contains_rect(frame))
+                .collect();
+            assert!(found.is_empty(), "{name}, {language:?}: {found:#?}");
+        }
+    });
+}
+
 #[test]
 fn every_fetch_frame_fits_in_every_language() {
     pseudo::every_language(|language| {

@@ -1,7 +1,7 @@
 //! What the viewer's integration tests share: scratch folders, the canvas's test deck as a
 //! folder and as a PPTX file, a viewer whose app data is in a scratch folder, the parts of the
-//! status bar's right group as a frame draws them ([`status_right`]), and what the PDF export's
-//! tests share ([`export`]).
+//! status bar's right group as a frame draws them ([`status_right`]), what the PDF export's
+//! tests share ([`export`]) and a finger on a harness ([`touch`]).
 #![allow(dead_code)]
 
 use std::io::{Cursor, Read, Write};
@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 pub mod common;
 pub mod export;
 pub mod motion;
+pub mod touch;
 
 use egui::{Rect, Theme, pos2};
 use egui_kittest::Harness;
