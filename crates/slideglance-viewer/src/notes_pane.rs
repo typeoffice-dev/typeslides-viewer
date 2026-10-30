@@ -6,6 +6,8 @@
 //! Bound: the canvas's notes cache ([`slideglance_canvas::NOTES_LIMIT`] drawings, one picture).
 
 use egui::{Ui, vec2};
+use slideglance_color::{ResolvedColor, Rgb};
+use slideglance_look::palette::{LIGHT, colors};
 use slideglance_look::tokens::text::NOTES as NOTES_TEXT;
 use slideglance_look::tokens::window::{NOTES_HEIGHT, NOTES_INSET, NOTES_MAX, NOTES_MIN};
 use slideglance_look::widgets::{Edge, Surface, WindowLayout};
@@ -32,6 +34,9 @@ pub(crate) struct NotesPane {
     pub height: f32,
     /// The width the notes are set at, in px: the pane's width in the last frame that drew it.
     pub width: f64,
+    /// The colour the notes' words are drawn in: the theme's notes ink in the last frame that
+    /// drew the pane, every run colour alike, as PowerPoint draws its notes pane.
+    pub ink: Rgb,
 }
 
 impl Default for NotesPane {
@@ -40,12 +45,18 @@ impl Default for NotesPane {
             open: true,
             height: NOTES_HEIGHT,
             width: FIRST_WIDTH,
+            ink: ink_of(LIGHT.notes_ink.to_array()),
         }
     }
 }
 
+/// The colour of a theme's notes ink, given as its RGBA bytes.
+fn ink_of([r, g, b, _]: [u8; 4]) -> Rgb {
+    Rgb::new(r, g, b)
+}
+
 impl NotesPane {
-    /// How the notes are set: the pane's width, its insets and the notes' text size.
+    /// How the notes are set: the pane's width, its insets, the notes' text size and colour.
     pub(crate) fn options(&self) -> NotesPaneOptions {
         NotesPaneOptions {
             width: self.width,
@@ -53,6 +64,7 @@ impl NotesPane {
             font_size_pt: f64::from(NOTES_TEXT),
             font_family: None,
             font_family_ea: None,
+            colour: Some(ResolvedColor::opaque(self.ink)),
         }
     }
 }
@@ -92,6 +104,9 @@ impl Viewer {
             // The notes hits' boxes are where the notes stand at the width searched at.
             self.search_notes_again();
         }
+        // A theme switch sets the notes again in the other theme's ink; the notes cache keys its
+        // drawings by the pane options, so each slide's notes are drawn again once.
+        self.notes_pane.ink = ink_of(colors(ui).notes_ink.to_array());
         let (Some(session), Some(Ok(fonts))) = (&self.shown, &self.fonts) else {
             return;
         };
