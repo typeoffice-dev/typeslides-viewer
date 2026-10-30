@@ -58,9 +58,45 @@ impl FontGroupTable<'_> {
             .filter_map(|r| r.action.as_ref())
             .map(|t| Button::secondary(self.look, t.clone()).size(ui).y)
             .fold(line, f32::max);
-        let row_height = ROW_PADDING * 2.0 + button_height;
-        let (header, _) =
-            ui.allocate_exact_size(vec2(width, HEADER_PADDING * 2.0 + line), Sense::hover());
+        // A row is as tall as its tallest cell: a name or a state a narrow table wraps, or the
+        // button.
+        let wrapped = |text: &ScreenText, share: f32| {
+            ui.painter()
+                .layout(
+                    text.as_str().to_owned(),
+                    font.clone(),
+                    colors(ui).ink,
+                    width * share - CELL_PADDING * 2.0,
+                )
+                .size()
+                .y
+        };
+        let heights: Vec<f32> = self
+            .rows
+            .iter()
+            .map(|row| {
+                let state = match &row.state {
+                    FontGroupState::Text(t)
+                    | FontGroupState::Fetched(t)
+                    | FontGroupState::Fetching(_, t) => t,
+                };
+                let tallest = wrapped(&row.name, FONT_SHARES[0])
+                    .max(wrapped(&row.size, FONT_SHARES[1]))
+                    .max(wrapped(state, FONT_SHARES[2]))
+                    .max(button_height);
+                ROW_PADDING * 2.0 + tallest
+            })
+            .collect();
+        let header_height = self
+            .headers
+            .iter()
+            .zip(FONT_SHARES)
+            .map(|(text, share)| wrapped(text, share))
+            .fold(line, f32::max);
+        let (header, _) = ui.allocate_exact_size(
+            vec2(width, HEADER_PADDING * 2.0 + header_height),
+            Sense::hover(),
+        );
         let ink_2 = colors(ui).ink_2;
         for (column, (text, span)) in self.headers.iter().zip(spans(header)).enumerate() {
             let name = text.as_str().to_owned();
@@ -70,9 +106,12 @@ impl FontGroupTable<'_> {
                 Sense::hover(),
             )
             .widget_info(move || WidgetInfo::labeled(Role::ColumnHeader, true, name.clone()));
-            let galley = ui
-                .painter()
-                .layout_no_wrap(text.as_str().to_owned(), font.clone(), ink_2);
+            let galley = ui.painter().layout(
+                text.as_str().to_owned(),
+                font.clone(),
+                ink_2,
+                span.width() - CELL_PADDING * 2.0,
+            );
             let at = pos2(
                 span.left() + CELL_PADDING,
                 span.center().y - galley.size().y / 2.0,
@@ -81,8 +120,18 @@ impl FontGroupTable<'_> {
         }
         rule(ui, header);
         let mut pressed = None;
-        for (index, row) in self.rows.iter().enumerate() {
-            let (rect, response) = ui.allocate_exact_size(vec2(width, row_height), Sense::hover());
+        // The rows stand one under another, the body taken once, so a row's button takes no
+        // space of its own.
+        let (body, _) = ui.allocate_exact_size(vec2(width, heights.iter().sum()), Sense::hover());
+        let mut top = body.top();
+        for (index, (row, height)) in self.rows.iter().zip(&heights).enumerate() {
+            let rect = Rect::from_min_size(pos2(body.left(), top), vec2(width, *height));
+            top += height;
+            let response = ui.interact(
+                rect,
+                ui.scope_id().with(("font-row", index)),
+                Sense::hover(),
+            );
             if self.paint_row(ui, rect, row, &font) {
                 pressed = Some(index);
             }
