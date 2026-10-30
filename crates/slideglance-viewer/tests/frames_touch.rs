@@ -1,0 +1,619 @@
+//! The touch screens' frames (viewer.md 「너비 등급과 터치 배치」, the mockup's 「뷰어 태블릿」 and
+//! 「뷰어 휴대폰」 groups): the viewer with touch input in a window of each frame's page size,
+//! drawing the state the frame shows, kept as snapshots under `tests/snapshots/`
+//! (`UPDATE_SNAPSHOTS=1` writes them again). The browser around the page (its bars, the
+//! system's keyboard, its pickers and downloads) is the browser's, which the web lane's WebKit
+//! scenarios read; a frame whose state only the web page reaches is theirs.
+//!
+//! | Frame | Snapshot |
+//! | --- | --- |
+//! | 「뷰어 태블릿 · 기본 · 가로」 | `touch_wide` |
+//! | 「뷰어 태블릿 · 기본 · 세로」 | `touch_portrait` |
+//! | 「뷰어 태블릿 · 기본 · 좁은 폭」 | `touch_narrow` |
+//! | 「뷰어 태블릿 · 기본 · 단추 이름」 | `touch_name` |
+//! | 「뷰어 태블릿 · 기본 · 터치 목표」 | `touch_targets` |
+//! | 「뷰어 태블릿 · 여러 슬라이드」 | `touch_sorter` |
+//! | 「뷰어 태블릿 · 읽기용 보기」 | `touch_reading` |
+//! | 「뷰어 태블릿 · 슬라이드 쇼 · 가로」 | `touch_show_wide` |
+//! | 「뷰어 태블릿 · 슬라이드 쇼 · 세로」 | `touch_show_upright` |
+//! | 「뷰어 태블릿 · 슬라이드 쇼 · 펜」 | `touch_show_pen` |
+//! | 「뷰어 태블릿 · 슬라이드 쇼 끝」 | `touch_show_end` |
+//! | 「뷰어 태블릿 · 찾기 · 화상 키보드」 | `touch_find_keyboard` |
+//! | 「뷰어 태블릿 · 찾기 · 가로 화상 키보드」 | `touch_find_wide_keyboard` |
+//! | 「뷰어 태블릿 · PDF로 내보내기」 | `touch_export` |
+//! | 「뷰어 태블릿 · PDF 내려받음」 | `touch_downloaded` |
+//! | 「뷰어 태블릿 · 설정 · 일반」 | `touch_settings` |
+//! | 「뷰어 태블릿 · 설정 · 좁은 폭」 | `touch_settings_narrow` |
+//! | 「뷰어 태블릿 · 설정 · 정보」 | `touch_settings_about` |
+//! | 「뷰어 태블릿 · 메시지 막대 · 좁은 폭」 | `touch_message_narrow` |
+//! | 「뷰어 휴대폰 · 기본 · 세로」 | `phone_portrait` |
+//! | 「뷰어 휴대폰 · 기본 · 가로」 | `phone_landscape` |
+//! | 「뷰어 휴대폰 · 기본 · Android」 | `phone_android` |
+//! | 「뷰어 휴대폰 · 기본 · 더 보기」 | `phone_more` |
+//! | 「뷰어 휴대폰 · 슬라이드 목록 서랍」 | `phone_drawer` |
+//! | 「뷰어 휴대폰 · 노트 시트」 | `phone_notes_sheet` |
+//! | 「뷰어 휴대폰 · 여러 슬라이드」 | `phone_sorter` |
+//! | 「뷰어 휴대폰 · 읽기용 보기」 | `phone_reading` |
+//! | 「뷰어 휴대폰 · 슬라이드 쇼 · iPhone 가로」 | `phone_show_iphone` |
+//! | 「뷰어 휴대폰 · 슬라이드 쇼 · Android 가로」 | `phone_show_android` |
+//! | 「뷰어 휴대폰 · 슬라이드 쇼 · 세로」 | `phone_show_upright` |
+//! | 「뷰어 휴대폰 · 찾기 · 화상 키보드」 | `phone_find` |
+//! | 「뷰어 휴대폰 · PDF로 내보내기」 | `phone_export` |
+//! | 「뷰어 휴대폰 · PDF 내려받음」 | `phone_downloaded` |
+//! | 「뷰어 휴대폰 · 설정」 | `phone_settings` |
+//! | 「뷰어 휴대폰 · 설정 · 일반」 | `phone_settings_general` |
+//! | 「뷰어 휴대폰 · 설정 · 정보」 | `phone_settings_about` |
+//! | 「뷰어 휴대폰 · 메시지 막대」 | `phone_message` |
+
+#[path = "../../slideglance-look/tests/common/pseudo.rs"]
+mod pseudo;
+mod support;
+
+use std::path::PathBuf;
+
+use egui::{
+    Context, Event, Modifiers, PointerButton, Pos2, Rect, Role, TouchDeviceId, TouchId, TouchPhase,
+    pos2, vec2,
+};
+use egui_kittest::Harness;
+use egui_kittest::kittest::{NodeT, Queryable};
+use slideglance_l10n::{Args, Language, Localizer, Message};
+use slideglance_look::form::{Metrics, WidthClass};
+use slideglance_viewer::about::AboutInfo;
+use slideglance_viewer::commands::Command;
+use slideglance_viewer::keys::{VIEWER_PDF_DOWNLOADED, VIEWER_SLIDE_POSITION};
+use slideglance_viewer::{View, Viewer, resources};
+use support::{Framed, deck_in, framed, scratch, settle, viewer_in};
+
+/// The page sizes of the frames, in points: the tablet held landscape and upright and half of a
+/// split screen, under the browser's bars; the iPhone upright and landscape and an Android phone;
+/// the screens a show fills.
+const TABLET_WIDE: (f32, f32) = (1024.0, 674.0);
+const TABLET_UPRIGHT: (f32, f32) = (834.0, 1100.0);
+const TABLET_HALF: (f32, f32) = (590.0, 740.0);
+const TABLET_SCREEN: (f32, f32) = (1024.0, 768.0);
+const TABLET_SCREEN_UPRIGHT: (f32, f32) = (834.0, 1194.0);
+const PHONE_UPRIGHT: (f32, f32) = (393.0, 659.0);
+const PHONE_WIDE: (f32, f32) = (734.0, 322.0);
+const PHONE_SCREEN_WIDE: (f32, f32) = (852.0, 393.0);
+const PHONE_SCREEN_UPRIGHT: (f32, f32) = (393.0, 852.0);
+const ANDROID: (f32, f32) = (360.0, 696.0);
+const ANDROID_SCREEN_WIDE: (f32, f32) = (800.0, 360.0);
+
+fn korean() -> Localizer {
+    Localizer::new(Language::Korean, &resources())
+}
+
+/// A viewer with touch input showing the test deck copied into `name`'s scratch folder, and
+/// the folder.
+fn opened(name: &str) -> (Viewer, PathBuf) {
+    let dir = scratch(name);
+    let deck = deck_in(&dir, "분기 보고");
+    let mut v = viewer_in(&dir);
+    v.set_about(ABOUT);
+    v.set_touch_input(true);
+    v.open_path(&deck);
+    support::opened(&mut v);
+    (v, dir)
+}
+
+fn touch_viewer(name: &str) -> Viewer {
+    opened(name).0
+}
+
+fn drawn(v: Viewer, size: (f32, f32)) -> Harness<'static, Framed> {
+    let mut h = framed(v, Language::Korean, size);
+    settle(&mut h, |s| &s.viewer);
+    h
+}
+
+/// One finger pressing at `at` and lifting there, as a browser reports a tap: the touch and
+/// the pointer events egui's web runner makes of it.
+fn tap(h: &mut Harness<'static, Framed>, at: Pos2) {
+    finger(h, at, TouchPhase::Start);
+    // One frame between the press and the lift: a press held past the long press is no click.
+    h.step();
+    finger(h, at, TouchPhase::End);
+    h.run();
+}
+
+fn finger(h: &mut Harness<'static, Framed>, at: Pos2, phase: TouchPhase) {
+    let events = &mut h.input_mut().events;
+    events.push(Event::Touch {
+        device_id: TouchDeviceId(1),
+        id: TouchId(1),
+        phase,
+        pos: at,
+        force: None,
+    });
+    events.push(Event::PointerMoved(at));
+    match phase {
+        TouchPhase::Start | TouchPhase::End => events.push(Event::PointerButton {
+            pos: at,
+            button: PointerButton::Primary,
+            pressed: phase == TouchPhase::Start,
+            modifiers: Modifiers::NONE,
+        }),
+        TouchPhase::Move | TouchPhase::Cancel => {}
+    }
+}
+
+/// The centre of the first node labelled `label` that a press reaches.
+fn centre(h: &Harness<'static, Framed>, label: &str) -> Pos2 {
+    h.get_all_by_label(label)
+        .find(|n| n.accesskit_node().role() != Role::Label)
+        .unwrap_or_else(|| panic!("nothing labelled {label} to press"))
+        .rect()
+        .center()
+}
+
+/// The about data an app gives, as small as the page needs.
+const ABOUT: AboutInfo = AboutInfo {
+    version: "0.1.0-preview.14",
+    commit: Some("702c12f"),
+    licenses: &[],
+    groups: &[],
+    texts: &[],
+};
+
+fn normal(name: &str, size: (f32, f32)) -> Harness<'static, Framed> {
+    let mut h = drawn(touch_viewer(name), size);
+    h.snapshot(name);
+    h
+}
+
+#[test]
+fn touch_wide_snapshot() {
+    let h = normal("touch_wide", TABLET_WIDE);
+    // The wide class keeps the find field and 「열기」's name, and every zoom control.
+    assert!(h.query_by_label("열기").is_some());
+    h.get_by_role(Role::TextInput);
+    h.get_by_role(Role::Slider);
+}
+
+#[test]
+fn touch_portrait_snapshot() {
+    let h = normal("touch_portrait", TABLET_UPRIGHT);
+    // The find field is its button; the scale changes with two fingers, no slider.
+    assert!(h.query_by_role(Role::TextInput).is_none());
+    assert!(h.query_by_role(Role::Slider).is_none());
+}
+
+#[test]
+fn touch_narrow_snapshot() {
+    let h = normal("touch_narrow", TABLET_HALF);
+    // The narrow class leaves the language out of the status bar.
+    assert!(h.query_by_label("한국어").is_none());
+}
+
+#[test]
+fn phone_portrait_snapshot() {
+    let h = normal("phone_portrait", PHONE_UPRIGHT);
+    // The view buttons, 「메모」 and 「PDF로 내보내기」 stand in 「더 보기」.
+    assert!(h.query_by_label("더 보기").is_some());
+    assert!(h.query_by_label("PDF로 내보내기").is_none());
+}
+
+#[test]
+fn phone_landscape_snapshot() {
+    let h = normal("phone_landscape", PHONE_WIDE);
+    // No status bar, strip or notes: the position and 「노트」 stand in the toolbar.
+    let position = korean().text_with(
+        VIEWER_SLIDE_POSITION,
+        &Args::new().number("number", 1.0).number("count", 3.0),
+    );
+    h.get_by_label(position.as_str());
+    assert_eq!(h.get_all_by_label(position.as_str()).count(), 1);
+}
+
+#[test]
+fn phone_android_snapshot() {
+    normal("phone_android", ANDROID);
+}
+
+/// A long press on an icon button shows its name under it and runs nothing (viewer.md
+/// 「터치 제스처」 어디서나 길게 누르기).
+#[test]
+fn touch_name_snapshot() {
+    let v = touch_viewer("touch_name");
+    let mut h = drawn(v, TABLET_WIDE);
+    let at = centre(&h, "현재 슬라이드부터");
+    finger(&mut h, at, TouchPhase::Start);
+    for _ in 0..4 {
+        h.step();
+    }
+    h.run();
+    h.snapshot("touch_name");
+    finger(&mut h, at, TouchPhase::End);
+    h.run();
+    assert_eq!(
+        h.state().viewer.view(),
+        View::Normal,
+        "the long press ran nothing"
+    );
+}
+
+/// Every target the wide class draws is at least 44 points across both ways (viewer.md
+/// 「터치 치수」 터치 목표).
+#[test]
+fn touch_targets_snapshot() {
+    let mut h = drawn(touch_viewer("touch_targets"), TABLET_WIDE);
+    let target = Metrics::TOUCH.min_target;
+    let mut small = Vec::new();
+    for node in h.get_all_by_role(Role::Button) {
+        let r = node.rect();
+        if r.width() + 0.5 < target || r.height() + 0.5 < target {
+            small.push(format!("{:?} {r:?}", node.accesskit_node().label()));
+        }
+    }
+    assert!(small.is_empty(), "targets under 44: {small:#?}");
+    h.snapshot("touch_targets");
+}
+
+#[test]
+fn touch_sorter_snapshot() {
+    let mut v = touch_viewer("touch_sorter");
+    v.set_view(View::Sorter);
+    let mut h = drawn(v, TABLET_UPRIGHT);
+    h.snapshot("touch_sorter");
+    // One press opens the slide pressed.
+    let at = h.get_by_label("2").rect().center();
+    tap(&mut h, at);
+    assert_eq!(h.state().viewer.view(), View::Normal);
+}
+
+fn shown_with_tools(name: &str, view: View, size: (f32, f32)) -> Harness<'static, Framed> {
+    let mut v = touch_viewer(name);
+    v.set_view(view);
+    let mut h = drawn(v, size);
+    // A press in the black band under the slide shows the tools for 3 seconds.
+    tap(&mut h, pos2(size.0 / 2.0, size.1 - 4.0));
+    h
+}
+
+#[test]
+fn touch_reading_snapshot() {
+    let mut h = shown_with_tools("touch_reading", View::Reading, TABLET_SCREEN);
+    h.get_by_label("기본");
+    h.snapshot("touch_reading");
+}
+
+#[test]
+fn touch_show_wide_snapshot() {
+    let mut h = shown_with_tools("touch_show_wide", View::Show, TABLET_SCREEN);
+    h.get_by_label("쇼 마침");
+    h.snapshot("touch_show_wide");
+}
+
+#[test]
+fn touch_show_upright_snapshot() {
+    let mut h = shown_with_tools("touch_show_upright", View::Show, TABLET_SCREEN_UPRIGHT);
+    h.snapshot("touch_show_upright");
+}
+
+#[test]
+fn touch_show_pen_snapshot() {
+    let mut h = shown_with_tools("touch_show_pen", View::Show, TABLET_SCREEN);
+    let at = centre(&h, "펜");
+    tap(&mut h, at);
+    h.snapshot("touch_show_pen");
+}
+
+#[test]
+fn touch_show_end_snapshot() {
+    let mut v = touch_viewer("touch_show_end");
+    v.set_view(View::Show);
+    let mut h = drawn(v, TABLET_SCREEN);
+    let ctx = h.ctx.clone();
+    // 「다음」 until the show stands past its last slide, at its end screen.
+    for _ in 0..12 {
+        if h.state().viewer.showing().is_none() {
+            break;
+        }
+        h.state_mut().viewer.run(&ctx, Command::Next);
+        h.run();
+    }
+    h.get_all_by_label("슬라이드 쇼를 마쳤습니다. 화면을 누르면 끝냅니다.")
+        .next()
+        .expect("the end screen's words for a touch screen");
+    h.snapshot("touch_show_end");
+}
+
+/// The find with the on-screen keyboard up: the layout viewport stands taller than the
+/// window, the notes fold, and the results stand under the field's popup.
+fn find_with_keyboard(
+    name: &str,
+    size: (f32, f32),
+    layout: (f32, f32),
+) -> Harness<'static, Framed> {
+    let mut v = touch_viewer(name);
+    v.set_layout_size(Some(vec2(layout.0, layout.1)));
+    v.search("Sales");
+    let ctx = Context::default();
+    v.run(&ctx, Command::Find);
+    drawn(v, size)
+}
+
+#[test]
+fn touch_find_keyboard_snapshot() {
+    let mut h = find_with_keyboard("touch_find_keyboard", (834.0, 700.0), TABLET_UPRIGHT);
+    assert!(
+        h.state().viewer.form().portrait(),
+        "the keyboard changes no orientation"
+    );
+    h.snapshot("touch_find_keyboard");
+}
+
+#[test]
+fn touch_find_wide_keyboard_snapshot() {
+    let mut h = find_with_keyboard("touch_find_wide_keyboard", (1024.0, 360.0), TABLET_WIDE);
+    h.snapshot("touch_find_wide_keyboard");
+}
+
+fn exporting(name: &str, size: (f32, f32)) -> Harness<'static, Framed> {
+    let mut v = touch_viewer(name);
+    let ctx = Context::default();
+    assert!(v.run(&ctx, Command::ExportPdf));
+    drawn(v, size)
+}
+
+#[test]
+fn touch_export_snapshot() {
+    let mut h = exporting("touch_export", TABLET_UPRIGHT);
+    // The browser saves the file: no location row.
+    assert!(h.query_by_label("위치").is_none());
+    h.get_by_label("내보내기");
+    h.snapshot("touch_export");
+}
+
+fn downloaded(name: &str, size: (f32, f32)) -> Harness<'static, Framed> {
+    let mut v = touch_viewer(name);
+    v.notify(Message::new(
+        VIEWER_PDF_DOWNLOADED,
+        Args::new().text("file", "분기 보고.pdf"),
+    ));
+    drawn(v, size)
+}
+
+#[test]
+fn touch_downloaded_snapshot() {
+    let mut h = downloaded("touch_downloaded", TABLET_WIDE);
+    h.snapshot("touch_downloaded");
+}
+
+fn settings(name: &str, size: (f32, f32), section: Option<&str>) -> Harness<'static, Framed> {
+    let mut v = touch_viewer(name);
+    let ctx = Context::default();
+    v.run(&ctx, Command::Settings);
+    let mut h = drawn(v, size);
+    if let Some(section) = section {
+        let at = centre(&h, section);
+        tap(&mut h, at);
+    }
+    h
+}
+
+#[test]
+fn touch_settings_snapshot() {
+    let mut h = settings("touch_settings", TABLET_UPRIGHT, None);
+    h.snapshot("touch_settings");
+}
+
+#[test]
+fn touch_settings_narrow_snapshot() {
+    let mut h = settings("touch_settings_narrow", TABLET_HALF, Some("슬라이드 쇼"));
+    // The page names its way back to the menu.
+    h.get_by_label("설정");
+    h.snapshot("touch_settings_narrow");
+}
+
+#[test]
+fn touch_settings_about_snapshot() {
+    let mut h = settings("touch_settings_about", TABLET_WIDE, Some("정보"));
+    h.snapshot("touch_settings_about");
+}
+
+fn refused(name: &str, size: (f32, f32)) -> Harness<'static, Framed> {
+    let (mut v, dir) = opened(name);
+    let bad = dir.join("깨진 파일.pptx");
+    std::fs::write(&bad, b"not a package").unwrap();
+    v.open_path(&bad);
+    support::opened(&mut v);
+    drawn(v, size)
+}
+
+#[test]
+fn touch_message_narrow_snapshot() {
+    let mut h = refused("touch_message_narrow", TABLET_HALF);
+    h.snapshot("touch_message_narrow");
+}
+
+#[test]
+fn phone_more_snapshot() {
+    let mut h = drawn(touch_viewer("phone_more"), PHONE_UPRIGHT);
+    let at = centre(&h, "더 보기");
+    tap(&mut h, at);
+    h.get_by_label("PDF로 내보내기");
+    h.snapshot("phone_more");
+}
+
+#[test]
+fn phone_drawer_snapshot() {
+    let mut h = drawn(touch_viewer("phone_drawer"), PHONE_WIDE);
+    let position = korean().text_with(
+        VIEWER_SLIDE_POSITION,
+        &Args::new().number("number", 1.0).number("count", 3.0),
+    );
+    let at = centre(&h, position.as_str());
+    tap(&mut h, at);
+    h.snapshot("phone_drawer");
+    // A preview pressed goes to its slide and closes the drawer.
+    let at = h
+        .get_all_by_label_contains("2")
+        .last()
+        .unwrap()
+        .rect()
+        .center();
+    tap(&mut h, at);
+    assert_eq!(h.state().viewer.slide(), 1);
+}
+
+#[test]
+fn phone_notes_sheet_snapshot() {
+    let mut h = drawn(touch_viewer("phone_notes_sheet"), PHONE_WIDE);
+    let at = centre(&h, "노트");
+    tap(&mut h, at);
+    h.snapshot("phone_notes_sheet");
+}
+
+#[test]
+fn phone_sorter_snapshot() {
+    let mut v = touch_viewer("phone_sorter");
+    v.set_view(View::Sorter);
+    let mut h = drawn(v, PHONE_UPRIGHT);
+    h.snapshot("phone_sorter");
+}
+
+#[test]
+fn phone_reading_snapshot() {
+    let mut h = shown_with_tools("phone_reading", View::Reading, PHONE_SCREEN_WIDE);
+    h.snapshot("phone_reading");
+}
+
+#[test]
+fn phone_show_iphone_snapshot() {
+    let mut h = shown_with_tools("phone_show_iphone", View::Show, PHONE_WIDE);
+    h.snapshot("phone_show_iphone");
+}
+
+#[test]
+fn phone_show_android_snapshot() {
+    let mut h = shown_with_tools("phone_show_android", View::Show, ANDROID_SCREEN_WIDE);
+    h.snapshot("phone_show_android");
+}
+
+#[test]
+fn phone_show_upright_snapshot() {
+    let mut h = shown_with_tools("phone_show_upright", View::Show, PHONE_SCREEN_UPRIGHT);
+    // Two rows: 「쇼 마침」 · 「이전」 · 「다음」 over the rest.
+    let next = h.get_by_label("다음").rect();
+    let pen = h.get_by_label("펜").rect();
+    assert!(pen.top() > next.bottom(), "{next:?} {pen:?}");
+    h.snapshot("phone_show_upright");
+}
+
+#[test]
+fn phone_find_snapshot() {
+    let mut v = touch_viewer("phone_find");
+    v.set_layout_size(Some(vec2(PHONE_UPRIGHT.0, PHONE_UPRIGHT.1)));
+    let ctx = Context::default();
+    v.run(&ctx, Command::Find);
+    v.search("Sales");
+    let mut h = drawn(v, (393.0, 380.0));
+    h.get_by_label("닫기");
+    h.snapshot("phone_find");
+    let at = centre(&h, "닫기");
+    tap(&mut h, at);
+    assert!(
+        h.query_by_label("닫기").is_none(),
+        "「닫기」 gives the toolbar back"
+    );
+}
+
+#[test]
+fn phone_export_snapshot() {
+    let mut h = exporting("phone_export", PHONE_UPRIGHT);
+    h.snapshot("phone_export");
+}
+
+#[test]
+fn phone_downloaded_snapshot() {
+    let mut h = downloaded("phone_downloaded", ANDROID);
+    h.snapshot("phone_downloaded");
+}
+
+#[test]
+fn phone_settings_snapshot() {
+    let mut h = settings("phone_settings", PHONE_UPRIGHT, None);
+    centre(&h, "일반");
+    h.snapshot("phone_settings");
+}
+
+#[test]
+fn phone_settings_general_snapshot() {
+    let mut h = settings("phone_settings_general", PHONE_UPRIGHT, Some("일반"));
+    h.snapshot("phone_settings_general");
+}
+
+#[test]
+fn phone_settings_about_snapshot() {
+    let mut h = settings("phone_settings_about", PHONE_UPRIGHT, Some("정보"));
+    h.snapshot("phone_settings_about");
+}
+
+#[test]
+fn phone_message_snapshot() {
+    let mut h = refused("phone_message", PHONE_UPRIGHT);
+    h.snapshot("phone_message");
+}
+
+/// The form follows the window: the class by its width, the phone by its short side, the
+/// orientation by its sides.
+#[test]
+fn each_page_size_is_its_class() {
+    let cases = [
+        (TABLET_WIDE, WidthClass::Wide, false, false),
+        (TABLET_UPRIGHT, WidthClass::Regular, false, true),
+        (TABLET_HALF, WidthClass::Narrow, false, true),
+        (PHONE_UPRIGHT, WidthClass::Narrow, true, true),
+        (PHONE_WIDE, WidthClass::Regular, true, false),
+    ];
+    for (size, width, phone, portrait) in cases {
+        let h = drawn(touch_viewer(&format!("class-{}", size.0)), size);
+        let form = h.state().viewer.form();
+        assert_eq!(
+            (form.width, form.phone, form.portrait(), form.touch()),
+            (width, phone, portrait, true),
+            "{size:?}"
+        );
+    }
+}
+
+/// The touch layouts fit in the pseudo language, Korean and English: the normal view of each
+/// class, its toolbar's steps and its status bar.
+#[test]
+fn every_touch_frame_fits_in_every_language() {
+    pseudo::every_language(|language| {
+        for (n, size) in [
+            TABLET_WIDE,
+            TABLET_UPRIGHT,
+            TABLET_HALF,
+            PHONE_UPRIGHT,
+            PHONE_WIDE,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut v = touch_viewer(&format!("fits-{language:?}-{n}"));
+            v.set_language(language);
+            let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(size.0, size.1));
+            let mut h = framed(v, language, size);
+            settle(&mut h, |s| &s.viewer);
+            // The strip scrolls across: a preview past its end stands clipped by its scroll
+            // area, as a list's row past its lower edge does.
+            let strip = h.state().viewer.form().narrow() || size.1 > size.0;
+            let found: Vec<_> = pseudo::findings(h.output(), screen)
+                .into_iter()
+                .filter(|f| {
+                    let scrolled = matches!(f.cut, pseudo::Cut::Clipped | pseudo::Cut::OffScreen)
+                        && !f.clip.expand(1.0).contains_rect(f.at);
+                    !(strip && scrolled && f.clip.width() < size.0)
+                })
+                .collect();
+            assert!(
+                found.is_empty(),
+                "normal {size:?}, {language:?}: {found:#?}"
+            );
+        }
+    });
+}

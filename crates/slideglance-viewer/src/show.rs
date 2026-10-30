@@ -25,8 +25,9 @@ use egui::{
 };
 use slideglance_canvas::{AheadLimits, Canvas, CanvasError, Playing, Prepared, Zoom};
 use slideglance_draw::NodeKey;
+use slideglance_l10n::ScreenText;
 use slideglance_l10n::{Args, Message};
-use slideglance_look::gesture::{Swipe, SwipeReader};
+use slideglance_look::gesture::SwipeReader;
 use slideglance_look::tokens::show::READING_BAR_HEIGHT;
 use slideglance_look::wheel::{Pages, Turn, WheelPager};
 use slideglance_look::widgets::{Label, Surface, Tone, WindowLayout};
@@ -36,8 +37,8 @@ use slideglance_render::{RenderError, notes_text, slide_size};
 use crate::commands::Command;
 use crate::components::{EndScreen, FailedSlide, Place, ShowToolButton, ShowTools, TriggerSpot};
 use crate::keys::{
-    VIEWER_SHOW_AT_END, VIEWER_SHOW_ENDED, VIEWER_SHOW_TRIGGER, VIEWER_SLIDE_FAILED,
-    VIEWER_SLIDE_POSITION, VIEWER_SLIDES_FAILED_TITLE, VIEWER_SLIDES_SHOWN,
+    VIEWER_SHOW_AT_END, VIEWER_SHOW_ENDED, VIEWER_SHOW_ENDED__TOUCH, VIEWER_SHOW_TRIGGER,
+    VIEWER_SLIDE_FAILED, VIEWER_SLIDE_POSITION, VIEWER_SLIDES_FAILED_TITLE, VIEWER_SLIDES_SHOWN,
 };
 use crate::play::{Drawn, Playback};
 use crate::presenter::Presenting;
@@ -390,14 +391,8 @@ impl Viewer {
             }
             _ => None,
         };
-        match swiped {
-            Some(Swipe::Left) => {
-                self.run(ui.ctx(), Command::Next);
-            }
-            Some(Swipe::Right) => {
-                self.run(ui.ctx(), Command::Previous);
-            }
-            Some(Swipe::Up | Swipe::Down) | None => {}
+        if let Some(swipe) = swiped {
+            self.swiped(ui.ctx(), swipe);
         }
         // A wheel notch either way turns the show as PowerPoint's does: down or right is
         // 「다음」, up or left 「이전」 (viewer.md 「스크롤로 슬라이드 넘기기」).
@@ -498,6 +493,7 @@ impl Viewer {
         let slide = Rect::from_center_size(screen.center(), vec2(width, height));
         let drawn = ShowTools::new(screen)
             .touch(self.touch_input, slide)
+            .rows(self.show_tool_rows())
             .show(ctx, |ui| {
                 let mut pressed = None;
                 if self.touch_input {
@@ -529,6 +525,10 @@ impl Viewer {
     /// bar's height above and below, so it stands centred with the bar in the band under it
     /// (viewer.md 「치수」 읽기용 보기).
     fn reading(&mut self, ui: &mut Ui) {
+        if self.form().touch() {
+            self.touch_reading(ui);
+            return;
+        }
         let layout_ctx = ui.ctx().clone();
         let mut layout = WindowLayout::new(ui, "reading");
         self.title_bar(&layout_ctx, &mut layout);
@@ -553,6 +553,83 @@ impl Viewer {
         }
     }
 
+    /// The reading view on a touch screen (viewer.md 「너비 등급과 터치 배치」 쇼 도구 · 읽기 도구):
+    /// the slide on the whole page, and for 3 seconds after each press the reading tools,
+    /// 「기본」 with its name, 「이전」, 「슬라이드 n/N」 and 「다음」, in the band under the slide
+    /// when it holds them, else over the slide's lower left.
+    fn touch_reading(&mut self, ui: &mut Ui) {
+        let ctx = ui.ctx().clone();
+        let screen = ui.max_rect();
+        let mut pressed = None;
+        let layout = WindowLayout::new(ui, "reading");
+        layout.body(Surface::Show, |ui| pressed = self.play_slide(ui));
+        let now = ctx.input(|i| i.time);
+        let tools = self.show.as_ref().and_then(|s| s.tools.left(now));
+        let mut asked = None;
+        if let Some(left) = tools {
+            ctx.request_repaint_after(Duration::from_secs_f64(left));
+            let ratio = self.slide_ratio_known();
+            let height = (screen.width() * ratio).min(screen.height());
+            let width = height / ratio.max(f32::EPSILON);
+            let slide = Rect::from_center_size(screen.center(), vec2(width, height));
+            asked = ShowTools::new(screen)
+                .touch(true, slide)
+                .show(&ctx, |ui| {
+                    let mut asked = None;
+                    let normal = Command::Normal.spec();
+                    if let Some(icon) = normal.icon {
+                        let button =
+                            ShowToolButton::new(&self.look, icon, self.l10n.text(normal.label))
+                                .named(true);
+                        if ui.add(button).clicked() {
+                            asked = Some(Command::EndShow);
+                        }
+                    }
+                    self.step_tools(ui).or(asked)
+                })
+                .inner;
+        }
+        if let Some(command) = asked {
+            self.run(&ctx, command);
+        } else if let Some(on) = pressed {
+            self.show_pressed(&ctx, on.as_ref());
+        }
+    }
+
+    /// 「이전」, where the show stands and 「다음」 as show tool buttons; the command pressed.
+    fn step_tools(&self, ui: &mut Ui) -> Option<Command> {
+        let mut pressed = None;
+        for command in [Command::Previous, Command::Next] {
+            let spec = command.spec();
+            let Some(icon) = spec.icon else {
+                continue;
+            };
+            if command == Command::Next {
+                ui.add(Label::new(self.position_text()).tone(Tone::Dark));
+            }
+            let button = ShowToolButton::new(&self.look, icon, self.l10n.text(spec.label))
+                .enabled(self.enabled(command));
+            if ui.add(button).clicked() {
+                pressed = Some(command);
+            }
+        }
+        pressed
+    }
+
+    /// 「슬라이드 n/N」, or 「끝」 past the last slide.
+    fn position_text(&self) -> ScreenText {
+        let n = self.slide_count();
+        match self.showing() {
+            Some(i) => self.l10n.text_with(
+                VIEWER_SLIDE_POSITION,
+                &Args::new()
+                    .number("number", i as f64 + 1.0)
+                    .number("count", n as f64),
+            ),
+            None => self.l10n.text(VIEWER_SHOW_AT_END),
+        }
+    }
+
     /// The reading view's step buttons and where the show stands, on its dark bar; the command
     /// pressed, 「이전」 or 「다음」.
     fn step_controls(&self, ui: &mut Ui) -> Option<Command> {
@@ -561,16 +638,7 @@ impl Viewer {
         if self.draw_command(ui, Place::ToolbarIcon, Command::Previous, None, dark) {
             pressed = Some(Command::Previous);
         }
-        let n = self.slide_count();
-        let position = match self.showing() {
-            Some(i) => self.l10n.text_with(
-                VIEWER_SLIDE_POSITION,
-                &Args::new()
-                    .number("number", i as f64 + 1.0)
-                    .number("count", n as f64),
-            ),
-            None => self.l10n.text(VIEWER_SHOW_AT_END),
-        };
+        let position = self.position_text();
         let tone = if dark { Tone::Dark } else { Tone::Status };
         ui.add(Label::new(position).tone(tone));
         if self.draw_command(ui, Place::ToolbarIcon, Command::Next, None, dark) {
@@ -1030,7 +1098,11 @@ impl Viewer {
 
     /// The end screen, and whether it was pressed.
     fn end_screen(&self, ui: &mut Ui) -> bool {
-        let ended = self.l10n.text(VIEWER_SHOW_ENDED);
+        // A touch screen ends the show by a press anywhere (viewer.md 「뷰어 태블릿 · 슬라이드 쇼 끝」).
+        let ended = self.l10n.text(match self.form().touch() {
+            true => VIEWER_SHOW_ENDED__TOUCH,
+            false => VIEWER_SHOW_ENDED,
+        });
         let response = ui.add(EndScreen::new(ended.clone()));
         pressed(ui, &response, ended.as_str())
     }

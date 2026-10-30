@@ -31,8 +31,9 @@ use egui::{Rect, Theme, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_l10n::Language;
+use slideglance_look::form::Metrics;
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
-use slideglance_look::widgets::{MessageKind, ToolbarButton};
+use slideglance_look::widgets::MessageKind;
 use slideglance_viewer::settings::Appearance;
 use slideglance_viewer::{OpenRefusal, Viewer};
 use support::{KITTEST_MARGIN, common, deck_in, pptx_in, scratch, viewer_in};
@@ -447,12 +448,12 @@ fn the_find_hint_carries_its_key_and_settings_is_an_icon() {
     h.get_by_label("슬라이드에서 찾기");
     let settings = h.get_by_label("설정").rect();
     assert!(
-        settings.width() <= ToolbarButton::icon_width() + 0.5,
+        settings.width() <= Metrics::POINTER.toolbar_icon_width() + 0.5,
         "{settings:?}"
     );
     let named = h.get_by_label("처음부터").rect();
     assert!(
-        named.width() > ToolbarButton::icon_width() + 0.5,
+        named.width() > Metrics::POINTER.toolbar_icon_width() + 0.5,
         "{named:?}"
     );
 }

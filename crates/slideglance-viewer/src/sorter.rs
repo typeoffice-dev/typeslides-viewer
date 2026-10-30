@@ -104,10 +104,14 @@ impl Viewer {
         let copy = self.enabled(Command::CopySlideLocation);
         let downloads = &self.font_downloads;
         let waits = |groups: &[String]| groups.iter().any(|g| downloads.missing(g));
+        let form = self.form();
         let (canvas, l10n, chosen) = (&mut self.canvas, &self.l10n, self.slide);
         let (look, chosen_set) = (&self.look, &self.picked);
         let notation = Notation::of(ui.ctx());
         let (mut picked, mut opened, mut menu) = (None, None, None);
+        // A touch screen opens the slide pressed: choosing a slide to open with Return is a
+        // keyboard's step (viewer.md 「너비 등급과 터치 배치」 여러 슬라이드).
+        let opens_on_press = form.touch();
         // A first section's header stands 6 below the workspace's top and its previews keep
         // their 40 (viewer.md 「치수」 여러 슬라이드 · 섹션 머리글, 미리 보기).
         let top = match runs.first().is_some_and(|run| run.name.is_some()) {
@@ -155,7 +159,7 @@ impl Viewer {
                             .chosen(index == chosen || chosen_set.contains(&index))
                             .hidden(hidden),
                     );
-                    if response.double_clicked() {
+                    if response.double_clicked() || (opens_on_press && response.clicked()) {
                         opened = Some(index);
                     } else if response.clicked() {
                         picked = Some((index, ui.input(|i| i.modifiers)));

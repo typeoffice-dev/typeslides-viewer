@@ -40,17 +40,18 @@ use crate::keys::{
     VIEWER_COMMAND_PREVIOUS_RESULT, VIEWER_COMMAND_PREVIOUS_SLIDE, VIEWER_COMMAND_READING,
     VIEWER_COMMAND_RESTART_TIMER, VIEWER_COMMAND_RESUME_TIMER, VIEWER_COMMAND_SETTINGS,
     VIEWER_COMMAND_SETTINGS__MENU, VIEWER_COMMAND_SHORTCUTS, VIEWER_COMMAND_SHORTCUTS__TIPS,
-    VIEWER_COMMAND_SHOW_HIDDEN, VIEWER_COMMAND_SHOW_PRESENTER, VIEWER_COMMAND_SLIDE_ZOOM,
-    VIEWER_COMMAND_SORTER, VIEWER_COMMAND_SWAP_DISPLAYS, VIEWER_COMMAND_UNHIDE_SLIDE,
-    VIEWER_COMMAND_USE_SLIDE_SHOW, VIEWER_COMMAND_WHITE_SCREEN, VIEWER_COMMAND_ZOOM_FIT,
-    VIEWER_COMMAND_ZOOM_IN, VIEWER_COMMAND_ZOOM_OUT, VIEWER_GROUP_PRESENTATION, VIEWER_GROUP_SHOW,
-    VIEWER_GROUP_VIEW, VIEWER_KEY_ALT, VIEWER_KEY_BACKSPACE, VIEWER_KEY_CLICK, VIEWER_KEY_CTRL,
-    VIEWER_KEY_END, VIEWER_KEY_ENTER, VIEWER_KEY_ESCAPE, VIEWER_KEY_HOME, VIEWER_KEY_NUMBER,
-    VIEWER_KEY_PAGE_DOWN, VIEWER_KEY_PAGE_UP, VIEWER_KEY_RETURN, VIEWER_KEY_SHAPE_CLICK,
-    VIEWER_KEY_SHIFT, VIEWER_KEY_SPACE, VIEWER_MENU_APP, VIEWER_MENU_EDIT, VIEWER_MENU_FILE,
-    VIEWER_MENU_HELP, VIEWER_MENU_HIDE, VIEWER_MENU_HIDE_OTHERS, VIEWER_MENU_MINIMIZE,
-    VIEWER_MENU_QUIT, VIEWER_MENU_SERVICES, VIEWER_MENU_SHOW, VIEWER_MENU_SHOW_ALL,
-    VIEWER_MENU_VIEW, VIEWER_MENU_WINDOW, VIEWER_MENU_ZOOM, VIEWER_SHORTCUT,
+    VIEWER_COMMAND_SHOW_HIDDEN, VIEWER_COMMAND_SHOW_PRESENTER, VIEWER_COMMAND_SLIDE_LIST,
+    VIEWER_COMMAND_SLIDE_ZOOM, VIEWER_COMMAND_SORTER, VIEWER_COMMAND_SWAP_DISPLAYS,
+    VIEWER_COMMAND_UNHIDE_SLIDE, VIEWER_COMMAND_USE_SLIDE_SHOW, VIEWER_COMMAND_WHITE_SCREEN,
+    VIEWER_COMMAND_ZOOM_FIT, VIEWER_COMMAND_ZOOM_IN, VIEWER_COMMAND_ZOOM_OUT,
+    VIEWER_GROUP_PRESENTATION, VIEWER_GROUP_SHOW, VIEWER_GROUP_VIEW, VIEWER_KEY_ALT,
+    VIEWER_KEY_BACKSPACE, VIEWER_KEY_CLICK, VIEWER_KEY_CTRL, VIEWER_KEY_END, VIEWER_KEY_ENTER,
+    VIEWER_KEY_ESCAPE, VIEWER_KEY_HOME, VIEWER_KEY_NUMBER, VIEWER_KEY_PAGE_DOWN,
+    VIEWER_KEY_PAGE_UP, VIEWER_KEY_RETURN, VIEWER_KEY_SHAPE_CLICK, VIEWER_KEY_SHIFT,
+    VIEWER_KEY_SPACE, VIEWER_MENU_APP, VIEWER_MENU_EDIT, VIEWER_MENU_FILE, VIEWER_MENU_HELP,
+    VIEWER_MENU_HIDE, VIEWER_MENU_HIDE_OTHERS, VIEWER_MENU_MINIMIZE, VIEWER_MENU_QUIT,
+    VIEWER_MENU_SERVICES, VIEWER_MENU_SHOW, VIEWER_MENU_SHOW_ALL, VIEWER_MENU_VIEW,
+    VIEWER_MENU_WINDOW, VIEWER_MENU_ZOOM, VIEWER_SHORTCUT,
 };
 use Command as C;
 use Group::{Presentation as P, Show as S, View as V};
@@ -119,6 +120,7 @@ pub enum Command {
     HideSlide,
     UnhideSlide,
     ShowHidden,
+    SlideList,
 }
 
 impl Command {
@@ -280,6 +282,8 @@ pub enum Need {
     RecentWindow,
     /// An app that gave the about page its version and licenses ([`crate::Viewer::set_about`]).
     About,
+    /// A window whose slide list is a drawer (a phone held landscape) and a slide to list.
+    Drawer,
     /// A press on a shape of the slide shown that starts one of its trigger sequences.
     Trigger,
     /// One element of the slide shown selected (`slideglance_canvas::Mode::Read`).
@@ -513,6 +517,7 @@ pub const COMMANDS: &[CommandSpec] = &[
     row(C::HideSlide, "hide-slide", S, VIEWER_COMMAND_HIDE_SLIDE, Some(Icon::EyeOff), &[], When { views: BARRED, over_pages: false, needs: Need::ShownSlide }, false),
     row(C::UnhideSlide, "unhide-slide", S, VIEWER_COMMAND_UNHIDE_SLIDE, None, &[], When { views: BARRED, over_pages: false, needs: Need::HiddenSlide }, false),
     row(C::ShowHidden, "show-hidden", S, VIEWER_COMMAND_SHOW_HIDDEN, None, &[], with_slides(ALL), false),
+    row(C::SlideList, "slide-list", V, VIEWER_COMMAND_SLIDE_LIST, None, &[], When { views: NORMAL, over_pages: false, needs: Need::Drawer }, false),
 ];
 
 /// The rows of the menu a secondary click on an element of the slide opens (viewer.md
@@ -547,6 +552,14 @@ pub fn commands() -> impl Iterator<Item = &'static CommandSpec> {
 pub enum Slot {
     Command(Command, Option<TextKey>),
     IconOnly(Command, Option<TextKey>),
+    /// A command the toolbar keeps in 「더 보기」 however wide the window is.
+    Menu(Command),
+    /// The slide's position as a button that runs [`Command::SlideList`], in the row's right
+    /// group (the phone held landscape).
+    Position,
+    /// [`Command::Find`] as its icon in the row's right group, which opens the phone's find
+    /// bar in place of the toolbar.
+    FindButton,
     Separator,
     Find,
     Zoom,
@@ -565,6 +578,9 @@ impl Slot {
     pub fn command(self) -> Option<(Command, Option<TextKey>)> {
         match self {
             Slot::Command(c, l) | Slot::IconOnly(c, l) => Some((c, l)),
+            Slot::Menu(c) => Some((c, None)),
+            Slot::Position => Some((C::SlideList, None)),
+            Slot::FindButton => Some((C::Find, None)),
             Slot::Separator | Slot::Find | Slot::Zoom => None,
         }
     }
@@ -586,6 +602,103 @@ pub const TOOLBAR: &[Slot] = &[
     Slot::Separator,
     Slot::Command(C::ExportPdf, None),
     Slot::Find,
+    Slot::IconOnly(C::Settings, None),
+];
+
+/// A touch gesture the command table answers (viewer.md 「터치 제스처」). Presses on buttons,
+/// rows and previews are their widgets' own and are not listed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Gesture {
+    SwipeLeft,
+    SwipeRight,
+    SwipeUp,
+    SwipeDown,
+    /// Two quick presses on the same place.
+    DoublePress,
+    /// Two fingers drawn together.
+    Pinch,
+    /// Two fingers spread apart.
+    Spread,
+    /// One finger held still.
+    LongPress,
+}
+
+/// One row of the gesture table: the views it is read in, the gesture and the command it
+/// runs, which runs only where the command table enables it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GestureRow {
+    pub views: &'static [View],
+    pub gesture: Gesture,
+    pub command: Command,
+}
+
+const fn gesture(views: &'static [View], gesture: Gesture, command: Command) -> GestureRow {
+    GestureRow {
+        views,
+        gesture,
+        command,
+    }
+}
+
+const ZOOMED: &[View] = &[View::Normal, View::Sorter];
+
+/// The gestures as inputs of the command table (viewer.md 「터치 제스처」): each gesture runs
+/// its command through [`crate::Viewer::run`] like a key or a button.
+pub const GESTURES: &[GestureRow] = &[
+    gesture(NORMAL, Gesture::SwipeLeft, C::NextSlide),
+    gesture(NORMAL, Gesture::SwipeUp, C::NextSlide),
+    gesture(NORMAL, Gesture::SwipeRight, C::PreviousSlide),
+    gesture(NORMAL, Gesture::SwipeDown, C::PreviousSlide),
+    gesture(ZOOMED, Gesture::Spread, C::ZoomIn),
+    gesture(ZOOMED, Gesture::Pinch, C::ZoomOut),
+    gesture(NORMAL, Gesture::DoublePress, C::ZoomFit),
+    gesture(SHOWS, Gesture::SwipeLeft, C::Next),
+    gesture(SHOWS, Gesture::SwipeRight, C::Previous),
+    gesture(SHOW, Gesture::Pinch, C::AllSlides),
+    gesture(SHOW, Gesture::Spread, C::SlideZoom),
+    gesture(SHOW, Gesture::LongPress, C::Laser),
+];
+
+/// The command `gesture` runs in `view`, if the table has one.
+#[must_use]
+pub fn gesture_command(view: View, gesture: Gesture) -> Option<Command> {
+    GESTURES
+        .iter()
+        .find(|row| row.gesture == gesture && row.views.contains(&view))
+        .map(|row| row.command)
+}
+
+/// The phone's toolbar held upright (viewer.md 「휴대폰 등급」 도구 막대): 「열기」, the show
+/// buttons, then 「슬라이드에서 찾기」, 「더 보기」 and 「설정」 at the right end; 「더 보기」 holds
+/// the view buttons │ 「메모」 │ 「PDF로 내보내기」.
+pub const TOOLBAR_PHONE: &[Slot] = &[
+    Slot::Command(C::Open, None),
+    Slot::Command(C::FromStart, None),
+    Slot::Command(C::FromCurrent, None),
+    Slot::Menu(C::Normal),
+    Slot::Menu(C::Sorter),
+    Slot::Menu(C::Reading),
+    Slot::Separator,
+    Slot::Menu(C::Comments),
+    Slot::Separator,
+    Slot::Menu(C::ExportPdf),
+    Slot::FindButton,
+    Slot::IconOnly(C::Settings, None),
+];
+
+/// The phone's toolbar held landscape: the regular class's icons with no separators, and
+/// 「슬라이드 n/N」 and 「노트」, which open the slide list drawer and the notes sheet.
+pub const TOOLBAR_PHONE_WIDE: &[Slot] = &[
+    Slot::Command(C::Open, None),
+    Slot::IconOnly(C::FromStart, None),
+    Slot::IconOnly(C::FromCurrent, None),
+    Slot::IconOnly(C::Normal, None),
+    Slot::IconOnly(C::Sorter, None),
+    Slot::IconOnly(C::Reading, None),
+    Slot::IconOnly(C::ExportPdf, None),
+    Slot::Position,
+    Slot::IconOnly(C::Notes, None),
+    Slot::FindButton,
     Slot::IconOnly(C::Settings, None),
 ];
 

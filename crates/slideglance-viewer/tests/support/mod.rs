@@ -348,7 +348,12 @@ pub fn status_right<S>(
                 ]
                 .map(|key| l10n.text(key)),
             ),
-            Slot::Zoom | Slot::Separator | Slot::Find => {}
+            Slot::Zoom
+            | Slot::Separator
+            | Slot::Find
+            | Slot::Menu(_)
+            | Slot::Position
+            | Slot::FindButton => {}
         }
     }
     let bar = status_bar(screen);

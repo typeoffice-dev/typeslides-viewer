@@ -7,7 +7,7 @@
 
 use std::collections::BTreeSet;
 
-use egui::{Theme, Ui};
+use egui::{Rect as ScreenRect, Theme, Ui, pos2};
 use slideglance_canvas::Highlight;
 use slideglance_draw::Rect;
 use slideglance_l10n::Args;
@@ -254,6 +254,7 @@ impl Viewer {
 
     /// Closes the find: the text, the hits and their marks go.
     pub fn close_find(&mut self) {
+        self.find_bar = false;
         self.query.clear();
         self.hits.clear();
         self.hit = None;
@@ -311,9 +312,23 @@ impl Viewer {
     /// The results list at the slide area's top right while a search found something (mockup
     /// `.vw-fres`); a row pressed shows its hit.
     pub(crate) fn find_results(&mut self, ui: &mut Ui) {
+        self.find_results_in(ui, None);
+    }
+
+    /// The results list in `place`, or at the slide area's top right; under the touch tablet's
+    /// find popup while it is open (viewer.md 「너비 등급과 터치 배치」 도구 막대).
+    pub(crate) fn find_results_in(&mut self, ui: &mut Ui, place: Option<ScreenRect>) {
         if self.hits.is_empty() || self.view != View::Normal {
             return;
         }
+        let place = place.or_else(|| {
+            let popup = self.find_popup.take()?;
+            let bottom = ui.max_rect().bottom();
+            Some(ScreenRect::from_min_max(
+                popup.left_bottom(),
+                pos2(popup.right(), bottom),
+            ))
+        });
         let l10n = &self.l10n;
         let title = l10n.text_with(
             VIEWER_FIND_RESULTS_TITLE,
@@ -335,14 +350,17 @@ impl Viewer {
                 }
             })
             .collect();
-        let pressed = FindResults::new(
+        let mut results = FindResults::new(
             &self.look,
             l10n.text(VIEWER_FIND_RESULTS_NAME),
             title,
             &rows,
             self.hit,
-        )
-        .show(ui);
+        );
+        if let Some(place) = place {
+            results = results.placed(place);
+        }
+        let pressed = results.show(ui);
         if let Some(i) = pressed {
             self.show_hit(i);
         }

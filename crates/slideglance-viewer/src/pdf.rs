@@ -253,11 +253,6 @@ impl Viewer {
         build_pdf(deck, &fonts.options(), &slides, &notices, &mut |_| true)
     }
 
-    /// Exports the deck's shown slides for the app to save ([`Viewer::take_pdf`]).
-    pub(crate) fn request_pdf(&mut self) {
-        self.pdf = Some(self.export_pdf(self.settings.pdf_hidden));
-    }
-
     /// The export the viewer's 「Export PDF」 made, once; the app saves it where it saves
     /// files and reports where with [`Viewer::notify`].
     pub fn take_pdf(&mut self) -> Option<Result<PdfOutput, PdfExportError>> {

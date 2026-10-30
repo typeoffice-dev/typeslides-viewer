@@ -68,7 +68,7 @@ export class Mockup {
   }
 
   /// Draws the window of frame `name` at `scale` pixels per point into `out`; returns the image.
-  async draw(name, scale, out) {
+  async draw(name, scale, out, part) {
     const file = await this.pageOf(name);
     const page = await this.browser.newPage({
       viewport: { width: 1900, height: 1300 },
@@ -77,7 +77,8 @@ export class Mockup {
     try {
       await page.goto(`file://${file}#s=${encodeURIComponent(name)}`);
       await page.addStyleTag({ content: ".stage .scaler { transform: none !important; }" });
-      const win = page.locator(".stage .scaler > *").first();
+      // A touch frame stands its page in a device beside a legend: `part` names the page.
+      const win = page.locator(part ? `.stage .scaler ${part}` : ".stage .scaler > *").first();
       await win.waitFor();
       // The mockup's icons and fonts are inline; one frame settles the layout.
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r())));

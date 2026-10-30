@@ -1,5 +1,5 @@
 //! The end-to-end feature list (`testing/e2e`): every command of the command table on each
-//! app that has it, every frame of the mockup's 「뷰어」 and 「뷰어 웹」 groups
+//! app that has it, every frame of the mockup's 「뷰어」, 「뷰어 웹」, 「뷰어 태블릿」 and 「뷰어 휴대폰」 groups
 //! (`testing/e2e/mockup-frames.json`, which the lane writes from the mockup pages and fails on
 //! when it differs) and every state viewer.md names under 「상태와 문구」 is either covered by
 //! an end-to-end scenario or waits for the plan task that builds it
@@ -18,10 +18,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
-use slideglance_l10n::Key as TextKey;
+use slideglance_l10n::{Key as TextKey, Language, Localizer};
 use slideglance_viewer::commands::{
-    COMMANDS, Input, MENU_BAR, MenuRow, Need, STATUS_BAR, Slot, TOOLBAR,
+    COMMANDS, GESTURES, Input, MENU_BAR, MenuRow, Need, STATUS_BAR, Slot, TOOLBAR, TOOLBAR_PHONE,
+    TOOLBAR_PHONE_WIDE,
 };
+use slideglance_viewer::{View, resources};
 use viewer_md::viewer_md;
 
 fn e2e() -> PathBuf {
@@ -51,6 +53,9 @@ fn slots(slots: &[Slot]) -> Value {
                     "label": l.map(text_key),
                     "iconOnly": matches!(slot, Slot::IconOnly(..)),
                 }),
+                Slot::Menu(c) => json!({ "command": c.id(), "menu": true }),
+                Slot::Position => json!({ "command": "slide-list", "position": true }),
+                Slot::FindButton => json!({ "command": "find", "iconOnly": true }),
                 Slot::Separator => json!("separator"),
                 Slot::Find => json!("find"),
                 Slot::Zoom => json!("zoom"),
@@ -125,6 +130,8 @@ fn command_table() -> Value {
     json!({
         "commands": commands,
         "toolbar": slots(TOOLBAR),
+        "toolbarPhone": slots(TOOLBAR_PHONE),
+        "toolbarPhoneWide": slots(TOOLBAR_PHONE_WIDE),
         "statusBar": slots(STATUS_BAR),
         "menuBar": menus,
     })
@@ -343,4 +350,41 @@ fn the_state_list_reads_every_table_of_viewer_md() {
             "{known} missing from {states:?}"
         );
     }
+}
+
+/// Every row of the gesture table is a row of viewer.md 「터치 제스처」: its view named in the
+/// 보기 cell and its command's name in the 명령 cell, so the table and the document name the same
+/// inputs.
+#[test]
+fn the_gesture_table_is_viewer_mds() {
+    let doc = viewer_md();
+    let section: Vec<&str> = doc
+        .lines()
+        .skip_while(|l| l.trim() != "### 터치 제스처")
+        .skip(1)
+        .take_while(|l| !l.starts_with('#'))
+        .filter(|l| l.starts_with('|'))
+        .collect();
+    let l10n = Localizer::new(Language::Korean, &resources());
+    let view_name = |view: View| match view {
+        View::Normal => "기본",
+        View::Sorter => "여러 슬라이드",
+        View::Reading => "읽기용 보기",
+        View::Show | View::Presenter => "쇼",
+    };
+    let mut missing = Vec::new();
+    for row in GESTURES {
+        let label = l10n.text(row.command.spec().label);
+        let quoted = format!("「{}」", label.as_str());
+        let found = section.iter().any(|line| {
+            let cells: Vec<&str> = line.split('|').map(str::trim).collect();
+            cells.len() > 3
+                && row.views.iter().all(|v| cells[1].contains(view_name(*v)))
+                && cells[3].contains(&quoted)
+        });
+        if !found {
+            missing.push(format!("{:?} {:?} {quoted}", row.views, row.gesture));
+        }
+    }
+    assert!(missing.is_empty(), "rows viewer.md lacks: {missing:#?}");
 }

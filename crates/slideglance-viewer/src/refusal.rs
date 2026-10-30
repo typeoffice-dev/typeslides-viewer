@@ -423,6 +423,9 @@ impl Viewer {
     /// `.pdf`; `None` for a presentation handed over from no file or folder.
     #[must_use]
     pub fn pdf_name(&self) -> Option<String> {
+        if let Some(name) = &self.download_name {
+            return Some(name.clone());
+        }
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(name) = self.presentation_name() {
             return Some(pdf_file_name(&name));

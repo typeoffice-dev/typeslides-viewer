@@ -20,6 +20,8 @@ pub enum NumberPlace {
     Beside,
     /// Under the preview, as the sorter does.
     Below,
+    /// Under the preview in its middle, as the slide strip does (mockup `.vk-strip .th .n`).
+    BelowCentred,
 }
 
 /// The width of the number column left of a slide list preview.
@@ -157,7 +159,7 @@ impl<'a> SlideTile<'a> {
     pub fn outer_size(size: Vec2, place: NumberPlace) -> Vec2 {
         match place {
             NumberPlace::Beside => vec2(NUMBER_COLUMN + size.x, size.y),
-            NumberPlace::Below => vec2(
+            NumberPlace::Below | NumberPlace::BelowCentred => vec2(
                 size.x,
                 size.y + slides::NUMBER_GAP + slides::NUMBER_TEXT * 1.5,
             ),
@@ -240,7 +242,9 @@ impl Widget for SlideTile<'_> {
                 NumberPlace::Beside => {
                     Rect::from_min_size(rect.min + vec2(NUMBER_COLUMN, 0.0), self.size)
                 }
-                NumberPlace::Below => Rect::from_min_size(rect.min, self.size),
+                NumberPlace::Below | NumberPlace::BelowCentred => {
+                    Rect::from_min_size(rect.min, self.size)
+                }
             };
             let painter = ui.painter();
             if self.pending {
@@ -285,6 +289,10 @@ impl Widget for SlideTile<'_> {
                 NumberPlace::Below => {
                     pos2(picture.left(), picture.bottom() + slides::NUMBER_GAP / 2.0)
                 }
+                NumberPlace::BelowCentred => pos2(
+                    picture.center().x - galley.size().x / 2.0,
+                    picture.bottom() + slides::NUMBER_GAP / 2.0,
+                ),
             };
             let number_rect = Rect::from_min_size(at, galley.size());
             painter.galley(at, galley, colors(ui).slide_label);
