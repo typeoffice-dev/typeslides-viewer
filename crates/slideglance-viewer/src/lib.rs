@@ -107,6 +107,8 @@ mod show_pen;
 mod show_tools;
 mod shown;
 mod sorter;
+#[cfg(target_arch = "wasm32")]
+mod stepped;
 mod variants;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod window_place;
@@ -425,6 +427,9 @@ pub struct Viewer {
     fonts_problem: Option<Message>,
     /// The font groups fetched on the user's confirmation ([`font_fetch`]).
     font_downloads: FontDownloads,
+    /// The web's first build of the presentation chosen, running between frames.
+    #[cfg(target_arch = "wasm32")]
+    stepped: Option<stepped::SteppedOpen>,
     /// Whether the question about fonts not fetched was answered for the show or export run
     /// next, which then starts without asking again.
     fonts_asked: bool,
@@ -576,6 +581,8 @@ impl Default for Viewer {
             notice: None,
             fonts_problem: None,
             font_downloads: FontDownloads::default(),
+            #[cfg(target_arch = "wasm32")]
+            stepped: None,
             fonts_asked: false,
             fonts_retry: false,
             slow_origin: false,
@@ -1036,6 +1043,7 @@ impl Viewer {
     /// fetched are taken.
     #[cfg(target_arch = "wasm32")]
     pub fn logic(&mut self, ctx: &Context) {
+        self.step_open(ctx);
         self.poll_fonts(ctx);
     }
 

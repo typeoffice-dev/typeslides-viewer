@@ -722,6 +722,9 @@
         "frame:뷰어 웹 · 글꼴 받는 중",
         "state:웹 · 앱 글꼴 받는 중"
       ]
+    },
+    "web/build-progress": {
+      "covers": []
     }
   },
   "waiting": {
