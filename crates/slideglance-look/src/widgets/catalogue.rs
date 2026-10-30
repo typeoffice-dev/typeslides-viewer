@@ -18,6 +18,11 @@ pub struct CatalogueEntry {
 /// Every widget of the look.
 pub const CATALOGUE: &[CatalogueEntry] = &[
     CatalogueEntry {
+        widget: "VariantBar",
+        parts: &["VariantAxis"],
+        mockup: "vwVariantBar (parts/76-viewer.js, .vw-vbar, .vw-dd, .vw-vh) in 「뷰어 · 문서 변형」",
+    },
+    CatalogueEntry {
         widget: "TitleBar",
         parts: &["TitleBarResponse"],
         mockup: "titlebar (template.html, .titlebar, .qat, .doc-title) with viewer: 1",

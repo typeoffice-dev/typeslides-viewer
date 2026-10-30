@@ -14,6 +14,7 @@ import { presenterScenarios } from "./presenter.mjs";
 import { selectScenarios } from "./select.mjs";
 import { settingsScenarios } from "./settings.mjs";
 import { showToolsScenarios } from "./showtools.mjs";
+import { variantsScenarios } from "./variants.mjs";
 import { windowScenarios } from "./window.mjs";
 
 export function desktopScenarios() {
@@ -27,6 +28,7 @@ export function desktopScenarios() {
     ...normalScenarios,
     ...fontsScenarios,
     ...pdfScenarios,
+    ...variantsScenarios,
     ...playbackScenarios,
     ...presenterScenarios,
     ...linkScenarios,

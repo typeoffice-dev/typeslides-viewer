@@ -103,6 +103,7 @@ mod show_pen;
 mod show_tools;
 mod shown;
 mod sorter;
+mod variants;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod window_place;
 #[cfg(not(target_arch = "wasm32"))]

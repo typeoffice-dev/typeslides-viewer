@@ -21,9 +21,10 @@ use crate::keys::{
     VIEWER_PDF_FILE_NAME, VIEWER_PDF_HIDDEN, VIEWER_PDF_HINT, VIEWER_PDF_LEFT_OUT_BOTH,
     VIEWER_PDF_LEFT_OUT_SVG, VIEWER_PDF_LEFT_OUT_TEXT, VIEWER_PDF_LOCATION,
     VIEWER_PDF_LOCATION_CHOOSE, VIEWER_PDF_LOCATION_VALUE, VIEWER_PDF_OPEN, VIEWER_PDF_PAGE,
-    VIEWER_PDF_REPLACE, VIEWER_PDF_RETRY, VIEWER_PDF_REVEAL, VIEWER_PDF_RUN,
+    VIEWER_PDF_REPLACE, VIEWER_PDF_RETRY, VIEWER_PDF_REVEAL, VIEWER_PDF_RUN, VIEWER_PDF_VARIANT,
 };
 use crate::links::{link_body_ui, link_spec};
+use crate::variants::combination_name;
 
 /// The width of the file name field and the location button: what is left of the export
 /// dialog after the labels' column and the body's margins.
@@ -60,6 +61,10 @@ impl Viewer {
             return;
         };
         let (look, l10n) = (&self.look, &self.l10n);
+        let variant = self
+            .shown
+            .as_ref()
+            .and_then(|s| combination_name(l10n, s.variants(), s.variant()));
         let mut locate = None;
         let outcome = self.hosts.dialogs.show(
             ctx,
@@ -93,7 +98,7 @@ impl Viewer {
             },
             |dialog, ui| match dialog {
                 ViewerDialog::Export(ExportDialog::Form(form)) => {
-                    if export_dialog_body(ui, look, l10n, form, hidden, shown) {
+                    if export_dialog_body(ui, look, l10n, form, hidden, shown, variant.as_deref()) {
                         locate = Some(form.clone());
                     }
                 }
@@ -277,6 +282,7 @@ fn export_dialog_body(
     form: &mut Form,
     hidden: usize,
     shown: usize,
+    variant: Option<&str>,
 ) -> bool {
     let pages = if form.hidden { shown + hidden } else { shown };
     let place = match &form.folder {
@@ -313,6 +319,14 @@ fn export_dialog_body(
     )
     .description(l10n.text_with(VIEWER_PDF_HINT, &Args::new().number("count", pages as f64)))
     .ui(ui);
+    // A variant viewed is the one exported (viewer.md 「PDF로 내보내기」).
+    if let Some(variant) = variant {
+        ui.add(
+            Label::new(l10n.text_with(VIEWER_PDF_VARIANT, &Args::new().text("names", variant)))
+                .tone(Tone::Secondary)
+                .wrap(),
+        );
+    }
     choose
 }
 

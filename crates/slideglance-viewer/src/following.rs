@@ -168,8 +168,8 @@ impl Viewer {
                     self.shown = Some(Shown::new(snapshot));
                     self.message = None;
                     self.rebuilt();
-                    // Slides this window hid or showed are no change from outside, and a folder
-                    // or file gone is told by its own bar.
+                    // Slides this window hid or showed and a variant it picked are no change
+                    // from outside, and a folder or file gone is told by its own bar.
                     if !std::mem::take(&mut self.own_build) && !gone {
                         self.refresh.waiting = false;
                         self.refresh.updated = Some(now);
@@ -179,6 +179,8 @@ impl Viewer {
                     self.own_build = result.is_ok();
                     self.hidden_answered(result);
                 }
+                // A variant this window picked is no change from outside either.
+                Event::Variant(_) => self.own_build = true,
                 Event::Waiting => self.refresh.waiting = true,
                 Event::Failed(e) => {
                     self.message = Some(Message::new(

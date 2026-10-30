@@ -7,8 +7,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use slideglance_doc::{
-    AssetError, BuildProgress, Built, Changed, DiagnosticPlace, DocError, Files, ImportForm,
-    ImportOptions, Memo, PlacedDiagnostic, Sources, Work, import_pptx_deferred, place_diagnostics,
+    AssetError, Axis, BuildProgress, Built, CONFIG, Changed, DiagnosticPlace, DocError, Files,
+    ImportForm, ImportOptions, Memo, PlacedDiagnostic, Sources, VariantSelection, VariantSettings,
+    Work, deck_config, import_pptx_deferred, place_diagnostics, variant_settings,
 };
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_doc::{disk_path, read_deck_file, remove_deck_file, write_deck_file};
@@ -125,6 +126,11 @@ pub struct Session {
     /// Whether the session only views the deck: it takes changes made from outside and
     /// refuses every change of its own.
     viewing: bool,
+    /// The document variant the session builds in (viewer.md 「문서 변형」): the default of every
+    /// axis until a window chooses another.
+    variant: VariantSelection,
+    /// The deck's variant settings as its config last read; none for a deck without them.
+    variants: Arc<VariantSettings>,
     /// What names the slides of the PPTX package the session views; `None` for a deck folder.
     package: Option<Arc<PackageNames>>,
     #[cfg(not(target_arch = "wasm32"))]
@@ -173,6 +179,8 @@ impl Session {
             part_changes: PartChanges::default(),
             drawn_changes: PartChanges::default(),
             viewing: false,
+            variant: VariantSelection::default(),
+            variants: Arc::default(),
             package: None,
             #[cfg(not(target_arch = "wasm32"))]
             followed: None,
@@ -503,6 +511,31 @@ impl Session {
     /// drawn (it waits, viewer.md D11), so nothing of it is kept, and a slide that was drawn
     /// used only faces that had arrived and draws the same.
     pub fn faces_arrived(&mut self) {
+        self.build();
+    }
+
+    /// The deck's document variants: each axis's options as its config names them, none for a
+    /// deck without them (an imported PPTX file has no config).
+    pub fn variants(&self) -> &Arc<VariantSettings> {
+        &self.variants
+    }
+
+    /// The document variant the session builds in.
+    pub fn variant(&self) -> &VariantSelection {
+        &self.variant
+    }
+
+    /// Builds the deck in `selection` from now on (viewer.md 「문서 변형」): the whole deck is
+    /// built again once, and every build after it, an edit's included, is made in it. An option
+    /// the deck does not have is its axis's default. Changes nothing of the deck's files, so a
+    /// session that only views its deck takes it too.
+    pub fn set_variant(&mut self, selection: VariantSelection) {
+        let selection = known_selection(&self.variants, selection);
+        if selection == self.variant {
+            return;
+        }
+        self.variant = selection;
+        self.changed = Changed::All;
         self.build();
     }
 
@@ -985,13 +1018,23 @@ impl Session {
         }
     }
 
-    /// Builds the files through the fast path.
+    /// Builds the files through the fast path, in the variant viewed.
     fn build(&mut self) {
         let changed = std::mem::replace(&mut self.changed, Changed::Files(BTreeSet::new()));
-        match self
-            .memo
-            .build(&self.files, &self.entry, self.fonts.as_ref(), &changed)
-        {
+        let config_read = match &changed {
+            Changed::All => true,
+            Changed::Files(paths) => paths.contains(CONFIG),
+        };
+        if config_read {
+            self.read_variants();
+        }
+        match self.memo.build_variant(
+            &self.files,
+            &self.entry,
+            self.fonts.as_ref(),
+            &changed,
+            &self.variant,
+        ) {
             Ok(built) => {
                 let (changes, drawn) = match &self.built {
                     Some(old) => {
@@ -1012,6 +1055,37 @@ impl Session {
         // keeps and the one the session shows.
         self.files.release();
     }
+}
+
+impl Session {
+    /// Reads the variant settings from the config, keeping of the viewed variant only the
+    /// options the deck still has. A config that does not read gives no variants; the build
+    /// reports why.
+    fn read_variants(&mut self) {
+        let settings = deck_config(&self.files)
+            .ok()
+            .and_then(|config| variant_settings(&self.files, &config).ok())
+            .unwrap_or_default();
+        if *self.variants != settings {
+            self.variants = Arc::new(settings);
+        }
+        self.variant = known_selection(&self.variants, std::mem::take(&mut self.variant));
+    }
+}
+
+/// `selection` with each option `settings` does not name set back to its axis's default.
+fn known_selection(
+    settings: &VariantSettings,
+    mut selection: VariantSelection,
+) -> VariantSelection {
+    for axis in Axis::ALL {
+        if let Some(id) = selection.get(axis)
+            && !settings.has(axis, id)
+        {
+            selection.set(axis, None);
+        }
+    }
+    selection
 }
 
 /// Imports the PPTX package at `origin` in the literal form within `limits`, its binary files

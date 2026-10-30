@@ -99,3 +99,12 @@ w-fonts-unread-reason = 글꼴 파일이 손상되었습니다.
 w-fonts-unread-row = Brand Face · 글꼴 파일이 손상되었습니다.
 w-fonts-unread-hint = 이 글꼴로 지정한 글자는 앱의 글꼴로 그립니다.
 w-fonts-link = 설정에서 끄기
+
+w-variants = 문서 변형
+w-variants-size = 크기
+w-variants-size-shown = 크기: 기본
+w-variants-language = 언어
+w-variants-language-shown = 언어: 기본
+w-variants-default = 기본
+w-variants-note = 보는 변형만 바뀝니다. 프레젠테이션은 바뀌지 않습니다.
+w-english = English

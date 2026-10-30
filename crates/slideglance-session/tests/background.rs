@@ -9,7 +9,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use common::deck_copy;
-use slideglance_doc::DocError;
+use slideglance_doc::{Axis, CONFIG, DocError, VariantSelection};
 use slideglance_session::{Event, Opening, QUIET, SessionThread, Snapshot};
 
 /// How long the tests wait for an event before they call it lost.
@@ -35,6 +35,7 @@ fn next_built(thread: &SessionThread<String>) -> Snapshot<String> {
         Some(Event::Failed(e)) => panic!("the watch failed: {e}"),
         Some(Event::Opened(_)) => panic!("opened twice"),
         Some(Event::Hidden { .. }) => panic!("no slide was asked to be hidden"),
+        Some(Event::Variant(_)) => panic!("no variant was picked"),
         None => panic!("no build came"),
     }
 }
@@ -165,4 +166,30 @@ fn opening_runs_off_the_callers_thread() {
         missing.wait_event(PATIENCE),
         Some(Event::Opened(Err(_)))
     ));
+}
+
+#[test]
+fn a_variant_picked_is_answered_then_built_and_writes_nothing() {
+    let root = deck_copy("thread-variant");
+    std::fs::create_dir_all(root.join(".slideglance")).unwrap();
+    let config = r#"{"variants": {"size": [{"id": "a4", "label": "A4", "width": "21cm", "height": "29.7cm"}]}}"#;
+    std::fs::write(root.join(CONFIG), config).unwrap();
+    let (thread, opened) = start(&root);
+    assert_eq!(opened.variants.options(Axis::Size), [("a4", "A4")]);
+    assert!(opened.variant.is_default());
+    let mut a4 = VariantSelection::default();
+    a4.set(Axis::Size, Some("a4".into()));
+    thread.set_variant(a4.clone());
+    match thread.wait_event(PATIENCE) {
+        Some(Event::Variant(selection)) => assert_eq!(selection, a4),
+        _ => panic!("the pick was not answered first"),
+    }
+    let built = next_built(&thread);
+    assert_eq!(built.variant, a4);
+    let size = |s: &Snapshot<String>| s.deck.as_ref().unwrap().presentation.sld_sz.clone();
+    assert_ne!(size(&built), size(&opened));
+    assert!(
+        events_within(&thread, QUIET * 3).is_empty(),
+        "the pick wrote nothing for the watch to take"
+    );
 }

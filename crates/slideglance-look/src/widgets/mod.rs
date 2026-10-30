@@ -28,6 +28,7 @@ mod swatches;
 mod text;
 mod title_bar;
 mod toolbar;
+mod variant_bar;
 mod zoom;
 
 use std::sync::Arc;
@@ -67,6 +68,7 @@ pub use swatches::Swatches;
 pub use text::{Label, Notice, Tone};
 pub use title_bar::{TitleBar, TitleBarResponse};
 pub use toolbar::{ToolbarButton, toolbar_frame, toolbar_separator};
+pub use variant_bar::{VariantAxis, VariantBar};
 pub use zoom::{ZoomAnswer, ZoomNames, ZoomSlider};
 
 pub use crate::tokens::dialog::DIALOG_WIDTH;
