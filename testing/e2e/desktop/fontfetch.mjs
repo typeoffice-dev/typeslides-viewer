@@ -14,8 +14,11 @@ import { openSettings } from "./settings.mjs";
 /// The deck's name in the scenarios.
 const NAME = "분기 보고";
 
-/// The message bar under the toolbar at the viewer.md window, which frame and capture share.
-const BAR = [[260, 81, 1012, 40]];
+/// The message bar under the toolbar at the viewer.md window: its icon with the words before
+/// the deck's own numbers and names, and its buttons at the right end, which frame and capture
+/// share.
+const BAR_START = [260, 81, 230, 40];
+const BAR_END = [1140, 81, 132, 40];
 /// The settings page's font group table at the viewer.md window.
 const TABLE = [[260, 340, 960, 360]];
 
@@ -148,7 +151,7 @@ export const fontFetchScenarios = [
           await settle();
           const shot = await app.capture(join(ctx.evidence, "desktop-fonts-confirm.png"));
           await ctx.compare(ctx.rec, shot, "뷰어 · 글꼴 받기 확인", {
-            regions: BAR,
+            regions: [BAR_START, BAR_END],
             tolerance: 0.12,
             reason: `${TEXT_REASON}; the message bar, whose slide numbers are this deck's`,
           });
@@ -159,7 +162,7 @@ export const fontFetchScenarios = [
           await settle(200);
           const under = await app.capture(join(ctx.evidence, "desktop-fonts-downloading.png"));
           await ctx.compare(ctx.rec, under, "뷰어 · 글꼴 받는 중", {
-            regions: BAR,
+            regions: [[260, 81, 190, 40], [1190, 81, 82, 40]],
             tolerance: 0.15,
             reason: `${TEXT_REASON}; the bar's progress and sizes are this fetch's`,
           });
@@ -195,7 +198,7 @@ export const fontFetchScenarios = [
           await settle();
           const shot = await app.capture(join(ctx.evidence, "desktop-fonts-failed.png"));
           await ctx.compare(ctx.rec, shot, "뷰어 · 글꼴을 받지 못함", {
-            regions: BAR,
+            regions: [[260, 81, 180, 40], BAR_END],
             tolerance: 0.12,
             reason: `${TEXT_REASON}; the reason is the mirror's 404 where the frame shows a network failure`,
           });
@@ -230,7 +233,7 @@ export const fontFetchScenarios = [
           await settle();
           const shot = await app.capture(join(ctx.evidence, "desktop-fonts-question.png"));
           await ctx.compare(ctx.rec, shot, "뷰어 · 슬라이드 쇼 · 받지 않은 글꼴", {
-            regions: [[410, 320, 460, 160]],
+            regions: [[410, 322, 460, 40], [610, 436, 260, 42]],
             tolerance: 0.12,
             reason: `${TEXT_REASON}; the dialog, whose slide numbers are this deck's`,
           });
