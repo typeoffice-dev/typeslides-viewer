@@ -454,6 +454,9 @@
         "frame:뷰어 웹 · 숨긴 슬라이드를 저장하지 않음"
       ]
     },
+    "desktop/notes-ink": {
+      "covers": []
+    },
     "desktop/notes-pane": {
       "covers": [
         "command:notes@desktop",

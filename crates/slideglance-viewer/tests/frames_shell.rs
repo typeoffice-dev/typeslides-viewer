@@ -29,12 +29,13 @@ use egui::{
 use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::{Harness, HarnessBuilder};
 use slideglance_l10n::{Args, Language, Localizer};
+use slideglance_look::palette::{DARK, LIGHT};
 use slideglance_look::tokens::show::{READING_TITLE_GAP, READING_TITLE_HEIGHT};
 use slideglance_look::tokens::toolbar::TOOLBAR_HEIGHT;
 use slideglance_look::tokens::window::{TITLE_BAR_HEIGHT, WINDOW_BUTTONS_WIDTH};
 use slideglance_viewer::keys::{
-    VIEWER_COMMAND_FIND, VIEWER_COMMAND_OPEN, VIEWER_FIND_NONE, VIEWER_READING_TITLE,
-    VIEWER_STATUS_LANGUAGE, VIEWER_TITLE_READ_ONLY, VIEWER_WINDOW_TITLE,
+    VIEWER_COMMAND_FIND, VIEWER_COMMAND_OPEN, VIEWER_FIND_NONE, VIEWER_NOTES_PANE_NAME,
+    VIEWER_READING_TITLE, VIEWER_STATUS_LANGUAGE, VIEWER_TITLE_READ_ONLY, VIEWER_WINDOW_TITLE,
 };
 use slideglance_viewer::settings::Appearance;
 use slideglance_viewer::{View, Viewer, resources};
@@ -264,6 +265,56 @@ fn normal_dark_snapshot() {
     support::settle(&mut h, |s| &s.viewer);
     assert_eq!(h.ctx.theme(), Theme::Dark);
     h.snapshot("shell_normal_dark");
+}
+
+/// The notes pane draws its words in the theme's notes ink, whatever colour the notes state:
+/// the text pixel farthest from the pane's background is the ink, in both themes.
+#[test]
+fn notes_words_are_drawn_in_the_themes_notes_ink() {
+    for (appearance, theme, palette) in [
+        (Appearance::Light, Theme::Light, &LIGHT),
+        (Appearance::Dark, Theme::Dark, &DARK),
+    ] {
+        let dir = scratch(&format!("shell-notes-ink-{theme:?}"));
+        let mut v = deck_viewer(&dir);
+        v.change_settings(|s| s.appearance = appearance);
+        let mut h = harness_in(v, Language::Korean, WINDOW);
+        support::settle(&mut h, |s| &s.viewer);
+        assert_eq!(h.ctx.theme(), theme);
+        let name = text(Language::Korean, VIEWER_NOTES_PANE_NAME);
+        let pane = h.get_by_label(&name).rect();
+        let image = h.render().expect("the frame renders");
+        let pixels: Vec<[u8; 3]> = (pane.top() as u32 + 2..pane.bottom() as u32 - 2)
+            .flat_map(|y| (pane.left() as u32 + 2..pane.right() as u32 - 2).map(move |x| (x, y)))
+            .map(|(x, y)| {
+                let p = image.get_pixel(x, y).0;
+                [p[0], p[1], p[2]]
+            })
+            .collect();
+        let background = pixels[0];
+        let distance = |p: &[u8; 3]| {
+            p.iter()
+                .zip(background)
+                .map(|(a, b)| (i32::from(*a) - i32::from(b)).pow(2))
+                .sum::<i32>()
+        };
+        let farthest = pixels
+            .iter()
+            .max_by_key(|p| distance(p))
+            .copied()
+            .expect("the pane has pixels");
+        let ink = palette.notes_ink;
+        let want = [ink.r(), ink.g(), ink.b()];
+        // The rasteriser's coverage leaves a glyph's core within a step or two of its colour.
+        let near = farthest
+            .iter()
+            .zip(want)
+            .all(|(a, b)| (i32::from(*a) - i32::from(b)).abs() <= 3);
+        assert!(
+            near,
+            "{theme:?}: words {farthest:?}, ink {want:?}, background {background:?}"
+        );
+    }
 }
 
 #[test]

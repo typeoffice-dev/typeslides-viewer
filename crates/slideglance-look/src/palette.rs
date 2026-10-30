@@ -53,6 +53,9 @@ pub struct Palette {
     pub ink_2: Color32,
     /// Faint text and icons, and disabled text (viewer.md 「색」 글자).
     pub ink_3: Color32,
+    /// The words of the speaker notes pane, whatever colour the notes state (viewer.md 「색」
+    /// 노트 글자).
+    pub notes_ink: Color32,
     /// The slide list and information pages (viewer.md 「색」 패널 · 창).
     pub panel: Color32,
     /// Panes and the variant bar (viewer.md 「색」 패널 · 창).
@@ -139,6 +142,7 @@ pub const LIGHT: Palette = Palette {
     ink: rgb(0x242424),
     ink_2: rgb(0x5C5C5C),
     ink_3: rgb(0x9A9A9A),
+    notes_ink: rgb(0x000000),
     panel: rgb(0xFFFFFF),
     pane: rgb(0xFAFAFA),
     line: rgb(0xD4D4D4),
@@ -205,6 +209,7 @@ pub const DARK: Palette = Palette {
     ink: rgb(0xFFFFFF),
     ink_2: rgb(0xA7A6A6),
     ink_3: rgb(0x929392),
+    notes_ink: rgb(0xFFFFFF),
     panel: rgb(0x303030),
     pane: rgb(0x2A2A2A),
     line: rgb(0x000000),

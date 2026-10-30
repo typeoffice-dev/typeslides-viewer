@@ -3,7 +3,7 @@
 // hit and Esc, the comments pane and a thread pressed, 「방금 바뀜」 after a change from outside,
 // the 「보기」 settings, and the sorter's frame.
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { entries, menuRow, waitShown, zoom } from "./commands.mjs";
 import { DECK_NAME, FRAME_SLIDE, KEY_CODES, SIDE_MENU, check, chords, label, menu, settle, start, toFrameSlide, using, waitData, waitPosition, STATUS_INDICATORS } from "./helpers.mjs";
@@ -35,7 +35,57 @@ async function search(ctx, app, text) {
   await app.key(KEY_CODES.Enter);
 }
 
+/// The notes ink of each theme (viewer.md 「색」 노트 글자), as [r, g, b].
+const NOTES_INK = { light: [0x00, 0x00, 0x00], dark: [0xff, 0xff, 0xff] };
+
+/// The pixel of the notes pane in `shot` farthest from the pane's background (its top left
+/// corner inside the edge), with that background: the core of a glyph.
+function notesInk(shot, pane) {
+  const { image, scale, frame } = shot;
+  const left = Math.round((pane.frame[0] - frame[0]) * scale) + 4;
+  const top = Math.round((pane.frame[1] - frame[1]) * scale) + 4;
+  const right = Math.round((pane.frame[0] - frame[0] + pane.frame[2]) * scale) - 4;
+  const bottom = Math.round((pane.frame[1] - frame[1] + pane.frame[3]) * scale) - 4;
+  const at = (x, y) => [0, 1, 2].map((i) => image.data[(y * image.width + x) * 4 + i]);
+  const background = at(left, top);
+  let farthest = background;
+  let best = -1;
+  for (let y = top; y < bottom; y++) {
+    for (let x = left; x < right; x++) {
+      const p = at(x, y);
+      const d = p.reduce((sum, v, i) => sum + (v - background[i]) ** 2, 0);
+      if (d > best) [best, farthest] = [d, p];
+    }
+  }
+  return { background, farthest };
+}
+
 export const normalScenarios = [
+  {
+    id: "desktop/notes-ink",
+    async run(ctx) {
+      // In each theme the notes' words are drawn in that theme's notes ink, whatever colour the
+      // notes state (the frame deck's notes are dark text from the notes master).
+      for (const theme of ["light", "dark"]) {
+        const deck = ctx.copy(ctx.decks.frame, DECK_NAME);
+        const home = ctx.folder(`home-notes-${theme}`);
+        const data = join(home, "Library", "Application Support", "SlideGlance");
+        mkdirSync(data, { recursive: true });
+        writeFileSync(join(data, "settings.json"), JSON.stringify({ schema: 1, appearance: theme }));
+        await using(await start(ctx, { home, args: [deck] }), async (app) => {
+          await toFrameSlide(ctx, app);
+          const pane = await app.waitFor(notesPane(ctx), "the notes pane, open with the presentation");
+          await settle(1500);
+          const shot = await app.capture(join(ctx.evidence, `desktop-notes-ink-${theme}.png`));
+          const { background, farthest } = notesInk(shot, pane);
+          ctx.rec.notes.push(`${theme}: notes ink ${farthest} on ${background}`);
+          // The display's colour management moves each channel by a few steps.
+          const near = farthest.every((v, i) => Math.abs(v - NOTES_INK[theme][i]) <= 12);
+          check(near, `${theme}: the notes' words are ${farthest}, not the notes ink ${NOTES_INK[theme]}`);
+        });
+      }
+    },
+  },
   {
     id: "desktop/notes-pane",
     async run(ctx) {
