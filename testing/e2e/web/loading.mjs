@@ -184,8 +184,10 @@ async function check(opts, mode, locale, problems, look = {}) {
     const reveal = await page.evaluate(() => {
       const z = (e) => getComputedStyle(e).zIndex;
       const canvas = document.querySelector("canvas");
+      const r = document.getElementById("loading-mark").getBoundingClientRect();
       return {
         open: document.elementFromPoint(40, 60)?.tagName,
+        mark: { x: r.x, y: r.y, width: r.width, height: r.height },
         // The display paints above the canvas the viewer appended after it only with a stack
         // level of its own above the canvas's.
         above: z(document.getElementById("loading")) !== "auto" && (z(canvas) === "auto" || Number(z(document.getElementById("loading"))) > Number(z(canvas))),
@@ -226,6 +228,7 @@ async function check(opts, mode, locale, problems, look = {}) {
     }
     // Under reduced motion the reveal is a cross-fade from its first moment, so only the press is checked.
     if (look.reducedMotion !== "reduce" && coloured < 50) say("the mark is not shown above the viewer's first frame during the reveal");
+    if (!reveal.above) say("the loading display does not paint above the viewer's canvas during the reveal");
     if (reveal.open !== "CANVAS") say(`「열기」 cannot be pressed during the reveal: a press reaches ${reveal.open}`);
     await page.waitForFunction(() => document.getElementById("loading").hidden, null, {
       timeout: (seconds + 120) * 1000,
