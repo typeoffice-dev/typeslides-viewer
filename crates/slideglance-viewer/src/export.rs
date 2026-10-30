@@ -31,7 +31,7 @@ use slideglance_pdf::{PdfError, PdfOutput, Undrawn, UndrawnKind};
 use crate::hosts::{ExportDialog, ViewerDialog};
 use crate::jobs::{JobControl, JobEnd, JobId, JobRunner};
 use crate::keys;
-use crate::pdf::{PdfExportError, build_pdf, exported_slides};
+use crate::pdf::{Notices, PdfExportError, build_pdf, exported_slides};
 use crate::settings::PdfFolder;
 use crate::{Viewer, shown_in_show};
 
@@ -290,6 +290,8 @@ pub struct PdfSnapshot {
     deck: Arc<Deck>,
     fonts: DeckFonts,
     hidden: bool,
+    /// What a page says in place of a slide waiting for a font group not fetched.
+    notices: Notices,
 }
 
 impl PdfSnapshot {
@@ -321,7 +323,13 @@ impl PdfSnapshot {
         step: &mut dyn FnMut(usize) -> bool,
     ) -> Result<PdfOutput, PdfExportError> {
         let slides = exported_slides(&self.deck, self.hidden);
-        build_pdf(&self.deck, &self.fonts.options(), &slides, step)
+        build_pdf(
+            &self.deck,
+            &self.fonts.options(),
+            &slides,
+            &self.notices,
+            step,
+        )
     }
 
     /// The slide a page of the document is, from 0.
@@ -375,6 +383,7 @@ impl Viewer {
             None => return Err(PdfExportError::NotBuilt),
         };
         Ok(PdfSnapshot {
+            notices: Notices::of(&self.l10n, built.deck.slides.len()),
             deck: Arc::clone(&built.deck),
             fonts,
             hidden,

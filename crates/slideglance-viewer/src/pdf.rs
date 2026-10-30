@@ -7,9 +7,12 @@
 //! alone: the document carries `slideglance_pdf::PdfDate::FIXED`, never the clock.
 
 use std::fmt;
+use std::sync::Arc;
 
-use slideglance_l10n::{Args, Message};
-use slideglance_model::deck::Deck;
+use slideglance_l10n::{Args, Language, Localizer, Message};
+use slideglance_model::deck::{Deck, Slide};
+use slideglance_model::read_part;
+use slideglance_model::schema::p;
 use slideglance_pdf::{PdfError, PdfOptions, PdfOutput, PdfPage, export};
 use slideglance_render::{RenderError, RenderOptions, Rendered, render_slide};
 
@@ -52,8 +55,101 @@ pub(crate) fn exported_slides(deck: &Deck, hidden: bool) -> Vec<usize> {
         .collect()
 }
 
-/// The deck's `slides` drawn, one page each, and written as one PDF document. `step` is told
-/// how many slides are drawn after each one and answers whether to go on.
+/// What a page says in place of a slide whose text waits for a font group not fetched
+/// (viewer.md 「글꼴」 쇼나 PDF 앞의 확인): 「글꼴이 없어 슬라이드 n을 그리지 않았습니다」 for each
+/// slide, in the UI language, set in that language's UI face.
+#[derive(Clone, Debug)]
+pub(crate) struct Notices {
+    typeface: &'static str,
+    /// The notice of each slide of the deck, by index.
+    titles: Vec<String>,
+}
+
+impl Notices {
+    /// The notices of a deck of `count` slides in the language of `l10n`.
+    pub(crate) fn of(l10n: &Localizer, count: usize) -> Self {
+        let titles = (0..count)
+            .map(|i| {
+                l10n.text_with(
+                    keys::VIEWER_FONTS_MISSING_TITLE,
+                    &Args::new().number("number", (i + 1) as f64),
+                )
+                .as_str()
+                .to_owned()
+            })
+            .collect();
+        let typeface = match l10n.language() {
+            Language::Korean => "Noto Sans CJK KR",
+            _ => "Selawik",
+        };
+        Notices { typeface, titles }
+    }
+}
+
+/// `text` with the characters XML gives a meaning escaped.
+fn escaped(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+/// Slide `index` of `deck` drawn as the page that stands in for it: the slide's size, white,
+/// without its master's shapes, `notices`' sentence centred in 28 points. `waiting` is why the
+/// slide itself was not drawn, which the export reports if the page cannot be made.
+fn notice_page(
+    deck: &Deck,
+    index: usize,
+    notices: &Notices,
+    options: &RenderOptions<'_>,
+    waiting: RenderError,
+) -> Result<Rendered, RenderError> {
+    let size = deck.presentation.sld_sz.as_deref();
+    let cx = size.and_then(|s| s.cx).map_or(12_192_000, |e| e.0);
+    let cy = size.and_then(|s| s.cy).map_or(6_858_000, |e| e.0);
+    let title = notices.titles.get(index).map_or("", String::as_str);
+    let face = notices.typeface;
+    let xml = format!(
+        concat!(
+            r#"<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" "#,
+            r#"xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" showMasterSp="0">"#,
+            r#"<p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill>"#,
+            r#"<a:effectLst/></p:bgPr></p:bg><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/>"#,
+            r#"<p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/><p:sp><p:nvSpPr>"#,
+            r#"<p:cNvPr id="2" name="notice"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>"#,
+            r#"<p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>"#,
+            r#"<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr>"#,
+            r#"<p:txBody><a:bodyPr wrap="square" anchor="ctr"/><a:p><a:pPr algn="ctr"/>"#,
+            r#"<a:r><a:rPr sz="2800"><a:solidFill><a:srgbClr val="242424"/></a:solidFill>"#,
+            r#"<a:latin typeface="{face}"/><a:ea typeface="{face}"/></a:rPr><a:t>{title}</a:t></a:r>"#,
+            r#"</a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>"#
+        ),
+        cx = cx,
+        cy = cy,
+        face = face,
+        title = escaped(title),
+    );
+    let Ok(slide) = read_part::<p::Slide>(xml.as_bytes()) else {
+        return Err(waiting);
+    };
+    let mut copy = deck.clone();
+    let stood = deck.slides[index].as_ref();
+    copy.slides[index] = Arc::new(Slide {
+        slide,
+        rels: Vec::new(),
+        notes: None,
+        comments: Vec::new(),
+        legacy_comments: Vec::new(),
+        theme_override: None,
+        key: stood.key.clone(),
+        layout: stood.layout.clone(),
+    });
+    render_slide(&copy, index, options)
+}
+
+/// The deck's `slides` drawn, one page each, and written as one PDF document. A slide whose
+/// text waits for a font group not fetched is drawn as the page `notices` says in its place.
+/// `step` is told how many slides are drawn after each one and answers whether to go on.
 ///
 /// # Errors
 ///
@@ -63,12 +159,18 @@ pub(crate) fn build_pdf(
     deck: &Deck,
     options: &RenderOptions<'_>,
     slides: &[usize],
+    notices: &Notices,
     step: &mut dyn FnMut(usize) -> bool,
 ) -> Result<PdfOutput, PdfExportError> {
     let mut drawn: Vec<(usize, Rendered)> = Vec::with_capacity(slides.len());
     for &i in slides {
-        let rendered = render_slide(deck, i, options)
-            .map_err(|error| PdfExportError::Render { slide: i, error })?;
+        let rendered = match render_slide(deck, i, options) {
+            Err(waiting @ RenderError::Waiting(_)) => {
+                notice_page(deck, i, notices, options, waiting)
+            }
+            other => other,
+        }
+        .map_err(|error| PdfExportError::Render { slide: i, error })?;
         drawn.push((i, rendered));
         if !step(drawn.len()) {
             return Err(PdfExportError::Cancelled);
@@ -147,7 +249,8 @@ impl Viewer {
             None => return Err(PdfExportError::NotBuilt),
         };
         let slides = exported_slides(deck, hidden);
-        build_pdf(deck, &fonts.options(), &slides, &mut |_| true)
+        let notices = Notices::of(&self.l10n, deck.slides.len());
+        build_pdf(deck, &fonts.options(), &slides, &notices, &mut |_| true)
     }
 
     /// Exports the deck's shown slides for the app to save ([`Viewer::take_pdf`]).

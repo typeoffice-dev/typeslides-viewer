@@ -22,6 +22,7 @@ use slideglance_l10n::{Language, Localizer};
 use slideglance_look::widgets::STATUS_BAR_HEIGHT;
 use slideglance_viewer::app_data::AppData;
 use slideglance_viewer::commands::{Command, STATUS_BAR, Slot};
+use slideglance_viewer::font_store::FontStore;
 use slideglance_viewer::keys::{
     VIEWER_COMMAND_ZOOM_FIT, VIEWER_COMMAND_ZOOM_IN, VIEWER_COMMAND_ZOOM_OUT, VIEWER_ZOOM_SLIDER,
 };
@@ -93,6 +94,57 @@ pub fn deck_in(dir: &Path, name: &str) -> PathBuf {
         &deck,
     );
     std::fs::canonicalize(&deck).unwrap()
+}
+
+/// The canvas's test deck copied into `dir` as the presentation folder `name`, set in Calibri,
+/// with a run of Japanese in Noto Sans JP on its first slide only: only that slide needs the
+/// Japanese Gothic group, which the app fetches on confirmation.
+pub fn japanese_deck_in(dir: &Path, name: &str) -> PathBuf {
+    let deck = deck_in(dir, name);
+    std::fs::remove_dir_all(deck.join("fonts")).unwrap();
+    let theme = deck.join("theme.ts");
+    let text = std::fs::read_to_string(&theme).unwrap();
+    std::fs::write(
+        &theme,
+        text.replace("Slideglance Test Mtx Sample", "Calibri"),
+    )
+    .unwrap();
+    let words = deck.join("slides/words.tsx");
+    let text = std::fs::read_to_string(&words).unwrap();
+    assert!(text.contains("<P>Costs held.</P>"));
+    let text = text
+        .replace(
+            "import { Notes, P, Slide, TextBox, Title }",
+            "import { Notes, P, R, Slide, TextBox, Title }",
+        )
+        .replace(
+            "<P>Costs held.</P>",
+            "<P><R font={{ latin: \"Noto Sans JP\", ea: \"Noto Sans JP\" }} lang=\"ja-JP\">コストは横ばい。</R></P>",
+        );
+    std::fs::write(&words, text).unwrap();
+    deck
+}
+
+/// The app font set's folder, `$SLIDEGLANCE_FONTS`.
+pub fn font_dir() -> PathBuf {
+    std::env::var_os("SLIDEGLANCE_FONTS").map(PathBuf::from).expect(
+        "SLIDEGLANCE_FONTS names the app font set; run slideglance-builder's scripts/fetch-fonts.py",
+    )
+}
+
+/// The app font set as a packaged app reads it, in `dir`: the essential groups linked from
+/// `$SLIDEGLANCE_FONTS` as the app's own folder, and an empty folder for the groups fetched.
+pub fn shipped_store(dir: &Path) -> FontStore {
+    let shipped = dir.join("shipped");
+    std::fs::create_dir_all(&shipped).unwrap();
+    let all = FontStore::desktop(None, None).expect("the lock reads");
+    let fonts = font_dir();
+    for group in all.groups().iter().filter(|g| g.essential) {
+        for file in &group.files {
+            std::os::unix::fs::symlink(fonts.join(file), shipped.join(file)).unwrap();
+        }
+    }
+    FontStore::desktop(Some(shipped), Some(dir.join("fetched"))).expect("the lock reads")
 }
 
 /// A copy of the canvas's test deck in `dir` with a modern comment and its reply on the first
