@@ -245,11 +245,11 @@ impl Viewer {
                 keys::VIEWER_STATUS_FONTS_DOWNLOADING,
                 &Args::new().number("percent", percent as f64),
             );
-            ui.add(StatusSegment::indicator(
+            ui.add(self.indicator(StatusSegment::indicator(
                 &self.look,
                 Icon::ArrowDownload,
                 text,
-            ));
+            )));
             return None;
         }
         let count = self.missing_fonts().len();
@@ -262,7 +262,7 @@ impl Viewer {
         );
         Some(
             ui.add(
-                StatusSegment::indicator(&self.look, Icon::TextFont, text)
+                self.indicator(StatusSegment::indicator(&self.look, Icon::TextFont, text))
                     .clickable(true)
                     .state(StatusState::Accent),
             ),

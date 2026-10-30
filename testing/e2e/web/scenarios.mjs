@@ -922,7 +922,7 @@ export function webScenarios() {
 
 /// The middle of the primary button the page shows, in page points: the bounds of the light
 /// palette's accent (#B04024) on the page, recorded in `file`.
-async function primaryButton(web, file) {
+export async function primaryButton(web, file) {
   const { image, scale } = await web.shot(file);
   let [left, top, right, bottom] = [Infinity, Infinity, -1, -1];
   for (let y = 0; y < image.height; y++) {

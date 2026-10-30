@@ -684,7 +684,7 @@ impl Viewer {
 
     /// An indicator as this form shows it: its icon alone in the narrow class, whole elsewhere
     /// (the phone writes its sentence too).
-    fn indicator<'a>(&self, segment: StatusSegment<'a>) -> StatusSegment<'a> {
+    pub(crate) fn indicator<'a>(&self, segment: StatusSegment<'a>) -> StatusSegment<'a> {
         let form = self.form();
         match form.narrow() && !form.phone {
             true => segment.icon_only(),

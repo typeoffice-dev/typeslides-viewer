@@ -224,8 +224,9 @@ impl<'a> Dialog<'a> {
             });
             inner
         });
-        // A question sheet closes by its buttons alone.
-        let asks = sheet && self.kind == DialogKind::Question;
+        // On a touch screen a question closes by its buttons alone, as a dialog or as a sheet
+        // (mockup 「뷰어 태블릿 · 대화상자 · 좁은 폭」, 「뷰어 휴대폰 · 대화상자 시트」).
+        let asks = form.touch() && self.kind == DialogKind::Question;
         DialogResponse {
             dismissed: modal.should_close() && !(asks && modal.backdrop_response.clicked()),
             inner: modal.inner,

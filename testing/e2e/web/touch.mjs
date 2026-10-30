@@ -284,6 +284,10 @@ export const touchScenarios = [
       await using(await touchPage(ctx, "A"), async (t) => {
         await openDeck(t);
         ctx.rec.notes.push("the phone's states likewise: kittests phone_reading_file and phone_building");
+        // The question before a show while a font set is not fetched, which the page's own app
+        // fonts never leave: the narrow class's stacked dialog and the phone's sheet, each
+        // closed by its buttons alone.
+        ctx.rec.notes.push("「뷰어 태블릿 · 대화상자 · 좁은 폭」 and 「뷰어 휴대폰 · 대화상자 시트」: kittests touch_fonts_question_narrow and phone_fonts_question");
       });
     },
   },

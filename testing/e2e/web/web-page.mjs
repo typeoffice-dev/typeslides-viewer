@@ -13,7 +13,7 @@ import { decodePng, MENU_PROBE, OPEN_BUTTON, SETTLED, menuOpen } from "../../web
 import { DECK_NAME, check } from "../desktop/helpers.mjs";
 import { serve } from "../lib/serve.mjs";
 import { VIEWPORT, WebPage, usingPage } from "./page.mjs";
-import { TEXT_REASON, backTo, changedFrom, chord, digest, opened } from "./scenarios.mjs";
+import { TEXT_REASON, backTo, changedFrom, chord, digest, opened, primaryButton } from "./scenarios.mjs";
 
 /// An iPad's Safari as it names itself when it asks for the mobile page.
 const IPAD = {
@@ -37,7 +37,9 @@ async function findField(web) {
   const shot = decodePng(await web.page.screenshot());
   const scale = shot.width / VIEWPORT.width;
   let best = null;
-  for (let y = 44; y < 100; y += 2) {
+  // A touch page draws no page bar over a presentation: its toolbar is the page's top row.
+  const [top, bottom] = web.touch ? [8, 48] : [44, 100];
+  for (let y = top; y < bottom; y += 2) {
     const py = Math.round(y * scale);
     let start = -1;
     for (let x = Math.round(shot.width / 2); x <= shot.width; x++) {
@@ -51,6 +53,8 @@ async function findField(web) {
     }
   }
   if (!best || best.width < 80 * scale) throw new Error("no find field on the toolbar row");
+  // The touch toolbar's field is pressed in the row's middle, away from its border.
+  if (web.touch) best.y = (top + bottom) / 2;
   return best;
 }
 
@@ -204,8 +208,12 @@ export function pageScenarios() {
       id: "web/presentation",
       async run(ctx) {
         await usingPage(await opened(ctx), async (web) => {
+          // 「PDF로 내보내기」 asks for the file name; 「내보내기」 (the dialog's accent button)
+          // makes the PDF.
           const download = web.page.waitForEvent("download", { timeout: 120000 });
           await web.press(chord(ctx, "export-pdf"));
+          await sleep(800);
+          await web.click(...(await primaryButton(web, join(ctx.evidence, "web-presentation-export.png"))));
           const file = await download;
           check(file.suggestedFilename() === `${DECK_NAME}.pdf`, `the download is named ${file.suggestedFilename()}`);
           await sleep(800);
