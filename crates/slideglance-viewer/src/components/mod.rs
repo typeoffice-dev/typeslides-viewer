@@ -64,8 +64,8 @@ pub(crate) use shortcut_sheet::{SheetGroup, SheetRow, ShortcutSheet};
 pub(crate) use show_layers::{
     BlankScreen, GridSlide, InkLayer, ShowGrid, ShowMenuPressed, ShowMenuRow, show_menu,
 };
-pub use slide_tile::{NUMBER_COLUMN, NumberPlace, PendingSlide, SlideTile};
 pub(crate) use slide_tile::thumbnail_height;
+pub use slide_tile::{NUMBER_COLUMN, NumberPlace, PendingSlide, SlideTile};
 
 #[cfg(test)]
 mod gallery;

@@ -17,16 +17,17 @@ use slideglance_look::widgets::{
     SectionedList, StatusSegment, StatusState, Surface, Tone, Toolbar, ToolbarCommand, ToolbarItem,
     WindowLayout, ZoomAnswer, ZoomNames, ZoomSlider, context_menu, report_frame,
 };
-use slideglance_session::BuildState;
 use slideglance_render::RenderError;
+use slideglance_session::BuildState;
 
 use crate::build_state::writer_message;
 use crate::commands::{
     Command, ELEMENT_MENU, Notation, SLIDE_MENU, STATUS_BAR, Slot, TOOLBAR, left_out_of_menus,
     pinned, shortcut_text,
 };
-use crate::components::{thumbnail_height, 
+use crate::components::{
     BuildFailure, ErrorRow, FailedSlide, PendingSlide, Place, SlideScrollBars, SlideTile,
+    thumbnail_height,
 };
 use crate::hiding::tile_menu;
 use crate::hosts::StatusPopover;
@@ -41,13 +42,13 @@ use crate::keys::{
     VIEWER_ZOOM_SLIDER,
 };
 use crate::keys::{
+    VIEWER_FONTS_DOWNLOADING_TITLE, VIEWER_FONTS_DOWNLOADING_TITLE__HINT,
+    VIEWER_FONTS_MISSING_TITLE,
+};
+use crate::keys::{
     VIEWER_FONTS_INSTALLED_TURN_OFF, VIEWER_SLIDES_BUILD_FAILED_TITLE,
     VIEWER_SLIDES_BUILD_FAILED_TITLE__HINT, VIEWER_SLIDES_FAILED_TITLE, VIEWER_STATUS_ERRORS,
     VIEWER_STATUS_FONTS_INSTALLED, VIEWER_STATUS_FONTS_SUBSTITUTED,
-};
-use crate::keys::{
-    VIEWER_FONTS_DOWNLOADING_TITLE, VIEWER_FONTS_DOWNLOADING_TITLE__HINT,
-    VIEWER_FONTS_MISSING_TITLE,
 };
 #[cfg(target_arch = "wasm32")]
 use crate::keys::{
