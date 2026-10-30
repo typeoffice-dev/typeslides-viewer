@@ -529,7 +529,21 @@ export const playbackScenarios = [
         const slide = fitted(size, [16, 9]);
         const turned = [0.6, 0.35, 0.3, 0.3];
         const background = [0.02, 0.02, 0.05, 0.05];
-        const before = await shot("before");
+        // The show's first frame can still be landing on a loaded machine: the slide is read
+        // once two captures in a row agree.
+        const steady = async (name) => {
+          const end = Date.now() + 15000;
+          let last = await shot(name);
+          for (;;) {
+            const now = await shot(name);
+            const d = difference(cells(last.image, last.scale, slide, 40), cells(now.image, now.scale, slide, 40));
+            if (d.share === 0) return now;
+            check(Date.now() < end, `the show's first frame did not settle within 15 s: ${(d.share * 100).toFixed(0)}% of its cells still change`);
+            last = now;
+            await settle(300);
+          }
+        };
+        const before = await steady("before");
         // The main click step first: the trigger plays after the slide's last main step too.
         await app.key(KEY_CODES.Space, [], "「다음」");
         await settle(1500);
