@@ -315,7 +315,9 @@ export function webScenarios() {
         // the bar stays once a presentation is opened, and the UI's spaces are no boxes.
         const refuse = (path) => path.startsWith("/fonts/");
         await usingPage(await WebPage.open(ctx, { refuse }), async (web) => {
-          await sleep(2000);
+          // The loading display lands its slabs one after another before it reveals the app.
+          await web.page.locator("#loading").waitFor({ state: "hidden", timeout: 60000 });
+          await sleep(1000);
           const empty = await web.shot(join(ctx.evidence, "web-fonts-absent.png"));
           if (errorBarRows(empty, 40, 120) < 20) throw new Error("no error bar says the app fonts could not be fetched");
           const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
