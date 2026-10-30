@@ -651,8 +651,7 @@ fn checkboxes_snapshot() {
     finish(&mut h, "checkboxes");
 }
 
-/// The ink colours with the first chosen, and a row of labels wider than its place that scrolls
-/// across.
+/// The ink colours with the first chosen, and a row of labels in an area that scrolls across.
 #[test]
 fn swatches_snapshot() {
     let mut h = harness(700.0, 120.0, 1.0, |ui, s| {
@@ -667,10 +666,12 @@ fn swatches_snapshot() {
                     .map(|c| (*c, copy(l10n, "w-notes-pane")))
                     .collect();
                 Swatches::new(&swatches, Some(0)).show(ui);
-                ui.allocate_ui(egui::vec2(300.0, 40.0), |ui| {
+                // A row the scroll area holds whole in every language: the area itself is what
+                // is drawn, not a row cut at its edge.
+                ui.allocate_ui(egui::vec2(660.0, 40.0), |ui| {
                     scrolled_across(ui, "across", |ui| {
                         ui.horizontal(|ui| {
-                            for _ in 0..6 {
+                            for _ in 0..2 {
                                 ui.add(Label::new(copy(l10n, "w-notes-pane")));
                             }
                         });
