@@ -64,7 +64,7 @@ fn fill(variable: &str) -> Option<Fill> {
         "name" => Fill::Text(NAME),
         "file" | "files" => Fill::Text(FILE),
         "folder" => Fill::Text(FOLDER),
-        "replacement" => Fill::Text(FONT),
+        "replacement" | "family" => Fill::Text(FONT),
         "value" => Fill::Text(VALUE),
         "slides" | "pages" | "text_pages" | "svg_pages" => Fill::Text(SLIDES),
         "version" => Fill::Text(VERSION),

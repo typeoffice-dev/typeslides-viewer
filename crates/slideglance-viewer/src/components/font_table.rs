@@ -80,9 +80,29 @@ impl FontGroupTable<'_> {
                     | FontGroupState::Fetched(t)
                     | FontGroupState::Fetching(_, t) => t,
                 };
+                // The state's words stop before the row's button, which may reach into their
+                // column where a language writes it long.
+                let row_rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(width, line));
+                let [state_span, ..] = [spans(row_rect)[2]];
+                let state_width = (self.state_right(ui, row_rect, row)
+                    - state_span.left()
+                    - CELL_PADDING * 2.0
+                    - FONT_PROGRESS_WIDTH
+                    - FONT_MARK_GAP)
+                    .max(0.0);
+                let state_height = ui
+                    .painter()
+                    .layout(
+                        state.as_str().to_owned(),
+                        font.clone(),
+                        colors(ui).ink_2,
+                        state_width,
+                    )
+                    .size()
+                    .y;
                 let tallest = wrapped(&row.name, FONT_SHARES[0])
                     .max(wrapped(&row.size, FONT_SHARES[1]))
-                    .max(wrapped(state, FONT_SHARES[2]))
+                    .max(state_height)
                     .max(button_height);
                 ROW_PADDING * 2.0 + tallest
             })
@@ -157,6 +177,21 @@ impl FontGroupTable<'_> {
         pressed
     }
 
+    /// Where the state's words of `row` in `rect` end: their column's right end, or before
+    /// the row's button where it reaches into the column.
+    fn state_right(&self, ui: &Ui, rect: Rect, row: &FontGroupRow) -> f32 {
+        let [_, _, state, action] = spans(rect);
+        match &row.action {
+            Some(text) => {
+                let button = Button::secondary(self.look, text.clone()).size(ui);
+                state
+                    .right()
+                    .min(action.right() - CELL_PADDING * 2.0 - button.x)
+            }
+            None => state.right(),
+        }
+    }
+
     /// Paints one row; answers whether its button was pressed.
     fn paint_row(&self, ui: &mut Ui, rect: Rect, row: &FontGroupRow, font: &FontId) -> bool {
         let p = colors(ui);
@@ -211,7 +246,7 @@ impl FontGroupTable<'_> {
             words.as_str().to_owned(),
             font.clone(),
             p.ink_2,
-            (state.right() - x - CELL_PADDING).max(0.0),
+            (self.state_right(ui, rect, row) - x - CELL_PADDING).max(0.0),
         );
         ui.painter()
             .galley(pos2(x, middle - galley.size().y / 2.0), galley, p.ink_2);

@@ -181,11 +181,21 @@ fn downloading_state(dir: &Path, language: Language, size: (f32, f32)) -> Harnes
     let mut h = harness_in(opened(dir, Arc::clone(&transport)), language, size);
     until(&mut h, "the confirmation", |v| v.bar().is_some());
     h.state_mut().viewer.fetch_missing_fonts();
-    until(&mut h, "the first part", |v| {
-        v.font_downloads()
-            .progress()
-            .is_some_and(|(_, received, _)| received >= PART as u64)
-    });
+    // A fetch under way asks for a frame every tenth of a second, so the harness is stepped
+    // rather than run to rest.
+    let end = Instant::now() + Duration::from_secs(60);
+    while !h
+        .state()
+        .viewer
+        .font_downloads()
+        .progress()
+        .is_some_and(|(_, received, _)| received >= PART as u64)
+    {
+        assert!(Instant::now() < end, "the first part did not arrive");
+        sleep(Duration::from_millis(10));
+        h.step();
+    }
+    h.run_steps(4);
     h
 }
 
