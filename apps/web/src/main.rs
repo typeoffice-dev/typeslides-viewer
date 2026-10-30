@@ -43,7 +43,9 @@ mod web {
     use std::sync::Arc;
     use std::time::Duration;
 
-    use eframe::egui::{Context, Popup, PopupCloseBehavior, Rect, Response, Ui, pos2};
+    use eframe::egui::{
+        Context, Key, Modifiers, Popup, PopupCloseBehavior, Rect, Response, Ui, pos2,
+    };
     use eframe::{App, AppCreator, Frame, WebOptions, WebRunner};
     use slideglance_doc::Files;
     use slideglance_font::{
@@ -53,10 +55,11 @@ mod web {
     use slideglance_look::Icon;
     use slideglance_look::palette::colors;
     use slideglance_look::widgets::{
-        Edge, Label, MenuItem, MenuKind, Surface, Tone, ToolbarButton, WindowLayout, menu_frame,
+        Edge, Label, MenuItem, MenuKind, MessageKind, Surface, Tone, ToolbarButton, WindowLayout,
+        menu_frame,
     };
     use slideglance_viewer::app_data::AppData;
-    use slideglance_viewer::commands::Command;
+    use slideglance_viewer::commands::{Chord, Command};
     use slideglance_viewer::keys::{
         VIEWER_FETCHING_FACES, VIEWER_FETCHING_FONTS, VIEWER_FONTS_UNFETCHED, VIEWER_FONTS_UNREAD,
         VIEWER_OPEN_FAILED, VIEWER_PDF_DOWNLOAD_FAILED, VIEWER_PDF_DOWNLOADED,
@@ -130,6 +133,9 @@ mod web {
         click_counts: Vec<u32>,
         /// Whether the page left the browser's full screen since the app last looked.
         left_full_screen: bool,
+        /// The keys the viewer claims from the browser as of the last frame
+        /// ([`Viewer::claimed_chords`]).
+        claimed: Vec<Chord>,
     }
 
     /// Where the page stands on the moments it marks for a timing harness.
@@ -193,6 +199,8 @@ mod web {
             }
             if let Some((name, kind, read, total)) = inbox.reading.take() {
                 self.viewer.read_progress(&name, kind, read, total);
+                // A timing harness reads that the reading state was drawn.
+                performance_mark("slideglance-reading");
             }
             // The frame that says the presentation is being made is drawn before it is made,
             // which holds the page until it is done.
@@ -255,6 +263,7 @@ mod web {
             }
             drop(inbox);
             self.viewer.logic(ctx);
+            self.inbox.borrow_mut().claimed = self.viewer.claimed_chords();
         }
 
         fn ui(&mut self, ui: &mut Ui, _frame: &mut Frame) {
@@ -269,19 +278,23 @@ mod web {
                     .viewer
                     .pdf_name()
                     .unwrap_or_else(|| PDF_NAME.to_string());
-                let notice = match exported {
+                let (kind, notice) = match exported {
                     Ok(out) => match download(&name, &out.pdf, &mut self.download) {
-                        Ok(()) => {
-                            Message::new(VIEWER_PDF_DOWNLOADED, Args::new().text("file", name))
-                        }
+                        Ok(()) => (
+                            MessageKind::Info,
+                            Message::new(VIEWER_PDF_DOWNLOADED, Args::new().text("file", name)),
+                        ),
                         Err(e) => {
                             web_sys::console::error_1(&e);
-                            Message::from(VIEWER_PDF_DOWNLOAD_FAILED)
+                            (
+                                MessageKind::Error,
+                                Message::from(VIEWER_PDF_DOWNLOAD_FAILED),
+                            )
                         }
                     },
-                    Err(e) => e.message(),
+                    Err(e) => (MessageKind::Error, e.message()),
                 };
-                self.viewer.notify(notice);
+                self.viewer.tell_download(kind, notice);
             }
             // The page's open button gives 「열기」 through the command table, as ⌘O and the
             // viewer's own 「열기」 do; the request is answered below with the pickers' menu.
@@ -485,6 +498,9 @@ mod web {
             web_sys::console::error_1(
                 &"slideglance-viewer-web: full screen is not followed".into(),
             );
+        }
+        if claim_keys(&inbox).is_none() {
+            web_sys::console::error_1(&"slideglance-viewer-web: keys are not claimed".into());
         }
         if ask_for_frames_on_resize(&inbox).is_none() {
             web_sys::console::error_1(&"slideglance-viewer-web: resizes are not followed".into());
@@ -736,6 +752,52 @@ mod web {
             .ok()?;
         // The listener lives as long as the page.
         changed.forget();
+        Some(())
+    }
+
+    /// Keeps the browser's own action for a key from running when the key gives a command
+    /// that runs now ([`Viewer::claims_key`]): find in page for ⌘F, switching tabs for ⌘1,
+    /// the page's zoom for ⌘+. The key still reaches the viewer, read as eframe reads it (the
+    /// key's name, else its code; ⌘ or Ctrl as the command modifier), and every key the
+    /// viewer does not take is left to the browser. A browser that keeps a key for itself
+    /// (closing the tab) never hands it to the page.
+    fn claim_keys(inbox: &Rc<RefCell<Inbox>>) -> Option<()> {
+        let window = web_sys::window()?;
+        let capture = web_sys::AddEventListenerOptions::new();
+        capture.set_capture(true);
+        let inbox = Rc::clone(inbox);
+        let pressed = Closure::<dyn FnMut(web_sys::KeyboardEvent)>::new(
+            move |event: web_sys::KeyboardEvent| {
+                let Some(key) = Key::from_name(&event.key()).or(Key::from_name(&event.code()))
+                else {
+                    return;
+                };
+                let modifiers = Modifiers {
+                    alt: event.alt_key(),
+                    ctrl: event.ctrl_key(),
+                    shift: event.shift_key(),
+                    mac_cmd: event.meta_key(),
+                    command: event.ctrl_key() || event.meta_key(),
+                };
+                if inbox
+                    .borrow()
+                    .claimed
+                    .iter()
+                    .any(|c| c.matches(key, modifiers))
+                {
+                    event.prevent_default();
+                }
+            },
+        );
+        window
+            .add_event_listener_with_callback_and_add_event_listener_options(
+                "keydown",
+                pressed.as_ref().unchecked_ref(),
+                &capture,
+            )
+            .ok()?;
+        // The listener lives as long as the page.
+        pressed.forget();
         Some(())
     }
 

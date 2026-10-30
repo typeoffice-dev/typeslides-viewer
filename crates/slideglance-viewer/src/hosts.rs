@@ -118,6 +118,7 @@ enum Source {
     Hidden,
     Fonts,
     SlowOrigin,
+    Download,
 }
 
 /// How urgent a bar of `kind` is: the higher, the sooner it is shown.
@@ -211,6 +212,12 @@ impl Viewer {
         }
         if let Some((kind, message)) = &self.hide_bar {
             bars.push((Source::Hidden, Bar::new(*kind, message.clone()).closable()));
+        }
+        if let Some((kind, message)) = &self.download_bar {
+            bars.push((
+                Source::Download,
+                Bar::new(*kind, message.clone()).closable(),
+            ));
         }
         let top = bars.iter().map(|(_, bar)| urgency(bar.kind)).max()?;
         bars.into_iter().find(|(_, bar)| urgency(bar.kind) == top)
@@ -312,6 +319,7 @@ impl Viewer {
             }
             (Source::Fonts, BarOutcome::Closed) => self.fonts_problem = None,
             (Source::SlowOrigin, BarOutcome::Closed) => self.slow_origin = false,
+            (Source::Download, BarOutcome::Closed) => self.download_bar = None,
             _ => {}
         }
     }
