@@ -30,7 +30,9 @@ use slideglance_render::{RenderOptions, render_slide};
 use slideglance_session::{DRAIN_INTERVAL, Session};
 use slideglance_viewer::settings::{Motion, ToolsBar};
 use slideglance_viewer::{AheadLimits, READ_LIMITS, View, Viewer};
-use support::motion::{ADVANCE_MS, FADE_MS, MANY, MotionDeck, STEP_1_MS, STEP_2_MS, STEPS};
+use support::motion::{
+    ADVANCE_MS, FADE_MS, MANY, MORPH_MS, MotionDeck, STEP_1_MS, STEP_2_MS, STEPS,
+};
 use support::{KITTEST_MARGIN, common, framed, scratch};
 
 /// A viewer over the motion deck `deck`, read from the folder it was written to.
@@ -1462,5 +1464,52 @@ fn a_wheel_notch_steps_the_show_and_the_reading_view() {
             Some(0),
             "{view:?}: a trackpad gesture steps nothing"
         );
+    }
+}
+
+#[test]
+fn a_morph_by_word_and_by_letter_draws_both_slides_with_their_units_apart() {
+    // Slide 3 is entered from slide 2 by a morph by word, slide 4 from slide 3 by letter.
+    let deck = MotionDeck {
+        morph: true,
+        ..MotionDeck::default()
+    };
+    let mut v = viewer(&deck, "play-morph-units");
+    let ctx = Context::default();
+    let units = |v: &Viewer, index: usize| {
+        let key = slide_key(v, index);
+        v.canvas()
+            .cache()
+            .kept(&key, index)
+            .is_some_and(|d| d.units)
+    };
+    v.go_to(1);
+    v.set_view(View::Show);
+    frame_at(&ctx, &mut v, 0, Vec::new());
+    let mut at = 10;
+    for (from, into) in [(1, 2), (2, 3)] {
+        let before = v.canvas().played().work().played;
+        frame_at(&ctx, &mut v, at, key(Key::Space));
+        frame_at(&ctx, &mut v, at + MORPH_MS / 2, Vec::new());
+        assert_eq!(
+            in_transition(&v).map(|(s, _)| s),
+            Some(into),
+            "in the morph"
+        );
+        assert!(
+            v.canvas().played().work().played > before,
+            "the morph is played"
+        );
+        assert!(
+            units(&v, from),
+            "the outgoing slide {from} is drawn with its units apart"
+        );
+        assert!(
+            units(&v, into),
+            "the incoming slide {into} is drawn with its units apart"
+        );
+        at += MORPH_MS + 100;
+        frame_at(&ctx, &mut v, at, Vec::new());
+        at += 10;
     }
 }

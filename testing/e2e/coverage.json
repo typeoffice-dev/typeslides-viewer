@@ -172,6 +172,9 @@
     "desktop/show-pointer-triggers": {
       "covers": []
     },
+    "desktop/show-morph-units": {
+      "covers": []
+    },
     "desktop/show-after-open": {
       "covers": []
     },
