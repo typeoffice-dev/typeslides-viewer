@@ -122,7 +122,11 @@ impl Widget for StatusSegment<'_> {
         // tooltip (viewer.md 「창 구성」 좁은 창).
         let m = Metrics::of(ui);
         let room = ui.available_width()
-            - m.status_padding * 2.0
+            - if self.clickable {
+                m.status_padding * 2.0
+            } else {
+                0.0
+            }
             - icon_side
             - if self.icon.is_some() { GAP } else { 0.0 }
             - if self.state == StatusState::On {
@@ -145,7 +149,9 @@ impl Widget for StatusSegment<'_> {
             }
             StatusState::On => ON_PADDING.max(m.status_padding),
             _ if self.icon.is_some() && galley.is_none() => (m.status_icon - icon_side) / 2.0,
-            _ => m.status_padding,
+            // Only what a press reaches is widened to its target; a sentence stands as written.
+            _ if self.clickable => m.status_padding,
+            _ => 0.0,
         };
         let size = vec2(width + padding * 2.0, m.status_segment);
         let sense = if self.clickable && self.enabled {

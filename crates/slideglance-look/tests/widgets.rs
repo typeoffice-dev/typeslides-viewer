@@ -826,15 +826,19 @@ fn dropdown_snapshot() {
     finish(&mut h, "dropdown");
 }
 
-/// The phone's drawer along the window's left under a 52 point toolbar and its sheet along the
+/// The phone's drawer along the window's left over its whole height and its sheet along the
 /// bottom, each over its backdrop (viewer.md 「휴대폰 등급」).
 #[test]
 fn drawer_snapshot() {
     let mut h = harness(734.0, 322.0, 1.0, |ui, s| {
         let ctx = ui.ctx().clone();
         Form::of(InputKind::Touch, 734.0, vec2(734.0, 322.0)).store(&ctx);
-        ui.add(Label::new(copy(&s.l10n, "w-variants")));
-        Drawer::new(Id::unique("drawer")).show(&ctx, 52.0, |ui| {
+        // The window's content stands right of the drawer, under the backdrop.
+        ui.horizontal(|ui| {
+            ui.add_space(280.0);
+            ui.add(Label::new(copy(&s.l10n, "w-variants")));
+        });
+        Drawer::new(Id::unique("drawer")).show(&ctx, |ui| {
             ui.add(Label::new(copy(&s.l10n, "w-variants-note")).wrap());
         });
     });

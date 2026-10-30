@@ -21,7 +21,8 @@ pub struct OverlayResponse<R> {
     pub closed: bool,
 }
 
-/// A drawer [`touch::DRAWER`] wide along the window's left, under the toolbar.
+/// A drawer [`touch::DRAWER`] wide along the window's left, over its whole height (mockup
+/// 「뷰어 휴대폰 · 슬라이드 목록 서랍」).
 #[derive(Debug)]
 pub struct Drawer {
     id: Id,
@@ -33,15 +34,9 @@ impl Drawer {
         Drawer { id }
     }
 
-    /// Draws the drawer over everything from `top` down, its content by `add`.
-    pub fn show<R>(
-        self,
-        ctx: &Context,
-        top: f32,
-        add: impl FnOnce(&mut Ui) -> R,
-    ) -> OverlayResponse<R> {
-        let screen = ctx.content_rect();
-        let below = Rect::from_min_max(pos2(screen.left(), top), screen.max);
+    /// Draws the drawer over everything, its content by `add`.
+    pub fn show<R>(self, ctx: &Context, add: impl FnOnce(&mut Ui) -> R) -> OverlayResponse<R> {
+        let below = ctx.content_rect();
         let closed_outside = backdrop(ctx, self.id, below);
         let panel = Rect::from_min_size(below.min, vec2(touch::DRAWER, below.height()));
         let shown = Area::new(self.id.with("drawer"))

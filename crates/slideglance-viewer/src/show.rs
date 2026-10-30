@@ -605,7 +605,7 @@ impl Viewer {
                 continue;
             };
             if command == Command::Next {
-                ui.add(Label::new(self.position_text()).tone(Tone::Dark));
+                ui.add(Label::new(self.position_text()).tone(Tone::Tools));
             }
             let button = ShowToolButton::new(&self.look, icon, self.l10n.text(spec.label))
                 .enabled(self.enabled(command));

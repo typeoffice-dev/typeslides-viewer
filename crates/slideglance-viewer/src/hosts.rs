@@ -381,8 +381,7 @@ impl Viewer {
 
     /// Draws the bar [`Viewer::bar`] answers at the top of what `ui` draws next, taking its
     /// height, so the page below stands under it (the start page's frames), and does what was
-    /// pressed on it.
-    #[cfg(not(target_arch = "wasm32"))]
+    /// pressed on it; the narrow touch layout's bar above the slide area too.
     pub(crate) fn show_bar_in_flow(&mut self, ui: &mut Ui) {
         self.post_bar();
         if let Some(outcome) = self.hosts.bars.show_in_flow(ui, &self.look, &self.l10n) {

@@ -1,9 +1,10 @@
 //! Text on its own: a label in one of the look's tones, and the notice centred in an empty
 //! area (viewer.md 「정보 쪽」 빈 상태와 오류 안내 문구).
 
+use egui::text::LayoutJob;
 use egui::{
-    Color32, CornerRadius, FontFamily, FontId, Label as EguiLabel, Rect, Response, RichText, Role,
-    Sense, Ui, Widget, pos2, vec2,
+    Align, Color32, CornerRadius, FontFamily, FontId, Label as EguiLabel, Rect, Response, RichText,
+    Role, Sense, Ui, Widget, pos2, vec2,
 };
 use slideglance_l10n::ScreenText;
 
@@ -29,6 +30,8 @@ pub enum Tone {
     /// Text on the dark surfaces of the presenter view and the show (viewer.md 「치수」 발표자
     /// 보기).
     Dark,
+    /// Text in the show tools bar, as 「슬라이드 n/N」 (viewer.md 「치수」 쇼 도구 막대).
+    Tools,
 }
 
 impl Tone {
@@ -41,6 +44,7 @@ impl Tone {
             Tone::Faint => p.ink_3,
             Tone::Error => p.error,
             Tone::Dark => show::TEXT,
+            Tone::Tools => show::TOOLS_INK,
         }
     }
 
@@ -49,6 +53,7 @@ impl Tone {
     pub fn size(self) -> f32 {
         match self {
             Tone::Status => text::STATUS,
+            Tone::Tools => show::TOOLS_TEXT,
             _ => text::BODY,
         }
     }
@@ -239,13 +244,16 @@ impl Widget for Notice {
             title_color,
             width,
         );
+        // The hint's lines are centred, each on the notice's middle (mockup `.vw-empty`, `text-align: center`).
         let hint = self.hint.as_ref().map(|h| {
-            ui.painter().layout(
+            let mut job = LayoutJob::simple(
                 h.as_str().to_owned(),
                 FontId::new(text::NOTICE_HINT, FontFamily::Proportional),
                 hint_color,
                 width,
-            )
+            );
+            job.halign = Align::Center;
+            ui.painter().layout_job(job)
         });
         let bar = self
             .progress
@@ -263,8 +271,7 @@ impl Widget for Notice {
         y += title_height + NOTICE_GAP;
         if let Some(h) = hint {
             let hint_height = h.size().y;
-            ui.painter()
-                .galley(pos2(area.center().x - h.size().x / 2.0, y), h, hint_color);
+            ui.painter().galley(pos2(area.center().x, y), h, hint_color);
             y += hint_height;
         }
         if let Some(bar) = self.progress {

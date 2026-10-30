@@ -85,6 +85,7 @@ use egui::{
 #[cfg(test)]
 use slideglance_font::{AppFonts, DirectorySource};
 use slideglance_l10n::ScreenText;
+use slideglance_look::form::Metrics;
 use slideglance_look::palette::colors;
 use slideglance_look::tokens::{DISABLED_OPACITY, LINE_WIDTH, show, touch};
 use slideglance_look::{Icon, IconSize, Look};
@@ -279,13 +280,18 @@ impl Widget for EndScreen {
     fn ui(self, ui: &mut Ui) -> Response {
         let rect = ui.available_rect_before_wrap();
         let response = ui.allocate_rect(rect, Sense::click());
+        // A touch screen's end line is smaller and higher.
+        let (size, top) = match Metrics::of(ui).touch() {
+            true => (show::TOUCH_END_TEXT, show::TOUCH_END_TOP),
+            false => (show::END_TEXT, show::END_TOP),
+        };
         let painter = ui.painter();
         painter.rect_filled(rect, CornerRadius::ZERO, show::BLACK);
         painter.text(
-            pos2(rect.center().x, rect.top() + show::END_TOP),
+            pos2(rect.center().x, rect.top() + top),
             Align2::CENTER_TOP,
             self.text.as_str(),
-            FontId::new(show::END_TEXT, FontFamily::Proportional),
+            FontId::new(size, FontFamily::Proportional),
             show::TEXT,
         );
         let name = self.text.as_str().to_owned();
@@ -326,7 +332,7 @@ impl ShowTools {
 
     /// With touch input, over the screen whose slide stands at `slide`: its buttons stand the
     /// touch gap apart (viewer.md 「터치 치수」) and the bar in the band below the slide when it
-    /// fits there.
+    /// fits there, from the slide's left edge.
     #[must_use]
     pub fn touch(mut self, touch: bool, slide: Rect) -> Self {
         self.touch = touch;
@@ -346,7 +352,8 @@ impl ShowTools {
                 } else {
                     lowest
                 };
-                pos2(s.left() + show::TOOLS_TOUCH_LEFT, bottom)
+                // The bar keeps to the slide's left edge where the slide stands between bars.
+                pos2(slide.left().max(s.left()) + show::TOOLS_TOUCH_LEFT, bottom)
             }
             _ => pos2(s.left() + show::TOOLS_LEFT, s.bottom() - show::TOOLS_BOTTOM),
         }

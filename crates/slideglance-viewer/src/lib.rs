@@ -923,6 +923,12 @@ impl Viewer {
         self.deck()
     }
 
+    /// Whether a presentation chosen is being read, before it shows.
+    #[must_use]
+    pub fn is_reading(&self) -> bool {
+        self.reading.is_some()
+    }
+
     /// The view.
     #[must_use]
     pub fn view(&self) -> View {

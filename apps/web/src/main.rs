@@ -45,18 +45,19 @@ mod web {
     use std::time::Duration;
 
     use eframe::egui::{
-        Context, Key, Modifiers, Popup, PopupCloseBehavior, Rect, Response, Ui, Vec2, pos2, vec2,
+        Context, Key, Modifiers, Popup, PopupCloseBehavior, Rect, Response, Sense, Ui, Vec2, pos2,
+        vec2,
     };
     use eframe::{App, AppCreator, Frame, WebOptions, WebRunner};
-    use js_sys::Uint8Array;
+    use js_sys::{Function, Promise, Reflect, Uint8Array};
     use slideglance_doc::Files;
     use slideglance_font::{AppFonts, AppStyle, LAST_RESORT_FAMILIES, app_font_files};
     use slideglance_l10n::{Args, Message};
     use slideglance_look::Icon;
     use slideglance_look::palette::colors;
     use slideglance_look::widgets::{
-        Edge, Label, MenuItem, MenuKind, MessageKind, Surface, Tone, ToolbarButton, WindowLayout,
-        menu_frame,
+        Button, Edge, Label, MenuItem, MenuKind, MessageKind, Surface, Tone, ToolbarButton,
+        WindowLayout, menu_frame,
     };
     use slideglance_viewer::app_data::AppData;
     use slideglance_viewer::commands::{Chord, Command};
@@ -330,18 +331,40 @@ mod web {
             // viewer's own 「열기」 do; the request is answered below with the pickers' menu.
             let mut run_open = false;
             let mut opener = None;
-            // The show takes the whole page: the page bar is left out while it runs.
+            // The show takes the whole page: the page bar is left out while it runs. A touch
+            // screen draws no page bar over a presentation or one being opened: 「열기」 is the
+            // toolbar's (viewer.md 「너비 등급과 터치 배치」 웹 페이지), and the menu of the
+            // pickers opens under it.
             let showing = self.viewer.view() == View::Show;
-            if !showing {
+            let bare = self.viewer.form().touch()
+                && (self.viewer.presentation().is_some() || self.viewer.is_reading());
+            if bare {
+                let at = Rect::from_min_size(
+                    pos2(8.0, self.viewer.form().metrics().toolbar_height),
+                    vec2(1.0, 1.0),
+                );
+                opener = Some(ui.interact(at, ui.scope_id().with("toolbar open"), Sense::hover()));
+            }
+            if !showing && !bare {
                 WindowLayout::new(ui, "web").bar(Edge::Top, Surface::Chrome, |ui| {
                     let l10n = self.viewer.localizer();
-                    let open = ToolbarButton::new(
-                        self.viewer.look(),
-                        Icon::FolderOpen,
-                        l10n.text(VIEWER_WEB_OPEN),
-                    )
-                    .enabled(self.viewer.enabled(Command::Open));
-                    let open = ui.add(open);
+                    let enabled = self.viewer.enabled(Command::Open);
+                    // A touch screen with nothing open has the page bar alone, its 「열기」 the
+                    // primary button (mockup 「뷰어 태블릿 · 시작 쪽」).
+                    let open = match self.viewer.form().touch() {
+                        true => ui.add(
+                            Button::primary(self.viewer.look(), l10n.text(VIEWER_WEB_OPEN))
+                                .enabled(enabled),
+                        ),
+                        false => ui.add(
+                            ToolbarButton::new(
+                                self.viewer.look(),
+                                Icon::FolderOpen,
+                                l10n.text(VIEWER_WEB_OPEN),
+                            )
+                            .enabled(enabled),
+                        ),
+                    };
                     if open.clicked() {
                         run_open = true;
                     }
@@ -626,7 +649,7 @@ mod web {
     /// page without it is left as it is.
     fn call_page(name: &str, argument: Option<&JsValue>) {
         let function = web_sys::window()
-            .and_then(|w| js_sys::Reflect::get(&w, &JsValue::from_str(name)).ok())
+            .and_then(|w| Reflect::get(&w, &JsValue::from_str(name)).ok())
             .and_then(|f| f.dyn_into::<js_sys::Function>().ok());
         let Some(function) = function else {
             return;
@@ -760,7 +783,7 @@ mod web {
         else {
             return;
         };
-        let request = js_sys::Reflect::get(&page, &JsValue::from_str("requestFullscreen"))
+        let request = Reflect::get(&page, &JsValue::from_str("requestFullscreen"))
             .ok()
             .and_then(|f| f.dyn_into::<js_sys::Function>().ok());
         let Some(request) = request else {
@@ -1163,7 +1186,7 @@ mod web {
         let mut name = String::new();
         let mut below = Vec::new();
         for file in files {
-            let path = js_sys::Reflect::get(&file, &JsValue::from_str("webkitRelativePath"))
+            let path = Reflect::get(&file, &JsValue::from_str("webkitRelativePath"))
                 .ok()
                 .and_then(|v| v.as_string())
                 .unwrap_or_else(|| file.name());
@@ -1259,12 +1282,12 @@ mod web {
             let mut bytes = Vec::with_capacity(file.size() as usize);
             loop {
                 let piece = JsFuture::from(reader.read()).await?;
-                let done = js_sys::Reflect::get(&piece, &JsValue::from_str("done"))?;
+                let done = Reflect::get(&piece, &JsValue::from_str("done"))?;
                 if done.as_bool() == Some(true) {
                     break;
                 }
                 let value: js_sys::Uint8Array =
-                    js_sys::Reflect::get(&piece, &JsValue::from_str("value"))?.dyn_into()?;
+                    Reflect::get(&piece, &JsValue::from_str("value"))?.dyn_into()?;
                 let at = bytes.len();
                 bytes.resize(at + value.length() as usize, 0);
                 value.copy_to(&mut bytes[at..]);
