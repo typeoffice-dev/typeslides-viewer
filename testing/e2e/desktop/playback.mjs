@@ -415,10 +415,12 @@ export const playbackScenarios = [
   },
   {
     // A morph by word and a morph by letter (plan 07 S2): the playback VRT's morph deck
-    // (cases/playback-morph): shown from slide 9, a press morphs "Alpha Bravo Charlie" into
-    // "Charlie Alpha" by word; shown from slide 11, "STAR" into "RATS" by letter. Each
-    // morph lasts 2 s; the capture nearest the sg render of its middle frame is kept, and it
-    // must be nearer that frame than either slide at rest is.
+    // (cases/playback-morph): shown from slide 9, the show morphs "Alpha Bravo Charlie" into
+    // "Charlie Alpha" by word; shown from slide 11, "STAR" into "RATS" by letter. The slide
+    // before each morph moves on by itself (advTm 1 s, clicks off), so the morph of 2 s plays
+    // about 2 s after the show starts; the captures cover the show's first 5 s, and the one
+    // nearest the sg render of the morph's middle frame must be nearer that frame than either
+    // slide at rest is.
     id: "desktop/show-morph-units",
     async run(ctx) {
       const sg = ctx.sg;
@@ -436,21 +438,19 @@ export const playbackScenarios = [
         "--at", "9,0,0", "--at", "10,0,0", "--at", "11,0,0", "--at", "12,0,0"], { env: fonts });
       const ref = (name) => readPng(join(refs, `${name}.png`));
       // The deck's slides move on by their own timings, so each morph is shown from its own
-      // slide, pressed on at once.
+      // slide and captured as it plays by itself.
       for (const [name, from, into] of [["by word", 9, 10], ["by letter", 11, 12]]) {
         await using(await start(ctx, { args: [deck] }), async (app) => {
           await settle(1500);
           for (let k = 1; k < from; k++) await app.key(KEY_CODES.ArrowDown, [], "「다음 슬라이드」");
           await settle(800);
           await app.key(KEY_CODES.Enter, ["cmd"], "「현재 슬라이드부터」");
-          await app.until("the show on the whole screen", async () => {
+          const started = Date.now();
+          const w = await app.until("the show on the whole screen", async () => {
             const now = await app.window();
             return now.ok && now.frame[2] > 1600 ? now : null;
           });
-          // The system may replace the window that took the whole screen a moment after.
-          await settle(1500);
-          const w = await app.window();
-          const number = mainNumber(w.windows);
+          let number = mainNumber(w.windows);
           check(number, "the show's window has no window number");
           const size = [w.frame[2], w.frame[3]];
           const mid = ref(`transition-${into}-1000ms`);
@@ -458,12 +458,24 @@ export const playbackScenarios = [
           const slide = fitted(size, slidePx);
           const grid = (png) => cells(png, slidePx[0] / slide[2], [0, 0, slide[2], slide[3]], CELL);
           const [middle, before, after] = [grid(mid), grid(ref(`slide-${from}-step-0-0ms`)), grid(ref(`slide-${into}-step-0-0ms`))];
-          await app.key(KEY_CODES.Space, [], "「다음」");
-          let best = null;
+          // The captures are taken first and converted after the change: a whole-screen
+          // capture converted in the loop takes longer than the morph lasts.
+          const files = [];
           const began = Date.now();
-          for (let i = 0; Date.now() - began < 2200; i++) {
-            const file = join(evidence, `${name}-${i}.png`);
-            grab(number, file);
+          while (Date.now() - started < 5000) {
+            const file = join(evidence, `${name}-${files.length}.png`);
+            try {
+              grab(number, file);
+            } catch {
+              // The system may replace the window that took the whole screen a moment after.
+              number = mainNumber((await app.window()).windows);
+              continue;
+            }
+            files.push(file);
+          }
+          ctx.rec.notes.push(`${name}: ${files.length} captures in ${Date.now() - began} ms`);
+          let best = null;
+          for (const file of files) {
             toSrgb(file);
             const image = readPng(file);
             const own = cells(image, image.width / size[0], slide, CELL);
