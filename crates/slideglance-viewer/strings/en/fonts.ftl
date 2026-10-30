@@ -77,7 +77,7 @@ viewer-fonts-confirm-export = Export Anyway
 viewer-fonts-confirm-download-export = Download and Export
 
 ## The list of font sets in Settings
-viewer-fonts-column-name = Font set
+viewer-fonts-column-name = Font
 viewer-fonts-column-size = Size
 viewer-fonts-column-state = State
 viewer-fonts-state-included = Included in the app

@@ -282,24 +282,32 @@ impl Viewer {
     /// none), then the font groups ([`crate::settings_fonts`]).
     fn font_rows(&self, ui: &mut Ui, intents: &mut Vec<Intent>) {
         ui.spacing_mut().item_spacing.y = 0.0;
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            use crate::keys::{
-                VIEWER_SETTINGS_INSTALLED_FONTS, VIEWER_SETTINGS_INSTALLED_FONTS__DESCRIPTION,
-            };
+        // The installed fonts row stands first in the section's one group (desktop).
+        let mut installed = None;
+        let first = |ui: &mut Ui| {
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                use crate::keys::{
+                    VIEWER_SETTINGS_INSTALLED_FONTS, VIEWER_SETTINGS_INSTALLED_FONTS__DESCRIPTION,
+                };
 
-            let (look, l10n) = (&self.look, &self.l10n);
-            SettingGroup::untitled().show(ui, |ui| {
                 let mut on = self.settings.installed_fonts;
-                SettingRow::new(l10n.text(VIEWER_SETTINGS_INSTALLED_FONTS))
-                    .description(l10n.text(VIEWER_SETTINGS_INSTALLED_FONTS__DESCRIPTION))
-                    .checkbox(ui, look, &mut on);
+                SettingRow::new(self.l10n.text(VIEWER_SETTINGS_INSTALLED_FONTS))
+                    .description(self.l10n.text(VIEWER_SETTINGS_INSTALLED_FONTS__DESCRIPTION))
+                    .checkbox(ui, &self.look, &mut on);
                 if on != self.settings.installed_fonts {
-                    intents.push(Intent::InstalledFonts(on));
+                    installed = Some(on);
                 }
-            });
+            }
+            #[cfg(target_arch = "wasm32")]
+            let _ = (ui, &mut installed);
+        };
+        let fonts = self.font_set_rows(ui, first);
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(on) = installed {
+            intents.push(Intent::InstalledFonts(on));
         }
-        intents.extend(self.font_set_rows(ui).into_iter().map(Intent::Fonts));
+        intents.extend(fonts.into_iter().map(Intent::Fonts));
     }
 
     /// 「접근성」: what a screen reader is told of the slides, how a show plays animations and

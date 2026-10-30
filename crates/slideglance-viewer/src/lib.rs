@@ -728,8 +728,10 @@ impl Viewer {
     pub fn faces_arrived(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(thread) = &self.thread {
-            // The thread builds and sends the build, which is shown when it lands.
+            // The thread builds and sends the build, which is shown when it lands: the
+            // window's own build, no change from outside.
             thread.rebuild();
+            self.own_build = true;
             return;
         }
         if let Some(session) = &mut self.session {
