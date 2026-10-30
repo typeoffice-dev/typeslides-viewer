@@ -503,6 +503,7 @@ impl PlayedCache {
             list: drawn.rendered.list.clone(),
             faces: drawn.rendered.faces.as_slice().to_vec(),
             text_ranges: drawn.rendered.text_ranges.clone(),
+            graphic_parts: drawn.rendered.graphic_parts.clone(),
         });
         self.rests.push(Rest {
             key: key.to_owned(),
@@ -1555,6 +1556,7 @@ fn black(like: &Frame) -> Result<Frame, CanvasError> {
         list,
         faces: Vec::new(),
         text_ranges: Vec::new(),
+        graphic_parts: Vec::new(),
     })
 }
 
@@ -1730,6 +1732,7 @@ mod tests {
             list,
             faces: Vec::new(),
             text_ranges: Vec::new(),
+            graphic_parts: Vec::new(),
         }
     }
 
@@ -1815,6 +1818,7 @@ mod tests {
                     list: frame.list.clone(),
                     faces: Vec::new(),
                     text_ranges: Vec::new(),
+                    graphic_parts: Vec::new(),
                 },
                 rest: None,
             };
@@ -1857,6 +1861,7 @@ mod tests {
             let split = Transition {
                 kind: TransitionKind::Split { horizontal, out },
                 duration: 1000,
+                random: false,
             };
             for t in [150, 500, 850] {
                 let played = transition(&from, &into, &split, t).unwrap();

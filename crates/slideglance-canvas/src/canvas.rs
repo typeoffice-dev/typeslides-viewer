@@ -1027,7 +1027,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             .deck
             .slides
             .get(self.index)
-            .and_then(|s| Transition::of(s.slide.transition.as_deref()));
+            .and_then(|s| Transition::of(s.slide.transition.as_deref(), &s.key));
         let times: Vec<u32> = match change {
             Some(c) if !matches!(c.kind, TransitionKind::Morph(_)) => {
                 let last = c.duration.saturating_sub(1);

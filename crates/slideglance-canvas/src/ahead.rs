@@ -562,6 +562,7 @@ mod tests {
             list,
             faces: Vec::new(),
             text_ranges: Vec::new(),
+            graphic_parts: Vec::new(),
         })
     }
 
