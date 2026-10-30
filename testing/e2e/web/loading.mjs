@@ -16,7 +16,8 @@
 //   text says the megabytes received;
 // - each stage's text is the page text the build wrote for the page's language (en and ko);
 // - look: in light and in dark the page takes viewer.md's colours for the loading display, and
-//   with reduced motion the slabs and the indeterminate bar stand still.
+//   with reduced motion the slabs and the indeterminate bar stand still;
+// - paced: prepare and start in the same task and 1.5 s apart, the slabs still land in order.
 //
 // The lane's scenario `web/loading` runs it (scenarios.mjs), and `testing/web-open/loading.mjs`
 // runs it on its own.
@@ -297,6 +298,42 @@ async function check(opts, mode, locale, problems, look = {}) {
   }
 }
 
+/** The page's stages paced by hand, the module left out: `prepare` and then `start` with the
+ * viewer's first frame `gap` ms later (0: in the same task). Whatever the gap, the middle slab
+ * lands before the top one falls and the top one lands before the glance. */
+async function paced({ browser, dist }, gap, problems) {
+  const say = (p) => problems.push(`paced ${gap} ms: ${p}`);
+  const page = readFileSync(join(dist, "index.html"), "utf8").replace(/<script type="module">[\s\S]*?<\/script>/, "");
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await context.addInitScript(record);
+  await context.route("http://paced.test/", (route) => route.fulfill({ contentType: types[".html"], body: page }));
+  const tab = await context.newPage();
+  try {
+    await tab.goto("http://paced.test/");
+    await tab.evaluate(async (gap) => {
+      loading.stage("download");
+      loading.received(1, 1);
+      await new Promise((r) => setTimeout(r, 400));
+      loading.stage("prepare");
+      if (gap) await new Promise((r) => setTimeout(r, gap));
+      startupDone();
+    }, gap);
+    await tab.waitForFunction(() => document.getElementById("loading").hidden, null, { timeout: 10_000 });
+    const log = await tab.evaluate(() => window.__loading);
+    const first = (name) => log.find((e) => e.classes.split(" ").includes(name));
+    const [middle, seated, top, glance] = ["middle", "seated", "top", "glance"].map(first);
+    if (!middle || !seated || !top || !glance) return say("a step of the mark never came");
+    if (top.at < seated.at) say("the top slab fell before the middle one landed");
+    if (seated.at - middle.at < 550) say(`the middle slab counted as landed after ${Math.round(seated.at - middle.at)} ms`);
+    if (glance.at - top.at < 550) say(`the glance began ${Math.round(glance.at - top.at)} ms after the top slab began to fall`);
+    if (log.some((e) => e.at < seated.at && e.notch !== "visible")) say("the bottom slab shows its notch before the middle slab landed");
+  } catch (e) {
+    say(e.message);
+  } finally {
+    await context.close();
+  }
+}
+
 /** Every loading check on the page in `dist` (the font set in `fonts`), in `browser`, the module
  * sent over about `seconds`; what is wrong, one line each. */
 export async function loadingProblems({ browser, dist, fonts, seconds = 4 }) {
@@ -306,5 +343,7 @@ export async function loadingProblems({ browser, dist, fonts, seconds = 4 }) {
   await check(opts, "compressed", "ko-KR", problems);
   await check(opts, "unknown", "en-US", problems);
   await check(opts, "unknown", "ko-KR", problems, { colorScheme: "dark", reducedMotion: "reduce" });
+  await paced(opts, 0, problems);
+  await paced(opts, 1500, problems);
   return problems;
 }
