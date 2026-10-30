@@ -26,6 +26,8 @@ use serde::{Deserialize, Serialize};
 use slideglance_l10n::Message;
 
 use crate::Viewer;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::font_fetch::FontOrigin;
 
 /// The name of the app data folder in the system's data folder, and the prefix of the
 /// browser's storage keys.
@@ -297,6 +299,11 @@ impl Viewer {
     /// Keeps the app data in `data` and reads the documents the viewer holds from it: the
     /// settings and the display language and, on the desktop, the recent list.
     pub fn set_app_data(&mut self, data: AppData) {
+        // Where the groups confirmed are fetched from: the app data names a mirror or none,
+        // and a copy that does not read is none (viewer.md 「상태의 소유와 한도」 글꼴 받는 곳).
+        #[cfg(not(target_arch = "wasm32"))]
+        self.font_downloads
+            .set_origin(data.load::<FontOrigin>().value);
         self.app_data = Some(data);
         #[cfg(not(target_arch = "wasm32"))]
         self.recent_loaded();
