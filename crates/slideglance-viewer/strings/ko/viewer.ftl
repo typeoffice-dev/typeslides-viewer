@@ -31,7 +31,7 @@ viewer-fonts-installed-only = 앱 글꼴을 읽지 못해 이 컴퓨터에 설�
 viewer-open-failed = 프레젠테이션을 열 수 없습니다.
 viewer-fetching-fonts = 앱 글꼴을 받는 중
 viewer-fetching-faces = 프레젠테이션이 요청한 글꼴을 받는 중({ $count }개)
-viewer-fonts-unfetched = 앱 글꼴 일부를 받지 못했습니다.
+viewer-fonts-unfetched = 앱 글꼴 일부를 받지 못했습니다. 받지 못한 파일: { $files }
 
 ## Changes made to the open presentation from outside
 viewer-refresh-changed = 파일이 수정되었습니다.
