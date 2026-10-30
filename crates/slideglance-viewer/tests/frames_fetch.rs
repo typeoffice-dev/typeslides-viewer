@@ -1,0 +1,303 @@
+//! The frames of fetching a font group on confirmation (mockup 「뷰어」 group, viewer.md
+//! 「글꼴」), drawn by the viewer in the state each frame shows and kept as a snapshot under
+//! `tests/snapshots/` (`UPDATE_SNAPSHOTS=1` writes them again):
+//!
+//! | Frame | Snapshot |
+//! | --- | --- |
+//! | 「뷰어 · 글꼴 받기 확인」 | `fonts_fetch_confirm` |
+//! | 「뷰어 · 글꼴 받는 중」 | `fonts_fetch_downloading` |
+//! | 「뷰어 · 글꼴을 받지 못함」 | `fonts_fetch_failed` |
+//! | 「뷰어 · 슬라이드 쇼 · 받지 않은 글꼴」 | `fonts_fetch_question` |
+//! | 「뷰어 · 설정 · 글꼴」 | `settings_fonts` |
+//!
+//! Each opens the canvas's test deck with a run of Japanese on its first slide, over the app
+//! font set as a packaged app reads it: the Japanese Gothic group is not fetched.
+
+#[path = "../../slideglance-look/tests/common/pseudo.rs"]
+mod pseudo;
+mod support;
+
+use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread::sleep;
+use std::time::{Duration, Instant};
+
+use egui::{Rect, Theme, pos2, vec2};
+use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
+use slideglance_font::AppFonts;
+use slideglance_l10n::{Key, Language, Localizer};
+use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
+use slideglance_viewer::commands::Command;
+use slideglance_viewer::font_fetch::{FetchFailure, FontTransport};
+use slideglance_viewer::keys::{
+    VIEWER_FONTS_CONFIRM_START, VIEWER_FONTS_CONFIRM_TITLE, VIEWER_FONTS_DOWNLOAD,
+};
+use slideglance_viewer::settings::Section;
+use slideglance_viewer::{Page, View, Viewer, resources};
+use support::{common, scratch, viewer_in};
+
+/// The window the frames are drawn in, as the mockup's frames are.
+const WINDOW: (f32, f32) = (1280.0, 800.0);
+
+/// The windows the fit run draws each frame in.
+const WINDOWS: [(f32, f32); 3] = [(1280.0, 800.0), (1024.0, 640.0), (800.0, 600.0)];
+
+/// How many bytes the gated transport hands over at a time.
+const PART: usize = 4 << 20;
+
+/// A transport over the app font set's folder that hands over at most `open` parts in all and
+/// then holds the fetch, so a frame can show it under way; `missing` answers every file as
+/// missing.
+struct Gated {
+    open: AtomicUsize,
+    missing: bool,
+    asked: Mutex<Vec<String>>,
+}
+
+impl Gated {
+    fn new(open: usize, missing: bool) -> Arc<Self> {
+        Arc::new(Gated {
+            open: AtomicUsize::new(open),
+            missing,
+            asked: Mutex::new(Vec::new()),
+        })
+    }
+}
+
+impl FontTransport for Gated {
+    fn get(&self, url: &str, part: &mut dyn FnMut(&[u8]) -> bool) -> Result<bool, FetchFailure> {
+        self.asked.lock().unwrap().push(url.to_string());
+        if self.missing {
+            return Err(FetchFailure::Missing);
+        }
+        let name = url.rsplit('/').next().unwrap_or_default();
+        let bytes =
+            std::fs::read(support::font_dir().join(name)).map_err(|_| FetchFailure::Missing)?;
+        for chunk in bytes.chunks(PART) {
+            let end = Instant::now() + Duration::from_secs(30);
+            // Holds while no part is left to hand over; a cancelled fetch answers false below.
+            while self.open.load(Ordering::Acquire) == 0 {
+                if Instant::now() > end || !part(&[]) {
+                    return Ok(false);
+                }
+                sleep(Duration::from_millis(10));
+            }
+            self.open.fetch_sub(1, Ordering::AcqRel);
+            if !part(chunk) {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+}
+
+struct State {
+    viewer: Viewer,
+    ready: bool,
+}
+
+/// The viewer of `dir`'s app data with the Japanese deck opened over the store of the
+/// essential groups, fetching through `transport`, drawing the title bar.
+fn opened(dir: &Path, transport: Arc<Gated>) -> Viewer {
+    let store = support::shipped_store(dir);
+    let deck = support::japanese_deck_in(dir, "분기 보고");
+    let mut viewer = viewer_in(dir);
+    viewer.set_app_fonts(Some(Arc::new(
+        AppFonts::new(store.clone()).expect("the lock reads"),
+    )));
+    viewer.set_font_store(store);
+    viewer.set_font_transport(transport);
+    viewer.open_path(&deck);
+    support::opened(&mut viewer);
+    viewer.draw_title_bar(WINDOW_BUTTONS_WIDTH);
+    viewer
+}
+
+/// `viewer` drawn in `language` in a window of `size`, its slides drawn.
+fn harness_in(mut viewer: Viewer, language: Language, size: (f32, f32)) -> Harness<'static, State> {
+    viewer.set_language(language);
+    let mut h = Harness::builder()
+        .with_theme(Theme::Light)
+        .with_size(vec2(size.0, size.1))
+        .with_pixels_per_point(1.0)
+        .build_ui_state(
+            |ui, s: &mut State| {
+                if !s.ready {
+                    let language = s.viewer.language();
+                    s.viewer
+                        .look_mut()
+                        .set_fonts(ui.ctx(), &common::app_fonts(), language);
+                    s.viewer.look().apply(ui.ctx());
+                    s.ready = true;
+                }
+                s.viewer.logic(ui.ctx());
+                s.viewer.show(ui);
+            },
+            State {
+                viewer,
+                ready: false,
+            },
+        );
+    support::settle(&mut h, |s| &s.viewer);
+    h
+}
+
+/// Steps `h` until `done` holds of its viewer, for at most a minute.
+fn until(h: &mut Harness<'static, State>, what: &str, done: impl Fn(&Viewer) -> bool) {
+    let end = Instant::now() + Duration::from_secs(60);
+    while !done(&h.state().viewer) {
+        assert!(Instant::now() < end, "{what} did not happen");
+        sleep(Duration::from_millis(10));
+        h.step();
+    }
+    support::settle(h, |s| &s.viewer);
+}
+
+/// Each frame by its name in the fit run, and the harness in its state.
+type Frame = (
+    &'static str,
+    fn(&Path, Language, (f32, f32)) -> Harness<'static, State>,
+);
+
+const FRAMES: [Frame; 5] = [
+    ("confirm", confirm_state),
+    ("downloading", downloading_state),
+    ("failed", failed_state),
+    ("question", question_state),
+    ("settings", settings_state),
+];
+
+fn confirm_state(dir: &Path, language: Language, size: (f32, f32)) -> Harness<'static, State> {
+    let mut h = harness_in(opened(dir, Gated::new(0, false)), language, size);
+    until(&mut h, "the confirmation", |v| v.bar().is_some());
+    h
+}
+
+fn downloading_state(dir: &Path, language: Language, size: (f32, f32)) -> Harness<'static, State> {
+    let transport = Gated::new(1, false);
+    let mut h = harness_in(opened(dir, Arc::clone(&transport)), language, size);
+    until(&mut h, "the confirmation", |v| v.bar().is_some());
+    h.state_mut().viewer.fetch_missing_fonts();
+    until(&mut h, "the first part", |v| {
+        v.font_downloads()
+            .progress()
+            .is_some_and(|(_, received, _)| received >= PART as u64)
+    });
+    h
+}
+
+fn failed_state(dir: &Path, language: Language, size: (f32, f32)) -> Harness<'static, State> {
+    let mut h = harness_in(opened(dir, Gated::new(0, true)), language, size);
+    until(&mut h, "the confirmation", |v| v.bar().is_some());
+    h.state_mut().viewer.fetch_missing_fonts();
+    until(&mut h, "the failure", |v| {
+        v.font_downloads().failure().is_some()
+    });
+    h
+}
+
+fn question_state(dir: &Path, language: Language, size: (f32, f32)) -> Harness<'static, State> {
+    let mut h = harness_in(opened(dir, Gated::new(0, false)), language, size);
+    until(&mut h, "the confirmation", |v| v.bar().is_some());
+    // The third slide is shown, as the mockup's frame shows it: the question asks from there.
+    let ctx = h.ctx.clone();
+    assert!(h.state_mut().viewer.run(&ctx, Command::LastSlide));
+    support::settle(&mut h, |s| &s.viewer);
+    assert!(h.state_mut().viewer.run(&ctx, Command::FromStart));
+    h.run();
+    h
+}
+
+fn settings_state(dir: &Path, language: Language, size: (f32, f32)) -> Harness<'static, State> {
+    let mut viewer = opened(dir, Gated::new(0, false));
+    // The Japanese Gothic group is fetched, as the mockup shows it.
+    let fetched = dir.join("fetched");
+    std::fs::create_dir_all(&fetched).unwrap();
+    for file in ["NotoSansCJKjp-Regular.otf", "NotoSansCJKjp-Bold.otf"] {
+        std::os::unix::fs::symlink(support::font_dir().join(file), fetched.join(file)).unwrap();
+    }
+    viewer.open_page(Page::Settings(Section::Fonts));
+    harness_in(viewer, language, size)
+}
+
+/// `key` in Korean.
+fn korean(key: Key) -> String {
+    Localizer::new(Language::Korean, &resources())
+        .text(key)
+        .as_str()
+        .to_owned()
+}
+
+#[test]
+fn confirm() {
+    let dir = scratch("frame-fetch-confirm");
+    let mut h = confirm_state(&dir, Language::Korean, WINDOW);
+    assert_eq!(h.state().viewer.font_downloads().started(), 0);
+    // The bar's 「받기」 and the card's.
+    assert_eq!(
+        h.query_all_by_label(&korean(VIEWER_FONTS_DOWNLOAD)).count(),
+        2
+    );
+    h.snapshot("fonts_fetch_confirm");
+}
+
+#[test]
+fn downloading() {
+    let dir = scratch("frame-fetch-downloading");
+    let mut h = downloading_state(&dir, Language::Korean, WINDOW);
+    h.snapshot("fonts_fetch_downloading");
+    h.state_mut().viewer.font_downloads_mut().cancel();
+    h.run();
+    assert!(h.state().viewer.font_downloads().progress().is_none());
+}
+
+#[test]
+fn failed() {
+    let dir = scratch("frame-fetch-failed");
+    let mut h = failed_state(&dir, Language::Korean, WINDOW);
+    h.snapshot("fonts_fetch_failed");
+}
+
+#[test]
+fn question() {
+    let dir = scratch("frame-fetch-question");
+    let mut h = question_state(&dir, Language::Korean, WINDOW);
+    assert_eq!(h.state().viewer.view(), View::Normal);
+    h.get_by_label(&korean(VIEWER_FONTS_CONFIRM_TITLE));
+    h.snapshot("fonts_fetch_question");
+    // 「그대로 시작」 starts the show, the slide that waits standing as a card on its black.
+    h.get_by_label(&korean(VIEWER_FONTS_CONFIRM_START)).click();
+    h.run();
+    assert_eq!(h.state().viewer.view(), View::Show);
+}
+
+#[test]
+fn settings() {
+    let dir = scratch("frame-fetch-settings");
+    let mut h = settings_state(&dir, Language::Korean, WINDOW);
+    h.snapshot("settings_fonts");
+}
+
+/// Every frame fits in the pseudo language, Korean and English, in every window: no text is
+/// cut, runs out of its clip, leaves the screen or lies over another, save a status bar text
+/// on the left that ends in an ellipsis and the settings rows a scroll reaches.
+#[test]
+fn every_fetch_frame_fits_in_every_language() {
+    pseudo::every_language(|language| {
+        for size in WINDOWS {
+            for (name, state) in FRAMES {
+                let dir = scratch(&format!("fetch-fits-{name}-{language:?}-{}", size.0));
+                let h = state(&dir, language, size);
+                let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(size.0, size.1));
+                let what = format!("{name}, {language:?}, {size:?}");
+                // The settings page scrolls: its rows under the lower edge are read by scrolling.
+                match name {
+                    "settings" => pseudo::assert_fits_scrolled(h.output(), screen, &what),
+                    _ => pseudo::assert_fits_with_status_bar(h.output(), screen, &what),
+                }
+            }
+        }
+    });
+}
