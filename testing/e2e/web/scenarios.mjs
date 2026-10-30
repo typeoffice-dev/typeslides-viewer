@@ -419,9 +419,9 @@ export function webScenarios() {
           check(asked().length === 0, `files of the group were fetched unasked: ${asked().join(", ")}`);
           await ctx.compare(ctx.rec, shot, "뷰어 · 글꼴 받기 확인", {
             shift: [0, -bar.top + 81],
-            regions: [[260, 81, 1012, 40]],
+            regions: [[260, 81, 230, 40]],
             tolerance: 0.15,
-            reason: `${TEXT_REASON}; the message bar, whose slide numbers are this deck's, at the page's width`,
+            reason: `${TEXT_REASON}; the bar's icon and its words up to the slide numbers, which are this deck's; its buttons stand at the page's right end, wider than the frame`,
           });
           // 「받기」 is the bar's primary button: its accent fill, nearest the bar's right end.
           const button = accentButton(shot, bar);
