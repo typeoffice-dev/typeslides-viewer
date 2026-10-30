@@ -102,6 +102,10 @@ fn reach_of(item: &Item, at: Affine) -> Reach {
             Reach::Inside(at.covering(inflate(b, out)))
         }
         Item::Picture(p) => Reach::Inside(at.covering(p.dest())),
+        // A warp draws only into the box its cells cover.
+        Item::Warp(w) => w
+            .bounds()
+            .map_or(Reach::Nothing, |b| Reach::Inside(at.covering(b))),
         Item::Group(g) => {
             let here = at.then(g.transform);
             // A filter draws nothing past its region, however far its blur or offset reaches.
