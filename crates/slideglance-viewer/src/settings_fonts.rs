@@ -52,6 +52,8 @@ impl Viewer {
     ) -> Vec<FontIntent> {
         let mut intents = Vec::new();
         let Some(store) = self.font_downloads.store() else {
+            // Without the store of the app font set there are no groups to list.
+            SettingGroup::untitled().show(ui, first);
             return intents;
         };
         let (look, l10n) = (&self.look, &self.l10n);
