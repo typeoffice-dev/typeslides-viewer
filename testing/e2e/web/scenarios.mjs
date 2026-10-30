@@ -397,6 +397,53 @@ export function webScenarios() {
       },
     },
     {
+      id: "web/build-progress",
+      async run(ctx) {
+        // The feature deck's first build runs between the page's frames: the status line's
+        // step and count change while it runs, and the frames keep coming. The evaluation is
+        // one step; its frame is the longest and is noted, not bounded.
+        await usingPage(await WebPage.open(ctx), async (web) => {
+          const status = { x: 0, y: VIEWPORT.height - 24, width: 640, height: 24 };
+          await web.page.evaluate(() => {
+            window.__frames = [];
+            const tick = (t) => {
+              window.__frames.push(t);
+              requestAnimationFrame(tick);
+            };
+            requestAnimationFrame(tick);
+          });
+          await web.pickFolder(ctx.copy(ctx.decks.featureFolder, "feature-deck"));
+          const picked = await web.page.evaluate(() => performance.now());
+          const seen = new Set();
+          const end = Date.now() + 180000;
+          let drawn = null;
+          while (Date.now() < end) {
+            const shot = await web.page.screenshot({ clip: status });
+            seen.add(createHash("sha256").update(shot).digest("hex"));
+            drawn = (await web.marks())["slideglance-deck-drawn"];
+            if (drawn !== undefined) break;
+            await sleep(50);
+          }
+          if (drawn === undefined) throw new Error("the feature deck was not drawn within 180 s");
+          const frames = await web.page.evaluate(
+            ([from, to]) => window.__frames.filter((t) => t >= from && t <= to),
+            [picked, drawn],
+          );
+          const gaps = frames.slice(1).map((t, i) => t - frames[i]).sort((a, b) => a - b);
+          const median = gaps[Math.floor(gaps.length / 2)] ?? Infinity;
+          const longest = gaps[gaps.length - 1] ?? Infinity;
+          ctx.rec.notes.push(
+            `the build took ${(drawn - picked).toFixed(0)} ms over ${frames.length} frames: median frame ${median.toFixed(1)} ms, longest ${longest.toFixed(0)} ms; the status line showed ${seen.size} different images`,
+          );
+          if (seen.size < 3) throw new Error(`the status line showed ${seen.size} images while the deck built`);
+          if (frames.length < 10 || median > 50) {
+            throw new Error(`the page drew ${frames.length} frames, median ${median.toFixed(1)} ms, while the deck built`);
+          }
+          if (web.errors.length) throw new Error(`the page reported ${web.errors.join("; ")}`);
+        });
+      },
+    },
+    {
       id: "web/fonts-confirm",
       async run(ctx) {
         // A presentation that needs the Japanese Gothic group: the page asks in the bar and

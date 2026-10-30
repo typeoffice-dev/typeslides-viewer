@@ -27,8 +27,8 @@ use crate::keys::{
     VIEWER_PDF_REPLACE, VIEWER_PDF_RETRY, VIEWER_PDF_REVEAL, VIEWER_PDF_RUN, VIEWER_PDF_VARIANT,
 };
 use crate::links::{link_body_ui, link_spec};
-use crate::variants::combination_name;
 use crate::recent::shown_name;
+use crate::variants::combination_name;
 
 /// The width of the file name field and the location button: what is left of the export
 /// dialog after the labels' column and the body's margins.

@@ -14,14 +14,18 @@
 use std::path::Path;
 use std::sync::Arc;
 
+#[cfg(target_arch = "wasm32")]
+use slideglance_doc::BuildProgress;
 use slideglance_doc::{ENTRY, Files};
 use slideglance_font::AppFonts;
 use slideglance_l10n::{Args, Key, Message};
 use slideglance_pptx::{PackageOrigin, ReadLimits};
 use slideglance_session::{BuildPhase, BuildState, Session};
 
+#[cfg(not(target_arch = "wasm32"))]
+use crate::reason;
 use crate::recent::{RecentKind, pdf_file_name, presentation_name, shown_name};
-use crate::{READ_LIMITS, Viewer, keys, reason};
+use crate::{READ_LIMITS, Viewer, keys};
 
 /// The button of an error bar that answers a refusal: the open dialog again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -332,6 +336,17 @@ impl Viewer {
         fonts: Option<Arc<AppFonts>>,
         name: Option<&str>,
     ) -> bool {
+        // The browser runs the first build between its frames.
+        #[cfg(target_arch = "wasm32")]
+        {
+            let progress = Arc::new(BuildProgress::default());
+            let build =
+                Session::view_pptx_stepping(origin, *limits, fonts, Some(Arc::clone(&progress)));
+            let chosen = (name.unwrap_or_default().to_string(), RecentKind::Pptx);
+            self.start_stepped(build, progress, chosen, name.map(str::to_string));
+            true
+        }
+        #[cfg(not(target_arch = "wasm32"))]
         match Session::view_pptx(origin, limits, fonts) {
             Ok(mut session) => {
                 if let Some(name) = name {
@@ -386,8 +401,20 @@ impl Viewer {
             });
             return false;
         }
-        self.open(Session::view_files(files, ENTRY, fonts));
-        self.named = Some(presentation_name(Path::new(name), RecentKind::Folder));
+        // The browser runs the first build between its frames.
+        #[cfg(target_arch = "wasm32")]
+        {
+            let progress = Arc::new(BuildProgress::default());
+            let build =
+                Session::view_files_stepping(files, ENTRY, fonts, Some(Arc::clone(&progress)));
+            let chosen = (name.to_string(), RecentKind::Folder);
+            self.start_stepped(async move { Ok(build.await) }, progress, chosen, None);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.open(Session::view_files(files, ENTRY, fonts));
+            self.named = Some(presentation_name(Path::new(name), RecentKind::Folder));
+        }
         true
     }
 
