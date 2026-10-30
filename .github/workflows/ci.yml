@@ -43,3 +43,36 @@ jobs:
       # The embedding through its declared API alone, for the browser; the native build of the
       # crate and its example runs in the rust job's clippy and tests.
       - run: cargo clippy --target wasm32-unknown-unknown -p slideglance-embed -- -D warnings
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: git config --global url."https://x-access-token:${{ secrets.SLIDEGLANCE_READ_TOKEN }}@github.com/SlideGlance/".insteadOf "https://github.com/SlideGlance/"
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: rustup target add wasm32-unknown-unknown
+      # build-web.sh refuses a wasm-bindgen CLI other than the version Cargo.lock pins.
+      - id: bindgen
+        run: echo "version=$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/version = |"/, ""); print; exit }' Cargo.lock)" >> "$GITHUB_OUTPUT"
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@${{ steps.bindgen.outputs.version }}
+      # The page as the end-to-end lane builds it: the release profile, without wasm-opt and
+      # the compressed copies, which only shrink it.
+      - run: WEB_PROFILE=release WEB_OPT=0 scripts/build-web.sh "$RUNNER_TEMP/web"
+      - run: node scripts/check-web-imports.mjs "$RUNNER_TEMP/web"
+      # One first-paint run over the quarterly deck as a smoke run, when the runner has Chrome:
+      # the app font set and the deck come from the builder commit Cargo.toml pins.
+      - name: first paint
+        run: |
+          chrome=$(command -v google-chrome || command -v google-chrome-stable || true)
+          if [ -z "$chrome" ]; then echo "no Chrome on this runner: first paint not run"; exit 0; fi
+          rev=$(grep -m1 -o 'slideglance-builder", rev = "[0-9a-f]*"' Cargo.toml | grep -o '[0-9a-f]\{40\}')
+          git init -q "$RUNNER_TEMP/builder"
+          git -C "$RUNNER_TEMP/builder" fetch -q --depth 1 https://github.com/SlideGlance/slideglance-builder "$rev"
+          git -C "$RUNNER_TEMP/builder" checkout -q FETCH_HEAD
+          python3 "$RUNNER_TEMP/builder/scripts/fetch-fonts.py" --dest "$RUNNER_TEMP/fonts"
+          node testing/web-first-paint/measure.mjs --dist "$RUNNER_TEMP/web" --fonts "$RUNNER_TEMP/fonts" \
+            --deck "$RUNNER_TEMP/builder/testing/decks/quarterly" --chrome "$chrome" --runs 1
