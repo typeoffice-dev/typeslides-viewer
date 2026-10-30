@@ -464,12 +464,8 @@ export function webScenarios() {
           check(bar, "no confirmation bar");
           await sleep(2000);
           check(asked().length === 0, `files of the group were fetched unasked: ${asked().join(", ")}`);
-          await ctx.compare(ctx.rec, shot, "뷰어 · 글꼴 받기 확인", {
-            shift: [0, -bar.top + 81],
-            regions: [[260, 81, 230, 40]],
-            tolerance: 0.15,
-            reason: `${TEXT_REASON}; the bar's icon and its words up to the slide numbers, which are this deck's; its buttons stand at the page's right end, wider than the frame`,
-          });
+          // The bar is compared with the frame on the desktop (desktop/fonts-fetch), whose
+          // window is the frame's; the page lays it out wider.
           // 「받기」 is the bar's primary button: its accent fill, nearest the bar's right end.
           const button = accentButton(shot, bar);
           check(button, "the bar shows no 「받기」");
