@@ -11,6 +11,7 @@ use egui::{
 use slideglance_l10n::ScreenText;
 
 use crate::Look;
+use crate::form::Metrics;
 use crate::icons::{Icon, IconSize};
 use crate::palette::colors;
 use crate::tokens::field::*;
@@ -79,7 +80,8 @@ impl<'a> TextField<'a> {
 
 impl Widget for TextField<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let (rect, _) = ui.allocate_exact_size(vec2(self.width, HEIGHT), Sense::hover());
+        let height = HEIGHT.max(Metrics::of(ui).min_target);
+        let (rect, _) = ui.allocate_exact_size(vec2(self.width, height), Sense::hover());
         let frame = ui.painter().add(Shape::Noop);
         let ring = ui.painter().add(Shape::Noop);
         let mut left = rect.left() + PADDING;

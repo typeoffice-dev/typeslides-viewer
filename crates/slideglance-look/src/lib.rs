@@ -33,6 +33,7 @@
 //! pixels), and held until the look is dropped.
 
 pub mod fonts;
+pub mod form;
 pub mod gesture;
 pub mod icons;
 pub mod palette;

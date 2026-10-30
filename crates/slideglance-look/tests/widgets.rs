@@ -15,23 +15,24 @@ use std::sync::Arc;
 use std::iter;
 use std::path::Path;
 
-use egui::{Frame, Theme, Ui, vec2};
+use egui::{Frame, Id, Theme, Ui, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_font::AppFonts;
 use slideglance_l10n::{Key, Language, Localizer, ScreenText};
+use slideglance_look::form::{Form, InputKind};
 use slideglance_look::tokens::show;
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use slideglance_look::widgets::page::info_page_with_side;
 use slideglance_look::widgets::{
     Bar, Button, CATALOGUE, Checkbox, ContextRow, Dialog, DialogButton, DialogHost, DialogKind,
-    DialogSpec, Edge, FindField, Label, ListSection, MenuItem, MenuKind, MessageBar, MessageHost,
-    MessageKind, Notice, PopoverHost, RecentEntry, RecentKind, RecentList, Report, ReportRow,
-    ReportSection, SectionName, SectionedList, SettingRow, SideMenu, SideMenuAnswer, SideMenuEntry,
-    StartAction, StartPage, StatusSegment, StatusState, Surface, TextField, TitleBar, Tone,
-    Toolbar, ToolbarButton, ToolbarCommand, ToolbarItem, VariantAxis, VariantBar, WindowLayout,
-    ZoomNames, ZoomSlider, button_row, context_menu, focus_ring, focus_shown, menu_frame,
-    menu_separator, report_frame, rule, scrolled,
+    DialogSpec, Drawer, Edge, FindField, Label, ListSection, MenuItem, MenuKind, MessageBar,
+    MessageHost, MessageKind, Notice, PopoverHost, RecentEntry, RecentKind, RecentList, Report,
+    ReportRow, ReportSection, SectionName, SectionedList, SettingRow, Sheet, SideMenu,
+    SideMenuAnswer, SideMenuEntry, StartAction, StartPage, StatusSegment, StatusState, Surface,
+    TextField, TitleBar, Tone, Toolbar, ToolbarButton, ToolbarCommand, ToolbarItem, VariantAxis,
+    VariantBar, WindowLayout, ZoomNames, ZoomSlider, button_row, context_menu, focus_ring,
+    focus_shown, menu_frame, menu_separator, report_frame, rule, scrolled,
 };
 use slideglance_look::widgets::{
     Dropdown, KeyCap, KeyRow, Logo, Swatches, key_card, key_columns, rasterize_logo,
@@ -825,6 +826,36 @@ fn dropdown_snapshot() {
     finish(&mut h, "dropdown");
 }
 
+/// The phone's drawer along the window's left under a 52 point toolbar and its sheet along the
+/// bottom, each over its backdrop (viewer.md 「휴대폰 등급」).
+#[test]
+fn drawer_snapshot() {
+    let mut h = harness(734.0, 322.0, 1.0, |ui, s| {
+        let ctx = ui.ctx().clone();
+        Form::of(InputKind::Touch, 734.0, vec2(734.0, 322.0)).store(&ctx);
+        ui.add(Label::new(copy(&s.l10n, "w-variants")));
+        Drawer::new(Id::unique("drawer")).show(&ctx, 52.0, |ui| {
+            ui.add(Label::new(copy(&s.l10n, "w-variants-note")).wrap());
+        });
+    });
+    h.run();
+    finish(&mut h, "drawer");
+}
+
+#[test]
+fn sheet_snapshot() {
+    let mut h = harness(734.0, 322.0, 1.0, |ui, s| {
+        let ctx = ui.ctx().clone();
+        Form::of(InputKind::Touch, 734.0, vec2(734.0, 322.0)).store(&ctx);
+        ui.add(Label::new(copy(&s.l10n, "w-variants")));
+        Sheet::new(Id::unique("sheet"), 180.0).show(&ctx, |ui| {
+            ui.add(Label::new(copy(&s.l10n, "w-variants-note")).wrap());
+        });
+    });
+    h.run();
+    finish(&mut h, "sheet");
+}
+
 /// What the variant bar test reads back: the axis and the option picked.
 type Picked = Rc<Cell<Option<(usize, Option<u8>)>>>;
 
@@ -1610,6 +1641,8 @@ const GALLERY: &[(&str, &[&str])] = &[
     ("side_menu", &["SideMenu", "WindowLayout"]),
     ("dropdown", &["Dropdown", "MenuItem", "menu_frame"]),
     ("variant_bar", &["VariantBar", "WindowLayout", "Dropdown"]),
+    ("drawer", &["Drawer", "Label"]),
+    ("sheet", &["Sheet", "Label"]),
     ("logo", &["Logo"]),
     ("start_page", &["StartPage", "RecentList", "info_page"]),
     ("start_page_en", &["StartPage", "RecentList", "info_page"]),
@@ -1816,6 +1849,8 @@ fn every_gallery_frame_fits_in_every_language() {
         ("side_menu_snapshot", side_menu_snapshot),
         ("dropdown_snapshot", dropdown_snapshot),
         ("variant_bar_snapshot", variant_bar_snapshot),
+        ("drawer_snapshot", drawer_snapshot),
+        ("sheet_snapshot", sheet_snapshot),
         ("logo_snapshot", logo_snapshot),
         ("start_page_snapshot", start_page_snapshot),
         (

@@ -8,9 +8,10 @@ use slideglance_l10n::ScreenText;
 
 use super::{line, name};
 use crate::Look;
+use crate::form::Metrics;
 use crate::icons::Icon;
 use crate::palette::colors;
-use crate::tokens::button::{ButtonMetrics, LARGE, RADIUS, REGULAR};
+use crate::tokens::button::{ButtonMetrics, LARGE, RADIUS, REGULAR, TOUCH, TOUCH_RADIUS};
 use crate::tokens::{DISABLED_OPACITY, LINE_WIDTH};
 
 /// A primary button (the accent colour with white text) or a secondary one (white with a
@@ -73,14 +74,18 @@ impl<'a> Button<'a> {
 }
 
 impl Button<'_> {
-    fn metrics(&self) -> ButtonMetrics {
-        if self.large { LARGE } else { REGULAR }
+    fn metrics(&self, ui: &Ui) -> ButtonMetrics {
+        match (self.large, Metrics::of(ui).touch()) {
+            (true, _) => LARGE,
+            (false, true) => TOUCH,
+            (false, false) => REGULAR,
+        }
     }
 
     /// The size the button takes in `ui`.
     #[must_use]
     pub fn size(&self, ui: &Ui) -> Vec2 {
-        let m = self.metrics();
+        let m = self.metrics(ui);
         let galley = line(
             ui,
             &self.text,
@@ -88,25 +93,34 @@ impl Button<'_> {
             FontFamily::Proportional,
             colors(ui).ink,
         );
-        self.size_of(&m, galley.size().x, galley.size().y)
+        self.size_of(ui, &m, galley.size().x, galley.size().y)
     }
 
-    fn size_of(&self, m: &ButtonMetrics, text_width: f32, text_height: f32) -> Vec2 {
+    fn size_of(&self, ui: &Ui, m: &ButtonMetrics, text_width: f32, text_height: f32) -> Vec2 {
         let icon = self
             .icon
             .map_or(0.0, |_| f32::from(m.icon.points()) + m.gap);
         // The border stands outside the padding, as the mockup's `.pbtn` (a content box with a
         // 1px border) draws it.
+        let target = Metrics::of(ui).min_target;
+        // In a column laid out justified (the stacked buttons of a narrow dialog or page) a
+        // button is as wide as the column.
+        let across = match ui.layout().horizontal_justify() && ui.layout().is_vertical() {
+            true => ui.available_width(),
+            false => 0.0,
+        };
         vec2(
-            (m.padding.0 + LINE_WIDTH) * 2.0 + icon + text_width,
-            (m.padding.1 + LINE_WIDTH) * 2.0 + text_height,
+            ((m.padding.0 + LINE_WIDTH) * 2.0 + icon + text_width)
+                .max(target)
+                .max(across),
+            ((m.padding.1 + LINE_WIDTH) * 2.0 + text_height).max(target),
         )
     }
 }
 
 impl Widget for Button<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let m = self.metrics();
+        let m = self.metrics(ui);
         let dim = |c: Color32| {
             if self.enabled {
                 c
@@ -135,7 +149,7 @@ impl Widget for Button<'_> {
         let icon_side = self
             .icon
             .map_or(0.0, |_| f32::from(m.icon.points()) + m.gap);
-        let size = self.size_of(&m, galley.size().x, galley.size().y);
+        let size = self.size_of(ui, &m, galley.size().x, galley.size().y);
         let sense = if self.enabled {
             Sense::click()
         } else {
@@ -148,7 +162,10 @@ impl Widget for Button<'_> {
                 (false, true) if response.hovered() => colors(ui).hover,
                 _ => fill,
             };
-            let radius = CornerRadius::same(RADIUS);
+            let radius = CornerRadius::same(match Metrics::of(ui).touch() {
+                true => TOUCH_RADIUS,
+                false => RADIUS,
+            });
             ui.painter().rect(
                 rect,
                 radius,
@@ -156,7 +173,9 @@ impl Widget for Button<'_> {
                 Stroke::new(LINE_WIDTH, stroke),
                 StrokeKind::Inside,
             );
-            let mut x = rect.left() + LINE_WIDTH + m.padding.0;
+            // The content stands in the middle of a button the touch target widened.
+            let content = icon_side + galley.size().x;
+            let mut x = rect.center().x - content / 2.0;
             if let Some(icon) = self.icon {
                 let side = f32::from(m.icon.points());
                 let at = pos2(x, rect.center().y - side / 2.0);

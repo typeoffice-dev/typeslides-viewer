@@ -2,16 +2,18 @@
 //! buttons at the bottom right, the primary one at the right end (viewer.md 「위젯」 대화상자 틀).
 
 use egui::{
-    Align, Context, CornerRadius, Frame, Id, Layout, Margin, Modal, RichText, Stroke, Ui, Widget,
+    Align, Align2, Context, CornerRadius, Frame, Id, Layout, Margin, Modal, Rect, RichText, Sense,
+    Stroke, Ui, Vec2, Widget, vec2,
 };
 use slideglance_l10n::ScreenText;
 
 use super::Button;
 use crate::Look;
 use crate::fonts::bold;
+use crate::form::Form;
 use crate::palette::{colors, colors_of};
 use crate::tokens::dialog::*;
-use crate::tokens::{LINE_WIDTH, text};
+use crate::tokens::{LINE_WIDTH, text, touch};
 
 /// One button of a dialog's button row.
 #[derive(Clone, Debug)]
@@ -118,63 +120,114 @@ impl<'a> Dialog<'a> {
         self
     }
 
-    /// Draws the dialog over everything in `ctx`, its body drawn by `body`.
+    /// Draws the dialog over everything in `ctx`, its body drawn by `body`. Its width is its
+    /// kind's or the window's less [`touch::MARGIN`] on each side, whichever is smaller; in the
+    /// narrow layout its buttons stand across it one under another, the primary one on top;
+    /// on a phone it is a sheet along the window's bottom, as wide as the window, which a
+    /// question closes by its buttons alone (viewer.md 「너비 등급과 터치 배치」 대화상자,
+    /// 「휴대폰 등급」 대화상자).
     pub fn show<R>(self, ctx: &Context, body: impl FnOnce(&mut Ui) -> R) -> DialogResponse<R> {
         let p = colors_of(ctx);
+        let form = Form::get(ctx);
+        let screen = ctx.content_rect();
+        let sheet = form.phone;
+        let width = match sheet {
+            true => screen.width(),
+            false => self.kind.width().min(screen.width() - 2.0 * touch::MARGIN),
+        };
+        let radius = match sheet {
+            true => CornerRadius {
+                nw: touch::SHEET_RADIUS,
+                ne: touch::SHEET_RADIUS,
+                sw: 0,
+                se: 0,
+            },
+            false => CornerRadius::same(RADIUS),
+        };
         let frame = Frame::new()
             .fill(p.panel)
-            .corner_radius(CornerRadius::same(RADIUS))
+            .corner_radius(radius)
             .shadow(SHADOW)
             .inner_margin(Margin::ZERO);
+        let mut modal = Modal::new(self.id).backdrop_color(BACKDROP).frame(frame);
+        if sheet {
+            modal =
+                modal.area(Modal::default_area(self.id).anchor(Align2::CENTER_BOTTOM, Vec2::ZERO));
+        }
         let mut pressed = None;
-        let modal = Modal::new(self.id)
-            .backdrop_color(BACKDROP)
-            .frame(frame)
-            .show(ctx, |ui| {
-                ui.set_width(self.kind.width());
-                ui.spacing_mut().item_spacing.y = 0.0;
-                Frame::new().inner_margin(HEADING_MARGIN).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.label(
-                        RichText::new(self.title.as_str())
-                            .size(text::DIALOG_TITLE)
-                            .family(bold())
-                            .color(p.ink),
-                    );
-                });
-                separator(ui);
-                let inner = Frame::new()
-                    .inner_margin(BODY_MARGIN)
-                    .show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        ui.spacing_mut().item_spacing.y = BODY_GAP;
-                        body(ui)
-                    })
-                    .inner;
-                separator(ui);
-                Frame::new().inner_margin(FOOTER_MARGIN).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.with_layout(
-                        Layout::right_to_left(Align::Center).with_main_wrap(true),
-                        |ui| {
-                            ui.spacing_mut().item_spacing.x = BUTTON_GAP;
-                            for (index, b) in self.buttons.iter().enumerate().rev() {
-                                let widget = if b.primary {
-                                    Button::primary(self.look, b.text.clone())
-                                } else {
-                                    Button::secondary(self.look, b.text.clone())
-                                };
-                                if widget.enabled(b.enabled).ui(ui).clicked() {
-                                    pressed = Some(index);
-                                }
-                            }
-                        },
-                    );
-                });
-                inner
+        let stacked = form.narrow();
+        let modal = modal.show(ctx, |ui| {
+            ui.set_width(width);
+            ui.spacing_mut().item_spacing.y = 0.0;
+            if sheet {
+                let (rect, _) = ui
+                    .allocate_exact_size(vec2(width, touch::SHEET_HANDLE.y * 3.0), Sense::hover());
+                ui.painter().rect_filled(
+                    Rect::from_center_size(rect.center(), touch::SHEET_HANDLE),
+                    CornerRadius::same((touch::SHEET_HANDLE.y / 2.0) as u8),
+                    p.ink_3,
+                );
+            }
+            Frame::new().inner_margin(HEADING_MARGIN).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(
+                    RichText::new(self.title.as_str())
+                        .size(text::DIALOG_TITLE)
+                        .family(bold())
+                        .color(p.ink),
+                );
             });
+            separator(ui);
+            let inner = Frame::new()
+                .inner_margin(BODY_MARGIN)
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.spacing_mut().item_spacing.y = BODY_GAP;
+                    body(ui)
+                })
+                .inner;
+            separator(ui);
+            Frame::new().inner_margin(FOOTER_MARGIN).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                let mut add = |ui: &mut Ui, index: usize, b: &DialogButton| {
+                    let widget = if b.primary {
+                        Button::primary(self.look, b.text.clone())
+                    } else {
+                        Button::secondary(self.look, b.text.clone())
+                    };
+                    if widget.enabled(b.enabled).ui(ui).clicked() {
+                        pressed = Some(index);
+                    }
+                };
+                match stacked {
+                    // One under another across the dialog, the primary (added last) on top.
+                    true => {
+                        ui.with_layout(Layout::top_down_justified(Align::Center), |ui| {
+                            ui.spacing_mut().item_spacing.y = BUTTON_GAP;
+                            for (index, b) in self.buttons.iter().enumerate().rev() {
+                                add(ui, index, b);
+                            }
+                        });
+                    }
+                    false => {
+                        ui.with_layout(
+                            Layout::right_to_left(Align::Center).with_main_wrap(true),
+                            |ui| {
+                                ui.spacing_mut().item_spacing.x = BUTTON_GAP;
+                                for (index, b) in self.buttons.iter().enumerate().rev() {
+                                    add(ui, index, b);
+                                }
+                            },
+                        );
+                    }
+                }
+            });
+            inner
+        });
+        // A question sheet closes by its buttons alone.
+        let asks = sheet && self.kind == DialogKind::Question;
         DialogResponse {
-            dismissed: modal.should_close(),
+            dismissed: modal.should_close() && !(asks && modal.backdrop_response.clicked()),
             inner: modal.inner,
             pressed,
         }

@@ -7,6 +7,7 @@ use slideglance_l10n::ScreenText;
 
 use super::{line, name};
 use crate::Look;
+use crate::form::Metrics;
 use crate::icons::{Icon, IconSize};
 use crate::palette::{Palette, colors};
 use crate::tokens::toolbar::*;
@@ -18,6 +19,11 @@ pub fn toolbar_frame(p: &Palette) -> Frame {
     Frame::new().fill(p.chrome).inner_margin(MARGIN)
 }
 
+/// [`toolbar_frame`] at the sizes of the form `ui` draws in.
+pub fn toolbar_frame_in(ui: &Ui) -> Frame {
+    toolbar_frame(colors(ui)).inner_margin(Metrics::of(ui).toolbar_margin())
+}
+
 /// A toolbar button: a 20 point icon and its name to the right, 28 points high (viewer.md
 /// 「위젯」 도구 막대 단추). A button that is on (the view shown) has the 「켜짐」 grey; a
 /// disabled one draws its name faint and its icon at 35 %. An icon-only button shows its name
@@ -27,7 +33,7 @@ pub fn toolbar_frame(p: &Palette) -> Frame {
 #[derive(Debug)]
 pub struct ToolbarButton<'a> {
     look: &'a Look,
-    icon: Icon,
+    icon: Option<Icon>,
     text: ScreenText,
     show_text: bool,
     on: bool,
@@ -41,12 +47,21 @@ impl<'a> ToolbarButton<'a> {
     pub fn new(look: &'a Look, icon: Icon, text: ScreenText) -> Self {
         ToolbarButton {
             look,
-            icon,
+            icon: Some(icon),
             text,
             show_text: true,
             on: false,
             enabled: true,
             dark: false,
+        }
+    }
+
+    /// The button named `text`, drawn as its name alone (the phone's 「슬라이드 n/N」).
+    #[must_use]
+    pub fn text(look: &'a Look, text: ScreenText) -> Self {
+        ToolbarButton {
+            icon: None,
+            ..ToolbarButton::new(look, Icon::MoreHorizontal, text)
         }
     }
 
@@ -83,10 +98,12 @@ impl<'a> ToolbarButton<'a> {
 
     /// The name's size and colour, the icon's colour and the fills under the pointer, pressed
     /// and on.
-    fn colors(&self, p: &Palette) -> (f32, Color32, Color32, [Color32; 3]) {
+    fn colors(&self, ui: &Ui) -> (f32, Color32, Color32, [Color32; 3]) {
+        let p = colors(ui);
+        let size = Metrics::of(ui).toolbar_text;
         match (self.dark, self.enabled) {
-            (false, true) => (text::BODY, p.ink, p.ink, [p.hover, p.pressed, p.on]),
-            (false, false) => (text::BODY, p.ink_3, p.ink, [p.hover, p.pressed, p.on]),
+            (false, true) => (size, p.ink, p.ink, [p.hover, p.pressed, p.on]),
+            (false, false) => (size, p.ink_3, p.ink, [p.hover, p.pressed, p.on]),
             (true, enabled) => {
                 let ink = if enabled {
                     show::TOOL_TEXT
@@ -101,38 +118,55 @@ impl<'a> ToolbarButton<'a> {
 }
 
 impl ToolbarButton<'_> {
+    fn icon_side(&self) -> f32 {
+        self.icon.map_or(0.0, |_| f32::from(IconSize::S20.points()))
+    }
+
+    /// The gap between the icon and the name: none without an icon.
+    fn gap(&self) -> f32 {
+        self.icon.map_or(0.0, |_| GAP)
+    }
+
     /// The width the button takes in `ui` with its name shown.
     #[must_use]
     pub fn width(&self, ui: &Ui) -> f32 {
-        let icon_side = f32::from(IconSize::S20.points());
-        let (size_pt, color, ..) = self.colors(colors(ui));
+        let icon_side = self.icon_side();
+        let (size_pt, color, ..) = self.colors(ui);
         let text_width = match self.show_text {
             true => {
-                GAP + line(ui, &self.text, size_pt, FontFamily::Proportional, color)
-                    .size()
-                    .x
+                self.gap()
+                    + line(ui, &self.text, size_pt, FontFamily::Proportional, color)
+                        .size()
+                        .x
             }
             false => 0.0,
         };
-        PADDING * 2.0 + icon_side + text_width
+        let m = Metrics::of(ui);
+        (m.toolbar_padding * 2.0 + icon_side + text_width).max(m.toolbar_button_min)
     }
 
-    /// The width of a button drawn as its icon alone.
+    /// The width of a button drawn as its icon alone in `ui`.
     #[must_use]
-    pub fn icon_width() -> f32 {
-        PADDING * 2.0 + f32::from(IconSize::S20.points())
+    pub fn icon_width(ui: &Ui) -> f32 {
+        Metrics::of(ui).toolbar_icon_width()
     }
 }
 
 impl Widget for ToolbarButton<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let icon_side = f32::from(IconSize::S20.points());
-        let (size_pt, color, icon_color, [hover, pressed, on]) = self.colors(colors(ui));
+        let icon_side = self.icon_side();
+        let (size_pt, color, icon_color, [hover, pressed, on]) = self.colors(ui);
+        let m = Metrics::of(ui);
         let galley = self
             .show_text
             .then(|| line(ui, &self.text, size_pt, FontFamily::Proportional, color));
-        let text_width = galley.as_ref().map_or(0.0, |g| GAP + g.size().x);
-        let size = vec2(PADDING * 2.0 + icon_side + text_width, BUTTON_HEIGHT);
+        let text_width = galley.as_ref().map_or(0.0, |g| self.gap() + g.size().x);
+        let width = (m.toolbar_padding * 2.0 + icon_side + text_width).max(m.toolbar_button_min);
+        let height = match self.dark {
+            true => BUTTON_HEIGHT,
+            false => m.toolbar_button,
+        };
+        let size = vec2(width, height);
         let sense = if self.enabled {
             Sense::click()
         } else {
@@ -153,18 +187,17 @@ impl Widget for ToolbarButton<'_> {
                 ui.painter()
                     .rect_filled(rect, CornerRadius::same(RADIUS), fill);
             }
-            let icon_at = pos2(rect.left() + PADDING, rect.center().y - icon_side / 2.0);
-            self.look.paint_icon(
-                ui,
-                self.icon,
-                IconSize::S20,
-                icon_at,
-                icon_color,
-                self.enabled,
-            );
+            // The content stands in the middle of a button wider than it (the touch target).
+            let content = icon_side + text_width;
+            let left = rect.center().x - content / 2.0;
+            if let Some(icon) = self.icon {
+                let icon_at = pos2(left, rect.center().y - icon_side / 2.0);
+                self.look
+                    .paint_icon(ui, icon, IconSize::S20, icon_at, icon_color, self.enabled);
+            }
             if let Some(galley) = galley {
                 let at = pos2(
-                    rect.left() + PADDING + icon_side + GAP,
+                    left + icon_side + self.gap(),
                     rect.center().y - galley.size().y / 2.0,
                 );
                 ui.painter().galley(at, galley, color);

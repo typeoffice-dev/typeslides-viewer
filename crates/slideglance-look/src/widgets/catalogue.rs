@@ -18,6 +18,16 @@ pub struct CatalogueEntry {
 /// Every widget of the look.
 pub const CATALOGUE: &[CatalogueEntry] = &[
     CatalogueEntry {
+        widget: "Drawer",
+        parts: &["OverlayResponse"],
+        mockup: "the phone's slide list drawer (parts/79-viewer-touch-phone.js) in 「뷰어 휴대폰 · 슬라이드 목록 서랍」",
+    },
+    CatalogueEntry {
+        widget: "Sheet",
+        parts: &["OverlayResponse"],
+        mockup: "the phone's bottom sheet (parts/79-viewer-touch-phone.js) in 「뷰어 휴대폰 · 노트 시트」",
+    },
+    CatalogueEntry {
         widget: "VariantBar",
         parts: &["VariantAxis"],
         mockup: "vwVariantBar (parts/76-viewer.js, .vw-vbar, .vw-dd, .vw-vh) in 「뷰어 · 문서 변형」",

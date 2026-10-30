@@ -7,20 +7,21 @@ use std::fmt::{self, Debug, Formatter};
 use std::ops::RangeInclusive;
 
 use egui::{
-    Align, AsIdSalt, CentralPanel, Color32, CursorIcon, Frame, Id, Layout, Margin, Panel, Rect,
-    Response, Role, ScrollArea, Sense, Stroke, Ui, UiBuilder, WidgetInfo, pos2, vec2,
+    Align, AsIdSalt, CentralPanel, Color32, CornerRadius, CursorIcon, Frame, Id, Layout, Margin,
+    Panel, Rect, Response, Role, ScrollArea, Sense, Stroke, Ui, UiBuilder, Vec2, WidgetInfo, pos2,
+    vec2,
 };
 
 use super::command_bar::{Toolbar, ToolbarResponse};
 use super::status::status_bar_frame;
 use super::title_bar::{TitleBar, TitleBarResponse};
-use super::toolbar::toolbar_frame;
+use super::toolbar::{toolbar_frame, toolbar_frame_in};
 use super::variant_bar::VariantBar;
+use crate::form::{Form, Metrics};
 use crate::palette::{Palette, colors};
 use crate::tokens::dialog::BUTTON_GAP as BUTTON_ROW_GAP;
-use crate::tokens::status::{SEGMENT_GAP, STATUS_BAR_HEIGHT};
-use crate::tokens::toolbar::{BUTTON_GAP, TOOLBAR_HEIGHT};
-use crate::tokens::{LINE_WIDTH, RESIZE_REACH, show, variants};
+use crate::tokens::toolbar::BUTTON_GAP;
+use crate::tokens::{LINE_WIDTH, RESIZE_REACH, show, touch, variants};
 
 /// What a part of the window is drawn on (viewer.md 「색」).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -140,17 +141,17 @@ impl<'u> WindowLayout<'u> {
             .inner
     }
 
-    /// The toolbar: [`TOOLBAR_HEIGHT`] in the chrome colour, `toolbar`'s items fitted to the
+    /// The toolbar: the form's toolbar height ([`Metrics`]) in the chrome colour, `toolbar`'s items fitted to the
     /// window's width ([`Toolbar`]).
     pub fn toolbar<A: Clone>(&mut self, toolbar: Toolbar<'_, A>) -> ToolbarResponse<A> {
         let id = self.part_id("toolbar", Edge::Top);
         Panel::top(id)
             .resizable(false)
-            .exact_size(TOOLBAR_HEIGHT)
-            .frame(toolbar_frame(colors(self.ui)))
+            .exact_size(Metrics::of(self.ui).toolbar_height)
+            .frame(toolbar_frame_in(self.ui))
             .show(self.ui, |ui| {
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    ui.spacing_mut().item_spacing.x = BUTTON_GAP;
+                    ui.spacing_mut().item_spacing.x = Metrics::of(ui).toolbar_gap;
                     toolbar.show(ui)
                 })
                 .inner
@@ -177,7 +178,7 @@ impl<'u> WindowLayout<'u> {
             .inner
     }
 
-    /// The status bar: [`STATUS_BAR_HEIGHT`] in the status bar's colour, the segments `left`
+    /// The status bar: the form's status bar height ([`Metrics`]) in the status bar's colour, the segments `left`
     /// draws at its left end and those `right` draws at its right end, both left to right. The
     /// right group is always whole; the left one gets what is left, and a segment that does not
     /// fit there ends in an ellipsis with its whole text as the tooltip (viewer.md 「창 구성」 좁은
@@ -188,10 +189,11 @@ impl<'u> WindowLayout<'u> {
         right: impl FnOnce(&mut Ui) -> R,
     ) -> (L, R) {
         let id = self.part_id("status", Edge::Bottom);
+        let m = Metrics::of(self.ui);
         let panel = Panel::bottom(id)
-            .exact_size(STATUS_BAR_HEIGHT)
-            .frame(status_bar_frame(colors(self.ui)));
-        self.ends_bar(id, panel, SEGMENT_GAP, left, right)
+            .exact_size(m.status_height)
+            .frame(status_bar_frame(colors(self.ui)).inner_margin(m.status_margin));
+        self.ends_bar(id, panel, m.status_gap, left, right)
     }
 
     /// The reading view's bar in the band under its slide: [`show::READING_BAR_HEIGHT`] on the
@@ -364,6 +366,25 @@ impl<'u> WindowLayout<'u> {
                 CursorIcon::ResizeHorizontal,
             ),
         };
+        // At the touch sizes a top or bottom pane is resized by a handle in the middle of its
+        // inner edge, a bar in a touch target (viewer.md 「너비 등급과 터치 배치」 발표자 노트 창).
+        let m = Metrics::of(self.ui);
+        let handle = match (m.touch(), edge) {
+            (true, Edge::Bottom | Edge::Top) => {
+                let y = match edge {
+                    Edge::Bottom => rect.top() + touch::HANDLE_TOP,
+                    _ => rect.bottom() - touch::HANDLE_TOP,
+                };
+                let bar = Rect::from_center_size(pos2(rect.center().x, y), touch::HANDLE);
+                self.ui.painter().rect_filled(
+                    bar,
+                    CornerRadius::same((touch::HANDLE.y / 2.0) as u8),
+                    colors(self.ui).ink_3,
+                );
+                Rect::from_center_size(bar.center(), vec2(m.min_target, m.min_target))
+            }
+            _ => handle,
+        };
         let response = self
             .ui
             .interact(handle, id.with("resize"), Sense::drag())
@@ -381,6 +402,12 @@ impl<'u> WindowLayout<'u> {
             *size = (*size + grown).clamp(*range.start(), *range.end());
         }
         shown.inner
+    }
+
+    /// The size of what the bars and panes added so far leave for the body.
+    #[must_use]
+    pub fn available_size(&self) -> Vec2 {
+        self.ui.available_size()
     }
 
     /// The body: what the bars and panes left, on `surface`.
@@ -438,8 +465,17 @@ pub fn scrolled_across<R>(
 /// A row of buttons (a page's actions, a dialog's): the buttons
 /// [`dialog::BUTTON_GAP`](crate::tokens::dialog::BUTTON_GAP)
 /// apart, the row continued on a new line when they do not fit (viewer.md 「위젯」: 단추 줄이
-/// 들어가지 않으면 줄을 바꾼다).
+/// 들어가지 않으면 줄을 바꾼다). On a phone the buttons stand one under another across the page
+/// (viewer.md 「휴대폰 등급」 설정).
 pub fn button_row<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    if Form::get(ui.ctx()).phone {
+        return ui
+            .with_layout(Layout::top_down_justified(Align::Center), |ui| {
+                ui.spacing_mut().item_spacing = vec2(BUTTON_ROW_GAP, BUTTON_ROW_GAP);
+                add(ui)
+            })
+            .inner;
+    }
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(BUTTON_ROW_GAP, BUTTON_ROW_GAP);
         add(ui)

@@ -10,6 +10,7 @@ use slideglance_l10n::ScreenText;
 use super::{line, name};
 use crate::Look;
 use crate::fonts::bold;
+use crate::form;
 use crate::icons::{Icon, IconSize};
 use crate::palette::{Palette, colors, colors_of};
 use crate::tokens::{LINE_WIDTH, dark_menu, menu, popover, text};
@@ -228,7 +229,7 @@ impl Widget for MenuItem<'_> {
         if ui.layout().horizontal_justify() {
             width = width.max(ui.available_width());
         }
-        let height = m.padding.1 * 2.0 + galley.size().y;
+        let height = (m.padding.1 * 2.0 + galley.size().y).max(form::Metrics::of(ui).min_target);
         let sense = if self.enabled {
             Sense::click()
         } else {
