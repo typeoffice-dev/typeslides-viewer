@@ -205,6 +205,15 @@ pub mod menu {
     /// The gap between a row's icon and its name, and between its name and its shortcut.
     pub const ICON_GAP: f32 = 8.0;
     pub const SHORTCUT_GAP: f32 = 30.0;
+    /// At the touch sizes: a light menu's names 13.5 with 16 at the ends; a dark menu's names
+    /// 14 and keys 12.5 with 18 at the ends, at least 280 wide (mockup `.vk-win
+    /// .popmenu.vk-menu div`, `.vk-full .vk-menu.popmenu`).
+    pub const TOUCH_LIGHT_TEXT: f32 = 13.5;
+    pub const TOUCH_LIGHT_PADDING: f32 = 16.0;
+    pub const TOUCH_DARK_TEXT: f32 = 14.0;
+    pub const TOUCH_DARK_SHORTCUT: f32 = 12.5;
+    pub const TOUCH_DARK_PADDING: f32 = 18.0;
+    pub const TOUCH_DARK_MIN_WIDTH: f32 = 280.0;
 }
 
 /// The toolbar (viewer.md 「창 구성」, 「치수」 창; mockup `.vtool`, `.sm`, `.vsep`).
@@ -631,6 +640,9 @@ pub mod show {
     /// 쇼 · 끝 화면 문구).
     pub const END_TEXT: f32 = 28.0;
     pub const END_TOP: f32 = 64.0;
+    /// On a touch screen: 18 points, 40 from the top (mockup `.vk-full .vw-endtxt`).
+    pub const TOUCH_END_TEXT: f32 = 18.0;
+    pub const TOUCH_END_TOP: f32 = 40.0;
     /// The presenter view's elapsed time: 28 points in `#999999` (viewer.md 「치수」 발표자 보기 ·
     /// 경과 시간).
     pub const CLOCK_TEXT: f32 = 28.0;
@@ -762,7 +774,13 @@ pub mod show {
     /// The pen menu's colours: swatches 22 across, 10 apart, edged `#555555`, the chosen one
     /// ringed 2 wide in `#E0E0E0` 2 outside it (mockup `.vw-colors`).
     pub const SWATCH: f32 = 22.0;
+    /// A swatch at the touch sizes.
+    pub const TOUCH_SWATCH: f32 = 28.0;
     pub const SWATCH_GAP: f32 = 10.0;
+    /// The gap between swatches at the touch sizes, and between the row's name and its first
+    /// swatch (mockup `.vk-full .vk-menu .vw-colors`, `.popmenu div` gap).
+    pub const TOUCH_SWATCH_GAP: f32 = 6.0;
+    pub const TOUCH_SWATCH_LEAD: f32 = 24.0;
     pub const SWATCH_EDGE: Color32 = Color32::from_rgb(0x55, 0x55, 0x55);
     pub const SWATCH_CHOSEN: Color32 = Color32::from_rgb(0xE0, 0xE0, 0xE0);
 }

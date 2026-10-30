@@ -85,15 +85,12 @@ impl Viewer {
             look,
             |dialog| match dialog {
                 ViewerDialog::Download(form) => download_spec(l10n, form),
-                #[cfg(not(target_arch = "wasm32"))]
                 _ => download_spec(l10n, &DownloadForm::default()),
             },
-            |dialog, ui| match dialog {
-                ViewerDialog::Download(form) => {
+            |dialog, ui| {
+                if let ViewerDialog::Download(form) = dialog {
                     download_body(ui, look, l10n, form, counts, variant.as_deref());
                 }
-                #[cfg(not(target_arch = "wasm32"))]
-                _ => {}
             },
         );
         if let Some(DialogOutcome::Pressed(ViewerDialog::Download(form), 1)) = outcome

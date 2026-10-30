@@ -182,7 +182,9 @@ async function openOnIpad(ctx, pptx) {
   const server = await serve(ctx.dist, ctx.fonts);
   const origin = `http://127.0.0.1:${server.address().port}`;
   const browser = await webkit.launch();
-  const context = await browser.newContext({ ...devices["iPad Pro 11"], locale: "ko-KR" });
+  // Held landscape: the slide list stands at the window's left (upright it is the strip under
+  // the slide, which web/touch.mjs covers).
+  const context = await browser.newContext({ ...devices["iPad Pro 11 landscape"], locale: "ko-KR" });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
@@ -310,7 +312,7 @@ export function normalViewScenarios() {
         const { page, errors, close } = await openOnIpad(ctx, deck);
         try {
           const size = page.viewportSize();
-          ctx.rec.notes.push(`WebKit on the iPad Pro 11 descriptor: ${size.width} x ${size.height} CSS px, touch, devicePixelRatio ${devices["iPad Pro 11"].deviceScaleFactor}`);
+          ctx.rec.notes.push(`WebKit on the iPad Pro 11 landscape descriptor: ${size.width} x ${size.height} CSS px, touch, devicePixelRatio ${devices["iPad Pro 11 landscape"].deviceScaleFactor}`);
           // The page lays the window out in points of its own; the slide area is the right part
           // of the page past the list, whose right edge is found as the slide list's colour
           // stopping along the middle row.

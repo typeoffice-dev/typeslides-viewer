@@ -10,8 +10,9 @@ use egui::{
 };
 use slideglance_l10n::ScreenText;
 use slideglance_look::Look;
+use slideglance_look::form::Metrics;
 use slideglance_look::palette::colors_of;
-use slideglance_look::tokens::{LINE_WIDTH, dark_menu, menu, show, text};
+use slideglance_look::tokens::{LINE_WIDTH, dark_menu, menu, show};
 use slideglance_look::widgets::{MenuItem, MenuKind, menu_frame, menu_separator};
 
 use crate::show_ink::{InkColor, Nib, Stroke as InkStroke};
@@ -454,15 +455,33 @@ impl InnerPressed for Response {
 
 impl Widget for InkColors<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let font = FontId::new(text::DARK_MENU, FontFamily::Proportional);
+        let font = FontId::new(MenuKind::Dark.text_size(ui), FontFamily::Proportional);
         let galley =
             ui.painter()
                 .layout_no_wrap(self.text.as_str().to_owned(), font, dark_menu::TEXT);
-        let padding = menu::DARK_PADDING;
-        let swatches = self.colors.len() as f32 * (show::SWATCH + show::SWATCH_GAP);
-        let width = (padding.0 * 2.0 + galley.size().x + show::SWATCH_GAP * 2.0 + swatches)
-            .max(ui.available_width());
-        let height = padding.1 * 2.0 + galley.size().y.max(show::SWATCH);
+        // At the touch sizes a swatch is 28 across in a 44 point row, 6 apart (mockup
+        // `.vk-full .vk-menu .vw-colors i`).
+        let (side, gap, lead, padding) = match Metrics::of(ui).touch() {
+            true => (
+                show::TOUCH_SWATCH,
+                show::TOUCH_SWATCH_GAP,
+                show::TOUCH_SWATCH_LEAD,
+                (menu::TOUCH_DARK_PADDING, menu::DARK_PADDING.1),
+            ),
+            false => (
+                show::SWATCH,
+                show::SWATCH_GAP,
+                show::SWATCH_GAP * 3.0,
+                menu::DARK_PADDING,
+            ),
+        };
+        let swatches = self.colors.len() as f32 * (side + gap) - gap;
+        let mut width = padding.0 * 2.0 + galley.size().x + lead + swatches;
+        // As wide as the menu's rows when the menu lays them out justified.
+        if ui.layout().horizontal_justify() {
+            width = width.max(ui.available_width());
+        }
+        let height = (padding.1 * 2.0 + galley.size().y.max(side)).max(Metrics::of(ui).min_target);
         let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
         let painter = ui.painter();
         painter.galley(
@@ -473,28 +492,25 @@ impl Widget for InkColors<'_> {
             galley,
             dark_menu::TEXT,
         );
-        let mut x = rect.right() - padding.0 - swatches + show::SWATCH_GAP;
+        let mut x = rect.right() - padding.0 - swatches;
         for (i, (color, name)) in show::INK_COLORS.iter().zip(self.colors).enumerate() {
-            let at = Rect::from_min_size(
-                pos2(x, rect.center().y - show::SWATCH / 2.0),
-                Vec2::splat(show::SWATCH),
-            );
+            let at = Rect::from_min_size(pos2(x, rect.center().y - side / 2.0), Vec2::splat(side));
             let swatch = ui.interact(at, response.id.with(("swatch", i)), Sense::click());
             let named = name.as_str().to_owned();
             let chosen = i == self.chosen;
             swatch.widget_info(move || {
                 WidgetInfo::selected(Role::RadioButton, true, chosen, named.clone())
             });
-            painter.circle_filled(at.center(), show::SWATCH / 2.0, *color);
+            painter.circle_filled(at.center(), side / 2.0, *color);
             painter.circle_stroke(
                 at.center(),
-                show::SWATCH / 2.0,
+                side / 2.0,
                 Stroke::new(LINE_WIDTH, show::SWATCH_EDGE),
             );
             if chosen {
                 painter.circle_stroke(
                     at.center(),
-                    show::SWATCH / 2.0 + 3.0,
+                    side / 2.0 + 3.0,
                     Stroke::new(2.0, show::SWATCH_CHOSEN),
                 );
             }
@@ -502,7 +518,7 @@ impl Widget for InkColors<'_> {
                 ui.ctx()
                     .data_mut(|d| d.insert_temp(response.id.with("swatch"), i));
             }
-            x += show::SWATCH + show::SWATCH_GAP;
+            x += side + gap;
         }
         response
     }

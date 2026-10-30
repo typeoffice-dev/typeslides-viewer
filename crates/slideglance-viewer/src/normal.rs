@@ -259,6 +259,14 @@ impl Viewer {
         let ctx = ui.ctx().clone();
         self.follow_theme(ui);
         let mut layout = WindowLayout::new(ui, "normal");
+        // On a touch screen the web page with nothing open is the page bar over the notice:
+        // no toolbar, list or status bar (mockup 「뷰어 태블릿 · 시작 쪽」).
+        #[cfg(target_arch = "wasm32")]
+        if self.shown.is_none() && self.reading.is_none() && self.form().touch() {
+            let notice = self.no_presentation();
+            layout.body(Surface::Workspace, |ui| ui.add(notice));
+            return;
+        }
         self.top_bar(&ctx, &mut layout);
         // With nothing open the window body is the start page (「뷰어 · 프레젠테이션 없음」),
         // until a presentation chosen is being read (「여는 중」).
@@ -420,9 +428,13 @@ impl Viewer {
                     let button = ToolbarCommand::new(icon, text, Pressed::Command(command))
                         .on(self.checked(command))
                         .enabled(self.enabled(command));
+                    // A touch screen names only the pinned buttons (「열기」); the others show their
+                    // names on a long press (viewer.md 「너비 등급과 터치 배치」 도구 막대).
+                    let touch_icon = self.form().touch() && !pinned(command);
                     let button = match slot {
                         Slot::IconOnly(..) => button.icon_only(),
                         Slot::FindButton => button.icon_only().at_end(),
+                        _ if touch_icon => button.icon_only(),
                         _ => button,
                     };
                     Some(ToolbarItem::Button(match pinned(command) {
@@ -548,7 +560,10 @@ impl Viewer {
         };
         let mut toolbar = Toolbar::new(&self.look, &self.l10n, items);
         if form.touch() {
-            toolbar = toolbar.find_first();
+            // Below the wide class a touch screen's find is a button with its popup.
+            toolbar = toolbar
+                .find_first()
+                .find_button(!form.phone && form.width != WidthClass::Wide);
         }
         let answer = layout.toolbar(toolbar);
         match answer.pressed {

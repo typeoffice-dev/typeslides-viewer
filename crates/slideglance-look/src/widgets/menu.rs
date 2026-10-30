@@ -38,6 +38,34 @@ struct Metrics {
 }
 
 impl MenuKind {
+    /// The sizes of a menu of this kind in `ui`'s form: at the touch sizes its rows' names are
+    /// larger or smaller than the pointer's to fit their 44 point rows (mockup `.vk-win
+    /// .popmenu.vk-menu`, `.vk-full .vk-menu.popmenu`).
+    fn metrics_in(self, ui: &Ui) -> Metrics {
+        let mut m = self.metrics(colors(ui));
+        if form::Metrics::of(ui).touch() {
+            match self {
+                MenuKind::Light => {
+                    m.text = menu::TOUCH_LIGHT_TEXT;
+                    m.padding.0 = menu::TOUCH_LIGHT_PADDING;
+                }
+                MenuKind::Dark => {
+                    m.text = menu::TOUCH_DARK_TEXT;
+                    m.shortcut = menu::TOUCH_DARK_SHORTCUT;
+                    m.padding.0 = menu::TOUCH_DARK_PADDING;
+                    m.min_width = menu::TOUCH_DARK_MIN_WIDTH;
+                }
+            }
+        }
+        m
+    }
+
+    /// The size of a row's name in a menu of this kind in `ui`'s form.
+    #[must_use]
+    pub fn text_size(self, ui: &Ui) -> f32 {
+        self.metrics_in(ui).text
+    }
+
     fn metrics(self, p: &Palette) -> Metrics {
         match self {
             // Rows and separators: mockup `.vw-ddm div`, `.popmenu hr`, `.popmenu small`.
@@ -90,7 +118,7 @@ pub fn menu_frame(kind: MenuKind, p: &Palette) -> Frame {
 
 /// The horizontal line between groups of menu rows (viewer.md 「위젯」 구분선).
 pub fn menu_separator(ui: &mut Ui, kind: MenuKind) -> Response {
-    let m = kind.metrics(colors(ui));
+    let m = kind.metrics_in(ui);
     // As wide as the rows above it, or the whole menu when it lays its rows out justified.
     let width = if ui.layout().horizontal_justify() {
         ui.available_width()
@@ -200,7 +228,7 @@ impl<'a> MenuItem<'a> {
 
 impl Widget for MenuItem<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let m = self.kind.metrics(colors(ui));
+        let m = self.kind.metrics_in(ui);
         let ink = if self.enabled { m.ink } else { m.faint };
         let family = match self.checked {
             Some(true) => bold(),
@@ -215,9 +243,16 @@ impl Widget for MenuItem<'_> {
             MenuKind::Light => IconSize::S16,
             MenuKind::Dark => IconSize::S20,
         };
+        // At the touch sizes the checked row is filled in place of its checkmark, and no row
+        // keeps the checkmark's place (mockup `.vk-full .vk-menu.popmenu`).
+        let touch = form::Metrics::of(ui).touch();
+        let mark = match touch {
+            true => None,
+            false => self.checked.map(|_| Icon::Checkmark),
+        };
         let icon_width = self
             .icon
-            .or(self.checked.map(|_| Icon::Checkmark))
+            .or(mark)
             .map_or(0.0, |_| f32::from(icon.points()) + menu::ICON_GAP);
         let shortcut_width = shortcut
             .as_ref()
@@ -237,14 +272,12 @@ impl Widget for MenuItem<'_> {
         };
         let (rect, response) = ui.allocate_exact_size(vec2(width, height), sense);
         if ui.is_rect_visible(rect) {
-            if self.enabled && response.hovered() {
+            let filled = touch && self.checked == Some(true);
+            if (self.enabled && response.hovered()) || filled {
                 ui.painter().rect_filled(rect, 0.0, m.hover);
             }
             let mut x = rect.left() + m.padding.0;
-            if let Some(i) = self
-                .icon
-                .or(self.checked.filter(|c| *c).map(|_| Icon::Checkmark))
-            {
+            if let Some(i) = self.icon.or(mark.filter(|_| self.checked == Some(true))) {
                 let side = f32::from(icon.points());
                 self.look.paint_icon(
                     ui,

@@ -578,9 +578,12 @@ export function webScenarios() {
           await changedFrom(web, found, "the next hit");
           await web.press(chord(ctx, "previous-result"));
           await backTo(web, found, "the previous hit");
-          // The PDF is handed to the browser as a download.
+          // The PDF is handed to the browser as a download: 「PDF로 내보내기」 asks for the file
+          // name, and 「내보내기」 (the dialog's accent button) makes it.
           const download = web.page.waitForEvent("download", { timeout: 120000 });
           await web.press(chord(ctx, "export-pdf"));
+          await sleep(800);
+          await web.click(...(await primaryButton(web, join(ctx.evidence, "web-export-dialog.png"))));
           const file = await download;
           const path = join(ctx.folder("download"), file.suggestedFilename());
           await file.saveAs(path);
@@ -915,4 +918,25 @@ export function webScenarios() {
       },
     },
   ];
+}
+
+/// The middle of the primary button the page shows, in page points: the bounds of the light
+/// palette's accent (#B04024) on the page, recorded in `file`.
+async function primaryButton(web, file) {
+  const { image, scale } = await web.shot(file);
+  let [left, top, right, bottom] = [Infinity, Infinity, -1, -1];
+  for (let y = 0; y < image.height; y++) {
+    for (let x = 0; x < image.width; x++) {
+      const i = (y * image.width + x) * 4;
+      const near = Math.abs(image.data[i] - 0xb0) + Math.abs(image.data[i + 1] - 0x40) + Math.abs(image.data[i + 2] - 0x24);
+      if (near < 24) {
+        left = Math.min(left, x);
+        right = Math.max(right, x);
+        top = Math.min(top, y);
+        bottom = Math.max(bottom, y);
+      }
+    }
+  }
+  if (right < 0) throw new Error(`no primary button on the page (${file})`);
+  return [(left + right) / 2 / scale, (top + bottom) / 2 / scale];
 }

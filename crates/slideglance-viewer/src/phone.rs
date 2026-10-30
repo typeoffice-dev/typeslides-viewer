@@ -34,15 +34,14 @@ impl Viewer {
         }
     }
 
-    /// The slide list drawer while it is open, under the toolbar.
+    /// The slide list drawer while it is open, over the window's whole height.
     pub(crate) fn list_drawer(&mut self, ctx: &Context) {
         if !self.drawer_open {
             return;
         }
-        let top = ctx.content_rect().top() + self.form().metrics().toolbar_height;
         let before = self.slide;
         let id = Id::unique("slideglance-viewer drawer");
-        let answer = Drawer::new(id).show(ctx, top, |ui| self.slide_list(ui, false));
+        let answer = Drawer::new(id).show(ctx, |ui| self.slide_list(ui, false));
         if answer.closed || self.slide != before {
             self.drawer_open = false;
         }

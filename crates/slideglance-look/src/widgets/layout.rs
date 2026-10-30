@@ -15,12 +15,11 @@ use egui::{
 use super::command_bar::{Toolbar, ToolbarResponse};
 use super::status::status_bar_frame;
 use super::title_bar::{TitleBar, TitleBarResponse};
-use super::toolbar::{toolbar_frame, toolbar_frame_in};
+use super::toolbar::toolbar_frame_in;
 use super::variant_bar::VariantBar;
 use crate::form::{Form, Metrics};
 use crate::palette::{Palette, colors};
 use crate::tokens::dialog::BUTTON_GAP as BUTTON_ROW_GAP;
-use crate::tokens::toolbar::BUTTON_GAP;
 use crate::tokens::{LINE_WIDTH, RESIZE_REACH, show, touch, variants};
 
 /// What a part of the window is drawn on (viewer.md 「색」).
@@ -283,10 +282,10 @@ impl<'u> WindowLayout<'u> {
         };
         panel
             .resizable(false)
-            .frame(toolbar_frame(colors(self.ui)).fill(surface.fill(colors(self.ui))))
+            .frame(toolbar_frame_in(self.ui).fill(surface.fill(colors(self.ui))))
             .show(self.ui, |ui| {
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    ui.spacing_mut().item_spacing.x = BUTTON_GAP;
+                    ui.spacing_mut().item_spacing.x = Metrics::of(ui).toolbar_gap;
                     add(ui)
                 })
                 .inner

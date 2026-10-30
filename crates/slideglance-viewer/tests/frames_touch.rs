@@ -63,7 +63,7 @@ use slideglance_viewer::about::AboutInfo;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::keys::{VIEWER_PDF_DOWNLOADED, VIEWER_SLIDE_POSITION};
 use slideglance_viewer::{View, Viewer, resources};
-use support::{Framed, deck_in, framed, scratch, settle, viewer_in};
+use support::{Framed, deck_in, framed, framed_stepping, scratch, settle, viewer_in};
 
 /// The page sizes of the frames, in points: the tablet held landscape and upright and half of a
 /// split screen, under the browser's bars; the iPhone upright and landscape and an Android phone;
@@ -599,9 +599,17 @@ fn every_touch_frame_fits_in_every_language() {
             let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(size.0, size.1));
             let mut h = framed(v, language, size);
             settle(&mut h, |s| &s.viewer);
-            // The strip scrolls across: a preview past its end stands clipped by its scroll
+            // Without a strip every text stands whole; the strip scrolls across: a preview past its end stands clipped by its scroll
             // area, as a list's row past its lower edge does.
             let strip = h.state().viewer.form().narrow() || size.1 > size.0;
+            if !strip {
+                pseudo::assert_fits(
+                    h.output(),
+                    screen,
+                    &format!("normal {size:?}, {language:?}"),
+                );
+                continue;
+            }
             let found: Vec<_> = pseudo::findings(h.output(), screen)
                 .into_iter()
                 .filter(|f| {
@@ -616,4 +624,72 @@ fn every_touch_frame_fits_in_every_language() {
             );
         }
     });
+}
+
+/// The gestures run their commands through the gesture table (viewer.md 「터치 제스처」): a
+/// double press on the slide fits it again, two fingers spread zoom it in proportion, a swipe
+/// left turns to the next slide.
+#[test]
+fn the_slide_area_answers_the_gesture_table() {
+    // Frames 50 ms apart: a double press's two presses stand within 0.3 seconds.
+    let mut h = framed_stepping(
+        touch_viewer("touch-gestures"),
+        Language::Korean,
+        TABLET_WIDE,
+        0.05,
+    );
+    settle(&mut h, |s| &s.viewer);
+    let centre = pos2(252.0 + (TABLET_WIDE.0 - 252.0) / 2.0, 300.0);
+    // Two fingers spread: the scale grows with their distance.
+    let fitted = h.state().viewer.canvas().zoom;
+    let fingers = |h: &mut Harness<'static, Framed>, a: f32, phase: TouchPhase| {
+        for (id, dx) in [(1, -a), (2, a)] {
+            h.input_mut().events.push(Event::Touch {
+                device_id: TouchDeviceId(1),
+                id: TouchId(id),
+                phase,
+                pos: centre + vec2(dx, 0.0),
+                force: None,
+            });
+        }
+        // A browser moves the pointer to the touches' middle, which egui starts a gesture at.
+        h.input_mut().events.push(Event::PointerMoved(centre));
+        h.step();
+    };
+    fingers(&mut h, 40.0, TouchPhase::Start);
+    for a in [60.0, 80.0, 100.0, 120.0] {
+        fingers(&mut h, a, TouchPhase::Move);
+    }
+    fingers(&mut h, 120.0, TouchPhase::End);
+    h.run();
+    assert_ne!(
+        h.state().viewer.canvas().zoom,
+        fitted,
+        "two fingers spread zoom the slide"
+    );
+    // A double press fits it again.
+    for _ in 0..2 {
+        finger(&mut h, centre, TouchPhase::Start);
+        h.step();
+        finger(&mut h, centre, TouchPhase::End);
+        h.step();
+    }
+    h.run();
+    assert_eq!(
+        h.state().viewer.canvas().zoom,
+        fitted,
+        "a double press fits the slide"
+    );
+    // A swipe left: the next slide.
+    finger(&mut h, centre, TouchPhase::Start);
+    h.step();
+    finger(&mut h, centre + vec2(-120.0, 0.0), TouchPhase::Move);
+    h.step();
+    finger(&mut h, centre + vec2(-120.0, 0.0), TouchPhase::End);
+    h.run();
+    assert_eq!(
+        h.state().viewer.slide(),
+        1,
+        "a swipe left turns to the next slide"
+    );
 }

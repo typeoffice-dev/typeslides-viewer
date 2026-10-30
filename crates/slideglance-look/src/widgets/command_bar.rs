@@ -301,6 +301,7 @@ pub struct Toolbar<'a, A> {
     l10n: &'a Localizer,
     items: Vec<ToolbarItem<'a, A>>,
     find_first: bool,
+    find_button: bool,
 }
 
 impl<'a, A: Clone> Toolbar<'a, A> {
@@ -312,6 +313,7 @@ impl<'a, A: Clone> Toolbar<'a, A> {
             l10n,
             items,
             find_first: false,
+            find_button: false,
         }
     }
 
@@ -321,6 +323,14 @@ impl<'a, A: Clone> Toolbar<'a, A> {
     #[must_use]
     pub fn find_first(mut self) -> Self {
         self.find_first = true;
+        self
+    }
+
+    /// Shows the find field as its button whatever the width, its field in the button's popup:
+    /// the touch screens' medium and narrow classes (viewer.md 「너비 등급과 터치 배치」 도구 막대).
+    #[must_use]
+    pub fn find_button(mut self, button: bool) -> Self {
+        self.find_button = button;
         self
     }
 
@@ -459,6 +469,7 @@ impl<'a, A: Clone> Toolbar<'a, A> {
             .iter()
             .map(|item| match item {
                 ToolbarItem::Button(c) if c.in_menu => Shown::Menu,
+                ToolbarItem::Find(_) if self.find_button => Shown::Icon,
                 _ => Shown::Full,
             })
             .collect();
@@ -593,6 +604,11 @@ impl<'a, A: Clone> Toolbar<'a, A> {
         // 「더 보기」 stands at the right end, first of the right group (mockup 「뷰어 · 좁은 창 ·
         // 더 보기」), wherever the items it holds stood in the row.
         let has_menu = plan.shown.contains(&Shown::Menu);
+        let more_late = right_from
+            .is_some_and(|r| matches!(&self.items[r], ToolbarItem::Button(c) if c.at_end));
+        let last_shown = (0..plan.shown.len()).rev().find(|i| {
+            plan.shown[*i] != Shown::Menu && !matches!(self.items[*i], ToolbarItem::Separator)
+        });
         let more_name = self.l10n.text(keys::LOOK_TOOLBAR_MORE);
         let more_button = |ui: &mut Ui| {
             ui.add(ToolbarButton::icon_only(
@@ -603,11 +619,17 @@ impl<'a, A: Clone> Toolbar<'a, A> {
         };
         for (i, item) in self.items.into_iter().enumerate() {
             let shown = plan.shown[i];
+            // 「더 보기」 stands first in the right group, or, where that group starts with a
+            // button kept at the end (the phone's find), just before its last button (「설정」),
+            // as the phone's toolbar has it (mockup 「뷰어 휴대폰 · 기본 · 세로」).
             if Some(i) == right_from {
                 ui.add_space(slack);
-                if has_menu {
+                if has_menu && !more_late {
                     more = Some(more_button(ui));
                 }
+            }
+            if has_menu && more_late && more.is_none() && Some(i) == last_shown {
+                more = Some(more_button(ui));
             }
             if shown == Shown::Menu {
                 menu.push(item);
