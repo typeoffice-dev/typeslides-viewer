@@ -283,7 +283,7 @@ impl Viewer {
     fn font_rows(&self, ui: &mut Ui, intents: &mut Vec<Intent>) {
         ui.spacing_mut().item_spacing.y = 0.0;
         // The installed fonts row stands first in the section's one group (desktop).
-        let mut installed = None;
+        let mut installed: Option<bool> = None;
         let first = |ui: &mut Ui| {
             #[cfg(not(target_arch = "wasm32"))]
             {
