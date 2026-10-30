@@ -12,7 +12,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { webkit } from "playwright-core";
 import { decodePngBytes, readPng } from "../lib/png.mjs";
 import { serve } from "../lib/serve.mjs";
-import { decodePng } from "../../web-first-paint/page.mjs";
+import { SETTLED, decodePng } from "../../web-first-paint/page.mjs";
 import { DECK_NAME, check } from "../desktop/helpers.mjs";
 import { loadingProblems } from "./loading.mjs";
 import { VIEWPORT, WebPage, usingPage } from "./page.mjs";
@@ -141,6 +141,66 @@ function colourShare(shot, [x, y, w, h], [r, g, b]) {
     }
   }
   return hit / all;
+}
+
+/// The quarterly deck copied with a line of its second slide in Noto Sans JP: only that slide
+/// needs the Japanese Gothic group, which the page fetches on confirmation.
+function japaneseDeck(ctx) {
+  const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
+  const results = join(deck, "slides", "results.tsx");
+  const text = readFileSync(results, "utf8");
+  const line = "<P level={1}>신규 고객 수 증가</P>";
+  check(text.includes(line), "the quarterly deck's results slide changed");
+  writeFileSync(
+    results,
+    text.replace(
+      line,
+      '<P level={1}><R font={{ latin: "Noto Sans JP", ea: "Noto Sans JP" }} lang="ja-JP">新規顧客数の増加</R></P>',
+    ),
+  );
+  return deck;
+}
+
+/// The information bar's band in the shot: the rows from the page bar down that hold its fill
+/// (`MESSAGE_INFO.fill`, #EEF4FD) across the slide area, as { top, bottom } in points, or null.
+function infoBar(shot) {
+  const { image, scale } = shot;
+  let top = null;
+  let bottom = null;
+  for (let y = 40; y < 220; y++) {
+    let fill = 0;
+    for (let x = 300; x < 1500; x += 6) {
+      const i = (y * scale * image.width + x * scale) * 4;
+      const [r, g, b] = [image.data[i], image.data[i + 1], image.data[i + 2]];
+      if (Math.abs(r - 0xee) <= 3 && Math.abs(g - 0xf4) <= 3 && Math.abs(b - 0xfd) <= 3) fill += 1;
+    }
+    if (fill >= 100) {
+      top ??= y;
+      bottom = y;
+    }
+  }
+  return top === null ? null : { top, bottom };
+}
+
+/// The centre of the accent-filled button (`ACCENT`, #B04024) nearest the right end of the bar
+/// `bar` in the shot, in points, or null.
+function accentButton(shot, bar) {
+  const { image, scale } = shot;
+  const y = Math.round((bar.top + bar.bottom) / 2);
+  let right = null;
+  let left = null;
+  for (let x = VIEWPORT.width - 1; x > 300; x--) {
+    const i = (y * scale * image.width + x * scale) * 4;
+    const [r, g, b] = [image.data[i], image.data[i + 1], image.data[i + 2]];
+    const accent = Math.abs(r - 0xb0) <= 6 && Math.abs(g - 0x40) <= 6 && Math.abs(b - 0x24) <= 6;
+    if (accent) {
+      right ??= x;
+      left = x;
+    } else if (right !== null && right - x > 4) {
+      break;
+    }
+  }
+  return right === null ? null : { x: (left + right) / 2, y };
 }
 
 /// The quarterly deck opened in a fresh page, its faces settled; the pointer parked where it
@@ -334,6 +394,65 @@ export function webScenarios() {
         } finally {
           await browser.close();
         }
+      },
+    },
+    {
+      id: "web/fonts-confirm",
+      async run(ctx) {
+        // A presentation that needs the Japanese Gothic group: the page asks in the bar and
+        // fetches no file of the group until 「받기」, then fetches its two files beside the
+        // page and draws the slide (viewer.md 「글꼴」, 「웹」 기본 글꼴과 한국어 고딕 밖의 묶음).
+        await usingPage(await WebPage.open(ctx), async (web) => {
+          const deck = japaneseDeck(ctx);
+          await web.pickFolder(deck);
+          await web.waitMark("slideglance-faces-settled");
+          await web.press("ArrowDown");
+          const asked = () => web.fontRequests.filter((r) => r.path.includes("NotoSansCJKjp")).map((r) => r.path);
+          let shot = null;
+          for (let i = 0; i < 100 && !(shot && infoBar(shot)); i++) {
+            await sleep(200);
+            shot = await web.shot(join(ctx.evidence, "web-fonts-confirm.png"));
+          }
+          const bar = shot && infoBar(shot);
+          check(bar, "no confirmation bar");
+          await sleep(2000);
+          check(asked().length === 0, `files of the group were fetched unasked: ${asked().join(", ")}`);
+          await ctx.compare(ctx.rec, shot, "뷰어 · 글꼴 받기 확인", {
+            shift: [0, -bar.top + 81],
+            regions: [[260, 81, 1012, 40]],
+            tolerance: 0.15,
+            reason: `${TEXT_REASON}; the message bar, whose slide numbers are this deck's, at the page's width`,
+          });
+          // 「받기」 is the bar's primary button: its accent fill, nearest the bar's right end.
+          const button = accentButton(shot, bar);
+          check(button, "the bar shows no 「받기」");
+          await web.click(button.x, button.y);
+          const end = Date.now() + 120000;
+          while (Date.now() < end && (asked().length < 2 || infoBar(await web.shot(join(ctx.evidence, "web-fonts-fetched.png"))))) {
+            await sleep(300);
+          }
+          const files = [...new Set(asked())].sort();
+          check(files.length === 2, `the page fetched ${files.join(", ")}`);
+          ctx.rec.notes.push(`fetched on confirmation: ${files.join(", ")}`);
+          check(!infoBar(await web.shot(join(ctx.evidence, "web-fonts-fetched.png"))), "the bar stays once the group arrived");
+        });
+      },
+    },
+    {
+      id: "web/fonts-loading",
+      async run(ctx) {
+        // The app's own faces arrive slowly: the page bar says it fetches them, with how many
+        // of their files arrived (viewer.md 「웹」 앱 글꼴 받는 중).
+        await usingPage(await WebPage.open(ctx, { slow: (path) => path.startsWith("/fonts/"), delay: 6000 }), async (web) => {
+          await web.page.evaluate(SETTLED);
+          const shot = await web.shot(join(ctx.evidence, "web-fonts-loading.png"));
+          check(web.fontRequests.length >= 1, "the page fetched no app font");
+          await ctx.compare(ctx.rec, shot, "뷰어 웹 · 글꼴 받는 중", {
+            regions: [[0, 0, 700, 40]],
+            tolerance: 0.15,
+            reason: `${TEXT_REASON}; the page bar only, whose count is this fetch's`,
+          });
+        });
       },
     },
     {

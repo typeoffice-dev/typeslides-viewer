@@ -687,21 +687,45 @@
         "state:웹 · 지원 브라우저",
         "state:웹 · 시작하지 못함"
       ]
+    },
+    "desktop/fonts-fetch": {
+      "covers": [
+        "frame:뷰어 · 글꼴 받기 확인",
+        "frame:뷰어 · 글꼴 받는 중",
+        "state:글꼴 · 글꼴 받기 확인",
+        "state:글꼴 · 글꼴 받는 중"
+      ]
+    },
+    "desktop/fonts-fetch-failed": {
+      "covers": [
+        "frame:뷰어 · 글꼴을 받지 못함",
+        "state:글꼴 · 글꼴을 받지 못함"
+      ]
+    },
+    "desktop/fonts-fetch-show": {
+      "covers": [
+        "frame:뷰어 · 슬라이드 쇼 · 받지 않은 글꼴",
+        "state:글꼴 · 쇼나 PDF 앞의 확인",
+        "state:슬라이드 쇼와 발표자 보기 · 받지 않은 글꼴"
+      ]
+    },
+    "desktop/fonts-settings": {
+      "covers": [
+        "frame:뷰어 · 설정 · 글꼴"
+      ]
+    },
+    "web/fonts-confirm": {
+      "covers": []
+    },
+    "web/fonts-loading": {
+      "covers": [
+        "frame:뷰어 웹 · 글꼴 받는 중",
+        "state:웹 · 앱 글꼴 받는 중"
+      ]
     }
   },
   "waiting": {
-    "frame:뷰어 · 글꼴 받기 확인": "V29",
-    "frame:뷰어 · 글꼴 받는 중": "V29",
-    "frame:뷰어 · 슬라이드 쇼 · 받지 않은 글꼴": "V29",
-    "frame:뷰어 · 설정 · 글꼴": "V29",
-    "state:글꼴 · 글꼴 받기 확인": "V29",
-    "state:글꼴 · 글꼴 받는 중": "V29",
-    "state:글꼴 · 글꼴을 받지 못함": "V29",
-    "state:글꼴 · 쇼나 PDF 앞의 확인": "V29",
-    "state:슬라이드 쇼와 발표자 보기 · 받지 않은 글꼴": "V29",
-    "frame:뷰어 웹 · 글꼴 받는 중": "V22",
     "frame:뷰어 웹 · 전체 화면이 없는 쇼": "V35",
-    "state:웹 · 앱 글꼴 받는 중": "V22",
     "frame:뷰어 · 설정 · 표시 언어를 바꿈": "V31"
   }
 }

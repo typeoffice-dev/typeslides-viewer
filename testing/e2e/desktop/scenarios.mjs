@@ -3,6 +3,7 @@
 import { buildScenarios } from "./build.mjs";
 import { commandScenarios } from "./commands.mjs";
 import { findScenarios } from "./find.mjs";
+import { fontFetchScenarios } from "./fontfetch.mjs";
 import { fontsScenarios } from "./fonts.mjs";
 import { hidingScenarios } from "./hiding.mjs";
 import { linkScenarios } from "./links.mjs";
@@ -27,6 +28,7 @@ export function desktopScenarios() {
     ...hidingScenarios,
     ...normalScenarios,
     ...fontsScenarios,
+    ...fontFetchScenarios,
     ...pdfScenarios,
     ...variantsScenarios,
     ...playbackScenarios,
