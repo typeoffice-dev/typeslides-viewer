@@ -25,13 +25,13 @@ use slideglance_l10n::Localizer;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_look::widgets::{DialogButton, DialogKind, DialogSpec, Label};
 
+use crate::Viewer;
 use crate::commands::Command;
 use crate::dispatch::OpenRequest;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::export::Form;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::export_ui::ExportBarAction;
-use crate::Viewer;
 use crate::keys;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::links::LinkDialog;

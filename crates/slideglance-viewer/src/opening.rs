@@ -43,6 +43,7 @@ use crate::commands::Command;
 use crate::keys;
 use crate::recent::{
     RECENT_MAX, RECENT_SHOWN, RecentEntry, RecentKind, RecentList, presentation_name, shown,
+    shown_name,
 };
 use crate::refusal::OpenRefusal;
 use crate::settings::Startup;

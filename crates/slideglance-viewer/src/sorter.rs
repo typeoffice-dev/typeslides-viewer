@@ -19,7 +19,7 @@ use slideglance_look::tokens::slides::{
 use slideglance_look::widgets::{Notice, SectionedList, Surface, WindowLayout};
 
 use crate::commands::{Command, Notation};
-use crate::components::{thumbnail_height, NumberPlace, SlideTile};
+use crate::components::{NumberPlace, SlideTile, thumbnail_height};
 use crate::hiding::tile_menu;
 use crate::keys::{
     VIEWER_SLIDE_HIDDEN, VIEWER_SLIDES_EMPTY_TITLE, VIEWER_SLIDES_EMPTY_TITLE__HINT,
