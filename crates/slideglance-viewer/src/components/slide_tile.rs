@@ -46,6 +46,7 @@ pub struct SlideTile<'a> {
     hidden: bool,
     pending: bool,
     failed: bool,
+    no_font: bool,
     hits: Option<ScreenText>,
     changed: Option<ScreenText>,
     states: Vec<ScreenText>,
@@ -66,6 +67,7 @@ impl<'a> SlideTile<'a> {
             hidden: false,
             pending: false,
             failed: false,
+            no_font: false,
             hits: None,
             changed: None,
             states: Vec::new(),
@@ -118,6 +120,17 @@ impl<'a> SlideTile<'a> {
         self
     }
 
+    /// Marks the preview of a slide not drawn because a font group it needs was not fetched
+    /// with the `text_font` icon, painted from `look` (viewer.md 「글꼴」 글꼴 받기 확인).
+    #[must_use]
+    pub fn no_font(mut self, look: Option<&'a Look>) -> Self {
+        self.no_font = look.is_some();
+        if look.is_some() {
+            self.look = look;
+        }
+        self
+    }
+
     /// The number of find hits on the slide, written as the badge shows it.
     #[must_use]
     pub fn hits(mut self, count: Option<ScreenText>) -> Self {
@@ -155,12 +168,16 @@ impl<'a> SlideTile<'a> {
     fn marks(&self, ui: &Ui, picture: Rect) {
         let painter = ui.painter();
         let p = colors(ui);
-        if self.failed {
+        if self.failed || self.no_font {
             painter.rect_filled(picture, CornerRadius::ZERO, AS_DRAWN);
             if let Some(look) = self.look {
                 let side = f32::from(IconSize::S28.points());
                 let at = picture.center() - vec2(side, side) / 2.0;
-                look.paint_icon(ui, Icon::ImageOff, IconSize::S28, at, p.ink_3, true);
+                let icon = match self.no_font {
+                    true => Icon::TextFont,
+                    false => Icon::ImageOff,
+                };
+                look.paint_icon(ui, icon, IconSize::S28, at, p.ink_3, true);
             }
         }
         if self.hidden

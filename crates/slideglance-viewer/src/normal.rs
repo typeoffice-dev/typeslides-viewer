@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use egui::{Context, Key, Modifiers, Response, Ui, Vec2, vec2};
+use egui::{Context, Key, Modifiers, Response, TextureId, Ui, Vec2, vec2};
 use slideglance_canvas::{Ahead, Canvas, CanvasError, Mode, Need, ZOOM_STEPS, Zoom};
 use slideglance_l10n::Args;
 use slideglance_look::Icon;
@@ -42,10 +42,6 @@ use crate::keys::{
     VIEWER_ZOOM_SLIDER,
 };
 use crate::keys::{
-    VIEWER_FONTS_DOWNLOADING_TITLE, VIEWER_FONTS_DOWNLOADING_TITLE__HINT,
-    VIEWER_FONTS_MISSING_TITLE,
-};
-use crate::keys::{
     VIEWER_FONTS_INSTALLED_TURN_OFF, VIEWER_SLIDES_BUILD_FAILED_TITLE,
     VIEWER_SLIDES_BUILD_FAILED_TITLE__HINT, VIEWER_SLIDES_FAILED_TITLE, VIEWER_STATUS_ERRORS,
     VIEWER_STATUS_FONTS_INSTALLED, VIEWER_STATUS_FONTS_SUBSTITUTED,
@@ -74,6 +70,40 @@ enum StatusPress {
 pub(crate) struct StatusAnchors {
     fonts: Option<Response>,
     installed: Option<Response>,
+    /// 「받지 않은 글꼴 n」, whose press brings the confirmation bar back.
+    missing: Option<Response>,
+}
+
+/// What a slide's preview shows for what the canvas answered of it.
+pub(crate) struct TileParts {
+    pub picture: Option<TextureId>,
+    /// Still being drawn, or waiting for faces on their way: hatched.
+    pub pending: bool,
+    /// Could not be drawn: `image_off`.
+    pub failed: bool,
+    /// Waits for a font group the user has to confirm: `text_font`.
+    pub no_font: bool,
+}
+
+/// The parts of a preview for `ahead`; `waits` tells whether a slide waiting for groups waits
+/// for one the user has to confirm, so its preview is marked with the fonts icon, while one
+/// whose faces are on their way stays hatched (viewer.md 「글꼴」).
+pub(crate) fn tile_parts(ahead: Ahead, waits: impl Fn(&[String]) -> bool) -> TileParts {
+    let (picture, pending, failed, no_font) = match ahead {
+        Ahead::Drawn(t) | Ahead::Standing(t) => (Some(t), false, false, false),
+        Ahead::Waiting => (None, true, false, false),
+        Ahead::Failed(CanvasError::Render(RenderError::Waiting(groups))) => match waits(&groups) {
+            true => (None, false, false, true),
+            false => (None, true, false, false),
+        },
+        Ahead::Failed(_) => (None, false, true, false),
+    };
+    TileParts {
+        picture,
+        pending,
+        failed,
+        no_font,
+    }
 }
 
 /// The space between two previews of the slide list.
@@ -162,6 +192,9 @@ impl Viewer {
         self.variant_bar(ctx, layout);
         let (anchors, pressed) =
             layout.status_bar(|ui| self.status_left(ui), |ui| self.status_right(ui));
+        if anchors.missing.is_some_and(|r| r.clicked()) {
+            self.font_downloads.later = false;
+        }
         if let Some(anchor) = anchors.fonts {
             self.font_popover(&anchor);
         }
@@ -330,6 +363,7 @@ impl Viewer {
                 StatusSegment::indicator(&self.look, Icon::Edit, text).state(StatusState::Accent),
             );
         }
+        let missing = self.fonts_status(ui);
         let fonts = self.font_indicator(ui);
         let installed = self.installed_indicator(ui);
         #[cfg(not(target_arch = "wasm32"))]
@@ -349,7 +383,11 @@ impl Viewer {
         if let Some(text) = self.status() {
             ui.add(StatusSegment::new(&self.look, text));
         }
-        StatusAnchors { fonts, installed }
+        StatusAnchors {
+            fonts,
+            installed,
+            missing,
+        }
     }
 
     /// How many errors the slide area lists while the files have never built; `None` once
@@ -558,6 +596,8 @@ impl Viewer {
         let copy = self.enabled(Command::CopySlideLocation);
         let counts: Vec<usize> = (0..deck.slides.len()).map(|i| self.hits_on(i)).collect();
         let hits_on = |i: usize| counts.get(i).copied().unwrap_or(0);
+        let downloads = &self.font_downloads;
+        let waits = |groups: &[String]| groups.iter().any(|g| downloads.missing(g));
         let (canvas, l10n, chosen) = (&mut self.canvas, &self.l10n, self.slide);
         let (look, chosen_set, changed) = (&self.look, &self.picked, &self.changed);
         let notation = Notation::of(ui.ctx());
@@ -575,11 +615,12 @@ impl Viewer {
                     Need::Shown,
                     false,
                 );
-                let (picture, pending, failed) = match shown {
-                    Ahead::Drawn(t) | Ahead::Standing(t) => (Some(t), false, false),
-                    Ahead::Waiting => (None, true, false),
-                    Ahead::Failed(_) => (None, false, true),
-                };
+                let TileParts {
+                    picture,
+                    pending,
+                    failed,
+                    no_font,
+                } = tile_parts(shown, waits);
                 let hidden = !shown_in_show(deck, index);
                 let hits = hits_on(index);
                 let just_changed = changed.holds(&deck.slides[index].key);
@@ -603,6 +644,7 @@ impl Viewer {
                     .look(look)
                     .pending(pending)
                     .failed(failed.then_some(look))
+                    .no_font(no_font.then_some(look))
                     .chosen(index == chosen || chosen_set.contains(&index))
                     .hidden(hidden)
                     .hits((hits > 0).then(|| l10n.number(hits as f64, Some(0))))
@@ -780,8 +822,14 @@ impl Viewer {
                 self.canvas.pan += scrolled;
             }
         }
-        if let Some(CanvasError::Render(RenderError::Waiting(_))) = &out.error {
-            ui.put(out.response.rect, self.waiting_notice(self.slide));
+        // A slide waiting for its fonts is not drawn in another face: its card says why, and
+        // offers 「받기」 for a group the user has to confirm (viewer.md 「글꼴」).
+        if let (Some(CanvasError::Render(RenderError::Waiting(groups))), Some(t)) =
+            (&out.error, out.transform)
+        {
+            let size = self.canvas.cache().size_ahead(&built.deck, self.slide);
+            let groups = groups.clone();
+            self.waiting_card(ui, t.slide_rect(size), self.slide, &groups, true);
         }
         self.drew(self.slide, out.error.as_ref());
         self.slide_menu(ui.ctx(), &out.response);
@@ -841,20 +889,6 @@ impl Viewer {
             .collect();
         if let Some(i) = context_menu(&self.look, response, &rows) {
             self.run(ctx, commands[i]);
-        }
-    }
-
-    /// What the slide area says over slide `index`, whose text waits for faces of the app font
-    /// set: that they are being fetched, or that they could not be and the slide is not drawn
-    /// (viewer.md 「글꼴」 글꼴 받는 중, 글꼴을 받지 못함). It is not drawn in another face.
-    fn waiting_notice(&self, index: usize) -> Notice {
-        let number = Args::new().number("number", (index + 1) as f64);
-        match self.fonts_problem() {
-            Some(_) => Notice::new(self.l10n.text_with(VIEWER_FONTS_MISSING_TITLE, &number)),
-            None => Notice::new(self.l10n.text(VIEWER_FONTS_DOWNLOADING_TITLE)).hint(
-                self.l10n
-                    .text_with(VIEWER_FONTS_DOWNLOADING_TITLE__HINT, &number),
-            ),
         }
     }
 }

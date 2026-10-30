@@ -24,7 +24,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use egui::Context;
 use slideglance_canvas::DeckFonts;
-use slideglance_l10n::{Args, Localizer, ScreenText};
+use slideglance_l10n::{Args, Localizer, Message, ScreenText};
 use slideglance_model::deck::Deck;
 use slideglance_pdf::{PdfError, PdfOutput, Undrawn, UndrawnKind};
 
@@ -487,7 +487,8 @@ impl Viewer {
             Some(ViewerDialog::Export(ExportDialog::Overwrite(_))) => {
                 return ExportStage::Overwrite;
             }
-            Some(ViewerDialog::Link(_) | ViewerDialog::Failure(_)) | None => {}
+            Some(ViewerDialog::Link(_) | ViewerDialog::Failure(_) | ViewerDialog::Fonts(_))
+            | None => {}
         }
         match &self.export.stage {
             Stage::Idle => ExportStage::Idle,
@@ -610,13 +611,23 @@ impl Viewer {
         })
     }
 
+    /// Shows `folder` in the file manager (설정 › 글꼴 「Finder에서 보기」).
+    pub(crate) fn reveal_folder(&mut self, folder: &Path) {
+        let Some(host) = self.export.host.clone() else {
+            return;
+        };
+        if host.reveal(folder).is_err() {
+            self.notify(Message::from(keys::VIEWER_REASON_FOLDER_UNREADABLE));
+        }
+    }
+
     /// Shows the saved file in the file manager.
     pub(crate) fn reveal_export(&mut self, path: &Path, file: &str) {
         let Some(host) = self.export.host.clone() else {
             return;
         };
         if host.reveal(path).is_err() {
-            self.notify(slideglance_l10n::Message::new(
+            self.notify(Message::new(
                 keys::VIEWER_PDF_OPEN_FAILED,
                 Args::new().text("file", file),
             ));
@@ -629,7 +640,7 @@ impl Viewer {
             return;
         };
         if host.open(path).is_err() {
-            self.notify(slideglance_l10n::Message::new(
+            self.notify(Message::new(
                 keys::VIEWER_PDF_OPEN_FAILED,
                 Args::new().text("file", file),
             ));

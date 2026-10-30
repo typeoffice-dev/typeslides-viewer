@@ -697,6 +697,23 @@ impl SlideCache {
         }
     }
 
+    /// The slides of `deck` that were not drawn because their text waits for groups of the app
+    /// font set that have not arrived, by index, each with those groups (`RenderError::Waiting`).
+    /// A slide not asked for since it last changed, or retried since ([`SlideCache::retry_failed`]),
+    /// is not among them.
+    pub fn waiting<'a>(&'a self, deck: &'a Deck) -> impl Iterator<Item = (usize, &'a [String])> {
+        self.failed
+            .iter()
+            .filter_map(move |((key, index), (_, error))| match error {
+                CanvasError::Render(RenderError::Waiting(groups))
+                    if deck.slides.get(*index).is_some_and(|s| s.key == *key) =>
+                {
+                    Some((*index, groups.as_slice()))
+                }
+                _ => None,
+            })
+    }
+
     /// How often [`SlideCache::fonts`] changed: equal counts answer equal lists.
     #[must_use]
     pub fn fonts_changes(&self) -> u64 {

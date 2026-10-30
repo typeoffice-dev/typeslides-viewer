@@ -85,6 +85,7 @@ viewer-fonts-state-downloaded = Downloaded
 viewer-fonts-state-not-downloaded = Not downloaded
 viewer-fonts-state-downloading = Downloading
 viewer-fonts-delete = Delete
+viewer-fonts-set-row = { $name } ({ $family })
 viewer-fonts-set-base = Base fonts (Latin, Arabic, Hebrew, Devanagari, Thai, math)
 viewer-fonts-set-sans-kr = Korean Gothic
 viewer-fonts-set-sans-jp = Japanese Gothic

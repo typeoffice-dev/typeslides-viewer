@@ -39,6 +39,7 @@
 
 mod command_button;
 mod failure;
+mod font_table;
 mod ink;
 mod license_table;
 mod panes;
@@ -50,6 +51,7 @@ mod slide_tile;
 
 pub(crate) use command_button::{CommandButton, Place};
 pub(crate) use failure::{BuildFailure, ErrorRow, FailedSlide};
+pub(crate) use font_table::{FontGroupRow, FontGroupState, FontGroupTable};
 pub(crate) use license_table::{LicenseRow, LicenseTable};
 pub use panes::{
     CommentsAnswer, CommentsList, FindResults, NotesView, ResultRow, SlideScrollBars, ThreadCard,

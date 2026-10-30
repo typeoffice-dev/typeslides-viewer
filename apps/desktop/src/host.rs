@@ -26,7 +26,7 @@
 use std::cell::RefCell;
 use std::fs;
 use std::mem;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -38,6 +38,7 @@ use slideglance_l10n::Language;
 #[cfg(target_os = "macos")]
 use slideglance_l10n::Message;
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::font_store::FontStore;
 #[cfg(target_os = "macos")]
 use slideglance_viewer::keys::VIEWER_MENU_FAILED;
 use slideglance_viewer::recent::RecentEntry;
@@ -185,7 +186,8 @@ pub struct Host {
     fonts: Option<Arc<AppFonts>>,
     /// The folder of the app font set, which the set is read from again when 「컴퓨터에 설치된
     /// 글꼴 사용」 changes.
-    font_dir: Option<PathBuf>,
+    /// The store of the app font set every window reads and fetches groups into.
+    font_store: Option<FontStore>,
     images: Arc<ImageCache>,
     font_watch: Option<FontWatch>,
     motion: SystemMotion,
@@ -208,7 +210,7 @@ impl Host {
     pub fn new(
         ctx: &Context,
         mut first: Viewer,
-        (fonts, font_dir): (Option<Arc<AppFonts>>, Option<PathBuf>),
+        (fonts, font_store): (Option<Arc<AppFonts>>, Option<FontStore>),
         places: WindowPlaces,
     ) -> Self {
         let images = Arc::new(ImageCache::new(IMAGE_BUDGET));
@@ -250,7 +252,7 @@ impl Host {
             front: ViewportId::ROOT,
             next: 1,
             fonts,
-            font_dir,
+            font_store,
             images,
             font_watch,
             motion: SystemMotion::new(),
@@ -263,7 +265,7 @@ impl Host {
 
     /// A viewer for a new window: the first window's setup, sharing the app's fonts and pictures.
     fn viewer(&self) -> Viewer {
-        let mut viewer = desktop::configured(self.fonts.clone());
+        let mut viewer = desktop::configured(self.fonts.clone(), self.font_store.clone());
         viewer.share_images(Arc::clone(&self.images));
         viewer.answer_windows();
         viewer
@@ -733,7 +735,7 @@ impl Host {
             return;
         }
         let installed = wanted.then(InstalledFonts::system);
-        let (fonts, message) = desktop_fonts(self.font_dir.clone(), installed);
+        let (fonts, message) = desktop_fonts(self.font_store.clone(), installed);
         self.font_watch = fonts
             .as_ref()
             .and_then(|set| set.installed())

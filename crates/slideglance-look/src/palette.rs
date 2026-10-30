@@ -77,6 +77,8 @@ pub struct Palette {
     pub link: Color32,
     /// Error icons and 「결과 없음」 (viewer.md 「색」 오류 빨강).
     pub error: Color32,
+    /// The mark of a font group fetched (viewer.md 「색」 확인 초록).
+    pub ok: Color32,
     /// The border of a popover or menu (viewer.md 「색」 테두리).
     pub popover_border: Color32,
     /// The border of a text field and of a secondary button (viewer.md 「색」 테두리).
@@ -153,6 +155,7 @@ pub const LIGHT: Palette = Palette {
     on_ink: rgb(0x5C5C5C),
     link: rgb(0x1F5FBF),
     error: rgb(0xC42B1C),
+    ok: rgb(0x107C10),
     popover_border: rgb(0xD0D0D0),
     field_border: rgb(0xC8C8C8),
     check_border: rgb(0xA8A8A8),
@@ -220,6 +223,7 @@ pub const DARK: Palette = Palette {
     on_ink: rgb(0xFFFFFF),
     link: rgb(0x7AAEF5),
     error: rgb(0xFF6B5B),
+    ok: rgb(0x6CCB5F),
     popover_border: rgb(0x4A4A4A),
     field_border: rgb(0x5A5A5A),
     check_border: rgb(0x7A7A7A),

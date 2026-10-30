@@ -68,7 +68,10 @@ mod export_ui;
 mod find;
 #[cfg(not(target_arch = "wasm32"))]
 mod following;
+pub mod font_fetch;
 mod font_report;
+pub mod font_store;
+mod fonts_ui;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod frames_building;
 mod hiding;
@@ -92,6 +95,7 @@ pub mod recent;
 mod refusal;
 mod sections;
 pub mod settings;
+mod settings_fonts;
 mod settings_show;
 mod settings_ui;
 mod settings_view;
@@ -145,6 +149,7 @@ use slideglance_session::{Holder, Session};
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::following::{PendingOpen, Refresh};
+use crate::font_fetch::FontDownloads;
 
 use crate::settings::{OpenView, OpenZoom, Section};
 use crate::shown::Shown;
@@ -418,6 +423,11 @@ pub struct Viewer {
     /// 「다시 시도」 pressed: it outlives an opening, since every presentation opened meanwhile
     /// lacks those faces.
     fonts_problem: Option<Message>,
+    /// The font groups fetched on the user's confirmation ([`font_fetch`]).
+    font_downloads: FontDownloads,
+    /// Whether the question about fonts not fetched was answered for the show or export run
+    /// next, which then starts without asking again.
+    fonts_asked: bool,
     /// Whether the fonts bar's 「다시 시도」 was pressed, until the app takes it.
     fonts_retry: bool,
     /// Whether the page runs where the browser executes the viewer without its compiler, until
@@ -565,6 +575,8 @@ impl Default for Viewer {
             slide_problem: None,
             notice: None,
             fonts_problem: None,
+            font_downloads: FontDownloads::default(),
+            fonts_asked: false,
             fonts_retry: false,
             slow_origin: false,
             l10n: Localizer::new(FALLBACK, &resources()),
@@ -659,6 +671,7 @@ impl Viewer {
     /// opened it) from its first slide in the normal view, in place of what was shown.
     fn show_opened(&mut self) {
         self.locator_bar = None;
+        self.font_downloads.later = false;
         self.picked.clear();
         self.hide_bar = None;
         self.memory_told = false;
@@ -976,6 +989,7 @@ impl Viewer {
     /// [`Viewer::logic`] at the time `now`.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn logic_at(&mut self, ctx: &Context, now: Instant) {
+        self.poll_fonts(ctx);
         self.take_dropped(ctx);
         self.follow_threads(ctx, now);
         let Some(session) = &mut self.session else {
@@ -1016,9 +1030,12 @@ impl Viewer {
         }
     }
 
-    /// A deck in memory changes only when another is opened.
+    /// A deck in memory changes only when another is opened; the font groups the page
+    /// fetched are taken.
     #[cfg(target_arch = "wasm32")]
-    pub fn logic(&mut self, _ctx: &Context) {}
+    pub fn logic(&mut self, ctx: &Context) {
+        self.poll_fonts(ctx);
+    }
 
     /// After a build: drops the slides it redrew from the canvas, makes the deck's faces
     /// again, drops the hits, which may stand elsewhere now, and keeps a show on a slide the
@@ -1130,7 +1147,6 @@ impl Viewer {
             (None, View::Reading | View::Show | View::Presenter) => self.show_view(ui),
         }
         self.draw_ahead(ui.ctx());
-        #[cfg(not(target_arch = "wasm32"))]
         self.show_dialogs(ui.ctx());
         focus_ring(ui.ctx(), self.settings.focus_always);
         self.place_window(ui);

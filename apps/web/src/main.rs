@@ -41,16 +41,16 @@ mod web {
     use std::collections::BTreeSet;
     use std::rc::Rc;
     use std::sync::Arc;
+    use std::sync::atomic::Ordering;
     use std::time::Duration;
 
     use eframe::egui::{
         Context, Key, Modifiers, Popup, PopupCloseBehavior, Rect, Response, Ui, pos2,
     };
     use eframe::{App, AppCreator, Frame, WebOptions, WebRunner};
+    use js_sys::Uint8Array;
     use slideglance_doc::Files;
-    use slideglance_font::{
-        AppFonts, AppStyle, ArrivingSource, LAST_RESORT_FAMILIES, app_font_files,
-    };
+    use slideglance_font::{AppFonts, AppStyle, LAST_RESORT_FAMILIES, app_font_files};
     use slideglance_l10n::{Args, Message};
     use slideglance_look::Icon;
     use slideglance_look::palette::colors;
@@ -60,6 +60,8 @@ mod web {
     };
     use slideglance_viewer::app_data::AppData;
     use slideglance_viewer::commands::{Chord, Command};
+    use slideglance_viewer::font_fetch::{FetchFailure, FontFetchRequest};
+    use slideglance_viewer::font_store::FontStore;
     use slideglance_viewer::keys::{
         VIEWER_FETCHING_FACES, VIEWER_FETCHING_FONTS, VIEWER_FONTS_UNFETCHED, VIEWER_FONTS_UNREAD,
         VIEWER_OPEN_FAILED, VIEWER_PDF_DOWNLOAD_FAILED, VIEWER_PDF_DOWNLOADED,
@@ -71,6 +73,7 @@ mod web {
     use wasm_bindgen::JsCast as _;
     use wasm_bindgen::prelude::{Closure, JsValue};
     use wasm_bindgen_futures::{JsFuture, spawn_local};
+    use web_sys::Cache;
 
     mod about {
         include!(concat!(env!("OUT_DIR"), "/about.rs"));
@@ -105,8 +108,14 @@ mod web {
     struct Inbox {
         /// The app font set, once its first face arrived.
         fonts: Option<Arc<AppFonts>>,
-        /// Where the fetched files arrive; the set reads through a clone of it.
-        source: ArrivingSource,
+        /// Where the fetched files arrive, each checked against the lock; the set reads
+        /// through a clone of it, and so does the viewer, which fetches the groups the user
+        /// confirms through the page.
+        source: Option<FontStore>,
+        /// How far the group being fetched is: its id and the bytes received.
+        group_received: Option<(String, u64)>,
+        /// The fetch of a group that ended, and how.
+        group_ended: Option<(String, Result<(), FetchFailure>)>,
         /// The files fetched or being fetched.
         requested: BTreeSet<String>,
         /// Files that could not be fetched, not yet reported.
@@ -251,12 +260,30 @@ mod web {
                     self.built_at = generation;
                     self.viewer.faces_arrived();
                 }
+                // The app's own faces are fetched as builds ask for them; a group the app does
+                // not include waits for the user's confirmation (viewer.md 「글꼴」).
                 for file in fonts.pending() {
-                    if inbox.requested.insert(file.clone()) {
+                    let essential = inbox
+                        .source
+                        .as_ref()
+                        .and_then(|s| s.file(&file))
+                        .is_some_and(|f| f.essential);
+                    if essential && inbox.requested.insert(file.clone()) {
                         inbox.in_flight += 1;
                         spawn_local(fetch_face(file, Rc::clone(&self.inbox), ctx.clone()));
                     }
                 }
+            }
+            if let Some((group, received)) = inbox.group_received.take() {
+                self.viewer
+                    .font_downloads_mut()
+                    .received_bytes(&group, received);
+            }
+            if let Some((group, end)) = inbox.group_ended.take() {
+                self.viewer.font_group_ended(&group, end);
+            }
+            if let Some(request) = self.viewer.font_downloads_mut().take_request() {
+                spawn_local(fetch_group(request, Rc::clone(&self.inbox), ctx.clone()));
             }
             if inbox.fetching || inbox.chosen.is_some() {
                 ctx.request_repaint_after(Duration::from_millis(100));
@@ -442,15 +469,19 @@ mod web {
                 performance_mark("slideglance-deck-drawn");
             }
             let inbox = self.inbox.borrow();
-            // Nothing in flight, the last arrival built, and every file still pending fetched
-            // and failed.
+            // Nothing in flight, the last arrival built, and every file of the app's own still
+            // pending fetched and failed; a group the user has to confirm is not waited for.
             let settled = inbox.in_flight == 0
                 && inbox.fonts.as_ref().is_some_and(|fonts| {
                     fonts.generation() == self.built_at
-                        && fonts
-                            .pending()
-                            .iter()
-                            .all(|file| inbox.requested.contains(file))
+                        && fonts.pending().iter().all(|file| {
+                            inbox.requested.contains(file)
+                                || !inbox
+                                    .source
+                                    .as_ref()
+                                    .and_then(|s| s.file(file))
+                                    .is_some_and(|f| f.essential)
+                        })
                 });
             drop(inbox);
             if settled {
@@ -474,11 +505,17 @@ mod web {
         if let Err(e) = eframe::WebLogger::init(log::LevelFilter::Warn) {
             web_sys::console::error_1(&format!("slideglance-viewer-web: no log: {e}").into());
         }
+        let source = FontStore::browser()
+            .map_err(|e| web_sys::console::error_1(&format!("fonts.lock: {e}").into()))
+            .ok();
         let inbox = Rc::new(RefCell::new(Inbox {
             fetching: true,
+            source,
             ..Inbox::default()
         }));
         spawn_local(fetch_fonts(Rc::clone(&inbox)));
+        // The groups fetched on an earlier visit come back from the browser's storage.
+        spawn_local(read_kept_groups(Rc::clone(&inbox)));
         let pickers = pickers(&inbox);
         if listen_for_drops(&inbox).is_none() {
             web_sys::console::error_1(&"slideglance-viewer-web: drops are not taken".into());
@@ -508,6 +545,9 @@ mod web {
         spawn_local(async move {
             let creator: AppCreator<'static> = Box::new(move |creation| {
                 let mut viewer = Viewer::default();
+                if let Some(store) = inbox.borrow().source.clone() {
+                    viewer.set_font_store(store);
+                }
                 // The page's frames and its drawing share one thread: a still frame of the show
                 // draws ahead only slides already laid out, and no raster past a size it makes
                 // within a frame.
@@ -1289,16 +1329,19 @@ mod web {
                     .ok_or_else(|| format!("fonts.lock pins no {}", LAST_RESORT_FAMILIES[0]))
             });
         let source = inbox.borrow().source.clone();
-        let read = match first {
-            Ok(file) => match fetch(&format!("fonts/{file}")).await {
-                Ok(b) => {
-                    source.insert(file.clone(), Arc::new(b));
-                    inbox.borrow_mut().requested.insert(file);
-                    readable_fonts(AppFonts::new(source))
-                }
+        let read = match (first, source) {
+            (Ok(file), Some(source)) => match fetch(&format!("fonts/{file}")).await {
+                Ok(b) => match source.take(&file, Arc::new(b)) {
+                    Ok(()) => {
+                        inbox.borrow_mut().requested.insert(file);
+                        readable_fonts(AppFonts::new(source))
+                    }
+                    Err(_) => Err(unread(&format!("{file} is not the file fonts.lock pins"))),
+                },
                 Err(e) => Err(unfetched(&file, &e)),
             },
-            Err(why) => Err(unread(&why)),
+            (Ok(_), None) => Err(unread(&"fonts.lock does not read")),
+            (Err(why), _) => Err(unread(&why)),
         };
         let mut inbox = inbox.borrow_mut();
         match read {
@@ -1314,12 +1357,129 @@ mod web {
         let fetched = fetch(&format!("fonts/{file}")).await;
         let mut inbox = inbox.borrow_mut();
         inbox.in_flight -= 1;
-        match fetched {
-            Ok(b) => inbox.source.insert(file, Arc::new(b)),
-            Err(_) => inbox.unfetched.push(file),
+        let kept = match (fetched, &inbox.source) {
+            (Ok(b), Some(source)) => source.take(&file, Arc::new(b)).is_ok(),
+            _ => false,
+        };
+        if !kept {
+            inbox.unfetched.push(file);
         }
         drop(inbox);
         ctx.request_repaint();
+    }
+
+    /// The name of the browser's cache that keeps the font groups the user confirmed.
+    const KEPT_FONTS: &str = "slideglance-fonts";
+
+    /// Fetches the files of the group the viewer asks for, one at a time, from `fonts/` beside
+    /// the page: each checked against the lock and kept in the store and in the browser's
+    /// storage, the bytes received reported; ends at the first that fails or when cancelled.
+    async fn fetch_group(request: FontFetchRequest, inbox: Rc<RefCell<Inbox>>, ctx: Context) {
+        let mut received: u64 = 0;
+        let mut end = Ok(());
+        for file in &request.files {
+            if request.cancel.load(Ordering::Relaxed) {
+                return;
+            }
+            let bytes = match fetch(&format!("fonts/{}", file.file)).await {
+                Ok(bytes) => bytes,
+                Err(Fetched::Status(404)) => {
+                    end = Err(FetchFailure::Missing);
+                    break;
+                }
+                Err(e) => {
+                    web_sys::console::error_1(&format!("{}: {e:?}", file.file).into());
+                    end = Err(FetchFailure::Network);
+                    break;
+                }
+            };
+            if request.cancel.load(Ordering::Relaxed) {
+                return;
+            }
+            let Some(source) = inbox.borrow().source.clone() else {
+                end = Err(FetchFailure::Corrupt);
+                break;
+            };
+            let shared = Arc::new(bytes);
+            if let Err(why) = source.take(&file.file, Arc::clone(&shared)) {
+                end = Err(why);
+                break;
+            }
+            keep_file(&file.file, &shared).await;
+            received += file.bytes;
+            inbox.borrow_mut().group_received = Some((request.group.clone(), received));
+            ctx.request_repaint();
+        }
+        inbox.borrow_mut().group_ended = Some((request.group.clone(), end));
+        ctx.request_repaint();
+    }
+
+    /// Keeps `bytes` as `file` in the browser's cache, for the next visit. A page whose
+    /// browser gives it no cache (a page not served over a secure connection) keeps nothing.
+    async fn keep_file(file: &str, bytes: &[u8]) {
+        let Some(cache) = kept_fonts().await else {
+            return;
+        };
+        let array = Uint8Array::from(bytes);
+        // The cache keeps a response; the page's own `Response` is egui's.
+        let Ok(response) = web_sys::Response::new_with_opt_buffer_source(Some(&array)) else {
+            return;
+        };
+        if let Err(e) =
+            JsFuture::from(cache.put_with_str(&format!("fonts/{file}"), &response)).await
+        {
+            web_sys::console::error_2(&format!("{file} is not kept").into(), &e);
+        }
+    }
+
+    /// Reads back the files of the groups the user confirmed on an earlier visit, each checked
+    /// against the lock again.
+    async fn read_kept_groups(inbox: Rc<RefCell<Inbox>>) {
+        let Some(cache) = kept_fonts().await else {
+            return;
+        };
+        let Some(source) = inbox.borrow().source.clone() else {
+            return;
+        };
+        let files: Vec<String> = source
+            .groups()
+            .iter()
+            .filter(|g| !g.essential)
+            .flat_map(|g| g.files.clone())
+            .collect();
+        for file in files {
+            let Ok(found) = JsFuture::from(cache.match_with_str(&format!("fonts/{file}"))).await
+            else {
+                continue;
+            };
+            // The cache answers with a response; the page's own `Response` is egui's.
+            let Ok(response) = found.dyn_into::<web_sys::Response>() else {
+                continue;
+            };
+            let Ok(buffer) = response.array_buffer() else {
+                continue;
+            };
+            if let Ok(bytes) = bytes(JsFuture::from(buffer).await)
+                && source.take(&file, Arc::new(bytes)).is_err()
+            {
+                // A copy that is not the pinned file is dropped from the cache.
+                let _ = JsFuture::from(cache.delete_with_str(&format!("fonts/{file}"))).await;
+            }
+        }
+        if let Some(ctx) = &inbox.borrow().repaint {
+            ctx.request_repaint();
+        }
+    }
+
+    /// The browser's cache of the confirmed groups, or `None` where the browser gives the page
+    /// none.
+    async fn kept_fonts() -> Option<Cache> {
+        let caches = web_sys::window()?.caches().ok()?;
+        JsFuture::from(caches.open(KEPT_FONTS))
+            .await
+            .ok()?
+            .dyn_into::<Cache>()
+            .ok()
     }
 
     /// Why a file could not be fetched: the server answered with this status, or the request

@@ -14,9 +14,10 @@
 use egui::{Context, Ui};
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_l10n::{Args, Message};
-#[cfg(not(target_arch = "wasm32"))]
-use slideglance_look::widgets::DialogHost;
-use slideglance_look::widgets::{Bar, BarOutcome, MessageHost, MessageKind, PopoverHost};
+use slideglance_look::Icon;
+use slideglance_look::widgets::{
+    Bar, BarOutcome, DialogHost, MessageHost, MessageKind, PopoverHost,
+};
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_session::SourceState;
 
@@ -32,6 +33,8 @@ use crate::dispatch::OpenRequest;
 use crate::export::Form;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::export_ui::ExportBarAction;
+use crate::font_fetch::After;
+use crate::fonts_ui::FontBar;
 use crate::keys;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::links::LinkDialog;
@@ -48,15 +51,20 @@ pub(crate) enum ExportDialog {
     Overwrite(Form),
 }
 
-/// The dialogs the viewer shows; the web page shows none of its own.
-#[cfg(not(target_arch = "wasm32"))]
+/// The dialogs the viewer shows.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum ViewerDialog {
+    #[cfg(not(target_arch = "wasm32"))]
     Export(ExportDialog),
     /// A link pressed in a show ([`crate::links`]).
+    #[cfg(not(target_arch = "wasm32"))]
     Link(LinkDialog),
     /// Why the changed files did not build (「자세히」 on the bar that says so).
+    #[cfg(not(target_arch = "wasm32"))]
     Failure(Message),
+    /// The question before a show or a PDF export while font groups the presentation needs
+    /// were not fetched, and what waits for its answer ([`crate::fonts_ui`]).
+    Fonts(After),
 }
 
 /// What a bar's button asks for.
@@ -66,6 +74,14 @@ pub enum BarCommand {
     OpenAgain,
     /// The app fonts that could not be fetched, fetched again: 「다시 시도」.
     RetryFonts,
+    /// The font groups the presentation needs, fetched: 「받기」.
+    FetchGroups,
+    /// The confirmation put off: 「나중에」.
+    LaterGroups,
+    /// The group being fetched, stopped: 「취소」.
+    CancelGroups,
+    /// The group that failed, fetched again: 「다시 시도」.
+    RetryGroups,
     /// A button of the PDF export's bar.
     #[cfg(not(target_arch = "wasm32"))]
     Export(ExportBarAction),
@@ -80,7 +96,6 @@ pub enum BarCommand {
 /// The hosts the viewer holds: one dialog and one bar at a time.
 #[derive(Default)]
 pub(crate) struct Hosts {
-    #[cfg(not(target_arch = "wasm32"))]
     pub dialogs: DialogHost<ViewerDialog>,
     pub bars: MessageHost<BarCommand>,
     /// The status indicator's popover open.
@@ -119,6 +134,7 @@ enum Source {
     Fonts,
     SlowOrigin,
     Download,
+    Groups,
 }
 
 /// How urgent a bar of `kind` is: the higher, the sooner it is shown.
@@ -194,6 +210,29 @@ impl Viewer {
                     .action(keys::VIEWER_FONTS_RETRY, BarCommand::RetryFonts)
                     .closable(),
             ));
+        }
+        match self.font_bar() {
+            Some(FontBar::Confirm(message)) => bars.push((
+                Source::Groups,
+                Bar::new(MessageKind::Info, message)
+                    .icon(Icon::TextFont)
+                    .primary_action(keys::VIEWER_FONTS_DOWNLOAD, BarCommand::FetchGroups)
+                    .action(keys::VIEWER_FONTS_LATER, BarCommand::LaterGroups),
+            )),
+            Some(FontBar::Fetching(message, share)) => bars.push((
+                Source::Groups,
+                Bar::new(MessageKind::Info, message)
+                    .icon(Icon::ArrowDownload)
+                    .progress(share)
+                    .action(keys::VIEWER_FONTS_CANCEL, BarCommand::CancelGroups),
+            )),
+            Some(FontBar::Failed(message)) => bars.push((
+                Source::Groups,
+                Bar::new(MessageKind::Error, message)
+                    .action(keys::VIEWER_FONTS_RETRY, BarCommand::RetryGroups)
+                    .closable(),
+            )),
+            None => {}
         }
         if self.slow_origin {
             bars.push((
@@ -318,6 +357,19 @@ impl Viewer {
                 self.fonts_retry = true;
             }
             (Source::Fonts, BarOutcome::Closed) => self.fonts_problem = None,
+            (Source::Groups, BarOutcome::Action(BarCommand::FetchGroups)) => {
+                self.fetch_missing_fonts();
+            }
+            (Source::Groups, BarOutcome::Action(BarCommand::LaterGroups)) => {
+                self.font_downloads.later = true;
+            }
+            (Source::Groups, BarOutcome::Action(BarCommand::CancelGroups)) => {
+                self.font_downloads.cancel();
+            }
+            (Source::Groups, BarOutcome::Action(BarCommand::RetryGroups)) => {
+                self.font_downloads.retry();
+            }
+            (Source::Groups, BarOutcome::Closed) => self.font_downloads.dismiss_failure(),
             (Source::SlowOrigin, BarOutcome::Closed) => self.slow_origin = false,
             (Source::Download, BarOutcome::Closed) => self.download_bar = None,
             _ => {}
@@ -353,11 +405,14 @@ impl Viewer {
     }
 
     /// Draws the dialog open over the window, and acts on what the user did with it.
-    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn show_dialogs(&mut self, ctx: &Context) {
-        self.show_export_dialogs(ctx);
-        self.show_link_dialogs(ctx);
-        self.show_failure_dialog(ctx);
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.show_export_dialogs(ctx);
+            self.show_link_dialogs(ctx);
+            self.show_failure_dialog(ctx);
+        }
+        self.show_fonts_dialog(ctx);
     }
 
     /// What the bar says while the presentation's folder or PPTX file is gone from where it was
