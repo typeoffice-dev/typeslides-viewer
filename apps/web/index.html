@@ -47,18 +47,19 @@
     #loading-centre { left: 0; }
   }
   /* The mark: its slabs move by transform and fade by opacity only. `--fall` is how far the
-     bottom slab still has to come down (1 above, 0 on the floor). */
+     bottom slab still has to come down (1 above, 0 on the floor). The slabs land one after
+     another (`middle`, then `top`); the bottom slab stays whole, its notch filled, until the
+     middle one has landed in it (`seated`). */
   #loading-mark { position: relative; width: min(40vmin, 160px); aspect-ratio: 1; }
   #loading-mark svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-  #sg-slab-bottom { transform: translateY(calc(var(--fall, 1) * -640px)); transition: transform 0.3s ease-out; }
+  #sg-slab-bottom, #loading-notch { transform: translateY(calc(var(--fall, 1) * -640px)); transition: transform 0.3s ease-out; }
+  #loading.seated #loading-notch { visibility: hidden; }
   #sg-slab-middle, #sg-slab-top { opacity: 0; transform: translateY(-640px);
     transition: transform 0.6s cubic-bezier(0.3, 0, 0.35, 1.25), opacity 0.2s linear; }
-  #loading[data-stage="prepare"] #sg-slab-middle,
-  #loading[data-stage="start"] #sg-slab-middle,
-  #loading[data-stage="start"] #sg-slab-top { opacity: 1; transform: translateY(0); }
+  #loading.middle #sg-slab-middle, #loading.top #sg-slab-top { opacity: 1; transform: translateY(0); }
   /* With no size known the bottom slab hovers until every byte is in. */
-  #loading.unknown #sg-slab-bottom { transform: translateY(-420px); }
-  #loading.unknown #sg-slab-bottom > path { animation: loading-hover 1.6s ease-in-out infinite alternate; }
+  #loading.unknown #sg-slab-bottom, #loading.unknown #loading-notch { transform: translateY(-420px); }
+  #loading.unknown #sg-slab-bottom > path, #loading.unknown #loading-notch > path { animation: loading-hover 1.6s ease-in-out infinite alternate; }
   @keyframes loading-hover { from { transform: translateY(-30px); } to { transform: translateY(30px); } }
   /* The glance: one light band across the complete mark, then the overlay fades. */
   #loading-glance { opacity: 0; }
@@ -77,10 +78,10 @@
   #loading.failed #loading-stage, #loading.failed #loading-bar, #loading.failed #loading-amount { display: none; }
   @media (prefers-reduced-motion: reduce) {
     #sg-slab-bottom, #sg-slab-middle, #sg-slab-top { transition: opacity 0.2s linear; }
-    #sg-slab-bottom { transform: none; }
+    #sg-slab-bottom, #loading-notch { transform: none; }
     #sg-slab-middle, #sg-slab-top { transform: none; }
-    #loading.unknown #sg-slab-bottom { transform: none; }
-    #loading.unknown #sg-slab-bottom > path, #loading-bar.unknown i { animation: none; }
+    #loading.unknown #sg-slab-bottom, #loading.unknown #loading-notch { transform: none; }
+    #loading.unknown #sg-slab-bottom > path, #loading.unknown #loading-notch > path, #loading-bar.unknown i { animation: none; }
     #loading-bar.unknown i { transform: translateX(117%); }
     #loading.glance #loading-shine { animation: none; }
   }
@@ -120,6 +121,13 @@
   <div class="frame status" aria-hidden="true"></div>
   <div id="loading-centre">
     <div id="loading-mark" aria-hidden="true">
+      <!-- What fills the bottom slab's notch until the middle slab lands in it: its top face from
+           the left edge's line to the apex where it meets the back edge's line, over the notch,
+           in the bottom slab's gradient. Drawn under the mark, so the bottom slab covers its edges
+           and the falling middle slab passes in front of it. -->
+      <svg id="loading-under" viewBox="127 160 1000 1000">
+        <g id="loading-notch"><path fill="url(#sg-bot)" stroke="url(#sg-bot)" stroke-width="4" stroke-linejoin="round" d="M412.8 809.8 L662.4 659.3 Q679.5 649.0 698.5 655.2 L855.4 706.5 L830.0 800.0 L700.0 900.0 L430.0 830.0 Z"/></g>
+      </svg>
       <!-- slideglance-look assets/slideglance-mark.svg, written here by scripts/build-web.sh. -->
       __MARK__
       <svg id="loading-glance" viewBox="127 160 1000 1000">
@@ -191,14 +199,63 @@
 
   // The loading display: its stage (`download`, `prepare`, `start`), which brings in a slab of
   // the mark each, and how many of the module's bytes arrived, of `total` when it is known,
-  // which brings the bottom slab down.
+  // which brings the bottom slab down. Stages may come faster than the slabs fall: each slab
+  // waits for the one before it to land (`landed`), and the glance waits for the top one.
+  var LANDING = { bottom: 300, middle: 600, top: 600 };
   var loading = {
     box: document.getElementById("loading"),
     bar: document.getElementById("loading-bar"),
+    wanted: 0,
+    shown: 0,
+    falling: false,
+    revealing: false,
     stage: function (stage) {
       this.box.setAttribute("data-stage", stage);
       document.getElementById("loading-stage").textContent = text("viewer-web-loading-" + stage);
       if (stage !== "download") this.received(this.total || this.got || 0, this.total || this.got || 0);
+      this.wanted = Math.max(this.wanted, ["download", "prepare", "start"].indexOf(stage));
+      this.advance();
+    },
+    still: function () {
+      return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    },
+    // Calls `then` once `slab` has landed: its transform transition ended, or, where none runs
+    // (a hidden page, reduced motion), after the transition's length.
+    landed: function (slab, then) {
+      var element = document.getElementById("sg-slab-" + slab);
+      var done = false;
+      var finish = function (event) {
+        if (done || (event && (event.target !== element || event.propertyName !== "transform"))) return;
+        done = true;
+        element.removeEventListener("transitionend", finish);
+        then();
+      };
+      element.addEventListener("transitionend", finish);
+      setTimeout(finish, this.still() ? 0 : LANDING[slab] + 100);
+    },
+    // Brings in the next slab the stages asked for once the one before it is down, then the glance.
+    advance: function () {
+      var self = this;
+      if (this.falling) return;
+      var next = [null, "middle", "top"][this.shown + 1];
+      if (this.shown < this.wanted && next) {
+        this.falling = true;
+        var before = this.shown === 0 ? "bottom" : "middle";
+        var fall = function () {
+          self.box.classList.add(next);
+          self.landed(next, function () {
+            if (next === "middle") self.box.classList.add("seated");
+            self.shown += 1;
+            self.falling = false;
+            self.advance();
+          });
+        };
+        // The bottom slab reaches the floor with the last byte; the middle one has just landed.
+        var down = before === "middle" || (this.floorAt !== undefined && performance.now() - this.floorAt > LANDING.bottom);
+        if (down) fall(); else this.landed("bottom", fall);
+        return;
+      }
+      if (this.revealing && this.shown === 2) this.glance();
     },
     received: function (got, total) {
       this.got = got;
@@ -209,6 +266,7 @@
         var percent = Math.floor(done * 100);
         this.box.classList.remove("unknown");
         this.box.style.setProperty("--fall", String(1 - done));
+        if (done === 1 && this.floorAt === undefined) this.floorAt = performance.now();
         this.bar.classList.remove("unknown");
         this.bar.firstElementChild.style.width = percent + "%";
         this.bar.setAttribute("aria-valuenow", String(percent));
@@ -224,10 +282,16 @@
         this.bar.setAttribute("aria-valuetext", amount.textContent);
       }
     },
-    // The glance across the complete mark, then the overlay fades and leaves the app.
+    // The glance across the complete mark once the top slab has landed, then the overlay fades
+    // and leaves the app.
     reveal: function () {
+      this.revealing = true;
+      this.advance();
+    },
+    glance: function () {
       var box = this.box;
-      var still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (box.classList.contains("glance")) return;
+      var still = this.still();
       box.classList.add("glance");
       setTimeout(function () {
         box.classList.add("gone");

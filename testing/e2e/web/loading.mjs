@@ -5,7 +5,9 @@
 // - known: the module as it is, with its Content-Length: the stages go download, prepare,
 //   start in that order, the percent rises to 100 and never past it, the bar is a progressbar
 //   whose aria-valuenow follows it, the mark's bottom slab comes down as the percent rises,
-//   the middle slab comes in with prepare and the top one with start, and the display (the
+//   the middle slab comes in with prepare and the top one with start, each slab only after the
+//   one before it landed and the glance only after the top one landed, the bottom slab whole
+//   (its notch filled) until the middle one landed, and the display (the
 //   app's frame and the mark) is gone once the viewer drew its first frame, the app drawn in
 //   its place;
 // - compressed: the module gzip-compressed with no length: the bar divides by the module size
@@ -108,6 +110,8 @@ function record() {
       role: bar.getAttribute("role"),
       canvas: !!document.querySelector("canvas"),
       fall: box.style.getPropertyValue("--fall"),
+      classes: box.className,
+      notch: getComputedStyle(document.getElementById("loading-notch")).visibility,
       // Where each slab stands (its transform, read without the transition) and whether it shows.
       slabs: ["bottom", "middle", "top"].map((name) => {
         const slab = document.getElementById(`sg-slab-${name}`);
@@ -116,7 +120,7 @@ function record() {
         return { opacity: Number(style.opacity), transform: style.transform };
       }),
     };
-    if (!last || ["hidden", "stage", "amount", "value", "unknown", "fall"].some((k) => last[k] !== now[k])) {
+    if (!last || ["hidden", "stage", "amount", "value", "unknown", "fall", "classes"].some((k) => last[k] !== now[k])) {
       window.__loading.push(now);
     }
   };
@@ -252,6 +256,21 @@ async function check(opts, mode, locale, problems, look = {}) {
     // The middle slab shows only from prepare and the top one only from start.
     if (downloading.some((e) => e.slabs[1]?.opacity === 1)) say("the middle slab is in before prepare");
     if (log.filter((e) => e.stage !== wanted[2]).some((e) => e.slabs[2]?.opacity === 1)) say("the top slab is in before start");
+    // The slabs land one after another: the middle one starts only once the bottom one is down,
+    // the top one only once the middle one landed (`seated`), the glance only once the top one
+    // landed; until the middle one landed the bottom slab is whole.
+    const first = (name) => log.find((e) => e.classes.split(" ").includes(name));
+    const [middle, seated, top, glance] = ["middle", "seated", "top", "glance"].map(first);
+    if (!middle || !seated || !top || !glance) say(`a step of the mark never came: ${["middle", "seated", "top", "glance"].filter((n) => !first(n))}`);
+    else {
+      const flight = look.reducedMotion === "reduce" ? 0 : 550;
+      if (top.at < seated.at) say("the top slab fell before the middle one landed");
+      if (seated.at - middle.at < flight) say(`the middle slab counted as landed ${Math.round(seated.at - middle.at)} ms after it began to fall`);
+      if (glance.at - top.at < flight) say(`the glance began ${Math.round(glance.at - top.at)} ms after the top slab began to fall`);
+      const open = log.filter((e) => e.at < seated.at && e.notch !== "visible");
+      if (open.length) say("the bottom slab shows its notch before the middle slab landed");
+      if (log.some((e) => e.at >= seated.at && e.notch === "visible")) say("the notch stays filled after the middle slab landed");
+    }
     if (look.reducedMotion === "reduce") {
       const moved = log.filter((e) => e.slabs.some((slab) => slab && slab.transform !== "none" && !/^matrix\(1, 0, 0, 1, 0, 0\)$/.test(slab.transform)));
       if (moved.length) say(`a slab is moved under reduced motion: ${moved[0].slabs.map((x) => x?.transform)}`);
