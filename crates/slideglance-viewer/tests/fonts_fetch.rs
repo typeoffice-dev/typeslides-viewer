@@ -178,3 +178,44 @@ fn a_pdf_exported_without_the_group_says_so_on_the_page() {
         .expect("the export ends with a page in place of the slide");
     assert!(out.undrawn.is_empty(), "{:?}", out.undrawn);
 }
+
+/// The app data's `font-origin.json` names the mirror a group is fetched from; without it each
+/// file comes from the address `fonts.lock` names.
+#[test]
+fn the_app_data_names_the_mirror_a_group_is_fetched_from() {
+    for mirror in [Some("https://fonts.example.test/set"), None] {
+        let dir = support::scratch(&format!("fonts-fetch-origin-{}", mirror.is_some()));
+        if let Some(mirror) = mirror {
+            std::fs::create_dir_all(dir.join("app-data")).unwrap();
+            std::fs::write(
+                dir.join("app-data").join("font-origin.json"),
+                format!(r#"{{"schema": 1, "mirror": "{mirror}"}}"#),
+            )
+            .unwrap();
+        }
+        let store = support::shipped_store(&dir);
+        let fonts = Arc::new(AppFonts::new(store.clone()).expect("the lock reads"));
+        let transport = Arc::new(Recorder {
+            asked: Mutex::new(Vec::new()),
+            parts: AtomicUsize::new(0),
+        });
+        let mut v = Viewer::new(Session::view_files(deck(&dir), ENTRY, Some(fonts)));
+        v.set_app_data(support::app_data(&dir));
+        v.set_font_store(store);
+        v.set_font_transport(Arc::clone(&transport) as Arc<dyn FontTransport>);
+        let ctx = Context::default();
+        until(&ctx, &mut v, "the first slide waiting", |v| {
+            !v.missing_fonts().is_empty()
+        });
+        v.fetch_missing_fonts();
+        until(&ctx, &mut v, "the group arriving", |v| {
+            !v.font_downloads().busy() && v.missing_fonts().is_empty()
+        });
+        let asked = transport.asked.lock().unwrap().clone();
+        let expected = match mirror {
+            Some(mirror) => format!("{mirror}/NotoSansCJKjp-Regular.otf"),
+            None => "https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/Sans/OTF/Japanese/NotoSansCJKjp-Regular.otf".to_string(),
+        };
+        assert_eq!(asked.first(), Some(&expected), "{asked:?}");
+    }
+}
