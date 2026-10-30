@@ -49,3 +49,5 @@ viewer-reason-write-denied = 이 폴더에는 쓸 수 없습니다. 다른 폴�
 
 ## Anything else
 viewer-reason-unknown = 예기치 않은 문제가 발생했습니다.
+viewer-reason-merge-parts = 편집을 프레젠테이션 파일에 쓰지 못했습니다. 파일의 파트나 관계가 바뀐 내용과 맞지 않습니다.
+viewer-reason-merge-strict = 파일이 Strict Open XML 형식이어서 편집을 그 자리에 쓸 수 없습니다. 일반 PowerPoint 파일로 저장한 뒤 여세요.
