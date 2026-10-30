@@ -20,7 +20,7 @@ const NAME = "분기 보고";
 const BAR_START = [260, 81, 230, 40];
 const BAR_END = [1140, 81, 132, 40];
 /// The settings page's font group table at the viewer.md window.
-const TABLE = [[260, 340, 960, 360]];
+const TABLE = [[260, 380, 960, 110]];
 
 const TEXT_REASON =
   "the mockup is HTML in Chrome's text renderer and the app draws Selawik and Noto Sans CJK in egui: glyph shapes and word widths differ";
