@@ -14,6 +14,7 @@ use common::app_fonts;
 use slideglance_canvas::{DRAWN_LIMIT, DeckFonts, PICTURE_BUDGET, SlideCache};
 use slideglance_doc::ENTRY;
 use slideglance_model::deck::{Deck, Slide};
+use slideglance_render::RenderOptions;
 use slideglance_session::{Session, SourcePatch};
 
 const K: usize = 30;
@@ -282,4 +283,41 @@ fn the_fonts_of_the_slides_drawn_stay_one_a_slide() {
     // Each round drops slide 1's entry and keeps it again: two changes a round, whatever K.
     let steps: Vec<u64> = changes.windows(2).map(|w| w[1] - w[0]).collect();
     assert!(steps.iter().all(|s| *s == 2), "{changes:?}");
+}
+
+#[test]
+fn a_drawing_without_the_groups_a_show_asks_for_is_drawn_again_once() {
+    // A chart build or a morph by word asks a slide drawn with its parts or its words apart;
+    // a drawing kept without them is drawn again, and one kept with them serves after.
+    let s = session();
+    let deck = &s.built().unwrap().deck;
+    let fonts = fonts(&s);
+    let plain = fonts.options();
+    let mut cache = SlideCache::default();
+    cache.drawn(deck, 0, &plain).unwrap();
+    for (name, asked) in [
+        (
+            "parts",
+            RenderOptions {
+                graphic_parts: true,
+                ..plain
+            },
+        ),
+        (
+            "words",
+            RenderOptions {
+                text_ranges: true,
+                text_units: true,
+                ..plain
+            },
+        ),
+    ] {
+        let before = cache.work().drawn;
+        let drawn = cache.drawn(deck, 0, &asked).unwrap();
+        assert_eq!(cache.work().drawn, before + 1, "{name}: drawn again");
+        cache.drawn(deck, 0, &asked).unwrap();
+        assert_eq!(cache.work().drawn, before + 1, "{name}: kept after");
+        assert!(cache.holds(deck, 0, &asked), "{name}");
+        drop(drawn);
+    }
 }
