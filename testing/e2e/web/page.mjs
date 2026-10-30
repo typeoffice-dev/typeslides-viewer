@@ -17,8 +17,10 @@ export class WebPage {
   /// (the observer it sizes from reports CSS pixels), so the page would lay out half as many
   /// points as it has and draw them scaled up, which a person's display does not show.
   /// `refuse` makes the server answer 503 for the paths it picks; `slow` holds back the
-  /// responses for the paths it picks by `delay` milliseconds.
-  static async open(ctx, { viewport = VIEWPORT, refuse, slow, delay = 8000, locale = "ko-KR" } = {}) {
+  /// responses for the paths it picks by `delay` milliseconds; `device` adds Playwright
+  /// context options (a user agent, touch, a pixel ratio) for a scenario that is another
+  /// browser; `storage` is written to the page's local storage before it loads.
+  static async open(ctx, { viewport = VIEWPORT, refuse, slow, delay = 8000, locale = "ko-KR", device = {}, storage } = {}) {
     const server = await serve(ctx.dist, ctx.fonts, { refuse });
     const origin = `http://127.0.0.1:${server.address().port}`;
     const context = await ctx.browser.newContext({
@@ -26,7 +28,13 @@ export class WebPage {
       deviceScaleFactor: 1,
       locale,
       acceptDownloads: true,
+      ...device,
     });
+    if (storage) {
+      await context.addInitScript((entries) => {
+        for (const [key, value] of Object.entries(entries)) localStorage.setItem(key, value);
+      }, storage);
+    }
     const page = await context.newPage();
     if (slow) {
       await page.route(
