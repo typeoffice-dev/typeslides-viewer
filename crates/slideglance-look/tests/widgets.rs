@@ -9,6 +9,7 @@ mod pseudo;
 
 use slideglance_look::palette::colors;
 use std::cell::Cell;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use std::iter;
@@ -18,7 +19,7 @@ use egui::{Frame, Theme, Ui, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_font::AppFonts;
-use slideglance_l10n::{Key, Language, Localizer};
+use slideglance_l10n::{Key, Language, Localizer, ScreenText};
 use slideglance_look::tokens::show;
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use slideglance_look::widgets::page::info_page_with_side;
@@ -28,9 +29,9 @@ use slideglance_look::widgets::{
     MessageKind, Notice, PopoverHost, RecentEntry, RecentKind, RecentList, Report, ReportRow,
     ReportSection, SectionName, SectionedList, SettingRow, SideMenu, SideMenuAnswer, SideMenuEntry,
     StartAction, StartPage, StatusSegment, StatusState, Surface, TextField, TitleBar, Tone,
-    Toolbar, ToolbarButton, ToolbarCommand, ToolbarItem, WindowLayout, ZoomNames, ZoomSlider,
-    button_row, context_menu, focus_ring, focus_shown, menu_frame, menu_separator, report_frame,
-    rule, scrolled,
+    Toolbar, ToolbarButton, ToolbarCommand, ToolbarItem, VariantAxis, VariantBar, WindowLayout,
+    ZoomNames, ZoomSlider, button_row, context_menu, focus_ring, focus_shown, menu_frame,
+    menu_separator, report_frame, rule, scrolled,
 };
 use slideglance_look::widgets::{
     Dropdown, KeyCap, KeyRow, Logo, Swatches, key_card, key_columns, rasterize_logo,
@@ -777,8 +778,8 @@ fn side_menu_snapshot() {
 /// The menu answers the row pressed and the back row.
 #[test]
 fn the_side_menu_answers_the_row_pressed_and_the_back_row() {
-    let answers = std::rc::Rc::new(Cell::new(None));
-    let seen = std::rc::Rc::clone(&answers);
+    let answers = Rc::new(Cell::new(None));
+    let seen = Rc::clone(&answers);
     let mut h = harness(320.0, 330.0, 1.0, move |ui, s| {
         let (look, l10n) = (&s.look, &s.l10n);
         let entries = vec![
@@ -824,11 +825,79 @@ fn dropdown_snapshot() {
     finish(&mut h, "dropdown");
 }
 
+/// What the variant bar test reads back: the axis and the option picked.
+type Picked = Rc<Cell<Option<(usize, Option<u8>)>>>;
+
+/// The variant bar draws its name, one box per axis showing 「<axis>: <option>」 and its note,
+/// and answers the axis and the option picked in a box's list (viewer.md 「문서 변형」).
+fn variant_bar_harness(answers: Picked) -> Harness<'static, State> {
+    harness(900.0, 160.0, 1.0, move |ui, s| {
+        let (look, l10n) = (&s.look, &s.l10n);
+        let axis = |name, shown, options: Vec<(Option<u8>, ScreenText)>| VariantAxis {
+            name: copy(l10n, name),
+            shown: copy(l10n, shown),
+            options,
+            chosen: 0,
+        };
+        let axes = vec![
+            axis(
+                "w-variants-size",
+                "w-variants-size-shown",
+                vec![(None, copy(l10n, "w-variants-default"))],
+            ),
+            axis(
+                "w-variants-language",
+                "w-variants-language-shown",
+                vec![
+                    (None, copy(l10n, "w-variants-default")),
+                    (Some(1), copy(l10n, "w-english")),
+                ],
+            ),
+        ];
+        let mut layout = WindowLayout::new(ui, "variants");
+        let bar = VariantBar::new(
+            look,
+            copy(l10n, "w-variants"),
+            axes,
+            copy(l10n, "w-variants-note"),
+        );
+        if let Some(picked) = layout.variant_bar(bar) {
+            answers.set(Some(picked));
+        }
+        layout.body(Surface::Workspace, |_| {});
+    })
+}
+
+#[test]
+fn variant_bar_snapshot() {
+    let mut h = variant_bar_harness(Rc::default());
+    h.get_all_by_role(egui::Role::ComboBox)
+        .nth(1)
+        .unwrap()
+        .click();
+    h.run();
+    finish_allowing_ellipsis(&mut h, "variant_bar", &["w-variants-note"], &[]);
+}
+
+#[test]
+fn a_variant_bar_answers_the_axis_and_the_option_picked() {
+    let answers = Rc::new(Cell::new(None));
+    let mut h = variant_bar_harness(Rc::clone(&answers));
+    h.get_all_by_role(egui::Role::ComboBox)
+        .nth(1)
+        .unwrap()
+        .click();
+    h.run();
+    h.get_by_label("English").click();
+    h.run();
+    assert_eq!(answers.take(), Some((1, Some(1))));
+}
+
 /// A dropdown answers the value of the name pressed in its list and shows the one chosen.
 #[test]
 fn a_dropdown_answers_the_value_pressed() {
-    let answers = std::rc::Rc::new(Cell::new(None));
-    let seen = std::rc::Rc::clone(&answers);
+    let answers = Rc::new(Cell::new(None));
+    let seen = Rc::clone(&answers);
     let mut h = harness(420.0, 200.0, 1.0, move |ui, s| {
         let (look, l10n) = (&s.look, &s.l10n);
         let options = vec![
@@ -859,8 +928,8 @@ fn a_dropdown_answers_a_screen_readers_press_expand_and_collapse() {
     use egui::accesskit::{Action, ActionRequest};
     use egui_kittest::kittest::NodeT;
 
-    let answers = std::rc::Rc::new(Cell::new(None));
-    let seen = std::rc::Rc::clone(&answers);
+    let answers = Rc::new(Cell::new(None));
+    let seen = Rc::clone(&answers);
     let mut h = harness(420.0, 200.0, 1.0, move |ui, s| {
         let (look, l10n) = (&s.look, &s.l10n);
         let options = vec![
@@ -1035,7 +1104,7 @@ fn start_page_snapshot() {
 /// secondary click opens nothing.
 #[test]
 fn a_recent_row_opens_its_shortcut_menu() {
-    use std::rc::Rc;
+    use Rc;
 
     let chosen: Rc<Cell<Option<StartAction>>> = Rc::new(Cell::new(None));
     let menu = Rc::new(Cell::new(true));
@@ -1540,6 +1609,7 @@ const GALLERY: &[(&str, &[&str])] = &[
     ("settings_checkbox_rows", &["SettingRow", "Checkbox"]),
     ("side_menu", &["SideMenu", "WindowLayout"]),
     ("dropdown", &["Dropdown", "MenuItem", "menu_frame"]),
+    ("variant_bar", &["VariantBar", "WindowLayout", "Dropdown"]),
     ("logo", &["Logo"]),
     ("start_page", &["StartPage", "RecentList", "info_page"]),
     ("start_page_en", &["StartPage", "RecentList", "info_page"]),
@@ -1745,6 +1815,7 @@ fn every_gallery_frame_fits_in_every_language() {
         ),
         ("side_menu_snapshot", side_menu_snapshot),
         ("dropdown_snapshot", dropdown_snapshot),
+        ("variant_bar_snapshot", variant_bar_snapshot),
         ("logo_snapshot", logo_snapshot),
         ("start_page_snapshot", start_page_snapshot),
         (

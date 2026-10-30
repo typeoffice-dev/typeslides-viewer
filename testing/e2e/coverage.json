@@ -253,6 +253,12 @@
         "state:PDF로 내보내기 · 일부 내용 빠짐"
       ]
     },
+    "desktop/variants": {
+      "covers": [
+        "frame:뷰어 · PDF로 내보내기 · 문서 변형",
+        "frame:뷰어 · 문서 변형 보기"
+      ]
+    },
     "desktop/settings-language": {
       "covers": [
         "frame:뷰어 · 설정 · 일반",
@@ -594,7 +600,6 @@
     }
   },
   "waiting": {
-    "frame:뷰어 · 문서 변형 보기": "V21",
     "frame:뷰어 · 글꼴 받기 확인": "V29",
     "frame:뷰어 · 글꼴 받는 중": "V29",
     "frame:뷰어 · 슬라이드 쇼 · 받지 않은 글꼴": "V29",

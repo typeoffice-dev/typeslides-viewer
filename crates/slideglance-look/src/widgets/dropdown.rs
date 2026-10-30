@@ -31,6 +31,10 @@ pub struct Dropdown<'a, T> {
     chosen: usize,
     width: f32,
     enabled: bool,
+    /// What the box shows in place of the chosen name (the variant bar's 「크기: 기본」).
+    shown: Option<ScreenText>,
+    height: f32,
+    radius: u8,
 }
 
 impl<'a, T: Clone> Dropdown<'a, T> {
@@ -51,7 +55,26 @@ impl<'a, T: Clone> Dropdown<'a, T> {
             chosen,
             width,
             enabled: true,
+            shown: None,
+            height: HEIGHT,
+            radius: RADIUS,
         }
+    }
+
+    /// Shows `text` in the box in place of the chosen name; the list still names each value.
+    #[must_use]
+    pub fn shown(mut self, text: ScreenText) -> Self {
+        self.shown = Some(text);
+        self
+    }
+
+    /// Draws the box `height` points high with corners of `radius` (the variant bar's smaller
+    /// box) in place of [`HEIGHT`] and [`RADIUS`].
+    #[must_use]
+    pub fn size(mut self, height: f32, radius: u8) -> Self {
+        self.height = height;
+        self.radius = radius;
+        self
     }
 
     /// Whether a value can be chosen.
@@ -63,7 +86,10 @@ impl<'a, T: Clone> Dropdown<'a, T> {
 
     /// Draws the box in `ui`; the value of the name pressed in the list, if one was.
     pub fn show(self, ui: &mut Ui) -> Option<T> {
-        let shown = self.options.get(self.chosen).map(|(_, name)| name.clone());
+        let shown = self
+            .shown
+            .clone()
+            .or_else(|| self.options.get(self.chosen).map(|(_, name)| name.clone()));
         let sense = if self.enabled {
             Sense::click()
         } else {
@@ -82,7 +108,7 @@ impl<'a, T: Clone> Dropdown<'a, T> {
         let arrow = f32::from(IconSize::S12.points());
         let needed = galley.as_ref().map_or(0.0, |g| g.size().x) + PADDING * 2.0 + GAP + arrow;
         let width = self.width.max(needed);
-        let (rect, response) = ui.allocate_exact_size(vec2(width, HEIGHT), sense);
+        let (rect, response) = ui.allocate_exact_size(vec2(width, self.height), sense);
         let list = Popup::default_response_id(&response);
         // A screen reader opens and closes the list by AccessKit's Expand and Collapse; its
         // Click is the press egui answers as a pointer's.
@@ -99,7 +125,7 @@ impl<'a, T: Clone> Dropdown<'a, T> {
         }
         let open = Popup::is_id_open(ui.ctx(), list);
         if ui.is_rect_visible(rect) {
-            let radius = CornerRadius::same(RADIUS);
+            let radius = CornerRadius::same(self.radius);
             ui.painter().rect_filled(rect, radius, colors(ui).panel);
             let border = if open {
                 colors(ui).accent
@@ -115,7 +141,7 @@ impl<'a, T: Clone> Dropdown<'a, T> {
             if open {
                 ui.painter().rect_stroke(
                     rect.expand(RING / 2.0),
-                    CornerRadius::same(RADIUS + 1),
+                    CornerRadius::same(self.radius + 1),
                     Stroke::new(RING, colors(ui).accent_soft),
                     StrokeKind::Middle,
                 );
@@ -143,7 +169,11 @@ impl<'a, T: Clone> Dropdown<'a, T> {
                 );
             }
         }
-        let value = shown.as_ref().map_or("", ScreenText::as_str);
+        // A screen reader hears the name and the chosen name, whatever the box shows.
+        let value = self
+            .options
+            .get(self.chosen)
+            .map_or("", |(_, name)| name.as_str());
         let label = format!("{}: {value}", self.name.as_str());
         response.widget_info(move || WidgetInfo::labeled(Role::ComboBox, true, label.clone()));
         let picked = pick(&self, &response, width);

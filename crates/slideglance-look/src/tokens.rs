@@ -476,6 +476,20 @@ pub mod dropdown {
     pub const LIST_GAP: f32 = 16.0;
 }
 
+/// The document variant bar under the toolbar (viewer.md 「창 구성」 변형 막대, 「문서 변형」; mockup
+/// `.vw-vbar`).
+pub mod variants {
+    /// The bar's height, the space at its ends and between its parts.
+    pub const HEIGHT: f32 = 36.0;
+    pub const MARGIN_X: f32 = 12.0;
+    pub const GAP: f32 = 10.0;
+    /// A dropdown's height on the bar (mockup `.vw-vbar .vw-dd`) and its corner radius.
+    pub const DROPDOWN_HEIGHT: f32 = 24.0;
+    pub const DROPDOWN_RADIUS: u8 = 5;
+    /// The least width of a dropdown: as wide as its value needs, and never narrower.
+    pub const DROPDOWN_WIDTH: f32 = 0.0;
+}
+
 /// The about page (mockup `.vw-about`).
 pub mod about {
     /// The logo's side, the gap between it and the text, and the app name's size.

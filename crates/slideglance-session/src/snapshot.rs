@@ -6,12 +6,14 @@
 //! Bound: the deck, the sites where its elements were written, the package's slide names and the
 //! font set are shared, not copied; the files are a
 //! clone of the module sources and of the other files' shared store; the unread fonts are one
-//! entry per font part or file the deck supplies; the placed problems one entry per diagnostic
+//! entry per font part or file the deck supplies; the variant settings shared; the placed problems one entry per diagnostic
 //! of a build that failed.
 
 use std::sync::Arc;
 
-use slideglance_doc::{DocError, PlacedDiagnostic, Sources, UnreadFace};
+use slideglance_doc::{
+    DocError, PlacedDiagnostic, Sources, UnreadFace, VariantSelection, VariantSettings,
+};
 use slideglance_font::AppFonts;
 use slideglance_model::deck::Deck;
 use slideglance_registry::Sites;
@@ -55,6 +57,10 @@ pub struct Snapshot<P> {
     pub source: SourceState,
     /// The slides whose drawing changed since the snapshot before.
     pub drawn_changes: PartChanges,
+    /// The deck's document variants ([`Session::variants`]).
+    pub variants: Arc<VariantSettings>,
+    /// The document variant the deck was built in ([`Session::variant`]).
+    pub variant: VariantSelection,
 }
 
 impl<P> Snapshot<P> {
@@ -81,6 +87,8 @@ impl<P> Snapshot<P> {
             writer,
             source,
             drawn_changes,
+            variants: Arc::clone(session.variants()),
+            variant: session.variant().clone(),
         }
     }
 }

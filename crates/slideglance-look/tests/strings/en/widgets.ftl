@@ -99,3 +99,12 @@ w-fonts-unread-reason = The font file is damaged.
 w-fonts-unread-row = Brand Face · The font file is damaged.
 w-fonts-unread-hint = Text set in these fonts is drawn with the app's fonts.
 w-fonts-link = Turn off in Settings
+
+w-variants = Document variants
+w-variants-size = Size
+w-variants-size-shown = Size: Default
+w-variants-language = Language
+w-variants-language-shown = Language: Default
+w-variants-default = Default
+w-variants-note = Only what you view changes. The presentation is not changed.
+w-english = English

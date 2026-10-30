@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use slideglance_doc::UnreadFace;
+use slideglance_doc::{UnreadFace, VariantSelection, VariantSettings};
 use slideglance_font::AppFonts;
 use slideglance_l10n::Message;
 use slideglance_model::deck::Deck;
@@ -71,6 +71,18 @@ impl Shown {
     #[must_use]
     pub fn package(&self) -> Option<&PackageNames> {
         self.snapshot.package.as_deref()
+    }
+
+    /// The presentation's document variants; none for one without them.
+    #[must_use]
+    pub fn variants(&self) -> &VariantSettings {
+        &self.snapshot.variants
+    }
+
+    /// The document variant the presentation was built in.
+    #[must_use]
+    pub fn variant(&self) -> &VariantSelection {
+        &self.snapshot.variant
     }
 
     /// The presentation's files as they were built.

@@ -35,7 +35,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use slideglance_doc::{BuildProgress, DocError};
+use slideglance_doc::{BuildProgress, DocError, VariantSelection};
 use slideglance_font::AppFonts;
 use slideglance_pptx::{PackageOrigin, ReadLimits};
 
@@ -83,6 +83,9 @@ pub enum Event<P> {
         hidden: bool,
         result: Result<Saved, SessionError>,
     },
+    /// The deck is built in another document variant ([`SessionThread::set_variant`]); the
+    /// snapshot of its build follows ([`Event::Built`]).
+    Variant(VariantSelection),
 }
 
 /// What the window tells the thread.
@@ -100,6 +103,8 @@ enum Command {
         slides: BTreeSet<usize>,
         hidden: bool,
     },
+    /// Build in another document variant.
+    SetVariant(VariantSelection),
     /// The window dropped its end: end the thread.
     Stop,
 }
@@ -186,6 +191,12 @@ impl<P: Send + 'static> SessionThread<P> {
     /// ([`Session::set_slides_hidden`]); the thread answers [`Event::Hidden`].
     pub fn set_slides_hidden(&self, slides: BTreeSet<usize>, hidden: bool) {
         let _ = self.commands.send(Command::SetHidden { slides, hidden });
+    }
+
+    /// Builds the deck in `selection` from now on ([`Session::set_variant`]); the thread answers
+    /// [`Event::Variant`] and the snapshot of the build ([`Event::Built`]).
+    pub fn set_variant(&self, selection: VariantSelection) {
+        let _ = self.commands.send(Command::SetVariant(selection));
     }
 }
 
@@ -334,6 +345,15 @@ impl<P> Worker<P> {
                         return;
                     }
                     if kept && !self.send(Event::Built(Snapshot::take(session, self.describe))) {
+                        return;
+                    }
+                }
+                Ok(Command::SetVariant(selection)) => {
+                    session.set_variant(selection);
+                    if !self.send(Event::Variant(session.variant().clone())) {
+                        return;
+                    }
+                    if !self.send(Event::Built(Snapshot::take(session, self.describe))) {
                         return;
                     }
                 }

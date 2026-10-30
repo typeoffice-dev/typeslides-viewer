@@ -10,6 +10,7 @@ viewer-pdf-location-choose = 폴더 선택
 viewer-pdf-hidden = 숨긴 슬라이드 포함 (슬라이드 { $count }개)
 viewer-pdf-hint = 슬라이드 { $count }장을 한 쪽에 한 장씩 내보냅니다. 글자는 PDF에서 선택하고 찾을 수 있습니다.
 viewer-pdf-cancel = 취소
+viewer-pdf-variant = 보는 문서 변형으로 내보냅니다({ $names }).
 viewer-pdf-run = 내보내기
 
 ## The question when the file exists

@@ -15,11 +15,12 @@ use super::command_bar::{Toolbar, ToolbarResponse};
 use super::status::status_bar_frame;
 use super::title_bar::{TitleBar, TitleBarResponse};
 use super::toolbar::toolbar_frame;
+use super::variant_bar::VariantBar;
 use crate::palette::{Palette, colors};
 use crate::tokens::dialog::BUTTON_GAP as BUTTON_ROW_GAP;
 use crate::tokens::status::{SEGMENT_GAP, STATUS_BAR_HEIGHT};
 use crate::tokens::toolbar::{BUTTON_GAP, TOOLBAR_HEIGHT};
-use crate::tokens::{LINE_WIDTH, RESIZE_REACH, show};
+use crate::tokens::{LINE_WIDTH, RESIZE_REACH, show, variants};
 
 /// What a part of the window is drawn on (viewer.md 「색」).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -153,6 +154,25 @@ impl<'u> WindowLayout<'u> {
                     toolbar.show(ui)
                 })
                 .inner
+            })
+            .inner
+    }
+
+    /// The document variant bar under the toolbar: [`variants::HEIGHT`] on the pane colour with
+    /// a line under it, `bar`'s name, axes and note in a row (viewer.md 「문서 변형」).
+    pub fn variant_bar<T: Clone>(&mut self, bar: VariantBar<'_, T>) -> Option<(usize, T)> {
+        let id = self.part_id("variants", Edge::Top);
+        Panel::top(id)
+            .resizable(false)
+            .exact_size(variants::HEIGHT)
+            .frame(
+                Surface::Pane
+                    .frame(colors(self.ui))
+                    .inner_margin(Margin::symmetric(variants::MARGIN_X as i8, 0)),
+            )
+            .show(self.ui, |ui| {
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| bar.show(ui))
+                    .inner
             })
             .inner
     }

@@ -153,6 +153,7 @@ impl Viewer {
     pub(crate) fn top_bar(&mut self, ctx: &Context, layout: &mut WindowLayout<'_>) {
         self.title_bar(ctx, layout);
         self.toolbar(ctx, layout);
+        self.variant_bar(ctx, layout);
         let (anchors, pressed) =
             layout.status_bar(|ui| self.status_left(ui), |ui| self.status_right(ui));
         if let Some(anchor) = anchors.fonts {
