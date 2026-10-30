@@ -189,6 +189,7 @@ fn sectioned_deck() -> Files {
 #[test]
 fn the_slide_list_and_the_sorter_fold_the_sections() {
     let mut h = harness_of(Some(sectioned_deck()), Language::Korean, 1600.0, 1000.0);
+    support::settle(&mut h, |v| v);
     let headers = |h: &Harness<'static, Viewer>| -> Vec<(String, Rect)> {
         ["개요", "실적"]
             .iter()
@@ -221,8 +222,10 @@ fn the_slide_list_and_the_sorter_fold_the_sections() {
         "{shown:?} {list:?}"
     );
     // The sorter: 「실적」's first preview starts a row under 「개요」's, in the first column.
+    // The sorter's previews are drawn by the canvas's threads, and each landing wakes a frame:
+    // the harness waits until they have all landed rather than counting their frames.
     h.state_mut().set_view(View::Sorter);
-    h.run();
+    support::settle(&mut h, |v| v);
     let grid = tiles(&h);
     assert_eq!(grid.len(), 3, "{grid:?}");
     // 「개요」's header 6 below the workspace's top, its preview at the 40 the sorter keeps.
@@ -233,18 +236,16 @@ fn the_slide_list_and_the_sorter_fold_the_sections() {
     assert!(grid[1].top() > grid[0].bottom(), "{grid:?}");
     assert_eq!(grid[1].left(), grid[0].left(), "{grid:?}");
     assert_eq!(grid[2].top(), grid[1].top(), "{grid:?}");
-    // The previews are drawn by the canvas's threads: the snapshot waits until they land.
-    support::settle(&mut h, |v| v);
     h.snapshot("sorter_sections");
     // Folding 「실적」 in the sorter folds it in the slide list too.
     h.get_by_label("실적").click();
     h.run();
     assert_eq!(tiles(&h).len(), 1, "the sorter folded 「실적」");
     h.state_mut().set_view(View::Normal);
-    h.run();
+    support::settle(&mut h, |v| v);
     assert_eq!(tiles(&h).len(), 1, "the slide list keeps 「실적」 folded");
     h.get_by_label("실적").click();
-    h.run();
+    support::settle(&mut h, |v| v);
     assert_eq!(tiles(&h).len(), 3, "a second press unfolds it");
 }
 
