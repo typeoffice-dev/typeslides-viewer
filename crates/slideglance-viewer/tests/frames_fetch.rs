@@ -19,7 +19,7 @@
 mod pseudo;
 mod support;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::sleep;
@@ -118,7 +118,12 @@ fn opened_touch(dir: &Path, transport: Arc<Gated>) -> Viewer {
 }
 
 fn opened_bare(dir: &Path, transport: Arc<Gated>) -> Viewer {
-    let store = support::shipped_store(dir);
+    opened_fetching(dir, &dir.join("fetched"), transport)
+}
+
+/// [`opened_bare`] keeping the fetched groups in `fetched`.
+fn opened_fetching(dir: &Path, fetched: &Path, transport: Arc<Gated>) -> Viewer {
+    let store = support::shipped_store_fetching(dir, fetched);
     let deck = support::japanese_deck_in(dir, "분기 보고");
     let mut viewer = viewer_in(dir);
     viewer.set_app_fonts(Some(Arc::new(
@@ -255,15 +260,36 @@ fn touch_question_state(
 }
 
 fn settings_state(dir: &Path, language: Language, size: (f32, f32)) -> Harness<'static, State> {
-    let mut viewer = opened(dir, Gated::new(0, false));
-    // The Japanese Gothic group is fetched, as the mockup shows it.
-    let fetched = dir.join("fetched");
-    std::fs::create_dir_all(&fetched).unwrap();
-    for file in ["NotoSansCJKjp-Regular.otf", "NotoSansCJKjp-Bold.otf"] {
-        std::os::unix::fs::symlink(support::font_dir().join(file), fetched.join(file)).unwrap();
-    }
+    let fetched = settings_fetched();
+    let mut viewer = opened_fetching(dir, &fetched, Gated::new(0, false));
+    viewer.draw_title_bar(WINDOW_BUTTONS_WIDTH);
     viewer.open_page(Page::Settings(Section::Fonts));
     harness_in(viewer, language, size)
+}
+
+/// The fetched groups' folder the settings page names: the same path in every checkout and on
+/// every machine, so the page's snapshot does not hold where the tests were built. It holds the
+/// Japanese Gothic group, as the mockup shows it; tests running at once link the same files and
+/// none removes them.
+fn settings_fetched() -> PathBuf {
+    let fetched = PathBuf::from("/tmp/slideglance-viewer-frames/fetched");
+    std::fs::create_dir_all(&fetched).unwrap();
+    for file in ["NotoSansCJKjp-Regular.otf", "NotoSansCJKjp-Bold.otf"] {
+        let link = fetched.join(file);
+        if link.exists() {
+            continue;
+        }
+        // A link left pointing at a font folder that is gone is made again.
+        if std::fs::symlink_metadata(&link).is_ok() {
+            std::fs::remove_file(&link).unwrap();
+        }
+        match std::os::unix::fs::symlink(support::font_dir().join(file), &link) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => panic!("cannot link {}: {e}", link.display()),
+        }
+    }
+    fetched
 }
 
 /// `key` in Korean.

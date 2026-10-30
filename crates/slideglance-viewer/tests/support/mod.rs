@@ -136,6 +136,11 @@ pub fn font_dir() -> PathBuf {
 /// The app font set as a packaged app reads it, in `dir`: the essential groups linked from
 /// `$SLIDEGLANCE_FONTS` as the app's own folder, and an empty folder for the groups fetched.
 pub fn shipped_store(dir: &Path) -> FontStore {
+    shipped_store_fetching(dir, &dir.join("fetched"))
+}
+
+/// [`shipped_store`] keeping the fetched groups in `fetched`.
+pub fn shipped_store_fetching(dir: &Path, fetched: &Path) -> FontStore {
     let shipped = dir.join("shipped");
     std::fs::create_dir_all(&shipped).unwrap();
     let all = FontStore::desktop(None, None).expect("the lock reads");
@@ -145,7 +150,7 @@ pub fn shipped_store(dir: &Path) -> FontStore {
             std::os::unix::fs::symlink(fonts.join(file), shipped.join(file)).unwrap();
         }
     }
-    FontStore::desktop(Some(shipped), Some(dir.join("fetched"))).expect("the lock reads")
+    FontStore::desktop(Some(shipped), Some(fetched.to_path_buf())).expect("the lock reads")
 }
 
 /// A copy of the canvas's test deck in `dir` with a modern comment and its reply on the first
@@ -274,6 +279,10 @@ pub fn framed_stepping(
                         .look_mut()
                         .set_fonts(ui.ctx(), &common::app_fonts(), language);
                     s.viewer.look().apply(ui.ctx());
+                    // The caret is drawn in every frame: a frame's clock depends on how many
+                    // frames waiting for the slides took, so a blinking caret would come and go.
+                    ui.ctx()
+                        .all_styles_mut(|style| style.visuals.text_cursor.blink = false);
                     s.ready = true;
                 }
                 s.viewer.show(ui);
