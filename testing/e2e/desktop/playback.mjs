@@ -414,6 +414,73 @@ export const playbackScenarios = [
     },
   },
   {
+    // A morph by word and a morph by letter (plan 07 S2): the playback VRT's morph deck
+    // (cases/playback-morph): shown from slide 9, a press morphs "Alpha Bravo Charlie" into
+    // "Charlie Alpha" by word; shown from slide 11, "STAR" into "RATS" by letter. Each
+    // morph lasts 2 s; the capture nearest the sg render of its middle frame is kept, and it
+    // must be nearer that frame than either slide at rest is.
+    id: "desktop/show-morph-units",
+    async run(ctx) {
+      const sg = ctx.sg;
+      check(sg, ctx.sgMissing);
+      const builder = join(dirname(ctx.decks.quarterly), "..", "..");
+      const dir = ctx.folder("morph");
+      const deck = join(dir, "morph.pptx");
+      copyFileSync(join(builder, "testing", "vrt", "cases", "playback-morph", "deck.pptx"), deck);
+      const evidence = join(ctx.evidence, "morph");
+      mkdirSync(evidence, { recursive: true });
+      const refs = join(dir, "refs");
+      const fonts = { ...process.env, SLIDEGLANCE_FONTS: ctx.lane.fonts };
+      execFileSync(sg, ["render", deck, "--out", refs, "--format", "png", "--scale", "1",
+        "--transition", "10", "1000", "--transition", "12", "1000",
+        "--at", "9,0,0", "--at", "10,0,0", "--at", "11,0,0", "--at", "12,0,0"], { env: fonts });
+      const ref = (name) => readPng(join(refs, `${name}.png`));
+      // The deck's slides move on by their own timings, so each morph is shown from its own
+      // slide, pressed on at once.
+      for (const [name, from, into] of [["by word", 9, 10], ["by letter", 11, 12]]) {
+        await using(await start(ctx, { args: [deck] }), async (app) => {
+          await settle(1500);
+          for (let k = 1; k < from; k++) await app.key(KEY_CODES.ArrowDown, [], "「다음 슬라이드」");
+          await settle(800);
+          await app.key(KEY_CODES.Enter, ["cmd"], "「현재 슬라이드부터」");
+          await app.until("the show on the whole screen", async () => {
+            const now = await app.window();
+            return now.ok && now.frame[2] > 1600 ? now : null;
+          });
+          // The system may replace the window that took the whole screen a moment after.
+          await settle(1500);
+          const w = await app.window();
+          const number = mainNumber(w.windows);
+          check(number, "the show's window has no window number");
+          const size = [w.frame[2], w.frame[3]];
+          const mid = ref(`transition-${into}-1000ms`);
+          const slidePx = [mid.width, mid.height];
+          const slide = fitted(size, slidePx);
+          const grid = (png) => cells(png, slidePx[0] / slide[2], [0, 0, slide[2], slide[3]], CELL);
+          const [middle, before, after] = [grid(mid), grid(ref(`slide-${from}-step-0-0ms`)), grid(ref(`slide-${into}-step-0-0ms`))];
+          await app.key(KEY_CODES.Space, [], "「다음」");
+          let best = null;
+          const began = Date.now();
+          for (let i = 0; Date.now() - began < 2200; i++) {
+            const file = join(evidence, `${name}-${i}.png`);
+            grab(number, file);
+            toSrgb(file);
+            const image = readPng(file);
+            const own = cells(image, image.width / size[0], slide, CELL);
+            const d = difference(own, middle);
+            if (!best || d.mean < best.toMiddle.mean) {
+              best = { toMiddle: d, toBefore: difference(own, before), toAfter: difference(own, after) };
+            }
+          }
+          ctx.rec.notes.push(`${name}: the nearest capture differs from sg's middle frame by ${best.toMiddle.mean.toFixed(2)} levels, from the outgoing slide by ${best.toBefore.mean.toFixed(2)} and the incoming one by ${best.toAfter.mean.toFixed(2)}`);
+          check(best.toMiddle.mean < best.toBefore.mean && best.toMiddle.mean < best.toAfter.mean,
+            `${name}: the capture is not nearer sg's middle frame than the slides at rest`);
+          await app.key(KEY_CODES.Escape, [], "Esc");
+        });
+      }
+    },
+  },
+  {
     // A shape trigger (plan V19): the playback VRT's slide-show deck (cases/playback-show), whose
     // first slide has one main click step (box 2 fades in) and a trigger sequence on the shape
     // 「trigger」 (box 4 turns by a quarter). The trigger is pressed through its button in the

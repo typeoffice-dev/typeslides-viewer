@@ -26,6 +26,31 @@ pub const FADE_MS: u32 = 500;
 pub const STEP_1_MS: u32 = 1000;
 pub const STEP_2_MS: u32 = 500;
 pub const ADVANCE_MS: u32 = 1000;
+/// How long each morph of [`MotionDeck::morph`] lasts.
+pub const MORPH_MS: u32 = 2000;
+
+/// A slide `key` of one text box named for the morph to pair, holding `text`, entered by a
+/// morph by `option` (`byWord`, `byChar`) or by nothing.
+fn morph_slide(key: &str, text: &str, option: Option<&str>) -> String {
+    let transition = match option {
+        Some(option) => format!(
+            r#" transition={{{{ spd: "slow", dur: "{MORPH_MS}", morph: {{ option: "{option}" }} }}}}"#
+        ),
+        None => String::new(),
+    };
+    format!(
+        r#"import {{ Shape, Slide }} from "@slideglance/components";
+
+export default function S() {{
+  return (
+    <Slide layout="title-content" key="{key}"{transition}>
+      <Shape key="words" morph="words" frame={{{{ x: "2cm", y: "5cm", width: "28cm", height: "4cm" }}}} geometry="rect" txBody={{{{ p: [{{ r: [{{ rPr: {{ b: true, sz: "54pt" }}, t: "{text}" }}] }}] }}}} />
+    </Slide>
+  );
+}}
+"#
+    )
+}
 
 /// What the motion deck holds beyond its four slides.
 #[derive(Clone, Debug, Default)]
@@ -46,6 +71,9 @@ pub struct MotionDeck {
     /// Whether slide 1 enters by a fade ([`FADE_MS`]), which the show plays from black at its
     /// start.
     pub opening: bool,
+    /// Whether slides 2 to 4 are a text morphed by word into slide 3 and by letter into
+    /// slide 4 ([`MORPH_MS`] each) in place of the steps, the timed slide and the last slide.
+    pub morph: bool,
 }
 
 impl MotionDeck {
@@ -94,6 +122,19 @@ impl MotionDeck {
             (false, false) => LAST.to_owned(),
         };
         std::fs::write(root.join("slides/last.tsx"), last).unwrap();
+        if self.morph {
+            for (name, key, text, option) in [
+                ("steps", "steps", "Alpha Bravo Charlie", None),
+                ("timed", "timed", "Charlie Alpha", Some("byWord")),
+                ("last", "last", "Alpha Charlie", Some("byChar")),
+            ] {
+                std::fs::write(
+                    root.join(format!("slides/{name}.tsx")),
+                    morph_slide(key, text, option),
+                )
+                .unwrap();
+            }
+        }
         std::fs::canonicalize(&root).unwrap()
     }
 
