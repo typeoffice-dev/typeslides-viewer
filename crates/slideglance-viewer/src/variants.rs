@@ -58,7 +58,9 @@ fn axes(settings: &VariantSettings) -> Vec<Axis> {
 }
 
 /// The combination viewed named by its options that are not the default, joined as the
-/// mockup joins them (「A4 유인물 · English」); `None` while every axis is its default.
+/// mockup joins them (「A4 유인물 · English」); `None` while every axis is its default. The export
+/// dialog names it, so it exists where the export does.
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn combination_name(
     l10n: &Localizer,
     settings: &VariantSettings,
