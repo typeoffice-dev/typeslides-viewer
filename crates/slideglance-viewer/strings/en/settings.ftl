@@ -73,8 +73,12 @@ viewer-settings-show-hidden = Show hidden slides
 
 ## Fonts
 viewer-settings-installed-fonts = Use fonts installed on this computer
+    .description = After the embedded fonts and the presentation's fonts folder, and before the app's fonts, the fonts installed on this computer are used. On another computer the same presentation may be laid out differently.
 viewer-settings-downloaded-fonts = Downloaded fonts
 viewer-settings-downloaded-fonts-size = { $size } MB
+viewer-settings-downloaded-fonts-where = { $size } MB · { $folder }
+viewer-settings-fetch-all = Download all
+    .description = Downloads every font the app does not include. Download them before presenting somewhere without an internet connection.
 viewer-settings-reveal = Show in Finder
 viewer-settings-delete-fonts = Delete Downloaded Fonts
 viewer-settings-download-all = Download All ({ $size } MB)

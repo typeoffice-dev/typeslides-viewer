@@ -1,0 +1,429 @@
+//! What the viewer shows of the font groups a presentation needs (viewer.md 「글꼴」): the
+//! confirmation bar 「글꼴 받기 확인」, the bar while a group is fetched 「글꼴 받는 중」, the
+//! failure bar, the status bar's 「받지 않은 글꼴 n」 and 「글꼴 받는 중 n%」, the card in the
+//! place of a slide that waits, and the question before a show or a PDF export
+//! 「받지 않은 글꼴이 있습니다」. The fetching itself is [`crate::font_fetch`]'s.
+//!
+//! The groups a presentation needs are read from what the slides drawn so far recorded
+//! ([`crate::font_report::FontReport::waiting`]), so a slide not drawn yet adds its groups once
+//! it is drawn.
+
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::Arc;
+
+use egui::{Context, Rect, Response, Ui};
+use slideglance_font::WaitingGroup;
+use slideglance_l10n::{Args, Key, Localizer, Message};
+use slideglance_look::Icon;
+use slideglance_look::widgets::{
+    DialogButton, DialogKind, DialogOutcome, DialogSpec, Label, StatusSegment, StatusState, Tone,
+};
+
+use crate::Viewer;
+use crate::commands::Command;
+use crate::components::FailedSlide;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::font_fetch::FontTransport;
+use crate::font_fetch::{After, FetchFailure, FontDownloads};
+use crate::font_store::FontStore;
+use crate::hosts::ViewerDialog;
+use crate::keys;
+
+/// The bar the font groups call for now.
+pub(crate) enum FontBar {
+    /// A group the presentation needs was not fetched: 「받기」 · 「나중에」.
+    Confirm(Message),
+    /// A group is being fetched, this share done: 「취소」.
+    Fetching(Message, f32),
+    /// A group could not be fetched: 「다시 시도」.
+    Failed(Message),
+}
+
+/// A megabyte as the screens count it.
+const MB: f64 = 1_000_000.0;
+
+/// `bytes` in megabytes to one decimal, as the screens write sizes.
+fn megabytes(bytes: u64) -> f64 {
+    (bytes as f64 / MB * 10.0).round() / 10.0
+}
+
+/// The localized name of the group `id` (viewer.md 「설정」 글꼴 묶음 표).
+#[must_use]
+pub fn group_name(id: &str) -> Option<Key> {
+    Some(match id {
+        "base" => keys::VIEWER_FONTS_SET_BASE,
+        "sans-kr" => keys::VIEWER_FONTS_SET_SANS_KR,
+        "sans-jp" => keys::VIEWER_FONTS_SET_SANS_JP,
+        "sans-sc" => keys::VIEWER_FONTS_SET_SANS_SC,
+        "sans-tc" => keys::VIEWER_FONTS_SET_SANS_TC,
+        "serif-kr" => keys::VIEWER_FONTS_SET_SERIF_KR,
+        "serif-jp" => keys::VIEWER_FONTS_SET_SERIF_JP,
+        "serif-sc" => keys::VIEWER_FONTS_SET_SERIF_SC,
+        "serif-tc" => keys::VIEWER_FONTS_SET_SERIF_TC,
+        _ => return None,
+    })
+}
+
+/// The arguments every group sentence takes: its id (which Korean picks a particle by), its
+/// name and its size.
+fn group_args(id: &str, bytes: u64) -> Args {
+    let args = Args::new().text("set", id).number("size", megabytes(bytes));
+    match group_name(id) {
+        Some(key) => args.message("name", Message::from(key)),
+        None => args.text("name", id),
+    }
+}
+
+/// The slide numbers of `slides` (indices from 0) as the sentences list them: 「4 · 9」.
+fn slide_numbers(slides: &[usize]) -> String {
+    slides
+        .iter()
+        .map(|i| (i + 1).to_string())
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
+impl Viewer {
+    /// Reads the app font set through `store`, which holds the essential groups and keeps
+    /// the groups fetched on confirmation ([`crate::font_store`]); the app makes its
+    /// [`slideglance_font::AppFonts`] over the same store ([`Viewer::set_app_fonts`]).
+    pub fn set_font_store(&mut self, store: FontStore) {
+        self.font_downloads.set_store(store);
+    }
+
+    /// Fetches the groups the user confirms through `transport` (desktop).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn set_font_transport(&mut self, transport: Arc<dyn FontTransport>) {
+        self.font_downloads.set_transport(transport);
+    }
+
+    /// The font fetching: what 설정 › 글꼴 lists and what the web page fetches.
+    #[must_use]
+    pub fn font_downloads(&self) -> &FontDownloads {
+        &self.font_downloads
+    }
+
+    /// The font fetching, for the web page to report what it fetched.
+    pub fn font_downloads_mut(&mut self) -> &mut FontDownloads {
+        &mut self.font_downloads
+    }
+
+    /// The groups the slides asked for so far wait for that the app fetches on confirmation and
+    /// has not fetched, each with its slides (ascending) and its size, in the order the lock
+    /// lists the groups.
+    #[must_use]
+    pub fn missing_fonts(&self) -> Vec<WaitingGroup> {
+        let (Some(deck), Some(store)) = (self.deck(), self.font_downloads.store()) else {
+            return Vec::new();
+        };
+        let mut missing: Vec<WaitingGroup> = store
+            .groups()
+            .iter()
+            .filter(|g| self.font_downloads.missing(&g.id))
+            .map(|g| WaitingGroup {
+                group: g.id.clone(),
+                bytes: g.bytes,
+                slides: Vec::new(),
+            })
+            .collect();
+        for (index, groups) in self.canvas.cache().waiting(deck) {
+            for row in missing.iter_mut().filter(|m| groups.contains(&m.group)) {
+                row.slides.push(index);
+            }
+        }
+        missing.retain_mut(|m| {
+            m.slides.sort_unstable();
+            m.slides.dedup();
+            !m.slides.is_empty()
+        });
+        missing
+    }
+
+    /// Fetches every group the presentation needs and has not fetched (「받기」).
+    pub fn fetch_missing_fonts(&mut self) {
+        let groups: Vec<String> = self
+            .missing_fonts()
+            .iter()
+            .map(|w| w.group.clone())
+            .collect();
+        self.font_downloads.fetch(groups.iter().map(String::as_str));
+    }
+
+    /// Takes what the fetching did since the last frame: builds again when a group arrived,
+    /// which lays out again only the text that waited for it, and runs what waited for the
+    /// groups (「받고 시작」 · 「받고 내보내기」).
+    pub(crate) fn poll_fonts(&mut self, ctx: &Context) {
+        #[cfg(not(target_arch = "wasm32"))]
+        let polled = self.font_downloads.poll(ctx);
+        #[cfg(target_arch = "wasm32")]
+        let polled = self.font_downloads.poll();
+        if polled.arrived {
+            self.faces_arrived();
+        }
+        if self.font_downloads.busy() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
+        match polled.after {
+            Some(After::Show(command)) => {
+                self.fonts_asked = true;
+                self.run(ctx, command);
+            }
+            Some(After::Pdf) => {
+                self.fonts_asked = true;
+                self.run(ctx, Command::ExportPdf);
+            }
+            None => {}
+        }
+    }
+
+    /// A group arrived from the web page: builds again, as [`Viewer::poll_fonts`] does on the
+    /// desktop. Answers whether it was the group being fetched.
+    pub fn font_group_ended(&mut self, group: &str, end: Result<(), FetchFailure>) -> bool {
+        let arrived = self.font_downloads.ended(group, end);
+        if arrived {
+            self.faces_arrived();
+        }
+        arrived
+    }
+
+    /// The bar the font groups call for: the failure, the group being fetched, or the
+    /// confirmation while a group the presentation needs was not fetched and 「나중에」 was not
+    /// pressed.
+    pub(crate) fn font_bar(&self) -> Option<FontBar> {
+        if let Some((group, why)) = self.font_downloads.failure() {
+            let bytes = self.group_bytes(group);
+            let args = group_args(group, bytes).message("reason", why.reason());
+            return Some(FontBar::Failed(Message::new(
+                keys::VIEWER_FONTS_FAILED_MESSAGE,
+                args,
+            )));
+        }
+        if let Some((group, received, total)) = self.font_downloads.progress() {
+            let args = group_args(group, total)
+                .number("received", megabytes(received))
+                .number("total", megabytes(total));
+            let share = match total {
+                0 => 0.0,
+                _ => (received as f64 / total as f64) as f32,
+            };
+            return Some(FontBar::Fetching(
+                Message::new(keys::VIEWER_FONTS_DOWNLOADING_MESSAGE, args),
+                share,
+            ));
+        }
+        if self.font_downloads.later || self.font_downloads.busy() {
+            return None;
+        }
+        let first = self.missing_fonts().into_iter().next()?;
+        let args = group_args(&first.group, first.bytes)
+            .text("slides", slide_numbers(&first.slides))
+            .number("count", first.slides.len() as f64);
+        Some(FontBar::Confirm(Message::new(
+            keys::VIEWER_FONTS_DOWNLOAD_MESSAGE,
+            args,
+        )))
+    }
+
+    /// The size of the group `id`, from the lock.
+    fn group_bytes(&self, id: &str) -> u64 {
+        self.font_downloads
+            .store()
+            .and_then(|s| s.group(id))
+            .map_or(0, |g| g.bytes)
+    }
+
+    /// 「글꼴 받는 중 n%」 while a group is fetched, else 「받지 않은 글꼴 n」 while the
+    /// presentation needs groups not fetched; answers the latter's response, whose press brings
+    /// the confirmation bar back.
+    pub(crate) fn fonts_status(&self, ui: &mut Ui) -> Option<Response> {
+        if let Some((_, received, total)) = self.font_downloads.progress() {
+            let percent = match total {
+                0 => 0,
+                _ => (received.saturating_mul(100) / total).min(100),
+            };
+            let text = self.l10n.text_with(
+                keys::VIEWER_STATUS_FONTS_DOWNLOADING,
+                &Args::new().number("percent", percent as f64),
+            );
+            ui.add(StatusSegment::indicator(
+                &self.look,
+                Icon::ArrowDownload,
+                text,
+            ));
+            return None;
+        }
+        let count = self.missing_fonts().len();
+        if count == 0 {
+            return None;
+        }
+        let text = self.l10n.text_with(
+            keys::VIEWER_STATUS_FONTS_MISSING,
+            &Args::new().number("count", count as f64),
+        );
+        Some(
+            ui.add(
+                StatusSegment::indicator(&self.look, Icon::TextFont, text)
+                    .clickable(true)
+                    .state(StatusState::Accent),
+            ),
+        )
+    }
+
+    /// The card in the place of slide `index`, over `rect`, which failed waiting for
+    /// `groups`: that a group was not fetched, with 「받기」 when `offer` (the normal view; a
+    /// show only says it), that it is being fetched, or that the app's own faces are still on
+    /// their way (web). Answers the card's response.
+    pub(crate) fn waiting_card(
+        &mut self,
+        ui: &mut Ui,
+        rect: Rect,
+        index: usize,
+        groups: &[String],
+        offer: bool,
+    ) -> Response {
+        let number = Args::new().number("number", (index + 1) as f64);
+        let missing: Vec<&String> = groups
+            .iter()
+            .filter(|g| self.font_downloads.missing(g))
+            .collect();
+        let fetching = self
+            .font_downloads
+            .progress()
+            .is_some_and(|(g, _, _)| missing.iter().any(|m| *m == g));
+        let card = if missing.is_empty() || fetching {
+            // The faces are on their way: the app's own on the web, or the group being fetched.
+            match self.fonts_problem() {
+                Some(_) if missing.is_empty() => FailedSlide::new(
+                    &self.look,
+                    self.l10n
+                        .text_with(keys::VIEWER_FONTS_MISSING_TITLE, &number),
+                    self.l10n.text(keys::VIEWER_REASON_SLIDE_WAITING),
+                    rect,
+                ),
+                _ => FailedSlide::new(
+                    &self.look,
+                    self.l10n.text(keys::VIEWER_FONTS_DOWNLOADING_TITLE),
+                    self.l10n
+                        .text_with(keys::VIEWER_FONTS_DOWNLOADING_TITLE__HINT, &number),
+                    rect,
+                ),
+            }
+            .icon(Icon::TextFont)
+        } else {
+            let group = missing[0];
+            let args =
+                group_args(group, self.group_bytes(group)).number("number", (index + 1) as f64);
+            let card = FailedSlide::new(
+                &self.look,
+                self.l10n
+                    .text_with(keys::VIEWER_FONTS_MISSING_TITLE, &number),
+                self.l10n
+                    .text_with(keys::VIEWER_FONTS_MISSING_TITLE__HINT, &args),
+                rect,
+            )
+            .icon(Icon::TextFont);
+            match offer {
+                true => card.action(self.l10n.text(keys::VIEWER_FONTS_DOWNLOAD)),
+                false => card,
+            }
+        };
+        let (response, pressed) = card.show(ui);
+        if pressed {
+            self.fetch_missing_fonts();
+        }
+        response
+    }
+
+    /// Asks before a show or a PDF export while the presentation needs groups not fetched
+    /// (「받지 않은 글꼴이 있습니다」); answers whether the question was opened, in which case
+    /// `after` waits for its answer.
+    pub(crate) fn ask_fonts_before(&mut self, after: After) -> bool {
+        if std::mem::take(&mut self.fonts_asked) || self.missing_fonts().is_empty() {
+            return false;
+        }
+        self.hosts.dialogs.open(ViewerDialog::Fonts(after));
+        true
+    }
+
+    /// Draws the question before a show or a PDF export while it is open, and acts on the
+    /// answer: 「취소」 closes it, 「그대로 시작」 runs what waited, 「받고 시작」 fetches the
+    /// groups and runs it once they arrived.
+    pub(crate) fn show_fonts_dialog(&mut self, ctx: &Context) {
+        let Some(ViewerDialog::Fonts(after)) = self.hosts.dialogs.current().cloned() else {
+            return;
+        };
+        let missing = self.missing_fonts();
+        let (look, l10n) = (&self.look, &self.l10n);
+        let outcome = self.hosts.dialogs.show(
+            ctx,
+            look,
+            |_| fonts_spec(l10n, after),
+            |_, ui| fonts_body(ui, l10n, &missing),
+        );
+        match outcome {
+            Some(DialogOutcome::Pressed(_, 1)) => {
+                self.fonts_asked = true;
+                self.run_after(ctx, after);
+            }
+            Some(DialogOutcome::Pressed(_, 2)) => {
+                let groups: Vec<String> = missing.iter().map(|w| w.group.clone()).collect();
+                self.font_downloads
+                    .fetch_then(groups.iter().map(String::as_str), after);
+            }
+            _ => {}
+        }
+    }
+
+    fn run_after(&mut self, ctx: &Context, after: After) {
+        match after {
+            After::Show(command) => {
+                self.run(ctx, command);
+            }
+            After::Pdf => {
+                self.run(ctx, Command::ExportPdf);
+            }
+        }
+    }
+}
+
+/// The title, width and buttons of the question before a show or a PDF export.
+pub(crate) fn fonts_spec(l10n: &Localizer, after: After) -> DialogSpec {
+    let (anyway, download) = match after {
+        After::Show(_) => (
+            keys::VIEWER_FONTS_CONFIRM_START,
+            keys::VIEWER_FONTS_CONFIRM_DOWNLOAD_START,
+        ),
+        After::Pdf => (
+            keys::VIEWER_FONTS_CONFIRM_EXPORT,
+            keys::VIEWER_FONTS_CONFIRM_DOWNLOAD_EXPORT,
+        ),
+    };
+    DialogSpec {
+        title: l10n.text(keys::VIEWER_FONTS_CONFIRM_TITLE),
+        kind: DialogKind::Question,
+        buttons: vec![
+            DialogButton::secondary(l10n.text(keys::VIEWER_FONTS_CANCEL)),
+            DialogButton::secondary(l10n.text(anyway)),
+            DialogButton::primary(l10n.text(download)),
+        ],
+    }
+}
+
+/// The question's body: which slides need which group, and what starting without it shows.
+pub(crate) fn fonts_body(ui: &mut Ui, l10n: &Localizer, missing: &[WaitingGroup]) {
+    let mut slides: Vec<usize> = Vec::new();
+    for group in missing {
+        let args = group_args(&group.group, group.bytes)
+            .text("slides", slide_numbers(&group.slides))
+            .number("count", group.slides.len() as f64);
+        ui.add(Label::new(l10n.text_with(keys::VIEWER_FONTS_CONFIRM_MESSAGE, &args)).wrap());
+        slides.extend(&group.slides);
+    }
+    slides.sort_unstable();
+    slides.dedup();
+    let hint = l10n.text_with(
+        keys::VIEWER_FONTS_CONFIRM_HINT,
+        &Args::new().number("count", slides.len() as f64),
+    );
+    ui.add(Label::new(hint).tone(Tone::Secondary).wrap());
+}

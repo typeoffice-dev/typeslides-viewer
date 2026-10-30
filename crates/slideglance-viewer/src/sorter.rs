@@ -11,7 +11,7 @@
 use std::ops::Range;
 
 use egui::{Key, Ui, vec2};
-use slideglance_canvas::{Ahead, Need};
+use slideglance_canvas::Need;
 use slideglance_l10n::Args;
 use slideglance_look::tokens::slides::{
     SECTION_HEIGHT, SECTION_INSET, SORTER_ROW_GAP, SORTER_TOP, SORTER_WIDTH, sorter_row,
@@ -24,6 +24,7 @@ use crate::hiding::tile_menu;
 use crate::keys::{
     VIEWER_SLIDE_HIDDEN, VIEWER_SLIDES_EMPTY_TITLE, VIEWER_SLIDES_EMPTY_TITLE__HINT,
 };
+use crate::normal::{TileParts, tile_parts};
 use crate::sections::slide_runs;
 use crate::{Viewer, shown_in_show};
 
@@ -101,6 +102,8 @@ impl Viewer {
         let scale = f64::from(SORTER_WIDTH * ui.ctx().pixels_per_point()) / width.max(1.0);
         let sections = self.list_sections(&runs, |run| run.len.div_ceil(columns));
         let copy = self.enabled(Command::CopySlideLocation);
+        let downloads = &self.font_downloads;
+        let waits = |groups: &[String]| groups.iter().any(|g| downloads.missing(g));
         let (canvas, l10n, chosen) = (&mut self.canvas, &self.l10n, self.slide);
         let (look, chosen_set) = (&self.look, &self.picked);
         let notation = Notation::of(ui.ctx());
@@ -130,11 +133,12 @@ impl Viewer {
                         Need::Shown,
                         false,
                     );
-                    let (picture, pending, failed) = match ahead {
-                        Ahead::Drawn(t) | Ahead::Standing(t) => (Some(t), false, false),
-                        Ahead::Waiting => (None, true, false),
-                        Ahead::Failed(_) => (None, false, true),
-                    };
+                    let TileParts {
+                        picture,
+                        pending,
+                        failed,
+                        no_font,
+                    } = tile_parts(ahead, waits);
                     let hidden = !shown_in_show(deck, index);
                     let number = index as f64 + 1.0;
                     let label = match hidden {
@@ -147,6 +151,7 @@ impl Viewer {
                             .number_place(NumberPlace::Below)
                             .pending(pending)
                             .failed(failed.then_some(look))
+                            .no_font(no_font.then_some(look))
                             .chosen(index == chosen || chosen_set.contains(&index))
                             .hidden(hidden),
                     );

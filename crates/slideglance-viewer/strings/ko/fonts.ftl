@@ -94,6 +94,7 @@ viewer-fonts-state-downloaded = 받음
 viewer-fonts-state-not-downloaded = 받지 않음
 viewer-fonts-state-downloading = 받는 중
 viewer-fonts-delete = 지우기
+viewer-fonts-set-row = { $name }({ $family })
 viewer-fonts-set-base = 기본 글꼴(라틴, 아랍어, 히브리어, 데바나가리, 태국어, 수식)
 viewer-fonts-set-sans-kr = 한국어 고딕
 viewer-fonts-set-sans-jp = 일본어 고딕

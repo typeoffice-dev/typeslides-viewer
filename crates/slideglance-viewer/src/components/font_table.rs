@@ -1,0 +1,208 @@
+//! The font group table of 설정 › 글꼴: each group's name, size, state and its button
+//! (「받기」 · 「지우기」 · 「취소」), the state of a group being fetched with its progress bar
+//! (mockup `.vw-lic.vw-fonts`, viewer.md 「설정」 글꼴 묶음 표).
+//!
+//! Bound: one row per group of the lock.
+
+use egui::{
+    CornerRadius, FontFamily, FontId, Rect, Role, Sense, Stroke, Ui, WidgetInfo, pos2, vec2,
+};
+use slideglance_l10n::ScreenText;
+use slideglance_look::palette::colors;
+use slideglance_look::tokens::table::{
+    CELL_PADDING, FONT_MARK_GAP, FONT_PROGRESS_WIDTH, FONT_SHARES, HEADER_PADDING, ROW_PADDING,
+    TEXT,
+};
+use slideglance_look::tokens::{LINE_WIDTH, message};
+use slideglance_look::widgets::{Button, table_cells};
+use slideglance_look::{Icon, IconSize, Look};
+
+/// What a group's state cell shows.
+#[derive(Clone, Debug)]
+pub(crate) enum FontGroupState {
+    /// Its state in words (「앱에 포함」 · 「받지 않음」).
+    Text(ScreenText),
+    /// 「받음」 with the check mark.
+    Fetched(ScreenText),
+    /// Being fetched: the progress bar filled to the share, and the words after it.
+    Fetching(f32, ScreenText),
+}
+
+/// One row of the table.
+#[derive(Clone, Debug)]
+pub(crate) struct FontGroupRow {
+    pub name: ScreenText,
+    pub size: ScreenText,
+    pub state: FontGroupState,
+    /// The row's button, none for a group the app ships.
+    pub action: Option<ScreenText>,
+}
+
+/// The table, drawn from the texts it is given.
+pub(crate) struct FontGroupTable<'a> {
+    pub look: &'a Look,
+    /// The headers of the name, size and state columns; the button's column has none.
+    pub headers: [ScreenText; 3],
+    pub rows: &'a [FontGroupRow],
+}
+
+impl FontGroupTable<'_> {
+    /// Draws the table as wide as `ui`; answers the row whose button was pressed.
+    pub(crate) fn show(self, ui: &mut Ui) -> Option<usize> {
+        let font = FontId::new(TEXT, FontFamily::Proportional);
+        let line = ui.ctx().fonts_mut(|f| f.row_height(&font));
+        let width = ui.available_width();
+        let button_height = self
+            .rows
+            .iter()
+            .filter_map(|r| r.action.as_ref())
+            .map(|t| Button::secondary(self.look, t.clone()).size(ui).y)
+            .fold(line, f32::max);
+        let row_height = ROW_PADDING * 2.0 + button_height;
+        let (header, _) =
+            ui.allocate_exact_size(vec2(width, HEADER_PADDING * 2.0 + line), Sense::hover());
+        let ink_2 = colors(ui).ink_2;
+        for (column, (text, span)) in self.headers.iter().zip(spans(header)).enumerate() {
+            let name = text.as_str().to_owned();
+            ui.interact(
+                span,
+                ui.scope_id().with(("font-header", column)),
+                Sense::hover(),
+            )
+            .widget_info(move || WidgetInfo::labeled(Role::ColumnHeader, true, name.clone()));
+            let galley = ui
+                .painter()
+                .layout_no_wrap(text.as_str().to_owned(), font.clone(), ink_2);
+            let at = pos2(
+                span.left() + CELL_PADDING,
+                span.center().y - galley.size().y / 2.0,
+            );
+            ui.painter().galley(at, galley, ink_2);
+        }
+        rule(ui, header);
+        let mut pressed = None;
+        for (index, row) in self.rows.iter().enumerate() {
+            let (rect, response) = ui.allocate_exact_size(vec2(width, row_height), Sense::hover());
+            if self.paint_row(ui, rect, row, &font) {
+                pressed = Some(index);
+            }
+            let state = match &row.state {
+                FontGroupState::Text(t)
+                | FontGroupState::Fetched(t)
+                | FontGroupState::Fetching(_, t) => t.as_str(),
+            };
+            let [name, size, state_span, _] = spans(rect);
+            table_cells(
+                ui,
+                response.id,
+                Role::Cell,
+                &[
+                    (name, row.name.as_str()),
+                    (size, row.size.as_str()),
+                    (state_span, state),
+                ],
+            );
+            let label = format!("{}, {}, {state}", row.name.as_str(), row.size.as_str());
+            response.widget_info(move || WidgetInfo::labeled(Role::Row, true, label.clone()));
+        }
+        pressed
+    }
+
+    /// Paints one row; answers whether its button was pressed.
+    fn paint_row(&self, ui: &mut Ui, rect: Rect, row: &FontGroupRow, font: &FontId) -> bool {
+        let p = colors(ui);
+        let [name, size, state, action] = spans(rect);
+        for (span, text, ink) in [(name, &row.name, p.ink), (size, &row.size, p.ink_2)] {
+            let galley = ui.painter().layout(
+                text.as_str().to_owned(),
+                font.clone(),
+                ink,
+                span.width() - CELL_PADDING * 2.0,
+            );
+            let at = pos2(
+                span.left() + CELL_PADDING,
+                span.center().y - galley.size().y / 2.0,
+            );
+            ui.painter().galley(at, galley, ink);
+        }
+        let mut x = state.left() + CELL_PADDING;
+        let middle = state.center().y;
+        let words = match &row.state {
+            FontGroupState::Text(t) => t,
+            FontGroupState::Fetched(t) => {
+                let side = f32::from(IconSize::S16.points());
+                self.look.paint_icon(
+                    ui,
+                    Icon::CheckmarkCircle,
+                    IconSize::S16,
+                    pos2(x, middle - side / 2.0),
+                    p.ok,
+                    true,
+                );
+                x += side + FONT_MARK_GAP;
+                t
+            }
+            FontGroupState::Fetching(share, t) => {
+                let track = Rect::from_min_size(
+                    pos2(x, middle - message::PROGRESS_HEIGHT / 2.0),
+                    vec2(FONT_PROGRESS_WIDTH, message::PROGRESS_HEIGHT),
+                );
+                let radius = CornerRadius::same(message::PROGRESS_RADIUS);
+                ui.painter().rect_filled(track, radius, p.progress_track);
+                let filled = Rect::from_min_size(
+                    track.min,
+                    vec2(track.width() * share.clamp(0.0, 1.0), track.height()),
+                );
+                ui.painter().rect_filled(filled, radius, p.select);
+                x += FONT_PROGRESS_WIDTH + FONT_MARK_GAP;
+                t
+            }
+        };
+        let galley = ui.painter().layout(
+            words.as_str().to_owned(),
+            font.clone(),
+            p.ink_2,
+            (state.right() - x - CELL_PADDING).max(0.0),
+        );
+        ui.painter()
+            .galley(pos2(x, middle - galley.size().y / 2.0), galley, p.ink_2);
+        let mut pressed = false;
+        if let Some(text) = &row.action {
+            let button = Button::secondary(self.look, text.clone());
+            let size = button.size(ui);
+            let at = Rect::from_min_size(
+                pos2(
+                    action.right() - CELL_PADDING - size.x,
+                    middle - size.y / 2.0,
+                ),
+                size,
+            );
+            pressed = ui.put(at, button).clicked();
+        }
+        rule(ui, rect);
+        pressed
+    }
+}
+
+/// The four cells of a row `rect`.
+fn spans(rect: Rect) -> [Rect; 4] {
+    let width = rect.width();
+    let a = rect.left() + width * FONT_SHARES[0];
+    let b = a + width * FONT_SHARES[1];
+    let c = b + width * FONT_SHARES[2];
+    [
+        Rect::from_min_max(rect.min, pos2(a, rect.bottom())),
+        Rect::from_min_max(pos2(a, rect.top()), pos2(b, rect.bottom())),
+        Rect::from_min_max(pos2(b, rect.top()), pos2(c, rect.bottom())),
+        Rect::from_min_max(pos2(c, rect.top()), rect.max),
+    ]
+}
+
+/// The line under a row or the header.
+fn rule(ui: &Ui, rect: Rect) {
+    ui.painter().hline(
+        rect.x_range(),
+        rect.bottom() - LINE_WIDTH / 2.0,
+        Stroke::new(LINE_WIDTH, colors(ui).line_soft),
+    );
+}

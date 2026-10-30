@@ -1,6 +1,8 @@
 //! The fonts the desktop viewer measures and draws with: the app font set the app ships, read
-//! from the folder `$SLIDEGLANCE_FONTS` names or else from the one packaged with the app, and the
-//! fonts installed on the machine (step 3 of the chain, `docs/design/architecture.md` 「글꼴」).
+//! from the folder `$SLIDEGLANCE_FONTS` names or else from the one packaged with the app, the
+//! groups fetched on the user's confirmation, kept in the app data's font folder
+//! ([`font_store`]), and the fonts installed on the machine (step 3 of the chain,
+//! `docs/design/architecture.md` 「글꼴」).
 //!
 //! When the app set reads none of its faces (the folder is missing or unreadable), the slides are
 //! drawn with the installed fonts alone, whose last resort the builder supplies
@@ -17,8 +19,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
-use slideglance_font::{AppFonts, DirectorySource, InstalledFonts, MemorySource};
+use slideglance_font::{AppFonts, InstalledFonts};
 use slideglance_l10n::Message;
+use slideglance_viewer::app_data::AppData;
+use slideglance_viewer::font_store::{FETCHED_FOLDER, FontStore};
 use slideglance_viewer::keys;
 
 /// The folder of the app font set: the one `env` names (`$SLIDEGLANCE_FONTS`), else the one
@@ -42,20 +46,26 @@ pub fn packaged_fonts(exe: &Path) -> Option<PathBuf> {
     }
 }
 
-/// The app font set over `dir` reading `installed` between the deck's faces and its own (none
+/// The store of the app font set: the essential groups read from `dir`, the app's font folder,
+/// and the groups fetched on confirmation kept in the app data's font folder; `None` when the
+/// lock does not read.
+pub fn font_store(dir: Option<PathBuf>) -> Option<FontStore> {
+    let fetched = AppData::system().map(|data| data.dir().join(FETCHED_FOLDER));
+    FontStore::desktop(dir, fetched)
+        .map_err(|why| log::warn!("the app font set's lock does not read: {why}"))
+        .ok()
+}
+
+/// The app font set over `store` reading `installed` between the deck's faces and its own (none
 /// while 「컴퓨터에 설치된 글꼴 사용」 is off), and the message the viewer shows about it: none
 /// when the set reads its faces, that the slides are drawn with the installed fonts when it reads
-/// none of them, that no font could be read when the installed fonts end in no face either (no
-/// set is returned then).
+/// none of them, that no font could be read when the installed fonts end in no face either or
+/// there is no store (no set is returned then).
 pub fn desktop_fonts(
-    dir: Option<PathBuf>,
+    store: Option<FontStore>,
     installed: Option<Arc<InstalledFonts>>,
 ) -> (Option<Arc<AppFonts>>, Option<Message>) {
-    let set = match dir {
-        Some(dir) => AppFonts::new(DirectorySource::new(dir)),
-        None => AppFonts::new(MemorySource::new()),
-    };
-    let Ok(set) = set else {
+    let Some(Ok(set)) = store.map(AppFonts::new) else {
         return (None, Some(Message::from(keys::VIEWER_FONTS_UNREAD)));
     };
     let own = set.reads_an_own_face();
@@ -140,6 +150,11 @@ mod tests {
         }
     }
 
+    /// The store over the app font set in `dir`, fetching nothing.
+    fn store(dir: Option<PathBuf>) -> Option<FontStore> {
+        Some(FontStore::desktop(dir, None).expect("the lock reads"))
+    }
+
     fn app_font_set() -> PathBuf {
         PathBuf::from(
             std::env::var_os("SLIDEGLANCE_FONTS")
@@ -190,7 +205,8 @@ mod tests {
     #[test]
     fn a_readable_set_is_used_with_the_installed_fonts_and_says_nothing() {
         let installed = Arc::new(InstalledFonts::in_directories(Vec::new()));
-        let (set, message) = desktop_fonts(Some(app_font_set()), Some(Arc::clone(&installed)));
+        let (set, message) =
+            desktop_fonts(store(Some(app_font_set())), Some(Arc::clone(&installed)));
         let set = set.expect("the app font set reads");
         assert!(message.is_none(), "{message:?}");
         assert!(set.reads_an_own_face());
@@ -208,7 +224,7 @@ mod tests {
                 .with_last_resort(&["Liberation Sans"]),
         );
         let missing = folder.0.join("no-such-folder");
-        let (set, message) = desktop_fonts(Some(missing), Some(Arc::clone(&installed)));
+        let (set, message) = desktop_fonts(store(Some(missing)), Some(Arc::clone(&installed)));
         let set = set.expect("the installed fonts end the chain");
         assert_eq!(
             message,
@@ -218,7 +234,7 @@ mod tests {
         assert_eq!(set.last_resort_faces().len(), 1);
 
         // No folder at all reads the same way.
-        let (set, message) = desktop_fonts(None, Some(installed));
+        let (set, message) = desktop_fonts(store(None), Some(installed));
         assert!(set.is_some());
         assert_eq!(
             message,
@@ -229,7 +245,7 @@ mod tests {
     /// With 「컴퓨터에 설치된 글꼴 사용」 off the set reads no installed face.
     #[test]
     fn a_set_with_the_installed_fonts_off_reads_none() {
-        let (set, message) = desktop_fonts(Some(app_font_set()), None);
+        let (set, message) = desktop_fonts(store(Some(app_font_set())), None);
         let set = set.expect("the app font set reads");
         assert!(message.is_none(), "{message:?}");
         assert!(set.installed().is_none());
@@ -239,7 +255,10 @@ mod tests {
     fn no_set_and_no_installed_face_is_refused() {
         let folder = Folder::new("nothing");
         let installed = Arc::new(InstalledFonts::in_directories(vec![folder.0.clone()]));
-        let (set, message) = desktop_fonts(Some(folder.0.join("no-such-folder")), Some(installed));
+        let (set, message) = desktop_fonts(
+            store(Some(folder.0.join("no-such-folder"))),
+            Some(installed),
+        );
         assert!(set.is_none());
         assert_eq!(message, Some(Message::from(keys::VIEWER_FONTS_NO_FACE)));
     }

@@ -51,7 +51,8 @@ fn main() -> RunResult {
     let exe = std::env::current_exe().ok();
     let paths: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
     let font_dir = fonts::app_font_dir(std::env::var_os("SLIDEGLANCE_FONTS"), exe.as_deref());
-    let (viewer, fonts) = desktop::viewer(paths.is_empty(), font_dir.clone());
+    let store = fonts::font_store(font_dir);
+    let (viewer, fonts) = desktop::viewer(paths.is_empty(), store.clone());
     let places = desktop::places(&viewer);
     // Before AppKit starts and reads the app's languages for its panels.
     #[cfg(target_os = "macos")]
@@ -87,7 +88,7 @@ fn main() -> RunResult {
                 log::warn!("the system's click counts are not received");
             }
             let ctx = &creation.egui_ctx;
-            host::install(host::Host::new(ctx, viewer, (fonts, font_dir), places));
+            host::install(host::Host::new(ctx, viewer, (fonts, store), places));
             host::with(|host| {
                 for path in &paths {
                     host.open_given(ctx, path);
@@ -143,7 +144,6 @@ mod about {
 
 #[cfg(not(target_arch = "wasm32"))]
 mod desktop {
-    use std::path::PathBuf;
     use std::sync::Arc;
 
     use eframe::egui::{IconData, ViewportBuilder};
@@ -159,6 +159,8 @@ mod desktop {
     use slideglance_viewer::about::APP_ICON_PNG;
     use slideglance_viewer::app_data::AppData;
     use slideglance_viewer::app_log::AppLog;
+    use slideglance_viewer::font_fetch::HttpTransport;
+    use slideglance_viewer::font_store::FontStore;
     use slideglance_viewer::window_place::{WindowPlaces, read_places};
 
     use crate::about::ABOUT;
@@ -232,11 +234,16 @@ mod desktop {
     /// A viewer as every window of this system starts: its words in the app font set
     /// `fonts` (the UI fonts too), the system's languages, the about page's data, the export and
     /// link hosts, the open dialog answered and the app data of this system.
-    pub fn configured(fonts: Option<Arc<AppFonts>>) -> Viewer {
+    pub fn configured(fonts: Option<Arc<AppFonts>>, store: Option<FontStore>) -> Viewer {
         let mut viewer = Viewer::default();
         viewer.set_system_languages(system_languages());
         viewer.set_about(ABOUT);
         viewer.set_app_fonts(fonts);
+        // The groups a presentation needs are fetched only on the user's confirmation.
+        if let Some(store) = store {
+            viewer.set_font_store(store);
+            viewer.set_font_transport(Arc::new(HttpTransport::default()));
+        }
         #[cfg(target_os = "macos")]
         viewer.draw_title_bar(WINDOW_BUTTONS_WIDTH);
         viewer.set_export_host(Arc::new(Host));
@@ -259,18 +266,18 @@ mod desktop {
             .ok()
     }
 
-    /// The first window's viewer, with the app font set under `fonts` and the fonts installed
+    /// The first window's viewer, with the app font set over `store` and the fonts installed
     /// on this system ([`desktop_fonts`]), and the font set, which the UI fonts come from too;
     /// that the app set could not be read is shown in its status line. With no presentation
     /// given (`startup`), it opens what 「시작할 때」 asks for.
-    pub fn viewer(startup: bool, fonts: Option<PathBuf>) -> (Viewer, Option<Arc<AppFonts>>) {
-        let mut viewer = configured(None);
+    pub fn viewer(startup: bool, store: Option<FontStore>) -> (Viewer, Option<Arc<AppFonts>>) {
+        let mut viewer = configured(None, store.clone());
         // The settings read with the app data say whether the installed fonts are read.
         let installed = viewer
             .settings()
             .installed_fonts
             .then(InstalledFonts::system);
-        let (fonts, message) = desktop_fonts(fonts, installed);
+        let (fonts, message) = desktop_fonts(store, installed);
         viewer.set_app_fonts(fonts.clone());
         if startup {
             viewer.open_startup();

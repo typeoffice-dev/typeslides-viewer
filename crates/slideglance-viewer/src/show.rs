@@ -31,7 +31,7 @@ use slideglance_look::tokens::show::READING_BAR_HEIGHT;
 use slideglance_look::wheel::{Pages, Turn, WheelPager};
 use slideglance_look::widgets::{Label, Surface, Tone, WindowLayout};
 use slideglance_playback::{Input, Position, TriggerAt, TriggerEvent};
-use slideglance_render::{notes_text, slide_size};
+use slideglance_render::{RenderError, notes_text, slide_size};
 
 use crate::commands::Command;
 use crate::components::{EndScreen, FailedSlide, Place, ShowToolButton, ShowTools, TriggerSpot};
@@ -845,7 +845,15 @@ impl Viewer {
         self.drew(index, out.error.as_ref());
         // A slide that cannot be drawn stands as the normal view's card on the show's black,
         // and the show moves past it as past any slide (viewer.md 「빌드와 오류」).
-        if let (Some(error), Some(t)) = (&out.error, out.transform) {
+        if let (Some(CanvasError::Render(RenderError::Waiting(groups))), Some(t)) =
+            (&out.error, out.transform)
+        {
+            // A slide waiting for its fonts says so on the show's black (viewer.md 「슬라이드
+            // 쇼와 발표자 보기」 받지 않은 글꼴).
+            let size = self.canvas.cache().size_ahead(&deck, index);
+            let groups = groups.clone();
+            self.waiting_card(ui, t.slide_rect(size), index, &groups, false);
+        } else if let (Some(error), Some(t)) = (&out.error, out.transform) {
             let size = self.canvas.cache().size_ahead(&deck, index);
             let title = self.l10n.text_with(
                 VIEWER_SLIDES_FAILED_TITLE,

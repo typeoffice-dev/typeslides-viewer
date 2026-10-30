@@ -454,7 +454,7 @@ impl Viewer {
 }
 
 /// `path` as the start page shows it: below the home folder `home` as `~/…`.
-fn location(path: &Path, home: Option<&Path>) -> String {
+pub(crate) fn location(path: &Path, home: Option<&Path>) -> String {
     match home.and_then(|h| path.strip_prefix(h).ok()) {
         Some(rest) if rest.as_os_str().is_empty() => "~".to_string(),
         Some(rest) => format!("~/{}", shown_name(&rest.to_string_lossy())),

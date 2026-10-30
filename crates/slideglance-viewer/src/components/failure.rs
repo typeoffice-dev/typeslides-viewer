@@ -13,6 +13,7 @@ use slideglance_look::palette::{LIGHT, colors};
 use slideglance_look::tokens::{
     LINE_WIDTH, NOTICE_GAP, NOTICE_WIDTH, errors, slides, text as text_size,
 };
+use slideglance_look::widgets::Button;
 use slideglance_look::{Icon, IconSize, Look};
 
 /// Gives the screen reader node of `response` the description `text`.
@@ -43,6 +44,8 @@ pub struct FailedSlide<'a> {
     title: ScreenText,
     reason: ScreenText,
     rect: Rect,
+    icon: Icon,
+    action: Option<ScreenText>,
 }
 
 impl<'a> FailedSlide<'a> {
@@ -54,52 +57,97 @@ impl<'a> FailedSlide<'a> {
             title,
             reason,
             rect,
+            icon: Icon::ImageOff,
+            action: None,
+        }
+    }
+
+    /// Draws `icon` in place of `image_off`, as a slide waiting for its fonts draws
+    /// `text_font` (viewer.md 「글꼴」).
+    #[must_use]
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.icon = icon;
+        self
+    }
+
+    /// Puts the primary button `text` under the reason, as 「받기」 is on a slide whose font
+    /// group was not fetched.
+    #[must_use]
+    pub fn action(mut self, text: ScreenText) -> Self {
+        self.action = Some(text);
+        self
+    }
+
+    /// Draws the card; answers its response and whether its button was pressed.
+    pub fn show(self, ui: &mut Ui) -> (Response, bool) {
+        let rect = self.rect;
+        let response = ui.allocate_rect(rect, Sense::hover());
+        let mut pressed = false;
+        if ui.is_rect_visible(rect) {
+            pressed = self.paint(ui);
+        }
+        let name = self.title.as_str().to_owned();
+        response.widget_info(move || WidgetInfo::labeled(Role::Image, true, name.clone()));
+        describe(&response, &self.reason);
+        (response, pressed)
+    }
+
+    /// Paints the card over its rectangle; answers whether its button was pressed.
+    fn paint(&self, ui: &mut Ui) -> bool {
+        let rect = self.rect;
+        let painter = ui.painter();
+        painter.add(slides::FAILED_SHADOW.as_shape(rect, CornerRadius::ZERO));
+        painter.rect_filled(rect, CornerRadius::ZERO, LIGHT.panel);
+        let width = (rect.width() - 2.0 * NOTICE_GAP).clamp(0.0, NOTICE_WIDTH);
+        let title = painter.layout(
+            self.title.as_str().to_owned(),
+            FontId::new(slides::FAILED_TITLE, bold()),
+            LIGHT.ink,
+            width,
+        );
+        let reason = painter.layout(
+            self.reason.as_str().to_owned(),
+            FontId::new(slides::FAILED_REASON, FontFamily::Proportional),
+            LIGHT.ink_2,
+            width,
+        );
+        let button = self
+            .action
+            .as_ref()
+            .map(|text| Button::primary(self.look, text.clone()));
+        let button_size = button.as_ref().map(|b| b.size(ui));
+        let side = f32::from(IconSize::S48.points());
+        let mut height =
+            side + slides::FAILED_GAP + title.size().y + slides::FAILED_GAP + reason.size().y;
+        if let Some(size) = button_size {
+            height += slides::FAILED_GAP + size.y;
+        }
+        let x = rect.center().x;
+        let mut y = rect.center().y - height / 2.0;
+        self.look.paint_icon(
+            ui,
+            self.icon,
+            IconSize::S48,
+            pos2(x - side / 2.0, y),
+            LIGHT.ink_3,
+            true,
+        );
+        y += side + slides::FAILED_GAP;
+        y += centred(ui, title, LIGHT.ink, x, y) + slides::FAILED_GAP;
+        y += centred(ui, reason, LIGHT.ink_2, x, y);
+        match (button, button_size) {
+            (Some(button), Some(size)) => {
+                let at = Rect::from_min_size(pos2(x - size.x / 2.0, y + slides::FAILED_GAP), size);
+                ui.put(at, button).clicked()
+            }
+            _ => false,
         }
     }
 }
 
 impl Widget for FailedSlide<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let rect = self.rect;
-        let response = ui.allocate_rect(rect, Sense::hover());
-        if ui.is_rect_visible(rect) {
-            let painter = ui.painter();
-            painter.add(slides::FAILED_SHADOW.as_shape(rect, CornerRadius::ZERO));
-            painter.rect_filled(rect, CornerRadius::ZERO, LIGHT.panel);
-            let width = (rect.width() - 2.0 * NOTICE_GAP).clamp(0.0, NOTICE_WIDTH);
-            let title = painter.layout(
-                self.title.as_str().to_owned(),
-                FontId::new(slides::FAILED_TITLE, bold()),
-                LIGHT.ink,
-                width,
-            );
-            let reason = painter.layout(
-                self.reason.as_str().to_owned(),
-                FontId::new(slides::FAILED_REASON, FontFamily::Proportional),
-                LIGHT.ink_2,
-                width,
-            );
-            let side = f32::from(IconSize::S48.points());
-            let height =
-                side + slides::FAILED_GAP + title.size().y + slides::FAILED_GAP + reason.size().y;
-            let x = rect.center().x;
-            let mut y = rect.center().y - height / 2.0;
-            self.look.paint_icon(
-                ui,
-                Icon::ImageOff,
-                IconSize::S48,
-                pos2(x - side / 2.0, y),
-                LIGHT.ink_3,
-                true,
-            );
-            y += side + slides::FAILED_GAP;
-            y += centred(ui, title, LIGHT.ink, x, y) + slides::FAILED_GAP;
-            centred(ui, reason, LIGHT.ink_2, x, y);
-        }
-        let name = self.title.as_str().to_owned();
-        response.widget_info(move || WidgetInfo::labeled(Role::Image, true, name.clone()));
-        describe(&response, &self.reason);
-        response
+        self.show(ui).0
     }
 }
 

@@ -26,6 +26,7 @@ slideglance-font.workspace = true
 egui.workspace = true
 serde.workspace = true
 unicode-normalization.workspace = true
+sha2.workspace = true
 serde_json.workspace = true
 slideglance-l10n = { workspace = true, features = ["egui"] }
 slideglance-look.workspace = true
@@ -37,6 +38,7 @@ flexi_logger.workspace = true
 jiff.workspace = true
 icu_calendar.workspace = true
 icu_datetime.workspace = true
+ureq.workspace = true
 
 [target.'cfg(all(unix, not(target_arch = "wasm32")))'.dependencies]
 rustix.workspace = true

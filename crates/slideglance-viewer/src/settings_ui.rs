@@ -45,6 +45,7 @@ use crate::keys::{
 use crate::settings::{Appearance, Motion, Section};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::settings::{PdfFolder, Startup};
+use crate::settings_fonts::FontIntent;
 use crate::settings_show::ShowIntent;
 use crate::settings_view::ViewIntent;
 use crate::{BarCommand, Page, Viewer};
@@ -73,6 +74,8 @@ enum Intent {
     AutoApply(bool),
     #[cfg(not(target_arch = "wasm32"))]
     InstalledFonts(bool),
+    /// Did something to the font groups.
+    Fonts(FontIntent),
     Motion(Motion),
     /// Changed a value of the 「보기」 section.
     View(ViewIntent),
@@ -275,26 +278,28 @@ impl Viewer {
         });
     }
 
-    /// 「글꼴」: whether the fonts installed on the machine are read (desktop). The browser reads
-    /// none, so its section holds nothing.
+    /// 「글꼴」: whether the fonts installed on the machine are read (desktop; the browser reads
+    /// none), then the font groups ([`crate::settings_fonts`]).
     fn font_rows(&self, ui: &mut Ui, intents: &mut Vec<Intent>) {
+        ui.spacing_mut().item_spacing.y = 0.0;
         #[cfg(not(target_arch = "wasm32"))]
         {
-            use crate::keys::VIEWER_SETTINGS_INSTALLED_FONTS;
+            use crate::keys::{
+                VIEWER_SETTINGS_INSTALLED_FONTS, VIEWER_SETTINGS_INSTALLED_FONTS__DESCRIPTION,
+            };
 
             let (look, l10n) = (&self.look, &self.l10n);
-            ui.spacing_mut().item_spacing.y = 0.0;
             SettingGroup::untitled().show(ui, |ui| {
                 let mut on = self.settings.installed_fonts;
                 SettingRow::new(l10n.text(VIEWER_SETTINGS_INSTALLED_FONTS))
+                    .description(l10n.text(VIEWER_SETTINGS_INSTALLED_FONTS__DESCRIPTION))
                     .checkbox(ui, look, &mut on);
                 if on != self.settings.installed_fonts {
                     intents.push(Intent::InstalledFonts(on));
                 }
             });
         }
-        #[cfg(target_arch = "wasm32")]
-        let _ = (ui, intents);
+        intents.extend(self.font_set_rows(ui).into_iter().map(Intent::Fonts));
     }
 
     /// 「접근성」: what a screen reader is told of the slides, how a show plays animations and
@@ -550,6 +555,7 @@ impl Viewer {
                 Intent::AutoApply(on) => self.change_settings(|s| s.auto_apply = on),
                 #[cfg(not(target_arch = "wasm32"))]
                 Intent::InstalledFonts(on) => self.change_settings(|s| s.installed_fonts = on),
+                Intent::Fonts(intent) => self.apply_font_intent(intent),
                 Intent::Appearance(appearance) => {
                     self.change_settings(|s| s.appearance = appearance);
                 }

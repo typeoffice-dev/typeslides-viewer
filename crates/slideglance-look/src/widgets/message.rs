@@ -1,7 +1,9 @@
 //! The message bar laid over the top of the slide area: information, a warning or an error,
 //! one at a time (viewer.md 「창 구성」 메시지 막대, 「색」).
 
-use egui::{FontFamily, FontId, Rect, Response, Role, Sense, Stroke, Ui, Vec2, pos2, vec2};
+use egui::{
+    CornerRadius, FontFamily, FontId, Rect, Response, Role, Sense, Stroke, Ui, Vec2, pos2, vec2,
+};
 use slideglance_l10n::{Localizer, ScreenText};
 
 use super::{Button, name};
@@ -9,7 +11,7 @@ use crate::Look;
 use crate::icons::{Icon, IconSize};
 use crate::keys;
 use crate::palette::{MessageColors, Palette, colors};
-use crate::tokens::message::*;
+use crate::tokens::message::{self, *};
 use crate::tokens::{LINE_WIDTH, text};
 
 /// What a message bar says.
@@ -66,6 +68,8 @@ pub struct MessageBar<'a> {
     text: ScreenText,
     actions: Vec<(ScreenText, bool)>,
     closable: bool,
+    icon: Option<Icon>,
+    progress: Option<f32>,
 }
 
 impl<'a> MessageBar<'a> {
@@ -79,7 +83,25 @@ impl<'a> MessageBar<'a> {
             text,
             actions: Vec::new(),
             closable: false,
+            icon: None,
+            progress: None,
         }
+    }
+
+    /// Draws `icon` in place of the kind's, as 「글꼴 받기 확인」 draws `text_font` (viewer.md
+    /// 「글꼴」).
+    #[must_use]
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// Draws a progress bar after the text, filled to `done` (0 to 1) of its width, as
+    /// 「글꼴 받는 중」 does ([`message::PROGRESS_WIDTH`]).
+    #[must_use]
+    pub fn progress(mut self, done: f32) -> Self {
+        self.progress = Some(done.clamp(0.0, 1.0));
+        self
     }
 
     /// Adds the secondary button `text` after the ones added before.
@@ -106,7 +128,8 @@ impl<'a> MessageBar<'a> {
 
     /// Draws the bar at the top of `ui`'s space, as wide as it.
     pub fn show(self, ui: &mut Ui) -> MessageBarResponse {
-        let colors = self.kind.colors(colors(ui));
+        let palette = colors(ui);
+        let colors = self.kind.colors(palette);
         let font = FontId::new(text::BODY, FontFamily::Proportional);
         let icon_side = f32::from(IconSize::S16.points());
         let close_side = f32::from(IconSize::S12.points());
@@ -130,7 +153,11 @@ impl<'a> MessageBar<'a> {
             right_width += close_side + GAP;
         }
         let text_left = PADDING.0 + icon_side + GAP;
-        let text_width = (width - PADDING.0 - right_width - text_left).max(0.0);
+        let progress_width = match self.progress {
+            Some(_) => message::PROGRESS_GAP + message::PROGRESS_WIDTH,
+            None => 0.0,
+        };
+        let text_width = (width - PADDING.0 - right_width - text_left - progress_width).max(0.0);
         let galley =
             ui.painter()
                 .layout(self.text.as_str().to_owned(), font, colors.text, text_width);
@@ -146,17 +173,32 @@ impl<'a> MessageBar<'a> {
         let middle = bar.center().y;
         self.look.paint_icon(
             ui,
-            self.kind.icon(),
+            self.icon.unwrap_or_else(|| self.kind.icon()),
             IconSize::S16,
             pos2(bar.left() + PADDING.0, middle - icon_side / 2.0),
             colors.icon,
             true,
         );
+        let text_right = bar.left() + text_left + galley.size().x;
         ui.painter().galley(
             pos2(bar.left() + text_left, middle - galley.size().y / 2.0),
             galley,
             colors.text,
         );
+        if let Some(done) = self.progress {
+            let track = Rect::from_min_size(
+                pos2(
+                    text_right + message::PROGRESS_GAP,
+                    middle - message::PROGRESS_HEIGHT / 2.0,
+                ),
+                vec2(message::PROGRESS_WIDTH, message::PROGRESS_HEIGHT),
+            );
+            let radius = CornerRadius::same(message::PROGRESS_RADIUS);
+            ui.painter()
+                .rect_filled(track, radius, palette.progress_track);
+            let filled = Rect::from_min_size(track.min, vec2(track.width() * done, track.height()));
+            ui.painter().rect_filled(filled, radius, palette.select);
+        }
         let mut x = bar.right() - PADDING.0 - right_width + GAP;
         let mut action = None;
         for (index, (button, size)) in buttons.into_iter().zip(sizes).enumerate() {

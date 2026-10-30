@@ -1,0 +1,243 @@
+//! A group is fetched only once it was asked for, from the mirror the app data names, one
+//! file at a time, and a cancel, a missing file and a retry end as the bar says.
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use egui::Context;
+
+use super::{FetchFailure, FontDownloads, FontOrigin, FontTransport, GroupState};
+use crate::app_data::Document;
+use crate::font_store::FontStore;
+
+/// A transport over the app font set's folder that records every address asked for and
+/// answers a file it does not hold as missing; `gate` holds each part back until it is
+/// opened, so a test can cancel a fetch under way.
+struct Recorder {
+    dir: PathBuf,
+    asked: Mutex<Vec<String>>,
+    parts: AtomicUsize,
+    gate: Option<Arc<AtomicUsize>>,
+}
+
+impl Recorder {
+    fn new(gate: Option<Arc<AtomicUsize>>) -> Self {
+        Recorder {
+            dir: std::env::var_os("SLIDEGLANCE_FONTS")
+                .map(PathBuf::from)
+                .expect("SLIDEGLANCE_FONTS names the app font set"),
+            asked: Mutex::new(Vec::new()),
+            parts: AtomicUsize::new(0),
+            gate,
+        }
+    }
+
+    fn asked(&self) -> Vec<String> {
+        self.asked.lock().expect("not poisoned").clone()
+    }
+}
+
+impl FontTransport for Recorder {
+    fn get(&self, url: &str, part: &mut dyn FnMut(&[u8]) -> bool) -> Result<bool, FetchFailure> {
+        self.asked
+            .lock()
+            .expect("not poisoned")
+            .push(url.to_string());
+        let name = url.rsplit('/').next().unwrap_or_default();
+        let bytes = std::fs::read(self.dir.join(name)).map_err(|_| FetchFailure::Missing)?;
+        for chunk in bytes.chunks(1 << 20) {
+            if let Some(gate) = &self.gate {
+                let deadline = Instant::now() + Duration::from_secs(20);
+                while gate.load(Ordering::Acquire) == 0 && Instant::now() < deadline {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            }
+            self.parts.fetch_add(1, Ordering::AcqRel);
+            if !part(chunk) {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+}
+
+/// Removes the folder the store of `store` keeps fetched files in.
+fn clean(store: &FontStore) {
+    if let Some(dir) = store.fetched_folder() {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+/// An empty folder of its own in the system's temporary folder.
+fn scratch(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!(
+        "slideglance-font-fetch-{name}-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("the scratch folder is made");
+    dir
+}
+
+fn downloads(name: &str, transport: Arc<Recorder>) -> (FontDownloads, FontStore) {
+    let store = FontStore::desktop(None, Some(scratch(name))).expect("the lock reads");
+    let mut d = FontDownloads::default();
+    d.set_store(store.clone());
+    d.set_transport(transport);
+    let mut origin = FontOrigin {
+        mirror: Some("https://fonts.example.test/set/".to_string()),
+    };
+    origin.bound();
+    d.set_origin(origin);
+    (d, store)
+}
+
+/// Polls `d` until `done` holds of it, for at most a minute.
+fn poll_until(
+    d: &mut FontDownloads,
+    ctx: &Context,
+    mut done: impl FnMut(&FontDownloads) -> bool,
+) -> bool {
+    let mut arrived = false;
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while Instant::now() < deadline {
+        arrived |= d.poll(ctx).arrived;
+        if done(d) {
+            return arrived;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    panic!("the fetch did not end in a minute");
+}
+
+#[test]
+fn nothing_is_fetched_until_a_group_is_asked_for() {
+    let transport = Arc::new(Recorder::new(None));
+    let (mut d, store) = downloads("unasked", Arc::clone(&transport));
+    let ctx = Context::default();
+    for _ in 0..20 {
+        let polled = d.poll(&ctx);
+        assert!(!polled.arrived && polled.after.is_none());
+    }
+    assert!(d.missing("sans-jp"));
+    assert_eq!(d.started(), 0);
+    assert!(transport.asked().is_empty(), "{:?}", transport.asked());
+    // A shipped group is never fetched, asked or not.
+    d.fetch(["base", "sans-kr"]);
+    d.poll(&ctx);
+    assert_eq!(d.started(), 0);
+    assert!(transport.asked().is_empty());
+    assert!(!store.holds_group("sans-jp"));
+    clean(&store);
+}
+
+#[test]
+fn a_group_asked_for_is_fetched_from_the_mirror_and_kept() {
+    let transport = Arc::new(Recorder::new(None));
+    let (mut d, store) = downloads("asked", Arc::clone(&transport));
+    let ctx = Context::default();
+    d.fetch(["sans-jp"]);
+    assert_eq!(
+        d.state_of(store.group("sans-jp").expect("sans-jp")),
+        GroupState::Queued
+    );
+    let arrived = poll_until(&mut d, &ctx, |d| !d.busy());
+    assert!(arrived);
+    assert_eq!(d.failure(), None);
+    assert!(store.holds_group("sans-jp"));
+    assert_eq!(
+        d.state_of(store.group("sans-jp").expect("sans-jp")),
+        GroupState::Fetched
+    );
+    let files = store.group("sans-jp").expect("sans-jp").files.clone();
+    let expected: Vec<String> = files
+        .iter()
+        .map(|f| format!("https://fonts.example.test/set/{f}"))
+        .collect();
+    assert_eq!(transport.asked(), expected);
+    assert_eq!(d.started(), 1);
+    // Asking again for a group held fetches nothing.
+    d.fetch(["sans-jp"]);
+    d.poll(&ctx);
+    assert_eq!(transport.asked().len(), files.len());
+    clean(&store);
+}
+
+#[test]
+fn a_cancelled_fetch_stops_and_keeps_nothing_of_the_file_under_way() {
+    let gate = Arc::new(AtomicUsize::new(0));
+    let transport = Arc::new(Recorder::new(Some(Arc::clone(&gate))));
+    let (mut d, store) = downloads("cancel", Arc::clone(&transport));
+    let ctx = Context::default();
+    d.fetch(["serif-jp"]);
+    d.poll(&ctx);
+    assert!(
+        d.progress()
+            .is_some_and(|(g, _, total)| g == "serif-jp" && total > 0)
+    );
+    d.cancel();
+    gate.store(1, Ordering::Release);
+    assert!(!d.busy());
+    assert!(d.progress().is_none());
+    // The job stops at its next part; nothing it read is kept.
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while transport.parts.load(Ordering::Acquire) < 1 && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    std::thread::sleep(Duration::from_millis(100));
+    assert!(!store.holds_group("serif-jp"));
+    assert_eq!(store.missing_of("serif-jp").len(), 2);
+    assert_eq!(d.failure(), None);
+    clean(&store);
+}
+
+#[test]
+fn a_file_the_mirror_lacks_fails_the_group_and_the_retry_asks_again() {
+    let transport = Arc::new(Recorder::new(None));
+    let (mut d, store) = downloads("missing", Arc::clone(&transport));
+    let missing_dir = scratch("missing-mirror");
+    // A mirror whose folder lacks the files: the recorder answers each as missing.
+    let empty = Arc::new(Recorder {
+        dir: missing_dir,
+        asked: Mutex::new(Vec::new()),
+        parts: AtomicUsize::new(0),
+        gate: None,
+    });
+    d.set_transport(Arc::clone(&empty) as Arc<dyn FontTransport>);
+    let ctx = Context::default();
+    d.fetch(["sans-sc"]);
+    poll_until(&mut d, &ctx, |d| !d.busy());
+    assert_eq!(d.failure(), Some(("sans-sc", FetchFailure::Missing)));
+    assert!(!store.holds_group("sans-sc"));
+    d.set_transport(Arc::clone(&transport) as Arc<dyn FontTransport>);
+    d.retry();
+    assert_eq!(d.failure(), None);
+    let arrived = poll_until(&mut d, &ctx, |d| !d.busy());
+    assert!(arrived);
+    assert!(store.holds_group("sans-sc"));
+    clean(&store);
+}
+
+#[test]
+fn a_mirror_that_is_not_http_is_no_mirror() {
+    for (given, kept) in [
+        (Some("https://m.example/f"), true),
+        (Some("http://10.0.0.2/fonts"), true),
+        (Some("file:///etc"), false),
+        (Some("ftp://m.example"), false),
+        (None, false),
+    ] {
+        let mut origin = FontOrigin {
+            mirror: given.map(str::to_string),
+        };
+        origin.bound();
+        assert_eq!(origin.mirror.is_some(), kept, "{given:?}");
+    }
+    let mut long = FontOrigin {
+        mirror: Some(format!("https://{}", "a".repeat(3000))),
+    };
+    long.bound();
+    assert_eq!(long.mirror, None);
+}

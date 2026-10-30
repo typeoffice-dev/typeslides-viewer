@@ -360,6 +360,12 @@ pub mod message {
     pub const PADDING: (f32, f32) = (14.0, 7.0);
     /// Space between the icon, the text, the buttons and the close button.
     pub const GAP: f32 = 10.0;
+    /// The progress bar after the text of a bar telling of a download (「글꼴 받는 중」):
+    /// its size, its corners' radius and the space before it (mockup `.vw-fprog`).
+    pub const PROGRESS_WIDTH: f32 = 160.0;
+    pub const PROGRESS_HEIGHT: f32 = 5.0;
+    pub const PROGRESS_RADIUS: u8 = 3;
+    pub const PROGRESS_GAP: f32 = 8.0;
 }
 
 /// The dialog frame (mockup `.scrim`, `.dlg`, `.dlg .dh`, `.dlg .db`, `.dlg .df`).
@@ -523,6 +529,12 @@ pub mod table {
     /// The width of the second and third columns as shares of the table's width.
     pub const LICENSE_SHARE: f32 = 0.25;
     pub const USED_BY_SHARE: f32 = 0.3;
+    /// The font group table of 설정 › 글꼴: the name, size and state columns as shares of
+    /// the table's width (the button takes the rest), the progress bar of a group being
+    /// fetched, and the space after a state's mark (mockup `.vw-fonts`, `.vw-ok`).
+    pub const FONT_SHARES: [f32; 3] = [0.45, 0.15, 0.25];
+    pub const FONT_PROGRESS_WIDTH: f32 = 90.0;
+    pub const FONT_MARK_GAP: f32 = 6.0;
 }
 
 /// The information page and the start page (mockup `.bs-page`, `.bs-page h3`,

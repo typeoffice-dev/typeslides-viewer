@@ -73,8 +73,12 @@ viewer-settings-show-hidden = 숨긴 슬라이드 표시
 
 ## Fonts
 viewer-settings-installed-fonts = 컴퓨터에 설치된 글꼴 사용
+    .description = 포함한 글꼴과 프레젠테이션의 fonts 폴더 다음에, 앱 글꼴보다 먼저 이 컴퓨터에 설치된 글꼴을 씁니다. 다른 컴퓨터에서는 같은 프레젠테이션의 배치가 다르게 보일 수 있습니다.
 viewer-settings-downloaded-fonts = 받은 글꼴
 viewer-settings-downloaded-fonts-size = { $size } MB
+viewer-settings-downloaded-fonts-where = { $size } MB · { $folder }
+viewer-settings-fetch-all = 모두 받기
+    .description = 앱에 없는 글꼴을 모두 받습니다. 인터넷에 연결되지 않는 곳에서 발표하기 전에 받아 둡니다.
 viewer-settings-reveal = Finder에서 보기
 viewer-settings-delete-fonts = 받은 글꼴 지우기
 viewer-settings-download-all = 모두 받기({ $size } MB)

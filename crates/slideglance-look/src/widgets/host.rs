@@ -19,7 +19,7 @@ use slideglance_l10n::{Key, Localizer, Message, ScreenText};
 
 use super::dialog::{Dialog, DialogButton, DialogKind};
 use super::message::{MessageBar, MessageKind};
-use crate::Look;
+use crate::{Icon, Look};
 
 /// A button of a posted bar: its text and what pressing it means to the app.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -43,6 +43,10 @@ pub struct Bar<A> {
     pub actions: Vec<BarAction<A>>,
     /// Whether it has a close button.
     pub closable: bool,
+    /// The icon in place of its kind's, as 「글꼴 받기 확인」's `text_font` is.
+    pub icon: Option<Icon>,
+    /// How far what it tells of is, 0 to 1, drawn as a progress bar after its text.
+    pub progress: Option<f32>,
 }
 
 impl<A> Bar<A> {
@@ -54,7 +58,23 @@ impl<A> Bar<A> {
             message: message.into(),
             actions: Vec::new(),
             closable: false,
+            icon: None,
+            progress: None,
         }
+    }
+
+    /// Draws `icon` in place of its kind's.
+    #[must_use]
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// Draws a progress bar after its text, filled to `done` (0 to 1).
+    #[must_use]
+    pub fn progress(mut self, done: f32) -> Self {
+        self.progress = Some(done);
+        self
     }
 
     /// Adds the secondary button `text`, meaning `action`.
@@ -158,6 +178,12 @@ impl<A: Clone> MessageHost<A> {
         }
         if bar.closable {
             widget = widget.closable();
+        }
+        if let Some(icon) = bar.icon {
+            widget = widget.icon(icon);
+        }
+        if let Some(done) = bar.progress {
+            widget = widget.progress(done);
         }
         let answer = widget.show(ui);
         let outcome = match (answer.action, answer.closed) {

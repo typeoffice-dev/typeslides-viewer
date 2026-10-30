@@ -16,8 +16,8 @@ use slideglance_look::palette::{DARK, LIGHT, MessageColors, Palette};
 use slideglance_look::tokens::{
     CONTENT_WIDTH, DISABLED_OPACITY, LINE_WIDTH, NOTICE_WIDTH, PROSE_WIDTH, SELECTION_OPACITY,
     SIDE_GAP, SIDE_WIDTH, about, backstage, button, dark_menu, dialog, dropdown, errors, field,
-    icon, keys, menu, page, popover, presenter, progress, recent, settings, show, slides, status,
-    table, text, toolbar, window, zoom,
+    icon, keys, menu, message, page, popover, presenter, progress, recent, settings, show, slides,
+    status, table, text, toolbar, window, zoom,
 };
 use viewer_md::viewer_md;
 
@@ -171,6 +171,7 @@ fn rows(p: &Palette) -> Vec<(&'static str, Vec<Color32>)> {
         ("보기 단추 켜짐", vec![p.on, p.on_ink]),
         ("링크", vec![p.link]),
         ("오류 빨강", vec![p.error]),
+        ("확인 초록", vec![p.ok]),
         (
             "테두리",
             vec![p.popover_border, p.field_border, p.check_border],
@@ -310,6 +311,20 @@ fn the_size_tokens_are_viewer_mds() {
                 format!("안내 문구 아래 {}", number(progress::GAP)),
                 hex(LIGHT.progress_track),
                 hex(LIGHT.progress_fill),
+            ],
+        ),
+        (
+            &["창", "메시지 막대의 진행 막대"],
+            vec![
+                format!(
+                    "{} × {}",
+                    number(message::PROGRESS_WIDTH),
+                    number(message::PROGRESS_HEIGHT)
+                ),
+                format!("반지름 {}", message::PROGRESS_RADIUS),
+                format!("문구 뒤 {}", number(message::PROGRESS_GAP)),
+                hex(LIGHT.progress_track),
+                hex(LIGHT.select),
             ],
         ),
         (
@@ -844,6 +859,19 @@ fn the_size_tokens_are_viewer_mds() {
                 format!("라이선스 열 {}", percent(table::LICENSE_SHARE)),
                 format!("쓰는 곳 열 {}", percent(table::USED_BY_SHARE)),
                 format!("글자 {}", number(table::TEXT)),
+            ],
+        ),
+        (
+            &["설정", "글꼴 묶음 표"],
+            vec![
+                format!(
+                    "글꼴 열 {} · 크기 열 {} · 상태 열 {}",
+                    percent(table::FONT_SHARES[0]),
+                    percent(table::FONT_SHARES[1]),
+                    percent(table::FONT_SHARES[2])
+                ),
+                format!("진행 막대 너비 {}", number(table::FONT_PROGRESS_WIDTH)),
+                format!("표시 뒤 {}", number(table::FONT_MARK_GAP)),
             ],
         ),
     ];

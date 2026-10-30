@@ -13,6 +13,7 @@ use slideglance_l10n::Key as TextKey;
 
 use crate::commands::{Chord, Command, Input, Need, Notation, commands, shortcut_text};
 use crate::components::{CommandButton, Place};
+use crate::font_fetch::After;
 use crate::refusal::OpenAgain;
 use crate::settings::{OpenView, Section};
 use crate::{View, Viewer};
@@ -228,6 +229,20 @@ impl Viewer {
         if !self.enabled(command) {
             return false;
         }
+        // A show or a PDF export asks first while font groups the presentation needs were not
+        // fetched (viewer.md 「글꼴」 쇼나 PDF 앞의 확인).
+        let after = match command {
+            Command::FromStart | Command::FromCurrent | Command::Presenter => {
+                Some(After::Show(command))
+            }
+            Command::ExportPdf => Some(After::Pdf),
+            _ => None,
+        };
+        if let Some(after) = after
+            && self.ask_fonts_before(after)
+        {
+            return true;
+        }
         match command {
             #[cfg(not(target_arch = "wasm32"))]
             Command::ExportPdf => self.begin_pdf_export(),
@@ -389,7 +404,6 @@ impl Viewer {
     /// ⌥ (Alt) give commands. Escape closes an open page first. A dialog open takes the
     /// keyboard: no key gives a command behind it, so Escape closes it rather than the show.
     pub(crate) fn keyboard(&mut self, ui: &Ui) {
-        #[cfg(not(target_arch = "wasm32"))]
         if self.hosts.dialogs.current().is_some() {
             return;
         }
