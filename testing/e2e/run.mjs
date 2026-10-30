@@ -8,7 +8,7 @@
 //                [--only features|desktop|web] [--scenario <id prefix>[,<id prefix>...]] [--write-frames]
 
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { cpus, loadavg } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -129,7 +129,15 @@ function findSg(builder) {
     return resolve(named);
   }
   const target = join(builder, "target");
-  return ["release", "debug"].map((p) => join(target, p, "sg")).find((p) => existsSync(p)) ?? null;
+  const found = ["release", "debug"].map((p) => join(target, p, "sg")).find((p) => existsSync(p));
+  if (!found) return null;
+  // A build older than the checkout's last commit draws what an earlier builder drew, and its
+  // frames are then the wrong reference for the app the lane runs: it is refused.
+  const committed = Number(execFileSync("git", ["-C", builder, "log", "-1", "--format=%ct"], { encoding: "utf8" }).trim());
+  if (statSync(found).mtimeMs / 1000 < committed) {
+    throw new Error(`${found} is older than ${builder}'s last commit: run \`cargo build --release -p slideglance-cli\` there or set SLIDEGLANCE_SG`);
+  }
+  return found;
 }
 
 async function scenario(id, fn) {

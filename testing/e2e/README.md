@@ -36,7 +36,8 @@ drives the installed Chrome and downloads no browser.
 
 The playback scenario renders with the builder's CLI: `SLIDEGLANCE_SG` when set, else `sg` under
 the builder checkout's `target/release` or `target/debug` (`cargo build --release -p
-slideglance-cli` there). The mockup frames are light, so the desktop part sets the system's
+slideglance-cli` there); a build older than that checkout's last commit is refused, since its frames
+are an earlier builder's. The mockup frames are light, so the desktop part sets the system's
 appearance to light while it runs and puts the person's appearance back when it ends or is
 interrupted.
 
