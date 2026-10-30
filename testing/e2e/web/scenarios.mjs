@@ -16,8 +16,9 @@ import { decodePng } from "../../web-first-paint/page.mjs";
 import { DECK_NAME, check } from "../desktop/helpers.mjs";
 import { loadingProblems } from "./loading.mjs";
 import { VIEWPORT, WebPage, usingPage } from "./page.mjs";
+import { pageScenarios } from "./web-page.mjs";
 
-const TEXT_REASON =
+export const TEXT_REASON =
   "the mockup is HTML in Chrome's text renderer and the page draws Selawik and Noto Sans CJK in egui: glyph shapes and word widths differ";
 
 /// The status bar's 「노트」 and 「메모」 at the page's 1600 × 1000, in page points.
@@ -25,13 +26,13 @@ const STATUS_NOTES = { x: 1172, y: 987 };
 const STATUS_COMMENTS = { x: 1235, y: 987 };
 
 /// A digest of the page's pixels.
-async function digest(web) {
+export async function digest(web) {
   const shot = await web.page.screenshot();
   return createHash("sha256").update(shot).digest("hex");
 }
 
 /// Waits until the pixels differ from `before` and stop changing; returns their digest.
-async function changedFrom(web, before, what, ms = 15000) {
+export async function changedFrom(web, before, what, ms = 15000) {
   const end = Date.now() + ms;
   let last = null;
   while (Date.now() < end) {
@@ -44,7 +45,7 @@ async function changedFrom(web, before, what, ms = 15000) {
 }
 
 /// Waits until the pixels are `want` again.
-async function backTo(web, want, what, ms = 15000) {
+export async function backTo(web, want, what, ms = 15000) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
     if ((await digest(web)) === want) return;
@@ -144,7 +145,7 @@ function colourShare(shot, [x, y, w, h], [r, g, b]) {
 
 /// The quarterly deck opened in a fresh page, its faces settled; the pointer parked where it
 /// hovers nothing.
-async function opened(ctx, options) {
+export async function opened(ctx, options) {
   const web = await WebPage.open(ctx, options);
   const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
   await web.pickFolder(deck);
@@ -164,7 +165,7 @@ const KEYS = {
 
 /// The first key chord of command `id` in Playwright notation (⌘ is Meta: the page runs on
 /// macOS, where egui reads ⌘ as the command key).
-function chord(ctx, id, index = 0) {
+export function chord(ctx, id, index = 0) {
   const row = ctx.commands.commands.find((c) => c.id === id);
   const c = row.inputs.filter((i) => typeof i === "object")[index];
   const key = KEYS[c.key] ?? c.key;
@@ -205,6 +206,7 @@ function rowOffset(web, desktop, scale) {
 
 export function webScenarios() {
   return [
+    ...pageScenarios(),
     {
       id: "web/loading",
       async run(ctx) {
