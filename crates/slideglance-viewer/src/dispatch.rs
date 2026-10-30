@@ -11,7 +11,7 @@ use slideglance_canvas::Zoom;
 use slideglance_draw::NodeKey;
 use slideglance_l10n::Key as TextKey;
 
-use crate::commands::{Command, Input, Need, Notation, commands, shortcut_text};
+use crate::commands::{Chord, Command, Input, Need, Notation, commands, shortcut_text};
 use crate::components::{CommandButton, Place};
 use crate::refusal::OpenAgain;
 use crate::settings::{OpenView, Section};
@@ -80,6 +80,29 @@ impl Viewer {
             return needed && self.pdf_export_available();
         }
         needed
+    }
+
+    /// Whether `key` pressed with `modifiers` gives a command that runs now through a chord
+    /// with ⌘ (Ctrl) or ⌥ (Alt). A page claims such a key from the browser, whose own action
+    /// for it (find in page, switch tab, zoom the page, focus the address bar) would otherwise
+    /// run beside the command; a key no running command takes is left to the browser, and so
+    /// are the keys without those modifiers, which type text into a field.
+    #[must_use]
+    pub fn claims_key(&self, key: Key, modifiers: Modifiers) -> bool {
+        self.claimed_chords()
+            .iter()
+            .any(|c| c.matches(key, modifiers))
+    }
+
+    /// The chords [`Viewer::claims_key`] claims now: the ⌘ (Ctrl) and ⌥ (Alt) chords of the
+    /// commands that run. A page reads them once a frame and answers the browser's key events
+    /// from them between frames.
+    #[must_use]
+    pub fn claimed_chords(&self) -> Vec<Chord> {
+        commands()
+            .filter(|spec| self.enabled(spec.command))
+            .flat_map(|spec| spec.chords().filter(|c| c.command || c.alt).copied())
+            .collect()
     }
 
     /// Whether a need of the window commands is met; the web viewer opens no windows.

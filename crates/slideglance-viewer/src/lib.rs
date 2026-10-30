@@ -352,6 +352,9 @@ pub struct Viewer {
     /// What came of the last 「슬라이드 숨기기」 or 「숨기기 취소」, on the message bar until it
     /// is closed or the next one answers.
     hide_bar: Option<(MessageKind, Message)>,
+    /// What came of the last PDF the web page handed to the browser's downloads, on the
+    /// message bar until it is closed or the next export answers ([`Viewer::tell_download`]).
+    download_bar: Option<(MessageKind, Message)>,
     /// Whether the bar said once that hidden slides of this presentation live in memory only.
     memory_told: bool,
     /// Whether the next build from the session's thread is its answer to slides hidden or
@@ -527,6 +530,7 @@ impl Default for Viewer {
             locator_bar: None,
             picked: BTreeSet::new(),
             hide_bar: None,
+            download_bar: None,
             memory_told: false,
             #[cfg(not(target_arch = "wasm32"))]
             own_build: false,
@@ -780,6 +784,13 @@ impl Viewer {
     /// fetches the fonts that failed again.
     pub fn take_fonts_retry(&mut self) -> bool {
         std::mem::take(&mut self.fonts_retry)
+    }
+
+    /// Shows on the message bar what came of a PDF handed to the browser's downloads: an
+    /// information bar naming the file, or an error bar, until it is closed or the next export
+    /// answers.
+    pub fn tell_download(&mut self, kind: MessageKind, message: impl Into<Message>) {
+        self.download_bar = Some((kind, message.into()));
     }
 
     /// Shows what was done, in the status line, until the next notice.

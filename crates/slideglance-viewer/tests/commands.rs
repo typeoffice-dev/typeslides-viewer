@@ -1307,3 +1307,84 @@ fn a_pinch_opens_the_grid_and_a_spread_zooms_the_show() {
     pinch(&ctx, &mut v, 160.0, 400.0);
     assert!(v.checked(Command::SlideZoom), "the spread zoomed nothing");
 }
+
+/// The keys a page claims from the browser: a ⌘ or ⌥ chord of a command that runs now, and no
+/// other. In the normal view ⌘F, ⌘1 and ⌘+ are the viewer's, ⌘P and ⌘L (the show's pen and
+/// laser) and ⌘G with no search hit are left to the browser, as are ⌘R, ⌘C and keys without
+/// ⌘ or ⌥; in the show ⌘P and ⌘L are the viewer's and ⌘F is the browser's.
+#[test]
+fn a_page_claims_only_the_modified_keys_of_commands_that_run() {
+    let ctx = Context::default();
+    let mut v = viewer();
+    until_drawn(&ctx, &mut v);
+    let chord = |key, command, alt, shift| Chord {
+        key,
+        command,
+        alt,
+        shift,
+    };
+    let claims = |v: &Viewer, c: Chord| v.claims_key(c.key, modifiers(&ctx, &c));
+    for c in [
+        chord(Key::F, true, false, false),
+        chord(Key::Num1, true, false, false),
+        chord(Key::Plus, true, false, false),
+        chord(Key::O, true, true, false),
+        chord(Key::E, true, false, true),
+    ] {
+        assert!(claims(&v, c), "the normal view claims {c:?}");
+    }
+    for c in [
+        chord(Key::P, true, false, false),
+        chord(Key::L, true, false, false),
+        chord(Key::G, true, false, false),
+        chord(Key::R, true, false, false),
+        chord(Key::C, true, false, false),
+        chord(Key::ArrowDown, false, false, false),
+        chord(Key::Home, false, false, false),
+    ] {
+        assert!(
+            !claims(&v, c),
+            "the normal view leaves {c:?} to the browser"
+        );
+    }
+    assert!(v.run(&ctx, Command::FromStart));
+    frame(&ctx, &mut v);
+    assert_eq!(v.view(), View::Show);
+    for c in [
+        chord(Key::P, true, false, false),
+        chord(Key::L, true, false, false),
+    ] {
+        assert!(claims(&v, c), "the show claims {c:?}");
+    }
+    for c in [
+        chord(Key::F, true, false, false),
+        chord(Key::B, false, false, false),
+    ] {
+        assert!(!claims(&v, c), "the show leaves {c:?} to the browser");
+    }
+}
+
+/// The PDF a web page handed to the browser's downloads is told on an information bar naming
+/// the file (viewer.md 「웹」 PDF), drawn over the view and gone when it is closed.
+#[test]
+fn a_downloaded_pdf_is_told_on_an_information_bar() {
+    use slideglance_l10n::{Args, Message};
+    use slideglance_look::widgets::MessageKind;
+    use slideglance_viewer::keys::VIEWER_PDF_DOWNLOADED;
+
+    let ctx = Context::default();
+    let mut v = viewer();
+    frame(&ctx, &mut v);
+    assert!(v.bar().is_none());
+    let told = Message::new(VIEWER_PDF_DOWNLOADED, Args::new().text("file", "deck.pdf"));
+    v.tell_download(MessageKind::Info, told.clone());
+    let bar = v.bar().expect("a bar tells of the download");
+    assert_eq!(bar.kind, MessageKind::Info);
+    assert_eq!(bar.message, told);
+    assert!(bar.closable);
+    let text = v.localizer().message(&told).to_string();
+    assert!(
+        texts(&frame(&ctx, &mut v)).contains(&text),
+        "the bar draws {text}"
+    );
+}
