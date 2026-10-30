@@ -12,6 +12,7 @@ use slideglance_l10n::ScreenText;
 use super::line;
 use super::menu::{MenuItem, MenuKind, menu_frame};
 use crate::Look;
+use crate::form::Metrics;
 use crate::icons::{Icon, IconSize};
 use crate::palette::{colors, colors_of};
 use crate::tokens::dropdown::*;
@@ -108,7 +109,8 @@ impl<'a, T: Clone> Dropdown<'a, T> {
         let arrow = f32::from(IconSize::S12.points());
         let needed = galley.as_ref().map_or(0.0, |g| g.size().x) + PADDING * 2.0 + GAP + arrow;
         let width = self.width.max(needed);
-        let (rect, response) = ui.allocate_exact_size(vec2(width, self.height), sense);
+        let height = self.height.max(Metrics::of(ui).min_target);
+        let (rect, response) = ui.allocate_exact_size(vec2(width, height), sense);
         let list = Popup::default_response_id(&response);
         // A screen reader opens and closes the list by AccessKit's Expand and Collapse; its
         // Click is the press egui answers as a pointer's.

@@ -8,10 +8,12 @@ use slideglance_l10n::{Localizer, ScreenText};
 
 use super::{Button, name};
 use crate::Look;
+use crate::form::{Form, Metrics};
 use crate::icons::{Icon, IconSize};
 use crate::keys;
 use crate::palette::{MessageColors, Palette, colors};
 use crate::tokens::message::{self, *};
+use crate::tokens::touch;
 use crate::tokens::{LINE_WIDTH, text};
 
 /// What a message bar says.
@@ -126,13 +128,23 @@ impl<'a> MessageBar<'a> {
         self
     }
 
-    /// Draws the bar at the top of `ui`'s space, as wide as it.
+    /// Draws the bar at the top of `ui`'s space, as wide as it. At the touch sizes it is at
+    /// least [`touch::BAR`] high, its text 13 points and its close button a 44 point target; in
+    /// the narrow layout its text wraps across the bar, its buttons stand on the line under the
+    /// text and its close button at the top right (viewer.md 「너비 등급과 터치 배치」 메시지 막대).
     pub fn show(self, ui: &mut Ui) -> MessageBarResponse {
         let palette = colors(ui);
         let colors = self.kind.colors(palette);
-        let font = FontId::new(text::BODY, FontFamily::Proportional);
+        let m = Metrics::of(ui);
+        let narrow = Form::get(ui.ctx()).narrow();
+        let (size, padding) = match m.touch() {
+            true => (touch::TEXT, TOUCH_PADDING),
+            false => (text::BODY, (PADDING.0, PADDING.0, PADDING.1)),
+        };
+        let font = FontId::new(size, FontFamily::Proportional);
         let icon_side = f32::from(IconSize::S16.points());
-        let close_side = f32::from(IconSize::S12.points());
+        let close_icon = f32::from(IconSize::S12.points());
+        let close_side = close_icon.max(m.min_target);
         let top = ui.cursor().min;
         let width = ui.available_width();
         let buttons: Vec<Button<'_>> = self
@@ -147,22 +159,37 @@ impl<'a> MessageBar<'a> {
             })
             .collect();
         let sizes: Vec<Vec2> = buttons.iter().map(|b| b.size(ui)).collect();
-        // The buttons and the close button stand at the right end; the text takes what is left.
-        let mut right_width: f32 = sizes.iter().map(|s| s.x + GAP).sum();
-        if self.closable {
-            right_width += close_side + GAP;
-        }
-        let text_left = PADDING.0 + icon_side + GAP;
+        let close_width = if self.closable { close_side + GAP } else { 0.0 };
+        let buttons_width: f32 = sizes.iter().map(|s| s.x + GAP).sum();
+        let text_left = padding.0 + icon_side + GAP;
+        // Narrow, the buttons go under the text and only the close button shares its line.
+        let right_width = match narrow {
+            true => close_width,
+            false => buttons_width + close_width,
+        };
         let progress_width = match self.progress {
             Some(_) => message::PROGRESS_GAP + message::PROGRESS_WIDTH,
             None => 0.0,
         };
-        let text_width = (width - PADDING.0 - right_width - text_left - progress_width).max(0.0);
+        let text_width = (width - padding.1 - right_width - text_left - progress_width).max(0.0);
         let galley =
             ui.painter()
                 .layout(self.text.as_str().to_owned(), font, colors.text, text_width);
-        let tallest = sizes.iter().map(|s| s.y).fold(galley.size().y, f32::max);
-        let bar = Rect::from_min_size(top, vec2(width, tallest.max(icon_side) + PADDING.1 * 2.0));
+        let tallest = sizes.iter().map(|s| s.y).fold(0.0, f32::max);
+        let first = match narrow {
+            true => galley
+                .size()
+                .y
+                .max(icon_side)
+                .max(close_side * f32::from(self.closable)),
+            false => tallest.max(galley.size().y).max(icon_side),
+        };
+        let second = match narrow && !sizes.is_empty() {
+            true => tallest + padding.2,
+            false => 0.0,
+        };
+        let height = (first + second + padding.2 * 2.0).max(m.message_min);
+        let bar = Rect::from_min_size(top, vec2(width, height));
         let response = ui.allocate_rect(bar, Sense::hover());
         ui.painter().rect_filled(bar, 0.0, colors.fill);
         ui.painter().hline(
@@ -170,12 +197,15 @@ impl<'a> MessageBar<'a> {
             bar.bottom() - 0.5,
             Stroke::new(LINE_WIDTH, colors.border),
         );
-        let middle = bar.center().y;
+        let middle = match narrow {
+            true => bar.top() + padding.2 + first / 2.0,
+            false => bar.center().y,
+        };
         self.look.paint_icon(
             ui,
             self.icon.unwrap_or_else(|| self.kind.icon()),
             IconSize::S16,
-            pos2(bar.left() + PADDING.0, middle - icon_side / 2.0),
+            pos2(bar.left() + padding.0, middle - icon_side / 2.0),
             colors.icon,
             true,
         );
@@ -199,10 +229,16 @@ impl<'a> MessageBar<'a> {
             let filled = Rect::from_min_size(track.min, vec2(track.width() * done, track.height()));
             ui.painter().rect_filled(filled, radius, palette.select);
         }
-        let mut x = bar.right() - PADDING.0 - right_width + GAP;
+        let (mut x, row_middle) = match narrow {
+            true => (
+                bar.left() + text_left,
+                bar.top() + padding.2 + first + padding.2 + tallest / 2.0,
+            ),
+            false => (bar.right() - padding.1 - right_width + GAP, middle),
+        };
         let mut action = None;
         for (index, (button, size)) in buttons.into_iter().zip(sizes).enumerate() {
-            let rect = Rect::from_min_size(pos2(x, middle - size.y / 2.0), size);
+            let rect = Rect::from_min_size(pos2(x, row_middle - size.y / 2.0), size);
             if ui.put(rect, button).clicked() {
                 action = Some(index);
             }
@@ -210,8 +246,12 @@ impl<'a> MessageBar<'a> {
         }
         let mut closed = false;
         if self.closable {
+            let left = match narrow {
+                true => bar.right() - padding.1 - close_side,
+                false => x,
+            };
             let rect = Rect::from_min_size(
-                pos2(x, middle - close_side / 2.0),
+                pos2(left, middle - close_side / 2.0),
                 vec2(close_side, close_side),
             );
             let close_name = self.l10n.text(keys::LOOK_MESSAGE_CLOSE);
@@ -222,7 +262,7 @@ impl<'a> MessageBar<'a> {
                 ui,
                 Icon::Dismiss,
                 IconSize::S12,
-                rect.min,
+                rect.center() - vec2(close_icon, close_icon) / 2.0,
                 colors.text,
                 true,
             );

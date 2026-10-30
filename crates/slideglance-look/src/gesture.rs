@@ -5,7 +5,9 @@
 
 use egui::{Event, Pos2, Rect, TouchId, TouchPhase};
 
-use crate::tokens::touch::{EDGE, SWIPE, SWIPE_RATIO};
+use crate::tokens::touch::{
+    DOUBLE_PRESS, DOUBLE_PRESS_REACH, EDGE, LONG_PRESS, LONG_PRESS_REACH, SWIPE, SWIPE_RATIO,
+};
 
 /// Which way a finger swiped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -105,6 +107,72 @@ impl SwipeReader {
     }
 }
 
+/// A press of one finger that lifted where it touched, soon: the start of a double press.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Press {
+    at: Pos2,
+    time: f64,
+}
+
+/// Reads double presses from a frame's touch events: two presses at most [`DOUBLE_PRESS`]
+/// seconds and [`DOUBLE_PRESS_REACH`] points apart, each lifted within [`LONG_PRESS_REACH`] of
+/// where it touched and before a long press. Bound: one press kept.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct DoublePressReader {
+    down: Option<Press>,
+    last: Option<Press>,
+}
+
+impl DoublePressReader {
+    /// Whether the events of this frame, at `time`, end a double press inside `area`.
+    pub fn read(&mut self, events: &[Event], time: f64, area: Rect) -> bool {
+        let mut pressed = false;
+        for event in events {
+            let Event::Touch { phase, pos, .. } = event else {
+                continue;
+            };
+            match phase {
+                TouchPhase::Start => {
+                    self.down = area.contains(*pos).then_some(Press { at: *pos, time });
+                }
+                TouchPhase::Move => {
+                    if self
+                        .down
+                        .is_some_and(|d| d.at.distance(*pos) > LONG_PRESS_REACH)
+                    {
+                        self.down = None;
+                        self.last = None;
+                    }
+                }
+                TouchPhase::End => {
+                    let Some(down) = self.down.take() else {
+                        continue;
+                    };
+                    if time - down.time >= LONG_PRESS || down.at.distance(*pos) > LONG_PRESS_REACH {
+                        self.last = None;
+                        continue;
+                    }
+                    match self.last {
+                        Some(last)
+                            if time - last.time <= DOUBLE_PRESS
+                                && last.at.distance(down.at) <= DOUBLE_PRESS_REACH =>
+                        {
+                            pressed = true;
+                            self.last = None;
+                        }
+                        _ => self.last = Some(Press { at: down.at, time }),
+                    }
+                }
+                TouchPhase::Cancel => {
+                    self.down = None;
+                    self.last = None;
+                }
+            }
+        }
+        pressed
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -150,6 +218,30 @@ mod tests {
             pos,
             force: None,
         }
+    }
+
+    #[test]
+    fn two_quick_presses_near_each_other_are_a_double_press() {
+        let mut r = DoublePressReader::default();
+        let s = screen();
+        let at = pos2(500.0, 400.0);
+        assert!(!r.read(&[touch(1, TouchPhase::Start, at)], 0.0, s));
+        assert!(!r.read(&[touch(1, TouchPhase::End, at)], 0.1, s));
+        assert!(!r.read(&[touch(2, TouchPhase::Start, at + vec2(10.0, 0.0))], 0.2, s));
+        assert!(r.read(&[touch(2, TouchPhase::End, at + vec2(10.0, 0.0))], 0.3, s));
+        // Too far apart in time, then in place.
+        r.read(&[touch(3, TouchPhase::Start, at)], 1.0, s);
+        r.read(&[touch(3, TouchPhase::End, at)], 1.1, s);
+        r.read(&[touch(4, TouchPhase::Start, at)], 1.5, s);
+        assert!(
+            !r.read(&[touch(4, TouchPhase::End, at)], 1.6, s),
+            "over 0.3 s"
+        );
+        r.read(&[touch(5, TouchPhase::Start, at + vec2(30.0, 0.0))], 1.7, s);
+        assert!(
+            !r.read(&[touch(5, TouchPhase::End, at + vec2(30.0, 0.0))], 1.8, s),
+            "over 22 points"
+        );
     }
 
     #[test]

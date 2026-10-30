@@ -12,9 +12,9 @@ use slideglance_l10n::ScreenText;
 use super::status::{StatusSegment, StatusState};
 use super::{line, name};
 use crate::Look;
+use crate::form::Metrics;
 use crate::icons::Icon;
 use crate::palette::colors;
-use crate::tokens::status::SEGMENT_HEIGHT;
 use crate::tokens::zoom::*;
 use crate::tokens::{LINE_WIDTH, text};
 
@@ -51,6 +51,7 @@ pub struct ZoomSlider<'a> {
     percent: Option<ScreenText>,
     names: ZoomNames,
     fitted: bool,
+    compact: bool,
 }
 
 impl<'a> ZoomSlider<'a> {
@@ -70,7 +71,16 @@ impl<'a> ZoomSlider<'a> {
             percent,
             names,
             fitted: false,
+            compact: false,
         }
+    }
+
+    /// Draws only the scale and 「창에 맞춤」, as the touch screens narrower than the wide class do,
+    /// whose fingers change the scale (viewer.md 「너비 등급과 터치 배치」 상태 표시줄).
+    #[must_use]
+    pub fn compact(mut self) -> Self {
+        self.compact = true;
+        self
     }
 
     /// Whether the slide is fitted to the window now, which 「창에 맞춤」 shows on.
@@ -118,11 +128,22 @@ impl<'a> ZoomSlider<'a> {
     pub fn show(self, ui: &mut Ui) -> Option<ZoomAnswer> {
         let mut answer = None;
         ui.spacing_mut().item_spacing.x = GAP;
+        if !self.compact {
+            answer = self.signs_and_track(ui);
+        }
+        self.scale_and_fit(ui).or(answer)
+    }
+
+    /// 「−」, the track and 「+」; what was asked for.
+    fn signs_and_track(&self, ui: &mut Ui) -> Option<ZoomAnswer> {
+        let mut answer = None;
         if sign(ui, "\u{2212}", &self.names.zoom_out).clicked() {
             answer = self.step(false).map(ZoomAnswer::Scale);
         }
-        let (rect, track) =
-            ui.allocate_exact_size(vec2(TRACK_WIDTH, SEGMENT_HEIGHT), Sense::drag());
+        let (rect, track) = ui.allocate_exact_size(
+            vec2(TRACK_WIDTH, Metrics::of(ui).status_segment),
+            Sense::drag(),
+        );
         let bar = Rect::from_center_size(rect.center(), vec2(TRACK_WIDTH, TRACK_HEIGHT));
         if let Some(at) = track.interact_pointer_pos()
             && !self.steps.is_empty()
@@ -156,6 +177,12 @@ impl<'a> ZoomSlider<'a> {
         if sign(ui, "+", &self.names.zoom_in).clicked() {
             answer = self.step(true).map(ZoomAnswer::Scale);
         }
+        answer
+    }
+
+    /// The scale written and 「창에 맞춤」; whether it was pressed.
+    fn scale_and_fit(&self, ui: &mut Ui) -> Option<ZoomAnswer> {
+        let mut answer = None;
         match &self.percent {
             Some(percent) => {
                 let galley = line(
@@ -203,7 +230,11 @@ fn sign(ui: &mut Ui, glyph: &str, text: &ScreenText) -> Response {
         .layout_no_wrap(glyph.to_owned(), font.clone(), colors(ui).ink_2)
         .size()
         .x;
-    let (rect, response) = ui.allocate_exact_size(vec2(width, SEGMENT_HEIGHT), Sense::click());
+    let m = Metrics::of(ui);
+    let (rect, response) = ui.allocate_exact_size(
+        vec2(width.max(m.min_target), m.status_segment),
+        Sense::click(),
+    );
     if response.hovered() {
         ui.painter()
             .rect_filled(rect, CornerRadius::same(SIGN_RADIUS), colors(ui).hover);

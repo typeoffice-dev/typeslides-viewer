@@ -5,6 +5,7 @@ use slideglance_l10n::ScreenText;
 
 use super::{line_within, name};
 use crate::Look;
+use crate::form::Metrics;
 use crate::icons::{Icon, IconSize};
 use crate::palette::{Palette, colors};
 use crate::tokens::status::*;
@@ -76,6 +77,16 @@ impl<'a> StatusSegment<'a> {
         }
     }
 
+    /// Shows the icon alone, its name the tooltip and the accessible name, as the narrow
+    /// class's indicators do (viewer.md 「너비 등급과 터치 배치」 상태 표시줄).
+    #[must_use]
+    pub fn icon_only(mut self) -> Self {
+        if self.icon.is_some() {
+            self.show_text = false;
+        }
+        self
+    }
+
     /// How it stands out.
     #[must_use]
     pub fn state(mut self, state: StatusState) -> Self {
@@ -109,7 +120,9 @@ impl Widget for StatusSegment<'_> {
         let icon_side = self.icon.map_or(0.0, |_| f32::from(IconSize::S15.points()));
         // A segment wider than the room left in its row ends in an ellipsis, its whole text the
         // tooltip (viewer.md 「창 구성」 좁은 창).
+        let m = Metrics::of(ui);
         let room = ui.available_width()
+            - m.status_padding * 2.0
             - icon_side
             - if self.icon.is_some() { GAP } else { 0.0 }
             - if self.state == StatusState::On {
@@ -126,11 +139,15 @@ impl Widget for StatusSegment<'_> {
             width += g.size().x + if self.icon.is_some() { GAP } else { 0.0 };
         }
         let padding = match self.state {
-            StatusState::On => ON_PADDING,
-            _ if self.icon.is_some() && galley.is_none() => (ICON_BUTTON_WIDTH - icon_side) / 2.0,
-            _ => 0.0,
+            // An icon alone is as wide as its target, at the touch sizes 44.
+            StatusState::On if self.icon.is_some() && galley.is_none() => {
+                ON_PADDING.max((m.status_icon - icon_side) / 2.0)
+            }
+            StatusState::On => ON_PADDING.max(m.status_padding),
+            _ if self.icon.is_some() && galley.is_none() => (m.status_icon - icon_side) / 2.0,
+            _ => m.status_padding,
         };
-        let size = vec2(width + padding * 2.0, SEGMENT_HEIGHT);
+        let size = vec2(width + padding * 2.0, m.status_segment);
         let sense = if self.clickable && self.enabled {
             Sense::click()
         } else {

@@ -9,6 +9,7 @@ use slideglance_l10n::ScreenText;
 
 use super::{Checkbox, describe, name};
 use crate::Look;
+use crate::form::Form;
 use crate::palette::colors;
 use crate::tokens::settings::*;
 use crate::tokens::{LINE_WIDTH, PROSE_WIDTH, text};
@@ -61,8 +62,13 @@ impl SettingRow {
         response
     }
 
-    /// Draws the row as wide as `ui`, its value drawn by `value`.
+    /// Draws the row as wide as `ui`, its value drawn by `value`; in the narrow layout the
+    /// value stands under the name and the description (viewer.md 「너비 등급과 터치 배치」 설정
+    /// 쪽).
     pub fn show<R>(self, ui: &mut Ui, value: impl FnOnce(&mut Ui) -> R) -> (Response, R) {
+        if Form::get(ui.ctx()).narrow() {
+            return self.show_stacked(ui, value);
+        }
         let width = ui.available_width();
         // The value column's width as the last frame measured it: 280 or the widest value.
         let measured = ui.make_persistent_id(("slideglance-look setting row", self.name.as_str()));
@@ -130,6 +136,65 @@ impl SettingRow {
         name(&group, Role::Group, true, &self.name);
         if let Some(d) = &self.description {
             describe(&group, d);
+        }
+        (response, inner)
+    }
+
+    /// [`SettingRow::show`] in the narrow layout: the name and the description across the
+    /// row, the value under them.
+    fn show_stacked<R>(self, ui: &mut Ui, value: impl FnOnce(&mut Ui) -> R) -> (Response, R) {
+        let width = ui.available_width();
+        let title = ui.painter().layout(
+            self.name.as_str().to_owned(),
+            FontId::new(text::LARGE, FontFamily::Proportional),
+            colors(ui).ink,
+            width,
+        );
+        let description = self.description.as_ref().map(|d| {
+            ui.painter().layout(
+                d.as_str().to_owned(),
+                FontId::new(text::SMALL, FontFamily::Proportional),
+                colors(ui).ink_2,
+                width.min(PROSE_WIDTH),
+            )
+        });
+        let text_height = title.size().y
+            + description
+                .as_ref()
+                .map_or(0.0, |d| DESCRIPTION_GAP + d.size().y);
+        let top = ui.cursor().min;
+        let value_top = top.y + PADDING + text_height + DESCRIPTION_GAP * 2.0;
+        let mut child = ui.new_child(
+            UiBuilder::new()
+                .max_rect(Rect::from_min_size(
+                    pos2(top.x, value_top),
+                    vec2(width, f32::INFINITY),
+                ))
+                .layout(Layout::left_to_right(Align::Center)),
+        );
+        let inner = value(&mut child);
+        let bottom = child.min_rect().bottom().max(value_top) + PADDING;
+        let rect = Rect::from_min_max(top, pos2(top.x + width, bottom));
+        let response = ui.allocate_rect(rect, Sense::hover());
+        ui.painter().hline(
+            rect.x_range(),
+            rect.top() + 0.5,
+            Stroke::new(LINE_WIDTH, colors(ui).line_soft),
+        );
+        let title_height = title.size().y;
+        let text_top = top.y + PADDING;
+        ui.painter()
+            .galley(pos2(rect.left(), text_top), title, colors(ui).ink);
+        if let Some(d) = description {
+            ui.painter().galley(
+                pos2(rect.left(), text_top + title_height + DESCRIPTION_GAP),
+                d,
+                colors(ui).ink_2,
+            );
+        }
+        name(&response, Role::Group, true, &self.name);
+        if let Some(d) = &self.description {
+            describe(&response, d);
         }
         (response, inner)
     }

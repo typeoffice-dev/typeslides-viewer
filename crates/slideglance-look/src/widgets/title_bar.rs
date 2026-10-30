@@ -166,7 +166,11 @@ impl<'a, A: Clone> TitleBar<'a, A> {
         );
         row.spacing_mut().item_spacing.x = BUTTON_GAP;
         for b in mem::take(&mut self.buttons) {
-            let button = ToolbarButton::icon_only(self.look, b.icon, b.text).enabled(b.enabled);
+            let button = match b.icon {
+                Some(icon) => ToolbarButton::icon_only(self.look, icon, b.text),
+                None => ToolbarButton::text(self.look, b.text),
+            }
+            .enabled(b.enabled);
             if row.add(button).clicked() {
                 answer.pressed = Some(b.action);
             }

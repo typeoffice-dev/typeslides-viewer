@@ -338,6 +338,15 @@ pub mod button {
 
     /// A button's corner radius (mockup `.pbtn`).
     pub const RADIUS: u8 = 5;
+    /// A dialog's, a message bar's and a page's button at the touch sizes, at least the touch
+    /// target high, 8 round (mockup `.vk-win .msgbar .pbtn`, `.vk-win .dlg .pbtn`).
+    pub const TOUCH: ButtonMetrics = ButtonMetrics {
+        text: super::touch::TEXT,
+        padding: (16.0, 5.0),
+        icon: IconSize::S14,
+        gap: 5.0,
+    };
+    pub const TOUCH_RADIUS: u8 = 8;
     /// A dialog's, a message bar's and a page row's button (mockup `.pbtn`).
     pub const REGULAR: ButtonMetrics = ButtonMetrics {
         text: super::text::SMALL,
@@ -358,6 +367,9 @@ pub mod button {
 pub mod message {
     /// Space at the bar's ends and above and below its content.
     pub const PADDING: (f32, f32) = (14.0, 7.0);
+    /// At the touch sizes: 14 at the left, the touch gap at the right, 4 above and below
+    /// (mockup `.vk-win .msgbar`), as (left, right, vertical).
+    pub const TOUCH_PADDING: (f32, f32, f32) = (14.0, 8.0, 4.0);
     /// Space between the icon, the text, the buttons and the close button.
     pub const GAP: f32 = 10.0;
     /// The progress bar after the text of a bar telling of a download (「글꼴 받는 중」):
@@ -871,19 +883,71 @@ pub mod presenter {
     pub const STRIP_NUMBER_TEXT: f32 = 11.0;
 }
 
+/// The width classes and the phone class (viewer.md 「너비 등급과 터치 배치」): a window this
+/// wide or wider is of the wide or the regular class, and one whose short side is under
+/// [`PHONE`] is a phone.
+pub mod form {
+    pub const WIDE: f32 = 1024.0;
+    pub const REGULAR: f32 = 600.0;
+    pub const PHONE: f32 = 500.0;
+}
+
 /// Touch input (viewer.md 「터치 치수」): what a widget is given in place of 「치수」 when the main
 /// input is touch, and the distances that tell a swipe from a press.
 pub mod touch {
+    use egui::Vec2;
+
     /// In the show, two fingers drawn together to 70 % of their distance open the all-slides
-    /// grid, spread to 140 % zoom the slide, and one finger held 0.5 s within 8 points is the
+    /// grid, spread to 140 % zoom the slide, and one finger held 0.5 s within 10 points is the
     /// laser pointer while it stays down (viewer.md 「터치 제스처」).
     pub const PINCH_GRID: f32 = 0.7;
     pub const SPREAD_ZOOM: f32 = 1.4;
     pub const LONG_PRESS: f64 = 0.5;
-    pub const LONG_PRESS_REACH: f32 = 8.0;
+    pub const LONG_PRESS_REACH: f32 = 10.0;
     /// The least width and height of anything pressed, and the space between two of them.
     pub const TARGET: f32 = 44.0;
     pub const GAP: f32 = 8.0;
+    /// The toolbar's and the page bar's height, and a message bar's least height (the target
+    /// and 4 above and below it); the status bar's height.
+    pub const BAR: f32 = 52.0;
+    pub const STATUS: f32 = 44.0;
+    /// The status bar's ends: 14 at the left, the gap at the right (mockup `.vk-win .status`).
+    pub const STATUS_MARGIN: egui::Margin = egui::Margin {
+        left: 14,
+        right: 8,
+        top: 0,
+        bottom: 0,
+    };
+    /// Space left and right of a toolbar button's content at the touch sizes (mockup
+    /// `.vk-win .vtool .sm`).
+    pub const BUTTON_PADDING: f32 = 10.0;
+    /// The text of toolbar buttons, menu rows, message bars and dialogs at the touch sizes
+    /// (mockup `.vk-win .vtool .sm`, `.vk-win .msgbar`: 13px).
+    pub const TEXT: f32 = 13.0;
+    /// The slide strip under the slide in portrait and the narrow class: its height, its
+    /// previews' size, the space between them and its insets (viewer.md 「터치 치수」).
+    pub const STRIP: f32 = 132.0;
+    pub const STRIP_PREVIEW: Vec2 = Vec2::new(160.0, 90.0);
+    pub const STRIP_GAP: f32 = 12.0;
+    pub const STRIP_INSET: Vec2 = Vec2::new(12.0, 10.0);
+    /// A section's header in the strip: a box 8 round (mockup `.vk-strip .sect`).
+    pub const SECTION_RADIUS: u8 = 8;
+    /// The space a narrow window keeps at the information pages' sides and around a dialog.
+    pub const MARGIN: f32 = 16.0;
+    /// The space 「창에 맞춤」 keeps on every side of the slide in the phone class.
+    pub const PHONE_SLIDE_MARGIN: f32 = 12.0;
+    /// The notes pane's handle: its bar and the target around it (mockup `.vk-win .notes::before`).
+    pub const HANDLE: Vec2 = Vec2::new(36.0, 4.0);
+    /// The handle bar's middle stands this far inside the pane's edge (mockup: top 6, 4 high).
+    pub const HANDLE_TOP: f32 = 8.0;
+    /// The phone's slide list drawer: its width.
+    pub const DRAWER: f32 = 252.0;
+    /// A bottom sheet: its top corners and its handle (viewer.md 「휴대폰 등급」 대화상자).
+    pub const SHEET_RADIUS: u8 = 14;
+    pub const SHEET_HANDLE: Vec2 = Vec2::new(36.0, 5.0);
+    /// Two presses 0.3 s and 22 points apart at most are a double press.
+    pub const DOUBLE_PRESS: f64 = 0.3;
+    pub const DOUBLE_PRESS_REACH: f32 = 22.0;
     /// A swipe moves at least 32 points, at least twice as far along its direction as across
     /// it, and starts more than 16 points inside the screen's edge.
     pub const SWIPE: f32 = 32.0;

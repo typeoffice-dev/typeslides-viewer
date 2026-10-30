@@ -7,6 +7,7 @@ use slideglance_l10n::ScreenText;
 use super::line;
 use crate::Look;
 use crate::fonts::bold;
+use crate::form::Metrics;
 use crate::icons::{Icon, IconSize};
 use crate::palette::colors;
 use crate::tokens::LINE_WIDTH;
@@ -93,7 +94,9 @@ impl<'a, T: Copy + PartialEq> SideMenu<'a, T> {
         };
         let galley = line(ui, name, TEXT, family, colors(ui).ink);
         let side = f32::from(IconSize::S18.points());
-        let height = (ROW_PADDING.1 * 2.0 + galley.size().y.max(side)).ceil();
+        let height = (ROW_PADDING.1 * 2.0 + galley.size().y.max(side))
+            .ceil()
+            .max(Metrics::of(ui).min_target);
         let (rect, response) =
             ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
         if ui.is_rect_visible(rect) {

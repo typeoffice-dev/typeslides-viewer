@@ -8,6 +8,7 @@ use slideglance_l10n::ScreenText;
 
 use super::{describe, line, wrapped};
 use crate::Look;
+use crate::form::Metrics;
 use crate::icons::{Icon, IconSize};
 use crate::palette::colors;
 use crate::tokens::checkbox::*;
@@ -82,7 +83,10 @@ impl Widget for Checkbox<'_> {
             + description
                 .as_ref()
                 .map_or(0.0, |d| DESCRIPTION_GAP + d.size().y);
-        let size = vec2(BOX + GAP + text_width, HEIGHT.max(text_height));
+        let size = vec2(
+            BOX + GAP + text_width,
+            HEIGHT.max(text_height).max(Metrics::of(ui).min_target),
+        );
         let sense = if self.enabled {
             Sense::click()
         } else {
