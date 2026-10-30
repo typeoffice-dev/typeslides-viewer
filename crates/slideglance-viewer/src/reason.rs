@@ -12,7 +12,7 @@ use std::io::{Error, ErrorKind};
 use slideglance_canvas::CanvasError;
 use slideglance_doc::{Diagnostic, DocError, HiddenError, Severity};
 use slideglance_l10n::{Args, Message};
-use slideglance_pptx::{DisassembleError, Limit, LimitExceeded, PptxError};
+use slideglance_pptx::{DisassembleError, Limit, LimitExceeded, MergeError, PptxError};
 use slideglance_render::RenderError;
 use slideglance_session::SessionError;
 
@@ -37,8 +37,9 @@ pub fn doc_error(error: &DocError) -> Message {
         DocError::Write(e) | DocError::Read(e) => pptx_error(e),
         DocError::Disassemble(e) => disassemble_error(e),
         DocError::Layout(_) => Message::from(keys::VIEWER_REASON_LAYOUT),
-        // A clipboard package and an edit merged into an imported package are not the viewer's.
-        DocError::Clip(_) | DocError::Merge(_) => Message::from(keys::VIEWER_REASON_UNKNOWN),
+        // A clipboard package is not the viewer's to read.
+        DocError::Clip(_) => Message::from(keys::VIEWER_REASON_UNKNOWN),
+        DocError::Merge(e) => merge_error(e),
     }
 }
 
@@ -66,6 +67,18 @@ fn disassemble_error(error: &DisassembleError) -> Message {
         DisassembleError::MissingPart(_) | DisassembleError::Relationships { .. } => {
             Message::from(keys::VIEWER_REASON_NOT_PACKAGE)
         }
+    }
+}
+
+/// Why an edit could not be written into the package the presentation was imported from.
+#[must_use]
+pub fn merge_error(error: &MergeError) -> Message {
+    match error {
+        MergeError::Package(e) => pptx_error(e),
+        MergeError::Xml { .. } | MergeError::Relationships(_) => {
+            Message::from(keys::VIEWER_REASON_MERGE_PARTS)
+        }
+        MergeError::Strict => Message::from(keys::VIEWER_REASON_MERGE_STRICT),
     }
 }
 
@@ -170,6 +183,26 @@ mod tests {
 
     use super::*;
     use crate::resources;
+
+    /// An edit the package cannot take is told by why: a Strict package, parts that do not fit,
+    /// or the package's own read error.
+    #[test]
+    fn an_edit_a_package_cannot_take_is_told_by_why() {
+        let l10n = Localizer::new(Language::Korean, &resources());
+        let strict = doc_error(&DocError::Merge(MergeError::Strict));
+        assert_eq!(strict, Message::from(keys::VIEWER_REASON_MERGE_STRICT));
+        assert!(l10n.message(&strict).as_str().contains("Strict Open XML"));
+        assert_eq!(
+            doc_error(&DocError::Merge(MergeError::Relationships(
+                "ppt/slides/slide1.xml".into()
+            ))),
+            Message::from(keys::VIEWER_REASON_MERGE_PARTS)
+        );
+        assert_eq!(
+            doc_error(&DocError::Merge(MergeError::Package(PptxError::Encrypted))),
+            Message::from(keys::VIEWER_REASON_ENCRYPTED)
+        );
+    }
 
     /// A slide whose text waits for faces that have not arrived is told as not drawn for its
     /// font (viewer.md D11), not as a picture that cannot be read.

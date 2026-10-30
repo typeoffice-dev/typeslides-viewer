@@ -52,3 +52,5 @@ viewer-reason-write-denied = The folder cannot be written to. Choose another fol
 
 ## Anything else
 viewer-reason-unknown = An unexpected problem occurred.
+viewer-reason-merge-parts = The edit could not be written into the presentation's file: its parts or relationships do not fit the change.
+viewer-reason-merge-strict = The file is saved as Strict Open XML, into which an edit cannot be written in place. Save it as a regular PowerPoint file and open that.
