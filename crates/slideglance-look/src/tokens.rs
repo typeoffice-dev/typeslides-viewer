@@ -532,7 +532,7 @@ pub mod table {
     /// The font group table of 설정 › 글꼴: the name, size and state columns as shares of
     /// the table's width (the button takes the rest), the progress bar of a group being
     /// fetched, and the space after a state's mark (mockup `.vw-fonts`, `.vw-ok`).
-    pub const FONT_SHARES: [f32; 3] = [0.45, 0.15, 0.25];
+    pub const FONT_SHARES: [f32; 3] = [0.45, 0.25, 0.2];
     pub const FONT_PROGRESS_WIDTH: f32 = 90.0;
     pub const FONT_MARK_GAP: f32 = 6.0;
 }

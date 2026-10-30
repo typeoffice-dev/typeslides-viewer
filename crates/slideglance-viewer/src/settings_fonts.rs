@@ -45,7 +45,11 @@ fn megabytes(bytes: u64) -> f64 {
 
 impl Viewer {
     /// The fetched groups' row, 「모두 받기」 and the group table; what the user did.
-    pub(crate) fn font_set_rows(&self, ui: &mut Ui) -> Vec<FontIntent> {
+    pub(crate) fn font_set_rows(
+        &self,
+        ui: &mut Ui,
+        first: impl FnOnce(&mut Ui),
+    ) -> Vec<FontIntent> {
         let mut intents = Vec::new();
         let Some(store) = self.font_downloads.store() else {
             return intents;
@@ -59,6 +63,7 @@ impl Viewer {
             .map(|g| g.bytes)
             .sum();
         SettingGroup::untitled().show(ui, |ui| {
+            first(ui);
             let size = Args::new().number("size", megabytes(fetched));
             #[cfg(not(target_arch = "wasm32"))]
             let description = match store.fetched_folder() {

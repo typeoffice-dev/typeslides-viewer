@@ -86,7 +86,7 @@ viewer-fonts-confirm-export = 그대로 내보내기
 viewer-fonts-confirm-download-export = 받고 내보내기
 
 ## The list of font sets in Settings
-viewer-fonts-column-name = 글꼴 묶음
+viewer-fonts-column-name = 글꼴
 viewer-fonts-column-size = 크기
 viewer-fonts-column-state = 상태
 viewer-fonts-state-included = 앱에 포함
