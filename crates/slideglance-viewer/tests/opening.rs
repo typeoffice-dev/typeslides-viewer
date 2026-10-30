@@ -794,6 +794,7 @@ fn a_decomposed_file_name_is_shown_composed() {
     let mut v = Viewer::default();
     v.set_app_fonts(Some(common::app_fonts()));
     v.open_path(&file);
+    support::opened(&mut v);
     assert_eq!(v.open_refusal(), None);
     assert_eq!(v.opened(), Some((file.as_path(), RecentKind::Pptx)));
     assert_eq!(v.presentation_name().as_deref(), Some("가나 보고서"));
