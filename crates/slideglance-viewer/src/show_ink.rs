@@ -29,6 +29,8 @@ use std::collections::HashMap;
 use egui::{Pos2, Rect, Vec2, pos2, vec2};
 use slideglance_look::tokens::show::{SLIDE_ZOOM, ZOOM_ARROW_STEP};
 
+use crate::components::GridKey;
+
 /// The most strokes a slide keeps: a stroke past it takes the place of the slide's oldest.
 pub(crate) const MAX_STROKES: usize = 1024;
 /// The most points a stroke keeps: a drag past it draws no further.
@@ -317,6 +319,10 @@ pub(crate) struct ShowInk {
     pub(crate) blank: Option<Blank>,
     /// Whether the all-slides grid covers the show.
     pub(crate) grid: bool,
+    /// The slide the grid's keys chose, none until a key moves the choice; and the keys
+    /// pressed over the grid this frame.
+    pub(crate) grid_chosen: Option<usize>,
+    pub(crate) grid_keys: Vec<GridKey>,
     pub(crate) digits: Digits,
     /// Whether the 「기타 슬라이드 쇼 옵션」 command asked for its menu to open.
     pub(crate) more_asked: bool,
@@ -348,6 +354,8 @@ impl ShowInk {
             zoom: None,
             blank: None,
             grid: false,
+            grid_chosen: None,
+            grid_keys: Vec::new(),
             digits: Digits::default(),
             more_asked: false,
             at: None,
