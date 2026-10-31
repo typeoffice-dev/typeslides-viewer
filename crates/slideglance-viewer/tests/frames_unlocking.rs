@@ -190,20 +190,47 @@ fn unverified_question() {
     h.snapshot("unlocking_unverified");
 }
 
+/// A viewer showing the folder 「quarterly」 in `dir`, then asked to open the file `make` puts
+/// there, run until the file was answered: the browser's case, which opens in place.
+fn over_a_presentation(dir: &Path, make: impl FnOnce(&Path) -> PathBuf) -> Viewer {
+    let deck = deck_in(dir, "quarterly");
+    let chosen = make(dir);
+    let mut viewer = viewer_in(dir);
+    viewer.open_path(&deck);
+    support::opened(&mut viewer);
+    viewer.open_path(&chosen);
+    support::opened(&mut viewer);
+    viewer
+}
+
+/// The 「열기 암호」 dialog over 「quarterly」.
+fn password_over_a_presentation(dir: &Path) -> Viewer {
+    over_a_presentation(dir, |dir| encrypted_pptx_in(dir, FILE, PASSWORD))
+}
+
+/// The file whose integrity check fails, asking for its password over 「quarterly」.
+fn unverified_over_a_presentation(dir: &Path) -> Viewer {
+    over_a_presentation(dir, |dir| unverified_pptx_in(dir, FILE, PASSWORD))
+}
+
 /// Every frame fits in the pseudo language, Korean and English, in every window: no text is
 /// cut, runs out of its clip, leaves the screen or lies over another, save a status bar text on
-/// the left that ends in an ellipsis.
+/// the left that ends in an ellipsis. The dialogs are read over a presentation, whose slides
+/// hold no screen text: the fit check reads every text of the frame on one layer, and a start
+/// page under a dialog's backdrop is not read through it.
 #[test]
 fn every_unlocking_frame_fits_in_every_language() {
     let frames: [(&str, MakeState, Drive); 4] = [
-        ("unlocking_password", password_state, |_| {}),
-        ("unlocking_password_typed", password_state, |h| {
-            type_password(h, PASSWORD);
-        }),
+        ("unlocking_password", password_over_a_presentation, |_| {}),
+        (
+            "unlocking_password_typed",
+            password_over_a_presentation,
+            |h| type_password(h, PASSWORD),
+        ),
         ("unlocking_wrong_password", password_state, wrong_password),
         (
             "unlocking_unverified",
-            unverified_password_state,
+            unverified_over_a_presentation,
             to_question,
         ),
     ];
@@ -226,17 +253,13 @@ fn every_unlocking_frame_fits_in_every_language() {
 /// How many times the bound test opens and lets go a package.
 const K: usize = 4;
 
-/// A viewer showing the folder 「quarterly」 in `dir` (the browser and a window with nothing open
-/// open a presentation in place), asked to open `file`, run until the file was answered, and
-/// drawn.
+/// [`over_a_presentation`] of `file`, drawn.
 fn shown_then_asked(dir: &Path, file: &Path) -> Harness<'static, Framed> {
-    let deck = deck_in(dir, "quarterly");
-    let mut v = viewer_in(dir);
-    v.open_path(&deck);
-    support::opened(&mut v);
-    v.open_path(file);
-    support::opened(&mut v);
-    framed(v, Language::Korean, WINDOW)
+    framed(
+        over_a_presentation(dir, |_| file.to_path_buf()),
+        Language::Korean,
+        WINDOW,
+    )
 }
 
 /// Types `password` and gives it with Return, then runs until the file was answered.

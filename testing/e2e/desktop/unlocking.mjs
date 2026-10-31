@@ -13,9 +13,6 @@ import { check, dialogRect, position, settle, start, title, using } from "./help
 const FILE = "2026 사업계획";
 const PASSWORD = "tika2026";
 
-/// The start page's message bar under the toolbar, as the start page frames draw it.
-const START_BAR = [0, 73, 1600, 44];
-
 /// A copy of the feature deck's PPTX in a new scratch folder, encrypted with `password`; with
 /// `unverified`, one character of its keyed hash changed, so its integrity check fails.
 function encryptedCopy(ctx, name, password, unverified = false) {
@@ -54,7 +51,9 @@ async function give(ctx, app, password) {
   await settle();
   const texts = JSON.stringify(await app.texts());
   check(!texts.includes(password), "the window publishes the password typed");
-  await app.press({ role: "AXButton", name: ctx.t("viewer-password-open") });
+  // The dialog's 「열기」 is the last one published (the toolbar has one too).
+  const open = { role: "AXButton", name: ctx.t("viewer-password-open") };
+  await app.press(open, (await app.all(open)).length - 1);
 }
 
 export const unlockingScenarios = [
@@ -80,10 +79,8 @@ export const unlockingScenarios = [
         check((await title(app)) === ctx.t("viewer-window-title"), `a wrong password left ${await title(app)}`);
         await settle();
         shot = await app.capture(join(ctx.evidence, "desktop-wrong-password.png"));
-        await ctx.compare(ctx.rec, shot, "뷰어 · 암호가 올바르지 않음", {
-          regions: [...BARS, START_BAR],
-          reason: `${TEXT_REASON}; the bars and the message bar only (the start page under it is held by desktop/start-page)`,
-        });
+        // The whole window, as the start page's other bar frames are held (desktop/app-data).
+        await ctx.compare(ctx.rec, shot, "뷰어 · 암호가 올바르지 않음", { reason: TEXT_REASON });
         await app.press({ role: "AXButton", name: ctx.t("viewer-password-retry") });
         await asked(ctx, app);
 
