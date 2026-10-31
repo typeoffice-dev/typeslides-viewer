@@ -26,6 +26,7 @@ w-rebuild-broken = 슬라이드 5를 고치는 중이라 마지막으로 만든 
 w-fetch-fonts = 이 프레젠테이션의 슬라이드 4 · 9를 그리려면 일본어 고딕(33.5 MB)을 받아야 합니다.
 w-fetch = 받기
 w-later = 나중에
+w-password = 암호
 w-pdf-file-name = 파일 이름
 w-pdf-hidden = 숨긴 슬라이드 포함 (슬라이드 1개)
 w-pdf-note = 슬라이드 5장을 한 쪽에 한 장씩 내보냅니다. 글자는 PDF에서 선택하고 찾을 수 있습니다.

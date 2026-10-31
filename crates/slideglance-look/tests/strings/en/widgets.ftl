@@ -26,6 +26,7 @@ w-rebuild-broken = Slide 5 is being changed, so the slides last made are shown.
 w-fetch-fonts = To draw slides 4 and 9 of this presentation, Japanese Gothic (33.5 MB) must be downloaded.
 w-fetch = Download
 w-later = Later
+w-password = Password
 w-pdf-file-name = File name
 w-pdf-hidden = Include hidden slides (1 slide)
 w-pdf-note = Exports 5 slides, one to a page. Text can be selected and found in the PDF.
