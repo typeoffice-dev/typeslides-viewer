@@ -802,6 +802,9 @@
     "web/touch-tablet-gestures": {
       "covers": []
     },
+    "web/touch-status-bar": {
+      "covers": []
+    },
     "web/touch-phone": {
       "covers": [
         "command:slide-list@web",

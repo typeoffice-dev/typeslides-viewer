@@ -47,6 +47,12 @@ viewer-settings-mark-changed = 바뀐 슬라이드 표시
     .description = 편집기나 에이전트가 고친 슬라이드에 슬라이드 목록에서 「방금 바뀜」을 표시합니다.
 viewer-settings-follow-changes = 바뀐 슬라이드로 이동
     .description = 보고 있지 않은 슬라이드가 바뀌면 그 슬라이드를 엽니다. 슬라이드 쇼 중에는 이동하지 않습니다.
+viewer-settings-group-window = 창
+viewer-settings-status-bar = 상태 표시줄 높이
+    .description = 화면 아래 상태 표시줄의 높이입니다. 단추의 크기는 바뀌지 않습니다.
+viewer-settings-status-bar-compact = 작게
+viewer-settings-status-bar-standard = 보통
+viewer-settings-status-bar-large = 크게
 
 ## Slide show
 viewer-settings-group-show-screens = 화면

@@ -1,8 +1,9 @@
 //! The settings page's 「보기」 section (mockup 「뷰어 · 설정 · 보기」): what a presentation opens
-//! with (its view, its zoom, the notes pane, the comments pane) and how the slides changed
-//! from outside are shown (「방금 바뀜」, opening them).
+//! with (its view, its zoom, the notes pane, the comments pane), how the slides changed
+//! from outside are shown (「방금 바뀜」, opening them) and how high the status bar stands.
 
 use egui::Ui;
+use slideglance_look::form::StatusBarSize;
 use slideglance_look::tokens::settings::SETTING_VALUE_WIDTH;
 use slideglance_look::widgets::{Dropdown, SettingRow};
 
@@ -11,11 +12,14 @@ use crate::components::SettingGroup;
 use crate::keys::{
     VIEWER_COMMAND_NORMAL, VIEWER_COMMAND_SORTER, VIEWER_COMMAND_ZOOM_FIT,
     VIEWER_SETTINGS_FOLLOW_CHANGES, VIEWER_SETTINGS_FOLLOW_CHANGES__DESCRIPTION,
-    VIEWER_SETTINGS_GROUP_CHANGES, VIEWER_SETTINGS_GROUP_ON_OPEN, VIEWER_SETTINGS_MARK_CHANGED,
-    VIEWER_SETTINGS_MARK_CHANGED__DESCRIPTION, VIEWER_SETTINGS_ON_OPEN_LAST_VIEW,
-    VIEWER_SETTINGS_ON_OPEN_LAST_ZOOM, VIEWER_SETTINGS_ON_OPEN_VIEW, VIEWER_SETTINGS_ON_OPEN_ZOOM,
-    VIEWER_SETTINGS_OPEN_COMMENTS, VIEWER_SETTINGS_OPEN_COMMENTS__DESCRIPTION,
-    VIEWER_SETTINGS_SHOW_NOTES, VIEWER_SETTINGS_SHOW_NOTES__DESCRIPTION,
+    VIEWER_SETTINGS_GROUP_CHANGES, VIEWER_SETTINGS_GROUP_ON_OPEN, VIEWER_SETTINGS_GROUP_WINDOW,
+    VIEWER_SETTINGS_MARK_CHANGED, VIEWER_SETTINGS_MARK_CHANGED__DESCRIPTION,
+    VIEWER_SETTINGS_ON_OPEN_LAST_VIEW, VIEWER_SETTINGS_ON_OPEN_LAST_ZOOM,
+    VIEWER_SETTINGS_ON_OPEN_VIEW, VIEWER_SETTINGS_ON_OPEN_ZOOM, VIEWER_SETTINGS_OPEN_COMMENTS,
+    VIEWER_SETTINGS_OPEN_COMMENTS__DESCRIPTION, VIEWER_SETTINGS_SHOW_NOTES,
+    VIEWER_SETTINGS_SHOW_NOTES__DESCRIPTION, VIEWER_SETTINGS_STATUS_BAR,
+    VIEWER_SETTINGS_STATUS_BAR__DESCRIPTION, VIEWER_SETTINGS_STATUS_BAR_COMPACT,
+    VIEWER_SETTINGS_STATUS_BAR_LARGE, VIEWER_SETTINGS_STATUS_BAR_STANDARD,
 };
 use crate::settings::{OpenView, OpenZoom, Settings};
 
@@ -28,6 +32,7 @@ pub(crate) enum ViewIntent {
     OpenComments(bool),
     MarkChanged(bool),
     FollowChanges(bool),
+    StatusBar(StatusBarSize),
 }
 
 impl ViewIntent {
@@ -40,12 +45,13 @@ impl ViewIntent {
             ViewIntent::OpenComments(on) => settings.open_comments = on,
             ViewIntent::MarkChanged(on) => settings.mark_changed = on,
             ViewIntent::FollowChanges(on) => settings.follow_changes = on,
+            ViewIntent::StatusBar(size) => settings.status_bar = size,
         }
     }
 }
 
 impl Viewer {
-    /// 「보기」: the rows of its two groups; what the user changed.
+    /// 「보기」: the rows of its three groups; what the user changed.
     pub(crate) fn view_rows(&self, ui: &mut Ui) -> Vec<ViewIntent> {
         let (look, l10n, s) = (&self.look, &self.l10n, &self.settings);
         let mut intents = Vec::new();
@@ -108,6 +114,33 @@ impl Viewer {
             if follow != s.follow_changes {
                 intents.push(ViewIntent::FollowChanges(follow));
             }
+        });
+        SettingGroup::titled(l10n.text(VIEWER_SETTINGS_GROUP_WINDOW)).show(ui, |ui| {
+            let name = l10n.text(VIEWER_SETTINGS_STATUS_BAR);
+            let options = vec![
+                (
+                    StatusBarSize::Compact,
+                    l10n.text(VIEWER_SETTINGS_STATUS_BAR_COMPACT),
+                ),
+                (
+                    StatusBarSize::Standard,
+                    l10n.text(VIEWER_SETTINGS_STATUS_BAR_STANDARD),
+                ),
+                (
+                    StatusBarSize::Large,
+                    l10n.text(VIEWER_SETTINGS_STATUS_BAR_LARGE),
+                ),
+            ];
+            let chosen = options
+                .iter()
+                .position(|(size, _)| *size == s.status_bar)
+                .unwrap_or(1);
+            let (_, picked) = SettingRow::new(name.clone())
+                .description(l10n.text(VIEWER_SETTINGS_STATUS_BAR__DESCRIPTION))
+                .show(ui, |ui| {
+                    Dropdown::new(look, name, options, chosen, SETTING_VALUE_WIDTH).show(ui)
+                });
+            intents.extend(picked.map(ViewIntent::StatusBar));
         });
         intents
     }

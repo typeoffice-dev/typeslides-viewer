@@ -1,11 +1,20 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>SlideGlance Viewer</title>
 <style>
   /* viewer.md 「웹」 불러오는 중 and 불러오는 중의 모양: the app's empty frame, the SlideGlance mark
      assembled on it with the real progress, a thin bar and the stage, light and dark. */
+  /* The safe-area insets (an iPad's home indicator, an iPhone's notch), which the page covers
+     (viewport-fit=cover) and the viewer reads through #safe-area's padding to keep its bars'
+     content out of them (viewer.md 「너비 등급과 터치 배치」 웹 페이지). */
+  :root {
+    --sg-safe-top: env(safe-area-inset-top, 0px); --sg-safe-right: env(safe-area-inset-right, 0px);
+    --sg-safe-bottom: env(safe-area-inset-bottom, 0px); --sg-safe-left: env(safe-area-inset-left, 0px);
+  }
+  #safe-area { position: fixed; left: 0; top: 0; width: 0; height: 0; visibility: hidden;
+    pointer-events: none; padding: var(--sg-safe-top) var(--sg-safe-right) var(--sg-safe-bottom) var(--sg-safe-left); }
   :root {
     color-scheme: light dark;
     --page: #f5f5f5; --ink: #242424; --ink-2: #5c5c5c; --track: #dedede; --fill: #5c5c5c;
@@ -36,11 +45,11 @@
   .frame.page-bar { left: 0; right: 0; top: 0; height: 40px; background: var(--chrome); }
   .frame.toolbar { left: 0; right: 0; top: 40px; height: 40px; background: var(--chrome);
     border-bottom: 1px solid var(--line); }
-  .frame.list { left: 0; top: 80px; bottom: 27px; width: 252px; background: var(--panel);
+  .frame.list { left: 0; top: 80px; bottom: calc(27px + var(--sg-safe-bottom)); width: 252px; background: var(--panel);
     border-right: 1px solid var(--line); }
-  .frame.status { left: 0; right: 0; bottom: 0; height: 27px; background: var(--status);
+  .frame.status { left: 0; right: 0; bottom: 0; height: calc(27px + var(--sg-safe-bottom)); background: var(--status);
     border-top: 1px solid var(--line); }
-  #loading-centre { position: absolute; left: 252px; right: 0; top: 80px; bottom: 27px; display: flex;
+  #loading-centre { position: absolute; left: 252px; right: 0; top: 80px; bottom: calc(27px + var(--sg-safe-bottom)); display: flex;
     flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
   @media (max-width: 599px) {
     .frame.list { display: none; }
@@ -108,6 +117,7 @@
   })();
 </script>
 <body>
+<div id="safe-area" aria-hidden="true"></div>
 <!-- The text the page shows before the viewer runs: the viewer's own resources for every
      language, which scripts/build-web.sh writes here (scripts/page-text.py), and the viewer
      module's size uncompressed. -->

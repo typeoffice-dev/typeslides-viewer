@@ -65,7 +65,7 @@ pub use presenter::PresenterLayout;
 pub use settings::SettingRow;
 pub use side_menu::{SideMenu, SideMenuAnswer, SideMenuEntry};
 pub use start::{RecentAction, RecentEntry, RecentKind, RecentList, StartAction, StartPage};
-pub use status::{StatusSegment, StatusState, status_bar_frame};
+pub use status::{StatusSegment, StatusState, status_bar_frame, status_group};
 pub use swatches::Swatches;
 pub use text::{Label, Notice, Tone};
 pub use title_bar::{TitleBar, TitleBarResponse};

@@ -270,8 +270,12 @@ pub mod window {
 pub mod status {
     use egui::Margin;
 
-    /// The bar's height (viewer.md 「창 구성」 상태 표시줄, 973~1000).
+    /// The bar's height (viewer.md 「창 구성」 상태 표시줄, 973~1000): the 「상태 표시줄 높이」
+    /// setting's 「보통」.
     pub const STATUS_BAR_HEIGHT: f32 = 27.0;
+    /// The bar's heights the 「상태 표시줄 높이」 setting chooses: 「작게」, 「보통」 and 「크게」
+    /// (viewer.md 「치수」 상태 표시줄 높이).
+    pub const STATUS_BAR_HEIGHTS: [f32; 3] = [23.0, STATUS_BAR_HEIGHT, 31.0];
     /// The space at the bar's ends and above and below its segments (mockup `.status`).
     pub const MARGIN: Margin = Margin::symmetric(12, 3);
     /// The gap between segments (mockup `.status`).
@@ -968,15 +972,21 @@ pub mod touch {
     pub const TARGET: f32 = 44.0;
     pub const GAP: f32 = 8.0;
     /// The toolbar's and the page bar's height, and a message bar's least height (the target
-    /// and 4 above and below it); the status bar's height.
+    /// and 4 above and below it).
     pub const BAR: f32 = 52.0;
-    pub const STATUS: f32 = 44.0;
-    /// The status bar's ends: 14 at the left, the gap at the right (mockup `.vk-win .status`).
+    /// The status bar's height: the 「상태 표시줄 높이」 setting's 「보통」, the target and 4 above
+    /// and below it as the toolbar has.
+    pub const STATUS: f32 = 52.0;
+    /// The status bar's heights the 「상태 표시줄 높이」 setting chooses: 「작게」, no lower than
+    /// the target, 「보통」 and 「크게」 (viewer.md 「터치 치수」 터치 상태 표시줄).
+    pub const STATUS_HEIGHTS: [f32; 3] = [TARGET, STATUS, 60.0];
+    /// The status bar's ends: 14 at the left, the gap at the right, and 4 above and below the
+    /// targets at its standard height (mockup `.vk-win .status`).
     pub const STATUS_MARGIN: egui::Margin = egui::Margin {
         left: 14,
         right: 8,
-        top: 0,
-        bottom: 0,
+        top: 4,
+        bottom: 4,
     };
     /// Space left and right of a toolbar button's content at the touch sizes (mockup
     /// `.vk-win .vtool .sm`).

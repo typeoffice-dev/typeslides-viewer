@@ -1,7 +1,8 @@
 //! The phone's drawer and sheet (viewer.md 「휴대폰 등급」): the slide list in a drawer from the
 //! window's left and the notes in a sheet from its bottom, each over a backdrop. A press on the
 //! backdrop closes either; the drawer also closes when swiped left, the sheet when its handle
-//! is swiped down.
+//! is swiped down. Both paint to the screen's edges and keep their content out of the
+//! safe-area insets (egui's content rect inside its viewport rect).
 
 use egui::{
     Align2, Area, Context, CornerRadius, Id, Order, Rect, Response, Sense, Ui, UiBuilder, Vec2,
@@ -36,9 +37,15 @@ impl Drawer {
 
     /// Draws the drawer over everything, its content by `add`.
     pub fn show<R>(self, ctx: &Context, add: impl FnOnce(&mut Ui) -> R) -> OverlayResponse<R> {
-        let below = ctx.content_rect();
+        let below = ctx.viewport_rect();
+        let safe = ctx.content_rect();
         let closed_outside = backdrop(ctx, self.id, below);
-        let panel = Rect::from_min_size(below.min, vec2(touch::DRAWER, below.height()));
+        let inset = (safe.left() - below.left()).max(0.0);
+        let panel = Rect::from_min_size(below.min, vec2(touch::DRAWER + inset, below.height()));
+        let inside = Rect::from_min_max(
+            pos2(safe.left(), safe.top()),
+            pos2(panel.right(), safe.bottom()),
+        );
         let shown = Area::new(self.id.with("drawer"))
             .order(Order::Foreground)
             .fixed_pos(panel.min)
@@ -46,7 +53,7 @@ impl Drawer {
                 let fill = colors_of(ctx).panel;
                 ui.painter().rect_filled(panel, 0.0, fill);
                 let response = ui.interact(panel, self.id.with("drag"), Sense::drag());
-                let mut child = ui.new_child(UiBuilder::new().max_rect(panel));
+                let mut child = ui.new_child(UiBuilder::new().max_rect(inside));
                 let inner = add(&mut child);
                 let swiped = total_drag(ctx, self.id, &response).x <= -touch::SWIPE
                     && response.drag_stopped();
@@ -77,9 +84,11 @@ impl Sheet {
 
     /// Draws the sheet over everything, its content by `add`.
     pub fn show<R>(self, ctx: &Context, add: impl FnOnce(&mut Ui) -> R) -> OverlayResponse<R> {
-        let screen = ctx.content_rect();
+        let screen = ctx.viewport_rect();
+        let safe = ctx.content_rect();
         let closed_outside = backdrop(ctx, self.id, screen);
-        let height = self.height.min(screen.height());
+        let below = (screen.bottom() - safe.bottom()).max(0.0);
+        let height = (self.height + below).min(screen.height());
         let shown = Area::new(self.id.with("sheet"))
             .order(Order::Foreground)
             .anchor(Align2::LEFT_BOTTOM, Vec2::ZERO)
@@ -108,7 +117,10 @@ impl Sheet {
                     p.ink_3,
                 );
                 let handle = ui.interact(handle_band, self.id.with("handle"), Sense::drag());
-                let body = Rect::from_min_max(pos2(rect.left(), handle_band.bottom()), rect.max);
+                let body = Rect::from_min_max(
+                    pos2(safe.left().max(rect.left()), handle_band.bottom()),
+                    pos2(safe.right().min(rect.right()), safe.bottom()),
+                );
                 let mut child = ui.new_child(UiBuilder::new().max_rect(body));
                 let inner = add(&mut child);
                 let swiped =

@@ -100,6 +100,11 @@ pub const CATALOGUE: &[CatalogueEntry] = &[
         mockup: "statusbar's .zoom (.track and its thumb)",
     },
     CatalogueEntry {
+        widget: "status_group",
+        parts: &[],
+        mockup: "statusbar's view buttons (.status .seg holding its .vb)",
+    },
+    CatalogueEntry {
         widget: "status_bar_frame",
         parts: &[],
         mockup: "statusbar (.status)",
