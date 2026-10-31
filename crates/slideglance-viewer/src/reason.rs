@@ -88,7 +88,9 @@ pub fn pptx_error(error: &PptxError) -> Message {
     match error {
         PptxError::Zip(_) => Message::from(keys::VIEWER_REASON_NOT_PACKAGE),
         PptxError::Io(_) => Message::from(keys::VIEWER_REASON_READ_FAILED),
-        PptxError::Encrypted => Message::from(keys::VIEWER_REASON_ENCRYPTED),
+        PptxError::Encrypted | PptxError::Encryption(_) => {
+            Message::from(keys::VIEWER_REASON_ENCRYPTED)
+        }
         PptxError::Limit(limit) => limit_exceeded(limit),
     }
 }
