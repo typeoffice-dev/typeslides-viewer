@@ -141,7 +141,10 @@ as its frame is told apart from one that does not work; both fail the lane.
 
 Only the builder's `testing/feature-deck` (folder and PPTX) and `testing/decks/quarterly`,
 always as copies in the lane's scratch folder, so nothing a scenario writes (PDFs, edits,
-permissions) reaches the builder's checkout.
+permissions) reaches the builder's checkout. The scenarios that open a presentation protected
+with a password encrypt their copy of the feature deck's PPTX with the viewer's
+`encrypt_pptx` example (`crates/slideglance-viewer/examples`), which `run.sh` builds beside the
+release binary.
 
 ## In a wave integration
 

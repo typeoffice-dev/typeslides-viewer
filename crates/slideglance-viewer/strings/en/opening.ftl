@@ -19,6 +19,21 @@ viewer-open-folder-unreadable = The folder “{ $name }” cannot be read.
 viewer-open-other-folder = Open Another Folder…
 viewer-open-other-file = Open Another File…
 
+## A PPTX file protected with a password: the 「열기 암호」 dialog, a wrong password and a file
+## whose integrity check fails after the right password.
+viewer-password-title = Password to Open
+viewer-password-prompt = Enter the password to open this presentation.
+viewer-password-file-name = File name
+viewer-password-field = Password
+viewer-password-open = Open
+viewer-password-cancel = Cancel
+viewer-password-wrong = The password is incorrect, so “{ $name }” cannot be opened.
+viewer-password-retry = Enter Password Again…
+viewer-unverified-title = File Cannot Be Trusted
+viewer-unverified-question = This file may have been changed without permission or damaged, and its content cannot be trusted. Do you want to open it?
+viewer-unverified-no = No
+viewer-unverified-yes = Yes
+
 ## The recent list's file
 viewer-recent-unread = The recent list cannot be read, so it is shown empty. Opening a presentation starts a new list.
 viewer-recent-newer = The recent list was saved by a newer version of the app and cannot be read. The list is left as it is.

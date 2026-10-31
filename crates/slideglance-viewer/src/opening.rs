@@ -45,7 +45,7 @@ use crate::recent::{
     RECENT_MAX, RECENT_SHOWN, RecentEntry, RecentKind, RecentList, presentation_name, shown,
     shown_name,
 };
-use crate::refusal::OpenRefusal;
+use crate::refusal::{OpenRefusal, is_pptx_extension};
 use crate::settings::Startup;
 use crate::{READ_LIMITS, Viewer, reason};
 
@@ -83,7 +83,7 @@ enum Target {
 fn target(path: &Path) -> Result<Target, OpenRefusal> {
     let pptx = path
         .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("pptx"));
+        .is_some_and(|e| is_pptx_extension(&e.to_string_lossy()));
     let meta = match std::fs::metadata(path) {
         Ok(meta) => meta,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
@@ -341,6 +341,7 @@ impl Viewer {
     /// lists it first among the recent presentations; or, when it is neither or cannot be
     /// read, keeps the one shown and answers with an [`OpenRefusal`].
     pub fn open_path(&mut self, path: &Path) {
+        self.forget_locked();
         let target = match target(path) {
             Ok(target) => target,
             Err(refusal) => {
@@ -504,6 +505,38 @@ mod tests {
 
     use super::*;
     use crate::app_data::AppData;
+
+    /// Every presentation package kind opens as a PPTX file, by its extension in any case: a
+    /// presentation, a slide show and a template, with or without macros; another file is
+    /// none, and one that is gone is told by its kind.
+    #[test]
+    fn every_presentation_package_kind_is_a_pptx_file() {
+        let dir = std::env::temp_dir().join(format!("sg-viewer-kinds-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for extension in ["pptx", "PPTM", "ppsx", "ppsm", "Potx", "potm"] {
+            let file = dir.join(format!("deck.{extension}"));
+            std::fs::write(&file, b"package").unwrap();
+            assert_eq!(target(&file), Ok(Target::Pptx(file.clone())), "{extension}");
+            let gone = dir.join(format!("gone.{extension}"));
+            assert!(
+                matches!(
+                    target(&gone),
+                    Err(OpenRefusal::NotFound {
+                        kind: RecentKind::Pptx,
+                        ..
+                    })
+                ),
+                "{extension}"
+            );
+        }
+        let other = dir.join("deck.docx");
+        std::fs::write(&other, b"document").unwrap();
+        assert!(matches!(
+            target(&other),
+            Err(OpenRefusal::NotAPresentation { .. })
+        ));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn a_path_below_home_is_written_from_the_tilde() {

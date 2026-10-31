@@ -265,6 +265,9 @@ async function main() {
     /// no tree to find it in).
     layout: {},
     viewerRoot: ROOT,
+    /// The example that writes a copy of a PPTX encrypted with a password
+    /// (crates/slideglance-viewer/examples/encrypt_pptx.rs), built beside the release binary.
+    encryptPptx: opts.binary ? join(dirname(resolve(opts.binary)), "examples", "encrypt_pptx") : null,
     /// Holds a capture to mockup frame `frame` two ways. The words: every text the frame
     /// draws inside `regions` (less `mask` and `ignore`) is published by the app within 24
     /// points of where the frame puts it (lib/layout.mjs; the web page publishes no texts, so

@@ -115,6 +115,7 @@ mod shown;
 mod sorter;
 #[cfg(target_arch = "wasm32")]
 mod stepped;
+mod unlocking;
 mod variants;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod window_place;
@@ -183,7 +184,7 @@ pub use links::LinkHost;
 #[cfg(not(target_arch = "wasm32"))]
 pub use opening::RecentRow;
 pub use pdf::PdfExportError;
-pub use refusal::{OpenAgain, OpenRefusal, Reading};
+pub use refusal::{OpenAgain, OpenRefusal, PPTX_EXTENSIONS, Reading, is_pptx_extension};
 pub use show::clock;
 /// How much a still frame of the show draws ahead ([`Viewer::set_ahead`]).
 pub use slideglance_canvas::AheadLimits;
@@ -424,6 +425,9 @@ pub struct Viewer {
     refusal: Option<refusal::OpenRefusal>,
     /// The presentation chosen and being read, until it opens or is refused.
     reading: Option<refusal::Reading>,
+    /// A PPTX package that waits for its password or for the answer to its integrity question
+    /// ([`unlocking`]).
+    locked: Option<unlocking::Locked>,
     /// The name of the presentation shown when it was opened from memory, by the name of the
     /// file or folder it was read from.
     named: Option<String>,
@@ -609,6 +613,7 @@ impl Default for Viewer {
             message: None,
             refusal: None,
             reading: None,
+            locked: None,
             named: None,
             slide_problem: None,
             notice: None,

@@ -19,7 +19,7 @@ use std::task::{Context as TaskContext, Poll, Wake, Waker};
 use eframe::egui::Context;
 use rfd::AsyncFileDialog;
 use slideglance_viewer::keys::{VIEWER_OPEN_DIALOG_FILTER, VIEWER_OPEN_DIALOG_TITLE};
-use slideglance_viewer::{LocationRequest, Viewer};
+use slideglance_viewer::{LocationRequest, PPTX_EXTENSIONS, Viewer};
 
 /// The answer of a dialog shown: the path the user chose, or `None` when they cancelled.
 pub type Answer = Pin<Box<dyn Future<Output = Option<PathBuf>>>>;
@@ -45,9 +45,15 @@ impl System for Rfd {
     fn open(&self, title: &str, filter: &str) -> Answer {
         let dialog = AsyncFileDialog::new().set_title(title);
         #[cfg(target_os = "macos")]
-        let picked = dialog.add_filter(filter, &["pptx"]).pick_file_or_folder();
+        let picked = dialog
+            .add_filter(filter, &PPTX_EXTENSIONS)
+            .pick_file_or_folder();
         #[cfg(not(target_os = "macos"))]
-        let picked = dialog.add_filter(filter, &["pptx", "tsx"]).pick_file();
+        let picked = {
+            let mut extensions = PPTX_EXTENSIONS.to_vec();
+            extensions.push("tsx");
+            dialog.add_filter(filter, &extensions).pick_file()
+        };
         Box::pin(async move { picked.await.map(PathBuf::from) })
     }
 

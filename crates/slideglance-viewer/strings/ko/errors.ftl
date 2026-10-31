@@ -8,7 +8,11 @@ viewer-reason-structure = 프레젠테이션의 슬라이드, 슬라이드 레�
 viewer-reason-layout = 슬라이드의 배치를 계산하지 못했습니다.
 
 ## A PPTX file
-viewer-reason-encrypted = 파일이 암호로 보호되어 있어 뷰어가 읽을 수 없습니다. 암호를 해제한 사본을 여세요.
+viewer-reason-encrypted = 파일이 암호로 보호되어 있습니다.
+viewer-reason-wrong-password = 암호가 올바르지 않습니다.
+viewer-reason-integrity = 파일이 무단으로 변경되거나 손상되었을 수 있습니다.
+viewer-reason-encryption-unsupported = 뷰어가 지원하지 않는 방식으로 암호화된 파일입니다.
+viewer-reason-encryption-damaged = 암호화된 파일이 손상되었습니다.
 viewer-reason-not-package = PPTX 파일이 아니거나 손상되었습니다.
 viewer-reason-read-failed = 파일을 읽지 못했습니다.
 viewer-reason-no-presentation = 파일에 프레젠테이션이 없습니다.

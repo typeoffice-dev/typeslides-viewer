@@ -19,12 +19,11 @@ use slideglance_doc::BuildProgress;
 use slideglance_doc::{ENTRY, Files};
 use slideglance_font::AppFonts;
 use slideglance_l10n::{Args, Key, Message};
-use slideglance_pptx::{PackageOrigin, ReadLimits};
+use slideglance_pptx::{PackageOrigin, ReadLimits, Unlocking};
 use slideglance_session::{BuildPhase, BuildState, Session};
 
-#[cfg(not(target_arch = "wasm32"))]
-use crate::reason;
 use crate::recent::{RecentKind, pdf_file_name, presentation_name, shown_name};
+use crate::unlocking::LockedFrom;
 use crate::{READ_LIMITS, Viewer, keys};
 
 /// The button of an error bar that answers a refusal: the open dialog again.
@@ -55,6 +54,10 @@ pub enum OpenRefusal {
     },
     /// A presentation folder that could not be read or watched.
     UnreadableFolder { name: String },
+    /// A PPTX file encrypted with a password that the password given does not open:
+    /// 「암호가 올바르지 않아 …」, whose button asks for the password again
+    /// ([`crate::unlocking`]).
+    WrongPassword { name: String },
 }
 
 impl OpenRefusal {
@@ -85,6 +88,9 @@ impl OpenRefusal {
                 keys::VIEWER_OPEN_FOLDER_UNREADABLE,
                 Args::new().text("name", name),
             ),
+            OpenRefusal::WrongPassword { name } => {
+                Message::new(keys::VIEWER_PASSWORD_WRONG, Args::new().text("name", name))
+            }
         }
     }
 
@@ -100,6 +106,7 @@ impl OpenRefusal {
                 ..
             } => OpenAgain::Folder,
             OpenRefusal::UnreadablePptx { .. }
+            | OpenRefusal::WrongPassword { .. }
             | OpenRefusal::NotAPresentation { .. }
             | OpenRefusal::NotFound {
                 kind: RecentKind::Pptx,
@@ -157,10 +164,23 @@ fn megabytes(bytes: u64) -> f64 {
     (bytes as f64 / 100_000.0).round() / 10.0
 }
 
+/// The extensions of the presentation packages the viewer opens: a presentation, a slide show
+/// and a template, each with or without macros. They are the same ZIP package; the macros are
+/// never run.
+pub const PPTX_EXTENSIONS: [&str; 6] = ["pptx", "pptm", "ppsx", "ppsm", "potx", "potm"];
+
+/// Whether `extension` is one of a presentation package ([`PPTX_EXTENSIONS`]).
+#[must_use]
+pub fn is_pptx_extension(extension: &str) -> bool {
+    PPTX_EXTENSIONS
+        .iter()
+        .any(|e| extension.eq_ignore_ascii_case(e))
+}
+
 /// Whether a file named `name` is a PPTX package, by its extension.
 fn is_pptx(name: &str) -> bool {
     name.rsplit_once('.')
-        .is_some_and(|(_, extension)| extension.eq_ignore_ascii_case("pptx"))
+        .is_some_and(|(_, extension)| is_pptx_extension(extension))
 }
 
 impl Viewer {
@@ -171,13 +191,20 @@ impl Viewer {
         self.refusal.as_ref()
     }
 
-    /// Closes the error bar of a refusal.
+    /// Closes the error bar of a refusal; a wrong password's bar lets its package go.
     pub fn dismiss_open_refusal(&mut self) {
+        if matches!(self.refusal, Some(OpenRefusal::WrongPassword { .. })) {
+            self.locked = None;
+        }
         self.refusal = None;
     }
 
-    /// Answers a choice with `refusal`, keeping the presentation shown.
+    /// Answers a choice with `refusal`, keeping the presentation shown. Any refusal but a
+    /// wrong password lets the package waiting for its password go.
     pub(crate) fn refuse(&mut self, refusal: OpenRefusal) {
+        if !matches!(refusal, OpenRefusal::WrongPassword { .. }) {
+            self.forget_locked();
+        }
         self.reading = None;
         self.refusal = Some(refusal);
     }
@@ -336,18 +363,50 @@ impl Viewer {
         fonts: Option<Arc<AppFonts>>,
         name: Option<&str>,
     ) -> bool {
+        self.open_pptx_unlocked(origin, limits, fonts, name, Unlocking::default())
+    }
+
+    /// [`Viewer::open_pptx_named`] of a package that may be encrypted with a password,
+    /// decrypted with `unlocking`. A package that asks for a password, or whose password was
+    /// wrong, waits for it ([`crate::unlocking`]) and the open answers `false`.
+    pub(crate) fn open_pptx_unlocked(
+        &mut self,
+        origin: PackageOrigin,
+        limits: &ReadLimits,
+        fonts: Option<Arc<AppFonts>>,
+        name: Option<&str>,
+        unlocking: Unlocking,
+    ) -> bool {
+        self.forget_locked();
+        let from = LockedFrom::Memory {
+            origin: origin.clone(),
+            limits: *limits,
+            fonts: fonts.clone(),
+            package: name.map(str::to_string),
+        };
         // The browser runs the first build between its frames.
         #[cfg(target_arch = "wasm32")]
         {
             let progress = Arc::new(BuildProgress::default());
-            let build =
-                Session::view_pptx_stepping(origin, *limits, fonts, Some(Arc::clone(&progress)));
+            let build = Session::view_pptx_stepping_unlocked(
+                origin,
+                *limits,
+                unlocking.clone(),
+                fonts,
+                Some(Arc::clone(&progress)),
+            );
             let chosen = (name.unwrap_or_default().to_string(), RecentKind::Pptx);
-            self.start_stepped(build, progress, chosen, name.map(str::to_string));
+            self.start_stepped(
+                build,
+                progress,
+                chosen,
+                name.map(str::to_string),
+                Some((from, unlocking)),
+            );
             true
         }
         #[cfg(not(target_arch = "wasm32"))]
-        match Session::view_pptx(origin, limits, fonts) {
+        match Session::view_pptx_unlocked(origin, limits, &unlocking, fonts, None) {
             Ok(mut session) => {
                 if let Some(name) = name {
                     session.name_package(name);
@@ -356,9 +415,7 @@ impl Viewer {
                 true
             }
             Err(e) => {
-                self.refuse(OpenRefusal::UnreadablePptx {
-                    reason: reason::doc_error(&e),
-                });
+                self.refuse_package(&e, from, unlocking);
                 false
             }
         }
@@ -395,6 +452,7 @@ impl Viewer {
     /// without the deck module ([`ENTRY`]) is answered with
     /// [`OpenRefusal::NotAPresentationFolder`]. Says whether it opened.
     pub fn open_files(&mut self, name: &str, files: Files, fonts: Option<Arc<AppFonts>>) -> bool {
+        self.forget_locked();
         if !files.contains_key(ENTRY) {
             self.refuse(OpenRefusal::NotAPresentationFolder {
                 name: shown_name(name),
@@ -408,7 +466,7 @@ impl Viewer {
             let build =
                 Session::view_files_stepping(files, ENTRY, fonts, Some(Arc::clone(&progress)));
             let chosen = (name.to_string(), RecentKind::Folder);
-            self.start_stepped(async move { Ok(build.await) }, progress, chosen, None);
+            self.start_stepped(async move { Ok(build.await) }, progress, chosen, None, None);
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -489,6 +547,18 @@ mod tests {
                 Args::new().number("number", 9.0).number("count", 12.0),
             ))
         );
+    }
+
+    /// A file handed over by name (the browser's) is a presentation package by any of its
+    /// kinds' extensions, in any case.
+    #[test]
+    fn every_presentation_package_kind_is_handed_over_as_pptx() {
+        for name in ["a.pptx", "a.PPTM", "a.ppsx", "a.ppsm", "a.potx", "a.Potm"] {
+            assert!(is_pptx(name), "{name}");
+        }
+        for name in ["a.docx", "a.ppt", "pptx", "a.pptx.txt"] {
+            assert!(!is_pptx(name), "{name}");
+        }
     }
 
     /// Bytes read into memory fill the bar as they come.
