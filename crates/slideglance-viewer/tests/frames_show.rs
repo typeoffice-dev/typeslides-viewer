@@ -49,10 +49,12 @@ fn show(name: &str) -> Harness<'static, Framed> {
     h
 }
 
+/// Runs `command` and settles: the pictures the command asks for land over frames a run would
+/// count against its limit.
 fn run(h: &mut Harness<'static, Framed>, command: Command) {
     let ctx = h.ctx.clone();
     assert!(h.state_mut().viewer.run(&ctx, command), "{command:?} ran");
-    h.run();
+    settle(h, |s| &s.viewer);
 }
 
 /// Moves the pointer to `at`, so the show tools bar shows.
@@ -140,10 +142,11 @@ fn long_show(name: &str, at: usize) -> Harness<'static, Framed> {
         1,
     );
     std::fs::write(&entry, source).unwrap();
-    let mut viewer = viewer_in(&dir);
-    viewer.open_path(&deck);
-    support::opened(&mut viewer);
-    let mut h = framed(viewer, Language::Korean, SCREEN);
+    // The harness settles on the start page first: the 24 slides' pictures landing would count
+    // against its first run's frames.
+    let mut h = framed(viewer_in(&dir), Language::Korean, SCREEN);
+    h.state_mut().viewer.open_path(&deck);
+    support::opened(&mut h.state_mut().viewer);
     settle(&mut h, |s| &s.viewer);
     assert_eq!(support::slides(&h.state().viewer), 24);
     h.state_mut().viewer.go_to(at);
@@ -196,8 +199,25 @@ fn grid_scrolls_past_the_screen() {
     assert!(!on_screen(&h, "1"));
     assert!(
         viewer(&h).checked(Command::AllSlides),
-        "the wheel steps no slide"
+        "the wheel closes no grid"
     );
+    assert_eq!(viewer(&h).showing(), Some(0), "the wheel steps no slide");
+    // A mouse wheel's notches, which turn the show over its slide, turn nothing over the grid.
+    for _ in 0..4 {
+        h.event(Event::MouseWheel {
+            unit: MouseWheelUnit::Line,
+            delta: vec2(0.0, -1.0),
+            modifiers: Modifiers::NONE,
+            phase: TouchPhase::Move,
+            source: MouseWheelSource::Wheel,
+        });
+        for _ in 0..30 {
+            h.step();
+        }
+    }
+    settle(&mut h, |s| &s.viewer);
+    assert_eq!(viewer(&h).showing(), Some(0), "a notch steps no slide");
+    assert!(viewer(&h).checked(Command::AllSlides));
     // Home chooses the first slide and scrolls back to it; the arrows move the choice, End and
     // Page Down bring the last row back, and Return goes to the slide chosen.
     key(&mut h, Key::Home);
@@ -256,6 +276,72 @@ fn grid_draws_only_the_rows_on_screen() {
         "the first row left the screen"
     );
     assert!((4..24).contains(&previews(&h)));
+}
+
+/// A finger drawn from `from` to `to` over a dozen frames, as a browser on a touch screen
+/// reports it: once the finger lifts the pointer is gone, as egui's web runner reports.
+fn finger_drag(h: &mut Harness<'static, Framed>, from: Pos2, to: Pos2) {
+    support::touch::finger(h, from, TouchPhase::Start);
+    h.step();
+    for i in 1..=12 {
+        let at = from + (to - from) * (i as f32 / 12.0);
+        support::touch::finger(h, at, TouchPhase::Move);
+        h.step();
+    }
+    support::touch::finger(h, to, TouchPhase::End);
+    h.event(Event::PointerGone);
+    // The rows coast on after the finger lifts.
+    for _ in 0..120 {
+        h.step();
+    }
+}
+
+#[test]
+fn grid_owns_finger_drags() {
+    let mut h = long_show("frames-show-grid-finger", 22);
+    run(&mut h, Command::AllSlides);
+    settle(&mut h, |s| &s.viewer);
+    assert!(on_screen(&h, "23"));
+    // Up and down scroll the rows; left and right, which step the show over its slide, and a
+    // slant step nothing over the grid either, nor end the show.
+    for (from, to) in [
+        (pos2(640.0, 200.0), pos2(640.0, 650.0)),
+        (pos2(640.0, 650.0), pos2(640.0, 150.0)),
+        (pos2(1000.0, 400.0), pos2(200.0, 380.0)),
+        (pos2(200.0, 400.0), pos2(1000.0, 420.0)),
+        (pos2(1000.0, 600.0), pos2(300.0, 200.0)),
+    ] {
+        finger_drag(&mut h, from, to);
+        settle(&mut h, |s| &s.viewer);
+        assert_eq!(
+            viewer(&h).view(),
+            View::Show,
+            "a drag {from:?} to {to:?} ended the show"
+        );
+        assert!(
+            viewer(&h).checked(Command::AllSlides),
+            "a drag {from:?} to {to:?} closed the grid"
+        );
+        assert_eq!(
+            viewer(&h).showing(),
+            Some(22),
+            "a drag {from:?} to {to:?} stepped the show"
+        );
+    }
+    // The drag down from the last rows brought the first row back.
+    finger_drag(&mut h, pos2(640.0, 100.0), pos2(640.0, 700.0));
+    finger_drag(&mut h, pos2(640.0, 100.0), pos2(640.0, 700.0));
+    settle(&mut h, |s| &s.viewer);
+    assert!(
+        on_screen(&h, "1"),
+        "a finger drawn down scrolls the grid back up"
+    );
+    // A tap still goes to the slide tapped.
+    let one = h.get_by_label("1").rect().center();
+    support::touch::tap(&mut h, one);
+    settle(&mut h, |s| &s.viewer);
+    assert!(!viewer(&h).checked(Command::AllSlides));
+    assert_eq!(viewer(&h).showing(), Some(0));
 }
 
 #[test]

@@ -690,6 +690,12 @@ impl Viewer {
             return;
         };
         tools.swallow_press = false;
+        // Over the all-slides grid a finger scrolls its rows: no pinch, spread or held laser
+        // reaches the slide under it.
+        if tools.grid {
+            tools.pinch = None;
+            return;
+        }
         let mut command = None;
         match multi {
             Some(m) => {
