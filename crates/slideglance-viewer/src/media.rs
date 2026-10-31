@@ -34,7 +34,7 @@ use crate::links::file_name;
 use crate::shown::Shown;
 
 #[cfg(not(target_arch = "wasm32"))]
-use crate::link_target::{confirmed, lexical};
+use crate::link_target::{confirmed_of, lexical_of};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::recent::RecentKind;
 
@@ -140,17 +140,37 @@ pub(crate) enum Unplayable {
     Linked(String),
 }
 
-/// The kinds a linked media file plays as, by lowercase extension.
+/// The kinds a linked file plays as, by lowercase extension.
 #[cfg(not(target_arch = "wasm32"))]
-const MEDIA_KINDS: [&str; 11] = [
-    "mp3", "m4a", "wav", "aac", "aiff", "mp4", "m4v", "mov", "avi", "wmv", "vtt",
+const PLAYABLE: &[&str] = &[
+    "mp3", "m4a", "wav", "aac", "aiff", "mp4", "m4v", "mov", "avi", "wmv",
 ];
 
-/// The file `source` names in `deck`, opened at `opened`.
+/// The kinds a linked caption track is read as, by lowercase extension.
+#[cfg(not(target_arch = "wasm32"))]
+const CAPTION_KINDS: &[&str] = &["vtt"];
+
+/// The media file `source` names in `deck`, opened at `opened`.
 pub(crate) fn media_file(
     deck: &Deck,
     source: &MediaSource,
     #[cfg(not(target_arch = "wasm32"))] opened: Option<(&Path, RecentKind)>,
+) -> Result<MediaFile, Unplayable> {
+    source_file(
+        deck,
+        source,
+        #[cfg(not(target_arch = "wasm32"))]
+        (PLAYABLE, opened),
+    )
+}
+
+/// The file `source` names in `deck`: a deck file's bytes, an online address, or a linked file
+/// whose kind is one of `kinds`, both as the link names it and as the file it resolves to (a
+/// link to a sound whose target is another kind of file is not played).
+fn source_file(
+    deck: &Deck,
+    source: &MediaSource,
+    #[cfg(not(target_arch = "wasm32"))] (kinds, opened): (&[&str], Option<(&Path, RecentKind)>),
 ) -> Result<MediaFile, Unplayable> {
     match source {
         MediaSource::Embedded(path) => {
@@ -164,17 +184,11 @@ pub(crate) fn media_file(
         MediaSource::Linked(url) if source.online() => Ok(MediaFile::Web(url.clone())),
         #[cfg(not(target_arch = "wasm32"))]
         MediaSource::Linked(link) => {
-            let path = lexical(link, opened).map_err(|_| Unplayable::Linked(link.clone()))?;
-            let kind = path
-                .extension()
-                .map(|e| e.to_string_lossy().to_ascii_lowercase())
-                .unwrap_or_default();
-            if !MEDIA_KINDS.contains(&kind.as_str()) {
-                return Err(Unplayable::Linked(link.clone()));
-            }
-            confirmed(&path)
-                .map(MediaFile::Path)
-                .map_err(|_| Unplayable::Linked(link.clone()))
+            let refused = || Unplayable::Linked(link.clone());
+            let path = lexical_of(link, opened, kinds).map_err(|_| refused())?;
+            // The file the link resolves to, symbolic links followed, is of the kind too.
+            let target = confirmed_of(&path, kinds).map_err(|_| refused())?;
+            Ok(MediaFile::Path(target))
         }
         #[cfg(target_arch = "wasm32")]
         MediaSource::Linked(link) => Err(Unplayable::Linked(link.clone())),
@@ -190,11 +204,11 @@ pub(crate) fn captions(
     tracks
         .iter()
         .filter_map(|t| {
-            let file = media_file(
+            let file = source_file(
                 deck,
                 &t.source,
                 #[cfg(not(target_arch = "wasm32"))]
-                opened,
+                (CAPTION_KINDS, opened),
             )
             .ok()?;
             Some(Caption {
@@ -623,5 +637,48 @@ mod tests {
         // A script address or a file that is not a sound or a video is not played.
         assert!(file("javascript:alert(1)").is_err());
         assert!(file("file:///etc/passwd").is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_file_plays_only_when_it_and_its_target_are_of_the_kind() {
+        let dir = std::env::temp_dir().join(format!("sg-media-links-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("made");
+        let dir = std::fs::canonicalize(&dir).expect("resolves");
+        let write = |name: &str| {
+            let path = dir.join(name);
+            std::fs::write(&path, b"bytes").expect("written");
+            path
+        };
+        let clip = write("clip.mp4");
+        let payload = write("payload.txt");
+        let cues = write("cues.vtt");
+        // A link named as a video whose file is a text file.
+        let disguised = dir.join("disguised.mp4");
+        std::os::unix::fs::symlink(&payload, &disguised).expect("linked");
+        let deck = Deck::default();
+        let linked = |path: &Path| MediaSource::Linked(path.to_string_lossy().into_owned());
+        assert_eq!(
+            media_file(&deck, &linked(&clip), None),
+            Ok(MediaFile::Path(clip.clone()))
+        );
+        assert!(
+            media_file(&deck, &linked(&disguised), None).is_err(),
+            "a link to a video whose target is a text file"
+        );
+        assert!(
+            media_file(&deck, &linked(&cues), None).is_err(),
+            "a caption track does not play"
+        );
+        let track = |path: &Path| CaptionTrack {
+            label: "English".into(),
+            lang: None,
+            source: linked(path),
+        };
+        let read = captions(&deck, &[track(&cues), track(&clip)], None);
+        assert_eq!(read.len(), 1, "only the WebVTT file is a caption track");
+        assert_eq!(read[0].file, MediaFile::Path(cues));
+        std::fs::remove_dir_all(&dir).expect("removed");
     }
 }

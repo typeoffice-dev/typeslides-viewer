@@ -78,6 +78,16 @@ pub(crate) enum Refusal {
 /// The path `link` names for the presentation opened at `opened`, checked without asking the
 /// file system; or why it is not opened.
 pub(crate) fn lexical(link: &str, opened: Option<(&Path, RecentKind)>) -> Result<PathBuf, Refusal> {
+    lexical_of(link, opened, &OPENED)
+}
+
+/// [`lexical`] for a link whose file is one of `kinds` (lowercase extensions) rather than one of
+/// [`OPENED`]: a caption track read by the show, which no link opens.
+pub(crate) fn lexical_of(
+    link: &str,
+    opened: Option<(&Path, RecentKind)>,
+    kinds: &[&str],
+) -> Result<PathBuf, Refusal> {
     let local = local_path(link)?;
     let path = normalized(&local)?;
     let path = if path.is_absolute() || has_drive(&local) {
@@ -88,7 +98,7 @@ pub(crate) fn lexical(link: &str, opened: Option<(&Path, RecentKind)>) -> Result
             None => return Err(Refusal::Missing { looked: path }),
         }
     };
-    if !allowed(&path) {
+    if !allowed(&path, kinds) {
         return Err(Refusal::Kind {
             name: name_of(&path),
         });
@@ -99,6 +109,12 @@ pub(crate) fn lexical(link: &str, opened: Option<(&Path, RecentKind)>) -> Result
 /// The file the confirmed `path` resolves to, symbolic links followed, checked on the file
 /// system; or why it is not opened.
 pub(crate) fn confirmed(path: &Path) -> Result<PathBuf, Refusal> {
+    confirmed_of(path, &OPENED)
+}
+
+/// [`confirmed`] for a file whose kind is one of `kinds` (lowercase extensions): the file it
+/// resolves to must be one of them too.
+pub(crate) fn confirmed_of(path: &Path, kinds: &[&str]) -> Result<PathBuf, Refusal> {
     let missing = || Refusal::Missing {
         looked: path.to_path_buf(),
     };
@@ -107,7 +123,7 @@ pub(crate) fn confirmed(path: &Path) -> Result<PathBuf, Refusal> {
         return Err(Refusal::Remote);
     }
     let meta = std::fs::metadata(&target).map_err(|_| missing())?;
-    if !meta.is_file() || executable(&meta) || !allowed(&target) {
+    if !meta.is_file() || executable(&meta) || !allowed(&target, kinds) {
         return Err(Refusal::Kind {
             name: name_of(&target),
         });
@@ -122,11 +138,11 @@ fn checked(link: &str, opened: Option<(&Path, RecentKind)>) -> Result<PathBuf, R
     confirmed(&lexical(link, opened)?)
 }
 
-/// Whether `path`'s extension is one of [`OPENED`].
-fn allowed(path: &Path) -> bool {
+/// Whether `path`'s lowercase extension is one of `kinds`.
+pub(crate) fn allowed(path: &Path, kinds: &[&str]) -> bool {
     path.extension()
         .map(|e| e.to_string_lossy().to_ascii_lowercase())
-        .is_some_and(|e| OPENED.contains(&e.as_str()))
+        .is_some_and(|e| kinds.contains(&e.as_str()))
 }
 
 /// The name a refusal shows for `path`: its last component.
