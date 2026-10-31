@@ -93,6 +93,15 @@ pub enum Command {
     Next,
     Previous,
     PlayTrigger,
+    MediaPlayPause,
+    MediaStop,
+    MediaSeekForward,
+    MediaSeekBack,
+    MediaNextBookmark,
+    MediaPreviousBookmark,
+    MediaVolumeUp,
+    MediaVolumeDown,
+    MediaMute,
     GoToNumber,
     AllSlides,
     BlackScreen,
@@ -124,15 +133,6 @@ pub enum Command {
     UnhideSlide,
     ShowHidden,
     SlideList,
-    MediaPlayPause,
-    MediaStop,
-    MediaSeekForward,
-    MediaSeekBack,
-    MediaNextBookmark,
-    MediaPreviousBookmark,
-    MediaVolumeUp,
-    MediaVolumeDown,
-    MediaMute,
 }
 
 impl Command {
@@ -508,6 +508,17 @@ pub const COMMANDS: &[CommandSpec] = &[
         within(SHOWS), false,
     ),
     row(C::PlayTrigger, "play-trigger", S, VIEWER_COMMAND_PLAY_TRIGGER, None, &[Input::ShapeClick], When { views: SHOWS, over_pages: false, needs: Need::Trigger }, false),
+    // The media of the slide shown: the one whose controls the pointer stands on, else the one
+    // started last (viewer.md 「보기」 미디어).
+    row(C::MediaPlayPause, "media-play-pause", S, VIEWER_COMMAND_MEDIA_PLAY_PAUSE, None, &[alt(Key::P)], When { views: SHOWS, over_pages: false, needs: Need::Media }, false),
+    row(C::MediaStop, "media-stop", S, VIEWER_COMMAND_MEDIA_STOP, None, &[alt(Key::Q)], When { views: SHOWS, over_pages: false, needs: Need::Media }, false),
+    row(C::MediaSeekForward, "media-seek-forward", S, VIEWER_COMMAND_MEDIA_SEEK_FORWARD, None, &[alt_shift(Key::PageDown)], When { views: SHOWS, over_pages: false, needs: Need::Media }, false),
+    row(C::MediaSeekBack, "media-seek-back", S, VIEWER_COMMAND_MEDIA_SEEK_BACK, None, &[alt_shift(Key::PageUp)], When { views: SHOWS, over_pages: false, needs: Need::Media }, false),
+    row(C::MediaNextBookmark, "media-next-bookmark", S, VIEWER_COMMAND_MEDIA_NEXT_BOOKMARK, None, &[alt(Key::End)], When { views: SHOWS, over_pages: false, needs: Need::Media }, false),
+    row(C::MediaPreviousBookmark, "media-previous-bookmark", S, VIEWER_COMMAND_MEDIA_PREVIOUS_BOOKMARK, None, &[alt(Key::Home)], When { views: SHOWS, over_pages: false, needs: Need::Media }, false),
+    row(C::MediaVolumeUp, "media-volume-up", S, VIEWER_COMMAND_MEDIA_VOLUME_UP, None, &[alt(Key::ArrowUp)], When { views: SHOWS, over_pages: false, needs: Need::Media }, false),
+    row(C::MediaVolumeDown, "media-volume-down", S, VIEWER_COMMAND_MEDIA_VOLUME_DOWN, None, &[alt(Key::ArrowDown)], When { views: SHOWS, over_pages: false, needs: Need::Media }, false),
+    row(C::MediaMute, "media-mute", S, VIEWER_COMMAND_MEDIA_MUTE, None, &[alt(Key::U)], When { views: SHOWS, over_pages: false, needs: Need::Media }, false),
     row(C::GoToNumber, "go-to-number", S, VIEWER_COMMAND_GO_TO_NUMBER, None, &[Input::NumberThenReturn], with_slides(SHOWS), false),
     row(C::AllSlides, "all-slides", S, VIEWER_COMMAND_ALL_SLIDES, Some(Icon::SlideGrid), &[bare(Key::G)], with_slides(SHOW), false),
     row(C::BlackScreen, "black-screen", S, VIEWER_COMMAND_BLACK_SCREEN, None, &[bare(Key::B)], with_slides(SHOW), false),
@@ -541,17 +552,6 @@ pub const COMMANDS: &[CommandSpec] = &[
     row(C::UnhideSlide, "unhide-slide", S, VIEWER_COMMAND_UNHIDE_SLIDE, None, &[], When { views: BARRED, over_pages: false, needs: Need::HiddenSlide }, false),
     row(C::ShowHidden, "show-hidden", S, VIEWER_COMMAND_SHOW_HIDDEN, None, &[], with_slides(ALL), false),
     row(C::SlideList, "slide-list", V, VIEWER_COMMAND_SLIDE_LIST, None, &[], When { views: NORMAL, over_pages: false, needs: Need::Drawer }, false),
-    // The media of the slide shown: the one whose controls the pointer stands on, else the one
-    // started last (viewer.md 「보기」 미디어).
-    row(C::MediaPlayPause, "media-play-pause", S, VIEWER_COMMAND_MEDIA_PLAY_PAUSE, None, &[alt(Key::P)], When { views: SHOWS, over_pages: false, needs: Need::Media }, false),
-    row(C::MediaStop, "media-stop", S, VIEWER_COMMAND_MEDIA_STOP, None, &[alt(Key::Q)], When { views: SHOWS, over_pages: false, needs: Need::Media }, false),
-    row(C::MediaSeekForward, "media-seek-forward", S, VIEWER_COMMAND_MEDIA_SEEK_FORWARD, None, &[alt_shift(Key::PageDown)], When { views: SHOWS, over_pages: false, needs: Need::Media }, false),
-    row(C::MediaSeekBack, "media-seek-back", S, VIEWER_COMMAND_MEDIA_SEEK_BACK, None, &[alt_shift(Key::PageUp)], When { views: SHOWS, over_pages: false, needs: Need::Media }, false),
-    row(C::MediaNextBookmark, "media-next-bookmark", S, VIEWER_COMMAND_MEDIA_NEXT_BOOKMARK, None, &[alt(Key::End)], When { views: SHOWS, over_pages: false, needs: Need::Media }, false),
-    row(C::MediaPreviousBookmark, "media-previous-bookmark", S, VIEWER_COMMAND_MEDIA_PREVIOUS_BOOKMARK, None, &[alt(Key::Home)], When { views: SHOWS, over_pages: false, needs: Need::Media }, false),
-    row(C::MediaVolumeUp, "media-volume-up", S, VIEWER_COMMAND_MEDIA_VOLUME_UP, None, &[alt(Key::ArrowUp)], When { views: SHOWS, over_pages: false, needs: Need::Media }, false),
-    row(C::MediaVolumeDown, "media-volume-down", S, VIEWER_COMMAND_MEDIA_VOLUME_DOWN, None, &[alt(Key::ArrowDown)], When { views: SHOWS, over_pages: false, needs: Need::Media }, false),
-    row(C::MediaMute, "media-mute", S, VIEWER_COMMAND_MEDIA_MUTE, None, &[alt(Key::U)], When { views: SHOWS, over_pages: false, needs: Need::Media }, false),
 ];
 
 /// The rows of the menu a secondary click on an element of the slide opens (viewer.md

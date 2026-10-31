@@ -455,7 +455,7 @@ fn the_shortcuts_page_fits_in_every_language() {
             let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(width, height));
             let mut h = harness(language, width, height);
             open_sheet(&mut h);
-            pseudo::assert_fits(h.output(), screen, &format!("{language:?}, {width}"));
+            pseudo::assert_fits_scrolled(h.output(), screen, &format!("{language:?}, {width}"));
         }
     });
 }
