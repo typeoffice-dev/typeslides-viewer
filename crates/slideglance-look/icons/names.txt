@@ -44,3 +44,14 @@ more_horizontal
 accessibility
 speaker_2
 speaker_mute
+highlight
+eraser
+lasso
+shapes
+arrow_undo
+arrow_redo
+re_order_dots_vertical
+re_order_dots_horizontal
+line_horizontal_1
+delete
+eraser_segment

@@ -66,6 +66,18 @@ impl MenuKind {
         self.metrics_in(ui).text
     }
 
+    /// The colour of a row's name in a menu of this kind in `ui`'s form.
+    #[must_use]
+    pub fn text_color(self, ui: &Ui) -> Color32 {
+        self.metrics_in(ui).ink
+    }
+
+    /// The space a row keeps around its content, across and down, in `ui`'s form.
+    #[must_use]
+    pub fn padding(self, ui: &Ui) -> (f32, f32) {
+        self.metrics_in(ui).padding
+    }
+
     fn metrics(self, p: &Palette) -> Metrics {
         match self {
             // Rows and separators: mockup `.vw-ddm div`, `.popmenu hr`, `.popmenu small`.
