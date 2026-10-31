@@ -422,9 +422,14 @@ fn pen() {
         viewer(&h).enabled(Command::ClearInk),
         "the stroke left no ink"
     );
-    h.get_by_role_and_label(Role::Button, "펜").click();
+    // The show tools bar's 「펜」, drawn after the ink tools bar's.
+    h.query_all_by_role_and_label(Role::Button, "펜")
+        .last()
+        .expect("the show tools bar's pen")
+        .click();
     h.run();
-    h.get_by_label("형광펜");
+    // The pen menu's 「형광펜」, beside the ink tools bar's button.
+    assert!(h.query_all_by_label("형광펜").count() >= 2, "the pen menu is open");
     h.snapshot("show_pen");
 }
 
@@ -459,7 +464,9 @@ fn every_show_frame_fits_in_every_language() {
                 .as_str()
                 .to_owned()
         };
-        h.get_by_role_and_label(Role::Button, &label(Command::Pen))
+        h.query_all_by_role_and_label(Role::Button, &label(Command::Pen))
+            .last()
+            .expect("the show tools bar's pen")
             .click();
         h.run();
         pseudo::assert_fits(h.output(), screen, &format!("pen menu, {language:?}"));

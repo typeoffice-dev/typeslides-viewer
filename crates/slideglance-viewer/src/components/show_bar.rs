@@ -113,6 +113,33 @@ pub fn bar_rect(screen: Rect, place: &BarPlace, size: Vec2, slide: Option<Rect>)
     }
 }
 
+/// `place` for a bar holding `content` on `screen`: as it is when the bar fits along its edge,
+/// else along the nearest edge across (the top for the left and the right, the left for the
+/// top and the bottom), centred, as on a phone held sideways.
+#[must_use]
+pub fn fitting(place: BarPlace, content: BarContent, screen: Rect, touch: bool) -> BarPlace {
+    if place.folded {
+        return place;
+    }
+    let upright = place.edge.upright();
+    let size = bar_size(content, upright, touch, false);
+    let fits = match upright {
+        true => size.y <= screen.height() - 2.0 * show::TOOLS_LEFT,
+        false => size.x <= screen.width() - 2.0 * show::TOOLS_LEFT,
+    };
+    if fits {
+        return place;
+    }
+    BarPlace {
+        edge: match upright {
+            true => Edge::Top,
+            false => Edge::Left,
+        },
+        along: 0.5,
+        ..place
+    }
+}
+
 /// `rect` moved clear of `other` within `screen` when the two overlap: an upright bar goes up
 /// above it (down below it when it stands lower), a bar lying across goes beside it, the gap
 /// between them a bar's gap; kept inside the screen's margin.
@@ -435,6 +462,22 @@ mod tests {
         assert_eq!(moved.bottom(), controls.top() - 2.0 * show::TOOLS_GAP);
         let apart = Rect::from_min_size(pos2(1200.0, 72.0), vec2(60.0, 575.0));
         assert_eq!(clear_of(apart, controls, screen, true), apart);
+    }
+
+    #[test]
+    fn a_bar_too_long_for_its_edge_lies_along_the_top() {
+        let content = BarContent {
+            buttons: 11,
+            rules: 3,
+            extra: 0.0,
+        };
+        let phone = Rect::from_min_size(Pos2::ZERO, vec2(852.0, 393.0));
+        let p = fitting(place(Edge::Left, 0.5), content, phone, true);
+        assert_eq!(p.edge, Edge::Top);
+        assert_eq!(
+            fitting(place(Edge::Left, 0.5), content, SCREEN, true).edge,
+            Edge::Left
+        );
     }
 
     #[test]

@@ -33,9 +33,9 @@ use egui::{Pos2, Rect, Vec2, pos2, vec2};
 use slideglance_look::tokens::show::{SLIDE_ZOOM, ZOOM_ARROW_STEP};
 
 use crate::components::GridKey;
-use crate::normal::ListMotion;
 use crate::ink_aids::{HOLD_TO_STRAIGHTEN, erased, smoothed, snapped, straightened, touches};
 use crate::ink_shapes::recognised;
+use crate::normal::ListMotion;
 
 /// The most strokes a slide keeps: a stroke past it takes the place of the slide's oldest.
 pub(crate) const MAX_STROKES: usize = 1024;
