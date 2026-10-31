@@ -341,6 +341,9 @@ fn every_command_runs_from_each_of_its_keys() {
                         assert!(!v.enabled(spec.command), "{:?}", spec.command);
                     }
                 }
+                // Media playing needs a deck with media: tests/media.rs runs each media command
+                // from its keys.
+                (Need::Media, _) => {}
                 (_, Input::Chord(chord)) => {
                     enable(&ctx, &mut v, spec.command);
                     let before = seen(&v);
