@@ -382,6 +382,7 @@ impl InkEditor {
     }
 
     /// The step that adds a part holding `traces` to the slide `slide`, asked of the session.
+    #[cfg(test)]
     pub(crate) fn add(&mut self, slide: usize, traces: Vec<InkTrace>) -> bool {
         self.add_parts(slide, vec![traces])
     }

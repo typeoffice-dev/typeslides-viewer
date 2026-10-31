@@ -17,7 +17,8 @@ use crate::Viewer;
 use crate::commands::Command;
 use crate::components::{
     BarContent, BarGrip, BarRule, InkDotButton, ShowBar, ShowMenuPressed, ShowMenuRow,
-    ShowToolButton, bar_rect, bar_size, clear_of, dropped_place, named_extra, show_menu, tool_menu,
+    ShowToolButton, bar_rect, bar_size, clear_of, dropped_place, fitting, named_extra, show_menu,
+    tool_menu,
 };
 use crate::keys::{
     VIEWER_SHOW_BAR_CLOSE, VIEWER_SHOW_BAR_FOLD, VIEWER_SHOW_BAR_GRIP, VIEWER_SHOW_BAR_PIN,
@@ -226,8 +227,9 @@ impl Viewer {
         self.draw_bar(ctx, bar, place, screen, slide, None)
     }
 
-    /// The place `bar` stands at now: where a drag of its grip would drop it, or its setting.
-    fn placed(&self, bar: Bar, _screen: Rect) -> BarPlace {
+    /// The place `bar` stands at now: where a drag of its grip would drop it, or its setting,
+    /// along another edge when it does not fit along its own on `screen`.
+    fn placed(&self, bar: Bar, screen: Rect) -> BarPlace {
         let mut place = bar.place(&self.settings.show_bars);
         if let Some(drag) = self.show.as_ref().and_then(|s| s.bar_drag)
             && drag.bar == bar
@@ -236,7 +238,12 @@ impl Viewer {
             place.along = drag.along;
             place.folded = false;
         }
-        place
+        let content = match bar {
+            // The show tools bar's named 「쇼 마침」 is left out: it fits wherever it stood.
+            Bar::Controls => return place,
+            Bar::Ink => Self::ink_bar_content(),
+        };
+        fitting(place, content, screen, self.touch_input)
     }
 
     fn draw_bar(

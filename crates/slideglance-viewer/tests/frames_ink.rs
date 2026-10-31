@@ -419,6 +419,37 @@ fn the_picker_gives_the_pen_its_colour_and_keeps_it_in_the_settings() {
 }
 
 #[test]
+fn the_bars_the_picker_and_the_bar_menu_fit_in_every_language() {
+    let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(WINDOW.0, WINDOW.1));
+    pseudo::every_language(|language| {
+        let (v, _) = opened(&format!("ink-fits-{language:?}"));
+        let mut h = framed(v, language, WINDOW);
+        show(&mut h);
+        stir(&mut h);
+        pseudo::assert_fits(h.output(), screen, &format!("two bars, {language:?}"));
+        let text = |key| {
+            Localizer::new(language, &resources())
+                .text(key)
+                .as_str()
+                .to_owned()
+        };
+        h.query_all_by_label(&text(slideglance_viewer::keys::VIEWER_SHOW_BAR_GRIP))
+            .next()
+            .expect("the ink bar's grip")
+            .click();
+        h.run();
+        pseudo::assert_fits(h.output(), screen, &format!("bar menu, {language:?}"));
+        h.key_press(Key::Escape);
+        h.run();
+        stir(&mut h);
+        h.get_by_label(&text(slideglance_viewer::keys::VIEWER_SHOW_COLOR_WIDTH))
+            .click();
+        h.run();
+        pseudo::assert_fits(h.output(), screen, &format!("picker, {language:?}"));
+    });
+}
+
+#[test]
 fn two_bars_snapshot() {
     let (v, _) = opened("ink-two-bars");
     let mut h = framed(v, Language::Korean, WINDOW);

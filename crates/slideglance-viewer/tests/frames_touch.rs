@@ -470,7 +470,12 @@ fn phone_show_upright_snapshot() {
     let mut h = shown_with_tools("phone_show_upright", View::Show, PHONE_SCREEN_UPRIGHT);
     // Two rows: 「쇼 마침」 · 「이전」 · 「다음」 over the rest.
     let next = h.get_by_label("다음").rect();
-    let pen = h.get_by_label("펜").rect();
+    // The show tools bar's 「펜」: of the two pens (the ink tools bar has one), the lower.
+    let pen = h
+        .query_all_by_label("펜")
+        .map(|n| n.rect())
+        .max_by(|a, b| a.top().total_cmp(&b.top()))
+        .expect("the show tools bar's pen");
     assert!(pen.top() > next.bottom(), "{next:?} {pen:?}");
     h.snapshot("phone_show_upright");
 }

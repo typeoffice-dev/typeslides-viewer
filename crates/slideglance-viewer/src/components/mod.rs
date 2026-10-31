@@ -77,7 +77,7 @@ pub(crate) use settings_parts::{AboutCard, Crumb, PageTitle, SettingGroup};
 pub(crate) use shortcut_sheet::{SheetGroup, SheetRow, ShortcutSheet};
 pub(crate) use show_bar::{
     BarContent, BarGrip, BarRule, InkDotButton, ShowBar, bar_rect, bar_size, clear_of,
-    dropped_place,
+    dropped_place, fitting,
 };
 pub(crate) use show_layers::{
     BlankScreen, GridKey, GridSlide, InkLayer, InkPick, ShowGrid, ShowMenuPressed, ShowMenuRow,
