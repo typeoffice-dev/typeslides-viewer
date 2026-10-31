@@ -974,8 +974,8 @@ export function webScenarios() {
       // The other media features on the page, one deck each (desktop/media_decks.py): the
       // transition's sound in an audio element, the cameo's camera in a video element over its
       // place (the browser's fake camera), the captions as the video element's track, the
-      // highlighted button darker while held and its sound, linked media playing nothing, and the
-      // animated GIF changing colour.
+      // highlighted button darker while held and its sound, linked media playing nothing, the
+      // bookmark commands on a video with bookmarks, and the animated GIF changing colour.
       id: "web/show-media-features",
       async run(ctx) {
         const decks = mediaDecks(ctx);
@@ -1052,6 +1052,34 @@ export function webScenarios() {
           await web.click(...centre([9, 10, 8, 4.5]));
           await sleep(1000);
           if ((await elements(web)).length !== 0) throw new Error("linked media played in the browser");
+        });
+        await usingPage(await WebPage.open(ctx), async (web) => {
+          await showOn(web, "bookmarks.pptx", 4);
+          await web.click(...centre([9, 10, 8, 4.5]));
+          await until(web, "the video", (m) => m.some((x) => x.tag === "video"));
+          await web.press(chord(ctx, "media-play-pause"));
+          const at = () => web.page.evaluate(() => {
+            const v = document.querySelector("video");
+            return v ? v.currentTime : -1;
+          });
+          const near = async (what, t) => {
+            const end = Date.now() + 5000;
+            while (Date.now() < end) {
+              if (Math.abs((await at()) - t) < 0.05) return;
+              await sleep(100);
+            }
+            throw new Error(`${what}: the video stands at ${await at()}, not at ${t}`);
+          };
+          // From wherever it paused, at most two presses reach the later bookmark.
+          for (let i = 0; i < 2 && Math.abs((await at()) - 0.75) > 0.05; i++) {
+            await web.press(chord(ctx, "media-next-bookmark"));
+            await sleep(400);
+          }
+          await near("media-next-bookmark", 0.75);
+          await web.press(chord(ctx, "media-previous-bookmark"));
+          await near("media-previous-bookmark", 0.25);
+          await web.press(chord(ctx, "media-next-bookmark"));
+          await near("media-next-bookmark again", 0.75);
         });
         await usingPage(await WebPage.open(ctx), async (web) => {
           await showOn(web, "gif.pptx", 4);
