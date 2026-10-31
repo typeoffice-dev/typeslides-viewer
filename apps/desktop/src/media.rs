@@ -11,7 +11,11 @@
 //!
 //! A file of the deck is written to a folder of this process under the system's temporary
 //! folder, one file a start, so each player is told apart by its path; the folder is removed
-//! when the host is dropped. The commands run in order on a thread of their own, so a slow
+//! when the host is dropped. The folder has a name no one can guess and is readable by this
+//! user alone, each file in it is created new (an existing file or a symbolic link there is never
+//! followed), and a file's extension comes from what its first bytes say it is, from a fixed list
+//! of sound and video formats; bytes that are none of them are not written, and nothing but a
+//! sound or a video is ever handed to the system to open. The commands run in order on a thread of their own, so a slow
 //! player never holds a frame. The thread asks QuickTime Player every half second which of its
 //! players ended.
 //!
@@ -19,8 +23,8 @@
 //! when they stop or the show ends.
 
 use std::collections::BTreeMap;
-use std::fs;
-use std::io;
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -31,6 +35,7 @@ use std::time::Duration;
 
 use eframe::egui::{Pos2, Rect};
 use slideglance_viewer::media::{HostCommand, MediaFile, MediaHost, MediaKind, PlayerId};
+use tempfile::TempDir;
 
 /// How often the thread asks the player which media ended.
 const POLL: Duration = Duration::from_millis(500);
@@ -51,9 +56,8 @@ impl Media {
         let ended = Arc::new(Mutex::new(Vec::new()));
         let lengths = Arc::new(Mutex::new(Vec::new()));
         let focus = Arc::new(AtomicBool::new(false));
-        let folder = std::env::temp_dir().join(format!("slideglance-media-{}", std::process::id()));
         let worker = Worker {
-            folder,
+            folder: None,
             players: BTreeMap::new(),
             cameras: BTreeMap::new(),
             recording: None,
@@ -113,7 +117,8 @@ struct Player {
 }
 
 struct Worker {
-    folder: PathBuf,
+    /// The private folder the files go to, made at the first file.
+    folder: Option<TempDir>,
     players: BTreeMap<PlayerId, Player>,
     /// The camera feeds shown, by slide and shape, and the name of the movie recording that
     /// shows them.
@@ -144,7 +149,58 @@ impl Worker {
         if let Some(name) = self.recording.take() {
             let _ = quicktime(&close_recording(&name));
         }
-        let _ = fs::remove_dir_all(&self.folder);
+        if let Some(folder) = self.folder.take()
+            && let Err(e) = folder.close()
+        {
+            log::warn!("media: the media folder was not removed: {e}");
+        }
+    }
+
+    /// The file a player plays for `file`, written into the private folder (whether it is this
+    /// host's copy): a deck file's bytes, or a copy of a linked file, each named for the format
+    /// its bytes are; a file that is no sound or video is refused.
+    fn write(&mut self, file: &MediaFile) -> io::Result<(PathBuf, bool)> {
+        match file {
+            MediaFile::Bytes { name, bytes } => {
+                let ext = format_of(bytes).ok_or_else(|| not_media(name))?;
+                let (path, mut out) = self.new_file(ext)?;
+                out.write_all(bytes)?;
+                Ok((path, true))
+            }
+            MediaFile::Path(source) => {
+                // A copy of its own, so this player is told apart from another of the same file.
+                let mut input = File::open(source)?;
+                let mut head = [0u8; HEAD];
+                let read = read_head(&mut input, &mut head)?;
+                let ext =
+                    format_of(&head[..read]).ok_or_else(|| not_media(&source.to_string_lossy()))?;
+                let (path, mut out) = self.new_file(ext)?;
+                out.write_all(&head[..read])?;
+                io::copy(&mut input, &mut out)?;
+                Ok((path, true))
+            }
+            MediaFile::Web(url) => Err(not_media(url)),
+        }
+    }
+
+    /// The private folder of this host, made the first time.
+    fn folder(&mut self) -> io::Result<PathBuf> {
+        if let Some(folder) = &self.folder {
+            return Ok(folder.path().to_path_buf());
+        }
+        let folder = private_folder()?;
+        let path = folder.path().to_path_buf();
+        self.folder = Some(folder);
+        Ok(path)
+    }
+
+    /// A new file of the folder for a medium of format `ext`, the next number naming it.
+    fn new_file(&mut self, ext: &str) -> io::Result<(PathBuf, File)> {
+        let folder = self.folder()?;
+        self.files += 1;
+        let path = folder.join(format!("{}.{ext}", self.files));
+        let file = create_new(&path)?;
+        Ok((path, file))
     }
 
     fn command(&mut self, command: HostCommand) {
@@ -200,35 +256,10 @@ impl Worker {
         looped: bool,
     ) -> io::Result<()> {
         self.stop(&id);
-        let (path, copy) = match file {
-            MediaFile::Bytes { name, bytes } => {
-                fs::create_dir_all(&self.folder)?;
-                self.files += 1;
-                let path = self
-                    .folder
-                    .join(format!("{}-{}", self.files, safe_name(name)));
-                fs::write(&path, bytes)?;
-                (path, true)
-            }
-            MediaFile::Path(path) => {
-                // A link of its own, so this player is told apart from another of the same
-                // file; a copy where the folder is on another disk.
-                fs::create_dir_all(&self.folder)?;
-                self.files += 1;
-                let name = path
-                    .file_name()
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_default();
-                let own = self
-                    .folder
-                    .join(format!("{}-{}", self.files, safe_name(&name)));
-                if fs::hard_link(path, &own).is_err() {
-                    fs::copy(path, &own)?;
-                }
-                (own, true)
-            }
-            MediaFile::Web(url) => return open_in_system(Path::new(url)),
-        };
+        if let MediaFile::Web(url) = file {
+            return open_address(url);
+        }
+        let (path, copy) = self.write(file)?;
         if !cfg!(target_os = "macos") {
             self.players.insert(
                 id,
@@ -353,23 +384,110 @@ impl Worker {
     }
 }
 
-/// `name` with only the characters a file name keeps everywhere.
-fn safe_name(name: &str) -> String {
-    let kept: String = name
-        .chars()
-        .map(|c| {
-            if c.is_alphanumeric() || matches!(c, '.' | '-' | '_') {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    if kept.is_empty() {
-        "media".to_owned()
-    } else {
-        kept
+/// How many first bytes [`format_of`] reads.
+const HEAD: usize = 16;
+
+/// The extension of the sound or video format `bytes` start with, from a fixed list: MPEG-4 and
+/// QuickTime (`ftyp`), MP3 (an ID3 tag or an MPEG audio frame), AAC (ADTS), WAV, AVI, AIFF,
+/// Windows Media (ASF) and WebM (Matroska); `None` for anything else.
+fn format_of(bytes: &[u8]) -> Option<&'static str> {
+    let at = |from: usize, sig: &[u8]| bytes.get(from..from + sig.len()) == Some(sig);
+    if at(4, b"ftyp") {
+        return Some(match bytes.get(8..12) {
+            Some(b"qt  ") => "mov",
+            Some(b"M4A ") | Some(b"M4B ") => "m4a",
+            Some(b"M4V ") => "m4v",
+            _ => "mp4",
+        });
     }
+    if at(0, b"RIFF") && at(8, b"WAVE") {
+        return Some("wav");
+    }
+    if at(0, b"RIFF") && at(8, b"AVI ") {
+        return Some("avi");
+    }
+    if at(0, b"FORM") && (at(8, b"AIFF") || at(8, b"AIFC")) {
+        return Some("aiff");
+    }
+    if at(0, &[0x30, 0x26, 0xB2, 0x75, 0x8E, 0x66, 0xCF, 0x11]) {
+        return Some("wmv");
+    }
+    if at(0, &[0x1A, 0x45, 0xDF, 0xA3]) {
+        return Some("webm");
+    }
+    if at(0, b"ID3") {
+        return Some("mp3");
+    }
+    match bytes {
+        // ADTS: the sync word and layer 0.
+        [0xFF, b, ..] if b & 0xF6 == 0xF0 => Some("aac"),
+        // An MPEG audio frame: the sync word and a layer other than the reserved one.
+        [0xFF, b, ..] if b & 0xE0 == 0xE0 && b & 0x06 != 0 => Some("mp3"),
+        _ => None,
+    }
+}
+
+/// Reads up to `head.len()` first bytes of `input`; how many it read.
+fn read_head(input: &mut File, head: &mut [u8]) -> io::Result<usize> {
+    let mut read = 0;
+    while read < head.len() {
+        match input.read(&mut head[read..])? {
+            0 => break,
+            n => read += n,
+        }
+    }
+    Ok(read)
+}
+
+/// The error for a file that is no sound or video this host plays.
+fn not_media(name: &str) -> io::Error {
+    io::Error::new(
+        io::ErrorKind::InvalidData,
+        format!("{name} is not a sound or video file"),
+    )
+}
+
+/// A folder under the system's temporary folder with a name no one can guess, made new (never
+/// an existing folder, so it is this user's) and, on Unix, open to this user alone: its mode is
+/// checked after it is made.
+fn private_folder() -> io::Result<TempDir> {
+    let mut builder = tempfile::Builder::new();
+    builder.prefix("slideglance-media-");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        builder.permissions(fs::Permissions::from_mode(0o700));
+    }
+    let folder = builder.tempdir()?;
+    let meta = fs::symlink_metadata(folder.path())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if !meta.is_dir() || meta.permissions().mode() & 0o077 != 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "the media folder is open to other users",
+            ));
+        }
+    }
+    #[cfg(not(unix))]
+    if !meta.is_dir() {
+        return Err(io::Error::other("the media folder is not a folder"));
+    }
+    Ok(folder)
+}
+
+/// `path` created new and written by this user alone; an existing file or a symbolic link there
+/// is an error, never followed.
+fn create_new(path: &Path) -> io::Result<File> {
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options.open(path)
 }
 
 /// `text` as an AppleScript string literal.
@@ -493,7 +611,21 @@ fn quicktime(script: &str) -> io::Result<String> {
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-/// Opens `target` in the app the system gives its kind, or a web address in the browser.
+/// Opens an online video's `url` in the browser; an address of any scheme but `http` and `https`
+/// is refused.
+fn open_address(url: &str) -> io::Result<()> {
+    let lower = url.to_ascii_lowercase();
+    if !(lower.starts_with("https://") || lower.starts_with("http://")) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("{url} is not a web address"),
+        ));
+    }
+    open_in_system(Path::new(url))
+}
+
+/// Opens `target` in the app the system gives its kind: a sound or video file of the host's
+/// folder, named for its format by [`format_of`], or a web address [`open_address`] checked.
 fn open_in_system(target: &Path) -> io::Result<()> {
     let program = if cfg!(target_os = "macos") {
         "open"
@@ -511,12 +643,107 @@ mod tests {
 
     use super::*;
 
+    impl Worker {
+        /// A worker no thread runs, for the file handling alone.
+        fn detached() -> Self {
+            Worker {
+                folder: None,
+                players: BTreeMap::new(),
+                cameras: BTreeMap::new(),
+                recording: None,
+                ended: Arc::default(),
+                lengths: Arc::default(),
+                focus: Arc::default(),
+                files: 0,
+            }
+        }
+    }
+
     #[test]
-    fn a_file_name_keeps_only_safe_characters_and_a_script_string_is_escaped() {
-        assert_eq!(safe_name("clip one.mp4"), "clip_one.mp4");
-        assert_eq!(safe_name("../x"), ".._x");
-        assert_eq!(safe_name(""), "media");
+    fn a_script_string_is_escaped() {
         assert_eq!(quoted(r#"a"b\c"#), r#""a\"b\\c""#);
+    }
+
+    #[test]
+    fn a_file_is_named_for_the_format_its_bytes_are_and_other_bytes_are_refused() {
+        let mp4 = [
+            0, 0, 0, 0x18, b'f', b't', b'y', b'p', b'i', b's', b'o', b'm',
+        ];
+        assert_eq!(format_of(&mp4), Some("mp4"));
+        assert_eq!(format_of(b"\0\0\0\x14ftypqt  "), Some("mov"));
+        assert_eq!(format_of(b"RIFF\0\0\0\0WAVEfmt "), Some("wav"));
+        assert_eq!(format_of(b"ID3\x04\0"), Some("mp3"));
+        assert_eq!(format_of(&[0xFF, 0xFB, 0x90, 0x00]), Some("mp3"));
+        assert_eq!(format_of(&[0xFF, 0xF1, 0x50, 0x80]), Some("aac"));
+        // A script, an executable and an archive a deck might embed under a media name.
+        assert_eq!(format_of(b"#!/bin/sh\nopen -a Calculator\n"), None);
+        assert_eq!(format_of(&[0xCF, 0xFA, 0xED, 0xFE, 7, 0, 0, 1]), None);
+        assert_eq!(format_of(b"PK\x03\x04\x14\0"), None);
+        assert_eq!(format_of(b"MZ\x90\0"), None);
+        assert_eq!(format_of(b""), None);
+    }
+
+    #[test]
+    fn a_deck_file_that_is_no_media_is_not_written_and_one_that_is_goes_to_a_private_folder() {
+        let mut worker = Worker::detached();
+        let script = MediaFile::Bytes {
+            name: "clip.command".into(),
+            bytes: Arc::from(&b"#!/bin/sh\necho owned\n"[..]),
+        };
+        let refused = worker.write(&script).expect_err("not media");
+        assert_eq!(refused.kind(), io::ErrorKind::InvalidData);
+        assert!(worker.folder.is_none(), "nothing was written");
+        let clip = MediaFile::Bytes {
+            name: "clip.command".into(),
+            bytes: Arc::from(&b"\0\0\0\x18ftypisom\0\0\0\0"[..]),
+        };
+        let (path, _) = worker.write(&clip).expect("written");
+        assert_eq!(
+            path.extension().and_then(|e| e.to_str()),
+            Some("mp4"),
+            "{path:?}"
+        );
+        let folder = path.parent().expect("a folder");
+        let name = folder.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        assert!(
+            name.starts_with("slideglance-media-")
+                && name != format!("slideglance-media-{}", std::process::id())
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(folder).expect("folder").permissions().mode() & 0o777;
+            assert_eq!(mode, 0o700, "the folder is this user's alone");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_is_created_new_and_a_symbolic_link_in_its_place_is_not_followed() {
+        let dir = private_folder().expect("folder");
+        let victim = dir.path().join("victim");
+        fs::write(&victim, b"keep").expect("written");
+        let planted = dir.path().join("1.mp4");
+        std::os::unix::fs::symlink(&victim, &planted).expect("linked");
+        let err = create_new(&planted).expect_err("not followed");
+        assert_eq!(err.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read(&victim).expect("read"), b"keep");
+    }
+
+    #[test]
+    fn only_a_web_address_opens_in_the_browser() {
+        for url in [
+            "file:///Applications/Calculator.app",
+            "/bin/sh",
+            "javascript:x",
+            "smb://host/x",
+        ] {
+            assert_eq!(
+                open_address(url).expect_err(url).kind(),
+                io::ErrorKind::InvalidInput,
+                "{url}"
+            );
+        }
     }
 
     #[test]
