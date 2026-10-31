@@ -113,6 +113,11 @@ impl CanvasState {
         &self.played
     }
 
+    /// The cache of the show's played slides, to set the time its animated GIFs stand at.
+    pub fn played_mut(&mut self) -> &mut PlayedCache {
+        &mut self.played
+    }
+
     /// The drawings and pictures kept.
     #[must_use]
     pub fn cache(&self) -> &SlideCache {
@@ -669,7 +674,8 @@ impl<'a, 'o> Canvas<'a, 'o> {
         let Some(slide) = self.deck.slides.get(self.index) else {
             return false;
         };
-        state.cache.source().is_some() && state.played.shows_rest(&slide.key, playing)
+        let drawn = state.cache.kept(&slide.key, self.index);
+        state.cache.source().is_some() && state.played.shows_rest(&slide.key, drawn, playing)
     }
 
     /// Leaves `margin` points of the space around a fitted slide ([`Zoom::Fit`]); a slide at
