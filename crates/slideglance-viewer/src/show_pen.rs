@@ -21,8 +21,8 @@ use slideglance_playback::ShowSettings;
 
 use crate::commands::{Command, Gesture, Notation, gesture_command, shortcut_text};
 use crate::components::{
-    BlankScreen, GridSlide, InkLayer, ShowGrid, ShowMenuPressed, ShowMenuRow, ShowToolButton,
-    show_menu,
+    BlankScreen, GridKey, GridSlide, InkLayer, ShowGrid, ShowMenuPressed, ShowMenuRow,
+    ShowToolButton, show_menu,
 };
 use crate::keys::{
     VIEWER_PRESENTER_INK_COLOR, VIEWER_SHOW_ALL_HIDDEN, VIEWER_SHOW_ALL_TITLE,
@@ -182,6 +182,8 @@ impl Viewer {
             Command::AllSlides => {
                 tools.ink.end();
                 tools.grid = !tools.grid;
+                tools.grid_chosen = None;
+                tools.grid_keys.clear();
             }
             Command::BlackScreen => tools.cover(Blank::Black),
             Command::WhiteScreen => tools.cover(Blank::White),
@@ -232,8 +234,22 @@ impl Viewer {
                 return taken;
             };
             if tools.grid {
-                if *key == Key::Escape || (*key == Key::G && plain) {
-                    tools.grid = false;
+                let grid_key = match key {
+                    Key::ArrowLeft => Some(GridKey::Left),
+                    Key::ArrowRight => Some(GridKey::Right),
+                    Key::ArrowUp => Some(GridKey::Up),
+                    Key::ArrowDown => Some(GridKey::Down),
+                    Key::PageUp => Some(GridKey::PageUp),
+                    Key::PageDown => Some(GridKey::PageDown),
+                    Key::Home => Some(GridKey::Home),
+                    Key::End => Some(GridKey::End),
+                    Key::Enter => Some(GridKey::Enter),
+                    _ => None,
+                };
+                match grid_key {
+                    Some(k) if plain => tools.grid_keys.push(k),
+                    _ if *key == Key::Escape || (*key == Key::G && plain) => tools.grid = false,
+                    _ => {}
                 }
                 taken.push(i);
                 continue;
@@ -450,7 +466,18 @@ impl Viewer {
             });
         }
         let heading = self.l10n.text(VIEWER_SHOW_ALL_TITLE);
-        if let Some(index) = ShowGrid::new(heading, &slides, ratio).show(ui) {
+        let (chosen, keys) = match self.show_ink_mut() {
+            Some(tools) => (tools.grid_chosen, std::mem::take(&mut tools.grid_keys)),
+            None => (None, Vec::new()),
+        };
+        let outcome = ShowGrid::new(heading, &slides, ratio)
+            .chosen(chosen)
+            .keys(&keys)
+            .show(ui);
+        if let Some(tools) = self.show_ink_mut() {
+            tools.grid_chosen = Some(outcome.chosen);
+        }
+        if let Some(index) = outcome.pressed {
             if let Some(tools) = self.show_ink_mut() {
                 tools.grid = false;
             }

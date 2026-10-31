@@ -349,6 +349,9 @@
     "web/show-after-open": {
       "covers": []
     },
+    "web/show-grid-scroll": {
+      "covers": []
+    },
     "web/show-trigger": {
       "covers": [
         "command:play-trigger@web"
@@ -568,6 +571,9 @@
         "frame:뷰어 · 슬라이드 쇼 · 열지 않는 파일",
         "frame:뷰어 · 슬라이드 쇼 · 열지 않는 위치"
       ]
+    },
+    "desktop/show-grid-scroll": {
+      "covers": []
     },
     "desktop/show-pen": {
       "covers": [

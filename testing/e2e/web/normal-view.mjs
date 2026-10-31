@@ -13,6 +13,7 @@ import { readPng } from "../lib/png.mjs";
 import { serve } from "../lib/serve.mjs";
 import { DECK_NAME } from "../desktop/helpers.mjs";
 import { VIEWPORT, WebPage, usingPage } from "./page.mjs";
+import { chord } from "./scenarios.mjs";
 
 /// The slowest frame the page may take while its list scrolls cold, at the 95th percentile and
 /// at most: a frame at 60 Hz is 16.7 ms, and the page draws no slide in a frame that scrolls.
@@ -228,6 +229,68 @@ async function fingerDrag(page, from, to, steps = 12) {
 
 export function normalViewScenarios() {
   return [
+    {
+      // The show's all-slides grid scrolls past the screen's foot (viewer.md 「보기」 슬라이드 쇼):
+      // the builder's feature deck, whose rows run far below the page. The pixels are read left
+      // of the scroll bar, so only the grid's own rows moving counts. On the desktop page the
+      // wheel scrolls it, End and Home bring the last and the first row with the chosen slide,
+      // and Return goes to the last slide; on the iPad a finger drag scrolls it.
+      id: "web/show-grid-scroll",
+      async run(ctx) {
+        const rows = { x: 0, y: 0, width: VIEWPORT.width - 40, height: VIEWPORT.height };
+        await usingPage(await WebPage.open(ctx), async (web) => {
+          await web.pickFolder(ctx.copy(ctx.decks.featureFolder, "feature-deck"));
+          await web.waitMark("slideglance-deck-drawn", 300000);
+          await web.press(chord(ctx, "from-start"));
+          await settled(web.page);
+          await web.press(chord(ctx, "all-slides"));
+          const top = await settled(web.page, rows);
+          await web.page.screenshot({ path: join(ctx.evidence, "web-show-grid-top.png") });
+          await web.page.mouse.move(VIEWPORT.width / 2, VIEWPORT.height / 2);
+          for (let i = 0; i < 8; i++) {
+            await web.page.mouse.wheel(0, 600);
+            await sleep(30);
+          }
+          const wheeled = await changedFrom(web.page, top, "the wheel over the grid", rows, 60000);
+          await web.page.screenshot({ path: join(ctx.evidence, "web-show-grid-wheel.png") });
+          await web.press("End");
+          const end = await changedFrom(web.page, wheeled, "End over the grid", rows, 60000);
+          await web.page.screenshot({ path: join(ctx.evidence, "web-show-grid-end.png") });
+          await web.press("Home");
+          if ((await settled(web.page, rows)) !== top) throw new Error("Home did not scroll the grid back to its first row");
+          await web.press("End");
+          if ((await settled(web.page, rows)) !== end) throw new Error("End again did not bring the last row back");
+          await web.press("Enter");
+          await changedFrom(web.page, end, "Return on the last slide", rows, 60000);
+          await web.page.screenshot({ path: join(ctx.evidence, "web-show-grid-last.png") });
+        });
+        const { page, errors, close } = await openOnIpad(ctx, ctx.decks.featurePptx);
+        try {
+          const size = page.viewportSize();
+          const area = { x: 0, y: 0, width: size.width - 40, height: size.height };
+          await page.keyboard.press("Meta+Shift+Enter");
+          await settled(page);
+          await page.keyboard.press("g");
+          const top = await settled(page, area);
+          await fingerDrag(page, { x: size.width / 2, y: size.height - 120 }, { x: size.width / 2, y: 120 });
+          await changedFrom(page, top, "a finger drag up the grid", area, 60000);
+          const dragged = join(ctx.evidence, "web-ipad-show-grid-drag.png");
+          await page.screenshot({ path: dragged });
+          // The grid still stands: a swipe the show took as a step would draw a slide in place
+          // of the grid's #191919.
+          const { width, height, data } = readPng(dragged);
+          let dark = 0;
+          for (let i = 0; i < width * height; i++) {
+            const j = i * 4;
+            if (Math.abs(data[j] - 0x19) <= 3 && Math.abs(data[j + 1] - 0x19) <= 3 && Math.abs(data[j + 2] - 0x19) <= 3) dark++;
+          }
+          if (dark / (width * height) < 0.4) throw new Error("the finger drag left the grid");
+          if (errors.length) throw new Error(`the page reported: ${errors.join(" | ")}`);
+        } finally {
+          await close();
+        }
+      },
+    },
     {
       id: "web/normal-list-scroll-frames",
       async run(ctx) {

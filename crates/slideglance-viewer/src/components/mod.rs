@@ -64,7 +64,7 @@ pub(crate) use presenter::{
 pub(crate) use settings_parts::{AboutCard, Crumb, PageTitle, SettingGroup};
 pub(crate) use shortcut_sheet::{SheetGroup, SheetRow, ShortcutSheet};
 pub(crate) use show_layers::{
-    BlankScreen, GridSlide, InkLayer, ShowGrid, ShowMenuPressed, ShowMenuRow, show_menu,
+    BlankScreen, GridKey, GridSlide, InkLayer, ShowGrid, ShowMenuPressed, ShowMenuRow, show_menu,
 };
 pub(crate) use slide_tile::thumbnail_height;
 pub use slide_tile::{NUMBER_COLUMN, NumberPlace, PendingSlide, SlideTile};
@@ -156,7 +156,7 @@ pub const CATALOGUE: &[ViewerWidget] = &[
     },
     ViewerWidget {
         widget: "ShowGrid",
-        parts: &["GridSlide"],
+        parts: &["GridSlide", "GridKey", "GridOutcome"],
         mockup: "vwJump (.vw-jump)",
     },
     ViewerWidget {

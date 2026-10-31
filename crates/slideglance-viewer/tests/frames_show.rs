@@ -20,7 +20,10 @@ mod pseudo;
 mod support;
 
 use egui::accesskit::Role;
-use egui::{Event, Modifiers, PointerButton, Pos2, pos2};
+use egui::{
+    Event, Key, Modifiers, MouseWheelSource, MouseWheelUnit, PointerButton, Pos2, TouchPhase, pos2,
+    vec2,
+};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_l10n::Language;
@@ -95,6 +98,133 @@ fn grid() {
     h.run();
     assert_eq!(viewer(&h).showing(), Some(2));
     assert!(!viewer(&h).checked(Command::AllSlides));
+}
+
+/// The canvas's test deck with its three slides copied eight times under their own keys, 24
+/// slides: six rows of the grid, more than a 720 point screen holds. Each copy stands where the
+/// slide it copies stands, so every third slide is hidden.
+fn long_show(name: &str, at: usize) -> Harness<'static, Framed> {
+    let dir = scratch(name);
+    let deck = deck_in(&dir, "deck");
+    let mut imports = String::new();
+    let mut slides = String::new();
+    for copy in 0..8 {
+        for (file, component, slide) in [
+            ("words", "Words", "words"),
+            ("columns", "Columns", "columns"),
+            ("aside", "Aside", "hidden"),
+        ] {
+            let source = std::fs::read_to_string(deck.join(format!("slides/{file}.tsx"))).unwrap();
+            let key = format!("key=\"{slide}\"");
+            assert!(source.contains(&key), "{file} keys its slide");
+            let renamed = source
+                .replace(&key, &format!("key=\"{slide}-{copy}\""))
+                .replace(
+                    &format!("function {component}("),
+                    &format!("function {component}{copy}("),
+                );
+            std::fs::write(deck.join(format!("slides/{file}{copy}.tsx")), renamed).unwrap();
+            imports.push_str(&format!(
+                "import {component}{copy} from \"./slides/{file}{copy}\";\n"
+            ));
+            slides.push_str(&format!("    <{component}{copy} />\n"));
+        }
+    }
+    let entry = deck.join("deck.tsx");
+    let source = std::fs::read_to_string(&entry).unwrap();
+    let three = "    <Words />\n    <Columns />\n    <Aside />\n";
+    assert!(source.contains(three));
+    let source = source.replace(three, &slides).replacen(
+        "import Words",
+        &format!("{imports}import Words"),
+        1,
+    );
+    std::fs::write(&entry, source).unwrap();
+    let mut viewer = viewer_in(&dir);
+    viewer.open_path(&deck);
+    support::opened(&mut viewer);
+    let mut h = framed(viewer, Language::Korean, SCREEN);
+    settle(&mut h, |s| &s.viewer);
+    assert_eq!(support::slides(&h.state().viewer), 24);
+    h.state_mut().viewer.go_to(at);
+    h.state_mut().viewer.set_view(View::Show);
+    settle(&mut h, |s| &s.viewer);
+    assert_eq!(h.state().viewer.showing(), Some(at));
+    h
+}
+
+/// The label of the 24th slide, a repeat of the deck's hidden third slide.
+const LAST: &str = "24 · 숨긴 슬라이드";
+
+fn key(h: &mut Harness<'static, Framed>, key: Key) {
+    h.key_press(key);
+    h.run();
+}
+
+/// Whether the grid's slide labelled `label` stands wholly on the screen.
+fn on_screen(h: &Harness<'static, Framed>, label: &str) -> bool {
+    let screen = egui::Rect::from_min_size(Pos2::ZERO, vec2(SCREEN.0, SCREEN.1));
+    screen.contains_rect(h.get_by_label(label).rect())
+}
+
+#[test]
+fn grid_scrolls_past_the_screen() {
+    let mut h = long_show("frames-show-grid-scroll", 0);
+    run(&mut h, Command::AllSlides);
+    settle(&mut h, |s| &s.viewer);
+    assert!(on_screen(&h, "1"));
+    assert!(!on_screen(&h, LAST), "the last row starts below the screen");
+    // The wheel scrolls the rows up to the last one.
+    h.event(Event::PointerMoved(pos2(640.0, 360.0)));
+    for _ in 0..10 {
+        h.event(Event::MouseWheel {
+            unit: MouseWheelUnit::Point,
+            delta: vec2(0.0, -400.0),
+            modifiers: Modifiers::NONE,
+            phase: TouchPhase::Move,
+            source: MouseWheelSource::Wheel,
+        });
+        h.step();
+    }
+    settle(&mut h, |s| &s.viewer);
+    assert!(
+        on_screen(&h, LAST),
+        "the wheel brings the last slide on screen"
+    );
+    assert!(!on_screen(&h, "1"));
+    assert!(
+        viewer(&h).checked(Command::AllSlides),
+        "the wheel steps no slide"
+    );
+    // Home chooses the first slide and scrolls back to it; the arrows move the choice, End and
+    // Page Down bring the last row back, and Return goes to the slide chosen.
+    key(&mut h, Key::Home);
+    settle(&mut h, |s| &s.viewer);
+    assert!(on_screen(&h, "1"));
+    key(&mut h, Key::PageDown);
+    key(&mut h, Key::PageDown);
+    settle(&mut h, |s| &s.viewer);
+    key(&mut h, Key::End);
+    settle(&mut h, |s| &s.viewer);
+    assert!(on_screen(&h, LAST));
+    key(&mut h, Key::ArrowLeft);
+    key(&mut h, Key::ArrowUp);
+    key(&mut h, Key::Enter);
+    settle(&mut h, |s| &s.viewer);
+    assert!(!viewer(&h).checked(Command::AllSlides));
+    assert_eq!(
+        viewer(&h).showing(),
+        Some(18),
+        "slide 19: one left of 24, one row up"
+    );
+}
+
+#[test]
+fn grid_opens_on_the_slide_shown() {
+    let mut h = long_show("frames-show-grid-reveal", 22);
+    run(&mut h, Command::AllSlides);
+    settle(&mut h, |s| &s.viewer);
+    assert!(on_screen(&h, "23"), "the slide shown is scrolled into view");
 }
 
 #[test]
