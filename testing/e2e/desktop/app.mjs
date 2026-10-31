@@ -242,6 +242,13 @@ export class App {
     await this.checkFocus(step ?? `drag ${from} to ${to}`);
   }
 
+  /// Drags with the left button through the screen points `points` ([[x, y], ...]).
+  async path(points, step) {
+    const r = await this.driver.ask({ op: "path", points });
+    if (!r.ok) throw new StepError(`${step ?? "path"} of ${points.length} points: ${r.error ?? "not posted"}`);
+    await this.checkFocus(step ?? `a path of ${points.length} points`);
+  }
+
   async resize(w, h) {
     const r = await this.driver.ask({ op: "resize", w, h });
     if (!r.ok) throw new StepError(`resize to ${w}x${h}: ${r.code}`);

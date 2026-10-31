@@ -902,6 +902,56 @@
     },
     "desktop/linked-pictures": {
       "covers": []
+    },
+    "desktop/show-ink": {
+      "covers": [
+        "command:copy-ink@desktop",
+        "command:delete-ink@desktop",
+        "command:ink-bar@desktop",
+        "command:ink-select@desktop",
+        "command:part-eraser@desktop",
+        "command:paste-ink@desktop",
+        "command:redo-ink@desktop",
+        "command:shape-recognition@desktop",
+        "command:straight-line@desktop",
+        "command:tools-bar@desktop",
+        "command:undo-ink@desktop",
+        "frame:뷰어 · 슬라이드 쇼 · 도구 막대 다시 열기",
+        "frame:뷰어 · 슬라이드 쇼 · 두 도구 막대",
+        "frame:뷰어 · 슬라이드 쇼 · 도형 인식",
+        "frame:뷰어 · 잉크 · 저장 실패",
+        "frame:뷰어 · 여러 잉크 선택",
+        "frame:뷰어 · 잉크 메뉴",
+        "state:슬라이드 쇼와 발표자 보기 · 쇼 마침 · 잉크 유지",
+        "state:슬라이드 쇼와 발표자 보기 · 쇼 · 잉크 선택",
+        "frame:뷰어 · 슬라이드 쇼 · 잉크 도구 막대 가로",
+        "frame:뷰어 · 슬라이드 쇼 · 막대 메뉴",
+        "frame:뷰어 · 슬라이드 쇼 · 접은 막대",
+        "frame:뷰어 · 슬라이드 쇼 · 색과 굵기",
+        "frame:뷰어 · 슬라이드 쇼 · 올가미 선택",
+        "frame:뷰어 · 슬라이드 쇼 · 펜 메뉴의 잉크 도구",
+        "frame:뷰어 · 슬라이드 쇼 · 잉크 선택",
+        "frame:뷰어 · 슬라이드 쇼 · 직선",
+        "frame:뷰어 · 슬라이드 쇼 · 글자 형광펜",
+        "frame:뷰어 · 슬라이드 쇼 · 잉크 유지",
+        "frame:뷰어 · 부분 지우개"
+      ]
+    },
+    "web/show-ink": {
+      "covers": [
+        "command:copy-ink@web",
+        "command:delete-ink@web",
+        "command:ink-bar@web",
+        "command:ink-select@web",
+        "command:part-eraser@web",
+        "command:paste-ink@web",
+        "command:redo-ink@web",
+        "command:shape-recognition@web",
+        "command:straight-line@web",
+        "command:tools-bar@web",
+        "command:undo-ink@web",
+        "frame:뷰어 · 잉크 · 메모리에만 저장"
+      ]
     }
   },
   "waiting": {

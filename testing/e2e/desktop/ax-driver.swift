@@ -15,6 +15,7 @@
 //   resize w h | move x y     AXSize | AXPosition of the main window
 //   raise                     AXRaise on the main window: drawn above the others, not activated
 //   key    code [mods]        a key down and up posted to the app (mods: cmd shift alt ctrl)
+//   path   points             a left-button drag through the screen points [[x, y], ...]
 //   scroll x y events [gap]   scroll events at the screen point (x, y) with the pointer there, `gap`
 //                             ms apart: each {"unit": "line"|"pixel", "dy", "dx"?, "phase"?,
 //                             "momentum"?} with the NSEvent phase and momentum phase numbers
@@ -324,6 +325,30 @@ func clicks(at: CGPoint, count: Int) -> Bool {
 
 /// A left drag from `from` to `to` in `steps` moves, as a person selects text: a press at
 /// `from`, dragged events along the line, a release at `to`. The pointer stays at `to`.
+/// A drag with the left button through `points`: a press at the first, moves through the rest,
+/// a release at the last, each step 30 ms apart.
+func path(_ points: [CGPoint]) -> Bool {
+    guard let source = CGEventSource(stateID: .hidSystemState), let first = points.first,
+          let last = points.last else { return false }
+    func send(_ type: CGEventType, _ at: CGPoint) -> Bool {
+        guard let e = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: at, mouseButton: .left)
+        else { return false }
+        if type != .mouseMoved {
+            e.setIntegerValueField(.mouseEventClickState, value: 1)
+        }
+        e.post(tap: .cghidEventTap)
+        usleep(30_000)
+        return true
+    }
+    guard send(.mouseMoved, first), send(.leftMouseDown, first) else { return false }
+    for at in points.dropFirst() {
+        guard send(.leftMouseDragged, at) else { return false }
+    }
+    guard send(.leftMouseUp, last) else { return false }
+    logEvent("path of \(points.count) points", to: pid)
+    return true
+}
+
 func drag(from: CGPoint, to: CGPoint, steps: Int) -> Bool {
     guard let source = CGEventSource(stateID: .hidSystemState) else { return false }
     func send(_ type: CGEventType, _ at: CGPoint) -> Bool {
@@ -423,6 +448,9 @@ func answer(_ req: [String: Any]) -> [String: Any] {
         let from = CGPoint(x: req["x"] as? Double ?? 0, y: req["y"] as? Double ?? 0)
         let to = CGPoint(x: req["x2"] as? Double ?? 0, y: req["y2"] as? Double ?? 0)
         return ["ok": drag(from: from, to: to, steps: req["steps"] as? Int ?? 8)]
+    case "path":
+        let raw = req["points"] as? [[Double]] ?? []
+        return ["ok": path(raw.filter { $0.count == 2 }.map { CGPoint(x: $0[0], y: $0[1]) })]
     case "front":
         let front = NSWorkspace.shared.frontmostApplication
         return ["ok": true, "pid": front?.processIdentifier ?? 0, "name": front?.localizedName ?? ""]

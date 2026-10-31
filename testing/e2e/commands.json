@@ -1309,6 +1309,198 @@
       "views": [
         "Normal"
       ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Show",
+      "id": "ink-select",
+      "inputs": [],
+      "label": "viewer-command-ink-select",
+      "needs": "Slides",
+      "overPages": false,
+      "views": [
+        "Show",
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Show",
+      "id": "part-eraser",
+      "inputs": [],
+      "label": "viewer-command-part-eraser",
+      "needs": "Slides",
+      "overPages": false,
+      "views": [
+        "Normal",
+        "Show",
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Show",
+      "id": "straight-line",
+      "inputs": [],
+      "label": "viewer-command-straight-line",
+      "needs": "Slides",
+      "overPages": false,
+      "views": [
+        "Show",
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "View",
+      "id": "delete-ink",
+      "inputs": [
+        {
+          "alt": false,
+          "command": false,
+          "key": "Delete",
+          "shift": false
+        },
+        {
+          "alt": false,
+          "command": false,
+          "key": "Backspace",
+          "shift": false
+        }
+      ],
+      "label": "viewer-command-delete-ink",
+      "needs": "InkPicked",
+      "overPages": false,
+      "views": [
+        "Normal",
+        "Show",
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "View",
+      "id": "undo-ink",
+      "inputs": [
+        {
+          "alt": false,
+          "command": true,
+          "key": "Z",
+          "shift": false
+        }
+      ],
+      "label": "viewer-command-undo-ink",
+      "needs": "InkUndo",
+      "overPages": false,
+      "views": [
+        "Normal",
+        "Show",
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "View",
+      "id": "redo-ink",
+      "inputs": [
+        {
+          "alt": false,
+          "command": true,
+          "key": "Z",
+          "shift": true
+        }
+      ],
+      "label": "viewer-command-redo-ink",
+      "needs": "InkRedo",
+      "overPages": false,
+      "views": [
+        "Normal",
+        "Show",
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Show",
+      "id": "shape-recognition",
+      "inputs": [],
+      "label": "viewer-command-shape-recognition",
+      "needs": "Slides",
+      "overPages": false,
+      "views": [
+        "Show",
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Show",
+      "id": "ink-bar",
+      "inputs": [
+        {
+          "alt": false,
+          "command": true,
+          "key": "I",
+          "shift": true
+        }
+      ],
+      "label": "viewer-command-ink-bar",
+      "needs": "Slides",
+      "overPages": false,
+      "views": [
+        "Show",
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Show",
+      "id": "tools-bar",
+      "inputs": [
+        {
+          "alt": false,
+          "command": true,
+          "key": "T",
+          "shift": true
+        }
+      ],
+      "label": "viewer-command-tools-bar",
+      "needs": "Slides",
+      "overPages": false,
+      "views": [
+        "Show",
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "View",
+      "id": "copy-ink",
+      "inputs": [
+        "copy"
+      ],
+      "label": "viewer-command-copy-ink",
+      "needs": "InkPicked",
+      "overPages": false,
+      "views": [
+        "Show",
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "View",
+      "id": "paste-ink",
+      "inputs": [
+        "paste"
+      ],
+      "label": "viewer-command-paste-ink",
+      "needs": "InkClip",
+      "overPages": false,
+      "views": [
+        "Show",
+        "Presenter"
+      ]
     }
   ],
   "menuBar": [
