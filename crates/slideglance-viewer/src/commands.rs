@@ -22,30 +22,7 @@ use crate::View;
 use crate::keys::{
     VIEWER_COMMAND_ABOUT, VIEWER_COMMAND_ALL_SLIDES, VIEWER_COMMAND_BLACK_SCREEN,
     VIEWER_COMMAND_CLEAR_INK, VIEWER_COMMAND_CLOSE_WINDOW, VIEWER_COMMAND_CLOSE_WINDOW__MENU,
-    VIEWER_COMMAND_COMMENTS, VIEWER_COMMAND_COPY, VIEWER_COMMAND_COPY_LOCATION,
-    VIEWER_COMMAND_COPY_SLIDE_LOCATION, VIEWER_COMMAND_COPY_TEXT, VIEWER_COMMAND_END_SHOW,
-    VIEWER_COMMAND_ERASER, VIEWER_COMMAND_EXPORT_PDF, VIEWER_COMMAND_EXPORT_PDF__MENU,
-    VIEWER_COMMAND_FIND, VIEWER_COMMAND_FIND__MENU, VIEWER_COMMAND_FIRST_SLIDE,
-    VIEWER_COMMAND_FROM_CURRENT, VIEWER_COMMAND_FROM_CURRENT__MENU, VIEWER_COMMAND_FROM_START,
-    VIEWER_COMMAND_FROM_START__MENU, VIEWER_COMMAND_FROM_START__VIEW, VIEWER_COMMAND_GO_TO_NUMBER,
-    VIEWER_COMMAND_HIDE_PRESENTER, VIEWER_COMMAND_HIDE_SLIDE, VIEWER_COMMAND_HIGHLIGHTER,
-    VIEWER_COMMAND_LASER, VIEWER_COMMAND_LAST_SLIDE, VIEWER_COMMAND_MEDIA_MUTE,
-    VIEWER_COMMAND_MEDIA_NEXT_BOOKMARK, VIEWER_COMMAND_MEDIA_PLAY_PAUSE,
-    VIEWER_COMMAND_MEDIA_PREVIOUS_BOOKMARK, VIEWER_COMMAND_MEDIA_SEEK_BACK,
-    VIEWER_COMMAND_MEDIA_SEEK_FORWARD, VIEWER_COMMAND_MEDIA_STOP, VIEWER_COMMAND_MEDIA_VOLUME_DOWN,
-    VIEWER_COMMAND_MEDIA_VOLUME_UP, VIEWER_COMMAND_MORE_OPTIONS, VIEWER_COMMAND_NEW_WINDOW,
-    VIEWER_COMMAND_NEXT, VIEWER_COMMAND_NEXT_RESULT, VIEWER_COMMAND_NEXT_SLIDE,
-    VIEWER_COMMAND_NEXT_WINDOW, VIEWER_COMMAND_NORMAL, VIEWER_COMMAND_NOTES,
-    VIEWER_COMMAND_NOTES__MENU, VIEWER_COMMAND_NOTES_LARGER, VIEWER_COMMAND_NOTES_SMALLER,
-    VIEWER_COMMAND_OPEN, VIEWER_COMMAND_OPEN__MENU, VIEWER_COMMAND_OPEN_IN_NEW_WINDOW,
-    VIEWER_COMMAND_OPEN_RECENT, VIEWER_COMMAND_PASTE_LOCATION, VIEWER_COMMAND_PAUSE_TIMER,
-    VIEWER_COMMAND_PEN, VIEWER_COMMAND_PEN_OFF, VIEWER_COMMAND_PLAY_TRIGGER,
-    VIEWER_COMMAND_PRESENTER, VIEWER_COMMAND_PREVIOUS, VIEWER_COMMAND_PREVIOUS_RESULT,
-    VIEWER_COMMAND_PREVIOUS_SLIDE, VIEWER_COMMAND_READING, VIEWER_COMMAND_RESTART_TIMER,
-    VIEWER_COMMAND_RESUME_TIMER, VIEWER_COMMAND_SETTINGS, VIEWER_COMMAND_SETTINGS__MENU,
-    VIEWER_COMMAND_SHORTCUTS, VIEWER_COMMAND_SHORTCUTS__TIPS, VIEWER_COMMAND_SHOW_HIDDEN,
-    VIEWER_COMMAND_SHOW_PRESENTER, VIEWER_COMMAND_SLIDE_LIST, VIEWER_COMMAND_SLIDE_ZOOM,
-    VIEWER_COMMAND_SORTER, VIEWER_COMMAND_SWAP_DISPLAYS, VIEWER_COMMAND_UNHIDE_SLIDE,
+    VIEWER_COMMAND_COMMENTS, VIEWER_COMMAND_COPY, VIEWER_COMMAND_COPY_INK, VIEWER_COMMAND_COPY_LOCATION, VIEWER_COMMAND_COPY_SLIDE_LOCATION, VIEWER_COMMAND_COPY_TEXT, VIEWER_COMMAND_DELETE_INK, VIEWER_COMMAND_END_SHOW, VIEWER_COMMAND_ERASER, VIEWER_COMMAND_EXPORT_PDF, VIEWER_COMMAND_EXPORT_PDF__MENU, VIEWER_COMMAND_FIND, VIEWER_COMMAND_FIND__MENU, VIEWER_COMMAND_FIRST_SLIDE, VIEWER_COMMAND_FROM_CURRENT, VIEWER_COMMAND_FROM_CURRENT__MENU, VIEWER_COMMAND_FROM_START, VIEWER_COMMAND_FROM_START__MENU, VIEWER_COMMAND_FROM_START__VIEW, VIEWER_COMMAND_GO_TO_NUMBER, VIEWER_COMMAND_HIDE_PRESENTER, VIEWER_COMMAND_HIDE_SLIDE, VIEWER_COMMAND_HIGHLIGHTER, VIEWER_COMMAND_INK_BAR, VIEWER_COMMAND_INK_SELECT, VIEWER_COMMAND_LASER, VIEWER_COMMAND_LAST_SLIDE, VIEWER_COMMAND_MEDIA_MUTE, VIEWER_COMMAND_MEDIA_NEXT_BOOKMARK, VIEWER_COMMAND_MEDIA_PLAY_PAUSE, VIEWER_COMMAND_MEDIA_PREVIOUS_BOOKMARK, VIEWER_COMMAND_MEDIA_SEEK_BACK, VIEWER_COMMAND_MEDIA_SEEK_FORWARD, VIEWER_COMMAND_MEDIA_STOP, VIEWER_COMMAND_MEDIA_VOLUME_DOWN, VIEWER_COMMAND_MEDIA_VOLUME_UP, VIEWER_COMMAND_MORE_OPTIONS, VIEWER_COMMAND_NEW_WINDOW, VIEWER_COMMAND_NEXT, VIEWER_COMMAND_NEXT_RESULT, VIEWER_COMMAND_NEXT_SLIDE, VIEWER_COMMAND_NEXT_WINDOW, VIEWER_COMMAND_NORMAL, VIEWER_COMMAND_NOTES, VIEWER_COMMAND_NOTES_LARGER, VIEWER_COMMAND_NOTES_SMALLER, VIEWER_COMMAND_NOTES__MENU, VIEWER_COMMAND_OPEN, VIEWER_COMMAND_OPEN_IN_NEW_WINDOW, VIEWER_COMMAND_OPEN_RECENT, VIEWER_COMMAND_OPEN__MENU, VIEWER_COMMAND_PART_ERASER, VIEWER_COMMAND_PASTE_INK, VIEWER_COMMAND_PASTE_LOCATION, VIEWER_COMMAND_PAUSE_TIMER, VIEWER_COMMAND_PEN, VIEWER_COMMAND_PEN_OFF, VIEWER_COMMAND_PLAY_TRIGGER, VIEWER_COMMAND_PRESENTER, VIEWER_COMMAND_PREVIOUS, VIEWER_COMMAND_PREVIOUS_RESULT, VIEWER_COMMAND_PREVIOUS_SLIDE, VIEWER_COMMAND_READING, VIEWER_COMMAND_REDO_INK, VIEWER_COMMAND_RESTART_TIMER, VIEWER_COMMAND_RESUME_TIMER, VIEWER_COMMAND_SETTINGS, VIEWER_COMMAND_SETTINGS__MENU, VIEWER_COMMAND_SHAPE_RECOGNITION, VIEWER_COMMAND_SHORTCUTS, VIEWER_COMMAND_SHORTCUTS__TIPS, VIEWER_COMMAND_SHOW_HIDDEN, VIEWER_COMMAND_SHOW_PRESENTER, VIEWER_COMMAND_SLIDE_LIST, VIEWER_COMMAND_SLIDE_ZOOM, VIEWER_COMMAND_SORTER, VIEWER_COMMAND_STRAIGHT_LINE, VIEWER_COMMAND_SWAP_DISPLAYS, VIEWER_COMMAND_TOOLS_BAR, VIEWER_COMMAND_UNDO_INK, VIEWER_COMMAND_UNHIDE_SLIDE,
     VIEWER_COMMAND_USE_SLIDE_SHOW, VIEWER_COMMAND_WHITE_SCREEN, VIEWER_COMMAND_ZOOM_FIT,
     VIEWER_COMMAND_ZOOM_IN, VIEWER_COMMAND_ZOOM_OUT, VIEWER_GROUP_PRESENTATION, VIEWER_GROUP_SHOW,
     VIEWER_GROUP_VIEW, VIEWER_KEY_ALT, VIEWER_KEY_BACKSPACE, VIEWER_KEY_CLICK, VIEWER_KEY_CTRL,
@@ -133,6 +110,17 @@ pub enum Command {
     UnhideSlide,
     ShowHidden,
     SlideList,
+    InkSelect,
+    PartEraser,
+    StraightLine,
+    DeleteInk,
+    UndoInk,
+    RedoInk,
+    ShapeRecognition,
+    InkBar,
+    ToolsBar,
+    CopyInk,
+    PasteInk,
 }
 
 impl Command {
@@ -324,6 +312,14 @@ pub enum Need {
     Ink,
     /// Media of the slide shown playing or paused.
     Media,
+    /// A stroke of ink picked ([`crate::ink_edit::InkEditor::picked`]).
+    InkPicked,
+    /// An ink edit of this window to undo, and none waiting for the session.
+    InkUndo,
+    /// An ink edit undone to redo, and none waiting for the session.
+    InkRedo,
+    /// Strokes on the window's ink clipboard ([`crate::ink_edit::InkEditor::clipboard`]).
+    InkClip,
     /// The viewer does not carry the command's behaviour: it is never enabled.
     Absent,
 }
@@ -355,6 +351,8 @@ const SHOWS: &[View] = &[View::Reading, View::Show, View::Presenter];
 /// The views of a slide show on a screen of its own.
 const SHOW: &[View] = &[View::Show, View::Presenter];
 const PRESENTER: &[View] = &[View::Presenter];
+/// The views that pick and change ink: the normal view and a show on a screen of its own.
+const INKED: &[View] = &[View::Normal, View::Show, View::Presenter];
 
 const fn always() -> When {
     When {
@@ -525,9 +523,9 @@ pub const COMMANDS: &[CommandSpec] = &[
     row(C::WhiteScreen, "white-screen", S, VIEWER_COMMAND_WHITE_SCREEN, None, &[bare(Key::W)], with_slides(SHOW), false),
     row(C::Pen, "pen", S, VIEWER_COMMAND_PEN, Some(Icon::Pen), &[cmd(Key::P)], with_slides(SHOW), false),
     row(C::PenOff, "pen-off", S, VIEWER_COMMAND_PEN_OFF, None, &[cmd(Key::A)], with_slides(SHOW), false),
-    row(C::Highlighter, "highlighter", S, VIEWER_COMMAND_HIGHLIGHTER, None, &[], with_slides(SHOW), false),
-    row(C::Eraser, "eraser", S, VIEWER_COMMAND_ERASER, None, &[], with_slides(SHOW), false),
-    row(C::ClearInk, "clear-ink", S, VIEWER_COMMAND_CLEAR_INK, None, &[bare(Key::E)], When { views: SHOW, over_pages: false, needs: Need::Ink }, false),
+    row(C::Highlighter, "highlighter", S, VIEWER_COMMAND_HIGHLIGHTER, Some(Icon::Highlight), &[], with_slides(SHOW), false),
+    row(C::Eraser, "eraser", S, VIEWER_COMMAND_ERASER, Some(Icon::Eraser), &[], with_slides(SHOW), false),
+    row(C::ClearInk, "clear-ink", S, VIEWER_COMMAND_CLEAR_INK, Some(Icon::Delete), &[bare(Key::E)], When { views: SHOW, over_pages: false, needs: Need::Ink }, false),
     row(C::Laser, "laser", S, VIEWER_COMMAND_LASER, Some(Icon::Cursor), &[cmd(Key::L)], with_slides(SHOW), false),
     row(C::SlideZoom, "slide-zoom", S, VIEWER_COMMAND_SLIDE_ZOOM, Some(Icon::ZoomIn), &[], with_slides(SHOW), false),
     row(C::MoreOptions, "more-options", S, VIEWER_COMMAND_MORE_OPTIONS, Some(Icon::MoreHorizontal), &[], with_slides(SHOW), false),
@@ -552,6 +550,19 @@ pub const COMMANDS: &[CommandSpec] = &[
     row(C::UnhideSlide, "unhide-slide", S, VIEWER_COMMAND_UNHIDE_SLIDE, None, &[], When { views: BARRED, over_pages: false, needs: Need::HiddenSlide }, false),
     row(C::ShowHidden, "show-hidden", S, VIEWER_COMMAND_SHOW_HIDDEN, None, &[], with_slides(ALL), false),
     row(C::SlideList, "slide-list", V, VIEWER_COMMAND_SLIDE_LIST, None, &[], When { views: NORMAL, over_pages: false, needs: Need::Drawer }, false),
+    row(C::InkSelect, "ink-select", S, VIEWER_COMMAND_INK_SELECT, Some(Icon::Lasso), &[], with_slides(SHOW), false),
+    row(C::PartEraser, "part-eraser", S, VIEWER_COMMAND_PART_ERASER, Some(Icon::EraserSegment), &[], with_slides(INKED), false),
+    row(C::StraightLine, "straight-line", S, VIEWER_COMMAND_STRAIGHT_LINE, Some(Icon::LineHorizontal1), &[], with_slides(SHOW), false),
+    // In a show Backspace is 「이전」, which comes first in the table.
+    row(C::DeleteInk, "delete-ink", V, VIEWER_COMMAND_DELETE_INK, None, &[bare(Key::Delete), bare(Key::Backspace)], When { views: INKED, over_pages: false, needs: Need::InkPicked }, false),
+    row(C::UndoInk, "undo-ink", V, VIEWER_COMMAND_UNDO_INK, Some(Icon::ArrowUndo), &[cmd(Key::Z)], When { views: INKED, over_pages: false, needs: Need::InkUndo }, false),
+    row(C::RedoInk, "redo-ink", V, VIEWER_COMMAND_REDO_INK, Some(Icon::ArrowRedo), &[cmd_shift(Key::Z)], When { views: INKED, over_pages: false, needs: Need::InkRedo }, false),
+    row(C::ShapeRecognition, "shape-recognition", S, VIEWER_COMMAND_SHAPE_RECOGNITION, Some(Icon::Shapes), &[], with_slides(SHOW), false),
+    row(C::InkBar, "ink-bar", S, VIEWER_COMMAND_INK_BAR, None, &[cmd_shift(Key::I)], with_slides(SHOW), false),
+    row(C::ToolsBar, "tools-bar", S, VIEWER_COMMAND_TOOLS_BAR, None, &[cmd_shift(Key::T)], with_slides(SHOW), false),
+    // The normal view's ⌘C copies picked ink through 「복사」; the show's through this.
+    row(C::CopyInk, "copy-ink", V, VIEWER_COMMAND_COPY_INK, None, &[Input::Copy], When { views: SHOW, over_pages: false, needs: Need::InkPicked }, false),
+    row(C::PasteInk, "paste-ink", V, VIEWER_COMMAND_PASTE_INK, None, &[Input::Paste], When { views: SHOW, over_pages: false, needs: Need::InkClip }, false),
 ];
 
 /// The rows of the menu a secondary click on an element of the slide opens (viewer.md

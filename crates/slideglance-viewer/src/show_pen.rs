@@ -12,32 +12,40 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use egui::{
-    Context, CursorIcon, Event, Key, Modifiers, Popup, Pos2, Rect, Response, Ui, Vec2, vec2,
+    Context, CursorIcon, Event, Key, Modifiers, Popup, Pos2, Rect, Response, Ui, Vec2, pos2, vec2,
 };
 use slideglance_canvas::{Ahead, Need, SlideCache};
-use slideglance_l10n::Args;
-use slideglance_look::tokens::show::{ERASER_REACH, GRID_COLUMNS, INK_COLORS};
+use slideglance_draw::Rect as SlideRect;
+use slideglance_l10n::{Args, Key as TextKey};
+use slideglance_look::tokens::show::{ERASER_REACH, ERASER_REACHES, GRID_COLUMNS, INK_COLORS};
 use slideglance_look::tokens::touch;
+use slideglance_look::widgets::MenuKind;
 use slideglance_model::deck::Deck;
 use slideglance_playback::ShowSettings;
+use slideglance_render::slide_size;
 
 use crate::commands::{Command, Gesture, Notation, gesture_command, shortcut_text};
 use crate::components::{
     BlankScreen, GridKey, GridSlide, InkLayer, ShowGrid, ShowMenuPressed, ShowMenuRow,
-    ShowToolButton, show_menu,
+    ShowToolButton, show_menu, tool_menu,
 };
+use crate::ink_aids::{line_strokes, passed_words};
+use crate::ink_edit::{PICK_REACH_PX, Picked, px_points};
+use crate::ink_select::{Dragging, HANDLE_REACH, SelectDrag, lassoed, start};
 use crate::keys::{
-    VIEWER_PRESENTER_INK_COLOR, VIEWER_SHOW_ALL_HIDDEN, VIEWER_SHOW_ALL_TITLE,
-    VIEWER_SHOW_COLOR_BLACK, VIEWER_SHOW_COLOR_BLUE, VIEWER_SHOW_COLOR_GREEN,
-    VIEWER_SHOW_COLOR_RED, VIEWER_SHOW_COLOR_WHITE, VIEWER_SHOW_COLOR_YELLOW,
+    VIEWER_PRESENTER_INK_COLOR, VIEWER_PRESENTER_PEN_WIDTH, VIEWER_SHOW_ALL_HIDDEN,
+    VIEWER_SHOW_ALL_TITLE, VIEWER_SHOW_COLOR_BLACK, VIEWER_SHOW_COLOR_BLUE,
+    VIEWER_SHOW_COLOR_GREEN, VIEWER_SHOW_COLOR_RED, VIEWER_SHOW_COLOR_WHITE,
+    VIEWER_SHOW_COLOR_YELLOW, VIEWER_SHOW_WIDTH_MEDIUM, VIEWER_SHOW_WIDTH_THICK,
+    VIEWER_SHOW_WIDTH_THIN,
 };
 use crate::normal::ListMotion;
-use crate::settings::{InkColour, LaserColour};
-use crate::show_ink::{Blank, InkColor, Nib, ShowInk, SlideZoom, Tool};
+use crate::settings::{EraserSize, InkColour, LaserColour, Settings};
+use crate::show_ink::{Blank, InkColor, Nib, ShowInk, SlideZoom, Stroke, Tool, Width};
 use crate::{View, Viewer, shown_in_show};
 
 /// The names of the pen's colours, in the order of `slideglance_look::tokens::show::INK_COLORS`.
-const INK_COLOR_NAMES: [slideglance_l10n::Key; 6] = [
+const INK_COLOR_NAMES: [TextKey; 6] = [
     VIEWER_SHOW_COLOR_RED,
     VIEWER_SHOW_COLOR_BLUE,
     VIEWER_SHOW_COLOR_GREEN,
@@ -46,9 +54,16 @@ const INK_COLOR_NAMES: [slideglance_l10n::Key; 6] = [
     VIEWER_SHOW_COLOR_WHITE,
 ];
 
+/// The names of the pen's widths, in the order of [`Width::ALL`].
+const WIDTH_NAMES: [TextKey; 3] = [
+    VIEWER_SHOW_WIDTH_THIN,
+    VIEWER_SHOW_WIDTH_MEDIUM,
+    VIEWER_SHOW_WIDTH_THICK,
+];
+
 /// The show tools bar's buttons after 「쇼 마침」 (with touch input) in their order (mockup
 /// `vwCtl`).
-const BAR: [Command; 7] = [
+pub(crate) const BAR: [Command; 7] = [
     Command::Previous,
     Command::Next,
     Command::Pen,
@@ -70,17 +85,24 @@ const MORE: [Option<Command>; 7] = [
     Some(Command::EndShow),
 ];
 
+/// A rectangle of slide pixels as the screen's geometry holds it.
+fn to_rect(r: SlideRect) -> Rect {
+    Rect::from_min_size(
+        pos2(r.x as f32, r.y as f32),
+        vec2(r.width as f32, r.height as f32),
+    )
+}
+
 /// The tools a show of `deck` starts with from slide `index`: the deck's pen colour when it
-/// states one (PowerPoint 16.114 starts its pen in `p:showPr/p:penClr`, measured), else `pen`,
-/// 설정 › 슬라이드 쇼 「펜 색」; the laser pointer in `laser`, 「레이저 포인터 색」 (PowerPoint
-/// 16.114 draws it red whatever `p14:laserClr` says, measured).
-pub(crate) fn starting_ink(
-    deck: &Deck,
-    index: usize,
-    pen: InkColour,
-    laser: LaserColour,
-) -> ShowInk {
-    let chosen = InkColour::ALL.iter().position(|c| *c == pen).unwrap_or(0);
+/// states one (PowerPoint 16.114 starts its pen in `p:showPr/p:penClr`, measured), else the
+/// settings' 「펜 색」 (the last colour picked); the laser pointer in 「레이저 포인터 색」
+/// (PowerPoint 16.114 draws it red whatever `p14:laserClr` says, measured); the highlighter's
+/// colour and the width last picked.
+pub(crate) fn starting_ink(deck: &Deck, index: usize, settings: &Settings) -> ShowInk {
+    let chosen = InkColour::ALL
+        .iter()
+        .position(|c| *c == settings.pen_colour)
+        .unwrap_or(0);
     let pen = ShowSettings::of(deck)
         .pen(deck, index)
         .and_then(Result::ok)
@@ -89,9 +111,17 @@ pub(crate) fn starting_ink(
         });
     let laser = LaserColour::ALL
         .iter()
-        .position(|c| *c == laser)
+        .position(|c| *c == settings.laser_colour)
         .unwrap_or(0);
-    ShowInk::new(pen, laser)
+    let mut ink = ShowInk::new(pen, laser);
+    if let Some(i) = settings
+        .highlighter_colour
+        .and_then(|h| InkColour::ALL.iter().position(|c| *c == h))
+    {
+        ink.highlighter = InkColor::Menu(i);
+    }
+    ink.width = settings.pen_width;
+    ink
 }
 
 /// The digit a key types, if it types one.
@@ -130,7 +160,7 @@ impl Viewer {
         self.show.as_ref().map(|s| &s.ink)
     }
 
-    fn show_ink_mut(&mut self) -> Option<&mut ShowInk> {
+    pub(crate) fn show_ink_mut(&mut self) -> Option<&mut ShowInk> {
         self.show.as_mut().map(|s| &mut s.ink)
     }
 
@@ -157,6 +187,10 @@ impl Viewer {
             Command::Pen => tools.tool == Tool::Pen,
             Command::Highlighter => tools.tool == Tool::Highlighter,
             Command::Eraser => tools.tool == Tool::Eraser,
+            Command::PartEraser => tools.tool == Tool::PartEraser,
+            Command::InkSelect => tools.tool == Tool::Select,
+            Command::StraightLine => tools.straight,
+            Command::ShapeRecognition => tools.ink.recognise,
             Command::Laser => tools.tool == Tool::Laser,
             Command::SlideZoom => tools.tool == Tool::Zoom || tools.zoom.is_some(),
             Command::AllSlides => tools.grid,
@@ -183,7 +217,7 @@ impl Viewer {
                 self.show_input_go(index);
             }
             Command::AllSlides => {
-                tools.ink.end();
+                tools.ink.finish();
                 tools.grid = !tools.grid;
                 tools.grid_chosen = None;
                 tools.grid_keys.clear();
@@ -194,6 +228,10 @@ impl Viewer {
             Command::Pen => tools.choose(Tool::Pen, false),
             Command::Highlighter => tools.choose(Tool::Highlighter, false),
             Command::Eraser => tools.choose(Tool::Eraser, false),
+            Command::PartEraser => tools.choose(Tool::PartEraser, false),
+            Command::InkSelect => tools.choose(Tool::Select, false),
+            Command::StraightLine => tools.straight = !tools.straight,
+            Command::ShapeRecognition => tools.ink.recognise = !tools.ink.recognise,
             Command::PenOff => tools.choose(Tool::Arrow, false),
             Command::Laser => tools.choose(Tool::Laser, true),
             Command::SlideZoom => {
@@ -299,11 +337,27 @@ impl Viewer {
 
     /// Draws the ink of the slide shown at `slide` (screen points, a zoomed slide's whole
     /// place) within `space` over the slide fitted at `fitted`, and reads the tool's presses
-    /// and drags over it.
+    /// and drags over it. The eraser, the part eraser and 「잉크 선택」 reach the presentation's
+    /// own ink too, whose edits are asked of the session at once (viewer.md 「잉크 편집」).
     pub(crate) fn ink_over(&mut self, ui: &mut Ui, space: Rect, fitted: Rect, slide: Rect) {
         let Some(key) = self.shown_key() else {
             return;
         };
+        let (Some(index), Some(deck)) = (self.showing(), self.deck_arc()) else {
+            return;
+        };
+        // Slide pixels per screen point, and the slide's height in slide pixels.
+        let slide_px = slide_size(&deck).1 as f32;
+        let per_point = slide_px / slide.height().max(1.0);
+        let picked = self.picked_screen_box(&deck, &key, slide);
+        let dragging = self.ink.dragging.clone();
+        let preview = match (&dragging, picked) {
+            (Some(d), Some(r)) => Some(d.preview(r)),
+            _ => picked,
+        };
+        let lasso: Vec<Pos2> = dragging
+            .as_ref()
+            .map_or_else(Vec::new, |d| d.lasso().to_vec());
         let Some(tools) = self.show_ink() else {
             return;
         };
@@ -313,40 +367,93 @@ impl Viewer {
                 .clip(space)
                 .drawing(tools.ink.drawing(&key))
                 .laser(tools.pointer, tools.laser)
+                .picked(preview)
+                .lasso(&lasso)
                 .sense(tool.takes_presses()),
         );
         let to_slide = |p: Pos2| ((p - slide.min) / slide.height().max(1.0)).to_pos2();
-        let Some(tools) = self.show_ink_mut() else {
-            return;
-        };
+        let to_px = |p: Pos2| ((p - slide.min) * per_point).to_pos2();
+        let (now, shift) = ui.input(|i| (i.time, i.modifiers.shift));
+        // The pressure a pen or a finger gives this frame (viewer.md 「펜 보조 기능」); a mouse
+        // gives none.
+        let force = ui.input(|i| {
+            i.events.iter().rev().find_map(|e| match e {
+                Event::Touch { force, .. } => *force,
+                _ => None,
+            })
+        });
+        let reach = ERASER_REACH / slide.height().max(1.0);
+        let part_reach = self.part_eraser_reach();
+        let part = part_reach / slide.height().max(1.0);
         match tool {
             Tool::Arrow => {}
             Tool::Pen | Tool::Highlighter => {
+                let Some(tools) = self.show_ink_mut() else {
+                    return;
+                };
                 let nib = match tool {
                     Tool::Pen => Nib::Pen,
                     _ => Nib::Highlighter,
                 };
+                let straight = shift || tools.straight;
+                let color = match nib {
+                    Nib::Pen => tools.pen,
+                    Nib::Highlighter => tools.highlighter,
+                };
                 if let Some(p) = response.interact_pointer_pos() {
                     if response.drag_started() || (response.clicked() && !response.dragged()) {
-                        tools.ink.start(&key, nib, tools.pen, to_slide(p));
+                        tools.ink.start_pressed(
+                            &key,
+                            (nib, color, tools.width),
+                            to_slide(p),
+                            force,
+                            now,
+                        );
                     } else {
-                        tools.ink.extend(to_slide(p));
+                        tools.ink.extend_pressed(to_slide(p), force, now, straight);
                     }
                 }
-                if response.drag_stopped() || response.clicked() {
-                    tools.ink.end();
+                if (response.drag_stopped() || response.clicked())
+                    && let Some((key, at)) = tools.ink.end(now)
+                    && nib == Nib::Highlighter
+                {
+                    self.lay_on_words(&key, index, at, slide_px);
                 }
             }
             Tool::Eraser => {
                 if response.is_pointer_button_down_on()
                     && let Some(p) = response.interact_pointer_pos()
                 {
-                    tools
-                        .ink
-                        .erase(&key, to_slide(p), ERASER_REACH / slide.height().max(1.0));
+                    let erased = self
+                        .show_ink_mut()
+                        .is_some_and(|t| t.ink.erase(&key, to_slide(p), reach));
+                    // One stroke of the presentation at a time: the next waits for the build.
+                    if !erased && self.ink.idle() {
+                        self.erase_deck_stroke(&deck, index, to_px(p), ERASER_REACH * per_point);
+                    }
                 }
             }
+            Tool::PartEraser => {
+                if response.is_pointer_button_down_on()
+                    && let Some(p) = response.interact_pointer_pos()
+                {
+                    if let Some(t) = self.show_ink_mut() {
+                        t.ink.erase_part(&key, to_slide(p), part);
+                    }
+                    self.ink.erase_along(to_px(p));
+                }
+                if response.drag_stopped() || response.clicked() {
+                    let path = self.ink.take_erase_path();
+                    self.erase_deck_ink(&deck, index, &path, part_reach * per_point);
+                }
+            }
+            Tool::Select => {
+                self.select_ink(&response, &deck, &key, index, slide, shift);
+            }
             Tool::Laser => {
+                let Some(tools) = self.show_ink_mut() else {
+                    return;
+                };
                 let pointer = response.hover_pos().map(to_slide);
                 if response.hovered() {
                     ui.ctx().set_cursor_icon(CursorIcon::None);
@@ -358,6 +465,9 @@ impl Viewer {
                 }
             }
             Tool::Zoom => {
+                let Some(tools) = self.show_ink_mut() else {
+                    return;
+                };
                 if response.secondary_clicked() {
                     tools.zoom = None;
                 } else if let Some(zoom) = tools.zoom.as_mut() {
@@ -377,6 +487,229 @@ impl Viewer {
                     ui.ctx().set_cursor_icon(icon);
                 }
             }
+        }
+    }
+
+    /// The picked strokes' box on the screen, for the slide `key` standing at `slide`: the show's
+    /// strokes and the presentation's on that slide.
+    fn picked_screen_box(&mut self, deck: &Arc<Deck>, key: &str, slide: Rect) -> Option<Rect> {
+        let h = slide.height().max(1.0);
+        let mut boxes: Vec<Rect> = Vec::new();
+        if let Some(tools) = self.show_ink() {
+            for p in &self.ink.picked {
+                if let Picked::Show { key: k, index } = p
+                    && k == key
+                    && let Some(stroke) = tools.ink.strokes(key).get(*index)
+                {
+                    let points: Vec<Pos2> = stroke
+                        .points
+                        .iter()
+                        .map(|p| slide.min + p.to_vec2() * h)
+                        .collect();
+                    boxes.push(Rect::from_points(&points).expand(stroke.reach() * h));
+                }
+            }
+        }
+        let on_slide = self
+            .ink
+            .picked_deck()
+            .first()
+            .is_some_and(|(s, _, _)| Some(*s) == self.showing());
+        if on_slide && let Some(px) = self.ink.picked_box(deck) {
+            let per = h / (slide_size(deck).1 as f32).max(1.0);
+            boxes.push(Rect::from_min_max(
+                slide.min + px.min.to_vec2() * per,
+                slide.min + px.max.to_vec2() * per,
+            ));
+        }
+        boxes.into_iter().reduce(|a, b| a.union(b))
+    }
+
+    /// The stroke at `at` (screen points) on the show's slide `key` (deck index `index`)
+    /// standing at `slide`: the show's, the last drawn first, then the presentation's.
+    fn stroke_under(
+        &mut self,
+        deck: &Arc<Deck>,
+        key: &str,
+        index: usize,
+        slide: Rect,
+        at: Pos2,
+    ) -> Option<Picked> {
+        let h = slide.height().max(1.0);
+        let per_point = slide_size(deck).1 as f32 / h;
+        let reach = ERASER_REACH / h;
+        let shown = self.show_ink().and_then(|t| {
+            t.ink
+                .stroke_at(key, ((at - slide.min) / h).to_pos2(), reach)
+        });
+        match shown {
+            Some(i) => Some(Picked::Show {
+                key: key.to_owned(),
+                index: i,
+            }),
+            None => self.ink.deck_stroke_at(
+                deck,
+                index,
+                ((at - slide.min) * per_point).to_pos2(),
+                PICK_REACH_PX,
+            ),
+        }
+    }
+
+    /// Picks the strokes the lasso `lasso` (screen points) holds on the show's slide `key` (deck
+    /// index `index`) standing at `slide`.
+    fn pick_lassoed(
+        &mut self,
+        deck: &Arc<Deck>,
+        key: &str,
+        index: usize,
+        slide: Rect,
+        lasso: &[Pos2],
+    ) {
+        let h = slide.height().max(1.0);
+        let per = h / (slide_size(deck).1 as f32).max(1.0);
+        let mut picked = Vec::new();
+        if let Some(tools) = self.show_ink() {
+            for (i, stroke) in tools.ink.strokes(key).iter().enumerate() {
+                let points: Vec<Pos2> = stroke
+                    .points
+                    .iter()
+                    .map(|p| slide.min + p.to_vec2() * h)
+                    .collect();
+                if lassoed(&points, lasso) {
+                    picked.push(Picked::Show {
+                        key: key.to_owned(),
+                        index: i,
+                    });
+                }
+            }
+        }
+        for part in self.ink.parts(deck, index).to_vec() {
+            for (i, trace) in part.traces.iter().enumerate() {
+                let points: Vec<Pos2> = px_points(trace)
+                    .iter()
+                    .map(|p| slide.min + p.to_vec2() * per)
+                    .collect();
+                if lassoed(&points, lasso) {
+                    picked.push(Picked::Deck {
+                        slide: index,
+                        asset: part.asset.clone(),
+                        trace: i,
+                    });
+                }
+            }
+        }
+        self.ink.picked = picked;
+    }
+
+    /// The show's 「잉크 선택」 over the slide `key` (deck index `index`) standing at `slide`
+    /// (viewer.md 「잉크 편집」): a press picks the stroke under it (with ⇧ adds or takes it out),
+    /// a drag inside the picked box moves the strokes, from a corner sizes them, from where no
+    /// stroke stands draws a lasso; the ink menu opens on a secondary press.
+    fn select_ink(
+        &mut self,
+        response: &Response,
+        deck: &Arc<Deck>,
+        key: &str,
+        index: usize,
+        slide: Rect,
+        shift: bool,
+    ) {
+        let picked = self.picked_screen_box(deck, key, slide);
+        let over = |r: Option<Rect>, p: Pos2| r.is_some_and(|r| r.expand(HANDLE_REACH).contains(p));
+        if response.drag_started()
+            && let Some(p) = response.interact_pointer_pos()
+        {
+            let mut boxed = picked;
+            if !over(picked, p)
+                && let Some(hit) = self.stroke_under(deck, key, index, slide, p)
+            {
+                self.ink.picked = vec![hit];
+                boxed = self.picked_screen_box(deck, key, slide);
+            }
+            self.ink.dragging = start(p, boxed, true).map(|drag| Dragging { drag, to: p });
+        }
+        if let (Some(d), Some(p)) = (self.ink.dragging.as_mut(), response.interact_pointer_pos()) {
+            d.to(p);
+        }
+        if response.drag_stopped()
+            && let Some(d) = self.ink.dragging.take()
+        {
+            match &d.drag {
+                SelectDrag::Lasso(points) => {
+                    let points = points.clone();
+                    self.pick_lassoed(deck, key, index, slide, &points);
+                }
+                _ if d.moves() => {
+                    let h = slide.height().max(1.0);
+                    let per = h / (slide_size(deck).1 as f32).max(1.0);
+                    let to_screen = move |px: Pos2| slide.min + px.to_vec2() * per;
+                    let to_px = move |at: Pos2| ((at - slide.min) / per).to_pos2();
+                    let d = &d;
+                    self.transform_picked(move |px| to_px(d.map(to_screen(px))));
+                }
+                _ => {}
+            }
+        } else if (response.clicked() || response.secondary_clicked())
+            && let Some(p) = response.interact_pointer_pos()
+        {
+            let hit = self.stroke_under(deck, key, index, slide, p);
+            match (hit, shift && response.clicked()) {
+                (Some(h), true) => match self.ink.picked.iter().position(|q| *q == h) {
+                    Some(i) => {
+                        self.ink.picked.remove(i);
+                    }
+                    None => self.ink.picked.push(h),
+                },
+                (Some(h), false) if !over(picked, p) => self.ink.picked = vec![h],
+                (None, _) if response.clicked() && !over(picked, p) => self.ink.picked.clear(),
+                _ => {}
+            }
+        }
+        if !self.ink.picked.is_empty() || !self.ink.clipboard.is_empty() {
+            self.ink_menu(response, MenuKind::Dark);
+        }
+    }
+
+    /// Lays the highlighter stroke at `at` of the slide `key` (deck index `index`, `slide_px`
+    /// slide pixels high) on the words it passed over: one straight stroke along each of
+    /// their lines (viewer.md 「펜 보조 기능」). A stroke over no words stays as drawn.
+    fn lay_on_words(&mut self, key: &str, index: usize, at: usize, slide_px: f32) {
+        let Some(stroke) = self
+            .show_ink()
+            .and_then(|t| t.ink.strokes(key).get(at).cloned())
+        else {
+            return;
+        };
+        let Some(drawn) = self.canvas.cache().kept(key, index) else {
+            return;
+        };
+        let text = drawn.text();
+        let chars = text.char_boxes();
+        let points: Vec<Pos2> = stroke.points.iter().map(|p| *p * slide_px).collect();
+        let Some(passed) = passed_words(
+            &points,
+            chars.iter().map(|c| (c.key.as_str(), to_rect(c.rect))),
+        ) else {
+            return;
+        };
+        let lines: Vec<Rect> = text
+            .range_boxes(&passed.key, passed.from, passed.to)
+            .into_iter()
+            .map(to_rect)
+            .collect();
+        let strokes: Vec<Stroke> = line_strokes(&lines)
+            .into_iter()
+            .map(|[a, b]| Stroke {
+                points: vec![a / slide_px, b / slide_px],
+                ..stroke.clone()
+            })
+            .collect();
+        if strokes.is_empty() {
+            return;
+        }
+        if let Some(t) = self.show_ink_mut() {
+            t.ink.replace(key, at, strokes);
         }
     }
 
@@ -570,33 +903,41 @@ impl Viewer {
         ShowMenuRow::Item {
             text: self.l10n.text(command.spec().label),
             shortcut: shortcut_text(&self.l10n, command, Notation::of(ctx)),
-            checked: checks.then(|| self.tool_on(command)),
+            checked: checks.then(|| self.checked(command)),
             enabled: self.enabled(command),
         }
     }
 
     /// The pen menu under the pen's button `response` (mockup `VW_PEN_MENU`): 「펜」 ·
-    /// 「형광펜」 · 「지우개」 │ 「잉크 색」 │ 「슬라이드의 모든 잉크 지우기」 · 「펜 끄기」. A colour
-    /// pressed becomes the pen's; the command of a row pressed is answered.
+    /// 「형광펜」 · 「지우개」 · 「부분 지우개」 · 「잉크 선택」 │ 「잉크 색」 · 「펜 굵기」 ·
+    /// 「직선」 │ 「슬라이드의 모든 잉크 지우기」 · 「펜 끄기」. A colour or a width pressed
+    /// becomes the pen's; the command of a row pressed is answered.
     pub(crate) fn pen_menu(&mut self, response: &Response) -> Option<Command> {
         let ctx = response.ctx.clone();
-        let tools = [Command::Pen, Command::Highlighter, Command::Eraser];
+        let tools = [
+            Command::Pen,
+            Command::Highlighter,
+            Command::Eraser,
+            Command::PartEraser,
+            Command::InkSelect,
+        ];
         let ends = [Command::ClearInk, Command::PenOff];
         let chosen = match self.show_ink().map(|t| t.pen) {
             Some(InkColor::Menu(i)) => i,
             _ => usize::MAX,
         };
+        let width = self.show_ink().map_or(Width::Medium, |t| t.width);
         let mut rows: Vec<ShowMenuRow> = tools
             .iter()
             .map(|c| self.menu_row(&ctx, *c, true))
             .collect();
         rows.push(ShowMenuRow::Separator);
-        rows.push(ShowMenuRow::Colors {
-            text: self.l10n.text(VIEWER_PRESENTER_INK_COLOR),
-            colors: INK_COLOR_NAMES.iter().map(|k| self.l10n.text(*k)).collect(),
-            chosen,
-        });
+        rows.push(self.colors_row(chosen));
+        rows.push(self.widths_row(width));
+        let straight = rows.len();
+        rows.push(self.menu_row(&ctx, Command::StraightLine, true));
         rows.push(ShowMenuRow::Separator);
+        let first_end = rows.len();
         rows.extend(ends.iter().map(|c| self.menu_row(&ctx, *c, false)));
         match show_menu(&self.look, response, &rows)? {
             ShowMenuPressed::Color(i) => {
@@ -611,11 +952,88 @@ impl Viewer {
                 }
                 None
             }
-            ShowMenuPressed::Row(i) => match i {
-                0..=2 => tools.get(i).copied(),
-                6 | 7 => ends.get(i - 6).copied(),
-                _ => None,
-            },
+            ShowMenuPressed::Width(i) => {
+                if let (Some(tools), Some(w)) = (self.show_ink_mut(), Width::ALL.get(i)) {
+                    tools.width = *w;
+                    if tools.tool != Tool::Pen && tools.tool != Tool::Highlighter {
+                        tools.choose(Tool::Pen, false);
+                    }
+                }
+                None
+            }
+            ShowMenuPressed::Row(i) if i < tools.len() => tools.get(i).copied(),
+            ShowMenuPressed::Row(i) if i == straight => Some(Command::StraightLine),
+            ShowMenuPressed::Row(i) => ends.get(i.checked_sub(first_end)?).copied(),
+            ShowMenuPressed::Size(_) => None,
+        }
+    }
+
+    /// The colours row of the pen menu and the ink menu, `chosen` ringed.
+    pub(crate) fn colors_row(&self, chosen: usize) -> ShowMenuRow {
+        ShowMenuRow::Colors {
+            text: self.l10n.text(VIEWER_PRESENTER_INK_COLOR),
+            colors: INK_COLOR_NAMES.iter().map(|k| self.l10n.text(*k)).collect(),
+            chosen,
+        }
+    }
+
+    /// The widths row of the pen menu and the ink menu, `width` ringed.
+    pub(crate) fn widths_row(&self, width: Width) -> ShowMenuRow {
+        ShowMenuRow::Widths {
+            text: self.l10n.text(VIEWER_PRESENTER_PEN_WIDTH),
+            widths: WIDTH_NAMES.iter().map(|k| self.l10n.text(*k)).collect(),
+            chosen: Width::ALL.iter().position(|w| *w == width).unwrap_or(1),
+        }
+    }
+
+    /// The ink menu a secondary press on the picked strokes opens over `response` (viewer.md
+    /// 「잉크 편집」): 「잉크 삭제」 · 「잉크 복사」 · 「잉크 붙여넣기」 │ 「잉크 색」 · 「펜 굵기」 │
+    /// 「부분 지우개」.
+    pub(crate) fn ink_menu(&mut self, response: &Response, kind: MenuKind) {
+        let ctx = response.ctx.clone();
+        let picked = !self.ink.picked.is_empty();
+        let clip = !self.ink.clipboard.is_empty();
+        let item = |viewer: &Viewer, command: Command, enabled: bool| ShowMenuRow::Item {
+            text: viewer.l10n.text(command.spec().label),
+            shortcut: shortcut_text(&viewer.l10n, command, Notation::of(&ctx)),
+            checked: None,
+            enabled,
+        };
+        let rows = vec![
+            item(self, Command::DeleteInk, picked),
+            item(self, Command::CopyInk, picked),
+            item(self, Command::PasteInk, clip),
+            ShowMenuRow::Separator,
+            self.colors_row(usize::MAX),
+            self.widths_row(Width::Medium),
+            ShowMenuRow::Separator,
+            self.menu_row(&ctx, Command::PartEraser, true),
+        ];
+        let Some(pressed) = tool_menu(&self.look, response, kind, true, &rows) else {
+            return;
+        };
+        match pressed {
+            ShowMenuPressed::Row(0) => {
+                self.run(&ctx, Command::DeleteInk);
+            }
+            ShowMenuPressed::Row(1) => {
+                self.copy_picked_ink();
+            }
+            ShowMenuPressed::Row(2) => {
+                self.paste_ink();
+            }
+            ShowMenuPressed::Row(_) => {
+                self.run(&ctx, Command::PartEraser);
+            }
+            ShowMenuPressed::Color(i) => {
+                self.recolour_picked(i);
+            }
+            ShowMenuPressed::Width(i) => {
+                if let Some(w) = Width::ALL.get(i) {
+                    self.rewidth_picked(*w);
+                }
+            }
+            ShowMenuPressed::Size(_) => {}
         }
     }
 
@@ -643,8 +1061,19 @@ impl Viewer {
             .collect();
         match show_menu(&self.look, response, &rows)? {
             ShowMenuPressed::Row(i) => commands.get(i).copied().flatten(),
-            ShowMenuPressed::Color(_) => None,
+            ShowMenuPressed::Color(_) | ShowMenuPressed::Width(_) | ShowMenuPressed::Size(_) => {
+                None
+            }
         }
+    }
+
+    /// How far the part eraser reaches at the size the settings keep, in screen points.
+    pub(crate) fn part_eraser_reach(&self) -> f32 {
+        let size = EraserSize::ALL
+            .iter()
+            .position(|s| *s == self.settings.eraser_size)
+            .unwrap_or(1);
+        ERASER_REACHES[size]
     }
 
     /// Whether a press on the show's slide is the tool's rather than a step.

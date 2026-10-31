@@ -110,7 +110,10 @@ fn press(ctx: &Context, viewer: &mut Viewer, chord: &Chord) -> FullOutput {
 }
 
 fn click(ctx: &Context, viewer: &mut Viewer) -> FullOutput {
-    let at = pos2(640.0, 400.0);
+    click_at(ctx, viewer, pos2(640.0, 400.0))
+}
+
+fn click_at(ctx: &Context, viewer: &mut Viewer, at: Pos2) -> FullOutput {
     let events = [true, false]
         .map(|pressed| Event::PointerButton {
             pos: at,
@@ -210,9 +213,32 @@ fn enable(ctx: &Context, v: &mut Viewer, command: Command) {
         | Command::Eraser
         | Command::Laser
         | Command::SlideZoom
-        | Command::MoreOptions => {
+        | Command::MoreOptions
+        | Command::InkSelect
+        | Command::StraightLine
+        | Command::ShapeRecognition
+        | Command::InkBar
+        | Command::ToolsBar => {
             v.go_to(0);
             v.set_view(View::Show);
+        }
+        // A stroke drawn with the pen and undone or not; picked with 「잉크 선택」 to delete it.
+        Command::UndoInk | Command::RedoInk | Command::DeleteInk => {
+            v.go_to(0);
+            v.set_view(View::Show);
+            until_drawn(ctx, v);
+            assert!(v.run(ctx, Command::Pen));
+            frame(ctx, v);
+            draw_stroke(ctx, v);
+            match command {
+                Command::RedoInk => assert!(v.run(ctx, Command::UndoInk)),
+                Command::DeleteInk => {
+                    assert!(v.run(ctx, Command::InkSelect));
+                    frame(ctx, v);
+                    click_at(ctx, v, pos2(500.0, 310.0));
+                }
+                _ => {}
+            }
         }
         Command::PenOff => {
             v.go_to(0);
@@ -311,7 +337,11 @@ fn ran(v: &mut Viewer, command: Command, before: &Seen, out: &FullOutput, ctx: &
         | Command::Laser
         | Command::SlideZoom => assert!(v.checked(command), "{command:?} is on"),
         Command::PenOff => assert!(!v.checked(Command::Pen)),
-        Command::ClearInk => assert!(!v.enabled(Command::ClearInk), "the ink went"),
+        Command::ClearInk | Command::DeleteInk | Command::UndoInk => {
+            assert!(!v.enabled(Command::ClearInk), "the ink went");
+        }
+        Command::RedoInk => assert!(v.enabled(Command::ClearInk), "the ink is back"),
+        Command::InkBar | Command::ToolsBar => assert!(!v.checked(command), "{command:?} closed"),
         other => panic!("{other:?} ran"),
     }
 }
@@ -344,6 +374,9 @@ fn every_command_runs_from_each_of_its_keys() {
                 // Media playing needs a deck with media: tests/media.rs runs each media command
                 // from its keys.
                 (Need::Media, _) => {}
+                // In a show Backspace is 「이전」: the normal view's Backspace deleting picked ink
+                // is pressed in tests/frames_ink.rs.
+                (Need::InkPicked, Input::Chord(chord)) if chord.key == Key::Backspace => {}
                 (_, Input::Chord(chord)) => {
                     enable(&ctx, &mut v, spec.command);
                     let before = seen(&v);

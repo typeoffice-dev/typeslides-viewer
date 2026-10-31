@@ -15,6 +15,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::ink_edit::Picked;
+use crate::show_bars::{Bar, BarDrag};
 use crate::show_ink::ShowInk;
 use crate::show_pen::starting_ink;
 use crate::show_tools::ToolsShown;
@@ -67,7 +69,9 @@ pub(crate) struct Show {
     /// The slide the presenter view's strip last scrolled to.
     pub(crate) strip_at: Option<usize>,
     /// Whether the show tools bar shows, and until when.
-    tools: ToolsShown,
+    pub(crate) tools: ToolsShown,
+    /// A toolbar's grip being dragged, and where the bar would stand dropped now.
+    pub(crate) bar_drag: Option<BarDrag>,
     /// The finger a swipe is read from.
     swipes: SwipeReader,
     /// The wheel notches that turn the show.
@@ -165,12 +169,10 @@ impl Viewer {
         if view.is_show() {
             let reduced = self.reduced_motion();
             let hidden_shown = self.settings.show_hidden;
-            let pen = self.settings.pen_colour;
-            let laser = self.settings.laser_colour;
             let playback = self.deck().map(|deck| {
                 (
                     Playback::new(deck, self.slide, reduced, hidden_shown),
-                    starting_ink(deck, self.slide, pen, laser),
+                    starting_ink(deck, self.slide, &self.settings),
                     ShowSettings::of(deck).media_controls(),
                 )
             });
@@ -186,6 +188,7 @@ impl Viewer {
                     presenting,
                     strip_at: None,
                     tools: ToolsShown::default(),
+                    bar_drag: None,
                     swipes: SwipeReader::default(),
                     wheel: WheelPager::default(),
                     still_since: None,
@@ -215,8 +218,17 @@ impl Viewer {
         self.ahead = ahead;
     }
 
-    /// Ends the show and goes back to the view it started from, on the slide it showed last.
+    /// Ends the show and goes back to the view it started from, on the slide it showed last;
+    /// a show that drew ink first asks whether to keep it (viewer.md 「잉크 저장」).
     pub fn end_show(&mut self) {
+        if self.ask_keep_ink() {
+            return;
+        }
+        self.finish_show();
+    }
+
+    /// Ends the show at once, its ink kept or dropped already.
+    pub(crate) fn finish_show(&mut self) {
         if let Some(mut show) = self.show.take() {
             // What the show plays stops with it.
             show.playback.end_media();
@@ -238,6 +250,10 @@ impl Viewer {
             self.view = show.from;
             self.mark_hits();
         }
+        self.ink
+            .picked
+            .retain(|p| !matches!(p, Picked::Show { .. }));
+        self.ink.dragging = None;
     }
 
     /// The slide the show stands on, or comes into, `None` on its end screen; `None` with no
@@ -537,55 +553,82 @@ impl Viewer {
         }
     }
 
-    /// The show tools bar while it shows (viewer.md 「보기」 슬라이드 쇼, 「터치」 쇼 도구): with
-    /// touch input 「쇼 마침」 with its name first; then 「이전」, 「다음」, 「펜」, 「레이저 포인터」,
-    /// 「슬라이드 확대」, 「모든 슬라이드 보기」 and 「기타 슬라이드 쇼 옵션」; the command pressed. The
-    /// frame it hides at is asked for. A tool on keeps the pointer: the laser draws its dot.
+    /// The show's two toolbars while they show (viewer.md 「보기」 슬라이드 쇼, 「쇼 도구 막대와
+    /// 잉크 도구 막대」, 「터치」 쇼 도구): the show tools bar, with touch input 「쇼 마침」 with its
+    /// name first, then 「이전」, 「다음」, 「펜」, 「레이저 포인터」, 「슬라이드 확대」, 「모든 슬라이드
+    /// 보기」 and 「기타 슬라이드 쇼 옵션」, and the ink tools bar; the command pressed. A bar not
+    /// pinned shows while the pointer moved lately; the frame it hides at is asked for. A tool on
+    /// keeps the pointer: the laser draws its dot. A phone held upright keeps the show tools bar
+    /// on two rows at its lower left.
     fn show_tools(&mut self, ctx: &Context, screen: Rect) -> Option<Command> {
         let now = ctx.input(|i| i.time);
-        // 「쇼 도구 표시」 「표시 안 함」 leaves a pointer without the bar; touch shows it still.
+        // 「쇼 도구 표시」 「표시 안 함」 leaves a pointer without the bars; touch shows them still.
         let never = self.settings.show_tools == ToolsBar::Never && !self.touch_input;
         let left = self.show.as_ref()?.tools.left(now).filter(|_| !never);
-        let Some(left) = left else {
-            // The pointer hides with the bar (crate::show_tools); a touch screen has none to hide.
+        if let Some(left) = left {
+            ctx.request_repaint_after(Duration::from_secs_f64(left));
+        }
+        let bars = self.settings.show_bars;
+        let pinned = [bars.controls, bars.ink].iter().any(|b| b.open && b.pinned);
+        if left.is_none() && !pinned {
+            // The pointer hides with the bars (crate::show_tools); a touch screen has none to hide.
             if !self.touch_input && !self.tool_takes_presses() {
                 ctx.set_cursor_icon(CursorIcon::None);
             }
             return None;
-        };
-        ctx.request_repaint_after(Duration::from_secs_f64(left));
+        }
         // The slide fitted to the screen, as the show draws it.
         let ratio = self.slide_ratio_known();
         let height = (screen.width() * ratio).min(screen.height());
         let width = height / ratio.max(f32::EPSILON);
         let slide = Rect::from_center_size(screen.center(), vec2(width, height));
-        let drawn = ShowTools::new(screen)
-            .touch(self.touch_input, slide)
-            .rows(self.show_tool_rows())
-            .show(ctx, |ui| {
-                let mut pressed = None;
-                if self.touch_input {
-                    let spec = Command::EndShow.spec();
-                    if let Some(icon) = spec.icon {
-                        let button =
-                            ShowToolButton::new(&self.look, icon, self.l10n.text(spec.label))
+        let shown = left.is_some();
+        let mut pressed = None;
+        let mut over = false;
+        if self.show_tool_rows() {
+            if shown && self.bar_open(Bar::Controls) {
+                let drawn = ShowTools::new(screen)
+                    .touch(self.touch_input, slide)
+                    .rows(true)
+                    .show(ctx, |ui| {
+                        let mut pressed = None;
+                        if self.touch_input {
+                            let spec = Command::EndShow.spec();
+                            if let Some(icon) = spec.icon {
+                                let button = ShowToolButton::new(
+                                    &self.look,
+                                    icon,
+                                    self.l10n.text(spec.label),
+                                )
                                 .named(true)
                                 .enabled(self.enabled(Command::EndShow));
-                        if ui.add(button).clicked() {
-                            pressed = Some(Command::EndShow);
+                                if ui.add(button).clicked() {
+                                    pressed = Some(Command::EndShow);
+                                }
+                            }
                         }
-                    }
-                }
-                self.show_tool_buttons(ui).or(pressed)
-            });
-        // The bar stays while the pointer stands over it or one of its menus is open: the menu
-        // hangs from its button and would close with the bar under the pointer choosing a row.
-        if (drawn.response.contains_pointer() || Popup::is_any_open(ctx))
+                        self.show_tool_buttons(ui).or(pressed)
+                    });
+                over |= drawn.response.contains_pointer();
+                pressed = drawn.inner;
+            }
+            let (command, hovered) = self.show_bars_only(ctx, Bar::Ink, screen, slide, shown);
+            pressed = pressed.or(command);
+            over |= hovered;
+        } else {
+            let (command, hovered) = self.show_bars(ctx, screen, slide, shown);
+            pressed = command;
+            over = hovered;
+        }
+        // The bars stay while the pointer stands over one or one of their menus is open: the
+        // menu hangs from its button and would close with the bar under the pointer choosing a
+        // row.
+        if (over || Popup::is_any_open(ctx))
             && let Some(show) = &mut self.show
         {
             show.tools.hovered(now);
         }
-        drawn.inner
+        pressed
     }
 
     /// The reading view: its white title bar where the app draws one, the slide, and the

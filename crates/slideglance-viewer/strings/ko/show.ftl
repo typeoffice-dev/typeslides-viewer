@@ -15,6 +15,31 @@ viewer-show-color-yellow = 노랑
 viewer-show-color-black = 검정
 viewer-show-color-white = 흰색
 
+## The pen's widths
+viewer-show-width-thin = 가늘게
+viewer-show-width-medium = 보통
+viewer-show-width-thick = 굵게
+
+## The show's toolbars (viewer.md 「쇼 도구 막대와 잉크 도구 막대」)
+viewer-show-bar-grip = 막대 메뉴
+viewer-show-bar-to-top = 위쪽에 두기
+viewer-show-bar-to-bottom = 아래쪽에 두기
+viewer-show-bar-to-left = 왼쪽에 두기
+viewer-show-bar-to-right = 오른쪽에 두기
+viewer-show-bar-pin = 고정
+viewer-show-bar-fold = 접기
+viewer-show-bar-close = 닫기
+viewer-show-color-width = 색과 굵기
+viewer-show-eraser-size = 부분 지우개 크기
+viewer-show-eraser-small = 작게
+viewer-show-eraser-medium = 보통
+viewer-show-eraser-large = 크게
+
+## Keeping the show's ink when it ends (viewer.md 「잉크 저장」)
+viewer-show-keep-ink = 잉크 주석을 유지하시겠습니까?
+viewer-show-keep-ink-yes = 예
+viewer-show-keep-ink-no = 아니요
+
 # The button of a shape whose press starts a trigger sequence, when the deck gives it no name.
 viewer-show-trigger = 트리거 도형
 

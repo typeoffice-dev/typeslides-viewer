@@ -12,4 +12,5 @@ viewer-presenter-end-label = End of Slide Show
 viewer-presenter-progress-name = Slide progress
 viewer-presenter-strip-name = Slide strip
 viewer-presenter-ink-color = Ink Color
+viewer-presenter-pen-width = Pen Width
 viewer-presenter-next-heading = Next Slide

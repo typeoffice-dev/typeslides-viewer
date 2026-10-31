@@ -84,6 +84,10 @@ impl Viewer {
 
     /// Runs a copy command: its text on the clipboard, and whether there was one.
     pub(crate) fn copy(&mut self, ctx: &Context, command: Command) -> bool {
+        // Picked ink goes on the window's ink clipboard (viewer.md 「잉크 편집」).
+        if command == Command::Copy && !self.ink.picked.is_empty() {
+            return self.copy_picked_ink();
+        }
         match self.copied(command) {
             Some(text) => {
                 ctx.copy_text(text);

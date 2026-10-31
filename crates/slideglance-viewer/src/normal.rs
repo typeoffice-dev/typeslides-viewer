@@ -1173,6 +1173,9 @@ impl Viewer {
             self.waiting_card(ui, t.slide_rect(size), self.slide, &groups, true);
         }
         self.drew(self.slide, out.error.as_ref());
+        if let Some(t) = out.transform {
+            self.normal_ink(ui, &out.response, t);
+        }
         self.slide_menu(ui.ctx(), &out.response);
         // A swipe that starts on the slide turns it, left or up to the next; on a zoomed slide
         // larger than its space the finger scrolls it instead.

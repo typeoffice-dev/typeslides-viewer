@@ -15,6 +15,31 @@ viewer-show-color-yellow = Yellow
 viewer-show-color-black = Black
 viewer-show-color-white = White
 
+## The pen's widths
+viewer-show-width-thin = Thin
+viewer-show-width-medium = Medium
+viewer-show-width-thick = Thick
+
+## The show's toolbars (viewer.md 「쇼 도구 막대와 잉크 도구 막대」)
+viewer-show-bar-grip = Toolbar Menu
+viewer-show-bar-to-top = Move to Top
+viewer-show-bar-to-bottom = Move to Bottom
+viewer-show-bar-to-left = Move to Left
+viewer-show-bar-to-right = Move to Right
+viewer-show-bar-pin = Pin
+viewer-show-bar-fold = Fold
+viewer-show-bar-close = Close
+viewer-show-color-width = Color and Width
+viewer-show-eraser-size = Part Eraser Size
+viewer-show-eraser-small = Small
+viewer-show-eraser-medium = Medium
+viewer-show-eraser-large = Large
+
+## Keeping the show's ink when it ends (viewer.md 「잉크 저장」)
+viewer-show-keep-ink = Do you want to keep your ink annotations?
+viewer-show-keep-ink-yes = Yes
+viewer-show-keep-ink-no = No
+
 # The button of a shape whose press starts a trigger sequence, when the deck gives it no name.
 viewer-show-trigger = Trigger shape
 

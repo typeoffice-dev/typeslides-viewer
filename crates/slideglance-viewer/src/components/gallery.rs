@@ -45,7 +45,12 @@ const GALLERY: &[(&str, &[&str])] = &[
     ("viewer_show_ink", &["InkLayer"]),
     ("viewer_blank_screen", &["BlankScreen"]),
     ("viewer_show_grid", &["ShowGrid"]),
-    ("viewer_show_menu", &["show_menu"]),
+    ("viewer_show_menu", &["show_menu", "tool_menu"]),
+    (
+        "viewer_show_bars",
+        &["ShowBar", "BarGrip", "InkDotButton", "BarRule"],
+    ),
+    ("viewer_ink_pick", &["InkPick"]),
     (
         "viewer_presenter_parts",
         &[
@@ -276,24 +281,104 @@ fn show_tools_snapshot() {
 }
 
 #[test]
+fn show_bars_snapshot() {
+    use super::{
+        BarContent, BarGrip, BarRule, InkDotButton, ShowBar, ShowToolButton, bar_rect, bar_size,
+    };
+    use crate::settings::{BarPlace, Edge};
+    use crate::show_ink::InkColor;
+    let mut h = harness(640.0, 420.0, |ui, s| {
+        let screen = ui.max_rect();
+        let ctx = ui.ctx().clone();
+        let content = BarContent {
+            buttons: 4,
+            rules: 1,
+            extra: 0.0,
+        };
+        let place = |edge, along, folded| BarPlace {
+            edge,
+            along,
+            pinned: false,
+            folded,
+            open: true,
+        };
+        let bars = [
+            ("across", place(Edge::Bottom, 0.0, false)),
+            ("upright", place(Edge::Left, 0.0, false)),
+            ("folded", place(Edge::Right, 0.0, true)),
+        ];
+        for (id, p) in bars {
+            let upright = p.edge.upright();
+            let rect = bar_rect(
+                screen,
+                &p,
+                bar_size(content, upright, false, p.folded),
+                None,
+            );
+            ShowBar::new(egui::Id::unique(id), rect, upright, false).show(&ctx, |ui| {
+                let grip = s.l10n.text(Key::message("viewer-show-bar-grip"));
+                ui.add(BarGrip::new(&s.look, upright, grip));
+                if p.folded {
+                    return;
+                }
+                for (icon, key) in [
+                    (Icon::Pen, "viewer-command-pen"),
+                    (Icon::Highlight, "viewer-command-highlighter"),
+                ] {
+                    let text = s.l10n.text(Key::message(key));
+                    ui.add(ShowToolButton::new(&s.look, icon, text).on(icon == Icon::Pen));
+                }
+                ui.add(BarRule::new(upright));
+                let dot = s.l10n.text(Key::message("viewer-show-color-width"));
+                ui.add(InkDotButton::new(InkColor::Menu(0), 13.4, dot));
+                let white = s.l10n.text(Key::message("viewer-show-color-width"));
+                ui.add(InkDotButton::new(InkColor::Menu(5), 6.7, white).on(true));
+            });
+        }
+    });
+    h.snapshot("viewer_show_bars");
+}
+
+#[test]
+fn ink_pick_snapshot() {
+    use super::InkPick;
+    let mut h = harness(320.0, 200.0, |ui, _| {
+        let slide = ui.max_rect().shrink(10.0);
+        let picked = egui::Rect::from_min_size(slide.min + vec2(60.0, 50.0), vec2(120.0, 60.0));
+        ui.add(
+            InkPick::new(slide)
+                .picked(Some(picked))
+                .eraser(Some((slide.min + vec2(240.0, 140.0), 12.0))),
+        );
+    });
+    h.snapshot("viewer_ink_pick");
+}
+
+#[test]
 fn show_ink_snapshot() {
-    use crate::show_ink::{InkColor, Nib, Stroke as InkStroke};
+    use crate::show_ink::{InkColor, Nib, Stroke as InkStroke, Width};
     use egui::pos2;
     let strokes = vec![
         InkStroke {
             nib: Nib::Pen,
             color: InkColor::Menu(0),
+            width: Width::Medium,
             points: vec![pos2(0.1, 0.3), pos2(0.5, 0.32), pos2(0.9, 0.3)],
+            force: Vec::new(),
         },
         InkStroke {
             nib: Nib::Highlighter,
-            color: InkColor::Menu(0),
+            color: crate::show_ink::HIGHLIGHTER_YELLOW,
+            width: Width::Medium,
             points: vec![pos2(0.2, 0.6), pos2(1.2, 0.6)],
+            force: Vec::new(),
         },
         InkStroke {
             nib: Nib::Pen,
             color: InkColor::Rgb(0x00, 0xB0, 0x50),
+            width: Width::Medium,
             points: vec![pos2(1.4, 0.2), pos2(1.5, 0.8)],
+            force: Vec::new(),
         },
     ];
     let mut h = harness(480.0, 270.0, move |ui, _| {
@@ -855,6 +940,7 @@ fn every_viewer_widget_is_catalogued_and_in_the_gallery() {
         include_str!("slide_tile.rs"),
         include_str!("panes.rs"),
         include_str!("show_layers.rs"),
+        include_str!("show_bar.rs"),
     ]
     .concat();
     let defined: Vec<&str> = source

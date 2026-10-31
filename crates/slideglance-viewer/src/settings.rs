@@ -209,6 +209,107 @@ impl InkColour {
     ];
 }
 
+/// How wide the pen and the highlighter draw: the pen menu's three widths, the middle one
+/// PowerPoint's.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PenWidth {
+    Thin,
+    #[default]
+    Medium,
+    Thick,
+}
+
+impl PenWidth {
+    pub const ALL: [PenWidth; 3] = [PenWidth::Thin, PenWidth::Medium, PenWidth::Thick];
+
+    /// How many times the middle width it is.
+    #[must_use]
+    pub fn factor(self) -> f32 {
+        match self {
+            PenWidth::Thin => 0.5,
+            PenWidth::Medium => 1.0,
+            PenWidth::Thick => 2.0,
+        }
+    }
+}
+
+/// How far the part eraser reaches: the picker's three sizes, the middle one the eraser's reach.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum EraserSize {
+    Small,
+    #[default]
+    Medium,
+    Large,
+}
+
+impl EraserSize {
+    pub const ALL: [EraserSize; 3] = [EraserSize::Small, EraserSize::Medium, EraserSize::Large];
+}
+
+/// A screen edge a show toolbar stands along (viewer.md 「쇼 도구 막대와 잉크 도구 막대」): a bar
+/// along the top or the bottom lies across, one along the left or the right stands upright.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Edge {
+    Top,
+    Bottom,
+    Left,
+    Right,
+}
+
+impl Edge {
+    pub const ALL: [Edge; 4] = [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right];
+
+    /// Whether a bar along it stands upright.
+    #[must_use]
+    pub fn upright(self) -> bool {
+        matches!(self, Edge::Left | Edge::Right)
+    }
+}
+
+/// Where a show toolbar stands and how it shows.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct BarPlace {
+    pub edge: Edge,
+    /// Where along its edge the bar stands: 0 at the edge's start (left or top), 1 at its end,
+    /// as a share of the room the bar leaves.
+    pub along: f32,
+    /// Whether it stays while the pointer stands still.
+    pub pinned: bool,
+    /// Whether only its grip shows.
+    pub folded: bool,
+    /// Whether it shows at all.
+    pub open: bool,
+}
+
+/// The show's two toolbars.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ShowBars {
+    /// The show tools bar: the steps, the pen, the laser, the zoom, the grid and the options.
+    pub controls: BarPlace,
+    /// The ink tools bar.
+    pub ink: BarPlace,
+}
+
+impl Default for ShowBars {
+    fn default() -> Self {
+        let bar = |edge, along| BarPlace {
+            edge,
+            along,
+            pinned: false,
+            folded: false,
+            open: true,
+        };
+        ShowBars {
+            controls: bar(Edge::Bottom, 0.0),
+            ink: bar(Edge::Left, 0.5),
+        }
+    }
+}
+
 impl LaserColour {
     /// Every colour, in the settings' order.
     pub const ALL: [LaserColour; 3] = [LaserColour::Red, LaserColour::Green, LaserColour::Blue];
@@ -246,8 +347,17 @@ pub struct Settings {
     pub show_tools: ToolsBar,
     /// The laser pointer's colour (「레이저 포인터 색」).
     pub laser_colour: LaserColour,
-    /// The pen's ink colour a show starts with (「펜 색」).
+    /// The pen's ink colour a show starts with (「펜 색」), and the last one picked in a show.
     pub pen_colour: InkColour,
+    /// The highlighter's colour a show starts with, the last one picked in a show; `None` is the
+    /// highlighter's own yellow.
+    pub highlighter_colour: Option<InkColour>,
+    /// The width the pen and the highlighter start with, the last one picked in a show.
+    pub pen_width: PenWidth,
+    /// The part eraser's reach, the last one picked in a show.
+    pub eraser_size: EraserSize,
+    /// Where the show's two toolbars stand and how they show.
+    pub show_bars: ShowBars,
     /// Whether the presenter view's timer runs from the show's start; when off it waits at
     /// zero for 「타이머 계속」 (「쇼를 시작하면 타이머 시작」, desktop).
     pub timer_starts: bool,
@@ -337,6 +447,10 @@ impl Default for Settings {
             show_tools: ToolsBar::OnMove,
             laser_colour: LaserColour::Red,
             pen_colour: InkColour::Red,
+            highlighter_colour: None,
+            pen_width: PenWidth::Medium,
+            eraser_size: EraserSize::Medium,
+            show_bars: ShowBars::default(),
             timer_starts: true,
             auto_apply: true,
             installed_fonts: true,
@@ -368,6 +482,12 @@ impl Document for Settings {
             .last_zoom
             .filter(|z| z.is_finite())
             .map(|z| z.clamp(ZOOM_STEPS[0], ZOOM_STEPS[ZOOM_STEPS.len() - 1]));
+        for bar in [&mut self.show_bars.controls, &mut self.show_bars.ink] {
+            bar.along = match bar.along.is_finite() {
+                true => bar.along.clamp(0.0, 1.0),
+                false => 0.0,
+            };
+        }
         self.recent_count = RECENT_COUNTS
             .into_iter()
             .find(|count| *count >= self.recent_count)

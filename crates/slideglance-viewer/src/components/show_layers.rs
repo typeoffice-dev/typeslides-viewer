@@ -6,21 +6,22 @@ use std::ops::Range;
 
 use egui::epaint::{Mesh, PathShape, PathStroke};
 use egui::{
-    Align2, Color32, CornerRadius, FontFamily, FontId, Popup, PopupCloseBehavior, Pos2, Rect,
-    Response, Role, ScrollArea, Sense, Shape, Stroke, StrokeKind, TextureId, Ui, UiBuilder, Vec2,
+    Align2, Color32, CornerRadius, FontFamily, FontId, Painter, Popup, PopupCloseBehavior, Pos2,
+    Rect, Response, Role, ScrollArea, Sense, Shape, Stroke, StrokeKind, TextureId, Ui, UiBuilder,
+    Vec2,
     Widget, WidgetInfo, pos2, vec2,
 };
 use slideglance_l10n::ScreenText;
 use slideglance_look::Look;
 use slideglance_look::form::Metrics;
 use slideglance_look::palette::colors_of;
-use slideglance_look::tokens::{LINE_WIDTH, dark_menu, menu, show};
+use slideglance_look::tokens::{LINE_WIDTH, menu, show};
 use slideglance_look::widgets::{MenuItem, MenuKind, menu_frame, menu_separator};
 
 use crate::show_ink::{InkColor, Nib, Stroke as InkStroke};
 
 /// The colour `color` draws in.
-fn ink_color(color: InkColor) -> Color32 {
+pub(crate) fn ink_color(color: InkColor) -> Color32 {
     match color {
         InkColor::Menu(i) => show::INK_COLORS
             .get(i)
@@ -40,6 +41,8 @@ pub struct InkLayer<'a> {
     strokes: &'a [InkStroke],
     drawing: Option<&'a InkStroke>,
     laser: Option<(Pos2, Color32)>,
+    picked: Option<Rect>,
+    lasso: &'a [Pos2],
     sense: bool,
 }
 
@@ -53,8 +56,24 @@ impl<'a> InkLayer<'a> {
             strokes,
             drawing: None,
             laser: None,
+            picked: None,
+            lasso: &[],
             sense: false,
         }
+    }
+
+    /// The lasso a drag draws now, on the screen (viewer.md 「잉크 편집」).
+    #[must_use]
+    pub fn lasso(mut self, lasso: &'a [Pos2]) -> Self {
+        self.lasso = lasso;
+        self
+    }
+
+    /// The box of the stroke picked, on the screen (viewer.md 「잉크 편집」).
+    #[must_use]
+    pub fn picked(mut self, picked: Option<Rect>) -> Self {
+        self.picked = picked;
+        self
     }
 
     /// Keeps the ink within `clip`: a zoomed slide stands larger than the screen.
@@ -99,24 +118,43 @@ impl<'a> InkLayer<'a> {
         let h = self.slide.height();
         match stroke.nib {
             Nib::Pen => {
-                let width = show::PEN_WIDTH * h;
+                let width = show::PEN_WIDTH * h * stroke.width.factor();
                 let color = ink_color(stroke.color);
-                let mut shapes = vec![Shape::Path(PathShape::line(
-                    points.clone(),
-                    PathStroke::new(width, color),
-                ))];
+                // A pen that gave its pressure draws as the renderer will draw what is kept:
+                // the tip scaled by `0.25 + 1.5 p` over the mouse's scale.
+                let scale = |i: usize| {
+                    stroke.force.get(i).map_or(1.0, |p| {
+                        (0.25 + 1.5 * p.clamp(0.0, 1.0)) / show::MOUSE_TIP_SCALE
+                    })
+                };
+                let mut shapes = Vec::new();
+                if stroke.force.is_empty() {
+                    shapes.push(Shape::Path(PathShape::line(
+                        points.clone(),
+                        PathStroke::new(width, color),
+                    )));
+                } else {
+                    for (i, w) in points.windows(2).enumerate() {
+                        let segment = width * (scale(i) + scale(i + 1)) / 2.0;
+                        shapes.push(Shape::line_segment([w[0], w[1]], (segment, color)));
+                        shapes.push(Shape::circle_filled(w[1], segment / 2.0, color));
+                    }
+                }
                 // Round ends, as PowerPoint's pen draws them; a single press is a dot.
-                for end in [points.first(), points.last()].into_iter().flatten() {
-                    shapes.push(Shape::circle_filled(*end, width / 2.0, color));
+                let last = points.len().saturating_sub(1);
+                for (end, i) in [(points.first(), 0), (points.last(), last)] {
+                    if let Some(end) = end {
+                        shapes.push(Shape::circle_filled(*end, width * scale(i) / 2.0, color));
+                    }
                 }
                 shapes
             }
             Nib::Highlighter => {
-                let nib = show::HIGHLIGHTER_NIB * h;
+                let nib = show::HIGHLIGHTER_NIB * h * stroke.width.factor();
                 vec![Shape::mesh(flat_nib_ribbon(
                     &points,
                     nib,
-                    show::HIGHLIGHTER,
+                    ink_color(stroke.color).linear_multiply(show::HIGHLIGHTER_OPACITY),
                 ))]
             }
         }
@@ -187,8 +225,122 @@ impl Widget for InkLayer<'_> {
         if let Some((at, color)) = self.laser {
             painter.extend(laser_shapes(self.to_screen(at), color));
         }
+        if let Some(picked) = self.picked {
+            ink_pick(&painter, picked);
+        }
+        ink_lasso(&painter, self.lasso);
         response
     }
+}
+
+/// The normal view's ink over the slide standing at `slide` (screen points): the picked
+/// stroke's outline at `picked` and the part eraser's reach at the pointer. With
+/// [`InkPick::sense`] it takes the presses and drags over the slide, which pick a stroke and
+/// erase a part of one; it publishes no node of its own, the slide's node standing for the
+/// place.
+pub struct InkPick {
+    slide: Rect,
+    picked: Option<Rect>,
+    eraser: Option<(Pos2, f32)>,
+    sense: bool,
+}
+
+impl InkPick {
+    /// Over the slide at `slide`.
+    #[must_use]
+    pub fn new(slide: Rect) -> Self {
+        InkPick {
+            slide,
+            picked: None,
+            eraser: None,
+            sense: false,
+        }
+    }
+
+    /// The picked stroke's box.
+    #[must_use]
+    pub fn picked(mut self, picked: Option<Rect>) -> Self {
+        self.picked = picked;
+        self
+    }
+
+    /// The part eraser's reach `reach` around `at`.
+    #[must_use]
+    pub fn eraser(mut self, eraser: Option<(Pos2, f32)>) -> Self {
+        self.eraser = eraser;
+        self
+    }
+
+    /// Takes the presses and drags over the slide.
+    #[must_use]
+    pub fn sense(mut self, sense: bool) -> Self {
+        self.sense = sense;
+        self
+    }
+}
+
+impl Widget for InkPick {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let sense = match self.sense {
+            true => Sense::click_and_drag(),
+            false => Sense::hover(),
+        };
+        let response = ui.interact(self.slide, ui.scope_id().with("ink-pick"), sense);
+        let painter = ui.painter_at(self.slide);
+        if let Some(picked) = self.picked {
+            ink_pick(&painter, picked);
+        }
+        if let Some((at, reach)) = self.eraser {
+            let color = colors_of(ui.ctx()).select;
+            painter.circle_stroke(at, reach, Stroke::new(LINE_WIDTH, color));
+        }
+        response
+    }
+}
+
+/// The selection-colour outline around the picked strokes' box `rect` and its four resize
+/// handles (viewer.md 「치수」 고른 잉크, 크기 조절 핸들).
+pub(crate) fn ink_pick(painter: &Painter, rect: Rect) {
+    let color = colors_of(painter.ctx()).select;
+    painter.rect_stroke(
+        rect,
+        CornerRadius::ZERO,
+        Stroke::new(show::INK_PICK, color),
+        StrokeKind::Outside,
+    );
+    let outer = rect.expand(show::INK_PICK);
+    for corner in [
+        outer.left_top(),
+        outer.right_top(),
+        outer.left_bottom(),
+        outer.right_bottom(),
+    ] {
+        let handle = Rect::from_center_size(corner, Vec2::splat(show::INK_HANDLE));
+        painter.rect_filled(handle, CornerRadius::ZERO, colors_of(painter.ctx()).panel);
+        painter.rect_stroke(
+            handle,
+            CornerRadius::ZERO,
+            Stroke::new(LINE_WIDTH, color),
+            StrokeKind::Inside,
+        );
+    }
+}
+
+/// The lasso a drag draws through `points` (screen points): a dashed line in the selection
+/// colour (viewer.md 「치수」 올가미).
+pub(crate) fn ink_lasso(painter: &Painter, points: &[Pos2]) {
+    if points.len() < 2 {
+        return;
+    }
+    let color = colors_of(painter.ctx()).select;
+    let mut closed = points.to_vec();
+    closed.push(points[0]);
+    painter.extend(Shape::dashed_line(
+        &closed,
+        Stroke::new(show::LASSO_LINE, color),
+        show::LASSO_DASH,
+        show::LASSO_DASH,
+    ));
 }
 
 /// The black or white screen in place of the slide: all of the space in `#000000` or
@@ -519,6 +671,21 @@ pub enum ShowMenuRow {
         colors: Vec<ScreenText>,
         chosen: usize,
     },
+    /// The pen's widths under their name, the chosen one ringed.
+    Widths {
+        text: ScreenText,
+        /// The names of the widths, thinnest first.
+        widths: Vec<ScreenText>,
+        chosen: usize,
+    },
+    /// The part eraser's sizes under their name, each a ring as wide as it reaches, the chosen
+    /// one ringed.
+    Sizes {
+        text: ScreenText,
+        /// The names of the sizes, smallest first.
+        sizes: Vec<ScreenText>,
+        chosen: usize,
+    },
 }
 
 /// What was pressed in a show tools menu.
@@ -528,6 +695,10 @@ pub enum ShowMenuPressed {
     Row(usize),
     /// The colour at this place of the colours row.
     Color(usize),
+    /// The width at this place of the widths row.
+    Width(usize),
+    /// The size at this place of the sizes row.
+    Size(usize),
 }
 
 /// The dark menu a press on the show tools button `response` opens above it (viewer.md
@@ -538,9 +709,25 @@ pub fn show_menu(
     response: &Response,
     rows: &[ShowMenuRow],
 ) -> Option<ShowMenuPressed> {
-    let frame = menu_frame(MenuKind::Dark, colors_of(&response.ctx));
+    tool_menu(look, response, MenuKind::Dark, false, rows)
+}
+
+/// A menu of `rows` of `kind` that a press on `response` opens, or a secondary press when
+/// `secondary` (the ink menu on a picked stroke, viewer.md 「잉크 편집」).
+pub fn tool_menu(
+    look: &Look,
+    response: &Response,
+    kind: MenuKind,
+    secondary: bool,
+    rows: &[ShowMenuRow],
+) -> Option<ShowMenuPressed> {
+    let frame = menu_frame(kind, colors_of(&response.ctx));
     let mut pressed = None;
-    Popup::menu(response)
+    let popup = match secondary {
+        true => Popup::context_menu(response),
+        false => Popup::menu(response),
+    };
+    popup
         .frame(frame)
         .close_behavior(PopupCloseBehavior::CloseOnClick)
         .show(|ui| {
@@ -553,8 +740,7 @@ pub fn show_menu(
                         checked,
                         enabled,
                     } => {
-                        let mut item =
-                            MenuItem::new(look, MenuKind::Dark, text.clone()).enabled(*enabled);
+                        let mut item = MenuItem::new(look, kind, text.clone()).enabled(*enabled);
                         if let Some(s) = shortcut {
                             item = item.shortcut(s.clone());
                         }
@@ -567,18 +753,47 @@ pub fn show_menu(
                         }
                     }
                     ShowMenuRow::Separator => {
-                        menu_separator(ui, MenuKind::Dark);
+                        menu_separator(ui, kind);
                     }
                     ShowMenuRow::Colors {
                         text,
                         colors,
                         chosen,
                     } => {
+                        let swatches = show::INK_COLORS.map(Swatch::Color);
                         if let Some(c) = ui
-                            .add(InkColors::new(text, colors, *chosen))
+                            .add(InkColors::new(kind, text, colors, &swatches, *chosen))
                             .inner_pressed()
                         {
                             pressed = Some(ShowMenuPressed::Color(c));
+                            ui.close();
+                        }
+                    }
+                    ShowMenuRow::Widths {
+                        text,
+                        widths,
+                        chosen,
+                    } => {
+                        let swatches = show::PEN_WIDTHS.map(Swatch::Width);
+                        if let Some(w) = ui
+                            .add(InkColors::new(kind, text, widths, &swatches, *chosen))
+                            .inner_pressed()
+                        {
+                            pressed = Some(ShowMenuPressed::Width(w));
+                            ui.close();
+                        }
+                    }
+                    ShowMenuRow::Sizes {
+                        text,
+                        sizes,
+                        chosen,
+                    } => {
+                        let swatches = show::ERASER_RINGS.map(Swatch::Ring);
+                        if let Some(w) = ui
+                            .add(InkColors::new(kind, text, sizes, &swatches, *chosen))
+                            .inner_pressed()
+                        {
+                            pressed = Some(ShowMenuPressed::Size(w));
                             ui.close();
                         }
                     }
@@ -588,19 +803,38 @@ pub fn show_menu(
     pressed
 }
 
-/// The colours row of the pen menu: its name and a swatch per colour, the chosen one ringed
-/// (mockup `.vw-colors`).
+/// What a swatch of a menu row shows: a pen colour, a pen width as a dot that wide, or an
+/// eraser's size as a ring that wide.
+#[derive(Clone, Copy)]
+enum Swatch {
+    Color(Color32),
+    Width(f32),
+    Ring(f32),
+}
+
+/// The colours row or the widths row of the pen menu and the ink menu: its name and a swatch
+/// per choice, the chosen one ringed (mockup `.vw-colors`).
 struct InkColors<'a> {
+    kind: MenuKind,
     text: &'a ScreenText,
     colors: &'a [ScreenText],
+    swatches: &'a [Swatch],
     chosen: usize,
 }
 
 impl<'a> InkColors<'a> {
-    fn new(text: &'a ScreenText, colors: &'a [ScreenText], chosen: usize) -> Self {
+    fn new(
+        kind: MenuKind,
+        text: &'a ScreenText,
+        colors: &'a [ScreenText],
+        swatches: &'a [Swatch],
+        chosen: usize,
+    ) -> Self {
         InkColors {
+            kind,
             text,
             colors,
+            swatches,
             chosen,
         }
     }
@@ -620,10 +854,11 @@ impl InnerPressed for Response {
 
 impl Widget for InkColors<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let font = FontId::new(MenuKind::Dark.text_size(ui), FontFamily::Proportional);
-        let galley =
-            ui.painter()
-                .layout_no_wrap(self.text.as_str().to_owned(), font, dark_menu::TEXT);
+        let font = FontId::new(self.kind.text_size(ui), FontFamily::Proportional);
+        let ink = self.kind.text_color(ui);
+        let galley = ui
+            .painter()
+            .layout_no_wrap(self.text.as_str().to_owned(), font, ink);
         // At the touch sizes a swatch is 28 across in a 44 point row, 6 apart (mockup
         // `.vk-full .vk-menu .vw-colors i`).
         let (side, gap, lead, padding) = match Metrics::of(ui).touch() {
@@ -637,7 +872,7 @@ impl Widget for InkColors<'_> {
                 show::SWATCH,
                 show::SWATCH_GAP,
                 show::SWATCH_GAP * 3.0,
-                menu::DARK_PADDING,
+                self.kind.padding(ui),
             ),
         };
         let swatches = self.colors.len() as f32 * (side + gap) - gap;
@@ -655,10 +890,10 @@ impl Widget for InkColors<'_> {
                 rect.center().y - galley.size().y / 2.0,
             ),
             galley,
-            dark_menu::TEXT,
+            ink,
         );
         let mut x = rect.right() - padding.0 - swatches;
-        for (i, (color, name)) in show::INK_COLORS.iter().zip(self.colors).enumerate() {
+        for (i, (swatch_kind, name)) in self.swatches.iter().zip(self.colors).enumerate() {
             let at = Rect::from_min_size(pos2(x, rect.center().y - side / 2.0), Vec2::splat(side));
             let swatch = ui.interact(at, response.id.with(("swatch", i)), Sense::click());
             let named = name.as_str().to_owned();
@@ -666,12 +901,22 @@ impl Widget for InkColors<'_> {
             swatch.widget_info(move || {
                 WidgetInfo::selected(Role::RadioButton, true, chosen, named.clone())
             });
-            painter.circle_filled(at.center(), side / 2.0, *color);
-            painter.circle_stroke(
-                at.center(),
-                side / 2.0,
-                Stroke::new(LINE_WIDTH, show::SWATCH_EDGE),
-            );
+            match swatch_kind {
+                Swatch::Color(color) => {
+                    painter.circle_filled(at.center(), side / 2.0, *color);
+                    painter.circle_stroke(
+                        at.center(),
+                        side / 2.0,
+                        Stroke::new(LINE_WIDTH, show::SWATCH_EDGE),
+                    );
+                }
+                Swatch::Width(width) => {
+                    painter.circle_filled(at.center(), width / 2.0, ink);
+                }
+                Swatch::Ring(width) => {
+                    painter.circle_stroke(at.center(), width / 2.0, Stroke::new(LINE_WIDTH, ink));
+                }
+            }
             if chosen {
                 painter.circle_stroke(
                     at.center(),
