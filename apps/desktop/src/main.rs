@@ -134,6 +134,8 @@ mod fonts;
 #[cfg(not(target_arch = "wasm32"))]
 mod host;
 #[cfg(not(target_arch = "wasm32"))]
+mod media;
+#[cfg(not(target_arch = "wasm32"))]
 mod motion;
 
 /// The about data the build generated: the version, the commit and the open-source list.
@@ -167,6 +169,7 @@ mod desktop {
     use crate::displays::Displays;
     use crate::export::Host;
     use crate::fonts::desktop_fonts;
+    use crate::media::Media;
 
     /// The window's inner size when no place is kept for it.
     const DEFAULT_SIZE: [f32; 2] = [1280.0, 800.0];
@@ -249,6 +252,7 @@ mod desktop {
         viewer.set_export_host(Arc::new(Host));
         viewer.set_link_host(Arc::new(Host));
         viewer.set_display_host(Arc::new(Displays));
+        viewer.set_media_host(Arc::new(Media::new()));
         viewer.answer_open();
         if let Some(data) = AppData::system() {
             viewer.set_app_data(data);
