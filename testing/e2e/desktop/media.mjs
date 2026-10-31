@@ -26,7 +26,9 @@ export function mediaDecks(ctx) {
   const decks = ctx.folder("media-decks");
   const source = ctx.copy(ctx.decks.quarterly, DECK_NAME);
   const pptx = join(decks, "quarterly.pptx");
-  execFileSync(ctx.sg, ["export", source, pptx], { env: { ...process.env, SLIDEGLANCE_FONTS: ctx.lane.fonts }, stdio: "pipe" });
+  // The desktop lane carries the font set in its lane, the web lane in the scenario's context.
+  const fonts = ctx.lane?.fonts ?? ctx.fonts;
+  execFileSync(ctx.sg, ["export", source, pptx], { env: { ...process.env, SLIDEGLANCE_FONTS: fonts }, stdio: "pipe" });
   execFileSync("python3", ["-I", join(HERE, "media_decks.py"), pptx, decks], { stdio: "pipe" });
   ctx.mediaDecks = decks;
   return decks;
@@ -222,7 +224,7 @@ export const mediaScenarios = [
   {
     id: "desktop/show-media",
     async run(ctx) {
-      const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
+      const deck = join(mediaDecks(ctx), "plain.pptx");
       const evidence = join(ctx.evidence, "show-media");
       mkdirSync(evidence, { recursive: true });
       await using(await start(ctx, { args: [deck] }), async (app) => {
