@@ -361,8 +361,9 @@ impl CaptionLine {
     }
 }
 
-/// The cover over a shape held pressed whose hyperlink highlights its click (`highlightClick`):
-/// its place `rect` (screen points) in black at 18 %.
+/// The outline around a shape held pressed whose hyperlink highlights its click
+/// (`highlightClick`): its bounding box `rect` (screen points) in dashes of two colours. Only the
+/// dashes inside the clip are drawn, so a shape far larger than the screen costs no more.
 pub struct ClickHighlight {
     rect: Rect,
 }
@@ -376,8 +377,41 @@ impl ClickHighlight {
 
 impl Widget for ClickHighlight {
     fn ui(self, ui: &mut Ui) -> Response {
-        ui.painter()
-            .rect_filled(self.rect, CornerRadius::ZERO, show::CLICK_HIGHLIGHT);
+        let painter = ui.painter();
+        let clip = painter.clip_rect();
+        let r = self.rect;
+        let dash = show::CLICK_HIGHLIGHT_DASH;
+        // Each edge from its left or top end: (start, along x, fixed coordinate, length).
+        let edges = [
+            (r.left(), true, r.top(), r.width()),
+            (r.left(), true, r.bottom(), r.width()),
+            (r.top(), false, r.left(), r.height()),
+            (r.top(), false, r.right(), r.height()),
+        ];
+        for (start, horizontal, fixed, length) in edges {
+            let (lo, hi, fixed_lo, fixed_hi) = match horizontal {
+                true => (clip.left(), clip.right(), clip.top(), clip.bottom()),
+                false => (clip.top(), clip.bottom(), clip.left(), clip.right()),
+            };
+            if length <= 0.0 || fixed < fixed_lo - dash || fixed > fixed_hi + dash {
+                continue;
+            }
+            // The first dash the clip shows keeps its place in the edge's pattern.
+            let first = ((lo - start) / dash).floor().max(0.0);
+            let last = ((hi - start) / dash).ceil().min((length / dash).ceil());
+            let mut k = first;
+            while k < last {
+                let from = start + k * dash;
+                let to = (from + dash).min(start + length);
+                let colour = show::CLICK_HIGHLIGHT_COLORS[(k as usize) % 2];
+                let points = match horizontal {
+                    true => [pos2(from, fixed), pos2(to, fixed)],
+                    false => [pos2(fixed, from), pos2(fixed, to)],
+                };
+                painter.line_segment(points, Stroke::new(show::CLICK_HIGHLIGHT_WIDTH, colour));
+                k += 1.0;
+            }
+        }
         ui.allocate_rect(Rect::NOTHING, Sense::hover())
     }
 }

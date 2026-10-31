@@ -105,18 +105,18 @@ function pixel(png, w, x, y) {
   return [png.data[i], png.data[i + 1], png.data[i + 2]];
 }
 
-/// The mean of the three channels around the screen point (x, y) of a capture.
-function mean(png, w, x, y) {
-  let sum = 0;
-  let n = 0;
-  for (let dy = -10; dy <= 10; dy += 5) {
-    for (let dx = -10; dx <= 10; dx += 5) {
-      const [r, g, b] = pixel(png, w, x + dx, y + dy);
-      sum += r + g + b;
-      n += 3;
+/// Whether the capture shows the click highlight's dashes (magenta and green) on the horizontal
+/// edge at screen y `top`, within 60 points of x on either side.
+function dashed(png, w, x, top) {
+  const seen = new Set();
+  for (let dx = -60; dx <= 60; dx += 0.5) {
+    for (let dy = -1.5; dy <= 1.5; dy += 0.5) {
+      const [r, g, b] = pixel(png, w, x + dx, top + dy);
+      if (r > 150 && g < 90 && b > 150) seen.add("magenta");
+      if (g > 200 && r < 130 && b < 130) seen.add("green");
     }
   }
-  return sum / n;
+  return seen.size === 2;
 }
 
 /// Posts the first chord of command `id`.
@@ -144,7 +144,8 @@ export const mediaScenarios = [
         await app.key(KEY_CODES.Escape, [], "Esc");
         await app.until("the end of the show closed the sound", async () => players().length === 0, 10000);
       });
-      // The highlighted button: darker while held, its sound on the click.
+      // The highlighted button: outlined in magenta and green dashes while held, its sound on
+      // the click.
       await using(await start(ctx, { args: [join(decks, "highlight.pptx")] }), async (app) => {
         app.allowFront("QuickTime Player");
         const w = await showOn(app, 4);
@@ -154,8 +155,9 @@ export const mediaScenarios = [
         await settle(400);
         const held = await app.capture(join(evidence, "highlight-held.png"));
         await app.driver.ask({ op: "button", x, y, down: false });
-        const darker = mean(readPng(held.file), w, x, y) < mean(readPng(before.file), w, x, y) - 10;
-        check(darker, "the button held is not covered");
+        const top = onSlide(w.frame, [25, 14, 6, 0])[1];
+        check(!dashed(readPng(before.file), w, x, top), "the button at rest is outlined");
+        check(dashed(readPng(held.file), w, x, top), "the button held is not outlined");
         await app.until("the click's sound playing", async () => players().some((p) => p.file.endsWith(".wav")));
       });
       // The captions of the video, drawn by the show at its lower edge while it plays.

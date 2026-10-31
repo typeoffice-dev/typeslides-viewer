@@ -19,7 +19,7 @@
 //! - [`show_menu`]: the pen menu and the 「기타 슬라이드 쇼 옵션」 menu of the show tools.
 //! - [`MediaBar`]: the media controls under a playing video or sound on the show's slide, and
 //!   [`CaptionLine`], a video's caption where the system player draws none, and
-//!   [`ClickHighlight`], the cover over a shape held pressed whose hyperlink highlights clicks.
+//!   [`ClickHighlight`], the outline around a shape held pressed whose hyperlink highlights clicks.
 //! - [`TriggerSpot`]: the place of a shape on the show's slide whose press starts one of the
 //!   slide's trigger sequences: the hand pointer over it, a button named after the shape for
 //!   the keyboard and the screen reader, and its focus ring.
