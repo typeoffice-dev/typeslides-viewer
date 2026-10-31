@@ -42,3 +42,5 @@ pen
 cursor
 more_horizontal
 accessibility
+speaker_2
+speaker_mute

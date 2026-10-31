@@ -748,6 +748,41 @@ pub mod show {
     /// (PowerPoint 16.114, measured).
     pub const SLIDE_ZOOM: f32 = 2.0;
     pub const ZOOM_ARROW_STEP: f32 = 0.1;
+    /// The media controls under a playing video or sound on the show's slide (viewer.md 「치수」
+    /// 슬라이드 쇼 · 미디어 컨트롤): 36 high, at least 280 wide, 4 inside, the media's width,
+    /// below its place when the screen holds it there, else above it, else over its lower edge; the
+    /// tools bar's fill and border, corners 6; buttons 28 square with 20 point icons; the
+    /// progress track 4 high in white at 30 % (premultiplied), the part played in white, each
+    /// bookmark a dot 6 across in `#FFC83D`; the time 12 points in white, 8 from the track.
+    pub const MEDIA_BAR_HEIGHT: f32 = 36.0;
+    pub const MEDIA_BAR_MIN_WIDTH: f32 = 280.0;
+    pub const MEDIA_BAR_PADDING: f32 = 4.0;
+    pub const MEDIA_BAR_RADIUS: u8 = 6;
+    pub const MEDIA_BUTTON: f32 = 28.0;
+    pub const MEDIA_TRACK_HEIGHT: f32 = 4.0;
+    pub const MEDIA_TRACK: Color32 = Color32::from_rgba_premultiplied(77, 77, 77, 77);
+    pub const MEDIA_PLAYED: Color32 = Color32::WHITE;
+    pub const MEDIA_BOOKMARK: Color32 = Color32::from_rgb(0xFF, 0xC8, 0x3D);
+    pub const MEDIA_BOOKMARK_DIAMETER: f32 = 6.0;
+    pub const MEDIA_TIME_TEXT: f32 = 12.0;
+    pub const MEDIA_TIME_GAP: f32 = 8.0;
+    /// How far the controls' 「뒤로」 and 「앞으로」 move the media, in ms; how far the commands
+    /// 「미디어 앞으로 이동」 and 「미디어 뒤로 이동」 move it; how much 「미디어 음량 크게」 and
+    /// 「미디어 음량 작게」 change its volume.
+    pub const MEDIA_STEP_MS: f64 = 250.0;
+    pub const MEDIA_SEEK_MS: f64 = 250.0;
+    pub const MEDIA_VOLUME_STEP: f64 = 0.1;
+    /// The cover over a shape held pressed whose hyperlink highlights its click
+    /// (`highlightClick`, viewer.md 「치수」 슬라이드 쇼 · 클릭 강조): black at 18 % (premultiplied).
+    pub const CLICK_HIGHLIGHT: Color32 = Color32::from_rgba_premultiplied(0, 0, 0, 46);
+    /// The caption over a playing video's lower edge (viewer.md 「치수」 슬라이드 쇼 · 자막):
+    /// white text of a twentieth of the video's height, at least 12 points, on black at 75 %
+    /// (premultiplied), 6 inside and 8 above the video's lower edge.
+    pub const CAPTION_SHARE: f32 = 1.0 / 20.0;
+    pub const CAPTION_MIN_TEXT: f32 = 12.0;
+    pub const CAPTION_FILL: Color32 = Color32::from_rgba_premultiplied(0, 0, 0, 191);
+    pub const CAPTION_PADDING: f32 = 6.0;
+    pub const CAPTION_BOTTOM: f32 = 8.0;
     /// The white screen (viewer.md 「치수」 검은 화면 · 흰 화면).
     pub const WHITE: Color32 = Color32::from_rgb(0xFF, 0xFF, 0xFF);
     /// The all-slides grid on a 2560 point wide screen, scaled to the screen's width (viewer.md
