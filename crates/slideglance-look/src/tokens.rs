@@ -772,9 +772,16 @@ pub mod show {
     pub const MEDIA_STEP_MS: f64 = 250.0;
     pub const MEDIA_SEEK_MS: f64 = 250.0;
     pub const MEDIA_VOLUME_STEP: f64 = 0.1;
-    /// The cover over a shape held pressed whose hyperlink highlights its click
-    /// (`highlightClick`, viewer.md 「치수」 슬라이드 쇼 · 클릭 강조): black at 18 % (premultiplied).
-    pub const CLICK_HIGHLIGHT: Color32 = Color32::from_rgba_premultiplied(0, 0, 0, 46);
+    /// The outline around a shape held pressed whose hyperlink highlights its click
+    /// (`highlightClick`, viewer.md 「치수」 슬라이드 쇼 · 클릭 강조): the shape's bounding box, a line
+    /// 1 point wide on its edge in dashes 4 points long, `#CC01CC` and `#32FF33` in turn from each
+    /// edge's left or top end (PowerPoint 16.114, measured).
+    pub const CLICK_HIGHLIGHT_WIDTH: f32 = 1.0;
+    pub const CLICK_HIGHLIGHT_DASH: f32 = 4.0;
+    pub const CLICK_HIGHLIGHT_COLORS: [Color32; 2] = [
+        Color32::from_rgb(0xCC, 0x01, 0xCC),
+        Color32::from_rgb(0x32, 0xFF, 0x33),
+    ];
     /// The caption over a playing video's lower edge (viewer.md 「치수」 슬라이드 쇼 · 자막):
     /// white text of a twentieth of the video's height, at least 12 points, on black at 75 %
     /// (premultiplied), 6 inside and 8 above the video's lower edge.

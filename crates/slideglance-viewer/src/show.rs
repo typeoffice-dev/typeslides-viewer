@@ -1062,7 +1062,7 @@ impl Viewer {
                 show.pointed = Some((over, double));
             }
         }
-        // A shape whose hyperlink highlights its click is covered while the button is held on
+        // A shape whose hyperlink highlights its click is outlined while the button is held on
         // it (`highlightClick`, viewer.md 「보기」 미디어).
         if main && ui.input(|i| i.pointer.primary_down()) {
             let held = ui

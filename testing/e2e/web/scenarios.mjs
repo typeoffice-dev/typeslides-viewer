@@ -1040,11 +1040,22 @@ export function webScenarios() {
           await sleep(400);
           const held = await web.shot(join(ctx.evidence, "web-highlight-held.png"));
           await web.page.mouse.up();
-          const at = (shot) => {
-            const i = (Math.round(y * shot.scale) * shot.image.width + Math.round(x * shot.scale)) * 4;
-            return shot.image.data[i] + shot.image.data[i + 1] + shot.image.data[i + 2];
+          // The outline's magenta and green dashes on the button's top edge.
+          const top = centre([25, 14, 6, 0])[1];
+          const dashed = (shot) => {
+            const seen = new Set();
+            for (let dx = -60; dx <= 60; dx += 0.5) {
+              for (let dy = -1.5; dy <= 1.5; dy += 0.5) {
+                const i = (Math.round((top + dy) * shot.scale) * shot.image.width + Math.round((x + dx) * shot.scale)) * 4;
+                const [r, g, b] = [shot.image.data[i], shot.image.data[i + 1], shot.image.data[i + 2]];
+                if (r > 150 && g < 90 && b > 150) seen.add("magenta");
+                if (g > 200 && r < 130 && b < 130) seen.add("green");
+              }
+            }
+            return seen.size === 2;
           };
-          if (!(at(held) < at(before) - 30)) throw new Error("the held button is not covered");
+          if (dashed(before)) throw new Error("the button at rest is outlined");
+          if (!dashed(held)) throw new Error("the held button is not outlined");
           await until(web, "the click's sound", (m) => m.some((x) => x.tag === "audio"));
         });
         await usingPage(await WebPage.open(ctx), async (web) => {
