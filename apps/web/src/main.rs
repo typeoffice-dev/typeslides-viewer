@@ -36,6 +36,9 @@ fn main() {
 }
 
 #[cfg(target_arch = "wasm32")]
+mod media;
+
+#[cfg(target_arch = "wasm32")]
 mod web {
     use std::cell::RefCell;
     use std::collections::BTreeSet;
@@ -44,6 +47,7 @@ mod web {
     use std::sync::atomic::Ordering;
     use std::time::Duration;
 
+    use crate::media::WebMedia;
     use eframe::egui::{
         Context, Key, Modifiers, Popup, PopupCloseBehavior, Rect, Response, Sense, Ui, Vec2, pos2,
         vec2,
@@ -598,6 +602,7 @@ mod web {
                     pixels: Some(AHEAD_PIXELS),
                 });
                 viewer.set_system_languages(browser_languages());
+                viewer.set_media_host(Arc::new(WebMedia));
                 viewer.set_about(ABOUT);
                 if runs_slowly_here() {
                     viewer.slow_origin();
