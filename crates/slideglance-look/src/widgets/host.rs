@@ -264,7 +264,10 @@ impl<D> DialogHost<D> {
     ) -> Option<DialogOutcome<D>> {
         let open = self.open.as_mut()?;
         let spec = spec(open);
-        let mut dialog = Dialog::new(look, Id::unique("slideglance-look dialog host"), spec.title);
+        // A dialog of its own title keeps an area of its own: the area remembers its size, and a
+        // question opened in place of a taller dialog would keep the taller one's height.
+        let id = Id::unique("slideglance-look dialog host").with(spec.title.as_str());
+        let mut dialog = Dialog::new(look, id, spec.title);
         dialog = dialog.kind(spec.kind);
         for button in spec.buttons {
             dialog = dialog.button(button);
