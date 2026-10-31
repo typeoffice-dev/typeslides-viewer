@@ -14,6 +14,7 @@ import { decodePngBytes, readPng } from "../lib/png.mjs";
 import { serve } from "../lib/serve.mjs";
 import { SETTLED, decodePng } from "../../web-first-paint/page.mjs";
 import { DECK_NAME, check } from "../desktop/helpers.mjs";
+import { mediaDecks } from "../desktop/media.mjs";
 import { loadingProblems } from "./loading.mjs";
 import { VIEWPORT, WebPage, usingPage } from "./page.mjs";
 import { pageScenarios } from "./web-page.mjs";
@@ -865,6 +866,207 @@ export function webScenarios() {
           }
           await web.press(chord(ctx, "end-show"));
           await backTo(web, base, "Esc after the trigger");
+        });
+      },
+    },
+    {
+      // Media in the page's show (viewer.md 「보기」 미디어): on the example presentation's media
+      // slide (4), a click on the video plays it in a video element over its place on the slide;
+      // the media controls the canvas draws under it pause and play it, mute it and move it; every
+      // media command from the keyboard acts on the element; a click on the sound plays it in an
+      // audio element; leaving the slide and ending the show take the elements away. The page
+      // publishes no tree, so the controls are clicked where viewer.md places them: under the video,
+      // 36 high, 4 inside, buttons 28 wide 4 apart.
+      id: "web/show-media",
+      async run(ctx) {
+        await usingPage(await opened(ctx), async (web) => {
+          const media = () =>
+            web.page.evaluate(() =>
+              [...document.querySelectorAll("video, audio")].map((m) => ({
+                tag: m.tagName.toLowerCase(),
+                paused: m.paused,
+                at: m.currentTime,
+                volume: m.volume,
+                hidden: getComputedStyle(m).display === "none",
+                rect: (() => {
+                  const r = m.getBoundingClientRect();
+                  return [r.x, r.y, r.width, r.height];
+                })(),
+              })),
+            );
+          const until = async (what, test, ms = 15000) => {
+            const end = Date.now() + ms;
+            while (Date.now() < end) {
+              const now = await media();
+              if (test(now)) return now;
+              await sleep(100);
+            }
+            throw new Error(`waited ${ms} ms for ${what}: ${JSON.stringify(await media())}`);
+          };
+          const base = await digest(web);
+          await web.press(chord(ctx, "from-start"));
+          await changedFrom(web, base, "from-start");
+          await web.page.keyboard.press("4");
+          await web.page.keyboard.press("Enter");
+          await sleep(1500);
+          const width = Math.min(VIEWPORT.width, (VIEWPORT.height * 16) / 9);
+          const height = (width * 9) / 16;
+          const slide = [(VIEWPORT.width - width) / 2, (VIEWPORT.height - height) / 2, width / 33.867];
+          const centre = ([x, y, w, h]) => [slide[0] + (x + w / 2) * slide[2], slide[1] + (y + h / 2) * slide[2]];
+          const clip = [9, 10, 8, 4.5];
+          const [cx, cy] = centre(clip);
+          await web.click(cx, cy);
+          let now = await until("the video playing", (m) => m.some((x) => x.tag === "video" && !x.paused));
+          const video = now.find((x) => x.tag === "video");
+          const expected = [slide[0] + clip[0] * slide[2], slide[1] + clip[1] * slide[2], clip[2] * slide[2], clip[3] * slide[2]];
+          const off = Math.max(...video.rect.map((v, i) => Math.abs(v - expected[i])));
+          if (off > 3) throw new Error(`the video stands ${off.toFixed(1)} px off its place: ${video.rect} for ${expected}`);
+          if (Math.abs(video.volume - 0.8) > 0.01) throw new Error(`the video plays at ${video.volume}, not 80%`);
+          // The controls under the video: the pointer over it shows them.
+          await web.page.mouse.move(cx, cy + 5);
+          await sleep(500);
+          await web.shot(join(ctx.evidence, "web-media-controls.png"));
+          const bar = [expected[0], expected[1] + expected[3]];
+          const button = (n) => [bar[0] + 4 + 14 + n * 32, bar[1] + 18];
+          await web.click(...button(0));
+          await until("「일시 중지」 paused it", (m) => m.some((x) => x.tag === "video" && x.paused));
+          await web.click(...button(0));
+          await until("「재생」 played it", (m) => m.some((x) => x.tag === "video" && !x.paused));
+          // The commands from the keyboard.
+          const steps = [
+            ["media-mute", (m) => m.some((x) => x.tag === "video" && x.volume === 0)],
+            ["media-mute", (m) => m.some((x) => x.tag === "video" && x.volume > 0.79)],
+            ["media-volume-down", (m) => m.some((x) => x.tag === "video" && Math.abs(x.volume - 0.7) < 0.011)],
+            ["media-volume-up", (m) => m.some((x) => x.tag === "video" && Math.abs(x.volume - 0.8) < 0.011)],
+            ["media-play-pause", (m) => m.some((x) => x.tag === "video" && x.paused)],
+          ];
+          for (const [id, test] of steps) {
+            await web.press(chord(ctx, id));
+            await until(id, test);
+          }
+          const at = (await media()).find((x) => x.tag === "video").at;
+          await web.press(chord(ctx, "media-seek-forward"));
+          await until("media-seek-forward", (m) => m.some((x) => x.tag === "video" && x.at > at + 0.2));
+          await web.press(chord(ctx, "media-seek-back"));
+          await until("media-seek-back", (m) => m.some((x) => x.tag === "video" && Math.abs(x.at - at) < 0.05));
+          await web.press(chord(ctx, "media-next-bookmark"));
+          await web.press(chord(ctx, "media-previous-bookmark"));
+          await sleep(300);
+          await web.press(chord(ctx, "media-play-pause"));
+          await until("media-play-pause again", (m) => m.some((x) => x.tag === "video" && !x.paused));
+          await web.press(chord(ctx, "media-stop"));
+          await until("media-stop took the video away", (m) => !m.some((x) => x.tag === "video"));
+          // The sound plays in an audio element.
+          const [tx, ty] = centre([18, 10, 1.5, 1.5]);
+          await web.click(tx, ty);
+          await until("the sound playing", (m) => m.some((x) => x.tag === "audio"));
+          // The video again; the next slide takes it away; the end of the show too.
+          await web.click(cx, cy);
+          await until("the video playing", (m) => m.some((x) => x.tag === "video" && !x.paused));
+          await web.press(chord(ctx, "next"));
+          await until("the next slide took the video away", (m) => m.length === 0);
+          await web.press(chord(ctx, "end-show"));
+          await backTo(web, base, "Esc after the media");
+        });
+      },
+    },
+    {
+      // The other media features on the page, one deck each (desktop/media_decks.py): the
+      // transition's sound in an audio element, the cameo's camera in a video element over its
+      // place (the browser's fake camera), the captions as the video element's track, the
+      // highlighted button darker while held and its sound, linked media playing nothing, and the
+      // animated GIF changing colour.
+      id: "web/show-media-features",
+      async run(ctx) {
+        const decks = mediaDecks(ctx);
+        const elements = (web) =>
+          web.page.evaluate(() =>
+            [...document.querySelectorAll("video, audio, iframe")].map((m) => ({
+              tag: m.tagName.toLowerCase(),
+              stream: !!m.srcObject,
+              tracks: m.textTracks ? m.textTracks.length : 0,
+              hidden: getComputedStyle(m).display === "none",
+            })),
+          );
+        const until = async (web, what, test, ms = 15000) => {
+          const end = Date.now() + ms;
+          while (Date.now() < end) {
+            if (test(await elements(web))) return;
+            await sleep(100);
+          }
+          throw new Error(`waited ${ms} ms for ${what}: ${JSON.stringify(await elements(web))}`);
+        };
+        const width = Math.min(VIEWPORT.width, (VIEWPORT.height * 16) / 9);
+        const height = (width * 9) / 16;
+        const scale = width / 33.867;
+        const left = (VIEWPORT.width - width) / 2;
+        const top = (VIEWPORT.height - height) / 2;
+        const centre = ([x, y, w, h]) => [left + (x + w / 2) * scale, top + (y + h / 2) * scale];
+        const showOn = async (web, deck, n) => {
+          await web.pickFile(join(decks, deck));
+          await web.waitMark("slideglance-deck-drawn");
+          await web.page.mouse.move(VIEWPORT.width / 2, VIEWPORT.height - 120);
+          await sleep(500);
+          await web.press(chord(ctx, "from-start"));
+          await sleep(1500);
+          await web.page.keyboard.press(String(n));
+          await web.page.keyboard.press("Enter");
+          await sleep(1500);
+        };
+        await usingPage(await WebPage.open(ctx), async (web) => {
+          await showOn(web, "transition.pptx", 5);
+          await until(web, "the transition's sound", (m) => m.some((x) => x.tag === "audio"));
+          await web.press(chord(ctx, "end-show"));
+          await until(web, "the end of the show took it away", (m) => m.length === 0);
+        });
+        await usingPage(await WebPage.open(ctx), async (web) => {
+          await showOn(web, "cameo.pptx", 4);
+          await until(web, "the cameo's camera", (m) => m.some((x) => x.tag === "video" && x.stream && !x.hidden));
+          await web.shot(join(ctx.evidence, "web-cameo.png"));
+          await web.press(chord(ctx, "next"));
+          await until(web, "the next slide took the camera away", (m) => m.length === 0);
+        });
+        await usingPage(await WebPage.open(ctx), async (web) => {
+          await showOn(web, "captions.pptx", 4);
+          await web.click(...centre([9, 10, 8, 4.5]));
+          await until(web, "the video with its caption track", (m) => m.some((x) => x.tag === "video" && x.tracks === 1));
+        });
+        await usingPage(await WebPage.open(ctx), async (web) => {
+          await showOn(web, "highlight.pptx", 4);
+          const [x, y] = centre([25, 14, 6, 2]);
+          const before = await web.shot(join(ctx.evidence, "web-highlight-before.png"));
+          await web.page.mouse.move(x, y);
+          await web.page.mouse.down();
+          await sleep(400);
+          const held = await web.shot(join(ctx.evidence, "web-highlight-held.png"));
+          await web.page.mouse.up();
+          const at = (shot) => {
+            const i = (Math.round(y * shot.scale) * shot.image.width + Math.round(x * shot.scale)) * 4;
+            return shot.image.data[i] + shot.image.data[i + 1] + shot.image.data[i + 2];
+          };
+          if (!(at(held) < at(before) - 30)) throw new Error("the held button is not covered");
+          await until(web, "the click's sound", (m) => m.some((x) => x.tag === "audio"));
+        });
+        await usingPage(await WebPage.open(ctx), async (web) => {
+          await showOn(web, "linked.pptx", 4);
+          await web.click(...centre([9, 10, 8, 4.5]));
+          await sleep(1000);
+          if ((await elements(web)).length !== 0) throw new Error("linked media played in the browser");
+        });
+        await usingPage(await WebPage.open(ctx), async (web) => {
+          await showOn(web, "gif.pptx", 4);
+          const [x, y] = centre([25, 10, 4, 4]);
+          const seen = new Set();
+          const end = Date.now() + 4000;
+          while (Date.now() < end && seen.size < 2) {
+            const shot = await web.shot(join(ctx.evidence, `web-gif-${seen.size}.png`));
+            const i = (Math.round(y * shot.scale) * shot.image.width + Math.round(x * shot.scale)) * 4;
+            const [r, g] = [shot.image.data[i], shot.image.data[i + 1]];
+            if (r > 200 && g < 60) seen.add("red");
+            if (g > 200 && r < 60) seen.add("green");
+            await sleep(200);
+          }
+          if (seen.size !== 2) throw new Error(`the GIF showed ${[...seen]}`);
         });
       },
     },

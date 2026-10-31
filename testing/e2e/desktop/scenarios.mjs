@@ -7,6 +7,7 @@ import { fontFetchScenarios } from "./fontfetch.mjs";
 import { fontsScenarios } from "./fonts.mjs";
 import { hidingScenarios } from "./hiding.mjs";
 import { linkScenarios } from "./links.mjs";
+import { mediaScenarios } from "./media.mjs";
 import { normalScenarios } from "./normal.mjs";
 import { openingScenarios } from "./opening.mjs";
 import { pdfScenarios } from "./pdf.mjs";
@@ -34,6 +35,7 @@ export function desktopScenarios() {
     ...playbackScenarios,
     ...presenterScenarios,
     ...linkScenarios,
+    ...mediaScenarios,
     ...showToolsScenarios,
     ...settingsScenarios,
     ...windowScenarios,

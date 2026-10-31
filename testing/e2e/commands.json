@@ -1120,6 +1120,195 @@
       "views": [
         "Normal"
       ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Show",
+      "id": "media-play-pause",
+      "inputs": [
+        {
+          "alt": true,
+          "command": false,
+          "key": "P",
+          "shift": false
+        }
+      ],
+      "label": "viewer-command-media-play-pause",
+      "needs": "Media",
+      "overPages": false,
+      "views": [
+        "Reading",
+        "Show",
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Show",
+      "id": "media-stop",
+      "inputs": [
+        {
+          "alt": true,
+          "command": false,
+          "key": "Q",
+          "shift": false
+        }
+      ],
+      "label": "viewer-command-media-stop",
+      "needs": "Media",
+      "overPages": false,
+      "views": [
+        "Reading",
+        "Show",
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Show",
+      "id": "media-seek-forward",
+      "inputs": [
+        {
+          "alt": true,
+          "command": false,
+          "key": "PageDown",
+          "shift": true
+        }
+      ],
+      "label": "viewer-command-media-seek-forward",
+      "needs": "Media",
+      "overPages": false,
+      "views": [
+        "Reading",
+        "Show",
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Show",
+      "id": "media-seek-back",
+      "inputs": [
+        {
+          "alt": true,
+          "command": false,
+          "key": "PageUp",
+          "shift": true
+        }
+      ],
+      "label": "viewer-command-media-seek-back",
+      "needs": "Media",
+      "overPages": false,
+      "views": [
+        "Reading",
+        "Show",
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Show",
+      "id": "media-next-bookmark",
+      "inputs": [
+        {
+          "alt": true,
+          "command": false,
+          "key": "End",
+          "shift": false
+        }
+      ],
+      "label": "viewer-command-media-next-bookmark",
+      "needs": "Media",
+      "overPages": false,
+      "views": [
+        "Reading",
+        "Show",
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Show",
+      "id": "media-previous-bookmark",
+      "inputs": [
+        {
+          "alt": true,
+          "command": false,
+          "key": "Home",
+          "shift": false
+        }
+      ],
+      "label": "viewer-command-media-previous-bookmark",
+      "needs": "Media",
+      "overPages": false,
+      "views": [
+        "Reading",
+        "Show",
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Show",
+      "id": "media-volume-up",
+      "inputs": [
+        {
+          "alt": true,
+          "command": false,
+          "key": "ArrowUp",
+          "shift": false
+        }
+      ],
+      "label": "viewer-command-media-volume-up",
+      "needs": "Media",
+      "overPages": false,
+      "views": [
+        "Reading",
+        "Show",
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Show",
+      "id": "media-volume-down",
+      "inputs": [
+        {
+          "alt": true,
+          "command": false,
+          "key": "ArrowDown",
+          "shift": false
+        }
+      ],
+      "label": "viewer-command-media-volume-down",
+      "needs": "Media",
+      "overPages": false,
+      "views": [
+        "Reading",
+        "Show",
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Show",
+      "id": "media-mute",
+      "inputs": [
+        {
+          "alt": true,
+          "command": false,
+          "key": "U",
+          "shift": false
+        }
+      ],
+      "label": "viewer-command-media-mute",
+      "needs": "Media",
+      "overPages": false,
+      "views": [
+        "Reading",
+        "Show",
+        "Presenter"
+      ]
     }
   ],
   "menuBar": [

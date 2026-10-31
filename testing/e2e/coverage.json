@@ -833,6 +833,54 @@
         "frame:뷰어 휴대폰 · 설정 · 정보",
         "frame:뷰어 휴대폰 · 찾기 · 화상 키보드"
       ]
+    },
+    "desktop/show-media": {
+      "covers": [
+        "command:media-mute@desktop",
+        "command:media-next-bookmark@desktop",
+        "command:media-play-pause@desktop",
+        "command:media-previous-bookmark@desktop",
+        "command:media-seek-back@desktop",
+        "command:media-seek-forward@desktop",
+        "command:media-stop@desktop",
+        "command:media-volume-down@desktop",
+        "command:media-volume-up@desktop",
+        "state:슬라이드 쇼와 발표자 보기 · 미디어 재생"
+      ]
+    },
+    "desktop/show-media-features": {
+      "covers": [
+        "frame:뷰어 · 슬라이드 쇼 · 자막",
+        "frame:뷰어 · 슬라이드 쇼 · 클릭 강조",
+        "frame:뷰어 · 재생하지 못한 미디어",
+        "state:슬라이드 쇼와 발표자 보기 · 자막",
+        "state:슬라이드 쇼와 발표자 보기 · 재생하지 못한 미디어",
+        "state:슬라이드 쇼와 발표자 보기 · 클릭 강조"
+      ]
+    },
+    "web/show-media": {
+      "covers": [
+        "command:media-mute@web",
+        "command:media-next-bookmark@web",
+        "command:media-play-pause@web",
+        "command:media-previous-bookmark@web",
+        "command:media-seek-back@web",
+        "command:media-seek-forward@web",
+        "command:media-stop@web",
+        "command:media-volume-down@web",
+        "command:media-volume-up@web",
+        "frame:뷰어 · 슬라이드 쇼 · 미디어 일시 중지",
+        "frame:뷰어 · 슬라이드 쇼 · 미디어 컨트롤",
+        "frame:뷰어 · 슬라이드 쇼 · 음소거한 미디어",
+        "frame:뷰어 웹 · 슬라이드 쇼 · 동영상",
+        "state:슬라이드 쇼와 발표자 보기 · 미디어 일시 중지 · 음소거"
+      ]
+    },
+    "web/show-media-features": {
+      "covers": [
+        "frame:뷰어 · 슬라이드 쇼 · 카메오",
+        "state:슬라이드 쇼와 발표자 보기 · 카메오"
+      ]
     }
   },
   "waiting": {

@@ -208,7 +208,13 @@ async function features(browser, implemented) {
 
 async function main() {
   mkdirSync(out, { recursive: true });
-  const browser = await chromium.launch({ executablePath: CHROME, headless: true });
+  const browser = await chromium.launch({
+    executablePath: CHROME,
+    headless: true,
+    // A camera that draws a test pattern without asking, for the cameo, and media that plays
+    // without a gesture, as the show's own press is.
+    args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--autoplay-policy=no-user-gesture-required"],
+  });
   const builder = builderRoot();
   const scratch = join(out, "scratch");
   rmSync(scratch, { recursive: true, force: true });

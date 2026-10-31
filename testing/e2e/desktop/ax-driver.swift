@@ -293,6 +293,18 @@ func pointer(at: CGPoint, click: Bool, secondary: Bool = false, mods: [String] =
     return true
 }
 
+/// The left button pressed or released at `at`, alone: a press held between the two.
+func button(at: CGPoint, down: Bool) -> Bool {
+    guard let source = CGEventSource(stateID: .hidSystemState),
+          let e = CGEvent(mouseEventSource: source, mouseType: down ? .leftMouseDown : .leftMouseUp,
+                          mouseCursorPosition: at, mouseButton: .left)
+    else { return false }
+    e.setIntegerValueField(.mouseEventClickState, value: 1)
+    e.post(tap: .cghidEventTap)
+    logEvent("pointer \(down ? "down" : "up") at \(at.x),\(at.y)", to: pid)
+    return true
+}
+
 /// A left press at `count` times in a row at the point the pointer stands on (a double click
 /// when 2), each press carrying its click count as AppKit counts them.
 func clicks(at: CGPoint, count: Int) -> Bool {
@@ -403,6 +415,10 @@ func answer(_ req: [String: Any]) -> [String: Any] {
     case "clicks":
         let at = CGPoint(x: req["x"] as? Double ?? 0, y: req["y"] as? Double ?? 0)
         return ["ok": clicks(at: at, count: req["count"] as? Int ?? 1)]
+    case "button":
+        // The left button pressed (`down`) or released at a point, apart: a press held.
+        let at = CGPoint(x: req["x"] as? Double ?? 0, y: req["y"] as? Double ?? 0)
+        return ["ok": button(at: at, down: req["down"] as? Bool ?? false)]
     case "drag":
         let from = CGPoint(x: req["x"] as? Double ?? 0, y: req["y"] as? Double ?? 0)
         let to = CGPoint(x: req["x2"] as? Double ?? 0, y: req["y2"] as? Double ?? 0)
