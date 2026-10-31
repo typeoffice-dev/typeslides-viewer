@@ -35,14 +35,14 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use slideglance_doc::{BuildProgress, DocError, VariantSelection};
+use slideglance_doc::{BuildProgress, DocError, InkEdit, VariantSelection};
 use slideglance_font::AppFonts;
 use slideglance_pptx::{PackageOrigin, ReadLimits, Unlocking};
 
 use crate::snapshot::Snapshot;
 use crate::state::BuildState;
 use crate::watch::Waker;
-use crate::{Saved, Session, SessionError};
+use crate::{InkSaved, Saved, Session, SessionError};
 
 /// How long the deck must go without a change before the thread builds what changed.
 pub const QUIET: Duration = Duration::from_millis(500);
@@ -89,6 +89,14 @@ pub enum Event<P> {
     /// The deck is built in another document variant ([`SessionThread::set_variant`]); the
     /// snapshot of its build follows ([`Event::Built`]).
     Variant(VariantSelection),
+    /// A slide's ink asked to change ([`SessionThread::set_slide_ink`]): where the change was
+    /// kept and the files it added, or why it was refused. A change kept is followed by the
+    /// snapshot of its build ([`Event::Built`]).
+    Ink {
+        slide: usize,
+        edits: Vec<InkEdit>,
+        result: Result<InkSaved, SessionError>,
+    },
 }
 
 /// What the window tells the thread.
@@ -108,6 +116,8 @@ enum Command {
     },
     /// Build in another document variant.
     SetVariant(VariantSelection),
+    /// Change a slide's ink.
+    SetInk { slide: usize, edits: Vec<InkEdit> },
     /// The window dropped its end: end the thread.
     Stop,
 }
@@ -194,6 +204,12 @@ impl<P: Send + 'static> SessionThread<P> {
     /// ([`Session::set_slides_hidden`]); the thread answers [`Event::Hidden`].
     pub fn set_slides_hidden(&self, slides: BTreeSet<usize>, hidden: bool) {
         let _ = self.commands.send(Command::SetHidden { slides, hidden });
+    }
+
+    /// Applies `edits` to the ink of the slide at `slide` ([`Session::set_slide_ink`]); the
+    /// thread answers [`Event::Ink`].
+    pub fn set_slide_ink(&self, slide: usize, edits: Vec<InkEdit>) {
+        let _ = self.commands.send(Command::SetInk { slide, edits });
     }
 
     /// Builds the deck in `selection` from now on ([`Session::set_variant`]); the thread answers
@@ -351,6 +367,20 @@ impl<P> Worker<P> {
                     if !self.send(Event::Hidden {
                         slides,
                         hidden,
+                        result,
+                    }) {
+                        return;
+                    }
+                    if kept && !self.send(Event::Built(Snapshot::take(session, self.describe))) {
+                        return;
+                    }
+                }
+                Ok(Command::SetInk { slide, edits }) => {
+                    let result = session.set_slide_ink(slide, &edits);
+                    let kept = result.is_ok();
+                    if !self.send(Event::Ink {
+                        slide,
+                        edits,
                         result,
                     }) {
                         return;

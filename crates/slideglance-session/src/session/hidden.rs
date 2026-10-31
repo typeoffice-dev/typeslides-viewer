@@ -127,7 +127,7 @@ impl Session {
     }
 
     /// Where a change of this session is kept.
-    fn saved_to(&self) -> Saved {
+    pub(super) fn saved_to(&self) -> Saved {
         #[cfg(not(target_arch = "wasm32"))]
         if self.followed.is_some() {
             return Saved::File;
