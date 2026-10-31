@@ -129,7 +129,8 @@ export const mediaScenarios = [
   {
     // The other media features, one deck each (media_decks.py): a transition's repeating
     // sound, a highlighted button's click and its sound, a video's captions drawn by the show,
-    // linked media that is not there, and an animated GIF.
+    // linked media that is not there, the bookmark commands on a video with bookmarks, and an
+    // animated GIF.
     id: "desktop/show-media-features",
     async run(ctx) {
       const decks = mediaDecks(ctx);
@@ -175,6 +176,29 @@ export const mediaScenarios = [
         check(players().length === 0, "linked media that is not there played");
         await app.key(KEY_CODES.Escape, [], "Esc");
         await app.waitFor({ role: "AXStaticText", contains: "intro.mov" }, "the status line naming the linked media", 10000);
+      });
+      // The bookmark commands move the paused video to its bookmarks at 0.25 s and 0.75 s.
+      await using(await start(ctx, { args: [join(decks, "bookmarks.pptx")] }), async (app) => {
+        app.allowFront("QuickTime Player");
+        const w = await showOn(app, 4);
+        const clip = onSlide(w.frame, CLIP);
+        await app.pointer(clip[0], clip[1], true, "a press on the video");
+        await app.until("the video open in QuickTime Player", async () => players().some((p) => p.file.endsWith(".mp4")));
+        await chord(ctx, app, "media-play-pause");
+        await app.until("⌥P paused the video", async () => players().some((p) => p.file.endsWith(".mp4") && !p.playing));
+        const at = () => players().find((p) => p.file.endsWith(".mp4"))?.at ?? -1;
+        // From wherever it paused, at most two presses reach the later bookmark.
+        for (let i = 0; i < 2 && Math.abs(at() - 0.75) > 0.05; i++) {
+          await chord(ctx, app, "media-next-bookmark");
+          await settle(400);
+        }
+        check(Math.abs(at() - 0.75) < 0.05, `⌥End left the video at ${at()}, not at 0.75`);
+        await chord(ctx, app, "media-previous-bookmark");
+        await app.until("⌥Home moved it to 0.25", async () => Math.abs(at() - 0.25) < 0.05);
+        await chord(ctx, app, "media-next-bookmark");
+        await app.until("⌥End moved it to 0.75", async () => Math.abs(at() - 0.75) < 0.05);
+        await chord(ctx, app, "media-stop");
+        await app.until("⌥Q closed the video's player", async () => !players().some((p) => p.file.endsWith(".mp4")));
       });
       // The animated GIF changes from red to green.
       await using(await start(ctx, { args: [join(decks, "gif.pptx")] }), async (app) => {

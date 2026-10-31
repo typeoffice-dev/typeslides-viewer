@@ -6,6 +6,7 @@ presentation exported to a PPTX, then one copy per media feature on its media sl
 - cameo: a cameo placeholder (p232:cameo) at the slide's lower right;
 - highlight: a button whose click is highlighted (highlightClick) and plays a sound (a:snd);
 - linked: the video's media is linked to a file that is not there (r:link);
+- bookmarks: the one-second video carries bookmarks at 250 and 750 ms (p14:bmkLst);
 - gif: an animated GIF of red and green, half a second each, beside the video;
 - transition: slide 5 comes in with a sound (p:sndAc) that repeats until the next sound event.
 
@@ -139,6 +140,13 @@ def write(source, out, name):
                     text = text.replace("</p:spTree>", BUTTON, 1)
                 elif name == "linked":
                     text = text.replace('<p14:media r:embed="rIdA5"/>', '<p14:media r:link="rIdGone"/>', 1)
+                elif name == "bookmarks":
+                    text = text.replace(
+                        '<p14:media r:embed="rIdA5"/>',
+                        '<p14:media r:embed="rIdA5"><p14:bmkLst><p14:bmk name="Early" time="250"/>'
+                        '<p14:bmk name="Late" time="750"/></p14:bmkLst></p14:media>',
+                        1,
+                    )
                 elif name == "gif":
                     text = text.replace("</p:spTree>", GIF_PICTURE, 1)
             elif item.filename == "ppt/slides/_rels/slide4.xml.rels":
@@ -175,7 +183,7 @@ def write(source, out, name):
 def main():
     source, out = sys.argv[1], sys.argv[2]
     os.makedirs(out, exist_ok=True)
-    for name in ("captions", "cameo", "highlight", "linked", "gif", "transition"):
+    for name in ("captions", "cameo", "highlight", "linked", "bookmarks", "gif", "transition"):
         write(source, out, name)
 
 
