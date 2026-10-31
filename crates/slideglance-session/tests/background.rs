@@ -36,6 +36,7 @@ fn next_built(thread: &SessionThread<String>) -> Snapshot<String> {
         Some(Event::Opened(_)) => panic!("opened twice"),
         Some(Event::Hidden { .. }) => panic!("no slide was asked to be hidden"),
         Some(Event::Variant(_)) => panic!("no variant was picked"),
+        Some(Event::Ink { .. }) => panic!("no ink was asked to change"),
         None => panic!("no build came"),
     }
 }

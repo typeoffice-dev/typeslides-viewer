@@ -15,7 +15,8 @@
 //! builds share ([`Sources`]), released past a budget after every build
 //! ([`Session::set_asset_budget`]) and read again from the folder when they are loaded.
 //! A deck opened to view it ([`Session::view`]) is read and watched the same way without the
-//! write lock, and the session refuses every change of its own; it reads who holds the write
+//! write lock, and the session refuses every change of its own but hiding slides
+//! ([`Session::set_slides_hidden`]) and changing a slide's ink ([`Session::set_slide_ink`]); it reads who holds the write
 //! lock and follows it as it changes. A deck folder or a PPTX file viewed that is moved or
 //! removed keeps its last build and is followed again when it is back, and a PPTX file viewed
 //! ([`Session::view_pptx`]) is imported again when it changes. [`Session::state`] gives what
@@ -27,7 +28,7 @@
 //! An app that shows a deck in its own interface (`slideglance-embed`,
 //! `docs/design/embedding.md` in slideglance-builder) uses these, kept across releases and
 //! changed only with an entry in this crate's `CHANGELOG.md`: [`Session`], [`SessionThread`]
-//! with its [`Event`]s, [`Snapshot`], [`SourcePatch`], [`Saved`] and [`Waker`].
+//! with its [`Event`]s, [`Snapshot`], [`SourcePatch`], [`Saved`], [`InkSaved`] and [`Waker`].
 
 #[cfg(not(target_arch = "wasm32"))]
 mod background;
@@ -55,11 +56,11 @@ pub use history::{
 };
 pub use lock::{HOLDER_BYTES, Holder, LOCK_FILE};
 pub use patch::{PatchError, SourcePatch};
-pub use session::{PackageNames, Saved, Session};
-use slideglance_doc::HiddenError;
+pub use session::{InkSaved, PackageNames, Saved, Session};
 pub use slideglance_doc::{BuildPhase, BuildProgress, Changed, Sources, Work};
+use slideglance_doc::{HiddenError, InkEditError};
 use slideglance_model::assets::AssetError;
-use slideglance_pptx::ShownError;
+use slideglance_pptx::{InkError, ShownError};
 pub use snapshot::Snapshot;
 pub use state::{BuildState, SourceState, State};
 #[cfg(not(target_arch = "wasm32"))]
@@ -97,6 +98,10 @@ pub enum SessionError {
     Hidden(HiddenError),
     /// The PPTX file could not take the slides' hidden state.
     Package(ShownError),
+    /// A slide's ink is not written where the edit reaches it.
+    Ink(InkEditError),
+    /// The PPTX file could not take the slide's ink.
+    InkPackage(InkError),
 }
 
 impl fmt::Display for SessionError {
@@ -122,6 +127,8 @@ impl fmt::Display for SessionError {
             SessionError::Unbuilt => f.write_str("the deck's current sources do not build"),
             SessionError::Hidden(e) => write!(f, "{e}"),
             SessionError::Package(e) => write!(f, "{e}"),
+            SessionError::Ink(e) => write!(f, "{e}"),
+            SessionError::InkPackage(e) => write!(f, "{e}"),
         }
     }
 }

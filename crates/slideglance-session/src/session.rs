@@ -33,10 +33,12 @@ use crate::state::{BuildState, SourceState, State};
 use crate::watch::{DRAIN_INTERVAL, FolderWatch, Report, Waker};
 
 mod hidden;
+mod ink;
 
 pub use hidden::Saved;
 #[cfg(not(target_arch = "wasm32"))]
 use hidden::Stamp;
+pub use ink::InkSaved;
 
 /// A deck folder a session reads, and writes to unless it only views it.
 #[cfg(not(target_arch = "wasm32"))]
