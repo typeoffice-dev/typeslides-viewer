@@ -46,12 +46,12 @@ use egui::{
 };
 use slideglance_color::{ResolvedColor, Rgb};
 use slideglance_draw::{
-    Affine, DisplayList, Fill, FillRule, GradientStop, Item, Mask, MaskKind, Opacity, Paint, Path,
-    PathEl, PathItem, Point, Rect as SlideRect, Spread,
+    Affine, DisplayList, Fill, FillRule, GradientStop, ImageFormat, Item, Mask, MaskKind, Opacity,
+    Paint, Path, PathEl, PathItem, Point, Rect as SlideRect, Spread,
 };
 use slideglance_model::deck::Deck;
 use slideglance_playback::{
-    At, Frame, PlaybackError, SlidePicture, SlideRedraw, SlideTimeline, play_redrawn,
+    Animated, At, Frame, PlaybackError, SlidePicture, SlideRedraw, SlideTimeline, play_redrawn,
     transition_into, transition_into_redrawn,
 };
 use slideglance_render::RenderOptions;
@@ -411,6 +411,11 @@ pub struct PlayedCache {
     budget: usize,
     clock: u64,
     work: PlayWork,
+    /// The animated GIFs of the slides played and the time on the show's clock since the slide
+    /// shown started, which picks their frames; when a frame changes next, in ms from then.
+    animated: Animated,
+    since: u64,
+    next_gif: Option<u64>,
 }
 
 impl Default for PlayedCache {
@@ -424,11 +429,27 @@ impl Default for PlayedCache {
             budget: PLAYED_BUDGET,
             clock: 0,
             work: PlayWork::default(),
+            animated: Animated::new(),
+            since: 0,
+            next_gif: None,
         }
     }
 }
 
 impl PlayedCache {
+    /// Sets how long the slide the show stands on has been shown, in ms of the show's clock:
+    /// its animated GIFs draw the frame that time reaches (playback.md 「움직이는 GIF」).
+    pub fn set_since(&mut self, since: u64) {
+        self.since = since;
+    }
+
+    /// How long until an animated GIF of the slide played last draws its next frame, in ms
+    /// from the time [`PlayedCache::set_since`] gave; `None` when none will.
+    #[must_use]
+    pub fn next_gif(&self) -> Option<u64> {
+        self.next_gif
+    }
+
     /// The bytes of pixels every place may hold now.
     #[must_use]
     pub fn budget(&self) -> usize {
@@ -552,10 +573,19 @@ impl PlayedCache {
     /// Whether `playing` shows the slide `key` at rest, its picture at rest serving: a step
     /// at which every shape its effects target rests, of a slide whose steps are not drawn in
     /// layers already ([`PlayedCache::played`] answers `None` for it). Draws nothing.
-    pub(crate) fn shows_rest(&self, key: &str, playing: &Playing<'_>) -> bool {
+    pub(crate) fn shows_rest(
+        &self,
+        key: &str,
+        drawn: Option<&DrawnSlide>,
+        playing: &Playing<'_>,
+    ) -> bool {
         let Playing::Step { timeline, at } = *playing else {
             return false;
         };
+        // A slide holding a GIF is drawn played: its frames may move.
+        if drawn.is_some_and(|d| holds_gif(&d.rendered.list)) {
+            return false;
+        }
         let layered = self
             .slots
             .iter()
@@ -580,10 +610,12 @@ impl PlayedCache {
             Playing::Step { timeline, at } => {
                 // A slide at rest is its picture at rest, unless its steps are drawn in layers
                 // already: those draw it at rest too, where the picture would be a raster of the
-                // whole slide in the frame its last effect ends.
+                // whole slide in the frame its last effect ends; or unless a GIF of it may move.
                 let scene = Scene::Step(into.key.clone());
                 let layered = self.slots.iter().any(|s| !s.prepared && s.scene == scene);
-                if !layered && at_rest(timeline, at) {
+                let gifs = holds_gif(&rest.list);
+                if !layered && !gifs && at_rest(timeline, at) {
+                    self.next_gif = None;
                     return Ok(None);
                 }
                 // An element whose colours or text format the position changes is drawn again
@@ -593,8 +625,12 @@ impl PlayedCache {
                     index,
                     options: timeline.drawing(options),
                 };
-                let played =
+                let mut played =
                     play_redrawn(&rest, timeline, at, &redraw).map_err(CanvasError::Playback)?;
+                self.next_gif = match gifs {
+                    true => self.animated.apply(&mut played.frame.list, self.since),
+                    false => None,
+                };
                 (scene, played, Some(rest))
             }
             Playing::Transition {
@@ -1597,6 +1633,11 @@ fn at_rest(timeline: &SlideTimeline, at: &At) -> bool {
         .shapes
         .iter()
         .all(|(spid, state)| targets.get(spid).is_some_and(|t| state.is_rest(&t.rest)))
+}
+
+/// Whether `list` draws a GIF picture, which may be animated.
+fn holds_gif(list: &DisplayList) -> bool {
+    list.images().iter().any(|i| i.format == ImageFormat::Gif)
 }
 
 /// The keys of the groups that draw the shapes `timeline`'s effects target.
