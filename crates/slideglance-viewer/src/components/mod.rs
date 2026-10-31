@@ -17,6 +17,9 @@
 //! - [`BlankScreen`]: the show's black or white screen.
 //! - [`ShowGrid`]: the all-slides grid over the show.
 //! - [`show_menu`]: the pen menu and the 「기타 슬라이드 쇼 옵션」 menu of the show tools.
+//! - [`MediaBar`]: the media controls under a playing video or sound on the show's slide, and
+//!   [`CaptionLine`], a video's caption where the system player draws none, and
+//!   [`ClickHighlight`], the cover over a shape held pressed whose hyperlink highlights clicks.
 //! - [`TriggerSpot`]: the place of a shape on the show's slide whose press starts one of the
 //!   slide's trigger sequences: the hand pointer over it, a button named after the shape for
 //!   the keyboard and the screen reader, and its focus ring.
@@ -42,6 +45,7 @@ mod failure;
 mod font_table;
 mod ink;
 mod license_table;
+mod media_bar;
 mod panes;
 mod presenter;
 mod settings_parts;
@@ -53,6 +57,7 @@ pub(crate) use command_button::{CommandButton, Place};
 pub(crate) use failure::{BuildFailure, ErrorRow, FailedSlide};
 pub(crate) use font_table::{FontGroupRow, FontGroupState, FontGroupTable};
 pub(crate) use license_table::{LicenseRow, LicenseTable};
+pub use media_bar::{CaptionLine, ClickHighlight, MediaBar, MediaBarNames, MediaBarPress};
 pub use panes::{
     CommentsAnswer, CommentsList, FindResults, NotesView, ResultRow, SlideScrollBars, ThreadCard,
     element_mark, hit_mark,

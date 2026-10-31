@@ -11,7 +11,7 @@
 //! time, so no clock is read on the drawing path. The keys and the press that step a show are
 //! the command table's ([`crate::commands`]).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -31,15 +31,22 @@ use slideglance_look::gesture::SwipeReader;
 use slideglance_look::tokens::show::READING_BAR_HEIGHT;
 use slideglance_look::wheel::{Pages, Turn, WheelPager};
 use slideglance_look::widgets::{Label, Surface, Tone, WindowLayout};
-use slideglance_playback::{Input, Position, TriggerAt, TriggerEvent};
+#[cfg(not(target_arch = "wasm32"))]
+use slideglance_playback::Cues;
+use slideglance_playback::{
+    Input, PlayerCommand, PlayerId, Position, ShowSettings, TriggerAt, TriggerEvent,
+};
 use slideglance_render::{RenderError, notes_text, slide_size};
 
 use crate::commands::Command;
-use crate::components::{EndScreen, FailedSlide, Place, ShowToolButton, ShowTools, TriggerSpot};
+use crate::components::{
+    ClickHighlight, EndScreen, FailedSlide, Place, ShowToolButton, ShowTools, TriggerSpot,
+};
 use crate::keys::{
     VIEWER_SHOW_AT_END, VIEWER_SHOW_ENDED, VIEWER_SHOW_ENDED__TOUCH, VIEWER_SHOW_TRIGGER,
     VIEWER_SLIDE_FAILED, VIEWER_SLIDE_POSITION, VIEWER_SLIDES_FAILED_TITLE, VIEWER_SLIDES_SHOWN,
 };
+use crate::media::{HostCommand, shape_rect};
 use crate::play::{Drawn, Playback};
 use crate::presenter::Presenting;
 use crate::settings::ToolsBar;
@@ -81,6 +88,20 @@ pub(crate) struct Show {
     pub(crate) ink: ShowInk,
     /// Where the slide shown stood fitted to its space in the last frame, unzoomed.
     pub(crate) fitted: Option<Rect>,
+    /// Where each media and cameo shape of the slide shown stood on the screen in the last
+    /// frame, by `p:cNvPr@id`.
+    pub(crate) media_rects: BTreeMap<String, Rect>,
+    /// The place last handed to the media host for each video playing.
+    pub(crate) media_placed: BTreeMap<PlayerId, Option<Rect>>,
+    /// The camera feeds handed to the media host, by slide and cameo shape.
+    pub(crate) cameras: BTreeMap<(usize, String), Rect>,
+    /// Whether the show draws media controls (`p14:showMediaCtrls`).
+    pub(crate) media_controls: bool,
+    /// The media whose controls the pointer stood on in the last frame.
+    pub(crate) media_bar: Option<PlayerId>,
+    /// The caption tracks read, by deck path.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) cues: BTreeMap<String, Cues>,
 }
 
 /// How much a still frame of the show draws ahead unless the host says otherwise
@@ -150,10 +171,11 @@ impl Viewer {
                 (
                     Playback::new(deck, self.slide, reduced, hidden_shown),
                     starting_ink(deck, self.slide, pen, laser),
+                    ShowSettings::of(deck).media_controls(),
                 )
             });
             let presenting = self.presenting();
-            if let Some((playback, ink)) = playback {
+            if let Some((playback, ink, media_controls)) = playback {
                 if let Some(i) = playback.slide() {
                     self.slide = i;
                 }
@@ -172,6 +194,13 @@ impl Viewer {
                     pointed: None,
                     ink,
                     fitted: None,
+                    media_rects: BTreeMap::new(),
+                    media_placed: BTreeMap::new(),
+                    cameras: BTreeMap::new(),
+                    media_controls,
+                    media_bar: None,
+                    #[cfg(not(target_arch = "wasm32"))]
+                    cues: BTreeMap::new(),
                 });
             }
         }
@@ -188,7 +217,24 @@ impl Viewer {
 
     /// Ends the show and goes back to the view it started from, on the slide it showed last.
     pub fn end_show(&mut self) {
-        if let Some(show) = self.show.take() {
+        if let Some(mut show) = self.show.take() {
+            // What the show plays stops with it.
+            show.playback.end_media();
+            if let Some(host) = &self.media_host {
+                for command in show.playback.media_commands() {
+                    if let PlayerCommand::Stop { id } = command {
+                        host.command(HostCommand::Stop { id });
+                    }
+                }
+                for (slide, spid) in show.cameras.into_keys() {
+                    host.command(HostCommand::Camera {
+                        slide,
+                        spid,
+                        rect: None,
+                        origin: None,
+                    });
+                }
+            }
             self.view = show.from;
             self.mark_hits();
         }
@@ -379,6 +425,10 @@ impl Viewer {
             Some(ms) => ctx.request_repaint_after(Duration::from_millis(u64::from(ms))),
             None => {}
         }
+        // An animated GIF of the slide shown draws its next frame when it is due.
+        if let Some(ms) = self.canvas.played().next_gif() {
+            ctx.request_repaint_after(Duration::from_millis(ms.max(1)));
+        }
     }
 
     /// The view of a show in progress.
@@ -428,6 +478,9 @@ impl Viewer {
             ui.ctx().request_repaint();
             return;
         }
+        if let Some(show) = &mut self.show {
+            show.media_rects.clear();
+        }
         match self.view {
             View::Presenter => self.presenter_screens(ui),
             View::Reading => self.reading(ui),
@@ -435,6 +488,11 @@ impl Viewer {
             // Escape ended it this frame; the view it went back to draws from the next.
             View::Normal | View::Sorter => ui.ctx().request_repaint(),
         }
+        let drawn = self
+            .show
+            .as_ref()
+            .is_some_and(|s| !s.media_rects.is_empty());
+        self.show_media_frame(ui.ctx(), drawn);
         self.ask_frame(ui.ctx());
     }
 
@@ -883,6 +941,11 @@ impl Viewer {
             VIEWER_SLIDES_SHOWN,
             &Args::new().number("number", (index + 1) as f64),
         );
+        // The animated GIFs of the show's own slide stand at the time it has been shown.
+        if main && let Some(show) = &self.show {
+            let since = show.playback.slide_ms();
+            self.canvas.played_mut().set_since(since);
+        }
         let canvas = Canvas::new(&deck, index, &options)
             .zoom(Zoom::Fit)
             .playing(playing)
@@ -909,6 +972,26 @@ impl Viewer {
         };
         if main && let Some(show) = &mut self.show {
             show.fitted = Some(fitted);
+            // Where the slide's media and cameo shapes stand, for the media host and the
+            // media controls.
+            if let (Drawn::Step { timeline, .. }, Some(t)) = (&drawn, out.transform) {
+                let spids: Vec<String> = show
+                    .playback
+                    .sound()
+                    .map(|s| {
+                        s.media
+                            .keys()
+                            .cloned()
+                            .chain(s.cameos.iter().cloned())
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                for spid in spids {
+                    if let Some(rect) = shape_rect(timeline, &t, &spid) {
+                        show.media_rects.insert(spid, rect);
+                    }
+                }
+            }
         }
         self.drew(index, out.error.as_ref());
         // A slide that cannot be drawn stands as the normal view's card on the show's black,
@@ -977,6 +1060,29 @@ impl Viewer {
                 .flatten();
             if let Some(show) = &mut self.show {
                 show.pointed = Some((over, double));
+            }
+        }
+        // A shape whose hyperlink highlights its click is covered while the button is held on
+        // it (`highlightClick`, viewer.md 「보기」 미디어).
+        if main && ui.input(|i| i.pointer.primary_down()) {
+            let held = ui
+                .ctx()
+                .pointer_interact_pos()
+                .filter(|p| out.response.rect.contains(*p))
+                .and_then(|p| {
+                    let (x, y) = t.to_slide(p);
+                    rest.element_at(x, y).cloned()
+                });
+            if let (Some(key), Some(show)) = (held, &mut self.show)
+                && let Some((spid, timeline)) = show.playback.shape_at(&deck, &key)
+                && show
+                    .playback
+                    .sound()
+                    .and_then(|s| s.clicks.get(&spid))
+                    .is_some_and(|f| f.highlight)
+                && let Some(rect) = shape_rect(&timeline, &t, &spid)
+            {
+                ui.add(ClickHighlight::new(rect));
             }
         }
         // A link under the pointer on the slide shown (not the presenter view's next slide): a
@@ -1055,7 +1161,25 @@ impl Viewer {
         {
             return;
         }
+        // A hyperlink's sound and a media object's play and pause, which no trigger took.
+        if let Some(key) = on
+            && self.media_pressed(key)
+        {
+            ctx.request_repaint();
+            return;
+        }
         self.slide_pressed(ctx);
+    }
+
+    /// A press on `key` for its hyperlink's sound or its media's play and pause; whether it
+    /// did something.
+    fn media_pressed(&mut self, key: &NodeKey) -> bool {
+        let (Some(session), Some(show)) = (&self.shown, &mut self.show) else {
+            return false;
+        };
+        session
+            .built()
+            .is_some_and(|built| show.playback.media_press(&built.deck, key))
     }
 
     /// Whether a sequence of the slide shown starts on a double click on `key`: a single press

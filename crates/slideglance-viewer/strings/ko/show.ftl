@@ -17,3 +17,16 @@ viewer-show-color-white = 흰색
 
 # The button of a shape whose press starts a trigger sequence, when the deck gives it no name.
 viewer-show-trigger = 트리거 도형
+
+## The media controls under a playing video or sound
+viewer-media-play = 재생
+viewer-media-pause = 일시 중지
+viewer-media-back = 0.25초 뒤로 이동
+viewer-media-forward = 0.25초 앞으로 이동
+viewer-media-mute = 음소거
+viewer-media-unmute = 음소거 해제
+viewer-media-progress = 재생 위치
+
+## Media that does not play
+viewer-media-missing = 프레젠테이션에 「{ $name }」 미디어가 없어 재생할 수 없습니다.
+viewer-media-linked = 연결된 「{ $name }」 미디어를 여기에서 재생할 수 없습니다.

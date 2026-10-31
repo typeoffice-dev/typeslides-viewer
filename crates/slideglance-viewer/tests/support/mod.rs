@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 #[path = "../../../slideglance-canvas/tests/common/mod.rs"]
 pub mod common;
 pub mod export;
+pub mod media;
 pub mod motion;
 pub mod touch;
 

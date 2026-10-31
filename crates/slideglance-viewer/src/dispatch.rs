@@ -77,6 +77,7 @@ impl Viewer {
             }
             Need::Presenter => self.presenter_need(command),
             Need::Ink => self.has_ink(),
+            Need::Media => self.has_media(),
             Need::Absent => false,
         };
         // One PDF export runs at a time.
@@ -298,6 +299,15 @@ impl Viewer {
             Command::Presenter => self.set_view(View::Presenter),
             Command::Next => self.advance(true),
             Command::PlayTrigger => return self.play_trigger(),
+            Command::MediaPlayPause
+            | Command::MediaStop
+            | Command::MediaSeekForward
+            | Command::MediaSeekBack
+            | Command::MediaNextBookmark
+            | Command::MediaPreviousBookmark
+            | Command::MediaVolumeUp
+            | Command::MediaVolumeDown
+            | Command::MediaMute => return self.media_command(command),
             Command::Previous => self.advance(false),
             Command::EndShow => self.end_show(),
             Command::HideSlide => self.set_slides_hidden(true),

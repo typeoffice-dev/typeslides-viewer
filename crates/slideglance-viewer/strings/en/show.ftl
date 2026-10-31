@@ -17,3 +17,16 @@ viewer-show-color-white = White
 
 # The button of a shape whose press starts a trigger sequence, when the deck gives it no name.
 viewer-show-trigger = Trigger shape
+
+## The media controls under a playing video or sound
+viewer-media-play = Play
+viewer-media-pause = Pause
+viewer-media-back = Move back 0.25 seconds
+viewer-media-forward = Move forward 0.25 seconds
+viewer-media-mute = Mute
+viewer-media-unmute = Unmute
+viewer-media-progress = Playback position
+
+## Media that does not play
+viewer-media-missing = The media “{ $name }” is not in the presentation and cannot be played.
+viewer-media-linked = The linked media “{ $name }” cannot be played here.
