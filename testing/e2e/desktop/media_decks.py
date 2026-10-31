@@ -1,5 +1,11 @@
 """Writes the media decks the media scenarios open (media.mjs, web/scenarios.mjs): the example
-presentation exported to a PPTX, then one copy per media feature on its media slide (4):
+presentation exported to a PPTX, then one copy per media feature on its media slide (4). The
+example's video and sound pictures state no geometry, so PowerPoint draws them nowhere and nothing
+on the slide can be pressed; every copy gives them a rectangle. The video is a second long, so every
+copy repeats it until it is stopped (`repeatCount="indefinite"` on its media node), which leaves a
+scenario time to act on it:
+
+- plain: the media slide as the example has it, its video and sound drawn;
 
 - captions: the video carries a WebVTT caption track (p173:tracksInfo) whose one cue covers its
   whole first minute;
@@ -16,6 +22,7 @@ line.
 
 import io
 import os
+import re
 import struct
 import sys
 import wave
@@ -24,7 +31,7 @@ import zipfile
 AUDIO = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/audio"
 IMAGE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"
 MEDIA = "http://schemas.microsoft.com/office/2007/relationships/media"
-TRACK = "http://schemas.microsoft.com/office/2017/06/relationships/track"
+TRACK = "http://schemas.microsoft.com/office/2017/04/relationships/track"
 NS = (
     'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
     'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
@@ -125,6 +132,11 @@ def write(source, out, name):
             text = None
             if item.filename == "ppt/slides/slide4.xml":
                 text = data.decode()
+                text = text.replace(
+                    "</a:xfrm></p:spPr></p:pic>",
+                    '</a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>',
+                )
+                text = re.sub(r"(<p:video><p:cMediaNode[^>]*><p:cTn )", r'\1repeatCount="indefinite" ', text, count=1)
                 if name == "captions":
                     text = text.replace(
                         '<p14:media r:embed="rIdA5"/>',
@@ -183,7 +195,7 @@ def write(source, out, name):
 def main():
     source, out = sys.argv[1], sys.argv[2]
     os.makedirs(out, exist_ok=True)
-    for name in ("captions", "cameo", "highlight", "linked", "bookmarks", "gif", "transition"):
+    for name in ("plain", "captions", "cameo", "highlight", "linked", "bookmarks", "gif", "transition"):
         write(source, out, name)
 
 

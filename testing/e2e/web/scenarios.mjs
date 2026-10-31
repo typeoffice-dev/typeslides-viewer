@@ -879,7 +879,13 @@ export function webScenarios() {
       // 36 high, 4 inside, buttons 28 wide 4 apart.
       id: "web/show-media",
       async run(ctx) {
-        await usingPage(await opened(ctx), async (web) => {
+        const decks = mediaDecks(ctx);
+        const page = await WebPage.open(ctx);
+        await page.pickFile(join(decks, "plain.pptx"));
+        await page.waitMark("slideglance-deck-drawn");
+        await page.page.mouse.move(VIEWPORT.width / 2, VIEWPORT.height - 120);
+        await sleep(500);
+        await usingPage(page, async (web) => {
           const media = () =>
             web.page.evaluate(() =>
               [...document.querySelectorAll("video, audio")].map((m) => ({
@@ -915,6 +921,7 @@ export function webScenarios() {
           const centre = ([x, y, w, h]) => [slide[0] + (x + w / 2) * slide[2], slide[1] + (y + h / 2) * slide[2]];
           const clip = [9, 10, 8, 4.5];
           const [cx, cy] = centre(clip);
+          await web.shot(join(ctx.evidence, "web-media-slide.png"));
           await web.click(cx, cy);
           let now = await until("the video playing", (m) => m.some((x) => x.tag === "video" && !x.paused));
           const video = now.find((x) => x.tag === "video");
@@ -966,6 +973,10 @@ export function webScenarios() {
           await web.press(chord(ctx, "next"));
           await until("the next slide took the video away", (m) => m.length === 0);
           await web.press(chord(ctx, "end-show"));
+          // The show ended on slide 5, which the normal view then shows: its first slide again is
+          // the page as it opened.
+          await sleep(800);
+          await web.press(chord(ctx, "first-slide"));
           await backTo(web, base, "Esc after the media");
         });
       },
