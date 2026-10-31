@@ -8,8 +8,9 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use common::{deck_copy, deck_files};
+use slideglance_doc::DocError;
 use slideglance_doc::{ENTRY, Files};
-use slideglance_pptx::{PackageOrigin, ReadLimits};
+use slideglance_pptx::{CryptoError, PackageOrigin, PptxError, ReadLimits, Unlocking};
 use slideglance_session::{BuildState, LOCK_FILE, Session, SourcePatch, SourceState};
 
 const K: usize = 4;
@@ -335,6 +336,119 @@ fn a_viewed_pptx_saved_unreadable_keeps_the_deck_as_imported_before() {
     save(&file, &package(&retitled("Readable")));
     assert!(until(&mut s, |s| s.reimport_problem().is_none()));
     assert_ne!(s.built(), Some(&built), "imported again once readable");
+}
+
+/// `zip` encrypted with `password` as PowerPoint encrypts a package, its salts and keys filled
+/// from `seed` up, so each package differs and every run makes the same ones.
+fn encrypted(zip: &[u8], password: &str, seed: u8) -> Vec<u8> {
+    let mut next = seed;
+    let mut random = |bytes: &mut [u8]| {
+        for b in bytes {
+            next = next.wrapping_mul(31).wrapping_add(7);
+            *b = next;
+        }
+    };
+    slideglance_pptx::encrypt(zip, password, &mut random).unwrap()
+}
+
+/// What the import refused a package with, as the reading error.
+fn refused(result: Result<Session, DocError>) -> PptxError {
+    match result {
+        Err(DocError::Read(e)) => e,
+        Err(e) => panic!("refused by something else: {e}"),
+        Ok(_) => panic!("opened"),
+    }
+}
+
+/// A PPTX file encrypted with a password opens only with it, and a save of the file encrypted
+/// again is imported again with the password the session was opened with, its changed slide
+/// alone built, equal to a fresh import of the package unencrypted.
+#[test]
+fn an_encrypted_pptx_opens_with_its_password_and_is_imported_again_with_it_k_times() {
+    let dir = scratch("follow-pptx-encrypted");
+    let file = dir.join("talk.pptx");
+    let zips = [package(&deck_files()), package(&retitled("Regions"))];
+    std::fs::write(&file, encrypted(&zips[0], "tika", 1)).unwrap();
+    let origin = || PackageOrigin::File(file.clone());
+    let limits = ReadLimits::default();
+
+    assert!(matches!(
+        refused(Session::view_pptx(origin(), &limits, None)),
+        PptxError::Encrypted
+    ));
+    assert!(matches!(
+        refused(Session::view_pptx_unlocked(
+            origin(),
+            &limits,
+            &Unlocking::password("wrong"),
+            None,
+            None
+        )),
+        PptxError::Encryption(CryptoError::WrongPassword)
+    ));
+
+    let mut s =
+        Session::view_pptx_unlocked(origin(), &limits, &Unlocking::password("tika"), None, None)
+            .unwrap();
+    assert_eq!(s.state().source, SourceState::Followed);
+    assert_eq!(s.state().build, BuildState::Built { slides: 2 });
+    for round in 1..=2 * K {
+        let zip = &zips[round % 2];
+        let before = s.work();
+        save(&file, &encrypted(zip, "tika", round as u8 + 1));
+        assert!(
+            until(&mut s, |s| s.work().builds > before.builds),
+            "round {round}: the saved file was not imported again: {:?}",
+            s.reimport_problem().map(ToString::to_string)
+        );
+        settle(&mut s);
+        assert_eq!(
+            s.work().slides_built - before.slides_built,
+            1,
+            "round {round}: the changed slide alone is built"
+        );
+        let full = Session::view_pptx(
+            PackageOrigin::Memory(zip.clone().into()),
+            &ReadLimits::default(),
+            None,
+        )
+        .unwrap();
+        assert_eq!(s.built(), full.built(), "round {round}");
+        assert!(s.reimport_problem().is_none());
+    }
+}
+
+/// A package whose integrity check does not match is refused after the right password unless
+/// it is opened unverified, as the person answers PowerPoint's question.
+#[test]
+fn an_encrypted_pptx_failing_its_integrity_check_opens_only_unverified() {
+    let mut bytes = encrypted(&package(&deck_files()), "tika", 9);
+    let attribute = b"encryptedHmacValue=\"";
+    let at = bytes
+        .windows(attribute.len())
+        .position(|w| w == attribute)
+        .expect("the agile descriptor names its keyed hash")
+        + attribute.len();
+    // One base64 character of the keyed hash changed, the package left as it was.
+    bytes[at] = if bytes[at] == b'A' { b'B' } else { b'A' };
+    let origin = || PackageOrigin::Memory(bytes.clone().into());
+    let limits = ReadLimits::default();
+    assert!(matches!(
+        refused(Session::view_pptx_unlocked(
+            origin(),
+            &limits,
+            &Unlocking::password("tika"),
+            None,
+            None
+        )),
+        PptxError::Encryption(CryptoError::Integrity)
+    ));
+    let unverified = Unlocking {
+        password: Some("tika".into()),
+        open_unverified: true,
+    };
+    let s = Session::view_pptx_unlocked(origin(), &limits, &unverified, None, None).unwrap();
+    assert_eq!(s.state().build, BuildState::Built { slides: 2 });
 }
 
 #[test]

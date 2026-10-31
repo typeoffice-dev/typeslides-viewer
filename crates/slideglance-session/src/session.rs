@@ -17,7 +17,7 @@ use slideglance_doc::{LinkedReader, disk_path, read_deck_file, remove_deck_file,
 use slideglance_font::AppFonts;
 use slideglance_model::assets::ASSET_BUDGET;
 use slideglance_model::linked::LinkedSource;
-use slideglance_pptx::{PackageOrigin, ReadLimits};
+use slideglance_pptx::{PackageOrigin, ReadLimits, Unlocking};
 
 use crate::SessionError;
 use crate::cache::PartChanges;
@@ -54,6 +54,9 @@ struct Folder {
 struct Package {
     file: PathBuf,
     limits: ReadLimits,
+    /// What opened the package when it is encrypted with a password: its import again after a
+    /// change takes the same password, and the same answer to an integrity check that fails.
+    unlocking: Unlocking,
     /// The file as the session last wrote it ([`Session::set_slides_hidden`]): a change the
     /// watch reports of the file still so is the session's own and is not imported again.
     own: Option<Stamp>,
@@ -296,7 +299,7 @@ impl Session {
         limits: &ReadLimits,
         fonts: Option<Arc<AppFonts>>,
     ) -> Result<Self, DocError> {
-        Session::view_pptx_following(origin, limits, fonts, None)
+        Session::view_pptx_unlocked(origin, limits, &Unlocking::default(), fonts, None)
     }
 
     /// [`Session::view_pptx`], its first build reporting into `progress` as
@@ -304,6 +307,27 @@ impl Session {
     pub fn view_pptx_following(
         origin: PackageOrigin,
         limits: &ReadLimits,
+        fonts: Option<Arc<AppFonts>>,
+        progress: Option<Arc<BuildProgress>>,
+    ) -> Result<Self, DocError> {
+        Session::view_pptx_unlocked(origin, limits, &Unlocking::default(), fonts, progress)
+    }
+
+    /// [`Session::view_pptx_following`] of a package that may be encrypted with a password:
+    /// `unlocking` decrypts it before it is imported. The password is used on import alone:
+    /// the session keeps it with the watched file, so an import after the file changes opens
+    /// it the same way, and an edit's build never reads it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Session::view_pptx`]; an encrypted package without a password is refused as
+    /// [`slideglance_pptx::PptxError::Encrypted`], one the password does not open, that fails
+    /// its integrity check without `open_unverified`, or that is encrypted in a way reading
+    /// does not implement as [`slideglance_pptx::PptxError::Encryption`].
+    pub fn view_pptx_unlocked(
+        origin: PackageOrigin,
+        limits: &ReadLimits,
+        unlocking: &Unlocking,
         fonts: Option<Arc<AppFonts>>,
         progress: Option<Arc<BuildProgress>>,
     ) -> Result<Self, DocError> {
@@ -316,6 +340,7 @@ impl Session {
                 place: Place::Package(Package {
                     file: file.clone(),
                     limits: *limits,
+                    unlocking: unlocking.clone(),
                     own: None,
                 }),
             }),
@@ -329,7 +354,7 @@ impl Session {
                 .unwrap_or_default(),
             PackageOrigin::Memory(_) => String::new(),
         };
-        let (files, slide_ids) = import_pptx(origin, limits)?;
+        let (files, slide_ids) = import_pptx(origin, limits, unlocking)?;
         let mut session = Session::with_sources(files, slideglance_doc::ENTRY, fonts, progress);
         session.viewing = true;
         session.package = Some(Arc::new(PackageNames { file, slide_ids }));
@@ -354,7 +379,24 @@ impl Session {
         fonts: Option<Arc<AppFonts>>,
         progress: Option<Arc<BuildProgress>>,
     ) -> Result<Self, DocError> {
-        let (files, slide_ids) = import_pptx(origin, &limits)?;
+        Session::view_pptx_stepping_unlocked(origin, limits, Unlocking::default(), fonts, progress)
+            .await
+    }
+
+    /// [`Session::view_pptx_stepping`] of a package that may be encrypted with a password,
+    /// decrypted with `unlocking` in the first step.
+    ///
+    /// # Errors
+    ///
+    /// As [`Session::view_pptx_unlocked`].
+    pub async fn view_pptx_stepping_unlocked(
+        origin: PackageOrigin,
+        limits: ReadLimits,
+        unlocking: Unlocking,
+        fonts: Option<Arc<AppFonts>>,
+        progress: Option<Arc<BuildProgress>>,
+    ) -> Result<Self, DocError> {
+        let (files, slide_ids) = import_pptx(origin, &limits, &unlocking)?;
         let mut session =
             Session::with_sources_stepping(files, slideglance_doc::ENTRY, fonts, progress).await;
         session.viewing = true;
@@ -984,7 +1026,7 @@ impl Session {
             }
             (Place::Package(package), Some(_)) => {
                 let origin = PackageOrigin::File(package.file.clone());
-                match import_pptx(origin, &package.limits) {
+                match import_pptx(origin, &package.limits, &package.unlocking) {
                     Ok((files, slide_ids)) => {
                         self.reimport = None;
                         if let Some(names) = &mut self.package
@@ -1195,10 +1237,12 @@ fn known_selection(
 fn import_pptx(
     origin: PackageOrigin,
     limits: &ReadLimits,
+    unlocking: &Unlocking,
 ) -> Result<(Sources, BTreeMap<String, u32>), DocError> {
     let options = ImportOptions {
         form: ImportForm::Literal,
         limits: *limits,
+        unlocking: unlocking.clone(),
         ..ImportOptions::default()
     };
     let imported = import_pptx_deferred(origin, &options)?;

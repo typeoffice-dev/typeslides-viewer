@@ -4,7 +4,9 @@
 //! `hidden` prop is written into its source under the folder's write lock, taken for the write
 //! alone, so a session writing the deck refuses it with its holder named. In a PPTX file, the
 //! slide part's `show` attribute is written into the package, every other entry copied as
-//! stored ([`set_slides_hidden`]), and the imported sources take the same change. A deck read
+//! stored ([`set_slides_hidden`]), and the imported sources take the same change; a package
+//! encrypted with a password is refused ([`SessionError::Package`]), since writing it would need
+//! it encrypted again. A deck read
 //! from memory takes it in memory only ([`Saved::Memory`]). In every case the sources change by
 //! patches and the deck is built again through the fast path, which builds again the slides
 //! whose sources changed.
