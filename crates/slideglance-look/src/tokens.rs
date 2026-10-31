@@ -724,8 +724,36 @@ pub mod show {
     /// a slide 1152 points high, in slide heights (PowerPoint 16.114, measured).
     pub const HIGHLIGHTER: Color32 = Color32::from_rgba_premultiplied(128, 128, 0, 128);
     pub const HIGHLIGHTER_NIB: Vec2 = Vec2::new(5.0 / 1152.0, 21.5 / 1152.0);
-    /// How far from a stroke the eraser's press reaches, in screen points.
+    /// The highlighter's opacity, whatever its colour.
+    pub const HIGHLIGHTER_OPACITY: f32 = 0.5;
+    /// How many times its brush the renderer draws a pen stroke kept at a mouse's pressure:
+    /// `0.25 + 1.5 × 24575 / 32767` (PowerPoint 16.114, `testing/powerpoint-probes/ink-brushes`).
+    pub const MOUSE_TIP_SCALE: f32 = 0.25 + 1.5 * (24_575.0 / 32_767.0);
+    /// How far from a stroke the eraser's press reaches, in screen points: the part eraser's
+    /// middle size (viewer.md 「치수」 부분 지우개).
     pub const ERASER_REACH: f32 = 6.0;
+    /// The part eraser's three reaches, small, middle and large, in screen points.
+    pub const ERASER_REACHES: [f32; 3] = [4.0, 6.0, 12.0];
+    /// The picker's part eraser sizes, rings as wide as each reach twice over, in points
+    /// (viewer.md 「치수」 「색과 굵기」 고르기 판).
+    pub const ERASER_RINGS: [f32; 3] = [8.0, 12.0, 24.0];
+    /// The grip's dots: white at 60 % (viewer.md 「치수」 막대의 손잡이).
+    pub const TOOLS_GRIP: Color32 = Color32::from_rgba_premultiplied(153, 153, 153, 153);
+    /// The rule between the ink tools bar's groups: white at 24 %.
+    pub const TOOLS_RULE: Color32 = Color32::from_rgba_premultiplied(61, 61, 61, 61);
+    /// The ring around a white dot on the 「색과 굵기」 button: `#8A8A8A`.
+    pub const INK_DOT_RING: Color32 = Color32::from_rgb(0x8A, 0x8A, 0x8A);
+    /// The lasso's dashed line and the selection handles' edge, in points (viewer.md 「치수」
+    /// 올가미, 크기 조절 핸들).
+    pub const LASSO_LINE: f32 = 1.5;
+    pub const LASSO_DASH: f32 = 4.0;
+    pub const INK_HANDLE: f32 = 8.0;
+    /// The selection-colour outline around a picked stroke's box, in points (viewer.md
+    /// 「치수」 고른 잉크).
+    pub const INK_PICK: f32 = 2.0;
+    /// The dots of the pen menu's widths row, thinnest first, in points: as wide as each width
+    /// draws on a slide 1152 points high, twice over (viewer.md 「치수」 펜 메뉴의 펜 굵기).
+    pub const PEN_WIDTHS: [f32; 3] = [4.2, 8.4, 16.8];
     /// The laser pointer: a ring 8 points across in its colour, filled with the colour mixed
     /// 59 % toward white, in a glow reaching 12 points from its centre (PowerPoint 16.114,
     /// measured: a red ring around `#FF9696`).
