@@ -282,22 +282,44 @@ export function normalViewScenarios() {
           await settled(page);
           await page.keyboard.press("g");
           const top = await settled(page, area);
-          await fingerDrag(page, { x: size.width / 2, y: size.height - 120 }, { x: size.width / 2, y: 120 });
-          await changedFrom(page, top, "a finger drag up the grid", area, 60000);
-          const dragged = join(ctx.evidence, "web-ipad-show-grid-drag.png");
-          await page.screenshot({ path: dragged });
           // The grid still stands: the margin left of its first column is the grid's #191919,
-          // where a swipe the show took as a step would draw the slide's own screen.
-          const { width, height, data } = readPng(dragged);
-          const strip = Math.round(width * 0.03);
-          let dark = 0;
-          for (let y = 0; y < height; y++) {
-            for (let x = 0; x < strip; x++) {
-              const j = (y * width + x) * 4;
-              if (Math.abs(data[j] - 0x19) <= 3 && Math.abs(data[j + 1] - 0x19) <= 3 && Math.abs(data[j + 2] - 0x19) <= 3) dark++;
+          // where a step the show took would draw a slide's own screen, its end screen black or
+          // the end of the show the normal view.
+          const standing = async (what) => {
+            const shot = join(ctx.evidence, `web-ipad-show-grid-${what}.png`);
+            await page.screenshot({ path: shot });
+            const { width, height, data } = readPng(shot);
+            const strip = Math.round(width * 0.03);
+            let dark = 0;
+            for (let y = 0; y < height; y++) {
+              for (let x = 0; x < strip; x++) {
+                const j = (y * width + x) * 4;
+                if (Math.abs(data[j] - 0x19) <= 3 && Math.abs(data[j + 1] - 0x19) <= 3 && Math.abs(data[j + 2] - 0x19) <= 3) dark++;
+              }
             }
+            if (dark / (strip * height) < 0.95) throw new Error(`the finger drag ${what} left the grid`);
+          };
+          const mid = { x: size.width / 2, y: size.height / 2 };
+          await fingerDrag(page, { x: mid.x, y: size.height - 120 }, { x: mid.x, y: 120 });
+          const up = await changedFrom(page, top, "a finger drag up the grid", area, 60000);
+          await standing("up");
+          // Sideways and slanting, the show's own swipes over its slide, step nothing over the
+          // grid and end no show.
+          for (const [what, from, to] of [
+            ["left", { x: size.width - 120, y: mid.y }, { x: 120, y: mid.y + 20 }],
+            ["right", { x: 120, y: mid.y }, { x: size.width - 120, y: mid.y - 20 }],
+            ["slant", { x: size.width - 160, y: mid.y + 60 }, { x: 160, y: mid.y - 40 }],
+          ]) {
+            await fingerDrag(page, from, to);
+            await settled(page, area);
+            await standing(what);
           }
-          if (dark / (strip * height) < 0.95) throw new Error("the finger drag left the grid");
+          // Down: the rows come back to the first.
+          await fingerDrag(page, { x: mid.x, y: 120 }, { x: mid.x, y: size.height - 120 });
+          await fingerDrag(page, { x: mid.x, y: 120 }, { x: mid.x, y: size.height - 120 });
+          const down = await settled(page, area);
+          if (down === up) throw new Error("a finger drag down left the grid's rows in place");
+          await standing("down");
           if (errors.length) throw new Error(`the page reported: ${errors.join(" | ")}`);
         } finally {
           await close();

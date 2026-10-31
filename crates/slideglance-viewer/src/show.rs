@@ -433,6 +433,11 @@ impl Viewer {
 
     /// The view of a show in progress.
     pub(crate) fn show_view(&mut self, ui: &mut Ui) {
+        // The all-slides grid owns the fingers and the wheel while it is open: they scroll its
+        // rows, and only a press on a slide or a key leaves it. The readers still read the
+        // frame's events, so a finger or a notch that started over the grid turns nothing once
+        // it closes.
+        let grid = self.show.as_ref().is_some_and(|s| s.ink.grid);
         // A finger swiped left is 「다음」 and right is 「이전」 in the show and the reading view
         // (viewer.md 「터치 제스처」), through the command table as a key is.
         let swiped = match (&mut self.show, self.view) {
@@ -441,7 +446,7 @@ impl Viewer {
             }
             _ => None,
         };
-        if let Some(swipe) = swiped {
+        if let Some(swipe) = swiped.filter(|_| !grid) {
             self.swiped(ui.ctx(), swipe);
         }
         // A wheel notch either way turns the show as PowerPoint's does: down or right is
@@ -451,6 +456,10 @@ impl Viewer {
                 ui.input(|i| show.wheel.read(&i.events, i.time, Pages::Show))
             }
             _ => Vec::new(),
+        };
+        let turns = match grid {
+            true => Vec::new(),
+            false => turns,
         };
         for turn in turns {
             let command = match turn {
