@@ -16,7 +16,7 @@ use slideglance_look::wheel::{Pages, Turn};
 use slideglance_look::widgets::{
     ContextRow, Edge, FindField, FindStep, FindSteps, Label, ListSection, Notice, Report,
     SectionedList, StatusSegment, StatusState, Surface, Tone, Toolbar, ToolbarCommand, ToolbarItem,
-    WindowLayout, ZoomAnswer, ZoomNames, ZoomSlider, context_menu, report_frame,
+    WindowLayout, ZoomAnswer, ZoomNames, ZoomSlider, context_menu, report_frame, status_group,
 };
 use slideglance_render::RenderError;
 use slideglance_session::BuildState;
@@ -818,8 +818,7 @@ impl Viewer {
                         group.push((*next, *next_label));
                         slots.next();
                     }
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 0.0;
+                    status_group(ui, |ui| {
                         for (command, label) in group {
                             if self.draw_command(ui, Place::StatusIcon, command, label, false) {
                                 pressed = Some(StatusPress::Command(command));

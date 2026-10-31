@@ -1,6 +1,6 @@
 //! The form a window takes (viewer.md 「너비 등급과 터치 배치」): the input kind, the width
-//! class, whether it is a phone and its orientation, read in one place from what the app knows
-//! of its window. A screen chooses its layout variant from it and every widget its sizes
+//! class, whether it is a phone, its orientation and the status bar height the settings chose,
+//! read in one place from what the app knows of its window. A screen chooses its layout variant from it and every widget its sizes
 //! ([`Metrics`]); no widget asks about touch itself.
 //!
 //! The app reads the form once a frame ([`Form::of`]) and hands it to its context
@@ -45,6 +45,42 @@ pub enum Orientation {
     Portrait,
 }
 
+/// The status bar's height, a setting (viewer.md 「설정」 상태 표시줄 높이): the bar grows and
+/// its segments keep their size on its centre line.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum StatusBarSize {
+    /// 「작게」: 23 points at the pointer sizes, the touch target's 44 at the touch sizes.
+    Compact,
+    /// 「보통」: 27 and 52.
+    #[default]
+    Standard,
+    /// 「크게」: 31 and 60.
+    Large,
+}
+
+impl StatusBarSize {
+    /// The sizes in the order the setting lists them.
+    pub const ALL: [StatusBarSize; 3] = [
+        StatusBarSize::Compact,
+        StatusBarSize::Standard,
+        StatusBarSize::Large,
+    ];
+
+    /// The bar's height at the sizes of `input`.
+    #[must_use]
+    pub fn height(self, input: InputKind) -> f32 {
+        let at = match self {
+            StatusBarSize::Compact => 0,
+            StatusBarSize::Standard => 1,
+            StatusBarSize::Large => 2,
+        };
+        match input {
+            InputKind::Pointer => status::STATUS_BAR_HEIGHTS[at],
+            InputKind::Touch => touch::STATUS_HEIGHTS[at],
+        }
+    }
+}
+
 /// The form of a window: what its layout and its widgets' sizes are chosen by.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Form {
@@ -54,6 +90,8 @@ pub struct Form {
     /// follows every narrow layout and adds its own, whatever the width.
     pub phone: bool,
     pub orientation: Orientation,
+    /// The status bar's height the settings chose.
+    pub status: StatusBarSize,
 }
 
 impl Form {
@@ -81,7 +119,14 @@ impl Form {
             } else {
                 Orientation::Landscape
             },
+            status: StatusBarSize::default(),
         }
+    }
+
+    /// The form with the status bar `status` high.
+    #[must_use]
+    pub fn with_status(self, status: StatusBarSize) -> Form {
+        Form { status, ..self }
     }
 
     /// Whether the main input is a finger.
@@ -103,12 +148,24 @@ impl Form {
         self.orientation == Orientation::Portrait
     }
 
-    /// The sizes the widgets take in this form.
+    /// The sizes the widgets take in this form: the input's, the status bar as high as the
+    /// setting says with its segments centred in it.
     #[must_use]
     pub fn metrics(self) -> Metrics {
-        match self.input {
+        let m = match self.input {
             InputKind::Pointer => Metrics::POINTER,
             InputKind::Touch => Metrics::TOUCH,
+        };
+        let status_height = self.status.height(self.input);
+        let above = ((status_height - m.status_segment) / 2.0).max(0.0) as i8;
+        Metrics {
+            status_height,
+            status_margin: egui::Margin {
+                top: above,
+                bottom: above,
+                ..m.status_margin
+            },
+            ..m
         }
     }
 
@@ -157,6 +214,8 @@ pub struct Metrics {
     pub min_target: f32,
     /// A message bar's least height.
     pub message_min: f32,
+    /// Whether these are the touch sizes.
+    pub touch: bool,
 }
 
 impl Metrics {
@@ -177,6 +236,7 @@ impl Metrics {
         status_padding: 0.0,
         min_target: 0.0,
         message_min: 0.0,
+        touch: false,
     };
 
     /// The touch sizes (viewer.md 「터치 치수」).
@@ -196,6 +256,7 @@ impl Metrics {
         status_padding: touch::BUTTON_PADDING,
         min_target: touch::TARGET,
         message_min: touch::BAR,
+        touch: true,
     };
 
     /// The sizes of the form `ui`'s context was handed.
@@ -221,7 +282,7 @@ impl Metrics {
     /// Whether these are the touch sizes.
     #[must_use]
     pub fn touch(&self) -> bool {
-        *self == Metrics::TOUCH
+        self.touch
     }
 }
 
@@ -267,5 +328,28 @@ mod tests {
         phone.store(&ctx);
         assert_eq!(Form::get(&ctx), phone);
         assert_eq!(Form::get(&ctx).metrics(), Metrics::TOUCH);
+    }
+
+    #[test]
+    fn the_status_bar_grows_by_the_setting_and_keeps_its_segments() {
+        let touch = Form::of(InputKind::Touch, 1024.0, vec2(1024.0, 768.0));
+        let pointer = Form::of(InputKind::Pointer, 1600.0, vec2(1600.0, 1000.0));
+        let heights = |form: Form| {
+            StatusBarSize::ALL.map(|size| form.with_status(size).metrics().status_height)
+        };
+        assert_eq!(heights(touch), [44.0, 52.0, 60.0]);
+        assert_eq!(heights(pointer), [23.0, 27.0, 31.0]);
+        for form in [touch, pointer] {
+            for size in StatusBarSize::ALL {
+                let m = form.with_status(size).metrics();
+                assert_eq!(m.status_segment, form.metrics().status_segment);
+                assert!(m.touch() == form.touch());
+                // The segments stand in the middle of the bar.
+                let inside =
+                    m.status_height - f32::from(m.status_margin.top + m.status_margin.bottom);
+                assert!(inside >= m.status_segment - 1.0, "{size:?} {inside}");
+                assert_eq!(m.status_margin.top, m.status_margin.bottom);
+            }
+        }
     }
 }

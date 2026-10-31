@@ -51,17 +51,23 @@ mod support;
 
 use std::path::PathBuf;
 
-use egui::{Context, Event, Pos2, Rect, Role, TouchDeviceId, TouchId, TouchPhase, pos2, vec2};
+use egui::epaint::MarginF32;
+use egui::{
+    Context, Event, Pos2, Rect, Role, SafeAreaInsets, TouchDeviceId, TouchId, TouchPhase, pos2,
+    vec2,
+};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_l10n::{Args, Language, Localizer, Message};
-use slideglance_look::form::{Metrics, WidthClass};
+use slideglance_look::form::{InputKind, Metrics, StatusBarSize, WidthClass};
 use slideglance_viewer::about::AboutInfo;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::keys::{VIEWER_PDF_DOWNLOADED, VIEWER_SLIDE_POSITION};
 use slideglance_viewer::{View, Viewer, resources};
 use support::touch::{finger, tap};
-use support::{Framed, deck_in, framed, framed_stepping, scratch, settle, viewer_in};
+use support::{
+    Framed, KITTEST_MARGIN, deck_in, framed, framed_stepping, scratch, settle, viewer_in,
+};
 
 /// The page sizes of the frames, in points: the tablet held landscape and upright and half of a
 /// split screen, under the browser's bars; the iPhone upright and landscape and an Android phone;
@@ -659,4 +665,92 @@ fn the_slide_area_answers_the_gesture_table() {
         1,
         "a swipe left turns to the next slide"
     );
+}
+
+/// Where the content of the window's foot stands in a `size` harness whose bottom `below`
+/// points are the safe area: kittest's margin or the inset, whichever reaches further.
+fn foot(size: (f32, f32), below: f32) -> f32 {
+    size.1 - below.max(KITTEST_MARGIN)
+}
+
+/// The buttons of the status bar at the foot of a `size` harness whose bottom `below` points
+/// are the safe area, with their centres' heights.
+fn status_buttons(
+    h: &Harness<'static, Framed>,
+    size: (f32, f32),
+    below: f32,
+) -> Vec<(String, f32)> {
+    let bar = h.state().viewer.form().metrics().status_height;
+    let top = foot(size, below) - bar;
+    h.query_all_by_role(Role::Button)
+        .chain(h.query_all_by_role(Role::Slider))
+        .filter(|n| n.rect().center().y > top)
+        .map(|n| {
+            let label = n.accesskit_node().label().unwrap_or_default().to_owned();
+            (label, n.rect().center().y)
+        })
+        .collect()
+}
+
+/// Asserts that `buttons` share one centre line, within a point of the bar's `centre` (the
+/// line above the bar takes its top point).
+fn assert_one_line(buttons: &[(String, f32)], centre: f32, what: &str) {
+    let ys = buttons.iter().map(|(_, y)| *y);
+    let (low, high) = ys.fold((f32::MAX, f32::MIN), |(l, h), y| (l.min(y), h.max(y)));
+    assert!(
+        high - low <= 0.5,
+        "{what}: the buttons stand on different lines: {buttons:?}"
+    );
+    assert!(
+        (low - centre).abs() <= 1.0,
+        "{what}: the buttons' line {low} is off the bar's centre {centre}: {buttons:?}"
+    );
+}
+
+/// Every button of the touch status bar stands on the bar's centre line: 「노트」, the view
+/// buttons, the zoom's signs and slider and 「창에 맞춤」 (viewer.md 「너비 등급과 터치 배치」
+/// 상태 표시줄), at every height the setting gives.
+#[test]
+fn the_touch_status_bar_stands_on_one_centre_line() {
+    for (size, height) in [
+        (TABLET_WIDE, StatusBarSize::Standard),
+        (TABLET_UPRIGHT, StatusBarSize::Standard),
+        (TABLET_WIDE, StatusBarSize::Compact),
+        (TABLET_WIDE, StatusBarSize::Large),
+    ] {
+        let mut v = touch_viewer(&format!("touch_status_line_{}_{height:?}", size.1));
+        v.change_settings(|s| s.status_bar = height);
+        let h = drawn(v, size);
+        let bar = h.state().viewer.form().metrics().status_height;
+        assert_eq!(bar, height.height(InputKind::Touch));
+        let centre = foot(size, 0.0) - bar / 2.0;
+        let buttons = status_buttons(&h, size, 0.0);
+        assert!(
+            buttons.len() >= 6,
+            "{size:?} {height:?}: the bar's buttons {buttons:?}"
+        );
+        assert_one_line(&buttons, centre, &format!("{size:?} {height:?}"));
+    }
+}
+
+/// With an iPad's home indicator under the page (a 20 point safe area at its foot, the band the
+/// mockup's tablet frames draw under the page), the status bar keeps its buttons above the
+/// inset on its centre line (viewer.md 「너비 등급과 터치 배치」 웹 페이지); the web lane's
+/// `web/touch-status-bar` reads the bar's colour in the band, which kittest's picture, cut to
+/// the content rect, leaves out.
+#[test]
+fn the_touch_status_bar_keeps_its_buttons_out_of_the_safe_area() {
+    const BELOW: f32 = 20.0;
+    let size = (TABLET_WIDE.0, TABLET_WIDE.1 + BELOW);
+    let mut h = framed(touch_viewer("touch_status_safe"), Language::Korean, size);
+    h.input_mut().safe_area_insets = Some(SafeAreaInsets(MarginF32 {
+        bottom: BELOW,
+        ..MarginF32::ZERO
+    }));
+    settle(&mut h, |s| &s.viewer);
+    let bar = h.state().viewer.form().metrics().status_height;
+    let centre = foot(size, BELOW) - bar / 2.0;
+    let buttons = status_buttons(&h, size, BELOW);
+    assert!(buttons.len() >= 6, "the bar's buttons {buttons:?}");
+    assert_one_line(&buttons, centre, "a 20 point safe area");
 }

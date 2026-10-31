@@ -7,8 +7,8 @@ use std::ops::Range;
 use egui::epaint::{Mesh, PathShape, PathStroke};
 use egui::{
     Align2, Color32, CornerRadius, FontFamily, FontId, Popup, PopupCloseBehavior, Pos2, Rect,
-    Response, Role, ScrollArea, Sense, Shape, Stroke, StrokeKind, TextureId, Ui, Vec2, Widget,
-    WidgetInfo, pos2, vec2,
+    Response, Role, ScrollArea, Sense, Shape, Stroke, StrokeKind, TextureId, Ui, UiBuilder, Vec2,
+    Widget, WidgetInfo, pos2, vec2,
 };
 use slideglance_l10n::ScreenText;
 use slideglance_look::Look;
@@ -358,11 +358,15 @@ impl<'a> ShowGrid<'a> {
     }
 
     /// Draws the grid and answers the slide pressed and the slide chosen, by their place in
-    /// the slides, and the rows shown.
+    /// the slides, and the rows shown. The background covers the whole screen; the heading and
+    /// the rows stand inside the safe-area insets (egui's content rect).
     pub fn show(mut self, ui: &mut Ui) -> GridOutcome {
-        let screen = ui.available_rect_before_wrap();
+        let whole = ui.available_rect_before_wrap();
         ui.painter()
-            .rect_filled(screen, CornerRadius::ZERO, show::PRESENTER);
+            .rect_filled(whole, CornerRadius::ZERO, show::PRESENTER);
+        let screen = whole.intersect(ui.ctx().content_rect());
+        let mut inside = ui.new_child(UiBuilder::new().max_rect(screen));
+        let ui = &mut inside;
         let k = screen.width() / show::GRID_SCREEN;
         let tile = vec2(show::GRID_TILE.x * k, show::GRID_TILE.x * k * self.ratio);
         let gap = vec2(show::GRID_GAP_X * k, show::GRID_GAP_Y * k);

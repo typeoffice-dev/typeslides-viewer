@@ -47,6 +47,12 @@ viewer-settings-mark-changed = Mark changed slides
     .description = Marks a slide an editor or an agent changed “Just changed” in the slide list.
 viewer-settings-follow-changes = Go to changed slides
     .description = Opens a slide that changes while you look at another. Never during a slide show.
+viewer-settings-group-window = Window
+viewer-settings-status-bar = Status bar height
+    .description = The height of the status bar at the bottom of the window. The buttons keep their size.
+viewer-settings-status-bar-compact = Compact
+viewer-settings-status-bar-standard = Standard
+viewer-settings-status-bar-large = Large
 
 ## Slide show
 viewer-settings-group-show-screens = Screens

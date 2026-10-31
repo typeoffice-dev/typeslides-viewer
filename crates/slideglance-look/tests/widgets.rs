@@ -32,7 +32,7 @@ use slideglance_look::widgets::{
     SideMenuAnswer, SideMenuEntry, StartAction, StartPage, StatusSegment, StatusState, Surface,
     TextField, TitleBar, Tone, Toolbar, ToolbarButton, ToolbarCommand, ToolbarItem, VariantAxis,
     VariantBar, WindowLayout, ZoomNames, ZoomSlider, button_row, context_menu, focus_ring,
-    focus_shown, menu_frame, menu_separator, report_frame, rule, scrolled,
+    focus_shown, menu_frame, menu_separator, report_frame, rule, scrolled, status_group,
 };
 use slideglance_look::widgets::{
     Dropdown, KeyCap, KeyRow, Logo, Swatches, key_card, key_columns, rasterize_logo,
@@ -220,25 +220,27 @@ fn status_bar(ui: &mut Ui, s: &mut State, status: &'static str) {
                 StatusSegment::indicator(look, Icon::Comment, copy(l10n, "w-comments"))
                     .clickable(true),
             );
-            ui.add(
-                StatusSegment::icon_button(look, Icon::SlideText, copy(l10n, "w-view-normal"))
-                    .state(StatusState::On),
-            );
-            ui.add(StatusSegment::icon_button(
-                look,
-                Icon::SlideGrid,
-                copy(l10n, "w-sorter"),
-            ));
-            ui.add(StatusSegment::icon_button(
-                look,
-                Icon::BookOpen,
-                copy(l10n, "w-reading"),
-            ));
-            ui.add(StatusSegment::icon_button(
-                look,
-                Icon::SlidePlay,
-                copy(l10n, "w-view-show"),
-            ));
+            status_group(ui, |ui| {
+                ui.add(
+                    StatusSegment::icon_button(look, Icon::SlideText, copy(l10n, "w-view-normal"))
+                        .state(StatusState::On),
+                );
+                ui.add(StatusSegment::icon_button(
+                    look,
+                    Icon::SlideGrid,
+                    copy(l10n, "w-sorter"),
+                ));
+                ui.add(StatusSegment::icon_button(
+                    look,
+                    Icon::BookOpen,
+                    copy(l10n, "w-reading"),
+                ));
+                ui.add(StatusSegment::icon_button(
+                    look,
+                    Icon::SlidePlay,
+                    copy(l10n, "w-view-show"),
+                ));
+            });
             let names = ZoomNames {
                 zoom_out: copy(l10n, "w-zoom-out"),
                 zoom_in: copy(l10n, "w-zoom-in"),
@@ -1627,10 +1629,18 @@ const GALLERY: &[(&str, &[&str])] = &[
     ("toolbar_narrow", &["Toolbar", "ToolbarButton"]),
     ("toolbar_narrowest", &["Toolbar", "ToolbarButton"]),
     ("toolbar_more", &["Toolbar", "MenuItem", "menu_frame"]),
-    ("status_bar_long", &["StatusSegment", "ZoomSlider"]),
+    (
+        "status_bar_long",
+        &["StatusSegment", "ZoomSlider", "status_group"],
+    ),
     (
         "status_bar",
-        &["status_bar_frame", "StatusSegment", "ZoomSlider"],
+        &[
+            "status_bar_frame",
+            "StatusSegment",
+            "ZoomSlider",
+            "status_group",
+        ],
     ),
     ("message_bars", &["MessageBar", "Button"]),
     ("dialog", &["Dialog", "TextField", "Checkbox"]),

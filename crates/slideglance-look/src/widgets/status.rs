@@ -1,6 +1,6 @@
 //! The status bar: its frame, and the segments and indicators in it.
 
-use egui::{CornerRadius, Frame, Response, Role, Sense, Ui, Widget, pos2, vec2};
+use egui::{Align, CornerRadius, Frame, Layout, Response, Role, Sense, Ui, Widget, pos2, vec2};
 use slideglance_l10n::ScreenText;
 
 use super::{line_within, name};
@@ -14,6 +14,18 @@ use crate::tokens::text;
 /// The status bar row: its colour and the space at its ends (mockup `.status`).
 pub fn status_bar_frame(p: &Palette) -> Frame {
     Frame::new().fill(p.status).inner_margin(MARGIN)
+}
+
+/// Segments side by side with no space between them, as one segment of the bar (mockup
+/// `.status .seg` holding its `.vb`s): the view buttons. The row is a segment high, so it stands
+/// on the bar's centre line with the segments around it.
+pub fn status_group<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let size = vec2(ui.available_width(), Metrics::of(ui).status_segment);
+    ui.allocate_ui_with_layout(size, Layout::left_to_right(Align::Center), |row| {
+        row.spacing_mut().item_spacing.x = 0.0;
+        add(row)
+    })
+    .inner
 }
 
 /// How a status segment stands out.

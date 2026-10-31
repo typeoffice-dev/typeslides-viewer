@@ -14,6 +14,7 @@ use egui::ThemePreference;
 use serde::{Deserialize, Serialize};
 use slideglance_canvas::ZOOM_STEPS;
 use slideglance_l10n::{Language, Message, choose};
+use slideglance_look::form::StatusBarSize;
 
 use crate::Viewer;
 use crate::app_data::{Document, Fallback, Notified};
@@ -269,6 +270,9 @@ pub struct Settings {
     pub mark_changed: bool,
     /// Whether a slide changed from outside is opened; never in a show.
     pub follow_changes: bool,
+    /// How high the status bar stands (「상태 표시줄 높이」).
+    #[serde(with = "StatusBarSizeDef")]
+    pub status_bar: StatusBarSize,
     /// The view last used, which [`OpenView::Last`] opens in.
     pub last_view: OpenView,
     /// The zoom last used in the normal view, `None` fitted, which [`OpenZoom::Last`] opens at.
@@ -280,6 +284,16 @@ pub struct Settings {
     /// Whether the focus ring is drawn after a press too, not only after the keyboard moved the
     /// focus (「키보드 포커스 항상 표시」).
     pub focus_always: bool,
+}
+
+/// The look's status bar heights as the settings file writes them (설정 › 보기 「창」
+/// 「상태 표시줄 높이」).
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "StatusBarSize", rename_all = "kebab-case")]
+enum StatusBarSizeDef {
+    Compact,
+    Standard,
+    Large,
 }
 
 /// The view a presentation opens in (설정 › 보기 「프레젠테이션을 열 때」 「보기」).
@@ -332,6 +346,7 @@ impl Default for Settings {
             open_comments: false,
             mark_changed: true,
             follow_changes: false,
+            status_bar: StatusBarSize::Standard,
             last_view: OpenView::Normal,
             last_zoom: None,
             announce: true,

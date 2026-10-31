@@ -34,7 +34,7 @@ const WHOLE = 0.2;
 function bars(size) {
   return [
     [0, 0, size.width, TOOLBAR],
-    [0, size.height - 44, size.width, 44],
+    [0, size.height - STATUS, size.width, STATUS],
   ];
 }
 
@@ -73,6 +73,9 @@ function device(size) {
 }
 
 const TOOLBAR = 52;
+/// The status bar at the setting's 「보통」, and its 「크게」 (viewer.md 「터치 치수」).
+const STATUS = 52;
+const STATUS_LARGE = 60;
 const TARGET = 44;
 const GAP = 8;
 
@@ -122,8 +125,12 @@ async function changedFrom(page, before, what, ms = 20000) {
   throw new Error(`the page did not change after ${what}`);
 }
 
-/// The page in WebKit at `size` on its descriptor, its stops in `close`.
-async function touchPage(ctx, sizeName, { hold } = {}) {
+/// The page in WebKit at `size` on its descriptor, its stops in `close`. `safe` puts that many
+/// points of safe area under the page, as an iPad's home indicator does: WebKit's headless page
+/// reports none, so the page's `--sg-safe-bottom` (which index.html reads from
+/// `env(safe-area-inset-bottom)`) is set in its place. `storage` is the browser storage the page
+/// finds.
+async function touchPage(ctx, sizeName, { hold, safe, storage } = {}) {
   const server = await serve(ctx.dist, ctx.fonts, { hold });
   const origin = `http://127.0.0.1:${server.address().port}`;
   const browser = await webkit.launch();
@@ -135,6 +142,20 @@ async function touchPage(ctx, sizeName, { hold } = {}) {
     locale: "ko-KR",
     acceptDownloads: true,
   });
+  if (safe) {
+    await context.addInitScript((px) => {
+      document.addEventListener("DOMContentLoaded", () => {
+        const style = document.createElement("style");
+        style.textContent = `:root { --sg-safe-bottom: ${px}px; }`;
+        document.head.appendChild(style);
+      });
+    }, safe);
+  }
+  if (storage) {
+    await context.addInitScript((entries) => {
+      for (const [key, value] of Object.entries(entries)) localStorage.setItem(key, value);
+    }, storage);
+  }
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
@@ -498,6 +519,78 @@ export const touchScenarios = [
         check((await settled(t.page)) === back, "a double tap did not fit the slide again");
         void fitted;
       });
+    },
+  },
+  {
+    // The status bar on an iPad (viewer.md 「너비 등급과 터치 배치」 상태 표시줄, 웹 페이지): with a
+    // 20 point home indicator under the page the bar paints its colour down to the screen's
+    // edge, every button stands on the bar's centre line above the inset (the fills of
+    // 「노트」, of the view shown and of 「창에 맞춤」, which are on, share their top and bottom
+    // rows), and 「상태 표시줄 높이」 「크게」 stored in the settings makes the bar 60 high with the
+    // buttons still centred, upright and landscape.
+    id: "web/touch-status-bar",
+    async run(ctx) {
+      const SAFE = 20;
+      for (const [size, height, storage] of [
+        ["L", STATUS, undefined],
+        ["P", STATUS, undefined],
+        ["L", STATUS_LARGE, { "SlideGlance/settings.json": JSON.stringify({ schema: 1, status_bar: "large" }) }],
+      ]) {
+        await using(await touchPage(ctx, size, { safe: SAFE, storage }), async (t) => {
+          await openDeck(t);
+          const file = join(ctx.evidence, `web-touch-status-${size}-${height}.png`);
+          await t.page.screenshot({ path: file });
+          const image = readPng(file);
+          const scale = image.width / t.size.width;
+          const at = (x, y) => {
+            const j = (Math.round(y * scale) * image.width + Math.round(x * scale)) * 4;
+            return [image.data[j], image.data[j + 1], image.data[j + 2]];
+          };
+          const same = (a, b, d = 2) => a.every((v, i) => Math.abs(v - b[i]) <= d);
+          const foot = t.size.height - SAFE;
+          const centre = foot - height / 2;
+          // The band under the bar is the bar's colour, from the bar's foot to the screen's edge.
+          const bar = at(4, centre);
+          for (const y of [foot + 1, foot + SAFE / 2, t.size.height - 1]) {
+            check(same(at(4, y), bar), `${size}: the safe area at ${y} is ${at(4, y)}, the bar ${bar}`);
+          }
+          // The fills of the buttons that are on: each run of columns holding the fill, with the
+          // rows it spans in the bar.
+          // 「창에 맞춤」's fill, below its icon: the button at the bar's right end, fitted.
+          const on = at(t.size.width - 30, centre + 15);
+          const runs = [];
+          const top = Math.round((foot - height) * scale);
+          const bottom = Math.round(t.size.height * scale) - 1;
+          for (let x = Math.round(t.size.width * scale * 0.3); x < image.width; x++) {
+            let first = -1;
+            let last = -1;
+            for (let y = top; y <= bottom; y++) {
+              const j = (y * image.width + x) * 4;
+              if (same([image.data[j], image.data[j + 1], image.data[j + 2]], on, 1)) {
+                if (first < 0) first = y;
+                last = y;
+              }
+            }
+            const run = runs[runs.length - 1];
+            if (first < 0) continue;
+            if (run && run.right === x - 1) {
+              run.right = x;
+              run.first = Math.min(run.first, first);
+              run.last = Math.max(run.last, last);
+            } else runs.push({ left: x, right: x, first, last });
+          }
+          const wide = runs.filter((r) => r.right - r.left > 20 * scale);
+          ctx.rec.notes.push(`${size} ${height}: the fills that are on ${JSON.stringify(wide.map((r) => [r.left / scale, r.first / scale, r.last / scale]))}`);
+          check(wide.length >= 3, `${size} ${height}: ${wide.length} fills of buttons that are on in the bar, 「노트」, the view and 「창에 맞춤」 expected`);
+          for (const r of wide) {
+            const mid = (r.first + r.last + 1) / 2 / scale;
+            check(Math.abs(mid - centre) <= 1, `${size} ${height}: a fill at ${r.left / scale} centred at ${mid}, the bar's centre ${centre}`);
+            check(r.last / scale < foot, `${size} ${height}: a fill at ${r.left / scale} reaches into the safe area`);
+            check(Math.abs(r.first - wide[0].first) <= 1 && Math.abs(r.last - wide[0].last) <= 1, `${size} ${height}: the fills stand on different lines`);
+          }
+          check(!t.errors.length, `the page reported: ${t.errors.join(" | ")}`);
+        });
+      }
     },
   },
   {

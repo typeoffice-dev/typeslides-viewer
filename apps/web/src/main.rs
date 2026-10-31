@@ -48,9 +48,10 @@ mod web {
     use std::time::Duration;
 
     use crate::media::WebMedia;
+    use eframe::egui::epaint::MarginF32;
     use eframe::egui::{
-        Context, Key, Modifiers, Popup, PopupCloseBehavior, Rect, Response, Sense, Ui, Vec2, pos2,
-        vec2,
+        Context, Key, Modifiers, Popup, PopupCloseBehavior, RawInput, Rect, Response,
+        SafeAreaInsets, Sense, Ui, Vec2, pos2, vec2,
     };
     use eframe::{App, AppCreator, Frame, WebOptions, WebRunner};
     use js_sys::{Function, Promise, Reflect, Uint8Array};
@@ -191,6 +192,15 @@ mod web {
     }
 
     impl App for Page {
+        /// Hands egui the page's safe-area insets each frame, which its content rect leaves out
+        /// and the viewer's bars keep their content out of (viewer.md 「너비 등급과 터치 배치」
+        /// 웹 페이지).
+        fn raw_input_hook(&mut self, _ctx: &Context, raw_input: &mut RawInput) {
+            if let Some(insets) = safe_area() {
+                raw_input.safe_area_insets = Some(insets);
+            }
+        }
+
         fn logic(&mut self, ctx: &Context, _frame: &mut Frame) {
             fit_canvas(&self.canvas, ctx);
             if let Some(reduce) = reduced_motion() {
@@ -1134,6 +1144,26 @@ mod web {
                 }
             });
         }
+    }
+
+    /// The safe-area insets in CSS pixels, the points the viewer lays out in: the computed
+    /// padding of the page's `#safe-area`, which index.html sets from `env(safe-area-inset-*)`
+    /// (the browser resolves `env()` for CSS only); `None` when the page cannot tell.
+    fn safe_area() -> Option<SafeAreaInsets> {
+        let window = web_sys::window()?;
+        let probe = window.document()?.get_element_by_id("safe-area")?;
+        let style = window.get_computed_style(&probe).ok()??;
+        let side = |name: &str| -> Option<f32> {
+            let value = style.get_property_value(name).ok()?;
+            let px = value.trim().strip_suffix("px")?.parse::<f32>().ok()?;
+            Some(if px.is_finite() { px.max(0.0) } else { 0.0 })
+        };
+        Some(SafeAreaInsets(MarginF32 {
+            left: side("padding-left")?,
+            right: side("padding-right")?,
+            top: side("padding-top")?,
+            bottom: side("padding-bottom")?,
+        }))
     }
 
     /// Whether the page's main pointer is a finger (`pointer: coarse`): the viewer then draws

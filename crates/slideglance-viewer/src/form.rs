@@ -1,8 +1,10 @@
 //! The window's form (viewer.md 「너비 등급과 터치 배치」), read in one place each frame: the
 //! input kind the host reports ([`Viewer::set_touch_input`]), the width of the window (on the
 //! web the visible viewport) and the size orientation and the phone class are read from (on the
-//! web the layout viewport, [`Viewer::set_layout_size`]). The look's widgets read their sizes
-//! from it and the screens their layout variant; nothing else asks about touch.
+//! web the layout viewport, [`Viewer::set_layout_size`]), and the status bar height the
+//! settings chose. The look's widgets read their sizes from it and the screens their layout
+//! variant; nothing else asks about touch. The window is the whole viewport, the safe-area
+//! insets in it too: they move the bars' content, not the window's class.
 //!
 //! Live editing: the form depends on the window alone, so an edit of the presentation changes
 //! nothing of it; a change of the form redraws the frame and rebuilds no slide.
@@ -40,13 +42,14 @@ impl Viewer {
 
     /// Reads the form from `ctx`'s window and hands it to the look's widgets.
     pub(crate) fn read_form(&mut self, ctx: &Context) {
-        let window = ctx.content_rect().size();
+        let window = ctx.viewport_rect().size();
         self.window_height = window.y;
         let input = match self.touch_input {
             true => InputKind::Touch,
             false => InputKind::Pointer,
         };
-        let form = Form::of(input, window.x, self.layout_size.unwrap_or(window));
+        let form = Form::of(input, window.x, self.layout_size.unwrap_or(window))
+            .with_status(self.settings.status_bar);
         // A press held as long as a long press is no click on a touch screen: it shows the
         // name of what it holds (the tooltip) and runs nothing (viewer.md 「터치 제스처」).
         if form.touch() != self.form.touch() || !self.form_read {

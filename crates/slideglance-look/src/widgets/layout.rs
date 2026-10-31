@@ -1,6 +1,11 @@
 //! The window's layout: a toolbar along the top, a status bar along the bottom, panes at the
 //! sides and the body between them (viewer.md 「창 구성」). A screen fills the parts it has; the
 //! layout gives each its surface, its size and its spacing.
+//!
+//! The safe-area insets the app reports (egui's content rect inside its viewport rect: an iPad's
+//! home indicator, an iPhone's notch; viewer.md 「너비 등급과 터치 배치」 웹 페이지) belong to the
+//! part that stands at that edge of the window: it grows by the inset, paints its colour into it
+//! and keeps its content out of it. What no bar or pane takes, the body takes the same way.
 
 use std::fmt::{self, Debug, Formatter};
 
@@ -113,6 +118,28 @@ impl<'u> WindowLayout<'u> {
         }
     }
 
+    /// The safe-area insets a part added now at `edge` stands in: the part of the band between
+    /// the viewport and the content rect that the space left reaches into, on the part's outer
+    /// side and along its two ends; every side for the body (`None`).
+    fn band(&self, edge: Option<Edge>) -> Margin {
+        let area = self.ui.available_rect_before_wrap();
+        let safe = self.ui.ctx().content_rect();
+        let inset = |d: f32| d.clamp(0.0, f32::from(i8::MAX)).round() as i8;
+        let all = Margin {
+            left: inset(safe.left() - area.left()),
+            right: inset(area.right() - safe.right()),
+            top: inset(safe.top() - area.top()),
+            bottom: inset(area.bottom() - safe.bottom()),
+        };
+        match edge {
+            None => all,
+            Some(Edge::Top) => Margin { bottom: 0, ..all },
+            Some(Edge::Bottom) => Margin { top: 0, ..all },
+            Some(Edge::Left) => Margin { right: 0, ..all },
+            Some(Edge::Right) => Margin { left: 0, ..all },
+        }
+    }
+
     /// The id of the next part of `kind` at `edge`: the same in every frame whichever other
     /// parts a frame adds.
     fn part_id(&mut self, kind: &'static str, edge: Edge) -> Id {
@@ -126,15 +153,16 @@ impl<'u> WindowLayout<'u> {
     /// under the system's title bar.
     pub fn title_bar<A: Clone>(&mut self, bar: TitleBar<'_, A>) -> TitleBarResponse<A> {
         let id = self.part_id("title", Edge::Top);
+        let band = self.band(Some(Edge::Top));
         // The presenter view's dark bar meets the view under it without a line.
         Panel::top(id)
             .resizable(false)
-            .exact_size(bar.height())
+            .exact_size(bar.height() + f32::from(band.top))
             .show_separator_line(!bar.dark())
             .frame(
                 Frame::new()
                     .fill(bar.fill(colors(self.ui)))
-                    .inner_margin(Margin::ZERO),
+                    .inner_margin(band),
             )
             .show(self.ui, |ui| bar.show(ui))
             .inner
@@ -144,10 +172,13 @@ impl<'u> WindowLayout<'u> {
     /// window's width ([`Toolbar`]).
     pub fn toolbar<A: Clone>(&mut self, toolbar: Toolbar<'_, A>) -> ToolbarResponse<A> {
         let id = self.part_id("toolbar", Edge::Top);
+        let band = self.band(Some(Edge::Top));
+        let mut frame = toolbar_frame_in(self.ui);
+        frame.inner_margin = frame.inner_margin + band;
         Panel::top(id)
             .resizable(false)
-            .exact_size(Metrics::of(self.ui).toolbar_height)
-            .frame(toolbar_frame_in(self.ui))
+            .exact_size(Metrics::of(self.ui).toolbar_height + f32::from(band.top))
+            .frame(frame)
             .show(self.ui, |ui| {
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = Metrics::of(ui).toolbar_gap;
@@ -162,13 +193,14 @@ impl<'u> WindowLayout<'u> {
     /// a line under it, `bar`'s name, axes and note in a row (viewer.md 「문서 변형」).
     pub fn variant_bar<T: Clone>(&mut self, bar: VariantBar<'_, T>) -> Option<(usize, T)> {
         let id = self.part_id("variants", Edge::Top);
+        let band = self.band(Some(Edge::Top));
         Panel::top(id)
             .resizable(false)
-            .exact_size(variants::HEIGHT)
+            .exact_size(variants::HEIGHT + f32::from(band.top))
             .frame(
                 Surface::Pane
                     .frame(colors(self.ui))
-                    .inner_margin(Margin::symmetric(variants::MARGIN_X as i8, 0)),
+                    .inner_margin(Margin::symmetric(variants::MARGIN_X as i8, 0) + band),
             )
             .show(self.ui, |ui| {
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| bar.show(ui))
@@ -188,10 +220,11 @@ impl<'u> WindowLayout<'u> {
         right: impl FnOnce(&mut Ui) -> R,
     ) -> (L, R) {
         let id = self.part_id("status", Edge::Bottom);
+        let band = self.band(Some(Edge::Bottom));
         let m = Metrics::of(self.ui);
         let panel = Panel::bottom(id)
-            .exact_size(m.status_height)
-            .frame(status_bar_frame(colors(self.ui)).inner_margin(m.status_margin));
+            .exact_size(m.status_height + f32::from(band.bottom))
+            .frame(status_bar_frame(colors(self.ui)).inner_margin(m.status_margin + band));
         self.ends_bar(id, panel, m.status_gap, left, right)
     }
 
@@ -206,11 +239,12 @@ impl<'u> WindowLayout<'u> {
         right: impl FnOnce(&mut Ui) -> R,
     ) -> (L, R) {
         let id = self.part_id("reading", Edge::Bottom);
+        let band = self.band(Some(Edge::Bottom));
         let frame = Surface::Show
             .frame(colors(self.ui))
-            .inner_margin(Margin::symmetric(show::READING_BAR_MARGIN, 0));
+            .inner_margin(Margin::symmetric(show::READING_BAR_MARGIN, 0) + band);
         let panel = Panel::bottom(id)
-            .exact_size(show::READING_BAR_HEIGHT)
+            .exact_size(show::READING_BAR_HEIGHT + f32::from(band.bottom))
             .frame(frame)
             .show_separator_line(false);
         self.ends_bar(id, panel, show::READING_BAR_GAP, left, right)
@@ -274,15 +308,18 @@ impl<'u> WindowLayout<'u> {
     /// A pane edge (left or right) is drawn as [`WindowLayout::pane`] would.
     pub fn bar<R>(&mut self, edge: Edge, surface: Surface, add: impl FnOnce(&mut Ui) -> R) -> R {
         let id = self.part_id("bar", edge);
+        let band = self.band(Some(edge));
         let panel = match edge {
             Edge::Top => Panel::top(id),
             Edge::Bottom => Panel::bottom(id),
             Edge::Left => Panel::left(id),
             Edge::Right => Panel::right(id),
         };
+        let mut frame = toolbar_frame_in(self.ui).fill(surface.fill(colors(self.ui)));
+        frame.inner_margin = frame.inner_margin + band;
         panel
             .resizable(false)
-            .frame(toolbar_frame_in(self.ui).fill(surface.fill(colors(self.ui))))
+            .frame(frame)
             .show(self.ui, |ui| {
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = Metrics::of(ui).toolbar_gap;
@@ -303,6 +340,7 @@ impl<'u> WindowLayout<'u> {
         add: impl FnOnce(&mut Ui) -> R,
     ) -> R {
         let id = self.part_id("pane", edge);
+        let band = self.band(Some(edge));
         let panel = match edge {
             Edge::Top => Panel::top(id),
             Edge::Bottom => Panel::bottom(id),
@@ -311,8 +349,8 @@ impl<'u> WindowLayout<'u> {
         };
         panel
             .resizable(false)
-            .exact_size(width)
-            .frame(surface.frame(colors(self.ui)))
+            .exact_size(width + along(band, edge))
+            .frame(surface.frame(colors(self.ui)).inner_margin(band))
             .show(self.ui, add)
             .inner
     }
@@ -330,6 +368,7 @@ impl<'u> WindowLayout<'u> {
         add: impl FnOnce(&mut Ui) -> R,
     ) -> R {
         let id = self.part_id("resizable pane", edge);
+        let band = self.band(Some(edge));
         *size = size.clamp(*range.start(), *range.end());
         let panel = match edge {
             Edge::Top => Panel::top(id),
@@ -339,8 +378,8 @@ impl<'u> WindowLayout<'u> {
         };
         let shown = panel
             .resizable(false)
-            .exact_size(*size)
-            .frame(surface.frame(colors(self.ui)))
+            .exact_size(*size + along(band, edge))
+            .frame(surface.frame(colors(self.ui)).inner_margin(band))
             .show(self.ui, add);
         let rect = shown.response.rect;
         let reach = RESIZE_REACH / 2.0;
@@ -409,13 +448,25 @@ impl<'u> WindowLayout<'u> {
         self.ui.available_size()
     }
 
-    /// The body: what the bars and panes left, on `surface`.
+    /// The body: what the bars and panes left, on `surface`, its content kept out of the
+    /// safe-area insets no bar or pane took.
     pub fn body<R>(self, surface: Surface, add: impl FnOnce(&mut Ui) -> R) -> R {
+        let band = self.band(None);
         CentralPanel::default()
-            .frame(surface.frame(colors(self.ui)))
+            .frame(surface.frame(colors(self.ui)).inner_margin(band))
             .show(self.ui, add)
             .inner
     }
+}
+
+/// The inset of `band` on the outer side of a part at `edge`, which the part grows by.
+fn along(band: Margin, edge: Edge) -> f32 {
+    f32::from(match edge {
+        Edge::Top => band.top,
+        Edge::Bottom => band.bottom,
+        Edge::Left => band.left,
+        Edge::Right => band.right,
+    })
 }
 
 /// A line across the width of `ui` between two parts of a pane: the line colour between areas,
