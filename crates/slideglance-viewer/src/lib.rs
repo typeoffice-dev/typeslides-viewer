@@ -86,6 +86,7 @@ mod link_target;
 mod links;
 #[cfg(not(target_arch = "wasm32"))]
 mod local_fs;
+pub mod media;
 mod normal;
 mod notes_pane;
 #[cfg(not(target_arch = "wasm32"))]
@@ -107,6 +108,7 @@ mod shell;
 mod shortcuts;
 mod show;
 mod show_ink;
+mod show_media;
 mod show_pen;
 mod show_tools;
 mod shown;
@@ -181,7 +183,6 @@ pub use links::LinkHost;
 #[cfg(not(target_arch = "wasm32"))]
 pub use opening::RecentRow;
 pub use pdf::PdfExportError;
-pub use play::MediaBookmark;
 pub use refusal::{OpenAgain, OpenRefusal, Reading};
 pub use show::clock;
 /// How much a still frame of the show draws ahead ([`Viewer::set_ahead`]).
@@ -453,6 +454,8 @@ pub struct Viewer {
     screen: presenter::WindowScreen,
     /// How the system's displays are read ([`Viewer::set_display_host`]).
     display_host: Option<Arc<dyn presenter::DisplayHost>>,
+    /// What plays the show's video and sound ([`Viewer::set_media_host`]).
+    media_host: Option<Arc<dyn media::MediaHost>>,
     /// How the time of day is read when a show starts ([`Viewer::set_time_of_day`]).
     time_of_day: fn() -> Option<u32>,
     /// Whether the window last reported that it takes the whole screen.
@@ -619,6 +622,7 @@ impl Default for Viewer {
             l10n: Localizer::new(FALLBACK, &resources()),
             screen: presenter::WindowScreen::Window,
             display_host: None,
+            media_host: None,
             time_of_day: presenter::system_time_of_day,
             fullscreen_seen: None,
             page: None,

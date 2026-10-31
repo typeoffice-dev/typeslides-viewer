@@ -1,0 +1,242 @@
+//! Media in the show (viewer.md 「보기」 미디어): a press on a video or a sound plays it through
+//! the media host, the media controls and the media commands act on it, and leaving its slide
+//! or ending the show stops it. The host is a recorder; the snapshot `show_media_bar` is the
+//! frame 「뷰어 · 슬라이드 쇼 · 미디어 컨트롤」.
+
+#[path = "../../slideglance-look/tests/common/pseudo.rs"]
+mod pseudo;
+mod support;
+
+use std::sync::Arc;
+
+use egui::accesskit::Role;
+use egui::{Event, Modifiers, PointerButton, Pos2, pos2};
+use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
+use slideglance_doc::ENTRY;
+use slideglance_l10n::Language;
+use slideglance_session::Session;
+use slideglance_viewer::commands::Command;
+use slideglance_viewer::media::{HostCommand, MediaFile, MediaKind, PlayerId};
+use slideglance_viewer::{View, Viewer};
+use support::media::{CLIP, Recorder, TONE};
+use support::{Framed, framed, scratch, settle};
+
+const SCREEN: (f32, f32) = (1280.0, 720.0);
+
+/// The screen point of the centre of a frame in cm of the slide, the slide filling the screen.
+fn centre((x, y, w, h): (f32, f32, f32, f32)) -> Pos2 {
+    let scale = SCREEN.0 / 33.867;
+    pos2((x + w / 2.0) * scale, (y + h / 2.0) * scale)
+}
+
+/// The media deck's show on its first slide, with a recording host, settled.
+fn show(name: &str) -> (Harness<'static, Framed>, Recorder) {
+    let dir = scratch(name);
+    let root = support::media::write(&dir, "deck");
+    let files = slideglance_doc::read_folder(&root).unwrap();
+    let mut viewer = Viewer::new(Session::view_files(
+        files,
+        ENTRY,
+        Some(support::common::app_fonts()),
+    ));
+    viewer.set_app_data(support::app_data(&dir));
+    let recorder = Recorder::default();
+    viewer.set_media_host(Arc::new(recorder.clone()));
+    viewer.set_view(View::Show);
+    let mut h = framed(viewer, Language::Korean, SCREEN);
+    settle(&mut h, |s| &s.viewer);
+    assert_eq!(h.state().viewer.showing(), Some(0));
+    (h, recorder)
+}
+
+fn press(h: &mut Harness<'static, Framed>, at: Pos2) {
+    h.event(Event::PointerMoved(at));
+    h.step();
+    for pressed in [true, false] {
+        h.event(Event::PointerButton {
+            pos: at,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        });
+        h.step();
+    }
+    // Media playing asks for frames: a fixed number of them, not a run to rest.
+    h.run_steps(4);
+}
+
+fn point(h: &mut Harness<'static, Framed>, at: Pos2) {
+    h.event(Event::PointerMoved(pos2(at.x - 3.0, at.y)));
+    h.step();
+    h.event(Event::PointerMoved(at));
+    h.run_steps(4);
+}
+
+fn run(h: &mut Harness<'static, Framed>, command: Command) -> bool {
+    let ctx = h.ctx.clone();
+    let ran = h.state_mut().viewer.run(&ctx, command);
+    h.run_steps(4);
+    ran
+}
+
+fn starts(commands: &[HostCommand]) -> Vec<(&PlayerId, MediaKind, String)> {
+    commands
+        .iter()
+        .filter_map(|c| match c {
+            HostCommand::Start { id, kind, file, .. } => {
+                let name = match file {
+                    MediaFile::Bytes { name, .. } => name.clone(),
+                    other => format!("{other:?}"),
+                };
+                Some((id, *kind, name))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_press_on_a_video_plays_it_through_the_host_and_another_pauses_it() {
+    let (mut h, recorder) = show("media-press-video");
+    recorder.take();
+    press(&mut h, centre(CLIP));
+    let commands = recorder.take();
+    let started = starts(&commands);
+    assert_eq!(started.len(), 1, "{commands:?}");
+    assert_eq!(started[0].1, MediaKind::Video);
+    assert!(started[0].2.ends_with("clip.mp4"), "{started:?}");
+    assert!(
+        commands
+            .iter()
+            .any(|c| matches!(c, HostCommand::Place { rect: Some(_), .. })),
+        "the video is placed where its shape stands: {commands:?}"
+    );
+    let media = h.state().viewer.show_media();
+    assert_eq!(media.len(), 1);
+    assert!(!media[0].paused);
+    press(&mut h, centre(CLIP));
+    let commands = recorder.take();
+    assert!(
+        commands
+            .iter()
+            .any(|c| matches!(c, HostCommand::Pause { .. })),
+        "{commands:?}"
+    );
+    assert!(h.state().viewer.show_media()[0].paused);
+    assert_eq!(
+        h.state().viewer.showing(),
+        Some(0),
+        "the presses did not step on"
+    );
+}
+
+#[test]
+fn a_press_on_a_sound_plays_it_and_its_end_lets_it_go() {
+    let (mut h, recorder) = show("media-press-sound");
+    recorder.take();
+    press(&mut h, centre(TONE));
+    let commands = recorder.take();
+    let started = starts(&commands);
+    assert_eq!(started.len(), 1, "{commands:?}");
+    assert_eq!(started[0].1, MediaKind::Audio);
+    assert!(started[0].2.ends_with("tone.mp3"));
+    let id = started[0].0.clone();
+    recorder.end(id);
+    h.run_steps(4);
+    assert!(h.state().viewer.show_media().is_empty(), "the sound ended");
+}
+
+#[test]
+fn the_media_controls_show_over_the_media_and_pause_it() {
+    let (mut h, recorder) = show("media-controls");
+    press(&mut h, centre(CLIP));
+    recorder.take();
+    point(&mut h, centre(CLIP));
+    let pause = h.get_by_role_and_label(Role::Button, "일시 중지");
+    pause.click();
+    h.run_steps(4);
+    let commands = recorder.take();
+    assert!(
+        commands
+            .iter()
+            .any(|c| matches!(c, HostCommand::Pause { .. })),
+        "{commands:?}"
+    );
+    h.get_by_role_and_label(Role::Button, "재생");
+    h.get_by_role_and_label(Role::Slider, "재생 위치");
+    h.get_by_role_and_label(Role::Button, "음소거").click();
+    h.run_steps(4);
+    assert!(h.state().viewer.show_media()[0].mute);
+    h.snapshot("show_media_bar");
+}
+
+#[test]
+fn the_media_commands_act_on_the_media_playing() {
+    let (mut h, recorder) = show("media-commands");
+    assert!(
+        !h.state().viewer.enabled(Command::MediaPlayPause),
+        "nothing plays"
+    );
+    press(&mut h, centre(CLIP));
+    recorder.take();
+    let clip = h.state().viewer.show_media()[0].id.clone();
+    assert!(run(&mut h, Command::MediaPlayPause));
+    assert!(h.state().viewer.show_media()[0].paused);
+    assert!(run(&mut h, Command::MediaVolumeDown));
+    let volume = h.state().viewer.show_media()[0].volume;
+    assert!((volume - 0.7).abs() < 1e-9, "80 % less 10: {volume}");
+    assert!(run(&mut h, Command::MediaMute));
+    assert!(h.state().viewer.show_media()[0].mute);
+    assert!(run(&mut h, Command::MediaSeekForward));
+    assert!(run(&mut h, Command::MediaStop));
+    let commands = recorder.take();
+    assert!(
+        commands
+            .iter()
+            .any(|c| matches!(c, HostCommand::Stop { id } if *id == clip)),
+        "{commands:?}"
+    );
+    assert!(h.state().viewer.show_media().is_empty());
+}
+
+#[test]
+fn leaving_the_slide_and_ending_the_show_stop_the_media() {
+    let (mut h, recorder) = show("media-leave");
+    press(&mut h, centre(CLIP));
+    recorder.take();
+    assert!(run(&mut h, Command::Next));
+    assert_eq!(h.state().viewer.showing(), Some(1));
+    let commands = recorder.take();
+    assert!(
+        commands
+            .iter()
+            .any(|c| matches!(c, HostCommand::Stop { .. })),
+        "the video plays one slide: {commands:?}"
+    );
+    let (mut h, recorder) = show("media-end");
+    press(&mut h, centre(TONE));
+    recorder.take();
+    assert!(run(&mut h, Command::EndShow));
+    let commands = recorder.take();
+    assert!(
+        commands
+            .iter()
+            .any(|c| matches!(c, HostCommand::Stop { .. })),
+        "{commands:?}"
+    );
+}
+
+#[test]
+fn the_media_controls_fit_in_every_language() {
+    pseudo::every_language(|language| {
+        let (mut h, _recorder) = show(&format!("media-fit-{language:?}"));
+        h.state_mut().viewer.set_language(language);
+        press(&mut h, centre(CLIP));
+        point(&mut h, centre(CLIP));
+        for node in h.query_all_by_role(Role::Button) {
+            let r = node.rect();
+            assert!(r.width() >= 1.0 && r.height() >= 1.0);
+        }
+    });
+}

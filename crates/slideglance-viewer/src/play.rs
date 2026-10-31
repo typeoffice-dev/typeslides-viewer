@@ -24,20 +24,11 @@ use slideglance_draw::{NodeKey, SlideJump};
 use slideglance_model::deck::Deck;
 use slideglance_model::schema::{a, p};
 use slideglance_playback::{
-    At, Fired, Input, NextChange, Position, Route, ShowPlan, SlideTimeline, Timelines, TriggerAt,
-    TriggerEvent,
+    At, Fired, Input, MediaState, NextChange, PlayerCommand, PlayerId, Position, Route, ShowPlan,
+    ShowSettings, SlideSound, SlideTimeline, Timelines, TriggerAt, TriggerEvent,
 };
 
-/// A sequence a media bookmark starts (`p:cond evt="onMediaBookmark"`): the media shape and the
-/// bookmark's name. The playback reports such a sequence among what it reads and does not play
-/// ([`slideglance_playback::SlideTimeline::unplayed`]).
-// NOT_IMPLEMENTED: media bookmark triggers; they start when the media playback (plan V20)
-// reaches the bookmark.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct MediaBookmark {
-    pub media: String,
-    pub name: String,
-}
+use crate::show_media::ShowMedia;
 
 /// What the show draws at its position.
 #[derive(Clone, Debug)]
@@ -90,7 +81,15 @@ pub(crate) struct Playback {
     /// The slide and the shape (`p:cNvPr@id`) the pointer stood on in the last frame, which a
     /// pointer moving off it leaves ([`TriggerEvent::PointerOut`]).
     pointed: Option<(usize, String)>,
+    /// The show's media, on the show clock.
+    media: ShowMedia,
+    /// egui's input time of the show's first frame, from which the show clock counts.
+    started: Option<f64>,
 }
+
+/// The most rounds of media events one move delivers: a bookmark's sequence playing a call
+/// that stops a sound whose stop starts another sequence, and so on.
+const MEDIA_ROUNDS: usize = 8;
 
 impl Playback {
     /// The show of `deck` from the slide `start`, or the first slide after it the show plays,
@@ -122,6 +121,8 @@ impl Playback {
             asked: 0,
             slides: deck.slides.len(),
             pointed: None,
+            media: ShowMedia::new(ShowSettings::of(deck).narrations()),
+            started: None,
         };
         playback.hold(deck);
         playback
@@ -225,6 +226,8 @@ impl Playback {
     pub(crate) fn tick(&mut self, deck: &Deck, now: f64) {
         let Some(last) = self.clock.replace(now) else {
             self.input_at.get_or_insert(now);
+            self.started = Some(now);
+            self.follow_media(deck);
             return;
         };
         // A kiosk show left without input restarts, a transition waiting for its slides or
@@ -254,6 +257,7 @@ impl Playback {
         // Whole ms, so the count fits the plan's clock.
         let ms = ms as u32;
         if ms == 0 {
+            self.follow_media(deck);
             return;
         }
         let before = self.slide();
@@ -268,9 +272,152 @@ impl Playback {
         self.hold(deck);
     }
 
+    /// Holds the position where motion settings put it and tells the media clock where the
+    /// show stands.
+    fn hold(&mut self, deck: &Deck) {
+        self.hold_steps(deck);
+        self.follow_media(deck);
+    }
+
+    /// The show clock: ms since the show's first frame, as of the last frame.
+    pub(crate) fn show_ms(&self) -> u64 {
+        match (self.clock, self.started) {
+            (Some(now), Some(start)) => ((now - start).max(0.0) * 1000.0).round() as u64,
+            _ => 0,
+        }
+    }
+
+    /// How long the slide the show stands on has been shown, in ms of the show clock: from the
+    /// start of the transition into it.
+    pub(crate) fn slide_ms(&self) -> u64 {
+        self.show_ms().saturating_sub(self.media.entered())
+    }
+
+    /// Tells the media clock where the show stands and plays the trigger sequences the media
+    /// events it answers start on the slide shown.
+    fn follow_media(&mut self, deck: &Deck) {
+        let now = self.show_ms();
+        for _ in 0..MEDIA_ROUNDS {
+            let timeline = self
+                .slide()
+                .and_then(|slide| self.timelines.get(deck, slide).ok());
+            let fired = self.media.follow(
+                deck,
+                &self.position,
+                &self.triggers,
+                timeline.as_deref(),
+                now,
+            );
+            if !self.fire_media(fired) {
+                break;
+            }
+        }
+    }
+
+    /// Plays the trigger sequences `fired` starts on the slide shown; whether one played.
+    fn fire_media(&mut self, fired: Vec<Fired>) -> bool {
+        let Position::Step { slide, .. } = self.position else {
+            return false;
+        };
+        let mut played = false;
+        for f in fired {
+            if let Some(started) = self.plan.fire(slide, &self.triggers, &f) {
+                self.triggers = started;
+                played = true;
+            }
+        }
+        played
+    }
+
+    /// The show ends: every media object and sound stops.
+    pub(crate) fn end_media(&mut self) {
+        let now = self.show_ms();
+        self.media.end(now);
+    }
+
+    /// The commands for the media host since the last frame.
+    pub(crate) fn media_commands(&mut self) -> Vec<PlayerCommand> {
+        self.media.take_commands()
+    }
+
+    /// The media playing or paused, for the show's media controls.
+    pub(crate) fn media_states(&self) -> Vec<MediaState> {
+        self.media.states(self.show_ms())
+    }
+
+    /// The sound of the slide shown: its media objects, hyperlink sounds and camera feeds.
+    pub(crate) fn sound(&self) -> Option<&SlideSound> {
+        self.media.sound()
+    }
+
+    /// The media host reports that `ended` reached the end of their files.
+    pub(crate) fn media_ended(&mut self, deck: &Deck, ended: &[PlayerId]) {
+        let now = self.show_ms();
+        let fired = self.media.ended(ended, now);
+        if self.fire_media(fired) {
+            self.follow_media(deck);
+        }
+    }
+
+    /// A press on the element `key` that no trigger sequence took: its hyperlink's sound, or
+    /// the play and pause of its media; `true` when it did something.
+    pub(crate) fn media_press(&mut self, deck: &Deck, key: &NodeKey) -> bool {
+        let Position::Step { slide, .. } = self.position else {
+            return false;
+        };
+        let Some(spid) = self.spid_of(deck, slide, key) else {
+            return false;
+        };
+        let now = self.show_ms();
+        self.media.press(&spid, now)
+    }
+
+    /// The media host reports the lengths of the files its players opened.
+    pub(crate) fn media_lengths(&mut self, lengths: &[(PlayerId, f64)]) {
+        self.media.lengths(lengths);
+    }
+
+    /// The media controls pause or play `id`.
+    pub(crate) fn media_paused(&mut self, id: &PlayerId, paused: bool) {
+        let now = self.show_ms();
+        self.media.set_paused(id, paused, now);
+    }
+
+    /// The media controls move `id` to `to` ms into its file.
+    pub(crate) fn media_seek(&mut self, id: &PlayerId, to: f64) {
+        let now = self.show_ms();
+        self.media.seek(id, to, now);
+    }
+
+    /// The media controls stop `id`.
+    pub(crate) fn media_stop(&mut self, deck: &Deck, id: &PlayerId) {
+        let now = self.show_ms();
+        let fired = self.media.stop(id, now);
+        if self.fire_media(fired) {
+            self.follow_media(deck);
+        }
+    }
+
+    /// The media controls set the volume of `id`.
+    pub(crate) fn media_volume(&mut self, id: &PlayerId, volume: f64) {
+        let now = self.show_ms();
+        self.media.set_volume(id, volume, now);
+    }
+
+    /// The media controls mute `id` or sound it again.
+    pub(crate) fn media_mute(&mut self, id: &PlayerId, mute: bool) {
+        let now = self.show_ms();
+        self.media.set_mute(id, mute, now);
+    }
+
+    /// The bookmarks of the media `id` plays, by their time in the file.
+    pub(crate) fn media_bookmarks(&self, id: &PlayerId) -> Vec<f64> {
+        self.media.bookmark_times(id)
+    }
+
     /// With motion reduced, holds the position at the end of its step: a transition is passed
     /// over and a step stands at the time it settles.
-    fn hold(&mut self, deck: &Deck) {
+    fn hold_steps(&mut self, deck: &Deck) {
         // A hidden slide the show came to is stepped back through from now on.
         if let Some(slide) = self.slide() {
             self.plan.mark_seen(slide);
@@ -340,6 +487,7 @@ impl Playback {
                 sooner(after(own, t), after(triggers, t))
             }
         };
+        let due = sooner(due, self.media.wait(self.show_ms()));
         let restart = match (self.plan.restart_after(), self.input_at, self.clock) {
             (Some(restart), Some(input), Some(now)) => {
                 Some(restart.saturating_sub(waited(input, now)))
@@ -508,7 +656,29 @@ impl Playback {
         let Some(spid) = self.spid_of(deck, slide, key) else {
             return false;
         };
-        self.fire_on(slide, spid, event)
+        let before = self.triggers.clone();
+        let sequence = self.plan.slide(slide).and_then(|s| {
+            s.triggers
+                .iter()
+                .zip(&s.trigger_events)
+                .position(|((shape, _), e)| *shape == spid && *e == event)
+        });
+        let played = self.fire_on(slide, spid, event);
+        if played {
+            self.follow_media(deck);
+            // A sequence on its last click plays no new click; its media commands play again,
+            // as each press on a video plays or pauses it (`togglePause`).
+            if let Some(sequence) = sequence
+                && let Some(at) = self.triggers.iter().find(|t| t.sequence == sequence)
+                && before
+                    .iter()
+                    .any(|t| t.sequence == sequence && t.click == at.click)
+            {
+                let now = self.show_ms();
+                self.media.replay(sequence, at.click, now);
+            }
+        }
+        played
     }
 
     /// The pointer standing on the element `key` of the slide shown, or on none of it: moving
@@ -535,7 +705,12 @@ impl Playback {
             played |= self.fire_on(slide, spid, TriggerEvent::PointerOut);
         }
         if let Some((_, spid)) = now {
+            let at = self.show_ms();
+            self.media.hover(&spid, at);
             played |= self.fire_on(slide, spid, TriggerEvent::PointerOver);
+        }
+        if played {
+            self.follow_media(deck);
         }
         played
     }
@@ -557,6 +732,21 @@ impl Playback {
         })
     }
 
+    /// The shape (`p:cNvPr@id`) of the slide shown the element `key` draws, and that slide's
+    /// timeline.
+    pub(crate) fn shape_at(
+        &mut self,
+        deck: &Deck,
+        key: &NodeKey,
+    ) -> Option<(String, Arc<SlideTimeline>)> {
+        let Position::Step { slide, .. } = self.position else {
+            return None;
+        };
+        let spid = self.spid_of(deck, slide, key)?;
+        let timeline = self.timelines.get(deck, slide).ok()?;
+        Some((spid, timeline))
+    }
+
     /// The shape (`p:cNvPr@id`) of the slide `slide` the element `key` draws.
     fn spid_of(&mut self, deck: &Deck, slide: usize, key: &NodeKey) -> Option<String> {
         let timeline = self.timelines.get(deck, slide).ok()?;
@@ -568,18 +758,16 @@ impl Playback {
     }
 
     fn fire_on(&mut self, slide: usize, spid: String, event: TriggerEvent) -> bool {
-        // A media event is delivered by media playback (plan 04 V20); the pointer and the
-        // presses the show delivers are never one.
         match self
             .plan
             .fire(slide, &self.triggers, &Fired { spid, event })
         {
-            Ok(Some(played)) => {
+            Some(played) => {
                 self.triggers = played;
                 self.input_at = self.clock;
                 true
             }
-            Ok(None) | Err(_) => false,
+            None => false,
         }
     }
 
@@ -652,6 +840,15 @@ impl Playback {
                 .slide(slide)
                 .is_some_and(|s| t.sequence < s.triggers.len())
         });
+        if all
+            || deck
+                .slides
+                .get(slide)
+                .is_some_and(|s| changed.contains(&s.key))
+        {
+            let timeline = self.timelines.get(deck, slide).ok();
+            self.media.edited(deck, slide, timeline.as_deref());
+        }
         self.hold(deck);
     }
 }
