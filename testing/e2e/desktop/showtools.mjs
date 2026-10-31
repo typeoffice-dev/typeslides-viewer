@@ -26,7 +26,7 @@ async function showing(app) {
 
 async function waitShowing(app, n, what) {
   await app.until(what ?? `the show on slide ${n}`, async () => (await showing(app)) === n, 10000).catch(async (e) => {
-    const images = (await app.all({ role: "AXImage" })).map((x) => x.name);
+    const images = (await app.all({ role: "AXImage" })).map((x) => x.title ?? x.description);
     throw new Error(`${e.message}; the window's images: ${JSON.stringify(images)}`);
   });
 }

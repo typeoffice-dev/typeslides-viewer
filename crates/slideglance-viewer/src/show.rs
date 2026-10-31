@@ -20,8 +20,8 @@ use crate::show_pen::starting_ink;
 use crate::show_tools::ToolsShown;
 use crate::shown::Shown;
 use egui::{
-    Context, CursorIcon, PointerButton, Pos2, Rect, Response, Role, Sense, Ui, UiBuilder, Vec2,
-    WidgetInfo, vec2,
+    Context, CursorIcon, PointerButton, Popup, Pos2, Rect, Response, Role, Sense, Ui, UiBuilder,
+    Vec2, WidgetInfo, vec2,
 };
 use slideglance_canvas::{AheadLimits, Canvas, CanvasError, Playing, Prepared, Zoom};
 use slideglance_draw::NodeKey;
@@ -578,8 +578,9 @@ impl Viewer {
                 }
                 self.show_tool_buttons(ui).or(pressed)
             });
-        // The bar stays while the pointer stands over it.
-        if drawn.response.contains_pointer()
+        // The bar stays while the pointer stands over it or one of its menus is open: the menu
+        // hangs from its button and would close with the bar under the pointer choosing a row.
+        if (drawn.response.contains_pointer() || Popup::is_any_open(ctx))
             && let Some(show) = &mut self.show
         {
             show.tools.hovered(now);

@@ -9,6 +9,7 @@
 //! - the bar stays while the pointer is over it and hides [`TOOLS_SHOWN`] after it leaves;
 //! - the bar shows and hides at once, without a fade, and the pointer hides with it.
 //!
+//! The bar also stays while one of its menus is open, since the menu hangs from its button.
 //! A touch press shows the bar as a pointer move does (viewer.md 「터치」 쇼 도구). The state
 //! reads egui's input time only, so a show standing still asks for one frame, when the bar hides.
 
