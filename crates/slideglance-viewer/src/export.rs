@@ -503,7 +503,8 @@ impl Viewer {
                 | ViewerDialog::Failure(_)
                 | ViewerDialog::Fonts(_)
                 | ViewerDialog::Password(_)
-                | ViewerDialog::Unverified(_),
+                | ViewerDialog::Unverified(_)
+                | ViewerDialog::KeepInk,
             )
             | None => {}
         }

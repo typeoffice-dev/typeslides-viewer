@@ -6,7 +6,10 @@
 //! slides leaves each slide's ink on it, and it is held in slide heights (a point's x and y
 //! divided by the slide's height), so the show, the presenter view and a zoomed slide draw the
 //! same strokes at their own sizes. Each slide holds at most [`MAX_STROKES`] strokes and each
-//! stroke [`MAX_POINTS`] points; the show drops all of it when it ends, and nothing is saved.
+//! stroke [`MAX_POINTS`] points; when the show ends the viewer asks whether to keep them, keeps
+//! or drops them, and lets them go (viewer.md 「잉크 저장」). A stroke is smoothed when it ends,
+//! a held line is snapped to 45° steps and a stroke held still at its end is made straight when
+//! it nearly is ([`crate::ink_aids`]).
 //!
 //! Measured on PowerPoint 16.114 (synthesized input and screen captures; REA could not reach
 //! the show's input handling in the stripped main binary):
@@ -31,11 +34,19 @@ use slideglance_look::tokens::show::{SLIDE_ZOOM, ZOOM_ARROW_STEP};
 
 use crate::components::GridKey;
 use crate::normal::ListMotion;
+use crate::ink_aids::{HOLD_TO_STRAIGHTEN, erased, smoothed, snapped, straightened, touches};
+use crate::ink_shapes::recognised;
 
 /// The most strokes a slide keeps: a stroke past it takes the place of the slide's oldest.
 pub(crate) const MAX_STROKES: usize = 1024;
 /// The most points a stroke keeps: a drag past it draws no further.
 pub(crate) const MAX_POINTS: usize = 4096;
+
+/// The most steps the show's own undo keeps.
+pub(crate) const UNDO_STEPS: usize = 100;
+
+/// The most points the show's undo steps hold together; past it the oldest steps go.
+pub(crate) const UNDO_POINTS: usize = 1 << 20;
 /// The most digits typed before Return that are read.
 const MAX_DIGITS: usize = 6;
 
@@ -51,6 +62,10 @@ pub(crate) enum Tool {
     Highlighter,
     /// A press or a drag takes away the strokes it touches.
     Eraser,
+    /// A drag takes away the part of a stroke it touches.
+    PartEraser,
+    /// A press picks the stroke it lands on.
+    Select,
     /// The pointer is a dot of the laser's colour.
     Laser,
     /// A press magnifies the slide where it lands.
@@ -72,6 +87,9 @@ pub(crate) enum InkColor {
     Rgb(u8, u8, u8),
 }
 
+/// The highlighter's own colour, `#FFFF00`.
+pub(crate) const HIGHLIGHTER_YELLOW: InkColor = InkColor::Rgb(0xFF, 0xFF, 0x00);
+
 /// How a stroke's nib draws.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Nib {
@@ -81,42 +99,60 @@ pub(crate) enum Nib {
     Highlighter,
 }
 
-/// One stroke of ink: its nib, its colour (the highlighter has its own) and its points in slide heights.
+/// How wide the pen draws (the setting's type, so the last width picked is kept).
+pub(crate) use crate::settings::PenWidth as Width;
+
+/// One stroke of ink: its nib, its colour (the highlighter has its own), its width and its
+/// points in slide heights.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Stroke {
     pub(crate) nib: Nib,
     pub(crate) color: InkColor,
+    pub(crate) width: Width,
     pub(crate) points: Vec<Pos2>,
+    /// The pressure at each point (0 to 1) where the pen or the finger gave it, as many as the
+    /// points; empty when the pointer gave none.
+    pub(crate) force: Vec<f32>,
 }
 
 impl Stroke {
     /// Whether `at` (in slide heights) lies within `reach` of the stroke's line.
-    fn touches(&self, at: Pos2, reach: f32) -> bool {
-        let mut points = self.points.iter();
-        let Some(first) = points.next() else {
-            return false;
-        };
-        if self.points.len() == 1 {
-            return first.distance(at) <= reach;
+    pub(crate) fn touches(&self, at: Pos2, reach: f32) -> bool {
+        touches(&self.points, at, reach)
+    }
+
+    /// Half the widest part of the stroke's nib, in slide heights.
+    pub(crate) fn reach(&self) -> f32 {
+        nib_reach(self.nib) * self.width.factor()
+    }
+
+    /// The mean of the stroke's pressures, for points that take the place of its own.
+    fn mean_force(&self) -> Option<f32> {
+        (!self.force.is_empty()).then(|| self.force.iter().sum::<f32>() / self.force.len() as f32)
+    }
+
+    /// The stroke through `points` with its nib, colour and width, at its mean pressure.
+    pub(crate) fn along(&self, points: Vec<Pos2>) -> Stroke {
+        let force = self
+            .mean_force()
+            .map_or_else(Vec::new, |f| vec![f; points.len()]);
+        Stroke {
+            nib: self.nib,
+            color: self.color,
+            width: self.width,
+            points,
+            force,
         }
-        let mut from = *first;
-        points.any(|to| {
-            let near = distance_to_segment(at, from, *to) <= reach;
-            from = *to;
-            near
-        })
     }
 }
 
-fn distance_to_segment(at: Pos2, a: Pos2, b: Pos2) -> f32 {
-    let ab = b - a;
-    let length = ab.length_sq();
-    let t = if length > 0.0 {
-        ((at - a).dot(ab) / length).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
-    at.distance(a + ab * t)
+/// The stroke a drag draws, and since when its pointer has stood where it stands.
+#[derive(Clone, Debug)]
+struct Drawing {
+    key: String,
+    stroke: Stroke,
+    /// The time of the last point that moved the stroke on, in seconds.
+    moved: f64,
 }
 
 /// The ink of the show, per slide key.
@@ -124,7 +160,13 @@ fn distance_to_segment(at: Pos2, a: Pos2, b: Pos2) -> f32 {
 pub(crate) struct Ink {
     slides: HashMap<String, Vec<Stroke>>,
     /// The stroke a drag draws now, and the slide it is on.
-    drawing: Option<(String, Stroke)>,
+    drawing: Option<Drawing>,
+    /// Whether a pen stroke near a shape becomes that shape when it ends (「도형 인식」).
+    pub(crate) recognise: bool,
+    /// The show's own undo: each step a slide's strokes before a change, the last last.
+    undo: Vec<(String, Vec<Stroke>)>,
+    /// The steps undone, the last undone last.
+    redo: Vec<(String, Vec<Stroke>)>,
 }
 
 impl Ink {
@@ -137,8 +179,8 @@ impl Ink {
     pub(crate) fn drawing(&self, key: &str) -> Option<&Stroke> {
         self.drawing
             .as_ref()
-            .filter(|(k, _)| k == key)
-            .map(|(_, s)| s)
+            .filter(|d| d.key == key)
+            .map(|d| &d.stroke)
     }
 
     /// Whether the slide `key` holds ink.
@@ -146,57 +188,290 @@ impl Ink {
         self.slides.get(key).is_some_and(|s| !s.is_empty())
     }
 
-    /// Starts a stroke at `at` on the slide `key`.
-    pub(crate) fn start(&mut self, key: &str, nib: Nib, color: InkColor, at: Pos2) {
-        self.end();
-        self.drawing = Some((
-            key.to_owned(),
-            Stroke {
-                nib,
-                color,
-                points: vec![at],
-            },
-        ));
+    /// Starts a stroke of `nib`, `color` and `width` at `at` on the slide `key` at the time
+    /// `now`.
+    #[cfg(test)]
+    pub(crate) fn start(
+        &mut self,
+        key: &str,
+        (nib, color, width): (Nib, InkColor, Width),
+        at: Pos2,
+        now: f64,
+    ) {
+        self.start_pressed(key, (nib, color, width), at, None, now);
     }
 
-    /// Takes the stroke being drawn on to `at`.
-    pub(crate) fn extend(&mut self, at: Pos2) {
-        if let Some((_, stroke)) = &mut self.drawing
-            && stroke.points.len() < MAX_POINTS
-            && stroke.points.last() != Some(&at)
-        {
+    /// Starts a stroke as [`Ink::start`] does, with the pressure `force` at its first point
+    /// when the pointer gives one.
+    pub(crate) fn start_pressed(
+        &mut self,
+        key: &str,
+        (nib, color, width): (Nib, InkColor, Width),
+        at: Pos2,
+        force: Option<f32>,
+        now: f64,
+    ) {
+        self.end(now);
+        self.drawing = Some(Drawing {
+            key: key.to_owned(),
+            stroke: Stroke {
+                nib,
+                color,
+                width,
+                points: vec![at],
+                force: force.into_iter().collect(),
+            },
+            moved: now,
+        });
+    }
+
+    /// Takes the stroke being drawn on to `at` at the time `now`; held `straight`, the stroke
+    /// is the line from its start toward `at`, snapped to 45° steps.
+    #[cfg(test)]
+    pub(crate) fn extend(&mut self, at: Pos2, now: f64, straight: bool) {
+        self.extend_pressed(at, None, now, straight);
+    }
+
+    /// Takes the stroke on as [`Ink::extend`] does, with the pressure `force` at `at` when the
+    /// pointer gives one.
+    pub(crate) fn extend_pressed(
+        &mut self,
+        at: Pos2,
+        force: Option<f32>,
+        now: f64,
+        straight: bool,
+    ) {
+        let Some(drawing) = &mut self.drawing else {
+            return;
+        };
+        let stroke = &mut drawing.stroke;
+        let pressed = !stroke.force.is_empty() && force.is_some();
+        if straight {
+            let end = snapped(stroke.points[0], at);
+            stroke.points.truncate(1);
+            stroke.force.truncate(1);
+            if end != stroke.points[0] {
+                stroke.points.push(end);
+                if pressed {
+                    stroke.force.extend(force);
+                }
+            }
+            drawing.moved = now;
+        } else if stroke.points.len() < MAX_POINTS && stroke.points.last() != Some(&at) {
             stroke.points.push(at);
+            if pressed {
+                stroke.force.extend(force);
+            }
+            drawing.moved = now;
+        }
+        // Pressure is kept only when every point has it.
+        if stroke.force.len() != stroke.points.len() {
+            stroke.force.clear();
         }
     }
 
     /// Keeps the stroke being drawn on its slide, past the slide's oldest when it holds
-    /// [`MAX_STROKES`].
-    pub(crate) fn end(&mut self) {
-        let Some((key, stroke)) = self.drawing.take() else {
-            return;
+    /// [`MAX_STROKES`]: smoothed, and made straight when its pointer stood still at its end
+    /// for [`HOLD_TO_STRAIGHTEN`] up to `now` and it nearly is a line. Answers the slide and
+    /// the stroke's place among its strokes.
+    pub(crate) fn end(&mut self, now: f64) -> Option<(String, usize)> {
+        let Drawing {
+            key,
+            mut stroke,
+            moved,
+        } = self.drawing.take()?;
+        // A millisecond's slack, so a hold timed to the step is held.
+        let held = now - moved >= HOLD_TO_STRAIGHTEN - 1e-3;
+        let smooth = smoothed(&stroke.points);
+        let made: Vec<Stroke> = match straightened(&stroke.points).filter(|_| held) {
+            Some(line) => vec![stroke.along(line.to_vec())],
+            None => {
+                match recognised(&smooth).filter(|_| self.recognise && stroke.nib == Nib::Pen) {
+                    Some(shape) => shape
+                        .strokes()
+                        .into_iter()
+                        .map(|p| stroke.along(p))
+                        .collect(),
+                    None => {
+                        stroke.points = smooth;
+                        vec![stroke]
+                    }
+                }
+            }
         };
-        let strokes = self.slides.entry(key).or_default();
-        if strokes.len() >= MAX_STROKES {
-            strokes.remove(0);
+        self.record(&key);
+        let strokes = self.slides.entry(key.clone()).or_default();
+        for s in made {
+            if strokes.len() >= MAX_STROKES {
+                strokes.remove(0);
+            }
+            strokes.push(s);
         }
-        strokes.push(stroke);
+        Some((key, strokes.len() - 1))
+    }
+
+    /// Keeps the slide `key`'s strokes as they are now as an undo step, before a change, and
+    /// forgets what was undone. The oldest steps go past [`UNDO_STEPS`] or [`UNDO_POINTS`].
+    fn record(&mut self, key: &str) {
+        self.undo.push((key.to_owned(), self.strokes(key).to_vec()));
+        self.redo.clear();
+        let points = |steps: &[(String, Vec<Stroke>)]| -> usize {
+            steps
+                .iter()
+                .flat_map(|(_, s)| s.iter().map(|s| s.points.len()))
+                .sum()
+        };
+        while self.undo.len() > UNDO_STEPS
+            || (self.undo.len() > 1 && points(&self.undo) > UNDO_POINTS)
+        {
+            self.undo.remove(0);
+        }
+    }
+
+    /// Drops the step [`Ink::record`] kept last, for a change that changed nothing.
+    fn unrecord(&mut self) {
+        self.undo.pop();
+    }
+
+    /// Whether the show's own undo holds a step.
+    pub(crate) fn can_undo(&self) -> bool {
+        !self.undo.is_empty()
+    }
+
+    /// Whether a step undone can be done again.
+    pub(crate) fn can_redo(&self) -> bool {
+        !self.redo.is_empty()
+    }
+
+    /// Puts the last step's slide back as it was before its change; answers its slide.
+    pub(crate) fn undo(&mut self) -> Option<String> {
+        self.drawing = None;
+        let (key, before) = self.undo.pop()?;
+        let now = self.slides.insert(key.clone(), before).unwrap_or_default();
+        self.redo.push((key.clone(), now));
+        Some(key)
+    }
+
+    /// Does the last step undone again; answers its slide.
+    pub(crate) fn redo(&mut self) -> Option<String> {
+        self.drawing = None;
+        let (key, after) = self.redo.pop()?;
+        let now = self.slides.insert(key.clone(), after).unwrap_or_default();
+        self.undo.push((key.clone(), now));
+        Some(key)
+    }
+
+    /// Keeps the stroke being drawn as [`Ink::end`] does when something other than the drag
+    /// ends it: smoothed, never made straight.
+    pub(crate) fn finish(&mut self) {
+        self.end(f64::NEG_INFINITY);
+    }
+
+    /// Puts `strokes` in place of the stroke at `index` of the slide `key`.
+    pub(crate) fn replace(&mut self, key: &str, index: usize, strokes: Vec<Stroke>) {
+        if index < self.strokes(key).len() {
+            self.record(key);
+        }
+        if let Some(kept) = self.slides.get_mut(key)
+            && index < kept.len()
+        {
+            kept.splice(index..=index, strokes);
+            kept.truncate(MAX_STROKES);
+        }
+    }
+
+    /// Takes away the part of every stroke of the slide `key` that `at` lies within `reach`
+    /// of, leaving the rest of each as strokes of their own, and says whether any was touched.
+    pub(crate) fn erase_part(&mut self, key: &str, at: Pos2, reach: f32) -> bool {
+        self.record(key);
+        let touched = self.erase_part_unrecorded(key, at, reach);
+        if !touched {
+            self.unrecord();
+        }
+        touched
+    }
+
+    fn erase_part_unrecorded(&mut self, key: &str, at: Pos2, reach: f32) -> bool {
+        let Some(strokes) = self.slides.get_mut(key) else {
+            return false;
+        };
+        let mut touched = false;
+        let mut out = Vec::with_capacity(strokes.len());
+        for s in strokes.drain(..) {
+            match erased(&s.points, at, reach + s.reach()) {
+                Some(pieces) => {
+                    touched = true;
+                    out.extend(pieces.into_iter().map(|points| s.along(points)));
+                }
+                None => out.push(s),
+            }
+        }
+        out.truncate(MAX_STROKES);
+        *strokes = out;
+        touched
+    }
+
+    /// The stroke of the slide `key` that `at` lies within `reach` of, the last drawn first.
+    pub(crate) fn stroke_at(&self, key: &str, at: Pos2, reach: f32) -> Option<usize> {
+        self.strokes(key)
+            .iter()
+            .rposition(|s| s.touches(at, reach + s.reach()))
+    }
+
+    /// Changes several strokes of the slide `key` as one undo step: `change` gets the slide's
+    /// strokes.
+    pub(crate) fn change_all(&mut self, key: &str, change: impl FnOnce(&mut Vec<Stroke>)) {
+        self.record(key);
+        let strokes = self.slides.entry(key.to_owned()).or_default();
+        let before = strokes.clone();
+        change(strokes);
+        strokes.truncate(MAX_STROKES);
+        if *strokes == before {
+            self.unrecord();
+        }
+    }
+
+    /// Takes every slide's strokes, by slide key, leaving no ink.
+    pub(crate) fn take_all(&mut self) -> Vec<(String, Vec<Stroke>)> {
+        self.drawing = None;
+        self.undo.clear();
+        self.redo.clear();
+        let mut all: Vec<(String, Vec<Stroke>)> =
+            self.slides.drain().filter(|(_, s)| !s.is_empty()).collect();
+        all.sort_by(|a, b| a.0.cmp(&b.0));
+        all
+    }
+
+    /// Whether any slide holds ink.
+    pub(crate) fn any(&self) -> bool {
+        self.slides.values().any(|s| !s.is_empty())
     }
 
     /// Takes away every stroke of the slide `key` that `at` lies within `reach` of, and says
     /// whether one went.
     pub(crate) fn erase(&mut self, key: &str, at: Pos2, reach: f32) -> bool {
+        if !self
+            .strokes(key)
+            .iter()
+            .any(|s| s.touches(at, reach + s.reach()))
+        {
+            return false;
+        }
+        self.record(key);
         let Some(strokes) = self.slides.get_mut(key) else {
             return false;
         };
-        let before = strokes.len();
-        strokes.retain(|s| !s.touches(at, reach + nib_reach(s.nib)));
-        strokes.len() != before
+        strokes.retain(|s| !s.touches(at, reach + s.reach()));
+        true
     }
 
     /// Takes away all of the slide `key`'s ink.
     pub(crate) fn clear(&mut self, key: &str) {
+        if !self.strokes(key).is_empty() {
+            self.record(key);
+        }
         self.slides.remove(key);
-        if self.drawing.as_ref().is_some_and(|(k, _)| k == key) {
+        if self.drawing.as_ref().is_some_and(|d| d.key == key) {
             self.drawing = None;
         }
     }
@@ -311,6 +586,8 @@ pub(crate) struct ShowInk {
     pub(crate) tool: Tool,
     /// The pen's colour.
     pub(crate) pen: InkColor,
+    /// The highlighter's colour: its own yellow, or one of the pen menu's picked for it.
+    pub(crate) highlighter: InkColor,
     /// The laser pointer's colour, by its place in the laser's colours.
     pub(crate) laser: usize,
     pub(crate) ink: Ink,
@@ -337,6 +614,10 @@ pub(crate) struct ShowInk {
     /// step.
     pub(crate) held_laser: bool,
     pub(crate) swallow_press: bool,
+    /// The pen's width.
+    pub(crate) width: Width,
+    /// Whether the touch tool bar's 「직선」 holds lines straight, as ⇧ does.
+    pub(crate) straight: bool,
 }
 
 impl Default for ShowInk {
@@ -351,6 +632,7 @@ impl ShowInk {
         ShowInk {
             tool: Tool::Arrow,
             pen,
+            highlighter: HIGHLIGHTER_YELLOW,
             laser,
             ink: Ink::default(),
             pointer: None,
@@ -366,12 +648,14 @@ impl ShowInk {
             pinch: None,
             held_laser: false,
             swallow_press: false,
+            width: Width::Medium,
+            straight: false,
         }
     }
 
     /// Turns `tool` on, or back to the arrow when it is on already and `toggles`.
     pub(crate) fn choose(&mut self, tool: Tool, toggles: bool) {
-        self.ink.end();
+        self.ink.finish();
         self.tool = match toggles && self.tool == tool {
             true => Tool::Arrow,
             false => tool,
@@ -421,7 +705,7 @@ impl ShowInk {
 
     /// The show went to another slide: the zoom and a stroke being drawn end there.
     pub(crate) fn left_slide(&mut self) {
-        self.ink.end();
+        self.ink.finish();
         self.zoom = None;
         self.pointer = None;
     }
@@ -432,9 +716,9 @@ mod tests {
     use super::*;
 
     fn stroke_at(ink: &mut Ink, key: &str, from: Pos2, to: Pos2) {
-        ink.start(key, Nib::Pen, InkColor::Menu(0), from);
-        ink.extend(to);
-        ink.end();
+        ink.start(key, (Nib::Pen, InkColor::Menu(0), Width::Medium), from, 0.0);
+        ink.extend(to, 0.0, false);
+        ink.end(0.0);
     }
 
     #[test]
@@ -459,9 +743,14 @@ mod tests {
         assert_eq!(ink.count(), MAX_STROKES);
         // The oldest went first.
         assert_eq!(ink.strokes("a")[0].points[0], pos2(5.0, 0.0));
-        ink.start("a", Nib::Pen, InkColor::Menu(0), pos2(0.0, 0.0));
+        ink.start(
+            "a",
+            (Nib::Pen, InkColor::Menu(0), Width::Medium),
+            pos2(0.0, 0.0),
+            0.0,
+        );
         for i in 0..MAX_POINTS + 10 {
-            ink.extend(pos2(i as f32 + 1.0, 0.0));
+            ink.extend(pos2(i as f32 + 1.0, 0.0), 0.0, false);
         }
         assert_eq!(ink.drawing("a").map(|s| s.points.len()), Some(MAX_POINTS));
     }
@@ -475,6 +764,49 @@ mod tests {
         assert!(ink.erase("a", pos2(0.5, 0.101), 0.0));
         assert_eq!(ink.strokes("a").len(), 1);
         assert_eq!(ink.strokes("a")[0].points[0], pos2(0.1, 0.5));
+    }
+
+    #[test]
+    fn a_held_line_is_straight_and_a_stroke_held_still_at_its_end_is_made_straight() {
+        let mut ink = Ink::default();
+        let pen = (Nib::Pen, InkColor::Menu(0), Width::Medium);
+        ink.start("a", pen, pos2(0.0, 0.0), 0.0);
+        ink.extend(pos2(0.3, 0.02), 0.1, true);
+        ink.extend(pos2(0.5, 0.01), 0.2, true);
+        assert_eq!(
+            ink.drawing("a").unwrap().points,
+            vec![pos2(0.0, 0.0), pos2(0.5, 0.0)]
+        );
+        ink.end(0.3);
+        // A nearly straight stroke held still for the hold time becomes its chord.
+        ink.start("a", pen, pos2(0.0, 0.5), 1.0);
+        ink.extend(pos2(0.2, 0.51), 1.1, false);
+        ink.extend(pos2(0.4, 0.5), 1.2, false);
+        ink.end(1.2 + HOLD_TO_STRAIGHTEN);
+        assert_eq!(
+            ink.strokes("a")[1].points,
+            vec![pos2(0.0, 0.5), pos2(0.4, 0.5)]
+        );
+        // Let go at once, it is smoothed and keeps its points.
+        ink.start("a", pen, pos2(0.0, 0.8), 3.0);
+        ink.extend(pos2(0.2, 0.81), 3.1, false);
+        ink.extend(pos2(0.4, 0.8), 3.2, false);
+        ink.end(3.2);
+        assert_eq!(ink.strokes("a")[2].points.len(), 3);
+    }
+
+    #[test]
+    fn a_part_eraser_leaves_the_rest_of_a_stroke_as_strokes_of_their_own() {
+        let mut ink = Ink::default();
+        stroke_at(&mut ink, "a", pos2(0.1, 0.1), pos2(0.9, 0.1));
+        assert!(ink.erase_part("a", pos2(0.5, 0.1), 0.01));
+        assert_eq!(ink.strokes("a").len(), 2);
+        assert!(!ink.erase_part("a", pos2(0.5, 0.5), 0.01));
+        assert_eq!(ink.stroke_at("a", pos2(0.12, 0.1), 0.0), Some(0));
+        assert_eq!(ink.stroke_at("a", pos2(0.5, 0.5), 0.0), None);
+        let taken = ink.take_all();
+        assert_eq!(taken.len(), 1);
+        assert!(!ink.any());
     }
 
     #[test]

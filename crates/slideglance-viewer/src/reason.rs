@@ -10,7 +10,7 @@
 use std::io::{Error, ErrorKind};
 
 use slideglance_canvas::CanvasError;
-use slideglance_doc::{Diagnostic, DocError, HiddenError, Severity};
+use slideglance_doc::{Diagnostic, DocError, HiddenError, InkEditError, Severity};
 use slideglance_l10n::{Args, Message};
 use slideglance_pptx::{
     CryptoError, DisassembleError, Limit, LimitExceeded, MergeError, PptxError,
@@ -144,10 +144,24 @@ pub fn session_error(error: &SessionError) -> Message {
             Args::new().number("number", *slide as f64 + 1.0),
         ),
         SessionError::Package(_) => Message::from(keys::VIEWER_REASON_HIDE_PACKAGE),
+        SessionError::Ink(InkEditError::Shared(slide)) => Message::new(
+            keys::VIEWER_REASON_HIDE_SHARED,
+            Args::new().number("number", *slide as f64 + 1.0),
+        ),
+        SessionError::Ink(InkEditError::Source { slide, .. }) => Message::new(
+            keys::VIEWER_REASON_INK_WRITTEN,
+            Args::new().number("number", *slide as f64 + 1.0),
+        ),
+        SessionError::Ink(InkEditError::Authored(slide)) => Message::new(
+            keys::VIEWER_REASON_INK_AUTHORED,
+            Args::new().number("number", *slide as f64 + 1.0),
+        ),
+        SessionError::InkPackage(_) => Message::from(keys::VIEWER_REASON_INK_PACKAGE),
         SessionError::Patch(_)
         | SessionError::BadPath(_)
         | SessionError::Viewing
         | SessionError::Hidden(_)
+        | SessionError::Ink(_)
         | SessionError::Part(_) => Message::from(keys::VIEWER_REASON_UNKNOWN),
     }
 }

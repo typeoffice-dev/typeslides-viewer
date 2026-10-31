@@ -11,12 +11,18 @@
 //! - [`FailedSlide`]: the white card in the place of a slide that could not be drawn.
 //! - [`BuildFailure`]: the slide area of a presentation that did not build, with its errors.
 //! - [`EndScreen`]: the show's black end screen with its line of text.
-//! - [`ShowTools`]: the show tools bar, at the screen's lower left over the slide, holding
-//!   the buttons the show passes it.
+//! - [`ShowTools`]: the show tools bar on two rows, at the screen's lower left over the slide,
+//!   for a phone held upright.
+//! - [`ShowBar`], [`BarGrip`], [`InkDotButton`], [`BarRule`]: the show's two toolbars along a
+//!   screen edge, their grip, the ink bar's colour and width button and the rule between its
+//!   groups.
 //! - [`InkLayer`]: the ink of the show's slide and the laser pointer over it.
 //! - [`BlankScreen`]: the show's black or white screen.
 //! - [`ShowGrid`]: the all-slides grid over the show.
-//! - [`show_menu`]: the pen menu and the 「기타 슬라이드 쇼 옵션」 menu of the show tools.
+//! - [`show_menu`]: the pen menu and the 「기타 슬라이드 쇼 옵션」 menu of the show tools;
+//!   [`tool_menu`]: the same rows as a light or dark menu, the ink menu on a picked stroke.
+//! - [`InkPick`]: the picked stroke's outline over the normal view's slide, and the place
+//!   that takes the presses on the slide's ink.
 //! - [`MediaBar`]: the media controls under a playing video or sound on the show's slide, and
 //!   [`CaptionLine`], a video's caption where the system player draws none, and
 //!   [`ClickHighlight`], the outline around a shape held pressed whose hyperlink highlights clicks.
@@ -50,6 +56,7 @@ mod panes;
 mod presenter;
 mod settings_parts;
 mod shortcut_sheet;
+mod show_bar;
 mod show_layers;
 mod slide_tile;
 
@@ -68,8 +75,13 @@ pub(crate) use presenter::{
 };
 pub(crate) use settings_parts::{AboutCard, Crumb, PageTitle, SettingGroup};
 pub(crate) use shortcut_sheet::{SheetGroup, SheetRow, ShortcutSheet};
+pub(crate) use show_bar::{
+    BarContent, BarGrip, BarRule, InkDotButton, ShowBar, bar_rect, bar_size, clear_of,
+    dropped_place,
+};
 pub(crate) use show_layers::{
-    BlankScreen, GridKey, GridSlide, InkLayer, ShowGrid, ShowMenuPressed, ShowMenuRow, show_menu,
+    BlankScreen, GridKey, GridSlide, InkLayer, InkPick, ShowGrid, ShowMenuPressed, ShowMenuRow,
+    show_menu, tool_menu,
 };
 pub(crate) use slide_tile::thumbnail_height;
 pub use slide_tile::{NUMBER_COLUMN, NumberPlace, PendingSlide, SlideTile};
@@ -168,6 +180,36 @@ pub const CATALOGUE: &[ViewerWidget] = &[
         widget: "show_menu",
         parts: &["ShowMenuRow", "ShowMenuPressed"],
         mockup: "VW_PEN_MENU and VW_MORE (.vw-menu, .vw-colors)",
+    },
+    ViewerWidget {
+        widget: "tool_menu",
+        parts: &["ShowMenuRow", "ShowMenuPressed"],
+        mockup: "VW_INK_MENU (.vw-menu, .vw-colors, .vw-widths)",
+    },
+    ViewerWidget {
+        widget: "ShowBar",
+        parts: &["BarContent"],
+        mockup: "vwbBar (.vwb-bar, .vwb-bar.v)",
+    },
+    ViewerWidget {
+        widget: "BarGrip",
+        parts: &[],
+        mockup: "vwbGrip (.vwb-bar span.grip)",
+    },
+    ViewerWidget {
+        widget: "InkDotButton",
+        parts: &[],
+        mockup: "the 「색과 굵기」 dot (.vwb-bar span.dot)",
+    },
+    ViewerWidget {
+        widget: "BarRule",
+        parts: &[],
+        mockup: "the rule between groups (.vwb-bar b)",
+    },
+    ViewerWidget {
+        widget: "InkPick",
+        parts: &[],
+        mockup: "VW_INK_PICK (.vw-inkpick)",
     },
     ViewerWidget {
         widget: "TriggerSpot",
@@ -444,6 +486,22 @@ impl<'a> ShowToolButton<'a> {
         self.enabled = enabled;
         self
     }
+}
+
+/// How much wider than a bare button a button named `text` is, at the show tools bar's text
+/// size: the room its name takes beside its icon.
+#[must_use]
+pub fn named_extra(ctx: &Context, text: &str) -> f32 {
+    let font = FontId::new(show::TOOLS_TEXT, FontFamily::Proportional);
+    let label = ctx.fonts_mut(|f| {
+        f.layout_no_wrap(text.to_owned(), font, show::TOOLS_INK)
+            .size()
+            .x
+    });
+    let icon = f32::from(IconSize::S28.points());
+    (show::TOOLS_LABEL_LEFT + icon + show::TOOLS_LABEL_GAP + label + show::TOOLS_LABEL_RIGHT
+        - show::TOOLS_BUTTON)
+        .max(0.0)
 }
 
 impl Widget for ShowToolButton<'_> {

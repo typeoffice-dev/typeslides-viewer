@@ -79,6 +79,11 @@ mod frames_building;
 mod gestures;
 mod hiding;
 mod hosts;
+mod ink_aids;
+mod ink_edit;
+mod ink_select;
+mod ink_shapes;
+mod inking;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod jobs;
 #[cfg(not(target_arch = "wasm32"))]
@@ -107,6 +112,7 @@ mod settings_view;
 mod shell;
 mod shortcuts;
 mod show;
+mod show_bars;
 mod show_ink;
 mod show_media;
 mod show_pen;
@@ -372,6 +378,14 @@ pub struct Viewer {
     download_bar: Option<(MessageKind, Message)>,
     /// Whether the bar said once that hidden slides of this presentation live in memory only.
     memory_told: bool,
+    /// The ink picked, the window's ink edits and their undo and redo
+    /// ([`crate::ink_edit::InkEditor`]).
+    ink: ink_edit::InkEditor,
+    /// What came of the last ink edit, on the message bar until it is closed or the next one
+    /// answers.
+    ink_bar: Option<(MessageKind, Message)>,
+    /// Whether the bar said once that this presentation's ink lives in memory only.
+    ink_memory_told: bool,
     /// Whether the next build from the session's thread is its answer to slides hidden or
     /// shown, which the header does not call a change from outside.
     #[cfg(not(target_arch = "wasm32"))]
@@ -581,6 +595,9 @@ impl Default for Viewer {
             locator_bar: None,
             picked: BTreeSet::new(),
             hide_bar: None,
+            ink: ink_edit::InkEditor::default(),
+            ink_bar: None,
+            ink_memory_told: false,
             download_bar: None,
             memory_told: false,
             #[cfg(not(target_arch = "wasm32"))]
@@ -732,6 +749,9 @@ impl Viewer {
         self.picked.clear();
         self.hide_bar = None;
         self.memory_told = false;
+        self.ink.reset();
+        self.ink_bar = None;
+        self.ink_memory_told = false;
         #[cfg(not(target_arch = "wasm32"))]
         {
             self.waking = false;
@@ -1113,6 +1133,16 @@ impl Viewer {
         let changes = session.take_drawn_changes();
         let count = session.built().map_or(0, |b| b.deck.slides.len());
         self.picked.retain(|&i| i < count);
+        let changed: Vec<usize> = session.built().map_or(Vec::new(), |b| {
+            b.deck
+                .slides
+                .iter()
+                .enumerate()
+                .filter(|(_, s)| changes.slides.contains(&s.key))
+                .map(|(i, _)| i)
+                .collect()
+        });
+        self.ink.forget_changed(changes.all, &changed);
         // The slides are drawn again from this build, and say again what they cannot draw.
         self.slide_problem = None;
         let changed = !changes.is_empty();
@@ -1199,6 +1229,7 @@ impl Viewer {
             .refresh(self.shown.as_ref(), self.canvas.cache());
         // A show moves to this frame's time before the frame's keys move it on.
         self.show_tick(ui.ctx());
+        self.pump_ink();
         self.keyboard(ui);
         #[cfg(not(target_arch = "wasm32"))]
         self.poll_export(ui.ctx());

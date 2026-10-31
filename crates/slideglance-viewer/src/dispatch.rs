@@ -17,6 +17,7 @@ use crate::font_fetch::After;
 use crate::normal::{ListPlace, Placement};
 use crate::refusal::OpenAgain;
 use crate::settings::{OpenView, Section};
+use crate::show_bars::Bar;
 use crate::{View, Viewer};
 
 /// An information page drawn over the whole window in place of the view.
@@ -68,7 +69,10 @@ impl Viewer {
             Need::About => self.about.is_some(),
             Need::Trigger => self.trigger_press.is_some(),
             // A text field with the keyboard copies its own selection.
-            Need::Selection => self.has_selection() && !(command == Command::Copy && self.typing),
+            Need::Selection => {
+                (self.has_selection() || (command == Command::Copy && !self.ink.picked.is_empty()))
+                    && !(command == Command::Copy && self.typing)
+            }
             Need::ShownSlide => self.targets_hold(false),
             Need::HiddenSlide => self.targets_hold(true),
             Need::Comments => !self.comments.threads.is_empty(),
@@ -78,6 +82,14 @@ impl Viewer {
             Need::Presenter => self.presenter_need(command),
             Need::Ink => self.has_ink(),
             Need::Media => self.has_media(),
+            Need::InkPicked => !self.ink.picked.is_empty(),
+            Need::InkUndo => {
+                self.ink.can_undo() || self.show_ink().is_some_and(|t| t.ink.can_undo())
+            }
+            Need::InkClip => !self.ink.clipboard.is_empty(),
+            Need::InkRedo => {
+                self.ink.can_redo() || self.show_ink().is_some_and(|t| t.ink.can_redo())
+            }
             Need::Absent => false,
         };
         // One PDF export runs at a time.
@@ -171,7 +183,16 @@ impl Viewer {
             | Command::SlideZoom
             | Command::AllSlides
             | Command::BlackScreen
-            | Command::WhiteScreen => self.tool_on(command),
+            | Command::WhiteScreen
+            | Command::InkSelect
+            | Command::ShapeRecognition
+            | Command::StraightLine => self.tool_on(command),
+            Command::InkBar => self.bar_open(Bar::Ink),
+            Command::ToolsBar => self.bar_open(Bar::Controls),
+            Command::PartEraser => match self.view {
+                View::Normal => self.ink.erasing,
+                _ => self.tool_on(command),
+            },
             _ => false,
         }
     }
@@ -357,7 +378,21 @@ impl Viewer {
             | Command::ClearInk
             | Command::Laser
             | Command::SlideZoom
-            | Command::MoreOptions => return self.run_show_tool(command),
+            | Command::MoreOptions
+            | Command::InkSelect
+            | Command::ShapeRecognition
+            | Command::StraightLine => return self.run_show_tool(command),
+            Command::InkBar => self.toggle_bar(Bar::Ink),
+            Command::CopyInk => return self.copy_picked_ink(),
+            Command::PasteInk => return self.paste_ink(),
+            Command::ToolsBar => self.toggle_bar(Bar::Controls),
+            Command::PartEraser => match self.view {
+                View::Normal => self.ink.erasing = !self.ink.erasing,
+                _ => return self.run_show_tool(command),
+            },
+            Command::DeleteInk => return self.delete_picked_ink(),
+            Command::UndoInk => return self.undo_ink(),
+            Command::RedoInk => return self.redo_ink(),
             Command::HidePresenter
             | Command::ShowPresenter
             | Command::SwapDisplays

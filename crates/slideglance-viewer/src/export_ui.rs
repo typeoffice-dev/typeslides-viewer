@@ -19,6 +19,7 @@ use crate::download::download_spec;
 use crate::export::{Form, LeftOut, LeftOutKind, Stage, cause_text};
 use crate::fonts_ui::fonts_spec;
 use crate::hosts::{ExportDialog, ViewerDialog, failure_body, failure_spec};
+use crate::inking::keep_spec;
 use crate::keys::{
     VIEWER_PDF_CANCEL, VIEWER_PDF_DIALOG, VIEWER_PDF_DONE, VIEWER_PDF_DONE_PARTLY,
     VIEWER_PDF_EXISTS, VIEWER_PDF_EXISTS__HINT, VIEWER_PDF_EXISTS_TITLE, VIEWER_PDF_FAILURE,
@@ -105,6 +106,7 @@ impl Viewer {
                 ViewerDialog::Download(form) => download_spec(l10n, form),
                 ViewerDialog::Password(_) => password_spec(l10n),
                 ViewerDialog::Unverified(_) => unverified_spec(l10n),
+                ViewerDialog::KeepInk => keep_spec(l10n),
             },
             |dialog, ui| match dialog {
                 ViewerDialog::Export(ExportDialog::Form(form)) => {
@@ -119,6 +121,7 @@ impl Viewer {
                 ViewerDialog::Failure(problem) => failure_body(ui, l10n, problem),
                 ViewerDialog::Fonts(_) => {}
                 ViewerDialog::Download(_) => {}
+                ViewerDialog::KeepInk => {}
                 ViewerDialog::Password(form) => password_body(ui, look, l10n, form),
                 ViewerDialog::Unverified(_) => unverified_body(ui, l10n),
             },

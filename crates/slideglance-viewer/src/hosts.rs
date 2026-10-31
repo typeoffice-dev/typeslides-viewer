@@ -74,6 +74,9 @@ pub(crate) enum ViewerDialog {
     Password(PasswordForm),
     /// Whether to open the package named so although its integrity check fails.
     Unverified(String),
+    /// The question when a show that drew ink ends: keep it in the presentation
+    /// ([`crate::inking`]).
+    KeepInk,
 }
 
 /// What a bar's button asks for.
@@ -142,6 +145,7 @@ enum Source {
     Fallen,
     Locator,
     Hidden,
+    Ink,
     Fonts,
     SlowOrigin,
     Download,
@@ -265,6 +269,9 @@ impl Viewer {
         if let Some((kind, message)) = &self.hide_bar {
             bars.push((Source::Hidden, Bar::new(*kind, message.clone()).closable()));
         }
+        if let Some((kind, message)) = &self.ink_bar {
+            bars.push((Source::Ink, Bar::new(*kind, message.clone()).closable()));
+        }
         if let Some((kind, message)) = &self.download_bar {
             bars.push((
                 Source::Download,
@@ -368,6 +375,7 @@ impl Viewer {
             (Source::Fallen, BarOutcome::Closed) => self.data_notices.close_fallen(),
             (Source::Locator, BarOutcome::Closed) => self.locator_bar = None,
             (Source::Hidden, BarOutcome::Closed) => self.hide_bar = None,
+            (Source::Ink, BarOutcome::Closed) => self.ink_bar = None,
             (Source::Fonts, BarOutcome::Action(BarCommand::RetryFonts)) => {
                 self.fonts_problem = None;
                 self.fonts_retry = true;
@@ -429,6 +437,7 @@ impl Viewer {
         }
         self.show_fonts_dialog(ctx);
         self.show_unlocking_dialogs(ctx);
+        self.show_keep_ink_dialog(ctx);
     }
 
     /// What the bar says while the presentation's folder or PPTX file is gone from where it was

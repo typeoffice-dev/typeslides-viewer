@@ -192,6 +192,10 @@ impl Viewer {
                     self.own_build = result.is_ok();
                     self.hidden_answered(result);
                 }
+                Event::Ink { result, .. } => {
+                    self.own_build = result.is_ok();
+                    self.ink_answered(result);
+                }
                 // A variant this window picked is no change from outside either.
                 Event::Variant(_) => self.own_build = true,
                 Event::Waiting => self.refresh.waiting = true,
