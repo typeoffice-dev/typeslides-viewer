@@ -10,13 +10,14 @@ mod support;
 use std::sync::Arc;
 
 use egui::accesskit::Role;
-use egui::{Event, Modifiers, PointerButton, Pos2, pos2};
+use egui::os::OperatingSystem;
+use egui::{Event, Modifiers, PointerButton, Pos2, Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_doc::ENTRY;
 use slideglance_l10n::Language;
 use slideglance_session::Session;
-use slideglance_viewer::commands::Command;
+use slideglance_viewer::commands::{Command, Input, Need, commands};
 use slideglance_viewer::media::{HostCommand, MediaFile, MediaKind, PlayerId};
 use slideglance_viewer::{View, Viewer};
 use support::media::{CLIP, Recorder, TONE};
@@ -200,6 +201,61 @@ fn the_media_commands_act_on_the_media_playing() {
     assert!(h.state().viewer.show_media().is_empty());
 }
 
+/// Every chord of every media command runs it on the media playing, as the host's command shows.
+/// The bookmark commands have no bookmark to go to on this deck: the end-to-end scenarios
+/// (desktop/show-media-features, web/show-media-features) press them on a video with bookmarks.
+#[test]
+fn every_media_command_runs_from_each_of_its_keys() {
+    let media = commands().filter(|s| s.when.needs == Need::Media);
+    let mut ran = 0;
+    for spec in media {
+        if matches!(
+            spec.command,
+            Command::MediaNextBookmark | Command::MediaPreviousBookmark
+        ) {
+            continue;
+        }
+        for input in spec.inputs {
+            let Input::Chord(chord) = input else {
+                continue;
+            };
+            let (mut h, recorder) = show(&format!("media-keys-{}", spec.id));
+            press(&mut h, centre(CLIP));
+            recorder.take();
+            let mac = h.ctx.os() == OperatingSystem::Mac;
+            h.event(Event::Key {
+                key: chord.key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers {
+                    alt: chord.alt,
+                    shift: chord.shift,
+                    ctrl: chord.command && !mac,
+                    mac_cmd: chord.command && mac,
+                    command: chord.command,
+                },
+            });
+            h.run_steps(4);
+            let sent = recorder.take();
+            let answered = sent.iter().any(|c| match spec.command {
+                Command::MediaPlayPause => matches!(c, HostCommand::Pause { .. }),
+                Command::MediaStop => matches!(c, HostCommand::Stop { .. }),
+                Command::MediaSeekForward | Command::MediaSeekBack => {
+                    matches!(c, HostCommand::Seek { .. })
+                }
+                Command::MediaVolumeUp | Command::MediaVolumeDown | Command::MediaMute => {
+                    matches!(c, HostCommand::Gain { .. })
+                }
+                other => panic!("{other:?} is not a media command this test knows"),
+            });
+            assert!(answered, "{:?} from {chord:?}: {sent:?}", spec.command);
+            ran += 1;
+        }
+    }
+    assert_eq!(ran, 7, "seven media commands with a chord each");
+}
+
 #[test]
 fn leaving_the_slide_and_ending_the_show_stop_the_media() {
     let (mut h, recorder) = show("media-leave");
@@ -238,5 +294,7 @@ fn the_media_controls_fit_in_every_language() {
             let r = node.rect();
             assert!(r.width() >= 1.0 && r.height() >= 1.0);
         }
+        let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(SCREEN.0, SCREEN.1));
+        pseudo::assert_fits(h.output(), screen, &format!("media controls, {language:?}"));
     });
 }
