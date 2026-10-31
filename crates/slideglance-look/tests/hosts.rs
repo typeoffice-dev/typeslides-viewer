@@ -14,7 +14,7 @@ use slideglance_l10n::{Key, Language, Localizer};
 use slideglance_look::Look;
 use slideglance_look::widgets::{
     Bar, BarOutcome, Checkbox, DialogButton, DialogHost, DialogKind, DialogOutcome, DialogSpec,
-    MessageHost, MessageKind,
+    Label, MessageHost, MessageKind,
 };
 
 use common::copy;
@@ -194,4 +194,78 @@ fn a_dialog_answers_the_button_pressed_with_what_it_edited() {
         Some(DialogOutcome::Dismissed(_))
     ));
     assert!(h.state().dialogs.current().is_none());
+}
+
+/// What the dialog that replaces another draws: a tall one, then a short question.
+struct Replaced {
+    look: Look,
+    app: Arc<AppFonts>,
+    l10n: Localizer,
+    dialogs: DialogHost<bool>,
+}
+
+fn draw_replaced(ui: &mut Ui, s: &mut Replaced) {
+    if s.look.fonts().is_none() {
+        let app = Arc::clone(&s.app);
+        s.look.set_fonts(ui.ctx(), &app, Language::Korean);
+    }
+    s.look.apply_once(ui.ctx());
+    let (look, l10n) = (&s.look, &s.l10n);
+    s.dialogs.show(
+        ui.ctx(),
+        look,
+        |tall| DialogSpec {
+            title: copy(l10n, if *tall { "w-export" } else { "w-fetch" }),
+            kind: DialogKind::Question,
+            buttons: vec![DialogButton::primary(copy(l10n, "w-later"))],
+        },
+        |tall, ui| {
+            let lines = if *tall { 8 } else { 1 };
+            for _ in 0..lines {
+                ui.add(Label::new(copy(l10n, "w-pdf-note")).wrap());
+            }
+        },
+    );
+}
+
+/// The distance from the dialog's title to its button, with `first` open before the short
+/// question.
+fn question_height(first: Option<bool>) -> f32 {
+    let mut h = Harness::builder()
+        .with_theme(Theme::Light)
+        .with_size(vec2(1000.0, 700.0))
+        .build_ui_state(
+            draw_replaced,
+            Replaced {
+                look: Look::new(),
+                app: common::app_fonts(),
+                l10n: common::localizer(Language::Korean),
+                dialogs: DialogHost::default(),
+            },
+        );
+    if let Some(tall) = first {
+        h.state_mut().dialogs.open(tall);
+        h.run();
+    }
+    h.state_mut().dialogs.open(false);
+    h.run();
+    let title = h
+        .get_by_label(copy(&h.state().l10n, "w-fetch").as_str())
+        .rect();
+    let button = h
+        .get_by_label(copy(&h.state().l10n, "w-later").as_str())
+        .rect();
+    button.center().y - title.center().y
+}
+
+/// A short question opened in place of a taller dialog is as tall as when it opens alone: it
+/// keeps none of the taller one's height.
+#[test]
+fn a_dialog_opened_in_place_of_a_taller_one_takes_its_own_height() {
+    let alone = question_height(None);
+    let replacing = question_height(Some(true));
+    assert!(
+        (replacing - alone).abs() < 0.5,
+        "alone {alone}, in place of a taller dialog {replacing}"
+    );
 }
