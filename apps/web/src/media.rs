@@ -243,6 +243,13 @@ fn start(
         frame
             .set_attribute("referrerpolicy", "strict-origin-when-cross-origin")
             .ok()?;
+        // The deck names the address: the frame may run its player but never move the page.
+        frame
+            .set_attribute(
+                "sandbox",
+                "allow-scripts allow-same-origin allow-presentation",
+            )
+            .ok()?;
         let element: HtmlElement = frame.dyn_into().ok()?;
         place(&element, None, full_screen);
         body.append_child(&element).ok()?;
