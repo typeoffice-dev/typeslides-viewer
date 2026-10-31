@@ -596,3 +596,32 @@ fn unplayable_message(why: &Unplayable) -> Message {
         ),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_online_video_is_handed_over_by_its_address_and_nothing_else_is() {
+        let deck = Deck::default();
+        let file = |link: &str| {
+            media_file(
+                &deck,
+                &MediaSource::Linked(link.to_owned()),
+                #[cfg(not(target_arch = "wasm32"))]
+                None,
+            )
+        };
+        assert_eq!(
+            file("https://www.youtube.com/embed/x"),
+            Ok(MediaFile::Web("https://www.youtube.com/embed/x".into()))
+        );
+        assert_eq!(
+            file("HTTP://example.com/a.mp4"),
+            Ok(MediaFile::Web("HTTP://example.com/a.mp4".into()))
+        );
+        // A script address or a file that is not a sound or a video is not played.
+        assert!(file("javascript:alert(1)").is_err());
+        assert!(file("file:///etc/passwd").is_err());
+    }
+}
