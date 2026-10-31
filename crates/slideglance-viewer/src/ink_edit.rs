@@ -787,6 +787,28 @@ mod tests {
     }
 
     #[test]
+    fn a_trace_from_a_crafted_file_erases_in_bounded_work() {
+        // Points a hostile file may place: past f32's range once in pixels, and a reach far
+        // smaller than the stroke.
+        let mut far = trace(0.0);
+        far.points[1].x = 1.0e300;
+        far.points.push(InkPoint {
+            x: -1.0e300,
+            y: 1.0e300,
+            pressure: None,
+        });
+        let out = erase_traces(&[far], pos2(0.0, 0.0), 1.0e-9);
+        let points: usize = out.iter().flatten().map(|t| t.points.len()).sum();
+        assert!(points <= 8, "{points}");
+        assert!(
+            out.iter()
+                .flatten()
+                .flat_map(|t| &t.points)
+                .all(|p| p.x.is_finite() && p.y.is_finite())
+        );
+    }
+
+    #[test]
     fn an_eraser_leaves_what_it_does_not_cover_as_traces_of_their_own() {
         let traces = vec![trace(0.0)];
         let out = erase_traces(&traces, pos2(50.0, 0.0), 2.0).unwrap();

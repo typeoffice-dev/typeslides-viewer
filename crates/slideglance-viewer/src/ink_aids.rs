@@ -65,44 +65,79 @@ pub(crate) fn smoothed(points: &[Pos2]) -> Vec<Pos2> {
 }
 
 /// What is left of a stroke along `points` when an eraser at `at` reaching `reach` takes the
-/// part it covers: the runs of the stroke outside its reach, each a stroke of its own. The
-/// stroke is first cut into steps no longer than half the reach, so a step crossing the eraser
-/// loses only what it covers. `None` when the eraser touches nothing.
+/// part it covers: the runs of the stroke outside its reach, each a stroke of its own. Each
+/// segment is cut where it enters and leaves the eraser's circle, so the work and the points
+/// added are two per segment at most whatever the stroke's size: a stroke read from a file with
+/// far-flung points costs no more than any other. Points that are not finite are left out.
+/// `None` when the eraser touches nothing, or its reach is not a positive finite length.
 pub(crate) fn erased(points: &[Pos2], at: Pos2, reach: f32) -> Option<Vec<Vec<Pos2>>> {
-    if !points.iter().any(|p| p.distance(at) <= reach)
-        && !points
-            .windows(2)
-            .any(|w| distance_to_segment(at, w[0], w[1]) <= reach)
-    {
+    if !(reach.is_finite() && reach > 0.0 && at.x.is_finite() && at.y.is_finite()) {
         return None;
     }
-    let step = (reach / 2.0).max(f32::EPSILON);
-    let mut fine: Vec<Pos2> = Vec::with_capacity(points.len());
-    for (i, p) in points.iter().enumerate() {
-        if i > 0 {
-            let from = points[i - 1];
-            let n = ((*p - from).length() / step).ceil() as usize;
-            for k in 1..n {
-                fine.push(from + (*p - from) * (k as f32 / n as f32));
-            }
-        }
-        fine.push(*p);
+    let points: Vec<Pos2> = points
+        .iter()
+        .copied()
+        .filter(|p| p.x.is_finite() && p.y.is_finite())
+        .collect();
+    let first = *points.first()?;
+    let inside = |p: Pos2| p.distance(at) <= reach;
+    let cuts: Vec<Option<(f32, f32)>> = points
+        .windows(2)
+        .map(|w| circle_span(w[0], w[1], at, reach))
+        .collect();
+    if !inside(first) && cuts.iter().all(Option::is_none) {
+        return None;
     }
     let mut pieces: Vec<Vec<Pos2>> = Vec::new();
     let mut run: Vec<Pos2> = Vec::new();
-    for p in fine {
-        if p.distance(at) <= reach {
-            if !run.is_empty() {
-                pieces.push(std::mem::take(&mut run));
+    if !inside(first) {
+        run.push(first);
+    }
+    for (w, cut) in points.windows(2).zip(cuts) {
+        let (a, b) = (w[0], w[1]);
+        match cut {
+            None => run.push(b),
+            Some((t0, t1)) => {
+                if t0 > 0.0 {
+                    run.push(a + (b - a) * t0);
+                }
+                if !run.is_empty() {
+                    pieces.push(std::mem::take(&mut run));
+                }
+                if t1 < 1.0 {
+                    run.push(a + (b - a) * t1);
+                    run.push(b);
+                }
             }
-        } else {
-            run.push(p);
         }
     }
     if !run.is_empty() {
         pieces.push(run);
     }
     Some(pieces)
+}
+
+/// The part of the segment `a` to `b` within `reach` of `at`, as the segment's parameters where
+/// it enters and leaves that circle, clipped to the segment; `None` when it stays outside.
+fn circle_span(a: Pos2, b: Pos2, at: Pos2, reach: f32) -> Option<(f32, f32)> {
+    let (d, f) = (b - a, a - at);
+    let (qa, qb, qc) = (d.dot(d), 2.0 * f.dot(d), f.dot(f) - reach * reach);
+    if !(qa.is_finite() && qb.is_finite() && qc.is_finite()) {
+        return None;
+    }
+    if qa <= f32::EPSILON {
+        return (qc <= 0.0).then_some((0.0, 1.0));
+    }
+    let disc = qb * qb - 4.0 * qa * qc;
+    if !(disc >= 0.0) {
+        return None;
+    }
+    let root = disc.sqrt();
+    let (t0, t1) = ((-qb - root) / (2.0 * qa), (-qb + root) / (2.0 * qa));
+    if t1 < 0.0 || t0 > 1.0 {
+        return None;
+    }
+    Some((t0.max(0.0), t1.min(1.0)))
 }
 
 /// How far `at` lies from the segment `a` to `b`.
@@ -266,6 +301,28 @@ mod tests {
         assert_eq!(out.last(), jag.last());
         assert_eq!(out[1], pos2(1.0, 2.0));
         assert_eq!(out.len(), jag.len());
+    }
+
+    #[test]
+    fn far_flung_and_unfinite_points_cost_two_cuts_a_segment() {
+        // A stroke read from a file: one point far off, one not finite, a reach far smaller
+        // than the stroke. The eraser still answers at once with bounded points.
+        let points = [
+            pos2(0.0, 0.0),
+            pos2(1.0e15, 0.0),
+            pos2(f32::NAN, 1.0),
+            pos2(f32::INFINITY, 5.0),
+            pos2(1.0e15, 10.0),
+        ];
+        // Cut at a vertex the eraser stands on; f32 cannot place a cut finer than that here.
+        let pieces = erased(&points, pos2(1.0e15, 0.0), 1.0e-6).unwrap();
+        assert!(pieces.iter().map(Vec::len).sum::<usize>() <= 6, "{pieces:?}");
+        assert!(pieces.iter().flatten().all(|p| p.x.is_finite() && p.y.is_finite()));
+        // Past where a square stays finite, a segment is not cut at all rather than cut forever.
+        let beyond = [pos2(0.0, 0.0), pos2(1.0e30, 0.0)];
+        assert!(erased(&beyond, pos2(5.0e29, 0.0), 1.0e-6).is_none_or(|p| p.len() <= 2));
+        assert_eq!(erased(&points, pos2(0.0, 0.0), f32::NAN), None);
+        assert_eq!(erased(&points, pos2(0.0, 0.0), 0.0), None);
     }
 
     #[test]
