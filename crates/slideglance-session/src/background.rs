@@ -37,7 +37,7 @@ use std::time::{Duration, Instant};
 
 use slideglance_doc::{BuildProgress, DocError, VariantSelection};
 use slideglance_font::AppFonts;
-use slideglance_pptx::{PackageOrigin, ReadLimits};
+use slideglance_pptx::{PackageOrigin, ReadLimits, Unlocking};
 
 use crate::snapshot::Snapshot;
 use crate::state::BuildState;
@@ -54,6 +54,9 @@ pub enum Opening {
     Folder(PathBuf),
     /// A PPTX file, imported within these limits ([`Session::view_pptx`]).
     Pptx(PathBuf, ReadLimits),
+    /// A PPTX file that may be encrypted with a password, decrypted with what the
+    /// [`Unlocking`] holds and imported within these limits ([`Session::view_pptx_unlocked`]).
+    PptxUnlocked(PathBuf, ReadLimits, Unlocking),
 }
 
 /// Why the thread could not open the deck.
@@ -240,6 +243,14 @@ impl<P> Worker<P> {
             Opening::Pptx(file, limits) => Session::view_pptx_following(
                 PackageOrigin::File(file),
                 &limits,
+                fonts,
+                Some(progress),
+            )
+            .map_err(OpenError::Doc),
+            Opening::PptxUnlocked(file, limits, unlocking) => Session::view_pptx_unlocked(
+                PackageOrigin::File(file),
+                &limits,
+                &unlocking,
                 fonts,
                 Some(progress),
             )
