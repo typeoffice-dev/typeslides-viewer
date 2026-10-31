@@ -476,3 +476,32 @@ fn every_show_frame_fits_in_every_language() {
         pseudo::assert_fits(h.output(), screen, &format!("grid, {language:?}"));
     });
 }
+
+#[test]
+fn a_menu_keeps_the_tools_bar() {
+    let mut h = show("frames-show-menu-rest");
+    point(&mut h, pos2(640.0, 360.0));
+    h.get_by_label("펜").click();
+    h.run();
+    // The pointer rests on the pen menu's row, off the bar, past the bar's three seconds.
+    let row = h.get_by_label("형광펜").rect().center();
+    point(&mut h, row);
+    for _ in 0..20 {
+        h.step();
+    }
+    assert!(
+        h.query_by_label("형광펜").is_some(),
+        "the bar hid and took its open menu with it"
+    );
+    h.get_by_label("형광펜").click();
+    h.run();
+    assert!(viewer(&h).checked(Command::Highlighter));
+    // With the menu closed the bar hides after its rest again.
+    for _ in 0..20 {
+        h.step();
+    }
+    assert!(
+        h.query_by_label("펜").is_none(),
+        "the bar stayed after the menu closed"
+    );
+}
