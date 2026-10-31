@@ -319,22 +319,24 @@ fn blank_screen_snapshot() {
 fn show_grid_snapshot() {
     let mut h = harness(1280.0, 720.0, |ui, s| {
         let texture = picture(ui, s).id();
-        let slides: Vec<GridSlide> = (1..=6)
-            .map(|n| GridSlide {
-                picture: Some(texture),
-                label: match n == 4 {
-                    true => s.l10n.text_with(
-                        Key::message("viewer-show-all-hidden"),
-                        &Args::new().number("number", f64::from(n)),
-                    ),
-                    false => s.l10n.number(f64::from(n), Some(0)),
-                },
-                current: n == 3,
-                hidden: n == 4,
-            })
-            .collect();
         let heading = s.l10n.text(Key::message("viewer-show-all-title"));
-        ShowGrid::new(heading, &slides, 0.5625).show(ui);
+        ShowGrid::new(heading, 0.5625)
+            .slides(6, |i| {
+                let n = i as u32 + 1;
+                GridSlide {
+                    picture: Some(texture),
+                    label: match n == 4 {
+                        true => s.l10n.text_with(
+                            Key::message("viewer-show-all-hidden"),
+                            &Args::new().number("number", f64::from(n)),
+                        ),
+                        false => s.l10n.number(f64::from(n), Some(0)),
+                    },
+                    hidden: n == 4,
+                }
+            })
+            .current(Some(2))
+            .show(ui);
     });
     h.get_by_label("3");
     h.snapshot("viewer_show_grid");

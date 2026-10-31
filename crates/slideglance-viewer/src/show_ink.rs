@@ -30,6 +30,7 @@ use egui::{Pos2, Rect, Vec2, pos2, vec2};
 use slideglance_look::tokens::show::{SLIDE_ZOOM, ZOOM_ARROW_STEP};
 
 use crate::components::GridKey;
+use crate::normal::ListMotion;
 
 /// The most strokes a slide keeps: a stroke past it takes the place of the slide's oldest.
 pub(crate) const MAX_STROKES: usize = 1024;
@@ -323,6 +324,8 @@ pub(crate) struct ShowInk {
     /// pressed over the grid this frame.
     pub(crate) grid_chosen: Option<usize>,
     pub(crate) grid_keys: Vec<GridKey>,
+    /// Which way the grid's rows last scrolled, for the rows drawn ahead.
+    pub(crate) grid_motion: ListMotion,
     pub(crate) digits: Digits,
     /// Whether the 「기타 슬라이드 쇼 옵션」 command asked for its menu to open.
     pub(crate) more_asked: bool,
@@ -356,6 +359,7 @@ impl ShowInk {
             grid: false,
             grid_chosen: None,
             grid_keys: Vec::new(),
+            grid_motion: ListMotion::default(),
             digits: Digits::default(),
             more_asked: false,
             at: None,

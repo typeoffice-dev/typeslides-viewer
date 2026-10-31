@@ -2,6 +2,8 @@
 //! and white screens, the all-slides grid and the menus of the show tools (viewer.md 「보기」
 //! 슬라이드 쇼, 「펜」, 「치수」 슬라이드 쇼).
 
+use std::ops::Range;
+
 use egui::epaint::{Mesh, PathShape, PathStroke};
 use egui::{
     Align2, Color32, CornerRadius, FontFamily, FontId, Popup, PopupCloseBehavior, Pos2, Rect,
@@ -220,12 +222,10 @@ impl Widget for BlankScreen {
     }
 }
 
-/// A slide of the all-slides grid: its picture, its number and whether it is the slide shown
-/// or a hidden one.
+/// A slide of the all-slides grid: its picture, its number and whether it is a hidden one.
 pub struct GridSlide {
     pub picture: Option<TextureId>,
     pub label: ScreenText,
-    pub current: bool,
     pub hidden: bool,
 }
 
@@ -245,38 +245,62 @@ pub enum GridKey {
     Enter,
 }
 
-/// What the all-slides grid answers: the slide pressed or chosen with Return, and the slide
-/// its border marks.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// What the all-slides grid answers: the slide pressed or chosen with Return, the slide its
+/// border marks, the rows that stood on the screen and the rows one screen holds.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GridOutcome {
     pub pressed: Option<usize>,
     pub chosen: usize,
+    pub shown: Range<usize>,
+    pub screenful: usize,
 }
 
 /// The all-slides grid over the whole show (viewer.md 「치수」 슬라이드 쇼 · 모든 슬라이드):
 /// the heading and the slides four to a row, scaled from the 2560 point screen it is measured
-/// on to the screen's width, scrolled when the rows pass the screen's foot. The border marks
-/// the chosen slide, the slide shown until a key moves it; the chosen slide is scrolled into
-/// view when the grid opens and when a key moves it.
+/// on to the screen's width, scrolled when the rows pass the screen's foot. Only the rows on
+/// the screen ask for their slides, so a long deck costs a frame what one screen of it costs.
+/// The border marks the chosen slide, the slide shown until a key moves it; the chosen slide is
+/// scrolled into view when the grid opens and when a key moves it.
 pub struct ShowGrid<'a> {
     heading: ScreenText,
-    slides: &'a [GridSlide],
+    count: usize,
+    slide: Option<Box<dyn FnMut(usize) -> GridSlide + 'a>>,
     ratio: f32,
+    current: Option<usize>,
     chosen: Option<usize>,
     keys: &'a [GridKey],
 }
 
 impl<'a> ShowGrid<'a> {
-    /// The grid headed `heading` of `slides`, each `ratio` (height over width) of its width.
+    /// The grid headed `heading`, each slide `ratio` (height over width) of its width, with no
+    /// slides until [`Self::slides`] names them.
     #[must_use]
-    pub fn new(heading: ScreenText, slides: &'a [GridSlide], ratio: f32) -> Self {
+    pub fn new(heading: ScreenText, ratio: f32) -> Self {
         ShowGrid {
             heading,
-            slides,
+            count: 0,
+            slide: None,
             ratio,
+            current: None,
             chosen: None,
             keys: &[],
         }
+    }
+
+    /// The grid's `count` slides: `slide` answers the slide at a place, asked only for the
+    /// slides on the screen.
+    #[must_use]
+    pub fn slides(mut self, count: usize, slide: impl FnMut(usize) -> GridSlide + 'a) -> Self {
+        self.count = count;
+        self.slide = Some(Box::new(slide));
+        self
+    }
+
+    /// The slide the show stands on, by its place in the slides.
+    #[must_use]
+    pub fn current(mut self, current: Option<usize>) -> Self {
+        self.current = current;
+        self
     }
 
     /// The slide a key chose earlier, by its place in the slides; none when the grid has just
@@ -334,8 +358,8 @@ impl<'a> ShowGrid<'a> {
     }
 
     /// Draws the grid and answers the slide pressed and the slide chosen, by their place in
-    /// `slides`.
-    pub fn show(self, ui: &mut Ui) -> GridOutcome {
+    /// the slides, and the rows shown.
+    pub fn show(mut self, ui: &mut Ui) -> GridOutcome {
         let screen = ui.available_rect_before_wrap();
         ui.painter()
             .rect_filled(screen, CornerRadius::ZERO, show::PRESENTER);
@@ -346,15 +370,18 @@ impl<'a> ShowGrid<'a> {
         let heading = FontId::new(show::GRID_HEADING * k.max(0.5), FontFamily::Proportional);
         let row_height = tile.y + gap.y;
         let page = ((screen.height() / row_height.max(1.0)) as usize).max(1);
-        let current = self.slides.iter().position(|s| s.current).unwrap_or(0);
+        let count = self.count;
+        let rows = count.div_ceil(show::GRID_COLUMNS);
         let (chosen, enter) = Self::moved(
-            self.chosen.unwrap_or(current),
-            self.slides.len(),
+            self.chosen.or(self.current).unwrap_or(0),
+            count,
             page,
             self.keys,
         );
         let reveal = self.chosen.is_none() || !self.keys.is_empty();
-        let mut pressed = (enter && !self.slides.is_empty()).then_some(chosen);
+        let mut pressed = (enter && count > 0).then_some(chosen);
+        let mut shown = 0..0;
+        let mut slide = self.slide.take();
         ScrollArea::vertical()
             .id_salt("slideglance-show-grid")
             .show(ui, |ui| {
@@ -364,7 +391,6 @@ impl<'a> ShowGrid<'a> {
                     show::TEXT,
                 );
                 let heading_height = heading_galley.size().y;
-                let rows = self.slides.len().div_ceil(show::GRID_COLUMNS);
                 let height = (show::GRID_TOP + show::GRID_HEADING_GAP) * k
                     + heading_height
                     + rows as f32 * row_height;
@@ -374,24 +400,62 @@ impl<'a> ShowGrid<'a> {
                 let heading_at = pos2(left, content.top() + show::GRID_TOP * k);
                 let top = heading_at.y + heading_height + show::GRID_HEADING_GAP * k;
                 ui.painter().galley(heading_at, heading_galley, show::TEXT);
-                for (i, slide) in self.slides.iter().enumerate() {
+                let place = |i: usize| {
                     let (row, column) = (i / show::GRID_COLUMNS, i % show::GRID_COLUMNS);
-                    let min = pos2(
-                        left + column as f32 * (tile.x + gap.x),
-                        top + row as f32 * row_height,
+                    Rect::from_min_size(
+                        pos2(
+                            left + column as f32 * (tile.x + gap.x),
+                            top + row as f32 * row_height,
+                        ),
+                        tile,
+                    )
+                };
+                if reveal && count > 0 {
+                    // The number under the picture comes into view with it, and the heading
+                    // with the first row.
+                    let rect = place(chosen);
+                    let from = match chosen < show::GRID_COLUMNS {
+                        true => content.top(),
+                        false => rect.top(),
+                    };
+                    ui.scroll_to_rect(
+                        Rect::from_min_max(
+                            pos2(rect.left(), from),
+                            pos2(rect.right(), rect.bottom() + gap.y),
+                        ),
+                        None,
                     );
-                    let rect = Rect::from_min_size(min, tile);
+                }
+                // The rows that meet the screen, a row being its picture and its number.
+                let clip = ui.clip_rect();
+                let first = ((clip.top() - top) / row_height.max(1.0)).floor().max(0.0) as usize;
+                let end = ((clip.bottom() - top) / row_height.max(1.0))
+                    .ceil()
+                    .max(0.0) as usize;
+                shown = first.min(rows)..end.min(rows);
+                let Some(slide) = slide.as_mut() else {
+                    return;
+                };
+                let places =
+                    shown.start * show::GRID_COLUMNS..(shown.end * show::GRID_COLUMNS).min(count);
+                for i in places {
+                    let GridSlide {
+                        picture,
+                        label,
+                        hidden,
+                    } = slide(i);
+                    let rect = place(i);
                     let response =
                         ui.interact(rect, ui.scope_id().with(("grid", i)), Sense::click());
-                    let name = slide.label.as_str().to_owned();
+                    let name = label.as_str().to_owned();
                     response
                         .widget_info(move || WidgetInfo::labeled(Role::Button, true, name.clone()));
-                    let opacity = match slide.hidden {
+                    let opacity = match hidden {
                         true => show::GRID_HIDDEN_OPACITY,
                         false => 1.0,
                     };
                     let painter = ui.painter();
-                    match slide.picture {
+                    match picture {
                         Some(texture) => painter.image(
                             texture,
                             rect,
@@ -411,24 +475,11 @@ impl<'a> ShowGrid<'a> {
                             Stroke::new(show::GRID_CURRENT_WIDTH, show::GRID_CURRENT),
                             StrokeKind::Outside,
                         );
-                        if reveal {
-                            // The number under the picture comes into view with it, and the
-                            // heading with the first row.
-                            let from = match row {
-                                0 => content.top(),
-                                _ => rect.top(),
-                            };
-                            let shown = Rect::from_min_max(
-                                pos2(rect.left(), from),
-                                pos2(rect.right(), rect.bottom() + gap.y),
-                            );
-                            ui.scroll_to_rect(shown, None);
-                        }
                     }
                     painter.text(
                         pos2(rect.left(), rect.bottom() + show::GRID_NUMBER_GAP * k),
                         Align2::LEFT_TOP,
-                        slide.label.as_str(),
+                        label.as_str(),
                         number.clone(),
                         show::TEXT,
                     );
@@ -437,7 +488,12 @@ impl<'a> ShowGrid<'a> {
                     }
                 }
             });
-        GridOutcome { pressed, chosen }
+        GridOutcome {
+            pressed,
+            chosen,
+            shown,
+            screenful: page,
+        }
     }
 }
 

@@ -258,6 +258,16 @@ export function normalViewScenarios() {
           await web.page.screenshot({ path: join(ctx.evidence, "web-show-grid-end.png") });
           await web.press("Home");
           if ((await settled(web.page, rows)) !== top) throw new Error("Home did not scroll the grid back to its first row");
+          // The scroll bar at the page's right edge: its handle dragged to the foot moves the rows.
+          const edge = VIEWPORT.width - 3;
+          await web.page.mouse.move(edge, 20);
+          await web.page.mouse.down();
+          await web.page.mouse.move(edge, VIEWPORT.height - 10, { steps: 12 });
+          await web.page.mouse.up();
+          await changedFrom(web.page, top, "the grid's scroll bar dragged down", rows, 60000);
+          await web.page.screenshot({ path: join(ctx.evidence, "web-show-grid-bar.png") });
+          await web.press("Home");
+          if ((await settled(web.page, rows)) !== top) throw new Error("Home did not scroll the grid back to its first row");
           await web.press("End");
           if ((await settled(web.page, rows)) !== end) throw new Error("End again did not bring the last row back");
           await web.press("Enter");
@@ -276,15 +286,18 @@ export function normalViewScenarios() {
           await changedFrom(page, top, "a finger drag up the grid", area, 60000);
           const dragged = join(ctx.evidence, "web-ipad-show-grid-drag.png");
           await page.screenshot({ path: dragged });
-          // The grid still stands: a swipe the show took as a step would draw a slide in place
-          // of the grid's #191919.
+          // The grid still stands: the margin left of its first column is the grid's #191919,
+          // where a swipe the show took as a step would draw the slide's own screen.
           const { width, height, data } = readPng(dragged);
+          const strip = Math.round(width * 0.03);
           let dark = 0;
-          for (let i = 0; i < width * height; i++) {
-            const j = i * 4;
-            if (Math.abs(data[j] - 0x19) <= 3 && Math.abs(data[j + 1] - 0x19) <= 3 && Math.abs(data[j + 2] - 0x19) <= 3) dark++;
+          for (let y = 0; y < height; y++) {
+            for (let x = 0; x < strip; x++) {
+              const j = (y * width + x) * 4;
+              if (Math.abs(data[j] - 0x19) <= 3 && Math.abs(data[j + 1] - 0x19) <= 3 && Math.abs(data[j + 2] - 0x19) <= 3) dark++;
+            }
           }
-          if (dark / (width * height) < 0.4) throw new Error("the finger drag left the grid");
+          if (dark / (strip * height) < 0.95) throw new Error("the finger drag left the grid");
           if (errors.length) throw new Error(`the page reported: ${errors.join(" | ")}`);
         } finally {
           await close();

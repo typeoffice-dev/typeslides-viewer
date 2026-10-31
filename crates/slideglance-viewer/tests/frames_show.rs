@@ -25,7 +25,7 @@ use egui::{
     vec2,
 };
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_l10n::Language;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::{View, Viewer};
@@ -161,10 +161,12 @@ fn key(h: &mut Harness<'static, Framed>, key: Key) {
     h.run();
 }
 
-/// Whether the grid's slide labelled `label` stands wholly on the screen.
+/// Whether the grid's slide labelled `label` stands wholly on the screen; a slide in a row off
+/// the screen is not drawn at all.
 fn on_screen(h: &Harness<'static, Framed>, label: &str) -> bool {
     let screen = egui::Rect::from_min_size(Pos2::ZERO, vec2(SCREEN.0, SCREEN.1));
-    screen.contains_rect(h.get_by_label(label).rect())
+    h.query_by_label(label)
+        .is_some_and(|node| screen.contains_rect(node.rect()))
 }
 
 #[test]
@@ -225,6 +227,60 @@ fn grid_opens_on_the_slide_shown() {
     run(&mut h, Command::AllSlides);
     settle(&mut h, |s| &s.viewer);
     assert!(on_screen(&h, "23"), "the slide shown is scrolled into view");
+}
+
+#[test]
+fn grid_draws_only_the_rows_on_screen() {
+    let mut h = long_show("frames-show-grid-rows", 0);
+    run(&mut h, Command::AllSlides);
+    settle(&mut h, |s| &s.viewer);
+    let previews = |h: &Harness<'static, Framed>| {
+        h.query_all_by_role(Role::Button)
+            .filter(|node| {
+                node.accesskit_node().label().is_some_and(|l| {
+                    l.split(' ')
+                        .next()
+                        .is_some_and(|n| n.parse::<usize>().is_ok())
+                })
+            })
+            .count()
+    };
+    // Three rows of four meet the 720 point screen, of the six rows the 24 slides make.
+    let drawn = previews(&h);
+    assert!((4..24).contains(&drawn), "{drawn} of the 24 slides drawn");
+    key(&mut h, Key::End);
+    settle(&mut h, |s| &s.viewer);
+    assert!(on_screen(&h, LAST));
+    assert!(
+        h.query_by_label("1").is_none(),
+        "the first row left the screen"
+    );
+    assert!((4..24).contains(&previews(&h)));
+}
+
+#[test]
+fn grid_scroll_bar_drags() {
+    let mut h = long_show("frames-show-grid-bar", 0);
+    run(&mut h, Command::AllSlides);
+    settle(&mut h, |s| &s.viewer);
+    assert!(!on_screen(&h, LAST));
+    // The bar stands at the screen's right edge, its handle at the top while the grid is.
+    let x = SCREEN.0 - 3.0;
+    point(&mut h, pos2(x, 20.0));
+    press(&mut h, pos2(x, 20.0), true);
+    for i in 1..=10 {
+        h.event(Event::PointerMoved(pos2(x, 20.0 + 69.0 * i as f32)));
+        h.step();
+    }
+    press(&mut h, pos2(x, 710.0), false);
+    settle(&mut h, |s| &s.viewer);
+    assert!(
+        on_screen(&h, LAST),
+        "dragging the bar's handle down brings the last row"
+    );
+    assert!(!on_screen(&h, "1"));
+    assert!(viewer(&h).checked(Command::AllSlides));
+    assert_eq!(viewer(&h).showing(), Some(0), "the drag steps no slide");
 }
 
 #[test]
