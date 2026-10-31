@@ -11,7 +11,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { readPng } from "../lib/png.mjs";
 import { StepError } from "./app.mjs";
-import { DECK_NAME, KEY_CODES, check, label, settle, start, using } from "./helpers.mjs";
+import { DECK_NAME, KEY_CODES, check, label, position, settle, start, using } from "./helpers.mjs";
 import { toSrgb } from "./playback.mjs";
 
 /// The slide the show names to the screen reader, `n` of 「슬라이드 n」.
@@ -229,51 +229,79 @@ export const showToolsScenarios = [
     async run(ctx) {
       const deck = ctx.copy(ctx.decks.featureFolder, "feature-deck");
       await using(await start(ctx, { args: [deck] }), async (app) => {
-        await settle(3000);
-        await app.key(KEY_CODES.Enter, ["cmd", "shift"], "「처음부터」");
-        const w = await app.until("the show on the whole screen", async () => {
-          const now = await app.window();
-          return now.ok && now.frame[2] > 1200 ? now : null;
-        }, 60000);
+        // The deck's whole build first, so the grid holds every slide.
+        const [, last] = await app.until("the feature deck built", async () => {
+          const at = await position(ctx, app);
+          return at?.[1] > 16 ? at : null;
+        }, 180000);
         await settle(1500);
+        // The window is already wider than a show test of 1200 points: the show is read as the
+        // window covering the main screen, once its animation has stood.
+        const screen = (await app.driver.ask({ op: "screens" })).screens[0].frame;
+        await app.key(KEY_CODES.Enter, ["cmd", "shift"], "「처음부터」");
+        await app.until("the show on the whole screen", async () => {
+          const now = await app.window();
+          return now.ok && now.frame[2] >= screen[2] - 1 && now.frame[3] >= screen[3] - 1 ? now : null;
+        }, 60000);
+        await settle(2000);
+        const w = await app.window();
         await app.key(KEY_CODES.G, [], "G");
         await app.waitFor({ role: "AXButton", name: "1" }, "the grid's slide 1", 30000);
         await settle(1500);
         const [, top, , height] = w.frame;
         const foot = top + height;
-        // The grid's previews, each named by its number and 「· 숨긴 슬라이드」 when hidden.
-        const previews = async () =>
-          (await app.all({ role: "AXButton" }))
-            .map((b) => ({ n: Number.parseInt(String(b.name), 10), frame: b.frame }))
-            .filter((b) => Number.isInteger(b.n) && b.frame);
-        const preview = async (n) => (await previews()).find((b) => b.n === n);
-        const shown = (b) => b && b.frame[1] >= top - 1 && b.frame[1] + b.frame[3] <= foot + 1;
-        const all = await previews();
-        const last = Math.max(...all.map((b) => b.n));
-        check(last > 16, `the grid has ${last} previews, too few to pass the screen`);
-        check(shown(await preview(1)), "slide 1 is not on the screen when the grid opens");
+        // The grid's previews, each named by its number and 「· 숨긴 슬라이드」 when hidden; only
+        // the rows on the screen are drawn, so a preview off it is found by no name.
+        const preview = async (n) =>
+          (await app.find({ role: "AXButton", name: String(n) })) ??
+          (await app.find({ role: "AXButton", name: ctx.t("viewer-show-all-hidden", { number: n }) }));
+        const shown = (b) => Boolean(b?.frame) && b.frame[1] >= top - 1 && b.frame[1] + b.frame[3] <= foot + 1;
+        await app.capture(join(ctx.evidence, "show-grid-open.png"));
+        check(shown(await preview(1)), `slide 1 is not on the screen when the grid opens (${JSON.stringify((await preview(1))?.frame)} on ${JSON.stringify(w.frame)})`);
         check(!shown(await preview(last)), `slide ${last} is on the screen before any scroll`);
+        check((await app.all({ role: "AXButton" })).length < last, "the grid published every slide, the rows off the screen too");
         const at = { x: w.frame[0] + w.frame[2] / 2, y: top + height / 2 };
         const scroll = async (events, gap) => {
           const r = await app.driver.ask({ op: "scroll", ...at, events, gap });
           if (!r.ok) throw new StepError("the scroll events were not posted");
           await settle(800);
         };
+        // Where the rows stand: the top of the first preview drawn, counted from the grid's top
+        // as if every row above it were drawn too.
+        const rowsAt = async () => {
+          const drawn = (await app.all({ role: "AXButton" }))
+            .map((b) => ({ n: Number.parseInt(String(b.title ?? b.description ?? ""), 10), frame: b.frame }))
+            .filter((b) => Number.isInteger(b.n) && b.frame)
+            .sort((p, q) => p.n - q.n);
+          const first = drawn[0];
+          const pitch = drawn.find((b) => b.n === first.n + 4);
+          const row = pitch ? pitch.frame[1] - first.frame[1] : first.frame[3];
+          return first.frame[1] - Math.floor((first.n - 1) / 4) * row;
+        };
         // The wheel: notches down move the rows up.
-        const before = (await preview(1)).frame[1];
+        const before = await rowsAt();
         await scroll(Array(6).fill({ unit: "line", dy: -3, dx: 0 }));
-        const wheeled = (await preview(1)).frame[1];
-        check(wheeled < before - 50, `the wheel left the grid's rows in place (slide 1 at ${before}, then ${wheeled})`);
+        const wheeled = await rowsAt();
+        check(wheeled < before - 50, `the wheel left the grid's rows in place (at ${before}, then ${wheeled})`);
         // A trackpad gesture: two fingers up move them further.
         const pixel = (dy, phase) => ({ unit: "pixel", dy, phase, momentum: 0 });
         await scroll([pixel(-40, 1), ...Array(10).fill(pixel(-40, 2)), pixel(0, 4)]);
-        const swiped = (await preview(1)).frame[1];
-        check(swiped < wheeled - 50, `the trackpad left the grid's rows in place (slide 1 at ${wheeled}, then ${swiped})`);
+        const swiped = await rowsAt();
+        check(swiped < wheeled - 50, `the trackpad left the grid's rows in place (at ${wheeled}, then ${swiped})`);
         await app.capture(join(ctx.evidence, "show-grid-scrolled.png"));
         // End: the last slide chosen and on the screen; Home: the first back.
         await app.key(KEY_CODES.End, [], "End over the grid");
         await app.until(`slide ${last} on the screen after End`, async () => shown(await preview(last)), 10000);
         await app.capture(join(ctx.evidence, "show-grid-end.png"));
+        await app.key(KEY_CODES.Home, [], "Home over the grid");
+        await app.until("slide 1 on the screen after Home", async () => shown(await preview(1)), 10000);
+        // The scroll bar at the screen's right edge: its handle dragged to the foot brings the
+        // last row.
+        const edge = w.frame[0] + w.frame[2] - 3;
+        await app.drag([edge, top + 20], [edge, foot - 10], "the grid's scroll bar dragged down");
+        await app.until(`slide ${last} on the screen after the bar's drag`, async () => shown(await preview(last)), 10000);
+        check(!shown(await preview(1)), "slide 1 stayed on the screen after the bar's drag");
+        await app.capture(join(ctx.evidence, "show-grid-bar.png"));
         await app.key(KEY_CODES.Home, [], "Home over the grid");
         await app.until("slide 1 on the screen after Home", async () => shown(await preview(1)), 10000);
         await app.key(KEY_CODES.End, [], "End over the grid");
@@ -282,7 +310,7 @@ export const showToolsScenarios = [
         await app.waitGone({ role: "AXButton", name: "1" }, "the grid closed by Return", 10000);
         await app.until(`the show on slide ${last}`, async () => Boolean(await app.find({ role: "AXImage", name: `슬라이드 ${last}` })), 15000);
         await app.key(KEY_CODES.Escape, [], "Esc");
-        await app.until("the show ended", async () => (await app.window()).frame[2] < 1700, 10000);
+        await app.until("the show ended", async () => (await app.window()).frame[2] < screen[2] - 1, 10000);
       });
     },
   },

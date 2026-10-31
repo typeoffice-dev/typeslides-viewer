@@ -219,7 +219,7 @@ fn center_size(layout: &WindowLayout<'_>) -> Vec2 {
 
 /// How a list of previews moved from one frame to the next: the rows it showed last, which
 /// way it last scrolled, and whether the last frame showed other rows than the one before.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct ListMotion {
     last: Range<usize>,
     down: bool,

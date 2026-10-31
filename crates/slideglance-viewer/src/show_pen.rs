@@ -8,13 +8,15 @@
 //! drawn again over the new picture, its cost the strokes of the slide shown; the grid asks the
 //! canvas cache for the pictures it keeps, so an edit redraws only the changed slides' tiles.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use egui::{
     Context, CursorIcon, Event, Key, Modifiers, Popup, Pos2, Rect, Response, Ui, Vec2, vec2,
 };
+use slideglance_canvas::{Ahead, Need, SlideCache};
 use slideglance_l10n::Args;
-use slideglance_look::tokens::show::{ERASER_REACH, INK_COLORS};
+use slideglance_look::tokens::show::{ERASER_REACH, GRID_COLUMNS, INK_COLORS};
 use slideglance_look::tokens::touch;
 use slideglance_model::deck::Deck;
 use slideglance_playback::ShowSettings;
@@ -29,6 +31,7 @@ use crate::keys::{
     VIEWER_SHOW_COLOR_BLACK, VIEWER_SHOW_COLOR_BLUE, VIEWER_SHOW_COLOR_GREEN,
     VIEWER_SHOW_COLOR_RED, VIEWER_SHOW_COLOR_WHITE, VIEWER_SHOW_COLOR_YELLOW,
 };
+use crate::normal::ListMotion;
 use crate::settings::{InkColour, LaserColour};
 use crate::show_ink::{Blank, InkColor, Nib, ShowInk, SlideZoom, Tool};
 use crate::{View, Viewer, shown_in_show};
@@ -184,6 +187,7 @@ impl Viewer {
                 tools.grid = !tools.grid;
                 tools.grid_chosen = None;
                 tools.grid_keys.clear();
+                tools.grid_motion = ListMotion::default();
             }
             Command::BlackScreen => tools.cover(Blank::Black),
             Command::WhiteScreen => tools.cover(Blank::White),
@@ -421,61 +425,86 @@ impl Viewer {
             (Some(session), Some(Ok(_))) => session.built(),
             _ => None,
         };
+        let heading = self.l10n.text(VIEWER_SHOW_ALL_TITLE);
         let (Some(built), Some(Ok(fonts))) = (built, &self.fonts) else {
-            ShowGrid::new(self.l10n.text(VIEWER_SHOW_ALL_TITLE), &[], ratio).show(ui);
+            ShowGrid::new(heading, ratio).show(ui);
             return true;
         };
-        let deck = std::sync::Arc::clone(&built.deck);
+        let deck = Arc::clone(&built.deck);
         let options = fonts.options();
         let width = ShowGrid::tile_width(ui.available_width());
         let ppp = ui.ctx().pixels_per_point();
         let current = self.showing();
-        let mut slides = Vec::with_capacity(deck.slides.len());
-        for index in 0..deck.slides.len() {
-            let scale = match self.canvas.cache_mut().size(&deck, index, &options) {
-                Ok((w, _)) => f64::from(width * ppp) / w.max(1.0),
-                Err(_) => 1.0,
-            };
-            let picture = match self.canvas.cache_mut().picture_ahead(
-                ui.ctx(),
-                &deck,
-                index,
-                scale,
-                slideglance_canvas::Need::Shown,
-                false,
-            ) {
-                slideglance_canvas::Ahead::Drawn(t) | slideglance_canvas::Ahead::Standing(t) => {
-                    Some(t)
-                }
-                _ => None,
-            };
-            let hidden = !shown_in_show(&deck, index);
-            let number = index as f64 + 1.0;
-            let label = match hidden {
-                true => self.l10n.text_with(
-                    VIEWER_SHOW_ALL_HIDDEN,
-                    &Args::new().number("number", number),
-                ),
-                false => self.l10n.number(number, Some(0)),
-            };
-            slides.push(GridSlide {
-                picture,
-                label,
-                current: current == Some(index),
-                hidden,
-            });
-        }
-        let heading = self.l10n.text(VIEWER_SHOW_ALL_TITLE);
-        let (chosen, keys) = match self.show_ink_mut() {
+        // The show's own field, borrowed beside the fonts the pictures are drawn with.
+        let mut tools = self.show.as_mut().map(|s| &mut s.ink);
+        let (chosen, keys) = match tools.as_deref_mut() {
             Some(tools) => (tools.grid_chosen, std::mem::take(&mut tools.grid_keys)),
             None => (None, Vec::new()),
         };
-        let outcome = ShowGrid::new(heading, &slides, ratio)
+        let count = deck.slides.len();
+        let (canvas, l10n) = (&mut self.canvas, &self.l10n);
+        let scale_of =
+            |cache: &mut SlideCache, index: usize| match cache.size(&deck, index, &options) {
+                Ok((w, _)) => f64::from(width * ppp) / w.max(1.0),
+                Err(_) => 1.0,
+            };
+        let ctx = ui.ctx().clone();
+        let outcome = ShowGrid::new(heading, ratio)
+            .slides(count, |index| {
+                let scale = scale_of(canvas.cache_mut(), index);
+                let picture = match canvas.cache_mut().picture_ahead(
+                    &ctx,
+                    &deck,
+                    index,
+                    scale,
+                    Need::Shown,
+                    false,
+                ) {
+                    Ahead::Drawn(t) | Ahead::Standing(t) => Some(t),
+                    _ => None,
+                };
+                let hidden = !shown_in_show(&deck, index);
+                let number = index as f64 + 1.0;
+                let label = match hidden {
+                    true => l10n.text_with(
+                        VIEWER_SHOW_ALL_HIDDEN,
+                        &Args::new().number("number", number),
+                    ),
+                    false => l10n.number(number, Some(0)),
+                };
+                GridSlide {
+                    picture,
+                    label,
+                    hidden,
+                }
+            })
+            .current(current)
             .chosen(chosen)
             .keys(&keys)
             .show(ui);
-        if let Some(tools) = self.show_ink_mut() {
-            tools.grid_chosen = Some(outcome.chosen);
+        // The rows a screenful past each end are drawn next, slide by slide.
+        let rows = count.div_ceil(GRID_COLUMNS);
+        let ahead = match tools {
+            Some(tools) => {
+                tools.grid_chosen = Some(outcome.chosen);
+                tools
+                    .grid_motion
+                    .ahead(&outcome.shown, outcome.screenful, rows)
+            }
+            None => Vec::new(),
+        };
+        for row in ahead {
+            for index in row * GRID_COLUMNS..((row + 1) * GRID_COLUMNS).min(count) {
+                let scale = scale_of(self.canvas.cache_mut(), index);
+                let _ = self.canvas.cache_mut().picture_ahead(
+                    &ctx,
+                    &deck,
+                    index,
+                    scale,
+                    Need::Ahead,
+                    false,
+                );
+            }
         }
         if let Some(index) = outcome.pressed {
             if let Some(tools) = self.show_ink_mut() {
