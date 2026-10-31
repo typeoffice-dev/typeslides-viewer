@@ -19,7 +19,9 @@ use crate::tokens::{LINE_WIDTH, text};
 
 /// A one-line text field editing `text`, `width` points wide, with an optional icon before the
 /// text and a hint shown while it is empty. The find field of the toolbar is one, 240 wide
-/// (viewer.md 「창 구성」).
+/// (viewer.md 「창 구성」). A masked field ([`TextField::masked`]) draws a bullet for each
+/// character, as the password field of 「열기 암호」 does: what is typed is never drawn, never
+/// copied and never published to screen readers, which read the field as a password field.
 #[derive(Debug)]
 pub struct TextField<'a> {
     look: &'a Look,
@@ -30,6 +32,7 @@ pub struct TextField<'a> {
     icon: Option<Icon>,
     width: f32,
     enabled: bool,
+    masked: bool,
 }
 
 impl<'a> TextField<'a> {
@@ -45,7 +48,15 @@ impl<'a> TextField<'a> {
             icon: None,
             width,
             enabled: true,
+            masked: false,
         }
+    }
+
+    /// Masks what is typed: a password field.
+    #[must_use]
+    pub fn masked(mut self) -> Self {
+        self.masked = true;
+        self
     }
 
     /// Shows `hint` while the field is empty.
@@ -107,6 +118,7 @@ impl Widget for TextField<'_> {
         let font = FontId::new(text::BODY, FontFamily::Proportional);
         let empty = self.text.is_empty();
         let edit = TextEdit::singleline(self.text)
+            .password(self.masked)
             .frame(Frame::NONE)
             .font(font)
             .text_color(colors(ui).ink)
@@ -168,7 +180,12 @@ impl Widget for TextField<'_> {
             );
         }
         let name = self.name.as_str().to_owned();
-        response.widget_info(move || WidgetInfo::labeled(Role::TextInput, true, name.clone()));
+        // The text edit refines its node to a password field; the name given here keeps that.
+        let role = match self.masked {
+            true => Role::PasswordInput,
+            false => Role::TextInput,
+        };
+        response.widget_info(move || WidgetInfo::labeled(role, true, name.clone()));
         response
     }
 }

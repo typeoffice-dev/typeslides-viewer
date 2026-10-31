@@ -571,7 +571,7 @@ fn focus_ring_snapshot() {
 
 #[test]
 fn text_fields_snapshot() {
-    let mut h = harness(900.0, 72.0, 1.0, |ui, s| {
+    let mut h = harness(1180.0, 72.0, 1.0, |ui, s| {
         let first = s.frames == 1;
         let (look, l10n) = (&s.look, &s.l10n);
         Frame::new()
@@ -599,10 +599,43 @@ fn text_fields_snapshot() {
                             .hint(copy(l10n, "w-find"))
                             .enabled(false),
                     );
+                    // The password field of 「열기 암호」 with a password typed.
+                    let mut secret = String::from("tika2026");
+                    ui.add(
+                        TextField::new(look, &mut secret, copy(l10n, "w-password"), 240.0).masked(),
+                    );
                 });
             });
     });
     finish(&mut h, "text_fields");
+}
+
+/// A masked field draws, copies and publishes no character of what was typed: a screen reader
+/// reads it as a password field holding bullets.
+#[test]
+fn a_masked_field_publishes_no_character_typed() {
+    let mut h = harness(600.0, 72.0, 1.0, |ui, s| {
+        let (look, l10n) = (&s.look, &s.l10n);
+        ui.add(TextField::new(look, &mut s.text, copy(l10n, "w-password"), 240.0).masked());
+    });
+    let name = copy(&h.state().l10n, "w-password").to_string();
+    h.run();
+    h.get_by_role_and_label(egui::accesskit::Role::PasswordInput, &name)
+        .focus();
+    h.run();
+    h.get_by_role_and_label(egui::accesskit::Role::PasswordInput, &name)
+        .type_text("tika");
+    h.run();
+    assert_eq!(h.state().text, "tika");
+    let field = h.get_by_role_and_label(egui::accesskit::Role::PasswordInput, &name);
+    let published = field.value().unwrap_or_default();
+    assert!(
+        !published.contains("tika"),
+        "the field publishes {published:?}"
+    );
+    assert_eq!(published.chars().count(), 4, "one bullet per character");
+    let drawn = format!("{:?}", h.output().shapes);
+    assert!(!drawn.contains("tika"), "the typed password was drawn");
 }
 
 /// A screen reader sets a text field's whole value without giving it the keyboard first
