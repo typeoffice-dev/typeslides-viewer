@@ -429,7 +429,10 @@ fn pen() {
         .click();
     h.run();
     // The pen menu's 「형광펜」, beside the ink tools bar's button.
-    assert!(h.query_all_by_label("형광펜").count() >= 2, "the pen menu is open");
+    assert!(
+        h.query_all_by_label("형광펜").count() >= 2,
+        "the pen menu is open"
+    );
     h.snapshot("show_pen");
 }
 
