@@ -316,8 +316,16 @@ mod tests {
         ];
         // Cut at a vertex the eraser stands on; f32 cannot place a cut finer than that here.
         let pieces = erased(&points, pos2(1.0e15, 0.0), 1.0e-6).unwrap();
-        assert!(pieces.iter().map(Vec::len).sum::<usize>() <= 6, "{pieces:?}");
-        assert!(pieces.iter().flatten().all(|p| p.x.is_finite() && p.y.is_finite()));
+        assert!(
+            pieces.iter().map(Vec::len).sum::<usize>() <= 6,
+            "{pieces:?}"
+        );
+        assert!(
+            pieces
+                .iter()
+                .flatten()
+                .all(|p| p.x.is_finite() && p.y.is_finite())
+        );
         // Past where a square stays finite, a segment is not cut at all rather than cut forever.
         let beyond = [pos2(0.0, 0.0), pos2(1.0e30, 0.0)];
         assert!(erased(&beyond, pos2(5.0e29, 0.0), 1.0e-6).is_none_or(|p| p.len() <= 2));
