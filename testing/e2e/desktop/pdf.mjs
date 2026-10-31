@@ -5,7 +5,7 @@
 
 import { chmodSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { DECK_NAME, check, chords, command, label, menu, settle, start, toFrameSlide, using, waitPosition, STATUS_INDICATORS } from "./helpers.mjs";
+import { DECK_NAME, check, chords, command, dialogRect, label, menu, settle, start, toFrameSlide, using, waitPosition, STATUS_INDICATORS } from "./helpers.mjs";
 
 const TEXT_REASON =
   "the mockup is HTML in Chrome's text renderer and the app draws Selawik and Noto Sans CJK in egui: glyph shapes and word widths differ (1.7% measured on the start page against its own frame)";
@@ -14,14 +14,6 @@ const BARS = [
   [0, 973, 1600, 27],
 ];
 const MESSAGE = [252, 73, 1348, 44];
-
-/// The dialog's rectangle in window points.
-async function dialogRect(app) {
-  const w = (await app.window()).frame;
-  const d = await app.find({ role: "AXWindow", under: { role: "AXGroup" } });
-  if (!d?.frame) return null;
-  return [d.frame[0] - w[0], d.frame[1] - w[1], d.frame[2], d.frame[3]];
-}
 
 /// The pages of the PDF at `file`.
 function pages(file) {

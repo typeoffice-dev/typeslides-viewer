@@ -998,10 +998,16 @@ mod web {
         (webkit || ios) && !window.is_secure_context()
     }
 
-    /// The file types the file picker offers: a PPTX package, by its extension and its media
-    /// type, since iOS greys out a file that matches neither.
-    const PPTX_TYPES: &str =
-        ".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation";
+    /// The file types the file picker offers: the presentation packages the viewer opens
+    /// (`PPTX_EXTENSIONS`), each by its extension and its media type, since iOS greys out a
+    /// file that matches neither.
+    const PPTX_TYPES: &str = ".pptx,.pptm,.ppsx,.ppsm,.potx,.potm,\
+        application/vnd.openxmlformats-officedocument.presentationml.presentation,\
+        application/vnd.ms-powerpoint.presentation.macroEnabled.12,\
+        application/vnd.openxmlformats-officedocument.presentationml.slideshow,\
+        application/vnd.ms-powerpoint.slideshow.macroEnabled.12,\
+        application/vnd.openxmlformats-officedocument.presentationml.template,\
+        application/vnd.ms-powerpoint.template.macroEnabled.12";
 
     /// A hidden file input named `kind`, set up by `shape`, appended to the page's body; what is
     /// chosen in it is read into `inbox`: every file of a folder below the folder picked, or the

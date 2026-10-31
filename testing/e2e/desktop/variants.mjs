@@ -6,7 +6,7 @@
 import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pick } from "./settings.mjs";
-import { DECK_NAME, check, label, settle, start, toFrameSlide, using } from "./helpers.mjs";
+import { DECK_NAME, check, dialogRect, label, settle, start, toFrameSlide, using } from "./helpers.mjs";
 
 const TEXT_REASON =
   "the mockup is HTML in Chrome's text renderer and the app draws Selawik and Noto Sans CJK in egui: glyph shapes and word widths differ";
@@ -34,14 +34,6 @@ function written(deck) {
 function mediaBox(file) {
   const m = readFileSync(file).toString("latin1").match(/\/MediaBox\s*\[\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*\]/);
   return m ? [Number(m[3]) - Number(m[1]), Number(m[4]) - Number(m[2])] : null;
-}
-
-/// The dialog's rectangle in window points.
-async function dialogRect(app) {
-  const w = (await app.window()).frame;
-  const d = await app.find({ role: "AXWindow", under: { role: "AXGroup" } });
-  if (!d?.frame) return null;
-  return [d.frame[0] - w[0], d.frame[1] - w[1], d.frame[2], d.frame[3]];
 }
 
 export const variantsScenarios = [

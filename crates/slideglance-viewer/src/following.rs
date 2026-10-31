@@ -26,11 +26,13 @@ use std::time::{Duration, Instant};
 
 use egui::Context;
 use slideglance_l10n::{Args, Message};
+use slideglance_pptx::Unlocking;
 use slideglance_session::{Event, OpenError, Opening, SessionThread, SourceState};
 
 use crate::recent::{RecentKind, presentation_name};
 use crate::refusal::{OpenRefusal, Reading};
 use crate::shown::Shown;
+use crate::unlocking::LockedFrom;
 use crate::{View, Viewer, keys, reason, wake_window};
 
 /// How long the header says a change from outside was taken.
@@ -44,6 +46,8 @@ pub(crate) struct PendingOpen {
     pub thread: SessionThread<Message>,
     pub path: PathBuf,
     pub kind: RecentKind,
+    /// What a PPTX file was opened with, so one that asks for its password waits for it.
+    pub unlocking: Unlocking,
 }
 
 /// Why changes made from outside wait to be applied.
@@ -119,6 +123,10 @@ impl Viewer {
     /// being opened until the thread answers. Says whether the thread started.
     pub(crate) fn start_open(&mut self, opening: Opening, path: PathBuf, kind: RecentKind) -> bool {
         let fonts = self.opening.fonts.clone();
+        let unlocking = match &opening {
+            Opening::PptxUnlocked(_, _, unlocking) => unlocking.clone(),
+            Opening::Folder(_) | Opening::Pptx(..) => Unlocking::default(),
+        };
         let Ok(thread) = SessionThread::start(opening, fonts, reason::doc_error) else {
             return false;
         };
@@ -131,7 +139,12 @@ impl Viewer {
             progress: None,
         });
         self.refusal = None;
-        self.pending = Some(PendingOpen { thread, path, kind });
+        self.pending = Some(PendingOpen {
+            thread,
+            path,
+            kind,
+            unlocking,
+        });
         self.pending_waking = false;
         true
     }
@@ -227,7 +240,13 @@ impl Viewer {
         let Some(opened) = answer else {
             return;
         };
-        let Some(PendingOpen { thread, path, kind }) = self.pending.take() else {
+        let Some(PendingOpen {
+            thread,
+            path,
+            kind,
+            unlocking,
+        }) = self.pending.take()
+        else {
             return;
         };
         match opened {
@@ -241,12 +260,14 @@ impl Viewer {
             }
             Err(error) => {
                 let name = presentation_name(&path, kind);
-                self.refuse(match error {
-                    OpenError::Doc(e) => OpenRefusal::UnreadablePptx {
-                        reason: reason::doc_error(&e),
-                    },
-                    OpenError::Session(_) => OpenRefusal::UnreadableFolder { name },
-                });
+                match error {
+                    OpenError::Doc(e) => {
+                        self.refuse_package(&e, LockedFrom::Path { path, kind }, unlocking);
+                    }
+                    OpenError::Session(_) => {
+                        self.refuse(OpenRefusal::UnreadableFolder { name });
+                    }
+                }
             }
         }
     }

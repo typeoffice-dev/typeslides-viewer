@@ -11,14 +11,14 @@ import { DECK_NAME, SIDE_MENU, check, label, menu, position, settle, start, titl
 
 /// The bars and the title bar of the window, which every frame shares; the body under them is
 /// the normal view V10 builds.
-const BARS = [
+export const BARS = [
   [0, 0, 1600, 73],
   [0, 973, 1600, 27],
 ];
 /// The message bar strip at the top of the slide area, with the bars.
-const BARS_AND_MESSAGE = [...BARS, [252, 73, 1348, 44]];
+export const BARS_AND_MESSAGE = [...BARS, [252, 73, 1348, 44]];
 
-const TEXT_REASON =
+export const TEXT_REASON =
   "the mockup is HTML in Chrome's text renderer and the app draws Selawik and Noto Sans CJK in egui: glyph shapes and word widths differ (measured 1.7% on the start page against its own frame, 4.8% against the nearest other frame)";
 
 /// The seconds since the epoch, `days` days ago at `hour`:`minute` local time.

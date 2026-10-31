@@ -11,7 +11,11 @@ viewer-reason-structure = The slides, slide layouts and masters of the presentat
 viewer-reason-layout = The slides could not be laid out.
 
 ## A PPTX file
-viewer-reason-encrypted = The file is protected with a password, which the viewer cannot read. Remove the password and open a copy.
+viewer-reason-encrypted = The file is protected with a password.
+viewer-reason-wrong-password = The password is incorrect.
+viewer-reason-integrity = The file may have been changed without permission or damaged.
+viewer-reason-encryption-unsupported = The file is encrypted in a way the viewer does not support.
+viewer-reason-encryption-damaged = The encrypted file is damaged.
 viewer-reason-not-package = The file is not a PPTX file or it is damaged.
 viewer-reason-read-failed = The file could not be read.
 viewer-reason-no-presentation = The file holds no presentation.

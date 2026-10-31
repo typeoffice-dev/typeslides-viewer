@@ -17,12 +17,14 @@ import { presenterScenarios } from "./presenter.mjs";
 import { selectScenarios } from "./select.mjs";
 import { settingsScenarios } from "./settings.mjs";
 import { showToolsScenarios } from "./showtools.mjs";
+import { unlockingScenarios } from "./unlocking.mjs";
 import { variantsScenarios } from "./variants.mjs";
 import { windowScenarios } from "./window.mjs";
 
 export function desktopScenarios() {
   return [
     ...openingScenarios,
+    ...unlockingScenarios,
     ...buildScenarios,
     ...commandScenarios,
     ...findScenarios,

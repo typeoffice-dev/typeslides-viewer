@@ -41,6 +41,8 @@ use crate::keys;
 use crate::links::LinkDialog;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::recent::RecentKind;
+use crate::refusal::OpenRefusal;
+use crate::unlocking::PasswordForm;
 
 /// The dialog the PDF export shows.
 #[cfg(not(target_arch = "wasm32"))]
@@ -68,6 +70,10 @@ pub(crate) enum ViewerDialog {
     /// The question before a show or a PDF export while font groups the presentation needs
     /// were not fetched, and what waits for its answer ([`crate::fonts_ui`]).
     Fonts(After),
+    /// 「열기 암호」: the password of a PPTX package encrypted with one ([`crate::unlocking`]).
+    Password(PasswordForm),
+    /// Whether to open the package named so although its integrity check fails.
+    Unverified(String),
 }
 
 /// What a bar's button asks for.
@@ -75,6 +81,8 @@ pub(crate) enum ViewerDialog {
 pub enum BarCommand {
     /// The open dialog again: 「다른 폴더 열기…」 · 「다른 파일 열기…」.
     OpenAgain,
+    /// 「열기 암호」 again after a wrong password: 「암호 다시 입력…」.
+    RetryPassword,
     /// The app fonts that could not be fetched, fetched again: 「다시 시도」.
     RetryFonts,
     /// The font groups the presentation needs, fetched: 「받기」.
@@ -161,12 +169,14 @@ impl Viewer {
     fn shown_bar(&self) -> Option<(Source, Bar<BarCommand>)> {
         let mut bars: Vec<(Source, Bar<BarCommand>)> = Vec::new();
         if let Some(refusal) = self.open_refusal() {
-            bars.push((
-                Source::Refusal,
-                Bar::new(MessageKind::Error, refusal.message())
-                    .action(refusal.again().label(), BarCommand::OpenAgain)
-                    .closable(),
-            ));
+            let bar = Bar::new(MessageKind::Error, refusal.message());
+            let bar = match refusal {
+                OpenRefusal::WrongPassword { .. } => {
+                    bar.action(keys::VIEWER_PASSWORD_RETRY, BarCommand::RetryPassword)
+                }
+                _ => bar.action(refusal.again().label(), BarCommand::OpenAgain),
+            };
+            bars.push((Source::Refusal, bar.closable()));
         }
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(export) = self.export_bar() {
@@ -316,6 +326,9 @@ impl Viewer {
             return;
         };
         match (source, outcome) {
+            (Source::Refusal, BarOutcome::Action(BarCommand::RetryPassword)) => {
+                self.ask_password_again();
+            }
             (Source::Refusal, outcome) => {
                 let again = self.open_refusal().map(|refusal| refusal.again());
                 if outcome == BarOutcome::Action(BarCommand::OpenAgain)
@@ -415,6 +428,7 @@ impl Viewer {
             self.show_failure_dialog(ctx);
         }
         self.show_fonts_dialog(ctx);
+        self.show_unlocking_dialogs(ctx);
     }
 
     /// What the bar says while the presentation's folder or PPTX file is gone from where it was

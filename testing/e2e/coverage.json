@@ -54,6 +54,18 @@
         "state:열기 · 열 수 없는 파일"
       ]
     },
+    "desktop/open-encrypted": {
+      "covers": [
+        "frame:뷰어 · 암호가 올바르지 않음",
+        "frame:뷰어 · 열기 암호",
+        "frame:뷰어 · 열기 암호 · 입력함"
+      ]
+    },
+    "desktop/open-unverified": {
+      "covers": [
+        "frame:뷰어 · 신뢰할 수 없는 파일"
+      ]
+    },
     "desktop/finder-open": {
       "covers": []
     },

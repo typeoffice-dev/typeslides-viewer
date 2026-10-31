@@ -22,6 +22,8 @@ DIST=$OUT/dist
 started=$(date +%s)
 echo "▶ desktop binary (release)"
 (cd "$ROOT" && "$CARGO" build --release -p slideglance-viewer-desktop)
+# The scenarios that open a presentation protected with a password encrypt their copies with it.
+(cd "$ROOT" && "$CARGO" build --release -p slideglance-viewer --example encrypt_pptx)
 echo "▶ web page (release, wasm32)"
 # The page as scripts/build-web.sh builds it (its `env` import rewritten so the page starts),
 # at the quicker release profile and without wasm-opt, which only shrink it.

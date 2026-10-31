@@ -175,6 +175,14 @@ export function check(condition, message) {
   if (!condition) throw new StepError(message);
 }
 
+/// The rectangle of the dialog the window shows, in window points; null when none is up.
+export async function dialogRect(app) {
+  const w = (await app.window()).frame;
+  const d = await app.find({ role: "AXWindow", under: { role: "AXGroup" } });
+  if (!d?.frame) return null;
+  return [d.frame[0] - w[0], d.frame[1] - w[1], d.frame[2], d.frame[3]];
+}
+
 /// Lets the window draw the frame after a step before it is captured.
 export async function settle(ms = 400) {
   await sleep(ms);

@@ -201,6 +201,49 @@ pub fn pptx_in(dir: &Path, name: &str) -> PathBuf {
     std::fs::canonicalize(&path).unwrap()
 }
 
+/// `zip` encrypted with `password` as PowerPoint encrypts a package, its salts and keys filled
+/// from a fixed sequence, so every run makes the same package.
+pub fn encrypted(zip: &[u8], password: &str) -> Vec<u8> {
+    let mut next = 1u8;
+    let mut random = |bytes: &mut [u8]| {
+        for b in bytes {
+            next = next.wrapping_mul(31).wrapping_add(7);
+            *b = next;
+        }
+    };
+    slideglance_pptx::encrypt(zip, password, &mut random).unwrap()
+}
+
+/// `encrypted` with one character of its keyed hash changed: the right password opens it only
+/// when its integrity check is waived.
+pub fn unverified(encrypted: &[u8]) -> Vec<u8> {
+    let mut bytes = encrypted.to_vec();
+    let attribute = b"encryptedHmacValue=\"";
+    let at = bytes
+        .windows(attribute.len())
+        .position(|w| w == attribute)
+        .expect("the agile descriptor names its keyed hash")
+        + attribute.len();
+    bytes[at] = if bytes[at] == b'A' { b'B' } else { b'A' };
+    bytes
+}
+
+/// The canvas's test deck exported as the PPTX file `name` in `dir`, encrypted with `password`.
+pub fn encrypted_pptx_in(dir: &Path, name: &str, password: &str) -> PathBuf {
+    let path = pptx_in(dir, name);
+    let zip = std::fs::read(&path).unwrap();
+    std::fs::write(&path, encrypted(&zip, password)).unwrap();
+    path
+}
+
+/// [`encrypted_pptx_in`] whose integrity check does not match ([`unverified`]).
+pub fn unverified_pptx_in(dir: &Path, name: &str, password: &str) -> PathBuf {
+    let path = encrypted_pptx_in(dir, name, password);
+    let bytes = std::fs::read(&path).unwrap();
+    std::fs::write(&path, unverified(&bytes)).unwrap();
+    path
+}
+
 /// The canvas's test deck exported as the PPTX file `name` in `dir` with its face embedded
 /// (`EmbedFonts::All`) and `embedTrueTypeFonts` left out of `ppt/presentation.xml`, so the
 /// embedded face is listed and not used (`UnreadReason::NotEnabled`): its text is drawn in

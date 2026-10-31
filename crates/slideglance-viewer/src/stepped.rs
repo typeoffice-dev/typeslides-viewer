@@ -17,11 +17,13 @@ use std::time::Duration;
 use egui::Context;
 use slideglance_doc::steps::step;
 use slideglance_doc::{BuildProgress, DocError};
+use slideglance_pptx::Unlocking;
 use slideglance_session::{BuildState, Session};
 use web_time::Instant;
 
 use crate::recent::{RecentKind, presentation_name};
 use crate::refusal::OpenRefusal;
+use crate::unlocking::LockedFrom;
 use crate::{Viewer, reason};
 
 /// The time a frame gives the build: half a 60 Hz frame, the rest left to drawing.
@@ -35,6 +37,9 @@ pub(crate) struct SteppedOpen {
     chosen: (String, RecentKind),
     /// The file name a package read from memory is named by.
     package: Option<String>,
+    /// For a package, where it is read from and what it was opened with, so one that asks for
+    /// its password waits for it ([`crate::unlocking`]).
+    locked: Option<(LockedFrom, Unlocking)>,
 }
 
 impl Viewer {
@@ -46,6 +51,7 @@ impl Viewer {
         progress: Arc<BuildProgress>,
         chosen: (String, RecentKind),
         package: Option<String>,
+        locked: Option<(LockedFrom, Unlocking)>,
     ) {
         if let Some(reading) = &mut self.reading {
             reading.making = true;
@@ -55,6 +61,7 @@ impl Viewer {
             progress,
             chosen,
             package,
+            locked,
         });
     }
 
@@ -93,12 +100,12 @@ impl Viewer {
                 let (name, kind) = open.chosen;
                 self.named = Some(presentation_name(Path::new(&name), kind));
             }
-            Err(e) => {
-                self.reading = None;
-                self.refuse(OpenRefusal::UnreadablePptx {
+            Err(e) => match open.locked {
+                Some((from, unlocking)) => self.refuse_package(&e, from, unlocking),
+                None => self.refuse(OpenRefusal::UnreadablePptx {
                     reason: reason::doc_error(&e),
-                });
-            }
+                }),
+            },
         }
         ctx.request_repaint();
     }

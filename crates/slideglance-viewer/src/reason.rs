@@ -12,7 +12,9 @@ use std::io::{Error, ErrorKind};
 use slideglance_canvas::CanvasError;
 use slideglance_doc::{Diagnostic, DocError, HiddenError, Severity};
 use slideglance_l10n::{Args, Message};
-use slideglance_pptx::{DisassembleError, Limit, LimitExceeded, MergeError, PptxError};
+use slideglance_pptx::{
+    CryptoError, DisassembleError, Limit, LimitExceeded, MergeError, PptxError,
+};
 use slideglance_render::RenderError;
 use slideglance_session::SessionError;
 
@@ -88,10 +90,19 @@ pub fn pptx_error(error: &PptxError) -> Message {
     match error {
         PptxError::Zip(_) => Message::from(keys::VIEWER_REASON_NOT_PACKAGE),
         PptxError::Io(_) => Message::from(keys::VIEWER_REASON_READ_FAILED),
-        PptxError::Encrypted | PptxError::Encryption(_) => {
-            Message::from(keys::VIEWER_REASON_ENCRYPTED)
-        }
+        PptxError::Encrypted => Message::from(keys::VIEWER_REASON_ENCRYPTED),
+        PptxError::Encryption(e) => crypto_error(e),
         PptxError::Limit(limit) => limit_exceeded(limit),
+    }
+}
+
+/// Why a package encrypted with a password could not be opened.
+fn crypto_error(error: &CryptoError) -> Message {
+    match error {
+        CryptoError::WrongPassword => Message::from(keys::VIEWER_REASON_WRONG_PASSWORD),
+        CryptoError::Integrity => Message::from(keys::VIEWER_REASON_INTEGRITY),
+        CryptoError::Unsupported(_) => Message::from(keys::VIEWER_REASON_ENCRYPTION_UNSUPPORTED),
+        CryptoError::Damaged(_) => Message::from(keys::VIEWER_REASON_ENCRYPTION_DAMAGED),
     }
 }
 

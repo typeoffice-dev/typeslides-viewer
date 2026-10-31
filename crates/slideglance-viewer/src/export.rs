@@ -498,7 +498,13 @@ impl Viewer {
             Some(ViewerDialog::Export(ExportDialog::Overwrite(_))) => {
                 return ExportStage::Overwrite;
             }
-            Some(ViewerDialog::Link(_) | ViewerDialog::Failure(_) | ViewerDialog::Fonts(_))
+            Some(
+                ViewerDialog::Link(_)
+                | ViewerDialog::Failure(_)
+                | ViewerDialog::Fonts(_)
+                | ViewerDialog::Password(_)
+                | ViewerDialog::Unverified(_),
+            )
             | None => {}
         }
         match &self.export.stage {
