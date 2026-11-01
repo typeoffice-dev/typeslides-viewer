@@ -11,6 +11,7 @@ import { mediaScenarios } from "./media.mjs";
 import { normalScenarios } from "./normal.mjs";
 import { openingScenarios } from "./opening.mjs";
 import { pdfScenarios } from "./pdf.mjs";
+import { pictureScenarios } from "./pictures.mjs";
 import { playbackScenarios } from "./playback.mjs";
 import { presenterScenarios } from "./presenter.mjs";
 import { selectScenarios } from "./select.mjs";
@@ -36,6 +37,7 @@ export function desktopScenarios() {
     ...presenterScenarios,
     ...linkScenarios,
     ...mediaScenarios,
+    ...pictureScenarios,
     ...showToolsScenarios,
     ...settingsScenarios,
     ...windowScenarios,

@@ -16,6 +16,7 @@ use slideglance_doc::{
 };
 use slideglance_font::AppFonts;
 use slideglance_model::deck::Deck;
+use slideglance_model::linked::LinkedSource;
 use slideglance_registry::Sites;
 
 use crate::Session;
@@ -40,6 +41,8 @@ pub struct Snapshot<P> {
     pub files: Sources,
     /// The app font set the deck is measured in.
     pub fonts: Option<Arc<AppFonts>>,
+    /// Where the deck's linked pictures are read from ([`Session::linked`]).
+    pub linked: Option<Arc<dyn LinkedSource>>,
     /// The fonts the deck of the last build supplies, embedded or in its `fonts/` folder, that
     /// gave nothing to measure with, and why.
     pub unread_faces: Vec<UnreadFace>,
@@ -76,6 +79,7 @@ impl<P> Snapshot<P> {
             package: session.package().cloned(),
             files: session.files().clone(),
             fonts: session.fonts().cloned(),
+            linked: session.linked().cloned(),
             unread_faces: session
                 .built()
                 .map(|b| b.layout.unread_faces.clone())
