@@ -16,7 +16,7 @@
 //!
 //! Live editing: the bars draw no slide; a writer's edit leaves them as they are.
 
-use egui::{Context, Id, Popup, Rect, Response, Ui, Vec2};
+use egui::{Context, Id, Popup, Rect, Response, Ui, Vec2, vec2};
 use slideglance_l10n::Key as TextKey;
 use slideglance_look::Icon;
 use slideglance_look::tokens::show::{BAR_MARGIN, PEN_WIDTHS};
@@ -217,16 +217,42 @@ impl Viewer {
         }
     }
 
-    /// The items the ink bar shows over `screen`: all of them, or with the aids and the
+    /// The room the ink bar has over `screen`: over the normal view, with the view tools bar
+    /// open, the strip that bar stands in is left to it.
+    fn ink_room(&self, screen: Rect) -> Rect {
+        let view = self.bar_place(Bar::View);
+        if !(self.normal_host() && view.open) {
+            return screen;
+        }
+        let size = bar_size(
+            Self::view_bar_content(),
+            view.edge.upright(),
+            self.bar_metrics(),
+            view.folded,
+        );
+        let strip = BAR_MARGIN
+            + match view.edge {
+                Edge::Left | Edge::Right => size.x,
+                Edge::Top | Edge::Bottom => size.y,
+            };
+        match view.edge {
+            Edge::Left => Rect::from_min_max(screen.min + vec2(strip, 0.0), screen.max),
+            Edge::Right => Rect::from_min_max(screen.min, screen.max - vec2(strip, 0.0)),
+            Edge::Top => Rect::from_min_max(screen.min + vec2(0.0, strip), screen.max),
+            Edge::Bottom => Rect::from_min_max(screen.min, screen.max - vec2(0.0, strip)),
+        }
+    }
+
+    /// The items the ink bar shows over `room`: all of them, or with the aids and the
     /// history's ends behind 「더 보기」 when the whole bar fits along no edge of it.
-    fn ink_items(&self, screen: Rect) -> &'static [InkBarItem] {
+    fn ink_items(&self, room: Rect) -> &'static [InkBarItem] {
         let whole = Self::ink_bar_content(&INK_BAR);
         let m = self.bar_metrics();
         let fits = |upright: bool| {
             let size = bar_size(whole, upright, m, false);
             match upright {
-                true => size.y <= screen.height() - 2.0 * BAR_MARGIN,
-                false => size.x <= screen.width() - 2.0 * BAR_MARGIN,
+                true => size.y <= room.height() - 2.0 * BAR_MARGIN,
+                false => size.x <= room.width() - 2.0 * BAR_MARGIN,
             }
         };
         match fits(true) || fits(false) {
@@ -256,7 +282,7 @@ impl Viewer {
     fn content_of(&self, ctx: &Context, bar: Bar, screen: Rect) -> BarContent {
         match bar {
             Bar::Controls => self.controls_content(ctx),
-            Bar::Ink => Self::ink_bar_content(self.ink_items(screen)),
+            Bar::Ink => Self::ink_bar_content(self.ink_items(self.ink_room(screen))),
             Bar::View => Self::view_bar_content(),
         }
     }
@@ -375,7 +401,11 @@ impl Viewer {
             place.folded,
         );
         let band = (self.touch_input && !self.normal_host()).then_some(slide);
-        bar_rect(screen, &place, size, band)
+        let area = match bar {
+            Bar::Ink => self.ink_room(screen),
+            _ => screen,
+        };
+        bar_rect(area, &place, size, band)
     }
 
     /// The bar `bar` alone, as [`Viewer::show_bars`] draws it.
@@ -408,9 +438,9 @@ impl Viewer {
         let content = match bar {
             // The show tools bar's named 「쇼 마침」 is left out: it fits wherever it stood.
             Bar::Controls | Bar::View => return place,
-            Bar::Ink => Self::ink_bar_content(self.ink_items(screen)),
+            Bar::Ink => Self::ink_bar_content(self.ink_items(self.ink_room(screen))),
         };
-        fitting(place, content, screen, self.bar_metrics())
+        fitting(place, content, self.ink_room(screen), self.bar_metrics())
     }
 
     fn draw_bar(
@@ -426,7 +456,7 @@ impl Viewer {
         let content = self.content_of(ctx, bar, screen);
         let mut rect = self.bar_rect_of(ctx, bar, place, screen, slide);
         if let Some(other) = avoid {
-            rect = clear_of(rect, other, screen, upright);
+            rect = clear_of(rect, other, self.ink_room(screen), upright);
         }
         let m = self.bar_metrics();
         let across = bar_size(content, false, m, false);
@@ -442,7 +472,9 @@ impl Viewer {
             if !place.folded {
                 let command = match bar {
                     Bar::Controls => self.controls_buttons(ui),
-                    Bar::Ink => self.ink_buttons(ui, upright, self.ink_items(screen)),
+                    Bar::Ink => {
+                        self.ink_buttons(ui, upright, self.ink_items(self.ink_room(screen)))
+                    }
                     Bar::View => self.view_buttons(ui, upright),
                 };
                 pressed = pressed.or(command);
@@ -685,7 +717,7 @@ impl Viewer {
                 }
             })
             .collect();
-        match tool_menu(&self.look, response, self.menu_kind(), true, &rows)? {
+        match tool_menu(&self.look, response, self.menu_kind(), false, &rows)? {
             ShowMenuPressed::Row(i) => commands.get(i).copied().flatten(),
             _ => None,
         }
