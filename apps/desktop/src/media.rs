@@ -567,11 +567,15 @@ fn start_script(file: &Path, kind: MediaKind, from: f64, gain: f64, looped: bool
     if kind == MediaKind::Video {
         lines.push("set presenting of d to true".into());
     }
-    if kind == MediaKind::Audio {
-        // A sound shows no picture: its window stays out of the way.
-        lines.push("set miniaturized of (first window whose document is d) to true".into());
-    }
     lines.push("play d".into());
+    if kind == MediaKind::Audio {
+        // A sound shows no picture: its window stays out of the way. QuickTime Player finds a
+        // document's window by its name; a window it cannot fold leaves the sound playing.
+        lines.push(
+            "try\nset miniaturized of (first window whose name is (name of d)) to true\nend try"
+                .into(),
+        );
+    }
     // The file's length, in seconds, for the show's clock.
     lines.push("return duration of d".into());
     lines.join("\n")
@@ -813,11 +817,27 @@ mod tests {
         assert!(s.contains("set audio volume of d to 0.800"), "{s}");
         assert!(s.contains("set looping of d to true"), "{s}");
         assert!(s.contains("set presenting of d to true"), "{s}");
-        assert!(s.contains("play d\nreturn duration of d"), "{s}");
+        assert!(s.contains("play d"), "{s}");
+        assert!(s.ends_with("return duration of d"), "{s}");
         assert_eq!(
             bounds(Rect::from_min_max(pos2(10.4, 20.6), pos2(110.0, 220.0))),
             "{10, 21, 110, 220}"
         );
+    }
+
+    /// A sound plays before its window is folded, and a window QuickTime Player cannot find
+    /// does not keep it from playing (QuickTime Player does not compare a window's document).
+    #[test]
+    fn a_sound_plays_before_its_window_is_folded_and_a_fold_that_fails_is_passed_over() {
+        let s = start_script(Path::new("/tmp/1.wav"), MediaKind::Audio, 0.0, 1.0, false);
+        let play = s.find("play d").expect("plays");
+        let fold = s.find("set miniaturized").expect("folds");
+        assert!(play < fold, "{s}");
+        assert!(
+            s.contains("try\nset miniaturized of (first window whose name is (name of d))"),
+            "{s}"
+        );
+        assert!(!s.contains("whose document is"), "{s}");
     }
 
     #[test]
