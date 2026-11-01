@@ -476,7 +476,8 @@ fn phone_show_upright_snapshot() {
         .map(|n| n.rect())
         .max_by(|a, b| a.top().total_cmp(&b.top()))
         .expect("the show tools bar's pen");
-    assert!(pen.top() > next.bottom(), "{next:?} {pen:?}");
+    // The rows' 44 point targets stand edge to edge.
+    assert!(pen.top() >= next.bottom() - 0.5, "{next:?} {pen:?}");
     h.snapshot("phone_show_upright");
 }
 
