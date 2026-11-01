@@ -536,16 +536,18 @@ fn quoted(text: &str) -> String {
     format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
+/// The name QuickTime Player gives the document playing `file`, and its window: the file's name.
+fn document_name(file: &Path) -> String {
+    file.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
 /// The QuickTime Player document playing `file`, as an AppleScript reference.
 fn document(file: &Path) -> String {
     format!(
         "(first document whose name is {})",
-        quoted(
-            &file
-                .file_name()
-                .map(|n| n.to_string_lossy())
-                .unwrap_or_default()
-        )
+        quoted(&document_name(file))
     )
 }
 
@@ -636,7 +638,8 @@ fn bounds(rect: Rect) -> String {
 fn place_script(file: &Path, rect: Rect) -> String {
     let d = document(file);
     format!(
-        "if exists {d} then set bounds of (first window whose document is {d}) to {}",
+        "if exists {d} then set bounds of (first window whose name is {}) to {}",
+        quoted(&document_name(file)),
         bounds(rect)
     )
 }
@@ -659,9 +662,12 @@ fn quicktime(script: &str) -> io::Result<String> {
     let full = format!("tell application \"QuickTime Player\"\n{script}\nend tell");
     let out = Command::new("osascript").arg("-e").arg(full).output()?;
     if !out.status.success() {
-        return Err(io::Error::other(
-            String::from_utf8_lossy(&out.stderr).trim().to_owned(),
-        ));
+        // The script is named so that the log says which command failed.
+        return Err(io::Error::other(format!(
+            "{} (script: {})",
+            String::from_utf8_lossy(&out.stderr).trim(),
+            script.replace('\n', "; ")
+        )));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
@@ -811,6 +817,25 @@ mod tests {
         assert!(play < fold, "{s}");
         assert!(
             s.contains("try\nset miniaturized of (first window whose name is (name of d))"),
+            "{s}"
+        );
+        assert!(!s.contains("whose document is"), "{s}");
+    }
+
+    /// QuickTime Player does not compare a window's document: a script that asks for a window
+    /// `whose document is` a document stops with error -1700, and one that asks for a window
+    /// `whose name is (name of` the document stops with -10008, so a window is found by its
+    /// name written out, which is its document's.
+    #[test]
+    fn a_video_is_placed_by_its_windows_name_not_its_document() {
+        let s = place_script(
+            Path::new("/tmp/1.mp4"),
+            Rect::from_min_max(pos2(10.0, 20.0), pos2(110.0, 220.0)),
+        );
+        assert!(
+            s.contains(
+                "set bounds of (first window whose name is \"1.mp4\") to {10, 20, 110, 220}"
+            ),
             "{s}"
         );
         assert!(!s.contains("whose document is"), "{s}");
