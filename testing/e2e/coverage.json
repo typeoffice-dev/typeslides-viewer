@@ -367,6 +367,11 @@
     "web/show-grid-scroll": {
       "covers": []
     },
+    "web/show-failed-slide-change": {
+      "covers": [
+        "state:빌드와 오류 · 그리지 못한 슬라이드"
+      ]
+    },
     "web/show-trigger": {
       "covers": [
         "command:play-trigger@web"
