@@ -41,8 +41,9 @@ pub(super) struct Pending {
 /// How a write ended.
 #[derive(Debug)]
 pub(super) enum Outcome {
-    /// The edits up to this ticket are in the file.
-    Written { ticket: u64 },
+    /// The edits up to this ticket are in the file; `signature_dropped` when writing them
+    /// dropped the digital signature the file carried.
+    Written { ticket: u64, signature_dropped: bool },
     /// The write that began with this ticket failed: it and every edit made after it are not
     /// in the file.
     Failed { first: u64, error: SessionError },
@@ -187,7 +188,10 @@ fn run(shared: &Shared) {
         state = shared.lock();
         state.writing = false;
         match written {
-            Ok(()) => state.outcomes.push(Outcome::Written { ticket: last }),
+            Ok(signature_dropped) => state.outcomes.push(Outcome::Written {
+                ticket: last,
+                signature_dropped,
+            }),
             Err(error) => {
                 state.refusing = true;
                 state.queue.clear();
@@ -202,8 +206,9 @@ fn run(shared: &Shared) {
 }
 
 /// Writes `batch` into the file: each slide's edits, in order, applied to the file as it is
-/// on disk, then the file renamed into its place and its stamp kept.
-fn write(shared: &Shared, batch: &[Pending]) -> Result<(), SessionError> {
+/// on disk, then the file renamed into its place and its stamp kept. Says whether that dropped
+/// a digital signature.
+fn write(shared: &Shared, batch: &[Pending]) -> Result<bool, SessionError> {
     let io = |error| SessionError::Io {
         path: shared.file.clone(),
         error,
@@ -217,12 +222,15 @@ fn write(shared: &Shared, batch: &[Pending]) -> Result<(), SessionError> {
             .extend(pending.edits.iter().cloned());
     }
     let mut written = bytes.clone();
+    let mut signature_dropped = false;
     for (slide, edits) in &by_slide {
-        written = set_slide_ink(&written, *slide, edits, &shared.limits)
+        let next = set_slide_ink(&written, *slide, edits, &shared.limits)
             .map_err(SessionError::InkPackage)?;
+        signature_dropped |= !next.warnings.is_empty();
+        written = next.bytes;
     }
     if written == bytes {
-        return Ok(());
+        return Ok(false);
     }
     // The lock is held from the rename to the stamp, so the session never compares the file
     // with the stamp of the write before.
@@ -231,5 +239,5 @@ fn write(shared: &Shared, batch: &[Pending]) -> Result<(), SessionError> {
     // A file the stamp cannot be read of reads as changed from outside, which is imported
     // again, not lost.
     *own = Stamp::of(&shared.file).ok();
-    Ok(())
+    Ok(signature_dropped)
 }

@@ -574,6 +574,37 @@ fn a_write_that_fails_takes_back_every_edit_not_written() {
 }
 
 #[test]
+fn ink_written_in_the_background_to_a_signed_pptx_says_once_that_the_signature_went() {
+    let dir = scratch("ink-background-signed");
+    let file = dir.join("talk.pptx");
+    let original = slideglance_doc::export_pptx(&deck_files(), ENTRY, None).unwrap();
+    std::fs::write(&file, signed::signed(&original)).unwrap();
+    let mut s = Session::view_pptx(
+        PackageOrigin::File(file.clone()),
+        &ReadLimits::default(),
+        None,
+    )
+    .unwrap();
+    s.write_ink_in_background(std::sync::Arc::new(|| {}));
+    // Answered before the file is written, so the answer cannot say what the write found.
+    assert_eq!(add(&mut s, 1, 2_540_160.0).saved, Saved::File);
+    s.finish_ink_writes();
+    assert!(s.take_ink_signature_dropped());
+    assert!(!s.take_ink_signature_dropped());
+    let zip = zip::ZipArchive::new(Cursor::new(std::fs::read(&file).unwrap())).unwrap();
+    assert!(
+        !zip.file_names()
+            .any(|n| n.unwrap().starts_with("_xmlsignatures/")),
+        "the signature parts are still in the file"
+    );
+    // The signature is gone: the next write has none to drop.
+    add(&mut s, 1, 3_810_240.0);
+    s.finish_ink_writes();
+    assert!(!s.take_ink_signature_dropped());
+    assert!(s.take_ink_lost().is_none());
+}
+
+#[test]
 fn hiding_a_slide_waits_for_the_ink_written_in_the_background() {
     let (mut s, file, original) =
         viewed_in_background("ink-background-hide", std::sync::Arc::new(|| {}));

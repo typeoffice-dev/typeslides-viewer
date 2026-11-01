@@ -142,6 +142,15 @@ impl Viewer {
         ));
     }
 
+    /// A write of the ink, made after the session answered it, dropped the digital signature
+    /// the file carried: the bar says so, as it does for an answer that says it.
+    pub(crate) fn ink_signature_dropped(&mut self) {
+        self.ink_bar = Some((
+            MessageKind::Warning,
+            Message::from(VIEWER_SIGNATURE_DROPPED),
+        ));
+    }
+
     /// Whether the show holds ink drawn in it, which ending it asks to keep.
     pub(crate) fn show_ink_to_keep(&self) -> bool {
         self.show_ink().is_some_and(|t| t.ink.any())

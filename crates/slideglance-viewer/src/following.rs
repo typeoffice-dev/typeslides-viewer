@@ -202,6 +202,7 @@ impl Viewer {
                     self.own_build = true;
                     self.ink_unsaved(&reason);
                 }
+                Event::InkSignatureDropped => self.ink_signature_dropped(),
                 // A variant this window picked is no change from outside either.
                 Event::Variant(_) => self.own_build = true,
                 Event::Waiting => self.refresh.waiting = true,

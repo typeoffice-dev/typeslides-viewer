@@ -107,6 +107,9 @@ pub enum Event<P> {
     /// and `reason` is why the file could not be written. Followed by the snapshot of the
     /// build without them ([`Event::Built`]).
     InkUnsaved { from: u64, reason: SessionError },
+    /// A write of the PPTX file's ink dropped the digital signature the file carried, as
+    /// PowerPoint drops it; the edits answered stand.
+    InkSignatureDropped,
 }
 
 /// What the window tells the thread.
@@ -476,16 +479,19 @@ impl<P> Worker<P> {
         }
     }
 
-    /// Tells the window the ink edits the file could not take, with the build without them;
-    /// says whether the window still listens.
+    /// Tells the window what the background writes of the ink found: the edits the file could
+    /// not take, with the build without them, and a signature the file lost; says whether the
+    /// window still listens.
     fn unsaved(&self, session: &mut Session) -> bool {
-        let Some(lost) = session.take_ink_lost() else {
-            return true;
-        };
-        self.send(Event::InkUnsaved {
-            from: lost.from,
-            reason: lost.reason,
-        }) && self.send(Event::Built(Snapshot::take(session, self.describe)))
+        if let Some(lost) = session.take_ink_lost()
+            && !(self.send(Event::InkUnsaved {
+                from: lost.from,
+                reason: lost.reason,
+            }) && self.send(Event::Built(Snapshot::take(session, self.describe))))
+        {
+            return false;
+        }
+        !session.take_ink_signature_dropped() || self.send(Event::InkSignatureDropped)
     }
 
     /// Drains the watch and builds what it reported; says whether the window still listens.
