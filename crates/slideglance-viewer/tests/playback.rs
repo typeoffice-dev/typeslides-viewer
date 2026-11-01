@@ -277,6 +277,60 @@ fn onto_steps(ctx: &Context, v: &mut Viewer) -> u32 {
 }
 
 #[test]
+fn the_change_out_of_a_slide_that_cannot_be_drawn_names_no_error_on_the_slide_it_comes_into() {
+    let ctx = Context::default();
+    let dir = scratch("play-failed-outgoing");
+    let deck = MotionDeck {
+        broken: true,
+        ..MotionDeck::default()
+    };
+    let file = deck.pptx(&dir, "broken.pptx", r#"<p:showPr loop="0"/>"#);
+    let session = Session::view_pptx(
+        PackageOrigin::File(file),
+        &READ_LIMITS,
+        Some(common::app_fonts()),
+    )
+    .unwrap();
+    let mut v = built(Viewer::new(session));
+    v.set_view(View::Show);
+    let mut ms = 0;
+    let drawing = Instant::now() + Duration::from_secs(60);
+    while v.slide_problem().is_none() {
+        assert!(
+            Instant::now() < drawing,
+            "slide 1 never said it cannot be drawn"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+        ms += 16;
+        frame_at(&ctx, &mut v, ms, Vec::new());
+    }
+    let first = v.slide_problem().cloned();
+    ms += 10;
+    frame_at(&ctx, &mut v, ms, key(Key::Space));
+    assert_eq!(
+        in_transition(&v).map(|(s, _)| s),
+        Some(1),
+        "the fade into slide 2"
+    );
+    let played = v.canvas().played().work().played;
+    ms += FADE_MS / 2;
+    frame_at(&ctx, &mut v, ms, Vec::new());
+    assert_eq!(
+        v.slide_problem().cloned(),
+        first,
+        "the change names no error on slide 2: it only says slide 1 cannot be drawn"
+    );
+    assert!(
+        v.canvas().played().work().played > played,
+        "the fade is drawn through the playback, from black"
+    );
+    ms += FADE_MS;
+    frame_at(&ctx, &mut v, ms, Vec::new());
+    assert_eq!(step(&v).map(|(s, k, _)| (s, k)), Some((1, 0)));
+    assert_eq!(v.slide_problem().cloned(), first);
+}
+
+#[test]
 fn the_show_starts_with_the_first_slides_transition_from_black() {
     let ctx = Context::default();
     let deck = MotionDeck {

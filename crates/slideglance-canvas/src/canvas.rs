@@ -1142,9 +1142,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             } if !laid_out(state, *from) => {
                 return Ok(Prepared::Ready);
             }
-            Playing::Transition { from, .. } => from
-                .map(|from| state.cache.drawn(self.deck, from, &options))
-                .transpose()?,
+            Playing::Transition { from, .. } => self.outgoing(state, *from, &options),
             Playing::Step { .. } => None,
         };
         let Some(played) = state.played.played(
@@ -1406,9 +1404,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         let scale = scale.min(side / w.max(h).max(1.0));
         state.played.fit_budget(slide_bytes((w, h), scale));
         let from = match playing {
-            Playing::Transition { from, .. } => from
-                .map(|from| state.cache.drawn(self.deck, from, options))
-                .transpose()?,
+            Playing::Transition { from, .. } => self.outgoing(state, *from, options),
             Playing::Step { .. } => None,
         };
         let Some(played) = state.played.played(
@@ -1435,6 +1431,20 @@ impl<'a, 'o> Canvas<'a, 'o> {
             scale,
             t.slide_rect(drawn.size()),
         )
+    }
+
+    /// The drawing of the slide `from` that a change to this canvas's slide fades out, or
+    /// `None` when it comes from black (no slide) or that slide cannot be drawn. The failure
+    /// of the slide it comes from is shown in that slide's own place and is not this slide's:
+    /// the change starts from black, as a show that comes from no slide does, and this slide
+    /// shows no error.
+    fn outgoing(
+        &self,
+        state: &mut CanvasState,
+        from: Option<usize>,
+        options: &RenderOptions<'_>,
+    ) -> Option<Arc<DrawnSlide>> {
+        from.and_then(|from| state.cache.drawn(self.deck, from, options).ok())
     }
 
     /// ⌘+, ⌘− and ⌘0 while no other widget has the keyboard and the host has not kept them
