@@ -53,6 +53,10 @@ export const failedSlideScenarios = [
         await sleep(500);
         await web.press(chord(ctx, "from-start"));
         await sleep(2500);
+        // The slide that cannot be drawn stands as the card on the show's black.
+        const standing = whiteShare(decodePngBytes(await web.page.screenshot()));
+        ctx.rec.notes.push(`the white share of slide 1's area before the press: ${standing.toFixed(2)}`);
+        if (standing < 0.5) throw new Error("slide 1 cannot be drawn and the show does not stand its card there");
         const cdp = await web.context.newCDPSession(web.page);
         const frames = [];
         cdp.on("Page.screencastFrame", (frame) => {
