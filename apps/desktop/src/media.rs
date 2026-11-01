@@ -198,11 +198,17 @@ impl Worker {
         Ok(path)
     }
 
-    /// A new file of the folder for a medium of format `ext`, the next number naming it.
+    /// A new file of the folder for a medium of format `ext`, named after the folder and the
+    /// next number: QuickTime Player tells its documents apart by name alone, and no other
+    /// host's folder has this name.
     fn new_file(&mut self, ext: &str) -> io::Result<(PathBuf, File)> {
         let folder = self.folder()?;
         self.files += 1;
-        let path = folder.join(format!("{}.{ext}", self.files));
+        let stem = folder.file_name().map_or_else(
+            || "slideglance-media".to_owned(),
+            |n| n.to_string_lossy().into_owned(),
+        );
+        let path = folder.join(format!("{stem}-{}.{ext}", self.files));
         let file = create_new(&path)?;
         Ok((path, file))
     }
@@ -531,8 +537,13 @@ fn quoted(text: &str) -> String {
 /// The QuickTime Player document playing `file`, as an AppleScript reference.
 fn document(file: &Path) -> String {
     format!(
-        "(first document whose path is {})",
-        quoted(&file.to_string_lossy())
+        "(first document whose name is {})",
+        quoted(
+            &file
+                .file_name()
+                .map(|n| n.to_string_lossy())
+                .unwrap_or_default()
+        )
     )
 }
 
@@ -743,6 +754,11 @@ mod tests {
         );
         let folder = path.parent().expect("a folder");
         let name = folder.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        assert_eq!(
+            path.file_name().and_then(|n| n.to_str()),
+            Some(format!("{name}-1.mp4").as_str()),
+            "named after its folder, so no other host's player has its name"
+        );
         assert!(
             name.starts_with("slideglance-media-")
                 && name != format!("slideglance-media-{}", std::process::id())
@@ -809,7 +825,7 @@ mod tests {
         let file = Path::new("/tmp/1.mp4");
         assert!(
             seek_script(file, 250.0, true)
-                .ends_with("play (first document whose path is \"/tmp/1.mp4\")"),
+                .ends_with("play (first document whose name is \"1.mp4\")"),
             "{}",
             seek_script(file, 250.0, true)
         );
