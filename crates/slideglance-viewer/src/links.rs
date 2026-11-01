@@ -33,6 +33,7 @@ use crate::keys;
 use crate::link_target::{Refusal, confirmed, lexical, unasked};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::recent::RecentKind;
+use crate::web_address::WebAddress;
 use crate::{View, Viewer};
 
 /// The schemes a link opens in the system's browser.
@@ -96,8 +97,9 @@ pub(crate) enum LinkDialog {
 pub(crate) enum Follow {
     /// A move through the show.
     Jump(SlideJump),
-    /// A web page or a mail address, opened in the system's browser.
-    Web(String),
+    /// A web page or a mail address, parsed and written out again, opened in the system's
+    /// browser.
+    Web(WebAddress),
     /// A request the viewer answers with a dialog.
     Ask(LinkRequest),
     /// Nothing: a link whose scheme runs code (`javascript:`) is never followed.
@@ -115,7 +117,8 @@ pub(crate) fn follow(link: &Link) -> Follow {
         Link::Url(url) => {
             let lower = url.trim_start().to_ascii_lowercase();
             if WEB_SCHEMES.iter().any(|s| lower.starts_with(s)) {
-                Follow::Web(url.clone())
+                // An address that fails the check is not followed, and is no file either.
+                WebAddress::parse_link(url).map_or(Follow::Refused, Follow::Web)
             } else {
                 Follow::Ask(LinkRequest::File { file: url.clone() })
             }
@@ -258,7 +261,7 @@ impl Viewer {
         }
         match follow(link) {
             Follow::Jump(jump) => self.jump(jump),
-            Follow::Web(url) => ctx.open_url(OpenUrl::new_tab(url)),
+            Follow::Web(address) => ctx.open_url(OpenUrl::new_tab(address.as_str())),
             Follow::Ask(request) => self.ask_link(request),
             Follow::Refused => {}
         }
@@ -516,17 +519,74 @@ mod tests {
 
     use super::*;
 
+    /// A hyperlink that names a web or mail address is followed only as the address written out
+    /// again; one that fails the check is not followed and is not taken for a file.
+    #[test]
+    fn a_web_link_is_followed_only_as_a_checked_address() {
+        let followed = |url: &str| match follow(&Link::Url(url.to_owned())) {
+            Follow::Web(a) => a.as_str().to_owned(),
+            other => panic!("{url:?} is {other:?}"),
+        };
+        assert_eq!(followed("HTTPS://Example.COM/A"), "https://example.com/A");
+        assert_eq!(
+            followed("  https://example.com/x  "),
+            "https://example.com/x"
+        );
+        assert_eq!(followed("https://a.com/x,\"y\""), "https://a.com/x,%22y%22");
+        assert_eq!(
+            followed("mailto:a@example.com?subject=Hi"),
+            "mailto:a@example.com?subject=Hi"
+        );
+        for url in [
+            "javascript:alert(1)",
+            "https://user:pw@a.com/x",
+            "https://a.com@evil.example/",
+            "https://a.com/\u{7}",
+            "https://a.com/\r\nHost: x",
+            "https://a.com/\tx",
+            "https://a.com/\\x",
+            "https:///nohost",
+            "https:a.com/x",
+            "https://a%2ecom/x",
+            "http://",
+            "mailto:",
+            "mailto://a.com/x",
+            "mailto:a@b.com\nbcc:x@y.com",
+            "mailto:\u{202e}a@b.com",
+        ] {
+            assert_eq!(
+                follow(&Link::Url(url.to_owned())),
+                Follow::Refused,
+                "{url:?}"
+            );
+        }
+        let long = format!("https://a.com/{}", "a".repeat(3000));
+        assert_eq!(follow(&Link::Url(long)), Follow::Refused);
+        // `file:` and `data:` are no web scheme: they are never handed to the browser.
+        for url in [
+            "file:///etc/passwd",
+            "data:text/html,<script>1</script>",
+            "ms-msdt:/id",
+        ] {
+            assert!(
+                !matches!(follow(&Link::Url(url.to_owned())), Follow::Web(_)),
+                "{url}"
+            );
+        }
+    }
+
     #[test]
     fn a_link_is_followed_by_its_kind() {
         let next = Link::Slide(SlideJump::Next);
         assert_eq!(follow(&next), Follow::Jump(SlideJump::Next));
+        let web = |url: &str| Follow::Web(WebAddress::parse_link(url).expect("an address"));
         assert_eq!(
             follow(&Link::Url("https://example.com".to_owned())),
-            Follow::Web("https://example.com".to_owned())
+            web("https://example.com")
         );
         assert_eq!(
             follow(&Link::Url("MAILTO:a@example.com".to_owned())),
-            Follow::Web("MAILTO:a@example.com".to_owned())
+            web("mailto:a@example.com")
         );
         // A hyperlink to a document on the disk is a file: it is checked and asked about.
         assert_eq!(

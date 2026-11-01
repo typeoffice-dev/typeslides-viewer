@@ -1,8 +1,9 @@
-//! The address of an online video, checked before any host receives it (viewer.md 「미디어」).
+//! The address a deck names for an online video or a hyperlink, checked before any host receives
+//! it (viewer.md 「미디어」, 「하이퍼링크와 동작」).
 //!
 //! A deck names the address, so it is untrusted text that the desktop hands to the system's URL
-//! opener and the web app to the `src` of a sandboxed frame. Only a [`WebAddress`] reaches
-//! either, and one is made only here: the text must be an `http` or `https` URL in the plain
+//! opener and the web app to the `src` of a sandboxed frame or to a new tab. Only a
+//! [`WebAddress`] reaches any of them, and one is made only here: the text must be an `http` or `https` URL in the plain
 //! `scheme://host/...` shape, with no user information, no control, white space or hidden
 //! formatting character, no backslash and no length past [`MAX_LENGTH`]. The host receives the
 //! parsed address written out again (ASCII, percent-encoded, the host in lower case and
@@ -37,17 +38,55 @@ pub enum WebAddressError {
 }
 
 impl WebAddress {
-    /// The address `raw` names, parsed and written out again.
+    /// The `http` or `https` address `raw` names, parsed and written out again.
     ///
     /// # Errors
     /// The first rule `raw` breaks: see [`WebAddressError`].
     pub fn parse(raw: &str) -> Result<Self, WebAddressError> {
+        Self::check(raw)?;
+        Self::parse_web(raw)
+    }
+
+    /// The address of a hyperlink: an `http` or `https` address as [`WebAddress::parse`] reads
+    /// it, or a `mailto:` address (an opaque `mailto:name@host?subject=...`, never
+    /// `mailto://...`), written out again. Spaces around `raw` are not part of it.
+    ///
+    /// # Errors
+    /// The first rule `raw` breaks: see [`WebAddressError`].
+    pub fn parse_link(raw: &str) -> Result<Self, WebAddressError> {
+        let raw = raw.trim_matches(' ');
+        Self::check(raw)?;
+        match raw.split_once(':') {
+            Some((scheme, rest)) if scheme.eq_ignore_ascii_case("mailto") => {
+                if rest.is_empty() || rest.starts_with('/') {
+                    return Err(WebAddressError::Scheme);
+                }
+                let url = Url::parse(raw).map_err(|_| WebAddressError::Parse)?;
+                if url.scheme() != "mailto" || url.has_authority() || !url.cannot_be_a_base() {
+                    return Err(WebAddressError::Scheme);
+                }
+                let written = String::from(url);
+                if written.len() > MAX_LENGTH {
+                    return Err(WebAddressError::TooLong);
+                }
+                Ok(WebAddress(written))
+            }
+            _ => Self::parse_web(raw),
+        }
+    }
+
+    /// The length and character rules every address meets.
+    fn check(raw: &str) -> Result<(), WebAddressError> {
         if raw.len() > MAX_LENGTH {
             return Err(WebAddressError::TooLong);
         }
         if raw.chars().any(is_refused_char) {
             return Err(WebAddressError::Character);
         }
+        Ok(())
+    }
+
+    fn parse_web(raw: &str) -> Result<Self, WebAddressError> {
         // The shape is read from the text itself: the URL standard accepts `https:/host`,
         // `https:host` and `https:///host` and strips what a stricter parser keeps.
         let (scheme, rest) = raw.split_once("://").ok_or(WebAddressError::Scheme)?;
