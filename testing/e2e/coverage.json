@@ -855,6 +855,11 @@
     },
     "desktop/show-media": {
       "covers": [
+        "state:슬라이드 쇼와 발표자 보기 · 미디어 재생"
+      ]
+    },
+    "desktop/show-media-commands": {
+      "covers": [
         "command:media-mute@desktop",
         "command:media-next-bookmark@desktop",
         "command:media-play-pause@desktop",
@@ -863,8 +868,7 @@
         "command:media-seek-forward@desktop",
         "command:media-stop@desktop",
         "command:media-volume-down@desktop",
-        "command:media-volume-up@desktop",
-        "state:슬라이드 쇼와 발표자 보기 · 미디어 재생"
+        "command:media-volume-up@desktop"
       ]
     },
     "desktop/show-media-features": {

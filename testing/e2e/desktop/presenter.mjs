@@ -52,7 +52,7 @@ function presenterMask([w, h]) {
 }
 
 /// The app's windows on the screen, by size: the one `size` points large and the others.
-async function windowsBy(app, size) {
+export async function windowsBy(app, size) {
   // A window on the whole of a display brings a title bar strip above it, which is no window.
   const all = (await app.windows()).filter((w) => w.bounds[1] >= 0 && w.bounds[3] > 40);
   const fits = (w) => Math.abs(w.bounds[2] - size[0]) < 2 && Math.abs(w.bounds[3] - size[1]) < 2;
@@ -60,7 +60,7 @@ async function windowsBy(app, size) {
 }
 
 /// Waits until the app shows `count` windows, one of them `size` points large.
-async function waitWindows(app, count, size, what) {
+export async function waitWindows(app, count, size, what) {
   let last;
   try {
     return await app.until(what, async () => {
@@ -99,7 +99,7 @@ async function nextUntil(ctx, app, text, most) {
 
 /// Opens 설정 › 슬라이드 쇼 and picks for 「쇼를 띄울 디스플레이」 the display that is neither the
 /// automatic choice nor the added one: the main display; back to the view after.
-async function showOnMainDisplay(ctx, app) {
+export async function showOnMainDisplay(ctx, app) {
   await openSettings(ctx, app, "viewer-settings-section-show");
   const name = ctx.t("viewer-settings-show-display");
   const dropdown = await app.waitFor({ role: "AXPopUpButton", contains: name }, `the dropdown 「${name}」`);
