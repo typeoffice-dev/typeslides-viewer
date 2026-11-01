@@ -114,6 +114,10 @@ struct Player {
     copy: bool,
     looped: bool,
     video: bool,
+    /// Whether the show paused it: a seek of a paused player stays paused.
+    paused: bool,
+    /// Whether its file's end was reported, so it is reported once until it plays again.
+    ended: bool,
 }
 
 struct Worker {
@@ -215,9 +219,23 @@ impl Worker {
                 full_screen: _,
                 captions: _,
             } => self.start(id, &file, kind, from, gain, looped),
-            HostCommand::Pause { id, at } => self.on(&id, |f| pause_script(f, at)),
-            HostCommand::Resume { id, from } => self.on(&id, |f| resume_script(f, from)),
-            HostCommand::Seek { id, to } => self.on(&id, |f| seek_script(f, to)),
+            HostCommand::Pause { id, at } => {
+                self.mark(&id, true);
+                self.on(&id, |f| pause_script(f, at))
+            }
+            HostCommand::Resume { id, from } => {
+                self.mark(&id, false);
+                self.on(&id, |f| resume_script(f, from))
+            }
+            HostCommand::Seek { id, to } => {
+                // A player not paused plays on from the point, also after it stopped at its
+                // file's end (a repeat of its span).
+                let paused = self.players.get(&id).is_some_and(|p| p.paused);
+                if let Some(p) = self.players.get_mut(&id) {
+                    p.ended = false;
+                }
+                self.on(&id, |f| seek_script(f, to, !paused))
+            }
             HostCommand::Gain { id, gain } => self.on(&id, |f| gain_script(f, gain)),
             HostCommand::Stop { id } => {
                 self.stop(&id);
@@ -268,6 +286,8 @@ impl Worker {
                     copy,
                     looped,
                     video: kind == MediaKind::Video,
+                    paused: false,
+                    ended: false,
                 },
             );
             return open_in_system(&path);
@@ -290,9 +310,19 @@ impl Worker {
                 copy,
                 looped,
                 video: kind == MediaKind::Video,
+                paused: false,
+                ended: false,
             },
         );
         Ok(())
+    }
+
+    /// Records whether the show paused `id`'s player; either way it plays from its point again.
+    fn mark(&mut self, id: &PlayerId, paused: bool) {
+        if let Some(p) = self.players.get_mut(id) {
+            p.paused = paused;
+            p.ended = false;
+        }
     }
 
     /// Runs the script `script` makes for the file of `id`'s player.
@@ -365,17 +395,20 @@ impl Worker {
         let watched: Vec<(PlayerId, PathBuf)> = self
             .players
             .iter()
-            .filter(|(_, p)| !p.looped)
+            .filter(|(_, p)| !p.looped && !p.paused && !p.ended)
             .map(|(id, p)| (id.clone(), p.file.clone()))
             .collect();
         for (id, file) in watched {
             match quicktime(&ended_script(&file)) {
+                // The show decides what the end means: a stop, or a repeat it seeks back for.
                 Ok(answer) if answer.trim() == "true" => {
                     self.ended
                         .lock()
                         .unwrap_or_else(PoisonError::into_inner)
                         .push(id.clone());
-                    self.stop(&id);
+                    if let Some(p) = self.players.get_mut(&id) {
+                        p.ended = true;
+                    }
                 }
                 Ok(_) => {}
                 Err(e) => log::warn!("media: {e}"),
@@ -543,8 +576,13 @@ fn resume_script(file: &Path, from: f64) -> String {
     format!("set current time of {d} to {}\nplay {d}", seconds(from))
 }
 
-fn seek_script(file: &Path, to: f64) -> String {
-    format!("set current time of {} to {}", document(file), seconds(to))
+fn seek_script(file: &Path, to: f64, play: bool) -> String {
+    let d = document(file);
+    let moved = format!("set current time of {d} to {}", seconds(to));
+    match play {
+        true => format!("{moved}\nplay {d}"),
+        false => moved,
+    }
 }
 
 fn gain_script(file: &Path, gain: f64) -> String {
@@ -764,5 +802,17 @@ mod tests {
             bounds(Rect::from_min_max(pos2(10.4, 20.6), pos2(110.0, 220.0))),
             "{10, 21, 110, 220}"
         );
+    }
+
+    #[test]
+    fn a_seek_plays_on_unless_the_player_is_paused() {
+        let file = Path::new("/tmp/1.mp4");
+        assert!(
+            seek_script(file, 250.0, true)
+                .ends_with("play (first document whose path is \"/tmp/1.mp4\")"),
+            "{}",
+            seek_script(file, 250.0, true)
+        );
+        assert!(!seek_script(file, 250.0, false).contains("play"));
     }
 }

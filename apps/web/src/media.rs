@@ -36,6 +36,8 @@ struct Player {
     urls: Vec<String>,
     full_screen: bool,
     listeners: Vec<Listener>,
+    /// Whether the show paused it: a seek of a paused player stays paused.
+    paused: bool,
 }
 
 /// What the elements report until the viewer asks: the players that reached their file's end,
@@ -117,20 +119,32 @@ fn run(state: &mut State, document: &Document, command: HostCommand) {
             }
         }
         HostCommand::Pause { id, at } => {
+            if let Some(player) = state.players.get_mut(&id) {
+                player.paused = true;
+            }
             if let Some(media) = media_of(state, &id) {
                 let _ = media.pause();
                 media.set_current_time(at / 1000.0);
             }
         }
         HostCommand::Resume { id, from } => {
+            if let Some(player) = state.players.get_mut(&id) {
+                player.paused = false;
+            }
             if let Some(media) = media_of(state, &id) {
                 media.set_current_time(from / 1000.0);
                 let _ = media.play();
             }
         }
         HostCommand::Seek { id, to } => {
+            // A player not paused plays on from the point, also after it stopped at its file's
+            // end (a repeat of its span).
+            let paused = state.players.get(&id).is_some_and(|p| p.paused);
             if let Some(media) = media_of(state, &id) {
                 media.set_current_time(to / 1000.0);
+                if !paused {
+                    let _ = media.play();
+                }
             }
         }
         HostCommand::Gain { id, gain } => {
@@ -258,6 +272,7 @@ fn start(
             urls,
             full_screen,
             listeners: Vec::new(),
+            paused: false,
         });
     }
     let tag = match kind {
@@ -316,6 +331,7 @@ fn start(
         urls,
         full_screen,
         listeners: vec![("ended", on_end), ("loadedmetadata", on_meta)],
+        paused: false,
     })
 }
 
