@@ -78,6 +78,7 @@ impl Session {
             file: file.clone(),
             bytes: bytes.clone(),
         }));
+        #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
         let mut saved = InkSaved {
             saved: self.saved_to(),
             added: change.added.clone(),
