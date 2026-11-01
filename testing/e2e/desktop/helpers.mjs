@@ -84,7 +84,17 @@ export function chords(ctx, id) {
 /// Starts the viewer in `home` (a scratch folder made when absent) with `args`, sized to the
 /// viewer.md window.
 export async function start(ctx, { home, args = [], size = WINDOW, env } = {}) {
-  const app = await App.start({ lane: ctx.lane, home: home ?? ctx.folder("home"), args, env });
+  // Launching again right after an app stopped can be refused by the system once: a person
+  // opens it again, so the launch is tried up to three times.
+  let app;
+  for (let tries = 1; !app; tries++) {
+    try {
+      app = await App.start({ lane: ctx.lane, home: home ?? ctx.folder("home"), args, env });
+    } catch (e) {
+      if (tries >= 3) throw e;
+      await settle(3000);
+    }
+  }
   if (size) await app.resize(size[0], size[1]);
   return app;
 }

@@ -219,9 +219,8 @@ export const inkScenarios = [
           await app.capture(join(evidence, "show-ink-menu.png"));
           await app.key(KEY_CODES.Escape, [], "closing the ink menu");
           await app.key(KEY_CODES.C, ["cmd"], "⌘C");
-          await settle(600);
-          const copied = execFileSync("pbpaste", { encoding: "utf8" });
-          check(copied.startsWith("SlideGlance ink"), `the copy puts a line on the clipboard: 「${copied}」`);
+          await app.until("the copy's line on the clipboard", async () =>
+            execFileSync("pbpaste", { encoding: "utf8" }).startsWith("SlideGlance ink"), 10000);
           await app.key(KEY_CODES.V, ["cmd"], "⌘V");
           await app.until("the pasted line written into the file", async () => inkParts(file) === before + 1, 20000);
           await app.key(KEY_CODES.Delete, [], "Delete");
@@ -229,6 +228,7 @@ export const inkScenarios = [
 
           // Ending the show asks whether to keep the ink; 「예」 writes it into the file.
           await app.key(KEY_CODES.Escape, [], "Esc: the tool off");
+          await settle(500);
           await app.key(KEY_CODES.Escape, [], "Esc: the show ends");
           const prompt = { role: "AXStaticText", contains: ctx.t("viewer-show-keep-ink").slice(0, 10) };
           await app.waitFor(prompt, "the prompt 「잉크 주석을 유지하시겠습니까?」", 10000);
@@ -307,11 +307,14 @@ export const inkScenarios = [
           const large = await buttonSide(app, label(ctx, "ink-select"));
           check(large === 44, `「크게」 draws a bar button ${large} points, not 44`);
           await app.capture(join(evidence, "bars-large.png"));
+          // The slide is drawn before the pen is: a stroke on a slide still drawing is lost.
+          await settle(2500);
           await app.key(KEY_CODES.P, ["cmd"], "⌘P");
-          await stroke(app, w, [[0.2, 0.3], [0.4, 0.3]], "a pen stroke");
+          await stroke(app, w, [[0.2, 0.3], [0.25, 0.31], [0.3, 0.3], [0.35, 0.31], [0.4, 0.3]], "a pen stroke");
           await app.key(KEY_CODES.Escape, [], "Esc: the pen off");
+          await settle(500);
           await app.key(KEY_CODES.Escape, [], "Esc: the show ends");
-          await app.waitFor({ role: "AXStaticText", contains: ctx.t("viewer-show-keep-ink").slice(0, 10) }, "the keep prompt", 10000);
+          await app.waitFor({ role: "AXStaticText", contains: ctx.t("viewer-show-keep-ink").slice(0, 10) }, "the keep prompt", 20000);
           await app.press({ role: "AXButton", name: ctx.t("viewer-show-keep-ink-yes") }, 0, "「예」");
           const failed = ctx.t("viewer-ink-failed", { reason: "" }).trim();
           await app.waitFor({ role: "AXStaticText", contains: failed.slice(0, 10) }, "the bar 「잉크를 저장하지 못했습니다」", 20000);
