@@ -133,6 +133,39 @@ fn a_press_on_a_video_plays_it_through_the_host_and_another_pauses_it() {
 }
 
 #[test]
+fn a_player_the_person_closed_stops_the_media_and_a_press_plays_it_again() {
+    let (mut h, recorder) = show("media-closed-player");
+    recorder.take();
+    press(&mut h, centre(CLIP));
+    let commands = recorder.take();
+    let id = starts(&commands)[0].0.clone();
+    assert_eq!(h.state().viewer.show_media().len(), 1);
+    recorder.close(id.clone());
+    h.run_steps(4);
+    assert!(
+        h.state().viewer.show_media().is_empty(),
+        "the media the person closed is not playing"
+    );
+    assert!(
+        recorder
+            .take()
+            .iter()
+            .any(|c| matches!(c, HostCommand::Stop { id: stopped } if *stopped == id)),
+        "the host is told to let its player go"
+    );
+    // A press plays it again; a show that took it for playing would pause it.
+    press(&mut h, centre(CLIP));
+    let commands = recorder.take();
+    assert_eq!(starts(&commands).len(), 1, "{commands:?}");
+    assert!(
+        !commands
+            .iter()
+            .any(|c| matches!(c, HostCommand::Pause { .. })),
+        "{commands:?}"
+    );
+}
+
+#[test]
 fn a_press_on_a_sound_plays_it_and_its_end_lets_it_go() {
     let (mut h, recorder) = show("media-press-sound");
     recorder.take();

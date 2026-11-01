@@ -290,6 +290,15 @@ export const mediaScenarios = [
         closePlayers();
         await app.until("the show's window drawn again", async () => (await app.find({ role: "AXImage", name: `슬라이드 ${MEDIA_SLIDE}` })) !== null);
 
+        // The person closed the player: the show noticed that the video ended, so a press plays
+        // it again (a show that took it for playing would pause it).
+        await settle(1500);
+        await app.pointer(clip[0], clip[1], true, "a press on the video after its player was closed");
+        await app.until("the video playing again", async () => players().some((p) => p.file.endsWith(".mp4") && p.playing));
+        closePlayers();
+        await app.until("the show's window drawn again after the second video", async () => (await app.find({ role: "AXImage", name: `슬라이드 ${MEDIA_SLIDE}` })) !== null);
+        await settle(1500);
+
         // A press on the sound plays it; its end closes its player.
         const tone = onSlide(w.frame, TONE);
         await app.pointer(tone[0], tone[1], true, "a press on the sound");

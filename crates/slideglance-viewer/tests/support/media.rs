@@ -82,6 +82,7 @@ pub fn write(dir: &Path, name: &str) -> PathBuf {
 pub struct Recorder {
     pub commands: Arc<Mutex<Vec<HostCommand>>>,
     pub ending: Arc<Mutex<Vec<PlayerId>>>,
+    pub closing: Arc<Mutex<Vec<PlayerId>>>,
 }
 
 impl Recorder {
@@ -99,6 +100,16 @@ impl Recorder {
     }
 }
 
+impl Recorder {
+    /// Reports the player `id` as closed by the person at the next frame.
+    pub fn close(&self, id: PlayerId) {
+        self.closing
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(id);
+    }
+}
+
 impl MediaHost for Recorder {
     fn command(&self, command: HostCommand) {
         self.commands
@@ -109,5 +120,9 @@ impl MediaHost for Recorder {
 
     fn ended(&self) -> Vec<PlayerId> {
         std::mem::take(&mut *self.ending.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    fn closed(&self) -> Vec<PlayerId> {
+        std::mem::take(&mut *self.closing.lock().unwrap_or_else(PoisonError::into_inner))
     }
 }
