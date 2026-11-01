@@ -549,7 +549,10 @@ fn a_write_that_fails_takes_back_every_edit_not_written() {
         .collect();
     s.finish_ink_writes();
     let lost = s.take_ink_lost().expect("the write failed");
-    assert_eq!(lost.from, tickets[0], "the first edit that is not in the file");
+    assert_eq!(
+        lost.from, tickets[0],
+        "the first edit that is not in the file"
+    );
     assert!(
         matches!(lost.reason, SessionError::Io { .. }),
         "{:?}",
@@ -613,7 +616,10 @@ fn hiding_a_slide_waits_for_the_ink_written_in_the_background() {
     let written = std::fs::read(&file).unwrap();
     assert!(entries(&written).contains_key(&format!("ppt/{asset}")));
     let slide = String::from_utf8_lossy(&entries(&written)[&slide_part(&written, 0)]).into_owned();
-    assert!(slide.contains("show=\"0\""), "the slide is hidden in the file");
+    assert!(
+        slide.contains("show=\"0\""),
+        "the slide is hidden in the file"
+    );
     assert_ne!(written, original);
     equals_full_build(&s);
     assert_eq!(s.unwritten_ink(), 0);
@@ -632,9 +638,8 @@ fn taking_the_changes_of_the_file_waits_for_the_ink_written_in_the_background() 
     equals_full_build(&s);
 }
 
-/// `package` with an entry of `megabytes` of bytes that do not compress added: a file whose
-/// write takes long enough that a test can tell a close that waits for it from one that does not.
-fn with_ballast(package: &[u8], megabytes: usize) -> Vec<u8> {
+/// `package` with the entry `name` of `bytes` added.
+fn with_entry(package: &[u8], name: &str, bytes: &[u8]) -> Vec<u8> {
     use std::io::Write;
     let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let options = zip::write::SimpleFileOptions::default();
@@ -642,6 +647,18 @@ fn with_ballast(package: &[u8], megabytes: usize) -> Vec<u8> {
         out.start_file(name, options).unwrap();
         out.write_all(&bytes).unwrap();
     }
+    out.start_file(
+        name,
+        options.compression_method(zip::CompressionMethod::Stored),
+    )
+    .unwrap();
+    out.write_all(bytes).unwrap();
+    out.finish().unwrap().into_inner()
+}
+
+/// `package` with an entry of `megabytes` of bytes that do not compress added: a file whose
+/// write takes long enough that a test can tell a close that waits for it from one that does not.
+fn with_ballast(package: &[u8], megabytes: usize) -> Vec<u8> {
     let mut state = 0x9E37_79B9_7F4A_7C15_u64;
     let noise: Vec<u8> = (0..megabytes << 20)
         .map(|_| {
@@ -651,13 +668,54 @@ fn with_ballast(package: &[u8], megabytes: usize) -> Vec<u8> {
             (state >> 24) as u8
         })
         .collect();
-    out.start_file(
-        "docProps/ballast.dat",
-        options.compression_method(zip::CompressionMethod::Stored),
+    with_entry(package, "docProps/ballast.dat", &noise)
+}
+
+#[test]
+fn an_ink_part_never_takes_the_name_of_a_part_the_file_gained_from_outside() {
+    let dir = scratch("ink-names-outside");
+    let file = dir.join("talk.pptx");
+    let original = slideglance_doc::export_pptx(&deck_files(), ENTRY, None).unwrap();
+    std::fs::write(&file, &original).unwrap();
+    let mut s = Session::view_pptx(
+        PackageOrigin::File(file.clone()),
+        &ReadLimits::default(),
+        None,
     )
     .unwrap();
-    out.write_all(&noise).unwrap();
-    out.finish().unwrap().into_inner()
+    let first = s
+        .set_slide_ink(
+            1,
+            &[InkEdit::Add {
+                traces: vec![stroke(2_540_160.0)],
+            }],
+        )
+        .unwrap();
+    assert_eq!(first.added, ["ink/ink1.xml"]);
+    s.set_slide_ink(
+        1,
+        &[InkEdit::Remove {
+            asset: first.added[0].clone(),
+        }],
+    )
+    .unwrap();
+    // Another program saves the file with a part of that name no slide relates.
+    std::fs::write(
+        &file,
+        with_entry(&original, "ppt/ink/ink1.xml", b"<inkml/>"),
+    )
+    .unwrap();
+    // The file is imported again; the deck it holds is the one the session has.
+    drained_for(&mut s, Duration::from_secs(2));
+    let again = s
+        .set_slide_ink(
+            1,
+            &[InkEdit::Add {
+                traces: vec![stroke(2_540_160.0)],
+            }],
+        )
+        .unwrap();
+    assert_eq!(again.added, ["ink/ink2.xml"]);
 }
 
 #[test]
@@ -693,10 +751,7 @@ fn a_thread_answers_ink_at_once_and_a_dropped_thread_leaves_it_written() {
             }
             _ => panic!("no answer"),
         }
-        assert!(matches!(
-            thread.wait_event(patience),
-            Some(Event::Built(_))
-        ));
+        assert!(matches!(thread.wait_event(patience), Some(Event::Built(_))));
     }
     // Closing waits for the edits answered and not yet written.
     drop(thread);
