@@ -34,8 +34,6 @@
 mod background;
 mod cache;
 mod history;
-#[cfg(not(target_arch = "wasm32"))]
-mod link_folder;
 mod lock;
 mod patch;
 mod session;

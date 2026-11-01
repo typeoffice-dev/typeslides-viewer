@@ -22,8 +22,6 @@ use slideglance_pptx::{PackageOrigin, ReadLimits, Unlocking};
 use crate::SessionError;
 use crate::cache::PartChanges;
 use crate::history::{Change, ElementPatches, Entry, History, Origin, Part, PartError};
-#[cfg(not(target_arch = "wasm32"))]
-use crate::link_folder;
 use crate::lock::Holder;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::lock::WriteLock;
@@ -496,12 +494,11 @@ impl Session {
         let Some(followed) = &self.followed else {
             return;
         };
-        let folder = match &followed.place {
-            Place::Folder(folder) => Some(folder.root.clone()),
-            Place::Package(package) => link_folder::of_package(&package.file),
+        let reader = match &followed.place {
+            Place::Folder(folder) => Some(LinkedReader::new(&folder.root)),
+            Place::Package(package) => LinkedReader::beside(&package.file),
         };
-        self.linked =
-            folder.map(|folder| Arc::new(LinkedReader::new(&folder)) as Arc<dyn LinkedSource>);
+        self.linked = reader.map(|reader| Arc::new(reader) as Arc<dyn LinkedSource>);
     }
 
     /// The states of the deck the screens draw: where its builds stand, the program writing
