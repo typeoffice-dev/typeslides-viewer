@@ -110,13 +110,13 @@ impl Session {
         // An earlier edit that could not be written is rolled back before this one is made.
         #[cfg(not(target_arch = "wasm32"))]
         self.settle_ink_writes();
+        let taken = self.package_names();
         let built = match (&self.built, &self.problem) {
             (Some(built), None) => built,
             _ => return Err(SessionError::Unbuilt),
         };
-        let taken = self.package_names();
         let change = slide_ink_edit(built, &self.files, slide, edits, &|asset| {
-            taken.iter().any(|n| *n == ink_part(asset))
+            taken.contains(&ink_part(asset))
         })
         .map_err(SessionError::Ink)?;
         let mut changes: Vec<Change> = change
@@ -157,6 +157,7 @@ impl Session {
             };
             let back = entry.apply(&mut self.files)?;
             let touched = entry.files();
+            self.note_package_names(&change.package);
             saved.ticket = self.queue_ink_write(slide, change.package, back, touched.clone());
             self.mark(touched);
             self.build();
@@ -164,6 +165,8 @@ impl Session {
         }
         #[cfg(not(target_arch = "wasm32"))]
         let (_lock, signature_dropped) = self.write_ink(slide, &change.package)?;
+        #[cfg(not(target_arch = "wasm32"))]
+        self.note_package_names(&change.package);
         let entry = Entry {
             origin: Origin::Edit,
             changes,
@@ -326,6 +329,8 @@ impl Session {
         }
         self.mark(touched);
         self.build();
+        // The names of the parts the lost edits added or took out are the file's again.
+        self.forget_package_names();
         if let Some(writer) = &self.inks.writer {
             writer.reset();
         }
@@ -345,15 +350,49 @@ impl Session {
     }
 
     /// The part names of the PPTX file the session views, which an ink file added must not
-    /// take; none for any other deck.
-    fn package_names(&self) -> Vec<String> {
+    /// take; none for any other deck. The file is read once: the ink edits keep the names after.
+    fn package_names(&mut self) -> BTreeSet<String> {
         #[cfg(not(target_arch = "wasm32"))]
-        if let Some(Place::Package(package)) = self.followed.as_ref().map(|f| &f.place)
-            && let Ok(bytes) = std::fs::read(&package.file)
-        {
-            return slideglance_pptx::part_names(&bytes, &package.limits).unwrap_or_default();
+        if let Some(Place::Package(package)) = self.followed.as_mut().map(|f| &mut f.place) {
+            if package.names.is_none()
+                && let Ok(bytes) = std::fs::read(&package.file)
+            {
+                package.names = slideglance_pptx::part_names(&bytes, &package.limits)
+                    .ok()
+                    .map(|names| names.into_iter().collect());
+            }
+            return package.names.clone().unwrap_or_default();
         }
-        Vec::new()
+        BTreeSet::new()
+    }
+
+    /// Reads the part names of the PPTX file again at the next ink edit.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn forget_package_names(&mut self) {
+        if let Some(Place::Package(package)) = self.followed.as_mut().map(|f| &mut f.place) {
+            package.names = None;
+        }
+    }
+
+    /// The part names of the PPTX file once `edits` are written: the parts they add, and
+    /// without the parts they take out.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn note_package_names(&mut self, edits: &[InkPartEdit]) {
+        if let Some(Place::Package(package)) = self.followed.as_mut().map(|f| &mut f.place)
+            && let Some(names) = &mut package.names
+        {
+            for edit in edits {
+                match edit {
+                    InkPartEdit::Add { part, .. } => {
+                        names.insert(part.clone());
+                    }
+                    InkPartEdit::Remove { part } => {
+                        names.remove(part);
+                    }
+                    InkPartEdit::Replace { .. } => {}
+                }
+            }
+        }
     }
 
     /// For a session that views a deck folder, takes its write lock for the write that

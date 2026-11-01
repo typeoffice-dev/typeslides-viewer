@@ -43,7 +43,10 @@ pub(super) struct Pending {
 pub(super) enum Outcome {
     /// The edits up to this ticket are in the file; `signature_dropped` when writing them
     /// dropped the digital signature the file carried.
-    Written { ticket: u64, signature_dropped: bool },
+    Written {
+        ticket: u64,
+        signature_dropped: bool,
+    },
     /// The write that began with this ticket failed: it and every edit made after it are not
     /// in the file.
     Failed { first: u64, error: SessionError },

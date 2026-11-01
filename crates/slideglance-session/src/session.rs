@@ -37,9 +37,9 @@ mod waiver;
 #[cfg(not(target_arch = "wasm32"))]
 mod writer;
 
-pub use hidden::Saved;
 #[cfg(not(target_arch = "wasm32"))]
 use hidden::Own;
+pub use hidden::Saved;
 #[cfg(not(target_arch = "wasm32"))]
 pub use ink::InkLost;
 pub use ink::InkSaved;
@@ -73,6 +73,10 @@ struct Package {
     /// The file as the session last wrote it ([`Session::set_slides_hidden`], the ink): a change the
     /// watch reports of the file still so is the session's own and is not imported again.
     own: Own,
+    /// The part names the file holds once the ink edits answered are written, which an ink
+    /// part added must not take; read from the file at the first edit, then kept by the
+    /// edits, and read again after the file was imported again or an edit was rolled back.
+    names: Option<BTreeSet<String>>,
 }
 
 /// Where a session's deck lives on disk, with the watch on it.
@@ -371,6 +375,7 @@ impl Session {
                     },
                     waived: None,
                     own: Own::default(),
+                    names: None,
                 }),
             }),
             PackageOrigin::Memory(_) => None,
@@ -1107,6 +1112,7 @@ impl Session {
                         files, slide_ids, ..
                     }) => {
                         self.reimport = None;
+                        self.forget_package_names();
                         self.reimport_fresh = false;
                         if let Some(names) = &mut self.package
                             && names.slide_ids != slide_ids
