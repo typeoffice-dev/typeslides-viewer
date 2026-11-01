@@ -75,16 +75,23 @@ pub(crate) const BAR: [Command; 7] = [
 ];
 
 /// The rows of the 「기타 슬라이드 쇼 옵션」 menu, `None` a separator (viewer.md 「보기」 발표자
-/// 보기).
-const MORE: [Option<Command>; 7] = [
+/// 보기, 「쇼 도구 막대와 잉크 도구 막대」): the two bars are checked while they are open.
+const MORE: [Option<Command>; 10] = [
     Some(Command::BlackScreen),
     Some(Command::WhiteScreen),
+    None,
+    Some(Command::ToolsBar),
+    Some(Command::InkBar),
     None,
     Some(Command::HidePresenter),
     Some(Command::SwapDisplays),
     None,
     Some(Command::EndShow),
 ];
+
+/// The places of [`MORE`] holding the two bars' rows and the separator after them, which the
+/// presenter view leaves out: it has neither bar.
+const MORE_BARS: std::ops::Range<usize> = 3..6;
 
 /// A rectangle of slide pixels as the screen's geometry holds it.
 fn to_rect(r: SlideRect) -> Rect {
@@ -1028,7 +1035,7 @@ impl Viewer {
                 self.run(&ctx, Command::DeleteInk);
             }
             ShowMenuPressed::Row(1) => {
-                self.copy_picked_ink();
+                self.copy_picked_ink(&ctx);
             }
             ShowMenuPressed::Row(2) => {
                 self.paste_ink();
@@ -1053,9 +1060,12 @@ impl Viewer {
     /// 「쇼 마침」; the command pressed.
     pub(crate) fn more_menu(&mut self, response: &Response) -> Option<Command> {
         let ctx = response.ctx.clone();
+        let bars = self.view == View::Show;
         let commands: Vec<Option<Command>> = MORE
             .iter()
-            .map(|c| match c {
+            .enumerate()
+            .filter(|(i, _)| bars || !MORE_BARS.contains(i))
+            .map(|(_, c)| match c {
                 // A show whose presenter view is hidden offers it back.
                 Some(Command::HidePresenter) if !self.enabled(Command::HidePresenter) => {
                     Some(Command::ShowPresenter)
@@ -1066,7 +1076,10 @@ impl Viewer {
         let rows: Vec<ShowMenuRow> = commands
             .iter()
             .map(|c| match c {
-                Some(c) => self.menu_row(&ctx, *c, false),
+                Some(c) => {
+                    let checks = matches!(c, Command::ToolsBar | Command::InkBar);
+                    self.menu_row(&ctx, *c, checks)
+                }
                 None => ShowMenuRow::Separator,
             })
             .collect();

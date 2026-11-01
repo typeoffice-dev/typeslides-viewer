@@ -208,6 +208,79 @@ fn the_show_s_ink_is_kept_in_the_file_and_its_prompt_drops_it_on_no() {
     assert_eq!(parts(&h.state().viewer), 2);
 }
 
+/// Copying picked ink puts a line on the platform's clipboard, so that its paste event comes.
+#[test]
+fn copying_picked_ink_puts_a_line_on_the_platform_s_clipboard() {
+    let (v, _) = opened("ink-copy-line");
+    let mut h = framed(v, Language::Korean, WINDOW);
+    show(&mut h);
+    run(&mut h, Command::Pen);
+    pen_line(&mut h, 0.3, 0.4, 0.3);
+    run(&mut h, Command::InkSelect);
+    let ring = [
+        on_show(0.25, 0.25),
+        on_show(0.45, 0.25),
+        on_show(0.45, 0.35),
+        on_show(0.25, 0.35),
+        on_show(0.25, 0.26),
+    ];
+    drag(&mut h, &ring);
+    h.event(Event::Copy);
+    h.step();
+    let copied = h
+        .output()
+        .platform_output
+        .commands
+        .iter()
+        .find_map(|c| match c {
+            egui::OutputCommand::CopyText(t) => Some(t.clone()),
+            _ => None,
+        });
+    assert_eq!(copied.as_deref(), Some("SlideGlance ink: 1 strokes"));
+}
+
+/// A bar docked on another edge is as big as its buttons: the frame behind them never keeps
+/// the size it had on the edge before.
+#[test]
+fn the_ink_bar_docked_on_the_top_and_back_on_the_left_is_as_big_as_its_buttons() {
+    let (v, _) = opened("ink-bar-edges");
+    let mut h = framed(v, Language::Korean, WINDOW);
+    show(&mut h);
+    stir(&mut h);
+    let dock = |h: &mut Harness<'static, Framed>, row: &str| {
+        h.query_all_by_label("막대 메뉴").next().unwrap().click();
+        h.run();
+        h.get_by_label(row).click();
+        h.run();
+        stir(h);
+        h.run();
+    };
+    dock(&mut h, "위쪽에 두기");
+    h.snapshot("ink_bar_top");
+    dock(&mut h, "왼쪽에 두기");
+    h.snapshot("ink_bar_left_again");
+}
+
+/// Return answers the keep prompt as its default 「예」 does.
+#[test]
+fn return_keeps_the_show_s_ink_as_the_prompt_s_default() {
+    let (v, _) = opened("ink-keep-return");
+    let mut h = framed(v, Language::Korean, WINDOW);
+    show(&mut h);
+    run(&mut h, Command::Pen);
+    pen_line(&mut h, 0.2, 0.6, 0.5);
+    run(&mut h, Command::EndShow);
+    assert!(h.query_by_label("잉크 주석을 유지하시겠습니까?").is_some());
+    h.key_press(Key::Enter);
+    h.run();
+    until(&mut h, |v| parts(v) == 1);
+    assert_eq!(h.state().viewer.view(), View::Normal);
+    assert!(
+        h.query_by_label("잉크 주석을 유지하시겠습니까?").is_none(),
+        "the prompt closed"
+    );
+}
+
 #[test]
 fn a_picked_stroke_is_deleted_with_backspace_in_the_normal_view_and_comes_back_on_undo() {
     let (v, _) = opened("ink-delete");
@@ -395,6 +468,44 @@ fn the_ink_bar_folds_moves_closes_and_opens_again() {
     assert!(
         h.state().viewer.checked(Command::InkBar),
         "⇧⌘I opens it again"
+    );
+}
+
+/// 「기타 슬라이드 쇼 옵션」 lists the two bars, checked while they are open, and a row closes or
+/// opens its bar.
+#[test]
+fn the_more_options_menu_closes_and_opens_the_bars() {
+    let (v, _) = opened("ink-more-bars");
+    let mut h = framed(v, Language::Korean, WINDOW);
+    show(&mut h);
+    stir(&mut h);
+    assert!(h.state().viewer.checked(Command::InkBar));
+    assert!(h.state().viewer.checked(Command::ToolsBar));
+    h.get_by_label("기타 슬라이드 쇼 옵션").click();
+    h.run();
+    h.get_by_label("잉크 도구 막대").click();
+    h.run();
+    assert!(
+        !h.state().viewer.checked(Command::InkBar),
+        "closed by its row"
+    );
+    stir(&mut h);
+    h.get_by_label("기타 슬라이드 쇼 옵션").click();
+    h.run();
+    h.get_by_label("잉크 도구 막대").click();
+    h.run();
+    assert!(
+        h.state().viewer.checked(Command::InkBar),
+        "opened again by its row"
+    );
+    stir(&mut h);
+    h.get_by_label("기타 슬라이드 쇼 옵션").click();
+    h.run();
+    h.get_by_label("쇼 도구 막대").click();
+    h.run();
+    assert!(
+        !h.state().viewer.checked(Command::ToolsBar),
+        "closed by its row"
     );
 }
 

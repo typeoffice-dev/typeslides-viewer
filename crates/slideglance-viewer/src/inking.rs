@@ -39,6 +39,9 @@ use crate::show_ink::{InkColor, Stroke, Width};
 use crate::shown::Shown;
 use crate::{Viewer, reason};
 
+/// What the text a copy of ink puts on the platform's clipboard starts with.
+pub(crate) const INK_CLIPBOARD_TEXT: &str = "SlideGlance ink";
+
 /// The colour `color` is kept in.
 pub(crate) fn rgb_of(color: InkColor) -> [u8; 3] {
     match color {
@@ -134,8 +137,8 @@ impl Viewer {
         true
     }
 
-    /// Draws the keep prompt while it is open; 「예」 keeps the show's ink, 「아니요」 and Esc
-    /// drop it, and either ends the show.
+    /// Draws the keep prompt while it is open; 「예」 and Return, its default, keep the show's
+    /// ink, 「아니요」 and Esc drop it, and either ends the show.
     pub(crate) fn show_keep_ink_dialog(&mut self, ctx: &Context) {
         if self.hosts.dialogs.current() != Some(&ViewerDialog::KeepInk) {
             return;
@@ -148,6 +151,10 @@ impl Viewer {
         let keep = match outcome {
             Some(DialogOutcome::Pressed(_, 1)) => true,
             Some(DialogOutcome::Pressed(..) | DialogOutcome::Dismissed(_)) => false,
+            None if ctx.input(|i| i.key_pressed(egui::Key::Enter)) => {
+                self.hosts.dialogs.close();
+                true
+            }
             None => return,
         };
         self.keep_show_ink(keep);
@@ -352,8 +359,9 @@ impl Viewer {
         changed
     }
 
-    /// Copies the strokes picked onto the window's ink clipboard, in EMU on their slide.
-    pub(crate) fn copy_picked_ink(&mut self) -> bool {
+    /// Copies the strokes picked onto the window's ink clipboard, in EMU on their slide, and a line
+    /// naming them onto the platform's.
+    pub(crate) fn copy_picked_ink(&mut self, ctx: &Context) -> bool {
         let Some(deck) = self.deck_arc() else {
             return false;
         };
@@ -385,6 +393,9 @@ impl Viewer {
         if copied.is_empty() {
             return false;
         }
+        // The platform brings its paste event only with text on its clipboard, so the copy puts
+        // a line on it that names what was copied.
+        ctx.copy_text(format!("{INK_CLIPBOARD_TEXT}: {} strokes", copied.len()));
         self.ink.clipboard = copied;
         self.ink.clip_slide = self.showing().or(Some(self.slide));
         true

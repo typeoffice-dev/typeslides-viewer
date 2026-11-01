@@ -23,7 +23,7 @@ use slideglance_model::ink::{InkBrush, InkEffect, InkPoint, InkRasterOp, InkTip,
 use slideglance_render::{PlacedInk, slide_inks};
 
 use crate::components::effect_color;
-use crate::ink_aids::{erased, touches};
+use crate::ink_aids::{erased, swept, touches};
 use crate::ink_select::Dragging;
 use crate::show_ink::{InkColor, Nib, Stroke, Width};
 
@@ -56,6 +56,9 @@ pub(crate) const PICK_REACH_PX: f32 = 4.0;
 
 /// EMU per slide pixel.
 pub(crate) const EMU_PER_PX: f64 = 9525.0;
+
+/// The most the part eraser's path may step between two points, in slide pixels.
+const ERASE_STEP_PX: f32 = 3.0;
 
 /// How far strokes pasted onto the slide they were copied from move down and right: half a
 /// centimetre, in EMU.
@@ -417,8 +420,16 @@ impl InkEditor {
 
     /// The part eraser's drag passed over `at` (slide pixels).
     pub(crate) fn erase_along(&mut self, at: Pos2) {
-        if self.erase_path.len() < ERASE_PATH_LIMIT && self.erase_path.last() != Some(&at) {
-            self.erase_path.push(at);
+        let from = self.erase_path.last().copied();
+        if from == Some(at) {
+            return;
+        }
+        // A move between two events is swept, as the eraser's circle passes over what lies
+        // between them.
+        for p in swept(from.unwrap_or(at), at, ERASE_STEP_PX) {
+            if self.erase_path.len() < ERASE_PATH_LIMIT {
+                self.erase_path.push(p);
+            }
         }
     }
 
@@ -723,6 +734,21 @@ mod tests {
                 },
             ],
         }
+    }
+
+    #[test]
+    fn a_quick_move_of_the_part_eraser_leaves_no_gap_in_its_path() {
+        let mut ink = InkEditor::default();
+        ink.erase_along(pos2(0.0, 0.0));
+        ink.erase_along(pos2(300.0, 0.0));
+        let path = ink.take_erase_path();
+        assert_eq!(path.first(), Some(&pos2(0.0, 0.0)));
+        assert_eq!(path.last(), Some(&pos2(300.0, 0.0)));
+        assert!(
+            path.windows(2)
+                .all(|w| (w[1] - w[0]).length() <= ERASE_STEP_PX + 1e-3),
+            "{path:?}"
+        );
     }
 
     #[test]
