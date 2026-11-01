@@ -452,6 +452,7 @@ fn an_encrypted_pptx_failing_its_integrity_check_opens_only_unverified() {
     let unverified = Unlocking {
         password: Some("tika".into()),
         open_unverified: true,
+        ..Unlocking::default()
     };
     let s = Session::view_pptx_unlocked(origin(), &limits, &unverified, None, None).unwrap();
     assert_eq!(s.state().build, BuildState::Built { slides: 2 });
