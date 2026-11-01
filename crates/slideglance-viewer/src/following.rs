@@ -196,6 +196,12 @@ impl Viewer {
                     self.own_build = result.is_ok();
                     self.ink_answered(result);
                 }
+                // The build that follows has the ink gone: this window's own, not a change from
+                // outside.
+                Event::InkUnsaved { reason, .. } => {
+                    self.own_build = true;
+                    self.ink_unsaved(&reason);
+                }
                 // A variant this window picked is no change from outside either.
                 Event::Variant(_) => self.own_build = true,
                 Event::Waiting => self.refresh.waiting = true,

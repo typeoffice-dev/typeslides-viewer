@@ -54,6 +54,8 @@ pub use history::{
 };
 pub use lock::{HOLDER_BYTES, Holder, LOCK_FILE};
 pub use patch::{PatchError, SourcePatch};
+#[cfg(not(target_arch = "wasm32"))]
+pub use session::InkLost;
 pub use session::{InkSaved, PackageNames, Saved, Session};
 pub use slideglance_doc::{BuildPhase, BuildProgress, Changed, Sources, Work};
 use slideglance_doc::{HiddenError, InkEditError};

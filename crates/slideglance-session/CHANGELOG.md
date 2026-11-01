@@ -16,3 +16,11 @@ breaking change to it. Versions follow the workspace's.
 - A slide's ink kept, changed and taken out: `Session::set_slide_ink`,
   `SessionThread::set_slide_ink`, `Event::Ink` and `InkSaved`; `SessionError::Ink` and
   `SessionError::InkPackage` say why an ink edit was refused.
+- Ink written into a PPTX file in the background: a thread, `SessionThread`, answers an ink edit
+  once the sources take it and the slide is built, and a thread of its own writes the file,
+  the edits that wait as one write. `InkSaved::ticket` numbers the edits answered;
+  `Event::InkUnsaved { from, reason }` says that a write failed and every edit from that ticket
+  on is taken back from the deck and the build. `Session::write_ink_in_background`,
+  `Session::settle_ink_writes`, `Session::finish_ink_writes`, `Session::take_ink_lost`,
+  `Session::unwritten_ink` and `InkLost` are the session's side of it. Dropping a
+  `SessionThread` waits for the ink edits answered and not yet written.

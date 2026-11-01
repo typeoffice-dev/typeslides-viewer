@@ -25,6 +25,8 @@ use std::io;
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::Path;
 #[cfg(not(target_arch = "wasm32"))]
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::SystemTime;
 
 use slideglance_doc::slides_hidden_patches;
@@ -76,6 +78,24 @@ impl Stamp {
     }
 }
 
+/// The PPTX file as the session last wrote it, shared with the thread that writes its ink. The
+/// thread holds the lock from the rename on until the stamp of the file it renamed into place
+/// is set, so a look at the file under the lock finds the stamp of the last write finished.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Debug, Clone, Default)]
+pub(super) struct Own(Arc<Mutex<Option<Stamp>>>);
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Own {
+    pub(super) fn lock(&self) -> MutexGuard<'_, Option<Stamp>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(super) fn set(&self, stamp: Stamp) {
+        *self.lock() = Some(stamp);
+    }
+}
+
 impl Session {
     /// Hides the slides at `slides` from the slide show (`hidden`) or shows them there again,
     /// writing the change where the deck lives, and builds again. A slide already so is left
@@ -88,6 +108,9 @@ impl Session {
         slides: &BTreeSet<usize>,
         hidden: bool,
     ) -> Result<Saved, SessionError> {
+        // The package is written whole from the file on disk: the ink written later goes first.
+        #[cfg(not(target_arch = "wasm32"))]
+        self.wait_for_ink_writes();
         let built = match (&self.built, &self.problem) {
             (Some(built), None) => built,
             _ => return Err(SessionError::Unbuilt),
@@ -156,7 +179,7 @@ impl Session {
             Some(Place::Package(package)) => {
                 let (stamp, signature_dropped) =
                     write_package(&package.file, &package.limits, slides, hidden)?;
-                package.own = Some(stamp);
+                package.own.set(stamp);
                 Ok((None, signature_dropped))
             }
             None => Ok((None, false)),
@@ -202,7 +225,8 @@ impl Session {
     pub(super) fn without_own(&self, mut report: Report) -> Result<Report, SessionError> {
         match self.followed.as_ref().map(|f| &f.place) {
             Some(Place::Package(package)) => {
-                if package.own.is_some() && Stamp::of(&package.file).ok() == package.own {
+                let own = package.own.lock();
+                if own.is_some() && Stamp::of(&package.file).ok() == *own {
                     report.paths.clear();
                     report.everything = false;
                 }
