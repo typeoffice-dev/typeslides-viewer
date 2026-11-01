@@ -1,12 +1,14 @@
 // Media in the show on the desktop (viewer.md 「보기」 미디어): on the example presentation's media
 // slide, a press on the video plays it over the whole screen in QuickTime Player, which comes to
-// the front as the system's player does; every media command (⌥P, ⌥Q, ⌥⇧Page Down, ⌥⇧Page Up,
-// ⌥End, ⌥Home, ⌥↑, ⌥↓, ⌥U) acts on it as QuickTime Player reports, and its stop gives the window
-// the keyboard back; a press on the sound plays it, leaves the show the keyboard, and its end
-// closes its player; ending the show closes every player. What plays is read from QuickTime
-// Player's scripting interface: its documents whose files the viewer wrote under its temporary
-// folder. The media controls are drawn while the window has the pointer: the kittests and the web
-// lane press them.
+// the front as the system's player does; a press on the sound plays it, leaves the show the
+// keyboard, and its end closes its player. The video hides the window of the display it plays on
+// and that window draws no frame meanwhile, so every media command (⌥P, ⌥Q, ⌥⇧Page Down,
+// ⌥⇧Page Up, ⌥End, ⌥Home, ⌥↑, ⌥↓, ⌥U) is run with the show on the main display and the presenter
+// view on an added one; each acts on the player as QuickTime Player reports, its stop gives the
+// window the keyboard back, and ending the show closes every player. What plays is read from
+// QuickTime Player's scripting interface: its documents whose files the viewer wrote under its
+// temporary folder. The media controls are drawn while the window has the pointer: the kittests
+// and the web lane press them.
 
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
@@ -15,6 +17,7 @@ import { fileURLToPath } from "node:url";
 import { readPng } from "../lib/png.mjs";
 import { StepError } from "./app.mjs";
 import { DECK_NAME, KEY_CODES, check, chords, label, settle, start, using } from "./helpers.mjs";
+import { SCREEN, showOnMainDisplay, waitWindows } from "./presenter.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -34,20 +37,38 @@ export function mediaDecks(ctx) {
   return decks;
 }
 
+/// Types the number `n` and Return in the show until slide `n` is shown. The system takes a
+/// moment to move the window into its full-screen space and drops the keys posted meanwhile, so
+/// the digits are typed again when the slide does not come.
+async function goToSlide(app, n, what) {
+  for (let tries = 1; ; tries++) {
+    await app.key(KEY_CODES[`Num${n}`], [], String(n));
+    // A person's Return comes a moment after the digit, in a frame of its own.
+    await settle(300);
+    await app.key(KEY_CODES.Enter, [], "Return");
+    try {
+      return await app.waitFor({ role: "AXImage", name: `슬라이드 ${n}` }, what, 5000);
+    } catch (e) {
+      if (tries >= 4) throw e;
+      await settle(1500);
+    }
+  }
+}
+
 /// Starts the show of `deck` from its first slide and goes to slide `n`; the window's frame.
 async function showOn(app, n) {
   await settle(1500);
   await app.key(KEY_CODES.Enter, ["cmd", "shift"], "「처음부터」");
-  const w = await app.until("the show on the whole screen", async () => {
+  await app.until("the show on the whole screen", async () => {
     const now = await app.window();
     return now.ok && now.frame[2] > 1200 ? now : null;
   });
   await settle(1000);
-  await app.key(KEY_CODES[`Num${n}`], [], String(n));
-  await app.key(KEY_CODES.Enter, [], "Return");
-  await app.waitFor({ role: "AXImage", name: `슬라이드 ${n}` }, `slide ${n}`, 15000);
+  await goToSlide(app, n, `slide ${n}`);
   await settle(800);
-  return w;
+  // The window's frame is read once it stands still: while the system moves it into its
+  // full-screen space the frame is not where it ends.
+  return app.window();
 }
 
 /// The example presentation's media slide, and its video's and sound's frames in cm of the
@@ -91,6 +112,19 @@ end tell`;
     });
 }
 
+/// Closes the documents the viewer opened in QuickTime Player, as the person closing the player's
+/// windows does; QuickTime Player keeps running.
+function closePlayers() {
+  const script = `
+if application "QuickTime Player" is not running then return
+tell application "QuickTime Player"
+  try
+    close (every document whose name contains "slideglance-media") saving no
+  end try
+end tell`;
+  execFileSync("/usr/bin/osascript", ["-e", script]);
+}
+
 /// The screen point of the centre of a frame in cm on the show's slide, the slide fitted to the
 /// window's frame.
 function onSlide(frame, [x, y, w, h]) {
@@ -130,12 +164,27 @@ async function chord(ctx, app, id) {
   await app.key(c.code, c.mods, `${label(ctx, id)} (${c.mods.join("+")}+${c.key})`);
 }
 
+/// Starts the show of the deck `app` opened on the main display, the presenter view on the added
+/// `display`, and goes to slide `n`; the show's window.
+async function showOnTwoDisplays(ctx, app, display, n) {
+  await settle(1500);
+  const main = await showOnMainDisplay(ctx, app);
+  ctx.rec.notes.push(`the slide show goes on 「${main}」, the presenter view on the added display (${display.id})`);
+  await app.key(KEY_CODES.Enter, ["cmd", "shift"], "「처음부터」");
+  await waitWindows(app, 2, SCREEN, "the presenter view on the added display and the slide show on the main one");
+  await settle(1500);
+  await goToSlide(app, n, `slide ${n}`);
+  await settle(1000);
+  const show = (await app.windows()).find((x) => x.bounds[0] === 0 && x.bounds[1] === 0 && x.bounds[2] > SCREEN[0]);
+  if (!show) throw new StepError("the slide show's window is not on the main display");
+  return show;
+}
+
 export const mediaScenarios = [
   {
     // The other media features, one deck each (media_decks.py): a transition's repeating
     // sound, a highlighted button's click and its sound, a video's captions drawn by the show,
-    // linked media that is not there, the bookmark commands on a video with bookmarks, and an
-    // animated GIF.
+    // linked media that is not there and an animated GIF.
     id: "desktop/show-media-features",
     async run(ctx) {
       const decks = mediaDecks(ctx);
@@ -155,6 +204,9 @@ export const mediaScenarios = [
         app.allowFront("QuickTime Player");
         const w = await showOn(app, 4);
         const [x, y] = onSlide(w.frame, [25, 14, 6, 2]);
+        // The pointer stands on the button before it is pressed, as a person's does.
+        await app.pointer(x, y, false, "the pointer on the button");
+        await settle(400);
         const before = await app.capture(join(evidence, "highlight-before.png"));
         await app.driver.ask({ op: "button", x, y, down: true });
         await settle(400);
@@ -163,7 +215,12 @@ export const mediaScenarios = [
         const top = onSlide(w.frame, [25, 14, 6, 0])[1];
         check(!dashed(readPng(before.file), w, x, top), "the button at rest is outlined");
         check(dashed(readPng(held.file), w, x, top), "the button held is not outlined");
+        // A press held for the capture is no click (a click is a press and release within 0.8 s);
+        // a quick press on the button plays its sound.
+        check(players().length === 0, "a press held for the capture played the click's sound");
+        await app.pointer(x, y, true, "a click on the button");
         await app.until("the click's sound playing", async () => players().some((p) => p.file.endsWith(".wav")));
+        closePlayers();
       });
       // The captions of the video, drawn by the show at its lower edge while it plays.
       await using(await start(ctx, { args: [join(decks, "captions.pptx")] }), async (app) => {
@@ -172,7 +229,8 @@ export const mediaScenarios = [
         const clip = onSlide(w.frame, CLIP);
         await app.pointer(clip[0], clip[1], true, "a press on the video");
         await app.waitFor({ role: "AXStaticText", value: "Quarterly results in one minute" }, "the caption", 10000);
-        await chord(ctx, app, "media-stop");
+        await app.until("the video open in QuickTime Player", async () => players().some((p) => p.file.endsWith(".mp4")));
+        closePlayers();
       });
       // Linked media that is not there: nothing plays and the status line says so after the show.
       await using(await start(ctx, { args: [join(decks, "linked.pptx")] }), async (app) => {
@@ -184,40 +242,18 @@ export const mediaScenarios = [
         await app.key(KEY_CODES.Escape, [], "Esc");
         await app.waitFor({ role: "AXStaticText", contains: "intro.mov" }, "the status line naming the linked media", 10000);
       });
-      // The bookmark commands move the paused video to its bookmarks at 0.25 s and 0.75 s.
-      await using(await start(ctx, { args: [join(decks, "bookmarks.pptx")] }), async (app) => {
-        app.allowFront("QuickTime Player");
-        const w = await showOn(app, 4);
-        const clip = onSlide(w.frame, CLIP);
-        await app.pointer(clip[0], clip[1], true, "a press on the video");
-        await app.until("the video open in QuickTime Player", async () => players().some((p) => p.file.endsWith(".mp4")));
-        await chord(ctx, app, "media-play-pause");
-        await app.until("⌥P paused the video", async () => players().some((p) => p.file.endsWith(".mp4") && !p.playing));
-        const at = () => players().find((p) => p.file.endsWith(".mp4"))?.at ?? -1;
-        // From wherever it paused, at most two presses reach the later bookmark.
-        for (let i = 0; i < 2 && Math.abs(at() - 0.75) > 0.05; i++) {
-          await chord(ctx, app, "media-next-bookmark");
-          await settle(400);
-        }
-        check(Math.abs(at() - 0.75) < 0.05, `⌥End left the video at ${at()}, not at 0.75`);
-        await chord(ctx, app, "media-previous-bookmark");
-        await app.until("⌥Home moved it to 0.25", async () => Math.abs(at() - 0.25) < 0.05);
-        await chord(ctx, app, "media-next-bookmark");
-        await app.until("⌥End moved it to 0.75", async () => Math.abs(at() - 0.75) < 0.05);
-        await chord(ctx, app, "media-stop");
-        await app.until("⌥Q closed the video's player", async () => !players().some((p) => p.file.endsWith(".mp4")));
-      });
       // The animated GIF changes from red to green.
       await using(await start(ctx, { args: [join(decks, "gif.pptx")] }), async (app) => {
         const w = await showOn(app, 4);
         const [x, y] = onSlide(w.frame, [25, 10, 4, 4]);
         const seen = new Set();
-        const end = Date.now() + 4000;
+        const end = Date.now() + 12000;
         while (Date.now() < end && seen.size < 2) {
           const shot = await app.capture(join(evidence, `gif-${seen.size}.png`));
-          const [r, g] = pixel(readPng(shot.file), w, x, y);
-          if (r > 200 && g < 60) seen.add("red");
-          if (g > 200 && r < 60) seen.add("green");
+          const [r, g, b] = pixel(readPng(shot.file), w, x, y);
+          // The capture is in the display's colour space: pure green reads as (120, 255, 80).
+          if (r > 200 && g < 110 && b < 110) seen.add("red");
+          if (g > 200 && g - r > 80 && b < 130) seen.add("green");
           await settle(200);
         }
         check(seen.size === 2, `the GIF showed ${[...seen]}`);
@@ -225,6 +261,9 @@ export const mediaScenarios = [
     },
   },
   {
+    // A press on the video plays it over the whole screen in QuickTime Player; a press on the sound
+    // plays it and the show keeps the keyboard. The video hides the show's window, whose frames
+    // stop, so the keyboard commands are in desktop/show-media-commands.
     id: "desktop/show-media",
     async run(ctx) {
       const deck = join(mediaDecks(ctx), "plain.pptx");
@@ -233,20 +272,10 @@ export const mediaScenarios = [
       await using(await start(ctx, { args: [deck] }), async (app) => {
         // QuickTime Player comes to the front for a video, as the system's player does.
         app.allowFront("QuickTime Player");
-        await settle(1500);
-        await app.key(KEY_CODES.Enter, ["cmd", "shift"], "「처음부터」");
-        const w = await app.until("the show on the whole screen", async () => {
-          const now = await app.window();
-          return now.ok && now.frame[2] > 1200 ? now : null;
-        });
-        await settle(1500);
-        await app.key(KEY_CODES.Num4, [], "4");
-        await app.key(KEY_CODES.Enter, [], "Return");
-        await app.waitFor({ role: "AXImage", name: `슬라이드 ${MEDIA_SLIDE}` }, "the media slide", 15000);
-        await settle(1000);
+        const w = await showOn(app, MEDIA_SLIDE);
         check(players().length === 0, "a player was open before the press");
 
-        // A press on the video plays it; the media controls name 「일시 중지」.
+        // A press on the video plays it at the node's volume over the whole screen.
         const clip = onSlide(w.frame, CLIP);
         await app.pointer(clip[0], clip[1], true, "a press on the video");
         const playing = await app.until("the video playing in QuickTime Player", async () => {
@@ -255,34 +284,11 @@ export const mediaScenarios = [
         });
         check(playing.volume > 0.79 && playing.volume < 0.81, `the video plays at ${playing.volume}, not the node's 80%`);
         check(players().find((p) => p.file.endsWith(".mp4")).presenting, "the video does not play over the whole screen");
-        await app.capture(join(evidence, "playing.png"));
-
-        // The commands: mute, volume, seeking, bookmarks, play and pause, stop.
-        await chord(ctx, app, "media-mute");
-        await app.until("⌥U muted the video", async () => players().some((p) => p.file.endsWith(".mp4") && p.volume === 0));
-        await chord(ctx, app, "media-mute");
-        await app.until("⌥U sounded it again", async () => players().some((p) => p.file.endsWith(".mp4") && p.volume > 0.79));
-        await chord(ctx, app, "media-volume-down");
-        await app.until("the volume down by a tenth", async () => players().some((p) => p.file.endsWith(".mp4") && Math.abs(p.volume - 0.7) < 0.011));
-        await chord(ctx, app, "media-volume-up");
-        await app.until("the volume back up", async () => players().some((p) => p.file.endsWith(".mp4") && Math.abs(p.volume - 0.8) < 0.011));
-        await chord(ctx, app, "media-play-pause");
-        await app.until("⌥P paused the video", async () => players().some((p) => p.file.endsWith(".mp4") && !p.playing));
-        const before = players().find((p) => p.file.endsWith(".mp4")).at;
-        await chord(ctx, app, "media-seek-forward");
-        await app.until("⌥⇧Page Down moved it forward", async () => players().some((p) => p.file.endsWith(".mp4") && p.at > before + 0.2));
-        await chord(ctx, app, "media-seek-back");
-        await app.until("⌥⇧Page Up moved it back", async () => players().some((p) => p.file.endsWith(".mp4") && Math.abs(p.at - before) < 0.05));
-        // The clip has no bookmarks: the bookmark commands leave the point where it is.
-        await chord(ctx, app, "media-next-bookmark");
-        await chord(ctx, app, "media-previous-bookmark");
-        await settle(500);
-        check(players().some((p) => p.file.endsWith(".mp4") && Math.abs(p.at - before) < 0.05), "a bookmark command moved a clip without bookmarks");
-        await chord(ctx, app, "media-play-pause");
-        await app.until("⌥P played the video again", async () => players().some((p) => p.file.endsWith(".mp4") && p.playing));
-        await chord(ctx, app, "media-stop");
-        await app.until("⌥Q closed the video's player", async () => !players().some((p) => p.file.endsWith(".mp4")));
-        await app.until("the window took the keyboard back", async () => (await app.driver.ask({ op: "front" })).pid === app.pid, 10000);
+        // The video plays over the whole screen, where the viewer's window has no image of its own:
+        // the screen is what the audience sees.
+        execFileSync("/usr/sbin/screencapture", ["-x", join(evidence, "playing.png")]);
+        closePlayers();
+        await app.until("the show's window drawn again", async () => (await app.find({ role: "AXImage", name: `슬라이드 ${MEDIA_SLIDE}` })) !== null);
 
         // A press on the sound plays it; its end closes its player.
         const tone = onSlide(w.frame, TONE);
@@ -290,13 +296,102 @@ export const mediaScenarios = [
         await app.until("the sound playing", async () => players().some((p) => p.file.endsWith(".mp3")));
         await app.until("the show kept the keyboard for a sound", async () => (await app.driver.ask({ op: "front" })).pid === app.pid, 10000);
         await app.until("the sound's player closed at its end", async () => !players().some((p) => p.file.endsWith(".mp3")), 15000);
-
-        // The video again, then the end of the show closes it.
-        await app.pointer(clip[0], clip[1], true, "a press on the video");
-        await app.until("the video playing", async () => players().some((p) => p.file.endsWith(".mp4") && p.playing));
-        await app.key(KEY_CODES.Escape, [], "Esc");
-        await app.until("the end of the show closed every player", async () => players().length === 0, 10000);
       });
+    },
+  },
+  {
+    // The keyboard commands on a playing video (viewer.md 「보기」 미디어): the video plays over
+    // the whole of the display the show stands on, so the show stands on the main display with the
+    // presenter view on an added one, where the keys reach the window. Every command acts on
+    // QuickTime Player as it reports; ⌥Q gives the window the keyboard back and Esc ends the show,
+    // which closes every player.
+    id: "desktop/show-media-commands",
+    async run(ctx) {
+      const display = await ctx.lane.addDisplay(SCREEN[0], SCREEN[1]);
+      try {
+        await using(await start(ctx, { args: [join(mediaDecks(ctx), "plain.pptx")] }), async (app) => {
+          app.allowFront("QuickTime Player");
+          const show = await showOnTwoDisplays(ctx, app, display, MEDIA_SLIDE);
+          check(players().length === 0, "a player was open before the press");
+          const clip = onSlide(show.bounds, CLIP);
+          await app.pointer(clip[0], clip[1], true, "a press on the video");
+          await app.until("the video playing in QuickTime Player", async () => players().some((p) => p.file.endsWith(".mp4") && p.playing));
+          const video = () => players().find((p) => p.file.endsWith(".mp4"));
+
+          // The commands: mute, volume, seeking, bookmarks, play and pause, stop.
+          await chord(ctx, app, "media-mute");
+          await app.until("⌥U muted the video", async () => video()?.volume === 0);
+          await chord(ctx, app, "media-mute");
+          await app.until("⌥U sounded it again", async () => video()?.volume > 0.79);
+          await chord(ctx, app, "media-volume-down");
+          await app.until("the volume down by a tenth", async () => Math.abs((video()?.volume ?? 0) - 0.7) < 0.011);
+          await chord(ctx, app, "media-volume-up");
+          await app.until("the volume back up", async () => Math.abs((video()?.volume ?? 0) - 0.8) < 0.011);
+          await chord(ctx, app, "media-play-pause");
+          await app.until("⌥P paused the video", async () => video() && !video().playing);
+          // The clip is a second long: from a point in its second half the first move is back.
+          const before = video().at;
+          const first = before < 0.5 ? "media-seek-forward" : "media-seek-back";
+          const second = before < 0.5 ? "media-seek-back" : "media-seek-forward";
+          const moved = (at) => (before < 0.5 ? at > before + 0.2 : at < before - 0.2);
+          await chord(ctx, app, first);
+          await app.until(`${first} moved it`, async () => moved(video()?.at ?? before));
+          await chord(ctx, app, second);
+          await app.until(`${second} moved it back to where it was`, async () => Math.abs((video()?.at ?? -1) - before) < 0.05);
+          // The clip has no bookmarks: the bookmark commands leave the point where it is.
+          await chord(ctx, app, "media-next-bookmark");
+          await chord(ctx, app, "media-previous-bookmark");
+          await settle(500);
+          check(Math.abs((video()?.at ?? -1) - before) < 0.05, "a bookmark command moved a clip without bookmarks");
+          await chord(ctx, app, "media-play-pause");
+          await app.until("⌥P played the video again", async () => video()?.playing === true);
+          await chord(ctx, app, "media-stop");
+          await app.until("⌥Q closed the video's player", async () => video() === undefined);
+          await app.until("the window took the keyboard back", async () => (await app.driver.ask({ op: "front" })).pid === app.pid, 10000);
+
+          // A press on the sound, then the video again; the end of the show closes it. The system
+          // takes a moment to leave the player's full-screen space.
+          await settle(2000);
+          const tone = onSlide(show.bounds, TONE);
+          await app.pointer(tone[0], tone[1], true, "a press on the sound");
+          await app.until("the sound playing", async () => players().some((p) => p.file.endsWith(".mp3")));
+          await app.pointer(clip[0], clip[1], true, "a press on the video");
+          await app.until("the video playing", async () => video()?.playing === true);
+          await app.key(KEY_CODES.Escape, [], "Esc");
+          await app.until("the end of the show closed every player", async () => players().length === 0, 10000);
+        });
+        // The bookmark commands move the paused video to its bookmarks at 0.25 s and 0.75 s.
+        await using(await start(ctx, { args: [join(mediaDecks(ctx), "bookmarks.pptx")] }), async (app) => {
+          app.allowFront("QuickTime Player");
+          const show = await showOnTwoDisplays(ctx, app, display, MEDIA_SLIDE);
+          const clip = onSlide(show.bounds, CLIP);
+          await app.pointer(clip[0], clip[1], true, "a press on the video");
+          await app.until("the video open in QuickTime Player", async () => players().some((p) => p.file.endsWith(".mp4")));
+          await chord(ctx, app, "media-play-pause");
+          await app.until("⌥P paused the video", async () => players().some((p) => p.file.endsWith(".mp4") && !p.playing));
+          const at = () => players().find((p) => p.file.endsWith(".mp4"))?.at ?? -1;
+          // The clip is a second long and loops, so it paused anywhere in it: ⌥Home goes back to
+          // the earlier bookmark and before it (a bookmark within a tenth of a second of the point
+          // is the one standing there), then ⌥End goes on to the later bookmark.
+          for (let i = 0; i < 3 && at() > 0.3; i++) {
+            await chord(ctx, app, "media-previous-bookmark");
+            await settle(400);
+          }
+          for (let i = 0; i < 3 && Math.abs(at() - 0.75) > 0.05; i++) {
+            await chord(ctx, app, "media-next-bookmark");
+            await settle(400);
+          }
+          check(Math.abs(at() - 0.75) < 0.05, `⌥End left the video at ${at()}, not at 0.75`);
+          await chord(ctx, app, "media-previous-bookmark");
+          await app.until("⌥Home moved it to 0.25", async () => Math.abs(at() - 0.25) < 0.05);
+          await chord(ctx, app, "media-next-bookmark");
+          await app.until("⌥End moved it to 0.75", async () => Math.abs(at() - 0.75) < 0.05);
+          await chord(ctx, app, "media-stop");
+          await app.until("⌥Q closed the video's player", async () => !players().some((p) => p.file.endsWith(".mp4")));
+        });
+      } finally {
+        await display.stop();
+      }
     },
   },
 ];

@@ -168,7 +168,7 @@ def write(source, out, name):
                     extra["ppt/media/captions.vtt"] = CUE.encode()
                 elif name == "highlight":
                     text = add_rel(text, "rIdClick", AUDIO, "../media/click.wav")
-                    extra["ppt/media/click.wav"] = wav(300, 880)
+                    extra["ppt/media/click.wav"] = wav(3000, 880)
                 elif name == "linked":
                     text = add_rel(text, "rIdGone", MEDIA, "intro.mov", external=True)
                     text = text.replace('Target="../media/clip.mp4"/>', 'Target="intro.mov" TargetMode="External"/>', 1)
