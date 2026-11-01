@@ -548,6 +548,7 @@ impl InkEditor {
     /// The session took back the ink it had kept because the file could not be written: the
     /// steps name parts that are gone, so they are forgotten, and so are the edits queued on
     /// top of them and the strokes picked.
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn lost(&mut self) {
         self.undo.clear();
         self.redo.clear();
@@ -797,6 +798,7 @@ mod tests {
         );
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn ink_the_session_took_back_leaves_no_step_and_no_queued_edit() {
         let mut e = InkEditor::default();

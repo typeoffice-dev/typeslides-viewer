@@ -131,6 +131,7 @@ impl Viewer {
     /// The session could not write the ink it had kept and took it back: the steps this window
     /// holds name parts that are gone, so they are forgotten with the edits queued after them,
     /// and the bar says why, as for an edit refused when it was asked.
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn ink_unsaved(&mut self, reason: &SessionError) {
         self.ink.lost();
         self.ink_bar = Some((
@@ -144,6 +145,7 @@ impl Viewer {
 
     /// A write of the ink, made after the session answered it, dropped the digital signature
     /// the file carried: the bar says so, as it does for an answer that says it.
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn ink_signature_dropped(&mut self) {
         self.ink_bar = Some((
             MessageKind::Warning,
