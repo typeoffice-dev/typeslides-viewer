@@ -32,7 +32,7 @@ use slideglance_session::{Event, OpenError, Opening, SessionThread, SourceState}
 use crate::recent::{RecentKind, presentation_name};
 use crate::refusal::{OpenRefusal, Reading};
 use crate::shown::Shown;
-use crate::unlocking::LockedFrom;
+use crate::unlocking::{LockedFrom, path_name};
 use crate::{View, Viewer, keys, reason, wake_window};
 
 /// How long the header says a change from outside was taken.
@@ -265,6 +265,7 @@ impl Viewer {
                 self.shown = Some(Shown::new(snapshot));
                 self.thread = Some(thread);
                 self.show_opened();
+                self.tell_if_repaired(&unlocking, path_name(&path));
                 self.opened_from(path, kind);
             }
             Err(error) => {

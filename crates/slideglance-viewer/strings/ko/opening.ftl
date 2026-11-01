@@ -34,6 +34,13 @@ viewer-unverified-question = 이 파일이 무단으로 변경되거나 손상�
 viewer-unverified-no = 아니요
 viewer-unverified-yes = 예
 
+## A damaged PPTX file: the question before it is repaired, and what is told once it was.
+viewer-repair-title = 프레젠테이션 복구
+viewer-repair-question = 「{ $name }」의 내용에 문제가 있어 복구를 시도할 수 있습니다. 이 프레젠테이션의 출처를 신뢰할 수 있으면 「복구」를 누르세요.
+viewer-repair-cancel = 취소
+viewer-repair-do = 복구
+viewer-repair-done = 「{ $name }」 파일을 복구해 열었습니다.
+
 ## The recent list's file
 viewer-recent-unread = 최근 목록을 읽을 수 없어 빈 목록으로 표시합니다. 프레젠테이션을 열면 목록을 다시 만듭니다.
 viewer-recent-newer = 최근 목록을 새 버전의 앱이 저장해 읽을 수 없습니다. 목록은 그대로 둡니다.

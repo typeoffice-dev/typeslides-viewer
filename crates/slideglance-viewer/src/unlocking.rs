@@ -12,6 +12,11 @@
 //! shown stays shown until 「예」. An encryption reading does not implement, or damaged
 //! encryption streams, are refused as every unreadable PPTX is, with the sentence of their kind.
 //!
+//! A damaged package asks the same way before it is repaired (viewer.md 「열기」 복구): the
+//! 「프레젠테이션 복구」 question names the file, 「복구」 opens it again with the repair
+//! answered (and the password it was given, if any), 「취소」 or Esc keeps what was shown. A
+//! package opened so says on a bar that it was repaired.
+//!
 //! The same flow serves each way a package is opened: a file on the desktop, opened on a session
 //! thread ([`Viewer::open_path`]), and a package read from memory, opened in place on the desktop
 //! and in steps between frames in the browser ([`Viewer::open_bytes`]). The password reaches the
@@ -33,11 +38,11 @@ use std::sync::Arc;
 use egui::{Context, Grid, Key as EguiKey, Ui, Widget};
 use slideglance_doc::DocError;
 use slideglance_font::AppFonts;
-use slideglance_l10n::Localizer;
+use slideglance_l10n::{Args, Localizer, Message};
 use slideglance_look::Look;
 use slideglance_look::tokens::dialog::QUESTION_WIDTH;
 use slideglance_look::widgets::{
-    DialogButton, DialogKind, DialogOutcome, DialogSpec, Label, TextField, Tone,
+    DialogButton, DialogKind, DialogOutcome, DialogSpec, Label, MessageKind, TextField, Tone,
 };
 use slideglance_pptx::{CryptoError, PackageOrigin, PptxError, ReadLimits, Unlocking};
 #[cfg(not(target_arch = "wasm32"))]
@@ -153,6 +158,10 @@ impl Viewer {
                 self.locked = Some(locked(unlocking));
                 self.hosts.dialogs.open(ViewerDialog::Unverified(name));
             }
+            DocError::Read(PptxError::NeedsRepair(_)) => {
+                self.locked = Some(locked(unlocking));
+                self.hosts.dialogs.open(ViewerDialog::Repair(name));
+            }
             _ => self.refuse(OpenRefusal::UnreadablePptx {
                 reason: reason::doc_error(error),
             }),
@@ -185,7 +194,7 @@ impl Viewer {
         self.locked = None;
         if matches!(
             self.hosts.dialogs.current(),
-            Some(ViewerDialog::Password(_) | ViewerDialog::Unverified(_))
+            Some(ViewerDialog::Password(_) | ViewerDialog::Unverified(_) | ViewerDialog::Repair(_))
         ) {
             self.hosts.dialogs.close();
         }
@@ -238,6 +247,7 @@ impl Viewer {
         match self.hosts.dialogs.current() {
             Some(ViewerDialog::Password(_)) => self.show_password_dialog(ctx),
             Some(ViewerDialog::Unverified(_)) => self.show_unverified_dialog(ctx),
+            Some(ViewerDialog::Repair(_)) => self.show_repair_dialog(ctx),
             _ => {}
         }
     }
@@ -283,17 +293,50 @@ impl Viewer {
         );
         match outcome {
             Some(DialogOutcome::Pressed(_, 1)) => {
-                let password = self
-                    .locked
-                    .as_ref()
-                    .and_then(|locked| locked.unlocking.password.clone());
+                let tried = self.locked.as_ref().map(|locked| locked.unlocking.clone());
                 self.unlock_with(Unlocking {
-                    password,
                     open_unverified: true,
+                    ..tried.unwrap_or_default()
                 });
             }
             Some(_) => self.locked = None,
             None => {}
+        }
+    }
+
+    fn show_repair_dialog(&mut self, ctx: &Context) {
+        let (look, l10n) = (&self.look, &self.l10n);
+        let outcome = self.hosts.dialogs.show(
+            ctx,
+            look,
+            |_| repair_spec(l10n),
+            |dialog, ui| {
+                if let ViewerDialog::Repair(name) = dialog {
+                    repair_body(ui, l10n, name);
+                }
+            },
+        );
+        match outcome {
+            Some(DialogOutcome::Pressed(_, 1)) => {
+                let tried = self.locked.as_ref().map(|locked| locked.unlocking.clone());
+                self.unlock_with(Unlocking {
+                    repair: true,
+                    ..tried.unwrap_or_default()
+                });
+            }
+            Some(_) => self.locked = None,
+            None => {}
+        }
+    }
+
+    /// Says on a bar that the package named `name` was repaired as it opened, when the open
+    /// `unlocking` answered the repair question.
+    pub(crate) fn tell_if_repaired(&mut self, unlocking: &Unlocking, name: String) {
+        if unlocking.repair {
+            self.open_notice = Some((
+                MessageKind::Info,
+                Message::new(keys::VIEWER_REPAIR_DONE, Args::new().text("name", name)),
+            ));
         }
     }
 }
@@ -308,7 +351,7 @@ fn locked_name(from: &LockedFrom) -> String {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn path_name(path: &Path) -> String {
+pub(crate) fn path_name(path: &Path) -> String {
     match path.file_name() {
         Some(name) => shown(name),
         None => presentation_name(path, RecentKind::Pptx),
@@ -373,4 +416,27 @@ pub(crate) fn unverified_spec(l10n: &Localizer) -> DialogSpec {
 /// Draws the integrity question's sentence.
 pub(crate) fn unverified_body(ui: &mut Ui, l10n: &Localizer) {
     ui.add(Label::new(l10n.text(keys::VIEWER_UNVERIFIED_QUESTION)).wrap());
+}
+
+/// The title, width and buttons of the question before a damaged package is repaired.
+pub(crate) fn repair_spec(l10n: &Localizer) -> DialogSpec {
+    DialogSpec {
+        title: l10n.text(keys::VIEWER_REPAIR_TITLE),
+        kind: DialogKind::Question,
+        buttons: vec![
+            DialogButton::secondary(l10n.text(keys::VIEWER_REPAIR_CANCEL)),
+            DialogButton::primary(l10n.text(keys::VIEWER_REPAIR_DO)),
+        ],
+    }
+}
+
+/// Draws the repair question's sentence, which names the file.
+pub(crate) fn repair_body(ui: &mut Ui, l10n: &Localizer, name: &str) {
+    ui.add(
+        Label::new(l10n.message(&Message::new(
+            keys::VIEWER_REPAIR_QUESTION,
+            Args::new().text("name", name),
+        )))
+        .wrap(),
+    );
 }

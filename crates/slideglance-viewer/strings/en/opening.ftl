@@ -34,6 +34,13 @@ viewer-unverified-question = This file may have been changed without permission 
 viewer-unverified-no = No
 viewer-unverified-yes = Yes
 
+## A damaged PPTX file: the question before it is repaired, and what is told once it was.
+viewer-repair-title = Repair Presentation
+viewer-repair-question = “{ $name }” has a problem with its content, and repair can be tried. If you trust the source of this presentation, press Repair.
+viewer-repair-cancel = Cancel
+viewer-repair-do = Repair
+viewer-repair-done = “{ $name }” was repaired and opened.
+
 ## The recent list's file
 viewer-recent-unread = The recent list cannot be read, so it is shown empty. Opening a presentation starts a new list.
 viewer-recent-newer = The recent list was saved by a newer version of the app and cannot be read. The list is left as it is.

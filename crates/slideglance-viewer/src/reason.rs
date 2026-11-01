@@ -92,6 +92,8 @@ pub fn pptx_error(error: &PptxError) -> Message {
         PptxError::Io(_) => Message::from(keys::VIEWER_REASON_READ_FAILED),
         PptxError::Encrypted => Message::from(keys::VIEWER_REASON_ENCRYPTED),
         PptxError::Encryption(e) => crypto_error(e),
+        PptxError::OldFormat => Message::from(keys::VIEWER_REASON_OLD_FORMAT),
+        PptxError::NeedsRepair(_) => Message::from(keys::VIEWER_REASON_NEEDS_REPAIR),
         PptxError::Limit(limit) => limit_exceeded(limit),
     }
 }

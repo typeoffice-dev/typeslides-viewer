@@ -30,7 +30,9 @@ use crate::keys::{
 };
 use crate::links::{link_body_ui, link_spec};
 use crate::recent::shown_name;
-use crate::unlocking::{password_body, password_spec, unverified_body, unverified_spec};
+use crate::unlocking::{
+    password_body, password_spec, repair_body, repair_spec, unverified_body, unverified_spec,
+};
 use crate::variants::combination_name;
 
 /// The width of the file name field and the location button: what is left of the export
@@ -107,6 +109,7 @@ impl Viewer {
                 ViewerDialog::Password(_) => password_spec(l10n),
                 ViewerDialog::Unverified(_) => unverified_spec(l10n),
                 ViewerDialog::KeepInk => keep_spec(l10n),
+                ViewerDialog::Repair(_) => repair_spec(l10n),
             },
             |dialog, ui| match dialog {
                 ViewerDialog::Export(ExportDialog::Form(form)) => {
@@ -124,6 +127,7 @@ impl Viewer {
                 ViewerDialog::KeepInk => {}
                 ViewerDialog::Password(form) => password_body(ui, look, l10n, form),
                 ViewerDialog::Unverified(_) => unverified_body(ui, l10n),
+                ViewerDialog::Repair(name) => repair_body(ui, l10n, name),
             },
         );
         // The save dialog is the system's: asked for here, shown by the app after the frame.

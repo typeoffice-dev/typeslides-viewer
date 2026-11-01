@@ -372,6 +372,8 @@ pub struct Viewer {
     /// What the last pasted locator found, on the message bar until it is closed or the next
     /// one is pasted.
     locator_bar: Option<(MessageKind, Message)>,
+    /// What opening the presentation shown tells: that it was repaired as it opened.
+    open_notice: Option<(MessageKind, Message)>,
     /// The slides picked in the slide list or in 「여러 슬라이드」 ([`Viewer::pick_slide`]).
     picked: BTreeSet<usize>,
     /// What came of the last 「슬라이드 숨기기」 or 「숨기기 취소」, on the message bar until it
@@ -602,6 +604,7 @@ impl Default for Viewer {
             typing: false,
             pasted: None,
             locator_bar: None,
+            open_notice: None,
             picked: BTreeSet::new(),
             hide_bar: None,
             ink: ink_edit::InkEditor::default(),
@@ -756,6 +759,7 @@ impl Viewer {
     /// opened it) from its first slide in the normal view, in place of what was shown.
     fn show_opened(&mut self) {
         self.locator_bar = None;
+        self.open_notice = None;
         self.font_downloads.later = false;
         self.picked.clear();
         self.hide_bar = None;

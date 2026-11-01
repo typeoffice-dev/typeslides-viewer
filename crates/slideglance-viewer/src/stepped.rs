@@ -98,6 +98,9 @@ impl Viewer {
                 }
                 self.open(session);
                 let (name, kind) = open.chosen;
+                if let Some((_, unlocking)) = &open.locked {
+                    self.tell_if_repaired(unlocking, name.clone());
+                }
                 self.named = Some(presentation_name(Path::new(&name), kind));
             }
             Err(e) => match open.locked {
