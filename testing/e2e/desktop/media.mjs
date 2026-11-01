@@ -65,9 +65,9 @@ if application "QuickTime Player" is not running then return ""
 tell application "QuickTime Player"
   set out to ""
   repeat with d in documents
-    -- A document without a file (a recording, or a file already removed) has no path.
+    -- The viewer names each file after its private folder, so the name says whose it is.
     try
-      set p to POSIX path of (file of d)
+      set p to name of d
       if p contains "slideglance-media" then
         set out to out & p & "|" & (playing of d) & "|" & (current time of d) & "|" & (audio volume of d) & "|" & (presenting of d) & linefeed
       end if
