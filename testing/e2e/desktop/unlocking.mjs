@@ -1,9 +1,10 @@
 // Opening a PPTX file protected with a password on the desktop, as a person does it: the file
 // named on the command line asks for its password in 「열기 암호」, a wrong password is answered
 // by its bar whose 「암호 다시 입력…」 asks again, the right one opens the slides, and a file whose
-// integrity check fails asks before it opens (viewer.md 「열기」).
+// integrity check fails asks before it opens, and asks again when the file changes after 「예」
+// (viewer.md 「열기」).
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { BARS, TEXT_REASON } from "./opening.mjs";
@@ -143,6 +144,24 @@ export const unlockingScenarios = [
         await app.until("the slides", async () => (await position(ctx, app))?.[1] > 1, 60000);
         const expected = ctx.t("viewer-window-title-open", { name: FILE });
         check((await title(app)) === expected, `the window title is ${await title(app)}, not ${expected}`);
+        // The answer was for the bytes the file had: saved with other bytes that fail the check,
+        // the file asks again when 「새로 고침」 imports it, and the slides shown stay shown.
+        const bytes = readFileSync(file);
+        const attribute = Buffer.from('encryptedHmacValue="');
+        const i = bytes.indexOf(attribute) + attribute.length + 1;
+        bytes[i] = bytes[i] === 0x41 ? 0x42 : 0x41;
+        const saving = `${file}.saving`;
+        writeFileSync(saving, bytes);
+        renameSync(saving, file);
+        const reload = ctx.t("viewer-refresh-reload");
+        await app.waitFor({ role: "AXButton", name: reload }, "the bar 「파일이 수정되었습니다.」 · 「새로 고침」", 30000);
+        await app.press({ role: "AXButton", name: reload });
+        const question = ctx.t("viewer-unverified-question");
+        await app.waitFor({ role: "AXStaticText", value: question }, "the integrity question for the changed file", 60000);
+        check((await title(app)) === expected, `the changed file replaced the slides shown: ${await title(app)}`);
+        await app.press({ role: "AXButton", name: ctx.t("viewer-unverified-no") });
+        await app.waitGone({ role: "AXStaticText", value: question }, "the question to close on 「아니요」");
+        check((await title(app)) === expected, `「아니요」 closed the slides: ${await title(app)}`);
       });
     },
   },

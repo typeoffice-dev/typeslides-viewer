@@ -205,10 +205,15 @@ impl Viewer {
                         Args::new().message("reason", reason::session_error(&e)),
                     ));
                 }
+                // The answer to the integrity question was for other bytes: asked again.
+                Event::Unverified { file, unlocking } => {
+                    self.integrity_again = Some((file, unlocking));
+                }
                 // A thread reports its opening once, to the pending open.
                 Event::Opened(_) => {}
             }
         }
+        self.ask_integrity_again();
         if let Some(at) = self.refresh.updated {
             let shown = now.duration_since(at);
             if shown >= UPDATED_FOR {

@@ -134,6 +134,8 @@ mod l10n {
 }
 
 use std::collections::BTreeSet;
+#[cfg(not(target_arch = "wasm32"))]
+use std::path::PathBuf;
 use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Instant;
@@ -156,6 +158,8 @@ use slideglance_look::wheel::WheelPager;
 use slideglance_look::widgets::{MessageKind, focus_ring};
 use slideglance_model::deck::Deck;
 use slideglance_pdf::PdfOutput;
+#[cfg(not(target_arch = "wasm32"))]
+use slideglance_pptx::Unlocking;
 use slideglance_pptx::{END_RECORDS, ENTRIES, INPUT_BYTES, RELATIONSHIPS, ReadLimits};
 use slideglance_render::UiLanguage;
 #[cfg(not(target_arch = "wasm32"))]
@@ -443,6 +447,11 @@ pub struct Viewer {
     /// A PPTX package that waits for its password or for the answer to its integrity question
     /// ([`unlocking`]).
     locked: Option<unlocking::Locked>,
+    /// The PPTX file that changed on disk and failed its integrity check again after the
+    /// person let its earlier bytes open, with how it is unlocked, until the question is asked
+    /// again ([`unlocking`]).
+    #[cfg(not(target_arch = "wasm32"))]
+    integrity_again: Option<(PathBuf, Unlocking)>,
     /// The name of the presentation shown when it was opened from memory, by the name of the
     /// file or folder it was read from.
     named: Option<String>,
@@ -632,6 +641,8 @@ impl Default for Viewer {
             refusal: None,
             reading: None,
             locked: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            integrity_again: None,
             named: None,
             slide_problem: None,
             notice: None,
