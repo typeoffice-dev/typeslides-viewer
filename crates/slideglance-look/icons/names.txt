@@ -57,3 +57,4 @@ delete
 eraser_segment
 inking_tool
 ruler
+zoom_out
