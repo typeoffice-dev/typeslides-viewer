@@ -49,6 +49,9 @@ use crate::watch::Report;
 pub enum Saved {
     /// Written into the deck folder or the PPTX file the session reads.
     File,
+    /// Written into the PPTX file the session reads, which carried a digital signature over a
+    /// part the change rewrote: the signature was dropped, as PowerPoint drops it.
+    FileSignatureDropped,
     /// Held in memory only: the session reads its deck from no file, and the change is gone
     /// when it closes.
     Memory,
@@ -109,7 +112,7 @@ impl Session {
             return Ok(saved);
         }
         #[cfg(not(target_arch = "wasm32"))]
-        let _lock = self.write_hidden(slides, hidden)?;
+        let (_lock, signature_dropped) = self.write_hidden(slides, hidden)?;
         let entry = Entry {
             origin: Origin::Edit,
             changes,
@@ -123,6 +126,10 @@ impl Session {
         }
         self.mark(touched);
         self.build();
+        #[cfg(not(target_arch = "wasm32"))]
+        if signature_dropped {
+            return Ok(Saved::FileSignatureDropped);
+        }
         Ok(saved)
     }
 
@@ -136,21 +143,23 @@ impl Session {
     }
 
     /// For a session that views a deck folder, takes its write lock for the write that
-    /// follows; for one that views a PPTX file, writes the slides' state into the package.
+    /// follows; for one that views a PPTX file, writes the slides' state into the package, and
+    /// says whether that dropped a digital signature.
     #[cfg(not(target_arch = "wasm32"))]
     fn write_hidden(
         &mut self,
         slides: &BTreeSet<usize>,
         hidden: bool,
-    ) -> Result<Option<WriteLock>, SessionError> {
+    ) -> Result<(Option<WriteLock>, bool), SessionError> {
         match self.followed.as_mut().map(|f| &mut f.place) {
-            Some(Place::Folder(folder)) => WriteLock::acquire(&folder.root).map(Some),
+            Some(Place::Folder(folder)) => Ok((Some(WriteLock::acquire(&folder.root)?), false)),
             Some(Place::Package(package)) => {
-                let stamp = write_package(&package.file, &package.limits, slides, hidden)?;
+                let (stamp, signature_dropped) =
+                    write_package(&package.file, &package.limits, slides, hidden)?;
                 package.own = Some(stamp);
-                Ok(None)
+                Ok((None, signature_dropped))
             }
-            None => Ok(None),
+            None => Ok((None, false)),
         }
     }
 
@@ -223,14 +232,15 @@ impl Session {
 }
 
 /// Writes the slides' hidden state into the PPTX file `file`, read within `limits`, by a file
-/// renamed into its place; returns the file as written.
+/// renamed into its place; returns the file as written and whether writing dropped a digital
+/// signature.
 #[cfg(not(target_arch = "wasm32"))]
 fn write_package(
     file: &Path,
     limits: &ReadLimits,
     slides: &BTreeSet<usize>,
     hidden: bool,
-) -> Result<Stamp, SessionError> {
+) -> Result<(Stamp, bool), SessionError> {
     let io = |error| SessionError::Io {
         path: file.to_path_buf(),
         error,
@@ -238,8 +248,8 @@ fn write_package(
     let bytes = std::fs::read(file).map_err(io)?;
     let written =
         set_slides_hidden(&bytes, slides, hidden, limits).map_err(SessionError::Package)?;
-    if written != bytes {
-        write_by_rename(file, &written).map_err(io)?;
+    if written.bytes != bytes {
+        write_by_rename(file, &written.bytes).map_err(io)?;
     }
-    Stamp::of(file).map_err(io)
+    Ok((Stamp::of(file).map_err(io)?, !written.warnings.is_empty()))
 }

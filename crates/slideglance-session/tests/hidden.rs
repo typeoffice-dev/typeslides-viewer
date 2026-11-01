@@ -4,6 +4,8 @@
 //! the one slide built again, and the session's own write is no change from outside.
 
 mod common;
+#[path = "common/signed.rs"]
+mod signed;
 
 use std::collections::BTreeSet;
 use std::io::{Cursor, Read};
@@ -188,6 +190,44 @@ fn package_shows(file: &Path) -> Vec<Option<String>> {
         .collect()
 }
 
+/// The names of the entries of the package `file`.
+fn package_entries(file: &Path) -> Vec<String> {
+    let zip = zip::ZipArchive::new(Cursor::new(std::fs::read(file).unwrap())).unwrap();
+    zip.file_names().map(|n| n.unwrap().to_string()).collect()
+}
+
+#[test]
+fn hiding_a_slide_of_a_signed_pptx_drops_its_signature_and_says_so() {
+    let dir = scratch("hidden-signed");
+    let file = dir.join("talk.pptx");
+    let original = slideglance_doc::export_pptx(&deck_files(), ENTRY, None).unwrap();
+    std::fs::write(&file, signed::signed(&original)).unwrap();
+    assert!(package_entries(&file).contains(&"_xmlsignatures/sig1.xml".to_string()));
+    let mut s = Session::view_pptx(
+        PackageOrigin::File(file.clone()),
+        &ReadLimits::default(),
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        s.set_slides_hidden(&BTreeSet::from([1]), true).unwrap(),
+        Saved::FileSignatureDropped
+    );
+    assert_eq!(package_shows(&file), vec![None, Some("0".to_string())]);
+    assert!(
+        !package_entries(&file)
+            .iter()
+            .any(|n| n.starts_with("_xmlsignatures/")),
+        "{:?}",
+        package_entries(&file)
+    );
+    // Showing it again writes an unsigned package: nothing is lost.
+    assert_eq!(
+        s.set_slides_hidden(&BTreeSet::from([1]), false).unwrap(),
+        Saved::File
+    );
+}
+
 #[test]
 fn a_viewed_pptx_takes_show_0_in_its_slide_part_and_is_not_imported_again_for_it() {
     let dir = scratch("hidden-pptx");
@@ -230,7 +270,7 @@ fn a_viewed_pptx_takes_show_0_in_its_slide_part_and_is_not_imported_again_for_it
     )
     .unwrap();
     let temp = file.with_extension("saving");
-    std::fs::write(&temp, &hidden_elsewhere).unwrap();
+    std::fs::write(&temp, &hidden_elsewhere.bytes).unwrap();
     std::fs::rename(&temp, &file).unwrap();
     let end = Instant::now() + Duration::from_secs(20);
     while hidden(s.built()) != vec![0] && Instant::now() < end {
