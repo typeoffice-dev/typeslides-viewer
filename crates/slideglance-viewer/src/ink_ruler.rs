@@ -267,7 +267,7 @@ mod tests {
         // Two points on the edge give a line at the ruler's angle.
         let a = r.on_edge(side, r.center - r.axis() * 0.3);
         let b = r.on_edge(side, r.center + r.axis() * 0.3);
-        let angle = (b.y - a.y).atan2(b.x - a.x).to_degrees();
+        let angle = libm::atan2f(b.y - a.y, b.x - a.x).to_degrees();
         assert!((angle - 45.0).abs() < 1e-3, "{angle}");
     }
 

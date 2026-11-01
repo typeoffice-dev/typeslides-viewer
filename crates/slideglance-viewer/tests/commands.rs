@@ -218,9 +218,17 @@ fn enable(ctx: &Context, v: &mut Viewer, command: Command) {
         | Command::StraightLine
         | Command::ShapeRecognition
         | Command::InkBar
+        | Command::Ruler
         | Command::ToolsBar => {
             v.go_to(0);
             v.set_view(View::Show);
+        }
+        // The ruler on the slide of the show, to turn.
+        Command::RulerTurnLeft | Command::RulerTurnRight => {
+            v.go_to(0);
+            v.set_view(View::Show);
+            until_drawn(ctx, v);
+            assert!(v.run(ctx, Command::Ruler));
         }
         // A stroke drawn with the pen and undone or not; picked with 「잉크 선택」 to delete it.
         Command::UndoInk | Command::RedoInk | Command::DeleteInk => {
@@ -342,6 +350,10 @@ fn ran(v: &mut Viewer, command: Command, before: &Seen, out: &FullOutput, ctx: &
         }
         Command::RedoInk => assert!(v.enabled(Command::ClearInk), "the ink is back"),
         Command::InkBar | Command::ToolsBar => assert!(!v.checked(command), "{command:?} closed"),
+        Command::Ruler => assert!(v.checked(command), "the ruler is on"),
+        Command::RulerTurnLeft | Command::RulerTurnRight => {
+            assert!(v.checked(Command::Ruler), "the ruler is still on");
+        }
         other => panic!("{other:?} ran"),
     }
 }

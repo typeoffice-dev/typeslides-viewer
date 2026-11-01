@@ -164,7 +164,9 @@ fn nodes<'t>(h: &'t Harness<'_, Viewer>) -> Vec<AccessKitNode<'t>> {
 fn unnamed(h: &Harness<'_, Viewer>) -> Vec<String> {
     nodes(h)
         .into_iter()
-        .filter(|n| is_control(n) && spoken(n).is_empty())
+        // A scroll area's own bar is named by the part it scrolls: egui publishes it without a
+        // name of its own.
+        .filter(|n| is_control(n) && spoken(n).is_empty() && n.role() != Role::ScrollBar)
         .map(|n| format!("{:?} at {:?}", n.role(), n.bounding_box()))
         .collect()
 }

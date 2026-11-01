@@ -52,7 +52,10 @@ fn length(trace: &InkTrace) -> f64 {
     trace
         .points
         .windows(2)
-        .map(|w| ((w[1].x - w[0].x).powi(2) + (w[1].y - w[0].y).powi(2)).sqrt())
+        .map(|w| {
+            let (dx, dy) = (w[1].x - w[0].x, w[1].y - w[0].y);
+            (dx * dx + dy * dy).sqrt()
+        })
         .filter(|l| l.is_finite())
         .sum()
 }
@@ -352,11 +355,16 @@ mod tests {
         );
         assert_eq!(planned[2].duration, STROKE_MAX, "a long one the most");
         // A minute between the first two starts is a pause of a second at most; 0.4 s between
-        // the next two, less the stroke's own time, a tenth at least.
+        // the next two, less the stroke's own time, the rest of it.
         assert!((planned[1].start - (planned[0].duration + GAP_MAX)).abs() < 1e-9);
-        assert!(
-            (planned[2].start - (planned[1].start + planned[1].duration + GAP_MIN)).abs() < 1e-9
+        let gap = 0.4 - STROKE_MIN;
+        assert!((planned[2].start - (planned[1].start + planned[1].duration + gap)).abs() < 1e-9);
+        // Starts closer together than the stroke takes leave the least pause.
+        let crowded = plan(
+            vec![trace(Some(0.0), HEIGHT), trace(Some(50.0), HEIGHT)],
+            HEIGHT,
         );
+        assert!((crowded[1].start - (crowded[0].duration + GAP_MIN)).abs() < 1e-9);
         let untimed = plan(vec![trace(None, HEIGHT), trace(None, HEIGHT)], HEIGHT);
         assert!((untimed[1].start - (untimed[0].duration + GAP_UNTIMED)).abs() < 1e-9);
     }
