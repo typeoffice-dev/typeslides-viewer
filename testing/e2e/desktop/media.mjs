@@ -43,7 +43,7 @@ async function showOn(app, n) {
     return now.ok && now.frame[2] > 1200 ? now : null;
   });
   await settle(1000);
-  await app.key(KEY_CODES.Num1 + n - 1, [], String(n));
+  await app.key(KEY_CODES[`Num${n}`], [], String(n));
   await app.key(KEY_CODES.Enter, [], "Return");
   await app.waitFor({ role: "AXImage", name: `슬라이드 ${n}` }, `slide ${n}`, 15000);
   await settle(800);
@@ -65,10 +65,13 @@ if application "QuickTime Player" is not running then return ""
 tell application "QuickTime Player"
   set out to ""
   repeat with d in documents
-    set p to path of d
-    if p contains "slideglance-media" then
-      set out to out & p & "|" & (playing of d) & "|" & (current time of d) & "|" & (audio volume of d) & "|" & (presenting of d) & linefeed
-    end if
+    -- A document without a file (a recording, or a file already removed) has no path.
+    try
+      set p to POSIX path of (file of d)
+      if p contains "slideglance-media" then
+        set out to out & p & "|" & (playing of d) & "|" & (current time of d) & "|" & (audio volume of d) & "|" & (presenting of d) & linefeed
+      end if
+    end try
   end repeat
   return out
 end tell`;
