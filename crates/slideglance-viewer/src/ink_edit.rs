@@ -19,9 +19,10 @@ use std::sync::Arc;
 use egui::{Pos2, Rect, pos2};
 use slideglance_doc::InkEdit;
 use slideglance_model::deck::Deck;
-use slideglance_model::ink::{InkBrush, InkPoint, InkRasterOp, InkTip, InkTrace};
+use slideglance_model::ink::{InkBrush, InkEffect, InkPoint, InkRasterOp, InkTip, InkTrace};
 use slideglance_render::{PlacedInk, slide_inks};
 
+use crate::components::effect_color;
 use crate::ink_aids::{erased, touches};
 use crate::ink_select::Dragging;
 use crate::show_ink::{InkColor, Nib, Stroke, Width};
@@ -36,6 +37,15 @@ pub(crate) const PEN_EMU: f64 = 0.05292 * 360_000.0;
 /// The pressure PowerPoint 16.114 keeps a pen stroke drawn with a mouse at: 24575 of 32767,
 /// which the pen's tip is drawn 1.375 times as wide by, the show's pen.
 pub(crate) const MOUSE_PRESSURE: f64 = 24_575.0 / 32_767.0;
+
+/// The pencil's nib PowerPoint 16.114's Draw tab keeps, in EMU: 0.05 cm wide and 0.3 cm high.
+pub(crate) const PENCIL_EMU: (f64, f64) = (0.05 * 360_000.0, 0.3 * 360_000.0);
+
+/// The colour an effect pen's strokes are kept in: its swatch's.
+pub(crate) fn effect_rgb(effect: InkEffect) -> [u8; 3] {
+    let c = effect_color(effect);
+    [c.r(), c.g(), c.b()]
+}
 
 /// The highlighter's flat nib PowerPoint keeps, in EMU: 0.08819 cm wide and 0.35278 cm high
 /// (2.5 by 10 points).
@@ -599,6 +609,22 @@ pub(crate) fn brush_of(stroke: &Stroke, rgb: [u8; 3]) -> InkBrush {
             height: PEN_EMU * factor,
             ..InkBrush::default()
         },
+        // PowerPoint 16.114's Draw tab pencil: 0.05 by 0.3 cm (`testing/powerpoint-probes/ink-brushes`).
+        Nib::Effect(InkEffect::Pencil) => InkBrush {
+            color: rgb,
+            width: PENCIL_EMU.0 * factor,
+            height: PENCIL_EMU.1 * factor,
+            effect: Some(InkEffect::Pencil),
+            ..InkBrush::default()
+        },
+        // The effect pens draw in their own colour, as PowerPoint for Mac draws them.
+        Nib::Effect(effect) => InkBrush {
+            color: effect_rgb(effect),
+            width: PEN_EMU * factor,
+            height: PEN_EMU * factor,
+            effect: Some(effect),
+            ..InkBrush::default()
+        },
         Nib::Highlighter => InkBrush {
             color: rgb,
             width: HIGHLIGHTER_EMU.0 * factor,
@@ -607,6 +633,7 @@ pub(crate) fn brush_of(stroke: &Stroke, rgb: [u8; 3]) -> InkBrush {
             transparency: 0,
             raster_op: InkRasterOp::MaskPen,
             ignore_pressure: false,
+            effect: None,
         },
     }
 }
@@ -630,17 +657,19 @@ pub(crate) fn kept_parts(
                 x: f64::from(p.x) * slide_height,
                 y: f64::from(p.y) * slide_height,
                 // A pen stroke keeps the pressure it was drawn with, or a mouse's.
-                pressure: (s.nib == Nib::Pen)
+                pressure: s
+                    .nib
+                    .pen_like()
                     .then(|| s.force.get(i).map_or(MOUSE_PRESSURE, |f| f64::from(*f))),
             })
             .collect(),
     };
-    [Nib::Highlighter, Nib::Pen]
+    [false, true]
         .into_iter()
-        .map(|nib| {
+        .map(|pen| {
             strokes
                 .iter()
-                .filter(|s| s.nib == nib && !s.points.is_empty())
+                .filter(|s| s.nib.pen_like() == pen && !s.points.is_empty())
                 .map(trace)
                 .collect::<Vec<_>>()
         })

@@ -8,8 +8,7 @@ use egui::epaint::{Mesh, PathShape, PathStroke};
 use egui::{
     Align2, Color32, CornerRadius, FontFamily, FontId, Painter, Popup, PopupCloseBehavior, Pos2,
     Rect, Response, Role, ScrollArea, Sense, Shape, Stroke, StrokeKind, TextureId, Ui, UiBuilder,
-    Vec2,
-    Widget, WidgetInfo, pos2, vec2,
+    Vec2, Widget, WidgetInfo, pos2, vec2,
 };
 use slideglance_l10n::ScreenText;
 use slideglance_look::Look;
@@ -18,9 +17,19 @@ use slideglance_look::palette::colors_of;
 use slideglance_look::tokens::{LINE_WIDTH, menu, show};
 use slideglance_look::widgets::{MenuItem, MenuKind, menu_frame, menu_separator};
 
-use crate::show_ink::{InkColor, Nib, Stroke as InkStroke};
+use crate::show_ink::{EFFECT_PENS, InkColor, Nib, Stroke as InkStroke};
+use slideglance_model::ink::InkEffect;
 
 /// The colour `color` draws in.
+/// The colour an effect pen draws in: its swatch's; the pencil draws in the pen's colour, which
+/// it is never asked for (black then).
+pub(crate) fn effect_color(effect: InkEffect) -> Color32 {
+    EFFECT_PENS
+        .iter()
+        .position(|e| *e == effect)
+        .map_or(show::INK_COLORS[4], |i| show::EFFECT_COLORS[i])
+}
+
 pub(crate) fn ink_color(color: InkColor) -> Color32 {
     match color {
         InkColor::Menu(i) => show::INK_COLORS
@@ -117,9 +126,16 @@ impl<'a> InkLayer<'a> {
         let points: Vec<Pos2> = stroke.points.iter().map(|p| self.to_screen(*p)).collect();
         let h = self.slide.height();
         match stroke.nib {
-            Nib::Pen => {
+            Nib::Pen | Nib::Effect(_) => {
                 let width = show::PEN_WIDTH * h * stroke.width.factor();
-                let color = ink_color(stroke.color);
+                // The pencil at its texture's coverage; an effect pen in its own colour.
+                let color = match stroke.nib {
+                    Nib::Effect(InkEffect::Pencil) => {
+                        ink_color(stroke.color).gamma_multiply(show::PENCIL_COVERAGE)
+                    }
+                    Nib::Effect(effect) => effect_color(effect),
+                    _ => ink_color(stroke.color),
+                };
                 // A pen that gave its pressure draws as the renderer will draw what is kept:
                 // the tip scaled by `0.25 + 1.5 p` over the mouse's scale.
                 let scale = |i: usize| {
@@ -678,6 +694,13 @@ pub enum ShowMenuRow {
         widths: Vec<ScreenText>,
         chosen: usize,
     },
+    /// The effect pens under their name, each a swatch of its colour, the chosen one ringed.
+    Effects {
+        text: ScreenText,
+        /// The names of the effects, in the order of `EFFECT_COLORS`.
+        effects: Vec<ScreenText>,
+        chosen: usize,
+    },
     /// The part eraser's sizes under their name, each a ring as wide as it reaches, the chosen
     /// one ringed.
     Sizes {
@@ -699,6 +722,8 @@ pub enum ShowMenuPressed {
     Width(usize),
     /// The size at this place of the sizes row.
     Size(usize),
+    /// The effect at this place of the effects row.
+    Effect(usize),
 }
 
 /// The dark menu a press on the show tools button `response` opens above it (viewer.md
@@ -780,6 +805,20 @@ pub fn tool_menu(
                             .inner_pressed()
                         {
                             pressed = Some(ShowMenuPressed::Width(w));
+                            ui.close();
+                        }
+                    }
+                    ShowMenuRow::Effects {
+                        text,
+                        effects,
+                        chosen,
+                    } => {
+                        let swatches = show::EFFECT_COLORS.map(Swatch::Color);
+                        if let Some(e) = ui
+                            .add(InkColors::new(kind, text, effects, &swatches, *chosen))
+                            .inner_pressed()
+                        {
+                            pressed = Some(ShowMenuPressed::Effect(e));
                             ui.close();
                         }
                     }

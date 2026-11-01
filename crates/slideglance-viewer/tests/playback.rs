@@ -1377,18 +1377,25 @@ fn with_touch_the_show_tools_take_their_touch_place_and_sizes() {
     h.input_mut()
         .events
         .push(Event::PointerMoved(pos2(500.0, 300.0)));
-    h.run();
+    // The slide's scenes take a few frames to prepare after the show opens.
+    h.run_steps(8);
+    // Each button's touch target is 44 by 44 at least, the targets do not overlap, and the
+    // small buttons stand a whole target apart (viewer.md 「치수」 도구 막대 크기).
     let end = h.get_by_label("쇼 마침").rect();
     let previous = h.get_by_label("이전").rect();
     let next = h.get_by_label("다음").rect();
     for r in [end, previous, next] {
         assert!(r.height() >= 44.0 && r.width() >= 44.0, "{r:?}");
     }
+    assert!(previous.left() >= end.right() - 0.5, "{end:?} {previous:?}");
     assert!(
-        (previous.left() - end.right() - 8.0).abs() < 0.5,
-        "{end:?} {previous:?}"
+        next.left() >= previous.right() - 0.5,
+        "{previous:?} {next:?}"
     );
-    assert!((next.left() - previous.right() - 8.0).abs() < 0.5);
+    assert!(
+        (next.center().x - previous.center().x - 44.0).abs() < 0.5,
+        "{previous:?} {next:?}"
+    );
     // A 1024 by 768 screen leaves 96 points below the slide: the bar stands in that band.
     let slide_bottom = (768.0 + 1024.0 * 9.0 / 16.0) / 2.0 + KITTEST_MARGIN;
     assert!(end.top() > slide_bottom, "{end:?} below {slide_bottom}");

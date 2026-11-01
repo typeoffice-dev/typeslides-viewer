@@ -186,6 +186,7 @@ impl Viewer {
             | Command::WhiteScreen
             | Command::InkSelect
             | Command::ShapeRecognition
+            | Command::Pencil
             | Command::StraightLine => self.tool_on(command),
             Command::InkBar => self.bar_open(Bar::Ink),
             Command::ToolsBar => self.bar_open(Bar::Controls),
@@ -381,6 +382,7 @@ impl Viewer {
             | Command::MoreOptions
             | Command::InkSelect
             | Command::ShapeRecognition
+            | Command::Pencil
             | Command::StraightLine => return self.run_show_tool(command),
             Command::InkBar => self.toggle_bar(Bar::Ink),
             Command::CopyInk => return self.copy_picked_ink(),

@@ -724,6 +724,23 @@ pub mod show {
     /// a slide 1152 points high, in slide heights (PowerPoint 16.114, measured).
     pub const HIGHLIGHTER: Color32 = Color32::from_rgba_premultiplied(128, 128, 0, 128);
     pub const HIGHLIGHTER_NIB: Vec2 = Vec2::new(5.0 / 1152.0, 21.5 / 1152.0);
+    /// The effect pens' swatches, in the order the picker shows them (galaxy, rainbow, gold,
+    /// silver, lava, ocean, rose gold, bronze): each pen's strokes are drawn and kept in its
+    /// colour, as PowerPoint 16.114 for Mac draws an effect pen's strokes as plain strokes in
+    /// the brush's colour (`testing/powerpoint-probes/ink-brushes`).
+    pub const EFFECT_COLORS: [Color32; 8] = [
+        Color32::from_rgb(0x5C, 0x2D, 0x91),
+        Color32::from_rgb(0xE8, 0x11, 0x23),
+        Color32::from_rgb(0xC1, 0x9C, 0x00),
+        Color32::from_rgb(0xA0, 0xA0, 0xA0),
+        Color32::from_rgb(0xD8, 0x3B, 0x01),
+        Color32::from_rgb(0x00, 0x78, 0xD4),
+        Color32::from_rgb(0xE8, 0xA3, 0x9B),
+        Color32::from_rgb(0xA0, 0x52, 0x2D),
+    ];
+    /// The pencil's share of a plain stroke's coverage, drawn as its alpha: PowerPoint 16.114's
+    /// pencil texture summed 0.279 of the plain stroke's alpha (the renderer's rule too).
+    pub const PENCIL_COVERAGE: f32 = 0.279;
     /// The highlighter's opacity, whatever its colour.
     pub const HIGHLIGHTER_OPACITY: f32 = 0.5;
     /// How many times its brush the renderer draws a pen stroke kept at a mouse's pressure:
@@ -737,6 +754,15 @@ pub mod show {
     /// The picker's part eraser sizes, rings as wide as each reach twice over, in points
     /// (viewer.md 「치수」 「색과 굵기」 고르기 판).
     pub const ERASER_RINGS: [f32; 3] = [8.0, 12.0, 24.0];
+    /// The show's toolbars at each size, small, medium and large (viewer.md 「치수」 도구 막대 크기):
+    /// the buttons' side, the padding and the gap between buttons, in points; the icons are
+    /// `IconSize::S18`, `S20` and `S28`. Large is PowerPoint's own show controls'.
+    pub const BAR_BUTTONS: [f32; 3] = [32.0, 38.0, 44.0];
+    pub const BAR_PADDING: [f32; 3] = [4.0, 6.0, 8.0];
+    pub const BAR_GAP: [f32; 3] = [2.0, 3.0, 4.0];
+    /// How far a toolbar stands from the screen edge it is placed along (inside the safe area),
+    /// in points: toward the edge, out of the slide's way.
+    pub const BAR_MARGIN: f32 = 8.0;
     /// The grip's dots: white at 60 % (viewer.md 「치수」 막대의 손잡이).
     pub const TOOLS_GRIP: Color32 = Color32::from_rgba_premultiplied(153, 153, 153, 153);
     /// The rule between the ink tools bar's groups: white at 24 %.

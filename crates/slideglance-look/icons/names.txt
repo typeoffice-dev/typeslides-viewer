@@ -55,3 +55,4 @@ re_order_dots_horizontal
 line_horizontal_1
 delete
 eraser_segment
+inking_tool

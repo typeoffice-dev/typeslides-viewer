@@ -21,6 +21,7 @@ use slideglance_look::tokens::show::{ERASER_REACH, ERASER_REACHES, GRID_COLUMNS,
 use slideglance_look::tokens::touch;
 use slideglance_look::widgets::MenuKind;
 use slideglance_model::deck::Deck;
+use slideglance_model::ink::InkEffect;
 use slideglance_playback::ShowSettings;
 use slideglance_render::slide_size;
 
@@ -184,7 +185,8 @@ impl Viewer {
             return false;
         };
         match command {
-            Command::Pen => tools.tool == Tool::Pen,
+            Command::Pen => tools.tool == Tool::Pen && tools.effect != Some(InkEffect::Pencil),
+            Command::Pencil => tools.tool == Tool::Pen && tools.effect == Some(InkEffect::Pencil),
             Command::Highlighter => tools.tool == Tool::Highlighter,
             Command::Eraser => tools.tool == Tool::Eraser,
             Command::PartEraser => tools.tool == Tool::PartEraser,
@@ -225,7 +227,14 @@ impl Viewer {
             }
             Command::BlackScreen => tools.cover(Blank::Black),
             Command::WhiteScreen => tools.cover(Blank::White),
-            Command::Pen => tools.choose(Tool::Pen, false),
+            Command::Pen => {
+                tools.effect = None;
+                tools.choose(Tool::Pen, false);
+            }
+            Command::Pencil => {
+                tools.effect = Some(InkEffect::Pencil);
+                tools.choose(Tool::Pen, false);
+            }
             Command::Highlighter => tools.choose(Tool::Highlighter, false),
             Command::Eraser => tools.choose(Tool::Eraser, false),
             Command::PartEraser => tools.choose(Tool::PartEraser, false),
@@ -392,12 +401,12 @@ impl Viewer {
                     return;
                 };
                 let nib = match tool {
-                    Tool::Pen => Nib::Pen,
+                    Tool::Pen => tools.effect.map_or(Nib::Pen, Nib::Effect),
                     _ => Nib::Highlighter,
                 };
                 let straight = shift || tools.straight;
                 let color = match nib {
-                    Nib::Pen => tools.pen,
+                    Nib::Pen | Nib::Effect(_) => tools.pen,
                     Nib::Highlighter => tools.highlighter,
                 };
                 if let Some(p) = response.interact_pointer_pos() {
@@ -857,7 +866,9 @@ impl Viewer {
             let Some(icon) = spec.icon else {
                 continue;
             };
+            let m = self.bar_metrics();
             let button = ShowToolButton::new(&self.look, icon, self.l10n.text(spec.label))
+                .metrics(m)
                 .enabled(self.enabled(command))
                 .on(self.tool_on(command));
             let response = ui.add(button);
@@ -964,7 +975,7 @@ impl Viewer {
             ShowMenuPressed::Row(i) if i < tools.len() => tools.get(i).copied(),
             ShowMenuPressed::Row(i) if i == straight => Some(Command::StraightLine),
             ShowMenuPressed::Row(i) => ends.get(i.checked_sub(first_end)?).copied(),
-            ShowMenuPressed::Size(_) => None,
+            ShowMenuPressed::Size(_) | ShowMenuPressed::Effect(_) => None,
         }
     }
 
@@ -1033,7 +1044,7 @@ impl Viewer {
                     self.rewidth_picked(*w);
                 }
             }
-            ShowMenuPressed::Size(_) => {}
+            ShowMenuPressed::Size(_) | ShowMenuPressed::Effect(_) => {}
         }
     }
 
@@ -1061,9 +1072,10 @@ impl Viewer {
             .collect();
         match show_menu(&self.look, response, &rows)? {
             ShowMenuPressed::Row(i) => commands.get(i).copied().flatten(),
-            ShowMenuPressed::Color(_) | ShowMenuPressed::Width(_) | ShowMenuPressed::Size(_) => {
-                None
-            }
+            ShowMenuPressed::Color(_)
+            | ShowMenuPressed::Width(_)
+            | ShowMenuPressed::Size(_)
+            | ShowMenuPressed::Effect(_) => None,
         }
     }
 

@@ -1,7 +1,8 @@
 // Ink on the web page (viewer.md 「잉크 저장」, 「잉크 편집」, 「펜 보조 기능」, 「쇼 도구 막대와 잉크 도구
 // 막대」): in the show of the feature deck's PPTX file, the ink bar closed and opened again from its
 // key and the show tools bar from its key, a stroke drawn with the pen, undone and redone, a
-// straight line and a rough box recognised as a rectangle drawn from the ink bar's buttons, the
+// straight line, a rough box recognised as a rectangle and a pencil stroke drawn from the ink
+// bar's buttons, the
 // part eraser across the first stroke, a lasso picking the line, copied, pasted and deleted, and
 // the ink kept at the prompt into the page's memory (its bar says so). The page publishes no tree,
 // so each check reads the screen's pixels: the pen's red where it draws, gone where it was taken.
@@ -26,20 +27,21 @@ function share(image, rgb, tolerance = 24) {
 }
 
 /// The ink bar's buttons from its top along the left edge, at the place the settings start it
-/// (viewer.md 「치수」 잉크 도구 막대): 26 points from the edge, centred on the screen's height,
-/// padding 8, grip 16, buttons 44 and rules 1, 4 apart.
+/// with a pointer (viewer.md 「치수」 도구 막대 크기, 보통): 8 points from the edge, centred on the
+/// screen's height, padding 6, grip 14, buttons 38 and rules 1, 3 apart.
 function inkBar(screen) {
-  const items = ["pen", "highlighter", "eraser", "part-eraser", "ink-select", "|", "dot", "|", "straight-line", "shape-recognition", "|", "undo-ink", "redo-ink", "clear-ink"];
+  const items = ["pen", "pencil", "highlighter", "eraser", "part-eraser", "ink-select", "|", "dot", "|", "straight-line", "shape-recognition", "|", "undo-ink", "redo-ink", "clear-ink"];
+  const [margin, padding, grip, button, gap] = [8, 6, 14, 38, 3];
   const buttons = items.filter((i) => i !== "|").length;
   const rules = items.length - buttons;
-  const length = 16 + buttons * 44 + rules + items.length * 4 + 16;
-  const top = 26 + 0.5 * (screen.height - 52 - length);
+  const length = grip + buttons * button + rules + items.length * gap + 2 * padding;
+  const top = margin + 0.5 * (screen.height - 2 * margin - length);
   const out = {};
-  let y = top + 8 + 16 + 4;
+  let y = top + padding + grip + gap;
   for (const item of items) {
-    const size = item === "|" ? 1 : 44;
-    if (item !== "|") out[item] = { x: 26 + 8 + 22, y: y + size / 2 };
-    y += size + 4;
+    const size = item === "|" ? 1 : button;
+    if (item !== "|") out[item] = { x: margin + padding + button / 2, y: y + size / 2 };
+    y += size + gap;
   }
   return out;
 }
@@ -124,6 +126,15 @@ export const inkWebScenarios = [
         await path(page, screen, [[0.55, 0.3], [0.75, 0.31], [0.745, 0.55], [0.555, 0.545], [0.554, 0.308]]);
         const shapes = await red("shapes");
         if (!(shapes > inked)) throw new Error("the line and the box drew nothing");
+
+        // 「연필」 draws PowerPoint's pencil: the ink colour at the pencil's coverage, so the
+        // screen changes where it passes.
+        const unpencilled = readPng((await web.shot(join(ctx.evidence, "web-ink-before-pencil.png"))).file);
+        await press("pencil");
+        await path(page, screen, [[0.2, 0.62], [0.32, 0.6], [0.44, 0.63]]);
+        const pencilled = readPng((await web.shot(join(ctx.evidence, "web-ink-pencil.png"))).file);
+        if (Buffer.compare(unpencilled.data, pencilled.data) === 0) throw new Error("the pencil drew nothing");
+        await press("pen");
 
         // The part eraser across the first stroke takes ink away.
         await press("part-eraser");

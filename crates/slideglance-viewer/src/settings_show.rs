@@ -12,14 +12,16 @@ use slideglance_look::widgets::{Dropdown, SettingRow, Swatches};
 use crate::Viewer;
 use crate::components::SettingGroup;
 use crate::keys::{
-    VIEWER_SETTINGS_BLACK_END, VIEWER_SETTINGS_BLACK_END__DESCRIPTION,
-    VIEWER_SETTINGS_GROUP_POINTER_PEN, VIEWER_SETTINGS_GROUP_SHOW_SCREENS,
-    VIEWER_SETTINGS_LASER_COLOR, VIEWER_SETTINGS_PEN_COLOR, VIEWER_SETTINGS_PEN_COLOR__DESCRIPTION,
-    VIEWER_SETTINGS_SHOW_HIDDEN, VIEWER_SETTINGS_SHOW_HIDDEN__DESCRIPTION,
-    VIEWER_SETTINGS_SHOW_TOOLS, VIEWER_SETTINGS_SHOW_TOOLS_NEVER,
-    VIEWER_SETTINGS_SHOW_TOOLS_ON_MOVE, VIEWER_SHOW_COLOR_BLACK, VIEWER_SHOW_COLOR_BLUE,
-    VIEWER_SHOW_COLOR_GREEN, VIEWER_SHOW_COLOR_RED, VIEWER_SHOW_COLOR_WHITE,
-    VIEWER_SHOW_COLOR_YELLOW,
+    VIEWER_SETTINGS_BAR_SIZE, VIEWER_SETTINGS_BAR_SIZE__DESCRIPTION,
+    VIEWER_SETTINGS_BAR_SIZE_LARGE, VIEWER_SETTINGS_BAR_SIZE_MEDIUM,
+    VIEWER_SETTINGS_BAR_SIZE_SMALL, VIEWER_SETTINGS_BLACK_END,
+    VIEWER_SETTINGS_BLACK_END__DESCRIPTION, VIEWER_SETTINGS_GROUP_POINTER_PEN,
+    VIEWER_SETTINGS_GROUP_SHOW_SCREENS, VIEWER_SETTINGS_LASER_COLOR, VIEWER_SETTINGS_PEN_COLOR,
+    VIEWER_SETTINGS_PEN_COLOR__DESCRIPTION, VIEWER_SETTINGS_SHOW_HIDDEN,
+    VIEWER_SETTINGS_SHOW_HIDDEN__DESCRIPTION, VIEWER_SETTINGS_SHOW_TOOLS,
+    VIEWER_SETTINGS_SHOW_TOOLS_NEVER, VIEWER_SETTINGS_SHOW_TOOLS_ON_MOVE, VIEWER_SHOW_COLOR_BLACK,
+    VIEWER_SHOW_COLOR_BLUE, VIEWER_SHOW_COLOR_GREEN, VIEWER_SHOW_COLOR_RED,
+    VIEWER_SHOW_COLOR_WHITE, VIEWER_SHOW_COLOR_YELLOW,
 };
 #[cfg(not(target_arch = "wasm32"))]
 use crate::keys::{
@@ -30,7 +32,7 @@ use crate::keys::{
 };
 #[cfg(not(target_arch = "wasm32"))]
 use crate::settings::ShowDisplay;
-use crate::settings::{InkColour, LaserColour, Settings, ToolsBar};
+use crate::settings::{BarSize, InkColour, LaserColour, Settings, ToolsBar};
 
 /// A value of the 「슬라이드 쇼」 section the user changed.
 #[derive(Clone, Debug, PartialEq)]
@@ -41,6 +43,7 @@ pub(crate) enum ShowIntent {
     PresenterView(bool),
     EndBlack(bool),
     Tools(ToolsBar),
+    BarSize(BarSize),
     Hidden(bool),
     Laser(LaserColour),
     Pen(InkColour),
@@ -58,6 +61,7 @@ impl ShowIntent {
             ShowIntent::PresenterView(on) => settings.presenter_view = on,
             ShowIntent::EndBlack(on) => settings.end_black = on,
             ShowIntent::Tools(t) => settings.show_tools = t,
+            ShowIntent::BarSize(size) => settings.show_bars.size = Some(size),
             ShowIntent::Hidden(on) => settings.show_hidden = on,
             ShowIntent::Laser(c) => settings.laser_colour = c,
             ShowIntent::Pen(c) => settings.pen_colour = c,
@@ -99,6 +103,26 @@ impl Viewer {
                 Dropdown::new(look, name, options, chosen, SETTING_VALUE_WIDTH).show(ui)
             });
             intents.extend(picked.map(ShowIntent::Tools));
+            let name = l10n.text(VIEWER_SETTINGS_BAR_SIZE);
+            let options: Vec<_> = BarSize::ALL
+                .into_iter()
+                .zip([
+                    VIEWER_SETTINGS_BAR_SIZE_SMALL,
+                    VIEWER_SETTINGS_BAR_SIZE_MEDIUM,
+                    VIEWER_SETTINGS_BAR_SIZE_LARGE,
+                ])
+                .map(|(size, key)| (size, l10n.text(key)))
+                .collect();
+            let size = s
+                .show_bars
+                .size
+                .unwrap_or(BarSize::default_for(self.touch_input));
+            let (_, picked) = SettingRow::new(name.clone())
+                .description(l10n.text(VIEWER_SETTINGS_BAR_SIZE__DESCRIPTION))
+                .show(ui, |ui| {
+                    Dropdown::new(look, name, options, size.index(), SETTING_VALUE_WIDTH).show(ui)
+                });
+            intents.extend(picked.map(ShowIntent::BarSize));
             let mut hidden = s.show_hidden;
             SettingRow::new(l10n.text(VIEWER_SETTINGS_SHOW_HIDDEN))
                 .description(l10n.text(VIEWER_SETTINGS_SHOW_HIDDEN__DESCRIPTION))
