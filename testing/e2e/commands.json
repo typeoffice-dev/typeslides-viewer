@@ -1501,6 +1501,19 @@
         "Show",
         "Presenter"
       ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Show",
+      "id": "pencil",
+      "inputs": [],
+      "label": "viewer-command-pencil",
+      "needs": "Slides",
+      "overPages": false,
+      "views": [
+        "Show",
+        "Presenter"
+      ]
     }
   ],
   "menuBar": [
