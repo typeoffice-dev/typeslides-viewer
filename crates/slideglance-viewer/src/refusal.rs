@@ -164,10 +164,13 @@ fn megabytes(bytes: u64) -> f64 {
     (bytes as f64 / 100_000.0).round() / 10.0
 }
 
-/// The extensions of the presentation packages the viewer opens: a presentation, a slide show
-/// and a template, each with or without macros. They are the same ZIP package; the macros are
-/// never run.
-pub const PPTX_EXTENSIONS: [&str; 6] = ["pptx", "pptm", "ppsx", "ppsm", "potx", "potm"];
+/// The extensions of the presentation files the viewer opens: a presentation, a slide show
+/// and a template, each as a ZIP package with or without macros (the macros are never run), and
+/// each as a binary file (`ppt`, `pps`, `pot`), which is read into the package PowerPoint would
+/// save it as.
+pub const PPTX_EXTENSIONS: [&str; 9] = [
+    "pptx", "pptm", "ppsx", "ppsm", "potx", "potm", "ppt", "pps", "pot",
+];
 
 /// Whether `extension` is one of a presentation package ([`PPTX_EXTENSIONS`]).
 #[must_use]
@@ -412,6 +415,7 @@ impl Viewer {
                     session.name_package(name);
                 }
                 self.open(session);
+                self.tell_if_repaired(&unlocking, name.unwrap_or_default().to_string());
                 true
             }
             Err(e) => {
@@ -553,10 +557,12 @@ mod tests {
     /// kinds' extensions, in any case.
     #[test]
     fn every_presentation_package_kind_is_handed_over_as_pptx() {
-        for name in ["a.pptx", "a.PPTM", "a.ppsx", "a.ppsm", "a.potx", "a.Potm"] {
+        for name in [
+            "a.pptx", "a.PPTM", "a.ppsx", "a.ppsm", "a.potx", "a.Potm", "a.ppt", "a.PPS", "a.Pot",
+        ] {
             assert!(is_pptx(name), "{name}");
         }
-        for name in ["a.docx", "a.ppt", "pptx", "a.pptx.txt"] {
+        for name in ["a.docx", "a.ppt.txt", "pptx", "a.pptx.txt"] {
             assert!(!is_pptx(name), "{name}");
         }
     }

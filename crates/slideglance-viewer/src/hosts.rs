@@ -77,6 +77,8 @@ pub(crate) enum ViewerDialog {
     /// The question when a show that drew ink ends: keep it in the presentation
     /// ([`crate::inking`]).
     KeepInk,
+    /// Whether to repair the damaged package named so as PowerPoint repairs it.
+    Repair(String),
 }
 
 /// What a bar's button asks for.
@@ -146,6 +148,7 @@ enum Source {
     Locator,
     Hidden,
     Ink,
+    Opened,
     Fonts,
     SlowOrigin,
     Download,
@@ -266,6 +269,9 @@ impl Viewer {
         if let Some((kind, message)) = &self.locator_bar {
             bars.push((Source::Locator, Bar::new(*kind, message.clone()).closable()));
         }
+        if let Some((kind, message)) = &self.open_notice {
+            bars.push((Source::Opened, Bar::new(*kind, message.clone()).closable()));
+        }
         if let Some((kind, message)) = &self.hide_bar {
             bars.push((Source::Hidden, Bar::new(*kind, message.clone()).closable()));
         }
@@ -376,6 +382,7 @@ impl Viewer {
             (Source::Locator, BarOutcome::Closed) => self.locator_bar = None,
             (Source::Hidden, BarOutcome::Closed) => self.hide_bar = None,
             (Source::Ink, BarOutcome::Closed) => self.ink_bar = None,
+            (Source::Opened, BarOutcome::Closed) => self.open_notice = None,
             (Source::Fonts, BarOutcome::Action(BarCommand::RetryFonts)) => {
                 self.fonts_problem = None;
                 self.fonts_retry = true;

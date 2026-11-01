@@ -504,7 +504,8 @@ impl Viewer {
                 | ViewerDialog::Fonts(_)
                 | ViewerDialog::Password(_)
                 | ViewerDialog::Unverified(_)
-                | ViewerDialog::KeepInk,
+                | ViewerDialog::KeepInk
+                | ViewerDialog::Repair(_),
             )
             | None => {}
         }

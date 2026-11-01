@@ -513,7 +513,9 @@ mod tests {
     fn every_presentation_package_kind_is_a_pptx_file() {
         let dir = std::env::temp_dir().join(format!("sg-viewer-kinds-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        for extension in ["pptx", "PPTM", "ppsx", "ppsm", "Potx", "potm"] {
+        for extension in [
+            "pptx", "PPTM", "ppsx", "ppsm", "Potx", "potm", "ppt", "PPS", "Pot",
+        ] {
             let file = dir.join(format!("deck.{extension}"));
             std::fs::write(&file, b"package").unwrap();
             assert_eq!(target(&file), Ok(Target::Pptx(file.clone())), "{extension}");
