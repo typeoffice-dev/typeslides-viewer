@@ -119,6 +119,13 @@ pub trait MediaHost: Send + Sync {
     /// The players that reached the end of their file since the last call.
     fn ended(&self) -> Vec<PlayerId>;
 
+    /// The players whose document the person closed in the system's player since the last call:
+    /// the show stops that media as if its stop was pressed, which sends `onStopAudio` and ends a
+    /// media that repeats too, and the window takes the keyboard back.
+    fn closed(&self) -> Vec<PlayerId> {
+        Vec::new()
+    }
+
     /// The lengths of the files the players opened since the last call, in ms: what no play
     /// command of the deck states (a video's), which the media clock trims and fades by.
     fn lengths(&self) -> Vec<(PlayerId, f64)> {
@@ -274,6 +281,9 @@ impl Viewer {
             let ended = host.ended();
             if !ended.is_empty() {
                 show.playback.media_ended(&deck, &ended);
+            }
+            for id in host.closed() {
+                show.playback.media_stop(&deck, &id);
             }
             let lengths = host.lengths();
             if !lengths.is_empty() {

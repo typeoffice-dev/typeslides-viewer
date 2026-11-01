@@ -46,6 +46,7 @@ const POLL: Duration = Duration::from_millis(500);
 pub struct Media {
     jobs: Mutex<Sender<HostCommand>>,
     ended: Arc<Mutex<Vec<PlayerId>>>,
+    closed: Arc<Mutex<Vec<PlayerId>>>,
     lengths: Arc<Mutex<Vec<(PlayerId, f64)>>>,
     focus: Arc<AtomicBool>,
 }
@@ -56,6 +57,7 @@ impl Media {
     pub fn new() -> Self {
         let (jobs, rx) = mpsc::channel();
         let ended = Arc::new(Mutex::new(Vec::new()));
+        let closed = Arc::new(Mutex::new(Vec::new()));
         let lengths = Arc::new(Mutex::new(Vec::new()));
         let focus = Arc::new(AtomicBool::new(false));
         let worker = Worker {
@@ -64,6 +66,7 @@ impl Media {
             cameras: BTreeMap::new(),
             recording: None,
             ended: Arc::clone(&ended),
+            closed: Arc::clone(&closed),
             lengths: Arc::clone(&lengths),
             focus: Arc::clone(&focus),
             files: 0,
@@ -77,6 +80,7 @@ impl Media {
         Media {
             jobs: Mutex::new(jobs),
             ended,
+            closed,
             lengths,
             focus,
         }
@@ -97,6 +101,10 @@ impl MediaHost for Media {
 
     fn ended(&self) -> Vec<PlayerId> {
         std::mem::take(&mut *self.ended.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    fn closed(&self) -> Vec<PlayerId> {
+        std::mem::take(&mut *self.closed.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
     fn lengths(&self) -> Vec<(PlayerId, f64)> {
@@ -131,6 +139,8 @@ struct Worker {
     cameras: BTreeMap<(usize, String), ()>,
     recording: Option<String>,
     ended: Arc<Mutex<Vec<PlayerId>>>,
+    /// The players whose document the person closed, which the viewer takes.
+    closed: Arc<Mutex<Vec<PlayerId>>>,
     /// The lengths of the files opened, which the viewer takes.
     lengths: Arc<Mutex<Vec<(PlayerId, f64)>>>,
     /// Set when the window should take the keyboard back from the player.
@@ -394,32 +404,38 @@ impl Worker {
         }
     }
 
-    /// Asks the player which media ended: a player that is not playing at the end of its file
-    /// and does not repeat.
+    /// Asks the player about each media: whether it ended (it is not playing at the end of its file
+    /// and does not repeat) and whether the person closed its document, which the viewer takes as
+    /// the media stopped.
     fn poll(&mut self) {
         if !cfg!(target_os = "macos") || self.players.is_empty() {
             return;
         }
-        let watched: Vec<(PlayerId, PathBuf)> = self
+        let watched: Vec<(PlayerId, PathBuf, bool)> = self
             .players
             .iter()
-            .filter(|(_, p)| !p.looped && !p.paused && !p.ended)
-            .map(|(id, p)| (id.clone(), p.file.clone()))
+            .filter(|(_, p)| !p.ended)
+            .map(|(id, p)| (id.clone(), p.file.clone(), !p.looped && !p.paused))
             .collect();
-        for (id, file) in watched {
-            match quicktime(&ended_script(&file)) {
-                // The show decides what the end means: a stop, or a repeat it seeks back for.
-                Ok(answer) if answer.trim() == "true" => {
-                    self.ended
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .push(id.clone());
-                    if let Some(p) = self.players.get_mut(&id) {
-                        p.ended = true;
-                    }
+        for (id, file, at_end) in watched {
+            let answer = match quicktime(&ended_script(&file, at_end)) {
+                Ok(answer) => Answer::of(&answer),
+                Err(e) => {
+                    log::warn!("media: {e}");
+                    continue;
                 }
-                Ok(_) => {}
-                Err(e) => log::warn!("media: {e}"),
+            };
+            // The show decides what the end means: a stop, or a repeat it seeks back for.
+            let tell = match answer {
+                Answer::Ended => &self.ended,
+                Answer::Gone => &self.closed,
+                Answer::Playing => continue,
+            };
+            tell.lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(id.clone());
+            if let Some(p) = self.players.get_mut(&id) {
+                p.ended = true;
             }
         }
     }
@@ -617,11 +633,39 @@ fn stop_script(file: &Path) -> String {
     format!("if exists {d} then close {d} saving no")
 }
 
-fn ended_script(file: &Path) -> String {
+/// What QuickTime Player answers for `file`'s document: `gone` when the document is not there (the
+/// person closed it), else, when `at_end` asks (the media neither repeats nor is paused), whether it
+/// stopped at the end of its file, `true` or `false`.
+fn ended_script(file: &Path, at_end: bool) -> String {
     let d = document(file);
-    format!(
-        "if exists {d} then\nreturn (not playing of {d}) and (current time of {d}) >= (duration of {d}) - 0.05\nend if\nreturn false"
-    )
+    let end = match at_end {
+        true => {
+            format!("(not playing of {d}) and (current time of {d}) >= (duration of {d}) - 0.05")
+        }
+        false => "false".to_owned(),
+    };
+    format!("if exists {d} then\nreturn {end}\nend if\nreturn \"gone\"")
+}
+
+/// What [`ended_script`] answered.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Answer {
+    /// The document stopped at the end of its file.
+    Ended,
+    /// The document is not there: the person closed it.
+    Gone,
+    /// The document is there and plays on.
+    Playing,
+}
+
+impl Answer {
+    fn of(answer: &str) -> Self {
+        match answer.trim() {
+            "true" => Answer::Ended,
+            "gone" => Answer::Gone,
+            _ => Answer::Playing,
+        }
+    }
 }
 
 /// AppleScript's window bounds of `rect`: left, top, right, bottom in screen points.
@@ -703,6 +747,7 @@ mod tests {
                 cameras: BTreeMap::new(),
                 recording: None,
                 ended: Arc::default(),
+                closed: Arc::default(),
                 lengths: Arc::default(),
                 focus: Arc::default(),
                 files: 0,
@@ -839,6 +884,24 @@ mod tests {
             "{s}"
         );
         assert!(!s.contains("whose document is"), "{s}");
+    }
+
+    /// A player the person closed in QuickTime Player is told apart from one that ended, whether
+    /// the media repeats, is paused or plays on; a document that is there is asked about its end
+    /// only when the media neither repeats nor is paused.
+    #[test]
+    fn a_player_the_person_closed_is_told_apart_from_one_that_ended() {
+        let file = Path::new("/tmp/1.mp4");
+        for at_end in [true, false] {
+            let s = ended_script(file, at_end);
+            assert!(s.ends_with("return \"gone\""), "{s}");
+        }
+        assert!(ended_script(file, true).contains("duration of"));
+        assert!(!ended_script(file, false).contains("duration of"));
+        assert_eq!(Answer::of("gone\n"), Answer::Gone);
+        assert_eq!(Answer::of("true\n"), Answer::Ended);
+        assert_eq!(Answer::of("false\n"), Answer::Playing);
+        assert_eq!(Answer::of(""), Answer::Playing);
     }
 
     #[test]
