@@ -7,7 +7,9 @@
 //! asks again; the presentation shown stays shown, as every refusal leaves it. A package whose
 //! integrity check is missing or does not match after the right password asks whether to open it
 //! anyway (「신뢰할 수 없는 파일」): 「예」 opens it with the same password and the check
-//! waived, 「아니요」 keeps what was shown. An encryption reading does not implement, or damaged
+//! waived, 「아니요」 keeps what was shown. That answer is for the bytes the file had: when the
+//! file changes on disk and fails the check again, the question is asked again and the file
+//! shown stays shown until 「예」. An encryption reading does not implement, or damaged
 //! encryption streams, are refused as every unreadable PPTX is, with the sentence of their kind.
 //!
 //! The same flow serves each way a package is opened: a file on the desktop, opened on a session
@@ -155,6 +157,26 @@ impl Viewer {
                 reason: reason::doc_error(error),
             }),
         }
+    }
+
+    /// Asks the integrity question again of the PPTX file viewed when the import after a change
+    /// on disk was refused for it: the answer given before was for the bytes the file had then.
+    /// What is shown stays shown until 「예」 opens the file again. The question waits while
+    /// another open or dialog is up.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn ask_integrity_again(&mut self) {
+        if self.reading.is_some() || self.hosts.dialogs.current().is_some() {
+            return;
+        }
+        let Some((path, unlocking)) = self.integrity_again.take() else {
+            return;
+        };
+        let error = DocError::Read(PptxError::Encryption(CryptoError::Integrity));
+        let from = LockedFrom::Path {
+            path,
+            kind: RecentKind::Pptx,
+        };
+        self.refuse_package(&error, from, unlocking);
     }
 
     /// Forgets the package waiting for its password and closes its dialog: another presentation

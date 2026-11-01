@@ -391,6 +391,122 @@ fn the_integrity_question_opens_the_file_only_on_yes() {
     assert_eq!(support::slides(&h.state().viewer), 3);
 }
 
+/// Changes the character `n` places after the first of the keyed hash of the encrypted file
+/// `file`, which still fails its integrity check: other bytes failing it as the first did, each
+/// `n` giving bytes no other `n` gave.
+fn change_the_bytes_failing_the_check(file: &Path, n: usize) {
+    let mut bytes = std::fs::read(file).unwrap();
+    let attribute = b"encryptedHmacValue=\"";
+    let at = bytes
+        .windows(attribute.len())
+        .position(|w| w == attribute)
+        .unwrap()
+        + attribute.len()
+        + 1
+        + n;
+    bytes[at] = if bytes[at] == b'A' { b'B' } else { b'A' };
+    save(file, &bytes);
+}
+
+/// Writes `bytes` over `file` as a program saving it does: into another file, then renamed.
+fn save(file: &Path, bytes: &[u8]) {
+    let temp = file.with_extension("saving");
+    std::fs::write(&temp, bytes).unwrap();
+    std::fs::rename(&temp, file).unwrap();
+}
+
+/// Runs the viewer's logic and its frames until `done` holds, for up to `seconds`; whether it did.
+fn frames_until(
+    h: &mut Harness<'static, Framed>,
+    seconds: u64,
+    done: impl Fn(&Harness<'static, Framed>) -> bool,
+) -> bool {
+    let ctx = egui::Context::default();
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(seconds);
+    while !done(h) {
+        if std::time::Instant::now() >= end {
+            return false;
+        }
+        h.state_mut().viewer.logic(&ctx);
+        h.run();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    true
+}
+
+/// Runs the frames until the change on disk waits (a PPTX file is imported again when the person
+/// presses 「새로 고침」), then presses it.
+fn refresh(h: &mut Harness<'static, Framed>) {
+    assert!(
+        frames_until(h, 60, |h| h.state().viewer.refresh_waiting()),
+        "the change on disk never waited"
+    );
+    h.state_mut().viewer.apply_refresh();
+}
+
+/// Whether the integrity question is up.
+fn asks_integrity(h: &Harness<'static, Framed>) -> bool {
+    h.query_by_label("신뢰할 수 없는 파일").is_some()
+}
+
+/// The answer 「예」 is for the bytes the file had: a save with the same bytes asks nothing, and
+/// a file that changed on disk and fails its check again asks the question again, the file
+/// shown staying shown until 「예」 opens the new one.
+#[test]
+fn a_file_that_changed_after_yes_asks_the_integrity_question_again() {
+    let dir = scratch("unlock-unverified-changed");
+    let file = unverified_pptx_in(&dir, "Plan 2026.pptx", PASSWORD);
+    let mut h = shown_then_asked(&dir, &file);
+    give(&mut h, PASSWORD);
+    h.get_by_label("예").click();
+    h.run();
+    support::opened(&mut h.state_mut().viewer);
+    h.run();
+    assert_eq!(title(&h), "Plan 2026 · 읽기 전용");
+
+    let same = std::fs::read(&file).unwrap();
+    save(&file, &same);
+    refresh(&mut h);
+    // The change is imported (nothing is asked) once the frames after the press settle.
+    assert!(
+        !frames_until(&mut h, 3, asks_integrity),
+        "the bytes answered for were asked about again"
+    );
+
+    change_the_bytes_failing_the_check(&file, 0);
+    refresh(&mut h);
+    assert!(
+        frames_until(&mut h, 60, asks_integrity),
+        "the integrity question was not asked again"
+    );
+    assert_eq!(title(&h), "Plan 2026 · 읽기 전용");
+    assert_eq!(support::slides(&h.state().viewer), 3);
+    h.get_by_label("아니요").click();
+    h.run();
+    assert!(h.query_by_label("신뢰할 수 없는 파일").is_none());
+    assert_eq!(title(&h), "Plan 2026 · 읽기 전용");
+
+    // Other bytes again: asked again, and 「예」 opens them, to be asked once more for the next.
+    change_the_bytes_failing_the_check(&file, 1);
+    refresh(&mut h);
+    assert!(
+        frames_until(&mut h, 60, asks_integrity),
+        "the integrity question was not asked again"
+    );
+    h.get_by_label("예").click();
+    h.run();
+    support::opened(&mut h.state_mut().viewer);
+    h.run();
+    assert!(h.query_by_label("신뢰할 수 없는 파일").is_none());
+    assert_eq!(support::slides(&h.state().viewer), 3);
+    change_the_bytes_failing_the_check(&file, 2);
+    refresh(&mut h);
+    assert!(
+        frames_until(&mut h, 60, asks_integrity),
+        "the integrity question was not asked again"
+    );
+}
+
 /// Another presentation chosen while the dialog is up closes it and lets the file go.
 #[test]
 fn choosing_another_presentation_replaces_the_one_asking() {
