@@ -491,19 +491,32 @@ fn every_show_frame_fits_in_every_language() {
 fn a_menu_keeps_the_tools_bar() {
     let mut h = show("frames-show-menu-rest");
     point(&mut h, pos2(640.0, 360.0));
-    h.get_by_label("펜").click();
+    // The show tools bar's pen: the ink tools bar has one too, and stands before it.
+    h.query_all_by_label("펜")
+        .last()
+        .expect("the show tools bar's pen")
+        .click();
     h.run();
-    // The pointer rests on the pen menu's row, off the bar, past the bar's three seconds.
-    let row = h.get_by_label("형광펜").rect().center();
+    // The pointer rests on the pen menu's row (the last of the highlighters: the ink tools
+    // bar has a button of that name too), off the bar, past the bar's three seconds.
+    let row = h
+        .query_all_by_label("형광펜")
+        .last()
+        .expect("the pen menu's highlighter row")
+        .rect()
+        .center();
     point(&mut h, row);
     for _ in 0..20 {
         h.step();
     }
     assert!(
-        h.query_by_label("형광펜").is_some(),
+        h.query_all_by_label("형광펜").next().is_some(),
         "the bar hid and took its open menu with it"
     );
-    h.get_by_label("형광펜").click();
+    h.query_all_by_label("형광펜")
+        .last()
+        .expect("the pen menu's highlighter row")
+        .click();
     h.run();
     assert!(viewer(&h).checked(Command::Highlighter));
     // With the menu closed the bar hides after its rest again.
@@ -511,7 +524,7 @@ fn a_menu_keeps_the_tools_bar() {
         h.step();
     }
     assert!(
-        h.query_by_label("펜").is_none(),
+        h.query_all_by_label("펜").next().is_none(),
         "the bar stayed after the menu closed"
     );
 }

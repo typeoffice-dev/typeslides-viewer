@@ -3,8 +3,8 @@
 //! Measures what one ink edit costs through the session's fast path (viewer.md 「실시간 편집
 //! 경로」, 잉크 편집 하나): a copy of `deck.pptx` beside it is viewed, then `rounds` times a pen
 //! stroke is added to its first slide and taken out again, each a `Session::set_slide_ink` call
-//! that writes the PPTX file and builds the one slide again. Prints each call's time and the
-//! median of each kind. Text is measured in the app font set in `$SLIDEGLANCE_FONTS` when set.
+//! that writes the PPTX file and builds the one slide again. Prints each call's time, the
+//! session's work counters around the first add, and the median of each kind. Text is measured in the app font set in `$SLIDEGLANCE_FONTS` when set.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -63,9 +63,13 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    println!("opened and built in {:.1} ms", opened.elapsed().as_secs_f64() * 1e3);
+    println!(
+        "opened and built in {:.1} ms",
+        opened.elapsed().as_secs_f64() * 1e3
+    );
     let (mut adds, mut removes) = (Vec::new(), Vec::new());
     for round in 0..rounds {
+        let work_before = session.work();
         let at = Instant::now();
         let added = match session.set_slide_ink(0, &[InkEdit::Add { traces: stroke() }]) {
             Ok(saved) => saved.added,
@@ -75,6 +79,10 @@ fn main() -> ExitCode {
             }
         };
         adds.push(at.elapsed().as_secs_f64() * 1e3);
+        if round == 0 {
+            println!("work before the first add: {work_before:?}");
+            println!("work after the first add:  {:?}", session.work());
+        }
         let Some(asset) = added.into_iter().next() else {
             eprintln!("ink_edit_cost: the add named no part");
             return ExitCode::FAILURE;
@@ -85,7 +93,10 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
         removes.push(at.elapsed().as_secs_f64() * 1e3);
-        println!("round {round}: add {:.1} ms, remove {:.1} ms", adds[round], removes[round]);
+        println!(
+            "round {round}: add {:.1} ms, remove {:.1} ms",
+            adds[round], removes[round]
+        );
     }
     println!(
         "median of {rounds}: add {:.1} ms, remove {:.1} ms",

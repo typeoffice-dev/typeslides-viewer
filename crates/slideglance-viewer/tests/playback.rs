@@ -33,7 +33,8 @@ use slideglance_viewer::{AheadLimits, READ_LIMITS, View, Viewer};
 use support::motion::{
     ADVANCE_MS, FADE_MS, MANY, MORPH_MS, MotionDeck, STEP_1_MS, STEP_2_MS, STEPS,
 };
-use support::{KITTEST_MARGIN, common, framed, scratch};
+use support::touch::tap;
+use support::{KITTEST_MARGIN, common, framed, scratch, settle};
 
 /// A viewer over the motion deck `deck`, read from the folder it was written to.
 fn viewer(deck: &MotionDeck, name: &str) -> Viewer {
@@ -1374,11 +1375,10 @@ fn with_touch_the_show_tools_take_their_touch_place_and_sizes() {
     v.set_touch_input(true);
     v.set_view(View::Show);
     let mut h = framed(v, Language::Korean, (1024.0, 768.0));
-    h.input_mut()
-        .events
-        .push(Event::PointerMoved(pos2(500.0, 300.0)));
-    // The slide's scenes take a few frames to prepare after the show opens.
-    h.run_steps(8);
+    // The slides are drawn first: a frame that waits for their drawing threads shows no tools.
+    settle(&mut h, |s| &s.viewer);
+    // A press in the black band under the slide shows the tools for 3 seconds.
+    tap(&mut h, pos2(512.0, 764.0));
     // Each button's touch target is 44 by 44 at least, the targets do not overlap, and the
     // small buttons stand a whole target apart (viewer.md 「치수」 도구 막대 크기).
     let end = h.get_by_label("쇼 마침").rect();
