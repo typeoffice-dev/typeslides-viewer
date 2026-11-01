@@ -514,6 +514,28 @@ impl Ink {
         true
     }
 
+    /// Drops the stroke being drawn without keeping it: two fingers took the slide over.
+    pub(crate) fn cancel(&mut self) {
+        self.drawing = None;
+    }
+
+    /// Lets go of the first `n` strokes of the slide `key`, which the presentation holds now
+    /// (the normal view's pending ink).
+    pub(crate) fn release(&mut self, key: &str, n: usize) {
+        if let Some(strokes) = self.slides.get_mut(key) {
+            strokes.drain(..n.min(strokes.len()));
+            if strokes.is_empty() {
+                self.slides.remove(key);
+            }
+        }
+    }
+
+    /// Forgets the undo and redo steps: the normal view's edits are the window's ink editor's.
+    pub(crate) fn forget_history(&mut self) {
+        self.undo.clear();
+        self.redo.clear();
+    }
+
     /// Takes away all of the slide `key`'s ink.
     pub(crate) fn clear(&mut self, key: &str) {
         if !self.strokes(key).is_empty() {

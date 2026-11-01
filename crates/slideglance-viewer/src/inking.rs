@@ -80,6 +80,7 @@ impl Viewer {
     /// Asks the session for the next ink edit the window queued, when none waits for its
     /// answer.
     pub(crate) fn pump_ink(&mut self) {
+        self.pump_drawn();
         let Some(asked) = self.ink.next() else {
             return;
         };
@@ -107,6 +108,14 @@ impl Viewer {
             Ok(saved) => self.ink.answered(Some(&saved.added)),
             Err(_) => self.ink.answered(None),
         }
+        // A session on its own thread sends its build after the answer: strokes drawn wait for
+        // it, or they would be added to the slide as it was.
+        #[cfg(not(target_arch = "wasm32"))]
+        if result.is_ok() && self.thread.is_some() {
+            self.ink
+                .awaiting_build(self.deck_arc().map(|d| Arc::as_ptr(&d) as usize));
+        }
+        self.release_drawn();
         self.ink_bar = match result {
             Ok(InkSaved {
                 saved: Saved::File, ..

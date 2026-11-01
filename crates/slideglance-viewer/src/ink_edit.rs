@@ -10,8 +10,15 @@
 //! part learns its file when the session answers; a step whose part changed from outside is
 //! dropped.
 //!
+//! A stroke drawn in the normal view (viewer.md 「기본 보기에서 그리기」) is an edit of its own
+//! kept apart until the session can take it: one write waits for the session at a time, the
+//! strokes finished meanwhile are merged into the next write, which adds them to the part this
+//! window made last for the slide and the kind of ink (or to a new part), and each stroke
+//! stays a step of its own in the history.
+//!
 //! Bounds: the placed strokes of one slide, within one slide's ink budget; at most
-//! [`HISTORY_LIMIT`] steps each way; the edits waiting for the session, one per keep or change.
+//! [`HISTORY_LIMIT`] steps each way; the edits waiting for the session, one per keep or change;
+//! the strokes drawn and not yet written, which the viewer keeps on screen meanwhile.
 
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -131,12 +138,23 @@ impl Step {
 /// What an edit waiting for the session's answer is for.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Purpose {
+    /// Strokes drawn in the normal view of the slide `key`, one step each in the order drawn,
+    /// recorded once the session keeps the edit; `strokes` of them leave the screen's pending
+    /// ink with the answer, kept or refused.
+    Drawn {
+        steps: Vec<Step>,
+        key: String,
+        strokes: usize,
+        pen: bool,
+    },
     /// A new step, recorded once the session keeps it.
     Step(Step),
-    /// The last undone step, moved to the redo list once kept.
-    Undo(Step),
-    /// The last redone step, moved back to the undo list once kept.
-    Redo(Step),
+    /// The last undone step, moved to the redo list once kept; the files the parts it brings
+    /// back had, which the files they now have replace in the history.
+    Undo(Step, Vec<String>),
+    /// The last redone step, moved back to the undo list once kept; the files of the parts it
+    /// adds again, as for [`Purpose::Undo`].
+    Redo(Step, Vec<String>),
 }
 
 /// The edits of one step asked of the session together.
@@ -195,12 +213,58 @@ pub(crate) struct InkEditor {
     erase_path: Vec<Pos2>,
     /// The slide the session's last answer kept an edit on, whose build is this window's own.
     own: Option<usize>,
+    /// The strokes drawn in the normal view and not yet asked, in the order drawn.
+    drawn: VecDeque<Drawn>,
+    /// The parts of the slides this window added to by drawing, newest last.
+    drew: Vec<DrewPart>,
+    /// The build the session's last kept edit made is not shown yet: the deck shown then, by
+    /// address, which another build replaces.
+    awaiting: Option<usize>,
+    /// The slides' strokes drawn whose edits the session answered or this window dropped: the
+    /// slide's key and how many, for the screen's pending ink to let go.
+    released: Vec<(String, usize)>,
+    /// Whether the session refused an edit of drawn strokes since this was last read.
+    refused: bool,
+}
+
+/// One drawing gesture's strokes waiting for the session: of the slide at `slide` (its key
+/// `key`), all of one kind of ink, `traces` in EMU on the slide.
+#[derive(Clone, Debug)]
+struct Drawn {
+    slide: usize,
+    key: String,
+    pen: bool,
+    traces: Vec<InkTrace>,
+    strokes: usize,
+}
+
+/// A part this window drew into: the slide, whether it holds the pen's strokes or the
+/// highlighter's, and its file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct DrewPart {
+    slide: usize,
+    pen: bool,
+    asset: String,
 }
 
 /// The most points one part eraser's drag keeps.
 const ERASE_PATH_LIMIT: usize = 4096;
 
 impl InkEditor {
+    /// How many strokes the slide whose parts were read last holds.
+    pub(crate) fn placed_strokes(&self) -> usize {
+        self.placed
+            .as_ref()
+            .map_or(0, |p| p.parts.iter().map(|part| part.traces.len()).sum())
+    }
+
+    /// Whether the slide whose parts were read last holds a stroke.
+    pub(crate) fn holds_ink(&self) -> bool {
+        self.placed
+            .as_ref()
+            .is_some_and(|p| p.parts.iter().any(|part| !part.traces.is_empty()))
+    }
+
     /// The parts of the slide at `slide` of `deck`, placed; read again for another build or
     /// slide.
     pub(crate) fn parts(&mut self, deck: &Arc<Deck>, slide: usize) -> &[PlacedInk] {
@@ -413,7 +477,7 @@ impl InkEditor {
     }
 
     fn ask(&mut self, step: Step, purpose: Purpose) -> bool {
-        let edits = step.edits(matches!(purpose, Purpose::Undo(_)));
+        let edits = step.edits(matches!(purpose, Purpose::Undo(..)));
         if edits.is_empty() {
             return false;
         }
@@ -425,9 +489,133 @@ impl InkEditor {
         true
     }
 
+    /// Strokes the window just drew on the slide at `slide` (its key `key`): `traces` of one
+    /// kind of ink (`pen` for the pen's, else the highlighter's), from `strokes` strokes of the
+    /// screen, which stay on screen until the edit is answered. The edit is asked once the
+    /// session is free and the build of the last one is shown ([`InkEditor::resolve_drawn`]).
+    pub(crate) fn draw(
+        &mut self,
+        slide: usize,
+        key: &str,
+        pen: bool,
+        traces: Vec<InkTrace>,
+        strokes: usize,
+    ) {
+        if traces.is_empty() {
+            self.released.push((key.to_owned(), strokes));
+            return;
+        }
+        self.drawn.push_back(Drawn {
+            slide,
+            key: key.to_owned(),
+            pen,
+            traces,
+            strokes,
+        });
+    }
+
+    /// Turns the strokes drawn into the next edit when the session is free and the deck shown
+    /// holds the build of the last edit: the strokes of the first gesture and those after it
+    /// on the same slide and kind of ink are added to the part the window drew into last (or
+    /// to a new part) in one edit, each gesture a step of the history. A slide the deck no
+    /// longer has takes its strokes with it.
+    pub(crate) fn resolve_drawn(&mut self, deck: &Arc<Deck>) {
+        let shown = Arc::as_ptr(deck) as usize;
+        if self.awaiting == Some(shown) {
+            return;
+        }
+        self.awaiting = None;
+        if self.waiting.is_some() || !self.queue.is_empty() {
+            return;
+        }
+        let Some(first) = self.drawn.pop_front() else {
+            return;
+        };
+        // The slide is found by its key: a slide moved from outside since the strokes were
+        // drawn is the same slide at another place.
+        let Some(slide) = deck.slides.iter().position(|s| s.key == first.key) else {
+            self.released.push((first.key, first.strokes));
+            return;
+        };
+        let (key, pen) = (first.key.clone(), first.pen);
+        let mut group = vec![first];
+        while self
+            .drawn
+            .front()
+            .is_some_and(|d| d.key == key && d.pen == pen)
+        {
+            group.extend(self.drawn.pop_front());
+        }
+        let parts: Vec<(String, Vec<InkTrace>)> = self
+            .parts(deck, slide)
+            .iter()
+            .map(|p| (p.asset.clone(), p.traces.clone()))
+            .collect();
+        let own = self
+            .drew
+            .iter()
+            .rev()
+            .find(|d| d.slide == slide && d.pen == pen && parts.iter().any(|(a, _)| *a == d.asset))
+            .map(|d| d.asset.clone());
+        let mut traces: Vec<InkTrace> = own
+            .as_ref()
+            .and_then(|asset| parts.iter().find(|(a, _)| a == asset))
+            .map(|(_, t)| t.clone())
+            .unwrap_or_default();
+        let mut steps = Vec::with_capacity(group.len());
+        let mut strokes = 0;
+        for gesture in &group {
+            let was = traces.clone();
+            traces.extend(gesture.traces.iter().cloned());
+            strokes += gesture.strokes;
+            steps.push(Step {
+                slide,
+                parts: vec![PartChange {
+                    before: (own.is_some() || !was.is_empty()).then(|| PartState {
+                        asset: own.clone(),
+                        traces: was,
+                    }),
+                    after: Some(PartState {
+                        asset: own.clone(),
+                        traces: traces.clone(),
+                    }),
+                }],
+            });
+        }
+        let edit = match own {
+            Some(asset) => InkEdit::Replace { asset, traces },
+            None => InkEdit::Add { traces },
+        };
+        self.queue.push_back(Asked {
+            slide,
+            edits: vec![edit],
+            purpose: Purpose::Drawn {
+                steps,
+                key,
+                strokes,
+                pen,
+            },
+        });
+    }
+
+    /// Says that the deck shown, at the address `shown`, is the one the session's last kept
+    /// edit made its build before: drawn strokes wait for another one.
+    pub(crate) fn awaiting_build(&mut self, shown: Option<usize>) {
+        self.awaiting = shown;
+    }
+
+    /// The strokes drawn that the session answered or the window dropped, by the key of their
+    /// slide and how many each, and whether the session refused one: read once.
+    pub(crate) fn take_released(&mut self) -> (Vec<(String, usize)>, bool) {
+        (
+            std::mem::take(&mut self.released),
+            std::mem::take(&mut self.refused),
+        )
+    }
+
     /// Whether no edit waits to be asked or answered.
     pub(crate) fn idle(&self) -> bool {
-        self.waiting.is_none() && self.queue.is_empty()
+        self.waiting.is_none() && self.queue.is_empty() && self.drawn.is_empty()
     }
 
     /// The part eraser's drag passed over `at` (slide pixels).
@@ -471,9 +659,25 @@ impl InkEditor {
         self.placed = None;
         self.own = kept.map(|_| asked.slide);
         let Some(added) = kept else {
-            self.queue.retain(|q| q.slide != asked.slide);
+            // Drawn strokes the session refused, and those waiting on the same slide, leave the
+            // screen with the edit.
+            if let Purpose::Drawn { key, strokes, .. } = &asked.purpose {
+                self.released.push((key.clone(), *strokes));
+                self.refused = true;
+            }
+            let slide = asked.slide;
+            self.queue.retain(|q| q.slide != slide);
+            let (gone, kept): (VecDeque<Drawn>, VecDeque<Drawn>) = std::mem::take(&mut self.drawn)
+                .into_iter()
+                .partition(|d| d.slide == slide);
+            self.drawn = kept;
+            self.released
+                .extend(gone.into_iter().map(|d| (d.key, d.strokes)));
             return;
         };
+        if let Purpose::Drawn { key, strokes, .. } = &asked.purpose {
+            self.released.push((key.clone(), *strokes));
+        }
         // The files the session added, in the order of the edits that added them, name the
         // parts the step adds on the side it reached.
         let name = |parts: &mut Vec<PartChange>, undo: bool| {
@@ -496,24 +700,81 @@ impl InkEditor {
                 push_bounded(&mut self.undo, step);
                 self.redo.clear();
             }
-            Purpose::Undo(mut step) => {
+            Purpose::Drawn { mut steps, pen, .. } => {
+                // The part the first stroke added is every later stroke's too.
+                let file = added.first().cloned();
+                if let Some(file) = &file
+                    && let Some(first) = steps.first()
+                    && first.parts.iter().any(|c| c.before.is_none())
+                {
+                    self.drew.push(DrewPart {
+                        slide: asked.slide,
+                        pen,
+                        asset: file.clone(),
+                    });
+                }
+                for step in &mut steps {
+                    for change in &mut step.parts {
+                        for side in [&mut change.before, &mut change.after]
+                            .into_iter()
+                            .flatten()
+                        {
+                            if side.asset.is_none() {
+                                side.asset.clone_from(&file);
+                            }
+                        }
+                    }
+                }
+                for step in steps {
+                    push_bounded(&mut self.undo, step);
+                }
+                self.redo.clear();
+            }
+            Purpose::Undo(mut step, olds) => {
                 name(&mut step.parts, true);
+                self.renamed(&olds, added);
                 push_bounded(&mut self.redo, step);
             }
-            Purpose::Redo(mut step) => {
+            Purpose::Redo(mut step, olds) => {
                 name(&mut step.parts, false);
+                self.renamed(&olds, added);
                 push_bounded(&mut self.undo, step);
+            }
+        }
+    }
+
+    /// The files `olds` of the parts a step brought back are now `added`, in order: the steps
+    /// of the history that name the old files name the new ones, and so do the parts this
+    /// window drew into.
+    fn renamed(&mut self, olds: &[String], added: &[String]) {
+        for (old, new) in olds.iter().zip(added) {
+            for step in self.undo.iter_mut().chain(self.redo.iter_mut()) {
+                for change in &mut step.parts {
+                    for side in [&mut change.before, &mut change.after]
+                        .into_iter()
+                        .flatten()
+                    {
+                        if side.asset.as_ref() == Some(old) {
+                            side.asset = Some(new.clone());
+                        }
+                    }
+                }
+            }
+            for part in &mut self.drew {
+                if &part.asset == old {
+                    part.asset.clone_from(new);
+                }
             }
         }
     }
 
     /// Whether a step can be undone or redone now.
     pub(crate) fn can_undo(&self) -> bool {
-        !self.undo.is_empty() && self.waiting.is_none() && self.queue.is_empty()
+        !self.undo.is_empty() && self.idle()
     }
 
     pub(crate) fn can_redo(&self) -> bool {
-        !self.redo.is_empty() && self.waiting.is_none() && self.queue.is_empty()
+        !self.redo.is_empty() && self.idle()
     }
 
     /// Asks the session to undo the last step.
@@ -526,15 +787,16 @@ impl InkEditor {
         };
         self.picked.clear();
         let mut step = step;
+        let mut olds = Vec::new();
         for change in &mut step.parts {
             // A part taken out comes back as a part of its own.
             if change.after.is_none()
                 && let Some(b) = change.before.as_mut()
             {
-                b.asset = None;
+                olds.extend(b.asset.take());
             }
         }
-        self.ask(step.clone(), Purpose::Undo(step))
+        self.ask(step.clone(), Purpose::Undo(step, olds))
     }
 
     /// Asks the session to redo the last undone step.
@@ -547,14 +809,15 @@ impl InkEditor {
         };
         self.picked.clear();
         let mut step = step;
+        let mut olds = Vec::new();
         for change in &mut step.parts {
             if change.before.is_none()
                 && let Some(a) = change.after.as_mut()
             {
-                a.asset = None;
+                olds.extend(a.asset.take());
             }
         }
-        self.ask(step.clone(), Purpose::Redo(step))
+        self.ask(step.clone(), Purpose::Redo(step, olds))
     }
 
     /// The session took back the ink it had kept because the file could not be written: the
@@ -577,6 +840,8 @@ impl InkEditor {
         let gone = |s: &Step| Some(s.slide) != own && (all || changed.contains(&s.slide));
         self.undo.retain(|s| !gone(s));
         self.redo.retain(|s| !gone(s));
+        self.drew
+            .retain(|d| Some(d.slide) == own || !(all || changed.contains(&d.slide)));
     }
 
     /// Forgets everything: another presentation is shown.

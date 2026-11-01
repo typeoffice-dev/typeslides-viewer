@@ -47,3 +47,29 @@ viewer-refresh-details-ok = OK
 viewer-locator-invalid = The pasted text isn't a slide or element location.
 viewer-locator-not-found = Nothing in this presentation matches the pasted location.
 viewer-locator-changed = Slide { $number } has changed since its location was copied.
+viewer-draw-more = More
+viewer-draw-touch = Draw with Touch
+viewer-draw-area-pen = Slide { $number }, Pen, { $count ->
+    [one] { $count } ink stroke
+   *[other] { $count } ink strokes
+}
+viewer-draw-area-pencil = Slide { $number }, Pencil, { $count ->
+    [one] { $count } ink stroke
+   *[other] { $count } ink strokes
+}
+viewer-draw-area-highlighter = Slide { $number }, Highlighter, { $count ->
+    [one] { $count } ink stroke
+   *[other] { $count } ink strokes
+}
+viewer-draw-area-eraser = Slide { $number }, Eraser, { $count ->
+    [one] { $count } ink stroke
+   *[other] { $count } ink strokes
+}
+viewer-draw-area-part-eraser = Slide { $number }, Part Eraser, { $count ->
+    [one] { $count } ink stroke
+   *[other] { $count } ink strokes
+}
+viewer-draw-area-select = Slide { $number }, Select Ink, { $count ->
+    [one] { $count } ink stroke
+   *[other] { $count } ink strokes
+}

@@ -346,6 +346,34 @@ impl Default for ShowBars {
     }
 }
 
+/// The normal view's two toolbars (viewer.md 「기본 보기에서 그리기」): the ink tools bar and the
+/// view tools bar, each closed until 「그리기」 or its command opens it. They share
+/// [`ShowBars::size`] with the show's.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DrawBars {
+    /// The ink tools bar.
+    pub ink: BarPlace,
+    /// The view tools bar: the slide steps, the zoom and the show.
+    pub view: BarPlace,
+}
+
+impl Default for DrawBars {
+    fn default() -> Self {
+        let bar = |edge, along| BarPlace {
+            edge,
+            along,
+            pinned: false,
+            folded: false,
+            open: false,
+        };
+        DrawBars {
+            ink: bar(Edge::Left, 0.5),
+            view: bar(Edge::Bottom, 0.0),
+        }
+    }
+}
+
 impl LaserColour {
     /// Every colour, in the settings' order.
     pub const ALL: [LaserColour; 3] = [LaserColour::Red, LaserColour::Green, LaserColour::Blue];
@@ -394,6 +422,11 @@ pub struct Settings {
     pub eraser_size: EraserSize,
     /// Where the show's two toolbars stand and how they show.
     pub show_bars: ShowBars,
+    /// Where the normal view's two toolbars stand and how they show.
+    pub draw_bars: DrawBars,
+    /// Whether a finger draws in the normal view when a drawing tool is on; a pen always does
+    /// (「터치로 그리기」).
+    pub touch_draw: bool,
     /// Whether the presenter view's timer runs from the show's start; when off it waits at
     /// zero for 「타이머 계속」 (「쇼를 시작하면 타이머 시작」, desktop).
     pub timer_starts: bool,
@@ -487,6 +520,8 @@ impl Default for Settings {
             pen_width: PenWidth::Medium,
             eraser_size: EraserSize::Medium,
             show_bars: ShowBars::default(),
+            draw_bars: DrawBars::default(),
+            touch_draw: true,
             timer_starts: true,
             auto_apply: true,
             installed_fonts: true,
@@ -518,7 +553,12 @@ impl Document for Settings {
             .last_zoom
             .filter(|z| z.is_finite())
             .map(|z| z.clamp(ZOOM_STEPS[0], ZOOM_STEPS[ZOOM_STEPS.len() - 1]));
-        for bar in [&mut self.show_bars.controls, &mut self.show_bars.ink] {
+        for bar in [
+            &mut self.show_bars.controls,
+            &mut self.show_bars.ink,
+            &mut self.draw_bars.ink,
+            &mut self.draw_bars.view,
+        ] {
             bar.along = match bar.along.is_finite() {
                 true => bar.along.clamp(0.0, 1.0),
                 false => 0.0,

@@ -34,7 +34,6 @@ use crate::hiding::tile_menu;
 use crate::hosts::StatusPopover;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::keys::VIEWER_SLIDES_NO_DECK_TITLE;
-use crate::keys::VIEWER_SLIDES_SHOWN;
 use crate::keys::{
     VIEWER_COMMAND_ZOOM_FIT, VIEWER_COMMAND_ZOOM_IN, VIEWER_COMMAND_ZOOM_OUT, VIEWER_FIND_CLOSE,
     VIEWER_FIND_COUNT, VIEWER_FIND_HIT, VIEWER_FIND_NONE, VIEWER_SLIDE_POSITION,
@@ -1113,10 +1112,7 @@ impl Viewer {
         // The zoom keys are the command table's (ZoomIn, ZoomOut, ZoomFit), and so is the
         // slide a swipe moves to (viewer.md 「터치 제스처」). A press selects an element and
         // its words to copy them (viewer.md 「텍스트 선택과 복사」).
-        let label = self.l10n.text_with(
-            VIEWER_SLIDES_SHOWN,
-            &Args::new().number("number", (self.slide + 1) as f64),
-        );
+        let label = self.slide_label();
         // A slide whose ink is replayed is drawn without it.
         let deck_now = self.replay_deck(&built.deck, self.slide);
         let out = Canvas::new(&deck_now, self.slide, &options)
@@ -1176,19 +1172,35 @@ impl Viewer {
         }
         self.drew(self.slide, out.error.as_ref());
         if let Some(t) = out.transform {
-            self.normal_ink(ui, &out.response, t);
             let size = self.canvas.cache().size_ahead(&deck_now, self.slide);
-            self.draw_replay(ui, self.slide, t.slide_rect(size), out.response.rect);
+            let slide_rect = t.slide_rect(size);
+            // A drawing tool on takes the presses over the slide; with none (or the part
+            // eraser) a press on a stroke picks it, and the strokes drawn and not yet written
+            // stay drawn.
+            if self.draws() {
+                self.draw_over(ui, out.response.rect, slide_rect);
+            } else {
+                self.normal_ink(ui, &out.response, t);
+                self.draw_pending(ui, out.response.rect, slide_rect);
+            }
+            self.draw_replay(ui, self.slide, slide_rect, out.response.rect);
+            let (command, _) = self.show_bars(ui.ctx(), out.response.rect, slide_rect, true);
+            if let Some(command) = command {
+                self.run(ui.ctx(), command);
+            }
         }
         self.slide_menu(ui.ctx(), &out.response);
         // A swipe that starts on the slide turns it, left or up to the next; on a zoomed slide
         // larger than its space the finger scrolls it instead.
         let screen = out.response.rect;
         let swiped = ui.input(|i| self.slide_swipes.read(&i.events, screen));
-        if let Some(swipe) = swiped.filter(|_| out.fits) {
+        // A finger that draws (a drawing tool on, 「터치로 그리기」 on or a pen at work) neither
+        // turns the slide nor fits it: its drag is a stroke.
+        let by_touch = self.draws() && (self.settings.touch_draw || self.drawing_pen_touch());
+        if let Some(swipe) = swiped.filter(|_| out.fits && !by_touch) {
             self.swiped(ui.ctx(), swipe);
         }
-        self.slide_gestures(ui.ctx(), screen);
+        self.slide_gestures(ui.ctx(), screen, !by_touch);
         // Scrolling over a slide that fits its space turns it, as PowerPoint's normal view
         // does (viewer.md 「스크롤로 슬라이드 넘기기」); over a zoomed slide larger than its
         // space the canvas scrolls the slide and never turns it.

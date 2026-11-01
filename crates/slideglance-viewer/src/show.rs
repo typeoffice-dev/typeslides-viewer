@@ -207,6 +207,9 @@ impl Viewer {
                 });
             }
         }
+        if view != View::Normal {
+            self.draw_off();
+        }
         self.view = view;
         self.remember_view();
         self.mark_hits();

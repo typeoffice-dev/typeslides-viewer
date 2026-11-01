@@ -24,7 +24,7 @@ use crate::keys::{
     VIEWER_COMMAND_CLEAR_INK, VIEWER_COMMAND_CLOSE_WINDOW, VIEWER_COMMAND_CLOSE_WINDOW__MENU,
     VIEWER_COMMAND_COMMENTS, VIEWER_COMMAND_COPY, VIEWER_COMMAND_COPY_INK,
     VIEWER_COMMAND_COPY_LOCATION, VIEWER_COMMAND_COPY_SLIDE_LOCATION, VIEWER_COMMAND_COPY_TEXT,
-    VIEWER_COMMAND_DELETE_INK, VIEWER_COMMAND_END_SHOW, VIEWER_COMMAND_ERASER,
+    VIEWER_COMMAND_DELETE_INK, VIEWER_COMMAND_DRAW, VIEWER_COMMAND_END_SHOW, VIEWER_COMMAND_ERASER,
     VIEWER_COMMAND_EXPORT_PDF, VIEWER_COMMAND_EXPORT_PDF__MENU, VIEWER_COMMAND_FIND,
     VIEWER_COMMAND_FIND__MENU, VIEWER_COMMAND_FIRST_SLIDE, VIEWER_COMMAND_FROM_CURRENT,
     VIEWER_COMMAND_FROM_CURRENT__MENU, VIEWER_COMMAND_FROM_START, VIEWER_COMMAND_FROM_START__MENU,
@@ -51,15 +51,15 @@ use crate::keys::{
     VIEWER_COMMAND_SLIDE_LIST, VIEWER_COMMAND_SLIDE_ZOOM, VIEWER_COMMAND_SORTER,
     VIEWER_COMMAND_STRAIGHT_LINE, VIEWER_COMMAND_SWAP_DISPLAYS, VIEWER_COMMAND_TOOLS_BAR,
     VIEWER_COMMAND_UNDO_INK, VIEWER_COMMAND_UNHIDE_SLIDE, VIEWER_COMMAND_USE_SLIDE_SHOW,
-    VIEWER_COMMAND_WHITE_SCREEN, VIEWER_COMMAND_ZOOM_FIT, VIEWER_COMMAND_ZOOM_IN,
-    VIEWER_COMMAND_ZOOM_OUT, VIEWER_GROUP_PRESENTATION, VIEWER_GROUP_SHOW, VIEWER_GROUP_VIEW,
-    VIEWER_KEY_ALT, VIEWER_KEY_BACKSPACE, VIEWER_KEY_CLICK, VIEWER_KEY_CTRL, VIEWER_KEY_END,
-    VIEWER_KEY_ENTER, VIEWER_KEY_ESCAPE, VIEWER_KEY_HOME, VIEWER_KEY_NUMBER, VIEWER_KEY_PAGE_DOWN,
-    VIEWER_KEY_PAGE_UP, VIEWER_KEY_RETURN, VIEWER_KEY_SHAPE_CLICK, VIEWER_KEY_SHIFT,
-    VIEWER_KEY_SPACE, VIEWER_MENU_APP, VIEWER_MENU_EDIT, VIEWER_MENU_FILE, VIEWER_MENU_HELP,
-    VIEWER_MENU_HIDE, VIEWER_MENU_HIDE_OTHERS, VIEWER_MENU_MINIMIZE, VIEWER_MENU_QUIT,
-    VIEWER_MENU_SERVICES, VIEWER_MENU_SHOW, VIEWER_MENU_SHOW_ALL, VIEWER_MENU_VIEW,
-    VIEWER_MENU_WINDOW, VIEWER_MENU_ZOOM, VIEWER_SHORTCUT,
+    VIEWER_COMMAND_VIEW_BAR, VIEWER_COMMAND_WHITE_SCREEN, VIEWER_COMMAND_ZOOM_FIT,
+    VIEWER_COMMAND_ZOOM_IN, VIEWER_COMMAND_ZOOM_OUT, VIEWER_GROUP_PRESENTATION, VIEWER_GROUP_SHOW,
+    VIEWER_GROUP_VIEW, VIEWER_KEY_ALT, VIEWER_KEY_BACKSPACE, VIEWER_KEY_CLICK, VIEWER_KEY_CTRL,
+    VIEWER_KEY_END, VIEWER_KEY_ENTER, VIEWER_KEY_ESCAPE, VIEWER_KEY_HOME, VIEWER_KEY_NUMBER,
+    VIEWER_KEY_PAGE_DOWN, VIEWER_KEY_PAGE_UP, VIEWER_KEY_RETURN, VIEWER_KEY_SHAPE_CLICK,
+    VIEWER_KEY_SHIFT, VIEWER_KEY_SPACE, VIEWER_MENU_APP, VIEWER_MENU_EDIT, VIEWER_MENU_FILE,
+    VIEWER_MENU_HELP, VIEWER_MENU_HIDE, VIEWER_MENU_HIDE_OTHERS, VIEWER_MENU_MINIMIZE,
+    VIEWER_MENU_QUIT, VIEWER_MENU_SERVICES, VIEWER_MENU_SHOW, VIEWER_MENU_SHOW_ALL,
+    VIEWER_MENU_VIEW, VIEWER_MENU_WINDOW, VIEWER_MENU_ZOOM, VIEWER_SHORTCUT,
 };
 use Command as C;
 use Group::{Presentation as P, Show as S, View as V};
@@ -154,6 +154,8 @@ pub enum Command {
     RulerTurnLeft,
     RulerTurnRight,
     InkReplay,
+    Draw,
+    ViewBar,
 }
 
 impl Command {
@@ -357,6 +359,11 @@ pub enum Need {
     InkReplay,
     /// The ruler on the slide of the show ([`crate::show_ink::ShowInk::ruler`]).
     Ruler,
+    /// A slide to draw ink on, and in the normal view a window that is no phone's.
+    Drawable,
+    /// A slide to draw ink on and, in the normal view, the ink tools bar open: the drawing
+    /// tools' state.
+    Draw,
     /// The viewer does not carry the command's behaviour: it is never enabled.
     Absent,
 }
@@ -392,6 +399,17 @@ const PRESENTER: &[View] = &[View::Presenter];
 /// The views that replay a slide's ink.
 const REPLAYS: &[View] = &[View::Normal, View::Show];
 const INKED: &[View] = &[View::Normal, View::Show, View::Presenter];
+/// The views that have the ink tools bar.
+const INK_BARS: &[View] = &[View::Normal, View::Show];
+
+/// The drawing tools: in a show, and in the normal view while the ink tools bar is open.
+const fn drawing() -> When {
+    When {
+        views: INKED,
+        over_pages: false,
+        needs: Need::Draw,
+    }
+}
 
 const fn always() -> When {
     When {
@@ -560,11 +578,11 @@ pub const COMMANDS: &[CommandSpec] = &[
     row(C::AllSlides, "all-slides", S, VIEWER_COMMAND_ALL_SLIDES, Some(Icon::SlideGrid), &[bare(Key::G)], with_slides(SHOW), false),
     row(C::BlackScreen, "black-screen", S, VIEWER_COMMAND_BLACK_SCREEN, None, &[bare(Key::B)], with_slides(SHOW), false),
     row(C::WhiteScreen, "white-screen", S, VIEWER_COMMAND_WHITE_SCREEN, None, &[bare(Key::W)], with_slides(SHOW), false),
-    row(C::Pen, "pen", S, VIEWER_COMMAND_PEN, Some(Icon::Pen), &[cmd(Key::P)], with_slides(SHOW), false),
-    row(C::PenOff, "pen-off", S, VIEWER_COMMAND_PEN_OFF, None, &[cmd(Key::A)], with_slides(SHOW), false),
-    row(C::Highlighter, "highlighter", S, VIEWER_COMMAND_HIGHLIGHTER, Some(Icon::Highlight), &[], with_slides(SHOW), false),
-    row(C::Eraser, "eraser", S, VIEWER_COMMAND_ERASER, Some(Icon::Eraser), &[], with_slides(SHOW), false),
-    row(C::ClearInk, "clear-ink", S, VIEWER_COMMAND_CLEAR_INK, Some(Icon::Delete), &[bare(Key::E)], When { views: SHOW, over_pages: false, needs: Need::Ink }, false),
+    row(C::Pen, "pen", S, VIEWER_COMMAND_PEN, Some(Icon::Pen), &[cmd(Key::P)], drawing(), false),
+    row(C::PenOff, "pen-off", S, VIEWER_COMMAND_PEN_OFF, None, &[cmd(Key::A)], drawing(), false),
+    row(C::Highlighter, "highlighter", S, VIEWER_COMMAND_HIGHLIGHTER, Some(Icon::Highlight), &[], drawing(), false),
+    row(C::Eraser, "eraser", S, VIEWER_COMMAND_ERASER, Some(Icon::Eraser), &[], drawing(), false),
+    row(C::ClearInk, "clear-ink", S, VIEWER_COMMAND_CLEAR_INK, Some(Icon::Delete), &[bare(Key::E)], When { views: INKED, over_pages: false, needs: Need::Ink }, false),
     row(C::Laser, "laser", S, VIEWER_COMMAND_LASER, Some(Icon::Cursor), &[cmd(Key::L)], with_slides(SHOW), false),
     row(C::SlideZoom, "slide-zoom", S, VIEWER_COMMAND_SLIDE_ZOOM, Some(Icon::ZoomIn), &[], with_slides(SHOW), false),
     row(C::MoreOptions, "more-options", S, VIEWER_COMMAND_MORE_OPTIONS, Some(Icon::MoreHorizontal), &[], with_slides(SHOW), false),
@@ -589,24 +607,26 @@ pub const COMMANDS: &[CommandSpec] = &[
     row(C::UnhideSlide, "unhide-slide", S, VIEWER_COMMAND_UNHIDE_SLIDE, None, &[], When { views: BARRED, over_pages: false, needs: Need::HiddenSlide }, false),
     row(C::ShowHidden, "show-hidden", S, VIEWER_COMMAND_SHOW_HIDDEN, None, &[], with_slides(ALL), false),
     row(C::SlideList, "slide-list", V, VIEWER_COMMAND_SLIDE_LIST, None, &[], When { views: NORMAL, over_pages: false, needs: Need::Drawer }, false),
-    row(C::InkSelect, "ink-select", S, VIEWER_COMMAND_INK_SELECT, Some(Icon::Lasso), &[], with_slides(SHOW), false),
-    row(C::PartEraser, "part-eraser", S, VIEWER_COMMAND_PART_ERASER, Some(Icon::EraserSegment), &[], with_slides(INKED), false),
-    row(C::StraightLine, "straight-line", S, VIEWER_COMMAND_STRAIGHT_LINE, Some(Icon::LineHorizontal1), &[], with_slides(SHOW), false),
+    row(C::InkSelect, "ink-select", S, VIEWER_COMMAND_INK_SELECT, Some(Icon::Lasso), &[], drawing(), false),
+    row(C::PartEraser, "part-eraser", S, VIEWER_COMMAND_PART_ERASER, Some(Icon::EraserSegment), &[], drawing(), false),
+    row(C::StraightLine, "straight-line", S, VIEWER_COMMAND_STRAIGHT_LINE, Some(Icon::LineHorizontal1), &[], drawing(), false),
     // In a show Backspace is 「이전」, which comes first in the table.
     row(C::DeleteInk, "delete-ink", V, VIEWER_COMMAND_DELETE_INK, None, &[bare(Key::Delete), bare(Key::Backspace)], When { views: INKED, over_pages: false, needs: Need::InkPicked }, false),
     row(C::UndoInk, "undo-ink", V, VIEWER_COMMAND_UNDO_INK, Some(Icon::ArrowUndo), &[cmd(Key::Z)], When { views: INKED, over_pages: false, needs: Need::InkUndo }, false),
     row(C::RedoInk, "redo-ink", V, VIEWER_COMMAND_REDO_INK, Some(Icon::ArrowRedo), &[cmd_shift(Key::Z)], When { views: INKED, over_pages: false, needs: Need::InkRedo }, false),
-    row(C::ShapeRecognition, "shape-recognition", S, VIEWER_COMMAND_SHAPE_RECOGNITION, Some(Icon::Shapes), &[], with_slides(SHOW), false),
-    row(C::InkBar, "ink-bar", S, VIEWER_COMMAND_INK_BAR, None, &[cmd_shift(Key::I)], with_slides(SHOW), false),
+    row(C::ShapeRecognition, "shape-recognition", S, VIEWER_COMMAND_SHAPE_RECOGNITION, Some(Icon::Shapes), &[], drawing(), false),
+    row(C::InkBar, "ink-bar", S, VIEWER_COMMAND_INK_BAR, None, &[cmd_shift(Key::I)], When { views: INK_BARS, over_pages: false, needs: Need::Drawable }, false),
     row(C::ToolsBar, "tools-bar", S, VIEWER_COMMAND_TOOLS_BAR, None, &[cmd_shift(Key::T)], with_slides(SHOW), false),
     // The normal view's ⌘C copies picked ink through 「복사」; the show's through this.
     row(C::CopyInk, "copy-ink", V, VIEWER_COMMAND_COPY_INK, None, &[Input::Copy], When { views: SHOW, over_pages: false, needs: Need::InkPicked }, false),
     row(C::PasteInk, "paste-ink", V, VIEWER_COMMAND_PASTE_INK, None, &[Input::Paste], When { views: SHOW, over_pages: false, needs: Need::InkClip }, false),
-    row(C::Pencil, "pencil", S, VIEWER_COMMAND_PENCIL, Some(Icon::InkingTool), &[], with_slides(SHOW), false),
-    row(C::Ruler, "ruler", S, VIEWER_COMMAND_RULER, Some(Icon::Ruler), &[alt(Key::R)], with_slides(SHOW), false),
-    row(C::RulerTurnLeft, "ruler-turn-left", S, VIEWER_COMMAND_RULER_TURN_LEFT, None, &[alt(Key::ArrowLeft), alt_shift(Key::ArrowLeft)], When { views: SHOW, over_pages: false, needs: Need::Ruler }, false),
-    row(C::RulerTurnRight, "ruler-turn-right", S, VIEWER_COMMAND_RULER_TURN_RIGHT, None, &[alt(Key::ArrowRight), alt_shift(Key::ArrowRight)], When { views: SHOW, over_pages: false, needs: Need::Ruler }, false),
+    row(C::Pencil, "pencil", S, VIEWER_COMMAND_PENCIL, Some(Icon::InkingTool), &[], drawing(), false),
+    row(C::Ruler, "ruler", S, VIEWER_COMMAND_RULER, Some(Icon::Ruler), &[alt(Key::R)], drawing(), false),
+    row(C::RulerTurnLeft, "ruler-turn-left", S, VIEWER_COMMAND_RULER_TURN_LEFT, None, &[alt(Key::ArrowLeft), alt_shift(Key::ArrowLeft)], When { views: INKED, over_pages: false, needs: Need::Ruler }, false),
+    row(C::RulerTurnRight, "ruler-turn-right", S, VIEWER_COMMAND_RULER_TURN_RIGHT, None, &[alt(Key::ArrowRight), alt_shift(Key::ArrowRight)], When { views: INKED, over_pages: false, needs: Need::Ruler }, false),
     row(C::InkReplay, "ink-replay", V, VIEWER_COMMAND_INK_REPLAY, Some(Icon::Play), &[], When { views: REPLAYS, over_pages: false, needs: Need::InkReplay }, false),
+    row(C::Draw, "draw", V, VIEWER_COMMAND_DRAW, Some(Icon::Pen), &[], When { views: NORMAL, over_pages: false, needs: Need::Drawable }, false),
+    row(C::ViewBar, "view-bar", V, VIEWER_COMMAND_VIEW_BAR, None, &[cmd_shift(Key::T)], When { views: NORMAL, over_pages: false, needs: Need::Drawable }, false),
 ];
 
 /// The rows of the menu a secondary click on an element of the slide opens (viewer.md
@@ -693,6 +713,8 @@ pub const TOOLBAR: &[Slot] = &[
     Slot::Command(C::Normal, None),
     Slot::Command(C::Sorter, None),
     Slot::Command(C::Reading, None),
+    Slot::Separator,
+    Slot::Command(C::Draw, None),
     Slot::Separator,
     Slot::Command(C::ExportPdf, None),
     Slot::Find,
@@ -944,6 +966,9 @@ pub const MENU_BAR: &[MenuSpec] = &[
         rows: &[
             item(C::Copy, None),
             MenuRow::Separator,
+            item(C::UndoInk, None),
+            item(C::RedoInk, None),
+            MenuRow::Separator,
             item(C::Find, Some(VIEWER_COMMAND_FIND__MENU)),
             item(C::NextResult, None),
             item(C::PreviousResult, None),
@@ -966,6 +991,10 @@ pub const MENU_BAR: &[MenuSpec] = &[
             MenuRow::Separator,
             checked(C::Notes, Some(VIEWER_COMMAND_NOTES__MENU)),
             checked(C::Comments, None),
+            MenuRow::Separator,
+            checked(C::Draw, None),
+            checked(C::InkBar, None),
+            checked(C::ViewBar, None),
             MenuRow::Separator,
             item(C::ZoomIn, None),
             item(C::ZoomOut, None),

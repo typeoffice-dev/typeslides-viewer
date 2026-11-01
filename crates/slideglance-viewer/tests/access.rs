@@ -116,7 +116,9 @@ fn harness_in(viewer: Viewer, language: Language) -> Harness<'static, Viewer> {
     viewer.set_language(language);
     let mut h = Harness::builder()
         .with_theme(Theme::Light)
-        .with_size(vec2(1280.0, 800.0))
+        // Tall enough that the keyboard sheet, the longest page, needs no scroll bar, which
+        // egui publishes without a name.
+        .with_size(vec2(1280.0, 900.0))
         .build_ui_state(
             move |ui, v: &mut Viewer| {
                 if !ready {

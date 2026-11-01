@@ -1,0 +1,444 @@
+//! Drawing in the normal view (viewer.md 「기본 보기에서 그리기」), driven through the window as
+//! a person drives it; the frames are kept as snapshots under `tests/snapshots/`
+//! (`UPDATE_SNAPSHOTS=1` writes them again):
+//!
+//! | Frame | Snapshot |
+//! | --- | --- |
+//! | 「뷰어 · 그리기 · 도구 막대」 | `draw_bars` |
+//! | 「뷰어 · 그리기 · 색과 굵기」 | `draw_picker` |
+//! | 「뷰어 · 그리기 · 막대 메뉴」 | `draw_bar_menu` |
+//! | 「뷰어 · 그리기 · 접은 막대」 | `draw_folded` |
+//! | 「뷰어 · 그리기 · 도구 끔」 | `draw_tool_off` |
+//!
+//! The presentation is the canvas's test deck exported as a PPTX file, which the viewer imports,
+//! so the ink it draws is written into that file.
+
+#[path = "../../slideglance-look/tests/common/pseudo.rs"]
+mod pseudo;
+mod support;
+
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use egui::{
+    Event, Key, Modifiers, PointerButton, Pos2, Rect, TouchDeviceId, TouchId, TouchPhase, pos2,
+    vec2,
+};
+use egui_kittest::Harness;
+use egui_kittest::kittest::{NodeT, Queryable};
+use slideglance_l10n::{Language, Localizer};
+use slideglance_viewer::commands::Command;
+use slideglance_viewer::keys::{VIEWER_SHOW_BAR_GRIP, VIEWER_SHOW_COLOR_WIDTH};
+use slideglance_viewer::{View, Viewer, resources};
+use support::{Framed, framed, pptx_in, scratch, viewer_in};
+
+const WINDOW: (f32, f32) = (1280.0, 800.0);
+
+/// A viewer showing the test deck's PPTX file, written into `name`'s scratch folder.
+fn opened(name: &str) -> (Viewer, PathBuf) {
+    let dir = scratch(name);
+    let file = pptx_in(&dir, "draw.pptx");
+    let mut v = viewer_in(&dir);
+    v.open_path(&file);
+    support::opened(&mut v);
+    (v, file)
+}
+
+/// The traces of the presentation's first slide, part by part.
+fn traces(v: &Viewer) -> Vec<usize> {
+    v.presentation().map_or_else(Vec::new, |d| {
+        slideglance_render::slide_inks(d, 0)
+            .iter()
+            .map(|p| p.traces.len())
+            .collect()
+    })
+}
+
+/// Steps the window until `done`, the session's thread answering.
+fn until(h: &mut Harness<'static, Framed>, done: impl Fn(&Viewer) -> bool) {
+    let end = Instant::now() + Duration::from_secs(60);
+    while !done(&h.state().viewer) {
+        let v = &h.state().viewer;
+        assert!(
+            Instant::now() < end,
+            "the session never answered: traces {:?}, bar {:?}",
+            traces(v),
+            v.bar().map(|b| format!("{b:?}"))
+        );
+        std::thread::sleep(Duration::from_millis(5));
+        // The app runs the viewer's logic beside its frames: the session's answers come there.
+        let ctx = h.ctx.clone();
+        h.state_mut().viewer.logic(&ctx);
+        h.step();
+    }
+    h.run();
+}
+
+fn run(h: &mut Harness<'static, Framed>, command: Command) {
+    let ctx = h.ctx.clone();
+    assert!(h.state_mut().viewer.run(&ctx, command), "{command:?}");
+    h.run();
+}
+
+fn button(pos: Pos2, pressed: bool) -> Event {
+    Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    }
+}
+
+/// A drag through `points`: a press, moves and a release in frames.
+fn drag(h: &mut Harness<'static, Framed>, points: &[Pos2]) {
+    h.event(Event::PointerMoved(points[0]));
+    h.run();
+    h.event(button(points[0], true));
+    h.run();
+    for p in &points[1..] {
+        h.event(Event::PointerMoved(*p));
+        h.step();
+    }
+    h.event(button(points[points.len() - 1], false));
+    h.run();
+}
+
+/// The slide on the screen before any tool is on, as the screen reader finds it.
+fn slide_rect(h: &Harness<'static, Framed>) -> Rect {
+    h.get_by_label("슬라이드 1").rect()
+}
+
+/// A line across the slide `slide` at the share `y` of its height from the share `x0` to `x1` of
+/// its width.
+fn line(slide: Rect, x0: f32, x1: f32, y: f32) -> Vec<Pos2> {
+    (0..=6)
+        .map(|i| {
+            let x = x0 + (x1 - x0) * i as f32 / 6.0;
+            slide.min
+                + egui::vec2(
+                    x * slide.width(),
+                    (y + 0.004 * (i % 2) as f32) * slide.height(),
+                )
+        })
+        .collect()
+}
+
+/// The normal view of the test deck with its slide drawn, the pen on.
+fn drawing(name: &str) -> (Harness<'static, Framed>, PathBuf, Rect) {
+    let (v, file) = opened(name);
+    let mut h = framed(v, Language::Korean, WINDOW);
+    let slide = slide_rect(&h);
+    run(&mut h, Command::Draw);
+    assert!(h.state().viewer.checked(Command::Draw));
+    (h, file, slide)
+}
+
+#[test]
+fn a_stroke_drawn_in_the_normal_view_is_written_into_the_file_at_its_end() {
+    let (mut h, file, slide) = drawing("draw-write");
+    let before = std::fs::read(&file).unwrap();
+    assert!(traces(&h.state().viewer).is_empty());
+    drag(&mut h, &line(slide, 0.2, 0.6, 0.5));
+    until(&mut h, |v| traces(v) == [1]);
+    assert_ne!(std::fs::read(&file).unwrap(), before, "written");
+    // The strokes written are the presentation's, not pending ink: none is left to draw.
+    until(&mut h, |v| v.bar().is_none());
+}
+
+#[test]
+fn strokes_drawn_one_after_another_are_added_to_one_part_and_undone_one_by_one() {
+    let (mut h, _, slide) = drawing("draw-merge");
+    drag(&mut h, &line(slide, 0.2, 0.6, 0.3));
+    drag(&mut h, &line(slide, 0.2, 0.6, 0.5));
+    drag(&mut h, &line(slide, 0.2, 0.6, 0.7));
+    until(&mut h, |v| traces(v) == [3]);
+    // Each stroke is a step of its own, whichever write it went with.
+    run(&mut h, Command::UndoInk);
+    until(&mut h, |v| traces(v) == [2]);
+    run(&mut h, Command::UndoInk);
+    until(&mut h, |v| traces(v) == [1]);
+    run(&mut h, Command::UndoInk);
+    until(&mut h, |v| traces(v).is_empty());
+    assert!(!h.state().viewer.enabled(Command::UndoInk));
+    run(&mut h, Command::RedoInk);
+    until(&mut h, |v| traces(v) == [1]);
+    run(&mut h, Command::RedoInk);
+    until(&mut h, |v| traces(v) == [2]);
+    run(&mut h, Command::RedoInk);
+    until(&mut h, |v| traces(v) == [3]);
+}
+
+#[test]
+fn the_highlighter_is_a_part_of_its_own_beside_the_pen_s() {
+    let (mut h, _, slide) = drawing("draw-highlight");
+    drag(&mut h, &line(slide, 0.2, 0.6, 0.3));
+    run(&mut h, Command::Highlighter);
+    drag(&mut h, &line(slide, 0.2, 0.6, 0.6));
+    until(&mut h, |v| traces(v).len() == 2);
+    let mut parts = traces(&h.state().viewer);
+    parts.sort_unstable();
+    assert_eq!(parts, [1, 1]);
+    // A pen stroke after it goes back to the pen's part.
+    run(&mut h, Command::Pen);
+    drag(&mut h, &line(slide, 0.2, 0.6, 0.8));
+    until(&mut h, |v| {
+        let mut t = traces(v);
+        t.sort_unstable();
+        t == [1, 2]
+    });
+}
+
+#[test]
+fn escape_turns_the_tool_off_and_the_bar_stays() {
+    let (mut h, _, slide) = drawing("draw-escape");
+    assert!(h.state().viewer.checked(Command::InkBar));
+    h.key_press(Key::Escape);
+    h.run();
+    assert!(!h.state().viewer.checked(Command::Draw));
+    assert!(
+        h.state().viewer.checked(Command::InkBar),
+        "the bar stays open"
+    );
+    // With the tool off a drag over the slide draws nothing.
+    drag(&mut h, &line(slide, 0.2, 0.6, 0.5));
+    h.run();
+    assert!(traces(&h.state().viewer).is_empty());
+}
+
+#[test]
+fn closing_the_ink_bar_and_leaving_the_view_turn_the_tool_off() {
+    let (mut h, _, _) = drawing("draw-close");
+    run(&mut h, Command::InkBar);
+    assert!(!h.state().viewer.checked(Command::InkBar));
+    assert!(!h.state().viewer.checked(Command::Draw));
+    // 「그리기」 opens the bar again and turns the pen on; the sorter leaves the tool off.
+    run(&mut h, Command::Draw);
+    assert!(h.state().viewer.checked(Command::Draw));
+    h.state_mut().viewer.set_view(View::Sorter);
+    h.run();
+    h.state_mut().viewer.set_view(View::Normal);
+    h.run();
+    assert!(!h.state().viewer.checked(Command::Draw));
+    assert!(
+        h.state().viewer.checked(Command::InkBar),
+        "the bar's opening is kept"
+    );
+}
+
+#[test]
+fn the_drawing_tools_are_for_the_open_ink_bar_and_no_phone() {
+    let (v, _) = opened("draw-enabled");
+    let mut h = framed(v, Language::Korean, WINDOW);
+    let viewer = &h.state().viewer;
+    assert!(viewer.enabled(Command::Draw));
+    assert!(viewer.enabled(Command::InkBar));
+    assert!(viewer.enabled(Command::ViewBar));
+    assert!(!viewer.enabled(Command::Pen), "no tool before the bar");
+    assert!(!viewer.enabled(Command::Highlighter));
+    run(&mut h, Command::InkBar);
+    let viewer = &h.state().viewer;
+    assert!(viewer.enabled(Command::Pen));
+    assert!(viewer.enabled(Command::Highlighter));
+    // Keys of the show that would clear or end a drawing by mistake are not the normal view's.
+    assert!(
+        !h.state().viewer.enabled(Command::ClearInk),
+        "nothing to clear on a slide with no ink"
+    );
+}
+
+#[test]
+fn a_stroke_the_session_cannot_write_is_taken_back_and_the_tool_goes_off() {
+    use std::os::unix::fs::PermissionsExt;
+    let (mut h, file, slide) = drawing("draw-refused");
+    let dir = file.parent().unwrap().to_path_buf();
+    let open = std::fs::metadata(&dir).unwrap().permissions();
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+    drag(&mut h, &line(slide, 0.2, 0.6, 0.5));
+    until(&mut h, |v| v.bar().is_some());
+    std::fs::set_permissions(&dir, open).unwrap();
+    assert!(traces(&h.state().viewer).is_empty(), "nothing was written");
+    assert!(
+        !h.state().viewer.checked(Command::Draw),
+        "the tool is off after a refusal"
+    );
+    // The stroke is no longer on the screen: tool on again, a stroke now is written.
+    run(&mut h, Command::Draw);
+    drag(&mut h, &line(slide, 0.2, 0.6, 0.6));
+    until(&mut h, |v| traces(v) == [1]);
+}
+
+/// A finger on the slide: the touch events a screen gives, with the pointer events of the
+/// primary touch.
+fn touch(h: &mut Harness<'static, Framed>, points: &[Pos2], force: Option<f32>) {
+    let event = |phase, pos| Event::Touch {
+        device_id: TouchDeviceId(0),
+        id: TouchId(1),
+        phase,
+        pos,
+        force,
+    };
+    h.event(Event::PointerMoved(points[0]));
+    h.event(event(TouchPhase::Start, points[0]));
+    h.event(button(points[0], true));
+    h.step();
+    for p in &points[1..] {
+        h.event(Event::PointerMoved(*p));
+        h.event(event(TouchPhase::Move, *p));
+        h.step();
+    }
+    let last = points[points.len() - 1];
+    h.event(event(TouchPhase::End, last));
+    h.event(button(last, false));
+    h.event(Event::PointerGone);
+    h.run();
+}
+
+#[test]
+fn a_finger_draws_when_touch_drawing_is_on_and_a_pen_always_does() {
+    let (mut h, _, slide) = drawing("draw-touch");
+    // The setting is on at first: a finger draws.
+    touch(&mut h, &line(slide, 0.2, 0.6, 0.3), None);
+    until(&mut h, |v| traces(v) == [1]);
+    // Off, a finger draws nothing and the slide stays.
+    h.state_mut()
+        .viewer
+        .change_settings(|s| s.touch_draw = false);
+    h.run();
+    touch(&mut h, &line(slide, 0.2, 0.6, 0.5), None);
+    h.run();
+    assert_eq!(traces(&h.state().viewer), [1], "a finger no longer draws");
+    assert_eq!(h.state().viewer.view(), View::Normal);
+    // A touch that gives its pressure is a pen's, which draws all the same.
+    touch(&mut h, &line(slide, 0.2, 0.6, 0.7), Some(0.5));
+    until(&mut h, |v| traces(v) == [2]);
+}
+
+/// The two bars with the pen on and a stroke written on the slide.
+#[test]
+fn the_bars_over_the_slide_snapshot() {
+    let (mut h, _, slide) = drawing("draw-bars-frame");
+    run(&mut h, Command::ViewBar);
+    drag(&mut h, &line(slide, 0.2, 0.6, 0.5));
+    until(&mut h, |v| traces(v) == [1]);
+    h.snapshot("draw_bars");
+}
+
+#[test]
+fn the_picker_snapshot() {
+    let (mut h, _, _) = drawing("draw-picker-frame");
+    h.get_by_label("색과 굵기").click();
+    h.run();
+    h.snapshot("draw_picker");
+}
+
+#[test]
+fn the_bar_menu_snapshot() {
+    let (mut h, _, _) = drawing("draw-bar-menu-frame");
+    h.query_all_by_label("막대 메뉴").next().unwrap().click();
+    h.run();
+    assert!(
+        h.query_by_label("고정").is_none(),
+        "the normal view's bars hide never"
+    );
+    h.snapshot("draw_bar_menu");
+}
+
+#[test]
+fn the_folded_bar_and_the_tool_off_snapshots() {
+    let (mut h, _, slide) = drawing("draw-folded-frame");
+    run(&mut h, Command::ViewBar);
+    drag(&mut h, &line(slide, 0.2, 0.6, 0.5));
+    until(&mut h, |v| traces(v) == [1]);
+    // 「접기」 leaves the grip; the pen stays on and draws.
+    h.query_all_by_label("막대 메뉴").next().unwrap().click();
+    h.run();
+    h.get_by_label("접기").click();
+    h.run();
+    assert!(
+        h.state().viewer.checked(Command::Draw),
+        "folding leaves the tool on"
+    );
+    h.snapshot("draw_folded");
+    // The pen off, the bar open: a press on the stroke picks it.
+    h.key_press(Key::Escape);
+    h.run();
+    h.state_mut()
+        .viewer
+        .change_settings(|s| s.draw_bars.ink.folded = false);
+    h.run();
+    h.snapshot("draw_tool_off");
+}
+
+#[test]
+fn the_bars_the_picker_and_the_bar_menu_fit_in_every_language() {
+    let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(WINDOW.0, WINDOW.1));
+    pseudo::every_language(|language| {
+        let (v, _) = opened(&format!("draw-fits-{language:?}"));
+        let mut h = framed(v, language, WINDOW);
+        run(&mut h, Command::ViewBar);
+        run(&mut h, Command::Draw);
+        pseudo::assert_fits(h.output(), screen, &format!("two bars, {language:?}"));
+        let text = |key| {
+            Localizer::new(language, &resources())
+                .text(key)
+                .as_str()
+                .to_owned()
+        };
+        h.query_all_by_label(&text(VIEWER_SHOW_BAR_GRIP))
+            .next()
+            .expect("the ink bar's grip")
+            .click();
+        h.run();
+        pseudo::assert_fits(h.output(), screen, &format!("bar menu, {language:?}"));
+        h.key_press(Key::Escape);
+        h.run();
+        h.get_by_label(&text(VIEWER_SHOW_COLOR_WIDTH)).click();
+        h.run();
+        pseudo::assert_fits(h.output(), screen, &format!("picker, {language:?}"));
+    });
+}
+
+#[test]
+fn a_tool_button_pressed_while_its_tool_is_on_turns_it_off() {
+    let (mut h, _, _) = drawing("draw-button-off");
+    assert!(h.state().viewer.checked(Command::Draw));
+    h.get_by_label("펜").click();
+    h.run();
+    assert!(
+        !h.state().viewer.checked(Command::Draw),
+        "the lit pen is off"
+    );
+    assert!(h.state().viewer.checked(Command::InkBar), "the bar stays");
+    h.get_by_label("형광펜").click();
+    h.run();
+    assert!(h.state().viewer.checked(Command::Highlighter));
+    h.get_by_label("부분 지우개").click();
+    h.run();
+    assert!(h.state().viewer.checked(Command::PartEraser));
+    assert!(!h.state().viewer.checked(Command::Highlighter));
+}
+
+#[test]
+fn a_bar_that_fits_no_edge_keeps_its_aids_behind_the_more_button() {
+    let (v, _) = opened("draw-more");
+    let mut h = framed(v, Language::Korean, (760.0, 380.0));
+    run(&mut h, Command::Draw);
+    assert!(
+        h.query_by_label("더 보기").is_some(),
+        "the 「더 보기」 button"
+    );
+    assert!(h.query_by_label("직선").is_none(), "the aids are behind it");
+    assert!(
+        h.query_by_label("잉크 실행 취소").is_some(),
+        "the history's ends stay"
+    );
+    // The toolbar of a window this narrow has a 「더 보기」 of its own, above the bar's.
+    h.query_all_by_label("더 보기")
+        .max_by_key(|n| n.rect().min.y as i32)
+        .expect("the bar's 「더 보기」")
+        .click();
+    h.run();
+    h.get_by_label("직선").click();
+    h.run();
+    assert!(h.state().viewer.checked(Command::StraightLine));
+}
