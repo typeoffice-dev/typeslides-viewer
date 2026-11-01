@@ -35,6 +35,9 @@ pub enum WebAddressError {
     Host,
     /// The URL parser refused it.
     Parse,
+    /// A `mailto:` address that is not a plain address list with at most a `subject` and a
+    /// `body`, each once and free of control characters.
+    Mail,
 }
 
 impl WebAddress {
@@ -48,8 +51,9 @@ impl WebAddress {
     }
 
     /// The address of a hyperlink: an `http` or `https` address as [`WebAddress::parse`] reads
-    /// it, or a `mailto:` address (an opaque `mailto:name@host?subject=...`, never
-    /// `mailto://...`), written out again. Spaces around `raw` are not part of it.
+    /// it, or a `mailto:` address (an opaque `mailto:name@host?subject=...&body=...`, never
+    /// `mailto://...`; its header fields are `subject` and `body` only, each once), written out
+    /// again. Spaces around `raw` are not part of it.
     ///
     /// # Errors
     /// The first rule `raw` breaks: see [`WebAddressError`].
@@ -61,6 +65,7 @@ impl WebAddress {
                 if rest.is_empty() || rest.starts_with('/') {
                     return Err(WebAddressError::Scheme);
                 }
+                check_mailto(rest)?;
                 let url = Url::parse(raw).map_err(|_| WebAddressError::Parse)?;
                 if url.scheme() != "mailto" || url.has_authority() || !url.cannot_be_a_base() {
                     return Err(WebAddressError::Scheme);
@@ -133,17 +138,91 @@ impl WebAddress {
 /// (tab, line feed, carriage return) and a browser's address bar or a shell shows others as
 /// something they are not (the right-to-left override, a zero-width space).
 fn is_refused_char(c: char) -> bool {
-    c.is_control()
-        || c.is_whitespace()
-        || c == '\\'
-        || matches!(
-            c,
-            '\u{200B}'..='\u{200F}'
-                | '\u{202A}'..='\u{202E}'
-                | '\u{2060}'..='\u{2064}'
-                | '\u{2066}'..='\u{2069}'
-                | '\u{FEFF}'
-        )
+    c.is_control() || c.is_whitespace() || c == '\\' || is_hidden_format(c)
+}
+
+/// A formatting character that draws nothing or turns the text around: zero-width characters
+/// and the bidirectional controls.
+fn is_hidden_format(c: char) -> bool {
+    matches!(
+        c,
+        '\u{200B}'..='\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{2064}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{FEFF}'
+    )
+}
+
+/// The longest `to` part of a `mailto:` address, in bytes.
+const MAX_MAIL_TO: usize = 1024;
+
+/// `text` with its `%XX` escapes decoded; `None` for a `%` not followed by two hex digits or
+/// bytes that are not UTF-8. A `+` stays a plus.
+fn percent_decoded(text: &str) -> Option<String> {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while at < bytes.len() {
+        if bytes[at] == b'%' {
+            let hex = bytes.get(at + 1..at + 3)?;
+            let digits = std::str::from_utf8(hex).ok()?;
+            out.push(u8::from_str_radix(digits, 16).ok()?);
+            at += 3;
+        } else {
+            out.push(bytes[at]);
+            at += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+/// Checks what follows `mailto:`: the `to` part is a list of addresses (no control, white space
+/// or hidden character, after decoding too) and the header fields are `subject` and `body`
+/// only, each once, which a mail client may act on only as text: `attach`, `cc`, `bcc`, `from`
+/// and every other field are refused, a control character in a value is refused (a line break
+/// in a `body` is not one), and so is a fragment.
+fn check_mailto(rest: &str) -> Result<(), WebAddressError> {
+    if rest.contains('#') {
+        return Err(WebAddressError::Mail);
+    }
+    let (to, query) = match rest.split_once('?') {
+        Some((to, query)) => (to, Some(query)),
+        None => (rest, None),
+    };
+    if to.len() > MAX_MAIL_TO {
+        return Err(WebAddressError::TooLong);
+    }
+    let to = percent_decoded(to).ok_or(WebAddressError::Mail)?;
+    if to
+        .chars()
+        .any(|c| c.is_control() || c.is_whitespace() || c == '\\' || is_hidden_format(c))
+        || (!to.is_empty() && to.split(',').any(str::is_empty))
+    {
+        return Err(WebAddressError::Mail);
+    }
+    let Some(query) = query else {
+        return Ok(());
+    };
+    let mut seen: Vec<String> = Vec::new();
+    for field in query.split('&') {
+        let (key, value) = field.split_once('=').ok_or(WebAddressError::Mail)?;
+        let key = percent_decoded(key)
+            .ok_or(WebAddressError::Mail)?
+            .to_ascii_lowercase();
+        if !matches!(key.as_str(), "subject" | "body") || seen.contains(&key) {
+            return Err(WebAddressError::Mail);
+        }
+        let value = percent_decoded(value).ok_or(WebAddressError::Mail)?;
+        for c in value.chars() {
+            let line_break = key == "body" && matches!(c, '\n' | '\r');
+            if (c.is_control() && !line_break) || is_hidden_format(c) {
+                return Err(WebAddressError::Mail);
+            }
+        }
+        seen.push(key);
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -352,5 +431,114 @@ mod tests {
             assert!(out.is_ascii(), "{out}");
             assert!(!out.contains(['"', '<', '>', '`', '{', '}', ' ']), "{out}");
         }
+    }
+
+    fn mail(raw: &str) -> Result<String, WebAddressError> {
+        WebAddress::parse_link(raw).map(|a| a.as_str().to_owned())
+    }
+
+    #[test]
+    fn a_mail_link_carries_a_plain_address_list_and_a_subject_and_a_body_only() {
+        for raw in [
+            "mailto:a@example.com",
+            "mailto:a@example.com,b@example.com",
+            "mailto:?subject=Hi",
+            "mailto:a@example.com?subject=Q3%20report&body=Line%0Aone%0D%0Atwo",
+            "MAILTO:a@example.com?SUBJECT=Hi&Body=x",
+            "mailto:a@example.com?subject=a+b%2Bc",
+        ] {
+            assert!(mail(raw).is_ok(), "{raw}: {:?}", mail(raw));
+        }
+        assert_eq!(
+            mail("MAILTO:a@example.com?SUBJECT=Hi").as_deref(),
+            Ok("mailto:a@example.com?SUBJECT=Hi")
+        );
+    }
+
+    #[test]
+    fn a_mail_link_with_another_header_field_is_refused() {
+        for raw in [
+            "mailto:a@example.com?attach=/etc/passwd",
+            "mailto:a@example.com?attachment=C:%5Csecret.txt",
+            "mailto:a@example.com?Attach=x",
+            "mailto:a@example.com?bcc=b@example.com",
+            "mailto:a@example.com?cc=b@example.com",
+            "mailto:a@example.com?from=b@example.com",
+            "mailto:a@example.com?to=b@example.com",
+            "mailto:a@example.com?in-reply-to=x",
+            "mailto:a@example.com?subject=x&bcc=y",
+            "mailto:a@example.com?%61ttach=x",
+            "mailto:a@example.com?x-unknown=1",
+            "mailto:a@example.com?subject",
+            "mailto:a@example.com?subject=x&&body=y",
+            "mailto:a@example.com?",
+            "mailto:a@example.com?subject=x#frag",
+            "mailto:a@example.com#frag",
+        ] {
+            assert_eq!(mail(raw), Err(WebAddressError::Mail), "{raw}");
+        }
+    }
+
+    #[test]
+    fn a_mail_field_may_not_repeat() {
+        for raw in [
+            "mailto:a@example.com?subject=a&subject=b",
+            "mailto:a@example.com?subject=a&SUBJECT=b",
+            "mailto:a@example.com?body=a&body=b",
+            "mailto:a@example.com?subject=a&%73ubject=b",
+        ] {
+            assert_eq!(mail(raw), Err(WebAddressError::Mail), "{raw}");
+        }
+    }
+
+    #[test]
+    fn a_mail_value_with_a_control_character_is_refused_but_a_body_may_break_lines() {
+        for raw in [
+            "mailto:a@example.com?subject=x%00y",
+            "mailto:a@example.com?subject=x%0Ay",
+            "mailto:a@example.com?subject=x%0Dy",
+            "mailto:a@example.com?subject=x%09y",
+            "mailto:a@example.com?subject=x%7Fy",
+            "mailto:a@example.com?subject=x%C2%85y",
+            "mailto:a@example.com?subject=x%1Fy",
+            "mailto:a@example.com?body=x%00y",
+            "mailto:a@example.com?body=x%09y",
+            "mailto:a@example.com?body=x%1By",
+            "mailto:a@example.com?body=x%7Fy",
+            "mailto:a@example.com?subject=%E2%80%AEtxt",
+            "mailto:a@example.com?subject=%FF",
+            "mailto:a@example.com?subject=%C3",
+            "mailto:a@example.com?subject=%zz",
+            "mailto:a@example.com?subject=100%",
+            "mailto:a@example.com?%0Abcc=x&subject=y",
+        ] {
+            assert_eq!(mail(raw), Err(WebAddressError::Mail), "{raw}");
+        }
+        assert!(mail("mailto:a@example.com?body=a%0Ab%0D%0Ac").is_ok());
+    }
+
+    #[test]
+    fn the_to_part_of_a_mail_link_is_a_plain_address_list() {
+        for raw in [
+            "mailto:a@example.com%0Abcc:x@y.com",
+            "mailto:a@example.com%00",
+            "mailto:a@example.com%20b@example.com",
+            "mailto:a@example.com,,b@example.com",
+            "mailto:,a@example.com",
+            "mailto:a@example.com,",
+            "mailto:%E2%80%AEa@b.com",
+            "mailto:a@b.com%FF",
+            "mailto:a@b.com%",
+        ] {
+            assert!(
+                matches!(mail(raw), Err(WebAddressError::Mail)),
+                "{raw}: {:?}",
+                mail(raw)
+            );
+        }
+        let long = format!("mailto:{}@example.com", "a".repeat(1100));
+        assert_eq!(mail(&long), Err(WebAddressError::TooLong));
+        assert_eq!(mail("mailto:"), Err(WebAddressError::Scheme));
+        assert_eq!(mail("mailto://a.com/x"), Err(WebAddressError::Scheme));
     }
 }
