@@ -91,6 +91,8 @@ pub(super) struct InkWrites {
     /// The ticket of the last edit answered.
     ticket: u64,
     lost: Option<InkLost>,
+    /// Whether a write dropped the file's digital signature and nobody was told.
+    signature_dropped: bool,
 }
 
 impl Session {
@@ -204,7 +206,13 @@ impl Session {
             .unwrap_or_default();
         for outcome in outcomes {
             match outcome {
-                Outcome::Written { ticket } => self.inks.unwritten.retain(|u| u.ticket > ticket),
+                Outcome::Written {
+                    ticket,
+                    signature_dropped,
+                } => {
+                    self.inks.unwritten.retain(|u| u.ticket > ticket);
+                    self.inks.signature_dropped |= signature_dropped;
+                }
                 Outcome::Failed { first, error } => self.roll_back_ink(first, error),
             }
         }
@@ -224,6 +232,13 @@ impl Session {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn take_ink_lost(&mut self) -> Option<InkLost> {
         self.inks.lost.take()
+    }
+
+    /// Whether a background write dropped the file's digital signature since the last call,
+    /// once: the edit that began it was answered as kept in the file ([`Saved::File`]).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn take_ink_signature_dropped(&mut self) -> bool {
+        std::mem::take(&mut self.inks.signature_dropped)
     }
 
     /// How many ink edits were answered and are not in the file yet.

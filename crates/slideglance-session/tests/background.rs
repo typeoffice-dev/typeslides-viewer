@@ -38,6 +38,7 @@ fn next_built(thread: &SessionThread<String>) -> Snapshot<String> {
         Some(Event::Variant(_)) => panic!("no variant was picked"),
         Some(Event::Ink { .. }) => panic!("no ink was asked to change"),
         Some(Event::InkUnsaved { .. }) => panic!("no ink was written"),
+        Some(Event::InkSignatureDropped) => panic!("no ink was written"),
         Some(Event::Unverified { .. }) => panic!("no package was viewed"),
         None => panic!("no build came"),
     }
