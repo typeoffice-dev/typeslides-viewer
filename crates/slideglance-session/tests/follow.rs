@@ -473,6 +473,7 @@ fn a_waived_integrity_check_holds_for_the_bytes_it_was_given_for_k_times() {
     let unverified = Unlocking {
         password: Some("tika".into()),
         open_unverified: true,
+        ..Unlocking::default()
     };
     let mut s = Session::view_pptx_unlocked(
         PackageOrigin::File(file.clone()),
