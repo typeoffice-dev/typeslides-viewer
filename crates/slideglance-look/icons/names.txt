@@ -56,3 +56,4 @@ line_horizontal_1
 delete
 eraser_segment
 inking_tool
+ruler

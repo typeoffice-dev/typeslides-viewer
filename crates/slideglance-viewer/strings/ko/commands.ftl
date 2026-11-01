@@ -142,3 +142,7 @@ viewer-menu-zoom = 확대/축소
 
 ## The desktop app
 viewer-menu-failed = 메뉴 막대를 만들지 못했습니다. 메뉴 막대 없이 실행합니다.
+viewer-command-ruler = 자
+viewer-command-ruler-turn-left = 자를 왼쪽으로 돌리기
+viewer-command-ruler-turn-right = 자를 오른쪽으로 돌리기
+viewer-command-ink-replay = 잉크 재생

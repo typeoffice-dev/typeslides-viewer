@@ -81,6 +81,8 @@ mod hiding;
 mod hosts;
 mod ink_aids;
 mod ink_edit;
+mod ink_replay;
+mod ink_ruler;
 mod ink_select;
 mod ink_shapes;
 mod inking;
@@ -390,6 +392,8 @@ pub struct Viewer {
     /// What came of the last ink edit, on the message bar until it is closed or the next one
     /// answers.
     ink_bar: Option<(MessageKind, Message)>,
+    /// The replay of a slide's ink under way (viewer.md 「잉크 재생」).
+    replay: Option<ink_replay::Replay>,
     /// Whether the bar said once that this presentation's ink lives in memory only.
     ink_memory_told: bool,
     /// Whether the next build from the session's thread is its answer to slides hidden or
@@ -609,6 +613,7 @@ impl Default for Viewer {
             hide_bar: None,
             ink: ink_edit::InkEditor::default(),
             ink_bar: None,
+            replay: None,
             ink_memory_told: false,
             download_bar: None,
             memory_told: false,

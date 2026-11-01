@@ -142,3 +142,7 @@ viewer-menu-zoom = Zoom
 
 ## The desktop app
 viewer-menu-failed = The menu bar could not be built. The app runs without it.
+viewer-command-ruler = Ruler
+viewer-command-ruler-turn-left = Turn the ruler left
+viewer-command-ruler-turn-right = Turn the ruler right
+viewer-command-ink-replay = Replay ink

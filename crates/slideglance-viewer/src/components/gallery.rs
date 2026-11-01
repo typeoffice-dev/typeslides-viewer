@@ -362,6 +362,7 @@ fn show_ink_snapshot() {
             width: Width::Medium,
             points: vec![pos2(0.1, 0.3), pos2(0.5, 0.32), pos2(0.9, 0.3)],
             force: Vec::new(),
+            at: None,
         },
         InkStroke {
             nib: Nib::Highlighter,
@@ -369,6 +370,7 @@ fn show_ink_snapshot() {
             width: Width::Medium,
             points: vec![pos2(0.2, 0.6), pos2(1.2, 0.6)],
             force: Vec::new(),
+            at: None,
         },
         InkStroke {
             nib: Nib::Pen,
@@ -376,6 +378,7 @@ fn show_ink_snapshot() {
             width: Width::Medium,
             points: vec![pos2(1.4, 0.2), pos2(1.5, 0.8)],
             force: Vec::new(),
+            at: None,
         },
     ];
     let mut h = harness(480.0, 270.0, move |ui, _| {

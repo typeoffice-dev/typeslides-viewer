@@ -15,12 +15,16 @@
 
 use std::collections::VecDeque;
 use std::sync::Arc;
+#[cfg(not(target_arch = "wasm32"))]
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use egui::{Pos2, Rect, pos2};
 use slideglance_doc::InkEdit;
 use slideglance_model::deck::Deck;
 use slideglance_model::ink::{InkBrush, InkEffect, InkPoint, InkRasterOp, InkTip, InkTrace};
 use slideglance_render::{PlacedInk, slide_inks};
+#[cfg(target_arch = "wasm32")]
+use web_time::{SystemTime, UNIX_EPOCH};
 
 use crate::components::effect_color;
 use crate::ink_aids::{erased, swept, touches};
@@ -50,6 +54,14 @@ pub(crate) fn effect_rgb(effect: InkEffect) -> [u8; 3] {
 /// The highlighter's flat nib PowerPoint keeps, in EMU: 0.08819 cm wide and 0.35278 cm high
 /// (2.5 by 10 points).
 pub(crate) const HIGHLIGHTER_EMU: (f64, f64) = (0.08819 * 360_000.0, 0.35278 * 360_000.0);
+
+/// The time now, in milliseconds since the Unix epoch (UTC): what a stroke is kept with.
+#[must_use]
+pub(crate) fn now_ms() -> f64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0.0, |d| (d.as_secs_f64() * 1000.0).floor())
+}
 
 /// How far from a stroke a press picks it, in slide pixels (3 pt at 96 dpi).
 pub(crate) const PICK_REACH_PX: f32 = 4.0;
@@ -602,6 +614,7 @@ pub(crate) fn erase_traces(traces: &[InkTrace], at: Pos2, reach: f32) -> Option<
                 for piece in pieces {
                     out.push(InkTrace {
                         brush: trace.brush.clone(),
+                        at: trace.at,
                         points: piece
                             .iter()
                             .map(|p| InkPoint {
@@ -672,6 +685,7 @@ pub(crate) fn kept_parts(
 ) -> Vec<Vec<InkTrace>> {
     let trace = |s: &Stroke| InkTrace {
         brush: brush_of(s, rgb(s.color)),
+        at: s.at,
         points: s
             .points
             .iter()
@@ -745,6 +759,7 @@ mod tests {
                     pressure: None,
                 },
             ],
+            at: None,
         }
     }
 
@@ -911,12 +926,14 @@ mod tests {
             width: Width::Thick,
             points: vec![pos2(0.5, 0.25)],
             force: Vec::new(),
+            at: Some(1_793_409_431_413.0),
         };
         let highlighter = Stroke {
             nib: Nib::Highlighter,
             color: HIGHLIGHTER_YELLOW,
             width: Width::Medium,
             points: vec![pos2(0.1, 0.1), pos2(0.4, 0.1)],
+            at: Some(1_793_409_433_247.0),
             ..pen.clone()
         };
         let rgb = |c: InkColor| match c {
@@ -929,7 +946,10 @@ mod tests {
         assert_eq!(parts[0][0].brush.raster_op, InkRasterOp::MaskPen);
         assert_eq!(parts[0][0].brush.color, [0xFF, 0xFF, 0x00]);
         assert_eq!(parts[0][0].points[0].pressure, None);
+        // Each stroke is kept with the time it was started at.
+        assert_eq!(parts[0][0].at, Some(1_793_409_433_247.0));
         let pen = &parts[1][0];
+        assert_eq!(pen.at, Some(1_793_409_431_413.0));
         assert_eq!(pen.points[0].x, 3_429_000.0);
         assert_eq!(pen.points[0].y, 1_714_500.0);
         assert_eq!(pen.points[0].pressure, Some(MOUSE_PRESSURE));

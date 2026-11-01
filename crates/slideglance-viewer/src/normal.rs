@@ -1117,7 +1117,9 @@ impl Viewer {
             VIEWER_SLIDES_SHOWN,
             &Args::new().number("number", (self.slide + 1) as f64),
         );
-        let out = Canvas::new(&built.deck, self.slide, &options)
+        // A slide whose ink is replayed is drawn without it.
+        let deck_now = self.replay_deck(&built.deck, self.slide);
+        let out = Canvas::new(&deck_now, self.slide, &options)
             .mode(Mode::Read)
             .label(label.as_str())
             .reading(self.settings.announce)
@@ -1130,13 +1132,13 @@ impl Viewer {
         if out.waiting
             && let Some(t) = out.transform
         {
-            let size = self.canvas.cache().size_ahead(&built.deck, self.slide);
+            let size = self.canvas.cache().size_ahead(&deck_now, self.slide);
             ui.put(t.slide_rect(size), PendingSlide);
         }
         if let (Some(error), Some(t)) = (&out.error, out.transform)
             && !matches!(error, CanvasError::Render(RenderError::Waiting(_)))
         {
-            let size = self.canvas.cache().size_ahead(&built.deck, self.slide);
+            let size = self.canvas.cache().size_ahead(&deck_now, self.slide);
             let title = self.l10n.text_with(
                 VIEWER_SLIDES_FAILED_TITLE,
                 &Args::new().number("number", self.slide as f64 + 1.0),
@@ -1157,7 +1159,7 @@ impl Viewer {
         if !out.fits
             && let Some(t) = out.transform
         {
-            let size = self.canvas.cache().size_ahead(&built.deck, self.slide);
+            let size = self.canvas.cache().size_ahead(&deck_now, self.slide);
             let scrolled = SlideScrollBars::new(out.response.rect, t.slide_rect(size)).show(ui);
             if scrolled != Vec2::ZERO {
                 self.canvas.pan += scrolled;
@@ -1168,13 +1170,15 @@ impl Viewer {
         if let (Some(CanvasError::Render(RenderError::Waiting(groups))), Some(t)) =
             (&out.error, out.transform)
         {
-            let size = self.canvas.cache().size_ahead(&built.deck, self.slide);
+            let size = self.canvas.cache().size_ahead(&deck_now, self.slide);
             let groups = groups.clone();
             self.waiting_card(ui, t.slide_rect(size), self.slide, &groups, true);
         }
         self.drew(self.slide, out.error.as_ref());
         if let Some(t) = out.transform {
             self.normal_ink(ui, &out.response, t);
+            let size = self.canvas.cache().size_ahead(&deck_now, self.slide);
+            self.draw_replay(ui, self.slide, t.slide_rect(size), out.response.rect);
         }
         self.slide_menu(ui.ctx(), &out.response);
         // A swipe that starts on the slide turns it, left or up to the next; on a zoomed slide

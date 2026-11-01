@@ -28,7 +28,7 @@ use crate::components::InkPick;
 use crate::hosts::ViewerDialog;
 use crate::ink_edit::{
     EMU_PER_PX, InkEditor, PASTE_OFFSET_EMU, PICK_REACH_PX, Picked, erase_traces, kept_parts,
-    recoloured, rewidthed,
+    now_ms, recoloured, rewidthed,
 };
 use crate::ink_select::{Dragging, HANDLE_REACH, start};
 use crate::keys::{
@@ -442,8 +442,17 @@ impl Viewer {
             true => PASTE_OFFSET_EMU,
             false => 0.0,
         };
+        // The strokes were drawn now, one after another as they were before.
+        let now = now_ms();
+        let first = self
+            .ink
+            .clipboard
+            .iter()
+            .filter_map(|t| t.at)
+            .min_by(f64::total_cmp);
         let moved = |t: &InkTrace| InkTrace {
             brush: t.brush.clone(),
+            at: Some(now + t.at.zip(first).map_or(0.0, |(at, first)| at - first)),
             points: t
                 .points
                 .iter()
@@ -613,5 +622,28 @@ impl Viewer {
         if !self.ink.picked.is_empty() {
             self.ink_menu(&response, MenuKind::Light);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_dropped_signature_is_told_on_a_warning_bar_for_ink_too() {
+        let mut v = Viewer::default();
+        let saved = |saved| {
+            Ok(InkSaved {
+                saved,
+                added: Vec::new(),
+            })
+        };
+        v.ink_answered(saved(Saved::FileSignatureDropped));
+        assert_eq!(
+            v.ink_bar,
+            Some((MessageKind::Warning, Message::from(VIEWER_SIGNATURE_DROPPED)))
+        );
+        v.ink_answered(saved(Saved::File));
+        assert_eq!(v.ink_bar, None);
     }
 }

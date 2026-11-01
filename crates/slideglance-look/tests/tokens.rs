@@ -667,6 +667,29 @@ fn the_size_tokens_are_viewer_mds() {
             ],
         ),
         (
+            &["슬라이드 쇼", "자"],
+            vec![
+                format!("길이 슬라이드 높이의 {}배", number(show::RULER_LENGTH)),
+                format!("두께 {}", percent(show::RULER_THICKNESS)),
+                format!(
+                    "두께의 {} · {} · {}를 긋고",
+                    percent(show::RULER_MARKS[0]),
+                    percent(show::RULER_MARKS[1]),
+                    percent(show::RULER_MARKS[2])
+                ),
+                format!("두께의 {} 크기로 번호", percent(show::RULER_NUMBER)),
+                format!("각도 글자는 두께의 {}", percent(show::RULER_ANGLE)),
+                format!("슬라이드 높이의 {}", percent(show::RULER_REACH)),
+                format!("거리는 {}°", number(show::RULER_MAGNET)),
+                format!(
+                    "`{}` {}",
+                    hex(show::RULER_BODY),
+                    percent(show::RULER_BODY_OPACITY)
+                ),
+                format!("`{}`", hex(show::RULER_INK)),
+            ],
+        ),
+        (
             &["슬라이드 쇼", "쇼 도구 막대"],
             vec![format!(
                 "포인터 아래 단추 `#FFFFFF` {}",

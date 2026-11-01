@@ -921,10 +921,14 @@
         "command:copy-ink@desktop",
         "command:delete-ink@desktop",
         "command:ink-bar@desktop",
+        "command:ink-replay@desktop",
         "command:ink-select@desktop",
         "command:part-eraser@desktop",
         "command:paste-ink@desktop",
         "command:redo-ink@desktop",
+        "command:ruler-turn-left@desktop",
+        "command:ruler-turn-right@desktop",
+        "command:ruler@desktop",
         "command:shape-recognition@desktop",
         "command:straight-line@desktop",
         "command:tools-bar@desktop",
@@ -945,6 +949,8 @@
         "frame:뷰어 · 슬라이드 쇼 · 펜 메뉴의 잉크 도구",
         "frame:뷰어 · 슬라이드 쇼 · 잉크 선택",
         "frame:뷰어 · 슬라이드 쇼 · 직선",
+        "frame:뷰어 · 슬라이드 쇼 · 자",
+        "frame:뷰어 · 슬라이드 쇼 · 잉크 재생",
         "frame:뷰어 · 슬라이드 쇼 · 글자 형광펜",
         "frame:뷰어 · 슬라이드 쇼 · 잉크 유지",
         "frame:뷰어 · 부분 지우개",
@@ -957,10 +963,14 @@
         "command:copy-ink@web",
         "command:delete-ink@web",
         "command:ink-bar@web",
+        "command:ink-replay@web",
         "command:ink-select@web",
         "command:part-eraser@web",
         "command:paste-ink@web",
         "command:redo-ink@web",
+        "command:ruler-turn-left@web",
+        "command:ruler-turn-right@web",
+        "command:ruler@web",
         "command:shape-recognition@web",
         "command:straight-line@web",
         "command:tools-bar@web",
@@ -989,6 +999,8 @@
   },
   "waiting": {
     "frame:뷰어 · 설정 · 표시 언어를 바꿈": "V31",
-    "frame:뷰어 웹 · 전체 화면이 없는 쇼": "V35"
+    "frame:뷰어 웹 · 전체 화면이 없는 쇼": "V35",
+    "state:열기 · 복구": "V31",
+    "state:열기 · 복구함": "V31"
   }
 }

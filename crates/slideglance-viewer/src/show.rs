@@ -477,6 +477,11 @@ impl Viewer {
             true => Vec::new(),
             false => turns,
         };
+        // Over the ruler the wheel turns the ruler.
+        let turns = match self.wheel_on_ruler(ui.ctx()) {
+            true => Vec::new(),
+            false => turns,
+        };
         for turn in turns {
             let command = match turn {
                 Turn::Next => Command::Next,
@@ -986,8 +991,9 @@ impl Viewer {
             return None;
         };
         // The build's deck and the fonts are shared copies, so the status line can be told how
-        // the drawing went while they are in use.
-        let deck = Arc::clone(&session.built()?.deck);
+        // the drawing went while they are in use. A slide whose ink is replayed is drawn
+        // without it.
+        let deck = self.replay_deck(&session.built()?.deck, index);
         let fonts = fonts.clone();
         let options = fonts.options();
         let (_, playing) = playing_of(&drawn)?;
@@ -1207,6 +1213,11 @@ impl Viewer {
     /// 「트리거 재생」, and a shape whose sequence waits for a double click keeps the press;
     /// anywhere else its press, 「다음」.
     pub(crate) fn show_pressed(&mut self, ctx: &Context, on: Option<&NodeKey>) {
+        // A press while the ink replays ends the replay and goes no further.
+        if self.replay.take().is_some() {
+            ctx.request_repaint();
+            return;
+        }
         if let Some(link) = self.links.take_pressed() {
             self.follow_link(ctx, &link);
             return;

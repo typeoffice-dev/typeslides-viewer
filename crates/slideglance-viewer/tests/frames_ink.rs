@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, Rect, pos2, vec2};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_l10n::{Args, Language, Localizer};
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::keys::VIEWER_SLIDES_SHOWN;
@@ -206,6 +206,284 @@ fn the_show_s_ink_is_kept_in_the_file_and_its_prompt_drops_it_on_no() {
     h.run();
     assert_eq!(h.state().viewer.view(), View::Normal);
     assert_eq!(parts(&h.state().viewer), 2);
+}
+
+/// The y of the first and the last point of the first trace of the presentation's first slide,
+/// in EMU, and how far the points' y spread.
+fn first_trace_spread(v: &Viewer) -> (f64, f64, f64) {
+    let inks = slideglance_render::slide_inks(v.presentation().unwrap(), 0);
+    let ys: Vec<f64> = inks[0].traces[0].points.iter().map(|p| p.y).collect();
+    let (min, max) = ys
+        .iter()
+        .fold((f64::MAX, f64::MIN), |(lo, hi), y| (lo.min(*y), hi.max(*y)));
+    (ys[0], ys[ys.len() - 1], max - min)
+}
+
+/// How many pixels of the frame the pen's red covers, within the show's slide.
+fn red_pixels(h: &mut Harness<'static, Framed>) -> usize {
+    red_in(h, show_slide())
+}
+
+/// How many pixels of the frame the pen's red covers within `s`.
+fn red_in(h: &mut Harness<'static, Framed>, s: Rect) -> usize {
+    let image = h.render().expect("the frame renders");
+    let mut n = 0;
+    for y in (s.top() as u32)..(s.bottom() as u32) {
+        for x in (s.left() as u32)..(s.right() as u32) {
+            let [r, g, b, _] = image.get_pixel(x, y).0;
+            if r > 150 && g < 90 && b < 90 {
+                n += 1;
+            }
+        }
+    }
+    n
+}
+
+/// 「잉크 재생」 takes the slide's saved ink off the screen and draws it again stroke by stroke,
+/// the strokes in the order they were drawn at; a press while it runs ends it, with the ink all
+/// there, and the press steps nothing.
+#[test]
+fn the_saved_ink_is_replayed_stroke_by_stroke_and_a_press_ends_it() {
+    let (v, _) = opened("ink-replay");
+    let mut h = framed(v, Language::Korean, WINDOW);
+    show(&mut h);
+    run(&mut h, Command::Pen);
+    pen_line(&mut h, 0.2, 0.5, 0.3);
+    pen_line(&mut h, 0.2, 0.5, 0.6);
+    keep(&mut h);
+    until(&mut h, |v| parts(v) == 1);
+    // In the show again, the saved ink is on the slide; the replay takes it off and brings
+    // the strokes back as they are drawn.
+    show(&mut h);
+    support::settle(&mut h, |s| &s.viewer);
+    let whole = red_pixels(&mut h);
+    assert!(whole > 500, "the saved ink is drawn: {whole}");
+    // The replay asks a frame after frame, so the frames are stepped, not run to rest.
+    let ctx = h.ctx.clone();
+    assert!(h.state_mut().viewer.run(&ctx, Command::InkReplay));
+    h.step();
+    let start = red_pixels(&mut h);
+    assert!(
+        start < whole / 10,
+        "a replay begins on the bare slide: {start} of {whole}"
+    );
+    // Part of the way through, some of the ink is there.
+    for _ in 0..2 {
+        h.step();
+    }
+    let part = red_pixels(&mut h);
+    assert!(start < part && part < whole * 2, "{start} < {part}");
+    // A press ends the replay with the ink whole, and does not step the show.
+    let at = h.state().viewer.showing();
+    h.event(Event::PointerMoved(on_show(0.8, 0.9)));
+    h.step();
+    h.event(button(on_show(0.8, 0.9), true, Modifiers::NONE));
+    h.step();
+    h.event(button(on_show(0.8, 0.9), false, Modifiers::NONE));
+    h.run();
+    assert_eq!(
+        h.state().viewer.showing(),
+        at,
+        "the press ended the replay, no step"
+    );
+    let ended = red_pixels(&mut h);
+    assert!(
+        ended >= whole / 2 && ended <= whole * 2,
+        "{ended} of {whole}"
+    );
+    // Left alone, the replay runs its course and the slide's own ink takes its place.
+    assert!(h.state_mut().viewer.run(&ctx, Command::InkReplay));
+    for _ in 0..16 {
+        h.step();
+    }
+    h.run();
+    assert_eq!(h.state().viewer.showing(), at);
+    let over = red_pixels(&mut h);
+    assert_eq!(over, whole, "the slide's own ink is back");
+}
+
+/// In the normal view the replay takes the slide's ink off and draws it again too, and the slide
+/// menu offers it only where the slide has ink.
+#[test]
+fn the_normal_view_replays_the_saved_ink_too() {
+    let (v, _) = opened("ink-replay-normal");
+    let mut h = framed(v, Language::Korean, WINDOW);
+    let ctx = h.ctx.clone();
+    assert!(
+        !h.state().viewer.enabled(Command::InkReplay),
+        "a slide with no ink has nothing to replay"
+    );
+    show(&mut h);
+    run(&mut h, Command::Pen);
+    pen_line(&mut h, 0.2, 0.5, 0.3);
+    keep(&mut h);
+    until(&mut h, |v| parts(v) == 1);
+    support::settle(&mut h, |s| &s.viewer);
+    assert!(h.state().viewer.enabled(Command::InkReplay));
+    let slide = slide_rect(&h);
+    let whole = red_in(&mut h, slide);
+    assert!(whole > 100, "{whole}");
+    assert!(h.state_mut().viewer.run(&ctx, Command::InkReplay));
+    h.step();
+    let start = red_in(&mut h, slide);
+    assert!(start < whole / 10, "{start} of {whole}");
+    for _ in 0..10 {
+        h.step();
+    }
+    h.run();
+    let over = red_in(&mut h, slide);
+    assert_eq!(over, whole, "the slide's own ink is back");
+}
+
+/// 「자」 lays a ruler on the slide; a stroke started beside its edge runs along the edge, a
+/// press on its body moves it, and ⌥← · ⌥→ turn it.
+#[test]
+fn a_stroke_started_beside_the_ruler_runs_along_its_edge() {
+    let (v, _) = opened("ink-ruler");
+    let mut h = framed(v, Language::Korean, WINDOW);
+    show(&mut h);
+    run(&mut h, Command::Pen);
+    run(&mut h, Command::Ruler);
+    assert!(h.state().viewer.checked(Command::Ruler));
+    // The ruler stands level in the middle: its upper edge is at 0.455 of the slide's height.
+    // A wavering stroke begun 0.012 above it comes out straight.
+    let wavering: Vec<Pos2> = (0..=6)
+        .map(|i| on_show(0.3 + 0.05 * i as f32, 0.443 - 0.01 * (i % 3) as f32))
+        .collect();
+    drag(&mut h, &wavering);
+    keep(&mut h);
+    until(&mut h, |v| parts(v) == 1);
+    let (_, _, spread) = first_trace_spread(&h.state().viewer);
+    assert!(
+        spread < 400.0,
+        "the stroke is level along the edge: spread {spread} EMU"
+    );
+}
+
+/// Away from the ruler's edge a stroke is drawn as it is.
+#[test]
+fn a_stroke_away_from_the_ruler_is_drawn_as_it_is() {
+    let (v, _) = opened("ink-ruler-away");
+    let mut h = framed(v, Language::Korean, WINDOW);
+    show(&mut h);
+    run(&mut h, Command::Pen);
+    run(&mut h, Command::Ruler);
+    let wavering: Vec<Pos2> = (0..=6)
+        .map(|i| on_show(0.3 + 0.05 * i as f32, 0.2 + 0.02 * (i % 3) as f32))
+        .collect();
+    drag(&mut h, &wavering);
+    keep(&mut h);
+    until(&mut h, |v| parts(v) == 1);
+    let (_, _, spread) = first_trace_spread(&h.state().viewer);
+    assert!(spread > 20_000.0, "spread {spread} EMU");
+}
+
+/// Keys turn the ruler by a degree or, with ⇧, to the next multiple of 15°; a press on its body
+/// drags it along.
+#[test]
+fn keys_turn_the_ruler_and_a_press_on_its_body_moves_it() {
+    let (v, _) = opened("ink-ruler-keys");
+    let mut h = framed(v, Language::Korean, WINDOW);
+    show(&mut h);
+    run(&mut h, Command::Pen);
+    run(&mut h, Command::Ruler);
+    let alt = Modifiers {
+        alt: true,
+        ..Modifiers::NONE
+    };
+    let alt_shift = Modifiers {
+        alt: true,
+        shift: true,
+        ..Modifiers::NONE
+    };
+    h.key_press_modifiers(alt, Key::ArrowRight);
+    h.run();
+    assert!(
+        h.query_by_label("1°").is_none(),
+        "an angle is drawn, not a node"
+    );
+    assert_eq!(ruler_degrees(&h), 1.0);
+    h.key_press_modifiers(alt_shift, Key::ArrowRight);
+    h.run();
+    assert_eq!(ruler_degrees(&h), 15.0);
+    h.key_press_modifiers(alt, Key::ArrowLeft);
+    h.run();
+    assert_eq!(ruler_degrees(&h), 14.0);
+    // The turned ruler's body takes a press: a drag from its middle moves it, no stroke made.
+    let before = ruler_center(&h);
+    drag(
+        &mut h,
+        &[on_show(0.5, 0.5), on_show(0.5, 0.65), on_show(0.5, 0.7)],
+    );
+    let after = ruler_center(&h);
+    assert!(after.y - before.y > 0.15, "{before:?} {after:?}");
+    keep_nothing(&mut h);
+}
+
+#[test]
+fn ruler_snapshot() {
+    let (v, _) = opened("ink-ruler-frame");
+    let mut h = framed(v, Language::Korean, WINDOW);
+    show(&mut h);
+    run(&mut h, Command::Pen);
+    run(&mut h, Command::Ruler);
+    let alt_shift = Modifiers {
+        alt: true,
+        shift: true,
+        ..Modifiers::NONE
+    };
+    h.key_press_modifiers(alt_shift, Key::ArrowRight);
+    h.run();
+    h.key_press_modifiers(alt_shift, Key::ArrowRight);
+    h.run();
+    // A stroke along the turned ruler's upper edge: from the middle toward its right end.
+    let along = 30.0_f32.to_radians();
+    let (a, n) = (
+        vec2(along.cos(), along.sin()),
+        vec2(-along.sin(), along.cos()),
+    );
+    let s = show_slide();
+    let mid = s.min + vec2(s.width() / 2.0, s.height() / 2.0);
+    let beside = mid + n * (-0.056 * s.height());
+    drag(
+        &mut h,
+        &[
+            beside + a * (0.05 * s.height()),
+            beside + a * (0.2 * s.height()) + n * (-0.004 * s.height()),
+            beside + a * (0.35 * s.height()),
+        ],
+    );
+    stir(&mut h);
+    h.snapshot("show_ruler");
+}
+
+/// The ruler's node, a slider named 「자」 (the ink tools bar's button has the name too).
+fn ruler_node<'a>(h: &'a Harness<'static, Framed>) -> egui_kittest::Node<'a> {
+    h.query_all_by_role_and_label(egui::accesskit::Role::Slider, "자")
+        .next()
+        .expect("the ruler's node")
+}
+
+/// The ruler's node: its value is the angle the screen reader reads.
+fn ruler_degrees(h: &Harness<'static, Framed>) -> f64 {
+    ruler_node(h)
+        .accesskit_node()
+        .numeric_value()
+        .unwrap_or(f64::NAN)
+}
+
+/// Where the ruler stands, in slide heights, as the node's place on the slide gives it.
+fn ruler_center(h: &Harness<'static, Framed>) -> Pos2 {
+    let s = show_slide();
+    let c = ruler_node(h).rect().center();
+    pos2((c.x - s.min.x) / s.height(), (c.y - s.min.y) / s.height())
+}
+
+/// Ends the show with no ink to keep: no prompt comes.
+fn keep_nothing(h: &mut Harness<'static, Framed>) {
+    run(h, Command::EndShow);
+    assert!(h.query_by_label("잉크 주석을 유지하시겠습니까?").is_none());
+    assert_eq!(h.state().viewer.view(), View::Normal);
 }
 
 /// Copying picked ink puts a line on the platform's clipboard, so that its paste event comes.

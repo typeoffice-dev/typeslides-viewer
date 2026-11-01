@@ -30,7 +30,7 @@ function share(image, rgb, tolerance = 24) {
 /// with a pointer (viewer.md 「치수」 도구 막대 크기, 보통): 8 points from the edge, centred on the
 /// screen's height, padding 6, grip 14, buttons 38 and rules 1, 3 apart.
 function inkBar(screen) {
-  const items = ["pen", "pencil", "highlighter", "eraser", "part-eraser", "ink-select", "|", "dot", "|", "straight-line", "shape-recognition", "|", "undo-ink", "redo-ink", "clear-ink"];
+  const items = ["pen", "pencil", "highlighter", "eraser", "part-eraser", "ink-select", "|", "dot", "|", "straight-line", "ruler", "shape-recognition", "|", "ink-replay", "undo-ink", "redo-ink", "clear-ink"];
   const [margin, padding, grip, button, gap] = [8, 6, 14, 38, 3];
   const buttons = items.filter((i) => i !== "|").length;
   const rules = items.length - buttons;
@@ -127,6 +127,16 @@ export const inkWebScenarios = [
         const shapes = await red("shapes");
         if (!(shapes > inked)) throw new Error("the line and the box drew nothing");
 
+        // 「자」: a ruler lies on the slide, and ⇧⌥→ and ⌥← turn it.
+        const unruled = readPng((await web.shot(join(ctx.evidence, "web-ink-before-ruler.png"))).file);
+        await press("ruler");
+        await web.press("Alt+Shift+ArrowRight");
+        await web.press("Alt+ArrowLeft");
+        await sleep(400);
+        const ruled = readPng((await web.shot(join(ctx.evidence, "web-ink-ruler.png"))).file);
+        if (Buffer.compare(unruled.data, ruled.data) === 0) throw new Error("the ruler drew nothing");
+        await press("ruler");
+
         // 「연필」 draws PowerPoint's pencil: the ink colour at the pencil's coverage, so the
         // screen changes where it passes.
         const unpencilled = readPng((await web.shot(join(ctx.evidence, "web-ink-before-pencil.png"))).file);
@@ -162,6 +172,19 @@ export const inkWebScenarios = [
         await sleep(2500);
         const kept = await red("kept");
         if (!(kept > 0)) throw new Error("the normal view shows none of the kept ink");
+
+        // 「잉크 재생」 in a new show of the slide: the saved ink goes and is drawn again.
+        await web.press("Home");
+        await web.press("Meta+Shift+Enter");
+        await sleep(2500);
+        const saved = await red("saved-again");
+        if (!(saved > 0)) throw new Error("the new show does not draw the saved ink");
+        await press("ink-replay");
+        const replaying = await red("replay");
+        if (!(replaying < saved)) throw new Error("the replay did not take the saved ink off the slide");
+        await web.press("Escape");
+        await sleep(300);
+        await web.press("Escape");
       });
     },
   },

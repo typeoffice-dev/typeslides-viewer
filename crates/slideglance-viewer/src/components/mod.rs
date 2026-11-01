@@ -80,8 +80,8 @@ pub(crate) use show_bar::{
     bar_size, clear_of, dropped_place, fitting,
 };
 pub(crate) use show_layers::{
-    BlankScreen, GridKey, GridSlide, InkLayer, InkPick, ShowGrid, ShowMenuPressed, ShowMenuRow,
-    effect_color, show_menu, tool_menu,
+    BlankScreen, GridKey, GridSlide, InkLayer, InkPick, ReplayLayer, RulerView, ShowGrid,
+    ShowMenuPressed, ShowMenuRow, effect_color, show_menu, tool_menu,
 };
 pub(crate) use slide_tile::thumbnail_height;
 pub use slide_tile::{NUMBER_COLUMN, NumberPlace, PendingSlide, SlideTile};

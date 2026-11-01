@@ -1514,6 +1514,91 @@
         "Show",
         "Presenter"
       ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Show",
+      "id": "ruler",
+      "inputs": [
+        {
+          "alt": true,
+          "command": false,
+          "key": "R",
+          "shift": false
+        }
+      ],
+      "label": "viewer-command-ruler",
+      "needs": "Slides",
+      "overPages": false,
+      "views": [
+        "Show",
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Show",
+      "id": "ruler-turn-left",
+      "inputs": [
+        {
+          "alt": true,
+          "command": false,
+          "key": "ArrowLeft",
+          "shift": false
+        },
+        {
+          "alt": true,
+          "command": false,
+          "key": "ArrowLeft",
+          "shift": true
+        }
+      ],
+      "label": "viewer-command-ruler-turn-left",
+      "needs": "Ruler",
+      "overPages": false,
+      "views": [
+        "Show",
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Show",
+      "id": "ruler-turn-right",
+      "inputs": [
+        {
+          "alt": true,
+          "command": false,
+          "key": "ArrowRight",
+          "shift": false
+        },
+        {
+          "alt": true,
+          "command": false,
+          "key": "ArrowRight",
+          "shift": true
+        }
+      ],
+      "label": "viewer-command-ruler-turn-right",
+      "needs": "Ruler",
+      "overPages": false,
+      "views": [
+        "Show",
+        "Presenter"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "View",
+      "id": "ink-replay",
+      "inputs": [],
+      "label": "viewer-command-ink-replay",
+      "needs": "InkReplay",
+      "overPages": false,
+      "views": [
+        "Normal",
+        "Show"
+      ]
     }
   ],
   "menuBar": [
