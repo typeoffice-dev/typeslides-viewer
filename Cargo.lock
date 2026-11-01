@@ -5553,6 +5553,7 @@ dependencies = [
  "libc",
  "log",
  "notify",
+ "sha2",
  "slideglance-doc",
  "slideglance-font",
  "slideglance-model",

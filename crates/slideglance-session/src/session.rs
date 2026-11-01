@@ -34,11 +34,15 @@ use crate::watch::{DRAIN_INTERVAL, FolderWatch, Report, Waker};
 
 mod hidden;
 mod ink;
+#[cfg(not(target_arch = "wasm32"))]
+mod waiver;
 
 pub use hidden::Saved;
 #[cfg(not(target_arch = "wasm32"))]
 use hidden::Stamp;
 pub use ink::InkSaved;
+#[cfg(not(target_arch = "wasm32"))]
+use waiver::{FileDigest, Imported, Waiver, import_file};
 
 /// A deck folder a session reads, and writes to unless it only views it.
 #[cfg(not(target_arch = "wasm32"))]
@@ -57,8 +61,13 @@ struct Package {
     file: PathBuf,
     limits: ReadLimits,
     /// What opened the package when it is encrypted with a password: its import again after a
-    /// change takes the same password, and the same answer to an integrity check that fails.
+    /// change takes the same password. Its `open_unverified` is always off: the answer to an
+    /// integrity check that fails is [`Package::waived`].
     unlocking: Unlocking,
+    /// The bytes of the file the person let open though its integrity check failed. An import
+    /// again waives the check only while the file still has them; a file that changed is
+    /// checked, and refused as the first open was when it fails.
+    waived: Option<FileDigest>,
     /// The file as the session last wrote it ([`Session::set_slides_hidden`]): a change the
     /// watch reports of the file still so is the session's own and is not imported again.
     own: Option<Stamp>,
@@ -123,6 +132,9 @@ pub struct Session {
     /// Why the PPTX file the session views could not be imported again when it last changed;
     /// the deck as imported before stays.
     reimport: Option<DocError>,
+    /// Whether `reimport` is a problem the last import again found and nobody took yet
+    /// ([`Session::take_reimport_problem`]).
+    reimport_fresh: bool,
     history: History,
     /// The files changed since the last build.
     changed: Changed,
@@ -200,6 +212,7 @@ impl Session {
             built: None,
             problem: None,
             reimport: None,
+            reimport_fresh: false,
             history: History::default(),
             changed: Changed::All,
             part_changes: PartChanges::default(),
@@ -318,7 +331,10 @@ impl Session {
     /// [`Session::view_pptx_following`] of a package that may be encrypted with a password:
     /// `unlocking` decrypts it before it is imported. The password is used on import alone:
     /// the session keeps it with the watched file, so an import after the file changes opens
-    /// it the same way, and an edit's build never reads it.
+    /// it the same way, and an edit's build never reads it. `open_unverified` waives the
+    /// integrity check for the bytes the file has when it is opened alone: an import after the
+    /// file changed runs the check, and a file that fails it is refused as
+    /// [`Session::take_reimport_problem`] reports.
     ///
     /// # Errors
     ///
@@ -342,7 +358,11 @@ impl Session {
                 place: Place::Package(Package {
                     file: file.clone(),
                     limits: *limits,
-                    unlocking: unlocking.clone(),
+                    unlocking: Unlocking {
+                        open_unverified: false,
+                        ..unlocking.clone()
+                    },
+                    waived: None,
                     own: None,
                 }),
             }),
@@ -356,7 +376,31 @@ impl Session {
                 .unwrap_or_default(),
             PackageOrigin::Memory(_) => String::new(),
         };
+        #[cfg(not(target_arch = "wasm32"))]
+        let (files, slide_ids, waived) = match &origin {
+            PackageOrigin::File(path) => {
+                let waiver = if unlocking.open_unverified {
+                    Waiver::Now
+                } else {
+                    Waiver::Off
+                };
+                let imported = import_file(path, limits, unlocking, waiver)?;
+                (imported.files, imported.slide_ids, imported.waived)
+            }
+            PackageOrigin::Memory(_) => {
+                let (files, slide_ids) = import_pptx(origin, limits, unlocking)?;
+                (files, slide_ids, None)
+            }
+        };
+        #[cfg(target_arch = "wasm32")]
         let (files, slide_ids) = import_pptx(origin, limits, unlocking)?;
+        #[cfg(not(target_arch = "wasm32"))]
+        let followed = followed.map(|mut f| {
+            if let Place::Package(package) = &mut f.place {
+                package.waived = waived;
+            }
+            f
+        });
         let mut session = Session::with_sources(files, slideglance_doc::ENTRY, fonts, progress);
         session.viewing = true;
         session.package = Some(Arc::new(PackageNames { file, slide_ids }));
@@ -592,6 +636,28 @@ impl Session {
     /// screens show it as they did (viewer.md, the PPTX row of 「열기」).
     pub fn reimport_problem(&self) -> Option<&DocError> {
         self.reimport.as_ref()
+    }
+
+    /// The problem the last import again of the PPTX file viewed found, once: `None` when it
+    /// was taken already or no import failed since. The viewer asks the integrity question
+    /// again of a file that changed and fails its check.
+    pub fn take_reimport_problem(&mut self) -> Option<&DocError> {
+        if std::mem::take(&mut self.reimport_fresh) {
+            self.reimport.as_ref()
+        } else {
+            None
+        }
+    }
+
+    /// The file of the PPTX package viewed and how it is unlocked: its password, and never an
+    /// integrity answer, which is bound to the bytes it was given for. `None` for a deck that
+    /// is no PPTX file.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn package_file(&self) -> Option<(PathBuf, Unlocking)> {
+        match &self.followed.as_ref()?.place {
+            Place::Package(package) => Some((package.file.clone(), package.unlocking.clone())),
+            Place::Folder(_) => None,
+        }
     }
 
     /// The work the builds have done, counted per step.
@@ -1027,10 +1093,13 @@ impl Session {
                 self.sync(&paths)
             }
             (Place::Package(package), Some(_)) => {
-                let origin = PackageOrigin::File(package.file.clone());
-                match import_pptx(origin, &package.limits, &package.unlocking) {
-                    Ok((files, slide_ids)) => {
+                let waiver = package.waived.map_or(Waiver::Off, Waiver::Bytes);
+                match import_file(&package.file, &package.limits, &package.unlocking, waiver) {
+                    Ok(Imported {
+                        files, slide_ids, ..
+                    }) => {
                         self.reimport = None;
+                        self.reimport_fresh = false;
                         if let Some(names) = &mut self.package
                             && names.slide_ids != slide_ids
                         {
@@ -1047,6 +1116,7 @@ impl Session {
                         // imports it again.
                         log::warn!("the viewed PPTX file could not be imported again: {e}");
                         self.reimport = Some(e);
+                        self.reimport_fresh = true;
                         Ok(false)
                     }
                 }
