@@ -1,6 +1,7 @@
 //! The settings page's 「보기」 section (mockup 「뷰어 · 설정 · 보기」): what a presentation opens
 //! with (its view, its zoom, the notes pane, the comments pane), how the slides changed
-//! from outside are shown (「방금 바뀜」, opening them) and how high the status bar stands.
+//! from outside are shown (「방금 바뀜」, opening them), whether a finger draws (touch input) and how
+//! high the status bar stands.
 
 use egui::Ui;
 use slideglance_look::form::StatusBarSize;
@@ -12,14 +13,16 @@ use crate::components::SettingGroup;
 use crate::keys::{
     VIEWER_COMMAND_NORMAL, VIEWER_COMMAND_SORTER, VIEWER_COMMAND_ZOOM_FIT,
     VIEWER_SETTINGS_FOLLOW_CHANGES, VIEWER_SETTINGS_FOLLOW_CHANGES__DESCRIPTION,
-    VIEWER_SETTINGS_GROUP_CHANGES, VIEWER_SETTINGS_GROUP_ON_OPEN, VIEWER_SETTINGS_GROUP_WINDOW,
-    VIEWER_SETTINGS_MARK_CHANGED, VIEWER_SETTINGS_MARK_CHANGED__DESCRIPTION,
-    VIEWER_SETTINGS_ON_OPEN_LAST_VIEW, VIEWER_SETTINGS_ON_OPEN_LAST_ZOOM,
-    VIEWER_SETTINGS_ON_OPEN_VIEW, VIEWER_SETTINGS_ON_OPEN_ZOOM, VIEWER_SETTINGS_OPEN_COMMENTS,
-    VIEWER_SETTINGS_OPEN_COMMENTS__DESCRIPTION, VIEWER_SETTINGS_SHOW_NOTES,
-    VIEWER_SETTINGS_SHOW_NOTES__DESCRIPTION, VIEWER_SETTINGS_STATUS_BAR,
-    VIEWER_SETTINGS_STATUS_BAR__DESCRIPTION, VIEWER_SETTINGS_STATUS_BAR_COMPACT,
-    VIEWER_SETTINGS_STATUS_BAR_LARGE, VIEWER_SETTINGS_STATUS_BAR_STANDARD,
+    VIEWER_SETTINGS_GROUP_CHANGES, VIEWER_SETTINGS_GROUP_DRAW, VIEWER_SETTINGS_GROUP_ON_OPEN,
+    VIEWER_SETTINGS_GROUP_WINDOW, VIEWER_SETTINGS_MARK_CHANGED,
+    VIEWER_SETTINGS_MARK_CHANGED__DESCRIPTION, VIEWER_SETTINGS_ON_OPEN_LAST_VIEW,
+    VIEWER_SETTINGS_ON_OPEN_LAST_ZOOM, VIEWER_SETTINGS_ON_OPEN_VIEW, VIEWER_SETTINGS_ON_OPEN_ZOOM,
+    VIEWER_SETTINGS_OPEN_COMMENTS, VIEWER_SETTINGS_OPEN_COMMENTS__DESCRIPTION,
+    VIEWER_SETTINGS_SHOW_NOTES, VIEWER_SETTINGS_SHOW_NOTES__DESCRIPTION,
+    VIEWER_SETTINGS_STATUS_BAR, VIEWER_SETTINGS_STATUS_BAR__DESCRIPTION,
+    VIEWER_SETTINGS_STATUS_BAR_COMPACT, VIEWER_SETTINGS_STATUS_BAR_LARGE,
+    VIEWER_SETTINGS_STATUS_BAR_STANDARD, VIEWER_SETTINGS_TOUCH_DRAW,
+    VIEWER_SETTINGS_TOUCH_DRAW__DESCRIPTION,
 };
 use crate::settings::{OpenView, OpenZoom, Settings};
 
@@ -33,6 +36,7 @@ pub(crate) enum ViewIntent {
     MarkChanged(bool),
     FollowChanges(bool),
     StatusBar(StatusBarSize),
+    TouchDraw(bool),
 }
 
 impl ViewIntent {
@@ -46,6 +50,7 @@ impl ViewIntent {
             ViewIntent::MarkChanged(on) => settings.mark_changed = on,
             ViewIntent::FollowChanges(on) => settings.follow_changes = on,
             ViewIntent::StatusBar(size) => settings.status_bar = size,
+            ViewIntent::TouchDraw(on) => settings.touch_draw = on,
         }
     }
 }
@@ -115,6 +120,18 @@ impl Viewer {
                 intents.push(ViewIntent::FollowChanges(follow));
             }
         });
+        // Drawing with a finger is a choice only where there is a touch screen.
+        if self.touch_input {
+            SettingGroup::titled(l10n.text(VIEWER_SETTINGS_GROUP_DRAW)).show(ui, |ui| {
+                let mut touch = s.touch_draw;
+                SettingRow::new(l10n.text(VIEWER_SETTINGS_TOUCH_DRAW))
+                    .description(l10n.text(VIEWER_SETTINGS_TOUCH_DRAW__DESCRIPTION))
+                    .checkbox(ui, look, &mut touch);
+                if touch != s.touch_draw {
+                    intents.push(ViewIntent::TouchDraw(touch));
+                }
+            });
+        }
         SettingGroup::titled(l10n.text(VIEWER_SETTINGS_GROUP_WINDOW)).show(ui, |ui| {
             let name = l10n.text(VIEWER_SETTINGS_STATUS_BAR);
             let options = vec![

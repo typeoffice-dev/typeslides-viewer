@@ -1,0 +1,403 @@
+//! Drawing in the normal view (viewer.md 「기본 보기에서 그리기」): the tools of the ink tools
+//! bar over the slide the canvas draws, with the show's tools state ([`crate::show_ink`]) and the
+//! show's reading of the pointer ([`crate::show_pen`]), and the strokes drawn on their way to
+//! the presentation: each gesture's strokes stay on the screen as pending ink while
+//! [`crate::ink_edit::InkEditor`] asks the session to write them (one write at a time, the
+//! strokes drawn meanwhile merged into the next), and leave it when the session answers.
+//!
+//! Live editing: a stroke drawn is one ink edit of one slide, which the session's fast path
+//! builds again alone; nothing is asked of the session while a stroke is drawn, and the slide
+//! shown is redrawn with its ink once the answer's build arrives. A writer's edit that moves
+//! the slide the strokes were drawn on leaves them on it (they follow its key).
+
+use std::collections::HashMap;
+
+use egui::{Context, CursorIcon, Event, Key, Modifiers, Order, Rect, Sense, Ui};
+use slideglance_l10n::{Args, ScreenText};
+use slideglance_look::widgets::MenuKind;
+use slideglance_model::ink::{InkEffect, InkRasterOp};
+
+use crate::commands::Command;
+use crate::components::InkLayer;
+use crate::ink_edit::kept_parts;
+use crate::inking::{rgb_of, slide_height_emu};
+use crate::keys::{
+    VIEWER_DRAW_AREA_ERASER, VIEWER_DRAW_AREA_HIGHLIGHTER, VIEWER_DRAW_AREA_PART_ERASER,
+    VIEWER_DRAW_AREA_PEN, VIEWER_DRAW_AREA_PENCIL, VIEWER_DRAW_AREA_SELECT, VIEWER_SLIDES_SHOWN,
+};
+use crate::show_bars::Bar;
+use crate::show_ink::{ShowInk, Tool};
+use crate::show_pen::starting_ink;
+use crate::{View, Viewer};
+
+/// The normal view's drawing state beside the tools: the tool the next 「그리기」 turns on, how
+/// many strokes of each slide were handed to the editor already, and whether the touch that
+/// draws gave a pressure (a pen).
+#[derive(Debug)]
+pub(crate) struct Drawing {
+    pub(crate) tools: ShowInk,
+    pub(crate) last: Tool,
+    pub(crate) sent: HashMap<String, usize>,
+    pub(crate) pen_touch: bool,
+}
+
+impl Default for Drawing {
+    fn default() -> Self {
+        Drawing {
+            tools: ShowInk::default(),
+            last: Tool::Pen,
+            sent: HashMap::new(),
+            pen_touch: false,
+        }
+    }
+}
+
+impl Viewer {
+    /// The ink tools of the window: the show's while a show runs, the normal view's otherwise.
+    /// `None` in the views that draw no ink.
+    pub(crate) fn tools(&self) -> Option<&ShowInk> {
+        match (&self.show, self.view) {
+            (Some(show), _) => Some(&show.ink),
+            (None, View::Normal) => Some(&self.drawing.tools),
+            (None, _) => None,
+        }
+    }
+
+    pub(crate) fn tools_mut(&mut self) -> Option<&mut ShowInk> {
+        match (&mut self.show, self.view) {
+            (Some(show), _) => Some(&mut show.ink),
+            (None, View::Normal) => Some(&mut self.drawing.tools),
+            (None, _) => None,
+        }
+    }
+
+    /// The look of the menus over the slide: the show's are dark, the normal view's light.
+    pub(crate) fn menu_kind(&self) -> MenuKind {
+        match self.view == View::Normal {
+            true => MenuKind::Light,
+            false => MenuKind::Dark,
+        }
+    }
+
+    /// The deck index of the slide the ink is drawn on: the show's, or the normal view's.
+    pub(crate) fn ink_slide(&self) -> Option<usize> {
+        self.showing()
+            .or_else(|| (self.view == View::Normal).then_some(self.slide))
+    }
+
+    /// The name the screen reader gives the slide: 「슬라이드 n」, with a drawing tool on 「슬라이드 n,
+    /// 펜」 and how many strokes the slide holds.
+    pub(crate) fn slide_label(&self) -> ScreenText {
+        let number = (self.slide + 1) as f64;
+        let key = match self.tool_command() {
+            None => {
+                return self
+                    .l10n
+                    .text_with(VIEWER_SLIDES_SHOWN, &Args::new().number("number", number));
+            }
+            Some(Command::Pencil) => VIEWER_DRAW_AREA_PENCIL,
+            Some(Command::Highlighter) => VIEWER_DRAW_AREA_HIGHLIGHTER,
+            Some(Command::Eraser) => VIEWER_DRAW_AREA_ERASER,
+            Some(Command::PartEraser) => VIEWER_DRAW_AREA_PART_ERASER,
+            Some(Command::InkSelect) => VIEWER_DRAW_AREA_SELECT,
+            Some(_) => VIEWER_DRAW_AREA_PEN,
+        };
+        let pending = self
+            .shown_key()
+            .map_or(0, |key| self.drawing.tools.ink.strokes(&key).len());
+        let held = self.ink.placed_strokes() + pending;
+        self.l10n.text_with(
+            key,
+            &Args::new()
+                .number("number", number)
+                .number("count", held as f64),
+        )
+    }
+
+    /// The command of the drawing tool on in the normal view, if one is.
+    fn tool_command(&self) -> Option<Command> {
+        let tools = &self.drawing.tools;
+        match tools.tool {
+            Tool::Arrow | Tool::Laser | Tool::Zoom => None,
+            Tool::Pen if tools.effect == Some(InkEffect::Pencil) => Some(Command::Pencil),
+            Tool::Pen => Some(Command::Pen),
+            Tool::Highlighter => Some(Command::Highlighter),
+            Tool::Eraser => Some(Command::Eraser),
+            Tool::PartEraser => Some(Command::PartEraser),
+            Tool::Select => Some(Command::InkSelect),
+        }
+    }
+
+    /// Whether the touch at work gave a pressure: a pen's.
+    pub(crate) fn drawing_pen_touch(&self) -> bool {
+        self.drawing.pen_touch
+    }
+
+    /// Whether the normal view's drawing tool is on: the pen, the highlighter or the
+    /// eraser, whose presses draw or erase, or 「잉크 선택」, whose drags pick.
+    pub(crate) fn draws(&self) -> bool {
+        self.view == View::Normal
+            && self.show.is_none()
+            && matches!(
+                self.drawing.tools.tool,
+                Tool::Pen | Tool::Highlighter | Tool::Eraser | Tool::Select
+            )
+    }
+
+    /// Turns the normal view's drawing tool off; the ruler goes with the bar, not with the
+    /// tool.
+    pub(crate) fn draw_tool_off(&mut self) {
+        self.drawing.tools.choose(Tool::Arrow, false);
+        self.ink.erasing = false;
+        self.drawing.pen_touch = false;
+    }
+
+    /// Turns the drawing tool off and takes the ruler away: the ink tools bar closed, the view
+    /// left, another presentation opened.
+    pub(crate) fn draw_off(&mut self) {
+        self.draw_tool_off();
+        self.drawing.tools.ruler = None;
+        self.drawing.tools.ruler_grab = None;
+    }
+
+    /// Turns the normal view's tool `tool` on from the arrow: the colours and the width last
+    /// picked come from the settings.
+    fn draw_start(&mut self) {
+        if self.drawing.tools.tool != Tool::Arrow {
+            return;
+        }
+        let Some(deck) = self.deck() else {
+            return;
+        };
+        let started = starting_ink(deck, self.slide, &self.settings);
+        let tools = &mut self.drawing.tools;
+        tools.pen = started.pen;
+        tools.highlighter = started.highlighter;
+        tools.width = started.width;
+    }
+
+    /// 「그리기」: with no tool on, opens the ink tools bar and turns on the tool used last (the
+    /// pen at first); with one on, turns it off and leaves the bar.
+    pub(crate) fn run_draw(&mut self) -> bool {
+        if self.drawing.tools.tool != Tool::Arrow {
+            self.draw_tool_off();
+            return true;
+        }
+        if !self.bar_open(Bar::Ink) {
+            self.toggle_bar(Bar::Ink);
+        }
+        self.draw_start();
+        let last = self.drawing.last;
+        self.drawing.tools.choose(last, false);
+        self.ink.erasing = last == Tool::PartEraser;
+        self.ink.picked.clear();
+        self.clear_selection();
+        true
+    }
+
+    /// Drops the element and the words selected on the slide: a tool on takes the press.
+    fn clear_selection(&mut self) {
+        self.canvas.edit.selected.clear();
+        self.canvas.edit.editing = None;
+    }
+
+    /// Runs the drawing command `command` over the normal view's tools; whether it ran.
+    pub(crate) fn run_draw_tool(&mut self, command: Command) -> bool {
+        match command {
+            Command::ClearInk => return self.clear_slide_ink(),
+            Command::PartEraser | Command::PenOff => {}
+            _ => self.draw_start(),
+        }
+        let ran = match command {
+            Command::PartEraser => {
+                self.draw_start();
+                self.drawing.tools.choose(Tool::PartEraser, false);
+                true
+            }
+            _ => self.run_show_tool(command),
+        };
+        let tool = self.drawing.tools.tool;
+        self.ink.erasing = tool == Tool::PartEraser;
+        if !matches!(tool, Tool::Arrow) {
+            self.drawing.last = tool;
+            self.ink.picked.clear();
+            // A tool on takes the press from the element and the words under it.
+            self.clear_selection();
+        }
+        ran
+    }
+
+    /// 「슬라이드의 모든 잉크 지우기」 in the normal view: every stroke the presentation holds on
+    /// the slide shown, in one edit.
+    fn clear_slide_ink(&mut self) -> bool {
+        let (Some(deck), Some(index)) = (self.deck_arc(), self.ink_slide()) else {
+            return false;
+        };
+        self.ink.picked.clear();
+        self.ink.change_parts(&deck, index, |parts| {
+            for (_, traces) in parts.iter_mut() {
+                traces.clear();
+            }
+            Vec::new()
+        })
+    }
+
+    /// Draws the normal view's tools over the slide at `slide` within `space` (screen points)
+    /// and reads the pointer: the show's ink layer ([`Viewer::ink_over`]), then the strokes it
+    /// finished go to the editor.
+    pub(crate) fn draw_over(&mut self, ui: &mut Ui, space: Rect, slide: Rect) {
+        let Some(key) = self.shown_key() else {
+            return;
+        };
+        self.drawing.tools.follow(self.ink_slide());
+        // The ink the slide holds, read once per build, which the screen reader's name counts.
+        if let (Some(deck), Some(index)) = (self.deck_arc(), self.ink_slide()) {
+            self.ink.parts(&deck, index);
+        }
+        // The place over the slide is the tool's only while the touch that presses it may
+        // draw: a finger when 「터치로 그리기」 is on, a pen always (a touch that gives its
+        // pressure is a pen's).
+        let (touching, force) = ui.input(|i| {
+            let force = i.events.iter().rev().find_map(|e| match e {
+                Event::Touch { force, .. } => *force,
+                _ => None,
+            });
+            (i.any_touches(), force)
+        });
+        if !touching {
+            self.drawing.pen_touch = false;
+        } else if force.is_some_and(|f| f > 0.0) {
+            self.drawing.pen_touch = true;
+        }
+        let allowed = !touching || self.settings.touch_draw || self.drawing.pen_touch;
+        // Two fingers on the slide are the zoom's and the move's: the stroke they interrupt
+        // is dropped, never saved.
+        if ui.input(|i| i.multi_touch().is_some()) {
+            self.drawing.tools.ink.cancel();
+        }
+        let panning = ui.input(|i| i.key_down(Key::Space));
+        if panning {
+            self.drawing.tools.ink.cancel();
+            let response = ui.interact(
+                space,
+                egui::Id::unique("slideglance-draw-pan"),
+                Sense::drag(),
+            );
+            if response.dragged() {
+                self.canvas.pan -= response.drag_delta();
+            }
+            ui.ctx().set_cursor_icon(CursorIcon::Grab);
+            return;
+        }
+        if allowed {
+            self.ink_over(ui, space, space, slide);
+        } else {
+            self.drawing.tools.ink.cancel();
+        }
+        self.crosshair(ui.ctx(), space);
+        self.hand_over_strokes(&key, slide.height());
+    }
+
+    /// The strokes drawn on the slide at `slide` and not yet written, over the slide while no
+    /// drawing tool draws them.
+    pub(crate) fn draw_pending(&mut self, ui: &mut Ui, space: Rect, slide: Rect) {
+        let Some(key) = self.shown_key() else {
+            return;
+        };
+        let strokes = self.drawing.tools.ink.strokes(&key);
+        if !strokes.is_empty() {
+            ui.add(InkLayer::new(slide, strokes).clip(space));
+        }
+    }
+
+    /// The pointer over the slide area is a crosshair while the pen or the highlighter is on.
+    fn crosshair(&self, ctx: &Context, space: Rect) {
+        let drawing = matches!(
+            self.drawing.tools.tool,
+            Tool::Pen | Tool::Highlighter | Tool::Select
+        );
+        let over_slide = ctx
+            .input(|i| i.pointer.hover_pos())
+            .filter(|p| space.contains(*p))
+            .is_some_and(|p| {
+                ctx.layer_id_at(p)
+                    .is_none_or(|layer| layer.order == Order::Background)
+            });
+        if drawing && over_slide {
+            ctx.set_cursor_icon(CursorIcon::Crosshair);
+        }
+    }
+
+    /// Hands the strokes of the slide `key` finished since the last frame to the editor, one
+    /// edit for the gesture; they stay in the tools as pending ink until the session answers.
+    fn hand_over_strokes(&mut self, key: &str, _height: f32) {
+        let (Some(deck), Some(index)) = (self.deck_arc(), self.ink_slide()) else {
+            return;
+        };
+        let have = self.drawing.tools.ink.strokes(key).len();
+        let sent = self.drawing.sent.get(key).copied().unwrap_or(0).min(have);
+        if have == sent {
+            return;
+        }
+        let strokes: Vec<_> = self.drawing.tools.ink.strokes(key)[sent..].to_vec();
+        self.drawing.sent.insert(key.to_owned(), have);
+        self.drawing.tools.ink.forget_history();
+        let parts = kept_parts(&strokes, slide_height_emu(&deck), rgb_of);
+        let count = strokes.len();
+        for (i, traces) in parts.into_iter().enumerate() {
+            let pen = traces
+                .first()
+                .is_some_and(|t| t.brush.raster_op != InkRasterOp::MaskPen);
+            self.ink
+                .draw(index, key, pen, traces, if i == 0 { count } else { 0 });
+        }
+    }
+
+    /// Lets go of the pending strokes whose edits the session answered or the editor dropped,
+    /// and turns the tool off when the session refused strokes (the bar tells why).
+    pub(crate) fn release_drawn(&mut self) {
+        let (released, refused) = self.ink.take_released();
+        for (key, n) in released {
+            self.drawing.tools.ink.release(&key, n);
+            if let Some(sent) = self.drawing.sent.get_mut(&key) {
+                *sent = sent.saturating_sub(n);
+            }
+        }
+        if refused {
+            self.draw_tool_off();
+        }
+    }
+
+    /// Asks the session for the strokes drawn once it can take them, and what the editor
+    /// released goes off the screen.
+    pub(crate) fn pump_drawn(&mut self) {
+        if let Some(deck) = self.deck_arc() {
+            self.ink.resolve_drawn(&deck);
+        }
+        self.release_drawn();
+    }
+
+    /// Reads Escape in the normal view: with a drawing tool on it turns the tool off and the
+    /// key is taken; answers the indices of the events taken.
+    pub(crate) fn draw_keys(&mut self, events: &[Event]) -> Vec<usize> {
+        let mut taken = Vec::new();
+        if self.view != View::Normal || self.drawing.tools.tool == Tool::Arrow {
+            return taken;
+        }
+        for (i, event) in events.iter().enumerate() {
+            if let Event::Key {
+                key: Key::Escape,
+                pressed: true,
+                modifiers,
+                ..
+            } = event
+                && *modifiers == Modifiers::NONE
+            {
+                self.draw_tool_off();
+                taken.push(i);
+                break;
+            }
+        }
+        taken
+    }
+}

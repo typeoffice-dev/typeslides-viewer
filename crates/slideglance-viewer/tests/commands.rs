@@ -217,6 +217,7 @@ fn enable(ctx: &Context, v: &mut Viewer, command: Command) {
         | Command::InkSelect
         | Command::StraightLine
         | Command::ShapeRecognition
+        | Command::Pencil
         | Command::InkBar
         | Command::Ruler
         | Command::ToolsBar => {
@@ -354,6 +355,7 @@ fn ran(v: &mut Viewer, command: Command, before: &Seen, out: &FullOutput, ctx: &
         Command::RulerTurnLeft | Command::RulerTurnRight => {
             assert!(v.checked(Command::Ruler), "the ruler is still on");
         }
+        Command::ViewBar | Command::Pencil => assert!(v.checked(command), "{command:?} is on"),
         other => panic!("{other:?} ran"),
     }
 }

@@ -146,3 +146,5 @@ viewer-command-ruler = 자
 viewer-command-ruler-turn-left = 자를 왼쪽으로 돌리기
 viewer-command-ruler-turn-right = 자를 오른쪽으로 돌리기
 viewer-command-ink-replay = 잉크 재생
+viewer-command-draw = 그리기
+viewer-command-view-bar = 보기 도구 막대

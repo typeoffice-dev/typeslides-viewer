@@ -62,6 +62,7 @@ pub mod comments;
 pub mod components;
 mod dispatch;
 mod download;
+mod draw;
 #[cfg(not(target_arch = "wasm32"))]
 mod export;
 #[cfg(not(target_arch = "wasm32"))]
@@ -391,6 +392,10 @@ pub struct Viewer {
     /// The ink picked, the window's ink edits and their undo and redo
     /// ([`crate::ink_edit::InkEditor`]).
     ink: ink_edit::InkEditor,
+    /// The normal view's drawing tools and the strokes drawn in it ([`crate::draw`]).
+    drawing: draw::Drawing,
+    /// The grip of a normal view bar being dragged, and where its bar would stand.
+    draw_drag: Option<show_bars::BarDrag>,
     /// What came of the last ink edit, on the message bar until it is closed or the next one
     /// answers.
     ink_bar: Option<(MessageKind, Message)>,
@@ -614,6 +619,8 @@ impl Default for Viewer {
             picked: BTreeSet::new(),
             hide_bar: None,
             ink: ink_edit::InkEditor::default(),
+            drawing: draw::Drawing::default(),
+            draw_drag: None,
             ink_bar: None,
             replay: None,
             ink_memory_told: false,
@@ -772,6 +779,8 @@ impl Viewer {
         self.hide_bar = None;
         self.memory_told = false;
         self.ink.reset();
+        self.draw_off();
+        self.drawing = draw::Drawing::default();
         self.ink_bar = None;
         self.ink_memory_told = false;
         #[cfg(not(target_arch = "wasm32"))]

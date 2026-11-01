@@ -18,7 +18,12 @@ use crate::normal::{ListPlace, Placement};
 use crate::refusal::OpenAgain;
 use crate::settings::{OpenView, Section};
 use crate::show_bars::Bar;
+use crate::show_ink::Tool;
 use crate::{View, Viewer};
+
+/// The drawing commands whose keys only a show reads: in the normal view ⌘A is the find field's
+/// and a plain E is one key press from clearing a slide's ink (viewer.md 「기본 보기에서 그리기」).
+const SHOW_ONLY_KEYS: [Command; 3] = [Command::Pen, Command::PenOff, Command::ClearInk];
 
 /// An information page drawn over the whole window in place of the view.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,6 +85,14 @@ impl Viewer {
                 self.slide_count() > 0 && Placement::of(self.form()).list == ListPlace::Drawer
             }
             Need::Presenter => self.presenter_need(command),
+            Need::Drawable => {
+                self.slide_count() > 0 && !(self.view == View::Normal && self.form().phone)
+            }
+            Need::Draw => {
+                self.slide_count() > 0
+                    && (self.view != View::Normal
+                        || (self.bar_open(Bar::Ink) && !self.form().phone))
+            }
             Need::Ink => self.has_ink(),
             Need::Media => self.has_media(),
             Need::InkPicked => !self.ink.picked.is_empty(),
@@ -191,10 +204,15 @@ impl Viewer {
             | Command::Pencil
             | Command::Ruler
             | Command::StraightLine => self.tool_on(command),
-            Command::InkBar => self.bar_open(Bar::Ink),
-            Command::ToolsBar => self.bar_open(Bar::Controls),
+            Command::InkBar => {
+                matches!(self.view, View::Normal | View::Show | View::Presenter)
+                    && self.bar_open(Bar::Ink)
+            }
+            Command::ToolsBar => self.view.is_show() && self.bar_open(Bar::Controls),
+            Command::ViewBar => self.view == View::Normal && self.bar_open(Bar::View),
+            Command::Draw => self.view == View::Normal && self.drawing.tools.tool != Tool::Arrow,
             Command::PartEraser => match self.view {
-                View::Normal => self.ink.erasing,
+                View::Normal if !self.bar_open(Bar::Ink) => self.ink.erasing,
                 _ => self.tool_on(command),
             },
             _ => false,
@@ -393,16 +411,24 @@ impl Viewer {
             | Command::ShapeRecognition
             | Command::Pencil
             | Command::Ruler
-            | Command::StraightLine => return self.run_show_tool(command),
+            | Command::StraightLine => {
+                return match self.view {
+                    View::Normal => self.run_draw_tool(command),
+                    _ => self.run_show_tool(command),
+                };
+            }
             Command::RulerTurnLeft | Command::RulerTurnRight => {
                 return self.turn_ruler(ctx, command == Command::RulerTurnRight);
             }
             Command::InkBar => self.toggle_bar(Bar::Ink),
+            Command::ViewBar => self.toggle_bar(Bar::View),
+            Command::Draw => return self.run_draw(),
             Command::InkReplay => return self.replay_ink(ctx),
             Command::CopyInk => return self.copy_picked_ink(ctx),
             Command::PasteInk => return self.paste_ink(),
             Command::ToolsBar => self.toggle_bar(Bar::Controls),
             Command::PartEraser => match self.view {
+                View::Normal if self.bar_open(Bar::Ink) => return self.run_draw_tool(command),
                 View::Normal => self.ink.erasing = !self.ink.erasing,
                 _ => return self.run_show_tool(command),
             },
@@ -439,6 +465,7 @@ impl Viewer {
         commands()
             .filter(|s| s.chords().any(|c| c.matches(key, modifiers)))
             .map(|s| s.command)
+            .filter(|c| !(self.view == View::Normal && SHOW_ONLY_KEYS.contains(c)))
             .find(|c| self.enabled(*c))
     }
 
@@ -499,8 +526,9 @@ impl Viewer {
         let typing = ctx.text_edit_focused();
         let control = !typing && !self.view.is_show() && ctx.memory(|m| m.focused().is_some());
         self.typing = typing;
-        // A menu of the show tools open takes Escape: it closes the menu, not the show.
-        if self.view.is_show()
+        // A menu of the show tools open takes Escape: it closes the menu, not the show; the
+        // normal view's bar menus close the same way, not turning the drawing tool off.
+        if (self.view.is_show() || self.view == View::Normal)
             && Popup::is_any_open(&ctx)
             && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
         {
@@ -511,6 +539,7 @@ impl Viewer {
         // The show reads its own keys first: digits, a blank screen, Escape over a tool.
         let mut taken = match self.view.is_show() {
             true => self.show_keys(&ctx, &events),
+            false if !typing => self.draw_keys(&events),
             false => Vec::new(),
         };
         for (index, event) in events.iter().enumerate() {

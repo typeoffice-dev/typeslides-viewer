@@ -35,7 +35,7 @@ impl Viewer {
     /// The normal view's two-finger and double-press gestures over the slide area `area`: a
     /// double press is 「창에 맞춤」, two fingers change the scale in proportion to their
     /// distance where the table's 「확대」 · 「축소」 rows are enabled.
-    pub(crate) fn slide_gestures(&mut self, ctx: &Context, area: Rect) {
+    pub(crate) fn slide_gestures(&mut self, ctx: &Context, area: Rect, doubles: bool) {
         let (double, pinch) = ctx.input(|i| {
             let double = self.double_presses.read(&i.events, i.time, area);
             let pinch = i
@@ -44,7 +44,8 @@ impl Viewer {
                 .map(|m| m.zoom_delta);
             (double, pinch)
         });
-        if double {
+        // A finger that draws makes two quick presses two dots, not 「창에 맞춤」.
+        if double && doubles {
             self.gesture(ctx, Gesture::DoublePress);
         }
         let Some(factor) = pinch.filter(|f| (*f - 1.0).abs() > f32::EPSILON) else {
