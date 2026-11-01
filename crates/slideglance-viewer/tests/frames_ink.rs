@@ -438,10 +438,8 @@ fn ruler_snapshot() {
     h.run();
     // A stroke along the turned ruler's upper edge: from the middle toward its right end.
     let along = 30.0_f32.to_radians();
-    let (a, n) = (
-        vec2(along.cos(), along.sin()),
-        vec2(-along.sin(), along.cos()),
-    );
+    let (sin, cos) = (libm::sinf(along), libm::cosf(along));
+    let (a, n) = (vec2(cos, sin), vec2(-sin, cos));
     let s = show_slide();
     let mid = s.min + vec2(s.width() / 2.0, s.height() / 2.0);
     let beside = mid + n * (-0.056 * s.height());

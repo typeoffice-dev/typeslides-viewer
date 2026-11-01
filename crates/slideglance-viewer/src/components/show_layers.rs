@@ -280,7 +280,7 @@ fn draw_ruler(painter: &Painter, slide: Rect, view: &RulerView) -> Rect {
 /// The ink a replay has drawn so far over the slide standing at `slide` (viewer.md 「잉크 재생」):
 /// each stroke of the presentation as far as `share` of its length, in its own brush. `height`
 /// is the slide's height in EMU, which the strokes' points are laid out in.
-pub struct ReplayLayer<'a> {
+pub(crate) struct ReplayLayer<'a> {
     slide: Rect,
     clip: Rect,
     strokes: &'a [(InkTrace, f64)],
@@ -289,7 +289,12 @@ pub struct ReplayLayer<'a> {
 
 impl<'a> ReplayLayer<'a> {
     #[must_use]
-    pub fn new(slide: Rect, clip: Rect, strokes: &'a [(InkTrace, f64)], height: f64) -> Self {
+    pub(crate) fn new(
+        slide: Rect,
+        clip: Rect,
+        strokes: &'a [(InkTrace, f64)],
+        height: f64,
+    ) -> Self {
         ReplayLayer {
             slide,
             clip,
@@ -317,10 +322,11 @@ impl Widget for ReplayLayer<'_> {
 /// The part of the stroke's points within `share` (0 to 1) of its length, the last cut where
 /// the share ends.
 fn revealed(points: &[InkPoint], share: f64) -> Vec<InkPoint> {
-    let length: f64 = points
-        .windows(2)
-        .map(|w| ((w[1].x - w[0].x).powi(2) + (w[1].y - w[0].y).powi(2)).sqrt())
-        .sum();
+    let segment = |a: &InkPoint, b: &InkPoint| {
+        let (dx, dy) = (b.x - a.x, b.y - a.y);
+        (dx * dx + dy * dy).sqrt()
+    };
+    let length: f64 = points.windows(2).map(|w| segment(&w[0], &w[1])).sum();
     if share >= 1.0 || length <= 0.0 || !length.is_finite() {
         return match share > 0.0 || points.len() == 1 {
             true => points.to_vec(),
@@ -335,7 +341,7 @@ fn revealed(points: &[InkPoint], share: f64) -> Vec<InkPoint> {
         let Some(next) = points.get(i + 1) else {
             break;
         };
-        let step = ((next.x - p.x).powi(2) + (next.y - p.y).powi(2)).sqrt();
+        let step = segment(p, next);
         if walked + step >= reach {
             let k = if step > 0.0 {
                 (reach - walked) / step

@@ -126,7 +126,7 @@ impl Session {
                 })
             })
             .collect();
-        let mut saved = self.saved_to();
+        let saved = self.saved_to();
         if changes.is_empty() {
             return Ok(saved);
         }
