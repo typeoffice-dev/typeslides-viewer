@@ -961,6 +961,22 @@
         "command:pencil@web",
         "frame:뷰어 웹 · 슬라이드 쇼 · 도구 막대"
       ]
+    },
+    "desktop/open-damaged": {
+      "covers": [
+        "frame:뷰어 · 복구",
+        "frame:뷰어 · 복구함",
+        "state:열기 · 복구",
+        "state:열기 · 복구함"
+      ]
+    },
+    "desktop/open-binary": {
+      "covers": []
+    },
+    "desktop/hide-signed": {
+      "covers": [
+        "frame:뷰어 · 서명을 제거함"
+      ]
     }
   },
   "waiting": {

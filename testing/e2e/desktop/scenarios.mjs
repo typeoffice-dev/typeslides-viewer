@@ -2,6 +2,7 @@
 
 import { buildScenarios } from "./build.mjs";
 import { commandScenarios } from "./commands.mjs";
+import { damagedScenarios } from "./damaged.mjs";
 import { findScenarios } from "./find.mjs";
 import { fontFetchScenarios } from "./fontfetch.mjs";
 import { fontsScenarios } from "./fonts.mjs";
@@ -26,6 +27,7 @@ export function desktopScenarios() {
   return [
     ...openingScenarios,
     ...unlockingScenarios,
+    ...damagedScenarios,
     ...buildScenarios,
     ...commandScenarios,
     ...findScenarios,
