@@ -30,6 +30,7 @@
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
@@ -101,6 +102,11 @@ pub enum Event<P> {
         edits: Vec<InkEdit>,
         result: Result<InkSaved, SessionError>,
     },
+    /// The PPTX file could not take ink edits the thread answered: every edit answered with a
+    /// ticket of `from` on ([`InkSaved::ticket`]) is taken back from the deck and the build,
+    /// and `reason` is why the file could not be written. Followed by the snapshot of the
+    /// build without them ([`Event::Built`]).
+    InkUnsaved { from: u64, reason: SessionError },
 }
 
 /// What the window tells the thread.
@@ -122,6 +128,8 @@ enum Command {
     SetVariant(VariantSelection),
     /// Change a slide's ink.
     SetInk { slide: usize, edits: Vec<InkEdit> },
+    /// The writer of the PPTX file's ink ended a write.
+    InkWritten,
     /// The window dropped its end: end the thread.
     Stop,
 }
@@ -132,6 +140,8 @@ pub struct SessionThread<P> {
     events: Receiver<Event<P>>,
     progress: Arc<BuildProgress>,
     waker: Arc<Mutex<Option<Waker>>>,
+    /// The ink edits answered and not yet in the file, as the thread last counted them.
+    unwritten: Arc<AtomicUsize>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -147,11 +157,13 @@ impl<P: Send + 'static> SessionThread<P> {
         let (outbox, events) = mpsc::channel();
         let progress = Arc::new(BuildProgress::default());
         let waker: Arc<Mutex<Option<Waker>>> = Arc::new(Mutex::new(None));
+        let unwritten = Arc::new(AtomicUsize::new(0));
         let worker = Worker {
             inbox,
             outbox,
             changes: commands.clone(),
             waker: Arc::clone(&waker),
+            unwritten: Arc::clone(&unwritten),
             describe,
         };
         let followed = Arc::clone(&progress);
@@ -163,6 +175,7 @@ impl<P: Send + 'static> SessionThread<P> {
             events,
             progress,
             waker,
+            unwritten,
             thread: Some(thread),
         })
     }
@@ -226,9 +239,16 @@ impl<P: Send + 'static> SessionThread<P> {
 impl<P> Drop for SessionThread<P> {
     fn drop(&mut self) {
         // The thread ends at the stop; a build it runs finishes first, and the window does not
-        // wait for it (the handle is let go, not joined).
+        // wait for it (the handle is let go, not joined). Ink answered and not yet in the file
+        // is the exception: closing the window or opening another presentation waits for it.
         let _ = self.commands.send(Command::Stop);
-        drop(self.thread.take());
+        let thread = self.thread.take();
+        if self.unwritten.load(Ordering::Acquire) > 0
+            && let Some(thread) = thread
+        {
+            // A thread that panicked has nothing left to write.
+            let _ = thread.join();
+        }
     }
 }
 
@@ -238,6 +258,7 @@ struct Worker<P> {
     outbox: Sender<Event<P>>,
     changes: Sender<Command>,
     waker: Arc<Mutex<Option<Waker>>>,
+    unwritten: Arc<AtomicUsize>,
     describe: fn(&DocError) -> P,
 }
 
@@ -287,6 +308,10 @@ impl<P> Worker<P> {
         session.set_waker(Arc::new(move || {
             let _ = changes.send(Command::Changed);
         }));
+        let changes = self.changes.clone();
+        session.write_ink_in_background(Arc::new(move || {
+            let _ = changes.send(Command::InkWritten);
+        }));
         if !self.send(Event::Opened(Ok(Snapshot::take(
             &mut session,
             self.describe,
@@ -305,6 +330,10 @@ impl<P> Worker<P> {
         let waiting = session.needs_drain() && session.outside_change().unwrap_or(true);
         let mut last: Option<Instant> = waiting.then(Instant::now);
         loop {
+            // A loss a change of the file left while it waited for the writes.
+            if !self.unsaved(session) {
+                return;
+            }
             let command = match last {
                 Some(at) if !held => {
                     let quiet = at.elapsed();
@@ -380,7 +409,14 @@ impl<P> Worker<P> {
                     }
                 }
                 Ok(Command::SetInk { slide, edits }) => {
+                    // A loss the writes left is answered before the edit that follows it.
+                    session.settle_ink_writes();
+                    if !self.unsaved(session) {
+                        return;
+                    }
                     let result = session.set_slide_ink(slide, &edits);
+                    self.unwritten
+                        .store(session.unwritten_ink(), Ordering::Release);
                     let kept = result.is_ok();
                     if !self.send(Event::Ink {
                         slide,
@@ -390,6 +426,17 @@ impl<P> Worker<P> {
                         return;
                     }
                     if kept && !self.send(Event::Built(Snapshot::take(session, self.describe))) {
+                        return;
+                    }
+                    if !self.unsaved(session) {
+                        return;
+                    }
+                }
+                Ok(Command::InkWritten) => {
+                    session.settle_ink_writes();
+                    self.unwritten
+                        .store(session.unwritten_ink(), Ordering::Release);
+                    if !self.unsaved(session) {
                         return;
                     }
                 }
@@ -427,6 +474,18 @@ impl<P> Worker<P> {
                 Err(RecvTimeoutError::Timeout) => {}
             }
         }
+    }
+
+    /// Tells the window the ink edits the file could not take, with the build without them;
+    /// says whether the window still listens.
+    fn unsaved(&self, session: &mut Session) -> bool {
+        let Some(lost) = session.take_ink_lost() else {
+            return true;
+        };
+        self.send(Event::InkUnsaved {
+            from: lost.from,
+            reason: lost.reason,
+        }) && self.send(Event::Built(Snapshot::take(session, self.describe)))
     }
 
     /// Drains the watch and builds what it reported; says whether the window still listens.

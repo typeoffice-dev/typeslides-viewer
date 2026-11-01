@@ -34,10 +34,14 @@ mod hidden;
 mod ink;
 #[cfg(not(target_arch = "wasm32"))]
 mod waiver;
+#[cfg(not(target_arch = "wasm32"))]
+mod writer;
 
 pub use hidden::Saved;
 #[cfg(not(target_arch = "wasm32"))]
-use hidden::Stamp;
+use hidden::Own;
+#[cfg(not(target_arch = "wasm32"))]
+pub use ink::InkLost;
 pub use ink::InkSaved;
 #[cfg(not(target_arch = "wasm32"))]
 use waiver::{FileDigest, Imported, Waiver, import_file};
@@ -66,9 +70,9 @@ struct Package {
     /// again waives the check only while the file still has them; a file that changed is
     /// checked, and refused as the first open was when it fails.
     waived: Option<FileDigest>,
-    /// The file as the session last wrote it ([`Session::set_slides_hidden`]): a change the
+    /// The file as the session last wrote it ([`Session::set_slides_hidden`], the ink): a change the
     /// watch reports of the file still so is the session's own and is not imported again.
-    own: Option<Stamp>,
+    own: Own,
 }
 
 /// Where a session's deck lives on disk, with the watch on it.
@@ -160,6 +164,9 @@ pub struct Session {
     /// ([`Session::outside_change`]), taken with the next drain.
     #[cfg(not(target_arch = "wasm32"))]
     stashed: Option<Report>,
+    /// The ink edits written into a PPTX file in the background.
+    #[cfg(not(target_arch = "wasm32"))]
+    inks: ink::InkWrites,
 }
 
 /// What a locator names a viewed package's slides by (`slideglance_doc::DeckOrigin::Package`):
@@ -224,6 +231,8 @@ impl Session {
             followed: None,
             #[cfg(not(target_arch = "wasm32"))]
             stashed: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            inks: ink::InkWrites::default(),
         };
         let followed = progress.is_some();
         session.memo.set_progress(progress);
@@ -361,7 +370,7 @@ impl Session {
                         ..unlocking.clone()
                     },
                     waived: None,
-                    own: None,
+                    own: Own::default(),
                 }),
             }),
             PackageOrigin::Memory(_) => None,
@@ -1007,6 +1016,8 @@ impl Session {
     /// reports; follows the deck gone and back.
     #[cfg(not(target_arch = "wasm32"))]
     fn follow(&mut self, wait: Option<Duration>) -> Result<bool, SessionError> {
+        // The file is imported as the ink written later makes it.
+        self.wait_for_ink_writes();
         let Some(followed) = &mut self.followed else {
             return Ok(false);
         };

@@ -364,3 +364,365 @@ fn a_thread_answers_where_the_ink_was_kept_and_builds_it() {
         _ => panic!("no build"),
     }
 }
+
+/// A PPTX file in a scratch folder holding the test deck, viewed with its ink written in the
+/// background; `done` is called after each write.
+fn viewed_in_background(
+    name: &str,
+    done: slideglance_session::Waker,
+) -> (Session, PathBuf, Vec<u8>) {
+    let dir = scratch(name);
+    let file = dir.join("talk.pptx");
+    let original = slideglance_doc::export_pptx(&deck_files(), ENTRY, None).unwrap();
+    std::fs::write(&file, &original).unwrap();
+    let mut s = Session::view_pptx(
+        PackageOrigin::File(file.clone()),
+        &ReadLimits::default(),
+        None,
+    )
+    .unwrap();
+    s.write_ink_in_background(done);
+    (s, file, original)
+}
+
+fn add(s: &mut Session, slide: usize, y: f64) -> slideglance_session::InkSaved {
+    s.set_slide_ink(
+        slide,
+        &[InkEdit::Add {
+            traces: vec![stroke(y)],
+        }],
+    )
+    .unwrap()
+}
+
+#[test]
+fn ink_written_in_the_background_is_the_ink_written_in_turn() {
+    let (mut later, file, original) =
+        viewed_in_background("ink-background-same", std::sync::Arc::new(|| {}));
+    let first = add(&mut later, 1, 2_540_160.0);
+    let second = add(&mut later, 0, 3_810_240.0);
+    let third = later
+        .set_slide_ink(
+            1,
+            &[InkEdit::Replace {
+                asset: first.added[0].clone(),
+                traces: vec![stroke(5_080_320.0)],
+            }],
+        )
+        .unwrap();
+    assert_eq!(
+        [first.ticket, second.ticket, third.ticket],
+        [1, 2, 3],
+        "the edits are numbered in the order they were made"
+    );
+    later.finish_ink_writes();
+    assert!(later.take_ink_lost().is_none());
+    assert_eq!(later.unwritten_ink(), 0);
+    assert_eq!(parts(later.built()), vec![1, 1]);
+    equals_full_build(&later);
+
+    let dir = scratch("ink-background-turn");
+    let turn_file = dir.join("talk.pptx");
+    std::fs::write(&turn_file, &original).unwrap();
+    let mut turn = Session::view_pptx(
+        PackageOrigin::File(turn_file.clone()),
+        &ReadLimits::default(),
+        None,
+    )
+    .unwrap();
+    let a = turn
+        .set_slide_ink(
+            1,
+            &[InkEdit::Add {
+                traces: vec![stroke(2_540_160.0)],
+            }],
+        )
+        .unwrap();
+    turn.set_slide_ink(
+        0,
+        &[InkEdit::Add {
+            traces: vec![stroke(3_810_240.0)],
+        }],
+    )
+    .unwrap();
+    turn.set_slide_ink(
+        1,
+        &[InkEdit::Replace {
+            asset: a.added[0].clone(),
+            traces: vec![stroke(5_080_320.0)],
+        }],
+    )
+    .unwrap();
+    assert_eq!(
+        entries(&std::fs::read(&file).unwrap()),
+        entries(&std::fs::read(&turn_file).unwrap()),
+        "the file the writer wrote holds what the edits written one by one hold"
+    );
+    // Its own writes are no change from outside, whatever the thread's timing.
+    let work = later.work();
+    assert!(!drained_for(&mut later, Duration::from_millis(800)));
+    assert!(!later.outside_change().unwrap());
+    assert_eq!(later.work().evaluations, work.evaluations);
+}
+
+#[test]
+fn the_edits_that_come_while_a_write_runs_are_written_as_one() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, Mutex, mpsc};
+
+    let writes = Arc::new(AtomicUsize::new(0));
+    let (started, started_rx) = mpsc::channel::<()>();
+    let (release, gate) = mpsc::channel::<()>();
+    let gate = Arc::new(Mutex::new(gate));
+    let done: slideglance_session::Waker = {
+        let writes = Arc::clone(&writes);
+        Arc::new(move || {
+            // The first write holds the thread here until the test has queued its edits.
+            if writes.fetch_add(1, Ordering::SeqCst) == 0 {
+                let _ = started.send(());
+                let _ = gate.lock().unwrap().recv_timeout(Duration::from_secs(20));
+            }
+        })
+    };
+    let (mut s, file, original) = viewed_in_background("ink-background-batch", done);
+    add(&mut s, 1, 2_540_160.0);
+    started_rx
+        .recv_timeout(Duration::from_secs(60))
+        .expect("the first write ended");
+    let mut tickets = Vec::new();
+    for i in 0..3 {
+        tickets.push(add(&mut s, 1, 3_810_240.0 + f64::from(i) * 254_016.0).ticket);
+    }
+    assert_eq!(tickets, [2, 3, 4]);
+    // The first edit is in the file, the three that came after it wait.
+    assert_eq!(s.unwritten_ink(), 3);
+    release.send(()).unwrap();
+    s.finish_ink_writes();
+    assert_eq!(s.unwritten_ink(), 0);
+    assert_eq!(
+        writes.load(Ordering::SeqCst),
+        2,
+        "the first edit was written alone and the three that waited together"
+    );
+    assert!(s.take_ink_lost().is_none());
+    let written = std::fs::read(&file).unwrap();
+    let added: Vec<String> = differing(&original, &written)
+        .into_iter()
+        .filter(|p| p.starts_with("ppt/ink/"))
+        .collect();
+    assert_eq!(added.len(), 4, "{added:?}");
+    assert_eq!(parts(s.built()), vec![0, 4]);
+    equals_full_build(&s);
+}
+
+/// Makes the folder of `file` unwritable, so the file beside which a write is made cannot be
+/// created, and puts it back when dropped.
+#[cfg(unix)]
+struct Unwritable(PathBuf);
+
+#[cfg(unix)]
+impl Unwritable {
+    fn new(file: &Path) -> Self {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = file.parent().unwrap().to_path_buf();
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+        Unwritable(dir)
+    }
+}
+
+#[cfg(unix)]
+impl Drop for Unwritable {
+    fn drop(&mut self) {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&self.0, std::fs::Permissions::from_mode(0o755));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_write_that_fails_takes_back_every_edit_not_written() {
+    let (mut s, file, original) =
+        viewed_in_background("ink-background-fails", std::sync::Arc::new(|| {}));
+    let unwritable = Unwritable::new(&file);
+    let tickets: Vec<u64> = (0..3)
+        .map(|i| add(&mut s, 1, 2_540_160.0 + f64::from(i) * 254_016.0).ticket)
+        .collect();
+    s.finish_ink_writes();
+    let lost = s.take_ink_lost().expect("the write failed");
+    assert_eq!(lost.from, tickets[0], "the first edit that is not in the file");
+    assert!(
+        matches!(lost.reason, SessionError::Io { .. }),
+        "{:?}",
+        lost.reason
+    );
+    assert_eq!(s.unwritten_ink(), 0);
+    assert_eq!(parts(s.built()), vec![0, 0], "no edit is left in the build");
+    equals_full_build(&s);
+    drop(unwritable);
+    assert_eq!(std::fs::read(&file).unwrap(), original);
+
+    // The writer takes edits again once the sources are rolled back.
+    let again = add(&mut s, 1, 2_540_160.0);
+    assert!(again.ticket > tickets[2]);
+    s.finish_ink_writes();
+    assert!(s.take_ink_lost().is_none());
+    assert_eq!(parts(s.built()), vec![0, 1]);
+    assert_eq!(
+        differing(&original, &std::fs::read(&file).unwrap()).len(),
+        4
+    );
+}
+
+#[test]
+fn hiding_a_slide_waits_for_the_ink_written_in_the_background() {
+    let (mut s, file, original) =
+        viewed_in_background("ink-background-hide", std::sync::Arc::new(|| {}));
+    let asset = add(&mut s, 1, 2_540_160.0).added[0].clone();
+    s.set_slides_hidden(&BTreeSet::from([0]), true).unwrap();
+    let written = std::fs::read(&file).unwrap();
+    assert!(entries(&written).contains_key(&format!("ppt/{asset}")));
+    let slide = String::from_utf8_lossy(&entries(&written)[&slide_part(&written, 0)]).into_owned();
+    assert!(slide.contains("show=\"0\""), "the slide is hidden in the file");
+    assert_ne!(written, original);
+    equals_full_build(&s);
+    assert_eq!(s.unwritten_ink(), 0);
+}
+
+#[test]
+fn taking_the_changes_of_the_file_waits_for_the_ink_written_in_the_background() {
+    let (mut s, file, original) =
+        viewed_in_background("ink-background-poll", std::sync::Arc::new(|| {}));
+    add(&mut s, 1, 2_540_160.0);
+    // The file is imported as the ink makes it, never before.
+    s.poll().unwrap();
+    assert_eq!(s.unwritten_ink(), 0);
+    assert_ne!(std::fs::read(&file).unwrap(), original);
+    assert_eq!(parts(s.built()), vec![0, 1]);
+    equals_full_build(&s);
+}
+
+/// `package` with an entry of `megabytes` of bytes that do not compress added: a file whose
+/// write takes long enough that a test can tell a close that waits for it from one that does not.
+fn with_ballast(package: &[u8], megabytes: usize) -> Vec<u8> {
+    use std::io::Write;
+    let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let options = zip::write::SimpleFileOptions::default();
+    for (name, bytes) in entries(package) {
+        out.start_file(name, options).unwrap();
+        out.write_all(&bytes).unwrap();
+    }
+    let mut state = 0x9E37_79B9_7F4A_7C15_u64;
+    let noise: Vec<u8> = (0..megabytes << 20)
+        .map(|_| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state >> 24) as u8
+        })
+        .collect();
+    out.start_file(
+        "docProps/ballast.dat",
+        options.compression_method(zip::CompressionMethod::Stored),
+    )
+    .unwrap();
+    out.write_all(&noise).unwrap();
+    out.finish().unwrap().into_inner()
+}
+
+#[test]
+fn a_thread_answers_ink_at_once_and_a_dropped_thread_leaves_it_written() {
+    let dir = scratch("ink-thread-pptx");
+    let file = dir.join("talk.pptx");
+    let original = with_ballast(
+        &slideglance_doc::export_pptx(&deck_files(), ENTRY, None).unwrap(),
+        48,
+    );
+    std::fs::write(&file, &original).unwrap();
+    let thread = SessionThread::start(
+        Opening::Pptx(file.clone(), ReadLimits::default()),
+        None,
+        describe,
+    )
+    .unwrap();
+    let patience = Duration::from_secs(60);
+    assert!(matches!(
+        thread.wait_event(patience),
+        Some(Event::Opened(Ok(_)))
+    ));
+    for i in 0..3_u32 {
+        thread.set_slide_ink(
+            1,
+            vec![InkEdit::Add {
+                traces: vec![stroke(2_540_160.0 + f64::from(i) * 254_016.0)],
+            }],
+        );
+        match thread.wait_event(patience) {
+            Some(Event::Ink { result, .. }) => {
+                assert_eq!(result.unwrap().ticket, u64::from(i) + 1);
+            }
+            _ => panic!("no answer"),
+        }
+        assert!(matches!(
+            thread.wait_event(patience),
+            Some(Event::Built(_))
+        ));
+    }
+    // Closing waits for the edits answered and not yet written.
+    drop(thread);
+    let written = std::fs::read(&file).unwrap();
+    assert_eq!(
+        differing(&original, &written)
+            .iter()
+            .filter(|p| p.starts_with("ppt/ink/"))
+            .count(),
+        3
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_thread_says_which_ink_the_file_could_not_take() {
+    let dir = scratch("ink-thread-unsaved");
+    let file = dir.join("talk.pptx");
+    let original = slideglance_doc::export_pptx(&deck_files(), ENTRY, None).unwrap();
+    std::fs::write(&file, &original).unwrap();
+    let thread = SessionThread::start(
+        Opening::Pptx(file.clone(), ReadLimits::default()),
+        None,
+        describe,
+    )
+    .unwrap();
+    let patience = Duration::from_secs(60);
+    assert!(matches!(
+        thread.wait_event(patience),
+        Some(Event::Opened(Ok(_)))
+    ));
+    let unwritable = Unwritable::new(&file);
+    thread.set_slide_ink(
+        1,
+        vec![InkEdit::Add {
+            traces: vec![stroke(2_540_160.0)],
+        }],
+    );
+    // The answer comes before the write is known to fail; the loss follows with the build
+    // without the stroke.
+    let (mut answered, mut unsaved, mut last_parts) = (false, None, None);
+    while unsaved.is_none() || last_parts != Some(0) {
+        match thread.wait_event(patience) {
+            Some(Event::Ink { result, .. }) => {
+                assert_eq!(result.unwrap().ticket, 1);
+                answered = true;
+            }
+            Some(Event::InkUnsaved { from, .. }) => unsaved = Some(from),
+            Some(Event::Built(snapshot)) => {
+                let snapshot: slideglance_session::Snapshot<String> = snapshot;
+                last_parts = Some(content_parts(&snapshot.deck.unwrap().slides[1].slide));
+            }
+            _ => panic!("an event the test does not expect"),
+        }
+    }
+    assert!(answered);
+    assert_eq!(unsaved, Some(1));
+    drop(unwritable);
+    assert_eq!(std::fs::read(&file).unwrap(), original);
+}

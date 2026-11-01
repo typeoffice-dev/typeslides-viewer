@@ -545,6 +545,17 @@ impl InkEditor {
         self.ask(step.clone(), Purpose::Redo(step))
     }
 
+    /// The session took back the ink it had kept because the file could not be written: the
+    /// steps name parts that are gone, so they are forgotten, and so are the edits queued on
+    /// top of them and the strokes picked.
+    pub(crate) fn lost(&mut self) {
+        self.undo.clear();
+        self.redo.clear();
+        self.queue.clear();
+        self.picked.clear();
+        self.placed = None;
+    }
+
     /// Forgets the steps of the slides a build changed (`all` of them, or those at
     /// `changed`), except the one this window's own edit changed: their ink may have changed
     /// from outside, so a step's part as it was may no longer be there.
@@ -784,6 +795,25 @@ mod tests {
                 asset: "ink/ink4.xml".into()
             }]
         );
+    }
+
+    #[test]
+    fn ink_the_session_took_back_leaves_no_step_and_no_queued_edit() {
+        let mut e = InkEditor::default();
+        for (y, file) in [(0.0, "ink/ink3.xml"), (1.0, "ink/ink4.xml")] {
+            e.add(0, vec![trace(y)]);
+            e.next().unwrap();
+            e.answered(Some(&[file.to_string()]));
+        }
+        assert!(e.undo());
+        e.next().unwrap();
+        e.answered(Some(&[]));
+        assert!(e.can_undo() && e.can_redo());
+        // An edit asked on top of the ones the file could not take.
+        e.add(0, vec![trace(2.0)]);
+        e.lost();
+        assert!(!e.can_undo() && !e.can_redo());
+        assert!(e.next().is_none());
     }
 
     #[test]

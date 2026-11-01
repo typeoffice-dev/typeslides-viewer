@@ -128,6 +128,20 @@ impl Viewer {
         };
     }
 
+    /// The session could not write the ink it had kept and took it back: the steps this window
+    /// holds name parts that are gone, so they are forgotten with the edits queued after them,
+    /// and the bar says why, as for an edit refused when it was asked.
+    pub(crate) fn ink_unsaved(&mut self, reason: &SessionError) {
+        self.ink.lost();
+        self.ink_bar = Some((
+            MessageKind::Warning,
+            Message::new(
+                VIEWER_INK_FAILED,
+                Args::new().message("reason", reason::session_error(reason)),
+            ),
+        ));
+    }
+
     /// Whether the show holds ink drawn in it, which ending it asks to keep.
     pub(crate) fn show_ink_to_keep(&self) -> bool {
         self.show_ink().is_some_and(|t| t.ink.any())
