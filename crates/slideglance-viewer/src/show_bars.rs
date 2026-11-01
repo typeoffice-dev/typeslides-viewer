@@ -10,24 +10,41 @@
 //! Live editing: the bars draw no slide; a writer's edit leaves them as they are.
 
 use egui::{Context, Id, Popup, Rect, Response, Ui, Vec2};
+use slideglance_l10n::Key as TextKey;
 use slideglance_look::tokens::show::PEN_WIDTHS;
 use slideglance_look::widgets::MenuKind;
 
 use crate::Viewer;
 use crate::commands::Command;
 use crate::components::{
-    BarContent, BarGrip, BarRule, InkDotButton, ShowBar, ShowMenuPressed, ShowMenuRow,
+    BarContent, BarGrip, BarMetrics, BarRule, InkDotButton, ShowBar, ShowMenuPressed, ShowMenuRow,
     ShowToolButton, bar_rect, bar_size, clear_of, dropped_place, fitting, named_extra, show_menu,
     tool_menu,
 };
 use crate::keys::{
     VIEWER_SHOW_BAR_CLOSE, VIEWER_SHOW_BAR_FOLD, VIEWER_SHOW_BAR_GRIP, VIEWER_SHOW_BAR_PIN,
     VIEWER_SHOW_BAR_TO_BOTTOM, VIEWER_SHOW_BAR_TO_LEFT, VIEWER_SHOW_BAR_TO_RIGHT,
-    VIEWER_SHOW_BAR_TO_TOP, VIEWER_SHOW_COLOR_WIDTH, VIEWER_SHOW_ERASER_LARGE,
-    VIEWER_SHOW_ERASER_MEDIUM, VIEWER_SHOW_ERASER_SIZE, VIEWER_SHOW_ERASER_SMALL,
+    VIEWER_SHOW_BAR_TO_TOP, VIEWER_SHOW_COLOR_WIDTH, VIEWER_SHOW_EFFECT_BRONZE,
+    VIEWER_SHOW_EFFECT_GALAXY, VIEWER_SHOW_EFFECT_GOLD, VIEWER_SHOW_EFFECT_LAVA,
+    VIEWER_SHOW_EFFECT_OCEAN, VIEWER_SHOW_EFFECT_RAINBOW, VIEWER_SHOW_EFFECT_ROSE_GOLD,
+    VIEWER_SHOW_EFFECT_SILVER, VIEWER_SHOW_ERASER_LARGE, VIEWER_SHOW_ERASER_MEDIUM,
+    VIEWER_SHOW_ERASER_SIZE, VIEWER_SHOW_ERASER_SMALL, VIEWER_SHOW_INK_EFFECTS,
 };
-use crate::settings::{BarPlace, Edge, EraserSize, InkColour, ShowBars};
-use crate::show_ink::{InkColor, Tool, Width};
+use crate::settings::{BarPlace, BarSize, Edge, EraserSize, InkColour, ShowBars};
+use crate::show_ink::{EFFECT_PENS, InkColor, Tool, Width};
+use slideglance_model::ink::InkEffect;
+
+/// The names of the effect pens, in the order of [`EFFECT_PENS`].
+const EFFECT_NAMES: [TextKey; 8] = [
+    VIEWER_SHOW_EFFECT_GALAXY,
+    VIEWER_SHOW_EFFECT_RAINBOW,
+    VIEWER_SHOW_EFFECT_GOLD,
+    VIEWER_SHOW_EFFECT_SILVER,
+    VIEWER_SHOW_EFFECT_LAVA,
+    VIEWER_SHOW_EFFECT_OCEAN,
+    VIEWER_SHOW_EFFECT_ROSE_GOLD,
+    VIEWER_SHOW_EFFECT_BRONZE,
+];
 use crate::show_pen::BAR;
 
 /// An item of the ink tools bar.
@@ -42,8 +59,9 @@ pub(crate) enum InkBarItem {
 }
 
 /// The ink tools bar's items (mockup `VWB_INK`).
-pub(crate) const INK_BAR: [InkBarItem; 14] = [
+pub(crate) const INK_BAR: [InkBarItem; 15] = [
     InkBarItem::Button(Command::Pen),
+    InkBarItem::Button(Command::Pencil),
     InkBarItem::Button(Command::Highlighter),
     InkBarItem::Button(Command::Eraser),
     InkBarItem::Button(Command::PartEraser),
@@ -121,7 +139,11 @@ impl Viewer {
     /// The show tools bar's content: with touch input 「쇼 마침」 first, named.
     fn controls_content(&self, ctx: &Context) -> BarContent {
         let extra = match self.touch_input {
-            true => named_extra(ctx, self.l10n.text(Command::EndShow.spec().label).as_str()),
+            true => named_extra(
+                ctx,
+                self.l10n.text(Command::EndShow.spec().label).as_str(),
+                self.bar_metrics(),
+            ),
             false => 0.0,
         };
         BarContent {
@@ -205,7 +227,7 @@ impl Viewer {
         let size = bar_size(
             content,
             place.edge.upright(),
-            self.touch_input,
+            self.bar_metrics(),
             place.folded,
         );
         bar_rect(screen, &place, size, self.touch_input.then_some(slide))
@@ -243,7 +265,7 @@ impl Viewer {
             Bar::Controls => return place,
             Bar::Ink => Self::ink_bar_content(),
         };
-        fitting(place, content, screen, self.touch_input)
+        fitting(place, content, screen, self.bar_metrics())
     }
 
     fn draw_bar(
@@ -264,12 +286,14 @@ impl Viewer {
         if let Some(other) = avoid {
             rect = clear_of(rect, other, screen, upright);
         }
-        let across = bar_size(content, false, self.touch_input, false);
-        let standing = bar_size(content, true, self.touch_input, false);
-        let drawn = ShowBar::new(bar.id(), rect, upright, self.touch_input).show(ctx, |ui| {
+        let m = self.bar_metrics();
+        let across = bar_size(content, false, m, false);
+        let standing = bar_size(content, true, m, false);
+        let drawn = ShowBar::new(bar.id(), rect, upright, m).show(ctx, |ui| {
             let grip = ui.add(BarGrip::new(
                 &self.look,
                 upright,
+                m,
                 self.l10n.text(VIEWER_SHOW_BAR_GRIP),
             ));
             let mut pressed = self.grip_input(&grip, bar, place, screen, across, standing);
@@ -376,7 +400,9 @@ impl Viewer {
         if self.touch_input {
             let spec = Command::EndShow.spec();
             if let Some(icon) = spec.icon {
+                let m = self.bar_metrics();
                 let button = ShowToolButton::new(&self.look, icon, self.l10n.text(spec.label))
+                    .metrics(m)
                     .named(true)
                     .enabled(self.enabled(Command::EndShow));
                 if ui.add(button).clicked() {
@@ -394,7 +420,7 @@ impl Viewer {
         for item in INK_BAR {
             let command = match item {
                 InkBarItem::Rule => {
-                    ui.add(BarRule::new(upright));
+                    ui.add(BarRule::new(upright, self.bar_metrics().button));
                     continue;
                 }
                 InkBarItem::Dot => {
@@ -409,6 +435,7 @@ impl Viewer {
                         InkDotButton::new(
                             color,
                             PEN_WIDTHS[width_index(width)] * DOT_SCALE,
+                            self.bar_metrics(),
                             self.l10n.text(VIEWER_SHOW_COLOR_WIDTH),
                         )
                         .on(open),
@@ -425,7 +452,9 @@ impl Viewer {
             let Some(icon) = spec.icon else {
                 continue;
             };
+            let m = self.bar_metrics();
             let button = ShowToolButton::new(&self.look, icon, self.l10n.text(spec.label))
+                .metrics(m)
                 .enabled(self.enabled(command))
                 .on(self.tool_on(command));
             if ui.add(button).clicked() {
@@ -433,6 +462,16 @@ impl Viewer {
             }
         }
         pressed
+    }
+
+    /// The show toolbars' metrics at the size the settings keep, the device's own when none.
+    pub(crate) fn bar_metrics(&self) -> BarMetrics {
+        let size = self
+            .settings
+            .show_bars
+            .size
+            .unwrap_or(BarSize::default_for(self.touch_input));
+        BarMetrics::of(size, self.touch_input)
     }
 
     /// The colour and the width the 「색과 굵기」 dot shows: the tool's own (the highlighter's
@@ -470,8 +509,18 @@ impl Viewer {
             None => (0, Width::Medium),
         };
         let size = self.settings.eraser_size;
+        let effect = self
+            .show_ink()
+            .and_then(|t| t.effect)
+            .and_then(|e| EFFECT_PENS.iter().position(|p| *p == e))
+            .unwrap_or(usize::MAX);
         let rows = vec![
             self.colors_row(chosen),
+            ShowMenuRow::Effects {
+                text: self.l10n.text(VIEWER_SHOW_INK_EFFECTS),
+                effects: EFFECT_NAMES.iter().map(|k| self.l10n.text(*k)).collect(),
+                chosen: effect,
+            },
             self.widths_row(width),
             ShowMenuRow::Sizes {
                 text: self.l10n.text(VIEWER_SHOW_ERASER_SIZE),
@@ -492,6 +541,14 @@ impl Viewer {
             Some(ShowMenuPressed::Width(i)) => {
                 if let Some(w) = Width::ALL.get(i).copied() {
                     self.pick_width(w);
+                }
+            }
+            Some(ShowMenuPressed::Effect(i)) => {
+                if let (Some(effect), Some(tools)) =
+                    (EFFECT_PENS.get(i).copied(), self.show_ink_mut())
+                {
+                    tools.effect = Some(effect);
+                    tools.choose(Tool::Pen, false);
                 }
             }
             Some(ShowMenuPressed::Size(i)) => {
@@ -518,6 +575,10 @@ impl Viewer {
             return;
         }
         tools.pen = InkColor::Menu(index);
+        // A colour picked gives the plain pen back from an effect pen; the pencil takes it.
+        if tools.effect != Some(InkEffect::Pencil) {
+            tools.effect = None;
+        }
         if tools.tool != Tool::Pen {
             tools.choose(Tool::Pen, false);
         }

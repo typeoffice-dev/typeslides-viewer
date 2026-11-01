@@ -284,6 +284,39 @@ pub struct BarPlace {
     pub open: bool,
 }
 
+/// How large the show's two toolbars draw (설정 › 슬라이드 쇼 「도구 막대 크기」).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum BarSize {
+    Small,
+    Medium,
+    Large,
+}
+
+impl BarSize {
+    pub const ALL: [BarSize; 3] = [BarSize::Small, BarSize::Medium, BarSize::Large];
+
+    /// The size a device starts with: small with touch input, out of the slide's way; medium
+    /// with a pointer.
+    #[must_use]
+    pub fn default_for(touch: bool) -> BarSize {
+        match touch {
+            true => BarSize::Small,
+            false => BarSize::Medium,
+        }
+    }
+
+    /// Its place among the sizes, smallest first.
+    #[must_use]
+    pub fn index(self) -> usize {
+        match self {
+            BarSize::Small => 0,
+            BarSize::Medium => 1,
+            BarSize::Large => 2,
+        }
+    }
+}
+
 /// The show's two toolbars.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -292,6 +325,8 @@ pub struct ShowBars {
     pub controls: BarPlace,
     /// The ink tools bar.
     pub ink: BarPlace,
+    /// How large both draw; `None` is the device's own size ([`BarSize::default_for`]).
+    pub size: Option<BarSize>,
 }
 
 impl Default for ShowBars {
@@ -306,6 +341,7 @@ impl Default for ShowBars {
         ShowBars {
             controls: bar(Edge::Bottom, 0.0),
             ink: bar(Edge::Left, 0.5),
+            size: None,
         }
     }
 }

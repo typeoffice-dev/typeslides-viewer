@@ -590,6 +590,7 @@ impl Viewer {
                 let drawn = ShowTools::new(screen)
                     .touch(self.touch_input, slide)
                     .rows(true)
+                    .metrics(self.bar_metrics())
                     .show(ctx, |ui| {
                         let mut pressed = None;
                         if self.touch_input {
@@ -601,6 +602,7 @@ impl Viewer {
                                     self.l10n.text(spec.label),
                                 )
                                 .named(true)
+                                .metrics(self.bar_metrics())
                                 .enabled(self.enabled(Command::EndShow));
                                 if ui.add(button).clicked() {
                                     pressed = Some(Command::EndShow);

@@ -31,6 +31,7 @@ use std::collections::HashMap;
 
 use egui::{Pos2, Rect, Vec2, pos2, vec2};
 use slideglance_look::tokens::show::{SLIDE_ZOOM, ZOOM_ARROW_STEP};
+use slideglance_model::ink::InkEffect;
 
 use crate::components::GridKey;
 use crate::ink_aids::{HOLD_TO_STRAIGHTEN, erased, smoothed, snapped, straightened, touches};
@@ -97,6 +98,28 @@ pub(crate) enum Nib {
     Pen,
     /// A flat nib standing upright, translucent.
     Highlighter,
+    /// A round nib drawing an ink effect: the pencil's texture, or one of the effect pens.
+    Effect(InkEffect),
+}
+
+/// The effect pens the picker offers, in the order of their swatches
+/// (`slideglance_look::tokens::show::EFFECT_COLORS`); the pencil has a button of its own.
+pub(crate) const EFFECT_PENS: [InkEffect; 8] = [
+    InkEffect::Galaxy,
+    InkEffect::Rainbow,
+    InkEffect::Gold,
+    InkEffect::Silver,
+    InkEffect::Lava,
+    InkEffect::Ocean,
+    InkEffect::RoseGold,
+    InkEffect::Bronze,
+];
+
+impl Nib {
+    /// Whether the nib draws as a pen does: the plain pen and the effect pens.
+    pub(crate) fn pen_like(self) -> bool {
+        !matches!(self, Nib::Highlighter)
+    }
 }
 
 /// How wide the pen draws (the setting's type, so the last width picked is kept).
@@ -285,19 +308,17 @@ impl Ink {
         let smooth = smoothed(&stroke.points);
         let made: Vec<Stroke> = match straightened(&stroke.points).filter(|_| held) {
             Some(line) => vec![stroke.along(line.to_vec())],
-            None => {
-                match recognised(&smooth).filter(|_| self.recognise && stroke.nib == Nib::Pen) {
-                    Some(shape) => shape
-                        .strokes()
-                        .into_iter()
-                        .map(|p| stroke.along(p))
-                        .collect(),
-                    None => {
-                        stroke.points = smooth;
-                        vec![stroke]
-                    }
+            None => match recognised(&smooth).filter(|_| self.recognise && stroke.nib.pen_like()) {
+                Some(shape) => shape
+                    .strokes()
+                    .into_iter()
+                    .map(|p| stroke.along(p))
+                    .collect(),
+                None => {
+                    stroke.points = smooth;
+                    vec![stroke]
                 }
-            }
+            },
         };
         self.record(&key);
         let strokes = self.slides.entry(key.clone()).or_default();
@@ -487,7 +508,7 @@ impl Ink {
 fn nib_reach(nib: Nib) -> f32 {
     use slideglance_look::tokens::show::{HIGHLIGHTER_NIB, PEN_WIDTH};
     match nib {
-        Nib::Pen => PEN_WIDTH / 2.0,
+        Nib::Pen | Nib::Effect(_) => PEN_WIDTH / 2.0,
         Nib::Highlighter => HIGHLIGHTER_NIB.y / 2.0,
     }
 }
@@ -588,6 +609,8 @@ pub(crate) struct ShowInk {
     pub(crate) pen: InkColor,
     /// The highlighter's colour: its own yellow, or one of the pen menu's picked for it.
     pub(crate) highlighter: InkColor,
+    /// The ink effect the pen draws with (the pencil, an effect pen), or none for the plain pen.
+    pub(crate) effect: Option<InkEffect>,
     /// The laser pointer's colour, by its place in the laser's colours.
     pub(crate) laser: usize,
     pub(crate) ink: Ink,
@@ -633,6 +656,7 @@ impl ShowInk {
             tool: Tool::Arrow,
             pen,
             highlighter: HIGHLIGHTER_YELLOW,
+            effect: None,
             laser,
             ink: Ink::default(),
             pointer: None,

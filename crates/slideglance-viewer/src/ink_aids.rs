@@ -129,7 +129,7 @@ fn circle_span(a: Pos2, b: Pos2, at: Pos2, reach: f32) -> Option<(f32, f32)> {
         return (qc <= 0.0).then_some((0.0, 1.0));
     }
     let disc = qb * qb - 4.0 * qa * qc;
-    if !(disc >= 0.0) {
+    if disc.is_nan() || disc < 0.0 {
         return None;
     }
     let root = disc.sqrt();

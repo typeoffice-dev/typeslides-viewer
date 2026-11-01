@@ -76,12 +76,12 @@ pub(crate) use presenter::{
 pub(crate) use settings_parts::{AboutCard, Crumb, PageTitle, SettingGroup};
 pub(crate) use shortcut_sheet::{SheetGroup, SheetRow, ShortcutSheet};
 pub(crate) use show_bar::{
-    BarContent, BarGrip, BarRule, InkDotButton, ShowBar, bar_rect, bar_size, clear_of,
-    dropped_place, fitting,
+    BarContent, BarGrip, BarMetrics, BarRule, InkDotButton, ShowBar, allocate_item, bar_rect,
+    bar_size, clear_of, dropped_place, fitting,
 };
 pub(crate) use show_layers::{
     BlankScreen, GridKey, GridSlide, InkLayer, InkPick, ShowGrid, ShowMenuPressed, ShowMenuRow,
-    show_menu, tool_menu,
+    effect_color, show_menu, tool_menu,
 };
 pub(crate) use slide_tile::thumbnail_height;
 pub use slide_tile::{NUMBER_COLUMN, NumberPlace, PendingSlide, SlideTile};
@@ -188,7 +188,7 @@ pub const CATALOGUE: &[ViewerWidget] = &[
     },
     ViewerWidget {
         widget: "ShowBar",
-        parts: &["BarContent"],
+        parts: &["BarContent", "BarMetrics"],
         mockup: "vwbBar (.vwb-bar, .vwb-bar.v)",
     },
     ViewerWidget {
@@ -356,6 +356,7 @@ pub struct ShowTools {
     touch: bool,
     slide: Option<Rect>,
     rows: bool,
+    metrics: Option<BarMetrics>,
 }
 
 impl ShowTools {
@@ -366,7 +367,16 @@ impl ShowTools {
             touch: false,
             slide: None,
             rows: false,
+            metrics: None,
         }
+    }
+
+    /// Draws it at a show toolbar's size: its buttons, padding and gap, on both axes (viewer.md
+    /// 「치수」 도구 막대 크기).
+    #[must_use]
+    pub fn metrics(mut self, m: BarMetrics) -> Self {
+        self.metrics = Some(m);
+        self
     }
 
     /// Lets the buttons stand on two rows, where `add` ends the first ([`Ui::end_row`]): the
@@ -410,12 +420,12 @@ impl ShowTools {
     /// response, which tells whether the pointer stands over it.
     pub fn show<R>(self, ctx: &Context, add: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
         let lines = if self.rows { 2.0 } else { 1.0 };
-        let gap = match self.touch {
-            true => touch::GAP,
-            false => show::TOOLS_GAP,
+        let (button, padding, gap) = match (self.metrics, self.touch) {
+            (Some(m), _) => (m.button, m.padding, m.gap),
+            (None, true) => (show::TOOLS_BUTTON, show::TOOLS_PADDING, touch::GAP),
+            (None, false) => (show::TOOLS_BUTTON, show::TOOLS_PADDING, show::TOOLS_GAP),
         };
-        let corner = self
-            .corner(show::TOOLS_BUTTON * lines + gap * (lines - 1.0) + 2.0 * show::TOOLS_PADDING);
+        let corner = self.corner(button * lines + gap * (lines - 1.0) + 2.0 * padding);
         // The bar shows and hides at once, as PowerPoint's slide show controls do.
         Area::new(Id::unique("slideglance-show-tools"))
             .fade_in(false)
@@ -427,10 +437,10 @@ impl ShowTools {
                     .fill(show::TOOLS_FILL)
                     .stroke(Stroke::new(LINE_WIDTH, show::TOOLS_BORDER))
                     .corner_radius(CornerRadius::same(show::TOOLS_RADIUS))
-                    .inner_margin(show::TOOLS_PADDING)
+                    .inner_margin(padding)
                     .show(ui, |ui| {
                         ui.spacing_mut().item_spacing = vec2(gap, gap);
-                        ui.set_min_height(show::TOOLS_BUTTON);
+                        ui.set_min_height(button);
                         match self.rows {
                             true => ui.horizontal_wrapped(add).inner,
                             false => ui.horizontal_centered(add).inner,
@@ -451,6 +461,9 @@ pub struct ShowToolButton<'a> {
     named: bool,
     enabled: bool,
     on: bool,
+    side: f32,
+    icon_size: IconSize,
+    target: Option<BarMetrics>,
 }
 
 impl<'a> ShowToolButton<'a> {
@@ -464,7 +477,19 @@ impl<'a> ShowToolButton<'a> {
             named: false,
             enabled: true,
             on: false,
+            side: show::TOOLS_BUTTON,
+            icon_size: IconSize::S28,
+            target: None,
         }
+    }
+
+    /// Draws it at a show toolbar's size and senses over that size's touch target.
+    #[must_use]
+    pub fn metrics(mut self, m: BarMetrics) -> Self {
+        self.side = m.button;
+        self.icon_size = m.icon;
+        self.target = Some(m);
+        self
     }
 
     /// Draws it pressed: the tool it turns on is on (mockup `.vw-ctl span.hov`).
@@ -491,16 +516,16 @@ impl<'a> ShowToolButton<'a> {
 /// How much wider than a bare button a button named `text` is, at the show tools bar's text
 /// size: the room its name takes beside its icon.
 #[must_use]
-pub fn named_extra(ctx: &Context, text: &str) -> f32 {
+pub fn named_extra(ctx: &Context, text: &str, m: BarMetrics) -> f32 {
     let font = FontId::new(show::TOOLS_TEXT, FontFamily::Proportional);
     let label = ctx.fonts_mut(|f| {
         f.layout_no_wrap(text.to_owned(), font, show::TOOLS_INK)
             .size()
             .x
     });
-    let icon = f32::from(IconSize::S28.points());
+    let icon = f32::from(m.icon.points());
     (show::TOOLS_LABEL_LEFT + icon + show::TOOLS_LABEL_GAP + label + show::TOOLS_LABEL_RIGHT
-        - show::TOOLS_BUTTON)
+        - m.button)
         .max(0.0)
 }
 
@@ -511,21 +536,25 @@ impl Widget for ShowToolButton<'_> {
             ui.painter()
                 .layout_no_wrap(self.text.as_str().to_owned(), font, show::TOOLS_INK)
         });
-        let icon = f32::from(IconSize::S28.points());
+        let icon = f32::from(self.icon_size.points());
         let width = match &galley {
             Some(g) => (show::TOOLS_LABEL_LEFT
                 + icon
                 + show::TOOLS_LABEL_GAP
                 + g.size().x
                 + show::TOOLS_LABEL_RIGHT)
-                .max(show::TOOLS_BUTTON),
-            None => show::TOOLS_BUTTON,
+                .max(self.side),
+            None => self.side,
         };
         let sense = match self.enabled {
             true => Sense::click(),
             false => Sense::hover(),
         };
-        let (rect, response) = ui.allocate_exact_size(vec2(width, show::TOOLS_BUTTON), sense);
+        let size = vec2(width, self.side);
+        let (rect, response) = match self.target {
+            Some(m) => allocate_item(ui, size, m, sense),
+            None => ui.allocate_exact_size(size, sense),
+        };
         let tint = match self.enabled {
             true => show::TOOLS_INK,
             false => show::TOOLS_INK.gamma_multiply(DISABLED_OPACITY),
@@ -542,7 +571,7 @@ impl Widget for ShowToolButton<'_> {
             None => rect.center().x - icon / 2.0,
         };
         let at = Rect::from_min_size(pos2(left, rect.center().y - icon / 2.0), vec2(icon, icon));
-        if let Some(texture) = self.look.icon(ui.ctx(), self.icon, IconSize::S28) {
+        if let Some(texture) = self.look.icon(ui.ctx(), self.icon, self.icon_size) {
             let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
             ui.painter().image(texture.id(), at, uv, tint);
         }

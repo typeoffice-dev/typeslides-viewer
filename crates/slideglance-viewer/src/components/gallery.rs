@@ -283,12 +283,14 @@ fn show_tools_snapshot() {
 #[test]
 fn show_bars_snapshot() {
     use super::{
-        BarContent, BarGrip, BarRule, InkDotButton, ShowBar, ShowToolButton, bar_rect, bar_size,
+        BarContent, BarGrip, BarMetrics, BarRule, InkDotButton, ShowBar, ShowToolButton, bar_rect,
+        bar_size,
     };
-    use crate::settings::{BarPlace, Edge};
+    use crate::settings::{BarPlace, BarSize, Edge};
     use crate::show_ink::InkColor;
     let mut h = harness(640.0, 420.0, |ui, s| {
         let screen = ui.max_rect();
+        let m = BarMetrics::of(BarSize::Large, false);
         let ctx = ui.ctx().clone();
         let content = BarContent {
             buttons: 4,
@@ -309,15 +311,10 @@ fn show_bars_snapshot() {
         ];
         for (id, p) in bars {
             let upright = p.edge.upright();
-            let rect = bar_rect(
-                screen,
-                &p,
-                bar_size(content, upright, false, p.folded),
-                None,
-            );
-            ShowBar::new(egui::Id::unique(id), rect, upright, false).show(&ctx, |ui| {
+            let rect = bar_rect(screen, &p, bar_size(content, upright, m, p.folded), None);
+            ShowBar::new(egui::Id::unique(id), rect, upright, m).show(&ctx, |ui| {
                 let grip = s.l10n.text(Key::message("viewer-show-bar-grip"));
-                ui.add(BarGrip::new(&s.look, upright, grip));
+                ui.add(BarGrip::new(&s.look, upright, m, grip));
                 if p.folded {
                     return;
                 }
@@ -328,11 +325,11 @@ fn show_bars_snapshot() {
                     let text = s.l10n.text(Key::message(key));
                     ui.add(ShowToolButton::new(&s.look, icon, text).on(icon == Icon::Pen));
                 }
-                ui.add(BarRule::new(upright));
+                ui.add(BarRule::new(upright, m.button));
                 let dot = s.l10n.text(Key::message("viewer-show-color-width"));
-                ui.add(InkDotButton::new(InkColor::Menu(0), 13.4, dot));
+                ui.add(InkDotButton::new(InkColor::Menu(0), 13.4, m, dot));
                 let white = s.l10n.text(Key::message("viewer-show-color-width"));
-                ui.add(InkDotButton::new(InkColor::Menu(5), 6.7, white).on(true));
+                ui.add(InkDotButton::new(InkColor::Menu(5), 6.7, m, white).on(true));
             });
         }
     });

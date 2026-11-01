@@ -787,7 +787,8 @@
         "frame:뷰어 태블릿 · 슬라이드 쇼 · 가로",
         "frame:뷰어 태블릿 · 슬라이드 쇼 · 세로",
         "frame:뷰어 태블릿 · 슬라이드 쇼 · 펜",
-        "frame:뷰어 태블릿 · 슬라이드 쇼 끝"
+        "frame:뷰어 태블릿 · 슬라이드 쇼 끝",
+        "frame:뷰어 태블릿 · 슬라이드 쇼 · 도구 막대"
       ]
     },
     "web/touch-tablet-find": {
@@ -934,7 +935,9 @@
         "frame:뷰어 · 슬라이드 쇼 · 직선",
         "frame:뷰어 · 슬라이드 쇼 · 글자 형광펜",
         "frame:뷰어 · 슬라이드 쇼 · 잉크 유지",
-        "frame:뷰어 · 부분 지우개"
+        "frame:뷰어 · 부분 지우개",
+        "command:pencil@desktop",
+        "frame:뷰어 · 슬라이드 쇼 · 도구 막대 크기"
       ]
     },
     "web/show-ink": {
@@ -950,7 +953,9 @@
         "command:straight-line@web",
         "command:tools-bar@web",
         "command:undo-ink@web",
-        "frame:뷰어 · 잉크 · 메모리에만 저장"
+        "frame:뷰어 · 잉크 · 메모리에만 저장",
+        "command:pencil@web",
+        "frame:뷰어 웹 · 슬라이드 쇼 · 도구 막대"
       ]
     }
   },

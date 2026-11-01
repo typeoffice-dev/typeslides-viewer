@@ -71,6 +71,7 @@ viewer-command-all-slides = See All Slides
 viewer-command-black-screen = Black Screen
 viewer-command-white-screen = White Screen
 viewer-command-pen = Pen
+viewer-command-pencil = Pencil
 viewer-command-pen-off = Pen Off
 viewer-command-highlighter = Highlighter
 viewer-command-eraser = Eraser

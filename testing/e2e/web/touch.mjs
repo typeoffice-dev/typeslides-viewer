@@ -44,6 +44,22 @@ function band(size) {
   return [[16, size.height - 92, Math.min(560, size.width - 32), 72]];
 }
 
+/// The touch show tools bar at its first size, small (viewer.md 「치수」 도구 막대 크기): 8 from
+/// the left, in the middle of the band under the slide when the band holds it with 20 to spare
+/// on each side, else 20 above the bottom; buttons 32 with 44 targets 12 apart, padding 4, grip
+/// 32, then 「쇼 마침」 named (icon 18 and its word), 「이전」, 「다음」 and 「펜」. Answers the bar's
+/// middle height and 「펜」's centre.
+function touchBar(size) {
+  const slideBottom = (size.height + Math.min(size.height, (size.width * 9) / 16)) / 2;
+  const thick = 32 + 2 * 4;
+  const room = size.height - slideBottom;
+  const bottom = room >= thick + 40 ? Math.min(slideBottom + (room - thick) / 2 + thick, size.height - 20) : size.height - 20;
+  // 「쇼 마침」: 10, the icon 18, 8, its word (50 at the tools' size) and 14.
+  const named = 10 + 18 + 8 + 50 + 14;
+  const pen = 8 + 4 + 32 + 12 + named + 12 + 2 * (32 + 12) + 16;
+  return { y: bottom - thick / 2, pen };
+}
+
 /// A dialog `width` wide in the middle of `size`, or a phone's sheet along its bottom.
 function dialog(size, width = 500) {
   if (size.width < 500) return [[0, size.height / 2, size.width, size.height / 2]];
@@ -379,18 +395,22 @@ export const touchScenarios = [
           await holds(t, frame, "the show tools a tap shows", band(t.size));
           if (size === "LS") {
             // 「펜」: the fourth button after 「쇼 마침」 (named), 「이전」 and 「다음」.
-            const bar = t.size.height - 20 - 22 - 8;
+            const { y: bar, pen } = touchBar(t.size);
             // The tools hide 3 seconds after a press: a tap in the band under the slide shows
             // them again before the pen button is pressed.
             await t.page.touchscreen.tap(t.size.width / 2, t.size.height - 6);
             await sleep(400);
-            await t.page.touchscreen.tap(16 + 8 + 110 + 8 + 44 + 8 + 44 + 8 + 22, bar);
+            await t.page.touchscreen.tap(pen, bar);
             await settled(t.page);
             // The frame draws ink on its slide and the pen already on; the page opens the menu
             // over a slide with none.
             await holds(t, "뷰어 태블릿 · 슬라이드 쇼 · 펜", "the pen menu", [[0, t.size.height - 420, 420, 420]], 0.45);
-            // A tap on the pen button again closes its menu; Esc would end the show.
-            await t.page.touchscreen.tap(16 + 8 + 110 + 8 + 44 + 8 + 44 + 8 + 22, bar);
+            // A tap on the pen button again closes its menu; Esc would end the show. The pen stays
+            // on with both bars at the small size: the ink bar upright at the left, the show tools
+            // bar in the band.
+            await t.page.touchscreen.tap(pen, bar);
+            await settled(t.page);
+            await holds(t, "뷰어 태블릿 · 슬라이드 쇼 · 도구 막대", "the two bars at the small size", [[0, 0, 56, t.size.height], ...band(t.size)], 0.45);
             // The last slide, then one step past it: the end screen.
             await t.page.keyboard.press("End");
             await settled(t.page);

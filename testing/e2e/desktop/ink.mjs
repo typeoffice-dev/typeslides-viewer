@@ -15,11 +15,24 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { StepError } from "./app.mjs";
 import { DECK_NAME, KEY_CODES, check, label, settle, start, using } from "./helpers.mjs";
+import { openSettings, pick } from "./settings.mjs";
 
 /// The ink parts and the slide parts the PPTX file `file` holds, read from its entries.
 function inkParts(file) {
   const listing = execFileSync("unzip", ["-l", file], { encoding: "utf8" });
   return listing.split("\n").filter((l) => /ppt\/ink\/ink\d+\.xml/.test(l)).length;
+}
+
+/// The ink parts' text in the PPTX file `file`, joined.
+function inkText(file) {
+  return execFileSync("unzip", ["-p", file, "ppt/ink/*"], { encoding: "utf8" });
+}
+
+/// The side of the show bar button named `name`, in points: the bars' size (viewer.md 「치수」 도구
+/// 막대 크기) reads from it.
+async function buttonSide(app, name) {
+  const node = await app.waitFor({ role: "AXButton", name }, `the bar button 「${name}」`, 5000);
+  return Math.round(node.frame[2]);
 }
 
 /// The file's bytes as a digest, to tell a write.
@@ -94,6 +107,8 @@ export const inkScenarios = [
           await stir(app, centre);
           await app.waitFor(named("ink-select"), "the ink bar's 「잉크 선택」", 5000);
           check((await app.all(grip)).length === 2, "each bar has its grip 「막대 메뉴」");
+          const medium = await buttonSide(app, label(ctx, "ink-select"));
+          check(medium === 38, `the bars start at 「보통」 with a pointer: a button ${medium} points, not 38`);
           await app.capture(join(evidence, "two-bars.png"));
 
           // ⇧⌘I closes the ink bar and opens it again; ⇧⌘T does the same for the show tools bar;
@@ -169,6 +184,13 @@ export const inkScenarios = [
           await app.press(named("shape-recognition"), 0, "「도형 인식」");
           await stroke(app, w, roughBox(0.55, 0.3, 0.75, 0.55), "a rough box");
           await app.capture(join(evidence, "shape.png"));
+          // 「연필」: a stroke in PowerPoint's own pencil, kept with the rest at the prompt.
+          await stir(app, centre);
+          await app.press(named("pencil"), 0, "「연필」");
+          await stroke(app, w, [[0.2, 0.62], [0.32, 0.6], [0.44, 0.63]], "a pencil stroke");
+          await app.capture(join(evidence, "pencil.png"));
+          await stir(app, centre);
+          await app.press(named("shape-recognition"), 0, "「도형 인식」 again");
           // ⌘Z takes the box back, ⇧⌘Z draws it again.
           await app.key(KEY_CODES.Z, ["cmd"], "⌘Z");
           await settle(300);
@@ -207,6 +229,7 @@ export const inkScenarios = [
           await app.press({ role: "AXButton", name: ctx.t("viewer-show-keep-ink-yes") }, 0, "「예」");
           await app.until("the show's ink written into the file", async () => inkParts(file) > before + 1, 20000);
           const kept = inkParts(file);
+          check(inkText(file).includes('name="inkEffects" value="pencil"'), "the pencil stroke kept as PowerPoint's pencil brush");
 
           // The normal view: a press picks a stroke, ⇧ adds another, the menu deletes, ⌘Z puts it back.
           await app.until("the normal view", async () => (await app.window()).frame[2] < 1700, 10000);
@@ -249,11 +272,21 @@ export const inkScenarios = [
           ctx.rec.notes.push(`ink parts in the file: ${before} before, ${kept} kept, ${inkParts(file)} at the end`);
         });
 
-        // A presentation folder written by hand refuses the show's ink with its bar.
+        // A presentation folder written by hand refuses the show's ink with its bar; this run picks
+        // 「크게」 for the bars first (설정 › 슬라이드 쇼 「도구 막대 크기」).
         const folder = ctx.copy(ctx.decks.quarterly, DECK_NAME);
-        await using(await start(ctx, { args: [folder] }), async (app) => {
+        await using(await start(ctx, { home: ctx.folder("home-bar-size"), args: [folder] }), async (app) => {
           await settle(1500);
+          await openSettings(ctx, app, "viewer-settings-section-show");
+          await pick(app, ctx.t("viewer-settings-bar-size"), ctx.t("viewer-settings-bar-size-large"));
+          await app.capture(join(evidence, "bar-size-setting.png"));
+          await app.press({ role: "AXRadioButton", name: ctx.t("viewer-settings-back") });
           const w = await showFromStart(app);
+          const centre = [w.frame[0] + w.frame[2] / 2, w.frame[1] + w.frame[3] / 2];
+          await stir(app, centre);
+          const large = await buttonSide(app, label(ctx, "ink-select"));
+          check(large === 44, `「크게」 draws a bar button ${large} points, not 44`);
+          await app.capture(join(evidence, "bars-large.png"));
           await app.key(KEY_CODES.P, ["cmd"], "⌘P");
           await stroke(app, w, [[0.2, 0.3], [0.4, 0.3]], "a pen stroke");
           await app.key(KEY_CODES.Escape, [], "Esc: the pen off");
