@@ -69,6 +69,7 @@ fn stroke(y: f64) -> InkTrace {
             at(3_810_240.0, y + 1_270_080.0),
             at(5_080_320.0, y),
         ],
+        at: None,
     }
 }
 
@@ -193,6 +194,45 @@ fn a_viewed_pptx_takes_ink_in_its_slide_parts_alone_and_is_not_imported_again_fo
     assert_eq!(parts(s.built()), vec![0, 0]);
     equals_full_build(&s);
     assert!(differing(&original, &std::fs::read(&file).unwrap()).is_empty());
+}
+
+#[test]
+fn a_stroke_kept_with_its_time_has_it_in_the_file() {
+    let dir = scratch("ink-time");
+    let file = dir.join("talk.pptx");
+    let original = slideglance_doc::export_pptx(&deck_files(), ENTRY, None).unwrap();
+    std::fs::write(&file, &original).unwrap();
+    let mut s = Session::view_pptx(
+        PackageOrigin::File(file.clone()),
+        &ReadLimits::default(),
+        None,
+    )
+    .unwrap();
+    let (first, second) = (1_793_409_431_413.0, 1_793_409_433_247.0);
+    let mut early = stroke(2_540_160.0);
+    early.at = Some(first);
+    let mut late = stroke(3_810_240.0);
+    late.at = Some(second);
+    let kept = s
+        .set_slide_ink(
+            1,
+            &[InkEdit::Add {
+                traces: vec![late, early],
+            }],
+        )
+        .unwrap();
+    let written = entries(&std::fs::read(&file).unwrap());
+    let inkml = &written[&format!("ppt/{}", kept.added[0])];
+    let text = String::from_utf8_lossy(inkml);
+    assert!(
+        text.contains(r#"<inkml:timestamp xml:id="ts0" timeString="2026-10-31T01:17:11.413"/>"#),
+        "{text}"
+    );
+    let read = slideglance_model::ink::read_inkml(inkml, 100_000);
+    assert_eq!(
+        read.iter().map(|t| t.at).collect::<Vec<_>>(),
+        [Some(second), Some(first)]
+    );
 }
 
 /// The part name of the slide at `index` of the package's slide list.

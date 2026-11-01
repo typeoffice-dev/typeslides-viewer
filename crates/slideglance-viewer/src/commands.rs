@@ -30,21 +30,22 @@ use crate::keys::{
     VIEWER_COMMAND_FROM_CURRENT__MENU, VIEWER_COMMAND_FROM_START, VIEWER_COMMAND_FROM_START__MENU,
     VIEWER_COMMAND_FROM_START__VIEW, VIEWER_COMMAND_GO_TO_NUMBER, VIEWER_COMMAND_HIDE_PRESENTER,
     VIEWER_COMMAND_HIDE_SLIDE, VIEWER_COMMAND_HIGHLIGHTER, VIEWER_COMMAND_INK_BAR,
-    VIEWER_COMMAND_INK_SELECT, VIEWER_COMMAND_LASER, VIEWER_COMMAND_LAST_SLIDE,
-    VIEWER_COMMAND_MEDIA_MUTE, VIEWER_COMMAND_MEDIA_NEXT_BOOKMARK, VIEWER_COMMAND_MEDIA_PLAY_PAUSE,
-    VIEWER_COMMAND_MEDIA_PREVIOUS_BOOKMARK, VIEWER_COMMAND_MEDIA_SEEK_BACK,
-    VIEWER_COMMAND_MEDIA_SEEK_FORWARD, VIEWER_COMMAND_MEDIA_STOP, VIEWER_COMMAND_MEDIA_VOLUME_DOWN,
-    VIEWER_COMMAND_MEDIA_VOLUME_UP, VIEWER_COMMAND_MORE_OPTIONS, VIEWER_COMMAND_NEW_WINDOW,
-    VIEWER_COMMAND_NEXT, VIEWER_COMMAND_NEXT_RESULT, VIEWER_COMMAND_NEXT_SLIDE,
-    VIEWER_COMMAND_NEXT_WINDOW, VIEWER_COMMAND_NORMAL, VIEWER_COMMAND_NOTES,
-    VIEWER_COMMAND_NOTES__MENU, VIEWER_COMMAND_NOTES_LARGER, VIEWER_COMMAND_NOTES_SMALLER,
-    VIEWER_COMMAND_OPEN, VIEWER_COMMAND_OPEN__MENU, VIEWER_COMMAND_OPEN_IN_NEW_WINDOW,
-    VIEWER_COMMAND_OPEN_RECENT, VIEWER_COMMAND_PART_ERASER, VIEWER_COMMAND_PASTE_INK,
-    VIEWER_COMMAND_PASTE_LOCATION, VIEWER_COMMAND_PAUSE_TIMER, VIEWER_COMMAND_PEN,
-    VIEWER_COMMAND_PEN_OFF, VIEWER_COMMAND_PENCIL, VIEWER_COMMAND_PLAY_TRIGGER,
+    VIEWER_COMMAND_INK_REPLAY, VIEWER_COMMAND_INK_SELECT, VIEWER_COMMAND_LASER,
+    VIEWER_COMMAND_LAST_SLIDE, VIEWER_COMMAND_MEDIA_MUTE, VIEWER_COMMAND_MEDIA_NEXT_BOOKMARK,
+    VIEWER_COMMAND_MEDIA_PLAY_PAUSE, VIEWER_COMMAND_MEDIA_PREVIOUS_BOOKMARK,
+    VIEWER_COMMAND_MEDIA_SEEK_BACK, VIEWER_COMMAND_MEDIA_SEEK_FORWARD, VIEWER_COMMAND_MEDIA_STOP,
+    VIEWER_COMMAND_MEDIA_VOLUME_DOWN, VIEWER_COMMAND_MEDIA_VOLUME_UP, VIEWER_COMMAND_MORE_OPTIONS,
+    VIEWER_COMMAND_NEW_WINDOW, VIEWER_COMMAND_NEXT, VIEWER_COMMAND_NEXT_RESULT,
+    VIEWER_COMMAND_NEXT_SLIDE, VIEWER_COMMAND_NEXT_WINDOW, VIEWER_COMMAND_NORMAL,
+    VIEWER_COMMAND_NOTES, VIEWER_COMMAND_NOTES__MENU, VIEWER_COMMAND_NOTES_LARGER,
+    VIEWER_COMMAND_NOTES_SMALLER, VIEWER_COMMAND_OPEN, VIEWER_COMMAND_OPEN__MENU,
+    VIEWER_COMMAND_OPEN_IN_NEW_WINDOW, VIEWER_COMMAND_OPEN_RECENT, VIEWER_COMMAND_PART_ERASER,
+    VIEWER_COMMAND_PASTE_INK, VIEWER_COMMAND_PASTE_LOCATION, VIEWER_COMMAND_PAUSE_TIMER,
+    VIEWER_COMMAND_PEN, VIEWER_COMMAND_PEN_OFF, VIEWER_COMMAND_PENCIL, VIEWER_COMMAND_PLAY_TRIGGER,
     VIEWER_COMMAND_PRESENTER, VIEWER_COMMAND_PREVIOUS, VIEWER_COMMAND_PREVIOUS_RESULT,
     VIEWER_COMMAND_PREVIOUS_SLIDE, VIEWER_COMMAND_READING, VIEWER_COMMAND_REDO_INK,
-    VIEWER_COMMAND_RESTART_TIMER, VIEWER_COMMAND_RESUME_TIMER, VIEWER_COMMAND_SETTINGS,
+    VIEWER_COMMAND_RESTART_TIMER, VIEWER_COMMAND_RESUME_TIMER, VIEWER_COMMAND_RULER,
+    VIEWER_COMMAND_RULER_TURN_LEFT, VIEWER_COMMAND_RULER_TURN_RIGHT, VIEWER_COMMAND_SETTINGS,
     VIEWER_COMMAND_SETTINGS__MENU, VIEWER_COMMAND_SHAPE_RECOGNITION, VIEWER_COMMAND_SHORTCUTS,
     VIEWER_COMMAND_SHORTCUTS__TIPS, VIEWER_COMMAND_SHOW_HIDDEN, VIEWER_COMMAND_SHOW_PRESENTER,
     VIEWER_COMMAND_SLIDE_LIST, VIEWER_COMMAND_SLIDE_ZOOM, VIEWER_COMMAND_SORTER,
@@ -149,6 +150,10 @@ pub enum Command {
     CopyInk,
     PasteInk,
     Pencil,
+    Ruler,
+    RulerTurnLeft,
+    RulerTurnRight,
+    InkReplay,
 }
 
 impl Command {
@@ -348,6 +353,10 @@ pub enum Need {
     InkRedo,
     /// Strokes on the window's ink clipboard ([`crate::ink_edit::InkEditor::clipboard`]).
     InkClip,
+    /// Ink on the slide shown that a replay draws again.
+    InkReplay,
+    /// The ruler on the slide of the show ([`crate::show_ink::ShowInk::ruler`]).
+    Ruler,
     /// The viewer does not carry the command's behaviour: it is never enabled.
     Absent,
 }
@@ -380,6 +389,8 @@ const SHOWS: &[View] = &[View::Reading, View::Show, View::Presenter];
 const SHOW: &[View] = &[View::Show, View::Presenter];
 const PRESENTER: &[View] = &[View::Presenter];
 /// The views that pick and change ink: the normal view and a show on a screen of its own.
+/// The views that replay a slide's ink.
+const REPLAYS: &[View] = &[View::Normal, View::Show];
 const INKED: &[View] = &[View::Normal, View::Show, View::Presenter];
 
 const fn always() -> When {
@@ -592,6 +603,10 @@ pub const COMMANDS: &[CommandSpec] = &[
     row(C::CopyInk, "copy-ink", V, VIEWER_COMMAND_COPY_INK, None, &[Input::Copy], When { views: SHOW, over_pages: false, needs: Need::InkPicked }, false),
     row(C::PasteInk, "paste-ink", V, VIEWER_COMMAND_PASTE_INK, None, &[Input::Paste], When { views: SHOW, over_pages: false, needs: Need::InkClip }, false),
     row(C::Pencil, "pencil", S, VIEWER_COMMAND_PENCIL, Some(Icon::InkingTool), &[], with_slides(SHOW), false),
+    row(C::Ruler, "ruler", S, VIEWER_COMMAND_RULER, Some(Icon::Ruler), &[alt(Key::R)], with_slides(SHOW), false),
+    row(C::RulerTurnLeft, "ruler-turn-left", S, VIEWER_COMMAND_RULER_TURN_LEFT, None, &[alt(Key::ArrowLeft), alt_shift(Key::ArrowLeft)], When { views: SHOW, over_pages: false, needs: Need::Ruler }, false),
+    row(C::RulerTurnRight, "ruler-turn-right", S, VIEWER_COMMAND_RULER_TURN_RIGHT, None, &[alt(Key::ArrowRight), alt_shift(Key::ArrowRight)], When { views: SHOW, over_pages: false, needs: Need::Ruler }, false),
+    row(C::InkReplay, "ink-replay", V, VIEWER_COMMAND_INK_REPLAY, Some(Icon::Play), &[], When { views: REPLAYS, over_pages: false, needs: Need::InkReplay }, false),
 ];
 
 /// The rows of the menu a secondary click on an element of the slide opens (viewer.md
@@ -600,7 +615,12 @@ pub const ELEMENT_MENU: &[Command] = &[C::CopyText, C::CopyLocation, C::CopySlid
 
 /// The rows of the menu a secondary click on the slide where no element is opens; of
 /// 「슬라이드 숨기기」 and 「숨기기 취소」 only the one that applies is shown.
-pub const SLIDE_MENU: &[Command] = &[C::CopySlideLocation, C::HideSlide, C::UnhideSlide];
+pub const SLIDE_MENU: &[Command] = &[
+    C::CopySlideLocation,
+    C::HideSlide,
+    C::UnhideSlide,
+    C::InkReplay,
+];
 
 /// The rows of the menu a secondary click on a slide of the slide list or of 「여러 슬라이드」
 /// opens, for the slides picked there; of 「슬라이드 숨기기」 and 「숨기기 취소」 only the one
@@ -611,7 +631,7 @@ pub const SLIDE_LIST_MENU: &[Command] = &[C::HideSlide, C::UnhideSlide, C::CopyS
 /// does not apply to the slides it acts on.
 #[must_use]
 pub fn left_out_of_menus(command: Command, enabled: bool) -> bool {
-    matches!(command, C::HideSlide | C::UnhideSlide) && !enabled
+    matches!(command, C::HideSlide | C::UnhideSlide | C::InkReplay) && !enabled
 }
 
 /// The commands the viewer built for this platform has, in table order.

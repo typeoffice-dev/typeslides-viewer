@@ -33,6 +33,7 @@ fn stroke() -> Vec<InkTrace> {
     vec![InkTrace {
         brush: InkBrush::default(),
         points,
+        at: None,
     }]
 }
 

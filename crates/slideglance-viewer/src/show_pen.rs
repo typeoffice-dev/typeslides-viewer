@@ -12,7 +12,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use egui::{
-    Context, CursorIcon, Event, Key, Modifiers, Popup, Pos2, Rect, Response, Ui, Vec2, pos2, vec2,
+    Context, CursorIcon, Event, Key, Modifiers, MouseWheelUnit, Popup, Pos2, Rect, Response, Ui,
+    Vec2, pos2, vec2,
 };
 use slideglance_canvas::{Ahead, Need, SlideCache};
 use slideglance_draw::Rect as SlideRect;
@@ -27,15 +28,17 @@ use slideglance_render::slide_size;
 
 use crate::commands::{Command, Gesture, Notation, gesture_command, shortcut_text};
 use crate::components::{
-    BlankScreen, GridKey, GridSlide, InkLayer, ShowGrid, ShowMenuPressed, ShowMenuRow,
+    BlankScreen, GridKey, GridSlide, InkLayer, RulerView, ShowGrid, ShowMenuPressed, ShowMenuRow,
     ShowToolButton, show_menu, tool_menu,
 };
 use crate::ink_aids::{line_strokes, passed_words};
 use crate::ink_edit::{PICK_REACH_PX, Picked, px_points};
+use crate::ink_ruler::{self, Edge, Ruler};
 use crate::ink_select::{Dragging, HANDLE_REACH, SelectDrag, lassoed, start};
+use crate::inking::slide_height_emu;
 use crate::keys::{
-    VIEWER_PRESENTER_INK_COLOR, VIEWER_PRESENTER_PEN_WIDTH, VIEWER_SHOW_ALL_HIDDEN,
-    VIEWER_SHOW_ALL_TITLE, VIEWER_SHOW_COLOR_BLACK, VIEWER_SHOW_COLOR_BLUE,
+    VIEWER_COMMAND_RULER, VIEWER_PRESENTER_INK_COLOR, VIEWER_PRESENTER_PEN_WIDTH,
+    VIEWER_SHOW_ALL_HIDDEN, VIEWER_SHOW_ALL_TITLE, VIEWER_SHOW_COLOR_BLACK, VIEWER_SHOW_COLOR_BLUE,
     VIEWER_SHOW_COLOR_GREEN, VIEWER_SHOW_COLOR_RED, VIEWER_SHOW_COLOR_WHITE,
     VIEWER_SHOW_COLOR_YELLOW, VIEWER_SHOW_WIDTH_MEDIUM, VIEWER_SHOW_WIDTH_THICK,
     VIEWER_SHOW_WIDTH_THIN,
@@ -162,6 +165,65 @@ fn arrow(key: Key) -> Option<Vec2> {
 }
 
 impl Viewer {
+    /// Turns the ruler a step: a degree, or to the next multiple of 15° with ⇧ held, clockwise
+    /// or not. Says whether there was a ruler.
+    pub(crate) fn turn_ruler(&mut self, ctx: &Context, clockwise: bool) -> bool {
+        let coarse = ctx.input(|i| i.modifiers.shift);
+        let Some(tools) = self.show_ink_mut() else {
+            return false;
+        };
+        let Some(ruler) = tools.ruler else {
+            return false;
+        };
+        tools.ruler = Some(ruler.stepped(clockwise, coarse));
+        true
+    }
+
+    /// Turns the ruler by this frame's wheel when the pointer is over its body, where the wheel
+    /// turns the ruler and not the show; says whether the pointer is over it.
+    pub(crate) fn wheel_on_ruler(&mut self, ctx: &Context) -> bool {
+        if !self.ruler_under_pointer(ctx) {
+            return false;
+        }
+        let degrees: f32 = ctx.input(|i| {
+            i.events
+                .iter()
+                .filter_map(|e| match e {
+                    Event::MouseWheel { unit, delta, .. } => Some(
+                        delta.y
+                            * match unit {
+                                MouseWheelUnit::Point => ink_ruler::WHEEL_POINT,
+                                MouseWheelUnit::Line => ink_ruler::WHEEL_LINE,
+                                MouseWheelUnit::Page => ink_ruler::WHEEL_PAGE,
+                            },
+                    ),
+                    _ => None,
+                })
+                .sum()
+        });
+        if degrees != 0.0
+            && let Some(tools) = self.show_ink_mut()
+            && let Some(ruler) = tools.ruler
+        {
+            tools.ruler = Some(ruler.turned_by(degrees.to_radians()));
+        }
+        true
+    }
+
+    /// The ruler of the show with the pointer over its body, for the wheel and the fingers
+    /// that turn it instead of the show.
+    pub(crate) fn ruler_under_pointer(&self, ctx: &Context) -> bool {
+        let (Some(tools), Some(fitted)) =
+            (self.show_ink(), self.show.as_ref().and_then(|s| s.fitted))
+        else {
+            return false;
+        };
+        let (Some(ruler), Some(p)) = (tools.ruler, ctx.input(|i| i.pointer.hover_pos())) else {
+            return false;
+        };
+        ruler.contains(((p - fitted.min) / fitted.height().max(1.0)).to_pos2())
+    }
+
     /// The tools of the show; `None` with no show. The reading view reads only the digits
     /// typed: its commands turn no tool on.
     pub(crate) fn show_ink(&self) -> Option<&ShowInk> {
@@ -199,6 +261,7 @@ impl Viewer {
             Command::PartEraser => tools.tool == Tool::PartEraser,
             Command::InkSelect => tools.tool == Tool::Select,
             Command::StraightLine => tools.straight,
+            Command::Ruler => tools.ruler.is_some(),
             Command::ShapeRecognition => tools.ink.recognise,
             Command::Laser => tools.tool == Tool::Laser,
             Command::SlideZoom => tools.tool == Tool::Zoom || tools.zoom.is_some(),
@@ -213,6 +276,8 @@ impl Viewer {
     pub(crate) fn run_show_tool(&mut self, command: Command) -> bool {
         let count = self.slide_count();
         let key = self.shown_key();
+        // The slide's width over its height, which the ruler is laid out in.
+        let ratio = 1.0 / self.slide_ratio_known().max(0.1);
         let Some(tools) = self.show_ink_mut() else {
             return false;
         };
@@ -247,6 +312,13 @@ impl Viewer {
             Command::PartEraser => tools.choose(Tool::PartEraser, false),
             Command::InkSelect => tools.choose(Tool::Select, false),
             Command::StraightLine => tools.straight = !tools.straight,
+            Command::Ruler => {
+                tools.ruler = match tools.ruler {
+                    Some(_) => None,
+                    None => Some(Ruler::centred(ratio)),
+                };
+                tools.ruler_grab = None;
+            }
             Command::ShapeRecognition => tools.ink.recognise = !tools.ink.recognise,
             Command::PenOff => tools.choose(Tool::Arrow, false),
             Command::Laser => tools.choose(Tool::Laser, true),
@@ -374,10 +446,18 @@ impl Viewer {
         let lasso: Vec<Pos2> = dragging
             .as_ref()
             .map_or_else(Vec::new, |d| d.lasso().to_vec());
+        let ratio = 1.0 / self.slide_ratio_known().max(0.1);
+        let ruler_name = self.l10n.text(VIEWER_COMMAND_RULER);
         let Some(tools) = self.show_ink() else {
             return;
         };
         let tool = tools.tool;
+        let mm = (36_000.0 / slide_height_emu(&deck)) as f32;
+        let view = tools.ruler.map(|ruler| RulerView {
+            ruler,
+            mm,
+            name: ruler_name,
+        });
         let response = ui.add(
             InkLayer::new(slide, tools.ink.strokes(&key))
                 .clip(space)
@@ -385,9 +465,31 @@ impl Viewer {
                 .laser(tools.pointer, tools.laser)
                 .picked(preview)
                 .lasso(&lasso)
+                .ruler(view)
                 .sense(tool.takes_presses()),
         );
+        self.draw_replay(ui, index, slide, space);
+        let Some(tools) = self.show_ink() else {
+            return;
+        };
+        let tool = tools.tool;
         let to_slide = |p: Pos2| ((p - slide.min) / slide.height().max(1.0)).to_pos2();
+        // Two fingers turned over the ruler turn it.
+        let twist = ui
+            .input(|i| i.multi_touch())
+            .filter(|mt| {
+                self.show_ink()
+                    .and_then(|t| t.ruler)
+                    .is_some_and(|r| r.contains(to_slide(mt.center_pos)))
+            })
+            .map(|mt| mt.rotation_delta)
+            .filter(|d| *d != 0.0);
+        if let Some(delta) = twist
+            && let Some(tools) = self.show_ink_mut()
+            && let Some(ruler) = tools.ruler
+        {
+            tools.ruler = Some(ruler.turned_by(delta));
+        }
         let to_px = |p: Pos2| ((p - slide.min) * per_point).to_pos2();
         let (now, shift) = ui.input(|i| (i.time, i.modifiers.shift));
         // The pressure a pen or a finger gives this frame (viewer.md 「펜 보조 기능」); a mouse
@@ -417,20 +519,42 @@ impl Viewer {
                     Nib::Highlighter => tools.highlighter,
                 };
                 if let Some(p) = response.interact_pointer_pos() {
+                    let at = to_slide(p);
                     if response.drag_started() || (response.clicked() && !response.dragged()) {
-                        tools.ink.start_pressed(
-                            &key,
-                            (nib, color, tools.width),
-                            to_slide(p),
-                            force,
-                            now,
-                        );
+                        // A press on the ruler takes it; one beside its edge starts a stroke
+                        // that follows the edge: where the press began says which, as the
+                        // drag has moved on by the time it is one.
+                        let pressed = ui.input(|i| i.pointer.press_origin()).map_or(at, to_slide);
+                        match tools.ruler.filter(|r| r.contains(pressed)) {
+                            Some(ruler) => tools.ruler_grab = Some(pressed - ruler.center),
+                            None => {
+                                tools.ink.start_pressed(
+                                    &key,
+                                    (nib, color, tools.width),
+                                    at,
+                                    force,
+                                    now,
+                                );
+                                if let Some(edge) = tools.ruler.and_then(|r| Edge::at(&r, pressed))
+                                {
+                                    tools.ink.follow_edge(edge);
+                                }
+                            }
+                        }
+                    } else if let Some(grab) = tools.ruler_grab {
+                        if let Some(ruler) = tools.ruler {
+                            tools.ruler = Some(ruler.placed(at - grab, ratio));
+                        }
                     } else {
-                        tools.ink.extend_pressed(to_slide(p), force, now, straight);
+                        tools.ink.extend_pressed(at, force, now, straight);
                     }
                 }
-                if (response.drag_stopped() || response.clicked())
-                    && let Some((key, at)) = tools.ink.end(now)
+                let ended = match response.drag_stopped() || response.clicked() {
+                    true if tools.ruler_grab.take().is_some() => None,
+                    true => tools.ink.end(now),
+                    false => None,
+                };
+                if let Some((key, at)) = ended
                     && nib == Nib::Highlighter
                 {
                     self.lay_on_words(&key, index, at, slide_px);
@@ -954,6 +1078,8 @@ impl Viewer {
         rows.push(self.widths_row(width));
         let straight = rows.len();
         rows.push(self.menu_row(&ctx, Command::StraightLine, true));
+        let ruler = rows.len();
+        rows.push(self.menu_row(&ctx, Command::Ruler, true));
         rows.push(ShowMenuRow::Separator);
         let first_end = rows.len();
         rows.extend(ends.iter().map(|c| self.menu_row(&ctx, *c, false)));
@@ -981,6 +1107,7 @@ impl Viewer {
             }
             ShowMenuPressed::Row(i) if i < tools.len() => tools.get(i).copied(),
             ShowMenuPressed::Row(i) if i == straight => Some(Command::StraightLine),
+            ShowMenuPressed::Row(i) if i == ruler => Some(Command::Ruler),
             ShowMenuPressed::Row(i) => ends.get(i.checked_sub(first_end)?).copied(),
             ShowMenuPressed::Size(_) | ShowMenuPressed::Effect(_) => None,
         }

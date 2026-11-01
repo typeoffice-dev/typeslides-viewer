@@ -185,6 +185,18 @@ export const inkScenarios = [
           await app.capture(join(evidence, "straight.png"));
           await stir(app, centre);
           await app.press(named("straight-line"), 0, "「직선」 off");
+          // 「자」: the ruler lies on the slide, ⇧⌥→ turns it to 15° and ⌥← back a degree; its node
+          // reads 14; a stroke beside its edge follows it, a stroke away from it does not.
+          await stir(app, centre);
+          await app.press(named("ruler"), 0, "「자」");
+          await app.key(KEY_CODES.ArrowRight, ["alt", "shift"], "⇧⌥→");
+          await app.key(KEY_CODES.ArrowLeft, ["alt"], "⌥←");
+          const ruler = await app.waitFor({ role: "AXSlider", name: label(ctx, "ruler") }, "the ruler's node", 5000);
+          check(Number(ruler.value) === 14, `the ruler stands at ${ruler.value}°, not 14°`);
+          await stroke(app, w, [[0.62, 0.5], [0.7, 0.48], [0.78, 0.5]], "a stroke beside the ruler's edge");
+          await app.capture(join(evidence, "ruler.png"));
+          await stir(app, centre);
+          await app.press(named("ruler"), 0, "「자」 off");
           await app.press(named("shape-recognition"), 0, "「도형 인식」");
           await stroke(app, w, roughBox(0.55, 0.3, 0.75, 0.55), "a rough box");
           await app.capture(join(evidence, "shape.png"));
@@ -289,6 +301,14 @@ export const inkScenarios = [
           }
           await app.capture(join(evidence, "normal-part-eraser.png"));
           await app.until("the part eraser written into the file", async () => digest(file) !== unerased, 20000);
+          // 「잉크 재생」 from the slide's menu: a secondary press where no element stands.
+          const [ex, ey] = at(0.93, 0.93);
+          await app.pointer(ex, ey);
+          await app.pointer(ex, ey, true, "a secondary press on the empty slide", true);
+          await app.press(named("ink-replay"), 0, "the slide menu's 「잉크 재생」");
+          await settle(500);
+          await app.capture(join(evidence, "replay-normal.png"));
+          await settle(2500);
           ctx.rec.notes.push(`ink parts in the file: ${before} before, ${kept} kept, ${inkParts(file)} at the end`);
         });
 

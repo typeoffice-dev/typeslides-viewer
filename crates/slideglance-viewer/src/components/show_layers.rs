@@ -17,8 +17,9 @@ use slideglance_look::palette::colors_of;
 use slideglance_look::tokens::{LINE_WIDTH, menu, show};
 use slideglance_look::widgets::{MenuItem, MenuKind, menu_frame, menu_separator};
 
+use crate::ink_ruler::{self, Ruler};
 use crate::show_ink::{EFFECT_PENS, InkColor, Nib, Stroke as InkStroke};
-use slideglance_model::ink::InkEffect;
+use slideglance_model::ink::{InkEffect, InkPoint, InkRasterOp, InkTip, InkTrace};
 
 /// The colour `color` draws in.
 /// The colour an effect pen draws in: its swatch's; the pencil draws in the pen's colour, which
@@ -52,7 +53,17 @@ pub struct InkLayer<'a> {
     laser: Option<(Pos2, Color32)>,
     picked: Option<Rect>,
     lasso: &'a [Pos2],
+    ruler: Option<RulerView>,
     sense: bool,
+}
+
+/// The ruler to draw over the ink and what the screen reader calls it.
+#[derive(Clone)]
+pub(crate) struct RulerView {
+    pub(crate) ruler: Ruler,
+    /// A millimetre of the slide in slide heights.
+    pub(crate) mm: f32,
+    pub(crate) name: ScreenText,
 }
 
 impl<'a> InkLayer<'a> {
@@ -67,8 +78,16 @@ impl<'a> InkLayer<'a> {
             laser: None,
             picked: None,
             lasso: &[],
+            ruler: None,
             sense: false,
         }
+    }
+
+    /// The ruler laid over the ink (viewer.md 「펜 보조 기능」 자).
+    #[must_use]
+    pub(crate) fn ruler(mut self, ruler: Option<RulerView>) -> Self {
+        self.ruler = ruler;
+        self
     }
 
     /// The lasso a drag draws now, on the screen (viewer.md 「잉크 편집」).
@@ -204,6 +223,189 @@ fn flat_nib_ribbon(points: &[Pos2], nib: Vec2, color: Color32) -> Mesh {
     mesh
 }
 
+/// Draws the ruler `view` laid on the slide at `slide`, and answers the box around it: the
+/// body, a mark every millimetre, five and centimetre along both long edges, a number at each
+/// centimetre along the upper one and the angle in the middle (viewer.md 「치수」 자).
+fn draw_ruler(painter: &Painter, slide: Rect, view: &RulerView) -> Rect {
+    let h = slide.height();
+    let to_screen = |p: Pos2| slide.min + p.to_vec2() * h;
+    let ruler = &view.ruler;
+    let corners: Vec<Pos2> = ruler.corners().iter().map(|c| to_screen(*c)).collect();
+    let bounds = Rect::from_points(&corners);
+    let ink = show::RULER_INK;
+    painter.add(Shape::convex_polygon(
+        corners,
+        show::RULER_BODY.gamma_multiply(show::RULER_BODY_OPACITY),
+        Stroke::new(LINE_WIDTH, ink),
+    ));
+    let (axis, normal) = (ruler.axis(), ruler.normal());
+    let half = ink_ruler::THICKNESS / 2.0;
+    let min_gap = 3.0 / h.max(1.0);
+    let numbers = view.mm * 10.0 * h >= 24.0;
+    let number_font = FontId::proportional(ink_ruler::THICKNESS * h * show::RULER_NUMBER);
+    for (offset, tick) in ink_ruler::marks(view.mm, min_gap) {
+        let along = offset - ink_ruler::LENGTH / 2.0;
+        let long = ink_ruler::THICKNESS * show::RULER_MARKS[tick];
+        for side in [-1.0_f32, 1.0] {
+            let base = ruler.center + axis * along + normal * (side * half);
+            let tip = base - normal * (side * long);
+            painter.line_segment(
+                [to_screen(base), to_screen(tip)],
+                Stroke::new(LINE_WIDTH, ink),
+            );
+        }
+        if tick == 2 && numbers {
+            let at = ruler.center
+                + axis * along
+                + normal * (-half + ink_ruler::THICKNESS * (show::RULER_MARKS[2] + 0.2));
+            painter.text(
+                to_screen(at),
+                Align2::CENTER_CENTER,
+                format!("{}", (offset / (view.mm * 10.0)).round() as u32),
+                number_font.clone(),
+                ink,
+            );
+        }
+    }
+    painter.text(
+        to_screen(ruler.center),
+        Align2::CENTER_CENTER,
+        format!("{}°", ruler.degrees()),
+        FontId::proportional(ink_ruler::THICKNESS * h * show::RULER_ANGLE),
+        ink,
+    );
+    bounds
+}
+
+/// The ink a replay has drawn so far over the slide standing at `slide` (viewer.md 「잉크 재생」):
+/// each stroke of the presentation as far as `share` of its length, in its own brush. `height`
+/// is the slide's height in EMU, which the strokes' points are laid out in.
+pub struct ReplayLayer<'a> {
+    slide: Rect,
+    clip: Rect,
+    strokes: &'a [(InkTrace, f64)],
+    height: f64,
+}
+
+impl<'a> ReplayLayer<'a> {
+    #[must_use]
+    pub fn new(slide: Rect, clip: Rect, strokes: &'a [(InkTrace, f64)], height: f64) -> Self {
+        ReplayLayer {
+            slide,
+            clip,
+            strokes,
+            height,
+        }
+    }
+}
+
+impl Widget for ReplayLayer<'_> {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let response = ui.interact(
+            self.slide.intersect(self.clip),
+            ui.scope_id().with("replay"),
+            Sense::hover(),
+        );
+        let painter = ui.painter_at(self.clip);
+        for (trace, share) in self.strokes {
+            painter.extend(trace_shapes(trace, *share, self.slide, self.height));
+        }
+        response
+    }
+}
+
+/// The part of the stroke's points within `share` (0 to 1) of its length, the last cut where
+/// the share ends.
+fn revealed(points: &[InkPoint], share: f64) -> Vec<InkPoint> {
+    let length: f64 = points
+        .windows(2)
+        .map(|w| ((w[1].x - w[0].x).powi(2) + (w[1].y - w[0].y).powi(2)).sqrt())
+        .sum();
+    if share >= 1.0 || length <= 0.0 || !length.is_finite() {
+        return match share > 0.0 || points.len() == 1 {
+            true => points.to_vec(),
+            false => points.iter().take(1).copied().collect(),
+        };
+    }
+    let reach = length * share.max(0.0);
+    let mut out = Vec::new();
+    let mut walked = 0.0;
+    for (i, p) in points.iter().enumerate() {
+        out.push(*p);
+        let Some(next) = points.get(i + 1) else {
+            break;
+        };
+        let step = ((next.x - p.x).powi(2) + (next.y - p.y).powi(2)).sqrt();
+        if walked + step >= reach {
+            let k = if step > 0.0 {
+                (reach - walked) / step
+            } else {
+                0.0
+            };
+            out.push(InkPoint {
+                x: p.x + (next.x - p.x) * k,
+                y: p.y + (next.y - p.y) * k,
+                pressure: p.pressure,
+            });
+            break;
+        }
+        walked += step;
+    }
+    out
+}
+
+/// The shapes of `trace` drawn `share` of the way, in its brush as the renderer draws it: a round
+/// nib as wide as the brush's width scaled by pressure (`0.25 + 1.5 p`, none with
+/// `ignorePressure`), a rectangle nib as a ribbon, the highlighter's `maskPen` at half
+/// opacity, the brush's transparency, and the pencil at its texture's coverage.
+fn trace_shapes(trace: &InkTrace, share: f64, slide: Rect, height: f64) -> Vec<Shape> {
+    let scale = (f64::from(slide.height()) / height.max(1.0)) as f32;
+    let shown = revealed(&trace.points, share);
+    let at = |p: &InkPoint| slide.min + vec2(p.x as f32, p.y as f32) * scale;
+    let points: Vec<Pos2> = shown.iter().map(at).collect();
+    let brush = &trace.brush;
+    let [r, g, b] = brush.color;
+    let mut color = show::deck_ink(r, g, b);
+    if brush.effect == Some(InkEffect::Pencil) {
+        color = color.gamma_multiply(show::PENCIL_COVERAGE);
+    }
+    let mut alpha = f32::from(255 - brush.transparency) / 255.0;
+    if brush.raster_op == InkRasterOp::MaskPen {
+        alpha *= 0.5;
+    }
+    let color = color.linear_multiply(alpha);
+    if points.is_empty() {
+        return Vec::new();
+    }
+    match brush.tip {
+        InkTip::Rectangle => {
+            let nib = vec2(brush.width as f32, brush.height as f32) * scale;
+            vec![Shape::mesh(flat_nib_ribbon(&points, nib, color))]
+        }
+        InkTip::Ellipse => {
+            let width = brush.width as f32 * scale;
+            let pressed = |p: &InkPoint| match (brush.ignore_pressure, p.pressure) {
+                (false, Some(f)) => 0.25 + 1.5 * f as f32,
+                _ => 1.0,
+            };
+            let mut shapes = Vec::new();
+            for (w, pair) in shown.windows(2).zip(points.windows(2)) {
+                let segment = width * (pressed(&w[0]) + pressed(&w[1])) / 2.0;
+                shapes.push(Shape::line_segment([pair[0], pair[1]], (segment, color)));
+                shapes.push(Shape::circle_filled(pair[1], segment / 2.0, color));
+            }
+            if let (Some(first), Some(p)) = (points.first(), shown.first()) {
+                shapes.push(Shape::circle_filled(
+                    *first,
+                    width * pressed(p) / 2.0,
+                    color,
+                ));
+            }
+            shapes
+        }
+    }
+}
+
 /// The laser pointer's dot at `at`: a glow, a ring in `color` and a core of `color` toward
 /// white (viewer.md 「치수」 슬라이드 쇼 · 레이저 포인터).
 fn laser_shapes(at: Pos2, color: Color32) -> Vec<Shape> {
@@ -237,6 +439,18 @@ impl Widget for InkLayer<'_> {
         let painter = ui.painter_at(self.clip);
         for stroke in self.strokes.iter().chain(self.drawing) {
             painter.extend(self.stroke_shape(stroke));
+        }
+        if let Some(view) = &self.ruler {
+            let bounds = draw_ruler(&painter, self.slide, view);
+            // The ruler is a node of its own, its angle the value: the ink layer takes the
+            // slide's presses and drags, the ruler none.
+            let node = ui.interact(
+                bounds.intersect(self.clip),
+                ui.scope_id().with("ruler"),
+                Sense::focusable_noninteractive(),
+            );
+            let (name, degrees) = (view.name.clone(), f64::from(view.ruler.degrees()));
+            node.widget_info(move || WidgetInfo::slider(true, degrees, name.as_str().to_owned()));
         }
         if let Some((at, color)) = self.laser {
             painter.extend(laser_shapes(self.to_screen(at), color));

@@ -35,6 +35,8 @@ use slideglance_model::ink::InkEffect;
 
 use crate::components::GridKey;
 use crate::ink_aids::{HOLD_TO_STRAIGHTEN, erased, smoothed, snapped, straightened, touches};
+use crate::ink_edit::now_ms;
+use crate::ink_ruler::{Edge, Ruler};
 use crate::ink_shapes::recognised;
 use crate::normal::ListMotion;
 
@@ -136,6 +138,9 @@ pub(crate) struct Stroke {
     /// The pressure at each point (0 to 1) where the pen or the finger gave it, as many as the
     /// points; empty when the pointer gave none.
     pub(crate) force: Vec<f32>,
+    /// When the stroke was started, in milliseconds since the Unix epoch (UTC): the time it is
+    /// kept with and replayed by.
+    pub(crate) at: Option<f64>,
 }
 
 impl Stroke {
@@ -165,6 +170,7 @@ impl Stroke {
             width: self.width,
             points,
             force,
+            at: self.at,
         }
     }
 }
@@ -174,6 +180,8 @@ impl Stroke {
 struct Drawing {
     key: String,
     stroke: Stroke,
+    /// The ruler's edge the stroke follows, when it started beside one.
+    edge: Option<Edge>,
     /// The time of the last point that moved the stroke on, in seconds.
     moved: f64,
 }
@@ -243,9 +251,22 @@ impl Ink {
                 width,
                 points: vec![at],
                 force: force.into_iter().collect(),
+                at: Some(now_ms()),
             },
+            edge: None,
             moved: now,
         });
+    }
+
+    /// Takes the stroke just started along `edge` of the ruler: its first point goes onto the
+    /// edge and every point after it, until the stroke ends.
+    pub(crate) fn follow_edge(&mut self, edge: Edge) {
+        if let Some(drawing) = &mut self.drawing {
+            if let Some(first) = drawing.stroke.points.first_mut() {
+                *first = edge.follow(*first);
+            }
+            drawing.edge = Some(edge);
+        }
     }
 
     /// Takes the stroke being drawn on to `at` at the time `now`; held `straight`, the stroke
@@ -269,8 +290,11 @@ impl Ink {
         };
         let stroke = &mut drawing.stroke;
         let pressed = !stroke.force.is_empty() && force.is_some();
-        if straight {
-            let end = snapped(stroke.points[0], at);
+        if straight || drawing.edge.is_some() {
+            let end = match drawing.edge {
+                Some(edge) => edge.follow(at),
+                None => snapped(stroke.points[0], at),
+            };
             stroke.points.truncate(1);
             stroke.force.truncate(1);
             if end != stroke.points[0] {
@@ -301,12 +325,16 @@ impl Ink {
         let Drawing {
             key,
             mut stroke,
+            edge,
             moved,
         } = self.drawing.take()?;
         // A millisecond's slack, so a hold timed to the step is held.
         let held = now - moved >= HOLD_TO_STRAIGHTEN - 1e-3;
+        // A stroke along the ruler's edge is a line already: smoothing leaves its two ends.
         let smooth = smoothed(&stroke.points);
-        let made: Vec<Stroke> = match straightened(&stroke.points).filter(|_| held) {
+        let made: Vec<Stroke> = match straightened(&stroke.points)
+            .filter(|_| held && edge.is_none())
+        {
             Some(line) => vec![stroke.along(line.to_vec())],
             None => match recognised(&smooth).filter(|_| self.recognise && stroke.nib.pen_like()) {
                 Some(shape) => shape
@@ -641,6 +669,10 @@ pub(crate) struct ShowInk {
     pub(crate) width: Width,
     /// Whether the touch tool bar's 「직선」 holds lines straight, as ⇧ does.
     pub(crate) straight: bool,
+    /// The ruler lying on the slide (viewer.md 「펜 보조 기능」), none while 「자」 is off, and
+    /// what the press that took it stands off its middle by, in slide heights.
+    pub(crate) ruler: Option<Ruler>,
+    pub(crate) ruler_grab: Option<Vec2>,
 }
 
 impl Default for ShowInk {
@@ -674,6 +706,8 @@ impl ShowInk {
             swallow_press: false,
             width: Width::Medium,
             straight: false,
+            ruler: None,
+            ruler_grab: None,
         }
     }
 

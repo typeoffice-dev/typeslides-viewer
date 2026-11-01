@@ -211,6 +211,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_dropped_signature_is_told_on_a_warning_bar() {
+        let mut v = Viewer::default();
+        v.hidden_answered(Ok(Saved::FileSignatureDropped));
+        assert_eq!(
+            v.hide_bar,
+            Some((MessageKind::Warning, Message::from(VIEWER_SIGNATURE_DROPPED)))
+        );
+        v.hidden_answered(Ok(Saved::File));
+        assert_eq!(v.hide_bar, None);
+    }
+
+    #[test]
     fn the_targets_are_the_picked_slides_or_the_one_shown() {
         assert_eq!(targets_of(&BTreeSet::new(), 3), BTreeSet::from([3]));
         assert_eq!(

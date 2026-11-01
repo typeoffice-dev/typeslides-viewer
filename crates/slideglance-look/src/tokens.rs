@@ -779,6 +779,22 @@ pub mod show {
     /// The selection-colour outline around a picked stroke's box, in points (viewer.md
     /// 「치수」 고른 잉크).
     pub const INK_PICK: f32 = 2.0;
+    /// The ruler lying on the slide (viewer.md 「치수」 자): its length and thickness in slide
+    /// heights, the marks' lengths (a millimetre's, five's and a
+    /// centimetre's) and the numbers' and the angle's sizes as shares of the thickness, how far
+    /// outside an edge a stroke starts to follow it (slide heights) and how near a multiple of
+    /// 15° the magnet draws it (degrees).
+    pub const RULER_LENGTH: f32 = 1.0;
+    pub const RULER_THICKNESS: f32 = 0.09;
+    pub const RULER_MARKS: [f32; 3] = [0.12, 0.20, 0.32];
+    pub const RULER_NUMBER: f32 = 0.24;
+    pub const RULER_ANGLE: f32 = 0.30;
+    pub const RULER_REACH: f32 = 0.02;
+    pub const RULER_MAGNET: f32 = 2.0;
+    /// The ruler's body: `#EEF2F6` at 80 %; its edge, marks, numbers and angle: `#3B4652`.
+    pub const RULER_BODY: Color32 = Color32::from_rgb(0xEE, 0xF2, 0xF6);
+    pub const RULER_BODY_OPACITY: f32 = 0.8;
+    pub const RULER_INK: Color32 = Color32::from_rgb(0x3B, 0x46, 0x52);
     /// The dots of the pen menu's widths row, thinnest first, in points: as wide as each width
     /// draws on a slide 1152 points high, twice over (viewer.md 「치수」 펜 메뉴의 펜 굵기).
     pub const PEN_WIDTHS: [f32; 3] = [4.2, 8.4, 16.8];

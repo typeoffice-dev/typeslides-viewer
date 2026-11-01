@@ -87,6 +87,8 @@ impl Viewer {
                 self.ink.can_undo() || self.show_ink().is_some_and(|t| t.ink.can_undo())
             }
             Need::InkClip => !self.ink.clipboard.is_empty(),
+            Need::Ruler => self.show_ink().is_some_and(|t| t.ruler.is_some()),
+            Need::InkReplay => self.can_replay_ink(),
             Need::InkRedo => {
                 self.ink.can_redo() || self.show_ink().is_some_and(|t| t.ink.can_redo())
             }
@@ -187,6 +189,7 @@ impl Viewer {
             | Command::InkSelect
             | Command::ShapeRecognition
             | Command::Pencil
+            | Command::Ruler
             | Command::StraightLine => self.tool_on(command),
             Command::InkBar => self.bar_open(Bar::Ink),
             Command::ToolsBar => self.bar_open(Bar::Controls),
@@ -257,6 +260,12 @@ impl Viewer {
     pub fn run(&mut self, ctx: &Context, command: Command) -> bool {
         if !self.enabled(command) {
             return false;
+        }
+        // A replay under way ends with the next thing asked of the window, which is not done.
+        if self.replay.is_some() && command != Command::InkReplay {
+            self.replay = None;
+            ctx.request_repaint();
+            return true;
         }
         // A show or a PDF export asks first while font groups the presentation needs were not
         // fetched (viewer.md 「글꼴」 쇼나 PDF 앞의 확인).
@@ -383,8 +392,13 @@ impl Viewer {
             | Command::InkSelect
             | Command::ShapeRecognition
             | Command::Pencil
+            | Command::Ruler
             | Command::StraightLine => return self.run_show_tool(command),
+            Command::RulerTurnLeft | Command::RulerTurnRight => {
+                return self.turn_ruler(ctx, command == Command::RulerTurnRight);
+            }
             Command::InkBar => self.toggle_bar(Bar::Ink),
+            Command::InkReplay => return self.replay_ink(ctx),
             Command::CopyInk => return self.copy_picked_ink(ctx),
             Command::PasteInk => return self.paste_ink(),
             Command::ToolsBar => self.toggle_bar(Bar::Controls),

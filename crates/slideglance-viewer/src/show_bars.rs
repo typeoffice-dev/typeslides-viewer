@@ -59,7 +59,7 @@ pub(crate) enum InkBarItem {
 }
 
 /// The ink tools bar's items (mockup `VWB_INK`).
-pub(crate) const INK_BAR: [InkBarItem; 15] = [
+pub(crate) const INK_BAR: [InkBarItem; 17] = [
     InkBarItem::Button(Command::Pen),
     InkBarItem::Button(Command::Pencil),
     InkBarItem::Button(Command::Highlighter),
@@ -70,8 +70,10 @@ pub(crate) const INK_BAR: [InkBarItem; 15] = [
     InkBarItem::Dot,
     InkBarItem::Rule,
     InkBarItem::Button(Command::StraightLine),
+    InkBarItem::Button(Command::Ruler),
     InkBarItem::Button(Command::ShapeRecognition),
     InkBarItem::Rule,
+    InkBarItem::Button(Command::InkReplay),
     InkBarItem::Button(Command::UndoInk),
     InkBarItem::Button(Command::RedoInk),
     InkBarItem::Button(Command::ClearInk),
