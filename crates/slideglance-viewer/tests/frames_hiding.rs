@@ -8,6 +8,7 @@
 //! | 「뷰어 · 숨긴 슬라이드 바로 가기 메뉴」 | `hide_hidden_menu` |
 //! | 「뷰어 · 슬라이드를 숨기지 못함」 | `hide_locked` |
 //! | 「뷰어 웹 · 숨긴 슬라이드를 저장하지 않음」 | `hide_memory` |
+//! | 「뷰어 · 서명을 제거함」 | `hide_signed` |
 //!
 //! The presentation is the canvas's test deck: 「words」, 「columns」 and 「hidden」, whose slide
 //! element states `show={false}`.
@@ -28,9 +29,9 @@ use slideglance_l10n::Localizer;
 use slideglance_look::widgets::MessageKind;
 use slideglance_session::Session;
 use slideglance_viewer::commands::Command;
-use slideglance_viewer::keys::{VIEWER_HIDE_FAILED, VIEWER_HIDE_MEMORY};
+use slideglance_viewer::keys::{VIEWER_HIDE_FAILED, VIEWER_HIDE_MEMORY, VIEWER_HIDE_SIGNATURE};
 use slideglance_viewer::{View, Viewer, resources};
-use support::{Framed, deck_in, framed, scratch, viewer_in};
+use support::{Framed, deck_in, framed, scratch, signed_pptx_in, viewer_in};
 
 const WINDOW: (f32, f32) = (1280.0, 800.0);
 
@@ -183,6 +184,44 @@ fn a_presentation_in_memory_is_hidden_there_and_says_so_once() {
     assert!(v.bar().is_none(), "said once");
 }
 
+/// A viewer showing the signed PPTX file `Plan.pptx` in the scratch folder `name`, and that file.
+fn signed_viewer(name: &str) -> (Viewer, PathBuf) {
+    let dir = scratch(name);
+    let file = signed_pptx_in(&dir, "Plan.pptx");
+    let mut v = viewer_in(&dir);
+    v.open_path(&file);
+    support::opened(&mut v);
+    (v, file)
+}
+
+/// The names of the entries of the package `file`.
+fn entries(file: &Path) -> Vec<String> {
+    let zip = zip::ZipArchive::new(std::io::Cursor::new(std::fs::read(file).unwrap())).unwrap();
+    zip.file_names().map(|n| n.unwrap().to_string()).collect()
+}
+
+#[test]
+fn hiding_a_slide_of_a_signed_file_says_that_its_signature_was_removed() {
+    let ctx = Context::default();
+    let (mut v, file) = signed_viewer("hide-signed");
+    assert!(entries(&file).contains(&"_xmlsignatures/sig1.xml".to_string()));
+    assert!(v.run(&ctx, Command::HideSlide));
+    until(&ctx, &mut v, |v| v.bar().is_some());
+    let bar = v.bar().unwrap();
+    assert_eq!(
+        (bar.kind, bar.message.key),
+        (MessageKind::Warning, VIEWER_HIDE_SIGNATURE)
+    );
+    assert_eq!(hidden(&v), vec![0, 2]);
+    assert!(
+        !entries(&file)
+            .iter()
+            .any(|n| n.starts_with("_xmlsignatures/")),
+        "{:?}",
+        entries(&file)
+    );
+}
+
 fn harness(v: Viewer) -> Harness<'static, Framed> {
     harness_in(v, Language::Korean)
 }
@@ -260,7 +299,16 @@ fn memory_snapshot() {
     harness(v).snapshot("hide_memory");
 }
 
-/// The list's menu and the two bars fit in the pseudo language, Korean and English.
+#[test]
+fn signed_snapshot() {
+    let ctx = Context::default();
+    let (mut v, _) = signed_viewer("hide-signed-shot");
+    v.run(&ctx, Command::HideSlide);
+    until(&ctx, &mut v, |v| v.bar().is_some());
+    harness(v).snapshot("hide_signed");
+}
+
+/// The list's menu and the three bars fit in the pseudo language, Korean and English.
 #[test]
 fn every_hiding_frame_fits_in_every_language() {
     let ctx = Context::default();
@@ -283,5 +331,11 @@ fn every_hiding_frame_fits_in_every_language() {
         v.run(&ctx, Command::HideSlide);
         let h = harness_in(v, language);
         pseudo::assert_fits(h.output(), screen, &format!("memory bar, {language:?}"));
+
+        let (mut v, _) = signed_viewer(&format!("hide-signed-fits-{language:?}"));
+        v.run(&ctx, Command::HideSlide);
+        until(&ctx, &mut v, |v| v.bar().is_some());
+        let h = harness_in(v, language);
+        pseudo::assert_fits(h.output(), screen, &format!("signature bar, {language:?}"));
     });
 }
