@@ -5600,6 +5600,7 @@ dependencies = [
  "image",
  "jiff",
  "libc",
+ "libm",
  "log",
  "rustix 1.1.5",
  "serde",
