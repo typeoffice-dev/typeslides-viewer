@@ -21,7 +21,7 @@ use slideglance_model::deck::Deck;
 use slideglance_session::{Saved, SessionError};
 
 use crate::commands::{Command, Notation, SLIDE_LIST_MENU, left_out_of_menus, shortcut_text};
-use crate::keys::{VIEWER_HIDE_FAILED, VIEWER_HIDE_MEMORY};
+use crate::keys::{VIEWER_HIDE_FAILED, VIEWER_HIDE_MEMORY, VIEWER_HIDE_SIGNATURE};
 use crate::shown::Shown;
 use crate::{Viewer, reason, shown_in_show};
 
@@ -181,10 +181,14 @@ impl Viewer {
     }
 
     /// Says what came of hiding or showing slides: nothing when it was written to the
-    /// presentation's file, once that it lives only in memory, and why it was refused.
+    /// presentation's file, that a digital signature was removed by writing it, once that it
+    /// lives only in memory, and why it was refused.
     pub(crate) fn hidden_answered(&mut self, result: Result<Saved, SessionError>) {
         self.hide_bar = match result {
             Ok(Saved::File) => None,
+            Ok(Saved::FileSignatureDropped) => {
+                Some((MessageKind::Warning, Message::from(VIEWER_HIDE_SIGNATURE)))
+            }
             Ok(Saved::Memory) if self.memory_told => None,
             Ok(Saved::Memory) => {
                 self.memory_told = true;

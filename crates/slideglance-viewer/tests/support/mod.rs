@@ -14,6 +14,8 @@ pub mod common;
 pub mod export;
 pub mod media;
 pub mod motion;
+#[path = "../../../slideglance-session/tests/common/signed.rs"]
+pub mod signed;
 pub mod touch;
 
 use egui::{Rect, Theme, pos2};
@@ -198,6 +200,54 @@ pub fn pptx_in(dir: &Path, name: &str) -> PathBuf {
     let bytes = slideglance_doc::export_pptx(&files, ENTRY, Some(&common::app_fonts())).unwrap();
     let path = dir.join(name);
     std::fs::write(&path, bytes).unwrap();
+    std::fs::canonicalize(&path).unwrap()
+}
+
+/// The canvas's test deck exported as the PPTX file `name` in `dir` and signed
+/// ([`signed::signed`]).
+pub fn signed_pptx_in(dir: &Path, name: &str) -> PathBuf {
+    let path = pptx_in(dir, name);
+    let zip = std::fs::read(&path).unwrap();
+    std::fs::write(&path, signed::signed(&zip)).unwrap();
+    path
+}
+
+/// The canvas's test deck exported as the PPTX file `name` in `dir` with its central directory
+/// lost, so only the local headers of its entries are left to read.
+pub fn damaged_pptx_in(dir: &Path, name: &str) -> PathBuf {
+    let path = pptx_in(dir, name);
+    let zip = std::fs::read(&path).unwrap();
+    let end = zip
+        .windows(4)
+        .rposition(|w| w == [b'P', b'K', 5, 6])
+        .expect("the end of central directory record");
+    let directory = u32::from_le_bytes(zip[end + 16..end + 20].try_into().unwrap()) as usize;
+    std::fs::write(&path, &zip[..directory]).unwrap();
+    path
+}
+
+/// A compound file that holds the `PP40` stream of a PowerPoint 4.0 presentation and no
+/// `PowerPoint Document`: the format before PowerPoint 97, which is not read.
+pub fn old_format_presentation() -> Vec<u8> {
+    let mut file = cfb::CompoundFile::create(Cursor::new(Vec::new())).unwrap();
+    file.create_stream("/PP40")
+        .unwrap()
+        .write_all(&[0; 600])
+        .unwrap();
+    file.flush().unwrap();
+    file.into_inner().into_inner()
+}
+
+/// The binary presentation `name` of `tests/fixtures/binary` copied into `dir`.
+pub fn ppt_in(dir: &Path, name: &str) -> PathBuf {
+    let path = dir.join(name);
+    std::fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/binary")
+            .join(name),
+        &path,
+    )
+    .unwrap();
     std::fs::canonicalize(&path).unwrap()
 }
 
