@@ -133,13 +133,39 @@ fn drawing(name: &str) -> (Harness<'static, Framed>, PathBuf, Rect) {
     (h, file, slide)
 }
 
+/// How many pixels of the frame the pen's red covers within `s`.
+fn red_in(h: &mut Harness<'static, Framed>, s: Rect) -> usize {
+    let image = h.render().expect("the frame renders");
+    let mut n = 0;
+    for y in (s.top() as u32)..(s.bottom() as u32) {
+        for x in (s.left() as u32)..(s.right() as u32) {
+            let [r, g, b, _] = image.get_pixel(x, y).0;
+            if r > 150 && g < 90 && b < 90 {
+                n += 1;
+            }
+        }
+    }
+    n
+}
+
 #[test]
 fn a_stroke_drawn_in_the_normal_view_is_written_into_the_file_at_its_end() {
     let (mut h, file, slide) = drawing("draw-write");
     let before = std::fs::read(&file).unwrap();
     assert!(traces(&h.state().viewer).is_empty());
+    let base = red_in(&mut h, slide);
     drag(&mut h, &line(slide, 0.2, 0.6, 0.5));
+    // The stroke is on the screen as soon as it ends, before the session has written it.
+    assert!(
+        red_in(&mut h, slide) > base + 100,
+        "the pending stroke is drawn"
+    );
     until(&mut h, |v| traces(v) == [1]);
+    support::settle(&mut h, |s| &s.viewer);
+    assert!(
+        red_in(&mut h, slide) > base + 100,
+        "the written stroke is drawn"
+    );
     assert_ne!(std::fs::read(&file).unwrap(), before, "written");
     // The strokes written are the presentation's, not pending ink: none is left to draw.
     until(&mut h, |v| v.bar().is_none());
@@ -320,6 +346,7 @@ fn the_bars_over_the_slide_snapshot() {
     run(&mut h, Command::ViewBar);
     drag(&mut h, &line(slide, 0.2, 0.6, 0.5));
     until(&mut h, |v| traces(v) == [1]);
+    support::settle(&mut h, |s| &s.viewer);
     h.snapshot("draw_bars");
 }
 
@@ -349,6 +376,7 @@ fn the_folded_bar_and_the_tool_off_snapshots() {
     run(&mut h, Command::ViewBar);
     drag(&mut h, &line(slide, 0.2, 0.6, 0.5));
     until(&mut h, |v| traces(v) == [1]);
+    support::settle(&mut h, |s| &s.viewer);
     // 「접기」 leaves the grip; the pen stays on and draws.
     h.query_all_by_label("막대 메뉴").next().unwrap().click();
     h.run();
