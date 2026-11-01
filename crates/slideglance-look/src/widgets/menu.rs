@@ -21,7 +21,7 @@ pub enum MenuKind {
     /// White, with a `#D0D0D0` border and a corner radius of 8.
     #[default]
     Light,
-    /// `#2B2B2B`, with a `#3D3D3D` border, a corner radius of 10 and 20 point rows.
+    /// `#2B2B2B`, with a `#3D3D3D` border, a corner radius of 10 and 13 point names.
     Dark,
 }
 
@@ -251,13 +251,13 @@ impl Widget for MenuItem<'_> {
             .shortcut
             .as_ref()
             .map(|s| line(ui, s, m.shortcut, FontFamily::Proportional, m.faint));
-        let icon = match self.kind {
-            MenuKind::Light => IconSize::S16,
-            MenuKind::Dark => IconSize::S20,
-        };
         // At the touch sizes the checked row is filled in place of its checkmark, and no row
         // keeps the checkmark's place (mockup `.vk-full .vk-menu.popmenu`).
         let touch = form::Metrics::of(ui).touch();
+        let icon = match (self.kind, touch) {
+            (MenuKind::Dark, true) => IconSize::S20,
+            _ => IconSize::S16,
+        };
         let mark = match touch {
             true => None,
             false => self.checked.map(|_| Icon::Checkmark),

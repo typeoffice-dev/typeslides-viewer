@@ -68,10 +68,11 @@ pub mod text {
     pub const PAGE_TITLE: f32 = 24.0;
     /// The presenter view's top tools' names (viewer.md 「치수」 발표자 보기 · 위 도구: 이름 12).
     pub const DARK_TOOL: f32 = 12.0;
-    /// The dark menu's row names (viewer.md 「치수」 발표자 보기 · 메뉴).
-    pub const DARK_MENU: f32 = 20.0;
-    /// The dark menu's shortcuts (viewer.md 「치수」 발표자 보기 · 메뉴).
-    pub const DARK_MENU_SHORTCUT: f32 = 18.0;
+    /// The dark menu's row names at a pointer: PowerPoint's menu text, 13 (viewer.md 「치수」
+    /// 발표자 보기 · 메뉴).
+    pub const DARK_MENU: f32 = 13.0;
+    /// The dark menu's shortcuts at a pointer (viewer.md 「치수」 발표자 보기 · 메뉴).
+    pub const DARK_MENU_SHORTCUT: f32 = 12.0;
     /// A light menu row's shortcut (mockup `.popmenu small`).
     pub const MENU_SHORTCUT: f32 = 10.5;
     /// The line under a name in a status indicator's popover: the slides it is used on, why it
@@ -185,16 +186,17 @@ pub mod menu {
     pub const LIGHT_MIN_WIDTH: f32 = 170.0;
     /// The space above and below a light separator (mockup `.popmenu hr`).
     pub const LIGHT_SEPARATOR_MARGIN: f32 = 4.0;
-    /// A dark row's space at its ends and above and below its text (viewer.md: 9 x 22).
-    pub const DARK_PADDING: (f32, f32) = (22.0, 9.0);
-    /// A dark menu's narrowest width (viewer.md: 330 or more).
-    pub const DARK_MIN_WIDTH: f32 = 330.0;
+    /// A dark row's space at its ends and above and below its text (viewer.md: 4 x 16, a row
+    /// 24 high as PowerPoint's menu rows are).
+    pub const DARK_PADDING: (f32, f32) = (16.0, 4.0);
+    /// A dark menu's narrowest width (viewer.md: 196 or more).
+    pub const DARK_MIN_WIDTH: f32 = 196.0;
     /// The dark menu's corner radius (viewer.md).
     pub const DARK_RADIUS: u8 = 10;
     /// The space above and below a dark separator (mockup `.vw-menu hr`).
-    pub const DARK_SEPARATOR_MARGIN: f32 = 6.0;
+    pub const DARK_SEPARATOR_MARGIN: f32 = 5.0;
     /// The space above and below the dark menu's rows (mockup `.vw-menu`).
-    pub const DARK_MARGIN: Margin = Margin::symmetric(0, 8);
+    pub const DARK_MARGIN: Margin = Margin::symmetric(0, 4);
     /// The dark menu's shadow: 0 12 32 at 50 % black (mockup `.vw-menu`).
     pub const DARK_SHADOW: Shadow = Shadow {
         offset: [0, 12],
@@ -871,12 +873,12 @@ pub mod show {
     /// preview (mockup `.vw-jump`).
     pub const GRID_HEADING_GAP: f32 = 32.0;
     pub const GRID_NUMBER_GAP: f32 = 10.0;
-    /// The pen menu's colours: swatches 22 across, 10 apart, edged `#555555`, the chosen one
+    /// The pen menu's colours: swatches 18 across, 8 apart, edged `#555555`, the chosen one
     /// ringed 2 wide in `#E0E0E0` 2 outside it (mockup `.vw-colors`).
-    pub const SWATCH: f32 = 22.0;
+    pub const SWATCH: f32 = 18.0;
     /// A swatch at the touch sizes.
     pub const TOUCH_SWATCH: f32 = 28.0;
-    pub const SWATCH_GAP: f32 = 10.0;
+    pub const SWATCH_GAP: f32 = 8.0;
     /// The gap between swatches at the touch sizes, and between the row's name and its first
     /// swatch (mockup `.vk-full .vk-menu .vw-colors`, `.popmenu div` gap).
     pub const TOUCH_SWATCH_GAP: f32 = 6.0;
