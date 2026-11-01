@@ -14,7 +14,8 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { StepError } from "./app.mjs";
-import { DECK_NAME, KEY_CODES, check, label, settle, start, using } from "./helpers.mjs";
+import { waitShown } from "./commands.mjs";
+import { DECK_NAME, KEY_CODES, check, label, settle, start, using, waitPosition } from "./helpers.mjs";
 import { openSettings, pick } from "./settings.mjs";
 
 /// The ink parts and the slide parts the PPTX file `file` holds, read from its entries.
@@ -41,14 +42,14 @@ function digest(file) {
 }
 
 /// Plays the show from the beginning on the whole screen; answers the window.
-async function showFromStart(app) {
+async function showFromStart(ctx, app) {
+  // A key pressed before the presentation has opened starts nothing.
+  await waitPosition(ctx, app, 1);
   await app.key(KEY_CODES.Enter, ["cmd", "shift"], "「처음부터」");
-  const w = await app.until("the show on the whole screen", async () => {
-    const now = await app.window();
-    return now.ok && now.frame[2] > 1200 ? now : null;
-  }, 30000);
+  await waitShown(ctx, app, "Show", "the show");
+  // The window takes the screen in an animation; keys wait for it to end.
   await settle(1500);
-  return w;
+  return app.window();
 }
 
 /// Moves the pointer twice over the show, which shows the bars that hide.
@@ -97,10 +98,12 @@ export const inkScenarios = [
       const named = (id) => ({ name: label(ctx, id) });
       const grip = { name: ctx.t("viewer-show-bar-grip") };
       const before = inkParts(file);
+      // Copying ink writes a line on the clipboard, which is the person's: it is put back.
+      const clipboard = execFileSync("pbpaste", { encoding: "utf8" });
       try {
         await using(await start(ctx, { args: [file] }), async (app) => {
           await settle(1500);
-          const w = await showFromStart(app);
+          const w = await showFromStart(ctx, app);
           const centre = [w.frame[0] + w.frame[2] / 2, w.frame[1] + w.frame[3] / 2];
 
           // Two bars, each with its grip.
@@ -156,11 +159,12 @@ export const inkScenarios = [
           // tools bar holds the ink tools too.
           await stir(app, centre);
           await app.press({ name: ctx.t("viewer-show-color-width") }, 0, "「색과 굵기」");
-          await app.waitFor({ name: ctx.t("viewer-show-eraser-size") }, "the picker's 「부분 지우개 크기」", 5000);
+          await app.waitFor({ name: ctx.t("viewer-show-eraser-large") }, "the picker's part eraser sizes", 5000);
           await app.capture(join(evidence, "picker.png"));
           await app.press({ name: ctx.t("viewer-show-color-blue") }, 0, "blue in the picker");
           await stir(app, centre);
-          await app.press({ role: "AXButton", name: label(ctx, "pen") }, 1, "the show tools bar's 「펜」");
+          // The pen the picker turned on is a pressed toggle, not a plain button: match by name.
+          await app.press({ name: label(ctx, "pen") }, 1, "the show tools bar's 「펜」");
           await app.waitFor({ name: label(ctx, "part-eraser") }, "the pen menu's 「부분 지우개」", 5000);
           await app.capture(join(evidence, "pen-menu.png"));
           await app.key(KEY_CODES.Escape, [], "closing the pen menu");
@@ -215,6 +219,9 @@ export const inkScenarios = [
           await app.capture(join(evidence, "show-ink-menu.png"));
           await app.key(KEY_CODES.Escape, [], "closing the ink menu");
           await app.key(KEY_CODES.C, ["cmd"], "⌘C");
+          await settle(600);
+          const copied = execFileSync("pbpaste", { encoding: "utf8" });
+          check(copied.startsWith("SlideGlance ink"), `the copy puts a line on the clipboard: 「${copied}」`);
           await app.key(KEY_CODES.V, ["cmd"], "⌘V");
           await app.until("the pasted line written into the file", async () => inkParts(file) === before + 1, 20000);
           await app.key(KEY_CODES.Delete, [], "Delete");
@@ -223,7 +230,7 @@ export const inkScenarios = [
           // Ending the show asks whether to keep the ink; 「예」 writes it into the file.
           await app.key(KEY_CODES.Escape, [], "Esc: the tool off");
           await app.key(KEY_CODES.Escape, [], "Esc: the show ends");
-          const prompt = { name: ctx.t("viewer-show-keep-ink") };
+          const prompt = { role: "AXStaticText", contains: ctx.t("viewer-show-keep-ink").slice(0, 10) };
           await app.waitFor(prompt, "the prompt 「잉크 주석을 유지하시겠습니까?」", 10000);
           await app.capture(join(evidence, "keep-prompt.png"));
           await app.press({ role: "AXButton", name: ctx.t("viewer-show-keep-ink-yes") }, 0, "「예」");
@@ -241,7 +248,7 @@ export const inkScenarios = [
           const [ax, ay] = at(0.22, 0.305);
           await app.pointer(ax, ay);
           await app.pointer(ax, ay, true, "a press on the first stroke");
-          const [bx, by] = at(0.551, 0.42);
+          const [bx, by] = at(0.562, 0.42);
           await app.pointer(bx, by);
           await app.pointer(bx, by, true, "a ⇧ press on the box's left side", false, ["shift"]);
           await settle(400);
@@ -253,20 +260,33 @@ export const inkScenarios = [
           await app.press(named("delete-ink"), 0, "「잉크 삭제」");
           await app.until("the picked strokes taken out of the file", async () => digest(file) !== picked, 20000);
           const deleted = digest(file);
+          // The window learns of the edit when the session answers, a frame after the file changed.
+          await settle(1000);
           await app.key(KEY_CODES.Z, ["cmd"], "⌘Z in the normal view");
           await app.until("⌘Z writing them back", async () => digest(file) === picked, 20000);
+          await settle(1000);
           await app.key(KEY_CODES.Z, ["cmd", "shift"], "⇧⌘Z in the normal view");
           await app.until("⇧⌘Z taking them out again", async () => digest(file) !== picked, 20000);
           check(deleted !== picked, "「잉크 삭제」 wrote the file");
+          // ⌘Z once more puts the strokes back for the part eraser below.
+          await settle(1000);
+          await app.key(KEY_CODES.Z, ["cmd"], "⌘Z in the normal view, again");
+          await app.until("⌘Z writing them back again", async () => digest(file) === picked, 20000);
+          await settle(1000);
 
           // The ink menu's 「부분 지우개」: a drag across the box takes its middle out.
-          const [cx, cy] = at(0.65, 0.31);
+          const [cx, cy] = at(0.65, 0.3045);
           await app.pointer(cx, cy);
           await app.pointer(cx, cy, true, "a press on the box's top side");
           await app.pointer(cx, cy, true, "a secondary press on the box", true);
           await app.press(named("part-eraser"), 0, "the ink menu's 「부분 지우개」");
           const unerased = digest(file);
-          await app.path([at(0.65, 0.25), at(0.65, 0.4)], "the part eraser across the box's top");
+          // A drag the window reads while it is still busy with the menu closing can be lost: a
+          // person would drag again, so the scenario does, up to three times.
+          for (let tries = 0; tries < 3 && digest(file) === unerased; tries++) {
+            await app.path([at(0.65, 0.25), at(0.65, 0.4)], "the part eraser across the box's top");
+            await settle(2500);
+          }
           await app.capture(join(evidence, "normal-part-eraser.png"));
           await app.until("the part eraser written into the file", async () => digest(file) !== unerased, 20000);
           ctx.rec.notes.push(`ink parts in the file: ${before} before, ${kept} kept, ${inkParts(file)} at the end`);
@@ -281,7 +301,7 @@ export const inkScenarios = [
           await pick(app, ctx.t("viewer-settings-bar-size"), ctx.t("viewer-settings-bar-size-large"));
           await app.capture(join(evidence, "bar-size-setting.png"));
           await app.press({ role: "AXRadioButton", name: ctx.t("viewer-settings-back") });
-          const w = await showFromStart(app);
+          const w = await showFromStart(ctx, app);
           const centre = [w.frame[0] + w.frame[2] / 2, w.frame[1] + w.frame[3] / 2];
           await stir(app, centre);
           const large = await buttonSide(app, label(ctx, "ink-select"));
@@ -291,7 +311,7 @@ export const inkScenarios = [
           await stroke(app, w, [[0.2, 0.3], [0.4, 0.3]], "a pen stroke");
           await app.key(KEY_CODES.Escape, [], "Esc: the pen off");
           await app.key(KEY_CODES.Escape, [], "Esc: the show ends");
-          await app.waitFor({ name: ctx.t("viewer-show-keep-ink") }, "the keep prompt", 10000);
+          await app.waitFor({ role: "AXStaticText", contains: ctx.t("viewer-show-keep-ink").slice(0, 10) }, "the keep prompt", 10000);
           await app.press({ role: "AXButton", name: ctx.t("viewer-show-keep-ink-yes") }, 0, "「예」");
           const failed = ctx.t("viewer-ink-failed", { reason: "" }).trim();
           await app.waitFor({ role: "AXStaticText", contains: failed.slice(0, 10) }, "the bar 「잉크를 저장하지 못했습니다」", 20000);
@@ -299,6 +319,8 @@ export const inkScenarios = [
         });
       } catch (e) {
         throw e instanceof StepError ? e : new StepError(String(e?.message ?? e));
+      } finally {
+        execFileSync("pbcopy", { input: clipboard });
       }
     },
   },

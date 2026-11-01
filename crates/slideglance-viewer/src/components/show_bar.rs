@@ -281,13 +281,17 @@ impl ShowBar {
                     .inner_margin(m.padding)
                     .show(ui, |ui| {
                         ui.spacing_mut().item_spacing = vec2(gap, gap);
+                        // A centred layout takes all the room it is given across the bar, and an
+                        // area gives the size it had the frame before: the room is the buttons'.
                         match self.upright {
                             true => {
                                 ui.set_min_width(m.button);
+                                ui.set_max_width(m.button);
                                 ui.vertical_centered(add).inner
                             }
                             false => {
                                 ui.set_min_height(m.button);
+                                ui.set_max_height(m.button);
                                 ui.horizontal_centered(add).inner
                             }
                         }

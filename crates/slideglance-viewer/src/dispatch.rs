@@ -385,7 +385,7 @@ impl Viewer {
             | Command::Pencil
             | Command::StraightLine => return self.run_show_tool(command),
             Command::InkBar => self.toggle_bar(Bar::Ink),
-            Command::CopyInk => return self.copy_picked_ink(),
+            Command::CopyInk => return self.copy_picked_ink(ctx),
             Command::PasteInk => return self.paste_ink(),
             Command::ToolsBar => self.toggle_bar(Bar::Controls),
             Command::PartEraser => match self.view {

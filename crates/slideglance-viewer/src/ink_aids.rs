@@ -117,6 +117,23 @@ pub(crate) fn erased(points: &[Pos2], at: Pos2, reach: f32) -> Option<Vec<Vec<Po
     Some(pieces)
 }
 
+/// The points an eraser passes between `from` and `to`, `to` last: the line is cut into steps
+/// of at most `step` so a quick move leaves no gap an eraser's circle could slip through. At
+/// most [`SWEEP_LIMIT`] points come back; a longer line is cut into that many equal steps.
+pub(crate) fn swept(from: Pos2, to: Pos2, step: f32) -> Vec<Pos2> {
+    let length = (to - from).length();
+    if !(length.is_finite() && step.is_finite() && step > 0.0) || length <= step {
+        return vec![to];
+    }
+    let count = ((length / step).ceil() as usize).clamp(1, SWEEP_LIMIT);
+    (1..=count)
+        .map(|i| from + (to - from) * (i as f32 / count as f32))
+        .collect()
+}
+
+/// The most points [`swept`] gives for one move.
+pub(crate) const SWEEP_LIMIT: usize = 256;
+
 /// The part of the segment `a` to `b` within `reach` of `at`, as the segment's parameters where
 /// it enters and leaves that circle, clipped to the segment; `None` when it stays outside.
 fn circle_span(a: Pos2, b: Pos2, at: Pos2, reach: f32) -> Option<(f32, f32)> {
@@ -264,6 +281,31 @@ pub(crate) fn line_strokes(lines: &[Rect]) -> Vec<[Pos2; 2]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_swept_move_leaves_no_step_longer_than_the_step_and_is_bounded() {
+        let points = swept(pos2(0.0, 0.0), pos2(100.0, 0.0), 3.0);
+        assert_eq!(points.last(), Some(&pos2(100.0, 0.0)));
+        let mut last = pos2(0.0, 0.0);
+        for p in &points {
+            assert!((*p - last).length() <= 3.0 + 1e-3, "{last:?} {p:?}");
+            last = *p;
+        }
+        assert_eq!(
+            swept(pos2(0.0, 0.0), pos2(2.0, 0.0), 3.0),
+            vec![pos2(2.0, 0.0)]
+        );
+        // A crafted move across a huge distance gives a bounded number of points.
+        assert_eq!(
+            swept(pos2(0.0, 0.0), pos2(1e9, 0.0), 3.0).len(),
+            SWEEP_LIMIT
+        );
+        assert_eq!(
+            swept(pos2(0.0, 0.0), pos2(f32::INFINITY, 0.0), 3.0).len(),
+            1
+        );
+        assert_eq!(swept(pos2(0.0, 0.0), pos2(9.0, 0.0), f32::NAN).len(), 1);
+    }
 
     #[test]
     fn a_held_line_snaps_to_the_nearest_45_degree_direction() {
