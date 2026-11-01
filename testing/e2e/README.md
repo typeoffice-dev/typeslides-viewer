@@ -34,6 +34,13 @@ later, Google Chrome, the `wasm-bindgen` CLI of the version `Cargo.lock` pins, a
 terminal granted Accessibility and Screen Recording. Playwright is `playwright-core` 1.64.1, which
 drives the installed Chrome and downloads no browser.
 
+The desktop scenarios sign their scratch app bundle (`SlideGlance Viewer E2E.app`) on every run with the
+code-signing identity "SlideGlance E2E" of the login keychain, a fixed identifier and a designated
+requirement that names the certificate, not the code's hash; macOS therefore sees the same client
+across builds and keeps what the person allowed it once (the Automation prompt for QuickTime
+Player). `desktop/signing-identity.sh` makes the identity once per Mac; a run without it fails
+naming that script, and never falls back to an ad-hoc signature.
+
 The playback scenario renders with the builder's CLI: `SLIDEGLANCE_SG` when set, else `sg` under
 the builder checkout's `target/release` or `target/debug` (`cargo build --release -p
 slideglance-cli` there); a build older than that checkout's last commit is refused, since its frames

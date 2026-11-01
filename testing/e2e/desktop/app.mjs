@@ -27,6 +27,14 @@ import { readPng } from "../lib/png.mjs";
 /// The bundle identifier of the scratch bundle; never the shipped app's.
 const BUNDLE_ID = "dev.slideglance.viewer.e2e";
 
+/// The code-signing identity the scratch bundle is signed with on every run: a self-signed
+/// certificate of this Mac's login keychain (`signing-identity.sh` makes it). Its private key
+/// stays in that keychain, never in a repository or a release.
+export const SIGNING_IDENTITY = "SlideGlance E2E";
+
+/// How long `codesign` may take: a keychain prompt waiting for the person is a failure, not a wait.
+const SIGN_TIMEOUT_MS = 60000;
+
 /// Wraps `binary` in `<dir>/SlideGlance Viewer E2E.app`, once per lane.
 export function bundle(binary, dir) {
   const app = join(dir, "SlideGlance Viewer E2E.app");
@@ -46,7 +54,73 @@ export function bundle(binary, dir) {
 </dict></plist>
 `,
   );
+  sign(app);
   return app;
+}
+
+/// The SHA-1 hash of the signing identity's certificate, from the login keychain. Throws, naming
+/// how to make the identity, when it is not there: an ad-hoc signature is never used instead, as
+/// it gives the bundle a new identity on every build and macOS asks again for each permission
+/// (the Automation prompt for QuickTime Player among them).
+export function identityHash() {
+  let listed;
+  try {
+    listed = execFileSync("/usr/bin/security", ["find-identity", "-p", "codesigning"], {
+      encoding: "utf8",
+    });
+  } catch (e) {
+    throw new Error(`the keychain's code-signing identities cannot be listed: ${e.message}`);
+  }
+  const line = listed.split("\n").find((l) => l.includes(`"${SIGNING_IDENTITY}"`));
+  const hash = line?.match(/\b([0-9A-F]{40})\b/)?.[1];
+  if (!hash) {
+    throw new Error(
+      `no code-signing identity "${SIGNING_IDENTITY}" in the login keychain; run ` +
+        `testing/e2e/desktop/signing-identity.sh once (the desktop scenarios are not run with an ad-hoc signature)`,
+    );
+  }
+  return hash;
+}
+
+/// The designated requirement of the scratch bundle: its identifier and the signing
+/// certificate's hash, never the code's own hash, so that macOS (TCC) sees the same client
+/// across builds.
+export function designatedRequirement(hash) {
+  return `designated => identifier "${BUNDLE_ID}" and certificate leaf = H"${hash.toLowerCase()}"`;
+}
+
+/// Signs `app` with the signing identity, a fixed identifier and the certificate-based
+/// designated requirement, and checks the result; throws when any step fails.
+function sign(app) {
+  const hash = identityHash();
+  try {
+    execFileSync(
+      "/usr/bin/codesign",
+      [
+        "--force",
+        "--sign",
+        hash,
+        "--identifier",
+        BUNDLE_ID,
+        `-r=${designatedRequirement(hash)}`,
+        app,
+      ],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: SIGN_TIMEOUT_MS },
+    );
+    execFileSync("/usr/bin/codesign", ["--verify", "--strict", app], { stdio: "pipe" });
+    const shown = execFileSync("/usr/bin/codesign", ["-d", "-r-", app], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    if (!shown.includes(`H"${hash.toLowerCase()}"`)) {
+      throw new Error(`the designated requirement does not name the certificate: ${shown.trim()}`);
+    }
+  } catch (e) {
+    const why = e.killed
+      ? `codesign did not finish in ${SIGN_TIMEOUT_MS} ms (a keychain prompt for the "${SIGNING_IDENTITY}" key is waiting; allow it once)`
+      : `${e.stderr ?? ""}${e.message}`.trim();
+    throw new Error(`signing ${app} with "${SIGNING_IDENTITY}" failed: ${why}`);
+  }
 }
 
 /// The accessibility driver over the app `pid`: one request per line, one answer per line.
