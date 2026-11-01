@@ -32,3 +32,31 @@ fn a_viewed_pptx_inflates_its_picture_from_the_package_and_releases_it_past_the_
         "inflated from the package"
     );
 }
+
+/// A viewed PPTX file reads its pictures' linked files from beside it, each when first asked
+/// for; a package held in memory reaches none.
+#[test]
+fn a_viewed_pptx_file_reads_its_linked_files_from_beside_it() {
+    let dir = std::env::temp_dir().join(format!("sg-session-linked-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let pptx = slideglance_doc::export_pptx(&deck_files(), ENTRY, None).unwrap();
+    std::fs::write(dir.join("deck.pptx"), &pptx).unwrap();
+    std::fs::write(dir.join("linked.png"), b"linked bytes").unwrap();
+    let origin = PackageOrigin::File(dir.join("deck.pptx"));
+    let s = Session::view_pptx(origin, &ReadLimits::default(), None).unwrap();
+    let linked = s.linked().expect("a source for a file");
+    assert_eq!(
+        linked.get("linked.png").as_deref(),
+        Some(&b"linked bytes"[..])
+    );
+    assert_eq!(linked.get("//server/share/linked.png"), None);
+    let memory = Session::view_pptx(
+        PackageOrigin::Memory(pptx.into()),
+        &ReadLimits::default(),
+        None,
+    )
+    .unwrap();
+    assert!(memory.linked().is_none());
+    std::fs::remove_dir_all(&dir).unwrap();
+}

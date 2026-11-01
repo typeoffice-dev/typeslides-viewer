@@ -12,6 +12,7 @@ use slideglance_doc::{UnreadFace, VariantSelection, VariantSettings};
 use slideglance_font::AppFonts;
 use slideglance_l10n::Message;
 use slideglance_model::deck::Deck;
+use slideglance_model::linked::LinkedSource;
 use slideglance_registry::Sites;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_session::SourceState;
@@ -89,6 +90,12 @@ impl Shown {
     #[must_use]
     pub fn files(&self) -> &Sources {
         &self.snapshot.files
+    }
+
+    /// Where the presentation's linked pictures are read from.
+    #[must_use]
+    pub fn linked(&self) -> Option<&Arc<dyn LinkedSource>> {
+        self.snapshot.linked.as_ref()
     }
 
     /// The app font set the presentation is measured in.

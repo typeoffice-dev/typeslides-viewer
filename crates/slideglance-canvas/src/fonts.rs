@@ -6,6 +6,7 @@ use std::sync::Arc;
 use slideglance_doc::{DeckFiles, LayoutFailure, text_resolver};
 use slideglance_font::{AppFonts, CjkPlatform, FontMapping, FontResolver, default_font_mapping};
 use slideglance_model::deck::Deck;
+use slideglance_model::linked::LinkedSource;
 use slideglance_render::{RenderOptions, TextFonts, UiLanguage};
 
 /// The faces a build's words are drawn in. Made again when the build changes, since the
@@ -19,6 +20,8 @@ pub struct DeckFonts {
     mapping: FontMapping,
     /// The language the renderer's own text (a chart's display-unit name) is drawn in.
     ui_language: UiLanguage,
+    /// Where the files the deck's pictures link are read from; `None` reaches none.
+    linked: Option<Arc<dyn LinkedSource>>,
 }
 
 impl DeckFonts {
@@ -40,6 +43,7 @@ impl DeckFonts {
             resolver,
             mapping: default_font_mapping(),
             ui_language: UiLanguage::default(),
+            linked: None,
         })
     }
 
@@ -56,6 +60,14 @@ impl DeckFonts {
         self.ui_language = language;
     }
 
+    /// Draws the deck's linked pictures from `linked`, the source its owner made
+    /// (`slideglance_session::Session::linked`), from the next drawing; `None` draws every link
+    /// as one reaching no file. What the canvas keeps was drawn with the source before; the
+    /// caller drops it ([`crate::CanvasState::invalidate`]) when it changed.
+    pub fn set_linked(&mut self, linked: Option<Arc<dyn LinkedSource>>) {
+        self.linked = linked;
+    }
+
     /// The options a slide is drawn with. The fallback lists are PowerPoint for Mac's
     /// wherever the canvas runs, as the layout measures them.
     #[must_use]
@@ -67,6 +79,7 @@ impl DeckFonts {
                 platform: CjkPlatform::MacOs,
             }),
             ui_language: self.ui_language,
+            linked: self.linked.as_deref(),
             ..RenderOptions::default()
         }
     }

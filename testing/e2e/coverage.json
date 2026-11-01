@@ -884,6 +884,9 @@
         "frame:뷰어 · 슬라이드 쇼 · 카메오",
         "state:슬라이드 쇼와 발표자 보기 · 카메오"
       ]
+    },
+    "desktop/linked-pictures": {
+      "covers": []
     }
   },
   "waiting": {

@@ -1117,6 +1117,7 @@ impl Viewer {
         self.fonts = session.built().map(|built| {
             DeckFonts::new(&built.deck, session.files(), session.fonts()).map(|mut fonts| {
                 fonts.set_ui_language(drawn);
+                fonts.set_linked(session.linked().cloned());
                 fonts
             })
         });

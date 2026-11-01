@@ -13,9 +13,10 @@ use slideglance_doc::{
     Work, deck_config, import_pptx_deferred, place_diagnostics, variant_settings,
 };
 #[cfg(not(target_arch = "wasm32"))]
-use slideglance_doc::{disk_path, read_deck_file, remove_deck_file, write_deck_file};
+use slideglance_doc::{LinkedReader, disk_path, read_deck_file, remove_deck_file, write_deck_file};
 use slideglance_font::AppFonts;
 use slideglance_model::assets::ASSET_BUDGET;
+use slideglance_model::linked::LinkedSource;
 use slideglance_pptx::{PackageOrigin, ReadLimits};
 
 use crate::SessionError;
@@ -134,6 +135,8 @@ pub struct Session {
     variants: Arc<VariantSettings>,
     /// What names the slides of the PPTX package the session views; `None` for a deck folder.
     package: Option<Arc<PackageNames>>,
+    /// Where the files the deck's pictures link are read from ([`Session::linked`]).
+    linked: Option<Arc<dyn LinkedSource>>,
     #[cfg(not(target_arch = "wasm32"))]
     followed: Option<Followed>,
     /// What a drain found changed from outside while a window held the changes
@@ -198,6 +201,7 @@ impl Session {
             variant: VariantSelection::default(),
             variants: Arc::default(),
             package: None,
+            linked: None,
             #[cfg(not(target_arch = "wasm32"))]
             followed: None,
             #[cfg(not(target_arch = "wasm32"))]
@@ -330,6 +334,7 @@ impl Session {
         #[cfg(not(target_arch = "wasm32"))]
         {
             session.followed = followed;
+            session.read_linked();
         }
         Ok(session)
     }
@@ -380,7 +385,32 @@ impl Session {
             watch: Some(watch),
             waker: None,
         });
+        session.read_linked();
         Ok(session)
+    }
+
+    /// Where the files the deck's pictures link (`a:blip@r:link`, `asvg:svgBlip@r:link`)
+    /// are read from, for the renderer's `RenderOptions::linked`: the deck folder, or the
+    /// folder of the PPTX file, each file read when a drawn picture first needs it, as
+    /// PowerPoint 16.114 loads a reachable linked picture without asking. Made again when a
+    /// viewed PPTX file is imported again, so a linked file changed meanwhile is read again;
+    /// an edit keeps it, since no edit makes a link. `None` for a deck held in memory and in
+    /// the browser, which reach no file.
+    pub fn linked(&self) -> Option<&Arc<dyn LinkedSource>> {
+        self.linked.as_ref()
+    }
+
+    /// Makes the reader of the deck's linked files for where the deck lives.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn read_linked(&mut self) {
+        let Some(followed) = &self.followed else {
+            return;
+        };
+        let folder = match &followed.place {
+            Place::Folder(folder) => folder.root.as_path(),
+            Place::Package(package) => package.file.parent().unwrap_or(Path::new("")),
+        };
+        self.linked = Some(Arc::new(LinkedReader::new(folder)));
     }
 
     /// The states of the deck the screens draw: where its builds stand, the program writing
@@ -959,7 +989,11 @@ impl Session {
                         {
                             Arc::make_mut(names).slide_ids = slide_ids;
                         }
-                        Ok(self.take_import(files))
+                        let changed = self.take_import(files);
+                        if changed {
+                            self.read_linked();
+                        }
+                        Ok(changed)
                     }
                     Err(e) => {
                         // The deck as last imported stays shown, with no bar; the next change
