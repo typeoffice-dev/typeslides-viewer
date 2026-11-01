@@ -37,7 +37,7 @@ use std::time::{Duration, Instant};
 
 use slideglance_doc::{BuildProgress, DocError, InkEdit, VariantSelection};
 use slideglance_font::AppFonts;
-use slideglance_pptx::{PackageOrigin, ReadLimits, Unlocking};
+use slideglance_pptx::{CryptoError, PackageOrigin, PptxError, ReadLimits, Unlocking};
 
 use crate::snapshot::Snapshot;
 use crate::state::BuildState;
@@ -86,6 +86,10 @@ pub enum Event<P> {
         hidden: bool,
         result: Result<Saved, SessionError>,
     },
+    /// The PPTX file viewed changed on disk and fails its integrity check, which the person had
+    /// waived for the bytes it had before: it is not imported, and the window asks again. The
+    /// unlocking holds the password alone.
+    Unverified { file: PathBuf, unlocking: Unlocking },
     /// The deck is built in another document variant ([`SessionThread::set_variant`]); the
     /// snapshot of its build follows ([`Event::Built`]).
     Variant(VariantSelection),
@@ -430,7 +434,21 @@ impl<P> Worker<P> {
         match session.poll() {
             // A drain that changed nothing the deck builds from (the write lock, a gone
             // folder) still changes what the screens show of the session.
-            Ok(_) => self.send(Event::Built(Snapshot::take(session, self.describe))),
+            Ok(_) => {
+                let refused = matches!(
+                    session.take_reimport_problem(),
+                    Some(DocError::Read(PptxError::Encryption(
+                        CryptoError::Integrity
+                    )))
+                );
+                if refused
+                    && let Some((file, unlocking)) = session.package_file()
+                    && !self.send(Event::Unverified { file, unlocking })
+                {
+                    return false;
+                }
+                self.send(Event::Built(Snapshot::take(session, self.describe)))
+            }
             Err(e) => self.send(Event::Failed(e)),
         }
     }

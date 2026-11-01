@@ -418,19 +418,25 @@ fn an_encrypted_pptx_opens_with_its_password_and_is_imported_again_with_it_k_tim
     }
 }
 
-/// A package whose integrity check does not match is refused after the right password unless
-/// it is opened unverified, as the person answers PowerPoint's question.
-#[test]
-fn an_encrypted_pptx_failing_its_integrity_check_opens_only_unverified() {
-    let mut bytes = encrypted(&package(&deck_files()), "tika", 9);
+/// `bytes` with one character of the keyed hash its descriptor holds changed, the package left
+/// as it was: the right password opens it only when its integrity check is waived.
+fn failing_its_check(bytes: &[u8]) -> Vec<u8> {
+    let mut bytes = bytes.to_vec();
     let attribute = b"encryptedHmacValue=\"";
     let at = bytes
         .windows(attribute.len())
         .position(|w| w == attribute)
         .expect("the agile descriptor names its keyed hash")
         + attribute.len();
-    // One base64 character of the keyed hash changed, the package left as it was.
     bytes[at] = if bytes[at] == b'A' { b'B' } else { b'A' };
+    bytes
+}
+
+/// A package whose integrity check does not match is refused after the right password unless
+/// it is opened unverified, as the person answers PowerPoint's question.
+#[test]
+fn an_encrypted_pptx_failing_its_integrity_check_opens_only_unverified() {
+    let bytes = failing_its_check(&encrypted(&package(&deck_files()), "tika", 9));
     let origin = || PackageOrigin::Memory(bytes.clone().into());
     let limits = ReadLimits::default();
     assert!(matches!(
@@ -449,6 +455,91 @@ fn an_encrypted_pptx_failing_its_integrity_check_opens_only_unverified() {
     };
     let s = Session::view_pptx_unlocked(origin(), &limits, &unverified, None, None).unwrap();
     assert_eq!(s.state().build, BuildState::Built { slides: 2 });
+}
+
+/// The answer to the integrity question is for the bytes the file had. A save with the same
+/// bytes keeps it; a file that changed and fails its check again is not imported and says so,
+/// once, the unlocking kept holds the password alone, and a file that changed and passes its
+/// check is imported without a question.
+#[test]
+fn a_waived_integrity_check_holds_for_the_bytes_it_was_given_for_k_times() {
+    let dir = scratch("follow-pptx-waived");
+    let file = dir.join("talk.pptx");
+    let zips = [package(&deck_files()), package(&retitled("Regions"))];
+    let waived = failing_its_check(&encrypted(&zips[0], "tika", 9));
+    std::fs::write(&file, &waived).unwrap();
+    let limits = ReadLimits::default();
+    let unverified = Unlocking {
+        password: Some("tika".into()),
+        open_unverified: true,
+    };
+    let mut s = Session::view_pptx_unlocked(
+        PackageOrigin::File(file.clone()),
+        &limits,
+        &unverified,
+        None,
+        None,
+    )
+    .unwrap();
+    let (_, kept) = s.package_file().expect("a PPTX file is viewed");
+    assert_eq!(kept.password.as_deref(), Some("tika"));
+    assert!(!kept.open_unverified, "an answer is bound to its bytes");
+    let first =
+        Session::view_pptx(PackageOrigin::Memory(zips[0].clone().into()), &limits, None).unwrap();
+    assert_eq!(s.built(), first.built());
+
+    for round in 1..=K {
+        // The same bytes saved again: the answer holds, nothing is asked.
+        save(&file, &waived);
+        settle(&mut s);
+        assert!(s.take_reimport_problem().is_none(), "round {round}");
+        assert!(s.reimport_problem().is_none(), "round {round}");
+
+        // Other bytes failing the check: not imported, asked once.
+        let other = failing_its_check(&encrypted(&zips[1], "tika", 20 + round as u8));
+        save(&file, &other);
+        assert!(
+            until(&mut s, |s| s.reimport_problem().is_some()),
+            "round {round}: the file that fails its check was imported"
+        );
+        assert!(
+            matches!(
+                s.take_reimport_problem(),
+                Some(DocError::Read(PptxError::Encryption(
+                    CryptoError::Integrity
+                )))
+            ),
+            "round {round}"
+        );
+        assert!(s.take_reimport_problem().is_none(), "asked once");
+        settle(&mut s);
+        assert_eq!(
+            s.built(),
+            first.built(),
+            "round {round}: the deck shown stays"
+        );
+        assert!(!s.package_file().unwrap().1.open_unverified);
+
+        // The first bytes again: the answer holds for them.
+        save(&file, &waived);
+        assert!(
+            until(&mut s, |s| s.reimport_problem().is_none()),
+            "round {round}: the bytes answered for were refused"
+        );
+        settle(&mut s);
+        assert_eq!(s.built(), first.built(), "round {round}");
+    }
+
+    // Other bytes that pass the check open without a question.
+    let before = s.work();
+    save(&file, &encrypted(&zips[1], "tika", 99));
+    assert!(
+        until(&mut s, |s| s.work().builds > before.builds),
+        "the file that passes its check was not imported: {:?}",
+        s.reimport_problem().map(ToString::to_string)
+    );
+    assert!(s.take_reimport_problem().is_none());
+    assert_ne!(s.built(), first.built());
 }
 
 #[test]
