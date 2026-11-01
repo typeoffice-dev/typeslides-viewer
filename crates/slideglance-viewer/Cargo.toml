@@ -27,6 +27,7 @@ egui.workspace = true
 serde.workspace = true
 unicode-normalization.workspace = true
 sha2.workspace = true
+url.workspace = true
 serde_json.workspace = true
 slideglance-l10n = { workspace = true, features = ["egui"] }
 slideglance-look.workspace = true

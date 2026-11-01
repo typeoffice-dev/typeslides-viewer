@@ -34,7 +34,9 @@ use std::thread;
 use std::time::Duration;
 
 use eframe::egui::{Pos2, Rect};
-use slideglance_viewer::media::{HostCommand, MediaFile, MediaHost, MediaKind, PlayerId};
+use slideglance_viewer::media::{
+    HostCommand, MediaFile, MediaHost, MediaKind, PlayerId, WebAddress,
+};
 use tempfile::TempDir;
 
 /// How often the thread asks the player which media ended.
@@ -183,7 +185,7 @@ impl Worker {
                 io::copy(&mut input, &mut out)?;
                 Ok((path, true))
             }
-            MediaFile::Web(url) => Err(not_media(url)),
+            MediaFile::Web(address) => Err(not_media(address.as_str())),
         }
     }
 
@@ -280,8 +282,8 @@ impl Worker {
         looped: bool,
     ) -> io::Result<()> {
         self.stop(&id);
-        if let MediaFile::Web(url) = file {
-            return open_address(url);
+        if let MediaFile::Web(address) = file {
+            return open_address(address);
         }
         let (path, copy) = self.write(file)?;
         if !cfg!(target_os = "macos") {
@@ -664,30 +666,20 @@ fn quicktime(script: &str) -> io::Result<String> {
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-/// Opens an online video's `url` in the browser; an address of any scheme but `http` and `https`
-/// is refused.
-fn open_address(url: &str) -> io::Result<()> {
-    let lower = url.to_ascii_lowercase();
-    if !(lower.starts_with("https://") || lower.starts_with("http://")) {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            format!("{url} is not a web address"),
-        ));
-    }
-    open_in_system(Path::new(url))
+/// Opens an online video's `address` with the system's URL opener API (`ShellExecuteW` on
+/// Windows, `open` on macOS, `xdg-open` elsewhere): the address is its one argument and no
+/// command line is built from it. [`WebAddress::parse`] already parsed and wrote it out again,
+/// so it is a plain `http` or `https` URL with no user information, white space, control
+/// character or backslash.
+fn open_address(address: &WebAddress) -> io::Result<()> {
+    opener::open(address.as_str()).map_err(io::Error::other)
 }
 
 /// Opens `target` in the app the system gives its kind: a sound or video file of the host's
-/// folder, named for its format by [`format_of`], or a web address [`open_address`] checked.
+/// folder, named for its format by [`format_of`]. The path is the one argument of the system's
+/// opener (`ShellExecuteW` on Windows), never part of a command line.
 fn open_in_system(target: &Path) -> io::Result<()> {
-    let program = if cfg!(target_os = "macos") {
-        "open"
-    } else if cfg!(target_os = "windows") {
-        "explorer.exe"
-    } else {
-        "xdg-open"
-    };
-    Command::new(program).arg(target).spawn().map(drop)
+    opener::open(target).map_err(io::Error::other)
 }
 
 #[cfg(test)]
@@ -786,22 +778,6 @@ mod tests {
         let err = create_new(&planted).expect_err("not followed");
         assert_eq!(err.kind(), io::ErrorKind::AlreadyExists);
         assert_eq!(fs::read(&victim).expect("read"), b"keep");
-    }
-
-    #[test]
-    fn only_a_web_address_opens_in_the_browser() {
-        for url in [
-            "file:///Applications/Calculator.app",
-            "/bin/sh",
-            "javascript:x",
-            "smb://host/x",
-        ] {
-            assert_eq!(
-                open_address(url).expect_err(url).kind(),
-                io::ErrorKind::InvalidInput,
-                "{url}"
-            );
-        }
     }
 
     #[test]
