@@ -20,7 +20,7 @@ use slideglance_model::deck::Deck;
 use slideglance_playback::TransitionKind;
 use slideglance_playback::transition::Transition;
 use slideglance_raster::ImageCache;
-use slideglance_render::RenderOptions;
+use slideglance_render::{RenderError, RenderOptions};
 
 use crate::ahead::Need;
 use crate::drawn::{Ahead, CanvasError, DrawnSlide, SlideCache};
@@ -782,6 +782,13 @@ impl<'a, 'o> Canvas<'a, 'o> {
         let drawn = match state.cache.drawn(self.deck, self.index, &options) {
             Ok(d) => d,
             Err(e) => {
+                // A show's slide that cannot be drawn is placed as it would be, so its host
+                // stands the failure card there; one waiting for faces that are on their way
+                // is not a failure and stays empty until they arrive.
+                let waiting = matches!(e, CanvasError::Render(RenderError::Waiting(_)));
+                if self.playing.is_some() && !waiting {
+                    self.place_undrawn(state, rect, &mut out);
+                }
                 out.error = Some(e);
                 return out;
             }
@@ -1431,6 +1438,18 @@ impl<'a, 'o> Canvas<'a, 'o> {
             scale,
             t.slide_rect(drawn.size()),
         )
+    }
+
+    /// Places the slide of this canvas, which has no drawing, in `rect` by the size the cache
+    /// knows or the deck's, as [`Canvas::show`] places a slide it drew.
+    fn place_undrawn(&self, state: &CanvasState, rect: Rect, out: &mut CanvasOutput) {
+        let size = state.cache.size_ahead(self.deck, self.index);
+        let zoom = self.zoom.unwrap_or(state.zoom);
+        let space = SlideTransform::space(rect, zoom, self.fit_margin);
+        let t = SlideTransform::place(size, space, zoom, Vec2::ZERO);
+        out.transform = Some(t);
+        out.slide = Some(t.slide_rect(size));
+        out.fits = rect.expand(0.5).contains_rect(t.slide_rect(size));
     }
 
     /// The drawing of the slide `from` that a change to this canvas's slide fades out, or

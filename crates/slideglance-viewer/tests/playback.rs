@@ -281,7 +281,7 @@ fn the_change_out_of_a_slide_that_cannot_be_drawn_names_no_error_on_the_slide_it
     let ctx = Context::default();
     let dir = scratch("play-failed-outgoing");
     let deck = MotionDeck {
-        broken: true,
+        broken: Some(1),
         ..MotionDeck::default()
     };
     let file = deck.pptx(&dir, "broken.pptx", r#"<p:showPr loop="0"/>"#);
@@ -328,6 +328,34 @@ fn the_change_out_of_a_slide_that_cannot_be_drawn_names_no_error_on_the_slide_it
     frame_at(&ctx, &mut v, ms, Vec::new());
     assert_eq!(step(&v).map(|(s, k, _)| (s, k)), Some((1, 0)));
     assert_eq!(v.slide_problem().cloned(), first);
+}
+
+#[test]
+fn a_slide_that_cannot_be_drawn_stands_as_its_card_through_the_change_into_it() {
+    let dir = scratch("play-failed-incoming");
+    let deck = MotionDeck {
+        broken: Some(2),
+        ..MotionDeck::default()
+    };
+    let file = deck.pptx(&dir, "broken.pptx", r#"<p:showPr loop="0"/>"#);
+    let session = Session::view_pptx(
+        PackageOrigin::File(file),
+        &READ_LIMITS,
+        Some(common::app_fonts()),
+    )
+    .unwrap();
+    let mut v = built(Viewer::new(session));
+    v.set_view(View::Show);
+    let mut h = framed(v, Language::Korean, (1280.0, 800.0));
+    h.run();
+    h.key_press(Key::Space);
+    h.step();
+    assert_eq!(
+        in_transition(&h.state().viewer).map(|(s, _)| s),
+        Some(1),
+        "the fade into slide 2"
+    );
+    h.get_by_role_and_label(Role::Image, "슬라이드 2를 그리지 못했습니다");
 }
 
 #[test]

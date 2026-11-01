@@ -74,9 +74,9 @@ pub struct MotionDeck {
     /// Whether slides 2 to 4 are a text morphed by word into slide 3 and by letter into
     /// slide 4 ([`MORPH_MS`] each) in place of the steps, the timed slide and the last slide.
     pub morph: bool,
-    /// Whether slide 1 cannot be drawn: [`MotionDeck::pptx`] fills its box with a preset colour
-    /// no table holds, which the package reads and the renderer refuses.
-    pub broken: bool,
+    /// The slide, from 1, that cannot be drawn: [`MotionDeck::pptx`] fills a shape of it with a
+    /// preset colour no table holds, which the package reads and the renderer refuses.
+    pub broken: Option<usize>,
 }
 
 impl MotionDeck {
@@ -196,11 +196,14 @@ export default (
             entries.push((PROPS.to_owned(), EMPTY_PROPS.as_bytes().to_vec()));
         }
         for (entry_name, mut data) in entries {
-            if self.broken && entry_name == "ppt/slides/slide1.xml" {
+            if self
+                .broken
+                .is_some_and(|n| entry_name == format!("ppt/slides/slide{n}.xml"))
+            {
                 let xml = text(&data);
                 let at = xml
                     .find("<a:schemeClr")
-                    .expect("slide 1 fills a shape with a scheme colour");
+                    .expect("the slide fills a shape with a scheme colour");
                 let end = at + xml[at..].find("/>").unwrap() + "/>".len();
                 data = format!("{}{UNKNOWN_COLOUR}{}", &xml[..at], &xml[end..]).into_bytes();
             }
