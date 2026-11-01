@@ -6,7 +6,7 @@
 //! A media file of the deck is handed over as its bytes; a linked file only once it passes the
 //! checks a file link passes (`crate::link_target`) and is a sound or a video, which plays
 //! without asking as PowerPoint plays linked media; an online video by its `http` or `https`
-//! address. A source that passes none of these is not played, and the status line says so.
+//! address, parsed and written out again (`crate::web_address`). A source that passes none of these is not played, and the status line says so.
 
 use std::collections::BTreeMap;
 #[cfg(not(target_arch = "wasm32"))]
@@ -23,6 +23,8 @@ use slideglance_model::deck::Deck;
 use slideglance_playback::Cues;
 use slideglance_playback::{CaptionTrack, MediaSource, PlayerCommand, SlideTimeline};
 pub use slideglance_playback::{MediaKind, MediaState, PlayerId};
+
+pub use crate::web_address::{WebAddress, WebAddressError};
 
 use crate::Viewer;
 use crate::commands::Command;
@@ -46,8 +48,8 @@ pub enum MediaFile {
     /// A linked file on this computer, checked.
     #[cfg(not(target_arch = "wasm32"))]
     Path(PathBuf),
-    /// An address on the web (`http`, `https`): an online video.
-    Web(String),
+    /// An address on the web (`http`, `https`): an online video, checked and written out again.
+    Web(WebAddress),
 }
 
 /// A caption track as the host receives it.
@@ -135,8 +137,8 @@ pub trait MediaHost: Send + Sync {
 pub(crate) enum Unplayable {
     /// A file of the deck the deck does not hold.
     Missing(String),
-    /// A linked file that is not on this computer, not a sound or video, or not there; or any
-    /// linked file in a browser.
+    /// A linked file that is not on this computer, not a sound or video, or not there; any
+    /// linked file in a browser; or an online address that fails [`WebAddress::parse`].
     Linked(String),
 }
 
@@ -181,7 +183,9 @@ fn source_file(
             let name = path.rsplit('/').next().unwrap_or(path).to_owned();
             Ok(MediaFile::Bytes { name, bytes })
         }
-        MediaSource::Linked(url) if source.online() => Ok(MediaFile::Web(url.clone())),
+        MediaSource::Linked(url) if source.online() => WebAddress::parse(url)
+            .map(MediaFile::Web)
+            .map_err(|_| Unplayable::Linked(url.clone())),
         #[cfg(not(target_arch = "wasm32"))]
         MediaSource::Linked(link) => {
             let refused = || Unplayable::Linked(link.clone());
@@ -626,17 +630,27 @@ mod tests {
                 None,
             )
         };
+        let web = |url: &str| MediaFile::Web(WebAddress::parse(url).expect("a web address"));
         assert_eq!(
             file("https://www.youtube.com/embed/x"),
-            Ok(MediaFile::Web("https://www.youtube.com/embed/x".into()))
+            Ok(web("https://www.youtube.com/embed/x"))
         );
+        // The host is handed the address written out again, not the deck's spelling.
         assert_eq!(
-            file("HTTP://example.com/a.mp4"),
-            Ok(MediaFile::Web("HTTP://example.com/a.mp4".into()))
+            file("HTTP://Example.com/a.mp4"),
+            Ok(web("http://example.com/a.mp4"))
         );
         // A script address or a file that is not a sound or a video is not played.
         assert!(file("javascript:alert(1)").is_err());
         assert!(file("file:///etc/passwd").is_err());
+        // A web address that fails the check is reported as a linked file that does not play.
+        for url in [
+            "https://user:pw@a.com/x",
+            "https:///nohost",
+            "https://a.com/\\ x",
+        ] {
+            assert_eq!(file(url), Err(Unplayable::Linked(url.into())), "{url}");
+        }
     }
 
     #[cfg(unix)]

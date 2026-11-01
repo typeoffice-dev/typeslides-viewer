@@ -60,6 +60,9 @@ js-sys = "0.3.106"
 web-sys = "0.3.106"
 notify = "8.2"
 tempfile = "3.27.0"
+# Checked at their latest releases on crates.io, 2026-11-01.
+url = "2.5.8"
+opener = { version = "0.9.0", default-features = false }
 libm = "0.2.16"
 sysinfo = { version = "0.39.6", default-features = false, features = ["system"] }
 fluent-bundle = "0.16.0"
