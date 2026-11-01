@@ -783,8 +783,8 @@ impl<'a, 'o> Canvas<'a, 'o> {
             Ok(d) => d,
             Err(e) => {
                 // A show's slide that cannot be drawn is placed as it would be, so its host
-                // stands the failure card there; one waiting for faces that are on their way
-                // is not a failure and stays empty until they arrive.
+                // stands the failure card there. A slide waiting for faces is no failure and
+                // is not placed here.
                 let waiting = matches!(e, CanvasError::Render(RenderError::Waiting(_)));
                 if self.playing.is_some() && !waiting {
                     self.place_undrawn(state, rect, &mut out);
