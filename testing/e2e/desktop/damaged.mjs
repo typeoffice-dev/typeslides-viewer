@@ -115,7 +115,7 @@ export const damagedScenarios = [
         await app.until("the slides", async () => (await position(ctx, app))?.[1] > 1, 60000);
         await waitPosition(ctx, app, 1);
         await menu(app, label(ctx, "hide-slide"));
-        const warning = ctx.t("viewer-hide-signature");
+        const warning = ctx.t("viewer-signature-dropped");
         await app.waitFor({ role: "AXStaticText", value: warning }, `the bar 「${warning}」`, 60000);
         await settle();
         const shot = await app.capture(join(ctx.evidence, "desktop-hide-signed.png"));

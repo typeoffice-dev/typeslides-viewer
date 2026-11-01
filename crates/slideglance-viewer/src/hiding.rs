@@ -21,7 +21,7 @@ use slideglance_model::deck::Deck;
 use slideglance_session::{Saved, SessionError};
 
 use crate::commands::{Command, Notation, SLIDE_LIST_MENU, left_out_of_menus, shortcut_text};
-use crate::keys::{VIEWER_HIDE_FAILED, VIEWER_HIDE_MEMORY, VIEWER_HIDE_SIGNATURE};
+use crate::keys::{VIEWER_HIDE_FAILED, VIEWER_HIDE_MEMORY, VIEWER_SIGNATURE_DROPPED};
 use crate::shown::Shown;
 use crate::{Viewer, reason, shown_in_show};
 
@@ -186,9 +186,10 @@ impl Viewer {
     pub(crate) fn hidden_answered(&mut self, result: Result<Saved, SessionError>) {
         self.hide_bar = match result {
             Ok(Saved::File) => None,
-            Ok(Saved::FileSignatureDropped) => {
-                Some((MessageKind::Warning, Message::from(VIEWER_HIDE_SIGNATURE)))
-            }
+            Ok(Saved::FileSignatureDropped) => Some((
+                MessageKind::Warning,
+                Message::from(VIEWER_SIGNATURE_DROPPED),
+            )),
             Ok(Saved::Memory) if self.memory_told => None,
             Ok(Saved::Memory) => {
                 self.memory_told = true;

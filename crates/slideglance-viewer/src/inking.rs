@@ -33,7 +33,7 @@ use crate::ink_edit::{
 use crate::ink_select::{Dragging, HANDLE_REACH, start};
 use crate::keys::{
     VIEWER_INK_FAILED, VIEWER_INK_MEMORY, VIEWER_SHOW_KEEP_INK, VIEWER_SHOW_KEEP_INK_NO,
-    VIEWER_SHOW_KEEP_INK_YES,
+    VIEWER_SHOW_KEEP_INK_YES, VIEWER_SIGNATURE_DROPPED,
 };
 use crate::show_ink::{InkColor, Stroke, Width};
 use crate::shown::Shown;
@@ -106,6 +106,13 @@ impl Viewer {
             Ok(InkSaved {
                 saved: Saved::File, ..
             }) => None,
+            Ok(InkSaved {
+                saved: Saved::FileSignatureDropped,
+                ..
+            }) => Some((
+                MessageKind::Warning,
+                Message::from(VIEWER_SIGNATURE_DROPPED),
+            )),
             Ok(_) if self.ink_memory_told => None,
             Ok(_) => {
                 self.ink_memory_told = true;

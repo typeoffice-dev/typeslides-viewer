@@ -78,7 +78,7 @@ impl Session {
             file: file.clone(),
             bytes: bytes.clone(),
         }));
-        let saved = InkSaved {
+        let mut saved = InkSaved {
             saved: self.saved_to(),
             added: change.added.clone(),
         };
@@ -90,7 +90,7 @@ impl Session {
             return Ok(saved);
         }
         #[cfg(not(target_arch = "wasm32"))]
-        let _lock = self.write_ink(slide, &change.package)?;
+        let (_lock, signature_dropped) = self.write_ink(slide, &change.package)?;
         let entry = Entry {
             origin: Origin::Edit,
             changes,
@@ -104,6 +104,10 @@ impl Session {
         }
         self.mark(touched);
         self.build();
+        #[cfg(not(target_arch = "wasm32"))]
+        if signature_dropped {
+            saved.saved = Saved::FileSignatureDropped;
+        }
         Ok(saved)
     }
 
@@ -120,42 +124,45 @@ impl Session {
     }
 
     /// For a session that views a deck folder, takes its write lock for the write that
-    /// follows; for one that views a PPTX file, writes the slide's ink into the package.
+    /// follows; for one that views a PPTX file, writes the slide's ink into the package, and
+    /// says whether that dropped a digital signature.
     #[cfg(not(target_arch = "wasm32"))]
     fn write_ink(
         &mut self,
         slide: usize,
         edits: &[InkPartEdit],
-    ) -> Result<Option<WriteLock>, SessionError> {
+    ) -> Result<(Option<WriteLock>, bool), SessionError> {
         match self.followed.as_mut().map(|f| &mut f.place) {
-            Some(Place::Folder(folder)) => WriteLock::acquire(&folder.root).map(Some),
+            Some(Place::Folder(folder)) => Ok((Some(WriteLock::acquire(&folder.root)?), false)),
             Some(Place::Package(package)) => {
-                let stamp = write_package(&package.file, &package.limits, slide, edits)?;
+                let (stamp, signature_dropped) =
+                    write_package(&package.file, &package.limits, slide, edits)?;
                 package.own = Some(stamp);
-                Ok(None)
+                Ok((None, signature_dropped))
             }
-            None => Ok(None),
+            None => Ok((None, false)),
         }
     }
 }
 
 /// Writes the slide's ink into the PPTX file `file`, read within `limits`, by a file renamed
-/// into its place; returns the file as written.
+/// into its place; returns the file as written and whether writing dropped a digital
+/// signature.
 #[cfg(not(target_arch = "wasm32"))]
 fn write_package(
     file: &Path,
     limits: &ReadLimits,
     slide: usize,
     edits: &[InkPartEdit],
-) -> Result<Stamp, SessionError> {
+) -> Result<(Stamp, bool), SessionError> {
     let io = |error| SessionError::Io {
         path: file.to_path_buf(),
         error,
     };
     let bytes = std::fs::read(file).map_err(io)?;
     let written = set_slide_ink(&bytes, slide, edits, limits).map_err(SessionError::InkPackage)?;
-    if written != bytes {
-        write_by_rename(file, &written).map_err(io)?;
+    if written.bytes != bytes {
+        write_by_rename(file, &written.bytes).map_err(io)?;
     }
-    Stamp::of(file).map_err(io)
+    Ok((Stamp::of(file).map_err(io)?, !written.warnings.is_empty()))
 }

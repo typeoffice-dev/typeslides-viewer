@@ -5,6 +5,8 @@
 //! write is no change from outside.
 
 mod common;
+#[path = "common/signed.rs"]
+mod signed;
 
 use std::collections::BTreeSet;
 use std::io::{Cursor, Read};
@@ -221,6 +223,35 @@ fn slide_part(package: &[u8], index: usize) -> String {
         .next()
         .unwrap();
     format!("ppt/{}", target.trim_start_matches("/ppt/"))
+}
+
+#[test]
+fn ink_in_a_signed_pptx_drops_its_signature_and_says_so() {
+    let dir = scratch("ink-signed");
+    let file = dir.join("talk.pptx");
+    let original = slideglance_doc::export_pptx(&deck_files(), ENTRY, None).unwrap();
+    std::fs::write(&file, signed::signed(&original)).unwrap();
+    let mut s = Session::view_pptx(
+        PackageOrigin::File(file.clone()),
+        &ReadLimits::default(),
+        None,
+    )
+    .unwrap();
+    let kept = s
+        .set_slide_ink(
+            1,
+            &[InkEdit::Add {
+                traces: vec![stroke(2_540_160.0)],
+            }],
+        )
+        .unwrap();
+    assert_eq!(kept.saved, Saved::FileSignatureDropped);
+    let zip = zip::ZipArchive::new(Cursor::new(std::fs::read(&file).unwrap())).unwrap();
+    assert!(
+        !zip.file_names()
+            .any(|n| n.unwrap().starts_with("_xmlsignatures/")),
+        "the signature parts are still in the file"
+    );
 }
 
 #[test]

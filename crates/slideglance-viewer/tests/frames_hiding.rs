@@ -29,7 +29,7 @@ use slideglance_l10n::Localizer;
 use slideglance_look::widgets::MessageKind;
 use slideglance_session::Session;
 use slideglance_viewer::commands::Command;
-use slideglance_viewer::keys::{VIEWER_HIDE_FAILED, VIEWER_HIDE_MEMORY, VIEWER_HIDE_SIGNATURE};
+use slideglance_viewer::keys::{VIEWER_HIDE_FAILED, VIEWER_HIDE_MEMORY, VIEWER_SIGNATURE_DROPPED};
 use slideglance_viewer::{View, Viewer, resources};
 use support::{Framed, deck_in, framed, scratch, signed_pptx_in, viewer_in};
 
@@ -210,7 +210,7 @@ fn hiding_a_slide_of_a_signed_file_says_that_its_signature_was_removed() {
     let bar = v.bar().unwrap();
     assert_eq!(
         (bar.kind, bar.message.key),
-        (MessageKind::Warning, VIEWER_HIDE_SIGNATURE)
+        (MessageKind::Warning, VIEWER_SIGNATURE_DROPPED)
     );
     assert_eq!(hidden(&v), vec![0, 2]);
     assert!(
