@@ -943,9 +943,10 @@
         }
       ],
       "label": "viewer-command-pen",
-      "needs": "Slides",
+      "needs": "Draw",
       "overPages": false,
       "views": [
+        "Normal",
         "Show",
         "Presenter"
       ]
@@ -963,9 +964,10 @@
         }
       ],
       "label": "viewer-command-pen-off",
-      "needs": "Slides",
+      "needs": "Draw",
       "overPages": false,
       "views": [
+        "Normal",
         "Show",
         "Presenter"
       ]
@@ -976,9 +978,10 @@
       "id": "highlighter",
       "inputs": [],
       "label": "viewer-command-highlighter",
-      "needs": "Slides",
+      "needs": "Draw",
       "overPages": false,
       "views": [
+        "Normal",
         "Show",
         "Presenter"
       ]
@@ -989,9 +992,10 @@
       "id": "eraser",
       "inputs": [],
       "label": "viewer-command-eraser",
-      "needs": "Slides",
+      "needs": "Draw",
       "overPages": false,
       "views": [
+        "Normal",
         "Show",
         "Presenter"
       ]
@@ -1012,6 +1016,7 @@
       "needs": "Ink",
       "overPages": false,
       "views": [
+        "Normal",
         "Show",
         "Presenter"
       ]
@@ -1316,9 +1321,10 @@
       "id": "ink-select",
       "inputs": [],
       "label": "viewer-command-ink-select",
-      "needs": "Slides",
+      "needs": "Draw",
       "overPages": false,
       "views": [
+        "Normal",
         "Show",
         "Presenter"
       ]
@@ -1329,7 +1335,7 @@
       "id": "part-eraser",
       "inputs": [],
       "label": "viewer-command-part-eraser",
-      "needs": "Slides",
+      "needs": "Draw",
       "overPages": false,
       "views": [
         "Normal",
@@ -1343,9 +1349,10 @@
       "id": "straight-line",
       "inputs": [],
       "label": "viewer-command-straight-line",
-      "needs": "Slides",
+      "needs": "Draw",
       "overPages": false,
       "views": [
+        "Normal",
         "Show",
         "Presenter"
       ]
@@ -1425,9 +1432,10 @@
       "id": "shape-recognition",
       "inputs": [],
       "label": "viewer-command-shape-recognition",
-      "needs": "Slides",
+      "needs": "Draw",
       "overPages": false,
       "views": [
+        "Normal",
         "Show",
         "Presenter"
       ]
@@ -1445,11 +1453,11 @@
         }
       ],
       "label": "viewer-command-ink-bar",
-      "needs": "Slides",
+      "needs": "Drawable",
       "overPages": false,
       "views": [
-        "Show",
-        "Presenter"
+        "Normal",
+        "Show"
       ]
     },
     {
@@ -1508,9 +1516,10 @@
       "id": "pencil",
       "inputs": [],
       "label": "viewer-command-pencil",
-      "needs": "Slides",
+      "needs": "Draw",
       "overPages": false,
       "views": [
+        "Normal",
         "Show",
         "Presenter"
       ]
@@ -1528,9 +1537,10 @@
         }
       ],
       "label": "viewer-command-ruler",
-      "needs": "Slides",
+      "needs": "Draw",
       "overPages": false,
       "views": [
+        "Normal",
         "Show",
         "Presenter"
       ]
@@ -1557,6 +1567,7 @@
       "needs": "Ruler",
       "overPages": false,
       "views": [
+        "Normal",
         "Show",
         "Presenter"
       ]
@@ -1583,6 +1594,7 @@
       "needs": "Ruler",
       "overPages": false,
       "views": [
+        "Normal",
         "Show",
         "Presenter"
       ]
@@ -1598,6 +1610,37 @@
       "views": [
         "Normal",
         "Show"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "View",
+      "id": "draw",
+      "inputs": [],
+      "label": "viewer-command-draw",
+      "needs": "Drawable",
+      "overPages": false,
+      "views": [
+        "Normal"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "View",
+      "id": "view-bar",
+      "inputs": [
+        {
+          "alt": false,
+          "command": true,
+          "key": "T",
+          "shift": true
+        }
+      ],
+      "label": "viewer-command-view-bar",
+      "needs": "Drawable",
+      "overPages": false,
+      "views": [
+        "Normal"
       ]
     }
   ],
@@ -1688,6 +1731,19 @@
         "separator",
         {
           "check": false,
+          "command": "undo-ink",
+          "label": null,
+          "shortcut": true
+        },
+        {
+          "check": false,
+          "command": "redo-ink",
+          "label": null,
+          "shortcut": true
+        },
+        "separator",
+        {
+          "check": false,
           "command": "find",
           "label": "viewer-command-find.menu",
           "shortcut": true
@@ -1750,6 +1806,25 @@
         {
           "check": true,
           "command": "comments",
+          "label": null,
+          "shortcut": true
+        },
+        "separator",
+        {
+          "check": true,
+          "command": "draw",
+          "label": null,
+          "shortcut": true
+        },
+        {
+          "check": true,
+          "command": "ink-bar",
+          "label": null,
+          "shortcut": true
+        },
+        {
+          "check": true,
+          "command": "view-bar",
           "label": null,
           "shortcut": true
         },
@@ -1928,6 +2003,12 @@
     },
     {
       "command": "reading",
+      "iconOnly": false,
+      "label": null
+    },
+    "separator",
+    {
+      "command": "draw",
       "iconOnly": false,
       "label": null
     },

@@ -997,10 +997,38 @@
       "covers": [
         "frame:뷰어 · 서명을 제거함"
       ]
+    },
+    "desktop/draw-normal": {
+      "covers": [
+        "command:draw@desktop",
+        "command:ink-bar@desktop",
+        "command:view-bar@desktop",
+        "frame:뷰어 · 그리기 · 도구 막대",
+        "frame:뷰어 · 그리기 · 색과 굵기",
+        "frame:뷰어 · 그리기 · 막대 메뉴",
+        "frame:뷰어 · 그리기 · 접은 막대",
+        "frame:뷰어 · 그리기 · 도구 끔"
+      ]
+    },
+    "web/draw-normal": {
+      "covers": [
+        "command:draw@web",
+        "command:view-bar@web",
+        "frame:뷰어 웹 · 그리기"
+      ]
     }
   },
   "waiting": {
     "frame:뷰어 · 설정 · 표시 언어를 바꿈": "V31",
-    "frame:뷰어 웹 · 전체 화면이 없는 쇼": "V35"
+    "frame:뷰어 웹 · 전체 화면이 없는 쇼": "V35",
+    "frame:뷰어 · 그리기 · 막대를 위쪽에 둠": "V31",
+    "frame:뷰어 · 그리기 · 올가미": "V31",
+    "frame:뷰어 · 그리기 · 직접 작성한 슬라이드": "V31",
+    "frame:뷰어 · 그리기 · 저장하지 못함": "V31",
+    "frame:뷰어 · 그리기 · 슬라이드 목록의 잉크": "V31",
+    "frame:뷰어 태블릿 · 그리기": "V31",
+    "frame:뷰어 태블릿 · 그리기 · 더 보기": "V31",
+    "frame:뷰어 태블릿 · 그리기 · 막대 메뉴": "V31",
+    "frame:뷰어 태블릿 · 설정 · 보기": "V31"
   }
 }
