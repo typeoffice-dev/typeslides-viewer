@@ -20,6 +20,7 @@
 //! list, one entry for each slide the deck hides.
 
 mod args;
+mod info;
 mod prompts;
 mod state;
 
@@ -27,6 +28,7 @@ use std::collections::VecDeque;
 
 pub use args::{ArgValue, CallArgs};
 use egui::{Context, Ui};
+pub use info::{Problem, Properties};
 pub use prompts::{Prompt, PromptKind, PromptReason};
 pub use state::{FindState, FrameMode, FrameState, ShowState, ZoomState};
 

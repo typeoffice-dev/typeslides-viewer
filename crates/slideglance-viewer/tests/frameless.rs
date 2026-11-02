@@ -429,3 +429,60 @@ fn the_ink_of_a_show_is_asked_about_as_a_prompt_and_kept_by_a_call() {
         h.step();
     }
 }
+
+/// The test deck as a PPTX package that states a core properties part: a title and an author.
+fn pptx_with_properties(dir: &Path) -> std::path::PathBuf {
+    use std::io::{Cursor, Read, Write};
+    let file = support::pptx_in(dir, "plan.pptx");
+    let mut archive = zip::ZipArchive::new(Cursor::new(std::fs::read(&file).unwrap())).unwrap();
+    let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let options = zip::write::SimpleFileOptions::default();
+    for i in 0..archive.len() {
+        let mut part = archive.by_index(i).unwrap();
+        let name = part.name().unwrap().into_owned();
+        let mut content = Vec::new();
+        part.read_to_end(&mut content).unwrap();
+        let text = || String::from_utf8(content.clone()).unwrap();
+        if name == "_rels/.rels" {
+            content = text()
+                .replace(
+                    "</Relationships>",
+                    "<Relationship Id=\"rIdCore\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/></Relationships>",
+                )
+                .into_bytes();
+        } else if name == "[Content_Types].xml" {
+            content = text()
+                .replace(
+                    "</Types>",
+                    "<Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/></Types>",
+                )
+                .into_bytes();
+        }
+        out.start_file(name, options).unwrap();
+        out.write_all(&content).unwrap();
+    }
+    out.start_file("docProps/core.xml", options).unwrap();
+    out.write_all(
+        b"<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:title>Quarterly plan</dc:title><dc:creator>Ann</dc:creator></cp:coreProperties>",
+    )
+    .unwrap();
+    std::fs::write(&file, out.finish().unwrap().into_inner()).unwrap();
+    file
+}
+
+#[test]
+fn a_package_states_its_properties_and_a_folder_states_none() {
+    let dir = scratch("frameless-properties");
+    let mut v = viewer_in(&dir);
+    v.set_frameless(true);
+    v.open_path(&pptx_with_properties(&dir));
+    support::opened(&mut v);
+    let properties = v.properties().expect("the package states properties");
+    assert_eq!(properties.title.as_deref(), Some("Quarterly plan"));
+    assert_eq!(properties.author.as_deref(), Some("Ann"));
+    assert_eq!(properties.subject, None);
+    assert!(v.problems().is_empty(), "the deck builds clean");
+
+    let folder = opened("frameless-properties-folder", true);
+    assert_eq!(folder.properties(), None);
+}

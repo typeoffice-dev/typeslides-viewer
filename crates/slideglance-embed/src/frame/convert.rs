@@ -3,7 +3,8 @@
 use js_sys::{Array, Error, Object, Reflect};
 use slideglance_font::HostedFace;
 use slideglance_viewer::frameless::{
-    ArgValue, CallArgs, CallError, CommandInfo, FindState, FrameEvent, FrameState, Prompt,
+    ArgValue, CallArgs, CallError, CommandInfo, FindState, FrameEvent, FrameState, Problem, Prompt,
+    Properties,
 };
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen::prelude::JsValue;
@@ -261,4 +262,36 @@ pub(super) fn folder(
         out.insert(path, bytes.to_vec());
     }
     Ok(out)
+}
+
+/// The diagnostics as the array `problems()` resolves to: `[{ slide, code, text }]`.
+pub(super) fn problems(problems: &[Problem]) -> JsValue {
+    problems
+        .iter()
+        .map(|p| {
+            let o = Object::new();
+            set(&o, "slide", optional(p.slide.map(|i| i as f64)));
+            set(&o, "code", p.code);
+            set(&o, "text", p.text.as_str());
+            JsValue::from(o)
+        })
+        .collect::<Array>()
+        .into()
+}
+
+/// The document properties as the object `properties()` resolves to, or `null` for none.
+pub(super) fn properties(properties: Option<Properties>) -> JsValue {
+    let Some(p) = properties else {
+        return JsValue::NULL;
+    };
+    let o = Object::new();
+    set(&o, "title", optional(p.title));
+    set(&o, "subject", optional(p.subject));
+    set(&o, "author", optional(p.author));
+    set(&o, "keywords", optional(p.keywords));
+    set(&o, "description", optional(p.description));
+    set(&o, "lastModifiedBy", optional(p.last_modified_by));
+    set(&o, "created", optional(p.created));
+    set(&o, "modified", optional(p.modified));
+    o.into()
 }

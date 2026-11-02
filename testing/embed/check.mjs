@@ -109,6 +109,10 @@ const closed = await inPage('return await views[0].find("");');
 check(closed === null, "an empty query closes the find");
 const pdf = await inPage('const b = await views[0].exportPdf({}); return [b.length, String.fromCharCode(...b.slice(0, 5))];');
 check(pdf[1] === "%PDF-" && pdf[0] > 1000, `exportPdf resolves with a PDF (${pdf[0]} bytes)`);
+const diagnostics = await inPage("return await views[0].problems();");
+check(Array.isArray(diagnostics) && diagnostics.length === 0, "problems() is empty while the deck builds clean");
+const properties = await inPage("return await views[0].properties();");
+check(properties === null || typeof properties.title !== "undefined", "properties() answers an object or null");
 const bad = await inPage('try { await views[0].setHostedFonts("not an index"); return "ran"; } catch (e) { return e.code; }');
 check(bad === "bad-arguments", "a bad hosted index is refused: bad-arguments");
 

@@ -319,6 +319,18 @@ fn a_slide_that_cannot_be_drawn_is_drawn_alike_with_and_without_the_frame() {
 }
 
 #[test]
+fn a_frameless_viewer_lists_the_build_errors_as_data() {
+    let mut viewer = build_failed_state(&scratch("frame-build-problems"));
+    viewer.set_frameless(true);
+    let problems = viewer.problems();
+    assert!(!problems.is_empty(), "the deck does not build");
+    assert_eq!(problems.len(), viewer.frame_state().problems);
+    // The error stands on the second slide, by its shape's words.
+    assert_eq!(problems[0].slide, Some(1));
+    assert!(!problems[0].code.is_empty() && !problems[0].text.is_empty());
+}
+
+#[test]
 fn folder_gone() {
     let mut h = harness(folder_gone_state(&scratch("frame-build-folder-gone")));
     assert!(h.state().viewer.presentation().is_some());
