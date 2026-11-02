@@ -790,6 +790,56 @@ fn the_more_options_menu_closes_and_opens_the_bars() {
     );
 }
 
+/// A secondary press on the show at `at`.
+fn secondary_press(h: &mut Harness<'static, Framed>, at: Pos2) {
+    h.event(Event::PointerMoved(at));
+    h.run();
+    for pressed in [true, false] {
+        h.event(Event::PointerButton {
+            pos: at,
+            button: PointerButton::Secondary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        });
+        h.run();
+    }
+}
+
+/// With the show tools bar closed, a secondary click on the show opens 「기타 슬라이드 쇼
+/// 옵션」 at the pointer, and a row of it runs; with the bar open the click opens nothing.
+#[test]
+fn a_secondary_click_opens_the_more_options_menu_while_the_show_tools_bar_is_closed() {
+    let (v, _) = opened("ink-more-secondary");
+    let mut h = framed(v, Language::Korean, WINDOW);
+    show(&mut h);
+    stir(&mut h);
+    secondary_press(&mut h, on_show(0.5, 0.5));
+    assert!(
+        h.query_by_label("검은 화면").is_none(),
+        "the bar is open: its button holds the menu"
+    );
+    run(&mut h, Command::ToolsBar);
+    assert!(!h.state().viewer.checked(Command::ToolsBar));
+    secondary_press(&mut h, on_show(0.5, 0.5));
+    h.get_by_label("검은 화면");
+    h.get_by_label("쇼 도구 막대");
+    let black = h.get_by_label("검은 화면").rect();
+    assert!(
+        black.contains(on_show(0.5, 0.5) + vec2(20.0, 20.0)),
+        "the menu stands at the pointer: {black:?}"
+    );
+    h.get_by_label("쇼 도구 막대").click();
+    h.run();
+    assert!(
+        h.state().viewer.checked(Command::ToolsBar),
+        "a row of the menu opens the bar again"
+    );
+    assert!(
+        h.query_by_label("검은 화면").is_none(),
+        "the menu closed with its row"
+    );
+}
+
 #[test]
 fn the_picker_gives_the_pen_its_colour_and_keeps_it_in_the_settings() {
     let (v, _) = opened("ink-picker");

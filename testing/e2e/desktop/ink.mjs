@@ -128,7 +128,12 @@ export const inkScenarios = [
           await app.key(KEY_CODES.T, ["cmd", "shift"], "⇧⌘T");
           await stir(app, centre);
           await app.waitGone(named("more-options"), "the show tools bar closed", 5000);
-          await app.key(KEY_CODES.T, ["cmd", "shift"], "⇧⌘T again");
+          // With the bar closed, a secondary press on the show opens the same menu at the pointer,
+          // and its row 「쇼 도구 막대」 opens the bar again.
+          await app.pointer(centre[0], centre[1], true, "a secondary press on the show", true);
+          await app.waitFor(named("tools-bar"), "the menu row 「쇼 도구 막대」 at the pointer", 5000);
+          await app.capture(join(evidence, "more-at-pointer.png"));
+          await app.press(named("tools-bar"), 0, "the menu row 「쇼 도구 막대」");
           await stir(app, centre);
           await app.waitFor(named("more-options"), "the show tools bar open again", 5000);
 

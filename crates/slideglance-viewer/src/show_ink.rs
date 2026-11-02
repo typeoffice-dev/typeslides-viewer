@@ -657,6 +657,13 @@ pub(crate) struct ShowInk {
     pub(crate) digits: Digits,
     /// Whether the 「기타 슬라이드 쇼 옵션」 command asked for its menu to open.
     pub(crate) more_asked: bool,
+    /// Whether the show tools bar drew the 「기타 슬라이드 쇼 옵션」 button this frame.
+    pub(crate) more_drawn: bool,
+    /// Where the menu of that command stands while the bar's button is not on screen: the
+    /// pointer's place when it opened.
+    pub(crate) more_at: Option<Pos2>,
+    /// Whether that menu has been opened, so that its closing ends it.
+    pub(crate) more_open: bool,
     /// The slide the tools last stood on.
     at: Option<usize>,
     /// How far two fingers on the screen were drawn together or spread since they touched.
@@ -700,6 +707,9 @@ impl ShowInk {
             grid_motion: ListMotion::default(),
             digits: Digits::default(),
             more_asked: false,
+            more_drawn: false,
+            more_at: None,
+            more_open: false,
             at: None,
             pinch: None,
             held_laser: false,

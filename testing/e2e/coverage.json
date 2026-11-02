@@ -934,6 +934,7 @@
         "command:tools-bar@desktop",
         "command:undo-ink@desktop",
         "frame:뷰어 · 슬라이드 쇼 · 도구 막대 다시 열기",
+        "frame:뷰어 · 슬라이드 쇼 · 막대를 닫은 기타 옵션",
         "frame:뷰어 · 슬라이드 쇼 · 두 도구 막대",
         "frame:뷰어 · 슬라이드 쇼 · 도형 인식",
         "frame:뷰어 · 잉크 · 저장 실패",
