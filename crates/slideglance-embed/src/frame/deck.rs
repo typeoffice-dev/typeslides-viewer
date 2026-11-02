@@ -3,9 +3,7 @@
 //! it, and keeps nothing.
 
 use js_sys::{Array, Object, Promise, Reflect};
-use slideglance_viewer::frameless::{
-    DeckInfo, NoteParagraph, NoteRun, OutlineEntry, SlideInfo,
-};
+use slideglance_viewer::frameless::{DeckInfo, NoteParagraph, NoteRun, OutlineEntry, SlideInfo};
 use wasm_bindgen::prelude::{JsValue, wasm_bindgen};
 
 use super::View;

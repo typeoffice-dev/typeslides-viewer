@@ -41,6 +41,11 @@
     <label><input type="checkbox" id="pdfhidden"> hidden slides in the PDF</label>
     <label>setHostedFonts <textarea id="hosted" rows="2" cols="30" placeholder='[{"families":["Calibri"],"bold":false,"italic":false,"url":"/hosted/file.ttf"}]'></textarea></label>
     <button type="button" id="fonts">fetchedFonts</button>
+    <button type="button" id="deckinfo">deckInfo</button>
+    <button type="button" id="outline">outline</button>
+    <button type="button" id="notes">notes(slide)</button>
+    <button type="button" id="problems">problems</button>
+    <button type="button" id="properties">properties</button>
   </form>
   <h2>Commands</h2>
   <div id="commands"></div>
@@ -169,6 +174,11 @@ $("pdf").onclick = () => attempt(first(), "exportPdf", async () => {
   return bytes.length;
 });
 $("hosted").onchange = (e) => attempt(first(), "setHostedFonts", () => first().setHostedFonts(JSON.parse(e.target.value || "[]")));
+$("deckinfo").onclick = () => attempt(first(), "deckInfo", () => first().deckInfo());
+$("outline").onclick = () => attempt(first(), "outline", () => first().outline());
+$("notes").onclick = () => attempt(first(), "notes", () => first().notes(first().state().slide));
+$("problems").onclick = () => attempt(first(), "problems", () => first().problems());
+$("properties").onclick = () => attempt(first(), "properties", () => first().properties());
 $("fonts").onclick = () => attempt(first(), "fetchedFonts", () => first().fetchedFonts());
 $("folder").onchange = async (e) => {
   const picked = [...e.target.files];

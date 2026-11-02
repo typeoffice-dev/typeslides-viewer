@@ -106,6 +106,8 @@ pub enum FrameEvent {
     Refused(Refused),
     /// A presentation was opened and is shown.
     Opened { slides: usize },
+    /// Builds changed these slides ([`Viewer::take_deck_changes`]): a host refreshes only those.
+    Deck(DeckChanges),
     /// The viewer asks the host to let the user choose a presentation (`open`).
     OpenRequest,
 }
@@ -444,6 +446,10 @@ impl Viewer {
         }
         if self.take_open().is_some() {
             self.frame.push(FrameEvent::OpenRequest);
+        }
+        let changes = self.take_deck_changes();
+        if !changes.is_empty() {
+            self.frame.push(FrameEvent::Deck(changes));
         }
         if self.frame.opened != self.frame.opened_announced {
             self.frame.opened_announced = self.frame.opened;

@@ -116,6 +116,29 @@ check(properties === null || typeof properties.title !== "undefined", "propertie
 const bad = await inPage('try { await views[0].setHostedFonts("not an index"); return "ran"; } catch (e) { return e.code; }');
 check(bad === "bad-arguments", "a bad hosted index is refused: bad-arguments");
 
+// What the deck holds: its facts, the outline, the notes with their runs, and the `deck` event.
+const info = await inPage("return await views[0].deckInfo();");
+check(info.slides === 3 && info.size.width > info.size.height, "deckInfo: slides and the slide's size");
+const slide0 = await inPage("return await views[0].slideInfo(0);");
+check(slide0.title === "Quarterly report" && slide0.hasNotes && !slide0.hidden && slide0.layout, `slideInfo(0): ${slide0.title}, notes ${slide0.hasNotes}`);
+check((await inPage("return await views[0].slideInfo(9);")) === null, "slideInfo of a slide the deck lacks is null");
+const outline = await inPage("return await views[0].outline();");
+check(outline.length === 3 && outline[0].notes[0] === "Open with the regions." && outline[2].hidden, "outline lists the slides with their notes and hidden state");
+const notes = await inPage("return await views[0].notes(0);");
+check(notes.length === 1 && notes[0].runs.map((r) => r.text).join("") === "Open with the regions.", "notes(0) are one paragraph of runs");
+const changes = await inPage(`
+  const seen = [];
+  views[0].onEvent((e) => { if (e.type === "deck") seen.push(e); });
+  await views[0].goTo(1);
+  await views[0].run("hide-slide");
+  const end = Date.now() + 20000;
+  while (!seen.length && Date.now() < end) await new Promise((done) => setTimeout(done, 100));
+  const hidden = (await views[0].slideInfo(1)).hidden;
+  await views[0].run("unhide-slide");
+  await views[0].goTo(0);
+  return { seen: seen.map((e) => ({ all: e.all, changed: e.changed })), hidden };`);
+check(changes.seen[0] && !changes.seen[0].all && JSON.stringify(changes.seen[0].changed) === "[1]" && changes.hidden, `a build names the slide it changed: ${JSON.stringify(changes.seen)}`);
+
 // Two canvases of one page: independent views, one compiled module.
 await page.locator("#second").check();
 await page.waitForFunction(() => globalThis.views.length === 2, null, { timeout: 60000 });
