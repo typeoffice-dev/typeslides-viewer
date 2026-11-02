@@ -125,7 +125,7 @@ async function openPage(browser, url, ratio, touch, problems) {
   return { context, page };
 }
 
-const server = await serve(args.dist, args.fonts, Number(args.port ?? 18790));
+const server = await serve(args.dist, args.fonts, { port: Number(args.port ?? 18790) });
 const url = `http://127.0.0.1:${server.address().port}/grid.html`;
 const browser = await chromium.launch({
   executablePath: args.chrome ?? DEFAULT_CHROME,
