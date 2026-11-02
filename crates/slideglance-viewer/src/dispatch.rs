@@ -203,6 +203,7 @@ impl Viewer {
             | Command::ShapeRecognition
             | Command::Pencil
             | Command::Ruler
+            | Command::SegmentEraser
             | Command::StraightLine => self.tool_on(command),
             Command::InkBar => {
                 matches!(self.view, View::Normal | View::Show | View::Presenter)
@@ -411,6 +412,7 @@ impl Viewer {
             | Command::ShapeRecognition
             | Command::Pencil
             | Command::Ruler
+            | Command::SegmentEraser
             | Command::StraightLine => {
                 return match self.view {
                     View::Normal => self.run_draw_tool(command),

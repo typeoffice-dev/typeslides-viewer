@@ -27,8 +27,8 @@ use slideglance_session::{InkSaved, Saved, SessionError};
 use crate::components::InkPick;
 use crate::hosts::ViewerDialog;
 use crate::ink_edit::{
-    EMU_PER_PX, InkEditor, PASTE_OFFSET_EMU, PICK_REACH_PX, Picked, erase_traces, kept_parts,
-    now_ms, recoloured, rewidthed,
+    EMU_PER_PX, InkEditor, PASTE_OFFSET_EMU, PICK_REACH_PX, Picked, erase_segments, erase_traces,
+    kept_parts, now_ms, recoloured, rewidthed,
 };
 use crate::ink_select::{Dragging, HANDLE_REACH, start};
 use crate::keys::{
@@ -511,6 +511,25 @@ impl Viewer {
         }
     }
 
+    /// Takes away the segments of the presentation's strokes of the slide `slide` that a segment
+    /// eraser passed over along `path` (slide pixels) reaching `reach`, as one edit: the stretch
+    /// of a stroke between the places it crosses other strokes of the slide (viewer.md 「잉크
+    /// 편집」 세그먼트 지우개).
+    pub(crate) fn erase_deck_segments(
+        &mut self,
+        deck: &Arc<Deck>,
+        slide: usize,
+        path: &[Pos2],
+        reach: f32,
+    ) {
+        self.ink.change_parts(deck, slide, |parts| {
+            for at in path {
+                erase_segments(parts, *at, reach);
+            }
+            Vec::new()
+        });
+    }
+
     /// Takes away the presentation's stroke of the slide `slide` an eraser at `at` (slide
     /// pixels) touches, whole.
     pub(crate) fn erase_deck_stroke(
@@ -592,7 +611,17 @@ impl Viewer {
             }
             if response.drag_stopped() || response.clicked() {
                 let path = self.ink.take_erase_path();
-                self.erase_deck_ink(&deck, index, &path, self.part_eraser_reach() / scale);
+                match self.ink.segment {
+                    true => self.erase_deck_segments(
+                        &deck,
+                        index,
+                        &path,
+                        self.part_eraser_reach() / scale,
+                    ),
+                    false => {
+                        self.erase_deck_ink(&deck, index, &path, self.part_eraser_reach() / scale)
+                    }
+                }
             }
         } else {
             if response.drag_started()

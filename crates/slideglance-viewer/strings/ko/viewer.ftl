@@ -55,3 +55,4 @@ viewer-draw-area-highlighter = 슬라이드 { $number }, 형광펜, 잉크 획 {
 viewer-draw-area-eraser = 슬라이드 { $number }, 지우개, 잉크 획 { $count }개
 viewer-draw-area-part-eraser = 슬라이드 { $number }, 부분 지우개, 잉크 획 { $count }개
 viewer-draw-area-select = 슬라이드 { $number }, 잉크 선택, 잉크 획 { $count }개
+viewer-draw-area-segment-eraser = 슬라이드 { $number }, 세그먼트 지우개, 잉크 획 { $count }개

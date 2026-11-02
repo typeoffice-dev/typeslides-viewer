@@ -147,4 +147,5 @@ viewer-command-ruler-turn-left = Turn the ruler left
 viewer-command-ruler-turn-right = Turn the ruler right
 viewer-command-ink-replay = Replay ink
 viewer-command-draw = Draw
+viewer-command-segment-eraser = Segment Eraser
 viewer-command-view-bar = View Tools Bar

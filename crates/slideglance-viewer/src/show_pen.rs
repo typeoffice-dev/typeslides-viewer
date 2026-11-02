@@ -259,6 +259,7 @@ impl Viewer {
             Command::Highlighter => tools.tool == Tool::Highlighter,
             Command::Eraser => tools.tool == Tool::Eraser,
             Command::PartEraser => tools.tool == Tool::PartEraser,
+            Command::SegmentEraser => tools.tool == Tool::SegmentEraser,
             Command::InkSelect => tools.tool == Tool::Select,
             Command::StraightLine => tools.straight,
             Command::Ruler => tools.ruler.is_some(),
@@ -310,6 +311,7 @@ impl Viewer {
             Command::Highlighter => tools.choose(Tool::Highlighter, false),
             Command::Eraser => tools.choose(Tool::Eraser, false),
             Command::PartEraser => tools.choose(Tool::PartEraser, false),
+            Command::SegmentEraser => tools.choose(Tool::SegmentEraser, false),
             Command::InkSelect => tools.choose(Tool::Select, false),
             Command::StraightLine => tools.straight = !tools.straight,
             Command::Ruler => {
@@ -585,6 +587,20 @@ impl Viewer {
                 if response.drag_stopped() || response.clicked() {
                     let path = self.ink.take_erase_path();
                     self.erase_deck_ink(&deck, index, &path, part_reach * per_point);
+                }
+            }
+            Tool::SegmentEraser => {
+                if response.is_pointer_button_down_on()
+                    && let Some(p) = response.interact_pointer_pos()
+                {
+                    if let Some(t) = self.tools_mut() {
+                        t.ink.erase_segment(&key, to_slide(p), part);
+                    }
+                    self.ink.erase_along(to_px(p));
+                }
+                if response.drag_stopped() || response.clicked() {
+                    let path = self.ink.take_erase_path();
+                    self.erase_deck_segments(&deck, index, &path, part_reach * per_point);
                 }
             }
             Tool::Select => {
@@ -1064,6 +1080,7 @@ impl Viewer {
             Command::Highlighter,
             Command::Eraser,
             Command::PartEraser,
+            Command::SegmentEraser,
             Command::InkSelect,
         ];
         let ends = [Command::ClearInk, Command::PenOff];

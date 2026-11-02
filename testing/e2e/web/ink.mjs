@@ -30,7 +30,7 @@ function share(image, rgb, tolerance = 24) {
 /// with a pointer (viewer.md 「치수」 도구 막대 크기, 보통): 8 points from the edge, centred on the
 /// screen's height, padding 6, grip 14, buttons 38 and rules 1, 3 apart.
 function inkBar(screen) {
-  const items = ["pen", "pencil", "highlighter", "eraser", "part-eraser", "ink-select", "|", "dot", "|", "straight-line", "ruler", "shape-recognition", "|", "ink-replay", "undo-ink", "redo-ink", "clear-ink"];
+  const items = ["pen", "pencil", "highlighter", "eraser", "part-eraser", "segment-eraser", "ink-select", "|", "dot", "|", "straight-line", "ruler", "shape-recognition", "|", "ink-replay", "undo-ink", "redo-ink", "clear-ink"];
   const [margin, padding, grip, button, gap] = [8, 6, 14, 38, 3];
   const buttons = items.filter((i) => i !== "|").length;
   const rules = items.length - buttons;
