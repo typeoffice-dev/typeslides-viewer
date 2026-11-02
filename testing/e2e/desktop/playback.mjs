@@ -106,7 +106,17 @@ const SRGB = "/System/Library/ColorSync/Profiles/sRGB Profile.icc";
 
 /// The window's pixels, written to `file`.
 function grab(number, file) {
-  execFileSync("/usr/sbin/screencapture", ["-x", "-o", `-l${number}`, file], { timeout: 20000 });
+  // A window being moved, covered or redrawn has no image for a moment: the capture is tried
+  // again, a bounded number of times, before it fails.
+  for (let tries = 1; ; tries++) {
+    try {
+      execFileSync("/usr/sbin/screencapture", ["-x", "-o", `-l${number}`, file], { timeout: 20000 });
+      return;
+    } catch (e) {
+      if (tries >= 4) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250 * tries);
+    }
+  }
 }
 
 /// The capture `file` converted to sRGB through the profile it carries.
