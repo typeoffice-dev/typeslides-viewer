@@ -162,9 +162,21 @@ impl WebMedia {
             if players.is_empty() {
                 return;
             }
-            if let Some(layer) = layer_of(state) {
-                for element in players {
-                    let _ = layer.append_child(&element);
+            match layer_of(state) {
+                Some(layer) => {
+                    for element in players {
+                        let _ = layer.append_child(&element);
+                    }
+                }
+                // No place to show them in: they stop, and the camera goes off.
+                None => {
+                    let ids: Vec<PlayerId> = state.players.keys().cloned().collect();
+                    for id in ids {
+                        stop(state, &id);
+                    }
+                    for (_, element) in std::mem::take(&mut state.cameras) {
+                        release_camera(&element);
+                    }
                 }
             }
         });
@@ -226,7 +238,13 @@ impl Drop for WebMedia {
                 stop(&mut state, &id);
             }
             for (_, element) in std::mem::take(&mut state.cameras) {
-                element.remove();
+                release_camera(&element);
+            }
+            for media in std::mem::take(&mut state.pool.audio)
+                .into_iter()
+                .chain(std::mem::take(&mut state.pool.video))
+            {
+                release_media(&media);
             }
             if let Some(layer) = state.layer.take() {
                 layer.remove();
@@ -381,12 +399,14 @@ fn stop(state: &mut State, id: &PlayerId) {
         let _ = Url::revoke_object_url(&url);
     }
     // A media element a person's action let play stays primed for the next media.
-    if let Some(media) = media.filter(|_| state.silence.is_some()) {
-        media.set_inner_html("");
-        media.remove_attribute("src").ok();
+    let Some(media) = media else {
+        return;
+    };
+    media.set_inner_html("");
+    release_media(&media);
+    if state.silence.is_some() {
         media.set_loop(false);
         media.style().set_css_text("");
-        media.load();
         let pool = match media.tag_name().as_str() {
             "VIDEO" => (&mut state.pool.video, POOL_VIDEO),
             _ => (&mut state.pool.audio, POOL_AUDIO),
@@ -702,20 +722,34 @@ fn camera(state: &mut State, document: &Document, key: (usize, String), rect: Op
         }
         (None, _) => {
             if let Some(element) = state.cameras.remove(&key) {
-                if let Ok(media) = element.clone().dyn_into::<HtmlMediaElement>()
-                    && let Some(stream) = media.src_object()
-                {
-                    let tracks = stream.get_tracks();
-                    for track in tracks.iter() {
-                        if let Ok(track) = track.dyn_into::<MediaStreamTrack>() {
-                            track.stop();
-                        }
-                    }
-                }
-                element.remove();
+                release_camera(&element);
             }
         }
     }
+}
+
+/// Turns the camera feed `element` shows off and takes the element away: every track of its
+/// stream stops, so the browser's camera indicator goes out.
+fn release_camera(element: &HtmlElement) {
+    if let Ok(media) = element.clone().dyn_into::<HtmlMediaElement>() {
+        if let Some(stream) = media.src_object() {
+            for track in stream.get_tracks().iter() {
+                if let Ok(track) = track.dyn_into::<MediaStreamTrack>() {
+                    track.stop();
+                }
+            }
+        }
+        media.set_src_object(None);
+    }
+    element.remove();
+}
+
+/// Lets go of the file `media` plays: it stops, and its source goes, so the browser frees the
+/// file and the blob address behind it.
+fn release_media(media: &HtmlMediaElement) {
+    let _ = media.pause();
+    let _ = media.remove_attribute("src");
+    media.load();
 }
 
 /// A video element in the layer that shows the camera's stream once the browser gives it.
