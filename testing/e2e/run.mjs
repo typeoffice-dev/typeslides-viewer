@@ -27,6 +27,7 @@ import { touchScenarios } from "./web/touch.mjs";
 import { selectScenarios as webSelectScenarios } from "./web/select.mjs";
 import { hidingScenarios as webHidingScenarios } from "./web/hiding.mjs";
 import { failedSlideScenarios } from "./web/failed-slide.mjs";
+import { waitingSlideScenarios } from "./web/waiting-slide.mjs";
 import { inkWebScenarios } from "./web/ink.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -330,7 +331,7 @@ async function main() {
   };
   mkdirSync(shared.evidence, { recursive: true });
   const desktop = desktopScenarios();
-  const web = [...webScenarios(), ...normalViewScenarios(), ...webSelectScenarios, ...webHidingScenarios, ...failedSlideScenarios, ...inkWebScenarios, ...touchScenarios];
+  const web = [...webScenarios(), ...normalViewScenarios(), ...webSelectScenarios, ...webHidingScenarios, ...failedSlideScenarios, ...waitingSlideScenarios, ...inkWebScenarios, ...touchScenarios];
   const implemented = [...desktop, ...web].map((s) => s.id);
   try {
     if (!opts.only || opts.only === "features") await features(browser, implemented);
