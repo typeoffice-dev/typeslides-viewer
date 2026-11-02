@@ -29,8 +29,7 @@
 //! [`CanvasOutput`], [`Mode`], [`Highlight`] and [`HighlightArea`], [`Overlay`] and
 //! [`OverlayStyle`] with [`HandleShape`], [`SlideTransform`], [`Zoom`], [`SlideCache`],
 //! [`DrawnSlide`] with its [`DrawnSlide::element_box`], [`DrawnSlide::element`] and
-//! [`DrawnSlide::element_at`], [`DrawnNotes`], [`Playing`], and the grid of previews: [`Grid`] with its [`GridState`],
-//! [`GridOutput`], [`GridSize`], [`GridStyle`] and [`GridLayout`], and [`RowMotion`]. Edit mode ends at the
+//! [`DrawnSlide::element_at`], [`DrawnNotes`], and [`Playing`]. Edit mode ends at the
 //! [`Intent`]s it hands back: turning one into source patches for the session is the host's.
 
 // The drawing threads share a build's deck, and the deck model nests deep enough that the
@@ -42,12 +41,10 @@ mod canvas;
 mod drawn;
 mod edit;
 mod fonts;
-mod grid;
 mod handle;
 mod highlight;
 mod hit;
 mod layer_pixels;
-mod motion;
 mod notes;
 mod place;
 mod played;
@@ -67,15 +64,9 @@ pub use edit::{
     Side, Words,
 };
 pub use fonts::DeckFonts;
-pub use grid::{
-    GRID_CHOSEN_WIDTH, GRID_GAP, GRID_HOVER_WIDTH, GRID_NUMBER_BAND, GRID_NUMBER_GAP,
-    GRID_NUMBER_TEXT, GRID_STILL_AFTER, GRID_TOP, Grid, GridCell, GridLayout, GridMove, GridOutput,
-    GridSize, GridState, GridStyle,
-};
 pub use handle::ROTATION_REACH;
 pub use highlight::{Highlight, HighlightArea};
 pub use hit::{Answers, LINE_REACH, Target, hit_rule};
-pub use motion::RowMotion;
 pub use notes::{DrawnNotes, NOTES_LIMIT, NotesCache};
 pub use place::{Drop, LEAVE_REACH, Mark, Place, SlideLayout};
 pub use played::{

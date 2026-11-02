@@ -16,12 +16,6 @@ breaking change to it. Versions follow the workspace's.
 - `Highlight::radius`: corners rounded by a radius in slide px; `None` keeps the 2-point rounding.
 - `Highlight::boxed`, `Highlight::quad`, `Highlight::stroke` and `Highlight::paint`, which draws a
   highlight through any mapping from slide px to the screen.
-- `Grid`, `GridState`, `GridOutput`, `GridCell`, `GridSize`, `GridStyle`, `GridLayout`, `GridMove`
-  and the `GRID_*` constants: the deck's slides as a scrolled grid of previews drawn through
-  `SlideCache::picture_ahead`, the viewer's 「여러 슬라이드」 dimensions and colours, for an app that
-  draws its own interface.
-- `RowMotion`: which rows a list of previews draws next to the ones it shows (it was the viewer's
-  `ListMotion`).
 
 ### Changed (breaking)
 

@@ -1,33 +1,30 @@
-// Measures what the deck as a grid of previews costs a page, in the embedding (`setLayout("grid")`
-// on a canvas the size of the web viewer's slide sorter) and in the web viewer's own sorter
-// (「여러 슬라이드」, ⌘2), on the same deck, in the same headless Chrome, at the same viewport.
-// The two pages must be built with the same cargo profile (testing/embed/build.sh builds the
-// embedding with `release`; scripts/build-web.sh takes `WEB_PROFILE=release WEB_OPT=0`).
+// Measures what the deck as a grid of previews costs a page, in the web viewer's own slide sorter
+// (「여러 슬라이드」, ⌘2), in headless Chrome at the viewer.md window size. The page is the one
+// scripts/build-web.sh makes; build it with the cargo profile whatever it is compared with is
+// built with (`WEB_PROFILE=release WEB_OPT=0`).
 //
 // Per run, from a fresh browser context with the deck open:
 //
-// - the grid is opened (embedding: `setLayout("grid")`; viewer: ⌘2) and the canvas is read every
-//   `POLL` ms until its pixels have not changed for `QUIET` ms: `open` is the time to the last
-//   change, `openLongTasks` the main thread's long tasks (over 50 ms) in that time in total,
-//   `openSlowFrames` the animation frames over 50 ms and `openSlowest` the longest of them;
+// - the grid is opened and the canvas is read every `POLL` ms until its pixels have not changed
+//   for `QUIET` ms: `open` is the time to the last change, `openLongTasks` the main thread's long
+//   tasks (over 50 ms) in that time in total, `openSlowFrames` the animation frames over 50 ms and
+//   `openSlowest` the longest of them;
 // - the grid is scrolled by `STEPS` wheel steps of `STEP` px; `scroll`, `scrollLongTasks`,
 //   `scrollSlowFrames` and `scrollSlowest` are the same readings from the first wheel step on;
 // - `memoryMB` is the size of the WebAssembly memories of the page at the end.
 //
-// The median of `--runs` runs is printed per page.
+// The median of `--runs` runs is printed.
 //
-//   node grid-cost.mjs --fonts <font folder> --deck <pptx>
-//        [--embed <embedding page folder>] [--viewer <web viewer page folder>]
-//        [--chrome <binary>] [--runs <n>] [--port <n>]
+//   node grid-cost.mjs --fonts <font folder> --deck <pptx> --viewer <web viewer page folder>
+//        [--chrome <binary>] [--runs <n>]
 //
-// An embedding page folder is what testing/embed/build.sh makes (grid.html, deck.pptx); the
-// viewer's is what scripts/build-web.sh makes.
+// photo-deck.py makes the decks.
 
 import { createHash } from "node:crypto";
 
 import { chromium } from "playwright-core";
 
-import { DEFAULT_CHROME, RENDER_ARGS, serve } from "../web-first-paint/page.mjs";
+import { DEFAULT_CHROME, RENDER_ARGS } from "../web-first-paint/page.mjs";
 import { WebPage } from "../e2e/web/page.mjs";
 
 const args = Object.fromEntries(
@@ -36,10 +33,9 @@ const args = Object.fromEntries(
     return pairs;
   }, []),
 );
-for (const required of ["fonts", "deck"]) {
+for (const required of ["fonts", "deck", "viewer"]) {
   if (!args[required]) throw new Error(`--${required} is required`);
 }
-if (!args.embed && !args.viewer) throw new Error("--embed or --viewer is required");
 
 const VIEWPORT = { width: 1600, height: 1000 };
 /** The viewer's workspace below its toolbar and above its status bar (viewer.md 「치수」). */
@@ -148,28 +144,6 @@ async function measure(page, clip, openGrid) {
   };
 }
 
-async function embedRun(browser, url) {
-  const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1 });
-  await context.addInitScript(INIT);
-  const page = await context.newPage();
-  await page.goto(`${url}?only=g&w=${SORTER.width}&h=${SORTER.height}`);
-  await page.waitForFunction(() => window.embedReady || window.embedFailed, null, {
-    timeout: 300_000,
-  });
-  const failed = await page.evaluate(() => window.embedFailed);
-  if (failed) throw new Error(failed);
-  // The canvas is as the viewer's sorter stands below its toolbar.
-  const box = await page.locator("#g").boundingBox();
-  // The viewer's sorter carries the slides' numbers, which sets its rows 159 apart: the same rows.
-  await page.evaluate(() => window.embed.views.g.setGridOptions({ numbers: true }));
-  const result = await measure(page, box, () =>
-    page.evaluate(() => window.embed.views.g.setLayout("grid")),
-  );
-  result.slides = await page.evaluate(() => window.embed.slides);
-  await context.close();
-  return result;
-}
-
 async function viewerRun(browser, dist) {
   const web = await WebPage.open(
     { dist, fonts: args.fonts, browser },
@@ -198,26 +172,15 @@ function summary(label, runs) {
   return row;
 }
 
-const server = args.embed ? await serve(args.embed, args.fonts, { port: Number(args.port ?? 18792) }) : null;
 const browser = await chromium.launch({
   executablePath: args.chrome ?? DEFAULT_CHROME,
   args: RENDER_ARGS,
 });
 try {
   const runs = Number(args.runs ?? 3);
-  if (args.embed) {
-    const results = [];
-    for (let i = 0; i < runs; i++) {
-      results.push(await embedRun(browser, `http://127.0.0.1:${server.address().port}/grid.html`));
-    }
-    summary(`embedding grid, ${results[0].slides} slides`, results);
-  }
-  if (args.viewer) {
-    const results = [];
-    for (let i = 0; i < runs; i++) results.push(await viewerRun(browser, args.viewer));
-    summary("web viewer sorter", results);
-  }
+  const results = [];
+  for (let i = 0; i < runs; i++) results.push(await viewerRun(browser, args.viewer));
+  summary("web viewer sorter", results);
 } finally {
   await browser.close();
-  server?.close();
 }

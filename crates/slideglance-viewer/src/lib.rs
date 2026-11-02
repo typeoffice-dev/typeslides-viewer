@@ -148,7 +148,7 @@ use std::time::Instant;
 use egui::{Context, InputOptions, Rect, Theme, Ui, Vec2};
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_canvas::DrawSource;
-use slideglance_canvas::{CanvasError, CanvasState, DeckFonts, RowMotion, Zoom};
+use slideglance_canvas::{CanvasError, CanvasState, DeckFonts, Zoom};
 use slideglance_doc::LayoutFailure;
 use slideglance_draw::NodeKey;
 #[cfg(not(target_arch = "wasm32"))]
@@ -435,8 +435,8 @@ pub struct Viewer {
     /// sorter alike, until another presentation opens.
     folded: Vec<String>,
     /// How the slide list and the sorter's rows moved, which decides what is drawn ahead.
-    list_motion: RowMotion,
-    sorter_motion: RowMotion,
+    list_motion: normal::ListMotion,
+    sorter_motion: normal::ListMotion,
     /// When a list last scrolled, a press or a finger last moved, in egui's input time.
     moved_at: f64,
     /// The finger a swipe on the normal view's slide is read from.
@@ -644,8 +644,8 @@ impl Default for Viewer {
             ahead: show::AHEAD,
             sorter_columns: 1,
             folded: Vec::new(),
-            list_motion: RowMotion::default(),
-            sorter_motion: RowMotion::default(),
+            list_motion: normal::ListMotion::default(),
+            sorter_motion: normal::ListMotion::default(),
             moved_at: f64::NEG_INFINITY,
             slide_swipes: SwipeReader::default(),
             double_presses: DoublePressReader::default(),
