@@ -11,7 +11,7 @@
 
 import { join } from "node:path";
 import { StepError } from "./app.mjs";
-import { waitShown } from "./commands.mjs";
+import { escapeTo, waitShown } from "./commands.mjs";
 import {
   DECK_NAME, KEY_CODES, SIDE_MENU, check, label, settle, start, toFrameSlide, using, waitData, waitPosition,
 } from "./helpers.mjs";
@@ -297,15 +297,13 @@ export const presenterScenarios = [
             const now = await windowsBy(app, SCREEN);
             return now.all.length === 1 && now.on.length === 1;
           }, 15000);
-          await app.key(KEY_CODES.Escape);
-          await waitShown(ctx, app, "Normal", "the window back after the show");
+          await escapeTo(ctx, app, "Normal", "the window back after the show");
 
           // 「처음부터」 with two displays starts the presenter view; with 「발표자 보기 사용」 off,
           // the slide show alone on its display.
           await app.press(button(ctx, "from-start"));
           await waitWindows(app, 2, SCREEN, "「처음부터」 starting the presenter view and the slide show");
-          await app.key(KEY_CODES.Escape);
-          await waitShown(ctx, app, "Normal");
+          await escapeTo(ctx, app, "Normal");
           await openSettings(ctx, app, "viewer-settings-section-show");
           const presenterView = await app.waitFor({ role: "AXCheckBox", contains: ctx.t("viewer-settings-presenter-view") });
           await app.press({ role: "AXCheckBox", name: presenterView.title });
@@ -318,8 +316,7 @@ export const presenterScenarios = [
           }, 15000);
           // The window takes the screen in an animation; keys wait for it to end.
           await settle(1500);
-          await app.key(KEY_CODES.Escape);
-          await waitShown(ctx, app, "Normal");
+          await escapeTo(ctx, app, "Normal");
         });
       } finally {
         await display.stop();

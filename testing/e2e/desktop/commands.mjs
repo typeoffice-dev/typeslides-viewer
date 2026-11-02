@@ -32,6 +32,21 @@ export async function waitShown(ctx, app, want, what) {
   });
 }
 
+/// Ends the show with Esc and waits for the window to show `want`; Esc is given again, up to
+/// three times, while the window still shows the show or the presenter view after 6 s: a key
+/// posted while the other window of the show is the app's key window is spent on it.
+export async function escapeTo(ctx, app, want, what) {
+  for (let n = 1; ; n++) {
+    await app.key(KEY_CODES.Escape, [], "Esc");
+    try {
+      await app.until(what ?? `the window to show ${want}`, async () => (await shown(ctx, app)) === want, 6000);
+      return;
+    } catch (e) {
+      if (n >= 3) throw new StepError(`${e.message} (it shows ${await shown(ctx, app)})`);
+    }
+  }
+}
+
 /// The zoom the status bar shows, in percent.
 export async function zoom(ctx, app) {
   const node = await app.find({ role: "AXSlider", name: ctx.t("viewer-zoom-slider") });
