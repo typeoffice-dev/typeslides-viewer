@@ -4,7 +4,7 @@
 // Checked:
 //
 // - a stroke drawn with the mouse changes the deck: the canvas differs, the `ink` and `ink-saved`
-//   events name the stroke, the state is dirty and can undo;
+//   events name the stroke, the state is dirty and can undo, and not dirty once the stroke is undone;
 // - `exportPptx` writes the stroke into the package, and a second view that opens those bytes
 //   shows the same slide as the first view does;
 // - undo and redo return the canvas to the slide without and with the stroke;
@@ -169,7 +169,7 @@ check((await state(1)).dirty === false, "a view that opened the exported package
 await inPage('await views[0].run("undo-ink");');
 await settle();
 const undone = await state(0);
-check(undone.canUndo === false && undone.canRedo === true, "undo-ink: nothing left to undo, can redo");
+check(undone.canUndo === false && undone.canRedo === true && undone.dirty === false, "undo-ink: nothing left to undo, can redo, the deck is not dirty");
 check((await canvasHash(0)) === plain, "undo-ink returns the canvas to the slide without the stroke");
 await inPage('await views[0].run("redo-ink");');
 await settle();

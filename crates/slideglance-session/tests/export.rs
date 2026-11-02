@@ -279,6 +279,61 @@ fn slides_hidden_in_memory_are_hidden_in_the_package_exported() {
     assert_eq!(hidden(reopened.built()), vec![1]);
 }
 
+/// The package an export would write against the one the last export wrote: an ink edit undone
+/// and a slide hidden and shown again are no change, whatever order they were made in.
+#[test]
+fn a_change_taken_back_is_no_change() {
+    let mut s = viewed(&package());
+    assert!(!s.package_changed());
+    let first = add(&mut s, 1, 2_540_160.0);
+    assert!(s.package_changed());
+    let second = add(&mut s, 1, 3_810_240.0);
+    remove(&mut s, 1, &second);
+    assert!(s.package_changed(), "one stroke is still drawn");
+    remove(&mut s, 1, &first);
+    assert!(!s.package_changed(), "every stroke was undone");
+
+    s.set_slides_hidden(&BTreeSet::from([0]), true).unwrap();
+    assert!(s.package_changed());
+    s.set_slides_hidden(&BTreeSet::from([0]), false).unwrap();
+    assert!(!s.package_changed(), "the slide is shown again");
+
+    // A slide the package hides: showing it is the change, hiding it again takes it back.
+    let mut hiding = viewed(&package());
+    hiding
+        .set_slides_hidden(&BTreeSet::from([1]), true)
+        .unwrap();
+    let mut s = viewed(&hiding.export_package(&mut counter()).unwrap().bytes);
+    assert_eq!(hidden(s.built()), vec![1]);
+    assert!(!s.package_changed());
+    s.set_slides_hidden(&BTreeSet::from([1]), false).unwrap();
+    assert!(s.package_changed());
+    s.set_slides_hidden(&BTreeSet::from([1]), true).unwrap();
+    assert!(!s.package_changed());
+}
+
+/// What the last export wrote is the baseline: a change that takes back one the export wrote is
+/// a change.
+#[test]
+fn an_export_is_the_baseline_of_what_changed() {
+    let mut s = viewed(&package());
+    let asset = add(&mut s, 1, 2_540_160.0);
+    s.set_slides_hidden(&BTreeSet::from([0]), true).unwrap();
+    s.export_package(&mut counter()).unwrap();
+    assert!(!s.package_changed());
+    remove(&mut s, 1, &asset);
+    assert!(s.package_changed(), "the exported stroke was taken out");
+    s.set_slides_hidden(&BTreeSet::from([0]), false).unwrap();
+    assert!(s.package_changed());
+    let exported = s.export_package(&mut counter()).unwrap().bytes;
+    assert!(!s.package_changed());
+    assert_eq!(parts(viewed(&exported).built()), vec![0, 0]);
+    assert_eq!(
+        hidden(viewed(&exported).built()),
+        hidden(viewed(&package()).built())
+    );
+}
+
 #[test]
 fn an_export_changes_nothing_but_the_slides_the_changes_reach() {
     let original = package();

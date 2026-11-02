@@ -126,6 +126,19 @@ impl Session {
                 })
             })
             .collect();
+        // What each slide's state is now, for the package's record of what differs from the one
+        // opened.
+        let before: Vec<(usize, bool)> = slides
+            .iter()
+            .map(|slide| {
+                let hidden_now = built
+                    .deck
+                    .slides
+                    .get(*slide)
+                    .is_some_and(|s| s.slide.show == Some(false));
+                (*slide, hidden_now)
+            })
+            .collect();
         let saved = self.saved_to();
         if changes.is_empty() {
             return Ok(saved);
@@ -148,7 +161,7 @@ impl Session {
             return Err(e);
         }
         if let Some(held) = &mut self.held {
-            held.record_hidden(slides, hidden);
+            held.record_hidden(&before, hidden);
         }
         self.mark(touched);
         self.build();

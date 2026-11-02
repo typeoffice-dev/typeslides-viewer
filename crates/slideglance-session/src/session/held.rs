@@ -57,8 +57,23 @@ pub(super) struct Held {
     ink: BTreeMap<usize, Vec<InkPartEdit>>,
     /// The hidden state each slide was last given.
     hidden: BTreeMap<usize, bool>,
-    /// Whether a change was recorded since the package was opened or last exported.
-    changed: bool,
+    /// The hidden state each slide had when it was first given one: what the opened package
+    /// says.
+    opened_hidden: BTreeMap<usize, bool>,
+    /// What the last export wrote (nothing, before the first): the composed ink edits and the
+    /// hidden states that differ from the opened package's.
+    saved: Saved,
+    /// The slides whose composed ink edits differ from `saved`.
+    ink_differs: BTreeSet<usize>,
+    /// The slides whose hidden state differs from `saved`.
+    hidden_differs: BTreeSet<usize>,
+}
+
+/// The changes an export wrote into the package.
+#[derive(Default)]
+struct Saved {
+    ink: BTreeMap<usize, Vec<InkPartEdit>>,
+    hidden: BTreeMap<usize, bool>,
 }
 
 impl Held {
@@ -75,8 +90,27 @@ impl Held {
             names: None,
             ink: BTreeMap::new(),
             hidden: BTreeMap::new(),
-            changed: false,
+            opened_hidden: BTreeMap::new(),
+            saved: Saved::default(),
+            ink_differs: BTreeSet::new(),
+            hidden_differs: BTreeSet::new(),
         }
+    }
+
+    /// Whether the package an export would write differs from the one the last export wrote
+    /// (the opened one before the first): a change taken back, an ink edit undone or a slide
+    /// hidden and shown again, is no change.
+    pub(super) fn changed(&self) -> bool {
+        !self.ink_differs.is_empty() || !self.hidden_differs.is_empty()
+    }
+
+    /// The hidden states that differ from the opened package's.
+    fn net_hidden(&self) -> BTreeMap<usize, bool> {
+        self.hidden
+            .iter()
+            .filter(|(slide, now)| self.opened_hidden.get(slide) != Some(now))
+            .map(|(slide, now)| (*slide, *now))
+            .collect()
     }
 
     /// The part names the package holds once the ink recorded is written; an ink part added
@@ -144,22 +178,33 @@ impl Held {
         let mut names = self.names().clone();
         note_names(&mut names, edits);
         self.names = Some(names);
-        self.changed = true;
+        let differs = self.ink.get(&slide) != self.saved.ink.get(&slide);
+        match differs {
+            true => self.ink_differs.insert(slide),
+            false => self.ink_differs.remove(&slide),
+        };
     }
 
-    /// Records that the slides at `slides` are hidden from the show (`hidden`) or shown in it.
-    pub(super) fn record_hidden(&mut self, slides: &BTreeSet<usize>, hidden: bool) {
-        for slide in slides {
+    /// Records that the slides in `before`, each with the state it had, are hidden from the show
+    /// (`hidden`) or shown in it.
+    pub(super) fn record_hidden(&mut self, before: &[(usize, bool)], hidden: bool) {
+        for (slide, was) in before {
+            self.opened_hidden.entry(*slide).or_insert(*was);
             self.hidden.insert(*slide, hidden);
+            let net = self.net_hidden().get(slide).copied();
+            match net != self.saved.hidden.get(slide).copied() {
+                true => self.hidden_differs.insert(*slide),
+                false => self.hidden_differs.remove(slide),
+            };
         }
-        self.changed = self.changed || !slides.is_empty();
     }
 
     /// The opened package with every change recorded written into it, encrypted again when it
     /// was protected.
     fn write(&mut self, random: &mut dyn FnMut(&mut [u8])) -> Result<Written, SessionError> {
         let protected = is_encrypted(self.bytes.as_ref());
-        let unchanged = self.ink.is_empty() && self.hidden.is_empty();
+        let hidden_slides = self.net_hidden();
+        let unchanged = self.ink.is_empty() && hidden_slides.is_empty();
         if protected && self.waived {
             // Writing would seal the content under a keyed hash that verifies, which launders
             // what failed to verify: a package nothing changed in is given back as it was.
@@ -189,8 +234,7 @@ impl Held {
             warnings.extend(written.warnings);
         }
         for hidden in [true, false] {
-            let slides: BTreeSet<usize> = self
-                .hidden
+            let slides: BTreeSet<usize> = hidden_slides
                 .iter()
                 .filter(|(_, h)| **h == hidden)
                 .map(|(s, _)| *s)
@@ -299,7 +343,12 @@ impl Session {
     ) -> Result<Written, SessionError> {
         let held = self.held.as_mut().ok_or(SessionError::NoPackage)?;
         let written = held.write(random)?;
-        held.changed = false;
+        held.saved = Saved {
+            ink: held.ink.clone(),
+            hidden: held.net_hidden(),
+        };
+        held.ink_differs.clear();
+        held.hidden_differs.clear();
         Ok(written)
     }
 
@@ -310,11 +359,12 @@ impl Session {
         self.held.is_some()
     }
 
-    /// Whether the session holds a change [`Session::export_package`] has yet to write: false
-    /// for a session that holds no package from memory.
+    /// Whether the package [`Session::export_package`] would write differs from the one its last
+    /// export wrote, the opened one before the first: an ink edit undone and a slide hidden and
+    /// shown again are no change. False for a session that holds no package from memory.
     #[must_use]
     pub fn package_changed(&self) -> bool {
-        self.held.as_ref().is_some_and(|h| h.changed)
+        self.held.as_ref().is_some_and(Held::changed)
     }
 }
 

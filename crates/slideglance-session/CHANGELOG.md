@@ -30,7 +30,8 @@ breaking change to it. Versions follow the workspace's.
   writes the ink edits and the slides hidden from the show, which such a session holds in memory
   only, into the bytes it was opened from as a file is written (`Written { bytes, warnings }`; a
   digital signature a change breaks is dropped and named); `Session::package_changed` says
-  whether a change waits to be exported; `Session::holds_package` says whether there is a package to export; `SessionError::NoPackage` is the refusal of a session
+  whether the package an export would write differs from the last one written (an ink edit undone
+  or a slide hidden and shown again is no change); `Session::holds_package` says whether there is a package to export; `SessionError::NoPackage` is the refusal of a session
   that holds no such package. `export_package` takes the bytes that fill the salts and keys of
   a package protected with a password, which comes back protected with the password that opened
   it; the session reads no source of randomness itself.
