@@ -112,6 +112,11 @@ fn repair_question() {
     h.get_by_label_contains(FILE);
     h.get_by_label("취소");
     h.get_by_label("복구");
+    support::assert_dialog_layout(
+        h.get_by_label("프레젠테이션 복구").rect(),
+        h.get_by_label_contains(FILE).rect(),
+        &[h.get_by_label("취소").rect(), h.get_by_label("복구").rect()],
+    );
     assert_eq!(h.state().viewer.bar(), None);
     assert_eq!(h.state().viewer.open_refusal(), None);
     support::settle(&mut h, |s| &s.viewer);

@@ -882,5 +882,11 @@ fn keep_prompt_snapshot() {
     run(&mut h, Command::Pen);
     pen_line(&mut h, 0.2, 0.6, 0.5);
     run(&mut h, Command::EndShow);
+    support::assert_dialog_body(
+        &h,
+        "잉크 주석을 유지하시겠습니까?",
+        "「예」는 쇼에서 그린 잉크를 프레젠테이션에 저장하고, 「아니요」는 버립니다.",
+        &["아니요", "예"],
+    );
     h.snapshot("ink_keep_prompt");
 }

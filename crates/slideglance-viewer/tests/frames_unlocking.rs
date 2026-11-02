@@ -135,6 +135,12 @@ fn password() {
     // The dialog's 「열기」 besides the toolbar's.
     assert!(h.query_all_by_role_and_label(Role::Button, "열기").count() >= 2);
     h.get_by_label("취소");
+    support::assert_dialog_body(
+        &h,
+        "열기 암호",
+        "이 프레젠테이션을 열려면 암호를 입력하세요.",
+        &["취소"],
+    );
     assert_eq!(h.state().viewer.bar(), None);
     support::settle(&mut h, |s| &s.viewer);
     h.snapshot("unlocking_password");
@@ -184,6 +190,12 @@ fn unverified_question() {
     h.get_by_label("신뢰할 수 없는 파일");
     h.get_by_label("아니요");
     h.get_by_label("예");
+    support::assert_dialog_body(
+        &h,
+        "신뢰할 수 없는 파일",
+        "이 파일이 무단으로 변경되거나 손상되었을 수 있으며 내용을 신뢰할 수 없습니다. 이 파일을 여시겠습니까?",
+        &["아니요", "예"],
+    );
     assert_eq!(h.state().viewer.bar(), None);
     assert_eq!(title(&h), "SlideGlance Viewer");
     support::settle(&mut h, |s| &s.viewer);

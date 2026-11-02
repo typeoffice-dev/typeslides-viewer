@@ -46,6 +46,7 @@ viewer-show-eraser-large = Large
 
 ## Keeping the show's ink when it ends (viewer.md 「잉크 저장」)
 viewer-show-keep-ink = Do you want to keep your ink annotations?
+viewer-show-keep-ink-detail = Yes saves the ink drawn in the show into the presentation; No discards it.
 viewer-show-keep-ink-yes = Yes
 viewer-show-keep-ink-no = No
 
