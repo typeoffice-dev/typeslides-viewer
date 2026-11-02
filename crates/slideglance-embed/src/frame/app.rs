@@ -40,7 +40,15 @@ pub(super) struct FrameApp {
     open: Option<PendingOpen>,
     /// The PDF export that waits for the answer to the question about the font groups.
     pdf: Option<PendingPdf>,
+    thumbnails: Vec<PendingThumbnail>,
     delivery: Delivery,
+}
+
+/// A thumbnail the page asked for and the viewer has not answered.
+struct PendingThumbnail {
+    token: u64,
+    signal: Option<JsValue>,
+    settle: Settle,
 }
 
 /// A PDF export waiting for the font groups' question to be answered.
@@ -65,6 +73,7 @@ impl FrameApp {
             media,
             open: None,
             pdf: None,
+            thumbnails: Vec::new(),
             delivery: Delivery::default(),
         }
     }
@@ -125,6 +134,13 @@ impl FrameApp {
                     self.fonts.set_hosted(&mut self.viewer, faces);
                     self.delivery.settle(settle, Ok(JsValue::UNDEFINED));
                 }
+                Call::Thumbnail {
+                    index,
+                    width,
+                    priority,
+                    signal,
+                    settle,
+                } => self.ask_thumbnail(index, width, priority, signal, settle),
                 Call::Fetched { settle } => {
                     let names = convert::names(&self.fonts.fetched());
                     self.delivery.settle(settle, Ok(names));
@@ -150,6 +166,58 @@ impl FrameApp {
                     self.open(&name, package, settle);
                 }
             }
+        }
+    }
+
+    /// Asks the viewer for a thumbnail; its answer settles the Promise in a later frame.
+    fn ask_thumbnail(
+        &mut self,
+        index: usize,
+        width: usize,
+        priority: i32,
+        signal: Option<JsValue>,
+        settle: Settle,
+    ) {
+        match self.viewer.request_thumbnail(index, width, priority) {
+            Ok(token) => self.thumbnails.push(PendingThumbnail {
+                token,
+                signal,
+                settle,
+            }),
+            Err(e) => {
+                let error = convert::error(e.code(), &e.to_string());
+                self.delivery.settle(settle, Err(error));
+            }
+        }
+    }
+
+    /// Drops the thumbnails whose `AbortSignal` the page aborted.
+    fn cancel_aborted_thumbnails(&mut self) {
+        for pending in &self.thumbnails {
+            let aborted = pending.signal.as_ref().is_some_and(|signal| {
+                js_sys::Reflect::get(signal, &JsValue::from_str("aborted"))
+                    .ok()
+                    .and_then(|v| v.as_bool())
+                    == Some(true)
+            });
+            if aborted {
+                self.viewer.cancel_thumbnail(pending.token);
+            }
+        }
+    }
+
+    /// Settles the Promises of the thumbnails the viewer answered since the last frame.
+    fn answer_thumbnails(&mut self) {
+        for (token, answer) in self.viewer.take_thumbnails() {
+            let Some(at) = self.thumbnails.iter().position(|p| p.token == token) else {
+                continue;
+            };
+            let pending = self.thumbnails.swap_remove(at);
+            let outcome = match answer {
+                Ok(thumbnail) => Ok(convert::thumbnail(&thumbnail)),
+                Err(e) => Err(convert::error(e.code(), &e.to_string())),
+            };
+            self.delivery.settle(pending.settle, outcome);
         }
     }
 
@@ -396,7 +464,9 @@ impl App for FrameApp {
     }
 
     fn ui(&mut self, ui: &mut Ui, _frame: &mut Frame) {
+        self.cancel_aborted_thumbnails();
         self.viewer.show(ui);
+        self.answer_thumbnails();
         self.shared.borrow_mut().text_field = self.viewer.text_field();
         for id in self.media.take_blocked() {
             self.viewer.report_media("blocked", player_name(&id));

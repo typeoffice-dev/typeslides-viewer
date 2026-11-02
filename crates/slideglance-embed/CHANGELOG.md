@@ -13,6 +13,11 @@ workspace's.
   the page's own origin gets a frame; the frame's sandbox, `referrerpolicy="no-referrer"` and
   `allow` are fixed and it never has a `srcdoc`. The viewer's own web page lets any other origin's
   `https` video play, as before.
+- `view.thumbnail(index, width, { priority, signal })`: the slide drawn `width` pixels wide, as a
+  Promise of `{ index, key, width, height, pixels }`, `pixels` a `Uint8ClampedArray` of straight RGBA
+  bytes. It is drawn the way the grid of all slides draws its previews, one a still frame, the lowest
+  `priority` first; an aborted `signal` rejects a request not yet drawn with `cancelled`. Other rejection
+  codes: `no-deck`, `no-slide`, `bad-arguments`, `superseded` and `cannot-draw`.
 
 ### Changed (breaking)
 

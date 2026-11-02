@@ -849,6 +849,7 @@ impl Viewer {
         self.rebuilt();
         self.comments.open = self.settings.open_comments && !self.comments.threads.is_empty();
         self.frame.opened += 1;
+        self.supersede_thumbnails();
         self.frame.password_tries = 0;
     }
 
@@ -1377,6 +1378,7 @@ impl Viewer {
         self.canvas
             .cache_mut()
             .pump(ctx, &built.deck, &fonts.options(), still);
+        self.collect_thumbnails();
     }
 
     /// What the status line says: why the deck is not shown or not drawn, else what was

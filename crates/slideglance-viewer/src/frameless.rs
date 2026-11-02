@@ -25,6 +25,7 @@ mod info;
 mod ink;
 mod prompts;
 mod state;
+mod thumbnails;
 
 use std::collections::VecDeque;
 
@@ -41,6 +42,7 @@ pub use state::{
     FindState, FrameMode, FrameState, PresenterData, ShowMedia, ShowScreen, ShowState, ZoomState,
     player_name,
 };
+pub use thumbnails::{MAX_THUMBNAIL_WIDTH, Thumbnail, ThumbnailError};
 
 pub(crate) use state::Skipped;
 
@@ -253,6 +255,8 @@ pub(crate) struct Frame {
     pub(crate) api: bool,
     /// Why the show is ending, when the ending was asked for.
     pub(crate) end_reason: Option<ShowEnd>,
+    /// The requests of a host for thumbnails and their answers.
+    pub(crate) thumbnails: thumbnails::Thumbnails,
 }
 
 impl Frame {

@@ -275,6 +275,43 @@ impl View {
         }
     }
 
+    /// Draws the slide `index` (from 0) `width` device pixels wide, for the page's own list or
+    /// strip; resolves to `{ index, key, width, height, pixels }`, `pixels` a `Uint8ClampedArray` of
+    /// straight RGBA bytes that an `ImageData` takes. `options.priority` (default 0, the lower the
+    /// sooner) and `options.signal` (an `AbortSignal` that drops a request not yet drawn, which
+    /// rejects with `cancelled`) are optional. The slide is drawn the way the grid of all slides
+    /// draws its previews, one a still frame. Rejects with `no-deck`, `no-slide`, `bad-arguments`
+    /// (a width of 0 or past 4096), `cancelled`, `superseded` (another presentation was opened)
+    /// or `cannot-draw`. A slide asked for again at the same width answers from what is kept
+    /// until a build changes it; the `deck` event names the slides it changed.
+    pub fn thumbnail(&self, index: u32, width: u32, options: JsValue) -> Promise {
+        let get = |name: &str| {
+            Reflect::get(&options, &JsValue::from_str(name))
+                .ok()
+                .filter(|v| !v.is_undefined() && !v.is_null())
+        };
+        let priority = get("priority")
+            .and_then(|v| v.as_f64())
+            .map_or(0, |p| p as i32);
+        let signal = get("signal");
+        let aborted = signal.as_ref().is_some_and(|s| {
+            Reflect::get(s, &JsValue::from_str("aborted"))
+                .ok()
+                .and_then(|v| v.as_bool())
+                == Some(true)
+        });
+        if aborted {
+            return Promise::reject(&convert::error("cancelled", "the request was cancelled"));
+        }
+        Shared::promise(&self.shared, move |settle| Call::Thumbnail {
+            index: index as usize,
+            width: width as usize,
+            priority,
+            signal,
+            settle,
+        })
+    }
+
     /// Moves to the next or the previous result of the find (`next-result` and `previous-result`
     /// of the command table do the same).
     #[wasm_bindgen(js_name = findNext)]

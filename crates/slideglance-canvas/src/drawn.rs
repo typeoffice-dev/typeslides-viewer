@@ -889,7 +889,11 @@ impl SlideCache {
         options: &RenderOptions<'_>,
         still: bool,
     ) {
-        let Some(next) = self.host.next().cloned() else {
+        // A slide that waits for faces that have not arrived is left until they do
+        // ([`SlideCache::retry_failed`]), as the screens' pictures of it are.
+        let failed = &self.failed;
+        let blocked = |w: &Wanted| failed.contains_key(&(w.key.clone(), w.index));
+        let Some(next) = self.host.next(blocked).cloned() else {
             return;
         };
         ctx.request_repaint();
@@ -923,6 +927,17 @@ impl SlideCache {
             self.work.rastered += 1;
             Ok(Arc::new(Pixels::from_premultiplied(&image)))
         });
+        if let Err(CanvasError::Render(RenderError::Waiting(_))) = &answer {
+            // Kept in the queue: drawn again once the faces arrive.
+            self.failed.insert(
+                (next.key.clone(), next.index),
+                (
+                    self.drop_of(&next.key),
+                    answer.clone().err().unwrap_or(CanvasError::Stopped),
+                ),
+            );
+            return;
+        }
         self.host
             .deliver(&next.key, next.index, next.size, answer, self.clock);
         self.release_pictures();

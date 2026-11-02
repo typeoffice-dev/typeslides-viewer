@@ -115,9 +115,13 @@ impl HostPixels {
         std::mem::take(&mut self.ready)
     }
 
-    /// The request to draw next: the lowest priority number, the oldest of them.
-    pub(crate) fn next(&self) -> Option<&Wanted> {
-        self.requests.iter().min_by_key(|r| (r.priority, r.order))
+    /// The request to draw next: the lowest priority number, the oldest of them, leaving out the
+    /// ones `blocked` names.
+    pub(crate) fn next(&self, blocked: impl Fn(&Wanted) -> bool) -> Option<&Wanted> {
+        self.requests
+            .iter()
+            .filter(|r| !blocked(r))
+            .min_by_key(|r| (r.priority, r.order))
     }
 
     /// How many requests wait.
@@ -239,12 +243,12 @@ mod tests {
         host.want(ask(1, "a", 0, [10, 5], 5), 1);
         host.want(ask(2, "b", 1, [10, 5], 0), 2);
         host.want(ask(3, "c", 2, [10, 5], 0), 3);
-        assert_eq!(host.next().map(|w| w.token), Some(2));
+        assert_eq!(host.next(|_| false).map(|w| w.token), Some(2));
         host.cancel(2);
-        assert_eq!(host.next().map(|w| w.token), Some(3));
+        assert_eq!(host.next(|_| false).map(|w| w.token), Some(3));
         assert!(!host.cancel(2));
         host.cancel(3);
-        assert_eq!(host.next().map(|w| w.token), Some(1));
+        assert_eq!(host.next(|_| false).map(|w| w.token), Some(1));
         assert_eq!(host.waiting(), 1);
     }
 
