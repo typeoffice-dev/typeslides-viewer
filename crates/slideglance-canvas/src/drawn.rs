@@ -45,7 +45,8 @@ use slideglance_text::editing::Placed;
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::ahead::DRAWERS;
-use crate::ahead::{DrawSource, Drawers, Landed, Need, Request, draw_job};
+use crate::ahead::{DrawSource, Drawers, Job, Landed, Need, Request, draw_job};
+use crate::host_pixels::{Answer, HostPixels, Pixels, Wanted};
 
 /// The most slides whose drawing the canvas keeps: the slide a show shows, the ones a press on
 /// and a press back move to, which it draws ahead, and the presenter view's next, with room for
@@ -275,6 +276,8 @@ pub struct SlideCache {
     dropped: BTreeMap<String, u64>,
     /// Why a slide asked for ahead could not be drawn, by key and index, with its drop.
     failed: BTreeMap<(String, usize), (u64, CanvasError)>,
+    /// What a host asked to be rastered for its own screen ([`SlideCache::want_pixels`]).
+    host: HostPixels,
 }
 
 /// What a [`SlideCache`] has done since it was made, counted rather than timed: the slides it
@@ -424,6 +427,7 @@ impl SlideCache {
     /// ([`SlideCache::picture_ahead`]); none of them is shown as drawn again.
     pub fn invalidate(&mut self, all: bool, slides: &BTreeSet<String>) {
         self.drops += 1;
+        self.host.forget(all, slides);
         if all {
             self.drawn.clear();
             self.sizes.clear();
@@ -578,11 +582,15 @@ impl SlideCache {
             }
             if refused.is_none() {
                 self.ahead.asked = jobs.len();
+                if self.ahead.asked == 0 && self.ahead.in_flight.is_empty() {
+                    self.draw_pixels(ctx, deck, options, still);
+                }
                 return;
             }
         }
         let Some(job) = refused.or_else(|| jobs.next()) else {
             self.ahead.asked = 0;
+            self.draw_pixels(ctx, deck, options, still);
             return;
         };
         self.ahead.asked = jobs.len() + 1;
@@ -813,6 +821,113 @@ impl SlideCache {
         )
     }
 
+    /// Asks for the pixels of the slide at `index` of `deck`, `width` pixels wide (its height
+    /// follows the slide's), for a host that draws them itself; `token` names the request in its
+    /// answer ([`SlideCache::take_pixels`]). The lower `priority` is drawn first, the older of
+    /// two alike first; [`SlideCache::pump`] draws one in a frame nothing else asks to draw.
+    ///
+    /// # Errors
+    ///
+    /// [`CanvasError::NoSlide`] when the deck has no such slide.
+    pub fn want_pixels(
+        &mut self,
+        deck: &Deck,
+        index: usize,
+        width: usize,
+        priority: i32,
+        token: u64,
+    ) -> Result<(), CanvasError> {
+        let slide = deck.slides.get(index).ok_or(CanvasError::NoSlide(index))?;
+        let (w, h) = self.size_ahead(deck, index);
+        let scale = width.max(1) as f64 / w.max(1.0);
+        let size = [pixels(w * scale), pixels(h * scale)];
+        self.clock += 1;
+        self.host.want(
+            Wanted {
+                token,
+                key: slide.key.clone(),
+                index,
+                size,
+                scale,
+                priority,
+                order: 0,
+            },
+            self.clock,
+        );
+        Ok(())
+    }
+
+    /// Drops the request `token` that has not been answered; whether there was one.
+    pub fn cancel_pixels(&mut self, token: u64) -> bool {
+        self.host.cancel(token)
+    }
+
+    /// The pixels asked for and drawn since the last call, each with its request's token, and
+    /// why a slide could not be drawn.
+    pub fn take_pixels(&mut self) -> Vec<(u64, Answer)> {
+        self.host.take()
+    }
+
+    /// How many requests for pixels wait to be drawn.
+    #[must_use]
+    pub fn pixels_waiting(&self) -> usize {
+        self.host.waiting()
+    }
+
+    /// The sets of pixels kept for a host and their bytes.
+    #[must_use]
+    pub fn pixels_kept(&self) -> (usize, usize) {
+        (self.host.kept(), self.host.bytes())
+    }
+
+    /// Draws the request for pixels next in line, in a frame that is still, and asks for another
+    /// frame while requests wait.
+    fn draw_pixels(
+        &mut self,
+        ctx: &Context,
+        deck: &Deck,
+        options: &RenderOptions<'_>,
+        still: bool,
+    ) {
+        let Some(next) = self.host.next().cloned() else {
+            return;
+        };
+        ctx.request_repaint();
+        if !still {
+            return;
+        }
+        let kept = self
+            .drawn
+            .get(&next.key)
+            .filter(|k| k.drawn.index == next.index)
+            .map(|k| Arc::clone(&k.drawn));
+        let drew = kept.is_none();
+        let job = Job {
+            key: next.key.clone(),
+            index: next.index,
+            epoch: self.drop_of(&next.key),
+            keep: false,
+            sizes: vec![(next.size, next.scale)],
+            drawn: kept,
+        };
+        let Landed { job, drawn } = draw_job(deck, options, &self.ahead.images, job);
+        self.clock += 1;
+        let answer: Answer = drawn.and_then(|(drawing, mut pictures)| {
+            if drew {
+                self.work.drawn += 1;
+            }
+            self.sizes
+                .insert(job.key.clone(), (job.index, drawing.size()));
+            self.note_fonts(&job.key, job.index, &drawing.fonts);
+            let (_, image) = pictures.pop().ok_or(CanvasError::Stopped)?;
+            self.work.rastered += 1;
+            Ok(Arc::new(Pixels::from_premultiplied(&image)))
+        });
+        self.host
+            .deliver(&next.key, next.index, next.size, answer, self.clock);
+        self.release_pictures();
+    }
+
     /// Releases the drawings used longest ago past [`DRAWN_LIMIT`].
     fn release_drawings(&mut self) {
         while self.drawn.len() > DRAWN_LIMIT {
@@ -823,16 +938,29 @@ impl SlideCache {
         }
     }
 
-    /// Releases the pictures used longest ago until the rest fit the budget. The picture
-    /// used last is kept whatever its size, since the canvas is drawing it.
+    /// Releases the pictures and the pixels kept for a host used longest ago until the rest fit
+    /// the budget. The one used last is kept whatever its size, since a screen is drawing it.
     fn release_pictures(&mut self) {
-        let mut held: usize = self.pictures.values().map(|p| p.bytes).sum();
-        while held > PICTURE_BUDGET && self.pictures.len() > 1 {
-            let Some(oldest) = oldest(self.pictures.iter().map(|(k, v)| (k, v.used))) else {
-                break;
+        let mut held: usize =
+            self.pictures.values().map(|p| p.bytes).sum::<usize>() + self.host.bytes();
+        while held > PICTURE_BUDGET && self.pictures.len() + self.host.kept() > 1 {
+            let picture = oldest(self.pictures.iter().map(|(k, v)| (k, v.used)));
+            let pixels = self.host.oldest();
+            let older_pixels = match (&picture, &pixels) {
+                (Some(key), Some((_, used))) => {
+                    self.pictures.get(key).is_none_or(|p| *used < p.used)
+                }
+                (None, Some(_)) => true,
+                _ => false,
             };
-            if let Some(p) = self.pictures.remove(&oldest) {
+            if older_pixels {
+                if let Some((key, _)) = pixels {
+                    held -= self.host.release(&key);
+                }
+            } else if let Some(p) = picture.and_then(|key| self.pictures.remove(&key)) {
                 held -= p.bytes;
+            } else {
+                break;
             }
         }
     }
