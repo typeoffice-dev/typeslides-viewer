@@ -486,3 +486,54 @@ fn a_package_states_its_properties_and_a_folder_states_none() {
     let folder = opened("frameless-properties-folder", true);
     assert_eq!(folder.properties(), None);
 }
+
+#[test]
+fn every_command_of_the_table_runs_or_is_refused_with_a_reason() {
+    use slideglance_viewer::frameless::{Disposition, disposition};
+    let mut h = drawn(opened("frameless-disposition", true));
+    let (mut runs, mut refused) = (0, 0);
+    for spec in commands() {
+        match disposition(spec.command) {
+            Disposition::Runs => {
+                runs += 1;
+                assert!(
+                    h.state()
+                        .viewer
+                        .command_infos()
+                        .iter()
+                        .any(|i| i.id == spec.id),
+                    "{} runs and a host lists it",
+                    spec.id
+                );
+            }
+            Disposition::Frame(reason) | Disposition::Host(reason) => {
+                refused += 1;
+                assert!(reason.len() > 10, "{} is refused with a reason", spec.id);
+                assert_eq!(
+                    call(&mut h, spec.id).unwrap_err().code(),
+                    "disabled",
+                    "{} is refused",
+                    spec.id
+                );
+                assert!(
+                    h.state()
+                        .viewer
+                        .command_infos()
+                        .iter()
+                        .all(|i| i.id != spec.id),
+                    "{} is not listed to a host",
+                    spec.id
+                );
+            }
+        }
+    }
+    assert_eq!(
+        runs + refused,
+        commands().count(),
+        "every row is classified"
+    );
+    assert!(
+        runs > 40 && refused > 15,
+        "{runs} run, {refused} are refused"
+    );
+}
