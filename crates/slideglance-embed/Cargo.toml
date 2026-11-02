@@ -31,7 +31,7 @@ eframe.workspace = true
 wasm-bindgen.workspace = true
 wasm-bindgen-futures.workspace = true
 js-sys.workspace = true
-web-sys = { workspace = true, features = ["Window", "Document", "Element", "HtmlCanvasElement", "DomRect", "Response", "ResizeObserver", "ResizeObserverEntry", "console"] }
+web-sys = { workspace = true, features = ["Window", "Document", "Element", "HtmlCanvasElement", "DomRect", "Response", "ResizeObserver", "ResizeObserverEntry", "KeyboardEvent", "console"] }
 
 [dev-dependencies]
 slideglance-doc.workspace = true

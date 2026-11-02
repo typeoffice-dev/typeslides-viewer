@@ -1,12 +1,17 @@
 //! The page's calls for the layout of a canvas: one slide fitted, or the deck's slides as a grid
 //! of previews.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use eframe::egui::Color32;
 use js_sys::{Array, Object, Reflect};
 use slideglance_canvas::{GridSize, GridStyle};
-use wasm_bindgen::prelude::{JsValue, wasm_bindgen};
+use wasm_bindgen::JsCast as _;
+use wasm_bindgen::prelude::{Closure, JsValue, wasm_bindgen};
+use web_sys::{HtmlCanvasElement, KeyboardEvent};
 
-use super::EmbedView;
+use super::{Attached, EmbedView};
 use super::convert::colour;
 use crate::Layout;
 
@@ -122,6 +127,24 @@ impl EmbedView {
             .collect()
     }
 
+    /// What the canvas has drawn so far, counted: `{ drawn, rastered }` are the slides laid out
+    /// and drawn, and the pictures rastered and uploaded, since the canvas was attached. A page
+    /// reads it to see how much a scroll or an edit made the canvas draw.
+    #[wasm_bindgen(js_name = cacheWork)]
+    pub fn cache_work(&self) -> JsValue {
+        let work = self.attached.borrow().view.canvas.cache().work();
+        let object = Object::new();
+        for (name, value) in [("drawn", work.drawn), ("rastered", work.rastered)] {
+            // Setting a property of a plain object does not fail.
+            let _ = Reflect::set(
+                &object,
+                &JsValue::from_str(name),
+                &JsValue::from_f64(value as f64),
+            );
+        }
+        object.into()
+    }
+
     /// Scrolls the grid no farther than it takes to show the slide at `index`.
     #[wasm_bindgen(js_name = scrollGridTo)]
     pub fn scroll_grid_to(&self, index: u32) {
@@ -201,4 +224,43 @@ fn grid_options(
         }
     }
     Ok((settings, style))
+}
+
+/// The listener that keeps the page from scrolling by the keys the grid layout takes, which the
+/// canvas's own runner leaves to the page (it holds back only the arrows and Space).
+pub(super) struct KeyGuard {
+    canvas: HtmlCanvasElement,
+    listener: Closure<dyn FnMut(KeyboardEvent)>,
+}
+
+impl KeyGuard {
+    /// Takes the listener off the canvas.
+    pub(super) fn remove(self) {
+        // Removing a listener that is on the element does not fail.
+        let _ = self
+            .canvas
+            .remove_event_listener_with_callback("keydown", self.listener.as_ref().unchecked_ref());
+    }
+}
+
+/// Holds back the page's own scrolling by Page Up, Page Down, Home and End while `canvas` shows
+/// the grid layout.
+pub(super) fn guard_page_keys(
+    attached: &Rc<RefCell<Attached>>,
+    canvas: &HtmlCanvasElement,
+) -> Result<KeyGuard, JsValue> {
+    let handle = Rc::clone(attached);
+    let listener = Closure::<dyn FnMut(KeyboardEvent)>::new(move |event: KeyboardEvent| {
+        let grid = handle
+            .try_borrow()
+            .is_ok_and(|a| a.view.layout() == Layout::Grid);
+        if grid && matches!(event.key().as_str(), "PageUp" | "PageDown" | "Home" | "End") {
+            event.prevent_default();
+        }
+    });
+    canvas.add_event_listener_with_callback("keydown", listener.as_ref().unchecked_ref())?;
+    Ok(KeyGuard {
+        canvas: canvas.clone(),
+        listener,
+    })
 }
