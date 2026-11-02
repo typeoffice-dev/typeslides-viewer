@@ -3,9 +3,9 @@
 // on one page, and a destroyed view.
 //
 //   npm ci && node check.mjs --dist <page folder> --fonts <app font folder> --deck <pptx> \
-//       [--encrypted <pptx> --password <text>] [--chrome <binary>]
+//       [--encrypted <pptx> --password <text>] [--folder <deck folder>] [--chrome <binary>]
 
-import { copyFileSync } from "node:fs";
+import { copyFileSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 
@@ -101,6 +101,17 @@ const second = await hash();
 check(first !== second, "the canvas shows the other slide");
 await inPage("await views[0].goTo(0);");
 
+// Find, with the viewer's own marks on the slide, and the PDF of the deck.
+const found = await inPage('return await views[0].find("Sales");');
+check(found.count >= 1 && found.query === "Sales", `find answers the hits (${found.count})`);
+check((await inPage("return views[0].state().find.count;")) === found.count, "the state holds the find");
+const closed = await inPage('return await views[0].find("");');
+check(closed === null, "an empty query closes the find");
+const pdf = await inPage('const b = await views[0].exportPdf({}); return [b.length, String.fromCharCode(...b.slice(0, 5))];');
+check(pdf[1] === "%PDF-" && pdf[0] > 1000, `exportPdf resolves with a PDF (${pdf[0]} bytes)`);
+const bad = await inPage('try { await views[0].setHostedFonts("not an index"); return "ran"; } catch (e) { return e.code; }');
+check(bad === "bad-arguments", "a bad hosted index is refused: bad-arguments");
+
 // Two canvases of one page: independent views, one compiled module.
 await page.locator("#second").check();
 await page.waitForFunction(() => globalThis.views.length === 2, null, { timeout: 60000 });
@@ -129,6 +140,31 @@ if (args.encrypted) {
   check(asked.first.length === 1 && asked.first[0].kind === "password", "an encrypted open asks for the password");
   check(asked.second[0]?.reason === "wrong-password" && asked.second[0]?.attempt === 2, "a wrong password asks again");
   check(asked.slides > 0, "the right password resolves the open");
+}
+
+// A presentation folder: the files below it by their paths, as a picked folder gives them.
+if (args.folder) {
+  const files = {};
+  const walk = (dir, prefix) => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) walk(path, `${prefix}${name}/`);
+      else files[`${prefix}${name}`] = readFileSync(path).toString("base64");
+    }
+  };
+  walk(args.folder, "");
+  const folder = await inPage(`
+    const files = {};
+    for (const [path, b64] of Object.entries(${JSON.stringify(files)})) {
+      files[path] = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    }
+    const opened = await views[0].openFiles(files, { name: "deck" });
+    return [opened.slides, views[0].state().slides];`);
+  check(folder[0] > 1 && folder[0] === folder[1], `openFiles opens a folder (${folder[0]} slides)`);
+  const notDeck = await inPage(`
+    try { await views[0].openFiles({ "readme.txt": new Uint8Array([1]) }, { name: "x" }); return "ran"; }
+    catch (e) { return e.code; }`);
+  check(notDeck === "not-a-presentation-folder", "a folder without the deck module is refused: not-a-presentation-folder");
 }
 
 // A destroyed view refuses.

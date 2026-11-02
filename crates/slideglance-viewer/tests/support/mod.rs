@@ -499,3 +499,31 @@ pub fn status_right<S>(
         .filter(|(name, rect)| rect.is_some() || !optional.contains(name))
         .collect()
 }
+
+/// The least number of pixels of `a` that differ from `b`'s when `b` is shifted by at most a
+/// pixel either way: a framed viewer's area may stand a pixel off a frameless one's, as its
+/// height is odd where the other's is even, and the pictures are the same when a shift of one
+/// pixel matches them exactly.
+pub fn differing_within_a_pixel(a: &image::RgbaImage, b: &image::RgbaImage) -> usize {
+    assert_eq!(
+        a.dimensions(),
+        b.dimensions(),
+        "the pictures are of one size"
+    );
+    let (width, height) = a.dimensions();
+    let differing = |dx: i64, dy: i64| {
+        let mut count = 0;
+        for y in 1..height - 1 {
+            for x in 1..width - 1 {
+                let other = b.get_pixel((x as i64 + dx) as u32, (y as i64 + dy) as u32);
+                count += usize::from(a.get_pixel(x, y) != other);
+            }
+        }
+        count
+    };
+    (-1..=1)
+        .flat_map(|dy| (-1..=1).map(move |dx| (dx, dy)))
+        .map(|(dx, dy)| differing(dx, dy))
+        .min()
+        .unwrap_or(0)
+}

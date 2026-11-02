@@ -5,7 +5,7 @@
 //! the next frame, and its Promise settles after that frame ended, together with the events the
 //! frame made ([`Delivery`]): a host that awaits a call reads the state the call produced.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 
 use egui::{Context, Rect};
 use js_sys::{Function, Promise};
@@ -38,6 +38,14 @@ impl Settle {
 /// A change to the viewer that takes a value, with what it answers.
 pub(super) type Apply = Box<dyn FnOnce(&mut Viewer) -> Result<JsValue, JsValue>>;
 
+/// What an open reads, held in memory.
+pub(super) enum Package {
+    /// The bytes of a PPTX package.
+    Pptx(Vec<u8>),
+    /// The files of a presentation folder by their paths below it.
+    Folder(BTreeMap<String, Vec<u8>>),
+}
+
 /// A call waiting for the next frame.
 pub(super) enum Call {
     /// Runs a command or answers a question by identifier.
@@ -62,10 +70,10 @@ pub(super) enum Call {
     Fetched { settle: Settle },
     /// Makes the PDF of the presentation.
     ExportPdf { hidden: bool, settle: Settle },
-    /// Opens the PPTX package `bytes`.
+    /// Opens a presentation: a PPTX package or the files of a folder.
     Open {
         name: String,
-        bytes: Vec<u8>,
+        package: Package,
         settle: Settle,
     },
 }

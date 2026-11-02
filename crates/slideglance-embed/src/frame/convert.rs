@@ -237,3 +237,28 @@ fn hosted_face(entry: &JsValue) -> Result<HostedFace, String> {
 pub(super) fn names(names: &[String]) -> JsValue {
     strings(names.iter().map(String::as_str)).into()
 }
+
+/// The files of a folder the object `files` describes: each property a path below the folder
+/// and its value the bytes (`Uint8Array`).
+pub(super) fn folder(
+    files: &JsValue,
+) -> Result<std::collections::BTreeMap<String, Vec<u8>>, JsValue> {
+    let Some(object) = files.dyn_ref::<Object>() else {
+        return Err(error(
+            "bad-arguments",
+            "the files are an object of paths and bytes",
+        ));
+    };
+    let mut out = std::collections::BTreeMap::new();
+    for key in Object::keys(object).iter() {
+        let Some(path) = key.as_string() else {
+            continue;
+        };
+        let value = Reflect::get(object, &key)?;
+        let bytes = value
+            .dyn_into::<js_sys::Uint8Array>()
+            .map_err(|_| error("bad-arguments", &format!("{path} is not a Uint8Array")))?;
+        out.insert(path, bytes.to_vec());
+    }
+    Ok(out)
+}
