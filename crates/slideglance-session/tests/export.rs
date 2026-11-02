@@ -441,3 +441,56 @@ fn a_damaged_package_opened_repaired_is_exported_repaired_with_the_ink_drawn_in_
     let reopened = viewed(&exported.bytes);
     assert_eq!(parts(reopened.built()), vec![0, 1]);
 }
+
+/// `bytes` with one character of the keyed hash its descriptor holds changed, the package left as
+/// it was: the right password opens it only when its integrity check is waived.
+fn failing_its_check(bytes: &[u8]) -> Vec<u8> {
+    let mut bytes = bytes.to_vec();
+    let attribute = b"encryptedHmacValue=\"";
+    let at = bytes
+        .windows(attribute.len())
+        .position(|w| w == attribute)
+        .expect("the agile descriptor names its keyed hash")
+        + attribute.len();
+    bytes[at] = if bytes[at] == b'A' { b'B' } else { b'A' };
+    bytes
+}
+
+/// A package opened though its integrity check failed is not sealed again: that would give
+/// what could not be verified a keyed hash that verifies.
+#[test]
+fn a_protected_package_opened_though_its_integrity_failed_is_never_sealed_again() {
+    let failing = failing_its_check(&encrypt(&package(), "pw", &mut counter()).unwrap());
+    assert!(
+        Session::view_pptx_unlocked(
+            PackageOrigin::Memory(failing.clone().into()),
+            &ReadLimits::default(),
+            &Unlocking::password("pw"),
+            None,
+            None
+        )
+        .is_err(),
+        "the check fails"
+    );
+    let waived = Unlocking {
+        password: Some("pw".into()),
+        open_unverified: true,
+        ..Unlocking::default()
+    };
+    let mut s = Session::view_pptx_unlocked(
+        PackageOrigin::Memory(failing.clone().into()),
+        &ReadLimits::default(),
+        &waived,
+        None,
+        None,
+    )
+    .unwrap();
+    // Nothing changed: it comes back as it was opened, and still fails its check.
+    assert_eq!(s.export_package(&mut counter()).unwrap().bytes, failing);
+    add(&mut s, 1, 2_540_160.0);
+    assert!(matches!(
+        s.export_package(&mut counter()),
+        Err(SessionError::Unverified)
+    ));
+    assert!(s.package_changed(), "the change still waits");
+}
