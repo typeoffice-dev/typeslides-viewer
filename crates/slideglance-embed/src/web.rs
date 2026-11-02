@@ -4,6 +4,9 @@
 //! import init, { Embed } from "./slideglance_embed.js";
 //! await init();
 //! const embed = await Embed.create("fonts/");        // fetches the first face of the font set
+//! // or, with the faces the page's host has installed, as an index of files it serves:
+//! // Embed.create("fonts/", { hosted: [{ families: ["Malgun Gothic", "맑은 고딕"], bold: false,
+//! //                                     italic: false, url: "/fonts/malgun.ttf" }] })
 //! const slides = embed.open(new Uint8Array(pptx));   // the number of slides
 //! const view = await embed.attach(canvasElement);    // one slide area
 //! view.onEvent((e) => console.log(e.type, e));       // select, editing, intent, hover, show
@@ -19,7 +22,9 @@
 //! deck, its build, the app font set and the decoded pictures are the [`Host`]'s, shared by
 //! every canvas: each file of the font set is fetched once, from the URL given to
 //! `Embed.create`, as the deck's text first asks for it, and every canvas is drawn again
-//! when it arrives. Each canvas keeps the textures of its own slide pictures.
+//! when it arrives. A file of the hosted index is fetched the same way from the URL the page
+//! gave for it, and no other URL is fetched. Each canvas keeps the textures of its own slide
+//! pictures.
 
 use std::cell::RefCell;
 use std::collections::BTreeSet;
@@ -28,27 +33,32 @@ use std::sync::Arc;
 
 use eframe::egui::{Context, Ui};
 use eframe::{App, AppCreator, Frame, WebOptions, WebRunner};
-use js_sys::{Array, Function, Promise, Uint8Array};
+use js_sys::{Array, Function, Promise, Reflect, Uint8Array};
 use slideglance_canvas::Mode;
-use slideglance_font::{AppFonts, AppStyle, ArrivingSource, LAST_RESORT_FAMILIES, app_font_files};
+use slideglance_font::{
+    AppFonts, AppStyle, ArrivingSource, HostedFonts, LAST_RESORT_FAMILIES, app_font_files,
+};
 use slideglance_pptx::ReadLimits;
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen::prelude::{Closure, JsValue, wasm_bindgen};
 use wasm_bindgen_futures::{JsFuture, future_to_promise, spawn_local};
 use web_sys::{HtmlCanvasElement, ResizeObserver};
 
-use crate::{Host, SlideView};
+use crate::{Host, PendingFace, SlideView};
 
 mod convert;
 
-use convert::{event_object, highlight};
+use convert::{event_object, highlight, hosted_faces};
 
 /// What every canvas of the page shares.
 struct Shared {
     host: Host,
     /// Where fetched font files arrive; the host's set reads through a clone of it.
     source: ArrivingSource,
-    /// The font files fetched or being fetched.
+    /// The hosted faces the page gave, shared with the font set that reads them.
+    hosted: Arc<HostedFonts>,
+    /// The font files fetched or being fetched: the set's by file name, the hosted ones by the
+    /// URL the page gave.
     requested: BTreeSet<String>,
     /// The URL the font files are fetched from, ending in `/`.
     fonts_url: String,
@@ -67,8 +77,25 @@ impl Embed {
     /// An embedding whose font files are fetched from `fonts_url` (a folder URL, with or
     /// without its trailing `/`), once the first face of the set has arrived: the regular face
     /// of the family a family nothing maps draws in. Resolves to the `Embed`.
-    pub fn create(fonts_url: String) -> Promise {
+    ///
+    /// `options.hosted` is an optional index of faces the page's host serves, read in the
+    /// chain where the faces installed on a machine are: an array of `{ families, bold,
+    /// italic, url, faceIndex?, weight? }`, one entry per face of a font file (`faceIndex`
+    /// is its place in a `.ttc` or `.otc`, 0 by default; `weight` is `OS/2.usWeightClass`
+    /// where it is not 400 or, with `bold`, 700). The deck's families are looked up by
+    /// `families`, spelled in any case and spacing. Of the entries sharing a family, the
+    /// regular face is the one whose weight is nearest 400, the bold face the nearest 700,
+    /// and the one later in the array wins a tie. Without the option no hosted face is read.
+    pub fn create(fonts_url: String, options: JsValue) -> Promise {
         future_to_promise(async move {
+            let hosted = HostedFonts::new(match options.is_undefined() || options.is_null() {
+                true => Vec::new(),
+                false => match Reflect::get(&options, &JsValue::from_str("hosted"))? {
+                    index if index.is_undefined() || index.is_null() => Vec::new(),
+                    index => hosted_faces(&index)?,
+                },
+            });
+            let hosted = Arc::new(hosted);
             let fonts_url = match fonts_url.ends_with('/') {
                 true => fonts_url,
                 false => format!("{fonts_url}/"),
@@ -85,11 +112,13 @@ impl Embed {
             let source = ArrivingSource::new();
             let bytes = fetch(&format!("{fonts_url}{first}")).await?;
             source.insert(first.clone(), Arc::new(bytes));
-            let fonts =
-                AppFonts::new(source.clone()).map_err(|e| JsValue::from_str(&e.to_string()))?;
+            let fonts = AppFonts::new(source.clone())
+                .map_err(|e| JsValue::from_str(&e.to_string()))?
+                .with_hosted(Arc::clone(&hosted));
             let shared = Shared {
                 host: Host::new(Some(Arc::new(fonts))),
                 source,
+                hosted,
                 requested: BTreeSet::from([first]),
                 fonts_url,
                 contexts: Vec::new(),
@@ -124,7 +153,28 @@ impl Embed {
         self.shared.borrow().host.slides() as u32
     }
 
-    /// The font files fetched so far, by file name.
+    /// Replaces the index of hosted faces (the same entries as `options.hosted` of `create`),
+    /// when the host's installed fonts changed. The deck is built again, which lays out only
+    /// the slides whose text names a family the new index answers otherwise, and every canvas
+    /// draws again only the slides drawn in such a family. A file already fetched is not
+    /// fetched again.
+    ///
+    /// # Errors
+    ///
+    /// An entry without its families or its url.
+    #[wasm_bindgen(js_name = setHostedFonts)]
+    pub fn set_hosted_fonts(&self, index: JsValue) -> Result<(), JsValue> {
+        let faces = hosted_faces(&index)?;
+        let mut shared = self.shared.borrow_mut();
+        shared.host.set_hosted_fonts(faces);
+        for ctx in &shared.contexts {
+            ctx.request_repaint();
+        }
+        Ok(())
+    }
+
+    /// The font files fetched so far: the font set's by file name, the hosted ones by the url
+    /// the page gave.
     #[wasm_bindgen(js_name = fetchedFonts)]
     pub fn fetched_fonts(&self) -> Array {
         self.shared
@@ -335,21 +385,34 @@ impl App for CanvasApp {
     }
 }
 
-/// Fetches the font files the deck's builds asked for that no canvas fetched yet; each that
-/// arrives draws every canvas again.
+/// Fetches the font files the deck's builds asked for that no canvas fetched yet: the set's
+/// from the fonts folder, the hosted ones from the URL the page gave and nowhere else; each
+/// that arrives draws every canvas again. A hosted file that cannot be fetched is given up,
+/// so the text that waited for it is drawn without it.
 fn fetch_pending(handle: &Rc<RefCell<Shared>>, shared: &mut Shared) {
-    for file in shared.host.pending_faces() {
+    for pending in shared.host.pending_faces() {
+        let (file, url, hosted) = match pending {
+            PendingFace::App { file } => {
+                let url = format!("{}{file}", shared.fonts_url);
+                (file, url, false)
+            }
+            PendingFace::Hosted { file } => (file.clone(), file, true),
+        };
         if !shared.requested.insert(file.clone()) {
             continue;
         }
-        let url = format!("{}{file}", shared.fonts_url);
         let handle = Rc::clone(handle);
         spawn_local(async move {
             let fetched = fetch(&url).await;
             let shared = handle.borrow();
-            match fetched {
-                Ok(bytes) => shared.source.insert(file, Arc::new(bytes)),
-                Err(e) => web_sys::console::error_1(&e),
+            match (fetched, hosted) {
+                (Ok(bytes), false) => shared.source.insert(file, Arc::new(bytes)),
+                (Ok(bytes), true) => shared.hosted.supply(file, Arc::new(bytes)),
+                (Err(e), false) => web_sys::console::error_1(&e),
+                (Err(e), true) => {
+                    web_sys::console::error_1(&e);
+                    shared.hosted.fail(file, format!("{e:?}"));
+                }
             }
             for ctx in &shared.contexts {
                 ctx.request_repaint();

@@ -5,7 +5,7 @@
 #
 # The `slideglance-embed` module for wasm32 (the `release` profile, simd128 as the web viewer
 # builds it), wasm-bindgen's web output with its `env` import pointed at apps/web's env.js, this
-# folder's index.html, and the deck the page opens as `deck.pptx`. Needs cargo and wasm-bindgen
+# folder's index.html and hosted.html, and the deck the page opens as `deck.pptx`. Needs cargo and wasm-bindgen
 # (the version Cargo.lock pins) on PATH and the wasm32 C toolchain the viewer's CLAUDE.md names.
 set -euo pipefail
 
@@ -33,5 +33,5 @@ if grep -q 'from "env"' "$script"; then
   mv -- "$script.page" "$script"
 fi
 cp -- "$root/apps/web/env.js" "$out/"
-cp -- "$root/testing/embed/index.html" "$out/"
+cp -- "$root/testing/embed/index.html" "$root/testing/embed/hosted.html" "$out/"
 cp -- "$deck" "$out/deck.pptx"

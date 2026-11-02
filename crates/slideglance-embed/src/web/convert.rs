@@ -4,6 +4,7 @@ use eframe::egui::{Color32, Stroke};
 use js_sys::{Array, Object, Reflect};
 use slideglance_canvas::{Highlight, Intent};
 use slideglance_draw::{NodeKey, Point, Rect as SlideRect};
+use slideglance_font::HostedFace;
 use wasm_bindgen::prelude::JsValue;
 
 use crate::ViewEvent;
@@ -136,4 +137,50 @@ pub(super) fn event_object(event: &ViewEvent) -> JsValue {
         }
     }
     object.into()
+}
+
+/// The faces of the hosted index the page's array `index` describes (`Embed.create`'s
+/// `options.hosted`, `Embed::set_hosted_fonts`).
+pub(super) fn hosted_faces(index: &JsValue) -> Result<Vec<HostedFace>, JsValue> {
+    if !Array::is_array(index) {
+        return Err(JsValue::from_str("the hosted index is an array"));
+    }
+    Array::from(index)
+        .iter()
+        .enumerate()
+        .map(|(at, entry)| {
+            hosted_face(&entry).map_err(|why| JsValue::from_str(&format!("hosted[{at}]: {why}")))
+        })
+        .collect()
+}
+
+/// The face the page's object `entry` describes.
+fn hosted_face(entry: &JsValue) -> Result<HostedFace, String> {
+    let field = |name: &str| {
+        Reflect::get(entry, &JsValue::from_str(name))
+            .ok()
+            .filter(|v| !v.is_undefined() && !v.is_null())
+    };
+    let url = field("url")
+        .and_then(|v| v.as_string())
+        .filter(|u| !u.is_empty())
+        .ok_or("an entry has a url")?;
+    let families: Vec<String> = field("families")
+        .filter(Array::is_array)
+        .map(|v| {
+            Array::from(&v)
+                .iter()
+                .filter_map(|n| n.as_string())
+                .collect()
+        })
+        .filter(|names: &Vec<String>| !names.is_empty())
+        .ok_or("an entry has families")?;
+    let flag = |name: &str| field(name).and_then(|v| v.as_bool()).unwrap_or(false);
+    let number = |name: &str| field(name).and_then(|v| v.as_f64());
+    let face_index = number("faceIndex").map_or(0, |n| n.clamp(0.0, f64::from(u32::MAX)) as u32);
+    let face = HostedFace::new(families, flag("bold"), flag("italic"), url, face_index);
+    Ok(match number("weight") {
+        Some(weight) => face.with_weight(weight.clamp(1.0, 1000.0) as u16),
+        None => face,
+    })
 }
