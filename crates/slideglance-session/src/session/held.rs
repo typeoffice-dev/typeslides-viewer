@@ -41,8 +41,12 @@ use crate::SessionError;
 pub(super) struct Held {
     bytes: PackageBytes,
     limits: ReadLimits,
-    /// What opened the package: its password, when it is protected.
+    /// What opened the package: its password, when it is protected. Its `open_unverified` is
+    /// always off, as the file path's is: the answer to a failed integrity check is `waived`.
     unlocking: Unlocking,
+    /// Whether the package was opened though its integrity check failed (the person answered
+    /// 「예」 to 「신뢰할 수 없는 파일」). What could not be verified is never sealed again.
+    waived: bool,
     /// The package's ZIP bytes when `bytes` is not them (a protected package decrypted, a binary
     /// presentation converted), made at the first use.
     plain: Option<Vec<u8>>,
@@ -62,7 +66,11 @@ impl Held {
         Held {
             bytes,
             limits,
-            unlocking,
+            waived: unlocking.open_unverified,
+            unlocking: Unlocking {
+                open_unverified: false,
+                ..unlocking
+            },
             plain: None,
             names: None,
             ink: BTreeMap::new(),
@@ -152,6 +160,17 @@ impl Held {
     fn write(&mut self, random: &mut dyn FnMut(&mut [u8])) -> Result<Written, SessionError> {
         let protected = is_encrypted(self.bytes.as_ref());
         let unchanged = self.ink.is_empty() && self.hidden.is_empty();
+        if protected && self.waived {
+            // Writing would seal the content under a keyed hash that verifies, which launders
+            // what failed to verify: a package nothing changed in is given back as it was.
+            return match unchanged {
+                true => Ok(Written {
+                    bytes: self.bytes.as_ref().to_vec(),
+                    warnings: Vec::new(),
+                }),
+                false => Err(SessionError::Unverified),
+            };
+        }
         let package = |e| SessionError::InkPackage(slideglance_pptx::InkError::Package(e));
         let limits = self.limits;
         self.zip().map_err(package)?;
@@ -270,7 +289,9 @@ impl Session {
     /// # Errors
     ///
     /// [`SessionError::NoPackage`] for a session that did not open a PPTX package from memory
-    /// (a package read from a file is written as it changes); the package refusing a change as
+    /// (a package read from a file is written as it changes); [`SessionError::Unverified`] for a
+    /// protected package opened though its integrity check failed, which holds changes; the
+    /// package refusing a change as
     /// [`SessionError::InkPackage`] or [`SessionError::Package`].
     pub fn export_package(
         &mut self,

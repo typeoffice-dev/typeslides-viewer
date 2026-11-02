@@ -39,6 +39,7 @@ viewer-reason-hide-package = PPTX 파일에 쓰지 못했습니다.
 ## Keeping or changing ink
 viewer-reason-ink-written = 슬라이드 { $number }의 잉크가 원문에 쓰인 곳을 찾을 수 없어 바꿀 수 없습니다.
 viewer-reason-ink-package = PPTX 파일에 잉크를 쓰지 못했습니다.
+viewer-reason-unverified = 이 파일은 열 때 무결성 확인에 실패했으므로 변경을 새 봉인으로 써 넣지 않습니다.
 viewer-reason-no-random = 브라우저가 난수를 주지 않아 파일을 암호로 다시 보호하지 못했습니다.
 viewer-reason-ink-authored = 슬라이드 { $number }{ JOSA($number, "은") } PPTX에서 가져오지 않고 직접 작성한 슬라이드라 잉크를 저장할 수 없습니다.
 

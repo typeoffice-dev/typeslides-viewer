@@ -105,6 +105,9 @@ pub enum SessionError {
     /// The session holds no PPTX package read from memory to write its changes into
     /// ([`Session::export_package`]).
     NoPackage,
+    /// The package is protected with a password and was opened though its integrity check
+    /// failed: writing the changes would seal it under a keyed hash that verifies.
+    Unverified,
 }
 
 impl fmt::Display for SessionError {
@@ -133,6 +136,9 @@ impl fmt::Display for SessionError {
             SessionError::Ink(e) => write!(f, "{e}"),
             SessionError::InkPackage(e) => write!(f, "{e}"),
             SessionError::NoPackage => f.write_str("the session holds no PPTX package from memory"),
+            SessionError::Unverified => f.write_str(
+                "the package was opened though its integrity check failed, so it is not sealed again",
+            ),
         }
     }
 }

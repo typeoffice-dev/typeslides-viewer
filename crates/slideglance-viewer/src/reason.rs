@@ -169,6 +169,7 @@ pub fn session_error(error: &SessionError) -> Message {
             Args::new().number("number", *slide as f64 + 1.0),
         ),
         SessionError::InkPackage(_) => Message::from(keys::VIEWER_REASON_INK_PACKAGE),
+        SessionError::Unverified => Message::from(keys::VIEWER_REASON_UNVERIFIED),
         SessionError::Patch(_)
         | SessionError::BadPath(_)
         | SessionError::Viewing
