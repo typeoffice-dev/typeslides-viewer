@@ -1157,6 +1157,19 @@ mod tests {
         assert!(e.next().is_none());
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn ink_the_session_took_back_lets_the_strokes_waiting_to_be_asked_go() {
+        let mut e = InkEditor::default();
+        e.draw(0, "a", true, vec![trace(0.0)], 2);
+        e.draw(0, "a", false, vec![trace(1.0)], 1);
+        e.lost();
+        let (released, refused) = e.take_released();
+        assert!(refused, "the tool goes off");
+        assert_eq!(released.iter().map(|(_, n)| n).sum::<usize>(), 3);
+        assert!(e.idle(), "nothing is left to ask");
+    }
+
     /// A part undone and brought back by a redo is a part with a new file when the session
     /// names it another: the part the window draws into and the steps that name the old file
     /// follow it.
