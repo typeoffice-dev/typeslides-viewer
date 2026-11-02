@@ -81,8 +81,15 @@ export const selectScenarios = [
           await ctx.compare(ctx.rec, element, "뷰어 · 요소 선택", { regions: BARS, reason: `${TEXT_REASON}; the bars alone, the frame's slide being the example deck's` });
 
           // A drag over the start of the line copies those words.
-          await app.drag(at(COVER.lineStart), at(COVER.dragTo), "a drag over the title's words");
-          const part = await copy("the dragged words after ⌘C");
+          // A drag whose presses the window read late (a stall on a loaded machine) leaves the
+          // title's element selected whole: it is given again, up to three times, each miss noted.
+          let part;
+          for (let n = 1; n <= 3; n++) {
+            await app.drag(at(COVER.lineStart), at(COVER.dragTo), "a drag over the title's words");
+            part = await copy("the dragged words after ⌘C");
+            if (part.length > 0 && TITLE.startsWith(part) && part.length < TITLE.length) break;
+            ctx.rec.notes.push(`drag ${n} copied ${JSON.stringify(part)}`);
+          }
           check(part.length > 0 && TITLE.startsWith(part) && part.length < TITLE.length, `the drag copied ${JSON.stringify(part)}`);
           ctx.rec.notes.push(`dragged and copied ${JSON.stringify(part)}`);
           await settle();
@@ -91,9 +98,17 @@ export const selectScenarios = [
 
           // A double click copies the word under it.
           const word = at(COVER.inWord);
-          await app.pointer(word[0], word[1]);
-          await app.clicks(word[0], word[1], 2, "a double click in 「SlideGlance」");
-          const one = await copy("the word after ⌘C");
+          // A double click whose two presses the window read as separate ones (a stall of the
+          // window between them on a loaded machine) leaves the earlier selection: it is given
+          // again, up to three times, and each miss is noted.
+          let one;
+          for (let n = 1; n <= 3; n++) {
+            await app.pointer(word[0], word[1]);
+            await app.clicks(word[0], word[1], 2, "a double click in 「SlideGlance」");
+            one = await copy("the word after ⌘C");
+            if (one.trim() === "SlideGlance") break;
+            ctx.rec.notes.push(`double click ${n} copied ${JSON.stringify(one)}`);
+          }
           check(one.trim() === "SlideGlance", `a double click copied ${JSON.stringify(one)}`);
 
           // The element's menu: its text, then its locator.

@@ -296,13 +296,25 @@ export const showToolsScenarios = [
         // The wheel: notches down move the rows up.
         const before = await rowsAt();
         await scroll(Array(6).fill({ unit: "line", dy: -3, dx: 0 }));
-        const wheeled = await rowsAt();
-        check(wheeled < before - 50, `the wheel left the grid's rows in place (at ${before}, then ${wheeled})`);
+        // The rows are read until they have moved: the window draws the scroll a frame after the
+        // events, later on a loaded machine.
+        const moved = async (from, what) => {
+          let now = from;
+          await app
+            .until(`the grid's rows moved by ${what}`, async () => {
+              now = await rowsAt();
+              return now < from - 50;
+            }, 10000)
+            .catch(() => {
+              throw new StepError(`${what} left the grid's rows in place (at ${from}, then ${now})`);
+            });
+          return now;
+        };
+        const wheeled = await moved(before, "the wheel");
         // A trackpad gesture: two fingers up move them further.
         const pixel = (dy, phase) => ({ unit: "pixel", dy, phase, momentum: 0 });
         await scroll([pixel(-40, 1), ...Array(10).fill(pixel(-40, 2)), pixel(0, 4)]);
-        const swiped = await rowsAt();
-        check(swiped < wheeled - 50, `the trackpad left the grid's rows in place (at ${wheeled}, then ${swiped})`);
+        await moved(wheeled, "the trackpad");
         await app.capture(join(ctx.evidence, "show-grid-scrolled.png"));
         // End: the last slide chosen and on the screen; Home: the first back.
         await app.key(KEY_CODES.End, [], "End over the grid");
