@@ -20,7 +20,7 @@
 
 #![recursion_limit = "256"]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use egui::Ui;
@@ -29,7 +29,7 @@ use slideglance_canvas::{
     Playing, Zoom,
 };
 use slideglance_draw::NodeKey;
-use slideglance_font::AppFonts;
+use slideglance_font::{AppFonts, HostedFace};
 use slideglance_model::deck::Deck;
 use slideglance_playback::{At, Input, NextChange, Position, ShowPlan, SlideTimeline, Timelines};
 use slideglance_pptx::{PackageOrigin, ReadLimits};
@@ -56,6 +56,58 @@ pub enum ViewEvent {
 /// An identifier of a view, for the slides a build changed that it has yet to drop.
 type ViewId = u64;
 
+/// A font file the deck's builds asked for that has not arrived: what the app fetches next.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PendingFace {
+    /// A file of the app font set, by the name the set lists it under.
+    App {
+        /// The file name.
+        file: String,
+    },
+    /// A file of the hosted index, as the app named it (a URL in a browser): the app fetches
+    /// only the files it named itself.
+    Hosted {
+        /// The file as the app's index names it.
+        file: String,
+    },
+}
+
+/// What a change of the hosted faces leaves a view to draw again.
+#[derive(Default)]
+enum FontChange {
+    /// Nothing.
+    #[default]
+    Nothing,
+    /// The slides whose text asked for one of these families, spelled as
+    /// `slideglance_font::InstalledRecord::asked` spells them.
+    Families(BTreeSet<String>),
+    /// Every slide: any family may answer otherwise.
+    Everything,
+}
+
+impl FontChange {
+    /// Adds the change `families` names, `None` for every family.
+    fn add(&mut self, families: Option<BTreeSet<String>>) {
+        *self = match (std::mem::take(self), families) {
+            (Self::Everything, _) | (_, None) => Self::Everything,
+            (Self::Nothing, Some(now)) => Self::Families(now),
+            (Self::Families(mut before), Some(now)) => {
+                before.extend(now);
+                Self::Families(before)
+            }
+        };
+    }
+}
+
+/// What a build changed that a view has yet to drop.
+#[derive(Default)]
+struct Queued {
+    /// The slides whose drawing changed.
+    slides: PartChanges,
+    /// The families of the hosted faces that changed since the view last drew.
+    fonts: FontChange,
+}
+
 /// The deck and what every view of it shares.
 pub struct Host {
     session: Option<Session>,
@@ -64,8 +116,8 @@ pub struct Host {
     images: Arc<ImageCache>,
     timelines: Timelines,
     plan: Option<ShowPlan>,
-    /// The slides each view has yet to drop, by view.
-    pending: BTreeMap<ViewId, PartChanges>,
+    /// What each view has yet to drop, by view.
+    pending: BTreeMap<ViewId, Queued>,
     next_view: ViewId,
     /// The app font set's generation the deck was last built at.
     built_at: u64,
@@ -174,13 +226,54 @@ impl Host {
         self.rebuilt(changes);
     }
 
-    /// The files of the app font set the deck's builds asked for that have not arrived.
+    /// The font files the deck's builds asked for that have not arrived: the files of the app
+    /// font set, then the files of the hosted index.
     #[must_use]
-    pub fn pending_faces(&self) -> Vec<String> {
-        self.app_fonts
-            .as_ref()
-            .map(|f| f.pending())
-            .unwrap_or_default()
+    pub fn pending_faces(&self) -> Vec<PendingFace> {
+        let Some(fonts) = &self.app_fonts else {
+            return Vec::new();
+        };
+        let app = fonts
+            .pending()
+            .into_iter()
+            .map(|file| PendingFace::App { file });
+        let hosted = fonts
+            .pending_hosted()
+            .into_iter()
+            .map(|file| PendingFace::Hosted { file });
+        app.chain(hosted).collect()
+    }
+
+    /// Replaces the index of hosted faces with `faces` (an app whose installed fonts changed),
+    /// and builds the deck again: it lays out again only the slides whose text asked for a
+    /// family the new index answers otherwise, and every view draws again only the slides
+    /// drawn in such a family. The files the app supplied before stay supplied. Nothing
+    /// happens when the index is the one held, or when the host reads no hosted faces.
+    pub fn set_hosted_fonts(&mut self, faces: Vec<HostedFace>) {
+        let Some(fonts) = self.app_fonts.clone() else {
+            return;
+        };
+        let Some(hosted) = fonts.hosted() else {
+            return;
+        };
+        let before = fonts.installed_seen();
+        if !hosted.set_faces(faces) {
+            return;
+        }
+        let families = before.changed_families(&fonts.installed_seen());
+        let changes = match &mut self.session {
+            Some(session) => {
+                session.faces_arrived();
+                session.take_drawn_changes()
+            }
+            None => PartChanges::default(),
+        };
+        self.built_at = fonts.generation();
+        for queued in self.pending.values_mut() {
+            queued.fonts.add(families.clone());
+        }
+        // The chain the words are drawn through holds the index it was made with.
+        self.remake(changes);
     }
 
     /// A new slide area of the deck, showing its first slide in view mode, drawing pictures
@@ -188,7 +281,7 @@ impl Host {
     pub fn view(&mut self) -> SlideView {
         let id = self.next_view;
         self.next_view += 1;
-        self.pending.insert(id, PartChanges::default());
+        self.pending.insert(id, Queued::default());
         let mut canvas = CanvasState::default();
         canvas.share_images(Arc::clone(&self.images));
         SlideView {
@@ -215,9 +308,15 @@ impl Host {
         if changes.is_empty() {
             return;
         }
-        for pending in self.pending.values_mut() {
-            pending.all |= changes.all;
-            pending.slides.extend(changes.slides.iter().cloned());
+        self.remake(changes);
+    }
+
+    /// Queues the slides `changes` names for every view and makes the deck's faces and show
+    /// again.
+    fn remake(&mut self, changes: PartChanges) {
+        for queued in self.pending.values_mut() {
+            queued.slides.all |= changes.all;
+            queued.slides.slides.extend(changes.slides.iter().cloned());
         }
         match changes.all {
             true => self.timelines = Timelines::new(),
@@ -320,16 +419,20 @@ impl SlideView {
     /// Draws the view in all the space `ui` has left and takes this frame's input.
     pub fn ui(&mut self, ui: &mut Ui, host: &mut Host) -> Vec<ViewEvent> {
         let mut events = Vec::new();
-        if let Some(pending) = host.pending.get_mut(&self.id) {
-            let changes = std::mem::take(pending);
-            if !changes.is_empty() {
-                self.canvas.invalidate(changes.all, &changes.slides);
-            }
+        let queued = host
+            .pending
+            .get_mut(&self.id)
+            .map(std::mem::take)
+            .unwrap_or_default();
+        if !queued.slides.is_empty() {
+            self.canvas
+                .invalidate(queued.slides.all, &queued.slides.slides);
         }
         let Some(built) = host.session.as_ref().and_then(Session::built) else {
             return events;
         };
         let deck = Arc::clone(&built.deck);
+        self.drop_font_change(&deck, &queued.fonts);
         let Some(fonts) = &host.deck_fonts else {
             return events;
         };
@@ -382,6 +485,27 @@ impl SlideView {
             other => ViewEvent::Intent(other),
         }));
         events
+    }
+
+    /// Drops what the canvas keeps of the slides drawn in a family of hosted faces that
+    /// changed since it last drew, so they are drawn again through the faces read now.
+    fn drop_font_change(&mut self, deck: &Deck, change: &FontChange) {
+        match change {
+            FontChange::Nothing => {}
+            FontChange::Everything => self.canvas.invalidate(true, &BTreeSet::new()),
+            FontChange::Families(families) => {
+                let touched: BTreeSet<String> = self
+                    .canvas
+                    .cache()
+                    .fonts(deck)
+                    .filter(|(_, fonts)| fonts.installed.touches(families))
+                    .filter_map(|(index, _)| deck.slides.get(index).map(|s| s.key.clone()))
+                    .collect();
+                if !touched.is_empty() {
+                    self.canvas.invalidate(false, &touched);
+                }
+            }
+        }
     }
 
     /// The slide and step the show stands on, while one plays.

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SlideGlance embedding check, hosted faces</title>
+<style>
+  body { margin: 0; padding: 16px; background: #eee; }
+  canvas { display: block; width: 480px; height: 270px; background: #ccc; }
+</style>
+<body>
+<canvas id="a"></canvas>
+<script type="module">
+  import init, { Embed } from "./slideglance_embed.js";
+  // The check drives the embedding from outside: it calls `window.start(options)` to create it
+  // with the options under test, and works the returned handles through `window.sg`.
+  window.start = async (options) => {
+    await init();
+    const embed = await Embed.create("fonts/", options);
+    const bytes = new Uint8Array(await (await fetch("deck.pptx")).arrayBuffer());
+    const slides = embed.open(bytes);
+    const view = await embed.attach(document.getElementById("a"));
+    window.sg = { embed, view, slides };
+    return slides;
+  };
+  window.pageReady = true;
+</script>

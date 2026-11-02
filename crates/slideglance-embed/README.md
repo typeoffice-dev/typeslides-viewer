@@ -10,3 +10,5 @@ SlideGlance slide areas in another app's interface, through the embedding API al
 - Web: the `web` module's `Embed` and `EmbedView` put views on `<canvas>` elements of a page
   (the module's documentation has the JavaScript). `testing/embed` builds a page with two canvases
   and checks it in headless Chrome.
+  A host that serves the fonts installed on its machine gives `Embed.create` an index of them
+  (`options.hosted`, replaced with `embed.setHostedFonts`); `testing/embed/hosted.mjs` checks it.

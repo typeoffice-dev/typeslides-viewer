@@ -13,3 +13,16 @@ its JavaScript interface (`Embed`, `EmbedView`). Versions follow the workspace's
 - `web` (wasm32): `Embed.create`, `open`, `slides`, `fetchedFonts`, `attach`, and `EmbedView`
   `goTo`, `slide`, `setMode`, `setHighlights`, `setLabel`, `startShow`, `step`, `stopShow`,
   `onEvent`, `destroy`.
+- `Embed.create(fontsUrl, options?)`: `options.hosted`, an index of the faces the page's host
+  serves (`{ families, bold, italic, url, faceIndex?, weight? }` per face), read in the chain where
+  installed faces are, each file fetched once from the url the page gave when text first asks for
+  it. `Embed.setHostedFonts(index)` replaces the index. `Embed.fetchedFonts()` lists the hosted
+  urls beside the font set's files.
+- `Host::set_hosted_fonts` and `PendingFace`.
+
+### Changed (breaking)
+
+- `Host::pending_faces` answers `Vec<PendingFace>` (the font set's files and the hosted ones)
+  instead of `Vec<String>`.
+- `Embed.create` takes a second argument, `options`; a call with the fonts folder alone is
+  unchanged.

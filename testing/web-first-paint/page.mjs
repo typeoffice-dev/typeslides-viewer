@@ -17,15 +17,20 @@ const types = {
   ".ttc": "font/collection",
 };
 
-/** Serves `dist` at the root and `fonts` under fonts/; resolves to the listening server. */
-export function serve(dist, fonts) {
+/** Serves `dist` at the root and `fonts` under fonts/; resolves to the listening server.
+ * `extra` lists more folders as `[url prefix, folder]` pairs, and `delay(path)` the
+ * milliseconds a response waits (none by default). */
+export function serve(dist, fonts, { extra = [], delay = () => 0 } = {}) {
   const roots = [
     ["/fonts/", resolve(fonts)],
+    ...extra.map(([prefix, folder]) => [prefix, resolve(folder)]),
     ["/", resolve(dist)],
   ];
-  const server = createServer((request, response) => {
+  const server = createServer(async (request, response) => {
     const path = decodeURIComponent(new URL(request.url, "http://x").pathname);
     const [prefix, root] = roots.find(([p]) => path.startsWith(p));
+    const wait = delay(path);
+    if (wait > 0) await new Promise((done) => setTimeout(done, wait));
     const file = normalize(join(root, path.slice(prefix.length) || "index.html"));
     let size;
     try {
