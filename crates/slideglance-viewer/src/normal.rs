@@ -1058,6 +1058,17 @@ impl Viewer {
         Notice::new(self.l10n.text(VIEWER_SLIDES_NO_DECK_TITLE))
     }
 
+    /// The normal view's slide area alone, in a frameless viewer: the slide on the workspace
+    /// surface, with no list, notes, bars or results beside it.
+    pub(crate) fn frameless_normal(&mut self, ui: &mut Ui) {
+        let ctx = ui.ctx().clone();
+        self.follow_theme(ui);
+        let now = ctx.input(|i| i.time);
+        self.changed.follow(now, &ctx);
+        self.follow_flash(now, &ctx);
+        WindowLayout::new(ui, "normal").body(Surface::Workspace, |ui| self.slide_view(ui));
+    }
+
     fn slide_view(&mut self, ui: &mut Ui) {
         let shown_key = self
             .deck()
@@ -1067,6 +1078,11 @@ impl Viewer {
             self.keep_selection_on(&key);
         }
         let (Some(session), Some(Ok(fonts))) = (&self.shown, &self.fonts) else {
+            // The notices and the list of build errors are the frame's: a frameless viewer
+            // draws none, and says it in its events and state.
+            if self.frame.on {
+                return;
+            }
             let notice = match (&self.shown, self.reading_notice()) {
                 (None, Some(reading)) => {
                     let notice = Notice::new(self.l10n.message(&reading.title))
@@ -1103,6 +1119,9 @@ impl Viewer {
             return;
         };
         if built.deck.slides.is_empty() {
+            if self.frame.on {
+                return;
+            }
             let empty = Notice::new(self.l10n.text(VIEWER_SLIDES_EMPTY_TITLE))
                 .hint(self.l10n.text(VIEWER_SLIDES_EMPTY_TITLE__HINT));
             ui.add(empty);
@@ -1125,6 +1144,7 @@ impl Viewer {
             .touch_pan()
             .ahead()
             .show(ui, &mut self.canvas);
+        self.frame.drawing = out.waiting;
         if out.waiting
             && let Some(t) = out.transform
         {
@@ -1189,7 +1209,9 @@ impl Viewer {
                 self.run(ui.ctx(), command);
             }
         }
-        self.slide_menu(ui.ctx(), &out.response);
+        if !self.frame.on {
+            self.slide_menu(ui.ctx(), &out.response);
+        }
         // A swipe that starts on the slide turns it, left or up to the next; on a zoomed slide
         // larger than its space the finger scrolls it instead.
         let screen = out.response.rect;

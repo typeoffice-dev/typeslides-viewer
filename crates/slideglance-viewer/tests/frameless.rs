@@ -1,0 +1,407 @@
+//! The viewer run without its frame (embedding.md 「프레임 없는 뷰어」): only the slide area is
+//! drawn, the commands are the viewer's own table run by identifier, what the bars would show
+//! comes out as state and events, and the questions the dialogs ask are prompts answered by a
+//! call.
+
+mod support;
+
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+use egui::accesskit::Role;
+use egui_kittest::Harness;
+use egui_kittest::kittest::{NodeT, Queryable};
+use slideglance_l10n::Language;
+use slideglance_viewer::commands::{Command, commands};
+use slideglance_viewer::frameless::{
+    ArgValue, CallArgs, CallError, FrameEvent, PromptKind, PromptReason, is_frame_command,
+};
+use slideglance_viewer::{View, Viewer};
+use support::{Framed, deck_in, encrypted_pptx_in, framed, scratch, viewer_in};
+
+const WINDOW: (f32, f32) = (1280.0, 800.0);
+
+/// A viewer showing the canvas's test deck, frameless or not.
+fn opened(name: &str, frameless: bool) -> Viewer {
+    let dir = scratch(name);
+    let deck = deck_in(&dir, "분기 보고");
+    let mut v = viewer_in(&dir);
+    v.set_frameless(frameless);
+    v.open_path(&deck);
+    support::opened(&mut v);
+    v
+}
+
+fn drawn(v: Viewer) -> Harness<'static, Framed> {
+    framed(v, Language::English, WINDOW)
+}
+
+fn call(h: &mut Harness<'_, Framed>, id: &str) -> Result<(), CallError> {
+    call_with(h, id, &CallArgs::none())
+}
+
+fn call_with(h: &mut Harness<'_, Framed>, id: &str, args: &CallArgs) -> Result<(), CallError> {
+    let ctx = h.ctx.clone();
+    let result = h.state_mut().viewer.run_by_id(&ctx, id, args);
+    h.run();
+    result
+}
+
+fn events(h: &mut Harness<'_, Framed>) -> Vec<FrameEvent> {
+    h.state_mut().viewer.take_events()
+}
+
+fn state_events(events: &[FrameEvent]) -> Vec<Vec<&'static str>> {
+    events
+        .iter()
+        .filter_map(|e| match e {
+            FrameEvent::State { changed, .. } => Some(changed.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Steps the harness and the viewer's logic until the presentation asked for was opened or
+/// refused or a question is asked.
+fn settle_open(h: &mut Harness<'_, Framed>) {
+    let end = Instant::now() + Duration::from_secs(120);
+    let ctx = h.ctx.clone();
+    while h.state().viewer.opening_pending() {
+        assert!(Instant::now() < end, "the presentation never opened");
+        std::thread::sleep(Duration::from_millis(5));
+        h.state_mut().viewer.logic(&ctx);
+    }
+    h.run();
+}
+
+#[test]
+fn a_frameless_viewer_draws_the_slide_area_and_no_frame() {
+    let framed_buttons = {
+        let h = drawn(opened("frameless-framed", false));
+        h.query_all_by_role(Role::Button).count()
+    };
+    let h = drawn(opened("frameless-bare", true));
+    assert!(framed_buttons > 0, "the framed viewer has a toolbar");
+    assert_eq!(h.query_all_by_role(Role::Button).count(), 0);
+    assert_eq!(h.query_all_by_role(Role::MenuItem).count(), 0);
+}
+
+#[test]
+fn the_commands_a_frameless_viewer_runs_are_the_viewers_own_table() {
+    let mut framed = drawn(opened("frameless-table-a", false));
+    let mut bare = drawn(opened("frameless-table-b", true));
+    framed.state_mut().viewer.go_to(1);
+    bare.state_mut().viewer.go_to(1);
+    for spec in commands() {
+        let (a, b) = (
+            framed.state().viewer.enabled(spec.command),
+            bare.state().viewer.enabled(spec.command),
+        );
+        match is_frame_command(spec.command) {
+            true => assert!(!b, "{} acts on the frame", spec.id),
+            false => assert_eq!(a, b, "{} is enabled alike", spec.id),
+        }
+    }
+    let infos = bare.state().viewer.command_infos();
+    assert!(infos.iter().all(|i| Command::from_id(i.id).is_some()));
+    assert!(
+        infos
+            .iter()
+            .all(|i| !is_frame_command(Command::from_id(i.id).unwrap()))
+    );
+    let next = infos.iter().find(|i| i.id == "next-slide").unwrap();
+    assert!(next.enabled);
+    assert!(!next.keys.is_empty(), "the default keys come with it");
+    assert!(infos.iter().all(|i| i.id != "settings"));
+}
+
+#[test]
+fn a_call_runs_the_command_or_says_why_it_did_not() {
+    let mut h = drawn(opened("frameless-calls", true));
+    assert_eq!(h.state().viewer.slide(), 0);
+    call(&mut h, "next-slide").unwrap();
+    assert_eq!(h.state().viewer.slide(), 1);
+    call(&mut h, "previous-slide").unwrap();
+    assert_eq!(h.state().viewer.slide(), 0);
+    let zoom = h.state().viewer.frame_state().zoom;
+    assert!(zoom.fit);
+    call(&mut h, "zoom-in").unwrap();
+    assert!(!h.state().viewer.frame_state().zoom.fit);
+    call(&mut h, "zoom-fit").unwrap();
+    assert!(h.state().viewer.frame_state().zoom.fit);
+
+    let unknown = call(&mut h, "no-such-command").unwrap_err();
+    assert_eq!(unknown.code(), "unknown-command");
+    // A command of the frame: the viewer has it and a frameless one never runs it.
+    assert_eq!(call(&mut h, "settings").unwrap_err().code(), "disabled");
+    assert_eq!(call(&mut h, "sorter").unwrap_err().code(), "disabled");
+    // The state it needs is not there: no hidden slide is shown.
+    assert_eq!(call(&mut h, "unhide-slide").unwrap_err().code(), "disabled");
+    assert_eq!(h.state().viewer.view(), View::Normal);
+}
+
+#[test]
+fn a_show_runs_in_the_slide_area_and_a_number_goes_to_its_slide() {
+    let mut h = drawn(opened("frameless-show", true));
+    call(&mut h, "from-start").unwrap();
+    assert!(h.state().viewer.view().is_show());
+    assert_eq!(h.state().viewer.frame_state().mode.name(), "show");
+    // The slide itself takes presses; no bar stands beside it.
+    let buttons: Vec<_> = h
+        .query_all_by_role(Role::Button)
+        .map(|n| n.accesskit_node().label())
+        .collect();
+    assert_eq!(
+        buttons,
+        vec![Some("Slide 1".to_owned())],
+        "no bar in the show"
+    );
+    let missing = call(&mut h, "go-to-number").unwrap_err();
+    assert_eq!(missing.code(), "bad-arguments");
+    call_with(
+        &mut h,
+        "go-to-number",
+        &CallArgs::none().with("slide", ArgValue::Number(2.0)),
+    )
+    .unwrap();
+    assert_eq!(h.state().viewer.showing(), Some(1));
+    call(&mut h, "end-show").unwrap();
+    assert_eq!(h.state().viewer.view(), View::Normal);
+}
+
+#[test]
+fn the_state_event_names_the_fields_that_changed() {
+    let mut h = drawn(opened("frameless-state", true));
+    let first = events(&mut h);
+    let states = state_events(&first);
+    assert_eq!(states.len(), 1, "one state event for the frames so far");
+    assert!(states[0].contains(&"slides") && states[0].contains(&"slide"));
+    assert!(
+        first
+            .iter()
+            .any(|e| matches!(e, FrameEvent::Opened { slides } if *slides > 1))
+    );
+
+    h.run();
+    assert!(
+        events(&mut h).is_empty(),
+        "nothing changed, nothing is said"
+    );
+
+    call(&mut h, "next-slide").unwrap();
+    assert_eq!(state_events(&events(&mut h)), vec![vec!["slide"]]);
+    call(&mut h, "zoom-in").unwrap();
+    assert_eq!(state_events(&events(&mut h)), vec![vec!["zoom"]]);
+    call(&mut h, "from-current").unwrap();
+    let changed = state_events(&events(&mut h)).concat();
+    assert!(changed.contains(&"mode") && changed.contains(&"show"));
+}
+
+#[test]
+fn hiding_a_slide_is_read_from_the_build_of_that_slide() {
+    let mut h = drawn(opened("frameless-hidden", true));
+    let before = h.state().viewer.frame_state().hidden;
+    assert_eq!(before, vec![2]);
+    h.state_mut().viewer.go_to(1);
+    call(&mut h, "hide-slide").unwrap();
+    let end = Instant::now() + Duration::from_secs(60);
+    let ctx = h.ctx.clone();
+    while h.state().viewer.frame_state().hidden == before {
+        assert!(Instant::now() < end, "the build never landed");
+        std::thread::sleep(Duration::from_millis(5));
+        h.state_mut().viewer.logic(&ctx);
+        h.run();
+    }
+    assert_eq!(h.state().viewer.frame_state().hidden, vec![1, 2]);
+    assert!(
+        state_events(&events(&mut h))
+            .iter()
+            .any(|changed| changed.contains(&"hidden"))
+    );
+}
+
+/// A viewer with nothing open asked to open the encrypted file, in a frameless viewer.
+fn asked_for_password(dir: &Path) -> Harness<'static, Framed> {
+    let file = encrypted_pptx_in(dir, "plan.pptx", "tika2026");
+    let mut v = viewer_in(dir);
+    v.set_frameless(true);
+    v.open_path(&file);
+    support::opened(&mut v);
+    drawn(v)
+}
+
+#[test]
+fn a_password_is_asked_as_a_prompt_and_answered_by_a_call() {
+    let dir = scratch("frameless-password");
+    let mut h = asked_for_password(&dir);
+    let asked: Vec<_> = events(&mut h)
+        .into_iter()
+        .filter_map(|e| match e {
+            FrameEvent::Prompt(p) => Some(p),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].kind, PromptKind::Password);
+    assert_eq!(asked[0].file.as_deref(), Some("plan.pptx"));
+    assert_eq!((asked[0].attempt, asked[0].reason), (Some(1), None));
+
+    let wrong = CallArgs::none().with("password", ArgValue::Text("nope".into()));
+    call_with(&mut h, "answer-password", &wrong).unwrap();
+    settle_open(&mut h);
+    let again: Vec<_> = events(&mut h)
+        .into_iter()
+        .filter_map(|e| match e {
+            FrameEvent::Prompt(p) => Some(p),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(again.len(), 1, "a wrong password asks again");
+    assert_eq!(
+        (again[0].attempt, again[0].reason),
+        (Some(2), Some(PromptReason::WrongPassword))
+    );
+
+    // A reply to another question is refused and leaves this one asked.
+    let refused = call_with(
+        &mut h,
+        "answer-repair",
+        &CallArgs::none().with("repair", ArgValue::Bool(true)),
+    );
+    assert_eq!(refused.unwrap_err().code(), "no-prompt");
+
+    let right = CallArgs::none().with("password", ArgValue::Text("tika2026".into()));
+    call_with(&mut h, "answer-password", &right).unwrap();
+    settle_open(&mut h);
+    let opened = events(&mut h);
+    assert!(
+        opened
+            .iter()
+            .any(|e| matches!(e, FrameEvent::Opened { slides } if *slides > 0)),
+        "the file opened: {opened:?}"
+    );
+    assert!(h.state().viewer.presentation().is_some());
+}
+
+#[test]
+fn cancel_dismisses_the_question_and_nothing_is_asked_after() {
+    let dir = scratch("frameless-cancel");
+    let mut h = asked_for_password(&dir);
+    events(&mut h);
+    call(&mut h, "cancel").unwrap();
+    assert!(h.state().viewer.presentation().is_none());
+    assert!(
+        events(&mut h)
+            .iter()
+            .all(|e| !matches!(e, FrameEvent::Prompt(_)))
+    );
+    assert_eq!(call(&mut h, "cancel").unwrap_err().code(), "no-prompt");
+}
+
+#[test]
+fn an_open_that_cannot_be_read_is_a_refusal_event() {
+    let dir = scratch("frameless-refused");
+    let not_a_deck = dir.join("empty");
+    std::fs::create_dir_all(&not_a_deck).unwrap();
+    let mut v = viewer_in(&dir);
+    v.set_frameless(true);
+    v.open_path(&not_a_deck);
+    support::opened(&mut v);
+    let mut h = drawn(v);
+    let refused: Vec<_> = events(&mut h)
+        .into_iter()
+        .filter_map(|e| match e {
+            FrameEvent::Refused(r) => Some(r),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(refused.len(), 1);
+    assert_eq!(refused[0].code, "not-a-presentation-folder");
+}
+
+#[test]
+fn open_is_a_request_for_the_host_to_answer() {
+    let mut h = drawn(opened("frameless-open", true));
+    events(&mut h);
+    call(&mut h, "open").unwrap();
+    assert!(events(&mut h).contains(&FrameEvent::OpenRequest));
+}
+
+/// How many ink parts the presentation's first slide holds.
+fn ink_parts(v: &Viewer) -> usize {
+    v.presentation()
+        .map_or(0, |d| slideglance_render::slide_inks(d, 0).len())
+}
+
+/// A pen stroke across the show's slide, at the share `y` of its height, by pointer events.
+fn pen_stroke(h: &mut Harness<'static, Framed>, y: f32) {
+    let margin = support::KITTEST_MARGIN;
+    let (w, hh) = (WINDOW.0 - 2.0 * margin, WINDOW.1 - 2.0 * margin);
+    let height = (w * 9.0 / 16.0).min(hh);
+    let width = height * 16.0 / 9.0;
+    let slide = egui::Rect::from_center_size(
+        egui::pos2(WINDOW.0 / 2.0, WINDOW.1 / 2.0),
+        egui::vec2(width, height),
+    );
+    let at = |x: f32, y: f32| slide.min + egui::vec2(x * slide.width(), y * slide.height());
+    let points: Vec<egui::Pos2> = (0..=6)
+        .map(|i| at(0.2 + 0.4 * i as f32 / 6.0, y + 0.002 * (i % 2) as f32))
+        .collect();
+    let button = |pos, pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    h.event(egui::Event::PointerMoved(points[0]));
+    h.run();
+    h.event(button(points[0], true));
+    h.run();
+    for p in &points[1..] {
+        h.event(egui::Event::PointerMoved(*p));
+        h.step();
+    }
+    h.event(button(points[6], false));
+    h.run();
+}
+
+#[test]
+fn the_ink_of_a_show_is_asked_about_as_a_prompt_and_kept_by_a_call() {
+    let dir = scratch("frameless-keep-ink");
+    let file = support::pptx_in(&dir, "ink.pptx");
+    let mut v = viewer_in(&dir);
+    v.set_frameless(true);
+    v.open_path(&file);
+    support::opened(&mut v);
+    let mut h = drawn(v);
+    events(&mut h);
+    call(&mut h, "from-start").unwrap();
+    support::settle(&mut h, |s| &s.viewer);
+    call(&mut h, "pen").unwrap();
+    pen_stroke(&mut h, 0.5);
+    call(&mut h, "end-show").unwrap();
+    let asked: Vec<_> = events(&mut h)
+        .into_iter()
+        .filter_map(|e| match e {
+            FrameEvent::Prompt(p) => Some(p.kind),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(asked, vec![PromptKind::KeepInk]);
+    assert!(
+        h.state().viewer.view().is_show(),
+        "the show waits for the answer"
+    );
+
+    let keep = CallArgs::none().with("keep", ArgValue::Bool(true));
+    call_with(&mut h, "answer-keep-ink", &keep).unwrap();
+    assert_eq!(h.state().viewer.view(), View::Normal);
+    let end = Instant::now() + Duration::from_secs(60);
+    let ctx = h.ctx.clone();
+    while ink_parts(&h.state().viewer) == 0 {
+        assert!(Instant::now() < end, "the ink was never written");
+        std::thread::sleep(Duration::from_millis(5));
+        h.state_mut().viewer.logic(&ctx);
+        h.step();
+    }
+}

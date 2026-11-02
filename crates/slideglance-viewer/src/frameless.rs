@@ -1,0 +1,449 @@
+//! The viewer run without its frame (embedding.md 「프레임 없는 뷰어」): the same viewer, with
+//! no menu, bar, pane, dialog or status line drawn. Only the slide area is drawn, in the view
+//! the viewer is in; every other feature is a call, and what the frame would have drawn comes
+//! out as data a host draws in its own interface.
+//!
+//! A host calls [`Viewer::run_by_id`] with a command's identifier in the viewer's command
+//! table ([`crate::commands`]): the command runs if [`Viewer::enabled`] says it does, as it
+//! does from a key or a bar's button. The table is the viewer's alone; commands that act on
+//! the frame itself (menus, panes, bars, the settings and about pages, the presenter view,
+//! the grid of all slides) are never enabled in a frameless viewer ([`is_frame_command`]).
+//! What a command cannot carry (a number, a text) is an argument of the call ([`CallArgs`]).
+//!
+//! A frame ends with [`Viewer::take_events`]: the changes of the values a host reads
+//! ([`FrameState`], as one `state` event naming the fields that changed), the questions the
+//! viewer's dialogs would ask ([`Prompt`], answered through the same call), the refusal of an
+//! open, and a request to open ([`FrameEvent`]). One edit adds the comparison of a fixed number
+//! of fields and, for the slides the build changed, their entry in the hidden list.
+//!
+//! Bound: the events not yet taken, [`MAX_EVENTS`], the oldest dropped first, and the hidden
+//! list, one entry for each slide the deck hides.
+
+mod args;
+mod prompts;
+mod state;
+
+use std::collections::VecDeque;
+
+pub use args::{ArgValue, CallArgs};
+use egui::{Context, Ui};
+pub use prompts::{Prompt, PromptKind, PromptReason};
+pub use state::{FindState, FrameMode, FrameState, ShowState, ZoomState};
+
+pub(crate) use state::Skipped;
+
+use crate::commands::{Command, Group, Input, commands};
+use crate::refusal::OpenRefusal;
+use crate::{View, Viewer};
+
+/// The most events kept until a host takes them.
+pub const MAX_EVENTS: usize = 256;
+
+/// Why a call was not run.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CallError {
+    /// No command has the identifier.
+    UnknownCommand(String),
+    /// The command is not enabled now, or acts on the frame the viewer does not draw.
+    Disabled(String),
+    /// A value the call must carry is missing or not of the kind the command takes.
+    BadArguments { id: String, name: &'static str },
+    /// The command was enabled and did not do anything.
+    Declined(String),
+    /// A reply to a question while no such question is asked.
+    NoPrompt(Option<PromptKind>),
+}
+
+impl CallError {
+    fn bad(id: &str, name: &'static str) -> Self {
+        CallError::BadArguments {
+            id: id.to_owned(),
+            name,
+        }
+    }
+
+    /// The code a host tests.
+    #[must_use]
+    pub fn code(&self) -> &'static str {
+        match self {
+            CallError::UnknownCommand(_) => "unknown-command",
+            CallError::Disabled(_) => "disabled",
+            CallError::BadArguments { .. } => "bad-arguments",
+            CallError::Declined(_) => "declined",
+            CallError::NoPrompt(_) => "no-prompt",
+        }
+    }
+}
+
+/// An open the viewer refused.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Refused {
+    /// The code a host tests (`not-a-presentation`, `unreadable-pptx`, ...).
+    pub code: &'static str,
+    /// The file or folder the open named, when it named one.
+    pub name: Option<String>,
+}
+
+/// Something that happened in a frame.
+#[derive(Clone, Debug, PartialEq)]
+pub enum FrameEvent {
+    /// The values a host reads changed in `changed`.
+    State {
+        changed: Vec<&'static str>,
+        state: FrameState,
+    },
+    /// The viewer asks a question; the answer is a call.
+    Prompt(Prompt),
+    /// An open was refused.
+    Refused(Refused),
+    /// A presentation was opened and is shown.
+    Opened { slides: usize },
+    /// The viewer asks the host to let the user choose a presentation (`open`).
+    OpenRequest,
+}
+
+/// A command the host can run, as the command table lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CommandInfo {
+    pub id: &'static str,
+    /// The group of the table the command belongs to.
+    pub group: &'static str,
+    /// Whether the command runs now.
+    pub enabled: bool,
+    /// The default keys, each written `Mod+Alt+Shift+key` (`Mod` is ⌘ on macOS and Ctrl
+    /// elsewhere, `key` the DOM `KeyboardEvent.key` name).
+    pub keys: Vec<String>,
+}
+
+/// What a frameless viewer keeps beside the viewer's own state.
+#[derive(Default)]
+pub(crate) struct Frame {
+    /// Whether the viewer is frameless.
+    pub(crate) on: bool,
+    /// The values the last `state` event gave.
+    last: Option<FrameState>,
+    events: VecDeque<FrameEvent>,
+    /// The slides the show skips.
+    pub(crate) skipped: Skipped,
+    /// How many passwords were given to the package waiting for one.
+    pub(crate) password_tries: u32,
+    /// Whether the slide shown was still being drawn at its last frame.
+    pub(crate) drawing: bool,
+    /// The question announced, and which try of the password it asked for.
+    announced: Option<(PromptKind, u32)>,
+    /// How many presentations were opened, and how many of them were announced.
+    pub(crate) opened: u64,
+    opened_announced: u64,
+}
+
+impl Frame {
+    fn push(&mut self, event: FrameEvent) {
+        if self.events.len() >= MAX_EVENTS {
+            self.events.pop_front();
+        }
+        self.events.push_back(event);
+    }
+}
+
+/// Whether `command` acts on the frame the viewer does not draw, which a frameless viewer
+/// never runs: its menus, panes and bars, its pages, its other windows, the views that are
+/// frames (the grid of all slides, the presenter view), and the PDF export and find, which are
+/// calls of their own. Every command is classified here, so a command added to the table has
+/// to be classified for this to compile.
+#[must_use]
+pub fn is_frame_command(command: Command) -> bool {
+    match command {
+        Command::OpenRecent
+        | Command::OpenInNewWindow
+        | Command::ExportPdf
+        | Command::Find
+        | Command::Settings
+        | Command::About
+        | Command::Shortcuts
+        | Command::CloseWindow
+        | Command::NewWindow
+        | Command::NextWindow
+        | Command::Sorter
+        | Command::Notes
+        | Command::Comments
+        | Command::Presenter
+        | Command::AllSlides
+        | Command::MoreOptions
+        | Command::HidePresenter
+        | Command::ShowPresenter
+        | Command::SwapDisplays
+        | Command::UseSlideShow
+        | Command::PauseTimer
+        | Command::ResumeTimer
+        | Command::RestartTimer
+        | Command::NotesLarger
+        | Command::NotesSmaller
+        | Command::SlideList
+        | Command::InkBar
+        | Command::ViewBar
+        | Command::ToolsBar => true,
+        Command::Open
+        | Command::NextResult
+        | Command::PreviousResult
+        | Command::Normal
+        | Command::Reading
+        | Command::ZoomIn
+        | Command::ZoomOut
+        | Command::ZoomFit
+        | Command::NextSlide
+        | Command::PreviousSlide
+        | Command::FirstSlide
+        | Command::LastSlide
+        | Command::FromStart
+        | Command::FromCurrent
+        | Command::Next
+        | Command::Previous
+        | Command::PlayTrigger
+        | Command::MediaPlayPause
+        | Command::MediaStop
+        | Command::MediaSeekForward
+        | Command::MediaSeekBack
+        | Command::MediaNextBookmark
+        | Command::MediaPreviousBookmark
+        | Command::MediaVolumeUp
+        | Command::MediaVolumeDown
+        | Command::MediaMute
+        | Command::GoToNumber
+        | Command::BlackScreen
+        | Command::WhiteScreen
+        | Command::Pen
+        | Command::PenOff
+        | Command::Highlighter
+        | Command::Eraser
+        | Command::ClearInk
+        | Command::Laser
+        | Command::SlideZoom
+        | Command::EndShow
+        | Command::Copy
+        | Command::CopyText
+        | Command::CopyLocation
+        | Command::CopySlideLocation
+        | Command::PasteLocation
+        | Command::HideSlide
+        | Command::UnhideSlide
+        | Command::ShowHidden
+        | Command::InkSelect
+        | Command::PartEraser
+        | Command::SegmentEraser
+        | Command::Draw
+        | Command::StraightLine
+        | Command::DeleteInk
+        | Command::UndoInk
+        | Command::RedoInk
+        | Command::ShapeRecognition
+        | Command::CopyInk
+        | Command::PasteInk
+        | Command::Pencil
+        | Command::Ruler
+        | Command::RulerTurnLeft
+        | Command::RulerTurnRight
+        | Command::InkReplay => false,
+    }
+}
+
+/// The DOM `KeyboardEvent.key` name of an egui key.
+fn dom_key(key: egui::Key) -> String {
+    use egui::Key;
+    match key {
+        Key::ArrowDown => "ArrowDown".into(),
+        Key::ArrowUp => "ArrowUp".into(),
+        Key::ArrowLeft => "ArrowLeft".into(),
+        Key::ArrowRight => "ArrowRight".into(),
+        Key::PageDown => "PageDown".into(),
+        Key::PageUp => "PageUp".into(),
+        Key::Home => "Home".into(),
+        Key::End => "End".into(),
+        Key::Enter => "Enter".into(),
+        Key::Escape => "Escape".into(),
+        Key::Space => " ".into(),
+        Key::Backspace => "Backspace".into(),
+        Key::Delete => "Delete".into(),
+        Key::Plus => "+".into(),
+        Key::Minus => "-".into(),
+        Key::Comma => ",".into(),
+        Key::Slash => "/".into(),
+        Key::Backtick => "`".into(),
+        other => other.name().to_lowercase(),
+    }
+}
+
+fn group_name(group: Group) -> &'static str {
+    match group {
+        Group::Presentation => "presentation",
+        Group::Show => "show",
+        Group::View => "view",
+    }
+}
+
+impl Viewer {
+    /// Makes the viewer frameless, or draws its frame again. A frameless viewer answers
+    /// 「열기」 as an [`FrameEvent::OpenRequest`] and keeps no page open.
+    pub fn set_frameless(&mut self, on: bool) {
+        self.frame.on = on;
+        if on {
+            self.answer_open();
+            self.page = None;
+            if matches!(self.view, View::Sorter | View::Presenter) {
+                self.set_view(View::Normal);
+            }
+        }
+    }
+
+    /// Whether the viewer is frameless.
+    #[must_use]
+    pub fn is_frameless(&self) -> bool {
+        self.frame.on
+    }
+
+    /// Runs the command whose identifier in the command table is `id`, or answers the question
+    /// a prompt asks (`answer-password`, `answer-integrity`, `answer-repair`, `answer-keep-ink`,
+    /// `answer-fonts`, `cancel`).
+    ///
+    /// # Errors
+    ///
+    /// [`CallError`] when no command has the identifier, the command is not enabled, a value it
+    /// takes is missing, or a reply meets no question.
+    pub fn run_by_id(&mut self, ctx: &Context, id: &str, args: &CallArgs) -> Result<(), CallError> {
+        if let Some(reply) = prompts::parse(id, args) {
+            let (kind, reply) = reply?;
+            return self.reply_to_prompt(ctx, kind, reply);
+        }
+        let command =
+            Command::from_id(id).ok_or_else(|| CallError::UnknownCommand(id.to_owned()))?;
+        if !self.enabled(command) {
+            return Err(CallError::Disabled(id.to_owned()));
+        }
+        match command {
+            Command::GoToNumber => {
+                let number = args.index(id, "slide")?;
+                let Some(tools) = self.show_ink_mut() else {
+                    return Err(CallError::Disabled(id.to_owned()));
+                };
+                for digit in number.to_string().bytes() {
+                    tools.digits.push(digit - b'0');
+                }
+            }
+            Command::PasteLocation => {
+                self.pasted = Some(args.text(id, "text")?.to_owned());
+            }
+            _ => {}
+        }
+        match self.run(ctx, command) {
+            true => Ok(()),
+            false => Err(CallError::Declined(id.to_owned())),
+        }
+    }
+
+    /// The commands a host can run with their state now, in the table's order.
+    #[must_use]
+    pub fn command_infos(&self) -> Vec<CommandInfo> {
+        commands()
+            .filter(|spec| !is_frame_command(spec.command))
+            .map(|spec| CommandInfo {
+                id: spec.id,
+                group: group_name(spec.group),
+                enabled: self.enabled(spec.command),
+                keys: spec
+                    .inputs
+                    .iter()
+                    .filter_map(|input| match input {
+                        Input::Chord(chord) => Some(chord_notation(chord)),
+                        _ => None,
+                    })
+                    .collect(),
+            })
+            .collect()
+    }
+
+    /// Takes the events of the frames since the last call, oldest first.
+    pub fn take_events(&mut self) -> Vec<FrameEvent> {
+        self.frame.events.drain(..).collect()
+    }
+
+    /// Draws the slide area alone, in the view the viewer is in, and collects the frame's
+    /// events. What [`Viewer::show`] does in a frameless viewer.
+    pub(crate) fn show_frameless(&mut self, ui: &mut Ui) {
+        self.begin_frame(ui);
+        match self.view {
+            View::Normal | View::Sorter => self.frameless_normal(ui),
+            View::Reading | View::Show | View::Presenter => self.show_view(ui),
+        }
+        self.draw_ahead(ui.ctx());
+        self.collect_events();
+    }
+
+    /// Turns what the frame found into events: the refusal of an open, the question a dialog
+    /// asks, a request to open, a presentation opened, and the values that changed.
+    fn collect_events(&mut self) {
+        match self.refusal.clone() {
+            // A wrong password asks again, as the bar's 「암호 다시 입력…」 does.
+            Some(OpenRefusal::WrongPassword { .. }) => self.ask_password_again(),
+            Some(refusal) => {
+                self.refusal = None;
+                self.frame.push(FrameEvent::Refused(refusal_of(&refusal)));
+            }
+            None => {}
+        }
+        let asking = self.open_prompt();
+        let announced = asking.as_ref().map(|p| (p.kind, p.attempt.unwrap_or(0)));
+        if announced != self.frame.announced {
+            self.frame.announced = announced;
+            if let Some(prompt) = asking {
+                self.frame.push(FrameEvent::Prompt(prompt));
+            }
+        }
+        if self.take_open().is_some() {
+            self.frame.push(FrameEvent::OpenRequest);
+        }
+        if self.frame.opened != self.frame.opened_announced {
+            self.frame.opened_announced = self.frame.opened;
+            let slides = self.slide_count();
+            self.frame.push(FrameEvent::Opened { slides });
+        }
+        let state = self.frame_state();
+        let changed = match &self.frame.last {
+            Some(last) => state.changed(last),
+            None => FrameState::FIELDS.to_vec(),
+        };
+        if !changed.is_empty() {
+            self.frame.last = Some(state.clone());
+            self.frame.push(FrameEvent::State { changed, state });
+        }
+    }
+}
+
+/// The refusal as a host reads it.
+fn refusal_of(refusal: &OpenRefusal) -> Refused {
+    let (code, name) = match refusal {
+        OpenRefusal::NotAPresentationFolder { name } => {
+            ("not-a-presentation-folder", Some(name.clone()))
+        }
+        OpenRefusal::UnreadablePptx { .. } => ("unreadable-pptx", None),
+        OpenRefusal::NotAPresentation { name } => ("not-a-presentation", Some(name.clone())),
+        OpenRefusal::NotFound { name, .. } => ("not-found", Some(name.clone())),
+        OpenRefusal::UnreadableFolder { name } => ("unreadable-folder", Some(name.clone())),
+        OpenRefusal::WrongPassword { name } => ("wrong-password", Some(name.clone())),
+    };
+    Refused { code, name }
+}
+
+/// The chord as a host writes it: `Mod`, `Alt`, `Shift`, then the key.
+fn chord_notation(chord: &crate::commands::Chord) -> String {
+    let mut parts = Vec::new();
+    if chord.command {
+        parts.push("Mod".to_owned());
+    }
+    if chord.alt {
+        parts.push("Alt".to_owned());
+    }
+    if chord.shift {
+        parts.push("Shift".to_owned());
+    }
+    parts.push(dom_key(chord.key));
+    parts.join("+")
+}

@@ -145,6 +145,7 @@ impl Viewer {
         };
         match error {
             DocError::Read(PptxError::Encrypted) => {
+                self.frame.password_tries = 0;
                 self.locked = Some(locked(Unlocking::default()));
                 self.hosts
                     .dialogs
@@ -276,10 +277,18 @@ impl Viewer {
                 _ => return,
             },
         };
+        self.answer_password(password);
+    }
+
+    /// Acts on the answer to the 「열기 암호」 question: the password typed opens the package
+    /// again, `None` (「취소」 or Esc) keeps what was shown.
+    pub(crate) fn answer_password(&mut self, password: Option<String>) {
         match password {
             Some(password) => self.unlock_with(Unlocking::password(password)),
-            // 「취소」 or Esc: what was shown stays shown.
-            None => self.locked = None,
+            None => {
+                self.frame.password_tries = 0;
+                self.locked = None;
+            }
         }
     }
 
@@ -292,16 +301,24 @@ impl Viewer {
             |_, ui| unverified_body(ui, l10n),
         );
         match outcome {
-            Some(DialogOutcome::Pressed(_, 1)) => {
-                let tried = self.locked.as_ref().map(|locked| locked.unlocking.clone());
-                self.unlock_with(Unlocking {
-                    open_unverified: true,
-                    ..tried.unwrap_or_default()
-                });
-            }
-            Some(_) => self.locked = None,
+            Some(DialogOutcome::Pressed(_, 1)) => self.answer_unverified(true),
+            Some(_) => self.answer_unverified(false),
             None => {}
         }
+    }
+
+    /// Acts on the answer to the integrity question: `true` (「예」) opens the package with the
+    /// check waived, `false` keeps what was shown.
+    pub(crate) fn answer_unverified(&mut self, open: bool) {
+        if !open {
+            self.locked = None;
+            return;
+        }
+        let tried = self.locked.as_ref().map(|locked| locked.unlocking.clone());
+        self.unlock_with(Unlocking {
+            open_unverified: true,
+            ..tried.unwrap_or_default()
+        });
     }
 
     fn show_repair_dialog(&mut self, ctx: &Context) {
@@ -317,16 +334,24 @@ impl Viewer {
             },
         );
         match outcome {
-            Some(DialogOutcome::Pressed(_, 1)) => {
-                let tried = self.locked.as_ref().map(|locked| locked.unlocking.clone());
-                self.unlock_with(Unlocking {
-                    repair: true,
-                    ..tried.unwrap_or_default()
-                });
-            }
-            Some(_) => self.locked = None,
+            Some(DialogOutcome::Pressed(_, 1)) => self.answer_repair(true),
+            Some(_) => self.answer_repair(false),
             None => {}
         }
+    }
+
+    /// Acts on the answer to the repair question: `true` (「복구」) opens the package repaired,
+    /// `false` keeps what was shown.
+    pub(crate) fn answer_repair(&mut self, repair: bool) {
+        if !repair {
+            self.locked = None;
+            return;
+        }
+        let tried = self.locked.as_ref().map(|locked| locked.unlocking.clone());
+        self.unlock_with(Unlocking {
+            repair: true,
+            ..tried.unwrap_or_default()
+        });
     }
 
     /// Says on a bar that the package named `name` was repaired as it opened, when the open

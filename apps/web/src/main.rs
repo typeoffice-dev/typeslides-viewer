@@ -38,21 +38,18 @@ fn main() {
 #[cfg(target_arch = "wasm32")]
 mod web {
     use std::cell::RefCell;
-    use std::collections::BTreeSet;
     use std::rc::Rc;
     use std::sync::Arc;
-    use std::sync::atomic::Ordering;
     use std::time::Duration;
 
     use eframe::egui::epaint::MarginF32;
     use eframe::egui::{
-        Context, Key, Modifiers, Popup, PopupCloseBehavior, RawInput, Rect, Response,
-        SafeAreaInsets, Sense, Ui, Vec2, pos2, vec2,
+        Context, Popup, PopupCloseBehavior, RawInput, Rect, Response, SafeAreaInsets, Sense, Ui,
+        Vec2, pos2, vec2,
     };
     use eframe::{App, AppCreator, Frame, WebOptions, WebRunner};
-    use js_sys::{Function, Promise, Reflect, Uint8Array};
+    use js_sys::{Function, Promise, Reflect};
     use slideglance_doc::Files;
-    use slideglance_font::{AppFonts, AppStyle, LAST_RESORT_FAMILIES, app_font_files};
     use slideglance_l10n::{Args, Message};
     use slideglance_look::Icon;
     use slideglance_look::palette::colors;
@@ -62,21 +59,22 @@ mod web {
     };
     use slideglance_viewer::app_data::AppData;
     use slideglance_viewer::commands::{Chord, Command};
-    use slideglance_viewer::font_fetch::{FetchFailure, FontFetchRequest};
-    use slideglance_viewer::font_store::FontStore;
     use slideglance_viewer::keys::{
-        VIEWER_FETCHING_FACES, VIEWER_FETCHING_FONTS, VIEWER_FONTS_UNFETCHED, VIEWER_FONTS_UNREAD,
-        VIEWER_OPEN_FAILED, VIEWER_PDF_DOWNLOAD_FAILED, VIEWER_PDF_DOWNLOADED,
-        VIEWER_REASON_DOWNLOAD, VIEWER_REASON_DOWNLOAD_MISSING, VIEWER_WEB_FONTS_FAILED_MESSAGE,
-        VIEWER_WEB_OPEN, VIEWER_WEB_OPEN_FILE, VIEWER_WEB_OPEN_FOLDER,
+        VIEWER_FETCHING_FACES, VIEWER_FETCHING_FONTS, VIEWER_OPEN_FAILED,
+        VIEWER_PDF_DOWNLOAD_FAILED, VIEWER_PDF_DOWNLOADED, VIEWER_WEB_OPEN, VIEWER_WEB_OPEN_FILE,
+        VIEWER_WEB_OPEN_FOLDER,
     };
     use slideglance_viewer::recent::RecentKind;
     use slideglance_viewer::web_media::WebMedia;
-    use slideglance_viewer::{AheadLimits, OpenAgain, OpenRequest, View, Viewer, readable_fonts};
+    use slideglance_viewer::web_page::fonts::Fonts;
+    use slideglance_viewer::web_page::input::{
+        Listener, browser_languages, claim_keys, coarse_pointer, count_clicks, fit_canvas,
+        give_keyboard_on_tap, reduced_motion,
+    };
+    use slideglance_viewer::{AheadLimits, OpenAgain, OpenRequest, View, Viewer};
     use wasm_bindgen::JsCast as _;
     use wasm_bindgen::prelude::{Closure, JsValue};
     use wasm_bindgen_futures::{JsFuture, spawn_local};
-    use web_sys::Cache;
 
     mod about {
         include!(concat!(env!("OUT_DIR"), "/about.rs"));
@@ -109,22 +107,6 @@ mod web {
     /// What the page's callbacks hand the app between frames.
     #[derive(Default)]
     struct Inbox {
-        /// The app font set, once its first face arrived.
-        fonts: Option<Arc<AppFonts>>,
-        /// Where the fetched files arrive, each checked against the lock; the set reads
-        /// through a clone of it, and so does the viewer, which fetches the groups the user
-        /// confirms through the page.
-        source: Option<FontStore>,
-        /// How far the group being fetched is: its id and the bytes received.
-        group_received: Option<(String, u64)>,
-        /// The fetch of a group that ended, and how.
-        group_ended: Option<(String, Result<(), FetchFailure>)>,
-        /// The files fetched or being fetched.
-        requested: BTreeSet<String>,
-        /// Files that could not be fetched, not yet reported.
-        unfetched: Vec<String>,
-        /// The fetches not finished.
-        in_flight: usize,
         /// The presentation chosen and read, until the first face arrived and it is opened.
         chosen: Option<Chosen>,
         /// The presentation chosen and being read: its name, whether it is a folder, and the
@@ -132,10 +114,6 @@ mod web {
         reading: Option<(String, RecentKind, u64, u64)>,
         /// Why something could not be read.
         failure: Option<Message>,
-        /// Why the app font set could not be read, which the fonts bar says.
-        fonts_failure: Option<Message>,
-        /// Whether the first face is still being fetched.
-        fetching: bool,
         /// The app's context, once it runs, which a callback asks for the frame that takes
         /// what it handed over: the page draws only when something asks it to.
         repaint: Option<Context>,
@@ -169,10 +147,10 @@ mod web {
         /// The object URL of the last PDF handed to the browser, held until the next one so
         /// the browser can finish reading it: one document's bytes at most.
         download: Option<String>,
-        /// The set's generation the deck was last built at.
-        built_at: u64,
-        /// The set's generation the UI fonts were last made at.
-        ui_fonts_at: Option<u64>,
+        /// The app font set and its fetches.
+        fonts: Fonts,
+        /// The page's listeners, taken off it when the app ends.
+        _listeners: Vec<Listener>,
         marked: Marked,
         /// Whether the page was told the viewer drew its first frame.
         started: bool,
@@ -181,8 +159,6 @@ mod web {
         /// Whether the frame that says the presentation read is being made was drawn, so the
         /// next one makes it: making it holds the page until it is made.
         told_making: bool,
-        /// The app font files that could not be fetched, which the fonts bar names.
-        unfetched: BTreeSet<String>,
         /// The canvas the viewer draws in, whose backing store the page keeps at its size on
         /// the screen in device pixels ([`fit_canvas`]).
         canvas: web_sys::HtmlCanvasElement,
@@ -206,9 +182,6 @@ mod web {
             if let Some(touch) = coarse_pointer() {
                 self.viewer.set_touch_input(touch);
             }
-            if self.viewer.take_fonts_retry() {
-                self.retry_fonts(ctx);
-            }
             // The orientation and the phone class are read from the layout viewport, which the
             // on-screen keyboard does not shorten (viewer.md 「너비 등급과 터치 배치」 방향).
             self.viewer.set_layout_size(layout_viewport());
@@ -217,9 +190,6 @@ mod web {
                 .press_counts(std::mem::take(&mut inbox.click_counts));
             if let Some(failure) = inbox.failure.take() {
                 self.viewer.fail(failure);
-            }
-            if let Some(failure) = inbox.fonts_failure.take() {
-                self.viewer.fonts_failed(failure);
             }
             if let Some((name, kind, read, total)) = inbox.reading.take() {
                 self.viewer.read_progress(&name, kind, read, total);
@@ -232,78 +202,27 @@ mod web {
                 self.told_making = true;
                 self.viewer.read_all();
                 ctx.request_repaint();
-            } else if !inbox.fetching
+            } else if !self.fonts.fetching()
                 && let Some(chosen) = inbox.chosen.take()
             {
                 self.told_making = false;
-                let fonts = inbox.fonts.clone();
+                let fonts = self.fonts.set();
                 let generation = fonts.as_ref().map_or(0, |f| f.generation());
                 let opened = match chosen {
                     Chosen::Folder { name, files } => self.viewer.open_files(&name, files, fonts),
                     Chosen::File { name, bytes } => self.viewer.open_bytes(&name, bytes, fonts),
                 };
                 if opened {
-                    self.built_at = generation;
+                    self.fonts.built_at(generation);
                     self.marked = Marked::Nothing;
                 }
             }
-            if !inbox.unfetched.is_empty() {
-                self.unfetched.extend(std::mem::take(&mut inbox.unfetched));
-                let files = self
-                    .unfetched
-                    .iter()
-                    .cloned()
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                self.viewer.fonts_failed(Message::new(
-                    VIEWER_FONTS_UNFETCHED,
-                    Args::new().text("files", files),
-                ));
-            }
-            if let Some(fonts) = inbox.fonts.clone() {
-                // The UI fonts take the faces that arrived, until the ones they use have all.
-                // They also follow the UI language the settings can change.
-                let generation = fonts.generation();
-                let language = self.viewer.language();
-                let made_for = self.viewer.look().fonts().map(|(l, _)| l);
-                if self.ui_fonts_at != Some(generation) || made_for != Some(language) {
-                    self.ui_fonts_at = Some(generation);
-                    self.viewer.look_mut().set_fonts(ctx, &fonts, language);
-                }
-                // Coalesces the faces that arrived since the last build into one build.
-                if generation != self.built_at && self.viewer.session().is_some() {
-                    self.built_at = generation;
-                    self.viewer.faces_arrived();
-                }
-                // The app's own faces are fetched as builds ask for them; a group the app does
-                // not include waits for the user's confirmation (viewer.md 「글꼴」).
-                for file in fonts.pending() {
-                    let essential = inbox
-                        .source
-                        .as_ref()
-                        .and_then(|s| s.file(&file))
-                        .is_some_and(|f| f.essential);
-                    if essential && inbox.requested.insert(file.clone()) {
-                        inbox.in_flight += 1;
-                        spawn_local(fetch_face(file, Rc::clone(&self.inbox), ctx.clone()));
-                    }
-                }
-            }
-            if let Some((group, received)) = inbox.group_received.take() {
-                self.viewer
-                    .font_downloads_mut()
-                    .received_bytes(&group, received);
-            }
-            if let Some((group, end)) = inbox.group_ended.take() {
-                self.viewer.font_group_ended(&group, end);
-            }
-            if let Some(request) = self.viewer.font_downloads_mut().take_request() {
-                spawn_local(fetch_group(request, Rc::clone(&self.inbox), ctx.clone()));
-            }
-            if inbox.fetching || inbox.chosen.is_some() {
+            let reading = inbox.chosen.is_some();
+            drop(inbox);
+            self.fonts.pump(ctx, &mut self.viewer);
+            if reading {
                 ctx.request_repaint_after(Duration::from_millis(100));
             }
-            drop(inbox);
             self.viewer.logic(ctx);
             self.inbox.borrow_mut().claimed = self.viewer.claimed_chords();
         }
@@ -380,11 +299,10 @@ mod web {
                         run_open = true;
                     }
                     opener = Some(open);
-                    let inbox = self.inbox.borrow();
-                    if inbox.fetching {
+                    if self.fonts.fetching() {
                         ui.add(Label::new(l10n.text(VIEWER_FETCHING_FONTS)).tone(Tone::Secondary));
-                    } else if inbox.in_flight > 0 {
-                        let args = Args::new().number("count", inbox.in_flight as f64);
+                    } else if self.fonts.in_flight() > 0 {
+                        let args = Args::new().number("count", self.fonts.in_flight() as f64);
                         let fetching = l10n.text_with(VIEWER_FETCHING_FACES, &args);
                         ui.add(Label::new(fetching).tone(Tone::Secondary));
                     }
@@ -404,24 +322,6 @@ mod web {
     }
 
     impl Page {
-        /// Fetches again the app fonts that could not be fetched (the fonts bar's 「다시 시도」):
-        /// the first face when the set never arrived, else the files that failed, which the
-        /// next frame asks for again since they are no longer marked requested.
-        fn retry_fonts(&mut self, ctx: &Context) {
-            let mut inbox = self.inbox.borrow_mut();
-            if inbox.fonts.is_none() {
-                if !inbox.fetching {
-                    inbox.fetching = true;
-                    spawn_local(fetch_fonts(Rc::clone(&self.inbox)));
-                }
-            } else {
-                for file in std::mem::take(&mut self.unfetched) {
-                    inbox.requested.remove(&file);
-                }
-            }
-            ctx.request_repaint();
-        }
-
         /// Keeps the page in the browser's full screen while the slide show runs: asks for it
         /// in the frame the show starts in (still within the gesture that started it), leaves
         /// it when the show ends, and ends the show when the user leaves full screen (Esc, the
@@ -520,22 +420,9 @@ mod web {
                 self.marked = Marked::Drawn;
                 performance_mark("slideglance-deck-drawn");
             }
-            let inbox = self.inbox.borrow();
             // Nothing in flight, the last arrival built, and every file of the app's own still
             // pending fetched and failed; a group the user has to confirm is not waited for.
-            let settled = inbox.in_flight == 0
-                && inbox.fonts.as_ref().is_some_and(|fonts| {
-                    fonts.generation() == self.built_at
-                        && fonts.pending().iter().all(|file| {
-                            inbox.requested.contains(file)
-                                || !inbox
-                                    .source
-                                    .as_ref()
-                                    .and_then(|s| s.file(file))
-                                    .is_some_and(|f| f.essential)
-                        })
-                });
-            drop(inbox);
+            let settled = self.fonts.settled();
             if settled {
                 self.marked = Marked::Settled;
                 performance_mark("slideglance-faces-settled");
@@ -557,17 +444,8 @@ mod web {
         if let Err(e) = eframe::WebLogger::init(log::LevelFilter::Warn) {
             web_sys::console::error_1(&format!("slideglance-viewer-web: no log: {e}").into());
         }
-        let source = FontStore::browser()
-            .map_err(|e| web_sys::console::error_1(&format!("fonts.lock: {e}").into()))
-            .ok();
-        let inbox = Rc::new(RefCell::new(Inbox {
-            fetching: true,
-            source,
-            ..Inbox::default()
-        }));
-        spawn_local(fetch_fonts(Rc::clone(&inbox)));
-        // The groups fetched on an earlier visit come back from the browser's storage.
-        spawn_local(read_kept_groups(Rc::clone(&inbox)));
+        let fonts = Fonts::start("fonts/", Vec::new());
+        let inbox = Rc::new(RefCell::new(Inbox::default()));
         let pickers = pickers(&inbox);
         if listen_for_drops(&inbox).is_none() {
             web_sys::console::error_1(&"slideglance-viewer-web: drops are not taken".into());
@@ -577,19 +455,43 @@ mod web {
             return;
         };
         let drawn_in = canvas.clone();
-        if count_clicks(&inbox, &canvas).is_none() {
-            web_sys::console::error_1(&"slideglance-viewer-web: clicks are not counted".into());
+        let mut listeners = Vec::new();
+        let clicks = Rc::clone(&inbox);
+        match count_clicks(&canvas, move |count| {
+            clicks.borrow_mut().click_counts.push(count);
+        }) {
+            Some(listener) => listeners.push(listener),
+            None => {
+                web_sys::console::error_1(&"slideglance-viewer-web: clicks are not counted".into());
+            }
         }
-        if give_keyboard_on_tap(&inbox, &canvas).is_none() {
-            web_sys::console::error_1(&"slideglance-viewer-web: taps give no keyboard".into());
+        let field = Rc::clone(&inbox);
+        match give_keyboard_on_tap(&canvas, move || field.borrow().text_field) {
+            Some(listener) => listeners.push(listener),
+            None => {
+                web_sys::console::error_1(&"slideglance-viewer-web: taps give no keyboard".into());
+            }
         }
         if follow_full_screen(&inbox).is_none() {
             web_sys::console::error_1(
                 &"slideglance-viewer-web: full screen is not followed".into(),
             );
         }
-        if claim_keys(&inbox).is_none() {
-            web_sys::console::error_1(&"slideglance-viewer-web: keys are not claimed".into());
+        let claimed = Rc::clone(&inbox);
+        let keys = web_sys::window().and_then(|window| {
+            claim_keys(window.as_ref(), move |key, modifiers| {
+                claimed
+                    .borrow()
+                    .claimed
+                    .iter()
+                    .any(|c| c.matches(key, modifiers))
+            })
+        });
+        match keys {
+            Some(listener) => listeners.push(listener),
+            None => {
+                web_sys::console::error_1(&"slideglance-viewer-web: keys are not claimed".into());
+            }
         }
         if ask_for_frames_on_resize(&inbox).is_none() {
             web_sys::console::error_1(&"slideglance-viewer-web: resizes are not followed".into());
@@ -597,7 +499,7 @@ mod web {
         spawn_local(async move {
             let creator: AppCreator<'static> = Box::new(move |creation| {
                 let mut viewer = Viewer::default();
-                if let Some(store) = inbox.borrow().source.clone() {
+                if let Some(store) = fonts.store() {
                     viewer.set_font_store(store);
                 }
                 // The page's frames and its drawing share one thread: a still frame of the show
@@ -619,6 +521,7 @@ mod web {
                 }
                 viewer.look().apply(&creation.egui_ctx);
                 inbox.borrow_mut().repaint = Some(creation.egui_ctx.clone());
+                fonts.set_repaint(&creation.egui_ctx);
                 // The page answers 「열기」 with the browser's pickers, when it has them.
                 if let Some(pickers) = &pickers {
                     viewer.answer_open();
@@ -629,12 +532,11 @@ mod web {
                     inbox,
                     pickers,
                     download: None,
-                    built_at: 0,
-                    ui_fonts_at: None,
+                    fonts,
+                    _listeners: listeners,
                     marked: Marked::Nothing,
                     started: false,
                     told_making: false,
-                    unfetched: BTreeSet::new(),
                     full_screen: false,
                     canvas: drawn_in,
                 }))
@@ -673,117 +575,6 @@ mod web {
         if let Err(e) = called {
             web_sys::console::error_1(&e);
         }
-    }
-
-    /// Keeps the backing store of `canvas` at its size on the screen times the device pixel
-    /// ratio, so a point of the UI is a CSS pixel at every ratio and the viewer fills the page:
-    /// eframe takes the store's size from the browser's device-pixel box, which some browsers
-    /// report wrongly at load, after a reload or when the ratio changes (another display, a
-    /// rotation, the browser's zoom). A store that was off is set and the next frame drawn at
-    /// the size; one that is right is left alone, so a frame costs one layout read.
-    fn fit_canvas(canvas: &web_sys::HtmlCanvasElement, ctx: &Context) {
-        let Some(window) = web_sys::window() else {
-            return;
-        };
-        let ratio = window.device_pixel_ratio();
-        if !(ratio.is_finite() && ratio > 0.0) {
-            return;
-        }
-        let rect = canvas.get_bounding_client_rect();
-        let side = |css: f64| (css * ratio).round().max(1.0) as u32;
-        let (width, height) = (side(rect.width()), side(rect.height()));
-        if canvas.width() != width || canvas.height() != height {
-            canvas.set_width(width);
-            canvas.set_height(height);
-            ctx.request_repaint();
-        }
-    }
-
-    /// Gives the keyboard to the page's text input (the one eframe types through, placed
-    /// right after the canvas) when a tap lands on the field the last frame drew for text, and
-    /// to the canvas when a tap lands elsewhere while neither has it. A touch system shows its
-    /// on-screen keyboard only for an input focused while the tap is handled, and eframe takes
-    /// a tap's text only while the canvas or its input has the keyboard; the frame that draws
-    /// the tap comes after the tap's handler.
-    fn give_keyboard_on_tap(
-        inbox: &Rc<RefCell<Inbox>>,
-        canvas: &web_sys::HtmlCanvasElement,
-    ) -> Option<()> {
-        let window = web_sys::window()?;
-        let capture = web_sys::AddEventListenerOptions::new();
-        capture.set_capture(true);
-        let inbox = Rc::clone(inbox);
-        let canvas = canvas.clone();
-        let tapped =
-            Closure::<dyn FnMut(web_sys::TouchEvent)>::new(move |event: web_sys::TouchEvent| {
-                let Some(touch) = event.changed_touches().get(0) else {
-                    return;
-                };
-                let bounds = canvas.get_bounding_client_rect();
-                let at = pos2(
-                    (f64::from(touch.client_x()) - bounds.left()) as f32,
-                    (f64::from(touch.client_y()) - bounds.top()) as f32,
-                );
-                let on_field = inbox
-                    .borrow()
-                    .text_field
-                    .is_some_and(|field| field.contains(at));
-                let text_input = canvas
-                    .next_element_sibling()
-                    .and_then(|e| e.dyn_into::<web_sys::HtmlInputElement>().ok());
-                let focused = canvas.owner_document().and_then(|d| d.active_element());
-                let canvas_element: &web_sys::Element = canvas.unchecked_ref();
-                let held = focused.as_ref().is_some_and(|f| {
-                    f == canvas_element
-                        || text_input
-                            .as_ref()
-                            .is_some_and(|i| f == i.unchecked_ref::<web_sys::Element>())
-                });
-                let focus = match (on_field, &text_input) {
-                    (true, Some(input)) => input.focus(),
-                    _ if !held => canvas.focus(),
-                    _ => Ok(()),
-                };
-                if let Err(e) = focus {
-                    web_sys::console::error_1(&e);
-                }
-            });
-        window
-            .add_event_listener_with_callback_and_add_event_listener_options(
-                "touchend",
-                tapped.as_ref().unchecked_ref(),
-                &capture,
-            )
-            .ok()?;
-        // The listener lives as long as the page.
-        tapped.forget();
-        Some(())
-    }
-
-    /// Records the click count the browser gives each primary press on the canvas (the
-    /// `mousedown` event's `detail`, counted by the events' own times), for the canvas to tell
-    /// a double or triple click however late its frame is drawn.
-    fn count_clicks(inbox: &Rc<RefCell<Inbox>>, canvas: &web_sys::HtmlCanvasElement) -> Option<()> {
-        let capture = web_sys::AddEventListenerOptions::new();
-        capture.set_capture(true);
-        let inbox = Rc::clone(inbox);
-        let pressed =
-            Closure::<dyn FnMut(web_sys::MouseEvent)>::new(move |event: web_sys::MouseEvent| {
-                if event.button() == 0 {
-                    let count = u32::try_from(event.detail()).unwrap_or(1).max(1);
-                    inbox.borrow_mut().click_counts.push(count);
-                }
-            });
-        canvas
-            .add_event_listener_with_callback_and_add_event_listener_options(
-                "mousedown",
-                pressed.as_ref().unchecked_ref(),
-                &capture,
-            )
-            .ok()?;
-        // The listener lives as long as the page.
-        pressed.forget();
-        Some(())
     }
 
     /// Asks the browser to show the page in full screen. Where it has no full screen for an
@@ -845,52 +636,6 @@ mod web {
             .ok()?;
         // The listener lives as long as the page.
         changed.forget();
-        Some(())
-    }
-
-    /// Keeps the browser's own action for a key from running when the key gives a command
-    /// that runs now ([`Viewer::claims_key`]): find in page for ⌘F, switching tabs for ⌘1,
-    /// the page's zoom for ⌘+. The key still reaches the viewer, read as eframe reads it (the
-    /// key's name, else its code; ⌘ or Ctrl as the command modifier), and every key the
-    /// viewer does not take is left to the browser. A browser that keeps a key for itself
-    /// (closing the tab) never hands it to the page.
-    fn claim_keys(inbox: &Rc<RefCell<Inbox>>) -> Option<()> {
-        let window = web_sys::window()?;
-        let capture = web_sys::AddEventListenerOptions::new();
-        capture.set_capture(true);
-        let inbox = Rc::clone(inbox);
-        let pressed = Closure::<dyn FnMut(web_sys::KeyboardEvent)>::new(
-            move |event: web_sys::KeyboardEvent| {
-                let Some(key) = Key::from_name(&event.key()).or(Key::from_name(&event.code()))
-                else {
-                    return;
-                };
-                let modifiers = Modifiers {
-                    alt: event.alt_key(),
-                    ctrl: event.ctrl_key(),
-                    shift: event.shift_key(),
-                    mac_cmd: event.meta_key(),
-                    command: event.ctrl_key() || event.meta_key(),
-                };
-                if inbox
-                    .borrow()
-                    .claimed
-                    .iter()
-                    .any(|c| c.matches(key, modifiers))
-                {
-                    event.prevent_default();
-                }
-            },
-        );
-        window
-            .add_event_listener_with_callback_and_add_event_listener_options(
-                "keydown",
-                pressed.as_ref().unchecked_ref(),
-                &capture,
-            )
-            .ok()?;
-        // The listener lives as long as the page.
-        pressed.forget();
         Some(())
     }
 
@@ -1100,16 +845,6 @@ mod web {
         Some(())
     }
 
-    /// Whether the browser asks for reduced motion (`prefers-reduced-motion: reduce`), which
-    /// the viewer's 「애니메이션과 화면 전환」 follows while it is set to follow the system;
-    /// `None` when the page cannot ask.
-    fn reduced_motion() -> Option<bool> {
-        let query = web_sys::window()?
-            .match_media("(prefers-reduced-motion: reduce)")
-            .ok()??;
-        Some(query.matches())
-    }
-
     /// The layout viewport's size in CSS pixels (`innerWidth` x `innerHeight`), the points the
     /// viewer reads its orientation and phone class from.
     fn layout_viewport() -> Option<Vec2> {
@@ -1168,55 +903,6 @@ mod web {
             top: side("padding-top")?,
             bottom: side("padding-bottom")?,
         }))
-    }
-
-    /// Whether the page's main pointer is a finger (`pointer: coarse`): the viewer then draws
-    /// its widgets at their touch sizes; `None` when the page cannot ask.
-    fn coarse_pointer() -> Option<bool> {
-        let query = web_sys::window()?.match_media("(pointer: coarse)").ok()??;
-        Some(query.matches())
-    }
-
-    /// The browser's languages, most wanted first (`navigator.languages`).
-    fn browser_languages() -> Vec<String> {
-        let Some(window) = web_sys::window() else {
-            return Vec::new();
-        };
-        window
-            .navigator()
-            .languages()
-            .iter()
-            .filter_map(|l| l.as_string())
-            .collect()
-    }
-
-    /// The message that the app font set could not be read; the cause goes to the console.
-    fn unread(cause: &impl std::fmt::Debug) -> Message {
-        web_sys::console::error_1(&format!("{cause:?}").into());
-        Message::from(VIEWER_FONTS_UNREAD)
-    }
-
-    /// The message that the first face of the app font set, `file`, could not be fetched, so no
-    /// face draws a slide's text (viewer.md 「웹」 앱 글꼴을 받지 못함); the cause and the file
-    /// go to the console.
-    fn unfetched(file: &str, cause: &Fetched) -> Message {
-        let reason = match cause {
-            Fetched::Status(status) => {
-                web_sys::console::error_1(&format!("{file}: {status}").into());
-                match status {
-                    404 => VIEWER_REASON_DOWNLOAD_MISSING,
-                    _ => VIEWER_REASON_DOWNLOAD,
-                }
-            }
-            Fetched::Failed(e) => {
-                web_sys::console::error_2(&file.into(), e);
-                VIEWER_REASON_DOWNLOAD
-            }
-        };
-        Message::new(
-            VIEWER_WEB_FONTS_FAILED_MESSAGE,
-            Args::new().message("reason", Message::from(reason)),
-        )
     }
 
     /// Reads the files of a folder picked, by their paths below it, into the presentation
@@ -1430,204 +1116,5 @@ mod web {
         link.click();
         *last = Some(url);
         Ok(())
-    }
-
-    /// Fetches the first face of the app font set from `fonts/` beside the page: the regular
-    /// face of the first last-resort family, which a family nothing maps draws in. The other
-    /// files are fetched as builds ask for them ([`fetch_face`]).
-    async fn fetch_fonts(inbox: Rc<RefCell<Inbox>>) {
-        let first = app_font_files()
-            .map_err(|e| e.to_string())
-            .and_then(|files| {
-                files
-                    .into_iter()
-                    .find(|f| {
-                        f.family == LAST_RESORT_FAMILIES[0]
-                            && matches!(f.style, AppStyle::Regular | AppStyle::Variable)
-                    })
-                    .map(|f| f.file)
-                    .ok_or_else(|| format!("fonts.lock pins no {}", LAST_RESORT_FAMILIES[0]))
-            });
-        let source = inbox.borrow().source.clone();
-        let read = match (first, source) {
-            (Ok(file), Some(source)) => match fetch(&format!("fonts/{file}")).await {
-                Ok(b) => match source.take(&file, Arc::new(b)) {
-                    Ok(()) => {
-                        inbox.borrow_mut().requested.insert(file);
-                        readable_fonts(AppFonts::new(source))
-                    }
-                    Err(_) => Err(unread(&format!("{file} is not the file fonts.lock pins"))),
-                },
-                Err(e) => Err(unfetched(&file, &e)),
-            },
-            (Ok(_), None) => Err(unread(&"fonts.lock does not read")),
-            (Err(why), _) => Err(unread(&why)),
-        };
-        let mut inbox = inbox.borrow_mut();
-        match read {
-            Ok(fonts) => inbox.fonts = Some(fonts),
-            Err(why) => inbox.fonts_failure = Some(why),
-        }
-        inbox.fetching = false;
-    }
-
-    /// Fetches one file of the app font set a build asked for from `fonts/` beside the page,
-    /// and asks `ctx` for the frame that builds the deck again with it.
-    async fn fetch_face(file: String, inbox: Rc<RefCell<Inbox>>, ctx: Context) {
-        let fetched = fetch(&format!("fonts/{file}")).await;
-        let mut inbox = inbox.borrow_mut();
-        inbox.in_flight -= 1;
-        let kept = match (fetched, &inbox.source) {
-            (Ok(b), Some(source)) => source.take(&file, Arc::new(b)).is_ok(),
-            _ => false,
-        };
-        if !kept {
-            inbox.unfetched.push(file);
-        }
-        drop(inbox);
-        ctx.request_repaint();
-    }
-
-    /// The name of the browser's cache that keeps the font groups the user confirmed.
-    const KEPT_FONTS: &str = "slideglance-fonts";
-
-    /// Fetches the files of the group the viewer asks for, one at a time, from `fonts/` beside
-    /// the page: each checked against the lock and kept in the store and in the browser's
-    /// storage, the bytes received reported; ends at the first that fails or when cancelled.
-    async fn fetch_group(request: FontFetchRequest, inbox: Rc<RefCell<Inbox>>, ctx: Context) {
-        let mut received: u64 = 0;
-        let mut end = Ok(());
-        for file in &request.files {
-            if request.cancel.load(Ordering::Relaxed) {
-                return;
-            }
-            let bytes = match fetch(&format!("fonts/{}", file.file)).await {
-                Ok(bytes) => bytes,
-                Err(Fetched::Status(404)) => {
-                    end = Err(FetchFailure::Missing);
-                    break;
-                }
-                Err(e) => {
-                    web_sys::console::error_1(&format!("{}: {e:?}", file.file).into());
-                    end = Err(FetchFailure::Network);
-                    break;
-                }
-            };
-            if request.cancel.load(Ordering::Relaxed) {
-                return;
-            }
-            let Some(source) = inbox.borrow().source.clone() else {
-                end = Err(FetchFailure::Corrupt);
-                break;
-            };
-            let shared = Arc::new(bytes);
-            if let Err(why) = source.take(&file.file, Arc::clone(&shared)) {
-                end = Err(why);
-                break;
-            }
-            keep_file(&file.file, &shared).await;
-            received += file.bytes;
-            inbox.borrow_mut().group_received = Some((request.group.clone(), received));
-            ctx.request_repaint();
-        }
-        inbox.borrow_mut().group_ended = Some((request.group.clone(), end));
-        ctx.request_repaint();
-    }
-
-    /// Keeps `bytes` as `file` in the browser's cache, for the next visit. A page whose
-    /// browser gives it no cache (a page not served over a secure connection) keeps nothing.
-    async fn keep_file(file: &str, bytes: &[u8]) {
-        let Some(cache) = kept_fonts().await else {
-            return;
-        };
-        let array = Uint8Array::from(bytes);
-        // The cache keeps a response; the page's own `Response` is egui's.
-        let Ok(response) = web_sys::Response::new_with_opt_buffer_source(Some(&array)) else {
-            return;
-        };
-        if let Err(e) =
-            JsFuture::from(cache.put_with_str(&format!("fonts/{file}"), &response)).await
-        {
-            web_sys::console::error_2(&format!("{file} is not kept").into(), &e);
-        }
-    }
-
-    /// Reads back the files of the groups the user confirmed on an earlier visit, each checked
-    /// against the lock again.
-    async fn read_kept_groups(inbox: Rc<RefCell<Inbox>>) {
-        let Some(cache) = kept_fonts().await else {
-            return;
-        };
-        let Some(source) = inbox.borrow().source.clone() else {
-            return;
-        };
-        let files: Vec<String> = source
-            .groups()
-            .iter()
-            .filter(|g| !g.essential)
-            .flat_map(|g| g.files.clone())
-            .collect();
-        for file in files {
-            let Ok(found) = JsFuture::from(cache.match_with_str(&format!("fonts/{file}"))).await
-            else {
-                continue;
-            };
-            // The cache answers with a response; the page's own `Response` is egui's.
-            let Ok(response) = found.dyn_into::<web_sys::Response>() else {
-                continue;
-            };
-            let Ok(buffer) = response.array_buffer() else {
-                continue;
-            };
-            if let Ok(bytes) = bytes(JsFuture::from(buffer).await)
-                && source.take(&file, Arc::new(bytes)).is_err()
-            {
-                // A copy that is not the pinned file is dropped from the cache.
-                let _ = JsFuture::from(cache.delete_with_str(&format!("fonts/{file}"))).await;
-            }
-        }
-        if let Some(ctx) = &inbox.borrow().repaint {
-            ctx.request_repaint();
-        }
-    }
-
-    /// The browser's cache of the confirmed groups, or `None` where the browser gives the page
-    /// none.
-    async fn kept_fonts() -> Option<Cache> {
-        let caches = web_sys::window()?.caches().ok()?;
-        JsFuture::from(caches.open(KEPT_FONTS))
-            .await
-            .ok()?
-            .dyn_into::<Cache>()
-            .ok()
-    }
-
-    /// Why a file could not be fetched: the server answered with this status, or the request
-    /// or the read failed.
-    #[derive(Debug)]
-    enum Fetched {
-        Status(u16),
-        Failed(JsValue),
-    }
-
-    impl From<JsValue> for Fetched {
-        fn from(e: JsValue) -> Self {
-            Fetched::Failed(e)
-        }
-    }
-
-    async fn fetch(url: &str) -> Result<Vec<u8>, Fetched> {
-        let window = web_sys::window().ok_or_else(|| JsValue::from_str("no window"))?;
-        let response: web_sys::Response = JsFuture::from(window.fetch_with_str(url))
-            .await?
-            .dyn_into()?;
-        if !response.ok() {
-            return Err(Fetched::Status(response.status()));
-        }
-        Ok(bytes(JsFuture::from(response.array_buffer()?).await)?)
-    }
-
-    fn bytes(buffer: Result<JsValue, JsValue>) -> Result<Vec<u8>, JsValue> {
-        Ok(js_sys::Uint8Array::new(&buffer?).to_vec())
     }
 }

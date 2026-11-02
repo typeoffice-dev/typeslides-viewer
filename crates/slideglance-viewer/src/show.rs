@@ -516,6 +516,7 @@ impl Viewer {
         }
         match self.view {
             View::Presenter => self.presenter_screens(ui),
+            View::Reading | View::Show if self.frame.on => self.frameless_play(ui),
             View::Reading => self.reading(ui),
             View::Show => self.slide_show(ui),
             // Escape ended it this frame; the view it went back to draws from the next.
@@ -538,6 +539,22 @@ impl Viewer {
             return true;
         }
         false
+    }
+
+    /// The show's slide area alone, in a frameless viewer: the slide fitted to the area on
+    /// black, or the blank screen that covers it, and what a press on the slide does.
+    pub(crate) fn frameless_play(&mut self, ui: &mut Ui) {
+        let ctx = ui.ctx().clone();
+        if self.blank_screen(ui) {
+            return;
+        }
+        let mut pressed = None;
+        WindowLayout::new(ui, "show").body(Surface::Show, |ui| {
+            pressed = self.play_slide(ui);
+        });
+        if let Some(on) = pressed {
+            self.show_pressed(&ctx, on.as_ref());
+        }
     }
 
     /// The slide show: the slide fitted to the whole screen on black, inside the safe-area

@@ -7,13 +7,14 @@
 //! bar can ask for every command each frame and a writer's edit adds nothing per slide.
 
 use egui::{Context, Event, Key, Modifiers, Popup, Ui, ViewportCommand};
-use slideglance_canvas::Zoom;
+use slideglance_canvas::{ZOOM_STEPS, Zoom};
 use slideglance_draw::NodeKey;
 use slideglance_l10n::Key as TextKey;
 
 use crate::commands::{Chord, Command, Input, Need, Notation, commands, shortcut_text};
 use crate::components::{CommandButton, Place};
 use crate::font_fetch::After;
+use crate::frameless;
 use crate::normal::{ListPlace, Placement};
 use crate::refusal::OpenAgain;
 use crate::settings::{OpenView, Section};
@@ -56,7 +57,8 @@ impl Viewer {
     pub fn enabled(&self, command: Command) -> bool {
         let spec = command.spec();
         let when = spec.when;
-        if !spec.on_this_platform()
+        if (self.frame.on && frameless::is_frame_command(command))
+            || !spec.on_this_platform()
             || (self.page.is_some() && !when.over_pages)
             || !when.views.contains(&self.view)
         {
@@ -637,6 +639,19 @@ impl Viewer {
     }
 
     /// Keeps the normal view's zoom as the one a presentation opens at under 「마지막 배율」.
+    /// Shows the slide of the normal view at `scale` (screen points per slide pixel, kept within
+    /// the zoom steps' ends), or fitted to the area for `None`; what the zoom commands set.
+    pub fn set_zoom(&mut self, scale: Option<f32>) {
+        self.canvas.zoom = match scale {
+            Some(scale) if scale.is_finite() => {
+                let (first, last) = (ZOOM_STEPS[0], ZOOM_STEPS[ZOOM_STEPS.len() - 1]);
+                Zoom::Scale(scale.clamp(first, last))
+            }
+            _ => Zoom::Fit,
+        };
+        self.remember_zoom();
+    }
+
     fn remember_zoom(&mut self) {
         let last = match self.canvas.zoom {
             Zoom::Scale(scale) => Some(scale),
