@@ -52,8 +52,8 @@ impl WebAddress {
 
     /// The address of a hyperlink: an `http` or `https` address as [`WebAddress::parse`] reads
     /// it, or a `mailto:` address (an opaque `mailto:name@host?subject=...&body=...`, never
-    /// `mailto://...`; its header fields are `subject` and `body` only, each once), written out
-    /// again. Spaces around `raw` are not part of it.
+    /// `mailto://...`; a plain address list, and the header fields `subject` and `body` only,
+    /// each once, written again with their values percent-encoded canonically). Spaces around `raw` are not part of it.
     ///
     /// # Errors
     /// The first rule `raw` breaks: see [`WebAddressError`].
@@ -65,12 +65,7 @@ impl WebAddress {
                 if rest.is_empty() || rest.starts_with('/') {
                     return Err(WebAddressError::Scheme);
                 }
-                check_mailto(rest)?;
-                let url = Url::parse(raw).map_err(|_| WebAddressError::Parse)?;
-                if url.scheme() != "mailto" || url.has_authority() || !url.cannot_be_a_base() {
-                    return Err(WebAddressError::Scheme);
-                }
-                let written = String::from(url);
+                let written = canonical_mailto(rest)?;
                 if written.len() > MAX_LENGTH {
                     return Err(WebAddressError::TooLong);
                 }
@@ -177,12 +172,46 @@ fn percent_decoded(text: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
-/// Checks what follows `mailto:`: the `to` part is a list of addresses (no control, white space
-/// or hidden character, after decoding too) and the header fields are `subject` and `body`
-/// only, each once, which a mail client may act on only as text: `attach`, `cc`, `bcc`, `from`
-/// and every other field are refused, a control character in a value is refused (a line break
-/// in a `body` is not one), and so is a fragment.
-fn check_mailto(rest: &str) -> Result<(), WebAddressError> {
+/// A character an address of the `to` list may hold: letters, digits, `.`, `_`, `+`, `-`, and the
+/// `@` and `,` that make the list. Anything else (a quoted local part, a comment, an
+/// internationalised address) is not a plain address and cannot be written by a deck link.
+fn is_address_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '+' | '-' | '@' | ',')
+}
+
+/// `text` with every byte but the unreserved characters (letters, digits, `-`, `.`, `_`, `~`)
+/// written as `%XX`: what a reader finds after decoding once is what was decoded here.
+fn percent_encoded(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
+            out.push(char::from(byte));
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
+/// Whether `text` holds a `%` and two hex digits: an escape a reader that decodes twice would
+/// read (`%253F` decodes to `%3F`, which decodes to `?`).
+fn holds_escape(text: &str) -> bool {
+    text.as_bytes()
+        .windows(3)
+        .any(|w| w[0] == b'%' && w[1].is_ascii_hexdigit() && w[2].is_ascii_hexdigit())
+}
+
+/// What follows `mailto:`, checked and written out canonically. The `to` part is a list of plain
+/// addresses (`name@host` joined by `,`; see [`is_address_char`]), also after decoding, so no
+/// escape of it turns into a `?`, `&`, `=` or `#` a mail client would read as another header
+/// field. The header fields are `subject` and `body` only, each once; `attach`, `attachment`,
+/// `cc`, `bcc`, `from` and every other field are refused. A decoded value holds no control
+/// character (a line break stays allowed in a `body`), is UTF-8, and holds none of `?`, `&`,
+/// `=` and `#` (a deck link cannot put them in a subject or body: a client that decodes before
+/// it splits would read them as the fields they separate) and no escape left in it (a double
+/// encoding). Each value is written again with every byte but the unreserved characters
+/// percent-encoded, so the written link reads the same however many parts decode it.
+fn canonical_mailto(rest: &str) -> Result<String, WebAddressError> {
     if rest.contains('#') {
         return Err(WebAddressError::Mail);
     }
@@ -194,15 +223,19 @@ fn check_mailto(rest: &str) -> Result<(), WebAddressError> {
         return Err(WebAddressError::TooLong);
     }
     let to = percent_decoded(to).ok_or(WebAddressError::Mail)?;
-    if to
-        .chars()
-        .any(|c| c.is_control() || c.is_whitespace() || c == '\\' || is_hidden_format(c))
-        || (!to.is_empty() && to.split(',').any(str::is_empty))
-    {
+    let plain = |address: &str| {
+        let mut parts = address.split('@');
+        matches!(
+            (parts.next(), parts.next(), parts.next()),
+            (Some(name), Some(host), None) if !name.is_empty() && !host.is_empty()
+        )
+    };
+    if !to.chars().all(is_address_char) || (!to.is_empty() && !to.split(',').all(plain)) {
         return Err(WebAddressError::Mail);
     }
+    let mut out = format!("mailto:{to}");
     let Some(query) = query else {
-        return Ok(());
+        return Ok(out);
     };
     let mut seen: Vec<String> = Vec::new();
     for field in query.split('&') {
@@ -216,13 +249,23 @@ fn check_mailto(rest: &str) -> Result<(), WebAddressError> {
         let value = percent_decoded(value).ok_or(WebAddressError::Mail)?;
         for c in value.chars() {
             let line_break = key == "body" && matches!(c, '\n' | '\r');
-            if (c.is_control() && !line_break) || is_hidden_format(c) {
+            if (c.is_control() && !line_break)
+                || is_hidden_format(c)
+                || matches!(c, '?' | '&' | '=' | '#')
+            {
                 return Err(WebAddressError::Mail);
             }
         }
+        if holds_escape(&value) {
+            return Err(WebAddressError::Mail);
+        }
+        out.push(if seen.is_empty() { '?' } else { '&' });
+        out.push_str(&key);
+        out.push('=');
+        out.push_str(&percent_encoded(&value));
         seen.push(key);
     }
-    Ok(())
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -451,7 +494,7 @@ mod tests {
         }
         assert_eq!(
             mail("MAILTO:a@example.com?SUBJECT=Hi").as_deref(),
-            Ok("mailto:a@example.com?SUBJECT=Hi")
+            Ok("mailto:a@example.com?subject=Hi")
         );
     }
 
@@ -540,5 +583,67 @@ mod tests {
         assert_eq!(mail(&long), Err(WebAddressError::TooLong));
         assert_eq!(mail("mailto:"), Err(WebAddressError::Scheme));
         assert_eq!(mail("mailto://a.com/x"), Err(WebAddressError::Scheme));
+    }
+
+    #[test]
+    fn an_escape_in_a_mail_link_cannot_turn_into_a_field_separator() {
+        for raw in [
+            "mailto:a%40b.c%3Fbcc%3Dx%40y.z",
+            "mailto:a@b.c%3Fbcc=x@y.z",
+            "mailto:a@b.c%26cc%3Dx@y.z",
+            "mailto:a@b.c%23x",
+            "mailto:a@b.c%3Bcc=x",
+            "mailto:a@b.c%253F",
+            "mailto:a@b.c%2C%2Cd@e.f",
+            "mailto:a@b.c@d.e",
+            "mailto:@b.c",
+            "mailto:a@",
+            "mailto:a",
+            "mailto:%22a%22@b.c",
+            "mailto:%C3%A9@b.c",
+            "mailto:a@b.c?subject=x%26cc%3Dy@z.w",
+            "mailto:a@b.c?subject=x%3Fy",
+            "mailto:a@b.c?subject=x%3Dy",
+            "mailto:a@b.c?subject=x%23y",
+            "mailto:a@b.c?body=x%26bcc%3Dy@z.w",
+            "mailto:a@b.c?subject=%253F",
+            "mailto:a@b.c?body=%2526cc%253Dx",
+            "mailto:a@b.c?subject=%2541",
+        ] {
+            assert_eq!(mail(raw), Err(WebAddressError::Mail), "{raw}");
+        }
+    }
+
+    #[test]
+    fn a_mail_link_is_written_with_its_values_percent_encoded_canonically() {
+        assert_eq!(
+            mail("mailto:A@B.C,d@e.f?subject=Q3 report"),
+            Err(WebAddressError::Character)
+        );
+        assert_eq!(
+            mail("mailto:a@b.c?Subject=Q3%20report%2C+100%25&BODY=one%0atwo%0D%0Athree%C3%A9")
+                .as_deref(),
+            Ok("mailto:a@b.c?subject=Q3%20report%2C%2B100%25&body=one%0Atwo%0D%0Athree%C3%A9")
+        );
+        // A plain `%` is a value's own: written as `%25`, it stays one after any number of reads.
+        assert_eq!(
+            mail("mailto:a@b.c?subject=100%25").as_deref(),
+            Ok("mailto:a@b.c?subject=100%25")
+        );
+    }
+
+    #[test]
+    fn a_written_mail_link_parses_again_to_itself() {
+        for raw in [
+            "mailto:a@b.c",
+            "mailto:a@b.c,d@e.f?subject=Hi&body=Line%0Aone",
+            "mailto:?subject=Q3%20report%2C%2B100%25",
+            "mailto:a-b_c+d@e-f.g?body=%C3%A9%E2%9C%93%20ok",
+            "mailto:a@b.c?subject=a~b.c-d_e",
+        ] {
+            let once = mail(raw).unwrap_or_else(|e| panic!("{raw}: {e:?}"));
+            let twice = mail(&once).unwrap_or_else(|e| panic!("{once}: {e:?}"));
+            assert_eq!(once, twice, "{raw}");
+        }
     }
 }
