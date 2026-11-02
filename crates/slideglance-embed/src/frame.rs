@@ -19,6 +19,7 @@ use std::rc::Rc;
 
 use js_sys::{Promise, Reflect};
 use slideglance_viewer::Viewer;
+use slideglance_viewer::online_video::OnlineVideo;
 use slideglance_viewer::web_page::fonts::Fonts;
 use slideglance_viewer::web_page::input::{
     Listener, browser_languages, claim_keys, count_clicks, give_keyboard_on_tap,
@@ -42,8 +43,9 @@ pub struct View {
 }
 
 /// Runs the viewer without its frame in `canvas`. `options` may carry `fontsUrl` (the folder the
-/// font files are fetched from, `fonts/` by default) and `language` (`"ko"` or `"en"`, else the
-/// browser's). Resolves to the view once it draws.
+/// font files are fetched from, `fonts/` by default), `language` (`"ko"` or `"en"`, else the
+/// browser's) and `onlineVideo` (`true` for the built-in providers, `{ origins: [...] }` for the
+/// hosts a deck's online videos may play from; none by default). Resolves to the view once it draws.
 #[wasm_bindgen(js_name = createView)]
 pub fn create_view(canvas: web_sys::HtmlCanvasElement, options: JsValue) -> Promise {
     future_to_promise(async move {
@@ -54,6 +56,10 @@ pub fn create_view(canvas: web_sys::HtmlCanvasElement, options: JsValue) -> Prom
                 convert::hosted_faces(&index)?
             }
             _ => Vec::new(),
+        };
+        let online_video = match Reflect::get(&options, &JsValue::from_str("onlineVideo")) {
+            Ok(option) => convert::online_video(&option)?,
+            Err(_) => OnlineVideo::Off,
         };
         let shared = Rc::new(RefCell::new(Shared::default()));
         let fonts = Fonts::start(&fonts_url, hosted);
@@ -82,7 +88,7 @@ pub fn create_view(canvas: web_sys::HtmlCanvasElement, options: JsValue) -> Prom
             if let Some(language) = language {
                 languages.insert(0, language);
             }
-            FrameApp::configure(&mut viewer, &fonts, &drawn_in, languages);
+            FrameApp::configure(&mut viewer, &fonts, &drawn_in, languages, online_video);
             viewer.look().apply(&creation.egui_ctx);
             fonts.set_repaint(&creation.egui_ctx);
             app_shared.borrow_mut().repaint = Some(creation.egui_ctx.clone());
