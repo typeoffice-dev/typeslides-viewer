@@ -12,6 +12,7 @@ use egui::{
 use egui_kittest::Harness;
 use slideglance_embed::{Host, Layout, SlideView, ViewEvent};
 use slideglance_font::{AppFonts, DirectorySource};
+use slideglance_playback::Position;
 use slideglance_session::{Session, SourcePatch};
 
 const SLIDES: usize = 120;
@@ -220,6 +221,38 @@ fn a_press_picks_the_slide_and_returns_to_the_slide_layout() {
     assert!(s.events.contains(&ViewEvent::Layout(Layout::Slide)));
     assert_eq!(s.view.layout(), Layout::Slide);
     assert_eq!(s.view.slide(), 3);
+}
+
+#[test]
+fn a_show_stands_still_under_the_grid_and_goes_on_from_the_slide_picked() {
+    let mut h = grid("grid-show", vec2(800.0, 500.0));
+    {
+        let s = h.state_mut();
+        let (host, view) = (&s.host, &mut s.view);
+        view.start_show(host);
+        assert_eq!(view.layout(), Layout::Slide);
+        view.set_layout(Layout::Grid);
+    }
+    h.run();
+    assert!(
+        h.state().view.show_position().is_some(),
+        "opening the grid does not end the show"
+    );
+    let at = centre_of(&h, 4);
+    press_at(&mut h, at);
+    h.run();
+    let s = h.state();
+    assert!(s.events.contains(&ViewEvent::Picked(4)), "{:?}", s.events);
+    assert_eq!(s.view.layout(), Layout::Slide);
+    assert!(
+        matches!(
+            s.view.show_position(),
+            Some(Position::Step { slide: 4, .. } | Position::Transition { slide: 4, .. })
+        ),
+        "{:?}",
+        s.view.show_position()
+    );
+    assert_eq!(s.view.slide(), 4);
 }
 
 #[test]

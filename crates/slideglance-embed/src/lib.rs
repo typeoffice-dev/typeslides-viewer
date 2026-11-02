@@ -391,8 +391,9 @@ impl SlideView {
         self.layout
     }
 
-    /// Shows `layout`, ending a show for the grid; tells [`ViewEvent::Layout`] with the next
-    /// frame's events when it differs. The grid layout opens with the slide shown in view.
+    /// Shows `layout`; tells [`ViewEvent::Layout`] with the next frame's events when it differs.
+    /// The grid layout opens with the slide shown in view. A show playing stands still while the
+    /// grid shows, and a slide picked in it is the slide the show goes on from.
     pub fn set_layout(&mut self, layout: Layout) {
         if layout == self.layout {
             return;
@@ -400,7 +401,6 @@ impl SlideView {
         self.layout = layout;
         match layout {
             Layout::Grid => {
-                self.show_ended();
                 self.grid.state.restart();
                 self.grid.state.centre_on(self.slide);
             }
@@ -411,12 +411,6 @@ impl SlideView {
             }
         }
         self.grid.queued.push(ViewEvent::Layout(layout));
-    }
-
-    /// Ends the show without a word of it to the page: the grid layout shows no show.
-    fn show_ended(&mut self) {
-        self.show = None;
-        self.told = None;
     }
 
     pub fn set_mode(&mut self, mode: Mode) {
@@ -494,7 +488,7 @@ impl SlideView {
         };
         let options = fonts.options();
         if self.layout == Layout::Grid {
-            events.extend(self.grid_ui(ui, &deck, fonts));
+            events.extend(self.grid_ui(ui, &deck, fonts, host.plan.as_ref()));
             return events;
         }
         // The show moves by the time since the last frame.
@@ -569,7 +563,13 @@ impl SlideView {
     }
 
     /// Draws the grid layout in all the space `ui` has left and takes this frame's input.
-    fn grid_ui(&mut self, ui: &mut Ui, deck: &Deck, fonts: &DeckFonts) -> Vec<ViewEvent> {
+    fn grid_ui(
+        &mut self,
+        ui: &mut Ui,
+        deck: &Deck,
+        fonts: &DeckFonts,
+        plan: Option<&ShowPlan>,
+    ) -> Vec<ViewEvent> {
         let render = fonts.options();
         let GridView {
             size,
@@ -597,6 +597,10 @@ impl SlideView {
         self.grid.cells = out.cells;
         if let Some(picked) = out.picked {
             self.slide = picked;
+            // A show goes on from the slide picked, entering it as the show enters a slide.
+            if let (Some(_), Some(plan)) = (&self.show, plan) {
+                self.show = Some(plan.next(&plan.start(), Input::Go(picked)));
+            }
             events.push(ViewEvent::Picked(picked));
             if self.grid.options.pick_returns_to_slide {
                 self.set_layout(Layout::Slide);
