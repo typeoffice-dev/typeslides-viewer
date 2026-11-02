@@ -204,6 +204,12 @@ impl Viewer {
             }
             None => return,
         };
+        self.answer_keep_ink(keep);
+    }
+
+    /// Acts on the answer to the keep prompt: keeps the show's ink in the presentation or
+    /// drops it, and ends the show.
+    pub(crate) fn answer_keep_ink(&mut self, keep: bool) {
         self.keep_show_ink(keep);
         self.finish_show();
     }

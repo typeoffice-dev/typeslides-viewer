@@ -29,6 +29,15 @@ use crate::font_store::FontStore;
 use crate::hosts::ViewerDialog;
 use crate::keys;
 
+/// The answer to the question before a show or a PDF export that waits for font groups.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FontChoice {
+    /// 「그대로 시작」: run what waited without the groups.
+    Anyway,
+    /// 「받고 시작」: fetch the groups, then run it.
+    Fetch,
+}
+
 /// The bar the font groups call for now.
 pub(crate) enum FontBar {
     /// A group the presentation needs was not fetched: 「받기」 · 「나중에」.
@@ -361,16 +370,29 @@ impl Viewer {
             |_, ui| fonts_body(ui, l10n, &missing),
         );
         match outcome {
-            Some(DialogOutcome::Pressed(_, 1)) => {
+            Some(DialogOutcome::Pressed(_, 1)) => self.answer_fonts(ctx, after, FontChoice::Anyway),
+            Some(DialogOutcome::Pressed(_, 2)) => self.answer_fonts(ctx, after, FontChoice::Fetch),
+            _ => {}
+        }
+    }
+
+    /// Acts on the answer to the question before a show or a PDF export: `Anyway` runs what
+    /// waited, `Fetch` fetches the groups and runs it once they arrived.
+    pub(crate) fn answer_fonts(&mut self, ctx: &Context, after: After, choice: FontChoice) {
+        match choice {
+            FontChoice::Anyway => {
                 self.fonts_asked = true;
                 self.run_after(ctx, after);
             }
-            Some(DialogOutcome::Pressed(_, 2)) => {
-                let groups: Vec<String> = missing.iter().map(|w| w.group.clone()).collect();
+            FontChoice::Fetch => {
+                let groups: Vec<String> = self
+                    .missing_fonts()
+                    .iter()
+                    .map(|w| w.group.clone())
+                    .collect();
                 self.font_downloads
                     .fetch_then(groups.iter().map(String::as_str), after);
             }
-            _ => {}
         }
     }
 

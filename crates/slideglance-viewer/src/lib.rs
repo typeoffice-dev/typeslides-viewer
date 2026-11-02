@@ -75,6 +75,7 @@ mod font_report;
 pub mod font_store;
 mod fonts_ui;
 mod form;
+pub mod frameless;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod frames_building;
 mod gestures;
@@ -129,6 +130,8 @@ mod variants;
 mod web_address;
 #[cfg(target_arch = "wasm32")]
 pub mod web_media;
+#[cfg(target_arch = "wasm32")]
+pub mod web_page;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod window_place;
 #[cfg(not(target_arch = "wasm32"))]
@@ -415,9 +418,9 @@ pub struct Viewer {
     /// is compared with ([`Viewer::installed_fonts_changed`]).
     #[cfg(not(target_arch = "wasm32"))]
     installed_seen: InstalledSeen,
-    /// The families an installed font change touched, `Some(None)` for every family, until the
-    /// build after it is shown ([`Viewer::installed_fonts_changed`]).
-    #[cfg(not(target_arch = "wasm32"))]
+    /// The families a font change touched (installed fonts, or on a page the faces its host
+    /// serves), `Some(None)` for every family, until the build after it is shown
+    /// ([`Viewer::installed_fonts_changed`], [`Viewer::hosted_fonts_changed`]).
     installed_changed: Option<Option<BTreeSet<String>>>,
     view: View,
     slide: usize,
@@ -593,6 +596,8 @@ pub struct Viewer {
     comments: comments::CommentsPane,
     /// The slides that just changed from outside.
     changed: changed::ChangedMarks,
+    /// What the viewer keeps when it runs without its frame ([`frameless`]).
+    frame: frameless::Frame,
     /// The theme the last frame drew in, whose selection colour the find's marks take.
     theme: Theme,
 }
@@ -632,7 +637,6 @@ impl Default for Viewer {
             gone_closed: false,
             #[cfg(not(target_arch = "wasm32"))]
             installed_seen: InstalledSeen::default(),
-            #[cfg(not(target_arch = "wasm32"))]
             installed_changed: None,
             view: View::Normal,
             slide: 0,
@@ -724,6 +728,7 @@ impl Default for Viewer {
             notes_pane: notes_pane::NotesPane::default(),
             comments: comments::CommentsPane::default(),
             changed: changed::ChangedMarks::default(),
+            frame: frameless::Frame::default(),
             theme: Theme::Light,
         }
     }
@@ -829,6 +834,8 @@ impl Viewer {
         }
         self.rebuilt();
         self.comments.open = self.settings.open_comments && !self.comments.threads.is_empty();
+        self.frame.opened += 1;
+        self.frame.password_tries = 0;
     }
 
     /// Builds the deck again after faces the app font set was waiting for arrived
@@ -868,6 +875,16 @@ impl Viewer {
             .unwrap_or_default();
         self.installed_changed = Some(self.installed_seen.changed_families(&now));
         self.installed_seen = now;
+        self.faces_arrived();
+    }
+
+    /// The faces the page's host serves changed (`families`: the families they answer otherwise,
+    /// `None` for every family): the presentation is built again, which lays out again only the
+    /// slides that measured such a family, and once that build is shown the slides drawn with
+    /// one are drawn again.
+    #[cfg(target_arch = "wasm32")]
+    pub fn hosted_fonts_changed(&mut self, families: Option<BTreeSet<String>>) {
+        self.installed_changed = Some(families);
         self.faces_arrived();
     }
 
@@ -1174,6 +1191,20 @@ impl Viewer {
                 .collect()
         });
         self.ink.forget_changed(changes.all, &changed);
+        // The slides the show skips are read again for the slides the build changed.
+        if let Some(built) = session.built() {
+            let skipped = |i: usize| !shown_in_show(&built.deck, i);
+            match changes.all {
+                true => self
+                    .frame
+                    .skipped
+                    .rebuilt(count, (0..count).map(|i| (i, skipped(i)))),
+                false => self
+                    .frame
+                    .skipped
+                    .rebuilt(count, changed.iter().map(|&i| (i, skipped(i)))),
+            }
+        }
         // The slides are drawn again from this build, and say again what they cannot draw.
         self.slide_problem = None;
         let changed = !changes.is_empty();
@@ -1188,11 +1219,13 @@ impl Viewer {
                 fonts
             })
         });
-        // The installed font change is dropped whatever the build changed.
+        // The font change is dropped whatever the build changed.
         #[cfg(not(target_arch = "wasm32"))]
         if self.drop_installed_change() | changed || self.canvas.cache().source().is_none() {
             self.share_build();
         }
+        #[cfg(target_arch = "wasm32")]
+        self.drop_installed_change();
         let deck = self.deck_arc();
         self.comments
             .rebuilt(deck.as_deref(), changes.all, &changes.slides);
@@ -1206,10 +1239,9 @@ impl Viewer {
         }
     }
 
-    /// Drops what the canvas keeps of the slides drawn in a family the installed font change
-    /// before this build touched, so they are drawn again through faces read now; whether there
-    /// was such a change.
-    #[cfg(not(target_arch = "wasm32"))]
+    /// Drops what the canvas keeps of the slides drawn in a family the font change before this
+    /// build touched, so they are drawn again through faces read now; whether there was such a
+    /// change.
     fn drop_installed_change(&mut self) -> bool {
         let Some(families) = self.installed_changed.take() else {
             return false;
@@ -1244,26 +1276,11 @@ impl Viewer {
     /// slide show runs and gives it back when the show ends, however it ended. The window's
     /// keys are the command table's alone: egui's own zoom keys are turned off.
     pub fn show(&mut self, ui: &mut Ui) {
-        self.look.apply_once(ui.ctx());
-        self.read_form(ui.ctx());
-        // The theme the settings choose; the system's is followed by egui frame by frame. A
-        // switch repaints the chrome in the other palette and rebuilds nothing.
-        let theme = self.settings.appearance.preference();
-        if ui.ctx().options(|o| o.theme_preference) != theme {
-            ui.ctx().set_theme(theme);
+        if self.frame.on {
+            self.show_frameless(ui);
+            return;
         }
-        self.text_field = None;
-        if ui.ctx().options(|o| o.zoom_with_keyboard) {
-            ui.ctx().options_mut(|o| o.zoom_with_keyboard = false);
-        }
-        self.font_report
-            .refresh(self.shown.as_ref(), self.canvas.cache());
-        // A show moves to this frame's time before the frame's keys move it on.
-        self.show_tick(ui.ctx());
-        self.pump_ink();
-        self.keyboard(ui);
-        #[cfg(not(target_arch = "wasm32"))]
-        self.poll_export(ui.ctx());
+        self.begin_frame(ui);
         // The license list's rows are kept only while its page is open, however it was closed.
         if self.page != Some(Page::Licenses) && self.licenses.revision.is_some() {
             self.licenses = settings_ui::Licenses::default();
@@ -1289,6 +1306,31 @@ impl Viewer {
             self.fullscreen_seen = seen;
             ui.ctx().request_repaint();
         }
+    }
+
+    /// What every frame does before it draws: applies the look and the theme, reads the form,
+    /// moves a show to this frame's time, and runs the frame's keys.
+    pub(crate) fn begin_frame(&mut self, ui: &mut Ui) {
+        self.look.apply_once(ui.ctx());
+        self.read_form(ui.ctx());
+        // The theme the settings choose; the system's is followed by egui frame by frame. A
+        // switch repaints the chrome in the other palette and rebuilds nothing.
+        let theme = self.settings.appearance.preference();
+        if ui.ctx().options(|o| o.theme_preference) != theme {
+            ui.ctx().set_theme(theme);
+        }
+        self.text_field = None;
+        if ui.ctx().options(|o| o.zoom_with_keyboard) {
+            ui.ctx().options_mut(|o| o.zoom_with_keyboard = false);
+        }
+        self.font_report
+            .refresh(self.shown.as_ref(), self.canvas.cache());
+        // A show moves to this frame's time before the frame's keys move it on.
+        self.show_tick(ui.ctx());
+        self.pump_ink();
+        self.keyboard(ui);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.poll_export(ui.ctx());
     }
 
     /// Hands the pictures this frame asked for to the canvas's drawing threads and takes what
