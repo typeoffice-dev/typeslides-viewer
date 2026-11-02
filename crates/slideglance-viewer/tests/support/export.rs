@@ -14,6 +14,8 @@ use slideglance_l10n::Language;
 use slideglance_session::Session;
 use slideglance_viewer::{ExportDefaults, ExportHost, Viewer};
 
+use super::drawn;
+
 /// The window the frames are drawn in.
 pub const WINDOW: [f32; 2] = [1280.0, 800.0];
 
@@ -71,7 +73,8 @@ pub fn viewer_over(deck: &Path, app: Arc<slideglance_font::AppFonts>) -> Viewer 
 }
 
 /// A window around `viewer`, drawn in its own look with the UI fonts made from the app font
-/// set: the Korean face draws Latin too, so every text of both languages has its glyphs.
+/// set: the Korean face draws Latin too, so every text of both languages has its glyphs. Its
+/// slides are drawn when it returns.
 pub fn window(viewer: Viewer) -> Harness<'static, Viewer> {
     let dir = std::env::var_os("SLIDEGLANCE_FONTS")
         .map(PathBuf::from)
@@ -85,12 +88,16 @@ pub fn window(viewer: Viewer) -> Harness<'static, Viewer> {
         .definitions
         .clone();
     viewer.look().apply(&egui::Context::default());
-    Harness::builder()
+    let mut window = Harness::builder()
         .with_theme(Theme::Light)
         .with_size(egui::vec2(WINDOW[0], WINDOW[1]))
         .with_context_setup(move |ctx| ctx.set_fonts(made.clone()))
         .wgpu()
-        .build_ui_state(|ui, viewer: &mut Viewer| viewer.show(ui), viewer)
+        .build_ui_state(|ui, viewer: &mut Viewer| viewer.show(ui), viewer);
+    // A press and its release are two frames of the harness: a slide landing in either of them
+    // would swallow the click, so every test starts from a window whose slides are drawn.
+    drawn::settle(&mut window, |viewer| viewer);
+    window
 }
 
 /// A window around `viewer` drawn with `fonts`, which the viewer's own look leaves alone: the

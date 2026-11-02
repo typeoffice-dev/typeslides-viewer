@@ -27,6 +27,8 @@ use crate::{PdfExportError, Viewer};
 
 #[path = "../../../slideglance-canvas/tests/common/mod.rs"]
 mod common;
+#[path = "../../tests/support/drawn.rs"]
+mod drawn;
 #[path = "../../tests/support/export.rs"]
 mod support;
 

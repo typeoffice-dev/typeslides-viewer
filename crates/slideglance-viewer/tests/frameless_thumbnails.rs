@@ -1,8 +1,11 @@
 //! The thumbnails a frameless viewer hands a host: the pixels of a slide at a width, asked for
 //! and answered in the viewer's frames, drawn one a still frame by the order of their priority.
 
+#[path = "../../slideglance-look/tests/common/pseudo.rs"]
+mod pseudo;
 mod support;
 
+use egui::{Rect, pos2, vec2};
 use slideglance_l10n::Language;
 use slideglance_viewer::Viewer;
 use slideglance_viewer::frameless::{Thumbnail, ThumbnailError};
@@ -12,12 +15,17 @@ type Answers = Vec<(u64, Result<Thumbnail, ThumbnailError>)>;
 
 /// A frameless viewer of the canvas's test deck, drawn in a window.
 fn window(name: &str) -> egui_kittest::Harness<'static, Framed> {
+    window_in(name, Language::English)
+}
+
+/// [`window`] in `language`.
+fn window_in(name: &str, language: Language) -> egui_kittest::Harness<'static, Framed> {
     let dir = scratch(name);
     let mut v = viewer_in(&dir);
     v.set_frameless(true);
     v.open_path(&deck_in(&dir, "분기 보고"));
     support::opened(&mut v);
-    framed(v, Language::English, (800.0, 450.0))
+    framed(v, language, (800.0, 450.0))
 }
 
 /// Steps the window until `n` answers came, taking them in the order they came.
@@ -61,6 +69,19 @@ fn a_thumbnail_is_the_slide_drawn_at_the_width_asked() {
             .any(|p| p[..3] != [255, 255, 255]),
         "the slide's words are drawn"
     );
+}
+
+/// Answering a thumbnail request draws nothing the frame has to hold: the window stays whole in
+/// every language while the slides are drawn for the host.
+#[test]
+fn the_window_fits_in_every_language_while_thumbnails_are_drawn() {
+    let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 450.0));
+    pseudo::every_language(|language| {
+        let mut h = window_in(&format!("thumbs-fits-{language:?}"), language);
+        viewer(&mut h).request_thumbnail(0, 240, 0).unwrap();
+        answers(&mut h, 1);
+        pseudo::assert_fits(h.output(), screen, &format!("thumbnails, {language:?}"));
+    });
 }
 
 #[test]
