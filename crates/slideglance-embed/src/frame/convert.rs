@@ -117,6 +117,18 @@ pub(super) fn event(event: &FrameEvent) -> JsValue {
             set(&o, "slides", *slides as f64);
             o
         }
+        FrameEvent::Deck(changes) => {
+            let o = Object::new();
+            set(&o, "type", "deck");
+            set(&o, "all", changes.all);
+            let slides: Array = changes
+                .slides
+                .iter()
+                .map(|&i| JsValue::from_f64(i as f64))
+                .collect();
+            set(&o, "changed", slides);
+            o
+        }
         FrameEvent::OpenRequest => {
             let o = Object::new();
             set(&o, "type", "open-request");

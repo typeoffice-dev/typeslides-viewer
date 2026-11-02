@@ -275,7 +275,7 @@ impl FrameApp {
                 FrameEvent::State { state, .. } => {
                     let _ = state;
                 }
-                FrameEvent::OpenRequest => {}
+                FrameEvent::Deck(_) | FrameEvent::OpenRequest => {}
             }
             let object = convert::event(&event);
             if let FrameEvent::State { state, .. } = &event {
