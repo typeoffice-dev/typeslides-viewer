@@ -8,7 +8,8 @@ use std::sync::Arc;
 use eframe::{App, Frame};
 use egui::{Context, Ui, vec2};
 use slideglance_viewer::commands::Command;
-use slideglance_viewer::frameless::{CallArgs, FrameEvent, PromptKind};
+use slideglance_viewer::frameless::{CallArgs, FrameEvent, PromptKind, player_name};
+use slideglance_viewer::media::MediaHost;
 use slideglance_viewer::online_video::OnlineVideo;
 use slideglance_viewer::web_media::{Layout, WebMedia};
 use slideglance_viewer::web_page::fonts::Fonts;
@@ -35,6 +36,7 @@ pub(super) struct FrameApp {
     pub(super) fonts: Fonts,
     pub(super) shared: Rc<RefCell<Shared>>,
     pub(super) canvas: web_sys::HtmlCanvasElement,
+    media: Arc<WebMedia>,
     open: Option<PendingOpen>,
     /// The PDF export that waits for the answer to the question about the font groups.
     pdf: Option<PendingPdf>,
@@ -53,12 +55,14 @@ impl FrameApp {
         fonts: Fonts,
         shared: Rc<RefCell<Shared>>,
         canvas: web_sys::HtmlCanvasElement,
+        media: Arc<WebMedia>,
     ) -> Self {
         FrameApp {
             viewer,
             fonts,
             shared,
             canvas,
+            media,
             open: None,
             pdf: None,
             delivery: Delivery::default(),
@@ -72,7 +76,7 @@ impl FrameApp {
         canvas: &web_sys::HtmlCanvasElement,
         languages: Vec<String>,
         online_video: OnlineVideo,
-    ) {
+    ) -> Arc<WebMedia> {
         if let Some(store) = fonts.store() {
             viewer.set_font_store(store);
         }
@@ -91,10 +95,13 @@ impl FrameApp {
                 .parent_element()
                 .and_then(|parent| parent.dyn_into::<web_sys::HtmlElement>().ok()),
         };
-        viewer.set_media_host(Arc::new(
-            WebMedia::over(layout).with_online_video(online_video),
-        ));
+        let media = Arc::new(WebMedia::over(layout).with_online_video(online_video));
+        // The browser asks the person for the camera only when the host lets a cameo use it.
+        media.set_camera(false);
+        let host: Arc<dyn MediaHost> = media.clone();
+        viewer.set_media_host(host);
         viewer.set_frameless(true);
+        media
     }
 
     /// Runs the calls the page queued since the last frame.
@@ -170,6 +177,11 @@ impl FrameApp {
         let outcome = match self.viewer.run_by_id(ctx, id, args) {
             Ok(()) => {
                 self.cancelled_open(id, args);
+                // A show starts here a frame after the host's click: the media elements are
+                // primed again (the host's own `primeMedia` ran inside the click).
+                if matches!(id, "from-start" | "from-current") {
+                    self.media.prime();
+                }
                 Ok(JsValue::UNDEFINED)
             }
             Err(e) => Err(convert::call_error(&e)),
@@ -247,6 +259,19 @@ impl FrameApp {
         }
     }
 
+    /// What the page held for a show goes when the show ends: full screen, if this view took the
+    /// page into it, and the wake lock.
+    fn after_show(&mut self) {
+        let left = std::mem::take(&mut self.shared.borrow_mut().in_fullscreen);
+        if left {
+            super::fullscreen::exit();
+        }
+        let shared = Rc::clone(&self.shared);
+        wasm_bindgen_futures::spawn_local(async move {
+            super::fullscreen::wake(&shared, false).await;
+        });
+    }
+
     /// Turns the events of the frame into what the page gets, and ends the open they end.
     fn deliver(&mut self, events: Vec<FrameEvent>) {
         for event in events {
@@ -275,11 +300,18 @@ impl FrameApp {
                 FrameEvent::State { state, .. } => {
                     let _ = state;
                 }
+                FrameEvent::ShowEnded(_) => self.after_show(),
                 FrameEvent::Deck(_)
                 | FrameEvent::OpenRequest
                 | FrameEvent::Ink(_)
                 | FrameEvent::InkSaved { .. }
-                | FrameEvent::InkUnsaved { .. } => {}
+                | FrameEvent::InkUnsaved { .. }
+                | FrameEvent::Show { .. }
+                | FrameEvent::ShowClicked(_)
+                | FrameEvent::ShowMenu { .. }
+                | FrameEvent::Link(_)
+                | FrameEvent::Media(_)
+                | FrameEvent::Fullscreen { .. } => {}
             }
             let object = convert::event(&event);
             if let FrameEvent::State { state, .. } = &event {
@@ -290,6 +322,46 @@ impl FrameApp {
         let delivery = std::mem::take(&mut self.delivery);
         let listener = self.shared.borrow().listener.clone();
         delivery.send(listener);
+    }
+}
+
+impl FrameApp {
+    /// The keys the host took or handed over, and the full screen the browser went into or left,
+    /// before the frame's calls run.
+    fn hand_over_input(&mut self, ctx: &Context) {
+        let (off, keys, changes, end_on_exit) = {
+            let mut shared = self.shared.borrow_mut();
+            (
+                shared.keyboard_off,
+                std::mem::take(&mut shared.keys),
+                std::mem::take(&mut shared.fullscreen),
+                shared.end_on_exit,
+            )
+        };
+        if off {
+            ctx.input_mut(|i| {
+                i.events.retain(|e| {
+                    !matches!(
+                        e,
+                        egui::Event::Key { .. }
+                            | egui::Event::Text(_)
+                            | egui::Event::Copy
+                            | egui::Event::Cut
+                            | egui::Event::Paste(_)
+                    )
+                });
+            });
+        }
+        if !keys.is_empty() {
+            ctx.input_mut(|i| i.events.extend(keys));
+        }
+        for (on, refused) in changes {
+            self.viewer.report_fullscreen(on, refused);
+            if !on && !refused && end_on_exit && self.viewer.view().is_show() {
+                self.shared.borrow_mut().in_fullscreen = false;
+                self.viewer.end_show_for_fullscreen();
+            }
+        }
     }
 }
 
@@ -311,6 +383,7 @@ impl App for FrameApp {
         let pen = self.shared.borrow().pen;
         self.viewer.set_pen(pen);
         self.fonts.pump(ctx, &mut self.viewer);
+        self.hand_over_input(ctx);
         self.run_calls(ctx);
         if self.pdf.is_some()
             && self.viewer.take_pdf_ready()
@@ -325,6 +398,12 @@ impl App for FrameApp {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut Frame) {
         self.viewer.show(ui);
         self.shared.borrow_mut().text_field = self.viewer.text_field();
+        for id in self.media.take_blocked() {
+            self.viewer.report_media("blocked", player_name(&id));
+        }
+        for id in self.media.take_failed() {
+            self.viewer.report_media("error", player_name(&id));
+        }
         let events = self.viewer.take_events();
         self.deliver(events);
     }

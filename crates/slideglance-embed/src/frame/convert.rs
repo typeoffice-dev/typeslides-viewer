@@ -4,7 +4,7 @@ use js_sys::{Array, Error, Object, Reflect};
 use slideglance_font::HostedFace;
 use slideglance_viewer::frameless::{
     ArgValue, CallArgs, CallError, CommandInfo, FindState, FrameEvent, FrameState, InkState,
-    Problem, Prompt, Properties, StrokeInfo,
+    PresenterData, Problem, Prompt, Properties, ShowState, StrokeInfo,
 };
 use slideglance_viewer::online_video::OnlineVideo;
 use wasm_bindgen::JsCast as _;
@@ -45,17 +45,7 @@ pub(super) fn state(state: &FrameState) -> JsValue {
     set(&o, "zoom", zoom);
     set(&o, "selection", optional(state.selection.as_deref()));
     set(&o, "find", find(state.find.as_ref()));
-    let show = match state.show {
-        Some(show) => {
-            let s = Object::new();
-            set(&s, "slide", optional(show.slide.map(|i| i as f64)));
-            set(&s, "step", show.step as f64);
-            set(&s, "transition", show.transition);
-            s.into()
-        }
-        None => JsValue::NULL,
-    };
-    set(&o, "show", show);
+    set(&o, "show", show(state.show.as_ref()));
     set(&o, "showHidden", state.show_hidden);
     set(&o, "drawing", state.drawing);
     set(&o, "problems", state.problems as f64);
@@ -111,6 +101,75 @@ pub(super) fn stroke(stroke: &StrokeInfo) -> JsValue {
             .map_or(JsValue::NULL, |p| js_sys::Float32Array::from(p).into()),
     );
     set(&o, "at", optional(stroke.at));
+    o.into()
+}
+
+/// The show as `{ slide, step, steps, transition, screen, tool, grid, zoomed, digits, idle,
+/// media }`, or `null` for none. `slide` is `null` on the end screen, `screen` is `"black"`,
+/// `"white"` or `null`, `digits` is the number typed or `null`, `media` is `[{ id, kind, paused,
+/// muted }]`.
+fn show(show: Option<&ShowState>) -> JsValue {
+    let Some(show) = show else {
+        return JsValue::NULL;
+    };
+    let s = Object::new();
+    set(&s, "slide", optional(show.slide.map(|i| i as f64)));
+    set(&s, "step", show.step as f64);
+    set(&s, "steps", show.steps as f64);
+    set(&s, "transition", show.transition);
+    set(
+        &s,
+        "screen",
+        optional(show.screen.map(|screen| screen.name())),
+    );
+    set(&s, "tool", show.tool);
+    set(&s, "grid", show.grid);
+    set(&s, "zoomed", show.zoomed);
+    set(
+        &s,
+        "digits",
+        optional((!show.digits.is_empty()).then_some(show.digits.as_str())),
+    );
+    set(&s, "idle", show.idle);
+    let media: Array = show
+        .media
+        .iter()
+        .map(|m| {
+            let o = Object::new();
+            set(&o, "id", m.id.as_str());
+            set(&o, "kind", m.kind);
+            set(&o, "paused", m.paused);
+            set(&o, "muted", m.muted);
+            JsValue::from(o)
+        })
+        .collect();
+    set(&s, "media", media);
+    s.into()
+}
+
+/// What a presenter's pane reads: `{ slide, step, steps, next, notes, elapsedMs, slideMs }`,
+/// `next` being `{ slide, step }` or `null`.
+pub(super) fn presenter(data: Option<&PresenterData>) -> JsValue {
+    let Some(data) = data else {
+        return JsValue::NULL;
+    };
+    let o = Object::new();
+    set(&o, "slide", optional(data.slide.map(|i| i as f64)));
+    set(&o, "step", data.step as f64);
+    set(&o, "steps", data.steps as f64);
+    let next = match data.next {
+        Some((slide, step)) => {
+            let n = Object::new();
+            set(&n, "slide", slide as f64);
+            set(&n, "step", step as f64);
+            n.into()
+        }
+        None => JsValue::NULL,
+    };
+    set(&o, "next", next);
+    set(&o, "notes", strings(data.notes.iter().map(String::as_str)));
+    set(&o, "elapsedMs", data.elapsed_ms as f64);
+    set(&o, "slideMs", data.slide_ms as f64);
     o.into()
 }
 
@@ -215,6 +274,57 @@ pub(super) fn event(event: &FrameEvent) -> JsValue {
             set(&o, "message", message.as_str());
             o
         }
+        FrameEvent::Show { slide, step } => {
+            let o = Object::new();
+            set(&o, "type", "show");
+            set(&o, "slide", *slide as f64);
+            set(&o, "step", *step as f64);
+            o
+        }
+        FrameEvent::ShowEnded(reason) => {
+            let o = Object::new();
+            set(&o, "type", "showEnded");
+            set(&o, "reason", reason.name());
+            o
+        }
+        FrameEvent::ShowClicked(click) => {
+            let o = Object::new();
+            set(&o, "type", "showClicked");
+            set(&o, "action", click.action);
+            set(&o, "key", optional(click.key.as_deref()));
+            o
+        }
+        FrameEvent::ShowMenu { x, y } => {
+            let o = Object::new();
+            set(&o, "type", "showMenu");
+            set(&o, "x", f64::from(*x));
+            set(&o, "y", f64::from(*y));
+            o
+        }
+        FrameEvent::Link(link) => {
+            let o = Object::new();
+            set(&o, "type", "link");
+            set(&o, "kind", link.kind);
+            set(&o, "target", link.target.as_str());
+            if let Some(slide) = link.slide {
+                set(&o, "slide", f64::from(slide));
+            }
+            o
+        }
+        FrameEvent::Media(media) => {
+            let o = Object::new();
+            set(&o, "type", "media");
+            set(&o, "phase", media.phase);
+            set(&o, "id", media.id.as_str());
+            o
+        }
+        FrameEvent::Fullscreen { on, refused } => {
+            let o = Object::new();
+            set(&o, "type", "fullscreen");
+            set(&o, "on", *on);
+            set(&o, "refused", *refused);
+            o
+        }
     };
     o.into()
 }
@@ -279,6 +389,42 @@ pub(super) fn call_args(object: &JsValue) -> CallArgs {
         args = args.with(&name, value);
     }
     args
+}
+
+/// The egui events of a key the host hands over: `{ key, code?, shift?, ctrl?, alt?, meta? }`,
+/// a press and a release, read as eframe reads a key of the browser (the key's name, else its
+/// code; ⌘ or Ctrl as the command modifier).
+pub(super) fn key_events(init: &JsValue) -> Result<Vec<egui::Event>, JsValue> {
+    let text = |name: &str| {
+        Reflect::get(init, &JsValue::from_str(name))
+            .ok()
+            .and_then(|v| v.as_string())
+    };
+    let flag = |name: &str| {
+        Reflect::get(init, &JsValue::from_str(name))
+            .ok()
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false)
+    };
+    let key = text("key")
+        .and_then(|k| egui::Key::from_name(&k))
+        .or_else(|| text("code").and_then(|c| egui::Key::from_name(&c)))
+        .ok_or_else(|| error("bad-arguments", "a key has a known key name"))?;
+    let modifiers = egui::Modifiers {
+        alt: flag("alt"),
+        ctrl: flag("ctrl"),
+        shift: flag("shift"),
+        mac_cmd: flag("meta"),
+        command: flag("ctrl") || flag("meta"),
+    };
+    let event = |pressed| egui::Event::Key {
+        key,
+        physical_key: None,
+        pressed,
+        repeat: false,
+        modifiers,
+    };
+    Ok(vec![event(true), event(false)])
 }
 
 /// The faces of the hosted index the array `index` describes (`createView`'s `options.hosted`,

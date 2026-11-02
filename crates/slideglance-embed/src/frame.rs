@@ -16,6 +16,7 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use js_sys::{Promise, Reflect};
 use slideglance_viewer::Viewer;
@@ -23,7 +24,9 @@ use slideglance_viewer::online_video::OnlineVideo;
 use slideglance_viewer::web_page::fonts::Fonts;
 use slideglance_viewer::web_page::input::{
     Listener, browser_languages, claim_keys, count_clicks, give_keyboard_on_tap, track_pen,
+    watch_fullscreen, watch_visibility,
 };
+use wasm_bindgen::JsCast as _;
 use wasm_bindgen::prelude::{JsValue, wasm_bindgen};
 use wasm_bindgen_futures::future_to_promise;
 
@@ -32,6 +35,7 @@ mod calls;
 mod convert;
 mod deck;
 mod export;
+mod fullscreen;
 
 use app::FrameApp;
 use calls::{Call, Package, Shared, function};
@@ -41,6 +45,7 @@ use calls::{Call, Package, Shared, function};
 pub struct View {
     shared: Rc<RefCell<Shared>>,
     runner: eframe::WebRunner,
+    canvas: web_sys::HtmlCanvasElement,
     _listeners: Vec<Listener>,
 }
 
@@ -80,12 +85,27 @@ pub fn create_view(canvas: web_sys::HtmlCanvasElement, options: JsValue) -> Prom
         }));
         let claimed = Rc::clone(&shared);
         listeners.extend(claim_keys(canvas.as_ref(), move |key, modifiers| {
-            claimed
-                .borrow()
-                .claimed
-                .iter()
-                .any(|c| c.matches(key, modifiers))
+            let shared = claimed.borrow();
+            !shared.keyboard_off && shared.claimed.iter().any(|c| c.matches(key, modifiers))
         }));
+        let shown = Rc::clone(&shared);
+        listeners.extend(watch_visibility(move |visible| {
+            if visible && shown.borrow().wake_wanted {
+                let again = Rc::clone(&shown);
+                wasm_bindgen_futures::spawn_local(async move {
+                    fullscreen::wake(&again, true).await;
+                });
+            }
+        }));
+        let screen = Rc::clone(&shared);
+        listeners.extend(watch_fullscreen(move |on| {
+            let mut shared = screen.borrow_mut();
+            shared.fullscreen.push((on, false));
+            if let Some(ctx) = &shared.repaint {
+                ctx.request_repaint();
+            }
+        }));
+        let view_canvas = canvas.clone();
         let drawn_in = canvas.clone();
         let app_shared = Rc::clone(&shared);
         let creator: eframe::AppCreator<'static> = Box::new(move |creation| {
@@ -94,11 +114,17 @@ pub fn create_view(canvas: web_sys::HtmlCanvasElement, options: JsValue) -> Prom
             if let Some(language) = language {
                 languages.insert(0, language);
             }
-            FrameApp::configure(&mut viewer, &fonts, &drawn_in, languages, online_video);
+            let media = FrameApp::configure(&mut viewer, &fonts, &drawn_in, languages, online_video);
             viewer.look().apply(&creation.egui_ctx);
             fonts.set_repaint(&creation.egui_ctx);
-            app_shared.borrow_mut().repaint = Some(creation.egui_ctx.clone());
-            Ok(Box::new(FrameApp::new(viewer, fonts, app_shared, drawn_in)))
+            {
+                let mut shared = app_shared.borrow_mut();
+                shared.repaint = Some(creation.egui_ctx.clone());
+                shared.media = Some(Arc::clone(&media));
+            }
+            Ok(Box::new(FrameApp::new(
+                viewer, fonts, app_shared, drawn_in, media,
+            )))
         });
         let runner = eframe::WebRunner::new();
         runner
@@ -107,6 +133,7 @@ pub fn create_view(canvas: web_sys::HtmlCanvasElement, options: JsValue) -> Prom
         Ok(View {
             shared,
             runner,
+            canvas: view_canvas,
             _listeners: listeners,
         }
         .into())
@@ -338,6 +365,154 @@ impl View {
         self.shared.borrow_mut().listener = function(&callback);
     }
 
+    /// Lets the browser play sound in the media elements a show will use. Call it inside the
+    /// click (or key) that starts the show: the browser counts a person's action per element,
+    /// and the call made by `run("from-start")` a frame later may come too late for Safari.
+    #[wasm_bindgen(js_name = primeMedia)]
+    pub fn prime_media(&self) {
+        if let Some(media) = &self.shared.borrow().media {
+            media.prime();
+        }
+    }
+
+    /// Tries again the media the browser refused to play (the `media` events with phase
+    /// `"blocked"`). Call it inside a click or key.
+    #[wasm_bindgen(js_name = resumeMedia)]
+    pub fn resume_media(&self) {
+        if let Some(media) = &self.shared.borrow().media {
+            media.resume();
+        }
+    }
+
+    /// Lets a cameo of a show show the camera (the browser then asks the person). Off until
+    /// the host says so.
+    #[wasm_bindgen(js_name = setCamera)]
+    pub fn set_camera(&self, allowed: bool) {
+        if let Some(media) = &self.shared.borrow().media {
+            media.set_camera(allowed);
+        }
+    }
+
+    /// Gives the canvas the keyboard focus, so that the keys a show reads reach it.
+    pub fn focus(&self) {
+        let options = web_sys::FocusOptions::new();
+        options.set_prevent_scroll(true);
+        if let Err(e) = self.canvas.focus_with_options(&options) {
+            web_sys::console::error_1(&e);
+        }
+    }
+
+    /// Whether the canvas reads the keyboard. Off, it reads no key and the browser keeps its
+    /// own action for every key; the host calls `run` or `sendKey` for its own shortcuts.
+    #[wasm_bindgen(js_name = setKeyboard)]
+    pub fn set_keyboard(&self, on: bool) {
+        self.shared.borrow_mut().keyboard_off = !on;
+    }
+
+    /// Hands the canvas a key as if it had got it: `{ key, code?, shift?, ctrl?, alt?, meta? }`,
+    /// `key` the DOM `KeyboardEvent.key` name. Read even while `setKeyboard(false)`.
+    #[wasm_bindgen(js_name = sendKey)]
+    pub fn send_key(&self, key: JsValue) -> Result<(), JsValue> {
+        let events = convert::key_events(&key)?;
+        let mut shared = self.shared.borrow_mut();
+        shared.keys.extend(events);
+        if let Some(ctx) = &shared.repaint {
+            ctx.request_repaint();
+        }
+        Ok(())
+    }
+
+    /// Whether the pointer stays visible over a show while it rests (it hides after three
+    /// seconds, as the viewer's own show hides its bars and pointer).
+    #[wasm_bindgen(js_name = setPointerKept)]
+    pub fn set_pointer_kept(&self, kept: bool) -> Promise {
+        self.apply(move |viewer| {
+            viewer.set_pointer_kept(kept);
+            Ok(JsValue::UNDEFINED)
+        })
+    }
+
+    /// What a presenter's pane reads of the show now: `{ slide, step, steps, next, notes,
+    /// elapsedMs, slideMs }`, or `null` with no show. The host calls it when it draws, not on
+    /// every state event: the clocks change every frame and are not part of the state.
+    #[wasm_bindgen(js_name = presenterState)]
+    pub fn presenter_state(&self) -> Promise {
+        self.apply(|viewer| Ok(convert::presenter(viewer.presenter_data().as_ref())))
+    }
+
+    /// Takes `options.element` (the canvas's parent by default) into full screen. Call it
+    /// inside the click that starts the show: the browser lets a page go into full screen only
+    /// from a person's action, and the call asks at once. Resolves to `{ on, refused }`;
+    /// `refused` is true when the browser declined (no full screen for an element on iPhone,
+    /// a policy, no action), and the show then runs in the element at its size. With
+    /// `options.endOnExit` (true by default) the show ends when the browser leaves full
+    /// screen. The media elements stand in the same element so that a video stays visible.
+    #[wasm_bindgen(js_name = requestFullscreen)]
+    pub fn request_fullscreen(&self, options: JsValue) -> Promise {
+        let element = Reflect::get(&options, &JsValue::from_str("element"))
+            .ok()
+            .and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok())
+            .or_else(|| {
+                self.canvas
+                    .parent_element()
+                    .and_then(|p| p.dyn_into::<web_sys::HtmlElement>().ok())
+            });
+        let end_on_exit = Reflect::get(&options, &JsValue::from_str("endOnExit"))
+            .ok()
+            .and_then(|v| v.as_bool())
+            .unwrap_or(true);
+        let shared = Rc::clone(&self.shared);
+        let canvas = self.canvas.clone();
+        // Asked now, inside the person's action; the answer is waited for after.
+        let asked = fullscreen::request(element.as_ref());
+        future_to_promise(async move {
+            let outcome = match asked {
+                Ok(asked) => fullscreen::answer(asked).await,
+                Err(e) => Err(e),
+            };
+            let refused = outcome.is_err();
+            {
+                let mut shared = shared.borrow_mut();
+                shared.end_on_exit = end_on_exit;
+                shared.in_fullscreen = !refused;
+                if refused {
+                    shared.fullscreen.push((false, true));
+                } else if let Some(media) = &shared.media {
+                    media.set_container(element.clone());
+                }
+                if let Some(ctx) = &shared.repaint {
+                    ctx.request_repaint();
+                }
+            }
+            if !refused {
+                let _ = canvas.focus();
+            }
+            let result = js_sys::Object::new();
+            let _ = Reflect::set(&result, &"on".into(), &JsValue::from_bool(!refused));
+            let _ = Reflect::set(&result, &"refused".into(), &JsValue::from_bool(refused));
+            Ok(result.into())
+        })
+    }
+
+    /// Leaves full screen if this view took the page into it.
+    #[wasm_bindgen(js_name = exitFullscreen)]
+    pub fn exit_fullscreen(&self) {
+        if std::mem::take(&mut self.shared.borrow_mut().in_fullscreen) {
+            fullscreen::exit();
+        }
+    }
+
+    /// Keeps the screen from turning off (`true`) or lets it (`false`): the browser's screen
+    /// wake lock, which the browser drops when the page is hidden and this view asks for again
+    /// when it is shown. Resolves to whether the lock is held.
+    #[wasm_bindgen(js_name = setWakeLock)]
+    pub fn set_wake_lock(&self, on: bool) -> Promise {
+        let shared = Rc::clone(&self.shared);
+        future_to_promise(
+            async move { Ok(JsValue::from_bool(fullscreen::wake(&shared, on).await)) },
+        )
+    }
+
     /// Stops the viewer. Calls still waiting, and those made after it, reject with `destroyed`;
     /// the listeners come off the page when the view is freed.
     pub fn destroy(&self) {
@@ -351,6 +526,9 @@ impl View {
         for call in waiting {
             call.reject(&error);
         }
+        self.exit_fullscreen();
+        // The camera goes off and the layer goes away with the last reference to the host.
+        self.shared.borrow_mut().media = None;
         self.runner.destroy();
     }
 }

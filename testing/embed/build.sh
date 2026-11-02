@@ -38,7 +38,7 @@ if grep -q 'from "env"' "$script"; then
   mv -- "$script.page" "$script"
 fi
 cp -- "$root/apps/web/env.js" "$out/"
-cp -- "$here/slideglance.js" "$here/reference.html" "$here/parity.html" "$here/hosted.html" "$out/"
+cp -- "$here/slideglance.js" "$here/reference.html" "$here/parity.html" "$here/hosted.html" "$here/show.html" "$out/"
 if [ -n "$fonts" ]; then
   ln -sfn "$(cd "$fonts" && pwd)" "$out/fonts"
 fi

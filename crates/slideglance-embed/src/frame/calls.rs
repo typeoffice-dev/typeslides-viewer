@@ -13,6 +13,7 @@ use slideglance_font::HostedFace;
 use slideglance_viewer::Viewer;
 use slideglance_viewer::commands::Chord;
 use slideglance_viewer::frameless::CallArgs;
+use slideglance_viewer::web_media::WebMedia;
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen::prelude::JsValue;
 use wasm_bindgen_futures::spawn_local;
@@ -114,6 +115,24 @@ pub(super) struct Shared {
     pub(super) repaint: Option<Context>,
     /// Whether the view was destroyed.
     pub(super) destroyed: bool,
+    /// The media host of the view, which the page primes and resumes inside its own gestures.
+    pub(super) media: Option<std::sync::Arc<WebMedia>>,
+    /// Whether the canvas ignores the keyboard (the host takes the keys).
+    pub(super) keyboard_off: bool,
+    /// Keys the host handed over to be read as if the canvas had got them.
+    pub(super) keys: Vec<egui::Event>,
+    /// Whether the page was in full screen at each change since the last frame, and whether
+    /// the host asked for it: `(on, refused)`.
+    pub(super) fullscreen: Vec<(bool, bool)>,
+    /// Whether leaving full screen ends the show.
+    pub(super) end_on_exit: bool,
+    /// Whether this view put the page into full screen.
+    pub(super) in_fullscreen: bool,
+    /// The screen wake lock held, a `WakeLockSentinel`.
+    pub(super) wake_lock: Option<JsValue>,
+    /// Whether the host wants the screen kept on: the lock is asked for again when the page is
+    /// shown after being hidden, which drops it.
+    pub(super) wake_wanted: bool,
 }
 
 impl Shared {

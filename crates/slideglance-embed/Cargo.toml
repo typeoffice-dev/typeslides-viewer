@@ -23,4 +23,4 @@ eframe.workspace = true
 wasm-bindgen.workspace = true
 wasm-bindgen-futures.workspace = true
 js-sys.workspace = true
-web-sys = { workspace = true, features = ["Window", "Document", "Element", "HtmlElement", "HtmlCanvasElement", "DomRect", "console"] }
+web-sys = { workspace = true, features = ["Window", "Document", "Element", "HtmlElement", "FocusOptions", "HtmlCanvasElement", "DomRect", "console"] }

@@ -94,10 +94,56 @@ const script = [
   ["end the show", press("Escape")],
 ];
 
+// With `--script show` the deck is show_deck.py's, and the script plays its transitions, click
+// steps, link and hidden slide, with the slide and step the embedding must report at each step.
+const SLIDE_PX = { width: 1280, height: 720, top: 40 };
+const centimetres = (x, y) => [(x * SLIDE_PX.width) / 33.867, SLIDE_PX.top + (y * SLIDE_PX.width) / 33.867];
+const click = (x, y) => async (page) => {
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.up();
+};
+const rested = (step) => async (page) => {
+  await step(page);
+  // The viewer's show tools show while the pointer moved lately and hide after three seconds.
+  await page.waitForTimeout(3600);
+};
+const showScript = [
+  ["the slide in the normal view's place", async () => {}, null],
+  ["start the show", rested(press("Control+Shift+Enter")), { slide: 0, step: 0 }],
+  ["first click step", press("ArrowRight"), { slide: 0, step: 1 }],
+  ["second click step", press("ArrowRight"), { slide: 0, step: 2 }],
+  ["push into the second slide", press("ArrowRight"), { slide: 1, step: 0 }],
+  ["the second slide's click step", press("ArrowRight"), { slide: 1, step: 1 }],
+  ["past the hidden slide", press("ArrowRight"), { slide: 3, step: 0 }],
+  ["wipe into the fifth slide", press("ArrowRight"), { slide: 4, step: 0 }],
+  ["back over the hidden slide", press("ArrowLeft"), { slide: 3, step: 0 }],
+  ["a number goes to a hidden slide", async (page) => {
+    await page.keyboard.press("3");
+    await page.keyboard.press("Enter");
+  }, { slide: 2, step: 0 }],
+  ["the first slide by number", async (page) => {
+    await page.keyboard.press("1");
+    await page.keyboard.press("Enter");
+  }, { slide: 0, step: 0 }],
+  ["the link shape jumps to the fourth slide", rested(click(...centimetres(6, 14))), { slide: 3, step: 0 }],
+  ["black screen", press("b"), { slide: 3, step: 0 }],
+  ["a key over black only uncovers", press("ArrowRight"), { slide: 3, step: 0 }],
+  ["the grid of all slides", press("g"), { slide: 3, step: 0 }],
+  ["the grid closes", press("Escape"), { slide: 3, step: 0 }],
+  ["the laser pointer", rested(async (page) => {
+    await press("Control+l")(page);
+    await page.mouse.move(400, 300);
+  }), { slide: 3, step: 0 }],
+  ["the laser off", press("Control+l"), { slide: 3, step: 0 }],
+  ["end the show", press("Escape"), null],
+];
+const steps = args.script === "show" ? showScript : script.map(([name, step]) => [name, step, null]);
+
 for (const page of [viewer, frame]) {
   await page.evaluate("document.querySelector('canvas').focus()");
 }
-for (const [name, step] of script) {
+for (const [name, step, expected] of steps) {
   await step(viewer);
   await step(frame);
   const [a, b] = [await drawn(viewer), await drawn(frame)];
@@ -108,6 +154,13 @@ for (const [name, step] of script) {
   }
   // The normal view stands in the viewer's frame; only the show is compared pixel for pixel.
   const shown = (await frame.evaluate("views[0].state().mode")) === "show";
+  if (expected) {
+    const show = await frame.evaluate("views[0].state().show");
+    check(
+      show?.slide === expected.slide && show?.step === expected.step,
+      `${name}: the embedding stands on slide ${expected.slide}, step ${expected.step} (${JSON.stringify(show && { slide: show.slide, step: show.step })})`,
+    );
+  }
   if (shown) check(a === b, `${name}: the show is drawn alike`);
   else console.log(`ℹ ${name}: the embedding's mode is ${await frame.evaluate("views[0].state().mode")}`);
 }
