@@ -71,6 +71,15 @@ pub(super) enum Call {
     Fetched { settle: Settle },
     /// Makes the PDF of the presentation.
     ExportPdf { hidden: bool, settle: Settle },
+    /// Draws a slide for the page's own list: the pixels of the slide at a width.
+    Thumbnail {
+        index: usize,
+        width: usize,
+        priority: i32,
+        /// The page's `AbortSignal`, read each frame while the request waits.
+        signal: Option<JsValue>,
+        settle: Settle,
+    },
     /// Opens a presentation: a PPTX package or the files of a folder.
     Open {
         name: String,
@@ -89,6 +98,7 @@ impl Call {
         | Call::ExportPdf { settle, .. }
         | Call::SetHosted { settle, .. }
         | Call::Fetched { settle }
+        | Call::Thumbnail { settle, .. }
         | Call::Open { settle, .. }) = self;
         settle.settle(Err(error.clone()));
     }

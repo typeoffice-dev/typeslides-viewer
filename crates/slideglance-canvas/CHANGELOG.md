@@ -16,6 +16,9 @@ breaking change to it. Versions follow the workspace's.
 - `Highlight::radius`: corners rounded by a radius in slide px; `None` keeps the 2-point rounding.
 - `Highlight::boxed`, `Highlight::quad`, `Highlight::stroke` and `Highlight::paint`, which draws a
   highlight through any mapping from slide px to the screen.
+- `SlideCache::want_pixels`, `cancel_pixels`, `take_pixels`, `pixels_waiting`, `pixels_kept`, and
+  `Pixels` (straight RGBA, with `PixelsAnswer`): a slide rastered at a width for a host that draws it
+  itself, by the same raster call as the screens' pictures, within `PICTURE_BUDGET`.
 
 ### Changed (breaking)
 

@@ -16,7 +16,7 @@
 // The median of `--runs` runs is printed.
 //
 //   node grid-cost.mjs --fonts <font folder> --deck <pptx> --viewer <web viewer page folder>
-//        [--chrome <binary>] [--runs <n>]
+//        [--chrome <binary>] [--runs <n>] [--wait <ms after the first slide drew, 2000>]
 //
 // photo-deck.py makes the decks.
 
@@ -155,7 +155,7 @@ async function viewerRun(browser, dist) {
     await web.page.locator("canvas").waitFor({ timeout: 120_000 });
     await web.pickFile(args.deck);
     await web.waitMark("slideglance-deck-drawn", 600_000);
-    await sleep(2000);
+    await sleep(Number(args.wait ?? 2000));
     const clip = { x: 0, y: 137, width: SORTER.width, height: SORTER.height };
     return await measure(web.page, clip, () => web.press("Meta+2"));
   } finally {
