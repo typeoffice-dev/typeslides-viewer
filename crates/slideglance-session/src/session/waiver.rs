@@ -73,6 +73,7 @@ pub(super) fn import_file(
         password: unlocking.password.clone(),
         open_unverified: waived.is_some(),
         repair: unlocking.repair,
+        language: unlocking.language,
     };
     let (files, slide_ids) =
         import_pptx(PackageOrigin::File(file.to_path_buf()), limits, &waiving)?;
