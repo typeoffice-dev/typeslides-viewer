@@ -603,6 +603,7 @@ impl InkEditor {
 
     /// Says that the deck shown, at the address `shown`, is the one the session's last kept
     /// edit made its build before: drawn strokes wait for another one.
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn awaiting_build(&mut self, shown: Option<usize>) {
         self.awaiting = shown;
     }
