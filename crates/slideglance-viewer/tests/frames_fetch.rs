@@ -323,26 +323,7 @@ fn a_slide_waiting_for_a_font_group_is_drawn_alike_with_and_without_the_frame() 
         let (w, hh) = (slide.width().round() as u32, slide.height().round() as u32);
         images.push(image::imageops::crop_imm(&image, x, y, w, hh).to_image());
     }
-    assert_eq!(images[0].dimensions(), images[1].dimensions());
-    // The framed viewer's area may stand a pixel off the frameless one's, as its height is odd
-    // where the other's is even: the cards are the same when a shift of at most one pixel
-    // matches them exactly.
-    let (width, height) = images[0].dimensions();
-    let differing = |dx: i64, dy: i64| {
-        let mut count = 0;
-        for y in 1..height - 1 {
-            for x in 1..width - 1 {
-                let other = images[1].get_pixel((x as i64 + dx) as u32, (y as i64 + dy) as u32);
-                count += usize::from(images[0].get_pixel(x, y) != other);
-            }
-        }
-        count
-    };
-    let best = (-1..=1)
-        .flat_map(|dy| (-1..=1).map(move |dx| (dx, dy)))
-        .map(|(dx, dy)| differing(dx, dy))
-        .min()
-        .unwrap();
+    let best = support::differing_within_a_pixel(&images[0], &images[1]);
     assert_eq!(
         best, 0,
         "the card on the waiting slide: {best} pixels differ at the best shift"

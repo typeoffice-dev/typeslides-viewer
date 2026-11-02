@@ -30,6 +30,17 @@
   <div id="views"></div>
 </main>
 <aside>
+  <h2>Calls</h2>
+  <form id="calls">
+    <label>goTo <input id="goto" type="number" min="0" value="0" size="3"></label>
+    <label>setZoom <input id="zoom" value="fit" size="4"></label>
+    <label>find <input id="find" size="10"></label>
+    <button type="button" id="findnext">next</button>
+    <button type="button" id="pdf">exportPdf</button>
+    <label><input type="checkbox" id="pdfhidden"> hidden slides in the PDF</label>
+    <label>setHostedFonts <textarea id="hosted" rows="2" cols="30" placeholder='[{"families":["Calibri"],"bold":false,"italic":false,"url":"/hosted/file.ttf"}]'></textarea></label>
+    <button type="button" id="fonts">fetchedFonts</button>
+  </form>
   <h2>Commands</h2>
   <div id="commands"></div>
   <h2>State</h2>
@@ -142,6 +153,22 @@ async function open(file) {
   }));
 }
 
+const first = () => views[0];
+const attempt = async (view, what, call) => {
+  try { log(view, `${what}: ${JSON.stringify(await call())}`); } catch (e) { log(view, `${what}: ${e.code ?? "error"} ${e.message}`); }
+};
+$("goto").onchange = (e) => attempt(first(), "goTo", () => first().goTo(Number(e.target.value)));
+$("zoom").onchange = (e) => attempt(first(), "setZoom", () => first().setZoom(Number.isNaN(Number(e.target.value)) ? e.target.value : Number(e.target.value)));
+$("find").oninput = (e) => attempt(first(), "find", () => first().find(e.target.value));
+$("findnext").onclick = () => attempt(first(), "findNext", () => first().findNext(true));
+$("pdf").onclick = () => attempt(first(), "exportPdf", async () => {
+  const bytes = await first().exportPdf({ includeHidden: $("pdfhidden").checked });
+  const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([bytes], { type: "application/pdf" })), download: "deck.pdf" });
+  link.click();
+  return bytes.length;
+});
+$("hosted").onchange = (e) => attempt(first(), "setHostedFonts", () => first().setHostedFonts(JSON.parse(e.target.value || "[]")));
+$("fonts").onclick = () => attempt(first(), "fetchedFonts", () => first().fetchedFonts());
 $("file").onchange = (e) => e.target.files[0] && open(e.target.files[0]);
 $("second").onchange = async (e) => {
   if (e.target.checked) {

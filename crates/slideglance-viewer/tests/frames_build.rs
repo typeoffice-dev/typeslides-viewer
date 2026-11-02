@@ -28,10 +28,11 @@ use std::time::{Duration, Instant};
 use egui::{Rect, Theme, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
-use slideglance_l10n::Language;
+use slideglance_l10n::{Args, Language, Localizer};
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use slideglance_look::widgets::MessageKind;
-use slideglance_viewer::Viewer;
+use slideglance_viewer::keys::VIEWER_SLIDES_SHOWN;
+use slideglance_viewer::{Viewer, resources};
 use support::{common, deck_in, pptx_in, scratch, viewer_in};
 use zip::write::SimpleFileOptions;
 use zip::{ZipArchive, ZipWriter};
@@ -288,6 +289,33 @@ fn slide_failed() {
     h.get_by_label("슬라이드 2를 그리지 못했습니다");
     assert!(h.state().viewer.slide_problem().is_some());
     h.snapshot("build_slide_failed");
+}
+
+#[test]
+fn a_slide_that_cannot_be_drawn_is_drawn_alike_with_and_without_the_frame() {
+    let slide = Localizer::new(Language::Korean, &resources())
+        .text_with(VIEWER_SLIDES_SHOWN, &Args::new().number("number", 2.0))
+        .as_str()
+        .to_owned();
+    let mut images = Vec::new();
+    for (name, frameless) in [("framed", false), ("frameless", true)] {
+        let mut viewer = slide_failed_state(&scratch(&format!("frame-build-failed-{name}")));
+        viewer.set_frameless(frameless);
+        viewer.set_zoom(Some(0.5));
+        let mut h = harness(viewer);
+        support::settle(&mut h, |s| &s.viewer);
+        h.get_by_label("슬라이드 2를 그리지 못했습니다");
+        let rect = h.get_by_label(&slide).rect();
+        let image = h.render().expect("the harness renders");
+        let (x, y) = (rect.min.x.round() as u32, rect.min.y.round() as u32);
+        let (w, hh) = (rect.width().round() as u32, rect.height().round() as u32);
+        images.push(image::imageops::crop_imm(&image, x, y, w, hh).to_image());
+    }
+    let best = support::differing_within_a_pixel(&images[0], &images[1]);
+    assert_eq!(
+        best, 0,
+        "the card of the failed slide: {best} pixels differ at the best shift"
+    );
 }
 
 #[test]

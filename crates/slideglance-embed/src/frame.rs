@@ -31,7 +31,7 @@ mod calls;
 mod convert;
 
 use app::FrameApp;
-use calls::{Call, Shared, function};
+use calls::{Call, Package, Shared, function};
 
 /// One canvas of the page and the viewer in it.
 #[wasm_bindgen]
@@ -211,7 +211,24 @@ impl View {
         let name = option_text(&options, "name").unwrap_or_default();
         Shared::promise(&self.shared, move |settle| Call::Open {
             name,
-            bytes,
+            package: Package::Pptx(bytes),
+            settle,
+        })
+    }
+
+    /// Opens the presentation folder whose files are the properties of the object `files`
+    /// (each path below the folder, its bytes a `Uint8Array`), named `options.name`; otherwise as
+    /// `open`. The folder holds the deck module (`deck.tsx`).
+    #[wasm_bindgen(js_name = openFiles)]
+    pub fn open_files(&self, files: JsValue, options: JsValue) -> Promise {
+        let name = option_text(&options, "name").unwrap_or_default();
+        let files = match convert::folder(&files) {
+            Ok(files) => files,
+            Err(error) => return Promise::reject(&error),
+        };
+        Shared::promise(&self.shared, move |settle| Call::Open {
+            name,
+            package: Package::Folder(files),
             settle,
         })
     }

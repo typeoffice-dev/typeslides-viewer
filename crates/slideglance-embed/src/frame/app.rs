@@ -16,7 +16,7 @@ use slideglance_viewer::{AheadLimits, Viewer};
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen::prelude::JsValue;
 
-use super::calls::{Call, Delivery, Settle, Shared};
+use super::calls::{Call, Delivery, Package, Settle, Shared};
 use super::convert;
 
 /// The most pixels a still frame of the show rasterises ahead on the page: the viewer web app's.
@@ -123,19 +123,19 @@ impl FrameApp {
                 }
                 Call::Open {
                     name,
-                    bytes,
+                    package,
                     settle,
                 } => {
                     // The first face of the font set decides what the deck is built with.
                     if self.fonts.fetching() {
                         self.shared.borrow_mut().calls.push_front(Call::Open {
                             name,
-                            bytes,
+                            package,
                             settle,
                         });
                         return;
                     }
-                    self.open(&name, bytes, settle);
+                    self.open(&name, package, settle);
                 }
             }
         }
@@ -197,7 +197,7 @@ impl FrameApp {
         }
     }
 
-    fn open(&mut self, name: &str, bytes: Vec<u8>, settle: Settle) {
+    fn open(&mut self, name: &str, package: Package, settle: Settle) {
         if let Some(superseded) = self.open.take() {
             let error = convert::error("superseded", "another presentation was opened");
             self.delivery.settle(superseded.settle, Err(error));
@@ -208,18 +208,30 @@ impl FrameApp {
             return;
         };
         let generation = fonts.generation();
-        let name = match name.is_empty() {
-            true => "presentation.pptx",
-            false => name,
-        };
         self.open = Some(PendingOpen {
             settle,
             asked: None,
         });
-        if self
-            .viewer
-            .open_bytes(name, bytes, Some(Arc::clone(&fonts)))
-        {
+        let fonts = Some(Arc::clone(&fonts));
+        let started = match package {
+            Package::Pptx(bytes) => {
+                let name = if name.is_empty() {
+                    "presentation.pptx"
+                } else {
+                    name
+                };
+                self.viewer.open_bytes(name, bytes, fonts)
+            }
+            Package::Folder(files) => {
+                let name = if name.is_empty() {
+                    "presentation"
+                } else {
+                    name
+                };
+                self.viewer.open_files(name, files, fonts)
+            }
+        };
+        if started {
             self.fonts.built_at(generation);
         }
     }
