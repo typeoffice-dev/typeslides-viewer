@@ -157,27 +157,39 @@ impl Frame {
     }
 }
 
-/// Whether `command` acts on the frame the viewer does not draw, which a frameless viewer
-/// never runs: its menus, panes and bars, its pages, its other windows, the presenter view,
-/// and the PDF export and find, which are calls of their own. Every command is classified here, so a command added to the table has
-/// to be classified for this to compile.
+/// What a frameless viewer does with a command of the table.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Disposition {
+    /// The command runs, as the viewer's own screens run it.
+    Runs,
+    /// The command acts on the frame the viewer does not draw (a menu, a pane, a bar, the
+    /// presenter view); the host draws its own from the data it reads. Never runs; the reason
+    /// says why.
+    Frame(&'static str),
+    /// What the command does is the host's decision (windows, pages, files, the calls of their
+    /// own); the host does it itself. Never runs; the reason says where it goes.
+    Host(&'static str),
+}
+
+/// What a frameless viewer does with `command`. Every command is classified here without a
+/// wildcard, so a command added to the table has to be classified for this to compile.
 #[must_use]
-pub fn is_frame_command(command: Command) -> bool {
+pub fn disposition(command: Command) -> Disposition {
+    use Disposition::{Frame, Host, Runs};
     match command {
-        Command::OpenRecent
-        | Command::OpenInNewWindow
-        | Command::ExportPdf
-        | Command::Find
-        | Command::Settings
-        | Command::About
-        | Command::Shortcuts
-        | Command::CloseWindow
-        | Command::NewWindow
-        | Command::NextWindow
-        | Command::Notes
-        | Command::Comments
-        | Command::Presenter
-        | Command::MoreOptions
+        Command::OpenRecent => Host("the recent list is the host's"),
+        Command::OpenInNewWindow | Command::NewWindow | Command::NextWindow => {
+            Host("the embed has one canvas and no windows; the host makes another view")
+        }
+        Command::CloseWindow => Host("the host destroys the view"),
+        Command::ExportPdf => Host("the PDF is the exportPdf call"),
+        Command::Find => Host("the find box is the host's; the find is the find call"),
+        Command::Settings | Command::About | Command::Shortcuts => {
+            Host("a page of the app; the host draws its own settings, about and shortcuts")
+        }
+        Command::Notes => Frame("the notes pane; the host draws the notes it reads"),
+        Command::Comments => Frame("the comments pane"),
+        Command::Presenter
         | Command::HidePresenter
         | Command::ShowPresenter
         | Command::SwapDisplays
@@ -186,11 +198,12 @@ pub fn is_frame_command(command: Command) -> bool {
         | Command::ResumeTimer
         | Command::RestartTimer
         | Command::NotesLarger
-        | Command::NotesSmaller
-        | Command::SlideList
-        | Command::InkBar
-        | Command::ViewBar
-        | Command::ToolsBar => true,
+        | Command::NotesSmaller => {
+            Frame("the presenter view is notes, a timer and a preview beside the slide")
+        }
+        Command::MoreOptions => Frame("the show's more-options menu"),
+        Command::SlideList => Frame("the slide list drawer"),
+        Command::InkBar | Command::ViewBar | Command::ToolsBar => Frame("a bar of the frame"),
         Command::Open
         | Command::NextResult
         | Command::PreviousResult
@@ -253,8 +266,15 @@ pub fn is_frame_command(command: Command) -> bool {
         | Command::Ruler
         | Command::RulerTurnLeft
         | Command::RulerTurnRight
-        | Command::InkReplay => false,
+        | Command::InkReplay => Runs,
     }
+}
+
+/// Whether a frameless viewer never runs `command` ([`disposition`] is not
+/// [`Disposition::Runs`]).
+#[must_use]
+pub fn is_frame_command(command: Command) -> bool {
+    disposition(command) != Disposition::Runs
 }
 
 /// The DOM `KeyboardEvent.key` name of an egui key.
