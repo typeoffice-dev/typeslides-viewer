@@ -115,6 +115,10 @@ const properties = await inPage("return await views[0].properties();");
 check(properties === null || typeof properties.title !== "undefined", "properties() answers an object or null");
 const bad = await inPage('try { await views[0].setHostedFonts("not an index"); return "ran"; } catch (e) { return e.code; }');
 check(bad === "bad-arguments", "a bad hosted index is refused: bad-arguments");
+const badLinks = await inPage(`
+  const canvas = document.createElement("canvas");
+  try { await sg.create(canvas, { fontsUrl: "fonts/", links: "everywhere" }); return "ran"; } catch (e) { return e.code; }`);
+check(badLinks === "bad-arguments", "a links option other than host or open is refused: bad-arguments");
 
 // What the deck holds: its facts, the outline, the notes with their runs, and the `deck` event.
 const info = await inPage("return await views[0].deckInfo();");
