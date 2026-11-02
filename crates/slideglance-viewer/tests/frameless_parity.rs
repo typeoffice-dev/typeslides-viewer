@@ -43,10 +43,13 @@ fn image(h: &mut Harness<'static, Framed>) -> RgbaImage {
     h.render().expect("the harness renders")
 }
 
-/// The slide on the screen in the normal view, as the screen reader finds it.
+/// The slide shown in the normal view, as the screen reader finds it.
 fn slide_rect(h: &Harness<'static, Framed>) -> Rect {
     let name = Localizer::new(Language::Korean, &resources())
-        .text_with(VIEWER_SLIDES_SHOWN, &Args::new().number("number", 1.0))
+        .text_with(
+            VIEWER_SLIDES_SHOWN,
+            &Args::new().number("number", (h.state().viewer.slide() + 1) as f64),
+        )
         .as_str()
         .to_owned();
     h.get_by_label(&name).rect()
@@ -200,4 +203,191 @@ fn a_press_on_the_slide_steps_the_show_alike() {
     }
     assert_eq!(held(&framed.state().viewer), held(&bare.state().viewer));
     assert_same(&image(&mut framed), &image(&mut bare), "after the press");
+}
+
+/// The start of the first slide's note, its middle down, in slide px (1280 by 720), and a point
+/// of the note's box under its words, which selects the element.
+const LINE: (f32, f32) = (88.0, 207.0);
+const BELOW_WORDS: (f32, f32) = (380.0, 395.0);
+/// A point of the slide no element covers.
+const NOTHING: (f32, f32) = (1200.0, 700.0);
+
+/// The screen point of the slide px `(x, y)`, the slide as the screen reader finds it.
+fn on_slide(h: &Harness<'static, Framed>, (x, y): (f32, f32)) -> egui::Pos2 {
+    let rect = slide_rect(h);
+    rect.min + egui::vec2(x, y) * (rect.width() / 1280.0)
+}
+
+fn press_at(h: &mut Harness<'static, Framed>, at: egui::Pos2) {
+    h.hover_at(at);
+    h.run();
+    for pressed in [true, false] {
+        h.event(Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        });
+        h.run();
+    }
+}
+
+/// The text the last frame put on the clipboard.
+fn copied(h: &Harness<'static, Framed>) -> Option<String> {
+    h.output()
+        .platform_output
+        .commands
+        .iter()
+        .find_map(|c| match c {
+            egui::OutputCommand::CopyText(t) => Some(t.clone()),
+            _ => None,
+        })
+}
+
+/// Both viewers at the first slide of the normal view, drawn at half scale so it fits whole.
+fn pair(name: &str) -> (Harness<'static, Framed>, Harness<'static, Framed>) {
+    let mut pair = (
+        drawn(&format!("{name}-a"), false),
+        drawn(&format!("{name}-b"), true),
+    );
+    for h in [&mut pair.0, &mut pair.1] {
+        h.state_mut().viewer.set_zoom(Some(0.5));
+        settle(h);
+    }
+    pair
+}
+
+#[test]
+fn a_press_selects_the_same_element_and_copy_gives_the_same_words() {
+    let (mut framed, mut bare) = pair("parity-copy");
+    let mut copies = Vec::new();
+    for h in [&mut framed, &mut bare] {
+        let at = on_slide(h, LINE);
+        press_at(h, at);
+        let ctx = h.ctx.clone();
+        assert!(
+            h.state_mut()
+                .viewer
+                .run(&ctx, slideglance_viewer::commands::Command::CopyText)
+        );
+        h.step();
+        copies.push((h.state().viewer.frame_state().selection, copied(h)));
+        h.run();
+    }
+    assert!(
+        copies[0].0.is_some(),
+        "a press on the words selects an element"
+    );
+    assert!(copies[0].1.is_some(), "its words are copied");
+    assert_eq!(copies[0], copies[1], "the selection and the copied words");
+}
+
+#[test]
+fn the_pointer_shows_the_same_cursor_over_text_and_over_nothing() {
+    let (mut framed, mut bare) = pair("parity-cursor");
+    for point in [LINE, NOTHING, BELOW_WORDS] {
+        let mut icons = Vec::new();
+        for h in [&mut framed, &mut bare] {
+            let at = on_slide(h, point);
+            h.hover_at(at);
+            h.run();
+            icons.push(h.output().platform_output.cursor_icon);
+        }
+        assert_eq!(icons[0], icons[1], "the cursor at {point:?}");
+    }
+}
+
+#[test]
+fn a_pinch_zooms_the_slide_alike() {
+    let (mut framed, mut bare) = pair("parity-pinch");
+    for factor in [1.5_f32, 1.5, 0.5] {
+        for h in [&mut framed, &mut bare] {
+            let at = on_slide(h, (640.0, 360.0));
+            h.hover_at(at);
+            h.run();
+            h.event(Event::Zoom(factor));
+            h.run();
+        }
+        assert_eq!(
+            framed.state().viewer.frame_state().zoom,
+            bare.state().viewer.frame_state().zoom,
+            "after a pinch of {factor}"
+        );
+    }
+}
+
+#[test]
+fn a_swipe_and_a_wheel_turn_the_slide_alike() {
+    let (mut framed, mut bare) = pair("parity-turn");
+    // A finger swiped left turns to the next slide (viewer.md 「터치 제스처」).
+    for h in [&mut framed, &mut bare] {
+        let from = on_slide(h, (900.0, 360.0));
+        let to = on_slide(h, (300.0, 360.0));
+        support::touch::finger(h, from, egui::TouchPhase::Start);
+        h.step();
+        for i in 1..=4 {
+            let at = from + (to - from) * (i as f32 / 4.0);
+            support::touch::finger(h, at, egui::TouchPhase::Move);
+            h.step();
+        }
+        support::touch::finger(h, to, egui::TouchPhase::End);
+        h.run();
+    }
+    assert_eq!(
+        held(&framed.state().viewer),
+        held(&bare.state().viewer),
+        "after the swipe"
+    );
+    assert_eq!(framed.state().viewer.slide(), 1, "the swipe turned a slide");
+    // A wheel notch down over the slide turns it again.
+    for h in [&mut framed, &mut bare] {
+        let at = on_slide(h, (640.0, 360.0));
+        h.hover_at(at);
+        h.run();
+        for _ in 0..10 {
+            h.event(Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0.0, -400.0),
+                modifiers: Modifiers::NONE,
+                phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Wheel,
+            });
+            h.step();
+        }
+        h.run();
+    }
+    assert_eq!(
+        held(&framed.state().viewer),
+        held(&bare.state().viewer),
+        "after the wheel"
+    );
+}
+
+#[test]
+fn the_hidden_slides_are_the_same_and_a_show_of_them_follows() {
+    let (mut framed, mut bare) = pair("parity-hidden");
+    assert_eq!(
+        framed.state().viewer.frame_state().hidden,
+        bare.state().viewer.frame_state().hidden
+    );
+    for h in [&mut framed, &mut bare] {
+        let ctx = h.ctx.clone();
+        let viewer = &mut h.state_mut().viewer;
+        assert!(viewer.run(&ctx, slideglance_viewer::commands::Command::ShowHidden));
+        assert!(viewer.run(&ctx, slideglance_viewer::commands::Command::FromStart));
+        h.run();
+        settle(h);
+        key(h, Key::End);
+        settle(h);
+    }
+    assert_eq!(
+        held(&framed.state().viewer),
+        held(&bare.state().viewer),
+        "the hidden slide shown"
+    );
+    assert_same(
+        &image(&mut framed),
+        &image(&mut bare),
+        "the hidden slide in the show",
+    );
 }
