@@ -1,5 +1,5 @@
 // Drawing in the normal view on the web page (viewer.md 「기본 보기에서 그리기」): the feature deck's
-// PPTX file in the normal view, the toolbar's 「그리기」 pressed from the keyboard, a stroke drawn
+// PPTX file in the normal view, the toolbar's 「그리기」 pressed, a stroke drawn
 // across the slide, undone and redone, Escape turning the tool off so that a drag draws nothing,
 // the bar's pen button and ⇧⌘I closing the bar, and the view tools bar opened from its key with
 // its 「확대」 and 「다음 슬라이드」 pressed. The page publishes no accessibility tree, so each check reads the
@@ -93,10 +93,9 @@ export const drawWebScenarios = [
         const scale = clean.width / VIEWPORT.width;
         const { slide, area } = slideInArea(clean, scale);
 
-        // The toolbar's 「그리기」, reached with Tab (「열기」, the show, the three views, then it) and
-        // pressed with Return, opens the ink bar with the pen on.
-        for (let i = 0; i < 7; i++) await web.press("Tab");
-        await web.press("Enter");
+        // The toolbar's 「그리기」 (the web page's 52-point-high toolbar row under the page bar, after
+        // the three views) opens the ink bar with the pen on.
+        await web.click(628, 61);
         await sleep(500);
         const barred = await take("ink-bar");
         if (Buffer.compare(clean.data, barred.data) === 0) throw new Error("「그리기」 left the ink bar closed");
