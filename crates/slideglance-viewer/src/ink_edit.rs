@@ -1005,6 +1005,7 @@ pub(crate) fn brush_of(stroke: &Stroke, rgb: [u8; 3]) -> InkBrush {
             transparency: 0,
             raster_op: InkRasterOp::MaskPen,
             ignore_pressure: false,
+            fit_to_curve: false,
             effect: None,
         },
     }
