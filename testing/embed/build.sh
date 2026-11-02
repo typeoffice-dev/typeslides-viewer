@@ -33,5 +33,5 @@ if grep -q 'from "env"' "$script"; then
   mv -- "$script.page" "$script"
 fi
 cp -- "$root/apps/web/env.js" "$out/"
-cp -- "$root/testing/embed/index.html" "$root/testing/embed/hosted.html" "$out/"
+cp -- "$root/testing/embed/index.html" "$root/testing/embed/hosted.html" "$root/testing/embed/grid.html" "$out/"
 cp -- "$deck" "$out/deck.pptx"

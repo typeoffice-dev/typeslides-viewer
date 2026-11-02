@@ -18,9 +18,10 @@ const types = {
 };
 
 /** Serves `dist` at the root and `fonts` under fonts/; resolves to the listening server.
- * `extra` lists more folders as `[url prefix, folder]` pairs, and `delay(path)` the
- * milliseconds a response waits (none by default). */
-export function serve(dist, fonts, { extra = [], delay = () => 0 } = {}) {
+ * `extra` lists more folders as `[url prefix, folder]` pairs, `delay(path)` the
+ * milliseconds a response waits (none by default), and `port` the port it listens on (a free
+ * one by default). */
+export function serve(dist, fonts, { extra = [], delay = () => 0, port = 0 } = {}) {
   const roots = [
     ["/fonts/", resolve(fonts)],
     ...extra.map(([prefix, folder]) => [prefix, resolve(folder)]),
@@ -49,7 +50,7 @@ export function serve(dist, fonts, { extra = [], delay = () => 0 } = {}) {
     });
     createReadStream(file).pipe(response);
   });
-  return new Promise((done) => server.listen(0, "127.0.0.1", () => done(server)));
+  return new Promise((done) => server.listen(port, "127.0.0.1", () => done(server)));
 }
 
 /** The Chrome flags both harnesses draw with: WebGL on the CPU, no GPU needed. */

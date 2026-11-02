@@ -9,12 +9,15 @@
 //! //                                     italic: false, url: "/fonts/malgun.ttf" }] })
 //! const slides = embed.open(new Uint8Array(pptx));   // the number of slides
 //! const view = await embed.attach(canvasElement);    // one slide area
-//! view.onEvent((e) => console.log(e.type, e));       // select, editing, intent, hover, show
+//! view.onEvent((e) => console.log(e.type, e));       // select, editing, intent, hover, show, pick, mark, gridhover, layout
 //! view.goTo(2);
 //! view.setHighlights([{ x: 40, y: 40, width: 200, height: 80, fill: [255, 193, 7, 96] },
 //!                     { quad: [0, 0, 100, 20, 90, 70, -10, 50], radius: 6 }]);
 //! view.setMode("read");                              // "view", "read" or "edit"
 //! view.step(true);                                   // the show a click forward
+//! view.setLayout("grid");                            // every slide as a grid of previews; "slide" returns
+//! view.setGridSize("large");                         // "small", "medium", "large" or a width in CSS px
+//! view.onEvent((e) => e.type === "pick" && console.log("picked", e.slide));
 //! ```
 //!
 //! Every canvas runs its own egui context on the page's one thread and draws its slide at the
@@ -197,6 +200,7 @@ impl Embed {
                 listener: None,
                 ctx: None,
                 observer: None,
+                key_guard: None,
                 runner: None,
             }));
             let app_handle = Rc::clone(&handle);
@@ -217,9 +221,11 @@ impl Embed {
                 .start(canvas.clone(), WebOptions::default(), creator)
                 .await?;
             let observer = observe_resizes(&handle, &canvas)?;
+            let key_guard = layout::guard_page_keys(&handle, &canvas)?;
             {
                 let mut attached = handle.borrow_mut();
                 attached.observer = Some(observer);
+                attached.key_guard = Some(key_guard);
                 attached.runner = Some(runner);
             }
             Ok(EmbedView {
@@ -247,6 +253,7 @@ struct Attached {
     listener: Option<Function>,
     ctx: Option<Context>,
     observer: Option<Observer>,
+    key_guard: Option<layout::KeyGuard>,
     runner: Option<WebRunner>,
 }
 
@@ -337,6 +344,9 @@ impl EmbedView {
             observer.disconnect();
         }
         attached.observer = None;
+        if let Some(guard) = attached.key_guard.take() {
+            guard.remove();
+        }
         if let Some(runner) = attached.runner.take() {
             runner.destroy();
         }
