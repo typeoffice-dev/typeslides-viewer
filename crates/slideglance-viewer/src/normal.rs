@@ -1,6 +1,8 @@
 //! The normal view: the toolbar and the status bar (each laid out by the command table), the
 //! slide list and the slide, and the find across the slides.
 
+use std::ops::Range;
+
 use egui::{Context, Key, Modifiers, Response, TextureId, Ui, Vec2, vec2};
 use slideglance_canvas::{Ahead, Canvas, CanvasError, Mode, Need, ZOOM_STEPS, Zoom};
 use slideglance_l10n::Args;
@@ -212,6 +214,42 @@ impl Placement {
 /// The size of the space `layout` lays out.
 fn center_size(layout: &WindowLayout<'_>) -> Vec2 {
     layout.available_size()
+}
+
+/// How a list of previews moved from one frame to the next: the rows it showed last, which
+/// way it last scrolled, and whether the last frame showed other rows than the one before.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct ListMotion {
+    last: Range<usize>,
+    down: bool,
+    pub(crate) moved: bool,
+}
+
+impl ListMotion {
+    /// After a frame that showed the rows `shown` of `count`, `screenful` rows being one screen:
+    /// the rows to draw next, a screenful past the end the list last scrolled toward, nearest
+    /// first, then a screenful past the other end.
+    pub(crate) fn ahead(
+        &mut self,
+        shown: &Range<usize>,
+        screenful: usize,
+        count: usize,
+    ) -> Vec<usize> {
+        self.moved = *shown != self.last;
+        if shown.start != self.last.start {
+            self.down = shown.start > self.last.start;
+        }
+        self.last = shown.clone();
+        if shown.is_empty() {
+            return Vec::new();
+        }
+        let after = shown.end..(shown.end + screenful).min(count);
+        let before = shown.start.saturating_sub(screenful)..shown.start;
+        match self.down {
+            true => after.chain(before.rev()).collect(),
+            false => before.rev().chain(after).collect(),
+        }
+    }
 }
 
 impl Viewer {

@@ -9,23 +9,20 @@ use wasm_bindgen::prelude::JsValue;
 
 use crate::ViewEvent;
 
-/// The colour the page's array of three (`[r, g, b]`) or four (`[r, g, b, a]`) numbers from 0 to
-/// 255 stands for.
-pub(super) fn colour(value: JsValue) -> Option<Color32> {
-    let parts: Vec<u8> = Array::from(&value)
-        .iter()
-        .map(|v| v.as_f64().map(|c| c.clamp(0.0, 255.0) as u8))
-        .collect::<Option<_>>()?;
-    match parts[..] {
-        [r, g, b, a] => Some(Color32::from_rgba_unmultiplied(r, g, b, a)),
-        [r, g, b] => Some(Color32::from_rgb(r, g, b)),
-        _ => None,
-    }
-}
-
 /// The highlight the page's object `m` describes (`EmbedView::set_highlights`).
 pub(super) fn highlight(m: &JsValue) -> Result<Highlight, JsValue> {
     let number = |name: &str| Reflect::get(m, &JsValue::from_str(name)).ok()?.as_f64();
+    let colour = |value: JsValue| -> Option<Color32> {
+        let parts: Vec<u8> = Array::from(&value)
+            .iter()
+            .map(|v| v.as_f64().map(|c| c.clamp(0.0, 255.0) as u8))
+            .collect::<Option<_>>()?;
+        match parts[..] {
+            [r, g, b, a] => Some(Color32::from_rgba_unmultiplied(r, g, b, a)),
+            [r, g, b] => Some(Color32::from_rgb(r, g, b)),
+            _ => None,
+        }
+    };
     let field = |name: &str| {
         Reflect::get(m, &JsValue::from_str(name))
             .ok()
@@ -137,22 +134,6 @@ pub(super) fn event_object(event: &ViewEvent) -> JsValue {
                 at.map_or(JsValue::NULL, |(s, _)| (s as u32).into()),
             );
             set("step", at.map_or(JsValue::NULL, |(_, s)| (s as u32).into()));
-        }
-        ViewEvent::Picked(slide) => {
-            set("type", "pick".into());
-            set("slide", (*slide as u32).into());
-        }
-        ViewEvent::Marked(slide) => {
-            set("type", "mark".into());
-            set("slide", (*slide as u32).into());
-        }
-        ViewEvent::GridHovered(slide) => {
-            set("type", "gridhover".into());
-            set("slide", slide.map_or(JsValue::NULL, |s| (s as u32).into()));
-        }
-        ViewEvent::Layout(layout) => {
-            set("type", "layout".into());
-            set("layout", layout.name().into());
         }
     }
     object.into()
