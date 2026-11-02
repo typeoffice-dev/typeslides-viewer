@@ -11,8 +11,8 @@ use wasm_bindgen::JsCast as _;
 use wasm_bindgen::prelude::{Closure, JsValue, wasm_bindgen};
 use web_sys::{HtmlCanvasElement, KeyboardEvent};
 
-use super::{Attached, EmbedView};
 use super::convert::colour;
+use super::{Attached, EmbedView};
 use crate::Layout;
 
 #[wasm_bindgen]

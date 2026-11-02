@@ -129,6 +129,12 @@ impl GridView {
         &self.cells
     }
 
+    /// How many previews a row held at the last frame of the grid layout; 0 before one.
+    #[must_use]
+    pub fn columns(&self) -> usize {
+        self.state.columns()
+    }
+
     /// Scrolls the grid, in its next frame, no farther than it takes to show the slide at `index`.
     pub fn reveal(&mut self, index: usize) {
         self.state.reveal(index);

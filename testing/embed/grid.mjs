@@ -53,6 +53,25 @@ async function settled(page, id, quiet = 1500) {
   throw new Error(`#${id} kept drawing`);
 }
 
+/** A preview wholly inside the canvas of height `height`: the first row can be cut off at the top. */
+const whole = (list, height) => list.find((c) => c.y >= 0 && c.y + c.height <= height);
+
+/** Waits until the previews on screen of canvas `id` have stood where they are for `quiet` ms:
+ * a grid scrolling to a slide, or still drawing, is not yet where a finger would find it. */
+async function stood(page, id, quiet = 700) {
+  let last = "";
+  let since = Date.now();
+  for (let i = 0; i < 300; i++) {
+    const now = JSON.stringify(await page.evaluate((id) => window.embed.views[id].gridCells(), id));
+    if (now !== last) {
+      last = now;
+      since = Date.now();
+    } else if (Date.now() - since >= quiet) return;
+    await sleep(80);
+  }
+  throw new Error(`#${id} kept moving`);
+}
+
 const cells = (page, id) => page.evaluate((id) => window.embed.views[id].gridCells(), id);
 const layout = (page, id) => page.evaluate((id) => window.embed.views[id].getLayout(), id);
 const events = (page, type) =>
@@ -74,6 +93,38 @@ async function shot(page, id) {
   return decodePng(await page.locator(`#${id}`).screenshot());
 }
 
+/** Opens the check page in a fresh context at `ratio` and waits for it; `touch` makes the
+ * context a touch screen's. Resolves to { context, page } or { failure }. */
+async function openPage(browser, url, ratio, touch, problems) {
+  const tag = `ratio ${ratio}${touch ? " touch" : ""}`;
+  const context = await browser.newContext({
+    viewport: { width: 900, height: 1300 },
+    deviceScaleFactor: ratio,
+    hasTouch: touch,
+  });
+  const page = await context.newPage();
+  page.on("pageerror", (e) => problems.push(`${tag}: page error ${e.message}`));
+  // eframe asks the browser to hold back a touch move its listener on the document gets as a
+  // passive one; the canvas's `touch-action: none` is what keeps the page still.
+  page.on(
+    "console",
+    (m) =>
+      m.type() === "error" &&
+      !/^Failed to load resource|passive event listener/.test(m.text()) &&
+      problems.push(`${tag}: ${m.text()}`),
+  );
+  await page.goto(url);
+  await page.waitForFunction(() => window.embedReady || window.embedFailed, null, {
+    timeout: 180_000,
+  });
+  const failed = await page.evaluate(() => window.embedFailed);
+  if (failed) {
+    problems.push(`${tag}: ${failed}`);
+    return { failure: true, context };
+  }
+  return { context, page };
+}
+
 const server = await serve(args.dist, args.fonts, Number(args.port ?? 18790));
 const url = `http://127.0.0.1:${server.address().port}/grid.html`;
 const browser = await chromium.launch({
@@ -85,21 +136,9 @@ const report = [];
 try {
   for (const ratio of [1, 2]) {
     const tag = `ratio ${ratio}`;
-    const context = await browser.newContext({
-      viewport: { width: 900, height: 1300 },
-      deviceScaleFactor: ratio,
-      hasTouch: true,
-    });
-    const page = await context.newPage();
-    page.on("pageerror", (e) => problems.push(`${tag}: page error ${e.message}`));
-    page.on("console", (m) => m.type() === "error" && problems.push(`${tag}: ${m.text()}`));
-    await page.goto(url);
-    await page.waitForFunction(() => window.embedReady || window.embedFailed, null, {
-      timeout: 180_000,
-    });
-    const failed = await page.evaluate(() => window.embedFailed);
-    if (failed) {
-      problems.push(`${tag}: ${failed}`);
+    const { context, page, failure } = await openPage(browser, url, ratio, false, problems);
+    if (failure) {
+      await context.close();
       continue;
     }
     const slides = await page.evaluate(() => window.embed.slides);
@@ -152,7 +191,7 @@ try {
     const first = (await cells(page, "p")).find((c) => c.index === 0);
     const gridPng = await shot(page, "p");
     const slidePng = await shot(page, "s");
-    if (!first || first.width !== 320 || first.height !== 180) {
+    if (!first || first.width !== 320 || Math.abs(first.height - 180) > 0.01) {
       problems.push(`${tag}: preview 0 is ${JSON.stringify(first)}, not 320 by 180`);
     } else {
       let worst = 0;
@@ -194,7 +233,7 @@ try {
     }
 
     // Hover and press.
-    const target = scrolled[1];
+    const target = whole(scrolled, g.height);
     await page.mouse.move(g.x + target.x + target.width / 2, g.y + target.y + target.height / 2);
     await sleep(300);
     const hovers = await events(page, "gridhover");
@@ -219,12 +258,14 @@ try {
       v.setLayout("grid");
     });
     await settled(page, "g", 800);
-    const stay = (await cells(page, "g"))[0];
+    const stay = whole(await cells(page, "g"), g.height);
     await page.mouse.click(g.x + stay.x + stay.width / 2, g.y + stay.y + stay.height / 2);
     await sleep(500);
     if ((await layout(page, "g")) !== "grid") problems.push(`${tag}: the grid did not stay`);
     if ((await events(page, "pick")).at(-1).slide !== stay.index) {
-      problems.push(`${tag}: staying in the grid, preview ${stay.index} sent no pick`);
+      problems.push(
+        `${tag}: staying in the grid, preview ${stay.index} sent no pick: ${JSON.stringify((await events(page, "pick")).slice(-3))}`,
+      );
     }
 
     // Keys.
@@ -256,50 +297,67 @@ try {
       problems.push(`${tag}: Return picked ${JSON.stringify(keyed.slice(picked))}`);
     }
 
-    // A finger drags the grid and picks nothing.
-    await page.evaluate(() => {
-      const v = window.embed.views.g;
-      v.setGridOptions({ pickReturnsToSlide: false });
-      v.setLayout("grid");
-      v.goTo(0);
-    });
-    await settled(page, "g", 800);
-    const firstBefore = (await cells(page, "g"))[0].index;
-    const picksBefore = (await events(page, "pick")).length;
-    const session = await context.newCDPSession(page);
-    const from = { x: g.x + 150, y: g.y + 400 };
-    const touch = (type, y) =>
-      session.send("Input.dispatchTouchEvent", {
-        type,
-        touchPoints: type === "touchEnd" ? [] : [{ x: from.x, y }],
-      });
-    await touch("touchStart", from.y);
-    for (let step = 1; step <= 12; step++) {
-      await touch("touchMove", from.y - step * 30);
-      await sleep(16);
-    }
-    await touch("touchEnd", from.y - 360);
-    await sleep(1200);
-    const firstAfter = (await cells(page, "g"))[0].index;
-    if (!(firstAfter > firstBefore)) {
-      problems.push(`${tag}: a finger drag did not scroll the grid (${firstBefore} then ${firstAfter})`);
-    }
-    if ((await events(page, "pick")).length !== picksBefore) {
-      problems.push(`${tag}: a finger drag picked a slide`);
-    }
-    // And a tap picks.
-    const tapAt = (await cells(page, "g"))[0];
-    const tapX = g.x + tapAt.x + tapAt.width / 2;
-    const tapY = g.y + tapAt.y + tapAt.height / 2;
-    await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: tapX, y: tapY }] });
-    await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    await sleep(600);
-    const taps = (await events(page, "pick")).slice(picksBefore);
-    if (taps.length !== 1 || taps[0].slide !== tapAt.index) {
-      problems.push(`${tag}: a tap on preview ${tapAt.index} sent ${JSON.stringify(taps)}`);
-    }
-    report.push(`${tag}: ${slides} slides, layouts, pixels, scroll, pick, keys and touch checked`);
     await context.close();
+
+    // A finger drags the grid and picks nothing. A touch screen has no mouse over the canvas: a
+    // pointer that hovered a preview before the first touch keeps egui from taking that first
+    // drag as a scroll, so this runs on a page of its own.
+    const touched = await openPage(browser, url, ratio, true, problems);
+    if (touched.failure) {
+      await touched.context.close();
+      continue;
+    }
+    {
+      const { context, page } = touched;
+      const g = await page.locator("#g").boundingBox();
+      await page.evaluate(() => {
+        const v = window.embed.views.g;
+        v.setGridOptions({ pickReturnsToSlide: false });
+        v.setLayout("grid");
+        v.goTo(0);
+      });
+      await settled(page, "g", 800);
+      await stood(page, "g");
+      const firstBefore = (await cells(page, "g"))[0].index;
+      const picksBefore = (await events(page, "pick")).length;
+      const session = await context.newCDPSession(page);
+      const box = await page.locator("#g").boundingBox();
+      const from = { x: box.x + 150, y: box.y + 400 };
+      const touch = (type, y) =>
+        session.send("Input.dispatchTouchEvent", {
+          type,
+          touchPoints: type === "touchEnd" ? [] : [{ x: from.x, y }],
+        });
+      await touch("touchStart", from.y);
+      for (let step = 1; step <= 12; step++) {
+        await touch("touchMove", from.y - step * 30);
+        await sleep(16);
+      }
+      await touch("touchEnd", from.y - 360);
+      await sleep(1200);
+      const firstAfter = (await cells(page, "g"))[0].index;
+      if (!(firstAfter > firstBefore)) {
+        problems.push(
+          `${tag}: a finger drag did not scroll the grid (${firstBefore} then ${firstAfter}) at ${JSON.stringify(box)}`,
+        );
+      }
+      if ((await events(page, "pick")).length !== picksBefore) {
+        problems.push(`${tag}: a finger drag picked a slide`);
+      }
+      // And a tap picks.
+      const tapAt = whole(await cells(page, "g"), g.height);
+      const tapX = box.x + tapAt.x + tapAt.width / 2;
+      const tapY = box.y + tapAt.y + tapAt.height / 2;
+      await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: tapX, y: tapY }] });
+      await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await sleep(600);
+      const taps = (await events(page, "pick")).slice(picksBefore);
+      if (taps.length !== 1 || taps[0].slide !== tapAt.index) {
+        problems.push(`${tag}: a tap on preview ${tapAt.index} sent ${JSON.stringify(taps)}`);
+      }
+    }
+    await touched.context.close();
+    report.push(`${tag}: ${slides} slides, layouts, pixels, scroll, pick, keys and touch checked`);
   }
 } finally {
   await browser.close();

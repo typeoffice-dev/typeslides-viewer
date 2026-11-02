@@ -32,7 +32,11 @@ fn the_grids_rows_stand_where_the_sorters_do() {
         let width = width as f32;
         let (columns, space) = sorter_row(width);
         let grid = GridLayout::new(width, preview, 100, true);
-        assert_eq!((grid.columns, grid.space), (columns, space), "width {width}");
+        assert_eq!(
+            (grid.columns, grid.space),
+            (columns, space),
+            "width {width}"
+        );
     }
     // 159 from one row's previews to the next's, as the sorter's rows.
     let grid = GridLayout::new(1600.0, preview, 100, true);

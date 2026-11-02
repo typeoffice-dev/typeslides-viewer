@@ -13,6 +13,7 @@
 
 use std::ops::Range;
 
+use egui::scroll_area::{DragScroll, ScrollSource};
 use egui::{
     Align, Align2, Color32, CornerRadius, CursorIcon, Event, FontId, Key, Pos2, Rect, Role, Sense,
     Stroke, StrokeKind, Ui, Vec2, WidgetInfo, pos2, vec2,
@@ -433,14 +434,23 @@ impl<'a> Grid<'a> {
         let preview = self.size.preview(slide_width, slide_height);
         let scale = f64::from(preview.x * ctx.pixels_per_point()) / slide_width.max(1.0);
         let shown = self.shown.min(count - 1);
-        out.marked = self.keys(ui, state, shown, count);
+        let (marked_by_key, picked_by_key) = self.keys(ui, state, shown, count);
+        out.marked = marked_by_key;
+        out.picked = picked_by_key;
         let marked = out.marked.unwrap_or(shown);
         let mut shown_rows = 0..0;
         let mut screenful = 1;
         let mut layout = None;
+        // A finger or a pointer dragging the previews scrolls the grid. egui turns this on only
+        // after it has seen a touch, which is after the first drag on a touch screen has begun.
+        let scroll_source = ScrollSource {
+            drag: DragScroll::Always,
+            ..ScrollSource::default()
+        };
         egui::ScrollArea::vertical()
             .id_salt("slideglance grid")
             .auto_shrink([false, false])
+            .scroll_source(scroll_source)
             .show_viewport(ui, |ui, viewport| {
                 let grid = GridLayout::new(ui.available_width(), preview, count, self.numbers);
                 ui.set_width(ui.available_width());
@@ -451,7 +461,8 @@ impl<'a> Grid<'a> {
                 for index in grid.slides_in(&shown_rows) {
                     let rect = grid.cell(index).translate(origin.to_vec2());
                     let id = ui.scope_id().with(("cell", index));
-                    let response = ui.interact(rect, id, Sense::click());
+                    // Not focusable: the grid takes its keys itself, and a focused preview would hold them back.
+                    let response = ui.interact(rect, id, Sense::CLICK);
                     let ahead = canvas.cache_mut().picture_ahead(
                         &ctx,
                         self.deck,
@@ -524,12 +535,19 @@ impl<'a> Grid<'a> {
         out
     }
 
-    /// The slide this frame's keys move the mark to, if they move it; Return and Space pick the
-    /// slide marked. Keys act only while the screen has the focus and no widget of it has.
-    fn keys(&self, ui: &Ui, state: &mut GridState, shown: usize, count: usize) -> Option<usize> {
+    /// The slide this frame's keys move the mark to, if they move it, and the slide they pick:
+    /// Return and Space pick the slide marked. Keys act only while the screen has the focus and
+    /// no widget of it has.
+    fn keys(
+        &self,
+        ui: &Ui,
+        state: &mut GridState,
+        shown: usize,
+        count: usize,
+    ) -> (Option<usize>, Option<usize>) {
         let ctx = ui.ctx();
         if !ctx.input(|i| i.focused) || ctx.memory(|m| m.focused().is_some()) {
-            return None;
+            return (None, None);
         }
         let keys: Vec<Key> = ui.input(|i| {
             i.events
@@ -546,18 +564,19 @@ impl<'a> Grid<'a> {
                 .collect()
         });
         let mut at = shown;
+        let mut picked = None;
         for key in keys {
             if let Some(to) = GridMove::of(key) {
                 at = to.from(at, state.columns.max(1), state.screen_rows, count);
+            } else if matches!(key, Key::Enter | Key::Space) {
+                picked = Some(at);
             }
         }
-        match at != shown {
-            true => {
-                state.reveal(at);
-                Some(at)
-            }
-            false => None,
+        let marked = (at != shown).then_some(at);
+        if marked.is_some() {
+            state.reveal(at);
         }
+        (marked, picked)
     }
 
     /// One preview: its place, picture, border and number.
