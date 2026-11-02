@@ -7,6 +7,8 @@ use std::collections::BTreeSet;
 use slideglance_canvas::{ZOOM_STEPS, Zoom};
 use slideglance_playback::Position;
 
+use super::InkState;
+use crate::commands::Command;
 use crate::{View, Viewer};
 
 /// How the slide area shows the deck.
@@ -89,11 +91,19 @@ pub struct FrameState {
     pub drawing: bool,
     /// How many errors the deck's build reported.
     pub problems: usize,
+    /// The ink tool that is on, `None` when none is.
+    pub ink: Option<InkState>,
+    /// Whether the ink or the hidden slides changed since the package was opened or exported
+    /// (`exportPptx`): false for a presentation that holds no package from memory.
+    pub dirty: bool,
+    /// Whether `undo-ink` and `redo-ink` run.
+    pub can_undo: bool,
+    pub can_redo: bool,
 }
 
 impl FrameState {
     /// The names of all the fields, in the order a state lists them.
-    pub const FIELDS: [&'static str; 11] = [
+    pub const FIELDS: [&'static str; 15] = [
         "slides",
         "hidden",
         "slide",
@@ -105,6 +115,10 @@ impl FrameState {
         "showHidden",
         "drawing",
         "problems",
+        "ink",
+        "dirty",
+        "canUndo",
+        "canRedo",
     ];
 
     /// The names of the fields that differ from `before`.
@@ -127,6 +141,10 @@ impl FrameState {
         note(self.show_hidden != before.show_hidden, "showHidden");
         note(self.drawing != before.drawing, "drawing");
         note(self.problems != before.problems, "problems");
+        note(self.ink != before.ink, "ink");
+        note(self.dirty != before.dirty, "dirty");
+        note(self.can_undo != before.can_undo, "canUndo");
+        note(self.can_redo != before.can_redo, "canRedo");
         changed
     }
 }
@@ -213,6 +231,10 @@ impl Viewer {
             show_hidden: self.settings.show_hidden,
             drawing: self.frame.drawing,
             problems: self.shown.as_ref().map_or(0, |s| s.errors().len()),
+            ink: self.ink_state(),
+            dirty: self.package_changed(),
+            can_undo: self.enabled(Command::UndoInk),
+            can_redo: self.enabled(Command::RedoInk),
         }
     }
 }

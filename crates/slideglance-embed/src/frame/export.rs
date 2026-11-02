@@ -13,7 +13,9 @@ impl View {
     /// `{ bytes: Uint8Array, name, warnings: [text] }`: `name` is the file name to save it under
     /// and `warnings` names what the write lost (a digital signature over a part it changed).
     /// Rejects with `no-package` when the presentation was not opened from a PPTX package, with
-    /// `random` when a protected package could not be protected again, else `export-failed`.
+    /// `random` when a protected package could not be protected again, with `unverified` for a
+    /// protected package opened though its integrity check failed that holds changes, else
+    /// `export-failed`.
     #[wasm_bindgen(js_name = exportPptx)]
     pub fn export_pptx(&self) -> Promise {
         self.apply(|viewer| {

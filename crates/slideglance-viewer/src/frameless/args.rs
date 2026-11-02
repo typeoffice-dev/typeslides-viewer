@@ -32,6 +32,12 @@ impl CallArgs {
         self
     }
 
+    /// The value of the argument `name`, when the call has one.
+    #[must_use]
+    pub fn get(&self, name: &str) -> Option<&ArgValue> {
+        self.0.get(name)
+    }
+
     /// The text argument `name`.
     ///
     /// # Errors

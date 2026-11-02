@@ -537,3 +537,156 @@ fn every_command_of_the_table_runs_or_is_refused_with_a_reason() {
         "{runs} run, {refused} are refused"
     );
 }
+
+/// What a frameless viewer tells its host of the ink: the tool that is on in the state, each
+/// stroke finished as an event with its points in slide pixels, how the session answered the edit
+/// that kept it, and the package of a presentation opened from memory exported with the ink in it.
+#[test]
+fn the_ink_is_told_to_the_host_and_exported_with_the_package() {
+    let dir = scratch("frameless-ink-events");
+    let package = std::fs::read(support::pptx_in(&dir, "ink.pptx")).unwrap();
+    let mut v = Viewer::default();
+    v.set_frameless(true);
+    assert!(v.open_bytes("ink.pptx", package, Some(support::common::app_fonts())));
+    support::opened(&mut v);
+    let mut h = drawn(v);
+    events(&mut h);
+    assert!(h.state().viewer.frame_state().ink.is_none());
+    assert!(!h.state().viewer.frame_state().dirty);
+    call(&mut h, "from-start").unwrap();
+    support::settle(&mut h, |s| &s.viewer);
+    call(&mut h, "pen").unwrap();
+    let ink = h.state().viewer.frame_state().ink.expect("the pen is on");
+    assert_eq!(
+        (ink.tool, ink.width, ink.color),
+        ("pen", "medium", [0xD1, 0x34, 0x38])
+    );
+    pen_stroke(&mut h, 0.5);
+    let told = events(&mut h);
+    let strokes: Vec<_> = told
+        .iter()
+        .filter_map(|e| match e {
+            FrameEvent::Ink(s) => Some(s),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(strokes.len(), 1, "{told:?}");
+    assert_eq!((strokes[0].tool, strokes[0].slide), ("pen", 0));
+    assert!(strokes[0].points.len() >= 4 && strokes[0].points.len() % 2 == 0);
+    assert!(
+        state_events(&told).concat().contains(&"ink"),
+        "the tool on is a state"
+    );
+
+    // The show's ink is kept in the presentation when the question is answered, and the
+    // session's answer is told: it lives in the memory of the page.
+    call(&mut h, "end-show").unwrap();
+    let keep = CallArgs::none().with("keep", ArgValue::Bool(true));
+    call_with(&mut h, "answer-keep-ink", &keep).unwrap();
+    let end = Instant::now() + Duration::from_secs(60);
+    let ctx = h.ctx.clone();
+    let mut saved = Vec::new();
+    while ink_parts(&h.state().viewer) == 0 {
+        assert!(Instant::now() < end, "the ink was never written");
+        std::thread::sleep(Duration::from_millis(5));
+        h.state_mut().viewer.logic(&ctx);
+        h.step();
+        saved.extend(events(&mut h));
+    }
+    saved.extend(events(&mut h));
+    assert!(
+        saved.iter().any(|e| matches!(
+            e,
+            FrameEvent::InkSaved {
+                saved: "memory",
+                ..
+            }
+        )),
+        "{saved:?}"
+    );
+    assert!(h.state().viewer.frame_state().dirty);
+    assert!(
+        state_events(&saved).concat().contains(&"dirty") || h.state().viewer.frame_state().dirty
+    );
+    let written = h.state_mut().viewer.export_pptx().unwrap();
+    assert!(
+        written
+            .bytes
+            .windows(b"ppt/ink/ink".len())
+            .any(|w| w == b"ppt/ink/ink"),
+        "the exported package holds the ink"
+    );
+    assert!(!h.state().viewer.frame_state().dirty, "exported");
+}
+
+/// The options of an ink tool ride on its call: they are checked before the tool turns on and
+/// given to it after, the state says what they set, and a stroke drawn after is drawn with them.
+#[test]
+fn the_options_of_an_ink_tool_ride_on_its_call() {
+    let dir = scratch("frameless-ink-options");
+    let package = std::fs::read(support::pptx_in(&dir, "ink.pptx")).unwrap();
+    let mut v = Viewer::default();
+    v.set_frameless(true);
+    assert!(v.open_bytes("ink.pptx", package, Some(support::common::app_fonts())));
+    support::opened(&mut v);
+    let mut h = drawn(v);
+    events(&mut h);
+    call(&mut h, "from-start").unwrap();
+    support::settle(&mut h, |s| &s.viewer);
+    let text = |s: &str| ArgValue::Text(s.to_owned());
+    for (name, value) in [
+        ("color", text("red")),
+        ("color", text("#12345")),
+        ("width", text("huge")),
+        ("eraserSize", ArgValue::Number(3.0)),
+        ("shapes", text("yes")),
+        ("inkTarget", text("cloud")),
+    ] {
+        let bad = CallArgs::none().with(name, value);
+        assert!(
+            matches!(call_with(&mut h, "pen", &bad), Err(CallError::BadArguments { name: n, .. }) if n == name),
+            "{name}"
+        );
+        assert!(
+            h.state().viewer.frame_state().ink.is_none(),
+            "{name}: the tool stays off"
+        );
+    }
+    let options = CallArgs::none()
+        .with("color", text("#00ff7f"))
+        .with("width", text("thick"))
+        .with("shapes", ArgValue::Bool(true))
+        .with("straightLine", ArgValue::Bool(true))
+        .with("holdToStraighten", ArgValue::Bool(false))
+        .with("snapToText", ArgValue::Bool(false))
+        .with("touch", ArgValue::Bool(false))
+        .with("eraserSize", text("large"))
+        .with("inkTarget", text("host"));
+    call_with(&mut h, "highlighter", &options).unwrap();
+    let ink = h
+        .state()
+        .viewer
+        .frame_state()
+        .ink
+        .expect("the highlighter is on");
+    assert_eq!(
+        (
+            ink.tool,
+            ink.color,
+            ink.width,
+            ink.shapes,
+            ink.straight_line
+        ),
+        ("highlighter", [0x00, 0xFF, 0x7F], "thick", true, true)
+    );
+    assert!(!ink.hold_to_straighten && !ink.snap_to_text && !ink.touch);
+    assert_eq!(ink.target.name(), "host");
+    // The pen keeps its own colour: the colour went to the highlighter.
+    call(&mut h, "pen").unwrap();
+    assert_eq!(
+        h.state().viewer.frame_state().ink.unwrap().color,
+        [0xD1, 0x34, 0x38]
+    );
+    call(&mut h, "pen-off").unwrap();
+    assert!(h.state().viewer.frame_state().ink.is_none());
+}

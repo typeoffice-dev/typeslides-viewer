@@ -22,6 +22,7 @@
 mod args;
 mod deck;
 mod info;
+mod ink;
 mod prompts;
 mod state;
 
@@ -34,6 +35,7 @@ pub use deck::{
 };
 use egui::{Context, Ui};
 pub use info::{Problem, Properties};
+pub use ink::{InkState, InkTarget, StrokeInfo};
 pub use prompts::{Prompt, PromptKind, PromptReason};
 pub use state::{FindState, FrameMode, FrameState, ShowState, ZoomState};
 
@@ -110,6 +112,22 @@ pub enum FrameEvent {
     Deck(DeckChanges),
     /// The viewer asks the host to let the user choose a presentation (`open`).
     OpenRequest,
+    /// A stroke was finished (embedding.md 「잉크」), whichever target it goes to.
+    Ink(StrokeInfo),
+    /// The session kept the ink edit of `slide`: `saved` says where (`memory`, `file` or
+    /// `file-signature-dropped`) and `ticket` is the number it gave the edit.
+    InkSaved {
+        slide: Option<usize>,
+        saved: &'static str,
+        ticket: u64,
+    },
+    /// The ink edit of `slide` was refused or could not be written: `code` is a name a host
+    /// tests and `message` an English sentence for a log.
+    InkUnsaved {
+        slide: Option<usize>,
+        code: &'static str,
+        message: String,
+    },
 }
 
 /// A command the host can run, as the command table lists it.
@@ -151,7 +169,7 @@ pub(crate) struct Frame {
 }
 
 impl Frame {
-    fn push(&mut self, event: FrameEvent) {
+    pub(crate) fn push(&mut self, event: FrameEvent) {
         if self.events.len() >= MAX_EVENTS {
             self.events.pop_front();
         }
@@ -280,6 +298,21 @@ pub fn is_frame_command(command: Command) -> bool {
     disposition(command) != Disposition::Runs
 }
 
+/// Whether `command` turns an ink tool on, which takes the ink options of a call.
+fn is_ink_tool(command: Command) -> bool {
+    matches!(
+        command,
+        Command::Pen
+            | Command::Highlighter
+            | Command::Pencil
+            | Command::Eraser
+            | Command::PartEraser
+            | Command::SegmentEraser
+            | Command::InkSelect
+            | Command::Draw
+    )
+}
+
 /// The DOM `KeyboardEvent.key` name of an egui key.
 fn dom_key(key: egui::Key) -> String {
     use egui::Key;
@@ -367,10 +400,19 @@ impl Viewer {
             }
             _ => {}
         }
-        match self.run(ctx, command) {
-            true => Ok(()),
-            false => Err(CallError::Declined(id.to_owned())),
+        // The options of an ink tool are validated before it runs and given to it after, since
+        // turning a tool on starts it with the colour and width the settings keep.
+        let options = match is_ink_tool(command) {
+            true => ink::InkOptions::of(id, args)?,
+            false => ink::InkOptions::default(),
+        };
+        if !self.run(ctx, command) {
+            return Err(CallError::Declined(id.to_owned()));
         }
+        if !options.is_empty() {
+            self.apply_ink_options(&options);
+        }
+        Ok(())
     }
 
     /// The commands a host can run with their state now, in the table's order.

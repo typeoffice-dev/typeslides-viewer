@@ -197,6 +197,9 @@ pub(crate) struct Ink {
     drawing: Option<Drawing>,
     /// Whether a pen stroke near a shape becomes that shape when it ends (「도형 인식」).
     pub(crate) recognise: bool,
+    /// Whether a stroke held still at its end is not made straight (a host's option; the
+    /// default is that it is).
+    pub(crate) hold_not_straightened: bool,
     /// The show's own undo: each step a slide's strokes before a change, the last last.
     undo: Vec<(String, Vec<Stroke>)>,
     /// The steps undone, the last undone last.
@@ -332,7 +335,7 @@ impl Ink {
             moved,
         } = self.drawing.take()?;
         // A millisecond's slack, so a hold timed to the step is held.
-        let held = now - moved >= HOLD_TO_STRAIGHTEN - 1e-3;
+        let held = !self.hold_not_straightened && now - moved >= HOLD_TO_STRAIGHTEN - 1e-3;
         // A stroke along the ruler's edge is a line already: smoothing leaves its two ends.
         let smooth = smoothed(&stroke.points);
         let made: Vec<Stroke> = match straightened(&stroke.points)
@@ -739,6 +742,9 @@ pub(crate) struct ShowInk {
     pub(crate) width: Width,
     /// Whether the touch tool bar's 「직선」 holds lines straight, as ⇧ does.
     pub(crate) straight: bool,
+    /// Whether a highlighter stroke is not laid on the words it passed over (a host's option;
+    /// the default is that it is).
+    pub(crate) not_laid_on_words: bool,
     /// The ruler lying on the slide (viewer.md 「펜 보조 기능」), none while 「자」 is off, and
     /// what the press that took it stands off its middle by, in slide heights.
     pub(crate) ruler: Option<Ruler>,
@@ -779,6 +785,7 @@ impl ShowInk {
             swallow_press: false,
             width: Width::Medium,
             straight: false,
+            not_laid_on_words: false,
             ruler: None,
             ruler_grab: None,
         }
