@@ -148,6 +148,7 @@ impl Viewer {
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn ink_unsaved(&mut self, reason: &SessionError) {
         self.ink.lost();
+        self.release_drawn();
         self.ink_bar = Some((
             MessageKind::Warning,
             Message::new(

@@ -25,7 +25,7 @@ use egui::{
     vec2,
 };
 use egui_kittest::Harness;
-use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::kittest::Queryable;
 use slideglance_l10n::{Language, Localizer};
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::keys::{VIEWER_SHOW_BAR_GRIP, VIEWER_SHOW_COLOR_WIDTH};
