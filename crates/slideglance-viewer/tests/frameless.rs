@@ -14,7 +14,8 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_l10n::Language;
 use slideglance_viewer::commands::{Command, commands};
 use slideglance_viewer::frameless::{
-    ArgValue, CallArgs, CallError, FrameEvent, PromptKind, PromptReason, is_frame_command,
+    ArgValue, CallArgs, CallError, FrameEvent, PromptKind, PromptReason, ShowEnd, ShowScreen,
+    is_frame_command,
 };
 use slideglance_viewer::{View, Viewer};
 use support::{Framed, deck_in, encrypted_pptx_in, framed, scratch, viewer_in};
@@ -769,4 +770,142 @@ fn the_target_of_the_ink_decides_whether_a_stroke_is_written() {
     support::pointer::drag(&mut h, &support::pointer::line(slide, 0.2, 0.6, 0.7));
     wait_parts(&mut h, 1);
     assert!(h.state().viewer.frame_state().dirty);
+}
+
+#[test]
+fn a_show_tells_its_slide_step_screen_tool_and_end() {
+    let mut h = drawn(opened("frameless-show-state", true));
+    assert!(h.state().viewer.frame_state().show.is_none());
+    events(&mut h);
+    call(&mut h, "from-start").unwrap();
+    let started = events(&mut h);
+    let show = h.state().viewer.frame_state().show.expect("a show");
+    assert_eq!((show.slide, show.step), (Some(0), 0));
+    assert!(show.steps >= 1, "the slide's steps are counted");
+    assert_eq!((show.screen, show.tool, show.grid), (None, "arrow", false));
+    assert!(show.media.is_empty() && show.digits.is_empty());
+    assert!(
+        started
+            .iter()
+            .any(|e| matches!(e, FrameEvent::Show { slide: 0, step: 0 })),
+        "{started:?}"
+    );
+
+    call(&mut h, "black-screen").unwrap();
+    assert_eq!(
+        h.state().viewer.frame_state().show.unwrap().screen,
+        Some(ShowScreen::Black)
+    );
+    let events_now = events(&mut h);
+    assert!(
+        state_events(&events_now)
+            .iter()
+            .any(|changed| changed.contains(&"show")),
+        "a screen is a change of the show"
+    );
+    assert!(
+        !events_now
+            .iter()
+            .any(|e| matches!(e, FrameEvent::Show { .. })),
+        "the slide and step did not move"
+    );
+    call(&mut h, "black-screen").unwrap();
+    call(&mut h, "laser").unwrap();
+    assert_eq!(h.state().viewer.frame_state().show.unwrap().tool, "laser");
+    call(&mut h, "laser").unwrap();
+    call(&mut h, "all-slides").unwrap();
+    assert!(h.state().viewer.frame_state().show.unwrap().grid);
+    call(&mut h, "all-slides").unwrap();
+
+    call_with(
+        &mut h,
+        "go-to-number",
+        &CallArgs::none().with("slide", ArgValue::Number(2.0)),
+    )
+    .unwrap();
+    let moved = events(&mut h);
+    assert!(
+        moved
+            .iter()
+            .any(|e| matches!(e, FrameEvent::Show { slide: 1, .. })),
+        "{moved:?}"
+    );
+    call(&mut h, "end-show").unwrap();
+    let ended = events(&mut h);
+    assert!(
+        ended
+            .iter()
+            .any(|e| matches!(e, FrameEvent::ShowEnded(ShowEnd::Api))),
+        "{ended:?}"
+    );
+    assert!(h.state().viewer.frame_state().show.is_none());
+}
+
+#[test]
+fn a_show_leaves_by_the_end_screen_and_by_a_key_for_other_reasons() {
+    let mut h = drawn(opened("frameless-show-end", true));
+    call(&mut h, "from-start").unwrap();
+    events(&mut h);
+    // Escape from a key is the show's own end.
+    let ctx = h.ctx.clone();
+    h.state_mut().viewer.run(&ctx, Command::EndShow);
+    h.run();
+    let ended = events(&mut h);
+    assert!(
+        ended
+            .iter()
+            .any(|e| matches!(e, FrameEvent::ShowEnded(ShowEnd::Escape))),
+        "{ended:?}"
+    );
+    // Forward from the end screen ends it.
+    call(&mut h, "from-start").unwrap();
+    call(&mut h, "last-slide").unwrap();
+    let mut guard = 0;
+    while h
+        .state()
+        .viewer
+        .frame_state()
+        .show
+        .is_some_and(|s| s.slide.is_some())
+    {
+        call(&mut h, "next").unwrap();
+        guard += 1;
+        assert!(guard < 100, "the show never reached its end screen");
+    }
+    events(&mut h);
+    call(&mut h, "next").unwrap();
+    let ended = events(&mut h);
+    assert!(
+        ended
+            .iter()
+            .any(|e| matches!(e, FrameEvent::ShowEnded(ShowEnd::End))),
+        "{ended:?}"
+    );
+    // The browser leaving full screen ends a show for that reason.
+    call(&mut h, "from-start").unwrap();
+    events(&mut h);
+    h.state_mut().viewer.end_show_for_fullscreen();
+    h.run();
+    let ended = events(&mut h);
+    assert!(
+        ended
+            .iter()
+            .any(|e| matches!(e, FrameEvent::ShowEnded(ShowEnd::Fullscreen))),
+        "{ended:?}"
+    );
+}
+
+#[test]
+fn a_presenter_pane_reads_the_slide_the_next_press_and_the_notes() {
+    let mut h = drawn(opened("frameless-presenter", true));
+    assert!(h.state_mut().viewer.presenter_data().is_none());
+    call(&mut h, "from-start").unwrap();
+    let data = h.state_mut().viewer.presenter_data().expect("a show");
+    assert_eq!((data.slide, data.step), (Some(0), 0));
+    assert!(data.steps >= 1);
+    assert!(data.next.is_some(), "the next press shows something");
+    call(&mut h, "last-slide").unwrap();
+    let last = h.state_mut().viewer.presenter_data().expect("a show");
+    assert!(last.slide.is_some_and(|slide| slide > 0));
+    assert!(last.elapsed_ms == 0 || last.slide_ms <= last.elapsed_ms);
 }

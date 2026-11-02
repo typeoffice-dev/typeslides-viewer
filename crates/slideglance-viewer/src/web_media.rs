@@ -114,6 +114,8 @@ struct State {
     silence: Option<String>,
     /// The players whose play the browser refused and that `resume` tries again.
     refused: BTreeSet<PlayerId>,
+    /// Whether a cameo may show the camera, which makes the browser ask the person.
+    camera: bool,
 }
 
 thread_local! {
@@ -156,6 +158,7 @@ impl WebMedia {
                 id,
                 State {
                     layout,
+                    camera: true,
                     ..State::default()
                 },
             );
@@ -195,6 +198,19 @@ impl WebMedia {
                     for (_, element) in std::mem::take(&mut state.cameras) {
                         release_camera(&element);
                     }
+                }
+            }
+        });
+    }
+
+    /// Lets a cameo show the camera, or not: the browser asks the person only when it may. A
+    /// host made by [`WebMedia::page`] or [`WebMedia::over`] may.
+    pub fn set_camera(&self, allowed: bool) {
+        self.with(|state| {
+            state.camera = allowed;
+            if !allowed {
+                for (_, element) in std::mem::take(&mut state.cameras) {
+                    release_camera(&element);
                 }
             }
         });
@@ -734,6 +750,7 @@ fn place(state: &State, element: &HtmlElement, rect: Option<Rect>, full_screen: 
 fn camera(state: &mut State, document: &Document, key: (usize, String), rect: Option<Rect>) {
     match (rect, state.cameras.get(&key)) {
         (Some(rect), Some(element)) => place(state, element, Some(rect), false),
+        (Some(_), None) if !state.camera => {}
         (Some(rect), None) => {
             let Some(element) = camera_element(state, document) else {
                 return;

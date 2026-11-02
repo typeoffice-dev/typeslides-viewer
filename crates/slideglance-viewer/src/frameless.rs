@@ -37,7 +37,10 @@ use egui::{Context, Ui};
 pub use info::{Problem, Properties};
 pub use ink::{InkState, InkTarget, StrokeInfo};
 pub use prompts::{Prompt, PromptKind, PromptReason};
-pub use state::{FindState, FrameMode, FrameState, ShowState, ZoomState};
+pub use state::{
+    FindState, FrameMode, FrameState, PresenterData, ShowMedia, ShowScreen, ShowState, ZoomState,
+    player_name,
+};
 
 pub(crate) use state::Skipped;
 
@@ -128,6 +131,78 @@ pub enum FrameEvent {
         code: &'static str,
         message: String,
     },
+    /// The show moved to a slide and step (not sent when only a tool, a screen or the media
+    /// changed: those are in the `state` event).
+    Show { slide: usize, step: usize },
+    /// The show ended.
+    ShowEnded(ShowEnd),
+    /// A press on the show did something.
+    ShowClicked(ShowClick),
+    /// A secondary press on the show asks for the menu of more options, at the point
+    /// `(x, y)` of the area, in points.
+    ShowMenu { x: f32, y: f32 },
+    /// A link was pressed that the viewer does not follow itself: the host decides.
+    Link(LinkEvent),
+    /// Something happened to the media a show plays.
+    Media(MediaEvent),
+    /// The page went into or left full screen, or the browser refused it.
+    Fullscreen { on: bool, refused: bool },
+}
+
+/// Why a show ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ShowEnd {
+    /// Escape or another key or button of the show.
+    Escape,
+    /// The next step from the end screen.
+    End,
+    /// A call of the host.
+    Api,
+    /// The browser left full screen.
+    Fullscreen,
+}
+
+impl ShowEnd {
+    /// The reason's name in an event.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            ShowEnd::Escape => "escape",
+            ShowEnd::End => "end",
+            ShowEnd::Api => "api",
+            ShowEnd::Fullscreen => "fullscreen",
+        }
+    }
+}
+
+/// What a press on the show did.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShowClick {
+    /// `"next"`, `"link"`, `"trigger"` or `"media"`.
+    pub action: &'static str,
+    /// The key of the element pressed, when it was one.
+    pub key: Option<String>,
+}
+
+/// A link the host decides on (the viewer follows no link outside the deck itself).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LinkEvent {
+    /// `"url"`, `"mail"`, `"file"`, `"presentation"`, `"program"`, `"macro"` or `"verb"`.
+    pub kind: &'static str,
+    /// The address checked and written out again, or the name as the deck states it.
+    pub target: String,
+    /// The slide a link to a presentation names, from 1.
+    pub slide: Option<u32>,
+}
+
+/// What happened to a show's media.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MediaEvent {
+    /// `"blocked"` (the browser refused to play without a person's action), `"unplayable"`
+    /// (a file the deck lacks or the browser cannot play) or `"error"`.
+    pub phase: &'static str,
+    /// The player's name, as in the state's media.
+    pub id: String,
 }
 
 /// A command the host can run, as the command table lists it.
@@ -166,6 +241,18 @@ pub(crate) struct Frame {
     /// How many presentations were opened, and how many of them were announced.
     pub(crate) opened: u64,
     opened_announced: u64,
+    /// How many steps the slide the show stands on has, as of the last frame.
+    pub(crate) steps: usize,
+    /// Whether the pointer has rested so long that the show would hide its bars.
+    pub(crate) idle: bool,
+    /// Whether the pointer stays visible while it rests.
+    pub(crate) keep_pointer: bool,
+    /// The slide and step the last `show` event told.
+    shown: Option<(usize, usize)>,
+    /// Whether a call of the host is being run.
+    pub(crate) api: bool,
+    /// Why the show is ending, when the ending was asked for.
+    pub(crate) end_reason: Option<ShowEnd>,
 }
 
 impl Frame {
@@ -416,13 +503,66 @@ impl Viewer {
             true => ink::InkOptions::of(id, args)?,
             false => ink::InkOptions::default(),
         };
-        if !self.run(ctx, command) {
+        self.frame.api = true;
+        let ran = self.run(ctx, command);
+        self.frame.api = false;
+        if !ran {
             return Err(CallError::Declined(id.to_owned()));
         }
         if !options.is_empty() {
             self.apply_ink_options(&options);
         }
         Ok(())
+    }
+
+    /// Whether the pointer stays visible over a show while it rests (it hides after the time
+    /// the viewer's show hides its bars in, by default).
+    pub fn set_pointer_kept(&mut self, kept: bool) {
+        self.frame.keep_pointer = kept;
+    }
+
+    /// Ends the show because the browser left full screen.
+    pub fn end_show_for_fullscreen(&mut self) {
+        self.frame.end_reason = Some(ShowEnd::Fullscreen);
+        self.end_show();
+    }
+
+    /// Tells the host that the browser went into or left full screen, or refused to.
+    pub fn report_fullscreen(&mut self, on: bool, refused: bool) {
+        self.frame.push(FrameEvent::Fullscreen { on, refused });
+    }
+
+    /// Tells the host something happened to the media player `id` (`media/<slide>/<shape id>`,
+    /// as in the state's media): `phase` is `"blocked"`, `"unplayable"` or `"error"`.
+    pub fn report_media(&mut self, phase: &'static str, id: String) {
+        self.frame.push(FrameEvent::Media(MediaEvent { phase, id }));
+    }
+
+    /// What a presenter's pane reads of the show now: where it stands, what the next press
+    /// shows, the notes and the clocks. `None` with no show. The next slide is drawn ahead
+    /// of the press that shows it, which is work of one slide, not of the deck.
+    pub fn presenter_data(&mut self) -> Option<PresenterData> {
+        let position = self.show_position()?.clone();
+        let (slide, step) = match position {
+            slideglance_playback::Position::Step { slide, step, .. } => (Some(slide), step),
+            slideglance_playback::Position::Transition { slide, .. } => (Some(slide), 0),
+            slideglance_playback::Position::End => (None, 0),
+        };
+        let next = self.show_preview().map(|(slide, step, _)| (slide, step));
+        let notes = self
+            .notes()
+            .map(|text| text.lines().map(str::to_owned).collect())
+            .unwrap_or_default();
+        let show = self.show.as_ref()?;
+        Some(PresenterData {
+            slide,
+            step,
+            steps: self.frame.steps,
+            next,
+            notes,
+            elapsed_ms: show.playback.show_ms(),
+            slide_ms: show.playback.slide_ms(),
+        })
     }
 
     /// The commands a host can run with their state now, in the table's order.
@@ -457,6 +597,17 @@ impl Viewer {
     /// waited for it makes the PDF ([`Viewer::export_pdf`]) now.
     pub fn take_pdf_ready(&mut self) -> bool {
         std::mem::take(&mut self.frame.pdf_ready)
+    }
+
+    /// How many steps the slide the show stands on has; 0 with no show or on its end screen.
+    fn show_steps(&mut self) -> usize {
+        let (Some(session), Some(show)) = (&self.shown, &mut self.show) else {
+            return 0;
+        };
+        let Some(built) = session.built() else {
+            return 0;
+        };
+        show.playback.steps(&built.deck).unwrap_or(0)
     }
 
     /// Takes the events of the frames since the last call, oldest first.
@@ -508,6 +659,18 @@ impl Viewer {
             self.frame.opened_announced = self.frame.opened;
             let slides = self.slide_count();
             self.frame.push(FrameEvent::Opened { slides });
+        }
+        self.frame.steps = self.show_steps();
+        let at = match self.show_position() {
+            Some(slideglance_playback::Position::Step { slide, step, .. }) => Some((*slide, *step)),
+            Some(slideglance_playback::Position::Transition { slide, .. }) => Some((*slide, 0)),
+            _ => None,
+        };
+        if at != self.frame.shown {
+            self.frame.shown = at;
+            if let Some((slide, step)) = at {
+                self.frame.push(FrameEvent::Show { slide, step });
+            }
         }
         let state = self.frame_state();
         let changed = match &self.frame.last {

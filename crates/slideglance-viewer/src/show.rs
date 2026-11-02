@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use crate::ink_edit::Picked;
 use crate::show_bars::{Bar, BarDrag};
-use crate::show_ink::ShowInk;
+use crate::show_ink::{ShowInk, Tool};
 use crate::show_pen::starting_ink;
 use crate::show_tools::ToolsShown;
 use crate::shown::Shown;
@@ -44,6 +44,7 @@ use crate::commands::Command;
 use crate::components::{
     ClickHighlight, EndScreen, FailedSlide, Place, ShowToolButton, ShowTools, TriggerSpot,
 };
+use crate::frameless::{FrameEvent, ShowClick, ShowEnd};
 use crate::keys::{
     VIEWER_SHOW_AT_END, VIEWER_SHOW_ENDED, VIEWER_SHOW_ENDED__TOUCH, VIEWER_SHOW_TRIGGER,
     VIEWER_SLIDE_FAILED, VIEWER_SLIDE_POSITION, VIEWER_SLIDES_FAILED_TITLE, VIEWER_SLIDES_SHOWN,
@@ -224,6 +225,14 @@ impl Viewer {
     /// Ends the show and goes back to the view it started from, on the slide it showed last;
     /// a show that drew ink first asks whether to keep it (viewer.md 「잉크 저장」).
     pub fn end_show(&mut self) {
+        // Why it ends is told by the cause at hand: a question about the ink may come between.
+        if self.frame.on && self.frame.end_reason.is_none() && self.show.is_some() {
+            self.frame.end_reason = Some(match self.show_position() {
+                Some(Position::End) => ShowEnd::End,
+                _ if self.frame.api => ShowEnd::Api,
+                _ => ShowEnd::Escape,
+            });
+        }
         if self.ask_keep_ink() {
             return;
         }
@@ -232,6 +241,10 @@ impl Viewer {
 
     /// Ends the show at once, its ink kept or dropped already.
     pub(crate) fn finish_show(&mut self) {
+        if self.frame.on && self.show.is_some() {
+            let reason = self.frame.end_reason.take().unwrap_or(ShowEnd::Escape);
+            self.frame.push(FrameEvent::ShowEnded(reason));
+        }
         if let Some(mut show) = self.show.take() {
             // What the show plays stops with it.
             show.playback.end_media();
@@ -545,6 +558,31 @@ impl Viewer {
     /// black, or the blank screen that covers it, and what a press on the slide does.
     pub(crate) fn frameless_play(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
+        // The pointer hides with the bars the framed show hides after it rests; the host
+        // reads `idle` to hide its own.
+        let now = ctx.input(|i| i.time);
+        let left = self.show.as_ref().and_then(|s| s.tools.left(now));
+        self.frame.idle = left.is_none();
+        if let Some(left) = left {
+            ctx.request_repaint_after(Duration::from_secs_f64(left));
+        }
+        let hide_pointer = self.frame.idle
+            && !self.frame.keep_pointer
+            && !self.touch_input
+            && !self.tool_takes_presses();
+        if hide_pointer {
+            ctx.set_cursor_icon(CursorIcon::None);
+        }
+        // A secondary press the tools do not read themselves asks for the menu of more options.
+        let reads_secondary = self
+            .show_ink()
+            .is_some_and(|t| matches!(t.tool, Tool::Zoom | Tool::Select));
+        if !reads_secondary
+            && ctx.input(|i| i.pointer.button_clicked(PointerButton::Secondary))
+            && let Some(at) = ctx.input(|i| i.pointer.latest_pos())
+        {
+            self.frame.push(FrameEvent::ShowMenu { x: at.x, y: at.y });
+        }
         if self.slide_grid(ui) || self.blank_screen(ui) {
             return;
         }
@@ -1241,6 +1279,7 @@ impl Viewer {
             return;
         }
         if let Some(link) = self.links.take_pressed() {
+            self.clicked("link", on);
             self.follow_link(ctx, &link);
             return;
         }
@@ -1248,16 +1287,29 @@ impl Viewer {
             && self.is_trigger(key)
             && (self.shape_pressed(ctx, key) || self.waits_double_click(key))
         {
+            self.clicked("trigger", on);
             return;
         }
         // A hyperlink's sound and a media object's play and pause, which no trigger took.
         if let Some(key) = on
             && self.media_pressed(key)
         {
+            self.clicked("media", on);
             ctx.request_repaint();
             return;
         }
+        self.clicked("next", on);
         self.slide_pressed(ctx);
+    }
+
+    /// Tells the host what a press on the show did, in a frameless viewer.
+    fn clicked(&mut self, action: &'static str, on: Option<&NodeKey>) {
+        if self.frame.on {
+            self.frame.push(FrameEvent::ShowClicked(ShowClick {
+                action,
+                key: on.map(|k| k.as_str().to_owned()),
+            }));
+        }
     }
 
     /// A press on `key` for its hyperlink's sound or its media's play and pause; whether it

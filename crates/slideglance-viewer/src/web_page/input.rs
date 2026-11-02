@@ -208,6 +208,30 @@ pub fn claim_keys(
     })
 }
 
+/// Hands `changed` whether the page is in full screen each time the browser goes into or
+/// leaves it (the `fullscreenchange` event), including when the person leaves it with Escape.
+pub fn watch_fullscreen(changed: impl Fn(bool) + 'static) -> Option<Listener> {
+    let document = web_sys::window()?.document()?;
+    let watched = document.clone();
+    listen(
+        document.as_ref(),
+        "fullscreenchange",
+        move |_: web_sys::Event| changed(watched.fullscreen_element().is_some()),
+    )
+}
+
+/// Hands `changed` whether the page is visible each time the browser shows or hides it (the
+/// `visibilitychange` event).
+pub fn watch_visibility(changed: impl Fn(bool) + 'static) -> Option<Listener> {
+    let document = web_sys::window()?.document()?;
+    let watched = document.clone();
+    listen(
+        document.as_ref(),
+        "visibilitychange",
+        move |_: web_sys::Event| changed(!watched.hidden()),
+    )
+}
+
 /// Whether the browser asks for reduced motion (`prefers-reduced-motion: reduce`), which the
 /// viewer's 「애니메이션과 화면 전환」 follows while it is set to follow the system; `None` when
 /// the page cannot ask.

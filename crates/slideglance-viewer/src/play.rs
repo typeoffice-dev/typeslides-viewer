@@ -136,6 +136,13 @@ impl Playback {
         }
     }
 
+    /// How many steps the slide the show stands on has (step 0 and one per click); `None` on
+    /// the end screen or where the slide's timeline cannot be read.
+    pub(crate) fn steps(&mut self, deck: &Deck) -> Option<usize> {
+        let slide = self.slide()?;
+        self.timelines.get(deck, slide).ok().map(|t| t.steps())
+    }
+
     /// The trigger sequences played on the slide shown, in the order they were started.
     pub(crate) fn played_triggers(&self) -> &[TriggerAt] {
         &self.triggers

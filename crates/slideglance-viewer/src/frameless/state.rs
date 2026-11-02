@@ -5,7 +5,10 @@
 use std::collections::BTreeSet;
 
 use slideglance_canvas::{ZOOM_STEPS, Zoom};
-use slideglance_playback::Position;
+use slideglance_playback::{MediaKind, PlayerId, Position};
+
+use crate::show_ink::{Blank, Tool};
+use slideglance_model::ink::InkEffect;
 
 use super::InkState;
 use crate::commands::Command;
@@ -59,15 +62,78 @@ pub struct FindState {
     pub index: Option<usize>,
 }
 
-/// Where the show stands.
+/// The screen that covers the show.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ShowScreen {
+    Black,
+    White,
+}
+
+impl ShowScreen {
+    /// The screen's name in a state.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            ShowScreen::Black => "black",
+            ShowScreen::White => "white",
+        }
+    }
+}
+
+/// A media object of the slide the show stands on that plays or is paused.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShowMedia {
+    /// The player's name: `media/<slide>/<shape id>`, `transition/<slide>` or
+    /// `link/<slide>/<shape id>`.
+    pub id: String,
+    /// `"video"` or `"audio"`.
+    pub kind: &'static str,
+    pub paused: bool,
+    pub muted: bool,
+}
+
+/// Where the show stands.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ShowState {
     /// The slide the show stands on or comes into; `None` on its end screen.
     pub slide: Option<usize>,
     /// The step on that slide.
     pub step: usize,
+    /// How many steps the slide has (step 0 and one per click); 0 on the end screen.
+    pub steps: usize,
     /// Whether a transition into the slide runs.
     pub transition: bool,
+    /// The blank screen over the show.
+    pub screen: Option<ShowScreen>,
+    /// The tool the pointer works with: `"arrow"`, `"pen"`, `"pencil"`, `"highlighter"`,
+    /// `"eraser"`, `"part-eraser"`, `"segment-eraser"`, `"ink-select"`, `"laser"` or `"zoom"`.
+    pub tool: &'static str,
+    /// Whether the grid of all slides covers the show.
+    pub grid: bool,
+    /// Whether the slide is magnified.
+    pub zoomed: bool,
+    /// The slide number typed before Return; empty for none.
+    pub digits: String,
+    /// Whether the pointer has rested so long that the viewer's own show would hide its bars
+    /// and the pointer.
+    pub idle: bool,
+    /// The media playing or paused.
+    pub media: Vec<ShowMedia>,
+}
+
+/// What a presenter's pane reads of a show, at the time it asks.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PresenterData {
+    pub slide: Option<usize>,
+    pub step: usize,
+    pub steps: usize,
+    /// The slide and step the next press shows; `None` after the last.
+    pub next: Option<(usize, usize)>,
+    /// The notes of the slide shown, a paragraph each.
+    pub notes: Vec<String>,
+    /// How long the show has run, and how long the slide has been shown, in ms.
+    pub elapsed_ms: u64,
+    pub slide_ms: u64,
 }
 
 /// The values a host reads.
@@ -211,23 +277,7 @@ impl Viewer {
                 count: self.hits.len(),
                 index: self.hit,
             }),
-            show: self.show_position().map(|position| match position {
-                Position::Step { slide, step, .. } => ShowState {
-                    slide: Some(*slide),
-                    step: *step,
-                    transition: false,
-                },
-                Position::Transition { slide, .. } => ShowState {
-                    slide: Some(*slide),
-                    step: 0,
-                    transition: true,
-                },
-                Position::End => ShowState {
-                    slide: None,
-                    step: 0,
-                    transition: false,
-                },
-            }),
+            show: self.show_state(),
             show_hidden: self.settings.show_hidden,
             drawing: self.frame.drawing,
             problems: self.shown.as_ref().map_or(0, |s| s.errors().len()),
@@ -236,5 +286,71 @@ impl Viewer {
             can_undo: self.enabled(Command::UndoInk),
             can_redo: self.enabled(Command::RedoInk),
         }
+    }
+}
+
+/// The name of a player in a state and in the events about it.
+pub fn player_name(id: &PlayerId) -> String {
+    match id {
+        PlayerId::Media { slide, spid } => format!("media/{slide}/{spid}"),
+        PlayerId::Transition { slide } => format!("transition/{slide}"),
+        PlayerId::Link { slide, spid } => format!("link/{slide}/{spid}"),
+    }
+}
+
+impl Viewer {
+    /// Where the show stands and what its tools hold, `None` with no show.
+    fn show_state(&self) -> Option<ShowState> {
+        let position = self.show_position()?;
+        let (slide, step, transition) = match position {
+            Position::Step { slide, step, .. } => (Some(*slide), *step, false),
+            Position::Transition { slide, .. } => (Some(*slide), 0, true),
+            Position::End => (None, 0, false),
+        };
+        let tools = self.show_ink();
+        let tool = tools.map_or("arrow", |t| match t.tool {
+            Tool::Arrow => "arrow",
+            Tool::Pen if t.effect == Some(InkEffect::Pencil) => "pencil",
+            Tool::Pen => "pen",
+            Tool::Highlighter => "highlighter",
+            Tool::Eraser => "eraser",
+            Tool::PartEraser => "part-eraser",
+            Tool::SegmentEraser => "segment-eraser",
+            Tool::Select => "ink-select",
+            Tool::Laser => "laser",
+            Tool::Zoom => "zoom",
+        });
+        let media = self
+            .show
+            .as_ref()
+            .map(|s| s.playback.media_states())
+            .unwrap_or_default()
+            .into_iter()
+            .map(|m| ShowMedia {
+                id: player_name(&m.id),
+                kind: match m.kind {
+                    MediaKind::Video => "video",
+                    MediaKind::Audio => "audio",
+                },
+                paused: m.paused,
+                muted: m.mute,
+            })
+            .collect();
+        Some(ShowState {
+            slide,
+            step,
+            steps: self.frame.steps,
+            transition,
+            screen: tools.and_then(|t| t.blank).map(|b| match b {
+                Blank::Black => ShowScreen::Black,
+                Blank::White => ShowScreen::White,
+            }),
+            tool,
+            grid: tools.is_some_and(|t| t.grid),
+            zoomed: tools.is_some_and(|t| t.zoom.is_some()),
+            digits: tools.map_or_else(String::new, |t| t.digits.text().to_owned()),
+            idle: self.frame.idle,
+            media,
+        })
     }
 }
