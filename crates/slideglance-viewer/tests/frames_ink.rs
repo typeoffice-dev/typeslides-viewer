@@ -286,6 +286,11 @@ fn the_saved_ink_is_replayed_stroke_by_stroke_and_a_press_ends_it() {
         at,
         "the press ended the replay, no step"
     );
+    let position = format!("{:?}", h.state().viewer.show_position());
+    assert!(
+        position.contains("Step { slide: 0, step: 0"),
+        "the press ended the replay, no step: {position}"
+    );
     let ended = red_pixels(&mut h);
     assert!(
         ended >= whole / 2 && ended <= whole * 2,

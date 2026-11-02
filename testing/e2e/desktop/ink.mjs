@@ -189,8 +189,11 @@ export const inkScenarios = [
           // reads 14; a stroke beside its edge follows it, a stroke away from it does not.
           await stir(app, centre);
           await app.press(named("ruler"), 0, "「자」");
+          await settle(500);
           await app.key(KEY_CODES.ArrowRight, ["alt", "shift"], "⇧⌥→");
+          await settle(500);
           await app.key(KEY_CODES.ArrowLeft, ["alt"], "⌥←");
+          await settle(600);
           const ruler = await app.waitFor({ role: "AXSlider", name: label(ctx, "ruler") }, "the ruler's node", 5000);
           check(Number(ruler.value) === 14, `the ruler stands at ${ruler.value}°, not 14°`);
           await stroke(app, w, [[0.62, 0.5], [0.7, 0.48], [0.78, 0.5]], "a stroke beside the ruler's edge");
@@ -303,8 +306,16 @@ export const inkScenarios = [
           await app.until("the part eraser written into the file", async () => digest(file) !== unerased, 20000);
           // 「잉크 재생」 from the slide's menu: a secondary press where no element stands.
           const [ex, ey] = at(0.93, 0.93);
+          // The part eraser is still on: its menu row turns it off, and a press on the empty slide
+          // lets go of the picked strokes, so that the secondary press opens the slide's menu.
           await app.pointer(ex, ey);
+          await app.pointer(ex, ey, true, "a secondary press, which opens the ink menu", true);
+          await app.press(named("part-eraser"), 0, "the ink menu's 「부분 지우개」 off");
+          await settle(500);
+          await app.pointer(ex, ey, true, "a press on the empty slide, which lets go of the picks");
+          await settle(500);
           await app.pointer(ex, ey, true, "a secondary press on the empty slide", true);
+          await app.capture(join(evidence, "slide-menu.png"));
           await app.press(named("ink-replay"), 0, "the slide menu's 「잉크 재생」");
           await settle(500);
           await app.capture(join(evidence, "replay-normal.png"));
