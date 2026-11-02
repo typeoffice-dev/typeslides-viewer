@@ -13,12 +13,14 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use slideglance_canvas::{CanvasError, Pixels};
+use slideglance_canvas::{CanvasError, MAX_PIXELS_SIDE, Pixels};
 
 use crate::Viewer;
 
-/// The widest a thumbnail is asked for, in pixels.
-pub const MAX_THUMBNAIL_WIDTH: usize = 4096;
+/// The widest a thumbnail is asked for, in pixels: the canvas's longest side of a raster for a
+/// host. The raster is also kept within the canvas's area ([`slideglance_canvas::MAX_PIXELS_AREA`]),
+/// so a slide of an extreme ratio is drawn smaller, its ratio kept.
+pub const MAX_THUMBNAIL_WIDTH: usize = MAX_PIXELS_SIDE;
 
 /// A slide drawn at a width.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -39,6 +41,8 @@ pub enum ThumbnailError {
     NoSlide(usize),
     /// The width is 0 or past [`MAX_THUMBNAIL_WIDTH`].
     BadWidth(usize),
+    /// Too many requests wait: ask again when some are answered.
+    Busy,
     /// The request was dropped.
     Cancelled,
     /// Another presentation was opened while the request waited.
@@ -55,6 +59,7 @@ impl ThumbnailError {
             ThumbnailError::NoDeck => "no-deck",
             ThumbnailError::NoSlide(_) => "no-slide",
             ThumbnailError::BadWidth(_) => "bad-arguments",
+            ThumbnailError::Busy => "busy",
             ThumbnailError::Cancelled => "cancelled",
             ThumbnailError::Superseded => "superseded",
             ThumbnailError::CannotDraw(_) => "cannot-draw",
@@ -70,6 +75,7 @@ impl std::fmt::Display for ThumbnailError {
             ThumbnailError::BadWidth(w) => {
                 write!(f, "a width is 1 to {MAX_THUMBNAIL_WIDTH} pixels, not {w}")
             }
+            ThumbnailError::Busy => write!(f, "too many requests wait to be drawn"),
             ThumbnailError::Cancelled => write!(f, "the request was cancelled"),
             ThumbnailError::Superseded => write!(f, "another presentation was opened"),
             ThumbnailError::CannotDraw(why) => write!(f, "{why}"),
@@ -110,10 +116,7 @@ impl Viewer {
         self.canvas
             .cache_mut()
             .want_pixels(&deck, index, width, priority, token)
-            .map_err(|e| match e {
-                CanvasError::NoSlide(i) => ThumbnailError::NoSlide(i),
-                other => ThumbnailError::CannotDraw(other.to_string()),
-            })?;
+            .map_err(refused)?;
         self.frame.thumbnails.next += 1;
         self.frame.thumbnails.waiting.insert(token, index);
         // The cache answers a slide it holds at once; a frame takes the answers.
@@ -166,8 +169,7 @@ impl Viewer {
                         .unwrap_or_default(),
                     pixels,
                 }),
-                Err(CanvasError::NoSlide(i)) => Err(ThumbnailError::NoSlide(i)),
-                Err(other) => Err(ThumbnailError::CannotDraw(other.to_string())),
+                Err(other) => Err(refused(other)),
             };
             self.frame.thumbnails.ready.push((token, result));
         }
@@ -183,5 +185,15 @@ impl Viewer {
                 .ready
                 .push((token, Err(ThumbnailError::Superseded)));
         }
+    }
+}
+
+/// What a canvas error is to a host.
+fn refused(error: CanvasError) -> ThumbnailError {
+    match error {
+        CanvasError::NoSlide(i) => ThumbnailError::NoSlide(i),
+        CanvasError::BadWidth(w) => ThumbnailError::BadWidth(w),
+        CanvasError::Busy => ThumbnailError::Busy,
+        other => ThumbnailError::CannotDraw(other.to_string()),
     }
 }

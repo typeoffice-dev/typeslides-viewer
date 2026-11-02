@@ -190,7 +190,11 @@ pub fn canvas_error(error: &CanvasError) -> Message {
         | CanvasError::Raster(_)
         | CanvasError::Faces(_)
         | CanvasError::Playback(_)
-        | CanvasError::Stopped => Message::from(keys::VIEWER_REASON_SLIDE),
+        | CanvasError::Stopped
+        // Only a host's request for pixels fails so; no screen draws it.
+        | CanvasError::BadWidth(_)
+        | CanvasError::NoSize
+        | CanvasError::Busy => Message::from(keys::VIEWER_REASON_SLIDE),
     }
 }
 

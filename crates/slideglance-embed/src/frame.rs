@@ -295,7 +295,7 @@ impl View {
     /// sooner) and `options.signal` (an `AbortSignal` that drops a request not yet drawn, which
     /// rejects with `cancelled`) are optional. The slide is drawn the way the grid of all slides
     /// draws its previews, one a still frame. Rejects with `no-deck`, `no-slide`, `bad-arguments`
-    /// (a width of 0 or past 4096), `cancelled`, `superseded` (another presentation was opened)
+    /// (a width of 0 or past 4096), `busy` (1024 requests or 1 GiB of rasters wait), `cancelled`, `superseded` (another presentation was opened)
     /// or `cannot-draw`. A slide asked for again at the same width answers from what is kept
     /// until a build changes it; the `deck` event names the slides it changed.
     pub fn thumbnail(&self, index: u32, width: u32, options: JsValue) -> Promise {

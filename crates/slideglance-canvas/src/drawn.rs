@@ -46,7 +46,7 @@ use slideglance_text::editing::Placed;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::ahead::DRAWERS;
 use crate::ahead::{DrawSource, Drawers, Job, Landed, Need, Request, draw_job};
-use crate::host_pixels::{Answer, HostPixels, Pixels, Wanted};
+use crate::host_pixels::{Answer, HostPixels, MAX_PIXELS_SIDE, Pixels, Wanted, pixel_size};
 
 /// The most slides whose drawing the canvas keeps: the slide a show shows, the ones a press on
 /// and a press back move to, which it draws ahead, and the presenter view's next, with room for
@@ -75,6 +75,13 @@ pub enum CanvasError {
     Playback(PlaybackError),
     /// The drawing stopped part way: the thread drawing it panicked.
     Stopped,
+    /// A host asked for pixels of a slide at a width of 0 or past [`MAX_PIXELS_SIDE`].
+    BadWidth(usize),
+    /// The slide has no size a raster can be made at (none, or one that is not finite).
+    NoSize,
+    /// The host's requests for pixels fill what a queue holds ([`crate::MAX_PIXEL_REQUESTS`],
+    /// [`crate::MAX_PENDING_PIXEL_BYTES`]).
+    Busy,
 }
 
 impl fmt::Display for CanvasError {
@@ -92,6 +99,11 @@ impl fmt::Display for CanvasError {
             CanvasError::Faces(e) => write!(f, "{e}"),
             CanvasError::Playback(e) => write!(f, "{e}"),
             CanvasError::Stopped => write!(f, "the drawing stopped part way"),
+            CanvasError::BadWidth(w) => {
+                write!(f, "a width is 1 to {MAX_PIXELS_SIDE} pixels, not {w}")
+            }
+            CanvasError::NoSize => write!(f, "the slide has no size to draw at"),
+            CanvasError::Busy => write!(f, "too many slides wait to be drawn"),
         }
     }
 }
@@ -828,7 +840,11 @@ impl SlideCache {
     ///
     /// # Errors
     ///
-    /// [`CanvasError::NoSlide`] when the deck has no such slide.
+    /// [`CanvasError::NoSlide`] when the deck has no such slide, [`CanvasError::BadWidth`] for a
+    /// width of 0 or past [`MAX_PIXELS_SIDE`], [`CanvasError::NoSize`] for a slide with no
+    /// finite size, [`CanvasError::Busy`] when the queue is full. A slide whose shape would make
+    /// the raster longer than [`MAX_PIXELS_SIDE`] or larger than [`crate::MAX_PIXELS_AREA`] is drawn at
+    /// the largest scale that fits, its ratio kept: the answer's size says what was drawn.
     pub fn want_pixels(
         &mut self,
         deck: &Deck,
@@ -839,8 +855,7 @@ impl SlideCache {
     ) -> Result<(), CanvasError> {
         let slide = deck.slides.get(index).ok_or(CanvasError::NoSlide(index))?;
         let (w, h) = self.size_ahead(deck, index);
-        let scale = width.max(1) as f64 / w.max(1.0);
-        let size = [pixels(w * scale), pixels(h * scale)];
+        let (size, scale) = pixel_size(w, h, width)?;
         self.clock += 1;
         self.host.want(
             Wanted {
@@ -853,8 +868,7 @@ impl SlideCache {
                 order: 0,
             },
             self.clock,
-        );
-        Ok(())
+        )
     }
 
     /// Drops the request `token` that has not been answered; whether there was one.

@@ -24,6 +24,52 @@ use egui::ColorImage;
 
 use crate::drawn::CanvasError;
 
+/// The longest side of a raster made for a host, in pixels.
+pub const MAX_PIXELS_SIDE: usize = 4096;
+/// The most pixels of a raster made for a host: a square of [`MAX_PIXELS_SIDE`].
+pub const MAX_PIXELS_AREA: usize = MAX_PIXELS_SIDE * MAX_PIXELS_SIDE;
+/// The most requests of a host that wait to be drawn.
+pub const MAX_PIXEL_REQUESTS: usize = 1024;
+/// The most bytes the requests that wait would make, summed: what a host can ask for at once.
+pub const MAX_PENDING_PIXEL_BYTES: usize = 1 << 30;
+
+/// The size in pixels and the scale to raster a slide `slide_width` by `slide_height` at for a
+/// host that asked for `width` pixels across. Each side stays within [`MAX_PIXELS_SIDE`] and the
+/// area within [`MAX_PIXELS_AREA`]: a slide whose shape would pass them is drawn at the largest
+/// scale that fits, its ratio kept.
+///
+/// # Errors
+///
+/// [`CanvasError::BadWidth`] for a width of 0 or past [`MAX_PIXELS_SIDE`];
+/// [`CanvasError::NoSize`] for a slide with no size or one that is not finite.
+pub(crate) fn pixel_size(
+    slide_width: f64,
+    slide_height: f64,
+    width: usize,
+) -> Result<([usize; 2], f64), CanvasError> {
+    if width == 0 || width > MAX_PIXELS_SIDE {
+        return Err(CanvasError::BadWidth(width));
+    }
+    let finite = slide_width.is_finite() && slide_height.is_finite();
+    if !(finite && slide_width > 0.0 && slide_height > 0.0) {
+        return Err(CanvasError::NoSize);
+    }
+    let side = MAX_PIXELS_SIDE as f64;
+    let longest = slide_width.max(slide_height);
+    let by_area = (MAX_PIXELS_AREA as f64 / (slide_width * slide_height)).sqrt();
+    let scale = (width as f64 / slide_width)
+        .min(side / longest)
+        .min(by_area);
+    if !(scale.is_finite() && scale > 0.0) {
+        return Err(CanvasError::NoSize);
+    }
+    let round = |v: f64| (v.round().max(1.0) as usize).min(MAX_PIXELS_SIDE);
+    Ok((
+        [round(slide_width * scale), round(slide_height * scale)],
+        scale,
+    ))
+}
+
 /// A slide's raster as a host reads it: straight (not multiplied by the alpha) RGBA, one byte a
 /// channel, row by row from the top left.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -92,15 +138,32 @@ pub(crate) struct HostPixels {
 impl HostPixels {
     /// Asks for the pixels `ask` names: answered at once from the pixels kept, else when a
     /// frame draws them.
-    pub(crate) fn want(&mut self, mut ask: Wanted, clock: u64) {
+    ///
+    /// # Errors
+    ///
+    /// [`CanvasError::Busy`] when the requests that wait are [`MAX_PIXEL_REQUESTS`] or would make
+    /// [`MAX_PENDING_PIXEL_BYTES`] with this one.
+    pub(crate) fn want(&mut self, mut ask: Wanted, clock: u64) -> Result<(), CanvasError> {
         if let Some(held) = self.held.get_mut(&(ask.key.clone(), ask.index, ask.size)) {
             held.used = clock;
             self.ready.push((ask.token, Ok(Arc::clone(&held.pixels))));
-            return;
+            return Ok(());
+        }
+        let pending: usize = self
+            .requests
+            .iter()
+            .map(|r| r.size[0].saturating_mul(r.size[1]).saturating_mul(4))
+            .fold(0, usize::saturating_add);
+        let bytes = ask.size[0].saturating_mul(ask.size[1]).saturating_mul(4);
+        if self.requests.len() >= MAX_PIXEL_REQUESTS
+            || pending.saturating_add(bytes) > MAX_PENDING_PIXEL_BYTES
+        {
+            return Err(CanvasError::Busy);
         }
         self.order += 1;
         ask.order = self.order;
         self.requests.push(ask);
+        Ok(())
     }
 
     /// Drops the request `token` that is not answered yet; whether there was one.
@@ -219,6 +282,90 @@ mod tests {
     }
 
     #[test]
+    fn a_size_is_bounded_whatever_the_slide_and_the_width() {
+        use super::{MAX_PIXELS_AREA, MAX_PIXELS_SIDE, pixel_size};
+        let fits = |size: [usize; 2]| {
+            size[0] >= 1
+                && size[1] >= 1
+                && size[0] <= MAX_PIXELS_SIDE
+                && size[1] <= MAX_PIXELS_SIDE
+                && size[0] * size[1] <= MAX_PIXELS_AREA
+        };
+        // The width a host gives: 0, past the side, and the largest number a call can carry.
+        for width in [0, MAX_PIXELS_SIDE + 1, u32::MAX as usize, usize::MAX] {
+            assert!(pixel_size(1280.0, 720.0, width).is_err(), "width {width}");
+        }
+        // The slides: none, not finite, and ones of every shape.
+        for (w, h) in [
+            (0.0, 720.0),
+            (1280.0, 0.0),
+            (-1.0, 5.0),
+            (f64::NAN, 5.0),
+            (5.0, f64::INFINITY),
+        ] {
+            assert!(pixel_size(w, h, 100).is_err(), "slide {w} by {h}");
+        }
+        for (w, h) in [
+            (1280.0, 720.0),
+            (1.0, 1e9),
+            (1e9, 1.0),
+            (1e9, 1e9),
+            (1e-9, 1e-9),
+            (1.0, 1.0),
+            (51_206_400.0, 914_400.0),
+            (914_400.0, 51_206_400.0),
+        ] {
+            for width in [1, 2, 200, 4095, MAX_PIXELS_SIDE] {
+                let (size, scale) = pixel_size(w, h, width).unwrap();
+                assert!(fits(size), "slide {w} by {h} at {width}: {size:?}");
+                assert!(scale.is_finite() && scale > 0.0);
+            }
+        }
+        // An ordinary slide is drawn at the width asked, its ratio kept.
+        let (size, scale) = pixel_size(1280.0, 720.0, 320).unwrap();
+        assert_eq!(size, [320, 180]);
+        assert!((scale - 0.25).abs() < 1e-12);
+        // A tall slide is brought down to the side, its ratio kept.
+        let (size, _) = pixel_size(1.0, 1e9, 200).unwrap();
+        assert_eq!(size[1], MAX_PIXELS_SIDE);
+        let (size, _) = pixel_size(1000.0, 4000.0, 4096).unwrap();
+        assert_eq!(size, [1024, 4096]);
+    }
+
+    #[test]
+    fn requests_that_wait_are_bounded_in_number_and_in_bytes() {
+        use super::{MAX_PENDING_PIXEL_BYTES, MAX_PIXEL_REQUESTS};
+        use crate::drawn::CanvasError;
+        let mut host = HostPixels::default();
+        for token in 0..MAX_PIXEL_REQUESTS as u64 {
+            host.want(ask(token, "a", token as usize, [10, 5], 0), 1)
+                .unwrap();
+        }
+        assert!(matches!(
+            host.want(ask(9999, "a", 9999, [10, 5], 0), 1),
+            Err(CanvasError::Busy)
+        ));
+        assert_eq!(host.waiting(), MAX_PIXEL_REQUESTS);
+        // A request already answered from what is kept is not a request that waits.
+        host.deliver("a", 0, [10, 5], Ok(pixels()), 2);
+        host.take();
+        assert!(host.want(ask(5000, "a", 0, [10, 5], 0), 3).is_ok());
+
+        let mut host = HostPixels::default();
+        let big = [4096, 4096];
+        let fit = MAX_PENDING_PIXEL_BYTES / (4096 * 4096 * 4);
+        for token in 0..fit as u64 {
+            host.want(ask(token, "b", token as usize, big, 0), 1)
+                .unwrap();
+        }
+        assert!(matches!(
+            host.want(ask(500, "b", 500, big, 0), 1),
+            Err(CanvasError::Busy)
+        ));
+        assert_eq!(host.waiting(), fit, "the bytes, not the count, stopped it");
+    }
+
+    #[test]
     fn a_picture_with_alpha_is_given_back_unmultiplied() {
         let image = ColorImage::new(
             [2, 1],
@@ -240,9 +387,9 @@ mod tests {
     #[test]
     fn the_lowest_priority_goes_first_and_ties_go_in_the_order_asked() {
         let mut host = HostPixels::default();
-        host.want(ask(1, "a", 0, [10, 5], 5), 1);
-        host.want(ask(2, "b", 1, [10, 5], 0), 2);
-        host.want(ask(3, "c", 2, [10, 5], 0), 3);
+        host.want(ask(1, "a", 0, [10, 5], 5), 1).unwrap();
+        host.want(ask(2, "b", 1, [10, 5], 0), 2).unwrap();
+        host.want(ask(3, "c", 2, [10, 5], 0), 3).unwrap();
         assert_eq!(host.next(|_| false).map(|w| w.token), Some(2));
         host.cancel(2);
         assert_eq!(host.next(|_| false).map(|w| w.token), Some(3));
@@ -255,14 +402,14 @@ mod tests {
     #[test]
     fn pixels_answer_every_request_for_the_slide_and_the_next_one_at_once() {
         let mut host = HostPixels::default();
-        host.want(ask(1, "a", 0, [10, 5], 0), 1);
-        host.want(ask(2, "a", 0, [10, 5], 3), 2);
-        host.want(ask(3, "a", 0, [20, 10], 0), 3);
+        host.want(ask(1, "a", 0, [10, 5], 0), 1).unwrap();
+        host.want(ask(2, "a", 0, [10, 5], 3), 2).unwrap();
+        host.want(ask(3, "a", 0, [20, 10], 0), 3).unwrap();
         host.deliver("a", 0, [10, 5], Ok(pixels()), 4);
         let answered: Vec<u64> = host.take().into_iter().map(|(t, _)| t).collect();
         assert_eq!(answered, vec![1, 2]);
         assert_eq!(host.waiting(), 1);
-        host.want(ask(4, "a", 0, [10, 5], 0), 5);
+        host.want(ask(4, "a", 0, [10, 5], 0), 5).unwrap();
         assert_eq!(host.take().len(), 1, "kept pixels answer without a draw");
         assert_eq!(host.waiting(), 1);
     }
@@ -270,13 +417,13 @@ mod tests {
     #[test]
     fn a_changed_slide_forgets_its_pixels_and_keeps_its_requests() {
         let mut host = HostPixels::default();
-        host.want(ask(1, "a", 0, [10, 5], 0), 1);
+        host.want(ask(1, "a", 0, [10, 5], 0), 1).unwrap();
         host.deliver("a", 0, [10, 5], Ok(pixels()), 2);
         host.take();
-        host.want(ask(2, "b", 1, [10, 5], 0), 3);
+        host.want(ask(2, "b", 1, [10, 5], 0), 3).unwrap();
         host.forget(false, &BTreeSet::from(["a".to_owned()]));
         assert_eq!(host.kept(), 0);
-        host.want(ask(3, "a", 0, [10, 5], 0), 4);
+        host.want(ask(3, "a", 0, [10, 5], 0), 4).unwrap();
         assert_eq!(host.waiting(), 2, "asked again, drawn again");
     }
 }
