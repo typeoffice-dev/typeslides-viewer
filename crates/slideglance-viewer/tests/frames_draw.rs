@@ -260,6 +260,8 @@ fn the_drawing_tools_are_for_the_open_ink_bar_and_no_phone() {
     assert!(viewer.enabled(Command::InkBar));
     assert!(viewer.enabled(Command::ViewBar));
     assert!(!viewer.enabled(Command::Pen), "no tool before the bar");
+    // The ink menu of a picked stroke offers the part eraser with no bar open.
+    assert!(viewer.enabled(Command::PartEraser));
     assert!(!viewer.enabled(Command::Highlighter));
     run(&mut h, Command::InkBar);
     let viewer = &h.state().viewer;

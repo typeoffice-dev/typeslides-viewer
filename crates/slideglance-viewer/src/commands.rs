@@ -610,7 +610,7 @@ pub const COMMANDS: &[CommandSpec] = &[
     row(C::ShowHidden, "show-hidden", S, VIEWER_COMMAND_SHOW_HIDDEN, None, &[], with_slides(ALL), false),
     row(C::SlideList, "slide-list", V, VIEWER_COMMAND_SLIDE_LIST, None, &[], When { views: NORMAL, over_pages: false, needs: Need::Drawer }, false),
     row(C::InkSelect, "ink-select", S, VIEWER_COMMAND_INK_SELECT, Some(Icon::Lasso), &[], drawing(), false),
-    row(C::PartEraser, "part-eraser", S, VIEWER_COMMAND_PART_ERASER, Some(Icon::EraserSegment), &[], drawing(), false),
+    row(C::PartEraser, "part-eraser", S, VIEWER_COMMAND_PART_ERASER, Some(Icon::EraserSegment), &[], with_slides(INKED), false),
     row(C::StraightLine, "straight-line", S, VIEWER_COMMAND_STRAIGHT_LINE, Some(Icon::LineHorizontal1), &[], drawing(), false),
     // In a show Backspace is 「이전」, which comes first in the table.
     row(C::DeleteInk, "delete-ink", V, VIEWER_COMMAND_DELETE_INK, None, &[bare(Key::Delete), bare(Key::Backspace)], When { views: INKED, over_pages: false, needs: Need::InkPicked }, false),
