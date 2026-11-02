@@ -9,6 +9,7 @@ use eframe::{App, Frame};
 use egui::{Context, Ui, vec2};
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::frameless::{CallArgs, FrameEvent, PromptKind};
+use slideglance_viewer::online_video::OnlineVideo;
 use slideglance_viewer::web_media::{Layout, WebMedia};
 use slideglance_viewer::web_page::fonts::Fonts;
 use slideglance_viewer::web_page::input::{coarse_pointer, fit_canvas, reduced_motion};
@@ -70,6 +71,7 @@ impl FrameApp {
         fonts: &Fonts,
         canvas: &web_sys::HtmlCanvasElement,
         languages: Vec<String>,
+        online_video: OnlineVideo,
     ) {
         if let Some(store) = fonts.store() {
             viewer.set_font_store(store);
@@ -83,12 +85,15 @@ impl FrameApp {
         });
         viewer.set_system_languages(languages);
         // The media of a show play in elements over the canvas, in the element it stands in.
-        viewer.set_media_host(Arc::new(WebMedia::over(Layout {
+        let layout = Layout {
             canvas: Some(canvas.clone()),
             container: canvas
                 .parent_element()
                 .and_then(|parent| parent.dyn_into::<web_sys::HtmlElement>().ok()),
-        })));
+        };
+        viewer.set_media_host(Arc::new(
+            WebMedia::over(layout).with_online_video(online_video),
+        ));
         viewer.set_frameless(true);
     }
 

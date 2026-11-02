@@ -98,6 +98,7 @@ mod local_fs;
 pub mod media;
 mod normal;
 mod notes_pane;
+pub mod online_video;
 #[cfg(not(target_arch = "wasm32"))]
 mod opening;
 mod pdf;

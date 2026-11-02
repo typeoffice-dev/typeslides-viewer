@@ -6,6 +6,7 @@ use slideglance_viewer::frameless::{
     ArgValue, CallArgs, CallError, CommandInfo, FindState, FrameEvent, FrameState, Problem, Prompt,
     Properties,
 };
+use slideglance_viewer::online_video::OnlineVideo;
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen::prelude::JsValue;
 
@@ -294,4 +295,28 @@ pub(super) fn properties(properties: Option<Properties>) -> JsValue {
     set(&o, "created", optional(p.created));
     set(&o, "modified", optional(p.modified));
     o.into()
+}
+
+/// The policy for online videos from `createView`'s `options.onlineVideo`: absent or `false` for
+/// none, `true` for the built-in providers, or `{ origins: [host or origin, ...] }` for those
+/// hosts and their subdomains.
+pub(super) fn online_video(option: &JsValue) -> Result<OnlineVideo, JsValue> {
+    if option.is_undefined() || option.is_null() || option.as_bool() == Some(false) {
+        return Ok(OnlineVideo::Off);
+    }
+    if option.as_bool() == Some(true) {
+        return Ok(OnlineVideo::providers());
+    }
+    let origins = Reflect::get(option, &JsValue::from_str("origins")).unwrap_or(JsValue::UNDEFINED);
+    if !Array::is_array(&origins) {
+        return Err(error(
+            "bad-arguments",
+            "onlineVideo is true or { origins: [hosts] }",
+        ));
+    }
+    let hosts: Vec<String> = Array::from(&origins)
+        .iter()
+        .filter_map(|o| o.as_string())
+        .collect();
+    Ok(OnlineVideo::Origins(hosts))
 }

@@ -5,6 +5,15 @@ workspace's.
 
 ## Unreleased
 
+### Added
+
+- `createView`'s `options.onlineVideo`: no online video plays by default; `true` lets the
+  providers `youtube-nocookie.com` and `player.vimeo.com` play, `{ origins: [host or origin, ...] }`
+  the hosts listed and their subdomains. Only an `https` address on the default port that is not
+  the page's own origin gets a frame; the frame's sandbox, `referrerpolicy="no-referrer"` and
+  `allow` are fixed and it never has a `srcdoc`. The viewer's own web page lets any other origin's
+  `https` video play, as before.
+
 ### Changed (breaking)
 
 The embedding is the viewer run without its frame; the earlier embedding (`Host`, `SlideView`,
@@ -16,7 +25,7 @@ the viewer has the same thing under another one.
 | `Embed.create(fontsUrl, options?)` and `embed.attach(canvas)` | `load({ glue, wasm })` once, then `create(canvas, { fontsUrl, hosted, language })` for each canvas: one view, one instance of the module, one deck |
 | `embed.open(bytes, options?)` answering the slide count | `await view.open(bytes, { name })` resolving with `{ slides }`; a password, an integrity check or a repair is a `prompt` event answered with `run("answer-password" \| "answer-integrity" \| "answer-repair", ...)`, and `run("cancel")` rejects the open with `cancelled`; an open that cannot be read rejects with the viewer's refusal code |
 | `view.goTo(i)` | `view.goTo(i)`, now a Promise |
-| `view.setMode("view" \| "read" \| "edit")` | `run("normal")` and `run("reading")`; there is no edit mode in the viewer |
+| `view.setMode("view" \| "read" \| "edit")` | `"view"` and `"read"` are the viewer's normal view, where a press selects an element and its words to copy (`run("normal")`); `run("reading")` and `run("sorter")` are its other layouts. Edit mode is not part of the embed: the editor application provides it |
 | `view.startShow()`, `view.step(forward)`, `view.stopShow()` | `run("from-current")` or `run("from-start")`, `run("next")` and `run("previous")`, `run("end-show")` |
 | `view.setHighlights(list)`, `view.setLabel(text)` | `view.find(query)` marks what it finds; the slide's name is the viewer's, in the `language` option |
 | the events `select`, `editing`, `intent`, `hover`, `show` | the `state` event, whose `selection` and `show` fields change; no event for editing, intents or hovering |

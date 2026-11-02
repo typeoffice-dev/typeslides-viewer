@@ -38,6 +38,13 @@ use web_sys::{
 };
 
 use crate::media::{Caption, HostCommand, MediaFile, MediaHost, MediaKind, PlayerId};
+use crate::online_video::OnlineVideo;
+
+/// The class names of what the host adds to a page, namespaced so a page can style or find them.
+pub const LAYER_CLASS: &str = "slideglance-media-layer";
+pub const FRAME_CLASS: &str = "slideglance-media-frame";
+/// The sandbox of a frame of an online video.
+pub const FRAME_SANDBOX: &str = "allow-scripts allow-same-origin allow-presentation";
 
 /// The most primed audio elements kept for the media a show plays.
 pub const POOL_AUDIO: usize = 4;
@@ -95,6 +102,8 @@ struct Pool {
 
 #[derive(Default)]
 struct State {
+    /// Which online videos play in a frame.
+    online: OnlineVideo,
     players: BTreeMap<PlayerId, Player>,
     cameras: BTreeMap<(usize, String), HtmlElement>,
     reports: Reports,
@@ -119,13 +128,22 @@ pub struct WebMedia {
 }
 
 impl WebMedia {
-    /// A host for a canvas that fills the page, whose elements go to the page's body.
+    /// A host for a canvas that fills the page, whose elements go to the page's body. Online
+    /// videos of any origin but the page's play ([`OnlineVideo::Any`]).
     #[must_use]
     pub fn page() -> Self {
-        Self::over(Layout::default())
+        Self::over(Layout::default()).with_online_video(OnlineVideo::Any)
     }
 
-    /// A host whose elements stand over `layout`'s canvas.
+    /// This host with `policy` for the online videos a deck names.
+    #[must_use]
+    pub fn with_online_video(self, policy: OnlineVideo) -> Self {
+        self.with(|state| state.online = policy);
+        self
+    }
+
+    /// A host whose elements stand over `layout`'s canvas. No online video plays until
+    /// [`WebMedia::with_online_video`] says which may.
     #[must_use]
     pub fn over(layout: Layout) -> Self {
         let id = NEXT.with(|next| {
@@ -463,6 +481,7 @@ fn layer_of(state: &mut State) -> Option<HtmlElement> {
     };
     let layer: HtmlElement = document.create_element("div").ok()?.dyn_into().ok()?;
     layer.set_attribute("aria-hidden", "true").ok()?;
+    layer.set_attribute("class", LAYER_CLASS).ok()?;
     layer
         .style()
         .set_css_text("position:static;pointer-events:none");
@@ -581,21 +600,23 @@ fn start(
     }
     // An online video plays in a frame of its address, which takes no command but its place.
     if let MediaFile::Web(_) = file {
+        // The deck names the address; the page's policy decides whether a frame is made at all.
+        // Only an https address of an origin other than the page's gets one, so the pair of
+        // `allow-scripts` and `allow-same-origin` below gives the player its own origin's
+        // rights and never the page's.
+        let origin = web_sys::window()?.location().origin().ok()?;
+        if !state.online.admits(&src, &origin) {
+            return None;
+        }
         let frame = document.create_element("iframe").ok()?;
         frame.set_attribute("src", &src).ok()?;
+        frame.set_attribute("class", FRAME_CLASS).ok()?;
         frame
             .set_attribute("allow", "autoplay; encrypted-media; picture-in-picture")
             .ok()?;
-        frame
-            .set_attribute("referrerpolicy", "strict-origin-when-cross-origin")
-            .ok()?;
-        // The deck names the address: the frame may run its player but never move the page.
-        frame
-            .set_attribute(
-                "sandbox",
-                "allow-scripts allow-same-origin allow-presentation",
-            )
-            .ok()?;
+        frame.set_attribute("referrerpolicy", "no-referrer").ok()?;
+        // The frame may run its player but never move the page.
+        frame.set_attribute("sandbox", FRAME_SANDBOX).ok()?;
         let element: HtmlElement = frame.dyn_into().ok()?;
         place(state, &element, None, full_screen);
         layer.append_child(&element).ok()?;
