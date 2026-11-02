@@ -28,6 +28,19 @@ pub enum PptxExportError {
     Random,
 }
 
+impl PptxExportError {
+    /// The code a host tests: `no-package` when the presentation holds no package from memory,
+    /// `random` when the platform gave no random bytes, else `export-failed`.
+    #[must_use]
+    pub fn code(&self) -> &'static str {
+        match self {
+            PptxExportError::Session(SessionError::NoPackage) => "no-package",
+            PptxExportError::Session(_) => "export-failed",
+            PptxExportError::Random => "random",
+        }
+    }
+}
+
 impl fmt::Display for PptxExportError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

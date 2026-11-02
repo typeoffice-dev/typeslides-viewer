@@ -46,6 +46,7 @@
     <button type="button" id="notes">notes(slide)</button>
     <button type="button" id="problems">problems</button>
     <button type="button" id="properties">properties</button>
+    <button type="button" id="pptx">exportPptx</button>
   </form>
   <h2>Commands</h2>
   <div id="commands"></div>
@@ -179,6 +180,12 @@ $("outline").onclick = () => attempt(first(), "outline", () => first().outline()
 $("notes").onclick = () => attempt(first(), "notes", () => first().notes(first().state().slide));
 $("problems").onclick = () => attempt(first(), "problems", () => first().problems());
 $("properties").onclick = () => attempt(first(), "properties", () => first().properties());
+$("pptx").onclick = () => attempt(first(), "exportPptx", async () => {
+  const out = await first().exportPptx();
+  const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([out.bytes])), download: out.name });
+  link.click();
+  return { name: out.name, bytes: out.bytes.length, warnings: out.warnings };
+});
 $("fonts").onclick = () => attempt(first(), "fetchedFonts", () => first().fetchedFonts());
 $("folder").onchange = async (e) => {
   const picked = [...e.target.files];
