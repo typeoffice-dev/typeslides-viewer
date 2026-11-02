@@ -388,6 +388,9 @@ fn every_command_runs_from_each_of_its_keys() {
                 // Media playing needs a deck with media: tests/media.rs runs each media command
                 // from its keys.
                 (Need::Media, _) => {}
+                // A package opened from memory is exported from its key in
+                // `export_pptx_runs_from_its_key_in_a_presentation_opened_from_memory`.
+                (Need::Package, _) => {}
                 // In a show Backspace is 「이전」: the normal view's Backspace deleting picked ink
                 // is pressed in tests/frames_ink.rs.
                 (Need::InkPicked, Input::Chord(chord)) if chord.key == Key::Backspace => {}
@@ -1447,4 +1450,33 @@ fn a_downloaded_pdf_is_told_on_an_information_bar() {
         texts(&frame(&ctx, &mut v)).contains(&text),
         "the bar draws {text}"
     );
+}
+
+/// ⇧⌘S exports a presentation opened from memory as a PPTX package, which the page takes once;
+/// a presentation opened any other way has none.
+#[test]
+fn export_pptx_runs_from_its_key_in_a_presentation_opened_from_memory() {
+    let files = slideglance_doc::read_folder(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../slideglance-canvas/tests/deck"),
+    )
+    .unwrap();
+    let package = slideglance_doc::export_pptx(&files, ENTRY, Some(&common::app_fonts())).unwrap();
+    let ctx = Context::default();
+    let mut v = Viewer::default();
+    assert!(v.open_bytes("deck.pptx", package, Some(common::app_fonts())));
+    frame(&ctx, &mut v);
+    let spec = Command::ExportPptx.spec();
+    assert!(v.enabled(Command::ExportPptx));
+    let [Input::Chord(chord)] = spec.inputs else {
+        panic!("the command has one chord");
+    };
+    press(&ctx, &mut v, chord);
+    let exported = v.take_pptx().expect("the key exports").expect("written");
+    assert!(exported.bytes.starts_with(b"PK"));
+    assert!(v.take_pptx().is_none());
+    // A folder opened from the same files has no package to export from.
+    let mut folder = viewer();
+    frame(&ctx, &mut folder);
+    press(&ctx, &mut folder, chord);
+    assert!(folder.take_pptx().is_none());
 }

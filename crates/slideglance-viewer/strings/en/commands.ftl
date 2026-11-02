@@ -13,6 +13,7 @@ viewer-command-open-recent = Open Recent
 viewer-command-open-in-new-window = Open in New Window
 viewer-command-export-pdf = Export to PDF
     .menu = Export to PDF…
+viewer-command-export-pptx = Export as PPTX
 viewer-command-find = Find in Slides
     .menu = Find
 viewer-command-next-result = Find Next

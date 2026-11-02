@@ -74,6 +74,7 @@ impl Viewer {
                 self.window_need(when.needs)
             }
             Need::About => self.about.is_some(),
+            Need::Package => self.holds_package(),
             Need::Trigger => self.trigger_press.is_some(),
             // A text field with the keyboard copies its own selection.
             Need::Selection => {
@@ -307,6 +308,7 @@ impl Viewer {
             Command::ExportPdf => self.begin_pdf_export(),
             #[cfg(target_arch = "wasm32")]
             Command::ExportPdf => self.begin_download(),
+            Command::ExportPptx => self.begin_pptx_export(),
             Command::Find => {
                 self.find_focus = true;
                 // The phone opens its find bar in the toolbar's place (read where the form is).

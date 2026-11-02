@@ -282,6 +282,13 @@ impl Session {
         Ok(written)
     }
 
+    /// Whether the session opened a PPTX package from memory, which [`Session::export_package`]
+    /// writes its changes into.
+    #[must_use]
+    pub fn holds_package(&self) -> bool {
+        self.held.is_some()
+    }
+
     /// Whether the session holds a change [`Session::export_package`] has yet to write: false
     /// for a session that holds no package from memory.
     #[must_use]
