@@ -38,13 +38,15 @@ use std::sync::Arc;
 use egui::{Context, Grid, Key as EguiKey, Ui, Widget};
 use slideglance_doc::DocError;
 use slideglance_font::AppFonts;
-use slideglance_l10n::{Args, Localizer, Message};
+use slideglance_l10n::{Args, Language, Localizer, Message};
 use slideglance_look::Look;
 use slideglance_look::tokens::dialog::QUESTION_WIDTH;
 use slideglance_look::widgets::{
     DialogButton, DialogKind, DialogOutcome, DialogSpec, Label, MessageKind, TextField, Tone,
 };
-use slideglance_pptx::{CryptoError, PackageOrigin, PptxError, ReadLimits, Unlocking};
+use slideglance_pptx::{
+    CryptoError, PackageOrigin, PptxError, ReadLimits, RepairLanguage, Unlocking,
+};
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_session::Opening as OpenTarget;
 
@@ -123,6 +125,12 @@ impl fmt::Debug for PasswordForm {
             .field("submitted", &self.submitted)
             .finish()
     }
+}
+
+/// The language a repair writes the text of the parts it makes again in: the UI language when
+/// the repair holds text in it, English otherwise (the pseudo language).
+fn repair_language(language: Language) -> RepairLanguage {
+    RepairLanguage::from_tag(language.tag()).unwrap_or_default()
 }
 
 impl Viewer {
@@ -210,11 +218,13 @@ impl Viewer {
         }
     }
 
-    /// Opens the package waiting for its password again with `unlocking`.
-    fn unlock_with(&mut self, unlocking: Unlocking) {
+    /// Opens the package waiting for its password again with `unlocking`, which asks for the
+    /// text a repair writes in the UI language.
+    fn unlock_with(&mut self, mut unlocking: Unlocking) {
         let Some(locked) = self.locked.take() else {
             return;
         };
+        unlocking.language = repair_language(self.language());
         match locked.from {
             #[cfg(not(target_arch = "wasm32"))]
             LockedFrom::Path { path, kind } => {
@@ -439,4 +449,20 @@ pub(crate) fn repair_body(ui: &mut Ui, l10n: &Localizer, name: &str) {
         )))
         .wrap(),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_repair_writes_its_text_in_the_ui_language() {
+        assert_eq!(repair_language(Language::Korean), RepairLanguage::Korean);
+        assert_eq!(repair_language(Language::English), RepairLanguage::English);
+    }
+
+    #[test]
+    fn the_pseudo_language_repairs_in_english() {
+        assert_eq!(repair_language(Language::Pseudo), RepairLanguage::English);
+    }
 }
