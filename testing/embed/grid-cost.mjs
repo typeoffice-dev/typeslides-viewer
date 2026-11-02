@@ -198,7 +198,7 @@ function summary(label, runs) {
   return row;
 }
 
-const server = args.embed ? await serve(args.embed, args.fonts, Number(args.port ?? 18792)) : null;
+const server = args.embed ? await serve(args.embed, args.fonts, { port: Number(args.port ?? 18792) }) : null;
 const browser = await chromium.launch({
   executablePath: args.chrome ?? DEFAULT_CHROME,
   args: RENDER_ARGS,
