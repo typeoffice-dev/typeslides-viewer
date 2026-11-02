@@ -294,7 +294,8 @@ fn the_exported_file_is_named_for_the_presentation_whatever_its_name_holds() {
     for (name, saved) in [
         ("분기 보고.pptx", "분기 보고.pptx"),
         ("a\\..\\b:c?.pptx", "a_.._b_c_.pptx"),
-        ("../..", "_.pptx"),
+        ("....pptx", "deck.pptx"),
+        ("sub/dir/분기.pptx", "분기.pptx"),
     ] {
         let mut v = Viewer::default();
         assert!(v.open_bytes(name, pptx(), Some(app())), "{name}");
