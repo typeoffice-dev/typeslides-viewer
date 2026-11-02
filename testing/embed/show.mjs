@@ -159,7 +159,8 @@ const until = async (page, what, test, ms = 15000) => {
 
   // A press on the slide steps on and says so.
   await page.evaluate("events.length = 0");
-  await page.mouse.click(box[0] + box[2] / 2, box[1] + box[3] / 2);
+  // Away from the shapes of the slide: the one at its middle is a link.
+  await page.mouse.click(box[0] + box[2] * 0.08, box[1] + box[3] * 0.92);
   await until(page, "the click told", "events.some((e) => e.type === 'showClicked')");
   const clicked = (await eventsOf(page, "showClicked"))[0];
   check(clicked?.action === "next", `a press on the slide is told as next (${JSON.stringify(clicked)})`);
@@ -269,6 +270,57 @@ async function videoStandsOver(page, where) {
     "resumeMedia inside a click plays it",
   );
   await context.close();
+}
+
+// --- web links -------------------------------------------------------------------------------
+/** Shows slide 4 of the show deck, whose shape at (20, 9) cm links to a web address, presses the
+ * shape and answers the pages the press opened, each with its `window.opener`. */
+async function pressWebLink(links) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+  // The address is not reachable from here: whatever asks for it gets a page that says so.
+  await context.route("https://example.com/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<title>opened</title><p>opened</p>" }),
+  );
+  const page = await context.newPage();
+  await page.goto(`${base}/show.html${links ? `?links=${links}` : ""}`);
+  await page.waitForFunction(() => globalThis.view, null, { timeout: 60000 });
+  await page.evaluate(
+    `(async () => { const bytes = new Uint8Array(await (await fetch("/show.pptx")).arrayBuffer()); await view.open(bytes, { name: "show.pptx" }); })()`,
+  );
+  await page.evaluate("view.run('from-start')");
+  await until(page, "the show", "view.state().show !== null && view.state().show.transition === false");
+  await page.evaluate("view.run('go-to-number', { slide: 4 })");
+  await until(page, "slide 4", "view.state().show.slide === 3 && view.state().show.transition === false");
+  await sleep(1000);
+  const box = await page.evaluate("(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; })()");
+  const scale = Math.min(box[2] / 33.867, box[3] / 19.05);
+  const origin = [box[0] + (box[2] - 33.867 * scale) / 2, box[1] + (box[3] - 19.05 * scale) / 2];
+  const opened = [];
+  context.on("page", (tab) => opened.push(tab));
+  await page.mouse.click(origin[0] + 20 * scale, origin[1] + 9 * scale);
+  await until(page, "the press told", "events.some((e) => e.type === 'link')");
+  await sleep(1500);
+  const told = await eventsOf(page, "link");
+  const openers = [];
+  for (const tab of opened) {
+    await tab.waitForLoadState("domcontentloaded").catch(() => {});
+    openers.push({ url: tab.url(), opener: await tab.evaluate("window.opener === null"), referrer: await tab.evaluate("document.referrer") });
+  }
+  await context.close();
+  return { told, openers };
+}
+{
+  const host = await pressWebLink("");
+  check(
+    host.told.some((e) => e.kind === "url" && e.target === "https://example.com/opened"),
+    `links "host" (the default): a press on a web link is told (${JSON.stringify(host.told)})`,
+  );
+  check(host.openers.length === 0, `and nothing is opened (${JSON.stringify(host.openers)})`);
+  const open = await pressWebLink("open");
+  check(open.told.some((e) => e.kind === "url"), `links "open": the host is told as well`);
+  check(open.openers.length === 1 && open.openers[0].url.startsWith("https://example.com/opened"), `and a tab opens on the address (${JSON.stringify(open.openers)})`);
+  check(open.openers.every((tab) => tab.opener === true), "the opened tab has no window.opener");
+  check(open.openers.every((tab) => tab.referrer === ""), "and no referrer");
 }
 
 // --- the camera ------------------------------------------------------------------------------

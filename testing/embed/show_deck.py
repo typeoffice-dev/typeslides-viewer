@@ -5,7 +5,7 @@ five slides of its own, exported to a PPTX by the builder's CLI.
   shape over its lower half linked to the fourth slide;
 - two: a push transition in and one click step;
 - three: hidden from the show;
-- four: plain;
+- four: plain, with a shape linked to a web address (https://example.com/opened);
 - five: a wipe transition in.
 
 Usage: python3 -I show_deck.py <sg binary> <out.pptx>
@@ -71,6 +71,9 @@ export default function Four() {
       <Title key="title">Four</Title>
       <Shape key="box" geometry="rect" fill={{ scheme: "accent5" }} line="none"
              frame={{ x: "4cm", y: "6cm", width: "8cm", height: "6cm" }} />
+      <Shape key="web" geometry="rect" fill={{ scheme: "accent6" }} line="none"
+             hyperlink="https://example.com/opened"
+             frame={{ x: "16cm", y: "6cm", width: "8cm", height: "6cm" }} />
     </Slide>
   );
 }

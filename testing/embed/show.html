@@ -41,7 +41,12 @@ if (new URL(location.href).searchParams.has("camera")) {
 }
 
 const sg = await load({ glue: "./slideglance_embed.js", wasm: "./slideglance_embed_bg.wasm" });
-const view = await sg.create(document.querySelector("canvas"), { fontsUrl: "fonts/", language: "en" });
+const links = new URL(location.href).searchParams.get("links");
+const view = await sg.create(document.querySelector("canvas"), {
+  fontsUrl: "fonts/",
+  language: "en",
+  ...(links ? { links } : {}),
+});
 view.onEvent((event) => globalThis.events.push(event));
 globalThis.view = view;
 globalThis.sg = sg;
