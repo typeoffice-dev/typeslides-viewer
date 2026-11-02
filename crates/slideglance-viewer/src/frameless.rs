@@ -103,7 +103,7 @@ pub enum FrameEvent {
     /// The values a host reads changed in `changed`.
     State {
         changed: Vec<&'static str>,
-        state: FrameState,
+        state: Box<FrameState>,
     },
     /// The viewer asks a question; the answer is a call.
     Prompt(Prompt),
@@ -679,7 +679,10 @@ impl Viewer {
         };
         if !changed.is_empty() {
             self.frame.last = Some(state.clone());
-            self.frame.push(FrameEvent::State { changed, state });
+            self.frame.push(FrameEvent::State {
+                changed,
+                state: Box::new(state),
+            });
         }
     }
 }
