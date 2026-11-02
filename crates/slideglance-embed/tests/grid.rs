@@ -5,13 +5,16 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use egui::{Event, Key, Modifiers, MouseWheelUnit, PointerButton, Pos2, Rect, vec2};
+use egui::{
+    Event, Key, Modifiers, MouseWheelUnit, PointerButton, Pos2, TouchDeviceId, TouchId, TouchPhase,
+    vec2,
+};
 use egui_kittest::Harness;
 use slideglance_embed::{Host, Layout, SlideView, ViewEvent};
 use slideglance_font::{AppFonts, DirectorySource};
 use slideglance_session::{Session, SourcePatch};
 
-const SLIDES: usize = 60;
+const SLIDES: usize = 120;
 
 struct App {
     host: Host,
@@ -157,7 +160,7 @@ fn press_at(h: &mut Harness<'static, App>, at: Pos2) {
 
 #[test]
 fn the_grid_asks_for_the_rows_on_screen_and_a_screenful_past_them() {
-    let mut h = grid("grid-visible", vec2(900.0, 700.0));
+    let mut h = grid("grid-visible", vec2(800.0, 500.0));
     h.run();
     let visible = h.state().view.grid.cells().len();
     let (drawn, rastered) = work(&h);
@@ -180,15 +183,15 @@ fn the_grid_asks_for_the_rows_on_screen_and_a_screenful_past_them() {
 
 #[test]
 fn scrolling_draws_only_the_rows_it_reaches() {
-    let mut h = grid("grid-scroll", vec2(900.0, 700.0));
+    let mut h = grid("grid-scroll", vec2(800.0, 500.0));
     h.run();
     let (_, before) = work(&h);
-    h.event(Event::PointerMoved(Pos2::new(450.0, 350.0)));
+    h.event(Event::PointerMoved(Pos2::new(400.0, 250.0)));
     h.event(Event::MouseWheel {
         unit: MouseWheelUnit::Point,
-        delta: vec2(0.0, -1200.0),
+        delta: vec2(0.0, -600.0),
         modifiers: Modifiers::NONE,
-        phase: egui::TouchPhase::Move,
+        phase: TouchPhase::Move,
         source: egui::MouseWheelSource::Wheel,
     });
     h.run();
@@ -200,14 +203,14 @@ fn scrolling_draws_only_the_rows_it_reaches() {
     );
     assert!(after > before, "the rows reached were drawn");
     assert!(
-        (after as usize) < SLIDES,
+        (after as usize) < SLIDES / 2,
         "{after} of {SLIDES} slides drawn after one scroll"
     );
 }
 
 #[test]
 fn a_press_picks_the_slide_and_returns_to_the_slide_layout() {
-    let mut h = grid("grid-pick", vec2(900.0, 700.0));
+    let mut h = grid("grid-pick", vec2(800.0, 500.0));
     h.run();
     let at = centre_of(&h, 3);
     press_at(&mut h, at);
@@ -221,7 +224,7 @@ fn a_press_picks_the_slide_and_returns_to_the_slide_layout() {
 
 #[test]
 fn a_pick_stays_in_the_grid_when_asked_to() {
-    let mut h = grid("grid-stay", vec2(900.0, 700.0));
+    let mut h = grid("grid-stay", vec2(800.0, 500.0));
     let mut options = h.state().view.grid.options();
     options.pick_returns_to_slide = false;
     h.state_mut().view.grid.set_options(options);
@@ -242,9 +245,10 @@ fn a_pick_stays_in_the_grid_when_asked_to() {
 
 #[test]
 fn keys_move_the_mark_and_return_picks_it() {
-    let mut h = grid("grid-keys", vec2(900.0, 700.0));
+    let mut h = grid("grid-keys", vec2(800.0, 500.0));
     h.run();
-    let columns = 900.0_f32.div_euclid(219.0) as usize;
+    let columns = h.state().view.grid.columns();
+    assert!(columns > 1);
     h.key_press(Key::ArrowRight);
     h.run();
     assert_eq!(h.state().view.slide(), 1);
@@ -271,34 +275,50 @@ fn keys_move_the_mark_and_return_picks_it() {
     assert_eq!(s.view.layout(), Layout::Slide);
 }
 
+/// A finger at `at`: the touch event and the pointer events a window system gives with it.
+fn finger(h: &mut Harness<'static, App>, phase: TouchPhase, at: Pos2) {
+    h.event(Event::Touch {
+        device_id: TouchDeviceId(0),
+        id: TouchId(0),
+        phase,
+        pos: at,
+        force: None,
+    });
+    match phase {
+        TouchPhase::Start => {
+            h.event(Event::PointerMoved(at));
+            h.event(Event::PointerButton {
+                pos: at,
+                button: PointerButton::Primary,
+                pressed: true,
+                modifiers: Modifiers::NONE,
+            });
+        }
+        TouchPhase::Move => h.event(Event::PointerMoved(at)),
+        TouchPhase::End | TouchPhase::Cancel => {
+            h.event(Event::PointerButton {
+                pos: at,
+                button: PointerButton::Primary,
+                pressed: false,
+                modifiers: Modifiers::NONE,
+            });
+            h.event(Event::PointerGone);
+        }
+    }
+    h.step();
+}
+
 #[test]
-fn dragging_scrolls_the_grid_and_picks_nothing() {
-    let mut h = grid("grid-drag", vec2(900.0, 700.0));
+fn a_finger_drag_scrolls_the_grid_and_picks_nothing() {
+    let mut h = grid("grid-drag", vec2(800.0, 500.0));
     h.run();
     let start = centre_of(&h, 2);
     let first = h.state().view.grid.cells()[0].index;
-    for event in [
-        Event::PointerMoved(start),
-        Event::PointerButton {
-            pos: start,
-            button: PointerButton::Primary,
-            pressed: true,
-            modifiers: Modifiers::NONE,
-        },
-    ] {
-        h.event(event);
-        h.step();
-    }
+    finger(&mut h, TouchPhase::Start, start);
     for dy in [-40.0, -120.0, -240.0, -360.0] {
-        h.event(Event::PointerMoved(start + vec2(0.0, dy)));
-        h.step();
+        finger(&mut h, TouchPhase::Move, start + vec2(0.0, dy));
     }
-    h.event(Event::PointerButton {
-        pos: start + vec2(0.0, -360.0),
-        button: PointerButton::Primary,
-        pressed: false,
-        modifiers: Modifiers::NONE,
-    });
+    finger(&mut h, TouchPhase::End, start + vec2(0.0, -360.0));
     h.run();
     let s = h.state();
     assert!(
@@ -315,8 +335,23 @@ fn dragging_scrolls_the_grid_and_picks_nothing() {
 }
 
 #[test]
+fn a_tap_picks_the_slide() {
+    let mut h = grid("grid-tap", vec2(800.0, 500.0));
+    h.run();
+    let at = centre_of(&h, 1);
+    finger(&mut h, TouchPhase::Start, at);
+    finger(&mut h, TouchPhase::End, at);
+    h.run();
+    assert!(
+        h.state().events.contains(&ViewEvent::Picked(1)),
+        "{:?}",
+        h.state().events
+    );
+}
+
+#[test]
 fn an_edit_draws_again_only_the_preview_of_the_slide_it_changed() {
-    let mut h = grid("grid-edit", vec2(900.0, 700.0));
+    let mut h = grid("grid-edit", vec2(800.0, 500.0));
     h.run();
     let visible: Vec<usize> = h
         .state()
@@ -337,9 +372,9 @@ fn an_edit_draws_again_only_the_preview_of_the_slide_it_changed() {
     let (_, after) = work(&h);
     assert_eq!(after, before + 1, "one preview was pictured again");
     // A slide past the rows on screen is not drawn by an edit.
-    let far = "slides/s50.tsx";
+    let far = "slides/s100.tsx";
     let old = fs::read_to_string(deck_path("grid-edit").join(far)).unwrap();
-    let new = old.replacen("Slide number 50", "Slide edited 50", 1);
+    let new = old.replacen("Slide number 100", "Slide edited 100", 1);
     let patch = SourcePatch::between(far, &old, &new).unwrap();
     h.state_mut().host.edit(&[patch]).unwrap();
     h.run();
@@ -359,6 +394,15 @@ fn a_preview_is_the_slide_pictured_at_the_previews_size() {
     let mut grid_h = grid("grid-pixels", size);
     grid_h.run();
     let grid_image = grid_h.render().unwrap();
+    let cell = grid_h.state().view.grid.cells()[0].rect;
+    // The slide is 33.867 by 19.05 cm, a hair under 16:9.
+    assert_eq!(cell.width(), 200.0);
+    assert!((cell.height() - 112.5).abs() < 0.01, "{cell:?}");
+    assert_eq!(
+        (cell.min.x.fract(), cell.min.y.fract()),
+        (0.0, 0.0),
+        "{cell:?}"
+    );
 
     let files = slideglance_doc::read_folder(&deck_path("grid-pixels")).unwrap();
     let mut host = Host::new(Some(app_fonts()));
@@ -368,8 +412,11 @@ fn a_preview_is_the_slide_pictured_at_the_previews_size() {
         host.app_fonts().cloned(),
     ));
     let view = host.view();
+    // The harness leaves a margin of 8 points round its ui: the slide fitted to 200 by 112.5
+    // stands at (8, 8).
+    let margin = 8.0;
     let mut slide_h = Harness::builder()
-        .with_size(vec2(200.0, 112.5))
+        .with_size(vec2(200.0 + 2.0 * margin, cell.height() + 2.0 * margin))
         .build_ui_state(
             |ui, s: &mut App| {
                 let events = s.view.ui(ui, &mut s.host);
@@ -384,13 +431,12 @@ fn a_preview_is_the_slide_pictured_at_the_previews_size() {
     slide_h.run();
     let slide_image = slide_h.render().unwrap();
 
-    let cell = Rect::from_min_size(Pos2::new(20.0, 40.0), vec2(200.0, 112.5));
     // Inside the border and the rounding of the last row of pixels.
     let (mut worst, mut compared) = (0_u8, 0_u32);
     for y in 3..109_u32 {
         for x in 3..197_u32 {
             let g = grid_image.get_pixel(cell.min.x as u32 + x, cell.min.y as u32 + y);
-            let s = slide_image.get_pixel(x, y);
+            let s = slide_image.get_pixel(margin as u32 + x, margin as u32 + y);
             for c in 0..3 {
                 worst = worst.max(g[c].abs_diff(s[c]));
             }
