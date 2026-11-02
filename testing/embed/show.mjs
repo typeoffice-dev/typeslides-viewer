@@ -106,6 +106,13 @@ const until = async (page, what, test, ms = 15000) => {
   let now = await show(page);
   check(now.slide === 0 && now.step === 0 && now.steps === 3, `the show stands on slide 0, step 0 of 3 steps (${JSON.stringify([now.slide, now.step, now.steps])})`);
   check((await eventsOf(page, "show")).length >= 1, "a show event says where the show stands");
+  const pane = await page.evaluate("view.presenterState()");
+  check(
+    pane?.slide === 0 && pane.steps === 3 && pane.next?.slide === 0 && Array.isArray(pane.notes) && typeof pane.elapsedMs === "number",
+    `the presenter pane reads the slide, the next press and the clocks (${JSON.stringify(pane)})`,
+  );
+  const locked = await page.evaluate("view.setWakeLock(true)");
+  check(typeof locked === "boolean", `the wake lock answers whether it is held (${locked})`);
   await page.keyboard.press("Space");
   await until(page, "the click step", "view.state().show.step === 1");
   check((await page.evaluate("scrollY")) === 0, "Space moves the show and does not scroll the page");
