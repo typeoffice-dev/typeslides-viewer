@@ -67,7 +67,11 @@ const live = { lane: null, dark: null };
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
   process.on(signal, () => {
     live.lane?.close();
-    if (live.dark !== null) setSystemDark(live.dark);
+    try {
+      if (live.dark !== null) setSystemDark(live.dark);
+    } catch (e) {
+      console.log(`⚠ the system appearance could not be put back; set it by hand: ${e.message.split("\n")[0]}`);
+    }
     process.exit(1);
   });
 }
@@ -401,7 +405,14 @@ async function main() {
           for (const s of desktop) await desktopScenario(shared, lane, s);
         } finally {
           lane.close();
-          if (live.dark) setSystemDark(true);
+          if (live.dark) {
+            try {
+              setSystemDark(true);
+            } catch (e) {
+              // The results are still written: the person is told to set the appearance by hand.
+              console.log(`⚠ the system appearance could not be put back to dark; set it by hand: ${e.message.split("\n")[0]}`);
+            }
+          }
           live.dark = null;
           console.log(`ℹ the viewer held the keyboard for ${lane.bursts.length} launches`);
         }

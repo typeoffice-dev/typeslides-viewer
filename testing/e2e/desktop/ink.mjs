@@ -256,7 +256,13 @@ export const inkScenarios = [
           await app.press({ role: "AXButton", name: ctx.t("viewer-show-keep-ink-yes") }, 0, "「예」");
           await app.until("the show's ink written into the file", async () => inkParts(file) > before + 1, 20000);
           const kept = inkParts(file);
-          check(inkText(file).includes('name="inkEffects" value="pencil"'), "the pencil stroke kept as PowerPoint's pencil brush");
+          // The kept strokes are written one after the other: the pencil's is waited for, and its
+          // absence after the wait is the failure.
+          await app
+            .until("the pencil stroke written", async () => inkText(file).includes('name="inkEffects" value="pencil"'), 30000)
+            .catch(() => {
+              throw new StepError("the pencil stroke kept as PowerPoint's pencil brush");
+            });
 
           // The normal view: a press picks a stroke, ⇧ adds another, the menu deletes, ⌘Z puts it back.
           await app.until("the normal view", async () => (await app.window()).frame[2] < 1700, 10000);
