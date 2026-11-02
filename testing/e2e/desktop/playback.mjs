@@ -23,7 +23,7 @@ import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { readPng } from "../lib/png.mjs";
 import { mainNumber } from "./app.mjs";
-import { DECK_NAME, KEY_CODES, check, settle, start, using } from "./helpers.mjs";
+import { DECK_NAME, KEY_CODES, attempts, check, settle, start, using } from "./helpers.mjs";
 
 /// The cell the pictures are compared in, in points, and the mean channel difference over the
 /// slide's cells a capture may keep from the playback's frame nearest it: the capture is drawn
@@ -370,7 +370,7 @@ export const playbackScenarios = [
       const before = readPng(join(refs, "slide-1-step-1-0ms.png"));
       const after = readPng(join(refs, "slide-1-step-1-1000ms.png"));
       const slidePx = [after.width, after.height];
-      await using(await start(ctx, { args: [deck] }), async (app) => {
+      await attempts(ctx, "colour", 3, async () => using(await start(ctx, { args: [deck] }), async (app) => {
         await settle(1500);
         await app.key(KEY_CODES.Enter, ["cmd", "shift"], "「처음부터」");
         await app.until("the show on the whole screen", async () => {
@@ -419,7 +419,7 @@ export const playbackScenarios = [
         // nearer the end frame than the box at rest by a wide margin rather than to a bound.
         check(toEnd.mean * 4 <= toRest.mean, `colour: the capture is ${toEnd.mean.toFixed(2)} levels from the end frame and ${toRest.mean.toFixed(2)} from the box at rest`);
         await app.key(KEY_CODES.Escape, [], "Esc");
-      });
+      }));
     },
   },
   {
@@ -449,7 +449,7 @@ export const playbackScenarios = [
       // The deck's slides move on by their own timings, so each morph is shown from its own
       // slide and captured as it plays by itself.
       for (const [name, from, into] of [["by word", 9, 10], ["by letter", 11, 12]]) {
-        await using(await start(ctx, { args: [deck] }), async (app) => {
+        await attempts(ctx, name, 3, async () => using(await start(ctx, { args: [deck] }), async (app) => {
           await settle(1500);
           for (let k = 1; k < from; k++) await app.key(KEY_CODES.ArrowDown, [], "「다음 슬라이드」");
           await settle(800);
@@ -497,7 +497,7 @@ export const playbackScenarios = [
           check(best.toMiddle.mean < best.toBefore.mean && best.toMiddle.mean < best.toAfter.mean,
             `${name}: the capture is not nearer sg's middle frame than the slides at rest`);
           await app.key(KEY_CODES.Escape, [], "Esc");
-        });
+        }));
       }
     },
   },

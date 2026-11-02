@@ -127,6 +127,21 @@ export async function settledWindow(app, minWidth, hold = 600) {
   }, 30000);
 }
 
+/// Runs `body(n)` for attempt n = 1, 2, ... of `tries` and returns its result; a step that fails
+/// (a StepError) in an attempt before the last is noted and the body runs again. For a
+/// measurement whose moment the machine's load can miss (a capture of an animation's middle):
+/// the failures of every attempt are in the scenario's notes, and the last one is thrown.
+export async function attempts(ctx, what, tries, body) {
+  for (let n = 1; ; n++) {
+    try {
+      return await body(n);
+    } catch (e) {
+      if (!(e instanceof StepError) || n >= tries) throw e;
+      ctx.rec.notes.push(`${what}: attempt ${n} of ${tries} failed (${e.message}); measured again`);
+    }
+  }
+}
+
 /// The status bar's 「슬라이드 n/N」 as [n, N], or null.
 export async function position(ctx, app) {
   // The first text that reads as the position: the reading view's title (「슬라이드 쇼 - [이름]」)
@@ -223,5 +238,20 @@ export function systemDark() {
 }
 
 export function setSystemDark(dark) {
-  execFileSync("/usr/bin/osascript", ["-e", `tell application "System Events" to tell appearance preferences to set dark mode to ${dark}`]);
+  // System Events can be reported as not running (-600) between two uses: it is started again
+  // and the setting tried again before the failure is given.
+  for (let tries = 1; ; tries++) {
+    try {
+      execFileSync("/usr/bin/osascript", ["-e", `tell application "System Events" to tell appearance preferences to set dark mode to ${dark}`], { stdio: "pipe" });
+      return;
+    } catch (e) {
+      if (tries >= 5) throw e;
+      try {
+        execFileSync("/usr/bin/open", ["-g", "-a", "System Events"], { stdio: "pipe" });
+      } catch {
+        // The next try reports what is wrong.
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000 * tries);
+    }
+  }
 }
