@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reference host</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: light dark; font: 14px/1.4 system-ui, sans-serif; }
+  body { margin: 0; display: grid; grid-template-columns: 1fr 22rem; height: 100vh; }
+  main { display: grid; grid-template-rows: auto 1fr; min-width: 0; }
+  header { display: flex; gap: .5rem; align-items: center; padding: .5rem; border-bottom: 1px solid #8884; }
+  #views { display: grid; grid-auto-flow: column; gap: 4px; min-height: 0; padding: 4px; }
+  #views canvas { width: 100%; height: 100%; display: block; background: #888; }
+  aside { overflow: auto; border-left: 1px solid #8884; padding: .5rem; }
+  h2 { font-size: 1em; margin: 1rem 0 .25rem; }
+  #commands { display: flex; flex-wrap: wrap; gap: 2px; }
+  #commands button { font: inherit; }
+  pre { margin: 0; white-space: pre-wrap; font-size: 12px; max-height: 14rem; overflow: auto; }
+  dialog { max-width: 28rem; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <input id="file" type="file" accept=".pptx,.pptm,.ppsx,.potx">
+    <label><input id="second" type="checkbox"> second canvas</label>
+    <span id="where"></span>
+  </header>
+  <div id="views"></div>
+</main>
+<aside>
+  <h2>Commands</h2>
+  <div id="commands"></div>
+  <h2>State</h2>
+  <pre id="state"></pre>
+  <h2>Events</h2>
+  <pre id="log"></pre>
+</aside>
+<dialog id="prompt">
+  <form method="dialog">
+    <p id="question"></p>
+    <input id="answer" type="password" autocomplete="off">
+    <menu id="choices"></menu>
+  </form>
+</dialog>
+<script type="module">
+import { load } from "./slideglance.js";
+
+// The page serves the embedding's output next to it: slideglance_embed.js, its .wasm and fonts/.
+const sg = await load({ glue: "./slideglance_embed.js", wasm: "./slideglance_embed_bg.wasm" });
+const $ = (id) => document.getElementById(id);
+const views = [];
+
+function log(view, text) {
+  const line = `[${views.indexOf(view)}] ${text}\n`;
+  $("log").textContent = (line + $("log").textContent).slice(0, 6000);
+}
+
+// A question the viewer asks, answered through the same call that runs a command.
+function ask(view, prompt) {
+  const dialog = $("prompt");
+  const choices = $("choices");
+  choices.replaceChildren();
+  const answer = $("answer");
+  answer.hidden = prompt.kind !== "password";
+  answer.value = "";
+  const names = { password: "Password for", integrity: "Open anyway, the integrity check fails:",
+    repair: "Repair and open:", "keep-ink": "Keep the ink of the show?", fonts: "Fetch the fonts?" };
+  $("question").textContent = `${names[prompt.kind]} ${prompt.file ?? ""}` +
+    (prompt.reason ? ` (${prompt.reason}, try ${prompt.attempt})` : "");
+  const button = (label, id, args) => {
+    const b = document.createElement("button");
+    b.textContent = label;
+    b.onclick = (e) => { e.preventDefault(); dialog.close(); run(view, id, args()); };
+    choices.append(b);
+  };
+  switch (prompt.kind) {
+    case "password": button("Open", "answer-password", () => ({ password: answer.value })); break;
+    case "integrity": button("Open", "answer-integrity", () => ({ open: true })); break;
+    case "repair": button("Repair", "answer-repair", () => ({ repair: true })); break;
+    case "keep-ink": button("Keep", "answer-keep-ink", () => ({ keep: true }));
+      button("Drop", "answer-keep-ink", () => ({ keep: false })); break;
+    case "fonts": button("Start anyway", "answer-fonts", () => ({ choice: "start" }));
+      button("Fetch and start", "answer-fonts", () => ({ choice: "fetch" })); break;
+  }
+  button("Cancel", "cancel", () => ({}));
+  dialog.showModal();
+}
+
+async function run(view, id, args = {}) {
+  try {
+    await view.run(id, args);
+  } catch (e) {
+    log(view, `run ${id}: ${e.code ?? "error"} ${e.message}`);
+  }
+}
+
+async function refreshCommands(view) {
+  const list = await view.commands();
+  const box = $("commands");
+  box.replaceChildren(...list.map((c) => {
+    const b = document.createElement("button");
+    b.textContent = c.id;
+    b.disabled = !c.enabled;
+    b.title = c.keys.join(" / ");
+    b.onclick = () => run(view, c.id);
+    return b;
+  }));
+}
+
+async function addView() {
+  const canvas = document.createElement("canvas");
+  canvas.tabIndex = 0;
+  $("views").append(canvas);
+  const view = await sg.create(canvas, { fontsUrl: "fonts/" });
+  views.push(view);
+  view.onEvent((event) => {
+    if (event.type === "state") {
+      $("state").textContent = JSON.stringify(event.state, null, 1);
+      $("where").textContent = `${event.state.slide + 1} / ${event.state.slides}`;
+      refreshCommands(view);
+    } else if (event.type === "prompt") {
+      ask(view, event);
+    } else if (event.type === "open-request") {
+      $("file").click();
+    }
+    if (event.type !== "state") log(view, JSON.stringify(event));
+  });
+  return view;
+}
+
+async function open(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  await Promise.all(views.map(async (view) => {
+    try {
+      const opened = await view.open(bytes, { name: file.name });
+      log(view, `opened ${opened.slides} slides`);
+    } catch (e) {
+      log(view, `open: ${e.code} ${e.message}`);
+    }
+  }));
+}
+
+$("file").onchange = (e) => e.target.files[0] && open(e.target.files[0]);
+$("second").onchange = async (e) => {
+  if (e.target.checked) {
+    await addView();
+  } else if (views.length > 1) {
+    views.pop().destroy();
+    $("views").lastElementChild.remove();
+  }
+};
+await addView();
+globalThis.views = views;
+</script>
+</body>
+</html>

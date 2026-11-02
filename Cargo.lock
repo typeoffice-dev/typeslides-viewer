@@ -5264,6 +5264,7 @@ dependencies = [
  "slideglance-playback",
  "slideglance-pptx",
  "slideglance-session",
+ "slideglance-viewer",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",

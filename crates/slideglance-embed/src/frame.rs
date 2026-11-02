@@ -1,0 +1,250 @@
+//! The embedding in a browser page: the viewer run without its frame on a `<canvas>` of the page,
+//! driven by calls (`docs/design/embedding.md` in slideglance-builder, 「프레임 없는 뷰어」).
+//!
+//! ```js
+//! import init, { createView } from "./slideglance_embed.js";
+//! await init();
+//! const view = await createView(canvas, { fontsUrl: "fonts/", language: "en" });
+//! view.onEvent((e) => console.log(e.type, e));      // state, prompt, refused, opened, ...
+//! await view.open(bytes, { name: "deck.pptx" });    // resolves with { slides }
+//! await view.run("next-slide");                      // a command of the viewer's table
+//! console.log(view.state().slide);
+//! ```
+//!
+//! One canvas is one instance of the module: the page keeps one compiled module and makes a
+//! view for each canvas (`slideglance.js`).
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use js_sys::{Promise, Reflect};
+use slideglance_viewer::Viewer;
+use slideglance_viewer::web_page::fonts::Fonts;
+use slideglance_viewer::web_page::input::{
+    Listener, browser_languages, claim_keys, count_clicks, give_keyboard_on_tap,
+};
+use wasm_bindgen::prelude::{JsValue, wasm_bindgen};
+use wasm_bindgen_futures::future_to_promise;
+
+mod app;
+mod calls;
+mod convert;
+
+use app::FrameApp;
+use calls::{Call, Shared, function};
+
+/// One canvas of the page and the viewer in it.
+#[wasm_bindgen]
+pub struct View {
+    shared: Rc<RefCell<Shared>>,
+    runner: eframe::WebRunner,
+    _listeners: Vec<Listener>,
+}
+
+/// Runs the viewer without its frame in `canvas`. `options` may carry `fontsUrl` (the folder the
+/// font files are fetched from, `fonts/` by default) and `language` (`"ko"` or `"en"`, else the
+/// browser's). Resolves to the view once it draws.
+#[wasm_bindgen(js_name = createView)]
+pub fn create_view(canvas: web_sys::HtmlCanvasElement, options: JsValue) -> Promise {
+    future_to_promise(async move {
+        let fonts_url = option_text(&options, "fontsUrl").unwrap_or_else(|| "fonts/".to_owned());
+        let language = option_text(&options, "language");
+        let hosted = match Reflect::get(&options, &JsValue::from_str("hosted")) {
+            Ok(index) if !index.is_undefined() && !index.is_null() => {
+                convert::hosted_faces(&index)?
+            }
+            _ => Vec::new(),
+        };
+        let shared = Rc::new(RefCell::new(Shared::default()));
+        let fonts = Fonts::start(&fonts_url, hosted);
+        let mut listeners = Vec::new();
+        let clicks = Rc::clone(&shared);
+        listeners.extend(count_clicks(&canvas, move |count| {
+            clicks.borrow_mut().click_counts.push(count);
+        }));
+        let field = Rc::clone(&shared);
+        listeners.extend(give_keyboard_on_tap(&canvas, move || {
+            field.borrow().text_field
+        }));
+        let claimed = Rc::clone(&shared);
+        listeners.extend(claim_keys(canvas.as_ref(), move |key, modifiers| {
+            claimed
+                .borrow()
+                .claimed
+                .iter()
+                .any(|c| c.matches(key, modifiers))
+        }));
+        let drawn_in = canvas.clone();
+        let app_shared = Rc::clone(&shared);
+        let creator: eframe::AppCreator<'static> = Box::new(move |creation| {
+            let mut viewer = Viewer::default();
+            let mut languages = browser_languages();
+            if let Some(language) = language {
+                languages.insert(0, language);
+            }
+            FrameApp::configure(&mut viewer, &fonts, &drawn_in, languages);
+            viewer.look().apply(&creation.egui_ctx);
+            fonts.set_repaint(&creation.egui_ctx);
+            app_shared.borrow_mut().repaint = Some(creation.egui_ctx.clone());
+            Ok(Box::new(FrameApp::new(viewer, fonts, app_shared, drawn_in)))
+        });
+        let runner = eframe::WebRunner::new();
+        runner
+            .start(canvas, eframe::WebOptions::default(), creator)
+            .await?;
+        Ok(View {
+            shared,
+            runner,
+            _listeners: listeners,
+        }
+        .into())
+    })
+}
+
+fn option_text(options: &JsValue, name: &str) -> Option<String> {
+    Reflect::get(options, &JsValue::from_str(name))
+        .ok()?
+        .as_string()
+        .filter(|text| !text.is_empty())
+}
+
+#[wasm_bindgen]
+impl View {
+    /// Runs the command `id` of the viewer's command table with `args`, or answers a question
+    /// the viewer asked (`answer-password`, `answer-integrity`, `answer-repair`,
+    /// `answer-keep-ink`, `answer-fonts`, `cancel`). Rejects with an error whose `code` is
+    /// `unknown-command`, `disabled`, `bad-arguments`, `declined` or `no-prompt`.
+    pub fn run(&self, id: String, args: JsValue) -> Promise {
+        let args = convert::call_args(&args);
+        Shared::promise(&self.shared, move |settle| Call::Run { id, args, settle })
+    }
+
+    /// Whether the command `id` is enabled now.
+    pub fn can(&self, id: String) -> Promise {
+        Shared::promise(&self.shared, move |settle| Call::Can { id, settle })
+    }
+
+    /// The commands a host can run: `[{ id, group, enabled, keys }]`.
+    pub fn commands(&self) -> Promise {
+        Shared::promise(&self.shared, |settle| Call::Commands { settle })
+    }
+
+    /// Shows the slide `index` (from 0), kept within the deck.
+    #[wasm_bindgen(js_name = goTo)]
+    pub fn go_to(&self, index: u32) -> Promise {
+        self.apply(move |viewer| {
+            viewer.go_to(index as usize);
+            Ok(JsValue::UNDEFINED)
+        })
+    }
+
+    /// Zooms the normal view's slide to `scale` (screen points per slide pixel, within the
+    /// zoom steps' ends), or fits it to the area for `"fit"`.
+    #[wasm_bindgen(js_name = setZoom)]
+    pub fn set_zoom(&self, scale: JsValue) -> Promise {
+        let scale = match (scale.as_f64(), scale.as_string().as_deref()) {
+            (Some(scale), _) => Some(scale as f32),
+            (None, Some("fit")) => None,
+            _ => return Promise::reject(&convert::error("bad-arguments", "a scale or \"fit\"")),
+        };
+        self.apply(move |viewer| {
+            viewer.set_zoom(scale);
+            Ok(JsValue::UNDEFINED)
+        })
+    }
+
+    /// Searches the slides and notes for `query`; resolves to `{ count, index }`, `index` the
+    /// result shown (`null` for none). An empty query closes the find. The results are in the
+    /// `find` of the state.
+    pub fn find(&self, query: String) -> Promise {
+        self.apply(move |viewer| {
+            match query.is_empty() {
+                true => viewer.close_find(),
+                false => viewer.search(&query),
+            }
+            Ok(convert::find(viewer.frame_state().find.as_ref()))
+        })
+    }
+
+    /// Moves to the next or the previous result of the find (`next-result` and `previous-result`
+    /// of the command table do the same).
+    #[wasm_bindgen(js_name = findNext)]
+    pub fn find_next(&self, forward: bool) -> Promise {
+        self.apply(move |viewer| {
+            viewer.next_hit(forward);
+            Ok(convert::find(viewer.frame_state().find.as_ref()))
+        })
+    }
+
+    fn apply(
+        &self,
+        apply: impl FnOnce(&mut Viewer) -> Result<JsValue, JsValue> + 'static,
+    ) -> Promise {
+        Shared::promise(&self.shared, move |settle| Call::Apply {
+            apply: Box::new(apply),
+            settle,
+        })
+    }
+
+    /// Opens the PPTX package `bytes`, named `options.name`. Resolves with `{ slides }` when the
+    /// presentation is shown; rejects with `refused` codes, or `cancelled` when a question the
+    /// open asked was dismissed. A question (password, integrity, repair) is a `prompt` event
+    /// and the open waits for its answer.
+    pub fn open(&self, bytes: Vec<u8>, options: JsValue) -> Promise {
+        let name = option_text(&options, "name").unwrap_or_default();
+        Shared::promise(&self.shared, move |settle| Call::Open {
+            name,
+            bytes,
+            settle,
+        })
+    }
+
+    /// Replaces the index of the faces the page's host serves (`createView`'s `options.hosted`
+    /// with the same entries). The deck is laid out again only for the slides that waited for
+    /// such a family, the slides drawn in one are drawn again, and files already fetched are not
+    /// fetched again.
+    #[wasm_bindgen(js_name = setHostedFonts)]
+    pub fn set_hosted_fonts(&self, index: JsValue) -> Promise {
+        match convert::hosted_faces(&index) {
+            Ok(faces) => Shared::promise(&self.shared, move |settle| Call::SetHosted {
+                faces,
+                settle,
+            }),
+            Err(error) => Promise::reject(&error),
+        }
+    }
+
+    /// The font files fetched so far: the app font set's file names, then the urls the host's
+    /// index gave. Resolves to an array of strings.
+    #[wasm_bindgen(js_name = fetchedFonts)]
+    pub fn fetched_fonts(&self) -> Promise {
+        Shared::promise(&self.shared, |settle| Call::Fetched { settle })
+    }
+
+    /// The values a host reads, as of the last frame; `null` before the first.
+    pub fn state(&self) -> JsValue {
+        self.shared.borrow().state.clone().unwrap_or(JsValue::NULL)
+    }
+
+    /// Sets the callback that gets each event, in order, after the frame that made it.
+    #[wasm_bindgen(js_name = onEvent)]
+    pub fn on_event(&self, callback: JsValue) {
+        self.shared.borrow_mut().listener = function(&callback);
+    }
+
+    /// Stops the viewer. Calls still waiting, and those made after it, reject with `destroyed`;
+    /// the listeners come off the page when the view is freed.
+    pub fn destroy(&self) {
+        let waiting: Vec<Call> = {
+            let mut shared = self.shared.borrow_mut();
+            shared.destroyed = true;
+            shared.listener = None;
+            shared.calls.drain(..).collect()
+        };
+        let error = convert::error("destroyed", "the view was destroyed");
+        for call in waiting {
+            call.reject(&error);
+        }
+        self.runner.destroy();
+    }
+}

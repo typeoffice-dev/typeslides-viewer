@@ -1,0 +1,239 @@
+//! The values of the frameless viewer as JavaScript objects, and the call arguments back.
+
+use js_sys::{Array, Error, Object, Reflect};
+use slideglance_font::HostedFace;
+use slideglance_viewer::frameless::{
+    ArgValue, CallArgs, CallError, CommandInfo, FindState, FrameEvent, FrameState, Prompt,
+};
+use wasm_bindgen::JsCast as _;
+use wasm_bindgen::prelude::JsValue;
+
+fn set(object: &Object, name: &str, value: impl Into<JsValue>) {
+    if let Err(e) = Reflect::set(object, &JsValue::from_str(name), &value.into()) {
+        web_sys::console::error_1(&e);
+    }
+}
+
+fn strings<'a>(items: impl IntoIterator<Item = &'a str>) -> Array {
+    items.into_iter().map(JsValue::from_str).collect()
+}
+
+fn optional<T: Into<JsValue>>(value: Option<T>) -> JsValue {
+    value.map_or(JsValue::NULL, Into::into)
+}
+
+/// The state as the object a host reads: `{ slides, hidden, slide, mode, zoom, selection, find,
+/// show, showHidden, drawing, problems }`.
+pub(super) fn state(state: &FrameState) -> JsValue {
+    let o = Object::new();
+    set(&o, "slides", state.slides as f64);
+    let hidden: Array = state
+        .hidden
+        .iter()
+        .map(|&i| JsValue::from_f64(i as f64))
+        .collect();
+    set(&o, "hidden", hidden);
+    set(&o, "slide", state.slide as f64);
+    set(&o, "mode", state.mode.name());
+    let zoom = Object::new();
+    set(&zoom, "fit", state.zoom.fit);
+    set(&zoom, "scale", optional(state.zoom.scale.map(f64::from)));
+    set(&zoom, "min", f64::from(state.zoom.min));
+    set(&zoom, "max", f64::from(state.zoom.max));
+    set(&o, "zoom", zoom);
+    set(&o, "selection", optional(state.selection.as_deref()));
+    set(&o, "find", find(state.find.as_ref()));
+    let show = match state.show {
+        Some(show) => {
+            let s = Object::new();
+            set(&s, "slide", optional(show.slide.map(|i| i as f64)));
+            set(&s, "step", show.step as f64);
+            set(&s, "transition", show.transition);
+            s.into()
+        }
+        None => JsValue::NULL,
+    };
+    set(&o, "show", show);
+    set(&o, "showHidden", state.show_hidden);
+    set(&o, "drawing", state.drawing);
+    set(&o, "problems", state.problems as f64);
+    o.into()
+}
+
+/// The find as `{ query, count, index }`, or `null` for none.
+pub(super) fn find(find: Option<&FindState>) -> JsValue {
+    match find {
+        Some(find) => {
+            let f = Object::new();
+            set(&f, "query", find.query.as_str());
+            set(&f, "count", find.count as f64);
+            set(&f, "index", optional(find.index.map(|i| i as f64)));
+            f.into()
+        }
+        None => JsValue::NULL,
+    }
+}
+
+fn prompt(prompt: &Prompt) -> Object {
+    let o = Object::new();
+    set(&o, "type", "prompt");
+    set(&o, "kind", prompt.kind.name());
+    set(&o, "file", optional(prompt.file.as_deref()));
+    if let Some(attempt) = prompt.attempt {
+        set(&o, "attempt", f64::from(attempt));
+    }
+    if let Some(reason) = prompt.reason {
+        set(&o, "reason", reason.code());
+    }
+    o
+}
+
+/// An event as the object `onEvent` gets: `{ type, ... }`.
+pub(super) fn event(event: &FrameEvent) -> JsValue {
+    let o = match event {
+        FrameEvent::State {
+            changed,
+            state: now,
+        } => {
+            let o = Object::new();
+            set(&o, "type", "state");
+            set(&o, "changed", strings(changed.iter().copied()));
+            set(&o, "state", state(now));
+            o
+        }
+        FrameEvent::Prompt(asked) => prompt(asked),
+        FrameEvent::Refused(refused) => {
+            let o = Object::new();
+            set(&o, "type", "refused");
+            set(&o, "code", refused.code);
+            set(&o, "name", optional(refused.name.as_deref()));
+            o
+        }
+        FrameEvent::Opened { slides } => {
+            let o = Object::new();
+            set(&o, "type", "opened");
+            set(&o, "slides", *slides as f64);
+            o
+        }
+        FrameEvent::OpenRequest => {
+            let o = Object::new();
+            set(&o, "type", "open-request");
+            o
+        }
+    };
+    o.into()
+}
+
+/// The commands as the array `commands()` resolves to: `[{ id, group, enabled, keys }]`.
+pub(super) fn commands(infos: &[CommandInfo]) -> JsValue {
+    infos
+        .iter()
+        .map(|info| {
+            let o = Object::new();
+            set(&o, "id", info.id);
+            set(&o, "group", info.group);
+            set(&o, "enabled", info.enabled);
+            set(&o, "keys", strings(info.keys.iter().map(String::as_str)));
+            JsValue::from(o)
+        })
+        .collect::<Array>()
+        .into()
+}
+
+/// The error a call is rejected with: an `Error` carrying `code`, which a host tests.
+pub(super) fn error(code: &str, message: &str) -> JsValue {
+    let error = Error::new(message);
+    if let Err(e) = Reflect::set(&error, &JsValue::from_str("code"), &JsValue::from_str(code)) {
+        web_sys::console::error_1(&e);
+    }
+    error.into()
+}
+
+/// The error a refused call is rejected with.
+pub(super) fn call_error(error_of: &CallError) -> JsValue {
+    let message = match error_of {
+        CallError::UnknownCommand(id) => format!("no command {id}"),
+        CallError::Disabled(id) => format!("{id} is not enabled now"),
+        CallError::BadArguments { id, name } => format!("{id} needs the argument {name}"),
+        CallError::Declined(id) => format!("{id} did nothing"),
+        CallError::NoPrompt(_) => "no such question is asked".to_owned(),
+    };
+    error(error_of.code(), &message)
+}
+
+/// The arguments of a call from the object a host gave: numbers, strings and booleans by name;
+/// anything else is left out.
+pub(super) fn call_args(object: &JsValue) -> CallArgs {
+    let mut args = CallArgs::none();
+    let Some(object) = object.dyn_ref::<Object>() else {
+        return args;
+    };
+    for key in Object::keys(object).iter() {
+        let Some(name) = key.as_string() else {
+            continue;
+        };
+        let Ok(value) = Reflect::get(object, &key) else {
+            continue;
+        };
+        let value = match (value.as_f64(), value.as_string(), value.as_bool()) {
+            (Some(n), _, _) => ArgValue::Number(n),
+            (_, Some(s), _) => ArgValue::Text(s),
+            (_, _, Some(b)) => ArgValue::Bool(b),
+            _ => continue,
+        };
+        args = args.with(&name, value);
+    }
+    args
+}
+
+/// The faces of the hosted index the array `index` describes (`createView`'s `options.hosted`,
+/// `view.setHostedFonts`).
+pub(super) fn hosted_faces(index: &JsValue) -> Result<Vec<HostedFace>, JsValue> {
+    if !Array::is_array(index) {
+        return Err(error("bad-arguments", "the hosted index is an array"));
+    }
+    Array::from(index)
+        .iter()
+        .enumerate()
+        .map(|(at, entry)| {
+            hosted_face(&entry)
+                .map_err(|why| error("bad-arguments", &format!("hosted[{at}]: {why}")))
+        })
+        .collect()
+}
+
+/// The face the object `entry` describes: `{ families, bold, italic, url, faceIndex?, weight? }`.
+fn hosted_face(entry: &JsValue) -> Result<HostedFace, String> {
+    let field = |name: &str| {
+        Reflect::get(entry, &JsValue::from_str(name))
+            .ok()
+            .filter(|v| !v.is_undefined() && !v.is_null())
+    };
+    let url = field("url")
+        .and_then(|v| v.as_string())
+        .filter(|u| !u.is_empty())
+        .ok_or("an entry has a url")?;
+    let families: Vec<String> = field("families")
+        .filter(Array::is_array)
+        .map(|v| {
+            Array::from(&v)
+                .iter()
+                .filter_map(|n| n.as_string())
+                .collect()
+        })
+        .filter(|names: &Vec<String>| !names.is_empty())
+        .ok_or("an entry has families")?;
+    let flag = |name: &str| field(name).and_then(|v| v.as_bool()).unwrap_or(false);
+    let number = |name: &str| field(name).and_then(|v| v.as_f64());
+    let face_index = number("faceIndex").map_or(0, |n| n.clamp(0.0, f64::from(u32::MAX)) as u32);
+    let face = HostedFace::new(families, flag("bold"), flag("italic"), url, face_index);
+    Ok(match number("weight") {
+        Some(weight) => face.with_weight(weight.clamp(1.0, 1000.0) as u16),
+        None => face,
+    })
+}
+
+/// The names of the fonts fetched, as the array `fetchedFonts()` resolves to.
+pub(super) fn names(names: &[String]) -> JsValue {
+    strings(names.iter().map(String::as_str)).into()
+}
