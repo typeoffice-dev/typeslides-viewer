@@ -473,12 +473,17 @@ fn modified(path: &Path, kind: RecentKind) -> Option<SystemTime> {
     }
 }
 
-/// `at` on the system's clock in the system's time zone, to the second.
-fn local_date_time(at: SystemTime) -> Option<DateTime> {
+/// `at` in the system's time zone.
+pub(crate) fn local_civil(at: SystemTime) -> Option<jiff::civil::DateTime> {
     let zoned = jiff::Timestamp::try_from(at)
         .ok()?
         .to_zoned(jiff::tz::TimeZone::system());
-    let civil = zoned.datetime();
+    Some(zoned.datetime())
+}
+
+/// `at` on the system's clock in the system's time zone, to the second.
+fn local_date_time(at: SystemTime) -> Option<DateTime> {
+    let civil = local_civil(at)?;
     let date = Date::try_new_iso(
         i32::from(civil.year()),
         u8::try_from(civil.month()).ok()?,
