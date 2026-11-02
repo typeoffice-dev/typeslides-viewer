@@ -164,6 +164,7 @@ pub fn session_error(error: &SessionError) -> Message {
         | SessionError::Viewing
         | SessionError::Hidden(_)
         | SessionError::Ink(_)
+        | SessionError::NoPackage
         | SessionError::Part(_) => Message::from(keys::VIEWER_REASON_UNKNOWN),
     }
 }

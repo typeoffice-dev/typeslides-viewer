@@ -26,3 +26,9 @@ breaking change to it. Versions follow the workspace's.
   `Session::take_ink_signature_dropped`, `Session::unwritten_ink` and `InkLost` are the
   session's side of it. Dropping a
   `SessionThread` waits for the ink edits answered and not yet written.
+- The PPTX package of a deck opened from memory written on request: `Session::export_package`
+  writes the ink edits and the slides hidden from the show, which such a session holds in memory
+  only, into the bytes it was opened from as a file is written (`Written { bytes, warnings }`; a
+  digital signature a change breaks is dropped and named); `Session::package_changed` says
+  whether a change waits to be exported; `SessionError::NoPackage` is the refusal of a session
+  that holds no such package.

@@ -178,6 +178,9 @@ impl Session {
             back.apply(&mut self.files)?;
             return Err(e);
         }
+        if let Some(held) = &mut self.held {
+            held.record_ink(slide, &change.package);
+        }
         self.mark(touched);
         self.build();
         #[cfg(not(target_arch = "wasm32"))]
@@ -352,6 +355,9 @@ impl Session {
     /// The part names of the PPTX file the session views, which an ink file added must not
     /// take; none for any other deck. The file is read once: the ink edits keep the names after.
     fn package_names(&mut self) -> BTreeSet<String> {
+        if let Some(held) = &mut self.held {
+            return held.names().clone();
+        }
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(Place::Package(package)) = self.followed.as_mut().map(|f| &mut f.place) {
             if package.names.is_none()

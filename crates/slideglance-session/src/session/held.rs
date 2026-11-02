@@ -1,0 +1,317 @@
+//! The PPTX package a session views from memory, kept so the changes the session holds in
+//! memory only (a slide's ink, the slides hidden from the show) can be written into it on
+//! request ([`Session::export_package`]).
+//!
+//! A deck read from a file writes each such change into the file as it is made. A deck read
+//! from bytes has no file, so the package is kept as it was opened, shared and not copied
+//! ([`PackageBytes`]), together with what the changes need of it:
+//!
+//! - per slide, the package edits of its ink ([`InkPartEdit`]), composed per ink part so the
+//!   list holds at most one edit per part the slide has had, however many strokes were drawn,
+//!   undone and drawn again;
+//! - per slide, whether it is hidden from the show now.
+//!
+//! An export applies them to the opened bytes with the functions a file is written with
+//! ([`set_slide_ink`], [`set_slides_hidden`]), so the parts written, every other entry copied as
+//! stored, and the digital signature rule are the file's.
+//!
+//! Bound: the opened package, plus per slide one edit per ink part the slide has had.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use slideglance_pptx::{
+    InkPartEdit, PackageBytes, ReadLimits, Written, part_names, set_slide_ink, set_slides_hidden,
+};
+
+use super::Session;
+use crate::SessionError;
+
+/// The package a session views from memory and the changes it holds for it.
+pub(super) struct Held {
+    bytes: PackageBytes,
+    limits: ReadLimits,
+    /// The part names the package holds once the ink edits recorded are written, read at the
+    /// first ink edit.
+    names: Option<BTreeSet<String>>,
+    /// The composed edits of each slide's ink, by slide index.
+    ink: BTreeMap<usize, Vec<InkPartEdit>>,
+    /// The hidden state each slide was last given.
+    hidden: BTreeMap<usize, bool>,
+    /// Whether a change was recorded since the package was opened or last exported.
+    changed: bool,
+}
+
+impl Held {
+    pub(super) fn new(bytes: PackageBytes, limits: ReadLimits) -> Self {
+        Held {
+            bytes,
+            limits,
+            names: None,
+            ink: BTreeMap::new(),
+            hidden: BTreeMap::new(),
+            changed: false,
+        }
+    }
+
+    /// The part names the package holds once the ink recorded is written; an ink part added
+    /// must not take one.
+    pub(super) fn names(&mut self) -> &BTreeSet<String> {
+        let (bytes, limits) = (&self.bytes, &self.limits);
+        self.names.get_or_insert_with(|| {
+            part_names(bytes.as_ref(), limits)
+                .map(|names| names.into_iter().collect())
+                .unwrap_or_default()
+        })
+    }
+
+    /// Records the package edits of one ink edit of the slide at `slide`, and the part names
+    /// they leave.
+    pub(super) fn record_ink(&mut self, slide: usize, edits: &[InkPartEdit]) {
+        if edits.is_empty() {
+            return;
+        }
+        let list = self.ink.entry(slide).or_default();
+        for edit in edits {
+            compose(list, edit.clone());
+        }
+        if list.is_empty() {
+            self.ink.remove(&slide);
+        }
+        let mut names = self.names().clone();
+        note_names(&mut names, edits);
+        self.names = Some(names);
+        self.changed = true;
+    }
+
+    /// Records that the slides at `slides` are hidden from the show (`hidden`) or shown in it.
+    pub(super) fn record_hidden(&mut self, slides: &BTreeSet<usize>, hidden: bool) {
+        for slide in slides {
+            self.hidden.insert(*slide, hidden);
+        }
+        self.changed = self.changed || !slides.is_empty();
+    }
+
+    /// The opened package with every change recorded written into it.
+    fn write(&self) -> Result<Written, SessionError> {
+        let mut bytes = self.bytes.as_ref().to_vec();
+        let mut warnings: Vec<String> = Vec::new();
+        for (slide, edits) in &self.ink {
+            let written = set_slide_ink(&bytes, *slide, edits, &self.limits)
+                .map_err(SessionError::InkPackage)?;
+            bytes = written.bytes;
+            warnings.extend(written.warnings);
+        }
+        for hidden in [true, false] {
+            let slides: BTreeSet<usize> = self
+                .hidden
+                .iter()
+                .filter(|(_, h)| **h == hidden)
+                .map(|(s, _)| *s)
+                .collect();
+            if slides.is_empty() {
+                continue;
+            }
+            let written = set_slides_hidden(&bytes, &slides, hidden, &self.limits)
+                .map_err(SessionError::Package)?;
+            bytes = written.bytes;
+            warnings.extend(written.warnings);
+        }
+        warnings.dedup();
+        Ok(Written { bytes, warnings })
+    }
+}
+
+/// Adds `edit` to `list`, the edits of one slide's ink so far, so that applying the list gives
+/// what applying the edits one after another gives. Per ink part: an added part changed stays
+/// an added part, an added part taken out was never there, a part changed twice is changed
+/// once, a part changed and taken out is taken out, and a part taken out and added again is
+/// the part with its new strokes.
+fn compose(list: &mut Vec<InkPartEdit>, edit: InkPartEdit) {
+    let part = match &edit {
+        InkPartEdit::Add { part, .. }
+        | InkPartEdit::Replace { part, .. }
+        | InkPartEdit::Remove { part } => part.clone(),
+    };
+    let named = |e: &InkPartEdit| match e {
+        InkPartEdit::Add { part: p, .. }
+        | InkPartEdit::Replace { part: p, .. }
+        | InkPartEdit::Remove { part: p } => *p == part,
+    };
+    let Some(at) = list.iter().position(named) else {
+        list.push(edit);
+        return;
+    };
+    match (&list[at], edit) {
+        (InkPartEdit::Add { shape, .. }, InkPartEdit::Replace { inkml, frame, .. }) => {
+            let shape = *shape;
+            list[at] = InkPartEdit::Add {
+                part,
+                inkml,
+                frame,
+                shape,
+            };
+        }
+        (InkPartEdit::Add { .. }, InkPartEdit::Remove { .. }) => {
+            list.remove(at);
+        }
+        (InkPartEdit::Replace { .. }, InkPartEdit::Replace { inkml, frame, .. }) => {
+            list[at] = InkPartEdit::Replace { part, inkml, frame };
+        }
+        (InkPartEdit::Replace { .. }, InkPartEdit::Remove { .. }) => {
+            list[at] = InkPartEdit::Remove { part };
+        }
+        (InkPartEdit::Remove { .. }, InkPartEdit::Add { inkml, frame, .. }) => {
+            list[at] = InkPartEdit::Replace { part, inkml, frame };
+        }
+        // An edit the package cannot take after the one before it (a part added twice, a part
+        // changed after it was taken out) is kept in order, so applying the list refuses it as
+        // applying the edits would.
+        (_, other) => list.push(other),
+    }
+}
+
+/// The part names a package holds once `edits` are written.
+fn note_names(names: &mut BTreeSet<String>, edits: &[InkPartEdit]) {
+    for edit in edits {
+        match edit {
+            InkPartEdit::Add { part, .. } => {
+                names.insert(part.clone());
+            }
+            InkPartEdit::Remove { part } => {
+                names.remove(part);
+            }
+            InkPartEdit::Replace { .. } => {}
+        }
+    }
+}
+
+impl Session {
+    /// Writes the changes this session holds in memory only into the PPTX package it was
+    /// opened from and returns the package: the ink edits and the slides hidden from the show,
+    /// each written as a file is written ([`slideglance_pptx::set_slide_ink`]), every other
+    /// entry as it was stored. `Written::warnings` names what the write lost: a digital
+    /// signature over a part it changed is dropped. Afterwards [`Session::package_changed`] is
+    /// false until the next change.
+    ///
+    /// # Errors
+    ///
+    /// [`SessionError::NoPackage`] for a session that did not open a PPTX package from memory
+    /// (a package read from a file is written as it changes); the package refusing a change as
+    /// [`SessionError::InkPackage`] or [`SessionError::Package`].
+    pub fn export_package(&mut self) -> Result<Written, SessionError> {
+        let held = self.held.as_mut().ok_or(SessionError::NoPackage)?;
+        let written = held.write()?;
+        held.changed = false;
+        Ok(written)
+    }
+
+    /// Whether the session holds a change [`Session::export_package`] has yet to write: false
+    /// for a session that holds no package from memory.
+    #[must_use]
+    pub fn package_changed(&self) -> bool {
+        self.held.as_ref().is_some_and(|h| h.changed)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use slideglance_pptx::InkFrame;
+
+    use super::*;
+
+    const FRAME: InkFrame = InkFrame {
+        x: 0,
+        y: 0,
+        cx: 1,
+        cy: 1,
+    };
+
+    fn add(part: &str, ink: &str, shape: u64) -> InkPartEdit {
+        InkPartEdit::Add {
+            part: part.into(),
+            inkml: ink.as_bytes().to_vec(),
+            frame: FRAME,
+            shape,
+        }
+    }
+
+    fn replace(part: &str, ink: &str) -> InkPartEdit {
+        InkPartEdit::Replace {
+            part: part.into(),
+            inkml: ink.as_bytes().to_vec(),
+            frame: FRAME,
+        }
+    }
+
+    fn remove(part: &str) -> InkPartEdit {
+        InkPartEdit::Remove { part: part.into() }
+    }
+
+    fn composed(edits: Vec<InkPartEdit>) -> Vec<InkPartEdit> {
+        let mut list = Vec::new();
+        for e in edits {
+            compose(&mut list, e);
+        }
+        list
+    }
+
+    #[test]
+    fn a_part_added_and_changed_is_added_with_its_last_strokes_and_keeps_its_shape() {
+        assert_eq!(
+            composed(vec![add("a", "1", 7), replace("a", "2"), replace("a", "3")]),
+            vec![add("a", "3", 7)]
+        );
+    }
+
+    #[test]
+    fn a_part_added_and_taken_out_was_never_there() {
+        assert_eq!(
+            composed(vec![add("a", "1", 7), add("b", "2", 8), remove("a")]),
+            vec![add("b", "2", 8)]
+        );
+    }
+
+    #[test]
+    fn a_part_of_the_file_changed_and_taken_out_is_taken_out() {
+        assert_eq!(
+            composed(vec![replace("a", "1"), replace("a", "2"), remove("a")]),
+            vec![remove("a")]
+        );
+    }
+
+    #[test]
+    fn a_part_taken_out_and_added_again_under_its_name_is_changed() {
+        assert_eq!(
+            composed(vec![remove("a"), add("a", "9", 3)]),
+            vec![replace("a", "9")]
+        );
+        // And the same again, after it was added anew and taken out.
+        assert_eq!(
+            composed(vec![
+                remove("a"),
+                add("a", "9", 3),
+                remove("a"),
+                add("a", "8", 4)
+            ]),
+            vec![replace("a", "8")]
+        );
+    }
+
+    #[test]
+    fn edits_the_package_cannot_take_in_order_stay_in_order_to_be_refused() {
+        assert_eq!(
+            composed(vec![add("a", "1", 1), add("a", "2", 2)]),
+            vec![add("a", "1", 1), add("a", "2", 2)]
+        );
+    }
+
+    #[test]
+    fn the_names_follow_the_edits_recorded() {
+        let mut held = Held::new(PackageBytes::from(Vec::new()), ReadLimits::default());
+        held.names = Some(BTreeSet::from(["x".to_string()]));
+        held.record_ink(0, &[add("a", "1", 1), remove("x")]);
+        assert_eq!(held.names(), &BTreeSet::from(["a".to_string()]));
+        held.record_ink(0, &[remove("a")]);
+        assert!(held.names().is_empty());
+    }
+}
