@@ -641,6 +641,7 @@ mod tests {
             Ok(InkSaved {
                 saved,
                 added: Vec::new(),
+                ticket: 0,
             })
         };
         v.ink_answered(saved(Saved::FileSignatureDropped));
