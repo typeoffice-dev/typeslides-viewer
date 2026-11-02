@@ -85,6 +85,7 @@ mod ink_aids;
 mod ink_edit;
 mod ink_replay;
 mod ink_ruler;
+mod ink_segments;
 mod ink_select;
 mod ink_shapes;
 mod inking;

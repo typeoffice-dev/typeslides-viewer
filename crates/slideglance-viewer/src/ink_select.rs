@@ -4,7 +4,11 @@
 //! lasso that picks every stroke more than half of whose points it holds. Everything here is in
 //! screen points; the caller maps the move it answers onto the strokes' own space.
 
+use std::cell::Cell;
+
 use egui::{Pos2, Rect, Vec2};
+
+use crate::ink_segments::bounds_of;
 
 /// How near a corner of the picked box a press takes its handle, in screen points.
 pub(crate) const HANDLE_REACH: f32 = 8.0;
@@ -116,27 +120,92 @@ impl Dragging {
     }
 }
 
-/// Whether the lasso through `lasso` holds more than half of `points`.
-pub(crate) fn lassoed(points: &[Pos2], lasso: &[Pos2]) -> bool {
-    if lasso.len() < 3 || points.is_empty() {
-        return false;
-    }
-    let inside = points.iter().filter(|p| inside(**p, lasso)).count();
-    inside * 2 > points.len()
+/// A lasso as a polygon read quickly: its edges are listed by the bands of height they span, so
+/// a point is tested against the few edges at its height, not every edge of the ring.
+#[derive(Debug)]
+pub(crate) struct Lasso {
+    ring: Vec<Pos2>,
+    bounds: Rect,
+    bands: Vec<Vec<usize>>,
+    /// How many edges were tested against a point so far.
+    tested: Cell<u64>,
 }
 
-/// Whether `p` stands inside the polygon `ring` (even-odd rule).
-fn inside(p: Pos2, ring: &[Pos2]) -> bool {
-    let mut odd = false;
-    let mut j = ring.len() - 1;
-    for i in 0..ring.len() {
-        let (a, b) = (ring[i], ring[j]);
-        if (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x {
-            odd = !odd;
+impl Lasso {
+    /// The lasso through `ring`; `None` for fewer than three points or points that are not
+    /// finite.
+    pub(crate) fn new(ring: &[Pos2]) -> Option<Lasso> {
+        if ring.len() < 3 || ring.iter().any(|p| !(p.x.is_finite() && p.y.is_finite())) {
+            return None;
         }
-        j = i;
+        let bounds = bounds_of(ring);
+        let mut lasso = Lasso {
+            ring: ring.to_vec(),
+            bounds,
+            bands: vec![Vec::new(); ring.len()],
+            tested: Cell::new(0),
+        };
+        for i in 0..ring.len() {
+            let (a, b) = (ring[i], ring[(i + ring.len() - 1) % ring.len()]);
+            let (from, to) = (lasso.band(a.y.min(b.y)), lasso.band(a.y.max(b.y)));
+            for band in from..=to {
+                lasso.bands[band].push(i);
+            }
+        }
+        Some(lasso)
     }
-    odd
+
+    /// The band the height `y` lies in.
+    fn band(&self, y: f32) -> usize {
+        let height = self.bounds.height();
+        if height <= 0.0 {
+            return 0;
+        }
+        let share = ((y - self.bounds.min.y) / height).clamp(0.0, 1.0);
+        ((share * self.bands.len() as f32) as usize).min(self.bands.len() - 1)
+    }
+
+    /// Whether the lasso holds more than half of `points`.
+    pub(crate) fn holds(&self, points: &[Pos2]) -> bool {
+        let mut inside = 0;
+        for (seen, p) in points.iter().enumerate() {
+            if self.contains(*p) {
+                inside += 1;
+            }
+            // Settled once the rest cannot change the answer.
+            let left = points.len() - seen - 1;
+            if inside * 2 > points.len() || (inside + left) * 2 <= points.len() {
+                break;
+            }
+        }
+        inside * 2 > points.len()
+    }
+
+    /// How many edges were tested against a point so far.
+    #[cfg(test)]
+    pub(crate) fn tested(&self) -> u64 {
+        self.tested.get()
+    }
+
+    /// Whether `p` stands inside the polygon (even-odd rule).
+    fn contains(&self, p: Pos2) -> bool {
+        if !self.bounds.contains(p) {
+            return false;
+        }
+        let edges = &self.bands[self.band(p.y)];
+        self.tested.set(self.tested.get() + edges.len() as u64);
+        let mut odd = false;
+        for &i in edges {
+            let (a, b) = (
+                self.ring[i],
+                self.ring[(i + self.ring.len() - 1) % self.ring.len()],
+            );
+            if (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x {
+                odd = !odd;
+            }
+        }
+        odd
+    }
 }
 
 #[cfg(test)]
@@ -192,7 +261,65 @@ mod tests {
         ];
         let mostly = [pos2(10.0, 10.0), pos2(50.0, 50.0), pos2(150.0, 50.0)];
         let barely = [pos2(90.0, 10.0), pos2(150.0, 50.0), pos2(170.0, 50.0)];
-        assert!(lassoed(&mostly, &lasso));
-        assert!(!lassoed(&barely, &lasso));
+        let lasso = Lasso::new(&lasso).unwrap();
+        assert!(lasso.holds(&mostly));
+        assert!(!lasso.holds(&barely));
+        assert!(Lasso::new(&[pos2(0.0, 0.0), pos2(1.0, 1.0)]).is_none());
+    }
+
+    /// The even-odd test of a point against every edge of the ring.
+    fn inside_every_edge(p: Pos2, ring: &[Pos2]) -> bool {
+        let mut odd = false;
+        let mut j = ring.len() - 1;
+        for i in 0..ring.len() {
+            let (a, b) = (ring[i], ring[j]);
+            if (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x {
+                odd = !odd;
+            }
+            j = i;
+        }
+        odd
+    }
+
+    /// A ring of `n` points winding about (500, 500) with a ragged radius.
+    fn ragged_ring(n: usize) -> Vec<Pos2> {
+        (0..n)
+            .map(|i| {
+                let angle = i as f32 / n as f32 * std::f32::consts::TAU;
+                let radius = 300.0 + 80.0 * libm::sinf(angle * 7.0) + (i % 5) as f32 * 4.0;
+                pos2(
+                    500.0 + radius * libm::cosf(angle),
+                    500.0 + radius * libm::sinf(angle),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_lasso_holds_the_points_the_even_odd_rule_over_every_edge_holds() {
+        let ring = ragged_ring(200);
+        let lasso = Lasso::new(&ring).unwrap();
+        for x in (0..1000).step_by(13) {
+            for y in (0..1000).step_by(17) {
+                let p = pos2(x as f32, y as f32);
+                assert_eq!(lasso.contains(p), inside_every_edge(p, &ring), "{p:?}");
+            }
+        }
+    }
+
+    /// 500 strokes of 2,000 points against a lasso of 4,096 points: testing each point against
+    /// every edge is 4,096,000,000 edge tests.
+    #[test]
+    fn a_lasso_of_four_thousand_points_over_a_million_points_tests_few_edges() {
+        let lasso = Lasso::new(&ragged_ring(4096)).unwrap();
+        let mut held = 0;
+        for stroke in 0..500 {
+            let points: Vec<Pos2> = (0..2000)
+                .map(|k| pos2(k as f32 * 0.5, stroke as f32 * 2.0))
+                .collect();
+            held += usize::from(lasso.holds(&points));
+        }
+        assert!(held > 0);
+        assert!(lasso.tested() < 40_000_000, "{}", lasso.tested());
     }
 }

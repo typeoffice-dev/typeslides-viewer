@@ -34,11 +34,10 @@ use slideglance_look::tokens::show::{SLIDE_ZOOM, ZOOM_ARROW_STEP};
 use slideglance_model::ink::InkEffect;
 
 use crate::components::GridKey;
-use crate::ink_aids::{
-    HOLD_TO_STRAIGHTEN, erased, segment_erased, smoothed, snapped, straightened, touches,
-};
+use crate::ink_aids::{HOLD_TO_STRAIGHTEN, erased, smoothed, snapped, straightened, touches};
 use crate::ink_edit::now_ms;
 use crate::ink_ruler::{Edge, Ruler};
+use crate::ink_segments::{Sheet, WORK_LIMIT};
 use crate::ink_shapes::recognised;
 use crate::normal::ListMotion;
 
@@ -480,27 +479,26 @@ impl Ink {
         let Some(strokes) = self.slides.get_mut(key) else {
             return false;
         };
-        let lines: Vec<Vec<Pos2>> = strokes.iter().map(|s| s.points.clone()).collect();
-        let mut touched = false;
+        let mut sheet = Sheet::new(
+            strokes
+                .iter()
+                .map(|s| (s.points.clone(), s.reach()))
+                .collect(),
+            WORK_LIMIT,
+        );
+        if !sheet.erase(at, reach) {
+            return false;
+        }
         let mut out = Vec::with_capacity(strokes.len());
         for (i, s) in strokes.drain(..).enumerate() {
-            let others: Vec<&[Pos2]> = lines
-                .iter()
-                .enumerate()
-                .filter(|(j, _)| *j != i)
-                .map(|(_, p)| p.as_slice())
-                .collect();
-            match segment_erased(&s.points, &others, at, reach + s.reach()) {
-                Some(pieces) => {
-                    touched = true;
-                    out.extend(pieces.into_iter().map(|points| s.along(points)));
-                }
+            match sheet.left(i) {
+                Some(runs) => out.extend(runs.into_iter().map(|points| s.along(points.to_vec()))),
                 None => out.push(s),
             }
         }
         out.truncate(MAX_STROKES);
         *strokes = out;
-        touched
+        true
     }
 
     /// The stroke of the slide `key` that `at` lies within `reach` of, the last drawn first.

@@ -504,15 +504,7 @@ impl Viewer {
     ) {
         let parts = self.ink.parts(deck, slide).to_vec();
         for part in parts {
-            let mut traces = part.traces.clone();
-            let mut touched = false;
-            for at in path {
-                if let Some(left) = erase_traces(&traces, *at, reach) {
-                    traces = left;
-                    touched = true;
-                }
-            }
-            if touched {
+            if let Some(traces) = erase_traces(&part.traces, path, reach) {
                 self.ink.change(deck, slide, &part.asset, |t| *t = traces);
             }
         }
@@ -530,9 +522,7 @@ impl Viewer {
         reach: f32,
     ) {
         self.ink.change_parts(deck, slide, |parts| {
-            for at in path {
-                erase_segments(parts, *at, reach);
-            }
+            erase_segments(parts, path, reach);
             Vec::new()
         });
     }
