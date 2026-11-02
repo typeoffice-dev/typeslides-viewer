@@ -23,6 +23,7 @@ import {
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { readPng } from "../lib/png.mjs";
+import { alive, reap, record } from "./registry.mjs";
 
 /// The bundle identifier of the scratch bundle; never the shipped app's.
 const BUNDLE_ID = "dev.slideglance.viewer.e2e";
@@ -31,6 +32,20 @@ const BUNDLE_ID = "dev.slideglance.viewer.e2e";
 /// certificate of this Mac's login keychain (`signing-identity.sh` makes it). Its private key
 /// stays in that keychain, never in a repository or a release.
 export const SIGNING_IDENTITY = "SlideGlance E2E";
+
+/// How long the launcher may take to start a viewer (it gives up after 60 s itself).
+const LAUNCH_TIMEOUT_MS = 75000;
+
+/// How long a started viewer may take to open its window and publish its controls: a loaded
+/// machine starts it slowly.
+const LAUNCH_WAIT_MS = 60000;
+
+/// How many times the window's pixels are asked for before the capture fails: a window that is
+/// being moved, covered or minimised has no image for a moment.
+const CAPTURE_TRIES = 6;
+
+/// How long one `screencapture` may take before it counts as failed.
+const CAPTURE_TIMEOUT_MS = 20000;
 
 /// How long `codesign` may take: a keychain prompt waiting for the person is a failure, not a wait.
 const SIGN_TIMEOUT_MS = 60000;
@@ -177,17 +192,36 @@ export class App {
     const launchArgs = [lane.app];
     for (const [k, v] of Object.entries(environment)) launchArgs.push("--env", `${k}=${v}`);
     launchArgs.push("--", ...args);
-    const pid = Number(execFileSync(lane.launcher, launchArgs, { encoding: "utf8" }).trim());
-    const app = new App(lane, pid, home, before);
+    if (lane.aborted) throw new StepError("the scenario ran out of time: no viewer is started for it any more");
+    let pid;
+    try {
+      pid = Number(execFileSync(lane.launcher, launchArgs, { encoding: "utf8", timeout: LAUNCH_TIMEOUT_MS }).trim());
+    } catch (e) {
+      // A launch that timed out may still have started the viewer, whose pid was never printed:
+      // it is ended by its command line before the caller tries again.
+      await lane.reapUnknown();
+      throw e;
+    }
+    // A launcher that printed no pid started nothing the lane could name; pid 0 would be this
+    // process's own group.
+    if (!Number.isInteger(pid) || pid <= 0) throw new StepError(`the launcher printed no pid for ${lane.app}`);
+    record(pid, process.pid);
     lane.started.add(pid);
-    await app.until("the window opens", async () => (await app.window()).ok);
-    await app.driver.ask({ op: "activate", pid });
-    lane.bursts.push({ pid, started: Date.now() });
-    // AccessKit builds the tree on the first query; the frame after it publishes the nodes.
-    await app.until("the window publishes its controls", async () => {
-      const found = await app.driver.ask({ op: "find", match: { role: "AXButton" } });
-      return found.ok;
-    });
+    const app = new App(lane, pid, home, before);
+    try {
+      await app.until("the window opens", async () => (await app.window()).ok, LAUNCH_WAIT_MS);
+      await app.driver.ask({ op: "activate", pid });
+      lane.bursts.push({ pid, started: Date.now() });
+      // AccessKit builds the tree on the first query; the frame after it publishes the nodes.
+      await app.until("the window publishes its controls", async () => {
+        const found = await app.driver.ask({ op: "find", match: { role: "AXButton" } });
+        return found.ok;
+      }, LAUNCH_WAIT_MS);
+    } catch (e) {
+      // A viewer that never came up is not the caller's to stop: it would stay as a window.
+      await app.stop();
+      throw e;
+    }
     return app;
   }
 
@@ -359,10 +393,25 @@ export class App {
   /// frame, texts } with `frame` in points and the texts the window publishes; written to
   /// `file`.
   async capture(file) {
-    const w = await this.window();
-    const number = mainNumber(w.windows);
+    let w = await this.window();
+    let number = mainNumber(w.windows);
     if (!number) throw new StepError("capture: the window has no window number");
-    execFileSync("/usr/sbin/screencapture", ["-x", "-o", `-l${number}`, file]);
+    for (let tries = 1; ; tries++) {
+      try {
+        execFileSync("/usr/sbin/screencapture", ["-x", "-o", `-l${number}`, file], { timeout: CAPTURE_TIMEOUT_MS });
+        break;
+      } catch (e) {
+        if (tries >= CAPTURE_TRIES) {
+          throw new StepError(`capture: the window ${number} gave no image in ${CAPTURE_TRIES} tries: ${e.message}`);
+        }
+        // The window is brought forward again and its number read anew: the system makes no
+        // image of a window that is behind another or has changed its number.
+        await this.driver.ask({ op: "activate", pid: this.pid });
+        await sleep(300 * tries);
+        w = await this.window();
+        number = mainNumber(w.windows) ?? number;
+      }
+    }
     const image = readPng(file);
     const [, , width] = w.frame;
     return { image, scale: image.width / width, frame: w.frame, file, texts: await this.texts() };
@@ -388,7 +437,7 @@ export class App {
       } catch (e) {
         if (tries >= 4) {
           const [x, y, w, h] = win.bounds;
-          execFileSync("/usr/sbin/screencapture", ["-x", `-R${x},${y},${w},${h}`, file]);
+          execFileSync("/usr/sbin/screencapture", ["-x", `-R${x},${y},${w},${h}`, file], { timeout: CAPTURE_TIMEOUT_MS });
           break;
         }
         await sleep(250);
@@ -413,7 +462,7 @@ export class App {
 
   /// The pixels of the window numbered `number`, written to `file`.
   captureNumber(number, file) {
-    execFileSync("/usr/sbin/screencapture", ["-x", "-o", `-l${number}`, file]);
+    execFileSync("/usr/sbin/screencapture", ["-x", "-o", `-l${number}`, file], { timeout: CAPTURE_TIMEOUT_MS });
     return file;
   }
 
@@ -429,16 +478,12 @@ export class App {
 
   /// Ends the app and the driver, whatever state they are in.
   async stop() {
-    if (this.driver.closed) return;
-    await this.driver.ask({ op: "activate", pid: this.front.pid });
-    this.driver.close();
-    if (alive(this.pid)) {
-      try {
-        process.kill(this.pid, "SIGKILL");
-      } catch {
-        // Already gone.
-      }
+    if (!this.driver.closed) {
+      await this.driver.ask({ op: "activate", pid: this.front.pid });
+      this.driver.close();
     }
+    // Ended by its pid after its command line has been read back as the lane's viewer.
+    await reap(this.pid);
     this.lane.started.delete(this.pid);
   }
 
@@ -471,14 +516,7 @@ export function fits(node, match, chain = []) {
   return true;
 }
 
-export function alive(pid) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
+export { alive };
 
 export function removeTree(dir) {
   rmSync(dir, { recursive: true, force: true });

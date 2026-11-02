@@ -7,7 +7,8 @@ import { existsSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { alive, bundle } from "./app.mjs";
+import { bundle } from "./app.mjs";
+import { commandLine, forget, isLaneViewer, leftRunning, reap } from "./registry.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -92,16 +93,57 @@ export function desktopLane({ binary, scratch, fonts }) {
       const [windows, screens] = out.trim().split("\n").map((l) => JSON.parse(l));
       return { windows: windows.windows, screens: screens.screens };
     },
-    /// Ends every app the lane started that is still running.
+    /// Ends every viewer this lane process launched that is still running (by its pid, after its
+    /// command line has been read back), and every viewer a launch left unrecorded; returns what
+    /// was ended, as { pid, command }.
+    async sweep() {
+      const ended = [];
+      for (const pid of [...lane.started]) {
+        const r = await reap(pid);
+        if (r.result === "killed") ended.push({ pid, command: r.command });
+      }
+      lane.started.clear();
+      for (const { pid } of leftRunning(process.pid)) {
+        const r = await reap(pid);
+        if (r.result === "killed") ended.push({ pid, command: r.command });
+      }
+      // A display a scenario added and did not remove would stay for the next scenarios.
+      for (const child of lane.displays) {
+        if (child.exitCode === null) child.kill("SIGKILL");
+      }
+      lane.displays.clear();
+      return ended;
+    },
+    /// The lane as one scenario sees it: the same lane, with a flag the lane raises when the
+    /// scenario runs out of time, after which no viewer is started for it.
+    scope() {
+      const scoped = Object.create(lane);
+      scoped.aborted = false;
+      return scoped;
+    },
+    /// Ends the running viewers this lane did not record as started (a launch that gave no pid).
+    async reapUnknown() {
+      for (const { pid } of leftRunning(process.pid)) {
+        if (!lane.started.has(pid)) await reap(pid);
+      }
+    },
+    /// The viewers an earlier lane left running, as { pid, command }.
+    strays() {
+      return leftRunning(process.pid, { earlier: true });
+    },
+    /// Ends every app the lane started that is still running (synchronously: it runs on the
+    /// signals that end the lane), then the displays it added.
     close() {
       for (const pid of lane.started) {
-        if (alive(pid)) {
+        const command = commandLine(pid);
+        if (isLaneViewer(command)) {
           try {
             process.kill(pid, "SIGKILL");
           } catch {
             // Gone between the check and the kill.
           }
         }
+        forget(pid);
       }
       lane.started.clear();
       for (const child of lane.displays) {

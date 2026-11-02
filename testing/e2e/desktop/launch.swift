@@ -53,7 +53,7 @@ NSWorkspace.shared.openApplication(at: bundle, configuration: configuration) { a
     }
     done.signal()
 }
-if done.wait(timeout: .now() + 30) == .timedOut {
+if done.wait(timeout: .now() + 60) == .timedOut {
     FileHandle.standardError.write("launch: timed out\n".data(using: .utf8)!)
 }
 exit(status)

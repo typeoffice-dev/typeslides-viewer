@@ -145,6 +145,40 @@ function findSg(builder) {
   return found;
 }
 
+/// How long one desktop scenario may take before the lane ends it (`--scenario-timeout`, ms).
+const SCENARIO_TIMEOUT_MS = Number(opts["scenario-timeout"] ?? 600000);
+/// The viewers of earlier runs found at the start, with their pids and command lines.
+const strayed = [];
+
+/// Runs the desktop scenario `s` and, however it ends (passed, failed or out of time), ends every
+/// viewer it left running: a scenario starts none that outlives it.
+async function desktopScenario(shared, lane, s) {
+  const scoped = lane.scope();
+  await scenario(s.id, async (rec) => {
+    let timer;
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        scoped.aborted = true;
+        reject(new Error(`the scenario ran past ${SCENARIO_TIMEOUT_MS} ms and was ended`));
+      }, SCENARIO_TIMEOUT_MS);
+    });
+    try {
+      const running = s.run({ ...shared, lane: scoped, rec });
+      // A scenario that is ended while it still waits fails later, on its own: that is not news.
+      running.catch(() => {});
+      await Promise.race([running, timeout]);
+    } finally {
+      clearTimeout(timer);
+      scoped.aborted = true;
+      const left = await lane.sweep();
+      for (const { pid, command } of left) {
+        rec.notes.push(`left running, ended by the lane: pid ${pid}: ${command}`);
+        console.log(`⚠ ${s.id} left a viewer running, ended: pid ${pid}: ${command}`);
+      }
+    }
+  });
+}
+
 async function scenario(id, fn) {
   if (opts.scenario && !opts.scenario.split(",").some((p) => id.startsWith(p))) return;
   const started = Date.now();
@@ -351,13 +385,20 @@ async function main() {
           fonts: resolve(opts.fonts),
         });
         live.lane = lane;
+        // A viewer an earlier lane left running holds a window that the scenarios would find
+        // beside their own: it is reported by pid and command line and ended.
+        for (const { pid, command } of lane.strays()) {
+          console.log(`⚠ a viewer of an earlier run was still running, ended: pid ${pid}: ${command}`);
+          strayed.push({ pid, command });
+        }
+        await lane.sweep();
         const before = lane.screen();
         // The mockup frames are light: the system is held light while the lane runs (a scenario
         // that turns it dark puts it back) and the person's appearance is restored after.
         live.dark = systemDark();
         if (live.dark) setSystemDark(false);
         try {
-          for (const s of desktop) await scenario(s.id, (rec) => s.run({ ...shared, lane, rec }));
+          for (const s of desktop) await desktopScenario(shared, lane, s);
         } finally {
           lane.close();
           if (live.dark) setSystemDark(true);
