@@ -100,13 +100,13 @@ impl Viewer {
             Need::Media => self.has_media(),
             Need::InkPicked => !self.ink.picked.is_empty(),
             Need::InkUndo => {
-                self.ink.can_undo() || self.show_ink().is_some_and(|t| t.ink.can_undo())
+                self.ink.can_undo() || self.holds_strokes().is_some_and(|t| t.ink.can_undo())
             }
             Need::InkClip => !self.ink.clipboard.is_empty(),
             Need::Ruler => self.show_ink().is_some_and(|t| t.ruler.is_some()),
             Need::InkReplay => self.can_replay_ink(),
             Need::InkRedo => {
-                self.ink.can_redo() || self.show_ink().is_some_and(|t| t.ink.can_redo())
+                self.ink.can_redo() || self.holds_strokes().is_some_and(|t| t.ink.can_redo())
             }
             Need::Absent => false,
         };

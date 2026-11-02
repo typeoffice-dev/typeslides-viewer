@@ -308,6 +308,8 @@ impl App for FrameApp {
             .set_layout_size(Some(vec2(bounds.width() as f32, bounds.height() as f32)));
         let counts = std::mem::take(&mut self.shared.borrow_mut().click_counts);
         self.viewer.press_counts(counts);
+        let pen = self.shared.borrow().pen;
+        self.viewer.set_pen(pen);
         self.fonts.pump(ctx, &mut self.viewer);
         self.run_calls(ctx);
         if self.pdf.is_some()

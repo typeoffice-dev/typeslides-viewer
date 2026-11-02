@@ -524,6 +524,22 @@ impl Ink {
         }
     }
 
+    /// Puts `strokes` as the strokes of the slide `key`, forgetting what was undone and redone:
+    /// the strokes a host gives back to be shown.
+    pub(crate) fn load(&mut self, key: &str, mut strokes: Vec<Stroke>) {
+        self.undo.clear();
+        self.redo.clear();
+        strokes.truncate(MAX_STROKES);
+        match strokes.is_empty() {
+            true => {
+                self.slides.remove(key);
+            }
+            false => {
+                self.slides.insert(key.to_owned(), strokes);
+            }
+        }
+    }
+
     /// Takes every slide's strokes, by slide key, leaving no ink.
     pub(crate) fn take_all(&mut self) -> Vec<(String, Vec<Stroke>)> {
         self.drawing = None;

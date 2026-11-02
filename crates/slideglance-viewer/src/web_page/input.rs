@@ -147,6 +147,39 @@ pub fn count_clicks(
     )
 }
 
+/// What the browser's pointer events say of a pen: the pressure of the contact it makes, or none
+/// when no pen touches the canvas. A mouse and a finger give none: egui reads a finger's own
+/// pressure from its touch events, and a mouse has none.
+///
+/// eframe's web backend hands egui only the button and the position of a pointer, so a pen's
+/// pressure (`PointerEvent.pressure`) and the fact that it is a pen reach the viewer only here.
+pub fn track_pen(
+    canvas: &web_sys::HtmlCanvasElement,
+    tracked: impl Fn(Option<f32>) + Clone + 'static,
+) -> Vec<Listener> {
+    let mut listeners = Vec::new();
+    for name in ["pointerdown", "pointermove"] {
+        let tracked = tracked.clone();
+        listeners.extend(listen(
+            canvas.as_ref(),
+            name,
+            move |event: web_sys::PointerEvent| {
+                let touching = event.pointer_type() == "pen" && event.buttons() & 1 == 1;
+                tracked(touching.then(|| event.pressure().clamp(0.0, 1.0)));
+            },
+        ));
+    }
+    for name in ["pointerup", "pointercancel", "pointerleave"] {
+        let tracked = tracked.clone();
+        listeners.extend(listen(
+            canvas.as_ref(),
+            name,
+            move |_: web_sys::PointerEvent| tracked(None),
+        ));
+    }
+    listeners
+}
+
 /// Keeps the browser's own action for a key from running when `claims` says the key gives a
 /// command that runs now ([`crate::Viewer::claims_key`]): find in page for ⌘F, switching tabs for
 /// ⌘1, the page's zoom for ⌘+. The key still reaches the viewer, read as eframe reads it (the

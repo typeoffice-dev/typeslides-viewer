@@ -114,7 +114,6 @@ pub(super) fn stroke(stroke: &StrokeInfo) -> JsValue {
     o.into()
 }
 
-
 /// The find as `{ query, count, index }`, or `null` for none.
 pub(super) fn find(find: Option<&FindState>) -> JsValue {
     match find {
@@ -466,4 +465,72 @@ pub(super) fn ink_call(options: &JsValue) -> Result<(String, CallArgs), JsValue>
         );
     }
     Ok((id.to_owned(), args))
+}
+
+/// The strokes as the array `inkStrokes` resolves to.
+pub(super) fn strokes(strokes: &[StrokeInfo]) -> JsValue {
+    strokes.iter().map(stroke).collect::<Array>().into()
+}
+
+/// The strokes a host gives back: each `{ tool, color, width, points, pressure, at }` as `stroke`
+/// makes it (`slide` is the call's).
+pub(super) fn parse_strokes(slide: usize, value: &JsValue) -> Result<Vec<StrokeInfo>, JsValue> {
+    let bad = |what: &str| error("bad-arguments", what);
+    let Some(list) = value.dyn_ref::<Array>() else {
+        return Err(bad("strokes is an array"));
+    };
+    let floats = |v: &JsValue| -> Option<Vec<f32>> {
+        let array = v
+            .dyn_ref::<js_sys::Float32Array>()
+            .map(js_sys::Float32Array::to_vec);
+        array.or_else(|| {
+            v.dyn_ref::<Array>()?
+                .iter()
+                .map(|n| n.as_f64().map(|n| n as f32))
+                .collect()
+        })
+    };
+    let mut out = Vec::new();
+    for item in list.iter() {
+        let get = |name: &str| {
+            Reflect::get(&item, &JsValue::from_str(name)).unwrap_or(JsValue::UNDEFINED)
+        };
+        let tool = match get("tool").as_string().as_deref() {
+            Some("pen") => "pen",
+            Some("pencil") => "pencil",
+            Some("highlighter") => "highlighter",
+            _ => return Err(bad("a stroke's tool is pen, pencil or highlighter")),
+        };
+        let width = match get("width").as_string().as_deref() {
+            Some("thin") => "thin",
+            Some("thick") => "thick",
+            _ => "medium",
+        };
+        let rgb: Vec<f64> = get("color")
+            .dyn_ref::<Array>()
+            .map(|a| a.iter().filter_map(|n| n.as_f64()).collect())
+            .unwrap_or_default();
+        let [r, g, b] = rgb[..] else {
+            return Err(bad("a stroke's color is [r, g, b]"));
+        };
+        let byte = |n: f64| (0.0..=255.0).contains(&n).then_some(n as u8);
+        let (Some(r), Some(g), Some(b)) = (byte(r), byte(g), byte(b)) else {
+            return Err(bad("a stroke's color is [r, g, b] to 255"));
+        };
+        let points = floats(&get("points")).ok_or_else(|| bad("a stroke's points are numbers"))?;
+        let pressure = match get("pressure") {
+            v if v.is_null() || v.is_undefined() => None,
+            v => Some(floats(&v).ok_or_else(|| bad("a stroke's pressure is numbers"))?),
+        };
+        out.push(StrokeInfo {
+            slide,
+            tool,
+            color: [r, g, b],
+            width,
+            points,
+            pressure,
+            at: get("at").as_f64(),
+        });
+    }
+    Ok(out)
 }

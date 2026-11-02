@@ -382,6 +382,16 @@ impl Viewer {
         }
         let command =
             Command::from_id(id).ok_or_else(|| CallError::UnknownCommand(id.to_owned()))?;
+        // The normal view's ink tools are enabled while its ink tools bar is open, which a
+        // frameless viewer never draws: a call for a tool opens it, as 「그리기」 does.
+        if is_ink_tool(command)
+            && command != Command::Draw
+            && self.view == View::Normal
+            && !self.enabled(command)
+            && self.enabled(Command::Draw)
+        {
+            self.run(ctx, Command::Draw);
+        }
         if !self.enabled(command) {
             return Err(CallError::Disabled(id.to_owned()));
         }

@@ -20,16 +20,14 @@ mod support;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use egui::{
-    Event, Key, Modifiers, PointerButton, Pos2, Rect, TouchDeviceId, TouchId, TouchPhase, pos2,
-    vec2,
-};
+use egui::{Event, Key, Pos2, Rect, TouchDeviceId, TouchId, TouchPhase, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_l10n::{Language, Localizer};
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::keys::{VIEWER_SHOW_BAR_GRIP, VIEWER_SHOW_COLOR_WIDTH};
 use slideglance_viewer::{View, Viewer, resources};
+use support::pointer::{button, drag, line};
 use support::{Framed, framed, pptx_in, scratch, viewer_in};
 
 const WINDOW: (f32, f32) = (1280.0, 800.0);
@@ -80,47 +78,9 @@ fn run(h: &mut Harness<'static, Framed>, command: Command) {
     h.run();
 }
 
-fn button(pos: Pos2, pressed: bool) -> Event {
-    Event::PointerButton {
-        pos,
-        button: PointerButton::Primary,
-        pressed,
-        modifiers: Modifiers::NONE,
-    }
-}
-
-/// A drag through `points`: a press, moves and a release in frames.
-fn drag(h: &mut Harness<'static, Framed>, points: &[Pos2]) {
-    h.event(Event::PointerMoved(points[0]));
-    h.run();
-    h.event(button(points[0], true));
-    h.run();
-    for p in &points[1..] {
-        h.event(Event::PointerMoved(*p));
-        h.step();
-    }
-    h.event(button(points[points.len() - 1], false));
-    h.run();
-}
-
 /// The slide on the screen before any tool is on, as the screen reader finds it.
 fn slide_rect(h: &Harness<'static, Framed>) -> Rect {
     h.get_by_label("슬라이드 1").rect()
-}
-
-/// A line across the slide `slide` at the share `y` of its height from the share `x0` to `x1` of
-/// its width.
-fn line(slide: Rect, x0: f32, x1: f32, y: f32) -> Vec<Pos2> {
-    (0..=6)
-        .map(|i| {
-            let x = x0 + (x1 - x0) * i as f32 / 6.0;
-            slide.min
-                + egui::vec2(
-                    x * slide.width(),
-                    (y + 0.004 * (i % 2) as f32) * slide.height(),
-                )
-        })
-        .collect()
 }
 
 /// The normal view of the test deck with its slide drawn, the pen on.

@@ -83,6 +83,49 @@ fn width_name(width: Width) -> &'static str {
     }
 }
 
+/// The stroke a host gave back, in slide heights; `None` for one that cannot be drawn (fewer than
+/// two coordinates, a coordinate that is not finite, a tool that is not a pen's).
+fn stroke_of(info: &StrokeInfo, height: f32) -> Option<Stroke> {
+    if info.points.len() < 2
+        || !info.points.len().is_multiple_of(2)
+        || !info.points.iter().all(|v| v.is_finite())
+    {
+        return None;
+    }
+    let nib = match info.tool {
+        "pen" => Nib::Pen,
+        "pencil" => Nib::Effect(InkEffect::Pencil),
+        "highlighter" => Nib::Highlighter,
+        _ => return None,
+    };
+    let width = match info.width {
+        "thin" => Width::Thin,
+        "thick" => Width::Thick,
+        _ => Width::Medium,
+    };
+    let points: Vec<egui::Pos2> = info
+        .points
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|p| egui::pos2(p[0] / height, p[1] / height))
+        .collect();
+    let force = info
+        .pressure
+        .clone()
+        .filter(|f| f.len() == points.len() && f.iter().all(|v| v.is_finite()))
+        .unwrap_or_default();
+    let [r, g, b] = info.color;
+    Some(Stroke {
+        nib,
+        color: InkColor::Rgb(r, g, b),
+        width,
+        points,
+        force,
+        at: info.at,
+    })
+}
+
 fn nib_name(nib: Nib) -> &'static str {
     match nib {
         Nib::Highlighter => "highlighter",
@@ -141,6 +184,58 @@ impl Viewer {
         for info in infos {
             self.frame.push(FrameEvent::Ink(info));
         }
+    }
+
+    /// Tells the viewer the pressure of the pen touching the page (0 to 1), or `None` when none
+    /// does, as a page that sees the browser's pointer events does ([`track_pen`]): the strokes
+    /// drawn meanwhile take it as their pressure, and a pen draws whatever the setting for
+    /// fingers says.
+    ///
+    /// [`track_pen`]: crate::web_page::input::track_pen
+    pub fn set_pen(&mut self, pressure: Option<f32>) {
+        self.pen_pressure = pressure.filter(|p| p.is_finite());
+    }
+
+    /// The strokes the normal view holds for the host on the slide `slide` (`inkTarget` `host`),
+    /// in the order they were drawn.
+    #[must_use]
+    pub fn held_strokes(&self, slide: usize) -> Vec<StrokeInfo> {
+        let Some(key) = self
+            .deck()
+            .and_then(|d| d.slides.get(slide))
+            .map(|s| s.key.clone())
+        else {
+            return Vec::new();
+        };
+        self.drawing
+            .tools
+            .ink
+            .strokes(&key)
+            .iter()
+            .filter_map(|s| self.stroke_info(slide, s))
+            .collect()
+    }
+
+    /// Gives the normal view the strokes a host kept to show on the slide `slide`, in place of
+    /// the ones it holds there; they are shown and undone as strokes drawn. Says whether the
+    /// slide exists.
+    pub fn set_held_strokes(&mut self, slide: usize, strokes: &[StrokeInfo]) -> bool {
+        let Some(deck) = self.deck() else {
+            return false;
+        };
+        let Some(key) = deck.slides.get(slide).map(|s| s.key.clone()) else {
+            return false;
+        };
+        let height = slide_size(deck).1 as f32;
+        let made: Vec<Stroke> = strokes
+            .iter()
+            .filter_map(|s| stroke_of(s, height))
+            .collect();
+        self.drawing.tools.ink.load(&key, made);
+        // What is loaded is not asked of the presentation.
+        let held = self.drawing.tools.ink.strokes(&key).len();
+        self.drawing.sent.insert(key, held);
+        true
     }
 
     /// The stroke `stroke` drawn on the slide `slide`, as a host reads it.
