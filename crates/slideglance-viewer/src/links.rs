@@ -14,9 +14,11 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
 
+use egui::Context;
+#[cfg(not(target_arch = "wasm32"))]
+use egui::OpenUrl;
 #[cfg(not(target_arch = "wasm32"))]
 use egui::Ui;
-use egui::{Context, OpenUrl};
 use slideglance_canvas::DrawnSlide;
 use slideglance_draw::{Link, Run, SlideJump};
 use slideglance_l10n::{Args, Message};
@@ -105,6 +107,29 @@ pub(crate) enum Follow {
     Ask(LinkRequest),
     /// Nothing: a link whose scheme runs code (`javascript:`) is never followed.
     Refused,
+}
+
+/// Opens the checked web address in a new tab. In a browser the tab gets no `window.opener` and
+/// no referrer (`noopener,noreferrer`): eframe 0.37.0's own opener is `window.open(url,
+/// "_blank")`, which passes neither, so a page a deck names could navigate the page that opened
+/// it. Elsewhere the system opens it.
+fn open_web(ctx: &Context, address: &WebAddress) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = ctx;
+        let opened = web_sys::window().map(|window| {
+            window.open_with_url_and_target_and_features(
+                address.as_str(),
+                "_blank",
+                "noopener,noreferrer",
+            )
+        });
+        if let Some(Err(e)) = opened {
+            web_sys::console::warn_1(&e);
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    ctx.open_url(OpenUrl::new_tab(address.as_str()));
 }
 
 /// What a press on `link` asks for. A URL that names no web scheme is a file, as
@@ -266,7 +291,7 @@ impl Viewer {
         }
         match follow(link) {
             Follow::Jump(jump) => self.jump(jump),
-            Follow::Web(address) => ctx.open_url(OpenUrl::new_tab(address.as_str())),
+            Follow::Web(address) => open_web(ctx, &address),
             Follow::Ask(request) => self.ask_link(request),
             Follow::Refused => {}
         }
@@ -282,7 +307,7 @@ impl Viewer {
                 // With links "open" the embed opens a web address itself, as the framed viewer
                 // does; the host is told either way.
                 if self.frame.links_open {
-                    ctx.open_url(OpenUrl::new_tab(address.as_str()));
+                    open_web(ctx, &address);
                 }
                 LinkEvent {
                     kind: match address.as_str().starts_with("mailto:") {
@@ -628,6 +653,134 @@ mod tests {
             )
             .is_empty()
         );
+    }
+
+    /// The addresses the platform is asked to open when `link` is pressed in a frameless show.
+    fn opened(link: &Link, open: bool) -> Vec<String> {
+        let mut viewer = Viewer::default();
+        viewer.set_frameless(true);
+        viewer.set_links_open(open);
+        viewer.view = View::Show;
+        let ctx = Context::default();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            viewer.follow_link(ui.ctx(), link);
+        });
+        // The textures a pass made are given up, as a window would after drawing them.
+        out.textures_delta.clear();
+        out.platform_output
+            .commands
+            .iter()
+            .filter_map(|c| match c {
+                egui::OutputCommand::OpenUrl(open) => Some(open.url.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The addresses a deck can name that no mode may open: schemes that run code or read the
+    /// disk, the same schemes in other cases or behind white space and line breaks, control and
+    /// direction characters, user information, a mail address with more than a subject and a
+    /// body, and an address past the length limit.
+    fn hostile() -> Vec<String> {
+        let mut all: Vec<String> = [
+            "javascript:alert(1)",
+            "JaVaScRiPt:alert(1)",
+            " javascript:alert(1)",
+            "\tjavascript:alert(1)",
+            "\njavascript:alert(1)",
+            "java\nscript:alert(1)",
+            "java\tscript:alert(1)",
+            "data:text/html,<script>1</script>",
+            "DATA:text/html;base64,AAAA",
+            "vbscript:msgbox(1)",
+            "blob:https://a.com/3f2a",
+            "file:///etc/passwd",
+            "FILE:///etc/passwd",
+            "about:blank",
+            "chrome://settings",
+            "ms-msdt:/id",
+            "ftp://a.com/x",
+            "//a.com/x",
+            "https://a.com/\u{0}x",
+            "https://a.com/\u{7}",
+            "https://a.com/\u{85}x",
+            "https://a.com/\u{202e}x",
+            "https://a.com/\r\nHost: x",
+            "https://a.com/\nx",
+            "https://user:pw@a.com/x",
+            "https://a.com@evil.example/",
+            "https://a.com\\evil.example/",
+            "mailto:a@b.com?bcc=x@y.com",
+            "mailto:a@b.com?cc=x@y.com",
+            "mailto:a@b.com?attach=/etc/passwd",
+            "mailto:a@b.com?subject=x&bcc=y@z.com",
+            "mailto:a@b.com\nbcc:x@y.com",
+        ]
+        .map(str::to_owned)
+        .into();
+        all.push(format!("https://a.com/{}", "a".repeat(3000)));
+        all.push(format!("mailto:{}@b.com", "a".repeat(3000)));
+        all
+    }
+
+    /// A viewer told to leave links to its host opens nothing, whatever a deck names.
+    #[test]
+    fn with_links_left_to_the_host_no_address_is_opened() {
+        for url in hostile().into_iter().chain([
+            "https://example.com/a".to_owned(),
+            "HTTPS://Example.COM/A".to_owned(),
+            "mailto:a@example.com?subject=Hi".to_owned(),
+        ]) {
+            assert!(opened(&Link::Url(url.clone()), false).is_empty(), "{url:?}");
+        }
+        for link in [
+            Link::File("budget.xlsx".to_owned()),
+            Link::Presentation {
+                path: "other.pptx".to_owned(),
+                slide: None,
+            },
+            Link::Run(Run::Program("cmd.exe".to_owned())),
+            Link::Run(Run::Macro("Module1.Go".to_owned())),
+            Link::Run(Run::OleVerb(0)),
+        ] {
+            assert!(opened(&link, false).is_empty(), "{link:?}");
+        }
+    }
+
+    /// A viewer told to open links opens a web or mail address only written out again by the one
+    /// check (`WebAddress`), and none of the hostile ones; a file, another presentation, a
+    /// program, a macro and an object's action are never opened.
+    #[test]
+    fn with_links_opened_only_a_checked_web_or_mail_address_is_opened() {
+        let opens = |url: &str| opened(&Link::Url(url.to_owned()), true);
+        assert_eq!(
+            opens("HtTpS://Example.COM/A"),
+            vec!["https://example.com/A".to_owned()]
+        );
+        assert_eq!(
+            opens("  http://example.com/x  "),
+            vec!["http://example.com/x".to_owned()]
+        );
+        assert_eq!(
+            opens("mailto:a@example.com?subject=Q3%20report&body=Hi"),
+            vec!["mailto:a@example.com?subject=Q3%20report&body=Hi".to_owned()]
+        );
+        for url in hostile() {
+            assert!(opens(&url).is_empty(), "{url:?}");
+        }
+        for link in [
+            Link::File("budget.xlsx".to_owned()),
+            Link::Url("budget.xlsx".to_owned()),
+            Link::Presentation {
+                path: "other.pptx".to_owned(),
+                slide: None,
+            },
+            Link::Run(Run::Program("cmd.exe".to_owned())),
+            Link::Run(Run::Macro("Module1.Go".to_owned())),
+            Link::Run(Run::OleVerb(0)),
+        ] {
+            assert!(opened(&link, true).is_empty(), "{link:?}");
+        }
     }
 
     /// A hyperlink that names a web or mail address is followed only as the address written out
