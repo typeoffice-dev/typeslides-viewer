@@ -117,8 +117,9 @@ pub(super) struct Shared {
     pub(super) destroyed: bool,
     /// The media host of the view, which the page primes and resumes inside its own gestures.
     pub(super) media: Option<std::sync::Arc<WebMedia>>,
-    /// Whether the canvas ignores the keyboard (the host takes the keys).
-    pub(super) keyboard_off: bool,
+    /// Whether the canvas ignores the keyboard (the host takes the keys): a flag the page's
+    /// listeners read without borrowing the rest.
+    pub(super) keyboard_off: std::rc::Rc<std::cell::Cell<bool>>,
     /// Keys the host handed over to be read as if the canvas had got them.
     pub(super) keys: Vec<egui::Event>,
     /// Whether the page was in full screen at each change since the last frame, and whether
