@@ -146,9 +146,8 @@ impl Frame {
 }
 
 /// Whether `command` acts on the frame the viewer does not draw, which a frameless viewer
-/// never runs: its menus, panes and bars, its pages, its other windows, the views that are
-/// frames (the grid of all slides, the presenter view), and the PDF export and find, which are
-/// calls of their own. Every command is classified here, so a command added to the table has
+/// never runs: its menus, panes and bars, its pages, its other windows, the presenter view,
+/// and the PDF export and find, which are calls of their own. Every command is classified here, so a command added to the table has
 /// to be classified for this to compile.
 #[must_use]
 pub fn is_frame_command(command: Command) -> bool {
@@ -163,11 +162,9 @@ pub fn is_frame_command(command: Command) -> bool {
         | Command::CloseWindow
         | Command::NewWindow
         | Command::NextWindow
-        | Command::Sorter
         | Command::Notes
         | Command::Comments
         | Command::Presenter
-        | Command::AllSlides
         | Command::MoreOptions
         | Command::HidePresenter
         | Command::ShowPresenter
@@ -186,6 +183,8 @@ pub fn is_frame_command(command: Command) -> bool {
         | Command::NextResult
         | Command::PreviousResult
         | Command::Normal
+        | Command::Sorter
+        | Command::AllSlides
         | Command::Reading
         | Command::ZoomIn
         | Command::ZoomOut
@@ -288,7 +287,7 @@ impl Viewer {
         if on {
             self.answer_open();
             self.page = None;
-            if matches!(self.view, View::Sorter | View::Presenter) {
+            if self.view == View::Presenter {
                 self.set_view(View::Normal);
             }
         }
@@ -370,7 +369,8 @@ impl Viewer {
     pub(crate) fn show_frameless(&mut self, ui: &mut Ui) {
         self.begin_frame(ui);
         match self.view {
-            View::Normal | View::Sorter => self.frameless_normal(ui),
+            View::Normal => self.frameless_normal(ui),
+            View::Sorter => self.frameless_sorter(ui),
             View::Reading | View::Show | View::Presenter => self.show_view(ui),
         }
         self.draw_ahead(ui.ctx());

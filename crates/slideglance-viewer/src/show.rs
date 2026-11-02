@@ -545,7 +545,7 @@ impl Viewer {
     /// black, or the blank screen that covers it, and what a press on the slide does.
     pub(crate) fn frameless_play(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
-        if self.blank_screen(ui) {
+        if self.slide_grid(ui) || self.blank_screen(ui) {
             return;
         }
         let mut pressed = None;
