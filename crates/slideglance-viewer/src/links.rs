@@ -261,7 +261,7 @@ impl Viewer {
             return;
         }
         if self.frame.on {
-            self.link_to_host(link);
+            self.link_to_host(ctx, link);
             return;
         }
         match follow(link) {
@@ -274,18 +274,25 @@ impl Viewer {
 
     /// A frameless viewer follows a link to a slide itself and tells the host about every other
     /// one, which the host opens or not; a link that runs code is followed by nobody.
-    fn link_to_host(&mut self, link: &Link) {
+    fn link_to_host(&mut self, ctx: &Context, link: &Link) {
         let event = match follow(link) {
             Follow::Jump(jump) => return self.jump(jump),
             Follow::Refused => return,
-            Follow::Web(address) => LinkEvent {
-                kind: match address.as_str().starts_with("mailto:") {
-                    true => "mail",
-                    false => "url",
-                },
-                target: address.as_str().to_owned(),
-                slide: None,
-            },
+            Follow::Web(address) => {
+                // With links "open" the embed opens a web address itself, as the framed viewer
+                // does; the host is told either way.
+                if self.frame.links_open {
+                    ctx.open_url(OpenUrl::new_tab(address.as_str()));
+                }
+                LinkEvent {
+                    kind: match address.as_str().starts_with("mailto:") {
+                        true => "mail",
+                        false => "url",
+                    },
+                    target: address.as_str().to_owned(),
+                    slide: None,
+                }
+            }
             Follow::Ask(request) => match request {
                 LinkRequest::File { file } => LinkEvent {
                     kind: "file",
@@ -577,7 +584,7 @@ mod tests {
         let mut viewer = Viewer::default();
         viewer.set_frameless(true);
         let told = |viewer: &mut Viewer, link: Link| {
-            viewer.link_to_host(&link);
+            viewer.link_to_host(&Context::default(), &link);
             viewer
                 .take_events()
                 .into_iter()

@@ -52,7 +52,10 @@ pub struct View {
 /// Runs the viewer without its frame in `canvas`. `options` may carry `fontsUrl` (the folder the
 /// font files are fetched from, `fonts/` by default), `language` (`"ko"` or `"en"`, else the
 /// browser's) and `onlineVideo` (`true` for the built-in providers, `{ origins: [...] }` for the
-/// hosts a deck's online videos may play from; none by default). Resolves to the view once it draws.
+/// hosts a deck's online videos may play from; none by default) and `links` (`"host"`, the
+/// default: the embed opens no link itself and a `link` event tells the host; `"open"`: it opens
+/// a web address as the viewer does; a link to a slide stays inside either way). Resolves to the
+/// view once it draws.
 #[wasm_bindgen(js_name = createView)]
 pub fn create_view(canvas: web_sys::HtmlCanvasElement, options: JsValue) -> Promise {
     future_to_promise(async move {
@@ -63,6 +66,16 @@ pub fn create_view(canvas: web_sys::HtmlCanvasElement, options: JsValue) -> Prom
                 convert::hosted_faces(&index)?
             }
             _ => Vec::new(),
+        };
+        let links_open = match option_text(&options, "links").as_deref() {
+            None | Some("host") => false,
+            Some("open") => true,
+            Some(_) => {
+                return Err(convert::error(
+                    "bad-arguments",
+                    "links is \"host\" or \"open\"",
+                ));
+            }
         };
         let online_video = match Reflect::get(&options, &JsValue::from_str("onlineVideo")) {
             Ok(option) => convert::online_video(&option)?,
@@ -116,6 +129,7 @@ pub fn create_view(canvas: web_sys::HtmlCanvasElement, options: JsValue) -> Prom
             }
             let media =
                 FrameApp::configure(&mut viewer, &fonts, &drawn_in, languages, online_video);
+            viewer.set_links_open(links_open);
             viewer.look().apply(&creation.egui_ctx);
             fonts.set_repaint(&creation.egui_ctx);
             {

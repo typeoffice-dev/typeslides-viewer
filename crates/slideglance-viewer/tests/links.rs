@@ -30,6 +30,23 @@ fn app() -> Arc<AppFonts> {
 
 /// The test deck as a PPTX, its first slide covered by a rectangle whose click runs `action`.
 fn linked(action: &str) -> Vec<u8> {
+    link_package(&format!(r#"r:id="" action="{action}""#), None)
+}
+
+/// The test deck as a PPTX, its first slide covered by a rectangle that opens the web address
+/// `url` (an external hyperlink relationship of the slide).
+fn linked_to_web(url: &str) -> Vec<u8> {
+    link_package(
+        r#"r:id="rIdWeb""#,
+        Some(&format!(
+            r#"<Relationship Id="rIdWeb" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="{url}" TargetMode="External"/>"#
+        )),
+    )
+}
+
+/// The package whose first slide is covered by a rectangle with `attributes` on its
+/// `a:hlinkClick`, and `relationship` added to the slide's relationships.
+fn link_package(attributes: &str, relationship: Option<&str>) -> Vec<u8> {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../slideglance-canvas/tests/deck");
     let files = read_folder(&folder).expect("the deck reads");
     let package = export_pptx(&files, ENTRY, Some(&app())).expect("exported");
@@ -42,11 +59,23 @@ fn linked(action: &str) -> Vec<u8> {
         entry.read_to_end(&mut data).expect("read");
         if name == "ppt/slides/slide1.xml" {
             let cover = format!(
-                r#"<p:sp><p:nvSpPr><p:cNvPr id="900" name="link"><a:hlinkClick xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="" action="{action}"/></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="12192000" cy="6858000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="FFFFFF"><a:alpha val="1000"/></a:srgbClr></a:solidFill></p:spPr></p:sp></p:spTree>"#
+                r#"<p:sp><p:nvSpPr><p:cNvPr id="900" name="link"><a:hlinkClick xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" {attributes}/></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="12192000" cy="6858000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="FFFFFF"><a:alpha val="1000"/></a:srgbClr></a:solidFill></p:spPr></p:sp></p:spTree>"#
             );
             let text = String::from_utf8(data).expect("utf-8");
             assert!(text.contains("</p:spTree>"), "a shape tree");
             data = text.replacen("</p:spTree>", &cover, 1).into_bytes();
+        }
+        if let (Some(relationship), "ppt/slides/_rels/slide1.xml.rels") =
+            (relationship, name.as_str())
+        {
+            let text = String::from_utf8(data).expect("utf-8");
+            data = text
+                .replacen(
+                    "</Relationships>",
+                    &format!("{relationship}</Relationships>"),
+                    1,
+                )
+                .into_bytes();
         }
         out.start_file(
             name,
@@ -110,8 +139,13 @@ fn shown(action: &str) -> (Context, Viewer) {
 
 /// The deck linked by `action`, shown in a viewer that is frameless or not.
 fn shown_in(action: &str, frameless: bool) -> (Context, Viewer) {
+    shown_package(linked(action), frameless, None)
+}
+
+/// `package` shown in a viewer that is frameless (its links open as `open` says: the host's by
+/// default) or not.
+fn shown_package(package: Vec<u8>, frameless: bool, open: Option<bool>) -> (Context, Viewer) {
     let ctx = Context::default();
-    let package = linked(action);
     if let Err(e) = Session::view_pptx(
         PackageOrigin::Memory(package.clone().into()),
         &DESKTOP_READ_LIMITS,
@@ -127,6 +161,9 @@ fn shown_in(action: &str, frameless: bool) -> (Context, Viewer) {
     );
     assert_eq!(v.message(), None);
     v.set_frameless(frameless);
+    if let Some(open) = open {
+        v.set_links_open(open);
+    }
     v.go_to(0);
     v.set_view(View::Show);
     frame(&ctx, &mut v, Vec::new());
@@ -350,4 +387,51 @@ fn the_pointer_hides_when_it_rests_and_shows_again_when_it_moves() {
     v.set_pointer_kept(true);
     let out = frame_at(&ctx, &mut v, Vec::new(), 10.0);
     assert_ne!(out.platform_output.cursor_icon, CursorIcon::None);
+}
+
+/// Whether the frame opened `url` in a new tab.
+fn opened_url(out: &FullOutput, url: &str) -> bool {
+    out.platform_output
+        .commands
+        .iter()
+        .any(|c| matches!(c, egui::OutputCommand::OpenUrl(o) if o.url == url))
+}
+
+#[test]
+fn a_frameless_viewer_opens_no_web_link_unless_the_host_says_so() {
+    const URL: &str = "https://example.org/page";
+    // By default the host decides: it is told, and the embed opens nothing.
+    let (ctx, mut v) = shown_package(linked_to_web(URL), true, None);
+    v.take_events();
+    let out = press(&ctx, &mut v);
+    assert!(!opened_url(&out, URL), "the embed opened a link by itself");
+    let told = v.take_events();
+    assert!(
+        told.iter().any(|e| matches!(
+            e,
+            FrameEvent::Link(l) if l.kind == "url" && l.target == URL
+        )),
+        "{told:?}"
+    );
+    // With links "open" the viewer opens it as the framed viewer does, and still says so.
+    let (ctx, mut v) = shown_package(linked_to_web(URL), true, Some(true));
+    v.take_events();
+    let mut opened = false;
+    let button = |pressed| Event::PointerButton {
+        pos: pos2(640.0, 400.0),
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    frame(&ctx, &mut v, vec![Event::PointerMoved(pos2(640.0, 400.0))]);
+    for events in [vec![button(true)], vec![button(false)], Vec::new()] {
+        opened |= opened_url(&frame(&ctx, &mut v, events), URL);
+    }
+    assert!(opened, "links open lets the viewer open the address");
+    assert!(
+        v.take_events()
+            .iter()
+            .any(|e| matches!(e, FrameEvent::Link(l) if l.target == URL)),
+        "the host is told too"
+    );
 }
