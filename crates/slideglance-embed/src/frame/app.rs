@@ -1,0 +1,266 @@
+//! The frame of one canvas: the frameless viewer, its fonts, and the way the page's calls reach
+//! it and its events reach the page.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use eframe::{App, Frame};
+use egui::{Context, Ui, vec2};
+use slideglance_viewer::commands::Command;
+use slideglance_viewer::frameless::{CallArgs, FrameEvent, PromptKind};
+use slideglance_viewer::web_media::{Layout, WebMedia};
+use slideglance_viewer::web_page::fonts::Fonts;
+use slideglance_viewer::web_page::input::{coarse_pointer, fit_canvas, reduced_motion};
+use slideglance_viewer::{AheadLimits, Viewer};
+use wasm_bindgen::JsCast as _;
+use wasm_bindgen::prelude::JsValue;
+
+use super::calls::{Call, Delivery, Settle, Shared};
+use super::convert;
+
+/// The most pixels a still frame of the show rasterises ahead on the page: the viewer web app's.
+const AHEAD_PIXELS: usize = 65_536;
+
+/// The open a Promise waits for: settled when the presentation is shown or the open ends.
+struct PendingOpen {
+    settle: Settle,
+    /// The question the open was stopped by, until it is answered.
+    asked: Option<PromptKind>,
+}
+
+pub(super) struct FrameApp {
+    pub(super) viewer: Viewer,
+    pub(super) fonts: Fonts,
+    pub(super) shared: Rc<RefCell<Shared>>,
+    pub(super) canvas: web_sys::HtmlCanvasElement,
+    open: Option<PendingOpen>,
+    delivery: Delivery,
+}
+
+impl FrameApp {
+    pub(super) fn new(
+        viewer: Viewer,
+        fonts: Fonts,
+        shared: Rc<RefCell<Shared>>,
+        canvas: web_sys::HtmlCanvasElement,
+    ) -> Self {
+        FrameApp {
+            viewer,
+            fonts,
+            shared,
+            canvas,
+            open: None,
+            delivery: Delivery::default(),
+        }
+    }
+
+    /// The viewer as the page's embedding runs it.
+    pub(super) fn configure(
+        viewer: &mut Viewer,
+        fonts: &Fonts,
+        canvas: &web_sys::HtmlCanvasElement,
+        languages: Vec<String>,
+    ) {
+        if let Some(store) = fonts.store() {
+            viewer.set_font_store(store);
+        }
+        // The page's frames and its drawing share one thread: a still frame of the show draws
+        // ahead only slides already laid out, and no raster past a size it makes within a frame.
+        viewer.set_ahead(AheadLimits {
+            layers: 1,
+            lay_out: false,
+            pixels: Some(AHEAD_PIXELS),
+        });
+        viewer.set_system_languages(languages);
+        // The media of a show play in elements over the canvas, in the element it stands in.
+        viewer.set_media_host(Arc::new(WebMedia::over(Layout {
+            canvas: Some(canvas.clone()),
+            container: canvas
+                .parent_element()
+                .and_then(|parent| parent.dyn_into::<web_sys::HtmlElement>().ok()),
+        })));
+        viewer.set_frameless(true);
+    }
+
+    /// Runs the calls the page queued since the last frame.
+    fn run_calls(&mut self, ctx: &Context) {
+        loop {
+            let Some(call) = self.shared.borrow_mut().calls.pop_front() else {
+                return;
+            };
+            match call {
+                Call::Run { id, args, settle } => self.run(ctx, &id, &args, settle),
+                Call::Can { id, settle } => {
+                    let can = Command::from_id(&id).is_some_and(|c| self.viewer.enabled(c));
+                    self.delivery.settle(settle, Ok(JsValue::from_bool(can)));
+                }
+                Call::Apply { apply, settle } => {
+                    let outcome = apply(&mut self.viewer);
+                    self.delivery.settle(settle, outcome);
+                }
+                Call::SetHosted { faces, settle } => {
+                    self.fonts.set_hosted(&mut self.viewer, faces);
+                    self.delivery.settle(settle, Ok(JsValue::UNDEFINED));
+                }
+                Call::Fetched { settle } => {
+                    let names = convert::names(&self.fonts.fetched());
+                    self.delivery.settle(settle, Ok(names));
+                }
+                Call::Commands { settle } => {
+                    let infos = self.viewer.command_infos();
+                    self.delivery.settle(settle, Ok(convert::commands(&infos)));
+                }
+                Call::Open {
+                    name,
+                    bytes,
+                    settle,
+                } => {
+                    // The first face of the font set decides what the deck is built with.
+                    if self.fonts.fetching() {
+                        self.shared.borrow_mut().calls.push_front(Call::Open {
+                            name,
+                            bytes,
+                            settle,
+                        });
+                        return;
+                    }
+                    self.open(&name, bytes, settle);
+                }
+            }
+        }
+    }
+
+    fn run(&mut self, ctx: &Context, id: &str, args: &CallArgs, settle: Settle) {
+        let outcome = match self.viewer.run_by_id(ctx, id, args) {
+            Ok(()) => {
+                self.cancelled_open(id, args);
+                Ok(JsValue::UNDEFINED)
+            }
+            Err(e) => Err(convert::call_error(&e)),
+        };
+        self.delivery.settle(settle, outcome);
+    }
+
+    /// Ends the open that waits for an answer when the call refused it.
+    fn cancelled_open(&mut self, id: &str, args: &CallArgs) {
+        let refused = match id {
+            "cancel" => true,
+            "answer-integrity" => args.flag(id, "open") == Ok(false),
+            "answer-repair" => args.flag(id, "repair") == Ok(false),
+            _ => false,
+        };
+        let asked = self.open.as_ref().and_then(|o| o.asked);
+        if refused
+            && matches!(
+                asked,
+                Some(PromptKind::Password | PromptKind::Integrity | PromptKind::Repair)
+            )
+        {
+            self.end_open(Err(convert::error("cancelled", "the open was cancelled")));
+        }
+    }
+
+    fn open(&mut self, name: &str, bytes: Vec<u8>, settle: Settle) {
+        if let Some(superseded) = self.open.take() {
+            let error = convert::error("superseded", "another presentation was opened");
+            self.delivery.settle(superseded.settle, Err(error));
+        }
+        let Some(fonts) = self.fonts.set() else {
+            let error = convert::error("fonts-unavailable", "the app font set did not arrive");
+            self.delivery.settle(settle, Err(error));
+            return;
+        };
+        let generation = fonts.generation();
+        let name = match name.is_empty() {
+            true => "presentation.pptx",
+            false => name,
+        };
+        self.open = Some(PendingOpen {
+            settle,
+            asked: None,
+        });
+        if self
+            .viewer
+            .open_bytes(name, bytes, Some(Arc::clone(&fonts)))
+        {
+            self.fonts.built_at(generation);
+        }
+    }
+
+    fn end_open(&mut self, outcome: Result<JsValue, JsValue>) {
+        if let Some(open) = self.open.take() {
+            self.delivery.settle(open.settle, outcome);
+        }
+    }
+
+    /// Turns the events of the frame into what the page gets, and ends the open they end.
+    fn deliver(&mut self, events: Vec<FrameEvent>) {
+        for event in events {
+            match &event {
+                FrameEvent::Opened { slides } => {
+                    let opened = js_sys::Object::new();
+                    let set = js_sys::Reflect::set(
+                        &opened,
+                        &JsValue::from_str("slides"),
+                        &JsValue::from_f64(*slides as f64),
+                    );
+                    if let Err(e) = set {
+                        web_sys::console::error_1(&e);
+                    }
+                    self.end_open(Ok(opened.into()));
+                }
+                FrameEvent::Refused(refused) => {
+                    let error = convert::error(refused.code, refused.code);
+                    self.end_open(Err(error));
+                }
+                FrameEvent::Prompt(prompt) => {
+                    if let Some(open) = &mut self.open {
+                        open.asked = Some(prompt.kind);
+                    }
+                }
+                FrameEvent::State { state, .. } => {
+                    let _ = state;
+                }
+                FrameEvent::OpenRequest => {}
+            }
+            let object = convert::event(&event);
+            if let FrameEvent::State { state, .. } = &event {
+                self.shared.borrow_mut().state = Some(convert::state(state));
+            }
+            self.delivery.events.push(object);
+        }
+        let delivery = std::mem::take(&mut self.delivery);
+        let listener = self.shared.borrow().listener.clone();
+        delivery.send(listener);
+    }
+}
+
+impl App for FrameApp {
+    fn logic(&mut self, ctx: &Context, _frame: &mut Frame) {
+        fit_canvas(&self.canvas, ctx);
+        if let Some(reduce) = reduced_motion() {
+            self.viewer.set_system_motion(reduce);
+        }
+        if let Some(touch) = coarse_pointer() {
+            self.viewer.set_touch_input(touch);
+        }
+        // The canvas is the window the viewer lays out in.
+        let bounds = self.canvas.get_bounding_client_rect();
+        self.viewer
+            .set_layout_size(Some(vec2(bounds.width() as f32, bounds.height() as f32)));
+        let counts = std::mem::take(&mut self.shared.borrow_mut().click_counts);
+        self.viewer.press_counts(counts);
+        self.fonts.pump(ctx, &mut self.viewer);
+        self.run_calls(ctx);
+        self.viewer.logic(ctx);
+        self.shared.borrow_mut().claimed = self.viewer.claimed_chords();
+    }
+
+    fn ui(&mut self, ui: &mut Ui, _frame: &mut Frame) {
+        self.viewer.show(ui);
+        self.shared.borrow_mut().text_field = self.viewer.text_field();
+        let events = self.viewer.take_events();
+        self.deliver(events);
+    }
+}

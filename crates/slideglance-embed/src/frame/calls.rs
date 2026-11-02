@@ -1,0 +1,175 @@
+//! The calls a host makes and the way they are answered.
+//!
+//! A frame holds the app, so a call from JavaScript cannot run the viewer where it is made. It
+//! is queued instead ([`Shared::calls`]) with the Promise it will settle, run at the start of
+//! the next frame, and its Promise settles after that frame ended, together with the events the
+//! frame made ([`Delivery`]): a host that awaits a call reads the state the call produced.
+
+use std::collections::VecDeque;
+
+use egui::{Context, Rect};
+use js_sys::{Function, Promise};
+use slideglance_font::HostedFace;
+use slideglance_viewer::Viewer;
+use slideglance_viewer::commands::Chord;
+use slideglance_viewer::frameless::CallArgs;
+use wasm_bindgen::JsCast as _;
+use wasm_bindgen::prelude::JsValue;
+use wasm_bindgen_futures::spawn_local;
+
+/// The two ends of a Promise a call settles.
+pub(super) struct Settle {
+    resolve: Function,
+    reject: Function,
+}
+
+impl Settle {
+    fn settle(self, outcome: Result<JsValue, JsValue>) {
+        let (function, value) = match outcome {
+            Ok(value) => (self.resolve, value),
+            Err(value) => (self.reject, value),
+        };
+        if let Err(e) = function.call1(&JsValue::UNDEFINED, &value) {
+            web_sys::console::error_1(&e);
+        }
+    }
+}
+
+/// A change to the viewer that takes a value, with what it answers.
+pub(super) type Apply = Box<dyn FnOnce(&mut Viewer) -> Result<JsValue, JsValue>>;
+
+/// A call waiting for the next frame.
+pub(super) enum Call {
+    /// Runs a command or answers a question by identifier.
+    Run {
+        id: String,
+        args: CallArgs,
+        settle: Settle,
+    },
+    /// Whether the command is enabled now.
+    Can { id: String, settle: Settle },
+    /// The command list.
+    Commands { settle: Settle },
+    /// Applies a call that takes a value and no command carries (`goTo`, `setZoom`, `find`) to
+    /// the viewer, through the same method the viewer's own screens call.
+    Apply { apply: Apply, settle: Settle },
+    /// Replaces the index of the faces the page's host serves.
+    SetHosted {
+        faces: Vec<HostedFace>,
+        settle: Settle,
+    },
+    /// The font files fetched.
+    Fetched { settle: Settle },
+    /// Opens the PPTX package `bytes`.
+    Open {
+        name: String,
+        bytes: Vec<u8>,
+        settle: Settle,
+    },
+}
+
+impl Call {
+    /// Rejects the Promise the call waits to settle.
+    pub(super) fn reject(self, error: &JsValue) {
+        let (Call::Run { settle, .. }
+        | Call::Can { settle, .. }
+        | Call::Commands { settle }
+        | Call::Apply { settle, .. }
+        | Call::SetHosted { settle, .. }
+        | Call::Fetched { settle }
+        | Call::Open { settle, .. }) = self;
+        settle.settle(Err(error.clone()));
+    }
+}
+
+/// What the calls, the page's callbacks and the frames hand each other.
+#[derive(Default)]
+pub(super) struct Shared {
+    /// The calls waiting for the next frame, oldest first.
+    pub(super) calls: VecDeque<Call>,
+    /// The click count of each primary press on the canvas since the last frame.
+    pub(super) click_counts: Vec<u32>,
+    /// The keys the viewer claims from the browser as of the last frame.
+    pub(super) claimed: Vec<Chord>,
+    /// Where the last frame drew a field that takes text, in CSS pixels of the canvas.
+    pub(super) text_field: Option<Rect>,
+    /// The host's callback for events.
+    pub(super) listener: Option<Function>,
+    /// The state the last `state` event gave.
+    pub(super) state: Option<JsValue>,
+    /// The app's context, which a call asks for the frame that runs it.
+    pub(super) repaint: Option<Context>,
+    /// Whether the view was destroyed.
+    pub(super) destroyed: bool,
+}
+
+impl Shared {
+    /// Queues the call `make` builds and answers the Promise it settles.
+    pub(super) fn promise(
+        shared: &std::rc::Rc<std::cell::RefCell<Shared>>,
+        make: impl FnOnce(Settle) -> Call,
+    ) -> Promise {
+        let mut make = Some(make);
+        let queue = std::rc::Rc::clone(shared);
+        Promise::new(&mut |resolve: Function, reject: Function| {
+            let Some(make) = make.take() else {
+                return;
+            };
+            let mut shared = queue.borrow_mut();
+            if shared.destroyed {
+                let error = super::convert::error("destroyed", "the view was destroyed");
+                if let Err(e) = reject.call1(&JsValue::UNDEFINED, &error) {
+                    web_sys::console::error_1(&e);
+                }
+                return;
+            }
+            shared.calls.push_back(make(Settle { resolve, reject }));
+            if let Some(ctx) = &shared.repaint {
+                ctx.request_repaint();
+            }
+        })
+    }
+}
+
+/// What one frame hands the page after it ended: the events for the host's callback, then the
+/// Promises the frame settled.
+#[derive(Default)]
+pub(super) struct Delivery {
+    pub(super) events: Vec<JsValue>,
+    pub(super) settled: Vec<(Settle, Result<JsValue, JsValue>)>,
+}
+
+impl Delivery {
+    pub(super) fn is_empty(&self) -> bool {
+        self.events.is_empty() && self.settled.is_empty()
+    }
+
+    pub(super) fn settle(&mut self, settle: Settle, outcome: Result<JsValue, JsValue>) {
+        self.settled.push((settle, outcome));
+    }
+
+    /// Hands the page the events and settles the Promises, outside the frame: the app is held
+    /// while a frame runs, and a host's callback may call the view.
+    pub(super) fn send(self, listener: Option<Function>) {
+        if self.is_empty() {
+            return;
+        }
+        spawn_local(async move {
+            if let Some(listener) = listener {
+                for event in &self.events {
+                    if let Err(e) = listener.call1(&JsValue::UNDEFINED, event) {
+                        web_sys::console::error_1(&e);
+                    }
+                }
+            }
+            for (settle, outcome) in self.settled {
+                settle.settle(outcome);
+            }
+        });
+    }
+}
+
+/// The `dyn_ref` of a callback a host gave, or none for something that is not a function.
+pub(super) fn function(value: &JsValue) -> Option<Function> {
+    value.dyn_ref::<Function>().cloned()
+}

@@ -36,6 +36,8 @@ use slideglance_pptx::{PackageOrigin, ReadLimits};
 use slideglance_session::{PartChanges, Session, SessionError, SourcePatch};
 
 #[cfg(target_arch = "wasm32")]
+pub mod frame;
+#[cfg(target_arch = "wasm32")]
 pub mod web;
 
 /// What one view's input did in a frame.
