@@ -3,7 +3,8 @@
 
     photo-deck.py <out folder> <slides> <distinct pictures> [<width> <height>]
 
-Each slide is one full-bleed JPEG photo (smooth colour waves plus noise, so it does not compress
+Each slide is one full-bleed JPEG photo (a picture with no geometry is drawn as nothing, so the
+picture says `geometry="rect"`) (smooth colour waves plus noise, so it does not compress
 away) and a title. Slide k shows picture k mod <distinct>; a copy of a picture carries its index
 after the JPEG's end marker, which decoders ignore and which makes its bytes, and so its decode
 cache key, its own. The deck folder needs a deck's theme and master: pass `--base <folder>` (a
@@ -92,7 +93,7 @@ def main():
                 'import { Picture, Slide, Title } from "@slideglance/components";\n\n'
                 f"export default function S{k}() {{\n  return (\n"
                 f'    <Slide layout="title-content" key="s{k}">\n'
-                f'      <Picture key="photo" src="img/p{k}.jpg" frame={{{{ x: "0cm", y: "0cm", width: "33.867cm", height: "19.05cm" }}}} />\n'
+                f'      <Picture key="photo" src="img/p{k}.jpg" geometry="rect" frame={{{{ x: "0cm", y: "0cm", width: "33.867cm", height: "19.05cm" }}}} />\n'
                 f"      <Title>Photo slide {k}</Title>\n    </Slide>\n  );\n}}\n"
             )
     with open(os.path.join(a.out, "deck.tsx"), "w") as f:
