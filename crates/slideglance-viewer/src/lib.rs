@@ -1191,6 +1191,7 @@ impl Viewer {
                 .map(|(i, _)| i)
                 .collect()
         });
+        self.frame.changed.note(changes.all, &changed);
         self.ink.forget_changed(changes.all, &changed);
         // The slides the show skips are read again for the slides the build changed.
         if let Some(built) = session.built() {

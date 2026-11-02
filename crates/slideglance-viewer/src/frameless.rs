@@ -20,6 +20,7 @@
 //! list, one entry for each slide the deck hides.
 
 mod args;
+mod deck;
 mod info;
 mod prompts;
 mod state;
@@ -27,6 +28,10 @@ mod state;
 use std::collections::VecDeque;
 
 pub use args::{ArgValue, CallArgs};
+pub use deck::{
+    DeckChanges, DeckInfo, NoteParagraph, NoteRun, OutlineEntry, SectionInfo, SlideInfo,
+    TransitionInfo,
+};
 use egui::{Context, Ui};
 pub use info::{Problem, Properties};
 pub use prompts::{Prompt, PromptKind, PromptReason};
@@ -132,6 +137,8 @@ pub(crate) struct Frame {
     pub(crate) password_tries: u32,
     /// Whether the slide shown was still being drawn at its last frame.
     pub(crate) drawing: bool,
+    /// The slides the builds changed since a host last took them.
+    pub(crate) changed: deck::Changed,
     /// Whether the question before a PDF export was answered, so the host may export.
     pub(crate) pdf_ready: bool,
     /// The question announced, and which try of the password it asked for.
