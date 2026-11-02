@@ -139,6 +139,17 @@ const changes = await inPage(`
   return { seen: seen.map((e) => ({ all: e.all, changed: e.changed })), hidden };`);
 check(changes.seen[0] && !changes.seen[0].all && JSON.stringify(changes.seen[0].changed) === "[1]" && changes.hidden, `a build names the slide it changed: ${JSON.stringify(changes.seen)}`);
 
+// The PPTX package: a slide hidden in memory is written into the package the deck came from.
+const exported = await inPage(`
+  await views[0].goTo(1);
+  await views[0].run("hide-slide");
+  await new Promise((done) => setTimeout(done, 1500));
+  const out = await views[0].exportPptx();
+  await views[0].run("unhide-slide");
+  await views[0].goTo(0);
+  return { head: String.fromCharCode(...out.bytes.slice(0, 2)), size: out.bytes.length, name: out.name, warnings: out.warnings };`);
+check(exported.head === "PK" && exported.size > 1000 && exported.name === "deck.pptx" && Array.isArray(exported.warnings), `exportPptx resolves with the package (${exported.size} bytes, ${exported.name})`);
+
 // Two canvases of one page: independent views, one compiled module.
 await page.locator("#second").check();
 await page.waitForFunction(() => globalThis.views.length === 2, null, { timeout: 60000 });
@@ -191,6 +202,8 @@ if (args.folder) {
   const notDeck = await inPage(`
     try { await views[0].openFiles({ "readme.txt": new Uint8Array([1]) }, { name: "x" }); return "ran"; }
     catch (e) { return e.code; }`);
+  const noPackage = await inPage(`try { await views[0].exportPptx(); return "ran"; } catch (e) { return e.code; }`);
+  check(noPackage === "no-package", `a folder deck has no package to export: ${noPackage}`);
   check(notDeck === "not-a-presentation-folder", "a folder without the deck module is refused: not-a-presentation-folder");
 }
 
