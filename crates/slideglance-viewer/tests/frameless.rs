@@ -955,3 +955,69 @@ fn a_presenter_pane_reads_the_slide_the_next_press_and_the_notes() {
     assert!(last.slide.is_some_and(|slide| slide > 0));
     assert!(last.elapsed_ms == 0 || last.slide_ms <= last.elapsed_ms);
 }
+
+/// Presses and releases `key` in the harness, then runs its frames.
+fn tap(h: &mut Harness<'_, Framed>, key: egui::Key) {
+    for pressed in [true, false] {
+        h.event(egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        });
+    }
+    h.run();
+}
+
+/// The show state a host reads: each tool by its name, the number typed before Return and the
+/// magnified slide, each field read from the show's own tools.
+#[test]
+fn the_show_state_names_each_tool_the_typed_number_and_the_zoom() {
+    let mut h = drawn(opened("frameless-show-fields", true));
+    call(&mut h, "from-start").unwrap();
+    for (id, tool) in [
+        ("pen", "pen"),
+        ("pencil", "pencil"),
+        ("highlighter", "highlighter"),
+        ("eraser", "eraser"),
+        ("part-eraser", "part-eraser"),
+        ("segment-eraser", "segment-eraser"),
+        ("ink-select", "ink-select"),
+        ("laser", "laser"),
+        ("slide-zoom", "zoom"),
+        ("pen-off", "arrow"),
+    ] {
+        call(&mut h, id).unwrap_or_else(|e| panic!("{id}: {e:?}"));
+        let now = h.state().viewer.frame_state().show.expect("a show").tool;
+        assert_eq!(now, tool, "after {id}");
+    }
+
+    // A number typed before Return is told as typed, and a key that is not a digit drops it.
+    assert_eq!(h.state().viewer.frame_state().show.unwrap().digits, "");
+    tap(&mut h, egui::Key::Num2);
+    tap(&mut h, egui::Key::Num5);
+    assert_eq!(h.state().viewer.frame_state().show.unwrap().digits, "25");
+    tap(&mut h, egui::Key::Enter);
+    let after = h.state().viewer.frame_state().show.unwrap();
+    assert_eq!(after.digits, "", "Return takes the number");
+    assert!(
+        after.slide.is_some_and(|slide| slide > 0),
+        "and goes to its slide"
+    );
+
+    // A press with the zoom tool magnifies the slide; the zoom button again leaves it.
+    assert!(!after.zoomed);
+    call(&mut h, "slide-zoom").unwrap();
+    let at = egui::pos2(640.0, 400.0);
+    h.event(egui::Event::PointerMoved(at));
+    h.step();
+    for pressed in [true, false] {
+        h.event(support::pointer::button(at, pressed));
+        h.step();
+    }
+    h.run();
+    assert!(h.state().viewer.frame_state().show.unwrap().zoomed);
+    call(&mut h, "slide-zoom").unwrap();
+    assert!(!h.state().viewer.frame_state().show.unwrap().zoomed);
+}
