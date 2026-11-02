@@ -36,6 +36,7 @@ use slideglance_viewer::font_fetch::{FetchFailure, FontTransport};
 use slideglance_viewer::keys::{
     VIEWER_FONTS_CANCEL, VIEWER_FONTS_CONFIRM_DOWNLOAD_START, VIEWER_FONTS_CONFIRM_START,
     VIEWER_FONTS_CONFIRM_TITLE, VIEWER_FONTS_DOWNLOAD, VIEWER_FONTS_MISSING_TITLE,
+    VIEWER_SLIDES_SHOWN,
 };
 use slideglance_viewer::settings::Section;
 use slideglance_viewer::{Page, View, Viewer, resources};
@@ -298,6 +299,54 @@ fn korean(key: Key) -> String {
         .text(key)
         .as_str()
         .to_owned()
+}
+
+#[test]
+fn a_slide_waiting_for_a_font_group_is_drawn_alike_with_and_without_the_frame() {
+    let mut images = Vec::new();
+    for (name, frameless) in [("framed", false), ("frameless", true)] {
+        let dir = scratch(&format!("frame-fetch-card-{name}"));
+        let mut viewer = opened(&dir, Gated::new(0, false));
+        viewer.set_frameless(frameless);
+        viewer.set_zoom(Some(0.5));
+        let mut h = harness_in(viewer, Language::Korean, WINDOW);
+        until(&mut h, "the confirmation", |v| v.bar().is_some());
+        let slide = h
+            .get_by_label(
+                Localizer::new(Language::Korean, &resources())
+                    .text_with(VIEWER_SLIDES_SHOWN, &Args::new().number("number", 1.0))
+                    .as_str(),
+            )
+            .rect();
+        let image = h.render().expect("the harness renders");
+        let (x, y) = (slide.min.x.round() as u32, slide.min.y.round() as u32);
+        let (w, hh) = (slide.width().round() as u32, slide.height().round() as u32);
+        images.push(image::imageops::crop_imm(&image, x, y, w, hh).to_image());
+    }
+    assert_eq!(images[0].dimensions(), images[1].dimensions());
+    // The framed viewer's area may stand a pixel off the frameless one's, as its height is odd
+    // where the other's is even: the cards are the same when a shift of at most one pixel
+    // matches them exactly.
+    let (width, height) = images[0].dimensions();
+    let differing = |dx: i64, dy: i64| {
+        let mut count = 0;
+        for y in 1..height - 1 {
+            for x in 1..width - 1 {
+                let other = images[1].get_pixel((x as i64 + dx) as u32, (y as i64 + dy) as u32);
+                count += usize::from(images[0].get_pixel(x, y) != other);
+            }
+        }
+        count
+    };
+    let best = (-1..=1)
+        .flat_map(|dy| (-1..=1).map(move |dx| (dx, dy)))
+        .map(|(dx, dy)| differing(dx, dy))
+        .min()
+        .unwrap();
+    assert_eq!(
+        best, 0,
+        "the card on the waiting slide: {best} pixels differ at the best shift"
+    );
 }
 
 #[test]
