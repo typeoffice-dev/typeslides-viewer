@@ -1,14 +1,28 @@
 # slideglance-embed
 
-SlideGlance slide areas in another app's interface, through the embedding API alone
-(`slideglance-session`, `slideglance-canvas`, `slideglance-playback`). The contract is
-`docs/design/embedding.md` in slideglance-builder.
+The viewer without its frame on a `<canvas>` of another app's web page: only the slide area is drawn,
+and every other feature is a call. The contract is `docs/design/embedding.md` in slideglance-builder
+(「프레임 없는 뷰어」).
 
-- Native: `Host` owns the deck; each `SlideView` draws one slide into an `egui::Ui`.
-  `examples/two_views.rs` shows two views of one deck in an eframe window:
-  `SLIDEGLANCE_FONTS=<font folder> cargo run -p slideglance-embed --example two_views -- deck.pptx`.
-- Web: the `web` module's `Embed` and `EmbedView` put views on `<canvas>` elements of a page
-  (the module's documentation has the JavaScript). `testing/embed` builds a page with two canvases
-  and checks it in headless Chrome.
-  A host that serves the fonts installed on its machine gives `Embed.create` an index of them
-  (`options.hosted`, replaced with `embed.setHostedFonts`); `testing/embed/hosted.mjs` checks it.
+```js
+import { load } from "./slideglance.js";                       // testing/embed/slideglance.js
+const sg = await load({ glue: "./slideglance_embed.js", wasm: "./slideglance_embed_bg.wasm" });
+const view = await sg.create(canvas, { fontsUrl: "fonts/", language: "en" });
+view.onEvent((event) => console.log(event.type, event));       // state, prompt, refused, opened, ...
+await view.open(bytes, { name: "deck.pptx" });                  // resolves with { slides }
+await view.run("next-slide");                                   // a command of the viewer's table
+console.log(view.state().slide, await view.commands());
+```
+
+- One canvas is one instance of the module, with a deck and a viewer of its own; the page keeps one
+  compiled module (`slideglance.js`).
+- A command is the identifier of a row of the viewer's command table (`slideglance-viewer`'s
+  `commands.rs`); `view.commands()` lists the ones a frameless viewer runs, with the keys they
+  have. A question the viewer would ask in a dialog (password, integrity, repair, keep ink,
+  fonts) is a `prompt` event, answered with `run("answer-password", { password })` and the like,
+  or `run("cancel")`.
+- A host that serves the fonts installed on its machine gives `createView` an index of them
+  (`options.hosted`, replaced with `view.setHostedFonts(index)`).
+- `testing/embed` builds the reference host page (`build.sh`) and checks it in headless Chrome:
+  `check.mjs` (the calls), `parity.mjs` (the show against the viewer's own web page) and
+  `hosted.mjs` (the hosted faces).

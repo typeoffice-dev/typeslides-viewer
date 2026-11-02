@@ -2,10 +2,11 @@
   "name": "slideglance-embed-check",
   "private": true,
   "type": "module",
-  "description": "Checks two embedded slide canvases on one page in headless Chrome",
+  "description": "Checks the embedding's views on a page in headless Chrome",
   "scripts": {
     "check": "node check.mjs",
-    "hosted": "node hosted.mjs"
+    "hosted": "node hosted.mjs",
+    "parity": "node parity.mjs"
   },
   "dependencies": {
     "playwright-core": "1.64.1"
