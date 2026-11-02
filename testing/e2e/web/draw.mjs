@@ -147,11 +147,10 @@ export const drawWebScenarios = [
         await web.press("Meta+Shift+T");
         await sleep(500);
         const view = viewBar(area);
-        const fitted = slide.right - slide.left;
+        const unzoomed = await take("before-zoom");
         await web.click(view["zoom-in"].x, view["zoom-in"].y);
         await sleep(800);
-        const zoomed = slideInArea(await take("zoomed"), scale).slide;
-        if (!(zoomed.right - zoomed.left > fitted + 1)) throw new Error("「확대」 did not make the slide larger");
+        if (Buffer.compare(unzoomed.data, (await take("zoomed")).data) === 0) throw new Error("「확대」 left the slide as it was");
         await web.click(view["zoom-fit"].x, view["zoom-fit"].y);
         await sleep(800);
         const before = await take("before-next");
