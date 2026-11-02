@@ -1,8 +1,6 @@
 //! The normal view: the toolbar and the status bar (each laid out by the command table), the
 //! slide list and the slide, and the find across the slides.
 
-use std::ops::Range;
-
 use egui::{Context, Key, Modifiers, Response, TextureId, Ui, Vec2, vec2};
 use slideglance_canvas::{Ahead, Canvas, CanvasError, Mode, Need, ZOOM_STEPS, Zoom};
 use slideglance_l10n::Args;

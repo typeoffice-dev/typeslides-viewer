@@ -19,13 +19,16 @@
 <script type="module">
   import init, { Embed } from "./slideglance_embed.js";
   window.embedEvents = [];
+  const query = new URLSearchParams(location.search);
+  if (query.get("w")) document.getElementById("g").style.width = `${query.get("w")}px`;
+  if (query.get("h")) document.getElementById("g").style.height = `${query.get("h")}px`;
   try {
     await init();
     const embed = await Embed.create("fonts/");
     const bytes = new Uint8Array(await (await fetch("deck.pptx")).arrayBuffer());
     const slides = embed.open(bytes);
     const views = {};
-    for (const id of ["g", "p", "s"]) {
+    for (const id of query.get("only") ? [query.get("only")] : ["g", "p", "s"]) {
       views[id] = await embed.attach(document.getElementById(id));
       views[id].onEvent((e) => window.embedEvents.push({ view: id, ...e }));
     }
