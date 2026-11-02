@@ -35,7 +35,15 @@ pub(super) struct FrameApp {
     pub(super) shared: Rc<RefCell<Shared>>,
     pub(super) canvas: web_sys::HtmlCanvasElement,
     open: Option<PendingOpen>,
+    /// The PDF export that waits for the answer to the question about the font groups.
+    pdf: Option<PendingPdf>,
     delivery: Delivery,
+}
+
+/// A PDF export waiting for the font groups' question to be answered.
+struct PendingPdf {
+    hidden: bool,
+    settle: Settle,
 }
 
 impl FrameApp {
@@ -51,6 +59,7 @@ impl FrameApp {
             shared,
             canvas,
             open: None,
+            pdf: None,
             delivery: Delivery::default(),
         }
     }
@@ -95,6 +104,7 @@ impl FrameApp {
                     let can = Command::from_id(&id).is_some_and(|c| self.viewer.enabled(c));
                     self.delivery.settle(settle, Ok(JsValue::from_bool(can)));
                 }
+                Call::ExportPdf { hidden, settle } => self.begin_pdf(hidden, settle),
                 Call::Apply { apply, settle } => {
                     let outcome = apply(&mut self.viewer);
                     self.delivery.settle(settle, outcome);
@@ -131,6 +141,26 @@ impl FrameApp {
         }
     }
 
+    /// Makes the PDF now, or after the question about the font groups the viewer asks first.
+    fn begin_pdf(&mut self, hidden: bool, settle: Settle) {
+        if self.pdf.is_some() {
+            let error = convert::error("busy", "another export waits for the font groups' answer");
+            self.delivery.settle(settle, Err(error));
+        } else if self.viewer.begin_pdf() {
+            self.export_pdf(hidden, settle);
+        } else {
+            self.pdf = Some(PendingPdf { hidden, settle });
+        }
+    }
+
+    fn export_pdf(&mut self, hidden: bool, settle: Settle) {
+        let outcome = match self.viewer.export_pdf(hidden) {
+            Ok(out) => Ok(js_sys::Uint8Array::from(out.pdf.as_slice()).into()),
+            Err(e) => Err(convert::error("export-failed", &e.to_string())),
+        };
+        self.delivery.settle(settle, outcome);
+    }
+
     fn run(&mut self, ctx: &Context, id: &str, args: &CallArgs, settle: Settle) {
         let outcome = match self.viewer.run_by_id(ctx, id, args) {
             Ok(()) => {
@@ -150,6 +180,12 @@ impl FrameApp {
             "answer-repair" => args.flag(id, "repair") == Ok(false),
             _ => false,
         };
+        if id == "cancel"
+            && let Some(pdf) = self.pdf.take()
+        {
+            let error = convert::error("cancelled", "the export was cancelled");
+            self.delivery.settle(pdf.settle, Err(error));
+        }
         let asked = self.open.as_ref().and_then(|o| o.asked);
         if refused
             && matches!(
@@ -253,6 +289,12 @@ impl App for FrameApp {
         self.viewer.press_counts(counts);
         self.fonts.pump(ctx, &mut self.viewer);
         self.run_calls(ctx);
+        if self.pdf.is_some()
+            && self.viewer.take_pdf_ready()
+            && let Some(pdf) = self.pdf.take()
+        {
+            self.export_pdf(pdf.hidden, pdf.settle);
+        }
         self.viewer.logic(ctx);
         self.shared.borrow_mut().claimed = self.viewer.claimed_chords();
     }

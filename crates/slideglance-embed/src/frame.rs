@@ -186,6 +186,23 @@ impl View {
         })
     }
 
+    /// Makes the PDF of the presentation; resolves to its bytes (`Uint8Array`). `options.includeHidden`
+    /// (default false) puts the slides the deck hides in. When the presentation needs font groups
+    /// that were not fetched, the viewer asks first, as a `fonts` prompt, and the export waits for
+    /// `answer-fonts` (`cancel` rejects it with `cancelled`). Rejects with `export-failed` when
+    /// the deck cannot be exported.
+    #[wasm_bindgen(js_name = exportPdf)]
+    pub fn export_pdf(&self, options: JsValue) -> Promise {
+        let hidden = Reflect::get(&options, &JsValue::from_str("includeHidden"))
+            .ok()
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        Shared::promise(&self.shared, move |settle| Call::ExportPdf {
+            hidden,
+            settle,
+        })
+    }
+
     /// Opens the PPTX package `bytes`, named `options.name`. Resolves with `{ slides }` when the
     /// presentation is shown; rejects with `refused` codes, or `cancelled` when a question the
     /// open asked was dismissed. A question (password, integrity, repair) is a `prompt` event

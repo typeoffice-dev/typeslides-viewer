@@ -301,6 +301,47 @@ fn korean(key: Key) -> String {
 }
 
 #[test]
+fn a_frameless_viewer_asks_before_a_pdf_as_a_prompt_and_exports_after_the_answer() {
+    use slideglance_viewer::frameless::{ArgValue, CallArgs, FrameEvent, PromptKind};
+    let dir = scratch("frame-fetch-frameless-pdf");
+    let mut viewer = opened(&dir, Gated::new(0, false));
+    viewer.set_frameless(true);
+    let mut h = harness_in(viewer, Language::English, WINDOW);
+    until(&mut h, "the confirmation", |v| v.bar().is_some());
+    h.state_mut().viewer.take_events();
+    // The Japanese group was not fetched: the viewer asks before it makes the PDF.
+    assert!(!h.state_mut().viewer.begin_pdf());
+    h.run();
+    let asked: Vec<PromptKind> = h
+        .state_mut()
+        .viewer
+        .take_events()
+        .into_iter()
+        .filter_map(|e| match e {
+            FrameEvent::Prompt(p) => Some(p.kind),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(asked, vec![PromptKind::Fonts]);
+    assert!(
+        !h.state_mut().viewer.take_pdf_ready(),
+        "nothing is answered yet"
+    );
+    let ctx = h.ctx.clone();
+    let start = CallArgs::none().with("choice", ArgValue::Text("start".into()));
+    h.state_mut()
+        .viewer
+        .run_by_id(&ctx, "answer-fonts", &start)
+        .unwrap();
+    h.run();
+    assert!(
+        h.state_mut().viewer.take_pdf_ready(),
+        "the answer lets the export go on"
+    );
+    assert!(h.state().viewer.export_pdf(false).is_ok());
+}
+
+#[test]
 fn confirm() {
     let dir = scratch("frame-fetch-confirm");
     let mut h = confirm_state(&dir, Language::Korean, WINDOW);
