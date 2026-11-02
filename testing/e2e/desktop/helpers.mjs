@@ -232,18 +232,13 @@ export async function settle(ms = 400) {
   await sleep(ms);
 }
 
-/// The system's appearance: whether macOS draws dark (System Events' appearance preferences).
-export function systemDark() {
-  return execFileSync("/usr/bin/osascript", ["-e", 'tell application "System Events" to tell appearance preferences to get dark mode']).toString().trim() === "true";
-}
-
-export function setSystemDark(dark) {
-  // System Events can be reported as not running (-600) between two uses: it is started again
-  // and the setting tried again before the failure is given.
+/// Runs the System Events appearance script `script`. System Events can be reported as not
+/// running (-600) between two uses: it is started again and the script run again before the
+/// failure is given.
+function appearance(script) {
   for (let tries = 1; ; tries++) {
     try {
-      execFileSync("/usr/bin/osascript", ["-e", `tell application "System Events" to tell appearance preferences to set dark mode to ${dark}`], { stdio: "pipe" });
-      return;
+      return execFileSync("/usr/bin/osascript", ["-e", script], { stdio: ["ignore", "pipe", "pipe"] }).toString().trim();
     } catch (e) {
       if (tries >= 5) throw e;
       try {
@@ -254,4 +249,13 @@ export function setSystemDark(dark) {
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000 * tries);
     }
   }
+}
+
+/// The system's appearance: whether macOS draws dark (System Events' appearance preferences).
+export function systemDark() {
+  return appearance('tell application "System Events" to tell appearance preferences to get dark mode') === "true";
+}
+
+export function setSystemDark(dark) {
+  appearance(`tell application "System Events" to tell appearance preferences to set dark mode to ${dark}`);
 }
