@@ -20,7 +20,8 @@
 //! export encrypts the result again with the same password as PowerPoint saves a protected
 //! package (agile encryption, AES-256, SHA-512), the salts and keys filled from the random bytes
 //! the caller gives, since the session reads no source of randomness itself. A binary
-//! presentation (`.ppt`) opened from memory is exported as the PPTX it is read as.
+//! presentation (`.ppt`) opened from memory is exported as the PPTX it is read as, and a damaged
+//! package opened with its repair is exported repaired ([`slideglance_pptx::repair_zip`]).
 //!
 //! Bound: the opened package, plus per slide one edit per ink part the slide has had.
 
@@ -30,7 +31,7 @@ use std::borrow::Cow;
 
 use slideglance_pptx::{
     InkPartEdit, PackageBytes, PptxError, ReadLimits, Unlocking, Written, encrypt, is_encrypted,
-    part_names, set_slide_ink, set_slides_hidden, unlock,
+    part_names, repair_zip, set_slide_ink, set_slides_hidden, unlock,
 };
 
 use super::Session;
@@ -88,10 +89,28 @@ impl Held {
 
     /// The package's ZIP bytes: the opened bytes, or those decrypted or converted.
     fn zip(&mut self) -> Result<&[u8], PptxError> {
-        if self.plain.is_none()
-            && let Cow::Owned(zip) = unlock(self.bytes.as_ref(), &self.unlocking)?.zip
-        {
-            self.plain = Some(zip);
+        if self.plain.is_none() {
+            let mut zip = unlock(self.bytes.as_ref(), &self.unlocking)?.zip;
+            // A package opened repaired is written repaired.
+            if self.unlocking.repair {
+                let repaired = match repair_zip(
+                    &zip,
+                    &self.limits,
+                    self.unlocking.language,
+                    self.unlocking.today,
+                )?
+                .zip
+                {
+                    Cow::Owned(repaired) => Some(repaired),
+                    Cow::Borrowed(_) => None,
+                };
+                if let Some(repaired) = repaired {
+                    zip = Cow::Owned(repaired);
+                }
+            }
+            if let Cow::Owned(zip) = zip {
+                self.plain = Some(zip);
+            }
         }
         Ok(self.zip_ref())
     }

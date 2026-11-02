@@ -34,3 +34,4 @@ breaking change to it. Versions follow the workspace's.
   that holds no such package. `export_package` takes the bytes that fill the salts and keys of
   a package protected with a password, which comes back protected with the password that opened
   it; the session reads no source of randomness itself.
+  A damaged package opened with its repair (`Unlocking::repair`) is exported repaired.
