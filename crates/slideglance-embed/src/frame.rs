@@ -114,7 +114,8 @@ pub fn create_view(canvas: web_sys::HtmlCanvasElement, options: JsValue) -> Prom
             if let Some(language) = language {
                 languages.insert(0, language);
             }
-            let media = FrameApp::configure(&mut viewer, &fonts, &drawn_in, languages, online_video);
+            let media =
+                FrameApp::configure(&mut viewer, &fonts, &drawn_in, languages, online_video);
             viewer.look().apply(&creation.egui_ctx);
             fonts.set_repaint(&creation.egui_ctx);
             {
