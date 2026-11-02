@@ -11,11 +11,15 @@ mod common;
 mod drawn;
 
 use drawn::texts;
-use egui::{Context, Event, FullOutput, Key, Modifiers, PointerButton, RawInput, Rect, pos2, vec2};
+use egui::{
+    Context, CursorIcon, Event, FullOutput, Key, Modifiers, PointerButton, RawInput, Rect, pos2,
+    vec2,
+};
 use slideglance_doc::{ENTRY, export_pptx, read_folder};
 use slideglance_font::AppFonts;
 use slideglance_pptx::PackageOrigin;
 use slideglance_session::Session;
+use slideglance_viewer::frameless::FrameEvent;
 use slideglance_viewer::{DESKTOP_READ_LIMITS, View, Viewer};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
@@ -68,6 +72,22 @@ fn frame(ctx: &Context, viewer: &mut Viewer, events: Vec<Event>) -> FullOutput {
     output
 }
 
+/// A frame at egui's input time `time` seconds.
+fn frame_at(ctx: &Context, viewer: &mut Viewer, events: Vec<Event>, time: f64) -> FullOutput {
+    let input = RawInput {
+        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 800.0))),
+        events,
+        time: Some(time),
+        ..RawInput::default()
+    };
+    let mut output = ctx.run_ui(input, |ui| {
+        viewer.logic_at(ui.ctx(), Instant::now());
+        viewer.show(ui);
+    });
+    output.textures_delta.clear();
+    output
+}
+
 /// A press and release of the primary button at the middle of the screen, then a frame to
 /// draw what it did.
 fn press(ctx: &Context, viewer: &mut Viewer) -> FullOutput {
@@ -85,6 +105,11 @@ fn press(ctx: &Context, viewer: &mut Viewer) -> FullOutput {
 }
 
 fn shown(action: &str) -> (Context, Viewer) {
+    shown_in(action, false)
+}
+
+/// The deck linked by `action`, shown in a viewer that is frameless or not.
+fn shown_in(action: &str, frameless: bool) -> (Context, Viewer) {
     let ctx = Context::default();
     let package = linked(action);
     if let Err(e) = Session::view_pptx(
@@ -101,6 +126,7 @@ fn shown(action: &str) -> (Context, Viewer) {
         Some(app()),
     );
     assert_eq!(v.message(), None);
+    v.set_frameless(frameless);
     v.go_to(0);
     v.set_view(View::Show);
     frame(&ctx, &mut v, Vec::new());
@@ -253,4 +279,75 @@ fn a_macro_link_says_it_is_not_run_and_the_show_stays() {
         !texts(&out).iter().any(|t| t == "The macro is not run"),
         "the dialog is closed"
     );
+}
+
+#[test]
+fn a_frameless_show_hands_a_macro_link_to_the_host_and_draws_no_dialog() {
+    let (ctx, mut v) = shown_in("ppaction://macro?name=Module1.ShowTotals", true);
+    v.take_events();
+    let out = press(&ctx, &mut v);
+    assert_eq!(v.showing(), Some(0), "the press did not step the show");
+    let told = v.take_events();
+    assert!(
+        told.iter().any(|e| matches!(
+            e,
+            FrameEvent::Link(l) if l.kind == "macro" && l.target == "Module1.ShowTotals"
+        )),
+        "{told:?}"
+    );
+    assert!(
+        told.iter().any(|e| matches!(
+            e,
+            FrameEvent::ShowClicked(c) if c.action == "link"
+        )),
+        "{told:?}"
+    );
+    assert!(
+        !texts(&out).iter().any(|t| t.contains("macro")),
+        "the dialog is the host's to draw: {:?}",
+        texts(&out)
+    );
+}
+
+#[test]
+fn a_press_on_a_frameless_show_is_told_and_a_secondary_press_asks_for_the_menu() {
+    let (ctx, mut v) = shown_in("ppaction://hlinkshowjump?jump=nextslide", true);
+    v.take_events();
+    let at = pos2(300.0, 200.0);
+    frame_at(&ctx, &mut v, vec![Event::PointerMoved(at)], 1.0);
+    let button = |pressed| Event::PointerButton {
+        pos: at,
+        button: PointerButton::Secondary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    frame_at(&ctx, &mut v, vec![button(true)], 1.1);
+    frame_at(&ctx, &mut v, vec![button(false)], 1.2);
+    let told = v.take_events();
+    assert!(
+        told.iter()
+            .any(|e| matches!(e, FrameEvent::ShowMenu { x, y } if *x == 300.0 && *y == 200.0)),
+        "{told:?}"
+    );
+}
+
+#[test]
+fn the_pointer_hides_when_it_rests_and_shows_again_when_it_moves() {
+    let (ctx, mut v) = shown_in("ppaction://hlinkshowjump?jump=nextslide", true);
+    let moved = |x: f32| vec![Event::PointerMoved(pos2(x, 200.0))];
+    frame_at(&ctx, &mut v, moved(100.0), 1.0);
+    let out = frame_at(&ctx, &mut v, moved(110.0), 1.5);
+    assert_ne!(out.platform_output.cursor_icon, CursorIcon::None);
+    assert!(!v.frame_state().show.expect("a show").idle);
+    // Three seconds after the pointer last moved (the viewer's bars hide then) it is gone.
+    let out = frame_at(&ctx, &mut v, Vec::new(), 5.0);
+    assert_eq!(out.platform_output.cursor_icon, CursorIcon::None);
+    assert!(v.frame_state().show.expect("a show").idle);
+    let out = frame_at(&ctx, &mut v, moved(120.0), 5.5);
+    assert_ne!(out.platform_output.cursor_icon, CursorIcon::None);
+    assert!(!v.frame_state().show.expect("a show").idle);
+    // A host that keeps the pointer visible sees no hiding.
+    v.set_pointer_kept(true);
+    let out = frame_at(&ctx, &mut v, Vec::new(), 10.0);
+    assert_ne!(out.platform_output.cursor_icon, CursorIcon::None);
 }

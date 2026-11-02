@@ -697,6 +697,11 @@ impl Digits {
         self.0.is_empty()
     }
 
+    /// The digits typed so far.
+    pub(crate) fn text(&self) -> &str {
+        &self.0
+    }
+
     pub(crate) fn clear(&mut self) {
         self.0.clear();
     }

@@ -26,6 +26,7 @@ use slideglance_l10n::{Localizer, ScreenText};
 use slideglance_look::widgets::{DialogButton, DialogKind, DialogOutcome, DialogSpec, Label, Tone};
 use slideglance_render::boxes::links::{LinkArea, link_areas};
 
+use crate::frameless::{FrameEvent, LinkEvent};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::hosts::ViewerDialog;
 use crate::keys;
@@ -259,12 +260,61 @@ impl Viewer {
         if !matches!(self.view, View::Show | View::Reading | View::Presenter) {
             return;
         }
+        if self.frame.on {
+            self.link_to_host(link);
+            return;
+        }
         match follow(link) {
             Follow::Jump(jump) => self.jump(jump),
             Follow::Web(address) => ctx.open_url(OpenUrl::new_tab(address.as_str())),
             Follow::Ask(request) => self.ask_link(request),
             Follow::Refused => {}
         }
+    }
+
+    /// A frameless viewer follows a link to a slide itself and tells the host about every other
+    /// one, which the host opens or not; a link that runs code is followed by nobody.
+    fn link_to_host(&mut self, link: &Link) {
+        let event = match follow(link) {
+            Follow::Jump(jump) => return self.jump(jump),
+            Follow::Refused => return,
+            Follow::Web(address) => LinkEvent {
+                kind: match address.as_str().starts_with("mailto:") {
+                    true => "mail",
+                    false => "url",
+                },
+                target: address.as_str().to_owned(),
+                slide: None,
+            },
+            Follow::Ask(request) => match request {
+                LinkRequest::File { file } => LinkEvent {
+                    kind: "file",
+                    target: file,
+                    slide: None,
+                },
+                LinkRequest::Presentation { file, slide } => LinkEvent {
+                    kind: "presentation",
+                    target: file,
+                    slide,
+                },
+                LinkRequest::Program(target) => LinkEvent {
+                    kind: "program",
+                    target,
+                    slide: None,
+                },
+                LinkRequest::Macro(target) => LinkEvent {
+                    kind: "macro",
+                    target,
+                    slide: None,
+                },
+                LinkRequest::Verb => LinkEvent {
+                    kind: "verb",
+                    target: String::new(),
+                    slide: None,
+                },
+            },
+        };
+        self.frame.push(FrameEvent::Link(event));
     }
 
     /// Moves the show as `jump` asks, through the show's playback, which keeps its route.
@@ -518,6 +568,60 @@ mod tests {
     use std::num::NonZeroU32;
 
     use super::*;
+
+    /// A frameless viewer tells the host every link that is not to a slide, as the address
+    /// written out again or the name the deck states, and tells it nothing of a link that runs
+    /// code.
+    #[test]
+    fn a_frameless_viewer_hands_the_host_the_links_it_does_not_follow() {
+        let mut viewer = Viewer::default();
+        viewer.set_frameless(true);
+        let told = |viewer: &mut Viewer, link: Link| {
+            viewer.link_to_host(&link);
+            viewer
+                .take_events()
+                .into_iter()
+                .filter_map(|e| match e {
+                    FrameEvent::Link(l) => Some((l.kind, l.target, l.slide)),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            told(&mut viewer, Link::Url("HTTPS://Example.COM/A".to_owned())),
+            vec![("url", "https://example.com/A".to_owned(), None)]
+        );
+        assert_eq!(
+            told(&mut viewer, Link::Url("mailto:a@example.com".to_owned())),
+            vec![("mail", "mailto:a@example.com".to_owned(), None)]
+        );
+        assert_eq!(
+            told(&mut viewer, Link::File("budget.xlsx".to_owned())),
+            vec![("file", "budget.xlsx".to_owned(), None)]
+        );
+        assert_eq!(
+            told(
+                &mut viewer,
+                Link::Presentation {
+                    path: "other.pptx".to_owned(),
+                    slide: NonZeroU32::new(3),
+                }
+            ),
+            vec![("presentation", "other.pptx".to_owned(), Some(3))]
+        );
+        assert_eq!(
+            told(&mut viewer, Link::Run(Run::Macro("Module1.Go".to_owned()))),
+            vec![("macro", "Module1.Go".to_owned(), None)]
+        );
+        assert!(told(&mut viewer, Link::Url("javascript:alert(1)".to_owned())).is_empty());
+        assert!(
+            told(
+                &mut viewer,
+                Link::Url("https://a.com@evil.example/".to_owned())
+            )
+            .is_empty()
+        );
+    }
 
     /// A hyperlink that names a web or mail address is followed only as the address written out
     /// again; one that fails the check is not followed and is not taken for a file.
