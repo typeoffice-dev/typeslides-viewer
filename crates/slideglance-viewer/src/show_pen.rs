@@ -12,8 +12,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use egui::{
-    Context, CursorIcon, Event, Id, Key, Modifiers, MouseWheelUnit, Order, PointerButton, Popup,
-    Pos2, Rect, Response, Sense, Ui, Vec2, pos2, vec2,
+    Context, CursorIcon, Event, Key, Modifiers, MouseWheelUnit, Order, PointerButton, Popup, Pos2,
+    Rect, Response, Sense, Ui, Vec2, pos2, vec2,
 };
 use slideglance_canvas::{Ahead, Need, SlideCache};
 use slideglance_draw::Rect as SlideRect;
@@ -1250,7 +1250,7 @@ impl Viewer {
         let at = tools.more_at?;
         let anchor = ui.interact(
             Rect::from_min_size(at, Vec2::splat(1.0)),
-            Id::new("slideglance-viewer show more options"),
+            ui.scope_id().with("show more options"),
             Sense::hover(),
         );
         let id = Popup::default_response_id(&anchor);
