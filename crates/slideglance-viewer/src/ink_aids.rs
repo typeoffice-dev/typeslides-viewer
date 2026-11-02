@@ -1,11 +1,13 @@
 //! The pen's aids, SlideGlance's own and not PowerPoint's (viewer.md 「펜 보조 기능」): a line
 //! held straight and snapped to 45° steps, a stroke held still at its end made straight when it
 //! nearly is, every stroke smoothed once, a highlighter stroke over words laid on their lines,
-//! and the part of a stroke an eraser touches taken out. Each works on points in one space
-//! (slide heights or slide pixels), so the show, the presenter view and the normal view share
-//! them.
+//! and the part of a stroke an eraser touches taken out (the segment eraser's is in
+//! `ink_segments`). Each works on points in one space (slide heights or slide pixels), so the
+//! show, the presenter view and the normal view share them.
 
 use egui::{Pos2, Rect, Vec2, pos2, vec2};
+
+use crate::ink_segments::bounds_of;
 
 /// The share of a stroke's length its farthest point may stand off the line between its ends
 /// for a held stroke to be made straight.
@@ -74,6 +76,10 @@ pub(crate) fn erased(points: &[Pos2], at: Pos2, reach: f32) -> Option<Vec<Vec<Po
     if !(reach.is_finite() && reach > 0.0 && at.x.is_finite() && at.y.is_finite()) {
         return None;
     }
+    // A stroke whose box lies out of reach is not copied and walked point by point.
+    if !bounds_of(points).expand(reach).contains(at) {
+        return None;
+    }
     let points: Vec<Pos2> = points
         .iter()
         .copied()
@@ -115,94 +121,6 @@ pub(crate) fn erased(points: &[Pos2], at: Pos2, reach: f32) -> Option<Vec<Vec<Po
         pieces.push(run);
     }
     Some(pieces)
-}
-
-/// What is left of a stroke along `points` when a segment eraser at `at` reaching `reach` takes
-/// the segment it touches (viewer.md 「잉크 편집」 세그먼트 지우개, measured on PowerPoint 16.114):
-/// the stretch of the stroke between the two places it crosses other strokes (`others`) or
-/// ends that holds the point nearest the eraser. What lies on either side stays, each a stroke
-/// of its own. A stroke crossed by none goes whole. `None` when the eraser touches nothing or
-/// its reach is not a positive finite length; points that are not finite are left out.
-pub(crate) fn segment_erased(
-    points: &[Pos2],
-    others: &[&[Pos2]],
-    at: Pos2,
-    reach: f32,
-) -> Option<Vec<Vec<Pos2>>> {
-    if !(reach.is_finite() && reach > 0.0 && at.x.is_finite() && at.y.is_finite()) {
-        return None;
-    }
-    let points: Vec<Pos2> = points
-        .iter()
-        .copied()
-        .filter(|p| p.x.is_finite() && p.y.is_finite())
-        .collect();
-    let first = *points.first()?;
-    // The stroke's place nearest the eraser, as its segment and the share along it.
-    let mut nearest: Option<(f32, usize, f32)> = None;
-    if points.len() == 1 {
-        let d = first.distance(at);
-        if d <= reach {
-            nearest = Some((d, 0, 0.0));
-        }
-    }
-    for (i, w) in points.windows(2).enumerate() {
-        let ab = w[1] - w[0];
-        let len = ab.length_sq();
-        let t = if len > 0.0 {
-            ((at - w[0]).dot(ab) / len).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
-        let d = at.distance(w[0] + ab * t);
-        if d <= reach && nearest.is_none_or(|(best, ..)| d < best) {
-            nearest = Some((d, i, t));
-        }
-    }
-    let (_, seg, t) = nearest?;
-    let here = seg as f32 + t;
-    // Where the stroke crosses the others, as its places along it, in order.
-    let mut crossings: Vec<(f32, Pos2)> = Vec::new();
-    for (i, w) in points.windows(2).enumerate() {
-        for other in others {
-            for o in other.windows(2) {
-                if let Some((u, p)) = crossing(w[0], w[1], o[0], o[1]) {
-                    crossings.push((i as f32 + u, p));
-                }
-            }
-        }
-    }
-    crossings.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let before = crossings.iter().rev().find(|(s, _)| *s < here);
-    let after = crossings.iter().find(|(s, _)| *s > here);
-    let mut pieces = Vec::new();
-    if let Some((s, p)) = before {
-        let upto = s.floor() as usize;
-        let mut run: Vec<Pos2> = points[..=upto.min(points.len() - 1)].to_vec();
-        run.push(*p);
-        pieces.push(run);
-    }
-    if let Some((s, p)) = after {
-        let from = s.floor() as usize + 1;
-        let mut run = vec![*p];
-        run.extend_from_slice(&points[from.min(points.len())..]);
-        pieces.push(run);
-    }
-    Some(pieces)
-}
-
-/// Where the segment `a` to `b` crosses the segment `c` to `d`: the share along `a` to `b` and
-/// the point; `None` when they are parallel or do not meet.
-fn crossing(a: Pos2, b: Pos2, c: Pos2, d: Pos2) -> Option<(f32, Pos2)> {
-    let (r, s) = (b - a, d - c);
-    let denom = r.x * s.y - r.y * s.x;
-    if !denom.is_finite() || denom.abs() <= f32::EPSILON {
-        return None;
-    }
-    let ca = c - a;
-    let u = (ca.x * s.y - ca.y * s.x) / denom;
-    let v = (ca.x * r.y - ca.y * r.x) / denom;
-    ((0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v)).then(|| (u, a + r * u))
 }
 
 /// The points an eraser passes between `from` and `to`, `to` last: the line is cut into steps
@@ -369,49 +287,6 @@ pub(crate) fn line_strokes(lines: &[Rect]) -> Vec<[Pos2; 2]> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// A stroke along y = 0 from x = 0 to 20 crossed by a vertical one at x = 10 (the segment
-    /// eraser's measured case: the arm touched goes, the other arm stays).
-    #[test]
-    fn a_segment_eraser_takes_the_stretch_between_crossings_and_leaves_the_rest() {
-        let line = [
-            pos2(0.0, 0.0),
-            pos2(5.0, 0.0),
-            pos2(10.0, 0.0),
-            pos2(20.0, 0.0),
-        ];
-        let upright = [pos2(10.0, -5.0), pos2(10.0, 5.0)];
-        let others: [&[Pos2]; 1] = [&upright];
-        let right = segment_erased(&line, &others, pos2(15.0, 1.0), 2.0).unwrap();
-        assert_eq!(right.len(), 1, "{right:?}");
-        assert_eq!(right[0].first(), Some(&pos2(0.0, 0.0)));
-        assert_eq!(right[0].last(), Some(&pos2(10.0, 0.0)));
-        let left = segment_erased(&line, &others, pos2(3.0, 0.0), 2.0).unwrap();
-        assert_eq!(left.len(), 1);
-        assert_eq!(left[0].first(), Some(&pos2(10.0, 0.0)));
-        assert_eq!(left[0].last(), Some(&pos2(20.0, 0.0)));
-        // Crossed by nothing, the stroke goes whole; out of reach, nothing goes.
-        assert_eq!(
-            segment_erased(&line, &[], pos2(15.0, 0.0), 2.0),
-            Some(Vec::new())
-        );
-        assert_eq!(segment_erased(&line, &others, pos2(15.0, 9.0), 2.0), None);
-    }
-
-    /// With a crossing on each side only the middle stretch goes.
-    #[test]
-    fn a_segment_between_two_crossings_leaves_both_ends() {
-        let line = [pos2(0.0, 0.0), pos2(30.0, 0.0)];
-        let (a, b) = (
-            [pos2(10.0, -5.0), pos2(10.0, 5.0)],
-            [pos2(20.0, -5.0), pos2(20.0, 5.0)],
-        );
-        let others: [&[Pos2]; 2] = [&a, &b];
-        let kept = segment_erased(&line, &others, pos2(15.0, 0.0), 1.0).unwrap();
-        assert_eq!(kept.len(), 2, "{kept:?}");
-        assert_eq!(kept[0].last(), Some(&pos2(10.0, 0.0)));
-        assert_eq!(kept[1].first(), Some(&pos2(20.0, 0.0)));
-    }
 
     #[test]
     fn a_swept_move_leaves_no_step_longer_than_the_step_and_is_bounded() {

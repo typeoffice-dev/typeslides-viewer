@@ -34,7 +34,7 @@ use crate::components::{
 use crate::ink_aids::{line_strokes, passed_words};
 use crate::ink_edit::{PICK_REACH_PX, Picked, px_points};
 use crate::ink_ruler::{self, Edge, Ruler};
-use crate::ink_select::{Dragging, HANDLE_REACH, SelectDrag, lassoed, start};
+use crate::ink_select::{Dragging, HANDLE_REACH, Lasso, SelectDrag, start};
 use crate::inking::slide_height_emu;
 use crate::keys::{
     VIEWER_COMMAND_RULER, VIEWER_PRESENTER_INK_COLOR, VIEWER_PRESENTER_PEN_WIDTH,
@@ -725,6 +725,10 @@ impl Viewer {
         let h = slide.height().max(1.0);
         let per = h / (slide_size(deck).1 as f32).max(1.0);
         let mut picked = Vec::new();
+        let Some(lasso) = Lasso::new(lasso) else {
+            self.ink.picked = picked;
+            return;
+        };
         if let Some(tools) = self.tools() {
             for (i, stroke) in tools.ink.strokes(key).iter().enumerate() {
                 let points: Vec<Pos2> = stroke
@@ -732,7 +736,7 @@ impl Viewer {
                     .iter()
                     .map(|p| slide.min + p.to_vec2() * h)
                     .collect();
-                if lassoed(&points, lasso) {
+                if lasso.holds(&points) {
                     picked.push(Picked::Show {
                         key: key.to_owned(),
                         index: i,
@@ -746,7 +750,7 @@ impl Viewer {
                     .iter()
                     .map(|p| slide.min + p.to_vec2() * per)
                     .collect();
-                if lassoed(&points, lasso) {
+                if lasso.holds(&points) {
                     picked.push(Picked::Deck {
                         slide: index,
                         asset: part.asset.clone(),

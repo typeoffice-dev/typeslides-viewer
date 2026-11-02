@@ -34,7 +34,8 @@ use slideglance_render::{PlacedInk, slide_inks};
 use web_time::{SystemTime, UNIX_EPOCH};
 
 use crate::components::effect_color;
-use crate::ink_aids::{erased, segment_erased, swept, touches};
+use crate::ink_aids::{erased, swept, touches};
+use crate::ink_segments::{Sheet, WORK_LIMIT, bounds_of};
 use crate::ink_select::Dragging;
 use crate::show_ink::{InkColor, Nib, Stroke, Width};
 
@@ -893,79 +894,124 @@ pub(crate) fn px_points(trace: &InkTrace) -> Vec<Pos2> {
         .collect()
 }
 
-/// `traces` with the part of each that an eraser at `at` reaching `reach` (slide pixels) takes,
-/// what is left of each a trace of its own; `None` when it touches none.
-pub(crate) fn erase_traces(traces: &[InkTrace], at: Pos2, reach: f32) -> Option<Vec<InkTrace>> {
-    let mut touched = false;
-    let mut out = Vec::with_capacity(traces.len());
-    for trace in traces {
+/// A trace the part eraser works on: the trace, its points in slide pixels once an eraser came
+/// near, and the box they lie in.
+struct Worked {
+    trace: InkTrace,
+    px: Option<Vec<Pos2>>,
+    bounds: Rect,
+    half: f32,
+}
+
+impl Worked {
+    fn new(trace: InkTrace, bounds: Rect) -> Worked {
         let half = (trace.brush.width.max(trace.brush.height) / EMU_PER_PX / 2.0) as f32;
-        match erased(&px_points(trace), at, reach + half) {
-            Some(pieces) => {
-                touched = true;
-                for piece in pieces {
-                    out.push(InkTrace {
-                        brush: trace.brush.clone(),
-                        at: trace.at,
-                        points: piece
-                            .iter()
-                            .map(|p| InkPoint {
-                                x: f64::from(p.x) * EMU_PER_PX,
-                                y: f64::from(p.y) * EMU_PER_PX,
-                                pressure: None,
-                            })
-                            .collect(),
-                    });
-                }
-            }
-            None => out.push(trace.clone()),
+        Worked {
+            trace,
+            px: None,
+            bounds,
+            half,
         }
     }
-    touched.then_some(out)
+}
+
+/// The trace through `points` (slide pixels) with the brush and time of `trace`.
+fn trace_along(trace: &InkTrace, points: &[Pos2]) -> InkTrace {
+    InkTrace {
+        brush: trace.brush.clone(),
+        at: trace.at,
+        points: points
+            .iter()
+            .map(|p| InkPoint {
+                x: f64::from(p.x) * EMU_PER_PX,
+                y: f64::from(p.y) * EMU_PER_PX,
+                pressure: None,
+            })
+            .collect(),
+    }
+}
+
+/// `traces` with the part of each that an eraser passing the places `path` (slide pixels)
+/// reaching `reach` takes, what is left of each a trace of its own; `None` when it touches none.
+/// A trace is read only for the places its box lies within reach of, and the box is worked out
+/// once, so a long path over many long strokes costs what the strokes near the path hold.
+pub(crate) fn erase_traces(
+    traces: &[InkTrace],
+    path: &[Pos2],
+    reach: f32,
+) -> Option<Vec<InkTrace>> {
+    let mut items: Vec<Worked> = traces
+        .iter()
+        .map(|t| Worked::new(t.clone(), bounds_of(&px_points(t))))
+        .collect();
+    let mut touched = false;
+    for at in path {
+        let mut next: Vec<Worked> = Vec::with_capacity(items.len());
+        for mut item in items {
+            if !item.bounds.expand(reach + item.half).contains(*at) {
+                next.push(item);
+                continue;
+            }
+            let px = item.px.take().unwrap_or_else(|| px_points(&item.trace));
+            match erased(&px, *at, reach + item.half) {
+                Some(pieces) => {
+                    touched = true;
+                    next.extend(pieces.into_iter().map(|piece| {
+                        let bounds = bounds_of(&piece);
+                        Worked::new(trace_along(&item.trace, &piece), bounds)
+                    }));
+                }
+                None => {
+                    item.px = Some(px);
+                    next.push(item);
+                }
+            }
+        }
+        items = next;
+    }
+    touched.then(|| items.into_iter().map(|i| i.trace).collect())
 }
 
 /// Takes from every trace of `parts` (each a file and its traces, placed in EMU) the segment an
-/// eraser at `at` (slide pixels) reaching `reach` touches: the stretch between the places the
-/// trace crosses the other traces of every part. The trace is replaced by what lies either side,
-/// each a trace of its own with the trace's brush.
-pub(crate) fn erase_segments(parts: &mut [(String, Vec<InkTrace>)], at: Pos2, reach: f32) {
-    let all: Vec<Vec<Pos2>> = parts
-        .iter()
-        .flat_map(|(_, traces)| traces.iter().map(px_points))
-        .collect();
+/// eraser passing the places `path` (slide pixels) reaching `reach` touches: the stretch between
+/// the places the trace crosses the other traces of every part. The trace is replaced by what
+/// lies either side, each a trace of its own with the trace's brush. Says whether any went.
+pub(crate) fn erase_segments(
+    parts: &mut [(String, Vec<InkTrace>)],
+    path: &[Pos2],
+    reach: f32,
+) -> bool {
+    let traces: Vec<&InkTrace> = parts.iter().flat_map(|(_, t)| t.iter()).collect();
+    let mut sheet = Sheet::new(
+        traces
+            .iter()
+            .map(|t| {
+                let half = (t.brush.width.max(t.brush.height) / EMU_PER_PX / 2.0) as f32;
+                (px_points(t), half)
+            })
+            .collect(),
+        WORK_LIMIT,
+    );
+    let mut touched = false;
+    for at in path {
+        touched |= sheet.erase(*at, reach);
+    }
+    if !touched {
+        return false;
+    }
     let mut index = 0;
     for (_, traces) in parts.iter_mut() {
         let mut out = Vec::with_capacity(traces.len());
         for trace in traces.iter() {
-            let mine = index;
-            index += 1;
-            let others: Vec<&[Pos2]> = all
-                .iter()
-                .enumerate()
-                .filter(|(i, _)| *i != mine)
-                .map(|(_, p)| p.as_slice())
-                .collect();
-            let half = (trace.brush.width.max(trace.brush.height) / EMU_PER_PX / 2.0) as f32;
-            match segment_erased(&all[mine], &others, at, reach + half) {
-                Some(pieces) => out.extend(pieces.into_iter().map(|piece| {
-                    InkTrace {
-                        brush: trace.brush.clone(),
-                        at: trace.at,
-                        points: piece
-                            .iter()
-                            .map(|p| InkPoint {
-                                x: f64::from(p.x) * EMU_PER_PX,
-                                y: f64::from(p.y) * EMU_PER_PX,
-                                pressure: None,
-                            })
-                            .collect(),
-                    }
-                })),
+            match sheet.left(index) {
+                Some(runs) => out.extend(runs.into_iter().map(|run| trace_along(trace, run))),
                 None => out.push(trace.clone()),
             }
+            index += 1;
         }
         *traces = out;
     }
+    true
 }
 
 /// The brush a show's stroke is kept with, as PowerPoint 16.114 keeps it (measured,
@@ -1318,7 +1364,7 @@ mod tests {
             y: 1.0e300,
             pressure: None,
         });
-        let out = erase_traces(&[far], pos2(0.0, 0.0), 1.0e-9);
+        let out = erase_traces(&[far], &[pos2(0.0, 0.0)], 1.0e-9);
         let points: usize = out.iter().flatten().map(|t| t.points.len()).sum();
         assert!(points <= 8, "{points}");
         assert!(
@@ -1332,9 +1378,9 @@ mod tests {
     #[test]
     fn an_eraser_leaves_what_it_does_not_cover_as_traces_of_their_own() {
         let traces = vec![trace(0.0)];
-        let out = erase_traces(&traces, pos2(50.0, 0.0), 2.0).unwrap();
+        let out = erase_traces(&traces, &[pos2(50.0, 0.0)], 2.0).unwrap();
         assert_eq!(out.len(), 2);
-        assert!(erase_traces(&traces, pos2(50.0, 40.0), 2.0).is_none());
+        assert!(erase_traces(&traces, &[pos2(50.0, 40.0)], 2.0).is_none());
     }
 
     #[test]
