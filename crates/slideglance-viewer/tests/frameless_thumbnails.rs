@@ -154,3 +154,23 @@ fn opening_another_presentation_ends_the_requests_that_wait() {
     assert_eq!(got[0].0, token);
     assert_eq!(got[0].1, Err(ThumbnailError::Superseded));
 }
+
+#[test]
+fn a_host_that_asks_for_thousands_is_told_to_wait() {
+    let mut h = window("thumbs-busy");
+    let v = viewer(&mut h);
+    let mut asked = 0;
+    let refused = loop {
+        match v.request_thumbnail(0, 200, 0) {
+            Ok(_) => asked += 1,
+            Err(e) => break e,
+        }
+        assert!(
+            asked <= slideglance_canvas::MAX_PIXEL_REQUESTS,
+            "a queue without a bound"
+        );
+    };
+    assert_eq!(refused, ThumbnailError::Busy);
+    assert_eq!(refused.code(), "busy");
+    assert_eq!(asked, slideglance_canvas::MAX_PIXEL_REQUESTS);
+}

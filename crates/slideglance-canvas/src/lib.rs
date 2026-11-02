@@ -68,7 +68,10 @@ pub use fonts::DeckFonts;
 pub use handle::ROTATION_REACH;
 pub use highlight::{Highlight, HighlightArea};
 pub use hit::{Answers, LINE_REACH, Target, hit_rule};
-pub use host_pixels::{Answer as PixelsAnswer, Pixels};
+pub use host_pixels::{
+    Answer as PixelsAnswer, MAX_PENDING_PIXEL_BYTES, MAX_PIXEL_REQUESTS, MAX_PIXELS_AREA,
+    MAX_PIXELS_SIDE, Pixels,
+};
 pub use notes::{DrawnNotes, NOTES_LIMIT, NotesCache};
 pub use place::{Drop, LEAVE_REACH, Mark, Place, SlideLayout};
 pub use played::{

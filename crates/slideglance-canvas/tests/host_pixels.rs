@@ -10,7 +10,7 @@ mod common;
 
 use common::app_fonts;
 use egui::{ColorImage, Context};
-use slideglance_canvas::{DeckFonts, PICTURE_BUDGET, SlideCache};
+use slideglance_canvas::{DeckFonts, MAX_PIXELS_AREA, MAX_PIXELS_SIDE, PICTURE_BUDGET, SlideCache};
 use slideglance_doc::ENTRY;
 use slideglance_model::deck::Deck;
 use slideglance_session::Session;
@@ -175,7 +175,7 @@ fn pixels_kept_for_a_host_stay_within_the_picture_budget() {
     let fonts = fonts(&s);
     let ctx = Context::default();
     let mut cache = SlideCache::default();
-    let widths = [4000, 4100, 4200, 4300, 4400, 4500, 4600];
+    let widths = [4090, 4091, 4092, 4093, 4094, 4095, 4096];
     for (token, width) in widths.iter().enumerate() {
         cache.want_pixels(deck, 0, *width, 0, token as u64).unwrap();
     }
@@ -185,4 +185,31 @@ fn pixels_kept_for_a_host_stay_within_the_picture_budget() {
     assert!(bytes <= PICTURE_BUDGET, "{kept} sets, {bytes} bytes");
     assert!(kept < widths.len(), "the ones used longest ago went");
     assert!(Arc::strong_count(got[0].1.as_ref().unwrap()) >= 1);
+}
+
+#[test]
+fn a_host_cannot_ask_for_a_raster_of_any_size_or_a_slide_that_has_none() {
+    let s = session();
+    let deck = &s.built().unwrap().deck;
+    let mut cache = SlideCache::default();
+    for width in [0, MAX_PIXELS_SIDE + 1, u32::MAX as usize, usize::MAX] {
+        assert!(
+            matches!(
+                cache.want_pixels(deck, 0, width, 0, 1),
+                Err(slideglance_canvas::CanvasError::BadWidth(w)) if w == width
+            ),
+            "width {width}"
+        );
+    }
+    assert_eq!(cache.pixels_waiting(), 0, "nothing was queued");
+    cache.want_pixels(deck, 0, 1, 0, 2).unwrap();
+    cache.want_pixels(deck, 0, MAX_PIXELS_SIDE, 0, 3).unwrap();
+    let ctx = Context::default();
+    let fonts = fonts(&s);
+    let got = answers(&mut cache, &ctx, deck, &fonts, 2);
+    for (_, answer) in got {
+        let p = answer.unwrap();
+        assert!(p.width >= 1 && p.width <= MAX_PIXELS_SIDE);
+        assert!(p.height >= 1 && p.width * p.height <= MAX_PIXELS_AREA);
+    }
 }
