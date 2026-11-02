@@ -108,6 +108,25 @@ export async function using(app, body) {
   }
 }
 
+/// Waits until the viewer's window is wider than `minWidth` points and keeps its frame over
+/// two reads `hold` ms apart, and returns the window as read last: a show takes the screen in an
+/// animation, and a frame read in its middle puts every pointer position computed from it
+/// elsewhere on the settled window.
+export async function settledWindow(app, minWidth, hold = 600) {
+  let last = null;
+  return app.until("the window to stand on its frame", async () => {
+    const now = await app.window();
+    if (!now.ok || now.frame[2] <= minWidth) {
+      last = null;
+      return null;
+    }
+    const same = last && last.every((v, i) => v === now.frame[i]);
+    last = now.frame;
+    if (!same) await sleep(hold);
+    return same ? now : null;
+  }, 30000);
+}
+
 /// The status bar's 「슬라이드 n/N」 as [n, N], or null.
 export async function position(ctx, app) {
   // The first text that reads as the position: the reading view's title (「슬라이드 쇼 - [이름]」)

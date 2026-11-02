@@ -11,7 +11,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { readPng } from "../lib/png.mjs";
 import { StepError } from "./app.mjs";
-import { DECK_NAME, KEY_CODES, check, label, position, settle, start, using } from "./helpers.mjs";
+import { DECK_NAME, KEY_CODES, check, label, position, settle, settledWindow, start, using } from "./helpers.mjs";
 import { toSrgb } from "./playback.mjs";
 
 /// The slide the show names to the screen reader, `n` of 「슬라이드 n」.
@@ -62,12 +62,10 @@ export const showToolsScenarios = [
       await using(await start(ctx, { args: [deck] }), async (app) => {
         await settle(1500);
         await app.key(KEY_CODES.Enter, ["cmd", "shift"], "「처음부터」");
-        const w = await app.until("the show on the whole screen", async () => {
-          const now = await app.window();
-          return now.ok && now.frame[2] > 1200 ? now : null;
-        });
+        await settledWindow(app, 1200);
         await settle(1500);
         await waitShowing(app, 1);
+        const w = await settledWindow(app, 1200);
         const centre = [w.frame[0] + w.frame[2] / 2, w.frame[1] + w.frame[3] / 2];
         // Each capture in sRGB, as the frames' colours are written.
         const shot = async (name) => {
@@ -75,6 +73,10 @@ export const showToolsScenarios = [
           toSrgb(taken.file);
           return { ...taken, image: readPng(taken.file) };
         };
+        // The bars the show opens with hide after a while without the pointer; the slide at rest
+        // is the one without them, which the slide uncovered later is held to.
+        await app.waitGone(NEXT, "the show's bars hiding", 20000);
+        await settle(600);
         const plain = await shot("slide-1");
 
         // The number then Return goes to that slide.
@@ -112,6 +114,7 @@ export const showToolsScenarios = [
         await app.key(KEY_CODES.Escape, [], "Esc over the grid");
         await app.waitGone({ role: "AXButton", name: "2" }, "the grid closed by Esc", 5000);
         await app.key(KEY_CODES.G, [], "G");
+        await app.waitFor({ role: "AXButton", name: "2" }, "the grid's slide 2 again", 15000);
         await app.press({ role: "AXButton", name: "2" }, 0, "slide 2 in the grid");
         await waitShowing(app, 2, "slide 2 pressed in the grid");
 
@@ -131,14 +134,19 @@ export const showToolsScenarios = [
         await waitShowing(app, 3, "the next slide with the pen on");
         await app.key(KEY_CODES.ArrowLeft, [], "←");
         await waitShowing(app, 2);
-        await settle(600);
-        check(red(await shot("pen-back")) > red(inked) * 0.8, "the ink did not stay on slide 2");
+        // The slide comes back a frame before the ink over it does on a loaded machine: the ink
+        // is waited for, and its absence after the wait is the failure.
+        await app
+          .until("the ink back on slide 2", async () => red(await shot("pen-back")) > red(inked) * 0.8, 10000)
+          .catch(() => {
+            throw new StepError("the ink did not stay on slide 2");
+          });
         await app.key(KEY_CODES.E, [], "E");
         await settle(600);
         check(red(await shot("pen-cleared")) === 0, "E left ink on the slide");
 
-        // The pen menu from the bar: the highlighter draws, the eraser takes the stroke away,
-        // 「펜 끄기」 turns it off.
+        // The pen from the bar: the highlighter draws, the eraser takes the stroke away, pressing
+        // the eraser again turns the pen off.
         const bar = async (id, what) => {
           await app.pointer(centre[0] + 30, centre[1] + 30, false, "a pointer move");
           await app.pointer(centre[0] + 40, centre[1] + 35, false, "a pointer move");
@@ -164,8 +172,15 @@ export const showToolsScenarios = [
         await app.pointer(centre[0], centre[1] - 50, true, "the eraser on the stroke");
         await settle(600);
         check(yellow(await shot("erased")) === 0, "the eraser left the stroke");
-        await bar("pen", "pen");
-        await app.press({ name: label(ctx, "pen-off") }, 0, "「펜 끄기」");
+        // The ink bar has no row for 「펜 끄기」: the tool that is on turns off when it is pressed again.
+        // The bars hide while the pointer rests on the slide: a pointer move shows them.
+        await app.pointer(centre[0] + 30, centre[1] + 30, false, "a pointer move");
+        await app.pointer(centre[0] + 40, centre[1] + 35, false, "a pointer move");
+        const eraser = { name: label(ctx, "eraser") };
+        await app.waitFor(eraser, "the ink bar's eraser", 5000);
+        await app.press(eraser, 0, "「지우개」 again: the pen off");
+        await settle(600);
+        await shot("pen-off");
         await app.pointer(centre[0], centre[1], true, "a click with the pen off");
         await waitShowing(app, 3, "the click stepped the show with the pen off");
 
