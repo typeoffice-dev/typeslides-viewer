@@ -110,6 +110,12 @@ export const drawScenarios = [
           await draw([[0.2, 0.8], [0.3, 0.8], [0.4, 0.8]], "a highlighter stroke");
           await app.until("the highlighter's part written", async () => inkParts(file) === before + 2, 30000);
 
+          // The segment eraser from the bar takes a stroke whole where nothing crosses it.
+          await app.press(named("segment-eraser"), 0, "the bar's 「세그먼트 지우개」");
+          const kept = inkTraces(file);
+          await draw([[0.3, 0.75], [0.3, 0.85]], "a segment eraser drag across the highlighter's stroke");
+          await app.until("the segment eraser written into the file", async () => inkTraces(file) < kept, 30000);
+
           // ⇧⌘T opens the view tools bar: its 「다음 슬라이드」 moves on.
           await app.key(KEY_CODES.T, ["cmd", "shift"], "⇧⌘T");
           await app.until("the view tools bar's grip", async () => (await app.all(grip)).length === 2, 5000);

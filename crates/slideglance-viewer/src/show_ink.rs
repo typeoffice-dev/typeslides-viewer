@@ -34,7 +34,9 @@ use slideglance_look::tokens::show::{SLIDE_ZOOM, ZOOM_ARROW_STEP};
 use slideglance_model::ink::InkEffect;
 
 use crate::components::GridKey;
-use crate::ink_aids::{HOLD_TO_STRAIGHTEN, erased, smoothed, snapped, straightened, touches};
+use crate::ink_aids::{
+    HOLD_TO_STRAIGHTEN, erased, segment_erased, smoothed, snapped, straightened, touches,
+};
 use crate::ink_edit::now_ms;
 use crate::ink_ruler::{Edge, Ruler};
 use crate::ink_shapes::recognised;
@@ -67,6 +69,8 @@ pub(crate) enum Tool {
     Eraser,
     /// A drag takes away the part of a stroke it touches.
     PartEraser,
+    /// A drag takes away the stretch of a stroke between the places it crosses others.
+    SegmentEraser,
     /// A press picks the stroke it lands on.
     Select,
     /// The pointer is a dot of the laser's colour.
@@ -448,6 +452,45 @@ impl Ink {
         let mut out = Vec::with_capacity(strokes.len());
         for s in strokes.drain(..) {
             match erased(&s.points, at, reach + s.reach()) {
+                Some(pieces) => {
+                    touched = true;
+                    out.extend(pieces.into_iter().map(|points| s.along(points)));
+                }
+                None => out.push(s),
+            }
+        }
+        out.truncate(MAX_STROKES);
+        *strokes = out;
+        touched
+    }
+
+    /// Takes away the segment of every stroke of the slide `key` that `at` lies within `reach`
+    /// of: the stretch between the places it crosses the slide's other strokes; says whether
+    /// any was touched.
+    pub(crate) fn erase_segment(&mut self, key: &str, at: Pos2, reach: f32) -> bool {
+        self.record(key);
+        let touched = self.erase_segment_unrecorded(key, at, reach);
+        if !touched {
+            self.unrecord();
+        }
+        touched
+    }
+
+    fn erase_segment_unrecorded(&mut self, key: &str, at: Pos2, reach: f32) -> bool {
+        let Some(strokes) = self.slides.get_mut(key) else {
+            return false;
+        };
+        let lines: Vec<Vec<Pos2>> = strokes.iter().map(|s| s.points.clone()).collect();
+        let mut touched = false;
+        let mut out = Vec::with_capacity(strokes.len());
+        for (i, s) in strokes.drain(..).enumerate() {
+            let others: Vec<&[Pos2]> = lines
+                .iter()
+                .enumerate()
+                .filter(|(j, _)| *j != i)
+                .map(|(_, p)| p.as_slice())
+                .collect();
+            match segment_erased(&s.points, &others, at, reach + s.reach()) {
                 Some(pieces) => {
                     touched = true;
                     out.extend(pieces.into_iter().map(|points| s.along(points)));

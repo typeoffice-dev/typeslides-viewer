@@ -23,7 +23,8 @@ use crate::ink_edit::kept_parts;
 use crate::inking::{rgb_of, slide_height_emu};
 use crate::keys::{
     VIEWER_DRAW_AREA_ERASER, VIEWER_DRAW_AREA_HIGHLIGHTER, VIEWER_DRAW_AREA_PART_ERASER,
-    VIEWER_DRAW_AREA_PEN, VIEWER_DRAW_AREA_PENCIL, VIEWER_DRAW_AREA_SELECT, VIEWER_SLIDES_SHOWN,
+    VIEWER_DRAW_AREA_PEN, VIEWER_DRAW_AREA_PENCIL, VIEWER_DRAW_AREA_SEGMENT_ERASER,
+    VIEWER_DRAW_AREA_SELECT, VIEWER_SLIDES_SHOWN,
 };
 use crate::show_bars::Bar;
 use crate::show_ink::{ShowInk, Tool};
@@ -99,6 +100,7 @@ impl Viewer {
             Some(Command::Highlighter) => VIEWER_DRAW_AREA_HIGHLIGHTER,
             Some(Command::Eraser) => VIEWER_DRAW_AREA_ERASER,
             Some(Command::PartEraser) => VIEWER_DRAW_AREA_PART_ERASER,
+            Some(Command::SegmentEraser) => VIEWER_DRAW_AREA_SEGMENT_ERASER,
             Some(Command::InkSelect) => VIEWER_DRAW_AREA_SELECT,
             Some(_) => VIEWER_DRAW_AREA_PEN,
         };
@@ -124,6 +126,7 @@ impl Viewer {
             Tool::Highlighter => Some(Command::Highlighter),
             Tool::Eraser => Some(Command::Eraser),
             Tool::PartEraser => Some(Command::PartEraser),
+            Tool::SegmentEraser => Some(Command::SegmentEraser),
             Tool::Select => Some(Command::InkSelect),
         }
     }
@@ -149,6 +152,7 @@ impl Viewer {
     pub(crate) fn draw_tool_off(&mut self) {
         self.drawing.tools.choose(Tool::Arrow, false);
         self.ink.erasing = false;
+        self.ink.segment = false;
         self.drawing.pen_touch = false;
     }
 
@@ -189,10 +193,16 @@ impl Viewer {
         self.draw_start();
         let last = self.drawing.last;
         self.drawing.tools.choose(last, false);
-        self.ink.erasing = last == Tool::PartEraser;
+        self.set_erasing(last);
         self.ink.picked.clear();
         self.clear_selection();
         true
+    }
+
+    /// Says to the window's ink editor which eraser, if any, the normal view's tool is.
+    fn set_erasing(&mut self, tool: Tool) {
+        self.ink.erasing = matches!(tool, Tool::PartEraser | Tool::SegmentEraser);
+        self.ink.segment = tool == Tool::SegmentEraser;
     }
 
     /// Drops the element and the words selected on the slide: a tool on takes the press.
@@ -205,19 +215,23 @@ impl Viewer {
     pub(crate) fn run_draw_tool(&mut self, command: Command) -> bool {
         match command {
             Command::ClearInk => return self.clear_slide_ink(),
-            Command::PartEraser | Command::PenOff => {}
+            Command::PartEraser | Command::SegmentEraser | Command::PenOff => {}
             _ => self.draw_start(),
         }
         let ran = match command {
-            Command::PartEraser => {
+            Command::PartEraser | Command::SegmentEraser => {
                 self.draw_start();
-                self.drawing.tools.choose(Tool::PartEraser, false);
+                let tool = match command {
+                    Command::PartEraser => Tool::PartEraser,
+                    _ => Tool::SegmentEraser,
+                };
+                self.drawing.tools.choose(tool, false);
                 true
             }
             _ => self.run_show_tool(command),
         };
         let tool = self.drawing.tools.tool;
-        self.ink.erasing = tool == Tool::PartEraser;
+        self.set_erasing(tool);
         if !matches!(tool, Tool::Arrow) {
             self.drawing.last = tool;
             self.ink.picked.clear();

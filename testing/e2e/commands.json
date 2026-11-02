@@ -1642,6 +1642,20 @@
       "views": [
         "Normal"
       ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Show",
+      "id": "segment-eraser",
+      "inputs": [],
+      "label": "viewer-command-segment-eraser",
+      "needs": "Draw",
+      "overPages": false,
+      "views": [
+        "Normal",
+        "Show",
+        "Presenter"
+      ]
     }
   ],
   "menuBar": [

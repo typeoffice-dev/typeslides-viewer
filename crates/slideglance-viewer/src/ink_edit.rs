@@ -34,7 +34,7 @@ use slideglance_render::{PlacedInk, slide_inks};
 use web_time::{SystemTime, UNIX_EPOCH};
 
 use crate::components::effect_color;
-use crate::ink_aids::{erased, swept, touches};
+use crate::ink_aids::{erased, segment_erased, swept, touches};
 use crate::ink_select::Dragging;
 use crate::show_ink::{InkColor, Nib, Stroke, Width};
 
@@ -203,6 +203,9 @@ pub(crate) struct InkEditor {
     /// Whether a drag over the slide in the normal view takes away the part of a stroke it
     /// touches.
     pub(crate) erasing: bool,
+    /// Whether that drag takes away the segment between crossings (the segment eraser) rather
+    /// than the part under the eraser's circle.
+    pub(crate) segment: bool,
     undo: Vec<Step>,
     redo: Vec<Step>,
     /// The edits not yet asked, and the one asked and not yet answered.
@@ -895,6 +898,50 @@ pub(crate) fn erase_traces(traces: &[InkTrace], at: Pos2, reach: f32) -> Option<
         }
     }
     touched.then_some(out)
+}
+
+/// Takes from every trace of `parts` (each a file and its traces, placed in EMU) the segment an
+/// eraser at `at` (slide pixels) reaching `reach` touches: the stretch between the places the
+/// trace crosses the other traces of every part. The trace is replaced by what lies either side,
+/// each a trace of its own with the trace's brush.
+pub(crate) fn erase_segments(parts: &mut [(String, Vec<InkTrace>)], at: Pos2, reach: f32) {
+    let all: Vec<Vec<Pos2>> = parts
+        .iter()
+        .flat_map(|(_, traces)| traces.iter().map(px_points))
+        .collect();
+    let mut index = 0;
+    for (_, traces) in parts.iter_mut() {
+        let mut out = Vec::with_capacity(traces.len());
+        for trace in traces.iter() {
+            let mine = index;
+            index += 1;
+            let others: Vec<&[Pos2]> = all
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| *i != mine)
+                .map(|(_, p)| p.as_slice())
+                .collect();
+            let half = (trace.brush.width.max(trace.brush.height) / EMU_PER_PX / 2.0) as f32;
+            match segment_erased(&all[mine], &others, at, reach + half) {
+                Some(pieces) => out.extend(pieces.into_iter().map(|piece| {
+                    InkTrace {
+                        brush: trace.brush.clone(),
+                        at: trace.at,
+                        points: piece
+                            .iter()
+                            .map(|p| InkPoint {
+                                x: f64::from(p.x) * EMU_PER_PX,
+                                y: f64::from(p.y) * EMU_PER_PX,
+                                pressure: None,
+                            })
+                            .collect(),
+                    }
+                })),
+                None => out.push(trace.clone()),
+            }
+        }
+        *traces = out;
+    }
 }
 
 /// The brush a show's stroke is kept with, as PowerPoint 16.114 keeps it (measured,

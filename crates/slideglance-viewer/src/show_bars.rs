@@ -69,12 +69,13 @@ pub(crate) enum InkBarItem {
 }
 
 /// The ink tools bar's items (mockup `VWB_INK`).
-pub(crate) const INK_BAR: [InkBarItem; 17] = [
+pub(crate) const INK_BAR: [InkBarItem; 18] = [
     InkBarItem::Button(Command::Pen),
     InkBarItem::Button(Command::Pencil),
     InkBarItem::Button(Command::Highlighter),
     InkBarItem::Button(Command::Eraser),
     InkBarItem::Button(Command::PartEraser),
+    InkBarItem::Button(Command::SegmentEraser),
     InkBarItem::Button(Command::InkSelect),
     InkBarItem::Rule,
     InkBarItem::Dot,
@@ -91,12 +92,13 @@ pub(crate) const INK_BAR: [InkBarItem; 17] = [
 
 /// The ink tools bar where it does not fit in one line: the aids and the history's ends
 /// (mockup `VWN_INK_FIT`) behind 「더 보기」.
-pub(crate) const INK_BAR_FIT: [InkBarItem; 12] = [
+pub(crate) const INK_BAR_FIT: [InkBarItem; 13] = [
     InkBarItem::Button(Command::Pen),
     InkBarItem::Button(Command::Pencil),
     InkBarItem::Button(Command::Highlighter),
     InkBarItem::Button(Command::Eraser),
     InkBarItem::Button(Command::PartEraser),
+    InkBarItem::Button(Command::SegmentEraser),
     InkBarItem::Button(Command::InkSelect),
     InkBarItem::Rule,
     InkBarItem::Dot,
@@ -684,9 +686,13 @@ impl Viewer {
             if ui.add(button).clicked() {
                 pressed = Some(match (on, command) {
                     (true, Command::Pen | Command::Pencil | Command::Highlighter)
-                    | (true, Command::Eraser | Command::PartEraser | Command::InkSelect) => {
-                        Command::PenOff
-                    }
+                    | (
+                        true,
+                        Command::Eraser
+                        | Command::PartEraser
+                        | Command::SegmentEraser
+                        | Command::InkSelect,
+                    ) => Command::PenOff,
                     _ => command,
                 });
             }

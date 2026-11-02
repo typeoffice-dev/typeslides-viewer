@@ -752,10 +752,10 @@ pub mod show {
     /// middle size (viewer.md 「치수」 부분 지우개).
     pub const ERASER_REACH: f32 = 6.0;
     /// The part eraser's three reaches, small, middle and large, in screen points.
-    pub const ERASER_REACHES: [f32; 3] = [4.0, 6.0, 12.0];
+    pub const ERASER_REACHES: [f32; 3] = [4.0, 6.0, 18.0];
     /// The picker's part eraser sizes, rings as wide as each reach twice over, in points
     /// (viewer.md 「치수」 「색과 굵기」 고르기 판).
-    pub const ERASER_RINGS: [f32; 3] = [8.0, 12.0, 24.0];
+    pub const ERASER_RINGS: [f32; 3] = [8.0, 12.0, 36.0];
     /// The show's toolbars at each size, small, medium and large (viewer.md 「치수」 도구 막대 크기):
     /// the buttons' side, the padding and the gap between buttons, in points; the icons are
     /// `IconSize::S18`, `S20` and `S28`. Large is PowerPoint's own show controls'.

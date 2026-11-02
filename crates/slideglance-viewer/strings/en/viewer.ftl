@@ -73,3 +73,7 @@ viewer-draw-area-select = Slide { $number }, Select Ink, { $count ->
     [one] { $count } ink stroke
    *[other] { $count } ink strokes
 }
+viewer-draw-area-segment-eraser = Slide { $number }, Segment Eraser, { $count ->
+    [one] { $count } ink stroke
+   *[other] { $count } ink strokes
+}

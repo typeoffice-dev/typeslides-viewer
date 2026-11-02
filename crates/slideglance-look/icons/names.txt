@@ -58,3 +58,4 @@ eraser_segment
 inking_tool
 ruler
 zoom_out
+eraser_tool

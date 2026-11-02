@@ -43,7 +43,7 @@ function along(first, items, axis) {
 /// The ink bar's buttons upright at the left of the area, 8 points from its edge and centred on
 /// its height (the place the settings start it at).
 function inkBar(area) {
-  const items = ["pen", "pencil", "highlighter", "eraser", "part-eraser", "ink-select", "|", "dot", "|", "straight-line", "ruler", "shape-recognition", "|", "ink-replay", "undo-ink", "redo-ink", "clear-ink"];
+  const items = ["pen", "pencil", "highlighter", "eraser", "part-eraser", "segment-eraser", "ink-select", "|", "dot", "|", "straight-line", "ruler", "shape-recognition", "|", "ink-replay", "undo-ink", "redo-ink", "clear-ink"];
   const [margin, padding, grip, button, gap] = [8, 6, 14, 38, 3];
   const buttons = items.filter((i) => i !== "|").length;
   const length = grip + buttons * button + (items.length - buttons) + items.length * gap + 2 * padding;
@@ -121,6 +121,17 @@ export const drawWebScenarios = [
         await path(page, slide, [[0.2, 0.6], [0.3, 0.62], [0.4, 0.6]]);
         if (share(await take("after-escape"), RED) > off + 0.00005) throw new Error("Escape left the pen on");
         ctx.rec.notes.push(`red share: base ${base}, stroke ${inked}, after escape ${off}`);
+
+        // The segment eraser from the bar: a drag across the stroke's middle leaves it still drawn
+        // in part (its crossing-free stretch goes whole), so the red share drops.
+        await web.click(bar.pen.x, bar.pen.y);
+        await sleep(300);
+        await path(page, slide, [[0.2, 0.4], [0.3, 0.42], [0.4, 0.4]]);
+        const beforeSegment = share(await take("before-segment"), RED);
+        await web.click(bar["segment-eraser"].x, bar["segment-eraser"].y);
+        await sleep(300);
+        await path(page, slide, [[0.3, 0.3], [0.3, 0.5]]);
+        if (!(share(await take("segmented"), RED) < beforeSegment)) throw new Error("the segment eraser took nothing");
 
         // The bar's pen button turns the pen on again; ⇧⌘I closes the bar and the pen with it.
         await web.click(bar.pen.x, bar.pen.y);

@@ -470,3 +470,47 @@ fn a_bar_that_fits_no_edge_keeps_its_aids_behind_the_more_button() {
     h.run();
     assert!(h.state().viewer.checked(Command::StraightLine));
 }
+
+/// The largest x of the points of the presentation's first slide's ink, in EMU.
+fn ink_right(v: &Viewer) -> f64 {
+    slideglance_render::slide_inks(v.presentation().unwrap(), 0)
+        .iter()
+        .flat_map(|p| p.traces.iter().flat_map(|t| t.points.iter().map(|q| q.x)))
+        .fold(f64::MIN, f64::max)
+}
+
+/// PowerPoint's segment eraser (measured on 16.114): a drag across a stroke takes the stretch
+/// of it between the places it crosses other strokes; the other arm and the crossing stroke stay.
+#[test]
+fn the_segment_eraser_takes_the_stretch_between_crossings() {
+    let (mut h, _, slide) = drawing("draw-segment");
+    drag(&mut h, &line(slide, 0.2, 0.8, 0.5));
+    // A stroke across the first at the middle.
+    let upright: Vec<Pos2> = (0..=6)
+        .map(|i| {
+            slide.min
+                + vec2(
+                    0.5 * slide.width(),
+                    (0.3 + 0.4 * i as f32 / 6.0) * slide.height(),
+                )
+        })
+        .collect();
+    drag(&mut h, &upright);
+    until(&mut h, |v| traces(v) == [2]);
+    let before = ink_right(&h.state().viewer);
+    run(&mut h, Command::SegmentEraser);
+    assert!(h.state().viewer.checked(Command::SegmentEraser));
+    let across: Vec<Pos2> = (0..=6)
+        .map(|i| {
+            slide.min
+                + vec2(
+                    0.7 * slide.width(),
+                    (0.46 + 0.08 * i as f32 / 6.0) * slide.height(),
+                )
+        })
+        .collect();
+    drag(&mut h, &across);
+    // The first stroke's right arm is gone: the two traces left are its left arm and the upright.
+    until(&mut h, |v| ink_right(v) < before * 0.8);
+    assert_eq!(traces(&h.state().viewer), [2]);
+}
