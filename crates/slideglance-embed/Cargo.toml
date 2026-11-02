@@ -38,4 +38,4 @@ slideglance-doc.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 eframe.workspace = true
-egui_kittest.workspace = true
+egui_kittest = { workspace = true, features = ["wgpu"] }

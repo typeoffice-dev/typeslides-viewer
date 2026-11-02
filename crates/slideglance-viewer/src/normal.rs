@@ -216,42 +216,6 @@ fn center_size(layout: &WindowLayout<'_>) -> Vec2 {
     layout.available_size()
 }
 
-/// How a list of previews moved from one frame to the next: the rows it showed last, which
-/// way it last scrolled, and whether the last frame showed other rows than the one before.
-#[derive(Clone, Debug, Default)]
-pub(crate) struct ListMotion {
-    last: Range<usize>,
-    down: bool,
-    pub(crate) moved: bool,
-}
-
-impl ListMotion {
-    /// After a frame that showed the rows `shown` of `count`, `screenful` rows being one screen:
-    /// the rows to draw next, a screenful past the end the list last scrolled toward, nearest
-    /// first, then a screenful past the other end.
-    pub(crate) fn ahead(
-        &mut self,
-        shown: &Range<usize>,
-        screenful: usize,
-        count: usize,
-    ) -> Vec<usize> {
-        self.moved = *shown != self.last;
-        if shown.start != self.last.start {
-            self.down = shown.start > self.last.start;
-        }
-        self.last = shown.clone();
-        if shown.is_empty() {
-            return Vec::new();
-        }
-        let after = shown.end..(shown.end + screenful).min(count);
-        let before = shown.start.saturating_sub(screenful)..shown.start;
-        match self.down {
-            true => after.chain(before.rev()).collect(),
-            false => before.rev().chain(after).collect(),
-        }
-    }
-}
-
 impl Viewer {
     /// The normal view.
     pub(crate) fn normal(&mut self, ui: &mut Ui) {
