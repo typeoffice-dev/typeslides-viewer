@@ -4,7 +4,7 @@
 // the slide fills the page in both; the embedding's state is read as well and must agree with
 // the step.
 //
-//   (cd .. && npm ci) && node parity.mjs --viewer <viewer page folder> --frame <embedding page folder> \
+//   npm ci && node parity.mjs --viewer <viewer page folder> --frame <embedding page folder> \
 //       --fonts <app font folder> --deck <pptx> [--chrome <binary>]
 //
 // The viewer's page is scripts/build-web.sh's output; the embedding's is build.sh's.
@@ -15,7 +15,7 @@ import { join } from "node:path";
 
 import { chromium } from "playwright-core";
 
-import { DEFAULT_CHROME, RENDER_ARGS, serve } from "../../web-first-paint/page.mjs";
+import { DEFAULT_CHROME, RENDER_ARGS, serve } from "../web-first-paint/page.mjs";
 
 const args = Object.fromEntries(
   process.argv.slice(2).reduce((pairs, arg, i, all) => {

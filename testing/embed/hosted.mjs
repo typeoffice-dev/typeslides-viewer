@@ -1,12 +1,12 @@
 // Checks the faces a page's host serves as an index (`Embed.create`'s `options.hosted`,
 // `embed.setHostedFonts`), in headless Chrome driven by Playwright with the page built as
-// build.sh builds it (hosted.html is copied beside index.html). The deck has two slides, each a
+// build.sh builds it (hosted.html is copied beside reference.html). The deck has two slides, each a
 // line of text: slide 0 in Calibri, slide 1 in a family nothing carries. The host's file for
 // Calibri is a fixture face that carries Calibri's names over other outlines, so a slide drawn in
 // it differs from the slide drawn in Carlito, the app font set's face for Calibri. Checked:
 //
-// - a family only the index carries is fetched once from the url the page gave, drawn in that
-//   file, and the app font set's face for it (Carlito) is never requested;
+// - a family only the index carries is fetched once from the url the page gave and drawn in that
+//   file, not in the app font set's face for it (Carlito);
 // - a family the index lacks is drawn as it is without an index (a family nothing carries is
 //   drawn in the face the chain ends in, Carlito's look included), and no url the page did not
 //   give is requested;
@@ -138,13 +138,16 @@ try {
   const onA = await changed(on.page, baseA);
   check(onA !== baseA, "hosted: slide 0 is still drawn as without the index");
   check(count(on.requests, `/hosted/${CALIBRI}`) === 1, "hosted: the host's file was not fetched once");
+  // The viewer draws the slide beside the one shown ahead, and the other slide's family, which
+  // nothing carries, ends in Carlito: Carlito is fetched once, for that slide, and slide 0 is
+  // drawn in the host's face (checked above).
   check(
-    !fonts(on.requests).some((p) => /carlito/i.test(p)),
-    "hosted: Carlito was requested though the index carries Calibri",
+    count(on.requests, "/fonts/Carlito-Regular.ttf") <= 1,
+    "hosted: Carlito was requested more than once",
   );
   await on.page.evaluate(() => window.sg.view.goTo(1));
   check((await picture(on.page)) === baseB, "hosted: the family the index lacks is drawn otherwise");
-  const listed = await on.page.evaluate(() => window.sg.embed.fetchedFonts());
+  const listed = await on.page.evaluate(() => window.sg.view.fetchedFonts());
   check(
     listed.includes(`/hosted/${CALIBRI}`) && listed.length === new Set(listed).size,
     `hosted: fetchedFonts lists ${JSON.stringify(listed)}`,
@@ -183,13 +186,13 @@ try {
   const swap = await open("swap", { hosted: [] });
   const first = await picture(swap.page);
   check(first === baseA, "swap: an empty index changes the slide");
-  await swap.page.evaluate((i) => window.sg.embed.setHostedFonts(i), index);
+  await swap.page.evaluate((i) => window.sg.view.setHostedFonts(i), index);
   const second = await changed(swap.page, first);
   check(second === onA, "swap: the slide was not drawn in the host's face after setHostedFonts");
-  await swap.page.evaluate((i) => window.sg.embed.setHostedFonts(i), index);
+  await swap.page.evaluate((i) => window.sg.view.setHostedFonts(i), index);
   await settle(swap.page);
   check(count(swap.requests, `/hosted/${CALIBRI}`) === 1, "swap: the same index fetched the file again");
-  await swap.page.evaluate(() => window.sg.embed.setHostedFonts([]));
+  await swap.page.evaluate(() => window.sg.view.setHostedFonts([]));
   const third = await changed(swap.page, second);
   check(third === baseA, "swap: dropping the index did not draw the slide in Carlito again");
   check(count(swap.requests, `/hosted/${CALIBRI}`) === 1, "swap: the file was fetched again");

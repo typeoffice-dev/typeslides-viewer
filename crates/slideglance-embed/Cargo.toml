@@ -14,29 +14,13 @@ crate-type = ["cdylib", "rlib"]
 [lints]
 workspace = true
 
-# The embedding API alone: the session, the canvas and playback, with the builder's types their
-# signatures name.
-[dependencies]
-slideglance-session.workspace = true
-slideglance-canvas.workspace = true
-slideglance-playback.workspace = true
-slideglance-model.workspace = true
-slideglance-draw.workspace = true
-slideglance-font.workspace = true
-slideglance-pptx.workspace = true
-egui.workspace = true
-
+# The embedding runs the viewer in a browser: native builds have nothing of it.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 slideglance-viewer.workspace = true
+slideglance-font.workspace = true
+egui.workspace = true
 eframe.workspace = true
 wasm-bindgen.workspace = true
 wasm-bindgen-futures.workspace = true
 js-sys.workspace = true
-web-sys = { workspace = true, features = ["Window", "Document", "Element", "HtmlCanvasElement", "DomRect", "Response", "ResizeObserver", "ResizeObserverEntry", "console"] }
-
-[dev-dependencies]
-slideglance-doc.workspace = true
-
-[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
-eframe.workspace = true
-egui_kittest.workspace = true
+web-sys = { workspace = true, features = ["Window", "Document", "Element", "HtmlElement", "HtmlCanvasElement", "DomRect", "console"] }

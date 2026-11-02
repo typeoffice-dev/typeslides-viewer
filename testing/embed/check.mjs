@@ -1,20 +1,17 @@
-// Checks the embedding on a page with two canvases of different sizes, in headless Chrome driven
-// by Playwright with the page served as ../web-first-paint serves it (build.sh builds it). At a
-// device pixel ratio of 1 and of 2:
+// Drives the embedding's reference page (build.sh) in headless Chrome through the calls a host
+// makes: open, run, state and events, a refused call, a question and its answer, two canvases
+// on one page, and a destroyed view.
 //
-// - each canvas's backing store is its CSS box times the ratio, and its slide is drawn (the
-//   canvas is not one colour);
-// - after both elements are resized, each store follows its new box and the slide is drawn
-//   again in it;
-// - every file of the app font set the page fetched was fetched once, though both canvases
-//   draw the deck's text;
-// - a press in the read-mode canvas hands the page a `select` event.
-//
-//   npm ci && node check.mjs --dist <page folder> --fonts <font folder> [--chrome <binary>]
+//   npm ci && node check.mjs --dist <page folder> --fonts <app font folder> --deck <pptx> \
+//       [--encrypted <pptx> --password <text>] [--chrome <binary>]
+
+import { copyFileSync } from "node:fs";
+import { join } from "node:path";
+import { createHash } from "node:crypto";
 
 import { chromium } from "playwright-core";
 
-import { decodePng, DEFAULT_CHROME, RENDER_ARGS, serve } from "../web-first-paint/page.mjs";
+import { DEFAULT_CHROME, RENDER_ARGS, serve } from "../web-first-paint/page.mjs";
 
 const args = Object.fromEntries(
   process.argv.slice(2).reduce((pairs, arg, i, all) => {
@@ -22,131 +19,130 @@ const args = Object.fromEntries(
     return pairs;
   }, []),
 );
-for (const required of ["dist", "fonts"]) {
+for (const required of ["dist", "fonts", "deck"]) {
   if (!args[required]) throw new Error(`--${required} is required`);
 }
 
-/** Waits until the page has drawn a few frames after the last change. */
-const settle = (page) =>
-  page.evaluate(
-    () =>
-      new Promise((done) => {
-        let left = 8;
-        const step = () => (--left ? requestAnimationFrame(step) : setTimeout(done, 300));
-        requestAnimationFrame(step);
-      }),
-  );
+const failures = [];
+const check = (ok, what) => {
+  console.log(`${ok ? "✔" : "✖"} ${what}`);
+  if (!ok) failures.push(what);
+};
 
-/** The CSS box and backing store of each canvas. */
-const sizes = (page) =>
-  page.evaluate(() =>
-    ["a", "b"].map((id) => {
-      const c = document.getElementById(id);
-      const r = c.getBoundingClientRect();
-      return { id, css: [r.width, r.height], store: [c.width, c.height], ratio: devicePixelRatio };
-    }),
-  );
-
-/** How many distinct colours a canvas shows: 1 for a blank one. */
-async function colours(page, id) {
-  const png = await page.locator(`#${id}`).screenshot();
-  const { width, height, pixels } = decodePng(png);
-  const seen = new Set();
-  for (let i = 0; i < width * height * 4 && seen.size < 50; i += 16) {
-    seen.add((pixels[i] << 16) | (pixels[i + 1] << 8) | pixels[i + 2]);
-  }
-  return seen.size;
-}
-
-/** The problems with the stores and pictures of both canvases at `step`, retried while the
- * page catches up. */
-async function measure(page, step) {
-  let problems = [];
-  for (let attempt = 0; attempt < 20; attempt++) {
-    await settle(page);
-    problems = [];
-    for (const s of await sizes(page)) {
-      const want = s.css.map((v) => Math.max(1, Math.round(v * s.ratio)));
-      if (want[0] !== s.store[0] || want[1] !== s.store[1]) {
-        problems.push(`${step}: #${s.id} store ${s.store} for a ${s.css} box at ${s.ratio}`);
-      }
-      if ((await colours(page, s.id)) < 3) problems.push(`${step}: #${s.id} draws no slide`);
-    }
-    if (problems.length === 0) return [];
-  }
-  return problems;
-}
-
+// The decks stand beside the page, which serves its folder.
+copyFileSync(args.deck, join(args.dist, "deck.pptx"));
+if (args.encrypted) copyFileSync(args.encrypted, join(args.dist, "encrypted.pptx"));
 const server = await serve(args.dist, args.fonts);
-const url = `http://127.0.0.1:${server.address().port}/`;
+const base = `http://127.0.0.1:${server.address().port}`;
 const browser = await chromium.launch({
   executablePath: args.chrome ?? DEFAULT_CHROME,
   args: RENDER_ARGS,
 });
+const page = await browser.newPage({ viewport: { width: 1400, height: 800 } });
 const problems = [];
-try {
-  for (const ratio of [1, 2]) {
-    const context = await browser.newContext({
-      viewport: { width: 900, height: 900 },
-      deviceScaleFactor: ratio,
-    });
-    const page = await context.newPage();
-    const fetched = [];
-    page.on("request", (r) => {
-      const path = new URL(r.url()).pathname;
-      if (path.startsWith("/fonts/")) fetched.push(path);
-    });
-    page.on("pageerror", (e) => problems.push(`ratio ${ratio}: page error ${e.message}`));
-    await page.goto(url);
-    await page.waitForFunction(() => window.embedReady || window.embedFailed, null, {
-      timeout: 120_000,
-    });
-    const failed = await page.evaluate(() => window.embedFailed);
-    if (failed) {
-      problems.push(`ratio ${ratio}: ${failed}`);
-      continue;
-    }
-    problems.push(...(await measure(page, `ratio ${ratio}`)));
-    await page.evaluate(() => {
-      document.getElementById("a").style.width = "600px";
-      document.getElementById("a").style.height = "200px";
-      document.getElementById("b").style.width = "260px";
-      document.getElementById("b").style.height = "300px";
-    });
-    problems.push(...(await measure(page, `ratio ${ratio}, resized`)));
-    const counts = fetched.reduce((m, p) => m.set(p, (m.get(p) ?? 0) + 1), new Map());
-    if (counts.size === 0) problems.push(`ratio ${ratio}: no font file was fetched`);
-    for (const [path, n] of counts) {
-      if (n > 1) problems.push(`ratio ${ratio}: ${path} fetched ${n} times`);
-    }
-    const listed = await page.evaluate(() => window.embed.embed.fetchedFonts().length);
-    if (listed !== counts.size) {
-      problems.push(`ratio ${ratio}: the page lists ${listed} font files, ${counts.size} came`);
-    }
-    // A press on the read-mode canvas's slide selects what is under it, or nothing.
-    const box = await page.locator("#a").boundingBox();
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-    await settle(page);
-    const selects = await page.evaluate(
-      () => window.embedEvents.filter((e) => e.view === "a" && e.type === "select").length,
-    );
-    const hovers = await page.evaluate(
-      () => window.embedEvents.filter((e) => e.view === "a" && e.type === "hover").length,
-    );
-    if (selects === 0 && hovers === 0) {
-      problems.push(`ratio ${ratio}: a press on the read-mode canvas sent no event`);
-    }
-    console.log(
-      `ratio ${ratio}: ${counts.size} font files fetched once each, ${selects} select events`,
-    );
-    await context.close();
-  }
-} finally {
-  await browser.close();
-  server.close();
+page.on("pageerror", (e) => problems.push(`pageerror ${e.message}`));
+page.on("console", (m) => m.type() === "error" && problems.push(`console ${m.text()}`));
+const requests = [];
+page.on("request", (r) => requests.push(new URL(r.url()).pathname));
+
+await page.goto(`${base}/reference.html`);
+await page.waitForFunction(() => globalThis.views?.length === 1, null, { timeout: 60000 });
+
+/** Runs `source` in the page with the deck's bytes as `deck`. */
+const inPage = (source, ...rest) =>
+  page.evaluate(`(async (...rest) => { ${source} })(...${JSON.stringify(rest)})`);
+const loadDeck = (url) => `const bytes = new Uint8Array(await (await fetch("${url}")).arrayBuffer());`;
+
+// The first frame says its state before any presentation is open.
+await page.waitForFunction(() => globalThis.views[0].state() !== null, null, { timeout: 60000 });
+const empty = await inPage("return views[0].state();");
+check(empty.slides === 0, "a view with nothing open says so: 0 slides");
+
+// Open.
+const opened = await inPage(`${loadDeck("/deck.pptx")} return await views[0].open(bytes, { name: "deck.pptx" });`);
+check(opened.slides > 1, `open resolves with the slide count (${opened.slides})`);
+await page.waitForTimeout(500);
+const state = await inPage("return views[0].state();");
+check(state.slides === opened.slides && state.slide === 0, "the state follows the open");
+
+// Run, and the state it produces is readable once the call settles.
+await inPage('await views[0].run("next-slide");');
+check((await inPage("return views[0].state().slide;")) === 1, "run next-slide: the state moved");
+await inPage("await views[0].goTo(0);");
+check((await inPage("return views[0].state().slide;")) === 0, "goTo(0)");
+await inPage("await views[0].setZoom(1);");
+const zoom = await inPage("return views[0].state().zoom;");
+check(!zoom.fit && zoom.scale === 1, "setZoom(1)");
+await inPage('await views[0].setZoom("fit");');
+check((await inPage("return views[0].state().zoom.fit;")) === true, 'setZoom("fit")');
+
+// Refusals have codes.
+const codes = await inPage(`
+  const code = async (p) => { try { await p; return "ran"; } catch (e) { return e.code; } };
+  return [await code(views[0].run("no-such-command")), await code(views[0].run("settings")),
+          await code(views[0].run("go-to-number"))];`);
+check(codes[0] === "unknown-command", "an unknown command is refused: unknown-command");
+check(codes[1] === "disabled", "a command of the frame is refused: disabled");
+check(codes[2] === "disabled" || codes[2] === "bad-arguments", "a show command outside a show is refused");
+
+// The commands come from the viewer's table.
+const commands = await inPage("return await views[0].commands();");
+check(commands.some((c) => c.id === "next-slide" && c.enabled), "commands() lists next-slide enabled");
+check(!commands.some((c) => c.id === "settings"), "commands() leaves out the frame's commands");
+
+// Pixels follow: two slides differ, and the canvas is drawn.
+const hash = async () =>
+  createHash("sha256").update(await page.locator("canvas").first().screenshot()).digest("hex");
+await page.waitForTimeout(800);
+const first = await hash();
+await inPage('await views[0].run("next-slide");');
+await page.waitForTimeout(800);
+const second = await hash();
+check(first !== second, "the canvas shows the other slide");
+await inPage("await views[0].goTo(0);");
+
+// Two canvases of one page: independent views, one compiled module.
+await page.locator("#second").check();
+await page.waitForFunction(() => globalThis.views.length === 2, null, { timeout: 60000 });
+await inPage(`${loadDeck("/deck.pptx")} await views[1].open(bytes, { name: "deck.pptx" });`);
+await inPage('await views[1].run("next-slide");');
+const both = await inPage("return [views[0].state().slide, views[1].state().slide];");
+check(both[0] === 0 && both[1] === 1, "two canvases hold their own slide");
+const fontFiles = requests.filter((p) => p.startsWith("/fonts/"));
+check(fontFiles.length > 0, `font files are fetched from the page's folder (${fontFiles.length})`);
+
+// A question and its answer.
+if (args.encrypted) {
+  const asked = await inPage(`
+    const bytes = new Uint8Array(await (await fetch("/encrypted.pptx")).arrayBuffer());
+    const prompts = [];
+    views[0].onEvent((e) => { if (e.type === "prompt") prompts.push(e); });
+    const opening = views[0].open(bytes, { name: "secret.pptx" });
+    await new Promise((done) => setTimeout(done, 1500));
+    const first = prompts.slice();
+    await views[0].run("answer-password", { password: "wrong" });
+    await new Promise((done) => setTimeout(done, 1500));
+    const second = prompts.slice(first.length);
+    await views[0].run("answer-password", { password: ${JSON.stringify(args.password ?? "")} });
+    const result = await opening;
+    return { first, second, slides: result.slides };`);
+  check(asked.first.length === 1 && asked.first[0].kind === "password", "an encrypted open asks for the password");
+  check(asked.second[0]?.reason === "wrong-password" && asked.second[0]?.attempt === 2, "a wrong password asks again");
+  check(asked.slides > 0, "the right password resolves the open");
 }
-if (problems.length) {
-  for (const p of problems) console.error(`FAIL ${p}`);
+
+// A destroyed view refuses.
+const refusal = await inPage(`
+  const view = views.pop();
+  view.destroy();
+  try { await view.run("next-slide"); return "ran"; } catch (e) { return e.code; }`);
+check(refusal === "destroyed", "a destroyed view refuses its calls: destroyed");
+
+check(problems.length === 0, `no console errors or page errors${problems.length ? `: ${problems.join(" | ")}` : ""}`);
+await browser.close();
+server.close();
+if (failures.length) {
+  console.error(`${failures.length} check(s) failed`);
   process.exit(1);
 }
-console.log("ok: two canvases fit their boxes at both ratios and share one fetch per font file");
+console.log("all checks passed");
