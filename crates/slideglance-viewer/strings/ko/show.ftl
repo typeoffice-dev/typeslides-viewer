@@ -46,6 +46,7 @@ viewer-show-eraser-large = 크게
 
 ## Keeping the show's ink when it ends (viewer.md 「잉크 저장」)
 viewer-show-keep-ink = 잉크 주석을 유지하시겠습니까?
+viewer-show-keep-ink-detail = 「예」는 쇼에서 그린 잉크를 프레젠테이션에 저장하고, 「아니요」는 버립니다.
 viewer-show-keep-ink-yes = 예
 viewer-show-keep-ink-no = 아니요
 

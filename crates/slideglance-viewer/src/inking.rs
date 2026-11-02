@@ -17,7 +17,7 @@ use slideglance_l10n::Localizer;
 use slideglance_l10n::{Args, Message};
 use slideglance_look::tokens::show::INK_COLORS;
 use slideglance_look::widgets::{
-    DialogButton, DialogKind, DialogOutcome, DialogSpec, MenuKind, MessageKind,
+    DialogButton, DialogKind, DialogOutcome, DialogSpec, Label, MenuKind, MessageKind,
 };
 use slideglance_model::deck::Deck;
 use slideglance_model::ink::{InkPoint, InkRasterOp, InkTrace};
@@ -32,8 +32,8 @@ use crate::ink_edit::{
 };
 use crate::ink_select::{Dragging, HANDLE_REACH, start};
 use crate::keys::{
-    VIEWER_INK_FAILED, VIEWER_INK_MEMORY, VIEWER_SHOW_KEEP_INK, VIEWER_SHOW_KEEP_INK_NO,
-    VIEWER_SHOW_KEEP_INK_YES, VIEWER_SIGNATURE_DROPPED,
+    VIEWER_INK_FAILED, VIEWER_INK_MEMORY, VIEWER_SHOW_KEEP_INK, VIEWER_SHOW_KEEP_INK_DETAIL,
+    VIEWER_SHOW_KEEP_INK_NO, VIEWER_SHOW_KEEP_INK_YES, VIEWER_SIGNATURE_DROPPED,
 };
 use crate::show_ink::{InkColor, Stroke, Width};
 use crate::shown::Shown;
@@ -64,6 +64,11 @@ pub(crate) fn keep_spec(l10n: &Localizer) -> DialogSpec {
             DialogButton::primary(l10n.text(VIEWER_SHOW_KEEP_INK_YES)),
         ],
     }
+}
+
+/// Draws what the keep prompt says beside its question: what each answer does with the ink.
+pub(crate) fn keep_body(ui: &mut Ui, l10n: &Localizer) {
+    ui.add(Label::new(l10n.text(VIEWER_SHOW_KEEP_INK_DETAIL)).wrap());
 }
 
 /// The height of the slides of `deck`, in EMU.
@@ -176,10 +181,10 @@ impl Viewer {
             return;
         }
         let (look, l10n) = (&self.look, &self.l10n);
-        let outcome = self
-            .hosts
-            .dialogs
-            .show(ctx, look, |_| keep_spec(l10n), |_, _| {});
+        let outcome =
+            self.hosts
+                .dialogs
+                .show(ctx, look, |_| keep_spec(l10n), |_, ui| keep_body(ui, l10n));
         let keep = match outcome {
             Some(DialogOutcome::Pressed(_, 1)) => true,
             Some(DialogOutcome::Pressed(..) | DialogOutcome::Dismissed(_)) => false,
@@ -641,7 +646,10 @@ mod tests {
         v.ink_answered(saved(Saved::FileSignatureDropped));
         assert_eq!(
             v.ink_bar,
-            Some((MessageKind::Warning, Message::from(VIEWER_SIGNATURE_DROPPED)))
+            Some((
+                MessageKind::Warning,
+                Message::from(VIEWER_SIGNATURE_DROPPED)
+            ))
         );
         v.ink_answered(saved(Saved::File));
         assert_eq!(v.ink_bar, None);

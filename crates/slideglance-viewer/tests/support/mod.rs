@@ -47,6 +47,32 @@ pub fn opened(viewer: &mut Viewer) {
     }
 }
 
+/// Holds a dialog to its layout: its `body` stands under its `title` and over each of its
+/// `buttons`, in an area of a height of its own.
+pub fn assert_dialog_layout(title: Rect, body: Rect, buttons: &[Rect]) {
+    assert!(body.height() > 0.0, "the body has a height: {body:?}");
+    assert!(
+        title.bottom() <= body.top(),
+        "the body stands under the title: {title:?} then {body:?}"
+    );
+    for button in buttons {
+        assert!(
+            body.bottom() <= button.top(),
+            "the body stands over a button: {body:?} then {button:?}"
+        );
+    }
+}
+
+/// [`assert_dialog_layout`] for the dialog open in `h`, its parts found by their labels.
+pub fn assert_dialog_body<S>(h: &Harness<'_, S>, title: &str, body: &str, buttons: &[&str]) {
+    let buttons: Vec<Rect> = buttons.iter().map(|b| h.get_by_label(b).rect()).collect();
+    assert_dialog_layout(
+        h.get_by_label(title).rect(),
+        h.get_by_label(body).rect(),
+        &buttons,
+    );
+}
+
 /// Steps `h` until the canvas's drawing threads drew every picture its frames ask for, then
 /// runs it to rest: the screen as a person sees it once its slides are drawn.
 pub fn settle<S>(h: &mut Harness<'_, S>, viewer: fn(&S) -> &Viewer) {

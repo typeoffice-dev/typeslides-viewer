@@ -19,7 +19,7 @@ mod support;
 mod pseudo;
 
 use support::export::{RecordingHost, shot, viewer_over, window, window_in_fonts};
-use support::{common, deck_in, scratch};
+use support::{assert_dialog_layout, common, deck_in, scratch};
 
 fn deck_folder() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../slideglance-canvas/tests/deck")
@@ -314,6 +314,11 @@ fn a_file_of_that_name_is_asked_about_and_replaced_only_when_the_user_says_so() 
     w.step();
     assert_eq!(w.state().pdf_export_stage(), ExportStage::Overwrite);
     w.run();
+    assert_dialog_layout(
+        w.get_by_label("같은 이름의 파일이 있습니다").rect(),
+        w.get_by_label_contains("바꾸시겠습니까?").rect(),
+        &[w.get_by_label("바꾸기").rect()],
+    );
     w.get_by_label("바꾸기").click();
     w.step();
     settle(&mut w);

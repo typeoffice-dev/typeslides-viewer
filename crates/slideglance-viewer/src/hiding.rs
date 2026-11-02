@@ -216,7 +216,10 @@ mod tests {
         v.hidden_answered(Ok(Saved::FileSignatureDropped));
         assert_eq!(
             v.hide_bar,
-            Some((MessageKind::Warning, Message::from(VIEWER_SIGNATURE_DROPPED)))
+            Some((
+                MessageKind::Warning,
+                Message::from(VIEWER_SIGNATURE_DROPPED)
+            ))
         );
         v.hidden_answered(Ok(Saved::File));
         assert_eq!(v.hide_bar, None);
