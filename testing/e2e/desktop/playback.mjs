@@ -106,7 +106,7 @@ const SRGB = "/System/Library/ColorSync/Profiles/sRGB Profile.icc";
 
 /// The window's pixels, written to `file`.
 function grab(number, file) {
-  execFileSync("/usr/sbin/screencapture", ["-x", "-o", `-l${number}`, file]);
+  execFileSync("/usr/sbin/screencapture", ["-x", "-o", `-l${number}`, file], { timeout: 20000 });
 }
 
 /// The capture `file` converted to sRGB through the profile it carries.
@@ -385,17 +385,25 @@ export const playbackScenarios = [
         const slide = fitted(size, slidePx);
         await app.key(KEY_CODES.Space, [], "「다음」");
         // The change lasts 1000 ms and the slide moves on 1000 ms after it ends: captures over
-        // that second, the one nearest the end frame kept.
-        await sleep(900);
+        // the second the end frame stands, the one nearest it kept.
+        await sleep(800);
         const grid = (png) => cells(png, slidePx[0] / slide[2], [0, 0, slide[2], slide[3]], CELL);
         const end = grid(after);
         const rest = grid(before);
+        // The end frame stands from 1000 ms after the press to 2000 ms, when the slide moves on
+        // by a fade. The captures are taken first, one after the other, and converted after the
+        // window has passed: a conversion between two captures takes longer than the frame
+        // stands on a loaded machine.
+        const files = [];
+        const began = Date.now();
+        while (Date.now() - began < 1500) {
+          const file = join(evidence, `after-${files.length}.png`);
+          grab(number, file);
+          files.push(file);
+        }
         let toEnd = null;
         let toRest = null;
-        const began = Date.now();
-        for (let i = 0; Date.now() - began < 1000; i++) {
-          const file = join(evidence, `after-${i}.png`);
-          grab(number, file);
+        for (const file of files) {
           toSrgb(file);
           const image = readPng(file);
           const own = cells(image, image.width / size[0], slide, CELL);
@@ -405,6 +413,7 @@ export const playbackScenarios = [
             toRest = difference(own, rest);
           }
         }
+        ctx.rec.notes.push(`colour: ${files.length} captures in ${Date.now() - began} ms`);
         ctx.rec.notes.push(`colour: the capture differs from the playback's end frame by ${toEnd.mean.toFixed(2)} levels and from the box at rest by ${toRest.mean.toFixed(2)}`);
         // The screen's profile moves saturated colours by several levels, so the capture is held
         // nearer the end frame than the box at rest by a wide margin rather than to a bound.

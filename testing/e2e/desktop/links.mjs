@@ -11,7 +11,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { StepError } from "./app.mjs";
-import { DECK_NAME, KEY_CODES, settle, start, toFrameSlide, using } from "./helpers.mjs";
+import { DECK_NAME, KEY_CODES, label, settle, start, toFrameSlide, using } from "./helpers.mjs";
 import { SCREEN } from "./presenter.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -90,6 +90,9 @@ async function holdDialog(ctx, app, win, frame, slug) {
 
 /// Holds the show to its frame, the slide compared as its two renderers draw it.
 async function holdShow(ctx, app, win, frame, slug, mask = []) {
+  // The frames draw the show without its bars, which hide while the pointer rests; the slide
+  // is captured once they have.
+  await app.waitGone({ role: "AXButton", name: label(ctx, "next") }, "the show's bars hiding", 20000);
   await settle(600);
   // The slide's words are the deck's, published by the slide as the app reads it: the slide is
   // held by its pixels.
