@@ -20,14 +20,46 @@ const EMPTY = [15, 705];
 
 const MARKER = "slideglance-e2e-marker";
 
+/// The settings page's content column is 960 wide in the middle of what the side menu (200) leaves.
+const SIDE = 200;
+const CONTENT = 960;
+/// A check box's side.
+const BOX = 14;
+
+/// The check boxes the settings page draws in its content column, top to bottom, as the centre of
+/// each in CSS pixels: a square of BOX points whose left and right edges stand on the column's
+/// left edge, found in `shot`'s pixels.
+function checkboxes({ image, scale }) {
+  const left = Math.round((SIDE + (image.width / scale - SIDE - CONTENT) / 2) * scale);
+  const right = left + Math.round((BOX - 2) * scale);
+  const ink = (x, y) => {
+    const i = (y * image.width + x) * 4;
+    return image.data[i] + image.data[i + 1] + image.data[i + 2] < 600;
+  };
+  const edge = (x, y) => ink(x, y) || ink(x + 1, y);
+  const found = [];
+  for (let y = Math.round(80 * scale); y < image.height - BOX * scale; y++) {
+    let all = true;
+    for (let dy = Math.round(3 * scale); dy <= Math.round(10 * scale) && all; dy++) {
+      all = edge(left, y + dy) && edge(right, y + dy);
+    }
+    if (!all) continue;
+    const top = y / scale;
+    if (found.length && top - found[found.length - 1].top < BOX) continue;
+    found.push({ top, x: left / scale + (BOX - 2) / 2 + 1, y: top + BOX / 2 + 1 });
+  }
+  return found;
+}
+
 export const hidingScenarios = [
   {
     id: "web/hide-slides",
     async run(ctx) {
-      // Where the settings page draws its side menu's 「슬라이드 쇼」, the box of 「숨긴 슬라이드
-      // 표시」 (under 「검은 화면으로 끝내기」 and 「쇼 도구 표시」) and 「돌아가기」 in the page's
-      // 1600 x 1000 viewport, the memory bar up.
-      const layout = { section: { x: 78, y: 196 }, checkbox: { x: 426, y: 290 }, back: { x: 70, y: 67 } };
+      // Where the settings page draws its side menu's 「슬라이드 쇼」 and 「돌아가기」 in the page's
+      // 1600 x 1000 viewport, the memory bar up; the box of 「숨긴 슬라이드 표시」 is the last of
+      // the section's two boxes, found in the page's pixels (`checkboxes`), since the rows above
+      // it come and go with the section's settings.
+      const layout = { section: { x: 78, y: 196 }, back: { x: 70, y: 67 } };
       const dy = 0;
       const web = await WebPage.open(ctx);
       await usingPage(web, async (web) => {
@@ -99,7 +131,9 @@ export const hidingScenarios = [
           await sleep(1000);
           await web.click(layout.section.x, layout.section.y + dy);
           await sleep(600);
-          await web.click(layout.checkbox.x, layout.checkbox.y + dy);
+          const boxes = checkboxes(await web.shot(join(ctx.evidence, "web-hide-boxes.png")));
+          if (boxes.length !== 2) throw new Error(`the settings' 「슬라이드 쇼」 draws ${boxes.length} check boxes, not two`);
+          await web.click(boxes[1].x, boxes[1].y + dy);
           await sleep(600);
           if (shot) await web.shot(join(ctx.evidence, shot));
           await web.click(layout.back.x, layout.back.y + dy);

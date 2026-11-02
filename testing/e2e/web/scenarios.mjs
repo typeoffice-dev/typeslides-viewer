@@ -17,6 +17,7 @@ import { DECK_NAME, check } from "../desktop/helpers.mjs";
 import { mediaDecks } from "../desktop/media.mjs";
 import { loadingProblems } from "./loading.mjs";
 import { VIEWPORT, WebPage, usingPage } from "./page.mjs";
+import { menuRow, showBar } from "../lib/show-bar.mjs";
 import { pageScenarios } from "./web-page.mjs";
 
 export const TEXT_REASON =
@@ -655,20 +656,20 @@ export function webScenarios() {
       // Return, the grid (G), the black and white screens (B, W), the pen (⌘P) drawing and E
       // clearing, the laser (⌘L), 「펜 끄기」 (⌘A), and from the show tools bar the pen menu's
       // highlighter and eraser, slide zoom and the 「기타 슬라이드 쇼 옵션」 menu. The page
-      // publishes no tree, so the bar's buttons are pressed where it draws them: 26 from the
-      // left, 30 from the bottom, 8 inside, buttons 44 wide 4 apart.
+      // publishes no tree, so the bar's buttons are pressed where it draws them (lib/show-bar.mjs).
       id: "web/show-tools",
       async run(ctx) {
         await usingPage(await opened(ctx), async (web) => {
           const mouse = web.page.mouse;
-          const bar = (i) => ({ x: 26 + 8 + 22 + i * 48, y: VIEWPORT.height - 30 - 8 - 22 });
+          const layout = showBar(VIEWPORT);
+          const bar = (i) => layout.button(i);
           const press = async (i) => {
             await mouse.move(VIEWPORT.width / 2 + 3, VIEWPORT.height / 2);
             await mouse.move(VIEWPORT.width / 2, VIEWPORT.height / 2);
             await sleep(200);
             await mouse.click(bar(i).x, bar(i).y);
           };
-          /// The dark menu open above the bar's button `i`: its top left, found by its #2B2B2B
+          /// The dark menu open above the bar's button `i`: its top edge, found by its #2B2B2B
           /// fill going up from just above the bar in the button's column.
           const menuTop = async (i) => {
             const shot = decodePng(await web.page.screenshot());
@@ -685,11 +686,12 @@ export function webScenarios() {
             while (y > lowest && !fill(y)) y--;
             if (y === lowest) throw new Error("no menu over the page");
             while (y > 0 && (fill(y - 1) || fill(y - 2) || fill(y - 3))) y--;
-            return { x: x - 30, y: y - 8 };
+            return { x: x - 30, y };
           };
           const row = async (button, i) => {
             const top = await menuTop(button);
-            await mouse.click(top.x + 60, top.y + 8 + 42.5 * i + 21);
+            const at = menuRow(top.x, top.y, i);
+            await mouse.click(at.x, at.y);
           };
           await web.press(chord(ctx, "from-start"));
           const slide1 = await changedFrom(web, await digest(web), "「처음부터」");
