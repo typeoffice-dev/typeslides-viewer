@@ -88,9 +88,7 @@ pub fn merge_error(error: &MergeError) -> Message {
 #[must_use]
 pub fn pptx_error(error: &PptxError) -> Message {
     match error {
-        PptxError::Zip(_) | PptxError::OldFormat | PptxError::NeedsRepair(_) => {
-            Message::from(keys::VIEWER_REASON_NOT_PACKAGE)
-        }
+        PptxError::Zip(_) => Message::from(keys::VIEWER_REASON_NOT_PACKAGE),
         PptxError::Io(_) => Message::from(keys::VIEWER_REASON_READ_FAILED),
         PptxError::Encrypted => Message::from(keys::VIEWER_REASON_ENCRYPTED),
         PptxError::Encryption(e) => crypto_error(e),
