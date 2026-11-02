@@ -3,12 +3,15 @@
 //! comes out as state and events, and the questions the dialogs ask are prompts answered by a
 //! call.
 
+#[path = "../../slideglance-look/tests/common/pseudo.rs"]
+mod pseudo;
 mod support;
 
 use std::path::Path;
 use std::time::{Duration, Instant};
 
 use egui::accesskit::Role;
+use egui::{Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_l10n::Language;
@@ -168,6 +171,27 @@ fn a_show_runs_in_the_slide_area_and_a_number_goes_to_its_slide() {
     assert_eq!(h.state().viewer.showing(), Some(1));
     call(&mut h, "end-show").unwrap();
     assert_eq!(h.state().viewer.view(), View::Normal);
+}
+
+/// The slide area of a frameless viewer holds every text it draws whole, in every language and in
+/// the windows the viewer opens: the normal view with a tool on, the grid of all slides and a show.
+#[test]
+fn the_slide_area_fits_in_every_language_and_window() {
+    for (width, height) in [(1280.0, 800.0), (1024.0, 640.0), (800.0, 600.0)] {
+        let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(width, height));
+        pseudo::every_language(|language| {
+            let name = format!("frameless-fits-{language:?}-{width}");
+            let mut h = framed(opened(&name, true), language, (width, height));
+            pseudo::assert_fits(h.output(), screen, &format!("normal, {language:?}"));
+            call(&mut h, "pen").unwrap();
+            pseudo::assert_fits(h.output(), screen, &format!("pen on, {language:?}"));
+            call(&mut h, "sorter").unwrap();
+            pseudo::assert_fits(h.output(), screen, &format!("grid, {language:?}"));
+            call(&mut h, "normal").unwrap();
+            call(&mut h, "from-start").unwrap();
+            pseudo::assert_fits(h.output(), screen, &format!("show, {language:?}"));
+        });
+    }
 }
 
 #[test]

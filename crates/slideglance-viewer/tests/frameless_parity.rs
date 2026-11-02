@@ -5,9 +5,11 @@
 //! beside a list and bars in the framed viewer, so the slide drawn at one scale, with its
 //! surround, is cut out of each and compared.
 
+#[path = "../../slideglance-look/tests/common/pseudo.rs"]
+mod pseudo;
 mod support;
 
-use egui::{Event, Key, Modifiers, Rect, pos2};
+use egui::{Event, Key, Modifiers, Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use image::RgbaImage;
@@ -117,6 +119,21 @@ fn the_normal_views_slide_is_drawn_as_the_framed_viewer_draws_it() {
         1,
         "the slide with its surround",
     );
+}
+
+/// The slide area drawn without the frame holds its texts whole in every language, as the framed
+/// viewer's window does.
+#[test]
+fn the_frameless_slide_area_fits_in_every_language() {
+    let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(WINDOW.0, WINDOW.1));
+    pseudo::every_language(|language| {
+        let name = format!("parity-fits-{language:?}");
+        let mut h = framed(opened(&name, true), language, WINDOW);
+        pseudo::assert_fits(h.output(), screen, &format!("normal, {language:?}"));
+        h.state_mut().viewer.set_view(View::Show);
+        settle(&mut h);
+        pseudo::assert_fits(h.output(), screen, &format!("show, {language:?}"));
+    });
 }
 
 #[test]
