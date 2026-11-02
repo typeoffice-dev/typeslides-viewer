@@ -20,7 +20,7 @@ use slideglance_model::deck::Deck;
 use slideglance_playback::TransitionKind;
 use slideglance_playback::transition::Transition;
 use slideglance_raster::ImageCache;
-use slideglance_render::{RenderError, RenderOptions};
+use slideglance_render::RenderOptions;
 
 use crate::ahead::Need;
 use crate::drawn::{Ahead, CanvasError, DrawnSlide, SlideCache};
@@ -782,11 +782,9 @@ impl<'a, 'o> Canvas<'a, 'o> {
         let drawn = match state.cache.drawn(self.deck, self.index, &options) {
             Ok(d) => d,
             Err(e) => {
-                // A show's slide that cannot be drawn is placed as it would be, so its host
-                // stands the failure card there. A slide waiting for faces is no failure and
-                // is not placed here.
-                let waiting = matches!(e, CanvasError::Render(RenderError::Waiting(_)));
-                if self.playing.is_some() && !waiting {
+                // A show's slide that cannot be drawn, or waits for faces, is placed as it
+                // would be, so its host stands the failure card or the fonts card there.
+                if self.playing.is_some() {
                     self.place_undrawn(state, rect, &mut out);
                 }
                 out.error = Some(e);
