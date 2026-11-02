@@ -1,0 +1,320 @@
+//! A PPTX package a session views from memory, written on request with the changes the session
+//! holds in memory only: a slide's ink and the slides hidden from the show. The package written
+//! is the one a file following the same changes holds, whatever order they were made and undone
+//! in, and it is written as a file is: the signature a change breaks is dropped and said so.
+
+mod common;
+#[path = "common/signed.rs"]
+mod signed;
+
+use std::collections::BTreeSet;
+use std::io::{Cursor, Read, Write};
+use std::path::{Path, PathBuf};
+
+use common::deck_files;
+use slideglance_doc::{Built, ENTRY, InkEdit};
+use slideglance_model::ink::{InkBrush, InkPoint, InkTrace};
+use slideglance_model::schema::p;
+use slideglance_pptx::{PackageOrigin, ReadLimits};
+use slideglance_session::{Session, SessionError};
+
+fn package() -> Vec<u8> {
+    slideglance_doc::export_pptx(&deck_files(), ENTRY, None).unwrap()
+}
+
+fn viewed(bytes: &[u8]) -> Session {
+    Session::view_pptx(
+        PackageOrigin::Memory(bytes.to_vec().into()),
+        &ReadLimits::default(),
+        None,
+    )
+    .unwrap()
+}
+
+fn stroke(y: f64) -> InkTrace {
+    let at = |x: f64, y: f64| InkPoint {
+        x,
+        y,
+        pressure: None,
+    };
+    InkTrace {
+        brush: InkBrush {
+            color: [0xD1, 0x34, 0x38],
+            width: 19_080.0,
+            height: 19_080.0,
+            ..InkBrush::default()
+        },
+        points: vec![
+            at(2_540_160.0, y),
+            at(3_810_240.0, y + 1_270_080.0),
+            at(5_080_320.0, y),
+        ],
+        at: None,
+    }
+}
+
+fn add(s: &mut Session, slide: usize, y: f64) -> String {
+    s.set_slide_ink(
+        slide,
+        &[InkEdit::Add {
+            traces: vec![stroke(y)],
+        }],
+    )
+    .unwrap()
+    .added[0]
+        .clone()
+}
+
+fn replace(s: &mut Session, slide: usize, asset: &str, y: f64) {
+    s.set_slide_ink(
+        slide,
+        &[InkEdit::Replace {
+            asset: asset.to_string(),
+            traces: vec![stroke(y), stroke(y + 1_270_080.0)],
+        }],
+    )
+    .unwrap();
+}
+
+fn remove(s: &mut Session, slide: usize, asset: &str) {
+    s.set_slide_ink(
+        slide,
+        &[InkEdit::Remove {
+            asset: asset.to_string(),
+        }],
+    )
+    .unwrap();
+}
+
+fn content_parts(slide: &p::Slide) -> usize {
+    slide
+        .c_sld
+        .as_deref()
+        .and_then(|c| c.sp_tree.as_deref())
+        .map_or(0, |t| {
+            t.choice
+                .iter()
+                .filter(|c| matches!(c, p::GroupShapeChoiceChoice::ContentPart(_)))
+                .count()
+        })
+}
+
+fn parts(built: Option<&Built>) -> Vec<usize> {
+    built
+        .unwrap()
+        .deck
+        .slides
+        .iter()
+        .map(|s| content_parts(&s.slide))
+        .collect()
+}
+
+fn hidden(built: Option<&Built>) -> Vec<usize> {
+    let deck = &built.unwrap().deck;
+    (0..deck.slides.len())
+        .filter(|i| deck.slides[*i].slide.show == Some(false))
+        .collect()
+}
+
+fn scratch(name: &str) -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    if dir.exists() {
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn entries(bytes: &[u8]) -> std::collections::BTreeMap<String, Vec<u8>> {
+    let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+    (0..zip.len())
+        .map(|i| {
+            let mut f = zip.by_index(i).unwrap();
+            let mut v = Vec::new();
+            f.read_to_end(&mut v).unwrap();
+            (f.name().unwrap().into_owned(), v)
+        })
+        .collect()
+}
+
+fn with_entry(package: &[u8], name: &str, bytes: &[u8]) -> Vec<u8> {
+    let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let options = zip::write::SimpleFileOptions::default();
+    for (name, bytes) in entries(package) {
+        out.start_file(name, options).unwrap();
+        out.write_all(&bytes).unwrap();
+    }
+    out.start_file(
+        name,
+        options.compression_method(zip::CompressionMethod::Stored),
+    )
+    .unwrap();
+    out.write_all(bytes).unwrap();
+    out.finish().unwrap().into_inner()
+}
+
+/// What the session following `file` and the one over its bytes in memory both do.
+type Sequence = fn(&mut Session);
+
+/// Runs `sequence` on a session following a file and on one over the same bytes in memory,
+/// exports the second, and says whether both packages read as the same deck.
+fn memory_equals_file(name: &str, sequence: Sequence) -> (Session, Session) {
+    let original = package();
+    let file = scratch(name).join("talk.pptx");
+    std::fs::write(&file, &original).unwrap();
+    let mut followed = Session::view_pptx(
+        PackageOrigin::File(file.clone()),
+        &ReadLimits::default(),
+        None,
+    )
+    .unwrap();
+    sequence(&mut followed);
+    let mut memory = viewed(&original);
+    sequence(&mut memory);
+    let exported = memory.export_package().unwrap();
+    assert!(exported.warnings.is_empty(), "{:?}", exported.warnings);
+    let reopened = viewed(&exported.bytes);
+    let written = viewed(&std::fs::read(&file).unwrap());
+    assert!(
+        reopened.built() == written.built(),
+        "the exported package reads as another deck than the file the same changes wrote"
+    );
+    assert_eq!(parts(reopened.built()), parts(memory.built()));
+    (memory, reopened)
+}
+
+#[test]
+fn a_package_exported_holds_the_ink_drawn_in_memory_as_a_file_does() {
+    let (memory, reopened) = memory_equals_file("export-ink", |s| {
+        add(s, 1, 2_540_160.0);
+        add(s, 1, 3_810_240.0);
+        add(s, 0, 2_540_160.0);
+    });
+    assert_eq!(parts(memory.built()), vec![1, 2]);
+    assert_eq!(parts(reopened.built()), vec![1, 2]);
+}
+
+#[test]
+fn ink_changed_undone_and_drawn_again_exports_as_the_file_it_would_have_written() {
+    let (_, reopened) = memory_equals_file("export-ink-history", |s| {
+        let first = add(s, 1, 2_540_160.0);
+        let second = add(s, 1, 3_810_240.0);
+        replace(s, 1, &first, 5_080_320.0);
+        replace(s, 1, &first, 6_350_400.0);
+        // The part drawn and taken out was never in the package; the one added after it takes
+        // its name again.
+        remove(s, 1, &second);
+        add(s, 1, 7_620_480.0);
+        add(s, 0, 2_540_160.0);
+    });
+    assert_eq!(parts(reopened.built()), vec![1, 2]);
+}
+
+#[test]
+fn ink_of_the_package_taken_out_and_drawn_again_exports_as_the_file_it_would_have_written() {
+    let original = {
+        let mut first = viewed(&package());
+        add(&mut first, 1, 2_540_160.0);
+        first.export_package().unwrap().bytes
+    };
+    let file = scratch("export-ink-readd").join("talk.pptx");
+    std::fs::write(&file, &original).unwrap();
+    let sequence = |s: &mut Session| {
+        // The package's own part taken out, then a new stroke that takes its name.
+        remove(s, 1, "ink/ink1.xml");
+        add(s, 1, 3_810_240.0);
+        remove(s, 1, "ink/ink1.xml");
+    };
+    let mut followed = Session::view_pptx(
+        PackageOrigin::File(file.clone()),
+        &ReadLimits::default(),
+        None,
+    )
+    .unwrap();
+    assert_eq!(parts(followed.built()), vec![0, 1]);
+    sequence(&mut followed);
+    let mut memory = viewed(&original);
+    sequence(&mut memory);
+    let exported = memory.export_package().unwrap();
+    assert!(viewed(&exported.bytes).built() == viewed(&std::fs::read(&file).unwrap()).built());
+    assert_eq!(parts(viewed(&exported.bytes).built()), vec![0, 0]);
+}
+
+#[test]
+fn slides_hidden_in_memory_are_hidden_in_the_package_exported() {
+    let (memory, reopened) = memory_equals_file("export-hidden", |s| {
+        s.set_slides_hidden(&BTreeSet::from([1]), true).unwrap();
+        s.set_slides_hidden(&BTreeSet::from([0]), true).unwrap();
+        s.set_slides_hidden(&BTreeSet::from([0]), false).unwrap();
+    });
+    assert_eq!(hidden(memory.built()), vec![1]);
+    assert_eq!(hidden(reopened.built()), vec![1]);
+}
+
+#[test]
+fn an_export_changes_nothing_but_the_slides_the_changes_reach() {
+    let original = package();
+    let mut s = viewed(&original);
+    assert!(!s.package_changed());
+    assert_eq!(s.export_package().unwrap().bytes, original);
+    add(&mut s, 1, 2_540_160.0);
+    assert!(s.package_changed());
+    let exported = s.export_package().unwrap().bytes;
+    assert!(!s.package_changed());
+    let (before, after) = (entries(&original), entries(&exported));
+    let changed: BTreeSet<&String> = before
+        .keys()
+        .chain(after.keys())
+        .filter(|k| before.get(*k) != after.get(*k))
+        .collect();
+    assert_eq!(changed.len(), 4, "{changed:?}");
+    assert!(changed.iter().any(|n| n.as_str() == "ppt/ink/ink1.xml"));
+    // A second export is the same package, and a change after it is a change again.
+    assert_eq!(s.export_package().unwrap().bytes, exported);
+    add(&mut s, 1, 3_810_240.0);
+    assert!(s.package_changed());
+}
+
+#[test]
+fn an_export_of_a_signed_package_drops_the_signature_and_says_so() {
+    let mut s = viewed(&signed::signed(&package()));
+    assert!(s.export_package().unwrap().warnings.is_empty());
+    add(&mut s, 1, 2_540_160.0);
+    let exported = s.export_package().unwrap();
+    assert!(!exported.warnings.is_empty());
+    let zip = zip::ZipArchive::new(Cursor::new(exported.bytes)).unwrap();
+    assert!(
+        !zip.file_names()
+            .any(|n| n.unwrap().starts_with("_xmlsignatures/")),
+        "the signature parts are still in the package"
+    );
+}
+
+#[test]
+fn an_ink_part_never_takes_the_name_of_a_part_the_package_holds_that_no_slide_relates() {
+    let package = with_entry(&package(), "ppt/ink/ink1.xml", b"<inkml/>");
+    let mut s = viewed(&package);
+    assert_eq!(add(&mut s, 1, 2_540_160.0), "ink/ink2.xml");
+    let exported = s.export_package().unwrap();
+    assert!(entries(&exported.bytes).contains_key("ppt/ink/ink2.xml"));
+    assert_eq!(parts(viewed(&exported.bytes).built()), vec![0, 1]);
+}
+
+#[test]
+fn a_session_that_read_no_package_from_memory_has_none_to_export() {
+    let dir = scratch("export-none");
+    let file = dir.join("talk.pptx");
+    std::fs::write(&file, package()).unwrap();
+    let mut followed =
+        Session::view_pptx(PackageOrigin::File(file), &ReadLimits::default(), None).unwrap();
+    assert!(matches!(
+        followed.export_package(),
+        Err(SessionError::NoPackage)
+    ));
+    assert!(!followed.package_changed());
+    let mut folder = Session::view_files(deck_files(), ENTRY, None);
+    assert!(matches!(
+        folder.export_package(),
+        Err(SessionError::NoPackage)
+    ));
+}

@@ -147,6 +147,9 @@ impl Session {
             back.apply(&mut self.files)?;
             return Err(e);
         }
+        if let Some(held) = &mut self.held {
+            held.record_hidden(slides, hidden);
+        }
         self.mark(touched);
         self.build();
         #[cfg(not(target_arch = "wasm32"))]

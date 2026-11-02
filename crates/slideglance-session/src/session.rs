@@ -30,6 +30,7 @@ use crate::state::{BuildState, SourceState, State};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::watch::{DRAIN_INTERVAL, FolderWatch, Report, Waker};
 
+mod held;
 mod hidden;
 mod ink;
 #[cfg(not(target_arch = "wasm32"))]
@@ -164,6 +165,9 @@ pub struct Session {
     linked: Option<Arc<dyn LinkedSource>>,
     #[cfg(not(target_arch = "wasm32"))]
     followed: Option<Followed>,
+    /// The PPTX package the session views from memory, with the changes it holds for it
+    /// ([`Session::export_package`]).
+    held: Option<held::Held>,
     /// What a drain found changed from outside while a window held the changes
     /// ([`Session::outside_change`]), taken with the next drain.
     #[cfg(not(target_arch = "wasm32"))]
@@ -182,6 +186,16 @@ pub struct PackageNames {
     /// ([`Session::name_package`]).
     pub file: String,
     pub slide_ids: BTreeMap<String, u32>,
+}
+
+/// The package of a PPTX read from memory, kept for [`Session::export_package`]; none for one
+/// read from a file, which the session writes as it changes.
+fn held_of(origin: &PackageOrigin, limits: &ReadLimits) -> Option<held::Held> {
+    match origin {
+        PackageOrigin::Memory(bytes) => Some(held::Held::new(bytes.clone(), *limits)),
+        #[cfg(not(target_arch = "wasm32"))]
+        PackageOrigin::File(_) => None,
+    }
 }
 
 impl Session {
@@ -233,6 +247,7 @@ impl Session {
             linked: None,
             #[cfg(not(target_arch = "wasm32"))]
             followed: None,
+            held: None,
             #[cfg(not(target_arch = "wasm32"))]
             stashed: None,
             #[cfg(not(target_arch = "wasm32"))]
@@ -380,6 +395,7 @@ impl Session {
             }),
             PackageOrigin::Memory(_) => None,
         };
+        let held = held_of(&origin, limits);
         let file = match &origin {
             #[cfg(not(target_arch = "wasm32"))]
             PackageOrigin::File(path) => path
@@ -415,6 +431,7 @@ impl Session {
         });
         let mut session = Session::with_sources(files, slideglance_doc::ENTRY, fonts, progress);
         session.viewing = true;
+        session.held = held;
         session.package = Some(Arc::new(PackageNames { file, slide_ids }));
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -454,10 +471,12 @@ impl Session {
         fonts: Option<Arc<AppFonts>>,
         progress: Option<Arc<BuildProgress>>,
     ) -> Result<Self, DocError> {
+        let held = held_of(&origin, &limits);
         let (files, slide_ids) = import_pptx(origin, &limits, &unlocking)?;
         let mut session =
             Session::with_sources_stepping(files, slideglance_doc::ENTRY, fonts, progress).await;
         session.viewing = true;
+        session.held = held;
         session.package = Some(Arc::new(PackageNames {
             file: String::new(),
             slide_ids,

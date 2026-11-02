@@ -102,6 +102,9 @@ pub enum SessionError {
     Ink(InkEditError),
     /// The PPTX file could not take the slide's ink.
     InkPackage(InkError),
+    /// The session holds no PPTX package read from memory to write its changes into
+    /// ([`Session::export_package`]).
+    NoPackage,
 }
 
 impl fmt::Display for SessionError {
@@ -129,6 +132,7 @@ impl fmt::Display for SessionError {
             SessionError::Package(e) => write!(f, "{e}"),
             SessionError::Ink(e) => write!(f, "{e}"),
             SessionError::InkPackage(e) => write!(f, "{e}"),
+            SessionError::NoPackage => f.write_str("the session holds no PPTX package from memory"),
         }
     }
 }
