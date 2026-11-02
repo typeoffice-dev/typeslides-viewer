@@ -33,6 +33,7 @@ pub use state::{FindState, FrameMode, FrameState, ShowState, ZoomState};
 pub(crate) use state::Skipped;
 
 use crate::commands::{Command, Group, Input, commands};
+use crate::font_fetch::After;
 use crate::refusal::OpenRefusal;
 use crate::{View, Viewer};
 
@@ -129,6 +130,8 @@ pub(crate) struct Frame {
     pub(crate) password_tries: u32,
     /// Whether the slide shown was still being drawn at its last frame.
     pub(crate) drawing: bool,
+    /// Whether the question before a PDF export was answered, so the host may export.
+    pub(crate) pdf_ready: bool,
     /// The question announced, and which try of the password it asked for.
     announced: Option<(PromptKind, u32)>,
     /// How many presentations were opened, and how many of them were announced.
@@ -357,6 +360,19 @@ impl Viewer {
                     .collect(),
             })
             .collect()
+    }
+
+    /// Whether the PDF of the presentation can be made now. When the presentation needs font
+    /// groups that were not fetched, the viewer asks first (a `fonts` prompt) and this answers
+    /// `false`; once the question is answered [`Viewer::take_pdf_ready`] says the host may go on.
+    pub fn begin_pdf(&mut self) -> bool {
+        !self.ask_fonts_before(After::Pdf)
+    }
+
+    /// Whether the question before a PDF export was answered since the last call: the host that
+    /// waited for it makes the PDF ([`Viewer::export_pdf`]) now.
+    pub fn take_pdf_ready(&mut self) -> bool {
+        std::mem::take(&mut self.frame.pdf_ready)
     }
 
     /// Takes the events of the frames since the last call, oldest first.

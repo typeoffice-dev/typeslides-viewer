@@ -60,6 +60,8 @@ pub(super) enum Call {
     },
     /// The font files fetched.
     Fetched { settle: Settle },
+    /// Makes the PDF of the presentation.
+    ExportPdf { hidden: bool, settle: Settle },
     /// Opens the PPTX package `bytes`.
     Open {
         name: String,
@@ -75,6 +77,7 @@ impl Call {
         | Call::Can { settle, .. }
         | Call::Commands { settle }
         | Call::Apply { settle, .. }
+        | Call::ExportPdf { settle, .. }
         | Call::SetHosted { settle, .. }
         | Call::Fetched { settle }
         | Call::Open { settle, .. }) = self;

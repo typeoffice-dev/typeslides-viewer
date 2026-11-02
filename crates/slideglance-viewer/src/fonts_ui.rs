@@ -179,7 +179,7 @@ impl Viewer {
             }
             Some(After::Pdf) => {
                 self.fonts_asked = true;
-                self.run(ctx, Command::ExportPdf);
+                self.after_pdf(ctx);
             }
             None => {}
         }
@@ -401,7 +401,16 @@ impl Viewer {
             After::Show(command) => {
                 self.run(ctx, command);
             }
-            After::Pdf => {
+            After::Pdf => self.after_pdf(ctx),
+        }
+    }
+
+    /// Goes on with the PDF export that waited for the font groups: the command runs, or in a
+    /// frameless viewer the host is told it may export ([`Viewer::take_pdf_ready`]).
+    fn after_pdf(&mut self, ctx: &Context) {
+        match self.frame.on {
+            true => self.frame.pdf_ready = true,
+            false => {
                 self.run(ctx, Command::ExportPdf);
             }
         }
