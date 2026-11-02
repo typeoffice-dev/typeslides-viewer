@@ -620,6 +620,28 @@ fn the_ink_is_told_to_the_host_and_exported_with_the_package() {
     assert!(!h.state().viewer.frame_state().dirty, "exported");
 }
 
+/// A tool called in the normal view of a frameless viewer opens no ink bar: the bar is the
+/// frame's, the host draws its own, and the stroke still reaches the slide.
+#[test]
+fn an_ink_tool_in_the_normal_view_draws_no_bar() {
+    let mut h = drawn(opened("frameless-ink-no-bar", true));
+    events(&mut h);
+    call(&mut h, "pen").unwrap();
+    assert!(
+        h.state().viewer.frame_state().ink.is_some(),
+        "the pen is on"
+    );
+    assert_eq!(
+        h.query_all_by_role(Role::Button).count(),
+        0,
+        "no bar over the slide"
+    );
+    assert!(
+        h.query_by_label("Pen").is_none(),
+        "no button of the ink bar"
+    );
+}
+
 /// The options of an ink tool ride on its call: they are checked before the tool turns on and
 /// given to it after, the state says what they set, and a stroke drawn after is drawn with them.
 #[test]

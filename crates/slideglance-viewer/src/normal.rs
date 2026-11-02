@@ -1204,9 +1204,13 @@ impl Viewer {
                 self.draw_pending(ui, out.response.rect, slide_rect);
             }
             self.draw_replay(ui, self.slide, slide_rect, out.response.rect);
-            let (command, _) = self.show_bars(ui.ctx(), out.response.rect, slide_rect, true);
-            if let Some(command) = command {
-                self.run(ui.ctx(), command);
+            // The ink bar and the view bar are the frame's: a host draws its own from the
+            // state and runs the tool commands.
+            if !self.frame.on {
+                let (command, _) = self.show_bars(ui.ctx(), out.response.rect, slide_rect, true);
+                if let Some(command) = command {
+                    self.run(ui.ctx(), command);
+                }
             }
         }
         if !self.frame.on {
