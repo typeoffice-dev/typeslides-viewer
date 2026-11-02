@@ -86,7 +86,7 @@ pub fn create_view(canvas: web_sys::HtmlCanvasElement, options: JsValue) -> Prom
         let claimed = Rc::clone(&shared);
         listeners.extend(claim_keys(canvas.as_ref(), move |key, modifiers| {
             let shared = claimed.borrow();
-            !shared.keyboard_off && shared.claimed.iter().any(|c| c.matches(key, modifiers))
+            !shared.keyboard_off.get() && shared.claimed.iter().any(|c| c.matches(key, modifiers))
         }));
         let shown = Rc::clone(&shared);
         listeners.extend(watch_visibility(move |visible| {
@@ -127,9 +127,18 @@ pub fn create_view(canvas: web_sys::HtmlCanvasElement, options: JsValue) -> Prom
             )))
         });
         let runner = eframe::WebRunner::new();
-        runner
-            .start(canvas, eframe::WebOptions::default(), creator)
-            .await?;
+        // While the host takes the keyboard the canvas neither keeps the browser from acting on
+        // a key nor keeps the page's own listeners from getting it.
+        let mut web_options = eframe::WebOptions::default();
+        let off = Rc::clone(&shared.borrow().keyboard_off);
+        let (prevent, stop) = (Rc::clone(&off), off);
+        web_options.should_prevent_default = Box::new(move |event| {
+            !(prevent.get() && matches!(event, egui::Event::Key { .. } | egui::Event::Text(_)))
+        });
+        web_options.should_stop_propagation = Box::new(move |event| {
+            !(stop.get() && matches!(event, egui::Event::Key { .. } | egui::Event::Text(_)))
+        });
+        runner.start(canvas, web_options, creator).await?;
         Ok(View {
             shared,
             runner,
@@ -402,11 +411,17 @@ impl View {
         }
     }
 
-    /// Whether the canvas reads the keyboard. Off, it reads no key and the browser keeps its
-    /// own action for every key; the host calls `run` or `sendKey` for its own shortcuts.
+    /// Whether the canvas reads the keyboard. Off, the canvas gives up the focus, reads no key
+    /// and lets the keys reach the page's own listeners, and the browser keeps its own action
+    /// for them (the canvas keeps the browser from scrolling for Space and the arrows only
+    /// while it has the focus, and a press on it takes the focus back). The host calls `run`
+    /// or `sendKey` for its own shortcuts.
     #[wasm_bindgen(js_name = setKeyboard)]
     pub fn set_keyboard(&self, on: bool) {
-        self.shared.borrow_mut().keyboard_off = !on;
+        self.shared.borrow().keyboard_off.set(!on);
+        if !on && let Err(e) = self.canvas.blur() {
+            web_sys::console::error_1(&e);
+        }
     }
 
     /// Hands the canvas a key as if it had got it: `{ key, code?, shift?, ctrl?, alt?, meta? }`,

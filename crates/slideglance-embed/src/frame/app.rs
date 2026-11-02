@@ -332,7 +332,7 @@ impl FrameApp {
         let (off, keys, changes, end_on_exit) = {
             let mut shared = self.shared.borrow_mut();
             (
-                shared.keyboard_off,
+                shared.keyboard_off.get(),
                 std::mem::take(&mut shared.keys),
                 std::mem::take(&mut shared.fullscreen),
                 shared.end_on_exit,

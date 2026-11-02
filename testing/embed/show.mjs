@@ -72,6 +72,20 @@ async function open(name, query = "") {
   return page;
 }
 const show = (page) => page.evaluate("view.state().show");
+/** Evaluates `expression` the way a host's own code runs, outside any action of a person's:
+ * Playwright's evaluate counts as one, which the browser's rules for full screen and sound ask
+ * for. Resolves a Promise the expression gives. */
+async function inPage(page, expression) {
+  page.cdp ??= await page.context().newCDPSession(page);
+  const { result, exceptionDetails } = await page.cdp.send("Runtime.evaluate", {
+    expression,
+    awaitPromise: true,
+    returnByValue: true,
+    userGesture: false,
+  });
+  if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
+  return result.value;
+}
 const eventsOf = (page, type) => page.evaluate((t) => events.filter((e) => e.type === t), type);
 const until = async (page, what, test, ms = 15000) => {
   const end = Date.now() + ms;
@@ -88,18 +102,20 @@ const until = async (page, what, test, ms = 15000) => {
   const page = await open("show");
   await page.evaluate("view.focus()");
   await page.evaluate("view.run('from-start')");
-  await until(page, "the show", "view.state().show !== null");
+  await until(page, "the show", "view.state().show !== null && view.state().show.transition === false");
   let now = await show(page);
   check(now.slide === 0 && now.step === 0 && now.steps === 3, `the show stands on slide 0, step 0 of 3 steps (${JSON.stringify([now.slide, now.step, now.steps])})`);
   check((await eventsOf(page, "show")).length >= 1, "a show event says where the show stands");
   await page.keyboard.press("Space");
   await until(page, "the click step", "view.state().show.step === 1");
   check((await page.evaluate("scrollY")) === 0, "Space moves the show and does not scroll the page");
+  await page.evaluate("globalThis.hostKeys = []; addEventListener('keydown', (e) => hostKeys.push(e.key));");
   await page.evaluate("view.setKeyboard(false)");
   await page.keyboard.press("Space");
   await sleep(500);
-  check((await page.evaluate("scrollY")) > 0, "with the keyboard handed to the host Space scrolls the page");
-  check((await show(page)).step === 1, "and the show does not move");
+  check((await show(page)).step === 1, "with the keyboard handed to the host a key does not move the show");
+  check((await page.evaluate("hostKeys.includes(' ')")), "and the key reaches the host's own listener");
+  check((await page.evaluate("scrollY")) > 0, "and the browser acts on it: Space scrolls the page");
   await page.evaluate("scrollTo(0, 0)");
   await page.evaluate("view.sendKey({ key: 'ArrowRight' })");
   await until(page, "the key the host sent", "view.state().show.step === 2");
@@ -144,13 +160,13 @@ const until = async (page, what, test, ms = 15000) => {
   await page.evaluate("events.length = 0");
   await page.evaluate("view.run('end-show')");
   await until(page, "the end", "events.some((e) => e.type === 'showEnded')");
-  check((await eventsOf(page, "showEnded"))[0].reason === "api", "end-show ends it for the api");
+  check((await eventsOf(page, "showEnded"))[0]?.reason === "api", "end-show ends it for the api");
   await page.evaluate("view.run('from-start')");
   await until(page, "the show", "view.state().show !== null");
   await page.evaluate("events.length = 0");
   await page.keyboard.press("Escape");
   await until(page, "the end", "events.some((e) => e.type === 'showEnded')");
-  check((await eventsOf(page, "showEnded"))[0].reason === "escape", "Escape ends it for escape");
+  check((await eventsOf(page, "showEnded"))[0]?.reason === "escape", "Escape ends it for escape");
   check(page.problems.length === 0, `the page reported no problem: ${page.problems.join("; ")}`);
   await page.context().close();
 }
@@ -159,7 +175,10 @@ const until = async (page, what, test, ms = 15000) => {
 {
   const page = await open("show");
   // Outside a person's action the browser refuses; the show goes on in its element.
-  const refused = await page.evaluate("view.requestFullscreen({ element: document.getElementById('stage') })");
+  // The browser lets a page go into full screen for a few seconds after a person's action, and
+  // the page was loaded by calls that count as one.
+  await sleep(6000);
+  const refused = await inPage(page, "view.requestFullscreen({ element: document.getElementById('stage') })");
   check(refused.refused === true && refused.on === false, `full screen asked without a click is refused (${JSON.stringify(refused)})`);
   await page.evaluate("view.run('from-start')");
   await until(page, "the show", "view.state().show !== null");
@@ -175,7 +194,7 @@ const until = async (page, what, test, ms = 15000) => {
   await page.evaluate("events.length = 0");
   await page.evaluate("document.exitFullscreen()");
   await until(page, "the show to end", "events.some((e) => e.type === 'showEnded')");
-  check((await eventsOf(page, "showEnded"))[0].reason === "fullscreen", "the browser leaving full screen ends the show for fullscreen");
+  check((await eventsOf(page, "showEnded"))[0]?.reason === "fullscreen", "the browser leaving full screen ends the show for fullscreen");
   check((await eventsOf(page, "fullscreen")).some((e) => e.on === false), "and says the page left it");
   await page.context().close();
 }
@@ -218,17 +237,31 @@ async function videoStandsOver(page, where) {
   await page.context().close();
 }
 {
-  // A sound the show starts by itself, with no action of a person's: the browser blocks it.
-  const page = await open("transition");
-  await page.evaluate("view.run('from-start')");
-  await until(page, "the show", "view.state().show !== null");
-  await page.evaluate("view.run('go-to-number', { slide: 5 })");
-  await until(page, "the blocked play told", "events.some((e) => e.type === 'media' && e.phase === 'blocked')", 20000);
-  check((await eventsOf(page, "media")).some((e) => e.phase === "blocked"), "a blocked play is told as a media event");
+  // A sound the show starts by itself, with no action of a person's: the browser blocks it. The
+  // page is driven through calls that are no action, and loaded by navigation alone.
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+  const page = await context.newPage();
+  await page.goto(`${base}/show.html`);
+  const waitFor = async (expression, ms = 60000) => {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      if (await inPage(page, expression)) return true;
+      await sleep(200);
+    }
+    return false;
+  };
+  check(await waitFor("!!globalThis.view"), "the page is up");
+  await inPage(page, `(async () => { const bytes = new Uint8Array(await (await fetch("/transition.pptx")).arrayBuffer()); await view.open(bytes, { name: "t.pptx" }); })()`);
+  await inPage(page, "view.run('from-start')");
+  await waitFor("view.state().show !== null");
+  await inPage(page, "view.run('go-to-number', { slide: 5 })");
+  check(await waitFor("events.some((e) => e.type === 'media' && e.phase === 'blocked')", 20000), "a play the browser blocks is told as a media event");
   await page.click("#resume");
-  await until(page, "the sound to play", "(() => { const a = document.querySelector('#stage audio'); return !!a && !a.paused; })()");
-  check(true, "resumeMedia inside a click plays it");
-  await page.context().close();
+  check(
+    await waitFor("(() => { const a = document.querySelector('#stage audio'); return !!a && !a.paused; })()"),
+    "resumeMedia inside a click plays it",
+  );
+  await context.close();
 }
 
 // --- the camera ------------------------------------------------------------------------------
