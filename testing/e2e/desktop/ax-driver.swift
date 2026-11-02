@@ -273,12 +273,16 @@ func pointer(at: CGPoint, click: Bool, secondary: Bool = false, mods: [String] =
     guard let source = CGEventSource(stateID: .hidSystemState) else { return false }
     let here = CGEvent(source: nil)?.location ?? at
     let press: [CGEventType] = secondary ? [.rightMouseDown, .rightMouseUp] : [.leftMouseDown, .leftMouseUp]
-    let types: [CGEventType] = click ? press : [.mouseMoved]
+    // A press is preceded by a move to its point, as a person's pointer arrives before the
+    // button goes down: the window reads the pointer over its controls from the move, and a
+    // pointer parked there before (a capture of the window or the screen can leave the window
+    // without a position for it) would otherwise press with no hover to find a link under it.
+    let types: [CGEventType] = click ? [.mouseMoved] + press : [.mouseMoved]
     for type in types {
         let button: CGMouseButton = secondary ? .right : .left
         guard let e = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: at, mouseButton: button)
         else { return false }
-        if !click {
+        if type == .mouseMoved {
             e.setIntegerValueField(.mouseEventDeltaX, value: Int64(at.x - here.x))
             e.setIntegerValueField(.mouseEventDeltaY, value: Int64(at.y - here.y))
         } else {
