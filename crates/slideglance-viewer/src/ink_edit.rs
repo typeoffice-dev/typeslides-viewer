@@ -831,7 +831,18 @@ impl InkEditor {
     pub(crate) fn lost(&mut self) {
         self.undo.clear();
         self.redo.clear();
-        self.queue.clear();
+        // The strokes drawn that were queued or not yet asked leave the screen with the rest, and
+        // the parts the window drew into are gone.
+        for asked in self.queue.drain(..) {
+            if let Purpose::Drawn { key, strokes, .. } = asked.purpose {
+                self.released.push((key, strokes));
+            }
+        }
+        self.released
+            .extend(self.drawn.drain(..).map(|d| (d.key, d.strokes)));
+        self.refused = true;
+        self.drew.clear();
+        self.awaiting = None;
         self.picked.clear();
         self.placed = None;
     }
@@ -1144,6 +1155,7 @@ mod tests {
         e.lost();
         assert!(!e.can_undo() && !e.can_redo());
         assert!(e.next().is_none());
+    }
 
     /// A part undone and brought back by a redo is a part with a new file when the session
     /// names it another: the part the window draws into and the steps that name the old file
