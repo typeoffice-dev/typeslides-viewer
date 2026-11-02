@@ -5593,6 +5593,7 @@ source = "git+https://github.com/SlideGlance/slideglance-builder?rev=5db5675b7c1
 name = "slideglance-viewer"
 version = "0.1.0-preview.15"
 dependencies = [
+ "cfb",
  "dirs",
  "egui",
  "egui_kittest",
