@@ -73,6 +73,27 @@
     {
       "desktopOnly": false,
       "group": "Presentation",
+      "id": "export-pptx",
+      "inputs": [
+        {
+          "alt": false,
+          "command": true,
+          "key": "S",
+          "shift": true
+        }
+      ],
+      "label": "viewer-command-export-pptx",
+      "needs": "Package",
+      "overPages": false,
+      "views": [
+        "Normal",
+        "Sorter",
+        "Reading"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "Presentation",
       "id": "find",
       "inputs": [
         {
@@ -2075,6 +2096,10 @@
     "separator",
     {
       "command": "export-pdf",
+      "menu": true
+    },
+    {
+      "command": "export-pptx",
       "menu": true
     },
     {

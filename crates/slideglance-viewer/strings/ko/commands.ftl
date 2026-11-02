@@ -13,6 +13,7 @@ viewer-command-open-recent = 최근 사용한 파일 열기
 viewer-command-open-in-new-window = 새 창에서 열기
 viewer-command-export-pdf = PDF로 내보내기
     .menu = PDF로 내보내기…
+viewer-command-export-pptx = PPTX로 내보내기
 viewer-command-find = 슬라이드에서 찾기
     .menu = 찾기
 viewer-command-next-result = 다음 결과

@@ -5591,6 +5591,7 @@ dependencies = [
  "egui",
  "egui_kittest",
  "flexi_logger",
+ "getrandom 0.4.3",
  "icu_calendar",
  "icu_datetime",
  "image",

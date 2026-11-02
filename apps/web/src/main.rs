@@ -61,9 +61,11 @@ mod web {
     use slideglance_viewer::commands::{Chord, Command};
     use slideglance_viewer::keys::{
         VIEWER_FETCHING_FACES, VIEWER_FETCHING_FONTS, VIEWER_OPEN_FAILED,
-        VIEWER_PDF_DOWNLOAD_FAILED, VIEWER_PDF_DOWNLOADED, VIEWER_WEB_OPEN, VIEWER_WEB_OPEN_FILE,
-        VIEWER_WEB_OPEN_FOLDER,
+        VIEWER_PDF_DOWNLOAD_FAILED, VIEWER_PDF_DOWNLOADED, VIEWER_PPTX_DOWNLOAD_FAILED,
+        VIEWER_PPTX_DOWNLOADED, VIEWER_PPTX_FAILURE, VIEWER_SIGNATURE_DROPPED, VIEWER_WEB_OPEN,
+        VIEWER_WEB_OPEN_FILE, VIEWER_WEB_OPEN_FOLDER,
     };
+    use slideglance_viewer::reason;
     use slideglance_viewer::recent::RecentKind;
     use slideglance_viewer::web_media::WebMedia;
     use slideglance_viewer::web_page::fonts::Fonts;
@@ -84,6 +86,9 @@ mod web {
     /// The name the PDF export is downloaded under when the presentation came from no file or
     /// folder.
     const PDF_NAME: &str = "deck.pdf";
+    const PDF_MIME: &str = "application/pdf";
+    const PPTX_MIME: &str =
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation";
 
     /// The most pixels a still frame of the show rasterises ahead on the page: a raster this
     /// size takes well under a display frame here.
@@ -240,7 +245,7 @@ mod web {
                     .pdf_name()
                     .unwrap_or_else(|| PDF_NAME.to_string());
                 let (kind, notice) = match exported {
-                    Ok(out) => match download(&name, &out.pdf, &mut self.download) {
+                    Ok(out) => match download(&name, &out.pdf, PDF_MIME, &mut self.download) {
                         Ok(()) => (
                             MessageKind::Info,
                             Message::new(VIEWER_PDF_DOWNLOADED, Args::new().text("file", name)),
@@ -254,6 +259,43 @@ mod web {
                         }
                     },
                     Err(e) => (MessageKind::Error, e.message()),
+                };
+                self.viewer.tell_download(kind, notice);
+            }
+            if let Some(exported) = self.viewer.take_pptx() {
+                let name = self.viewer.pptx_name();
+                let (kind, notice) = match exported {
+                    Ok(written) => {
+                        match download(&name, &written.bytes, PPTX_MIME, &mut self.download) {
+                            // A signature the ink or the hidden slides broke is the one thing the
+                            // person has to be told; the download itself needs no words then.
+                            Ok(()) if !written.warnings.is_empty() => (
+                                MessageKind::Warning,
+                                Message::from(VIEWER_SIGNATURE_DROPPED),
+                            ),
+                            Ok(()) => (
+                                MessageKind::Info,
+                                Message::new(
+                                    VIEWER_PPTX_DOWNLOADED,
+                                    Args::new().text("file", name),
+                                ),
+                            ),
+                            Err(e) => {
+                                web_sys::console::error_1(&e);
+                                (
+                                    MessageKind::Error,
+                                    Message::from(VIEWER_PPTX_DOWNLOAD_FAILED),
+                                )
+                            }
+                        }
+                    }
+                    Err(e) => (
+                        MessageKind::Error,
+                        Message::new(
+                            VIEWER_PPTX_FAILURE,
+                            Args::new().message("reason", reason::pptx_export_error(&e)),
+                        ),
+                    ),
                 };
                 self.viewer.tell_download(kind, notice);
             }
@@ -1096,7 +1138,12 @@ mod web {
 
     /// Hands `bytes` to the browser as a PDF download named `name`, releasing the URL of the
     /// download before it held in `last`.
-    fn download(name: &str, bytes: &[u8], last: &mut Option<String>) -> Result<(), JsValue> {
+    fn download(
+        name: &str,
+        bytes: &[u8],
+        mime: &str,
+        last: &mut Option<String>,
+    ) -> Result<(), JsValue> {
         if let Some(url) = last.take() {
             web_sys::Url::revoke_object_url(&url)?;
         }
@@ -1105,7 +1152,7 @@ mod web {
             .ok_or_else(|| JsValue::from_str("no document"))?;
         let parts = js_sys::Array::of1(&js_sys::Uint8Array::from(bytes));
         let options = web_sys::BlobPropertyBag::new();
-        options.set_type("application/pdf");
+        options.set_type(mime);
         let blob = web_sys::Blob::new_with_u8_array_sequence_and_options(&parts, &options)?;
         let url = web_sys::Url::create_object_url_with_blob(&blob)?;
         let link = document

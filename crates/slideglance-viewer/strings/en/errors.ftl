@@ -42,6 +42,7 @@ viewer-reason-hide-package = The PPTX file could not be written.
 ## Keeping or changing ink
 viewer-reason-ink-written = The ink of slide { $number } is not written in its source where it can be changed.
 viewer-reason-ink-package = The ink could not be written into the PPTX file.
+viewer-reason-no-random = The browser gave no random numbers to protect the file with its password.
 viewer-reason-ink-authored = Slide { $number } was written by hand, not imported from a PPTX file, so it cannot hold ink.
 
 ## A slide

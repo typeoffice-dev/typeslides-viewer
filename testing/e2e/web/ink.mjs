@@ -7,6 +7,7 @@
 // the ink kept at the prompt into the page's memory (its bar says so). The page publishes no tree,
 // so each check reads the screen's pixels: the pen's red where it draws, gone where it was taken.
 
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { readPng } from "../lib/png.mjs";
@@ -172,6 +173,17 @@ export const inkWebScenarios = [
         await sleep(2500);
         const kept = await red("kept");
         if (!(kept > 0)) throw new Error("the normal view shows none of the kept ink");
+
+        // 「PPTX로 내보내기」 (⇧⌘S) hands the browser the package the page opened with the kept
+        // ink written into it, named for the presentation.
+        const download = page.waitForEvent("download", { timeout: 120000 });
+        await web.press("Meta+Shift+S");
+        const exported = await download;
+        if (exported.suggestedFilename() !== "잉크.pptx") throw new Error(`the download is named ${exported.suggestedFilename()}`);
+        const package_ = readFileSync(await exported.path());
+        if (!package_.subarray(0, 2).equals(Buffer.from("PK"))) throw new Error("the download is no ZIP package");
+        if (!package_.includes(Buffer.from("ppt/ink/ink"))) throw new Error("the downloaded package holds no ink part");
+        await sleep(600);
 
         // 「잉크 재생」 in a new show of the slide: the saved ink goes and is drawn again.
         await web.press("Home");

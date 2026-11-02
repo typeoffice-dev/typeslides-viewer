@@ -105,6 +105,7 @@ mod opening;
 mod pdf;
 mod phone;
 mod play;
+mod pptx_export;
 pub mod presenter;
 pub mod reason;
 pub mod recent;
@@ -170,7 +171,7 @@ use slideglance_model::deck::Deck;
 use slideglance_pdf::PdfOutput;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_pptx::Unlocking;
-use slideglance_pptx::{END_RECORDS, ENTRIES, INPUT_BYTES, RELATIONSHIPS, ReadLimits};
+use slideglance_pptx::{END_RECORDS, ENTRIES, INPUT_BYTES, RELATIONSHIPS, ReadLimits, Written};
 use slideglance_render::UiLanguage;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_session::DRAIN_INTERVAL;
@@ -205,6 +206,7 @@ pub use links::LinkHost;
 #[cfg(not(target_arch = "wasm32"))]
 pub use opening::RecentRow;
 pub use pdf::PdfExportError;
+pub use pptx_export::{PPTX_NAME, PptxExportError};
 pub use refusal::{OpenAgain, OpenRefusal, PPTX_EXTENSIONS, Reading, is_pptx_extension};
 pub use show::clock;
 /// How much a still frame of the show draws ahead ([`Viewer::set_ahead`]).
@@ -451,6 +453,8 @@ pub struct Viewer {
     /// The scrolling over the normal view's slide that turns it.
     slide_wheel: WheelPager,
     pdf: Option<Result<PdfOutput, PdfExportError>>,
+    /// The package the last 「Export as PPTX」 made, until the app takes it.
+    pptx: Option<Result<Written, PptxExportError>>,
     /// The file name typed in the download dialog, which the app saves the PDF under.
     download_name: Option<String>,
     /// The PDF export a desktop window runs: its dialog, its thread and its bar.
@@ -657,6 +661,7 @@ impl Default for Viewer {
             double_presses: DoublePressReader::default(),
             slide_wheel: WheelPager::default(),
             pdf: None,
+            pptx: None,
             download_name: None,
             #[cfg(not(target_arch = "wasm32"))]
             export: export::Export::default(),

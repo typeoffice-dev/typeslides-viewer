@@ -19,6 +19,7 @@ use slideglance_render::RenderError;
 use slideglance_session::SessionError;
 
 use crate::keys;
+use crate::pptx_export::PptxExportError;
 
 const MIB: f64 = 1_048_576.0;
 
@@ -122,6 +123,15 @@ fn limit_exceeded(exceeded: &LimitExceeded) -> Message {
         Limit::EndRecords | Limit::Entries | Limit::Relationships | Limit::DirectoryBytes => {
             Message::from(keys::VIEWER_REASON_TOO_MANY_PARTS)
         }
+    }
+}
+
+/// Why the presentation could not be exported as PPTX.
+#[must_use]
+pub fn pptx_export_error(error: &PptxExportError) -> Message {
+    match error {
+        PptxExportError::Session(e) => session_error(e),
+        PptxExportError::Random => Message::from(keys::VIEWER_REASON_NO_RANDOM),
     }
 }
 

@@ -24,7 +24,8 @@
     "desktop/open-pptx": {
       "covers": [
         "frame:뷰어 · PPTX 파일",
-        "state:열기 · PPTX"
+        "state:열기 · PPTX",
+        "command:export-pptx@desktop"
       ]
     },
     "desktop/pptx-reimport": {
@@ -963,6 +964,7 @@
     "web/show-ink": {
       "covers": [
         "command:copy-ink@web",
+        "command:export-pptx@web",
         "command:delete-ink@web",
         "command:ink-bar@web",
         "command:ink-replay@web",

@@ -185,6 +185,7 @@ pub fn disposition(command: Command) -> Disposition {
         }
         Command::CloseWindow => Host("the host destroys the view"),
         Command::ExportPdf => Host("the PDF is the exportPdf call"),
+        Command::ExportPptx => Host("the PPTX is the exportPptx call"),
         Command::Find => Host("the find box is the host's; the find is the find call"),
         Command::Settings | Command::About | Command::Shortcuts => {
             Host("a page of the app; the host draws its own settings, about and shortcuts")

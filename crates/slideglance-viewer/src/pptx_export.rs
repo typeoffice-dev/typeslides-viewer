@@ -1,0 +1,115 @@
+//! The presentation exported as a PPTX package (viewer.md 「PPTX로 내보내기」): the package a
+//! presentation read from memory was opened from, with the ink drawn on it and the slides hidden
+//! from the show written into it ([`Session::export_package`]).
+//!
+//! A presentation read from a PPTX file writes each such change into the file as it is made, and a
+//! deck folder writes its folder; only one opened from memory (the browser) has no place to write,
+//! so the file is made on request and the app saves it: the page downloads it under the name
+//! [`Viewer::pptx_name`] gives. A package protected with a password is protected again with the
+//! same password, its salts and keys filled from the platform's source of random bytes.
+
+use std::fmt;
+
+use slideglance_pptx::Written;
+use slideglance_session::{Session, SessionError};
+
+use crate::Viewer;
+use crate::recent::pptx_file_name;
+
+/// The name the package is saved under when the presentation came from no named file.
+pub const PPTX_NAME: &str = "deck.pptx";
+
+/// Why the presentation could not be exported as PPTX.
+#[derive(Debug)]
+pub enum PptxExportError {
+    /// The session could not write the package.
+    Session(SessionError),
+    /// The platform gave no random bytes to protect the package with.
+    Random,
+}
+
+impl fmt::Display for PptxExportError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            PptxExportError::Session(e) => write!(f, "{e}"),
+            PptxExportError::Random => write!(f, "the platform gave no random bytes"),
+        }
+    }
+}
+
+impl std::error::Error for PptxExportError {}
+
+/// Fills `bytes` from the platform's source of random bytes, the browser's `crypto` on the web;
+/// `false` when it gave none.
+#[cfg(not(target_arch = "wasm32"))]
+fn fill_random(bytes: &mut [u8]) -> bool {
+    getrandom::fill(bytes).is_ok()
+}
+
+#[cfg(target_arch = "wasm32")]
+fn fill_random(bytes: &mut [u8]) -> bool {
+    web_sys::window()
+        .and_then(|w| w.crypto().ok())
+        .is_some_and(|c| c.get_random_values_with_u8_array(bytes).is_ok())
+}
+
+impl Viewer {
+    /// Whether the presentation shown was opened from memory as a PPTX package, which
+    /// [`Viewer::export_pptx`] writes.
+    #[must_use]
+    pub fn holds_package(&self) -> bool {
+        self.session.as_ref().is_some_and(Session::holds_package)
+    }
+
+    /// Whether a change is waiting to be written into the package: ink drawn or slides hidden
+    /// since it was opened or last exported.
+    #[must_use]
+    pub fn package_changed(&self) -> bool {
+        self.session.as_ref().is_some_and(Session::package_changed)
+    }
+
+    /// Writes the changes the presentation holds in memory only into the package it was opened
+    /// from and returns the package; `Written::warnings` names what the write lost (a digital
+    /// signature over a part it changed).
+    ///
+    /// # Errors
+    ///
+    /// [`PptxExportError::Session`] when the session holds no package from memory or the package
+    /// cannot take the change, [`PptxExportError::Random`] when the package is protected with a
+    /// password and the platform gave no random bytes to protect it again.
+    pub fn export_pptx(&mut self) -> Result<Written, PptxExportError> {
+        let session = self
+            .session
+            .as_mut()
+            .ok_or(PptxExportError::Session(SessionError::NoPackage))?;
+        let mut random_failed = false;
+        let written = session
+            .export_package(&mut |bytes| random_failed |= !fill_random(bytes))
+            .map_err(PptxExportError::Session)?;
+        match random_failed {
+            true => Err(PptxExportError::Random),
+            false => Ok(written),
+        }
+    }
+
+    /// The name the exported package is saved under: the presentation's name and `.pptx`, with
+    /// no character a file name cannot hold.
+    #[must_use]
+    pub fn pptx_name(&self) -> String {
+        self.named
+            .as_deref()
+            .map_or_else(|| PPTX_NAME.to_string(), pptx_file_name)
+    }
+
+    /// 「PPTX로 내보내기」: makes the package and keeps it for the app ([`Viewer::take_pptx`]).
+    pub(crate) fn begin_pptx_export(&mut self) {
+        self.pptx = Some(self.export_pptx());
+    }
+
+    /// The package the viewer's 「Export as PPTX」 made, once; the app saves it where it saves
+    /// files, under [`Viewer::pptx_name`], and tells the person where with
+    /// [`Viewer::tell_download`].
+    pub fn take_pptx(&mut self) -> Option<Result<Written, PptxExportError>> {
+        self.pptx.take()
+    }
+}

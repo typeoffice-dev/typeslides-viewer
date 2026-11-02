@@ -3,7 +3,7 @@
 // and every way a choice is refused (viewer.md 「상태와 문구」 열기).
 
 import { execFileSync } from "node:child_process";
-import { chmodSync, copyFileSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { changed } from "./window.mjs";
@@ -186,6 +186,12 @@ export const openingScenarios = [
           regions: BARS,
           reason: `${TEXT_REASON}; the title bar, the toolbar and the status bar only (the body is V10's)`,
         });
+        // 「PPTX로 내보내기」 (⇧⌘S) is for a presentation opened from memory: a PPTX file is written
+        // where it lives, so the key exports nothing and the file stays as it was.
+        const bytes = readFileSync(file);
+        await app.key(1, ["cmd", "shift"]);
+        await settle(600);
+        check(readFileSync(file).equals(bytes), "⇧⌘S changed the PPTX file");
       });
       check(JSON.stringify(readdirSync(folder)) === JSON.stringify([`${DECK_NAME}.pptx`]), "opening the PPTX wrote beside it");
     },

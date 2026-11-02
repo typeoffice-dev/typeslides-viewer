@@ -17,10 +17,12 @@ use slideglance_font::AppFonts;
 use slideglance_l10n::Key;
 use slideglance_l10n::{Language, Localizer};
 use slideglance_look::widgets::{BarOutcome, MessageKind};
+use slideglance_pptx::{PackageOrigin, ReadLimits};
+use slideglance_session::{Session, SessionError};
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::recent::RecentKind;
 use slideglance_viewer::{
-    BarCommand, OpenAgain, OpenRefusal, OpenRequest, Viewer, keys, resources,
+    BarCommand, OpenAgain, OpenRefusal, OpenRequest, PptxExportError, Viewer, keys, resources,
 };
 
 fn app() -> Arc<AppFonts> {
@@ -226,4 +228,76 @@ fn a_pdf_is_named_after_the_presentation_it_is_exported_from() {
         Some("분기 보고.pdf"),
         "a refusal keeps the one shown"
     );
+}
+
+/// The slides of `package` the show skips.
+fn hidden_in(package: &[u8]) -> Vec<usize> {
+    let session = Session::view_pptx(
+        PackageOrigin::Memory(package.to_vec().into()),
+        &ReadLimits::default(),
+        None,
+    )
+    .unwrap();
+    let deck = &session.built().unwrap().deck;
+    (0..deck.slides.len())
+        .filter(|i| deck.slides[*i].slide.show == Some(false))
+        .collect()
+}
+
+/// A PPTX package the page opened from memory has no file to write a change into, so 「PPTX로
+/// 내보내기」 writes the changes it holds into the package it was opened from and keeps the
+/// bytes for the page to download, under the presentation's name.
+#[test]
+fn a_presentation_opened_from_memory_is_exported_as_a_pptx_with_the_changes_it_holds() {
+    let ctx = Context::default();
+    let mut v = Viewer::default();
+    assert!(v.open_bytes("분기 보고.pptx", pptx(), Some(app())));
+    assert!(v.holds_package());
+    assert!(v.enabled(Command::ExportPptx));
+    assert!(!v.package_changed());
+    v.go_to(1);
+    assert!(v.run(&ctx, Command::HideSlide));
+    assert!(v.package_changed());
+    assert!(v.run(&ctx, Command::ExportPptx));
+    let exported = v
+        .take_pptx()
+        .expect("the export is kept for the page")
+        .expect("the package is written");
+    assert!(exported.warnings.is_empty(), "{:?}", exported.warnings);
+    // The deck hides its third slide already; the second is hidden in the package exported.
+    assert_eq!(hidden_in(&exported.bytes), vec![1, 2]);
+    assert_eq!(v.pptx_name(), "분기 보고.pptx");
+    assert!(v.take_pptx().is_none(), "the page takes it once");
+    assert!(!v.package_changed(), "exported");
+}
+
+/// A folder, or a package the session follows as a file, writes each change where it lives: the
+/// command is there only for a presentation opened from memory.
+#[test]
+fn a_presentation_that_is_not_a_package_from_memory_has_nothing_to_export() {
+    let mut v = Viewer::default();
+    assert!(!v.enabled(Command::ExportPptx));
+    assert!(v.open_files("분기 보고", deck(), Some(app())));
+    assert!(!v.holds_package());
+    assert!(!v.enabled(Command::ExportPptx));
+    assert!(matches!(
+        v.export_pptx(),
+        Err(PptxExportError::Session(SessionError::NoPackage))
+    ));
+}
+
+/// A name the page was given can hold a path; the file saved is named for the presentation alone.
+#[test]
+fn the_exported_file_is_named_for_the_presentation_whatever_its_name_holds() {
+    let v = Viewer::default();
+    assert_eq!(v.pptx_name(), "deck.pptx");
+    for (name, saved) in [
+        ("분기 보고.pptx", "분기 보고.pptx"),
+        ("a\\..\\b:c?.pptx", "a_.._b_c_.pptx"),
+        ("../..", "_.pptx"),
+    ] {
+        let mut v = Viewer::default();
+        assert!(v.open_bytes(name, pptx(), Some(app())), "{name}");
+        assert_eq!(v.pptx_name(), saved, "{name}");
+    }
 }
