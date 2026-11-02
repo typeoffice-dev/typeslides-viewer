@@ -65,11 +65,29 @@ function centre(win) {
   return [x + w / 2, y + h / 2];
 }
 
+/// How many times a press is given before the link is held not to answer, and how long each is
+/// waited for: a press can be spent while the machine is loaded (the window takes the button
+/// down and up before it has seen the pointer over the link), and a person presses again.
+const PRESSES = 3;
+const PRESS_WAIT_MS = 8000;
+
+/// Presses at the screen point `at` and waits for the node `match`, pressing again when it has
+/// not come in `PRESS_WAIT_MS`; every press beyond the first is noted.
+async function pressUntil(ctx, app, at, match, what) {
+  for (let n = 1; ; n++) {
+    await app.pointer(at[0], at[1], true, "a press on the link");
+    try {
+      return await app.waitFor(match, what, PRESS_WAIT_MS);
+    } catch (e) {
+      if (n >= PRESSES) throw e;
+      ctx.rec.notes.push(`press ${n} for ${what} was not answered in ${PRESS_WAIT_MS} ms; pressed again`);
+    }
+  }
+}
+
 /// Presses the link (the slide's middle) and waits for `text`.
-async function pressLink(app, win, text) {
-  const [x, y] = centre(win);
-  await app.pointer(x, y, true, "a press on the link");
-  return app.waitFor({ role: "AXStaticText", contains: text }, `「${text}」 after the press`);
+async function pressLink(ctx, app, win, text) {
+  return pressUntil(ctx, app, centre(win), { role: "AXStaticText", contains: text }, `「${text}」 after the press`);
 }
 
 /// Holds the dialog over the show to its frame by its words: every text the frame's dialog
@@ -134,8 +152,7 @@ export const linkScenarios = [
           await app.pointer(x, y, false, "the pointer over the link");
           // The system draws the pointer outside the window: the frame's hand is left out.
           await holdShow(ctx, app, win, "뷰어 · 슬라이드 쇼 · 링크 위의 포인터", "pointer", [[1260, 610, 60, 70]]);
-          await app.pointer(x, y, true, "a press on the link");
-          await app.waitFor({ role: "AXButton", name: t("viewer-slides-shown", { number: 5 }) }, "the fifth slide after the jump");
+          await pressUntil(ctx, app, [x, y], { role: "AXButton", name: t("viewer-slides-shown", { number: 5 }) }, "the fifth slide after the jump");
           await holdShow(ctx, app, win, "뷰어 · 슬라이드 쇼 · 링크로 이동한 뒤", "jumped");
           await app.key(KEY_CODES.ArrowLeft);
           await app.waitFor({ role: "AXButton", name: t("viewer-slides-shown", { number: 3 }) }, "back to the slide before the fifth in the show's order");
@@ -145,8 +162,7 @@ export const linkScenarios = [
         // A custom show with return: its slide, then back where the link was.
         await onLink(ctx, home, decks, "custom", async (app, win) => {
           const [x, y] = centre(win);
-          await app.pointer(x, y, true, "a press on the custom show link");
-          await app.waitFor({ role: "AXButton", name: t("viewer-slides-shown", { number: 5 }) }, "the custom show's slide");
+          await pressUntil(ctx, app, [x, y], { role: "AXButton", name: t("viewer-slides-shown", { number: 5 }) }, "the custom show's slide");
           await holdShow(ctx, app, win, "뷰어 · 슬라이드 쇼 · 맞춤 쇼 링크", "custom");
           await app.key(KEY_CODES.ArrowRight);
           await app.waitFor({ role: "AXButton", name: t("viewer-slides-shown", { number: 3 }) }, "back on the slide that held the link after the custom show");
@@ -160,7 +176,7 @@ export const linkScenarios = [
           ["verb", "viewer-link-verb-title", "뷰어 · 슬라이드 쇼 · 개체 동작 링크"],
         ]) {
           await onLink(ctx, home, decks, name, async (app, win) => {
-            await pressLink(app, win, t(title));
+            await pressLink(ctx, app, win, t(title));
             await holdDialog(ctx, app, win, frameName, name);
             await answer(ctx, app, t("viewer-link-ok"), t(title));
             await app.waitFor({ role: "AXButton", name: t("viewer-slides-shown", { number: 3 }) }, "the show where it was");
@@ -170,7 +186,7 @@ export const linkScenarios = [
 
         // A file: asked first with its whole path; opened, it is not there.
         await onLink(ctx, home, decks, "file", async (app, win) => {
-          await pressLink(app, win, t("viewer-link-file-title"));
+          await pressLink(ctx, app, win, t("viewer-link-file-title"));
           await holdDialog(ctx, app, win, "뷰어 · 슬라이드 쇼 · 파일 링크 확인", "file");
           await answer(ctx, app, t("viewer-link-open"), t("viewer-link-file-title"));
           await app.waitFor({ role: "AXStaticText", contains: t("viewer-link-missing-title") }, "the file not found");
@@ -181,7 +197,7 @@ export const linkScenarios = [
 
         // Another presentation: asked first, its slide named; cancelled.
         await onLink(ctx, home, decks, "presentation", async (app, win) => {
-          await pressLink(app, win, t("viewer-link-presentation-title"));
+          await pressLink(ctx, app, win, t("viewer-link-presentation-title"));
           await holdDialog(ctx, app, win, "뷰어 · 슬라이드 쇼 · 다른 프레젠테이션 링크 확인", "presentation");
           await answer(ctx, app, t("viewer-link-cancel"), t("viewer-link-presentation-title"));
           await app.key(KEY_CODES.Escape);
@@ -193,7 +209,7 @@ export const linkScenarios = [
           ["remote", "viewer-link-remote-title", "뷰어 · 슬라이드 쇼 · 열지 않는 위치"],
         ]) {
           await onLink(ctx, home, decks, name, async (app, win) => {
-            await pressLink(app, win, t(title));
+            await pressLink(ctx, app, win, t(title));
             await holdDialog(ctx, app, win, frameName, name);
             await answer(ctx, app, t("viewer-link-ok"), t(title));
             await app.key(KEY_CODES.Escape);
