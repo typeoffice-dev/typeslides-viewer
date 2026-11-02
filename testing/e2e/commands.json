@@ -1335,7 +1335,7 @@
       "id": "part-eraser",
       "inputs": [],
       "label": "viewer-command-part-eraser",
-      "needs": "Draw",
+      "needs": "Slides",
       "overPages": false,
       "views": [
         "Normal",
