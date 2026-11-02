@@ -47,6 +47,7 @@ use web_sys::{HtmlCanvasElement, ResizeObserver};
 use crate::{Host, PendingFace, SlideView};
 
 mod convert;
+mod layout;
 
 use convert::{event_object, highlight, hosted_faces};
 

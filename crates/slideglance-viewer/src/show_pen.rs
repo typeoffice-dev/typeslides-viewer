@@ -15,7 +15,7 @@ use egui::{
     Context, CursorIcon, Event, Key, Modifiers, MouseWheelUnit, Order, PointerButton, Popup, Pos2,
     Rect, Response, Sense, Ui, Vec2, pos2, vec2,
 };
-use slideglance_canvas::{Ahead, Need, SlideCache};
+use slideglance_canvas::{Ahead, Need, RowMotion, SlideCache};
 use slideglance_draw::Rect as SlideRect;
 use slideglance_l10n::{Args, Key as TextKey};
 use slideglance_look::tokens::show::{ERASER_REACH, ERASER_REACHES, GRID_COLUMNS, INK_COLORS};
@@ -43,7 +43,6 @@ use crate::keys::{
     VIEWER_SHOW_COLOR_YELLOW, VIEWER_SHOW_WIDTH_MEDIUM, VIEWER_SHOW_WIDTH_THICK,
     VIEWER_SHOW_WIDTH_THIN,
 };
-use crate::normal::ListMotion;
 use crate::settings::{EraserSize, InkColour, LaserColour, Settings};
 use crate::show_ink::{Blank, InkColor, Nib, ShowInk, SlideZoom, Stroke, Tool, Width};
 use crate::{View, Viewer, shown_in_show};
@@ -296,7 +295,7 @@ impl Viewer {
                 tools.grid = !tools.grid;
                 tools.grid_chosen = None;
                 tools.grid_keys.clear();
-                tools.grid_motion = ListMotion::default();
+                tools.grid_motion = RowMotion::default();
             }
             Command::BlackScreen => tools.cover(Blank::Black),
             Command::WhiteScreen => tools.cover(Blank::White),

@@ -25,8 +25,8 @@ use std::sync::Arc;
 
 use egui::Ui;
 use slideglance_canvas::{
-    Canvas, CanvasOutput, CanvasState, DeckFonts, Editing, Highlight, ImageCache, Intent, Mode,
-    Playing, Zoom,
+    Canvas, CanvasOutput, CanvasState, DeckFonts, Editing, Grid, Highlight, ImageCache, Intent,
+    Mode, Playing, Zoom,
 };
 use slideglance_draw::NodeKey;
 use slideglance_font::{AppFonts, HostedFace};
@@ -34,6 +34,10 @@ use slideglance_model::deck::Deck;
 use slideglance_playback::{At, Input, NextChange, Position, ShowPlan, SlideTimeline, Timelines};
 use slideglance_pptx::{PackageOrigin, ReadLimits};
 use slideglance_session::{PartChanges, Session, SessionError, SourcePatch};
+
+mod grid;
+
+pub use grid::{GridOptions, GridView, Layout};
 
 #[cfg(target_arch = "wasm32")]
 pub mod web;
@@ -51,6 +55,16 @@ pub enum ViewEvent {
     Hovered(Option<NodeKey>),
     /// The show moved to slide `slide` at step `step`, or ended (`None`).
     Show(Option<(usize, usize)>),
+    /// The grid layout picked the slide at this index: a press, a tap, or Return or Space on it.
+    Picked(usize),
+    /// A key moved the grid layout's mark to the slide at this index, which is now the slide
+    /// shown.
+    Marked(usize),
+    /// The preview under the pointer in the grid layout changed to the slide at this index, or
+    /// to none.
+    GridHovered(Option<usize>),
+    /// The view now shows this layout.
+    Layout(Layout),
 }
 
 /// An identifier of a view, for the slides a build changed that it has yet to drop.
@@ -292,6 +306,8 @@ impl Host {
             show: None,
             label: None,
             hovered: None,
+            layout: Layout::Slide,
+            grid: GridView::default(),
             told: None,
         }
     }
@@ -347,6 +363,9 @@ pub struct SlideView {
     show: Option<Position>,
     label: Option<String>,
     hovered: Option<NodeKey>,
+    layout: Layout,
+    /// What the grid layout keeps; its settings stay while the slide layout shows.
+    pub grid: GridView,
     /// The slide and step of the show last told in a [`ViewEvent::Show`].
     told: Option<(usize, usize)>,
 }
@@ -361,6 +380,41 @@ impl SlideView {
     /// Shows the slide at `index` at rest, ending a show.
     pub fn go_to(&mut self, index: usize) {
         self.slide = index;
+        self.show = None;
+        self.told = None;
+        self.grid.state.centre_on(index);
+    }
+
+    /// What the view shows.
+    #[must_use]
+    pub fn layout(&self) -> Layout {
+        self.layout
+    }
+
+    /// Shows `layout`, ending a show for the grid; tells [`ViewEvent::Layout`] with the next
+    /// frame's events when it differs. The grid layout opens with the slide shown in view.
+    pub fn set_layout(&mut self, layout: Layout) {
+        if layout == self.layout {
+            return;
+        }
+        self.layout = layout;
+        match layout {
+            Layout::Grid => {
+                self.show_ended();
+                self.grid.state.restart();
+                self.grid.state.centre_on(self.slide);
+            }
+            Layout::Slide => {
+                if self.grid.hovered.take().is_some() {
+                    self.grid.queued.push(ViewEvent::GridHovered(None));
+                }
+            }
+        }
+        self.grid.queued.push(ViewEvent::Layout(layout));
+    }
+
+    /// Ends the show without a word of it to the page: the grid layout shows no show.
+    fn show_ended(&mut self) {
         self.show = None;
         self.told = None;
     }
@@ -383,6 +437,7 @@ impl SlideView {
     /// Plays the show in this view from the slide shown, entering it as the show enters a
     /// slide (its transition, then its first step).
     pub fn start_show(&mut self, host: &Host) {
+        self.set_layout(Layout::Slide);
         if let Some(plan) = &host.plan {
             self.show = Some(plan.next(&plan.start(), Input::Go(self.slide)));
         }
@@ -393,6 +448,7 @@ impl SlideView {
         let Some(plan) = &host.plan else {
             return;
         };
+        self.set_layout(Layout::Slide);
         let at = self
             .show
             .clone()
@@ -418,7 +474,7 @@ impl SlideView {
 
     /// Draws the view in all the space `ui` has left and takes this frame's input.
     pub fn ui(&mut self, ui: &mut Ui, host: &mut Host) -> Vec<ViewEvent> {
-        let mut events = Vec::new();
+        let mut events = std::mem::take(&mut self.grid.queued);
         let queued = host
             .pending
             .get_mut(&self.id)
@@ -437,6 +493,10 @@ impl SlideView {
             return events;
         };
         let options = fonts.options();
+        if self.layout == Layout::Grid {
+            events.extend(self.grid_ui(ui, &deck, fonts));
+            return events;
+        }
         // The show moves by the time since the last frame.
         if let (Some(at), Some(plan)) = (&self.show, &host.plan) {
             let dt = ui.input(|i| (i.stable_dt * 1000.0).round() as u32);
@@ -506,6 +566,45 @@ impl SlideView {
                 }
             }
         }
+    }
+
+    /// Draws the grid layout in all the space `ui` has left and takes this frame's input.
+    fn grid_ui(&mut self, ui: &mut Ui, deck: &Deck, fonts: &DeckFonts) -> Vec<ViewEvent> {
+        let render = fonts.options();
+        let GridView {
+            size,
+            style,
+            options,
+            labels,
+            state,
+            ..
+        } = &mut self.grid;
+        let out = Grid::new(deck, self.slide, &render)
+            .size(*size)
+            .style(*style)
+            .labels(labels)
+            .numbers(options.numbers)
+            .show(ui, &mut self.canvas, state);
+        let mut events = Vec::new();
+        if let Some(marked) = out.marked {
+            self.slide = marked;
+            events.push(ViewEvent::Marked(marked));
+        }
+        if out.hovered != self.grid.hovered {
+            self.grid.hovered = out.hovered;
+            events.push(ViewEvent::GridHovered(out.hovered));
+        }
+        self.grid.cells = out.cells;
+        if let Some(picked) = out.picked {
+            self.slide = picked;
+            events.push(ViewEvent::Picked(picked));
+            if self.grid.options.pick_returns_to_slide {
+                self.set_layout(Layout::Slide);
+                events.append(&mut self.grid.queued);
+                ui.ctx().request_repaint();
+            }
+        }
+        events
     }
 
     /// The slide and step the show stands on, while one plays.
