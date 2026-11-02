@@ -8,12 +8,11 @@
 //
 // - the grid is opened (embedding: `setLayout("grid")`; viewer: ⌘2) and the canvas is read every
 //   `POLL` ms until its pixels have not changed for `QUIET` ms: `open` is the time to the last
-//   change, `openBusy` the main thread's long tasks (over 50 ms) in that time, `openLongest` the
-//   longest;
-// - the grid is scrolled by `STEPS` wheel steps of `STEP` px; `scroll`, `scrollBusy` and
-//   `scrollLongest` are the same readings from the first wheel step on;
-// - `frames` are the animation frames of the whole run that took over 50 ms;
-// - `memory` is the bytes of the WebAssembly memories of the page at the end.
+//   change, `openLongTasks` the main thread's long tasks (over 50 ms) in that time in total,
+//   `openSlowFrames` the animation frames over 50 ms and `openSlowest` the longest of them;
+// - the grid is scrolled by `STEPS` wheel steps of `STEP` px; `scroll`, `scrollLongTasks`,
+//   `scrollSlowFrames` and `scrollSlowest` are the same readings from the first wheel step on;
+// - `memoryMB` is the size of the WebAssembly memories of the page at the end.
 //
 // The median of `--runs` runs is printed per page.
 //
@@ -69,13 +68,16 @@ const INIT = () => {
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
-  const Memory = WebAssembly.Memory;
-  WebAssembly.Memory = function (...a) {
-    const m = new Memory(...a);
-    window.__cost.memories.push(m);
-    return m;
-  };
-  WebAssembly.Memory.prototype = Memory.prototype;
+  // A module made by wasm-bindgen exports its memory: keep each instance's.
+  for (const name of ["instantiate", "instantiateStreaming"]) {
+    const original = WebAssembly[name];
+    WebAssembly[name] = async function (...a) {
+      const result = await original.apply(this, a);
+      const instance = result.instance ?? result;
+      if (instance.exports?.memory) window.__cost.memories.push(instance.exports.memory);
+      return result;
+    };
+  }
 };
 
 /** A hash of the canvas `selector`'s pixels as the page shows them. */
@@ -103,13 +105,16 @@ async function untilStill(page, clip, since) {
   throw new Error("the page kept changing");
 }
 
-/** The long tasks starting after `since` (a page time): { busy, longest }. */
-async function longTasks(page, since) {
+/** The long tasks and the frames over 50 ms starting after `since` (a page time). */
+async function busy(page, since) {
   return page.evaluate((since) => {
     const tasks = window.__cost.longTasks.filter(([start]) => start >= since);
+    const frames = window.__cost.frames.filter(([start]) => start >= since);
     return {
       busy: tasks.reduce((sum, [, d]) => sum + d, 0),
       longest: tasks.reduce((max, [, d]) => Math.max(max, d), 0),
+      slow: frames.length,
+      slowest: frames.reduce((max, [, d]) => Math.max(max, d), 0),
     };
   }, since);
 }
@@ -118,7 +123,7 @@ async function measure(page, clip, openGrid) {
   const t0 = await page.evaluate(() => performance.now());
   await openGrid();
   const open = await untilStill(page, clip, t0);
-  const opened = await longTasks(page, t0);
+  const opened = await busy(page, t0);
   const t1 = await page.evaluate(() => performance.now());
   await page.mouse.move(clip.x + clip.width / 2, clip.y + clip.height / 2);
   for (let i = 0; i < STEPS; i++) {
@@ -126,22 +131,20 @@ async function measure(page, clip, openGrid) {
     await sleep(120);
   }
   const scroll = await untilStill(page, clip, t1);
-  const scrolled = await longTasks(page, t1);
-  const rest = await page.evaluate(() => ({
-    frames: window.__cost.frames.length,
-    slowest: window.__cost.frames.reduce((max, [, d]) => Math.max(max, d), 0),
-    memory: window.__cost.memories.reduce((sum, m) => sum + m.buffer.byteLength, 0),
-  }));
+  const scrolled = await busy(page, t1);
+  const memory = await page.evaluate(() =>
+    window.__cost.memories.reduce((sum, m) => sum + m.buffer.byteLength, 0),
+  );
   return {
     open,
-    openBusy: opened.busy,
-    openLongest: opened.longest,
+    openLongTasks: opened.busy,
+    openSlowFrames: opened.slow,
+    openSlowest: opened.slowest,
     scroll,
-    scrollBusy: scrolled.busy,
-    scrollLongest: scrolled.longest,
-    frames: rest.frames,
-    slowest: rest.slowest,
-    memoryMB: rest.memory / 2 ** 20,
+    scrollLongTasks: scrolled.busy,
+    scrollSlowFrames: scrolled.slow,
+    scrollSlowest: scrolled.slowest,
+    memoryMB: memory / 2 ** 20,
   };
 }
 
@@ -157,6 +160,8 @@ async function embedRun(browser, url) {
   if (failed) throw new Error(failed);
   // The canvas is as the viewer's sorter stands below its toolbar.
   const box = await page.locator("#g").boundingBox();
+  // The viewer's sorter carries the slides' numbers, which sets its rows 159 apart: the same rows.
+  await page.evaluate(() => window.embed.views.g.setGridOptions({ numbers: true }));
   const result = await measure(page, box, () =>
     page.evaluate(() => window.embed.views.g.setLayout("grid")),
   );
