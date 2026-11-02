@@ -275,7 +275,11 @@ impl FrameApp {
                 FrameEvent::State { state, .. } => {
                     let _ = state;
                 }
-                FrameEvent::Deck(_) | FrameEvent::OpenRequest => {}
+                FrameEvent::Deck(_)
+                | FrameEvent::OpenRequest
+                | FrameEvent::Ink(_)
+                | FrameEvent::InkSaved { .. }
+                | FrameEvent::InkUnsaved { .. } => {}
             }
             let object = convert::event(&event);
             if let FrameEvent::State { state, .. } = &event {

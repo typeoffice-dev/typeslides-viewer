@@ -551,15 +551,18 @@ impl Viewer {
                         tools.ink.extend_pressed(at, force, now, straight);
                     }
                 }
+                let before = tools.ink.strokes(&key).len();
                 let ended = match response.drag_stopped() || response.clicked() {
                     true if tools.ruler_grab.take().is_some() => None,
                     true => tools.ink.end(now),
                     false => None,
                 };
-                if let Some((key, at)) = ended
-                    && nib == Nib::Highlighter
-                {
-                    self.lay_on_words(&key, index, at, slide_px);
+                if let Some((key, at)) = ended {
+                    if nib == Nib::Highlighter && !self.tools().is_some_and(|t| t.not_laid_on_words)
+                    {
+                        self.lay_on_words(&key, index, at, slide_px);
+                    }
+                    self.tell_strokes(index, &key, before);
                 }
             }
             Tool::Eraser => {

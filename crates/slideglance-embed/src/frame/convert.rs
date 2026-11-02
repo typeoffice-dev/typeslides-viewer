@@ -3,8 +3,8 @@
 use js_sys::{Array, Error, Object, Reflect};
 use slideglance_font::HostedFace;
 use slideglance_viewer::frameless::{
-    ArgValue, CallArgs, CallError, CommandInfo, FindState, FrameEvent, FrameState, Problem, Prompt,
-    Properties,
+    ArgValue, CallArgs, CallError, CommandInfo, FindState, FrameEvent, FrameState, InkState,
+    Problem, Prompt, Properties, StrokeInfo,
 };
 use slideglance_viewer::online_video::OnlineVideo;
 use wasm_bindgen::JsCast as _;
@@ -25,7 +25,7 @@ fn optional<T: Into<JsValue>>(value: Option<T>) -> JsValue {
 }
 
 /// The state as the object a host reads: `{ slides, hidden, slide, mode, zoom, selection, find,
-/// show, showHidden, drawing, problems }`.
+/// show, showHidden, drawing, problems, ink, dirty, canUndo, canRedo }`.
 pub(super) fn state(state: &FrameState) -> JsValue {
     let o = Object::new();
     set(&o, "slides", state.slides as f64);
@@ -59,8 +59,61 @@ pub(super) fn state(state: &FrameState) -> JsValue {
     set(&o, "showHidden", state.show_hidden);
     set(&o, "drawing", state.drawing);
     set(&o, "problems", state.problems as f64);
+    set(&o, "ink", ink(state.ink.as_ref()));
+    set(&o, "dirty", state.dirty);
+    set(&o, "canUndo", state.can_undo);
+    set(&o, "canRedo", state.can_redo);
     o.into()
 }
+
+fn color(rgb: [u8; 3]) -> Array {
+    rgb.iter()
+        .map(|&c| JsValue::from_f64(f64::from(c)))
+        .collect()
+}
+
+/// The ink tool that is on as `{ tool, color, width, straightLine, shapes, target, selection }`,
+/// or `null` for none.
+pub(super) fn ink(ink: Option<&InkState>) -> JsValue {
+    let Some(ink) = ink else {
+        return JsValue::NULL;
+    };
+    let o = Object::new();
+    set(&o, "tool", ink.tool);
+    set(&o, "color", color(ink.color));
+    set(&o, "width", ink.width);
+    set(&o, "straightLine", ink.straight_line);
+    set(&o, "shapes", ink.shapes);
+    set(&o, "target", ink.target.name());
+    set(&o, "selection", ink.selection as f64);
+    o.into()
+}
+
+/// A stroke as `{ slide, tool, color, width, points, pressure, at }`: `points` a `Float32Array`
+/// of x and y in slide pixels, `pressure` one of the same length halved or `null`.
+pub(super) fn stroke(stroke: &StrokeInfo) -> JsValue {
+    let o = Object::new();
+    set(&o, "slide", stroke.slide as f64);
+    set(&o, "tool", stroke.tool);
+    set(&o, "color", color(stroke.color));
+    set(&o, "width", stroke.width);
+    set(
+        &o,
+        "points",
+        js_sys::Float32Array::from(stroke.points.as_slice()),
+    );
+    set(
+        &o,
+        "pressure",
+        stroke
+            .pressure
+            .as_deref()
+            .map_or(JsValue::NULL, |p| js_sys::Float32Array::from(p).into()),
+    );
+    set(&o, "at", optional(stroke.at));
+    o.into()
+}
+
 
 /// The find as `{ query, count, index }`, or `null` for none.
 pub(super) fn find(find: Option<&FindState>) -> JsValue {
@@ -132,6 +185,35 @@ pub(super) fn event(event: &FrameEvent) -> JsValue {
         FrameEvent::OpenRequest => {
             let o = Object::new();
             set(&o, "type", "open-request");
+            o
+        }
+        FrameEvent::Ink(done) => {
+            let o = Object::from(stroke(done));
+            set(&o, "type", "ink");
+            o
+        }
+        FrameEvent::InkSaved {
+            slide,
+            saved,
+            ticket,
+        } => {
+            let o = Object::new();
+            set(&o, "type", "ink-saved");
+            set(&o, "slide", optional(slide.map(|i| i as f64)));
+            set(&o, "saved", *saved);
+            set(&o, "ticket", *ticket as f64);
+            o
+        }
+        FrameEvent::InkUnsaved {
+            slide,
+            code,
+            message,
+        } => {
+            let o = Object::new();
+            set(&o, "type", "ink-unsaved");
+            set(&o, "slide", optional(slide.map(|i| i as f64)));
+            set(&o, "code", *code);
+            set(&o, "message", message.as_str());
             o
         }
     };
@@ -331,4 +413,57 @@ pub(super) fn online_video(option: &JsValue) -> Result<OnlineVideo, JsValue> {
         .filter_map(|o| o.as_string())
         .collect();
     Ok(OnlineVideo::Origins(hosts))
+}
+
+/// The command and arguments `setInk(options)` is: `null` turns the ink off (`pen-off`); an
+/// object names the tool (`tool`: `pen`, `highlighter`, `pencil`, `eraser` with `eraser`
+/// `stroke`, `partial` or `segment`, or `lasso`) and the options of the call
+/// (`color` as `#rrggbb` or `[r, g, b]`, `width`, `eraserSize`, `straightLine`, `shapes`,
+/// `holdToStraighten`, `snapToText`, `touch`, `inkTarget`).
+pub(super) fn ink_call(options: &JsValue) -> Result<(String, CallArgs), JsValue> {
+    let bad = |what: &str| error("bad-arguments", what);
+    if options.is_null() || options.is_undefined() {
+        return Ok(("pen-off".to_owned(), CallArgs::none()));
+    }
+    let Some(object) = options.dyn_ref::<Object>() else {
+        return Err(bad("setInk takes null or an object"));
+    };
+    let text = |name: &str| {
+        Reflect::get(object, &JsValue::from_str(name))
+            .ok()
+            .and_then(|v| v.as_string())
+    };
+    let id = match text("tool").as_deref() {
+        None | Some("pen") => "pen",
+        Some("highlighter") => "highlighter",
+        Some("pencil") => "pencil",
+        Some("lasso") => "ink-select",
+        Some("eraser") => match text("eraser").as_deref() {
+            None | Some("stroke") => "eraser",
+            Some("partial") => "part-eraser",
+            Some("segment") => "segment-eraser",
+            Some(_) => return Err(bad("eraser is stroke, partial or segment")),
+        },
+        Some(_) => return Err(bad("tool is pen, highlighter, pencil, eraser or lasso")),
+    };
+    let mut args = call_args(options);
+    // The colour as `[r, g, b]` is the hex text the call carries.
+    if let Ok(color) = Reflect::get(object, &JsValue::from_str("color"))
+        && let Some(array) = color.dyn_ref::<Array>()
+    {
+        let byte = |i: u32| {
+            array
+                .get(i)
+                .as_f64()
+                .filter(|n| (0.0..=255.0).contains(n) && n.fract() == 0.0)
+        };
+        let (Some(r), Some(g), Some(b)) = (byte(0), byte(1), byte(2)) else {
+            return Err(bad("color is #rrggbb or [r, g, b] of whole numbers to 255"));
+        };
+        args = args.with(
+            "color",
+            ArgValue::Text(format!("#{:02x}{:02x}{:02x}", r as u8, g as u8, b as u8)),
+        );
+    }
+    Ok((id.to_owned(), args))
 }

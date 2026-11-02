@@ -30,11 +30,13 @@ pub enum PptxExportError {
 
 impl PptxExportError {
     /// The code a host tests: `no-package` when the presentation holds no package from memory,
-    /// `random` when the platform gave no random bytes, else `export-failed`.
+    /// `unverified` for a protected package opened though its integrity check failed that holds
+    /// changes, `random` when the platform gave no random bytes, else `export-failed`.
     #[must_use]
     pub fn code(&self) -> &'static str {
         match self {
             PptxExportError::Session(SessionError::NoPackage) => "no-package",
+            PptxExportError::Session(SessionError::Unverified) => "unverified",
             PptxExportError::Session(_) => "export-failed",
             PptxExportError::Random => "random",
         }

@@ -188,6 +188,24 @@ impl View {
         self.apply(|viewer| Ok(convert::properties(viewer.properties())))
     }
 
+    /// Turns an ink tool on with its options, or the ink off for `null`: sugar over `run` of the
+    /// tool's command (`pen`, `highlighter`, `pencil`, `eraser`, `part-eraser`, `segment-eraser`,
+    /// `ink-select`, `pen-off`). `options.tool` is `"pen"` (the default), `"highlighter"`,
+    /// `"pencil"`, `"eraser"` (with `options.eraser` `"stroke"`, `"partial"` or `"segment"`) or
+    /// `"lasso"`; the other options are `color` (`"#rrggbb"` or `[r, g, b]`), `width` (`"thin"`,
+    /// `"medium"`, `"thick"`), `eraserSize` (`"small"`, `"medium"`, `"large"`), `straightLine`,
+    /// `shapes`, `holdToStraighten`, `snapToText`, `touch` and `inkTarget` (`"deck"` or `"host"`).
+    /// Rejects as `run` does.
+    #[wasm_bindgen(js_name = setInk)]
+    pub fn set_ink(&self, options: JsValue) -> Promise {
+        match convert::ink_call(&options) {
+            Ok((id, args)) => {
+                Shared::promise(&self.shared, move |settle| Call::Run { id, args, settle })
+            }
+            Err(error) => Promise::reject(&error),
+        }
+    }
+
     /// Moves to the next or the previous result of the find (`next-result` and `previous-result`
     /// of the command table do the same).
     #[wasm_bindgen(js_name = findNext)]

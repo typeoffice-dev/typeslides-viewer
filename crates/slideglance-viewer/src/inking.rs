@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 use egui::{Context, Pos2, Rect, Response, Ui, pos2};
 use slideglance_canvas::SlideTransform;
+use slideglance_doc::InkEditError;
 use slideglance_l10n::Localizer;
 use slideglance_l10n::{Args, Message};
 use slideglance_look::tokens::show::INK_COLORS;
@@ -25,6 +26,7 @@ use slideglance_render::slide_size;
 use slideglance_session::{InkSaved, Saved, SessionError};
 
 use crate::components::InkPick;
+use crate::frameless::FrameEvent;
 use crate::hosts::ViewerDialog;
 use crate::ink_edit::{
     EMU_PER_PX, InkEditor, PASTE_OFFSET_EMU, PICK_REACH_PX, Picked, erase_segments, erase_traces,
@@ -71,6 +73,35 @@ pub(crate) fn keep_body(ui: &mut Ui, l10n: &Localizer) {
     ui.add(Label::new(l10n.text(VIEWER_SHOW_KEEP_INK_DETAIL)).wrap());
 }
 
+/// What a frameless viewer's host is told of how the session answered an ink edit.
+fn ink_event(slide: Option<usize>, result: &Result<InkSaved, SessionError>) -> FrameEvent {
+    match result {
+        Ok(saved) => FrameEvent::InkSaved {
+            slide,
+            saved: match saved.saved {
+                Saved::File => "file",
+                Saved::FileSignatureDropped => "file-signature-dropped",
+                Saved::Memory => "memory",
+            },
+            ticket: saved.ticket,
+        },
+        Err(e) => FrameEvent::InkUnsaved {
+            slide,
+            code: match e {
+                SessionError::Ink(InkEditError::Authored(_)) => "authored",
+                SessionError::Ink(InkEditError::Shared(_)) => "shared",
+                SessionError::Ink(InkEditError::NoSource(_)) => "no-source",
+                SessionError::Ink(InkEditError::Source { .. }) => "source",
+                SessionError::Ink(_) => "ink",
+                SessionError::InkPackage(_) => "package",
+                SessionError::Unbuilt => "unbuilt",
+                _ => "failed",
+            },
+            message: e.to_string(),
+        },
+    }
+}
+
 /// The height of the slides of `deck`, in EMU.
 pub(crate) fn slide_height_emu(deck: &Deck) -> f64 {
     slide_size(deck).1 * EMU_PER_PX
@@ -104,6 +135,10 @@ impl Viewer {
     /// The session answered the ink edit that waited: the step is kept, the bar says once
     /// that the ink lives in memory only, or why it could not be saved.
     pub(crate) fn ink_answered(&mut self, result: Result<InkSaved, SessionError>) {
+        if self.frame.on {
+            let slide = self.ink.waiting.as_ref().map(|asked| asked.slide);
+            self.frame.push(ink_event(slide, &result));
+        }
         match &result {
             Ok(saved) => self.ink.answered(Some(&saved.added)),
             Err(_) => self.ink.answered(None),

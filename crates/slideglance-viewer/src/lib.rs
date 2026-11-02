@@ -171,7 +171,8 @@ use slideglance_model::deck::Deck;
 use slideglance_pdf::PdfOutput;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_pptx::Unlocking;
-use slideglance_pptx::{END_RECORDS, ENTRIES, INPUT_BYTES, RELATIONSHIPS, ReadLimits, Written};
+pub use slideglance_pptx::Written;
+use slideglance_pptx::{END_RECORDS, ENTRIES, INPUT_BYTES, RELATIONSHIPS, ReadLimits};
 use slideglance_render::UiLanguage;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_session::DRAIN_INTERVAL;
@@ -410,6 +411,8 @@ pub struct Viewer {
     replay: Option<ink_replay::Replay>,
     /// Whether the bar said once that this presentation's ink lives in memory only.
     ink_memory_told: bool,
+    /// Where the strokes drawn go: into the presentation, or to the host of a frameless viewer.
+    ink_target: frameless::InkTarget,
     /// Whether the next build from the session's thread is its answer to slides hidden or
     /// shown, which the header does not call a change from outside.
     #[cfg(not(target_arch = "wasm32"))]
@@ -635,6 +638,7 @@ impl Default for Viewer {
             ink_bar: None,
             replay: None,
             ink_memory_told: false,
+            ink_target: frameless::InkTarget::default(),
             download_bar: None,
             memory_told: false,
             #[cfg(not(target_arch = "wasm32"))]
