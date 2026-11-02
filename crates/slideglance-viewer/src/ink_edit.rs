@@ -751,23 +751,35 @@ impl InkEditor {
     /// of the history that name the old files name the new ones, and so do the parts this
     /// window drew into.
     fn renamed(&mut self, olds: &[String], added: &[String]) {
-        for (old, new) in olds.iter().zip(added) {
-            for step in self.undo.iter_mut().chain(self.redo.iter_mut()) {
-                for change in &mut step.parts {
-                    for side in [&mut change.before, &mut change.after]
-                        .into_iter()
-                        .flatten()
-                    {
-                        if side.asset.as_ref() == Some(old) {
-                            side.asset = Some(new.clone());
-                        }
+        // All at once: a part may take the file another part had.
+        let map: Vec<(&String, &String)> = olds
+            .iter()
+            .zip(added)
+            .filter(|(old, new)| old != new)
+            .collect();
+        if map.is_empty() {
+            return;
+        }
+        let renamed = |asset: &String| {
+            map.iter()
+                .find(|(old, _)| *old == asset)
+                .map(|(_, new)| (*new).clone())
+        };
+        for step in self.undo.iter_mut().chain(self.redo.iter_mut()) {
+            for change in &mut step.parts {
+                for side in [&mut change.before, &mut change.after]
+                    .into_iter()
+                    .flatten()
+                {
+                    if let Some(new) = side.asset.as_ref().and_then(renamed) {
+                        side.asset = Some(new);
                     }
                 }
             }
-            for part in &mut self.drew {
-                if &part.asset == old {
-                    part.asset.clone_from(new);
-                }
+        }
+        for part in &mut self.drew {
+            if let Some(new) = renamed(&part.asset) {
+                part.asset = new;
             }
         }
     }
@@ -1100,6 +1112,38 @@ mod tests {
                 .all(|w| (w[1] - w[0]).length() <= ERASE_STEP_PX + 1e-3),
             "{path:?}"
         );
+    }
+
+    #[test]
+    fn parts_that_swap_files_are_renamed_all_at_once() {
+        let state = |asset: &str| PartState {
+            asset: Some(asset.to_string()),
+            traces: vec![trace(0.0)],
+        };
+        let mut e = InkEditor::default();
+        e.undo.push(Step {
+            slide: 0,
+            parts: vec![
+                PartChange {
+                    before: Some(state("ink/ink1.xml")),
+                    after: None,
+                },
+                PartChange {
+                    before: Some(state("ink/ink2.xml")),
+                    after: None,
+                },
+            ],
+        });
+        e.renamed(
+            &["ink/ink1.xml".to_string(), "ink/ink2.xml".to_string()],
+            &["ink/ink2.xml".to_string(), "ink/ink1.xml".to_string()],
+        );
+        let named: Vec<_> = e.undo[0]
+            .parts
+            .iter()
+            .filter_map(|c| c.before.as_ref()?.asset.clone())
+            .collect();
+        assert_eq!(named, ["ink/ink2.xml", "ink/ink1.xml"]);
     }
 
     #[test]
