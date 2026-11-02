@@ -398,3 +398,46 @@ fn a_protected_package_takes_no_ink_part_name_it_holds_and_exports_its_hidden_sl
     assert_eq!(parts(reopened.built()), vec![0, 1]);
     assert_eq!(hidden(reopened.built()), vec![0]);
 }
+
+/// The package with its ZIP's end record lost: reading it needs repair.
+fn without_end_record(package: &[u8]) -> Vec<u8> {
+    let eocd = package
+        .windows(4)
+        .rposition(|w| w == [b'P', b'K', 5, 6])
+        .unwrap();
+    package[..eocd].to_vec()
+}
+
+#[test]
+fn a_damaged_package_opened_repaired_is_exported_repaired_with_the_ink_drawn_in_it() {
+    let damaged = without_end_record(&package());
+    assert!(
+        Session::view_pptx(
+            PackageOrigin::Memory(damaged.clone().into()),
+            &ReadLimits::default(),
+            None
+        )
+        .is_err(),
+        "the package needs repair"
+    );
+    let repair = Unlocking {
+        repair: true,
+        ..Unlocking::default()
+    };
+    let mut s = Session::view_pptx_unlocked(
+        PackageOrigin::Memory(damaged.clone().into()),
+        &ReadLimits::default(),
+        &repair,
+        None,
+        None,
+    )
+    .unwrap();
+    // Nothing drawn: the repaired package comes out, which reads without repair.
+    let repaired = s.export_package(&mut counter()).unwrap();
+    assert_ne!(repaired.bytes, damaged);
+    assert_eq!(parts(viewed(&repaired.bytes).built()), vec![0, 0]);
+    add(&mut s, 1, 2_540_160.0);
+    let exported = s.export_package(&mut counter()).unwrap();
+    let reopened = viewed(&exported.bytes);
+    assert_eq!(parts(reopened.built()), vec![0, 1]);
+}
