@@ -126,6 +126,8 @@ mod stepped;
 mod unlocking;
 mod variants;
 mod web_address;
+#[cfg(target_arch = "wasm32")]
+pub mod web_media;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod window_place;
 #[cfg(not(target_arch = "wasm32"))]

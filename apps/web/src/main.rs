@@ -36,9 +36,6 @@ fn main() {
 }
 
 #[cfg(target_arch = "wasm32")]
-mod media;
-
-#[cfg(target_arch = "wasm32")]
 mod web {
     use std::cell::RefCell;
     use std::collections::BTreeSet;
@@ -47,7 +44,6 @@ mod web {
     use std::sync::atomic::Ordering;
     use std::time::Duration;
 
-    use crate::media::WebMedia;
     use eframe::egui::epaint::MarginF32;
     use eframe::egui::{
         Context, Key, Modifiers, Popup, PopupCloseBehavior, RawInput, Rect, Response,
@@ -75,6 +71,7 @@ mod web {
         VIEWER_WEB_OPEN, VIEWER_WEB_OPEN_FILE, VIEWER_WEB_OPEN_FOLDER,
     };
     use slideglance_viewer::recent::RecentKind;
+    use slideglance_viewer::web_media::WebMedia;
     use slideglance_viewer::{AheadLimits, OpenAgain, OpenRequest, View, Viewer, readable_fonts};
     use wasm_bindgen::JsCast as _;
     use wasm_bindgen::prelude::{Closure, JsValue};
@@ -612,7 +609,7 @@ mod web {
                     pixels: Some(AHEAD_PIXELS),
                 });
                 viewer.set_system_languages(browser_languages());
-                viewer.set_media_host(Arc::new(WebMedia));
+                viewer.set_media_host(Arc::new(WebMedia::page()));
                 viewer.set_about(ABOUT);
                 if runs_slowly_here() {
                     viewer.slow_origin();
