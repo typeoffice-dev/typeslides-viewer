@@ -44,6 +44,7 @@ mod fonts;
 mod handle;
 mod highlight;
 mod hit;
+mod host_pixels;
 mod layer_pixels;
 mod notes;
 mod place;
@@ -67,6 +68,7 @@ pub use fonts::DeckFonts;
 pub use handle::ROTATION_REACH;
 pub use highlight::{Highlight, HighlightArea};
 pub use hit::{Answers, LINE_REACH, Target, hit_rule};
+pub use host_pixels::{Answer as PixelsAnswer, Pixels};
 pub use notes::{DrawnNotes, NOTES_LIMIT, NotesCache};
 pub use place::{Drop, LEAVE_REACH, Mark, Place, SlideLayout};
 pub use played::{
