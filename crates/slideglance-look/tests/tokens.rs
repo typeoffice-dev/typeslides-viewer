@@ -335,6 +335,19 @@ fn the_size_tokens_are_viewer_mds() {
             ],
         ),
         (
+            &["창", "슬라이드 목록 첫 미리 보기"],
+            vec![
+                format!("위 {}", number(slides::LIST_FIRST)),
+                format!("위 {}", number(slides::SECTION_INSET)),
+                format!("높이는 {}", number(slides::SECTION_HEIGHT)),
+                format!("까지는 {}", number(slides::LIST_HEADER_GAP)),
+                format!(
+                    "위 {}",
+                    number(slides::SECTION_INSET + slides::LIST_HEADER_GAP)
+                ),
+            ],
+        ),
+        (
             &["창", "발표자 노트 창 · 상태 표시줄"],
             vec![
                 format!("923~{}", number(923.0 + window::NOTES_HEIGHT)),
