@@ -166,6 +166,20 @@ impl View {
         })
     }
 
+    /// The diagnostics of the deck's build: `[{ slide, code, text }]`, `slide` from 0 where the
+    /// diagnostic stands on one, `code` the identifier of the sentence and `text` the sentence in
+    /// the view's language. Empty while the deck builds clean.
+    pub fn problems(&self) -> Promise {
+        self.apply(|viewer| Ok(convert::problems(&viewer.problems())))
+    }
+
+    /// The document properties the package states (`title`, `subject`, `author`, `keywords`,
+    /// `description`, `lastModifiedBy`, `created`, `modified`; a field it leaves out is `null`),
+    /// or `null` for a deck that carries none.
+    pub fn properties(&self) -> Promise {
+        self.apply(|viewer| Ok(convert::properties(viewer.properties())))
+    }
+
     /// Moves to the next or the previous result of the find (`next-result` and `previous-result`
     /// of the command table do the same).
     #[wasm_bindgen(js_name = findNext)]

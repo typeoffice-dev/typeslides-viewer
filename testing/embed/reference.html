@@ -24,6 +24,7 @@
 <main>
   <header>
     <input id="file" type="file" accept=".pptx,.pptm,.ppsx,.potx">
+    <label>folder <input id="folder" type="file" webkitdirectory multiple></label>
     <label><input id="second" type="checkbox"> second canvas</label>
     <span id="where"></span>
   </header>
@@ -169,6 +170,17 @@ $("pdf").onclick = () => attempt(first(), "exportPdf", async () => {
 });
 $("hosted").onchange = (e) => attempt(first(), "setHostedFonts", () => first().setHostedFonts(JSON.parse(e.target.value || "[]")));
 $("fonts").onclick = () => attempt(first(), "fetchedFonts", () => first().fetchedFonts());
+$("folder").onchange = async (e) => {
+  const picked = [...e.target.files];
+  if (!picked.length) return;
+  // The files by their paths below the picked folder.
+  const files = {};
+  for (const file of picked) {
+    files[file.webkitRelativePath.split("/").slice(1).join("/")] = new Uint8Array(await file.arrayBuffer());
+  }
+  const name = picked[0].webkitRelativePath.split("/")[0];
+  await Promise.all(views.map((view) => attempt(view, "openFiles", () => view.openFiles(files, { name }))));
+};
 $("file").onchange = (e) => e.target.files[0] && open(e.target.files[0]);
 $("second").onchange = async (e) => {
   if (e.target.checked) {
