@@ -551,7 +551,9 @@ impl Viewer {
         WindowLayout::new(ui, "show").body(Surface::Show, |ui| {
             pressed = self.play_slide(ui);
         });
-        if let Some(command) = self.show_tools(&ctx, screen) {
+        let tools = self.show_tools(&ctx, screen);
+        let more = self.show_more_at_pointer(ui);
+        if let Some(command) = tools.or(more) {
             self.run(&ctx, command);
         } else if let Some(on) = pressed {
             self.show_pressed(&ctx, on.as_ref());

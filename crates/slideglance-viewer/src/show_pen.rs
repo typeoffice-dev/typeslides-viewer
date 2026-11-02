@@ -12,8 +12,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use egui::{
-    Context, CursorIcon, Event, Key, Modifiers, MouseWheelUnit, Popup, Pos2, Rect, Response, Ui,
-    Vec2, pos2, vec2,
+    Context, CursorIcon, Event, Id, Key, Modifiers, MouseWheelUnit, Order, PointerButton, Popup,
+    Pos2, Rect, Response, Sense, Ui, Vec2, pos2, vec2,
 };
 use slideglance_canvas::{Ahead, Need, SlideCache};
 use slideglance_draw::Rect as SlideRect;
@@ -1010,6 +1010,9 @@ impl Viewer {
                     }
                 }
                 Command::MoreOptions => {
+                    if let Some(tools) = self.show_ink_mut() {
+                        tools.more_drawn = true;
+                    }
                     if self.show_ink().is_some_and(|t| t.more_asked) {
                         Popup::open_id(ui.ctx(), Popup::default_response_id(&response));
                         if let Some(tools) = self.show_ink_mut() {
@@ -1217,6 +1220,50 @@ impl Viewer {
             | ShowMenuPressed::Size(_)
             | ShowMenuPressed::Effect(_) => None,
         }
+    }
+
+    /// The 「기타 슬라이드 쇼 옵션」 menu while the show tools bar's button is not on screen
+    /// (viewer.md 「쇼 도구 막대와 잉크 도구 막대」): a secondary click on the show opens it at
+    /// the pointer, as does the command when the bar is closed or hidden. The tools that read
+    /// a secondary click themselves (the slide zoom, 「잉크 선택」) keep it. The command a row
+    /// pressed.
+    pub(crate) fn show_more_at_pointer(&mut self, ui: &mut Ui) -> Option<Command> {
+        let ctx = ui.ctx().clone();
+        let tools = self.show_ink_mut()?;
+        if std::mem::take(&mut tools.more_drawn) {
+            tools.more_at = None;
+            return None;
+        }
+        let pointer = ctx.input(|i| i.pointer.latest_pos());
+        let secondary = ctx.input(|i| i.pointer.button_clicked(PointerButton::Secondary));
+        let reads_secondary = matches!(tools.tool, Tool::Zoom | Tool::Select);
+        // The show's own layer, not a bar, a menu or a dialog over it.
+        let free = pointer
+            .and_then(|p| ctx.layer_id_at(p))
+            .is_none_or(|layer| layer.order == Order::Background);
+        if tools.more_at.is_none() && (tools.more_asked || (secondary && free && !reads_secondary))
+        {
+            tools.more_at = pointer.or_else(|| Some(ctx.content_rect().center()));
+            tools.more_open = false;
+        }
+        tools.more_asked = false;
+        let at = tools.more_at?;
+        let anchor = ui.interact(
+            Rect::from_min_size(at, Vec2::splat(1.0)),
+            Id::new("slideglance-viewer show more options"),
+            Sense::hover(),
+        );
+        let id = Popup::default_response_id(&anchor);
+        if !Popup::is_id_open(&ctx, id) {
+            let tools = self.show_ink_mut()?;
+            if std::mem::replace(&mut tools.more_open, true) {
+                tools.more_at = None;
+                tools.more_open = false;
+                return None;
+            }
+            Popup::open_id(&ctx, id);
+        }
+        self.more_menu(&anchor)
     }
 
     /// How far the part eraser reaches at the size the settings keep, in screen points.
