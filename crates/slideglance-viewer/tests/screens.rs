@@ -29,7 +29,7 @@ use slideglance_l10n::{Args, Language, Localizer};
 use slideglance_look::tokens::CONTENT_WIDTH;
 use slideglance_look::tokens::show::{READING_BAR_HEIGHT, READING_BAR_MARGIN};
 use slideglance_look::tokens::slides::{
-    SECTION_INSET, SORTER_GAP, SORTER_ROW, SORTER_TOP, SORTER_WIDTH,
+    LIST_FIRST, LIST_HEADER_GAP, SECTION_INSET, SORTER_GAP, SORTER_ROW, SORTER_TOP, SORTER_WIDTH,
 };
 use slideglance_look::tokens::toolbar::TOOLBAR_HEIGHT;
 use slideglance_look::tokens::window::{TITLE_BAR_HEIGHT, WINDOW_BUTTONS_WIDTH};
@@ -180,6 +180,42 @@ fn sectioned_deck() -> Files {
     assert_ne!(sectioned, source, "the test deck's entry changed");
     *entry = sectioned.into_bytes();
     files
+}
+
+/// The slide list leaves room above its first preview (viewer.md 「치수」 슬라이드 목록 · 첫
+/// 미리 보기): 41 below the workspace's top under a first section's header, which stands 6
+/// below it, and 17 with no header; the header's gap to a later section's first preview is 11
+/// as well.
+#[test]
+fn the_slide_list_leaves_room_above_its_first_preview() {
+    let workspace_top = HARNESS_MARGIN + TITLE_BAR_HEIGHT + TOOLBAR_HEIGHT;
+    let tiles = |h: &Harness<'static, Viewer>| -> Vec<Rect> {
+        h.query_all_by_role(Role::ListItem)
+            .map(|n| n.rect())
+            .collect()
+    };
+    let mut h = harness_of(Some(sectioned_deck()), Language::Korean, 1600.0, 1000.0);
+    support::settle(&mut h, |v| v);
+    let header = h.get_by_label("개요").rect();
+    let list = tiles(&h);
+    assert_eq!(list.len(), 3, "{list:?}");
+    assert_eq!(header.top(), workspace_top + SECTION_INSET, "{header:?}");
+    assert_eq!(list[0].top(), workspace_top + LIST_FIRST, "{list:?}");
+    let second = h.get_by_label("실적").rect();
+    assert!(
+        (list[1].top() - second.bottom() - LIST_HEADER_GAP).abs() < 0.01,
+        "{second:?} {list:?}"
+    );
+
+    let mut h = harness(Language::Korean, 1600.0, 1000.0);
+    support::settle(&mut h, |v| v);
+    let list = tiles(&h);
+    assert_eq!(list.len(), 3, "{list:?}");
+    assert_eq!(
+        list[0].top(),
+        workspace_top + SECTION_INSET + LIST_HEADER_GAP,
+        "{list:?}"
+    );
 }
 
 /// The slide list and the sorter group the slides under their sections' headers (viewer.md

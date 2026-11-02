@@ -1140,6 +1140,12 @@ pub mod slides {
     /// Where the sorter's first row stands: 40 from the workspace's top (viewer.md 「치수」 여러
     /// 슬라이드 · 미리 보기).
     pub const SORTER_TOP: f32 = 40.0;
+    /// Where the slide list's first preview stands: 41 from the list's top with a section header
+    /// above it (viewer.md 「치수」 슬라이드 목록 · 첫 미리 보기).
+    pub const LIST_FIRST: f32 = 41.0;
+    /// The space between a section header and the first preview under it in the slide list: the
+    /// first preview's 41 less the header's 6 above and its own height.
+    pub const LIST_HEADER_GAP: f32 = LIST_FIRST - SECTION_INSET - SECTION_HEIGHT;
     /// A sorter preview's width with its border: 200 (viewer.md 「치수」 여러 슬라이드 · 미리
     /// 보기: 200 × 112.5).
     pub const SORTER_WIDTH: f32 = 200.0;

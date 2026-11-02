@@ -9,7 +9,7 @@ use slideglance_l10n::Args;
 use slideglance_look::Icon;
 use slideglance_look::form::{Form, WidthClass};
 use slideglance_look::palette::colors_of;
-use slideglance_look::tokens::slides::{FIT_MARGIN, SLIDE_SHADOW};
+use slideglance_look::tokens::slides::{FIT_MARGIN, LIST_HEADER_GAP, SECTION_INSET, SLIDE_SHADOW};
 use slideglance_look::tokens::touch;
 use slideglance_look::tokens::window::{NOTES_MIN, SLIDE_LIST_WIDTH};
 use slideglance_look::wheel::{Pages, Turn};
@@ -109,6 +109,18 @@ pub(crate) fn tile_parts(ahead: Ahead, waits: impl Fn(&[String]) -> bool) -> Til
 
 /// The space between two previews of the slide list.
 const LIST_GAP: f32 = 20.0;
+
+/// The space the slide list leaves above its first section or preview, and under each section
+/// header (viewer.md 「치수」 슬라이드 목록 · 첫 미리 보기). A first section's header stands
+/// [`SECTION_INSET`] below the list's top; a list with no header above its first preview leaves
+/// the same two spaces, so the preview stands where it does under a header less the header's own
+/// height.
+fn list_leading(first_is_named: bool) -> (f32, f32) {
+    match first_is_named {
+        true => (SECTION_INSET, LIST_HEADER_GAP),
+        false => (SECTION_INSET + LIST_HEADER_GAP, LIST_HEADER_GAP),
+    }
+}
 
 /// What a toolbar button means: a command of the table, or the phone find bar's 「닫기」.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -931,8 +943,12 @@ impl Viewer {
         let mut picked = None;
         let mut menu = None;
         let mut list = SectionedList::new(look, "slide list", &sections, extent);
-        if across {
-            list = list.across().inset(touch::STRIP_INSET);
+        match across {
+            true => list = list.across().inset(touch::STRIP_INSET),
+            false => {
+                let (top, gap) = list_leading(runs.first().is_some_and(|run| run.name.is_some()));
+                list = list.top(top).header_gap(gap);
+            }
         }
         let list = list.show(ui, |ui, row| {
             let index = row.index;
@@ -1023,8 +1039,12 @@ impl Viewer {
             false => (size.y + LIST_GAP, NumberPlace::Beside),
         };
         let mut list = SectionedList::new(&self.look, "pending list", &sections, extent);
-        if across {
-            list = list.across().inset(touch::STRIP_INSET);
+        match across {
+            true => list = list.across().inset(touch::STRIP_INSET),
+            false => {
+                let (top, gap) = list_leading(false);
+                list = list.top(top).header_gap(gap);
+            }
         }
         list.show(ui, |ui, row| {
             let number = l10n.number(row.index as f64 + 1.0, Some(0));
