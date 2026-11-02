@@ -101,6 +101,17 @@ Menus are pressed through the tree and never opened on screen. 「Finder에서 �
 saved PDF and 「내보낸 뒤 파일 열기」 are checked present and not pressed: they hand the file to the
 Finder and the system's PDF app.
 
+Every viewer the lane launches is recorded by pid in `~/Library/Caches/dev.slideglance.e2e/viewers`
+(`desktop/registry.mjs`) and ended only after `ps` shows its command line to be the scratch bundle's
+executable. After each scenario, whatever its result, the viewers it left running are ended and named
+in its notes (a scenario also ends at `--scenario-timeout` ms, 600000 by default); a launch that
+timed out without printing a pid is found by its command line; at the start the lane reports and ends
+the viewers an earlier run left, by pid and command line. A window capture is tried again up to six
+times with the window brought forward. A measurement the machine's load can miss (a capture of an
+animation's middle, a frame time) runs under `attempts` (`desktop/helpers.mjs`), which notes each
+miss and measures again, three times at most; a press, a double click or a drag the window did not
+answer is given again the same way, with the miss in the notes.
+
 ## Web
 
 `web/page.mjs` serves the page folder and the font set under `fonts/` (`lib/serve.mjs`, which
