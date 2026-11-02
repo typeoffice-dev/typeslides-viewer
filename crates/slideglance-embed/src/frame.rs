@@ -22,7 +22,7 @@ use slideglance_viewer::Viewer;
 use slideglance_viewer::online_video::OnlineVideo;
 use slideglance_viewer::web_page::fonts::Fonts;
 use slideglance_viewer::web_page::input::{
-    Listener, browser_languages, claim_keys, count_clicks, give_keyboard_on_tap,
+    Listener, browser_languages, claim_keys, count_clicks, give_keyboard_on_tap, track_pen,
 };
 use wasm_bindgen::prelude::{JsValue, wasm_bindgen};
 use wasm_bindgen_futures::future_to_promise;
@@ -69,6 +69,10 @@ pub fn create_view(canvas: web_sys::HtmlCanvasElement, options: JsValue) -> Prom
         let clicks = Rc::clone(&shared);
         listeners.extend(count_clicks(&canvas, move |count| {
             clicks.borrow_mut().click_counts.push(count);
+        }));
+        let pen = Rc::clone(&shared);
+        listeners.extend(track_pen(&canvas, move |pressure| {
+            pen.borrow_mut().pen = pressure;
         }));
         let field = Rc::clone(&shared);
         listeners.extend(give_keyboard_on_tap(&canvas, move || {
@@ -186,6 +190,34 @@ impl View {
     /// or `null` for a deck that carries none.
     pub fn properties(&self) -> Promise {
         self.apply(|viewer| Ok(convert::properties(viewer.properties())))
+    }
+
+    /// The strokes the view holds for the host on the slide `slide` (`inkTarget: "host"`), in the
+    /// order they were drawn: `[{ slide, tool, color, width, points, pressure, at }]`.
+    #[wasm_bindgen(js_name = inkStrokes)]
+    pub fn ink_strokes(&self, slide: u32) -> Promise {
+        self.apply(move |viewer| Ok(convert::strokes(&viewer.held_strokes(slide as usize))))
+    }
+
+    /// Shows the strokes the host kept on the slide `slide`, in place of the ones the view holds
+    /// there (`inkTarget: "host"`); the strokes are those `inkStrokes` gave. Rejects with
+    /// `bad-arguments` for a stroke that cannot be drawn and `no-slide` for a slide the
+    /// presentation lacks.
+    #[wasm_bindgen(js_name = setInkStrokes)]
+    pub fn set_ink_strokes(&self, slide: u32, strokes: JsValue) -> Promise {
+        let strokes = match convert::parse_strokes(slide as usize, &strokes) {
+            Ok(strokes) => strokes,
+            Err(error) => return Promise::reject(&error),
+        };
+        self.apply(
+            move |viewer| match viewer.set_held_strokes(slide as usize, &strokes) {
+                true => Ok(JsValue::UNDEFINED),
+                false => Err(convert::error(
+                    "no-slide",
+                    "the presentation has no such slide",
+                )),
+            },
+        )
     }
 
     /// Turns an ink tool on with its options, or the ink off for `null`: sugar over `run` of the

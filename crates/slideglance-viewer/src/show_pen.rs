@@ -496,12 +496,14 @@ impl Viewer {
         let (now, shift) = ui.input(|i| (i.time, i.modifiers.shift));
         // The pressure a pen or a finger gives this frame (viewer.md 「펜 보조 기능」); a mouse
         // gives none.
-        let force = ui.input(|i| {
-            i.events.iter().rev().find_map(|e| match e {
-                Event::Touch { force, .. } => *force,
-                _ => None,
+        let force = ui
+            .input(|i| {
+                i.events.iter().rev().find_map(|e| match e {
+                    Event::Touch { force, .. } => *force,
+                    _ => None,
+                })
             })
-        });
+            .or(self.pen_pressure);
         let reach = ERASER_REACH / slide.height().max(1.0);
         let part_reach = self.part_eraser_reach();
         let part = part_reach / slide.height().max(1.0);

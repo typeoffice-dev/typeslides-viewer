@@ -413,6 +413,8 @@ pub struct Viewer {
     ink_memory_told: bool,
     /// Where the strokes drawn go: into the presentation, or to the host of a frameless viewer.
     ink_target: frameless::InkTarget,
+    /// The pressure of the pen touching the page, where the page tells it ([`Viewer::set_pen`]).
+    pen_pressure: Option<f32>,
     /// Whether the next build from the session's thread is its answer to slides hidden or
     /// shown, which the header does not call a change from outside.
     #[cfg(not(target_arch = "wasm32"))]
@@ -639,6 +641,7 @@ impl Default for Viewer {
             replay: None,
             ink_memory_told: false,
             ink_target: frameless::InkTarget::default(),
+            pen_pressure: None,
             download_bar: None,
             memory_told: false,
             #[cfg(not(target_arch = "wasm32"))]

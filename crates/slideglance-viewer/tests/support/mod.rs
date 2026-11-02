@@ -14,6 +14,7 @@ pub mod common;
 pub mod export;
 pub mod media;
 pub mod motion;
+pub mod pointer;
 #[path = "../../../slideglance-session/tests/common/signed.rs"]
 pub mod signed;
 pub mod touch;

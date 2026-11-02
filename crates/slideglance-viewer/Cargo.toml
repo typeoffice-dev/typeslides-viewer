@@ -53,7 +53,7 @@ libc.workspace = true
 wasm-bindgen.workspace = true
 wasm-bindgen-futures.workspace = true
 js-sys.workspace = true
-web-sys = { workspace = true, features = ["Window", "Storage", "Document", "Node", "Element", "HtmlElement", "HtmlCanvasElement", "DomRect", "EventTarget", "Blob", "BlobPropertyBag", "Url", "Navigator", "HtmlMediaElement", "HtmlTrackElement", "CssStyleDeclaration", "MediaDevices", "MediaStream", "MediaStreamConstraints", "MediaStreamTrack", "console", "Response", "Cache", "CacheStorage", "AddEventListenerOptions", "TouchEvent", "TouchList", "Touch", "MouseEvent", "KeyboardEvent", "UiEvent", "HtmlInputElement", "MediaQueryList", "Location", "Crypto"] }
+web-sys = { workspace = true, features = ["Window", "Storage", "Document", "Node", "Element", "HtmlElement", "HtmlCanvasElement", "DomRect", "EventTarget", "Blob", "BlobPropertyBag", "Url", "Navigator", "HtmlMediaElement", "HtmlTrackElement", "CssStyleDeclaration", "MediaDevices", "MediaStream", "MediaStreamConstraints", "MediaStreamTrack", "console", "Response", "Cache", "CacheStorage", "AddEventListenerOptions", "TouchEvent", "TouchList", "Touch", "MouseEvent", "KeyboardEvent", "UiEvent", "HtmlInputElement", "MediaQueryList", "Location", "Crypto", "PointerEvent"] }
 web-time.workspace = true
 
 [build-dependencies]

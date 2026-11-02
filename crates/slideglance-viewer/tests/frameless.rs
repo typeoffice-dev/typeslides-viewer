@@ -690,3 +690,83 @@ fn the_options_of_an_ink_tool_ride_on_its_call() {
     call(&mut h, "pen-off").unwrap();
     assert!(h.state().viewer.frame_state().ink.is_none());
 }
+
+/// How many ink parts the presentation's first slide holds, read again after a wait for the
+/// session's write.
+fn wait_parts(h: &mut Harness<'static, Framed>, parts: usize) {
+    let end = Instant::now() + Duration::from_secs(60);
+    let ctx = h.ctx.clone();
+    while ink_parts(&h.state().viewer) != parts {
+        assert!(Instant::now() < end, "the ink parts never became {parts}");
+        std::thread::sleep(Duration::from_millis(5));
+        h.state_mut().viewer.logic(&ctx);
+        h.step();
+    }
+}
+
+/// With `inkTarget` `host` the viewer writes nothing into the presentation: a stroke is an event,
+/// is held and shown by the viewer, is undone and done again, and is given back whole to be shown
+/// again; with the default target the same stroke is one edit the session answers.
+#[test]
+fn the_target_of_the_ink_decides_whether_a_stroke_is_written() {
+    let dir = scratch("frameless-ink-target");
+    let package = std::fs::read(support::pptx_in(&dir, "ink.pptx")).unwrap();
+    let mut v = Viewer::default();
+    v.set_frameless(true);
+    assert!(v.open_bytes("ink.pptx", package, Some(support::common::app_fonts())));
+    support::opened(&mut v);
+    let mut h = framed(v, Language::Korean, WINDOW);
+    let slide = h.get_by_label("슬라이드 1").rect();
+    events(&mut h);
+
+    let host = CallArgs::none().with("inkTarget", ArgValue::Text("host".to_owned()));
+    call_with(&mut h, "pen", &host).unwrap();
+    support::pointer::drag(&mut h, &support::pointer::line(slide, 0.2, 0.6, 0.5));
+    let told = events(&mut h);
+    assert_eq!(
+        told.iter()
+            .filter(|e| matches!(e, FrameEvent::Ink(_)))
+            .count(),
+        1,
+        "{told:?}"
+    );
+    assert!(
+        !told
+            .iter()
+            .any(|e| matches!(e, FrameEvent::InkSaved { .. })),
+        "nothing was asked of the session"
+    );
+    support::settle(&mut h, |s| &s.viewer);
+    assert_eq!(
+        ink_parts(&h.state().viewer),
+        0,
+        "the presentation is as it was"
+    );
+    assert!(!h.state().viewer.frame_state().dirty);
+    let held = h.state().viewer.held_strokes(0);
+    assert_eq!(held.len(), 1);
+    assert_eq!((held[0].tool, held[0].width), ("pen", "medium"));
+
+    // Undone and done again.
+    assert!(h.state().viewer.frame_state().can_undo);
+    call(&mut h, "undo-ink").unwrap();
+    assert!(h.state().viewer.held_strokes(0).is_empty());
+    assert!(h.state().viewer.frame_state().can_redo);
+    call(&mut h, "redo-ink").unwrap();
+    assert_eq!(h.state().viewer.held_strokes(0), held);
+
+    // Given back whole, to be shown where it stood.
+    call(&mut h, "clear-ink").unwrap();
+    assert!(h.state().viewer.held_strokes(0).is_empty());
+    assert!(h.state_mut().viewer.set_held_strokes(0, &held));
+    assert_eq!(h.state().viewer.held_strokes(0), held);
+    assert!(!h.state_mut().viewer.set_held_strokes(99, &held));
+    assert_eq!(ink_parts(&h.state().viewer), 0);
+
+    // The default target is one edit the session answers.
+    let deck = CallArgs::none().with("inkTarget", ArgValue::Text("deck".to_owned()));
+    call_with(&mut h, "pen", &deck).unwrap();
+    support::pointer::drag(&mut h, &support::pointer::line(slide, 0.2, 0.6, 0.7));
+    wait_parts(&mut h, 1);
+    assert!(h.state().viewer.frame_state().dirty);
+}

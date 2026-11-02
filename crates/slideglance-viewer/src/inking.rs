@@ -26,7 +26,7 @@ use slideglance_render::slide_size;
 use slideglance_session::{InkSaved, Saved, SessionError};
 
 use crate::components::InkPick;
-use crate::frameless::FrameEvent;
+use crate::frameless::{FrameEvent, InkTarget};
 use crate::hosts::ViewerDialog;
 use crate::ink_edit::{
     EMU_PER_PX, InkEditor, PASTE_OFFSET_EMU, PICK_REACH_PX, Picked, erase_segments, erase_traces,
@@ -37,7 +37,7 @@ use crate::keys::{
     VIEWER_INK_FAILED, VIEWER_INK_MEMORY, VIEWER_SHOW_KEEP_INK, VIEWER_SHOW_KEEP_INK_DETAIL,
     VIEWER_SHOW_KEEP_INK_NO, VIEWER_SHOW_KEEP_INK_YES, VIEWER_SIGNATURE_DROPPED,
 };
-use crate::show_ink::{InkColor, Stroke, Width};
+use crate::show_ink::{InkColor, ShowInk, Stroke, Width};
 use crate::shown::Shown;
 use crate::{Viewer, reason};
 
@@ -205,7 +205,7 @@ impl Viewer {
 
     /// Whether the show holds ink drawn in it, which ending it asks to keep.
     pub(crate) fn show_ink_to_keep(&self) -> bool {
-        self.show_ink().is_some_and(|t| t.ink.any())
+        self.ink_target == InkTarget::Deck && self.show_ink().is_some_and(|t| t.ink.any())
     }
 
     /// Ends the show after asking whether to keep its ink, or at once when it drew none.
@@ -276,18 +276,28 @@ impl Viewer {
     /// 「잉크 실행 취소」: in a show the show's own last change of its ink first, then the window's
     /// last edit of the presentation's ink.
     pub(crate) fn undo_ink(&mut self) -> bool {
-        if self.view.is_show() && self.show_ink().is_some_and(|t| t.ink.can_undo()) {
+        if self.holds_strokes().is_some_and(|t| t.ink.can_undo()) {
             self.ink.picked.clear();
-            return self.show_ink_mut().and_then(|t| t.ink.undo()).is_some();
+            return self.tools_mut().and_then(|t| t.ink.undo()).is_some();
         }
         self.ink.undo()
     }
 
+    /// The tools whose strokes the viewer holds itself: the show's while a show runs, and the
+    /// normal view's for strokes that go to the host.
+    pub(crate) fn holds_strokes(&self) -> Option<&ShowInk> {
+        match (self.view.is_show(), self.ink_target == InkTarget::Host) {
+            (true, _) => self.show_ink(),
+            (false, true) => self.tools(),
+            (false, false) => None,
+        }
+    }
+
     /// 「잉크 다시 실행」: the show's own change undone last first, then the window's.
     pub(crate) fn redo_ink(&mut self) -> bool {
-        if self.view.is_show() && self.show_ink().is_some_and(|t| t.ink.can_redo()) {
+        if self.holds_strokes().is_some_and(|t| t.ink.can_redo()) {
             self.ink.picked.clear();
-            return self.show_ink_mut().and_then(|t| t.ink.redo()).is_some();
+            return self.tools_mut().and_then(|t| t.ink.redo()).is_some();
         }
         self.ink.redo()
     }

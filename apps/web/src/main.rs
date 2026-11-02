@@ -71,7 +71,7 @@ mod web {
     use slideglance_viewer::web_page::fonts::Fonts;
     use slideglance_viewer::web_page::input::{
         Listener, browser_languages, claim_keys, coarse_pointer, count_clicks, fit_canvas,
-        give_keyboard_on_tap, reduced_motion,
+        give_keyboard_on_tap, reduced_motion, track_pen,
     };
     use slideglance_viewer::{AheadLimits, OpenAgain, OpenRequest, View, Viewer};
     use wasm_bindgen::JsCast as _;
@@ -126,6 +126,8 @@ mod web {
         text_field: Option<Rect>,
         /// The click count (`detail`) of each primary press on the canvas since the last frame.
         click_counts: Vec<u32>,
+        /// The pressure of the pen touching the canvas, as the page's pointer events last said.
+        pen: Option<f32>,
         /// Whether the page left the browser's full screen since the app last looked.
         left_full_screen: bool,
         /// The keys the viewer claims from the browser as of the last frame
@@ -193,6 +195,7 @@ mod web {
             let mut inbox = self.inbox.borrow_mut();
             self.viewer
                 .press_counts(std::mem::take(&mut inbox.click_counts));
+            self.viewer.set_pen(inbox.pen);
             if let Some(failure) = inbox.failure.take() {
                 self.viewer.fail(failure);
             }
@@ -507,6 +510,10 @@ mod web {
                 web_sys::console::error_1(&"slideglance-viewer-web: clicks are not counted".into());
             }
         }
+        let pen = Rc::clone(&inbox);
+        listeners.extend(track_pen(&canvas, move |pressure| {
+            pen.borrow_mut().pen = pressure;
+        }));
         let field = Rc::clone(&inbox);
         match give_keyboard_on_tap(&canvas, move || field.borrow().text_field) {
             Some(listener) => listeners.push(listener),

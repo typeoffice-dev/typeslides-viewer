@@ -98,6 +98,8 @@ impl Call {
 pub(super) struct Shared {
     /// The calls waiting for the next frame, oldest first.
     pub(super) calls: VecDeque<Call>,
+    /// The pressure of the pen touching the canvas, as the page's pointer events last said.
+    pub(super) pen: Option<f32>,
     /// The click count of each primary press on the canvas since the last frame.
     pub(super) click_counts: Vec<u32>,
     /// The keys the viewer claims from the browser as of the last frame.

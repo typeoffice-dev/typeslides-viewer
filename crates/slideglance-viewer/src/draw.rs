@@ -19,6 +19,7 @@ use slideglance_model::ink::{InkEffect, InkRasterOp};
 
 use crate::commands::Command;
 use crate::components::InkLayer;
+use crate::frameless::InkTarget;
 use crate::ink_edit::kept_parts;
 use crate::inking::{rgb_of, slide_height_emu};
 use crate::keys::{
@@ -248,6 +249,14 @@ impl Viewer {
             return false;
         };
         self.ink.picked.clear();
+        // Strokes that go to the host are the ones the viewer holds for it.
+        if self.ink_target == InkTarget::Host
+            && let Some(key) = self.shown_key()
+        {
+            self.drawing.tools.ink.clear(&key);
+            self.drawing.sent.remove(&key);
+            return true;
+        }
         self.ink.change_parts(&deck, index, |parts| {
             for (_, traces) in parts.iter_mut() {
                 traces.clear();
@@ -281,6 +290,10 @@ impl Viewer {
         if !touching {
             self.drawing.pen_touch = false;
         } else if force.is_some_and(|f| f > 0.0) {
+            self.drawing.pen_touch = true;
+        }
+        // A pen the page reported draws whatever the finger's setting says.
+        if self.pen_pressure.is_some() {
             self.drawing.pen_touch = true;
         }
         let allowed = !touching || self.settings.touch_draw || self.drawing.pen_touch;
@@ -353,8 +366,13 @@ impl Viewer {
         if have == sent {
             return;
         }
-        let strokes: Vec<_> = self.drawing.tools.ink.strokes(key)[sent..].to_vec();
         self.drawing.sent.insert(key.to_owned(), have);
+        // Strokes that go to the host stay where they were drawn, with their history: the
+        // presentation is not asked to write them.
+        if self.ink_target == InkTarget::Host {
+            return;
+        }
+        let strokes: Vec<_> = self.drawing.tools.ink.strokes(key)[sent..].to_vec();
         self.drawing.tools.ink.forget_history();
         let parts = kept_parts(&strokes, slide_height_emu(&deck), rgb_of);
         let count = strokes.len();
