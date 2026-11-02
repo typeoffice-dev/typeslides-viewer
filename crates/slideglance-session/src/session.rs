@@ -190,9 +190,15 @@ pub struct PackageNames {
 
 /// The package of a PPTX read from memory, kept for [`Session::export_package`]; none for one
 /// read from a file, which the session writes as it changes.
-fn held_of(origin: &PackageOrigin, limits: &ReadLimits) -> Option<held::Held> {
+fn held_of(
+    origin: &PackageOrigin,
+    limits: &ReadLimits,
+    unlocking: &Unlocking,
+) -> Option<held::Held> {
     match origin {
-        PackageOrigin::Memory(bytes) => Some(held::Held::new(bytes.clone(), *limits)),
+        PackageOrigin::Memory(bytes) => {
+            Some(held::Held::new(bytes.clone(), *limits, unlocking.clone()))
+        }
         #[cfg(not(target_arch = "wasm32"))]
         PackageOrigin::File(_) => None,
     }
@@ -395,7 +401,7 @@ impl Session {
             }),
             PackageOrigin::Memory(_) => None,
         };
-        let held = held_of(&origin, limits);
+        let held = held_of(&origin, limits, unlocking);
         let file = match &origin {
             #[cfg(not(target_arch = "wasm32"))]
             PackageOrigin::File(path) => path
@@ -471,7 +477,7 @@ impl Session {
         fonts: Option<Arc<AppFonts>>,
         progress: Option<Arc<BuildProgress>>,
     ) -> Result<Self, DocError> {
-        let held = held_of(&origin, &limits);
+        let held = held_of(&origin, &limits, &unlocking);
         let (files, slide_ids) = import_pptx(origin, &limits, &unlocking)?;
         let mut session =
             Session::with_sources_stepping(files, slideglance_doc::ENTRY, fonts, progress).await;

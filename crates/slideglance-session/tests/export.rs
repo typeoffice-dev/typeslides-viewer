@@ -15,11 +15,39 @@ use common::deck_files;
 use slideglance_doc::{Built, ENTRY, InkEdit};
 use slideglance_model::ink::{InkBrush, InkPoint, InkTrace};
 use slideglance_model::schema::p;
-use slideglance_pptx::{PackageOrigin, ReadLimits};
+use slideglance_pptx::{PackageOrigin, ReadLimits, Unlocking, encrypt, is_encrypted, unlock};
 use slideglance_session::{Session, SessionError};
 
 fn package() -> Vec<u8> {
     slideglance_doc::export_pptx(&deck_files(), ENTRY, None).unwrap()
+}
+
+/// Bytes that differ from one call to the next, standing in for the platform's randomness.
+fn counter() -> impl FnMut(&mut [u8]) {
+    let mut n = 0u8;
+    move |bytes: &mut [u8]| {
+        for b in bytes {
+            n = n.wrapping_add(7);
+            *b = n;
+        }
+    }
+}
+
+fn viewed_protected(bytes: &[u8], password: &str) -> Session {
+    Session::view_pptx_unlocked(
+        PackageOrigin::Memory(bytes.to_vec().into()),
+        &ReadLimits::default(),
+        &Unlocking::password(password),
+        None,
+        None,
+    )
+    .unwrap()
+}
+
+/// The package a protected `file` holds, opened.
+fn opened_with(file: &[u8], password: &str) -> Session {
+    let zip = unlock(file, &Unlocking::password(password)).unwrap().zip;
+    viewed(&zip)
 }
 
 fn viewed(bytes: &[u8]) -> Session {
@@ -171,7 +199,7 @@ fn memory_equals_file(name: &str, sequence: Sequence) -> (Session, Session) {
     sequence(&mut followed);
     let mut memory = viewed(&original);
     sequence(&mut memory);
-    let exported = memory.export_package().unwrap();
+    let exported = memory.export_package(&mut counter()).unwrap();
     assert!(exported.warnings.is_empty(), "{:?}", exported.warnings);
     let reopened = viewed(&exported.bytes);
     let written = viewed(&std::fs::read(&file).unwrap());
@@ -215,7 +243,7 @@ fn ink_of_the_package_taken_out_and_drawn_again_exports_as_the_file_it_would_hav
     let original = {
         let mut first = viewed(&package());
         add(&mut first, 1, 2_540_160.0);
-        first.export_package().unwrap().bytes
+        first.export_package(&mut counter()).unwrap().bytes
     };
     let file = scratch("export-ink-readd").join("talk.pptx");
     std::fs::write(&file, &original).unwrap();
@@ -235,7 +263,7 @@ fn ink_of_the_package_taken_out_and_drawn_again_exports_as_the_file_it_would_hav
     sequence(&mut followed);
     let mut memory = viewed(&original);
     sequence(&mut memory);
-    let exported = memory.export_package().unwrap();
+    let exported = memory.export_package(&mut counter()).unwrap();
     assert!(viewed(&exported.bytes).built() == viewed(&std::fs::read(&file).unwrap()).built());
     assert_eq!(parts(viewed(&exported.bytes).built()), vec![0, 0]);
 }
@@ -256,10 +284,10 @@ fn an_export_changes_nothing_but_the_slides_the_changes_reach() {
     let original = package();
     let mut s = viewed(&original);
     assert!(!s.package_changed());
-    assert_eq!(s.export_package().unwrap().bytes, original);
+    assert_eq!(s.export_package(&mut counter()).unwrap().bytes, original);
     add(&mut s, 1, 2_540_160.0);
     assert!(s.package_changed());
-    let exported = s.export_package().unwrap().bytes;
+    let exported = s.export_package(&mut counter()).unwrap().bytes;
     assert!(!s.package_changed());
     let (before, after) = (entries(&original), entries(&exported));
     let changed: BTreeSet<&String> = before
@@ -270,7 +298,7 @@ fn an_export_changes_nothing_but_the_slides_the_changes_reach() {
     assert_eq!(changed.len(), 4, "{changed:?}");
     assert!(changed.iter().any(|n| n.as_str() == "ppt/ink/ink1.xml"));
     // A second export is the same package, and a change after it is a change again.
-    assert_eq!(s.export_package().unwrap().bytes, exported);
+    assert_eq!(s.export_package(&mut counter()).unwrap().bytes, exported);
     add(&mut s, 1, 3_810_240.0);
     assert!(s.package_changed());
 }
@@ -278,9 +306,14 @@ fn an_export_changes_nothing_but_the_slides_the_changes_reach() {
 #[test]
 fn an_export_of_a_signed_package_drops_the_signature_and_says_so() {
     let mut s = viewed(&signed::signed(&package()));
-    assert!(s.export_package().unwrap().warnings.is_empty());
+    assert!(
+        s.export_package(&mut counter())
+            .unwrap()
+            .warnings
+            .is_empty()
+    );
     add(&mut s, 1, 2_540_160.0);
-    let exported = s.export_package().unwrap();
+    let exported = s.export_package(&mut counter()).unwrap();
     assert!(!exported.warnings.is_empty());
     let zip = zip::ZipArchive::new(Cursor::new(exported.bytes)).unwrap();
     assert!(
@@ -295,7 +328,7 @@ fn an_ink_part_never_takes_the_name_of_a_part_the_package_holds_that_no_slide_re
     let package = with_entry(&package(), "ppt/ink/ink1.xml", b"<inkml/>");
     let mut s = viewed(&package);
     assert_eq!(add(&mut s, 1, 2_540_160.0), "ink/ink2.xml");
-    let exported = s.export_package().unwrap();
+    let exported = s.export_package(&mut counter()).unwrap();
     assert!(entries(&exported.bytes).contains_key("ppt/ink/ink2.xml"));
     assert_eq!(parts(viewed(&exported.bytes).built()), vec![0, 1]);
 }
@@ -308,13 +341,60 @@ fn a_session_that_read_no_package_from_memory_has_none_to_export() {
     let mut followed =
         Session::view_pptx(PackageOrigin::File(file), &ReadLimits::default(), None).unwrap();
     assert!(matches!(
-        followed.export_package(),
+        followed.export_package(&mut counter()),
         Err(SessionError::NoPackage)
     ));
     assert!(!followed.package_changed());
     let mut folder = Session::view_files(deck_files(), ENTRY, None);
     assert!(matches!(
-        folder.export_package(),
+        folder.export_package(&mut counter()),
         Err(SessionError::NoPackage)
     ));
+}
+
+#[test]
+fn a_protected_package_is_exported_protected_with_the_ink_drawn_in_it() {
+    let protected = encrypt(&package(), "pw", &mut counter()).unwrap();
+    let mut s = viewed_protected(&protected, "pw");
+    assert_eq!(parts(s.built()), vec![0, 0]);
+    // Nothing changed: the package comes back as it was opened.
+    assert_eq!(s.export_package(&mut counter()).unwrap().bytes, protected);
+    add(&mut s, 1, 2_540_160.0);
+    add(&mut s, 0, 3_810_240.0);
+    let exported = s.export_package(&mut counter()).unwrap();
+    assert!(exported.warnings.is_empty(), "{:?}", exported.warnings);
+    assert!(is_encrypted(&exported.bytes));
+    assert_ne!(exported.bytes, protected);
+    assert!(
+        unlock(&exported.bytes, &Unlocking::password("another")).is_err(),
+        "the package opens with a password it was not protected with"
+    );
+    let reopened = opened_with(&exported.bytes, "pw");
+    assert_eq!(parts(reopened.built()), vec![1, 1]);
+    // It holds what the same ink makes of the package that was not protected.
+    let mut plain = viewed(&package());
+    add(&mut plain, 1, 2_540_160.0);
+    add(&mut plain, 0, 3_810_240.0);
+    let exported_plain = plain.export_package(&mut counter()).unwrap();
+    assert!(reopened.built() == viewed(&exported_plain.bytes).built());
+    // The session opens it again with the password it was given.
+    let again = viewed_protected(&exported.bytes, "pw");
+    assert_eq!(parts(again.built()), vec![1, 1]);
+}
+
+#[test]
+fn a_protected_package_takes_no_ink_part_name_it_holds_and_exports_its_hidden_slides() {
+    let protected = encrypt(
+        &with_entry(&package(), "ppt/ink/ink1.xml", b"<inkml/>"),
+        "pw",
+        &mut counter(),
+    )
+    .unwrap();
+    let mut s = viewed_protected(&protected, "pw");
+    assert_eq!(add(&mut s, 1, 2_540_160.0), "ink/ink2.xml");
+    s.set_slides_hidden(&BTreeSet::from([0]), true).unwrap();
+    let exported = s.export_package(&mut counter()).unwrap();
+    let reopened = opened_with(&exported.bytes, "pw");
+    assert_eq!(parts(reopened.built()), vec![0, 1]);
+    assert_eq!(hidden(reopened.built()), vec![0]);
 }
