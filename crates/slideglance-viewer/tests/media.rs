@@ -331,3 +331,44 @@ fn the_media_controls_fit_in_every_language() {
         pseudo::assert_fits(h.output(), screen, &format!("media controls, {language:?}"));
     });
 }
+
+/// What a host reads of a show's media in the frameless state: each player by name and kind,
+/// whether it is paused and whether it is muted, and none once it stops.
+#[test]
+fn a_frameless_show_state_lists_the_media_playing_paused_and_muted() {
+    let (mut h, _recorder) = show("media-frameless-state");
+    h.state_mut().viewer.set_frameless(true);
+    h.run_steps(2);
+    assert!(
+        h.state()
+            .viewer
+            .frame_state()
+            .show
+            .unwrap()
+            .media
+            .is_empty(),
+        "nothing plays yet"
+    );
+    press(&mut h, centre(CLIP));
+    let listed = h.state().viewer.frame_state().show.unwrap().media;
+    assert_eq!(listed.len(), 1, "{listed:?}");
+    assert_eq!(
+        (listed[0].kind, listed[0].paused, listed[0].muted),
+        ("video", false, false)
+    );
+    assert!(listed[0].id.starts_with("media/0/"), "{}", listed[0].id);
+    assert!(run(&mut h, Command::MediaPlayPause));
+    assert!(h.state().viewer.frame_state().show.unwrap().media[0].paused);
+    assert!(run(&mut h, Command::MediaMute));
+    assert!(h.state().viewer.frame_state().show.unwrap().media[0].muted);
+    assert!(run(&mut h, Command::MediaStop));
+    assert!(
+        h.state()
+            .viewer
+            .frame_state()
+            .show
+            .unwrap()
+            .media
+            .is_empty()
+    );
+}
