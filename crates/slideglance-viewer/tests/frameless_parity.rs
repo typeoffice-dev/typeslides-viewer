@@ -391,3 +391,57 @@ fn the_hidden_slides_are_the_same_and_a_show_of_them_follows() {
         "the hidden slide in the show",
     );
 }
+
+#[test]
+fn transitions_and_animations_are_drawn_alike_frame_by_frame() {
+    let mut pair = Vec::new();
+    for (name, frameless) in [("framed", false), ("frameless", true)] {
+        let dir = scratch(&format!("parity-motion-{name}"));
+        let file = support::motion::MotionDeck::default().pptx(&dir, "motion.pptx", "");
+        let mut v = viewer_in(&dir);
+        v.set_frameless(frameless);
+        // The viewer's show tools show for a while after a show starts; the frameless viewer
+        // has none, so the viewer's are left out here.
+        v.change_settings(|s| s.show_tools = slideglance_viewer::settings::ToolsBar::Never);
+        v.open_path(&file);
+        support::opened(&mut v);
+        let mut h = support::framed_stepping(v, Language::Korean, WINDOW, 0.1);
+        h.state_mut().viewer.set_view(View::Show);
+        settle(&mut h);
+        pair.push(h);
+    }
+    let (mut framed, mut bare) = (pair.remove(0), pair.remove(0));
+    assert_same(&image(&mut framed), &image(&mut bare), "the first slide");
+    let mut frames = 0;
+    for round in 0..6 {
+        for h in [&mut framed, &mut bare] {
+            let ctx = h.ctx.clone();
+            h.state_mut()
+                .viewer
+                .run(&ctx, slideglance_viewer::commands::Command::Next);
+        }
+        // The show moves through a step's animation or a slide's transition frame by frame.
+        for step in 0..14 {
+            framed.step();
+            bare.step();
+            assert_eq!(
+                (
+                    framed.state().viewer.showing(),
+                    framed.state().viewer.show_position().cloned()
+                ),
+                (
+                    bare.state().viewer.showing(),
+                    bare.state().viewer.show_position().cloned()
+                ),
+                "round {round}, frame {step}"
+            );
+            assert_same(
+                &image(&mut framed),
+                &image(&mut bare),
+                &format!("round {round}, frame {step}"),
+            );
+            frames += 1;
+        }
+    }
+    assert_eq!(frames, 84);
+}
