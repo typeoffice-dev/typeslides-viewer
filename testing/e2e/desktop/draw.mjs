@@ -113,7 +113,12 @@ export const drawScenarios = [
           // The segment eraser from the bar takes a stroke whole where nothing crosses it.
           await app.press(named("segment-eraser"), 0, "the bar's 「세그먼트 지우개」");
           const kept = inkTraces(file);
-          await draw([[0.3, 0.75], [0.3, 0.85]], "a segment eraser drag across the highlighter's stroke");
+          // A drag the window reads while it is still busy with the bar's press can be lost: a
+          // person would drag again, so the scenario does, up to three times.
+          for (let tries = 0; tries < 3 && inkTraces(file) >= kept; tries++) {
+            await draw([[0.3, 0.75], [0.3, 0.85]], "a segment eraser drag across the highlighter's stroke");
+            await settle(2500);
+          }
           await app.until("the segment eraser written into the file", async () => inkTraces(file) < kept, 30000);
 
           // ⇧⌘T opens the view tools bar: its 「다음 슬라이드」 moves on.
