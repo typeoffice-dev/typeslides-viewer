@@ -1144,6 +1144,42 @@ mod tests {
         e.lost();
         assert!(!e.can_undo() && !e.can_redo());
         assert!(e.next().is_none());
+
+    /// A part undone and brought back by a redo is a part with a new file when the session
+    /// names it another: the part the window draws into and the steps that name the old file
+    /// follow it.
+    #[test]
+    fn a_part_a_redo_brings_back_under_another_file_is_followed_by_the_window() {
+        let mut e = InkEditor::default();
+        e.drew.push(DrewPart {
+            slide: 0,
+            pen: true,
+            asset: "ink/ink3.xml".into(),
+        });
+        e.undo.push(Step {
+            slide: 0,
+            parts: vec![PartChange {
+                before: None,
+                after: Some(PartState {
+                    asset: Some("ink/ink3.xml".into()),
+                    traces: vec![trace(0.0)],
+                }),
+            }],
+        });
+        assert!(e.undo());
+        e.next().unwrap();
+        e.answered(Some(&[]));
+        assert!(e.redo());
+        e.next().unwrap();
+        e.answered(Some(&["ink/ink7.xml".to_string()]));
+        assert_eq!(e.drew[0].asset, "ink/ink7.xml");
+        assert!(e.undo());
+        assert_eq!(
+            e.next().unwrap().edits,
+            [InkEdit::Remove {
+                asset: "ink/ink7.xml".into()
+            }]
+        );
     }
 
     #[test]

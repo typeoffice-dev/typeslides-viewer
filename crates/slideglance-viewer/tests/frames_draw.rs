@@ -514,3 +514,22 @@ fn the_segment_eraser_takes_the_stretch_between_crossings() {
     until(&mut h, |v| ink_right(v) < before * 0.8);
     assert_eq!(traces(&h.state().viewer), [2]);
 }
+
+/// A part undone and redone is a new file: the part the window draws into follows it, and the
+/// steps before it name it by its new file.
+#[test]
+fn a_stroke_after_an_undo_and_a_redo_goes_into_the_part_the_redo_brought_back() {
+    let (mut h, _, slide) = drawing("draw-redo-part");
+    drag(&mut h, &line(slide, 0.2, 0.6, 0.3));
+    until(&mut h, |v| traces(v) == [1]);
+    run(&mut h, Command::UndoInk);
+    until(&mut h, |v| traces(v).is_empty());
+    run(&mut h, Command::RedoInk);
+    until(&mut h, |v| traces(v) == [1]);
+    drag(&mut h, &line(slide, 0.2, 0.6, 0.6));
+    until(&mut h, |v| traces(v) == [2]);
+    run(&mut h, Command::UndoInk);
+    until(&mut h, |v| traces(v) == [1]);
+    run(&mut h, Command::UndoInk);
+    until(&mut h, |v| traces(v).is_empty());
+}
