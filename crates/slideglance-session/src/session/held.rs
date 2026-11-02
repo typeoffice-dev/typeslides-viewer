@@ -15,12 +15,22 @@
 //! ([`set_slide_ink`], [`set_slides_hidden`]), so the parts written, every other entry copied as
 //! stored, and the digital signature rule are the file's.
 //!
+//! A package protected with a password is kept as it was opened, with the [`Unlocking`] that
+//! opened it. The changes are written into the package decrypted with that password, and the
+//! export encrypts the result again with the same password as PowerPoint saves a protected
+//! package (agile encryption, AES-256, SHA-512), the salts and keys filled from the random bytes
+//! the caller gives, since the session reads no source of randomness itself. A binary
+//! presentation (`.ppt`) opened from memory is exported as the PPTX it is read as.
+//!
 //! Bound: the opened package, plus per slide one edit per ink part the slide has had.
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use std::borrow::Cow;
+
 use slideglance_pptx::{
-    InkPartEdit, PackageBytes, ReadLimits, Written, part_names, set_slide_ink, set_slides_hidden,
+    InkPartEdit, PackageBytes, PptxError, ReadLimits, Unlocking, Written, encrypt, is_encrypted,
+    part_names, set_slide_ink, set_slides_hidden, unlock,
 };
 
 use super::Session;
@@ -30,6 +40,11 @@ use crate::SessionError;
 pub(super) struct Held {
     bytes: PackageBytes,
     limits: ReadLimits,
+    /// What opened the package: its password, when it is protected.
+    unlocking: Unlocking,
+    /// The package's ZIP bytes when `bytes` is not them (a protected package decrypted, a binary
+    /// presentation converted), made at the first use.
+    plain: Option<Vec<u8>>,
     /// The part names the package holds once the ink edits recorded are written, read at the
     /// first ink edit.
     names: Option<BTreeSet<String>>,
@@ -42,10 +57,12 @@ pub(super) struct Held {
 }
 
 impl Held {
-    pub(super) fn new(bytes: PackageBytes, limits: ReadLimits) -> Self {
+    pub(super) fn new(bytes: PackageBytes, limits: ReadLimits, unlocking: Unlocking) -> Self {
         Held {
             bytes,
             limits,
+            unlocking,
+            plain: None,
             names: None,
             ink: BTreeMap::new(),
             hidden: BTreeMap::new(),
@@ -56,12 +73,32 @@ impl Held {
     /// The part names the package holds once the ink recorded is written; an ink part added
     /// must not take one.
     pub(super) fn names(&mut self) -> &BTreeSet<String> {
-        let (bytes, limits) = (&self.bytes, &self.limits);
-        self.names.get_or_insert_with(|| {
-            part_names(bytes.as_ref(), limits)
-                .map(|names| names.into_iter().collect())
-                .unwrap_or_default()
-        })
+        if self.names.is_none() {
+            let limits = self.limits;
+            let names = match self.zip() {
+                Ok(zip) => part_names(zip, &limits)
+                    .map(|names| names.into_iter().collect())
+                    .unwrap_or_default(),
+                Err(_) => BTreeSet::new(),
+            };
+            self.names = Some(names);
+        }
+        self.names.get_or_insert_with(BTreeSet::new)
+    }
+
+    /// The package's ZIP bytes: the opened bytes, or those decrypted or converted.
+    fn zip(&mut self) -> Result<&[u8], PptxError> {
+        if self.plain.is_none()
+            && let Cow::Owned(zip) = unlock(self.bytes.as_ref(), &self.unlocking)?.zip
+        {
+            self.plain = Some(zip);
+        }
+        Ok(self.zip_ref())
+    }
+
+    /// The package's ZIP bytes made by [`Held::zip`] already.
+    fn zip_ref(&self) -> &[u8] {
+        self.plain.as_deref().unwrap_or(self.bytes.as_ref())
     }
 
     /// Records the package edits of one ink edit of the slide at `slide`, and the part names
@@ -91,13 +128,25 @@ impl Held {
         self.changed = self.changed || !slides.is_empty();
     }
 
-    /// The opened package with every change recorded written into it.
-    fn write(&self) -> Result<Written, SessionError> {
-        let mut bytes = self.bytes.as_ref().to_vec();
+    /// The opened package with every change recorded written into it, encrypted again when it
+    /// was protected.
+    fn write(&mut self, random: &mut dyn FnMut(&mut [u8])) -> Result<Written, SessionError> {
+        let protected = is_encrypted(self.bytes.as_ref());
+        let unchanged = self.ink.is_empty() && self.hidden.is_empty();
+        let package = |e| SessionError::InkPackage(slideglance_pptx::InkError::Package(e));
+        let limits = self.limits;
+        self.zip().map_err(package)?;
+        if unchanged && (protected || self.plain.is_none()) {
+            return Ok(Written {
+                bytes: self.bytes.as_ref().to_vec(),
+                warnings: Vec::new(),
+            });
+        }
+        let mut bytes = self.zip_ref().to_vec();
         let mut warnings: Vec<String> = Vec::new();
         for (slide, edits) in &self.ink {
-            let written = set_slide_ink(&bytes, *slide, edits, &self.limits)
-                .map_err(SessionError::InkPackage)?;
+            let written =
+                set_slide_ink(&bytes, *slide, edits, &limits).map_err(SessionError::InkPackage)?;
             bytes = written.bytes;
             warnings.extend(written.warnings);
         }
@@ -111,12 +160,15 @@ impl Held {
             if slides.is_empty() {
                 continue;
             }
-            let written = set_slides_hidden(&bytes, &slides, hidden, &self.limits)
+            let written = set_slides_hidden(&bytes, &slides, hidden, &limits)
                 .map_err(SessionError::Package)?;
             bytes = written.bytes;
             warnings.extend(written.warnings);
         }
         warnings.dedup();
+        if let (true, Some(password)) = (protected, self.unlocking.password.as_deref()) {
+            bytes = encrypt(&bytes, password, random).map_err(package)?;
+        }
         Ok(Written { bytes, warnings })
     }
 }
@@ -190,17 +242,23 @@ impl Session {
     /// opened from and returns the package: the ink edits and the slides hidden from the show,
     /// each written as a file is written ([`slideglance_pptx::set_slide_ink`]), every other
     /// entry as it was stored. `Written::warnings` names what the write lost: a digital
-    /// signature over a part it changed is dropped. Afterwards [`Session::package_changed`] is
-    /// false until the next change.
+    /// signature over a part it changed is dropped. A package protected with a password comes
+    /// back protected with the same password, its salts and keys filled from `random`; the
+    /// session reads no randomness itself, so the owner gives bytes from the platform's source
+    /// (`random` is not called for a package that is not protected). Afterwards
+    /// [`Session::package_changed`] is false until the next change.
     ///
     /// # Errors
     ///
     /// [`SessionError::NoPackage`] for a session that did not open a PPTX package from memory
     /// (a package read from a file is written as it changes); the package refusing a change as
     /// [`SessionError::InkPackage`] or [`SessionError::Package`].
-    pub fn export_package(&mut self) -> Result<Written, SessionError> {
+    pub fn export_package(
+        &mut self,
+        random: &mut dyn FnMut(&mut [u8]),
+    ) -> Result<Written, SessionError> {
         let held = self.held.as_mut().ok_or(SessionError::NoPackage)?;
-        let written = held.write()?;
+        let written = held.write(random)?;
         held.changed = false;
         Ok(written)
     }
@@ -307,7 +365,11 @@ mod tests {
 
     #[test]
     fn the_names_follow_the_edits_recorded() {
-        let mut held = Held::new(PackageBytes::from(Vec::new()), ReadLimits::default());
+        let mut held = Held::new(
+            PackageBytes::from(Vec::new()),
+            ReadLimits::default(),
+            Unlocking::default(),
+        );
         held.names = Some(BTreeSet::from(["x".to_string()]));
         held.record_ink(0, &[add("a", "1", 1), remove("x")]);
         assert_eq!(held.names(), &BTreeSet::from(["a".to_string()]));
