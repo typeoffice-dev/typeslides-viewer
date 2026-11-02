@@ -234,6 +234,9 @@ pub(crate) struct Frame {
     pub(crate) password_tries: u32,
     /// Whether the slide shown was still being drawn at its last frame.
     pub(crate) drawing: bool,
+    /// Whether a link to a web address is opened by the viewer (`links: "open"`) and not left
+    /// to the host.
+    pub(crate) links_open: bool,
     /// The slides the builds changed since a host last took them.
     pub(crate) changed: deck::Changed,
     /// Whether the question before a PDF export was answered, so the host may export.
@@ -450,6 +453,13 @@ impl Viewer {
                 self.set_view(View::Normal);
             }
         }
+    }
+
+    /// Lets a frameless viewer open the web addresses links name, as the framed viewer does
+    /// (`links: "open"`), or leaves them to the host, which is told by a `link` event either way
+    /// (`links: "host"`, the default).
+    pub fn set_links_open(&mut self, open: bool) {
+        self.frame.links_open = open;
     }
 
     /// Whether the viewer is frameless.
