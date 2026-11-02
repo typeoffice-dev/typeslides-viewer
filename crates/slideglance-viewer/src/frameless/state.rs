@@ -14,6 +14,8 @@ use crate::{View, Viewer};
 pub enum FrameMode {
     /// The slide, zoomed and scrolled as the normal view does.
     Normal,
+    /// Every slide as a picture in a grid.
+    Sorter,
     /// The slides one by one, fitted to the area, stepped through as a show.
     Reading,
     /// The slide show.
@@ -26,6 +28,7 @@ impl FrameMode {
     pub fn name(self) -> &'static str {
         match self {
             FrameMode::Normal => "normal",
+            FrameMode::Sorter => "sorter",
             FrameMode::Reading => "reading",
             FrameMode::Show => "show",
         }
@@ -169,7 +172,8 @@ impl Viewer {
             hidden: self.frame.skipped.list(),
             slide: self.slide,
             mode: match self.view {
-                View::Normal | View::Sorter => FrameMode::Normal,
+                View::Normal => FrameMode::Normal,
+                View::Sorter => FrameMode::Sorter,
                 View::Reading => FrameMode::Reading,
                 View::Show | View::Presenter => FrameMode::Show,
             },

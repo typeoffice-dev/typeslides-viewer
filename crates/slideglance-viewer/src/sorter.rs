@@ -41,6 +41,13 @@ impl Viewer {
         });
     }
 
+    /// The grid alone, in a frameless viewer: every slide as a picture on the workspace surface,
+    /// with no toolbar, status bar or message bar around it.
+    pub(crate) fn frameless_sorter(&mut self, ui: &mut Ui) {
+        self.sorter_keys(ui);
+        WindowLayout::new(ui, "sorter").body(Surface::Workspace, |ui| self.grid(ui));
+    }
+
     fn sorter_keys(&mut self, ui: &Ui) {
         if ui.ctx().memory(|m| m.focused().is_some()) {
             return;

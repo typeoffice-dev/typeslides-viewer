@@ -134,7 +134,7 @@ fn a_call_runs_the_command_or_says_why_it_did_not() {
     assert_eq!(unknown.code(), "unknown-command");
     // A command of the frame: the viewer has it and a frameless one never runs it.
     assert_eq!(call(&mut h, "settings").unwrap_err().code(), "disabled");
-    assert_eq!(call(&mut h, "sorter").unwrap_err().code(), "disabled");
+    assert_eq!(call(&mut h, "presenter").unwrap_err().code(), "disabled");
     // The state it needs is not there: no hidden slide is shown.
     assert_eq!(call(&mut h, "unhide-slide").unwrap_err().code(), "disabled");
     assert_eq!(h.state().viewer.view(), View::Normal);
@@ -167,6 +167,30 @@ fn a_show_runs_in_the_slide_area_and_a_number_goes_to_its_slide() {
     assert_eq!(h.state().viewer.showing(), Some(1));
     call(&mut h, "end-show").unwrap();
     assert_eq!(h.state().viewer.view(), View::Normal);
+}
+
+#[test]
+fn the_grid_of_all_slides_is_a_view_of_its_own_with_no_bar_around_it() {
+    let mut h = drawn(opened("frameless-sorter", true));
+    call(&mut h, "sorter").unwrap();
+    assert_eq!(h.state().viewer.frame_state().mode.name(), "sorter");
+    // The tiles are the grid; the toolbar and the status bar are not drawn.
+    assert!(
+        h.query_by_label("Open").is_none(),
+        "no toolbar over the grid"
+    );
+    assert!(
+        h.query_by_label("Zoom in").is_none(),
+        "no status bar under the grid"
+    );
+    call(&mut h, "normal").unwrap();
+    assert_eq!(h.state().viewer.frame_state().mode.name(), "normal");
+
+    // In a show the grid covers the slide: the same command, drawn in the area.
+    call(&mut h, "from-start").unwrap();
+    call(&mut h, "all-slides").unwrap();
+    assert!(h.state().viewer.view().is_show());
+    call(&mut h, "all-slides").unwrap();
 }
 
 #[test]
