@@ -29,6 +29,12 @@ viewer-fonts-installed-hint = 이 글꼴이 없는 컴퓨터에서는 다른 글
 viewer-fonts-installed-row = { $name } · { $slides }
 viewer-fonts-installed-turn-off = 설정에서 끄기
 
+## Where a font set is downloaded from: a domain only, never the path or the file
+viewer-fonts-place-lock = { $hosts }
+viewer-fonts-place-mirror = 미러 { $host }
+viewer-fonts-place-page = 이 페이지의 서버({ $host })
+viewer-fonts-place-page-bare = 이 페이지의 서버
+
 ## Font sets the presentation needs and the app has not downloaded
 viewer-fonts-download-message = 이 프레젠테이션의 슬라이드 { $slides }{ JOSA($slides, "를") } 그리려면 { $name }({ $size } MB){ $set ->
     [serif-kr] 를
@@ -36,13 +42,13 @@ viewer-fonts-download-message = 이 프레젠테이션의 슬라이드 { $slides
     [serif-sc] 를
     [serif-tc] 를
    *[other] 을
-} 받아야 합니다.
+} 받아야 합니다. { $place }에서 받습니다.
 viewer-fonts-download = 받기
 viewer-fonts-later = 나중에
 viewer-fonts-cancel = 취소
 viewer-fonts-retry = 다시 시도
 viewer-fonts-missing-title = 글꼴이 없어 슬라이드 { $number }{ JOSA($number, "을") } 그리지 않았습니다
-    .hint = { $name }({ $size } MB){ $set ->
+    .hint = { $place }에서 { $name }({ $size } MB){ $set ->
     [serif-kr] 를
     [serif-jp] 를
     [serif-sc] 를
@@ -55,10 +61,10 @@ viewer-fonts-downloading-message = { $name }{ $set ->
     [serif-sc] 를
     [serif-tc] 를
    *[other] 을
-} 받는 중 · { NUMBER($received, minimumFractionDigits: 1, maximumFractionDigits: 1) }/{ NUMBER($total, minimumFractionDigits: 1, maximumFractionDigits: 1) } MB
+} 받는 중 · { NUMBER($received, minimumFractionDigits: 1, maximumFractionDigits: 1) }/{ NUMBER($total, minimumFractionDigits: 1, maximumFractionDigits: 1) } MB · { $place }에서
 viewer-fonts-downloading-title = 글꼴을 받는 중입니다
     .hint = 받으면 슬라이드 { $number }{ JOSA($number, "을") } 그립니다.
-viewer-fonts-failed-message = { $name }{ $set ->
+viewer-fonts-failed-message = { $place }에서 { $name }({ $size } MB){ $set ->
     [serif-kr] 를
     [serif-jp] 를
     [serif-sc] 를
@@ -74,7 +80,7 @@ viewer-fonts-confirm-message = 슬라이드 { $slides }{ JOSA($slides, "를") } 
     [serif-sc] 가
     [serif-tc] 가
    *[other] 이
-} 필요합니다.
+} 필요합니다. { $place }에서 받습니다.
 viewer-fonts-confirm-hint = 받지 않고 시작하면 { $count ->
     [1] 한 슬라이드에는
     [2] 두 슬라이드에는

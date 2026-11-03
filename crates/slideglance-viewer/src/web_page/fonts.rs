@@ -21,8 +21,9 @@ use wasm_bindgen::prelude::JsValue;
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::Cache;
 
-use crate::font_fetch::{FetchFailure, FontFetchRequest};
+use crate::font_fetch::{FetchFailure, FontFetchRequest, FontPlace, host_resolved};
 use crate::font_store::FontStore;
+use crate::fonts_ui::place_message;
 use crate::keys::{
     VIEWER_FONTS_UNFETCHED, VIEWER_FONTS_UNREAD, VIEWER_REASON_DOWNLOAD,
     VIEWER_REASON_DOWNLOAD_MISSING, VIEWER_WEB_FONTS_FAILED_MESSAGE,
@@ -73,6 +74,12 @@ pub struct Fonts {
     ui_fonts_at: Option<u64>,
     /// The files that could not be fetched, which the fonts bar names.
     unfetched: BTreeSet<String>,
+    /// Where the folder of the app font set is: the page's server or another domain.
+    place: FontPlace,
+    /// The urls of the hosted index, whose domains the page contacts too.
+    hosted_urls: Vec<String>,
+    /// Whether the viewer was told where its confirmed groups are fetched from.
+    placed: bool,
 }
 
 impl Fonts {
@@ -94,11 +101,14 @@ impl Fonts {
             source,
             ..Inbox::default()
         }));
+        let place = FontPlace::of_folder(&base, &page_address());
+        let hosted_urls = hosted.iter().map(|face| face.file().to_owned()).collect();
         let hosted = Arc::new(HostedFonts::new(hosted));
         spawn_local(fetch_first(
             Rc::clone(&base),
             Arc::clone(&hosted),
             Rc::clone(&inbox),
+            place.clone(),
         ));
         // The groups fetched on an earlier visit come back from the browser's storage.
         spawn_local(read_kept_groups(Rc::clone(&base), Rc::clone(&inbox)));
@@ -109,7 +119,40 @@ impl Fonts {
             built_at: 0,
             ui_fonts_at: None,
             unfetched: BTreeSet::new(),
+            place,
+            hosted_urls,
+            placed: false,
         }
+    }
+
+    /// Where the page fetches fonts from, as the sentences say it: the folder of the app font
+    /// set, and the domains of the hosted index when they are others.
+    #[must_use]
+    pub fn place(&self) -> FontPlace {
+        let page = page_address();
+        let hosted: Vec<String> = self
+            .hosted_urls
+            .iter()
+            .filter_map(|url| host_resolved(url, &page))
+            .collect();
+        let own = self.place.hosts();
+        if hosted.iter().all(|host| own.contains(host)) {
+            return self.place.clone();
+        }
+        let mut hosts = own;
+        for host in hosted {
+            if !hosts.contains(&host) {
+                hosts.push(host);
+            }
+        }
+        FontPlace::Lock(hosts)
+    }
+
+    /// The domains the page contacts for fonts: the folder of the app font set and the hosted
+    /// index, each once.
+    #[must_use]
+    pub fn hosts(&self) -> Vec<String> {
+        self.place().hosts()
     }
 
     /// The store the files arrive in, for the viewer's own fetches of groups.
@@ -190,6 +233,7 @@ impl Fonts {
                     Rc::clone(&self.base),
                     Arc::clone(&self.hosted),
                     Rc::clone(&self.inbox),
+                    self.place.clone(),
                 ));
             }
         } else {
@@ -205,6 +249,7 @@ impl Fonts {
     /// slides drawn in such a family are drawn again; the files already supplied stay supplied.
     /// Nothing happens when the index is the one held.
     pub fn set_hosted(&mut self, viewer: &mut Viewer, faces: Vec<HostedFace>) {
+        self.hosted_urls = faces.iter().map(|face| face.file().to_owned()).collect();
         let Some(fonts) = self.set() else {
             // The set has not arrived: its first build reads the index.
             self.hosted.set_faces(faces);
@@ -235,6 +280,12 @@ impl Fonts {
     /// Hands the viewer what the fetches brought since the last frame, and starts the fetches
     /// the viewer and the builds ask for. Run once a frame, before the viewer's own `logic`.
     pub fn pump(&mut self, ctx: &Context, viewer: &mut Viewer) {
+        if !self.placed {
+            self.placed = true;
+            viewer
+                .font_downloads_mut()
+                .set_web_place(self.place.clone());
+        }
         if viewer.take_fonts_retry() {
             self.retry(ctx);
         }
@@ -252,7 +303,9 @@ impl Fonts {
                 .join(", ");
             viewer.fonts_failed(Message::new(
                 VIEWER_FONTS_UNFETCHED,
-                Args::new().text("files", files),
+                Args::new()
+                    .text("files", files)
+                    .message("place", place_message(&self.place())),
             ));
         }
         if let Some(fonts) = inbox.fonts.clone() {
@@ -332,7 +385,7 @@ fn unread(cause: &impl std::fmt::Debug) -> Message {
 /// The message that the first face of the app font set, `file`, could not be fetched, so no
 /// face draws a slide's text (viewer.md 「웹」 앱 글꼴을 받지 못함); the cause and the file go
 /// to the console.
-fn unfetched(file: &str, cause: &Fetched) -> Message {
+fn unfetched(file: &str, cause: &Fetched, place: &FontPlace) -> Message {
     let reason = match cause {
         Fetched::Status(status) => {
             web_sys::console::error_1(&format!("{file}: {status}").into());
@@ -348,14 +401,28 @@ fn unfetched(file: &str, cause: &Fetched) -> Message {
     };
     Message::new(
         VIEWER_WEB_FONTS_FAILED_MESSAGE,
-        Args::new().message("reason", Message::from(reason)),
+        Args::new()
+            .message("reason", Message::from(reason))
+            .message("place", place_message(place)),
     )
+}
+
+/// The address of the page, or empty where there is no window.
+fn page_address() -> String {
+    web_sys::window()
+        .and_then(|w| w.location().href().ok())
+        .unwrap_or_default()
 }
 
 /// Fetches the first face of the app font set: the regular face of the first last-resort
 /// family, which a family nothing maps draws in. The other files are fetched as builds ask for
 /// them ([`fetch_face`]).
-async fn fetch_first(base: Rc<str>, hosted: Arc<HostedFonts>, inbox: Rc<RefCell<Inbox>>) {
+async fn fetch_first(
+    base: Rc<str>,
+    hosted: Arc<HostedFonts>,
+    inbox: Rc<RefCell<Inbox>>,
+    place: FontPlace,
+) {
     let first = app_font_files()
         .map_err(|e| e.to_string())
         .and_then(|files| {
@@ -378,7 +445,7 @@ async fn fetch_first(base: Rc<str>, hosted: Arc<HostedFonts>, inbox: Rc<RefCell<
                 }
                 Err(_) => Err(unread(&format!("{file} is not the file fonts.lock pins"))),
             },
-            Err(e) => Err(unfetched(&file, &e)),
+            Err(e) => Err(unfetched(&file, &e, &place)),
         },
         (Ok(_), None) => Err(unread(&"fonts.lock does not read")),
         (Err(why), _) => Err(unread(&why)),

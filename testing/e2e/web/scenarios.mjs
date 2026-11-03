@@ -287,6 +287,21 @@ function rowOffset(web, desktop, scale) {
   return best[1];
 }
 
+/// The domains the page marked as the ones it fetches fonts from (`slideglance-fonts-from:<domain>`).
+async function fontsFrom(web) {
+  return Object.keys(await web.marks())
+    .filter((name) => name.startsWith("slideglance-fonts-from:"))
+    .map((name) => name.slice("slideglance-fonts-from:".length));
+}
+
+/// Checks that the page says it fetches its fonts from its own server, by the domain alone.
+async function fontsFromThePage(web, what) {
+  const from = await fontsFrom(web);
+  if (from.length !== 1 || from[0] !== "127.0.0.1") {
+    throw new Error(`${what}: the page names ${JSON.stringify(from)} as where fonts come from, not 127.0.0.1`);
+  }
+}
+
 export function webScenarios() {
   return [
     ...pageScenarios(),
@@ -341,6 +356,7 @@ export function webScenarios() {
           // The loading display lands its slabs one after another before it reveals the app.
           await web.page.locator("#loading").waitFor({ state: "hidden", timeout: 60000 });
           await sleep(1000);
+          await fontsFromThePage(web, "the error bar of the app fonts");
           const empty = await web.shot(join(ctx.evidence, "web-fonts-absent.png"));
           if (errorBarRows(empty, 40, 120) < 20) throw new Error("no error bar says the app fonts could not be fetched");
           const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
@@ -487,6 +503,7 @@ export function webScenarios() {
           }
           const bar = shot && infoBar(shot);
           check(bar, "no confirmation bar");
+          await fontsFromThePage(web, "the confirmation bar");
           await sleep(2000);
           check(asked().length === 0, `files of the group were fetched unasked: ${asked().join(", ")}`);
           // The bar is compared with the frame on the desktop (desktop/fonts-fetch), whose
@@ -513,6 +530,7 @@ export function webScenarios() {
         // of their files arrived (viewer.md 「웹」 앱 글꼴 받는 중).
         await usingPage(await WebPage.open(ctx, { slow: (path) => path.startsWith("/fonts/"), delay: 6000 }), async (web) => {
           await web.page.evaluate(SETTLED);
+          await fontsFromThePage(web, "the bar while the app fonts download");
           const shot = await web.shot(join(ctx.evidence, "web-fonts-loading.png"));
           check(web.fontRequests.length >= 1, "the page fetched no app font");
           await ctx.compare(ctx.rec, shot, "뷰어 웹 · 글꼴 받는 중", {

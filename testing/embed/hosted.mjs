@@ -13,7 +13,8 @@
 // - a file that arrives after the first frame draws the slide again, and until then the slide is
 //   not drawn in the app font set's face;
 // - `setHostedFonts` with a changed index draws again, and with the index it holds fetches nothing;
-// - a file that cannot be fetched draws the slide as without it, and is fetched once.
+// - a file that cannot be fetched draws the slide as without it, and is fetched once;
+// - `fontHosts()` names the page's own server as a bare domain, once.
 //
 //   npm ci && node hosted.mjs --dist <page folder> --fonts <app font folder> \
 //       --hosted <folder holding the host's font files> [--chrome <binary>]
@@ -151,6 +152,12 @@ try {
   check(
     listed.includes(`/hosted/${CALIBRI}`) && listed.length === new Set(listed).size,
     `hosted: fetchedFonts lists ${JSON.stringify(listed)}`,
+  );
+  // The domains the view fetches fonts from: the page's own server, once, as a bare domain.
+  const hosts = await on.page.evaluate(() => window.sg.view.fontHosts());
+  check(
+    JSON.stringify(hosts) === JSON.stringify(["127.0.0.1"]),
+    `hosted: fontHosts lists ${JSON.stringify(hosts)}`,
   );
   // Every request is for the page, the fonts folder or a file the index names.
   const strange = on.requests.filter(

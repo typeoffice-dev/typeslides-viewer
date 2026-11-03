@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use egui::Context;
 
-use super::{FetchFailure, FontDownloads, FontOrigin, FontTransport, GroupState};
+use super::{FetchFailure, FontDownloads, FontOrigin, FontPlace, FontTransport, GroupState};
 use crate::app_data::Document;
 use crate::font_store::FontStore;
 
@@ -240,4 +240,91 @@ fn a_mirror_that_is_not_http_is_no_mirror() {
     };
     long.bound();
     assert_eq!(long.mirror, None);
+}
+
+#[test]
+fn only_the_domain_of_an_address_is_told() {
+    use super::host_of;
+    for (address, host) in [
+        (
+            "https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/a.otf",
+            Some("raw.githubusercontent.com"),
+        ),
+        (
+            "http://Fonts.Example.TEST:8443/set/a.otf?x=1#y",
+            Some("fonts.example.test"),
+        ),
+        (
+            "https://user:secret@mirror.example.org/fonts",
+            Some("mirror.example.org"),
+        ),
+        ("https://[2001:db8::1]:8443/fonts", Some("[2001:db8::1]")),
+        ("ftp://fonts.example.org/a.otf", None),
+        ("fonts/a.otf", None),
+        ("", None),
+    ] {
+        assert_eq!(host_of(address).as_deref(), host, "{address}");
+    }
+}
+
+#[test]
+fn a_group_comes_from_the_domains_of_its_lock_addresses_or_from_the_mirror() {
+    let store = FontStore::desktop(None, Some(scratch("place"))).expect("the lock reads");
+    let mut downloads = FontDownloads::default();
+    downloads.set_store(store);
+    assert_eq!(
+        downloads.place_of("sans-jp"),
+        Some(FontPlace::Lock(vec![
+            "raw.githubusercontent.com".to_owned()
+        ]))
+    );
+    assert_eq!(downloads.place_of("no-such-group"), None);
+    downloads.set_origin(FontOrigin {
+        mirror: Some("https://fonts.example.test:8443/set".to_owned()),
+    });
+    assert_eq!(
+        downloads.place_of("sans-jp"),
+        Some(FontPlace::Mirror("fonts.example.test".to_owned()))
+    );
+    downloads.set_web_place(FontPlace::Page(None));
+    assert_eq!(downloads.place_of("sans-jp"), Some(FontPlace::Page(None)));
+}
+
+#[test]
+fn an_address_is_resolved_against_the_page_before_its_domain_is_told() {
+    use super::host_resolved;
+    let page = "https://viewer.example.org/app/index.html";
+    for (address, host) in [
+        ("fonts/a.otf", Some("viewer.example.org")),
+        ("/hosted/a.ttf", Some("viewer.example.org")),
+        ("//cdn.example.net/a.ttf", Some("cdn.example.net")),
+        (
+            "https://Fonts.Example.Net:9000/a.ttf",
+            Some("fonts.example.net"),
+        ),
+        ("data:font/ttf;base64,AAAA", None),
+    ] {
+        assert_eq!(host_resolved(address, page).as_deref(), host, "{address}");
+    }
+}
+
+#[test]
+fn the_web_folder_is_the_pages_server_unless_it_is_on_another_domain() {
+    let page = "https://viewer.example.org/app/index.html";
+    assert_eq!(
+        FontPlace::of_folder("fonts/", page),
+        FontPlace::Page(Some("viewer.example.org".to_owned()))
+    );
+    assert_eq!(
+        FontPlace::of_folder("https://viewer.example.org/cdn/fonts/", page),
+        FontPlace::Page(Some("viewer.example.org".to_owned()))
+    );
+    assert_eq!(
+        FontPlace::of_folder("https://cdn.example.net/fonts/", page),
+        FontPlace::Lock(vec!["cdn.example.net".to_owned()])
+    );
+    assert_eq!(
+        FontPlace::of_folder("fonts/", "file:///Users/me/index.html"),
+        FontPlace::Page(None)
+    );
 }

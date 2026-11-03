@@ -19,6 +19,8 @@
 //! The page marks two moments on the browser's performance timeline for a timing harness:
 //! `slideglance-deck-drawn` when a deck's first slide is first drawn, and
 //! `slideglance-faces-settled` when every face its builds asked for has arrived and been drawn.
+//! It also marks, once, each domain it fetches fonts from as `slideglance-fonts-from:<domain>`
+//! (the page's own server, or the other domain its font folder names).
 //!
 //! The UI language is the one the settings chose, else the first of the browser's languages
 //! (`navigator.languages`) the viewer supports; the settings are kept in the page's local
@@ -73,7 +75,7 @@ mod web {
         Listener, browser_languages, claim_keys, coarse_pointer, count_clicks, fit_canvas,
         give_keyboard_on_tap, reduced_motion, track_pen,
     };
-    use slideglance_viewer::{AheadLimits, OpenAgain, OpenRequest, View, Viewer};
+    use slideglance_viewer::{AheadLimits, OpenAgain, OpenRequest, View, Viewer, place_message};
     use wasm_bindgen::JsCast as _;
     use wasm_bindgen::prelude::{Closure, JsValue};
     use wasm_bindgen_futures::{JsFuture, spawn_local};
@@ -159,6 +161,8 @@ mod web {
         /// The page's listeners, taken off it when the app ends.
         _listeners: Vec<Listener>,
         marked: Marked,
+        /// Whether the domains the fonts are fetched from were marked.
+        fonts_marked: bool,
         /// Whether the page was told the viewer drew its first frame.
         started: bool,
         /// Whether the page asked for full screen for the show running.
@@ -344,10 +348,12 @@ mod web {
                         run_open = true;
                     }
                     opener = Some(open);
+                    let place = Args::new().message("place", place_message(&self.fonts.place()));
                     if self.fonts.fetching() {
-                        ui.add(Label::new(l10n.text(VIEWER_FETCHING_FONTS)).tone(Tone::Secondary));
+                        let fetching = l10n.text_with(VIEWER_FETCHING_FONTS, &place);
+                        ui.add(Label::new(fetching).tone(Tone::Secondary));
                     } else if self.fonts.in_flight() > 0 {
-                        let args = Args::new().number("count", self.fonts.in_flight() as f64);
+                        let args = place.number("count", self.fonts.in_flight() as f64);
                         let fetching = l10n.text_with(VIEWER_FETCHING_FACES, &args);
                         ui.add(Label::new(fetching).tone(Tone::Secondary));
                     }
@@ -455,6 +461,12 @@ mod web {
         /// Marks the moments a timing harness reads, once per deck: its first slide drawn, and
         /// every face its builds asked for arrived and drawn.
         fn mark(&mut self) {
+            if !self.fonts_marked {
+                self.fonts_marked = true;
+                for host in self.fonts.hosts() {
+                    performance_mark(&format!("slideglance-fonts-from:{host}"));
+                }
+            }
             let Some(session) = self.viewer.session() else {
                 return;
             };
@@ -584,6 +596,7 @@ mod web {
                     fonts,
                     _listeners: listeners,
                     marked: Marked::Nothing,
+                    fonts_marked: false,
                     started: false,
                     told_making: false,
                     full_screen: false,

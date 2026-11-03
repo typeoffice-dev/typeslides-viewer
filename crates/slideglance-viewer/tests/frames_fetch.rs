@@ -27,7 +27,7 @@ use std::time::{Duration, Instant};
 
 use egui::{Rect, Theme, pos2, vec2};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_font::AppFonts;
 use slideglance_l10n::{Args, Key, Language, Localizer};
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
@@ -525,4 +525,113 @@ fn every_fetch_frame_fits_in_every_language() {
             }
         }
     });
+}
+
+/// What the text of the frame `name` says about where the fonts come from and how big they
+/// are, as one string: the labels of a bar or a dialog, and for 설정 › 글꼴 the description of
+/// the row 「글꼴 받는 곳」 beside the sizes of the table.
+fn fetch_text(h: &Harness<'static, State>, name: &str) -> String {
+    if name == "settings" {
+        let row = h.get_by_label("Download source");
+        let description = row
+            .accesskit_node()
+            .description()
+            .map(|d| d.to_string())
+            .unwrap_or_default();
+        let sizes = h.query_all_by_label_contains("33.5").count();
+        return format!("{description} {}", "33.5 MB ".repeat(sizes));
+    }
+    [
+        "raw.githubusercontent.com",
+        "fonts.example.test",
+        "this page",
+        "33.5",
+        ":8443",
+        "/set",
+    ]
+    .iter()
+    .flat_map(|told| {
+        h.query_all_by_label_contains(told)
+            .filter_map(|n| {
+                let n = n.accesskit_node();
+                n.label().or_else(|| n.value()).map(|t| t.to_string())
+            })
+            .collect::<Vec<_>>()
+    })
+    .collect::<Vec<_>>()
+    .join(" ")
+}
+
+/// Every place the viewer fetches a font set from names the domain it contacts, and a text that
+/// states the set states its size: the confirmation bar, the bar while the set downloads, the
+/// failure bar, the question before a show, and 설정 › 글꼴.
+#[test]
+fn every_fetch_text_names_the_domain_and_the_size() {
+    for (name, state) in FRAMES {
+        let dir = scratch(&format!("frame-fetch-domain-{name}"));
+        let h = state(&dir, Language::English, WINDOW);
+        let text = fetch_text(&h, name);
+        assert!(
+            text.contains("raw.githubusercontent.com"),
+            "{name} does not name the domain: {text}"
+        );
+        assert!(
+            text.contains("33.5"),
+            "{name} does not state the size: {text}"
+        );
+    }
+}
+
+/// The mirror `font-origin.json` names is the place every text names, in place of the domain
+/// the lock gives, and 설정 › 글꼴 says it is the mirror.
+#[test]
+fn the_mirror_the_app_data_names_is_the_place_every_text_names() {
+    for (name, state) in FRAMES {
+        let dir = scratch(&format!("frame-fetch-mirror-{name}"));
+        std::fs::create_dir_all(dir.join("app-data")).unwrap();
+        std::fs::write(
+            dir.join("app-data").join("font-origin.json"),
+            r#"{"schema": 1, "mirror": "https://fonts.example.test:8443/set/"}"#,
+        )
+        .unwrap();
+        let h = state(&dir, Language::English, WINDOW);
+        let text = fetch_text(&h, name);
+        assert!(
+            text.contains("the mirror fonts.example.test"),
+            "{name} does not name the mirror: {text}"
+        );
+        for told in ["raw.githubusercontent.com", ":8443", "/set"] {
+            assert!(
+                !text.contains(told),
+                "{name} tells {told}: only the domain is told: {text}"
+            );
+        }
+    }
+}
+
+/// The page's own server is the place on the web, and a folder on another domain is that domain.
+#[test]
+fn the_web_page_names_its_own_server_or_the_domain_of_its_folder() {
+    use slideglance_viewer::font_fetch::FontPlace;
+    for (name, place) in [
+        (
+            "own",
+            FontPlace::Page(Some("viewer.example.org".to_owned())),
+        ),
+        ("other", FontPlace::Lock(vec!["cdn.example.net".to_owned()])),
+    ] {
+        let dir = scratch(&format!("frame-fetch-web-{name}"));
+        let mut viewer = opened(&dir, Gated::new(0, false));
+        viewer.font_downloads_mut().set_web_place(place);
+        let mut h = harness_in(viewer, Language::English, WINDOW);
+        until(&mut h, "the confirmation", |v| v.bar().is_some());
+        let want = match name {
+            "own" => "this page's server (viewer.example.org)",
+            _ => "cdn.example.net",
+        };
+        assert!(
+            h.query_all_by_label_contains(want).count() > 0,
+            "{name}: no text names {want}"
+        );
+    }
 }

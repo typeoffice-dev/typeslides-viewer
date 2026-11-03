@@ -19,6 +19,11 @@ workspace's.
   `priority` first; an aborted `signal` rejects a request not yet drawn with `cancelled`. Other rejection
   codes: `no-deck`, `no-slide`, `bad-arguments`, `superseded` and `cannot-draw`.
 
+- `view.fontHosts()`: the domains the view fetches fonts from, as a Promise of an array of strings, each
+  once, in lower case and without scheme, port or path: the domain of `fontsUrl` resolved against the
+  page's address (the page's own server when it is relative) and the domains of the `hosted` index's
+  `url`s. It reads and changes nothing; the viewer's bars and settings page name the same domains.
+
 ### Changed (breaking)
 
 The embedding is the viewer run without its frame; the earlier embedding (`Host`, `SlideView`,

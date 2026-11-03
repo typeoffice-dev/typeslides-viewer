@@ -24,7 +24,7 @@ use crate::commands::Command;
 use crate::components::FailedSlide;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::font_fetch::FontTransport;
-use crate::font_fetch::{After, FetchFailure, FontDownloads};
+use crate::font_fetch::{After, FetchFailure, FontDownloads, FontPlace};
 use crate::font_store::FontStore;
 use crate::hosts::ViewerDialog;
 use crate::keys;
@@ -73,10 +73,34 @@ pub fn group_name(id: &str) -> Option<Key> {
     })
 }
 
+/// Where a font set is downloaded from, as the sentences say it: the domain, and whether it
+/// is the mirror the app data names or the server of the page the viewer runs in.
+#[must_use]
+pub fn place_message(place: &FontPlace) -> Message {
+    match place {
+        FontPlace::Lock(hosts) => Message::new(
+            keys::VIEWER_FONTS_PLACE_LOCK,
+            Args::new().text("hosts", hosts.join(", ")),
+        ),
+        FontPlace::Mirror(host) => Message::new(
+            keys::VIEWER_FONTS_PLACE_MIRROR,
+            Args::new().text("host", host),
+        ),
+        FontPlace::Page(Some(host)) => Message::new(
+            keys::VIEWER_FONTS_PLACE_PAGE,
+            Args::new().text("host", host),
+        ),
+        FontPlace::Page(None) => Message::from(keys::VIEWER_FONTS_PLACE_PAGE_BARE),
+    }
+}
+
 /// The arguments every group sentence takes: its id (which Korean picks a particle by), its
-/// name and its size.
-fn group_args(id: &str, bytes: u64) -> Args {
-    let args = Args::new().text("set", id).number("size", megabytes(bytes));
+/// name, its size and the place it is downloaded from.
+fn group_args(id: &str, bytes: u64, place: &FontPlace) -> Args {
+    let args = Args::new()
+        .text("set", id)
+        .number("size", megabytes(bytes))
+        .message("place", place_message(place));
     match group_name(id) {
         Some(key) => args.message("name", Message::from(key)),
         None => args.text("name", id),
@@ -201,14 +225,15 @@ impl Viewer {
     pub(crate) fn font_bar(&self) -> Option<FontBar> {
         if let Some((group, why)) = self.font_downloads.failure() {
             let bytes = self.group_bytes(group);
-            let args = group_args(group, bytes).message("reason", why.reason());
+            let args =
+                group_args(group, bytes, &self.group_place(group)).message("reason", why.reason());
             return Some(FontBar::Failed(Message::new(
                 keys::VIEWER_FONTS_FAILED_MESSAGE,
                 args,
             )));
         }
         if let Some((group, received, total)) = self.font_downloads.progress() {
-            let args = group_args(group, total)
+            let args = group_args(group, total, &self.group_place(group))
                 .number("received", megabytes(received))
                 .number("total", megabytes(total));
             let share = match total {
@@ -224,13 +249,20 @@ impl Viewer {
             return None;
         }
         let first = self.missing_fonts().into_iter().next()?;
-        let args = group_args(&first.group, first.bytes)
+        let args = group_args(&first.group, first.bytes, &self.group_place(&first.group))
             .text("slides", slide_numbers(&first.slides))
             .number("count", first.slides.len() as f64);
         Some(FontBar::Confirm(Message::new(
             keys::VIEWER_FONTS_DOWNLOAD_MESSAGE,
             args,
         )))
+    }
+
+    /// Where the group `id` is downloaded from: what the lock, the mirror or the page names.
+    fn group_place(&self, id: &str) -> FontPlace {
+        self.font_downloads
+            .place_of(id)
+            .unwrap_or_else(|| FontPlace::Lock(Vec::new()))
     }
 
     /// The size of the group `id`, from the lock.
@@ -320,8 +352,8 @@ impl Viewer {
             .icon(Icon::TextFont)
         } else {
             let group = missing[0];
-            let args =
-                group_args(group, self.group_bytes(group)).number("number", (index + 1) as f64);
+            let args = group_args(group, self.group_bytes(group), &self.group_place(group))
+                .number("number", (index + 1) as f64);
             let card = FailedSlide::new(
                 &self.look,
                 self.l10n
@@ -361,7 +393,14 @@ impl Viewer {
         let Some(ViewerDialog::Fonts(after)) = self.hosts.dialogs.current().cloned() else {
             return;
         };
-        let missing = self.missing_fonts();
+        let missing: Vec<(WaitingGroup, FontPlace)> = self
+            .missing_fonts()
+            .into_iter()
+            .map(|w| {
+                let place = self.group_place(&w.group);
+                (w, place)
+            })
+            .collect();
         let (look, l10n) = (&self.look, &self.l10n);
         let outcome = self.hosts.dialogs.show(
             ctx,
@@ -440,11 +479,12 @@ pub(crate) fn fonts_spec(l10n: &Localizer, after: After) -> DialogSpec {
     }
 }
 
-/// The question's body: which slides need which group, and what starting without it shows.
-pub(crate) fn fonts_body(ui: &mut Ui, l10n: &Localizer, missing: &[WaitingGroup]) {
+/// The question's body: which slides need which group and where it is downloaded from, and
+/// what starting without it shows.
+pub(crate) fn fonts_body(ui: &mut Ui, l10n: &Localizer, missing: &[(WaitingGroup, FontPlace)]) {
     let mut slides: Vec<usize> = Vec::new();
-    for group in missing {
-        let args = group_args(&group.group, group.bytes)
+    for (group, place) in missing {
+        let args = group_args(&group.group, group.bytes, place)
             .text("slides", slide_numbers(&group.slides))
             .number("count", group.slides.len() as f64);
         ui.add(Label::new(l10n.text_with(keys::VIEWER_FONTS_CONFIRM_MESSAGE, &args)).wrap());

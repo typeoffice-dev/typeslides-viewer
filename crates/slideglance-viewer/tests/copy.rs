@@ -35,6 +35,8 @@ enum Fill {
     Text(&'static str),
     Reason,
     Axis,
+    /// Where a font set is downloaded from, as `viewer-fonts-place-*` write it.
+    Place,
 }
 
 const NAME: &str = "SampleName";
@@ -43,6 +45,7 @@ const FOLDER: &str = "SampleFolder";
 const FONT: &str = "SampleFont";
 const VALUE: &str = "SampleValue";
 const SLIDES: &str = "4, 9";
+const DOMAIN: &str = "sample.example.org";
 const VERSION: &str = "1.0.0";
 const COMMIT: &str = "a1b2c3d";
 /// The names of the libraries that use another one, as the license list writes them.
@@ -52,8 +55,8 @@ const NAMES: &str = "SampleLibrary, OtherLibrary";
 const KEYS: &str = "⇧⌘E · Esc";
 
 /// The values of the variables that carry what a user wrote or a version: content, not copy.
-const CONTENT: [&str; 9] = [
-    NAME, FILE, FOLDER, FONT, VALUE, SLIDES, VERSION, COMMIT, NAMES,
+const CONTENT: [&str; 10] = [
+    NAME, FILE, FOLDER, FONT, VALUE, SLIDES, VERSION, COMMIT, NAMES, DOMAIN,
 ];
 
 fn fill(variable: &str) -> Option<Fill> {
@@ -71,6 +74,9 @@ fn fill(variable: &str) -> Option<Fill> {
         "commit" => Fill::Text(COMMIT),
         "names" => Fill::Text(NAMES),
         "set" => Fill::Text("sans-jp"),
+        // A domain, never a path or a file: the address stops at the host.
+        "host" | "hosts" => Fill::Text(DOMAIN),
+        "place" => Fill::Place,
         // Select a sentence or a name by a diagnostic's code or an element's area, and are
         // never shown themselves.
         "code" => Fill::Text("part-invalid"),
@@ -137,6 +143,15 @@ fn args_for(key: Key, variables: &[String], number: f64) -> Args {
             }
             Some(Fill::Reason) => {
                 args = args.message(name, Message::from(keys::VIEWER_REASON_UNKNOWN));
+            }
+            Some(Fill::Place) => {
+                args = args.message(
+                    name,
+                    Message::new(
+                        Key::message("viewer-fonts-place-lock"),
+                        Args::new().text("hosts", DOMAIN),
+                    ),
+                );
             }
             Some(Fill::Axis) => {
                 args = args.message(name, Message::from(keys::VIEWER_VARIANTS_AXIS_SIZE));
@@ -378,9 +393,16 @@ fn the_korean_messages_read_as_viewer_md_quotes_them() {
                     .text("slides", "4 · 9")
                     .text("name", "일본어 고딕")
                     .text("set", "sans-jp")
-                    .text("size", "33.5"),
+                    .text("size", "33.5")
+                    .message(
+                        "place",
+                        Message::new(
+                            Key::message("viewer-fonts-place-lock"),
+                            Args::new().text("hosts", "raw.githubusercontent.com"),
+                        ),
+                    ),
             ),
-            "이 프레젠테이션의 슬라이드 4 · 9를 그리려면 일본어 고딕(33.5 MB)을 받아야 합니다.",
+            "이 프레젠테이션의 슬라이드 4 · 9를 그리려면 일본어 고딕(33.5 MB)을 받아야 합니다. raw.githubusercontent.com에서 받습니다.",
         ),
         (
             Message::new(
@@ -390,9 +412,16 @@ fn the_korean_messages_read_as_viewer_md_quotes_them() {
                     .text("slides", "4 · 9")
                     .text("name", "일본어 고딕")
                     .text("set", "sans-jp")
-                    .text("size", "33.5"),
+                    .text("size", "33.5")
+                    .message(
+                        "place",
+                        Message::new(
+                            Key::message("viewer-fonts-place-lock"),
+                            Args::new().text("hosts", "raw.githubusercontent.com"),
+                        ),
+                    ),
             ),
-            "슬라이드 4 · 9를 그리려면 일본어 고딕(33.5 MB)이 필요합니다.",
+            "슬라이드 4 · 9를 그리려면 일본어 고딕(33.5 MB)이 필요합니다. raw.githubusercontent.com에서 받습니다.",
         ),
         (
             Message::new(
@@ -401,9 +430,16 @@ fn the_korean_messages_read_as_viewer_md_quotes_them() {
                     .number("number", 4.0)
                     .text("name", "일본어 고딕")
                     .text("set", "sans-jp")
-                    .text("size", "33.5"),
+                    .text("size", "33.5")
+                    .message(
+                        "place",
+                        Message::new(
+                            Key::message("viewer-fonts-place-lock"),
+                            Args::new().text("hosts", "raw.githubusercontent.com"),
+                        ),
+                    ),
             ),
-            "일본어 고딕(33.5 MB)을 받으면 그립니다.",
+            "raw.githubusercontent.com에서 일본어 고딕(33.5 MB)을 받으면 그립니다.",
         ),
         (
             Message::new(
@@ -426,9 +462,16 @@ fn the_korean_messages_read_as_viewer_md_quotes_them() {
                     .text("name", "일본어 고딕")
                     .text("set", "sans-jp")
                     .number("received", 14.1)
-                    .number("total", 33.5),
+                    .number("total", 33.5)
+                    .message(
+                        "place",
+                        Message::new(
+                            Key::message("viewer-fonts-place-lock"),
+                            Args::new().text("hosts", "raw.githubusercontent.com"),
+                        ),
+                    ),
             ),
-            "일본어 고딕을 받는 중 · 14.1/33.5 MB",
+            "일본어 고딕을 받는 중 · 14.1/33.5 MB · raw.githubusercontent.com에서",
         ),
         (
             Message::new(
@@ -436,9 +479,54 @@ fn the_korean_messages_read_as_viewer_md_quotes_them() {
                 Args::new()
                     .text("name", "중국어 간체 명조")
                     .text("set", "serif-sc")
+                    .number("size", 51.1)
+                    .message(
+                        "place",
+                        Message::new(
+                            Key::message("viewer-fonts-place-mirror"),
+                            Args::new().text("host", "fonts.example.org"),
+                        ),
+                    )
                     .message("reason", reason()),
             ),
-            "중국어 간체 명조를 받지 못했습니다. 예기치 않은 문제가 발생했습니다.",
+            "미러 fonts.example.org에서 중국어 간체 명조(51.1 MB)를 받지 못했습니다. 예기치 않은 문제가 발생했습니다.",
+        ),
+        (
+            Message::new(
+                Key::message("viewer-fonts-place-page"),
+                Args::new().text("host", "viewer.example.org"),
+            ),
+            "이 페이지의 서버(viewer.example.org)",
+        ),
+        (
+            Message::new(Key::message("viewer-fonts-place-page-bare"), Args::new()),
+            "이 페이지의 서버",
+        ),
+        (
+            Message::new(
+                Key::message("viewer-fetching-fonts"),
+                Args::new().message(
+                    "place",
+                    Message::new(
+                        Key::message("viewer-fonts-place-page"),
+                        Args::new().text("host", "viewer.example.org"),
+                    ),
+                ),
+            ),
+            "앱 글꼴을 이 페이지의 서버(viewer.example.org)에서 받는 중",
+        ),
+        (
+            Message::new(
+                Key::attribute("viewer-settings-font-source", "mirror"),
+                Args::new().message(
+                    "place",
+                    Message::new(
+                        Key::message("viewer-fonts-place-mirror"),
+                        Args::new().text("host", "fonts.example.org"),
+                    ),
+                ),
+            ),
+            "앱에 포함하지 않은 글꼴은 미러 fonts.example.org에서 받습니다. 기관이 앱 데이터에 정한 미러입니다.",
         ),
         (
             Message::new(
