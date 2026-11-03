@@ -43,8 +43,9 @@ use crate::keys::{
 };
 use crate::keys::{
     VIEWER_FONTS_INSTALLED_TURN_OFF, VIEWER_SLIDES_BUILD_FAILED_TITLE,
-    VIEWER_SLIDES_BUILD_FAILED_TITLE__HINT, VIEWER_SLIDES_FAILED_TITLE, VIEWER_STATUS_ERRORS,
-    VIEWER_STATUS_FONTS_INSTALLED, VIEWER_STATUS_FONTS_SUBSTITUTED,
+    VIEWER_SLIDES_BUILD_FAILED_TITLE__HINT, VIEWER_SLIDES_FAILED_TITLE,
+    VIEWER_SLIDES_OPEN_IN_EDITOR, VIEWER_STATUS_ERRORS, VIEWER_STATUS_FONTS_INSTALLED,
+    VIEWER_STATUS_FONTS_SUBSTITUTED,
 };
 #[cfg(target_arch = "wasm32")]
 use crate::keys::{
@@ -1103,16 +1104,18 @@ impl Viewer {
             if self.frame.on {
                 return;
             }
+            let editor_offered = self.editor_target().is_some();
+            let mut open_in_editor = false;
             let notice = match (&self.shown, self.reading_notice()) {
                 (None, Some(reading)) => {
                     let notice = Notice::new(self.l10n.message(&reading.title))
                         .hint(self.l10n.message(&reading.hint));
-                    match reading.bar {
+                    Some(match reading.bar {
                         ReadingBar::Done(done) => notice.progress(done),
                         ReadingBar::Busy => notice.busy(),
-                    }
+                    })
                 }
-                (None, None) => self.no_presentation(),
+                (None, None) => Some(self.no_presentation()),
                 (Some(shown), _) if shown.build() == BuildState::Failed => {
                     let rows: Vec<ErrorRow> = shown
                         .errors()
@@ -1122,17 +1125,27 @@ impl Viewer {
                             place: e.place.as_ref().map(|p| self.l10n.message(p)),
                         })
                         .collect();
-                    ui.add(BuildFailure::new(
+                    let mut failure = BuildFailure::new(
                         &self.look,
                         self.l10n.text(VIEWER_SLIDES_BUILD_FAILED_TITLE),
                         self.l10n.text(VIEWER_SLIDES_BUILD_FAILED_TITLE__HINT),
                         &rows,
-                    ));
-                    return;
+                    );
+                    if editor_offered {
+                        failure = failure.action(self.l10n.text(VIEWER_SLIDES_OPEN_IN_EDITOR));
+                    }
+                    open_in_editor = failure.show(ui).1;
+                    None
                 }
-                (Some(_), _) => Notice::new(self.l10n.text(VIEWER_SLIDES_NOT_BUILT_TITLE)),
+                (Some(_), _) => Some(Notice::new(self.l10n.text(VIEWER_SLIDES_NOT_BUILT_TITLE))),
             };
-            ui.add(notice);
+            match notice {
+                Some(notice) => {
+                    ui.add(notice);
+                }
+                None if open_in_editor => self.open_in_editor(),
+                None => {}
+            }
             return;
         };
         let Some(built) = session.built() else {

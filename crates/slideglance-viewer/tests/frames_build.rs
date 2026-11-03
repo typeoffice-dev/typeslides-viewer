@@ -5,6 +5,8 @@
 //! | Frame | Snapshot |
 //! | --- | --- |
 //! | 「뷰어 · 빌드하지 못한 프레젠테이션」 | `build_failed` |
+//! | 「뷰어 · 빌드하지 못한 프레젠테이션 · 편집기에서 열기」 | `build_failed_editor` |
+//! | 「뷰어 · 편집기에서 열지 못함」 | `build_editor_failed` |
 //! | 「뷰어 · 슬라이드 없는 프레젠테이션」 | `build_no_slides` |
 //! | 「뷰어 · 그리지 못한 슬라이드」 | `build_slide_failed` |
 //! | 「뷰어 · 프레젠테이션 폴더가 없어짐」 | `build_folder_gone` |
@@ -20,8 +22,10 @@ mod pseudo;
 mod support;
 
 use std::fs::{File, OpenOptions};
+use std::io;
 use std::io::{Cursor, Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
@@ -31,6 +35,7 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_l10n::{Args, Language, Localizer};
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use slideglance_look::widgets::MessageKind;
+use slideglance_viewer::editor::EditorHost;
 use slideglance_viewer::keys::VIEWER_SLIDES_SHOWN;
 use slideglance_viewer::{Viewer, resources};
 use support::{common, deck_in, pptx_in, scratch, viewer_in};
@@ -197,11 +202,52 @@ fn gone_bar(viewer: &Viewer) -> bool {
     viewer.bar().is_some_and(|b| b.kind == MessageKind::Error)
 }
 
+/// The editor app the viewer hands a folder to: whether it is installed, whether it refuses the
+/// folder, and the folders it was handed.
+struct Editor {
+    installed: bool,
+    refuses: bool,
+    handed: Mutex<Vec<PathBuf>>,
+}
+
+impl Editor {
+    fn new(installed: bool, refuses: bool) -> Arc<Editor> {
+        Arc::new(Editor {
+            installed,
+            refuses,
+            handed: Mutex::new(Vec::new()),
+        })
+    }
+}
+
+impl EditorHost for Editor {
+    fn installed(&self) -> bool {
+        self.installed
+    }
+
+    fn open(&self, deck: &Path) -> io::Result<()> {
+        self.handed.lock().unwrap().push(deck.to_path_buf());
+        if self.refuses {
+            Err(io::Error::other("the editor did not take the folder"))
+        } else {
+            Ok(())
+        }
+    }
+}
+
+/// The build failure of `build_failed_state` with an editor installed.
+fn build_failed_editor_state(dir: &Path) -> Viewer {
+    let mut viewer = build_failed_state(dir);
+    viewer.set_editor_host(Editor::new(true, false));
+    viewer
+}
+
 /// Makes the state a frame draws in a folder of its own.
 type MakeState = fn(&Path) -> Viewer;
 
 const FRAMES: &[(&str, MakeState)] = &[
     ("build_failed", build_failed_state),
+    ("build_failed_editor", build_failed_editor_state),
     ("build_no_slides", no_slides_state),
     ("build_slide_failed", slide_failed_state),
     ("build_folder_gone", folder_gone_state),
@@ -218,6 +264,68 @@ fn build_failed() {
     let _ = error;
     support::settle(&mut h, |s| &s.viewer);
     h.snapshot("build_failed");
+}
+
+/// 「편집기에서 열기」 stands under the hint when the app has an editor host that finds the editor
+/// installed (viewer.md 「상태와 문구」 빌드하지 못함), and nowhere else.
+#[test]
+fn build_failed_editor() {
+    let mut h = harness(build_failed_editor_state(&scratch("frame-build-editor")));
+    h.get_by_label("프레젠테이션을 만들지 못했습니다");
+    h.get_by_label("편집기에서 열기");
+    support::settle(&mut h, |s| &s.viewer);
+    h.snapshot("build_failed_editor");
+}
+
+#[test]
+fn the_hand_off_is_not_offered_without_an_editor_host_or_an_installed_editor() {
+    let dir = scratch("frame-build-no-editor");
+    let without_host = harness(build_failed_state(&dir));
+    assert!(without_host.query_by_label("편집기에서 열기").is_none());
+    let mut absent = build_failed_state(&scratch("frame-build-editor-absent"));
+    absent.set_editor_host(Editor::new(false, false));
+    let h = harness(absent);
+    h.get_by_label("프레젠테이션을 만들지 못했습니다");
+    assert!(h.query_by_label("편집기에서 열기").is_none());
+}
+
+/// A press hands the folder shown to the editor, once, and says nothing when the editor takes it.
+#[test]
+fn a_press_hands_the_presentation_folder_to_the_editor() {
+    let dir = scratch("frame-build-hand-over");
+    let deck = failed_deck(&dir);
+    let editor = Editor::new(true, false);
+    let mut viewer = opened(&dir, &deck);
+    viewer.set_editor_host(editor.clone());
+    let mut h = harness(viewer);
+    h.get_by_label("편집기에서 열기").click();
+    h.run();
+    let handed = editor.handed.lock().unwrap().clone();
+    assert_eq!(handed, vec![std::fs::canonicalize(&deck).unwrap()]);
+    assert!(h.state().viewer.bar().is_none());
+}
+
+/// An editor that does not take the folder is an error bar naming the presentation; the page
+/// of the build failure stays.
+#[test]
+fn an_editor_that_does_not_take_the_folder_is_an_error_bar() {
+    let dir = scratch("frame-build-editor-failed");
+    let deck = failed_deck(&dir);
+    let mut viewer = opened(&dir, &deck);
+    viewer.set_editor_host(Editor::new(true, true));
+    let mut h = harness(viewer);
+    h.get_by_label("편집기에서 열기").click();
+    h.run();
+    let state = h.state();
+    let bar = state.viewer.bar().expect("a bar");
+    assert_eq!(bar.kind, MessageKind::Error);
+    assert_eq!(
+        state.viewer.text(&bar.message).as_str(),
+        "편집기에서 「분기 보고」 프레젠테이션을 열지 못했습니다."
+    );
+    h.get_by_label("프레젠테이션을 만들지 못했습니다");
+    support::settle(&mut h, |s| &s.viewer);
+    h.snapshot("build_editor_failed");
 }
 
 /// The error list says where each error stands as the reader finds it: the slide and the
