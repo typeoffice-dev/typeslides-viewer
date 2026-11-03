@@ -816,6 +816,18 @@ fn the_target_of_the_ink_decides_whether_a_stroke_is_written() {
     support::pointer::drag(&mut h, &support::pointer::line(slide, 0.2, 0.6, 0.7));
     wait_parts(&mut h, 1);
     assert!(h.state().viewer.frame_state().dirty);
+
+    // Undone, the presentation is as it was opened and holds nothing to export; done again, it
+    // does.
+    call(&mut h, "undo-ink").unwrap();
+    wait_parts(&mut h, 0);
+    support::settle(&mut h, |s| &s.viewer);
+    let undone = h.state().viewer.frame_state();
+    assert!(!undone.dirty && !undone.can_undo && undone.can_redo);
+    call(&mut h, "redo-ink").unwrap();
+    wait_parts(&mut h, 1);
+    support::settle(&mut h, |s| &s.viewer);
+    assert!(h.state().viewer.frame_state().dirty);
 }
 
 #[test]
