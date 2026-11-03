@@ -346,25 +346,6 @@ pub(super) fn commands(infos: &[CommandInfo]) -> JsValue {
 }
 
 /// The error a call is rejected with: an `Error` carrying `code`, which a host tests.
-/// The page's object for a thumbnail: `{ index, key, width, height, pixels }`, `pixels` the
-/// straight RGBA bytes as a `Uint8ClampedArray` (an `ImageData`'s data).
-pub(super) fn thumbnail(thumbnail: &slideglance_viewer::frameless::Thumbnail) -> JsValue {
-    let object = js_sys::Object::new();
-    let pixels = &thumbnail.pixels;
-    let bytes = js_sys::Uint8ClampedArray::from(pixels.rgba.as_slice());
-    for (name, value) in [
-        ("index", JsValue::from_f64(thumbnail.index as f64)),
-        ("key", JsValue::from_str(&thumbnail.key)),
-        ("width", JsValue::from_f64(pixels.width as f64)),
-        ("height", JsValue::from_f64(pixels.height as f64)),
-        ("pixels", bytes.into()),
-    ] {
-        // Setting a property of a plain object does not fail.
-        let _ = js_sys::Reflect::set(&object, &JsValue::from_str(name), &value);
-    }
-    object.into()
-}
-
 pub(super) fn error(code: &str, message: &str) -> JsValue {
     let error = Error::new(message);
     if let Err(e) = Reflect::set(&error, &JsValue::from_str("code"), &JsValue::from_str(code)) {

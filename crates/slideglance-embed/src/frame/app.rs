@@ -214,7 +214,7 @@ impl FrameApp {
             };
             let pending = self.thumbnails.swap_remove(at);
             let outcome = match answer {
-                Ok(thumbnail) => Ok(convert::thumbnail(&thumbnail)),
+                Ok(thumbnail) => Ok(super::thumbnail::object(&thumbnail)),
                 Err(e) => Err(convert::error(e.code(), &e.to_string())),
             };
             self.delivery.settle(pending.settle, outcome);
