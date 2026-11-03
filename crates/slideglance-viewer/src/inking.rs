@@ -127,7 +127,7 @@ impl Viewer {
         let result = session.set_slide_ink(asked.slide, &asked.edits);
         if result.is_ok() {
             self.shown = Some(Shown::of(session));
-            self.rebuilt();
+            self.rebuilt(true);
         }
         self.ink_answered(result);
     }

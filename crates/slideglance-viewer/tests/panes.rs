@@ -173,6 +173,45 @@ fn an_edit_searches_again_only_its_slide_and_k_edits_keep_the_hits_flat() {
     );
 }
 
+/// What the window itself did (a slide it hid, the ink it saved) is no change from outside: the
+/// slide it changed is not marked 「방금 바뀜」, even with marking on and following on, and the
+/// window does not move to it (viewer.md 「잉크 저장」).
+#[test]
+fn a_slide_this_window_hid_is_no_change_from_outside() {
+    let dir = scratch("panes-own-hide");
+    let (mut v, _) = watching(&dir);
+    let ctx = Context::default();
+    v.change_settings(|s| s.follow_changes = true);
+    let start = Instant::now();
+    for k in 0..10 {
+        sleep(Duration::from_millis(25));
+        frame_at(&ctx, &mut v, start + DRAIN_INTERVAL * k, 0.0);
+    }
+    v.go_to(1);
+    assert!(v.run(&ctx, Command::HideSlide));
+    let hidden = |v: &Viewer| {
+        v.session().unwrap().built().unwrap().deck.slides[1]
+            .slide
+            .show
+            == Some(false)
+    };
+    let mut k = 11;
+    while !hidden(&v) {
+        assert!(
+            start.elapsed() < Duration::from_secs(20),
+            "the slide was not hidden"
+        );
+        sleep(Duration::from_millis(25));
+        frame_at(&ctx, &mut v, start + DRAIN_INTERVAL * k, 0.0);
+        k += 1;
+    }
+    assert!(
+        v.just_changed().is_empty(),
+        "a slide this window hid is marked as changed from outside"
+    );
+    assert_eq!(v.slide(), 1, "the window moved to the slide it hid");
+}
+
 #[test]
 fn a_changed_slide_is_marked_for_a_few_seconds_and_followed_when_asked() {
     let dir = scratch("panes-changed");

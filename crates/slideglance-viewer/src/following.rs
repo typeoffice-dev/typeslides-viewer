@@ -180,7 +180,7 @@ impl Viewer {
                     }
                     self.shown = Some(Shown::new(snapshot));
                     self.message = None;
-                    self.rebuilt();
+                    self.rebuilt(self.own_build);
                     // Slides this window hid or showed and a variant it picked are no change
                     // from outside, and a folder or file gone is told by its own bar.
                     if !std::mem::take(&mut self.own_build) && !gone {

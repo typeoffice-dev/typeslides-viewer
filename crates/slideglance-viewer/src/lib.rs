@@ -853,7 +853,7 @@ impl Viewer {
             self.forget_opened();
             self.reset_export();
         }
-        self.rebuilt();
+        self.rebuilt(false);
         self.comments.open = self.settings.open_comments && !self.comments.threads.is_empty();
         self.frame.opened += 1;
         self.supersede_thumbnails();
@@ -879,7 +879,7 @@ impl Viewer {
         // changed it.
         self.canvas.cache_mut().retry_failed();
         self.forget_ahead();
-        self.rebuilt();
+        self.rebuilt(true);
     }
 
     /// Fonts were installed on the machine or removed from it: the presentation is built again,
@@ -1169,7 +1169,7 @@ impl Viewer {
         match session.poll() {
             Ok(true) => {
                 self.shown = Some(Shown::of(session));
-                self.rebuilt();
+                self.rebuilt(false);
             }
             Ok(false) => {}
             Err(e) => {
@@ -1196,7 +1196,7 @@ impl Viewer {
     /// After a build: drops the slides it redrew from the canvas, makes the deck's faces
     /// again, drops the hits, which may stand elsewhere now, and keeps a show on a slide the
     /// deck still has.
-    fn rebuilt(&mut self) {
+    fn rebuilt(&mut self, own: bool) {
         let Some(session) = &mut self.shown else {
             return;
         };
@@ -1257,7 +1257,11 @@ impl Viewer {
         }
         self.go_to(self.slide);
         if changed {
-            self.note_changes(changes.all, &changes.slides);
+            // What this window did itself (ink, slides hidden, a variant, faces that arrived) is
+            // no change from outside: it is neither marked 「방금 바뀜」 nor followed.
+            if !own {
+                self.note_changes(changes.all, &changes.slides);
+            }
             self.show_edited(changes.all, &changes.slides);
         }
     }

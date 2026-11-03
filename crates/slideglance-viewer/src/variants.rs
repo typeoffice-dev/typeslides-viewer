@@ -161,6 +161,6 @@ impl Viewer {
         };
         session.set_variant(selection);
         self.shown = Some(crate::shown::Shown::of(session));
-        self.rebuilt();
+        self.rebuilt(true);
     }
 }
