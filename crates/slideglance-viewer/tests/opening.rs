@@ -825,7 +825,15 @@ fn the_fonts_bar_outlives_an_opening_retries_and_closes() {
     v.set_app_fonts(Some(common::app_fonts()));
     let unfetched = Message::new(
         keys::VIEWER_FONTS_UNFETCHED,
-        Args::new().text("files", "NotoSansCJKkr-Regular.otf"),
+        Args::new()
+            .text("files", "NotoSansCJKkr-Regular.otf")
+            .message(
+                "place",
+                Message::new(
+                    keys::VIEWER_FONTS_PLACE_PAGE,
+                    Args::new().text("host", "viewer.example.org"),
+                ),
+            ),
     );
     v.fonts_failed(unfetched.clone());
     v.open_path(&file);
@@ -833,7 +841,7 @@ fn the_fonts_bar_outlives_an_opening_retries_and_closes() {
         bar_of(&v),
         Some((
             MessageKind::Error,
-            "Some app fonts could not be downloaded. Not downloaded: NotoSansCJKkr-Regular.otf"
+            "Some app fonts could not be downloaded from this page's server (viewer.example.org). Not downloaded: NotoSansCJKkr-Regular.otf"
                 .to_owned()
         ))
     );

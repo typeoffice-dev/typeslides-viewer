@@ -88,6 +88,10 @@ viewer-settings-show-hidden = Show hidden slides
 ## Fonts
 viewer-settings-installed-fonts = Use fonts installed on this computer
     .description = After the embedded fonts and the presentation's fonts folder, and before the app's fonts, the fonts installed on this computer are used. On another computer the same presentation may be laid out differently.
+viewer-settings-font-source = Download source
+    .lock = Font sets that are not included in the app are downloaded from { $place }.
+    .mirror = Font sets that are not included in the app are downloaded from { $place }, the mirror your organization named in the app data.
+    .page = The app fonts and the font sets that are not included in the app are downloaded from { $place }.
 viewer-settings-downloaded-fonts = Downloaded fonts
 viewer-settings-downloaded-fonts-size = { $size } MB
 viewer-settings-downloaded-fonts-where = { $size } MB · { $folder }

@@ -145,6 +145,10 @@ impl FrameApp {
                     let names = convert::names(&self.fonts.fetched());
                     self.delivery.settle(settle, Ok(names));
                 }
+                Call::FontHosts { settle } => {
+                    let hosts = convert::names(&self.fonts.hosts());
+                    self.delivery.settle(settle, Ok(hosts));
+                }
                 Call::Commands { settle } => {
                     let infos = self.viewer.command_infos();
                     self.delivery.settle(settle, Ok(convert::commands(&infos)));

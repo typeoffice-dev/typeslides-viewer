@@ -33,9 +33,9 @@ viewer-fonts-installed-only = The app fonts cannot be read, so slides are drawn 
 
 ## The apps: opening a presentation and fetching the fonts
 viewer-open-failed = The presentation cannot be opened.
-viewer-fetching-fonts = Downloading the app fonts
-viewer-fetching-faces = Downloading the fonts the presentation asks for ({ $count })
-viewer-fonts-unfetched = Some app fonts could not be downloaded. Not downloaded: { $files }
+viewer-fetching-fonts = Downloading the app fonts from { $place }
+viewer-fetching-faces = Downloading the fonts the presentation asks for ({ $count }) from { $place }
+viewer-fonts-unfetched = Some app fonts could not be downloaded from { $place }. Not downloaded: { $files }
 
 ## Changes made to the open presentation from outside
 viewer-refresh-changed = The file changed.

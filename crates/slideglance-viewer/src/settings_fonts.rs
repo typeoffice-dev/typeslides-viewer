@@ -14,8 +14,8 @@ use slideglance_look::widgets::{Button, SettingRow};
 
 use crate::Viewer;
 use crate::components::{FontGroupRow, FontGroupState, FontGroupTable, SettingGroup};
-use crate::font_fetch::GroupState;
-use crate::fonts_ui::group_name;
+use crate::font_fetch::{FontPlace, GroupState};
+use crate::fonts_ui::{group_name, place_message};
 use crate::keys;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::opening::location;
@@ -116,6 +116,19 @@ impl Viewer {
                         intents.push(FontIntent::FetchAll);
                     }
                 });
+            // Where the sets are downloaded from: the domain, and the mirror font-origin.json
+            // names when it names one.
+            if let Some(place) = self.font_downloads.place() {
+                let key = match place {
+                    FontPlace::Lock(_) => keys::VIEWER_SETTINGS_FONT_SOURCE__LOCK,
+                    FontPlace::Mirror(_) => keys::VIEWER_SETTINGS_FONT_SOURCE__MIRROR,
+                    FontPlace::Page(_) => keys::VIEWER_SETTINGS_FONT_SOURCE__PAGE,
+                };
+                let args = Args::new().message("place", place_message(&place));
+                SettingRow::new(l10n.text(keys::VIEWER_SETTINGS_FONT_SOURCE))
+                    .description(l10n.text_with(key, &args))
+                    .show(ui, |_| {});
+            }
         });
         let rows: Vec<FontGroupRow> = store
             .groups()

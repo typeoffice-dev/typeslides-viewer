@@ -29,6 +29,7 @@ use serde::{Deserialize, Serialize};
 use slideglance_font::AppFontSource;
 use slideglance_font::{AppFontFile, AppFontGroup};
 use slideglance_l10n::Message;
+use url::Url;
 
 #[cfg(not(target_arch = "wasm32"))]
 use egui::Context;
@@ -95,12 +96,76 @@ impl Document for FontOrigin {
 }
 
 impl FontOrigin {
+    /// The domain of the mirror, when the app data names one.
+    #[must_use]
+    pub fn mirror_host(&self) -> Option<String> {
+        self.mirror.as_deref().and_then(host_of)
+    }
+
     /// Where `file` is fetched from.
     #[must_use]
     pub fn url_of(&self, file: &AppFontFile) -> String {
         match &self.mirror {
             Some(mirror) => format!("{}/{}", mirror.trim_end_matches('/'), file.file),
             None => file.url.clone(),
+        }
+    }
+}
+
+/// The domain of `address`, as the screens name where a file is fetched from: no scheme, user,
+/// port or path, in lower case. `None` for an address that is not HTTP(S) or names no host.
+#[must_use]
+pub fn host_of(address: &str) -> Option<String> {
+    let parsed = Url::parse(address).ok()?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return None;
+    }
+    parsed.host_str().map(str::to_lowercase)
+}
+
+/// The domain of `address` resolved against the address of the page `page`: a relative address
+/// is on the page's own server.
+#[must_use]
+pub fn host_resolved(address: &str, page: &str) -> Option<String> {
+    let base = Url::parse(page).ok()?;
+    host_of(base.join(address).ok()?.as_str())
+}
+
+/// Where a group is fetched from, as far as the screens say it: the domain and what kind of
+/// place it is. Only the domain is told, never the path or the file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FontPlace {
+    /// The addresses `fonts.lock` names for the files: these domains, in the order the lock
+    /// first names them.
+    Lock(Vec<String>),
+    /// The mirror the app data's `font-origin.json` names.
+    Mirror(String),
+    /// The server of the page the viewer runs in (web); the domain is unknown for a page
+    /// opened from a file.
+    Page(Option<String>),
+}
+
+impl FontPlace {
+    /// The domains the place contacts, the page's own among them.
+    #[must_use]
+    pub fn hosts(&self) -> Vec<String> {
+        match self {
+            FontPlace::Lock(hosts) => hosts.clone(),
+            FontPlace::Mirror(host) => vec![host.clone()],
+            FontPlace::Page(host) => host.iter().cloned().collect(),
+        }
+    }
+
+    /// The place the web page fetches from: the folder `fonts_url` names, resolved against the
+    /// page's own address `page`. The page's server when the folder is on it, else its domain.
+    #[must_use]
+    pub fn of_folder(fonts_url: &str, page: &str) -> FontPlace {
+        let page_host = host_of(page);
+        match host_resolved(fonts_url, page) {
+            Some(host) if page_host.as_deref() != Some(host.as_str()) => {
+                FontPlace::Lock(vec![host])
+            }
+            _ => FontPlace::Page(page_host),
         }
     }
 }
@@ -237,6 +302,8 @@ pub struct FontDownloads {
     jobs: Option<JobRunner<(), FetchFailure>>,
     queue: VecDeque<String>,
     running: Option<Running>,
+    /// Where the web page fetches the files from, once the page told it.
+    web_place: Option<FontPlace>,
     /// The request the web page has not taken yet.
     request: Option<FontFetchRequest>,
     failed: Option<(String, FetchFailure)>,
@@ -272,6 +339,65 @@ impl FontDownloads {
     /// Fetches from `origin` from now on.
     pub fn set_origin(&mut self, origin: FontOrigin) {
         self.origin = origin;
+    }
+
+    /// The web page fetches the groups from `place` (its `fonts/` folder).
+    pub fn set_web_place(&mut self, place: FontPlace) {
+        self.web_place = Some(place);
+    }
+
+    /// Where `group` is fetched from: the page's folder on the web; on the desktop the mirror
+    /// when the app data names one, else the domains of the addresses the lock gives the
+    /// group's files. `None` for a group the lock does not list.
+    #[must_use]
+    pub fn place_of(&self, group: &str) -> Option<FontPlace> {
+        if let Some(place) = &self.web_place {
+            return Some(place.clone());
+        }
+        if let Some(host) = self.origin.mirror_host() {
+            return Some(FontPlace::Mirror(host));
+        }
+        let store = self.store.as_ref()?;
+        let group = store.group(group)?;
+        let mut hosts: Vec<String> = Vec::new();
+        for file in group.files.iter().filter_map(|f| store.file(f)) {
+            if let Some(host) = host_of(&file.url)
+                && !hosts.contains(&host)
+            {
+                hosts.push(host);
+            }
+        }
+        Some(FontPlace::Lock(hosts))
+    }
+
+    /// Where the groups the app fetches on confirmation come from, for 설정 › 글꼴: the page's
+    /// folder, the mirror, or the domains the lock gives the groups that are not included.
+    #[must_use]
+    pub fn place(&self) -> Option<FontPlace> {
+        if let Some(place) = &self.web_place {
+            return Some(place.clone());
+        }
+        if let Some(host) = self.origin.mirror_host() {
+            return Some(FontPlace::Mirror(host));
+        }
+        let store = self.store.as_ref()?;
+        let mut hosts: Vec<String> = Vec::new();
+        for group in store.groups().iter().filter(|g| !g.essential) {
+            if let Some(FontPlace::Lock(more)) = self.place_of(&group.id) {
+                for host in more {
+                    if !hosts.contains(&host) {
+                        hosts.push(host);
+                    }
+                }
+            }
+        }
+        Some(FontPlace::Lock(hosts))
+    }
+
+    /// The domain of the mirror `font-origin.json` names, when it names one.
+    #[must_use]
+    pub fn mirror_host(&self) -> Option<String> {
+        self.origin.mirror_host()
     }
 
     /// How many fetches of a group were started since the viewer was made.
