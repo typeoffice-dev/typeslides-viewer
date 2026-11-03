@@ -88,6 +88,7 @@ export const settingsScenarios = [
         await app.press({ role: "AXMenuItem", name: "English" });
         // The window's words follow at once, and the choice is kept.
         await app.waitFor({ role: "AXRadioButton", name: ctx.en.get("viewer-settings-section-general") }, "the settings in English");
+        await app.waitFor({ role: "AXStaticText", value: ctx.en.get("viewer-settings-language-restart") }, "the bar naming the dialogs' language, in English");
         await app.press({ role: "AXRadioButton", name: ctx.en.get("viewer-settings-back") });
         await app.waitFor({ role: "AXButton", name: label(ctx, "open", "en") }, "the toolbar in English");
         await waitData(app, "language.json", (v) => v.language === "en", "language.json to hold English");
@@ -101,6 +102,15 @@ export const settingsScenarios = [
         const row = await app.waitFor({ role: "AXMenuItem", contains: head }, "the system language row");
         await app.press({ role: "AXMenuItem", name: row.title });
         await app.waitFor({ role: "AXRadioButton", name: ctx.t("viewer-settings-back") }, "the settings back in the system language (Korean)");
+        // The words follow at once; the open and save dialogs follow at the next start, which the
+        // information bar says in the new language.
+        await app.waitFor({ role: "AXStaticText", value: ctx.t("viewer-settings-language-restart") }, "the bar naming the dialogs' language");
+        await settle();
+        const changed = await app.capture(join(ctx.evidence, "desktop-settings-language-changed.png"));
+        await ctx.compare(ctx.rec, changed, "뷰어 · 설정 · 표시 언어를 바꿈", {
+          reason: `${TEXT_REASON}; the side menu is left out as above`,
+          mask: [SIDE_MENU],
+        });
         await app.press({ role: "AXRadioButton", name: ctx.t("viewer-settings-back") });
         await app.waitFor({ role: "AXButton", name: label(ctx, "open") }, "the toolbar back in the system language (Korean)");
         await waitData(app, "language.json", (v) => v.language === null || v.language === undefined, "language.json to hold the system language");

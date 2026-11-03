@@ -31,7 +31,7 @@ const TOLERANCE = 0.2;
 const WHOLE = 0.2;
 
 /// The toolbar and the status bar of a page `size`.
-function bars(size) {
+export function bars(size) {
   return [
     [0, 0, size.width, TOOLBAR],
     [0, size.height - STATUS, size.width, STATUS],
@@ -40,7 +40,7 @@ function bars(size) {
 
 /// The show or reading tools at the lower left: in the band under the slide, or over the
 /// slide where no band holds them (the phone held landscape).
-function band(size) {
+export function band(size) {
   return [[16, size.height - 92, Math.min(560, size.width - 32), 72]];
 }
 
@@ -88,7 +88,7 @@ function device(size) {
   return devices["iPad Pro 11"];
 }
 
-const TOOLBAR = 52;
+export const TOOLBAR = 52;
 /// The status bar at the setting's 「보통」, and its 「크게」 (viewer.md 「터치 치수」).
 const STATUS = 52;
 const STATUS_LARGE = 60;
@@ -96,7 +96,7 @@ const TARGET = 44;
 const GAP = 8;
 
 /// The centre of the `n`th target from the toolbar's right end (0 the last, 「설정」).
-function fromRight(size, n) {
+export function fromRight(size, n) {
   return { x: size.width - GAP - TARGET / 2 - n * (TARGET + GAP), y: TOOLBAR / 2 };
 }
 
@@ -118,7 +118,7 @@ async function digest(page) {
 }
 
 /// Waits until the page's pixels hold still; their digest.
-async function settled(page, ms = 60000) {
+export async function settled(page, ms = 60000) {
   const end = Date.now() + ms;
   let last = await digest(page);
   while (Date.now() < end) {
@@ -131,7 +131,7 @@ async function settled(page, ms = 60000) {
 }
 
 /// Waits until the pixels differ from `before` and hold still.
-async function changedFrom(page, before, what, ms = 20000) {
+export async function changedFrom(page, before, what, ms = 20000) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
     const now = await settled(page);
@@ -146,7 +146,7 @@ async function changedFrom(page, before, what, ms = 20000) {
 /// reports none, so the page's `--sg-safe-bottom` (which index.html reads from
 /// `env(safe-area-inset-bottom)`) is set in its place. `storage` is the browser storage the page
 /// finds.
-async function touchPage(ctx, sizeName, { hold, safe, storage } = {}) {
+export async function touchPage(ctx, sizeName, { hold, safe, storage } = {}) {
   const server = await serve(ctx.dist, ctx.fonts, { hold });
   const origin = `http://127.0.0.1:${server.address().port}`;
   const browser = await webkit.launch();
@@ -185,7 +185,7 @@ async function touchPage(ctx, sizeName, { hold, safe, storage } = {}) {
 }
 
 /// Taps 「열기」 until the file picker opens and picks the frame deck; waits for its slides.
-async function openDeck(t) {
+export async function openDeck(t) {
   let chooser;
   for (let attempt = 0; attempt < 60 && !chooser; attempt++) {
     const opened = t.page.waitForEvent("filechooser", { timeout: 1000 }).catch(() => undefined);
@@ -203,7 +203,7 @@ async function openDeck(t) {
 }
 
 /// Holds the page now to touch frame `frame` (its page part).
-async function holds(t, frame, what, regions, tolerance) {
+export async function holds(t, frame, what, regions, tolerance) {
   const file = join(t.ctx.evidence, `web-touch-${frame.replace(/[^\p{L}\p{N}]+/gu, "-")}.png`);
   await t.page.screenshot({ path: file });
   const image = readPng(file);
@@ -216,7 +216,7 @@ async function holds(t, frame, what, regions, tolerance) {
   });
 }
 
-async function using(t, body) {
+export async function using(t, body) {
   try {
     await body(t);
     check(t.errors.length === 0, `the page threw: ${t.errors.join("; ")}`);

@@ -252,6 +252,35 @@ export function pageScenarios() {
       },
     },
     {
+      // A browser that refuses the page's full screen (an iPhone's Safari): the show fills the
+      // page below the browser's own bars, with no page bar, and Esc ends it.
+      id: "web/show-full-screen-refused",
+      async run(ctx) {
+        await usingPage(await opened(ctx), async (web) => {
+          // The browser refuses element full screen, as Safari on a phone does.
+          await web.page.evaluate(() => {
+            Element.prototype.requestFullscreen = () => Promise.reject(new TypeError("full screen refused"));
+            Object.defineProperty(document, "fullscreenEnabled", { value: false, configurable: true });
+          });
+          const base = await digest(web);
+          await web.press(chord(ctx, "from-start"));
+          await changedFrom(web, base, "「처음부터」");
+          await sleep(1200);
+          check(!(await web.page.evaluate(() => document.fullscreenElement !== null)), "the page took full screen though it was refused");
+          const top = await colourAt(web, 4, 4);
+          check(Math.max(...top) < 40, `the page bar is drawn over the show (${top.map(Math.round)})`);
+          const shot = await web.shot(join(ctx.evidence, "web-show-no-full-screen.png"));
+          await ctx.compare(ctx.rec, shot, "뷰어 웹 · 전체 화면이 없는 쇼", {
+            shift: [0, -33],
+            tolerance: 0.3,
+            reason: `${TEXT_REASON}; the frame draws a browser's address bar and a title row above the page, and its example slide`,
+          });
+          await web.press("Escape");
+          await backTo(web, base, "Esc out of the show");
+        });
+      },
+    },
+    {
       // The settings page of the web viewer, its sections without the desktop's, and the
       // settings read from the browser's local storage (the dark theme set there).
       id: "web/settings",
