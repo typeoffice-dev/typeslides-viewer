@@ -8,6 +8,7 @@ viewer-slides-empty-title = This presentation has no slides
 viewer-slides-build-failed-title = The presentation could not be built
     .hint = Fixing the source builds the presentation again and draws the slides.
 viewer-slides-open-in-editor = Open in Editor
+viewer-editor-open-failed = The presentation “{ $name }” could not be opened in the editor.
 viewer-slides-rebuild-broken-message = Slide { $number } is being edited, so the last built slides are shown.
 viewer-slides-failed-title = Slide { $number } could not be drawn
 viewer-slides-location = Slide { $number } · { $name }

@@ -169,6 +169,7 @@ pub struct BuildFailure<'a> {
     title: ScreenText,
     hint: ScreenText,
     rows: &'a [ErrorRow],
+    action: Option<ScreenText>,
 }
 
 impl<'a> BuildFailure<'a> {
@@ -180,7 +181,16 @@ impl<'a> BuildFailure<'a> {
             title,
             hint,
             rows,
+            action: None,
         }
+    }
+
+    /// Puts the button `text` under the hint, as 「편집기에서 열기」 is when the editor is
+    /// installed.
+    #[must_use]
+    pub fn action(mut self, text: ScreenText) -> Self {
+        self.action = Some(text);
+        self
     }
 }
 
@@ -200,6 +210,14 @@ impl LaidRow {
 
 impl Widget for BuildFailure<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
+        self.show(ui).0
+    }
+}
+
+impl BuildFailure<'_> {
+    /// Draws the page; answers its response and whether its button was pressed.
+    pub fn show(self, ui: &mut Ui) -> (Response, bool) {
+        let mut pressed = false;
         let area = ui.available_rect_before_wrap();
         let response = ui.allocate_rect(area, Sense::hover());
         let p = colors(ui);
@@ -246,12 +264,24 @@ impl Widget for BuildFailure<'_> {
             true => 0.0,
             false => errors::GAP + list_height,
         };
-        let height = title.size().y + NOTICE_GAP + hint.size().y + list_block;
+        let button = self
+            .action
+            .as_ref()
+            .map(|text| Button::secondary(self.look, text.clone()));
+        let button_size = button.as_ref().map(|b| b.size(ui));
+        let button_block = button_size.map_or(0.0, |size| NOTICE_GAP + size.y);
+        let height = title.size().y + NOTICE_GAP + hint.size().y + button_block + list_block;
         let x = area.center().x;
         let mut y = area.center().y - height / 2.0;
         let mut row_rects = Vec::with_capacity(rows.len());
         y += centred(ui, title, p.ink, x, y) + NOTICE_GAP;
         y += centred(ui, hint, p.ink_2, x, y);
+        if let (Some(button), Some(size)) = (button, button_size) {
+            y += NOTICE_GAP;
+            let at = Rect::from_min_size(pos2(x - size.x / 2.0, y), size);
+            pressed = ui.put(at, button).clicked();
+            y += size.y;
+        }
         if !rows.is_empty() {
             y += errors::GAP;
             let list =
@@ -312,6 +342,6 @@ impl Widget for BuildFailure<'_> {
                 describe(&node, place);
             }
         }
-        response
+        (response, pressed)
     }
 }

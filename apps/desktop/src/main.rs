@@ -128,6 +128,8 @@ mod dialogs;
 #[cfg(not(target_arch = "wasm32"))]
 mod displays;
 #[cfg(not(target_arch = "wasm32"))]
+mod editor;
+#[cfg(not(target_arch = "wasm32"))]
 mod export;
 #[cfg(not(target_arch = "wasm32"))]
 mod fonts;
@@ -250,6 +252,7 @@ mod desktop {
         #[cfg(target_os = "macos")]
         viewer.draw_title_bar(WINDOW_BUTTONS_WIDTH);
         viewer.set_export_host(Arc::new(Host));
+        viewer.set_editor_host(Arc::new(crate::editor::Editor));
         viewer.set_link_host(Arc::new(Host));
         viewer.set_display_host(Arc::new(Displays));
         viewer.set_media_host(Arc::new(Media::new()));
