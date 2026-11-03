@@ -103,6 +103,10 @@ function fitted(size, slide) {
 
 /// The profile captures are converted to.
 const SRGB = "/System/Library/ColorSync/Profiles/sRGB Profile.icc";
+/// The morph lasts 2 s and the window is captured about once a second on this machine, so the
+/// capture nearest the middle frame lands at the morph's middle in only some attempts: the
+/// measurement is taken again until one does.
+const MORPH_ATTEMPTS = 6;
 
 /// The window's pixels, written to `file`.
 function grab(number, file) {
@@ -459,7 +463,7 @@ export const playbackScenarios = [
       // The deck's slides move on by their own timings, so each morph is shown from its own
       // slide and captured as it plays by itself.
       for (const [name, from, into] of [["by word", 9, 10], ["by letter", 11, 12]]) {
-        await attempts(ctx, name, 3, async () => using(await start(ctx, { args: [deck] }), async (app) => {
+        await attempts(ctx, name, MORPH_ATTEMPTS, async () => using(await start(ctx, { args: [deck] }), async (app) => {
           await settle(1500);
           for (let k = 1; k < from; k++) await app.key(KEY_CODES.ArrowDown, [], "「다음 슬라이드」");
           await settle(800);
