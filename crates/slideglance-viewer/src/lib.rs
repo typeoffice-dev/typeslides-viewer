@@ -63,6 +63,7 @@ pub mod components;
 mod dispatch;
 mod download;
 mod draw;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod editor;
 #[cfg(not(target_arch = "wasm32"))]
 mod export;
@@ -467,6 +468,7 @@ pub struct Viewer {
     #[cfg(not(target_arch = "wasm32"))]
     export: export::Export,
     /// What hands the presentation shown to the editor app ([`Viewer::set_editor_host`]).
+    #[cfg(not(target_arch = "wasm32"))]
     editor: Option<Arc<dyn editor::EditorHost>>,
     /// Why the deck could not be opened, watched or drawn.
     message: Option<Message>,
@@ -675,6 +677,7 @@ impl Default for Viewer {
             download_name: None,
             #[cfg(not(target_arch = "wasm32"))]
             export: export::Export::default(),
+            #[cfg(not(target_arch = "wasm32"))]
             editor: None,
             message: None,
             refusal: None,
