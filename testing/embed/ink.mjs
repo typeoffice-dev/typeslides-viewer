@@ -4,10 +4,11 @@
 // Checked:
 //
 // - a stroke drawn with the mouse changes the deck: the canvas differs, the `ink` and `ink-saved`
-//   events name the stroke, the state is dirty and can undo, and not dirty once the stroke is undone;
+//   events name the stroke, the state is dirty and can undo;
 // - `exportPptx` writes the stroke into the package, and a second view that opens those bytes
 //   shows the same slide as the first view does;
-// - undo and redo return the canvas to the slide without and with the stroke;
+// - undo and redo return the canvas to the slide without and with the stroke, and `dirty` says
+//   whether the deck differs from what `exportPptx` wrote last;
 // - a view of the same deck bytes beside the first is independent: a stroke in one leaves the
 //   other's canvas, state and events alone;
 // - `inkTarget: "host"` writes nothing: the stroke reaches the host as an `ink` event, the package
@@ -169,12 +170,12 @@ check((await state(1)).dirty === false, "a view that opened the exported package
 await inPage('await views[0].run("undo-ink");');
 await settle();
 const undone = await state(0);
-check(undone.canUndo === false && undone.canRedo === true && undone.dirty === false, "undo-ink: nothing left to undo, can redo, the deck is not dirty");
+check(undone.canUndo === false && undone.canRedo === true && undone.dirty === true, "undo-ink: nothing left to undo, can redo, and the deck differs from the export");
 check((await canvasHash(0)) === plain, "undo-ink returns the canvas to the slide without the stroke");
 await inPage('await views[0].run("redo-ink");');
 await settle();
 const redone = await state(0);
-check(redone.canUndo === true && redone.canRedo === false && redone.dirty === true, "redo-ink: can undo again and the deck is dirty");
+check(redone.canUndo === true && redone.canRedo === false && redone.dirty === false, "redo-ink: can undo again and the deck is the one exported");
 check((await canvasHash(0)) === inked, "redo-ink returns the canvas to the slide with the stroke");
 
 // Two views of the same bytes are independent.
@@ -187,7 +188,12 @@ await stroke(1, -90);
 check((await state(1)).dirty === true && (await state(1)).ink?.tool === "highlighter", "a stroke in the second view makes it dirty");
 check((await canvasHash(0)) === first, "the first view's canvas is as it was");
 check((await events(0, null)).length === 0 && (await events(1, "ink")).length === 1, "only the second view heard its stroke");
-check((await state(0)).ink === null && (await state(0)).dirty === true, "the first view keeps its own state");
+check((await state(0)).ink === null && (await state(0)).dirty === false, "the first view keeps its own state");
+// A stroke undone in a deck nothing was exported from leaves nothing to export.
+await inPage('await views[1].run("undo-ink");');
+await settle();
+const takenBack = await state(1);
+check(takenBack.dirty === false && takenBack.canUndo === false && takenBack.canRedo === true, "undoing the only stroke of a deck never exported leaves it not dirty");
 await inPage('await views[1].setInk(null);');
 
 // The host's target: the viewer holds the strokes, the deck is not written.
