@@ -175,7 +175,7 @@ impl Viewer {
         let result = session.set_slides_hidden(&slides, hidden);
         if result.is_ok() {
             self.shown = Some(Shown::of(session));
-            self.rebuilt();
+            self.rebuilt(true);
         }
         self.hidden_answered(result);
     }
