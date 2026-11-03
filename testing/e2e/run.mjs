@@ -24,12 +24,14 @@ import { readStrings, text } from "./lib/strings.mjs";
 import { normalViewScenarios } from "./web/normal-view.mjs";
 import { webScenarios } from "./web/scenarios.mjs";
 import { touchScenarios } from "./web/touch.mjs";
+import { touchDrawScenarios } from "./web/touch-draw.mjs";
 import { selectScenarios as webSelectScenarios } from "./web/select.mjs";
 import { hidingScenarios as webHidingScenarios } from "./web/hiding.mjs";
 import { failedSlideScenarios } from "./web/failed-slide.mjs";
 import { waitingSlideScenarios } from "./web/waiting-slide.mjs";
 import { drawWebScenarios } from "./web/draw.mjs";
 import { inkWebScenarios } from "./web/ink.mjs";
+import { pptxExportScenarios } from "./web/pptx-export.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "../..");
@@ -370,7 +372,7 @@ async function main() {
   };
   mkdirSync(shared.evidence, { recursive: true });
   const desktop = desktopScenarios();
-  const web = [...webScenarios(), ...normalViewScenarios(), ...webSelectScenarios, ...webHidingScenarios, ...failedSlideScenarios, ...waitingSlideScenarios, ...inkWebScenarios, ...drawWebScenarios, ...touchScenarios];
+  const web = [...webScenarios(), ...normalViewScenarios(), ...webSelectScenarios, ...webHidingScenarios, ...failedSlideScenarios, ...waitingSlideScenarios, ...inkWebScenarios, ...drawWebScenarios, ...pptxExportScenarios, ...touchScenarios, ...touchDrawScenarios];
   const implemented = [...desktop, ...web].map((s) => s.id);
   try {
     if (!opts.only || opts.only === "features") await features(browser, implemented);

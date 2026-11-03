@@ -350,11 +350,19 @@ export class App {
     await this.checkFocus(step ?? `drag ${from} to ${to}`);
   }
 
-  /// Drags with the left button through the screen points `points` ([[x, y], ...]).
-  async path(points, step) {
-    const r = await this.driver.ask({ op: "path", points });
+  /// Drags with the left button through the screen points `points` ([[x, y], ...]); with
+  /// `release` false the button stays down at the last point (`release` lets it go there).
+  async path(points, step, release = true) {
+    const r = await this.driver.ask({ op: "path", points, release });
     if (!r.ok) throw new StepError(`${step ?? "path"} of ${points.length} points: ${r.error ?? "not posted"}`);
     await this.checkFocus(step ?? `a path of ${points.length} points`);
+  }
+
+  /// Lets the left button go at the screen point (x, y), after a `path` that held it.
+  async release(x, y, step) {
+    const r = await this.driver.ask({ op: "button", x, y, down: false });
+    if (!r.ok) throw new StepError(`${step ?? "release"} at ${x},${y}: not posted`);
+    await this.checkFocus(step ?? `release at ${x},${y}`);
   }
 
   async resize(w, h) {
