@@ -176,6 +176,12 @@ async function desktopScenario(shared, lane, s) {
     } finally {
       clearTimeout(timer);
       scoped.aborted = true;
+      // What the scenario opened outside the viewer (a player's documents) is closed too.
+      try {
+        await s.cleanup?.();
+      } catch (e) {
+        rec.notes.push(`the scenario's cleanup failed: ${e.message.split("\n")[0]}`);
+      }
       const left = await lane.sweep();
       for (const { pid, command } of left) {
         rec.notes.push(`left running, ended by the lane: pid ${pid}: ${command}`);
