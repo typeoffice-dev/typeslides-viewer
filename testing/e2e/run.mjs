@@ -352,9 +352,9 @@ async function main() {
         if (words.moved.length) problems.push(`the app puts elsewhere ${JSON.stringify(words.moved)}`);
         if (words.spacing.length) problems.push(`lines stand apart otherwise ${JSON.stringify(words.spacing)}`);
       }
-      rec.notes.push(`「${frame}」 pixels: ${(r.share * 100).toFixed(1)}% of ${r.compared} blocks differ (tolerance ${tolerance * 100}%: ${reason})`);
+      rec.notes.push(`「${frame}」 pixels: ${(r.share * 100).toFixed(2)}% of ${r.compared} blocks differ (tolerance ${tolerance * 100}%: ${reason})`);
       if (r.share > tolerance) {
-        problems.push(`${(r.share * 100).toFixed(1)}% of its blocks differ, past ${tolerance * 100}%`);
+        problems.push(`${(r.share * 100).toFixed(2)}% of its blocks differ, past ${tolerance * 100}%`);
       }
       // A frame held is a result of its own, beside the scenario's steps, so a screen that
       // works but does not draw as its frame is told apart from one that does not work.
