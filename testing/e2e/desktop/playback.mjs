@@ -18,7 +18,7 @@
 // carries (`sips --matchTo`) before it is compared, as PowerPoint's captures are.
 
 import { execFileSync } from "node:child_process";
-import { copyFileSync, cpSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { readPng } from "../lib/png.mjs";
@@ -108,13 +108,15 @@ const SRGB = "/System/Library/ColorSync/Profiles/sRGB Profile.icc";
 /// measurement is taken again until one does.
 const MORPH_ATTEMPTS = 6;
 
-/// The window's pixels, written to `file`.
+/// The window's pixels, written beside `file` as an uncompressed TIFF (`${file}.tiff`, a third of
+/// the time a PNG takes to write, so more captures fall inside a short change); `toSrgb` makes
+/// `file` of it.
 function grab(number, file) {
   // A window being moved, covered or redrawn has no image for a moment: the capture is tried
   // again, a bounded number of times, before it fails.
   for (let tries = 1; ; tries++) {
     try {
-      execFileSync("/usr/sbin/screencapture", ["-x", "-o", `-l${number}`, file], { timeout: 20000 });
+      execFileSync("/usr/sbin/screencapture", ["-x", "-o", "-t", "tiff", `-l${number}`, `${file}.tiff`], { timeout: 20000 });
       return;
     } catch (e) {
       if (tries >= 4) throw e;
@@ -125,6 +127,13 @@ function grab(number, file) {
 
 /// The capture `file` converted to sRGB through the profile it carries.
 export function toSrgb(file) {
+  const raw = `${file}.tiff`;
+  if (existsSync(raw)) {
+    // A capture `grab` made: converted to a PNG in sRGB, and the TIFF dropped.
+    execFileSync("/usr/bin/sips", ["-s", "format", "png", "--matchTo", SRGB, raw, "--out", file], { stdio: "ignore" });
+    rmSync(raw, { force: true });
+    return;
+  }
   execFileSync("/usr/bin/sips", ["--matchTo", SRGB, file], { stdio: "ignore" });
 }
 
