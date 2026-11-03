@@ -73,6 +73,16 @@
     "desktop/finder-open": {
       "covers": []
     },
+    "desktop/bundle": {
+      "covers": []
+    },
+    "desktop/editor-open": {
+      "covers": [
+        "state:빌드와 오류 · 편집기에서 열기",
+        "frame:뷰어 · 빌드하지 못한 프레젠테이션 · 편집기에서 열기",
+        "frame:뷰어 · 편집기에서 열지 못함"
+      ]
+    },
     "desktop/app-data-refused": {
       "covers": [
         "frame:뷰어 · 최근 목록을 읽을 수 없음",

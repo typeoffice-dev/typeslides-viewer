@@ -20,6 +20,8 @@ export function desktopLane({ binary, scratch, fonts }) {
   const launcher = join(scratch, "launch");
   execFileSync("swiftc", ["-O", join(HERE, "ax-driver.swift"), "-o", driver]);
   execFileSync("swiftc", ["-O", join(HERE, "launch.swift"), "-o", launcher]);
+  const handlers = join(scratch, "handlers");
+  execFileSync("swiftc", ["-O", join(HERE, "handlers.swift"), "-o", handlers]);
   // The system lets a virtual display be made only by a binary it has seen make one: a rebuilt
   // binary, even byte-identical, hangs in CGVirtualDisplay's initialiser. So the helper is built
   // once into a cache that outlives the lane and kept (SLIDEGLANCE_E2E_VIRTUAL_DISPLAY names
@@ -33,8 +35,10 @@ export function desktopLane({ binary, scratch, fonts }) {
   }
   const lane = {
     app: bundle(binary, scratch),
+    binary,
     driver,
     launcher,
+    handlers,
     fonts,
     scratch,
     started: new Set(),

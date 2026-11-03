@@ -12,6 +12,11 @@ import { join } from "node:path";
 /// What every command line of the lane's viewer holds: the scratch bundle's executable.
 const EXECUTABLE = "SlideGlance Viewer E2E.app/Contents/MacOS/slideglance-viewer";
 
+/// The shipped app bundle the `desktop/bundle` scenario makes in a folder of the lane's scratch
+/// (`<scratch>/001-bundle/SlideGlance Viewer.app`); an app installed anywhere else is never the
+/// lane's.
+const SHIPPED = /\/scratch\/\d+-bundle\/SlideGlance Viewer\.app\/Contents\/MacOS\/slideglance-viewer(\s|$)/;
+
 /// The folder of the records, one file per launched pid (cached beside the virtual display).
 const FOLDER = join(homedir(), "Library", "Caches", "dev.slideglance.e2e", "viewers");
 
@@ -41,7 +46,7 @@ export function commandLine(pid) {
 
 /// Whether `command` is the lane's viewer.
 export function isLaneViewer(command) {
-  return typeof command === "string" && command.includes(EXECUTABLE);
+  return typeof command === "string" && (command.includes(EXECUTABLE) || SHIPPED.test(command));
 }
 
 /// The record file of `pid`.
