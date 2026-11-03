@@ -8,7 +8,10 @@ mod harness;
 
 use egui::{Event, Key, Modifiers, PointerButton, Pos2};
 use egui_kittest::Harness;
-use harness::{State, click, edit_drawing, harness_of, harness_stepping, off_words, state};
+use harness::{
+    State, click, edit_drawing, frame, harness_covered, harness_of, harness_stepping, off_words,
+    state,
+};
 use slideglance_canvas::{Editing, Intent, Mode};
 use slideglance_draw::NodeKey;
 use slideglance_text::editing::TextPos;
@@ -249,4 +252,144 @@ fn a_triple_click_selects_the_paragraph() {
         "{:?}",
         selected_text(&h)
     );
+}
+
+fn primary(at: Pos2, pressed: bool) -> Event {
+    Event::PointerButton {
+        pos: at,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    }
+}
+
+#[test]
+fn a_press_anchors_the_words_where_it_landed_when_the_pointer_moved_on_in_the_same_frame() {
+    // A loaded machine hands over the press and the moves after it as one frame's events.
+    let mut h = read();
+    let from = on_char(h.state(), 1, 0, 0.1);
+    let to = on_char(h.state(), 1, 4, 0.9);
+    h.hover_at(from);
+    h.run();
+    frame(&mut h, [primary(from, true), Event::PointerMoved(to)]);
+    let w = h.state().canvas.edit.editing.clone().unwrap();
+    assert_eq!(
+        (w.selection().start, w.selection().end),
+        (TextPos::new(1, 0), TextPos::new(1, 5))
+    );
+    frame(&mut h, [primary(to, false)]);
+    assert_eq!(selected_text(&h).as_deref(), Some("Costs"));
+}
+
+#[test]
+fn a_move_before_the_press_in_the_same_frame_leaves_the_anchor_at_the_press() {
+    let mut h = read();
+    let from = on_char(h.state(), 1, 0, 0.1);
+    let to = on_char(h.state(), 1, 4, 0.9);
+    let away = h.state().transform.unwrap().to_screen(640.0, 690.0);
+    h.hover_at(away);
+    h.run();
+    frame(
+        &mut h,
+        [
+            Event::PointerMoved(from),
+            primary(from, true),
+            Event::PointerMoved(to),
+        ],
+    );
+    frame(&mut h, [primary(to, false)]);
+    assert_eq!(selected_text(&h).as_deref(), Some("Costs"));
+}
+
+#[test]
+fn a_press_the_pointer_left_the_canvas_after_still_selects_where_it_landed() {
+    let mut h = read();
+    let from = on_char(h.state(), 1, 0, 0.1);
+    h.hover_at(from);
+    h.run();
+    frame(&mut h, [primary(from, true), Event::PointerGone]);
+    frame(&mut h, [primary(from, false)]);
+    assert_eq!(h.state().canvas.edit.selected, [note()]);
+    assert!(h.state().canvas.edit.editing.is_some());
+}
+
+#[test]
+fn a_whole_drag_delivered_in_one_frame_selects_the_words_it_crossed() {
+    let mut h = read();
+    let from = on_char(h.state(), 1, 0, 0.1);
+    let to = on_char(h.state(), 1, 4, 0.9);
+    h.hover_at(from);
+    h.run();
+    frame(
+        &mut h,
+        [
+            primary(from, true),
+            Event::PointerMoved(to),
+            primary(to, false),
+        ],
+    );
+    assert_eq!(selected_text(&h).as_deref(), Some("Costs"));
+    assert_eq!(h.state().canvas.edit.drag, None);
+}
+
+#[test]
+fn a_double_click_is_told_by_where_the_presses_landed_not_where_the_pointer_is_by_the_frame() {
+    // Both presses and a move far away arrive in one frame, with no count from the system.
+    let mut h = harness_stepping(state(Mode::Read, 0, false), 1.0 / 60.0);
+    h.run();
+    let at = on_char(h.state(), 0, 7, 0.5);
+    let far = on_char(h.state(), 1, 2, 0.5);
+    h.hover_at(at);
+    h.run();
+    frame(
+        &mut h,
+        [
+            primary(at, true),
+            primary(at, false),
+            primary(at, true),
+            primary(at, false),
+            Event::PointerMoved(far),
+        ],
+    );
+    assert_eq!(selected_text(&h).as_deref(), Some("grew "));
+}
+
+#[test]
+fn a_second_press_is_a_double_click_though_the_pointer_moved_on_before_its_frame() {
+    let mut h = harness_stepping(state(Mode::Read, 0, false), 1.0 / 60.0);
+    h.run();
+    let at = on_char(h.state(), 0, 7, 0.5);
+    let far = on_char(h.state(), 1, 2, 0.5);
+    h.hover_at(at);
+    h.run();
+    frame(&mut h, [primary(at, true)]);
+    frame(&mut h, [primary(at, false)]);
+    frame(&mut h, [primary(at, true), Event::PointerMoved(far)]);
+    frame(&mut h, [primary(far, false)]);
+    assert_eq!(selected_text(&h).as_deref(), Some("grew "));
+}
+
+#[test]
+fn a_press_under_a_pop_up_is_not_the_canvas_s_though_the_pointer_moved_off_it_in_the_frame() {
+    let probe = harness_of(state(Mode::Read, 0, false));
+    let mut probe = probe;
+    probe.run();
+    let on = on_char(probe.state(), 1, 0, 0.1);
+    let off = probe.state().transform.unwrap().to_screen(640.0, 690.0);
+    let cover = egui::Rect::from_center_size(on, egui::vec2(60.0, 60.0));
+    let mut h = harness_covered(state(Mode::Read, 0, false), 0.25, Some(cover));
+    h.run();
+    h.hover_at(on);
+    h.run();
+    frame(&mut h, [primary(on, true), Event::PointerMoved(off)]);
+    frame(&mut h, [primary(off, false)]);
+    assert!(h.state().canvas.edit.selected.is_empty());
+    assert!(h.state().canvas.edit.editing.is_none());
+    // The same press with nothing above it selects the element.
+    let mut h = harness_of(state(Mode::Read, 0, false));
+    h.run();
+    h.hover_at(on);
+    h.run();
+    frame(&mut h, [primary(on, true), Event::PointerMoved(off)]);
+    assert_eq!(h.state().canvas.edit.selected, [note()]);
 }

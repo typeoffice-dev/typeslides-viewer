@@ -49,6 +49,7 @@ mod layer_pixels;
 mod notes;
 mod place;
 mod played;
+mod pointed;
 mod reading;
 mod style;
 mod transform;

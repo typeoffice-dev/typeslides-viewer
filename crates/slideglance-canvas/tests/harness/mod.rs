@@ -67,11 +67,21 @@ pub fn harness_of(state: State) -> Harness<'static, State> {
 
 /// [`harness_of`] whose every step moves the clock by `step` seconds.
 pub fn harness_stepping(state: State, step: f32) -> Harness<'static, State> {
+    harness_covered(state, step, None)
+}
+
+/// [`harness_stepping`] with a pop-up layer over `cover` of the screen, as a menu or a dialog
+/// over the canvas.
+pub fn harness_covered(
+    state: State,
+    step: f32,
+    cover: Option<egui::Rect>,
+) -> Harness<'static, State> {
     Harness::builder()
         .with_step_dt(step)
         .with_size(vec2(1280.0, 720.0))
         .build_ui_state(
-            |ui, s: &mut State| {
+            move |ui, s: &mut State| {
                 let deck = &s.session.built().unwrap().deck;
                 let options = s.fonts.options();
                 let out = Canvas::new(deck, s.index, &options)
@@ -82,6 +92,14 @@ pub fn harness_stepping(state: State, step: f32) -> Harness<'static, State> {
                 s.hovered = out.hovered;
                 s.transform = out.transform;
                 s.overlay = out.overlay;
+                if let Some(cover) = cover {
+                    egui::Area::new(egui::Id::unique("cover"))
+                        .order(egui::Order::Foreground)
+                        .fixed_pos(cover.min)
+                        .show(ui.ctx(), |ui| {
+                            ui.allocate_exact_size(cover.size(), egui::Sense::click());
+                        });
+                }
             },
             state,
         )
@@ -181,4 +199,11 @@ pub fn click(h: &mut Harness<'static, State>, at: Pos2, modifiers: Modifiers) {
         );
         h.run();
     }
+}
+
+/// Delivers `events` to the widget as the events of one frame, as a loaded machine hands them
+/// over (the harness's own `event` runs a frame for each); runs that one frame only.
+pub fn frame(h: &mut Harness<'static, State>, events: impl IntoIterator<Item = egui::Event>) {
+    h.input_mut().events.extend(events);
+    h.step();
 }
