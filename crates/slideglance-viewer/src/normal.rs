@@ -1104,7 +1104,11 @@ impl Viewer {
             if self.frame.on {
                 return;
             }
+            // The hand-off to the editor is the desktop's: the web page has no editor to ask.
+            #[cfg(not(target_arch = "wasm32"))]
             let editor_offered = self.editor_target().is_some();
+            #[cfg(target_arch = "wasm32")]
+            let editor_offered = false;
             let mut open_in_editor = false;
             let notice = match (&self.shown, self.reading_notice()) {
                 (None, Some(reading)) => {
@@ -1143,7 +1147,10 @@ impl Viewer {
                 Some(notice) => {
                     ui.add(notice);
                 }
-                None if open_in_editor => self.open_in_editor(),
+                None if open_in_editor => {
+                    #[cfg(not(target_arch = "wasm32"))]
+                    self.open_in_editor();
+                }
                 None => {}
             }
             return;
