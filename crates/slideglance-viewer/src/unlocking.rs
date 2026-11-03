@@ -34,23 +34,29 @@ use std::path::Path;
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 use std::sync::Arc;
+#[cfg(not(target_arch = "wasm32"))]
+use std::time::SystemTime;
 
 use egui::{Context, Grid, Key as EguiKey, Ui, Widget};
 use slideglance_doc::DocError;
 use slideglance_font::AppFonts;
-use slideglance_l10n::{Args, Localizer, Message};
+use slideglance_l10n::{Args, Language, Localizer, Message};
 use slideglance_look::Look;
 use slideglance_look::tokens::dialog::QUESTION_WIDTH;
 use slideglance_look::widgets::{
     DialogButton, DialogKind, DialogOutcome, DialogSpec, Label, MessageKind, TextField, Tone,
 };
-use slideglance_pptx::{CryptoError, PackageOrigin, PptxError, ReadLimits, Unlocking};
+use slideglance_pptx::{
+    CryptoError, PackageOrigin, PptxError, ReadLimits, RepairDate, RepairLanguage, Unlocking,
+};
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_session::Opening as OpenTarget;
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::READ_LIMITS;
 use crate::hosts::ViewerDialog;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::opening::local_civil;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::recent::shown;
 use crate::recent::{RecentKind, presentation_name};
@@ -123,6 +129,31 @@ impl fmt::Debug for PasswordForm {
             .field("submitted", &self.submitted)
             .finish()
     }
+}
+
+/// Today on the system's clock in the system's time zone, for the date a repair writes into the
+/// date field of a master it makes again; `None` when the clock states none.
+#[cfg(not(target_arch = "wasm32"))]
+fn repair_today() -> Option<RepairDate> {
+    let civil = local_civil(SystemTime::now())?;
+    Some(RepairDate {
+        year: i32::from(civil.year()),
+        month: u8::try_from(civil.month()).ok()?,
+        day: u8::try_from(civil.day()).ok()?,
+    })
+}
+
+/// A browser build holds no system clock the viewer reads, so the date field of a master a repair
+/// makes again is left empty.
+#[cfg(target_arch = "wasm32")]
+fn repair_today() -> Option<RepairDate> {
+    None
+}
+
+/// The language a repair writes the text of the parts it makes again in: the UI language when
+/// the repair holds text in it, English otherwise (the pseudo language).
+fn repair_language(language: Language) -> RepairLanguage {
+    RepairLanguage::from_tag(language.tag()).unwrap_or_default()
 }
 
 impl Viewer {
@@ -211,11 +242,14 @@ impl Viewer {
         }
     }
 
-    /// Opens the package waiting for its password again with `unlocking`.
-    fn unlock_with(&mut self, unlocking: Unlocking) {
+    /// Opens the package waiting for its password again with `unlocking`, which asks for the
+    /// text a repair writes in the UI language.
+    fn unlock_with(&mut self, mut unlocking: Unlocking) {
         let Some(locked) = self.locked.take() else {
             return;
         };
+        unlocking.language = repair_language(self.language());
+        unlocking.today = repair_today();
         match locked.from {
             #[cfg(not(target_arch = "wasm32"))]
             LockedFrom::Path { path, kind } => {
@@ -464,4 +498,29 @@ pub(crate) fn repair_body(ui: &mut Ui, l10n: &Localizer, name: &str) {
         )))
         .wrap(),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_repair_writes_its_text_in_the_ui_language() {
+        assert_eq!(repair_language(Language::Korean), RepairLanguage::Korean);
+        assert_eq!(repair_language(Language::English), RepairLanguage::English);
+    }
+
+    #[test]
+    fn the_pseudo_language_repairs_in_english() {
+        assert_eq!(repair_language(Language::Pseudo), RepairLanguage::English);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn a_repair_writes_the_date_of_the_system_clock() {
+        let today = repair_today().expect("the system clock states a date");
+        assert!(today.year >= 2026);
+        assert!((1..=12).contains(&today.month));
+        assert!((1..=31).contains(&today.day));
+    }
 }
