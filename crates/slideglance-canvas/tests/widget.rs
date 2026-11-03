@@ -11,7 +11,9 @@ mod common;
 mod harness;
 
 use egui::{Key, Modifiers, Pos2, vec2};
-use harness::{click, elements, frame_of, harness, harness_at, off_words, slide_size, smallest};
+use harness::{
+    click, elements, frame, frame_of, harness, harness_at, off_words, slide_size, smallest,
+};
 use slideglance_canvas::{Editing, Intent, Mode, Overlay, SlideCache, SlideTransform, Zoom};
 use slideglance_draw::Rect;
 
@@ -295,4 +297,40 @@ fn command_plus_minus_and_zero_step_the_zoom_and_rasterise_the_kept_drawing() {
     let work = h.state().canvas.cache().work();
     assert_eq!(work.drawn, start.drawn, "the drawing is kept");
     assert_eq!(work.rastered - start.rastered, 2, "one picture a new scale");
+}
+
+#[test]
+fn a_drag_moves_by_the_distance_from_where_the_press_landed_though_the_pointer_moved_in_its_frame()
+{
+    let mut h = harness(Mode::Edit);
+    h.run();
+    let (key, _) = smallest(h.state());
+    let t = h.state().transform.unwrap();
+    let from = off_words(h.state(), &key);
+    let to = from + vec2(40.0, 20.0);
+    h.hover_at(from);
+    h.run();
+    frame(
+        &mut h,
+        [
+            egui::Event::PointerButton {
+                pos: from,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: Modifiers::NONE,
+            },
+            egui::Event::PointerMoved(to),
+        ],
+    );
+    h.drop_at(to);
+    h.run();
+    let scale = f64::from(t.scale);
+    match h.state().intents.last() {
+        Some(Intent::Move { keys, dx, dy }) => {
+            assert_eq!(keys, slice::from_ref(&key));
+            assert!((dx - 40.0 / scale).abs() < 1e-3, "{dx}");
+            assert!((dy - 20.0 / scale).abs() < 1e-3, "{dy}");
+        }
+        other => panic!("{other:?}"),
+    }
 }

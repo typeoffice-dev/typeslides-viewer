@@ -11,9 +11,9 @@ use std::sync::Arc;
 use egui::epaint::Vertex;
 use egui::output::IMEOutput;
 use egui::{
-    Color32, Context, Event, EventFilter, IMEPurpose, Id, Key, KeyboardShortcut, Mesh, Modifiers,
-    Painter, PointerButton, Pos2, Rect, Response, Role, Sense, Shadow, Shape, Stroke, StrokeKind,
-    TextureId, Ui, UiBuilder, Vec2, WidgetInfo, pos2,
+    Color32, Context, EventFilter, IMEPurpose, Id, Key, KeyboardShortcut, Mesh, Modifiers, Painter,
+    PointerButton, Pos2, Rect, Response, Role, Sense, Shadow, Shape, Stroke, StrokeKind, TextureId,
+    Ui, UiBuilder, Vec2, WidgetInfo, pos2,
 };
 use slideglance_draw::{Affine, NodeKey, Point, Rect as SlideRect};
 use slideglance_model::deck::Deck;
@@ -31,6 +31,7 @@ use crate::hit::{Answers, Laid};
 use crate::notes::NotesCache;
 use crate::place::{Mark, SlideLayout};
 use crate::played::{PlayedCache, Playing, Prepared, moving_keys};
+use crate::pointed::{Pointed, lands};
 use crate::reading::slide_reading;
 use crate::style::{HandleShape, OverlayStyle};
 use crate::transform::{SlideTransform, Zoom};
@@ -872,19 +873,17 @@ impl<'a, 'o> Canvas<'a, 'o> {
         let slide: &dyn Answers = &laid;
         let handle_size = state.overlay_style.handle_size;
         let before = Overlay::of(&state.edit, slide, &t, size, None).with_handle_size(handle_size);
-        // The modifiers held at the press, as the press reports them.
-        let press = ui.input(|i| {
-            i.events.iter().find_map(|e| match e {
-                Event::PointerButton {
-                    button: PointerButton::Primary,
-                    pressed: true,
-                    modifiers,
-                    ..
-                } => Some(*modifiers),
-                _ => None,
-            })
+        // The modifiers held at the press and the place it landed, as the press event reports
+        // them: the pointer can have moved on by the time this frame is drawn.
+        let press = Pointed::of_frame(ui).into_iter().find_map(|e| match e {
+            Pointed::Press {
+                button: PointerButton::Primary,
+                modifiers,
+                at,
+            } if lands(ui, &out.response, rect, at) => Some((modifiers, at)),
+            _ => None,
         });
-        if let (Some(modifiers), Some(p)) = (press, pointer) {
+        if let Some((modifiers, p)) = press {
             out.response.request_focus();
             let handle = before.handle_at(p);
             let (x, y) = t.to_slide(p);
@@ -1262,25 +1261,18 @@ impl<'a, 'o> Canvas<'a, 'o> {
         let Some(t) = out.transform else {
             return;
         };
-        let pointer = out.response.hover_pos();
         let mut counts = std::mem::take(&mut state.click_counts);
-        // Every press of this frame, in order: a double click can land within one frame.
-        let presses: Vec<(PointerButton, Modifiers, f64)> = ui.input(|i| {
-            i.events
-                .iter()
-                .filter_map(|e| match e {
-                    Event::PointerButton {
-                        button: button @ (PointerButton::Primary | PointerButton::Secondary),
-                        pressed: true,
-                        modifiers,
-                        ..
-                    } => Some((*button, *modifiers, i.time)),
-                    _ => None,
-                })
-                .collect()
-        });
-        let pointer_in = pointer.filter(|p| rect.contains(*p));
-        if (presses.is_empty() || pointer_in.is_none()) && state.edit.selected.is_empty() {
+        // The frame's pointer events in order: a double click, or a whole drag, can land
+        // within one frame, and each press is where its own event put it.
+        let events: Vec<Pointed> = Pointed::of_frame(ui)
+            .into_iter()
+            .filter(|e| match e {
+                Pointed::Press { at, .. } => lands(ui, &out.response, rect, *at),
+                Pointed::Move(_) | Pointed::Release(_) => true,
+            })
+            .collect();
+        let pressed = events.iter().any(|e| matches!(e, Pointed::Press { .. }));
+        if !pressed && state.edit.selected.is_empty() {
             return;
         }
         let options = RenderOptions {
@@ -1299,10 +1291,32 @@ impl<'a, 'o> Canvas<'a, 'o> {
         let slide: &dyn Answers = &*drawn;
         let zoomed = f64::from(t.scale);
         let delay = ui.ctx().options(|o| o.input_options.max_double_click_delay);
-        for (index, (button, modifiers, now)) in presses.into_iter().enumerate() {
-            let Some(p) = pointer_in else {
-                break;
+        // egui's events carry no time of their own: a press is timed by its frame, which the
+        // host's click count (`CanvasState::press_counts`) replaces where the system gives one.
+        let now = ui.input(|i| i.time);
+        let mut presses = 0;
+        for event in events {
+            let (button, modifiers, p) = match event {
+                Pointed::Move(at) => {
+                    state.edit.drag_words(slide, t.to_slide(at));
+                    continue;
+                }
+                Pointed::Release(at) => {
+                    state.edit.drag_words(slide, t.to_slide(at));
+                    state.edit.drag = None;
+                    continue;
+                }
+                Pointed::Press {
+                    button,
+                    modifiers,
+                    at,
+                } => (button, modifiers, at),
             };
+            if !matches!(button, PointerButton::Primary | PointerButton::Secondary) {
+                continue;
+            }
+            let index = presses;
+            presses += 1;
             let (x, y) = t.to_slide(p);
             let target = drawn.target(x, y, zoomed);
             let secondary = button == PointerButton::Secondary;
@@ -1335,14 +1349,14 @@ impl<'a, 'o> Canvas<'a, 'o> {
                 state.edit.read_word(slide, (x, y), count);
             }
         }
-        let at = out.response.interact_pointer_pos().or(pointer);
+        let at = out
+            .response
+            .interact_pointer_pos()
+            .or(out.response.hover_pos());
         if ui.input(|i| i.pointer.primary_down())
             && let Some(p) = at
         {
             state.edit.drag_words(slide, t.to_slide(p));
-        }
-        if ui.input(|i| i.pointer.primary_released()) {
-            state.edit.drag = None;
         }
         // Read mode takes no keyboard focus, so the host's keys (arrows that turn the slide)
         // stay the host's; Escape and ⌘A are read while no other widget has the keyboard.
