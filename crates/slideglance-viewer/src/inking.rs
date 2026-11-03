@@ -171,7 +171,7 @@ impl Viewer {
                 MessageKind::Warning,
                 Message::new(
                     VIEWER_INK_FAILED,
-                    Args::new().message("reason", reason::session_error(&e)),
+                    Args::new().message("reason", reason::ink_error(&e)),
                 ),
             )),
         };
@@ -188,7 +188,7 @@ impl Viewer {
             MessageKind::Warning,
             Message::new(
                 VIEWER_INK_FAILED,
-                Args::new().message("reason", reason::session_error(reason)),
+                Args::new().message("reason", reason::ink_error(reason)),
             ),
         ));
     }
@@ -734,5 +734,35 @@ mod tests {
         );
         v.ink_answered(saved(Saved::File));
         assert_eq!(v.ink_bar, None);
+    }
+
+    /// The notice that ink kept in memory is lost with the window goes when the package with that
+    /// ink is exported, so that the download's own notice shows; a warning stays.
+    #[test]
+    fn the_memory_notice_goes_when_the_package_holding_the_ink_is_exported() {
+        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../slideglance-canvas/tests/deck");
+        let files = slideglance_doc::read_folder(&folder).unwrap();
+        let bytes = slideglance_doc::export_pptx(&files, slideglance_doc::ENTRY, None).unwrap();
+        let mut v = Viewer::default();
+        assert!(v.open_bytes("deck.pptx", bytes, None));
+        let saved = |saved| {
+            Ok(InkSaved {
+                saved,
+                added: Vec::new(),
+                ticket: 0,
+            })
+        };
+        v.ink_answered(saved(Saved::Memory));
+        assert_eq!(
+            v.ink_bar,
+            Some((MessageKind::Info, Message::from(VIEWER_INK_MEMORY)))
+        );
+        v.begin_pptx_export();
+        assert_eq!(v.ink_bar, None);
+        assert!(matches!(v.take_pptx(), Some(Ok(_))));
+        v.ink_answered(saved(Saved::FileSignatureDropped));
+        v.begin_pptx_export();
+        assert!(matches!(v.ink_bar, Some((MessageKind::Warning, _))));
     }
 }

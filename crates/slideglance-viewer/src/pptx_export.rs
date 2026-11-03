@@ -10,6 +10,7 @@
 
 use std::fmt;
 
+use slideglance_look::widgets::MessageKind;
 use slideglance_pptx::Written;
 use slideglance_session::{Session, SessionError};
 
@@ -118,7 +119,14 @@ impl Viewer {
 
     /// 「PPTX로 내보내기」: makes the package and keeps it for the app ([`Viewer::take_pptx`]).
     pub(crate) fn begin_pptx_export(&mut self) {
-        self.pptx = Some(self.export_pptx());
+        let exported = self.export_pptx();
+        // The package handed over holds the ink that the notice of a presentation read from
+        // memory says would be lost, so that notice goes and the download's own takes its place
+        // (a warning about a dropped signature stays).
+        if exported.is_ok() && matches!(self.ink_bar, Some((MessageKind::Info, _))) {
+            self.ink_bar = None;
+        }
+        self.pptx = Some(exported);
     }
 
     /// The package the viewer's 「Export as PPTX」 made, once; the app saves it where it saves

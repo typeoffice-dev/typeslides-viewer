@@ -213,6 +213,17 @@ pub fn render_error(error: &RenderError) -> Message {
     }
 }
 
+/// Why the ink could not be kept: a file of the deck that could not be written is told as a
+/// write (permission or not), every other cause as a session says it.
+#[must_use]
+pub fn ink_error(error: &SessionError) -> Message {
+    match error {
+        #[cfg(not(target_arch = "wasm32"))]
+        SessionError::Io { error, .. } => write_error(error),
+        other => session_error(other),
+    }
+}
+
 /// Why a file could not be written.
 #[must_use]
 pub fn write_error(error: &Error) -> Message {
@@ -246,6 +257,29 @@ mod tests {
         assert_eq!(
             doc_error(&DocError::Merge(MergeError::Package(PptxError::Encrypted))),
             Message::from(keys::VIEWER_REASON_ENCRYPTED)
+        );
+    }
+
+    /// The ink a file cannot take is told as a write that failed, with the permission when that is
+    /// the cause, not as a folder that cannot be read.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn ink_a_file_cannot_take_is_told_as_a_failed_write() {
+        let io = |kind| SessionError::Io {
+            path: "deck.pptx".into(),
+            error: Error::from(kind),
+        };
+        assert_eq!(
+            ink_error(&io(ErrorKind::PermissionDenied)),
+            Message::from(keys::VIEWER_REASON_WRITE_DENIED)
+        );
+        assert_eq!(
+            ink_error(&io(ErrorKind::StorageFull)),
+            Message::from(keys::VIEWER_REASON_WRITE)
+        );
+        assert_eq!(
+            ink_error(&SessionError::Unverified),
+            Message::from(keys::VIEWER_REASON_UNVERIFIED)
         );
     }
 
