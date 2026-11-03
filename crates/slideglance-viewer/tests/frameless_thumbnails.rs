@@ -174,3 +174,49 @@ fn a_host_that_asks_for_thousands_is_told_to_wait() {
     assert_eq!(refused.code(), "busy");
     assert_eq!(asked, slideglance_canvas::MAX_PIXEL_REQUESTS);
 }
+
+/// A frameless viewer of the test deck with the slide size `width` by `height` (a TSX length).
+fn shaped(name: &str, width: &str, height: &str) -> egui_kittest::Harness<'static, Framed> {
+    let dir = scratch(name);
+    let deck = deck_in(&dir, "분기 보고");
+    let entry = deck.join("deck.tsx");
+    let source = std::fs::read_to_string(&entry).unwrap();
+    let shaped = source.replace(
+        "width: \"33.867cm\", height: \"19.05cm\"",
+        &format!("width: \"{width}\", height: \"{height}\""),
+    );
+    assert_ne!(shaped, source, "the slide size was found");
+    std::fs::write(&entry, shaped).unwrap();
+    let mut v = viewer_in(&dir);
+    v.set_frameless(true);
+    v.open_path(&deck);
+    support::opened(&mut v);
+    framed(v, Language::English, (800.0, 450.0))
+}
+
+#[test]
+fn a_slide_of_the_most_extreme_shape_pptx_allows_is_drawn_within_the_limits() {
+    use slideglance_canvas::{MAX_PIXELS_AREA, MAX_PIXELS_SIDE};
+    // p:sldSz holds each side between 914400 and 51206400 EMU: 1 inch and 56 inches.
+    for (name, width, height) in [("tall", "1in", "56in"), ("wide", "56in", "1in")] {
+        let mut h = shaped(&format!("thumbs-{name}"), width, height);
+        let token = viewer(&mut h)
+            .request_thumbnail(0, MAX_PIXELS_SIDE, 0)
+            .unwrap();
+        let got = answers(&mut h, 1);
+        assert_eq!(got[0].0, token);
+        let p = &got[0].1.as_ref().unwrap().pixels;
+        assert!(
+            p.width >= 1 && p.width <= MAX_PIXELS_SIDE,
+            "{name}: {}",
+            p.width
+        );
+        assert!(
+            p.height >= 1 && p.height <= MAX_PIXELS_SIDE,
+            "{name}: {}",
+            p.height
+        );
+        assert!(p.width * p.height <= MAX_PIXELS_AREA, "{name}");
+        assert_eq!(p.rgba.len(), p.width * p.height * 4);
+    }
+}
