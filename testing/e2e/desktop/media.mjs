@@ -186,6 +186,8 @@ export const mediaScenarios = [
     // sound, a highlighted button's click and its sound, a video's captions drawn by the show,
     // linked media that is not there and an animated GIF.
     id: "desktop/show-media-features",
+    // Whatever the scenario ended with, the player's documents the viewer opened are closed.
+    cleanup: closePlayers,
     async run(ctx) {
       const decks = mediaDecks(ctx);
       const evidence = join(ctx.evidence, "show-media-features");
@@ -265,6 +267,8 @@ export const mediaScenarios = [
     // plays it and the show keeps the keyboard. The video hides the show's window, whose frames
     // stop, so the keyboard commands are in desktop/show-media-commands.
     id: "desktop/show-media",
+    // Whatever the scenario ended with, the player's documents the viewer opened are closed.
+    cleanup: closePlayers,
     async run(ctx) {
       const deck = join(mediaDecks(ctx), "plain.pptx");
       const evidence = join(ctx.evidence, "show-media");
@@ -315,6 +319,8 @@ export const mediaScenarios = [
     // QuickTime Player as it reports; ⌥Q gives the window the keyboard back and Esc ends the show,
     // which closes every player.
     id: "desktop/show-media-commands",
+    // Whatever the scenario ended with, the player's documents the viewer opened are closed.
+    cleanup: closePlayers,
     async run(ctx) {
       const display = await ctx.lane.addDisplay(SCREEN[0], SCREEN[1]);
       try {
@@ -382,7 +388,9 @@ export const mediaScenarios = [
           // The clip is a second long and loops, so it paused anywhere in it: ⌥Home goes back to
           // the earlier bookmark and before it (a bookmark within a tenth of a second of the point
           // is the one standing there), then ⌥End goes on to the later bookmark.
-          for (let i = 0; i < 3 && at() > 0.3; i++) {
+          // A point the player did not report (-1) is no point at all: the key is given until it
+          // reports one at the bookmark.
+          for (let i = 0; i < 3 && !(at() >= 0 && at() <= 0.3); i++) {
             await chord(ctx, app, "media-previous-bookmark");
             await settle(400);
           }
