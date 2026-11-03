@@ -1,8 +1,10 @@
 // Every desktop scenario, in the order the lane runs them.
 
 import { buildScenarios } from "./build.mjs";
+import { bundleScenarios } from "./bundle.mjs";
 import { commandScenarios } from "./commands.mjs";
 import { damagedScenarios } from "./damaged.mjs";
+import { editorScenarios } from "./editor.mjs";
 import { findScenarios } from "./find.mjs";
 import { fontFetchScenarios } from "./fontfetch.mjs";
 import { fontsScenarios } from "./fonts.mjs";
@@ -49,5 +51,7 @@ export function desktopScenarios() {
     ...drawScenarios,
     ...settingsScenarios,
     ...windowScenarios,
+    ...bundleScenarios,
+    ...editorScenarios,
   ];
 }
