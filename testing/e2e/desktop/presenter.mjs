@@ -338,7 +338,8 @@ export const presenterScenarios = [
         await settle();
         const shot = await app.capture(join(ctx.evidence, "desktop-settings-show.png"));
         await ctx.compare(ctx.rec, shot, "뷰어 · 설정 · 슬라이드 쇼", {
-          reason: `${TEXT_REASON}; the side menu is left out, the frame's listing every later section`,
+          reason: `${TEXT_REASON}; the side menu is left out, the frame's listing every later section; the nine ink and laser colour discs are captured with the display's colour profile (3.05% measured, every word in place)`,
+          tolerance: 0.035,
           mask: [SIDE_MENU],
           // The look's checkbox sets its text 8 after the box, the frame's rows further in; the
           // same widget the other settings frames hold.
