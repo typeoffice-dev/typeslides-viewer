@@ -20,6 +20,22 @@ with the app font set under `fonts/`, and open a deck folder from the page. The 
 each font file when a deck's text first asks for it; `testing/web-first-paint/measure.mjs`
 times the first deck in headless Chrome.
 
+## The macOS app
+
+```bash
+scripts/bundle-macos.sh --out <folder> --fonts <app font set> [--native] [--zip]
+```
+
+writes `<folder>/SlideGlance Viewer.app`: the universal release binary (`--native` builds for this
+machine only), the `Info.plist` of `apps/desktop/packaging` (the bundle name the app menu reads,
+document types for folders and PowerPoint files so the Finder's 「다음으로 열기」 reaches the app, one
+running app for all windows), the icon made from the logo, and the essential font groups with the
+license texts, each file checked against the builder's `fonts/fonts.lock`. It signs with the
+"Developer ID Application" identity in the keychain and notarizes with a `notarytool` keychain
+profile (`--notary-profile <name>`) when they exist; without them it signs ad hoc, prints what is
+missing and the app is not notarized (the first launch needs right-click and Open).
+`testing/e2e` reads the bundle's contents and runs it (`desktop/bundle`).
+
 ## License
 
 MIT
