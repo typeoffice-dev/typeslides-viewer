@@ -214,7 +214,28 @@ export async function opened(ctx, options) {
   await web.waitMark("slideglance-faces-settled");
   await web.page.mouse.move(VIEWPORT.width / 2, VIEWPORT.height - 120);
   await sleep(500);
+  await quiet(web);
   return web;
+}
+
+/// Waits until the page's pixels have not changed for `quietMs`. A picture a deck holds is decoded
+/// after the faces have settled, and its slide's preview takes it a few seconds later, so a
+/// scenario that holds the page to its own pixels starts from the page the picture has landed in.
+export async function quiet(web, quietMs = 4000, ms = 40000) {
+  const end = Date.now() + ms;
+  let last = await digest(web);
+  let since = Date.now();
+  while (Date.now() < end) {
+    await sleep(250);
+    const now = await digest(web);
+    if (now !== last) {
+      last = now;
+      since = Date.now();
+    } else if (Date.now() - since >= quietMs) {
+      return;
+    }
+  }
+  throw new Error(`the page's pixels did not stop changing within ${ms} ms`);
 }
 
 /// Playwright's name for a key of the command table.
