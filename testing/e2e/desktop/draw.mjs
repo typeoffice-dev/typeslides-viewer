@@ -76,7 +76,7 @@ export const drawScenarios = [
           };
           const draw = async (points, what) => {
             const s = await slide();
-            await app.path(points.map(([sx, sy]) => s.at(sx, sy)), what);
+            await app.path(points.map(([sx, sy]) => s.at(sx, sy)), what, true, 120);
             await settle(800);
           };
 
@@ -193,7 +193,7 @@ export const drawScenarios = [
             }
           }
           ring.push(lasso.at(corners[4][0], corners[4][1]));
-          await app.path(ring, "a lasso round the first stroke", false);
+          await app.path(ring, "a lasso round the first stroke", false, 120);
           await settle(500);
           await app.capture(join(evidence, "lasso.png"));
           check(on(await app.find(named("ink-select"))), "the bar's 「잉크 선택」 is not published as on while the lasso is drawn");
