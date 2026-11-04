@@ -21,6 +21,46 @@ import { SCREEN, showOnMainDisplay, waitWindows } from "./presenter.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
+/// The point the player reports for the video of the media decks, or -1 when it reports none.
+function videoPoint() {
+  return players().find((p) => p.file.endsWith(".mp4"))?.at ?? -1;
+}
+
+/// Gives the bookmark command `id` and waits for the point the player reports to change, up to
+/// 3 s; answers the point read then. The viewer's move reaches the reported point after the viewer
+/// has asked the player for its point (every half second) and the player has taken the new one,
+/// which took 0.5 to 1.9 s when measured, so a decision taken a few tenths of a second after the
+/// key reads the point from before the move.
+async function moveByBookmark(ctx, app, id) {
+  const before = videoPoint();
+  await chord(ctx, app, id);
+  const end = Date.now() + 3000;
+  while (Date.now() < end) {
+    await settle(100);
+    if (videoPoint() !== before) break;
+  }
+  return videoPoint();
+}
+
+/// Moves the paused video of the bookmarks deck to its later bookmark at 0.75 s and answers the
+/// point reached. The bookmark commands act on the viewer's own point of the clip, which the
+/// player's reported point does not always agree with (a clip paused at its end reports 1 whether
+/// the viewer's point is at the end or at the start of the next round), so a key that moves
+/// nothing is followed by the other one: ⌥End from before the later bookmark goes to it or to the
+/// bookmark before it, and ⌥Home from after it goes back to it.
+export async function walkToLaterBookmark(ctx, app) {
+  await app.until("the player reporting the video's point", async () => videoPoint() >= 0, 10000);
+  const reached = (at) => Math.abs(at - 0.75) < 0.05;
+  let at = videoPoint();
+  let next = at < 0.7;
+  for (let i = 0; i < 6 && !reached(at); i++) {
+    const moved = await moveByBookmark(ctx, app, next ? "media-next-bookmark" : "media-previous-bookmark");
+    next = moved === at ? !next : moved < 0.7;
+    at = moved;
+  }
+  return at;
+}
+
 /// The media decks (media_decks.py) written from the example presentation exported by the
 /// builder's CLI into a folder of the run, once.
 export function mediaDecks(ctx) {
@@ -384,20 +424,11 @@ export const mediaScenarios = [
           await app.until("the video open in QuickTime Player", async () => players().some((p) => p.file.endsWith(".mp4")));
           await chord(ctx, app, "media-play-pause");
           await app.until("⌥P paused the video", async () => players().some((p) => p.file.endsWith(".mp4") && !p.playing));
-          const at = () => players().find((p) => p.file.endsWith(".mp4"))?.at ?? -1;
+          const at = videoPoint;
           // The clip is a second long and loops, so it paused anywhere in it: ⌥Home goes back to
           // the earlier bookmark and before it (a bookmark within a tenth of a second of the point
           // is the one standing there), then ⌥End goes on to the later bookmark.
-          // A point the player did not report (-1) is no point at all: the key is given until it
-          // reports one at the bookmark.
-          for (let i = 0; i < 3 && !(at() >= 0 && at() <= 0.3); i++) {
-            await chord(ctx, app, "media-previous-bookmark");
-            await settle(400);
-          }
-          for (let i = 0; i < 3 && Math.abs(at() - 0.75) > 0.05; i++) {
-            await chord(ctx, app, "media-next-bookmark");
-            await settle(400);
-          }
+          await walkToLaterBookmark(ctx, app);
           check(Math.abs(at() - 0.75) < 0.05, `⌥End left the video at ${at()}, not at 0.75`);
           await chord(ctx, app, "media-previous-bookmark");
           await app.until("⌥Home moved it to 0.25", async () => Math.abs(at() - 0.25) < 0.05);
