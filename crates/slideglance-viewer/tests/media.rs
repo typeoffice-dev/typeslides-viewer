@@ -2,6 +2,12 @@
 //! the media host, the media controls and the media commands act on it, and leaving its slide
 //! or ending the show stops it. The host is a recorder; the snapshot `show_media_bar` is the
 //! frame 「뷰어 · 슬라이드 쇼 · 미디어 컨트롤」.
+//!
+//! | Frame | Snapshot |
+//! | --- | --- |
+//! | 「뷰어 · 슬라이드 쇼 · 미디어 컨트롤」 | `media_controls` |
+//! | 「뷰어 · 슬라이드 쇼 · 미디어 일시 중지」 | `media_paused` |
+//! | 「뷰어 · 슬라이드 쇼 · 음소거한 미디어」 | `media_muted` |
 
 #[path = "../../slideglance-look/tests/common/pseudo.rs"]
 mod pseudo;
@@ -409,4 +415,84 @@ fn playing_and_leaving_a_slide_k_times_holds_one_player_at_most_and_none_after()
     }
     assert_eq!(started, K, "one player a round");
     assert_eq!(started, stopped, "every player started was stopped");
+}
+
+/// The media deck as the frames' show draws it: its title and its video named as the frames name
+/// them, on the frame's display.
+fn show_of_frames(name: &str, frame: &str) -> (Harness<'static, Framed>, Recorder) {
+    let dir = scratch(name);
+    let root = support::media::write(&dir, "deck");
+    let slide = root.join("slides/clip.tsx");
+    let source = std::fs::read_to_string(&slide).unwrap();
+    std::fs::write(
+        &slide,
+        source
+            .replace("<Title>Media</Title>", "<Title>분기 소개</Title>")
+            .replace("descr=\"Clip\"", "descr=\"분기 소개 영상\""),
+    )
+    .unwrap();
+    let files = slideglance_doc::read_folder(&root).unwrap();
+    let mut viewer = Viewer::new(Session::view_files(
+        files,
+        ENTRY,
+        Some(support::common::app_fonts()),
+    ));
+    viewer.set_app_data(support::app_data(&dir));
+    let recorder = Recorder::default();
+    viewer.set_media_host(Arc::new(recorder.clone()));
+    viewer.set_view(View::Show);
+    let mut h = framed(viewer, Language::Korean, support::board::window(frame));
+    settle(&mut h, |s| &s.viewer);
+    (h, recorder)
+}
+
+/// The slide's width in the frame's display, which the video's place is read against.
+fn at_frame(h: &Harness<'static, Framed>, (x, y, w, hh): (f32, f32, f32, f32)) -> Pos2 {
+    let screen = h.ctx.content_rect();
+    let scale = screen.width() / 33.867;
+    pos2((x + w / 2.0) * scale, (y + hh / 2.0) * scale)
+}
+
+fn media_frame(h: &mut Harness<'static, Framed>, frame: &str, snapshot: &str) {
+    // The frames' time stamp is the example's: the host plays nothing here.
+    let options = support::board::Options::new().ignore(&["0:*"]);
+    support::board::hold(h, frame, &options);
+    h.snapshot(snapshot);
+}
+
+#[test]
+fn the_controls_stand_under_the_video_while_the_pointer_is_over_it_snapshot() {
+    let frame = "뷰어 · 슬라이드 쇼 · 미디어 컨트롤";
+    let (mut h, _recorder) = show_of_frames("media-frame-controls", frame);
+    let at = at_frame(&h, CLIP);
+    press(&mut h, at);
+    point(&mut h, at);
+    h.get_by_role_and_label(Role::Button, "일시 중지");
+    media_frame(&mut h, frame, "media_controls");
+}
+
+#[test]
+fn a_paused_video_offers_to_play_snapshot() {
+    let frame = "뷰어 · 슬라이드 쇼 · 미디어 일시 중지";
+    let (mut h, _recorder) = show_of_frames("media-frame-paused", frame);
+    let at = at_frame(&h, CLIP);
+    press(&mut h, at);
+    point(&mut h, at);
+    h.get_by_role_and_label(Role::Button, "일시 중지").click();
+    h.run_steps(4);
+    h.get_by_role_and_label(Role::Button, "재생");
+    media_frame(&mut h, frame, "media_paused");
+}
+
+#[test]
+fn a_muted_video_offers_to_unmute_snapshot() {
+    let frame = "뷰어 · 슬라이드 쇼 · 음소거한 미디어";
+    let (mut h, _recorder) = show_of_frames("media-frame-muted", frame);
+    let at = at_frame(&h, CLIP);
+    press(&mut h, at);
+    point(&mut h, at);
+    assert!(run(&mut h, Command::MediaMute));
+    point(&mut h, at);
+    h.get_by_role_and_label(Role::Button, "음소거 해제");
+    media_frame(&mut h, frame, "media_muted");
 }

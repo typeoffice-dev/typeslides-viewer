@@ -760,7 +760,8 @@ impl<'a> ShowGrid<'a> {
         let gap = vec2(show::GRID_GAP_X * k, show::GRID_GAP_Y * k);
         let number = FontId::new(show::GRID_NUMBER * k.max(0.5), FontFamily::Proportional);
         let heading = FontId::new(show::GRID_HEADING * k.max(0.5), FontFamily::Proportional);
-        let row_height = tile.y + gap.y;
+        // A row is its pictures, their numbers and the space under the numbers.
+        let row_height = tile.y + (show::GRID_NUMBER_GAP * k) + number.size + gap.y;
         let page = ((screen.height() / row_height.max(1.0)) as usize).max(1);
         let count = self.count;
         let rows = count.div_ceil(show::GRID_COLUMNS);
@@ -845,8 +846,16 @@ impl<'a> ShowGrid<'a> {
                         hidden,
                     } = slide(i);
                     let rect = place(i);
+                    // The preview and its number are one control, as a person sees them.
+                    let whole = Rect::from_min_max(
+                        rect.min,
+                        pos2(
+                            rect.right(),
+                            rect.bottom() + (show::GRID_NUMBER_GAP * k) + number.size,
+                        ),
+                    );
                     let response =
-                        ui.interact(rect, ui.scope_id().with(("grid", i)), Sense::click());
+                        ui.interact(whole, ui.scope_id().with(("grid", i)), Sense::click());
                     let name = label.as_str().to_owned();
                     response
                         .widget_info(move || WidgetInfo::labeled(Role::Button, true, name.clone()));

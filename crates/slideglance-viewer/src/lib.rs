@@ -451,6 +451,9 @@ pub struct Viewer {
     folded: Vec<String>,
     /// How the slide list and the sorter's rows moved, which decides what is drawn ahead.
     list_motion: normal::ListMotion,
+    /// The slide the slide list was last scrolled to follow: a slide that is another one in the
+    /// next frame scrolls the list to it.
+    list_followed: Option<usize>,
     sorter_motion: normal::ListMotion,
     /// When a list last scrolled, a press or a finger last moved, in egui's input time.
     moved_at: f64,
@@ -668,6 +671,7 @@ impl Default for Viewer {
             sorter_columns: 1,
             folded: Vec::new(),
             list_motion: normal::ListMotion::default(),
+            list_followed: None,
             sorter_motion: normal::ListMotion::default(),
             moved_at: f64::NEG_INFINITY,
             slide_swipes: SwipeReader::default(),

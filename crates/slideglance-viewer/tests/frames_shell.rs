@@ -10,6 +10,7 @@
 //! | 「뷰어 · 좁은 창 · 찾기 단추」 | `shell_find_button` |
 //! | 「뷰어 · 좁은 창 · 더 보기」 | `shell_more` |
 //! | 「뷰어 · 읽기용 보기」 | `shell_reading` |
+//! | 「뷰어 · 슬라이드를 그리는 중」 | `shell_drawing` |
 //!
 //! The narrow-window frames are drawn at the widest window that shows their stage, found by
 //! narrowing the window from the widest down ([`stage_widths`]); the same test holds the stages
@@ -736,4 +737,57 @@ fn the_status_bar_names_the_ui_language_in_itself() {
             "{language:?}: no {name} on the start page's status bar"
         );
     }
+}
+
+/// The slides the window asks for are drawn after its first frames: until they land the previews
+/// and the slide stand as hatched places.
+#[test]
+fn the_slides_are_hatched_until_they_are_drawn_snapshot() {
+    let frame = "뷰어 · 슬라이드를 그리는 중";
+    let dir = scratch("shell-drawing");
+    let mut viewer = viewer_in(&dir);
+    viewer.open_path(&support::frame_deck(&dir, "분기 보고"));
+    support::opened(&mut viewer);
+    viewer.draw_title_bar(WINDOW_BUTTONS_WIDTH);
+    viewer.go_to(2);
+    let mut h = harness_in(viewer, Language::Korean, support::board::window(frame));
+    support::board::hold(&mut h, frame, &support::board::Options::new());
+    h.snapshot("shell_drawing");
+}
+
+/// The slide list follows the slide shown: a slide the person moved to by a key or a command, far
+/// down a long list, is brought into view.
+#[test]
+fn the_slide_list_follows_the_slide_shown() {
+    let dir = scratch("shell-list-follow");
+    let mut viewer = viewer_in(&dir);
+    viewer.open_path(&support::frame_deck(&dir, "분기 보고"));
+    support::opened(&mut viewer);
+    let mut h = harness_in(viewer, Language::Korean, (1200.0, 300.0));
+    support::settle(&mut h, |s| &s.viewer);
+    h.state_mut().viewer.go_to(4);
+    support::settle(&mut h, |s| &s.viewer);
+    h.run();
+    let list_bottom = 300.0 - KITTEST_MARGIN;
+    // The tiles drawn are the rows that meet the list: the fifth is one of them, in view.
+    let tiles: Vec<(String, Rect)> = h
+        .query_all_by_role(Role::ListItem)
+        .map(|n| {
+            (
+                n.accesskit_node()
+                    .label()
+                    .map(|l| l.to_string())
+                    .unwrap_or_default(),
+                n.rect(),
+            )
+        })
+        .collect();
+    let fifth = tiles
+        .iter()
+        .find(|(label, _)| label.starts_with("5"))
+        .unwrap_or_else(|| panic!("the fifth slide's tile is drawn: {tiles:?}"));
+    assert!(
+        fifth.1.bottom() <= list_bottom + 0.5,
+        "the fifth slide stands in view: {fifth:?}"
+    );
 }

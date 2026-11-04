@@ -477,6 +477,9 @@ fn touch_question((name, _): (&str, (f32, f32))) {
         "3",
         "4",
         "슬라이드 4 · 9를*",
+        "1",
+        "노트",
+        "메모",
         "받지 않고 시작하면 두 슬라이드*",
     ]);
     let options = match name {

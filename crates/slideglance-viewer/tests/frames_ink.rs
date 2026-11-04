@@ -1073,26 +1073,10 @@ fn both_bars_folded_snapshot() {
     frame_of(&mut h, "뷰어 · 슬라이드 쇼 · 접은 막대", "ink_folded");
 }
 
-/// An ellipse and an arrow drawn as strokes, for the frames that pick ink.
-fn ellipse_and_arrow(h: &mut Harness<'static, Framed>) {
-    run(h, Command::Pen);
-    let ellipse: Vec<Pos2> = (0..=24)
-        .map(|i| {
-            let a = i as f32 / 24.0 * std::f32::consts::TAU;
-            on_show(0.55 + 0.07 * libm::cosf(a), 0.55 + 0.17 * libm::sinf(a))
-        })
-        .collect();
-    drag(h, &ellipse);
-    drag(
-        h,
-        &[
-            on_show(0.75, 0.62),
-            on_show(0.65, 0.66),
-            on_show(0.67, 0.64),
-            on_show(0.65, 0.66),
-            on_show(0.67, 0.68),
-        ],
-    );
+/// A point of the window as shares of the show's slide.
+fn show_share(at: Pos2) -> (f32, f32) {
+    let s = show_slide();
+    ((at.x - s.min.x) / s.width(), (at.y - s.min.y) / s.height())
 }
 
 #[test]
@@ -1100,19 +1084,23 @@ fn lasso_selection_snapshot() {
     let (v, _) = opened("ink-frame-lasso");
     let mut h = framed(v, Language::Korean, WINDOW);
     show(&mut h);
-    ellipse_and_arrow(&mut h);
+    // The frame's menu stands where the pointer was, under the picked strokes.
+    let at = pos2(1440.0 + 8.0, 900.0 + 8.0);
+    let (x, y) = show_share(at);
+    run(&mut h, Command::Pen);
+    pen_line(&mut h, x - 0.06, x + 0.06, y);
     run(&mut h, Command::InkSelect);
     drag(
         &mut h,
         &[
-            on_show(0.42, 0.3),
-            on_show(0.8, 0.3),
-            on_show(0.8, 0.8),
-            on_show(0.42, 0.8),
-            on_show(0.42, 0.31),
+            on_show(x - 0.1, y - 0.1),
+            on_show(x + 0.1, y - 0.1),
+            on_show(x + 0.1, y + 0.1),
+            on_show(x - 0.1, y + 0.1),
+            on_show(x - 0.1, y - 0.09),
         ],
     );
-    secondary_press(&mut h, on_show(0.55, 0.55));
+    secondary_press(&mut h, at);
     frame_of(&mut h, "뷰어 · 슬라이드 쇼 · 올가미 선택", "ink_lasso");
 }
 
@@ -1121,10 +1109,13 @@ fn ink_selection_snapshot() {
     let (v, _) = opened("ink-frame-select");
     let mut h = framed(v, Language::Korean, WINDOW);
     show(&mut h);
-    ellipse_and_arrow(&mut h);
+    let at = pos2(1240.0 + 8.0, 900.0 + 8.0);
+    let (x, y) = show_share(at);
+    run(&mut h, Command::Pen);
+    pen_line(&mut h, x - 0.06, x + 0.06, y);
     run(&mut h, Command::InkSelect);
-    press(&mut h, on_show(0.62, 0.55), Modifiers::NONE);
-    secondary_press(&mut h, on_show(0.62, 0.55));
+    press(&mut h, at, Modifiers::NONE);
+    secondary_press(&mut h, at);
     frame_of(&mut h, "뷰어 · 슬라이드 쇼 · 잉크 선택", "ink_select");
 }
 
@@ -1229,13 +1220,33 @@ fn replay_snapshot() {
 
 /// The normal view with the show's ink kept in the file: `strokes` lines at the shares of the
 /// slide in `ys`, picked from `slide_rect`.
+/// The normal view's slide on a window of the frames' size: where a stroke written by shares of
+/// the slide stands there.
+fn normal_slide(name: &str) -> Rect {
+    let (v, _) = opened(&format!("{name}-probe"));
+    let mut h = framed(v, Language::Korean, (1616.0, 1016.0));
+    support::settle(&mut h, |s| &s.viewer);
+    slide_rect(&h)
+}
+
+/// [`kept_ink`] with one stroke that runs through `at` of the normal view's window.
+fn kept_ink_through(name: &str, at: Pos2) -> Harness<'static, Framed> {
+    let r = normal_slide(name);
+    let (x, y) = ((at.x - r.min.x) / r.width(), (at.y - r.min.y) / r.height());
+    kept_ink_at(name, x - 0.1, x + 0.1, &[y])
+}
+
 fn kept_ink(name: &str, ys: &[f32]) -> Harness<'static, Framed> {
+    kept_ink_at(name, 0.2, 0.5, ys)
+}
+
+fn kept_ink_at(name: &str, x0: f32, x1: f32, ys: &[f32]) -> Harness<'static, Framed> {
     let (v, _) = opened(name);
     let mut h = framed(v, Language::Korean, WINDOW);
     show(&mut h);
     run(&mut h, Command::Pen);
     for y in ys {
-        pen_line(&mut h, 0.2, 0.5, *y);
+        pen_line(&mut h, x0, x1, *y);
     }
     keep(&mut h);
     until(&mut h, |v| parts(v) == 1);
@@ -1257,9 +1268,9 @@ fn two_strokes_picked_snapshot() {
 
 #[test]
 fn the_ink_menu_in_the_normal_view_snapshot() {
-    let mut h = kept_ink("ink-frame-menu", &[0.5]);
-    let r = slide_rect(&h);
-    let at = r.min + vec2(0.35 * r.width(), 0.5 * r.height());
+    // The frame's menu stands at the pointer, on the picked stroke.
+    let at = pos2(765.0 + 8.0, 518.0 + 8.0);
+    let mut h = kept_ink_through("ink-frame-menu", at);
     press(&mut h, at, Modifiers::NONE);
     secondary_press(&mut h, at);
     h.get_by_label("부분 지우개");

@@ -119,7 +119,8 @@ pub fn window(name: &str) -> (f32, f32) {
 /// from the screen, which kittest's margin widens, so a frame at a class's edge (590 points,
 /// narrow below 600) is drawn in a harness as wide as the frame ([`Options::page_as_screen`]).
 pub fn screen(name: &str) -> (f32, f32) {
-    frame(name).size
+    let (w, h) = frame(name).size;
+    (w, h + 2.0 * KITTEST_MARGIN)
 }
 
 /// How a frame is held: what part of it is compared, and the words of it that stay out.
@@ -384,7 +385,10 @@ pub fn hold<S>(h: &mut Harness<'_, S>, name: &str, options: &Options) {
             .append(true)
             .open(out.join("report.jsonl"))
             .expect("the report opens");
-        writeln!(report, "{line}").expect("the report is written");
+        // One write, so lines of tests running side by side do not mix.
+        report
+            .write_all(format!("{line}\n").as_bytes())
+            .expect("the report is written");
         return;
     }
     // What a decision has not settled is listed in `known.json` and must be exactly what is
