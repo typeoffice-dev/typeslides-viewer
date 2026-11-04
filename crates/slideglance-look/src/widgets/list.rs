@@ -221,7 +221,7 @@ impl<'a> SectionedList<'a> {
         let mut response = ListResponse::default();
         let target = self
             .scroll_to
-            .and_then(|index| self.row_offset(ui, &starts, index));
+            .and_then(|index| self.row_span(ui, &starts, index));
         let across = self.across;
         // Along the list (y, or x across) and its cross size.
         let at = move |origin: egui::Pos2, along: f32, length: f32, cross: f32| match across {
@@ -258,8 +258,8 @@ impl<'a> SectionedList<'a> {
                     true => vec2(total, cross + 2.0 * cross_inset),
                     false => vec2(cross + 2.0 * cross_inset, total),
                 });
-                if let Some(y) = target {
-                    ui.scroll_to_rect(at(origin, y, self.row_height, cross), None);
+                if let Some((from, to)) = target {
+                    ui.scroll_to_rect(at(origin, from, to - from, cross), None);
                 }
                 let mut first_index = 0;
                 for (s, section) in self.sections.iter().enumerate() {
@@ -313,9 +313,11 @@ impl<'a> SectionedList<'a> {
         response
     }
 
-    /// Where the row `index` (counted across sections) starts from the list's top, unless its
-    /// section is folded.
-    fn row_offset(&self, ui: &Ui, starts: &[f32], index: usize) -> Option<f32> {
+    /// The stretch along the list to bring into view for the row `index` (counted across
+    /// sections), from the list's top, unless its section is folded: the row alone, and for the
+    /// first row of a section the section's header with it (the list's start for the first
+    /// section), so that scrolling back to the first row shows the list as it opens.
+    fn row_span(&self, ui: &Ui, starts: &[f32], index: usize) -> Option<(f32, f32)> {
         let mut first = 0;
         for (s, section) in self.sections.iter().enumerate() {
             if index < first + section.rows {
@@ -326,7 +328,13 @@ impl<'a> SectionedList<'a> {
                     .name
                     .as_ref()
                     .map_or(0.0, |name| self.header_extent(ui, name) + self.header_gap);
-                return Some(starts[s] + header + self.row_height * (index - first) as f32);
+                let row = starts[s] + header + self.row_height * (index - first) as f32;
+                let from = match (index == first, s) {
+                    (true, 0) => 0.0,
+                    (true, _) => starts[s],
+                    (false, _) => row,
+                };
+                return Some((from, row + self.row_height));
             }
             first += section.rows;
         }
