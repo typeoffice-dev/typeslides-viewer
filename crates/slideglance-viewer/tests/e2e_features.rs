@@ -504,6 +504,14 @@ fn every_frame_is_held_by_a_kittest_or_named_as_an_exception() {
             (true, None) => {}
         }
     }
+    for (frame, reason) in exceptions {
+        let kind = reason["kind"].as_str().unwrap_or("");
+        if !["page", "system", "design", "e2e"].contains(&kind) {
+            failures.push(format!(
+                "{frame}: an exception's kind is page, system, design or e2e, not {kind:?}"
+            ));
+        }
+    }
     for frame in exceptions.keys() {
         if board["frames"].get(frame).is_none() {
             failures.push(format!(

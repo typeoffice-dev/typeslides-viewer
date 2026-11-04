@@ -876,39 +876,39 @@
    "scenario": "web/touch-phone-pages"
   },
   "뷰어 · 재생하지 못한 미디어": {
-   "kind": "pending",
-   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
-   "scenario": "desktop/show-media-features"
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/show-media-frames"
   },
   "뷰어 · 슬라이드 쇼 · 자막": {
-   "kind": "pending",
-   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
-   "scenario": "desktop/show-media-features"
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/show-media-frames"
   },
   "뷰어 · 슬라이드 쇼 · 카메오": {
-   "kind": "pending",
-   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
-   "scenario": "web/show-media-features"
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/show-frames"
   },
   "뷰어 · 슬라이드 쇼 · 클릭 강조": {
-   "kind": "pending",
-   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
-   "scenario": "desktop/show-media-features"
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/show-media-frames"
   },
   "뷰어 웹 · 슬라이드 쇼": {
-   "kind": "pending",
-   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
-   "scenario": "web/show-full-screen"
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/show-frames"
   },
   "뷰어 웹 · 슬라이드 쇼 · 동영상": {
-   "kind": "pending",
-   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
-   "scenario": "web/show-media"
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/show-frames"
   },
   "뷰어 웹 · 슬라이드 쇼 · 도구 막대": {
-   "kind": "pending",
-   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
-   "scenario": "web/show-ink"
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/show-frames"
   }
  }
 }

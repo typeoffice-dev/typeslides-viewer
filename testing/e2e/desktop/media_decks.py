@@ -16,16 +16,29 @@ scenario time to act on it:
 - gif: an animated GIF of red and green, half a second each, beside the video;
 - transition: slide 5 comes in with a sound (p:sndAc) that repeats until the next sound event.
 
+The frame decks (frame-captions, frame-cameo, frame-highlight, frame-linked) give the media slide the
+content of the mockup's media frames (editor docs/design/mockup/parts/75-viewer-media.js, a 2560 by
+1440 point slide): the title 「분기 소개」, then the video, the cameo or the button at the frame's
+rectangle, so the show's capture is held to the frame:
+
+- frame-captions: the video at 1280 by 720 from (640, 360) with the caption track, its poster the
+  frame's dark gradient;
+- frame-cameo: three bullet lines and the cameo's ellipse at (1880, 880), 480 by 480;
+- frame-highlight: the pill button 「자세히 보기」 at (1840, 1100), 520 by 140, highlighted on click;
+- frame-linked: the video linked to a file that is not there.
+
 Usage: python3 -I media_decks.py <deck.pptx> <out-dir>. Prints the decks written, one name per
 line.
 """
 
 import io
+import math
 import os
 import re
 import struct
 import sys
 import wave
+import zlib
 import zipfile
 
 AUDIO = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/audio"
@@ -38,6 +51,7 @@ NS = (
 )
 
 CUE = "WEBVTT\n\n00:00:00.000 --> 00:01:00.000\nQuarterly results in one minute\n"
+FRAME_CUE = "WEBVTT\n\n00:00:00.000 --> 00:01:00.000\n올해 분기 매출은 전년보다 18% 늘었습니다.\n"
 
 CAMEO = (
     '<p:pic><p:nvPicPr><p:cNvPr id="901" name="Camera"/><p:cNvPicPr/><p:nvPr><p:ph idx="90">'
@@ -69,6 +83,107 @@ TRANSITION_SOUND = (
     '<p:transition><p:sndAc><p:stSnd loop="1"><p:snd r:embed="rIdChime" name="chime.wav"/>'
     "</p:stSnd></p:sndAc></p:transition>"
 )
+
+
+# The mockup's slide is 2560 points wide for the slide's 12192000 EMU.
+EMU = 4762.5
+
+
+def emu(points):
+    return round(points * EMU)
+
+
+def box(x, y, w, h):
+    return f'<a:xfrm><a:off x="{emu(x)}" y="{emu(y)}"/><a:ext cx="{emu(w)}" cy="{emu(h)}"/></a:xfrm>'
+
+
+def text_box(sid, name, rect, paragraphs, size, color, bold=False, spacing=None, extra=""):
+    """A text box with no insets whose lines are `paragraphs`, `size` in hundredths of a point and `spacing` the exact line height in hundredths of a point."""
+    gap = f"<a:lnSpc><a:spcPts val=\"{spacing}\"/></a:lnSpc>" if spacing else ""
+    b = ' b="1"' if bold else ""
+    paras = "".join(
+        f'<a:p><a:pPr algn="l">{gap}</a:pPr><a:r><a:rPr lang="ko-KR" sz="{size}"{b} dirty="0">'
+        f'<a:solidFill><a:srgbClr val="{color}"/></a:solidFill></a:rPr><a:t>{t}</a:t></a:r></a:p>'
+        for t in paragraphs
+    )
+    return (
+        f'<p:sp><p:nvSpPr><p:cNvPr id="{sid}" name="{name}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>'
+        f'<p:spPr>{box(*rect)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr>'
+        '<p:txBody><a:bodyPr wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t"><a:noAutofit/></a:bodyPr>'
+        f"<a:lstStyle/>{paras}</p:txBody></p:sp>"
+    )
+
+
+FRAME_VIDEO = (640, 360, 1280, 720)
+
+
+def frame_slide(text, name):
+    """The media slide (4) reduced to the content of the mockup's frame `name`."""
+    head_end = text.index("</p:grpSpPr>") + len("</p:grpSpPr>")
+    head, tail = text[:head_end], text[text.index("</p:spTree>"):]
+    title = text_box(910, "Title", (179.5, 116, 600, 106), ["분기 소개"], 3340, "1F2A37", bold=True, spacing=3960)
+    if name == "cameo":
+        bullets = text_box(
+            911, "Bullets", (179, 303.5, 1500, 216), ["• 4분기 매출 412억", "• 신규 고객 1,240곳", "• 해지율 2.1%"],
+            1838, "1F2A37", spacing=2700,
+        )
+        cameo = CAMEO.replace("</p:spTree>", "").replace(
+            '<a:xfrm><a:off x="9000000" y="4500000"/><a:ext cx="2160000" cy="1620000"/></a:xfrm>',
+            box(1880, 880, 480, 480),
+        )
+        return head + title + bullets + cameo + tail
+    if name == "highlight":
+        button = BUTTON.replace("</p:spTree>", "").replace(
+            '<a:xfrm><a:off x="9000000" y="5040000"/><a:ext cx="2160000" cy="720000"/></a:xfrm>',
+            box(1840, 1100, 520, 140),
+        ).replace('<a:avLst/>', '<a:avLst><a:gd name="adj" fmla="val 50000"/></a:avLst>', 1)
+        label = (
+            '<p:txBody><a:bodyPr anchor="ctr"><a:noAutofit/></a:bodyPr><a:lstStyle/><a:p><a:pPr algn="ctr"/>'
+            '<a:r><a:rPr lang="ko-KR" sz="1800" dirty="0"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill>'
+            "</a:rPr><a:t>자세히 보기</a:t></a:r></a:p></p:txBody>"
+        )
+        button = button.replace("</p:spPr></p:sp>", "</p:spPr>" + label + "</p:sp>")
+        return head + title + button + tail
+    # captions and linked: the video at the frame's rectangle.
+    video = re.search(r"<p:pic>(?:(?!</p:pic>).)*?<a:videoFile.*?</p:pic>", text, re.S)
+    if video is None:
+        raise SystemExit("slide 4 has no video picture")
+    moved = re.sub(r"<a:xfrm>.*?</a:xfrm>", box(*FRAME_VIDEO), video.group(0), count=1, flags=re.S)
+    moved = re.sub(r'<a:blip r:embed="[^"]+"', '<a:blip r:embed="rIdPoster"', moved, count=1)
+    return head + title + moved + tail
+
+
+def poster(w=640, h=360):
+    """The poster of the frames' video, a PNG of the mockup's `.vm-video`: a 160 degree gradient
+    from #3B4A5A through #1D2630 at 60 % to #0F141A, under a shade from clear to 35 % black over
+    its lower 38 %."""
+    stops = [(0.0, (0x3B, 0x4A, 0x5A)), (0.6, (0x1D, 0x26, 0x30)), (1.0, (0x0F, 0x14, 0x1A))]
+    angle = math.radians(160)
+    dx, dy = math.sin(angle), -math.cos(angle)
+    length = abs(w * dx) + abs(h * dy)
+    rows = bytearray()
+    for y in range(h):
+        rows.append(0)
+        for x in range(w):
+            t = min(1.0, max(0.0, ((x + 0.5 - w / 2) * dx + (y + 0.5 - h / 2) * dy) / length + 0.5))
+            for (t0, c0), (t1, c1) in zip(stops, stops[1:]):
+                if t <= t1:
+                    k = (t - t0) / (t1 - t0)
+                    colour = [c0[i] + (c1[i] - c0[i]) * k for i in range(3)]
+                    break
+            shade = max(0.0, ((y + 0.5) / h - 0.62) / 0.38) * 0.35
+            rows += bytes(round(c * (1 - shade)) for c in colour)
+
+    def chunk(kind, data):
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(bytes(rows), 9))
+        + chunk(b"IEND", b"")
+    )
 
 
 def wav(ms, hz):
@@ -125,6 +240,8 @@ def add_default(types, ext, content):
 
 def write(source, out, name):
     path = os.path.join(out, f"{name}.pptx")
+    frame = name.startswith("frame-")
+    name = name.removeprefix("frame-")
     extra = {}
     with zipfile.ZipFile(source) as zin, zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zout:
         for item in zin.infolist():
@@ -132,6 +249,8 @@ def write(source, out, name):
             text = None
             if item.filename == "ppt/slides/slide4.xml":
                 text = data.decode()
+                if frame:
+                    text = frame_slide(text, name)
                 text = text.replace(
                     "</a:xfrm></p:spPr></p:pic>",
                     '</a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>',
@@ -146,9 +265,9 @@ def write(source, out, name):
                         "</p173:trackLst></p173:tracksInfo></p:ext></p14:extLst></p14:media>",
                         1,
                     )
-                elif name == "cameo":
+                elif name == "cameo" and not frame:
                     text = text.replace("</p:spTree>", CAMEO, 1)
-                elif name == "highlight":
+                elif name == "highlight" and not frame:
                     text = text.replace("</p:spTree>", BUTTON, 1)
                 elif name == "linked":
                     text = text.replace('<p14:media r:embed="rIdA5"/>', '<p14:media r:link="rIdGone"/>', 1)
@@ -163,9 +282,12 @@ def write(source, out, name):
                     text = text.replace("</p:spTree>", GIF_PICTURE, 1)
             elif item.filename == "ppt/slides/_rels/slide4.xml.rels":
                 text = data.decode()
+                if frame and name in ("captions", "linked"):
+                    text = add_rel(text, "rIdPoster", IMAGE, "../media/poster.png")
+                    extra["ppt/media/poster.png"] = poster()
                 if name == "captions":
                     text = add_rel(text, "rIdTrack", TRACK, "../media/captions.vtt")
-                    extra["ppt/media/captions.vtt"] = CUE.encode()
+                    extra["ppt/media/captions.vtt"] = (FRAME_CUE if frame else CUE).encode()
                 elif name == "highlight":
                     text = add_rel(text, "rIdClick", AUDIO, "../media/click.wav")
                     extra["ppt/media/click.wav"] = wav(3000, 880)
@@ -189,13 +311,13 @@ def write(source, out, name):
             zout.writestr(item, text.encode() if text is not None else data)
         for part, data in extra.items():
             zout.writestr(part, data)
-    print(name)
+    print(name if not frame else "frame-" + name)
 
 
 def main():
     source, out = sys.argv[1], sys.argv[2]
     os.makedirs(out, exist_ok=True)
-    for name in ("plain", "captions", "cameo", "highlight", "linked", "bookmarks", "gif", "transition"):
+    for name in ("plain", "captions", "cameo", "highlight", "linked", "bookmarks", "gif", "transition", "frame-captions", "frame-cameo", "frame-highlight", "frame-linked"):
         write(source, out, name)
 
 

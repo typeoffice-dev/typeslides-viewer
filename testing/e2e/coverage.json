@@ -1094,6 +1094,21 @@
     },
     "desktop/perf-slides": {
       "covers": []
+    },
+    "desktop/show-media-frames": {
+      "covers": [
+        "frame:뷰어 · 재생하지 못한 미디어",
+        "frame:뷰어 · 슬라이드 쇼 · 자막",
+        "frame:뷰어 · 슬라이드 쇼 · 클릭 강조"
+      ]
+    },
+    "web/show-frames": {
+      "covers": [
+        "frame:뷰어 · 슬라이드 쇼 · 카메오",
+        "frame:뷰어 웹 · 슬라이드 쇼",
+        "frame:뷰어 웹 · 슬라이드 쇼 · 도구 막대",
+        "frame:뷰어 웹 · 슬라이드 쇼 · 동영상"
+      ]
     }
   },
   "waiting": {}
