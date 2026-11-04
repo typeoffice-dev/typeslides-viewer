@@ -131,6 +131,26 @@ eframe's canvas keeps its CSS size (the `ResizeObserver` it sizes from reports C
 there), so an emulated 2x page lays out half its points and draws them scaled up, which no
 person's display shows.
 
+## Time and memory
+
+`desktop/perf.mjs` holds three scenarios that measure the release binary on the builder's feature
+deck (203 slides) and hold it to the plan's targets (04-viewer C5):
+
+| Scenario | What it does |
+| --- | --- |
+| `desktop/perf-first-paint` | Opens the deck three times; reports the time to the window, to the deck built and to the first slide drawn, the CPU seconds and the footprint. The slide counts as drawn once its area of the window stops changing. |
+| `desktop/perf-slides` | Steps through every slide in the normal view and reports the slides that take the most memory to draw. |
+| `desktop/perf-memory` | Scrolls the slide list and the sorter, steps through every slide, plays the show (`PERF_STEP_MS`, 150 by default, between two steps) and waits for the memory to come back. Holds idle to 600 MB, the peak to 900 MB and the memory 2 minutes after the show to 600 MB. The notes name what the footprint is made of (`footprint(1)` categories) at each phase and at each new high. |
+
+Memory is the physical footprint `footprint(1)` reports, the figure Activity Monitor shows; the
+resident size is noted beside it. The graphics memory (`IOAccelerator`) is part of it. The
+machine's load changes the times and the graphics memory's lag, not the CPU seconds: compare
+builds by their CPU seconds, or by the same scenario run one after the other.
+
+`crates/slideglance-session/examples/open_cost.rs` times the opening of a PPTX file alone, and
+`testing/embed/call-cost.mjs` times the calls a host makes of the embedding (a call settles in
+the frame that takes it, so its time is the page's frame time).
+
 ## Comparing with the mockup
 
 A capture and its frame come from different renderers (the mockup is HTML that Chrome lays out

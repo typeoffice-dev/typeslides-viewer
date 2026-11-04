@@ -1080,6 +1080,15 @@
       "covers": [
         "state:PPTX로 내보내기 · 실패"
       ]
+    },
+    "desktop/perf-first-paint": {
+      "covers": []
+    },
+    "desktop/perf-memory": {
+      "covers": []
+    },
+    "desktop/perf-slides": {
+      "covers": []
     }
   },
   "waiting": {}
