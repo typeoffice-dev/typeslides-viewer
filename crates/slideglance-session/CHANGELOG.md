@@ -23,7 +23,7 @@ breaking change to it. Versions follow the workspace's.
   on is taken back from the deck and the build; `Event::InkSignatureDropped` says that a write
   dropped the digital signature of the file. `Session::write_ink_in_background`,
   `Session::settle_ink_writes`, `Session::finish_ink_writes`, `Session::take_ink_lost`,
-  `Session::take_ink_signature_dropped`, `Session::unwritten_ink` and `InkLost` are the
+  `Session::take_ink_signature_dropped`, `Session::unwritten_ink`, `UNWRITTEN_LIMIT` (the edits that wait for the writer at most) and `InkLost` are the
   session's side of it. Dropping a
   `SessionThread` waits for the ink edits answered and not yet written.
 - The PPTX package of a deck opened from memory written on request: `Session::export_package`

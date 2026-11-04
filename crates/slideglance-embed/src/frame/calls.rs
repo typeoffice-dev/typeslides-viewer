@@ -107,6 +107,10 @@ impl Call {
     }
 }
 
+/// The calls that wait for the next frame at most; a call past it is rejected with `busy`, and
+/// the host asks again once the calls before it settled.
+pub(super) const MAX_CALLS: usize = 4096;
+
 /// What the calls, the page's callbacks and the frames hand each other.
 #[derive(Default)]
 pub(super) struct Shared {
@@ -164,6 +168,13 @@ impl Shared {
             let mut shared = queue.borrow_mut();
             if shared.destroyed {
                 let error = super::convert::error("destroyed", "the view was destroyed");
+                if let Err(e) = reject.call1(&JsValue::UNDEFINED, &error) {
+                    web_sys::console::error_1(&e);
+                }
+                return;
+            }
+            if shared.calls.len() >= MAX_CALLS {
+                let error = super::convert::error("busy", "too many calls wait for the next frame");
                 if let Err(e) = reject.call1(&JsValue::UNDEFINED, &error) {
                     web_sys::console::error_1(&e);
                 }

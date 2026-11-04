@@ -246,6 +246,12 @@ impl Viewer {
             self.frame.push(FrameEvent::ShowEnded(reason));
         }
         if let Some(mut show) = self.show.take() {
+            // The show's pictures are its own: the view it returns to draws at its size.
+            let keep = self
+                .deck()
+                .and_then(|deck| deck.slides.get(show.playback.slide().unwrap_or(0)))
+                .map_or_else(String::new, |slide| slide.key.clone());
+            self.canvas.release_show(&keep);
             // What the show plays stops with it.
             show.playback.end_media();
             if let Some(host) = &self.media_host {

@@ -129,6 +129,36 @@ pub(crate) struct Landed {
     pub drawn: Result<(Arc<DrawnSlide>, Pictures), CanvasError>,
 }
 
+/// How many of the first of `sizes` (bytes each) fit `budget` together; the first always does,
+/// however large, so a picture larger than the budget is not kept waiting for ever.
+#[cfg(not(target_arch = "wasm32"))]
+fn within_budget(sizes: impl Iterator<Item = usize>, budget: usize) -> usize {
+    let mut bytes = 0usize;
+    let mut count = 0usize;
+    for size in sizes {
+        if count > 0 && bytes.saturating_add(size) > budget {
+            break;
+        }
+        bytes = bytes.saturating_add(size);
+        count += 1;
+    }
+    count
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Landed {
+    /// The bytes of the pictures that uploading this takes.
+    pub(crate) fn upload_bytes(&self) -> usize {
+        match &self.drawn {
+            Ok((_, pictures)) => pictures
+                .iter()
+                .map(|(_, image)| image.pixels.len() * 4)
+                .sum(),
+            Err(_) => 0,
+        }
+    }
+}
+
 /// One layer of a played scene: the items `items` of `frame`'s list rasterised at `scale`
 /// into the box `target`, told from others by `id`.
 #[cfg_attr(
@@ -441,11 +471,21 @@ impl Drawers {
         }
     }
 
-    /// The jobs done since the last call.
+    /// Whether drawn slides wait for a frame to upload them ([`Drawers::landed`]).
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn landed(&mut self) -> Vec<Landed> {
+    pub fn waiting_to_land(&self) -> bool {
+        !self.slides_landed.is_empty()
+    }
+
+    /// The jobs done and not yet taken, in the order they landed, as many as upload `budget`
+    /// bytes of pictures at most; the first is always taken, however large. The others wait for
+    /// the next call, so a burst of large pictures reaches the screen's memory one frame at a
+    /// time, not all in one frame.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn landed(&mut self, budget: usize) -> Vec<Landed> {
         self.receive();
-        let landed = std::mem::take(&mut self.slides_landed);
+        let count = within_budget(self.slides_landed.iter().map(Landed::upload_bytes), budget);
+        let landed: Vec<Landed> = self.slides_landed.drain(..count).collect();
         for l in &landed {
             if let Some(at) = self.in_flight.iter().position(|j| {
                 j.key == l.job.key
@@ -547,6 +587,29 @@ mod tests {
     use slideglance_draw::{DisplayList, Fill, FillRule, Paint, Path, PathItem, Rect};
 
     use super::*;
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn pictures_landing_together_go_up_a_frame_at_a_time_within_the_budget_k_times() {
+        let big = 38 << 20;
+        let budget = 40 << 20;
+        // A burst of K big pictures: each frame takes one, and the burst is gone in K frames.
+        for k in 1..=64usize {
+            let mut waiting = vec![big; k];
+            let mut frames = 0;
+            while !waiting.is_empty() {
+                let taken = within_budget(waiting.iter().copied(), budget);
+                assert_eq!(taken, 1, "{k} waiting: a frame uploads one big picture");
+                waiting.drain(..taken);
+                frames += 1;
+            }
+            assert_eq!(frames, k);
+        }
+        // Small pictures share a frame, and a picture past the budget is still taken alone.
+        assert_eq!(within_budget([10 << 20; 8].into_iter(), budget), 4);
+        assert_eq!(within_budget([100 << 20, 1].into_iter(), budget), 1);
+        assert_eq!(within_budget(std::iter::empty(), budget), 0);
+    }
 
     /// A frame of one 64 px square.
     fn square() -> Arc<Frame> {

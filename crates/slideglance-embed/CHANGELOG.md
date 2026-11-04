@@ -18,6 +18,8 @@ workspace's.
   bytes. It is drawn the way the grid of all slides draws its previews, one a still frame, the lowest
   `priority` first; an aborted `signal` rejects a request not yet drawn with `cancelled`. Other rejection
   codes: `no-deck`, `no-slide`, `bad-arguments`, `superseded` and `cannot-draw`.
+- A call made while 4096 calls wait for the next frame is rejected with `busy`; the host calls
+  again once the calls before it settled.
 
 - `view.fontHosts()`: the domains the view fetches fonts from, as a Promise of an array of strings, each
   once, in lower case and without scheme, port or path: the domain of `fontsUrl` resolved against the

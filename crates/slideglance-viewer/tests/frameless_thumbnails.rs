@@ -175,6 +175,29 @@ fn a_host_that_asks_for_thousands_is_told_to_wait() {
     assert_eq!(asked, slideglance_canvas::MAX_PIXEL_REQUESTS);
 }
 
+#[test]
+fn answers_a_host_never_takes_count_against_its_requests_k_times() {
+    use slideglance_canvas::MAX_PIXEL_REQUESTS;
+    let mut h = window("thumbs-untaken");
+    viewer(&mut h).request_thumbnail(0, 200, 0).unwrap();
+    answers(&mut h, 1);
+    // The slide is kept now: each ask is answered at once, and the host takes none.
+    for round in 0..3 {
+        let mut asked = 0;
+        for _ in 0..(2 * MAX_PIXEL_REQUESTS) {
+            match viewer(&mut h).request_thumbnail(0, 200, 0) {
+                Ok(_) => asked += 1,
+                Err(e) => assert_eq!(e, ThumbnailError::Busy),
+            }
+        }
+        assert_eq!(
+            asked, MAX_PIXEL_REQUESTS,
+            "round {round}: the answers held stopped it"
+        );
+        assert_eq!(viewer(&mut h).take_thumbnails().len(), MAX_PIXEL_REQUESTS);
+    }
+}
+
 /// A frameless viewer of the test deck with the slide size `width` by `height` (a TSX length).
 fn shaped(name: &str, width: &str, height: &str) -> egui_kittest::Harness<'static, Framed> {
     let dir = scratch(name);

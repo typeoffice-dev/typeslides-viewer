@@ -6,7 +6,7 @@ use super::{ArgValue, CallArgs, CallError, FrameEvent};
 use crate::Viewer;
 use crate::inking::rgb_of;
 use crate::settings::EraserSize;
-use crate::show_ink::{InkColor, Nib, Stroke, Tool, Width};
+use crate::show_ink::{InkColor, MAX_POINTS, Nib, Stroke, Tool, Width};
 use slideglance_model::ink::InkEffect;
 use slideglance_render::slide_size;
 
@@ -84,7 +84,8 @@ fn width_name(width: Width) -> &'static str {
 }
 
 /// The stroke a host gave back, in slide heights; `None` for one that cannot be drawn (fewer than
-/// two coordinates, a coordinate that is not finite, a tool that is not a pen's).
+/// two coordinates, a coordinate that is not finite, a tool that is not a pen's). A stroke keeps
+/// its first [`MAX_POINTS`] points, as a stroke drawn does.
 fn stroke_of(info: &StrokeInfo, height: f32) -> Option<Stroke> {
     if info.points.len() < 2
         || !info.points.len().is_multiple_of(2)
@@ -108,12 +109,14 @@ fn stroke_of(info: &StrokeInfo, height: f32) -> Option<Stroke> {
         .as_chunks::<2>()
         .0
         .iter()
+        .take(MAX_POINTS)
         .map(|p| egui::pos2(p[0] / height, p[1] / height))
         .collect();
     let force = info
         .pressure
-        .clone()
-        .filter(|f| f.len() == points.len() && f.iter().all(|v| v.is_finite()))
+        .as_ref()
+        .filter(|f| f.len() == info.points.len() / 2 && f.iter().all(|v| v.is_finite()))
+        .map(|f| f.iter().copied().take(points.len()).collect())
         .unwrap_or_default();
     let [r, g, b] = info.color;
     Some(Stroke {
@@ -377,5 +380,33 @@ impl Viewer {
         if let Some(snap) = options.snap_to_text {
             tools.not_laid_on_words = !snap;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn info(points: usize) -> StrokeInfo {
+        StrokeInfo {
+            slide: 0,
+            tool: "pen",
+            color: [0, 0, 0],
+            width: "medium",
+            points: (0..points * 2).map(|i| i as f32).collect(),
+            pressure: Some(vec![0.5; points]),
+            at: None,
+        }
+    }
+
+    #[test]
+    fn a_stroke_a_host_gives_back_keeps_its_first_points_and_their_pressure_k_times() {
+        for k in 1..=8 {
+            let stroke = stroke_of(&info(MAX_POINTS * k), 720.0).unwrap();
+            assert_eq!(stroke.points.len(), MAX_POINTS, "{k} times the bound");
+            assert_eq!(stroke.force.len(), MAX_POINTS);
+        }
+        let short = stroke_of(&info(10), 720.0).unwrap();
+        assert_eq!((short.points.len(), short.force.len()), (10, 10));
     }
 }

@@ -372,3 +372,41 @@ fn a_frameless_show_state_lists_the_media_playing_paused_and_muted() {
             .is_empty()
     );
 }
+
+/// Playing a video, leaving its slide and coming back to it K times leaves none of the media
+/// playing and holds no more than one player at a time: every player started was stopped, and
+/// the viewer's list of players is where it began.
+#[test]
+fn playing_and_leaving_a_slide_k_times_holds_one_player_at_most_and_none_after() {
+    const K: usize = 12;
+    let (mut h, recorder) = show("media-k-times");
+    recorder.take();
+    let (mut started, mut stopped) = (0usize, 0usize);
+    let mut count = |commands: Vec<HostCommand>| {
+        started += commands
+            .iter()
+            .filter(|c| matches!(c, HostCommand::Start { .. }))
+            .count();
+        stopped += commands
+            .iter()
+            .filter(|c| matches!(c, HostCommand::Stop { .. }))
+            .count();
+    };
+    for round in 0..K {
+        press(&mut h, centre(CLIP));
+        let playing = h.state().viewer.frame_state().show.unwrap().media.len();
+        assert_eq!(playing, 1, "round {round}: the video plays");
+        count(recorder.take());
+        // Another slide: the video stops with its slide.
+        assert!(run(&mut h, Command::Next));
+        assert_eq!(h.state().viewer.showing(), Some(1), "round {round}");
+        let playing = h.state().viewer.frame_state().show.unwrap().media.len();
+        assert_eq!(playing, 0, "round {round}: nothing plays on the next slide");
+        count(recorder.take());
+        assert!(run(&mut h, Command::Previous));
+        assert_eq!(h.state().viewer.showing(), Some(0), "round {round}");
+        count(recorder.take());
+    }
+    assert_eq!(started, K, "one player a round");
+    assert_eq!(started, stopped, "every player started was stopped");
+}

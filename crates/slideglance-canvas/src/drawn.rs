@@ -57,6 +57,15 @@ pub const DRAWN_LIMIT: usize = 6;
 /// 3840 by 2160 pixels and a slide list of small pictures.
 pub const PICTURE_BUDGET: usize = 160 << 20;
 
+/// The bytes of slide pictures uploaded to the screen's memory in one frame at most, one picture
+/// of a 4K show's size past it: a burst of large pictures landing together would otherwise
+/// sit in the graphics memory at once with the staging copies of each.
+#[cfg(not(target_arch = "wasm32"))]
+const UPLOAD_PER_FRAME: usize = 40 << 20;
+
+/// The drop marks the canvas keeps for slides it holds nothing of before it lets them go.
+const DROP_MARKS_KEPT: usize = 256;
+
 /// Why the canvas could not draw a slide.
 #[derive(Clone, Debug)]
 pub enum CanvasError {
@@ -465,12 +474,46 @@ impl SlideCache {
             for key in slides {
                 self.dropped.insert(key.clone(), self.drops);
             }
+            self.prune_dropped();
             for ((key, _, _), p) in &mut self.pictures {
                 if slides.contains(key) {
                     p.stale = true;
                 }
             }
         }
+    }
+
+    /// Lets go of the pictures larger than `bytes` but those of the slide `keep`, which the next
+    /// frame that needs one draws again.
+    pub fn release_larger_than(&mut self, bytes: usize, keep: &str) {
+        self.pictures
+            .retain(|(key, _, _), p| p.bytes <= bytes || key == keep);
+    }
+
+    /// Lets go of the drop marks of slides the canvas holds nothing of, once there are more
+    /// than [`DROP_MARKS_KEPT`]: a mark only stands against a drawing asked for before the drop,
+    /// and such a drawing is held, in flight or waiting. A slide edited under a key no later
+    /// build uses leaves its mark behind otherwise.
+    fn prune_dropped(&mut self) {
+        if self.dropped.len() <= DROP_MARKS_KEPT {
+            return;
+        }
+        let held: BTreeSet<&str> = self
+            .drawn
+            .keys()
+            .map(String::as_str)
+            .chain(self.pictures.keys().map(|(key, _, _)| key.as_str()))
+            .chain(self.failed.keys().map(|(key, _)| key.as_str()))
+            .chain(self.ahead.in_flight.iter().map(|job| job.key.as_str()))
+            .chain(self.ahead.wanted.iter().map(|request| request.key.as_str()))
+            .collect();
+        self.dropped.retain(|key, _| held.contains(key.as_str()));
+    }
+
+    /// The slides the canvas keeps a drop mark of ([`SlideCache::invalidate`]).
+    #[must_use]
+    pub fn drop_marks(&self) -> usize {
+        self.dropped.len()
     }
 
     /// Makes the drawing threads draw from `source` from now on, the deck of the build the
@@ -566,8 +609,13 @@ impl SlideCache {
     /// that scrolls never draws. Asks `ctx` for another frame while requests wait.
     pub fn pump(&mut self, ctx: &Context, deck: &Deck, options: &RenderOptions<'_>, still: bool) {
         #[cfg(not(target_arch = "wasm32"))]
-        for landed in self.ahead.landed() {
+        for landed in self.ahead.landed(UPLOAD_PER_FRAME) {
             self.land(ctx, landed);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.ahead.waiting_to_land() {
+            // The pictures that did not fit this frame's upload go up in the next.
+            ctx.request_repaint();
         }
         let drawn = &self.drawn;
         let kept = |key: &str, index: usize| {

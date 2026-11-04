@@ -13,7 +13,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use slideglance_canvas::{CanvasError, MAX_PIXELS_SIDE, Pixels};
+use slideglance_canvas::{CanvasError, MAX_PIXEL_REQUESTS, MAX_PIXELS_SIDE, Pixels};
 
 use crate::Viewer;
 
@@ -112,6 +112,12 @@ impl Viewer {
             return Err(ThumbnailError::BadWidth(width));
         }
         let deck = self.deck_arc().ok_or(ThumbnailError::NoDeck)?;
+        // Answers the host has not taken hold their pixels like requests that wait do.
+        if self.frame.thumbnails.waiting.len() + self.frame.thumbnails.ready.len()
+            >= MAX_PIXEL_REQUESTS
+        {
+            return Err(ThumbnailError::Busy);
+        }
         let token = self.frame.thumbnails.next;
         self.canvas
             .cache_mut()
