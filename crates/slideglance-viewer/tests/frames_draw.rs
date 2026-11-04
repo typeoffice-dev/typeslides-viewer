@@ -13,6 +13,8 @@
 //! | 「뷰어 · 그리기 · 세그먼트 지우개」 | `draw_segment_eraser` |
 //! | 「뷰어 · 그리기 · 올가미」 | `draw_lasso` |
 //! | 「뷰어 · 그리기 · 슬라이드 목록의 잉크」 | `draw_list_ink` |
+//! | 「뷰어 · 잉크 · 메모리에만 저장」 | `draw_memory` |
+//! | 「뷰어 · 잉크 · 저장 실패」 | `draw_unsaved` |
 //!
 //! The presentation is the canvas's test deck exported as a PPTX file, which the viewer imports,
 //! so the ink it draws is written into that file.
@@ -82,7 +84,8 @@ fn until(h: &mut Harness<'static, Framed>, done: impl Fn(&Viewer) -> bool) {
 fn run(h: &mut Harness<'static, Framed>, command: Command) {
     let ctx = h.ctx.clone();
     assert!(h.state_mut().viewer.run(&ctx, command), "{command:?}");
-    h.run();
+    // The slides a command asks for land over frames a run would count against its limit.
+    support::settle(h, |s| &s.viewer);
 }
 
 /// The slide on the screen before any tool is on, as the screen reader finds it.
@@ -609,4 +612,51 @@ fn the_list_with_ink_snapshot() {
         "뷰어 · 그리기 · 슬라이드 목록의 잉크",
         "draw_list_ink",
     );
+}
+
+/// Draws a stroke on the third slide of `v`, which stands in the normal view with the pen on, and
+/// waits for the bar that tells what became of the ink.
+fn stroke_and_bar(v: Viewer, frame: &str) -> Harness<'static, Framed> {
+    let mut h = framed(v, Language::Korean, support::board::window(frame));
+    support::settle(&mut h, |s| &s.viewer);
+    let slide = h.get_by_label("슬라이드 3").rect();
+    run(&mut h, Command::Draw);
+    drag(&mut h, &line(slide, 0.2, 0.6, 0.5));
+    until(&mut h, |v| v.bar().is_some());
+    support::settle(&mut h, |s| &s.viewer);
+    h
+}
+
+#[test]
+fn ink_kept_only_in_memory_is_told_once() {
+    let frame = "뷰어 · 잉크 · 메모리에만 저장";
+    let dir = scratch("draw-memory");
+    let package = std::fs::read(support::frame_pptx_in(&dir, "분기 보고.pptx")).unwrap();
+    let mut v = viewer_in(&dir);
+    v.draw_title_bar(WINDOW_BUTTONS_WIDTH);
+    assert!(v.open_bytes(
+        "분기 보고.pptx",
+        package,
+        Some(support::common::app_fonts())
+    ));
+    v.go_to(2);
+    let mut h = stroke_and_bar(v, frame);
+    h.get_by_label("이 프레젠테이션은 파일에 저장되지 않으므로 잉크는 이 창을 닫으면 사라집니다.");
+    // A page names its presentation in the browser's tab: the window has no name of its own.
+    let options = support::board::Options::new().ignore(&["분기 보고", "· 읽기 전용"]);
+    support::board::hold(&mut h, frame, &options);
+    h.snapshot("draw_memory");
+}
+
+#[test]
+fn ink_on_a_slide_written_by_hand_is_refused_with_its_reason() {
+    let frame = "뷰어 · 잉크 · 저장 실패";
+    let dir = scratch("draw-unsaved");
+    let mut v = viewer_in(&dir);
+    v.draw_title_bar(WINDOW_BUTTONS_WIDTH);
+    v.open_path(&support::frame_deck(&dir, "분기 보고"));
+    support::opened(&mut v);
+    v.go_to(2);
+    let mut h = stroke_and_bar(v, frame);
+    frame_of(&mut h, frame, "draw_unsaved");
 }

@@ -243,6 +243,17 @@ fn build_failed_editor_state(dir: &Path) -> Viewer {
     viewer
 }
 
+/// What the frames of a failed build say of their example presentation: its errors and their count
+/// are the test deck's own.
+fn build_errors() -> support::board::Options {
+    support::board::Options::new().ignore(&[
+        "슬라이드 3의 내용을*",
+        "슬라이드 3 · *",
+        "차트에 표시할 데이터가*",
+        "오류 *",
+    ])
+}
+
 /// Makes the state a frame draws in a folder of its own.
 type MakeState = fn(&Path) -> Viewer;
 
@@ -280,7 +291,7 @@ fn build_failed_editor() {
     h.get_by_label("프레젠테이션을 만들지 못했습니다");
     h.get_by_label("편집기에서 열기");
     support::settle(&mut h, |s| &s.viewer);
-    support::board::hold(&mut h, frame, &support::board::Options::new());
+    support::board::hold(&mut h, frame, &build_errors());
     h.snapshot("build_failed_editor");
 }
 
@@ -333,7 +344,7 @@ fn an_editor_that_does_not_take_the_folder_is_an_error_bar() {
     );
     h.get_by_label("프레젠테이션을 만들지 못했습니다");
     support::settle(&mut h, |s| &s.viewer);
-    support::board::hold(&mut h, frame, &support::board::Options::new());
+    support::board::hold(&mut h, frame, &build_errors());
     h.snapshot("build_editor_failed");
 }
 

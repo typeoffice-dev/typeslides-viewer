@@ -947,6 +947,11 @@ impl Viewer {
         let mut picked = None;
         let mut menu = None;
         let mut list = SectionedList::new(look, "slide list", &sections, extent);
+        // The list follows the slide shown: when it is another slide than the one the list was
+        // last scrolled to, the list scrolls to it (a slide already in view moves nothing).
+        let follow = (self.list_followed != Some(chosen)).then_some(chosen);
+        self.list_followed = Some(chosen);
+        list = list.scroll_to(follow);
         match across {
             true => list = list.across().inset(touch::STRIP_INSET),
             false => {

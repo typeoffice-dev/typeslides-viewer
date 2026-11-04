@@ -12,6 +12,8 @@
 //! | 「뷰어 · 발표자 보기 · 노트 없는 마지막 슬라이드」 | `presenter_last` |
 //! | 「뷰어 · 발표자 보기 · 창」 | `presenter_window` |
 //! | 「뷰어 · 설정 · 슬라이드 쇼」 | `settings_show` |
+//! | 「뷰어 · 발표자 보기 · 펜」 | `presenter_pen` |
+//! | 「뷰어 · 발표자 보기 · 기타 옵션」 | `presenter_more` |
 #![cfg(not(target_arch = "wasm32"))]
 
 #[path = "../../slideglance-look/tests/common/pseudo.rs"]
@@ -384,4 +386,55 @@ fn every_presenter_frame_fits_in_every_language() {
             pseudo::assert_fits_scrolled(h.output(), screen, &label);
         }
     });
+}
+
+/// The presenter view of the frames' presentation on its third slide, on the frame's display, a
+/// computer with two displays.
+fn presenter_of_frames(name: &str, frame: &str) -> Harness<'static, Framed> {
+    let dir = scratch(name);
+    let mut v = viewer_in(&dir);
+    v.open_path(&support::frame_deck(&dir, "분기 보고"));
+    support::opened(&mut v);
+    v.draw_title_bar(WINDOW_BUTTONS_WIDTH);
+    v.set_display_host(Arc::new(Displays(TWO)));
+    v.set_time_of_day(afternoon);
+    v.go_to(2);
+    v.set_view(View::Presenter);
+    drawn(v, support::board::window(frame))
+}
+
+/// What the frames say as examples: the elapsed time of their timer.
+fn presenter_options() -> support::board::Options {
+    support::board::Options::new().ignore(&["12:34", "00:*"])
+}
+
+#[test]
+fn the_pen_menu_opens_over_the_pen_button_snapshot() {
+    let frame = "뷰어 · 발표자 보기 · 펜";
+    let mut h = presenter_of_frames("presenter-pen", frame);
+    h.query_all_by_label("펜")
+        .last()
+        .expect("the pen button")
+        .click();
+    h.run();
+    assert!(
+        h.query_all_by_label("형광펜").next().is_some(),
+        "the pen menu is open"
+    );
+    support::board::hold(&mut h, frame, &presenter_options());
+    h.snapshot("presenter_pen");
+}
+
+#[test]
+fn the_more_options_menu_opens_over_its_button_snapshot() {
+    let frame = "뷰어 · 발표자 보기 · 기타 옵션";
+    let mut h = presenter_of_frames("presenter-more", frame);
+    h.get_by_label("기타 슬라이드 쇼 옵션").click();
+    h.run();
+    assert!(
+        h.query_all_by_label("검은 화면").next().is_some(),
+        "the menu is open"
+    );
+    support::board::hold(&mut h, frame, &presenter_options());
+    h.snapshot("presenter_more");
 }

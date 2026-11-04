@@ -14,6 +14,7 @@ pub mod board;
 pub mod common;
 mod drawn;
 pub mod export;
+pub mod link_deck;
 pub mod media;
 pub mod motion;
 pub mod pointer;
@@ -465,7 +466,9 @@ pub fn framed_stepping(
                 ready: false,
             },
         );
-    harness.run();
+    // The slides the window asks for land over the frames that follow: a caller that waits for
+    // them settles the harness ([`settle`]), so the run is not held to its step limit here.
+    let _ = harness.run_ok();
     harness
 }
 

@@ -122,6 +122,8 @@ fn touch_viewer_frame(name: &str) -> Viewer {
     v.set_touch_input(true);
     v.open_path(&support::frame_deck(&dir, "분기 보고"));
     support::opened(&mut v);
+    // The frames stand on the third slide.
+    v.go_to(2);
     v
 }
 
@@ -363,10 +365,13 @@ fn touch_export_snapshot() {
 
 fn downloaded(name: &str, size: (f32, f32)) -> Harness<'static, Framed> {
     let mut v = touch_viewer_frame(name);
-    v.notify(Message::new(
-        VIEWER_PDF_DOWNLOADED,
-        Args::new().text("file", "분기 보고.pdf"),
-    ));
+    v.tell_download(
+        slideglance_look::widgets::MessageKind::Info,
+        Message::new(
+            VIEWER_PDF_DOWNLOADED,
+            Args::new().text("file", "분기 보고.pdf"),
+        ),
+    );
     drawn(v, size)
 }
 
@@ -804,6 +809,7 @@ fn touch_drawing_in(name: &str, size: (f32, f32)) -> Harness<'static, Framed> {
     v.set_touch_input(true);
     v.open_path(&support::frame_pptx_in(&dir, "분기 보고.pptx"));
     support::opened(&mut v);
+    v.go_to(2);
     let mut h = drawn(v, size);
     let ctx = h.ctx.clone();
     assert!(h.state_mut().viewer.run(&ctx, Command::Draw));
