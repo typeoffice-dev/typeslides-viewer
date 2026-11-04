@@ -96,6 +96,22 @@ const MORE: [Option<Command>; 10] = [
 /// presenter view leaves out: it has neither bar.
 const MORE_BARS: std::ops::Range<usize> = 3..6;
 
+/// `rows` without the separators that no longer divide two rows: none leads, none ends and no two
+/// stand together.
+fn without_empty_groups(rows: Vec<Option<Command>>) -> Vec<Option<Command>> {
+    let mut out: Vec<Option<Command>> = Vec::with_capacity(rows.len());
+    for row in rows {
+        if row.is_none() && out.last().is_none_or(Option::is_none) {
+            continue;
+        }
+        out.push(row);
+    }
+    if out.last().is_some_and(Option::is_none) {
+        out.pop();
+    }
+    out
+}
+
 /// A rectangle of slide pixels as the screen's geometry holds it.
 fn to_rect(r: SlideRect) -> Rect {
     Rect::from_min_size(
@@ -1228,7 +1244,10 @@ impl Viewer {
                 }
                 other => *other,
             })
+            // The web viewer has no second display and no presenter view to hide or show.
+            .filter(|c| c.is_none_or(|c| c.spec().on_this_platform()))
             .collect();
+        let commands = without_empty_groups(commands);
         let rows: Vec<ShowMenuRow> = commands
             .iter()
             .map(|c| match c {
@@ -1387,5 +1406,50 @@ impl Viewer {
         if let Some(gesture) = command {
             self.gesture(ctx, gesture);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_separator_stays_only_between_two_rows() {
+        let black = Some(Command::BlackScreen);
+        let end = Some(Command::EndShow);
+        let rows = vec![
+            None,
+            black,
+            None,
+            None,
+            Some(Command::ToolsBar),
+            None,
+            end,
+            None,
+        ];
+        assert_eq!(
+            without_empty_groups(rows),
+            vec![black, None, Some(Command::ToolsBar), None, end]
+        );
+        assert!(without_empty_groups(vec![None, None]).is_empty());
+    }
+
+    #[test]
+    fn the_more_menu_of_this_build_has_only_commands_it_carries() {
+        let rows: Vec<Option<Command>> = MORE
+            .iter()
+            .filter(|c| c.is_none_or(|c| c.spec().on_this_platform()))
+            .copied()
+            .collect();
+        let has = |c: Command| rows.contains(&Some(c));
+        assert_eq!(
+            has(Command::HidePresenter),
+            cfg!(not(target_arch = "wasm32"))
+        );
+        assert_eq!(
+            has(Command::SwapDisplays),
+            cfg!(not(target_arch = "wasm32"))
+        );
+        assert!(has(Command::EndShow));
     }
 }
