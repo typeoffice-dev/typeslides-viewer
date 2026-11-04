@@ -8,6 +8,7 @@ import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { check, settle, start, using } from "./helpers.mjs";
+import { commandLine } from "./registry.mjs";
 import { BARS_AND_MESSAGE } from "./opening.mjs";
 import { fileURLToPath } from "node:url";
 import { dirname } from "node:path";
@@ -40,12 +41,36 @@ function brokenDeck(ctx) {
 /// `path` resolved and composed, as the system writes a Hangul name decomposed.
 const resolved = (path) => realpathSync(path).normalize("NFC");
 
+/// The stand-in editors this run installed, by the path of the executable inside each bundle.
+const installed = new Set();
+
+/// Ends the stand-in editors this scenario installed that are still running: a stand-in that was
+/// started but never handed a folder (the scenario failed before its press reached it) does not
+/// end by itself at once. Each pid is ended after its command line has been read back as one of
+/// the executables the scenario installed, so no other program is touched.
+async function stopEditors() {
+  const listed = execFileSync("/bin/ps", ["-axo", "pid=,command="], { encoding: "utf8", maxBuffer: 1 << 26 });
+  for (const line of listed.split("\n")) {
+    const m = line.match(/^\s*(\d+)\s+(.*)$/);
+    if (!m || ![...installed].some((executable) => m[2].startsWith(executable))) continue;
+    const pid = Number(m[1]);
+    const command = commandLine(pid);
+    if (command === null || ![...installed].some((executable) => command.startsWith(executable))) continue;
+    try {
+      process.kill(pid, "SIGKILL");
+    } catch (e) {
+      if (e.code !== "ESRCH") throw e;
+    }
+  }
+}
+
 /// The stand-in editor app at `<home>/Applications/SlideGlance Editor.app`, which writes the
 /// folders it is handed to `log`.
 function installEditor(ctx, home, log) {
   const binary = join(ctx.lane.scratch, "fake-editor");
   if (!existsSync(binary)) execFileSync("swiftc", ["-O", join(HERE, "fake-editor.swift"), "-o", binary]);
   const app = join(home, "Applications", EDITOR_APP);
+  installed.add(join(app, "Contents", "MacOS", "fake-editor"));
   mkdirSync(join(app, "Contents", "MacOS"), { recursive: true });
   copyFileSync(binary, join(app, "Contents", "MacOS", "fake-editor"));
   writeFileSync(
@@ -73,6 +98,8 @@ function installEditor(ctx, home, log) {
 export const editorScenarios = [
   {
     id: "desktop/editor-open",
+    // Whatever the scenario ended with, no stand-in editor it installed is left running.
+    cleanup: stopEditors,
     async run(ctx) {
       const title = ctx.t("viewer-slides-build-failed-title");
       const open = ctx.t("viewer-slides-open-in-editor");

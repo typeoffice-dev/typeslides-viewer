@@ -18,6 +18,9 @@ final class Delegate: NSObject, NSApplicationDelegate {
     }
 }
 
+// A stand-in that is never handed a folder ends by itself.
+DispatchQueue.main.asyncAfter(deadline: .now() + 120) { NSApp.terminate(nil) }
+
 let app = NSApplication.shared
 let delegate = Delegate()
 app.delegate = delegate
