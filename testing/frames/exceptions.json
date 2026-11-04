@@ -505,6 +505,21 @@
    "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
    "scenario": "web/fonts-loading"
   },
+  "뷰어 웹 · 글꼴을 받지 못함": {
+   "kind": "e2e",
+   "why": "The web lane (testing/e2e/web) holds the page's capture to the frame: the page draws egui in a canvas, which no kittest of the desktop code draws as the page does.",
+   "scenario": "web/fonts-absent"
+  },
+  "뷰어 웹 · 앱 글꼴 일부를 받지 못함": {
+   "kind": "e2e",
+   "why": "The web lane (testing/e2e/web) holds the page's capture to the frame: the page draws egui in a canvas, which no kittest of the desktop code draws as the page does.",
+   "scenario": "web/fonts-refused"
+  },
+  "뷰어 웹 · 느리게 실행하는 주소": {
+   "kind": "e2e",
+   "why": "The web lane (testing/e2e/web) holds the page's capture to the frame: the page draws egui in a canvas, which no kittest of the desktop code draws as the page does.",
+   "scenario": "web/slow-origin"
+  },
   "뷰어 웹 · 열기": {
    "kind": "e2e",
    "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
@@ -520,10 +535,20 @@
    "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
    "scenario": "web/cannot-open"
   },
+  "뷰어 웹 · 그리기": {
+   "kind": "e2e",
+   "why": "The web lane (testing/e2e/web) holds the page's capture to the frame: the page draws egui in a canvas, which no kittest of the desktop code draws as the page does.",
+   "scenario": "web/draw-normal"
+  },
   "뷰어 웹 · 프레젠테이션": {
    "kind": "e2e",
    "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
    "scenario": "web/presentation"
+  },
+  "뷰어 웹 · 슬라이드 쇼": {
+   "kind": "e2e",
+   "why": "The web lane (testing/e2e/web) holds the page's capture to the frame: the page draws egui in a canvas, which no kittest of the desktop code draws as the page does.",
+   "scenario": "web/show-full-screen"
   },
   "뷰어 웹 · 전체 화면이 없는 쇼": {
    "kind": "e2e",
@@ -574,6 +599,11 @@
    "kind": "e2e",
    "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
    "scenario": "web/hide-slides"
+  },
+  "뷰어 웹 · 슬라이드 쇼 · 도구 막대": {
+   "kind": "e2e",
+   "why": "The web lane (testing/e2e/web) holds the page's capture to the frame: the page draws egui in a canvas, which no kittest of the desktop code draws as the page does.",
+   "scenario": "web/show-ink"
   },
   "뷰어 웹 · 요소 선택": {
    "kind": "e2e",
@@ -855,70 +885,10 @@
    "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
    "scenario": "web/touch-phone-pages"
   },
-  "뷰어 · 슬라이드를 그리는 중": {
-   "kind": "pending",
-   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
-   "scenario": "web/normal-list-scroll-frames"
-  },
   "뷰어 · 재생하지 못한 미디어": {
    "kind": "pending",
    "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
    "scenario": "desktop/show-media-features"
-  },
-  "뷰어 · 슬라이드 쇼 · 파일 링크 확인": {
-   "kind": "pending",
-   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
-   "scenario": "desktop/show-links"
-  },
-  "뷰어 · 슬라이드 쇼 · 다른 프레젠테이션 링크 확인": {
-   "kind": "pending",
-   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
-   "scenario": "desktop/show-links"
-  },
-  "뷰어 · 슬라이드 쇼 · 프로그램 링크": {
-   "kind": "pending",
-   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
-   "scenario": "desktop/show-links"
-  },
-  "뷰어 · 슬라이드 쇼 · 매크로 링크": {
-   "kind": "pending",
-   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
-   "scenario": "desktop/show-links"
-  },
-  "뷰어 · 슬라이드 쇼 · 개체 동작 링크": {
-   "kind": "pending",
-   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
-   "scenario": "desktop/show-links"
-  },
-  "뷰어 · 슬라이드 쇼 · 링크 대상 없음": {
-   "kind": "pending",
-   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
-   "scenario": "desktop/show-links"
-  },
-  "뷰어 · 슬라이드 쇼 · 열지 않는 파일": {
-   "kind": "pending",
-   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
-   "scenario": "desktop/show-links"
-  },
-  "뷰어 · 슬라이드 쇼 · 열지 않는 위치": {
-   "kind": "pending",
-   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
-   "scenario": "desktop/show-links"
-  },
-  "뷰어 · 슬라이드 쇼 · 미디어 컨트롤": {
-   "kind": "pending",
-   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
-   "scenario": "web/show-media"
-  },
-  "뷰어 · 슬라이드 쇼 · 미디어 일시 중지": {
-   "kind": "pending",
-   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
-   "scenario": "web/show-media"
-  },
-  "뷰어 · 슬라이드 쇼 · 음소거한 미디어": {
-   "kind": "pending",
-   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
-   "scenario": "web/show-media"
   },
   "뷰어 · 슬라이드 쇼 · 자막": {
    "kind": "pending",
@@ -935,60 +905,10 @@
    "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
    "scenario": "desktop/show-media-features"
   },
-  "뷰어 · 발표자 보기 · 펜": {
-   "kind": "pending",
-   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
-   "scenario": "desktop/presenter-menus"
-  },
-  "뷰어 · 발표자 보기 · 기타 옵션": {
-   "kind": "pending",
-   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
-   "scenario": "desktop/presenter-menus"
-  },
-  "뷰어 웹 · 글꼴을 받지 못함": {
-   "kind": "pending",
-   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
-   "scenario": "web/fonts-absent"
-  },
-  "뷰어 웹 · 앱 글꼴 일부를 받지 못함": {
-   "kind": "pending",
-   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
-   "scenario": "web/fonts-refused"
-  },
-  "뷰어 웹 · 느리게 실행하는 주소": {
-   "kind": "pending",
-   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
-   "scenario": "web/slow-origin"
-  },
-  "뷰어 웹 · 그리기": {
-   "kind": "pending",
-   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
-   "scenario": "web/draw-normal"
-  },
-  "뷰어 웹 · 슬라이드 쇼": {
-   "kind": "pending",
-   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
-   "scenario": "web/show-full-screen"
-  },
   "뷰어 웹 · 슬라이드 쇼 · 동영상": {
    "kind": "pending",
    "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
    "scenario": "web/show-media"
-  },
-  "뷰어 웹 · 슬라이드 쇼 · 도구 막대": {
-   "kind": "pending",
-   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
-   "scenario": "web/show-ink"
-  },
-  "뷰어 · 잉크 · 메모리에만 저장": {
-   "kind": "pending",
-   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
-   "scenario": "web/show-ink"
-  },
-  "뷰어 · 잉크 · 저장 실패": {
-   "kind": "pending",
-   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
-   "scenario": "desktop/show-ink"
   }
  }
 }
