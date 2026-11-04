@@ -367,8 +367,8 @@ fn an_element_without_words_is_read_by_its_name_in_its_place() {
         .expect("the words slide");
     let words = words.replace(
         "      <TextBox key=\"note\"",
-        "      <Shape key=\"rule\" name=\"Rule\" geometry=\"rect\" frame={{ x: \"1cm\", y: \"4cm\", width: \"5cm\", height: \"1cm\" }} />\n      <Shape key=\"ornament\" decorative geometry=\"rect\" frame={{ x: \"1cm\", y: \"15cm\", width: \"5cm\", height: \"1cm\" }} />\n      <TextBox key=\"note\"",
-    ).replace("import { Notes, P, Slide,", "import { Notes, P, Shape, Slide,");
+        "      <Shape key=\"rule\" name=\"Rule\" geometry=\"rect\" frame={{ x: \"1cm\", y: \"4cm\", width: \"5cm\", height: \"1cm\" }} />\n      <Shape key=\"ornament\" decorative geometry=\"rect\" frame={{ x: \"1cm\", y: \"15cm\", width: \"5cm\", height: \"1cm\" }} />\n      <Shape key=\"banner\" name=\"Banner\" decorative geometry=\"rect\" frame={{ x: \"8cm\", y: \"15cm\", width: \"5cm\", height: \"1cm\" }} txBody={{ p: [{ r: [{ t: \"Banner words\" }] }] }} />\n      <Group key=\"frame\" decorative frame={{ x: \"14cm\", y: \"15cm\", width: \"5cm\", height: \"2cm\" }}>\n        <Shape key=\"inner\" name=\"Inner\" geometry=\"rect\" frame={{ x: \"0cm\", y: \"0cm\", width: \"2cm\", height: \"1cm\" }} txBody={{ p: [{ r: [{ t: \"Inner words\" }] }] }} />\n      </Group>\n      <TextBox key=\"note\"",
+    ).replace("import { Notes, P, Slide,", "import { Group, Notes, P, Shape, Slide,");
     files.insert("slides/words.tsx".into(), words.into_bytes());
     let app: Arc<AppFonts> = common::app_fonts();
     let mut v = Viewer::new(Session::view_files(files, ENTRY, Some(Arc::clone(&app))));
@@ -384,7 +384,8 @@ fn an_element_without_words_is_read_by_its_name_in_its_place() {
             "Rule",
             "Sales grew in every region this quarter, led by the north.\nCosts held.",
             "One line",
-        ]
+        ],
+        "a decorative shape, with or without words, and a decorative group's members are not read"
     );
 }
 
