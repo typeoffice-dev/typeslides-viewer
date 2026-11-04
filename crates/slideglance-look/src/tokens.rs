@@ -180,8 +180,9 @@ pub mod popover {
 pub mod menu {
     use egui::{Color32, Margin, Shadow};
 
-    /// A light row's space at its ends and above and below its text.
-    pub const LIGHT_PADDING: (f32, f32) = (14.0, 6.0);
+    /// A light row's space at its ends and above and below its text (a row 24 high, as PowerPoint's
+    /// menu rows are: 80-menu-02 of the editor's PowerPoint reference).
+    pub const LIGHT_PADDING: (f32, f32) = (14.0, 4.5);
     /// A light menu's narrowest width (mockup `.vw-ddm`).
     pub const LIGHT_MIN_WIDTH: f32 = 170.0;
     /// The space above and below a light separator (mockup `.popmenu hr`).

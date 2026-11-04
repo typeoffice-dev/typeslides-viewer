@@ -998,7 +998,8 @@ fn closed_bar_more_options_snapshot() {
     show(&mut h);
     stir(&mut h);
     run(&mut h, Command::ToolsBar);
-    secondary_press(&mut h, on_show(0.5, 0.5));
+    // The frame's pointer: its menu opens at the pointer, in the frame's own place.
+    secondary_press(&mut h, pos2(1100.0 + 8.0, 560.0 + 8.0));
     h.get_by_label("쇼 도구 막대");
     frame_of(
         &mut h,

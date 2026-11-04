@@ -660,11 +660,6 @@
    "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
    "scenario": "web/touch-loading"
   },
-  "뷰어 태블릿 · 그리기 · 더 보기": {
-   "kind": "pending",
-   "why": "Waits for decision D5 (the tablet's ink bar folds at a slide area of 737 points in the app and 772 in the frame).",
-   "scenario": "web/touch-tablet-draw"
-  },
   "뷰어 태블릿 · 기본 · 가로": {
    "kind": "e2e",
    "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",

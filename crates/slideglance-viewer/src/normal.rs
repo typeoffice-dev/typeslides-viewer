@@ -109,7 +109,7 @@ pub(crate) fn tile_parts(ahead: Ahead, waits: impl Fn(&[String]) -> bool) -> Til
 }
 
 /// The space between two previews of the slide list.
-const LIST_GAP: f32 = 14.0;
+const LIST_GAP: f32 = 18.0;
 
 /// The space the slide list leaves above its first section or preview, and under each section
 /// header (viewer.md 「치수」 슬라이드 목록 · 첫 미리 보기). A first section's header stands

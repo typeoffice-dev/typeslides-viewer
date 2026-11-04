@@ -27,6 +27,7 @@
 //! | 「뷰어 태블릿 · 설정 · 정보」 | `touch_settings_about` |
 //! | 「뷰어 태블릿 · 메시지 막대 · 좁은 폭」 | `touch_message_narrow` |
 //! | 「뷰어 태블릿 · 그리기」 | `touch_draw` |
+//! | 「뷰어 태블릿 · 그리기 · 더 보기」 | `touch_draw_more` |
 //! | 「뷰어 태블릿 · 그리기 · 막대 메뉴」 | `touch_draw_menu` |
 //! | 「뷰어 휴대폰 · 기본 · 세로」 | `phone_portrait` |
 //! | 「뷰어 휴대폰 · 기본 · 가로」 | `phone_landscape` |
@@ -793,13 +794,17 @@ fn the_touch_status_bar_keeps_its_buttons_out_of_the_safe_area() {
 /// A viewer with touch input over the frames' presentation as a PPTX file, which ink is kept
 /// in, with the ink bars open.
 fn touch_drawing(name: &str, frame: &str) -> Harness<'static, Framed> {
+    touch_drawing_in(name, support::board::window(frame))
+}
+
+fn touch_drawing_in(name: &str, size: (f32, f32)) -> Harness<'static, Framed> {
     let dir = scratch(name);
     let mut v = viewer_in(&dir);
     v.set_about(ABOUT);
     v.set_touch_input(true);
     v.open_path(&support::frame_pptx_in(&dir, "분기 보고.pptx"));
     support::opened(&mut v);
-    let mut h = drawn(v, support::board::window(frame));
+    let mut h = drawn(v, size);
     let ctx = h.ctx.clone();
     assert!(h.state_mut().viewer.run(&ctx, Command::Draw));
     h.run();
@@ -812,6 +817,25 @@ fn touch_draw_snapshot() {
     let mut h = touch_drawing("touch_draw", frame);
     support::board::hold(&mut h, frame, &support::board::Options::new());
     h.snapshot("touch_draw");
+}
+
+/// The ink bar on the split screen's 590 points, which it does not fill in one line: its 「더 보기」
+/// holds five commands. The screen is as wide as the page (the viewer reads its class from it).
+#[test]
+fn touch_draw_more_snapshot() {
+    let frame = "뷰어 태블릿 · 그리기 · 더 보기";
+    let mut h = touch_drawing_in("touch_draw_more", support::board::screen(frame));
+    let more = h
+        .query_all_by_label("더 보기")
+        .last()
+        .expect("the ink bar's 「더 보기」")
+        .rect()
+        .center();
+    tap(&mut h, more);
+    h.run();
+    let options = support::board::Options::new().page_as_screen();
+    support::board::hold(&mut h, frame, &options);
+    h.snapshot("touch_draw_more");
 }
 
 #[test]
