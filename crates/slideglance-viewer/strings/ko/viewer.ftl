@@ -10,6 +10,7 @@ viewer-signature-dropped = 이 파일은 디지털 서명이 있고, 이 변경�
 viewer-hide-memory = 이 프레젠테이션은 파일에 저장되지 않으므로 숨긴 슬라이드는 이 창을 닫으면 원래대로 돌아갑니다.
 viewer-ink-failed = 잉크를 저장하지 못했습니다. { $reason }
 viewer-ink-memory = 이 프레젠테이션은 파일에 저장되지 않으므로 잉크는 이 창을 닫으면 사라집니다.
+viewer-ink-full = 이 슬라이드에는 잉크를 더 그릴 수 없습니다.
 viewer-zoom-percent = { $percent }%
 viewer-zoom-slider = 확대/축소
 viewer-find-hit = { $index }/{ $count }

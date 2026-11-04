@@ -34,8 +34,9 @@ use crate::ink_edit::{
 };
 use crate::ink_select::{Dragging, HANDLE_REACH, start};
 use crate::keys::{
-    VIEWER_INK_FAILED, VIEWER_INK_MEMORY, VIEWER_SHOW_KEEP_INK, VIEWER_SHOW_KEEP_INK_DETAIL,
-    VIEWER_SHOW_KEEP_INK_NO, VIEWER_SHOW_KEEP_INK_YES, VIEWER_SIGNATURE_DROPPED,
+    VIEWER_INK_FAILED, VIEWER_INK_FULL, VIEWER_INK_MEMORY, VIEWER_SHOW_KEEP_INK,
+    VIEWER_SHOW_KEEP_INK_DETAIL, VIEWER_SHOW_KEEP_INK_NO, VIEWER_SHOW_KEEP_INK_YES,
+    VIEWER_SIGNATURE_DROPPED,
 };
 use crate::show_ink::{InkColor, ShowInk, Stroke, Width};
 use crate::shown::Shown;
@@ -151,6 +152,12 @@ impl Viewer {
                 .awaiting_build(self.deck_arc().map(|d| Arc::as_ptr(&d) as usize));
         }
         self.release_drawn();
+        // The notice that a slide takes no more ink stays through the answers of the strokes
+        // that were taken before it; a warning replaces it.
+        let full = self
+            .ink_bar
+            .clone()
+            .filter(|(_, message)| *message == Message::from(VIEWER_INK_FULL));
         self.ink_bar = match result {
             Ok(InkSaved {
                 saved: Saved::File, ..
@@ -175,6 +182,17 @@ impl Viewer {
                 ),
             )),
         };
+        if let Some(full) = full
+            && !matches!(self.ink_bar, Some((MessageKind::Warning, _)))
+        {
+            self.ink_bar = Some(full);
+        }
+    }
+
+    /// A stroke was refused because its slide holds the most strokes it may
+    /// ([`crate::ink_edit::SLIDE_STROKES`]): the bar says so.
+    pub(crate) fn ink_full(&mut self) {
+        self.ink_bar = Some((MessageKind::Info, Message::from(VIEWER_INK_FULL)));
     }
 
     /// The session could not write the ink it had kept and took it back: the steps this window
@@ -529,6 +547,13 @@ impl Viewer {
                 })
                 .collect(),
         };
+        let Some(deck) = self.deck_arc() else {
+            return false;
+        };
+        if !self.ink.has_room(&deck, slide, self.ink.clipboard.len()) {
+            self.ink_full();
+            return false;
+        }
         let (marks, pens): (Vec<InkTrace>, Vec<InkTrace>) = self
             .ink
             .clipboard

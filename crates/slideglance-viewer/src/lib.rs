@@ -86,6 +86,7 @@ mod hiding;
 mod hosts;
 mod ink_aids;
 mod ink_edit;
+pub use ink_edit::SLIDE_STROKES;
 mod ink_replay;
 mod ink_ruler;
 mod ink_segments;
