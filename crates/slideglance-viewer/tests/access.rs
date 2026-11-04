@@ -354,6 +354,40 @@ fn the_slide_shown_is_read_in_reading_order_while_the_setting_is_on() {
     );
 }
 
+/// An element with neither words nor alternative text keeps its place in the reading order and
+/// is read by its name (PowerPoint's 「읽는 순서」 pane lists such an element by name), and a
+/// decorative one is left out.
+#[test]
+fn an_element_without_words_is_read_by_its_name_in_its_place() {
+    let dir = scratch("access-reading-name");
+    let mut files = test_deck();
+    let words = files
+        .get("slides/words.tsx")
+        .map(|b| String::from_utf8(b.clone()).unwrap())
+        .expect("the words slide");
+    let words = words.replace(
+        "      <TextBox key=\"note\"",
+        "      <Shape key=\"rule\" name=\"Rule\" geometry=\"rect\" frame={{ x: \"1cm\", y: \"4cm\", width: \"5cm\", height: \"1cm\" }} />\n      <Shape key=\"ornament\" decorative geometry=\"rect\" frame={{ x: \"1cm\", y: \"15cm\", width: \"5cm\", height: \"1cm\" }} />\n      <TextBox key=\"note\"",
+    ).replace("import { Notes, P, Slide,", "import { Notes, P, Shape, Slide,");
+    files.insert("slides/words.tsx".into(), words.into_bytes());
+    let app: Arc<AppFonts> = common::app_fonts();
+    let mut v = Viewer::new(Session::view_files(files, ENTRY, Some(Arc::clone(&app))));
+    v.set_app_fonts(Some(app));
+    v.set_about(ABOUT);
+    v.set_app_data(support::app_data(&dir));
+    v.answer_open();
+    let h = harness(v);
+    assert_eq!(
+        read_slide(&h),
+        [
+            "Quarterly report",
+            "Rule",
+            "Sales grew in every region this quarter, led by the north.\nCosts held.",
+            "One line",
+        ]
+    );
+}
+
 #[test]
 fn the_focus_ring_shows_after_the_keyboard_and_after_a_press_only_when_asked() {
     let dir = scratch("access-focus");

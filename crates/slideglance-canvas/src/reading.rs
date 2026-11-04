@@ -2,11 +2,16 @@
 //! in reading order.
 //!
 //! The reading order is the order of the slide's shape tree (`p:spTree`), which is the order
-//! PowerPoint's 「읽기 순서」 pane lists and a screen reader reads; a group is read where it
-//! stands, its alternative text before its members. An element marked hidden (`hidden`) or
-//! decorative (`adec:decorative`) is not read. An element's alternative text is its
+//! PowerPoint's 「읽는 순서」 pane numbers and its Tab key walks (PowerPoint 16.114 measured on
+//! decks of shapes in scrambled tree order: placeholders hold their place in the tree, not the
+//! title first); a group is one entry where it stands, its alternative text before its
+//! members. An element marked hidden (`hidden`) or decorative (`adec:decorative`), and every
+//! member of a hidden or decorative group, is not read. An element's alternative text is its
 //! description (`descr`), else its title; its words are its paragraphs, a table's are its cells
-//! row by row. Fields are read with the text the deck holds for them.
+//! row by row. Fields are read with the text the deck holds for them. An element with neither
+//! alternative text nor words (an empty placeholder or text box, a picture, a connector, a
+//! chart, a diagram, an embedded object) keeps its place and is read by its name, as the pane
+//! lists it.
 //!
 //! The walk reads one slide's model and keeps nothing: an edit that changes the slide gives the
 //! next frame's walk its new words, and no other slide is read.
@@ -21,17 +26,24 @@ pub struct Reading {
     pub alt: Option<String>,
     /// The element's words, a paragraph or a table cell a line.
     pub text: Option<String>,
+    /// The element's name, set only when it has neither alternative text nor words.
+    pub name: Option<String>,
 }
 
 impl Reading {
-    /// What is read: the alternative text, then the words, a line each.
+    /// What is read: the alternative text, then the words, a line each; the name of an
+    /// element that has neither.
     #[must_use]
     pub fn spoken(&self) -> String {
-        [self.alt.as_deref(), self.text.as_deref()]
-            .into_iter()
-            .flatten()
-            .collect::<Vec<_>>()
-            .join("\n")
+        [
+            self.alt.as_deref(),
+            self.text.as_deref(),
+            self.name.as_deref(),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join("\n")
     }
 }
 
@@ -90,7 +102,7 @@ fn read_group(group: &p::GroupShape, out: &mut Vec<Reading>) {
 }
 
 /// Adds the element whose properties are `props` and whose words are `text`, unless it is
-/// hidden, decorative or has nothing to read.
+/// hidden, decorative or has nothing to read, not even a name.
 fn push(out: &mut Vec<Reading>, props: Option<&a::NonVisualDrawingProps>, text: Option<String>) {
     if skipped(props) {
         return;
@@ -103,8 +115,16 @@ fn push(out: &mut Vec<Reading>, props: Option<&a::NonVisualDrawingProps>, text: 
             .find(|s| !s.is_empty())
             .map(str::to_owned)
     });
-    let reading = Reading { alt, text };
-    if reading.alt.is_some() || reading.text.is_some() {
+    let name = match (&alt, &text) {
+        (None, None) => props
+            .and_then(|p| p.name.as_deref())
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+            .map(str::to_owned),
+        _ => None,
+    };
+    let reading = Reading { alt, text, name };
+    if reading.alt.is_some() || reading.text.is_some() || reading.name.is_some() {
         out.push(reading);
     }
 }
@@ -274,5 +294,182 @@ mod tests {
         let s = slide(vec![group, text_shape("B", &["after"])]);
         let spoken: Vec<String> = slide_reading(&s).iter().map(Reading::spoken).collect();
         assert_eq!(spoken, ["Two boxes", "inside", "after"]);
+    }
+
+    // The tests below follow decks measured in PowerPoint 16.114 (its 「읽는 순서」 pane's numbers
+    // and its Tab key's walk over shapes written in scrambled tree order).
+
+    fn marked(
+        mut c_nv_pr: Option<Box<a::NonVisualDrawingProps>>,
+        hidden: bool,
+        decorative: bool,
+    ) -> Option<Box<a::NonVisualDrawingProps>> {
+        if let Some(p) = c_nv_pr.as_mut() {
+            p.hidden = hidden.then_some(true);
+            if decorative {
+                p.ext_lst = Some(Box::new(a::NonVisualDrawingPropsExtensionList {
+                    ext: vec![a::NonVisualDrawingPropsExtension {
+                        decorative: Some(Box::new(slideglance_model::schema::adec::Decorative {
+                            val: Some(true),
+                            ..Default::default()
+                        })),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }));
+            }
+        }
+        c_nv_pr
+    }
+
+    fn group(
+        name: &str,
+        descr: Option<&str>,
+        hidden: bool,
+        decorative: bool,
+        members: Vec<p::GroupShapeChoiceChoice>,
+    ) -> p::GroupShapeChoiceChoice {
+        p::GroupShapeChoiceChoice::GrpSp(Box::new(p::GroupShape {
+            nv_grp_sp_pr: Some(Box::new(p::GroupShapeNonVisual {
+                c_nv_pr: marked(props(name, descr), hidden, decorative),
+                ..Default::default()
+            })),
+            choice: members,
+            ..Default::default()
+        }))
+    }
+
+    fn spoken(s: &Slide) -> Vec<String> {
+        slide_reading(s).iter().map(Reading::spoken).collect()
+    }
+
+    /// Shapes written title last are read in the tree's order: a placeholder keeps its place
+    /// (the pane numbered T1, BODY, TITLE, GRP, TBL, T6 as the tree holds them).
+    #[test]
+    fn a_title_written_late_is_read_late() {
+        let s = slide(vec![
+            text_shape("T1", &["T1-bottom-right"]),
+            text_shape("BODY", &["BODY-text"]),
+            text_shape("TITLE", &["TITLE-text"]),
+            text_shape("T6", &["T6-top-left"]),
+        ]);
+        assert_eq!(
+            spoken(&s),
+            ["T1-bottom-right", "BODY-text", "TITLE-text", "T6-top-left"]
+        );
+    }
+
+    /// A group is one entry, then its members in tree order, nested groups likewise (Tab walked
+    /// GRP, G-second, G-first for a group whose members were written second then first).
+    #[test]
+    fn a_groups_members_follow_it_in_tree_order() {
+        let inner = group(
+            "GN2",
+            Some("inner"),
+            false,
+            false,
+            vec![text_shape("N2a", &["N2a-text"])],
+        );
+        let s = slide(vec![
+            group(
+                "GRP",
+                Some("group alt"),
+                false,
+                false,
+                vec![
+                    text_shape("G2", &["G-second"]),
+                    text_shape("G1", &["G-first"]),
+                    inner,
+                    text_shape("N3", &["N3-text"]),
+                ],
+            ),
+            text_shape("LAST", &["LAST-text"]),
+        ]);
+        assert_eq!(
+            spoken(&s),
+            [
+                "group alt",
+                "G-second",
+                "G-first",
+                "inner",
+                "N2a-text",
+                "N3-text",
+                "LAST-text"
+            ]
+        );
+    }
+
+    /// The pane leaves a decorative group out with its members (an accessibility node is
+    /// decorative when it or an ancestor is) and numbers a hidden one; nothing of either is
+    /// read, as the Tab key skips a hidden group with its members.
+    #[test]
+    fn a_decorative_or_hidden_group_is_not_read_with_its_members() {
+        let s = slide(vec![
+            text_shape("A", &["A"]),
+            group(
+                "GH",
+                None,
+                true,
+                false,
+                vec![text_shape("HC", &["HC-text"])],
+            ),
+            group(
+                "GD",
+                None,
+                false,
+                true,
+                vec![text_shape("DC", &["DC-text"])],
+            ),
+            text_shape("B", &["B"]),
+        ]);
+        assert_eq!(spoken(&s), ["A", "B"]);
+    }
+
+    /// An element with neither alternative text nor words keeps its place in the order and is
+    /// read by its name, as the pane lists an empty placeholder, an empty text box, a
+    /// connector, a chart and a group without a description by name.
+    #[test]
+    fn an_element_without_words_is_read_by_its_name_in_its_place() {
+        let connector = p::GroupShapeChoiceChoice::CxnSp(Box::new(p::Connector {
+            nv_cxn_sp_pr: Some(Box::new(p::ConnectorNonVisual {
+                c_nv_pr: props("CXN", None),
+                ..Default::default()
+            })),
+            ..Default::default()
+        }));
+        let chart = p::GroupShapeChoiceChoice::GraphicFrame(Box::new(p::GraphicalObjectFrame {
+            nv_graphic_frame_pr: Some(Box::new(p::GraphicalObjectFrameNonVisual {
+                c_nv_pr: props("Chart ko-KR", None),
+                ..Default::default()
+            })),
+            ..Default::default()
+        }));
+        let s = slide(vec![
+            text_shape("EMPTYPH", &[]),
+            text_shape("A", &["A-text"]),
+            connector,
+            group(
+                "GN",
+                None,
+                false,
+                false,
+                vec![text_shape("N1", &["N1-text"])],
+            ),
+            chart,
+            picture("PIC", "picture alt", false),
+            text_shape("   ", &[]),
+        ]);
+        assert_eq!(
+            spoken(&s),
+            [
+                "EMPTYPH",
+                "A-text",
+                "CXN",
+                "GN",
+                "N1-text",
+                "Chart ko-KR",
+                "picture alt"
+            ]
+        );
     }
 }
