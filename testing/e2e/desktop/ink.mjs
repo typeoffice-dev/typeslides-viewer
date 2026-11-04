@@ -69,8 +69,13 @@ function onSlide(w, x, y) {
 }
 
 /// A stroke through the shares `points` of the show's slide.
+/// The pen takes the pointer's place once a frame, so the points of a stroke are posted further
+/// apart than a frame of a loaded machine lasts; at 30 ms a stroke lost its corners and a rough
+/// box was recognised as an ellipse.
+const STROKE_GAP_MS = 120;
+
 async function stroke(app, w, points, what) {
-  await app.path(points.map(([x, y]) => onSlide(w, x, y)), what);
+  await app.path(points.map(([x, y]) => onSlide(w, x, y)), what, true, STROKE_GAP_MS);
   await settle(400);
 }
 
@@ -238,6 +243,10 @@ export const inkScenarios = [
           await app.waitFor(named("copy-ink"), "the ink menu's 「잉크 복사」", 5000);
           await app.capture(join(evidence, "show-ink-menu.png"));
           await app.key(KEY_CODES.Escape, [], "closing the ink menu");
+          // The key that follows is given once the menu is gone: both reach the window in one
+          // frame when posted together, and under load the copy then finds no picked strokes.
+          await app.waitGone(named("copy-ink"), "the ink menu closed", 5000);
+          await settle(400);
           await app.key(KEY_CODES.C, ["cmd"], "⌘C");
           await app.until("the copy's line on the clipboard", async () =>
             execFileSync("pbpaste", { encoding: "utf8" }).startsWith("SlideGlance ink"), 10000);
@@ -249,9 +258,18 @@ export const inkScenarios = [
           // Ending the show asks whether to keep the ink; 「예」 writes it into the file.
           await app.key(KEY_CODES.Escape, [], "Esc: the tool off");
           await settle(500);
-          await app.key(KEY_CODES.Escape, [], "Esc: the show ends");
           const prompt = { role: "AXStaticText", contains: ctx.t("viewer-show-keep-ink").slice(0, 10) };
-          await app.waitFor(prompt, "the prompt 「잉크 주석을 유지하시겠습니까?」", 10000);
+          // The Esc that ends the show is given again when the prompt does not come: an Esc the
+          // window reads before it has dropped the tool or the picked strokes only drops those.
+          for (let tries = 1; ; tries++) {
+            await app.key(KEY_CODES.Escape, [], "Esc: the show ends");
+            try {
+              await app.waitFor(prompt, "the prompt 「잉크 주석을 유지하시겠습니까?」", 6000);
+              break;
+            } catch (e) {
+              if (tries >= 3) throw e;
+            }
+          }
           await app.capture(join(evidence, "keep-prompt.png"));
           await app.press({ role: "AXButton", name: ctx.t("viewer-show-keep-ink-yes") }, 0, "「예」");
           await app.until("the show's ink written into the file", async () => inkParts(file) > before + 1, 20000);
@@ -310,7 +328,7 @@ export const inkScenarios = [
           // A drag the window reads while it is still busy with the menu closing can be lost: a
           // person would drag again, so the scenario does, up to three times.
           for (let tries = 0; tries < 3 && digest(file) === unerased; tries++) {
-            await app.path([at(0.65, 0.25), at(0.65, 0.4)], "the part eraser across the box's top");
+            await app.path([at(0.65, 0.25), at(0.65, 0.4)], "the part eraser across the box's top", true, 120);
             await settle(2500);
           }
           await app.capture(join(evidence, "normal-part-eraser.png"));
