@@ -331,7 +331,7 @@ func clicks(at: CGPoint, count: Int) -> Bool {
 /// `from`, dragged events along the line, a release at `to`. The pointer stays at `to`.
 /// A drag with the left button through `points`: a press at the first, moves through the rest,
 /// a release at the last, each step 30 ms apart.
-func path(_ points: [CGPoint], release: Bool = true) -> Bool {
+func path(_ points: [CGPoint], release: Bool = true, gap: UInt32 = 30_000) -> Bool {
     guard let source = CGEventSource(stateID: .hidSystemState), let first = points.first,
           let last = points.last else { return false }
     func send(_ type: CGEventType, _ at: CGPoint) -> Bool {
@@ -341,7 +341,7 @@ func path(_ points: [CGPoint], release: Bool = true) -> Bool {
             e.setIntegerValueField(.mouseEventClickState, value: 1)
         }
         e.post(tap: .cghidEventTap)
-        usleep(30_000)
+        usleep(gap)
         return true
     }
     guard send(.mouseMoved, first), send(.leftMouseDown, first) else { return false }
@@ -456,7 +456,7 @@ func answer(_ req: [String: Any]) -> [String: Any] {
         return ["ok": drag(from: from, to: to, steps: req["steps"] as? Int ?? 8)]
     case "path":
         let raw = req["points"] as? [[Double]] ?? []
-        return ["ok": path(raw.filter { $0.count == 2 }.map { CGPoint(x: $0[0], y: $0[1]) }, release: req["release"] as? Bool ?? true)]
+        return ["ok": path(raw.filter { $0.count == 2 }.map { CGPoint(x: $0[0], y: $0[1]) }, release: req["release"] as? Bool ?? true, gap: UInt32((req["gapMs"] as? Int ?? 30) * 1000))]
     case "front":
         let front = NSWorkspace.shared.frontmostApplication
         return ["ok": true, "pid": front?.processIdentifier ?? 0, "name": front?.localizedName ?? ""]
