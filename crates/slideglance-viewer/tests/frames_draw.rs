@@ -708,6 +708,6 @@ fn a_slide_that_holds_the_most_strokes_refuses_one_more_snapshot() {
     // does not fix: a few of them differ by a pixel or two from run to run.
     h.snapshot_options(
         "draw_ink_full",
-        &egui_kittest::SnapshotOptions::new().failed_pixel_count_threshold(400usize),
+        &egui_kittest::SnapshotOptions::new().max_failed_pixels(400usize),
     );
 }
