@@ -187,7 +187,7 @@ fn a_presentation_being_read_is_told_until_it_opens() {
     let shown = status_line(&mut v);
     let korean = Localizer::new(Language::Korean, &resources());
     let has = |texts: &[String], text: &str| texts.iter().any(|t| t.contains(text));
-    assert!(has(&shown, "파일을 읽는 중 · 12.4/31 MB"), "{shown:?}");
+    assert!(has(&shown, "파일을 읽는 중 · 12.4/31.0 MB"), "{shown:?}");
     assert!(
         has(&shown, &korean.text(keys::VIEWER_OPENING_TITLE).to_string()),
         "{shown:?}"

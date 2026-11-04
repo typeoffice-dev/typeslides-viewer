@@ -1,0 +1,258 @@
+{
+ "decisions": {
+  "D1": "Slide list previews: 192 x 108 with a row pitch of 122 in the frame; the app draws 204 x 114.75 with 134.75. Resolved in code when the app follows the frame.",
+  "D3": "Menus of the show and of the ink bars: the frame draws them at fixed places of its own and with rows of its own; the app opens them against the button that opened them. Waits for the decision on the board.",
+  "D4": "The toolbar 더 보기 menu: the frame has a row pitch of 32, the app of 27.",
+  "D10": "The build failure frames draw the slide list of an earlier build; the app lists no slide when the first build failed.",
+  "D11": "The all-slides grid: the node of a preview holds the picture alone and the number stands 10 below it.",
+  "D12": "A presentation being opened: the frame draws the section header, the slide position and the numbers of the hatched list; the app draws the hatched previews alone.",
+  "D13": "The download message of the web page stands in the frame where the browser puts its own download chip.",
+  "D14": "The touch dialog sheets: the frame lays out the page of a touch device; the kittest draws the desktop code at that size.",
+  "D15": "The frame draws the presenter view as hidden (「발표자 보기 숨기기」); the kittest has one display and shows 「발표자 보기 표시」."
+ },
+ "known": {
+  "뷰어 · 프레젠테이션을 빌드하는 중": {
+   "missing": {
+    "실적": "D12"
+   },
+   "moved": {
+    "한국어": "D12"
+   }
+  },
+  "뷰어 태블릿 · 프레젠테이션을 만드는 중": {
+   "missing": {
+    "실적": "D12"
+   },
+   "moved": {
+    "한국어": "D12"
+   }
+  },
+  "뷰어 태블릿 · 파일을 읽는 중": {
+   "missing": {},
+   "moved": {
+    "한국어": "D12"
+   }
+  },
+  "뷰어 · 편집기에서 열지 못함": {
+   "missing": {
+    "실적": "D10",
+    "3": "D10",
+    "4": "D10",
+    "5": "D10",
+    "슬라이드 3의 내용을 읽을 수 없습니다": "D10",
+    "슬라이드 3 · 분기 핵심 지표": "D10",
+    "차트에 표시할 데이터가 없습니다": "D10",
+    "슬라이드 3 · 차트": "D10",
+    "오류 2": "D10"
+   },
+   "moved": {
+    "1": "D10",
+    "2": "D10"
+   }
+  },
+  "뷰어 · 빌드하지 못한 프레젠테이션 · 편집기에서 열기": {
+   "missing": {
+    "실적": "D10",
+    "3": "D10",
+    "4": "D10",
+    "5": "D10",
+    "슬라이드 3의 내용을 읽을 수 없습니다": "D10",
+    "슬라이드 3 · 분기 핵심 지표": "D10",
+    "차트에 표시할 데이터가 없습니다": "D10",
+    "슬라이드 3 · 차트": "D10",
+    "오류 2": "D10"
+   },
+   "moved": {
+    "1": "D10",
+    "2": "D10"
+   }
+  },
+  "뷰어 · 그리기 · 막대 메뉴": {
+   "missing": {},
+   "moved": {
+    "위쪽에 두기": "D3",
+    "아래쪽에 두기": "D3",
+    "왼쪽에 두기": "D3",
+    "오른쪽에 두기": "D3",
+    "접기": "D3",
+    "닫기": "D3"
+   }
+  },
+  "뷰어 · 그리기 · 색과 굵기": {
+   "missing": {},
+   "moved": {
+    "잉크 색": "D3",
+    "펜 굵기": "D3",
+    "잉크 효과": "D3",
+    "부분 지우개 크기": "D3"
+   }
+  },
+  "뷰어 휴대폰 · 대화상자 시트": {
+   "missing": {},
+   "moved": {
+    "받지 않은 글꼴이 있습니다": "D14"
+   }
+  },
+  "뷰어 태블릿 · 대화상자 · 좁은 폭": {
+   "missing": {
+    "메모": "D14"
+   },
+   "moved": {
+    "노트": "D14",
+    "취소": "D14",
+    "그대로 시작": "D14",
+    "받고 시작": "D14"
+   }
+  },
+  "뷰어 · 슬라이드 쇼 · 막대 메뉴": {
+   "missing": {},
+   "moved": {
+    "위쪽에 두기": "D3",
+    "아래쪽에 두기": "D3",
+    "왼쪽에 두기": "D3",
+    "오른쪽에 두기": "D3",
+    "고정": "D3",
+    "접기": "D3",
+    "닫기": "D3"
+   }
+  },
+  "뷰어 · 슬라이드 쇼 · 막대를 닫은 기타 옵션": {
+   "missing": {
+    "발표자 보기 숨기기": "D15"
+   },
+   "moved": {
+    "검은 화면": "D3",
+    "흰 화면": "D3",
+    "쇼 도구 막대": "D3",
+    "✓ 잉크 도구 막대": "D3",
+    "화면 전환": "D3",
+    "쇼 마침": "D3"
+   }
+  },
+  "뷰어 · 슬라이드 쇼 · 잉크 선택": {
+   "missing": {},
+   "moved": {
+    "잉크 삭제": "D3",
+    "잉크 색": "D3",
+    "펜 굵기": "D3",
+    "부분 지우개": "D3"
+   }
+  },
+  "뷰어 · 슬라이드 쇼 · 올가미 선택": {
+   "missing": {
+    "잉크 효과": "D3"
+   },
+   "moved": {
+    "잉크 삭제": "D3",
+    "잉크 복사": "D3",
+    "잉크 붙여넣기": "D3",
+    "잉크 색": "D3",
+    "펜 굵기": "D3",
+    "부분 지우개": "D3"
+   }
+  },
+  "뷰어 · 슬라이드 쇼 · 색과 굵기": {
+   "missing": {},
+   "moved": {
+    "잉크 색": "D3",
+    "펜 굵기": "D3"
+   }
+  },
+  "뷰어 · 슬라이드 쇼 · 펜 메뉴의 잉크 도구": {
+   "missing": {},
+   "moved": {
+    "펜": "D3",
+    "형광펜": "D3",
+    "지우개": "D3",
+    "부분 지우개": "D3",
+    "잉크 선택": "D3",
+    "잉크 색": "D3",
+    "펜 굵기": "D3",
+    "직선": "D3",
+    "자": "D3",
+    "슬라이드의 모든 잉크 지우기": "D3",
+    "펜 끄기": "D3"
+   }
+  },
+  "뷰어 · 슬라이드 쇼 · 도구 막대 다시 열기": {
+   "missing": {
+    "발표자 보기 숨기기": "D15"
+   },
+   "moved": {
+    "검은 화면": "D3",
+    "흰 화면": "D3",
+    "✓ 쇼 도구 막대": "D3",
+    "잉크 도구 막대": "D3",
+    "화면 전환": "D3",
+    "쇼 마침": "D3"
+   }
+  },
+  "뷰어 · 잉크 메뉴": {
+   "missing": {},
+   "moved": {
+    "잉크 삭제": "D3",
+    "잉크 색": "D3",
+    "펜 굵기": "D3",
+    "부분 지우개": "D3"
+   }
+  },
+  "뷰어 · 좁은 창 · 더 보기": {
+   "missing": {},
+   "moved": {
+    "슬라이드에서 찾기": "D4"
+   }
+  },
+  "뷰어 · 슬라이드 쇼 · 모든 슬라이드": {
+   "missing": {},
+   "moved": {
+    "1": "D11",
+    "2": "D11",
+    "3": "D11",
+    "4 · 숨긴 슬라이드": "D11",
+    "5": "D11"
+   }
+  },
+  "뷰어 · 슬라이드 쇼 · 기타 옵션": {
+   "missing": {},
+   "moved": {
+    "검은 화면": "D3",
+    "흰 화면": "D3",
+    "✓ 쇼 도구 막대": "D3",
+    "✓ 잉크 도구 막대": "D3",
+    "발표자 보기 표시": "D3",
+    "화면 전환": "D3",
+    "쇼 마침": "D3"
+   }
+  },
+  "뷰어 · 슬라이드 쇼 · 펜": {
+   "missing": {},
+   "moved": {
+    "펜": "D3",
+    "형광펜": "D3",
+    "지우개": "D3",
+    "부분 지우개": "D3",
+    "잉크 선택": "D3",
+    "잉크 색": "D3",
+    "펜 굵기": "D3",
+    "직선": "D3",
+    "슬라이드의 모든 잉크 지우기": "D3",
+    "펜 끄기": "D3"
+   }
+  },
+  "뷰어 휴대폰 · PDF 내려받음": {
+   "missing": {
+    "3": "D13"
+   },
+   "moved": {
+    "「분기 보고.pdf」 파일을 내려받았습니다.": "D13",
+    "2": "D13"
+   }
+  },
+  "뷰어 태블릿 · PDF 내려받음": {
+   "missing": {},
+   "moved": {
+    "「분기 보고.pdf」 파일을 내려받았습니다.": "D13"
+   }
+  }
+ }
+}

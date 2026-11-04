@@ -1,0 +1,999 @@
+{
+ "exceptions": {
+  "뷰어 · 어둡게 · 기본": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/settings-theme"
+  },
+  "뷰어 · 어둡게 · 프레젠테이션 없음": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/settings-theme"
+  },
+  "뷰어 · 어둡게 · 설정 · 일반": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/settings-theme"
+  },
+  "뷰어 · 좁은 창": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/narrow-window"
+  },
+  "뷰어 · 프레젠테이션 없음": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/recent-list"
+  },
+  "뷰어 · PPTX 파일": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/open-pptx"
+  },
+  "뷰어 · PPTX가 바뀌어 다시 가져옴": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/pptx-reimport"
+  },
+  "뷰어 · PPTX 파일이 없어짐": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/build-pptx-gone"
+  },
+  "뷰어 · PPTX를 읽을 수 없음": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/opening-refused"
+  },
+  "뷰어 · 프레젠테이션이 아닌 폴더": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/opening-refused"
+  },
+  "뷰어 · 작은 창의 시작 쪽": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/narrow-window"
+  },
+  "뷰어 · 시작 쪽 · 새 창에서 열기": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/windows"
+  },
+  "뷰어 · 최근 목록 없음": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/start-page"
+  },
+  "뷰어 · 최근 목록을 읽을 수 없음": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/app-data-refused"
+  },
+  "뷰어 · 새 버전의 최근 목록": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/app-data-refused"
+  },
+  "뷰어 · 찾을 수 없는 최근 프레젠테이션": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/recent-list"
+  },
+  "뷰어 · 열 수 없는 파일": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/opening-refused"
+  },
+  "뷰어 · 읽을 수 없는 폴더": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/opening-refused"
+  },
+  "뷰어 · 최근 목록을 저장하지 못함": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/app-data-refused"
+  },
+  "뷰어 · 바깥에서 바뀐 내용 · 반영함": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/pptx-reimport"
+  },
+  "뷰어 · 바깥에서 바뀐 내용 · 반영 대기": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/pptx-reimport"
+  },
+  "뷰어 · 빌드하지 못한 프레젠테이션": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/build-failed"
+  },
+  "뷰어 · 슬라이드 없는 프레젠테이션": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/build-no-slides"
+  },
+  "뷰어 · 그리지 못한 슬라이드": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/build-slide-failed"
+  },
+  "뷰어 · 바깥에서 바뀐 프레젠테이션": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/changed-outside"
+  },
+  "뷰어 · 프레젠테이션 폴더가 없어짐": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/build-folder-gone"
+  },
+  "뷰어 · 메모 창": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/comments"
+  },
+  "뷰어 · 노트 창 접음": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/notes-pane"
+  },
+  "뷰어 · 슬라이드에서 찾기": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/find-results"
+  },
+  "뷰어 · 찾기 결과 없음": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/find-results"
+  },
+  "뷰어 · 슬라이드 목록 바로 가기 메뉴": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/hide-slides"
+  },
+  "뷰어 · 숨긴 슬라이드 바로 가기 메뉴": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/hide-slides"
+  },
+  "뷰어 · 슬라이드를 숨기지 못함": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/hide-slides"
+  },
+  "뷰어 · 서명을 제거함": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/hide-signed"
+  },
+  "뷰어 · 요소 선택": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/select-copy"
+  },
+  "뷰어 · 텍스트 선택": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/select-copy"
+  },
+  "뷰어 · 요소 바로 가기 메뉴": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/select-copy"
+  },
+  "뷰어 · 슬라이드 바로 가기 메뉴": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/select-copy"
+  },
+  "뷰어 · 붙여 넣은 위치로 이동": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/select-copy"
+  },
+  "뷰어 · 위치가 아닌 텍스트": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/select-copy"
+  },
+  "뷰어 · 위치를 찾지 못함": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/select-copy"
+  },
+  "뷰어 · 바뀐 슬라이드로 이동": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/select-copy"
+  },
+  "뷰어 · 확대": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/zoom-scroll"
+  },
+  "뷰어 · 여러 슬라이드": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/sorter-frame"
+  },
+  "뷰어 · 읽기용 보기": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/reading-view"
+  },
+  "뷰어 · 슬라이드 쇼 · 링크 위의 포인터": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/show-links"
+  },
+  "뷰어 · 슬라이드 쇼 · 링크로 이동한 뒤": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/show-links"
+  },
+  "뷰어 · 슬라이드 쇼 · 맞춤 쇼 링크": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/show-links"
+  },
+  "뷰어 · 열기 암호": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/open-encrypted"
+  },
+  "뷰어 · 열기 암호 · 입력함": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/open-encrypted"
+  },
+  "뷰어 · 암호가 올바르지 않음": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/open-encrypted"
+  },
+  "뷰어 · 신뢰할 수 없는 파일": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/open-unverified"
+  },
+  "뷰어 · 복구": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/open-damaged"
+  },
+  "뷰어 · 복구함": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/open-damaged"
+  },
+  "뷰어 · 슬라이드 쇼 · 도구 막대 크기": {
+   "kind": "design",
+   "why": "The frame draws several windows or several settings side by side as an illustration; no single screen is it.",
+   "scenario": "desktop/show-ink"
+  },
+  "뷰어 · 발표자 보기": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/two-displays"
+  },
+  "뷰어 · 발표자 보기 · 창": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/presenter-window"
+  },
+  "뷰어 · 두 디스플레이": {
+   "kind": "design",
+   "why": "The frame draws several windows or several settings side by side as an illustration; no single screen is it.",
+   "scenario": "desktop/two-displays"
+  },
+  "뷰어 · 발표자 보기 · 타이머 일시 중지": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/two-displays"
+  },
+  "뷰어 · 발표자 보기 · 노트 없는 마지막 슬라이드": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/two-displays"
+  },
+  "뷰어 · PDF로 내보내기": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/pdf-export"
+  },
+  "뷰어 · PDF로 내보내기 · 문서 변형": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/variants"
+  },
+  "뷰어 · PDF 일부 내용을 빼고 저장": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/pdf-partly"
+  },
+  "뷰어 · PDF 덮어쓰기 확인": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/pdf-export"
+  },
+  "뷰어 · PDF 내보내는 중과 완료": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/pdf-export"
+  },
+  "뷰어 · PDF 내보내기 실패": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/pdf-export"
+  },
+  "뷰어 · 문서 변형 보기": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/variants"
+  },
+  "뷰어 · 글꼴 대체": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/fonts-unread"
+  },
+  "뷰어 · 글꼴 대체 · 읽지 못한 글꼴": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/fonts-unread"
+  },
+  "뷰어 · 이 컴퓨터의 글꼴": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/build-installed-fonts"
+  },
+  "뷰어 · 글꼴 받기 확인": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/fonts-fetch"
+  },
+  "뷰어 · 글꼴 받는 중": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/fonts-fetch"
+  },
+  "뷰어 · 글꼴을 받지 못함": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/fonts-fetch-failed"
+  },
+  "뷰어 · 슬라이드 쇼 · 받지 않은 글꼴": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/fonts-fetch-show"
+  },
+  "뷰어 · 메뉴 막대 · 앱": {
+   "kind": "system",
+   "why": "The macOS menu bar is the system's; the app hands it the command table (the command table's own test holds its rows).",
+   "scenario": "desktop/menu-bar"
+  },
+  "뷰어 · 메뉴 막대 · 파일": {
+   "kind": "system",
+   "why": "The macOS menu bar is the system's; the app hands it the command table (the command table's own test holds its rows).",
+   "scenario": "desktop/menu-bar"
+  },
+  "뷰어 · 메뉴 막대 · 편집": {
+   "kind": "system",
+   "why": "The macOS menu bar is the system's; the app hands it the command table (the command table's own test holds its rows).",
+   "scenario": "desktop/menu-bar"
+  },
+  "뷰어 · 메뉴 막대 · 보기": {
+   "kind": "system",
+   "why": "The macOS menu bar is the system's; the app hands it the command table (the command table's own test holds its rows).",
+   "scenario": "desktop/menu-bar"
+  },
+  "뷰어 · 메뉴 막대 · 슬라이드 쇼": {
+   "kind": "system",
+   "why": "The macOS menu bar is the system's; the app hands it the command table (the command table's own test holds its rows).",
+   "scenario": "desktop/menu-bar"
+  },
+  "뷰어 · 메뉴 막대 · 창": {
+   "kind": "system",
+   "why": "The macOS menu bar is the system's; the app hands it the command table (the command table's own test holds its rows).",
+   "scenario": "desktop/menu-bar"
+  },
+  "뷰어 · 창 없음": {
+   "kind": "system",
+   "why": "The macOS menu bar is the system's; the app hands it the command table (the command table's own test holds its rows).",
+   "scenario": "desktop/windows"
+  },
+  "뷰어 · 메뉴 막대 · 도움말": {
+   "kind": "system",
+   "why": "The macOS menu bar is the system's; the app hands it the command table (the command table's own test holds its rows).",
+   "scenario": "desktop/menu-bar"
+  },
+  "뷰어 · 키보드": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/shortcut-sheet"
+  },
+  "뷰어 · 설정 · 일반": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/settings-language"
+  },
+  "뷰어 · 설정 · 보기": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/settings-view"
+  },
+  "뷰어 · 설정 · 슬라이드 쇼": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/settings-show"
+  },
+  "뷰어 · 설정 · 글꼴": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/fonts-settings"
+  },
+  "뷰어 · 설정 · PDF 내보내기": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/settings-pdf"
+  },
+  "뷰어 · 설정 · 접근성": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/settings-accessibility"
+  },
+  "뷰어 · 설정 · 정보": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/about-licenses"
+  },
+  "뷰어 · 설정 · 오픈 소스 라이선스": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/about-licenses"
+  },
+  "뷰어 웹 · 불러오는 중": {
+   "kind": "page",
+   "why": "The loading page is HTML and CSS that run before the app starts; no egui screen draws it.",
+   "scenario": "web/loading"
+  },
+  "뷰어 웹 · 불러오는 중 · 내려받는 중": {
+   "kind": "page",
+   "why": "The loading page is HTML and CSS that run before the app starts; no egui screen draws it.",
+   "scenario": "web/loading"
+  },
+  "뷰어 웹 · 불러오는 중 · 가운데 판": {
+   "kind": "page",
+   "why": "The loading page is HTML and CSS that run before the app starts; no egui screen draws it.",
+   "scenario": "web/loading"
+  },
+  "뷰어 웹 · 불러오는 중 · 준비": {
+   "kind": "page",
+   "why": "The loading page is HTML and CSS that run before the app starts; no egui screen draws it.",
+   "scenario": "web/loading"
+  },
+  "뷰어 웹 · 불러오는 중 · 시작": {
+   "kind": "page",
+   "why": "The loading page is HTML and CSS that run before the app starts; no egui screen draws it.",
+   "scenario": "web/loading"
+  },
+  "뷰어 웹 · 불러오는 중 · 드러남": {
+   "kind": "page",
+   "why": "The loading page is HTML and CSS that run before the app starts; no egui screen draws it.",
+   "scenario": "web/loading"
+  },
+  "뷰어 웹 · 불러오는 중 · 크기를 모름": {
+   "kind": "page",
+   "why": "The loading page is HTML and CSS that run before the app starts; no egui screen draws it.",
+   "scenario": "web/loading"
+  },
+  "뷰어 웹 · 불러오는 중 · 동작 줄이기": {
+   "kind": "page",
+   "why": "The loading page is HTML and CSS that run before the app starts; no egui screen draws it.",
+   "scenario": "web/loading"
+  },
+  "뷰어 웹 · 불러오는 중 · 시작하지 못함": {
+   "kind": "page",
+   "why": "The loading page is HTML and CSS that run before the app starts; no egui screen draws it.",
+   "scenario": "web/loading"
+  },
+  "뷰어 웹 · 글꼴 받는 중": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/fonts-loading"
+  },
+  "뷰어 웹 · 열기": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/open-menu"
+  },
+  "뷰어 웹 · 폴더를 고르지 못하는 브라우저": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/no-folders"
+  },
+  "뷰어 웹 · 열 수 없는 PPTX": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/cannot-open"
+  },
+  "뷰어 웹 · 프레젠테이션": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/presentation"
+  },
+  "뷰어 웹 · 전체 화면이 없는 쇼": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/show-full-screen-refused"
+  },
+  "뷰어 웹 · 키보드": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/keyboard"
+  },
+  "뷰어 · 설정 · 표시 언어 목록": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/settings-language"
+  },
+  "뷰어 · 설정 · 라이선스 전문": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/about-licenses"
+  },
+  "뷰어 · 설정을 읽을 수 없음": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/app-data-refused"
+  },
+  "뷰어 · 새 버전의 설정": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/app-data-refused"
+  },
+  "뷰어 · 설정을 저장하지 못함": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/app-data-refused"
+  },
+  "뷰어 · 설정 · 표시 언어를 바꿈": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/settings-language"
+  },
+  "뷰어 · 설정 · 정보 · 버전 정보를 복사함": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/about-licenses"
+  },
+  "뷰어 웹 · 숨긴 슬라이드를 저장하지 않음": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/hide-slides"
+  },
+  "뷰어 웹 · 요소 선택": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/select-copy"
+  },
+  "뷰어 웹 · 텍스트 선택": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/select-copy"
+  },
+  "뷰어 웹 · 요소 바로 가기 메뉴": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/select-copy"
+  },
+  "뷰어 웹 · 슬라이드 바로 가기 메뉴": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/select-copy"
+  },
+  "뷰어 웹 · 붙여 넣은 위치로 이동": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/select-copy"
+  },
+  "뷰어 웹 · 위치가 아닌 텍스트": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/select-copy"
+  },
+  "뷰어 웹 · 위치를 찾지 못함": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/select-copy"
+  },
+  "뷰어 웹 · 바뀐 슬라이드로 이동": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/select-copy"
+  },
+  "뷰어 웹 · 설정": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/settings"
+  },
+  "뷰어 웹 · 좁은 창 · 찾기 칸 줄임": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/narrow-stages"
+  },
+  "뷰어 웹 · 좁은 창 · 찾기 단추": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/narrow-stages"
+  },
+  "뷰어 웹 · 좁은 창 · 더 보기": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/narrow-stages"
+  },
+  "뷰어 · 그리기 · 직접 작성한 슬라이드": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/draw-authored"
+  },
+  "뷰어 · 그리기 · 저장하지 못함": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/draw-unsaved"
+  },
+  "뷰어 태블릿 · 시작 쪽": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/touch-tablet"
+  },
+  "뷰어 태블릿 · 열기 메뉴": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/touch-tablet"
+  },
+  "뷰어 태블릿 · 앱 글꼴을 기다리는 중": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/touch-loading"
+  },
+  "뷰어 태블릿 · 그리기 · 더 보기": {
+   "kind": "pending",
+   "why": "Waits for decision D5 (the tablet's ink bar folds at a slide area of 737 points in the app and 772 in the frame).",
+   "scenario": "web/touch-tablet-draw"
+  },
+  "뷰어 태블릿 · 기본 · 가로": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/touch-tablet"
+  },
+  "뷰어 태블릿 · 기본 · 세로": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/touch-tablet"
+  },
+  "뷰어 태블릿 · 기본 · 좁은 폭": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/touch-tablet"
+  },
+  "뷰어 태블릿 · 기본 · 터치 목표": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/touch-tablet"
+  },
+  "뷰어 태블릿 · 발표자 보기 없음": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/touch-tablet"
+  },
+  "뷰어 태블릿 · 여러 슬라이드": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/touch-tablet-views"
+  },
+  "뷰어 태블릿 · 읽기용 보기": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/touch-tablet-views"
+  },
+  "뷰어 태블릿 · 슬라이드 쇼 · 가로": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/touch-tablet-show"
+  },
+  "뷰어 태블릿 · 슬라이드 쇼 · 세로": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/touch-tablet-show"
+  },
+  "뷰어 태블릿 · 슬라이드 쇼 · 펜": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/touch-tablet-show"
+  },
+  "뷰어 태블릿 · 슬라이드 쇼 · 도구 막대": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/touch-tablet-show"
+  },
+  "뷰어 태블릿 · 슬라이드 쇼 끝": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/touch-tablet-show"
+  },
+  "뷰어 태블릿 · 찾기 · 화상 키보드": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/touch-tablet-find"
+  },
+  "뷰어 태블릿 · 찾기 · 가로 화상 키보드": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/touch-tablet-find"
+  },
+  "뷰어 태블릿 · PDF로 내보내기": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/touch-tablet-export"
+  },
+  "뷰어 태블릿 · 설정 · 일반": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/touch-tablet-settings"
+  },
+  "뷰어 태블릿 · 설정 · 보기": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/touch-tablet-draw-settings"
+  },
+  "뷰어 태블릿 · 설정 · 좁은 폭": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/touch-tablet-settings"
+  },
+  "뷰어 태블릿 · 설정 · 정보": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/touch-tablet-settings"
+  },
+  "뷰어 태블릿 · 메시지 막대 · 좁은 폭": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/touch-tablet-message"
+  },
+  "뷰어 휴대폰 · 시작 쪽": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/touch-phone"
+  },
+  "뷰어 휴대폰 · 앱 글꼴을 기다리는 중": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/touch-loading"
+  },
+  "뷰어 휴대폰 · 기본 · 세로": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/touch-phone"
+  },
+  "뷰어 휴대폰 · 기본 · 가로": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/touch-phone"
+  },
+  "뷰어 휴대폰 · 기본 · Android": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/touch-phone"
+  },
+  "뷰어 휴대폰 · 기본 · 더 보기": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/touch-phone"
+  },
+  "뷰어 휴대폰 · 슬라이드 목록 서랍": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/touch-phone"
+  },
+  "뷰어 휴대폰 · 노트 시트": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/touch-phone"
+  },
+  "뷰어 휴대폰 · 여러 슬라이드": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/touch-phone-views"
+  },
+  "뷰어 휴대폰 · 읽기용 보기": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/touch-phone-views"
+  },
+  "뷰어 휴대폰 · 슬라이드 쇼 · iPhone 가로": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/touch-phone-views"
+  },
+  "뷰어 휴대폰 · 슬라이드 쇼 · Android 가로": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/touch-phone-views"
+  },
+  "뷰어 휴대폰 · 슬라이드 쇼 · 세로": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/touch-phone-views"
+  },
+  "뷰어 휴대폰 · 찾기 · 화상 키보드": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/touch-phone-pages"
+  },
+  "뷰어 휴대폰 · PDF로 내보내기": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/touch-phone-pages"
+  },
+  "뷰어 휴대폰 · 설정": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/touch-phone-pages"
+  },
+  "뷰어 휴대폰 · 설정 · 일반": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/touch-phone-pages"
+  },
+  "뷰어 휴대폰 · 설정 · 정보": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/touch-phone-pages"
+  },
+  "뷰어 휴대폰 · 메시지 막대": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "web/touch-phone-pages"
+  },
+  "뷰어 · 슬라이드를 그리는 중": {
+   "kind": "pending",
+   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
+   "scenario": "web/normal-list-scroll-frames"
+  },
+  "뷰어 · 재생하지 못한 미디어": {
+   "kind": "pending",
+   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
+   "scenario": "desktop/show-media-features"
+  },
+  "뷰어 · 슬라이드 쇼 · 파일 링크 확인": {
+   "kind": "pending",
+   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
+   "scenario": "desktop/show-links"
+  },
+  "뷰어 · 슬라이드 쇼 · 다른 프레젠테이션 링크 확인": {
+   "kind": "pending",
+   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
+   "scenario": "desktop/show-links"
+  },
+  "뷰어 · 슬라이드 쇼 · 프로그램 링크": {
+   "kind": "pending",
+   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
+   "scenario": "desktop/show-links"
+  },
+  "뷰어 · 슬라이드 쇼 · 매크로 링크": {
+   "kind": "pending",
+   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
+   "scenario": "desktop/show-links"
+  },
+  "뷰어 · 슬라이드 쇼 · 개체 동작 링크": {
+   "kind": "pending",
+   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
+   "scenario": "desktop/show-links"
+  },
+  "뷰어 · 슬라이드 쇼 · 링크 대상 없음": {
+   "kind": "pending",
+   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
+   "scenario": "desktop/show-links"
+  },
+  "뷰어 · 슬라이드 쇼 · 열지 않는 파일": {
+   "kind": "pending",
+   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
+   "scenario": "desktop/show-links"
+  },
+  "뷰어 · 슬라이드 쇼 · 열지 않는 위치": {
+   "kind": "pending",
+   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
+   "scenario": "desktop/show-links"
+  },
+  "뷰어 · 슬라이드 쇼 · 미디어 컨트롤": {
+   "kind": "pending",
+   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
+   "scenario": "web/show-media"
+  },
+  "뷰어 · 슬라이드 쇼 · 미디어 일시 중지": {
+   "kind": "pending",
+   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
+   "scenario": "web/show-media"
+  },
+  "뷰어 · 슬라이드 쇼 · 음소거한 미디어": {
+   "kind": "pending",
+   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
+   "scenario": "web/show-media"
+  },
+  "뷰어 · 슬라이드 쇼 · 자막": {
+   "kind": "pending",
+   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
+   "scenario": "desktop/show-media-features"
+  },
+  "뷰어 · 슬라이드 쇼 · 카메오": {
+   "kind": "pending",
+   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
+   "scenario": "web/show-media-features"
+  },
+  "뷰어 · 슬라이드 쇼 · 클릭 강조": {
+   "kind": "pending",
+   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
+   "scenario": "desktop/show-media-features"
+  },
+  "뷰어 · 발표자 보기 · 펜": {
+   "kind": "pending",
+   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
+   "scenario": "desktop/presenter-menus"
+  },
+  "뷰어 · 발표자 보기 · 기타 옵션": {
+   "kind": "pending",
+   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
+   "scenario": "desktop/presenter-menus"
+  },
+  "뷰어 웹 · 글꼴을 받지 못함": {
+   "kind": "pending",
+   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
+   "scenario": "web/fonts-absent"
+  },
+  "뷰어 웹 · 앱 글꼴 일부를 받지 못함": {
+   "kind": "pending",
+   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
+   "scenario": "web/fonts-refused"
+  },
+  "뷰어 웹 · 느리게 실행하는 주소": {
+   "kind": "pending",
+   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
+   "scenario": "web/slow-origin"
+  },
+  "뷰어 웹 · 그리기": {
+   "kind": "pending",
+   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
+   "scenario": "web/draw-normal"
+  },
+  "뷰어 웹 · 슬라이드 쇼": {
+   "kind": "pending",
+   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
+   "scenario": "web/show-full-screen"
+  },
+  "뷰어 웹 · 슬라이드 쇼 · 동영상": {
+   "kind": "pending",
+   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
+   "scenario": "web/show-media"
+  },
+  "뷰어 웹 · 슬라이드 쇼 · 도구 막대": {
+   "kind": "pending",
+   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
+   "scenario": "web/show-ink"
+  },
+  "뷰어 · 잉크 · 메모리에만 저장": {
+   "kind": "pending",
+   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
+   "scenario": "web/show-ink"
+  },
+  "뷰어 · 잉크 · 저장 실패": {
+   "kind": "pending",
+   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
+   "scenario": "desktop/show-ink"
+  }
+ }
+}

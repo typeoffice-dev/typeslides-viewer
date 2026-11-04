@@ -12,8 +12,10 @@
 //! | 「뷰어 · 슬라이드 쇼 · 슬라이드 확대」 | `show_zoom` |
 //! | 「뷰어 · 슬라이드 쇼 · 펜」 | `show_pen` |
 //! | 「뷰어 · 슬라이드 쇼 · 기타 옵션」 | `show_more` |
+//! | 「뷰어 · 슬라이드 쇼 끝」 | `show_end` |
 //!
-//! The show is the canvas's test deck on a 1280 by 720 screen, standing on its second slide.
+//! The show is the frames' presentation on the 2560 by 1440 reference display, standing on its
+//! third slide.
 
 #[path = "../../slideglance-look/tests/common/pseudo.rs"]
 mod pseudo;
@@ -33,19 +35,22 @@ use support::{Framed, deck_in, framed, scratch, settle, viewer_in};
 
 const SCREEN: (f32, f32) = (1280.0, 720.0);
 
-/// The canvas's test deck's show on its second slide, settled.
+/// The reference display the frames draw (viewer.md 「치수」), with the margin kittest leaves.
+const FRAME_SCREEN: (f32, f32) = (2576.0, 1456.0);
+
+/// The frames' presentation's show on its third slide, settled.
 fn show(name: &str) -> Harness<'static, Framed> {
     let dir = scratch(name);
-    let deck = deck_in(&dir, "deck");
+    let deck = support::frame_deck(&dir, "deck");
     let mut viewer = viewer_in(&dir);
     viewer.open_path(&deck);
     support::opened(&mut viewer);
-    let mut h = framed(viewer, Language::Korean, SCREEN);
+    let mut h = framed(viewer, Language::Korean, FRAME_SCREEN);
     settle(&mut h, |s| &s.viewer);
-    h.state_mut().viewer.go_to(1);
+    h.state_mut().viewer.go_to(2);
     h.state_mut().viewer.set_view(View::Show);
     settle(&mut h, |s| &s.viewer);
-    assert_eq!(h.state().viewer.showing(), Some(1));
+    assert_eq!(h.state().viewer.showing(), Some(2));
     h
 }
 
@@ -85,6 +90,11 @@ fn tools_bar() {
     point(&mut h, pos2(640.0, 360.0));
     h.get_by_label("레이저 포인터");
     h.get_by_label("모든 슬라이드 보기");
+    support::board::hold(
+        &mut h,
+        "뷰어 · 슬라이드 쇼",
+        &support::board::Options::new(),
+    );
     h.snapshot("show_tools_bar");
 }
 
@@ -94,11 +104,16 @@ fn grid() {
     run(&mut h, Command::AllSlides);
     settle(&mut h, |s| &s.viewer);
     h.get_by_label("2");
+    support::board::hold(
+        &mut h,
+        "뷰어 · 슬라이드 쇼 · 모든 슬라이드",
+        &support::board::Options::new(),
+    );
     h.snapshot("show_grid");
-    // The deck hides its third slide; the grid goes to it.
-    h.get_by_label("3 · 숨긴 슬라이드").click();
+    // The deck hides its fourth slide; the grid goes to it.
+    h.get_by_label("4 · 숨긴 슬라이드").click();
     h.run();
-    assert_eq!(viewer(&h).showing(), Some(2));
+    assert_eq!(viewer(&h).showing(), Some(3));
     assert!(!viewer(&h).checked(Command::AllSlides));
 }
 
@@ -373,9 +388,19 @@ fn grid_scroll_bar_drags() {
 fn black_and_white() {
     let mut h = show("frames-show-black");
     run(&mut h, Command::BlackScreen);
+    support::board::hold(
+        &mut h,
+        "뷰어 · 슬라이드 쇼 · 검은 화면",
+        &support::board::Options::new(),
+    );
     h.snapshot("show_black");
     run(&mut h, Command::BlackScreen);
     run(&mut h, Command::WhiteScreen);
+    support::board::hold(
+        &mut h,
+        "뷰어 · 슬라이드 쇼 · 흰 화면",
+        &support::board::Options::new(),
+    );
     h.snapshot("show_white");
     assert!(viewer(&h).checked(Command::WhiteScreen));
 }
@@ -385,6 +410,11 @@ fn laser() {
     let mut h = show("frames-show-laser");
     run(&mut h, Command::Laser);
     point(&mut h, pos2(900.0, 500.0));
+    support::board::hold(
+        &mut h,
+        "뷰어 · 슬라이드 쇼 · 레이저 포인터",
+        &support::board::Options::new(),
+    );
     h.snapshot("show_laser");
 }
 
@@ -399,8 +429,13 @@ fn zoom() {
     settle(&mut h, |s| &s.viewer);
     assert_eq!(
         viewer(&h).showing(),
-        Some(1),
+        Some(2),
         "the zoom's press stepped the show"
+    );
+    support::board::hold(
+        &mut h,
+        "뷰어 · 슬라이드 쇼 · 슬라이드 확대",
+        &support::board::Options::new(),
     );
     h.snapshot("show_zoom");
 }
@@ -417,7 +452,7 @@ fn pen() {
     }
     press(&mut h, pos2(560.0, 313.0), false);
     h.run();
-    assert_eq!(viewer(&h).showing(), Some(1), "the stroke stepped the show");
+    assert_eq!(viewer(&h).showing(), Some(2), "the stroke stepped the show");
     assert!(
         viewer(&h).enabled(Command::ClearInk),
         "the stroke left no ink"
@@ -433,6 +468,11 @@ fn pen() {
         h.query_all_by_label("형광펜").count() >= 2,
         "the pen menu is open"
     );
+    support::board::hold(
+        &mut h,
+        "뷰어 · 슬라이드 쇼 · 펜",
+        &support::board::Options::new(),
+    );
     h.snapshot("show_pen");
 }
 
@@ -443,6 +483,11 @@ fn more() {
     h.get_by_label("기타 슬라이드 쇼 옵션").click();
     h.run();
     h.get_by_label("흰 화면");
+    support::board::hold(
+        &mut h,
+        "뷰어 · 슬라이드 쇼 · 기타 옵션",
+        &support::board::Options::new(),
+    );
     h.snapshot("show_more");
     h.get_by_label("검은 화면").click();
     h.run();
@@ -453,7 +498,8 @@ fn more() {
 /// pseudo language, Korean and English.
 #[test]
 fn every_show_frame_fits_in_every_language() {
-    let screen = egui::Rect::from_min_size(pos2(0.0, 0.0), egui::vec2(SCREEN.0, SCREEN.1));
+    let screen =
+        egui::Rect::from_min_size(pos2(0.0, 0.0), egui::vec2(FRAME_SCREEN.0, FRAME_SCREEN.1));
     pseudo::every_language(|language| {
         let mut h = show(&format!("frames-show-fits-{language:?}"));
         h.state_mut().viewer.set_language(language);
@@ -527,4 +573,27 @@ fn a_menu_keeps_the_tools_bar() {
         h.query_all_by_label("펜").next().is_none(),
         "the bar stayed after the menu closed"
     );
+}
+
+#[test]
+fn end_screen() {
+    let mut h = show("frames-show-end");
+    // 「다음」 until the show stands past its last slide, at its end screen.
+    for _ in 0..12 {
+        if viewer(&h).showing().is_none() {
+            break;
+        }
+        run(&mut h, Command::Next);
+    }
+    assert!(
+        h.query_all_by_label("슬라이드 쇼를 마쳤습니다. 클릭하면 끝냅니다.")
+            .next()
+            .is_some()
+    );
+    support::board::hold(
+        &mut h,
+        "뷰어 · 슬라이드 쇼 끝",
+        &support::board::Options::new(),
+    );
+    h.snapshot("show_end");
 }

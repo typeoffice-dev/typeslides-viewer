@@ -149,6 +149,10 @@ two ways, neither by glyphs:
   blocks, from the nearest other frame in 4.8%), bars and dialogs alone 4% (2.2% measured on
   the start page's bars).
 
+A frame no scenario of this lane compares is held by a kittest (`testing/frames/README.md`: the board of the mockup's
+frames, the known differences and the exceptions). A frame whose `kind` in `testing/frames/exceptions.json` is `e2e` is
+left to this lane: a whole run fails when it compared none of them.
+
 Each comparison names what it leaves out and why: the body a later task builds, the frame's
 example values (its slide position and zoom), the recent list's cells the app does not
 publish yet (V23), the settings sections later tasks add. A frame held is a result of its own in

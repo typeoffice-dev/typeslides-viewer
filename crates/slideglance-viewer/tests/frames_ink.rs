@@ -9,6 +9,21 @@
 //! | 「뷰어 · 슬라이드 쇼 · 막대 메뉴」 | `ink_bar_menu` |
 //! | 「뷰어 · 슬라이드 쇼 · 색과 굵기」 | `ink_picker` |
 //! | 「뷰어 · 슬라이드 쇼 · 잉크 유지」 | `ink_keep_prompt` |
+//! | 「뷰어 · 슬라이드 쇼 · 자」 | `show_ruler` |
+//! | 「뷰어 · 슬라이드 쇼 · 막대를 닫은 기타 옵션」 | `ink_closed_more` |
+//! | 「뷰어 · 슬라이드 쇼 · 도구 막대 다시 열기」 | `ink_reopen` |
+//! | 「뷰어 · 슬라이드 쇼 · 잉크 도구 막대 가로」 | `ink_bar_horizontal` |
+//! | 「뷰어 · 슬라이드 쇼 · 접은 막대」 | `ink_folded` |
+//! | 「뷰어 · 슬라이드 쇼 · 올가미 선택」 | `ink_lasso` |
+//! | 「뷰어 · 슬라이드 쇼 · 잉크 선택」 | `ink_select` |
+//! | 「뷰어 · 슬라이드 쇼 · 도형 인식」 | `ink_shape` |
+//! | 「뷰어 · 슬라이드 쇼 · 직선」 | `ink_straight` |
+//! | 「뷰어 · 슬라이드 쇼 · 글자 형광펜」 | `ink_text_highlight` |
+//! | 「뷰어 · 슬라이드 쇼 · 펜 메뉴의 잉크 도구」 | `ink_pen_menu` |
+//! | 「뷰어 · 슬라이드 쇼 · 잉크 재생」 | `ink_replay` |
+//! | 「뷰어 · 여러 잉크 선택」 | `ink_multi_pick` |
+//! | 「뷰어 · 잉크 메뉴」 | `ink_menu_normal` |
+//! | 「뷰어 · 부분 지우개」 | `ink_part_eraser` |
 //!
 //! The presentation is the canvas's test deck exported as a PPTX file, which the viewer imports,
 //! so the ink it keeps is written into that file.
@@ -24,19 +39,22 @@ use egui::{Event, Key, Modifiers, PointerButton, Pos2, Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_l10n::{Args, Language, Localizer};
+use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::keys::VIEWER_SLIDES_SHOWN;
 use slideglance_viewer::settings::Edge;
 use slideglance_viewer::{View, Viewer, resources};
-use support::{Framed, framed, pptx_in, scratch, viewer_in};
+use support::{Framed, framed, scratch, viewer_in};
 
-const WINDOW: (f32, f32) = (1280.0, 800.0);
+/// The reference display the show frames draw, with the margin kittest leaves.
+const WINDOW: (f32, f32) = (2576.0, 1456.0);
 
 /// A viewer showing the test deck's PPTX file, written into `name`'s scratch folder.
 fn opened(name: &str) -> (Viewer, PathBuf) {
     let dir = scratch(name);
-    let file = pptx_in(&dir, "ink.pptx");
+    let file = support::frame_pptx_in(&dir, "분기 보고.pptx");
     let mut v = viewer_in(&dir);
+    v.draw_title_bar(WINDOW_BUTTONS_WIDTH);
     v.open_path(&file);
     support::opened(&mut v);
     (v, file)
@@ -457,6 +475,11 @@ fn ruler_snapshot() {
         ],
     );
     stir(&mut h);
+    support::board::hold(
+        &mut h,
+        "뷰어 · 슬라이드 쇼 · 자",
+        &support::board::Options::new(),
+    );
     h.snapshot("show_ruler");
 }
 
@@ -899,6 +922,11 @@ fn two_bars_snapshot() {
     run(&mut h, Command::Pen);
     pen_line(&mut h, 0.2, 0.6, 0.5);
     stir(&mut h);
+    support::board::hold(
+        &mut h,
+        "뷰어 · 슬라이드 쇼 · 두 도구 막대",
+        &support::board::Options::new(),
+    );
     h.snapshot("ink_two_bars");
 }
 
@@ -910,6 +938,11 @@ fn bar_menu_snapshot() {
     stir(&mut h);
     h.query_all_by_label("막대 메뉴").next().unwrap().click();
     h.run();
+    support::board::hold(
+        &mut h,
+        "뷰어 · 슬라이드 쇼 · 막대 메뉴",
+        &support::board::Options::new(),
+    );
     h.snapshot("ink_bar_menu");
 }
 
@@ -921,6 +954,11 @@ fn picker_snapshot() {
     stir(&mut h);
     h.get_by_label("색과 굵기").click();
     h.run();
+    support::board::hold(
+        &mut h,
+        "뷰어 · 슬라이드 쇼 · 색과 굵기",
+        &support::board::Options::new(),
+    );
     h.snapshot("ink_picker");
 }
 
@@ -938,5 +976,309 @@ fn keep_prompt_snapshot() {
         "「예」는 쇼에서 그린 잉크를 프레젠테이션에 저장하고, 「아니요」는 버립니다.",
         &["아니요", "예"],
     );
+    support::board::hold(
+        &mut h,
+        "뷰어 · 슬라이드 쇼 · 잉크 유지",
+        &support::board::Options::new(),
+    );
     h.snapshot("ink_keep_prompt");
+}
+
+/// A frame of the show with the ink bar: holds the screen to `frame` and keeps the picture as
+/// the snapshot `name`.
+fn frame_of(h: &mut Harness<'static, Framed>, frame: &str, name: &str) {
+    support::board::hold(h, frame, &support::board::Options::new());
+    h.snapshot(name);
+}
+
+#[test]
+fn closed_bar_more_options_snapshot() {
+    let (v, _) = opened("ink-frame-closed-more");
+    let mut h = framed(v, Language::Korean, WINDOW);
+    show(&mut h);
+    stir(&mut h);
+    run(&mut h, Command::ToolsBar);
+    secondary_press(&mut h, on_show(0.5, 0.5));
+    h.get_by_label("쇼 도구 막대");
+    frame_of(
+        &mut h,
+        "뷰어 · 슬라이드 쇼 · 막대를 닫은 기타 옵션",
+        "ink_closed_more",
+    );
+}
+
+#[test]
+fn reopen_the_bars_snapshot() {
+    let (v, _) = opened("ink-frame-reopen");
+    let mut h = framed(v, Language::Korean, WINDOW);
+    show(&mut h);
+    stir(&mut h);
+    run(&mut h, Command::InkBar);
+    stir(&mut h);
+    h.get_by_label("기타 슬라이드 쇼 옵션").click();
+    h.run();
+    h.get_by_label("잉크 도구 막대");
+    frame_of(
+        &mut h,
+        "뷰어 · 슬라이드 쇼 · 도구 막대 다시 열기",
+        "ink_reopen",
+    );
+}
+
+#[test]
+fn ink_bar_on_the_top_with_the_highlighter_snapshot() {
+    let (v, _) = opened("ink-frame-horizontal");
+    let mut h = framed(v, Language::Korean, WINDOW);
+    show(&mut h);
+    run(&mut h, Command::Highlighter);
+    stir(&mut h);
+    h.query_all_by_label("막대 메뉴").next().unwrap().click();
+    h.run();
+    h.get_by_label("위쪽에 두기").click();
+    h.run();
+    stir(&mut h);
+    frame_of(
+        &mut h,
+        "뷰어 · 슬라이드 쇼 · 잉크 도구 막대 가로",
+        "ink_bar_horizontal",
+    );
+}
+
+#[test]
+fn both_bars_folded_snapshot() {
+    let (v, _) = opened("ink-frame-folded");
+    let mut h = framed(v, Language::Korean, WINDOW);
+    show(&mut h);
+    run(&mut h, Command::Pen);
+    pen_line(&mut h, 0.2, 0.6, 0.5);
+    stir(&mut h);
+    // The ink bar's grip, then the show tools bar's (the bar folded leaves its grip first).
+    for last in [false, true] {
+        let grips: Vec<Pos2> = h
+            .query_all_by_label("막대 메뉴")
+            .map(|n| n.rect().center())
+            .collect();
+        let at = if last {
+            grips[grips.len() - 1]
+        } else {
+            grips[0]
+        };
+        press(&mut h, at, Modifiers::NONE);
+        h.get_by_label("접기").click();
+        h.run();
+        stir(&mut h);
+    }
+    assert!(h.state().viewer.settings().show_bars.ink.folded);
+    frame_of(&mut h, "뷰어 · 슬라이드 쇼 · 접은 막대", "ink_folded");
+}
+
+/// An ellipse and an arrow drawn as strokes, for the frames that pick ink.
+fn ellipse_and_arrow(h: &mut Harness<'static, Framed>) {
+    run(h, Command::Pen);
+    let ellipse: Vec<Pos2> = (0..=24)
+        .map(|i| {
+            let a = i as f32 / 24.0 * std::f32::consts::TAU;
+            on_show(0.55 + 0.07 * libm::cosf(a), 0.55 + 0.17 * libm::sinf(a))
+        })
+        .collect();
+    drag(h, &ellipse);
+    drag(
+        h,
+        &[
+            on_show(0.75, 0.62),
+            on_show(0.65, 0.66),
+            on_show(0.67, 0.64),
+            on_show(0.65, 0.66),
+            on_show(0.67, 0.68),
+        ],
+    );
+}
+
+#[test]
+fn lasso_selection_snapshot() {
+    let (v, _) = opened("ink-frame-lasso");
+    let mut h = framed(v, Language::Korean, WINDOW);
+    show(&mut h);
+    ellipse_and_arrow(&mut h);
+    run(&mut h, Command::InkSelect);
+    drag(
+        &mut h,
+        &[
+            on_show(0.42, 0.3),
+            on_show(0.8, 0.3),
+            on_show(0.8, 0.8),
+            on_show(0.42, 0.8),
+            on_show(0.42, 0.31),
+        ],
+    );
+    secondary_press(&mut h, on_show(0.55, 0.55));
+    frame_of(&mut h, "뷰어 · 슬라이드 쇼 · 올가미 선택", "ink_lasso");
+}
+
+#[test]
+fn ink_selection_snapshot() {
+    let (v, _) = opened("ink-frame-select");
+    let mut h = framed(v, Language::Korean, WINDOW);
+    show(&mut h);
+    ellipse_and_arrow(&mut h);
+    run(&mut h, Command::InkSelect);
+    press(&mut h, on_show(0.62, 0.55), Modifiers::NONE);
+    secondary_press(&mut h, on_show(0.62, 0.55));
+    frame_of(&mut h, "뷰어 · 슬라이드 쇼 · 잉크 선택", "ink_select");
+}
+
+#[test]
+fn shape_recognition_snapshot() {
+    let (v, _) = opened("ink-frame-shape");
+    let mut h = framed(v, Language::Korean, WINDOW);
+    show(&mut h);
+    run(&mut h, Command::Pen);
+    run(&mut h, Command::ShapeRecognition);
+    let rough: Vec<Pos2> = (0..=30)
+        .map(|i| {
+            let a = i as f32 / 30.0 * std::f32::consts::TAU;
+            let r = 1.0 + 0.04 * libm::sinf(a * 3.0);
+            on_show(0.5 + 0.1 * r * libm::cosf(a), 0.5 + 0.2 * r * libm::sinf(a))
+        })
+        .collect();
+    drag(&mut h, &rough);
+    frame_of(&mut h, "뷰어 · 슬라이드 쇼 · 도형 인식", "ink_shape");
+}
+
+#[test]
+fn straight_line_snapshot() {
+    let (v, _) = opened("ink-frame-straight");
+    let mut h = framed(v, Language::Korean, WINDOW);
+    show(&mut h);
+    run(&mut h, Command::Pen);
+    h.event(Event::PointerMoved(on_show(0.3, 0.5)));
+    h.run();
+    h.event(Event::ModifiersChanged(Modifiers::SHIFT));
+    h.event(button(on_show(0.3, 0.5), true, Modifiers::SHIFT));
+    h.step();
+    for i in 1..=6 {
+        h.event(Event::PointerMoved(on_show(
+            0.3 + 0.05 * i as f32,
+            0.5 + 0.002 * i as f32,
+        )));
+        h.step();
+    }
+    h.run();
+    frame_of(&mut h, "뷰어 · 슬라이드 쇼 · 직선", "ink_straight");
+}
+
+#[test]
+fn text_highlighter_snapshot() {
+    let (v, _) = opened("ink-frame-text-highlight");
+    let mut h = framed(v, Language::Korean, WINDOW);
+    show(&mut h);
+    run(&mut h, Command::Highlighter);
+    drag(
+        &mut h,
+        &[on_show(0.05, 0.07), on_show(0.15, 0.09), on_show(0.3, 0.11)],
+    );
+    frame_of(
+        &mut h,
+        "뷰어 · 슬라이드 쇼 · 글자 형광펜",
+        "ink_text_highlight",
+    );
+}
+
+#[test]
+fn pen_menu_tools_snapshot() {
+    let (v, _) = opened("ink-frame-pen-menu");
+    let mut h = framed(v, Language::Korean, WINDOW);
+    show(&mut h);
+    stir(&mut h);
+    h.query_all_by_role_and_label(egui::accesskit::Role::Button, "펜")
+        .last()
+        .expect("the show tools bar's pen")
+        .click();
+    h.run();
+    assert!(
+        h.query_all_by_label("잉크 선택").count() >= 2,
+        "the pen menu is open"
+    );
+    frame_of(
+        &mut h,
+        "뷰어 · 슬라이드 쇼 · 펜 메뉴의 잉크 도구",
+        "ink_pen_menu",
+    );
+}
+
+#[test]
+fn replay_snapshot() {
+    let (v, _) = opened("ink-frame-replay");
+    let mut h = framed(v, Language::Korean, WINDOW);
+    show(&mut h);
+    run(&mut h, Command::Pen);
+    pen_line(&mut h, 0.2, 0.5, 0.3);
+    pen_line(&mut h, 0.2, 0.5, 0.6);
+    keep(&mut h);
+    until(&mut h, |v| parts(v) == 1);
+    show(&mut h);
+    support::settle(&mut h, |s| &s.viewer);
+    let ctx = h.ctx.clone();
+    assert!(h.state_mut().viewer.run(&ctx, Command::InkReplay));
+    for _ in 0..4 {
+        h.step();
+    }
+    frame_of(&mut h, "뷰어 · 슬라이드 쇼 · 잉크 재생", "ink_replay");
+}
+
+/// The normal view with the show's ink kept in the file: `strokes` lines at the shares of the
+/// slide in `ys`, picked from `slide_rect`.
+fn kept_ink(name: &str, ys: &[f32]) -> Harness<'static, Framed> {
+    let (v, _) = opened(name);
+    let mut h = framed(v, Language::Korean, WINDOW);
+    show(&mut h);
+    run(&mut h, Command::Pen);
+    for y in ys {
+        pen_line(&mut h, 0.2, 0.5, *y);
+    }
+    keep(&mut h);
+    until(&mut h, |v| parts(v) == 1);
+    // The normal view's frames are the 1600 × 1000 window.
+    h.set_size(vec2(1616.0, 1016.0));
+    support::settle(&mut h, |s| &s.viewer);
+    h
+}
+
+#[test]
+fn two_strokes_picked_snapshot() {
+    let mut h = kept_ink("ink-frame-multi", &[0.4, 0.6]);
+    let r = slide_rect(&h);
+    let at = |x: f32, y: f32| r.min + vec2(x * r.width(), y * r.height());
+    press(&mut h, at(0.35, 0.4), Modifiers::NONE);
+    press(&mut h, at(0.35, 0.6), Modifiers::SHIFT);
+    frame_of(&mut h, "뷰어 · 여러 잉크 선택", "ink_multi_pick");
+}
+
+#[test]
+fn the_ink_menu_in_the_normal_view_snapshot() {
+    let mut h = kept_ink("ink-frame-menu", &[0.5]);
+    let r = slide_rect(&h);
+    let at = r.min + vec2(0.35 * r.width(), 0.5 * r.height());
+    press(&mut h, at, Modifiers::NONE);
+    secondary_press(&mut h, at);
+    h.get_by_label("부분 지우개");
+    frame_of(&mut h, "뷰어 · 잉크 메뉴", "ink_menu_normal");
+}
+
+#[test]
+fn the_part_eraser_snapshot() {
+    let mut h = kept_ink("ink-frame-part-eraser", &[0.5]);
+    let r = slide_rect(&h);
+    let at = |x: f32| r.min + vec2(x * r.width(), 0.5 * r.height());
+    press(&mut h, at(0.35), Modifiers::NONE);
+    secondary_press(&mut h, at(0.35));
+    h.get_by_label("부분 지우개").click();
+    h.run();
+    h.event(Event::PointerMoved(at(0.33)));
+    h.run();
+    h.event(button(at(0.33), true, Modifiers::NONE));
+    h.step();
+    h.event(Event::PointerMoved(at(0.36)));
+    h.step();
+    frame_of(&mut h, "뷰어 · 부분 지우개", "ink_part_eraser");
 }

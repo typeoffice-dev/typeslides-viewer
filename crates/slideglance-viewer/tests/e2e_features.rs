@@ -31,7 +31,15 @@ fn e2e() -> PathBuf {
 }
 
 fn json(name: &str) -> Value {
-    let path = e2e().join(name);
+    json_at(e2e().join(name))
+}
+
+/// A file of `testing/<folder>`.
+fn json_in(folder: &str, name: &str) -> Value {
+    json_at(e2e().join("..").join(folder).join(name))
+}
+
+fn json_at(path: PathBuf) -> Value {
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     serde_json::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
@@ -387,4 +395,152 @@ fn the_gesture_table_is_viewer_mds() {
         }
     }
     assert!(missing.is_empty(), "rows viewer.md lacks: {missing:#?}");
+}
+
+/// The frames of the board (`testing/frames/board.json`) are the frames of the mockup list.
+#[test]
+fn the_board_lists_the_frames_of_the_mockup() {
+    let board: BTreeSet<String> = json_in("frames", "board.json")["frames"]
+        .as_object()
+        .expect("the board lists frames")
+        .keys()
+        .cloned()
+        .collect();
+    let listed: BTreeSet<String> = json("mockup-frames.json")["frames"]
+        .as_array()
+        .expect("frames is a list")
+        .iter()
+        .filter_map(|f| f.as_str().map(str::to_owned))
+        .collect();
+    assert_eq!(board, listed, "write the board again with frames-board.mjs");
+}
+
+/// The frames a kittest holds to the board: the names a test names when it draws the frame's
+/// window (`board::window("…")`), holds it (`board::hold(&mut h, "…", …)`, `frame_of(&mut h, "…", …)`) or states it as its
+/// frame (`let frame = "…";`, `const FRAME: &str = "…";`) in a file that holds frames.
+fn held_frames() -> BTreeSet<String> {
+    const NAMED: [&str; 6] = [
+        "board::hold(",
+        "frame_of(",
+        "board::window(",
+        "board::screen(",
+        "let frame =",
+        "const FRAME: &str =",
+    ];
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut out = BTreeSet::new();
+    // The kittests in `tests/`, and those inside the crate that draw a state no public call
+    // reaches (`src/frames_*.rs`).
+    let files = ["tests", "src"].into_iter().flat_map(|dir| {
+        std::fs::read_dir(root.join(dir))
+            .expect("the folder reads")
+            .map(|entry| entry.expect("a file").path())
+    });
+    for path in files.filter(|p| p.extension().is_some_and(|e| e == "rs")) {
+        let text = std::fs::read_to_string(&path).expect("a test file reads");
+        if !text.contains("board::hold(") {
+            continue;
+        }
+        let code: String = text
+            .lines()
+            .filter(|l| !l.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        // The first string literal after the call or the binding is the frame's name.
+        for marker in NAMED {
+            for part in code.split(marker).skip(1) {
+                if let Some(name) = part.split('"').nth(1) {
+                    out.insert(name.to_string());
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Every frame of the board has a kittest that draws it and holds the screen to the frame's
+/// texts, or is named in `testing/frames/exceptions.json` with the reason no kittest can draw it
+/// and the end-to-end scenario that does; an exception that a kittest now holds, or that names no
+/// scenario of the frame, fails.
+#[test]
+fn every_frame_is_held_by_a_kittest_or_named_as_an_exception() {
+    let board = json_in("frames", "board.json");
+    let exceptions = json_in("frames", "exceptions.json");
+    let exceptions = exceptions["exceptions"]
+        .as_object()
+        .expect("exceptions is a map");
+    let coverage = json("coverage.json");
+    let mut scenarios: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (scenario, spec) in coverage["scenarios"]
+        .as_object()
+        .expect("scenarios is a map")
+    {
+        for item in spec["covers"].as_array().expect("covers is a list") {
+            if let Some(frame) = item.as_str().and_then(|i| i.strip_prefix("frame:")) {
+                scenarios
+                    .entry(frame.to_string())
+                    .or_default()
+                    .push(scenario.clone());
+            }
+        }
+    }
+    let held = held_frames();
+    let mut failures = Vec::new();
+    for frame in board["frames"].as_object().expect("frames").keys() {
+        match (held.contains(frame), exceptions.get(frame)) {
+            (true, Some(_)) => failures.push(format!("{frame} is held and still an exception")),
+            (false, None) => failures.push(format!("{frame} is neither held nor an exception")),
+            (false, Some(reason)) => {
+                let named = reason["scenario"].as_str().unwrap_or("");
+                let covered = scenarios
+                    .get(frame)
+                    .is_some_and(|s| s.iter().any(|c| c == named));
+                if reason["why"].as_str().is_none_or(str::is_empty) || !covered {
+                    failures.push(format!(
+                        "{frame}: an exception names why and a scenario that covers the frame ({named:?} does not)"
+                    ));
+                }
+            }
+            (true, None) => {}
+        }
+    }
+    for frame in exceptions.keys() {
+        if board["frames"].get(frame).is_none() {
+            failures.push(format!(
+                "{frame} is an exception of a frame the board lacks"
+            ));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Every known difference (`testing/frames/known.json`) names a frame of the board, a text the
+/// frame draws or the screen draws, and a decision the file describes.
+#[test]
+fn every_known_difference_names_its_decision() {
+    let known = json_in("frames", "known.json");
+    let decisions = known["decisions"].as_object().expect("decisions is a map");
+    let board = json_in("frames", "board.json");
+    let mut failures = Vec::new();
+    for (frame, kinds) in known["known"].as_object().expect("known is a map") {
+        if board["frames"].get(frame).is_none() {
+            failures.push(format!("{frame} is not a frame of the board"));
+        }
+        for (kind, texts) in kinds.as_object().expect("missing and moved") {
+            for (text, decision) in texts.as_object().expect("texts") {
+                let id = decision.as_str().unwrap_or("");
+                if !decisions.contains_key(id) {
+                    failures.push(format!(
+                        "{frame} {kind} {text}: {id:?} is no decision of the file"
+                    ));
+                }
+            }
+        }
+    }
+    for (id, text) in decisions {
+        if text.as_str().is_none_or(str::is_empty) {
+            failures.push(format!("{id} has no description"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
