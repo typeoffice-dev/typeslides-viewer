@@ -352,8 +352,8 @@ export class App {
 
   /// Drags with the left button through the screen points `points` ([[x, y], ...]); with
   /// `release` false the button stays down at the last point (`release` lets it go there).
-  async path(points, step, release = true) {
-    const r = await this.driver.ask({ op: "path", points, release });
+  async path(points, step, release = true, gapMs = 30) {
+    const r = await this.driver.ask({ op: "path", points, release, gapMs });
     if (!r.ok) throw new StepError(`${step ?? "path"} of ${points.length} points: ${r.error ?? "not posted"}`);
     await this.checkFocus(step ?? `a path of ${points.length} points`);
   }
