@@ -180,6 +180,36 @@ fn arrow(key: Key) -> Option<Vec2> {
     }
 }
 
+/// Every position the primary pointer took in this frame, in the order its events came, from
+/// the last press on, and ending at `last` (the position the frame ends at): a frame that took
+/// several moves hands all of them to a stroke, not only the one it ended on. Linear in the
+/// frame's events.
+pub(crate) fn frame_points(events: &[Event], last: Pos2) -> Vec<Pos2> {
+    let mut points: Vec<Pos2> = Vec::new();
+    for event in events {
+        match event {
+            Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed,
+                ..
+            } => {
+                if *pressed {
+                    points.clear();
+                }
+                points.push(*pos);
+            }
+            Event::PointerMoved(pos) => points.push(*pos),
+            _ => {}
+        }
+    }
+    points.dedup();
+    if points.last() != Some(&last) {
+        points.push(last);
+    }
+    points
+}
+
 impl Viewer {
     /// Turns the ruler a step: a degree, or to the next multiple of 15° with ⇧ held, clockwise
     /// or not. Says whether there was a ruler.
@@ -538,7 +568,9 @@ impl Viewer {
                     Nib::Pen | Nib::Effect(_) => tools.pen,
                     Nib::Highlighter => tools.highlighter,
                 };
-                if let Some(p) = response.interact_pointer_pos() {
+                if let Some(last) = response.interact_pointer_pos() {
+                    let moves = ui.input(|i| frame_points(&i.events, last));
+                    let p = moves[0];
                     let at = to_slide(p);
                     if response.drag_started() || (response.clicked() && !response.dragged()) {
                         // A press on the ruler takes it; one beside its edge starts a stroke
@@ -563,10 +595,19 @@ impl Viewer {
                         }
                     } else if let Some(grab) = tools.ruler_grab {
                         if let Some(ruler) = tools.ruler {
+                            let at = to_slide(moves[moves.len() - 1]);
                             tools.ruler = Some(ruler.placed(at - grab, ratio));
                         }
                     } else {
-                        tools.ink.extend_pressed(at, force, now, straight);
+                        for p in &moves {
+                            tools.ink.extend_pressed(to_slide(*p), force, now, straight);
+                        }
+                    }
+                    // The moves after the press of the frame that began the stroke.
+                    if response.drag_started() && tools.ink.drawing(&key).is_some() {
+                        for p in &moves[1..] {
+                            tools.ink.extend_pressed(to_slide(*p), force, now, straight);
+                        }
                     }
                 }
                 let before = tools.ink.strokes(&key).len();
@@ -585,25 +626,34 @@ impl Viewer {
             }
             Tool::Eraser => {
                 if response.is_pointer_button_down_on()
-                    && let Some(p) = response.interact_pointer_pos()
+                    && let Some(last) = response.interact_pointer_pos()
                 {
-                    let erased = self
-                        .tools_mut()
-                        .is_some_and(|t| t.ink.erase(&key, to_slide(p), reach));
-                    // One stroke of the presentation at a time: the next waits for the build.
-                    if !erased && self.ink.idle() {
-                        self.erase_deck_stroke(&deck, index, to_px(p), ERASER_REACH * per_point);
+                    for p in ui.input(|i| frame_points(&i.events, last)) {
+                        let erased = self
+                            .tools_mut()
+                            .is_some_and(|t| t.ink.erase(&key, to_slide(p), reach));
+                        // One stroke of the presentation at a time: the next waits for the build.
+                        if !erased && self.ink.idle() {
+                            self.erase_deck_stroke(
+                                &deck,
+                                index,
+                                to_px(p),
+                                ERASER_REACH * per_point,
+                            );
+                        }
                     }
                 }
             }
             Tool::PartEraser => {
                 if response.is_pointer_button_down_on()
-                    && let Some(p) = response.interact_pointer_pos()
+                    && let Some(last) = response.interact_pointer_pos()
                 {
-                    if let Some(t) = self.tools_mut() {
-                        t.ink.erase_part(&key, to_slide(p), part);
+                    for p in ui.input(|i| frame_points(&i.events, last)) {
+                        if let Some(t) = self.tools_mut() {
+                            t.ink.erase_part(&key, to_slide(p), part);
+                        }
+                        self.ink.erase_along(to_px(p));
                     }
-                    self.ink.erase_along(to_px(p));
                 }
                 if response.drag_stopped() || response.clicked() {
                     let path = self.ink.take_erase_path();
@@ -612,12 +662,14 @@ impl Viewer {
             }
             Tool::SegmentEraser => {
                 if response.is_pointer_button_down_on()
-                    && let Some(p) = response.interact_pointer_pos()
+                    && let Some(last) = response.interact_pointer_pos()
                 {
-                    if let Some(t) = self.tools_mut() {
-                        t.ink.erase_segment(&key, to_slide(p), part);
+                    for p in ui.input(|i| frame_points(&i.events, last)) {
+                        if let Some(t) = self.tools_mut() {
+                            t.ink.erase_segment(&key, to_slide(p), part);
+                        }
+                        self.ink.erase_along(to_px(p));
                     }
-                    self.ink.erase_along(to_px(p));
                 }
                 if response.drag_stopped() || response.clicked() {
                     let path = self.ink.take_erase_path();
@@ -810,8 +862,18 @@ impl Viewer {
             }
             self.ink.dragging = start(p, boxed, true).map(|drag| Dragging { drag, to: p });
         }
-        if let (Some(d), Some(p)) = (self.ink.dragging.as_mut(), response.interact_pointer_pos()) {
-            d.to(p);
+        if let (Some(d), Some(last)) = (self.ink.dragging.as_mut(), response.interact_pointer_pos())
+        {
+            // The press of a drag that began in this frame is its start, not a move.
+            let skip = usize::from(response.drag_started());
+            for p in response
+                .ctx
+                .input(|i| frame_points(&i.events, last))
+                .into_iter()
+                .skip(skip)
+            {
+                d.to(p);
+            }
         }
         if response.drag_stopped()
             && let Some(d) = self.ink.dragging.take()
@@ -1412,6 +1474,38 @@ impl Viewer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_frame_gives_every_move_after_its_last_press_k_times() {
+        let button = |pos, pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        for k in 1..=200usize {
+            let mut events = vec![
+                Event::PointerMoved(pos2(-1.0, -1.0)),
+                button(pos2(0.0, 0.0), true),
+            ];
+            events.extend((1..=k).map(|i| Event::PointerMoved(pos2(i as f32, (i % 2) as f32))));
+            events.push(Event::Key {
+                key: Key::A,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            });
+            let last = pos2(k as f32, (k % 2) as f32);
+            let points = frame_points(&events, last);
+            // The press and each move, the hover before the press left out, the last once.
+            assert_eq!(points.len(), k + 1, "{k} moves");
+            assert_eq!(points[0], pos2(0.0, 0.0));
+            assert_eq!(points[k], last);
+        }
+        // No event of the pointer: the position the frame ends at alone.
+        assert_eq!(frame_points(&[], pos2(3.0, 4.0)), vec![pos2(3.0, 4.0)]);
+    }
 
     #[test]
     fn a_separator_stays_only_between_two_rows() {

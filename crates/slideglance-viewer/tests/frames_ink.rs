@@ -726,6 +726,87 @@ fn shape_recognition_makes_a_rough_box_a_rectangle_and_undo_takes_strokes_back()
     assert_eq!(points[1].x, points[2].x);
 }
 
+/// A drag whose moves after the press all come in one frame, as they do on a slow frame.
+fn drag_in_one_frame(h: &mut Harness<'static, Framed>, points: &[Pos2]) {
+    h.event(Event::PointerMoved(points[0]));
+    h.run();
+    h.event(button(points[0], true, Modifiers::NONE));
+    h.run();
+    // The harness gives each queued event a frame of its own: these go into one frame's input.
+    for p in &points[1..] {
+        h.input_mut().events.push(Event::PointerMoved(*p));
+    }
+    h.step();
+    h.event(button(points[points.len() - 1], false, Modifiers::NONE));
+    h.run();
+}
+
+#[test]
+fn every_pointer_move_of_a_frame_reaches_the_stroke() {
+    let (v, _) = opened("ink-moves-in-a-frame");
+    let mut h = framed(v, Language::Korean, WINDOW);
+    show(&mut h);
+    run(&mut h, Command::Pen);
+    let points: Vec<Pos2> = [
+        (0.2, 0.3),
+        (0.25, 0.35),
+        (0.3, 0.3),
+        (0.35, 0.35),
+        (0.4, 0.3),
+        (0.45, 0.35),
+        (0.5, 0.3),
+    ]
+    .iter()
+    .map(|(x, y)| on_show(*x, *y))
+    .collect();
+    drag_in_one_frame(&mut h, &points);
+    keep(&mut h);
+    until(&mut h, |v| parts(v) == 1);
+    let inks = slideglance_render::slide_inks(h.state().viewer.presentation().unwrap(), 0);
+    let kept = inks[0].traces[0].points.len();
+    assert!(
+        kept >= points.len() - 1,
+        "the six moves of one frame and the press are in the stroke: {kept} points"
+    );
+}
+
+#[test]
+fn the_corners_of_a_rough_box_drawn_within_one_frame_make_it_a_rectangle() {
+    let (v, _) = opened("ink-corners-in-a-frame");
+    let mut h = framed(v, Language::Korean, WINDOW);
+    show(&mut h);
+    run(&mut h, Command::Pen);
+    run(&mut h, Command::ShapeRecognition);
+    // The rough box of the shape test, its thirty-three samples all in one frame.
+    let corners = [
+        (0.3, 0.3),
+        (0.6, 0.31),
+        (0.59, 0.6),
+        (0.31, 0.59),
+        (0.305, 0.31),
+    ];
+    let mut samples = Vec::new();
+    for w in corners.windows(2) {
+        for i in 0..8 {
+            let t = i as f32 / 8.0;
+            samples.push(on_show(
+                w[0].0 + (w[1].0 - w[0].0) * t,
+                w[0].1 + (w[1].1 - w[0].1) * t,
+            ));
+        }
+    }
+    samples.push(on_show(corners[4].0, corners[4].1));
+    let corners = samples;
+    drag_in_one_frame(&mut h, &corners);
+    keep(&mut h);
+    until(&mut h, |v| parts(v) == 1);
+    let inks = slideglance_render::slide_inks(h.state().viewer.presentation().unwrap(), 0);
+    let points = &inks[0].traces[0].points;
+    assert_eq!(points.len(), 5, "a rectangle's corners, closed");
+    assert_eq!(points[0].y, points[1].y);
+    assert_eq!(points[1].x, points[2].x);
+}
+
 #[test]
 fn the_ink_bar_folds_moves_closes_and_opens_again() {
     let (v, _) = opened("ink-bars");

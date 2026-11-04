@@ -672,9 +672,11 @@ impl Viewer {
         );
         if erasing {
             if response.is_pointer_button_down_on()
-                && let Some(p) = response.interact_pointer_pos()
+                && let Some(last) = response.interact_pointer_pos()
             {
-                self.ink.erase_along(to_px(p));
+                for p in ui.input(|i| crate::show_pen::frame_points(&i.events, last)) {
+                    self.ink.erase_along(to_px(p));
+                }
             }
             if response.drag_stopped() || response.clicked() {
                 let path = self.ink.take_erase_path();
