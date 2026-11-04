@@ -204,9 +204,18 @@ pub(crate) struct Ink {
     undo: Vec<(String, Vec<Stroke>)>,
     /// The steps undone, the last undone last.
     redo: Vec<(String, Vec<Stroke>)>,
+    /// How many of the oldest strokes of each slide a new stroke pushed out at [`MAX_STROKES`]
+    /// since they were last asked for ([`Ink::take_dropped`]).
+    dropped: HashMap<String, usize>,
 }
 
 impl Ink {
+    /// How many strokes of the slide `key` went out of its list to make room for new ones since
+    /// this was last asked, and forgets them.
+    pub(crate) fn take_dropped(&mut self, key: &str) -> usize {
+        self.dropped.remove(key).unwrap_or(0)
+    }
+
     /// The strokes kept on the slide `key`.
     pub(crate) fn strokes(&self, key: &str) -> &[Stroke] {
         self.slides.get(key).map_or(&[], Vec::as_slice)
@@ -359,6 +368,7 @@ impl Ink {
         for s in made {
             if strokes.len() >= MAX_STROKES {
                 strokes.remove(0);
+                *self.dropped.entry(key.clone()).or_default() += 1;
             }
             strokes.push(s);
         }
@@ -941,6 +951,22 @@ mod tests {
             );
         }
         assert!(ink.can_undo(), "the newest step stays");
+        // Strokes of one point each stay far under the points bound: the steps bound holds alone.
+        let mut small = Ink::default();
+        for round in 0..(3 * UNDO_STEPS) {
+            small.change_all("s", |strokes| {
+                strokes.push(Stroke {
+                    nib: Nib::Pen,
+                    color: InkColor::Menu(0),
+                    width: Width::Medium,
+                    points: vec![pos2(round as f32, 0.0)],
+                    force: Vec::new(),
+                    at: None,
+                });
+            });
+            assert!(small.undo.len() <= UNDO_STEPS, "round {round}");
+        }
+        assert_eq!(small.undo.len(), UNDO_STEPS);
     }
 
     #[test]

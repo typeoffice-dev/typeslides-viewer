@@ -10,6 +10,7 @@ viewer-signature-dropped = This file was digitally signed, and this change alter
 viewer-hide-memory = This presentation is not saved to a file, so hidden slides go back as they were when this window closes.
 viewer-ink-failed = The ink could not be saved. { $reason }
 viewer-ink-memory = This presentation is not saved to a file, so the ink is gone when this window closes.
+viewer-ink-full = No more ink can be drawn on this slide.
 viewer-zoom-percent = { $percent }%
 viewer-zoom-slider = Zoom
 viewer-find-hit = { $index }/{ $count }

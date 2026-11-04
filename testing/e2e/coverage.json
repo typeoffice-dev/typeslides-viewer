@@ -1044,6 +1044,11 @@
         "frame:뷰어 웹 · 전체 화면이 없는 쇼"
       ]
     },
+    "desktop/draw-full": {
+      "covers": [
+        "frame:뷰어 · 그리기 · 슬라이드의 잉크 한도"
+      ]
+    },
     "desktop/draw-authored": {
       "covers": [
         "frame:뷰어 · 그리기 · 직접 작성한 슬라이드"

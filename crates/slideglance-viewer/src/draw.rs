@@ -361,6 +361,14 @@ impl Viewer {
         let (Some(deck), Some(index)) = (self.deck_arc(), self.ink_slide()) else {
             return;
         };
+        // A list at its bound pushes its oldest stroke out for a new one: that stroke was handed
+        // over already (or is handed over below), so the count of those handed goes down with it.
+        let dropped = self.drawing.tools.ink.take_dropped(key);
+        if dropped > 0
+            && let Some(sent) = self.drawing.sent.get_mut(key)
+        {
+            *sent = sent.saturating_sub(dropped);
+        }
         let have = self.drawing.tools.ink.strokes(key).len();
         let sent = self.drawing.sent.get(key).copied().unwrap_or(0).min(have);
         if have == sent {
@@ -376,6 +384,14 @@ impl Viewer {
         self.drawing.tools.ink.forget_history();
         let parts = kept_parts(&strokes, slide_height_emu(&deck), rgb_of);
         let count = strokes.len();
+        // A slide that holds the most strokes it may takes none of these: they leave the screen
+        // and the bar says why.
+        let traces_made: usize = parts.iter().map(Vec::len).sum();
+        if !self.ink.has_room(&deck, index, traces_made) {
+            self.ink.draw(index, key, true, Vec::new(), count);
+            self.ink_full();
+            return;
+        }
         for (i, traces) in parts.into_iter().enumerate() {
             let pen = traces
                 .first()
@@ -431,5 +447,98 @@ impl Viewer {
             }
         }
         taken
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use egui::pos2;
+
+    use super::*;
+    use crate::ink_edit::SLIDE_STROKES;
+    use crate::keys::VIEWER_INK_FULL;
+    use crate::show_ink::{InkColor, Nib, Width};
+    use slideglance_l10n::Message;
+    use slideglance_look::widgets::MessageKind;
+
+    /// A stroke of the pen drawn at `at`, the way a drag over the slide makes one.
+    fn draw_stroke(v: &mut Viewer, key: &str, at: f32) {
+        let tools = &mut v.drawing.tools.ink;
+        tools.start(
+            key,
+            (Nib::Pen, InkColor::Menu(0), Width::Medium),
+            pos2(at, 10.0),
+            0.0,
+        );
+        tools.extend(pos2(at + 40.0, 30.0), 10.0, false);
+        tools.end(20.0);
+    }
+
+    #[test]
+    fn strokes_past_the_most_a_slide_holds_are_refused_and_the_bar_says_so_k_times() {
+        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../slideglance-canvas/tests/deck");
+        let files = slideglance_doc::read_folder(&folder).unwrap();
+        let bytes = slideglance_doc::export_pptx(&files, slideglance_doc::ENTRY, None).unwrap();
+        let mut v = Viewer::default();
+        assert!(v.open_bytes("deck.pptx", bytes, None));
+        let key = v.shown_key().expect("a slide shown");
+        let index = v.ink_slide().expect("a slide to draw on");
+        let deck = v.deck_arc().expect("a deck");
+        // The slide holds all it may: the strokes drawn and waiting for the session count.
+        for i in 0..SLIDE_STROKES {
+            draw_stroke(&mut v, &key, i as f32);
+            v.hand_over_strokes(&key, 0.0);
+            assert_eq!(v.ink_bar, None, "stroke {i} fits");
+        }
+        assert_eq!(v.ink.strokes_on(&deck, index), SLIDE_STROKES);
+        // The screen's pending strokes stand at their own bound too, the session having answered
+        // none: a stroke past it pushes the oldest out and is still handed over, and refused.
+        // A paste past it is refused the same way: nothing is added and the bar says so.
+        draw_stroke(&mut v, &key, 9000.0);
+        let copied = kept_parts(
+            &v.drawing.tools.ink.strokes(&key)[..1],
+            slide_height_emu(&deck),
+            rgb_of,
+        );
+        v.ink.clipboard = copied.into_iter().flatten().collect();
+        assert!(!v.ink.clipboard.is_empty());
+        v.ink_bar = None;
+        assert!(!v.paste_ink());
+        assert_eq!(
+            v.ink_bar,
+            Some((MessageKind::Info, Message::from(VIEWER_INK_FULL)))
+        );
+        assert_eq!(v.ink.strokes_on(&deck, index), SLIDE_STROKES);
+        // Every stroke after it is refused: the bar tells so, the slide holds the same strokes
+        // and the pending strokes of the refused ones leave the screen.
+        const K: usize = 25;
+        for k in 0..K {
+            v.ink_bar = None;
+            draw_stroke(&mut v, &key, 5000.0 + k as f32);
+            v.hand_over_strokes(&key, 0.0);
+            assert_eq!(
+                v.ink_bar,
+                Some((MessageKind::Info, Message::from(VIEWER_INK_FULL))),
+                "refusal {k}"
+            );
+            assert_eq!(v.ink.strokes_on(&deck, index), SLIDE_STROKES, "refusal {k}");
+            // The answer of a stroke taken before leaves the notice where it is.
+            v.ink_answered(Ok(slideglance_session::InkSaved {
+                saved: slideglance_session::Saved::File,
+                added: Vec::new(),
+                ticket: 0,
+            }));
+            assert_eq!(
+                v.ink_bar,
+                Some((MessageKind::Info, Message::from(VIEWER_INK_FULL))),
+                "refusal {k}: kept through an answer"
+            );
+            v.release_drawn();
+            assert!(
+                v.drawing.tools.ink.strokes(&key).len() <= SLIDE_STROKES,
+                "refusal {k}: the refused strokes are let go"
+            );
+        }
     }
 }

@@ -37,10 +37,16 @@ use crate::components::effect_color;
 use crate::ink_aids::{erased, swept, touches};
 use crate::ink_segments::{Sheet, WORK_LIMIT, bounds_of};
 use crate::ink_select::Dragging;
+use crate::show_ink::MAX_STROKES;
 use crate::show_ink::{InkColor, Nib, Stroke, Width};
 
 /// The most steps the window undoes, and the most it redoes.
 pub(crate) const HISTORY_LIMIT: usize = 100;
+
+/// The most strokes one slide holds in the normal view: those placed on it, those the session
+/// has not answered yet and those just drawn. A stroke past it is refused and the bar says so
+/// ([`InkEditor::has_room`]); the show's slides hold the same number ([`MAX_STROKES`]).
+pub const SLIDE_STROKES: usize = MAX_STROKES;
 
 /// The most points the steps of one list (undo or redo) hold together, the parts a step changes
 /// counted before and after it; past it the oldest steps go, the newest always stays. A step
@@ -273,6 +279,35 @@ struct DrewPart {
 const ERASE_PATH_LIMIT: usize = 4096;
 
 impl InkEditor {
+    /// How many strokes the slide `slide` of `deck` holds: those placed on it, those drawn and
+    /// not yet asked of the session, and those asked and not yet answered.
+    pub(crate) fn strokes_on(&mut self, deck: &Arc<Deck>, slide: usize) -> usize {
+        let placed: usize = self.parts(deck, slide).iter().map(|p| p.traces.len()).sum();
+        let drawn: usize = self
+            .drawn
+            .iter()
+            .filter(|d| d.slide == slide)
+            .map(|d| d.traces.len())
+            .sum();
+        let asked: usize = self
+            .queue
+            .iter()
+            .chain(self.waiting.iter())
+            .filter(|a| a.slide == slide && matches!(a.purpose, Purpose::Drawn { .. }))
+            .flat_map(|a| a.edits.iter())
+            .map(|e| match e {
+                InkEdit::Add { traces } => traces.len(),
+                _ => 0,
+            })
+            .sum();
+        placed + drawn + asked
+    }
+
+    /// Whether `more` strokes fit on the slide `slide` of `deck` within [`SLIDE_STROKES`].
+    pub(crate) fn has_room(&mut self, deck: &Arc<Deck>, slide: usize, more: usize) -> bool {
+        self.strokes_on(deck, slide).saturating_add(more) <= SLIDE_STROKES
+    }
+
     /// How many strokes the slide whose parts were read last holds.
     pub(crate) fn placed_strokes(&self) -> usize {
         self.placed

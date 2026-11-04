@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { chmodSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { StepError } from "./app.mjs";
 import { TEXT_REASON } from "./opening.mjs";
 import { DECK_NAME, KEY_CODES, check, label, settle, start, tile, using, waitPosition } from "./helpers.mjs";
@@ -258,6 +259,61 @@ async function refused(ctx, app, evidence, reasons, frame, slug) {
 }
 
 export const drawRefusedScenarios = [
+  {
+    // A slide that holds the most strokes it may (1024, as the show's slides do) takes no more:
+    // the window takes the stroke off the screen, keeps the tool on and says so on the bar.
+    id: "desktop/draw-full",
+    async run(ctx) {
+      const file = ctx.copy(ctx.decks.featurePptx, `${DECK_NAME}.pptx`);
+      const evidence = join(ctx.evidence, "draw-full");
+      mkdirSync(evidence, { recursive: true });
+      const named = (id) => ({ name: label(ctx, id) });
+      const limit = 1024;
+      const before = inkTraces(file);
+      await using(await start(ctx, { args: [file] }), async (app) => {
+        await settle(1500);
+        await waitPosition(ctx, app, 1);
+        await settle(1000);
+        await app.press(named("draw"), 0, "the toolbar's 「그리기」");
+        await app.waitFor(named("ink-select"), "the ink tools bar", 5000);
+        const found = await app.all({ role: "AXImage", contains: ctx.t("viewer-slides-shown", { number: 1 }) });
+        const [x, y, w, h] = found.map((n) => n.frame).sort((a, b) => b[2] * b[3] - a[2] * a[3])[0];
+        // Short strokes in rows, each of its own, until the bar says the slide takes no more. A
+        // stroke whose press and release land in one frame is no stroke, so the number drawn is
+        // not the number the slide takes: the strokes go on a little past the limit at most.
+        const full = { role: "AXStaticText", contains: ctx.t("viewer-ink-full") };
+        let drawn = 0;
+        while (drawn < limit + 400) {
+          const sx = 0.1 + 0.6 * ((drawn % 32) / 32);
+          const sy = 0.1 + 0.8 * (Math.floor(drawn / 32) / 43);
+          await app.path([[sx, sy], [sx + 0.006, sy + 0.004], [sx + 0.012, sy]].map(([px, py]) => [x + px * w, y + py * h]), `stroke ${drawn + 1}`);
+          drawn++;
+          await sleep(20);
+          if (drawn >= limit - 100 && drawn % 25 === 0 && (await app.find(full))) break;
+        }
+        ctx.rec.notes.push(`${drawn} strokes drawn`);
+        await settle(3000);
+        await app.capture(join(evidence, "after-strokes.png"));
+        ctx.rec.notes.push(`after the strokes: ${inkTraces(file) - before} written`);
+        const bar = await app.waitFor(full, "the bar 「이 슬라이드에는 잉크를 더 그릴 수 없습니다.」", 30000);
+        ctx.rec.notes.push(`the bar reads 「${bar.value}」`);
+        await app.until("the strokes written into the file", async () => inkTraces(file) - before >= limit - 40, 120000);
+        await settle(2000);
+        const kept = inkTraces(file) - before;
+        ctx.rec.notes.push(`${kept} written`);
+        check(kept <= limit, `the slide took ${kept} strokes, past its limit ${limit}`);
+        check(kept >= limit - 40, `the slide took only ${kept} strokes of ${limit}`);
+        check(on(await app.find(named("pen"))), "the pen went off with the refused stroke");
+        const shot = await app.capture(join(evidence, "full.png"));
+        await ctx.compare(ctx.rec, shot, "뷰어 · 그리기 · 슬라이드의 잉크 한도", {
+          regions: [MESSAGE_STRIP],
+          tolerance: 0.2,
+          reason: `${TEXT_REASON}; the message bar alone`,
+          ignore: [/^슬라이드 \d/],
+        });
+      });
+    },
+  },
   {
     // A slide authored in the deck's code takes no ink element: the session refuses the stroke, the
     // window takes it off the screen, turns the tool off and says why.

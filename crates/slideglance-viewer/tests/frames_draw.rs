@@ -13,6 +13,7 @@
 //! | 「뷰어 · 그리기 · 세그먼트 지우개」 | `draw_segment_eraser` |
 //! | 「뷰어 · 그리기 · 올가미」 | `draw_lasso` |
 //! | 「뷰어 · 그리기 · 슬라이드 목록의 잉크」 | `draw_list_ink` |
+//! | 「뷰어 · 그리기 · 슬라이드의 잉크 한도」 | `draw_ink_full` |
 //! | 「뷰어 · 잉크 · 메모리에만 저장」 | `draw_memory` |
 //! | 「뷰어 · 잉크 · 저장 실패」 | `draw_unsaved` |
 //!
@@ -33,7 +34,7 @@ use slideglance_l10n::{Language, Localizer};
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::keys::{VIEWER_SHOW_BAR_GRIP, VIEWER_SHOW_COLOR_WIDTH};
-use slideglance_viewer::{View, Viewer, resources};
+use slideglance_viewer::{SLIDE_STROKES, View, Viewer, resources};
 use support::pointer::{button, drag, line};
 use support::{Framed, framed, scratch, viewer_in};
 
@@ -659,4 +660,54 @@ fn ink_on_a_slide_written_by_hand_is_refused_with_its_reason() {
     v.go_to(2);
     let mut h = stroke_and_bar(v, frame);
     frame_of(&mut h, frame, "draw_unsaved");
+}
+
+/// A slide that holds the most strokes it may takes no more: the stroke leaves the screen, the
+/// pen stays on and the info bar says so.
+#[test]
+fn a_slide_that_holds_the_most_strokes_refuses_one_more_snapshot() {
+    let (mut h, _, slide) = drawing("draw-full-frame");
+    for i in 0..SLIDE_STROKES {
+        let (x, y) = (
+            0.1 + 0.6 * ((i % 32) as f32 / 32.0),
+            0.1 + 0.8 * ((i / 32) as f32 / 33.0),
+        );
+        drag(&mut h, &line(slide, x, x + 0.012, y));
+        // The session answers as the strokes come: the edits are asked once it is free.
+        if i % 64 == 63 {
+            let ctx = h.ctx.clone();
+            h.state_mut().viewer.logic(&ctx);
+        }
+    }
+    until(&mut h, |v| traces(v) == [SLIDE_STROKES]);
+    support::settle(&mut h, |s| &s.viewer);
+    assert!(
+        h.query_by_label("이 슬라이드에는 잉크를 더 그릴 수 없습니다.")
+            .is_none()
+    );
+    let base = red_in(&mut h, slide);
+    drag(&mut h, &line(slide, 0.7, 0.9, 0.5));
+    support::settle(&mut h, |s| &s.viewer);
+    h.get_by_label("이 슬라이드에는 잉크를 더 그릴 수 없습니다.");
+    assert_eq!(
+        traces(&h.state().viewer),
+        [SLIDE_STROKES],
+        "the slide took no more"
+    );
+    assert!(
+        red_in(&mut h, slide) <= base + 2,
+        "the refused stroke is off the screen"
+    );
+    assert!(h.state().viewer.checked(Command::Draw), "the pen stays on");
+    support::board::hold(
+        &mut h,
+        "뷰어 · 그리기 · 슬라이드의 잉크 한도",
+        &support::board::Options::new(),
+    );
+    // A thousand strokes are smoothed by the time between their pointer events, which the run
+    // does not fix: a few of them differ by a pixel or two from run to run.
+    h.snapshot_options(
+        "draw_ink_full",
+        &egui_kittest::SnapshotOptions::new().failed_pixel_count_threshold(400usize),
+    );
 }
