@@ -51,6 +51,9 @@ pub struct BarMetrics {
     /// The side of each item's touch target, in points: the touch target with touch input, the
     /// button with a pointer. A target larger than its button reaches past it on every side.
     pub target: f32,
+    /// Whether the input is touch: only then is the grip widened to keep the touch targets
+    /// apart.
+    pub touch: bool,
 }
 
 impl BarMetrics {
@@ -69,15 +72,19 @@ impl BarMetrics {
             gap,
             icon: [IconSize::S18, IconSize::S20, IconSize::S28][i],
             target,
+            touch,
         }
     }
 
-    /// The grip's short side: wide enough with touch input that its touch target and the first
-    /// button's stand a whole target apart.
+    /// The grip's short side: 16 of 44 of a button with a pointer; wide enough with touch input
+    /// that its touch target and the first button's stand a whole target apart.
     #[must_use]
     pub fn grip(&self) -> f32 {
         let drawn = (self.button * GRIP_SHARE).round();
-        drawn.max(2.0 * (self.target - self.gap) - self.button)
+        match self.touch {
+            true => drawn.max(2.0 * (self.target - self.gap) - self.button),
+            false => drawn,
+        }
     }
 
     /// The touch target around an item drawn at `rect`: at least [`BarMetrics::target`] on each
@@ -465,6 +472,7 @@ mod tests {
         gap: 4.0,
         icon: IconSize::S28,
         target: 44.0,
+        touch: false,
     };
 
     fn place(edge: Edge, along: f32) -> BarPlace {
@@ -610,5 +618,20 @@ mod size_tests {
         }
         let small = BarMetrics::of(BarSize::Small, true);
         assert_eq!((small.button, small.gap, small.grip()), (32.0, 12.0, 32.0));
+    }
+
+    #[test]
+    fn a_pointer_bar_has_the_grip_of_viewer_md_and_touch_widens_it() {
+        let grips = BarSize::ALL.map(|size| BarMetrics::of(size, false).grip());
+        assert_eq!(grips, [12.0, 14.0, 16.0]);
+        let normal = BarMetrics::of(BarSize::Medium, false);
+        // The ink tools bar: 15 buttons, 3 rules (frame 「뷰어 웹 · 슬라이드 쇼 · 도구 막대」).
+        let ink = BarContent {
+            buttons: 15,
+            rules: 3,
+            extra: 0.0,
+        };
+        assert_eq!(bar_size(ink, true, normal, false).y, 653.0);
+        assert!(BarMetrics::of(BarSize::Medium, true).grip() > normal.grip());
     }
 }

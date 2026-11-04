@@ -27,7 +27,8 @@ export function showBar(viewport, { size = "normal", touch = false } = {}) {
   const m = BAR_SIZES[size];
   const gap = touch ? Math.max(8, TARGET - m.button) : m.gap;
   const target = touch ? TARGET : m.button;
-  const grip = Math.max(Math.round(m.button * GRIP_SHARE), 2 * (target - gap) - m.button);
+  const drawn = Math.round(m.button * GRIP_SHARE);
+  const grip = touch ? Math.max(drawn, 2 * (target - gap) - m.button) : drawn;
   const thick = m.button + 2 * m.padding;
   const y = viewport.height - MARGIN - thick / 2;
   const first = MARGIN + m.padding + grip + gap + m.button / 2;
