@@ -167,7 +167,12 @@ two ways, neither by glyphs:
   of text moves a block a little; a missing bar, pane, page or dialog moves whole rows of
   blocks. A whole window holds 3% (the start page differs from its own frame in 1.7% of its
   blocks, from the nearest other frame in 4.8%), bars and dialogs alone 4% (2.2% measured on
-  the start page's bars).
+  the start page's bars). `cell` widens the blocks (16 points for a dark bar or menu, whose
+  glyph edges differ between the two text renderers).
+- **Show frames** are slides on a 2560 by 1440 point screen, which the mockup page draws 1600
+  CSS pixels wide (`drawnWidth`). The web page is opened at 2560 by 1440 so its bars stand where
+  the frame puts them. The desktop show is as wide as the display: `fit` = [x, y, width] holds
+  the frame to the slide the capture shows there, every rectangle staying in the frame's own points.
 
 A frame no scenario of this lane compares is held by a kittest (`testing/frames/README.md`: the board of the mockup's
 frames, the known differences and the exceptions). A frame whose `kind` in `testing/frames/exceptions.json` is `e2e` is

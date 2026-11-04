@@ -11,7 +11,7 @@
 // and the web lane press them.
 
 import { execFileSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { copyFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readPng } from "../lib/png.mjs";
@@ -20,6 +20,13 @@ import { DECK_NAME, KEY_CODES, check, chords, label, settle, start, using } from
 import { SCREEN, showOnMainDisplay, waitWindows } from "./presenter.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
+
+const BARS = [
+  [0, 0, 1600, 73],
+  [0, 973, 1600, 27],
+];
+const TEXT_REASON =
+  "the mockup is HTML in Chrome's text renderer and the app draws Selawik and Noto Sans CJK in egui: glyph shapes and word widths differ";
 
 /// The point the player reports for the video of the media decks, or -1 when it reports none.
 function videoPoint() {
@@ -440,6 +447,91 @@ export const mediaScenarios = [
       } finally {
         await display.stop();
       }
+    },
+  },
+  {
+    // The media frames of the show held to the app's capture (testing/frames/exceptions.json): the
+    // slide is the frame's (media_decks.py, frame-*), so its title, video, cameo and button stand
+    // where the frame puts them once the show's slide is fitted to the frame's 2560 points.
+    // The captions are drawn by the show at the lower edge of the playing video; the highlighted
+    // button is held down for the capture; linked media that is not there leaves its notice in
+    // the status bar after the show.
+    id: "desktop/show-media-frames",
+    cleanup: closePlayers,
+    async run(ctx) {
+      const decks = mediaDecks(ctx);
+      const evidence = join(ctx.evidence, "show-media-frames");
+      mkdirSync(evidence, { recursive: true });
+      const fit = (w) => {
+        const side = Math.min(w.frame[2], (w.frame[3] * 16) / 9);
+        return [(w.frame[2] - side) / 2, (w.frame[3] - (side * 9) / 16) / 2, side];
+      };
+      // The frame's video, 1280 by 720 points from (640, 360) of the 2560 by 1440 slide, in cm.
+      const CAPTION_VIDEO = [8.467, 4.763, 16.933, 9.525];
+      await using(await start(ctx, { args: [join(decks, "frame-captions.pptx")] }), async (app) => {
+        app.allowFront("QuickTime Player");
+        const w = await showOn(app, MEDIA_SLIDE);
+        const clip = onSlide(w.frame, CAPTION_VIDEO);
+        await app.pointer(clip[0], clip[1], true, "a press on the video");
+        await app.waitFor({ role: "AXStaticText", value: "올해 분기 매출은 전년보다 18% 늘었습니다." }, "the caption", 10000);
+        // The player takes the whole screen a moment after the caption shows and the show's window
+        // is then in another space, which cannot be captured: the capture is taken at once. The
+        // media controls under the video are outside the regions compared.
+        await settle(300);
+        const shot = await app.capture(join(evidence, "captions.png"));
+        await ctx.compare(ctx.rec, shot, "뷰어 · 슬라이드 쇼 · 자막", {
+          size: [2560, 1440],
+          drawnWidth: 1600,
+          fit: fit(w),
+          regions: [[160, 100, 440, 130], [640, 360, 1280, 720]],
+          mask: [[1160, 690, 240, 60]],
+          cell: 8,
+          reason: `${TEXT_REASON}; the video's poster is the frame's gradient, its label (masked) being the frame's own and the controls under the video outside the compared region`,
+        });
+        closePlayers();
+      });
+      await using(await start(ctx, { args: [join(decks, "frame-highlight.pptx")] }), async (app) => {
+        app.allowFront("QuickTime Player");
+        const w = await showOn(app, MEDIA_SLIDE);
+        // The button, 520 by 140 points from (1840, 1100) of the frame's slide, in cm.
+        const [x, y] = onSlide(w.frame, [24.3, 14.55, 6.9, 1.85]);
+        const top = onSlide(w.frame, [24.3, 14.55, 6.9, 0])[1];
+        await app.pointer(x, y, false, "the pointer on the button");
+        await settle(400);
+        check(!dashed(readPng((await app.capture(join(evidence, "highlight-before.png"))).file), w, x, top), "the button at rest is outlined");
+        await app.driver.ask({ op: "button", x, y, down: true });
+        await settle(400);
+        const shot = await app.capture(join(evidence, "highlight-held.png"));
+        await app.driver.ask({ op: "button", x, y, down: false });
+        check(dashed(readPng(shot.file), w, x, top), "the button held is not outlined");
+        await ctx.compare(ctx.rec, shot, "뷰어 · 슬라이드 쇼 · 클릭 강조", {
+          size: [2560, 1440],
+          drawnWidth: 1600,
+          fit: fit(w),
+          regions: [[160, 100, 440, 130], [1800, 1060, 600, 220]],
+          mask: [[2260, 1160, 60, 80]],
+          cell: 16,
+          reason: `${TEXT_REASON}; the frame's pointer is masked, a capture drawing none; the outline's dashes are held by the check of their colours above`,
+        });
+      });
+      // The window's title is the file's name: the frame's 「분기 보고」.
+      const linked = join(ctx.folder("linked-media"), `${DECK_NAME}.pptx`);
+      copyFileSync(join(decks, "frame-linked.pptx"), linked);
+      await using(await start(ctx, { args: [linked] }), async (app) => {
+        const w = await showOn(app, MEDIA_SLIDE);
+        const clip = onSlide(w.frame, CAPTION_VIDEO);
+        await app.pointer(clip[0], clip[1], true, "a press on the video");
+        await settle(1000);
+        await app.key(KEY_CODES.Escape, [], "Esc");
+        await app.waitFor({ role: "AXStaticText", contains: "intro.mov" }, "the status line naming the linked media", 10000);
+        await settle(600);
+        const shot = await app.capture(join(evidence, "linked.png"));
+        await ctx.compare(ctx.rec, shot, "뷰어 · 재생하지 못한 미디어", {
+          regions: BARS,
+          cell: 8,
+          reason: `${TEXT_REASON}; the title bar, the toolbar and the status bar only, in blocks of 8 points: the status line is a sentence of this frame's own (the body is V10's)`,
+        });
+      });
     },
   },
 ];

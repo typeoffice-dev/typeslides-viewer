@@ -25,6 +25,7 @@ import { normalViewScenarios } from "./web/normal-view.mjs";
 import { webScenarios } from "./web/scenarios.mjs";
 import { touchScenarios } from "./web/touch.mjs";
 import { touchDrawScenarios } from "./web/touch-draw.mjs";
+import { showFrameScenarios } from "./web/show-frames.mjs";
 import { selectScenarios as webSelectScenarios } from "./web/select.mjs";
 import { hidingScenarios as webHidingScenarios } from "./web/hiding.mjs";
 import { failedSlideScenarios } from "./web/failed-slide.mjs";
@@ -326,15 +327,38 @@ async function main() {
     /// holds 3% (1.7% measured on the start page against its own frame, 4.8% against the
     /// nearest other frame); bars and dialogs alone, denser in text, hold 4% (2.2% measured on
     /// the start page's bars).
-    async compare(rec, shot, frame, { size = [1600, 1000], mask, regions, shift, tolerance, reason, ignore, part }) {
+    ///
+    /// `fit` = [x, y, width] holds a frame drawn on a slide (a show frame, 2560 x 1440 points) to
+    /// the slide the capture shows at that place and width, in the capture's points: the frame is
+    /// drawn at the capture's scale of it, and `regions`, `mask` and `ignore` rectangles stay in
+    /// the frame's own points. `drawnWidth` is the width in CSS pixels the mockup page draws a frame
+    /// of `size` at when that is not `size` itself (the show frames: 1600 for 2560).
+    async compare(rec, shot, frame, { size = [1600, 1000], mask, regions, shift, tolerance, reason, ignore, part, fit, drawnWidth, cell = 4 }) {
       if (tolerance === undefined) {
         tolerance = regions ? 0.04 : 0.03;
       }
       const slug = frame.replace(/[^\p{L}\p{N}]+/gu, "-");
-      const reference = await mockup.draw(frame, shot.scale, join(shared.evidence, `${slug}.mockup.png`), part);
+      // A show frame is a 2560 point screen the mockup page draws 1600 CSS pixels wide
+      // (`drawnWidth`); `k` is the capture's points per frame point.
+      const drawn = size[0] / (drawnWidth ?? size[0]);
+      let k = 1;
+      let texts = shot.texts;
+      let textsOf = async (name) => (await mockup.texts(name)).map((t) => ({ ...t, rect: t.rect.map((v) => v * drawn) }));
+      if (fit) {
+        k = fit[2] / size[0];
+        const rects = (list) => list?.map(([x, y, w, h]) => [x * k, y * k, w * k, h * k]);
+        regions = rects(regions);
+        mask = rects(mask);
+        shift = [fit[0], fit[1]];
+        size = [size[0] * k, size[1] * k];
+        texts = shot.texts?.map((t) => ({ ...t, rect: [t.rect[0] - fit[0], t.rect[1] - fit[1], t.rect[2], t.rect[3]] }));
+        textsOf = async (name) =>
+          (await mockup.texts(name)).map((t) => ({ ...t, rect: t.rect.map((v) => v * k * drawn) }));
+      }
+      const reference = await mockup.draw(frame, shot.scale * k * drawn, join(shared.evidence, `${slug}.mockup.png`), part);
       const r = compareBlocks(shot.image, shot.scale, reference, shot.scale, {
         size,
-        cell: 4,
+        cell,
         channel: 24,
         mask,
         regions,
@@ -342,11 +366,11 @@ async function main() {
         diff: join(shared.evidence, `${slug}.diff.png`),
       });
       const problems = [];
-      if (shot.texts) {
+      if (texts) {
         // Left out of every frame: its example values and the settings sections later tasks
         // add (desktop/helpers.mjs).
         const always = [...EXAMPLE_WORDS, ...LATER_SECTIONS];
-        const words = compareTexts(await mockup.texts(frame), shot.texts, {
+        const words = compareTexts(await textsOf(frame), texts, {
           regions,
           mask,
           ignore: [...always, ...(ignore ?? [])],
@@ -355,7 +379,7 @@ async function main() {
         if (words.missing.length) problems.push(`the app does not show ${JSON.stringify(words.missing)}`);
         // What the app published, beside the capture, to read a missing or moved text against.
         if (words.missing.length || words.moved.length) {
-          writeFileSync(join(shared.evidence, `${slug}.texts.json`), JSON.stringify(shot.texts, null, 1));
+          writeFileSync(join(shared.evidence, `${slug}.texts.json`), JSON.stringify(texts, null, 1));
         }
         if (words.moved.length) problems.push(`the app puts elsewhere ${JSON.stringify(words.moved)}`);
         if (words.spacing.length) problems.push(`lines stand apart otherwise ${JSON.stringify(words.spacing)}`);
@@ -378,7 +402,7 @@ async function main() {
   };
   mkdirSync(shared.evidence, { recursive: true });
   const desktop = desktopScenarios();
-  const web = [...webScenarios(), ...normalViewScenarios(), ...webSelectScenarios, ...webHidingScenarios, ...failedSlideScenarios, ...waitingSlideScenarios, ...inkWebScenarios, ...drawWebScenarios, ...pptxExportScenarios, ...touchScenarios, ...touchDrawScenarios];
+  const web = [...webScenarios(), ...normalViewScenarios(), ...webSelectScenarios, ...webHidingScenarios, ...failedSlideScenarios, ...waitingSlideScenarios, ...inkWebScenarios, ...drawWebScenarios, ...pptxExportScenarios, ...touchScenarios, ...touchDrawScenarios, ...showFrameScenarios];
   const implemented = [...desktop, ...web].map((s) => s.id);
   try {
     if (!opts.only || opts.only === "features") await features(browser, implemented);
