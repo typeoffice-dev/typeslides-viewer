@@ -422,6 +422,7 @@ fn the_pen_menu_opens_over_the_pen_button_snapshot() {
         "the pen menu is open"
     );
     support::board::hold(&mut h, frame, &presenter_options());
+    clock_at_zero(&mut h);
     h.snapshot("presenter_pen");
 }
 
@@ -436,5 +437,6 @@ fn the_more_options_menu_opens_over_its_button_snapshot() {
         "the menu is open"
     );
     support::board::hold(&mut h, frame, &presenter_options());
+    clock_at_zero(&mut h);
     h.snapshot("presenter_more");
 }
