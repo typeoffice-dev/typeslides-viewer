@@ -13,6 +13,7 @@ use std::ops::Range;
 use egui::{Key, Ui, vec2};
 use slideglance_canvas::Need;
 use slideglance_l10n::Args;
+use slideglance_look::Icon;
 use slideglance_look::tokens::slides::{
     SECTION_HEIGHT, SECTION_INSET, SORTER_ROW_GAP, SORTER_TOP, SORTER_WIDTH, sorter_row,
 };
@@ -85,6 +86,7 @@ impl Viewer {
         let deck = &built.deck;
         if deck.slides.is_empty() {
             let empty = Notice::new(self.l10n.text(VIEWER_SLIDES_EMPTY_TITLE))
+                .icon(&self.look, Icon::SlideText)
                 .hint(self.l10n.text(VIEWER_SLIDES_EMPTY_TITLE__HINT));
             ui.add(empty);
             return;

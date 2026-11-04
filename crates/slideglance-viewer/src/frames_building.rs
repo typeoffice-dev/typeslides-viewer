@@ -21,6 +21,9 @@ use slideglance_l10n::Language;
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use slideglance_session::{BuildPhase, BuildState};
 
+#[path = "../tests/support/board.rs"]
+mod board;
+
 use crate::Viewer;
 use crate::components::test_app_fonts;
 use crate::recent::RecentKind;
@@ -33,6 +36,8 @@ struct State {
 
 #[test]
 fn building() {
+    const FRAME: &str = "뷰어 · 프레젠테이션을 빌드하는 중";
+    let (w, h) = board::window(FRAME);
     let mut viewer = Viewer::default();
     viewer.set_language(Language::Korean);
     viewer.draw_title_bar(WINDOW_BUTTONS_WIDTH);
@@ -50,7 +55,7 @@ fn building() {
     });
     let mut h = Harness::builder()
         .with_theme(Theme::Light)
-        .with_size(vec2(1280.0, 800.0))
+        .with_size(vec2(w, h))
         .with_pixels_per_point(1.0)
         .build_ui_state(
             |ui, s: &mut State| {
@@ -73,6 +78,7 @@ fn building() {
     h.get_by_label("프레젠테이션을 만드는 중입니다");
     h.get_by_label("슬라이드를 만드는 중 · 3/5");
     assert_eq!(h.get_all_by_label("5").count(), 1);
+    board::hold(&mut h, FRAME, &board::Options::new());
     h.snapshot("build_building");
 }
 
@@ -83,7 +89,8 @@ fn touch_frame(making: bool, size: (f32, f32)) -> Harness<'static, State> {
     viewer.set_language(Language::Korean);
     viewer.set_touch_input(true);
     viewer.reading = Some(Reading {
-        name: "2026 사업계획".to_owned(),
+        // The web page reads a file the browser names, with its extension.
+        name: "2026 사업계획.pptx".to_owned(),
         kind: RecentKind::Pptx,
         read: if making { 0 } else { 12_400_000 },
         total: if making { 0 } else { 31_000_000 },
@@ -121,26 +128,34 @@ fn touch_frame(making: bool, size: (f32, f32)) -> Harness<'static, State> {
 
 #[test]
 fn touch_building() {
-    let mut h = touch_frame(true, (834.0, 1100.0));
+    let frame = "뷰어 태블릿 · 프레젠테이션을 만드는 중";
+    let mut h = touch_frame(true, board::window(frame));
     h.get_by_label("프레젠테이션을 만드는 중입니다");
+    board::hold(&mut h, frame, &board::Options::new());
     h.snapshot("touch_building");
 }
 
 #[test]
 fn touch_reading_file() {
-    let mut h = touch_frame(false, (834.0, 1100.0));
+    let frame = "뷰어 태블릿 · 파일을 읽는 중";
+    let mut h = touch_frame(false, board::window(frame));
     h.get_by_label("프레젠테이션을 여는 중입니다");
+    board::hold(&mut h, frame, &board::Options::new());
     h.snapshot("touch_reading_file");
 }
 
 #[test]
 fn phone_building() {
-    let mut h = touch_frame(true, (360.0, 696.0));
+    let frame = "뷰어 휴대폰 · 프레젠테이션을 만드는 중";
+    let mut h = touch_frame(true, board::window(frame));
+    board::hold(&mut h, frame, &board::Options::new());
     h.snapshot("phone_building");
 }
 
 #[test]
 fn phone_reading_file() {
-    let mut h = touch_frame(false, (360.0, 696.0));
+    let frame = "뷰어 휴대폰 · 파일을 읽는 중";
+    let mut h = touch_frame(false, board::window(frame));
+    board::hold(&mut h, frame, &board::Options::new());
     h.snapshot("phone_reading_file");
 }

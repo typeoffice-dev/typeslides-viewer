@@ -9,7 +9,9 @@ use egui::{
 use slideglance_l10n::ScreenText;
 
 use super::{describe, name};
+use crate::Look;
 use crate::fonts::bold;
+use crate::icons::{Icon, IconSize};
 use crate::palette::{Palette, colors};
 use crate::tokens::{NOTICE_GAP, NOTICE_WIDTH, progress, show, text};
 
@@ -156,11 +158,12 @@ impl Widget for Label {
 /// [`NOTICE_WIDTH`] (mockup `vwEmpty`: title 18, hint 14, 12 apart). Screen readers read the
 /// title as the notice's name and the hint as its description.
 #[derive(Clone, Debug)]
-pub struct Notice {
+pub struct Notice<'a> {
     title: ScreenText,
     hint: Option<ScreenText>,
     dark: bool,
     progress: Option<Bar>,
+    icon: Option<(&'a Look, Icon)>,
 }
 
 /// The bar under a notice's hint.
@@ -172,7 +175,7 @@ enum Bar {
     Busy,
 }
 
-impl Notice {
+impl<'a> Notice<'a> {
     /// The notice titled `title`.
     #[must_use]
     pub fn new(title: ScreenText) -> Self {
@@ -181,7 +184,15 @@ impl Notice {
             hint: None,
             dark: false,
             progress: None,
+            icon: None,
         }
+    }
+
+    /// Draws `icon` above the title, [`IconSize::S48`] wide in the muted ink (mockup `vwEmpty`).
+    #[must_use]
+    pub fn icon(mut self, look: &'a Look, icon: Icon) -> Self {
+        self.icon = Some((look, icon));
+        self
     }
 
     /// Draws a progress bar under the hint, filled to `done` (0 to 1) of its width: how far
@@ -229,7 +240,7 @@ fn busy_segment(time: f64) -> (f32, f32) {
     )
 }
 
-impl Widget for Notice {
+impl Widget for Notice<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let area = ui.available_rect_before_wrap();
         let width = area.width().min(NOTICE_WIDTH);
@@ -259,9 +270,23 @@ impl Widget for Notice {
             .progress
             .map(|_| progress::GAP + progress::HEIGHT)
             .unwrap_or(0.0);
-        let height = title.size().y + hint.as_ref().map_or(0.0, |h| NOTICE_GAP + h.size().y) + bar;
+        let side = f32::from(IconSize::S48.points());
+        let icon = self.icon.map_or(0.0, |_| side + NOTICE_GAP);
+        let height =
+            icon + title.size().y + hint.as_ref().map_or(0.0, |h| NOTICE_GAP + h.size().y) + bar;
         let response = ui.allocate_rect(area, Sense::hover());
         let mut y = area.center().y - height / 2.0;
+        if let Some((look, glyph)) = self.icon {
+            look.paint_icon(
+                ui,
+                glyph,
+                IconSize::S48,
+                pos2(area.center().x - side / 2.0, y),
+                colors(ui).ink_3,
+                true,
+            );
+            y += icon;
+        }
         let title_height = title.size().y;
         ui.painter().galley(
             pos2(area.center().x - title.size().x / 2.0, y),

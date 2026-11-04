@@ -52,7 +52,11 @@ impl Viewer {
             self.title_bar_answer(ctx, layout.title_bar::<Command>(bar));
             return;
         }
-        let mut bar = match self.title_name() {
+        // The presentation being opened names the title bar from the moment it was chosen.
+        let name = self
+            .title_name()
+            .or_else(|| self.reading.as_ref().map(|reading| reading.name.clone()));
+        let mut bar = match name {
             Some(name) => TitleBar::written(&self.look, window_buttons, name)
                 .state(self.l10n.text(VIEWER_TITLE_READ_ONLY)),
             None => TitleBar::new(

@@ -109,7 +109,7 @@ pub(crate) fn tile_parts(ahead: Ahead, waits: impl Fn(&[String]) -> bool) -> Til
 }
 
 /// The space between two previews of the slide list.
-const LIST_GAP: f32 = 20.0;
+const LIST_GAP: f32 = 14.0;
 
 /// The space the slide list leaves above its first section or preview, and under each section
 /// header (viewer.md 「치수」 슬라이드 목록 · 첫 미리 보기). A first section's header stands
@@ -805,8 +805,11 @@ impl Viewer {
     /// The status bar's right group, the table's status slots: 「노트」 · 「메모」, the view
     /// buttons and, in the normal view, the zoom control; what was pressed.
     fn status_right(&self, ui: &mut Ui) -> Option<StatusPress> {
-        // The start page's status bar holds only the status line.
-        self.shown.as_ref()?;
+        // The start page's status bar holds only the status line; a presentation being opened
+        // has the groups, its commands dimmed until its slides are there.
+        if self.shown.is_none() && self.reading.is_none() {
+            return None;
+        }
         let mut pressed = None;
         let phone = self.form().phone;
         let mut slots = STATUS_BAR.iter().peekable();
@@ -815,7 +818,7 @@ impl Viewer {
                 // 「메모」 stands only when the presentation has comments (viewer.md 「메모 창」);
                 // the phone keeps it and the view buttons in 「더 보기」.
                 Slot::Command(Command::Comments, _)
-                    if self.comments.threads.is_empty() || phone => {}
+                    if (self.comments.threads.is_empty() && self.reading.is_none()) || phone => {}
                 Slot::IconOnly(..) if phone => {}
                 Slot::Command(command, label) => {
                     if self.draw_command(ui, Place::Status, command, label, false) {
@@ -1060,7 +1063,7 @@ impl Viewer {
     /// What the slide area says with nothing open. The desktop shows the start page instead;
     /// the web page, which has none, says where a presentation chosen is read (「뷰어 웹 · 글꼴
     /// 받는 중」).
-    fn no_presentation(&self) -> Notice {
+    fn no_presentation(&self) -> Notice<'_> {
         #[cfg(target_arch = "wasm32")]
         if self.fonts_problem().is_some() {
             return Notice::new(self.l10n.text(VIEWER_WEB_FONTS_FAILED_TITLE))
@@ -1076,7 +1079,7 @@ impl Viewer {
             },
         ));
         #[cfg(not(target_arch = "wasm32"))]
-        Notice::new(self.l10n.text(VIEWER_SLIDES_NO_DECK_TITLE))
+        Notice::new(self.l10n.text(VIEWER_SLIDES_NO_DECK_TITLE)).icon(&self.look, Icon::FolderOpen)
     }
 
     /// The normal view's slide area alone, in a frameless viewer: the slide on the workspace
@@ -1113,6 +1116,7 @@ impl Viewer {
             let notice = match (&self.shown, self.reading_notice()) {
                 (None, Some(reading)) => {
                     let notice = Notice::new(self.l10n.message(&reading.title))
+                        .icon(&self.look, Icon::ArrowSync)
                         .hint(self.l10n.message(&reading.hint));
                     Some(match reading.bar {
                         ReadingBar::Done(done) => notice.progress(done),
@@ -1163,6 +1167,7 @@ impl Viewer {
                 return;
             }
             let empty = Notice::new(self.l10n.text(VIEWER_SLIDES_EMPTY_TITLE))
+                .icon(&self.look, Icon::SlideText)
                 .hint(self.l10n.text(VIEWER_SLIDES_EMPTY_TITLE__HINT));
             ui.add(empty);
             return;

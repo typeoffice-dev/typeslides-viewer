@@ -791,7 +791,15 @@ impl<'a> ShowGrid<'a> {
                 let left = content.left() + show::GRID_SIDE * k;
                 let heading_at = pos2(left, content.top() + show::GRID_TOP * k);
                 let top = heading_at.y + heading_height + show::GRID_HEADING_GAP * k;
+                let heading_rect = Rect::from_min_size(heading_at, heading_galley.size());
                 ui.painter().galley(heading_at, heading_galley, show::TEXT);
+                let title = self.heading.as_str().to_owned();
+                ui.interact(
+                    heading_rect,
+                    ui.scope_id().with("grid heading"),
+                    Sense::hover(),
+                )
+                .widget_info(move || WidgetInfo::labeled(Role::Heading, true, title.clone()));
                 let place = |i: usize| {
                     let (row, column) = (i / show::GRID_COLUMNS, i % show::GRID_COLUMNS);
                     Rect::from_min_size(
@@ -1142,6 +1150,9 @@ impl Widget for InkColors<'_> {
         }
         let height = (padding.1 * 2.0 + galley.size().y.max(side)).max(Metrics::of(ui).min_target);
         let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+        // The row's name is read as the swatches' label: the swatches are named one by one.
+        let row = self.text.as_str().to_owned();
+        response.widget_info(move || WidgetInfo::labeled(Role::Label, true, row.clone()));
         let painter = ui.painter();
         painter.galley(
             pos2(
