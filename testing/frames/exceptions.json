@@ -545,11 +545,6 @@
    "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
    "scenario": "web/presentation"
   },
-  "뷰어 웹 · 슬라이드 쇼": {
-   "kind": "e2e",
-   "why": "The web lane (testing/e2e/web) holds the page's capture to the frame: the page draws egui in a canvas, which no kittest of the desktop code draws as the page does.",
-   "scenario": "web/show-full-screen"
-  },
   "뷰어 웹 · 전체 화면이 없는 쇼": {
    "kind": "e2e",
    "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
@@ -599,11 +594,6 @@
    "kind": "e2e",
    "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
    "scenario": "web/hide-slides"
-  },
-  "뷰어 웹 · 슬라이드 쇼 · 도구 막대": {
-   "kind": "e2e",
-   "why": "The web lane (testing/e2e/web) holds the page's capture to the frame: the page draws egui in a canvas, which no kittest of the desktop code draws as the page does.",
-   "scenario": "web/show-ink"
   },
   "뷰어 웹 · 요소 선택": {
    "kind": "e2e",
@@ -905,10 +895,20 @@
    "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
    "scenario": "desktop/show-media-features"
   },
+  "뷰어 웹 · 슬라이드 쇼": {
+   "kind": "pending",
+   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
+   "scenario": "web/show-full-screen"
+  },
   "뷰어 웹 · 슬라이드 쇼 · 동영상": {
    "kind": "pending",
    "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
    "scenario": "web/show-media"
+  },
+  "뷰어 웹 · 슬라이드 쇼 · 도구 막대": {
+   "kind": "pending",
+   "why": "No kittest draws this state yet; the scenario drives it without holding it to the frame.",
+   "scenario": "web/show-ink"
   }
  }
 }

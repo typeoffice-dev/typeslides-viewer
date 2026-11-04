@@ -359,6 +359,12 @@ export function webScenarios() {
           await fontsFromThePage(web, "the error bar of the app fonts");
           const empty = await web.shot(join(ctx.evidence, "web-fonts-absent.png"));
           if (errorBarRows(empty, 40, 120) < 20) throw new Error("no error bar says the app fonts could not be fetched");
+          await ctx.compare(ctx.rec, empty, "뷰어 웹 · 글꼴을 받지 못함", {
+            shift: [0, -33],
+            regions: [[0, 0, VIEWPORT.width, 150]],
+            tolerance: 0.2,
+            reason: `${TEXT_REASON}; the bars above the page only: the frame draws a browser's address bar and title row above the page, and its example slide`,
+          });
           const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
           await web.pickFolder(deck);
           await web.waitMark("slideglance-deck-drawn");
@@ -418,7 +424,17 @@ export function webScenarios() {
               await page.waitForFunction(() => document.getElementById("loading")?.hidden ?? true, null, { timeout: 120000 });
               await sleep(1500);
               const png = await page.screenshot();
-              if (host === address) writeFileSync(join(ctx.evidence, "web-slow-origin.png"), png);
+              if (host === address) {
+                const file = join(ctx.evidence, "web-slow-origin.png");
+                writeFileSync(file, png);
+                const image = decodePngBytes(png, file);
+                await ctx.compare(ctx.rec, { image, scale: image.width / VIEWPORT.width, file }, "뷰어 웹 · 느리게 실행하는 주소", {
+            shift: [0, 2],
+            regions: [[260, 80, 1340, 32]],
+            tolerance: 0.2,
+            reason: `${TEXT_REASON}; the warning bar only, from the slide list's edge: the frame draws no toolbar and no list under its page bar`,
+          });
+              }
               rows[host === address ? "outward" : "loopback"] = {
                 secure: await page.evaluate(() => window.isSecureContext),
                 bar: warningBarRows(png, 40, 120),
@@ -562,6 +578,12 @@ export function webScenarios() {
           await sleep(500);
           const shot = await web.shot(join(ctx.evidence, "web-font-refused.png"));
           if (errorBarRows(shot, 40, 160) < 20) throw new Error("no error bar names the font file that could not be fetched");
+          await ctx.compare(ctx.rec, shot, "뷰어 웹 · 앱 글꼴 일부를 받지 못함", {
+            shift: [0, -33],
+            regions: [[0, 0, VIEWPORT.width, 150]],
+            tolerance: 0.2,
+            reason: `${TEXT_REASON}; the bars above the page only: the frame draws a browser's address bar and title row above the page, and its example slide`,
+          });
           const others = web.failed.filter((f) => f !== `503 ${refused}`);
           if (web.errors.length || others.length) {
             throw new Error(`the page reported: ${[...web.errors, ...others].join(" | ")}`);
