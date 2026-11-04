@@ -25,7 +25,10 @@ pub enum NumberPlace {
 }
 
 /// The width of the number column left of a slide list preview.
-pub const NUMBER_COLUMN: f32 = 24.0;
+pub const NUMBER_COLUMN: f32 = 32.0;
+
+/// The space between a slide list number and its preview.
+const LIST_NUMBER_GAP: f32 = 6.0;
 
 /// The side of the hidden mark's plate at the preview's lower right, its inset and the icon in
 /// it (mockup `.vw-hidic`: 18 × 18 at 4, icon 13).
@@ -282,9 +285,10 @@ impl Widget for SlideTile<'_> {
                 colors(ui).slide_label,
             );
             let at = match self.place {
+                // Right-aligned in the column, 6 from the preview (mockup `.th .n`).
                 NumberPlace::Beside => pos2(
-                    rect.left() + NUMBER_COLUMN / 2.0 - galley.size().x / 2.0,
-                    rect.top(),
+                    rect.left() + NUMBER_COLUMN - LIST_NUMBER_GAP - galley.size().x,
+                    rect.top() + 2.0,
                 ),
                 NumberPlace::Below => {
                     pos2(picture.left(), picture.bottom() + slides::NUMBER_GAP / 2.0)
