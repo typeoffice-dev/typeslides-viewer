@@ -63,6 +63,7 @@ fn harness_in(mut viewer: Viewer, language: Language, size: (f32, f32)) -> Harne
         .build_ui_state(
             |ui, s: &mut State| {
                 if !s.ready {
+                    ui.ctx().set_os(egui::os::OperatingSystem::Mac);
                     let language = s.viewer.language();
                     s.viewer
                         .look_mut()
@@ -270,10 +271,16 @@ fn build_failed() {
 /// installed (viewer.md 「상태와 문구」 빌드하지 못함), and nowhere else.
 #[test]
 fn build_failed_editor() {
-    let mut h = harness(build_failed_editor_state(&scratch("frame-build-editor")));
+    let frame = "뷰어 · 빌드하지 못한 프레젠테이션 · 편집기에서 열기";
+    let mut h = harness_in(
+        build_failed_editor_state(&scratch("frame-build-editor")),
+        Language::Korean,
+        support::board::window(frame),
+    );
     h.get_by_label("프레젠테이션을 만들지 못했습니다");
     h.get_by_label("편집기에서 열기");
     support::settle(&mut h, |s| &s.viewer);
+    support::board::hold(&mut h, frame, &support::board::Options::new());
     h.snapshot("build_failed_editor");
 }
 
@@ -313,7 +320,8 @@ fn an_editor_that_does_not_take_the_folder_is_an_error_bar() {
     let deck = failed_deck(&dir);
     let mut viewer = opened(&dir, &deck);
     viewer.set_editor_host(Editor::new(true, true));
-    let mut h = harness(viewer);
+    let frame = "뷰어 · 편집기에서 열지 못함";
+    let mut h = harness_in(viewer, Language::Korean, support::board::window(frame));
     h.get_by_label("편집기에서 열기").click();
     h.run();
     let state = h.state();
@@ -325,6 +333,7 @@ fn an_editor_that_does_not_take_the_folder_is_an_error_bar() {
     );
     h.get_by_label("프레젠테이션을 만들지 못했습니다");
     support::settle(&mut h, |s| &s.viewer);
+    support::board::hold(&mut h, frame, &support::board::Options::new());
     h.snapshot("build_editor_failed");
 }
 

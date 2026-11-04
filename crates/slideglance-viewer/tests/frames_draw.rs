@@ -9,6 +9,10 @@
 //! | 「뷰어 · 그리기 · 막대 메뉴」 | `draw_bar_menu` |
 //! | 「뷰어 · 그리기 · 접은 막대」 | `draw_folded` |
 //! | 「뷰어 · 그리기 · 도구 끔」 | `draw_tool_off` |
+//! | 「뷰어 · 그리기 · 막대를 위쪽에 둠」 | `draw_bar_top` |
+//! | 「뷰어 · 그리기 · 세그먼트 지우개」 | `draw_segment_eraser` |
+//! | 「뷰어 · 그리기 · 올가미」 | `draw_lasso` |
+//! | 「뷰어 · 그리기 · 슬라이드 목록의 잉크」 | `draw_list_ink` |
 //!
 //! The presentation is the canvas's test deck exported as a PPTX file, which the viewer imports,
 //! so the ink it draws is written into that file.
@@ -24,19 +28,22 @@ use egui::{Event, Key, Pos2, Rect, TouchDeviceId, TouchId, TouchPhase, pos2, vec
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_l10n::{Language, Localizer};
+use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::keys::{VIEWER_SHOW_BAR_GRIP, VIEWER_SHOW_COLOR_WIDTH};
 use slideglance_viewer::{View, Viewer, resources};
 use support::pointer::{button, drag, line};
-use support::{Framed, framed, pptx_in, scratch, viewer_in};
+use support::{Framed, framed, scratch, viewer_in};
 
-const WINDOW: (f32, f32) = (1280.0, 800.0);
+/// The window of the frames (1600 × 1000 inside the margin kittest leaves).
+const WINDOW: (f32, f32) = (1616.0, 1016.0);
 
 /// A viewer showing the test deck's PPTX file, written into `name`'s scratch folder.
 fn opened(name: &str) -> (Viewer, PathBuf) {
     let dir = scratch(name);
-    let file = pptx_in(&dir, "draw.pptx");
+    let file = support::frame_pptx_in(&dir, "분기 보고.pptx");
     let mut v = viewer_in(&dir);
+    v.draw_title_bar(WINDOW_BUTTONS_WIDTH);
     v.open_path(&file);
     support::opened(&mut v);
     (v, file)
@@ -87,6 +94,7 @@ fn slide_rect(h: &Harness<'static, Framed>) -> Rect {
 fn drawing(name: &str) -> (Harness<'static, Framed>, PathBuf, Rect) {
     let (v, file) = opened(name);
     let mut h = framed(v, Language::Korean, WINDOW);
+    support::settle(&mut h, |s| &s.viewer);
     let slide = slide_rect(&h);
     run(&mut h, Command::Draw);
     assert!(h.state().viewer.checked(Command::Draw));
@@ -309,6 +317,11 @@ fn the_bars_over_the_slide_snapshot() {
     drag(&mut h, &line(slide, 0.2, 0.6, 0.5));
     until(&mut h, |v| traces(v) == [1]);
     support::settle(&mut h, |s| &s.viewer);
+    support::board::hold(
+        &mut h,
+        "뷰어 · 그리기 · 도구 막대",
+        &support::board::Options::new(),
+    );
     h.snapshot("draw_bars");
 }
 
@@ -317,6 +330,11 @@ fn the_picker_snapshot() {
     let (mut h, _, _) = drawing("draw-picker-frame");
     h.get_by_label("색과 굵기").click();
     h.run();
+    support::board::hold(
+        &mut h,
+        "뷰어 · 그리기 · 색과 굵기",
+        &support::board::Options::new(),
+    );
     h.snapshot("draw_picker");
 }
 
@@ -328,6 +346,11 @@ fn the_bar_menu_snapshot() {
     assert!(
         h.query_by_label("고정").is_none(),
         "the normal view's bars hide never"
+    );
+    support::board::hold(
+        &mut h,
+        "뷰어 · 그리기 · 막대 메뉴",
+        &support::board::Options::new(),
     );
     h.snapshot("draw_bar_menu");
 }
@@ -348,6 +371,11 @@ fn the_folded_bar_and_the_tool_off_snapshots() {
         h.state().viewer.checked(Command::Draw),
         "folding leaves the tool on"
     );
+    support::board::hold(
+        &mut h,
+        "뷰어 · 그리기 · 접은 막대",
+        &support::board::Options::new(),
+    );
     h.snapshot("draw_folded");
     // The pen off, the bar open: a press on the stroke picks it.
     h.key_press(Key::Escape);
@@ -356,6 +384,11 @@ fn the_folded_bar_and_the_tool_off_snapshots() {
         .viewer
         .change_settings(|s| s.draw_bars.ink.folded = false);
     h.run();
+    support::board::hold(
+        &mut h,
+        "뷰어 · 그리기 · 도구 끔",
+        &support::board::Options::new(),
+    );
     h.snapshot("draw_tool_off");
 }
 
@@ -494,4 +527,85 @@ fn a_stroke_after_an_undo_and_a_redo_goes_into_the_part_the_redo_brought_back() 
     until(&mut h, |v| traces(v) == [1]);
     run(&mut h, Command::UndoInk);
     until(&mut h, |v| traces(v).is_empty());
+}
+
+fn frame_of(h: &mut Harness<'static, Framed>, frame: &str, name: &str) {
+    support::board::hold(h, frame, &support::board::Options::new());
+    h.snapshot(name);
+}
+
+#[test]
+fn the_bar_on_the_top_with_the_highlighter_snapshot() {
+    let (mut h, _, _) = drawing("draw-frame-top");
+    run(&mut h, Command::Highlighter);
+    h.query_all_by_label("막대 메뉴").next().unwrap().click();
+    h.run();
+    h.get_by_label("위쪽에 두기").click();
+    h.run();
+    frame_of(&mut h, "뷰어 · 그리기 · 막대를 위쪽에 둠", "draw_bar_top");
+}
+
+#[test]
+fn the_segment_eraser_snapshot() {
+    let (mut h, _, slide) = drawing("draw-frame-segment");
+    drag(&mut h, &line(slide, 0.2, 0.8, 0.5));
+    drag(
+        &mut h,
+        &[
+            slide.min + vec2(0.5 * slide.width(), 0.3 * slide.height()),
+            slide.min + vec2(0.5 * slide.width(), 0.7 * slide.height()),
+        ],
+    );
+    until(&mut h, |v| traces(v).iter().sum::<usize>() == 2);
+    run(&mut h, Command::SegmentEraser);
+    let at = |x: f32, y: f32| slide.min + vec2(x * slide.width(), y * slide.height());
+    h.event(Event::PointerMoved(at(0.6, 0.5)));
+    h.run();
+    h.event(button(at(0.6, 0.5), true));
+    h.step();
+    h.event(Event::PointerMoved(at(0.7, 0.5)));
+    h.step();
+    frame_of(
+        &mut h,
+        "뷰어 · 그리기 · 세그먼트 지우개",
+        "draw_segment_eraser",
+    );
+}
+
+#[test]
+fn the_lasso_snapshot() {
+    let (mut h, _, slide) = drawing("draw-frame-lasso");
+    drag(&mut h, &line(slide, 0.3, 0.5, 0.4));
+    drag(&mut h, &line(slide, 0.3, 0.5, 0.6));
+    until(&mut h, |v| traces(v).iter().sum::<usize>() == 2);
+    run(&mut h, Command::InkSelect);
+    let at = |x: f32, y: f32| slide.min + vec2(x * slide.width(), y * slide.height());
+    h.event(Event::PointerMoved(at(0.2, 0.25)));
+    h.run();
+    h.event(button(at(0.2, 0.25), true));
+    h.step();
+    for p in [at(0.6, 0.25), at(0.6, 0.7), at(0.3, 0.75)] {
+        h.event(Event::PointerMoved(p));
+        h.step();
+    }
+    frame_of(&mut h, "뷰어 · 그리기 · 올가미", "draw_lasso");
+}
+
+#[test]
+fn the_list_with_ink_snapshot() {
+    let (mut h, _, slide) = drawing("draw-frame-list");
+    h.state_mut().viewer.go_to(2);
+    support::settle(&mut h, |s| &s.viewer);
+    drag(&mut h, &line(slide, 0.2, 0.6, 0.5));
+    // The stroke is the third slide's: the session answers when its ink is written.
+    until(&mut h, |v| {
+        v.presentation()
+            .is_some_and(|d| !slideglance_render::slide_inks(d, 2).is_empty())
+    });
+    support::settle(&mut h, |s| &s.viewer);
+    frame_of(
+        &mut h,
+        "뷰어 · 그리기 · 슬라이드 목록의 잉크",
+        "draw_list_ink",
+    );
 }

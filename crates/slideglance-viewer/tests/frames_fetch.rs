@@ -457,10 +457,33 @@ fn phone_question() {
 
 /// The question at `size`, kept as the snapshot `name`: its buttons stacked, a press outside
 /// leaving it open.
-fn touch_question((name, size): (&str, (f32, f32))) {
+fn touch_question((name, _): (&str, (f32, f32))) {
     let dir = scratch(&format!("frame-fetch-{name}"));
+    let (frame, size) = match name {
+        "touch_fonts_question_narrow" => (
+            "뷰어 태블릿 · 대화상자 · 좁은 폭",
+            support::board::screen("뷰어 태블릿 · 대화상자 · 좁은 폭"),
+        ),
+        _ => (
+            "뷰어 휴대폰 · 대화상자 시트",
+            support::board::window("뷰어 휴대폰 · 대화상자 시트"),
+        ),
+    };
     let mut h = touch_question_state(&dir, Language::Korean, size);
     h.get_by_label(&korean(VIEWER_FONTS_CONFIRM_TITLE));
+    // The slides the frame names and the numbers of its list are its example deck's.
+    let options = support::board::Options::new().ignore(&[
+        "2",
+        "3",
+        "4",
+        "슬라이드 4 · 9를*",
+        "받지 않고 시작하면 두 슬라이드*",
+    ]);
+    let options = match name {
+        "touch_fonts_question_narrow" => options.page_as_screen(),
+        _ => options,
+    };
+    support::board::hold(&mut h, frame, &options);
     h.snapshot(name);
     // The buttons stand one under the next, the primary one on top.
     let start = h.get_by_label(&korean(VIEWER_FONTS_CONFIRM_START)).rect();

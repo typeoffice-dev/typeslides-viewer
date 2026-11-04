@@ -454,6 +454,24 @@ async function main() {
   } finally {
     await browser.close();
   }
+  // A frame that `testing/frames/exceptions.json` leaves to this lane (kind `e2e`) is held to the
+  // mockup by a capture of the app in this run: a whole run (no `--only`, no `--scenario`) with a
+  // frame it compared nowhere fails.
+  if (!opts.only && !opts.scenario) {
+    const exceptions = JSON.parse(readFileSync(join(ROOT, "testing", "frames", "exceptions.json"), "utf8")).exceptions;
+    const compared = new Set(frames.map((f) => f.id.replace(/^frame\//, "")));
+    for (const [name, why] of Object.entries(exceptions)) {
+      if (why.kind === "e2e" && !compared.has(name)) {
+        frames.push({
+          id: `frame/${name}`,
+          scenario: why.scenario,
+          result: "fail",
+          error: `「${name}」 is left to this lane (testing/frames/exceptions.json) and no scenario compared it`,
+        });
+        failedFrames++;
+      }
+    }
+  }
   const total = results.reduce((a, r) => a + r.ms, 0);
   writeFileSync(join(out, "results.json"), `${JSON.stringify({ total_ms: total, results, frames }, null, 2)}\n`);
   for (const f of frames.filter((x) => x.result === "fail")) console.log(`✖ ${f.id} (${f.scenario})\n    ${f.error}`);

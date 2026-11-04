@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
+pub mod board;
 #[path = "../../../slideglance-canvas/tests/common/mod.rs"]
 pub mod common;
 mod drawn;
@@ -115,6 +116,57 @@ pub fn deck_in(dir: &Path, name: &str) -> PathBuf {
     std::fs::canonicalize(&deck).unwrap()
 }
 
+/// The presentation the mockup's frames show, as a folder `name` in `dir`: five slides in the
+/// section 「실적」, the fourth hidden, the third with its notes and a comment, on the canvas's
+/// test deck's master (viewer.md 「치수」, the frames' 슬라이드 3/5).
+pub fn frame_deck(dir: &Path, name: &str) -> PathBuf {
+    let deck = deck_in(dir, name);
+    let slides = deck.join("slides");
+    std::fs::remove_dir_all(&slides).unwrap();
+    std::fs::create_dir_all(&slides).unwrap();
+    let notes = [
+        "인사와 함께 오늘 다룰 세 가지(실적, 지역별 매출, 다음 분기 계획)를 먼저 말한다.",
+        "요약은 숫자만 짚고 넘어간다. 자세한 내용은 다음 슬라이드에서 설명한다.",
+        "매출은 신규 계약 34건이 이끌었다고 설명한다. 4분기 막대는 예상치이므로 회색으로 표시했다는 점을 말한다.",
+        "",
+        "갱신 계약 일정은 11월 첫 주에 확정한다. 질문을 받고 마친다.",
+    ];
+    let titles = [
+        "2026년 3분기 실적 보고",
+        "요약",
+        "분기 핵심 지표",
+        "지역별 매출",
+        "다음 분기 계획",
+    ];
+    let mut imports = String::new();
+    let mut order = String::new();
+    for (i, (title, note)) in titles.iter().zip(notes).enumerate() {
+        let n = i + 1;
+        let hidden = if n == 4 { " show={false}" } else { "" };
+        let notes = if note.is_empty() {
+            String::new()
+        } else {
+            format!("      <Notes>\n        <P>{note}</P>\n      </Notes>\n")
+        };
+        let comment = if n == 3 {
+            "      <Comment\n        key=\"check\"\n        author=\"김지원\"\n        initials=\"JW\"\n        created=\"2026-10-01T09:00:00.000\"\n        pos={{ x: \"20cm\", y: \"5cm\" }}\n      >\n        12%는 잠정치인가요?\n      </Comment>\n"
+        } else {
+            ""
+        };
+        let source = format!(
+            "import {{ Comment, Notes, P, Slide, Title }} from \"@slideglance/components\";\n\nexport default function Slide{n}() {{\n  return (\n    <Slide layout=\"title-content\" key=\"slide{n}\"{hidden}>\n      <Title>{title}</Title>\n{comment}{notes}    </Slide>\n  );\n}}\n"
+        );
+        std::fs::write(slides.join(format!("slide{n}.tsx")), source).unwrap();
+        imports.push_str(&format!("import Slide{n} from \"./slides/slide{n}\";\n"));
+        order.push_str(&format!("      <Slide{n} />\n"));
+    }
+    let entry = format!(
+        "import {{ Presentation, Section }} from \"@slideglance/components\";\nimport {{ CorporateMaster }} from \"./masters/corporate\";\n{imports}\nexport default (\n  <Presentation slideSize={{{{ width: \"33.867cm\", height: \"19.05cm\" }}}}>\n    <CorporateMaster />\n    <Section name=\"실적\">\n{order}    </Section>\n  </Presentation>\n);\n"
+    );
+    std::fs::write(deck.join("deck.tsx"), entry).unwrap();
+    deck
+}
+
 /// The canvas's test deck copied into `dir` as the presentation folder `name`, set in Calibri,
 /// with a run of Japanese in Noto Sans JP on its first slide only: only that slide needs the
 /// Japanese Gothic group, which the app fetches on confirmation.
@@ -212,6 +264,16 @@ pub fn pptx_in(dir: &Path, name: &str) -> PathBuf {
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("../slideglance-canvas/tests/deck"),
     )
     .unwrap();
+    let bytes = slideglance_doc::export_pptx(&files, ENTRY, Some(&common::app_fonts())).unwrap();
+    let path = dir.join(name);
+    std::fs::write(&path, bytes).unwrap();
+    std::fs::canonicalize(&path).unwrap()
+}
+
+/// [`frame_deck`] exported as the PPTX file `name` in `dir`.
+pub fn frame_pptx_in(dir: &Path, name: &str) -> PathBuf {
+    let folder = frame_deck(dir, &format!("{name}.folder"));
+    let files = slideglance_doc::read_folder(&folder).unwrap();
     let bytes = slideglance_doc::export_pptx(&files, ENTRY, Some(&common::app_fonts())).unwrap();
     let path = dir.join(name);
     std::fs::write(&path, bytes).unwrap();
@@ -383,6 +445,8 @@ pub fn framed_stepping(
         .build_ui_state(
             |ui, s: &mut Framed| {
                 if !s.ready {
+                    // The frames are the macOS app's: shortcuts read ⌘F.
+                    ui.ctx().set_os(egui::os::OperatingSystem::Mac);
                     let language = s.viewer.language();
                     s.viewer
                         .look_mut()

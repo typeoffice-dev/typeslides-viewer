@@ -26,6 +26,8 @@
 //! | 「뷰어 태블릿 · 설정 · 좁은 폭」 | `touch_settings_narrow` |
 //! | 「뷰어 태블릿 · 설정 · 정보」 | `touch_settings_about` |
 //! | 「뷰어 태블릿 · 메시지 막대 · 좁은 폭」 | `touch_message_narrow` |
+//! | 「뷰어 태블릿 · 그리기」 | `touch_draw` |
+//! | 「뷰어 태블릿 · 그리기 · 막대 메뉴」 | `touch_draw_menu` |
 //! | 「뷰어 휴대폰 · 기본 · 세로」 | `phone_portrait` |
 //! | 「뷰어 휴대폰 · 기본 · 가로」 | `phone_landscape` |
 //! | 「뷰어 휴대폰 · 기본 · Android」 | `phone_android` |
@@ -84,6 +86,12 @@ const PHONE_SCREEN_UPRIGHT: (f32, f32) = (393.0, 852.0);
 const ANDROID: (f32, f32) = (360.0, 696.0);
 const ANDROID_SCREEN_WIDE: (f32, f32) = (800.0, 360.0);
 
+/// The size a touch frame's page is drawn at: the page of the board's frame, with the margin
+/// kittest leaves, as [`drawn`] takes it.
+fn page(frame: &str) -> (f32, f32) {
+    support::board::window(frame)
+}
+
 fn korean() -> Localizer {
     Localizer::new(Language::Korean, &resources())
 }
@@ -103,6 +111,17 @@ fn opened(name: &str) -> (Viewer, PathBuf) {
 
 fn touch_viewer(name: &str) -> Viewer {
     opened(name).0
+}
+
+/// [`touch_viewer`] showing the presentation the mockup's frames show.
+fn touch_viewer_frame(name: &str) -> Viewer {
+    let dir = scratch(name);
+    let mut v = viewer_in(&dir);
+    v.set_about(ABOUT);
+    v.set_touch_input(true);
+    v.open_path(&support::frame_deck(&dir, "분기 보고"));
+    support::opened(&mut v);
+    v
 }
 
 fn drawn(v: Viewer, size: (f32, f32)) -> Harness<'static, Framed> {
@@ -188,14 +207,16 @@ fn phone_android_snapshot() {
 /// 「터치 제스처」 어디서나 길게 누르기).
 #[test]
 fn touch_name_snapshot() {
-    let v = touch_viewer("touch_name");
-    let mut h = drawn(v, TABLET_WIDE);
+    let frame = "뷰어 태블릿 · 기본 · 단추 이름";
+    let v = touch_viewer_frame("touch_name");
+    let mut h = drawn(v, page(frame));
     let at = centre(&h, "현재 슬라이드부터");
     finger(&mut h, at, TouchPhase::Start);
     for _ in 0..4 {
         h.step();
     }
     h.run();
+    support::board::hold(&mut h, frame, &support::board::Options::new());
     h.snapshot("touch_name");
     finger(&mut h, at, TouchPhase::End);
     h.run();
@@ -340,7 +361,7 @@ fn touch_export_snapshot() {
 }
 
 fn downloaded(name: &str, size: (f32, f32)) -> Harness<'static, Framed> {
-    let mut v = touch_viewer(name);
+    let mut v = touch_viewer_frame(name);
     v.notify(Message::new(
         VIEWER_PDF_DOWNLOADED,
         Args::new().text("file", "분기 보고.pdf"),
@@ -350,7 +371,9 @@ fn downloaded(name: &str, size: (f32, f32)) -> Harness<'static, Framed> {
 
 #[test]
 fn touch_downloaded_snapshot() {
-    let mut h = downloaded("touch_downloaded", TABLET_WIDE);
+    let frame = "뷰어 태블릿 · PDF 내려받음";
+    let mut h = downloaded("touch_downloaded", page(frame));
+    support::board::hold(&mut h, frame, &support::board::Options::new());
     h.snapshot("touch_downloaded");
 }
 
@@ -418,7 +441,11 @@ fn phone_drawer_snapshot() {
         &Args::new().number("number", 1.0).number("count", 3.0),
     );
     let at = centre(&h, position.as_str());
-    tap(&mut h, at);
+    // The drawer's previews are drawn as it opens: the frames wait for them.
+    finger(&mut h, at, TouchPhase::Start);
+    h.step();
+    finger(&mut h, at, TouchPhase::End);
+    settle(&mut h, |s| &s.viewer);
     h.snapshot("phone_drawer");
     // A preview pressed goes to its slide and closes the drawer.
     let at = h
@@ -507,7 +534,9 @@ fn phone_export_snapshot() {
 
 #[test]
 fn phone_downloaded_snapshot() {
-    let mut h = downloaded("phone_downloaded", ANDROID);
+    let frame = "뷰어 휴대폰 · PDF 내려받음";
+    let mut h = downloaded("phone_downloaded", page(frame));
+    support::board::hold(&mut h, frame, &support::board::Options::new());
     h.snapshot("phone_downloaded");
 }
 
@@ -759,4 +788,39 @@ fn the_touch_status_bar_keeps_its_buttons_out_of_the_safe_area() {
     let buttons = status_buttons(&h, size, BELOW);
     assert!(buttons.len() >= 6, "the bar's buttons {buttons:?}");
     assert_one_line(&buttons, centre, "a 20 point safe area");
+}
+
+/// A viewer with touch input over the frames' presentation as a PPTX file, which ink is kept
+/// in, with the ink bars open.
+fn touch_drawing(name: &str, frame: &str) -> Harness<'static, Framed> {
+    let dir = scratch(name);
+    let mut v = viewer_in(&dir);
+    v.set_about(ABOUT);
+    v.set_touch_input(true);
+    v.open_path(&support::frame_pptx_in(&dir, "분기 보고.pptx"));
+    support::opened(&mut v);
+    let mut h = drawn(v, support::board::window(frame));
+    let ctx = h.ctx.clone();
+    assert!(h.state_mut().viewer.run(&ctx, Command::Draw));
+    h.run();
+    h
+}
+
+#[test]
+fn touch_draw_snapshot() {
+    let frame = "뷰어 태블릿 · 그리기";
+    let mut h = touch_drawing("touch_draw", frame);
+    support::board::hold(&mut h, frame, &support::board::Options::new());
+    h.snapshot("touch_draw");
+}
+
+#[test]
+fn touch_draw_menu_snapshot() {
+    let frame = "뷰어 태블릿 · 그리기 · 막대 메뉴";
+    let mut h = touch_drawing("touch_draw_menu", frame);
+    let grip = centre(&h, "막대 메뉴");
+    tap(&mut h, grip);
+    h.run();
+    support::board::hold(&mut h, frame, &support::board::Options::new());
+    h.snapshot("touch_draw_menu");
 }

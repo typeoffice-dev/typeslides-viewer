@@ -250,8 +250,18 @@ fn the_toolbar_steps_through_the_narrow_window_stages_in_their_order() {
 #[test]
 fn normal_snapshot() {
     let dir = scratch("shell-normal");
-    let mut h = harness_in(deck_viewer(&dir), Language::Korean, WINDOW);
+    let mut viewer = viewer_in(&dir);
+    viewer.open_path(&support::frame_deck(&dir, "분기 보고"));
+    support::opened(&mut viewer);
+    viewer.draw_title_bar(WINDOW_BUTTONS_WIDTH);
+    viewer.go_to(2);
+    let mut h = harness_in(
+        viewer,
+        Language::Korean,
+        support::board::window("뷰어 · 기본"),
+    );
     support::settle(&mut h, |s| &s.viewer);
+    support::board::hold(&mut h, "뷰어 · 기본", &support::board::Options::new());
     h.snapshot("shell_normal");
 }
 
@@ -319,32 +329,67 @@ fn notes_words_are_drawn_in_the_themes_notes_ink() {
 
 #[test]
 fn find_narrow_snapshot() {
+    let frame = "뷰어 · 좁은 창 · 찾기 칸 줄임";
     let width = width_of(&stage_widths(Language::Korean), Stage::FindNarrow);
+    assert_eq!(
+        width,
+        support::board::window(frame).0,
+        "the frame is drawn at the stage's width"
+    );
     let dir = scratch("shell-find-narrow");
-    let mut h = harness_in(deck_viewer(&dir), Language::Korean, (width, WINDOW.1));
+    let mut h = harness_in(
+        deck_viewer(&dir),
+        Language::Korean,
+        support::board::window(frame),
+    );
     support::settle(&mut h, |s| &s.viewer);
+    support::board::hold(&mut h, frame, &support::board::Options::new());
     h.snapshot("shell_find_narrow");
 }
 
 /// The find field as its icon button, its popup open under it with a query typed.
 #[test]
 fn find_button_snapshot() {
+    let frame = "뷰어 · 좁은 창 · 찾기 단추";
     let width = width_of(&stage_widths(Language::Korean), Stage::FindButton);
+    assert_eq!(
+        width,
+        support::board::window(frame).0,
+        "the frame is drawn at the stage's width"
+    );
     let dir = scratch("shell-find-button");
-    let mut h = harness_in(deck_viewer(&dir), Language::Korean, (width, WINDOW.1));
+    let mut h = harness_in(
+        deck_viewer(&dir),
+        Language::Korean,
+        support::board::window(frame),
+    );
     open_find_popup(&mut h, Language::Korean, width);
     support::settle(&mut h, |s| &s.viewer);
+    // The frame types an example query and shows its count.
+    let options = support::board::Options::new().ignore(&["매출", "1/3"]);
+    support::board::hold(&mut h, frame, &options);
     h.snapshot("shell_find_button");
 }
 
 /// The 「더 보기」 menu open at the widest window that has one.
 #[test]
 fn more_snapshot() {
+    let frame = "뷰어 · 좁은 창 · 더 보기";
     let width = width_of(&stage_widths(Language::Korean), Stage::More);
+    assert_eq!(
+        width,
+        support::board::window(frame).0,
+        "the frame is drawn at the stage's width"
+    );
     let dir = scratch("shell-more");
-    let mut h = harness_in(deck_viewer(&dir), Language::Korean, (width, WINDOW.1));
+    let mut h = harness_in(
+        deck_viewer(&dir),
+        Language::Korean,
+        support::board::window(frame),
+    );
     open_more(&mut h, Language::Korean, width);
     support::settle(&mut h, |s| &s.viewer);
+    support::board::hold(&mut h, frame, &support::board::Options::new());
     h.snapshot("shell_more");
 }
 
