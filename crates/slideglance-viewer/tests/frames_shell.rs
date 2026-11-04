@@ -791,3 +791,33 @@ fn the_slide_list_follows_the_slide_shown() {
         "the fifth slide stands in view: {fifth:?}"
     );
 }
+
+/// A slide list that went down to a later slide and comes back to the first stands as it opened:
+/// the first tile under the list's leading space and the section header, not at the list's edge.
+#[test]
+fn the_slide_list_back_on_the_first_slide_stands_as_it_opened() {
+    let dir = scratch("shell-list-back");
+    let mut viewer = viewer_in(&dir);
+    viewer.open_path(&support::frame_deck(&dir, "분기 보고"));
+    support::opened(&mut viewer);
+    let mut h = harness_in(viewer, Language::Korean, (1200.0, 300.0));
+    support::settle(&mut h, |s| &s.viewer);
+    let first_tile = |h: &Harness<'static, State>| {
+        h.query_all_by_role(Role::ListItem)
+            .find(|n| {
+                n.accesskit_node()
+                    .label()
+                    .is_some_and(|l| l.starts_with('1'))
+            })
+            .map(|n| n.rect())
+            .expect("the first slide's tile is drawn")
+    };
+    let opened = first_tile(&h);
+    h.state_mut().viewer.go_to(4);
+    support::settle(&mut h, |s| &s.viewer);
+    h.run();
+    h.state_mut().viewer.go_to(0);
+    support::settle(&mut h, |s| &s.viewer);
+    h.run();
+    assert_eq!(first_tile(&h), opened);
+}
