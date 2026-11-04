@@ -3,28 +3,20 @@
 // (`slideglance-faces-settled`), and the app font bytes fetched on the way. Node only, no
 // packages: the browser is driven over the Chrome DevTools Protocol.
 //
-//   node measure.mjs --dist <page folder> --fonts <font folder> --deck <deck folder>
+//   node measure.mjs --dist <page folder> --fonts <font folder> --deck <pptx>
 //                    [--chrome <binary>] [--mbps <throughput>] [--runs <n>]
 //
 // The page folder holds index.html and the wasm-bindgen output; the font folder is served
-// under fonts/. The deck folder is handed to the folder picker the open button's menu opens.
+// under fonts/. The deck is dropped on the page, as a person drops a file on it.
 
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { cpus, loadavg, tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { serve } from "../e2e/lib/serve.mjs";
 
-import {
-  DEFAULT_CHROME,
-  MENU_PROBE,
-  MENU_ROWS,
-  menuOpen,
-  OPEN_BUTTON,
-  RENDER_ARGS,
-  SETTLED,
-} from "./page.mjs";
+import { DEFAULT_CHROME, RENDER_ARGS, SETTLED } from "./page.mjs";
 
 const args = Object.fromEntries(
   process.argv.slice(2).reduce((pairs, arg, i, all) => {
@@ -158,38 +150,37 @@ async function run(cdp, origin) {
   const loaded = cdp.once("Page.loadEventFired", sessionId);
   await send("Page.navigate", { url: `${origin}/index.html` });
   await loaded;
-  // The page draws its canvas once the module started; the open button is in its top panel,
-  // and its menu's folder row opens the folder picker. The first frame the app draws holds the
-  // button; clicks before it reach nothing, so the harness clicks until the picker opens: the
-  // button while the menu is closed, the row once it is open.
-  const click = async ({ x, y }) => {
-    for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
-      await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+  // The page reads a file dropped on it as the open menu's file row reads the one picked, so the
+  // harness names no control and no place on the screen. The page draws its canvas once the
+  // module started and listens from its first frame: the file is dropped until the page has
+  // begun reading it (`slideglance-reading`).
+  const bytes = readFileSync(resolve(args.deck)).toString("base64");
+  const drop = `(() => {
+    const data = Uint8Array.from(atob(${JSON.stringify(bytes)}), (c) => c.charCodeAt(0));
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([data], ${JSON.stringify(basename(args.deck))}));
+    const canvas = document.querySelector("canvas");
+    if (!canvas) return false;
+    for (const type of ["dragenter", "dragover", "drop"]) {
+      canvas.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: transfer }));
     }
-  };
-  const settled = () => send("Runtime.evaluate", { expression: SETTLED, awaitPromise: true });
-  let backendNodeId;
-  for (let attempt = 0; backendNodeId === undefined; attempt++) {
-    const { data } = await send("Page.captureScreenshot", { clip: { ...MENU_PROBE, scale: 1 } });
-    if (!menuOpen(Buffer.from(data, "base64"))) {
-      await click(OPEN_BUTTON);
-      await settled();
-    } else {
-      // Settled at once, so a timeout passing while the click is sent is not left unhandled.
-      const chooser = cdp.once("Page.fileChooserOpened", sessionId, 1_000).catch(() => undefined);
-      await click(MENU_ROWS.folder);
-      backendNodeId = (await chooser)?.backendNodeId;
-    }
-    if (backendNodeId === undefined && attempt >= 120) {
+    return true;
+  })()`;
+  let pickedAt;
+  for (let attempt = 0; ; attempt++) {
+    pickedAt = await evaluate(send, "performance.now()");
+    await evaluate(send, drop);
+    await sleep(2000);
+    const reading = await evaluate(send, "performance.getEntriesByName('slideglance-reading').length");
+    if (reading > 0) break;
+    if (attempt >= 60) {
       if (args.shot) {
         const { data } = await send("Page.captureScreenshot");
         writeFileSync(args.shot, Buffer.from(data, "base64"));
       }
-      throw new Error("the page never opened its folder picker");
+      throw new Error("the page never began reading the dropped file");
     }
   }
-  const pickedAt = await evaluate(send, "performance.now()");
-  await send("DOM.setFileInputFiles", { files: [resolve(args.deck)], backendNodeId });
   const started = Date.now();
   let marks = {};
   while (Date.now() - started < timeoutMs) {
