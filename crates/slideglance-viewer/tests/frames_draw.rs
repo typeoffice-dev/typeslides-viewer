@@ -209,9 +209,9 @@ fn closing_the_ink_bar_and_leaving_the_view_turn_the_tool_off() {
     run(&mut h, Command::Draw);
     assert!(h.state().viewer.checked(Command::Draw));
     h.state_mut().viewer.set_view(View::Sorter);
-    h.run();
+    support::settle(&mut h, |s| &s.viewer);
     h.state_mut().viewer.set_view(View::Normal);
-    h.run();
+    support::settle(&mut h, |s| &s.viewer);
     assert!(!h.state().viewer.checked(Command::Draw));
     assert!(
         h.state().viewer.checked(Command::InkBar),
@@ -398,6 +398,7 @@ fn the_bars_the_picker_and_the_bar_menu_fit_in_every_language() {
     pseudo::every_language(|language| {
         let (v, _) = opened(&format!("draw-fits-{language:?}"));
         let mut h = framed(v, language, WINDOW);
+        support::settle(&mut h, |s| &s.viewer);
         run(&mut h, Command::ViewBar);
         run(&mut h, Command::Draw);
         pseudo::assert_fits(h.output(), screen, &format!("two bars, {language:?}"));

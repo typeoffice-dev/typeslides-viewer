@@ -327,7 +327,7 @@ pub fn resources() -> [&'static Resources; 3] {
 pub const THUMBNAIL_WIDTH: f32 = SLIDE_LIST_WIDTH - NUMBER_COLUMN - LIST_MARGIN;
 
 /// The space the slide list keeps right of its previews.
-const LIST_MARGIN: f32 = 28.0;
+const LIST_MARGIN: f32 = 39.0;
 
 /// How the viewer shows the deck.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
