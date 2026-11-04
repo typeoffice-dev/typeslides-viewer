@@ -1,13 +1,10 @@
 //! Links pressed in the slide show, end to end: the canvas's test deck exported to PPTX with a
 //! linked shape over the whole of its first slide, opened, shown, and pressed with the pointer.
 
-use std::io::{Cursor, Read, Write};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
-#[path = "../../slideglance-canvas/tests/common/mod.rs"]
-mod common;
 mod drawn;
 mod support;
 
@@ -16,17 +13,15 @@ use egui::{
     Context, CursorIcon, Event, FullOutput, Key, Modifiers, PointerButton, RawInput, Rect, pos2,
     vec2,
 };
-use slideglance_doc::{ENTRY, export_pptx, read_folder};
+use slideglance_doc::{ENTRY, read_folder};
 use slideglance_font::AppFonts;
 use slideglance_pptx::PackageOrigin;
 use slideglance_session::Session;
 use slideglance_viewer::frameless::FrameEvent;
 use slideglance_viewer::{DESKTOP_READ_LIMITS, View, Viewer};
-use zip::write::SimpleFileOptions;
-use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 fn app() -> Arc<AppFonts> {
-    common::app_fonts()
+    support::common::app_fonts()
 }
 
 use support::link_deck::link_package;

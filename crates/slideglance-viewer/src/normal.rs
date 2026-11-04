@@ -1072,17 +1072,20 @@ impl Viewer {
         #[cfg(target_arch = "wasm32")]
         if self.fonts_problem().is_some() {
             return Notice::new(self.l10n.text(VIEWER_WEB_FONTS_FAILED_TITLE))
+                .icon(&self.look, Icon::TextFont)
                 .hint(self.l10n.text(VIEWER_WEB_FONTS_FAILED_TITLE__HINT));
         }
         #[cfg(target_arch = "wasm32")]
-        return Notice::new(self.l10n.text(VIEWER_WEB_NO_DECK_TITLE)).hint(self.l10n.text(
-            // A phone takes no drop from another app (viewer.md 「휴대폰 등급」 시작 쪽).
-            match (self.offers_folders(), self.form().phone) {
-                (_, true) => VIEWER_WEB_PHONE_HINT,
-                (true, false) => VIEWER_WEB_NO_DECK_TITLE__HINT,
-                (false, false) => VIEWER_WEB_FILE_ONLY_HINT,
-            },
-        ));
+        return Notice::new(self.l10n.text(VIEWER_WEB_NO_DECK_TITLE))
+            .icon(&self.look, Icon::FolderOpen)
+            .hint(self.l10n.text(
+                // A phone takes no drop from another app (viewer.md 「휴대폰 등급」 시작 쪽).
+                match (self.offers_folders(), self.form().phone) {
+                    (_, true) => VIEWER_WEB_PHONE_HINT,
+                    (true, false) => VIEWER_WEB_NO_DECK_TITLE__HINT,
+                    (false, false) => VIEWER_WEB_FILE_ONLY_HINT,
+                },
+            ));
         #[cfg(not(target_arch = "wasm32"))]
         Notice::new(self.l10n.text(VIEWER_SLIDES_NO_DECK_TITLE)).icon(&self.look, Icon::FolderOpen)
     }
