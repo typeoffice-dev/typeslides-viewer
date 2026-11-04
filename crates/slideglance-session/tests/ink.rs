@@ -852,3 +852,73 @@ fn a_thread_says_which_ink_the_file_could_not_take() {
     drop(unwritable);
     assert_eq!(std::fs::read(&file).unwrap(), original);
 }
+
+#[test]
+fn edits_coming_faster_than_the_writer_writes_never_wait_for_it_past_the_bound() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    let dir = scratch("ink-background-bound");
+    let file = dir.join("talk.pptx");
+    let original = slideglance_doc::export_pptx(&deck_files(), ENTRY, None).unwrap();
+    std::fs::write(&file, &original).unwrap();
+    let mut s2 = Session::view_pptx(
+        PackageOrigin::File(file.clone()),
+        &ReadLimits::default(),
+        None,
+    )
+    .unwrap();
+    // A writer held after its first write until the test lets it go, so the edits pile up.
+    let open = Arc::new(AtomicBool::new(false));
+    let held = Arc::clone(&open);
+    s2.write_ink_in_background(Arc::new(move || {
+        let end = Instant::now() + Duration::from_secs(30);
+        while !held.load(Ordering::Acquire) && Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }));
+    // The writer is let go when the edits stand still, which is when one waits for it.
+    let edits = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let releaser = {
+        let (open, edits) = (Arc::clone(&open), Arc::clone(&edits));
+        std::thread::spawn(move || {
+            let (mut last, end) = (0, Instant::now() + Duration::from_secs(60));
+            while Instant::now() < end {
+                std::thread::sleep(Duration::from_millis(400));
+                let now = edits.load(Ordering::Acquire);
+                if now > 0 && now == last {
+                    break;
+                }
+                last = now;
+            }
+            open.store(true, Ordering::Release);
+        })
+    };
+    let mut top = 0;
+    for round in 0..(3 * slideglance_session::UNWRITTEN_LIMIT) {
+        let saved = add(&mut s2, 1, 2_540_160.0 + (round % 7) as f64 * 127_008.0);
+        edits.fetch_add(1, Ordering::Release);
+        s2.set_slide_ink(
+            1,
+            &[InkEdit::Remove {
+                asset: saved.added[0].clone(),
+            }],
+        )
+        .unwrap();
+        edits.fetch_add(1, Ordering::Release);
+        top = top.max(s2.unwritten_ink());
+    }
+    releaser.join().unwrap();
+    assert!(
+        top <= slideglance_session::UNWRITTEN_LIMIT,
+        "{top} edits waited for the writer"
+    );
+    assert!(
+        top >= slideglance_session::UNWRITTEN_LIMIT - 2,
+        "the writer kept up ({top}): the bound was not tried"
+    );
+    s2.finish_ink_writes();
+    assert_eq!(s2.unwritten_ink(), 0);
+    assert!(s2.take_ink_lost().is_none());
+    equals_full_build(&s2);
+}

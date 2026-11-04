@@ -98,6 +98,14 @@ impl CanvasState {
         self.notes.invalidate(all, slides);
     }
 
+    /// Lets go of what a show held and no other view needs: the played slides and the pictures
+    /// larger than a slide list's, which the normal view draws again at its own size. Pictures
+    /// of the slide `keep` stay, to stand in for its picture at the size now drawn.
+    pub fn release_show(&mut self, keep: &str) {
+        self.played.invalidate(true, &BTreeSet::new());
+        self.cache.release_larger_than(LIST_PICTURE_BYTES, keep);
+    }
+
     /// The click count the system gave each primary press of the coming frame, in the order
     /// pressed: 1 for a press, 2 for the second of a double click, 3 for a triple click. The
     /// system counts by the events' own times, so a double click is told however late its
@@ -137,6 +145,10 @@ impl CanvasState {
         &mut self.cache
     }
 }
+
+/// The bytes of the largest picture of a slide list (a preview about 400 pixels wide): pictures
+/// larger than this are a view's own, drawn for its size.
+const LIST_PICTURE_BYTES: usize = 1 << 20;
 
 /// What one frame of the canvas did.
 pub struct CanvasOutput {

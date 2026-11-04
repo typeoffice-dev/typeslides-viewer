@@ -321,3 +321,66 @@ fn a_drawing_without_the_groups_a_show_asks_for_is_drawn_again_once() {
         drop(drawn);
     }
 }
+
+#[test]
+fn slides_dropped_under_k_keys_that_come_and_go_leave_no_marks_behind() {
+    let s = session();
+    let deck = many_slides(&s.built().unwrap().deck, DRAWN_LIMIT + 1);
+    let fonts = fonts(&s);
+    let ctx = egui::Context::default();
+    let mut cache = SlideCache::default();
+    let live: BTreeSet<String> = deck.slides.iter().map(|s| s.key.clone()).collect();
+    let mut top = 0;
+    for round in 0..(40 * K) {
+        // A key of its own each round, as a slide renamed by every edit has.
+        cache.invalidate(false, &[format!("gone-{round}")].into());
+        top = top.max(cache.drop_marks());
+        if round % 100 == 0 {
+            // The slides really drawn are dropped and drawn again as an edit does.
+            cache.invalidate(false, &live);
+            for index in 0..deck.slides.len() {
+                cache
+                    .picture(&ctx, &deck, index, &fonts.options(), 1.0)
+                    .unwrap();
+            }
+        }
+    }
+    assert!(
+        top <= 256 + 1 + deck.slides.len(),
+        "{top} marks after {} keys",
+        40 * K
+    );
+}
+
+#[test]
+fn pictures_of_a_show_are_let_go_but_the_slide_kept_k_times() {
+    let s = session();
+    let deck = many_slides(&s.built().unwrap().deck, 4);
+    let fonts = fonts(&s);
+    let ctx = egui::Context::default();
+    let mut cache = SlideCache::default();
+    let kept = deck.slides[1].key.clone();
+    let mut after = None;
+    for round in 0..K {
+        // The show draws every slide large and the list draws small pictures of them.
+        for index in 0..deck.slides.len() {
+            cache
+                .picture(&ctx, &deck, index, &fonts.options(), 3.0)
+                .unwrap();
+            cache
+                .picture(&ctx, &deck, index, &fonts.options(), 0.2)
+                .unwrap();
+        }
+        let (count, bytes) = cache.pictures();
+        assert!(count >= deck.slides.len() * 2, "round {round}: {count}");
+        cache.release_larger_than(1 << 20, &kept);
+        let (count, bytes_after) = cache.pictures();
+        // The small pictures and the large one of the slide kept stay.
+        assert_eq!(count, deck.slides.len() + 1, "round {round}");
+        assert!(bytes_after < bytes);
+        match after {
+            None => after = Some((count, bytes_after)),
+            Some(first) => assert_eq!((count, bytes_after), first, "round {round}"),
+        }
+    }
+}

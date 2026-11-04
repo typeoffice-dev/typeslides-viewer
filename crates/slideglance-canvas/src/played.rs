@@ -85,6 +85,10 @@ pub const PLAYED_BUDGET: usize = 128 << 20;
 /// it, two slides each, and the two the slide shown or the presenter's preview hold.
 pub const SHOW_LAYERS: usize = 6;
 
+/// The scenes refused for want of room that the cache remembers, so a scene too big for the
+/// budget is not drawn again every frame; the oldest is forgotten past it.
+const REFUSED_KEPT: usize = 64;
+
 /// The share of the memory free when the budget is first sized that it may take at most.
 #[cfg(not(target_arch = "wasm32"))]
 const MEMORY_SHARE: usize = 8;
@@ -945,6 +949,9 @@ impl PlayedCache {
         if !fits {
             // A scene drawn ahead that does not fit beside what is held is not kept.
             let refused = self.slots.remove(at);
+            if self.refused.len() >= REFUSED_KEPT {
+                self.refused.remove(0);
+            }
             self.refused.push((refused.scene, refused.size));
             return Ok(Prepared::Refused);
         }
@@ -1857,6 +1864,45 @@ mod tests {
             "the next change fits beside the one held"
         );
         assert!(sized.held().2 <= sized.budget());
+    }
+
+    #[test]
+    fn scenes_refused_one_after_another_are_remembered_within_the_bound() {
+        let (w, h) = (4096.0, 2304.0);
+        let ctx = Context::default();
+        let input = RawInput {
+            max_texture_side: Some(16384),
+            ..RawInput::default()
+        };
+        let mut out = ctx.run_ui(input, |_| {});
+        out.textures_delta.clear();
+        let none = BTreeSet::new();
+        let mut cache = PlayedCache::default();
+        let ask = |cache: &mut PlayedCache, from: &str, into: &str| {
+            cache
+                .prepare(
+                    &ctx,
+                    change(w, h, from, into),
+                    &none,
+                    1.0,
+                    usize::MAX,
+                    None,
+                    None,
+                )
+                .unwrap()
+        };
+        assert_eq!(ask(&mut cache, "a", "b"), Prepared::Ready);
+        // A show that goes on for K scenes, each too big beside the one held.
+        for n in 0..(4 * REFUSED_KEPT) {
+            let answer = ask(&mut cache, "b", &format!("c{n}"));
+            assert_eq!(answer, Prepared::Refused);
+            assert!(
+                cache.refused.len() <= REFUSED_KEPT,
+                "{}",
+                cache.refused.len()
+            );
+        }
+        assert_eq!(cache.refused.len(), REFUSED_KEPT);
     }
 
     #[test]

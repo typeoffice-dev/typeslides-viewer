@@ -165,6 +165,47 @@ fn a_group_asked_for_is_fetched_from_the_mirror_and_kept() {
     clean(&store);
 }
 
+/// A group asked for K times over, in a row and while it is fetched, is fetched once and queued
+/// once: the queue holds at most one entry a group, and a group held is not fetched again.
+#[test]
+fn a_group_asked_for_k_times_is_queued_and_fetched_once() {
+    const K: usize = 200;
+    let gate = Arc::new(AtomicUsize::new(0));
+    let transport = Arc::new(Recorder::new(Some(Arc::clone(&gate))));
+    let (mut d, store) = downloads("asked-k-times", Arc::clone(&transport));
+    let ctx = Context::default();
+    let groups = ["sans-jp", "sans-sc", "sans-tc"];
+    for round in 0..K {
+        d.fetch(groups);
+        d.fetch(groups.iter().copied().rev());
+        d.poll(&ctx);
+        assert!(
+            d.queue.len() <= groups.len(),
+            "round {round}: {}",
+            d.queue.len()
+        );
+    }
+    // Let the fetches through, every file of every group.
+    gate.store(usize::MAX / 2, Ordering::Relaxed);
+    poll_until(&mut d, &ctx, |d| !d.busy());
+    assert_eq!(d.started(), groups.len() as u64, "one fetch a group");
+    for group in groups {
+        assert!(store.holds_group(group), "{group}");
+    }
+    let asked = transport.asked().len();
+    for _ in 0..K {
+        d.fetch(groups);
+        d.poll(&ctx);
+    }
+    assert_eq!(
+        transport.asked().len(),
+        asked,
+        "groups held are not fetched again"
+    );
+    assert_eq!(d.started(), groups.len() as u64);
+    clean(&store);
+}
+
 #[test]
 fn a_cancelled_fetch_stops_and_keeps_nothing_of_the_file_under_way() {
     let gate = Arc::new(AtomicUsize::new(0));

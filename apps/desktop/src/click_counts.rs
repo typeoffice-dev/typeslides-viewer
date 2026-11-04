@@ -20,6 +20,10 @@ use objc2_foundation::NSProcessInfo;
 /// another window or nothing drew, and are dropped.
 const MAX_AGE: f64 = 2.0;
 
+/// The most presses queued: a window that draws no frame takes none, and a press older than
+/// [`MAX_AGE`] or past this many is let go when the next one comes.
+const MAX_QUEUED: usize = 64;
+
 /// The click counts of the presses since a frame last took them, with their times.
 static QUEUE: Mutex<Presses> = Mutex::new(Presses::new());
 
@@ -40,6 +44,10 @@ impl Presses {
     /// Queues a press of click count `count` made at `time`; a count below 1 is read as 1.
     pub fn push(&mut self, count: i64, time: f64) {
         let count = u32::try_from(count.max(1)).unwrap_or(u32::MAX);
+        self.queued.retain(|(_, queued)| time - queued <= MAX_AGE);
+        if self.queued.len() >= MAX_QUEUED {
+            self.queued.remove(0);
+        }
         self.queued.push((count, time));
     }
 
@@ -106,6 +114,25 @@ mod tests {
         presses.push(2, 1.0);
         presses.push(1, 9.0);
         assert_eq!(presses.take(9.5), vec![1]);
+    }
+
+    #[test]
+    fn presses_no_frame_takes_stay_within_the_bound_k_times() {
+        let mut presses = Presses::new();
+        // Many presses in a burst no frame answers, then a long quiet, then the same again.
+        for round in 0..8 {
+            let start = f64::from(round) * 100.0;
+            for i in 0..(4 * MAX_QUEUED) {
+                presses.push(1, start + i as f64 * 0.001);
+                assert!(presses.queued.len() <= MAX_QUEUED);
+            }
+        }
+        assert_eq!(
+            presses.queued.len(),
+            MAX_QUEUED,
+            "the burst of the last round only"
+        );
+        assert!(presses.queued.iter().all(|(_, time)| *time >= 700.0));
     }
 
     #[test]

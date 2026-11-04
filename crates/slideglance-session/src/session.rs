@@ -41,9 +41,9 @@ mod writer;
 #[cfg(not(target_arch = "wasm32"))]
 use hidden::Own;
 pub use hidden::Saved;
-#[cfg(not(target_arch = "wasm32"))]
-pub use ink::InkLost;
 pub use ink::InkSaved;
+#[cfg(not(target_arch = "wasm32"))]
+pub use ink::{InkLost, UNWRITTEN_LIMIT};
 #[cfg(not(target_arch = "wasm32"))]
 use waiver::{FileDigest, Imported, Waiver, import_file};
 

@@ -915,6 +915,35 @@ mod tests {
     }
 
     #[test]
+    fn the_shows_undo_keeps_within_its_steps_and_points_k_times() {
+        let long = |y: f32| Stroke {
+            nib: Nib::Pen,
+            color: InkColor::Menu(0),
+            width: Width::Medium,
+            points: (0..MAX_POINTS).map(|i| pos2(i as f32, y)).collect(),
+            force: Vec::new(),
+            at: None,
+        };
+        let mut ink = Ink::default();
+        for round in 0..(3 * UNDO_STEPS) {
+            // Each step holds its slide whole, and the slides grow by a stroke of the most points.
+            let key = format!("s{}", round % 7);
+            ink.change_all(&key, |strokes| strokes.push(long(round as f32)));
+            let points: usize = ink
+                .undo
+                .iter()
+                .flat_map(|(_, s)| s.iter().map(|s| s.points.len()))
+                .sum();
+            assert!(ink.undo.len() <= UNDO_STEPS, "round {round}");
+            assert!(
+                ink.undo.len() <= 1 || points <= UNDO_POINTS,
+                "round {round}: {points}"
+            );
+        }
+        assert!(ink.can_undo(), "the newest step stays");
+    }
+
+    #[test]
     fn the_eraser_takes_away_the_whole_stroke_it_touches() {
         let mut ink = Ink::default();
         stroke_at(&mut ink, "a", pos2(0.1, 0.1), pos2(0.9, 0.1));

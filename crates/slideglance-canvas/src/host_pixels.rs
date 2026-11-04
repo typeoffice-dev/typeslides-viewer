@@ -28,7 +28,7 @@ use crate::drawn::CanvasError;
 pub const MAX_PIXELS_SIDE: usize = 4096;
 /// The most pixels of a raster made for a host: a square of [`MAX_PIXELS_SIDE`].
 pub const MAX_PIXELS_AREA: usize = MAX_PIXELS_SIDE * MAX_PIXELS_SIDE;
-/// The most requests of a host that wait to be drawn.
+/// The most requests of a host that wait to be drawn, together with the answers it has not taken.
 pub const MAX_PIXEL_REQUESTS: usize = 1024;
 /// The most bytes the requests that wait would make, summed: what a host can ask for at once.
 pub const MAX_PENDING_PIXEL_BYTES: usize = 1 << 30;
@@ -141,9 +141,14 @@ impl HostPixels {
     ///
     /// # Errors
     ///
-    /// [`CanvasError::Busy`] when the requests that wait are [`MAX_PIXEL_REQUESTS`] or would make
+    /// [`CanvasError::Busy`] when the requests that wait and the answers the host has not taken
+    /// are [`MAX_PIXEL_REQUESTS`] or the requests that wait would make
     /// [`MAX_PENDING_PIXEL_BYTES`] with this one.
     pub(crate) fn want(&mut self, mut ask: Wanted, clock: u64) -> Result<(), CanvasError> {
+        // An answer not taken holds its pixels: a host that asks and takes nothing is told to wait.
+        if self.requests.len().saturating_add(self.ready.len()) >= MAX_PIXEL_REQUESTS {
+            return Err(CanvasError::Busy);
+        }
         if let Some(held) = self.held.get_mut(&(ask.key.clone(), ask.index, ask.size)) {
             held.used = clock;
             self.ready.push((ask.token, Ok(Arc::clone(&held.pixels))));
@@ -155,9 +160,7 @@ impl HostPixels {
             .map(|r| r.size[0].saturating_mul(r.size[1]).saturating_mul(4))
             .fold(0, usize::saturating_add);
         let bytes = ask.size[0].saturating_mul(ask.size[1]).saturating_mul(4);
-        if self.requests.len() >= MAX_PIXEL_REQUESTS
-            || pending.saturating_add(bytes) > MAX_PENDING_PIXEL_BYTES
-        {
+        if pending.saturating_add(bytes) > MAX_PENDING_PIXEL_BYTES {
             return Err(CanvasError::Busy);
         }
         self.order += 1;
@@ -363,6 +366,33 @@ mod tests {
             Err(CanvasError::Busy)
         ));
         assert_eq!(host.waiting(), fit, "the bytes, not the count, stopped it");
+    }
+
+    #[test]
+    fn answers_a_host_never_takes_count_against_its_requests_k_times() {
+        use super::MAX_PIXEL_REQUESTS;
+        use crate::drawn::CanvasError;
+        let mut host = HostPixels::default();
+        host.want(ask(0, "a", 0, [10, 5], 0), 1).unwrap();
+        host.deliver("a", 0, [10, 5], Ok(pixels()), 2);
+        host.take();
+        // The same slide at the same size again and again, each answered from what is kept and
+        // none taken: the answers stop at the bound.
+        let mut asked = 0usize;
+        for token in 1..(4 * MAX_PIXEL_REQUESTS as u64) {
+            match host.want(ask(token, "a", 0, [10, 5], 0), 3) {
+                Ok(()) => asked += 1,
+                Err(CanvasError::Busy) => {}
+                Err(other) => panic!("{other:?}"),
+            }
+            assert!(host.ready.len() <= MAX_PIXEL_REQUESTS);
+        }
+        assert_eq!(asked, MAX_PIXEL_REQUESTS, "the answers held stopped it");
+        assert_eq!(host.take().len(), MAX_PIXEL_REQUESTS);
+        assert!(
+            host.want(ask(1 << 40, "a", 0, [10, 5], 0), 4).is_ok(),
+            "taken, asked again"
+        );
     }
 
     #[test]

@@ -20,7 +20,8 @@
 //! ([`super::writer`]). A write that fails rolls the sources back past every edit not yet
 //! written, builds once and says from which ticket on the edits are gone ([`InkLost`]). A
 //! change that reads the file, a hidden slide written into it or the file imported again,
-//! waits for the writes first.
+//! waits for the writes first. At most [`UNWRITTEN_LIMIT`] edits wait for the writer: the edit
+//! past it waits for the writes before it is made.
 
 use std::collections::BTreeSet;
 #[cfg(not(target_arch = "wasm32"))]
@@ -58,6 +59,11 @@ pub struct InkSaved {
     /// ([`InkLost`]), and a ticket names which.
     pub ticket: u64,
 }
+
+/// The most ink edits answered and not yet in the file: the next edit waits for the writes
+/// past it.
+#[cfg(not(target_arch = "wasm32"))]
+pub const UNWRITTEN_LIMIT: usize = 64;
 
 /// The ink edits of a PPTX file that its write could not keep: every edit answered with a
 /// ticket of `from` on is rolled back in the sources and the build, and `reason` is why the
@@ -109,7 +115,12 @@ impl Session {
     ) -> Result<InkSaved, SessionError> {
         // An earlier edit that could not be written is rolled back before this one is made.
         #[cfg(not(target_arch = "wasm32"))]
-        self.settle_ink_writes();
+        match self.inks.unwritten.len() >= UNWRITTEN_LIMIT {
+            // The writer is that far behind: the edit waits for it, so what the session holds
+            // for the file stays bounded however fast the edits come.
+            true => self.finish_ink_writes(),
+            false => self.settle_ink_writes(),
+        }
         let taken = self.package_names();
         let built = match (&self.built, &self.problem) {
             (Some(built), None) => built,

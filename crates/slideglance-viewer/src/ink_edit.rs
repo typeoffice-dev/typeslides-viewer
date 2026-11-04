@@ -42,6 +42,12 @@ use crate::show_ink::{InkColor, Nib, Stroke, Width};
 /// The most steps the window undoes, and the most it redoes.
 pub(crate) const HISTORY_LIMIT: usize = 100;
 
+/// The most points the steps of one list (undo or redo) hold together, the parts a step changes
+/// counted before and after it; past it the oldest steps go, the newest always stays. A step
+/// holds its parts whole, so the steps' count alone would let a slide of long strokes hold a
+/// hundred copies of it.
+pub(crate) const HISTORY_POINTS: usize = 1 << 20;
+
 /// The pen's width PowerPoint keeps, in EMU: 0.05292 cm (PowerPoint 16.114's kept show ink,
 /// `testing/powerpoint-probes/ink-keep`).
 pub(crate) const PEN_EMU: f64 = 0.05292 * 360_000.0;
@@ -107,6 +113,18 @@ pub(crate) struct Step {
 }
 
 impl Step {
+    /// The points the step holds: those of its parts before and after it.
+    fn points(&self) -> usize {
+        let part = |s: &Option<PartState>| {
+            s.as_ref()
+                .map_or(0, |s| s.traces.iter().map(|t| t.points.len()).sum())
+        };
+        self.parts
+            .iter()
+            .map(|c| part(&c.before) + part(&c.after))
+            .sum()
+    }
+
     /// The edits that turn the parts from their sides `from` into `to` (`undo` reads them
     /// backward), in order; parts holding no stroke on either side give none.
     fn edits(&self, undo: bool) -> Vec<InkEdit> {
@@ -883,6 +901,10 @@ fn push_bounded(list: &mut Vec<Step>, step: Step) {
         list.remove(0);
     }
     list.push(step);
+    let mut points: usize = list.iter().map(Step::points).sum();
+    while points > HISTORY_POINTS && list.len() > 1 {
+        points -= list.remove(0).points();
+    }
 }
 
 /// A trace's points in slide pixels.
@@ -1228,6 +1250,20 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_part_erasers_path_keeps_within_its_bound_k_times() {
+        let mut e = InkEditor::default();
+        for round in 0..8 {
+            // A drag that goes on far past the bound, read each time by the frame after it.
+            for i in 0..(2 * ERASE_PATH_LIMIT) {
+                e.erase_along(pos2(i as f32 * 0.5, round as f32));
+                assert!(e.erase_path.len() <= ERASE_PATH_LIMIT);
+            }
+            assert_eq!(e.take_erase_path().len(), ERASE_PATH_LIMIT);
+            assert!(e.erase_path.is_empty());
+        }
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn ink_the_session_took_back_leaves_no_step_and_no_queued_edit() {
@@ -1308,6 +1344,55 @@ mod tests {
         e.answered(None);
         assert!(!e.can_undo());
         assert_eq!(e.next().map(|a| a.slide), Some(1));
+    }
+
+    #[test]
+    fn steps_of_long_strokes_are_held_within_the_points_bound_k_times() {
+        // One part that grows by a stroke of 4096 points a step: every step holds the part
+        // whole, before and after.
+        let long = |y: f64| InkTrace {
+            brush: InkBrush::default(),
+            points: (0..4096)
+                .map(|i| InkPoint {
+                    x: f64::from(i),
+                    y,
+                    pressure: None,
+                })
+                .collect(),
+            at: None,
+        };
+        let mut e = InkEditor::default();
+        let mut part: Vec<InkTrace> = Vec::new();
+        for n in 0..(3 * HISTORY_LIMIT) {
+            let before = (!part.is_empty()).then(|| PartState {
+                asset: Some("ink/ink1.xml".into()),
+                traces: part.clone(),
+            });
+            part.push(long(n as f64));
+            let step = Step {
+                slide: 0,
+                parts: vec![PartChange {
+                    before,
+                    after: Some(PartState {
+                        asset: Some("ink/ink1.xml".into()),
+                        traces: part.clone(),
+                    }),
+                }],
+            };
+            push_bounded(&mut e.undo, step);
+            let points: usize = e.undo.iter().map(Step::points).sum();
+            assert!(
+                points <= HISTORY_POINTS || e.undo.len() == 1,
+                "{points} points in {} steps",
+                e.undo.len()
+            );
+            assert!(e.undo.len() <= HISTORY_LIMIT);
+        }
+        assert!(e.can_undo(), "the newest step stays");
+        assert!(
+            e.undo.len() < HISTORY_LIMIT,
+            "the points dropped steps before their count did"
+        );
     }
 
     #[test]
