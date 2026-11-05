@@ -564,8 +564,14 @@ fn fetch_text(h: &Harness<'static, State>, name: &str) -> String {
             .description()
             .map(|d| d.to_string())
             .unwrap_or_default();
+        let addresses = h
+            .get_by_label("Download addresses")
+            .accesskit_node()
+            .description()
+            .map(|d| d.to_string())
+            .unwrap_or_default();
         let sizes = h.query_all_by_label_contains("33.5").count();
-        return format!("{description} {}", "33.5 MB ".repeat(sizes));
+        return format!("{description} {addresses} {}", "33.5 MB ".repeat(sizes));
     }
     [
         "raw.githubusercontent.com",
@@ -574,6 +580,8 @@ fn fetch_text(h: &Harness<'static, State>, name: &str) -> String {
         "33.5",
         ":8443",
         "/set",
+        "secret",
+        "token",
     ]
     .iter()
     .flat_map(|told| {
@@ -598,9 +606,21 @@ fn every_fetch_text_names_the_domain_and_the_size() {
         let h = state(&dir, Language::English, WINDOW);
         let text = fetch_text(&h, name);
         assert!(
-            text.contains("raw.githubusercontent.com"),
-            "{name} does not name the domain: {text}"
+            text.contains(
+                "https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/Sans/OTF/Japanese/"
+            ),
+            "{name} does not give the base address: {text}"
         );
+        assert!(
+            !text.contains("NotoSansCJKjp-Regular.otf"),
+            "{name} names the file: {text}"
+        );
+        if name != "settings" {
+            assert!(
+                text.contains("the notofonts/noto-cjk repository on GitHub"),
+                "{name} does not say what the address is: {text}"
+            );
+        }
         assert!(
             text.contains("33.5"),
             "{name} does not state the size: {text}"
@@ -617,19 +637,19 @@ fn the_mirror_the_app_data_names_is_the_place_every_text_names() {
         std::fs::create_dir_all(dir.join("app-data")).unwrap();
         std::fs::write(
             dir.join("app-data").join("font-origin.json"),
-            r#"{"schema": 1, "mirror": "https://fonts.example.test:8443/set/"}"#,
+            r#"{"schema": 1, "mirror": "https://user:secret@fonts.example.test:8443/set/?token=abc"}"#,
         )
         .unwrap();
         let h = state(&dir, Language::English, WINDOW);
         let text = fetch_text(&h, name);
         assert!(
-            text.contains("the mirror fonts.example.test"),
+            text.contains("the mirror https://fonts.example.test:8443/set/"),
             "{name} does not name the mirror: {text}"
         );
-        for told in ["raw.githubusercontent.com", ":8443", "/set"] {
+        for told in ["raw.githubusercontent.com", "secret", "token", "user:"] {
             assert!(
                 !text.contains(told),
-                "{name} tells {told}: only the domain is told: {text}"
+                "{name} tells {told}: no credentials, query or other origin: {text}"
             );
         }
     }
@@ -642,9 +662,12 @@ fn the_web_page_names_its_own_server_or_the_domain_of_its_folder() {
     for (name, place) in [
         (
             "own",
-            FontPlace::Page(Some("viewer.example.org".to_owned())),
+            FontPlace::Page(Some("https://viewer.example.org/fonts/".to_owned())),
         ),
-        ("other", FontPlace::Lock(vec!["cdn.example.net".to_owned()])),
+        (
+            "other",
+            FontPlace::Lock(vec!["https://cdn.example.net/fonts/".to_owned()]),
+        ),
     ] {
         let dir = scratch(&format!("frame-fetch-web-{name}"));
         let mut viewer = opened(&dir, Gated::new(0, false));
@@ -652,7 +675,7 @@ fn the_web_page_names_its_own_server_or_the_domain_of_its_folder() {
         let mut h = harness_in(viewer, Language::English, WINDOW);
         until(&mut h, "the confirmation", |v| v.bar().is_some());
         let want = match name {
-            "own" => "this page's server (viewer.example.org)",
+            "own" => "this page's server (https://viewer.example.org/fonts/)",
             _ => "cdn.example.net",
         };
         assert!(
@@ -660,4 +683,40 @@ fn the_web_page_names_its_own_server_or_the_domain_of_its_folder() {
             "{name}: no text names {want}"
         );
     }
+}
+
+/// A mirror at a very long address stays readable: the settings page gives the whole address
+/// and neither it nor the bar or the question is cut, at every window, in every language.
+#[test]
+fn a_very_long_mirror_address_is_given_whole_and_fits_every_window() {
+    let path = format!("{}/", "a-very-long-folder-name".repeat(3));
+    let base = format!("https://fonts.example.test/{path}");
+    pseudo::every_language(|language| {
+        for size in WINDOWS {
+            for (name, state) in FRAMES {
+                let dir = scratch(&format!("fetch-long-{name}-{language:?}-{}", size.0));
+                std::fs::create_dir_all(dir.join("app-data")).unwrap();
+                std::fs::write(
+                    dir.join("app-data").join("font-origin.json"),
+                    format!(r#"{{"schema": 1, "mirror": "{base}"}}"#),
+                )
+                .unwrap();
+                let mut h = state(&dir, language, size);
+                // A bar this tall moves the slide area; the frames after it lay it out again.
+                h.run_steps(4);
+                let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(size.0, size.1));
+                let what = format!("long mirror, {name}, {language:?}, {size:?}");
+                match name {
+                    "settings" => {
+                        pseudo::assert_fits_scrolled(h.output(), screen, &what);
+                        if language == Language::English {
+                            let text = fetch_text(&h, name);
+                            assert!(text.contains(&base), "{what}: the address is cut: {text}");
+                        }
+                    }
+                    _ => pseudo::assert_fits_with_status_bar(h.output(), screen, &what),
+                }
+            }
+        }
+    });
 }

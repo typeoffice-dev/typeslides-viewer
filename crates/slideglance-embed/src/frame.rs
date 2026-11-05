@@ -387,6 +387,15 @@ impl View {
         Shared::promise(&self.shared, |settle| Call::FontHosts { settle })
     }
 
+    /// The base addresses the view fetches fonts from, each once: the folder of the app font
+    /// set (`fontsUrl` resolved against the page) and the folders of the host's index, as
+    /// `scheme://host[:port]/path/` with no file name, query, fragment or credentials. Read-only.
+    /// Resolves to an array of strings.
+    #[wasm_bindgen(js_name = fontOrigins)]
+    pub fn font_origins(&self) -> Promise {
+        Shared::promise(&self.shared, |settle| Call::FontOrigins { settle })
+    }
+
     /// The values a host reads, as of the last frame; `null` before the first.
     pub fn state(&self) -> JsValue {
         self.shared.borrow().state.clone().unwrap_or(JsValue::NULL)

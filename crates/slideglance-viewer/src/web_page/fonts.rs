@@ -21,7 +21,7 @@ use wasm_bindgen::prelude::JsValue;
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::Cache;
 
-use crate::font_fetch::{FetchFailure, FontFetchRequest, FontPlace, host_resolved};
+use crate::font_fetch::{FetchFailure, FontFetchRequest, FontPlace, base_resolved};
 use crate::font_store::FontStore;
 use crate::fonts_ui::place_message;
 use crate::keys::{
@@ -126,26 +126,26 @@ impl Fonts {
     }
 
     /// Where the page fetches fonts from, as the sentences say it: the folder of the app font
-    /// set, and the domains of the hosted index when they are others.
+    /// set, and the folders of the hosted index when they are others.
     #[must_use]
     pub fn place(&self) -> FontPlace {
         let page = page_address();
         let hosted: Vec<String> = self
             .hosted_urls
             .iter()
-            .filter_map(|url| host_resolved(url, &page))
+            .filter_map(|url| base_resolved(url, &page))
             .collect();
-        let own = self.place.hosts();
-        if hosted.iter().all(|host| own.contains(host)) {
+        let own = self.place.bases();
+        if hosted.iter().all(|base| own.contains(base)) {
             return self.place.clone();
         }
-        let mut hosts = own;
-        for host in hosted {
-            if !hosts.contains(&host) {
-                hosts.push(host);
+        let mut bases = own;
+        for base in hosted {
+            if !bases.contains(&base) {
+                bases.push(base);
             }
         }
-        FontPlace::Lock(hosts)
+        FontPlace::Lock(bases)
     }
 
     /// The domains the page contacts for fonts: the folder of the app font set and the hosted
@@ -153,6 +153,12 @@ impl Fonts {
     #[must_use]
     pub fn hosts(&self) -> Vec<String> {
         self.place().hosts()
+    }
+
+    /// The base addresses the page fetches fonts from, each once.
+    #[must_use]
+    pub fn bases(&self) -> Vec<String> {
+        self.place().bases()
     }
 
     /// The store the files arrive in, for the viewer's own fetches of groups.

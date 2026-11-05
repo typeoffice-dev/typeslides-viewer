@@ -30,9 +30,16 @@ viewer-fonts-installed-row = { $name } · { $slides }
 viewer-fonts-installed-turn-off = 설정에서 끄기
 
 ## Where a font set is downloaded from: a domain only, never the path or the file
-viewer-fonts-place-lock = { $hosts }
-viewer-fonts-place-mirror = 미러 { $host }
-viewer-fonts-place-page = 이 페이지의 서버({ $host })
+viewer-fonts-place-address = { $address }
+viewer-fonts-place-github = GitHub의 { $repo } 저장소({ $address })
+viewer-fonts-place-repo = GitHub의 { $repo } 저장소
+viewer-fonts-place-more = { $more ->
+        [0] { $first }
+       *[other] { $first } 외 { $more }곳
+    }
+viewer-fonts-place-unknown = 알 수 없는 곳
+viewer-fonts-place-mirror = 미러 { $address }
+viewer-fonts-place-page = 이 페이지의 서버({ $address })
 viewer-fonts-place-page-bare = 이 페이지의 서버
 
 ## Font sets the presentation needs and the app has not downloaded
@@ -81,6 +88,7 @@ viewer-fonts-confirm-message = 슬라이드 { $slides }{ JOSA($slides, "를") } 
     [serif-tc] 가
    *[other] 이
 } 필요합니다. { $place }에서 받습니다.
+viewer-fonts-confirm-addresses = { $addresses }
 viewer-fonts-confirm-hint = 받지 않고 시작하면 { $count ->
     [1] 한 슬라이드에는
     [2] 두 슬라이드에는

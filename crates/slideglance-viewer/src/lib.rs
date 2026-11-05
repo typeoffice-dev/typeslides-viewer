@@ -76,7 +76,7 @@ pub mod font_fetch;
 mod font_report;
 pub mod font_store;
 mod fonts_ui;
-pub use fonts_ui::place_message;
+pub use fonts_ui::{place_message, place_summary};
 mod form;
 pub mod frameless;
 #[cfg(all(test, not(target_arch = "wasm32")))]

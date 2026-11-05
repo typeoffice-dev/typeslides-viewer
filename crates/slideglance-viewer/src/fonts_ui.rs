@@ -73,34 +73,106 @@ pub fn group_name(id: &str) -> Option<Key> {
     })
 }
 
-/// Where a font set is downloaded from, as the sentences say it: the domain, and whether it
-/// is the mirror the app data names or the server of the page the viewer runs in.
+/// The repository `base` names when it is on GitHub (`owner/name`), read from its address.
+fn github_repo(base: &str) -> Option<String> {
+    let url = url::Url::parse(base).ok()?;
+    if !matches!(url.host_str()?, "raw.githubusercontent.com" | "github.com") {
+        return None;
+    }
+    let mut parts = url.path_segments()?.filter(|p| !p.is_empty());
+    Some(format!("{}/{}", parts.next()?, parts.next()?))
+}
+
+/// Where `base` is, as a sentence says it: the repository on GitHub with the address, or the
+/// address alone.
+fn address_message(base: &str) -> Message {
+    match github_repo(base) {
+        Some(repo) => Message::new(
+            keys::VIEWER_FONTS_PLACE_GITHUB,
+            Args::new().text("repo", repo).text("address", base),
+        ),
+        None => Message::new(
+            keys::VIEWER_FONTS_PLACE_ADDRESS,
+            Args::new().text("address", base),
+        ),
+    }
+}
+
+/// `first` and how many more places there are.
+fn with_more(first: Message, more: usize) -> Message {
+    Message::new(
+        keys::VIEWER_FONTS_PLACE_MORE,
+        Args::new()
+            .message("first", first)
+            .number("more", more as f64),
+    )
+}
+
+/// Where a font set is downloaded from, as the sentences say it: the base address of its
+/// files (no file name, query or credentials) and what it is, the repository on GitHub, the
+/// mirror the app data names, or the server of the page the viewer runs in.
 #[must_use]
 pub fn place_message(place: &FontPlace) -> Message {
     match place {
-        FontPlace::Lock(hosts) => Message::new(
-            keys::VIEWER_FONTS_PLACE_LOCK,
-            Args::new().text("hosts", hosts.join(", ")),
-        ),
-        FontPlace::Mirror(host) => Message::new(
+        FontPlace::Lock(bases) => match bases.split_first() {
+            Some((first, rest)) => with_more(address_message(first), rest.len()),
+            None => Message::from(keys::VIEWER_FONTS_PLACE_UNKNOWN),
+        },
+        FontPlace::Mirror(base) => Message::new(
             keys::VIEWER_FONTS_PLACE_MIRROR,
-            Args::new().text("host", host),
+            Args::new().text("address", base),
         ),
-        FontPlace::Page(Some(host)) => Message::new(
+        FontPlace::Page(Some(base)) => Message::new(
             keys::VIEWER_FONTS_PLACE_PAGE,
-            Args::new().text("host", host),
+            Args::new().text("address", base),
         ),
         FontPlace::Page(None) => Message::from(keys::VIEWER_FONTS_PLACE_PAGE_BARE),
     }
 }
 
+/// [`place_message`] naming each repository once instead of each folder, for the settings
+/// page, which lists the folders' addresses under it.
+#[must_use]
+pub fn place_summary(place: &FontPlace) -> Message {
+    let FontPlace::Lock(bases) = place else {
+        return place_message(place);
+    };
+    let mut kinds: Vec<(String, Message)> = Vec::new();
+    for base in bases {
+        let (key, message) = match github_repo(base) {
+            Some(repo) => (
+                repo.clone(),
+                Message::new(
+                    keys::VIEWER_FONTS_PLACE_REPO,
+                    Args::new().text("repo", repo),
+                ),
+            ),
+            None => (
+                base.clone(),
+                Message::new(
+                    keys::VIEWER_FONTS_PLACE_ADDRESS,
+                    Args::new().text("address", base),
+                ),
+            ),
+        };
+        if !kinds.iter().any(|(held, _)| *held == key) {
+            kinds.push((key, message));
+        }
+    }
+    let mut kinds = kinds.into_iter().map(|(_, m)| m);
+    match kinds.next() {
+        Some(first) => with_more(first, kinds.count()),
+        None => Message::from(keys::VIEWER_FONTS_PLACE_UNKNOWN),
+    }
+}
+
 /// The arguments every group sentence takes: its id (which Korean picks a particle by), its
 /// name, its size and the place it is downloaded from.
-fn group_args(id: &str, bytes: u64, place: &FontPlace) -> Args {
+fn group_args(id: &str, bytes: u64, place: Message) -> Args {
     let args = Args::new()
         .text("set", id)
         .number("size", megabytes(bytes))
-        .message("place", place_message(place));
+        .message("place", place);
     match group_name(id) {
         Some(key) => args.message("name", Message::from(key)),
         None => args.text("name", id),
@@ -225,15 +297,15 @@ impl Viewer {
     pub(crate) fn font_bar(&self) -> Option<FontBar> {
         if let Some((group, why)) = self.font_downloads.failure() {
             let bytes = self.group_bytes(group);
-            let args =
-                group_args(group, bytes, &self.group_place(group)).message("reason", why.reason());
+            let args = group_args(group, bytes, place_message(&self.group_place(group)))
+                .message("reason", why.reason());
             return Some(FontBar::Failed(Message::new(
                 keys::VIEWER_FONTS_FAILED_MESSAGE,
                 args,
             )));
         }
         if let Some((group, received, total)) = self.font_downloads.progress() {
-            let args = group_args(group, total, &self.group_place(group))
+            let args = group_args(group, total, place_message(&self.group_place(group)))
                 .number("received", megabytes(received))
                 .number("total", megabytes(total));
             let share = match total {
@@ -245,13 +317,19 @@ impl Viewer {
                 share,
             ));
         }
-        if self.font_downloads.later || self.font_downloads.busy() {
+        // The question before a show or a PDF says the same: the bar stands aside while it is open.
+        let asked = matches!(self.hosts.dialogs.current(), Some(ViewerDialog::Fonts(_)));
+        if self.font_downloads.later || self.font_downloads.busy() || asked {
             return None;
         }
         let first = self.missing_fonts().into_iter().next()?;
-        let args = group_args(&first.group, first.bytes, &self.group_place(&first.group))
-            .text("slides", slide_numbers(&first.slides))
-            .number("count", first.slides.len() as f64);
+        let args = group_args(
+            &first.group,
+            first.bytes,
+            place_message(&self.group_place(&first.group)),
+        )
+        .text("slides", slide_numbers(&first.slides))
+        .number("count", first.slides.len() as f64);
         Some(FontBar::Confirm(Message::new(
             keys::VIEWER_FONTS_DOWNLOAD_MESSAGE,
             args,
@@ -352,8 +430,12 @@ impl Viewer {
             .icon(Icon::TextFont)
         } else {
             let group = missing[0];
-            let args = group_args(group, self.group_bytes(group), &self.group_place(group))
-                .number("number", (index + 1) as f64);
+            let args = group_args(
+                group,
+                self.group_bytes(group),
+                place_message(&self.group_place(group)),
+            )
+            .number("number", (index + 1) as f64);
             let card = FailedSlide::new(
                 &self.look,
                 self.l10n
@@ -484,10 +566,17 @@ pub(crate) fn fonts_spec(l10n: &Localizer, after: After) -> DialogSpec {
 pub(crate) fn fonts_body(ui: &mut Ui, l10n: &Localizer, missing: &[(WaitingGroup, FontPlace)]) {
     let mut slides: Vec<usize> = Vec::new();
     for (group, place) in missing {
-        let args = group_args(&group.group, group.bytes, place)
+        // The sentence names the place; the address stands on a line of its own under it.
+        let args = group_args(&group.group, group.bytes, place_summary(place))
             .text("slides", slide_numbers(&group.slides))
             .number("count", group.slides.len() as f64);
         ui.add(Label::new(l10n.text_with(keys::VIEWER_FONTS_CONFIRM_MESSAGE, &args)).wrap());
+        let addresses = Args::new().text("addresses", place.bases().join("\n"));
+        ui.add(
+            Label::new(l10n.text_with(keys::VIEWER_FONTS_CONFIRM_ADDRESSES, &addresses))
+                .tone(Tone::Secondary)
+                .wrap(),
+        );
         slides.extend(&group.slides);
     }
     slides.sort_unstable();

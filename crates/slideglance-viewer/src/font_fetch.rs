@@ -96,10 +96,12 @@ impl Document for FontOrigin {
 }
 
 impl FontOrigin {
-    /// The domain of the mirror, when the app data names one.
+    /// The base address of the mirror, when the app data names one: where each file is
+    /// fetched from as `<base><file name>` ([`base_of`]).
     #[must_use]
-    pub fn mirror_host(&self) -> Option<String> {
-        self.mirror.as_deref().and_then(host_of)
+    pub fn mirror_base(&self) -> Option<String> {
+        let mirror = self.mirror.as_deref()?;
+        base_of(&format!("{}/f", mirror.trim_end_matches('/')))
     }
 
     /// Where `file` is fetched from.
@@ -112,8 +114,8 @@ impl FontOrigin {
     }
 }
 
-/// The domain of `address`, as the screens name where a file is fetched from: no scheme, user,
-/// port or path, in lower case. `None` for an address that is not HTTP(S) or names no host.
+/// The domain of `address`: no scheme, user, port or path, in lower case. `None` for an
+/// address that is not HTTP(S) or names no host.
 #[must_use]
 pub fn host_of(address: &str) -> Option<String> {
     let parsed = Url::parse(address).ok()?;
@@ -121,6 +123,29 @@ pub fn host_of(address: &str) -> Option<String> {
         return None;
     }
     parsed.host_str().map(str::to_lowercase)
+}
+
+/// The base address of the file at `address`, as the screens say where a file is fetched
+/// from: the scheme, the host with its port and the path up to the folder holding the file,
+/// ending in `/`. The file's name, the query, the fragment and any credentials are left out.
+/// `None` for an address that is not HTTP(S) or names no host.
+#[must_use]
+pub fn base_of(address: &str) -> Option<String> {
+    let mut parsed = Url::parse(address).ok()?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return None;
+    }
+    parsed.host_str()?;
+    parsed.set_query(None);
+    parsed.set_fragment(None);
+    parsed.set_username("").ok()?;
+    parsed.set_password(None).ok()?;
+    let folder = match parsed.path().rfind('/') {
+        Some(at) => parsed.path()[..=at].to_owned(),
+        None => "/".to_owned(),
+    };
+    parsed.set_path(&folder);
+    Some(parsed.to_string())
 }
 
 /// The domain of `address` resolved against the address of the page `page`: a relative address
@@ -131,41 +156,61 @@ pub fn host_resolved(address: &str, page: &str) -> Option<String> {
     host_of(base.join(address).ok()?.as_str())
 }
 
-/// Where a group is fetched from, as far as the screens say it: the domain and what kind of
-/// place it is. Only the domain is told, never the path or the file.
+/// The base address ([`base_of`]) of the file at `address` resolved against the address of
+/// the page `page`.
+#[must_use]
+pub fn base_resolved(address: &str, page: &str) -> Option<String> {
+    let base = Url::parse(page).ok()?;
+    base_of(base.join(address).ok()?.as_str())
+}
+
+/// Where a group is fetched from, as far as the screens say it: the base address of its files
+/// ([`base_of`]), never a file's name, and what kind of place it is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FontPlace {
-    /// The addresses `fonts.lock` names for the files: these domains, in the order the lock
-    /// first names them.
+    /// The base addresses of the addresses `fonts.lock` names for the files, in the order the
+    /// lock first names them, each once.
     Lock(Vec<String>),
-    /// The mirror the app data's `font-origin.json` names.
+    /// The base address of the mirror the app data's `font-origin.json` names.
     Mirror(String),
-    /// The server of the page the viewer runs in (web); the domain is unknown for a page
-    /// opened from a file.
+    /// The base address of the folder on the server of the page the viewer runs in (web);
+    /// unknown for a page opened from a file.
     Page(Option<String>),
 }
 
 impl FontPlace {
-    /// The domains the place contacts, the page's own among them.
+    /// The base addresses the place fetches from.
     #[must_use]
-    pub fn hosts(&self) -> Vec<String> {
+    pub fn bases(&self) -> Vec<String> {
         match self {
-            FontPlace::Lock(hosts) => hosts.clone(),
-            FontPlace::Mirror(host) => vec![host.clone()],
-            FontPlace::Page(host) => host.iter().cloned().collect(),
+            FontPlace::Lock(bases) => bases.clone(),
+            FontPlace::Mirror(base) => vec![base.clone()],
+            FontPlace::Page(base) => base.iter().cloned().collect(),
         }
     }
 
+    /// The domains the place contacts, each once.
+    #[must_use]
+    pub fn hosts(&self) -> Vec<String> {
+        let mut hosts: Vec<String> = Vec::new();
+        for host in self.bases().iter().filter_map(|b| host_of(b)) {
+            if !hosts.contains(&host) {
+                hosts.push(host);
+            }
+        }
+        hosts
+    }
+
     /// The place the web page fetches from: the folder `fonts_url` names, resolved against the
-    /// page's own address `page`. The page's server when the folder is on it, else its domain.
+    /// page's own address `page`. The page's server when the folder is on it, else its address.
     #[must_use]
     pub fn of_folder(fonts_url: &str, page: &str) -> FontPlace {
         let page_host = host_of(page);
-        match host_resolved(fonts_url, page) {
-            Some(host) if page_host.as_deref() != Some(host.as_str()) => {
-                FontPlace::Lock(vec![host])
-            }
-            _ => FontPlace::Page(page_host),
+        let folder = format!("{}f", fonts_url.trim_end_matches(|c| c != '/'));
+        let base = base_resolved(&folder, page);
+        match base {
+            Some(base) if page_host != host_of(&base) => FontPlace::Lock(vec![base]),
+            other => FontPlace::Page(other),
         }
     }
 }
@@ -354,20 +399,20 @@ impl FontDownloads {
         if let Some(place) = &self.web_place {
             return Some(place.clone());
         }
-        if let Some(host) = self.origin.mirror_host() {
-            return Some(FontPlace::Mirror(host));
+        if let Some(base) = self.origin.mirror_base() {
+            return Some(FontPlace::Mirror(base));
         }
         let store = self.store.as_ref()?;
         let group = store.group(group)?;
-        let mut hosts: Vec<String> = Vec::new();
+        let mut bases: Vec<String> = Vec::new();
         for file in group.files.iter().filter_map(|f| store.file(f)) {
-            if let Some(host) = host_of(&file.url)
-                && !hosts.contains(&host)
+            if let Some(base) = base_of(&file.url)
+                && !bases.contains(&base)
             {
-                hosts.push(host);
+                bases.push(base);
             }
         }
-        Some(FontPlace::Lock(hosts))
+        Some(FontPlace::Lock(bases))
     }
 
     /// Where the groups the app fetches on confirmation come from, for 설정 › 글꼴: the page's
@@ -377,27 +422,21 @@ impl FontDownloads {
         if let Some(place) = &self.web_place {
             return Some(place.clone());
         }
-        if let Some(host) = self.origin.mirror_host() {
-            return Some(FontPlace::Mirror(host));
+        if let Some(base) = self.origin.mirror_base() {
+            return Some(FontPlace::Mirror(base));
         }
         let store = self.store.as_ref()?;
-        let mut hosts: Vec<String> = Vec::new();
+        let mut bases: Vec<String> = Vec::new();
         for group in store.groups().iter().filter(|g| !g.essential) {
             if let Some(FontPlace::Lock(more)) = self.place_of(&group.id) {
-                for host in more {
-                    if !hosts.contains(&host) {
-                        hosts.push(host);
+                for base in more {
+                    if !bases.contains(&base) {
+                        bases.push(base);
                     }
                 }
             }
         }
-        Some(FontPlace::Lock(hosts))
-    }
-
-    /// The domain of the mirror `font-origin.json` names, when it names one.
-    #[must_use]
-    pub fn mirror_host(&self) -> Option<String> {
-        self.origin.mirror_host()
+        Some(FontPlace::Lock(bases))
     }
 
     /// How many fetches of a group were started since the viewer was made.

@@ -71,6 +71,8 @@ pub(super) enum Call {
     Fetched { settle: Settle },
     /// The domains the fonts are fetched from.
     FontHosts { settle: Settle },
+    /// The base addresses the fonts are fetched from.
+    FontOrigins { settle: Settle },
     /// Makes the PDF of the presentation.
     ExportPdf { hidden: bool, settle: Settle },
     /// Draws a slide for the page's own list: the pixels of the slide at a width.
@@ -101,6 +103,7 @@ impl Call {
         | Call::SetHosted { settle, .. }
         | Call::Fetched { settle }
         | Call::FontHosts { settle }
+        | Call::FontOrigins { settle }
         | Call::Thumbnail { settle, .. }
         | Call::Open { settle, .. }) = self;
         settle.settle(Err(error.clone()));

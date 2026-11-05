@@ -284,7 +284,7 @@ fn a_mirror_that_is_not_http_is_no_mirror() {
 }
 
 #[test]
-fn only_the_domain_of_an_address_is_told() {
+fn only_the_domain_of_an_address_is_told_as_a_host() {
     use super::host_of;
     for (address, host) in [
         (
@@ -308,15 +308,51 @@ fn only_the_domain_of_an_address_is_told() {
     }
 }
 
+/// The base address keeps the scheme, host, port and the path up to the folder, and drops the
+/// file, the query, the fragment and the credentials.
 #[test]
-fn a_group_comes_from_the_domains_of_its_lock_addresses_or_from_the_mirror() {
+fn the_base_address_is_the_folder_and_nothing_after_or_before_it() {
+    use super::base_of;
+    for (address, base) in [
+        (
+            "https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/Sans/OTF/Japanese/NotoSansCJKjp-Regular.otf",
+            Some(
+                "https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/Sans/OTF/Japanese/",
+            ),
+        ),
+        (
+            "http://Fonts.Example.TEST:8443/set/a.otf?token=1#y",
+            Some("http://fonts.example.test:8443/set/"),
+        ),
+        (
+            "https://user:secret@mirror.example.org/fonts/a.otf",
+            Some("https://mirror.example.org/fonts/"),
+        ),
+        (
+            "https://mirror.example.org/a.otf",
+            Some("https://mirror.example.org/"),
+        ),
+        ("ftp://fonts.example.org/a.otf", None),
+        ("fonts/a.otf", None),
+    ] {
+        assert_eq!(base_of(address).as_deref(), base, "{address}");
+        assert!(
+            !base.is_some_and(|b| b.contains("secret") || b.contains("token") || b.contains('#')),
+            "{address}"
+        );
+    }
+}
+
+#[test]
+fn a_group_comes_from_the_base_addresses_of_its_lock_addresses_or_from_the_mirror() {
     let store = FontStore::desktop(None, Some(scratch("place"))).expect("the lock reads");
     let mut downloads = FontDownloads::default();
     downloads.set_store(store);
     assert_eq!(
         downloads.place_of("sans-jp"),
         Some(FontPlace::Lock(vec![
-            "raw.githubusercontent.com".to_owned()
+            "https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/Sans/OTF/Japanese/"
+                .to_owned()
         ]))
     );
     assert_eq!(downloads.place_of("no-such-group"), None);
@@ -325,7 +361,9 @@ fn a_group_comes_from_the_domains_of_its_lock_addresses_or_from_the_mirror() {
     });
     assert_eq!(
         downloads.place_of("sans-jp"),
-        Some(FontPlace::Mirror("fonts.example.test".to_owned()))
+        Some(FontPlace::Mirror(
+            "https://fonts.example.test:8443/set/".to_owned()
+        ))
     );
     downloads.set_web_place(FontPlace::Page(None));
     assert_eq!(downloads.place_of("sans-jp"), Some(FontPlace::Page(None)));
@@ -354,15 +392,15 @@ fn the_web_folder_is_the_pages_server_unless_it_is_on_another_domain() {
     let page = "https://viewer.example.org/app/index.html";
     assert_eq!(
         FontPlace::of_folder("fonts/", page),
-        FontPlace::Page(Some("viewer.example.org".to_owned()))
+        FontPlace::Page(Some("https://viewer.example.org/app/fonts/".to_owned()))
     );
     assert_eq!(
         FontPlace::of_folder("https://viewer.example.org/cdn/fonts/", page),
-        FontPlace::Page(Some("viewer.example.org".to_owned()))
+        FontPlace::Page(Some("https://viewer.example.org/cdn/fonts/".to_owned()))
     );
     assert_eq!(
         FontPlace::of_folder("https://cdn.example.net/fonts/", page),
-        FontPlace::Lock(vec!["cdn.example.net".to_owned()])
+        FontPlace::Lock(vec!["https://cdn.example.net/fonts/".to_owned()])
     );
     assert_eq!(
         FontPlace::of_folder("fonts/", "file:///Users/me/index.html"),
