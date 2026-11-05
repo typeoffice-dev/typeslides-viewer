@@ -79,6 +79,7 @@ pub use played::{
     MAX_LAYERS, PLAYED_BUDGET, PLAYED_SLOTS, PlayWork, PlayedCache, Playing, Prepared,
 };
 pub use reading::{Reading, slide_reading};
+pub use slideglance_playback::Skipped;
 pub use slideglance_raster::ImageCache;
 pub use slideglance_registry::layout::PlanKey;
 pub use style::{HandleShape, OverlayStyle};

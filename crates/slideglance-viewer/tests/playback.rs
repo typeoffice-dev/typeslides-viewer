@@ -25,7 +25,7 @@ use slideglance_doc::ENTRY;
 use slideglance_draw::Item;
 use slideglance_l10n::Language;
 use slideglance_look::tokens::show::TOOLS_SHOWN;
-use slideglance_playback::{At, HELD, Position, SlideTimeline};
+use slideglance_playback::{At, HELD, PlaybackError, Position, Skipped, SlideTimeline};
 use slideglance_pptx::PackageOrigin;
 use slideglance_render::{RenderOptions, render_slide};
 use slideglance_session::{DRAIN_INTERVAL, Session};
@@ -438,6 +438,42 @@ fn the_slide_on_each_screen_and_the_preview_keep_their_layers_between_frames() {
         v.canvas().played().work().layers,
         layers,
         "frames at one time rasterise nothing: the places do not release each other's layers"
+    );
+}
+
+#[test]
+fn a_slide_drawn_without_an_element_says_so_once_however_many_frames_repeat_it() {
+    let mut v = viewer(&MotionDeck::default(), "play-skipped");
+    let left_out = [Skipped {
+        key: "steps/a".to_owned(),
+        error: PlaybackError::SizeMismatch,
+    }];
+    for _ in 0..500 {
+        v.drew_without(1, &left_out);
+    }
+    assert_eq!(
+        v.skipped_causes().len(),
+        1,
+        "500 frames of one cause are one record"
+    );
+    assert_eq!(
+        v.slide_problem().map(|m| m.key),
+        Some(slideglance_viewer::keys::VIEWER_SLIDE_PARTIAL),
+        "the status line says the slide is drawn without an element"
+    );
+    v.drew(1, None);
+    assert_eq!(v.slide_problem(), None, "a slide drawn whole takes it back");
+    v.drew_without(
+        1,
+        &[Skipped {
+            key: "steps/b".to_owned(),
+            error: PlaybackError::TooManyEntries,
+        }],
+    );
+    assert_eq!(
+        v.skipped_causes().len(),
+        2,
+        "another cause is another record"
     );
 }
 

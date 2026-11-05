@@ -27,6 +27,7 @@ viewer-show-ended = End of slide show. Click to exit.
 viewer-deck-problem = The presentation could not be built. { $reason }
 viewer-deck-faces = The fonts of the presentation cannot be read.
 viewer-slide-failed = Slide { $number } could not be drawn. { $reason }
+viewer-slide-partial = Slide { $number } is drawn without an element its effect cannot draw.
 viewer-watch-failed = The presentation folder cannot be watched. { $reason }
 viewer-fonts-unread = The app fonts cannot be read.
 viewer-fonts-no-face = The app fonts hold no usable font.
