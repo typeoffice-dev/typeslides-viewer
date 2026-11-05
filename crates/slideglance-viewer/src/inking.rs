@@ -671,14 +671,23 @@ impl Viewer {
                 .sense(erasing || hit.is_some() || over_pick || self.ink.dragging.is_some()),
         );
         if erasing {
-            if response.is_pointer_button_down_on()
+            // The places the eraser went over in this frame count whether or not the button is
+            // still down when the frame ends. A press, moves and a release that came in one frame
+            // leave no drag for the widget to report, so the frame's events tell the path.
+            let flick = ui.input(|i| crate::show_pen::frame_flick(&i.events, canvas.rect));
+            let ended = response.drag_stopped() || response.clicked() || flick.is_some();
+            if let Some(points) = &flick {
+                for p in points {
+                    self.ink.erase_along(to_px(*p));
+                }
+            } else if response.is_pointer_button_down_on()
                 && let Some(last) = response.interact_pointer_pos()
             {
                 for p in ui.input(|i| crate::show_pen::frame_points(&i.events, last)) {
                     self.ink.erase_along(to_px(p));
                 }
             }
-            if response.drag_stopped() || response.clicked() {
+            if ended {
                 let path = self.ink.take_erase_path();
                 match self.ink.segment {
                     true => self.erase_deck_segments(
