@@ -28,3 +28,6 @@ libc.workspace = true
 [dev-dependencies]
 sha2.workspace = true
 zip.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+cpu-time.workspace = true

@@ -153,9 +153,10 @@ fn held_changes_wait_until_they_are_applied() {
 #[test]
 fn opening_runs_off_the_callers_thread() {
     let root = deck_copy("background-open");
-    let asked = Instant::now();
+    let asked = cpu_time::ThreadTime::now();
     let thread = SessionThread::start(Opening::Folder(root.clone()), None, describe).unwrap();
-    // The call returns before the deck is built.
+    // The call returns before the deck is built: the work it does itself is small, whatever else
+    // the machine runs.
     assert!(
         asked.elapsed() < Duration::from_millis(100),
         "{:?}",

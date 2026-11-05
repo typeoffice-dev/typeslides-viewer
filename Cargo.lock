@@ -912,6 +912,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "417bef24afe1460300965a25ff4a24b8b45ad011948302ec221e8a0a81eb2c79"
 
 [[package]]
+name = "cpu-time"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e9e393a7668fe1fad3075085b86c781883000b4ede868f43627b34a87c8b7ded"
+dependencies = [
+ "libc",
+ "winapi",
+]
+
+[[package]]
 name = "cpubits"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5564,6 +5574,7 @@ dependencies = [
 name = "slideglance-session"
 version = "0.1.0-preview.15"
 dependencies = [
+ "cpu-time",
  "libc",
  "log",
  "notify",
@@ -5607,6 +5618,7 @@ name = "slideglance-viewer"
 version = "0.1.0-preview.15"
 dependencies = [
  "cfb",
+ "cpu-time",
  "dirs",
  "egui",
  "egui_kittest",
@@ -5967,7 +5979,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "once_cell",
  "rustix 1.1.5",
  "windows-sys 0.61.2",
