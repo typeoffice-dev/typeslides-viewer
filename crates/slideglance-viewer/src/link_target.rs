@@ -355,6 +355,25 @@ mod tests {
         assert_eq!(checked(&local, None), Ok(notes));
     }
 
+    /// A link may point anywhere on the computer's own disks (viewer.md 「링크」): a file in
+    /// another folder, by its whole path or by a path that climbs out of the presentation's
+    /// folder, opens as one beside the presentation does.
+    #[test]
+    fn a_link_may_point_outside_the_presentations_folder() {
+        let deck = Folder::new("outside-deck");
+        let other = Folder::new("outside-other");
+        let target = other.file("report.pdf");
+        assert_eq!(
+            checked(&target.display().to_string(), deck.opened()),
+            Ok(target.clone())
+        );
+        let climbing = format!(
+            "../{}/report.pdf",
+            other.0.file_name().expect("a name").to_string_lossy()
+        );
+        assert_eq!(checked(&climbing, deck.opened()), Ok(target));
+    }
+
     #[test]
     fn a_trailing_dot_or_space_names_the_file_without_it() {
         let f = Folder::new("trailing");

@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 pub mod board;
 #[path = "../../../slideglance-canvas/tests/common/mod.rs"]
 pub mod common;
+pub mod draw;
 mod drawn;
 pub mod export;
 pub mod link_deck;
