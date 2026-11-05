@@ -359,6 +359,32 @@ fn a_slide_that_cannot_be_drawn_stands_as_its_card_through_the_change_into_it() 
 }
 
 #[test]
+fn a_line_with_no_height_wipes_in_without_the_slide_failing_to_draw() {
+    let ctx = Context::default();
+    let deck = MotionDeck {
+        line: true,
+        ..MotionDeck::default()
+    };
+    let mut v = viewer(&deck, "play-line-wipe");
+    let mut ms = onto_steps(&ctx, &mut v);
+    for click in 1..=3 {
+        ms += 10;
+        frame_at(&ctx, &mut v, ms, key(Key::Space));
+        // Half way through the step's effect, and at its end.
+        for part in [STEP_1_MS / 2, STEP_1_MS + 20] {
+            ms += part;
+            frame_at(&ctx, &mut v, ms, Vec::new());
+            assert_eq!(
+                v.slide_problem(),
+                None,
+                "click {click}, {part} ms in: the slide is drawn"
+            );
+        }
+    }
+    assert_eq!(step(&v).map(|(s, k, _)| (s, k)), Some((1, 3)));
+}
+
+#[test]
 fn the_show_starts_with_the_first_slides_transition_from_black() {
     let ctx = Context::default();
     let deck = MotionDeck {
