@@ -19,7 +19,7 @@
 //! The page marks two moments on the browser's performance timeline for a timing harness:
 //! `slideglance-deck-drawn` when a deck's first slide is first drawn, and
 //! `slideglance-faces-settled` when every face its builds asked for has arrived and been drawn.
-//! It also marks, once, each domain it fetches fonts from as `slideglance-fonts-from:<domain>`
+//! It also marks, once, each domain it fetches fonts from as `slideglance-fonts-from:<domain>` and its base address as `slideglance-fonts-at:<address>`
 //! (the page's own server, or the other domain its font folder names).
 //!
 //! The UI language is the one the settings chose, else the first of the browser's languages
@@ -465,6 +465,9 @@ mod web {
                 self.fonts_marked = true;
                 for host in self.fonts.hosts() {
                     performance_mark(&format!("slideglance-fonts-from:{host}"));
+                }
+                for base in self.fonts.bases() {
+                    performance_mark(&format!("slideglance-fonts-at:{base}"));
                 }
             }
             let Some(session) = self.viewer.session() else {

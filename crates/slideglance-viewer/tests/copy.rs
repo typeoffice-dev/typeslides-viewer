@@ -45,7 +45,9 @@ const FOLDER: &str = "SampleFolder";
 const FONT: &str = "SampleFont";
 const VALUE: &str = "SampleValue";
 const SLIDES: &str = "4, 9";
-const DOMAIN: &str = "sample.example.org";
+const ADDRESS: &str = "https://sample.example.org/fonts/";
+const REPO: &str = "sample/fonts";
+const LINES: &str = "https://sample.example.org/fonts/";
 const VERSION: &str = "1.0.0";
 const COMMIT: &str = "a1b2c3d";
 /// The names of the libraries that use another one, as the license list writes them.
@@ -55,14 +57,14 @@ const NAMES: &str = "SampleLibrary, OtherLibrary";
 const KEYS: &str = "⇧⌘E · Esc";
 
 /// The values of the variables that carry what a user wrote or a version: content, not copy.
-const CONTENT: [&str; 10] = [
-    NAME, FILE, FOLDER, FONT, VALUE, SLIDES, VERSION, COMMIT, NAMES, DOMAIN,
+const CONTENT: [&str; 12] = [
+    NAME, FILE, FOLDER, FONT, VALUE, SLIDES, VERSION, COMMIT, NAMES, ADDRESS, REPO, LINES,
 ];
 
 fn fill(variable: &str) -> Option<Fill> {
     Some(match variable {
         "number" | "count" | "index" | "percent" | "size" | "kinds" | "received" | "total"
-        | "done" | "meridiem" | "hour" | "month" | "day" | "year" => Fill::Number,
+        | "more" | "done" | "meridiem" | "hour" | "month" | "day" | "year" => Fill::Number,
         "minute" => Fill::Text("05"),
         "name" => Fill::Text(NAME),
         "file" | "files" => Fill::Text(FILE),
@@ -75,8 +77,9 @@ fn fill(variable: &str) -> Option<Fill> {
         "names" => Fill::Text(NAMES),
         "set" => Fill::Text("sans-jp"),
         // A domain, never a path or a file: the address stops at the host.
-        "host" | "hosts" => Fill::Text(DOMAIN),
-        "place" => Fill::Place,
+        "address" | "addresses" => Fill::Text(ADDRESS),
+        "repo" => Fill::Text(REPO),
+        "place" | "first" => Fill::Place,
         // Select a sentence or a name by a diagnostic's code or an element's area, and are
         // never shown themselves.
         "code" => Fill::Text("part-invalid"),
@@ -148,8 +151,8 @@ fn args_for(key: Key, variables: &[String], number: f64) -> Args {
                 args = args.message(
                     name,
                     Message::new(
-                        Key::message("viewer-fonts-place-lock"),
-                        Args::new().text("hosts", DOMAIN),
+                        Key::message("viewer-fonts-place-address"),
+                        Args::new().text("address", ADDRESS),
                     ),
                 );
             }
@@ -164,6 +167,43 @@ fn args_for(key: Key, variables: &[String], number: f64) -> Args {
         }
     }
     args
+}
+
+/// The Noto CJK Japanese Gothic folder as the sentences name its place.
+fn github_place() -> Message {
+    Message::new(
+        Key::message("viewer-fonts-place-more"),
+        Args::new()
+            .message(
+                "first",
+                Message::new(
+                    Key::message("viewer-fonts-place-github"),
+                    Args::new()
+                        .text("repo", "notofonts/noto-cjk")
+                        .text(
+                            "address",
+                            "https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/Sans/OTF/Japanese/",
+                        ),
+                ),
+            )
+            .number("more", 0.0),
+    )
+}
+
+/// The Noto CJK repository as the sentences name it when the address stands on its own line.
+fn github_repo_place() -> Message {
+    Message::new(
+        Key::message("viewer-fonts-place-more"),
+        Args::new()
+            .message(
+                "first",
+                Message::new(
+                    Key::message("viewer-fonts-place-repo"),
+                    Args::new().text("repo", "notofonts/noto-cjk"),
+                ),
+            )
+            .number("more", 0.0),
+    )
 }
 
 fn localizer(language: Language) -> Localizer {
@@ -394,15 +434,9 @@ fn the_korean_messages_read_as_viewer_md_quotes_them() {
                     .text("name", "일본어 고딕")
                     .text("set", "sans-jp")
                     .text("size", "33.5")
-                    .message(
-                        "place",
-                        Message::new(
-                            Key::message("viewer-fonts-place-lock"),
-                            Args::new().text("hosts", "raw.githubusercontent.com"),
-                        ),
-                    ),
+                    .message("place", github_place()),
             ),
-            "이 프레젠테이션의 슬라이드 4 · 9를 그리려면 일본어 고딕(33.5 MB)을 받아야 합니다. raw.githubusercontent.com에서 받습니다.",
+            "이 프레젠테이션의 슬라이드 4 · 9를 그리려면 일본어 고딕(33.5 MB)을 받아야 합니다. GitHub의 notofonts/noto-cjk 저장소(https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/Sans/OTF/Japanese/)에서 받습니다.",
         ),
         (
             Message::new(
@@ -413,15 +447,9 @@ fn the_korean_messages_read_as_viewer_md_quotes_them() {
                     .text("name", "일본어 고딕")
                     .text("set", "sans-jp")
                     .text("size", "33.5")
-                    .message(
-                        "place",
-                        Message::new(
-                            Key::message("viewer-fonts-place-lock"),
-                            Args::new().text("hosts", "raw.githubusercontent.com"),
-                        ),
-                    ),
+                    .message("place", github_repo_place()),
             ),
-            "슬라이드 4 · 9를 그리려면 일본어 고딕(33.5 MB)이 필요합니다. raw.githubusercontent.com에서 받습니다.",
+            "슬라이드 4 · 9를 그리려면 일본어 고딕(33.5 MB)이 필요합니다. GitHub의 notofonts/noto-cjk 저장소에서 받습니다.",
         ),
         (
             Message::new(
@@ -431,15 +459,9 @@ fn the_korean_messages_read_as_viewer_md_quotes_them() {
                     .text("name", "일본어 고딕")
                     .text("set", "sans-jp")
                     .text("size", "33.5")
-                    .message(
-                        "place",
-                        Message::new(
-                            Key::message("viewer-fonts-place-lock"),
-                            Args::new().text("hosts", "raw.githubusercontent.com"),
-                        ),
-                    ),
+                    .message("place", github_place()),
             ),
-            "raw.githubusercontent.com에서 일본어 고딕(33.5 MB)을 받으면 그립니다.",
+            "GitHub의 notofonts/noto-cjk 저장소(https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/Sans/OTF/Japanese/)에서 일본어 고딕(33.5 MB)을 받으면 그립니다.",
         ),
         (
             Message::new(
@@ -463,15 +485,9 @@ fn the_korean_messages_read_as_viewer_md_quotes_them() {
                     .text("set", "sans-jp")
                     .number("received", 14.1)
                     .number("total", 33.5)
-                    .message(
-                        "place",
-                        Message::new(
-                            Key::message("viewer-fonts-place-lock"),
-                            Args::new().text("hosts", "raw.githubusercontent.com"),
-                        ),
-                    ),
+                    .message("place", github_place()),
             ),
-            "일본어 고딕을 받는 중 · 14.1/33.5 MB · raw.githubusercontent.com에서",
+            "일본어 고딕을 받는 중 · 14.1/33.5 MB · GitHub의 notofonts/noto-cjk 저장소(https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/Sans/OTF/Japanese/)에서",
         ),
         (
             Message::new(
@@ -484,19 +500,19 @@ fn the_korean_messages_read_as_viewer_md_quotes_them() {
                         "place",
                         Message::new(
                             Key::message("viewer-fonts-place-mirror"),
-                            Args::new().text("host", "fonts.example.org"),
+                            Args::new().text("address", "https://fonts.example.org/set/"),
                         ),
                     )
                     .message("reason", reason()),
             ),
-            "미러 fonts.example.org에서 중국어 간체 명조(51.1 MB)를 받지 못했습니다. 예기치 않은 문제가 발생했습니다.",
+            "미러 https://fonts.example.org/set/에서 중국어 간체 명조(51.1 MB)를 받지 못했습니다. 예기치 않은 문제가 발생했습니다.",
         ),
         (
             Message::new(
                 Key::message("viewer-fonts-place-page"),
-                Args::new().text("host", "viewer.example.org"),
+                Args::new().text("address", "https://viewer.example.org/fonts/"),
             ),
-            "이 페이지의 서버(viewer.example.org)",
+            "이 페이지의 서버(https://viewer.example.org/fonts/)",
         ),
         (
             Message::new(Key::message("viewer-fonts-place-page-bare"), Args::new()),
@@ -509,11 +525,11 @@ fn the_korean_messages_read_as_viewer_md_quotes_them() {
                     "place",
                     Message::new(
                         Key::message("viewer-fonts-place-page"),
-                        Args::new().text("host", "viewer.example.org"),
+                        Args::new().text("address", "https://viewer.example.org/fonts/"),
                     ),
                 ),
             ),
-            "앱 글꼴을 이 페이지의 서버(viewer.example.org)에서 받는 중",
+            "앱 글꼴을 이 페이지의 서버(https://viewer.example.org/fonts/)에서 받는 중",
         ),
         (
             Message::new(
@@ -522,11 +538,11 @@ fn the_korean_messages_read_as_viewer_md_quotes_them() {
                     "place",
                     Message::new(
                         Key::message("viewer-fonts-place-mirror"),
-                        Args::new().text("host", "fonts.example.org"),
+                        Args::new().text("address", "https://fonts.example.org/set/"),
                     ),
                 ),
             ),
-            "앱에 포함하지 않은 글꼴은 미러 fonts.example.org에서 받습니다. 기관이 앱 데이터에 정한 미러입니다.",
+            "앱에 포함하지 않은 글꼴은 미러 https://fonts.example.org/set/에서 받습니다. 기관이 앱 데이터에 정한 미러입니다.",
         ),
         (
             Message::new(

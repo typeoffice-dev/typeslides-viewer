@@ -159,6 +159,14 @@ try {
     JSON.stringify(hosts) === JSON.stringify(["127.0.0.1"]),
     `hosted: fontHosts lists ${JSON.stringify(hosts)}`,
   );
+  // The base address of the fonts folder, whole and without a file name.
+  const origins = await on.page.evaluate(() => window.sg.view.fontOrigins());
+  check(
+    origins.length === 2 &&
+      /^http:\/\/127\.0\.0\.1:\d+\/fonts\/$/.test(origins[0]) &&
+      /^http:\/\/127\.0\.0\.1:\d+\/hosted\/$/.test(origins[1]),
+    `hosted: fontOrigins lists ${JSON.stringify(origins)}`,
+  );
   // Every request is for the page, the fonts folder or a file the index names.
   const strange = on.requests.filter(
     (p) =>

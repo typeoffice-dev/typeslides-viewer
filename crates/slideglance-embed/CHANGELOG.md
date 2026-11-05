@@ -24,7 +24,11 @@ workspace's.
 - `view.fontHosts()`: the domains the view fetches fonts from, as a Promise of an array of strings, each
   once, in lower case and without scheme, port or path: the domain of `fontsUrl` resolved against the
   page's address (the page's own server when it is relative) and the domains of the `hosted` index's
-  `url`s. It reads and changes nothing; the viewer's bars and settings page name the same domains.
+  `url`s. It reads and changes nothing.
+- `view.fontOrigins()`: the base addresses the view fetches fonts from, as a Promise of an array of
+  strings, each once: `scheme://host[:port]/path/` of the folder of `fontsUrl` resolved against the
+  page's address and of each `hosted` `url`, with no file name, query, fragment or credentials. It
+  reads and changes nothing; the viewer's bars and settings page give the same addresses.
 
 ### Changed (breaking)
 

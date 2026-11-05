@@ -20615,30 +20615,30 @@
      ]
     },
     {
-     "text": "이 프레젠테이션의 슬라이드 4 · 9를 그리려면 일본어 고딕(33.5 MB)을 받아야 합니다. raw.githubusercontent.com에서 받습니다.",
+     "text": "이 프레젠테이션의 슬라이드 4 · 9를 그리려면 일본어 고딕(33.5 MB)을 받아야 합니다. GitHub의 notofonts/noto-cjk 저장소(https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/Sans/OTF/Japanese/)에서 받습니다.",
      "rect": [
-      292,
+      291.5,
       85.5,
-      668,
-      15
+      1176,
+      30
      ]
     },
     {
      "text": "받기",
      "rect": [
-      1477,
+      1478,
       80,
-      44,
-      26.5
+      43.5,
+      41
      ]
     },
     {
      "text": "나중에",
      "rect": [
-      1531,
+      1531.5,
       80,
-      55,
-      26.5
+      54.5,
+      41
      ]
     },
     {
@@ -20651,11 +20651,11 @@
      ]
     },
     {
-     "text": "raw.githubusercontent.com에서 일본어 고딕(33.5 MB)을 받으면 그립니다.",
+     "text": "GitHub의 notofonts/noto-cjk 저장소(https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/Sans/OTF/Japanese/)에서 일본어 고딕(33.5 MB)을 받으면 그립니다.",
      "rect": [
-      722,
+      446,
       512.5,
-      407.5,
+      960,
       15.5
      ]
     },
@@ -20911,11 +20911,11 @@
      ]
     },
     {
-     "text": "일본어 고딕을 받는 중 · 14.1/33.5 MB · raw.githubusercontent.com에서",
+     "text": "일본어 고딕을 받는 중 · 14.1/33.5 MB · GitHub의 notofonts/noto-cjk 저장소(https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/Sans/OTF/Japanese/)에서",
      "rect": [
       292,
       85.5,
-      556.5,
+      1087.5,
       15
      ]
     },
@@ -21189,21 +21189,21 @@
      ]
     },
     {
-     "text": "raw.githubusercontent.com에서 일본어 고딕(33.5 MB)을 받지 못했습니다. 글꼴 파일을 받지 못했습니다. 네트워크 연결을 확인하세요.",
+     "text": "GitHub의 notofonts/noto-cjk 저장소(https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/Sans/OTF/Japanese/)에서 일본어 고딕(33.5 MB)을 받지 못했습니다. 글꼴 파일을 받지 못했습니다. 네트워크 연결을 확인하세요.",
      "rect": [
-      292,
+      291.5,
       85.5,
-      697.5,
-      15
+      1190.5,
+      30
      ]
     },
     {
      "text": "다시 시도",
      "rect": [
-      1490.5,
+      1492,
       80,
-      69.5,
-      26.5
+      68,
+      41
      ]
     },
     {
@@ -21216,11 +21216,11 @@
      ]
     },
     {
-     "text": "raw.githubusercontent.com에서 일본어 고딕(33.5 MB)을 받으면 그립니다.",
+     "text": "GitHub의 notofonts/noto-cjk 저장소(https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/Sans/OTF/Japanese/)에서 일본어 고딕(33.5 MB)을 받으면 그립니다.",
      "rect": [
-      722,
+      446,
       512.5,
-      407.5,
+      960,
       15.5
      ]
     },
@@ -21551,25 +21551,34 @@
      "text": "받지 않은 글꼴이 있습니다",
      "rect": [
       550,
-      415,
+      396,
       500,
       41
      ]
     },
     {
-     "text": "슬라이드 4 · 9를 그리려면 일본어 고딕(33.5 MB)이 필요합니다. raw.githubusercontent.com에서 받습니다.",
+     "text": "슬라이드 4 · 9를 그리려면 일본어 고딕(33.5 MB)이 필요합니다. GitHub의 notofonts/noto-cjk 저장소에서 받습니다.",
      "rect": [
       566,
-      470,
+      451,
       468,
       30
+     ]
+    },
+    {
+     "text": "https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/Sans/OTF/Japanese/",
+     "rect": [
+      566,
+      491,
+      468,
+      28
      ]
     },
     {
      "text": "받지 않고 시작하면 두 슬라이드에는 슬라이드 대신 글꼴이 없다는 안내를 보입니다.",
      "rect": [
       566,
-      510,
+      529,
       468,
       14
      ]
@@ -21578,7 +21587,7 @@
      "text": "취소",
      "rect": [
       824,
-      549,
+      568,
       44,
       26.5
      ]
@@ -21587,7 +21596,7 @@
      "text": "그대로 시작",
      "rect": [
       876,
-      549,
+      568,
       80.5,
       26.5
      ]
@@ -21596,7 +21605,7 @@
      "text": "받고 시작",
      "rect": [
       964.5,
-      549,
+      568,
       69.5,
       26.5
      ]
@@ -26755,7 +26764,7 @@
      ]
     },
     {
-     "text": "앱에 포함하지 않은 글꼴은 raw.githubusercontent.com에서 받습니다.",
+     "text": "앱에 포함하지 않은 글꼴은 GitHub의 notofonts/noto-cjk 저장소에서 받습니다.",
      "rect": [
       420,
       318.5,
@@ -26764,10 +26773,28 @@
      ]
     },
     {
+     "text": "받는 주소",
+     "rect": [
+      420,
+      356,
+      656,
+      15.5
+     ]
+    },
+    {
+     "text": "https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/Sans/OTF/Japanese/https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/Sans/OTF/SimplifiedChinese/https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/Sans/OTF/TraditionalChinese/https://raw.githubusercontent.com/notofonts/noto-cjk/Serif2.003/Serif/OTF/Korean/https://raw.githubusercontent.com/notofonts/noto-cjk/Serif2.003/Serif/OTF/Japanese/https://raw.githubusercontent.com/notofonts/noto-cjk/Serif2.003/Serif/OTF/SimplifiedChinese/https://raw.githubusercontent.com/notofonts/noto-cjk/Serif2.003/Serif/OTF/TraditionalChinese/",
+     "rect": [
+      420,
+      373.5,
+      650,
+      143.5
+     ]
+    },
+    {
      "text": "글꼴",
      "rect": [
       420,
-      368,
+      552.5,
       432,
       27.5
      ]
@@ -26776,7 +26803,7 @@
      "text": "크기",
      "rect": [
       852,
-      368,
+      552.5,
       240,
       27.5
      ]
@@ -26785,7 +26812,7 @@
      "text": "상태",
      "rect": [
       1092,
-      368,
+      552.5,
       192,
       27.5
      ]
@@ -26794,7 +26821,7 @@
      "text": "기본 글꼴(라틴, 아랍어, 히브리어, 데바나가리, 태국어, 수식)",
      "rect": [
       420,
-      395.5,
+      580,
       432,
       32
      ]
@@ -26803,7 +26830,7 @@
      "text": "10.9 MB",
      "rect": [
       852,
-      395.5,
+      580,
       240,
       32
      ]
@@ -26812,7 +26839,7 @@
      "text": "앱에 포함",
      "rect": [
       1092,
-      395.5,
+      580,
       192,
       32
      ]
@@ -26821,7 +26848,7 @@
      "text": "한국어 고딕(Noto Sans CJK KR)",
      "rect": [
       420,
-      427.5,
+      612,
       432,
       32
      ]
@@ -26830,7 +26857,7 @@
      "text": "33.4 MB",
      "rect": [
       852,
-      427.5,
+      612,
       240,
       32
      ]
@@ -26839,7 +26866,7 @@
      "text": "앱에 포함",
      "rect": [
       1092,
-      427.5,
+      612,
       192,
       32
      ]
@@ -26848,7 +26875,7 @@
      "text": "일본어 고딕(Noto Sans CJK JP)",
      "rect": [
       420,
-      459.5,
+      644,
       432,
       43.5
      ]
@@ -26857,7 +26884,7 @@
      "text": "33.5 MB",
      "rect": [
       852,
-      459.5,
+      644,
       240,
       43.5
      ]
@@ -26866,7 +26893,7 @@
      "text": "받음",
      "rect": [
       1100,
-      472,
+      656.5,
       46,
       16
      ]
@@ -26875,7 +26902,7 @@
      "text": "지우기",
      "rect": [
       1317,
-      468,
+      652.5,
       55,
       26.5
      ]
@@ -26884,7 +26911,7 @@
      "text": "중국어 간체 고딕(Noto Sans CJK SC)",
      "rect": [
       420,
-      503,
+      687.5,
       432,
       43.5
      ]
@@ -26893,7 +26920,7 @@
      "text": "33.4 MB",
      "rect": [
       852,
-      503,
+      687.5,
       240,
       43.5
      ]
@@ -26902,7 +26929,7 @@
      "text": "받지 않음",
      "rect": [
       1092,
-      503,
+      687.5,
       192,
       43.5
      ]
@@ -26911,7 +26938,7 @@
      "text": "받기",
      "rect": [
       1328,
-      511.5,
+      696,
       44,
       26.5
      ]
@@ -26920,7 +26947,7 @@
      "text": "중국어 번체 고딕(Noto Sans CJK TC)",
      "rect": [
       420,
-      546.5,
+      731,
       432,
       43.5
      ]
@@ -26929,7 +26956,7 @@
      "text": "33.4 MB",
      "rect": [
       852,
-      546.5,
+      731,
       240,
       43.5
      ]
@@ -26938,7 +26965,7 @@
      "text": "받지 않음",
      "rect": [
       1092,
-      546.5,
+      731,
       192,
       43.5
      ]
@@ -26947,7 +26974,7 @@
      "text": "받기",
      "rect": [
       1328,
-      555,
+      739.5,
       44,
       26.5
      ]
@@ -26956,7 +26983,7 @@
      "text": "한국어 명조(Noto Serif CJK KR)",
      "rect": [
       420,
-      590,
+      774.5,
       432,
       43.5
      ]
@@ -26965,7 +26992,7 @@
      "text": "50.1 MB",
      "rect": [
       852,
-      590,
+      774.5,
       240,
       43.5
      ]
@@ -26974,7 +27001,7 @@
      "text": "받지 않음",
      "rect": [
       1092,
-      590,
+      774.5,
       192,
       43.5
      ]
@@ -26983,7 +27010,7 @@
      "text": "받기",
      "rect": [
       1328,
-      598.5,
+      783,
       44,
       26.5
      ]
@@ -26992,7 +27019,7 @@
      "text": "일본어 명조(Noto Serif CJK JP)",
      "rect": [
       420,
-      633,
+      817.5,
       432,
       47
      ]
@@ -27001,7 +27028,7 @@
      "text": "50.1 MB",
      "rect": [
       852,
-      633,
+      817.5,
       240,
       47
      ]
@@ -27010,7 +27037,7 @@
      "text": "받는 중 21.1/50.1 MB",
      "rect": [
       1092,
-      633,
+      817.5,
       192,
       47
      ]
@@ -27019,7 +27046,7 @@
      "text": "취소",
      "rect": [
       1328,
-      643.5,
+      828,
       44,
       26.5
      ]
@@ -27028,7 +27055,7 @@
      "text": "중국어 간체 명조(Noto Serif CJK SC)",
      "rect": [
       420,
-      680,
+      864.5,
       432,
       43.5
      ]
@@ -27037,7 +27064,7 @@
      "text": "50.1 MB",
      "rect": [
       852,
-      680,
+      864.5,
       240,
       43.5
      ]
@@ -27046,7 +27073,7 @@
      "text": "받지 않음",
      "rect": [
       1092,
-      680,
+      864.5,
       192,
       43.5
      ]
@@ -27055,7 +27082,7 @@
      "text": "받기",
      "rect": [
       1328,
-      688.5,
+      873,
       44,
       26.5
      ]
@@ -27064,7 +27091,7 @@
      "text": "중국어 번체 명조(Noto Serif CJK TC)",
      "rect": [
       420,
-      723.5,
+      908,
       432,
       43.5
      ]
@@ -27073,7 +27100,7 @@
      "text": "50.1 MB",
      "rect": [
       852,
-      723.5,
+      908,
       240,
       43.5
      ]
@@ -27082,7 +27109,7 @@
      "text": "받지 않음",
      "rect": [
       1092,
-      723.5,
+      908,
       192,
       43.5
      ]
@@ -27091,7 +27118,7 @@
      "text": "받기",
      "rect": [
       1328,
-      732,
+      916.5,
       44,
       26.5
      ]
@@ -28325,11 +28352,11 @@
      ]
     },
     {
-     "text": "앱 글꼴을 이 페이지의 서버(viewer.example.org)에서 받는 중 · 12/31",
+     "text": "앱 글꼴을 이 페이지의 서버(https://viewer.example.org/fonts/)에서 받는 중 · 12/31",
      "rect": [
       144.5,
       12,
-      359.5,
+      438,
       15
      ]
     },
@@ -28369,11 +28396,11 @@
      ]
     },
     {
-     "text": "앱 글꼴을 이 페이지의 서버(viewer.example.org)에서 받지 못했습니다. 서버에서 글꼴 파일을 찾을 수 없습니다.",
+     "text": "앱 글꼴을 이 페이지의 서버(https://viewer.example.org/fonts/)에서 받지 못했습니다. 서버에서 글꼴 파일을 찾을 수 없습니다.",
      "rect": [
       40,
       52.5,
-      574.5,
+      652.5,
       15
      ]
     },
@@ -28575,11 +28602,11 @@
      ]
     },
     {
-     "text": "앱 글꼴 일부를 이 페이지의 서버(viewer.example.org)에서 받지 못했습니다. 받지 못한 파일: NotoSansCJKkr-Bold.otf",
+     "text": "앱 글꼴 일부를 이 페이지의 서버(https://viewer.example.org/fonts/)에서 받지 못했습니다. 받지 못한 파일: NotoSansCJKkr-Bold.otf",
      "rect": [
       292,
       85.5,
-      610.5,
+      689,
       15
      ]
     },
@@ -43353,25 +43380,34 @@
      "text": "받지 않은 글꼴이 있습니다",
      "rect": [
       16,
-      221,
+      202,
       558,
       46
      ]
     },
     {
-     "text": "슬라이드 4 · 9를 그리려면 일본어 고딕(33.5 MB)이 필요합니다. raw.githubusercontent.com에서 받습니다.",
+     "text": "슬라이드 4 · 9를 그리려면 일본어 고딕(33.5 MB)이 필요합니다. GitHub의 notofonts/noto-cjk 저장소에서 받습니다.",
      "rect": [
       32,
-      281,
+      262,
       526,
       31
+     ]
+    },
+    {
+     "text": "https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/Sans/OTF/Japanese/",
+     "rect": [
+      32,
+      303,
+      526,
+      28
      ]
     },
     {
      "text": "받지 않고 시작하면 두 슬라이드에는 슬라이드 대신 글꼴이 없다는 안내를 보입니다.",
      "rect": [
       32,
-      322,
+      341,
       526,
       14
      ]
@@ -43380,7 +43416,7 @@
      "text": "취소",
      "rect": [
       32,
-      465,
+      484,
       526,
       44
      ]
@@ -43389,7 +43425,7 @@
      "text": "그대로 시작",
      "rect": [
       32,
-      413,
+      432,
       526,
       44
      ]
@@ -43398,7 +43434,7 @@
      "text": "받고 시작",
      "rect": [
       32,
-      361,
+      380,
       526,
       44
      ]
@@ -45031,18 +45067,27 @@
      "text": "받지 않은 글꼴이 있습니다",
      "rect": [
       0,
-      347.5,
+      309.5,
       393,
       46
      ]
     },
     {
-     "text": "슬라이드 4 · 9를 그리려면 일본어 고딕(33.5 MB)이 필요합니다. raw.githubusercontent.com에서 받습니다.",
+     "text": "슬라이드 4 · 9를 그리려면 일본어 고딕(33.5 MB)이 필요합니다. GitHub의 notofonts/noto-cjk 저장소에서 받습니다.",
      "rect": [
       16,
-      407,
+      369,
       361,
       31
+     ]
+    },
+    {
+     "text": "https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/Sans/OTF/Japanese/",
+     "rect": [
+      16,
+      410.5,
+      361,
+      28
      ]
     },
     {

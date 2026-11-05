@@ -15,7 +15,7 @@ use slideglance_look::widgets::{Button, SettingRow};
 use crate::Viewer;
 use crate::components::{FontGroupRow, FontGroupState, FontGroupTable, SettingGroup};
 use crate::font_fetch::{FontPlace, GroupState};
-use crate::fonts_ui::{group_name, place_message};
+use crate::fonts_ui::{group_name, place_summary};
 use crate::keys;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::opening::location;
@@ -124,9 +124,17 @@ impl Viewer {
                     FontPlace::Mirror(_) => keys::VIEWER_SETTINGS_FONT_SOURCE__MIRROR,
                     FontPlace::Page(_) => keys::VIEWER_SETTINGS_FONT_SOURCE__PAGE,
                 };
-                let args = Args::new().message("place", place_message(&place));
+                let args = Args::new().message("place", place_summary(&place));
                 SettingRow::new(l10n.text(keys::VIEWER_SETTINGS_FONT_SOURCE))
                     .description(l10n.text_with(key, &args))
+                    .show(ui, |_| {});
+                // The full base address of each folder, one to a line.
+                let addresses = Args::new().text("addresses", place.bases().join("\n"));
+                SettingRow::new(l10n.text(keys::VIEWER_SETTINGS_FONT_ADDRESSES))
+                    .description(l10n.text_with(
+                        keys::VIEWER_SETTINGS_FONT_ADDRESSES__DESCRIPTION,
+                        &addresses,
+                    ))
                     .show(ui, |_| {});
             }
         });

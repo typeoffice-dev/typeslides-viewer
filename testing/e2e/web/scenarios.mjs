@@ -300,6 +300,12 @@ async function fontsFromThePage(web, what) {
   if (from.length !== 1 || from[0] !== "127.0.0.1") {
     throw new Error(`${what}: the page names ${JSON.stringify(from)} as where fonts come from, not 127.0.0.1`);
   }
+  const at = Object.keys(await web.marks())
+    .filter((name) => name.startsWith("slideglance-fonts-at:"))
+    .map((name) => name.slice("slideglance-fonts-at:".length));
+  if (at.length !== 1 || !/^http:\/\/127\.0\.0\.1:\d+\/fonts\/$/.test(at[0])) {
+    throw new Error(`${what}: the page gives ${JSON.stringify(at)} as the address fonts come from`);
+  }
 }
 
 export function webScenarios() {

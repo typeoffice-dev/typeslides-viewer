@@ -32,9 +32,16 @@ viewer-fonts-installed-turn-off = Turn off in Settings
 # `$set` is the font set's id; Korean chooses a particle by it, English names the set the same way for all.
 
 ## Where a font set is downloaded from: a domain only, never the path or the file
-viewer-fonts-place-lock = { $hosts }
-viewer-fonts-place-mirror = the mirror { $host }
-viewer-fonts-place-page = this page's server ({ $host })
+viewer-fonts-place-address = { $address }
+viewer-fonts-place-github = the { $repo } repository on GitHub ({ $address })
+viewer-fonts-place-repo = the { $repo } repository on GitHub
+viewer-fonts-place-more = { $more ->
+        [0] { $first }
+       *[other] { $first } and { $more } more
+    }
+viewer-fonts-place-unknown = an unknown place
+viewer-fonts-place-mirror = the mirror { $address }
+viewer-fonts-place-page = this page's server ({ $address })
 viewer-fonts-place-page-bare = this page's server
 
 ## Font sets the presentation needs and the app has not downloaded
@@ -53,7 +60,7 @@ viewer-fonts-retry = Try Again
 viewer-fonts-missing-title = Slide { $number } was not drawn because its font is missing
     .hint = Slide { $number } is drawn once you download the { $set ->
    *[other] { $name }
-} set ({ $size } MB) from { $place }. Downloaded from { $place }.
+} set ({ $size } MB) from { $place }.
 viewer-fonts-downloading-message = Downloading the { $set ->
    *[other] { $name }
 } set · { NUMBER($received, minimumFractionDigits: 1, maximumFractionDigits: 1) }/{ NUMBER($total, minimumFractionDigits: 1, maximumFractionDigits: 1) } MB · from { $place }
@@ -73,6 +80,7 @@ viewer-fonts-confirm-message = { $count ->
    *[other] { $name }
 } set ({ $size } MB). Downloaded from { $place }.
     }
+viewer-fonts-confirm-addresses = { $addresses }
 viewer-fonts-confirm-hint = { $count ->
         [one] If you start without downloading, that slide shows a notice that its font is missing instead of the slide.
        *[other] If you start without downloading, those { $count } slides show a notice that their font is missing instead of the slide.
