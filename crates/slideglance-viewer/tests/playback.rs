@@ -10,6 +10,7 @@ mod pseudo;
 mod support;
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use egui::accesskit::Role;
@@ -28,6 +29,7 @@ use slideglance_playback::{At, HELD, Position, SlideTimeline};
 use slideglance_pptx::PackageOrigin;
 use slideglance_render::{RenderOptions, render_slide};
 use slideglance_session::{DRAIN_INTERVAL, Session};
+use slideglance_viewer::presenter::{DisplayHost, DisplayInfo};
 use slideglance_viewer::settings::{Motion, ToolsBar};
 use slideglance_viewer::{AheadLimits, READ_LIMITS, View, Viewer};
 use support::motion::{
@@ -382,6 +384,61 @@ fn a_line_with_no_height_wipes_in_without_the_slide_failing_to_draw() {
         }
     }
     assert_eq!(step(&v).map(|(s, k, _)| (s, k)), Some((1, 3)));
+}
+
+/// A computer with a main display and a projector, which puts a show on two screens.
+struct TwoDisplays;
+
+impl DisplayHost for TwoDisplays {
+    fn displays(&self) -> Vec<DisplayInfo> {
+        ["Built-in Display", "Projector"]
+            .into_iter()
+            .enumerate()
+            .map(|(i, name)| DisplayInfo {
+                name: name.to_owned(),
+                main: i == 0,
+            })
+            .collect()
+    }
+}
+
+#[test]
+fn the_slide_on_each_screen_and_the_preview_keep_their_layers_between_frames() {
+    let ctx = Context::default();
+    // The show's second window is run, as an app that opens windows of its own runs it.
+    ctx.set_embed_viewports(false);
+    let mut v = viewer(&MotionDeck::default(), "play-two-screens");
+    v.set_display_host(Arc::new(TwoDisplays));
+    v.set_view(View::Presenter);
+    frame_at(&ctx, &mut v, 0, Vec::new());
+    let mut ms = 10;
+    frame_at(&ctx, &mut v, ms, key(Key::Space));
+    while in_transition(&v).is_some() {
+        ms += 50;
+        frame_at(&ctx, &mut v, ms, Vec::new());
+        assert!(ms < 10 + FADE_MS + 500, "the fade ends");
+    }
+    // Half way through the first step's effect, with the time held where it is.
+    ms += 10;
+    frame_at(&ctx, &mut v, ms, key(Key::Space));
+    ms += STEP_1_MS / 2;
+    for _ in 0..4 {
+        frame_at(&ctx, &mut v, ms, Vec::new());
+    }
+    assert_eq!(
+        v.canvas().played().held().0,
+        PLAYED_SLOTS,
+        "the slide on both screens and the preview are each a place"
+    );
+    let layers = v.canvas().played().work().layers;
+    for _ in 0..6 {
+        frame_at(&ctx, &mut v, ms, Vec::new());
+    }
+    assert_eq!(
+        v.canvas().played().work().layers,
+        layers,
+        "frames at one time rasterise nothing: the places do not release each other's layers"
+    );
 }
 
 #[test]
