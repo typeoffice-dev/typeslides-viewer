@@ -909,6 +909,11 @@
    "kind": "e2e",
    "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
    "scenario": "web/show-frames"
+  },
+  "뷰어 · 효과를 그리지 못한 요소를 뺌": {
+   "kind": "e2e",
+   "why": "The end-to-end lane holds the app's own capture to the frame (texts and pixels).",
+   "scenario": "desktop/show-skipped-element"
   }
  }
 }

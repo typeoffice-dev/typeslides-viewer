@@ -399,6 +399,9 @@ pub struct Viewer {
     /// What came of the last 「슬라이드 숨기기」 or 「숨기기 취소」, on the message bar until it
     /// is closed or the next one answers.
     hide_bar: Option<(MessageKind, Message)>,
+    /// The bar that says a show left an element out of a slide, once for each slide and cause,
+    /// until it is closed or the presentation is built again.
+    skipped_bar: Option<(MessageKind, Message)>,
     /// What came of the last PDF the web page handed to the browser's downloads, on the
     /// message bar until it is closed or the next export answers ([`Viewer::tell_download`]).
     download_bar: Option<(MessageKind, Message)>,
@@ -650,6 +653,7 @@ impl Default for Viewer {
             open_notice: None,
             picked: BTreeSet::new(),
             hide_bar: None,
+            skipped_bar: None,
             ink: ink_edit::InkEditor::default(),
             drawing: draw::Drawing::default(),
             draw_drag: None,
@@ -816,6 +820,7 @@ impl Viewer {
         self.font_downloads.later = false;
         self.picked.clear();
         self.hide_bar = None;
+        self.skipped_bar = None;
         self.memory_told = false;
         self.ink.reset();
         self.draw_off();
@@ -1125,9 +1130,10 @@ impl Viewer {
         }
     }
 
-    /// Notes that the slide `index` was drawn without the elements `skipped` names: the status
-    /// line says so while the slide is shown, and each slide and cause is recorded once, in the
-    /// log and in [`Viewer::skipped_causes`], however many frames repeat it.
+    /// Notes that the slide `index` was drawn without the elements `skipped` names: each slide
+    /// and cause is recorded once, in the log and in [`Viewer::skipped_causes`], and told once
+    /// by an information bar the window shows when the show has ended (viewer.md 「그리지 못한
+    /// 슬라이드」), however many frames repeat it.
     pub fn drew_without(&mut self, index: usize, skipped: &[Skipped]) {
         let Some(slide) = self
             .deck()
@@ -1141,6 +1147,13 @@ impl Viewer {
             if self.skipped_seen.len() < SKIPPED_KEPT
                 && self.skipped_seen.insert((slide.clone(), cause.clone()))
             {
+                self.skipped_bar = Some((
+                    MessageKind::Info,
+                    Message::new(
+                        keys::VIEWER_SLIDE_PARTIAL,
+                        Args::new().number("number", index as f64 + 1.0),
+                    ),
+                ));
                 #[cfg(not(target_arch = "wasm32"))]
                 log::warn!("slide {slide}: an element is left out of the show: {cause}");
                 #[cfg(target_arch = "wasm32")]
@@ -1285,6 +1298,7 @@ impl Viewer {
         // The slides are drawn again from this build, and say again what they cannot draw.
         self.slide_problem = None;
         self.skipped_seen.clear();
+        self.skipped_bar = None;
         let changed = !changes.is_empty();
         if changed {
             self.canvas.invalidate(changes.all, &changes.slides);

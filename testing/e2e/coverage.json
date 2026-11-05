@@ -588,7 +588,9 @@
       "covers": []
     },
     "desktop/show-skipped-element": {
-      "covers": []
+      "covers": [
+        "frame:뷰어 · 효과를 그리지 못한 요소를 뺌"
+      ]
     },
     "desktop/two-displays": {
       "covers": [
