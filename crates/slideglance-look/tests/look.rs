@@ -50,6 +50,56 @@ fn the_ui_fonts_follow_viewer_md() {
     assert_eq!(BOLD_FAMILY, "slideglance-bold");
 }
 
+/// UI text stands on lines 1.2 times its size high, whatever its characters: egui takes the
+/// line height of the chain's first face (Selawik, 2027 up and 431 down in 2048 units), so a
+/// line of Hangul, Han, symbols or a mix is as high as one of Latin letters.
+#[test]
+fn ui_lines_are_one_point_two_times_the_size_whatever_the_characters() {
+    let app = common::app_fonts();
+    let ctx = egui::Context::default();
+    ctx.set_fonts(ui_fonts(&app, Language::Korean).definitions.clone());
+    let mut lines = Vec::new();
+    let mut out = ctx.run_ui(RawInput::default(), |ui| {
+        for size in [12.0_f32, 14.0, 16.0, 20.0] {
+            for text in [
+                "Quarterly",
+                "분기 실적",
+                "季度業績",
+                "分期実績",
+                "⌘⇧⌫",
+                "분기 Q3 季度",
+            ] {
+                let galley = ui.painter().layout_no_wrap(
+                    text.to_owned(),
+                    FontId::new(size, FontFamily::Proportional),
+                    egui::Color32::BLACK,
+                );
+                lines.push((size, text, galley.size().y));
+            }
+        }
+    });
+    out.textures_delta.clear();
+    assert_eq!(lines.len(), 24);
+    for (size, text, height) in &lines {
+        assert!(
+            (height - size * 1.2).abs() <= 0.5,
+            "{text:?} at {size}: {height} high, not {}",
+            size * 1.2
+        );
+    }
+    for size in [12.0_f32, 14.0, 16.0, 20.0] {
+        let heights: Vec<f32> = lines
+            .iter()
+            .filter(|(s, _, _)| *s == size)
+            .map(|(_, _, h)| *h)
+            .collect();
+        assert!(
+            heights.iter().all(|h| (h - heights[0]).abs() < 0.01),
+            "at {size}: {heights:?}"
+        );
+    }
+}
+
 /// Every glyph the app writes that Selawik lacks has a face in every UI language's chain: the
 /// shortcut notation's keys and arrows (viewer.md 「명령 목록」, written ⌃ ⌥ ⇧ ⌘), and the
 /// brackets the pseudo language wraps every text in. The chain is read with the app font set's
