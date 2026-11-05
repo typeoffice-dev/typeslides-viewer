@@ -210,6 +210,49 @@ pub(crate) fn frame_points(events: &[Event], last: Pos2) -> Vec<Pos2> {
     points
 }
 
+/// The places of a drag that began and ended in this frame inside `area`: the primary button's
+/// last press there, the moves after it and the release that follows, in the order the events
+/// came. `None` when the frame holds no such drag, as when the button is still down at its end
+/// or went down before it. A frame that held a whole press, moves and release leaves the
+/// button up and no drag for the widget to report, so only its events tell where the pointer
+/// went.
+pub(crate) fn frame_flick(events: &[Event], area: Rect) -> Option<Vec<Pos2>> {
+    let mut points: Vec<Pos2> = Vec::new();
+    let mut pressed = false;
+    let mut done = None;
+    for event in events {
+        match event {
+            Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed: true,
+                ..
+            } if area.contains(*pos) => {
+                points.clear();
+                points.push(*pos);
+                pressed = true;
+                done = None;
+            }
+            Event::PointerMoved(pos) if pressed => points.push(*pos),
+            Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed: false,
+                ..
+            } if pressed => {
+                points.push(*pos);
+                pressed = false;
+                done = Some(points.clone());
+            }
+            _ => {}
+        }
+    }
+    done.map(|mut p| {
+        p.dedup();
+        p
+    })
+}
+
 impl Viewer {
     /// Turns the ruler a step: a degree, or to the next multiple of 15° with ⇧ held, clockwise
     /// or not. Says whether there was a ruler.
@@ -550,6 +593,12 @@ impl Viewer {
                 })
             })
             .or(self.pen_pressure);
+        // A press, moves and a release that came in one frame leave no drag for the response to
+        // report (a click does not move, a drag needs a frame with the button down): the frame's
+        // events tell the whole stroke.
+        let flicked = (!response.clicked() && !response.drag_started() && !response.drag_stopped())
+            .then(|| ui.input(|i| frame_flick(&i.events, response.rect)))
+            .flatten();
         let reach = ERASER_REACH / slide.height().max(1.0);
         let part_reach = self.part_eraser_reach();
         let part = part_reach / slide.height().max(1.0);
@@ -568,7 +617,18 @@ impl Viewer {
                     Nib::Pen | Nib::Effect(_) => tools.pen,
                     Nib::Highlighter => tools.highlighter,
                 };
-                if let Some(last) = response.interact_pointer_pos() {
+                if let Some(points) = &flicked {
+                    tools.ink.start_pressed(
+                        &key,
+                        (nib, color, tools.width),
+                        to_slide(points[0]),
+                        force,
+                        now,
+                    );
+                    for p in &points[1..] {
+                        tools.ink.extend_pressed(to_slide(*p), force, now, straight);
+                    }
+                } else if let Some(last) = response.interact_pointer_pos() {
                     let moves = ui.input(|i| frame_points(&i.events, last));
                     let p = moves[0];
                     let at = to_slide(p);
@@ -611,7 +671,8 @@ impl Viewer {
                     }
                 }
                 let before = tools.ink.strokes(&key).len();
-                let ended = match response.drag_stopped() || response.clicked() {
+                let ended = match response.drag_stopped() || response.clicked() || flicked.is_some()
+                {
                     true if tools.ruler_grab.take().is_some() => None,
                     true => tools.ink.end(now),
                     false => None,
@@ -625,10 +686,16 @@ impl Viewer {
                 }
             }
             Tool::Eraser => {
-                if response.is_pointer_button_down_on()
-                    && let Some(last) = response.interact_pointer_pos()
-                {
-                    for p in ui.input(|i| frame_points(&i.events, last)) {
+                let points = match &flicked {
+                    Some(points) => Some(points.clone()),
+                    None => response
+                        .is_pointer_button_down_on()
+                        .then(|| response.interact_pointer_pos())
+                        .flatten()
+                        .map(|last| ui.input(|i| frame_points(&i.events, last))),
+                };
+                if let Some(points) = points {
+                    for p in points {
                         let erased = self
                             .tools_mut()
                             .is_some_and(|t| t.ink.erase(&key, to_slide(p), reach));
@@ -645,33 +712,45 @@ impl Viewer {
                 }
             }
             Tool::PartEraser => {
-                if response.is_pointer_button_down_on()
-                    && let Some(last) = response.interact_pointer_pos()
-                {
-                    for p in ui.input(|i| frame_points(&i.events, last)) {
+                let points = match &flicked {
+                    Some(points) => Some(points.clone()),
+                    None => response
+                        .is_pointer_button_down_on()
+                        .then(|| response.interact_pointer_pos())
+                        .flatten()
+                        .map(|last| ui.input(|i| frame_points(&i.events, last))),
+                };
+                if let Some(points) = points {
+                    for p in points {
                         if let Some(t) = self.tools_mut() {
                             t.ink.erase_part(&key, to_slide(p), part);
                         }
                         self.ink.erase_along(to_px(p));
                     }
                 }
-                if response.drag_stopped() || response.clicked() {
+                if response.drag_stopped() || response.clicked() || flicked.is_some() {
                     let path = self.ink.take_erase_path();
                     self.erase_deck_ink(&deck, index, &path, part_reach * per_point);
                 }
             }
             Tool::SegmentEraser => {
-                if response.is_pointer_button_down_on()
-                    && let Some(last) = response.interact_pointer_pos()
-                {
-                    for p in ui.input(|i| frame_points(&i.events, last)) {
+                let points = match &flicked {
+                    Some(points) => Some(points.clone()),
+                    None => response
+                        .is_pointer_button_down_on()
+                        .then(|| response.interact_pointer_pos())
+                        .flatten()
+                        .map(|last| ui.input(|i| frame_points(&i.events, last))),
+                };
+                if let Some(points) = points {
+                    for p in points {
                         if let Some(t) = self.tools_mut() {
                             t.ink.erase_segment(&key, to_slide(p), part);
                         }
                         self.ink.erase_along(to_px(p));
                     }
                 }
-                if response.drag_stopped() || response.clicked() {
+                if response.drag_stopped() || response.clicked() || flicked.is_some() {
                     let path = self.ink.take_erase_path();
                     self.erase_deck_segments(&deck, index, &path, part_reach * per_point);
                 }
@@ -850,8 +929,22 @@ impl Viewer {
     ) {
         let picked = self.picked_screen_box(deck, key, slide);
         let over = |r: Option<Rect>, p: Pos2| r.is_some_and(|r| r.expand(HANDLE_REACH).contains(p));
-        if response.drag_started()
-            && let Some(p) = response.interact_pointer_pos()
+        // A press, moves and a release of one frame are a drag that begins and ends in it.
+        let flick = (!response.clicked()
+            && !response.secondary_clicked()
+            && !response.drag_started()
+            && !response.drag_stopped())
+        .then(|| {
+            response
+                .ctx
+                .input(|i| frame_flick(&i.events, response.rect))
+        })
+        .flatten();
+        if (response.drag_started() || flick.is_some())
+            && let Some(p) = flick
+                .as_ref()
+                .map(|f| f[0])
+                .or_else(|| response.interact_pointer_pos())
         {
             let mut boxed = picked;
             if !over(picked, p)
@@ -862,7 +955,12 @@ impl Viewer {
             }
             self.ink.dragging = start(p, boxed, true).map(|drag| Dragging { drag, to: p });
         }
-        if let (Some(d), Some(last)) = (self.ink.dragging.as_mut(), response.interact_pointer_pos())
+        if let (Some(d), Some(points)) = (self.ink.dragging.as_mut(), &flick) {
+            for p in &points[1..] {
+                d.to(*p);
+            }
+        } else if let (Some(d), Some(last)) =
+            (self.ink.dragging.as_mut(), response.interact_pointer_pos())
         {
             // The press of a drag that began in this frame is its start, not a move.
             let skip = usize::from(response.drag_started());
@@ -875,7 +973,7 @@ impl Viewer {
                 d.to(p);
             }
         }
-        if response.drag_stopped()
+        if (response.drag_stopped() || flick.is_some())
             && let Some(d) = self.ink.dragging.take()
         {
             match &d.drag {

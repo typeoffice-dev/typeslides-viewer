@@ -515,6 +515,81 @@ fn the_segment_eraser_takes_the_stretch_between_crossings() {
     assert_eq!(traces(&h.state().viewer), [2]);
 }
 
+/// A drag whose press, moves and release all come in one frame, as they do on a slow frame: the
+/// button is up again when the frame ends.
+fn drag_within_one_frame(h: &mut Harness<'static, Framed>, points: &[Pos2]) {
+    h.event(Event::PointerMoved(points[0]));
+    h.run();
+    // The harness gives each queued event a frame of its own: these go into one frame's input.
+    h.input_mut().events.push(button(points[0], true));
+    for p in &points[1..] {
+        h.input_mut().events.push(Event::PointerMoved(*p));
+    }
+    h.input_mut()
+        .events
+        .push(button(points[points.len() - 1], false));
+    h.step();
+    h.run();
+}
+
+/// The segment eraser takes the stretch a drag crosses though the drag's press, moves and release
+/// came in one frame, and so does the part eraser: a drag is judged by the places it went over,
+/// not by whether the button was down when the frame ended.
+#[test]
+fn an_eraser_drag_within_one_frame_takes_what_it_crossed() {
+    // The segment eraser takes a stroke nothing crosses whole; the part eraser cuts out the
+    // stretch under its circle and leaves the stroke in two traces.
+    for (name, eraser, left) in [
+        ("draw-flick-segment", Command::SegmentEraser, Vec::new()),
+        ("draw-flick-part", Command::PartEraser, vec![2]),
+    ] {
+        let (mut h, _, slide) = drawing(name);
+        drag(&mut h, &line(slide, 0.2, 0.8, 0.5));
+        until(&mut h, |v| traces(v) == [1]);
+        run(&mut h, eraser);
+        assert!(h.state().viewer.checked(eraser));
+        // Two points a side of the stroke: only the sweep between them crosses it.
+        let across = [
+            slide.min + vec2(0.7 * slide.width(), 0.4 * slide.height()),
+            slide.min + vec2(0.7 * slide.width(), 0.6 * slide.height()),
+        ];
+        drag_within_one_frame(&mut h, &across);
+        until(&mut h, |v| traces(v) == left);
+    }
+}
+
+/// A pen stroke whose press, moves and release came in one frame is drawn whole, with the moves.
+#[test]
+fn a_pen_stroke_within_one_frame_is_drawn_with_its_moves() {
+    let (mut h, _, slide) = drawing("draw-flick-pen");
+    let points = line(slide, 0.2, 0.8, 0.5);
+    drag_within_one_frame(&mut h, &points);
+    until(&mut h, |v| traces(v) == [1]);
+    assert!(
+        ink_right(&h.state().viewer) > 0.0,
+        "the stroke was written with its points"
+    );
+}
+
+/// A lasso whose press, moves and release came in one frame picks what it surrounds.
+#[test]
+fn a_lasso_within_one_frame_picks_what_it_surrounds() {
+    let (mut h, _, slide) = drawing("draw-flick-lasso");
+    drag(&mut h, &line(slide, 0.3, 0.6, 0.5));
+    until(&mut h, |v| traces(v) == [1]);
+    run(&mut h, Command::InkSelect);
+    let ring: Vec<Pos2> = [(0.2, 0.4), (0.7, 0.4), (0.7, 0.6), (0.2, 0.6), (0.2, 0.41)]
+        .iter()
+        .map(|(x, y)| slide.min + vec2(x * slide.width(), y * slide.height()))
+        .collect();
+    drag_within_one_frame(&mut h, &ring);
+    h.run();
+    assert!(
+        h.state().viewer.enabled(Command::DeleteInk),
+        "the lasso picked the stroke it surrounds"
+    );
+}
+
 /// A part undone and redone is a new file: the part the window draws into follows it, and the
 /// steps before it name it by its new file.
 #[test]
