@@ -4,8 +4,10 @@
 //! tests share ([`export`]) and a finger on a harness ([`touch`]).
 #![allow(dead_code)]
 
+use std::fs::{File, OpenOptions};
 use std::io::{Cursor, Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
@@ -18,6 +20,7 @@ pub mod link_deck;
 pub mod media;
 pub mod motion;
 pub mod pointer;
+pub mod show;
 #[path = "../../../slideglance-session/tests/common/signed.rs"]
 pub mod signed;
 pub mod touch;
@@ -26,6 +29,7 @@ use egui::{Rect, Theme, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_doc::{ENTRY, EmbedFonts};
+use slideglance_font::{AppFonts, DirectorySource, InstalledFonts};
 use slideglance_l10n::{Language, Localizer};
 use slideglance_look::widgets::STATUS_BAR_HEIGHT;
 use slideglance_viewer::app_data::AppData;
@@ -195,6 +199,48 @@ pub fn japanese_deck_in(dir: &Path, name: &str) -> PathBuf {
         );
     std::fs::write(&words, text).unwrap();
     deck
+}
+
+/// Holds the write lock of the presentation folder `deck` as a writer holds it, naming
+/// `program`; the lock lasts while the file is open.
+pub fn hold_lock(deck: &Path, program: &str) -> File {
+    let dir = deck.join(".slideglance");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(dir.join("lock"))
+        .unwrap();
+    file.lock().unwrap();
+    write!(file, "pid 1\nprogram {program}\n").unwrap();
+    file
+}
+
+/// The installed fonts of `dir`: the deck's face, moved out of the deck's `fonts/`.
+pub fn installed_in(dir: &Path) -> (PathBuf, Arc<InstalledFonts>) {
+    let deck = deck_in(dir, "분기 보고");
+    let fonts = dir.join("installed");
+    std::fs::create_dir_all(&fonts).unwrap();
+    std::fs::rename(
+        deck.join("fonts/SlideglanceTest-MtxSample.ttf"),
+        fonts.join("SlideglanceTest-MtxSample.ttf"),
+    )
+    .unwrap();
+    (deck, Arc::new(InstalledFonts::in_directories(vec![fonts])))
+}
+
+/// The app font set reading `installed` between the deck's faces and its own.
+pub fn fonts_with(installed: Arc<InstalledFonts>) -> Arc<AppFonts> {
+    let dir = std::env::var_os("SLIDEGLANCE_FONTS")
+        .map(PathBuf::from)
+        .unwrap();
+    Arc::new(
+        AppFonts::new(DirectorySource::new(dir))
+            .unwrap()
+            .with_installed(installed),
+    )
 }
 
 /// The app font set's folder, `$SLIDEGLANCE_FONTS`.

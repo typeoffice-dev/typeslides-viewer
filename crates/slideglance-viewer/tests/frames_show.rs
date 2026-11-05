@@ -22,67 +22,16 @@ mod pseudo;
 mod support;
 
 use egui::accesskit::Role;
-use egui::{
-    Event, Key, Modifiers, MouseWheelSource, MouseWheelUnit, PointerButton, Pos2, TouchPhase, pos2,
-    vec2,
-};
+use egui::{Event, Key, Modifiers, MouseWheelSource, MouseWheelUnit, Pos2, TouchPhase, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_l10n::Language;
+use slideglance_viewer::View;
 use slideglance_viewer::commands::Command;
-use slideglance_viewer::{View, Viewer};
+use support::show::{FRAME_SCREEN, key, point, press, run, show, viewer};
 use support::{Framed, deck_in, framed, scratch, settle, viewer_in};
 
 const SCREEN: (f32, f32) = (1280.0, 720.0);
-
-/// The reference display the frames draw (viewer.md 「치수」), with the margin kittest leaves.
-const FRAME_SCREEN: (f32, f32) = (2576.0, 1456.0);
-
-/// The frames' presentation's show on its third slide, settled.
-fn show(name: &str) -> Harness<'static, Framed> {
-    let dir = scratch(name);
-    let deck = support::frame_deck(&dir, "deck");
-    let mut viewer = viewer_in(&dir);
-    viewer.open_path(&deck);
-    support::opened(&mut viewer);
-    let mut h = framed(viewer, Language::Korean, FRAME_SCREEN);
-    settle(&mut h, |s| &s.viewer);
-    h.state_mut().viewer.go_to(2);
-    h.state_mut().viewer.set_view(View::Show);
-    settle(&mut h, |s| &s.viewer);
-    assert_eq!(h.state().viewer.showing(), Some(2));
-    h
-}
-
-/// Runs `command` and settles: the pictures the command asks for land over frames a run would
-/// count against its limit.
-fn run(h: &mut Harness<'static, Framed>, command: Command) {
-    let ctx = h.ctx.clone();
-    assert!(h.state_mut().viewer.run(&ctx, command), "{command:?} ran");
-    settle(h, |s| &s.viewer);
-}
-
-/// Moves the pointer to `at`, so the show tools bar shows.
-fn point(h: &mut Harness<'static, Framed>, at: Pos2) {
-    h.event(Event::PointerMoved(pos2(at.x - 3.0, at.y)));
-    h.step();
-    h.event(Event::PointerMoved(at));
-    h.run();
-}
-
-fn press(h: &mut Harness<'static, Framed>, at: Pos2, pressed: bool) {
-    h.event(Event::PointerButton {
-        pos: at,
-        button: PointerButton::Primary,
-        pressed,
-        modifiers: Modifiers::NONE,
-    });
-    h.step();
-}
-
-fn viewer<'h>(h: &'h Harness<'static, Framed>) -> &'h Viewer {
-    &h.state().viewer
-}
 
 #[test]
 fn tools_bar() {
@@ -173,11 +122,6 @@ fn long_show(name: &str, at: usize) -> Harness<'static, Framed> {
 
 /// The label of the 24th slide, a repeat of the deck's hidden third slide.
 const LAST: &str = "24 · 숨긴 슬라이드";
-
-fn key(h: &mut Harness<'static, Framed>, key: Key) {
-    h.key_press(key);
-    h.run();
-}
 
 /// Whether the grid's slide labelled `label` stands wholly on the screen; a slide in a row off
 /// the screen is not drawn at all.

@@ -313,6 +313,19 @@ mod tests {
         assert!(!pointer.phone && !pointer.narrow());
     }
 
+    /// The smallest desktop window is 800 wide (viewer.md 「너비 등급과 터치 배치」), so a desktop
+    /// window is wide or regular, whatever its input, and never the narrow or the phone class.
+    #[test]
+    fn the_smallest_desktop_window_is_wide_or_regular() {
+        let [width, height] = crate::tokens::window::MIN_WINDOW;
+        assert!(width >= 800.0, "{width}");
+        for input in [InputKind::Pointer, InputKind::Touch] {
+            let form = Form::of(input, width, vec2(width, height));
+            assert_ne!(form.width, WidthClass::Narrow, "{input:?}");
+            assert!(!form.phone && !form.narrow(), "{input:?}");
+        }
+    }
+
     #[test]
     fn the_keyboard_changes_no_class() {
         // The keyboard shortens the visible viewport, not the layout viewport.

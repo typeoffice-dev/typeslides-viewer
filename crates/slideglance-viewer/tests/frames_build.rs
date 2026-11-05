@@ -21,7 +21,6 @@
 mod pseudo;
 mod support;
 
-use std::fs::{File, OpenOptions};
 use std::io;
 use std::io::{Cursor, Read, Write};
 use std::path::{Path, PathBuf};
@@ -38,7 +37,7 @@ use slideglance_look::widgets::MessageKind;
 use slideglance_viewer::editor::EditorHost;
 use slideglance_viewer::keys::VIEWER_SLIDES_SHOWN;
 use slideglance_viewer::{Viewer, resources};
-use support::{common, deck_in, pptx_in, scratch, viewer_in};
+use support::{common, deck_in, hold_lock, pptx_in, scratch, viewer_in};
 use zip::write::SimpleFileOptions;
 use zip::{ZipArchive, ZipWriter};
 
@@ -499,23 +498,6 @@ fn pptx_gone() {
     h.get_by_label("PPTX 파일을 찾을 수 없습니다. 마지막으로 그린 슬라이드를 표시합니다.");
     support::settle(&mut h, |s| &s.viewer);
     h.snapshot("build_pptx_gone");
-}
-
-/// Holds the write lock of the presentation folder `deck` as a writer holds it, naming
-/// `program`; the lock lasts while the file is open.
-fn hold_lock(deck: &Path, program: &str) -> File {
-    let dir = deck.join(".slideglance");
-    std::fs::create_dir_all(&dir).unwrap();
-    let mut file = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .open(dir.join("lock"))
-        .unwrap();
-    file.lock().unwrap();
-    write!(file, "pid 1\nprogram {program}\n").unwrap();
-    file
 }
 
 /// The program writing the presentation is named in the status bar while it holds the lock,

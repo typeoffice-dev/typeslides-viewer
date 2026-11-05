@@ -13,7 +13,7 @@
 mod pseudo;
 mod support;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
@@ -21,13 +21,12 @@ use std::time::{Duration, Instant};
 use egui::{Rect, Theme, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use slideglance_font::{AppFonts, DirectorySource, InstalledFonts};
 use slideglance_l10n::{Args, Language, Localizer};
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use slideglance_viewer::keys::{VIEWER_FONTS_INSTALLED_TURN_OFF, VIEWER_STATUS_FONTS_INSTALLED};
 use slideglance_viewer::settings::Section;
 use slideglance_viewer::{Page, StatusPopover, Viewer, resources};
-use support::{common, scratch, viewer_in};
+use support::{common, fonts_with, installed_in, scratch, viewer_in};
 
 const WINDOW: (f32, f32) = (1280.0, 800.0);
 const WINDOWS: [(f32, f32); 3] = [(1280.0, 800.0), (1024.0, 640.0), (800.0, 600.0)];
@@ -38,31 +37,6 @@ const DECK_FACE: &str = "Slideglance Test Mtx Sample";
 struct State {
     viewer: Viewer,
     ready: bool,
-}
-
-/// The installed fonts of `dir`: the deck's face, moved out of the deck's `fonts/`.
-fn installed_in(dir: &Path) -> (PathBuf, Arc<InstalledFonts>) {
-    let deck = support::deck_in(dir, "분기 보고");
-    let fonts = dir.join("installed");
-    std::fs::create_dir_all(&fonts).unwrap();
-    std::fs::rename(
-        deck.join("fonts/SlideglanceTest-MtxSample.ttf"),
-        fonts.join("SlideglanceTest-MtxSample.ttf"),
-    )
-    .unwrap();
-    (deck, Arc::new(InstalledFonts::in_directories(vec![fonts])))
-}
-
-/// The app font set reading `installed` between the deck's faces and its own.
-fn fonts_with(installed: Arc<InstalledFonts>) -> Arc<AppFonts> {
-    let dir = std::env::var_os("SLIDEGLANCE_FONTS")
-        .map(PathBuf::from)
-        .unwrap();
-    Arc::new(
-        AppFonts::new(DirectorySource::new(dir))
-            .unwrap()
-            .with_installed(installed),
-    )
 }
 
 fn installed_state(dir: &Path) -> Viewer {
