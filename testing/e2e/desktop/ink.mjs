@@ -79,6 +79,50 @@ async function stroke(app, w, points, what) {
   await settle(400);
 }
 
+/// Presses a tool's button and waits for the tool to be published as on before the next drag: a
+/// drag the window reads while it is still taking the press is not the tool's.
+async function toolOn(app, tool, what, want = true) {
+  await app.press(tool, 0, what);
+  await app.until(`${what} published as ${want ? "on" : "off"}`, async () => {
+    const node = await app.find(tool);
+    return (node?.value === "1" || node?.selected === true) === want;
+  }, 5000);
+}
+
+/// Opens a menu with a secondary press at `at` and waits for its entry `item`; the press is given
+/// again while the entry is absent, and never once it is there.
+async function openMenu(app, at, what, item, name) {
+  for (let tries = 1; ; tries++) {
+    await app.pointer(at[0], at[1], true, what, true);
+    try {
+      await app.waitFor(item, name, 4000);
+      return;
+    } catch (e) {
+      if (tries >= 4) throw e;
+    }
+  }
+}
+
+/// Ends the show with Esc until `prompt` (the keep-ink question) is up: an Esc the window reads
+/// before it has dropped the tool or the picked strokes only drops those, so the key is given
+/// again, waiting for the condition between presses and never pressing once it holds.
+async function endTheShow(app, prompt, evidence, ctx) {
+  for (let tries = 1; ; tries++) {
+    await app.key(KEY_CODES.Escape, [], "Esc: the show ends");
+    try {
+      await app.waitFor(prompt, "the prompt 「잉크 주석을 유지하시겠습니까?」", 10000);
+      return;
+    } catch (e) {
+      // The key is given again only while the show is still up: once the normal view is back, the
+      // question was not asked (or was answered by the key), and another Esc cannot bring it.
+      const ended = await app.find({ role: "AXSlider", name: ctx.t("viewer-zoom-slider") });
+      if (evidence) await app.capture(join(evidence, "no-keep-prompt.png")).catch(() => undefined);
+      if (ended) throw new StepError("the show ended without asking whether to keep the ink");
+      if (tries >= 4) throw e;
+    }
+  }
+}
+
 /// A rough box through its corners, eight steps per side.
 function roughBox(x0, y0, x1, y1) {
   const corners = [[x0, y0], [x1, y0 + 0.01], [x1 - 0.005, y1], [x0 + 0.005, y1 - 0.005], [x0 + 0.004, y0 + 0.008]];
@@ -181,7 +225,7 @@ export const inkScenarios = [
 
           // The highlighter over the first slide's title lays itself on the words' lines.
           await stir(app, centre);
-          await app.press(named("highlighter"), 0, "「형광펜」");
+          await toolOn(app, named("highlighter"), "「형광펜」");
           await stroke(app, w, [[0.08, 0.14], [0.3, 0.16], [0.55, 0.15]], "the highlighter over the title");
           await app.capture(join(evidence, "highlight-words.png"));
           await app.key(KEY_CODES.Z, ["cmd"], "⌘Z: the highlighter back");
@@ -190,11 +234,11 @@ export const inkScenarios = [
           await app.key(KEY_CODES.P, ["cmd"], "⌘P");
           await stroke(app, w, [[0.2, 0.3], [0.3, 0.32], [0.4, 0.3]], "a pen stroke");
           await stir(app, centre);
-          await app.press(named("straight-line"), 0, "「직선」");
+          await toolOn(app, named("straight-line"), "「직선」");
           await stroke(app, w, [[0.2, 0.45], [0.3, 0.47], [0.42, 0.49]], "a straight line");
           await app.capture(join(evidence, "straight.png"));
           await stir(app, centre);
-          await app.press(named("straight-line"), 0, "「직선」 off");
+          await toolOn(app, named("straight-line"), "「직선」 off", false);
           // 「자」: the ruler lies on the slide, ⇧⌥→ turns it to 15° and ⌥← back a degree; its node
           // reads 14; a stroke beside its edge follows it, a stroke away from it does not.
           await stir(app, centre);
@@ -210,12 +254,12 @@ export const inkScenarios = [
           await app.capture(join(evidence, "ruler.png"));
           await stir(app, centre);
           await app.press(named("ruler"), 0, "「자」 off");
-          await app.press(named("shape-recognition"), 0, "「도형 인식」");
+          await toolOn(app, named("shape-recognition"), "「도형 인식」");
           await stroke(app, w, roughBox(0.55, 0.3, 0.75, 0.55), "a rough box");
           await app.capture(join(evidence, "shape.png"));
           // 「연필」: a stroke in PowerPoint's own pencil, kept with the rest at the prompt.
           await stir(app, centre);
-          await app.press(named("pencil"), 0, "「연필」");
+          await toolOn(app, named("pencil"), "「연필」");
           await stroke(app, w, [[0.2, 0.62], [0.32, 0.6], [0.44, 0.63]], "a pencil stroke");
           await app.capture(join(evidence, "pencil.png"));
           await stir(app, centre);
@@ -228,19 +272,18 @@ export const inkScenarios = [
 
           // The part eraser takes the middle of the first stroke.
           await stir(app, centre);
-          await app.press(named("part-eraser"), 0, "「부분 지우개」");
+          await toolOn(app, named("part-eraser"), "「부분 지우개」");
           await stroke(app, w, [[0.3, 0.25], [0.3, 0.35]], "the part eraser across the first stroke");
 
           // 「잉크 선택」: a lasso around the straight line picks it; ⌘C copies it, ⌘V writes the copy
           // into the file as a part of its own, Delete takes the show's line out.
           await stir(app, centre);
-          await app.press(named("ink-select"), 0, "「잉크 선택」");
+          await toolOn(app, named("ink-select"), "「잉크 선택」");
           await stroke(app, w, [[0.15, 0.42], [0.47, 0.42], [0.47, 0.53], [0.15, 0.53], [0.151, 0.425]], "a lasso around the line");
           await app.capture(join(evidence, "lasso.png"));
           // A secondary press on the picked line opens the ink menu.
           const line = onSlide(w, 0.3, 0.465);
-          await app.pointer(line[0], line[1], true, "a secondary press on the picked line", true);
-          await app.waitFor(named("copy-ink"), "the ink menu's 「잉크 복사」", 5000);
+          await openMenu(app, line, "a secondary press on the picked line", named("copy-ink"), "the ink menu's 「잉크 복사」");
           await app.capture(join(evidence, "show-ink-menu.png"));
           await app.key(KEY_CODES.Escape, [], "closing the ink menu");
           // The key that follows is given once the menu is gone: both reach the window in one
@@ -259,17 +302,7 @@ export const inkScenarios = [
           await app.key(KEY_CODES.Escape, [], "Esc: the tool off");
           await settle(500);
           const prompt = { role: "AXStaticText", contains: ctx.t("viewer-show-keep-ink").slice(0, 10) };
-          // The Esc that ends the show is given again when the prompt does not come: an Esc the
-          // window reads before it has dropped the tool or the picked strokes only drops those.
-          for (let tries = 1; ; tries++) {
-            await app.key(KEY_CODES.Escape, [], "Esc: the show ends");
-            try {
-              await app.waitFor(prompt, "the prompt 「잉크 주석을 유지하시겠습니까?」", 6000);
-              break;
-            } catch (e) {
-              if (tries >= 3) throw e;
-            }
-          }
+          await endTheShow(app, prompt, evidence, ctx);
           await app.capture(join(evidence, "keep-prompt.png"));
           await app.press({ role: "AXButton", name: ctx.t("viewer-show-keep-ink-yes") }, 0, "「예」");
           await app.until("the show's ink written into the file", async () => inkParts(file) > before + 1, 20000);
@@ -290,15 +323,30 @@ export const inkScenarios = [
           const [sx, sy, sw, sh] = slide.frame;
           const at = (x, y) => [sx + x * sw, sy + y * sh];
           const [ax, ay] = at(0.22, 0.305);
-          await app.pointer(ax, ay);
-          await app.pointer(ax, ay, true, "a press on the first stroke");
           const [bx, by] = at(0.562, 0.42);
-          await app.pointer(bx, by);
-          await app.pointer(bx, by, true, "a ⇧ press on the box's left side", false, ["shift"]);
-          await settle(400);
-          await app.capture(join(evidence, "two-picked.png"));
-          await app.pointer(bx, by, true, "a secondary press on the picked box", true);
-          await app.waitFor(named("delete-ink"), "the ink menu's 「잉크 삭제」", 5000);
+          // The two picks are given again while the ink menu does not come: a press the window
+          // read as the end of another gesture picks nothing, and the menu of the picked strokes is
+          // what says they are picked. A press on the empty slide lets go of what was picked.
+          for (let tries = 1; ; tries++) {
+            await app.pointer(ax, ay);
+            await app.pointer(ax, ay, true, "a press on the first stroke");
+            await app.pointer(bx, by);
+            await app.pointer(bx, by, true, "a ⇧ press on the box's left side", false, ["shift"]);
+            await settle(400);
+            await app.capture(join(evidence, "two-picked.png"));
+            await app.pointer(bx, by, true, "a secondary press on the picked box", true);
+            try {
+              await app.waitFor(named("delete-ink"), "the ink menu's 「잉크 삭제」", 4000);
+              break;
+            } catch (e) {
+              if (tries >= 3) throw e;
+              await app.key(KEY_CODES.Escape, [], "closing the menu");
+              const [ex, ey] = at(0.9, 0.9);
+              await app.pointer(ex, ey);
+              await app.pointer(ex, ey, true, "a press on the empty slide, which lets go of the picks");
+              await settle(500);
+            }
+          }
           await app.capture(join(evidence, "ink-menu.png"));
           const picked = digest(file);
           await app.press(named("delete-ink"), 0, "「잉크 삭제」");
@@ -371,10 +419,15 @@ export const inkScenarios = [
           await settle(2500);
           await app.key(KEY_CODES.P, ["cmd"], "⌘P");
           await stroke(app, w, [[0.2, 0.3], [0.25, 0.31], [0.3, 0.3], [0.35, 0.31], [0.4, 0.3]], "a pen stroke");
+          // The stroke is drawn when the bar's undo can take it back: the question at the end of the
+          // show is asked only of ink that was drawn.
+          await app.until("the stroke taken (「실행 취소」 enabled)", async () => {
+            const undo = await app.find({ role: "AXButton", name: label(ctx, "undo-ink") });
+            return undo !== null && undo.enabled !== false;
+          }, 10000);
           await app.key(KEY_CODES.Escape, [], "Esc: the pen off");
           await settle(500);
-          await app.key(KEY_CODES.Escape, [], "Esc: the show ends");
-          await app.waitFor({ role: "AXStaticText", contains: ctx.t("viewer-show-keep-ink").slice(0, 10) }, "the keep prompt", 20000);
+          await endTheShow(app, { role: "AXStaticText", contains: ctx.t("viewer-show-keep-ink").slice(0, 10) }, evidence, ctx);
           await app.press({ role: "AXButton", name: ctx.t("viewer-show-keep-ink-yes") }, 0, "「예」");
           const failed = ctx.t("viewer-ink-failed", { reason: "" }).trim();
           await app.waitFor({ role: "AXStaticText", contains: failed.slice(0, 10) }, "the bar 「잉크를 저장하지 못했습니다」", 20000);
