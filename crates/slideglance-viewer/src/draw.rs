@@ -65,6 +65,24 @@ impl Viewer {
         }
     }
 
+    /// Whether the tool on draws along the path the pointer takes (the pen, the highlighter, the
+    /// erasers and the selection's lasso): the host then asks the system for every pointer
+    /// event, not the ones it merges while the window is busy.
+    #[must_use]
+    pub fn follows_pointer_path(&self) -> bool {
+        self.tools().is_some_and(|t| {
+            matches!(
+                t.tool,
+                Tool::Pen
+                    | Tool::Highlighter
+                    | Tool::Eraser
+                    | Tool::PartEraser
+                    | Tool::SegmentEraser
+                    | Tool::Select
+            )
+        })
+    }
+
     pub(crate) fn tools_mut(&mut self) -> Option<&mut ShowInk> {
         match (&mut self.show, self.view) {
             (Some(show), _) => Some(&mut show.ink),
@@ -539,6 +557,30 @@ mod tests {
                 v.drawing.tools.ink.strokes(&key).len() <= SLIDE_STROKES,
                 "refusal {k}: the refused strokes are let go"
             );
+        }
+    }
+
+    #[test]
+    fn only_the_tools_that_draw_along_the_path_ask_for_every_pointer_event() {
+        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../slideglance-canvas/tests/deck");
+        let files = slideglance_doc::read_folder(&folder).unwrap();
+        let bytes = slideglance_doc::export_pptx(&files, slideglance_doc::ENTRY, None).unwrap();
+        let mut v = Viewer::default();
+        assert!(v.open_bytes("deck.pptx", bytes, None));
+        for (tool, path) in [
+            (Tool::Arrow, false),
+            (Tool::Pen, true),
+            (Tool::Highlighter, true),
+            (Tool::Eraser, true),
+            (Tool::PartEraser, true),
+            (Tool::SegmentEraser, true),
+            (Tool::Select, true),
+            (Tool::Laser, false),
+            (Tool::Zoom, false),
+        ] {
+            v.drawing.tools.tool = tool;
+            assert_eq!(v.follows_pointer_path(), path, "{tool:?}");
         }
     }
 }

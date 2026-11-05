@@ -11,6 +11,7 @@
 
 use std::ptr::NonNull;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use block2::RcBlock;
 use objc2_app_kit::{NSEvent, NSEventMask, NSEventType};
@@ -88,6 +89,20 @@ pub fn install() -> bool {
     installed
 }
 
+/// Whether the system gives the app every mouse event ([`follow_pointer_path`]) now.
+static EXACT: AtomicBool = AtomicBool::new(false);
+
+/// Asks the system for every mouse-moved and mouse-dragged event while `exact` (a drawing tool
+/// is on), and lets it merge them again when not. By default AppKit merges the events that
+/// queue up while the app is busy into the newest, so a stroke drawn while a frame takes long
+/// loses points and its corners (`+[NSEvent setMouseCoalescingEnabled:]`, which is a setting of
+/// the whole app, so it follows the window in front).
+pub fn follow_pointer_path(exact: bool) {
+    if EXACT.swap(exact, Ordering::Relaxed) != exact {
+        NSEvent::setMouseCoalescingEnabled(!exact);
+    }
+}
+
 /// The click counts of the left mouse-downs since the last call, in the order pressed.
 pub fn take() -> Vec<u32> {
     let now = NSProcessInfo::processInfo().systemUptime();
@@ -133,6 +148,18 @@ mod tests {
             "the burst of the last round only"
         );
         assert!(presses.queued.iter().all(|(_, time)| *time >= 700.0));
+    }
+
+    #[test]
+    fn the_system_merges_mouse_events_unless_a_tool_follows_the_path() {
+        for _ in 0..3 {
+            follow_pointer_path(true);
+            assert!(!NSEvent::isMouseCoalescingEnabled());
+            follow_pointer_path(true);
+            assert!(!NSEvent::isMouseCoalescingEnabled());
+            follow_pointer_path(false);
+            assert!(NSEvent::isMouseCoalescingEnabled());
+        }
     }
 
     #[test]

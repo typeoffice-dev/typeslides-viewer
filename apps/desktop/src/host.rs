@@ -378,6 +378,8 @@ impl Host {
             self.windows[at]
                 .viewer
                 .press_counts(crate::click_counts::take());
+            let exact = self.windows[at].viewer.follows_pointer_path();
+            crate::click_counts::follow_pointer_path(exact);
         }
         self.follow_font_setting(&ctx, at);
         self.follow_fonts(&ctx);
