@@ -587,6 +587,9 @@
     "desktop/presenter-played-slide": {
       "covers": []
     },
+    "desktop/show-skipped-element": {
+      "covers": []
+    },
     "desktop/two-displays": {
       "covers": [
         "frame:뷰어 · 발표자 보기",
