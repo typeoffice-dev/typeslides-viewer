@@ -443,11 +443,15 @@ impl Viewer {
         });
     }
 
-    /// The slide show on the audience's display: its keys run as the presenter view's do.
+    /// The slide show on the audience's display: its keys run as the presenter view's do. The
+    /// all-slides grid is the presenter view's to show while that view stands on its own
+    /// display: the audience keeps the slide, as in PowerPoint; the black and white screens
+    /// cover it.
     pub fn audience(&mut self, ui: &mut Ui) {
         self.keyboard(ui);
         if self.show.is_some() {
-            self.slide_show(ui);
+            let grid = self.presenter_hidden();
+            self.slide_show_with(ui, grid);
         }
     }
 
@@ -461,6 +465,11 @@ impl Viewer {
         }
         let mut pressed = None;
         layout.body(Surface::Presenter, |ui| {
+            // The all-slides grid takes the presenter view's place until a slide is chosen or
+            // Escape closes it.
+            if self.slide_grid(ui) {
+                return;
+            }
             pressed = self.presenter_body(ui);
         });
         if let Some(on) = pressed {
@@ -567,7 +576,10 @@ impl Viewer {
             l.current(),
             Layout::top_down(Align::Min),
             |ui| {
-                pressed = self.play_slide(ui);
+                // A black or white screen covers the slide shown until a press uncovers it.
+                if !self.blank_screen(ui) {
+                    pressed = self.play_slide(ui);
+                }
             },
         );
         // The bottom tools.

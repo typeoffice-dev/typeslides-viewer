@@ -687,9 +687,9 @@ impl Viewer {
                 if response.hovered() {
                     ui.ctx().set_cursor_icon(CursorIcon::None);
                 }
-                // The other screen draws the dot where this one's pointer stands.
-                if tools.pointer != pointer {
-                    tools.pointer = pointer;
+                // The other screen draws the dot where this one's pointer stands; a screen the
+                // pointer is not over leaves the dot to the one it is over.
+                if tools.follow_laser(ui.ctx().viewport_id(), pointer) {
                     ui.ctx().request_repaint();
                 }
             }
@@ -1457,6 +1457,7 @@ impl Viewer {
             _ if tools.held_laser && !down => {
                 tools.held_laser = false;
                 tools.pointer = None;
+                tools.pointer_on = None;
                 tools.swallow_press = true;
             }
             _ => {}

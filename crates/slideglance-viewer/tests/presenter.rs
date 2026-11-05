@@ -440,3 +440,61 @@ fn the_more_options_menu_opens_over_its_button_snapshot() {
     clock_at_zero(&mut h);
     h.snapshot("presenter_more");
 }
+
+/// 「모든 슬라이드」, the all-slides grid's heading.
+const GRID_HEADING: &str = "모든 슬라이드";
+
+#[test]
+fn the_all_slides_button_opens_the_grid_in_the_presenter_view_and_a_slide_pressed_goes_there() {
+    let mut h = presenter("presenter-grid");
+    assert!(h.query_all_by_label(GRID_HEADING).next().is_none());
+    h.get_by_label("모든 슬라이드 보기").click();
+    h.run();
+    h.get_by_label(GRID_HEADING);
+    // The grid takes the presenter view's place: its tools are not drawn under it.
+    assert!(
+        h.query_all_by_label(&text(VIEWER_PRESENTER_NEXT_HEADING))
+            .next()
+            .is_none(),
+        "the presenter view's parts stand under the grid"
+    );
+    h.key_press(egui::Key::Escape);
+    h.run();
+    assert!(h.query_all_by_label(GRID_HEADING).next().is_none());
+    h.get_by_label(&text(VIEWER_PRESENTER_NEXT_HEADING));
+    // A slide pressed in the grid is the one the show goes to.
+    h.get_by_label("모든 슬라이드 보기").click();
+    h.run();
+    h.get_by_label("2").click();
+    h.run();
+    assert!(h.query_all_by_label(GRID_HEADING).next().is_none());
+    h.get_by_label("슬라이드 2/3");
+}
+
+#[test]
+fn the_black_and_white_screens_cover_the_slide_shown_in_the_presenter_view_until_pressed() {
+    for (command, name) in [
+        (Command::BlackScreen, "검은 화면"),
+        (Command::WhiteScreen, "흰 화면"),
+    ] {
+        let mut h = presenter("presenter-cover");
+        assert!(run(&mut h, command));
+        h.get_by_label(name).click();
+        h.run();
+        assert!(
+            h.query_all_by_label(name).next().is_none(),
+            "the {name} stays after a press on it"
+        );
+        // The rest of the view is there under the cover and after it.
+        h.get_by_label(&text(VIEWER_PRESENTER_NEXT_HEADING));
+    }
+}
+
+#[test]
+fn the_cover_leaves_the_presenter_views_tools_pressable() {
+    let mut h = presenter("presenter-cover-tools");
+    assert!(run(&mut h, Command::BlackScreen));
+    h.get_by_label(&text(VIEWER_COMMAND_NEXT)).click();
+    h.run();
+    h.get_by_label("슬라이드 2/3");
+}

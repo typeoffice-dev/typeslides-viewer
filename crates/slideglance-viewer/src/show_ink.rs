@@ -29,7 +29,7 @@
 
 use std::collections::HashMap;
 
-use egui::{Pos2, Rect, Vec2, pos2, vec2};
+use egui::{Pos2, Rect, Vec2, ViewportId, pos2, vec2};
 use slideglance_look::tokens::show::{SLIDE_ZOOM, ZOOM_ARROW_STEP};
 use slideglance_model::ink::InkEffect;
 
@@ -741,6 +741,9 @@ pub(crate) struct ShowInk {
     pub(crate) ink: Ink,
     /// Where the laser pointer stands, in slide heights of the slide shown.
     pub(crate) pointer: Option<Pos2>,
+    /// The surface (window) whose pointer stands at [`ShowInk::pointer`]: the others draw the
+    /// dot there and do not clear it.
+    pub(crate) pointer_on: Option<ViewportId>,
     pub(crate) zoom: Option<SlideZoom>,
     pub(crate) blank: Option<Blank>,
     /// Whether the all-slides grid covers the show.
@@ -799,6 +802,7 @@ impl ShowInk {
             laser,
             ink: Ink::default(),
             pointer: None,
+            pointer_on: None,
             zoom: None,
             blank: None,
             grid: false,
@@ -831,6 +835,7 @@ impl ShowInk {
         };
         if self.tool != Tool::Laser {
             self.pointer = None;
+            self.pointer_on = None;
         }
         if self.tool != Tool::Zoom {
             self.zoom = None;
@@ -877,6 +882,30 @@ impl ShowInk {
         self.ink.finish();
         self.zoom = None;
         self.pointer = None;
+        self.pointer_on = None;
+    }
+
+    /// Takes the pointer `pointer` (slide heights) that the surface `surface` reads over its
+    /// slide, `None` where it is not over it. A show on two displays draws the slide on each:
+    /// the dot follows the pointer of the surface it is over, and a surface the pointer is not
+    /// over leaves it where the other put it. Answers whether the dot moved.
+    pub(crate) fn follow_laser(&mut self, surface: ViewportId, pointer: Option<Pos2>) -> bool {
+        match pointer {
+            Some(at) => {
+                if self.pointer == Some(at) && self.pointer_on == Some(surface) {
+                    return false;
+                }
+                self.pointer = Some(at);
+                self.pointer_on = Some(surface);
+                true
+            }
+            None if self.pointer_on == Some(surface) && self.pointer.is_some() => {
+                self.pointer = None;
+                self.pointer_on = None;
+                true
+            }
+            None => false,
+        }
     }
 }
 
@@ -1070,6 +1099,26 @@ mod tests {
         assert!(tools.escape());
         assert_eq!(tools.tool, Tool::Arrow);
         assert!(!tools.escape());
+    }
+
+    #[test]
+    fn the_laser_dot_follows_the_surface_the_pointer_is_over_and_the_other_leaves_it() {
+        let presenter = ViewportId::from_hash_of("presenter");
+        let audience = ViewportId::from_hash_of("audience");
+        let mut tools = ShowInk::default();
+        let at = pos2(0.4, 0.3);
+        assert!(tools.follow_laser(presenter, Some(at)));
+        assert!(!tools.follow_laser(presenter, Some(at)), "unmoved");
+        // The audience's slide has no pointer over it: the dot stays where the presenter's is.
+        assert!(!tools.follow_laser(audience, None));
+        assert_eq!(tools.pointer, Some(at));
+        // The pointer leaves the presenter's slide: the dot goes.
+        assert!(tools.follow_laser(presenter, None));
+        assert_eq!(tools.pointer, None);
+        // The pointer over the audience's slide takes the dot, which the presenter's leaves.
+        assert!(tools.follow_laser(audience, Some(at)));
+        assert!(!tools.follow_laser(presenter, None));
+        assert_eq!(tools.pointer, Some(at));
     }
 
     #[test]

@@ -604,11 +604,16 @@ impl Viewer {
     /// The slide show: the slide fitted to the whole screen on black, inside the safe-area
     /// insets with its tools; a press on it steps on.
     pub(crate) fn slide_show(&mut self, ui: &mut Ui) {
+        self.slide_show_with(ui, true);
+    }
+
+    /// The slide show, with the all-slides grid over it when it is open and `grid` allows it.
+    pub(crate) fn slide_show_with(&mut self, ui: &mut Ui, grid: bool) {
         let ctx = ui.ctx().clone();
         let screen = ui.max_rect().intersect(ctx.content_rect());
         // The grid and the blank screens cover the show and its tools bar (PowerPoint 16.114
         // shows no bar over a black screen, measured).
-        if self.slide_grid(ui) || self.blank_screen(ui) {
+        if (grid && self.slide_grid(ui)) || self.blank_screen(ui) {
             return;
         }
         let mut pressed = None;
