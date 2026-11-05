@@ -389,7 +389,7 @@ export const playbackScenarios = [
       const evidence = join(ctx.evidence, "colour");
       mkdirSync(evidence, { recursive: true });
       const refs = join(dir, "refs");
-      execFileSync(sg, ["render", original, "--out", refs, "--format", "png", "--scale", "1", "--at", "1,1,0", "--at", "1,1,1000"]);
+      execFileSync(sg, ["render", deck, "--out", refs, "--format", "png", "--scale", "1", "--at", "1,1,0", "--at", "1,1,1000"]);
       const before = readPng(join(refs, "slide-1-step-1-0ms.png"));
       const after = readPng(join(refs, "slide-1-step-1-1000ms.png"));
       const slidePx = [after.width, after.height];
@@ -481,7 +481,7 @@ with zipfile.ZipFile(src) as z, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) 
       mkdirSync(evidence, { recursive: true });
       const refs = join(dir, "refs");
       const fonts = { ...process.env, SLIDEGLANCE_FONTS: ctx.lane.fonts };
-      execFileSync(sg, ["render", deck, "--out", refs, "--format", "png", "--scale", "1",
+      execFileSync(sg, ["render", original, "--out", refs, "--format", "png", "--scale", "1",
         "--transition", "10", "1000", "--transition", "12", "1000",
         "--at", "9,0,0", "--at", "10,0,0", "--at", "11,0,0", "--at", "12,0,0"], { env: fonts });
       const ref = (name) => readPng(join(refs, `${name}.png`));
