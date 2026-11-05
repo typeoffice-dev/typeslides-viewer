@@ -13,7 +13,8 @@
 //! Layers compose with the source-over rule the backend draws with, so the picture is the
 //! whole list's within one level of each channel's rounding.
 //!
-//! Bound: [`PLAYED_SLOTS`] places drawn (the show's slide and the presenter's preview), the
+//! Bound: [`PLAYED_SLOTS`] places drawn (the show's slide on the audience's display and in the
+//! presenter view, and the presenter's preview), the
 //! one used longest ago released first; at most [`MAX_LAYERS`] layers a place, past which the
 //! elements that did not move this frame are drawn together; and the budget's bytes of pixels
 //! in all, past which a place is drawn as one layer: [`PLAYED_BUDGET`], or [`SHOW_LAYERS`]
@@ -62,8 +63,11 @@ use crate::ahead::{Drawers, LAYERS_IN_FLIGHT, LayerJob};
 use crate::drawn::{CanvasError, DrawnSlide};
 use crate::layer_pixels::{PixelBox, Pixels, box_bytes, draw, over, reach, upload, upload_image};
 
-/// The most places the cache draws played slides in at once.
-pub const PLAYED_SLOTS: usize = 2;
+/// The most places the cache draws played slides in at once: the show's slide on the audience's
+/// display, the same slide in the presenter view and the presenter's preview of the next one.
+/// With fewer, the three places released each other's layers every frame, which a window that
+/// had already put them in its frame then drew from layers no longer there.
+pub const PLAYED_SLOTS: usize = 3;
 
 /// The most scenes drawn ahead at once: the change into the next slide, its first step and
 /// the previous slide at the step it ended on.
