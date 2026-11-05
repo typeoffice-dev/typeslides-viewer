@@ -20,6 +20,7 @@ import { perfScenarios } from "./perf.mjs";
 import { pictureScenarios } from "./pictures.mjs";
 import { playbackScenarios } from "./playback.mjs";
 import { presenterScenarios } from "./presenter.mjs";
+import { presenterPointerScenarios } from "./presenter-pointer.mjs";
 import { selectScenarios } from "./select.mjs";
 import { settingsScenarios } from "./settings.mjs";
 import { showToolsScenarios } from "./showtools.mjs";
@@ -45,6 +46,7 @@ export function desktopScenarios() {
     ...playbackScenarios,
     ...perfScenarios,
     ...presenterScenarios,
+    ...presenterPointerScenarios,
     ...linkScenarios,
     ...mediaScenarios,
     ...pictureScenarios,

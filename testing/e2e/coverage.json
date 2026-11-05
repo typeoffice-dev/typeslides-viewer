@@ -1115,6 +1115,16 @@
         "frame:뷰어 웹 · 슬라이드 쇼 · 도구 막대",
         "frame:뷰어 웹 · 슬라이드 쇼 · 동영상"
       ]
+    },
+    "desktop/presenter-pointer": {
+      "covers": [
+        "state:슬라이드 쇼와 발표자 보기 · 발표자 보기 · 모든 슬라이드",
+        "state:슬라이드 쇼와 발표자 보기 · 발표자 보기 · 검은 화면 · 흰 화면",
+        "state:슬라이드 쇼와 발표자 보기 · 발표자 보기 · 레이저 포인터"
+      ]
+    },
+    "desktop/presenter-pointer-two-displays": {
+      "covers": []
     }
   },
   "waiting": {}
