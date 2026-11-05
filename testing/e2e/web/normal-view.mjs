@@ -12,7 +12,7 @@ import { devices, webkit } from "playwright-core";
 import { readPng } from "../lib/png.mjs";
 import { serve } from "../lib/serve.mjs";
 import { StepError } from "../desktop/app.mjs";
-import { DECK_NAME, attempts } from "../desktop/helpers.mjs";
+import { DECK_NAME, attempts, check } from "../desktop/helpers.mjs";
 import { VIEWPORT, WebPage, usingPage } from "./page.mjs";
 import { chord } from "./scenarios.mjs";
 
@@ -403,6 +403,42 @@ export function normalViewScenarios() {
             throw new Error(`the frame leaves ${held(frame).toFixed(1)} points around its fitted slide, the page ${held(page).toFixed(1)}`);
           }
         });
+      },
+    },
+    {
+      // The show in WebKit (V35), with no stub: the key that starts it asks for the page's full
+      // screen, which WebKit declines for this page, so the show fills the page; the page's own
+      // bar is not drawn while it runs, and Esc ends the show.
+      id: "web/show-full-screen-webkit",
+      async run(ctx) {
+        const { page, errors, close } = await openOnIpad(ctx, ctx.decks.featurePptx);
+        try {
+          const first = await settled(page);
+          const fullscreen = () => page.evaluate(() => (document.fullscreenElement ?? document.webkitFullscreenElement) != null);
+          const offered = await page.evaluate(() => Boolean(document.fullscreenEnabled || document.webkitFullscreenEnabled));
+          await page.keyboard.press(chord(ctx, "from-start"));
+          await changedFrom(page, first, "「처음부터」");
+          await sleep(1500);
+          const took = await fullscreen();
+          ctx.rec.notes.push(`WebKit offers full screen: ${offered}; the page took it: ${took}`);
+          check(took === offered, `WebKit offers full screen ${offered} and the page took it ${took}`);
+          const shot = join(ctx.evidence, "web-ipad-show.png");
+          await page.screenshot({ path: shot });
+          const image = readPng(shot);
+          const scale = image.width / page.viewportSize().width;
+          // The show fills the page: the corners and the centre of the top edge are the show's black.
+          for (const [x, y] of [[4, 4], [page.viewportSize().width / 2, 4], [page.viewportSize().width - 4, page.viewportSize().height - 4]]) {
+            const at = colourAt(image, x * scale, y * scale);
+            check(Math.max(...at) < 40, `the page is drawn over the show at ${x},${y} (${at})`);
+          }
+          await page.keyboard.press("Escape");
+          const back = await settled(page);
+          check(back === first, "Esc did not end the show");
+          check(!(await fullscreen()), "the page stayed in full screen after the show");
+          if (errors.length) throw new Error(errors.join("; "));
+        } finally {
+          await close();
+        }
       },
     },
     {

@@ -1039,6 +1039,9 @@
         "command:segment-eraser@web"
       ]
     },
+    "web/show-full-screen-webkit": {
+      "covers": []
+    },
     "web/show-full-screen-refused": {
       "covers": [
         "frame:뷰어 웹 · 전체 화면이 없는 쇼"
