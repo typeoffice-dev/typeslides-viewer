@@ -581,6 +581,9 @@
         "state:슬라이드 쇼와 발표자 보기 · 발표자 보기 · 노트 없음"
       ]
     },
+    "desktop/presenter-played-slide": {
+      "covers": []
+    },
     "desktop/two-displays": {
       "covers": [
         "frame:뷰어 · 발표자 보기",

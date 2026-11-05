@@ -9,7 +9,9 @@
 // sent to the main display through 「쇼를 띄울 디스플레이」, which leaves the presenter view on
 // the added one.
 
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { readPng } from "../lib/png.mjs";
 import { StepError } from "./app.mjs";
 import { escapeTo, waitShown } from "./commands.mjs";
 import {
@@ -114,6 +116,41 @@ export async function showOnMainDisplay(ctx, app) {
   await waitData(app, "settings.json", (v) => v.show_display?.named === items[0].title, "settings.json to name the main display for the show");
   await app.press({ role: "AXRadioButton", name: ctx.t("viewer-settings-back") });
   return items[0].title;
+}
+
+/// A slide whose first effect, a click away, plays for a minute, so the slide is drawn by its
+/// playing frames, not as a picture at rest, and so is the slide before any click, whose effect
+/// has not played yet: the presenter view's slide, the slide show and the presenter's preview of
+/// the next slide each stand as a played place of the cache.
+const animated = (name, key) => `import { Animate, Fade, Shape, Slide } from "@slideglance/components";
+
+export default function ${name}() {
+  return (
+    <Slide layout="title-content" key="${key}">
+      <Shape key="bar" frame={{ x: "2cm", y: "5cm", width: "20cm", height: "4cm" }} geometry="rect" fill={{ scheme: "accent1" }} />
+      <Animate>
+        <Fade target="bar" duration={60} />
+      </Animate>
+    </Slide>
+  );
+}
+`;
+
+/// The share of the pixels of `rect` (x, y, width, height in window points) of the capture
+/// `file`, `scale` pixels a point, that are white: a slide's paper against the presenter view's
+/// dark ground.
+function whiteShare(file, scale, [x, y, w, h]) {
+  const image = readPng(file);
+  let white = 0;
+  let all = 0;
+  for (let py = Math.round(y * scale); py < Math.round((y + h) * scale); py += 4) {
+    for (let px = Math.round(x * scale); px < Math.round((x + w) * scale); px += 4) {
+      const i = (py * image.width + px) * 4;
+      if (image.data[i] > 235 && image.data[i + 1] > 235 && image.data[i + 2] > 235) white += 1;
+      all += 1;
+    }
+  }
+  return white / all;
 }
 
 export const presenterScenarios = [
@@ -317,6 +354,45 @@ export const presenterScenarios = [
           // The window takes the screen in an animation; keys wait for it to end.
           await settle(1500);
           await escapeTo(ctx, app, "Normal");
+        });
+      } finally {
+        await display.stop();
+      }
+    },
+  },
+  {
+    // Two displays and a slide that plays on its own: the presenter view draws the slide in its
+    // place beside the slide show, whose screen and the preview of the next slide are played
+    // places too; none of the three may release another's layers, which left the presenter view's
+    // slide empty.
+    id: "desktop/presenter-played-slide",
+    async run(ctx) {
+      const display = await ctx.lane.addDisplay(SCREEN[0], SCREEN[1]);
+      try {
+        const deck = ctx.copy(ctx.decks.frame, DECK_NAME);
+        writeFileSync(join(deck, "slides", "animated.tsx"), animated("Animated", "animated"));
+        writeFileSync(join(deck, "slides", "animated-next.tsx"), animated("AnimatedNext", "animated-next"));
+        const entry = join(deck, "deck.tsx");
+        writeFileSync(
+          entry,
+          readFileSync(entry, "utf8")
+            .replace('import Cover from "./slides/cover";', 'import Animated from "./slides/animated";\nimport AnimatedNext from "./slides/animated-next";\nimport Cover from "./slides/cover";')
+            .replace("      <Cover />", "      <Animated />\n      <AnimatedNext />\n      <Cover />"),
+        );
+        await using(await start(ctx, { args: [deck] }), async (app) => {
+          await settle(3000);
+          await showOnMainDisplay(ctx, app);
+          await app.press(button(ctx, "presenter"));
+          const w = await waitWindows(app, 2, SCREEN, "the presenter view and the slide show");
+          await app.press(button(ctx, "next"));
+          await settle(4000);
+          const file = join(ctx.evidence, "desktop-presenter-played.png");
+          await app.captureWindow(w.on[0], file);
+          // The slide's place in the presenter view (viewer.md 「치수」 발표자 보기, scaled).
+          const share = whiteShare(file, 1, [(24 / 2560) * SCREEN[0], (112 / 1440) * SCREEN[1], (1513 / 2560) * SCREEN[0], (851 / 1440) * SCREEN[1]]);
+          ctx.rec.notes.push(`the white share of the presenter view's slide place: ${share.toFixed(2)}`);
+          check(share > 0.2, `the presenter view's slide place is empty (white share ${share.toFixed(2)})`);
+          await escapeTo(ctx, app, "Normal", "the window back after the show");
         });
       } finally {
         await display.stop();
