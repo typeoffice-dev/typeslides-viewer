@@ -1124,7 +1124,10 @@
       ]
     },
     "desktop/presenter-pointer-two-displays": {
-      "covers": []
+      "covers": [
+        "frame:뷰어 · 발표자 보기 · 검은 화면",
+        "frame:뷰어 · 발표자 보기 · 모든 슬라이드"
+      ]
     }
   },
   "waiting": {}

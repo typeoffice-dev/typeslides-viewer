@@ -131,7 +131,7 @@ function failures() {
 }
 
 /// Presses every control of the presenter view, which stands in `app`'s window or on a display.
-async function everyControl(ctx, app, where, grab) {
+async function everyControl(ctx, app, where, grab, grabAudience) {
   const notes = ctx.rec.notes;
   const NOTES_TEXT = { role: "AXStaticText", contains: "전년 대비" };
 
@@ -180,6 +180,15 @@ async function everyControl(ctx, app, where, grab) {
     const cover = { role: "AXImage", name: ctx.t("viewer-command-black-screen") };
     await app.waitFor(cover, "the black cover", 6000);
     await settle(500);
+    // The presenter view's slide shown is black and the rest of the view stays; the audience's
+    // display is black all over (the frame 「뷰어 · 발표자 보기 · 검은 화면」).
+    const black = (shot) => shareOf(shot, (r, g, b) => r < 8 && g < 8 && b < 8);
+    const presenter = await grab(`${where}-black`);
+    check(black(presenter) > 0.3 && black(presenter) < 0.9, `the black cover covers ${(black(presenter) * 100).toFixed(1)}% of the presenter view`);
+    if (grabAudience) {
+      const audience = await grabAudience(`${where}-black-audience`);
+      check(black(audience) > 0.99, `the audience's display is ${(black(audience) * 100).toFixed(1)}% black under the black screen`);
+    }
     await click(app, cover, "the black cover pressed");
     await app.waitGone(cover, "the black cover gone", 6000);
   });
@@ -311,7 +320,11 @@ export const presenterPointerScenarios = [
             const w = await windowsBy(app, SCREEN);
             return readPng((await app.captureWindow(w.on[0], join(evidence, `${name}.png`))).file);
           };
-          await everyControl(ctx, app, "two displays", grab);
+          const grabAudience = async (name) => {
+            const w = await windowsBy(app, SCREEN);
+            return readPng((await app.captureWindow(w.off[0], join(evidence, `${name}.png`))).file);
+          };
+          await everyControl(ctx, app, "two displays", grab, grabAudience);
           failures();
           await app.captureWindow((await windowsBy(app, SCREEN)).on[0], join(ctx.evidence, "presenter-pointer", "before-swap.png")).catch(() => {});
           await click(app, control(ctx, "swap-displays"), "「화면 전환」");

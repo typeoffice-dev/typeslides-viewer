@@ -14,6 +14,8 @@
 //! | 「뷰어 · 설정 · 슬라이드 쇼」 | `settings_show` |
 //! | 「뷰어 · 발표자 보기 · 펜」 | `presenter_pen` |
 //! | 「뷰어 · 발표자 보기 · 기타 옵션」 | `presenter_more` |
+//! | 「뷰어 · 발표자 보기 · 검은 화면」 | `presenter_black` |
+//! | 「뷰어 · 발표자 보기 · 모든 슬라이드」 | `presenter_grid` |
 #![cfg(not(target_arch = "wasm32"))]
 
 #[path = "../../slideglance-look/tests/common/pseudo.rs"]
@@ -497,4 +499,27 @@ fn the_cover_leaves_the_presenter_views_tools_pressable() {
     h.get_by_label(&text(VIEWER_COMMAND_NEXT)).click();
     h.run();
     h.get_by_label("슬라이드 2/3");
+}
+
+#[test]
+fn the_black_screen_covers_the_slide_shown_in_the_presenter_view_snapshot() {
+    let frame = "뷰어 · 발표자 보기 · 검은 화면";
+    let mut h = presenter_of_frames("presenter-black", frame);
+    assert!(run(&mut h, Command::BlackScreen));
+    h.get_by_label("검은 화면");
+    support::board::hold(&mut h, frame, &presenter_options());
+    clock_at_zero(&mut h);
+    h.snapshot("presenter_black");
+}
+
+#[test]
+fn the_all_slides_grid_takes_the_presenter_views_place_snapshot() {
+    let frame = "뷰어 · 발표자 보기 · 모든 슬라이드";
+    let mut h = presenter_of_frames("presenter-grid-frame", frame);
+    h.get_by_label("모든 슬라이드 보기").click();
+    h.run();
+    settle(&mut h, |s| &s.viewer);
+    h.get_by_label("2");
+    support::board::hold(&mut h, frame, &support::board::Options::new());
+    h.snapshot("presenter_grid");
 }
