@@ -389,7 +389,7 @@ export const playbackScenarios = [
       const evidence = join(ctx.evidence, "colour");
       mkdirSync(evidence, { recursive: true });
       const refs = join(dir, "refs");
-      execFileSync(sg, ["render", deck, "--out", refs, "--format", "png", "--scale", "1", "--at", "1,1,0", "--at", "1,1,1000"]);
+      execFileSync(sg, ["render", original, "--out", refs, "--format", "png", "--scale", "1", "--at", "1,1,0", "--at", "1,1,1000"]);
       const before = readPng(join(refs, "slide-1-step-1-0ms.png"));
       const after = readPng(join(refs, "slide-1-step-1-1000ms.png"));
       const slidePx = [after.width, after.height];
@@ -460,7 +460,23 @@ export const playbackScenarios = [
       const builder = join(dirname(ctx.decks.quarterly), "..", "..");
       const dir = ctx.folder("morph");
       const deck = join(dir, "morph.pptx");
-      copyFileSync(join(builder, "testing", "vrt", "cases", "playback-morph", "deck.pptx"), deck);
+      const original = join(dir, "morph-original.pptx");
+      copyFileSync(join(builder, "testing", "vrt", "cases", "playback-morph", "deck.pptx"), original);
+      // The slide before each morph advances after 4 s instead of 1 s, so the morph of 2 s starts
+      // late enough for the window to be on the whole screen and capturing, as the loaded machine's
+      // window takes a while to get there and the captures come about once a second.
+      execFileSync("python3", ["-I", "-c", `
+import sys, zipfile
+src, dst = sys.argv[1:3]
+with zipfile.ZipFile(src) as z, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as out:
+    for item in z.infolist():
+        data = z.read(item.filename)
+        if item.filename in ("ppt/slides/slide9.xml", "ppt/slides/slide11.xml"):
+            text = data.decode("utf-8")
+            assert 'advTm="1000"' in text, item.filename
+            data = text.replace('advTm="1000"', 'advTm="4000"', 1).encode("utf-8")
+        out.writestr(item, data)
+`, original, deck]);
       const evidence = join(ctx.evidence, "morph");
       mkdirSync(evidence, { recursive: true });
       const refs = join(dir, "refs");
@@ -494,7 +510,7 @@ export const playbackScenarios = [
           // capture converted in the loop takes longer than the morph lasts.
           const files = [];
           const began = Date.now();
-          while (Date.now() - started < 5000) {
+          while (Date.now() - started < 9000) {
             const file = join(evidence, `${name}-${files.length}.png`);
             try {
               grab(number, file);
