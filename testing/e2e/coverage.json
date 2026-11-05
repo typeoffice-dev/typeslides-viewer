@@ -379,6 +379,9 @@
     "web/show-grid-scroll": {
       "covers": []
     },
+    "web/show-skipped-element": {
+      "covers": []
+    },
     "web/show-line-wipe": {
       "covers": []
     },

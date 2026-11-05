@@ -1143,6 +1143,10 @@ impl Viewer {
             {
                 #[cfg(not(target_arch = "wasm32"))]
                 log::warn!("slide {slide}: an element is left out of the show: {cause}");
+                #[cfg(target_arch = "wasm32")]
+                web_sys::console::warn_1(
+                    &format!("slide {slide}: an element is left out of the show: {cause}").into(),
+                );
             }
         }
         if !skipped.is_empty() {
