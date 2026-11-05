@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { DECK_NAME, KEY_CODES, check, chords, settle, start, using } from "./helpers.mjs";
 import { mediaDecks } from "./media.mjs";
 import { waitShown } from "./commands.mjs";
+import { TEXT_REASON } from "./settings.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -58,7 +59,22 @@ export const skippedScenarios = [
         check(a[0] > 0.9, "the left box is not drawn");
         check(a[2] > 0.9, "the right box did not fade in: the other effect was not drawn");
         check(a[1] < 0.1, "the middle box, whose effect cannot be drawn, is still drawn");
+        // The show ended, the window it returns to tells it once by an information bar, named for
+        // the screen reader (viewer.md 「그리지 못한 슬라이드」), and the frame holds its bar.
         await app.key(KEY_CODES.Escape);
+        await waitShown(ctx, app, "Normal", "the window back after the show");
+        const said = ctx.t("viewer-slide-partial", { number: 1 });
+        await app.waitFor({ contains: said }, `the bar 「${said}」`, 15000);
+        const names = (await app.all({ contains: said })).length;
+        check(names === 1, `the bar is named ${names} times, not once`);
+        await settle(600);
+        const shot = await app.capture(join(ctx.evidence, "desktop-skipped-bar.png"));
+        await ctx.compare(ctx.rec, shot, "뷰어 · 효과를 그리지 못한 요소를 뺌", {
+          regions: [[250, 73, 1350, 44]],
+          // The frame's example slide is 3 and the deck here puts the left-out element on slide 1.
+          ignore: [/^슬라이드 \d+에서 효과를 그리지 못한 요소는 빼고 그렸습니다\.$/],
+          reason: `${TEXT_REASON}; the bar's row only: the frame's slides are the example deck's`,
+        });
       });
     },
   },

@@ -478,6 +478,36 @@ fn a_slide_drawn_without_an_element_says_so_once_however_many_frames_repeat_it()
 }
 
 #[test]
+fn a_slide_drawn_without_an_element_is_told_by_one_bar_the_window_names_once() {
+    let mut v = viewer(&MotionDeck::default(), "play-skipped-bar");
+    let left_out = [Skipped {
+        key: "steps/a".to_owned(),
+        error: PlaybackError::SizeMismatch,
+    }];
+    for _ in 0..200 {
+        v.drew_without(1, &left_out);
+    }
+    let bar = v.bar().expect("the window shows a bar");
+    assert_eq!(bar.kind, slideglance_look::widgets::MessageKind::Info);
+    assert_eq!(
+        bar.message.key,
+        slideglance_viewer::keys::VIEWER_SLIDE_PARTIAL
+    );
+    let mut h = framed(v, Language::Korean, (1280.0, 800.0));
+    h.run();
+    let said = "슬라이드 2에서 효과를 그리지 못한 요소는 빼고 그렸습니다.";
+    assert_eq!(
+        h.query_all_by_label(said).count(),
+        1,
+        "the bar is named once, for 200 frames of one cause"
+    );
+    // The same cause again tells nothing more.
+    h.state_mut().viewer.drew_without(1, &left_out);
+    h.run();
+    assert_eq!(h.query_all_by_label(said).count(), 1);
+}
+
+#[test]
 fn the_show_starts_with_the_first_slides_transition_from_black() {
     let ctx = Context::default();
     let deck = MotionDeck {
