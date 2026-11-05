@@ -74,6 +74,12 @@ export const drawScenarios = [
             const [x, y, w, h] = found.map((n) => n.frame).sort((a, b) => b[2] * b[3] - a[2] * a[3])[0];
             return { at: (sx, sy) => [x + sx * w, y + sy * h] };
           };
+          // A tool's button is pressed and the tool waited for to be on before the next drag: a
+          // drag the window reads while it is still taking the press is not the tool's.
+          const toolOn = async (id, what) => {
+            await app.press(named(id), 0, what);
+            await app.until(`${what} published as on`, async () => on(await app.find(named(id))), 5000);
+          };
           const draw = async (points, what) => {
             const s = await slide();
             await app.path(points.map(([sx, sy]) => s.at(sx, sy)), what, true, 120);
@@ -83,6 +89,9 @@ export const drawScenarios = [
           // 「그리기」 opens the ink tools bar and turns the pen on; the view tools bar stays shut.
           await app.press(named("draw"), 0, "the toolbar's 「그리기」");
           await app.waitFor(named("ink-select"), "the ink tools bar's 「잉크 선택」", 5000);
+          // The pen the button turned on is published as on before the first drag: a drag the
+          // window reads while it is still taking the press is not the pen's.
+          await app.until("the pen published as on", async () => on(await app.find(named("pen"))), 5000);
           check((await app.all(grip)).length === 1, "one bar, the ink tools bar, has its grip");
           const listBefore = await app.capture(join(evidence, "ink-bar.png"));
 
@@ -148,7 +157,7 @@ export const drawScenarios = [
           check(digest(file) === off, "a drag with no tool on wrote the file");
 
           // The highlighter from the bar draws a part of its own.
-          await app.press(named("highlighter"), 0, "the bar's 「형광펜」");
+          await toolOn("highlighter", "the bar's 「형광펜」");
           await draw([[0.2, 0.8], [0.3, 0.8], [0.4, 0.8]], "a highlighter stroke");
           await app.until("the highlighter's part written", async () => inkParts(file) === before + 2, 30000);
 
@@ -166,7 +175,7 @@ export const drawScenarios = [
           await app.waitFor(named("ink-select"), "the bar at the left again", 5000);
 
           // The segment eraser from the bar takes a stroke whole where nothing crosses it.
-          await app.press(named("segment-eraser"), 0, "the bar's 「세그먼트 지우개」");
+          await toolOn("segment-eraser", "the bar's 「세그먼트 지우개」");
           await settle(600);
           await app.capture(join(evidence, "segment-eraser.png"));
           check(on(await app.find(named("segment-eraser"))), "the bar's 「세그먼트 지우개」 is not published as on");
@@ -181,7 +190,7 @@ export const drawScenarios = [
 
           // 「잉크 선택」: a lasso drawn round the first stroke and still held (the tool's drag is no text
           // selection), then let go: the stroke is picked and Delete takes it out of the file.
-          await app.press(named("ink-select"), 0, "the bar's 「잉크 선택」");
+          await toolOn("ink-select", "the bar's 「잉크 선택」");
           const lasso = await slide();
           // Each side in eight steps: the window samples the pointer once a frame.
           const corners = [[0.15, 0.22], [0.47, 0.22], [0.47, 0.38], [0.15, 0.38], [0.16, 0.23]];
