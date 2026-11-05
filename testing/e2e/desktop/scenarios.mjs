@@ -27,6 +27,7 @@ import { showToolsScenarios } from "./showtools.mjs";
 import { unlockingScenarios } from "./unlocking.mjs";
 import { variantsScenarios } from "./variants.mjs";
 import { windowScenarios } from "./window.mjs";
+import { skippedScenarios } from "./skipped.mjs";
 
 export function desktopScenarios() {
   return [
@@ -46,6 +47,7 @@ export function desktopScenarios() {
     ...playbackScenarios,
     ...perfScenarios,
     ...presenterScenarios,
+    ...skippedScenarios,
     ...presenterPointerScenarios,
     ...linkScenarios,
     ...mediaScenarios,
