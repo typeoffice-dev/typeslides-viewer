@@ -258,3 +258,71 @@ fn a_warning_of_a_write_is_told_in_a_bar_and_the_tool_stays_on() {
     assert!(viewer(&h).checked(Command::Pen), "the tool is still on");
     assert!(viewer(&h).checked(Command::Draw));
 }
+
+/// The ink tools bar covers the slide, so a stroke cannot start under it: a drag that starts on
+/// one of its buttons and crosses the slide draws nothing.
+#[test]
+fn a_stroke_cannot_start_under_the_bar() {
+    let (mut h, _, slide) = drawing("rules-draw-under-bar");
+    let pen = l10n().text(Command::Pen.spec().label).as_str().to_owned();
+    let button = h.get_by_label(&pen).rect();
+    assert!(
+        slide.contains(button.center()),
+        "the bar stands over the slide: {button:?} {slide:?}"
+    );
+    let mut points = vec![button.center()];
+    points.extend(line(slide, 0.3, 0.7, 0.5));
+    drag(&mut h, &points);
+    area(&h, VIEWER_DRAW_AREA_PEN, 0);
+    wait(&mut h);
+    assert!(
+        traces(viewer(&h)).is_empty(),
+        "a drag that started under the bar drew a stroke"
+    );
+    // The same stroke from a point of the slide the bar does not cover draws.
+    drag(&mut h, &line(slide, 0.3, 0.7, 0.5));
+    until(&mut h, |v| traces(v) == [1]);
+}
+
+/// How many pixels of the frame inside `r` lean to red: the pen's colour, antialiased.
+fn reddish(h: &mut Harness<'static, Framed>, r: Rect) -> usize {
+    let image = h.render().expect("the frame renders");
+    let mut n = 0;
+    for y in (r.top() as u32)..(r.bottom() as u32) {
+        for x in (r.left() as u32)..(r.right() as u32) {
+            let [red, green, blue, _] = image.get_pixel(x, y).0;
+            if i32::from(red) > i32::from(green) + 40 && i32::from(red) > i32::from(blue) + 40 {
+                n += 1;
+            }
+        }
+    }
+    n
+}
+
+/// The slide list's preview draws the ink the build holds: not the stroke on its way to the
+/// session, which only the slide area draws, and the preview of the slide takes the stroke
+/// when the session's answer comes.
+#[test]
+fn the_slide_list_draws_built_ink_and_not_the_stroke_on_its_way() {
+    let (mut h, _, slide) = drawing("rules-draw-list-ink");
+    let tile = h
+        .query_all_by_role(Role::ListItem)
+        .next()
+        .expect("the list's first preview")
+        .rect();
+    let base = reddish(&mut h, tile);
+    drag(&mut h, &line(slide, 0.1, 0.9, 0.5));
+    if traces(viewer(&h)).is_empty() {
+        assert_eq!(
+            reddish(&mut h, tile),
+            base,
+            "the preview drew the stroke the session had not answered for"
+        );
+    }
+    until(&mut h, |v| traces(v) == [1]);
+    settle(&mut h, |s| &s.viewer);
+    assert!(
+        reddish(&mut h, tile) > base,
+        "the preview took the stroke once the session answered"
+    );
+}
