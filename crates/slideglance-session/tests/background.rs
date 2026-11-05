@@ -150,9 +150,30 @@ fn held_changes_wait_until_they_are_applied() {
     assert!(holds_title(&built, "Held"));
 }
 
+/// Adds `count` slides of text to the deck at `root`, so that building it costs far more than
+/// the call that starts the thread may.
+fn enlarge(root: &Path, count: usize) {
+    let file = root.join("deck.tsx");
+    let source = std::fs::read_to_string(&file).unwrap();
+    let mut slides = String::new();
+    for i in 0..count {
+        slides.push_str(&format!(
+            "    <Slide layout=\"title-content\" key=\"many-{i}\">\n      <Title>Slide {i}</Title>\n      <TextBox key=\"body\" frame={{{{ x: \"2cm\", y: \"5cm\", width: \"20cm\", height: \"8cm\" }}}}>\n        <P>Sales grew in every region this quarter, led by the north, and costs held in slide {i}.</P>\n        <P>The second paragraph wraps over more than one line so that every slide is laid out.</P>\n      </TextBox>\n    </Slide>\n"
+        ));
+    }
+    let source = source
+        .replace(
+            "import { Presentation }",
+            "import { P, Presentation, Slide, TextBox, Title }",
+        )
+        .replace("    <Two />\n", &format!("    <Two />\n{slides}"));
+    std::fs::write(file, source).unwrap();
+}
+
 #[test]
 fn opening_runs_off_the_callers_thread() {
     let root = deck_copy("background-open");
+    enlarge(&root, 120);
     let asked = cpu_time::ThreadTime::now();
     let thread = SessionThread::start(Opening::Folder(root.clone()), None, describe).unwrap();
     // The call returns before the deck is built: the work it does itself is small, whatever else
