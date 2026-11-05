@@ -17,8 +17,8 @@ use egui::{
 };
 use slideglance_draw::{Affine, NodeKey, Point, Rect as SlideRect};
 use slideglance_model::deck::Deck;
-use slideglance_playback::TransitionKind;
 use slideglance_playback::transition::Transition;
+use slideglance_playback::{Skipped, TransitionKind};
 use slideglance_raster::ImageCache;
 use slideglance_render::RenderOptions;
 
@@ -166,6 +166,9 @@ pub struct CanvasOutput {
     pub overlay: Overlay,
     /// Why the slide could not be drawn.
     pub error: Option<CanvasError>,
+    /// The elements a played position could not draw and left out, the rest of the slide drawn
+    /// ([`slideglance_playback::Skipped`]); empty for a slide at rest.
+    pub skipped: Vec<Skipped>,
     /// Whether the slide's picture is still being drawn and nothing of it was shown
     /// ([`Canvas::ahead`]); the host may mark the place.
     pub waiting: bool,
@@ -769,6 +772,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             slide: None,
             overlay: Overlay::default(),
             error: None,
+            skipped: Vec::new(),
             waiting: false,
             fits: false,
         };
@@ -832,7 +836,10 @@ impl<'a, 'o> Canvas<'a, 'o> {
             match self.paint_played(
                 ui, &painter, id, state, &drawn, &options, playing, &t, scale,
             ) {
-                Ok(drawn) => played = drawn,
+                Ok((drawn, skipped)) => {
+                    played = drawn;
+                    out.skipped = skipped;
+                }
                 Err(e) => {
                     out.error = Some(e);
                     return out;
@@ -1428,7 +1435,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
         playing: &Playing<'_>,
         t: &SlideTransform,
         scale: f64,
-    ) -> Result<bool, CanvasError> {
+    ) -> Result<(bool, Vec<Skipped>), CanvasError> {
         // The screen takes no texture with a side past its limit.
         let (w, h) = drawn.size();
         let side = ui.ctx().input(|i| i.max_texture_side) as f64;
@@ -1438,7 +1445,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             Playing::Transition { from, .. } => self.outgoing(state, *from, options),
             Playing::Step { .. } => None,
         };
-        let Some(played) = state.played.played(
+        let Some(mut played) = state.played.played(
             self.deck,
             self.index,
             drawn,
@@ -1447,13 +1454,14 @@ impl<'a, 'o> Canvas<'a, 'o> {
             options,
         )?
         else {
-            return Ok(false);
+            return Ok((false, Vec::new()));
         };
+        let skipped = std::mem::take(&mut played.skipped);
         let moving = match playing {
             Playing::Step { timeline, .. } => moving_keys(timeline),
             Playing::Transition { .. } => BTreeSet::new(),
         };
-        state.played.paint(
+        let painted = state.played.paint(
             ui.ctx(),
             painter,
             id,
@@ -1461,7 +1469,8 @@ impl<'a, 'o> Canvas<'a, 'o> {
             &moving,
             scale,
             t.slide_rect(drawn.size()),
-        )
+        )?;
+        Ok((painted, skipped))
     }
 
     /// Places the slide of this canvas, which has no drawing, in `rect` by the size the cache

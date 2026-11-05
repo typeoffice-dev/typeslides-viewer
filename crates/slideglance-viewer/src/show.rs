@@ -1127,6 +1127,9 @@ impl Viewer {
             }
         }
         self.drew(index, out.error.as_ref());
+        if main {
+            self.drew_without(index, &out.skipped);
+        }
         // A slide that cannot be drawn stands as the normal view's card on the show's black,
         // and the show moves past it as past any slide (viewer.md 「빌드와 오류」).
         if let (Some(CanvasError::Render(RenderError::Waiting(groups))), Some(t)) =

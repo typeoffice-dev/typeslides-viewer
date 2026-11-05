@@ -52,8 +52,8 @@ use slideglance_draw::{
 };
 use slideglance_model::deck::Deck;
 use slideglance_playback::{
-    Animated, At, Frame, PlaybackError, SlidePicture, SlideRedraw, SlideTimeline, play_redrawn,
-    transition_into, transition_into_redrawn,
+    Animated, At, Frame, PlaybackError, Skipped, SlidePicture, SlideRedraw, SlideTimeline,
+    play_redrawn, transition_into, transition_into_redrawn,
 };
 use slideglance_render::RenderOptions;
 #[cfg(not(target_arch = "wasm32"))]
@@ -211,6 +211,8 @@ pub struct PlayWork {
 pub(crate) struct Played {
     pub scene: Scene,
     pub frame: Frame,
+    /// The elements the position could not draw ([`slideglance_playback::Skipped`]).
+    pub skipped: Vec<Skipped>,
     pub rest: Option<Arc<Frame>>,
 }
 
@@ -692,6 +694,7 @@ impl PlayedCache {
         Ok(Some(Played {
             scene,
             frame: played.frame,
+            skipped: played.skipped,
             rest: at_rest_frame,
         }))
     }
@@ -714,7 +717,9 @@ impl PlayedCache {
         scale: f64,
         rect: Rect,
     ) -> Result<bool, CanvasError> {
-        let Played { scene, frame, rest } = played;
+        let Played {
+            scene, frame, rest, ..
+        } = played;
         let frame = &frame;
         self.work.played += 1;
         self.clock += 1;
@@ -880,7 +885,9 @@ impl PlayedCache {
         pixels: Option<usize>,
         mut drawers: Option<&mut Drawers>,
     ) -> Result<Prepared, CanvasError> {
-        let Played { scene, frame, rest } = played;
+        let Played {
+            scene, frame, rest, ..
+        } = played;
         let bounds = frame.list.bounds();
         let size = [side(bounds.width * scale), side(bounds.height * scale)];
         if let Some(d) = drawers.as_deref_mut() {
@@ -1820,6 +1827,7 @@ mod tests {
         Played {
             scene: Scene::Transition(from.to_owned(), into.to_owned()),
             frame,
+            skipped: Vec::new(),
             rest: None,
         }
     }
@@ -1927,6 +1935,7 @@ mod tests {
         for _ in 0..2000 {
             let played = Played {
                 scene: scene.clone(),
+                skipped: Vec::new(),
                 frame: Frame {
                     list: frame.list.clone(),
                     faces: Vec::new(),

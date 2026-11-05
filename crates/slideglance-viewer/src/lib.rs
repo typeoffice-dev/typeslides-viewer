@@ -158,7 +158,7 @@ use std::time::Instant;
 use egui::{Context, InputOptions, Rect, Theme, Ui, Vec2};
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_canvas::DrawSource;
-use slideglance_canvas::{CanvasError, CanvasState, DeckFonts, Zoom};
+use slideglance_canvas::{CanvasError, CanvasState, DeckFonts, Skipped, Zoom};
 use slideglance_doc::LayoutFailure;
 use slideglance_draw::NodeKey;
 #[cfg(not(target_arch = "wasm32"))]
@@ -322,6 +322,9 @@ pub fn resources() -> [&'static Resources; 3] {
         &RESOURCES,
     ]
 }
+
+/// The most slide and cause pairs [`Viewer::skipped_causes`] keeps.
+const SKIPPED_KEPT: usize = 256;
 
 /// How wide the slide list draws a slide, in screen points: the list's width (viewer.md 「창
 /// 구성」 슬라이드 목록: 너비 252) less the number column and the margin right of the previews.
@@ -494,6 +497,9 @@ pub struct Viewer {
     named: Option<String>,
     /// The slide that could not be drawn and why, until it is drawn or the deck is built again.
     slide_problem: Option<(usize, Message)>,
+    /// What a played position left out, by slide and cause, once each: the record behind the
+    /// status line's note of a slide drawn without an element ([`Viewer::skipped_causes`]).
+    skipped_seen: BTreeSet<(String, String)>,
     /// What the app reports of something done: where an export went.
     notice: Option<Message>,
     /// Why app fonts could not be fetched, until the bar that says so is closed or its
@@ -693,6 +699,7 @@ impl Default for Viewer {
             integrity_again: None,
             named: None,
             slide_problem: None,
+            skipped_seen: BTreeSet::new(),
             notice: None,
             fonts_problem: None,
             font_downloads: FontDownloads::default(),
@@ -1103,7 +1110,7 @@ impl Viewer {
 
     /// Notes how drawing the slide `index` went: a failure is told in the status line, and a
     /// slide drawn takes back what was told of it.
-    pub(crate) fn drew(&mut self, index: usize, error: Option<&CanvasError>) {
+    pub fn drew(&mut self, index: usize, error: Option<&CanvasError>) {
         match error {
             Some(e) => self.slide_problem = Some((index, show::slide_failed(index, e))),
             None => {
@@ -1116,6 +1123,43 @@ impl Viewer {
                 }
             }
         }
+    }
+
+    /// Notes that the slide `index` was drawn without the elements `skipped` names: the status
+    /// line says so while the slide is shown, and each slide and cause is recorded once, in the
+    /// log and in [`Viewer::skipped_causes`], however many frames repeat it.
+    pub fn drew_without(&mut self, index: usize, skipped: &[Skipped]) {
+        let Some(slide) = self
+            .deck()
+            .and_then(|d| d.slides.get(index))
+            .map(|s| s.key.clone())
+        else {
+            return;
+        };
+        for one in skipped {
+            let cause = one.error.to_string();
+            if self.skipped_seen.len() < SKIPPED_KEPT
+                && self.skipped_seen.insert((slide.clone(), cause.clone()))
+            {
+                #[cfg(not(target_arch = "wasm32"))]
+                log::warn!("slide {slide}: an element is left out of the show: {cause}");
+            }
+        }
+        if !skipped.is_empty() {
+            self.slide_problem = Some((
+                index,
+                Message::new(
+                    keys::VIEWER_SLIDE_PARTIAL,
+                    Args::new().number("number", index as f64 + 1.0),
+                ),
+            ));
+        }
+    }
+
+    /// The slides and causes a played position left an element out for, each once, in order.
+    #[must_use]
+    pub fn skipped_causes(&self) -> Vec<(String, String)> {
+        self.skipped_seen.iter().cloned().collect()
     }
 
     fn deck(&self) -> Option<&Deck> {
@@ -1236,6 +1280,7 @@ impl Viewer {
         }
         // The slides are drawn again from this build, and say again what they cannot draw.
         self.slide_problem = None;
+        self.skipped_seen.clear();
         let changed = !changes.is_empty();
         if changed {
             self.canvas.invalidate(changes.all, &changes.slides);
