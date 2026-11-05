@@ -30,6 +30,7 @@ import { selectScenarios as webSelectScenarios } from "./web/select.mjs";
 import { hidingScenarios as webHidingScenarios } from "./web/hiding.mjs";
 import { failedSlideScenarios } from "./web/failed-slide.mjs";
 import { waitingSlideScenarios } from "./web/waiting-slide.mjs";
+import { lineWipeScenarios } from "./web/line-wipe.mjs";
 import { drawWebScenarios } from "./web/draw.mjs";
 import { inkWebScenarios } from "./web/ink.mjs";
 import { pptxExportScenarios } from "./web/pptx-export.mjs";
@@ -402,7 +403,7 @@ async function main() {
   };
   mkdirSync(shared.evidence, { recursive: true });
   const desktop = desktopScenarios();
-  const web = [...webScenarios(), ...normalViewScenarios(), ...webSelectScenarios, ...webHidingScenarios, ...failedSlideScenarios, ...waitingSlideScenarios, ...inkWebScenarios, ...drawWebScenarios, ...pptxExportScenarios, ...touchScenarios, ...touchDrawScenarios, ...showFrameScenarios];
+  const web = [...webScenarios(), ...normalViewScenarios(), ...webSelectScenarios, ...webHidingScenarios, ...failedSlideScenarios, ...waitingSlideScenarios, ...lineWipeScenarios, ...inkWebScenarios, ...drawWebScenarios, ...pptxExportScenarios, ...touchScenarios, ...touchDrawScenarios, ...showFrameScenarios];
   const implemented = [...desktop, ...web].map((s) => s.id);
   try {
     if (!opts.only || opts.only === "features") await features(browser, implemented);

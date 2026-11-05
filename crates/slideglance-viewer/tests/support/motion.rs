@@ -77,6 +77,9 @@ pub struct MotionDeck {
     /// The slide, from 1, that cannot be drawn: [`MotionDeck::pptx`] fills a shape of it with a
     /// preset colour no table holds, which the package reads and the renderer refuses.
     pub broken: Option<usize>,
+    /// Whether slide 2 holds a straight line with no height, wiped in from the left by a third
+    /// click step (a connector of a flow diagram, whose box has no area).
+    pub line: bool,
 }
 
 impl MotionDeck {
@@ -97,10 +100,20 @@ impl MotionDeck {
             false => STILL.to_owned(),
         };
         std::fs::write(root.join("slides/still.tsx"), still).unwrap();
-        let steps = match (self.many, self.large) {
-            (_, true) => many(true),
-            (true, false) => many(false),
-            (false, false) => STEPS.to_owned(),
+        let steps = match (self.many, self.large, self.line) {
+            (_, true, _) => many(true),
+            (true, false, _) => many(false),
+            (false, false, true) => STEPS
+                .replace("import { Animate,", "import { Animate, Connector, Wipe,")
+                .replace(
+                    "      <Animate>",
+                    "      <Connector key=\"rule\" frame={{ x: \"2cm\", y: \"16cm\", width: \"20cm\", height: \"0cm\" }} geometry=\"straightConnector1\" line={{ width: \"1.5pt\", color: \"#7F7F7F\" }} />\n      <Animate>",
+                )
+                .replace(
+                    "      </Animate>",
+                    "        <Wipe target=\"rule\" from=\"left\" duration={1} />\n      </Animate>",
+                ),
+            (false, false, false) => STEPS.to_owned(),
         };
         std::fs::write(root.join("slides/steps.tsx"), steps).unwrap();
         std::fs::write(root.join("slides/timed.tsx"), TIMED).unwrap();
