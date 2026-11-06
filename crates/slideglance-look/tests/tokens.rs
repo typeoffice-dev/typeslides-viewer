@@ -1206,3 +1206,78 @@ fn the_timeline_tokens_are_the_mockups() {
         );
     }
 }
+
+/// The animation display's tokens against the editor's mockup, where its frames draw them: the
+/// order tag's box and colours and the pane row's sizes and class colours (`.va-tag`, `.va-row`,
+/// `VA_COLORS` of the mockup's animation part).
+#[test]
+fn the_animation_tokens_are_the_mockups() {
+    let page = std::env::var_os("SLIDEGLANCE_UI_MOCKUP")
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .ancestors()
+                .nth(3)
+                .map(|root| root.join("slideglance-editor/docs/design/ui-mockup.html"))
+        })
+        .filter(|path| path.is_file());
+    let Some(page) = page else {
+        eprintln!("no ui-mockup.html: set SLIDEGLANCE_UI_MOCKUP to compare the animation tokens");
+        return;
+    };
+    let html = std::fs::read_to_string(&page).unwrap_or_else(|e| panic!("{}: {e}", page.display()));
+    let rule = |selector: &str| -> String {
+        let at = html
+            .find(&format!("{selector} {{"))
+            .unwrap_or_else(|| panic!("the mockup has no rule {selector}"));
+        let end = html[at..].find('}').map_or(html.len(), |e| at + e);
+        html[at..end].to_owned()
+    };
+    let px = |v: f32| format!("{}px", number(v));
+    let tag = rule(".va-tag");
+    let mut failures = Vec::new();
+    for want in [
+        format!("min-width: {}", px(animations::TAG_MIN_WIDTH)),
+        format!("height: {}", px(animations::TAG_HEIGHT)),
+        format!("font-size: {}", px(animations::TAG_TEXT)),
+        format!("border-radius: {}", px(f32::from(animations::TAG_RADIUS))),
+        format!(
+            "border: 1px solid {}",
+            hex(animations::TAG_EDGE).to_lowercase()
+        ),
+        format!("background: {}", hex(animations::TAG_FILL).to_lowercase()),
+        format!("color: {}", hex(animations::TAG_INK).to_lowercase()),
+    ] {
+        if !tag.contains(&want) {
+            failures.push(format!(".va-tag lacks `{want}`: {tag}"));
+        }
+    }
+    let row = rule(".va-row");
+    if !row.contains(&format!("height: {}", px(animations::ROW_HEIGHT))) {
+        failures.push(format!(
+            ".va-row's height is not {}",
+            animations::ROW_HEIGHT
+        ));
+    }
+    if !row.contains(&format!("font-size: {}", px(animations::ROW_TEXT))) {
+        failures.push(format!(".va-row's text is not {}", animations::ROW_TEXT));
+    }
+    if !rule(".va-row .va-n").contains(&format!("width: {}", px(animations::STEP_WIDTH))) {
+        failures.push("the step column is not the token's".to_owned());
+    }
+    if !rule(".va-row svg").contains(&format!("width: {}", px(animations::ROW_ICON))) {
+        failures.push("the row icon is not the token's".to_owned());
+    }
+    for (class, color) in [
+        ("entr", animations::ENTRANCE),
+        ("emph", animations::EMPHASIS),
+        ("exit", animations::EXIT),
+        ("path", animations::PATH),
+    ] {
+        let want = format!("{class}: \"{}\"", hex(color).to_lowercase());
+        if !html.contains(&want) {
+            failures.push(format!("the mockup's class colour lacks {want}"));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}

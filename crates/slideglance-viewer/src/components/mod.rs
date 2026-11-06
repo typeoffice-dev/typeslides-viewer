@@ -62,7 +62,8 @@ mod show_layers;
 mod slide_tile;
 
 pub use animations::{
-    AnimationList, AnimationTag, AnimationsAnswer, EffectItem, class_icon, tag_places,
+    AnimationList, AnimationNames, AnimationTag, AnimationsAnswer, EffectItem, class_icon,
+    tag_places,
 };
 pub(crate) use command_button::{CommandButton, Place};
 pub(crate) use failure::{BuildFailure, ErrorRow, FailedSlide};
