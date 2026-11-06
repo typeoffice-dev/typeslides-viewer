@@ -402,3 +402,7 @@ pub(crate) fn thumbnail_height(preview_width: f32, width: f64, height: f64) -> f
 #[cfg(test)]
 #[path = "pending_tests.rs"]
 mod pending_tests;
+
+#[cfg(test)]
+#[path = "slide_tile_tests.rs"]
+mod slide_tile_tests;
