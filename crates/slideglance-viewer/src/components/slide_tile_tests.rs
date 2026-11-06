@@ -19,7 +19,10 @@ use crate::components::test_app_fonts;
 use crate::resources;
 
 const SIZE: egui::Vec2 = vec2(160.0, 90.0);
-const PICTURE: Color32 = Color32::from_rgb(0x20, 0x60, 0xC0);
+/// The test picture: the palette's accent, a colour that no surface of the tile shares.
+fn picture() -> Color32 {
+    slideglance_look::palette::LIGHT.accent
+}
 
 struct State {
     look: Look,
@@ -46,7 +49,7 @@ fn drawn() -> (egui::ColorImage, Vec<Rect>, Color32) {
                 let texture = s
                     .picture
                     .get_or_insert_with(|| {
-                        let image = ColorImage::new([160, 90], vec![PICTURE; 160 * 90]);
+                        let image = ColorImage::new([160, 90], vec![picture(); 160 * 90]);
                         ui.ctx()
                             .load_texture("tile test", image, TextureOptions::LINEAR)
                     })
@@ -133,16 +136,12 @@ fn a_hidden_preview_is_drawn_at_45_percent() {
         image[(c.x as usize, c.y as usize - 12)]
     };
     assert!(
-        channel_gap(centre(previews[0]), PICTURE) <= 1,
+        channel_gap(centre(previews[0]), picture()) <= 1,
         "the visible preview"
     );
     let k = tokens::slides::HIDDEN_OPACITY;
-    let blend = |p: u8, q: u8| (f32::from(q) + (f32::from(p) - f32::from(q)) * k).round() as u8;
-    let expected = Color32::from_rgb(
-        blend(PICTURE.r(), panel.r()),
-        blend(PICTURE.g(), panel.g()),
-        blend(PICTURE.b(), panel.b()),
-    );
+    // 45 % of the picture over the panel, in the channel values the tile blends them in.
+    let expected = panel.lerp_to_gamma(picture(), k);
     assert_eq!(k, 0.45);
     let got = centre(previews[1]);
     assert!(
