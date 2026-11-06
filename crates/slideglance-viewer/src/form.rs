@@ -9,7 +9,7 @@
 //! Live editing: the form depends on the window alone, so an edit of the presentation changes
 //! nothing of it; a change of the form redraws the frame and rebuilds no slide.
 
-use egui::{Context, Vec2};
+use egui::{Context, Event, Vec2};
 use slideglance_look::form::{Form, InputKind};
 use slideglance_look::tokens::touch::LONG_PRESS;
 
@@ -25,6 +25,29 @@ impl Viewer {
     /// `None` reads them from the window.
     pub fn set_layout_size(&mut self, size: Option<Vec2>) {
         self.layout_size = size;
+    }
+
+    /// Follows the touch screen of a desktop window from the events of the frame `ctx` last ran:
+    /// a finger on the window (winit reports one wherever the operating system has a touch
+    /// screen for the window: Windows, X11 and Wayland) makes the main input touch, and a pointer
+    /// that moves or presses with no finger in the same frame (a mouse or a trackpad, whose
+    /// events the touch screen's own emulated pointer events never come without) makes it the
+    /// pointer again. A frame with neither leaves the input as it was. The web reads its input
+    /// from the page instead ([`Viewer::set_touch_input`]).
+    pub fn follow_touch_events(&mut self, ctx: &Context) {
+        let (finger, pointer) = ctx.input(|i| {
+            let finger = i.events.iter().any(|e| matches!(e, Event::Touch { .. }));
+            let pointer = i
+                .events
+                .iter()
+                .any(|e| matches!(e, Event::PointerMoved(_) | Event::PointerButton { .. }));
+            (finger, pointer)
+        });
+        match (finger, pointer) {
+            (true, _) => self.set_touch_input(true),
+            (false, true) => self.set_touch_input(false),
+            (false, false) => {}
+        }
     }
 
     /// The window's form this frame.
