@@ -641,7 +641,17 @@ impl Viewer {
         let hover = ui
             .input(|i| i.pointer.hover_pos())
             .filter(|p| canvas.rect.contains(*p));
-        let shift = ui.input(|i| i.modifiers.shift);
+        // ⇧ is the modifier the click's own button events carry as well as the one the window holds: a
+        // platform reports a modifier with the button event before, or without, its own change.
+        let shift = ui.input(|i| {
+            i.modifiers.shift
+                || i.events.iter().any(|e| {
+                    matches!(
+                        e,
+                        egui::Event::PointerButton { modifiers, .. } if modifiers.shift
+                    )
+                })
+        });
         let hit = hover.and_then(|p| {
             self.ink
                 .deck_stroke_at(&deck, index, to_px(p), PICK_REACH_PX)
