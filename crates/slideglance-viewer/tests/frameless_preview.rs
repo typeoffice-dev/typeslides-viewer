@@ -9,7 +9,7 @@ mod support;
 
 use std::time::{Duration, Instant};
 
-use egui::vec2;
+use egui::{Rect, pos2, vec2};
 use egui_kittest::Harness;
 use image::RgbaImage;
 use slideglance_doc::read_folder;
@@ -231,5 +231,29 @@ fn another_presentation_opened_meanwhile_ends_the_build_of_the_rest() {
     run_until(&mut h, "the other deck", |v| !v.is_building());
     h.run();
     assert!(h.state().viewer.frame_state().slides > 2);
-    let _ = (READ_LIMITS, vec2(0.0, 0.0));
+}
+
+/// What the slide area draws while the rest of the deck is built, and once it is, holds every
+/// text whole in every language.
+#[test]
+fn the_slide_area_fits_in_every_language_while_the_rest_is_built() {
+    let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(WINDOW.0, WINDOW.1));
+    let bytes = package("preview-fits");
+    pseudo::every_language(|language| {
+        let dir = scratch(&format!("preview-fits-{language:?}"));
+        let mut v = viewer_in(&dir);
+        v.set_frameless(true);
+        let mut h = framed(v, language, WINDOW);
+        assert!(h.state_mut().viewer.open_bytes_from(
+            "deck.pptx",
+            bytes.clone(),
+            Some(common::app_fonts()),
+            Some(1)
+        ));
+        run_until(&mut h, "the first slide", |v| v.frame_state().slides > 0);
+        pseudo::assert_fits(h.output(), screen, &format!("first slide, {language:?}"));
+        run_until(&mut h, "the whole deck", |v| !v.is_building());
+        h.run();
+        pseudo::assert_fits(h.output(), screen, &format!("whole deck, {language:?}"));
+    });
 }

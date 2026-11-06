@@ -22,10 +22,13 @@ use slideglance_pptx::{PackageOrigin, ReadLimits, Unlocking};
 use super::{PackageNames, Session, held_of, import_pptx};
 use crate::cache::PartChanges;
 
+/// What the build of the whole makes, with the memo it was made from.
+type Made = (Memo, Result<Built, DocError>);
+
 /// The rest of a first build after its preview: the build of the whole deck, run a step at a
 /// time by [`Completion::step`] and installed by [`Session::finish`].
 pub struct Completion {
-    build: Pin<Box<dyn Future<Output = (Memo, Result<Built, DocError>)>>>,
+    build: Pin<Box<dyn Future<Output = Made>>>,
 }
 
 /// What a [`Completion`] made, for [`Session::finish`] to install.
