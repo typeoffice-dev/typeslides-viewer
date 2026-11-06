@@ -312,6 +312,10 @@ export const presenterPointerScenarios = [
           await showOnMainDisplay(ctx, app);
           await toFrameSlide(ctx, app);
           await app.press(control(ctx, "presenter"));
+          // The windows are listed once they have settled: asking the accessibility tree for them
+          // while the presenter view is still being placed on the added display leaves it a
+          // 1280 x 600 window for the whole wait (measured: the same wait passes after 4 s).
+          await settle(4000);
           await waitWindows(app, 2, SCREEN, "the presenter view on the added display and the slide show on the main one");
           await settle(1500);
           const evidence = join(ctx.evidence, "presenter-pointer");
