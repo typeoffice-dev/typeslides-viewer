@@ -197,7 +197,7 @@ impl Viewer {
     }
 
     /// Turns the ruler by this frame's wheel when the pointer is over its body, where the wheel
-    /// turns the ruler and not the show; says whether the pointer is over it.
+    /// turns the ruler and not the slides; says whether the pointer is over it.
     pub(crate) fn wheel_on_ruler(&mut self, ctx: &Context) -> bool {
         if !self.ruler_under_pointer(ctx) {
             return false;
@@ -227,12 +227,14 @@ impl Viewer {
         true
     }
 
-    /// The ruler of the show with the pointer over its body, for the wheel and the fingers
-    /// that turn it instead of the show.
+    /// The ruler of the show or of the normal view with the pointer over its body, for the
+    /// wheel that turns it instead of the slides.
     pub(crate) fn ruler_under_pointer(&self, ctx: &Context) -> bool {
-        let (Some(tools), Some(fitted)) =
-            (self.show_ink(), self.show.as_ref().and_then(|s| s.fitted))
-        else {
+        let place = match &self.show {
+            Some(show) => show.fitted,
+            None => self.drawing.place,
+        };
+        let (Some(tools), Some(fitted)) = (self.tools(), place) else {
             return false;
         };
         let (Some(ruler), Some(p)) = (tools.ruler, ctx.input(|i| i.pointer.hover_pos())) else {
@@ -453,6 +455,9 @@ impl Viewer {
         let (Some(index), Some(deck)) = (self.ink_slide(), self.deck_arc()) else {
             return;
         };
+        if self.show.is_none() {
+            self.drawing.place = Some(slide);
+        }
         // Slide pixels per screen point, and the slide's height in slide pixels.
         let slide_px = slide_size(&deck).1 as f32;
         let per_point = slide_px / slide.height().max(1.0);

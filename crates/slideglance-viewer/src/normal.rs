@@ -1291,6 +1291,11 @@ impl Viewer {
                 Vec::new()
             }
         });
+        // Over the ruler the wheel turns the ruler and no slide.
+        let turns = match self.wheel_on_ruler(ui.ctx()) {
+            true => Vec::new(),
+            false => turns,
+        };
         for turn in turns {
             let command = match turn {
                 Turn::Next => Command::NextSlide,

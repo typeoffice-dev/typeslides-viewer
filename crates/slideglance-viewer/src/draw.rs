@@ -41,6 +41,9 @@ pub(crate) struct Drawing {
     pub(crate) last: Tool,
     pub(crate) sent: HashMap<String, usize>,
     pub(crate) pen_touch: bool,
+    /// The place of the whole slide over which the last frame drew the normal view's ink, in
+    /// screen points; where the ruler's wheel is read.
+    pub(crate) place: Option<Rect>,
 }
 
 impl Default for Drawing {
@@ -50,6 +53,7 @@ impl Default for Drawing {
             last: Tool::Pen,
             sent: HashMap::new(),
             pen_touch: false,
+            place: None,
         }
     }
 }

@@ -236,6 +236,47 @@ fn the_ruler_stays_across_slides_and_goes_with_the_ink_bar() {
     assert!(ruler(&h).is_none());
 }
 
+/// A notch of the wheel with the pointer at `at`.
+fn wheel_at(h: &mut Harness<'static, Framed>, at: egui::Pos2, dy: f32) {
+    use egui::{Event, Modifiers, MouseWheelSource, MouseWheelUnit, TouchPhase};
+    h.input_mut().events.push(Event::PointerMoved(at));
+    h.step();
+    h.input_mut().events.push(Event::MouseWheel {
+        unit: MouseWheelUnit::Line,
+        delta: vec2(0.0, dy),
+        phase: TouchPhase::Move,
+        source: MouseWheelSource::Wheel,
+        modifiers: Modifiers::NONE,
+    });
+    h.run();
+}
+
+/// With the pointer over the ruler the wheel turns the ruler and no slide; over the rest of the
+/// slide the same notch turns the slide, as with no tool.
+#[test]
+fn the_wheel_over_the_ruler_turns_the_ruler_and_no_slide() {
+    let (mut h, _, slide) = drawing("rules-draw-ruler-wheel");
+    run(&mut h, Command::Ruler);
+    let (body, angle) = ruler(&h).expect("the ruler is on the slide");
+    // A point of the slide the ruler is not over.
+    let off = pos2(slide.center().x, slide.min.y + 8.0);
+    assert!(!body.contains(off));
+    assert_eq!(h.state().viewer.slide(), 0);
+    // A notch down turns to the next slide.
+    wheel_at(&mut h, off, -1.0);
+    assert_eq!(
+        h.state().viewer.slide(),
+        1,
+        "elsewhere the notch turns the slide"
+    );
+    let body = ruler(&h).expect("the ruler stays").0;
+    // Five notches turn the ruler five degrees, which the 15 degree magnet does not take back.
+    wheel_at(&mut h, body.center(), -5.0);
+    assert_eq!(h.state().viewer.slide(), 1, "over the ruler no slide turns");
+    let turned = ruler(&h).expect("the ruler stays").1;
+    assert_ne!(turned, angle, "the wheel turned the ruler");
+}
+
 /// A write whose answer carries a warning says it in a bar and leaves the tool on.
 #[test]
 fn a_warning_of_a_write_is_told_in_a_bar_and_the_tool_stays_on() {
