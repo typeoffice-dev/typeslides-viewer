@@ -211,7 +211,7 @@ pub use links::LinkHost;
 #[cfg(not(target_arch = "wasm32"))]
 pub use opening::RecentRow;
 pub use pdf::PdfExportError;
-pub use pptx_export::{PPTX_NAME, PptxExportError};
+pub use pptx_export::{PPTX_NAME, PptxExportError, pptx_download_notice};
 pub use refusal::{OpenAgain, OpenRefusal, PPTX_EXTENSIONS, Reading, is_pptx_extension};
 pub use show::clock;
 /// How much a still frame of the show draws ahead ([`Viewer::set_ahead`]).
