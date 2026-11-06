@@ -178,7 +178,8 @@ fn the_pseudo_run_reports_a_text_that_does_not_fit() {
 /// Every test file of this crate that builds a kittest harness draws it in every language and
 /// reads its frames with `assert_fits` (or `assert_fits_scrolled`, which allows the rows a
 /// scrolled page leaves under its edge, or `assert_fits_with_status_bar`, which allows the status
-/// bar's left ellipsis).
+/// bar's left ellipsis). The `rules_` files are the exception: they hold the sentence rules of
+/// viewer.md, drive the window and read its state, and draw no frame for review.
 #[test]
 fn every_kittest_file_runs_in_the_pseudo_language() {
     let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
@@ -186,6 +187,12 @@ fn every_kittest_file_runs_in_the_pseudo_language() {
     for entry in std::fs::read_dir(&tests).unwrap() {
         let path = entry.unwrap().path();
         if path.extension().is_none_or(|e| e != "rs") {
+            continue;
+        }
+        if path
+            .file_name()
+            .is_some_and(|n| n.to_string_lossy().starts_with("rules_"))
+        {
             continue;
         }
         let text = std::fs::read_to_string(&path).unwrap();
