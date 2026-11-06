@@ -7,8 +7,8 @@ use std::ops::Range;
 use egui::epaint::{Mesh, PathShape, PathStroke};
 use egui::{
     Align2, Color32, CornerRadius, FontFamily, FontId, Painter, Popup, PopupCloseBehavior, Pos2,
-    Rect, Response, Role, ScrollArea, Sense, Shape, Stroke, StrokeKind, TextureId, Ui, UiBuilder,
-    Vec2, Widget, WidgetInfo, pos2, vec2,
+    Rect, Response, Role, ScrollArea, Sense, SetOpenCommand, Shape, Stroke, StrokeKind, TextureId,
+    Ui, UiBuilder, Vec2, Widget, WidgetInfo, pos2, vec2,
 };
 use slideglance_l10n::ScreenText;
 use slideglance_look::Look;
@@ -983,12 +983,39 @@ pub fn tool_menu(
     secondary: bool,
     rows: &[ShowMenuRow],
 ) -> Option<ShowMenuPressed> {
-    let frame = menu_frame(kind, colors_of(&response.ctx));
-    let mut pressed = None;
     let popup = match secondary {
         true => Popup::context_menu(response),
         false => Popup::menu(response),
     };
+    menu_rows(look, response, kind, popup, rows)
+}
+
+/// The dark menu a touch held on `response` past the long press time opens (viewer.md 「보기」
+/// 막대 손잡이: a touch screen opens the bar menu by a long press). A short press, which is a
+/// click, does not open it; Escape or a press outside closes it, as a pressed row does.
+pub fn long_press_menu(
+    look: &Look,
+    response: &Response,
+    rows: &[ShowMenuRow],
+) -> Option<ShowMenuPressed> {
+    let popup = Popup::menu(response).open_memory(
+        response
+            .long_touched()
+            .then_some(SetOpenCommand::Bool(true)),
+    );
+    menu_rows(look, response, MenuKind::Dark, popup, rows)
+}
+
+/// `rows` in the menu `popup` of `response`; what was pressed.
+fn menu_rows(
+    look: &Look,
+    response: &Response,
+    kind: MenuKind,
+    popup: Popup<'_>,
+    rows: &[ShowMenuRow],
+) -> Option<ShowMenuPressed> {
+    let frame = menu_frame(kind, colors_of(&response.ctx));
+    let mut pressed = None;
     popup
         .frame(frame)
         .close_behavior(PopupCloseBehavior::CloseOnClick)

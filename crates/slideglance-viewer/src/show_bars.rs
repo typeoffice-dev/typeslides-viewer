@@ -24,8 +24,8 @@ use slideglance_look::tokens::show::{BAR_MARGIN, PEN_WIDTHS};
 use crate::commands::{Command, Notation, shortcut_text};
 use crate::components::{
     BarContent, BarGrip, BarMetrics, BarRule, InkDotButton, ShowBar, ShowMenuPressed, ShowMenuRow,
-    ShowToolButton, bar_rect, bar_size, clear_of, dropped_place, fitting, named_extra, show_menu,
-    tool_menu,
+    ShowToolButton, bar_rect, bar_size, clear_of, dropped_place, fitting, long_press_menu,
+    named_extra, show_menu, tool_menu,
 };
 use crate::keys::{
     VIEWER_DRAW_MORE, VIEWER_DRAW_TOUCH, VIEWER_SHOW_BAR_CLOSE, VIEWER_SHOW_BAR_FOLD,
@@ -573,11 +573,13 @@ impl Viewer {
             rows.push(item(VIEWER_SHOW_BAR_CLOSE, None, true));
             actions.push(Some(BarAction::Close));
         }
-        // A press opens the menu as a menu button does; a long touch opens it too.
-        if grip.long_touched() {
-            Popup::open_id(&grip.ctx, Popup::default_response_id(grip));
-        }
-        match show_menu(&self.look, grip, &rows)? {
+        // A press opens the menu as a menu button does; with touch input only a long press
+        // does (viewer.md 「보기」 막대 손잡이).
+        let pressed = match self.touch_input {
+            true => long_press_menu(&self.look, grip, &rows),
+            false => show_menu(&self.look, grip, &rows),
+        };
+        match pressed? {
             ShowMenuPressed::Row(i) => actions.get(i).copied().flatten(),
             _ => None,
         }

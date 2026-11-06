@@ -281,14 +281,13 @@ fn a_picked_colour_and_width_go_to_the_tool_in_use() {
     assert!(blue > 50, "the pencil drew {blue} blue pixels");
 }
 
-/// With touch input a press held on a bar's grip past the long press time, which is no click,
-/// opens the bar menu.
-#[test]
-fn a_long_press_on_the_grip_opens_the_bar_menu_with_touch() {
+/// Whether the bar menu is open after a finger pressed a bar's grip with touch input and held
+/// it for `steps` frames of a quarter second.
+fn grip_menu_open_after(name: &str, steps: usize) -> bool {
     use egui::TouchPhase;
     use slideglance_viewer::View;
     use support::touch::{finger, tap};
-    let dir = support::scratch("rules-ink-bar-touch-grip");
+    let dir = support::scratch(name);
     let mut viewer = support::viewer_in(&dir);
     viewer.set_touch_input(true);
     viewer.open_path(&support::frame_deck(&dir, "분기 보고"));
@@ -308,14 +307,30 @@ fn a_long_press_on_the_grip_opens_the_bar_menu_with_touch() {
         .center();
     assert!(h.query_all_by_label(top).next().is_none(), "no menu yet");
     finger(&mut h, grip, TouchPhase::Start);
-    for _ in 0..4 {
+    for _ in 0..steps {
         h.step();
     }
     finger(&mut h, grip, TouchPhase::End);
     h.run();
+    h.query_all_by_label(top).next().is_some()
+}
+
+/// With touch input a press held on a bar's grip past the long press time, which is no click,
+/// opens the bar menu.
+#[test]
+fn a_long_press_on_the_grip_opens_the_bar_menu_with_touch() {
     assert!(
-        h.query_all_by_label(top).next().is_some(),
+        grip_menu_open_after("rules-ink-bar-touch-grip", 4),
         "a long press opens the bar menu"
+    );
+}
+
+/// With touch input a short press on a bar's grip, which is a click, opens no menu.
+#[test]
+fn a_short_press_on_the_grip_opens_no_bar_menu_with_touch() {
+    assert!(
+        !grip_menu_open_after("rules-ink-bar-touch-grip-short", 1),
+        "a tap opens no menu"
     );
 }
 
