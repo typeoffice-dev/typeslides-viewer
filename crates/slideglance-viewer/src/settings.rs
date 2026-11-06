@@ -445,6 +445,8 @@ pub struct Settings {
     pub show_notes: bool,
     /// Whether a presentation with comments opens with the comments pane.
     pub open_comments: bool,
+    /// Whether a presentation opens with the animation display: the order tags and the pane.
+    pub open_animations: bool,
     /// Whether the slide list marks a slide changed from outside 「방금 바뀜」.
     pub mark_changed: bool,
     /// Whether a slide changed from outside is opened; never in a show.
@@ -529,6 +531,7 @@ impl Default for Settings {
             open_zoom: OpenZoom::Fit,
             show_notes: true,
             open_comments: false,
+            open_animations: false,
             mark_changed: true,
             follow_changes: false,
             status_bar: StatusBarSize::Standard,

@@ -202,16 +202,28 @@ fn attribute<'t>(tag: &'t str, name: &str) -> Option<&'t str> {
 /// The key the renderer gives the element of `slide` whose `p:cNvPr` id is `id`: the slide's
 /// key, then the element's index in each group down to it (`slideglance_render`'s shape tree
 /// keys), and its name.
-fn element_key(slide: &Slide, id: i64) -> Option<(NodeKey, Option<String>)> {
+pub(crate) fn element_key(slide: &Slide, id: i64) -> Option<(NodeKey, Option<String>)> {
+    let (key, name, _) = element_found(slide, id)?;
+    Some((key, name))
+}
+
+/// [`element_key`] with the first line of the element's own words, when it has any.
+pub(crate) fn element_found(
+    slide: &Slide,
+    id: i64,
+) -> Option<(NodeKey, Option<String>, Option<String>)> {
     let tree = slide.slide.c_sld.as_deref()?.sp_tree.as_deref()?;
-    let (path, name) = find_element(tree, id)?;
+    let (path, name, text) = find_element(tree, id)?;
     let key = format!("{}/{}", slide.key, path);
-    Some((NodeKey::new(key.as_str()).ok()?, name))
+    Some((NodeKey::new(key.as_str()).ok()?, name, text))
 }
 
 /// The index path of the element whose `p:cNvPr` id is `id` in `group`, dot separated, and its
 /// name.
-fn find_element(group: &p::GroupShape, id: i64) -> Option<(String, Option<String>)> {
+fn find_element(
+    group: &p::GroupShape,
+    id: i64,
+) -> Option<(String, Option<String>, Option<String>)> {
     for (index, child) in group.choice.iter().enumerate() {
         let props = match child {
             p::GroupShapeChoiceChoice::Sp(s) => {
@@ -234,12 +246,21 @@ fn find_element(group: &p::GroupShape, id: i64) -> Option<(String, Option<String
             | p::GroupShapeChoiceChoice::ContentPart14(_) => None,
         };
         if props.is_some_and(|p| p.id == Some(id)) {
-            return Some((index.to_string(), props.and_then(|p| p.name.clone())));
+            let text = match child {
+                p::GroupShapeChoiceChoice::Sp(s) => s
+                    .tx_body
+                    .as_deref()
+                    .map(body_text)
+                    .and_then(|t| t.lines().next().map(str::to_owned))
+                    .filter(|t| !t.is_empty()),
+                _ => None,
+            };
+            return Some((index.to_string(), props.and_then(|p| p.name.clone()), text));
         }
         if let p::GroupShapeChoiceChoice::GrpSp(g) = child
-            && let Some((path, name)) = find_element(g, id)
+            && let Some((path, name, text)) = find_element(g, id)
         {
-            return Some((format!("{index}.{path}"), name));
+            return Some((format!("{index}.{path}"), name, text));
         }
     }
     None

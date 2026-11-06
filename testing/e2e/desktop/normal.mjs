@@ -230,6 +230,50 @@ export const normalScenarios = [
     },
   },
   {
+    // The animation display (viewer.md 「보기」 애니메이션 표시): the quarterly deck's motion slide
+    // (the sixth) carries ten effects, each shape an order tag, the pane lists them in order, a
+    // row pressed selects its shape and the command turns the display on and off from the menu
+    // bar and from the status bar's 「애니메이션」.
+    id: "desktop/animations",
+    async run(ctx) {
+      const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
+      await using(await start(ctx, { args: [deck] }), async (app) => {
+        await waitPosition(ctx, app, 1);
+        // The status bar's button stands only where the slide has animations.
+        const status = { role: "AXButton", name: ctx.ko.get("viewer-command-animations.status") };
+        check(!(await app.find(status)), "「애니메이션」 stands on a slide with no animation");
+        for (let n = 1; n < 6; n++) await app.key(KEY_CODES.ArrowDown);
+        await waitPosition(ctx, app, 6, "the motion slide");
+        await app.waitFor(status, "「애니메이션」 on the motion slide");
+        const pane = { name: ctx.t("viewer-animations-close") };
+        for (const entry of entries(ctx, "animations")) {
+          await entry.give(app);
+          await app.waitFor(pane, `the animation pane opened by ${entry.how}`);
+          await entry.give(app);
+          await app.waitGone(pane, `the animation pane closed by ${entry.how}`);
+        }
+        await entries(ctx, "animations")[0].give(app);
+        await app.waitFor(pane);
+        const rows = await app.all({ contains: "번째 효과" });
+        check(rows.length === 10, `the motion slide lists ${rows.length} effects, not 10`);
+        const tags = await app.all({ contains: "애니메이션 1단계" });
+        check(tags.length >= 1, "no order tag names click step 1");
+        await app.press({ contains: "10번째 효과" });
+        await settle(400);
+        await app.press(pane);
+        await app.waitGone(pane, "the pane closed by its close button");
+        // A slide with no animation: the display, turned on from the menu bar, says so.
+        for (let n = 1; n < 6; n++) await app.key(KEY_CODES.ArrowUp);
+        await waitPosition(ctx, app, 1, "the first slide");
+        await entries(ctx, "animations").find((e) => e.how.includes("menu row")).give(app);
+        await app.waitFor({ role: "AXStaticText", value: ctx.t("viewer-animations-empty") }, "the empty animation pane");
+        check((await app.all({ contains: "애니메이션 1단계" })).length === 0, "an order tag on a slide with no animation");
+        await app.press(pane);
+        await app.waitGone(pane, "the empty pane closed");
+      });
+    },
+  },
+  {
     id: "desktop/changed-outside",
     async run(ctx) {
       const deck = ctx.copy(ctx.decks.frame, DECK_NAME);

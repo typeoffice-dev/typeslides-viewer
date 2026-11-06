@@ -32,9 +32,9 @@ fn every_icon_draws_at_every_size_and_scale() {
 #[test]
 fn the_icons_are_the_ones_viewer_md_lists() {
     let names: Vec<&str> = Icon::ALL.iter().map(|i| i.name()).collect();
-    assert_eq!(names.len(), 61);
+    assert_eq!(names.len(), 67);
     assert_eq!(names.first(), Some(&"folder_open"));
-    assert_eq!(names.last(), Some(&"eraser_tool"));
+    assert_eq!(names.last(), Some(&"arrow_flow_up_right"));
 }
 
 #[test]

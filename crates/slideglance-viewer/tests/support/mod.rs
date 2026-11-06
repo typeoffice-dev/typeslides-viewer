@@ -576,8 +576,9 @@ pub fn status_right<S>(
         match *slot {
             Slot::Command(command, label) | Slot::IconOnly(command, label) => {
                 let name = l10n.text(label.unwrap_or(command.spec().label));
-                // 「메모」 stands only for a presentation with comments.
-                if command == Command::Comments {
+                // 「메모」 stands only for a presentation with comments, 「애니메이션」 only where
+                // the slide shown has animations or its display is on.
+                if matches!(command, Command::Comments | Command::Animations) {
                     optional.push(name.as_str().to_owned());
                 }
                 names.push(name);

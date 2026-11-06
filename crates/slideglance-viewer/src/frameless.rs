@@ -309,6 +309,7 @@ pub fn disposition(command: Command) -> Disposition {
         }
         Command::Notes => Frame("the notes pane; the host draws the notes it reads"),
         Command::Comments => Frame("the comments pane"),
+        Command::Animations => Frame("the animation pane and the order tags on the slide"),
         Command::Presenter
         | Command::HidePresenter
         | Command::ShowPresenter

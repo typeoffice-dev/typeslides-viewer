@@ -1,0 +1,244 @@
+//! The animation display of the normal view (viewer.md 「보기」 애니메이션 표시) over the motion
+//! deck's slide 2, which has two click steps: the shape `a` fades in on the first, `b` flies in
+//! on the second. The tags on the slide and the pane's rows come from the slide's own timing, a
+//! row pressed selects its shape and a shape selected lights its row.
+#![cfg(not(target_arch = "wasm32"))]
+
+#[path = "../../slideglance-look/tests/common/pseudo.rs"]
+mod pseudo;
+mod support;
+
+use egui_kittest::Harness;
+use egui_kittest::kittest::{NodeT, Queryable};
+use slideglance_doc::ENTRY;
+use slideglance_l10n::Language;
+use slideglance_session::Session;
+use slideglance_viewer::commands::Command;
+use slideglance_viewer::{Viewer, resources};
+use std::path::PathBuf;
+use support::motion::MotionDeck;
+use support::{Framed, common, framed, scratch, settle};
+
+fn viewer_on(name: &str, slide: usize) -> Harness<'static, Framed> {
+    let dir = scratch(name);
+    let root = MotionDeck::default().write(&dir, "motion");
+    let files = slideglance_doc::read_folder(&root).unwrap();
+    let mut v = Viewer::new(Session::view_files(files, ENTRY, Some(common::app_fonts())));
+    support::opened(&mut v);
+    v.go_to(slide);
+    let mut h = framed(v, Language::Korean, (1280.0, 800.0));
+    settle(&mut h, |s| &s.viewer);
+    h
+}
+
+fn run(h: &mut Harness<'static, Framed>, command: Command) -> bool {
+    let ctx = h.ctx.clone();
+    let ran = h.state_mut().viewer.run(&ctx, command);
+    h.run();
+    settle(h, |s| &s.viewer);
+    ran
+}
+
+#[test]
+fn the_display_is_off_until_the_command_turns_it_on() {
+    let mut h = viewer_on("animations-off", 1);
+    assert!(!h.state().viewer.animations_open());
+    assert!(
+        h.query_all_by_label_contains("애니메이션 1단계")
+            .next()
+            .is_none()
+    );
+    assert!(run(&mut h, Command::Animations));
+    assert!(h.state().viewer.animations_open());
+    h.get_by_label("애니메이션 창 닫기");
+    assert!(run(&mut h, Command::Animations));
+    assert!(!h.state().viewer.animations_open());
+}
+
+#[test]
+fn the_shapes_of_two_click_steps_carry_a_tag_each_and_the_pane_lists_the_effects_in_order() {
+    let mut h = viewer_on("animations-tags", 1);
+    assert!(run(&mut h, Command::Animations));
+    // One tag a shape, named by its step and shape.
+    h.get_by_label_contains("애니메이션 1단계");
+    h.get_by_label_contains("애니메이션 2단계");
+    // The pane's rows, in sequence order.
+    let rows: Vec<String> = h
+        .query_all_by_label_contains("번째 효과")
+        .map(|n| n.accesskit_node().label().unwrap_or_default())
+        .collect();
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    assert!(rows[0].starts_with("1번째 효과"), "{rows:?}");
+    assert!(rows[1].starts_with("2번째 효과"), "{rows:?}");
+    assert!(
+        rows[0].contains("클릭할 때") && rows[0].contains("나타내기"),
+        "{rows:?}"
+    );
+}
+
+#[test]
+fn a_slide_without_animations_says_so_and_carries_no_tag() {
+    let mut h = viewer_on("animations-none", 0);
+    assert!(run(&mut h, Command::Animations));
+    h.get_by_label("이 슬라이드에는 애니메이션이 없습니다.");
+    assert!(
+        h.query_all_by_label_contains("애니메이션 1단계")
+            .next()
+            .is_none()
+    );
+}
+
+#[test]
+fn a_row_pressed_selects_its_shape_and_a_selected_shape_lights_its_row() {
+    let mut h = viewer_on("animations-select", 1);
+    assert!(run(&mut h, Command::Animations));
+    let selected = |h: &Harness<'static, Framed>| {
+        h.query_all_by_label_contains("번째 효과")
+            .map(|n| n.accesskit_node().toggled() == Some(egui::accesskit::Toggled::True))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(selected(&h), vec![false, false]);
+    h.query_all_by_label_contains("번째 효과")
+        .nth(1)
+        .expect("the second row")
+        .click();
+    h.run();
+    settle(&mut h, |s| &s.viewer);
+    assert_eq!(selected(&h), vec![false, true]);
+    // The tag of the other shape selects that one.
+    h.get_by_label_contains("애니메이션 1단계").click();
+    h.run();
+    settle(&mut h, |s| &s.viewer);
+    assert_eq!(selected(&h), vec![true, false]);
+}
+
+#[test]
+fn every_animation_text_is_in_both_languages() {
+    let _ = resources();
+    for language in [Language::Korean, Language::English] {
+        let l10n = slideglance_l10n::Localizer::new(language, &resources());
+        for key in [
+            slideglance_viewer::keys::VIEWER_COMMAND_ANIMATIONS,
+            slideglance_viewer::keys::VIEWER_ANIMATIONS_PANE_NAME,
+            slideglance_viewer::keys::VIEWER_ANIMATIONS_PLAY_ALL,
+            slideglance_viewer::keys::VIEWER_ANIMATIONS_CLOSE,
+            slideglance_viewer::keys::VIEWER_ANIMATIONS_EMPTY,
+            slideglance_viewer::keys::VIEWER_ANIMATIONS_TAG_AUTO,
+            slideglance_viewer::keys::VIEWER_SETTINGS_OPEN_ANIMATIONS,
+        ] {
+            let text = l10n.text(key);
+            assert!(!text.as_str().is_empty(), "{language:?}");
+        }
+    }
+}
+
+/// The mockup's presentation with four animated shapes on its third slide (the frame
+/// 「뷰어 · 애니메이션 표시」): the title appears on the first click and the key figures fly in
+/// with it, the chart wipes in on the second and the note exits after it.
+/// A viewer over [`animated_frame_deck`] in `dir`, opened by its path, drawing the title bar
+/// under the macOS window buttons as the frames do.
+fn opened_deck(dir: &std::path::Path) -> Viewer {
+    let root = animated_frame_deck(dir);
+    let mut v = support::viewer_in(dir);
+    v.open_path(&root);
+    support::opened(&mut v);
+    v.draw_title_bar(slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH);
+    v
+}
+
+fn animated_frame_deck(dir: &std::path::Path) -> PathBuf {
+    let root = support::frame_deck(dir, "분기 보고");
+    let file = root.join("slides/slide3.tsx");
+    let source = std::fs::read_to_string(&file).unwrap();
+    let source = source
+        .replace(
+            "import { Comment, Notes, P, Slide, Title }",
+            "import { Animate, Appear, Comment, FadeOut, FlyIn, Notes, P, Slide, TextBox, Title, Wipe }",
+        )
+        .replace(
+            "<Title>분기 핵심 지표</Title>",
+            "<Title key=\"제목\">분기 핵심 지표</Title>\n      <TextBox key=\"핵심 지표\" frame={{ x: \"2cm\", y: \"6cm\", width: \"10cm\", height: \"3cm\" }}>매출 412억</TextBox>\n      <TextBox key=\"분기 막대\" frame={{ x: \"2cm\", y: \"10cm\", width: \"12cm\", height: \"5cm\" }}>1분기 2분기 3분기</TextBox>\n      <TextBox key=\"설명\" frame={{ x: \"20cm\", y: \"10cm\", width: \"8cm\", height: \"5cm\" }}>신규 계약 34건</TextBox>\n      <Animate>\n        <Appear target=\"제목\" />\n        <FlyIn target=\"핵심 지표\" from=\"left\" start=\"withPrevious\" />\n        <Wipe target=\"분기 막대\" from=\"left\" />\n        <FadeOut target=\"설명\" start=\"afterPrevious\" />\n      </Animate>",
+        );
+    std::fs::write(&file, source).unwrap();
+    root
+}
+
+#[test]
+fn the_mockups_slide_with_four_effects_lists_them_in_order_with_their_steps() {
+    let dir = scratch("animations-frame-deck");
+    let mut v = opened_deck(&dir);
+    v.go_to(2);
+    let mut h = framed(v, Language::Korean, (1280.0, 800.0));
+    settle(&mut h, |s| &s.viewer);
+    assert!(run(&mut h, Command::Animations));
+    let rows: Vec<String> = h
+        .query_all_by_label_contains("번째 효과")
+        .map(|n| n.accesskit_node().label().unwrap_or_default())
+        .collect();
+    assert_eq!(rows.len(), 4, "{rows:?}");
+    for (row, (start, class, name)) in rows.iter().zip([
+        ("클릭할 때", "나타내기", "분기 핵심 지표"),
+        ("이전 효과와 함께", "나타내기", "매출 412억"),
+        ("클릭할 때", "나타내기", "1분기 2분기 3분기"),
+        ("이전 효과 다음에", "끝내기", "신규 계약 34건"),
+    ]) {
+        assert!(
+            row.contains(start) && row.contains(class) && row.ends_with(name),
+            "{row} in {rows:?}"
+        );
+    }
+}
+
+fn held(h: &mut Harness<'static, Framed>, frame: &str) {
+    support::board::hold(
+        h,
+        frame,
+        &support::board::Options::new().ignore(&["0", "1", "2", "3"]),
+    );
+}
+
+/// The pane and the tags fit in the pseudo language, Korean and English.
+#[test]
+fn the_animation_display_fits_in_every_language() {
+    let screen = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1280.0, 800.0));
+    pseudo::every_language(|language| {
+        let dir = scratch(&format!("animations-fits-{language:?}"));
+        let mut v = opened_deck(&dir);
+        v.set_language(language);
+        v.go_to(2);
+        let mut h = framed(v, language, (1280.0, 800.0));
+        settle(&mut h, |s| &s.viewer);
+        assert!(run(&mut h, Command::Animations));
+        pseudo::assert_fits_with_status_bar(
+            h.output(),
+            screen,
+            &format!("animation display, {language:?}"),
+        );
+    });
+}
+
+#[test]
+fn the_animation_display_snapshot() {
+    let frame = "뷰어 · 애니메이션 표시";
+    let dir = scratch("animations-frame");
+    let mut v = opened_deck(&dir);
+    v.go_to(2);
+    let mut h = framed(v, Language::Korean, support::board::window(frame));
+    settle(&mut h, |s| &s.viewer);
+    assert!(run(&mut h, Command::Animations));
+    held(&mut h, frame);
+    h.snapshot("animations_display");
+}
+
+#[test]
+fn the_animation_display_of_a_slide_without_animations_snapshot() {
+    let frame = "뷰어 · 애니메이션 표시 · 애니메이션 없음";
+    let dir = scratch("animations-frame-none");
+    let mut v = opened_deck(&dir);
+    v.go_to(1);
+    let mut h = framed(v, Language::Korean, support::board::window(frame));
+    settle(&mut h, |s| &s.viewer);
+    assert!(run(&mut h, Command::Animations));
+    held(&mut h, frame);
+    h.snapshot("animations_none");
+}

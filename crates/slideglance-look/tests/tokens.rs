@@ -15,9 +15,9 @@ use slideglance_look::IconSize;
 use slideglance_look::palette::{DARK, LIGHT, MessageColors, Palette};
 use slideglance_look::tokens::{
     CONTENT_WIDTH, DISABLED_OPACITY, LINE_WIDTH, NOTICE_WIDTH, PROSE_WIDTH, SELECTION_OPACITY,
-    SIDE_GAP, SIDE_WIDTH, about, backstage, button, dark_menu, dialog, dropdown, errors, field,
-    icon, keys, menu, message, page, popover, presenter, progress, recent, settings, show, slides,
-    status, table, text, timeline, toolbar, window, zoom,
+    SIDE_GAP, SIDE_WIDTH, about, animations, backstage, button, dark_menu, dialog, dropdown,
+    errors, field, icon, keys, menu, message, page, popover, presenter, progress, recent, settings,
+    show, slides, status, table, text, timeline, toolbar, window, zoom,
 };
 use viewer_md::viewer_md;
 
@@ -332,6 +332,35 @@ fn the_size_tokens_are_viewer_mds() {
             vec![
                 format!("너비 {}", number(window::SLIDE_LIST_WIDTH)),
                 hex(LIGHT.panel),
+            ],
+        ),
+        (
+            &["창", "애니메이션 번호 상자"],
+            vec![
+                format!("높이 {}", number(animations::TAG_HEIGHT)),
+                format!("너비 {}", number(animations::TAG_MIN_WIDTH)),
+                format!("{}씩", number(animations::TAG_DIGIT)),
+                format!("글자 {}", number(animations::TAG_TEXT)),
+                format!("둥근 모서리 {}", animations::TAG_RADIUS),
+                format!("끝에서 {}", number(animations::TAG_OFFSET)),
+                format!("상자 사이 {}", number(animations::TAG_GAP)),
+                hex(animations::TAG_FILL),
+                hex(animations::TAG_EDGE),
+            ],
+        ),
+        (
+            &["창", "애니메이션 창 줄"],
+            vec![
+                format!("높이 {}", number(animations::ROW_HEIGHT)),
+                format!("단계 칸 {}", number(animations::STEP_WIDTH)),
+                format!("아이콘 {}", number(animations::ROW_ICON)),
+                format!("사이 {}", number(animations::ROW_GAP)),
+                format!("글자 {}", number(animations::ROW_TEXT)),
+                hex(animations::ENTRANCE),
+                hex(animations::EMPHASIS),
+                hex(animations::EXIT),
+                hex(animations::PATH),
+                hex(animations::OTHER),
             ],
         ),
         (

@@ -26,6 +26,10 @@ export const TEXT_REASON =
 /// The status bar's 「노트」 and 「메모」 at the page's 1600 × 1000, in page points.
 const STATUS_NOTES = { x: 1172, y: 987 };
 const STATUS_COMMENTS = { x: 1235, y: 987 };
+/// The status bar's 「애니메이션」, which stands on a slide that has animations: the quarterly
+/// deck's sixth slide (its motion slide), the place measured with the frame tests' harness as
+/// the others are.
+const STATUS_ANIMATIONS = { x: 1309, y: 987 };
 
 /// A digest of the page's pixels.
 export async function digest(web) {
@@ -713,6 +717,28 @@ export function webScenarios() {
           await press(STATUS_COMMENTS);
           await backTo(web, base, "「메모」 closing the comments pane");
           ctx.rec.notes.push(`comments pane drawn (${open.slice(0, 8)})`);
+        });
+      },
+    },
+    {
+      id: "web/animations",
+      async run(ctx) {
+        // The animation display of the normal view: 「애니메이션」 stands in the status bar on the
+        // quarterly deck's motion slide and turns on the order tags over the slide and the
+        // animation pane at its right; the page publishes no accessibility tree, so what it draws
+        // is read from the page's pixels.
+        await usingPage(await opened(ctx), async (web) => {
+          for (let n = 1; n < 6; n++) await web.press("ArrowDown");
+          await quiet(web, 1500);
+          const base = await digest(web);
+          await web.click(STATUS_ANIMATIONS.x, STATUS_ANIMATIONS.y);
+          await web.page.mouse.move(VIEWPORT.width / 2, VIEWPORT.height - 120);
+          const open = await changedFrom(web, base, "「애니메이션」 opening the animation pane");
+          await web.shot(join(ctx.evidence, "web-animations.png"));
+          await web.click(STATUS_ANIMATIONS.x, STATUS_ANIMATIONS.y);
+          await web.page.mouse.move(VIEWPORT.width / 2, VIEWPORT.height - 120);
+          await backTo(web, base, "「애니메이션」 closing the animation pane");
+          ctx.rec.notes.push(`animation pane drawn (${open.slice(0, 8)})`);
         });
       },
     },
