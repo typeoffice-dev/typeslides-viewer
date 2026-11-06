@@ -47,6 +47,56 @@ fn ink_bar(h: &Harness<'static, Framed>) -> Vec<(String, Rect)> {
     found
 }
 
+/// The toolbars on the screen as the screen reader finds them: each with the bar's name and
+/// its place.
+fn toolbars(h: &Harness<'static, Framed>) -> Vec<(String, Rect)> {
+    h.query_all_by_role(Role::Toolbar)
+        .map(|n| {
+            (
+                n.accesskit_node().label().unwrap_or_default().to_owned(),
+                n.rect(),
+            )
+        })
+        .collect()
+}
+
+/// The show's bars and the normal view's bars are toolbars named for the bar, and the button of
+/// a tool stands inside the toolbar that holds it (viewer.md 「접근성」).
+#[test]
+fn the_bars_are_toolbars_named_for_the_bar() {
+    let h = bars("rules-ink-bar-toolbar-show");
+    let found = toolbars(&h);
+    let ink = found
+        .iter()
+        .find(|(name, _)| *name == name_of(Command::InkBar))
+        .expect("the ink bar is a toolbar of its name");
+    assert!(
+        found
+            .iter()
+            .any(|(name, _)| *name == name_of(Command::ToolsBar))
+    );
+    assert!(
+        h.query_all_by_label(&name_of(Command::Pen))
+            .any(|n| ink.1.contains_rect(n.rect())),
+        "the pen button stands in the ink toolbar"
+    );
+
+    let (mut h, _, _) = support::draw::drawing("rules-ink-bar-toolbar-normal");
+    if !viewer(&h).checked(Command::ViewBar) {
+        support::draw::run(&mut h, Command::ViewBar);
+    }
+    let found = toolbars(&h);
+    let names: Vec<&str> = found.iter().map(|(name, _)| name.as_str()).collect();
+    assert!(
+        names.contains(&name_of(Command::InkBar).as_str()),
+        "{names:?}"
+    );
+    assert!(
+        names.contains(&name_of(Command::ViewBar).as_str()),
+        "{names:?}"
+    );
+}
+
 /// The ink bar holds its tools in the document's order in four groups, and a tool that is on
 /// goes off when its button is pressed again.
 #[test]

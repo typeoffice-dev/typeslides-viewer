@@ -28,8 +28,9 @@ use crate::components::{
     named_extra, show_menu, tool_menu,
 };
 use crate::keys::{
-    VIEWER_DRAW_MORE, VIEWER_DRAW_TOUCH, VIEWER_SHOW_BAR_CLOSE, VIEWER_SHOW_BAR_FOLD,
-    VIEWER_SHOW_BAR_GRIP, VIEWER_SHOW_BAR_PIN, VIEWER_SHOW_BAR_TO_BOTTOM, VIEWER_SHOW_BAR_TO_LEFT,
+    VIEWER_COMMAND_INK_BAR, VIEWER_COMMAND_TOOLS_BAR, VIEWER_COMMAND_VIEW_BAR, VIEWER_DRAW_MORE,
+    VIEWER_DRAW_TOUCH, VIEWER_SHOW_BAR_CLOSE, VIEWER_SHOW_BAR_FOLD, VIEWER_SHOW_BAR_GRIP,
+    VIEWER_SHOW_BAR_PIN, VIEWER_SHOW_BAR_TO_BOTTOM, VIEWER_SHOW_BAR_TO_LEFT,
     VIEWER_SHOW_BAR_TO_RIGHT, VIEWER_SHOW_BAR_TO_TOP, VIEWER_SHOW_COLOR_WIDTH,
     VIEWER_SHOW_EFFECT_BRONZE, VIEWER_SHOW_EFFECT_GALAXY, VIEWER_SHOW_EFFECT_GOLD,
     VIEWER_SHOW_EFFECT_LAVA, VIEWER_SHOW_EFFECT_OCEAN, VIEWER_SHOW_EFFECT_RAINBOW,
@@ -463,26 +464,33 @@ impl Viewer {
         let m = self.bar_metrics();
         let across = bar_size(content, false, m, false);
         let standing = bar_size(content, true, m, false);
-        let drawn = ShowBar::new(bar.id(), rect, upright, m).show(ctx, |ui| {
-            let grip = ui.add(BarGrip::new(
-                &self.look,
-                upright,
-                m,
-                self.l10n.text(VIEWER_SHOW_BAR_GRIP),
-            ));
-            let mut pressed = self.grip_input(&grip, bar, place, screen, across, standing);
-            if !place.folded {
-                let command = match bar {
-                    Bar::Controls => self.controls_buttons(ui),
-                    Bar::Ink => {
-                        self.ink_buttons(ui, upright, self.ink_items(self.ink_room(screen)))
-                    }
-                    Bar::View => self.view_buttons(ui, upright),
-                };
-                pressed = pressed.or(command);
-            }
-            pressed
+        let name = self.l10n.text(match bar {
+            Bar::Controls => VIEWER_COMMAND_TOOLS_BAR,
+            Bar::Ink => VIEWER_COMMAND_INK_BAR,
+            Bar::View => VIEWER_COMMAND_VIEW_BAR,
         });
+        let drawn = ShowBar::new(bar.id(), rect, upright, m)
+            .named(name)
+            .show(ctx, |ui| {
+                let grip = ui.add(BarGrip::new(
+                    &self.look,
+                    upright,
+                    m,
+                    self.l10n.text(VIEWER_SHOW_BAR_GRIP),
+                ));
+                let mut pressed = self.grip_input(&grip, bar, place, screen, across, standing);
+                if !place.folded {
+                    let command = match bar {
+                        Bar::Controls => self.controls_buttons(ui),
+                        Bar::Ink => {
+                            self.ink_buttons(ui, upright, self.ink_items(self.ink_room(screen)))
+                        }
+                        Bar::View => self.view_buttons(ui, upright),
+                    };
+                    pressed = pressed.or(command);
+                }
+                pressed
+            });
         (drawn.inner, drawn.response.contains_pointer())
     }
 
