@@ -7,7 +7,7 @@
 mod pseudo;
 mod support;
 
-use egui::{Event, Pos2, Rect, vec2};
+use egui::{Event, Modifiers, Pos2, Rect, vec2};
 use egui_kittest::Harness;
 use slideglance_viewer::Viewer;
 use slideglance_viewer::commands::Command;
@@ -165,4 +165,39 @@ fn a_lasso_picks_what_it_surrounds_however_its_ring_falls_into_frames() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// A press carries the ⇧ it was made with: a platform that reports the modifier on the button
+/// event and not as a change of the window's own state still adds the stroke to the picks.
+#[test]
+fn a_shift_press_adds_to_the_picks_by_the_modifier_it_carries() {
+    let (mut h, _, slide) = drawing("split-shift");
+    for y in [0.3, 0.6] {
+        drag(&mut h, &path(slide, 0.2, 0.5, y, 7));
+        let n = trace_points(&h.state().viewer).len();
+        until(&mut h, |v| trace_points(v).len() >= n);
+    }
+    until(&mut h, |v| trace_points(v).len() == 2);
+    run(&mut h, Command::Draw);
+    let at = |y: f32| slide.min + vec2(0.35 * slide.width(), (y + 0.002) * slide.height());
+    for (y, modifiers) in [(0.3, Modifiers::NONE), (0.6, Modifiers::SHIFT)] {
+        h.event(Event::PointerMoved(at(y)));
+        h.run();
+        h.event(Event::PointerButton {
+            pos: at(y),
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers,
+        });
+        h.run();
+        h.event(Event::PointerButton {
+            pos: at(y),
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers,
+        });
+        h.run();
+    }
+    run(&mut h, Command::DeleteInk);
+    until(&mut h, |v| trace_points(v).is_empty());
 }
