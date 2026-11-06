@@ -499,7 +499,7 @@ pub fn framed_unrun(
     step: f32,
 ) -> egui_kittest::Harness<'static, Framed> {
     viewer.set_language(language);
-    let harness = egui_kittest::Harness::builder()
+    egui_kittest::Harness::builder()
         .with_step_dt(step)
         .with_theme(Theme::Light)
         .with_size(egui::vec2(size.0, size.1))
@@ -526,8 +526,7 @@ pub fn framed_unrun(
                 viewer,
                 ready: false,
             },
-        );
-    harness
+        )
 }
 
 /// What [`framed`] draws: the viewer and whether its look was applied.
