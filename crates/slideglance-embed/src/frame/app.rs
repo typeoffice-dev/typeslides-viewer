@@ -14,7 +14,9 @@ use slideglance_viewer::media::MediaHost;
 use slideglance_viewer::online_video::OnlineVideo;
 use slideglance_viewer::web_media::{Layout, WebMedia};
 use slideglance_viewer::web_page::fonts::Fonts;
-use slideglance_viewer::web_page::input::{coarse_pointer, fit_canvas, reduced_motion};
+use slideglance_viewer::web_page::input::{
+    coarse_pointer, fine_pointer, fit_canvas, reduced_motion,
+};
 use slideglance_viewer::{AheadLimits, Viewer};
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen::prelude::JsValue;
@@ -505,6 +507,9 @@ impl App for FrameApp {
         }
         if let Some(touch) = coarse_pointer() {
             self.viewer.set_touch_input(touch);
+        }
+        if let Some(pointer) = fine_pointer() {
+            self.viewer.set_pointer_device(pointer);
         }
         // The canvas is the window the viewer lays out in.
         let bounds = self.canvas.get_bounding_client_rect();

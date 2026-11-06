@@ -251,6 +251,16 @@ pub fn coarse_pointer() -> Option<bool> {
     Some(query.matches())
 }
 
+/// Whether the page has a pointer next to a finger (`any-pointer: fine`): the setting only a
+/// pointer uses is shown then; `None` when the page cannot ask.
+#[must_use]
+pub fn fine_pointer() -> Option<bool> {
+    let query = web_sys::window()?
+        .match_media("(any-pointer: fine)")
+        .ok()??;
+    Some(query.matches())
+}
+
 /// The browser's languages, most wanted first (`navigator.languages`).
 #[must_use]
 pub fn browser_languages() -> Vec<String> {

@@ -581,6 +581,9 @@ pub struct Viewer {
     system_languages: Vec<String>,
     /// Whether the main input is touch (viewer.md 「너비 등급과 터치 배치」 입력 종류).
     touch_input: bool,
+    /// Whether the device has a pointer (a mouse, a trackpad or a pen) next to touch
+    /// ([`Viewer::set_pointer_device`]); the settings that only a pointer uses show only then.
+    pointer_device: bool,
     /// The size the orientation and the phone class are read from, where it is not the
     /// window's ([`Viewer::set_layout_size`]).
     layout_size: Option<Vec2>,
@@ -747,6 +750,7 @@ impl Default for Viewer {
             system_motion: None,
             trigger_press: None,
             touch_input: false,
+            pointer_device: true,
             layout_size: None,
             window_height: 0.0,
             form: Form::default(),

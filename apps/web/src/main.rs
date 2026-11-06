@@ -70,8 +70,8 @@ mod web {
     use slideglance_viewer::web_media::WebMedia;
     use slideglance_viewer::web_page::fonts::Fonts;
     use slideglance_viewer::web_page::input::{
-        Listener, browser_languages, claim_keys, coarse_pointer, count_clicks, fit_canvas,
-        give_keyboard_on_tap, reduced_motion, track_pen,
+        Listener, browser_languages, claim_keys, coarse_pointer, count_clicks, fine_pointer,
+        fit_canvas, give_keyboard_on_tap, reduced_motion, track_pen,
     };
     use slideglance_viewer::{
         AheadLimits, OpenAgain, OpenRequest, View, Viewer, place_message, pptx_download_notice,
@@ -192,6 +192,9 @@ mod web {
             }
             if let Some(touch) = coarse_pointer() {
                 self.viewer.set_touch_input(touch);
+            }
+            if let Some(pointer) = fine_pointer() {
+                self.viewer.set_pointer_device(pointer);
             }
             // The orientation and the phone class are read from the layout viewport, which the
             // on-screen keyboard does not shorten (viewer.md 「너비 등급과 터치 배치」 방향).

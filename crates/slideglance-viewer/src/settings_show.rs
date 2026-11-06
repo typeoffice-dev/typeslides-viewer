@@ -87,22 +87,25 @@ impl Viewer {
             if end_black != s.end_black {
                 intents.push(ShowIntent::EndBlack(end_black));
             }
-            let name = l10n.text(VIEWER_SETTINGS_SHOW_TOOLS);
-            let options = vec![
-                (
-                    ToolsBar::OnMove,
-                    l10n.text(VIEWER_SETTINGS_SHOW_TOOLS_ON_MOVE),
-                ),
-                (ToolsBar::Never, l10n.text(VIEWER_SETTINGS_SHOW_TOOLS_NEVER)),
-            ];
-            let chosen = options
-                .iter()
-                .position(|(t, _)| *t == s.show_tools)
-                .unwrap_or(0);
-            let (_, picked) = SettingRow::new(name.clone()).show(ui, |ui| {
-                Dropdown::new(look, name, options, chosen, SETTING_VALUE_WIDTH).show(ui)
-            });
-            intents.extend(picked.map(ShowIntent::Tools));
+            // A touch screen shows the tools at every press; the choice is a pointer's.
+            if self.pointer_device {
+                let name = l10n.text(VIEWER_SETTINGS_SHOW_TOOLS);
+                let options = vec![
+                    (
+                        ToolsBar::OnMove,
+                        l10n.text(VIEWER_SETTINGS_SHOW_TOOLS_ON_MOVE),
+                    ),
+                    (ToolsBar::Never, l10n.text(VIEWER_SETTINGS_SHOW_TOOLS_NEVER)),
+                ];
+                let chosen = options
+                    .iter()
+                    .position(|(t, _)| *t == s.show_tools)
+                    .unwrap_or(0);
+                let (_, picked) = SettingRow::new(name.clone()).show(ui, |ui| {
+                    Dropdown::new(look, name, options, chosen, SETTING_VALUE_WIDTH).show(ui)
+                });
+                intents.extend(picked.map(ShowIntent::Tools));
+            }
             let name = l10n.text(VIEWER_SETTINGS_BAR_SIZE);
             let options: Vec<_> = BarSize::ALL
                 .into_iter()

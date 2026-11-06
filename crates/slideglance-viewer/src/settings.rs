@@ -745,6 +745,19 @@ impl Viewer {
         self.touch_input = touch;
     }
 
+    /// Whether the device has a pointer next to touch, as the app reads it (web:
+    /// `any-pointer: fine`; a desktop window has one). The setting only a pointer uses, 「쇼 도구
+    /// 표시」, shows only then. A viewer starts as if it had one.
+    pub fn set_pointer_device(&mut self, pointer: bool) {
+        self.pointer_device = pointer;
+    }
+
+    /// Whether the device has a pointer.
+    #[must_use]
+    pub fn pointer_device(&self) -> bool {
+        self.pointer_device
+    }
+
     /// Whether the main input is touch.
     #[must_use]
     pub fn touch_input(&self) -> bool {
