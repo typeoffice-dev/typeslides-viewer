@@ -3,6 +3,7 @@
 
 viewer-animations-pane-name = Animations
 viewer-animations-play-all = Play All
+viewer-animations-play-from = Play From
 viewer-animations-stop = Stop
 viewer-animations-left-out = This effect cannot be drawn and is left out.
 viewer-animations-row-left-out = { $name } · cannot be drawn, left out.

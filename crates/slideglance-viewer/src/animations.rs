@@ -30,9 +30,9 @@ use crate::components::{
 };
 use crate::keys::{
     VIEWER_ANIMATIONS_CLOSE, VIEWER_ANIMATIONS_EMPTY, VIEWER_ANIMATIONS_LEFT_OUT,
-    VIEWER_ANIMATIONS_PANE_NAME, VIEWER_ANIMATIONS_PLAY_ALL, VIEWER_ANIMATIONS_ROW,
-    VIEWER_ANIMATIONS_ROW_LEFT_OUT, VIEWER_ANIMATIONS_SHAPE, VIEWER_ANIMATIONS_STOP,
-    VIEWER_ANIMATIONS_TAG, VIEWER_ANIMATIONS_TAG_AUTO,
+    VIEWER_ANIMATIONS_PANE_NAME, VIEWER_ANIMATIONS_PLAY_ALL, VIEWER_ANIMATIONS_PLAY_FROM,
+    VIEWER_ANIMATIONS_ROW, VIEWER_ANIMATIONS_ROW_LEFT_OUT, VIEWER_ANIMATIONS_SHAPE,
+    VIEWER_ANIMATIONS_STOP, VIEWER_ANIMATIONS_TAG, VIEWER_ANIMATIONS_TAG_AUTO,
 };
 
 /// What the animation display keeps between frames.
@@ -118,7 +118,7 @@ impl Viewer {
     }
 
     /// Starts 「모두 재생」, or stops it when it plays.
-    fn toggle_preview(&mut self) {
+    fn toggle_preview(&mut self, from: usize) {
         if self.animations.preview.take().is_some() {
             return;
         }
@@ -129,7 +129,7 @@ impl Viewer {
         self.animations.preview = Some(Preview {
             slide: self.slide,
             timeline: Arc::new(timeline),
-            step: 0,
+            step: from,
             t: 0,
             last: None,
             carry: 0.0,
@@ -353,11 +353,13 @@ impl Viewer {
         let names = AnimationNames {
             title: l10n.text(VIEWER_ANIMATIONS_PANE_NAME),
             close: l10n.text(VIEWER_ANIMATIONS_CLOSE),
-            play: l10n.text(match playing {
-                true => VIEWER_ANIMATIONS_STOP,
-                false => VIEWER_ANIMATIONS_PLAY_ALL,
+            play: l10n.text(match (playing, items.iter().any(|i| i.selected)) {
+                (true, _) => VIEWER_ANIMATIONS_STOP,
+                (false, true) => VIEWER_ANIMATIONS_PLAY_FROM,
+                (false, false) => VIEWER_ANIMATIONS_PLAY_ALL,
             }),
             playing,
+            play_from: l10n.text(VIEWER_ANIMATIONS_PLAY_FROM),
             left_out: l10n.text(VIEWER_ANIMATIONS_LEFT_OUT),
             empty: l10n.text(VIEWER_ANIMATIONS_EMPTY),
         };
@@ -373,7 +375,18 @@ impl Viewer {
                     self.select_shape(key);
                 }
             }
-            Some(AnimationsAnswer::PlayAll) => self.toggle_preview(),
+            Some(AnimationsAnswer::PlayAll) => {
+                // With an effect selected the button plays from it, as PowerPoint's does.
+                let step = effects
+                    .iter()
+                    .find(|e| e.key.as_ref().is_some_and(|k| self.shape_selected(k)))
+                    .map(|e| e.row.step);
+                self.toggle_preview(step.map_or(0, |s| s as usize));
+            }
+            Some(AnimationsAnswer::PlayFrom(i)) => {
+                let step = effects.get(i).map_or(0, |e| e.row.step as usize);
+                self.toggle_preview(step);
+            }
             None => {}
         }
     }
