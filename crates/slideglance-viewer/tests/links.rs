@@ -390,3 +390,68 @@ fn a_frameless_viewer_opens_no_web_link_unless_the_host_says_so() {
         "the host is told too"
     );
 }
+
+/// A press on `package`'s link shows a dialog saying `lines` (resource keys with their arguments
+/// in the viewer's language) and leaves the show on its slide; Escape closes it and the show
+/// stays.
+fn told_and_not_run(package: Vec<u8>, lines: &[slideglance_l10n::Message]) {
+    let (ctx, mut v) = shown_package(package, false, None);
+    let out = press(&ctx, &mut v);
+    assert_eq!(v.showing(), Some(0), "the press did not step the show");
+    let l10n = slideglance_l10n::Localizer::new(v.language(), &slideglance_viewer::resources());
+    let words = texts(&out);
+    for line in lines {
+        let said = l10n.message(line);
+        assert!(
+            words.iter().any(|t| t.contains(said.as_str())),
+            "{said:?} is not in {words:?}"
+        );
+    }
+    let escape = Event::Key {
+        key: Key::Escape,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    };
+    frame(&ctx, &mut v, vec![escape]);
+    let out = frame(&ctx, &mut v, Vec::new());
+    assert_eq!((v.view(), v.showing()), (View::Show, Some(0)));
+    let first = l10n.message(&lines[0]);
+    assert!(
+        !texts(&out).iter().any(|t| t.contains(first.as_str())),
+        "the dialog is closed"
+    );
+}
+
+/// A program link and an object action link run nothing: each says what it was set to run, in
+/// its own words, and the show stays.
+#[test]
+fn a_program_link_and_an_object_action_link_are_told_and_not_run() {
+    use slideglance_l10n::{Args, Message};
+    use slideglance_viewer::keys;
+    let program = link_package(
+        r#"r:id="rIdRun" action="ppaction://program""#,
+        Some(
+            r#"<Relationship Id="rIdRun" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="file:///C:/tools/run.exe" TargetMode="External"/>"#,
+        ),
+    );
+    told_and_not_run(
+        program,
+        &[
+            Message::new(
+                keys::VIEWER_LINK_PROGRAM,
+                Args::new().text("name", "run.exe"),
+            ),
+            Message::new(keys::VIEWER_LINK_PROGRAM_HINT, Args::new()),
+        ],
+    );
+    let verb = linked("ppaction://ole?verb=0");
+    told_and_not_run(
+        verb,
+        &[
+            Message::new(keys::VIEWER_LINK_VERB, Args::new()),
+            Message::new(keys::VIEWER_LINK_VERB_HINT, Args::new()),
+        ],
+    );
+}
