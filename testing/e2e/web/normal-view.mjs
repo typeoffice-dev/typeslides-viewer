@@ -20,12 +20,12 @@ import { chord } from "./scenarios.mjs";
 /// at most: a frame at 60 Hz is 16.7 ms, and the page draws no slide in a frame that scrolls. The
 /// most binds the frames the page itself holds up, those a task of its main thread overlaps (the
 /// browser's long tasks and long animation frames with blocking time). The browser also takes
-/// stalls of its own, 100 to 270 ms and 6 to 16 frames, at places that move from run to run:
-/// 42 of them in 14 runs were measured on this machine (headless Chrome 157, a feature-deck list
-/// scrolled for a minute), none with a main-thread task under it, and a blank page that only
-/// draws a canvas each frame (no product code, no long task) takes them as the viewer's page does,
-/// the preview.19 page too. They are noted and left out of the maximum; the 95th percentile of
-/// all frames stays.
+/// stalls of its own, 100 to 270 ms and 6 to 16 frames, at places that move from run to run, and
+/// more of them the more loaded the machine is. Measured here (headless Chrome 157, a minute of
+/// scrolling): a blank page that only draws a canvas each frame, with no product code, took them
+/// in all 4 runs (up to 250 ms, no long task, no blocking time); the preview.19 page (5 runs) and
+/// this page (5 runs) took 42 stalls in all, none with a main-thread task under it. They are
+/// noted and left out of the maximum; the 95th percentile of all frames stays.
 const P95_BOUND_MS = 34;
 const MAX_BOUND_MS = 100;
 
