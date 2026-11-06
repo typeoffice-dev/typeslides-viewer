@@ -313,6 +313,20 @@ mod tests {
         assert!(!pointer.phone && !pointer.narrow());
     }
 
+    /// The width classes break at 600 pt and 1024 pt, a boundary belonging to the wider class,
+    /// and the phone class at a short side under 500 pt (viewer.md 「너비 등급과 터치 배치」).
+    #[test]
+    fn the_class_boundaries_belong_to_the_wider_class() {
+        let width = |w: f32| Form::of(InputKind::Pointer, w, vec2(w, 900.0)).width;
+        assert_eq!(width(1024.0), WidthClass::Wide);
+        assert_eq!(width(1023.99), WidthClass::Regular);
+        assert_eq!(width(600.0), WidthClass::Regular);
+        assert_eq!(width(599.99), WidthClass::Narrow);
+        let phone = |side: f32| Form::of(InputKind::Touch, 1000.0, vec2(1000.0, side)).phone;
+        assert!(!phone(500.0));
+        assert!(phone(499.99));
+    }
+
     /// The smallest desktop window is 800 wide (viewer.md 「너비 등급과 터치 배치」), so a desktop
     /// window is wide or regular, whatever its input, and never the narrow or the phone class.
     #[test]
