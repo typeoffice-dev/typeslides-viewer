@@ -257,6 +257,8 @@ pub mod window {
     pub const SLIDE_LIST_WIDTH: f32 = 252.0;
     /// The comments pane's width (viewer.md 「창 구성」 메모 창).
     pub const COMMENTS_WIDTH: f32 = 300.0;
+    /// The animation pane's width (viewer.md 「창 구성」 애니메이션 창).
+    pub const ANIMATIONS_WIDTH: f32 = 300.0;
     /// The speaker notes pane's height before it is dragged (viewer.md 「치수」 창 · 발표자 노트 창,
     /// 923~972).
     pub const NOTES_HEIGHT: f32 = 49.0;
@@ -1230,4 +1232,42 @@ pub mod timeline {
         band: Color32::from_rgb(0x47, 0x60, 0x7F),
         fill: Color32::from_rgb(0xDC, 0xE3, 0xEC),
     };
+}
+
+/// The animation display: the order tags on the slide and the animation pane's rows (viewer.md
+/// 「치수」 창 · 애니메이션 표시).
+pub mod animations {
+    use egui::Color32;
+
+    /// A tag's height, its width for one digit and what each further digit adds, its number's
+    /// size, its corner radius, the space between it and its shape's left edge, and the space
+    /// between the tags of one shape, which stand one under another (PowerPoint 16.114,
+    /// measured).
+    pub const TAG_HEIGHT: f32 = 17.0;
+    pub const TAG_MIN_WIDTH: f32 = 22.5;
+    pub const TAG_DIGIT: f32 = 7.0;
+    pub const TAG_TEXT: f32 = 12.0;
+    pub const TAG_RADIUS: u8 = 2;
+    pub const TAG_OFFSET: f32 = 8.0;
+    pub const TAG_GAP: f32 = 5.5;
+    /// A tag's fill and its edge, as PowerPoint draws them over a slide.
+    pub const TAG_FILL: Color32 = Color32::from_rgb(0xF7, 0xF7, 0xF7);
+    pub const TAG_EDGE: Color32 = Color32::from_rgb(0x8B, 0x8B, 0x8B);
+    /// A tag's number.
+    pub const TAG_INK: Color32 = Color32::from_rgb(0x00, 0x00, 0x00);
+    /// A pane row's height, the width of its step column, the icons in it and the space
+    /// between its parts.
+    pub const ROW_HEIGHT: f32 = 28.0;
+    pub const STEP_WIDTH: f32 = 28.0;
+    pub const ROW_ICON: f32 = 16.0;
+    pub const ROW_GAP: f32 = 6.0;
+    /// The pane's row text.
+    pub const ROW_TEXT: f32 = 12.5;
+    /// The colour of an effect's icon by its class: an entrance green, an emphasis yellow, an
+    /// exit red, a motion path blue, and grey for the rest.
+    pub const ENTRANCE: Color32 = Color32::from_rgb(0x10, 0x7C, 0x10);
+    pub const EMPHASIS: Color32 = Color32::from_rgb(0xC1, 0x9C, 0x00);
+    pub const EXIT: Color32 = Color32::from_rgb(0xC4, 0x2B, 0x1C);
+    pub const PATH: Color32 = Color32::from_rgb(0x1B, 0x6E, 0xC2);
+    pub const OTHER: Color32 = Color32::from_rgb(0x6E, 0x6E, 0x6E);
 }

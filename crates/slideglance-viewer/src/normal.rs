@@ -303,6 +303,7 @@ impl Viewer {
             });
         }
         self.comments_pane(&mut layout);
+        self.animations_pane(&mut layout);
         layout.body(Surface::Workspace, |ui| {
             let mut center = WindowLayout::new(ui, "normal center");
             match place.notes {
@@ -459,6 +460,8 @@ impl Viewer {
                     // 「메모」 stands only when the presentation has comments.
                     if !spec.on_this_platform()
                         || (command == Command::Comments && self.comments.threads.is_empty())
+                        || (command == Command::Animations
+                            && !(self.animations.open || self.slide_animated()))
                     {
                         return None;
                     }
@@ -819,6 +822,10 @@ impl Viewer {
                 // the phone keeps it and the view buttons in 「더 보기」.
                 Slot::Command(Command::Comments, _)
                     if (self.comments.threads.is_empty() && self.reading.is_none()) || phone => {}
+                // 「애니메이션」 stands where the slide shown has animations, or while its
+                // display is on, so it can be turned off (viewer.md 「애니메이션 표시」).
+                Slot::Command(Command::Animations, _)
+                    if phone || !(self.animations.open || self.slide_animated()) => {}
                 Slot::IconOnly(..) if phone => {}
                 Slot::Command(command, label) => {
                     if self.draw_command(ui, Place::Status, command, label, false) {
@@ -1257,6 +1264,7 @@ impl Viewer {
                 self.draw_pending(ui, out.response.rect, slide_rect);
             }
             self.draw_replay(ui, self.slide, slide_rect, out.response.rect);
+            self.animation_tags(ui, &t);
             // The ink bar and the view bar are the frame's: a host draws its own from the
             // state and runs the tool commands.
             if !self.frame.on {

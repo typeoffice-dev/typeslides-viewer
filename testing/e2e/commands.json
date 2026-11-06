@@ -360,6 +360,18 @@
     {
       "desktopOnly": false,
       "group": "View",
+      "id": "animations",
+      "inputs": [],
+      "label": "viewer-command-animations",
+      "needs": "Slides",
+      "overPages": false,
+      "views": [
+        "Normal"
+      ]
+    },
+    {
+      "desktopOnly": false,
+      "group": "View",
       "id": "zoom-in",
       "inputs": [
         {
@@ -1844,6 +1856,12 @@
           "label": null,
           "shortcut": true
         },
+        {
+          "check": true,
+          "command": "animations",
+          "label": null,
+          "shortcut": true
+        },
         "separator",
         {
           "check": true,
@@ -1982,6 +2000,11 @@
       "label": null
     },
     {
+      "command": "animations",
+      "iconOnly": false,
+      "label": "viewer-command-animations.status"
+    },
+    {
       "command": "normal",
       "iconOnly": true,
       "label": null
@@ -2091,6 +2114,10 @@
     "separator",
     {
       "command": "comments",
+      "menu": true
+    },
+    {
+      "command": "animations",
       "menu": true
     },
     "separator",

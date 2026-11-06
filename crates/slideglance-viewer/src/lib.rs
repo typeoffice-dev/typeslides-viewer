@@ -51,6 +51,7 @@
 extern crate self as slideglance_viewer;
 
 pub mod about;
+mod animations;
 pub mod app_data;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod app_log;
@@ -633,6 +634,7 @@ pub struct Viewer {
     notes_pane: notes_pane::NotesPane,
     /// The comments pane and the threads it shows.
     comments: comments::CommentsPane,
+    animations: animations::AnimationDisplay,
     /// The slides that just changed from outside.
     changed: changed::ChangedMarks,
     /// What the viewer keeps when it runs without its frame ([`frameless`]).
@@ -777,6 +779,7 @@ impl Default for Viewer {
             images: None,
             notes_pane: notes_pane::NotesPane::default(),
             comments: comments::CommentsPane::default(),
+            animations: animations::AnimationDisplay::default(),
             changed: changed::ChangedMarks::default(),
             frame: frameless::Frame::default(),
             theme: Theme::Light,
@@ -886,6 +889,7 @@ impl Viewer {
         }
         self.rebuilt(false);
         self.comments.open = self.settings.open_comments && !self.comments.threads.is_empty();
+        self.animations.open = self.settings.open_animations;
         self.frame.opened += 1;
         self.supersede_thumbnails();
         self.frame.password_tries = 0;

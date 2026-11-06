@@ -17,6 +17,7 @@ use crate::keys::{
     VIEWER_SETTINGS_GROUP_WINDOW, VIEWER_SETTINGS_MARK_CHANGED,
     VIEWER_SETTINGS_MARK_CHANGED__DESCRIPTION, VIEWER_SETTINGS_ON_OPEN_LAST_VIEW,
     VIEWER_SETTINGS_ON_OPEN_LAST_ZOOM, VIEWER_SETTINGS_ON_OPEN_VIEW, VIEWER_SETTINGS_ON_OPEN_ZOOM,
+    VIEWER_SETTINGS_OPEN_ANIMATIONS, VIEWER_SETTINGS_OPEN_ANIMATIONS__DESCRIPTION,
     VIEWER_SETTINGS_OPEN_COMMENTS, VIEWER_SETTINGS_OPEN_COMMENTS__DESCRIPTION,
     VIEWER_SETTINGS_SHOW_NOTES, VIEWER_SETTINGS_SHOW_NOTES__DESCRIPTION,
     VIEWER_SETTINGS_STATUS_BAR, VIEWER_SETTINGS_STATUS_BAR__DESCRIPTION,
@@ -33,6 +34,7 @@ pub(crate) enum ViewIntent {
     OpenZoom(OpenZoom),
     ShowNotes(bool),
     OpenComments(bool),
+    OpenAnimations(bool),
     MarkChanged(bool),
     FollowChanges(bool),
     StatusBar(StatusBarSize),
@@ -47,6 +49,7 @@ impl ViewIntent {
             ViewIntent::OpenZoom(z) => settings.open_zoom = z,
             ViewIntent::ShowNotes(on) => settings.show_notes = on,
             ViewIntent::OpenComments(on) => settings.open_comments = on,
+            ViewIntent::OpenAnimations(on) => settings.open_animations = on,
             ViewIntent::MarkChanged(on) => settings.mark_changed = on,
             ViewIntent::FollowChanges(on) => settings.follow_changes = on,
             ViewIntent::StatusBar(size) => settings.status_bar = size,
@@ -102,6 +105,13 @@ impl Viewer {
                 .checkbox(ui, look, &mut comments);
             if comments != s.open_comments {
                 intents.push(ViewIntent::OpenComments(comments));
+            }
+            let mut animations = s.open_animations;
+            SettingRow::new(l10n.text(VIEWER_SETTINGS_OPEN_ANIMATIONS))
+                .description(l10n.text(VIEWER_SETTINGS_OPEN_ANIMATIONS__DESCRIPTION))
+                .checkbox(ui, look, &mut animations);
+            if animations != s.open_animations {
+                intents.push(ViewIntent::OpenAnimations(animations));
             }
         });
         SettingGroup::titled(l10n.text(VIEWER_SETTINGS_GROUP_CHANGES)).show(ui, |ui| {

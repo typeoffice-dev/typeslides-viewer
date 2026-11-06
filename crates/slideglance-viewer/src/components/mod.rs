@@ -46,6 +46,7 @@
     reason = "the viewer's component module draws its widgets with egui itself, as slideglance-look does"
 )]
 
+mod animations;
 mod command_button;
 mod failure;
 mod font_table;
@@ -60,6 +61,9 @@ mod show_bar;
 mod show_layers;
 mod slide_tile;
 
+pub use animations::{
+    AnimationList, AnimationTag, AnimationsAnswer, EffectItem, class_icon, tag_places,
+};
 pub(crate) use command_button::{CommandButton, Place};
 pub(crate) use failure::{BuildFailure, ErrorRow, FailedSlide};
 pub(crate) use font_table::{FontGroupRow, FontGroupState, FontGroupTable};

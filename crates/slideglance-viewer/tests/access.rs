@@ -259,7 +259,8 @@ fn the_bars_name_their_commands_as_the_command_table_does() {
     let slots = TOOLBAR.iter().chain(STATUS_BAR);
     for (command, label) in slots.filter_map(|s| s.command()) {
         // 「메모」 stands in the status bar only when the presentation holds comments.
-        if command == Command::Comments {
+        // 「애니메이션」 stands only where the slide shown has animations.
+        if matches!(command, Command::Comments | Command::Animations) {
             continue;
         }
         let name = l10n.text(label.unwrap_or(command.spec().label));
