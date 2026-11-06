@@ -671,22 +671,19 @@ impl Viewer {
                 .sense(erasing || hit.is_some() || over_pick || self.ink.dragging.is_some()),
         );
         if erasing {
-            // The places the eraser went over in this frame count whether or not the button is
-            // still down when the frame ends. A press, moves and a release that came in one frame
-            // leave no drag for the widget to report, so the frame's events tell the path.
-            let flick = ui.input(|i| crate::show_pen::frame_flick(&i.events, canvas.rect));
-            let ended = response.drag_stopped() || response.clicked() || flick.is_some();
-            if let Some(points) = &flick {
-                for p in points {
-                    self.ink.erase_along(to_px(*p));
-                }
-            } else if response.is_pointer_button_down_on()
-                && let Some(last) = response.interact_pointer_pos()
-            {
-                for p in ui.input(|i| crate::show_pen::frame_points(&i.events, last)) {
-                    self.ink.erase_along(to_px(p));
-                }
+            // The eraser's press is read from the frame's events, as the drawing tools' are: its
+            // places count whether the button is still down when the frame ends or not.
+            let layer = response.layer_id;
+            let area = canvas.rect;
+            let ctx = ui.ctx().clone();
+            let events = ui.input(|i| i.events.clone());
+            let stretch = self.pointer.read(&events, |p| {
+                area.contains(p) && ctx.layer_id_at(p) == Some(layer)
+            });
+            for p in &stretch.points {
+                self.ink.erase_along(to_px(*p));
             }
+            let ended = stretch.ended;
             if ended {
                 let path = self.ink.take_erase_path();
                 match self.ink.segment {
@@ -702,6 +699,7 @@ impl Viewer {
                 }
             }
         } else {
+            self.pointer.drop_press();
             if response.drag_started()
                 && let Some(p) = response.interact_pointer_pos()
             {

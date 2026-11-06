@@ -34,6 +34,9 @@ pub(crate) struct Dragging {
     pub(crate) to: Pos2,
 }
 
+/// How far a press may go and still be a click, in points.
+const CLICK_REACH: f32 = 6.0;
+
 /// The drag a press at `at` starts over the picked box `picked`: a handle sizes, the inside
 /// moves, and elsewhere a lasso when `lasso` allows one.
 pub(crate) fn start(at: Pos2, picked: Option<Rect>, lasso: bool) -> Option<SelectDrag> {
@@ -105,6 +108,16 @@ impl Dragging {
         match &self.drag {
             SelectDrag::Lasso(points) => points,
             _ => &[],
+        }
+    }
+
+    /// Whether the press went anywhere: one that did not is a click, whatever tool it began.
+    pub(crate) fn travelled(&self) -> bool {
+        match &self.drag {
+            SelectDrag::Lasso(points) => points
+                .first()
+                .is_some_and(|first| points.iter().any(|p| (*p - *first).length() > CLICK_REACH)),
+            _ => self.moves(),
         }
     }
 

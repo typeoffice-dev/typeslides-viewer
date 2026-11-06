@@ -44,6 +44,7 @@ use crate::keys::{
     VIEWER_SHOW_WIDTH_THIN,
 };
 use crate::normal::ListMotion;
+use crate::pointer_path::Stretch;
 use crate::settings::{EraserSize, InkColour, LaserColour, Settings};
 use crate::show_ink::{Blank, InkColor, Nib, ShowInk, SlideZoom, Stroke, Tool, Width};
 use crate::{View, Viewer, shown_in_show};
@@ -178,79 +179,6 @@ fn arrow(key: Key) -> Option<Vec2> {
         Key::ArrowDown => Some(vec2(0.0, 1.0)),
         _ => None,
     }
-}
-
-/// Every position the primary pointer took in this frame, in the order its events came, from
-/// the last press on, and ending at `last` (the position the frame ends at): a frame that took
-/// several moves hands all of them to a stroke, not only the one it ended on. Linear in the
-/// frame's events.
-pub(crate) fn frame_points(events: &[Event], last: Pos2) -> Vec<Pos2> {
-    let mut points: Vec<Pos2> = Vec::new();
-    for event in events {
-        match event {
-            Event::PointerButton {
-                pos,
-                button: PointerButton::Primary,
-                pressed,
-                ..
-            } => {
-                if *pressed {
-                    points.clear();
-                }
-                points.push(*pos);
-            }
-            Event::PointerMoved(pos) => points.push(*pos),
-            _ => {}
-        }
-    }
-    points.dedup();
-    if points.last() != Some(&last) {
-        points.push(last);
-    }
-    points
-}
-
-/// The places of a drag that began and ended in this frame inside `area`: the primary button's
-/// last press there, the moves after it and the release that follows, in the order the events
-/// came. `None` when the frame holds no such drag, as when the button is still down at its end
-/// or went down before it. A frame that held a whole press, moves and release leaves the
-/// button up and no drag for the widget to report, so only its events tell where the pointer
-/// went.
-pub(crate) fn frame_flick(events: &[Event], area: Rect) -> Option<Vec<Pos2>> {
-    let mut points: Vec<Pos2> = Vec::new();
-    let mut pressed = false;
-    let mut done = None;
-    for event in events {
-        match event {
-            Event::PointerButton {
-                pos,
-                button: PointerButton::Primary,
-                pressed: true,
-                ..
-            } if area.contains(*pos) => {
-                points.clear();
-                points.push(*pos);
-                pressed = true;
-                done = None;
-            }
-            Event::PointerMoved(pos) if pressed => points.push(*pos),
-            Event::PointerButton {
-                pos,
-                button: PointerButton::Primary,
-                pressed: false,
-                ..
-            } if pressed => {
-                points.push(*pos);
-                pressed = false;
-                done = Some(points.clone());
-            }
-            _ => {}
-        }
-    }
-    done.map(|mut p| {
-        p.dedup();
-        p
-    })
 }
 
 impl Viewer {
@@ -593,12 +521,30 @@ impl Viewer {
                 })
             })
             .or(self.pen_pressure);
-        // A press, moves and a release that came in one frame leave no drag for the response to
-        // report (a click does not move, a drag needs a frame with the button down): the frame's
-        // events tell the whole stroke.
-        let flicked = (!response.clicked() && !response.drag_started() && !response.drag_stopped())
-            .then(|| ui.input(|i| frame_flick(&i.events, response.rect)))
-            .flatten();
+        // The press of a drawing tool is read from the frame's events, not from the widget's drag
+        // flags: a frame that holds a whole press, its moves and its release, or the press of one
+        // frame and the moves and release of the next, reports no drag, and the path is the same
+        // however the events fall into frames.
+        let stretch = if matches!(
+            tool,
+            Tool::Pen
+                | Tool::Highlighter
+                | Tool::Eraser
+                | Tool::PartEraser
+                | Tool::SegmentEraser
+                | Tool::Select
+        ) {
+            let layer = response.layer_id;
+            let area = response.rect;
+            let ctx = ui.ctx().clone();
+            let events = ui.input(|i| i.events.clone());
+            self.pointer.read(&events, |p| {
+                area.contains(p) && ctx.layer_id_at(p) == Some(layer)
+            })
+        } else {
+            self.pointer.drop_press();
+            Stretch::default()
+        };
         let reach = ERASER_REACH / slide.height().max(1.0);
         let part_reach = self.part_eraser_reach();
         let part = part_reach / slide.height().max(1.0);
@@ -617,62 +563,40 @@ impl Viewer {
                     Nib::Pen | Nib::Effect(_) => tools.pen,
                     Nib::Highlighter => tools.highlighter,
                 };
-                if let Some(points) = &flicked {
-                    tools.ink.start_pressed(
-                        &key,
-                        (nib, color, tools.width),
-                        to_slide(points[0]),
-                        force,
-                        now,
-                    );
-                    for p in &points[1..] {
-                        tools.ink.extend_pressed(to_slide(*p), force, now, straight);
-                    }
-                } else if let Some(last) = response.interact_pointer_pos() {
-                    let moves = ui.input(|i| frame_points(&i.events, last));
-                    let p = moves[0];
-                    let at = to_slide(p);
-                    if response.drag_started() || (response.clicked() && !response.dragged()) {
-                        // A press on the ruler takes it; one beside its edge starts a stroke
-                        // that follows the edge: where the press began says which, as the
-                        // drag has moved on by the time it is one.
-                        let pressed = ui.input(|i| i.pointer.press_origin()).map_or(at, to_slide);
-                        match tools.ruler.filter(|r| r.contains(pressed)) {
-                            Some(ruler) => tools.ruler_grab = Some(pressed - ruler.center),
-                            None => {
-                                tools.ink.start_pressed(
-                                    &key,
-                                    (nib, color, tools.width),
-                                    at,
-                                    force,
-                                    now,
-                                );
-                                if let Some(edge) = tools.ruler.and_then(|r| Edge::at(&r, pressed))
-                                {
-                                    tools.ink.follow_edge(edge);
-                                }
+                let rest: &[Pos2] = if stretch.began {
+                    // A press on the ruler takes it; one beside its edge starts a stroke that
+                    // follows the edge.
+                    let pressed = to_slide(stretch.points[0]);
+                    match tools.ruler.filter(|r| r.contains(pressed)) {
+                        Some(ruler) => tools.ruler_grab = Some(pressed - ruler.center),
+                        None => {
+                            tools.ink.start_pressed(
+                                &key,
+                                (nib, color, tools.width),
+                                pressed,
+                                force,
+                                now,
+                            );
+                            if let Some(edge) = tools.ruler.and_then(|r| Edge::at(&r, pressed)) {
+                                tools.ink.follow_edge(edge);
                             }
                         }
-                    } else if let Some(grab) = tools.ruler_grab {
-                        if let Some(ruler) = tools.ruler {
-                            let at = to_slide(moves[moves.len() - 1]);
-                            tools.ruler = Some(ruler.placed(at - grab, ratio));
-                        }
-                    } else {
-                        for p in &moves {
-                            tools.ink.extend_pressed(to_slide(*p), force, now, straight);
-                        }
                     }
-                    // The moves after the press of the frame that began the stroke.
-                    if response.drag_started() && tools.ink.drawing(&key).is_some() {
-                        for p in &moves[1..] {
-                            tools.ink.extend_pressed(to_slide(*p), force, now, straight);
-                        }
+                    &stretch.points[1..]
+                } else {
+                    &stretch.points
+                };
+                if let Some(grab) = tools.ruler_grab {
+                    if let (Some(ruler), Some(p)) = (tools.ruler, rest.last()) {
+                        tools.ruler = Some(ruler.placed(to_slide(*p) - grab, ratio));
+                    }
+                } else {
+                    for p in rest {
+                        tools.ink.extend_pressed(to_slide(*p), force, now, straight);
                     }
                 }
                 let before = tools.ink.strokes(&key).len();
-                let ended = match response.drag_stopped() || response.clicked() || flicked.is_some()
-                {
+                let ended = match stretch.ended {
                     true if tools.ruler_grab.take().is_some() => None,
                     true => tools.ink.end(now),
                     false => None,
@@ -686,16 +610,8 @@ impl Viewer {
                 }
             }
             Tool::Eraser => {
-                let points = match &flicked {
-                    Some(points) => Some(points.clone()),
-                    None => response
-                        .is_pointer_button_down_on()
-                        .then(|| response.interact_pointer_pos())
-                        .flatten()
-                        .map(|last| ui.input(|i| frame_points(&i.events, last))),
-                };
-                if let Some(points) = points {
-                    for p in points {
+                {
+                    for p in stretch.points.iter().copied() {
                         let erased = self
                             .tools_mut()
                             .is_some_and(|t| t.ink.erase(&key, to_slide(p), reach));
@@ -712,51 +628,35 @@ impl Viewer {
                 }
             }
             Tool::PartEraser => {
-                let points = match &flicked {
-                    Some(points) => Some(points.clone()),
-                    None => response
-                        .is_pointer_button_down_on()
-                        .then(|| response.interact_pointer_pos())
-                        .flatten()
-                        .map(|last| ui.input(|i| frame_points(&i.events, last))),
-                };
-                if let Some(points) = points {
-                    for p in points {
+                {
+                    for p in stretch.points.iter().copied() {
                         if let Some(t) = self.tools_mut() {
                             t.ink.erase_part(&key, to_slide(p), part);
                         }
                         self.ink.erase_along(to_px(p));
                     }
                 }
-                if response.drag_stopped() || response.clicked() || flicked.is_some() {
+                if stretch.ended {
                     let path = self.ink.take_erase_path();
                     self.erase_deck_ink(&deck, index, &path, part_reach * per_point);
                 }
             }
             Tool::SegmentEraser => {
-                let points = match &flicked {
-                    Some(points) => Some(points.clone()),
-                    None => response
-                        .is_pointer_button_down_on()
-                        .then(|| response.interact_pointer_pos())
-                        .flatten()
-                        .map(|last| ui.input(|i| frame_points(&i.events, last))),
-                };
-                if let Some(points) = points {
-                    for p in points {
+                {
+                    for p in stretch.points.iter().copied() {
                         if let Some(t) = self.tools_mut() {
                             t.ink.erase_segment(&key, to_slide(p), part);
                         }
                         self.ink.erase_along(to_px(p));
                     }
                 }
-                if response.drag_stopped() || response.clicked() || flicked.is_some() {
+                if stretch.ended {
                     let path = self.ink.take_erase_path();
                     self.erase_deck_segments(&deck, index, &path, part_reach * per_point);
                 }
             }
             Tool::Select => {
-                self.select_ink(&response, &deck, &key, index, slide, shift);
+                self.select_ink(&response, &stretch, &deck, &key, index, slide);
             }
             Tool::Laser => {
                 let Some(tools) = self.tools_mut() else {
@@ -921,31 +821,19 @@ impl Viewer {
     fn select_ink(
         &mut self,
         response: &Response,
+        stretch: &Stretch,
         deck: &Arc<Deck>,
         key: &str,
         index: usize,
         slide: Rect,
-        shift: bool,
     ) {
+        let shift = response.ctx.input(|i| i.modifiers.shift);
         let picked = self.picked_screen_box(deck, key, slide);
         let over = |r: Option<Rect>, p: Pos2| r.is_some_and(|r| r.expand(HANDLE_REACH).contains(p));
-        // A press, moves and a release of one frame are a drag that begins and ends in it.
-        let flick = (!response.clicked()
-            && !response.secondary_clicked()
-            && !response.drag_started()
-            && !response.drag_stopped())
-        .then(|| {
-            response
-                .ctx
-                .input(|i| frame_flick(&i.events, response.rect))
-        })
-        .flatten();
-        if (response.drag_started() || flick.is_some())
-            && let Some(p) = flick
-                .as_ref()
-                .map(|f| f[0])
-                .or_else(|| response.interact_pointer_pos())
-        {
+        // The press of a drag begins it at its first event, and the moves that follow, in this
+        // frame or the next, carry it on.
+        if stretch.began {
+            let p = stretch.points[0];
             let mut boxed = picked;
             if !over(picked, p)
                 && let Some(hit) = self.stroke_under(deck, key, index, slide, p)
@@ -955,27 +843,19 @@ impl Viewer {
             }
             self.ink.dragging = start(p, boxed, true).map(|drag| Dragging { drag, to: p });
         }
-        if let (Some(d), Some(points)) = (self.ink.dragging.as_mut(), &flick) {
-            for p in &points[1..] {
+        if let Some(d) = self.ink.dragging.as_mut() {
+            // The press of the frame that began the drag is its start, not a move.
+            for p in stretch.points.iter().skip(usize::from(stretch.began)) {
                 d.to(*p);
             }
-        } else if let (Some(d), Some(last)) =
-            (self.ink.dragging.as_mut(), response.interact_pointer_pos())
-        {
-            // The press of a drag that began in this frame is its start, not a move.
-            let skip = usize::from(response.drag_started());
-            for p in response
-                .ctx
-                .input(|i| frame_points(&i.events, last))
-                .into_iter()
-                .skip(skip)
-            {
-                d.to(p);
-            }
         }
-        if (response.drag_stopped() || flick.is_some())
-            && let Some(d) = self.ink.dragging.take()
-        {
+        // A press that went nowhere is a click: the click's own rules take it.
+        let finished = if stretch.ended {
+            self.ink.dragging.take().filter(Dragging::travelled)
+        } else {
+            None
+        };
+        if let Some(d) = finished {
             match &d.drag {
                 SelectDrag::Lasso(points) => {
                     let points = points.clone();
@@ -1573,38 +1453,6 @@ impl Viewer {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_frame_gives_every_move_after_its_last_press_k_times() {
-        let button = |pos, pressed| Event::PointerButton {
-            pos,
-            button: PointerButton::Primary,
-            pressed,
-            modifiers: Modifiers::NONE,
-        };
-        for k in 1..=200usize {
-            let mut events = vec![
-                Event::PointerMoved(pos2(-1.0, -1.0)),
-                button(pos2(0.0, 0.0), true),
-            ];
-            events.extend((1..=k).map(|i| Event::PointerMoved(pos2(i as f32, (i % 2) as f32))));
-            events.push(Event::Key {
-                key: Key::A,
-                physical_key: None,
-                pressed: true,
-                repeat: false,
-                modifiers: Modifiers::NONE,
-            });
-            let last = pos2(k as f32, (k % 2) as f32);
-            let points = frame_points(&events, last);
-            // The press and each move, the hover before the press left out, the last once.
-            assert_eq!(points.len(), k + 1, "{k} moves");
-            assert_eq!(points[0], pos2(0.0, 0.0));
-            assert_eq!(points[k], last);
-        }
-        // No event of the pointer: the position the frame ends at alone.
-        assert_eq!(frame_points(&[], pos2(3.0, 4.0)), vec![pos2(3.0, 4.0)]);
-    }
 
     #[test]
     fn a_separator_stays_only_between_two_rows() {
