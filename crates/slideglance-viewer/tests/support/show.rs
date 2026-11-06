@@ -7,7 +7,7 @@ use slideglance_l10n::Language;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::{View, Viewer};
 
-use super::{Framed, framed_stepping, scratch, settle, viewer_in};
+use super::{Framed, deck_in, framed, framed_stepping, scratch, settle, viewer_in};
 
 /// The reference display the frames draw (viewer.md 「치수」), with the margin kittest leaves.
 pub const FRAME_SCREEN: (f32, f32) = (2576.0, 1456.0);
@@ -67,4 +67,61 @@ pub fn viewer<'h>(h: &'h Harness<'static, Framed>) -> &'h Viewer {
 pub fn key(h: &mut Harness<'static, Framed>, key: Key) {
     h.key_press(key);
     h.run();
+}
+
+/// The window of [`long_show`].
+const LONG_SCREEN: (f32, f32) = (1280.0, 720.0);
+
+/// The canvas's test deck with its three slides copied eight times under their own keys, 24
+/// slides: six rows of the grid, more than a 720 point screen holds. Each copy stands where the
+/// slide it copies stands, so every third slide is hidden.
+pub fn long_show(name: &str, at: usize) -> Harness<'static, Framed> {
+    let dir = scratch(name);
+    let deck = deck_in(&dir, "deck");
+    let mut imports = String::new();
+    let mut slides = String::new();
+    for copy in 0..8 {
+        for (file, component, slide) in [
+            ("words", "Words", "words"),
+            ("columns", "Columns", "columns"),
+            ("aside", "Aside", "hidden"),
+        ] {
+            let source = std::fs::read_to_string(deck.join(format!("slides/{file}.tsx"))).unwrap();
+            let key = format!("key=\"{slide}\"");
+            assert!(source.contains(&key), "{file} keys its slide");
+            let renamed = source
+                .replace(&key, &format!("key=\"{slide}-{copy}\""))
+                .replace(
+                    &format!("function {component}("),
+                    &format!("function {component}{copy}("),
+                );
+            std::fs::write(deck.join(format!("slides/{file}{copy}.tsx")), renamed).unwrap();
+            imports.push_str(&format!(
+                "import {component}{copy} from \"./slides/{file}{copy}\";\n"
+            ));
+            slides.push_str(&format!("    <{component}{copy} />\n"));
+        }
+    }
+    let entry = deck.join("deck.tsx");
+    let source = std::fs::read_to_string(&entry).unwrap();
+    let three = "    <Words />\n    <Columns />\n    <Aside />\n";
+    assert!(source.contains(three));
+    let source = source.replace(three, &slides).replacen(
+        "import Words",
+        &format!("{imports}import Words"),
+        1,
+    );
+    std::fs::write(&entry, source).unwrap();
+    // The harness settles on the start page first: the 24 slides' pictures landing would count
+    // against its first run's frames.
+    let mut h = framed(viewer_in(&dir), Language::Korean, LONG_SCREEN);
+    h.state_mut().viewer.open_path(&deck);
+    super::opened(&mut h.state_mut().viewer);
+    settle(&mut h, |s| &s.viewer);
+    assert_eq!(super::slides(&h.state().viewer), 24);
+    h.state_mut().viewer.go_to(at);
+    h.state_mut().viewer.set_view(View::Show);
+    settle(&mut h, |s| &s.viewer);
+    assert_eq!(h.state().viewer.showing(), Some(at));
+    h
 }
