@@ -479,13 +479,27 @@ pub fn framed(
 
 /// [`framed`] whose every step moves the clock by `step` seconds.
 pub fn framed_stepping(
+    viewer: Viewer,
+    language: slideglance_l10n::Language,
+    size: (f32, f32),
+    step: f32,
+) -> egui_kittest::Harness<'static, Framed> {
+    let mut harness = framed_unrun(viewer, language, size, step);
+    // The slides the window asks for land over the frames that follow: a caller that waits for
+    // them settles the harness ([`settle`]), so the run is not held to its step limit here.
+    let _ = harness.run_ok();
+    harness
+}
+
+/// [`framed_stepping`] before any frame ran: the window's first frame is the caller's to step.
+pub fn framed_unrun(
     mut viewer: Viewer,
     language: slideglance_l10n::Language,
     size: (f32, f32),
     step: f32,
 ) -> egui_kittest::Harness<'static, Framed> {
     viewer.set_language(language);
-    let mut harness = egui_kittest::Harness::builder()
+    let harness = egui_kittest::Harness::builder()
         .with_step_dt(step)
         .with_theme(Theme::Light)
         .with_size(egui::vec2(size.0, size.1))
@@ -513,9 +527,6 @@ pub fn framed_stepping(
                 ready: false,
             },
         );
-    // The slides the window asks for land over the frames that follow: a caller that waits for
-    // them settles the harness ([`settle`]), so the run is not held to its step limit here.
-    let _ = harness.run_ok();
     harness
 }
 
