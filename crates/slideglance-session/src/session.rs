@@ -32,6 +32,8 @@ use crate::watch::{DRAIN_INTERVAL, FolderWatch, Report, Waker};
 
 mod held;
 mod hidden;
+mod preview;
+pub use preview::{Completed, Completion};
 mod ink;
 #[cfg(not(target_arch = "wasm32"))]
 mod waiver;
@@ -223,17 +225,9 @@ impl Session {
         ))
     }
 
-    /// [`Session::with_sources`] whose first build runs in steps
-    /// ([`slideglance_doc::Memo::build_stepping`]): it yields after the evaluation, after each
-    /// slide built and as the layout starts, so an owner with no thread to spare (the browser)
-    /// runs it between its frames. Run to its end it makes what the build at once makes.
-    async fn with_sources_stepping(
-        files: Sources,
-        entry: &str,
-        fonts: Option<Arc<AppFonts>>,
-        progress: Option<Arc<BuildProgress>>,
-    ) -> Self {
-        let mut session = Session {
+    /// A session over `files` that nothing is built of yet.
+    pub(crate) fn unbuilt(files: Sources, entry: &str, fonts: Option<Arc<AppFonts>>) -> Self {
+        Session {
             files,
             entry: entry.to_string(),
             fonts,
@@ -258,7 +252,20 @@ impl Session {
             stashed: None,
             #[cfg(not(target_arch = "wasm32"))]
             inks: ink::InkWrites::default(),
-        };
+        }
+    }
+
+    /// [`Session::with_sources`] whose first build runs in steps
+    /// ([`slideglance_doc::Memo::build_stepping`]): it yields after the evaluation, after each
+    /// slide built and as the layout starts, so an owner with no thread to spare (the browser)
+    /// runs it between its frames. Run to its end it makes what the build at once makes.
+    async fn with_sources_stepping(
+        files: Sources,
+        entry: &str,
+        fonts: Option<Arc<AppFonts>>,
+        progress: Option<Arc<BuildProgress>>,
+    ) -> Self {
+        let mut session = Session::unbuilt(files, entry, fonts);
         let followed = progress.is_some();
         session.memo.set_progress(progress);
         session.build_stepping().await;

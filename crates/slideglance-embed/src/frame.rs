@@ -165,6 +165,23 @@ pub fn create_view(canvas: web_sys::HtmlCanvasElement, options: JsValue) -> Prom
     })
 }
 
+/// `options.start`: a slide number from 0, or none.
+fn option_start(options: &JsValue) -> Result<Option<usize>, JsValue> {
+    let Ok(value) = Reflect::get(options, &JsValue::from_str("start")) else {
+        return Ok(None);
+    };
+    if value.is_undefined() || value.is_null() {
+        return Ok(None);
+    }
+    match value.as_f64() {
+        Some(n) if n >= 0.0 && n.fract() == 0.0 && n <= f64::from(u32::MAX) => Ok(Some(n as usize)),
+        _ => Err(convert::error(
+            "bad-arguments",
+            "start is a slide number from 0",
+        )),
+    }
+}
+
 fn option_text(options: &JsValue, name: &str) -> Option<String> {
     Reflect::get(options, &JsValue::from_str(name))
         .ok()?
@@ -331,13 +348,30 @@ impl View {
     /// presentation is shown; rejects with `refused` codes, or `cancelled` when a question the
     /// open asked was dismissed. A question (password, integrity, repair) is a `prompt` event
     /// and the open waits for its answer.
+    ///
+    /// With `options.start`, a slide number from 0, the open resolves once that slide is built
+    /// and drawn, with `{ slides, start, building: true }`, and the rest of the presentation is
+    /// built after it: calls that need the whole presentation wait for it (a `queued` event
+    /// says so), a `deck-ready` event and `built()` tell when it is. A `start` past the last
+    /// slide opens the last.
     pub fn open(&self, bytes: Vec<u8>, options: JsValue) -> Promise {
         let name = option_text(&options, "name").unwrap_or_default();
+        let start = match option_start(&options) {
+            Ok(start) => start,
+            Err(error) => return Promise::reject(&error),
+        };
         Shared::promise(&self.shared, move |settle| Call::Open {
             name,
             package: Package::Pptx(bytes),
+            start,
             settle,
         })
+    }
+
+    /// Resolves with `{ slides }` once the presentation is built whole: at once when it is, and
+    /// after the `deck-ready` event of an open with a first slide when it is not.
+    pub fn built(&self) -> Promise {
+        Shared::promise(&self.shared, |settle| Call::Built { settle })
     }
 
     /// Opens the presentation folder whose files are the properties of the object `files`
@@ -346,6 +380,10 @@ impl View {
     #[wasm_bindgen(js_name = openFiles)]
     pub fn open_files(&self, files: JsValue, options: JsValue) -> Promise {
         let name = option_text(&options, "name").unwrap_or_default();
+        let start = match option_start(&options) {
+            Ok(start) => start,
+            Err(error) => return Promise::reject(&error),
+        };
         let files = match convert::folder(&files) {
             Ok(files) => files,
             Err(error) => return Promise::reject(&error),
@@ -353,6 +391,7 @@ impl View {
         Shared::promise(&self.shared, move |settle| Call::Open {
             name,
             package: Package::Folder(files),
+            start,
             settle,
         })
     }

@@ -57,7 +57,8 @@ impl Viewer {
     pub fn enabled(&self, command: Command) -> bool {
         let spec = command.spec();
         let when = spec.when;
-        if (self.frame.on && frameless::is_frame_command(command))
+        if self.completing.is_some()
+            || (self.frame.on && frameless::is_frame_command(command))
             || !spec.on_this_platform()
             || (self.page.is_some() && !when.over_pages)
             || !when.views.contains(&self.view)

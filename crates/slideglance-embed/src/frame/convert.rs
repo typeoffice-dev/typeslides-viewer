@@ -10,6 +10,27 @@ use slideglance_viewer::online_video::OnlineVideo;
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen::prelude::JsValue;
 
+/// Sets the property `name` of `object` to `value`.
+pub(super) fn set_property(object: &Object, name: &str, value: impl Into<JsValue>) {
+    set(object, name, value);
+}
+
+/// What `built()` resolves with, and the `deck-ready` event holds: the slides of the deck.
+pub(super) fn built(slides: usize) -> JsValue {
+    let o = Object::new();
+    set(&o, "slides", slides as f64);
+    o.into()
+}
+
+/// The `queued` event: a call that needs the presentation built whole waits for it.
+pub(super) fn queued(call: &str, command: Option<&str>) -> JsValue {
+    let o = Object::new();
+    set(&o, "type", "queued");
+    set(&o, "call", call);
+    set(&o, "command", optional(command));
+    o.into()
+}
+
 fn set(object: &Object, name: &str, value: impl Into<JsValue>) {
     if let Err(e) = Reflect::set(object, &JsValue::from_str(name), &value.into()) {
         web_sys::console::error_1(&e);
@@ -53,6 +74,7 @@ pub(super) fn state(state: &FrameState) -> JsValue {
     set(&o, "dirty", state.dirty);
     set(&o, "canUndo", state.can_undo);
     set(&o, "canRedo", state.can_redo);
+    set(&o, "building", state.building);
     o.into()
 }
 
@@ -225,6 +247,12 @@ pub(super) fn event(event: &FrameEvent) -> JsValue {
         FrameEvent::Opened { slides } => {
             let o = Object::new();
             set(&o, "type", "opened");
+            set(&o, "slides", *slides as f64);
+            o
+        }
+        FrameEvent::DeckReady { slides } => {
+            let o = Object::new();
+            set(&o, "type", "deck-ready");
             set(&o, "slides", *slides as f64);
             o
         }

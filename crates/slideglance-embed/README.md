@@ -10,6 +10,7 @@ const sg = await load({ glue: "./slideglance_embed.js", wasm: "./slideglance_emb
 const view = await sg.create(canvas, { fontsUrl: "fonts/", language: "en" });
 view.onEvent((event) => console.log(event.type, event));       // state, prompt, refused, opened, ...
 await view.open(bytes, { name: "deck.pptx" });                  // resolves with { slides }
+// await view.open(bytes, { name: "deck.pptx", start: 4 });     // slide 5 first; view.built() when the rest is built
 await view.run("next-slide");                                   // a command of the viewer's table
 console.log(view.state().slide, await view.commands());
 ```
