@@ -17,7 +17,7 @@ use slideglance_look::tokens::{
     CONTENT_WIDTH, DISABLED_OPACITY, LINE_WIDTH, NOTICE_WIDTH, PROSE_WIDTH, SELECTION_OPACITY,
     SIDE_GAP, SIDE_WIDTH, about, backstage, button, dark_menu, dialog, dropdown, errors, field,
     icon, keys, menu, message, page, popover, presenter, progress, recent, settings, show, slides,
-    status, table, text, toolbar, window, zoom,
+    status, table, text, timeline, toolbar, window, zoom,
 };
 use viewer_md::viewer_md;
 
@@ -1098,4 +1098,82 @@ fn the_size_tokens_are_viewer_mds() {
         );
     }
     assert!(failures.is_empty(), "{failures:#?}");
+}
+
+/// The clip colours of the animation timeline (viewer.md 「시간 막대」), each row's band and fill.
+fn clip_rows() -> [(&'static str, &'static str, timeline::ClipColors); 6] {
+    [
+        ("나타내기", "--tl-entr", timeline::ENTRANCE),
+        ("강조", "--tl-emph", timeline::EMPHASIS),
+        ("끝내기", "--tl-exit", timeline::EXIT),
+        ("이동 경로", "--tl-path", timeline::MOTION_PATH),
+        ("보존된 효과", "--tl-kept", timeline::KEPT),
+        ("화면 전환", "--tl-trans", timeline::TRANSITION),
+    ]
+}
+
+/// The timeline tokens against viewer.md's 「시간 막대」 table.
+#[test]
+fn the_timeline_tokens_are_viewer_mds() {
+    let doc = viewer_md();
+    let table = &tables(&doc, "### 시간 막대")[0];
+    let mut failures = Vec::new();
+    assert_eq!(table.len(), clip_rows().len(), "「시간 막대」 rows");
+    for (name, _, tokens) in clip_rows() {
+        let Some(r) = table.iter().find(|r| r[0] == name) else {
+            failures.push(format!("「시간 막대」 has no row {name}"));
+            continue;
+        };
+        let doc_values = [colors(&r[1]), colors(&r[2])].concat();
+        if doc_values != [tokens.band, tokens.fill] {
+            failures.push(format!(
+                "「시간 막대」 {name}: viewer.md {:?}, tokens {:?}",
+                names(&doc_values),
+                names(&[tokens.band, tokens.fill])
+            ));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+/// The timeline tokens against the editor's mockup, the source of their values: the `--tl-*`
+/// variables of the page named by `SLIDEGLANCE_UI_MOCKUP`, or of the editor checkout beside
+/// this repository's parent folder when it stands there.
+#[test]
+fn the_timeline_tokens_are_the_mockups() {
+    let page = std::env::var_os("SLIDEGLANCE_UI_MOCKUP")
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .ancestors()
+                .nth(3)
+                .map(|root| root.join("slideglance-editor/docs/design/ui-mockup.html"))
+        })
+        .filter(|path| path.is_file());
+    let Some(page) = page else {
+        eprintln!("no ui-mockup.html: set SLIDEGLANCE_UI_MOCKUP to compare the timeline tokens");
+        return;
+    };
+    let html = std::fs::read_to_string(&page).unwrap_or_else(|e| panic!("{}: {e}", page.display()));
+    let variable = |name: &str| -> Vec<Color32> {
+        let at = html
+            .find(&format!("{name}:"))
+            .unwrap_or_else(|| panic!("the mockup declares no {name}"));
+        let end = html[at..].find(';').map_or(html.len(), |e| at + e);
+        let value = html[at..end]
+            .split(':')
+            .nth(1)
+            .unwrap_or_default()
+            .trim()
+            .to_uppercase();
+        colors(&value)
+    };
+    for (name, var, tokens) in clip_rows() {
+        assert_eq!(variable(var), vec![tokens.band], "{name}: {var}");
+        assert_eq!(
+            variable(&format!("{var}-bg")),
+            vec![tokens.fill],
+            "{name}: {var}-bg"
+        );
+    }
 }
