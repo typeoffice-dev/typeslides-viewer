@@ -520,6 +520,8 @@ pub struct Viewer {
     /// Whether faces arrived while the rest of the presentation was being built: the deck is
     /// built again once it is.
     faces_late: bool,
+    /// How many frames the rest of the presentation waited for the slide shown first to be drawn.
+    completion_waited: u32,
     /// Whether the question about fonts not fetched was answered for the show or export run
     /// next, which then starts without asking again.
     fonts_asked: bool,
@@ -720,6 +722,7 @@ impl Default for Viewer {
             stepped: None,
             completing: None,
             faces_late: false,
+            completion_waited: 0,
             fonts_asked: false,
             fonts_retry: false,
             slow_origin: false,
@@ -815,6 +818,7 @@ impl Viewer {
     /// Shows `session` from its first slide in the normal view, in place of what was shown.
     pub fn open(&mut self, mut session: Session) {
         self.completing = None;
+        self.completion_waited = 0;
         self.refusal = None;
         self.shown = Some(Shown::of(&mut session));
         self.session = Some(session);
