@@ -1183,3 +1183,51 @@ pub mod slides {
         (columns, space.max(0.0))
     }
 }
+
+/// The animation timeline's clip colours (viewer.md 「모양」 시간 막대): the band and icon colour
+/// of a kind of clip and the fill under it. The timeline widget is the editor's; the colours
+/// are kept here with the others and held to viewer.md's table and to the editor's mockup.
+pub mod timeline {
+    use egui::Color32;
+
+    /// The colours of one kind of clip.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub struct ClipColors {
+        /// The band, the border and the icon.
+        pub band: Color32,
+        /// The fill of the clip.
+        pub fill: Color32,
+    }
+
+    /// `#2E8B57` over `#E3F1E8`: an entrance effect's clip.
+    pub const ENTRANCE: ClipColors = ClipColors {
+        band: Color32::from_rgb(0x2E, 0x8B, 0x57),
+        fill: Color32::from_rgb(0xE3, 0xF1, 0xE8),
+    };
+    /// `#B8860B` over `#FBF1D6`: an emphasis effect's clip.
+    pub const EMPHASIS: ClipColors = ClipColors {
+        band: Color32::from_rgb(0xB8, 0x86, 0x0B),
+        fill: Color32::from_rgb(0xFB, 0xF1, 0xD6),
+    };
+    /// `#C0392B` over `#F8E1DE`: an exit effect's clip.
+    pub const EXIT: ClipColors = ClipColors {
+        band: Color32::from_rgb(0xC0, 0x39, 0x2B),
+        fill: Color32::from_rgb(0xF8, 0xE1, 0xDE),
+    };
+    /// `#2F6FBF` over `#E1EAF8`: a motion path effect's clip.
+    pub const MOTION_PATH: ClipColors = ClipColors {
+        band: Color32::from_rgb(0x2F, 0x6F, 0xBF),
+        fill: Color32::from_rgb(0xE1, 0xEA, 0xF8),
+    };
+    /// `#6B7280` over `#EEEEEE`: the hatched clip of an imported effect no authored component
+    /// makes.
+    pub const KEPT: ClipColors = ClipColors {
+        band: Color32::from_rgb(0x6B, 0x72, 0x80),
+        fill: Color32::from_rgb(0xEE, 0xEE, 0xEE),
+    };
+    /// `#47607F` over `#DCE3EC`: the transition clip of the presentation's step.
+    pub const TRANSITION: ClipColors = ClipColors {
+        band: Color32::from_rgb(0x47, 0x60, 0x7F),
+        fill: Color32::from_rgb(0xDC, 0xE3, 0xEC),
+    };
+}
