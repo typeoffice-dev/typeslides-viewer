@@ -67,6 +67,9 @@ export function desktopLane({ binary, scratch, fonts }) {
           reject(new Error(`the virtual display ended (${code}): ${err.trim()}`));
         });
       });
+      // The system places the new display among the others and tells the apps; a window asked for
+      // before then is placed on the displays it knew.
+      await new Promise((r) => setTimeout(r, 3000));
       return {
         id,
         async stop() {
@@ -77,6 +80,8 @@ export function desktopLane({ binary, scratch, fonts }) {
           await ended;
           clearTimeout(timer);
           lane.displays.delete(child);
+          // The system rearranges the screens when one goes: the next scenario starts after it.
+          await new Promise((r) => setTimeout(r, 3000));
         },
       };
     },
