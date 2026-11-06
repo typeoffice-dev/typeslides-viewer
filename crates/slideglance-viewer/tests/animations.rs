@@ -226,6 +226,11 @@ fn the_animation_display_snapshot() {
     let mut h = framed(v, Language::Korean, support::board::window(frame));
     settle(&mut h, |s| &s.viewer);
     assert!(run(&mut h, Command::Animations));
+    // The frame stands with the third effect's row selected: its button plays from it.
+    h.get_by_label_contains("3번째 효과").click();
+    h.run();
+    settle(&mut h, |s| &s.viewer);
+    h.get_by_label("재생 시작");
     held(&mut h, frame);
     h.snapshot("animations_display");
 }
@@ -422,4 +427,31 @@ fn the_animation_pane_of_a_phone_is_a_sheet_snapshot() {
     h.get_by_label("모두 재생");
     held(&mut h, frame);
     h.snapshot("animations_phone");
+}
+
+#[test]
+fn with_an_effect_selected_the_button_plays_from_it_and_a_row_menu_offers_the_same() {
+    let mut h = viewer_on("animations-from", 1);
+    assert!(run(&mut h, Command::Animations));
+    h.get_by_label("모두 재생");
+    h.get_by_label_contains("2번째 효과").click();
+    h.run();
+    settle(&mut h, |s| &s.viewer);
+    // The selected effect changes the button's name, which plays from that effect's step.
+    h.get_by_label("재생 시작").click();
+    h.step();
+    h.step();
+    assert!(playing(&h));
+    h.get_by_label("재생 중지").click();
+    h.step();
+    h.step();
+    h.step();
+    h.step();
+    assert!(!playing(&h));
+    // A press with the other button on a row opens its menu: 「재생 시작」 only (「삭제」 changes
+    // the effect and is edit mode's).
+    h.get_by_label_contains("1번째 효과").click_secondary();
+    h.run();
+    assert_eq!(h.query_all_by_label("재생 시작").count(), 2);
+    assert!(h.query_all_by_label("삭제").next().is_none());
 }

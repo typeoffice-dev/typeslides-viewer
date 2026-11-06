@@ -12,7 +12,7 @@ use slideglance_look::fonts::bold;
 use slideglance_look::palette::colors;
 use slideglance_look::tokens::animations as a;
 use slideglance_look::tokens::{DISABLED_OPACITY, LINE_WIDTH};
-use slideglance_look::widgets::{Button, ToolbarButton};
+use slideglance_look::widgets::{Button, ContextRow, ToolbarButton, context_menu};
 use slideglance_look::{Icon, IconSize, Look};
 use slideglance_model::effects::{EffectClass, EffectStart};
 
@@ -83,7 +83,7 @@ impl Widget for AnimationTag {
         let size = vec2(Self::width(self.step), a::TAG_HEIGHT);
         let (rect, response) = ui.allocate_exact_size(size, Sense::click());
         let (fill, edge, ink) = match self.lit {
-            true => (p.accent, p.accent, p.on_accent),
+            true => (a::TAG_FILL, p.accent, a::TAG_INK),
             false => (a::TAG_FILL, a::TAG_EDGE, a::TAG_INK),
         };
         let painter = ui.painter();
@@ -131,6 +131,8 @@ pub enum AnimationsAnswer {
     /// The row at this place.
     Row(usize),
     PlayAll,
+    /// 「재생 시작」 on the row at this place: the play from its effect.
+    PlayFrom(usize),
 }
 
 /// The texts of the animation pane: its title, the close button's name, the button that plays or
@@ -141,6 +143,8 @@ pub struct AnimationNames {
     pub close: ScreenText,
     pub play: ScreenText,
     pub playing: bool,
+    /// 「재생 시작」, the play from the selected effect.
+    pub play_from: ScreenText,
     pub left_out: ScreenText,
     pub empty: ScreenText,
 }
@@ -211,8 +215,20 @@ impl<'a> AnimationList<'a> {
                 .show(ui, |ui| {
                     ui.spacing_mut().item_spacing.y = 0.0;
                     for (i, item) in self.items.iter().enumerate() {
-                        if self.row(ui, item).clicked() {
+                        let response = self.row(ui, item);
+                        if response.clicked() {
                             answer = Some(AnimationsAnswer::Row(i));
+                        }
+                        // A press with the other button on a row opens its menu: 「재생 시작」.
+                        // 「삭제」, 「효과 옵션」, 「타이밍」 and 「트리거」 change the effect and
+                        // are edit mode's.
+                        let rows = [ContextRow {
+                            text: self.names.play_from.clone(),
+                            shortcut: None,
+                            enabled: !self.names.playing,
+                        }];
+                        if context_menu(self.look, &response, &rows).is_some() {
+                            answer = Some(AnimationsAnswer::PlayFrom(i));
                         }
                     }
                 });

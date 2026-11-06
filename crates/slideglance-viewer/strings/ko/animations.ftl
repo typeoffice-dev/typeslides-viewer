@@ -3,6 +3,7 @@
 
 viewer-animations-pane-name = 애니메이션
 viewer-animations-play-all = 모두 재생
+viewer-animations-play-from = 재생 시작
 viewer-animations-stop = 재생 중지
 viewer-animations-left-out = 이 효과는 그리지 못해 빼고 그립니다.
 viewer-animations-row-left-out = { $name } · 그리지 못해 빼고 그립니다.
