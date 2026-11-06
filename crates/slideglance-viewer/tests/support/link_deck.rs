@@ -65,3 +65,45 @@ pub fn link_package(attributes: &str, relationship: Option<&str>) -> Vec<u8> {
         data
     })
 }
+
+/// `package` with a presentation properties part (`ppt/presProps.xml`) holding `children`, the
+/// package having none: its content type, the presentation's relationship to it and the part.
+pub fn with_presentation_properties(package: Vec<u8>, children: &str) -> Vec<u8> {
+    let mut found = false;
+    let package = rewrite(package, |name, data| {
+        found |= name == "ppt/presProps.xml";
+        let text = |data: Vec<u8>| String::from_utf8(data).expect("utf-8");
+        match name {
+            "[Content_Types].xml" => text(data)
+                .replacen(
+                    "</Types>",
+                    r#"<Override PartName="/ppt/presProps.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presProps+xml"/></Types>"#,
+                    1,
+                )
+                .into_bytes(),
+            "ppt/_rels/presentation.xml.rels" => text(data)
+                .replacen(
+                    "</Relationships>",
+                    r#"<Relationship Id="rIdPresProps" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/presProps" Target="presProps.xml"/></Relationships>"#,
+                    1,
+                )
+                .into_bytes(),
+            _ => data,
+        }
+    });
+    assert!(!found, "the package has presentation properties already");
+    let mut zip = ZipWriter::new_append(Cursor::new(package)).expect("an appendable package");
+    zip.start_file(
+        "ppt/presProps.xml",
+        SimpleFileOptions::default().compression_method(CompressionMethod::Stored),
+    )
+    .expect("an entry");
+    zip.write_all(
+        format!(
+            r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:presentationPr xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">{children}</p:presentationPr>"#
+        )
+        .as_bytes(),
+    )
+    .expect("written");
+    zip.finish().expect("a package").into_inner()
+}
