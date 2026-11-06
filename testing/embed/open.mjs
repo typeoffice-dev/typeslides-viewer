@@ -31,8 +31,13 @@ for (const required of ["fonts", "deck"]) {
 const variants = process.argv
   .flatMap((arg, i, all) => (arg === "--variant" ? [all[i + 1]] : []))
   .map((text) => {
-    const [name, dist, start] = text.split(":");
-    return { name, dist, start: start === undefined ? undefined : Number(start) };
+    const [name, dist, start, budget] = text.split(":");
+    return {
+      name,
+      dist,
+      start: start === undefined || start === "" ? undefined : Number(start),
+      budget: budget === undefined ? undefined : Number(budget),
+    };
   });
 if (variants.length === 0) throw new Error("--variant is required");
 const runs = Number(args.runs ?? 5);
@@ -52,7 +57,7 @@ const median = (values) => {
 
 /** One open of `deck` on a fresh page: the times in ms from the call. */
 async function once(variant, deck) {
-  const { base, start } = variant;
+  const { base, start, budget } = variant;
   const page = await browser.newPage({ viewport: { width: 1400, height: 800 } });
   await page.goto(`${base}/reference.html`);
   await page.waitForFunction(() => globalThis.views?.length === 1, null, { timeout: 60000 });
@@ -69,20 +74,38 @@ async function once(variant, deck) {
     });
   }, `/${basename(deck)}`);
   await page.evaluate(
-    (start) => {
+    ([start, budget]) => {
+      if (budget !== undefined) globalThis.__sgBudget = budget;
       globalThis.t0 = performance.now();
+      globalThis.frames = [];
+      const tick = (now) => {
+        globalThis.frames.push(now - globalThis.t0);
+        if (!globalThis.stopFrames) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
       globalThis.views[0]
         .open(globalThis.bytes, start === undefined ? { name: "deck.pptx" } : { name: "deck.pptx", start })
         .then(() => (globalThis.times.resolved = performance.now() - globalThis.t0));
     },
-    start,
+    [start, budget],
   );
   await page.waitForFunction(
     (needDeck) => globalThis.times.drawn !== undefined && (!needDeck || globalThis.times["deck-ready"] !== undefined),
     start !== undefined,
     { timeout: 90_000, polling: 20 },
   );
-  const times = await page.evaluate(() => globalThis.times);
+  const times = await page.evaluate(() => {
+    globalThis.stopFrames = true;
+    const frames = globalThis.frames;
+    const end = globalThis.times["deck-ready"] ?? globalThis.times.drawn;
+    const upTo = frames.filter((t) => t <= end);
+    const gaps = upTo.slice(1).map((t, i) => t - upTo[i]);
+    return {
+      ...globalThis.times,
+      frames: upTo.length,
+      frameGapMax: gaps.length ? Math.max(...gaps) : 0,
+    };
+  });
   await page.close();
   return times;
 }
