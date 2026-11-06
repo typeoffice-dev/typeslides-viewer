@@ -1,7 +1,7 @@
 //! The web's first build of a presentation run between frames (viewer.md 「웹」 읽는 중): the
 //! browser has no thread to spare, so the session's first build runs in steps
 //! ([`Session::view_files_stepping`], [`Session::view_pptx_stepping`]), [`STEP_BUDGET`] of
-//! them a frame, and the status line and the slide area show its step and its slide count
+//! them a frame ([`IDLE_STEP_BUDGET`] while the window gets no input), and the status line and the slide area show its step and its slide count
 //! meanwhile, as the desktop's 「빌드하는 중」 does. The steps are the build run at once, so
 //! what it makes is the same; an edit's build is not stepped.
 //!
@@ -38,6 +38,9 @@ use crate::{Viewer, reason};
 
 /// The time a frame gives the build: half a 60 Hz frame, the rest left to drawing.
 pub const STEP_BUDGET: Duration = Duration::from_millis(8);
+
+/// The time a frame gives the rest of the build while the window gets no input.
+pub const IDLE_STEP_BUDGET: Duration = Duration::from_millis(32);
 
 /// What a first build in steps makes: the session, and when it holds a preview, the rest of
 /// the build.
@@ -88,13 +91,13 @@ impl Viewer {
         });
     }
 
-    /// Runs the first build in steps for [`STEP_BUDGET`]; shows the presentation once it
+    /// Runs the first build in steps for a frame's budget; shows the presentation once it
     /// ended, or why it could not be made.
     pub(crate) fn step_open(&mut self, ctx: &Context) {
         let Some(open) = &mut self.stepped else {
             return;
         };
-        let until = Instant::now() + STEP_BUDGET;
+        let until = Instant::now() + completion_budget(ctx);
         let ended = loop {
             if let Some(ended) = step(open.build.as_mut()) {
                 break Some(ended);
@@ -140,13 +143,13 @@ impl Viewer {
         ctx.request_repaint();
     }
 
-    /// Runs the rest of the build of the presentation shown for [`STEP_BUDGET`]; shows it once
+    /// Runs the rest of the build of the presentation shown for a frame's budget; shows it once
     /// it ended, and builds the deck again when faces arrived meanwhile.
     pub(crate) fn step_completion(&mut self, ctx: &Context) {
         let Some(completing) = &mut self.completing else {
             return;
         };
-        let until = Instant::now() + STEP_BUDGET;
+        let until = Instant::now() + completion_budget(ctx);
         let done = loop {
             if let Some(done) = completing.completion.step() {
                 break done;
@@ -167,5 +170,36 @@ impl Viewer {
             self.faces_arrived();
         }
         ctx.request_repaint();
+    }
+}
+
+/// The time a frame gives the rest of a presentation's build: [`STEP_BUDGET`], more while the
+/// person gives the window no input.
+fn completion_budget(ctx: &Context) -> Duration {
+    let idle = ctx.input(|i| i.events.is_empty() && !i.pointer.is_moving());
+    if idle { IDLE_STEP_BUDGET } else { STEP_BUDGET }
+}
+
+#[cfg(test)]
+mod tests {
+    use egui::{Event, pos2};
+
+    use super::*;
+
+    fn budget_of(events: Vec<Event>) -> Duration {
+        let ctx = Context::default();
+        ctx.input_mut(|input| input.events.extend(events));
+        completion_budget(&ctx)
+    }
+
+    /// A frame with no input gives the build more of its time than one the person is using.
+    #[test]
+    fn a_frame_without_input_gives_the_build_more_time() {
+        assert_eq!(budget_of(Vec::new()), IDLE_STEP_BUDGET);
+        assert_eq!(
+            budget_of(vec![Event::PointerMoved(pos2(10.0, 10.0))]),
+            STEP_BUDGET
+        );
+        assert!(IDLE_STEP_BUDGET > STEP_BUDGET);
     }
 }
