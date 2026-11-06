@@ -1241,6 +1241,35 @@ fn the_pointer_moving_onto_off_and_double_clicking_a_shape_plays_its_sequence() 
     }
 }
 
+/// A single press on a shape that waits for a double press does not step the show: the slide
+/// stays at its step, nothing plays, and the double press then plays the sequence.
+#[test]
+fn a_single_press_on_a_shape_waiting_for_a_double_press_does_not_step_on() {
+    let scale = 1280.0 / 33.867;
+    let on = pos2(5.0 * scale, (800.0 - 19.05 * scale) / 2.0 + 7.0 * scale);
+    let ctx = Context::default();
+    let deck = MotionDeck {
+        trigger: true,
+        pointer: Some("onDblClick"),
+        ..MotionDeck::default()
+    };
+    let mut v = viewer(&deck, "play-single-press-on-double");
+    v.go_to(3);
+    v.set_view(View::Show);
+    frame_at(&ctx, &mut v, 0, Vec::new());
+    let before = step(&v);
+    assert_eq!(before.map(|(s, k, _)| (s, k)), Some((3, 0)));
+    press(&ctx, &mut v, 20, on);
+    frame_at(&ctx, &mut v, 700, Vec::new());
+    assert_eq!(
+        step(&v).map(|(s, k, _)| (s, k)),
+        Some((3, 0)),
+        "the show did not step"
+    );
+    assert_eq!(v.show_triggers().map(<[_]>::len), Some(0), "nothing played");
+    assert_eq!(v.showing(), Some(3));
+}
+
 /// A press and release of the primary button at `at`, at `ms` and 10 ms later.
 fn press(ctx: &Context, v: &mut Viewer, ms: u32, at: Pos2) {
     let button = |pressed| Event::PointerButton {
