@@ -46,6 +46,26 @@ export async function changedFrom(web, before, what, ms = 15000) {
   throw new Error(`the page did not change after ${what}`);
 }
 
+/// Waits until the pixels have stood still for `ms`, and returns their digest: the show's bars
+/// hide after three seconds of the pointer at rest, so a picture taken before they went is not
+/// the picture the show comes back to.
+export async function stillFor(web, ms, what, limit = 30000) {
+  const end = Date.now() + limit;
+  let since = Date.now();
+  let last = await digest(web);
+  while (Date.now() < end) {
+    await sleep(150);
+    const now = await digest(web);
+    if (now !== last) {
+      last = now;
+      since = Date.now();
+    } else if (Date.now() - since >= ms) {
+      return now;
+    }
+  }
+  throw new Error(`the page did not stand still for ${ms} ms ${what}`);
+}
+
 /// Waits until the pixels are `want` again.
 export async function backTo(web, want, what, ms = 15000) {
   const end = Date.now() + ms;
@@ -761,7 +781,8 @@ export function webScenarios() {
             await mouse.click(at.x, at.y);
           };
           await web.press(chord(ctx, "from-start"));
-          const slide1 = await changedFrom(web, await digest(web), "「처음부터」");
+          await changedFrom(web, await digest(web), "「처음부터」");
+          const slide1 = await stillFor(web, 4000, "after 「처음부터」");
           await web.press("3");
           await web.press("Enter");
           const slide3 = await changedFrom(web, slide1, "3 then Return");
