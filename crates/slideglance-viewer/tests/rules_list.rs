@@ -3,11 +3,14 @@
 
 mod support;
 
+use std::time::{Duration, Instant};
+
 use egui::Role;
-use egui_kittest::kittest::Queryable;
-use slideglance_l10n::Language;
-use slideglance_viewer::THUMBNAIL_WIDTH;
-use support::{deck_in, framed_unrun, scratch, settle, viewer_in};
+use egui_kittest::kittest::{NodeT, Queryable};
+use slideglance_l10n::{Args, Language, Localizer};
+use slideglance_viewer::keys::{VIEWER_SLIDE_POSITION, VIEWER_SLIDES_STATE_HIDDEN};
+use slideglance_viewer::{THUMBNAIL_WIDTH, resources};
+use support::{Framed, deck_in, framed, framed_unrun, scratch, settle, viewer_in};
 
 /// The first list item's height: the preview of the first slide (its number beside it).
 fn first_preview_height(h: &egui_kittest::Harness<'static, support::Framed>) -> f32 {
@@ -50,4 +53,93 @@ fn the_list_stands_its_previews_at_the_decks_size_before_the_first_slide_is_draw
     settle(&mut h, |s| &s.viewer);
     let settled = first_preview_height(&h);
     assert!((settled - expected).abs() < 1.0, "drawn: {settled}");
+}
+
+/// The window's slide count and hidden marks come from the session's build each time it draws:
+/// when a writer removes the hidden slide from the deck, the position reads one slide fewer and
+/// no tile is marked hidden, the new section has its header and the notes read the new text,
+/// with nothing the viewer kept of the old deck in the way.
+#[test]
+fn the_slide_count_and_hidden_marks_follow_the_decks_build() {
+    let dir = scratch("rules-list-no-copy");
+    let deck = deck_in(&dir, "분기 보고");
+    let mut viewer = viewer_in(&dir);
+    viewer.open_path(&deck);
+    support::opened(&mut viewer);
+    let mut h = framed(viewer, Language::Korean, (1280.0, 800.0));
+    settle(&mut h, |s| &s.viewer);
+    let l10n = Localizer::new(Language::Korean, &resources());
+    let position = |count: f64| {
+        l10n.text_with(
+            VIEWER_SLIDE_POSITION,
+            &Args::new().number("number", 1.0).number("count", count),
+        )
+        .as_str()
+        .to_owned()
+    };
+    let hidden = l10n.text(VIEWER_SLIDES_STATE_HIDDEN).as_str().to_owned();
+    let hidden_tiles = |h: &egui_kittest::Harness<'static, Framed>| {
+        h.query_all_by_role(Role::ListItem)
+            .filter(|n| {
+                n.accesskit_node()
+                    .label()
+                    .is_some_and(|l| l.contains(&hidden))
+            })
+            .count()
+    };
+    assert_eq!(
+        h.query_all_by_label(&position(3.0)).count(),
+        1,
+        "three slides"
+    );
+    assert_eq!(hidden_tiles(&h), 1, "the third slide is hidden");
+
+    assert_eq!(
+        h.state().viewer.notes().as_deref(),
+        Some("Open with the regions."),
+        "the notes of the first slide"
+    );
+    assert_eq!(h.query_all_by_label("Reports").count(), 0, "no section yet");
+    let entry = deck.join("deck.tsx");
+    let source = std::fs::read_to_string(&entry).unwrap();
+    let source = source
+        .replace("    <Aside />\n", "")
+        .replace("import Aside from \"./slides/aside\";\n", "")
+        .replace(
+            "    <Words />\n    <Columns />\n",
+            "    <Section name=\"Reports\">\n      <Words />\n      <Columns />\n    </Section>\n",
+        )
+        .replace(
+            "import { Presentation }",
+            "import { Presentation, Section }",
+        );
+    std::fs::write(&entry, source).unwrap();
+    let words = deck.join("slides/words.tsx");
+    let text = std::fs::read_to_string(&words).unwrap();
+    std::fs::write(
+        &words,
+        text.replace("Open with the regions.", "Close with the regions."),
+    )
+    .unwrap();
+    let end = Instant::now() + Duration::from_secs(60);
+    while h.query_all_by_label(&position(2.0)).count() == 0 {
+        assert!(Instant::now() < end, "the writer's change never showed");
+        std::thread::sleep(Duration::from_millis(25));
+        let ctx = h.ctx.clone();
+        h.state_mut().viewer.logic(&ctx);
+        h.step();
+    }
+    settle(&mut h, |s| &s.viewer);
+    assert_eq!(h.query_all_by_label(&position(3.0)).count(), 0);
+    assert_eq!(hidden_tiles(&h), 0, "no slide is hidden any more");
+    assert_eq!(
+        h.query_all_by_label("Reports").count(),
+        1,
+        "the new section's header"
+    );
+    assert_eq!(
+        h.state().viewer.notes().as_deref(),
+        Some("Close with the regions."),
+        "the new notes"
+    );
 }
