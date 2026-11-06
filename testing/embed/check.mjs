@@ -182,6 +182,23 @@ const badStart = await inPage(`${loadDeck("/deck.pptx")} try { await views[0].op
 check(badStart === "bad-arguments", "a start that is no slide number is refused: bad-arguments");
 const past = await inPage(`${loadDeck("/deck.pptx")} const o = await views[0].open(bytes, { name: "deck.pptx", start: 99 }); await views[0].built(); return [o.start, o.slides];`);
 check(past[0] === past[1] - 1, "a start past the last slide opens the last");
+// The same open made again and again, with each slide first in turn, ends in the deck an open at
+// once makes: its slide count, its hidden slides and its drawn slide.
+const repeated = await inPage(`${loadDeck("/deck.pptx")}
+  await views[0].open(bytes, { name: "deck.pptx" });
+  const whole = views[0].state();
+  const ends = [];
+  for (let k = 0; k < 10; k++) {
+    const opened = await views[0].open(bytes, { name: "deck.pptx", start: k % whole.slides });
+    await views[0].built();
+    const state = views[0].state();
+    ends.push({ at: opened.start, slides: state.slides, hidden: state.hidden, slide: state.slide, building: state.building, problems: state.problems });
+  }
+  return { whole, ends };`);
+check(
+  repeated.ends.every((e, k) => e.slides === repeated.whole.slides && JSON.stringify(e.hidden) === JSON.stringify(repeated.whole.hidden) && e.slide === e.at && e.at === k % repeated.whole.slides && !e.building && e.problems === repeated.whole.problems),
+  "ten opens with each slide first end in the deck an open at once makes",
+);
 await inPage("await views[0].goTo(0);");
 
 // Two canvases of one page: independent views, one compiled module.
