@@ -29,6 +29,7 @@ type Made = (Memo, Result<Built, DocError>);
 /// time by [`Completion::step`] and installed by [`Session::finish`].
 pub struct Completion {
     build: Pin<Box<dyn Future<Output = Made>>>,
+    stand_ins: bool,
 }
 
 /// What a [`Completion`] made, for [`Session::finish`] to install.
@@ -38,6 +39,13 @@ pub struct Completed {
 }
 
 impl Completion {
+    /// Whether the preview evaluated slide modules as stand-ins, so the first step of the rest
+    /// evaluates them as written: a step an owner that draws the slide shown first before it runs
+    /// the rest does not make wait.
+    pub fn has_stand_ins(&self) -> bool {
+        self.stand_ins
+    }
+
     /// Runs the build until it yields; what it made once it ended.
     pub fn step(&mut self) -> Option<Completed> {
         step(self.build.as_mut()).map(|(memo, built)| Completed { memo, built })
@@ -128,6 +136,7 @@ impl Session {
         session.drawn_changes.merge(PartChanges::everything());
         session.built = Some(preview);
         session.changed = Changed::Files(BTreeSet::new());
+        let stand_ins = session.memo.work().modules_stubbed > 0;
         let memo = std::mem::take(&mut session.memo);
         let files = session.files.clone();
         let entry = session.entry.clone();
@@ -150,6 +159,7 @@ impl Session {
             session,
             Some(Completion {
                 build: Box::pin(build),
+                stand_ins,
             }),
         )
     }

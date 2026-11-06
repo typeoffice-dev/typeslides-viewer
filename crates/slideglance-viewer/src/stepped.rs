@@ -39,6 +39,9 @@ use crate::{Viewer, reason};
 /// The time a frame gives the build: half a 60 Hz frame, the rest left to drawing.
 pub const STEP_BUDGET: Duration = Duration::from_millis(8);
 
+/// The frames the rest of a build waits for the slide shown first to be drawn.
+const COMPLETION_WAIT_FRAMES: u32 = 30;
+
 /// The time a frame gives the rest of the build while the window gets no input.
 pub const IDLE_STEP_BUDGET: Duration = Duration::from_millis(32);
 
@@ -146,6 +149,21 @@ impl Viewer {
     /// Runs the rest of the build of the presentation shown for a frame's budget; shows it once
     /// it ended, and builds the deck again when faces arrived meanwhile.
     pub(crate) fn step_completion(&mut self, ctx: &Context) {
+        if self.completing.is_none() {
+            return;
+        }
+        // A step cannot be cut short, and when the preview stood in for slide modules the first
+        // of them evaluates those: the slide shown first is drawn before it starts, for at most
+        // [`COMPLETION_WAIT_FRAMES`] frames (a slide waiting for a font is not waited for longer).
+        let stood_in = self
+            .completing
+            .as_ref()
+            .is_some_and(|completing| completing.completion.has_stand_ins());
+        if stood_in && self.frame.drawing && self.completion_waited < COMPLETION_WAIT_FRAMES {
+            self.completion_waited += 1;
+            ctx.request_repaint();
+            return;
+        }
         let Some(completing) = &mut self.completing else {
             return;
         };
@@ -160,6 +178,7 @@ impl Viewer {
             }
         };
         self.completing = None;
+        self.completion_waited = 0;
         if let Some(session) = &mut self.session {
             session.finish(done);
             self.shown = Some(Shown::of(session));
