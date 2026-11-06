@@ -11,18 +11,19 @@
 //!
 //! Bound: one refusal, the last, until its bar is closed or a presentation opens.
 
+use std::future::Future;
 use std::path::Path;
+use std::pin::Pin;
 use std::sync::Arc;
 
-#[cfg(target_arch = "wasm32")]
-use slideglance_doc::BuildProgress;
-use slideglance_doc::{ENTRY, Files};
+use slideglance_doc::{BuildProgress, DocError, ENTRY, Files};
 use slideglance_font::AppFonts;
 use slideglance_l10n::{Args, Key, Message};
 use slideglance_pptx::{PackageOrigin, ReadLimits, Unlocking};
 use slideglance_session::{BuildPhase, BuildState, Session};
 
 use crate::recent::{RecentKind, pdf_file_name, presentation_name, shown_name};
+use crate::stepped::Opened;
 use crate::unlocking::LockedFrom;
 use crate::{READ_LIMITS, Viewer, keys};
 
@@ -354,7 +355,7 @@ impl Viewer {
         limits: &ReadLimits,
         fonts: Option<Arc<AppFonts>>,
     ) -> bool {
-        self.open_pptx_named(origin, limits, fonts, None)
+        self.open_pptx_named(origin, limits, fonts, None, None)
     }
 
     /// [`Viewer::open_pptx`], the package named `name` (a file name) where it is read from
@@ -365,8 +366,9 @@ impl Viewer {
         limits: &ReadLimits,
         fonts: Option<Arc<AppFonts>>,
         name: Option<&str>,
+        start: Option<usize>,
     ) -> bool {
-        self.open_pptx_unlocked(origin, limits, fonts, name, Unlocking::default())
+        self.open_pptx_unlocked(origin, limits, fonts, name, start, Unlocking::default())
     }
 
     /// [`Viewer::open_pptx_named`] of a package that may be encrypted with a password,
@@ -378,6 +380,7 @@ impl Viewer {
         limits: &ReadLimits,
         fonts: Option<Arc<AppFonts>>,
         name: Option<&str>,
+        start: Option<usize>,
         unlocking: Unlocking,
     ) -> bool {
         self.forget_locked();
@@ -386,29 +389,44 @@ impl Viewer {
             limits: *limits,
             fonts: fonts.clone(),
             package: name.map(str::to_string),
+            start,
         };
-        // The browser runs the first build between its frames.
-        #[cfg(target_arch = "wasm32")]
-        {
+        // The browser runs the first build between its frames, and a presentation opened with
+        // a slide first is built so anywhere.
+        if cfg!(target_arch = "wasm32") || start.is_some() {
             let progress = Arc::new(BuildProgress::default());
-            let build = Session::view_pptx_stepping_unlocked(
-                origin,
-                *limits,
-                unlocking.clone(),
-                fonts,
-                Some(Arc::clone(&progress)),
-            );
+            let first = Some(Arc::clone(&progress));
+            let build: Pin<Box<dyn Future<Output = Result<Opened, DocError>>>> = match start {
+                Some(start) => Box::pin(Session::view_pptx_preview_unlocked(
+                    origin,
+                    *limits,
+                    unlocking.clone(),
+                    fonts,
+                    first,
+                    start,
+                )),
+                None => {
+                    let build = Session::view_pptx_stepping_unlocked(
+                        origin,
+                        *limits,
+                        unlocking.clone(),
+                        fonts,
+                        first,
+                    );
+                    Box::pin(async move { build.await.map(|session| (session, None)) })
+                }
+            };
             let chosen = (name.unwrap_or_default().to_string(), RecentKind::Pptx);
             self.start_stepped(
                 build,
+                start.unwrap_or(0),
                 progress,
                 chosen,
                 name.map(str::to_string),
                 Some((from, unlocking)),
             );
-            true
+            return true;
         }
-        #[cfg(not(target_arch = "wasm32"))]
         match Session::view_pptx_unlocked(origin, limits, &unlocking, fonts, None) {
             Ok(mut session) => {
                 if let Some(name) = name {
@@ -430,6 +448,20 @@ impl Viewer {
     /// within [`READ_LIMITS`]; any other file is answered with
     /// [`OpenRefusal::NotAPresentation`]. Says whether it opened.
     pub fn open_bytes(&mut self, name: &str, bytes: Vec<u8>, fonts: Option<Arc<AppFonts>>) -> bool {
+        self.open_bytes_from(name, bytes, fonts, None)
+    }
+
+    /// [`Viewer::open_bytes`] that shows the slide at `start` as soon as it is built and builds
+    /// the rest of the presentation after, between the frames ([`Viewer::is_building`]); a
+    /// `start` past the last slide shows the last. The presentation is the one a build at once
+    /// makes once it is built.
+    pub fn open_bytes_from(
+        &mut self,
+        name: &str,
+        bytes: Vec<u8>,
+        fonts: Option<Arc<AppFonts>>,
+        start: Option<usize>,
+    ) -> bool {
         if !is_pptx(name) {
             self.refuse(OpenRefusal::NotAPresentation {
                 name: shown_name(name),
@@ -444,6 +476,7 @@ impl Viewer {
             &READ_LIMITS,
             fonts,
             Some(&file),
+            start,
         );
         if opened {
             self.named = Some(presentation_name(Path::new(name), RecentKind::Pptx));
@@ -456,6 +489,17 @@ impl Viewer {
     /// without the deck module ([`ENTRY`]) is answered with
     /// [`OpenRefusal::NotAPresentationFolder`]. Says whether it opened.
     pub fn open_files(&mut self, name: &str, files: Files, fonts: Option<Arc<AppFonts>>) -> bool {
+        self.open_files_from(name, files, fonts, None)
+    }
+
+    /// [`Viewer::open_files`] that shows the slide at `start` first ([`Viewer::open_bytes_from`]).
+    pub fn open_files_from(
+        &mut self,
+        name: &str,
+        files: Files,
+        fonts: Option<Arc<AppFonts>>,
+        start: Option<usize>,
+    ) -> bool {
         self.forget_locked();
         if !files.contains_key(ENTRY) {
             self.refuse(OpenRefusal::NotAPresentationFolder {
@@ -463,20 +507,26 @@ impl Viewer {
             });
             return false;
         }
-        // The browser runs the first build between its frames.
-        #[cfg(target_arch = "wasm32")]
-        {
+        // The browser runs the first build between its frames, and a presentation opened with
+        // a slide first is built so anywhere.
+        if cfg!(target_arch = "wasm32") || start.is_some() {
             let progress = Arc::new(BuildProgress::default());
-            let build =
-                Session::view_files_stepping(files, ENTRY, fonts, Some(Arc::clone(&progress)));
+            let first = Some(Arc::clone(&progress));
+            let build: Pin<Box<dyn Future<Output = Result<Opened, DocError>>>> = match start {
+                Some(start) => Box::pin(async move {
+                    Ok(Session::view_files_preview(files, ENTRY, fonts, first, start).await)
+                }),
+                None => Box::pin(async move {
+                    let session = Session::view_files_stepping(files, ENTRY, fonts, first).await;
+                    Ok((session, None))
+                }),
+            };
             let chosen = (name.to_string(), RecentKind::Folder);
-            self.start_stepped(async move { Ok(build.await) }, progress, chosen, None, None);
+            self.start_stepped(build, start.unwrap_or(0), progress, chosen, None, None);
+            return true;
         }
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            self.open(Session::view_files(files, ENTRY, fonts));
-            self.named = Some(presentation_name(Path::new(name), RecentKind::Folder));
-        }
+        self.open(Session::view_files(files, ENTRY, fonts));
+        self.named = Some(presentation_name(Path::new(name), RecentKind::Folder));
         true
     }
 

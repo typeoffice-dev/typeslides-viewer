@@ -113,6 +113,9 @@ pub enum FrameEvent {
     Refused(Refused),
     /// A presentation was opened and is shown.
     Opened { slides: usize },
+    /// The rest of a presentation opened with a slide first is built: `slides` is the slides it
+    /// has, none when it could not be built.
+    DeckReady { slides: usize },
     /// Builds changed these slides ([`Viewer::take_deck_changes`]): a host refreshes only those.
     Deck(DeckChanges),
     /// The viewer asks the host to let the user choose a presentation (`open`).
@@ -246,6 +249,8 @@ pub(crate) struct Frame {
     /// How many presentations were opened, and how many of them were announced.
     pub(crate) opened: u64,
     opened_announced: u64,
+    /// Whether the rest of a presentation was built since the last frame.
+    pub(crate) completed: bool,
     /// How many steps the slide the show stands on has, as of the last frame.
     pub(crate) steps: usize,
     /// Whether the pointer has rested so long that the show would hide its bars.
@@ -673,6 +678,10 @@ impl Viewer {
             self.frame.opened_announced = self.frame.opened;
             let slides = self.slide_count();
             self.frame.push(FrameEvent::Opened { slides });
+        }
+        if std::mem::take(&mut self.frame.completed) {
+            let slides = self.slide_count();
+            self.frame.push(FrameEvent::DeckReady { slides });
         }
         self.frame.steps = self.show_steps();
         let at = match self.show_position() {

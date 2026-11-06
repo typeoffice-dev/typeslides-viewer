@@ -83,6 +83,8 @@ pub(crate) enum LockedFrom {
         limits: ReadLimits,
         fonts: Option<Arc<AppFonts>>,
         package: Option<String>,
+        /// The slide to show first ([`Viewer::open_bytes_from`]).
+        start: Option<usize>,
     },
 }
 
@@ -266,9 +268,16 @@ impl Viewer {
                 limits,
                 fonts,
                 package,
+                start,
             } => {
-                let opened =
-                    self.open_pptx_unlocked(origin, &limits, fonts, package.as_deref(), unlocking);
+                let opened = self.open_pptx_unlocked(
+                    origin,
+                    &limits,
+                    fonts,
+                    package.as_deref(),
+                    start,
+                    unlocking,
+                );
                 if opened && let Some(file) = &package {
                     self.named = Some(presentation_name(Path::new(file), RecentKind::Pptx));
                 }

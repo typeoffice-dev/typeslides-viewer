@@ -131,7 +131,6 @@ mod show_pen;
 mod show_tools;
 mod shown;
 mod sorter;
-#[cfg(target_arch = "wasm32")]
 mod stepped;
 mod unlocking;
 mod variants;
@@ -515,8 +514,12 @@ pub struct Viewer {
     /// The font groups fetched on the user's confirmation ([`font_fetch`]).
     font_downloads: FontDownloads,
     /// The web's first build of the presentation chosen, running between frames.
-    #[cfg(target_arch = "wasm32")]
     stepped: Option<stepped::SteppedOpen>,
+    /// The rest of a presentation whose chosen slide was shown first, built between frames.
+    completing: Option<stepped::Completing>,
+    /// Whether faces arrived while the rest of the presentation was being built: the deck is
+    /// built again once it is.
+    faces_late: bool,
     /// Whether the question about fonts not fetched was answered for the show or export run
     /// next, which then starts without asking again.
     fonts_asked: bool,
@@ -711,8 +714,9 @@ impl Default for Viewer {
             notice: None,
             fonts_problem: None,
             font_downloads: FontDownloads::default(),
-            #[cfg(target_arch = "wasm32")]
             stepped: None,
+            completing: None,
+            faces_late: false,
             fonts_asked: false,
             fonts_retry: false,
             slow_origin: false,
@@ -806,6 +810,7 @@ impl Viewer {
 
     /// Shows `session` from its first slide in the normal view, in place of what was shown.
     pub fn open(&mut self, mut session: Session) {
+        self.completing = None;
         self.refusal = None;
         self.shown = Some(Shown::of(&mut session));
         self.session = Some(session);
@@ -885,6 +890,10 @@ impl Viewer {
     /// Builds the deck again after faces the app font set was waiting for arrived
     /// ([`Session::faces_arrived`]), keeping the slide and the view shown.
     pub fn faces_arrived(&mut self) {
+        if self.completing.is_some() {
+            self.faces_late = true;
+            return;
+        }
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(thread) = &self.thread {
             // The thread builds and sends the build, which is shown when it lands: the
@@ -1196,6 +1205,13 @@ impl Viewer {
         self.deck().map_or(0, |d| d.slides.len())
     }
 
+    /// Whether the rest of the presentation is still being built after the slide a host asked
+    /// for was shown ([`Viewer::open_bytes_from`]): no command runs until it is.
+    #[must_use]
+    pub fn is_building(&self) -> bool {
+        self.completing.is_some()
+    }
+
     /// Shows the slide `index`, kept within the deck.
     pub fn go_to(&mut self, index: usize) {
         self.slide = index.min(self.slide_count().saturating_sub(1));
@@ -1215,6 +1231,8 @@ impl Viewer {
     /// [`Viewer::logic`] at the time `now`.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn logic_at(&mut self, ctx: &Context, now: Instant) {
+        self.step_completion(ctx);
+        self.step_open(ctx);
         self.poll_fonts(ctx);
         self.take_dropped(ctx);
         self.follow_threads(ctx, now);
@@ -1260,6 +1278,7 @@ impl Viewer {
     /// fetched are taken.
     #[cfg(target_arch = "wasm32")]
     pub fn logic(&mut self, ctx: &Context) {
+        self.step_completion(ctx);
         self.step_open(ctx);
         self.poll_fonts(ctx);
     }

@@ -2,6 +2,7 @@
 //! it and its events reach the page.
 
 use std::cell::RefCell;
+use std::collections::VecDeque;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -29,6 +30,8 @@ struct PendingOpen {
     settle: Settle,
     /// The question the open was stopped by, until it is answered.
     asked: Option<PromptKind>,
+    /// Whether the open shows a slide first.
+    first: bool,
 }
 
 pub(super) struct FrameApp {
@@ -41,6 +44,10 @@ pub(super) struct FrameApp {
     /// The PDF export that waits for the answer to the question about the font groups.
     pdf: Option<PendingPdf>,
     thumbnails: Vec<PendingThumbnail>,
+    /// The calls that wait for the presentation to be built whole, oldest first.
+    held: VecDeque<Call>,
+    /// The calls of `built` that wait for the same.
+    built: Vec<Settle>,
     delivery: Delivery,
 }
 
@@ -74,6 +81,8 @@ impl FrameApp {
             open: None,
             pdf: None,
             thumbnails: Vec::new(),
+            held: VecDeque::new(),
+            built: Vec::new(),
             delivery: Delivery::default(),
         }
     }
@@ -119,7 +128,21 @@ impl FrameApp {
             let Some(call) = self.shared.borrow_mut().calls.pop_front() else {
                 return;
             };
+            if self.viewer.is_building() && call.needs_whole() {
+                let (what, command) = call.named();
+                self.delivery.events.push(convert::queued(what, command));
+                self.held.push_back(call);
+                continue;
+            }
             match call {
+                Call::Built { settle } => {
+                    if self.viewer.is_building() {
+                        self.built.push(settle);
+                    } else {
+                        let slides = self.viewer.frame_state().slides;
+                        self.delivery.settle(settle, Ok(convert::built(slides)));
+                    }
+                }
                 Call::Run { id, args, settle } => self.run(ctx, &id, &args, settle),
                 Call::Can { id, settle } => {
                     let can = Command::from_id(&id).is_some_and(|c| self.viewer.enabled(c));
@@ -160,6 +183,7 @@ impl FrameApp {
                 Call::Open {
                     name,
                     package,
+                    start,
                     settle,
                 } => {
                     // The first face of the font set decides what the deck is built with.
@@ -167,11 +191,12 @@ impl FrameApp {
                         self.shared.borrow_mut().calls.push_front(Call::Open {
                             name,
                             package,
+                            start,
                             settle,
                         });
                         return;
                     }
-                    self.open(&name, package, settle);
+                    self.open(&name, package, start, settle);
                 }
             }
         }
@@ -290,10 +315,17 @@ impl FrameApp {
         }
     }
 
-    fn open(&mut self, name: &str, package: Package, settle: Settle) {
+    fn open(&mut self, name: &str, package: Package, start: Option<usize>, settle: Settle) {
+        let error = convert::error("superseded", "another presentation was opened");
         if let Some(superseded) = self.open.take() {
-            let error = convert::error("superseded", "another presentation was opened");
-            self.delivery.settle(superseded.settle, Err(error));
+            self.delivery.settle(superseded.settle, Err(error.clone()));
+        }
+        // What waited for the presentation that is left is not asked of the one opened now.
+        for call in std::mem::take(&mut self.held) {
+            call.reject(&error);
+        }
+        for settle in std::mem::take(&mut self.built) {
+            self.delivery.settle(settle, Err(error.clone()));
         }
         let Some(fonts) = self.fonts.set() else {
             let error = convert::error("fonts-unavailable", "the app font set did not arrive");
@@ -304,6 +336,7 @@ impl FrameApp {
         self.open = Some(PendingOpen {
             settle,
             asked: None,
+            first: start.is_some(),
         });
         let fonts = Some(Arc::clone(&fonts));
         let started = match package {
@@ -313,7 +346,7 @@ impl FrameApp {
                 } else {
                     name
                 };
-                self.viewer.open_bytes(name, bytes, fonts)
+                self.viewer.open_bytes_from(name, bytes, fonts, start)
             }
             Package::Folder(files) => {
                 let name = if name.is_empty() {
@@ -321,7 +354,7 @@ impl FrameApp {
                 } else {
                     name
                 };
-                self.viewer.open_files(name, files, fonts)
+                self.viewer.open_files_from(name, files, fonts, start)
             }
         };
         if started {
@@ -332,6 +365,23 @@ impl FrameApp {
     fn end_open(&mut self, outcome: Result<JsValue, JsValue>) {
         if let Some(open) = self.open.take() {
             self.delivery.settle(open.settle, outcome);
+        }
+    }
+
+    /// The presentation is built whole: the calls that waited for it run in the next frame, in
+    /// the order they were made, and the calls of `built` are answered.
+    fn release_held(&mut self, slides: usize) {
+        {
+            let mut shared = self.shared.borrow_mut();
+            for call in std::mem::take(&mut self.held).into_iter().rev() {
+                shared.calls.push_front(call);
+            }
+            if let Some(ctx) = &shared.repaint {
+                ctx.request_repaint();
+            }
+        }
+        for settle in std::mem::take(&mut self.built) {
+            self.delivery.settle(settle, Ok(convert::built(slides)));
         }
     }
 
@@ -362,6 +412,11 @@ impl FrameApp {
                     if let Err(e) = set {
                         web_sys::console::error_1(&e);
                     }
+                    if self.open.as_ref().is_some_and(|open| open.first) {
+                        let state = self.viewer.frame_state();
+                        convert::set_property(&opened, "start", state.slide as f64);
+                        convert::set_property(&opened, "building", state.building);
+                    }
                     self.end_open(Ok(opened.into()));
                 }
                 FrameEvent::Refused(refused) => {
@@ -376,6 +431,7 @@ impl FrameApp {
                 FrameEvent::State { state, .. } => {
                     let _ = state;
                 }
+                FrameEvent::DeckReady { slides } => self.release_held(*slides),
                 FrameEvent::ShowEnded(_) => self.after_show(),
                 FrameEvent::Deck(_)
                 | FrameEvent::OpenRequest

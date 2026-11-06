@@ -165,11 +165,14 @@ pub struct FrameState {
     /// Whether `undo-ink` and `redo-ink` run.
     pub can_undo: bool,
     pub can_redo: bool,
+    /// Whether the rest of the deck is still being built after the slide a host asked for was
+    /// shown: until it is, no command runs and the slides but that one are empty.
+    pub building: bool,
 }
 
 impl FrameState {
     /// The names of all the fields, in the order a state lists them.
-    pub const FIELDS: [&'static str; 15] = [
+    pub const FIELDS: [&'static str; 16] = [
         "slides",
         "hidden",
         "slide",
@@ -185,6 +188,7 @@ impl FrameState {
         "dirty",
         "canUndo",
         "canRedo",
+        "building",
     ];
 
     /// The names of the fields that differ from `before`.
@@ -211,6 +215,7 @@ impl FrameState {
         note(self.dirty != before.dirty, "dirty");
         note(self.can_undo != before.can_undo, "canUndo");
         note(self.can_redo != before.can_redo, "canRedo");
+        note(self.building != before.building, "building");
         changed
     }
 }
@@ -285,6 +290,7 @@ impl Viewer {
             dirty: self.package_changed(),
             can_undo: self.enabled(Command::UndoInk),
             can_redo: self.enabled(Command::RedoInk),
+            building: self.is_building(),
         }
     }
 }

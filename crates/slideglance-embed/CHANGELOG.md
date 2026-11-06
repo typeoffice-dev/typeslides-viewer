@@ -7,6 +7,16 @@ workspace's.
 
 ### Added
 
+- `view.open(bytes, { name, start })` and `view.openFiles(files, { name, start })`: with `start`, a
+  slide number from 0, the slide is shown as soon as it is built and the rest of the presentation
+  is built after it, between the frames. The open resolves with `{ slides, start, building: true }`
+  once that slide is shown; a `deck-ready` event `{ slides }` and `view.built()` (a Promise of
+  `{ slides }`) tell when the whole presentation is built, and the state's `building` is `true` in
+  between. A call that needs the whole presentation (`run`, the calls that take a value,
+  `exportPdf`, `thumbnail`) waits for it in the order it was made, a `queued` event `{ call, command }`
+  says so, and `can` and `commands()` answer that no command runs. A `start` past the last slide
+  opens the last; a `start` that is no slide number is rejected with `bad-arguments`. Without `start`
+  nothing changes.
 - `createView`'s `options.onlineVideo`: no online video plays by default; `true` lets the
   providers `youtube-nocookie.com` and `player.vimeo.com` play, `{ origins: [host or origin, ...] }`
   the hosts listed and their subdomains. Only an `https` address on the default port that is not

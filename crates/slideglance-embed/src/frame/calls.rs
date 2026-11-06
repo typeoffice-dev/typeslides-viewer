@@ -84,15 +84,39 @@ pub(super) enum Call {
         signal: Option<JsValue>,
         settle: Settle,
     },
-    /// Opens a presentation: a PPTX package or the files of a folder.
+    /// Opens a presentation: a PPTX package or the files of a folder, showing the slide at
+    /// `start` first when one is given.
     Open {
         name: String,
         package: Package,
+        start: Option<usize>,
         settle: Settle,
     },
+    /// Settles once the presentation is built whole: at once when it is.
+    Built { settle: Settle },
 }
 
 impl Call {
+    /// Whether the call needs the presentation built whole: while the rest of it is being
+    /// built after a slide shown first, such a call waits, in the order it was made.
+    pub(super) fn needs_whole(&self) -> bool {
+        matches!(
+            self,
+            Call::Run { .. } | Call::Apply { .. } | Call::ExportPdf { .. } | Call::Thumbnail { .. }
+        )
+    }
+
+    /// The name the `queued` event gives the call, and the command it runs when it runs one.
+    pub(super) fn named(&self) -> (&'static str, Option<&str>) {
+        match self {
+            Call::Run { id, .. } => ("run", Some(id)),
+            Call::Apply { .. } => ("apply", None),
+            Call::ExportPdf { .. } => ("export-pdf", None),
+            Call::Thumbnail { .. } => ("thumbnail", None),
+            _ => ("call", None),
+        }
+    }
+
     /// Rejects the Promise the call waits to settle.
     pub(super) fn reject(self, error: &JsValue) {
         let (Call::Run { settle, .. }
@@ -105,6 +129,7 @@ impl Call {
         | Call::FontHosts { settle }
         | Call::FontOrigins { settle }
         | Call::Thumbnail { settle, .. }
+        | Call::Built { settle }
         | Call::Open { settle, .. }) = self;
         settle.settle(Err(error.clone()));
     }
