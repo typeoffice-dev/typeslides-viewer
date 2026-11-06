@@ -257,6 +257,7 @@ pub struct ShowBar {
     rect: Rect,
     upright: bool,
     metrics: BarMetrics,
+    name: Option<ScreenText>,
 }
 
 impl ShowBar {
@@ -267,7 +268,16 @@ impl ShowBar {
             rect,
             upright,
             metrics,
+            name: None,
         }
+    }
+
+    /// Names the bar `name` for the screen reader, which finds it as a toolbar of that name
+    /// holding its buttons (viewer.md 「접근성」).
+    #[must_use]
+    pub fn named(mut self, name: ScreenText) -> Self {
+        self.name = Some(name);
+        self
     }
 
     /// Draws the bar and what `add` puts in it, and answers what `add` answers with the bar's
@@ -281,7 +291,7 @@ impl ShowBar {
             .pivot(Align2::LEFT_TOP)
             .fixed_pos(self.rect.min)
             .show(ctx, |ui| {
-                Frame::new()
+                let bar = Frame::new()
                     .fill(show::TOOLS_FILL)
                     .stroke(Stroke::new(LINE_WIDTH, show::TOOLS_BORDER))
                     .corner_radius(CornerRadius::same(show::TOOLS_RADIUS))
@@ -302,8 +312,14 @@ impl ShowBar {
                                 ui.horizontal_centered(add).inner
                             }
                         }
-                    })
-                    .inner
+                    });
+                if let Some(name) = self.name {
+                    let label = name.as_str().to_owned();
+                    bar.response.widget_info(move || {
+                        WidgetInfo::labeled(Role::Toolbar, true, label.clone())
+                    });
+                }
+                bar.inner
             })
     }
 }
