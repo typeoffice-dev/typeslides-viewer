@@ -109,6 +109,7 @@ mod opening;
 mod pdf;
 mod phone;
 mod play;
+mod pointer_path;
 mod pptx_export;
 pub mod presenter;
 pub mod reason;
@@ -425,6 +426,8 @@ pub struct Viewer {
     ink_target: frameless::InkTarget,
     /// The pressure of the pen touching the page, where the page tells it ([`Viewer::set_pen`]).
     pen_pressure: Option<f32>,
+    /// The press of the drawing tool in use, as the frames' events tell it.
+    pointer: pointer_path::PointerPath,
     /// Whether the next build from the session's thread is its answer to slides hidden or
     /// shown, which the header does not call a change from outside.
     #[cfg(not(target_arch = "wasm32"))]
@@ -662,6 +665,7 @@ impl Default for Viewer {
             ink_memory_told: false,
             ink_target: frameless::InkTarget::default(),
             pen_pressure: None,
+            pointer: pointer_path::PointerPath::default(),
             download_bar: None,
             memory_told: false,
             #[cfg(not(target_arch = "wasm32"))]
