@@ -567,6 +567,31 @@ mod tests {
     }
 
     #[test]
+    fn each_bar_too_long_for_its_edge_lies_along_the_edge_across() {
+        let content = BarContent {
+            buttons: 11,
+            rules: 3,
+            extra: 0.0,
+        };
+        let m = BarMetrics::of(BarSize::Small, true);
+        let sideways = Rect::from_min_size(Pos2::ZERO, vec2(852.0, 393.0));
+        let upright = Rect::from_min_size(Pos2::ZERO, vec2(300.0, 852.0));
+        // Left and right bars that do not fit the screen's height lie along the top, centred.
+        for edge in [Edge::Left, Edge::Right] {
+            let p = fitting(place(edge, 0.1), content, sideways, m);
+            assert_eq!((p.edge, p.along), (Edge::Top, 0.5), "{edge:?}");
+        }
+        // Top and bottom bars that do not fit the screen's width stand along the left, centred.
+        for edge in [Edge::Top, Edge::Bottom] {
+            let p = fitting(place(edge, 0.9), content, upright, m);
+            assert_eq!((p.edge, p.along), (Edge::Left, 0.5), "{edge:?}");
+            // Where they fit they stay where they were put.
+            let kept = fitting(place(edge, 0.9), content, SCREEN, m);
+            assert_eq!((kept.edge, kept.along), (edge, 0.9), "{edge:?}");
+        }
+    }
+
+    #[test]
     fn a_folded_bar_is_its_grip_alone() {
         let content = BarContent {
             buttons: 11,
