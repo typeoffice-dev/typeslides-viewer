@@ -261,8 +261,18 @@ fn a_touch_screen_folds_the_show_tools_bar_and_never_closes_it() {
         assert_eq!(grips, 2, "both bars show with their grips");
         let mut closable = Vec::new();
         for i in 0..grips {
-            h.query_all_by_label("막대 메뉴").nth(i).unwrap().click();
-            h.run();
+            let grip = h.query_all_by_label("막대 메뉴").nth(i).unwrap();
+            match touch {
+                // A touch screen opens the bar menu by a long press (viewer.md 「보기」).
+                true => {
+                    let at = grip.rect().center();
+                    support::touch::long_press(&mut h, at);
+                }
+                false => {
+                    grip.click();
+                    h.run();
+                }
+            }
             h.get_by_label(&fold);
             closable.push(h.query_by_label(&close).is_some());
             h.key_press(Key::Escape);
