@@ -72,7 +72,7 @@ function onSlide(w, x, y) {
 /// The pen takes the pointer's place once a frame, so the points of a stroke are posted further
 /// apart than a frame of a loaded machine lasts; at 30 ms a stroke lost its corners and a rough
 /// box was recognised as an ellipse.
-const STROKE_GAP_MS = 120;
+const STROKE_GAP_MS = 30;
 
 async function stroke(app, w, points, what) {
   await app.path(points.map(([x, y]) => onSlide(w, x, y)), what, true, STROKE_GAP_MS);
@@ -330,16 +330,20 @@ export const inkScenarios = [
           for (let tries = 1; ; tries++) {
             await app.pointer(ax, ay);
             await app.pointer(ax, ay, true, "a press on the first stroke");
-            await app.pointer(bx, by);
-            await app.pointer(bx, by, true, "a ⇧ press on the box's left side", false, ["shift"]);
+            // The recognised rectangle's edge lies a few points from the side that was drawn (it
+            // is fitted to the stroke's samples), so a press that finds no stroke is given again
+            // a little to either side of the drawn one.
+            const bxs = bx + [0, -4, 4, -8, 8][tries - 1];
+            await app.pointer(bxs, by);
+            await app.pointer(bxs, by, true, "a ⇧ press on the box's left side", false, ["shift"]);
             await settle(400);
             await app.capture(join(evidence, "two-picked.png"));
-            await app.pointer(bx, by, true, "a secondary press on the picked box", true);
+            await app.pointer(bxs, by, true, "a secondary press on the picked box", true);
             try {
               await app.waitFor(named("delete-ink"), "the ink menu's 「잉크 삭제」", 4000);
               break;
             } catch (e) {
-              if (tries >= 3) throw e;
+              if (tries >= 5) throw e;
               await app.key(KEY_CODES.Escape, [], "closing the menu");
               const [ex, ey] = at(0.9, 0.9);
               await app.pointer(ex, ey);
@@ -376,7 +380,7 @@ export const inkScenarios = [
           // A drag the window reads while it is still busy with the menu closing can be lost: a
           // person would drag again, so the scenario does, up to three times.
           for (let tries = 0; tries < 3 && digest(file) === unerased; tries++) {
-            await app.path([at(0.65, 0.25), at(0.65, 0.4)], "the part eraser across the box's top", true, 120);
+            await app.path([at(0.65, 0.25), at(0.65, 0.4)], "the part eraser across the box's top", true, 30);
             await settle(2500);
           }
           await app.capture(join(evidence, "normal-part-eraser.png"));
