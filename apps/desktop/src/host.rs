@@ -401,6 +401,7 @@ impl Host {
             }
         }
         colour::tag_srgb();
+        window.viewer.follow_touch_events(&ctx);
         window.viewer.logic(&ctx);
         if self.hand_refusal(&ctx, at) {
             return;
