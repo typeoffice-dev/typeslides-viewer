@@ -4,7 +4,7 @@
 use std::ops::Range;
 
 use egui::{Context, Key, Modifiers, Response, TextureId, Ui, Vec2, vec2};
-use slideglance_canvas::{Ahead, Canvas, CanvasError, Mode, Need, ZOOM_STEPS, Zoom};
+use slideglance_canvas::{Ahead, Canvas, CanvasError, Mode, Need, Playing, ZOOM_STEPS, Zoom};
 use slideglance_l10n::Args;
 use slideglance_look::Icon;
 use slideglance_look::form::{Form, WidthClass};
@@ -354,6 +354,7 @@ impl Viewer {
         if place.notes == NotesPlace::Sheet {
             self.notes_sheet(&ctx);
         }
+        self.animations_sheet(&ctx);
     }
 
     /// The normal view's layout in this window's form.
@@ -1109,6 +1110,7 @@ impl Viewer {
     }
 
     fn slide_view(&mut self, ui: &mut Ui) {
+        self.preview_follow(ui.ctx());
         let shown_key = self
             .deck()
             .and_then(|d| d.slides.get(self.slide))
@@ -1194,7 +1196,8 @@ impl Viewer {
         let label = self.slide_label();
         // A slide whose ink is replayed is drawn without it.
         let deck_now = self.replay_deck(&built.deck, self.slide);
-        let out = Canvas::new(&deck_now, self.slide, &options)
+        let playing = self.preview_drawn();
+        let canvas = Canvas::new(&deck_now, self.slide, &options)
             .mode(Mode::Read)
             .label(label.as_str())
             .reading(self.settings.announce)
@@ -1202,8 +1205,16 @@ impl Viewer {
             .fit_margin(self.placement().margin)
             .shadow(SLIDE_SHADOW)
             .touch_pan()
-            .ahead()
-            .show(ui, &mut self.canvas);
+            .ahead();
+        // 「모두 재생」 draws the slide's animations at their time; its own picture otherwise.
+        let canvas = match &playing {
+            Some((timeline, at)) => canvas.playing(Playing::Step { timeline, at }),
+            None => canvas,
+        };
+        let out = canvas.show(ui, &mut self.canvas);
+        if playing.is_some() {
+            self.preview_left_out(self.slide, &out.skipped);
+        }
         self.frame.drawing = out.waiting;
         if out.waiting
             && let Some(t) = out.transform

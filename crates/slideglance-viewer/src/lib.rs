@@ -1329,6 +1329,7 @@ impl Viewer {
         // The slides are drawn again from this build, and say again what they cannot draw.
         self.slide_problem = None;
         self.skipped_seen.clear();
+        self.animations.rebuilt();
         self.skipped_bar = None;
         let changed = !changes.is_empty();
         if changed {

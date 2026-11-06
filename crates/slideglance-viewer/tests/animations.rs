@@ -242,3 +242,184 @@ fn the_animation_display_of_a_slide_without_animations_snapshot() {
     held(&mut h, frame);
     h.snapshot("animations_none");
 }
+
+fn playing(h: &Harness<'static, Framed>) -> bool {
+    h.state().viewer.animations_playing()
+}
+
+/// Steps the harness until the play has ended, at most `most` frames.
+fn play_out(h: &mut Harness<'static, Framed>, most: usize) {
+    for _ in 0..most {
+        if !playing(h) {
+            return;
+        }
+        h.step();
+    }
+    panic!("the play did not end in {most} frames");
+}
+
+#[test]
+fn all_played_draws_the_slides_animations_and_gives_the_canvas_back_unchanged() {
+    let mut h = viewer_on("animations-play", 1);
+    assert!(run(&mut h, Command::Animations));
+    // The pointer stands on the button both before and after the play.
+    h.get_by_label("모두 재생").hover();
+    h.run();
+    let rest = h.render().expect("the slide at rest draws");
+    h.get_by_label("모두 재생").click();
+    h.step();
+    h.step();
+    assert!(playing(&h), "the press starts the play");
+    // The button says what it does now.
+    h.get_by_label("재생 중지");
+    let start = h.render().expect("the first state draws");
+    assert!(
+        start.as_raw() != rest.as_raw(),
+        "the slide at the play's start is not the slide at rest: its entrances are not in yet"
+    );
+    play_out(&mut h, 80);
+    settle(&mut h, |s| &s.viewer);
+    h.get_by_label("모두 재생");
+    assert_eq!(
+        h.render().unwrap().as_raw(),
+        rest.as_raw(),
+        "the canvas is back in the editing state"
+    );
+}
+
+#[test]
+fn a_play_stops_on_the_button_and_on_escape() {
+    let mut h = viewer_on("animations-stop", 1);
+    assert!(run(&mut h, Command::Animations));
+    h.get_by_label("모두 재생").click();
+    h.step();
+    h.step();
+    assert!(playing(&h));
+    h.get_by_label("재생 중지").click();
+    h.step();
+    h.step();
+    assert!(!playing(&h), "the button stops it");
+    h.get_by_label("모두 재생").click();
+    h.step();
+    h.step();
+    assert!(playing(&h));
+    h.key_press(egui::Key::Escape);
+    h.step();
+    h.step();
+    assert!(!playing(&h), "Escape stops it");
+}
+
+#[test]
+fn a_play_changes_nothing_of_the_deck() {
+    let mut h = viewer_on("animations-deck", 1);
+    let before = h
+        .state()
+        .viewer
+        .session()
+        .unwrap()
+        .built()
+        .map(|b| std::sync::Arc::as_ptr(&b.deck));
+    assert!(run(&mut h, Command::Animations));
+    h.get_by_label("모두 재생").click();
+    h.step();
+    h.step();
+    play_out(&mut h, 80);
+    let after = h
+        .state()
+        .viewer
+        .session()
+        .unwrap()
+        .built()
+        .map(|b| std::sync::Arc::as_ptr(&b.deck));
+    assert_eq!(before, after, "the play asked the session for no build");
+}
+
+/// The frame deck exported to a PPTX file whose first slide holds three boxes, one click playing
+/// two effects of which the middle box's cannot be drawn (testing/e2e/web/skipped_element_deck.py).
+fn skipped_element_pptx(dir: &std::path::Path) -> std::path::PathBuf {
+    let root = support::frame_deck(dir, "분기 보고");
+    let files = slideglance_doc::read_folder(&root).unwrap();
+    let bytes = slideglance_doc::export_pptx(&files, ENTRY, Some(&common::app_fonts())).unwrap();
+    let exported = dir.join("frame.pptx");
+    std::fs::write(&exported, bytes).unwrap();
+    let out = dir.join("skipped.pptx");
+    let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../testing/e2e/web/skipped_element_deck.py");
+    let status = std::process::Command::new("python3")
+        .arg("-I")
+        .arg(script)
+        .arg(&exported)
+        .arg(&out)
+        .status()
+        .expect("python3 runs");
+    assert!(status.success());
+    out
+}
+
+#[test]
+fn an_effect_the_play_leaves_out_has_a_lowered_row_and_the_information_bar_says_so() {
+    let dir = scratch("animations-left-out");
+    let file = skipped_element_pptx(&dir);
+    let session = Session::view_pptx(
+        slideglance_pptx::PackageOrigin::File(file),
+        &slideglance_viewer::READ_LIMITS,
+        Some(common::app_fonts()),
+    );
+    let mut v = Viewer::new(session.expect("the package opens"));
+    support::opened(&mut v);
+    let mut h = framed(v, Language::Korean, (1280.0, 800.0));
+    settle(&mut h, |s| &s.viewer);
+    assert!(run(&mut h, Command::Animations));
+    h.get_by_label("모두 재생").click();
+    h.step();
+    h.step();
+    play_out(&mut h, 80);
+    settle(&mut h, |s| &s.viewer);
+    let lowered: Vec<String> = h
+        .query_all_by_label_contains("그리지 못해 빼고 그립니다")
+        .map(|n| n.accesskit_node().label().unwrap_or_default())
+        .collect();
+    assert_eq!(
+        lowered.len(),
+        1,
+        "one row says its effect is left out: {lowered:?}"
+    );
+    assert!(lowered[0].contains("번째 효과"), "{lowered:?}");
+    h.get_by_label_contains("효과를 그리지 못한 요소는 빼고 그렸습니다");
+}
+
+#[test]
+fn the_animation_display_while_the_animations_play_snapshot() {
+    let frame = "뷰어 · 애니메이션 표시 · 재생 중";
+    let dir = scratch("animations-frame-play");
+    let mut v = opened_deck(&dir);
+    v.go_to(2);
+    let mut h = framed(v, Language::Korean, support::board::window(frame));
+    settle(&mut h, |s| &s.viewer);
+    assert!(run(&mut h, Command::Animations));
+    h.get_by_label("모두 재생").click();
+    h.step();
+    h.step();
+    assert!(playing(&h));
+    h.get_by_label("재생 중지");
+    held(&mut h, frame);
+    h.snapshot("animations_playing");
+}
+
+#[test]
+fn the_animation_pane_of_a_phone_is_a_sheet_snapshot() {
+    let frame = "뷰어 휴대폰 · 애니메이션 시트";
+    let dir = scratch("animations-frame-phone");
+    let root = animated_frame_deck(&dir);
+    let mut v = support::viewer_in(&dir);
+    v.set_touch_input(true);
+    v.open_path(&root);
+    support::opened(&mut v);
+    v.go_to(2);
+    let mut h = framed(v, Language::Korean, support::board::window(frame));
+    settle(&mut h, |s| &s.viewer);
+    assert!(run(&mut h, Command::Animations));
+    h.get_by_label("모두 재생");
+    held(&mut h, frame);
+    h.snapshot("animations_phone");
+}

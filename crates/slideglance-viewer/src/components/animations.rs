@@ -10,8 +10,8 @@ use egui::{
 use slideglance_l10n::ScreenText;
 use slideglance_look::fonts::bold;
 use slideglance_look::palette::colors;
-use slideglance_look::tokens::LINE_WIDTH;
 use slideglance_look::tokens::animations as a;
+use slideglance_look::tokens::{DISABLED_OPACITY, LINE_WIDTH};
 use slideglance_look::widgets::{Button, ToolbarButton};
 use slideglance_look::{Icon, IconSize, Look};
 use slideglance_model::effects::{EffectClass, EffectStart};
@@ -120,6 +120,8 @@ pub struct EffectItem {
     pub name: ScreenText,
     /// Whether the effect's shape is selected on the slide.
     pub selected: bool,
+    /// Whether the viewer cannot draw the effect: its row is lowered.
+    pub lowered: bool,
 }
 
 /// What the pane's user pressed.
@@ -131,38 +133,33 @@ pub enum AnimationsAnswer {
     PlayAll,
 }
 
+/// The texts of the animation pane: its title, the close button's name, the button that plays or
+/// stops (and whether it plays), the empty slide's line and the lowered row's hint.
+#[derive(Debug)]
+pub struct AnimationNames {
+    pub title: ScreenText,
+    pub close: ScreenText,
+    pub play: ScreenText,
+    pub playing: bool,
+    pub left_out: ScreenText,
+    pub empty: ScreenText,
+}
+
 /// The animation pane's content: its header with 「모두 재생」 and the close button, and a row
 /// for each effect in order, each with its click step, how it starts, its class icon and its
 /// shape's name.
 #[derive(Debug)]
 pub struct AnimationList<'a> {
     look: &'a Look,
-    title: ScreenText,
-    close: ScreenText,
-    play_all: ScreenText,
-    empty: ScreenText,
+    names: AnimationNames,
     items: &'a [EffectItem],
 }
 
 impl<'a> AnimationList<'a> {
-    /// The pane titled `title`.
+    /// The pane with `names`, holding `items`.
     #[must_use]
-    pub fn new(
-        look: &'a Look,
-        title: ScreenText,
-        close: ScreenText,
-        play_all: ScreenText,
-        empty: ScreenText,
-        items: &'a [EffectItem],
-    ) -> Self {
-        AnimationList {
-            look,
-            title,
-            close,
-            play_all,
-            empty,
-            items,
-        }
+    pub fn new(look: &'a Look, names: AnimationNames, items: &'a [EffectItem]) -> Self {
+        AnimationList { look, names, items }
     }
 
     /// Draws the pane's content; what was pressed.
@@ -171,14 +168,17 @@ impl<'a> AnimationList<'a> {
         let mut answer = None;
         Frame::new().inner_margin(Margin::same(14)).show(ui, |ui| {
             ui.horizontal(|ui| {
-                let title = RichText::new(self.title.as_str())
+                let title = RichText::new(self.names.title.as_str())
                     .size(14.0)
                     .family(bold())
                     .color(p.ink);
                 ui.add(EguiLabel::new(title).selectable(false));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let close =
-                        ToolbarButton::icon_only(self.look, Icon::Dismiss, self.close.clone());
+                    let close = ToolbarButton::icon_only(
+                        self.look,
+                        Icon::Dismiss,
+                        self.names.close.clone(),
+                    );
                     if ui.add(close).clicked() {
                         answer = Some(AnimationsAnswer::Close);
                     }
@@ -186,15 +186,22 @@ impl<'a> AnimationList<'a> {
             });
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                let play = Button::secondary(self.look, self.play_all.clone()).icon(Icon::Play);
-                if ui.add_enabled(!self.items.is_empty(), play).clicked() {
+                let icon = match self.names.playing {
+                    true => Icon::Pause,
+                    false => Icon::Play,
+                };
+                let play = Button::secondary(self.look, self.names.play.clone()).icon(icon);
+                if ui
+                    .add_enabled(self.names.playing || !self.items.is_empty(), play)
+                    .clicked()
+                {
                     answer = Some(AnimationsAnswer::PlayAll);
                 }
             });
             ui.add_space(8.0);
             if self.items.is_empty() {
                 ui.add(EguiLabel::new(
-                    RichText::new(self.empty.as_str()).color(p.ink_3),
+                    RichText::new(self.names.empty.as_str()).color(p.ink_3),
                 ));
                 return;
             }
@@ -215,6 +222,10 @@ impl<'a> AnimationList<'a> {
 
     fn row(&self, ui: &mut Ui, item: &EffectItem) -> Response {
         let p = colors(ui);
+        let fade = |c: Color32| match item.lowered {
+            true => c.gamma_multiply(DISABLED_OPACITY),
+            false => c,
+        };
         let (rect, response) =
             ui.allocate_exact_size(vec2(ui.available_width(), a::ROW_HEIGHT), Sense::click());
         if item.selected || response.hovered() {
@@ -231,7 +242,7 @@ impl<'a> AnimationList<'a> {
             egui::Align2::LEFT_CENTER,
             item.step.to_string(),
             FontId::new(a::ROW_TEXT, FontFamily::Proportional),
-            p.ink_2,
+            fade(p.ink_2),
         );
         let mut x = rect.left() + a::STEP_WIDTH;
         let side = a::ROW_ICON;
@@ -247,7 +258,7 @@ impl<'a> AnimationList<'a> {
                 icon,
                 IconSize::S16,
                 pos2(x, mid - side / 2.0),
-                p.ink_2,
+                fade(p.ink_2),
                 true,
             );
         }
@@ -257,17 +268,24 @@ impl<'a> AnimationList<'a> {
             class_icon(item.class),
             IconSize::S16,
             pos2(x, mid - side / 2.0),
-            class_color(item.class),
+            fade(class_color(item.class)),
             true,
         );
         x += side + a::ROW_GAP;
         let galley = ui.painter().layout_no_wrap(
             item.text.clone(),
             FontId::new(a::ROW_TEXT, FontFamily::Proportional),
-            p.ink,
+            fade(p.ink),
         );
-        ui.painter()
-            .galley(Pos2::new(x, mid - galley.size().y / 2.0), galley, p.ink);
+        ui.painter().galley(
+            Pos2::new(x, mid - galley.size().y / 2.0),
+            galley,
+            fade(p.ink),
+        );
+        let response = match item.lowered {
+            true => response.on_hover_text(self.names.left_out.as_str()),
+            false => response,
+        };
         let name = item.name.as_str().to_owned();
         let selected = item.selected;
         response.widget_info(move || {

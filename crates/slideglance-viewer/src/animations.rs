@@ -11,20 +11,27 @@
 //! Cost: a frame reads the one slide's timing tree and draws its tags and rows; nothing grows
 //! with the deck.
 
-use egui::{Pos2, Ui};
+use std::collections::BTreeSet;
+use std::sync::Arc;
+
+use egui::{Context, Key, Modifiers, Pos2, Ui};
 use slideglance_canvas::SlideTransform;
 use slideglance_draw::NodeKey;
 use slideglance_l10n::Args;
 use slideglance_look::tokens::window::ANIMATIONS_WIDTH;
-use slideglance_look::widgets::{Edge, Surface, WindowLayout};
+use slideglance_look::widgets::{Edge, Sheet, Surface, WindowLayout};
 use slideglance_model::effects::{EffectClass, EffectRow, EffectStart, effect_rows};
+use slideglance_playback::{At, NextChange, Skipped, SlideTimeline};
 
 use crate::Viewer;
 use crate::comments::element_found;
-use crate::components::{AnimationList, AnimationTag, AnimationsAnswer, EffectItem, tag_places};
+use crate::components::{
+    AnimationList, AnimationNames, AnimationTag, AnimationsAnswer, EffectItem, tag_places,
+};
 use crate::keys::{
-    VIEWER_ANIMATIONS_CLOSE, VIEWER_ANIMATIONS_EMPTY, VIEWER_ANIMATIONS_PANE_NAME,
-    VIEWER_ANIMATIONS_PLAY_ALL, VIEWER_ANIMATIONS_ROW, VIEWER_ANIMATIONS_SHAPE,
+    VIEWER_ANIMATIONS_CLOSE, VIEWER_ANIMATIONS_EMPTY, VIEWER_ANIMATIONS_LEFT_OUT,
+    VIEWER_ANIMATIONS_PANE_NAME, VIEWER_ANIMATIONS_PLAY_ALL, VIEWER_ANIMATIONS_ROW,
+    VIEWER_ANIMATIONS_ROW_LEFT_OUT, VIEWER_ANIMATIONS_SHAPE, VIEWER_ANIMATIONS_STOP,
     VIEWER_ANIMATIONS_TAG, VIEWER_ANIMATIONS_TAG_AUTO,
 };
 
@@ -33,6 +40,62 @@ use crate::keys::{
 pub(crate) struct AnimationDisplay {
     /// Whether the tags and the pane show (the 「애니메이션 표시」 command on).
     pub open: bool,
+    /// The slide's animations playing on the canvas (「모두 재생」), if they are.
+    preview: Option<Preview>,
+    /// The timeline of the slide shown, read once for the slide: the effects it cannot play.
+    timeline: Option<(String, Arc<SlideTimeline>)>,
+    /// The keys of the elements a play left out, by the slide's key.
+    left_out: BTreeSet<(String, String)>,
+}
+
+/// The slide's animations played from its start, each click step after the one before it has
+/// settled (PowerPoint's 「모두 재생」): the position is the step and the ms into it of the
+/// slide's own timeline, which draws it; nothing of the deck changes.
+#[derive(Debug)]
+struct Preview {
+    slide: usize,
+    timeline: Arc<SlideTimeline>,
+    step: usize,
+    t: u32,
+    last: Option<f64>,
+    carry: f64,
+}
+
+impl AnimationDisplay {
+    /// A new build: the play stops, and the timeline and what a play left out are read again.
+    pub(crate) fn rebuilt(&mut self) {
+        self.preview = None;
+        self.timeline = None;
+        self.left_out.clear();
+    }
+}
+
+impl Preview {
+    fn at(&self) -> At {
+        At::step(self.step, self.t)
+    }
+
+    /// Moves to egui's input time `now`; false once the last step has settled.
+    fn tick(&mut self, now: f64) -> bool {
+        let Some(last) = self.last.replace(now) else {
+            return true;
+        };
+        let passed = (now - last).max(0.0) * 1000.0 + self.carry;
+        let ms = passed.round().min(f64::from(u32::MAX));
+        self.carry = passed - ms;
+        self.t = self.t.saturating_add(ms as u32);
+        for _ in 0..=self.timeline.steps() {
+            if self.timeline.next_change(&self.at()) != NextChange::Settled {
+                return true;
+            }
+            if self.step + 1 >= self.timeline.steps() {
+                return false;
+            }
+            self.step += 1;
+            self.t = 0;
+        }
+        true
+    }
 }
 
 /// A shape's key, the screen place of its box's top left and the click steps and names of its
@@ -48,6 +111,118 @@ struct Effect {
 }
 
 impl Viewer {
+    /// Whether the slide's animations are playing on the canvas.
+    #[must_use]
+    pub fn animations_playing(&self) -> bool {
+        self.animations.preview.is_some()
+    }
+
+    /// Starts 「모두 재생」, or stops it when it plays.
+    fn toggle_preview(&mut self) {
+        if self.animations.preview.take().is_some() {
+            return;
+        }
+        let Some(deck) = self.deck() else { return };
+        let Ok(timeline) = SlideTimeline::read(deck, self.slide) else {
+            return;
+        };
+        self.animations.preview = Some(Preview {
+            slide: self.slide,
+            timeline: Arc::new(timeline),
+            step: 0,
+            t: 0,
+            last: None,
+            carry: 0.0,
+        });
+    }
+
+    /// Moves the play to this frame's time, ends it where it settled, on Escape or when another
+    /// slide is shown, and asks for the next frame while it plays.
+    pub(crate) fn preview_follow(&mut self, ctx: &Context) {
+        let Some(preview) = &mut self.animations.preview else {
+            return;
+        };
+        let stopped = ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
+        let now = ctx.input(|i| i.time);
+        if stopped || preview.slide != self.slide || !preview.tick(now) {
+            self.animations.preview = None;
+        }
+        ctx.request_repaint();
+    }
+
+    /// Notes the elements a frame of the play left out: the rows of their effects are lowered
+    /// and the window's information bar says so once (`Viewer::drew_without`).
+    pub(crate) fn preview_left_out(&mut self, slide: usize, skipped: &[Skipped]) {
+        let Some(key) = self
+            .deck()
+            .and_then(|d| d.slides.get(slide))
+            .map(|s| s.key.clone())
+        else {
+            return;
+        };
+        for one in skipped {
+            self.animations
+                .left_out
+                .insert((key.clone(), one.key.clone()));
+        }
+        self.drew_without(slide, skipped);
+    }
+
+    /// The slide's timeline and where the play stands, for the canvas to draw.
+    pub(crate) fn preview_drawn(&self) -> Option<(Arc<SlideTimeline>, At)> {
+        let p = self.animations.preview.as_ref()?;
+        Some((Arc::clone(&p.timeline), p.at()))
+    }
+
+    /// The `p:cNvPr` ids of the shapes the slide shown has an effect for that the playback reads
+    /// and does not play (`SlideTimeline::unplayed`), with those a play left out.
+    fn lowered(&mut self) -> BTreeSet<String> {
+        let Some(slide) = self.deck().and_then(|d| d.slides.get(self.slide)) else {
+            return BTreeSet::new();
+        };
+        let key = slide.key.clone();
+        if self
+            .animations
+            .timeline
+            .as_ref()
+            .is_none_or(|(k, _)| *k != key)
+            && let Some(deck) = self.deck()
+            && let Ok(tl) = SlideTimeline::read(deck, self.slide)
+        {
+            self.animations.timeline = Some((key.clone(), Arc::new(tl)));
+        }
+        let mut out: BTreeSet<String> = self
+            .animations
+            .timeline
+            .as_ref()
+            .map(|(_, tl)| {
+                tl.unplayed()
+                    .iter()
+                    .filter_map(|u| u.target.clone())
+                    .collect()
+            })
+            .unwrap_or_default();
+        // A play's left-out elements are named by their drawing key; their effect's shape is
+        // the one that key stands for.
+        let left: Vec<String> = self
+            .animations
+            .left_out
+            .iter()
+            .filter(|(k, _)| *k == key)
+            .map(|(_, e)| e.clone())
+            .collect();
+        for effect in self.slide_effects() {
+            if effect
+                .key
+                .as_ref()
+                .is_some_and(|k| left.iter().any(|l| l == k.as_str()))
+            {
+                out.insert(effect.row.spid.clone());
+            }
+        }
+        out
+    }
+
     /// Whether the animation display is on.
     #[must_use]
     pub fn animations_open(&self) -> bool {
@@ -133,12 +308,10 @@ impl Viewer {
         (start, class)
     }
 
-    /// The animation pane at the right of the window, when the display is on.
-    pub(crate) fn animations_pane(&mut self, layout: &mut WindowLayout<'_>) {
-        if !self.animations.open {
-            return;
-        }
+    /// The rows of the slide shown and the effects they stand for.
+    fn animation_items(&mut self) -> (Vec<Effect>, Vec<EffectItem>) {
         let effects = self.slide_effects();
+        let lowered = self.lowered();
         let mut items = Vec::with_capacity(effects.len());
         for (i, e) in effects.iter().enumerate() {
             let (code, area) = Self::row_codes(&e.row);
@@ -150,6 +323,16 @@ impl Viewer {
                     .text("area", area)
                     .text("name", &e.name),
             );
+            // A row of an effect the viewer cannot draw says so to a screen reader too.
+            let name = match lowered.contains(&e.row.spid) {
+                true => self.l10n.text_with(
+                    VIEWER_ANIMATIONS_ROW_LEFT_OUT,
+                    &Args::new()
+                        .text("name", name.as_str())
+                        .text("code", "left-out"),
+                ),
+                false => name,
+            };
             items.push(EffectItem {
                 step: e.row.step,
                 start: e.row.start,
@@ -157,20 +340,32 @@ impl Viewer {
                 text: e.name.clone(),
                 name,
                 selected: e.key.as_ref().is_some_and(|k| self.shape_selected(k)),
+                lowered: lowered.contains(&e.row.spid),
             });
         }
+        (effects, items)
+    }
+
+    /// The pane's content: its header, 「모두 재생」 or 「재생 중지」 and the rows.
+    fn animations_list(&self, ui: &mut Ui, items: &[EffectItem]) -> Option<AnimationsAnswer> {
         let l10n = &self.l10n;
-        let answer = layout.pane(Edge::Right, ANIMATIONS_WIDTH, Surface::Pane, |ui| {
-            AnimationList::new(
-                &self.look,
-                l10n.text(VIEWER_ANIMATIONS_PANE_NAME),
-                l10n.text(VIEWER_ANIMATIONS_CLOSE),
-                l10n.text(VIEWER_ANIMATIONS_PLAY_ALL),
-                l10n.text(VIEWER_ANIMATIONS_EMPTY),
-                &items,
-            )
-            .show(ui)
-        });
+        let playing = self.animations.preview.is_some();
+        let names = AnimationNames {
+            title: l10n.text(VIEWER_ANIMATIONS_PANE_NAME),
+            close: l10n.text(VIEWER_ANIMATIONS_CLOSE),
+            play: l10n.text(match playing {
+                true => VIEWER_ANIMATIONS_STOP,
+                false => VIEWER_ANIMATIONS_PLAY_ALL,
+            }),
+            playing,
+            left_out: l10n.text(VIEWER_ANIMATIONS_LEFT_OUT),
+            empty: l10n.text(VIEWER_ANIMATIONS_EMPTY),
+        };
+        AnimationList::new(&self.look, names, items).show(ui)
+    }
+
+    /// What was pressed in the pane.
+    fn answer_animations(&mut self, answer: Option<AnimationsAnswer>, effects: &[Effect]) {
         match answer {
             Some(AnimationsAnswer::Close) => self.animations.open = false,
             Some(AnimationsAnswer::Row(i)) => {
@@ -178,8 +373,39 @@ impl Viewer {
                     self.select_shape(key);
                 }
             }
-            Some(AnimationsAnswer::PlayAll) | None => {}
+            Some(AnimationsAnswer::PlayAll) => self.toggle_preview(),
+            None => {}
         }
+    }
+
+    /// The animation pane at the right of the window, when the display is on; a phone has the
+    /// notes' sheet instead ([`Viewer::animations_sheet`]).
+    pub(crate) fn animations_pane(&mut self, layout: &mut WindowLayout<'_>) {
+        if !self.animations.open || self.form().phone {
+            return;
+        }
+        let (effects, items) = self.animation_items();
+        let answer = layout.pane(Edge::Right, ANIMATIONS_WIDTH, Surface::Pane, |ui| {
+            self.animations_list(ui, &items)
+        });
+        self.answer_animations(answer, &effects);
+    }
+
+    /// The animation sheet along a phone's bottom, as the notes sheet stands, when the display
+    /// is on.
+    pub(crate) fn animations_sheet(&mut self, ctx: &Context) {
+        if !self.animations.open || !self.form().phone {
+            return;
+        }
+        let (effects, items) = self.animation_items();
+        let height = ctx.content_rect().height() * 0.55;
+        let id = egui::Id::unique("slideglance-viewer animations sheet");
+        let shown = Sheet::new(id, height).show(ctx, |ui| self.animations_list(ui, &items));
+        let answer = match (shown.inner, shown.closed) {
+            (_, true) => Some(AnimationsAnswer::Close),
+            (answer, false) => answer,
+        };
+        self.answer_animations(answer, &effects);
     }
 
     /// The order tags of the slide shown over its canvas, placed by the transform `t`.

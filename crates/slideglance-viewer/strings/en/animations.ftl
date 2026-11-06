@@ -3,6 +3,9 @@
 
 viewer-animations-pane-name = Animations
 viewer-animations-play-all = Play All
+viewer-animations-stop = Stop
+viewer-animations-left-out = This effect cannot be drawn and is left out.
+viewer-animations-row-left-out = { $name } · cannot be drawn, left out.
 viewer-animations-close = Close the animation pane
 # The name of a shape that carries none: its number in the slide.
 viewer-animations-shape = Shape { $number }

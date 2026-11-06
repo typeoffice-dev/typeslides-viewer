@@ -1144,12 +1144,14 @@
       "covers": [
         "command:animations@desktop",
         "frame:뷰어 · 애니메이션 표시",
-        "frame:뷰어 · 애니메이션 표시 · 애니메이션 없음"
+        "frame:뷰어 · 애니메이션 표시 · 애니메이션 없음",
+        "frame:뷰어 · 애니메이션 표시 · 재생 중"
       ]
     },
     "web/animations": {
       "covers": [
-        "command:animations@web"
+        "command:animations@web",
+        "frame:뷰어 휴대폰 · 애니메이션 시트"
       ]
     }
   },
