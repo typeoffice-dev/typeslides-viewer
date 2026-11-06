@@ -63,11 +63,9 @@ mod web {
     use slideglance_viewer::commands::{Chord, Command};
     use slideglance_viewer::keys::{
         VIEWER_FETCHING_FACES, VIEWER_FETCHING_FONTS, VIEWER_OPEN_FAILED,
-        VIEWER_PDF_DOWNLOAD_FAILED, VIEWER_PDF_DOWNLOADED, VIEWER_PPTX_DOWNLOAD_FAILED,
-        VIEWER_PPTX_DOWNLOADED, VIEWER_PPTX_FAILURE, VIEWER_SIGNATURE_DROPPED, VIEWER_WEB_OPEN,
-        VIEWER_WEB_OPEN_FILE, VIEWER_WEB_OPEN_FOLDER,
+        VIEWER_PDF_DOWNLOAD_FAILED, VIEWER_PDF_DOWNLOADED, VIEWER_WEB_OPEN, VIEWER_WEB_OPEN_FILE,
+        VIEWER_WEB_OPEN_FOLDER,
     };
-    use slideglance_viewer::reason;
     use slideglance_viewer::recent::RecentKind;
     use slideglance_viewer::web_media::WebMedia;
     use slideglance_viewer::web_page::fonts::Fonts;
@@ -75,7 +73,9 @@ mod web {
         Listener, browser_languages, claim_keys, coarse_pointer, count_clicks, fit_canvas,
         give_keyboard_on_tap, reduced_motion, track_pen,
     };
-    use slideglance_viewer::{AheadLimits, OpenAgain, OpenRequest, View, Viewer, place_message};
+    use slideglance_viewer::{
+        AheadLimits, OpenAgain, OpenRequest, View, Viewer, place_message, pptx_download_notice,
+    };
     use wasm_bindgen::JsCast as _;
     use wasm_bindgen::prelude::{Closure, JsValue};
     use wasm_bindgen_futures::{JsFuture, spawn_local};
@@ -271,39 +271,17 @@ mod web {
             }
             if let Some(exported) = self.viewer.take_pptx() {
                 let name = self.viewer.pptx_name();
-                let (kind, notice) = match exported {
-                    Ok(written) => {
-                        match download(&name, &written.bytes, PPTX_MIME, &mut self.download) {
-                            // A signature the ink or the hidden slides broke is the one thing the
-                            // person has to be told; the download itself needs no words then.
-                            Ok(()) if !written.warnings.is_empty() => (
-                                MessageKind::Warning,
-                                Message::from(VIEWER_SIGNATURE_DROPPED),
-                            ),
-                            Ok(()) => (
-                                MessageKind::Info,
-                                Message::new(
-                                    VIEWER_PPTX_DOWNLOADED,
-                                    Args::new().text("file", name),
-                                ),
-                            ),
+                let download_state = &mut self.download;
+                let (kind, notice) =
+                    pptx_download_notice(&exported, &name, |written| {
+                        match download(&name, &written.bytes, PPTX_MIME, download_state) {
+                            Ok(()) => true,
                             Err(e) => {
                                 web_sys::console::error_1(&e);
-                                (
-                                    MessageKind::Error,
-                                    Message::from(VIEWER_PPTX_DOWNLOAD_FAILED),
-                                )
+                                false
                             }
                         }
-                    }
-                    Err(e) => (
-                        MessageKind::Error,
-                        Message::new(
-                            VIEWER_PPTX_FAILURE,
-                            Args::new().message("reason", reason::pptx_export_error(&e)),
-                        ),
-                    ),
-                };
+                    });
                 self.viewer.tell_download(kind, notice);
             }
             // The page's open button gives 「열기」 through the command table, as ⌘O and the

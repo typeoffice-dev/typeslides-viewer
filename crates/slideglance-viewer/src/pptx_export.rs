@@ -10,11 +10,17 @@
 
 use std::fmt;
 
+use slideglance_l10n::{Args, Message};
 use slideglance_look::widgets::MessageKind;
 use slideglance_pptx::Written;
 use slideglance_session::{Session, SessionError};
 
 use crate::Viewer;
+use crate::keys::{
+    VIEWER_PPTX_DOWNLOAD_FAILED, VIEWER_PPTX_DOWNLOADED, VIEWER_PPTX_FAILURE,
+    VIEWER_SIGNATURE_DROPPED,
+};
+use crate::reason::pptx_export_error;
 use crate::recent::pptx_file_name;
 
 /// The name the package is saved under when the presentation came from no named file.
@@ -67,6 +73,40 @@ fn fill_random(bytes: &mut [u8]) -> bool {
     web_sys::window()
         .and_then(|w| w.crypto().ok())
         .is_some_and(|c| c.get_random_values_with_u8_array(bytes).is_ok())
+}
+
+/// The bar that tells how an export ended (viewer.md 「PPTX로 내보내기」): an information bar
+/// naming the file once `saved` handed the package to the browser's downloads, a warning bar when
+/// the package lost a digital signature (the one thing the person has to be told; the download
+/// itself needs no words then), an error bar naming the cause when the package could not be
+/// made, and an error bar when the browser took no download. `saved` is called with the package
+/// only when one was made.
+pub fn pptx_download_notice(
+    exported: &Result<Written, PptxExportError>,
+    name: &str,
+    saved: impl FnOnce(&Written) -> bool,
+) -> (MessageKind, Message) {
+    match exported {
+        Ok(written) if !saved(written) => (
+            MessageKind::Error,
+            Message::from(VIEWER_PPTX_DOWNLOAD_FAILED),
+        ),
+        Ok(written) if !written.warnings.is_empty() => (
+            MessageKind::Warning,
+            Message::from(VIEWER_SIGNATURE_DROPPED),
+        ),
+        Ok(_) => (
+            MessageKind::Info,
+            Message::new(VIEWER_PPTX_DOWNLOADED, Args::new().text("file", name)),
+        ),
+        Err(e) => (
+            MessageKind::Error,
+            Message::new(
+                VIEWER_PPTX_FAILURE,
+                Args::new().message("reason", pptx_export_error(e)),
+            ),
+        ),
+    }
 }
 
 impl Viewer {
