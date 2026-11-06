@@ -856,6 +856,13 @@ fn the_ink_bar_folds_moves_closes_and_opens_again() {
     );
 }
 
+/// The row of a menu named `name`: the bar of that name is a toolbar with the same name.
+fn row<'h>(h: &'h Harness<'static, Framed>, name: &'h str) -> egui_kittest::Node<'h> {
+    h.query_all_by_label(name)
+        .find(|n| n.accesskit_node().role() != egui::Role::Toolbar)
+        .unwrap_or_else(|| panic!("no menu row named {name}"))
+}
+
 /// 「기타 슬라이드 쇼 옵션」 lists the two bars, checked while they are open, and a row closes or
 /// opens its bar.
 #[test]
@@ -868,7 +875,7 @@ fn the_more_options_menu_closes_and_opens_the_bars() {
     assert!(h.state().viewer.checked(Command::ToolsBar));
     h.get_by_label("기타 슬라이드 쇼 옵션").click();
     h.run();
-    h.get_by_label("잉크 도구 막대").click();
+    row(&h, "잉크 도구 막대").click();
     h.run();
     assert!(
         !h.state().viewer.checked(Command::InkBar),
@@ -877,7 +884,7 @@ fn the_more_options_menu_closes_and_opens_the_bars() {
     stir(&mut h);
     h.get_by_label("기타 슬라이드 쇼 옵션").click();
     h.run();
-    h.get_by_label("잉크 도구 막대").click();
+    row(&h, "잉크 도구 막대").click();
     h.run();
     assert!(
         h.state().viewer.checked(Command::InkBar),
@@ -886,7 +893,7 @@ fn the_more_options_menu_closes_and_opens_the_bars() {
     stir(&mut h);
     h.get_by_label("기타 슬라이드 쇼 옵션").click();
     h.run();
-    h.get_by_label("쇼 도구 막대").click();
+    row(&h, "쇼 도구 막대").click();
     h.run();
     assert!(
         !h.state().viewer.checked(Command::ToolsBar),

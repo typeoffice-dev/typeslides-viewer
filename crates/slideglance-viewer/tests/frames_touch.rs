@@ -849,7 +849,7 @@ fn touch_draw_menu_snapshot() {
     let frame = "뷰어 태블릿 · 그리기 · 막대 메뉴";
     let mut h = touch_drawing("touch_draw_menu", frame);
     let grip = centre(&h, "막대 메뉴");
-    tap(&mut h, grip);
+    support::touch::long_press(&mut h, grip);
     h.run();
     support::board::hold(&mut h, frame, &support::board::Options::new());
     h.snapshot("touch_draw_menu");
