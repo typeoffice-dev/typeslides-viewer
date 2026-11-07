@@ -15,6 +15,13 @@ import { DECK_NAME, KEY_CODES, check, label, settle, start, toFrameSlide, using,
 
 const POSITION = /^슬라이드 (\d+)\/(\d+)$/;
 
+/// The time a person takes between one press and the next move: the display the slide show stands
+/// on draws with each frame of the presenter view and a frame takes up to 650 ms there (measured
+/// under the two-display scenarios), and the pointer events posted meanwhile reach the window
+/// together in the frame that follows, where a press and release followed by a move away find
+/// no control under the pointer and a tool just chosen has not yet been drawn to take the press.
+const PACE_MS = 700;
+
 /// The centre of a node's frame on the screen.
 function centreOf(node) {
   return [node.frame[0] + node.frame[2] / 2, node.frame[1] + node.frame[3] / 2];
@@ -33,6 +40,7 @@ async function click(app, match, step) {
   await app.pointer(x - 3, y, false, `${step}: the pointer near`);
   await app.pointer(x, y, false, `${step}: the pointer onto it`);
   await app.pointer(x, y, true, step);
+  await settle(PACE_MS);
   return [x, y];
 }
 
@@ -47,6 +55,7 @@ async function clickTile(ctx, app, n, step) {
   await app.pointer(x - 3, y, false, `${step}: the pointer near`);
   await app.pointer(x, y, false, `${step}: the pointer onto it`);
   await app.pointer(x, y, true, step);
+  await settle(PACE_MS);
   return tile.role;
 }
 
@@ -257,10 +266,14 @@ async function everyControl(ctx, app, where, grab, grabAudience) {
     const [cx, cy] = centreOf(slide);
     const plain = await grab(`${where}-zoom-before`);
     await click(app, control(ctx, "slide-zoom"), "the slide zoom");
-    await app.pointer(cx - 20, cy - 20, false, "the pointer over the slide");
-    await app.pointer(cx - 10, cy - 10, true, "a press on the slide magnifies it");
+    // Where the slide has its text (the upper left quarter), so the magnified slide differs from the plain one.
+    const [zx, zy] = [slide.frame[0] + slide.frame[2] / 8, slide.frame[1] + slide.frame[3] / 8];
+    await app.pointer(zx - 10, zy - 10, false, "the pointer over the slide");
+    await app.pointer(zx, zy, true, "a press on the slide magnifies it");
     await settle(800);
-    check(changed(plain, await grab(`${where}-zoom`)) > plain.width * plain.height * 0.01, "the slide shown did not change under the zoom");
+    // A magnified slide of sparse text changes a little under 1 % of the window (measured 0.9 %);
+    // the timer's digits alone change under 0.1 %.
+    check(changed(plain, await grab(`${where}-zoom`)) > plain.width * plain.height * 0.004, "the slide shown did not change under the zoom");
     await app.key(KEY_CODES.Escape, [], "Esc leaves the zoom");
     await settle(600);
     check(changed(plain, await grab(`${where}-zoom-after`)) < plain.width * plain.height * 0.02, "the zoom stayed after Esc");
@@ -317,6 +330,14 @@ export const presenterPointerScenarios = [
           // 1280 x 600 window for the whole wait (measured: the same wait passes after 4 s).
           await settle(4000);
           await waitWindows(app, 2, SCREEN, "the presenter view on the added display and the slide show on the main one");
+          // Before any press: PowerPoint's presenter view is the main window of its process and its
+          // slide show window is not, so the keys of the show reach the presenter view.
+          await app.until("the presenter view holding the keyboard, not the slide show", async () => {
+            const main = await app.window();
+            const presenter = (await windowsBy(app, SCREEN)).on[0];
+            const at = (a, b) => Math.abs(a - b) < 2;
+            return main.ok && presenter && at(main.frame[0], presenter.bounds[0]) && at(main.frame[1], presenter.bounds[1]) ? main : null;
+          }, 6000);
           await settle(1500);
           const evidence = join(ctx.evidence, "presenter-pointer");
           mkdirSync(evidence, { recursive: true });
