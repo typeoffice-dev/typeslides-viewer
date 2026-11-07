@@ -29,7 +29,7 @@ const STATUS_COMMENTS = { x: 1235, y: 987 };
 /// The status bar's 「애니메이션」, which stands on a slide that has animations: the quarterly
 /// deck's sixth slide (its motion slide), the place measured with the frame tests' harness as
 /// the others are.
-const STATUS_ANIMATIONS = { x: 1309, y: 987 };
+const STATUS_ANIMATIONS = { x: 1222, y: 987 };
 
 /// A digest of the page's pixels.
 export async function digest(web) {

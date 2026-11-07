@@ -100,17 +100,27 @@ export function fromRight(size, n) {
   return { x: size.width - GAP - TARGET / 2 - n * (TARGET + GAP), y: TOOLBAR / 2 };
 }
 
-/// The frame deck exported to PPTX by the builder's CLI, once per lane.
-function framePptx(ctx) {
-  if (ctx.touchPptx && existsSync(ctx.touchPptx)) return ctx.touchPptx;
+/// The deck `folder` exported to PPTX by the builder's CLI as `name` under `kept`, once per lane.
+function exported(ctx, kept, folder, name) {
+  if (ctx[kept] && existsSync(ctx[kept])) return ctx[kept];
   if (!ctx.sg) throw new Error(ctx.sgMissing);
-  const out = join(ctx.folder("touch-deck"), "분기 보고.pptx");
-  execFileSync(ctx.sg, ["export", ctx.decks.frame, out], {
+  const out = join(ctx.folder(`${kept}-deck`), name);
+  execFileSync(ctx.sg, ["export", folder, out], {
     env: { ...process.env, SLIDEGLANCE_FONTS: ctx.fonts },
     stdio: "pipe",
   });
-  ctx.touchPptx = out;
+  ctx[kept] = out;
   return out;
+}
+
+/// The frame deck as PPTX.
+function framePptx(ctx) {
+  return exported(ctx, "touchPptx", ctx.decks.frame, "분기 보고.pptx");
+}
+
+/// The quarterly deck as PPTX: its sixth slide carries animations.
+function quarterlyPptx(ctx) {
+  return exported(ctx, "touchQuarterlyPptx", ctx.decks.quarterly, "분기 보고 전체.pptx");
 }
 
 async function digest(page) {
@@ -185,7 +195,7 @@ export async function touchPage(ctx, sizeName, { hold, safe, storage } = {}) {
 }
 
 /// Taps 「열기」 until the file picker opens and picks the frame deck; waits for its slides.
-export async function openDeck(t) {
+export async function openDeck(t, file) {
   let chooser;
   for (let attempt = 0; attempt < 60 && !chooser; attempt++) {
     const opened = t.page.waitForEvent("filechooser", { timeout: 1000 }).catch(() => undefined);
@@ -193,7 +203,7 @@ export async function openDeck(t) {
     chooser = await opened;
   }
   if (!chooser) throw new Error("a tap on 「열기」 opened no picker");
-  await chooser.setFiles(framePptx(t.ctx));
+  await chooser.setFiles(file ?? framePptx(t.ctx));
   await t.page.waitForFunction(
     () => performance.getEntriesByType("mark").some((m) => m.name === "slideglance-deck-drawn"),
     null,
@@ -644,6 +654,31 @@ export const touchScenarios = [
         await t.page.touchscreen.tap(fromRight(t.size, 2).x, fromRight(t.size, 2).y);
         await settled(t.page);
         await holds(t, "뷰어 휴대폰 · 노트 시트", "the toolbar", [[0, 0, t.size.width, TOOLBAR]]);
+      });
+    },
+  },
+  {
+    // The animation display on a phone: the sixth slide of the quarterly deck carries animations,
+    // so 「더 보기」 offers 「애니메이션 표시」 and the sheet along the bottom lists its effects.
+    id: "web/touch-phone-animations",
+    async run(ctx) {
+      await using(await touchPage(ctx, "I"), async (t) => {
+        await t.page.locator("#loading").waitFor({ state: "hidden", timeout: 60000 });
+        await settled(t.page);
+        await openDeck(t, quarterlyPptx(ctx));
+        for (let n = 1; n < 6; n++) await t.page.keyboard.press("ArrowDown");
+        await settled(t.page);
+        await t.page.touchscreen.tap(fromRight(t.size, 1).x, fromRight(t.size, 1).y);
+        await settled(t.page);
+        // The menu's row 「애니메이션 표시」 stands below 「메모」 (measured on the iPhone page).
+        await t.page.touchscreen.tap(247, 260);
+        await settled(t.page);
+        await holds(t, "뷰어 휴대폰 · 애니메이션 시트", "the toolbar", [[0, 0, t.size.width, TOOLBAR]]);
+        const sheet = await digest(t.page);
+        // The sheet's close button stands at its top right.
+        await t.page.touchscreen.tap(357, 377);
+        await settled(t.page);
+        check((await digest(t.page)) !== sheet, "the sheet stays after its close button is tapped");
       });
     },
   },

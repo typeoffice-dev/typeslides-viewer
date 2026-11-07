@@ -3,6 +3,7 @@
 // hit and Esc, the comments pane and a thread pressed, 「방금 바뀜」 after a change from outside,
 // the 「보기」 settings, and the sorter's frame.
 
+import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { entries, menuRow, waitShown, zoom } from "./commands.mjs";
@@ -256,8 +257,69 @@ export const normalScenarios = [
         await app.waitFor(pane);
         const rows = await app.all({ contains: "번째 효과" });
         check(rows.length === 10, `the motion slide lists ${rows.length} effects, not 10`);
+        // A shape with no words and no name is called by its number as the file has it.
+        check(
+          !rows.some((r) => /도형 \d{1,3},\d{3}/.test(`${r.title ?? ""}${r.description ?? ""}`)),
+          "a shape's number is grouped like a quantity",
+        );
         const tags = await app.all({ contains: "애니메이션 1단계" });
         check(tags.length >= 1, "no order tag names click step 1");
+        await settle(400);
+        const open = await app.capture(join(ctx.evidence, "desktop-animations.png"));
+        await ctx.compare(ctx.rec, open, "뷰어 · 애니메이션 표시", {
+          regions: BARS,
+          mask: [STATUS_INDICATORS],
+          reason: `${CONTENT_REASON}; the frame's rows are its own example`,
+        });
+        // 「모두 재생」 plays the slide on the canvas. While it plays the window repaints every frame
+        // and the accessibility tree answers only once the play has ended, so the play is read from
+        // a capture taken as the button is pressed (the canvas leaves the editing picture) and from
+        // the tree after it: the button is back.
+        const playAll = { name: ctx.t("viewer-animations-play-all") };
+        const playFrom = { name: ctx.t("viewer-animations-play-from") };
+        const pixels = (shot) => createHash("sha256").update(shot.image.data).digest("hex");
+        const idle = pixels(open);
+        await app.press(playAll);
+        const playing = await app.capture(join(ctx.evidence, "desktop-animations-playing.png"));
+        check(pixels(playing) !== idle, "the canvas draws the play, not the editing picture");
+        await ctx.compare(ctx.rec, playing, "뷰어 · 애니메이션 표시 · 재생 중", {
+          regions: BARS,
+          mask: [STATUS_INDICATORS],
+          reason: `${CONTENT_REASON}; the frame's rows and moment are its own example`,
+        });
+        await app.waitFor(playAll, "「모두 재생」 once the play has ended", 60000);
+        // Escape ends a play before its end.
+        const started = Date.now();
+        await app.press(playAll);
+        await app.key(KEY_CODES.Escape);
+        await app.waitFor(playAll, "「모두 재생」 after Escape", 60000);
+        check(Date.now() - started < 3000, `Escape left the play running for ${Date.now() - started} ms`);
+        // A row pressed selects its effect: the button becomes 「재생 시작」 and plays from that effect.
+        await app.press({ contains: "9번째 효과" });
+        await app.waitFor(playFrom, "「재생 시작」 once an effect is selected");
+        await app.press(playFrom);
+        const from = await app.capture(join(ctx.evidence, "desktop-animations-from.png"));
+        check(pixels(from) !== idle, "the canvas draws the play from the selected effect");
+        await app.waitFor(playFrom, "「재생 시작」 once the play has ended", 60000);
+        // The row's own menu offers 「재생 시작」 as well.
+        const row = await app.waitFor({ contains: "9번째 효과" });
+        const [rx, ry] = [row.frame[0] + row.frame[2] / 2, row.frame[1] + row.frame[3] / 2];
+        // The pane's own button carries the same name while an effect is selected: the menu's
+        // row is the second of the two.
+        await app.pointer(rx, ry);
+        for (let tries = 1; ; tries++) {
+          await app.pointer(rx, ry, true, "a secondary press on a row", true);
+          try {
+            await app.until("the row menu's 「재생 시작」", async () => (await app.all(playFrom)).length >= 2, 4000);
+            break;
+          } catch (e) {
+            if (tries >= 4) throw e;
+          }
+        }
+        await app.press(playFrom, 1, "the row menu's 「재생 시작」");
+        const menu = await app.capture(join(ctx.evidence, "desktop-animations-menu.png"));
+        check(pixels(menu) !== idle, "the canvas draws the play from the row menu");
+        await app.waitFor(playFrom, "「재생 시작」 once the menu's play has ended", 60000);
         await app.press({ contains: "10번째 효과" });
         await settle(400);
         await app.press(pane);
@@ -268,6 +330,12 @@ export const normalScenarios = [
         await entries(ctx, "animations").find((e) => e.how.includes("menu row")).give(app);
         await app.waitFor({ role: "AXStaticText", value: ctx.t("viewer-animations-empty") }, "the empty animation pane");
         check((await app.all({ contains: "애니메이션 1단계" })).length === 0, "an order tag on a slide with no animation");
+        const empty = await app.capture(join(ctx.evidence, "desktop-animations-empty.png"));
+        await ctx.compare(ctx.rec, empty, "뷰어 · 애니메이션 표시 · 애니메이션 없음", {
+          regions: BARS,
+          mask: [STATUS_INDICATORS],
+          reason: `${CONTENT_REASON}; the frame's slide is its own example`,
+        });
         await app.press(pane);
         await app.waitGone(pane, "the empty pane closed");
       });

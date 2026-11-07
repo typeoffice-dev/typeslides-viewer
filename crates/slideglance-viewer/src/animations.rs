@@ -265,7 +265,8 @@ impl Viewer {
                         .l10n
                         .text_with(
                             VIEWER_ANIMATIONS_SHAPE,
-                            &Args::new().number("number", row.spid.parse().unwrap_or(0.0)),
+                            // A shape's number is an identifier, shown as the file has it.
+                            &Args::new().text("number", &row.spid),
                         )
                         .as_str()
                         .to_owned(),
