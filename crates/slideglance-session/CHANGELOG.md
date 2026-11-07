@@ -7,6 +7,11 @@ breaking change to it. Versions follow the workspace's.
 
 ### Added
 
+- `Session::jump(completion, wanted)`: the rest of a first build opened with a slide first
+  (`Completion`) is dropped between two of its steps, a preview of the slides at `wanted` replaces the
+  build the session shows, and the rest starts again; answers the new `Completion`. `Completion` gives
+  the memo back when it is dropped, and `Completion::has_stand_ins` says whether the preview stood in
+  for slide modules.
 - The embedding API declared: `Session`, `SessionThread`, `Event`, `Snapshot`, `SourcePatch`,
   `Saved` and `Waker`.
 - Packages encrypted with a password: `Session::view_pptx_unlocked` and

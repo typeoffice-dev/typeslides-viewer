@@ -521,6 +521,8 @@ pub struct Viewer {
     /// Whether faces arrived while the rest of the presentation was being built: the deck is
     /// built again once it is.
     faces_late: bool,
+    /// When the rest of the presentation began to wait for the slide shown first to be drawn.
+    completion_waiting_since: Option<f64>,
     /// Whether the question about fonts not fetched was answered for the show or export run
     /// next, which then starts without asking again.
     fonts_asked: bool,
@@ -722,6 +724,7 @@ impl Default for Viewer {
             stepped: None,
             completing: None,
             faces_late: false,
+            completion_waiting_since: None,
             fonts_asked: false,
             fonts_retry: false,
             slow_origin: false,
@@ -818,6 +821,7 @@ impl Viewer {
     /// Shows `session` from its first slide in the normal view, in place of what was shown.
     pub fn open(&mut self, mut session: Session) {
         self.completing = None;
+        self.completion_waiting_since = None;
         self.refusal = None;
         self.shown = Some(Shown::of(&mut session));
         self.session = Some(session);
@@ -891,6 +895,9 @@ impl Viewer {
         self.comments.open = self.settings.open_comments && !self.comments.threads.is_empty();
         self.animations.open = self.settings.open_animations;
         self.frame.opened += 1;
+        self.frame.drawn = None;
+        self.frame.shown_scale = None;
+        self.frame.preparing.clear();
         self.supersede_thumbnails();
         self.frame.password_tries = 0;
     }
@@ -1487,9 +1494,12 @@ impl Viewer {
             self.moved_at = now;
         }
         let still = now - self.moved_at >= STILL_AFTER;
-        self.canvas
-            .cache_mut()
-            .pump(ctx, &built.deck, &fonts.options(), still);
+        self.canvas.cache_mut().pump(
+            ctx,
+            &built.deck,
+            &fonts.options(),
+            still || !self.frame.preparing.is_empty(),
+        );
         self.collect_thumbnails();
     }
 

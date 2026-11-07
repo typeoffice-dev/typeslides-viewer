@@ -210,12 +210,33 @@ impl View {
         Shared::promise(&self.shared, |settle| Call::Commands { settle })
     }
 
-    /// Shows the slide `index` (from 0), kept within the deck.
+    /// Shows the slide `index` (from 0), kept within the deck, and resolves at once. While the rest
+    /// of a presentation opened with a first slide is built, the slide is built first. With
+    /// `options.drawn` it resolves to `{ slide }` once the slide is drawn on the canvas, or
+    /// rejects with `cannot-draw` (the slide failed) or `superseded` (another slide was shown
+    /// first).
     #[wasm_bindgen(js_name = goTo)]
-    pub fn go_to(&self, index: u32) -> Promise {
-        self.apply(move |viewer| {
-            viewer.go_to(index as usize);
-            Ok(JsValue::UNDEFINED)
+    pub fn go_to(&self, index: u32, options: JsValue) -> Promise {
+        let drawn = Reflect::get(&options, &JsValue::from_str("drawn"))
+            .ok()
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        Shared::promise(&self.shared, move |settle| Call::GoTo {
+            index: index as usize,
+            drawn,
+            settle,
+        })
+    }
+
+    /// Draws the slide `index` ahead, at the size the canvas shows the slide now, so showing it
+    /// takes its picture from the cache; resolves to `{ slide }` once it is drawn. Asked while the
+    /// rest of the presentation is built, it builds that slide first. Rejects with `no-deck`,
+    /// `no-slide`, `not-ready` (no slide was drawn yet, so the size is not known) or
+    /// `cannot-draw`.
+    pub fn prepare(&self, index: u32) -> Promise {
+        Shared::promise(&self.shared, move |settle| Call::Prepare {
+            index: index as usize,
+            settle,
         })
     }
 

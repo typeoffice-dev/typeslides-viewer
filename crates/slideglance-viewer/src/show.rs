@@ -44,7 +44,7 @@ use crate::commands::Command;
 use crate::components::{
     ClickHighlight, EndScreen, FailedSlide, Place, ShowToolButton, ShowTools, TriggerSpot,
 };
-use crate::frameless::{FrameEvent, ShowClick, ShowEnd};
+use crate::frameless::{DrawnAt, FrameEvent, ShowClick, ShowEnd};
 use crate::keys::{
     VIEWER_SHOW_AT_END, VIEWER_SHOW_ENDED, VIEWER_SHOW_ENDED__TOUCH, VIEWER_SHOW_TRIGGER,
     VIEWER_SLIDE_FAILED, VIEWER_SLIDE_POSITION, VIEWER_SLIDES_FAILED_TITLE, VIEWER_SLIDES_SHOWN,
@@ -1128,6 +1128,22 @@ impl Viewer {
         }
         self.drew(index, out.error.as_ref());
         if main {
+            let waiting_fonts = matches!(
+                &out.error,
+                Some(CanvasError::Render(RenderError::Waiting(_)))
+            );
+            if let Drawn::Step { at, .. } = &drawn {
+                self.frame.note_drawing(
+                    DrawnAt {
+                        show: true,
+                        slide: index,
+                        step: Some(at.step),
+                    },
+                    out.waiting || out.standing || waiting_fonts,
+                    out.error.is_none(),
+                    self.asks_for_fonts(out.error.as_ref()),
+                );
+            }
             self.drew_without(index, &out.skipped);
         }
         // A slide that cannot be drawn stands as the normal view's card on the show's black,

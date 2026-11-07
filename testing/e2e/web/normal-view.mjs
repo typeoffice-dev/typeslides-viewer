@@ -18,10 +18,16 @@ import { chord } from "./scenarios.mjs";
 
 /// The slowest frame the page may take while its list scrolls cold, at the 95th percentile and
 /// at most: a frame at 60 Hz is 16.7 ms, and the page draws no slide in a frame that scrolls. The
-/// most allows the one stall of six or seven frames (100 to 117 ms) that the browser takes
-/// somewhere in a minute of scrolling whatever the page does (13 runs, its place random).
+/// most binds the frames the page itself holds up, those a task of its main thread overlaps (the
+/// browser's long tasks and long animation frames with blocking time). The browser also takes
+/// stalls of its own, 100 to 270 ms and 6 to 16 frames, at places that move from run to run, and
+/// more of them the more loaded the machine is. Measured here (headless Chrome 157, a minute of
+/// scrolling): a blank page that only draws a canvas each frame, with no product code, took them
+/// in all 4 runs (up to 250 ms, no long task, no blocking time); the preview.19 page (5 runs) and
+/// this page (5 runs) took 42 stalls in all, none with a main-thread task under it. They are
+/// noted and left out of the maximum; the 95th percentile of all frames stays.
 const P95_BOUND_MS = 34;
-const MAX_BOUND_MS = 150;
+const MAX_BOUND_MS = 100;
 
 /// The margin viewer.md 「치수」 창 · 슬라이드 영역 gives a fitted slide, in points.
 const FIT_MARGIN = 28;
@@ -343,11 +349,16 @@ export function normalViewScenarios() {
           // Every frame's start, from the page's own animation frames.
           await page.evaluate(() => {
             window.sgFrames = [];
+            window.sgBusy = [];
             const loop = (t) => {
               window.sgFrames.push(t);
               requestAnimationFrame(loop);
             };
             requestAnimationFrame(loop);
+            // The main thread's own work: tasks of 50 ms and more, and the frames that held it up.
+            const busy = (e) => window.sgBusy.push([e.startTime, e.startTime + Math.max(e.duration, e.blockingDuration ?? 0)]);
+            new PerformanceObserver((l) => l.getEntries().forEach(busy)).observe({ type: "longtask" });
+            new PerformanceObserver((l) => l.getEntries().filter((e) => e.blockingDuration > 0).forEach(busy)).observe({ type: "long-animation-frame" });
           });
           await page.mouse.move(120, 500);
           const from = await page.evaluate(() => performance.now());
@@ -368,24 +379,32 @@ export function normalViewScenarios() {
             }
           }
           const to = await page.evaluate(() => performance.now());
-          const stamps = await page.evaluate(([a, b]) => window.sgFrames.filter((t) => t >= a && t <= b), [from, to]);
+          const { stamps, busy } = await page.evaluate(([a, b]) => ({
+            stamps: window.sgFrames.filter((t) => t >= a && t <= b),
+            busy: window.sgBusy.filter(([s, e]) => e >= a && s <= b),
+          }), [from, to]);
           const kept = stamps
             .slice(1)
             .map((t, i) => [stamps[i], t])
             .filter(([a, b]) => b < shot[0] || a > shot[1]);
-          const worst = kept.reduce((m, g) => (g[1] - g[0] > m[1] - m[0] ? g : m), [0, 0]);
           const gaps = kept.map(([a, b]) => b - a).sort((a, b) => a - b);
           if (gaps.length < 100) throw new Error(`only ${gaps.length} frames while the list scrolled`);
+          // A frame the page holds up has a main-thread task over its stretch; one without is the
+          // browser's.
+          const held = (a, b) => busy.some(([s, e]) => s < b && e > a);
+          const own = kept.filter(([a, b]) => held(a, b)).map(([a, b]) => b - a);
+          const browser = kept.filter(([a, b]) => !held(a, b) && b - a > MAX_BOUND_MS).map(([a, b]) => b - a);
           const at = (p) => gaps[Math.round((gaps.length - 1) * p)];
-          const [p50, p95, max] = [at(0.5), at(0.95), gaps[gaps.length - 1]];
+          const [p50, p95] = [at(0.5), at(0.95)];
+          const max = own.length ? Math.max(...own) : 0;
           ctx.rec.notes.push(
-            `${gaps.length} frames in ${Math.round(to - from)} ms: median ${p50.toFixed(1)} ms, 95th ${p95.toFixed(1)} ms, max ${max.toFixed(1)} ms (bounds ${P95_BOUND_MS} and ${MAX_BOUND_MS} ms)`,
+            `${gaps.length} frames in ${Math.round(to - from)} ms: median ${p50.toFixed(1)} ms, 95th ${p95.toFixed(1)} ms (bound ${P95_BOUND_MS} ms); ${busy.length} main-thread tasks of 50 ms or more, the slowest frame under one ${max.toFixed(1)} ms (bound ${MAX_BOUND_MS} ms); the browser's own stalls past ${MAX_BOUND_MS} ms with no task of the page under them: ${browser.length}${browser.length ? ` (${browser.map((v) => v.toFixed(0)).join(", ")} ms)` : ""}`,
           );
           await web.shot(join(ctx.evidence, "web-normal-list-end.png"));
           ctx.rec.notes.push(`mid-scroll, ${(hatched * 100).toFixed(1)}% of the list's pixels are the pending hatch's two greys`);
           if (!(hatched > 0.05)) throw new Error("the previews not drawn yet were not hatched mid-scroll");
+          if (max > MAX_BOUND_MS) throw new StepError(`slowest frame under a main-thread task ${max.toFixed(1)} ms`);
           if (p95 > P95_BOUND_MS) throw new StepError(`95th percentile frame ${p95.toFixed(1)} ms`);
-          if (max > MAX_BOUND_MS) throw new StepError(`slowest frame ${max.toFixed(1)} ms`);
           // Once the list stands still the previews it shows are drawn.
           const list = { x: 0, y: 120, width: LIST_WIDTH - 8, height: VIEWPORT.height - 200 };
           await settled(page, list);

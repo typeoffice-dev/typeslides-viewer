@@ -7,6 +7,27 @@ workspace's.
 
 ### Added
 
+- `view.goTo(index, { drawn: true })` resolves to `{ slide }` once the slide is drawn on the canvas, and
+  rejects with `cannot-draw` (the slide failed) or `superseded` (another slide was shown first); without
+  the option `goTo` resolves at once with nothing, as before.
+- `view.prepare(index)`: draws the slide at the size the canvas shows now and resolves to `{ slide }` once
+  it is drawn, so going to it takes its picture from the cache. Rejects with `no-deck`, `no-slide`,
+  `not-ready` (no slide was drawn yet) or `cannot-draw`.
+- The `slideDrawn` event `{ mode: "normal" | "show", slide, step }`, told when the canvas has drawn the
+  slide shown whole (with its fonts, at the size shown), once for each time the state's `drawing` went off;
+  `step` is the show's step, `null` in the normal view.
+- While the rest of a presentation opened with `start` is built, `goTo`, `prepare` and `thumbnail` do not
+  wait: the slide asked for is built first and the rest of the build starts again after it.
+
+### Changed
+
+- The state's `drawing` is also on while the slide shown waits for fonts that are not here (a prompt, a
+  fetch under way), and is kept for the slide and step of a show. It goes off when the slide is drawn with
+  its fonts.
+- `open(bytes, { start })` and `openFiles(files, { start })` resolve once the slide shown first is drawn
+  (the state's `drawing` is off then), not when it is built; a slide that waits for fonts resolves with
+  `drawing` on.
+
 - `view.open(bytes, { name, start })` and `view.openFiles(files, { name, start })`: with `start`, a
   slide number from 0, the slide is shown as soon as it is built and the rest of the presentation
   is built after it, between the frames. The open resolves with `{ slides, start, building: true }`
