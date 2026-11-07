@@ -28,6 +28,51 @@ const BARS = [
 const TEXT_REASON =
   "the mockup is HTML in Chrome's text renderer and the app draws Selawik and Noto Sans CJK in egui: glyph shapes and word widths differ";
 
+/// How long a press waits for QuickTime Player: each of its AppleScript commands answers in 0.4 to
+/// 4 s and opening a file in 6 to 9 s on this machine (measured by timing the viewer's calls), so a
+/// video is playing 9 to 17 s after the press and a sound 4 to 8 s. The wait is three times the
+/// longest of these.
+const PLAYER_START_MS = 50000;
+
+/// How long the viewer takes to learn the point the player moved to.
+const POINT_TAKEN_MS = 5000;
+
+/// Waits for what the player reports after a press (`check`), up to [`PLAYER_START_MS`], and notes
+/// how long the player took.
+async function waitPlayer(ctx, app, what, check) {
+  const t0 = Date.now();
+  const r = await app.until(what, check, PLAYER_START_MS);
+  ctx.rec.notes.push(`${what}: ${Date.now() - t0} ms after the press`);
+  return r;
+}
+
+/// Waits until the player reports the same point of the video twice in a row, 1.2 s apart: the
+/// viewer's pause stops the video and then sets its point to the viewer's own, two commands the
+/// player answers one after the other, so a point read between them is not the one the video
+/// stays at.
+async function pointHolds(app, video) {
+  let last;
+  return app.until("the player's point of the video holding still", async () => {
+    const at = video()?.at;
+    const holds = at !== undefined && at === last;
+    last = at;
+    if (holds) return true;
+    await settle(1200);
+    return false;
+  }, PLAYER_START_MS);
+}
+
+/// A press on the show at the screen point `at`: the pointer comes over it and rests a moment
+/// before the button goes down, as a person's does. The show takes the element under the pointer
+/// from the move, which reaches it as its own event; a move and a press that reach the window in
+/// one frame (a frame takes up to 650 ms while the show's display is drawn) press where the
+/// pointer was before.
+async function pressOn(app, at, step) {
+  await app.pointer(at[0], at[1], false, `${step}: the pointer over it`);
+  await settle(700);
+  await app.pointer(at[0], at[1], true, step);
+}
+
 /// The point the player reports for the video of the media decks, or -1 when it reports none.
 function videoPoint() {
   return players().find((p) => p.file.endsWith(".mp4"))?.at ?? -1;
@@ -376,8 +421,8 @@ export const mediaScenarios = [
           const show = await showOnTwoDisplays(ctx, app, display, MEDIA_SLIDE);
           check(players().length === 0, "a player was open before the press");
           const clip = onSlide(show.bounds, CLIP);
-          await app.pointer(clip[0], clip[1], true, "a press on the video");
-          await app.until("the video playing in QuickTime Player", async () => players().some((p) => p.file.endsWith(".mp4") && p.playing));
+          await pressOn(app, clip, "a press on the video");
+          await waitPlayer(ctx, app, "the video playing in QuickTime Player", async () => players().some((p) => p.file.endsWith(".mp4") && p.playing));
           const video = () => players().find((p) => p.file.endsWith(".mp4"));
 
           // The commands: mute, volume, seeking, bookmarks, play and pause, stop.
@@ -391,6 +436,7 @@ export const mediaScenarios = [
           await app.until("the volume back up", async () => Math.abs((video()?.volume ?? 0) - 0.8) < 0.011);
           await chord(ctx, app, "media-play-pause");
           await app.until("⌥P paused the video", async () => video() && !video().playing);
+          await pointHolds(app, video);
           // The clip is a second long: from a point in its second half the first move is back.
           const before = video().at;
           const first = before < 0.5 ? "media-seek-forward" : "media-seek-back";
@@ -398,6 +444,10 @@ export const mediaScenarios = [
           const moved = (at) => (before < 0.5 ? at > before + 0.2 : at < before - 0.2);
           await chord(ctx, app, first);
           await app.until(`${first} moved it`, async () => moved(video()?.at ?? before));
+          // The second move starts from the point the viewer last took from the player, which it
+          // asks every half second and the player answers in up to 4 s.
+          await pointHolds(app, video);
+          await settle(POINT_TAKEN_MS);
           await chord(ctx, app, second);
           await app.until(`${second} moved it back to where it was`, async () => Math.abs((video()?.at ?? -1) - before) < 0.05);
           // The clip has no bookmarks: the bookmark commands leave the point where it is.
@@ -415,10 +465,10 @@ export const mediaScenarios = [
           // takes a moment to leave the player's full-screen space.
           await settle(2000);
           const tone = onSlide(show.bounds, TONE);
-          await app.pointer(tone[0], tone[1], true, "a press on the sound");
-          await app.until("the sound playing", async () => players().some((p) => p.file.endsWith(".mp3")));
-          await app.pointer(clip[0], clip[1], true, "a press on the video");
-          await app.until("the video playing", async () => video()?.playing === true);
+          await pressOn(app, tone, "a press on the sound");
+          await waitPlayer(ctx, app, "the sound playing", async () => players().some((p) => p.file.endsWith(".mp3")));
+          await pressOn(app, clip, "a press on the video");
+          await waitPlayer(ctx, app, "the video playing", async () => video()?.playing === true);
           await app.key(KEY_CODES.Escape, [], "Esc");
           await app.until("the end of the show closed every player", async () => players().length === 0, 10000);
         });
@@ -427,8 +477,8 @@ export const mediaScenarios = [
           app.allowFront("QuickTime Player");
           const show = await showOnTwoDisplays(ctx, app, display, MEDIA_SLIDE);
           const clip = onSlide(show.bounds, CLIP);
-          await app.pointer(clip[0], clip[1], true, "a press on the video");
-          await app.until("the video open in QuickTime Player", async () => players().some((p) => p.file.endsWith(".mp4")));
+          await pressOn(app, clip, "a press on the video");
+          await waitPlayer(ctx, app, "the video open in QuickTime Player", async () => players().some((p) => p.file.endsWith(".mp4")));
           await chord(ctx, app, "media-play-pause");
           await app.until("⌥P paused the video", async () => players().some((p) => p.file.endsWith(".mp4") && !p.playing));
           const at = videoPoint;
