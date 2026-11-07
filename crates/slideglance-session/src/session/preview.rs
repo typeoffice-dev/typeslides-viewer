@@ -64,6 +64,12 @@ impl Completion {
         self.stand_ins
     }
 
+    /// Whether a step of the rest ran: the modules the preview stood in for are evaluated as
+    /// written once it has.
+    pub fn has_started(&self) -> bool {
+        self.started
+    }
+
     /// Runs the build until it yields; what it made once it ended.
     pub fn step(&mut self) -> Option<Completed> {
         let ended = step(self.build.as_mut());

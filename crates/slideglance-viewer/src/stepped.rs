@@ -42,6 +42,18 @@ pub const STEP_BUDGET: Duration = Duration::from_millis(8);
 /// The seconds the rest of a build waits for the slide shown first to be drawn.
 const COMPLETION_WAIT_SECONDS: f64 = 1.5;
 
+/// Whether the first step of the rest waits another frame: `stood_in` says it is the step that
+/// evaluates the modules a preview stood in for, `drawing` that the slide shown is not drawn yet,
+/// `since` when the waiting began (set by the first frame that waits, cleared when the wait ends)
+/// and `now` the time. It waits at most [`COMPLETION_WAIT_SECONDS`].
+fn defers(stood_in: bool, drawing: bool, since: &mut Option<f64>, now: f64) -> bool {
+    if !stood_in || !drawing {
+        return false;
+    }
+    let began = *since.get_or_insert(now);
+    now - began < COMPLETION_WAIT_SECONDS
+}
+
 /// The time a frame gives the rest of the build while the window gets no input.
 pub const IDLE_STEP_BUDGET: Duration = Duration::from_millis(32);
 
@@ -222,17 +234,18 @@ impl Viewer {
         // A step cannot be cut short, and when the preview stood in for slide modules the first
         // of them evaluates those: the slide shown first is drawn before it starts, for at most
         // [`COMPLETION_WAIT_SECONDS`] seconds (a slide waiting for a font is not waited for longer).
-        let stood_in = self
-            .completing
-            .as_ref()
-            .is_some_and(|completing| completing.completion.has_stand_ins());
-        if stood_in && self.frame.drawing {
-            let now = ctx.input(|i| i.time);
-            let since = *self.completion_waiting_since.get_or_insert(now);
-            if now - since < COMPLETION_WAIT_SECONDS {
-                ctx.request_repaint();
-                return;
-            }
+        let waits = self.completing.as_ref().is_some_and(|completing| {
+            completing.completion.has_stand_ins() && !completing.completion.has_started()
+        });
+        let now = ctx.input(|i| i.time);
+        if defers(
+            waits,
+            self.frame.drawing,
+            &mut self.completion_waiting_since,
+            now,
+        ) {
+            ctx.request_repaint();
+            return;
         }
         let Some(completing) = &mut self.completing else {
             return;
@@ -279,6 +292,79 @@ mod tests {
         let ctx = Context::default();
         ctx.input_mut(|input| input.events.extend(events));
         completion_budget(&ctx)
+    }
+
+    /// The first step of the rest after a preview with stand-ins waits for the slide shown first
+    /// to be drawn, for at most [`COMPLETION_WAIT_SECONDS`]; a drawn slide, a preview with no
+    /// stand-in, a step that ran already, or a slide asked for (which ends the wait for the one
+    /// shown before: the jump clears it) do not wait.
+    #[test]
+    fn the_first_step_waits_for_the_slide_shown_first_to_be_drawn_for_a_while() {
+        let mut since = None;
+        // Waits while the slide is drawn, from the first frame that waits.
+        assert!(defers(true, true, &mut since, 10.0));
+        assert!(defers(
+            true,
+            true,
+            &mut since,
+            10.0 + COMPLETION_WAIT_SECONDS - 0.1
+        ));
+        // Not for longer than the limit.
+        assert!(!defers(
+            true,
+            true,
+            &mut since,
+            10.0 + COMPLETION_WAIT_SECONDS
+        ));
+        // A slide that is drawn, or no stand-in, does not wait.
+        let mut fresh = None;
+        assert!(!defers(true, false, &mut fresh, 20.0));
+        assert!(!defers(false, true, &mut fresh, 20.0));
+        assert_eq!(
+            fresh, None,
+            "a step that does not wait does not start a wait"
+        );
+        // A jump clears `since`: the wait begins again for the slide asked for.
+        let mut since = Some(10.0);
+        since = since.filter(|_| false);
+        assert!(defers(true, true, &mut since, 30.0));
+        assert_eq!(since, Some(30.0));
+    }
+
+    /// A slide asked for while the first step of the rest waits for the slide shown first ends
+    /// that wait: the rest starts again from its first step, which waits for the slide asked for.
+    #[test]
+    fn a_slide_asked_for_ends_the_wait_of_the_rest() {
+        let dir = std::env::var_os("SLIDEGLANCE_FONTS").expect("SLIDEGLANCE_FONTS names the fonts");
+        let fonts = std::sync::Arc::new(
+            slideglance_font::AppFonts::checked(slideglance_font::DirectorySource::new(dir))
+                .expect("the app fonts read a face"),
+        );
+        let files = slideglance_doc::read_folder(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../slideglance-canvas/tests/deck"),
+        )
+        .unwrap();
+        let (session, completion) = slideglance_doc::steps::block_on(Session::view_files_preview(
+            files,
+            slideglance_doc::ENTRY,
+            Some(fonts),
+            None,
+            0,
+        ));
+        let mut viewer = Viewer::default();
+        viewer.open(session);
+        viewer.completing = Some(Completing {
+            completion: completion.expect("a rest"),
+            wanted: vec![0],
+        });
+        viewer.completion_waiting_since = Some(5.0);
+        let last = viewer.slide_count() - 1;
+        assert!(viewer.want_slide(last));
+        assert_eq!(viewer.completion_waiting_since, None);
+        let completing = viewer.completing.as_ref().expect("the rest goes on");
+        assert!(!completing.completion.has_started());
+        assert_eq!(completing.wanted, vec![0, last]);
     }
 
     /// A frame with no input gives the build more of its time than one the person is using.
