@@ -568,6 +568,7 @@ with zipfile.ZipFile(src) as z, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) 
         const shot = async (name) => {
           const now = await app.window();
           const number = mainNumber(now.windows);
+          ctx.rec.notes.push(`${name} capture: window ${number} at ${JSON.stringify(now.frame)} among ${JSON.stringify((now.windows ?? []).filter((x) => x.onscreen).map((x) => [x.number, x.bounds]))}`);
           const file = join(evidence, `trigger-${name}.png`);
           grab(number, file);
           toSrgb(file);
@@ -596,7 +597,13 @@ with zipfile.ZipFile(src) as z, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) 
         await app.key(KEY_CODES.Space, [], "「다음」");
         await settle(1500);
         const stepped = await shot("stepped");
-        check(far(region(before.image, before.scale, slide, turned), region(stepped.image, stepped.scale, slide, turned)) < 8, "the main step moved box 4");
+        // Box 4's region and the slide's background in both captures: a box that turned changes
+        // the first only, another slide (its background is another) changes both.
+        const read = (shot_) => ({ box: region(shot_.image, shot_.scale, slide, turned), ground: region(shot_.image, shot_.scale, slide, background) });
+        const [was4, now4] = [read(before), read(stepped)];
+        const moved4 = far(was4.box, now4.box);
+        ctx.rec.notes.push(`the main step: box 4's region ${was4.box.map((v) => v.toFixed(0))} before, ${now4.box.map((v) => v.toFixed(0))} after (${moved4.toFixed(1)} apart); the background ${was4.ground.map((v) => v.toFixed(0))} before, ${now4.ground.map((v) => v.toFixed(0))} after`);
+        check(moved4 < 8, `the main step moved box 4: ${moved4.toFixed(1)} levels (${far(was4.ground, now4.ground) >= 8 ? "the background changed too, so the show stood on another slide or another window was taken" : "the background did not change, so box 4 itself turned"})`);
         await app.waitFor({ role: "AXButton", name: "trigger" }, "the trigger shape's button");
         await app.press({ role: "AXButton", name: "trigger" }, 0, "the trigger shape's button");
         await settle(1500);

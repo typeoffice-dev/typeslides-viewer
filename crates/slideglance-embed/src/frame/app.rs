@@ -9,7 +9,7 @@ use std::sync::Arc;
 use eframe::{App, Frame};
 use egui::{Context, Ui, vec2};
 use slideglance_viewer::commands::Command;
-use slideglance_viewer::frameless::{CallArgs, FrameEvent, PromptKind, player_name};
+use slideglance_viewer::frameless::{CallArgs, DrawnAt, FrameEvent, PromptKind, player_name};
 use slideglance_viewer::media::MediaHost;
 use slideglance_viewer::online_video::OnlineVideo;
 use slideglance_viewer::web_media::{Layout, WebMedia};
@@ -34,6 +34,15 @@ struct PendingOpen {
     asked: Option<PromptKind>,
     /// Whether the open shows a slide first.
     first: bool,
+    /// What the open settles with once the slide shown first is drawn: set when the viewer shows
+    /// the presentation.
+    opened: Option<JsValue>,
+}
+
+/// A call that settles once the slide `slide` is drawn on the canvas.
+struct DrawnWait {
+    slide: usize,
+    settle: Settle,
 }
 
 pub(super) struct FrameApp {
@@ -50,6 +59,10 @@ pub(super) struct FrameApp {
     held: VecDeque<Call>,
     /// The calls of `built` that wait for the same.
     built: Vec<Settle>,
+    /// The `goTo` calls that settle once their slide is drawn.
+    drawn_waits: Vec<DrawnWait>,
+    /// The `prepare` calls whose slide is not drawn yet.
+    prepares: Vec<DrawnWait>,
     delivery: Delivery,
 }
 
@@ -85,6 +98,8 @@ impl FrameApp {
             thumbnails: Vec::new(),
             held: VecDeque::new(),
             built: Vec::new(),
+            drawn_waits: Vec::new(),
+            prepares: Vec::new(),
             delivery: Delivery::default(),
         }
     }
@@ -145,6 +160,12 @@ impl FrameApp {
                         self.delivery.settle(settle, Ok(convert::built(slides)));
                     }
                 }
+                Call::GoTo {
+                    index,
+                    drawn,
+                    settle,
+                } => self.go_to(index, drawn, settle),
+                Call::Prepare { index, settle } => self.prepare(ctx, index, settle),
                 Call::Run { id, args, settle } => self.run(ctx, &id, &args, settle),
                 Call::Can { id, settle } => {
                     let can = Command::from_id(&id).is_some_and(|c| self.viewer.enabled(c));
@@ -213,6 +234,10 @@ impl FrameApp {
         signal: Option<JsValue>,
         settle: Settle,
     ) {
+        // A slide asked for while the rest of the presentation is built is built first.
+        if index < self.viewer.frame_state().slides {
+            self.viewer.want_slide(index);
+        }
         match self.viewer.request_thumbnail(index, width, priority) {
             Ok(token) => self.thumbnails.push(PendingThumbnail {
                 token,
@@ -339,6 +364,7 @@ impl FrameApp {
             settle,
             asked: None,
             first: start.is_some(),
+            opened: None,
         });
         let fonts = Some(Arc::clone(&fonts));
         let started = match package {
@@ -361,6 +387,104 @@ impl FrameApp {
         };
         if started {
             self.fonts.built_at(generation);
+        }
+    }
+
+    /// Shows the slide `index`, built first when the rest of the presentation is still being
+    /// built. Settles at once; with `drawn`, once the slide is drawn on the canvas.
+    fn go_to(&mut self, index: usize, drawn: bool, settle: Settle) {
+        self.viewer.want_slide(index);
+        self.viewer.go_to(index);
+        let slide = self.viewer.slide();
+        if !drawn {
+            self.delivery.settle(settle, Ok(JsValue::UNDEFINED));
+            return;
+        }
+        let here = DrawnAt {
+            show: false,
+            slide,
+            step: None,
+        };
+        if self.viewer.drawn_at() == Some(here) {
+            self.delivery
+                .settle(settle, Ok(convert::drawn_slide(slide)));
+        } else {
+            self.drawn_waits.push(DrawnWait { slide, settle });
+        }
+    }
+
+    /// Draws the slide `index` ahead; settles once it is drawn.
+    fn prepare(&mut self, ctx: &Context, index: usize, settle: Settle) {
+        match self.viewer.prepare_slide(ctx, index) {
+            Ok(true) => self
+                .delivery
+                .settle(settle, Ok(convert::drawn_slide(index))),
+            Ok(false) => self.prepares.push(DrawnWait {
+                slide: index,
+                settle,
+            }),
+            Err(e) => {
+                let error = convert::error(e.code(), &format!("{e:?}"));
+                self.delivery.settle(settle, Err(error));
+            }
+        }
+    }
+
+    /// Asks again for the slides `prepare` waits for, and settles those drawn.
+    fn pump_prepares(&mut self, ctx: &Context) {
+        for wait in std::mem::take(&mut self.prepares) {
+            match self.viewer.prepare_slide(ctx, wait.slide) {
+                Ok(true) => self
+                    .delivery
+                    .settle(wait.settle, Ok(convert::drawn_slide(wait.slide))),
+                Ok(false) => self.prepares.push(wait),
+                Err(e) => {
+                    let error = convert::error(e.code(), &format!("{e:?}"));
+                    self.delivery.settle(wait.settle, Err(error));
+                }
+            }
+        }
+    }
+
+    /// Settles what waits for a slide to be drawn: the `goTo` calls of the slides the canvas
+    /// drew whole, those whose slide failed to draw or that another slide took the place of, and
+    /// the open that showed its first slide.
+    fn settle_drawn(&mut self, drawn: &[DrawnAt]) {
+        for at in drawn.iter().filter(|at| !at.show) {
+            let (done, waits): (Vec<_>, Vec<_>) = std::mem::take(&mut self.drawn_waits)
+                .into_iter()
+                .partition(|wait| wait.slide == at.slide);
+            self.drawn_waits = waits;
+            for wait in done {
+                self.delivery
+                    .settle(wait.settle, Ok(convert::drawn_slide(wait.slide)));
+            }
+        }
+        let (slide, drawing) = (self.viewer.slide(), self.viewer.frame_state().drawing);
+        let (here, other): (Vec<_>, Vec<_>) = std::mem::take(&mut self.drawn_waits)
+            .into_iter()
+            .partition(|wait| wait.slide == slide);
+        self.drawn_waits = Vec::new();
+        for wait in other {
+            let error = convert::error("superseded", "another slide was shown");
+            self.delivery.settle(wait.settle, Err(error));
+        }
+        for wait in here {
+            // The slide is shown and nothing draws it any more: it failed.
+            if drawing {
+                self.drawn_waits.push(wait);
+            } else {
+                let error = convert::error("cannot-draw", "the slide could not be drawn");
+                self.delivery.settle(wait.settle, Err(error));
+            }
+        }
+        // The open that showed its first slide ends once the slide is drawn, failed or waits for
+        // fonts the user is asked about.
+        if (!drawing || self.viewer.fonts_waiting())
+            && let Some(open) = self.open.as_mut()
+            && let Some(opened) = open.opened.take()
+        {
+            self.end_open(Ok(opened));
         }
     }
 
@@ -402,6 +526,13 @@ impl FrameApp {
 
     /// Turns the events of the frame into what the page gets, and ends the open they end.
     fn deliver(&mut self, events: Vec<FrameEvent>) {
+        let drawn: Vec<DrawnAt> = events
+            .iter()
+            .filter_map(|event| match event {
+                FrameEvent::SlideDrawn(at) => Some(*at),
+                _ => None,
+            })
+            .collect();
         for event in events {
             match &event {
                 FrameEvent::Opened { slides } => {
@@ -418,8 +549,13 @@ impl FrameApp {
                         let state = self.viewer.frame_state();
                         convert::set_property(&opened, "start", state.slide as f64);
                         convert::set_property(&opened, "building", state.building);
+                        // Settles once the slide is drawn ([`FrameApp::settle_drawn`]).
+                        if let Some(open) = &mut self.open {
+                            open.opened = Some(opened.into());
+                        }
+                    } else {
+                        self.end_open(Ok(opened.into()));
                     }
-                    self.end_open(Ok(opened.into()));
                 }
                 FrameEvent::Refused(refused) => {
                     let error = convert::error(refused.code, refused.code);
@@ -435,6 +571,7 @@ impl FrameApp {
                 }
                 FrameEvent::DeckReady { slides } => self.release_held(*slides),
                 FrameEvent::ShowEnded(_) => self.after_show(),
+                FrameEvent::SlideDrawn(_) => {}
                 FrameEvent::Deck(_)
                 | FrameEvent::OpenRequest
                 | FrameEvent::Ink(_)
@@ -453,6 +590,7 @@ impl FrameApp {
             }
             self.delivery.events.push(object);
         }
+        self.settle_drawn(&drawn);
         let delivery = std::mem::take(&mut self.delivery);
         let listener = self.shared.borrow().listener.clone();
         delivery.send(listener);
@@ -522,6 +660,7 @@ impl App for FrameApp {
         self.fonts.pump(ctx, &mut self.viewer);
         self.hand_over_input(ctx);
         self.run_calls(ctx);
+        self.pump_prepares(ctx);
         if self.pdf.is_some()
             && self.viewer.take_pdf_ready()
             && let Some(pdf) = self.pdf.take()

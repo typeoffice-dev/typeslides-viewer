@@ -19,6 +19,8 @@ use slideglance_look::widgets::{
     WindowLayout, ZoomAnswer, ZoomNames, ZoomSlider, context_menu, report_frame, status_group,
 };
 use slideglance_render::RenderError;
+
+use crate::frameless::DrawnAt;
 use slideglance_session::BuildState;
 
 use crate::build_state::writer_message;
@@ -1215,7 +1217,23 @@ impl Viewer {
         if playing.is_some() {
             self.preview_left_out(self.slide, &out.skipped);
         }
-        self.frame.drawing = out.waiting;
+        let waiting_fonts = matches!(
+            &out.error,
+            Some(CanvasError::Render(RenderError::Waiting(_)))
+        );
+        self.frame.note_drawing(
+            DrawnAt {
+                show: false,
+                slide: self.slide,
+                step: None,
+            },
+            out.waiting || out.standing || waiting_fonts,
+            out.error.is_none(),
+            self.asks_for_fonts(out.error.as_ref()),
+        );
+        if let Some(t) = out.transform {
+            self.frame.shown_scale = Some(f64::from(t.scale * ui.ctx().pixels_per_point()));
+        }
         if out.waiting
             && let Some(t) = out.transform
         {
