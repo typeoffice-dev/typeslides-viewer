@@ -55,6 +55,15 @@ pub(super) enum Call {
         args: CallArgs,
         settle: Settle,
     },
+    /// Shows the slide `index`, built first when the rest of the presentation is still being
+    /// built; settles at once, or once the slide is drawn when `drawn`.
+    GoTo {
+        index: usize,
+        drawn: bool,
+        settle: Settle,
+    },
+    /// Draws the slide `index` ahead, at the size the canvas shows; settles once it is drawn.
+    Prepare { index: usize, settle: Settle },
     /// Whether the command is enabled now.
     Can { id: String, settle: Settle },
     /// The command list.
@@ -102,7 +111,7 @@ impl Call {
     pub(super) fn needs_whole(&self) -> bool {
         matches!(
             self,
-            Call::Run { .. } | Call::Apply { .. } | Call::ExportPdf { .. } | Call::Thumbnail { .. }
+            Call::Run { .. } | Call::Apply { .. } | Call::ExportPdf { .. }
         )
     }
 
@@ -120,6 +129,8 @@ impl Call {
     /// Rejects the Promise the call waits to settle.
     pub(super) fn reject(self, error: &JsValue) {
         let (Call::Run { settle, .. }
+        | Call::GoTo { settle, .. }
+        | Call::Prepare { settle, .. }
         | Call::Can { settle, .. }
         | Call::Commands { settle }
         | Call::Apply { settle, .. }

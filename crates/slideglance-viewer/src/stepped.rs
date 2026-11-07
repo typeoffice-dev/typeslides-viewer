@@ -39,8 +39,8 @@ use crate::{Viewer, reason};
 /// The time a frame gives the build: half a 60 Hz frame, the rest left to drawing.
 pub const STEP_BUDGET: Duration = Duration::from_millis(8);
 
-/// The frames the rest of a build waits for the slide shown first to be drawn.
-const COMPLETION_WAIT_FRAMES: u32 = 30;
+/// The seconds the rest of a build waits for the slide shown first to be drawn.
+const COMPLETION_WAIT_SECONDS: f64 = 1.5;
 
 /// The time a frame gives the rest of the build while the window gets no input.
 pub const IDLE_STEP_BUDGET: Duration = Duration::from_millis(32);
@@ -52,6 +52,9 @@ pub(crate) type Opened = (Session, Option<Completion>);
 /// The rest of the build of a presentation whose preview is shown.
 pub(crate) struct Completing {
     completion: Completion,
+    /// The slides built whole while the rest is built: the one shown first and those asked for
+    /// since ([`Viewer::want_slide`]).
+    wanted: Vec<usize>,
 }
 
 /// A first build running in steps, and what the presentation it makes is named.
@@ -127,7 +130,10 @@ impl Viewer {
                 }
                 self.open(session);
                 if let Some(completion) = completion {
-                    self.completing = Some(Completing { completion });
+                    self.completing = Some(Completing {
+                        completion,
+                        wanted: vec![open.start],
+                    });
                     self.go_to(open.start);
                 }
                 let (name, kind) = open.chosen;
@@ -146,23 +152,87 @@ impl Viewer {
         ctx.request_repaint();
     }
 
+    /// Whether the slide `index` (kept within the deck) is built whole: always, once the rest of
+    /// the presentation is built; before, only the slide shown first and those asked for since.
+    #[must_use]
+    pub fn slide_is_built(&self, index: usize) -> bool {
+        let Some(completing) = &self.completing else {
+            return true;
+        };
+        let last = self.slide_count().saturating_sub(1);
+        completing.wanted.contains(&index.min(last))
+    }
+
+    /// Wants the slide `index` (kept within the deck) built whole now, ahead of the rest of the
+    /// presentation ([`Session::jump`]): the rest is dropped between two of its steps, a build
+    /// of the slides wanted so far replaces the one shown, and the rest starts again. Costs that
+    /// build (the engine holds the evaluation once the rest began, so a slide and the layout of
+    /// the others empty) and what the rest had built, which it builds again. Nothing when the
+    /// slide is built already. Answers whether the slide is built whole now.
+    pub fn want_slide(&mut self, index: usize) -> bool {
+        if self.slide_is_built(index) {
+            return true;
+        }
+        let index = index.min(self.slide_count().saturating_sub(1));
+        let Some(completing) = &mut self.completing else {
+            return true;
+        };
+        completing.wanted.push(index);
+        self.rejump();
+        true
+    }
+
+    /// Builds the slides wanted so far again ([`Session::jump`]) and starts the rest again: for a
+    /// slide wanted, and for faces that arrived while the slide shown waits for them.
+    fn rejump(&mut self) {
+        let Some(completing) = self.completing.take() else {
+            return;
+        };
+        let wanted = completing.wanted.clone();
+        let Some(session) = &mut self.session else {
+            return;
+        };
+        let jumped = session.jump(completing.completion, &wanted);
+        self.shown = Some(Shown::of(session));
+        self.completion_waiting_since = None;
+        match jumped {
+            Some(completion) => self.completing = Some(Completing { completion, wanted }),
+            None => self.frame.completed = true,
+        }
+        // A slide that waited for faces is drawn again, whether or not the build changed it.
+        self.canvas.cache_mut().retry_failed();
+        self.forget_ahead();
+        self.rebuilt(true);
+    }
+
     /// Runs the rest of the build of the presentation shown for a frame's budget; shows it once
     /// it ended, and builds the deck again when faces arrived meanwhile.
     pub(crate) fn step_completion(&mut self, ctx: &Context) {
         if self.completing.is_none() {
             return;
         }
+        // Faces that arrived while the slide shown waits for them are laid out in a build of the
+        // slides wanted, which the rest does not wait for.
+        if self.faces_late && self.frame.drawing {
+            self.faces_late = false;
+            self.rejump();
+            ctx.request_repaint();
+            return;
+        }
         // A step cannot be cut short, and when the preview stood in for slide modules the first
         // of them evaluates those: the slide shown first is drawn before it starts, for at most
-        // [`COMPLETION_WAIT_FRAMES`] frames (a slide waiting for a font is not waited for longer).
+        // [`COMPLETION_WAIT_SECONDS`] seconds (a slide waiting for a font is not waited for longer).
         let stood_in = self
             .completing
             .as_ref()
             .is_some_and(|completing| completing.completion.has_stand_ins());
-        if stood_in && self.frame.drawing && self.completion_waited < COMPLETION_WAIT_FRAMES {
-            self.completion_waited += 1;
-            ctx.request_repaint();
-            return;
+        if stood_in && self.frame.drawing {
+            let now = ctx.input(|i| i.time);
+            let since = *self.completion_waiting_since.get_or_insert(now);
+            if now - since < COMPLETION_WAIT_SECONDS {
+                ctx.request_repaint();
+                return;
+            }
         }
         let Some(completing) = &mut self.completing else {
             return;
@@ -178,7 +248,7 @@ impl Viewer {
             }
         };
         self.completing = None;
-        self.completion_waited = 0;
+        self.completion_waiting_since = None;
         if let Some(session) = &mut self.session {
             session.finish(done);
             self.shown = Some(Shown::of(session));

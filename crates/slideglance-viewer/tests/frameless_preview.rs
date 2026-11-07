@@ -16,7 +16,7 @@ use slideglance_doc::read_folder;
 use slideglance_l10n::Language;
 use slideglance_viewer::Viewer;
 use slideglance_viewer::commands::Command;
-use slideglance_viewer::frameless::{CallArgs, FrameEvent};
+use slideglance_viewer::frameless::{CallArgs, DrawnAt, FrameEvent};
 use support::{Framed, common, framed, pptx_in, scratch, viewer_in};
 
 const WINDOW: (f32, f32) = (1280.0, 800.0);
@@ -256,4 +256,166 @@ fn the_slide_area_fits_in_every_language_while_the_rest_is_built() {
         h.run();
         pseudo::assert_fits(h.output(), screen, &format!("whole deck, {language:?}"));
     });
+}
+
+/// Every `slideDrawn` the viewer has told since `events` was last emptied.
+fn drawn_events(h: &mut Harness<'_, Framed>, into: &mut Vec<DrawnAt>) {
+    for event in events(h) {
+        if let FrameEvent::SlideDrawn(at) = event {
+            into.push(at);
+        }
+    }
+}
+
+/// Opens the test deck with the slide `start` first and runs until it shows.
+fn showing(name: &str, start: usize) -> (Harness<'static, Framed>, usize, Vec<RgbaImage>) {
+    let bytes = package(&format!("{name}-deck"));
+    let mut at_once = bare(&format!("{name}-once"));
+    assert!(at_once.state_mut().viewer.open_bytes_from(
+        "deck.pptx",
+        bytes.clone(),
+        Some(common::app_fonts()),
+        None
+    ));
+    at_once.run();
+    let count = at_once.state().viewer.frame_state().slides;
+    let whole = slides_drawn(&mut at_once, count);
+    let mut h = bare(name);
+    assert!(h.state_mut().viewer.open_bytes_from(
+        "deck.pptx",
+        bytes,
+        Some(common::app_fonts()),
+        Some(start)
+    ));
+    run_until(&mut h, "the first slide", |v| v.frame_state().slides > 0);
+    (h, count, whole)
+}
+
+/// The slide shown first is drawn: the state's `drawing` goes off and `slideDrawn` names the slide
+/// once, in the normal view and with no step.
+#[test]
+fn the_drawing_state_goes_off_when_the_slide_shown_first_is_drawn() {
+    let (mut h, _, _) = showing("preview-drawn-flag", 1);
+    let mut told = Vec::new();
+    run_until(&mut h, "the slide drawn", |v| v.drawn_at().is_some());
+    drawn_events(&mut h, &mut told);
+    support::settle(&mut h, |s| &s.viewer);
+    drawn_events(&mut h, &mut told);
+    assert!(!h.state().viewer.frame_state().drawing);
+    let first = DrawnAt {
+        show: false,
+        slide: 1,
+        step: None,
+    };
+    assert_eq!(
+        told.iter().filter(|at| **at == first).count(),
+        1,
+        "{told:?}"
+    );
+    assert!(h.state().viewer.is_building() || told.contains(&first));
+}
+
+/// A slide asked for while the rest of the deck is built is built at once: it is drawn as the deck
+/// built whole draws it while the rest is still being built, and the rest goes on after it.
+#[test]
+fn a_slide_asked_for_while_the_rest_is_built_is_built_first() {
+    let (mut h, count, whole) = showing("preview-jump", 0);
+    assert!(h.state().viewer.is_building());
+    let last = count - 1;
+    assert!(!h.state().viewer.slide_is_built(last));
+    assert!(h.state_mut().viewer.want_slide(last));
+    h.state_mut().viewer.go_to(last);
+    assert!(
+        h.state().viewer.is_building(),
+        "the rest of the deck goes on after the jump"
+    );
+    assert!(h.state().viewer.slide_is_built(last));
+    support::settle(&mut h, |s| &s.viewer);
+    assert_same(
+        &image(&mut h),
+        &whole[last],
+        "the slide asked for, drawn while the rest builds",
+    );
+    run_until(&mut h, "the whole deck", |v| !v.is_building());
+    let drawn = slides_drawn(&mut h, count);
+    for (i, (a, b)) in drawn.iter().zip(&whole).enumerate() {
+        assert_same(a, b, &format!("slide {i} once the rest is built"));
+    }
+}
+
+/// A slide prepared is drawn at the size the canvas shows, so going to it draws it in the frame
+/// that goes there.
+#[test]
+fn a_slide_prepared_is_drawn_when_the_canvas_goes_to_it() {
+    let (mut h, count, _) = showing("preview-prepare", 0);
+    run_until(&mut h, "the whole deck", |v| !v.is_building());
+    support::settle(&mut h, |s| &s.viewer);
+    let slide = count - 1;
+    let ctx = h.ctx.clone();
+    let end = Instant::now() + Duration::from_secs(60);
+    while !h.state_mut().viewer.prepare_slide(&ctx, slide).unwrap() {
+        assert!(Instant::now() < end, "the slide was never drawn ahead");
+        std::thread::sleep(Duration::from_millis(5));
+        h.step();
+    }
+    h.state_mut().viewer.go_to(slide);
+    h.step();
+    assert_eq!(
+        h.state().viewer.drawn_at(),
+        Some(DrawnAt {
+            show: false,
+            slide,
+            step: None
+        }),
+        "the frame that goes to a prepared slide draws it"
+    );
+}
+
+/// A show sets the state's `drawing` and tells `slideDrawn` with the step the slide stands at.
+#[test]
+fn a_show_tells_each_slide_and_step_it_drew() {
+    let (mut h, _, _) = showing("preview-show", 0);
+    run_until(&mut h, "the whole deck", |v| !v.is_building());
+    let ctx = h.ctx.clone();
+    let mut told = Vec::new();
+    h.state_mut()
+        .viewer
+        .run_by_id(&ctx, "from-start", &CallArgs::none())
+        .unwrap();
+    // The slide's transition plays first, a step is drawn after it.
+    for _ in 0..200 {
+        std::thread::sleep(Duration::from_millis(10));
+        h.step();
+        drawn_events(&mut h, &mut told);
+        if told.iter().any(|at| at.show) {
+            break;
+        }
+    }
+    assert!(
+        told.iter()
+            .any(|at| at.show && at.slide == 0 && at.step == Some(0)),
+        "{told:?}"
+    );
+    assert!(!h.state().viewer.frame_state().drawing);
+    h.state_mut()
+        .viewer
+        .run_by_id(&ctx, "next", &CallArgs::none())
+        .unwrap();
+    for _ in 0..200 {
+        std::thread::sleep(Duration::from_millis(10));
+        h.step();
+        drawn_events(&mut h, &mut told);
+        if told.iter().filter(|at| at.show).count() >= 2 {
+            break;
+        }
+    }
+    let shown: std::collections::BTreeSet<_> = told
+        .iter()
+        .filter(|at| at.show)
+        .map(|at| (at.slide, at.step))
+        .collect();
+    assert!(
+        shown.len() >= 2,
+        "a second step or slide was drawn: {told:?}"
+    );
 }
