@@ -1150,7 +1150,11 @@
     },
     "web/animations": {
       "covers": [
-        "command:animations@web",
+        "command:animations@web"
+      ]
+    },
+    "web/touch-phone-animations": {
+      "covers": [
         "frame:뷰어 휴대폰 · 애니메이션 시트"
       ]
     }
