@@ -4,6 +4,7 @@
 // tree, so the page is read through what it does publish: its performance marks, the files it
 // fetches and hands over (downloads), its local storage, its fullscreen state and its pixels.
 
+import { join } from "node:path";
 import { serve } from "../lib/serve.mjs";
 import { readPng } from "../lib/png.mjs";
 import { MENU_PROBE, MENU_ROWS, OPEN_BUTTON, SETTLED, menuOpen } from "../../web-first-paint/page.mjs";
@@ -51,6 +52,7 @@ export class WebPage {
       );
     }
     const web = new WebPage(server, context, page, origin);
+    web.evidence = ctx.evidence;
     // A touch screen (`pointer: coarse`) draws the page bar's 「프레젠테이션 열기…」 as the
     // primary button and its menu at the touch sizes.
     web.touch = Boolean(device.hasTouch);
@@ -94,6 +96,7 @@ export class WebPage {
     this.errors = [];
     this.failed = [];
     this.touch = false;
+    this.evidence = null;
   }
 
   /// The performance marks, name → ms since navigation.
@@ -156,7 +159,14 @@ export class WebPage {
         return;
       }
     }
-    throw new Error(`the page never opened its ${kind} chooser`);
+    // What the page showed at the last attempt goes into the error and the evidence folder, so
+    // a failure names whether the menu was up and whether the page had drawn at all.
+    const menu = menuOpen(await this.page.screenshot({ clip: this.touch ? TOUCH_MENU_PROBE : MENU_PROBE }));
+    const seen = this.evidence ? join(this.evidence, `pick-${kind}-failed.png`) : null;
+    if (seen) await this.shot(seen);
+    throw new Error(
+      `the page never opened its ${kind} chooser (menu ${menu ? "up" : "down"}, touch ${this.touch}, ${this.errors.length} page errors${seen ? `, picture ${seen}` : ""})`,
+    );
   }
 
   /// The page's pixels as { image, scale }.
