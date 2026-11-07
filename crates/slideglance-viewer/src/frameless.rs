@@ -27,7 +27,7 @@ mod prompts;
 mod state;
 mod thumbnails;
 
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 
 pub use args::{ArgValue, CallArgs};
 pub use deck::{
@@ -38,6 +38,8 @@ use egui::{Context, Ui};
 pub use info::{Problem, Properties};
 pub use ink::{InkState, InkTarget, StrokeInfo};
 pub use prompts::{Prompt, PromptKind, PromptReason};
+use slideglance_canvas::{Ahead, CanvasError, Need};
+use slideglance_render::RenderError;
 pub use state::{
     FindState, FrameMode, FrameState, PresenterData, ShowMedia, ShowScreen, ShowState, ZoomState,
     player_name,
@@ -120,6 +122,9 @@ pub enum FrameEvent {
     Deck(DeckChanges),
     /// The viewer asks the host to let the user choose a presentation (`open`).
     OpenRequest,
+    /// A slide, or a step of a slide in a show, was drawn whole on the canvas, with its fonts
+    /// and at the size shown: the state's `drawing` went off for it.
+    SlideDrawn(DrawnAt),
     /// A stroke was finished (embedding.md 「잉크」), whichever target it goes to.
     Ink(StrokeInfo),
     /// The session kept the ink edit of `slide`: `saved` says where (`memory`, `file` or
@@ -223,6 +228,17 @@ pub struct CommandInfo {
     pub keys: Vec<String>,
 }
 
+/// What a canvas drew whole: a slide of the normal view, or a slide and step of a show.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DrawnAt {
+    /// Whether it is the show's canvas.
+    pub show: bool,
+    /// The slide, from 0.
+    pub slide: usize,
+    /// The step of the show the slide stands at, from 0; none in the normal view.
+    pub step: Option<usize>,
+}
+
 /// What a frameless viewer keeps beside the viewer's own state.
 #[derive(Default)]
 pub(crate) struct Frame {
@@ -237,6 +253,16 @@ pub(crate) struct Frame {
     pub(crate) password_tries: u32,
     /// Whether the slide shown was still being drawn at its last frame.
     pub(crate) drawing: bool,
+    /// What the last frame drew whole, as `slideDrawn` told it; none while it draws.
+    pub(crate) drawn: Option<DrawnAt>,
+    /// Whether the slide shown waits for fonts that are not here (the viewer asks the user to
+    /// fetch them or to draw without): the state's `drawing` stays on until it does not.
+    pub(crate) fonts_waiting: bool,
+    /// The scale the canvas last drew the slide shown at, in device pixels per slide pixel, which
+    /// [`Viewer::prepare_slide`] draws other slides at.
+    pub(crate) shown_scale: Option<f64>,
+    /// The slides [`Viewer::prepare_slide`] was asked for and are not drawn yet.
+    pub(crate) preparing: BTreeSet<usize>,
     /// Whether a link to a web address is opened by the viewer (`links: "open"`) and not left
     /// to the host.
     pub(crate) links_open: bool,
@@ -268,6 +294,22 @@ pub(crate) struct Frame {
 }
 
 impl Frame {
+    /// Notes whether the canvas is drawing `at` (the state's `drawing`), and tells `slideDrawn`
+    /// once for each time it was drawn whole: `ok` is false for a slide that failed to draw,
+    /// which is no longer drawing and was not drawn.
+    pub(crate) fn note_drawing(&mut self, at: DrawnAt, drawing: bool, ok: bool, fonts: bool) {
+        self.drawing = drawing;
+        self.fonts_waiting = fonts;
+        if drawing {
+            self.drawn = None;
+        } else if ok && self.drawn != Some(at) {
+            self.drawn = Some(at);
+            if self.on {
+                self.push(FrameEvent::SlideDrawn(at));
+            }
+        }
+    }
+
     pub(crate) fn push(&mut self, event: FrameEvent) {
         if self.events.len() >= MAX_EVENTS {
             self.events.pop_front();
@@ -739,4 +781,87 @@ fn chord_notation(chord: &crate::commands::Chord) -> String {
     }
     parts.push(dom_key(chord.key));
     parts.join("+")
+}
+
+/// Why [`Viewer::prepare_slide`] could not draw a slide ahead.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PrepareError {
+    /// No presentation is built.
+    NoDeck,
+    /// The deck has no such slide.
+    NoSlide(usize),
+    /// No slide was drawn on the canvas yet, so the size it will show is not known.
+    NotReady,
+    /// The slide could not be drawn.
+    Failed(String),
+}
+
+impl PrepareError {
+    /// The name a host tests.
+    #[must_use]
+    pub fn code(&self) -> &'static str {
+        match self {
+            PrepareError::NoDeck => "no-deck",
+            PrepareError::NoSlide(_) => "no-slide",
+            PrepareError::NotReady => "not-ready",
+            PrepareError::Failed(_) => "cannot-draw",
+        }
+    }
+}
+
+impl Viewer {
+    /// What the canvas drew whole last: the slide, or the slide and step of a show, until it
+    /// draws again.
+    #[must_use]
+    pub fn drawn_at(&self) -> Option<DrawnAt> {
+        self.frame.drawn
+    }
+
+    /// Whether the slide shown waits for fonts that are not here.
+    #[must_use]
+    pub fn fonts_waiting(&self) -> bool {
+        self.frame.fonts_waiting
+    }
+
+    /// Draws the slide `index` ahead, at the size the canvas shows the slide now, so showing it
+    /// takes its picture from the cache: asked while the rest of the presentation is built, it
+    /// builds that slide first ([`Viewer::want_slide`]). Answers whether it is drawn; when it is
+    /// not, ask again in a later frame. A slide asked for is drawn without waiting for the
+    /// window to stand still.
+    ///
+    /// # Errors
+    ///
+    /// [`PrepareError`] names why it cannot be drawn.
+    pub fn prepare_slide(&mut self, ctx: &Context, index: usize) -> Result<bool, PrepareError> {
+        let count = self.deck_arc().ok_or(PrepareError::NoDeck)?.slides.len();
+        if index >= count {
+            return Err(PrepareError::NoSlide(index));
+        }
+        self.want_slide(index);
+        let deck = self.deck_arc().ok_or(PrepareError::NoDeck)?;
+        let scale = self.frame.shown_scale.ok_or(PrepareError::NotReady)?;
+        let ahead =
+            self.canvas
+                .cache_mut()
+                .picture_ahead(ctx, &deck, index, scale, Need::Ahead, true);
+        match ahead {
+            Ahead::Drawn(_) => {
+                self.frame.preparing.remove(&index);
+                Ok(true)
+            }
+            Ahead::Standing(_) | Ahead::Waiting => {
+                self.frame.preparing.insert(index);
+                ctx.request_repaint();
+                Ok(false)
+            }
+            Ahead::Failed(CanvasError::Render(RenderError::Waiting(_))) => {
+                self.frame.preparing.insert(index);
+                Ok(false)
+            }
+            Ahead::Failed(e) => {
+                self.frame.preparing.remove(&index);
+                Err(PrepareError::Failed(e.to_string()))
+            }
+        }
+    }
 }

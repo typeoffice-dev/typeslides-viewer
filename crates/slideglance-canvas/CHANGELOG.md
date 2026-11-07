@@ -7,6 +7,8 @@ breaking change to it. Versions follow the workspace's.
 
 ### Added
 
+- `CanvasOutput::standing`: the picture shown stands in for the one being drawn (a picture of the slide
+  at another size, stretched), beside `CanvasOutput::waiting`.
 - `OverlayStyle` and `HandleShape`: the colours, stroke widths, dash, handle size and shape of edit
   mode's overlay, kept in `CanvasState::overlay_style`. The default draws what the canvas drew
   before. `OverlayStyle::painted` false leaves the overlay unpainted and hands back its geometry in

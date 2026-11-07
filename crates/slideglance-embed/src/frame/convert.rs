@@ -15,6 +15,13 @@ pub(super) fn set_property(object: &Object, name: &str, value: impl Into<JsValue
     set(object, name, value);
 }
 
+/// What `goTo(n, { drawn: true })` and `prepare(n)` resolve with: `{ slide }`.
+pub(super) fn drawn_slide(slide: usize) -> JsValue {
+    let o = Object::new();
+    set(&o, "slide", slide as f64);
+    o.into()
+}
+
 /// What `built()` resolves with, and the `deck-ready` event holds: the slides of the deck.
 pub(super) fn built(slides: usize) -> JsValue {
     let o = Object::new();
@@ -248,6 +255,14 @@ pub(super) fn event(event: &FrameEvent) -> JsValue {
             let o = Object::new();
             set(&o, "type", "opened");
             set(&o, "slides", *slides as f64);
+            o
+        }
+        FrameEvent::SlideDrawn(at) => {
+            let o = Object::new();
+            set(&o, "type", "slideDrawn");
+            set(&o, "mode", if at.show { "show" } else { "normal" });
+            set(&o, "slide", at.slide as f64);
+            set(&o, "step", optional(at.step.map(|step| step as f64)));
             o
         }
         FrameEvent::DeckReady { slides } => {

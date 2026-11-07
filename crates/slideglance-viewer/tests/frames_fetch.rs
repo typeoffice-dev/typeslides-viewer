@@ -720,3 +720,65 @@ fn a_very_long_mirror_address_is_given_whole_and_fits_every_window() {
         }
     });
 }
+
+/// While the fonts a slide waits for are on their way (asked of the user, then fetched) the state's
+/// `drawing` stays on and no `slideDrawn` is told; both change only once the slide is drawn with
+/// them.
+#[test]
+fn a_slide_waiting_for_fonts_keeps_the_drawing_state_on_until_it_is_drawn_with_them() {
+    use slideglance_viewer::frameless::{DrawnAt, FrameEvent};
+    let dir = scratch("frame-fetch-drawing");
+    let gate = Gated::new(0, false);
+    // Opened from memory, as the browser opens a presentation: the session builds in the viewer.
+    let store = support::shipped_store_fetching(&dir, &dir.join("fetched"));
+    let deck = support::japanese_deck_in(&dir, "분기 보고");
+    let mut viewer = viewer_in(&dir);
+    let app = Arc::new(AppFonts::new(store.clone()).expect("the lock reads"));
+    viewer.set_app_fonts(Some(Arc::clone(&app)));
+    viewer.set_font_store(store);
+    viewer.set_font_transport(Arc::clone(&gate) as Arc<dyn FontTransport>);
+    viewer.set_frameless(true);
+    let files = slideglance_doc::read_folder(&deck).unwrap();
+    assert!(viewer.open_files("deck", files, Some(app)));
+    let mut h = harness_in(viewer, Language::English, WINDOW);
+    until(&mut h, "the confirmation", |v| v.bar().is_some());
+    let mut told = Vec::new();
+    let mut tell = |h: &mut Harness<'static, State>| {
+        for event in h.state_mut().viewer.take_events() {
+            if let FrameEvent::SlideDrawn(at) = event {
+                told.push(at);
+            }
+        }
+        told.clone()
+    };
+    assert!(
+        tell(&mut h).is_empty(),
+        "nothing is drawn while the fonts are waited for"
+    );
+    assert!(h.state().viewer.frame_state().drawing);
+    assert!(h.state().viewer.fonts_waiting());
+    // The person says to fetch the fonts; the fetch holds at the gate.
+    h.state_mut().viewer.fetch_missing_fonts();
+    for _ in 0..20 {
+        h.step();
+    }
+    assert!(tell(&mut h).is_empty(), "the fetch is under way");
+    assert!(
+        h.state().viewer.frame_state().drawing,
+        "still drawing while the fetch is under way"
+    );
+    // The fonts arrive.
+    gate.open
+        .store(usize::MAX / 2, std::sync::atomic::Ordering::Release);
+    until(&mut h, "the slide drawn", |v| v.drawn_at().is_some());
+    let drawn = tell(&mut h);
+    assert!(
+        drawn.contains(&DrawnAt {
+            show: false,
+            slide: 0,
+            step: None
+        }),
+        "{drawn:?}"
+    );
+    assert!(!h.state().viewer.frame_state().drawing);
+}

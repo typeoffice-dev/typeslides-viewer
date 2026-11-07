@@ -12,12 +12,14 @@
 use std::sync::Arc;
 
 use egui::{Context, Rect, Response, Ui};
+use slideglance_canvas::CanvasError;
 use slideglance_font::WaitingGroup;
 use slideglance_l10n::{Args, Key, Localizer, Message};
 use slideglance_look::Icon;
 use slideglance_look::widgets::{
     DialogButton, DialogKind, DialogOutcome, DialogSpec, Label, StatusSegment, StatusState, Tone,
 };
+use slideglance_render::RenderError;
 
 use crate::Viewer;
 use crate::commands::Command;
@@ -386,6 +388,21 @@ impl Viewer {
                     .state(StatusState::Accent),
             ),
         )
+    }
+
+    /// Whether the drawing `error` is a slide waiting for font groups the user has to confirm
+    /// or has not asked for yet: a slide whose faces are on their way (a group being fetched,
+    /// the app's own on the web) is not asked about.
+    pub(crate) fn asks_for_fonts(&self, error: Option<&CanvasError>) -> bool {
+        let Some(CanvasError::Render(RenderError::Waiting(groups))) = error else {
+            return false;
+        };
+        let missing = groups.iter().any(|g| self.font_downloads.missing(g));
+        let fetching = self
+            .font_downloads
+            .progress()
+            .is_some_and(|(g, _, _)| groups.iter().any(|m| *m == g));
+        missing && !fetching
     }
 
     /// The card in the place of slide `index`, over `rect`, which failed waiting for

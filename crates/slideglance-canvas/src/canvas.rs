@@ -172,6 +172,9 @@ pub struct CanvasOutput {
     /// Whether the slide's picture is still being drawn and nothing of it was shown
     /// ([`Canvas::ahead`]); the host may mark the place.
     pub waiting: bool,
+    /// Whether the picture shown stands in for the one being drawn: a picture of the slide at
+    /// another size, stretched until the one asked for lands.
+    pub standing: bool,
     /// Whether the whole slide lies within its space, none of it scrolled out of sight.
     pub fits: bool,
 }
@@ -774,6 +777,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
             error: None,
             skipped: Vec::new(),
             waiting: false,
+            standing: false,
             fits: false,
         };
         if self.ahead && self.mode != Mode::Edit && self.rest_drawn_ahead(state) {
@@ -1255,8 +1259,12 @@ impl<'a, 'o> Canvas<'a, 'o> {
         }
         let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
         match shown {
-            Ahead::Drawn(texture) | Ahead::Standing(texture) => {
+            Ahead::Drawn(texture) => {
                 painter.image(texture, t.slide_rect(size), uv, Color32::WHITE);
+            }
+            Ahead::Standing(texture) => {
+                painter.image(texture, t.slide_rect(size), uv, Color32::WHITE);
+                out.standing = true;
             }
             Ahead::Waiting => out.waiting = true,
             Ahead::Failed(e) => out.error = Some(e),
