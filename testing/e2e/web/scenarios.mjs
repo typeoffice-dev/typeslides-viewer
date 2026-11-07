@@ -233,13 +233,20 @@ function accentButton(shot, bar) {
 /// hovers nothing.
 export async function opened(ctx, options) {
   const web = await WebPage.open(ctx, options);
-  const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
-  await web.pickFolder(deck);
-  await web.waitMark("slideglance-faces-settled");
-  await web.page.mouse.move(VIEWPORT.width / 2, VIEWPORT.height - 120);
-  await sleep(500);
-  await quiet(web);
-  return web;
+  try {
+    const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
+    await web.pickFolder(deck);
+    await web.waitMark("slideglance-faces-settled");
+    await web.page.mouse.move(VIEWPORT.width / 2, VIEWPORT.height - 120);
+    await sleep(500);
+    await quiet(web);
+    return web;
+  } catch (e) {
+    // The caller never receives the page, so its server and context are closed here: a
+    // listening server left behind keeps the run's process, and the desktop lock it holds, alive.
+    await web.close();
+    throw e;
+  }
 }
 
 /// Waits until the page's pixels have not changed for `quietMs`. A picture a deck holds is decoded
