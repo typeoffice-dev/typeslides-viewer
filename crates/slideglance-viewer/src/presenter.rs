@@ -26,7 +26,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use egui::{
-    Align, Layout, Rect, Response, Ui, UiBuilder, Vec2, ViewportBuilder, ViewportCommand,
+    Align, Id, Layout, Rect, Response, Ui, UiBuilder, Vec2, ViewportBuilder, ViewportCommand,
     ViewportId, vec2,
 };
 use slideglance_canvas::{Ahead, Need};
@@ -56,6 +56,9 @@ use crate::{View, Viewer, shown_in_show};
 
 /// The viewport the slide show stands in beside the presenter view.
 pub const AUDIENCE: &str = "slideglance-audience";
+
+/// How long the slide show window waits before it asks the presenter view for the keyboard again.
+const KEYBOARD_ASK: f64 = 0.25;
 
 /// A display the system has connected.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -436,11 +439,37 @@ impl Viewer {
         let builder = ViewportBuilder::default()
             .with_title(title.as_str())
             .with_decorations(false)
+            // The slide show is ordered in front without taking the keyboard: the presenter
+            // view keeps it.
+            .with_active(false)
             .with_monitor(screens.audience);
         let ctx = ui.ctx().clone();
+        let presenter = ctx.viewport_id();
         ctx.show_viewport_immediate(ViewportId::from_hash_of(AUDIENCE), builder, |ui, _| {
+            self.return_keyboard(ui, presenter);
             self.audience(ui);
         });
+    }
+
+    /// The presenter view holds the keyboard while the slide show stands beside it: PowerPoint's
+    /// presenter view is its key and main window and the slide show window neither (measured on
+    /// 16.114 with the show on a second display). The slide show window takes the keyboard when
+    /// the system hands it on (a window moved to its display, a window closed), so a show window
+    /// that holds it asks the presenter view for it back, at most once in [`KEYBOARD_ASK`]
+    /// seconds.
+    fn return_keyboard(&self, ui: &Ui, presenter: ViewportId) {
+        if self.presenter_hidden() || ui.input(|i| i.viewport().focused) != Some(true) {
+            return;
+        }
+        let ctx = ui.ctx();
+        let now = ctx.input(|i| i.time);
+        let asked = Id::unique("slideglance-presenter-keyboard-asked");
+        let last = ctx.data(|d| d.get_temp::<f64>(asked));
+        if last.is_some_and(|at| now - at < KEYBOARD_ASK) {
+            return;
+        }
+        ctx.data_mut(|d| d.insert_temp(asked, now));
+        ctx.send_viewport_cmd_to(presenter, ViewportCommand::Focus);
     }
 
     /// The slide show on the audience's display: its keys run as the presenter view's do. The
