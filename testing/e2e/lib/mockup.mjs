@@ -4,6 +4,10 @@
 
 import { readPng } from "./png.mjs";
 
+/// How long the mockup page may take to load: it is large, and a page that loads in a few seconds
+/// took more than Playwright's 30 s once on a loaded machine.
+const MOCKUP_LOAD_MS = 120000;
+
 /// The mockup frames of `pages` (in order, a later page only adding frames the earlier ones
 /// lack) drawn in `browser`.
 export class Mockup {
@@ -19,7 +23,7 @@ export class Mockup {
       const page = await this.browser.newPage();
       try {
         for (const file of this.pages) {
-          await page.goto(`file://${file}`);
+          await page.goto(`file://${file}`, { timeout: MOCKUP_LOAD_MS });
           // eslint-disable-next-line no-undef
           const names = await page.evaluate(() => SCREEN_ORDER);
           for (const n of names) if (!this.where.has(n)) this.where.set(n, file);
@@ -39,7 +43,7 @@ export class Mockup {
     const file = await this.pageOf(name);
     const page = await this.browser.newPage({ viewport: { width: 1900, height: 1300 } });
     try {
-      await page.goto(`file://${file}#s=${encodeURIComponent(name)}`);
+      await page.goto(`file://${file}#s=${encodeURIComponent(name)}`, { timeout: MOCKUP_LOAD_MS });
       await page.addStyleTag({ content: ".stage .scaler { transform: none !important; }" });
       await page.locator(".stage .scaler > *").first().waitFor();
       return await page.evaluate(() => {
@@ -75,7 +79,7 @@ export class Mockup {
       deviceScaleFactor: scale,
     });
     try {
-      await page.goto(`file://${file}#s=${encodeURIComponent(name)}`);
+      await page.goto(`file://${file}#s=${encodeURIComponent(name)}`, { timeout: MOCKUP_LOAD_MS });
       await page.addStyleTag({ content: ".stage .scaler { transform: none !important; }" });
       // A touch frame stands its page in a device beside a legend: `part` names the page.
       const win = page.locator(part ? `.stage .scaler ${part}` : ".stage .scaler > *").first();
