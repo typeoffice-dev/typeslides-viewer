@@ -242,6 +242,12 @@ func scroll(at: CGPoint, events: [[String: Any]], gap: Int) -> Bool {
     defer { CGWarpMouseCursorPosition(back) }
     usleep(100_000)
     for spec in events {
+        // A pause lets the window draw the frames of what was posted before the next event comes:
+        // a gesture's end that lands in the frame of its last moves discards them.
+        if let pause = spec["pause"] as? Int {
+            usleep(useconds_t(pause * 1000))
+            continue
+        }
         let pixel = spec["unit"] as? String == "pixel"
         let dy = Int32(spec["dy"] as? Int ?? 0)
         let dx = Int32(spec["dx"] as? Int ?? 0)
@@ -355,6 +361,9 @@ func path(_ points: [CGPoint], release: Bool = true, gap: UInt32 = 30_000) -> Bo
     return true
 }
 
+/// The time between the phases of `drag`, in microseconds.
+let DRAG_PHASE_PAUSE: useconds_t = 400_000
+
 func drag(from: CGPoint, to: CGPoint, steps: Int) -> Bool {
     guard let source = CGEventSource(stateID: .hidSystemState) else { return false }
     func send(_ type: CGEventType, _ at: CGPoint) -> Bool {
@@ -368,13 +377,19 @@ func drag(from: CGPoint, to: CGPoint, steps: Int) -> Bool {
         usleep(30_000)
         return true
     }
-    guard send(.mouseMoved, from), send(.leftMouseDown, from) else { return false }
+    // The phases of a drag are far enough apart for the window to draw a frame between them: a
+    // press, its drags and its release that land in one frame are read as no drag at all.
+    guard send(.mouseMoved, from) else { return false }
+    usleep(DRAG_PHASE_PAUSE)
+    guard send(.leftMouseDown, from) else { return false }
+    usleep(DRAG_PHASE_PAUSE)
     let n = max(steps, 1)
     for i in 1...n {
         let t = CGFloat(i) / CGFloat(n)
         let at = CGPoint(x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t)
         guard send(.leftMouseDragged, at) else { return false }
     }
+    usleep(DRAG_PHASE_PAUSE)
     guard send(.leftMouseUp, to) else { return false }
     logEvent("drag from \(from.x),\(from.y) to \(to.x),\(to.y)", to: pid)
     return true

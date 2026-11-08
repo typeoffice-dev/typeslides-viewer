@@ -313,7 +313,7 @@ export const showToolsScenarios = [
         const wheeled = await moved(before, "the wheel");
         // A trackpad gesture: two fingers up move them further.
         const pixel = (dy, phase) => ({ unit: "pixel", dy, phase, momentum: 0 });
-        await scroll([pixel(-40, 1), ...Array(10).fill(pixel(-40, 2)), pixel(0, 4)]);
+        await scroll([pixel(-40, 1), ...Array(10).fill(pixel(-40, 2)), { pause: 1200 }, pixel(0, 4)]);
         await moved(wheeled, "the trackpad");
         await app.capture(join(ctx.evidence, "show-grid-scrolled.png"));
         // End: the last slide chosen and on the screen; Home: the first back.
