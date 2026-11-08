@@ -644,3 +644,45 @@ pub fn differing_within_a_pixel(a: &image::RgbaImage, b: &image::RgbaImage) -> u
         .min()
         .unwrap_or(0)
 }
+
+/// The mockup's presentation with four animated shapes on its third slide (the frame
+/// 「뷰어 · 애니메이션 표시」): the title appears on the first click and the key figures fly in
+/// with it, the chart wipes in on the second and the note exits after it.
+pub fn animated_frame_deck(dir: &std::path::Path) -> PathBuf {
+    let root = frame_deck(dir, "분기 보고");
+    let file = root.join("slides/slide3.tsx");
+    let source = std::fs::read_to_string(&file).unwrap();
+    let source = source
+        .replace(
+            "import { Comment, Notes, P, Slide, Title }",
+            "import { Animate, Appear, Comment, FadeOut, FlyIn, Notes, P, Slide, TextBox, Title, Wipe }",
+        )
+        .replace(
+            "<Title>분기 핵심 지표</Title>",
+            "<Title key=\"제목\">분기 핵심 지표</Title>\n      <TextBox key=\"핵심 지표\" frame={{ x: \"2cm\", y: \"6cm\", width: \"10cm\", height: \"3cm\" }}>매출 412억</TextBox>\n      <TextBox key=\"분기 막대\" frame={{ x: \"2cm\", y: \"10cm\", width: \"12cm\", height: \"5cm\" }}>1분기 2분기 3분기</TextBox>\n      <TextBox key=\"설명\" frame={{ x: \"20cm\", y: \"10cm\", width: \"8cm\", height: \"5cm\" }}>신규 계약 34건</TextBox>\n      <Animate>\n        <Appear target=\"제목\" />\n        <FlyIn target=\"핵심 지표\" from=\"left\" start=\"withPrevious\" />\n        <Wipe target=\"분기 막대\" from=\"left\" />\n        <FadeOut target=\"설명\" start=\"afterPrevious\" />\n      </Animate>",
+        );
+    std::fs::write(&file, source).unwrap();
+    root
+}
+
+/// The frame deck exported to a PPTX file whose first slide holds three boxes, one click playing
+/// two effects of which the middle box's cannot be drawn (testing/e2e/web/skipped_element_deck.py).
+pub fn skipped_element_pptx(dir: &Path) -> PathBuf {
+    let root = frame_deck(dir, "분기 보고");
+    let files = slideglance_doc::read_folder(&root).unwrap();
+    let bytes = slideglance_doc::export_pptx(&files, ENTRY, Some(&common::app_fonts())).unwrap();
+    let exported = dir.join("frame.pptx");
+    std::fs::write(&exported, bytes).unwrap();
+    let out = dir.join("skipped.pptx");
+    let script =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing/e2e/web/skipped_element_deck.py");
+    let status = std::process::Command::new("python3")
+        .arg("-I")
+        .arg(script)
+        .arg(&exported)
+        .arg(&out)
+        .status()
+        .expect("python3 runs");
+    assert!(status.success());
+    out
+}

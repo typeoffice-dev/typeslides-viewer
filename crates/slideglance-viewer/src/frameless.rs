@@ -21,6 +21,7 @@
 
 mod args;
 mod deck;
+mod effects;
 mod info;
 mod ink;
 mod prompts;
@@ -34,6 +35,7 @@ pub use deck::{
     DeckChanges, DeckInfo, NoteParagraph, NoteRun, OutlineEntry, SectionInfo, SlideInfo,
     TransitionInfo,
 };
+pub use effects::{EffectInfo, EffectsEnd, EffectsError};
 use egui::{Context, Ui};
 pub use info::{Problem, Properties};
 pub use ink::{InkState, InkTarget, StrokeInfo};
@@ -157,6 +159,15 @@ pub enum FrameEvent {
     Media(MediaEvent),
     /// The page went into or left full screen, or the browser refused it.
     Fullscreen { on: bool, refused: bool },
+    /// The selection on the slide shown moved to a shape with an effect (`index` is its first
+    /// effect among the slide's rows and `shape` its id), or left every such shape (both none).
+    EffectSelected {
+        slide: usize,
+        index: Option<usize>,
+        shape: Option<String>,
+    },
+    /// The play of the slide's effects ended.
+    EffectsEnded(EffectsEnd),
 }
 
 /// Why a show ended.
@@ -291,6 +302,10 @@ pub(crate) struct Frame {
     pub(crate) end_reason: Option<ShowEnd>,
     /// The requests of a host for thumbnails and their answers.
     pub(crate) thumbnails: thumbnails::Thumbnails,
+    /// The slide and canvas selection the last `effectSelected` was decided for.
+    effect_seen: Option<(usize, Vec<slideglance_draw::NodeKey>)>,
+    /// The shape the last `effectSelected` named; none after one that named none.
+    effect_told: Option<String>,
 }
 
 impl Frame {
@@ -308,6 +323,12 @@ impl Frame {
                 self.push(FrameEvent::SlideDrawn(at));
             }
         }
+    }
+
+    /// Forgets which effect was told as selected: a new presentation starts a new telling.
+    pub(crate) fn forget_effects(&mut self) {
+        self.effect_seen = None;
+        self.effect_told = None;
     }
 
     pub(crate) fn push(&mut self, event: FrameEvent) {
@@ -351,7 +372,6 @@ pub fn disposition(command: Command) -> Disposition {
         }
         Command::Notes => Frame("the notes pane; the host draws the notes it reads"),
         Command::Comments => Frame("the comments pane"),
-        Command::Animations => Frame("the animation pane and the order tags on the slide"),
         Command::Presenter
         | Command::HidePresenter
         | Command::ShowPresenter
@@ -429,7 +449,8 @@ pub fn disposition(command: Command) -> Disposition {
         | Command::Ruler
         | Command::RulerTurnLeft
         | Command::RulerTurnRight
-        | Command::InkReplay => Runs,
+        | Command::InkReplay
+        | Command::Animations => Runs,
     }
 }
 
@@ -727,6 +748,7 @@ impl Viewer {
             self.frame.push(FrameEvent::DeckReady { slides });
         }
         self.frame.steps = self.show_steps();
+        self.note_effect_selection();
         let at = match self.show_position() {
             Some(slideglance_playback::Position::Step { slide, step, .. }) => Some((*slide, *step)),
             Some(slideglance_playback::Position::Transition { slide, .. }) => Some((*slide, 0)),
@@ -750,6 +772,30 @@ impl Viewer {
                 state: Box::new(state),
             });
         }
+    }
+}
+
+impl Viewer {
+    /// Tells a host when the canvas selection moves onto or off a shape with an effect. The
+    /// effects are read again only when the slide or the selection is not the one last decided
+    /// for, so a frame with the selection at rest compares two short lists.
+    fn note_effect_selection(&mut self) {
+        let seen = (self.slide, self.canvas.edit.selected.clone());
+        if self.frame.effect_seen.as_ref() == Some(&seen) {
+            return;
+        }
+        self.frame.effect_seen = Some(seen);
+        let now = self.selected_effect();
+        let shape = now.as_ref().map(|(_, shape)| shape.clone());
+        if shape == self.frame.effect_told {
+            return;
+        }
+        self.frame.effect_told = shape.clone();
+        self.frame.push(FrameEvent::EffectSelected {
+            slide: self.slide,
+            index: now.map(|(index, _)| index),
+            shape,
+        });
     }
 }
 

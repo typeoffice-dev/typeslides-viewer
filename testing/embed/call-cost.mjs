@@ -11,6 +11,10 @@
 //   the one before settled, and `canFrames` the frames the page drew meanwhile;
 // - `thumbnail` the same for a thumbnail already drawn (`view.thumbnail(0, 200)`), and
 //   `thumbnailBatch` what each costs when all are asked for at once, which settle in one frame;
+// - `effects`, `tags`, `select`, `play` the same for the animation display's calls on the first
+//   slide of the deck that has effects (`effects()` of the slide, `setAnimationTags` toggled,
+//   `selectEffect` alternating a shape and null, `playEffects` then `stopEffects` as one pair),
+//   0 for a deck with no animation, and `effectsSlide` the slide they ran on (-1 for none);
 // - `memoryMB` the size of the page's WebAssembly memories.
 //
 // The median of `--runs` runs is printed. The frame time is what a call costs when the page draws
@@ -109,6 +113,29 @@ try {
         const batch = (performance.now() - batchAt) / calls;
         const batchFrames = globalThis.frames.length - batchFrom;
         const med = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
+        // The animation display's calls, on the first slide that has effects.
+        let effectsSlide = -1;
+        for (let i = 0; i < view.state().slides && effectsSlide < 0; i++) {
+          if ((await view.effects(i)).length > 0) effectsSlide = i;
+        }
+        const animation = { effects: 0, tags: 0, select: 0, play: 0 };
+        if (effectsSlide >= 0) {
+          await view.goTo(effectsSlide, { drawn: true });
+          const shapes = (await view.effects()).map((r) => r.shape);
+          animation.effects = med((await timed(() => view.effects())).times);
+          animation.tags = med((await timed((i) => view.setAnimationTags(i % 2 === 0))).times);
+          await view.setAnimationTags(false);
+          animation.select = med((await timed((i) => view.selectEffect(i % 2 === 0 ? shapes[0] : null))).times);
+          await view.selectEffect(null);
+          animation.play = med(
+            (
+              await timed(async () => {
+                await view.playEffects();
+                await view.stopEffects();
+              })
+            ).times,
+          );
+        }
         return {
           idleFrames: still.length + 1,
           can: med(can.times),
@@ -118,6 +145,8 @@ try {
           thumbnailFrames: thumb.frames,
           thumbnailBatch: batch,
           batchFrames,
+          ...animation,
+          effectsSlide,
           memoryMB: 0,
         };
       },

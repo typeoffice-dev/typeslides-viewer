@@ -168,11 +168,15 @@ pub struct FrameState {
     /// Whether the rest of the deck is still being built after the slide a host asked for was
     /// shown: until it is, no command runs and the slides but that one are empty.
     pub building: bool,
+    /// Whether the order tags of the animations show on the slide.
+    pub animation_tags: bool,
+    /// Whether the slide's effects are playing on the canvas.
+    pub effects_playing: bool,
 }
 
 impl FrameState {
     /// The names of all the fields, in the order a state lists them.
-    pub const FIELDS: [&'static str; 16] = [
+    pub const FIELDS: [&'static str; 18] = [
         "slides",
         "hidden",
         "slide",
@@ -189,6 +193,8 @@ impl FrameState {
         "canUndo",
         "canRedo",
         "building",
+        "animationTags",
+        "effectsPlaying",
     ];
 
     /// The names of the fields that differ from `before`.
@@ -216,6 +222,14 @@ impl FrameState {
         note(self.can_undo != before.can_undo, "canUndo");
         note(self.can_redo != before.can_redo, "canRedo");
         note(self.building != before.building, "building");
+        note(
+            self.animation_tags != before.animation_tags,
+            "animationTags",
+        );
+        note(
+            self.effects_playing != before.effects_playing,
+            "effectsPlaying",
+        );
         changed
     }
 }
@@ -291,6 +305,8 @@ impl Viewer {
             can_undo: self.enabled(Command::UndoInk),
             can_redo: self.enabled(Command::RedoInk),
             building: self.is_building(),
+            animation_tags: self.animations_open(),
+            effects_playing: self.animations_playing(),
         }
     }
 }

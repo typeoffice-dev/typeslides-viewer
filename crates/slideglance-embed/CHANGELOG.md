@@ -7,6 +7,11 @@ workspace's.
 
 ### Added
 
+- The animation display: `view.setAnimationTags(on)` draws the order tags on the slide shown (and
+  `view.run("animations")` toggles them), `await view.effects(slide?)` reads a slide's effect rows,
+  `view.selectEffect(shape | null)` selects a shape with an effect on the canvas,
+  `view.playEffects({ from? })` and `view.stopEffects()` play and stop the slide's animations. The state
+  has `animationTags` and `effectsPlaying`, and the events `effectSelected` and `effectsEnded`.
 - `view.goTo(index, { drawn: true })` resolves to `{ slide }` once the slide is drawn on the canvas, and
   rejects with `cannot-draw` (the slide failed) or `superseded` (another slide was shown first); without
   the option `goTo` resolves at once with nothing, as before.

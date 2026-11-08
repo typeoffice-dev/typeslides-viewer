@@ -894,8 +894,13 @@ impl Viewer {
         }
         self.rebuilt(false);
         self.comments.open = self.settings.open_comments && !self.comments.threads.is_empty();
-        self.animations.open = self.settings.open_animations;
+        // A host of a frameless viewer decides the tags itself and keeps its choice across
+        // presentations.
+        if !self.frame.on {
+            self.animations.open = self.settings.open_animations;
+        }
         self.frame.opened += 1;
+        self.frame.forget_effects();
         self.frame.drawn = None;
         self.frame.shown_scale = None;
         self.frame.preparing.clear();
@@ -1337,7 +1342,11 @@ impl Viewer {
         // The slides are drawn again from this build, and say again what they cannot draw.
         self.slide_problem = None;
         self.skipped_seen.clear();
-        self.animations.rebuilt();
+        if self.animations.rebuilt() && self.frame.on {
+            self.frame.push(frameless::FrameEvent::EffectsEnded(
+                frameless::EffectsEnd::Rebuilt,
+            ));
+        }
         self.skipped_bar = None;
         let changed = !changes.is_empty();
         if changed {

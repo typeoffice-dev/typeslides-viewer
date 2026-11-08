@@ -53,7 +53,8 @@ fn optional<T: Into<JsValue>>(value: Option<T>) -> JsValue {
 }
 
 /// The state as the object a host reads: `{ slides, hidden, slide, mode, zoom, selection, find,
-/// show, showHidden, drawing, problems, ink, dirty, canUndo, canRedo }`.
+/// show, showHidden, drawing, problems, ink, dirty, canUndo, canRedo, building, animationTags,
+/// effectsPlaying }`.
 pub(super) fn state(state: &FrameState) -> JsValue {
     let o = Object::new();
     set(&o, "slides", state.slides as f64);
@@ -82,6 +83,8 @@ pub(super) fn state(state: &FrameState) -> JsValue {
     set(&o, "canUndo", state.can_undo);
     set(&o, "canRedo", state.can_redo);
     set(&o, "building", state.building);
+    set(&o, "animationTags", state.animation_tags);
+    set(&o, "effectsPlaying", state.effects_playing);
     o.into()
 }
 
@@ -361,6 +364,12 @@ pub(super) fn event(event: &FrameEvent) -> JsValue {
             set(&o, "id", media.id.as_str());
             o
         }
+        FrameEvent::EffectSelected {
+            slide,
+            index,
+            shape,
+        } => super::animations::selected_event(*slide, *index, shape.as_deref()),
+        FrameEvent::EffectsEnded(reason) => super::animations::ended_event(*reason),
         FrameEvent::Fullscreen { on, refused } => {
             let o = Object::new();
             set(&o, "type", "fullscreen");
