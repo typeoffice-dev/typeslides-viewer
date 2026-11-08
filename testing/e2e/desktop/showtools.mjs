@@ -313,7 +313,7 @@ export const showToolsScenarios = [
         const wheeled = await moved(before, "the wheel");
         // A trackpad gesture: two fingers up move them further.
         const pixel = (dy, phase) => ({ unit: "pixel", dy, phase, momentum: 0 });
-        await scroll([pixel(-40, 1), ...Array(10).fill(pixel(-40, 2)), { pause: 1200 }, pixel(0, 4)]);
+        await scroll([pixel(-40, 1), ...Array(10).fill(pixel(-40, 2)), pixel(0, 4)]);
         await moved(wheeled, "the trackpad");
         await app.capture(join(ctx.evidence, "show-grid-scrolled.png"));
         // End: the last slide chosen and on the screen; Home: the first back.
@@ -336,6 +336,60 @@ export const showToolsScenarios = [
         await app.key(KEY_CODES.Enter, [], "Return over the grid");
         await app.waitGone({ role: "AXButton", name: "1" }, "the grid closed by Return", 10000);
         await app.until(`the show on slide ${last}`, async () => Boolean(await app.find({ role: "AXImage", name: `슬라이드 ${last}` })), 15000);
+        await app.key(KEY_CODES.Escape, [], "Esc");
+        await app.until("the show ended", async () => (await app.window()).frame[2] < screen[2] - 1, 10000);
+      });
+    },
+  },
+  {
+    // A trackpad flick whose events reach the window together, as they do on a slow frame: the
+    // moves and the end of one gesture land in one frame, and the grid still scrolls by them.
+    id: "desktop/show-grid-flick",
+    async run(ctx) {
+      const deck = ctx.copy(ctx.decks.featureFolder, "feature-deck");
+      await using(await start(ctx, { args: [deck] }), async (app) => {
+        const [, last] = await app.until("the feature deck built", async () => {
+          const at = await position(ctx, app);
+          return at?.[1] > 16 ? at : null;
+        }, 180000);
+        await settle(1500);
+        const screen = (await app.driver.ask({ op: "screens" })).screens[0].frame;
+        await app.key(KEY_CODES.Enter, ["cmd", "shift"], "「처음부터」");
+        await app.until("the show on the whole screen", async () => {
+          const now = await app.window();
+          return now.ok && now.frame[2] >= screen[2] - 1 && now.frame[3] >= screen[3] - 1 ? now : null;
+        }, 60000);
+        await settle(2000);
+        const w = await app.window();
+        await app.key(KEY_CODES.G, [], "G");
+        await app.waitFor({ role: "AXButton", name: "1" }, "the grid's slide 1", 30000);
+        await settle(1500);
+        const rowsAt = async () => {
+          const drawn = (await app.all({ role: "AXButton" }))
+            .map((b) => ({ n: Number.parseInt(String(b.title ?? b.description ?? ""), 10), frame: b.frame }))
+            .filter((b) => Number.isInteger(b.n) && b.frame)
+            .sort((p, q) => p.n - q.n);
+          const first = drawn[0];
+          const pitch = drawn.find((b) => b.n === first.n + 4);
+          const row = pitch ? pitch.frame[1] - first.frame[1] : first.frame[3];
+          return first.frame[1] - Math.floor((first.n - 1) / 4) * row;
+        };
+        const before = await rowsAt();
+        const at = { x: w.frame[0] + w.frame[2] / 2, y: w.frame[1] + w.frame[3] / 2 };
+        const pixel = (dy, phase) => ({ unit: "pixel", dy, phase, momentum: 0 });
+        // The start, the moves and the end follow each other within a few milliseconds.
+        const r = await app.driver.ask({ op: "scroll", ...at, events: [pixel(-40, 1), ...Array(10).fill(pixel(-40, 2)), pixel(0, 4)], gap: 1 });
+        if (!r.ok) throw new StepError("the scroll events were not posted");
+        let now = before;
+        await app
+          .until("the grid's rows moved by the flick", async () => {
+            now = await rowsAt();
+            return now < before - 50;
+          }, 10000)
+          .catch(() => {
+            throw new StepError(`a flick left the grid's rows in place (at ${before}, then ${now})`);
+          });
+        await app.key(KEY_CODES.Escape, [], "Esc");
         await app.key(KEY_CODES.Escape, [], "Esc");
         await app.until("the show ended", async () => (await app.window()).frame[2] < screen[2] - 1, 10000);
       });

@@ -624,6 +624,9 @@
     "desktop/show-grid-scroll": {
       "covers": []
     },
+    "desktop/show-grid-flick": {
+      "covers": []
+    },
     "desktop/show-pen": {
       "covers": [
         "command:go-to-number@desktop",
