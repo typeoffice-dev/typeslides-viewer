@@ -17,9 +17,9 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
-use std::sync::Mutex;
-#[cfg(not(target_arch = "wasm32"))]
 use std::sync::mpsc::{self, Receiver, Sender};
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::{Condvar, Mutex};
 #[cfg(not(target_arch = "wasm32"))]
 use std::thread::JoinHandle;
 
@@ -51,6 +51,73 @@ pub const IMAGE_BUDGET: usize = 256 << 20;
 /// The most layers of played scenes the threads draw at once: a scene drawn ahead asks for
 /// the layers it lacks together, the change between two slides two of them.
 pub const LAYERS_IN_FLIGHT: usize = 16;
+
+/// A drawing whose target takes at least this many bytes is a large one: a slide at a show's
+/// size, not a preview of the list. The raster backend's filters work on planes of four 32-bit
+/// floats a pixel (16 bytes against the target's 4), so a large drawing with a shadow or a glow
+/// holds several hundred MB while it runs.
+#[cfg(not(target_arch = "wasm32"))]
+const LARGE_DRAW_BYTES: usize = 16 << 20;
+
+/// How many large drawings run at once in the whole app, however many threads draw: four of
+/// them at a show's size held more than a gigabyte of filter planes together.
+#[cfg(not(target_arch = "wasm32"))]
+const LARGE_DRAWS_AT_ONCE: usize = 1;
+
+/// The drawings of the large ones running now, and the threads waiting for a place among them.
+#[cfg(not(target_arch = "wasm32"))]
+struct Gate {
+    running: Mutex<usize>,
+    freed: Condvar,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+static LARGE_DRAWS: Gate = Gate {
+    running: Mutex::new(0),
+    freed: Condvar::new(),
+};
+
+/// A place among the large drawings, held while one runs.
+#[cfg(not(target_arch = "wasm32"))]
+struct Place(Option<&'static Gate>);
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Place {
+    /// Waits for a place when a drawing of `bytes` is a large one; a small drawing takes none.
+    fn take(bytes: usize) -> Self {
+        if bytes < LARGE_DRAW_BYTES {
+            return Self(None);
+        }
+        let gate = &LARGE_DRAWS;
+        // A poisoned count is one a panicking thread left, whose place its drop gave back.
+        let mut running = gate
+            .running
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        while *running >= LARGE_DRAWS_AT_ONCE {
+            running = gate
+                .freed
+                .wait(running)
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+        }
+        *running += 1;
+        Self(Some(gate))
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Drop for Place {
+    fn drop(&mut self) {
+        if let Some(gate) = self.0 {
+            let mut running = gate
+                .running
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            *running -= 1;
+            gate.freed.notify_one();
+        }
+    }
+}
 
 /// What the drawing threads draw from: one build's deck and the faces its words are drawn
 /// in, both shared with the screen that shows the build, so making one copies nothing.
@@ -556,6 +623,13 @@ fn drawer(
                     drawn: None,
                     ..job.clone()
                 };
+                let bytes = job
+                    .sizes
+                    .iter()
+                    .map(|([w, h], _)| w.saturating_mul(*h).saturating_mul(4))
+                    .max()
+                    .unwrap_or(0);
+                let _place = Place::take(bytes);
                 let drawn = catch_unwind(AssertUnwindSafe(|| {
                     draw_job(&source.deck, &source.fonts.options(), images, job)
                 }));
@@ -565,6 +639,12 @@ fn drawer(
                 }))
             }
             Work::Layer(job) => {
+                let [left, top, right, bottom] = job.target;
+                let bytes = right
+                    .saturating_sub(left)
+                    .saturating_mul(bottom.saturating_sub(top))
+                    .saturating_mul(4);
+                let _place = Place::take(bytes);
                 let drawn = catch_unwind(AssertUnwindSafe(|| draw_layer(&job)));
                 Answer::Layer(drawn.unwrap_or(LayerLanded {
                     id: job.id,
@@ -587,6 +667,34 @@ mod tests {
     use slideglance_draw::{DisplayList, Fill, FillRule, Paint, Path, PathItem, Rect};
 
     use super::*;
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn large_drawings_run_at_most_a_few_at_once_and_small_ones_never_wait() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let now = AtomicUsize::new(0);
+        let most = AtomicUsize::new(0);
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(|| {
+                    let _place = Place::take(LARGE_DRAW_BYTES);
+                    let n = now.fetch_add(1, Ordering::SeqCst) + 1;
+                    most.fetch_max(n, Ordering::SeqCst);
+                    std::thread::sleep(Duration::from_millis(20));
+                    now.fetch_sub(1, Ordering::SeqCst);
+                });
+            }
+        });
+        assert_eq!(most.load(Ordering::SeqCst), LARGE_DRAWS_AT_ONCE);
+        // Every place is given back, and a small drawing takes none.
+        let held: Vec<Place> = (0..LARGE_DRAWS_AT_ONCE)
+            .map(|_| Place::take(LARGE_DRAW_BYTES))
+            .collect();
+        let small = Place::take(LARGE_DRAW_BYTES - 1);
+        assert!(small.0.is_none());
+        drop(held);
+    }
 
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
