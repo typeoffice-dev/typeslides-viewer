@@ -78,7 +78,9 @@ export const MENU_PROBE = { x: 170, y: 45, width: 1, height: 1 };
 /** Whether a screenshot of [`MENU_PROBE`] shows the open menu: its white, not the toolbar. */
 export function menuOpen(png) {
   const [r, g, b] = decodePng(png).pixels;
-  return Math.min(r, g, b) >= 245;
+  // The page's body below the toolbar reads 244 or 245 as its colour settles, so the menu's white
+  // is told from it by a margin.
+  return Math.min(r, g, b) >= 250;
 }
 
 /** The width, height and RGBA bytes of an 8-bit, non-interlaced PNG (Chrome's screenshots). */
