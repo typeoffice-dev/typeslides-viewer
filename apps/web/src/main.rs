@@ -73,6 +73,7 @@ mod web {
         Listener, browser_languages, claim_keys, coarse_pointer, count_clicks, fine_pointer,
         fit_canvas, give_keyboard_on_tap, reduced_motion, track_pen,
     };
+    use slideglance_viewer::wheel::WheelEnds;
     use slideglance_viewer::{
         AheadLimits, OpenAgain, OpenRequest, View, Viewer, place_message, pptx_download_notice,
     };
@@ -173,16 +174,19 @@ mod web {
         /// The canvas the viewer draws in, whose backing store the page keeps at its size on
         /// the screen in device pixels ([`fit_canvas`]).
         canvas: web_sys::HtmlCanvasElement,
+        /// The ends of scroll gestures held a frame, so that a slow frame does not discard the moves.
+        wheel: WheelEnds,
     }
 
     impl App for Page {
         /// Hands egui the page's safe-area insets each frame, which its content rect leaves out
         /// and the viewer's bars keep their content out of (viewer.md 「너비 등급과 터치 배치」
         /// 웹 페이지).
-        fn raw_input_hook(&mut self, _ctx: &Context, raw_input: &mut RawInput) {
+        fn raw_input_hook(&mut self, ctx: &Context, raw_input: &mut RawInput) {
             if let Some(insets) = safe_area() {
                 raw_input.safe_area_insets = Some(insets);
             }
+            self.wheel.apply(ctx, raw_input);
         }
 
         fn logic(&mut self, ctx: &Context, _frame: &mut Frame) {
@@ -583,6 +587,7 @@ mod web {
                     fonts_marked: false,
                     started: false,
                     told_making: false,
+                    wheel: WheelEnds::default(),
                     full_screen: false,
                     canvas: drawn_in,
                 }))

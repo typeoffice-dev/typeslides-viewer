@@ -140,6 +140,7 @@ mod web_address;
 pub mod web_media;
 #[cfg(target_arch = "wasm32")]
 pub mod web_page;
+pub mod wheel;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod window_place;
 #[cfg(not(target_arch = "wasm32"))]
