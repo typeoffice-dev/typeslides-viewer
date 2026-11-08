@@ -275,7 +275,7 @@ func scroll(at: CGPoint, events: [[String: Any]], gap: Int) -> Bool {
 /// the session's pointer). Unlike `scroll` it leaves the pointer where it put it: its place is
 /// what the scenario tests.
 /// The time the window is given to draw a frame after a pointer move, in microseconds.
-let POINTER_FRAME_PAUSE: useconds_t = 300_000
+let POINTER_FRAME_PAUSE: useconds_t = 600_000
 
 func pointer(at: CGPoint, click: Bool, secondary: Bool = false, mods: [String] = []) -> Bool {
     let flags = mods.reduce(CGEventFlags()) { $0.union(keyMods[$1] ?? []) }
@@ -337,7 +337,7 @@ func clicks(at: CGPoint, count: Int) -> Bool {
             e.post(tap: .cghidEventTap)
             // Each press and release has a frame of its own (a double click's interval is
             // still far under the system's).
-            usleep(120_000)
+            usleep(40_000)
         }
     }
     logEvent("pointer \(count) clicks at \(at.x),\(at.y)", to: pid)
