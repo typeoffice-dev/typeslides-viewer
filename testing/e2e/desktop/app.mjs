@@ -31,6 +31,9 @@ const BUNDLE_ID = "dev.slideglance.viewer.e2e";
 /// The code-signing identity the scratch bundle is signed with on every run: a self-signed
 /// certificate of this Mac's login keychain (`signing-identity.sh` makes it). Its private key
 /// stays in that keychain, never in a repository or a release.
+/// How long the viewer is asked for the front again before a step fails.
+export const FRONT_RESTORE_MS = 3000;
+
 export const SIGNING_IDENTITY = "SlideGlance E2E";
 
 /// How long the launcher may take to start a viewer (it gives up after 60 s itself).
@@ -241,6 +244,25 @@ export class App {
     this.fronts = [...(this.fronts ?? []), name];
   }
 
+  /// Before a step posts input or takes a picture: when another app holds the front, says which
+  /// one, brings the viewer (this lane's own process) forward again and waits until it is in
+  /// front; fails by name when it does not come. Input posted while another app is in front
+  /// reaches that app's window, and a window behind another gives no picture.
+  async ensureFront(step) {
+    let now = await this.driver.ask({ op: "front" });
+    if (now.pid === this.pid || (this.fronts ?? []).includes(now.name)) return;
+    const first = now.name;
+    console.log(`⚠ ${first} held the front before ${step}; the viewer was brought forward again`);
+    const end = Date.now() + FRONT_RESTORE_MS;
+    while (Date.now() < end) {
+      await this.driver.ask({ op: "activate", pid: this.pid });
+      await sleep(150);
+      now = await this.driver.ask({ op: "front" });
+      if (now.pid === this.pid) return;
+    }
+    throw new StepError(`${step}: ${first} took the front from the viewer and ${now.name} held it ${FRONT_RESTORE_MS} ms after it was asked to give it back`);
+  }
+
   async checkFocus(step) {
     const now = await this.driver.ask({ op: "front" });
     if (now.pid !== this.pid && !(this.fronts ?? []).includes(now.name)) {
@@ -323,6 +345,7 @@ export class App {
 
   /// Posts the key `code` (a macOS virtual key code) with `mods` to the app's process.
   async key(code, mods = [], step) {
+    await this.ensureFront(step ?? `key ${code}`);
     await this.driver.ask({ op: "key", code, mods });
     await this.checkFocus(step ?? `key ${mods.join("+")}${mods.length ? "+" : ""}${code}`);
   }
@@ -330,6 +353,7 @@ export class App {
   /// Moves the pointer to the screen point (x, y), or with `click` presses and releases the left
   /// button where it stands.
   async pointer(x, y, click = false, step, secondary = false, mods = []) {
+    await this.ensureFront(step ?? `pointer at ${x},${y}`);
     const r = await this.driver.ask({ op: "pointer", x, y, click, secondary, mods });
     if (!r.ok) throw new StepError(`${step ?? "pointer"} at ${x},${y}: ${r.error ?? "not posted"}`);
     await this.checkFocus(step ?? `pointer at ${x},${y}`);
@@ -338,6 +362,7 @@ export class App {
   /// Presses the left button `count` times in a row (2: a double click) at the screen point
   /// (x, y), where the pointer was moved first.
   async clicks(x, y, count, step) {
+    await this.ensureFront(step ?? `${count} clicks at ${x},${y}`);
     const r = await this.driver.ask({ op: "clicks", x, y, count });
     if (!r.ok) throw new StepError(`${step ?? "clicks"} at ${x},${y}: ${r.error ?? "not posted"}`);
     await this.checkFocus(step ?? `${count} clicks at ${x},${y}`);
@@ -345,6 +370,7 @@ export class App {
 
   /// Drags with the left button from the screen point `from` to `to`.
   async drag(from, to, step) {
+    await this.ensureFront(step ?? `drag ${from} to ${to}`);
     const r = await this.driver.ask({ op: "drag", x: from[0], y: from[1], x2: to[0], y2: to[1] });
     if (!r.ok) throw new StepError(`${step ?? "drag"} ${from} to ${to}: ${r.error ?? "not posted"}`);
     await this.checkFocus(step ?? `drag ${from} to ${to}`);
@@ -353,6 +379,7 @@ export class App {
   /// Drags with the left button through the screen points `points` ([[x, y], ...]); with
   /// `release` false the button stays down at the last point (`release` lets it go there).
   async path(points, step, release = true, gapMs = 30) {
+    await this.ensureFront(step ?? `a path of ${points.length} points`);
     const r = await this.driver.ask({ op: "path", points, release, gapMs });
     if (!r.ok) throw new StepError(`${step ?? "path"} of ${points.length} points: ${r.error ?? "not posted"}`);
     await this.checkFocus(step ?? `a path of ${points.length} points`);
@@ -360,6 +387,7 @@ export class App {
 
   /// Lets the left button go at the screen point (x, y), after a `path` that held it.
   async release(x, y, step) {
+    await this.ensureFront(step ?? `release at ${x},${y}`);
     const r = await this.driver.ask({ op: "button", x, y, down: false });
     if (!r.ok) throw new StepError(`${step ?? "release"} at ${x},${y}: not posted`);
     await this.checkFocus(step ?? `release at ${x},${y}`);
@@ -401,6 +429,7 @@ export class App {
   /// frame, texts } with `frame` in points and the texts the window publishes; written to
   /// `file`.
   async capture(file) {
+    await this.ensureFront("capture");
     let w = await this.window();
     let number = mainNumber(w.windows);
     if (!number) throw new StepError("capture: the window has no window number");
@@ -410,7 +439,8 @@ export class App {
         break;
       } catch (e) {
         if (tries >= CAPTURE_TRIES) {
-          throw new StepError(`capture: the window ${number} gave no image in ${CAPTURE_TRIES} tries: ${e.message}`);
+          const front = await this.driver.ask({ op: "front" });
+          throw new StepError(`capture: the window ${number} gave no image in ${CAPTURE_TRIES} tries (front: ${front.name}, the viewer's windows: ${JSON.stringify(w.windows)}): ${e.message}`);
         }
         // The window is brought forward again and its number read anew: the system makes no
         // image of a window that is behind another or has changed its number.
