@@ -18,11 +18,12 @@
 // carries (`sips --matchTo`) before it is compared, as PowerPoint's captures are.
 
 import { execFileSync } from "node:child_process";
-import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { readPng } from "../lib/png.mjs";
-import { mainNumber } from "./app.mjs";
+import { StepError, mainNumber } from "./app.mjs";
 import { DECK_NAME, KEY_CODES, attempts, check, settle, start, using } from "./helpers.mjs";
 
 /// The cell the pictures are compared in, in points, and the mean channel difference over the
@@ -108,6 +109,9 @@ const SRGB = "/System/Library/ColorSync/Profiles/sRGB Profile.icc";
 /// measurement is taken again until one does.
 const MORPH_ATTEMPTS = 6;
 
+/// How often the playback's captures are taken again when none fell inside the fade (see `show-playback`).
+const PLAYBACK_ATTEMPTS = 4;
+
 /// The window's pixels, written beside `file` as an uncompressed TIFF (`${file}.tiff`, a third of
 /// the time a PNG takes to write, so more captures fall inside a short change); `toSrgb` makes
 /// `file` of it.
@@ -121,6 +125,27 @@ function grab(number, file) {
     } catch (e) {
       if (tries >= 4) throw e;
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250 * tries);
+    }
+  }
+}
+
+/// [`grab`] that, when the window gives no image in its own tries, brings the viewer to the front
+/// again (the lane's own process), reads the window's number anew and tries again, at most
+/// `RECAPTURES` times; the retries are counted in the scenario's notes.
+const RECAPTURES = 5;
+async function grabAgain(ctx, app, number, file) {
+  let current = number;
+  for (let retry = 0; ; retry++) {
+    try {
+      grab(current, file);
+      if (retry > 0) ctx.rec.notes.push(`${retry} capture retr${retry === 1 ? "y" : "ies"} after "could not create image from window" (window ${number}, then ${current})`);
+      return current;
+    } catch (e) {
+      if (retry >= RECAPTURES) throw e;
+      await app.ensureFront(`capture retry ${retry + 1}`);
+      const w = await app.window();
+      current = mainNumber(w.windows) ?? current;
+      await sleep(300);
     }
   }
 }
@@ -148,9 +173,47 @@ function region(image, scale, slide, rect) {
 
 const far = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
 
-/// Gives 「처음부터」 again and again until the show takes the screen, then 「다음」 three times,
-/// each changing the slide drawn within 10 s, and ends the show.
-async function showAndStep(ctx, app, name, evidence) {
+/// The settled picture of every step of the first `slides` slides of the deck `source`, as sg
+/// draws them ten seconds into each step: `states.get("<slide>:<step>")` is the picture's hash,
+/// `steps.get(slide)` the slide's step count (sg names it when a step past the last is asked).
+/// Two steps with the same hash change no pixel once their animations end.
+function settledSteps(ctx, source, slides, folder) {
+  const sg = ctx.sg;
+  check(sg, ctx.sgMissing);
+  mkdirSync(folder, { recursive: true });
+  const pptx = join(folder, "deck.pptx");
+  execFileSync(sg, ["export", source, pptx], { stdio: "pipe" });
+  const steps = new Map();
+  for (let n = 1; n <= slides; n++) {
+    try {
+      execFileSync(sg, ["render", pptx, "--out", join(folder, "probe"), "--format", "png", "--at", `${n},9999,0`], { stdio: "pipe" });
+    } catch (e) {
+      const m = /has (\d+) step/.exec(String(e.stderr ?? e.message));
+      if (m) steps.set(n, Number(m[1]));
+      else if (/no slide|slide \d+ is not/i.test(String(e.stderr ?? ""))) break;
+      else throw e;
+    }
+  }
+  const args = [];
+  for (const [n, count] of steps) for (let k = 0; k < count; k++) args.push("--at", `${n},${k},10000`);
+  const out = join(folder, "settled");
+  rmSync(out, { recursive: true, force: true });
+  execFileSync(sg, ["render", pptx, "--out", out, "--format", "png", ...args], { stdio: "pipe", maxBuffer: 1 << 28 });
+  const states = new Map();
+  for (const file of readdirSync(out)) {
+    const m = /^slide-(\d+)-step-(\d+)-10000ms\.png$/.exec(file);
+    if (m) states.set(`${m[1]}:${m[2]}`, createHash("sha256").update(readFileSync(join(out, file))).digest("hex"));
+  }
+  return { steps, states };
+}
+
+/// Gives 「처음부터」 again and again until the show takes the screen, then 「다음」 twelve times.
+/// The count of presses the app received and the step each reached is proven by the viewer's
+/// own log of the show (the presses are the app's, one step each); this checks what the window
+/// draws: after each press the window settles, and its picture differs from the settled picture
+/// before it, except where sg draws the two steps the show stands between identically (a step
+/// whose animation ends where the step before ended), where it equals it.
+async function showAndStep(ctx, app, name, evidence, source) {
   const began = Date.now();
   await app.until(`the show of ${name} started as soon as it opened`, async () => {
     await app.key(KEY_CODES.Enter, ["cmd", "shift"]);
@@ -161,16 +224,46 @@ async function showAndStep(ctx, app, name, evidence) {
   // The window takes the screen in an animation; the picture is read once it stands.
   await settle(name.endsWith("-quick") ? 0 : 1500);
   const whole = (shot) => cells(shot.image, shot.scale, [0, 0, shot.frame[2], shot.frame[3]], CELL);
-  let before = await app.capture(join(evidence, `${name}-0.png`));
+  const plan = settledSteps(ctx, source, 14, join(evidence, `${name}-sg`));
+  const slideShown = async (from) => {
+    for (let n = from; n < from + 4; n++) {
+      if (await app.find({ role: "AXImage", name: ctx.t("viewer-slides-shown", { number: n }) })) return n;
+    }
+    return null;
+  };
+  // The picture the window stands at once it has stopped changing (the tools bar hides on its
+  // own a few seconds in), at most `ms`.
+  const settled = async (file, ms) => {
+    let last = await app.capture(join(evidence, file));
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      await sleep(400);
+      const next = await app.capture(join(evidence, file));
+      if (difference(whole(next), whole(last)).share === 0) return next;
+      last = next;
+    }
+    throw new StepError(`${name}: the window never stood still (${file})`);
+  };
+  let before = await settled(`${name}-0.png`, 20000);
+  let at = { slide: (await slideShown(1)) ?? 1, step: 0 };
   for (let n = 1; n <= 12; n++) {
     await app.key(KEY_CODES.Space, [], "「다음」");
     const pressed = Date.now();
-    let after;
-    await app.until(`${name}: the slide drawn after 「다음」 ${n}`, async () => {
-      after = await app.capture(join(evidence, `${name}-${n}.png`));
-      return difference(whole(after), whole(before)).share > 0;
-    }, 10000);
-    ctx.rec.notes.push(`${name}: 「다음」 ${n} drawn ${Date.now() - pressed} ms after the press`);
+    const after = await settled(`${name}-${n}.png`, 20000);
+    const shown = await slideShown(at.slide);
+    const now = shown === null ? null : { slide: shown, step: shown === at.slide ? at.step + 1 : 0 };
+    const was = plan.states.get(`${at.slide}:${at.step}`);
+    const will = now && plan.states.get(`${now.slide}:${now.step}`);
+    const changed = difference(whole(after), whole(before)).share > 0;
+    if (was && will && was === will) {
+      // The step changes no pixel once it has played: the settled window is the settled one before.
+      check(!changed, `${name}: 「다음」 ${n} changed the picture though sg draws step ${now.step} of slide ${now.slide} as step ${at.step} of slide ${at.slide}`);
+      ctx.rec.notes.push(`${name}: 「다음」 ${n} (slide ${now.slide}, step ${now.step}) draws the picture of the step before, as sg does`);
+    } else {
+      check(changed, `${name}: the slide drawn after 「다음」 ${n} (slide ${now?.slide ?? "?"}, step ${now?.step ?? "?"})`);
+    }
+    ctx.rec.notes.push(`${name}: 「다음」 ${n} settled ${Date.now() - pressed} ms after the press`);
+    if (now) at = now;
     before = after;
   }
   await app.key(KEY_CODES.Escape, [], "Esc");
@@ -241,7 +334,10 @@ export const playbackScenarios = [
       const first = ref("slide-1-step-2-0ms.png");
       const slidePx = [first.width, first.height];
 
-      await using(await start(ctx, { args: [deck] }), async (app) => {
+      // A capture takes 0.7 to 1.3 s on this machine and the fade lasts 1 s, so an attempt's first
+      // capture sometimes comes after it: the measurement is made again, as the morph's is, and every
+      // attempt's failure is in the notes.
+      await attempts(ctx, "playback", PLAYBACK_ATTEMPTS, async () => using(await start(ctx, { args: [deck] }), async (app) => {
         await settle(1500);
         // 「처음부터」: the show takes the whole screen.
         await app.key(KEY_CODES.Enter, ["cmd", "shift"], "「처음부터」");
@@ -370,7 +466,7 @@ export const playbackScenarios = [
         powerpoint(fadeShots, "s1-k2-t", "fade");
         powerpoint(pushShots, "s2-tr-t", "push");
         await app.key(KEY_CODES.Escape, [], "Esc");
-      });
+      }));
     },
   },
   {
@@ -385,7 +481,21 @@ export const playbackScenarios = [
       const builder = join(dirname(ctx.decks.quarterly), "..", "..");
       const dir = ctx.folder("colour");
       const deck = join(dir, "colours.pptx");
-      copyFileSync(join(builder, "testing", "vrt", "cases", "playback-colours", "deck.pptx"), deck);
+      // The slide moves on by its own timing 3 s in, so the end frame of the colour change stands
+      // for 2 s; a capture takes 0.7 to 1.3 s, so the first one sometimes came after it. The slide
+      // here waits 9 s, and the end frame stands for 8.
+      execFileSync("python3", ["-I", "-c", `
+import sys, zipfile
+src, dst = sys.argv[1:3]
+with zipfile.ZipFile(src) as z, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as out:
+    for item in z.infolist():
+        data = z.read(item.filename)
+        if item.filename == "ppt/slides/slide1.xml":
+            text = data.decode("utf-8")
+            assert 'advTm="3000"' in text, item.filename
+            data = text.replace('advTm="3000"', 'advTm="9000"', 1).encode("utf-8")
+        out.writestr(item, data)
+`, join(builder, "testing", "vrt", "cases", "playback-colours", "deck.pptx"), deck]);
       const evidence = join(ctx.evidence, "colour");
       mkdirSync(evidence, { recursive: true });
       const refs = join(dir, "refs");
@@ -402,7 +512,7 @@ export const playbackScenarios = [
         });
         await settle(1500);
         const w = await app.window();
-        const number = mainNumber(w.windows);
+        let number = mainNumber(w.windows);
         check(number, "the show's window has no window number");
         const size = [w.frame[2], w.frame[3]];
         const slide = fitted(size, slidePx);
@@ -421,7 +531,7 @@ export const playbackScenarios = [
         const began = Date.now();
         while (Date.now() - began < 1500) {
           const file = join(evidence, `after-${files.length}.png`);
-          grab(number, file);
+          number = await grabAgain(ctx, app, number, file);
           files.push(file);
         }
         let toEnd = null;
@@ -475,14 +585,22 @@ with zipfile.ZipFile(src) as z, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) 
             text = data.decode("utf-8")
             assert 'advTm="1000"' in text, item.filename
             data = text.replace('advTm="1000"', 'advTm="4000"', 1).encode("utf-8")
+        if item.filename in ("ppt/slides/slide10.xml", "ppt/slides/slide12.xml"):
+            # The morph lasts 6 s instead of 2: a capture takes 0.7 to 1.3 s on this machine, so a
+            # window of 2 s holds one or two of them and only some attempts have one at its middle.
+            text = data.decode("utf-8")
+            assert 'p14:dur="2000"' in text and 'advTm="2000"' in text, item.filename
+            data = text.replace('p14:dur="2000"', 'p14:dur="6000"', 1).replace('advTm="2000"', 'advTm="6000"', 1).encode("utf-8")
         out.writestr(item, data)
 `, original, deck]);
       const evidence = join(ctx.evidence, "morph");
       mkdirSync(evidence, { recursive: true });
       const refs = join(dir, "refs");
       const fonts = { ...process.env, SLIDEGLANCE_FONTS: ctx.lane.fonts };
-      execFileSync(sg, ["render", original, "--out", refs, "--format", "png", "--scale", "1",
-        "--transition", "10", "1000", "--transition", "12", "1000",
+      // The frames of each morph at every half second of its 6 s, drawn from the deck the show plays.
+      const MORPH_TIMES = Array.from({ length: 11 }, (_, i) => 500 + i * 500);
+      execFileSync(sg, ["render", deck, "--out", refs, "--format", "png", "--scale", "1",
+        ...MORPH_TIMES.flatMap((t) => ["--transition", "10", String(t), "--transition", "12", String(t)]),
         "--at", "9,0,0", "--at", "10,0,0", "--at", "11,0,0", "--at", "12,0,0"], { env: fonts });
       const ref = (name) => readPng(join(refs, `${name}.png`));
       // The deck's slides move on by their own timings, so each morph is shown from its own
@@ -501,16 +619,17 @@ with zipfile.ZipFile(src) as z, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) 
           let number = mainNumber(w.windows);
           check(number, "the show's window has no window number");
           const size = [w.frame[2], w.frame[3]];
-          const mid = ref(`transition-${into}-1000ms`);
+          const mid = ref(`transition-${into}-3000ms`);
           const slidePx = [mid.width, mid.height];
           const slide = fitted(size, slidePx);
           const grid = (png) => cells(png, slidePx[0] / slide[2], [0, 0, slide[2], slide[3]], CELL);
-          const [middle, before, after] = [grid(mid), grid(ref(`slide-${from}-step-0-0ms`)), grid(ref(`slide-${into}-step-0-0ms`))];
+          const frames = MORPH_TIMES.map((t) => grid(ref(`transition-${into}-${t}ms`)));
+          const [before, after] = [grid(ref(`slide-${from}-step-0-0ms`)), grid(ref(`slide-${into}-step-0-0ms`))];
           // The captures are taken first and converted after the change: a whole-screen
           // capture converted in the loop takes longer than the morph lasts.
           const files = [];
           const began = Date.now();
-          while (Date.now() - started < 9000) {
+          while (Date.now() - started < 13000) {
             const file = join(evidence, `${name}-${files.length}.png`);
             try {
               grab(number, file);
@@ -522,19 +641,29 @@ with zipfile.ZipFile(src) as z, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) 
             files.push(file);
           }
           ctx.rec.notes.push(`${name}: ${files.length} captures in ${Date.now() - began} ms`);
+          // Each capture is given to the nearest of sg's frames of the morph; the captures inside the
+          // morph are those nearer one of them than to either slide at rest.
           let best = null;
+          let inside = 0;
           for (const file of files) {
             toSrgb(file);
             const image = readPng(file);
             const own = cells(image, image.width / size[0], slide, CELL);
-            const d = difference(own, middle);
-            if (!best || d.mean < best.toMiddle.mean) {
-              best = { toMiddle: d, toBefore: difference(own, before), toAfter: difference(own, after) };
+            let nearest = null;
+            frames.forEach((f, i) => {
+              const d = difference(own, f);
+              if (!nearest || d.mean < nearest.mean) nearest = { ...d, t: MORPH_TIMES[i] };
+            });
+            const [toBefore, toAfter] = [difference(own, before), difference(own, after)];
+            // A capture of the morph is nearer one of its frames than either slide at rest; one of
+            // a slide at rest (the outgoing before it, the incoming after it) is not.
+            if (nearest.mean < toBefore.mean && nearest.mean < toAfter.mean) {
+              inside++;
+              if (!best || nearest.mean < best.toFrame.mean) best = { toFrame: nearest, toBefore, toAfter };
             }
           }
-          ctx.rec.notes.push(`${name}: the nearest capture differs from sg's middle frame by ${best.toMiddle.mean.toFixed(2)} levels, from the outgoing slide by ${best.toBefore.mean.toFixed(2)} and the incoming one by ${best.toAfter.mean.toFixed(2)}`);
-          check(best.toMiddle.mean < best.toBefore.mean && best.toMiddle.mean < best.toAfter.mean,
-            `${name}: the capture is not nearer sg's middle frame than the slides at rest`);
+          ctx.rec.notes.push(`${name}: ${inside} of ${files.length} captures are nearer a frame of the morph than a slide at rest${best ? `; the nearest differs from sg's frame at ${best.toFrame.t} ms by ${best.toFrame.mean.toFixed(2)} levels, from the outgoing slide by ${best.toBefore.mean.toFixed(2)} and the incoming one by ${best.toAfter.mean.toFixed(2)}` : ""}`);
+          check(inside >= 1, `${name}: no capture is nearer a frame of sg's morph than the slides at rest (${files.length} captures)`);
           await app.key(KEY_CODES.Escape, [], "Esc");
         }));
       }
@@ -789,7 +918,9 @@ with zipfile.ZipFile(src) as z, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) 
       ];
       for (const [name, sources] of runs) {
         const args = sources.map((source, i) => ctx.copy(source, `${name}-${i}`));
-        await using(await start(ctx, { args, size: null }), (app) => showAndStep(ctx, app, name, evidence));
+        // The show is the last window's: the second window of the pair holds the feature deck.
+        const shown = args[args.length - 1];
+        await using(await start(ctx, { args, size: null }), (app) => showAndStep(ctx, app, name, evidence, shown));
       }
       const home = ctx.folder("home-show-after-open");
       const recent = ctx.copy(ctx.decks.featureFolder, "recent-feature");
@@ -802,7 +933,7 @@ with zipfile.ZipFile(src) as z, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) 
       writeFileSync(join(data, "viewer-window.json"), JSON.stringify({ schema: 1, places: [place] }));
       await using(await start(ctx, { home, size: null }), async (app) => {
         await app.press({ role: "AXButton", name: "recent-feature" }, 0, "the recent row");
-        await showAndStep(ctx, app, "recent", evidence);
+        await showAndStep(ctx, app, "recent", evidence, recent);
       });
     },
   },
