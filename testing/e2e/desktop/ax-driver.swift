@@ -274,6 +274,9 @@ func scroll(at: CGPoint, events: [[String: Any]], gap: Int) -> Bool {
 /// point where the pointer already stands (AppKit gives a mouse event only to the window under
 /// the session's pointer). Unlike `scroll` it leaves the pointer where it put it: its place is
 /// what the scenario tests.
+/// The time the window is given to draw a frame after a pointer move, in microseconds.
+let POINTER_FRAME_PAUSE: useconds_t = 300_000
+
 func pointer(at: CGPoint, click: Bool, secondary: Bool = false, mods: [String] = []) -> Bool {
     let flags = mods.reduce(CGEventFlags()) { $0.union(keyMods[$1] ?? []) }
     guard let source = CGEventSource(stateID: .hidSystemState) else { return false }
@@ -298,8 +301,14 @@ func pointer(at: CGPoint, click: Bool, secondary: Bool = false, mods: [String] =
             e.flags = flags
         }
         e.post(tap: .cghidEventTap)
-        usleep(60_000)
+        // The window draws a frame with the pointer over the point before the button goes down,
+        // and another between the press and the release: a press that reaches the frame of the
+        // move finds no control under the pointer, and a release in the frame of its press is
+        // read as no press.
+        usleep(type == .mouseMoved ? POINTER_FRAME_PAUSE : 100_000)
     }
+    // What the press changed (a selection, a menu) is drawn before the next request reaches the window.
+    if click { usleep(150_000) }
     logEvent("pointer \(click ? "click" : "move") at \(at.x),\(at.y) from \(here.x),\(here.y)", to: pid)
     return true
 }
@@ -326,7 +335,9 @@ func clicks(at: CGPoint, count: Int) -> Bool {
             else { return false }
             e.setIntegerValueField(.mouseEventClickState, value: Int64(n))
             e.post(tap: .cghidEventTap)
-            usleep(40_000)
+            // Each press and release has a frame of its own (a double click's interval is
+            // still far under the system's).
+            usleep(120_000)
         }
     }
     logEvent("pointer \(count) clicks at \(at.x),\(at.y)", to: pid)
