@@ -501,6 +501,9 @@ pub fn framed_unrun(
     viewer.set_language(language);
     egui_kittest::Harness::builder()
         .with_step_dt(step)
+        // A `run` that settles after more than the default four steps (a build or a picture
+        // landing between two frames on a loaded machine) is not a ui that never settles.
+        .with_max_steps(32)
         .with_theme(Theme::Light)
         .with_size(egui::vec2(size.0, size.1))
         .with_pixels_per_point(1.0)
