@@ -1021,6 +1021,12 @@ export function webScenarios() {
                 paused: m.paused,
                 at: m.currentTime,
                 volume: m.volume,
+                // What the element holds, so a video that never moves says why: no data, an error,
+                // nothing to seek in.
+                ready: m.readyState,
+                network: m.networkState,
+                failed: m.error ? m.error.code : null,
+                seekable: m.seekable.length ? [m.seekable.start(0), m.seekable.end(m.seekable.length - 1)] : [],
                 hidden: getComputedStyle(m).display === "none",
                 rect: (() => {
                   const r = m.getBoundingClientRect();
@@ -1083,10 +1089,33 @@ export function webScenarios() {
             await until(id, test);
           }
           const at = (await media()).find((x) => x.tag === "video").at;
+          // The clip lasts one second and may rewind when it ends, so a seek to its end is on the
+          // element for a moment only: the position each `seeked` event finds is kept in the page
+          // and read from there, not caught by polling.
+          await web.page.evaluate(() => {
+            const v = document.querySelector("video");
+            window.sgSeeks = [];
+            v.addEventListener("seeked", () => window.sgSeeks.push(v.currentTime));
+          });
+          const seeks = async (from) => (await web.page.evaluate(() => window.sgSeeks)).slice(from);
+          const untilSeek = async (what, test) => {
+            const first = (await web.page.evaluate(() => window.sgSeeks)).length;
+            return { first, wait: async () => {
+              const end = Date.now() + 15000;
+              while (Date.now() < end) {
+                const found = await seeks(first);
+                if (found.some(test)) return found;
+                await sleep(100);
+              }
+              throw new Error(`waited 15000 ms for ${what}: seeked at ${JSON.stringify(await seeks(first))}, ${JSON.stringify(await media())}`);
+            } };
+          };
+          const forward = await untilSeek("media-seek-forward", (t) => t > at + 0.2);
           await web.press(chord(ctx, "media-seek-forward"));
-          await until("media-seek-forward", (m) => m.some((x) => x.tag === "video" && x.at > at + 0.2));
+          await forward.wait();
+          const back = await untilSeek("media-seek-back", (t) => Math.abs(t - at) < 0.05);
           await web.press(chord(ctx, "media-seek-back"));
-          await until("media-seek-back", (m) => m.some((x) => x.tag === "video" && Math.abs(x.at - at) < 0.05));
+          await back.wait();
           await web.press(chord(ctx, "media-next-bookmark"));
           await web.press(chord(ctx, "media-previous-bookmark"));
           await sleep(300);
