@@ -15,7 +15,6 @@ use slideglance_l10n::Language;
 use slideglance_session::Session;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::{Viewer, resources};
-use std::path::PathBuf;
 use support::motion::MotionDeck;
 use support::{Framed, common, framed, scratch, settle};
 
@@ -132,35 +131,15 @@ fn every_animation_text_is_in_both_languages() {
     }
 }
 
-/// The mockup's presentation with four animated shapes on its third slide (the frame
-/// 「뷰어 · 애니메이션 표시」): the title appears on the first click and the key figures fly in
-/// with it, the chart wipes in on the second and the note exits after it.
-/// A viewer over [`animated_frame_deck`] in `dir`, opened by its path, drawing the title bar
+/// A viewer over [`support::animated_frame_deck`] in `dir`, opened by its path, drawing the title bar
 /// under the macOS window buttons as the frames do.
 fn opened_deck(dir: &std::path::Path) -> Viewer {
-    let root = animated_frame_deck(dir);
+    let root = support::animated_frame_deck(dir);
     let mut v = support::viewer_in(dir);
     v.open_path(&root);
     support::opened(&mut v);
     v.draw_title_bar(slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH);
     v
-}
-
-fn animated_frame_deck(dir: &std::path::Path) -> PathBuf {
-    let root = support::frame_deck(dir, "분기 보고");
-    let file = root.join("slides/slide3.tsx");
-    let source = std::fs::read_to_string(&file).unwrap();
-    let source = source
-        .replace(
-            "import { Comment, Notes, P, Slide, Title }",
-            "import { Animate, Appear, Comment, FadeOut, FlyIn, Notes, P, Slide, TextBox, Title, Wipe }",
-        )
-        .replace(
-            "<Title>분기 핵심 지표</Title>",
-            "<Title key=\"제목\">분기 핵심 지표</Title>\n      <TextBox key=\"핵심 지표\" frame={{ x: \"2cm\", y: \"6cm\", width: \"10cm\", height: \"3cm\" }}>매출 412억</TextBox>\n      <TextBox key=\"분기 막대\" frame={{ x: \"2cm\", y: \"10cm\", width: \"12cm\", height: \"5cm\" }}>1분기 2분기 3분기</TextBox>\n      <TextBox key=\"설명\" frame={{ x: \"20cm\", y: \"10cm\", width: \"8cm\", height: \"5cm\" }}>신규 계약 34건</TextBox>\n      <Animate>\n        <Appear target=\"제목\" />\n        <FlyIn target=\"핵심 지표\" from=\"left\" start=\"withPrevious\" />\n        <Wipe target=\"분기 막대\" from=\"left\" />\n        <FadeOut target=\"설명\" start=\"afterPrevious\" />\n      </Animate>",
-        );
-    std::fs::write(&file, source).unwrap();
-    root
 }
 
 #[test]
@@ -339,32 +318,10 @@ fn a_play_changes_nothing_of_the_deck() {
     assert_eq!(before, after, "the play asked the session for no build");
 }
 
-/// The frame deck exported to a PPTX file whose first slide holds three boxes, one click playing
-/// two effects of which the middle box's cannot be drawn (testing/e2e/web/skipped_element_deck.py).
-fn skipped_element_pptx(dir: &std::path::Path) -> std::path::PathBuf {
-    let root = support::frame_deck(dir, "분기 보고");
-    let files = slideglance_doc::read_folder(&root).unwrap();
-    let bytes = slideglance_doc::export_pptx(&files, ENTRY, Some(&common::app_fonts())).unwrap();
-    let exported = dir.join("frame.pptx");
-    std::fs::write(&exported, bytes).unwrap();
-    let out = dir.join("skipped.pptx");
-    let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../testing/e2e/web/skipped_element_deck.py");
-    let status = std::process::Command::new("python3")
-        .arg("-I")
-        .arg(script)
-        .arg(&exported)
-        .arg(&out)
-        .status()
-        .expect("python3 runs");
-    assert!(status.success());
-    out
-}
-
 #[test]
 fn an_effect_the_play_leaves_out_has_a_lowered_row_and_the_information_bar_says_so() {
     let dir = scratch("animations-left-out");
-    let file = skipped_element_pptx(&dir);
+    let file = support::skipped_element_pptx(&dir);
     let session = Session::view_pptx(
         slideglance_pptx::PackageOrigin::File(file),
         &slideglance_viewer::READ_LIMITS,
@@ -415,7 +372,7 @@ fn the_animation_display_while_the_animations_play_snapshot() {
 fn the_animation_pane_of_a_phone_is_a_sheet_snapshot() {
     let frame = "뷰어 휴대폰 · 애니메이션 시트";
     let dir = scratch("animations-frame-phone");
-    let root = animated_frame_deck(&dir);
+    let root = support::animated_frame_deck(&dir);
     let mut v = support::viewer_in(&dir);
     v.set_touch_input(true);
     v.open_path(&root);

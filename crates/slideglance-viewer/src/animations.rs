@@ -28,6 +28,7 @@ use crate::comments::element_found;
 use crate::components::{
     AnimationList, AnimationNames, AnimationTag, AnimationsAnswer, EffectItem, tag_places,
 };
+use crate::frameless::{EffectsEnd, EffectsError, FrameEvent};
 use crate::keys::{
     VIEWER_ANIMATIONS_CLOSE, VIEWER_ANIMATIONS_EMPTY, VIEWER_ANIMATIONS_LEFT_OUT,
     VIEWER_ANIMATIONS_PANE_NAME, VIEWER_ANIMATIONS_PLAY_ALL, VIEWER_ANIMATIONS_PLAY_FROM,
@@ -63,10 +64,12 @@ struct Preview {
 
 impl AnimationDisplay {
     /// A new build: the play stops, and the timeline and what a play left out are read again.
-    pub(crate) fn rebuilt(&mut self) {
-        self.preview = None;
+    /// Answers whether a play was running.
+    pub(crate) fn rebuilt(&mut self) -> bool {
+        let playing = self.preview.take().is_some();
         self.timeline = None;
         self.left_out.clear();
+        playing
     }
 }
 
@@ -98,11 +101,13 @@ impl Preview {
     }
 }
 
+mod api;
+
 /// A shape's key, the screen place of its box's top left and the click steps and names of its
 /// effects.
 type Tagged = (NodeKey, Pos2, Vec<(u32, String)>);
 
-/// An effect of the slide shown with the shape it targets.
+/// An effect of a slide with the shape it targets.
 struct Effect {
     row: EffectRow,
     /// The shape's key in the drawing, none for a target the slide does not hold.
@@ -119,13 +124,24 @@ impl Viewer {
 
     /// Starts 「모두 재생」, or stops it when it plays.
     fn toggle_preview(&mut self, from: usize) {
-        if self.animations.preview.take().is_some() {
+        if self.animations.preview.is_some() {
+            self.end_preview(EffectsEnd::Api);
             return;
         }
-        let Some(deck) = self.deck() else { return };
-        let Ok(timeline) = SlideTimeline::read(deck, self.slide) else {
-            return;
-        };
+        // A slide whose timeline cannot be read plays nothing, as before.
+        let _ = self.start_preview(from);
+    }
+
+    /// Plays the slide shown from click step `from` of its own timeline, in place of a play
+    /// that runs.
+    ///
+    /// # Errors
+    ///
+    /// [`EffectsError`] when no slide is shown or its timeline cannot be read.
+    pub(crate) fn start_preview(&mut self, from: usize) -> Result<(), EffectsError> {
+        let deck = self.deck().ok_or(EffectsError::NoDeck)?;
+        let timeline = SlideTimeline::read(deck, self.slide)
+            .map_err(|e| EffectsError::CannotPlay(e.to_string()))?;
         self.animations.preview = Some(Preview {
             slide: self.slide,
             timeline: Arc::new(timeline),
@@ -134,6 +150,14 @@ impl Viewer {
             last: None,
             carry: 0.0,
         });
+        Ok(())
+    }
+
+    /// Ends the play, and tells a host why when the viewer is frameless.
+    pub(crate) fn end_preview(&mut self, reason: EffectsEnd) {
+        if self.animations.preview.take().is_some() && self.frame.on {
+            self.frame.push(FrameEvent::EffectsEnded(reason));
+        }
     }
 
     /// Moves the play to this frame's time, ends it where it settled, on Escape or when another
@@ -144,8 +168,13 @@ impl Viewer {
         };
         let stopped = ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
         let now = ctx.input(|i| i.time);
-        if stopped || preview.slide != self.slide || !preview.tick(now) {
-            self.animations.preview = None;
+        let ended = match (stopped, preview.slide != self.slide) {
+            (true, _) => Some(EffectsEnd::Escape),
+            (false, true) => Some(EffectsEnd::Slide),
+            (false, false) => (!preview.tick(now)).then_some(EffectsEnd::Settled),
+        };
+        if let Some(reason) = ended {
+            self.end_preview(reason);
         }
         ctx.request_repaint();
     }
@@ -177,10 +206,13 @@ impl Viewer {
     /// The `p:cNvPr` ids of the shapes the slide shown has an effect for that the playback reads
     /// and does not play (`SlideTimeline::unplayed`), with those a play left out.
     fn lowered(&mut self) -> BTreeSet<String> {
-        let Some(slide) = self.deck().and_then(|d| d.slides.get(self.slide)) else {
+        let Some(key) = self
+            .deck()
+            .and_then(|d| d.slides.get(self.slide))
+            .map(|s| s.key.clone())
+        else {
             return BTreeSet::new();
         };
-        let key = slide.key.clone();
         if self
             .animations
             .timeline
@@ -189,13 +221,25 @@ impl Viewer {
             && let Some(deck) = self.deck()
             && let Ok(tl) = SlideTimeline::read(deck, self.slide)
         {
-            self.animations.timeline = Some((key.clone(), Arc::new(tl)));
+            self.animations.timeline = Some((key, Arc::new(tl)));
         }
-        let mut out: BTreeSet<String> = self
+        let timeline = self
             .animations
             .timeline
             .as_ref()
-            .map(|(_, tl)| {
+            .map(|(_, t)| Arc::clone(t));
+        self.lowered_with(self.slide, timeline.as_deref())
+    }
+
+    /// The `p:cNvPr` ids of the shapes slide `index` has an effect for that `timeline` (the
+    /// slide's own) does not play, with those a play left out.
+    fn lowered_with(&self, index: usize, timeline: Option<&SlideTimeline>) -> BTreeSet<String> {
+        let Some(slide) = self.deck().and_then(|d| d.slides.get(index)) else {
+            return BTreeSet::new();
+        };
+        let key = slide.key.clone();
+        let mut out: BTreeSet<String> = timeline
+            .map(|tl| {
                 tl.unplayed()
                     .iter()
                     .filter_map(|u| u.target.clone())
@@ -204,20 +248,22 @@ impl Viewer {
             .unwrap_or_default();
         // A play's left-out elements are named by their drawing key; their effect's shape is
         // the one that key stands for.
-        let left: Vec<String> = self
+        let left: Vec<&str> = self
             .animations
             .left_out
             .iter()
             .filter(|(k, _)| *k == key)
-            .map(|(_, e)| e.clone())
+            .map(|(_, e)| e.as_str())
             .collect();
-        for effect in self.slide_effects() {
-            if effect
-                .key
-                .as_ref()
-                .is_some_and(|k| left.iter().any(|l| l == k.as_str()))
-            {
-                out.insert(effect.row.spid.clone());
+        if !left.is_empty() {
+            for effect in self.effects_of(index) {
+                if effect
+                    .key
+                    .as_ref()
+                    .is_some_and(|k| left.contains(&k.as_str()))
+                {
+                    out.insert(effect.row.spid.clone());
+                }
             }
         }
         out
@@ -239,7 +285,12 @@ impl Viewer {
 
     /// The effects of the slide shown, in order, each with its shape.
     fn slide_effects(&self) -> Vec<Effect> {
-        let Some(slide) = self.deck().and_then(|d| d.slides.get(self.slide)) else {
+        self.effects_of(self.slide)
+    }
+
+    /// The effects of slide `index`, in order, each with its shape.
+    fn effects_of(&self, index: usize) -> Vec<Effect> {
+        let Some(slide) = self.deck().and_then(|d| d.slides.get(index)) else {
             return Vec::new();
         };
         let Some(timing) = slide.slide.timing.as_deref() else {

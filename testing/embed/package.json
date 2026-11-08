@@ -4,6 +4,7 @@
   "type": "module",
   "description": "Checks the embedding's views on a page in headless Chrome",
   "scripts": {
+    "animations": "node animations.mjs",
     "check": "node check.mjs",
     "hosted": "node hosted.mjs",
     "parity": "node parity.mjs"

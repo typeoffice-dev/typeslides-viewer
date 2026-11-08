@@ -582,6 +582,8 @@ impl FrameApp {
                 | FrameEvent::ShowMenu { .. }
                 | FrameEvent::Link(_)
                 | FrameEvent::Media(_)
+                | FrameEvent::EffectSelected { .. }
+                | FrameEvent::EffectsEnded(_)
                 | FrameEvent::Fullscreen { .. } => {}
             }
             let object = convert::event(&event);

@@ -30,6 +30,7 @@ use wasm_bindgen::JsCast as _;
 use wasm_bindgen::prelude::{JsValue, wasm_bindgen};
 use wasm_bindgen_futures::future_to_promise;
 
+mod animations;
 mod app;
 mod calls;
 mod convert;
