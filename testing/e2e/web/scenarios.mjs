@@ -77,6 +77,11 @@ export async function backTo(web, want, what, ms = 15000) {
     if ((await digest(web)) === want) return;
     await sleep(150);
   }
+  // What the page showed instead goes to the evidence folder, beside the picture it should show.
+  if (web.evidence) {
+    const at = join(web.evidence, `back-to-${what.replace(/[^\p{L}\p{N}]+/gu, "-").slice(0, 40)}`);
+    await web.shot(`${at}-got.png`).catch(() => undefined);
+  }
   throw new Error(`the page did not come back to its pixels after ${what}`);
 }
 
@@ -1032,6 +1037,9 @@ export function webScenarios() {
             }
             throw new Error(`waited ${ms} ms for ${what}: ${JSON.stringify(await media())}`);
           };
+          // The pictures the list is still drawing land first: the page the show comes back to is
+          // the one that has stopped changing.
+          await quiet(web);
           const base = await digest(web);
           await web.press(chord(ctx, "from-start"));
           await changedFrom(web, base, "from-start");
