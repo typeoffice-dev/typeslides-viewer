@@ -35,9 +35,11 @@ mod click_counts;
 use std::path::PathBuf;
 
 #[cfg(not(target_arch = "wasm32"))]
-use eframe::egui::{Context, Ui, ViewportId};
+use eframe::egui::{Context, RawInput, Ui, ViewportId};
 #[cfg(not(target_arch = "wasm32"))]
 use eframe::{App, Frame, NativeOptions, Result as RunResult};
+#[cfg(not(target_arch = "wasm32"))]
+use slideglance_viewer::wheel::WheelEnds;
 #[cfg(target_os = "macos")]
 use winit::platform::macos::EventLoopBuilderExtMacOS as _;
 
@@ -94,17 +96,25 @@ fn main() -> RunResult {
                     host.open_given(ctx, path);
                 }
             });
-            Ok(Box::new(Windows))
+            Ok(Box::new(Windows::default()))
         }),
     )
 }
 
 /// The app eframe runs: its first window's logic and frame, which run the host's.
 #[cfg(not(target_arch = "wasm32"))]
-struct Windows;
+#[derive(Default)]
+struct Windows {
+    /// The ends of scroll gestures held a frame, so that a slow frame does not discard the moves.
+    wheel: WheelEnds,
+}
 
 #[cfg(not(target_arch = "wasm32"))]
 impl App for Windows {
+    fn raw_input_hook(&mut self, ctx: &Context, raw_input: &mut RawInput) {
+        self.wheel.apply(ctx, raw_input);
+    }
+
     fn logic(&mut self, ctx: &Context, _frame: &mut Frame) {
         host::with(|host| host.logic(ctx));
     }
