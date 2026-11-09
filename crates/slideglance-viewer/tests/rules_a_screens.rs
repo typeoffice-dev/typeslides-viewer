@@ -1,0 +1,166 @@
+//! Rules of the screens' structure (viewer.md 「화면 원칙」) and the presenter view's next preview
+//! (viewer.md 「트리거」).
+
+mod support;
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+use egui::accesskit::Role;
+use egui_kittest::kittest::{NodeT, Queryable};
+use slideglance_l10n::Language;
+use slideglance_viewer::{View, Viewer};
+use support::motion::MotionDeck;
+use support::{framed, scratch, settle};
+
+fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            sources(&path, out);
+        } else if path.extension().is_some_and(|e| e == "rs") {
+            out.push(path);
+        }
+    }
+}
+
+fn src_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("src")
+}
+
+/// A line that branches on the platform: an attribute or a macro on the operating system, the
+/// architecture, or the unix and windows families.
+fn branches_on_platform(line: &str) -> bool {
+    let code = line.split("//").next().unwrap_or("");
+    let cfg = code.contains("cfg(") || code.contains("cfg!(") || code.contains("cfg_attr(");
+    cfg && ["target_os", "target_arch", "unix", "windows"]
+        .iter()
+        .any(|w| code.contains(w))
+}
+
+/// Platform branches stand only in the files of `platform_cfg_files.txt`, each filed under one of
+/// the categories viewer.md names; a file listed there holds one.
+#[test]
+fn platform_branches_stand_only_in_the_files_of_the_declared_categories() {
+    let declared = include_str!("platform_cfg_files.txt");
+    let categories: BTreeSet<&str> = [
+        "window",
+        "dialog",
+        "files",
+        "threads",
+        "clock",
+        "device",
+        "availability",
+        "test",
+    ]
+    .into();
+    let mut listed = BTreeSet::new();
+    for line in declared.lines().filter(|l| !l.starts_with('#')) {
+        let (file, category) = line.split_once(" | ").expect("file | category");
+        assert!(
+            categories.contains(category.trim()),
+            "{file}: {category} is no category"
+        );
+        listed.insert(file.trim().to_owned());
+    }
+    let root = src_dir();
+    let mut files = Vec::new();
+    sources(&root, &mut files);
+    let mut found = BTreeSet::new();
+    for file in files {
+        let text = std::fs::read_to_string(&file).unwrap();
+        if text.lines().any(branches_on_platform) {
+            found.insert(
+                file.strip_prefix(&root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/"),
+            );
+        }
+    }
+    let outside: Vec<_> = found.difference(&listed).collect();
+    assert!(
+        outside.is_empty(),
+        "a platform branch outside the declared files: {outside:?}"
+    );
+    let empty: Vec<_> = listed.difference(&found).collect();
+    assert!(
+        empty.is_empty(),
+        "listed without a platform branch: {empty:?}"
+    );
+}
+
+/// The viewer places nothing itself: it depends on no crate that lays out slides or text, and
+/// names none in its sources, so slide pictures, find boxes and link areas are what the render
+/// crate returns.
+#[test]
+fn the_viewer_depends_on_no_layout_crate_and_names_none() {
+    let manifest =
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml")).unwrap();
+    let mut files = Vec::new();
+    sources(&src_dir(), &mut files);
+    for banned in ["layout", "text"] {
+        let krate = format!("slideglance-{banned}");
+        let name = krate.replace('-', "_");
+        assert!(
+            !manifest.lines().any(|l| l.trim_start().starts_with(&krate)),
+            "Cargo.toml depends on {krate}"
+        );
+        for file in &files {
+            let text = std::fs::read_to_string(file).unwrap();
+            assert!(
+                !text.contains(&format!("{name}::")) && !text.contains(&format!("use {name}")),
+                "{} names {name}",
+                file.display()
+            );
+        }
+    }
+}
+
+fn presenter_at(name: &str, slide: usize) -> egui_kittest::Harness<'static, support::Framed> {
+    let deck = MotionDeck {
+        trigger: true,
+        ..MotionDeck::default()
+    };
+    let dir = scratch(name);
+    // Without the deck's timings the show waits on every slide for the presenter.
+    let file = deck.pptx(&dir, "motion.pptx", r#"<p:showPr useTimings="0"/>"#);
+    let session = slideglance_session::Session::view_pptx(
+        slideglance_pptx::PackageOrigin::File(file),
+        &slideglance_viewer::READ_LIMITS,
+        Some(support::common::app_fonts()),
+    )
+    .unwrap();
+    let mut v = Viewer::new(session);
+    v.go_to(slide);
+    v.set_view(View::Presenter);
+    let mut h = framed(v, Language::Korean, (1600.0, 900.0));
+    settle(&mut h, |s| &s.viewer);
+    h
+}
+
+/// A trigger shape is a button on the slide shown; the next preview beside it draws the next
+/// slide at rest, with no trigger button of that slide.
+#[test]
+fn the_presenters_next_preview_carries_no_trigger_of_the_next_slide() {
+    // Slide 4 holds the trigger; slide 3 is shown and slide 4 is the next preview.
+    let mut h = presenter_at("rules-a-next-preview", 2);
+    assert_eq!(h.state().viewer.showing(), Some(2));
+    assert_eq!(
+        h.state_mut().viewer.show_preview().map(|(slide, ..)| slide),
+        Some(3),
+        "the next preview is the slide holding the trigger"
+    );
+    assert!(
+        h.query_by_role_and_label(Role::Button, "Start button")
+            .is_none(),
+        "the next slide's trigger is no button of the presenter view"
+    );
+    // Shown itself, the slide's trigger is a button.
+    let h = presenter_at("rules-a-next-preview-main", 3);
+    assert!(
+        h.query_by_role_and_label(Role::Button, "Start button")
+            .is_some(),
+        "the slide shown has its trigger button"
+    );
+}
