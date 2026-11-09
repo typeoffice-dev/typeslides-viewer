@@ -381,6 +381,15 @@ pub mod button {
     };
 }
 
+/// A warning line in a dialog (mockup `.vw-warnline`): a 14 point icon and a 12 point text, top
+/// aligned, 6 apart.
+pub mod warning_line {
+    /// Space between the icon and the text.
+    pub const GAP: f32 = 6.0;
+    /// How far the icon stands below the line's top.
+    pub const ICON_DROP: f32 = 1.0;
+}
+
 /// The message bar (mockup `.msgbar`).
 pub mod message {
     /// Space at the bar's ends and above and below its content.

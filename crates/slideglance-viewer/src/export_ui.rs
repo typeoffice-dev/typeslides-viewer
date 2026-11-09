@@ -11,7 +11,7 @@ use slideglance_look::Look;
 use slideglance_look::tokens::dialog::EXPORT_WIDTH;
 use slideglance_look::widgets::{
     Button, Checkbox, DialogButton, DialogKind, DialogOutcome, DialogSpec, Label, MessageKind,
-    TextField, Tone,
+    TextField, Tone, WarningLine,
 };
 
 use crate::Viewer;
@@ -357,7 +357,7 @@ fn export_dialog_body(
     }
     // Slides laid out with a font installed on this computer are said, and still exported.
     for line in installed {
-        ui.add(Label::new(line.clone()).tone(Tone::Warning).wrap());
+        ui.add(WarningLine::new(look, line.clone()));
     }
     choose
 }

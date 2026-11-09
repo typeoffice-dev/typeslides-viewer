@@ -29,9 +29,6 @@ pub enum Tone {
     Status,
     /// An error, as 「결과 없음」 (viewer.md 「색」 오류 빨강).
     Error,
-    /// A warning line in a dialog, 12 points in the warning bar's text colour (viewer.md 「색」
-    /// 메시지 막대 경고).
-    Warning,
     /// Text on the dark surfaces of the presenter view and the show (viewer.md 「치수」 발표자
     /// 보기).
     Dark,
@@ -48,7 +45,6 @@ impl Tone {
             Tone::Secondary | Tone::Status => p.ink_2,
             Tone::Faint => p.ink_3,
             Tone::Error => p.error,
-            Tone::Warning => p.message_warning.text,
             Tone::Dark => show::TEXT,
             Tone::Tools => show::TOOLS_INK,
         }
@@ -58,7 +54,7 @@ impl Tone {
     #[must_use]
     pub fn size(self) -> f32 {
         match self {
-            Tone::Status | Tone::Warning => text::STATUS,
+            Tone::Status => text::STATUS,
             Tone::Tools => show::TOOLS_TEXT,
             _ => text::BODY,
         }

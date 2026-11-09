@@ -31,8 +31,9 @@ use slideglance_look::widgets::{
     ReportRow, ReportSection, SectionName, SectionedList, SettingRow, Sheet, SideMenu,
     SideMenuAnswer, SideMenuEntry, StartAction, StartPage, StatusSegment, StatusState, Surface,
     TextField, TitleBar, Tone, Toolbar, ToolbarButton, ToolbarCommand, ToolbarItem, VariantAxis,
-    VariantBar, WindowLayout, ZoomNames, ZoomSlider, button_row, context_menu, focus_ring,
-    focus_shown, menu_frame, menu_separator, report_frame, rule, scrolled, status_group,
+    VariantBar, WarningLine, WindowLayout, ZoomNames, ZoomSlider, button_row, context_menu,
+    focus_ring, focus_shown, menu_frame, menu_separator, report_frame, rule, scrolled,
+    status_group,
 };
 use slideglance_look::widgets::{
     Dropdown, KeyCap, KeyRow, Logo, Swatches, key_card, key_columns, rasterize_logo,
@@ -1296,6 +1297,7 @@ fn labels_and_notice_snapshot() {
                     ui.set_min_width(ui.available_width());
                     ui.add(Label::new(copy(l10n, "w-next-slide")).tone(Tone::Dark));
                 });
+                ui.add(WarningLine::new(&s.look, copy(l10n, "w-warning-line")));
                 ui.add(Notice::new(copy(l10n, "w-no-slides")).hint(copy(l10n, "w-no-slides-hint")));
             });
     });
@@ -1701,7 +1703,7 @@ const GALLERY: &[(&str, &[&str])] = &[
         "start_page_empty",
         &["StartPage", "RecentList", "MessageHost"],
     ),
-    ("labels", &["Label", "Notice"]),
+    ("labels", &["Label", "Notice", "WarningLine"]),
     (
         "key_cards",
         &["key_columns", "key_card", "KeyRow", "KeyCap"],
@@ -1960,4 +1962,27 @@ fn the_language_run_draws_every_snapshot_test() {
         missing.is_empty(),
         "not drawn by the language run: {missing:?}"
     );
+}
+
+/// A warning line wraps in the width it is given, takes the height of its text and reads as its
+/// sentence.
+#[test]
+fn a_warning_line_wraps_and_reads_as_its_sentence() {
+    use egui_kittest::kittest::{NodeT, Queryable};
+    let mut h = harness(240.0, 200.0, 1.0, |ui, s| {
+        ui.add(WarningLine::new(&s.look, copy(&s.l10n, "w-warning-line")));
+    });
+    h.run();
+    let node = h.get_by_label_contains("Pretendard");
+    let rect = node.rect();
+    assert!(rect.width() <= 240.0, "{rect:?}");
+    assert!(
+        rect.height() > 30.0,
+        "the sentence wraps over lines: {rect:?}"
+    );
+    let read = node
+        .accesskit_node()
+        .label()
+        .or_else(|| node.accesskit_node().value());
+    assert!(read.is_some_and(|l| l.contains("Pretendard")));
 }
