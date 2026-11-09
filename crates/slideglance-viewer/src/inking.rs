@@ -632,7 +632,8 @@ impl Viewer {
         let index = self.slide;
         self.ink.keep_pick(&deck, index);
         let holds_ink = !self.ink.parts(&deck, index).is_empty();
-        if !holds_ink && self.ink.picked.is_empty() {
+        // An eraser's ring is drawn over a slide with no ink as well.
+        if !holds_ink && self.ink.picked.is_empty() && !self.ink.erasing {
             return;
         }
         let scale = t.scale.max(f32::EPSILON);
