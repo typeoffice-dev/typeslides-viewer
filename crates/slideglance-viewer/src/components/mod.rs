@@ -498,6 +498,14 @@ impl<'a> ShowToolButton<'a> {
         self
     }
 
+    /// Makes it a toggle button when `state` is `Some`, drawn pressed while it holds `true`, and a
+    /// plain button when it is `None`.
+    #[must_use]
+    pub fn toggled(mut self, state: Option<bool>) -> Self {
+        self.on = state;
+        self
+    }
+
     /// Makes it a toggle button, drawn pressed while `on`: the tool it turns on is on (mockup
     /// `.vw-ctl span.hov`). A screen reader hears its pressed state both ways.
     #[must_use]

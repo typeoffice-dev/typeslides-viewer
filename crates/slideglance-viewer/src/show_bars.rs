@@ -692,7 +692,7 @@ impl Viewer {
             let button = ShowToolButton::new(&self.look, icon, self.l10n.text(spec.label))
                 .metrics(m)
                 .enabled(self.enabled(command))
-                .on(on);
+                .toggled(self.tool_state(command));
             if ui.add(button).clicked() {
                 pressed = Some(match (on, command) {
                     (true, Command::Pen | Command::Pencil | Command::Highlighter)

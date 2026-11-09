@@ -292,6 +292,30 @@ impl Viewer {
         }
     }
 
+    /// The pressed state of the bar button of `command`: `Some` for a tool or a picker that is on
+    /// or off, `None` for a button that only runs (the steps, the history, the end).
+    pub(crate) fn tool_state(&self, command: Command) -> Option<bool> {
+        matches!(
+            command,
+            Command::Pen
+                | Command::Pencil
+                | Command::Highlighter
+                | Command::Eraser
+                | Command::PartEraser
+                | Command::SegmentEraser
+                | Command::InkSelect
+                | Command::StraightLine
+                | Command::Ruler
+                | Command::ShapeRecognition
+                | Command::Laser
+                | Command::SlideZoom
+                | Command::AllSlides
+                | Command::BlackScreen
+                | Command::WhiteScreen
+        )
+        .then(|| self.tool_on(command))
+    }
+
     /// Runs the show tool `command` and says whether it ran.
     pub(crate) fn run_show_tool(&mut self, command: Command) -> bool {
         let count = self.slide_count();
@@ -1085,7 +1109,7 @@ impl Viewer {
             let button = ShowToolButton::new(&self.look, icon, self.l10n.text(spec.label))
                 .metrics(m)
                 .enabled(self.enabled(command))
-                .on(self.tool_on(command));
+                .toggled(self.tool_state(command));
             let response = ui.add(button);
             match command {
                 Command::Pen => {
