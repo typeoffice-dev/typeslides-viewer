@@ -173,6 +173,56 @@ impl Placement {
     }
 }
 
+/// What stands for the menu bar in a host: the bar on macOS, which the system draws once for
+/// the whole app, and nothing elsewhere.
+#[cfg(target_os = "macos")]
+pub type MenuSlot = Option<MenuBar>;
+/// What stands for the menu bar in a host: the bar on macOS, which the system draws once for
+/// the whole app, and nothing elsewhere.
+#[cfg(not(target_os = "macos"))]
+pub type MenuSlot = ();
+
+/// What a host takes from outside its windows when it is made: the app's menu bar and the
+/// viewer every window starts as. The app always makes its host over [`Seams::system`]; a test of
+/// the window list passes its own, so it needs neither the system's menu bar nor the app data of
+/// the person running it.
+#[derive(Clone, Copy)]
+pub struct Seams {
+    /// Makes the menu bar over the first window and sets it as the app's.
+    pub menu: fn(&Context, &mut Viewer) -> MenuSlot,
+    /// Makes a viewer as every window starts, with the app font set and the store it fetches
+    /// groups into.
+    pub viewer: fn(Option<Arc<AppFonts>>, Option<FontStore>) -> Viewer,
+}
+
+impl Seams {
+    /// The system's: the menu bar of the platform and the viewer of [`desktop::configured`].
+    #[must_use]
+    pub fn system() -> Self {
+        Seams {
+            menu: system_menu,
+            viewer: desktop::configured,
+        }
+    }
+}
+
+/// The macOS menu bar built over `first` and made the app's; when it cannot be, the app runs
+/// without it and `first` says why in its status line.
+#[cfg(target_os = "macos")]
+fn system_menu(ctx: &Context, first: &mut Viewer) -> MenuSlot {
+    match MenuBar::new(ctx, first) {
+        Ok(menu) => Some(menu),
+        Err(_) => {
+            first.notify(Message::from(VIEWER_MENU_FAILED));
+            None
+        }
+    }
+}
+
+/// Other systems have no menu bar of the app's own.
+#[cfg(not(target_os = "macos"))]
+fn system_menu(_ctx: &Context, _first: &mut Viewer) -> MenuSlot {}
+
 /// The app's windows and what they share.
 pub struct Host {
     /// The windows in the order they opened; the first is the root viewport.
@@ -196,7 +246,9 @@ pub struct Host {
     dialog_waits: u32,
     shared: Shared,
     #[cfg(target_os = "macos")]
-    menu: Option<MenuBar>,
+    menu: MenuSlot,
+    /// Where the viewer of each new window comes from.
+    viewers: fn(Option<Arc<AppFonts>>, Option<FontStore>) -> Viewer,
     /// The language last written for the system's dialogs.
     #[cfg(target_os = "macos")]
     dialog_language: Option<Language>,
@@ -209,9 +261,20 @@ impl Host {
     /// why in its status line.
     pub fn new(
         ctx: &Context,
+        first: Viewer,
+        fonts: (Option<Arc<AppFonts>>, Option<FontStore>),
+        places: WindowPlaces,
+    ) -> Self {
+        Self::with_seams(ctx, first, fonts, places, Seams::system())
+    }
+
+    /// [`Host::new`] over `seams`.
+    pub fn with_seams(
+        ctx: &Context,
         mut first: Viewer,
         (fonts, font_store): (Option<Arc<AppFonts>>, Option<FontStore>),
         places: WindowPlaces,
+        seams: Seams,
     ) -> Self {
         let images = Arc::new(ImageCache::new(IMAGE_BUDGET));
         first.share_images(Arc::clone(&images));
@@ -222,13 +285,9 @@ impl Host {
         }
         first.look().apply(ctx);
         #[cfg(target_os = "macos")]
-        let menu = match MenuBar::new(ctx, &first) {
-            Ok(menu) => Some(menu),
-            Err(_) => {
-                first.notify(Message::from(VIEWER_MENU_FAILED));
-                None
-            }
-        };
+        let menu = (seams.menu)(ctx, &mut first);
+        #[cfg(not(target_os = "macos"))]
+        (seams.menu)(ctx, &mut first);
         let font_watch = fonts
             .as_ref()
             .and_then(|set| set.installed())
@@ -260,12 +319,13 @@ impl Host {
             dialog_waits: 0,
             #[cfg(target_os = "macos")]
             menu,
+            viewers: seams.viewer,
         }
     }
 
     /// A viewer for a new window: the first window's setup, sharing the app's fonts and pictures.
     fn viewer(&self) -> Viewer {
-        let mut viewer = desktop::configured(self.fonts.clone(), self.font_store.clone());
+        let mut viewer = (self.viewers)(self.fonts.clone(), self.font_store.clone());
         viewer.share_images(Arc::clone(&self.images));
         viewer.answer_windows();
         viewer
@@ -794,6 +854,9 @@ impl Host {
         }
     }
 }
+
+#[cfg(test)]
+mod windows;
 
 #[cfg(test)]
 mod tests {
