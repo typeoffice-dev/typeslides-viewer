@@ -171,8 +171,6 @@ pub struct EffectDetail {
     pub duration: Option<f64>,
     /// The place of the side in [`SIDES`] for an effect that takes one.
     pub side: Option<usize>,
-    /// Whether the effect starts the slide's animation: it cannot start with or after another.
-    pub first: bool,
     /// Whether the effect is written where it can be edited.
     pub editable: bool,
 }
@@ -437,7 +435,7 @@ impl<'a> AnimationList<'a> {
                         chosen,
                         ui.available_width(),
                     )
-                    .enabled(enabled && !detail.first);
+                    .enabled(enabled);
                     if let Some(start) = dropdown.show(ui) {
                         answer = Some(AnimationsAnswer::Edit(PaneEdit::Start(detail.index, start)));
                     }
