@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use egui::accesskit::Role;
-use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::kittest::Queryable;
 use slideglance_l10n::Language;
 use slideglance_viewer::{View, Viewer};
 use support::motion::MotionDeck;
