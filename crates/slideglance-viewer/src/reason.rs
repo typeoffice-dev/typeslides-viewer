@@ -295,4 +295,31 @@ mod tests {
             "글꼴이 없어 그리지 않았습니다."
         );
     }
+
+    /// The ink a folder another program writes refuses is told by that writer, and the ink of a
+    /// slide written by hand by that slide.
+    #[test]
+    fn ink_a_folder_another_program_writes_or_a_slide_written_by_hand_cannot_take_is_told_why() {
+        let l10n = Localizer::new(Language::Korean, &resources());
+        let locked = ink_error(&SessionError::Locked { holder: None });
+        assert_eq!(locked, Message::from(keys::VIEWER_REASON_LOCKED));
+        let text = l10n.message(&locked).as_str().to_owned();
+        assert!(
+            text.starts_with("다른 프로그램이") && text.ends_with("쓰는 중입니다."),
+            "{text}"
+        );
+        let authored = ink_error(&SessionError::Ink(InkEditError::Authored(1)));
+        assert_eq!(
+            authored,
+            Message::new(
+                keys::VIEWER_REASON_INK_AUTHORED,
+                Args::new().number("number", 2.0)
+            )
+        );
+        let text = l10n.message(&authored).as_str().to_owned();
+        assert!(
+            text.contains("직접 작성한 슬라이드") && text.contains("잉크를 저장할 수 없습니다"),
+            "{text}"
+        );
+    }
 }

@@ -60,6 +60,9 @@ pub struct MotionDeck {
     /// Whether slide 4's trigger sequence starts at a media bookmark (`evt="onMediaBookmark"`)
     /// instead of a press on `button`.
     pub bookmark: bool,
+    /// Whether slide 4's trigger sequence starts when a sound stops (`evt="onStopAudio"`)
+    /// instead of a press on `button`.
+    pub stop_audio: bool,
     /// The event on `button` slide 4's trigger sequence starts on in place of a press
     /// (`onMouseOver`, `onMouseOut`, `onDblClick`).
     pub pointer: Option<&'static str>,
@@ -117,14 +120,21 @@ impl MotionDeck {
         };
         std::fs::write(root.join("slides/steps.tsx"), steps).unwrap();
         std::fs::write(root.join("slides/timed.tsx"), TIMED).unwrap();
-        let last = match (self.trigger, self.bookmark) {
-            (_, true) => LAST_TRIGGER.replace(
+        let media_event = match (self.bookmark, self.stop_audio) {
+            (true, _) => Some("onMediaBookmark"),
+            (_, true) => Some("onStopAudio"),
+            _ => None,
+        };
+        let last = match (self.trigger, media_event) {
+            (_, Some(evt)) => LAST_TRIGGER.replace(
                 r#"stCondLst: { cond: [{ evt: "onClick", delay: "0", tgtEl: { spTgt: { spid: "button" } } }] },
           endSync"#,
-                r#"stCondLst: { cond: [{ evt: "onMediaBookmark", delay: "0", tgtEl: { spTgt: { spid: "button" } } }] },
-          endSync"#,
+                &format!(
+                    r#"stCondLst: {{ cond: [{{ evt: "{evt}", delay: "0", tgtEl: {{ spTgt: {{ spid: "button" }} }} }}] }},
+          endSync"#
+                ),
             ),
-            (true, false) => match self.pointer {
+            (true, None) => match self.pointer {
                 Some(evt) => LAST_TRIGGER.replace(
                     r#"stCondLst: { cond: [{ evt: "onClick", delay: "0", tgtEl: { spTgt: { spid: "button" } } }] },
           endSync"#,
@@ -135,7 +145,7 @@ impl MotionDeck {
                 ),
                 None => LAST_TRIGGER.to_owned(),
             },
-            (false, false) => LAST.to_owned(),
+            (false, None) => LAST.to_owned(),
         };
         std::fs::write(root.join("slides/last.tsx"), last).unwrap();
         if self.morph {

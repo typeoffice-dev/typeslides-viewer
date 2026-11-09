@@ -961,3 +961,132 @@ fn edits_coming_faster_than_the_writer_writes_never_wait_for_it_past_the_bound()
     assert!(s2.take_ink_lost().is_none());
     equals_full_build(&s2);
 }
+
+/// `package` with the entry `name` replaced by `bytes`.
+fn with_replaced(package: &[u8], name: &str, bytes: &[u8]) -> Vec<u8> {
+    use std::io::Write;
+    let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let options = zip::write::SimpleFileOptions::default();
+    for (entry, content) in entries(package) {
+        out.start_file(&entry, options).unwrap();
+        out.write_all(if entry == name { bytes } else { &content })
+            .unwrap();
+    }
+    out.finish().unwrap().into_inner()
+}
+
+/// `package` with its first two slides' places in the slide list exchanged.
+fn with_first_two_slides_swapped(package: &[u8]) -> Vec<u8> {
+    let pres = String::from_utf8(entries(package)["ppt/presentation.xml"].clone()).unwrap();
+    let element = |at: usize| -> (usize, usize) {
+        let start = pres.match_indices("<p:sldId ").nth(at).unwrap().0;
+        let end = start + pres[start..].find("/>").unwrap() + 2;
+        (start, end)
+    };
+    let (a, b) = (element(0), element(1));
+    let swapped = format!(
+        "{}{}{}{}{}",
+        &pres[..a.0],
+        &pres[b.0..b.1],
+        &pres[a.1..b.0],
+        &pres[a.0..a.1],
+        &pres[b.1..]
+    );
+    with_replaced(package, "ppt/presentation.xml", swapped.as_bytes())
+}
+
+/// Ink belongs to its slide: hiding slides and another program reordering them leave each
+/// stroke on the slide it was drawn on.
+#[test]
+fn ink_stays_on_its_slide_when_slides_are_hidden_or_reordered() {
+    let dir = scratch("ink-stays-with-slide");
+    let file = dir.join("talk.pptx");
+    let original = slideglance_doc::export_pptx(&deck_files(), ENTRY, None).unwrap();
+    std::fs::write(&file, &original).unwrap();
+    let mut s = Session::view_pptx(
+        PackageOrigin::File(file.clone()),
+        &ReadLimits::default(),
+        None,
+    )
+    .unwrap();
+    add(&mut s, 1, 2_540_160.0);
+    assert_eq!(parts(s.built()), vec![0, 1]);
+    s.set_slides_hidden(&BTreeSet::from([0, 1]), true).unwrap();
+    assert_eq!(parts(s.built()), vec![0, 1], "hiding keeps the ink");
+    // Another program saves the file with its first two slides exchanged.
+    let written = std::fs::read(&file).unwrap();
+    std::fs::write(&file, with_first_two_slides_swapped(&written)).unwrap();
+    drained_for(&mut s, Duration::from_secs(2));
+    assert_eq!(
+        parts(s.built()),
+        vec![1, 0],
+        "the ink went with its slide to the other place"
+    );
+}
+
+/// A folder another session writes (the editor) takes no ink from a session that views it: the
+/// edit is refused with the writer named and keeps nothing; once the writer lets go it is taken.
+#[test]
+fn ink_written_into_a_folder_another_session_writes_is_refused_with_the_holder_named() {
+    let root = folder_of("ink-folder-locked", &imported());
+    let editor = Session::open(&root, None).unwrap();
+    let mut viewer = Session::view(&root, None).unwrap();
+    let asked = [InkEdit::Add {
+        traces: vec![stroke(2_540_160.0)],
+    }];
+    match viewer.set_slide_ink(0, &asked) {
+        Err(SessionError::Locked { holder: Some(h) }) => {
+            assert_eq!(h.pid, std::process::id());
+        }
+        Err(e) => panic!("refused for another reason: {e}"),
+        Ok(_) => panic!("ink was written into a folder another session writes"),
+    }
+    assert_eq!(parts(viewer.built()), vec![0, 0], "nothing was kept");
+    assert!(
+        !root.join("ink").exists()
+            || std::fs::read_dir(root.join("ink"))
+                .unwrap()
+                .next()
+                .is_none(),
+        "no ink file was written"
+    );
+    drop(editor);
+    viewer.set_slide_ink(0, &asked).unwrap();
+    assert_eq!(parts(viewer.built()), vec![1, 0]);
+}
+
+/// The ink part the editor's session changes is read again by the session that views the
+/// folder as an outside edit of that slide alone, which the window forgets that slide's history
+/// for.
+#[test]
+fn an_ink_part_the_editor_changes_is_read_again_as_an_outside_edit_of_its_slide() {
+    let root = folder_of("ink-folder-outside", &imported());
+    let mut editor = Session::open(&root, None).unwrap();
+    let mut viewer = Session::view(&root, None).unwrap();
+    assert_eq!(parts(viewer.built()), vec![0, 0]);
+    viewer.take_changes();
+    editor
+        .set_slide_ink(
+            1,
+            &[InkEdit::Add {
+                traces: vec![stroke(2_540_160.0)],
+            }],
+        )
+        .unwrap();
+    assert!(
+        drained_for(&mut viewer, Duration::from_secs(5)) || parts(viewer.built()) == vec![0, 1],
+        "the viewing session builds again"
+    );
+    assert_eq!(
+        parts(viewer.built()),
+        vec![0, 1],
+        "the slide holds the editor's ink"
+    );
+    let changes = viewer.take_changes();
+    let key = &viewer.built().unwrap().deck.slides[1].key;
+    assert!(
+        changes.all || changes.slides.contains(key),
+        "the changed slide is reported: {changes:?}"
+    );
+    equals_full_build(&viewer);
+}
