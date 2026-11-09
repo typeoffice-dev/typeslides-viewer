@@ -746,10 +746,11 @@ impl SlideCache {
     }
 
     /// Drops what the canvas keeps of every slide whose text asked the faces installed on the
-    /// machine for one of `families` (spelled as `slideglance_font::InstalledRecord::asked`
-    /// spells them), as [`SlideCache::invalidate`] drops a slide: an installed font added or
-    /// removed draws again only the slides that asked for its family. A slide not drawn since
-    /// it last changed has nothing kept to drop.
+    /// machine, or named the deck's own faces, for one of `families` (spelled as
+    /// `slideglance_font::InstalledRecord::asked` and `named` spell them), as
+    /// [`SlideCache::invalidate`] drops a slide: an installed font added or removed, or a
+    /// font file that arrived in the deck's folder or left it, draws again only the slides that
+    /// asked for its family. A slide not drawn since it last changed has nothing kept to drop.
     pub fn invalidate_installed(&mut self, families: &BTreeSet<String>) {
         if families.is_empty() {
             return;
@@ -757,7 +758,9 @@ impl SlideCache {
         let touched: BTreeSet<String> = self
             .fonts
             .iter()
-            .filter(|(_, (_, fonts))| fonts.installed.touches(families))
+            .filter(|(_, (_, fonts))| {
+                fonts.installed.touches(families) || fonts.installed.names_any(families)
+            })
             .map(|(key, _)| key.clone())
             .collect();
         if !touched.is_empty() {

@@ -12,7 +12,7 @@
 use std::sync::Arc;
 
 use slideglance_doc::{
-    DocError, PlacedDiagnostic, Sources, UnreadFace, VariantSelection, VariantSettings,
+    DocError, FolderFace, PlacedDiagnostic, Sources, UnreadFace, VariantSelection, VariantSettings,
 };
 use slideglance_font::AppFonts;
 use slideglance_model::deck::Deck;
@@ -46,6 +46,8 @@ pub struct Snapshot<P> {
     /// The fonts the deck of the last build supplies, embedded or in its `fonts/` folder, that
     /// gave nothing to measure with, and why.
     pub unread_faces: Vec<UnreadFace>,
+    /// The font files of the deck folder's `fonts/` the deck of the last build was measured with.
+    pub folder_faces: Vec<FolderFace>,
     /// Why the files do not build; `None` when the deck is theirs.
     pub problem: Option<P>,
     /// The diagnostics of the problem, each where it stands ([`Session::placed_problems`]).
@@ -83,6 +85,10 @@ impl<P> Snapshot<P> {
             unread_faces: session
                 .built()
                 .map(|b| b.layout.unread_faces.clone())
+                .unwrap_or_default(),
+            folder_faces: session
+                .built()
+                .map(|b| b.layout.folder_faces.clone())
                 .unwrap_or_default(),
             problem: session.problem().map(describe),
             placed: session.placed_problems(),
