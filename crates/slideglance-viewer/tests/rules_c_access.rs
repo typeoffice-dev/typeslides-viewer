@@ -75,6 +75,20 @@ fn a_tool_button_reports_pressed_only_while_its_tool_is_on() {
     );
 }
 
+/// A button that only runs (the step on, the history) is a plain button: it reports no pressed
+/// state, so a screen reader does not announce it as a switch.
+#[test]
+fn a_button_that_only_runs_reports_no_pressed_state() {
+    let h = bars("rules-c-access-plain");
+    let next = name_of(Command::Next);
+    let found = states(&h, &next);
+    assert!(!found.is_empty(), "the bar has a button named {next}");
+    assert!(
+        found.iter().all(Option::is_none),
+        "a plain button reports no pressed state: {found:?}"
+    );
+}
+
 /// Presses `name` (a button or a choice) by the keyboard: it takes the focus, then `key`.
 fn press_by_keyboard(h: &mut Harness<'static, Framed>, name: &str, with: Key) {
     h.get_by_label(name).focus();
