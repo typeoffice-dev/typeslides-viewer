@@ -96,7 +96,10 @@ fn press(h: &mut Harness<'static, Framed>, at: Pos2, modifiers: Modifiers) {
 }
 
 /// What the first slide's parts hold, part by part: each trace's time and its first point.
-fn inks(h: &Harness<'static, Framed>) -> Vec<Vec<(Option<f64>, (f64, f64))>> {
+/// A trace's time and its first point.
+type Mark = (Option<f64>, (f64, f64));
+
+fn inks(h: &Harness<'static, Framed>) -> Vec<Vec<Mark>> {
     h.state().viewer.presentation().map_or_else(Vec::new, |d| {
         slideglance_render::slide_inks(d, 0)
             .iter()
@@ -308,4 +311,110 @@ fn edits_keep_the_time_a_stroke_was_drawn_at() {
         "each piece keeps the time: {:?} against {drawn:?}",
         times(&h)
     );
+}
+
+use egui::accesskit::Role;
+
+/// The slide area of the window with the pen on, by the name it carries (the tool and how many
+/// strokes the slide holds).
+fn slide_area(h: &Harness<'static, Framed>) -> Rect {
+    let name = slideglance_l10n::Localizer::new(
+        slideglance_l10n::Language::Korean,
+        &slideglance_viewer::resources(),
+    )
+    .text_with(
+        slideglance_viewer::keys::VIEWER_DRAW_AREA_PEN,
+        &slideglance_l10n::Args::new()
+            .number("number", 1.0)
+            .number("count", 0.0),
+    )
+    .as_str()
+    .to_owned();
+    h.get_by_label(&name).rect()
+}
+
+/// The bars stand 8 points off the edges of the slide area, the pane between the slide list and
+/// the notes pane and the status bar, and cover none of those.
+#[test]
+fn the_bars_stand_eight_points_inside_the_slide_area_and_cover_nothing_beside_it() {
+    let (mut h, _, _) = drawing("rules-a-bars-area");
+    run_h(&mut h, Command::ViewBar);
+    // The pane starts where the slide list ends and at the slide's top.
+    let list_right = support::KITTEST_MARGIN + slideglance_look::tokens::window::SLIDE_LIST_WIDTH;
+    let top = slide_area(&h).top();
+    let ink = h
+        .query_all_by_role(Role::Toolbar)
+        .map(|n| n.rect())
+        .find(|r| r.height() < 900.0 && r.left() > list_right - 1.0)
+        .expect("the ink bar");
+    assert!(
+        (ink.left() - (list_right + 8.0)).abs() < 0.5,
+        "the ink bar stands 8 off the list: {ink:?}, the list ends at {list_right}"
+    );
+    assert!(
+        ink.top() >= top + 8.0 - 0.5,
+        "and 8 under the pane's top: {ink:?}, {top}"
+    );
+    // The view bar's buttons stand in the pane too, over the notes pane and the status bar.
+    let status_top = h
+        .query_all_by_label("노트")
+        .map(|n| n.rect().top())
+        .fold(f32::MAX, f32::min);
+    for name in [
+        "이전 슬라이드",
+        "다음 슬라이드",
+        "창에 맞춤",
+        "현재 슬라이드부터",
+    ] {
+        let lowest = h
+            .query_all_by_label(name)
+            .map(|n| n.rect())
+            .filter(|r| r.top() > top)
+            .min_by(|a, b| a.top().total_cmp(&b.top()))
+            .expect("a view bar button");
+        assert!(lowest.left() >= list_right + 8.0, "{name} beside the list");
+        assert!(
+            lowest.bottom() + 8.0 <= status_top,
+            "{name} over the status bar"
+        );
+    }
+}
+
+/// The view bar's buttons run the commands of the same names: the previous and next slide, the
+/// zoom in, zoom out and fit, and the show from the current slide.
+#[test]
+fn the_view_bar_buttons_run_the_commands_of_the_command_table() {
+    let (mut h, _, _) = drawing("rules-a-view-bar");
+    run_h(&mut h, Command::PenOff);
+    run_h(&mut h, Command::ViewBar);
+    let slide = |h: &Harness<'static, Framed>| h.state().viewer.slide();
+    assert_eq!(slide(&h), 0);
+    // Below the window's tool bar, whose buttons carry some of the same names; the status bar
+    // has a zoom button of its own, lower than the bar's.
+    let bars_top = 140.0;
+    let in_area = |h: &mut Harness<'static, Framed>, name: &str| {
+        let node = h
+            .query_all_by_label(name)
+            .filter(|n| n.rect().top() > bars_top)
+            .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+            .expect("the button");
+        node.click();
+        h.run();
+    };
+    in_area(&mut h, "다음 슬라이드");
+    assert_eq!(slide(&h), 1, "the next slide");
+    in_area(&mut h, "이전 슬라이드");
+    assert_eq!(slide(&h), 0, "the previous slide");
+    let zoom = |h: &Harness<'static, Framed>| h.state().viewer.settings().last_zoom;
+    assert_eq!(zoom(&h), None, "fitted at first");
+    in_area(&mut h, "확대");
+    let in_step = zoom(&h).expect("zoomed in");
+    in_area(&mut h, "확대");
+    assert!(zoom(&h).is_none_or(|z| z > in_step), "zoomed in again");
+    in_area(&mut h, "축소");
+    assert_eq!(zoom(&h), Some(in_step), "zoomed out one step");
+    in_area(&mut h, "창에 맞춤");
+    assert_eq!(zoom(&h), None, "fitted");
+    in_area(&mut h, "현재 슬라이드부터");
+    assert_eq!(h.state().viewer.view(), View::Show);
 }
