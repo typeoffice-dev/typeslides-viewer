@@ -1183,11 +1183,16 @@ impl Viewer {
         // drawing is laid out here (no raster) only when a press needs it or its trigger
         // shapes take presses; else the pointer over a link waits for it to land.
         let key = deck.slides.get(index).map(|s| s.key.as_str());
+        let hovers = self
+            .show
+            .as_ref()
+            .is_some_and(|s| s.playback.has_hover_sounds());
         let cache = self.canvas.cache();
         let drawn_here = cache.source().is_none()
             || key.is_some_and(|k| cache.kept(k, index).is_some())
             || press.is_some()
-            || !triggers.is_empty();
+            || !triggers.is_empty()
+            || hovers;
         let rest = match drawn_here {
             true => self.canvas.cache_mut().drawn(&deck, index, &options).ok(),
             false => None,
@@ -1197,7 +1202,7 @@ impl Viewer {
         };
         // The element under the pointer on the show's own slide, and the one double clicked,
         // for the sequences a pointer starts (`Self::pointer_moved`).
-        if main && !triggers.is_empty() {
+        if main && (!triggers.is_empty() || hovers) {
             let pointer = ui
                 .ctx()
                 .pointer_hover_pos()
