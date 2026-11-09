@@ -112,8 +112,8 @@ fn every_effect_edit_equals_the_full_path_and_undoes() {
         2,
     );
     step(&mut s, &|t, at| move_effect(FILE, t, at, 1, 0).unwrap(), 2);
-    // The moved effect is first, so it starts on a click.
-    assert_eq!(rows(&s)[0].1, EffectStart::Click);
+    // The moved effect is first and keeps starting with the previous one: it starts with the slide.
+    assert_eq!(rows(&s)[0].1, EffectStart::With);
     step(&mut s, &|t, at| remove_effect(FILE, t, at, 0).unwrap(), 1);
     step(&mut s, &|t, at| remove_effect(FILE, t, at, 0).unwrap(), 0);
     for i in (0..texts.len() - 1).rev() {
@@ -165,4 +165,39 @@ fn one_effect_edit_builds_the_one_slide_again() {
         after.slides_reused > before.slides_reused,
         "{before:?} {after:?}"
     );
+}
+
+#[test]
+fn a_first_effect_that_starts_with_the_previous_one_starts_with_the_slide() {
+    let mut s = session();
+    let add = add_effect(
+        FILE,
+        &text(&s),
+        &slide_source(&s),
+        None,
+        "Fade",
+        "note",
+        None,
+    )
+    .unwrap();
+    apply(&mut s, add);
+    let v = EffectValue::Text("withPrevious".into());
+    let set = set_effect_prop(FILE, &text(&s), &slide_source(&s), 0, "start", Some(&v)).unwrap();
+    apply(&mut s, set);
+    same_as_full(&s);
+    let timing = s.built().unwrap().deck.slides[0]
+        .slide
+        .timing
+        .clone()
+        .unwrap();
+    assert_eq!(
+        effect_rows(&timing)[0].step,
+        0,
+        "the effect starts with the slide"
+    );
+    assert!(
+        format!("{timing:?}").contains("OnBegin"),
+        "the first step begins with the main sequence as PowerPoint writes it"
+    );
+    assert_eq!(rows(&s)[0].1, EffectStart::With);
 }

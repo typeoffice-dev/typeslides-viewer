@@ -117,7 +117,6 @@ fn the_timing_section_shows_the_values_the_host_gave() {
         delay: 0.0,
         duration: None,
         side: None,
-        first: index == 0,
         editable: true,
     };
     h.state_mut()
