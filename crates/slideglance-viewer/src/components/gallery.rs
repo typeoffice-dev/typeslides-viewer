@@ -351,6 +351,54 @@ fn ink_pick_snapshot() {
     h.snapshot("viewer_ink_pick");
 }
 
+/// A picked stroke's box is outlined in the selection colour and its four corners carry a
+/// resize handle, which the middle of an edge does not.
+#[test]
+fn ink_pick_outlines_the_box_and_marks_the_four_corners() {
+    use super::InkPick;
+    use slideglance_look::palette::colors_of;
+    use slideglance_look::tokens::show::{INK_HANDLE, INK_PICK};
+    let picked = egui::Rect::from_min_size(egui::pos2(100.0, 70.0), vec2(120.0, 60.0));
+    let mut h = harness(320.0, 200.0, move |ui, _| {
+        let slide = ui.max_rect().shrink(10.0);
+        ui.add(InkPick::new(slide).picked(Some(picked)));
+    });
+    let select = colors_of(&h.ctx).select;
+    let image = h.render().expect("the frame renders");
+    let at = |x: f32, y: f32| image.get_pixel(x as u32, y as u32).0;
+    let wanted = [select.r(), select.g(), select.b(), 255];
+    // The outline runs along the middle of every edge, outside the box.
+    for (x, y) in [
+        (picked.center().x, picked.top() - INK_PICK / 2.0),
+        (picked.center().x, picked.bottom() + INK_PICK / 2.0),
+        (picked.left() - INK_PICK / 2.0, picked.center().y),
+        (picked.right() + INK_PICK / 2.0, picked.center().y),
+    ] {
+        assert_eq!(at(x, y), wanted, "the outline at {x}, {y}");
+    }
+    assert_ne!(
+        at(picked.center().x, picked.center().y),
+        wanted,
+        "the box is not filled"
+    );
+    // A handle's edge stands a half of its size outward from each corner of the outline, which
+    // the middle of an edge has none of.
+    let outer = picked.expand(INK_PICK);
+    let reach = INK_HANDLE / 2.0 - 0.5;
+    for corner in [
+        outer.left_top(),
+        outer.right_top(),
+        outer.left_bottom(),
+        outer.right_bottom(),
+    ] {
+        let sign = |c: f32, centre: f32| if c < centre { -1.0 } else { 1.0 };
+        let x = corner.x + sign(corner.x, picked.center().x) * reach;
+        assert_eq!(at(x, corner.y), wanted, "a handle at {corner:?}");
+    }
+    let middle = at(picked.center().x, outer.top() - reach);
+    assert_ne!(middle, wanted, "no handle in the middle of an edge");
+}
+
 #[test]
 fn show_ink_snapshot() {
     use crate::show_ink::{InkColor, Nib, Stroke as InkStroke, Width};

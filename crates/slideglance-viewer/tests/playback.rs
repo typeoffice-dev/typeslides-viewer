@@ -1460,41 +1460,70 @@ fn a_trigger_shape_is_a_button_named_after_it_that_plays_its_sequence() {
     );
 }
 
-/// A sequence a media bookmark starts is read with the slide's timing and reported as not
-/// played until media plays (plan V20); the shape it names is no trigger a press plays, so a
-/// press on it steps on.
+/// A sequence a media bookmark or a sound stopping starts is read with the slide's timing and
+/// reported as not played until media plays (plan V20); the shape it names is no trigger a press
+/// plays, so a press on it steps on.
 #[test]
-fn a_sequence_a_media_bookmark_starts_is_read_and_left_to_the_media_playback() {
-    let ctx = Context::default();
-    let deck = MotionDeck {
-        bookmark: true,
-        ..MotionDeck::default()
-    };
-    let mut v = viewer(&deck, "play-bookmark");
-    {
-        let built = v.session().unwrap().built().unwrap();
-        let timeline = SlideTimeline::read(&built.deck, 3).unwrap();
-        assert!(timeline.trigger_shapes().is_empty(), "no shape starts it");
-        assert!(
-            timeline.unplayed().iter().any(|u| u
-                .what
-                .contains("trigger sequence started by something other")),
-            "{:?}",
-            timeline.unplayed()
+fn a_sequence_a_media_event_starts_is_read_and_left_to_the_media_playback() {
+    for (name, deck) in [
+        (
+            "play-bookmark",
+            MotionDeck {
+                bookmark: true,
+                ..MotionDeck::default()
+            },
+        ),
+        (
+            "play-stop-audio",
+            MotionDeck {
+                stop_audio: true,
+                ..MotionDeck::default()
+            },
+        ),
+    ] {
+        let ctx = Context::default();
+        let mut v = viewer(&deck, name);
+        {
+            let built = v.session().unwrap().built().unwrap();
+            let timeline = SlideTimeline::read(&built.deck, 3).unwrap();
+            if deck.bookmark {
+                assert!(
+                    timeline.trigger_shapes().is_empty(),
+                    "{name}: no shape starts it"
+                );
+                assert!(
+                    timeline.unplayed().iter().any(|u| u
+                        .what
+                        .contains("trigger sequence started by something other")),
+                    "{name}: {:?}",
+                    timeline.unplayed()
+                );
+            } else {
+                // A sound stopping names its shape, and waits for the media clock's event.
+                let events = timeline.trigger_events();
+                assert!(
+                    !events.is_empty() && events.iter().all(|e| e.from_media()),
+                    "{name}: {events:?}"
+                );
+            }
+            assert_eq!(
+                timeline.steps(),
+                2,
+                "{name}: the main sequence is read beside it"
+            );
+        }
+        v.go_to(3);
+        v.set_view(View::Show);
+        frame_at(&ctx, &mut v, 0, Vec::new());
+        let scale = 1280.0 / 33.867;
+        let at = pos2(5.0 * scale, (800.0 - 19.05 * scale) / 2.0 + 7.0 * scale);
+        press(&ctx, &mut v, 20, at);
+        assert_eq!(
+            step(&v).map(|(s, k, _)| (s, k)),
+            Some((3, 1)),
+            "{name}: the press on the shape is the show's: the main step"
         );
-        assert_eq!(timeline.steps(), 2, "the main sequence is read beside it");
     }
-    v.go_to(3);
-    v.set_view(View::Show);
-    frame_at(&ctx, &mut v, 0, Vec::new());
-    let scale = 1280.0 / 33.867;
-    let at = pos2(5.0 * scale, (800.0 - 19.05 * scale) / 2.0 + 7.0 * scale);
-    press(&ctx, &mut v, 20, at);
-    assert_eq!(
-        step(&v).map(|(s, k, _)| (s, k)),
-        Some((3, 1)),
-        "the press on the shape is the show's: the main step"
-    );
 }
 
 /// The show tools bar shows when the pointer moves or a touch presses, holds 「쇼 마침」,

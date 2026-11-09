@@ -1102,6 +1102,37 @@ mod tests {
     }
 
     #[test]
+    fn a_drag_moves_the_zoomed_slide_with_the_pointer_and_an_arrow_a_tenth_of_the_screen() {
+        let fitted = Rect::from_min_size(pos2(100.0, 50.0), vec2(1600.0, 900.0));
+        let mut zoom = SlideZoom::at(fitted, fitted.center());
+        let before = zoom.rect(fitted);
+        assert_eq!(
+            before.size(),
+            fitted.size() * slideglance_look::tokens::show::SLIDE_ZOOM
+        );
+        zoom.drag(fitted, vec2(-120.0, 30.0));
+        let dragged = zoom.rect(fitted);
+        assert!(
+            (dragged.min - before.min - vec2(-120.0, 30.0)).length() < 1e-3,
+            "the slide follows the pointer: {before:?} to {dragged:?}"
+        );
+        // An arrow toward the right moves the slide left by a tenth of the screen's width.
+        let mut zoom = SlideZoom::at(fitted, fitted.center());
+        let before = zoom.rect(fitted);
+        zoom.step(fitted, vec2(1.0, 0.0), 1600.0);
+        let stepped = zoom.rect(fitted);
+        assert!(
+            (before.min.x - stepped.min.x - 160.0).abs() < 1e-3,
+            "{before:?} to {stepped:?}"
+        );
+        assert!((before.min.y - stepped.min.y).abs() < 1e-3);
+        // The magnified slide always covers the fitted one: a drag past its edge goes no farther.
+        let mut zoom = SlideZoom::at(fitted, fitted.center());
+        zoom.drag(fitted, vec2(5000.0, 0.0));
+        assert!((zoom.rect(fitted).left() - fitted.left()).abs() < 1e-3);
+    }
+
+    #[test]
     fn the_laser_dot_follows_the_surface_the_pointer_is_over_and_the_other_leaves_it() {
         let presenter = ViewportId::from_hash_of("presenter");
         let audience = ViewportId::from_hash_of("audience");
