@@ -37,7 +37,7 @@ fn numbers_of(name: &str) -> Vec<f64> {
 fn the_values_that_tell_the_gestures_apart_are_the_touch_table_s() {
     assert_eq!(
         numbers_of("길게 누르기"),
-        [f64::from(LONG_PRESS), f64::from(LONG_PRESS_REACH)]
+        [LONG_PRESS, f64::from(LONG_PRESS_REACH)]
     );
     assert_eq!(
         numbers_of("두 번 누르기"),
