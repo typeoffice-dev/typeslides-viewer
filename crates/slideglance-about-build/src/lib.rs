@@ -719,6 +719,52 @@ mod tests {
         assert!(entries.iter().any(|e| e.name == "SlideGlance logo"));
     }
 
+    /// The logo is the original repository's `icon.svg` copied into the viewer's assets, and the
+    /// icons are the Fluent designs: each is named in the NOTICE with its source, where it was
+    /// copied to, and its license text.
+    #[test]
+    fn the_logo_and_the_icons_are_named_in_the_notice_with_their_source_and_license_text() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let entries = parse_notice(include_str!("../../../NOTICE")).unwrap();
+        let named = |name: &str| {
+            entries
+                .iter()
+                .find(|e| e.name == name)
+                .unwrap_or_else(|| panic!("the NOTICE has no block for {name}"))
+        };
+        let logo = named("SlideGlance logo");
+        assert_eq!(logo.used_for, "Logo");
+        assert!(logo.text.contains("apps/landing/icon.svg"), "{}", logo.text);
+        let copied = logo
+            .text
+            .split("copied unchanged to")
+            .nth(1)
+            .and_then(|rest| rest.split_whitespace().next())
+            .map(|path| path.trim_end_matches('.'))
+            .expect("the block says where the logo was copied to");
+        assert!(root.join(copied).is_file(), "{copied} is not a file");
+        assert!(logo.text.contains("Permission is hereby granted"));
+
+        let icons = named("Fluent UI System Icons");
+        assert_eq!(icons.used_for, "Icons");
+        assert_eq!(icons.license, "MIT");
+        assert!(icons.text.contains("fluentui-system-icons"));
+        assert!(icons.text.contains("Permission is hereby granted"));
+        assert!(
+            icons
+                .text
+                .contains("Copyright (c) 2020 Microsoft Corporation")
+        );
+        let folder = icons
+            .text
+            .split("copied unchanged to")
+            .nth(1)
+            .and_then(|rest| rest.split_whitespace().next())
+            .map(|path| path.trim_end_matches('.').trim_end_matches("*.svg"))
+            .expect("the block says where the icons were copied to");
+        assert!(root.join(folder).is_dir(), "{folder} is not a folder");
+    }
+
     /// A tree: `app` (workspace) -> `lib` (registry) -> `leaf`; `lib` also dev-depends on
     /// `tester`, which only tests use.
     fn metadata(dir: &Path) -> String {
