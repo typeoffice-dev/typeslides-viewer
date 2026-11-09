@@ -122,18 +122,25 @@ fn the_scroll_position_of_a_zoomed_slide_is_let_go_when_another_presentation_ope
     live.viewer.set_zoom(Some(4.0));
     live.draw();
     let centre = pos2(760.0, 420.0);
-    let notch = Event::MouseWheel {
-        unit: MouseWheelUnit::Line,
-        delta: vec2(0.0, -3.0),
-        phase: TouchPhase::Move,
-        source: MouseWheelSource::Wheel,
+    // A trackpad gesture scrolls by what its events carry in the frame they arrive in; a wheel's
+    // lines are spread over later frames by egui's smoothing, which this window's fixed clock
+    // does not advance, so a notch scrolled in some runs only.
+    let gesture = |phase, dy| Event::MouseWheel {
+        unit: MouseWheelUnit::Point,
+        delta: vec2(0.0, dy),
+        phase,
+        source: MouseWheelSource::Trackpad,
         modifiers: Modifiers::NONE,
     };
     frame_with(
         &live.ctx,
         &mut live.viewer,
         Instant::now(),
-        vec![Event::PointerMoved(centre), notch],
+        vec![
+            Event::PointerMoved(centre),
+            gesture(TouchPhase::Start, 0.0),
+            gesture(TouchPhase::Move, -120.0),
+        ],
     );
     live.draw();
     assert_ne!(
