@@ -418,3 +418,58 @@ fn the_view_bar_buttons_run_the_commands_of_the_command_table() {
     in_area(&mut h, "현재 슬라이드부터");
     assert_eq!(h.state().viewer.view(), View::Show);
 }
+
+/// The pixels of the frame in `area` that differ between `a` and `b`, as the box they lie in.
+fn differing(a: &image::RgbaImage, b: &image::RgbaImage, area: Rect) -> Option<Rect> {
+    let mut found: Option<Rect> = None;
+    for y in area.top() as u32..area.bottom() as u32 {
+        for x in area.left() as u32..area.right() as u32 {
+            if a.get_pixel(x, y) != b.get_pixel(x, y) {
+                let p = Pos2::new(x as f32, y as f32);
+                let one = Rect::from_min_max(p, p);
+                found = Some(found.map_or(one, |r| r.union(one)));
+            }
+        }
+    }
+    found
+}
+
+/// The window's frame with the part eraser of size `size` on and the pointer at the slide's
+/// centre, the slide holding no ink, and that slide and centre.
+fn eraser_frame(
+    name: &str,
+    size: slideglance_viewer::settings::EraserSize,
+) -> (image::RgbaImage, Pos2, Rect) {
+    let (mut h, _, slide) = drawing(name);
+    h.state_mut()
+        .viewer
+        .change_settings(|s| s.eraser_size = size);
+    run_h(&mut h, Command::PartEraser);
+    h.event(Event::PointerMoved(slide.center()));
+    h.run();
+    (
+        h.render().expect("the frame renders"),
+        slide.center(),
+        slide,
+    )
+}
+
+/// While an eraser is on, the pointer over the slide draws a circle as wide as the eraser
+/// reaches, wider for a larger eraser, whether the slide holds ink or not.
+#[test]
+fn the_part_eraser_shows_a_circle_of_its_reach_around_the_pointer() {
+    use slideglance_viewer::settings::EraserSize;
+    let (small, at, slide) = eraser_frame("rules-a-eraser-small", EraserSize::Small);
+    let (large, _, _) = eraser_frame("rules-a-eraser-large", EraserSize::Large);
+    // The two frames differ by the two rings only: the larger ring's box is the whole difference.
+    let both = differing(&small, &large, slide).expect("the rings differ");
+    assert!(
+        both.center().distance(at) < 2.0,
+        "centred on the pointer: {both:?} at {at:?}"
+    );
+    // The large ring's diameter is twice its reach (18) and a line; the small one is inside it.
+    assert!(
+        (both.width() - 2.0 * 18.0).abs() < 4.0 && (both.width() - both.height()).abs() < 2.0,
+        "a round ring as wide as the large reach: {both:?}"
+    );
+}
