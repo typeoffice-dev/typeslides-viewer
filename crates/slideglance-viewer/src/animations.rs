@@ -15,6 +15,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use egui::{Context, Key, Modifiers, Pos2, Ui};
+use slideglance_author::edit::EffectEdit;
 use slideglance_canvas::SlideTransform;
 use slideglance_draw::NodeKey;
 use slideglance_l10n::Args;
@@ -26,7 +27,8 @@ use slideglance_playback::{At, NextChange, Skipped, SlideTimeline};
 use crate::Viewer;
 use crate::comments::element_found;
 use crate::components::{
-    AnimationList, AnimationNames, AnimationTag, AnimationsAnswer, EffectItem, tag_places,
+    AnimationList, AnimationNames, AnimationTag, AnimationsAnswer, EffectDetail, EffectItem,
+    tag_places,
 };
 use crate::frameless::{EffectsEnd, EffectsError, FrameEvent};
 use crate::keys::{
@@ -47,6 +49,13 @@ pub(crate) struct AnimationDisplay {
     timeline: Option<(String, Arc<SlideTimeline>)>,
     /// The keys of the elements a play left out, by the slide's key.
     left_out: BTreeSet<(String, String)>,
+    /// Whether edit mode's controls show in the pane.
+    pub editing: bool,
+    /// The values the effects of a slide write, by the slide's key, as the host that edits the
+    /// deck read them; a build drops them and the host gives them again.
+    details: Option<(String, Vec<EffectDetail>)>,
+    /// The changes the pane asked for, by slide, for the host that edits the deck to apply.
+    requests: Vec<(usize, EffectEdit)>,
 }
 
 /// The slide's animations played from its start, each click step after the one before it has
@@ -69,6 +78,7 @@ impl AnimationDisplay {
         let playing = self.preview.take().is_some();
         self.timeline = None;
         self.left_out.clear();
+        self.details = None;
         playing
     }
 }
@@ -102,6 +112,7 @@ impl Preview {
 }
 
 mod api;
+mod edit;
 
 /// A shape's key, the screen place of its box's top left and the click steps and names of its
 /// effects.
@@ -415,7 +426,11 @@ impl Viewer {
             left_out: l10n.text(VIEWER_ANIMATIONS_LEFT_OUT),
             empty: l10n.text(VIEWER_ANIMATIONS_EMPTY),
         };
-        AnimationList::new(&self.look, names, items).show(ui)
+        let list = AnimationList::new(&self.look, names, items);
+        match self.edit_pane(items.iter().position(|i| i.selected)) {
+            Some(edit) => list.editing(edit).show(ui),
+            None => list.show(ui),
+        }
     }
 
     /// What was pressed in the pane.
@@ -435,6 +450,7 @@ impl Viewer {
                     .map(|e| e.row.step);
                 self.toggle_preview(step.map_or(0, |s| s as usize));
             }
+            Some(AnimationsAnswer::Edit(edit)) => self.request_pane_edit(edit),
             Some(AnimationsAnswer::PlayFrom(i)) => {
                 let step = effects.get(i).map_or(0, |e| e.row.step as usize);
                 self.toggle_preview(step);

@@ -27,3 +27,32 @@ viewer-animations-row = Effect { $number } · { $code ->
         [media] Media
        *[other] Effect
     } · { $name }
+
+# Edit mode's controls of the pane: the buttons at the header and the folded sections of the
+# selected effect.
+viewer-animations-delete = Remove
+viewer-animations-earlier = Move Earlier
+viewer-animations-later = Move Later
+viewer-animations-add = Add Animation
+viewer-animations-options = Effect Options
+viewer-animations-timing = Timing
+viewer-animations-start = Start
+viewer-animations-start-click = On Click
+viewer-animations-start-with = With Previous
+viewer-animations-start-after = After Previous
+viewer-animations-delay = Delay (s)
+viewer-animations-duration = Duration (s)
+viewer-animations-from = Direction
+viewer-animations-side-top = From Top
+viewer-animations-side-right = From Right
+viewer-animations-side-bottom = From Bottom
+viewer-animations-side-left = From Left
+# The effect components the pane adds, by their names in a deck's source.
+viewer-animations-effect-appear = Appear
+viewer-animations-effect-fade = Fade
+viewer-animations-effect-flyin = Fly In
+viewer-animations-effect-wipe = Wipe
+viewer-animations-effect-zoom = Zoom
+viewer-animations-effect-split = Split
+viewer-animations-effect-floatin = Float In
+viewer-animations-effect-fadeout = Fade Out
