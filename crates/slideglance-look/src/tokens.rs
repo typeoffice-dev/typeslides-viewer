@@ -1271,3 +1271,13 @@ pub mod animations {
     pub const PATH: Color32 = Color32::from_rgb(0x1B, 0x6E, 0xC2);
     pub const OTHER: Color32 = Color32::from_rgb(0x6E, 0x6E, 0x6E);
 }
+
+/// A folding section of a pane (the animation pane's 「효과 옵션」, 「타이밍」, 「트리거」).
+pub mod fold {
+    /// The header row's height, its left padding, the space between the chevron and the title
+    /// and the title's size.
+    pub const HEADER_HEIGHT: f32 = 26.0;
+    pub const PAD: f32 = 8.0;
+    pub const GAP: f32 = 6.0;
+    pub const TITLE_TEXT: f32 = 12.5;
+}

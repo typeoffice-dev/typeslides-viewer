@@ -12,7 +12,9 @@ use slideglance_look::fonts::bold;
 use slideglance_look::palette::colors;
 use slideglance_look::tokens::animations as a;
 use slideglance_look::tokens::{DISABLED_OPACITY, LINE_WIDTH};
-use slideglance_look::widgets::{Button, ContextRow, ToolbarButton, context_menu};
+use slideglance_look::widgets::{
+    Button, ContextRow, Dropdown, FoldSection, TextField, ToolbarButton, context_menu,
+};
 use slideglance_look::{Icon, IconSize, Look};
 use slideglance_model::effects::{EffectClass, EffectStart};
 
@@ -125,7 +127,7 @@ pub struct EffectItem {
 }
 
 /// What the pane's user pressed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum AnimationsAnswer {
     Close,
     /// The row at this place.
@@ -133,6 +135,78 @@ pub enum AnimationsAnswer {
     PlayAll,
     /// 「재생 시작」 on the row at this place: the play from its effect.
     PlayFrom(usize),
+    /// A change of the effects, which only edit mode's pane offers.
+    Edit(PaneEdit),
+}
+
+/// What edit mode's pane asks for. The numbers are the effect's place in the list.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PaneEdit {
+    Delete(usize),
+    Earlier(usize),
+    Later(usize),
+    /// The effect component at this place of [`EditPane::presets`], for the selected shape.
+    Add(usize),
+    Start(usize, EffectStart),
+    /// The side at this place of [`SIDES`].
+    From(usize, usize),
+    /// The delay in seconds.
+    Delay(usize, f64),
+    /// The duration in seconds; none writes the effect's own default.
+    Duration(usize, Option<f64>),
+}
+
+/// The sides an effect that takes a `from` offers, in the order the dropdown lists them.
+pub const SIDES: [&str; 4] = ["top", "right", "bottom", "left"];
+
+/// What the selected effect writes, for the pane's sections.
+#[derive(Clone, Debug)]
+pub struct EffectDetail {
+    /// The effect's place in the list.
+    pub index: usize,
+    pub start: EffectStart,
+    /// The delay in seconds as written.
+    pub delay: f64,
+    /// The duration in seconds as written, none for the effect's own default.
+    pub duration: Option<f64>,
+    /// The place of the side in [`SIDES`] for an effect that takes one.
+    pub side: Option<usize>,
+    /// Whether the effect starts the slide's animation: it cannot start with or after another.
+    pub first: bool,
+    /// Whether the effect is written where it can be edited.
+    pub editable: bool,
+}
+
+/// The texts of the edit controls.
+#[derive(Debug)]
+pub struct EditNames {
+    pub delete: ScreenText,
+    pub earlier: ScreenText,
+    pub later: ScreenText,
+    pub add: ScreenText,
+    pub options: ScreenText,
+    pub timing: ScreenText,
+    pub start: ScreenText,
+    pub starts: [ScreenText; 3],
+    pub delay: ScreenText,
+    pub duration: ScreenText,
+    pub from: ScreenText,
+    pub sides: [ScreenText; 4],
+}
+
+/// The edit controls of the pane: what its header adds, and the sections of the selected
+/// effect. Present only while edit mode is on.
+#[derive(Debug)]
+pub struct EditPane {
+    pub names: EditNames,
+    /// The effect components the shape selected can take, with their names.
+    pub presets: Vec<ScreenText>,
+    /// Whether a shape is selected that an effect can be added for.
+    pub can_add: bool,
+    /// The selected effect's values, when one is selected.
+    pub detail: Option<EffectDetail>,
+    /// Whether the selected effect takes a side.
+    pub directional: bool,
 }
 
 /// The texts of the animation pane: its title, the close button's name, the button that plays or
@@ -157,13 +231,26 @@ pub struct AnimationList<'a> {
     look: &'a Look,
     names: AnimationNames,
     items: &'a [EffectItem],
+    edit: Option<EditPane>,
 }
 
 impl<'a> AnimationList<'a> {
     /// The pane with `names`, holding `items`.
     #[must_use]
     pub fn new(look: &'a Look, names: AnimationNames, items: &'a [EffectItem]) -> Self {
-        AnimationList { look, names, items }
+        AnimationList {
+            look,
+            names,
+            items,
+            edit: None,
+        }
+    }
+
+    /// The pane with edit mode's controls.
+    #[must_use]
+    pub fn editing(mut self, edit: EditPane) -> Self {
+        self.edit = Some(edit);
+        self
     }
 
     /// Draws the pane's content; what was pressed.
@@ -201,7 +288,54 @@ impl<'a> AnimationList<'a> {
                 {
                     answer = Some(AnimationsAnswer::PlayAll);
                 }
+                if let Some(edit) = &self.edit {
+                    let selected = self.items.iter().position(|i| i.selected);
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        let n = &edit.names;
+                        let at = selected.filter(|_| !self.names.playing);
+                        let button = |icon, name: &ScreenText| {
+                            ToolbarButton::icon_only(self.look, icon, name.clone())
+                        };
+                        let last = self.items.len().saturating_sub(1);
+                        let delete = ui.add_enabled(at.is_some(), button(Icon::Delete, &n.delete));
+                        if let (true, Some(i)) = (delete.clicked(), at) {
+                            answer = Some(AnimationsAnswer::Edit(PaneEdit::Delete(i)));
+                        }
+                        let later = ui.add_enabled(
+                            at.is_some_and(|i| i < last),
+                            button(Icon::ChevronDown, &n.later),
+                        );
+                        if let (true, Some(i)) = (later.clicked(), at) {
+                            answer = Some(AnimationsAnswer::Edit(PaneEdit::Later(i)));
+                        }
+                        let earlier = ui.add_enabled(
+                            at.is_some_and(|i| i > 0),
+                            button(Icon::ChevronUp, &n.earlier),
+                        );
+                        if let (true, Some(i)) = (earlier.clicked(), at) {
+                            answer = Some(AnimationsAnswer::Edit(PaneEdit::Earlier(i)));
+                        }
+                    });
+                }
             });
+            if let Some(edit) = &self.edit {
+                ui.add_space(6.0);
+                let options: Vec<(usize, ScreenText)> =
+                    edit.presets.iter().cloned().enumerate().collect();
+                let shown = edit.names.add.clone();
+                let dropdown = Dropdown::new(
+                    self.look,
+                    edit.names.add.clone(),
+                    options,
+                    0,
+                    ui.available_width(),
+                )
+                .shown(shown)
+                .enabled(edit.can_add && !self.names.playing);
+                if let Some(preset) = dropdown.show(ui) {
+                    answer = Some(AnimationsAnswer::Edit(PaneEdit::Add(preset)));
+                }
+            }
             ui.add_space(8.0);
             if self.items.is_empty() {
                 ui.add(EguiLabel::new(
@@ -219,21 +353,155 @@ impl<'a> AnimationList<'a> {
                         if response.clicked() {
                             answer = Some(AnimationsAnswer::Row(i));
                         }
-                        // A press with the other button on a row opens its menu: 「재생 시작」.
-                        // 「삭제」, 「효과 옵션」, 「타이밍」 and 「트리거」 change the effect and
-                        // are edit mode's.
-                        let rows = [ContextRow {
+                        // A press with the other button on a row opens its menu: 「재생 시작」,
+                        // and in edit mode 「삭제」.
+                        let mut rows = vec![ContextRow {
                             text: self.names.play_from.clone(),
                             shortcut: None,
                             enabled: !self.names.playing,
                         }];
-                        if context_menu(self.look, &response, &rows).is_some() {
-                            answer = Some(AnimationsAnswer::PlayFrom(i));
+                        if let Some(edit) = &self.edit {
+                            rows.push(ContextRow {
+                                text: edit.names.delete.clone(),
+                                shortcut: None,
+                                enabled: !self.names.playing,
+                            });
                         }
+                        match context_menu(self.look, &response, &rows) {
+                            Some(0) => answer = Some(AnimationsAnswer::PlayFrom(i)),
+                            Some(_) => {
+                                answer = Some(AnimationsAnswer::Edit(PaneEdit::Delete(i)));
+                            }
+                            None => {}
+                        }
+                    }
+                    if let Some(edit) = &self.edit
+                        && let Some(a) = self.sections(ui, edit)
+                    {
+                        answer = Some(a);
                     }
                 });
         });
         answer
+    }
+
+    /// The folded sections of the selected effect: 「효과 옵션」 (the side) and 「타이밍」
+    /// (start, delay and duration).
+    fn sections(&self, ui: &mut Ui, edit: &EditPane) -> Option<AnimationsAnswer> {
+        let detail = edit.detail.as_ref()?;
+        let n = &edit.names;
+        let mut answer = None;
+        let enabled = detail.editable && !self.names.playing;
+        ui.add_space(8.0);
+        if edit.directional {
+            FoldSection::new(
+                self.look,
+                ui.scope_id().with("fx options"),
+                n.options.clone(),
+            )
+            .show(ui, |ui| {
+                ui.add_enabled_ui(enabled, |ui| {
+                    ui.label(RichText::new(n.from.as_str()));
+                    let options: Vec<(usize, ScreenText)> =
+                        n.sides.iter().cloned().enumerate().collect();
+                    let chosen = detail.side.unwrap_or(2);
+                    let dropdown = Dropdown::new(
+                        self.look,
+                        n.from.clone(),
+                        options,
+                        chosen,
+                        ui.available_width(),
+                    );
+                    if let Some(side) = dropdown.show(ui) {
+                        answer = Some(AnimationsAnswer::Edit(PaneEdit::From(detail.index, side)));
+                    }
+                });
+            });
+        }
+        FoldSection::new(self.look, ui.scope_id().with("fx timing"), n.timing.clone())
+            .open_at_first(true)
+            .show(ui, |ui| {
+                ui.add_enabled_ui(enabled, |ui| {
+                    ui.label(RichText::new(n.start.as_str()));
+                    let starts = [EffectStart::Click, EffectStart::With, EffectStart::After];
+                    let options: Vec<(EffectStart, ScreenText)> = starts
+                        .iter()
+                        .copied()
+                        .zip(n.starts.iter().cloned())
+                        .collect();
+                    let chosen = starts.iter().position(|s| *s == detail.start).unwrap_or(0);
+                    let dropdown = Dropdown::new(
+                        self.look,
+                        n.start.clone(),
+                        options,
+                        chosen,
+                        ui.available_width(),
+                    )
+                    .enabled(enabled && !detail.first);
+                    if let Some(start) = dropdown.show(ui) {
+                        answer = Some(AnimationsAnswer::Edit(PaneEdit::Start(detail.index, start)));
+                    }
+                    ui.add_space(4.0);
+                    if let Some(v) = self.seconds_field(
+                        ui,
+                        ui.scope_id().with(("fx delay", detail.index)),
+                        &n.delay,
+                        detail.delay,
+                    ) {
+                        answer = Some(AnimationsAnswer::Edit(PaneEdit::Delay(
+                            detail.index,
+                            v.unwrap_or(0.0),
+                        )));
+                    }
+                    ui.add_space(4.0);
+                    let shown = detail.duration.unwrap_or(0.0);
+                    if let Some(v) = self.seconds_field(
+                        ui,
+                        ui.scope_id().with(("fx duration", detail.index)),
+                        &n.duration,
+                        shown,
+                    ) {
+                        answer = Some(AnimationsAnswer::Edit(PaneEdit::Duration(detail.index, v)));
+                    }
+                });
+            });
+        answer
+    }
+
+    /// A field of seconds under its label: the number the field holds once Enter or leaving
+    /// the field commits it (empty answers `Some(None)`), none while it is edited or unchanged.
+    fn seconds_field(
+        &self,
+        ui: &mut Ui,
+        id: egui::Id,
+        name: &ScreenText,
+        value: f64,
+    ) -> Option<Option<f64>> {
+        ui.label(RichText::new(name.as_str()));
+        let key = id;
+        let shown = format!("{value}");
+        let mut text = ui
+            .ctx()
+            .data_mut(|d| d.get_temp::<String>(key))
+            .unwrap_or_else(|| shown.clone());
+        let width = ui.available_width();
+        let response = ui.add(TextField::new(self.look, &mut text, name.clone(), width));
+        let committed = response.lost_focus();
+        if response.has_focus() || response.changed() {
+            ui.ctx().data_mut(|d| d.insert_temp(key, text.clone()));
+        }
+        if !committed {
+            return None;
+        }
+        ui.ctx().data_mut(|d| d.remove::<String>(key));
+        match text.trim() {
+            "" => (value != 0.0).then_some(None),
+            t => t
+                .parse::<f64>()
+                .ok()
+                .filter(|v| *v >= 0.0 && *v != value)
+                .map(Some),
+        }
     }
 
     fn row(&self, ui: &mut Ui, item: &EffectItem) -> Response {

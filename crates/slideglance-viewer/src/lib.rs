@@ -61,6 +61,7 @@ mod clip;
 pub mod commands;
 pub mod comments;
 pub mod components;
+pub use components::{EffectDetail, SIDES};
 mod dispatch;
 mod download;
 mod draw;

@@ -10,6 +10,7 @@ mod dialog;
 mod dropdown;
 mod field;
 mod focus;
+mod fold;
 mod host;
 mod keys;
 mod layout;
@@ -50,6 +51,7 @@ pub use dialog::{Dialog, DialogButton, DialogKind, DialogResponse};
 pub use dropdown::Dropdown;
 pub use field::TextField;
 pub use focus::{focus_ring, focus_shown};
+pub use fold::FoldSection;
 pub use host::{
     Bar, BarAction, BarOutcome, DialogHost, DialogOutcome, DialogSpec, MessageHost, PopoverHost,
 };
