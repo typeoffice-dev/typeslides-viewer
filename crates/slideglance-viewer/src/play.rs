@@ -688,6 +688,13 @@ impl Playback {
         played
     }
 
+    /// Whether the slide shown has a shape whose hyperlink plays a sound when the pointer comes
+    /// onto it (`a:hlinkHover`), which the show follows the pointer for with no trigger sequence
+    /// to name that shape.
+    pub(crate) fn has_hover_sounds(&self) -> bool {
+        self.media.sound().is_some_and(|s| !s.hovers.is_empty())
+    }
+
     /// The pointer standing on the element `key` of the slide shown, or on none of it: moving
     /// off a shape fires [`TriggerEvent::PointerOut`] on it and moving onto one
     /// [`TriggerEvent::PointerOver`] (`p:cond evt="onMouseOut"`, `"onMouseOver"`); `true` when a
