@@ -153,8 +153,7 @@ fn sizing_picked_strokes_is_one_edit_at_the_release() {
     let (start, fx, fy) = far_end(&h).expect("a stroke");
     let corner = slide.min + vec2(fx as f32 * slide.width(), fy as f32 * slide.height());
     let to = corner + vec2(80.0, 40.0);
-    // The first steps are short: a drag starts where the pointer stands once it has moved past
-    // the drag threshold, and the handle reaches 8 points.
+    // Short first steps: the drag threshold is crossed gradually here.
     drag(
         &mut h,
         &[
