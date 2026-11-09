@@ -209,3 +209,28 @@ fn the_pointer_over_the_slide_is_a_crosshair_while_the_pen_is_on() {
         "the tool is off"
     );
 }
+
+/// A drag whose first move is far from the press still grabs what the press was on: the size
+/// handle sizes, however long the frame that batched the first move.
+#[test]
+fn a_handle_is_grabbed_where_the_button_went_down_whatever_the_first_move() {
+    let (mut h, _, slide) = drawing("rules-ink-far-first-move");
+    drag(&mut h, &line(slide, 0.2, 0.5, 0.3));
+    until(&mut h, |v| traces(v) == [1]);
+    support::settle(&mut h, |s| &s.viewer);
+    run(&mut h, Command::PenOff);
+    let on_stroke = slide.min + vec2(0.35 * slide.width(), 0.302 * slide.height());
+    press(&mut h, on_stroke, Modifiers::NONE);
+    let (start, fx, fy) = far_end(&h).expect("a stroke");
+    let corner = slide.min + vec2(fx as f32 * slide.width(), fy as f32 * slide.height());
+    drag(&mut h, &[corner, corner + vec2(80.0, 40.0)]);
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while far_end(&h).is_some_and(|f| f.0 == start) {
+        assert!(std::time::Instant::now() < end, "the size never landed");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        let ctx = h.ctx.clone();
+        h.state_mut().viewer.logic(&ctx);
+        h.step();
+    }
+    assert!(far_end(&h).unwrap().0 > start, "the stroke grew");
+}

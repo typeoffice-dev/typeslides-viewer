@@ -713,12 +713,20 @@ impl Viewer {
             if response.drag_started()
                 && let Some(p) = response.interact_pointer_pos()
             {
+                // The grab is where the button went down: a slow frame batches the first move,
+                // and the pointer of the frame that sees the drag start is already past it.
+                let origin = ui.input(|i| i.pointer.press_origin()).unwrap_or(p);
+                let grabbed = self
+                    .ink
+                    .deck_stroke_at(&deck, index, to_px(origin), PICK_REACH_PX);
+                let over_origin = picked.is_some_and(|r| r.expand(HANDLE_REACH).contains(origin));
                 let mut boxed = picked;
-                if !over_pick && let Some(h) = hit.clone() {
+                if !over_origin && let Some(h) = grabbed {
                     self.ink.picked = vec![h];
                     boxed = screen_box(&mut self.ink);
                 }
-                self.ink.dragging = start(p, boxed, false).map(|drag| Dragging { drag, to: p });
+                self.ink.dragging =
+                    start(origin, boxed, false).map(|drag| Dragging { drag, to: p });
             }
             if let (Some(d), Some(p)) =
                 (self.ink.dragging.as_mut(), response.interact_pointer_pos())
