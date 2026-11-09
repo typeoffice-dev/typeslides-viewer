@@ -145,6 +145,8 @@ pub struct SessionThread<P> {
     waker: Arc<Mutex<Option<Waker>>>,
     /// The ink edits answered and not yet in the file, as the thread last counted them.
     unwritten: Arc<AtomicUsize>,
+    /// The writes asked of the thread that it has not finished: ink edits and hidden marks.
+    asked: Arc<AtomicUsize>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -161,12 +163,14 @@ impl<P: Send + 'static> SessionThread<P> {
         let progress = Arc::new(BuildProgress::default());
         let waker: Arc<Mutex<Option<Waker>>> = Arc::new(Mutex::new(None));
         let unwritten = Arc::new(AtomicUsize::new(0));
+        let asked = Arc::new(AtomicUsize::new(0));
         let worker = Worker {
             inbox,
             outbox,
             changes: commands.clone(),
             waker: Arc::clone(&waker),
             unwritten: Arc::clone(&unwritten),
+            asked: Arc::clone(&asked),
             describe,
         };
         let followed = Arc::clone(&progress);
@@ -179,6 +183,7 @@ impl<P: Send + 'static> SessionThread<P> {
             progress,
             waker,
             unwritten,
+            asked,
             thread: Some(thread),
         })
     }
@@ -223,12 +228,14 @@ impl<P: Send + 'static> SessionThread<P> {
     /// Hides the slides at `slides` from the slide show (`hidden`) or shows them there again
     /// ([`Session::set_slides_hidden`]); the thread answers [`Event::Hidden`].
     pub fn set_slides_hidden(&self, slides: BTreeSet<usize>, hidden: bool) {
+        self.asked.fetch_add(1, Ordering::AcqRel);
         let _ = self.commands.send(Command::SetHidden { slides, hidden });
     }
 
     /// Applies `edits` to the ink of the slide at `slide` ([`Session::set_slide_ink`]); the
     /// thread answers [`Event::Ink`].
     pub fn set_slide_ink(&self, slide: usize, edits: Vec<InkEdit>) {
+        self.asked.fetch_add(1, Ordering::AcqRel);
         let _ = self.commands.send(Command::SetInk { slide, edits });
     }
 
@@ -242,11 +249,12 @@ impl<P: Send + 'static> SessionThread<P> {
 impl<P> Drop for SessionThread<P> {
     fn drop(&mut self) {
         // The thread ends at the stop; a build it runs finishes first, and the window does not
-        // wait for it (the handle is let go, not joined). Ink answered and not yet in the file
-        // is the exception: closing the window or opening another presentation waits for it.
+        // wait for it (the handle is let go, not joined). A write is the exception: closing the
+        // window or opening another presentation waits for the writes asked and not yet done and
+        // for the ink answered and not yet in the file.
         let _ = self.commands.send(Command::Stop);
         let thread = self.thread.take();
-        if self.unwritten.load(Ordering::Acquire) > 0
+        if (self.asked.load(Ordering::Acquire) > 0 || self.unwritten.load(Ordering::Acquire) > 0)
             && let Some(thread) = thread
         {
             // A thread that panicked has nothing left to write.
@@ -262,6 +270,7 @@ struct Worker<P> {
     changes: Sender<Command>,
     waker: Arc<Mutex<Option<Waker>>>,
     unwritten: Arc<AtomicUsize>,
+    asked: Arc<AtomicUsize>,
     describe: fn(&DocError) -> P,
 }
 
@@ -399,6 +408,7 @@ impl<P> Worker<P> {
                 }
                 Ok(Command::SetHidden { slides, hidden }) => {
                     let result = session.set_slides_hidden(&slides, hidden);
+                    self.asked.fetch_sub(1, Ordering::AcqRel);
                     let kept = result.is_ok();
                     if !self.send(Event::Hidden {
                         slides,
@@ -420,6 +430,7 @@ impl<P> Worker<P> {
                     let result = session.set_slide_ink(slide, &edits);
                     self.unwritten
                         .store(session.unwritten_ink(), Ordering::Release);
+                    self.asked.fetch_sub(1, Ordering::AcqRel);
                     let kept = result.is_ok();
                     if !self.send(Event::Ink {
                         slide,

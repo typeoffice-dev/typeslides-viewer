@@ -472,4 +472,140 @@ mod tests {
             ]
         );
     }
+    /// A shape marked decorative is left out whether it holds words, a description or nothing,
+    /// and so is a decorative picture; a shape marked `val="0"` is not decorative.
+    #[test]
+    fn a_decorative_element_is_not_read_with_or_without_words() {
+        let mut ornament = text_shape("ORNAMENT", &["ornament words"]);
+        if let p::GroupShapeChoiceChoice::Sp(sp) = &mut ornament
+            && let Some(nv) = sp.nv_sp_pr.as_mut()
+        {
+            nv.c_nv_pr = marked(nv.c_nv_pr.take(), false, true);
+        }
+        let mut still = text_shape("STILL", &["still read"]);
+        if let p::GroupShapeChoiceChoice::Sp(sp) = &mut still
+            && let Some(nv) = sp.nv_sp_pr.as_mut()
+            && let Some(props) = nv.c_nv_pr.as_mut()
+        {
+            props.ext_lst = Some(Box::new(a::NonVisualDrawingPropsExtensionList {
+                ext: vec![a::NonVisualDrawingPropsExtension {
+                    decorative: Some(Box::new(slideglance_model::schema::adec::Decorative {
+                        val: Some(false),
+                        ..Default::default()
+                    })),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }));
+        }
+        let mut rule = picture("RULE", "a rule", false);
+        if let p::GroupShapeChoiceChoice::Pic(pic) = &mut rule
+            && let Some(nv) = pic.nv_pic_pr.as_mut()
+        {
+            nv.c_nv_pr = marked(nv.c_nv_pr.take(), false, true);
+        }
+        let s = slide(vec![
+            text_shape("A", &["A"]),
+            ornament,
+            rule,
+            still,
+            text_shape("B", &["B"]),
+        ]);
+        assert_eq!(spoken(&s), ["A", "still read", "B"]);
+    }
+
+    /// The alternative text is the description; without one (or with a blank one) the title.
+    #[test]
+    fn the_alternative_text_is_the_description_then_the_title() {
+        let titled = |name: &str, descr: Option<&str>, title: Option<&str>| {
+            let mut props = props(name, descr);
+            if let Some(p) = props.as_mut() {
+                p.title = title.map(str::to_owned);
+            }
+            p::GroupShapeChoiceChoice::Pic(Box::new(p::Picture {
+                nv_pic_pr: Some(Box::new(p::PictureNonVisual {
+                    c_nv_pr: props,
+                    ..Default::default()
+                })),
+                ..Default::default()
+            }))
+        };
+        let s = slide(vec![
+            titled("BOTH", Some("the description"), Some("the title")),
+            titled("TITLE-ONLY", None, Some("only a title")),
+            titled(
+                "BLANK",
+                Some("  "),
+                Some("title behind a blank description"),
+            ),
+            titled("NEITHER", None, None),
+        ]);
+        assert_eq!(
+            spoken(&s),
+            [
+                "the description",
+                "only a title",
+                "title behind a blank description",
+                "NEITHER"
+            ]
+        );
+    }
+
+    /// A table is read cell by cell in row order, one line a cell, a merged-away cell skipped,
+    /// its alternative text before its cells.
+    #[test]
+    fn a_table_is_read_row_by_row_a_line_per_cell() {
+        let cell = |words: &str, h_merge: bool| a::TableCell {
+            h_merge: h_merge.then_some(true),
+            tx_body: Some(Box::new(a::TextBody {
+                p: vec![a::TextParagraph {
+                    choice: vec![a::TextParagraphChoiceChoice::R(Box::new(
+                        a::RegularTextRun {
+                            t: Some(words.to_owned()),
+                            ..Default::default()
+                        },
+                    ))],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            })),
+            ..Default::default()
+        };
+        let table = a::Table {
+            tr: vec![
+                a::TableRow {
+                    tc: vec![cell("Region", false), cell("Sales", false)],
+                    ..Default::default()
+                },
+                a::TableRow {
+                    tc: vec![cell("North", false), cell("hidden by the merge", true)],
+                    ..Default::default()
+                },
+                a::TableRow {
+                    tc: vec![cell("South", false), cell("7", false)],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let frame = p::GroupShapeChoiceChoice::GraphicFrame(Box::new(p::GraphicalObjectFrame {
+            nv_graphic_frame_pr: Some(Box::new(p::GraphicalObjectFrameNonVisual {
+                c_nv_pr: props("TBL", Some("Sales by region")),
+                ..Default::default()
+            })),
+            graphic: Some(Box::new(a::GraphicalObject {
+                graphic_data: Some(Box::new(a::GraphicalObjectData {
+                    content: vec![a::GraphicalObjectDataContentChoice::Tbl(Box::new(table))],
+                    ..Default::default()
+                })),
+                ..Default::default()
+            })),
+            ..Default::default()
+        }));
+        let s = slide(vec![frame]);
+        assert_eq!(
+            spoken(&s),
+            ["Sales by region\nRegion\nSales\nNorth\nSouth\n7"]
+        );
+    }
 }

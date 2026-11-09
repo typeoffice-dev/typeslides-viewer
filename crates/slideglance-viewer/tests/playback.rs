@@ -1324,6 +1324,43 @@ fn an_edit_while_the_show_plays_rereads_its_slide_and_keeps_the_step() {
     assert!(v.show_timelines().is_some_and(|n| n <= HELD));
 }
 
+/// A show plays on while another slide is edited: only the slide shown is drawn again when it
+/// changes, so an edit of a slide not shown draws nothing, keeps the step and the timelines held.
+#[test]
+fn an_edit_of_a_slide_not_shown_draws_nothing_and_keeps_the_step() {
+    let dir = scratch("play-edit-other");
+    let root = MotionDeck::default().write(&dir, "motion");
+    let ctx = Context::default();
+    let mut v = Viewer::new(Session::view(&root, Some(common::app_fonts())).unwrap());
+    let mut ms = onto_steps(&ctx, &mut v);
+    ms += 10;
+    frame_at(&ctx, &mut v, ms, key(Key::Space));
+    assert_eq!(step(&v).map(|(s, k, _)| (s, k)), Some((1, 1)));
+    drawn_by_threads(&ctx, &mut v, ms);
+    let drawn = v.canvas().cache().work().drawn;
+    let held = v.show_timelines();
+    std::fs::write(
+        root.join("slides/last.tsx"),
+        std::fs::read_to_string(root.join("slides/last.tsx"))
+            .unwrap()
+            .replace("accent5", "accent6"),
+    )
+    .unwrap();
+    drain(&ctx, &mut v, &mut ms);
+    drawn_by_threads(&ctx, &mut v, ms);
+    assert_eq!(
+        step(&v).map(|(s, k, _)| (s, k)),
+        Some((1, 1)),
+        "the show stays on its step"
+    );
+    assert_eq!(
+        v.canvas().cache().work().drawn,
+        drawn,
+        "no slide is drawn: the slide shown did not change"
+    );
+    assert_eq!(v.show_timelines(), held, "the timelines held are the same");
+}
+
 /// Waits for the watch to report a change, then drains it in a frame.
 fn drain(ctx: &Context, v: &mut Viewer, ms: &mut u32) {
     let start = Instant::now();

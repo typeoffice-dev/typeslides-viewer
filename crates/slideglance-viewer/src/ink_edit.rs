@@ -913,12 +913,16 @@ impl InkEditor {
         self.placed = None;
     }
 
-    /// Forgets the steps of the slides a build changed (`all` of them, or those at
-    /// `changed`), except the one this window's own edit changed: their ink may have changed
-    /// from outside, so a step's part as it was may no longer be there.
+    /// Forgets the steps and the picked strokes of the slides a build changed (`all` of them,
+    /// or those at `changed`), except the one this window's own edit changed: their ink may
+    /// have changed from outside, so a step's part as it was may no longer be there and a
+    /// picked stroke's place may hold another.
     pub(crate) fn forget_changed(&mut self, all: bool, changed: &[usize]) {
         let own = self.own.take();
-        let gone = |s: &Step| Some(s.slide) != own && (all || changed.contains(&s.slide));
+        let rebuilt = |slide: usize| Some(slide) != own && (all || changed.contains(&slide));
+        let gone = |s: &Step| rebuilt(s.slide);
+        self.picked
+            .retain(|p| !matches!(p, Picked::Deck { slide, .. } if rebuilt(*slide)));
         self.undo.retain(|s| !gone(s));
         self.redo.retain(|s| !gone(s));
         self.drew
@@ -1447,6 +1451,78 @@ mod tests {
         assert!(e.can_undo());
         e.forget_changed(false, &[0]);
         assert!(!e.can_undo());
+    }
+
+    fn picked_on(slide: usize, trace: usize) -> Picked {
+        Picked::Deck {
+            slide,
+            asset: format!("ink/ink{slide}.xml"),
+            trace,
+        }
+    }
+
+    /// A slide rebuilt from outside lets go of the strokes picked on it; the slide this window's
+    /// own edit rebuilt, the other slides and a stroke of the show keep their picks.
+    #[test]
+    fn picked_ink_of_a_slide_rebuilt_from_outside_is_let_go() {
+        let mut e = InkEditor {
+            picked: vec![
+                picked_on(0, 0),
+                picked_on(1, 0),
+                Picked::Show {
+                    key: "s".into(),
+                    index: 0,
+                },
+            ],
+            ..InkEditor::default()
+        };
+        e.forget_changed(false, &[1]);
+        assert_eq!(e.picked_deck(), [(0, "ink/ink0.xml".to_string(), 0)]);
+        assert_eq!(e.picked.len(), 2, "the show's stroke stays");
+        e.own = Some(0);
+        e.forget_changed(false, &[0]);
+        assert_eq!(
+            e.picked_deck().len(),
+            1,
+            "the window's own edit keeps its pick"
+        );
+        e.forget_changed(true, &[]);
+        assert!(e.picked_deck().is_empty(), "every slide rebuilt");
+        assert_eq!(e.picked.len(), 1, "the show's stroke stays");
+    }
+
+    /// Another presentation shown lets go of every step, every pick and every request.
+    #[test]
+    fn another_presentation_lets_go_of_the_history_and_the_picks() {
+        let mut e = InkEditor::default();
+        e.add(0, vec![trace(0.0)]);
+        e.next().unwrap();
+        e.answered(Some(&["ink/ink1.xml".to_string()]));
+        e.picked = vec![picked_on(0, 0)];
+        assert!(e.can_undo());
+        e.reset();
+        assert!(!e.can_undo() && !e.can_redo());
+        assert!(e.picked.is_empty());
+        assert!(e.idle(), "nothing is asked of the session");
+    }
+
+    /// Picking and letting go, and editing and forgetting, K times leave nothing behind.
+    #[test]
+    fn picking_and_forgetting_k_times_keeps_what_the_editor_holds_flat() {
+        let mut e = InkEditor::default();
+        for i in 0..3 * HISTORY_LIMIT {
+            e.add(0, vec![trace(i as f64)]);
+            e.next().unwrap();
+            e.answered(Some(&[format!("ink/ink{i}.xml")]));
+            e.picked.push(picked_on(0, 0));
+            assert!(e.undo.len() <= HISTORY_LIMIT);
+            // The edit was this window's own; the next build of the slide is from outside.
+            e.forget_changed(false, &[0]);
+            e.forget_changed(false, &[0]);
+            assert!(e.picked.is_empty(), "the picks went with the rebuild");
+            assert!(e.undo.is_empty(), "so did the steps of the slide");
+        }
+        assert!(e.drew.is_empty());
     }
 
     #[test]

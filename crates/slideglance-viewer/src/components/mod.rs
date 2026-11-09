@@ -465,7 +465,8 @@ pub struct ShowToolButton<'a> {
     text: ScreenText,
     named: bool,
     enabled: bool,
-    on: bool,
+    /// `Some` for a toggle button (its tool or its picker is on or off), `None` for a plain one.
+    on: Option<bool>,
     side: f32,
     icon_size: IconSize,
     target: Option<BarMetrics>,
@@ -481,7 +482,7 @@ impl<'a> ShowToolButton<'a> {
             text,
             named: false,
             enabled: true,
-            on: false,
+            on: None,
             side: show::TOOLS_BUTTON,
             icon_size: IconSize::S28,
             target: None,
@@ -497,10 +498,11 @@ impl<'a> ShowToolButton<'a> {
         self
     }
 
-    /// Draws it pressed: the tool it turns on is on (mockup `.vw-ctl span.hov`).
+    /// Makes it a toggle button, drawn pressed while `on`: the tool it turns on is on (mockup
+    /// `.vw-ctl span.hov`). A screen reader hears its pressed state both ways.
     #[must_use]
     pub fn on(mut self, on: bool) -> Self {
-        self.on = on;
+        self.on = Some(on);
         self
     }
 
@@ -564,7 +566,7 @@ impl Widget for ShowToolButton<'_> {
             true => show::TOOLS_INK,
             false => show::TOOLS_INK.gamma_multiply(DISABLED_OPACITY),
         };
-        if self.on || (self.enabled && response.hovered()) {
+        if self.on == Some(true) || (self.enabled && response.hovered()) {
             ui.painter().rect_filled(
                 rect,
                 CornerRadius::same(show::TOOLS_HOVER_RADIUS),
@@ -591,7 +593,7 @@ impl Widget for ShowToolButton<'_> {
         let (enabled, on) = (self.enabled, self.on);
         response.widget_info(move || {
             let mut info = WidgetInfo::labeled(Role::Button, enabled, name.clone());
-            info.selected = on.then_some(true);
+            info.selected = on;
             info
         });
         response
