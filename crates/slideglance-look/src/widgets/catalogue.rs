@@ -205,6 +205,11 @@ pub const CATALOGUE: &[CatalogueEntry] = &[
         mockup: "the frames' text spans: .vw-fc, .notes, .vw-nl",
     },
     CatalogueEntry {
+        widget: "WarningLine",
+        parts: &[],
+        mockup: "the PDF dialog's warning line (parts/70-viewer.js, .vw-warnline) in 「뷰어 · PDF로 내보내기」",
+    },
+    CatalogueEntry {
         widget: "Notice",
         parts: &[],
         mockup: "vwEmpty (parts/70-viewer.js, .vw-empty)",

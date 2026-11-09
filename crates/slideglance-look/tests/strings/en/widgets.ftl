@@ -58,6 +58,7 @@ w-find-none = No results
 w-find-hit = 1 of 3
 w-next-slide = Next Slide
 w-status-ready = Ready
+w-warning-line = Slides 1 · 3 were laid out with a font installed on this computer (Pretendard). Opened on another computer, the layout may differ.
 w-no-slides-hint = When the author adds slides, they are shown here.
 w-zoom-out = Zoom Out
 w-zoom-in = Zoom In
