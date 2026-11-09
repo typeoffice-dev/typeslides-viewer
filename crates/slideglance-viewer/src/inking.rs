@@ -564,7 +564,8 @@ impl Viewer {
     }
 
     /// Takes away the part of the presentation's strokes of the slide `slide` that an eraser
-    /// passed over along `path` (slide pixels) reaching `reach`: one edit per part it touched.
+    /// passed over along `path` (slide pixels) reaching `reach`, as one edit whatever parts it
+    /// touched.
     pub(crate) fn erase_deck_ink(
         &mut self,
         deck: &Arc<Deck>,
@@ -572,12 +573,14 @@ impl Viewer {
         path: &[Pos2],
         reach: f32,
     ) {
-        let parts = self.ink.parts(deck, slide).to_vec();
-        for part in parts {
-            if let Some(traces) = erase_traces(&part.traces, path, reach) {
-                self.ink.change(deck, slide, &part.asset, |t| *t = traces);
+        self.ink.change_parts(deck, slide, |parts| {
+            for (_, traces) in parts.iter_mut() {
+                if let Some(left) = erase_traces(traces, path, reach) {
+                    *traces = left;
+                }
             }
-        }
+            Vec::new()
+        });
     }
 
     /// Takes away the segments of the presentation's strokes of the slide `slide` that a segment
@@ -597,25 +600,30 @@ impl Viewer {
         });
     }
 
-    /// Takes away the presentation's stroke of the slide `slide` an eraser at `at` (slide
-    /// pixels) touches, whole.
-    pub(crate) fn erase_deck_stroke(
+    /// Takes away the presentation's strokes of the slide `slide` an eraser's drag touched
+    /// (`picks`: the part's file and the stroke's place), whole, as one edit.
+    pub(crate) fn erase_deck_strokes(
         &mut self,
         deck: &Arc<Deck>,
         slide: usize,
-        at: Pos2,
-        reach: f32,
-    ) -> bool {
-        let Some(Picked::Deck { asset, trace, .. }) =
-            self.ink.deck_stroke_at(deck, slide, at, reach)
-        else {
-            return false;
-        };
-        self.ink.change(deck, slide, &asset, |traces| {
-            if trace < traces.len() {
-                traces.remove(trace);
+        picks: &[(String, usize)],
+    ) {
+        self.ink.change_parts(deck, slide, |parts| {
+            for (asset, traces) in parts.iter_mut() {
+                let mut gone: Vec<usize> = picks
+                    .iter()
+                    .filter(|(a, _)| a == asset)
+                    .map(|(_, t)| *t)
+                    .collect();
+                gone.sort_unstable_by(|a, b| b.cmp(a));
+                for trace in gone {
+                    if trace < traces.len() {
+                        traces.remove(trace);
+                    }
+                }
             }
-        })
+            Vec::new()
+        });
     }
 }
 
