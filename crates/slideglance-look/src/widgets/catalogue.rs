@@ -210,6 +210,11 @@ pub const CATALOGUE: &[CatalogueEntry] = &[
         mockup: "the PDF dialog's warning line (parts/70-viewer.js, .vw-warnline) in 「뷰어 · PDF로 내보내기」",
     },
     CatalogueEntry {
+        widget: "FoldSection",
+        parts: &[],
+        mockup: "the animation pane's folded sections (parts/79-viewer-animations-edit.js, .vae-fold)",
+    },
+    CatalogueEntry {
         widget: "Notice",
         parts: &[],
         mockup: "vwEmpty (parts/70-viewer.js, .vw-empty)",
