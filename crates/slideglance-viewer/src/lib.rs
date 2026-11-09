@@ -162,7 +162,7 @@ use egui::{Context, InputOptions, Rect, Theme, Ui, Vec2};
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_canvas::DrawSource;
 use slideglance_canvas::{CanvasError, CanvasState, DeckFonts, Skipped, Zoom};
-use slideglance_doc::LayoutFailure;
+use slideglance_doc::{FolderFace, LayoutFailure, folder_faces_changed};
 use slideglance_draw::NodeKey;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_font::InstalledSeen;
@@ -446,6 +446,9 @@ pub struct Viewer {
     /// serves), `Some(None)` for every family, until the build after it is shown
     /// ([`Viewer::installed_fonts_changed`], [`Viewer::hosted_fonts_changed`]).
     installed_changed: Option<Option<BTreeSet<String>>>,
+    /// The font files under the deck folder's `fonts/` the build shown was measured with, which
+    /// the next build's are compared with ([`Viewer::rebuilt`]).
+    folder_seen: Vec<FolderFace>,
     view: View,
     slide: usize,
     /// The index and key of the slide shown when the last drain began, so a build that drops
@@ -692,6 +695,7 @@ impl Default for Viewer {
             #[cfg(not(target_arch = "wasm32"))]
             installed_seen: InstalledSeen::default(),
             installed_changed: None,
+            folder_seen: Vec::new(),
             view: View::Normal,
             slide: 0,
             slide_seen: None,
@@ -1387,6 +1391,21 @@ impl Viewer {
                 fonts
             })
         });
+        // A font file that arrived under the deck folder's `fonts/` since the build before, or
+        // left it, is a font change like an installed one: the slides whose text named one of
+        // its families are drawn again, in the faces read now.
+        if session.built().is_some() {
+            let faces = session.folder_faces().to_vec();
+            let changed = folder_faces_changed(&self.folder_seen, &faces);
+            self.folder_seen = faces;
+            if !changed.is_empty() {
+                match &mut self.installed_changed {
+                    Some(None) => {}
+                    Some(Some(families)) => families.extend(changed),
+                    none => *none = Some(Some(changed)),
+                }
+            }
+        }
         // The font change is dropped whatever the build changed.
         #[cfg(not(target_arch = "wasm32"))]
         if self.drop_installed_change() | changed || self.canvas.cache().source().is_none() {

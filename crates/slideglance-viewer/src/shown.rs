@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use slideglance_doc::{UnreadFace, VariantSelection, VariantSettings};
+use slideglance_doc::{FolderFace, UnreadFace, VariantSelection, VariantSettings};
 use slideglance_font::AppFonts;
 use slideglance_l10n::Message;
 use slideglance_model::deck::Deck;
@@ -102,6 +102,13 @@ impl Shown {
     #[must_use]
     pub fn fonts(&self) -> Option<&Arc<AppFonts>> {
         self.snapshot.fonts.as_ref()
+    }
+
+    /// The font files of the deck folder's `fonts/` the last build that succeeded was measured
+    /// with.
+    #[must_use]
+    pub fn folder_faces(&self) -> &[FolderFace] {
+        &self.snapshot.folder_faces
     }
 
     /// The fonts the deck shown supplies that gave nothing to measure with, and why.
