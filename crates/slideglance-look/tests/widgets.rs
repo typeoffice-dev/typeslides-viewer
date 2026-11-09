@@ -36,7 +36,7 @@ use slideglance_look::widgets::{
     status_group,
 };
 use slideglance_look::widgets::{
-    Dropdown, KeyCap, KeyRow, Logo, Swatches, key_card, key_columns, rasterize_logo,
+    Dropdown, FoldSection, KeyCap, KeyRow, Logo, Swatches, key_card, key_columns, rasterize_logo,
     scrolled_across,
 };
 use slideglance_look::{Icon, Look};
@@ -1279,7 +1279,7 @@ fn start_page_empty_under_a_bar_snapshot() {
 
 #[test]
 fn labels_and_notice_snapshot() {
-    let mut h = harness(760.0, 240.0, 1.0, |ui, s| {
+    let mut h = harness(760.0, 300.0, 1.0, |ui, s| {
         let l10n = &s.l10n;
         Frame::new()
             .fill(colors(ui).panel)
@@ -1298,6 +1298,15 @@ fn labels_and_notice_snapshot() {
                     ui.add(Label::new(copy(l10n, "w-next-slide")).tone(Tone::Dark));
                 });
                 ui.add(WarningLine::new(&s.look, copy(l10n, "w-warning-line")));
+                FoldSection::new(
+                    &s.look,
+                    ui.scope_id().with("fold"),
+                    copy(l10n, "w-fold-section"),
+                )
+                .open_at_first(true)
+                .show(ui, |ui| {
+                    ui.add(Label::new(copy(l10n, "w-find-hit")).tone(Tone::Secondary));
+                });
                 ui.add(Notice::new(copy(l10n, "w-no-slides")).hint(copy(l10n, "w-no-slides-hint")));
             });
     });
@@ -1703,7 +1712,7 @@ const GALLERY: &[(&str, &[&str])] = &[
         "start_page_empty",
         &["StartPage", "RecentList", "MessageHost"],
     ),
-    ("labels", &["Label", "Notice", "WarningLine"]),
+    ("labels", &["Label", "Notice", "WarningLine", "FoldSection"]),
     (
         "key_cards",
         &["key_columns", "key_card", "KeyRow", "KeyCap"],

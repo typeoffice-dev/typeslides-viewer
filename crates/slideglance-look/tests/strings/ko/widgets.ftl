@@ -59,6 +59,7 @@ w-find-hit = 3개 중 1
 w-next-slide = 다음 슬라이드
 w-status-ready = 준비
 w-warning-line = 슬라이드 1 · 3은 이 컴퓨터에 설치된 글꼴(Pretendard) 기준으로 배치했습니다. 다른 컴퓨터에서 열면 배치가 다를 수 있습니다.
+w-fold-section = 타이밍
 w-no-slides-hint = 작성자가 슬라이드를 더하면 여기에 표시합니다.
 w-zoom-out = 축소
 w-zoom-in = 확대

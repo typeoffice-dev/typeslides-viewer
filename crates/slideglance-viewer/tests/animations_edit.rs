@@ -154,3 +154,43 @@ fn every_edit_text_is_in_both_languages() {
         }
     }
 }
+
+/// Edit mode's pane fits in the pseudo language, Korean and English.
+#[test]
+fn the_edit_pane_fits_in_every_language() {
+    let screen = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1280.0, 800.0));
+    pseudo::every_language(|language| {
+        let dir = scratch(&format!("anim-edit-fits-{language:?}"));
+        let root = MotionDeck::default().write(&dir, "motion");
+        let files = slideglance_doc::read_folder(&root).unwrap();
+        let mut v = Viewer::new(Session::view_files(files, ENTRY, Some(common::app_fonts())));
+        support::opened(&mut v);
+        v.set_language(language);
+        v.go_to(1);
+        v.set_animation_editing(true);
+        let mut h = framed(v, language, (1280.0, 800.0));
+        settle(&mut h, |s| &s.viewer);
+        let ctx = h.ctx.clone();
+        assert!(h.state_mut().viewer.run(&ctx, Command::Animations));
+        pump(&mut h);
+        let shape = h.state().viewer.effect_infos(1).unwrap()[0].shape.clone();
+        h.state_mut().viewer.select_effect(Some(&shape)).unwrap();
+        let detail = |index| EffectDetail {
+            index,
+            start: slideglance_model::effects::EffectStart::With,
+            delay: 0.5,
+            duration: Some(2.0),
+            side: Some(3),
+            editable: true,
+        };
+        h.state_mut()
+            .viewer
+            .set_effect_details(vec![detail(0), detail(1)]);
+        pump(&mut h);
+        pseudo::assert_fits_with_status_bar(
+            h.output(),
+            screen,
+            &format!("animation edit pane, {language:?}"),
+        );
+    });
+}
