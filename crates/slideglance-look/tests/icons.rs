@@ -3,6 +3,8 @@
 //! `tests/wasm.rs`), and a disabled icon is the same texture at 35 %.
 
 mod common;
+#[path = "common/viewer_md.rs"]
+mod viewer_md;
 
 use egui::epaint::{ClippedShape, Shape};
 use egui::{Color32, pos2};
@@ -31,10 +33,17 @@ fn every_icon_draws_at_every_size_and_scale() {
 
 #[test]
 fn the_icons_are_the_ones_viewer_md_lists() {
-    let names: Vec<&str> = Icon::ALL.iter().map(|i| i.name()).collect();
-    assert_eq!(names.len(), 67);
-    assert_eq!(names.first(), Some(&"folder_open"));
-    assert_eq!(names.last(), Some(&"arrow_flow_up_right"));
+    let doc = viewer_md::viewer_md();
+    let start = doc
+        .find("뷰어가 쓰는 아이콘은")
+        .expect("viewer.md lists the icons");
+    let sentence = &doc[start..start + doc[start..].find("이다.").expect("the list ends")];
+    let listed: Vec<&str> = sentence.split('`').skip(1).step_by(2).collect();
+    let mut names: Vec<&str> = Icon::ALL.iter().map(|i| i.name()).collect();
+    let mut listed = listed;
+    names.sort_unstable();
+    listed.sort_unstable();
+    assert_eq!(names, listed, "the icons of the document and of the look");
 }
 
 #[test]
