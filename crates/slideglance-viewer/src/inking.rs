@@ -710,11 +710,8 @@ impl Viewer {
             }
         } else {
             self.pointer.drop_press();
-            // A drag begins where the button went down: the first move that crosses the drag
-            // threshold may be far from it, and the handle or the box was grabbed at the press.
-            let pressed_at = ui.input(|i| i.pointer.press_origin());
             if response.drag_started()
-                && let Some(p) = pressed_at.or_else(|| response.interact_pointer_pos())
+                && let Some(p) = response.interact_pointer_pos()
             {
                 // The grab is where the button went down: a slow frame batches the first move,
                 // and the pointer of the frame that sees the drag start is already past it.
