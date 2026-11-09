@@ -6,7 +6,7 @@
 use std::path::Path;
 
 use egui::{Context, Ui, Widget};
-use slideglance_l10n::{Args, Key, Localizer, Message};
+use slideglance_l10n::{Args, Key, Localizer, Message, ScreenText};
 use slideglance_look::Look;
 use slideglance_look::tokens::dialog::EXPORT_WIDTH;
 use slideglance_look::widgets::{
@@ -74,6 +74,7 @@ impl Viewer {
             .shown
             .as_ref()
             .and_then(|s| combination_name(l10n, s.variants(), s.variant()));
+        let installed = self.font_report.export_warnings(l10n);
         let mut locate = None;
         let outcome = self.hosts.dialogs.show(
             ctx,
@@ -113,7 +114,14 @@ impl Viewer {
             },
             |dialog, ui| match dialog {
                 ViewerDialog::Export(ExportDialog::Form(form)) => {
-                    if export_dialog_body(ui, look, l10n, form, hidden, shown, variant.as_deref()) {
+                    if export_dialog_body(
+                        ui,
+                        look,
+                        l10n,
+                        form,
+                        (hidden, shown),
+                        (variant.as_deref(), &installed),
+                    ) {
                         locate = Some(form.clone());
                     }
                 }
@@ -301,9 +309,8 @@ fn export_dialog_body(
     look: &Look,
     l10n: &Localizer,
     form: &mut Form,
-    hidden: usize,
-    shown: usize,
-    variant: Option<&str>,
+    (hidden, shown): (usize, usize),
+    (variant, installed): (Option<&str>, &[ScreenText]),
 ) -> bool {
     let pages = if form.hidden { shown + hidden } else { shown };
     let place = match &form.folder {
@@ -347,6 +354,10 @@ fn export_dialog_body(
                 .tone(Tone::Secondary)
                 .wrap(),
         );
+    }
+    // Slides laid out with a font installed on this computer are said, and still exported.
+    for line in installed {
+        ui.add(Label::new(line.clone()).tone(Tone::Warning).wrap());
     }
     choose
 }

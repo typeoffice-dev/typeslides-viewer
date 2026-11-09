@@ -175,9 +175,13 @@ impl Viewer {
                     // A folder or file back where it was gone from is followed again: the next
                     // time it goes, the bar says so again.
                     let gone = snapshot.source == SourceState::Gone;
+                    // A PPTX file that could not be imported again keeps the slides imported
+                    // last and says nothing on a bar: the app's log tells why.
+                    let unreadable = snapshot.reimport.is_some();
                     if !gone {
                         self.gone_closed = false;
                     }
+                    self.remember_slide();
                     self.shown = Some(Shown::new(snapshot));
                     self.message = None;
                     self.rebuilt(self.own_build);
@@ -185,7 +189,9 @@ impl Viewer {
                     // from outside, and a folder or file gone is told by its own bar.
                     if !std::mem::take(&mut self.own_build) && !gone {
                         self.refresh.waiting = false;
-                        self.refresh.updated = Some(now);
+                        if !unreadable {
+                            self.refresh.updated = Some(now);
+                        }
                     }
                 }
                 Event::Hidden { result, .. } => {

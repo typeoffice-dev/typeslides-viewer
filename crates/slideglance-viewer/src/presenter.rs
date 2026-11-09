@@ -286,17 +286,26 @@ impl Viewer {
     /// on another when two or more are connected and 「발표자 보기 사용」 is on, else the slide
     /// show alone.
     pub(crate) fn start_show(&mut self) {
-        let two = self.displays().len() >= 2;
+        // The list is read once for the whole start: the view and the screens come from it.
+        let displays = self.displays();
+        let two = displays.len() >= 2;
         let view = match two && self.settings.presenter_view {
             true => View::Presenter,
             false => View::Show,
         };
+        self.start_displays = Some(displays);
         self.set_view(view);
+        self.start_displays = None;
     }
 
-    /// What a show starting now keeps for its screens.
-    pub(crate) fn presenting(&self) -> Presenting {
-        let screens = screens_for(&self.displays(), &self.settings.show_display);
+    /// What a show starting now keeps for its screens: the displays [`Viewer::start_show`] read,
+    /// or a fresh read when the show starts another way.
+    pub(crate) fn presenting(&mut self) -> Presenting {
+        let displays = match self.start_displays.take() {
+            Some(read) => read,
+            None => self.displays(),
+        };
+        let screens = screens_for(&displays, &self.settings.show_display);
         Presenting::new(screens, (self.time_of_day)())
     }
 

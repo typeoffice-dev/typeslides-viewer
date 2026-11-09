@@ -448,6 +448,9 @@ pub struct Viewer {
     installed_changed: Option<Option<BTreeSet<String>>>,
     view: View,
     slide: usize,
+    /// The index and key of the slide shown when the last drain began, so a build that drops
+    /// that slide can show the one before it.
+    slide_seen: Option<(usize, String)>,
     query: String,
     hits: Vec<Hit>,
     /// Whether the last search found nothing, until the query changes.
@@ -539,6 +542,8 @@ pub struct Viewer {
     screen: presenter::WindowScreen,
     /// How the system's displays are read ([`Viewer::set_display_host`]).
     display_host: Option<Arc<dyn presenter::DisplayHost>>,
+    /// The displays read as a show starts, kept until that show's screens are decided.
+    start_displays: Option<Vec<presenter::DisplayInfo>>,
     /// What plays the show's video and sound ([`Viewer::set_media_host`]).
     media_host: Option<Arc<dyn media::MediaHost>>,
     /// How the time of day is read when a show starts ([`Viewer::set_time_of_day`]).
@@ -689,6 +694,7 @@ impl Default for Viewer {
             installed_changed: None,
             view: View::Normal,
             slide: 0,
+            slide_seen: None,
             query: String::new(),
             hits: Vec::new(),
             found_none: false,
@@ -733,6 +739,7 @@ impl Default for Viewer {
             l10n: Localizer::new(FALLBACK, &resources()),
             screen: presenter::WindowScreen::Window,
             display_host: None,
+            start_displays: None,
             media_host: None,
             time_of_day: presenter::system_time_of_day,
             fullscreen_seen: None,
@@ -854,16 +861,22 @@ impl Viewer {
             self.waking = false;
             self.refresh = Refresh::default();
         }
+        // A window opened by 「새 창」 shows its slide in the normal view whatever view the
+        // setting opens a presentation in.
         #[cfg(not(target_arch = "wasm32"))]
-        let start = self.windows.take_start_slide().unwrap_or(0);
+        let started = self.windows.take_start_slide();
         #[cfg(target_arch = "wasm32")]
-        let start = 0;
-        self.slide = start;
+        let started: Option<usize> = None;
+        #[cfg_attr(target_arch = "wasm32", allow(clippy::unnecessary_literal_unwrap))]
+        {
+            self.slide = started.unwrap_or(0);
+        }
         self.folded.clear();
-        self.view = match self.settings.open_view {
-            OpenView::Sorter => View::Sorter,
-            OpenView::Last if self.settings.last_view == OpenView::Sorter => View::Sorter,
-            OpenView::Normal | OpenView::Last => View::Normal,
+        self.view = match (started, self.settings.open_view) {
+            (Some(_), _) => View::Normal,
+            (None, OpenView::Sorter) => View::Sorter,
+            (None, OpenView::Last) if self.settings.last_view == OpenView::Sorter => View::Sorter,
+            (None, OpenView::Normal | OpenView::Last) => View::Normal,
         };
         self.show = None;
         self.hits.clear();
@@ -1234,6 +1247,16 @@ impl Viewer {
         self.completing.is_some()
     }
 
+    /// Notes which slide is shown before a build replaces the deck, so a build that takes it out
+    /// of the deck can show the slide before it.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn remember_slide(&mut self) {
+        self.slide_seen = self
+            .deck()
+            .and_then(|deck| deck.slides.get(self.slide))
+            .map(|slide| (self.slide, slide.key.clone()));
+    }
+
     /// Shows the slide `index`, kept within the deck.
     pub fn go_to(&mut self, index: usize) {
         self.slide = index.min(self.slide_count().saturating_sub(1));
@@ -1258,6 +1281,9 @@ impl Viewer {
         self.poll_fonts(ctx);
         self.take_dropped(ctx);
         self.follow_threads(ctx, now);
+        if self.session.as_ref().is_some_and(Session::needs_drain) {
+            self.remember_slide();
+        }
         let Some(session) = &mut self.session else {
             return;
         };
@@ -1373,6 +1399,13 @@ impl Viewer {
             .rebuilt(deck.as_deref(), changes.all, &changes.slides);
         if changed {
             self.search_again(changes.all, &changes.slides);
+        }
+        // The slide shown taken out of the deck: the slide before it is shown.
+        if let (Some((index, key)), Some(deck)) = (self.slide_seen.take(), &deck)
+            && self.slide == index
+            && !deck.slides.iter().any(|slide| slide.key == key)
+        {
+            self.slide = index.saturating_sub(1);
         }
         self.go_to(self.slide);
         if changed {

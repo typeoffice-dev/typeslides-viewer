@@ -77,7 +77,11 @@ fn building() {
     h.run();
     h.get_by_label("프레젠테이션을 만드는 중입니다");
     h.get_by_label("슬라이드를 만드는 중 · 3/5");
-    assert_eq!(h.get_all_by_label("5").count(), 1);
+    // The list holds one hatched preview for each slide the build will make.
+    for n in 1..=5 {
+        assert_eq!(h.get_all_by_label(&n.to_string()).count(), 1, "preview {n}");
+    }
+    assert_eq!(h.query_all_by_label("6").count(), 0, "no sixth preview");
     board::hold(&mut h, FRAME, &board::Options::new());
     h.snapshot("build_building");
 }

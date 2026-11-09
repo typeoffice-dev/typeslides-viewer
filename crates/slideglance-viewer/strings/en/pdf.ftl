@@ -17,6 +17,10 @@ viewer-pdf-hint = { $count ->
     }, one per page. The text can be selected and searched in the PDF.
 viewer-pdf-cancel = Cancel
 viewer-pdf-variant = Exports the document variant you view ({ $names }).
+viewer-pdf-installed = { $count ->
+        [one] Slide { $slides } was
+       *[other] Slides { $slides } were
+    } laid out with a font installed on this computer ({ $name }). Opened on another computer, the layout may differ.
 viewer-pdf-run = Export
 
 ## The question when the file exists

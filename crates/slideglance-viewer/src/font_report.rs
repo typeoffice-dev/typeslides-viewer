@@ -18,7 +18,7 @@ use std::sync::Arc;
 use slideglance_canvas::SlideCache;
 use slideglance_doc::{UnreadFace, UnreadReason};
 use slideglance_font::{DeckFontUse, InstalledFamily, SubstitutedFamily};
-use slideglance_l10n::{Args, Key, Localizer};
+use slideglance_l10n::{Args, Key, Localizer, ScreenText};
 use slideglance_look::widgets::{ReportRow, ReportSection};
 use slideglance_model::deck::Deck;
 
@@ -28,7 +28,7 @@ use crate::keys::{
     VIEWER_FONTS_SUBSTITUTED_HINT, VIEWER_FONTS_SUBSTITUTED_TITLE, VIEWER_FONTS_UNREAD_BARE,
     VIEWER_FONTS_UNREAD_COMPRESSED, VIEWER_FONTS_UNREAD_HINT, VIEWER_FONTS_UNREAD_MALFORMED,
     VIEWER_FONTS_UNREAD_MISSING, VIEWER_FONTS_UNREAD_NOT_A_FONT, VIEWER_FONTS_UNREAD_NOT_ENABLED,
-    VIEWER_FONTS_UNREAD_ROW, VIEWER_FONTS_UNREAD_TITLE,
+    VIEWER_FONTS_UNREAD_ROW, VIEWER_FONTS_UNREAD_TITLE, VIEWER_PDF_INSTALLED,
 };
 use crate::shown::Shown;
 
@@ -168,6 +168,31 @@ impl FontReport {
 }
 
 impl FontReport {
+    /// The warning lines of the PDF export's dialog (viewer.md 「PDF로 내보내기」): for each font
+    /// installed on this computer that laid out slides, the slides and the font. The export is
+    /// not held back by them.
+    #[must_use]
+    pub fn export_warnings(&self, l10n: &Localizer) -> Vec<ScreenText> {
+        self.installed
+            .iter()
+            .map(|family| {
+                let slides = family
+                    .slides
+                    .iter()
+                    .map(|i| (i + 1).to_string())
+                    .collect::<Vec<_>>()
+                    .join(" · ");
+                l10n.text_with(
+                    VIEWER_PDF_INSTALLED,
+                    &Args::new()
+                        .text("slides", slides)
+                        .number("count", family.slides.len() as f64)
+                        .text("name", &family.used),
+                )
+            })
+            .collect()
+    }
+
     /// The popover of 「이 컴퓨터의 글꼴 n」 in the UI language of `l10n`: its header, a row per
     /// family with the slides drawn in it (the installed face after an arrow when its family
     /// is not the one named) and the hint.

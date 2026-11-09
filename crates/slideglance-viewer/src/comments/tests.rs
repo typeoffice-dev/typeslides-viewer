@@ -69,3 +69,54 @@ fn an_element_s_key_is_the_one_its_drawing_carries() {
         );
     }
 }
+
+/// A thread pressed shows its slide and outlines the box of the element it points at, which
+/// stays outlined for [`FLASH_SECONDS`] from the first frame that shows it and is let go after.
+#[test]
+fn a_thread_pressed_outlines_its_element_for_a_moment_and_then_lets_go() {
+    let deck_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../slideglance-canvas/tests/deck");
+    let files = slideglance_doc::read_folder(&deck_dir).unwrap();
+    let fonts = app_fonts();
+    let session = Session::view_files(files, ENTRY, Some(Arc::clone(&fonts)));
+    let mut viewer = crate::Viewer::new(session);
+    viewer.set_app_fonts(Some(Arc::clone(&fonts)));
+    let deck = viewer.deck_arc().expect("the deck is built");
+    let id = deck.slides[1]
+        .slide
+        .c_sld
+        .as_deref()
+        .and_then(|c| c.sp_tree.as_deref())
+        .and_then(|tree| {
+            tree.choice.iter().find_map(|c| match c {
+                p::GroupShapeChoiceChoice::Sp(s) => s.nv_sp_pr.as_deref()?.c_nv_pr.as_deref()?.id,
+                _ => None,
+            })
+        })
+        .expect("a shape on the second slide");
+    let note = Note {
+        author: None,
+        initials: None,
+        date: None,
+        text: "Check this.".to_owned(),
+    };
+    viewer.comments.threads.push(Thread {
+        slide: 1,
+        key: deck.slides[1].key.clone(),
+        comment: note,
+        replies: Vec::new(),
+        resolved: false,
+        element: Some(id),
+    });
+    viewer.show_thread(0);
+    assert_eq!(viewer.slide(), 1, "the thread's slide is shown");
+    let (slide, rect, started) = viewer.comments.flash.expect("the element is outlined");
+    assert_eq!(slide, 1);
+    assert!(rect.width > 0.0 && rect.height > 0.0, "{rect:?}");
+    assert_eq!(started, None, "its time starts on the first frame");
+    let ctx = egui::Context::default();
+    viewer.follow_flash(10.0, &ctx);
+    viewer.follow_flash(10.0 + FLASH_SECONDS - 0.1, &ctx);
+    assert!(viewer.comments.flash_on(1).is_some(), "still outlined");
+    viewer.follow_flash(10.0 + FLASH_SECONDS + 0.1, &ctx);
+    assert!(viewer.comments.flash_on(1).is_none(), "let go");
+}
