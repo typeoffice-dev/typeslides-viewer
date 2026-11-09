@@ -32,6 +32,8 @@ import { failedSlideScenarios } from "./web/failed-slide.mjs";
 import { waitingSlideScenarios } from "./web/waiting-slide.mjs";
 import { lineWipeScenarios } from "./web/line-wipe.mjs";
 import { skippedElementScenarios } from "./web/skipped-element.mjs";
+import { fontsKeptScenarios } from "./web/fonts-kept.mjs";
+import { logConsoleScenarios } from "./web/log-console.mjs";
 import { drawWebScenarios } from "./web/draw.mjs";
 import { inkWebScenarios } from "./web/ink.mjs";
 import { pptxExportScenarios } from "./web/pptx-export.mjs";
@@ -404,7 +406,7 @@ async function main() {
   };
   mkdirSync(shared.evidence, { recursive: true });
   const desktop = desktopScenarios();
-  const web = [...webScenarios(), ...normalViewScenarios(), ...webSelectScenarios, ...webHidingScenarios, ...failedSlideScenarios, ...waitingSlideScenarios, ...lineWipeScenarios, ...skippedElementScenarios, ...inkWebScenarios, ...drawWebScenarios, ...pptxExportScenarios, ...touchScenarios, ...touchDrawScenarios, ...showFrameScenarios];
+  const web = [...webScenarios(), ...normalViewScenarios(), ...webSelectScenarios, ...webHidingScenarios, ...failedSlideScenarios, ...waitingSlideScenarios, ...lineWipeScenarios, ...skippedElementScenarios, ...fontsKeptScenarios, ...logConsoleScenarios, ...inkWebScenarios, ...drawWebScenarios, ...pptxExportScenarios, ...touchScenarios, ...touchDrawScenarios, ...showFrameScenarios];
   const implemented = [...desktop, ...web].map((s) => s.id);
   try {
     if (!opts.only || opts.only === "features") await features(browser, implemented);

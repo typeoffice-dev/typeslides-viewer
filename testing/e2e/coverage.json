@@ -775,6 +775,12 @@
     "web/fonts-confirm": {
       "covers": []
     },
+    "web/fonts-kept": {
+      "covers": []
+    },
+    "web/log-console": {
+      "covers": []
+    },
     "web/fonts-loading": {
       "covers": [
         "frame:뷰어 웹 · 글꼴 받는 중",

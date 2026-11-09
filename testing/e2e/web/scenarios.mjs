@@ -176,7 +176,7 @@ function colourShare(shot, [x, y, w, h], [r, g, b]) {
 
 /// The quarterly deck copied with a line of its second slide in Noto Sans JP: only that slide
 /// needs the Japanese Gothic group, which the page fetches on confirmation.
-function japaneseDeck(ctx) {
+export function japaneseDeck(ctx) {
   const deck = ctx.copy(ctx.decks.quarterly, DECK_NAME);
   const results = join(deck, "slides", "results.tsx");
   const text = readFileSync(results, "utf8");
@@ -194,7 +194,7 @@ function japaneseDeck(ctx) {
 
 /// The information bar's band in the shot: the rows from the page bar down that hold its fill
 /// (`MESSAGE_INFO.fill`, #EEF4FD) across the slide area, as { top, bottom } in points, or null.
-function infoBar(shot) {
+export function infoBar(shot) {
   const { image, scale } = shot;
   let top = null;
   let bottom = null;
@@ -215,7 +215,7 @@ function infoBar(shot) {
 
 /// The centre of the accent-filled button (`ACCENT`, #B04024) nearest the right end of the bar
 /// `bar` in the shot, in points, or null.
-function accentButton(shot, bar) {
+export function accentButton(shot, bar) {
   const { image, scale } = shot;
   const y = Math.round((bar.top + bar.bottom) / 2);
   let right = null;
@@ -331,7 +331,7 @@ async function fontsFrom(web) {
 }
 
 /// Checks that the page says it fetches its fonts from its own server, by the domain alone.
-async function fontsFromThePage(web, what) {
+export async function fontsFromThePage(web, what) {
   const from = await fontsFrom(web);
   if (from.length !== 1 || from[0] !== "127.0.0.1") {
     throw new Error(`${what}: the page names ${JSON.stringify(from)} as where fonts come from, not 127.0.0.1`);
