@@ -110,7 +110,7 @@ const SRGB = "/System/Library/ColorSync/Profiles/sRGB Profile.icc";
 const MORPH_ATTEMPTS = 6;
 
 /// How often the playback's captures are taken again when none fell inside the fade (see `show-playback`).
-const PLAYBACK_ATTEMPTS = 4;
+const PLAYBACK_ATTEMPTS = 8;
 
 /// The window's pixels, written beside `file` as an uncompressed TIFF (`${file}.tiff`, a third of
 /// the time a PNG takes to write, so more captures fall inside a short change); `toSrgb` makes
@@ -347,7 +347,7 @@ export const playbackScenarios = [
         });
         await settle(1500);
         const w = await app.window();
-        const number = mainNumber(w.windows);
+        let number = mainNumber(w.windows);
         check(number, "the show's window has no window number");
         const size = [w.frame[2], w.frame[3]];
         const slide = fitted(size, slidePx);
@@ -366,7 +366,7 @@ export const playbackScenarios = [
           while (Date.now() - began < ms) {
             const file = join(evidence, `${name}-${shots.length}.png`);
             const from = Date.now() - began;
-            grab(number, file);
+            number = await grabAgain(ctx, app, number, file);
             shots.push({ file, from, to: Date.now() - began });
           }
           return shots;
