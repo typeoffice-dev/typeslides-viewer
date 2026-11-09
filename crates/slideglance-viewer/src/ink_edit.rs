@@ -239,6 +239,9 @@ pub(crate) struct InkEditor {
     /// Where a part eraser's drag passed over the presentation's ink, in slide pixels, at most
     /// [`ERASE_PATH_LIMIT`] points.
     erase_path: Vec<Pos2>,
+    /// The presentation's strokes an eraser's drag touched, by their part's file and place, each
+    /// once: taken out in one edit when the drag ends.
+    erase_picks: Vec<(String, usize)>,
     /// The slide the session's last answer kept an edit on, whose build is this window's own.
     own: Option<usize>,
     /// The strokes drawn in the normal view and not yet asked, in the order drawn.
@@ -436,24 +439,6 @@ impl InkEditor {
             })
             .collect();
         self.picked = kept;
-    }
-
-    /// The step that changes the part `asset` of the slide `slide` of `deck` with `change`
-    /// (left with no trace, the part is taken out), asked of the session; `false` when the part
-    /// is not there or nothing changed.
-    pub(crate) fn change(
-        &mut self,
-        deck: &Arc<Deck>,
-        slide: usize,
-        asset: &str,
-        change: impl FnOnce(&mut Vec<InkTrace>),
-    ) -> bool {
-        self.change_parts(deck, slide, |parts| {
-            if let Some(traces) = parts.iter_mut().find(|(a, _)| a == asset).map(|(_, t)| t) {
-                change(traces);
-            }
-            Vec::new()
-        })
     }
 
     /// One step changing several parts of the slide `slide` of `deck`: `change` gets every part
@@ -691,6 +676,35 @@ impl InkEditor {
         }
     }
 
+    /// Marks the presentation's stroke of the slide at `slide` that the eraser at `at` (slide
+    /// pixels) touches, within `reach`, to be taken out when the drag ends. Says whether one was
+    /// touched.
+    pub(crate) fn erase_pick(
+        &mut self,
+        deck: &Arc<Deck>,
+        slide: usize,
+        at: Pos2,
+        reach: f32,
+    ) -> bool {
+        let Some(Picked::Deck { asset, trace, .. }) = self.deck_stroke_at(deck, slide, at, reach)
+        else {
+            return false;
+        };
+        if !self
+            .erase_picks
+            .iter()
+            .any(|(a, t)| *a == asset && *t == trace)
+        {
+            self.erase_picks.push((asset, trace));
+        }
+        true
+    }
+
+    /// The strokes the eraser's drag touched, which it leaves empty.
+    pub(crate) fn take_erase_picks(&mut self) -> Vec<(String, usize)> {
+        std::mem::take(&mut self.erase_picks)
+    }
+
     /// The path the part eraser's drag passed over, which it leaves empty.
     pub(crate) fn take_erase_path(&mut self) -> Vec<Pos2> {
         std::mem::take(&mut self.erase_path)
@@ -920,6 +934,11 @@ impl InkEditor {
     pub(crate) fn forget_changed(&mut self, all: bool, changed: &[usize]) {
         let own = self.own.take();
         let rebuilt = |slide: usize| Some(slide) != own && (all || changed.contains(&slide));
+        // The places of the strokes an eraser touched mean another stroke once a slide is
+        // rebuilt from outside.
+        if all || changed.iter().any(|s| rebuilt(*s)) {
+            self.erase_picks.clear();
+        }
         let gone = |s: &Step| rebuilt(s.slide);
         self.picked
             .retain(|p| !matches!(p, Picked::Deck { slide, .. } if rebuilt(*slide)));
@@ -1616,5 +1635,37 @@ mod tests {
         assert_eq!(pen.points[0].pressure, Some(MOUSE_PRESSURE));
         assert_eq!(pen.brush.color, [1, 2, 3]);
         assert!((pen.brush.width - 2.0 * PEN_EMU).abs() < 1e-6);
+    }
+
+    /// The highlighter is kept as PowerPoint keeps it: a rectangle tip of 0.08819 by 0.35278 cm
+    /// in `#FFFF00` that masks what is under it, fitted to no curve, and the thin and thick
+    /// widths are half and twice that size.
+    #[test]
+    fn the_highlighter_is_kept_at_its_measured_size_and_thin_and_thick_scale_it() {
+        let stroke = |width: Width| Stroke {
+            nib: Nib::Highlighter,
+            color: HIGHLIGHTER_YELLOW,
+            width,
+            points: vec![pos2(0.1, 0.1), pos2(0.4, 0.1)],
+            force: Vec::new(),
+            at: None,
+        };
+        let rgb = [0xFF, 0xFF, 0x00];
+        let medium = brush_of(&stroke(Width::Medium), rgb);
+        assert!((medium.width - 0.08819 * 360_000.0).abs() < 1e-6);
+        assert!((medium.height - 0.35278 * 360_000.0).abs() < 1e-6);
+        assert_eq!(medium.color, rgb);
+        assert_eq!(medium.tip, InkTip::Rectangle);
+        assert_eq!(medium.raster_op, InkRasterOp::MaskPen);
+        assert!(!medium.fit_to_curve && !medium.ignore_pressure);
+        let thin = brush_of(&stroke(Width::Thin), rgb);
+        let thick = brush_of(&stroke(Width::Thick), rgb);
+        assert!((thin.width - 0.5 * medium.width).abs() < 1e-6);
+        assert!((thin.height - 0.5 * medium.height).abs() < 1e-6);
+        assert!((thick.width - 2.0 * medium.width).abs() < 1e-6);
+        assert!((thick.height - 2.0 * medium.height).abs() < 1e-6);
+        // A kept stroke given another width is scaled the same way.
+        assert_eq!(rewidthed(&medium, Width::Thin).width, thin.width);
+        assert_eq!(rewidthed(&medium, Width::Thick).height, thick.height);
     }
 }

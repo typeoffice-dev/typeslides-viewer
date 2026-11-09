@@ -615,21 +615,19 @@ impl Viewer {
                 }
             }
             Tool::Eraser => {
-                {
-                    for p in stretch.points.iter().copied() {
-                        let erased = self
-                            .tools_mut()
-                            .is_some_and(|t| t.ink.erase(&key, to_slide(p), reach));
-                        // One stroke of the presentation at a time: the next waits for the build.
-                        if !erased && self.ink.idle() {
-                            self.erase_deck_stroke(
-                                &deck,
-                                index,
-                                to_px(p),
-                                ERASER_REACH * per_point,
-                            );
-                        }
+                for p in stretch.points.iter().copied() {
+                    let erased = self
+                        .tools_mut()
+                        .is_some_and(|t| t.ink.erase(&key, to_slide(p), reach));
+                    // The presentation's strokes the drag touches go together when it ends.
+                    if !erased {
+                        self.ink
+                            .erase_pick(&deck, index, to_px(p), ERASER_REACH * per_point);
                     }
+                }
+                if stretch.ended {
+                    let picks = self.ink.take_erase_picks();
+                    self.erase_deck_strokes(&deck, index, &picks);
                 }
             }
             Tool::PartEraser => {
