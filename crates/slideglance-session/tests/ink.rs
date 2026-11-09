@@ -805,6 +805,45 @@ fn a_thread_answers_ink_at_once_and_a_dropped_thread_leaves_it_written() {
     );
 }
 
+/// Closing waits for an edit asked and not yet answered too: the thread takes it, answers it
+/// to nobody and has written it when the close returns.
+#[test]
+fn a_thread_dropped_with_an_edit_asked_leaves_it_written() {
+    let dir = scratch("ink-thread-asked");
+    let file = dir.join("talk.pptx");
+    let original = with_ballast(
+        &slideglance_doc::export_pptx(&deck_files(), ENTRY, None).unwrap(),
+        48,
+    );
+    std::fs::write(&file, &original).unwrap();
+    let thread = SessionThread::start(
+        Opening::Pptx(file.clone(), ReadLimits::default()),
+        None,
+        describe,
+    )
+    .unwrap();
+    assert!(matches!(
+        thread.wait_event(Duration::from_secs(60)),
+        Some(Event::Opened(Ok(_)))
+    ));
+    thread.set_slide_ink(
+        1,
+        vec![InkEdit::Add {
+            traces: vec![stroke(2_540_160.0)],
+        }],
+    );
+    drop(thread);
+    let written = std::fs::read(&file).unwrap();
+    assert_eq!(
+        differing(&original, &written)
+            .iter()
+            .filter(|p| p.starts_with("ppt/ink/"))
+            .count(),
+        1,
+        "the edit asked is in the file"
+    );
+}
+
 #[cfg(unix)]
 #[test]
 fn a_thread_says_which_ink_the_file_could_not_take() {

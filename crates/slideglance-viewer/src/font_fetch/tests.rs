@@ -206,6 +206,73 @@ fn a_group_asked_for_k_times_is_queued_and_fetched_once() {
     clean(&store);
 }
 
+/// A transport that tells how many requests are open at once.
+struct Overlap {
+    inner: Recorder,
+    open: AtomicUsize,
+    peak: AtomicUsize,
+}
+
+impl FontTransport for Overlap {
+    fn get(&self, url: &str, part: &mut dyn FnMut(&[u8]) -> bool) -> Result<bool, FetchFailure> {
+        let now = self.open.fetch_add(1, Ordering::AcqRel) + 1;
+        self.peak.fetch_max(now, Ordering::AcqRel);
+        let end = self.inner.get(url, part);
+        self.open.fetch_sub(1, Ordering::AcqRel);
+        end
+    }
+}
+
+/// Groups chosen together are fetched one group at a time, each group's files before the next
+/// group's, and no two requests are open at once.
+#[test]
+fn chosen_groups_are_fetched_in_turn_one_at_a_time() {
+    let transport = Arc::new(Overlap {
+        inner: Recorder::new(None),
+        open: AtomicUsize::new(0),
+        peak: AtomicUsize::new(0),
+    });
+    let store = FontStore::desktop(None, Some(scratch("in-turn"))).expect("the lock reads");
+    let mut d = FontDownloads::default();
+    d.set_store(store.clone());
+    d.set_transport(Arc::clone(&transport) as Arc<dyn FontTransport>);
+    let mut origin = FontOrigin {
+        mirror: Some("https://fonts.example.test/set/".to_string()),
+    };
+    origin.bound();
+    d.set_origin(origin);
+    let ctx = Context::default();
+    let groups = ["sans-jp", "sans-sc", "sans-tc"];
+    d.fetch(groups);
+    poll_until(&mut d, &ctx, |d| !d.busy());
+    assert_eq!(
+        transport.peak.load(Ordering::Acquire),
+        1,
+        "one request at a time"
+    );
+    let asked = transport.inner.asked();
+    let group_of = |url: &str| {
+        let name = url.rsplit('/').next().unwrap_or_default();
+        groups
+            .iter()
+            .position(|g| {
+                store
+                    .group(g)
+                    .is_some_and(|g| g.files.iter().any(|f| f == name))
+            })
+            .expect("a file of a chosen group")
+    };
+    let order: Vec<usize> = asked.iter().map(|u| group_of(u)).collect();
+    assert!(
+        order.windows(2).all(|w| w[0] <= w[1]),
+        "a group's files come before the next group's: {order:?}"
+    );
+    for group in groups {
+        assert!(store.holds_group(group), "{group}");
+    }
+    clean(&store);
+}
+
 #[test]
 fn a_cancelled_fetch_stops_and_keeps_nothing_of_the_file_under_way() {
     let gate = Arc::new(AtomicUsize::new(0));
@@ -281,6 +348,22 @@ fn a_mirror_that_is_not_http_is_no_mirror() {
     };
     long.bound();
     assert_eq!(long.mirror, None);
+}
+
+/// An address of 2048 characters is a mirror and one of 2049 is none.
+#[test]
+fn a_mirror_address_is_kept_up_to_2048_characters() {
+    let of = |len: usize| {
+        let prefix = "https://";
+        let mut origin = FontOrigin {
+            mirror: Some(format!("{prefix}{}", "a".repeat(len - prefix.len()))),
+        };
+        origin.bound();
+        origin.mirror.map(|m| m.len())
+    };
+    assert_eq!(of(2048), Some(2048));
+    assert_eq!(of(2049), None);
+    assert_eq!(of(100), Some(100));
 }
 
 #[test]

@@ -89,6 +89,46 @@ fn a_taken_file_reads_and_counts_its_arrival() {
     let _ = std::fs::remove_dir_all(&fetched);
 }
 
+/// A file is written through a temporary copy renamed over its name, so a write that fails
+/// leaves the file that was there as it was, whole, and no temporary copy: the temporary copy's
+/// own name is taken by a folder, so it cannot be written.
+#[test]
+fn a_write_that_fails_leaves_the_file_there_whole_and_no_temporary_copy() {
+    let fetched = scratch("fetched-rename");
+    let store = FontStore::desktop(None, Some(fetched.clone())).expect("the lock reads");
+    let file = store.group("sans-jp").expect("sans-jp").files[0].clone();
+    let bytes = std::fs::read(app_fonts_dir().join(&file)).expect("the app font set holds it");
+    std::fs::write(fetched.join(&file), b"the file that was there").expect("written");
+    let temporary = fetched.join(format!(".{file}.{}.tmp", std::process::id()));
+    std::fs::create_dir_all(&temporary).expect("a folder in the way");
+    assert_eq!(
+        store.take(&file, Arc::new(bytes.clone())),
+        Err(FetchFailure::Write)
+    );
+    assert_eq!(store.generation(), 0, "no arrival is counted");
+    assert_eq!(
+        std::fs::read(fetched.join(&file)).expect("it reads"),
+        b"the file that was there",
+        "the file that was there is whole"
+    );
+    std::fs::remove_dir_all(&temporary).expect("the folder goes");
+    store
+        .take(&file, Arc::new(bytes.clone()))
+        .expect("the pinned bytes are taken");
+    assert_eq!(std::fs::read(fetched.join(&file)).expect("it reads"), bytes);
+    let names: Vec<String> = std::fs::read_dir(&fetched)
+        .expect("the folder reads")
+        .map(|e| {
+            e.expect("an entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    assert_eq!(names, vec![file], "no temporary copy is left");
+    let _ = std::fs::remove_dir_all(&fetched);
+}
+
 #[test]
 fn bytes_that_are_not_the_pinned_file_are_refused() {
     let fetched = scratch("fetched-corrupt");
