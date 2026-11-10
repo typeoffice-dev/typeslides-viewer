@@ -197,6 +197,47 @@ fn a_changed_slide_is_drawn_again_alone_with_its_old_picture_standing_in() {
     assert_eq!(after.rastered - before.rastered, 1);
 }
 
+/// Where no thread draws (the web, which gives the cache no source), a frame in which something
+/// moves draws nothing and each still frame draws one slide; a slide a build changed keeps its
+/// old picture until the still frame that draws the new one.
+#[test]
+fn without_drawing_threads_a_still_frame_draws_one_slide_and_a_moving_one_none() {
+    let ctx = Context::default();
+    let mut s = state(Mode::View, 0, false);
+    let deck = s.session.built().unwrap().deck.clone();
+    let options = s.fonts.options();
+    let count = deck.slides.len();
+    assert!(count >= 3, "the deck holds slides to draw one by one");
+    let ask = |cache: &mut SlideCache| -> Vec<Ahead> {
+        (0..count)
+            .map(|i| cache.picture_ahead(&ctx, &deck, i, 0.5, Need::Shown, false))
+            .collect()
+    };
+    ask(s.canvas.cache_mut());
+    s.canvas.cache_mut().pump(&ctx, &deck, &options, false);
+    assert_eq!(
+        s.canvas.cache().work().drawn,
+        0,
+        "a frame that moves draws none"
+    );
+    for drawn in 1..=count as u64 {
+        ask(s.canvas.cache_mut());
+        s.canvas.cache_mut().pump(&ctx, &deck, &options, true);
+        assert_eq!(s.canvas.cache().work().drawn, drawn, "one a still frame");
+    }
+    let all = ask(s.canvas.cache_mut());
+    assert!(all.iter().all(|a| matches!(a, Ahead::Drawn(_))), "{all:?}");
+
+    let changed = deck.slides[1].key.clone();
+    s.canvas.invalidate(false, &BTreeSet::from([changed]));
+    let asked = ask(s.canvas.cache_mut());
+    assert!(matches!(asked[1], Ahead::Standing(_)), "{:?}", asked[1]);
+    s.canvas.cache_mut().pump(&ctx, &deck, &options, false);
+    assert!(matches!(ask(s.canvas.cache_mut())[1], Ahead::Standing(_)));
+    s.canvas.cache_mut().pump(&ctx, &deck, &options, true);
+    assert!(matches!(ask(s.canvas.cache_mut())[1], Ahead::Drawn(_)));
+}
+
 #[test]
 fn a_picture_asked_for_before_its_slide_changed_is_not_taken() {
     let ctx = Context::default();
