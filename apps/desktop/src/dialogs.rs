@@ -133,6 +133,12 @@ impl<S: System, W: Copy + PartialEq> FileDialogs<S, W> {
         self.waiting.push_back((window, ask));
     }
 
+    /// The windows whose requests wait for their turn, in the order they asked.
+    #[cfg(test)]
+    pub fn waiting_windows(&self) -> Vec<W> {
+        self.waiting.iter().map(|(window, _)| *window).collect()
+    }
+
     /// Forgets what the window `window` asked for: it closed.
     pub fn forget(&mut self, window: W) {
         self.waiting.retain(|(w, _)| *w != window);
@@ -295,5 +301,33 @@ mod tests {
         );
         assert_eq!(dialogs.update(&ctx, |_| true).0, Some(3));
         assert_eq!(system.asked.borrow().len(), 2);
+    }
+
+    /// A sheet opens on the window that asked and only once that window is in front: until then
+    /// the host names the window to bring forward and shows nothing; then it is shown once.
+    #[test]
+    fn a_dialog_waits_for_its_window_to_be_in_front_and_is_shown_once_it_is() {
+        let ctx = Context::default();
+        let system = Rc::new(Recording::default());
+        let mut dialogs = FileDialogs::new(Rc::clone(&system));
+        dialogs.ask(
+            4,
+            Ask::Open {
+                title: "열기".to_owned(),
+                filter: "프레젠테이션".to_owned(),
+            },
+        );
+        for _ in 0..3 {
+            assert_eq!(
+                dialogs.update(&ctx, |window| window == 9),
+                (Some(4), None),
+                "the window is named to come forward"
+            );
+            assert!(system.asked.borrow().is_empty(), "nothing is shown yet");
+        }
+        assert_eq!(dialogs.update(&ctx, |window| window == 4), (Some(4), None));
+        assert_eq!(system.asked.borrow().len(), 1, "shown once it is in front");
+        assert_eq!(dialogs.update(&ctx, |_| false), (None, None));
+        assert_eq!(system.asked.borrow().len(), 1, "and not again");
     }
 }
