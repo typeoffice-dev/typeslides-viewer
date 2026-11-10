@@ -11,8 +11,8 @@ use slideglance_author::edit::{EffectEdit, EffectValue};
 use slideglance_draw::NodeKey;
 use slideglance_l10n::{Key, ScreenText};
 use slideglance_model::effects::EffectStart;
-use slideglance_registry::effect_presets;
 use slideglance_registry::layout::PartRef;
+use slideglance_registry::{Source, effect_presets};
 
 use crate::components::{EditNames, EditPane, EffectDetail, PaneEdit, SIDES};
 use crate::keys::{
@@ -43,6 +43,12 @@ fn effect_key(name: &str) -> Option<Key> {
     })
 }
 
+/// How an effect names a shape ([`Viewer::selected_shape`]).
+enum SelectedShape {
+    Key(String),
+    Written(Source),
+}
+
 impl Viewer {
     /// Turns edit mode's controls of the animation pane on or off. They are off for a viewer
     /// that only views a deck.
@@ -69,10 +75,11 @@ impl Viewer {
         std::mem::take(&mut self.animations.requests)
     }
 
-    /// The `key` the source of the slide shown gives the shape selected on the canvas, the name
-    /// an effect targets it by; none when no shape is selected or the selected shape is written
-    /// without a key.
-    fn selected_shape_key(&self) -> Option<String> {
+    /// How an effect names the shape selected on the canvas: by the `key` the source of the
+    /// slide shown gives it, or, for a shape written without one, by the place of its element in
+    /// the slide's own source, where the edit writes a key first. None when no shape is selected
+    /// or the shape is written inside a function component, which other calls share.
+    fn selected_shape(&self) -> Option<SelectedShape> {
         let selected: &NodeKey = self.canvas.edit.selected.first()?;
         let slide = self.deck()?.slides.get(self.slide)?;
         let path = selected
@@ -85,11 +92,18 @@ impl Viewer {
             .collect::<Result<_, _>>()
             .ok()?;
         let sites = self.shown.as_ref()?.sites()?;
-        sites
+        let site = &sites
             .shapes
             .iter()
-            .find(|s| s.part == PartRef::Slide(self.slide) && s.location == location)
-            .and_then(|s| s.site.element.as_ref()?.key.clone())
+            .find(|s| s.part == PartRef::Slide(self.slide) && s.location == location)?
+            .site;
+        if let Some(key) = site.element.as_ref().and_then(|e| e.key.clone()) {
+            return Some(SelectedShape::Key(key));
+        }
+        match (&site.source, site.call_stack.is_empty()) {
+            (Some(source), true) => Some(SelectedShape::Written(source.clone())),
+            _ => None,
+        }
     }
 
     /// The edit controls of the pane for `selected`, the index of the selected row.
@@ -136,7 +150,7 @@ impl Viewer {
         Some(EditPane {
             names,
             presets,
-            can_add: self.selected_shape_key().is_some(),
+            can_add: self.selected_shape().is_some(),
             detail,
             directional,
         })
@@ -190,18 +204,26 @@ impl Viewer {
                 let Some(component) = effect_presets().nth(preset).map(|p| p.name) else {
                     return;
                 };
-                let Some(target) = self.selected_shape_key() else {
+                let Some(shape) = self.selected_shape() else {
                     return;
                 };
                 let after = self
                     .selected_effect()
                     .map(|(i, _)| i + 1)
                     .filter(|i| *i <= self.slide_effects().len());
-                EffectEdit::Add {
-                    index: after,
-                    component: component.to_string(),
-                    target,
-                    from: None,
+                match shape {
+                    SelectedShape::Key(target) => EffectEdit::Add {
+                        index: after,
+                        component: component.to_string(),
+                        target,
+                        from: None,
+                    },
+                    SelectedShape::Written(shape) => EffectEdit::AddForShape {
+                        index: after,
+                        component: component.to_string(),
+                        shape,
+                        from: None,
+                    },
                 }
             }
         };

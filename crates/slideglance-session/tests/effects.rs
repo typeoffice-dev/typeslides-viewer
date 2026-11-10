@@ -6,7 +6,8 @@ mod common;
 
 use common::session;
 use slideglance_author::edit::{
-    EffectValue, Patch, add_effect, move_effect, remove_effect, set_effect_prop,
+    EffectValue, Patch, add_effect, add_effect_for_shape, move_effect, remove_effect,
+    set_effect_prop,
 };
 use slideglance_doc::{Built, ENTRY};
 use slideglance_model::effects::{EffectClass, EffectStart, effect_rows};
@@ -200,4 +201,76 @@ fn a_first_effect_that_starts_with_the_previous_one_starts_with_the_slide() {
         "the first step begins with the main sequence as PowerPoint writes it"
     );
     assert_eq!(rows(&s)[0].1, EffectStart::With);
+}
+
+fn source_at(s: &Session, needle: &str) -> Source {
+    let source = text(s);
+    let (line, column) = slideglance_author::position(&source, source.find(needle).unwrap());
+    Source {
+        file: FILE.into(),
+        line,
+        column,
+        end_line: line,
+        end_column: column,
+    }
+}
+
+#[test]
+fn an_effect_for_a_shape_without_a_key_gives_it_a_key_in_one_undo_step() {
+    let mut s = session();
+    // The shape loses the key the deck gave it.
+    let source = text(&s);
+    let at = source.find(" key=\"note\"").unwrap();
+    s.edit(&[SourcePatch {
+        file: FILE.into(),
+        range: at..at + " key=\"note\"".len(),
+        text: String::new(),
+    }])
+    .unwrap();
+    assert!(s.problem().is_none());
+    let before = s.work();
+    let depth = s.history().depth().0;
+    let patches = add_effect_for_shape(
+        FILE,
+        &text(&s),
+        &slide_source(&s),
+        &source_at(&s, "<TextBox"),
+        None,
+        "Fade",
+        None,
+    )
+    .unwrap();
+    assert_eq!(patches.len(), 1, "one patch of the slide's source");
+    let keyed_text = {
+        apply(&mut s, patches);
+        text(&s)
+    };
+    assert!(keyed_text.contains("<TextBox key=\""), "{keyed_text}");
+    assert_eq!(s.history().depth().0, depth + 1, "one step of the history");
+    same_as_full(&s);
+    assert_eq!(rows(&s).len(), 1);
+    let after = s.work();
+    assert_eq!(
+        after.slides_built,
+        before.slides_built + 1,
+        "{before:?} {after:?}"
+    );
+    assert_eq!(
+        after.transforms,
+        before.transforms + 1,
+        "{before:?} {after:?}"
+    );
+    assert_eq!(
+        after.full_evaluations, before.full_evaluations,
+        "{before:?} {after:?}"
+    );
+    // Undo takes the key and the effect together, redo brings them back.
+    assert!(s.undo().unwrap());
+    same_as_full(&s);
+    assert!(rows(&s).is_empty());
+    assert!(!text(&s).contains("<TextBox key=\""));
+    assert!(s.redo().unwrap());
+    same_as_full(&s);
+    assert_eq!(text(&s), keyed_text);
+    assert_eq!(rows(&s).len(), 1);
 }
