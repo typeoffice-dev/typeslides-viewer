@@ -856,7 +856,7 @@ fn every_view_finds_its_text_in_every_language() {
 }
 
 /// The UI language is not an input of the build: the same deck exports the same PDF in
-/// every language.
+/// every language, as long as no text of the renderer's own (a chart's unit name) is on it.
 #[test]
 fn the_pdf_is_the_same_in_every_ui_language() {
     let mut v = viewer();
