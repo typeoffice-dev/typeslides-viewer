@@ -9,7 +9,7 @@
 use egui::{Event, Key, Modifiers};
 use slideglance_draw::NodeKey;
 
-use super::{Drag, EditState, Intent, Words, inside_element, point};
+use super::{Drag, EditState, Intent, Trigger, Words, inside_element, point};
 use crate::drawn::DrawnSlide;
 use crate::hit::{Answers, Target};
 
@@ -39,17 +39,20 @@ impl EditState {
                 _ => words.cell,
             };
             if let Some(body) = slide.body(&words.key, cell) {
+                let (ended, pos) = words.end_before(Trigger::Click, body.hit(point(at)));
+                out.extend(ended);
                 if cell == words.cell {
-                    words.place(body.hit(point(at)), modifiers.shift);
+                    words.place(pos, modifiers.shift);
                 } else {
-                    *words = Words::at(words.key.clone(), cell, body.hit(point(at)));
+                    *words = Words::at(words.key.clone(), cell, pos);
                     out.push(Intent::Text(Some(words.editing())));
                 }
                 self.drag = Some(Drag::Words);
             }
             return out;
         }
-        if self.editing.take().is_some() {
+        if let Some(mut words) = self.editing.take() {
+            out.extend(words.end(Trigger::LeaveWords));
             out.push(Intent::Text(None));
         }
         let before = self.selected.clone();

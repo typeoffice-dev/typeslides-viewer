@@ -8,6 +8,8 @@
 //! mode counts places only to put the caret after the text it asked to write, so the caret
 //! stands there when the slide comes back built.
 
+use std::ops::Range;
+
 use egui::{Event, ImeEvent, Key, Modifiers};
 use slideglance_draw::NodeKey;
 use slideglance_text::editing::{
@@ -16,13 +18,78 @@ use slideglance_text::editing::{
 
 use super::{Editing, Intent};
 
-/// What an input method is composing: the text asked to stand in the body, where it stands,
-/// and the clause being converted.
+/// What an input method is composing: the text it asks to show in place of the selection, and
+/// the clause being converted (character offsets into `text`). The words themselves are not
+/// changed: the composition is an overlay until it is committed.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Composition {
     pub text: String,
-    pub span: TextSpan,
-    pub active: Option<TextSpan>,
+    pub active: Option<Range<usize>>,
+}
+
+/// Whether a composition that something other than the input method ends is kept or dropped.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ending {
+    /// The composing text is written as one replace.
+    Commit,
+    /// The composing text is dropped; nothing is written.
+    Cancel,
+}
+
+/// What ends a composition without the input method's own `Commit` or empty `Preedit`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Trigger {
+    Undo,
+    Redo,
+    AgentEdit,
+    OutsideEdit,
+    Click,
+    SelectionChange,
+    LeaveWords,
+    Caret,
+    Enter,
+    Escape,
+    FocusLost,
+    InputSource,
+}
+
+impl Trigger {
+    /// Every trigger, so a test can walk the table.
+    pub const ALL: [Trigger; 12] = [
+        Trigger::Undo,
+        Trigger::Redo,
+        Trigger::AgentEdit,
+        Trigger::OutsideEdit,
+        Trigger::Click,
+        Trigger::SelectionChange,
+        Trigger::LeaveWords,
+        Trigger::Caret,
+        Trigger::Enter,
+        Trigger::Escape,
+        Trigger::FocusLost,
+        Trigger::InputSource,
+    ];
+
+    /// What the trigger does to the composing text. This is the one place that decides it:
+    /// composing letters are never lost unless PowerPoint's measured behaviour for the trigger
+    /// is to drop them.
+    #[must_use]
+    pub const fn ending(self) -> Ending {
+        match self {
+            Trigger::Undo
+            | Trigger::Redo
+            | Trigger::AgentEdit
+            | Trigger::OutsideEdit
+            | Trigger::Click
+            | Trigger::SelectionChange
+            | Trigger::LeaveWords
+            | Trigger::Caret
+            | Trigger::Enter
+            | Trigger::Escape
+            | Trigger::FocusLost
+            | Trigger::InputSource => Ending::Commit,
+        }
+    }
 }
 
 /// The words being edited.
@@ -37,6 +104,11 @@ pub struct Words {
     /// The other end of the selection; the caret's place for none.
     pub anchor: TextPos,
     pub composition: Option<Composition>,
+    /// The text the canvas itself committed when it ended the last composition: the input
+    /// method's own `Commit` of the same text that follows is dropped, once.
+    committed: Option<String>,
+    /// The input method's composition has to be interrupted in the next frame's output.
+    interrupt: bool,
 }
 
 impl Words {
@@ -50,6 +122,8 @@ impl Words {
             cursor: Cursor::from(pos),
             anchor: pos,
             composition: None,
+            committed: None,
+            interrupt: false,
         }
     }
 
@@ -82,13 +156,20 @@ impl Words {
         self.cursor = Cursor::from(body.body().end());
     }
 
-    /// One event while the words have the keyboard: the edit it asks for, if any. Arrow keys,
-    /// Home and End move the caret (⇧ extends the selection, ⌥ moves by words, ⌘ to an
+    /// One event while the words have the keyboard: the edits it asks for, in order. Arrow
+    /// keys, Home and End move the caret (⇧ extends the selection, ⌥ moves by words, ⌘ to an
     /// edge); ⌘A selects every word; typed or pasted text, Enter (a new paragraph), ⇧Enter (a
-    /// line break), Tab, Backspace and Delete replace what is selected; an input method's
-    /// composition replaces it as it changes and is marked until it is committed.
-    pub(crate) fn event(&mut self, event: &Event, body: &Placed<'_>) -> Option<Intent> {
-        match event {
+    /// line break), Tab, Backspace and Delete replace what is selected. An input method's
+    /// composition is an overlay: it asks for no edit until it is committed, and a key that
+    /// reaches the words while it stands ends it first ([`Trigger::ending`]).
+    pub(crate) fn event(&mut self, event: &Event, body: &Placed<'_>) -> Vec<Intent> {
+        let mut out = Vec::new();
+        if self.composition.is_some()
+            && let Some(trigger) = trigger_of(event)
+        {
+            out.extend(self.end(trigger));
+        }
+        out.extend(match event {
             Event::Text(text) | Event::Paste(text) if !text.is_empty() => {
                 Some(self.replace(self.selection(), text))
             }
@@ -100,7 +181,50 @@ impl Words {
                 ..
             } => self.key(*key, *modifiers, body),
             _ => None,
+        });
+        out
+    }
+
+    /// Ends the composition the way `trigger` ends it: the composing text is written as one
+    /// replace of the selection (the intent returned) or dropped, and the input method's own
+    /// composition is interrupted in the next frame's output either way. Nothing without a
+    /// composition.
+    pub fn end(&mut self, trigger: Trigger) -> Option<Intent> {
+        let composition = self.composition.take()?;
+        self.interrupt = true;
+        match trigger.ending() {
+            Ending::Cancel => None,
+            Ending::Commit => {
+                self.committed = Some(composition.text.clone());
+                Some(self.replace(self.selection(), &composition.text))
+            }
         }
+    }
+
+    /// [`Words::end`] for a press or a drag that puts the caret at `pos`, a place of the words
+    /// as they stand: returns the edit and where `pos` stands once it is made.
+    pub(crate) fn end_before(
+        &mut self,
+        trigger: Trigger,
+        pos: TextPos,
+    ) -> (Option<Intent>, TextPos) {
+        let intent = self.end(trigger);
+        let pos = match &intent {
+            Some(Intent::Replace { range, text, .. }) => carried(pos, *range, text),
+            _ => pos,
+        };
+        (intent, pos)
+    }
+
+    /// Ends a composition the host or the canvas ends from outside the input method (an
+    /// undo, a redo, an agent's edit): [`Words::end`].
+    pub fn interrupt(&mut self, trigger: Trigger) -> Option<Intent> {
+        self.end(trigger)
+    }
+
+    /// Whether the input method's composition has to be interrupted, once.
+    pub(crate) fn take_interrupt(&mut self) -> bool {
+        std::mem::take(&mut self.interrupt)
     }
 
     fn key(&mut self, key: Key, modifiers: Modifiers, body: &Placed<'_>) -> Option<Intent> {
@@ -169,42 +293,35 @@ impl Words {
         }
     }
 
+    /// An input method's event. A `Preedit` changes what is composing and writes nothing; the
+    /// empty one drops it (a composition committed arrives as the empty one followed by the
+    /// `Commit`, and the commit replaces the selection, which composing never moved). A
+    /// `Commit` is the one edit.
     fn compose(&mut self, ime: &ImeEvent, body: &Placed<'_>) -> Option<Intent> {
         match ime {
             ImeEvent::Preedit {
                 text,
                 active_range_chars,
             } => {
-                let range = self
-                    .composition
-                    .as_ref()
-                    .map_or(self.selection(), |c| c.span);
-                if text.is_empty() {
-                    self.composition = None;
-                    return (!range.is_empty()).then(|| self.replace(range, ""));
-                }
-                let start = range.start;
-                let intent = self.replace(range, text);
-                let end = self.cursor.pos;
-                let shifted = |chars: usize| TextPos::new(start.paragraph, start.offset + chars);
-                self.composition = Some(Composition {
+                self.committed = None;
+                self.composition = (!text.is_empty()).then(|| Composition {
                     text: text.clone(),
-                    span: TextSpan::between(start, end),
-                    active: active_range_chars
-                        .as_ref()
-                        .map(|r| TextSpan::between(shifted(r.start), shifted(r.end))),
+                    active: active_range_chars.clone(),
                 });
-                Some(intent)
+                None
             }
-            ImeEvent::Commit(text) => match self.composition.take() {
-                // The composed text already stands where it is committed.
-                Some(c) if c.text == *text => {
-                    self.place(c.span.end, false);
-                    None
+            ImeEvent::Commit(text) => {
+                // An empty commit (a composition reset by the page) carries nothing and is not
+                // the duplicate of a commit the canvas made.
+                if text.is_empty() {
+                    return None;
                 }
-                Some(c) => Some(self.replace(c.span, text)),
-                None => (!text.is_empty()).then(|| self.replace(self.selection(), text)),
-            },
+                self.composition = None;
+                if self.committed.take().as_deref() == Some(text.as_str()) {
+                    return None;
+                }
+                Some(self.replace(self.selection(), text))
+            }
             ImeEvent::DeleteSurrounding {
                 before_chars,
                 after_chars,
@@ -238,5 +355,40 @@ fn after(start: TextPos, text: &str) -> TextPos {
             start.paragraph + before.matches('\n').count() + 1,
             last.chars().count(),
         ),
+    }
+}
+
+/// What a key or text event ends a standing composition as, when it reaches the words.
+fn trigger_of(event: &Event) -> Option<Trigger> {
+    match event {
+        Event::Text(_) | Event::Paste(_) => Some(Trigger::Caret),
+        Event::Key {
+            key,
+            pressed: true,
+            modifiers,
+            ..
+        } => Some(match key {
+            Key::Enter => Trigger::Enter,
+            Key::A if modifiers.command => Trigger::SelectionChange,
+            _ => Trigger::Caret,
+        }),
+        _ => None,
+    }
+}
+
+/// Where the place `pos` of a body stands after `text` replaces `range`.
+fn carried(pos: TextPos, range: TextSpan, text: &str) -> TextPos {
+    if pos < range.end {
+        return pos;
+    }
+    let end = after(range.start, text);
+    if pos.paragraph == range.end.paragraph {
+        TextPos::new(end.paragraph, end.offset + pos.offset - range.end.offset)
+    } else {
+        let added = end.paragraph - range.end.paragraph.min(end.paragraph);
+        TextPos::new(
+            pos.paragraph + added - (range.end.paragraph - range.start.paragraph),
+            pos.offset,
+        )
     }
 }

@@ -28,6 +28,7 @@ import { touchDrawScenarios } from "./web/touch-draw.mjs";
 import { showFrameScenarios } from "./web/show-frames.mjs";
 import { selectScenarios as webSelectScenarios } from "./web/select.mjs";
 import { hidingScenarios as webHidingScenarios } from "./web/hiding.mjs";
+import { imeHangulScenarios } from "./web/ime-hangul.mjs";
 import { failedSlideScenarios } from "./web/failed-slide.mjs";
 import { waitingSlideScenarios } from "./web/waiting-slide.mjs";
 import { lineWipeScenarios } from "./web/line-wipe.mjs";
@@ -406,7 +407,7 @@ async function main() {
   };
   mkdirSync(shared.evidence, { recursive: true });
   const desktop = desktopScenarios();
-  const web = [...webScenarios(), ...normalViewScenarios(), ...webSelectScenarios, ...webHidingScenarios, ...failedSlideScenarios, ...waitingSlideScenarios, ...lineWipeScenarios, ...skippedElementScenarios, ...fontsKeptScenarios, ...logConsoleScenarios, ...inkWebScenarios, ...drawWebScenarios, ...pptxExportScenarios, ...touchScenarios, ...touchDrawScenarios, ...showFrameScenarios];
+  const web = [...webScenarios(), ...normalViewScenarios(), ...webSelectScenarios, ...webHidingScenarios, ...imeHangulScenarios, ...failedSlideScenarios, ...waitingSlideScenarios, ...lineWipeScenarios, ...skippedElementScenarios, ...fontsKeptScenarios, ...logConsoleScenarios, ...inkWebScenarios, ...drawWebScenarios, ...pptxExportScenarios, ...touchScenarios, ...touchDrawScenarios, ...showFrameScenarios];
   const implemented = [...desktop, ...web].map((s) => s.id);
   try {
     if (!opts.only || opts.only === "features") await features(browser, implemented);

@@ -265,36 +265,36 @@ fn tab_walks_the_slide_elements_in_drawing_order_and_wraps() {
     let back = pressed(Key::Tab, Modifiers::SHIFT);
     let mut s = EditState::default();
     assert_eq!(
-        s.event(&tab, &boxes, no_text),
+        s.event(&tab, &boxes, no_text).into_iter().next(),
         Some(Intent::Select(keys(&["t"])))
     );
     assert_eq!(
-        s.event(&tab, &boxes, no_text),
+        s.event(&tab, &boxes, no_text).into_iter().next(),
         Some(Intent::Select(keys(&["p"])))
     );
     assert_eq!(
-        s.event(&tab, &boxes, no_text),
+        s.event(&tab, &boxes, no_text).into_iter().next(),
         Some(Intent::Select(keys(&["g"]))),
         "a group's child is skipped and an element drawing nothing is not taken"
     );
     assert_eq!(
-        s.event(&tab, &boxes, no_text),
+        s.event(&tab, &boxes, no_text).into_iter().next(),
         Some(Intent::Select(keys(&["t"]))),
         "past the last, the first"
     );
     assert_eq!(
-        s.event(&back, &boxes, no_text),
+        s.event(&back, &boxes, no_text).into_iter().next(),
         Some(Intent::Select(keys(&["g"])))
     );
     // From a child, Tab goes on from the element it is drawn in.
     s.selected = keys(&["g.1"]);
     assert_eq!(
-        s.event(&tab, &boxes, no_text),
+        s.event(&tab, &boxes, no_text).into_iter().next(),
         Some(Intent::Select(keys(&["t"])))
     );
     let mut empty = EditState::default();
     assert_eq!(
-        empty.event(&back, &boxes, no_text),
+        empty.event(&back, &boxes, no_text).into_iter().next(),
         Some(Intent::Select(keys(&["g"]))),
         "⇧Tab with nothing selected takes the last"
     );
@@ -306,12 +306,18 @@ fn command_a_selects_every_slide_element() {
     let all = pressed(Key::A, Modifiers::COMMAND);
     let mut s = EditState::default();
     assert_eq!(
-        s.event(&all, &boxes, no_text),
+        s.event(&all, &boxes, no_text).into_iter().next(),
         Some(Intent::Select(keys(&["t", "p", "g"])))
     );
-    assert_eq!(s.event(&all, &boxes, no_text), None, "already selected");
     assert_eq!(
-        s.event(&pressed(Key::A, Modifiers::NONE), &boxes, no_text),
+        s.event(&all, &boxes, no_text).into_iter().next(),
+        None,
+        "already selected"
+    );
+    assert_eq!(
+        s.event(&pressed(Key::A, Modifiers::NONE), &boxes, no_text)
+            .into_iter()
+            .next(),
         None
     );
 }
@@ -326,12 +332,20 @@ fn enter_goes_into_the_words_of_the_one_element_selected_and_escape_comes_out() 
         selected: keys(&["p"]),
         ..EditState::default()
     };
-    assert_eq!(s.event(&enter, &boxes, has_text), None, "p draws no words");
+    assert_eq!(
+        s.event(&enter, &boxes, has_text).into_iter().next(),
+        None,
+        "p draws no words"
+    );
     s.selected = keys(&["t", "p"]);
-    assert_eq!(s.event(&enter, &boxes, has_text), None, "two selected");
+    assert_eq!(
+        s.event(&enter, &boxes, has_text).into_iter().next(),
+        None,
+        "two selected"
+    );
     s.selected = keys(&["t"]);
     assert_eq!(
-        s.event(&enter, &boxes, has_text),
+        s.event(&enter, &boxes, has_text).into_iter().next(),
         Some(Intent::Text(Some(Editing {
             key: key("t"),
             cell: None
@@ -340,22 +354,27 @@ fn enter_goes_into_the_words_of_the_one_element_selected_and_escape_comes_out() 
     // Inside the words the keys are the words': no nudge, no Tab, no ⌘A.
     for k in [Key::ArrowDown, Key::Tab, Key::A] {
         assert_eq!(
-            s.event(&pressed(k, Modifiers::COMMAND), &boxes, has_text),
+            s.event(&pressed(k, Modifiers::COMMAND), &boxes, has_text)
+                .into_iter()
+                .next(),
             None
         );
     }
     // A press inside the element stays in its words.
     assert_eq!(press(&mut s, &boxes, (50.0, 20.0), Modifiers::NONE), []);
     assert_eq!(s.editing.as_ref().map(|w| &w.key), Some(&key("t")));
-    assert_eq!(s.event(&escape, &boxes, has_text), Some(Intent::Text(None)));
+    assert_eq!(
+        s.event(&escape, &boxes, has_text).into_iter().next(),
+        Some(Intent::Text(None))
+    );
     assert_eq!(s.selected, keys(&["t"]), "the element stays selected");
     assert_eq!(
-        s.event(&escape, &boxes, has_text),
+        s.event(&escape, &boxes, has_text).into_iter().next(),
         Some(Intent::Select(Vec::new()))
     );
     // A press on another element leaves the words and selects it.
     s.selected = keys(&["t"]);
-    s.event(&enter, &boxes, has_text);
+    s.event(&enter, &boxes, has_text).into_iter().next();
     assert_eq!(
         press(&mut s, &boxes, (220.0, 20.0), Modifiers::NONE),
         [Intent::Text(None), Intent::Select(keys(&["p"]))]
@@ -368,10 +387,14 @@ fn arrows_nudge_the_selected_elements_and_escape_clears_them() {
     let boxes = boxes();
     let mut s = EditState::default();
     let down = pressed(Key::ArrowDown, Modifiers::NONE);
-    assert_eq!(s.event(&down, &boxes, no_text), None, "nothing selected");
+    assert_eq!(
+        s.event(&down, &boxes, no_text).into_iter().next(),
+        None,
+        "nothing selected"
+    );
     s.selected = keys(&["t", "p"]);
     assert_eq!(
-        s.event(&down, &boxes, no_text),
+        s.event(&down, &boxes, no_text).into_iter().next(),
         Some(Intent::Move {
             keys: keys(&["t", "p"]),
             dx: 0.0,
@@ -379,7 +402,9 @@ fn arrows_nudge_the_selected_elements_and_escape_clears_them() {
         })
     );
     assert_eq!(
-        s.event(&pressed(Key::Escape, Modifiers::NONE), &boxes, no_text),
+        s.event(&pressed(Key::Escape, Modifiers::NONE), &boxes, no_text)
+            .into_iter()
+            .next(),
         Some(Intent::Select(Vec::new()))
     );
     assert!(s.selected.is_empty());
