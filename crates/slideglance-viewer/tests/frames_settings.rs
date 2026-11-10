@@ -121,7 +121,7 @@ const GROUPS: &[LicenseGroup] = &[
 
 /// The about data an app gives, here a fixture of the shape the build generates.
 const ABOUT: AboutInfo = AboutInfo {
-    version: "0.1.0-preview.15",
+    version: "0.1.0-preview.23",
     commit: Some("702c12f"),
     licenses: LICENSES,
     groups: GROUPS,
@@ -619,7 +619,7 @@ fn the_about_page_names_the_app_its_version_and_leads_to_the_licenses() {
     let mut h = framed(v, Language::Korean, WINDOW);
     // The title bar names the window and the card names the app.
     assert_eq!(h.query_all_by_label("SlideGlance Viewer").count(), 2);
-    h.get_by_label("버전 0.1.0-preview.15 (702c12f)");
+    h.get_by_label("버전 0.1.0-preview.23 (702c12f)");
     h.get_by_label("SimpleCORE");
     h.get_by_label("© 2026 SimpleCORE Inc.");
     h.get_by_label("MIT 라이선스로 배포합니다.");
