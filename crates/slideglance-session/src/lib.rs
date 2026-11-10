@@ -28,7 +28,7 @@
 //! An app that shows a deck in its own interface (`slideglance-embed`,
 //! `docs/design/embedding.md` in slideglance-builder) uses these, kept across releases and
 //! changed only with an entry in this crate's `CHANGELOG.md`: [`Session`], [`SessionThread`]
-//! with its [`Event`]s, [`Snapshot`], [`SourcePatch`], [`Saved`], [`InkSaved`] and [`Waker`].
+//! with its [`Event`]s, [`Snapshot`], [`SourcePatch`], [`Change`], [`Saved`], [`InkSaved`] and [`Waker`].
 
 #[cfg(not(target_arch = "wasm32"))]
 mod background;

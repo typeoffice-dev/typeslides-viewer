@@ -5,7 +5,7 @@
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
-use slideglance_doc::{ENTRY, Files};
+use slideglance_doc::{Built, ENTRY, Files};
 use slideglance_session::{Session, SourcePatch};
 
 pub fn deck_folder() -> PathBuf {
@@ -32,6 +32,35 @@ pub fn deck_copy(name: &str) -> PathBuf {
         std::fs::write(file, bytes).unwrap();
     }
     root
+}
+
+/// Two builds are the same deck, layout and diagnostics. The test deck holds no SmartArt, so
+/// no `NaN` makes a deck unequal to itself.
+pub fn same(a: Option<&Built>, b: Option<&Built>) -> bool {
+    a == b
+}
+
+/// Whether the session's state is what the full path builds from its files; the step and the
+/// mismatch when it is not.
+pub fn compare(session: &Session) -> Result<(), String> {
+    match slideglance_doc::build(session.files(), ENTRY, None) {
+        Ok(full) => {
+            if let Some(problem) = session.problem() {
+                return Err(format!(
+                    "the full path builds, the fast path fails: {problem}"
+                ));
+            }
+            if !same(session.built(), Some(&full)) {
+                return Err("the fast path's build differs from the full path's".into());
+            }
+        }
+        Err(full) => match session.problem() {
+            Some(fast) if fast.to_string() == full.to_string() => {}
+            Some(fast) => return Err(format!("failures differ: {fast} against {full}")),
+            None => return Err(format!("the full path fails, the fast path builds: {full}")),
+        },
+    }
+    Ok(())
 }
 
 /// One step of a generated sequence.

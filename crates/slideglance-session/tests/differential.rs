@@ -4,38 +4,8 @@
 
 mod common;
 
-use common::{Rng, Step, next_step, session};
-use slideglance_doc::{Built, ENTRY};
+use common::{Rng, Step, compare, next_step, same, session};
 use slideglance_session::Session;
-
-/// Two builds are the same deck, layout and diagnostics. The test deck holds no SmartArt, so
-/// no `NaN` makes a deck unequal to itself.
-fn same(a: Option<&Built>, b: Option<&Built>) -> bool {
-    a == b
-}
-
-/// Whether the session's state is what the full path builds from its files; the step and the
-/// mismatch when it is not.
-fn compare(session: &Session) -> Result<(), String> {
-    match slideglance_doc::build(session.files(), ENTRY, None) {
-        Ok(full) => {
-            if let Some(problem) = session.problem() {
-                return Err(format!(
-                    "the full path builds, the fast path fails: {problem}"
-                ));
-            }
-            if !same(session.built(), Some(&full)) {
-                return Err("the fast path's build differs from the full path's".into());
-            }
-        }
-        Err(full) => match session.problem() {
-            Some(fast) if fast.to_string() == full.to_string() => {}
-            Some(fast) => return Err(format!("failures differ: {fast} against {full}")),
-            None => return Err(format!("the full path fails, the fast path builds: {full}")),
-        },
-    }
-    Ok(())
-}
 
 const STEPS: usize = 50;
 

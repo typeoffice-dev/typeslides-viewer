@@ -8,9 +8,9 @@ use std::time::Duration;
 
 use slideglance_doc::steps::block_on;
 use slideglance_doc::{
-    AssetError, Axis, BuildProgress, Built, CONFIG, Changed, DiagnosticPlace, DocError, Files,
-    ImportForm, ImportOptions, Memo, PlacedDiagnostic, Sources, VariantSelection, VariantSettings,
-    Work, deck_config, import_pptx_deferred, place_diagnostics, variant_settings,
+    AssetError, Axis, BuildProgress, Built, CONFIG, Changed, DiagnosticPlace, DocError, Evaluated,
+    Files, ImportForm, ImportOptions, Memo, PlacedDiagnostic, Sources, VariantSelection,
+    VariantSettings, Work, deck_config, import_pptx_deferred, place_diagnostics, variant_settings,
 };
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_doc::{LinkedReader, disk_path, read_deck_file, remove_deck_file, write_deck_file};
@@ -640,6 +640,26 @@ impl Session {
         self.built.as_ref()
     }
 
+    /// The tree the last build evaluated from the files held, with the selection of the
+    /// variant viewed applied, by borrow: it is the tree the memo keeps for its next build, so
+    /// reading it evaluates and copies nothing, and an edit replaces it with its own build's
+    /// tree, per edit and not per deck. `None` when no tree stands for the files held: the
+    /// deck was never built, or the files fail before evaluation (a module that does not
+    /// transform or does not run) and the memo's tree is an older files' tree. A build that
+    /// evaluated and failed after it (a model error) leaves its tree, so an editor still finds
+    /// where the diagnostics stand.
+    ///
+    /// `slideglance_author::literal_of` and `slideglance_lang::value_source` take its
+    /// [`Evaluated::root`] to find where a value written through a binding, a function
+    /// parameter or a map item comes from.
+    #[must_use]
+    pub fn evaluated(&self) -> Option<&Evaluated> {
+        match &self.problem {
+            None | Some(DocError::Model(_)) => self.memo.evaluated(),
+            Some(_) => None,
+        }
+    }
+
     /// Why the current files do not build; `None` when the last build is theirs.
     pub fn problem(&self) -> Option<&DocError> {
         self.problem.as_ref()
@@ -656,11 +676,9 @@ impl Session {
             return Vec::new();
         };
         let diagnostics = problem.diagnostics();
-        match (problem, self.memo.evaluated()) {
-            (DocError::Model(_), Some(evaluated)) => {
-                place_diagnostics(&evaluated.root, &diagnostics)
-            }
-            _ => diagnostics
+        match self.evaluated() {
+            Some(evaluated) => place_diagnostics(&evaluated.root, &diagnostics),
+            None => diagnostics
                 .into_iter()
                 .map(|diagnostic| PlacedDiagnostic {
                     diagnostic,
@@ -787,6 +805,32 @@ impl Session {
         self.change(changes, Origin::Edit, Vec::new())
     }
 
+    /// Applies file changes of every kind (a file created or removed, a text range patched, a
+    /// non-text file written) as ONE step of the history, in order, so a change may patch a
+    /// file an earlier change of the same call created, and builds once.
+    ///
+    /// All or nothing: a change that does not apply (a patch outside its file, a path that
+    /// leaves the deck, a file that cannot be written to the deck folder) leaves the files
+    /// held, the deck folder, the history and the build as they were. One undo takes the whole
+    /// step back and one redo applies it again. The build is the fast path's, and rebuilds the
+    /// slides whose modules (and the modules importing them) the changes touch; a file that is
+    /// no module (a picture, a font, a preserved part) builds the deck again, as any edit to
+    /// one does.
+    pub fn edit_changes(&mut self, changes: &[Change]) -> Result<(), SessionError> {
+        self.writable()?;
+        for change in changes {
+            if let Change::Write { file, .. } = change
+                && !inside_deck(file)
+            {
+                return Err(SessionError::BadPath(file.clone()));
+            }
+        }
+        if changes.is_empty() {
+            return Ok(());
+        }
+        self.change(changes.to_vec(), Origin::Edit, Vec::new())
+    }
+
     /// Applies one typed letter, or one deleted, into the text `node` (its identifier from
     /// provenance) at time `at`, and builds again. Letters typed one after another into the
     /// same text are one step of the history ([`History::record_typed`]).
@@ -877,11 +921,7 @@ impl Session {
     /// recorded as the smallest patch between its old and new text.
     pub fn set_file(&mut self, path: &str, bytes: Option<Vec<u8>>) -> Result<(), SessionError> {
         self.writable()?;
-        let inside = path
-            .split('/')
-            .all(|part| !part.is_empty() && part != "." && part != "..")
-            && !path.contains('\\');
-        if !inside {
+        if !inside_deck(path) {
             return Err(SessionError::BadPath(path.to_string()));
         }
         let old = match self.files.read(path) {
@@ -1215,9 +1255,9 @@ impl Session {
         let back = entry.apply(&mut self.files)?;
         let touched = entry.files();
         if let Err(e) = self.write(&touched) {
-            // Put the files held back; a file already written differs from them on disk
-            // now, which the watch reports and the session takes as an outside change.
+            // Put the files held back, then the folder: a refused change leaves neither.
             back.apply(&mut self.files)?;
+            self.write_back(&touched);
             return Err(e);
         }
         self.history.record(back);
@@ -1235,29 +1275,48 @@ impl Session {
     }
 
     /// Writes `paths` from the files held into the deck folder, if the deck has one, never
-    /// through a link that leads out of the deck folder.
+    /// through a link that leads out of the deck folder. Stops at the first path that fails.
     #[cfg(not(target_arch = "wasm32"))]
     fn write(&self, paths: &BTreeSet<String>) -> Result<(), SessionError> {
         let Some(root) = self.root() else {
             return Ok(());
         };
-        for path in paths {
-            let file = disk_path(root, path);
-            let io = |error| SessionError::Io {
-                path: file.clone(),
-                error,
-            };
-            match self.files.read(path) {
-                Ok(bytes) => write_deck_file(root, path, &bytes).map_err(io)?,
-                Err(AssetError::Unknown(_)) => match remove_deck_file(root, path) {
-                    Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(io(e)),
-                    _ => {}
-                },
-                Err(e) => return Err(SessionError::Asset(e)),
+        paths.iter().try_for_each(|path| self.write_one(root, path))
+    }
+
+    /// Writes `paths` like [`Session::write`] and goes on past a path that fails, for putting
+    /// the folder back after a change that was refused: what could not be put back differs from
+    /// the files held, which the watch reports and the session takes as an outside change.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn write_back(&self, paths: &BTreeSet<String>) {
+        if let Some(root) = self.root() {
+            for path in paths {
+                if let Err(refused) = self.write_one(root, path) {
+                    log::warn!("the deck folder keeps a file it could not put back: {refused}");
+                }
             }
         }
-        Ok(())
     }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn write_one(&self, root: &Path, path: &str) -> Result<(), SessionError> {
+        let file = disk_path(root, path);
+        let io = |error| SessionError::Io {
+            path: file.clone(),
+            error,
+        };
+        match self.files.read(path) {
+            Ok(bytes) => write_deck_file(root, path, &bytes).map_err(io),
+            Err(AssetError::Unknown(_)) => match remove_deck_file(root, path) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(io(e)),
+                _ => Ok(()),
+            },
+            Err(e) => Err(SessionError::Asset(e)),
+        }
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn write_back(&self, _paths: &BTreeSet<String>) {}
 
     #[cfg(target_arch = "wasm32")]
     fn write(&self, _paths: &BTreeSet<String>) -> Result<(), SessionError> {
@@ -1332,6 +1391,13 @@ impl Session {
         }
         self.variant = known_selection(&self.variants, std::mem::take(&mut self.variant));
     }
+}
+
+/// Whether `path` names a file inside the deck: relative, with no empty, `.` or `..` part.
+fn inside_deck(path: &str) -> bool {
+    path.split('/')
+        .all(|part| !part.is_empty() && part != "." && part != "..")
+        && !path.contains('\\')
 }
 
 /// `selection` with each option `settings` does not name set back to its axis's default.
