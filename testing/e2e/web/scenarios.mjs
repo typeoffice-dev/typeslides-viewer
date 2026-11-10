@@ -1088,7 +1088,22 @@ export function webScenarios() {
             await web.press(chord(ctx, id));
             await until(id, test);
           }
-          const at = (await media()).find((x) => x.tag === "video").at;
+          let at = (await media()).find((x) => x.tag === "video").at;
+          // The clip lasts one second and plays on while the commands above are pressed: on a
+          // loaded machine it has reached its end (0.997 s seen), where a seek forward has no room
+          // to move and the player rewinds it. The seek is tried from the start of the clip.
+          for (let back = 0; at > 0.5 && back < 4; back++) {
+            await web.page.evaluate(() => {
+              window.sgRewound = false;
+              document.querySelector("video").addEventListener("seeked", () => { window.sgRewound = true; }, { once: true });
+            });
+            await web.press(chord(ctx, "media-seek-back"));
+            const end = Date.now() + 15000;
+            while (!(await web.page.evaluate(() => window.sgRewound)) && Date.now() < end) await sleep(100);
+            await sleep(300);
+            at = (await media()).find((x) => x.tag === "video").at;
+          }
+          if (at > 0.5) throw new Error(`the video stands at ${at} after four seeks back`);
           // The clip lasts one second and may rewind when it ends, so a seek to its end is on the
           // element for a moment only: the position each `seeked` event finds is kept in the page
           // and read from there, not caught by polling.
@@ -1107,7 +1122,7 @@ export function webScenarios() {
                 if (found.some(test)) return found;
                 await sleep(100);
               }
-              throw new Error(`waited 15000 ms for ${what}: seeked at ${JSON.stringify(await seeks(first))}, ${JSON.stringify(await media())}`);
+              throw new Error(`waited 15000 ms for ${what}: before the key the video stood at ${at}, seeked at ${JSON.stringify(await seeks(first))}, ${JSON.stringify(await media())}`);
             } };
           };
           const forward = await untilSeek("media-seek-forward", (t) => t > at + 0.2);
