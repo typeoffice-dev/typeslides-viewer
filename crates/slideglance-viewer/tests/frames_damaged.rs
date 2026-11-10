@@ -20,8 +20,10 @@ mod pseudo;
 mod support;
 
 use std::path::{Path, PathBuf};
+use std::thread::sleep;
+use std::time::{Duration, Instant};
 
-use egui::{Key, Rect, pos2, vec2};
+use egui::{Context, Key, Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_l10n::{Language, Localizer};
@@ -139,6 +141,43 @@ fn repaired_bar() {
     h.get_by_label_contains("복구해 열었습니다");
     support::settle(&mut h, |s| &s.viewer);
     h.snapshot("damaged_repaired");
+}
+
+/// The file the person repaired and opened changes on disk and is damaged again: 「새로 고침」
+/// imports it again with the same repair, with no question, and shows the new file's slides.
+#[test]
+fn a_repaired_file_changed_on_disk_is_imported_again_repaired_without_asking() {
+    let dir = scratch("damaged-reimport");
+    let mut h = harness(question_state(&dir));
+    repair(&mut h);
+    assert_eq!(support::slides(&h.state().viewer), 3);
+    let file = dir.join(FILE);
+    let other = support::frame_pptx_in(&dir, "other.pptx");
+    support::damage(&other);
+    let bytes = std::fs::read(&other).unwrap();
+    let saving = file.with_extension("saving");
+    std::fs::write(&saving, bytes).unwrap();
+    std::fs::rename(&saving, &file).unwrap();
+    let ctx = Context::default();
+    let end = Instant::now() + Duration::from_secs(60);
+    while !h.state().viewer.refresh_waiting() {
+        assert!(Instant::now() < end, "the change on disk never waited");
+        h.state_mut().viewer.logic(&ctx);
+        h.run();
+        sleep(Duration::from_millis(20));
+    }
+    h.state_mut().viewer.apply_refresh();
+    let end = Instant::now() + Duration::from_secs(60);
+    while support::slides(&h.state().viewer) == 3 {
+        assert!(!asks_repair(&h), "the same repair is asked again");
+        assert!(Instant::now() < end, "the changed file was never shown");
+        h.state_mut().viewer.logic(&ctx);
+        h.run();
+        sleep(Duration::from_millis(20));
+    }
+    assert!(!asks_repair(&h));
+    assert_eq!(h.state().viewer.open_refusal(), None);
+    assert_eq!(support::slides(&h.state().viewer), 5);
 }
 
 /// The repaired presentation holds what the undamaged file holds.

@@ -403,6 +403,29 @@ fn the_integrity_question_opens_the_file_only_on_yes() {
     assert_eq!(support::slides(&h.state().viewer), 3);
 }
 
+/// A package under standard encryption has no integrity check to fail: after the right password
+/// it opens with no trust question.
+#[test]
+fn a_standard_encrypted_package_opens_after_the_password_without_the_trust_question() {
+    let dir = scratch("unlock-standard");
+    let file = dir.join("Tika.pptx");
+    std::fs::copy(
+        support::builder_checkout().join("testing/corpus/refused/tika-protected-passtika.pptx"),
+        &file,
+    )
+    .unwrap();
+    let mut h = shown_then_asked(&dir, &file);
+    assert!(asks_password(&h));
+    give(&mut h, "tika");
+    assert!(!asks_password(&h));
+    assert!(!asks_integrity(&h), "nothing is asked about its integrity");
+    assert_eq!(h.state().viewer.open_refusal(), None);
+    assert!(
+        support::slides(&h.state().viewer) > 0,
+        "the presentation is open"
+    );
+}
+
 /// Changes the character `n` places after the first of the keyed hash of the encrypted file
 /// `file`, which still fails its integrity check: other bytes failing it as the first did, each
 /// `n` giving bytes no other `n` gave.
