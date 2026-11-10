@@ -344,7 +344,7 @@ fn accelerator(chord: &Chord) -> Option<KeyAccelerator> {
 mod tests {
     use slideglance_l10n::{Language, Localizer};
     use slideglance_viewer::commands::{MENU_BAR, MenuRow};
-    use slideglance_viewer::{Viewer, resources};
+    use slideglance_viewer::resources;
 
     use super::{
         MenuChoice, WINDOW_ID, accelerator, choice, needs_building_again, recent_id, recent_index,
@@ -402,11 +402,11 @@ mod tests {
         }
         assert_ne!(in_english, in_korean, "a language switch renames the menus");
 
-        let mut viewer = Viewer::default();
-        let before = viewer.localizer().revision();
-        assert!(!needs_building_again(before, viewer.localizer().revision()));
-        viewer.set_language(Language::Korean);
-        assert!(needs_building_again(before, viewer.localizer().revision()));
-        assert_eq!(titles(viewer.localizer()), in_korean);
+        let mut l10n = Localizer::new(Language::English, &resources());
+        let before = l10n.revision();
+        assert!(!needs_building_again(before, l10n.revision()));
+        l10n.set_language(Language::Korean);
+        assert!(needs_building_again(before, l10n.revision()));
+        assert_eq!(titles(&l10n), in_korean);
     }
 }
