@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::iter;
 use std::path::Path;
 
-use egui::{Frame, Id, Theme, Ui, vec2};
+use egui::{FontFamily, Frame, FullOutput, Id, Pos2, Rect, Role, Shape, Theme, Ui, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_font::AppFonts;
@@ -989,6 +989,121 @@ fn a_dropdown_answers_the_value_pressed() {
     h.get_by_label("English").click();
     h.run();
     assert_eq!(answers.take(), Some(Some(Language::English)));
+}
+
+/// A text a frame draws: what it says, where it starts, its font family and its width.
+#[derive(Debug)]
+struct PlacedText {
+    text: String,
+    at: Pos2,
+    family: FontFamily,
+    width: f32,
+}
+
+/// The texts and the icons (meshes) a frame draws, in the order drawn.
+fn texts_and_icons(output: &FullOutput) -> (Vec<PlacedText>, Vec<Rect>) {
+    fn walk(shape: &Shape, texts: &mut Vec<PlacedText>, icons: &mut Vec<Rect>) {
+        match shape {
+            Shape::Text(t) => {
+                let family = t
+                    .galley
+                    .job
+                    .sections
+                    .first()
+                    .map(|s| s.format.font_id.family.clone())
+                    .unwrap_or(FontFamily::Proportional);
+                texts.push(PlacedText {
+                    text: t.galley.text().to_string(),
+                    at: t.pos,
+                    family,
+                    width: t.galley.size().x,
+                });
+            }
+            Shape::Mesh(m) => icons.push(m.calc_bounds()),
+            Shape::Vec(v) => v.iter().for_each(|s| walk(s, texts, icons)),
+            _ => {}
+        }
+    }
+    let (mut texts, mut icons) = (Vec::new(), Vec::new());
+    for clipped in &output.shapes {
+        walk(&clipped.shape, &mut texts, &mut icons);
+    }
+    (texts, icons)
+}
+
+/// A dropdown's open list writes the chosen name in bold with a check mark before it, leaves the
+/// check mark's place blank before the others so the names line up, and its box is as wide as
+/// its value needs when it is asked for less.
+#[test]
+fn the_chosen_row_of_a_dropdown_is_bold_with_a_check_and_the_rows_line_up() {
+    use slideglance_look::fonts::bold;
+    use slideglance_look::tokens::dropdown::{GAP, PADDING};
+    let options = |l10n: &Localizer| -> Vec<(usize, ScreenText)> {
+        vec![
+            (0, copy(l10n, "w-system-language")),
+            (1, l10n.language_name(Language::Korean)),
+            (2, l10n.language_name(Language::English)),
+        ]
+    };
+    let names: Vec<String> = options(&common::localizer(language()))
+        .iter()
+        .map(|(_, name)| name.as_str().to_owned())
+        .collect();
+    let mut h = harness(420.0, 240.0, 1.0, move |ui, s| {
+        let _ = Dropdown::new(
+            &s.look,
+            copy(&s.l10n, "w-language-row"),
+            options(&s.l10n),
+            1,
+            20.0,
+        )
+        .show(ui);
+    });
+    let boxed = h.get_by_role(Role::ComboBox).rect();
+    h.get_by_role(Role::ComboBox).click();
+    h.run();
+    let (texts, icons) = texts_and_icons(h.output());
+    let rows: Vec<_> = names
+        .iter()
+        .map(|name| {
+            texts
+                .iter()
+                .rev()
+                .find(|t| &t.text == name)
+                .unwrap_or_else(|| panic!("the list names {name}: {texts:?}"))
+        })
+        .collect();
+    let chosen = rows[1];
+    assert_eq!(chosen.family, bold(), "the chosen name is bold");
+    assert!(
+        rows[0].family != bold() && rows[2].family != bold(),
+        "the others are not"
+    );
+    assert!(
+        rows.iter().all(|r| (r.at.x - chosen.at.x).abs() < 0.5),
+        "the names line up: {rows:?}"
+    );
+    let before: Vec<_> = icons
+        .iter()
+        .filter(|r| r.max.x <= chosen.at.x + 0.5 && r.min.y > boxed.max.y)
+        .collect();
+    assert_eq!(
+        before.len(),
+        1,
+        "one check mark stands before a name: {before:?}"
+    );
+    assert!(
+        before[0].center().y > chosen.at.y - 2.0 && before[0].center().y < chosen.at.y + 20.0,
+        "it stands before the chosen name: {before:?} {chosen:?}"
+    );
+    let value = texts
+        .iter()
+        .find(|t| t.text == names[1] && t.at.y < boxed.max.y)
+        .expect("the box shows its value");
+    assert!(
+        boxed.width() + 0.5 >= value.width + 2.0 * PADDING + GAP + 12.0,
+        "the box is as wide as its value needs, not the 20 it was asked: {boxed:?}"
+    );
 }
 
 /// A screen reader drives a dropdown as a pointer does: its press opens the list and a press
