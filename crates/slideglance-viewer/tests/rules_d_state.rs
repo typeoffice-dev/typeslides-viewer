@@ -12,35 +12,36 @@ use egui::{
     Event, Modifiers, MouseWheelSource, MouseWheelUnit, Role, TouchPhase, Vec2, pos2, vec2,
 };
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_canvas::Zoom;
 use slideglance_doc::{DeckOrigin, locate, locator_work};
-use slideglance_l10n::{Args, Language, Localizer};
-use slideglance_viewer::keys::VIEWER_SLIDE_POSITION;
-use slideglance_viewer::{View, resources};
+use slideglance_l10n::Language;
+use slideglance_viewer::View;
 use support::Framed;
 use support::live::{Live, frame_with};
 
 /// A window short enough that the list holds fewer slides than the deck has.
 const WINDOW: (f32, f32) = (1600.0, 320.0);
 
-/// Whether the list draws the tile of slide `number` (from 1) of the deck's three: a slide
-/// scrolled out of the list's view is not drawn.
+/// The top edge of the slide list in this window: the first tile stands there before the list
+/// scrolls.
+const LIST_TOP: f32 = 65.0;
+
+/// Whether the list has the tile of slide `number` (from 1) in its view: a tile scrolled past the
+/// list's top edge is out of it.
 fn shows(h: &Harness<'static, Framed>, number: f64) -> bool {
-    let l10n = Localizer::new(Language::Korean, &resources());
-    let label = l10n
-        .text_with(
-            VIEWER_SLIDE_POSITION,
-            &Args::new().number("number", number).number("count", 3.0),
-        )
-        .as_str()
-        .to_owned();
-    let _ = Role::ListItem;
-    h.query_all_by_label(&label).count() > 0
+    let first = format!("{number}");
+    h.query_all_by_role(Role::ListItem).any(|n| {
+        n.rect().max.y > LIST_TOP
+            && n.accesskit_node()
+                .label()
+                .is_some_and(|label| label == first || label.starts_with(&format!("{first},")))
+    })
 }
 
-/// The list follows the slide shown, which scrolls it; a presentation opened over this one is
-/// shown from its first slide with the list at its top, whatever the first one was scrolled to.
+/// The list is scrolled by the wheel with the slide shown unchanged; a presentation opened over
+/// this one is shown from its first slide with the list at its top, whatever the first one was
+/// scrolled to.
 #[test]
 fn the_slide_list_scroll_is_let_go_when_another_presentation_opens() {
     let dir = support::scratch("rules-d-state-scroll");
@@ -55,9 +56,23 @@ fn the_slide_list_scroll_is_let_go_when_another_presentation_opens() {
     support::settle(&mut h, |s| &s.viewer);
     assert!(shows(&h, 1.0), "the list starts at its top");
 
-    h.state_mut().viewer.go_to(2);
+    // A trackpad gesture scrolls by what its events carry in the frame they arrive in; a wheel's
+    // lines are spread over later frames by egui's smoothing, which this window's fixed clock
+    // does not advance.
+    let gesture = |phase, dy| Event::MouseWheel {
+        unit: MouseWheelUnit::Point,
+        delta: vec2(0.0, dy),
+        phase,
+        source: MouseWheelSource::Trackpad,
+        modifiers: Modifiers::NONE,
+    };
+    h.hover_at(pos2(120.0, 160.0));
+    h.run();
+    h.event(gesture(TouchPhase::Start, 0.0));
+    h.event(gesture(TouchPhase::Move, -2000.0));
     h.run();
     support::settle(&mut h, |s| &s.viewer);
+    assert_eq!(h.state().viewer.slide(), 0, "the wheel moved the list only");
     assert!(shows(&h, 3.0), "the list scrolled to the last slide");
     assert!(!shows(&h, 1.0), "and the first is out of its view");
 

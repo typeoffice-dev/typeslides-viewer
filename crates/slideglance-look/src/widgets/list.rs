@@ -110,6 +110,7 @@ pub struct SectionedList<'a> {
     top: f32,
     header_gap: f32,
     scroll_to: Option<usize>,
+    from_top: bool,
     across: bool,
     inset: Vec2,
 }
@@ -131,6 +132,7 @@ impl<'a> SectionedList<'a> {
             top: 0.0,
             header_gap: 0.0,
             scroll_to: None,
+            from_top: false,
             across: false,
             inset: Vec2::ZERO,
         }
@@ -174,6 +176,14 @@ impl<'a> SectionedList<'a> {
     #[must_use]
     pub fn scroll_to(mut self, index: Option<usize>) -> Self {
         self.scroll_to = index;
+        self
+    }
+
+    /// Scrolls the list back to its start this frame, whatever offset it kept: another
+    /// presentation's list is shown from its top.
+    #[must_use]
+    pub fn from_top(mut self, yes: bool) -> Self {
+        self.from_top = yes;
         self
     }
 
@@ -231,6 +241,10 @@ impl<'a> SectionedList<'a> {
         let area = match across {
             true => ScrollArea::horizontal(),
             false => ScrollArea::vertical(),
+        };
+        let area = match self.from_top {
+            true => area.scroll_offset(Vec2::ZERO),
+            false => area,
         };
         area.id_salt(self.id)
             .auto_shrink(false)

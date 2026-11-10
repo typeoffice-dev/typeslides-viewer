@@ -129,7 +129,8 @@ impl Viewer {
         };
         let list = SectionedList::new(look, "sorter", &sections, height + SORTER_ROW_GAP)
             .top(top)
-            .header_gap(SORTER_TOP - SECTION_INSET - SECTION_HEIGHT);
+            .header_gap(SORTER_TOP - SECTION_INSET - SECTION_HEIGHT)
+            .from_top(self.sorter_motion.take_top());
         let response = list.show(ui, |ui, row| {
             let Some(slides) = row_slides.get(row.index).cloned() else {
                 return;
