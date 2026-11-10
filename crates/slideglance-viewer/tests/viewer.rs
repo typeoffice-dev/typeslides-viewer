@@ -867,6 +867,30 @@ fn the_pdf_is_the_same_in_every_ui_language() {
     }
 }
 
+/// The viewer hands the PDF the language the screen is drawn in, so a chart's display-unit name in
+/// the exported PDF is in the UI language: each language exports the same PDF every time, Korean
+/// differs from English by that name, and the pseudo-language draws the English one.
+#[test]
+fn a_pdf_names_a_charts_unit_in_the_ui_language() {
+    let root = chart_deck("viewer-chart-units-pdf");
+    let mut v = Viewer::new(Session::view(&root, Some(app())).unwrap());
+    assert!(v.session().unwrap().problem().is_none());
+    let english = v.export_pdf(true).unwrap().pdf;
+    assert_eq!(v.export_pdf(true).unwrap().pdf, english, "English twice");
+    v.set_language(Language::Korean);
+    let korean = v.export_pdf(true).unwrap().pdf;
+    assert_ne!(english, korean, "the unit's name is Korean in the PDF");
+    assert_eq!(v.export_pdf(true).unwrap().pdf, korean, "Korean twice");
+    v.set_language(Language::Pseudo);
+    assert_eq!(
+        v.export_pdf(true).unwrap().pdf,
+        english,
+        "the pseudo-language draws the English name"
+    );
+    v.set_language(Language::English);
+    assert_eq!(v.export_pdf(true).unwrap().pdf, english, "English again");
+}
+
 /// Switching back and forth parses each language once.
 #[test]
 fn switching_languages_k_times_keeps_one_bundle_a_language() {

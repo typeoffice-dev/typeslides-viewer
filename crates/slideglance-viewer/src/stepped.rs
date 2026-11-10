@@ -367,6 +367,17 @@ mod tests {
         assert_eq!(completing.wanted, vec![0, last]);
     }
 
+    /// The first build in steps takes 8 ms of a frame the person is using (viewer.md 「읽는 중」: 한
+    /// 프레임에는 8 ms까지 빌드한다), half of a 60 Hz frame.
+    #[test]
+    fn a_frame_the_person_is_using_gives_the_build_eight_milliseconds() {
+        assert_eq!(STEP_BUDGET, Duration::from_millis(8));
+        assert_eq!(
+            budget_of(vec![Event::PointerMoved(pos2(10.0, 10.0))]),
+            Duration::from_millis(8)
+        );
+    }
+
     /// A frame with no input gives the build more of its time than one the person is using.
     #[test]
     fn a_frame_without_input_gives_the_build_more_time() {
