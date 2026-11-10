@@ -364,9 +364,8 @@ impl Host {
             self.open(ctx, from, &path, false);
         }
         #[cfg(target_os = "macos")]
-        if crate::open_documents::take_reopen() && self.shown().next().is_none() {
-            let viewer = self.viewer();
-            self.new_window(ctx, Placement::Kept, viewer);
+        if crate::open_documents::take_reopen() {
+            self.reopen(ctx);
         }
         // A window that does not come forward within a second (the app is not let in front)
         // gets its dialog anyway, on the main window.
@@ -395,6 +394,15 @@ impl Host {
                 self.dialog_language = language;
                 crate::dialog_language::follow(language);
             }
+        }
+    }
+
+    /// The Dock asked the app back: the start page's window opens when no window is shown.
+    #[cfg(target_os = "macos")]
+    fn reopen(&mut self, ctx: &Context) {
+        if self.shown().next().is_none() {
+            let viewer = self.viewer();
+            self.new_window(ctx, Placement::Kept, viewer);
         }
     }
 
@@ -683,8 +691,12 @@ impl Host {
         }
     }
 
-    /// Hands the dialog's answer to the window `window` that asked for it, if it is still open.
+    /// Hands the dialog's answer to the window `window` that asked for it, if it is still open;
+    /// the answer of a window closed meanwhile is dropped.
     fn answer(&mut self, ctx: &Context, window: ViewportId, answer: Answered) {
+        if !self.shown().any(|w| w.id == window) {
+            return;
+        }
         match answer {
             Answered::Open(Some(path)) => self.open(ctx, window, &path, false),
             Answered::Open(None) => {}
