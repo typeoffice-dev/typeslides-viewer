@@ -7,6 +7,9 @@ breaking change to it. Versions follow the workspace's.
 
 ### Added
 
+- `Session::edit_changes(&[Change])` applies file creation, deletion, text patches and writes of
+  files that are not text as one step of the history, atomically, with one build.
+  `Session::evaluated()` lends the tree the last build evaluated from the files held.
 - `Session::jump(completion, wanted)`: the rest of a first build opened with a slide first
   (`Completion`) is dropped between two of its steps, a preview of the slides at `wanted` replaces the
   build the session shows, and the rest starts again; answers the new `Completion`. `Completion` gives
