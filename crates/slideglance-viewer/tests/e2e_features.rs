@@ -246,10 +246,21 @@ fn items() -> BTreeMap<String, bool> {
         }
     }
     let drawn = drawn_frames();
+    // The frames only a host app turns on (the animation pane's edit controls, which a host asks
+    // for with `set_animation_editing`): a kittest draws them, no scenario of the viewer apps can.
+    let coverage = json("coverage.json");
+    let host_only: BTreeSet<String> = coverage["host_only"]
+        .as_array()
+        .expect("host_only is a list")
+        .iter()
+        .filter_map(|f| f.as_str().map(str::to_owned))
+        .collect();
     let frames = json("mockup-frames.json");
     for frame in frames["frames"].as_array().expect("frames is a list") {
         let name = frame.as_str().expect("a frame name");
-        out.insert(format!("frame:{name}"), drawn.contains(name));
+        let key = format!("frame:{name}");
+        let shipped = drawn.contains(name) && !host_only.contains(&key);
+        out.insert(key, shipped);
     }
     for state in states(&viewer_md()) {
         out.insert(format!("state:{state}"), false);

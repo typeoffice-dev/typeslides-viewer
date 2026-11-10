@@ -194,3 +194,104 @@ fn the_edit_pane_fits_in_every_language() {
         );
     });
 }
+
+/// The frames of edit mode's pane over the frame deck (`support::animated_frame_deck`), held to
+/// the mockup's texts: a viewer that is told it edits, the animation display on.
+fn edit_frame(frame: &str, slide: usize) -> Harness<'static, Framed> {
+    let dir = scratch(&format!("anim-edit-frame-{slide}"));
+    let root = support::animated_frame_deck(&dir);
+    let mut v = support::viewer_in(&dir);
+    v.open_path(&root);
+    support::opened(&mut v);
+    v.draw_title_bar(slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH);
+    v.go_to(slide);
+    v.set_animation_editing(true);
+    let mut h = framed(v, Language::Korean, support::board::window(frame));
+    settle(&mut h, |s| &s.viewer);
+    let ctx = h.ctx.clone();
+    assert!(h.state_mut().viewer.run(&ctx, Command::Animations));
+    pump(&mut h);
+    h
+}
+
+/// Holds the frame's texts to the screen's, leaving out the numbers of the tags (`0` to `3`) and
+/// the duration's value `0.5`: the mockup sets it at the left of its field, the pane's drag value
+/// centres it (42 pt apart); the field itself and its label are held.
+fn held_edit(h: &mut Harness<'static, Framed>, frame: &str) {
+    support::board::hold(
+        h,
+        frame,
+        &support::board::Options::new().ignore(&["0", "1", "2", "3", "0.5"]),
+    );
+}
+
+/// The details the host hands the pane for a slide of four effects: the second starts with the
+/// first, the others on a click, each 0.5 s long.
+fn four_details(h: &mut Harness<'static, Framed>) {
+    use slideglance_model::effects::EffectStart;
+    let detail = |index, start| EffectDetail {
+        index,
+        start,
+        delay: 0.0,
+        duration: Some(0.5),
+        // The mockup's effects all fly in, so each has its folded 「효과 옵션」 of a side.
+        side: Some(0),
+        editable: true,
+    };
+    h.state_mut().viewer.set_effect_details(vec![
+        detail(0, EffectStart::Click),
+        detail(1, EffectStart::With),
+        detail(2, EffectStart::Click),
+        detail(3, EffectStart::After),
+    ]);
+    pump(h);
+}
+
+#[test]
+fn the_pane_with_an_effect_chosen_is_the_mockups_frame() {
+    let frame = "뷰어 · 애니메이션 편집";
+    let mut h = edit_frame(frame, 2);
+    four_details(&mut h);
+    select(&mut h, 2);
+    held_edit(&mut h, frame);
+}
+
+#[test]
+fn the_pane_with_the_first_effect_chosen_is_the_mockups_frame() {
+    let frame = "뷰어 · 애니메이션 편집 · 첫 효과";
+    let mut h = edit_frame(frame, 2);
+    four_details(&mut h);
+    select(&mut h, 1);
+    held_edit(&mut h, frame);
+}
+
+#[test]
+fn the_row_menu_is_the_mockups_frame() {
+    let frame = "뷰어 · 애니메이션 편집 · 줄 메뉴";
+    let mut h = edit_frame(frame, 2);
+    four_details(&mut h);
+    select(&mut h, 2);
+    h.get_by_label_contains("2번째 효과").click_secondary();
+    pump(&mut h);
+    // The menu opens at the pointer; the mockup draws it at a fixed place of the pane, so its
+    // two rows are asked for by name and left out of the position hold.
+    for label in ["재생 시작", "삭제"] {
+        assert_eq!(
+            h.query_all_by_label(label).count(),
+            2,
+            "{label}: the header's button and the menu's row"
+        );
+    }
+    support::board::hold(
+        &mut h,
+        frame,
+        &support::board::Options::new().ignore(&["0", "1", "2", "3", "0.5", "재생 시작", "삭제"]),
+    );
+}
+
+#[test]
+fn a_slide_without_effects_in_edit_mode_is_the_mockups_frame() {
+    let frame = "뷰어 · 애니메이션 편집 · 효과 없음";
+    let mut h = edit_frame(frame, 1);
+    held_edit(&mut h, frame);
+}
