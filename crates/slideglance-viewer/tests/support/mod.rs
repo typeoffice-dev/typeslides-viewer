@@ -7,6 +7,7 @@
 use std::fs::{File, OpenOptions};
 use std::io::{Cursor, Read, Write};
 use std::path::{Path, PathBuf};
+use std::process::Command as Process;
 use std::sync::Arc;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
@@ -30,6 +31,7 @@ pub mod touch;
 use egui::{Rect, Theme, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
+use serde_json::Value;
 use slideglance_doc::{ENTRY, EmbedFonts};
 use slideglance_font::{AppFonts, DirectorySource, InstalledFonts};
 use slideglance_l10n::{Language, Localizer};
@@ -245,6 +247,28 @@ pub fn fonts_with(installed: Arc<InstalledFonts>) -> Arc<AppFonts> {
     )
 }
 
+/// The builder checkout this workspace builds against (`cargo metadata`): the folder the
+/// builder's corpus and fixtures are under.
+pub fn builder_checkout() -> PathBuf {
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| env!("CARGO").to_string());
+    let out = Process::new(cargo)
+        .args(["metadata", "--format-version", "1", "--offline"])
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .output()
+        .expect("cargo metadata runs");
+    let metadata: Value = serde_json::from_slice(&out.stdout).expect("cargo metadata is JSON");
+    let manifest = metadata["packages"]
+        .as_array()
+        .and_then(|p| p.iter().find(|p| p["name"] == "slideglance-model"))
+        .and_then(|p| p["manifest_path"].as_str())
+        .expect("the workspace depends on slideglance-model");
+    PathBuf::from(manifest)
+        .ancestors()
+        .nth(3)
+        .expect("slideglance-model sits at crates/slideglance-model of the builder")
+        .to_path_buf()
+}
+
 /// The app font set's folder, `$SLIDEGLANCE_FONTS`.
 pub fn font_dir() -> PathBuf {
     std::env::var_os("SLIDEGLANCE_FONTS").map(PathBuf::from).expect(
@@ -342,14 +366,20 @@ pub fn signed_pptx_in(dir: &Path, name: &str) -> PathBuf {
 /// lost, so only the local headers of its entries are left to read.
 pub fn damaged_pptx_in(dir: &Path, name: &str) -> PathBuf {
     let path = pptx_in(dir, name);
-    let zip = std::fs::read(&path).unwrap();
+    damage(&path);
+    path
+}
+
+/// The PPTX file `path` with its central directory lost, so only the local headers of its
+/// entries are left to read.
+pub fn damage(path: &Path) {
+    let zip = std::fs::read(path).unwrap();
     let end = zip
         .windows(4)
         .rposition(|w| w == [b'P', b'K', 5, 6])
         .expect("the end of central directory record");
     let directory = u32::from_le_bytes(zip[end + 16..end + 20].try_into().unwrap()) as usize;
-    std::fs::write(&path, &zip[..directory]).unwrap();
-    path
+    std::fs::write(path, &zip[..directory]).unwrap();
 }
 
 /// A compound file that holds the `PP40` stream of a PowerPoint 4.0 presentation and no

@@ -36,7 +36,7 @@ use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use slideglance_look::widgets::MessageKind;
 use slideglance_viewer::editor::EditorHost;
 use slideglance_viewer::keys::VIEWER_SLIDES_SHOWN;
-use slideglance_viewer::{Viewer, resources};
+use slideglance_viewer::{PdfExportError, Viewer, resources};
 use support::{common, deck_in, hold_lock, pptx_in, scratch, viewer_in};
 use zip::write::SimpleFileOptions;
 use zip::{ZipArchive, ZipWriter};
@@ -416,6 +416,27 @@ fn slide_failed() {
     h.get_by_label("슬라이드 2를 그리지 못했습니다");
     assert!(h.state().viewer.slide_problem().is_some());
     h.snapshot("build_slide_failed");
+}
+
+/// A PDF export meeting a slide the renderer cannot draw stops at that slide and says which
+/// one: the slides before it were drawn, none after it was.
+#[test]
+fn an_export_stops_at_the_slide_that_cannot_be_drawn_and_says_which() {
+    let dir = scratch("frame-build-export-stops");
+    let file = failing_pptx(&dir);
+    let viewer = opened(&dir, &file);
+    let snapshot = viewer.pdf_snapshot(true).unwrap();
+    assert_eq!(snapshot.page_count(), 3);
+    let mut steps = Vec::new();
+    let stopped = snapshot.export_with(&mut |drawn| {
+        steps.push(drawn);
+        true
+    });
+    match stopped {
+        Err(PdfExportError::Render { slide, .. }) => assert_eq!(slide, 1, "the second slide"),
+        other => panic!("the export did not stop at the slide: {other:?}"),
+    }
+    assert_eq!(steps, [1], "the first slide was drawn, the third never was");
 }
 
 #[test]

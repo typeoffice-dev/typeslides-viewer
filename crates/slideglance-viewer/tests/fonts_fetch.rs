@@ -17,6 +17,7 @@ use slideglance_font::{AppFontSource, AppFonts};
 use slideglance_look::widgets::BarOutcome;
 use slideglance_session::Session;
 use slideglance_viewer::font_fetch::{FetchFailure, FontTransport};
+use slideglance_viewer::font_store::FontStore;
 use slideglance_viewer::{BarCommand, Viewer, keys};
 
 /// The deck of [`support::japanese_deck_in`] as files, read from a folder under `dir`.
@@ -177,6 +178,51 @@ fn a_pdf_exported_without_the_group_says_so_on_the_page() {
         .export_pdf(true)
         .expect("the export ends with a page in place of the slide");
     assert!(out.undrawn.is_empty(), "{:?}", out.undrawn);
+
+    // The same deck exported with the group at hand: the slide that waited is drawn, so the
+    // document differs, and every page of both stands at the slide's size.
+    let waiting = out.pdf;
+    let dir = support::scratch("fonts-fetch-pdf-full");
+    let store = support::shipped_store(&dir);
+    for file in store_files(&store) {
+        let bytes = std::fs::read(support::font_dir().join(&file)).unwrap();
+        store.take(&file, Arc::new(bytes)).expect("the pinned file");
+    }
+    let fonts = Arc::new(AppFonts::new(store.clone()).expect("the lock reads"));
+    let mut full = Viewer::new(Session::view_files(deck(&dir), ENTRY, Some(fonts)));
+    full.set_font_store(store);
+    frame(&ctx, &mut full);
+    let drawn = full
+        .export_pdf(true)
+        .expect("the export draws every slide")
+        .pdf;
+    assert_ne!(waiting, drawn, "the page that stood in is not the slide");
+    let boxes = |pdf: &[u8]| -> Vec<Vec<u8>> {
+        let needle = b"/MediaBox";
+        pdf.windows(needle.len())
+            .enumerate()
+            .filter(|(_, w)| *w == needle)
+            .map(|(at, _)| {
+                let rest = &pdf[at..];
+                let end = rest.iter().position(|b| *b == b']').unwrap_or(rest.len());
+                rest[..end].to_vec()
+            })
+            .collect()
+    };
+    let (standing, slides) = (boxes(&waiting), boxes(&drawn));
+    assert_eq!(standing.len(), slides.len(), "a page for each slide");
+    assert!(standing.len() >= 2);
+    assert_eq!(standing, slides, "the stand-in page is the slide's size");
+}
+
+/// The files of the groups the app does not include.
+fn store_files(store: &FontStore) -> Vec<String> {
+    store
+        .groups()
+        .iter()
+        .filter(|g| !g.essential)
+        .flat_map(|g| g.files.clone())
+        .collect()
 }
 
 /// The app data's `font-origin.json` names the mirror a group is fetched from; without it each
