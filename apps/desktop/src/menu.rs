@@ -143,7 +143,7 @@ impl MenuBar {
     /// What `muda` reports when the bar is built again or a row cannot be added.
     pub fn update(&mut self, viewer: &mut Viewer, windows: &[ListedWindow]) -> muda::Result<()> {
         let revision = viewer.localizer().revision();
-        if revision != self.revision {
+        if needs_building_again(self.revision, revision) {
             let (menu, rows, windows_menu) = build(viewer.localizer())?;
             menu.init_for_nsapp();
             self._menu = menu;
@@ -201,6 +201,20 @@ impl MenuBar {
     }
 }
 
+/// The menus' titles in `l10n`'s language, in the order of [`MENU_BAR`].
+fn titles(l10n: &Localizer) -> Vec<String> {
+    MENU_BAR
+        .iter()
+        .map(|spec| l10n.text(spec.title).as_str().to_owned())
+        .collect()
+}
+
+/// Whether the bar built for `built` is built again for `now`: the localizer's revision, which a
+/// language switch moves, is what asks for it.
+fn needs_building_again(built: u64, now: u64) -> bool {
+    built != now
+}
+
 /// The bar of [`MENU_BAR`] in `l10n`'s language, every command row disabled until the first
 /// [`MenuBar::update`] sets it, and the menu that ends in the window list with where the list
 /// starts in it.
@@ -210,8 +224,8 @@ fn build(l10n: &Localizer) -> muda::Result<Built> {
     let menu = Menu::new();
     let mut rows = Vec::new();
     let mut windows_menu = None;
-    for spec in MENU_BAR {
-        let submenu = Submenu::new(l10n.text(spec.title).as_str(), true);
+    for (spec, title) in MENU_BAR.iter().zip(titles(l10n)) {
+        let submenu = Submenu::new(&title, true);
         for row in spec.rows {
             match *row {
                 MenuRow::Command {
@@ -328,9 +342,14 @@ fn accelerator(chord: &Chord) -> Option<KeyAccelerator> {
 
 #[cfg(test)]
 mod tests {
+    use slideglance_l10n::{Language, Localizer};
     use slideglance_viewer::commands::{MENU_BAR, MenuRow};
+    use slideglance_viewer::{Viewer, resources};
 
-    use super::{MenuChoice, WINDOW_ID, accelerator, choice, recent_id, recent_index};
+    use super::{
+        MenuChoice, WINDOW_ID, accelerator, choice, needs_building_again, recent_id, recent_index,
+        titles,
+    };
 
     /// A row of the recent submenu names its entry, and no command's row reads as one.
     #[test]
@@ -368,5 +387,26 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The menus are titled in the language of the viewer's localizer, and a language switch moves
+    /// the localizer's revision, which is what makes the bar again.
+    #[test]
+    fn the_bar_is_named_in_the_ui_language_and_a_switch_builds_it_again() {
+        let english = Localizer::new(Language::English, &resources());
+        let korean = Localizer::new(Language::Korean, &resources());
+        let (in_english, in_korean) = (titles(&english), titles(&korean));
+        assert_eq!(in_english.len(), MENU_BAR.len());
+        for (spec, title) in MENU_BAR.iter().zip(&in_english) {
+            assert_eq!(title, english.text(spec.title).as_str());
+        }
+        assert_ne!(in_english, in_korean, "a language switch renames the menus");
+
+        let mut viewer = Viewer::default();
+        let before = viewer.localizer().revision();
+        assert!(!needs_building_again(before, viewer.localizer().revision()));
+        viewer.set_language(Language::Korean);
+        assert!(needs_building_again(before, viewer.localizer().revision()));
+        assert_eq!(titles(viewer.localizer()), in_korean);
     }
 }
