@@ -32,7 +32,9 @@ function inkText(file) {
 /// The side of the show bar button named `name`, in points: the bars' size (viewer.md 「치수」 도구
 /// 막대 크기) reads from it.
 async function buttonSide(app, name) {
-  const node = await app.waitFor({ role: "AXButton", name }, `the bar button 「${name}」`, 5000);
+  // A tool or picker button is a toggle button (AXCheckBox), the others plain buttons (AXButton).
+  const node = await app.until(`the bar button 「${name}」`, async () =>
+    (await app.find({ role: "AXCheckBox", name })) ?? (await app.find({ role: "AXButton", name })), 5000);
   return Math.round(node.frame[2]);
 }
 
