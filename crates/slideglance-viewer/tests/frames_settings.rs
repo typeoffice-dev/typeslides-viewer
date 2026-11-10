@@ -368,6 +368,40 @@ fn the_view_section_changes_the_values_a_presentation_opens_with() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// Pressing a drop-down, one of its items and a check box with a finger does what a click does
+/// (viewer.md 「터치 제스처」: such a press is a click and has no gesture of its own).
+#[test]
+fn a_tap_on_a_drop_down_its_item_and_a_check_box_does_what_a_click_does() {
+    let outcome = |touch: bool| {
+        let dir = scratch(if touch {
+            "settings-tap"
+        } else {
+            "settings-click"
+        });
+        let mut v = viewer_with_about(&dir, &[]);
+        v.set_touch_input(touch);
+        v.open_page(Page::Settings(Section::View));
+        let mut h = framed(v, Language::Korean, WINDOW);
+        for label in ["보기: 기본", "여러 슬라이드", "발표자 노트 창 표시"] {
+            match touch {
+                true => {
+                    let at = h.get_by_label(label).rect().center();
+                    support::touch::tap(&mut h, at);
+                }
+                false => h.get_by_label(label).click(),
+            }
+            h.run();
+        }
+        let settings = h.state().viewer.settings().clone();
+        std::fs::remove_dir_all(&dir).unwrap();
+        settings
+    };
+    let (clicked, tapped) = (outcome(false), outcome(true));
+    assert_eq!(tapped.open_view, OpenView::Sorter, "the item was pressed");
+    assert!(!tapped.show_notes, "the check box was pressed");
+    assert_eq!(clicked, tapped);
+}
+
 #[test]
 fn pdf() {
     let mut h = frame("settings_pdf");

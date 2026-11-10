@@ -16,11 +16,17 @@ mod support;
 
 use std::path::{Path, PathBuf};
 
-use egui::{Rect, Theme, pos2, vec2};
+#[allow(
+    clippy::disallowed_types,
+    reason = "reads the rectangles a frame draws to place its popover; it draws nothing"
+)]
+use egui::Shape;
+use egui::{FullOutput, Key, Rect, Theme, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_doc::UnreadReason;
 use slideglance_l10n::{Args, Language, Localizer};
+use slideglance_look::palette::LIGHT;
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use slideglance_viewer::keys::{
     VIEWER_FONTS_UNREAD_NOT_ENABLED, VIEWER_FONTS_UNREAD_ROW, VIEWER_FONTS_UNREAD_TITLE,
@@ -166,6 +172,48 @@ fn substituted() {
     // A second press closes it.
     press_indicator(&mut h, Language::Korean, 1);
     assert_eq!(h.state().viewer.status_popover(), None);
+}
+
+/// The status indicator's popover stands with its left end on the indicator's and is 380 wide
+/// (viewer.md 「위젯」), the indicator is on while it is open, and Esc closes it.
+#[test]
+fn the_popover_stands_on_its_indicator_is_380_wide_and_esc_closes_it() {
+    let mut h = harness_in(
+        substituted_state(&scratch("frame-fonts-popover")),
+        Language::Korean,
+        WINDOW,
+    );
+    let count = h.state().viewer.font_report().count();
+    let name = indicator(Language::Korean, count);
+    let indicator = h.get_by_label(&name).rect();
+    let left = indicator.left();
+    let filled = |output: &FullOutput| {
+        output.shapes.iter().any(|clipped| {
+            matches!(&clipped.shape, Shape::Rect(r)
+                if r.fill == LIGHT.on && r.rect.intersects(indicator))
+        })
+    };
+    assert!(
+        filled(h.output()),
+        "the indicator is drawn on while its popover is open"
+    );
+    let frames: Vec<Rect> = h
+        .output()
+        .shapes
+        .iter()
+        .filter_map(|clipped| match &clipped.shape {
+            Shape::Rect(r) => Some(r.rect),
+            _ => None,
+        })
+        .filter(|r| (r.width() - 380.0).abs() <= 0.25 && (r.left() - left).abs() <= 1.5)
+        .collect();
+    assert!(
+        !frames.is_empty(),
+        "no frame 380 wide stands on the indicator's left end {left}"
+    );
+    h.key_press(Key::Escape);
+    h.run();
+    assert_eq!(h.state().viewer.status_popover(), None, "Esc closed it");
 }
 
 /// A PPTX whose embedded face the presentation lists but does not use (no
