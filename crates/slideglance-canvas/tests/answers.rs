@@ -225,7 +225,7 @@ fn a_press_passes_over_an_element_locked_against_selection_and_a_locked_one_stay
     let mut s = EditState::default();
     let mut order = Vec::new();
     for _ in 0..5 {
-        s.event(&tab(), &*d, |_| false);
+        s.event(&tab(), &*d, |_| false).into_iter().next();
         order.push(s.selected[0].clone());
     }
     assert_eq!(
@@ -245,7 +245,7 @@ fn a_press_passes_over_an_element_locked_against_selection_and_a_locked_one_stay
         repeat: false,
         modifiers: Modifiers::COMMAND,
     };
-    s.event(&all, &*d, |_| false);
+    s.event(&all, &*d, |_| false).into_iter().next();
     assert!(
         !s.selected.contains(&glass) && s.selected.len() == 5,
         "{:?}",
@@ -278,7 +278,7 @@ fn a_press_passes_over_an_element_locked_against_selection_and_a_locked_one_stay
         repeat: false,
         modifiers: Modifiers::NONE,
     };
-    assert_eq!(s.event(&right, &*d, |_| false), None);
+    assert_eq!(s.event(&right, &*d, |_| false).into_iter().next(), None);
 }
 
 fn tab() -> Event {
@@ -397,7 +397,10 @@ fn a_press_in_a_table_picks_its_cell_and_the_cells_words_are_edited() {
         }))]
     );
     // A typed letter replaces in that cell's words, at the caret the cell's body answered.
-    let intent = s.event(&Event::Text("x".into()), &*d, |_| true);
+    let intent = s
+        .event(&Event::Text("x".into()), &*d, |_| true)
+        .into_iter()
+        .next();
     assert_eq!(
         intent,
         Some(Intent::Replace {
@@ -427,7 +430,7 @@ fn a_press_in_a_table_picks_its_cell_and_the_cells_words_are_edited() {
         modifiers: Modifiers::NONE,
     };
     assert_eq!(
-        s.event(&enter, &*d, |_| true),
+        s.event(&enter, &*d, |_| true).into_iter().next(),
         Some(Intent::Text(Some(Editing {
             key: table.clone(),
             cell: Some((0, 0))
@@ -576,7 +579,7 @@ fn the_words_of_an_element_locked_against_text_editing_or_holding_kept_content_a
         let pressed = s.editing.is_some();
         s.editing = None;
         s.selected = vec![k.clone()];
-        s.event(&enter, slide, |_| true);
+        s.event(&enter, slide, |_| true).into_iter().next();
         (s.selected.clone(), pressed, s.editing.is_some())
     };
     assert_eq!(enters(&*overlap), (vec![k.clone()], true, true));

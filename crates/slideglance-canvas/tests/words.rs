@@ -11,7 +11,7 @@ mod harness;
 use egui::{Event, ImeEvent, Key, Modifiers, Pos2};
 use egui_kittest::Harness;
 use harness::{State, click, harness_of, state};
-use slideglance_canvas::{DeckFonts, Editing, Intent, Mode, SlideCache};
+use slideglance_canvas::{DeckFonts, Editing, Ending, Intent, Mode, SlideCache, Trigger};
 use slideglance_draw::NodeKey;
 use slideglance_render::RenderOptions;
 use slideglance_session::SourcePatch;
@@ -187,45 +187,244 @@ fn a_typed_letter_is_one_replace_that_redraws_one_slide_with_the_caret_after_it(
     assert_eq!(h.state().overlay.selection.len(), 1);
 }
 
-#[test]
-fn a_composition_is_replaced_as_it_changes_underlined_and_then_committed() {
-    let mut h = harness_of(state(Mode::Edit, 0, true));
+/// Enters the note's words with the caret after its second paragraph's last character.
+fn enter_words(h: &mut Harness<'static, State>) {
     h.state_mut().session.take_drawn_changes();
     h.run();
     let at = on_char(h.state(), COSTS.chars().count() - 1, 0.75);
-    click(&mut h, at, Modifiers::NONE);
-    for text in ["ㄱ", "가", "각"] {
-        h.event(Event::Ime(ImeEvent::Preedit {
-            text: text.into(),
-            active_range_chars: Some(0..1),
-        }));
-        h.run();
-        apply_last(&mut h);
-        h.run();
-        let marks = &h.state().overlay.composition;
-        assert_eq!(marks.len(), 1, "{text}: one underline segment");
-        assert!(marks[0].1, "{text}: the clause being converted");
-        assert_eq!(editing(&h), TextPos::new(1, 12));
-    }
+    click(h, at, Modifiers::NONE);
+}
+
+fn preedit(h: &mut Harness<'static, State>, text: &str, active: Option<std::ops::Range<usize>>) {
+    h.event(Event::Ime(ImeEvent::Preedit {
+        text: text.into(),
+        active_range_chars: active,
+    }));
+    h.run();
+}
+
+/// What macOS sends to commit a composition: the empty preedit, then the commit.
+fn commit(h: &mut Harness<'static, State>, text: &str) {
+    preedit(h, "", None);
+    h.event(Event::Ime(ImeEvent::Commit(text.into())));
+    h.run();
+}
+
+fn replaces(h: &Harness<'static, State>) -> Vec<(usize, usize, String)> {
+    h.state()
+        .intents
+        .iter()
+        .filter_map(|i| match i {
+            Intent::Replace { range, text, .. } => {
+                Some((range.start.offset, range.end.offset, text.clone()))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn composing_asks_for_no_edit_and_the_commit_asks_for_one() {
+    let mut h = harness_of(state(Mode::Edit, 0, true));
+    enter_words(&mut h);
     let asked = h.state().intents.len();
+    for text in ["ㅎ", "하", "한", "한ㄱ", "한그", "한글"] {
+        preedit(&mut h, text, Some(0..text.chars().count()));
+        assert_eq!(
+            h.state().intents.len(),
+            asked,
+            "{text}: no edit while composing"
+        );
+        assert!(
+            h.state_mut().session.take_drawn_changes().is_empty(),
+            "{text}: no build while composing"
+        );
+        assert_eq!(editing(&h), TextPos::new(1, 11), "{text}: the caret stays");
+    }
+    assert!(
+        h.state()
+            .canvas
+            .edit
+            .editing
+            .as_ref()
+            .unwrap()
+            .composition
+            .is_some()
+    );
+    commit(&mut h, "한글");
+    assert_eq!(replaces(&h), [(11, 11, "한글".to_string())]);
+    assert!(
+        h.state()
+            .canvas
+            .edit
+            .editing
+            .as_ref()
+            .unwrap()
+            .composition
+            .is_none()
+    );
+    assert_eq!(editing(&h), TextPos::new(1, 13));
+}
+
+#[test]
+fn a_two_set_hangul_sequence_commits_one_syllable_at_a_time() {
+    let mut h = harness_of(state(Mode::Edit, 0, true));
+    enter_words(&mut h);
+    let asked = h.state().intents.len();
+    for text in ["ㅎ", "하", "한"] {
+        preedit(&mut h, text, Some(0..1));
+    }
+    // The next consonant commits the syllable and starts the next composition.
+    commit(&mut h, "한");
+    apply_last(&mut h);
+    h.run();
+    for text in ["ㄱ", "그", "글"] {
+        preedit(&mut h, text, Some(0..1));
+    }
+    commit(&mut h, "글");
+    apply_last(&mut h);
+    h.run();
+    assert_eq!(h.state().intents.len() - asked, 2);
+    assert_eq!(
+        replaces(&h),
+        [(11, 11, "한".to_string()), (12, 12, "글".to_string())]
+    );
+    assert_eq!(editing(&h), TextPos::new(1, 13));
+}
+
+#[test]
+fn backspace_inside_a_syllable_shrinks_the_composition_and_the_last_jamo_cancels_it() {
+    let mut h = harness_of(state(Mode::Edit, 0, true));
+    enter_words(&mut h);
+    let asked = h.state().intents.len();
+    for text in ["한", "하", "ㅎ"] {
+        preedit(&mut h, text, Some(0..1));
+    }
+    let c = h
+        .state()
+        .canvas
+        .edit
+        .editing
+        .as_ref()
+        .unwrap()
+        .composition
+        .clone();
+    assert_eq!(c.map(|c| c.text), Some("ㅎ".to_string()));
+    preedit(&mut h, "", None);
+    assert!(
+        h.state()
+            .canvas
+            .edit
+            .editing
+            .as_ref()
+            .unwrap()
+            .composition
+            .is_none()
+    );
+    assert_eq!(h.state().intents.len(), asked, "cancelling writes nothing");
+}
+
+#[test]
+fn a_composition_the_canvas_ends_is_committed_once_and_the_input_methods_own_commit_is_dropped() {
+    let mut h = harness_of(state(Mode::Edit, 0, true));
+    enter_words(&mut h);
+    preedit(&mut h, "각", Some(0..1));
+    let asked = h.state().intents.len();
+    let words = h.state_mut().canvas.edit.editing.as_mut().unwrap();
+    assert!(matches!(
+        words.interrupt(Trigger::Undo),
+        Some(Intent::Replace { .. })
+    ));
     h.event(Event::Ime(ImeEvent::Commit("각".into())));
     h.run();
     assert_eq!(
         h.state().intents.len(),
         asked,
-        "the composed text already stands: nothing to replace"
+        "the duplicate commit writes nothing"
     );
-    assert!(h.state().overlay.composition.is_empty());
-    // Backspace after the committed syllable takes it whole, as PowerPoint does (reading 1).
-    h.key_press(Key::Backspace);
+}
+
+#[test]
+fn ending_a_composition_asks_the_platform_to_interrupt_its_own_once() {
+    let mut h = harness_of(state(Mode::Edit, 0, true));
+    enter_words(&mut h);
+    preedit(&mut h, "각", Some(0..1));
+    assert!(
+        !h.output()
+            .platform_output
+            .ime
+            .unwrap()
+            .should_interrupt_composition,
+        "a standing composition is not interrupted"
+    );
+    let words = h.state_mut().canvas.edit.editing.as_mut().unwrap();
+    assert!(words.interrupt(Trigger::Undo).is_some());
     h.run();
-    match h.state().intents.last() {
-        Some(Intent::Replace { range, text, .. }) => {
-            assert_eq!((range.start.offset, range.end.offset), (11, 12));
-            assert!(text.is_empty());
+    assert!(
+        h.output()
+            .platform_output
+            .ime
+            .unwrap()
+            .should_interrupt_composition,
+        "the frame after the end interrupts the input method"
+    );
+    h.run();
+    assert!(
+        !h.output()
+            .platform_output
+            .ime
+            .unwrap()
+            .should_interrupt_composition
+    );
+}
+
+#[test]
+fn every_trigger_ends_a_composition_as_the_table_says() {
+    for trigger in Trigger::ALL {
+        let mut h = harness_of(state(Mode::Edit, 0, true));
+        enter_words(&mut h);
+        preedit(&mut h, "각", Some(0..1));
+        let words = h.state_mut().canvas.edit.editing.as_mut().unwrap();
+        let intent = words.end(trigger);
+        assert!(words.composition.is_none());
+        match trigger.ending() {
+            Ending::Commit => assert!(
+                matches!(&intent, Some(Intent::Replace { text, .. }) if text == "각"),
+                "{trigger:?}"
+            ),
+            Ending::Cancel => assert!(intent.is_none(), "{trigger:?}"),
         }
-        other => panic!("{other:?}"),
     }
+}
+
+#[test]
+fn a_press_elsewhere_in_the_words_commits_the_composition_before_moving_the_caret() {
+    let mut h = harness_of(state(Mode::Edit, 0, true));
+    enter_words(&mut h);
+    preedit(&mut h, "각", Some(0..1));
+    let asked = replaces(&h).len();
+    let at = on_char(h.state(), 0, 0.1);
+    click(&mut h, at, Modifiers::NONE);
+    let after = replaces(&h)[asked..].to_vec();
+    assert_eq!(after, [(11, 11, "각".to_string())]);
+    assert_eq!(
+        editing(&h),
+        TextPos::new(1, 0),
+        "the press placed the caret before the text"
+    );
+}
+
+#[test]
+fn candidates_are_placed_at_the_caret_even_over_a_selection() {
+    let mut h = harness_of(state(Mode::Edit, 0, true));
+    enter_words(&mut h);
+    h.key_press_modifiers(Modifiers::SHIFT, Key::ArrowLeft);
+    h.run();
+    assert!(
+        h.state().overlay.caret.is_none(),
+        "a selection hides the caret"
+    );
+    assert!(h.state().overlay.ime_caret.is_some());
 }
 
 #[test]

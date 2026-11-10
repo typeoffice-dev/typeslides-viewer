@@ -49,7 +49,7 @@ pub use crate::handle::{End, Handle, Side};
 use crate::hit::{Answers, Target};
 use crate::place::Place;
 pub use drag::{Drag, Dragged};
-pub use words::{Composition, Words};
+pub use words::{Composition, Ending, Trigger, Words};
 
 mod drag;
 mod read;
@@ -176,16 +176,19 @@ impl EditState {
                     _ => words.cell,
                 };
                 if let Some(body) = slide.body(&words.key, cell) {
+                    let (ended, pos) = words.end_before(Trigger::Click, body.hit(point(at)));
+                    out.extend(ended);
                     if cell == words.cell {
-                        words.place(body.hit(point(at)), modifiers.shift);
+                        words.place(pos, modifiers.shift);
                     } else {
-                        *words = Words::at(words.key.clone(), cell, body.hit(point(at)));
+                        *words = Words::at(words.key.clone(), cell, pos);
                         out.push(Intent::Text(Some(words.editing())));
                     }
                     self.drag = Some(Drag::Words);
                 }
                 return out;
             }
+            out.extend(words.end(Trigger::LeaveWords));
             self.editing = None;
             out.push(Intent::Text(None));
         }
@@ -325,7 +328,7 @@ impl EditState {
         event: &Event,
         slide: &dyn Answers,
         holds_text: impl Fn(&NodeKey) -> bool,
-    ) -> Option<Intent> {
+    ) -> Vec<Intent> {
         if let Some(words) = &mut self.editing {
             if let Event::Key {
                 key: Key::Escape,
@@ -333,12 +336,27 @@ impl EditState {
                 ..
             } = event
             {
+                let mut out: Vec<Intent> = words.end(Trigger::Escape).into_iter().collect();
                 self.editing = None;
-                return Some(Intent::Text(None));
+                out.push(Intent::Text(None));
+                return out;
             }
-            let body = slide.body(&words.key, words.cell)?;
+            let Some(body) = slide.body(&words.key, words.cell) else {
+                return Vec::new();
+            };
             return words.event(event, &body);
         }
+        self.event_outside(event, slide, holds_text)
+            .into_iter()
+            .collect()
+    }
+
+    fn event_outside(
+        &mut self,
+        event: &Event,
+        slide: &dyn Answers,
+        holds_text: impl Fn(&NodeKey) -> bool,
+    ) -> Option<Intent> {
         let Event::Key {
             key,
             pressed: true,

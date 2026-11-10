@@ -24,7 +24,7 @@ use slideglance_render::RenderOptions;
 
 use crate::ahead::Need;
 use crate::drawn::{Ahead, CanvasError, DrawnSlide, SlideCache};
-use crate::edit::{Drag, Dragged, EditState, Handle, Intent, box_of, top_level};
+use crate::edit::{Drag, Dragged, EditState, Handle, Intent, Trigger, Words, box_of, top_level};
 use crate::handle::handles;
 use crate::highlight::Highlight;
 use crate::hit::{Answers, Laid};
@@ -214,6 +214,9 @@ pub struct Overlay {
     /// The underline of an input method's composition, one segment a line and a run; true for
     /// the clause being converted.
     pub composition: Vec<([Pos2; 2], bool)>,
+    /// The caret of the words being edited, drawn or not (a selection hides it): where an
+    /// input method places its candidates.
+    pub ime_caret: Option<[Pos2; 2]>,
     /// A dragged connector: from its end left alone to where the dragged end would stand.
     pub connector: Option<[Pos2; 2]>,
     /// The connection sites of the element under a dragged connector end.
@@ -356,13 +359,9 @@ impl Overlay {
                     .caret(w.cursor.pos)
                     .map(|c| [screen(c.from), screen(c.to)]);
             }
-            if let Some(c) = &w.composition {
-                overlay.composition = body
-                    .composition_marks(c.span, c.active)
-                    .iter()
-                    .map(|m| ([screen(m.from), screen(m.to)], m.active))
-                    .collect();
-            }
+            overlay.ime_caret = body
+                .caret(w.cursor.pos)
+                .map(|c| [screen(c.from), screen(c.to)]);
         }
         overlay
     }
@@ -943,6 +942,9 @@ impl<'a, 'o> Canvas<'a, 'o> {
                 out.intents
                     .extend(state.edit.event(&event, slide, |k| drawn.holds_text(k)));
             }
+        } else if let Some(words) = &mut state.edit.editing {
+            // Keyboard focus left the words while an input method was composing.
+            out.intents.extend(words.end(Trigger::FocusLost));
         }
         let dragged = at.and_then(|p| {
             state
@@ -953,9 +955,14 @@ impl<'a, 'o> Canvas<'a, 'o> {
             .with_handle_size(handle_size);
         out.overlay.paint(&painter, picture, &state.overlay_style);
         // An input method places its candidates beside the caret while words are edited.
+        let interrupt = state
+            .edit
+            .editing
+            .as_mut()
+            .is_some_and(Words::take_interrupt);
         if let Some([a, b]) = out
             .overlay
-            .caret
+            .ime_caret
             .or_else(|| out.overlay.composition.last().map(|(segment, _)| *segment))
             && out.response.has_focus()
         {
@@ -964,7 +971,7 @@ impl<'a, 'o> Canvas<'a, 'o> {
                     purpose: IMEPurpose::Normal,
                     rect,
                     cursor_rect: Rect::from_two_pos(a, b),
-                    should_interrupt_composition: false,
+                    should_interrupt_composition: interrupt,
                 });
             });
         }
