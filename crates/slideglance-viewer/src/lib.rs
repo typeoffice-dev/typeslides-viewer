@@ -876,6 +876,8 @@ impl Viewer {
             self.slide = started.unwrap_or(0);
         }
         self.folded.clear();
+        self.list_motion.start_from_top();
+        self.sorter_motion.start_from_top();
         self.view = match (started, self.settings.open_view) {
             (Some(_), _) => View::Normal,
             (None, OpenView::Sorter) => View::Sorter,

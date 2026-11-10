@@ -1,6 +1,7 @@
 //! The normal view: the toolbar and the status bar (each laid out by the command table), the
 //! slide list and the slide, and the find across the slides.
 
+use std::mem;
 use std::ops::Range;
 
 use egui::{Context, Key, Modifiers, Response, TextureId, Ui, Vec2, vec2};
@@ -238,9 +239,21 @@ pub(crate) struct ListMotion {
     last: Range<usize>,
     down: bool,
     pub(crate) moved: bool,
+    /// Whether the list's next frame scrolls it back to its start.
+    from_top: bool,
 }
 
 impl ListMotion {
+    /// Makes the list's next frame start from its top: another presentation opened over it.
+    pub(crate) fn start_from_top(&mut self) {
+        self.from_top = true;
+    }
+
+    /// Whether the list's frame now drawn starts from its top; asked once for each opening.
+    pub(crate) fn take_top(&mut self) -> bool {
+        mem::take(&mut self.from_top)
+    }
+
     /// After a frame that showed the rows `shown` of `count`, `screenful` rows being one screen:
     /// the rows to draw next, a screenful past the end the list last scrolled toward, nearest
     /// first, then a screenful past the other end.
@@ -961,7 +974,7 @@ impl Viewer {
         // last scrolled to, the list scrolls to it (a slide already in view moves nothing).
         let follow = (self.list_followed != Some(chosen)).then_some(chosen);
         self.list_followed = Some(chosen);
-        list = list.scroll_to(follow);
+        list = list.scroll_to(follow).from_top(self.list_motion.take_top());
         match across {
             true => list = list.across().inset(touch::STRIP_INSET),
             false => {
