@@ -102,7 +102,13 @@ export const showToolsScenarios = [
         await app.key(KEY_CODES.Escape, [], "Esc over the white screen");
         await settle(600);
         check((await app.window()).frame[2] > 1200, "Esc over the white screen ended the show");
-        check(changed(await shot("uncovered"), plain) < plain.image.width * plain.image.height * 0.01, "the slide did not come back after the white screen");
+        const uncovered = await shot("uncovered");
+        const moved = changed(uncovered, plain);
+        const front = await app.driver.ask({ op: "front" });
+        check(
+          moved < plain.image.width * plain.image.height * 0.01,
+          `the slide did not come back after the white screen: ${moved} of ${plain.image.width * plain.image.height} pixels differ, the window is ${JSON.stringify((await app.window()).frame)}, the front app is ${front.name}, the capture is evidence/uncovered.png`,
+        );
 
         // G opens the grid: #191919 behind, the current slide's #DA6A53 border; a press on a
         // preview goes there, Esc closes it.
