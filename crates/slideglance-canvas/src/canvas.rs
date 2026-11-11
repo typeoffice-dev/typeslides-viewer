@@ -674,8 +674,9 @@ impl<'a, 'o> Canvas<'a, 'o> {
     }
 
     /// The slide's laid-out tree from the build `deck` came from ([`SlideLayout::of`]), which
-    /// edit mode reads drops in a layout from; without it every drag is a free move. A layout
-    /// of another slide is not read.
+    /// edit mode reads drops in a layout from and the elements whose composed words it fits
+    /// again as the build will ([`SlideLayout::refits`]); without it every drag is a free move
+    /// and composed words are drawn at their stated fit. A layout of another slide is not read.
     #[must_use]
     pub fn layout(mut self, layout: &'a SlideLayout) -> Self {
         self.layout = Some(layout);

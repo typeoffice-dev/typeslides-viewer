@@ -126,8 +126,9 @@ impl ComposedSlide {
 
     /// The slide `base` (the slide at `index` of `deck`, drawn with `options`) with the edits
     /// `wanted`: the one kept when it was made from the same drawing and edits, else drawn
-    /// now; `base` itself for no edits. An element `layout` (the slide's layout from the same
-    /// build) places has its text fitted again as the build fits it.
+    /// now; `base` itself for no edits. An element whose text the build fits (`layout`, the
+    /// slide's layout from the same build, [`SlideLayout::refits`]) has its text fitted again
+    /// as the build fits it.
     pub(crate) fn drawn(
         &mut self,
         deck: &Deck,
@@ -164,7 +165,7 @@ impl ComposedSlide {
                 key: w.key.as_str(),
                 cell: w.cell,
                 edits: &edits,
-                refit: layout.is_some_and(|l| l.plan(&w.key).is_some()),
+                refit: layout.is_some_and(|l| l.refits(&w.key)),
             };
             self.work.composed += 1;
             if let Some(drawn) =
