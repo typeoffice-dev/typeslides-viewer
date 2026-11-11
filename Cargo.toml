@@ -131,3 +131,6 @@ panic = "abort"
 emf-core = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "826f7fc69d059574fe1a1795876153ff29c78bc6" }
 kurbo = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "826f7fc69d059574fe1a1795876153ff29c78bc6" }
 ttf-parser = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "826f7fc69d059574fe1a1795876153ff29c78bc6" }
+# winit 0.30.13 with the macOS fix that has the input method discard its marked text when IME is
+# disallowed (slideglance-builder vendor/winit); taken from the pinned builder commit.
+winit = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "826f7fc69d059574fe1a1795876153ff29c78bc6" }
