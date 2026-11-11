@@ -22,6 +22,18 @@ const RECORD = () => {
   }
 };
 
+/// The digests the page shows over `ms`, sorted: the find field's caret blinks, so one picture
+/// of a field can hold the caret or not, and a field is told by the pictures of both phases.
+async function phases(web, ms = 2500) {
+  const seen = new Set();
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    seen.add(await digest(web));
+    await sleep(100);
+  }
+  return [...seen].sort().join(" ");
+}
+
 export const imeHangulScenarios = [
   {
     id: "web/ime-hangul",
@@ -52,22 +64,26 @@ export const imeHangulScenarios = [
         await commit("한");
         for (const text of ["ㄱ", "그", "글"]) await compose(text);
         await commit("글");
-        const composed = await changedFrom(web, empty, "typing 「한글」 by composition");
+        await changedFrom(web, empty, "typing 「한글」 by composition");
+        const composed = await phases(web);
         ctx.rec.notes.push(`events: ${(await page.evaluate(() => window.__ime)).join(" ")}`);
 
         // The same text inserted at once, in a field emptied the way a person empties it.
         await page.keyboard.press("Meta+a");
         await page.keyboard.press("Backspace");
-        await changedFrom(web, composed, "emptying the field");
+        await sleep(300);
+        if (!(await phases(web)).split(" ").includes(empty)) throw new Error("emptying the field leaves it as it opened");
         await page.keyboard.insertText("한글");
         await sleep(300);
-        const inserted = await changedFrom(web, empty, "inserting 「한글」");
+        await changedFrom(web, empty, "inserting 「한글」");
+        const inserted = await phases(web);
         if (inserted !== composed) throw new Error("「한글」 composed and 「한글」 inserted leave different fields");
 
         // A last syllable doubled or dropped would draw another text: the control shows the
         // pixels tell 「한글」 from 「한글글」.
         await page.keyboard.insertText("글");
-        const doubled = await changedFrom(web, inserted, "inserting another 「글」");
+        await sleep(300);
+        const doubled = await phases(web);
         if (doubled === composed) throw new Error("the field does not tell a doubled syllable from a single one");
       });
     },
