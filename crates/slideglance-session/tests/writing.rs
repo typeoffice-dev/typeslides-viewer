@@ -196,3 +196,31 @@ fn a_change_from_outside_enters_the_writing_sessions_history() {
     ));
     assert_eq!(history.recv().unwrap(), [Origin::External]);
 }
+
+/// Opening the deck to write it and letting the thread go K times leaves the lock free each
+/// time: nothing of a writing thread outlives it.
+#[test]
+fn k_writing_threads_opened_and_let_go_leave_the_lock_free() {
+    let root = deck_copy("writing-k-times");
+    for k in 0..5 {
+        let thread = write(&root);
+        opened(&thread);
+        drop(thread);
+        let deadline = Instant::now() + PATIENCE;
+        loop {
+            match Session::open(&root, None) {
+                Ok(session) => {
+                    drop(session);
+                    break;
+                }
+                Err(_) => {
+                    assert!(
+                        Instant::now() < deadline,
+                        "the lock stayed after thread {k}"
+                    );
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+            }
+        }
+    }
+}

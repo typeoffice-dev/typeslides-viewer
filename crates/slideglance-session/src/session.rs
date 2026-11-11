@@ -397,22 +397,28 @@ impl Session {
     /// them, for the host to write into the browser folder before it answers the job
     /// ([`BrowserWrites::write`]); `None` when nothing waits or the session writes no browser
     /// folder. When the writes fail, [`Session::refuse_writes`] takes back what the folder
-    /// holds.
+    /// holds. A file the session no longer has is written as a removal.
+    ///
+    /// # Errors
+    ///
+    /// [`SessionError::Asset`] when the bytes of a file to write cannot be read; the paths stay
+    /// to be taken again.
     #[cfg(target_arch = "wasm32")]
-    pub fn take_writes(&mut self) -> Option<BrowserWrites> {
-        let place = self.browser.as_ref()?;
-        let paths = std::mem::take(&mut *place.unwritten.borrow_mut());
-        if paths.is_empty() {
-            return None;
+    pub fn take_writes(&mut self) -> Result<Option<BrowserWrites>, SessionError> {
+        let Some(place) = self.browser.as_ref() else {
+            return Ok(None);
+        };
+        let mut files = Vec::new();
+        for path in place.unwritten.borrow().iter() {
+            let bytes = match self.files.read(path) {
+                Ok(bytes) => Some(bytes.to_vec()),
+                Err(AssetError::Unknown(_)) => None,
+                Err(e) => return Err(SessionError::Asset(e)),
+            };
+            files.push((path.clone(), bytes));
         }
-        let files = paths
-            .into_iter()
-            .map(|path| {
-                let bytes = self.files.read(&path).ok().map(|b| b.to_vec());
-                (path, bytes)
-            })
-            .collect();
-        Some(place.folder.writes(files))
+        place.unwritten.borrow_mut().clear();
+        Ok((!files.is_empty()).then(|| place.folder.writes(files)))
     }
 
     /// A look at what other programs changed in the local browser folder since the session

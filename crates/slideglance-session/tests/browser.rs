@@ -75,9 +75,12 @@ async fn an_edit_is_written_into_the_folder_it_was_read_from() {
         .await
         .unwrap();
     assert_eq!(s.built().unwrap().deck.slides.len(), 2);
-    assert!(s.take_writes().is_none(), "opening writes nothing");
+    assert!(s.take_writes().unwrap().is_none(), "opening writes nothing");
     s.edit(&[retitle(&s, "Written")]).unwrap();
-    let writes = s.take_writes().expect("the edit waits to be written");
+    let writes = s
+        .take_writes()
+        .unwrap()
+        .expect("the edit waits to be written");
     assert_eq!(writes.paths().collect::<Vec<_>>(), ["slides/two.tsx"]);
     assert!(writes.write().await.is_ok());
     let read = BrowserFolder::private(folder.name())
@@ -88,7 +91,7 @@ async fn an_edit_is_written_into_the_folder_it_was_read_from() {
         .unwrap();
     let text = String::from_utf8(read["slides/two.tsx"].clone()).unwrap();
     assert!(text.contains("<Title>Written</Title>"), "{text}");
-    assert!(s.take_writes().is_none(), "taken once");
+    assert!(s.take_writes().unwrap().is_none(), "taken once");
 }
 
 #[wasm_bindgen_test]
@@ -119,7 +122,13 @@ async fn a_local_folder_changed_from_outside_rebuilds_the_slide_it_changed() {
     s.take_drawn_changes();
     // The session's own write is no change from outside.
     s.edit(&[retitle(&s, "Own")]).unwrap();
-    s.take_writes().unwrap().write().await.ok().unwrap();
+    s.take_writes()
+        .unwrap()
+        .unwrap()
+        .write()
+        .await
+        .ok()
+        .unwrap();
     s.take_drawn_changes();
     let seen = s.outside_poll().unwrap().read().await.unwrap();
     assert!(seen.is_empty(), "{:?}", seen.keys().collect::<Vec<_>>());
@@ -169,6 +178,7 @@ async fn a_write_the_folder_refuses_is_answered_with_its_reason() {
     let failure = s
         .take_writes()
         .unwrap()
+        .unwrap()
         .write()
         .await
         .expect_err("the folder is gone");
@@ -196,4 +206,42 @@ async fn remove_private(name: &str) -> bool {
     JsFuture::from(decks.remove_entry_with_options(name, &options))
         .await
         .is_ok()
+}
+
+/// K edits written and K opens let go hold nothing: no path waits to be written, the folder
+/// reads no change of the session's own, no holder record is left, and the lock is free.
+#[wasm_bindgen_test]
+async fn k_edits_and_k_opens_leave_nothing_held() {
+    let private = seeded("k-times").await;
+    let folder = BrowserFolder::local(private.handle().clone());
+    let mut s = Session::open_browser(folder.clone(), None, None)
+        .await
+        .unwrap();
+    for k in 0..10 {
+        s.edit(&[retitle(&s, &format!("Edit {k}"))]).unwrap();
+        let writes = s.take_writes().unwrap().unwrap();
+        assert!(writes.write().await.is_ok());
+    }
+    assert!(s.take_writes().unwrap().is_none(), "nothing waits");
+    let seen = s.outside_poll().unwrap().read().await.unwrap();
+    assert!(seen.is_empty(), "the session's own writes are no change");
+    drop(s);
+    let key = format!(
+        "slideglance-lock-holder:slideglance-deck:local:{}",
+        folder.name()
+    );
+    for _ in 0..5 {
+        pause(20).await;
+        let again = Session::open_browser(folder.clone(), None, None)
+            .await
+            .unwrap();
+        drop(again);
+    }
+    pause(20).await;
+    let storage = window().unwrap().local_storage().unwrap().unwrap();
+    assert_eq!(
+        storage.get_item(&key).unwrap(),
+        None,
+        "no holder record left"
+    );
 }

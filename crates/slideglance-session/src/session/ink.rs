@@ -185,13 +185,24 @@ impl Session {
     /// the same edits (the same InkML part and ink element); the deck is built once, which
     /// builds again the slides whose sources changed. Refused, with nothing changed, as
     /// [`Session::set_slide_ink`] refuses any of the slides, and for a session that only views
-    /// its deck ([`SessionError::Viewing`]), which keeps ink slide by slide.
+    /// its deck ([`SessionError::Viewing`]), which keeps ink slide by slide. A slide named twice
+    /// takes both lists of edits, in the order given.
     pub fn set_ink_of_slides(
         &mut self,
         slides: &[(usize, &[InkEdit])],
     ) -> Result<Vec<String>, SessionError> {
         self.writable()?;
-        let (changes, made) = self.ink_changes(slides)?;
+        // A slide named twice takes its edits in the order given, as one change.
+        let mut merged: Vec<(usize, Vec<InkEdit>)> = Vec::new();
+        for (slide, edits) in slides {
+            match merged.iter_mut().find(|(s, _)| s == slide) {
+                Some((_, kept)) => kept.extend(edits.iter().cloned()),
+                None => merged.push((*slide, edits.to_vec())),
+            }
+        }
+        let slides: Vec<(usize, &[InkEdit])> =
+            merged.iter().map(|(s, e)| (*s, e.as_slice())).collect();
+        let (changes, made) = self.ink_changes(&slides)?;
         if !changes.is_empty() {
             self.change(changes, Origin::Edit, Vec::new())?;
         }
