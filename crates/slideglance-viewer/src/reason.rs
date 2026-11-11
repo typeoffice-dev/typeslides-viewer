@@ -191,6 +191,8 @@ pub fn canvas_error(error: &CanvasError) -> Message {
         | CanvasError::Faces(_)
         | CanvasError::Playback(_)
         | CanvasError::Stopped
+        // Only edit mode's words drawn before they are built fail so.
+        | CanvasError::Merge(_)
         // Only a host's request for pixels fails so; no screen draws it.
         | CanvasError::BadWidth(_)
         | CanvasError::NoSize

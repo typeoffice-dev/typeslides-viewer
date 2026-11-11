@@ -40,6 +40,7 @@ use slideglance_raster::{ImageCache, RasterError};
 use slideglance_render::boxes::edit::ElementGeometry;
 use slideglance_render::boxes::text::SlideText;
 use slideglance_render::boxes::{ElementBox, element_at, element_boxes};
+use slideglance_render::merge::{MergeError, put_element};
 use slideglance_render::{RenderError, RenderOptions, Rendered, render_slide, slide_size};
 use slideglance_text::editing::Placed;
 
@@ -91,6 +92,8 @@ pub enum CanvasError {
     /// The host's requests for pixels fill what a queue holds ([`crate::MAX_PIXEL_REQUESTS`],
     /// [`crate::MAX_PENDING_PIXEL_BYTES`]).
     Busy,
+    /// An element drawn with edits not built yet could not be put into its slide's drawing.
+    Merge(MergeError),
 }
 
 impl fmt::Display for CanvasError {
@@ -113,6 +116,7 @@ impl fmt::Display for CanvasError {
             }
             CanvasError::NoSize => write!(f, "the slide has no size to draw at"),
             CanvasError::Busy => write!(f, "too many slides wait to be drawn"),
+            CanvasError::Merge(e) => write!(f, "{e}"),
         }
     }
 }
@@ -150,6 +154,37 @@ pub struct DrawnSlide {
 }
 
 impl DrawnSlide {
+    /// `base` with each element of `redrawn` as its own drawing draws it
+    /// (`slideglance_render::render_composing`), keyed as the element: its items put where its
+    /// group stands, and what is answered of it (its box, its edit geometry, where its words
+    /// stand) read off its own drawing.
+    pub(crate) fn with_elements(
+        base: &DrawnSlide,
+        redrawn: &[(String, Rendered)],
+    ) -> Result<DrawnSlide, CanvasError> {
+        let mut rendered = base.rendered.clone();
+        let mut boxes = base.boxes.clone();
+        for (key, drawn) in redrawn {
+            put_element(&mut rendered, drawn, key).map_err(CanvasError::Merge)?;
+            let alone = element_boxes(&drawn.list, drawn.faces.as_slice())
+                .map_err(|e| CanvasError::MissingFace(e.0))?;
+            put_boxes(&mut boxes, alone, key);
+        }
+        let bodies = bodies_of(&rendered, base.edit);
+        Ok(DrawnSlide {
+            key: base.key.clone(),
+            index: base.index,
+            rendered,
+            fonts: base.fonts.clone(),
+            boxes,
+            edit: base.edit,
+            ranges: base.ranges,
+            units: base.units,
+            parts: base.parts,
+            bodies,
+        })
+    }
+
     /// The slide's size in slide px.
     #[must_use]
     pub fn size(&self) -> (f64, f64) {
@@ -403,7 +438,7 @@ impl SlideCache {
         // The screen takes no texture with a side past its limit: past it the picture is
         // drawn at the largest scale it takes and shown stretched.
         let side = ctx.input(|i| i.max_texture_side) as f64;
-        let scale = scale.min(side / w.max(h).max(1.0));
+        let scale = picture_scale((w, h), scale, side);
         let size = [pixels(w * scale), pixels(h * scale)];
         self.clock += 1;
         let key = (slide.key.clone(), index, size);
@@ -441,6 +476,11 @@ impl SlideCache {
         );
         self.release_pictures();
         Ok((id, drawn_size))
+    }
+
+    /// The decoded pictures the cache draws with, which a drawing of its own reuses.
+    pub(crate) fn images(&self) -> &ImageCache {
+        &self.ahead.images
     }
 
     /// Drops what the canvas keeps of the slides `slides` names, or of every slide.
@@ -1053,6 +1093,63 @@ fn oldest<'k, K: Clone + 'k>(entries: impl Iterator<Item = (&'k K, u64)>) -> Opt
         .map(|(k, _)| k.clone())
 }
 
+/// `boxes`, a slide's element boxes, with those of the element `key` and the keyed groups
+/// inside it taken from `alone`, the boxes of the element drawn alone: put where the element's
+/// first box stood, each keeping the outermost group the slide draws it in. A group holding the
+/// element (in `alone` and not the element's own) covers what it covered and the element's box
+/// now. Only the element's own drawing is outlined, so the work is the element's.
+fn put_boxes(boxes: &mut Vec<ElementBox>, alone: Vec<ElementBox>, key: &str) {
+    let own = |k: &str| k == key || k.strip_prefix(key).is_some_and(|r| r.starts_with('.'));
+    let top = boxes
+        .iter()
+        .find(|b| b.key.as_str() == key)
+        .map(|b| b.top.clone());
+    let (mine, holding): (Vec<ElementBox>, Vec<ElementBox>) =
+        alone.into_iter().partition(|b| own(b.key.as_str()));
+    for h in holding {
+        if let Some(b) = boxes.iter_mut().find(|b| b.key == h.key) {
+            b.rect = match (b.rect, h.rect) {
+                (Some(a), Some(n)) => Some(a.union(n)),
+                (a, n) => a.or(n),
+            };
+        }
+    }
+    let at = boxes
+        .iter()
+        .position(|b| own(b.key.as_str()))
+        .unwrap_or(boxes.len());
+    boxes.retain(|b| !own(b.key.as_str()));
+    let at = at.min(boxes.len());
+    let mine = mine.into_iter().map(|mut b| {
+        if let Some(top) = &top {
+            b.top = top.clone();
+        }
+        b
+    });
+    boxes.splice(at..at, mine);
+}
+
+/// Each body's map from its frame to the slide in `rendered`, index for index with its words;
+/// empty unless `edit`.
+fn bodies_of(rendered: &Rendered, edit: bool) -> Vec<Option<Affine>> {
+    if !edit {
+        return Vec::new();
+    }
+    let text = SlideText::new(&rendered.list, &rendered.text);
+    rendered
+        .text
+        .iter()
+        .map(|t| text.body(&t.key, t.cell).map(|b| b.at()))
+        .collect()
+}
+
+/// The scale a slide of `size` slide px is drawn at for a picture asked at `scale` device
+/// pixels a slide px: that scale, or the largest whose picture fits a texture of `side`
+/// pixels a side.
+pub(crate) fn picture_scale(size: (f64, f64), scale: f64, side: f64) -> f64 {
+    scale.min(side / size.0.max(size.1).max(1.0))
+}
+
 /// A length in device pixels as the raster backend rounds it: to the nearest, at least one.
 fn pixels(v: f64) -> usize {
     v.round().max(1.0) as usize
@@ -1078,17 +1175,7 @@ pub(crate) fn draw_slide(
     let rendered = rendered.map_err(CanvasError::Render)?;
     let boxes = element_boxes(&rendered.list, rendered.faces.as_slice())
         .map_err(|e| CanvasError::MissingFace(e.0))?;
-    let bodies = match options.edit_geometry {
-        true => {
-            let text = SlideText::new(&rendered.list, &rendered.text);
-            rendered
-                .text
-                .iter()
-                .map(|t| text.body(&t.key, t.cell).map(|b| b.at()))
-                .collect()
-        }
-        false => Vec::new(),
-    };
+    let bodies = bodies_of(&rendered, options.edit_geometry);
     Ok(DrawnSlide {
         key: slide.key.clone(),
         index,

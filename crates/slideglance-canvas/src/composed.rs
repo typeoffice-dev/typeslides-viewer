@@ -1,0 +1,305 @@
+//! The slide drawn with the edits of words not built yet: the composition an input method
+//! holds, and the edits handed to the owner of the deck whose build has not come back
+//! (`docs/design/viewer.md`, 「입력기 조합」).
+//!
+//! The drawing is the slide's own with each element whose words have such edits drawn again
+//! alone (`slideglance_render::render_composing`) and put where its group stands
+//! (`slideglance_render::merge::put_element`); every answer edit mode reads (the caret, the
+//! composition's underline, a press, a move) comes from it. Its picture is the slide's picture
+//! with the pixels of the box those elements reach, before and after the edits, rastered
+//! again from it on the same pixel grid, and laid over the picture: the box holds the
+//! background and every element drawn there, so the words before the edits do not show
+//! through.
+//!
+//! One composition event: one body laid out, one element drawn and outlined, the slide's
+//! drawing list copied with the element put in it (a walk over the slide's items, none of them
+//! drawn or outlined again), and the box the element reaches (no larger than what is shown)
+//! rastered from the items that reach it. The deck, the session and every other slide are not
+//! touched.
+//!
+//! Bound: one drawing and one picture of a box, for the slide shown; both are dropped when no
+//! edit is left, and made again when the edits, the slide's drawing or the picture's scale
+//! change.
+
+use std::ops::Range;
+use std::sync::Arc;
+
+use egui::{Context, Rect, TextureHandle, TextureOptions, pos2};
+use slideglance_draw::{Affine, DisplayList, NodeKey, Rect as SlideRect};
+use slideglance_model::deck::Deck;
+use slideglance_raster::ImageCache;
+use slideglance_render::{Composed, Composing, RenderOptions, render_composing};
+use slideglance_text::editing::{TextPos, TextSpan};
+
+use crate::drawn::{CanvasError, DrawnSlide};
+use crate::edit::EditState;
+use crate::layer_pixels::{PixelBox, box_bytes, items_reaching, reach_of_key};
+use crate::place::SlideLayout;
+
+/// The edits of one element's words drawn before they are built: the element, its table
+/// cell, and each edit's range and text in order.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Wanted {
+    pub key: NodeKey,
+    pub cell: Option<(usize, usize)>,
+    pub edits: Vec<(TextSpan, String)>,
+}
+
+/// What [`ComposedSlide`] has done since it was made, counted: the elements it drew again
+/// alone, the boxes it rastered and their pixels.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ComposeWork {
+    pub composed: u64,
+    pub rastered: u64,
+    pub pixels: u64,
+}
+
+/// The slide shown drawn with its edits not built yet, and its picture.
+#[derive(Default)]
+pub(crate) struct ComposedSlide {
+    made: Option<Made>,
+    work: ComposeWork,
+}
+
+/// One drawing made, with what it was made from.
+struct Made {
+    base: Arc<DrawnSlide>,
+    wanted: Vec<Wanted>,
+    drawn: Arc<DrawnSlide>,
+    /// The box, in slide px, the redrawn elements reach before and after their edits.
+    reach: Option<SlideRect>,
+    picture: Option<Laid>,
+}
+
+/// The pixels of the box laid over the slide's picture.
+struct Laid {
+    scale: f64,
+    size: [usize; 2],
+    target: PixelBox,
+    texture: TextureHandle,
+}
+
+/// The edits `edit` draws over the slide: those handed out and not settled, then the
+/// composition, gathered by the words they edit, each element's in order.
+pub(crate) fn wanted(edit: &EditState) -> Vec<Wanted> {
+    let mut out: Vec<Wanted> = Vec::new();
+    let mut add = |key: &NodeKey, cell: Option<(usize, usize)>, range: TextSpan, text: &str| {
+        let edit = (range, text.to_owned());
+        match out.iter_mut().find(|w| &w.key == key && w.cell == cell) {
+            Some(w) => w.edits.push(edit),
+            None => out.push(Wanted {
+                key: key.clone(),
+                cell,
+                edits: vec![edit],
+            }),
+        }
+    };
+    for e in edit.unsettled() {
+        add(&e.key, e.cell, e.range, &e.text);
+    }
+    if let Some(words) = &edit.editing
+        && let Some(composition) = &words.composition
+    {
+        add(&words.key, words.cell, words.selection(), &composition.text);
+    }
+    out
+}
+
+/// The range a composition of `text` standing at `start` covers once it is written there,
+/// and its clause being converted (`active`, character offsets into `text`).
+pub(crate) fn composition_range(
+    start: TextPos,
+    text: &str,
+    active: Option<&Range<usize>>,
+) -> (TextSpan, Option<TextSpan>) {
+    let at = |offset: usize| TextPos::new(start.paragraph, start.offset + offset);
+    let range = TextSpan::between(at(0), at(text.chars().count()));
+    let active = active.map(|a| TextSpan::between(at(a.start), at(a.end)));
+    (range, active)
+}
+
+impl ComposedSlide {
+    /// What has been done since the canvas was made.
+    pub(crate) fn work(&self) -> ComposeWork {
+        self.work
+    }
+
+    /// The slide `base` (the slide at `index` of `deck`, drawn with `options`) with the edits
+    /// `wanted`: the one kept when it was made from the same drawing and edits, else drawn
+    /// now; `base` itself for no edits. An element `layout` (the slide's layout from the same
+    /// build) places has its text fitted again as the build fits it.
+    pub(crate) fn drawn(
+        &mut self,
+        deck: &Deck,
+        index: usize,
+        base: &Arc<DrawnSlide>,
+        options: &RenderOptions<'_>,
+        (wanted, layout): (Vec<Wanted>, Option<&SlideLayout>),
+    ) -> Result<Arc<DrawnSlide>, CanvasError> {
+        if wanted.is_empty() {
+            self.made = None;
+            return Ok(Arc::clone(base));
+        }
+        if let Some(made) = &self.made
+            && Arc::ptr_eq(&made.base, base)
+            && made.wanted == wanted
+        {
+            return Ok(Arc::clone(&made.drawn));
+        }
+        let options = RenderOptions {
+            text_geometry: true,
+            ..*options
+        };
+        let mut redrawn = Vec::with_capacity(wanted.len());
+        for w in &wanted {
+            let edits: Vec<Composed<'_>> = w
+                .edits
+                .iter()
+                .map(|(range, text)| Composed {
+                    range: *range,
+                    text: text.as_str(),
+                })
+                .collect();
+            let composing = Composing {
+                key: w.key.as_str(),
+                cell: w.cell,
+                edits: &edits,
+                refit: layout.is_some_and(|l| l.plan(&w.key).is_some()),
+            };
+            self.work.composed += 1;
+            if let Some(drawn) =
+                render_composing(deck, index, &composing, &options).map_err(CanvasError::Render)?
+            {
+                redrawn.push((w.key.as_str().to_owned(), drawn));
+            }
+        }
+        let drawn = Arc::new(DrawnSlide::with_elements(base, &redrawn)?);
+        let reach = redrawn
+            .iter()
+            .flat_map(|(key, _)| {
+                [
+                    reach_of_key(&base.list().items, key),
+                    reach_of_key(&drawn.list().items, key),
+                ]
+            })
+            .flatten()
+            .reduce(SlideRect::union);
+        self.made = Some(Made {
+            base: Arc::clone(base),
+            wanted,
+            drawn: Arc::clone(&drawn),
+            reach,
+            picture: None,
+        });
+        Ok(drawn)
+    }
+
+    /// The pixels of the slide's picture, `size` pixels drawn at `scale` device pixels a slide
+    /// px, that the edits change, rastered again over the part of the slide `shown` (slide px)
+    /// and uploaded to `ctx`: the texture and where it lies in the picture, from 0 to 1 across
+    /// and down. `None` without edits, or where they change nothing shown.
+    pub(crate) fn picture(
+        &mut self,
+        ctx: &Context,
+        (scale, size): (f64, [usize; 2]),
+        shown: SlideRect,
+        images: &ImageCache,
+    ) -> Result<Option<(TextureHandle, Rect)>, CanvasError> {
+        let Some(made) = self.made.as_mut() else {
+            return Ok(None);
+        };
+        let Some(reach) = made.reach.and_then(|r| intersect(r, shown)) else {
+            made.picture = None;
+            return Ok(None);
+        };
+        let target = device_box(reach, scale, size);
+        let Some(target) = target else {
+            made.picture = None;
+            return Ok(None);
+        };
+        let kept = made
+            .picture
+            .as_ref()
+            .filter(|p| p.scale == scale && p.size == size && p.target == target);
+        let texture = match kept {
+            Some(p) => p.texture.clone(),
+            None => {
+                let image = raster_box(made.drawn.list(), &made.drawn, scale, target, images)?;
+                self.work.rastered += 1;
+                self.work.pixels += (box_bytes(target) / 4) as u64;
+                let name = format!("composed {} {:?}", made.drawn.key, target);
+                let texture = ctx.load_texture(name, image, TextureOptions::LINEAR);
+                made.picture = Some(Laid {
+                    scale,
+                    size,
+                    target,
+                    texture: texture.clone(),
+                });
+                texture
+            }
+        };
+        let (fw, fh) = (size[0] as f32, size[1] as f32);
+        let place = Rect::from_min_max(
+            pos2(target[0] as f32 / fw, target[1] as f32 / fh),
+            pos2(target[2] as f32 / fw, target[3] as f32 / fh),
+        );
+        Ok(Some((texture, place)))
+    }
+}
+
+/// The device pixels of a picture of `size` pixels at `scale` that `r` (slide px) covers, with
+/// two pixels for the edges' smoothing; `None` for none.
+fn device_box(r: SlideRect, scale: f64, size: [usize; 2]) -> Option<PixelBox> {
+    let edge = |v: f64, limit: usize| (v.max(0.0) as usize).min(limit);
+    let x0 = edge((r.x * scale).floor() - 2.0, size[0]);
+    let y0 = edge((r.y * scale).floor() - 2.0, size[1]);
+    let x1 = edge((r.right() * scale).ceil() + 2.0, size[0]);
+    let y1 = edge((r.bottom() * scale).ceil() + 2.0, size[1]);
+    (x1 > x0 && y1 > y0).then_some([x0, y0, x1, y1])
+}
+
+/// The pixels of `target`, a box of the slide's picture at `scale`, of the slide drawn as
+/// `list` (the drawing's own, with its faces), on the picture's pixel grid.
+fn raster_box(
+    list: &DisplayList,
+    drawn: &DrawnSlide,
+    scale: f64,
+    target: PixelBox,
+    images: &ImageCache,
+) -> Result<egui::ColorImage, CanvasError> {
+    let (w, h) = (target[2] - target[0], target[3] - target[1]);
+    let at = Affine::translate(-(target[0] as f64), -(target[1] as f64))
+        .then(Affine::scale(scale, scale));
+    // Only the slide's items that can draw in the box are drawn: the rest leave it as it is.
+    let inside = SlideRect::new(
+        target[0] as f64 / scale,
+        target[1] as f64 / scale,
+        w as f64 / scale,
+        h as f64 / scale,
+    );
+    let items = items_reaching(&list.items, inside);
+    let raster = slideglance_raster::render_items_cached(
+        list,
+        drawn.rendered.faces.as_slice(),
+        &items,
+        at,
+        u32::try_from(w).unwrap_or(u32::MAX),
+        u32::try_from(h).unwrap_or(u32::MAX),
+        Some(images),
+    )
+    .map_err(CanvasError::Raster)?;
+    let size = [raster.width() as usize, raster.height() as usize];
+    Ok(egui::ColorImage::from_rgba_premultiplied(
+        size,
+        raster.premultiplied(),
+    ))
+}
+
+fn intersect(a: SlideRect, b: SlideRect) -> Option<SlideRect> {
+    let (x0, y0) = (a.x.max(b.x), a.y.max(b.y));
+    let (x1, y1) = (a.right().min(b.right()), a.bottom().min(b.bottom()));
+    (x1 > x0 && y1 > y0).then(|| SlideRect::new(x0, y0, x1 - x0, y1 - y0))
+}
+
+#[cfg(test)]
+mod tests;

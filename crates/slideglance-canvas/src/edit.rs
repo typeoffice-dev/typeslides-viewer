@@ -36,7 +36,7 @@
 //! inserting are started by the caller's commands ([`EditState::flip`],
 //! [`EditState::start_insert`]).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 
 use egui::{Event, Key, Modifiers};
 use slideglance_draw::{NodeKey, Point, Rect};
@@ -49,6 +49,7 @@ pub use crate::handle::{End, Handle, Side};
 use crate::hit::{Answers, Target};
 use crate::place::Place;
 pub use drag::{Drag, Dragged};
+use words::uncarried;
 pub use words::{Composition, Ending, Trigger, Words};
 
 mod drag;
@@ -134,8 +135,8 @@ pub enum Attach {
     Point { x: f64, y: f64 },
 }
 
-/// Edit mode's state: the elements selected, the words being edited, and the drag in
-/// progress.
+/// Edit mode's state: the elements selected, the words being edited, the drag in progress,
+/// and the edits of words asked for whose build has not come back.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct EditState {
     /// The elements selected, in the order they were selected.
@@ -143,9 +144,177 @@ pub struct EditState {
     /// The words being edited: always those of one of `selected`.
     pub editing: Option<Words>,
     pub drag: Option<Drag>,
+    /// The edits of words asked for and not settled.
+    pub unsettled: UnsettledEdits,
+}
+
+/// Every [`Intent::Replace`] asked for and not settled ([`EditState::settle`]), oldest first.
+/// The first is handed out once `sent`; each later one waits until the one before it settles,
+/// so its range is a place of the words the owner's build holds by then. The canvas draws them
+/// all over the slide until they settle.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct UnsettledEdits {
+    queue: VecDeque<Unsettled>,
+    /// Whether the oldest of `queue` has been handed out.
+    sent: bool,
+}
+
+/// The most edits of words that wait for the ones before them to settle: past it a typed
+/// letter, a key or a commit asks for nothing and is not drawn. An owner that settles every
+/// edit it is handed never has more than the few typed while one is being built.
+pub const UNSETTLED_LIMIT: usize = 256;
+
+/// An edit of words asked for and not settled: what [`Intent::Replace`] asks for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unsettled {
+    pub key: NodeKey,
+    pub cell: Option<(usize, usize)>,
+    pub range: TextSpan,
+    pub text: String,
+}
+
+/// How the owner of the deck answered the oldest [`Intent::Replace`] it was handed
+/// ([`EditState::settle`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Settled {
+    /// The edit is made and the build holding it is the one the canvas is now given.
+    Built,
+    /// The edit was refused: nothing was written.
+    Refused,
 }
 
 impl EditState {
+    /// Settles the oldest edit of words handed out, as the owner of the deck answered it, and
+    /// hands back the next one waiting, if any. The owner calls this once for every
+    /// [`Intent::Replace`] it is handed, in the order handed: with [`Settled::Built`] in the
+    /// frame whose drawing holds the edit's build (before the canvas is shown, so its words
+    /// are not drawn twice), or with [`Settled::Refused`] when it refused the edit. A refused
+    /// edit is no longer drawn: the edits typed after it, the caret and the selection go back
+    /// to where they stand without it.
+    pub fn settle(&mut self, settled: Settled) -> Option<Intent> {
+        if self.unsettled.sent
+            && let Some(done) = self.unsettled.queue.pop_front()
+        {
+            self.unsettled.sent = false;
+            if settled == Settled::Refused {
+                self.refused(&done);
+            }
+        }
+        self.next_edit()
+    }
+
+    /// The oldest edit of words not handed out yet, as the intent that asks for it, once no
+    /// edit handed out waits to settle. The canvas hands it out in its output too, so an owner
+    /// that settles between frames needs no call of this.
+    pub fn next_edit(&mut self) -> Option<Intent> {
+        if self.unsettled.sent {
+            return None;
+        }
+        let head = self.unsettled.queue.front()?;
+        self.unsettled.sent = true;
+        Some(Intent::Replace {
+            key: head.key.clone(),
+            cell: head.cell,
+            range: head.range,
+            text: head.text.clone(),
+        })
+    }
+
+    /// Whether every edit of words asked for has settled and nothing is composing: the owner
+    /// applies an undo, a redo or an agent's edit only then, after
+    /// [`EditState::interrupt`], so it lands after the typed words it follows.
+    #[must_use]
+    pub fn settled(&self) -> bool {
+        self.unsettled.queue.is_empty()
+            && self
+                .editing
+                .as_ref()
+                .is_none_or(|w| w.composition.is_none())
+    }
+
+    /// The edits of words asked for and not settled, oldest first: what the canvas draws over
+    /// the slide's drawing until they settle.
+    pub fn unsettled(&self) -> impl Iterator<Item = &Unsettled> {
+        self.unsettled.queue.iter()
+    }
+
+    /// Ends a composition the owner ends from outside the input method (an undo, a redo, an
+    /// agent's edit) the way `trigger` ends it ([`Words::end`]), and hands back the edit to make
+    /// before its own, when one can be handed out now.
+    pub fn interrupt(&mut self, trigger: Trigger) -> Option<Intent> {
+        let ended = self.editing.as_mut().and_then(|w| w.end(trigger));
+        self.queued(ended.into_iter().collect()).into_iter().next()
+    }
+
+    /// `intents` with each [`Intent::Replace`] taken into the edits waiting to settle, and
+    /// handed back in its place only when it is the next to hand out.
+    pub(crate) fn queued(&mut self, intents: Vec<Intent>) -> Vec<Intent> {
+        let mut out = Vec::with_capacity(intents.len());
+        for intent in intents {
+            match intent {
+                Intent::Replace {
+                    key,
+                    cell,
+                    range,
+                    text,
+                } => {
+                    if self.unsettled.queue.len() >= UNSETTLED_LIMIT {
+                        self.dropped(&key, cell, range, &text);
+                        continue;
+                    }
+                    self.unsettled.queue.push_back(Unsettled {
+                        key,
+                        cell,
+                        range,
+                        text,
+                    });
+                    out.extend(self.next_edit());
+                }
+                other => out.push(other),
+            }
+        }
+        out
+    }
+
+    /// An edit past [`UNSETTLED_LIMIT`] that is not taken: the caret the words put after its
+    /// text goes back to where it stands without it.
+    fn dropped(
+        &mut self,
+        key: &NodeKey,
+        cell: Option<(usize, usize)>,
+        range: TextSpan,
+        text: &str,
+    ) {
+        if let Some(words) = self
+            .editing
+            .as_mut()
+            .filter(|w| &w.key == key && w.cell == cell)
+        {
+            words.undo_edit(range, text);
+        }
+    }
+
+    /// What the canvas holds of the edits after `done`, a refused edit, put back to where they
+    /// stand without it: the waiting edits of the same words, and the caret and selection.
+    fn refused(&mut self, done: &Unsettled) {
+        let same =
+            |key: &NodeKey, cell: Option<(usize, usize)>| key == &done.key && cell == done.cell;
+        for edit in self
+            .unsettled
+            .queue
+            .iter_mut()
+            .filter(|e| same(&e.key, e.cell))
+        {
+            edit.range = TextSpan::between(
+                uncarried(edit.range.start, done.range, &done.text),
+                uncarried(edit.range.end, done.range, &done.text),
+            );
+        }
+        if let Some(words) = self.editing.as_mut().filter(|w| same(&w.key, w.cell)) {
+            words.undo_edit(done.range, &done.text);
+        }
+    }
+
     /// A press at the slide point `at`, with `modifiers` held. `target` is the element the
     /// press landed on (`Answers::target`) and `handle` the handle of the one element selected
     /// under the point.
@@ -167,6 +336,19 @@ impl EditState {
         handle: Option<Handle>,
         modifiers: Modifiers,
     ) -> Vec<Intent> {
+        let out = self.pressed(slide, target, at, handle, modifiers);
+        self.queued(out)
+    }
+
+    /// [`EditState::press`], every intent handed back as it is asked for.
+    fn pressed(
+        &mut self,
+        slide: &dyn Answers,
+        target: Option<Target>,
+        at: (f64, f64),
+        handle: Option<Handle>,
+        modifiers: Modifiers,
+    ) -> Vec<Intent> {
         let mut out = Vec::new();
         if let Some(words) = &mut self.editing {
             if inside_element(slide, &words.key, at) {
@@ -176,8 +358,10 @@ impl EditState {
                     _ => words.cell,
                 };
                 if let Some(body) = slide.body(&words.key, cell) {
-                    let (ended, pos) = words.end_before(Trigger::Click, body.hit(point(at)));
-                    out.extend(ended);
+                    // The words are drawn with their composition, so the place hit is a place
+                    // of the words once it is committed.
+                    let pos = body.hit(point(at));
+                    out.extend(words.end(Trigger::Click));
                     if cell == words.cell {
                         words.place(pos, modifiers.shift);
                     } else {
@@ -324,6 +508,17 @@ impl EditState {
     /// (wrapping), ⌘A selects every element drawn on the slide, Enter enters the words of the
     /// one element selected with the caret at their end, and Escape clears the selection.
     pub fn event(
+        &mut self,
+        event: &Event,
+        slide: &dyn Answers,
+        holds_text: impl Fn(&NodeKey) -> bool,
+    ) -> Vec<Intent> {
+        let out = self.took(event, slide, holds_text);
+        self.queued(out)
+    }
+
+    /// [`EditState::event`], every intent handed back as it is asked for.
+    fn took(
         &mut self,
         event: &Event,
         slide: &dyn Answers,

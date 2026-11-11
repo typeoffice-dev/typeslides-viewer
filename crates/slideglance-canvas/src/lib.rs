@@ -38,6 +38,7 @@
 
 mod ahead;
 mod canvas;
+mod composed;
 mod drawn;
 mod edit;
 mod fonts;
@@ -58,12 +59,13 @@ pub use ahead::{DRAWERS, DrawSource, IMAGE_BUDGET, Need};
 pub use canvas::{
     AheadLimits, Canvas, CanvasOutput, CanvasState, Ghost, HANDLE_REACH, Mode, Overlay,
 };
+pub use composed::ComposeWork;
 pub use drawn::{
     Ahead, CacheWork, CanvasError, DRAWN_LIMIT, DrawnSlide, PICTURE_BUDGET, SlideCache,
 };
 pub use edit::{
     Attach, Composition, Drag, Dragged, EditState, Editing, End, Ending, Flip, Handle, Intent,
-    SITE_REACH, Side, Trigger, Words,
+    SITE_REACH, Settled, Side, Trigger, UNSETTLED_LIMIT, Unsettled, UnsettledEdits, Words,
 };
 pub use fonts::DeckFonts;
 pub use handle::ROTATION_REACH;

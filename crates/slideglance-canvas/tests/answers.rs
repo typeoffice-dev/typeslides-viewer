@@ -16,7 +16,7 @@ use egui::{Event, Key, Modifiers, Pos2, pos2};
 use harness::{State, click, harness_of, state_of};
 use slideglance_canvas::{
     Answers, DeckFonts, Dragged, DrawnSlide, EditState, Editing, Handle, Intent, Mode, Overlay,
-    Side, SlideCache, SlideTransform, Target,
+    Settled, Side, SlideCache, SlideTransform, Target,
 };
 use slideglance_doc::ENTRY;
 use slideglance_draw::{NodeKey, Point};
@@ -512,6 +512,7 @@ fn a_letter_typed_in_a_cell_through_the_widget_redraws_one_slide_with_the_caret_
         .unwrap();
     let changes = s.session.take_drawn_changes();
     s.canvas.invalidate(changes.all, &changes.slides);
+    assert_eq!(s.canvas.edit.settle(Settled::Built), None);
     let built = s.session.built().unwrap();
     s.fonts = DeckFonts::new(&built.deck, s.session.files(), s.session.fonts()).unwrap();
     h.run();

@@ -11,7 +11,7 @@ mod harness;
 use egui::{Event, ImeEvent, Key, Modifiers, Pos2};
 use egui_kittest::Harness;
 use harness::{State, click, harness_of, state};
-use slideglance_canvas::{DeckFonts, Editing, Ending, Intent, Mode, SlideCache, Trigger};
+use slideglance_canvas::{DeckFonts, Editing, Ending, Intent, Mode, Settled, SlideCache, Trigger};
 use slideglance_draw::NodeKey;
 use slideglance_render::RenderOptions;
 use slideglance_session::SourcePatch;
@@ -80,6 +80,8 @@ fn apply_last(h: &mut Harness<'static, State>) {
         .unwrap();
     let changes = s.session.take_drawn_changes();
     s.canvas.invalidate(changes.all, &changes.slides);
+    let next = s.canvas.edit.settle(Settled::Built);
+    s.intents.extend(next);
     let built = s.session.built().unwrap();
     s.fonts = DeckFonts::new(&built.deck, s.session.files(), s.session.fonts()).unwrap();
 }
@@ -330,9 +332,8 @@ fn a_composition_the_canvas_ends_is_committed_once_and_the_input_methods_own_com
     enter_words(&mut h);
     preedit(&mut h, "각", Some(0..1));
     let asked = h.state().intents.len();
-    let words = h.state_mut().canvas.edit.editing.as_mut().unwrap();
     assert!(matches!(
-        words.interrupt(Trigger::Undo),
+        h.state_mut().canvas.edit.interrupt(Trigger::Undo),
         Some(Intent::Replace { .. })
     ));
     h.event(Event::Ime(ImeEvent::Commit("각".into())));
@@ -357,8 +358,7 @@ fn ending_a_composition_asks_the_platform_to_interrupt_its_own_once() {
             .should_interrupt_composition,
         "a standing composition is not interrupted"
     );
-    let words = h.state_mut().canvas.edit.editing.as_mut().unwrap();
-    assert!(words.interrupt(Trigger::Undo).is_some());
+    assert!(h.state_mut().canvas.edit.interrupt(Trigger::Undo).is_some());
     h.run();
     assert!(
         h.output()

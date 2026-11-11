@@ -201,25 +201,12 @@ impl Words {
         }
     }
 
-    /// [`Words::end`] for a press or a drag that puts the caret at `pos`, a place of the words
-    /// as they stand: returns the edit and where `pos` stands once it is made.
-    pub(crate) fn end_before(
-        &mut self,
-        trigger: Trigger,
-        pos: TextPos,
-    ) -> (Option<Intent>, TextPos) {
-        let intent = self.end(trigger);
-        let pos = match &intent {
-            Some(Intent::Replace { range, text, .. }) => carried(pos, *range, text),
-            _ => pos,
-        };
-        (intent, pos)
-    }
-
-    /// Ends a composition the host or the canvas ends from outside the input method (an
-    /// undo, a redo, an agent's edit): [`Words::end`].
-    pub fn interrupt(&mut self, trigger: Trigger) -> Option<Intent> {
-        self.end(trigger)
+    /// Puts the caret and the selection back to where they stand once `text` written over
+    /// `range`, an edit already counted in them, is taken back.
+    pub(crate) fn undo_edit(&mut self, range: TextSpan, text: &str) {
+        self.cursor = Cursor::from(uncarried(self.cursor.pos, range, text));
+        self.anchor = uncarried(self.anchor, range, text);
+        self.committed = None;
     }
 
     /// Whether the input method's composition has to be interrupted, once.
@@ -376,18 +363,27 @@ fn trigger_of(event: &Event) -> Option<Trigger> {
     }
 }
 
-/// Where the place `pos` of a body stands after `text` replaces `range`.
-fn carried(pos: TextPos, range: TextSpan, text: &str) -> TextPos {
-    if pos < range.end {
+/// Where the place `pos` of a body with `text` written over `range` stands once that edit is
+/// taken back: a place before the text stays, a place inside it goes to the range's start, and
+/// a place after it moves back by what the edit added.
+pub(crate) fn uncarried(pos: TextPos, range: TextSpan, text: &str) -> TextPos {
+    let key = |p: TextPos| (p.paragraph, p.offset);
+    let start = range.start;
+    let end = after(start, text);
+    if key(pos) <= key(start) {
         return pos;
     }
-    let end = after(range.start, text);
-    if pos.paragraph == range.end.paragraph {
-        TextPos::new(end.paragraph, end.offset + pos.offset - range.end.offset)
-    } else {
-        let added = end.paragraph - range.end.paragraph.min(end.paragraph);
+    if key(pos) < key(end) {
+        return TextPos::new(start.paragraph, start.offset);
+    }
+    if pos.paragraph == end.paragraph {
         TextPos::new(
-            pos.paragraph + added - (range.end.paragraph - range.start.paragraph),
+            range.end.paragraph,
+            range.end.offset + pos.offset - end.offset,
+        )
+    } else {
+        TextPos::new(
+            pos.paragraph - end.paragraph + range.end.paragraph,
             pos.offset,
         )
     }

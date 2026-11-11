@@ -201,7 +201,7 @@ fn a_press_on_a_drawn_character_enters_the_words_with_the_caret_there() {
     let kept = EditState {
         selected: vec![textonly.clone()],
         editing: Some(w.clone()),
-        drag: None,
+        ..EditState::default()
     };
     let overlay = Overlay::of(&kept, &*drawn, &t, drawn.size(), None);
     let caret = drawn
