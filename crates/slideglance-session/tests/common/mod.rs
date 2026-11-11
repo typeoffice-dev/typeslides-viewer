@@ -214,3 +214,31 @@ pub fn next_step(files: &Files, rng: &mut Rng, history: bool) -> Step {
 pub fn session() -> Session {
     Session::from_files(deck_files(), ENTRY, None)
 }
+
+/// The test deck with `n` slides of one module each (`slides/s<i>.tsx`, keyed `s<i>`) in place
+/// of its own two, under the same master.
+pub fn deck_of(n: usize) -> Files {
+    let mut files = deck_files();
+    let mut imports = String::new();
+    let mut uses = String::new();
+    for i in 0..n {
+        let source = format!(
+            "import {{ P, Slide, TextBox, Title }} from \"@slideglance/components\";\n\n\
+             export default function S{i}() {{\n  return (\n    <Slide layout=\"title-content\" key=\"s{i}\">\n      \
+             <Title>Slide {i}</Title>\n      \
+             <TextBox key=\"note\" frame={{{{ x: \"2cm\", y: \"5cm\", width: \"20cm\", height: \"4cm\" }}}}>\n        \
+             <P>Note {i}</P>\n      </TextBox>\n    </Slide>\n  );\n}}\n"
+        );
+        files.insert(format!("slides/s{i}.tsx"), source.into_bytes());
+        imports.push_str(&format!("import S{i} from \"./slides/s{i}\";\n"));
+        uses.push_str(&format!("    <S{i} />\n"));
+    }
+    let deck = format!(
+        "import {{ Presentation }} from \"@slideglance/components\";\n\
+         import {{ CorporateMaster }} from \"./masters/corporate\";\n{imports}\n\
+         export default (\n  <Presentation slideSize={{{{ width: \"33.867cm\", height: \"19.05cm\" }}}}>\n    \
+         <CorporateMaster />\n{uses}  </Presentation>\n);\n"
+    );
+    files.insert("deck.tsx".to_owned(), deck.into_bytes());
+    files
+}

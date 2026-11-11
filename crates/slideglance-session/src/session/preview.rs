@@ -253,7 +253,7 @@ impl Session {
             Ok(built) => {
                 // A preview and the whole after it are each read from every file.
                 self.fonts_stale = true;
-                self.take_built(built);
+                self.take_built(built, None);
             }
             Err(e) => {
                 self.part_changes.merge(PartChanges::everything());
