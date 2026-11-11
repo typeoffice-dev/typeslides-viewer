@@ -240,7 +240,7 @@ mod tests {
             Holder::of(&root),
             Some(Holder {
                 pid: 7,
-                program: "editor".into()
+                program: "editor".into(),
                 tab_opened: None,
             })
         );
