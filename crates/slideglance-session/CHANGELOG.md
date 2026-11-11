@@ -26,6 +26,12 @@ breaking change to it. Versions follow the workspace's.
 - `Session::set_ink_of_slides(&[(slide, &[InkEdit])])` keeps several slides' ink as one step of
   the history of a session that writes its deck, built once; each slide's change is the one
   `Session::set_slide_ink` makes of the same edits.
+- `SlideKeys`, the slides of a build by key and by slide layout, held by the session
+  (`Session::slide_keys`) and shared by `Snapshot::slide_keys` until a build changes the slide count
+  or the key or slide layout at an index. The session reads a build's changes from the slides the
+  builder's memo made fresh (`slideglance_doc::Memo::fresh_slides`) and the slide layouts whose
+  inherited parts changed, not from every slide; `Session::change_work` (`ChangeWork`) counts the
+  slides read.
 - `Snapshot::changes` (the slides whose applied values changed, `Session::take_changes`),
   `Snapshot::holds_package` and `Snapshot::package_changed`. `Snapshot::take` takes both change
   lists once per build; nothing else empties them.

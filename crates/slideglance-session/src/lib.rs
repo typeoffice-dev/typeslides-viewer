@@ -39,6 +39,7 @@ mod history;
 mod lock;
 mod patch;
 mod session;
+mod slide_keys;
 mod snapshot;
 mod state;
 #[cfg(not(target_arch = "wasm32"))]
@@ -61,6 +62,7 @@ pub use patch::{PatchError, SourcePatch};
 pub use session::{Completed, Completion, InkSaved, PackageNames, Saved, Session};
 #[cfg(not(target_arch = "wasm32"))]
 pub use session::{InkLost, UNWRITTEN_LIMIT};
+pub use slide_keys::{ChangeWork, SlideKeys};
 pub use slideglance_doc::{BuildPhase, BuildProgress, Changed, Sources, Work};
 use slideglance_doc::{HiddenError, InkEditError};
 use slideglance_model::assets::AssetError;

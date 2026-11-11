@@ -181,7 +181,7 @@ impl Inherits {
 }
 
 /// The master and layout a slide naming `layout` inherits from.
-fn inherited<'d>(deck: &'d Deck, layout: &str) -> Option<(&'d Master, &'d Layout)> {
+pub(crate) fn inherited<'d>(deck: &'d Deck, layout: &str) -> Option<(&'d Master, &'d Layout)> {
     deck.masters
         .iter()
         .find_map(|m| m.layouts.iter().find(|l| l.key == layout).map(|l| (m, l)))
@@ -189,7 +189,7 @@ fn inherited<'d>(deck: &'d Deck, layout: &str) -> Option<(&'d Master, &'d Layout
 
 /// Whether what `target` names differs between `old` and `new`, where both decks state the
 /// relationship alike (the part holding it is equal in both).
-fn target_differs(old: &Deck, new: &Deck, target: &RelTarget) -> bool {
+pub(crate) fn target_differs(old: &Deck, new: &Deck, target: &RelTarget) -> bool {
     match target {
         RelTarget::Asset(path) => old.assets.id(path) != new.assets.id(path),
         RelTarget::Chart(i) => match (old.charts.get(*i), new.charts.get(*i)) {
@@ -213,7 +213,7 @@ fn target_differs(old: &Deck, new: &Deck, target: &RelTarget) -> bool {
 
 /// Whether a file `target` names, or one the chart part it names relates, has other bytes in
 /// `new` than in `old`, the parts themselves known to be alike.
-fn files_differ(old: &Deck, new: &Deck, target: &RelTarget) -> bool {
+pub(crate) fn files_differ(old: &Deck, new: &Deck, target: &RelTarget) -> bool {
     match target {
         RelTarget::Asset(path) => old.assets.id(path) != new.assets.id(path),
         RelTarget::Chart(i) => new
@@ -238,7 +238,7 @@ fn rels_differ(old: &Deck, new: &Deck, rels: &[Relationship]) -> bool {
 
 /// Whether two masters give their slides the same values: the master part and its theme.
 /// Its other layouts are not inherited by a slide.
-fn same_master(a: &Master, b: &Master) -> bool {
+pub(crate) fn same_master(a: &Master, b: &Master) -> bool {
     a.key == b.key && a.master == b.master && a.rels == b.rels && a.theme == b.theme
 }
 

@@ -4,8 +4,9 @@
 //! one whose session it owns takes a snapshot after each build ([`Snapshot::take`]).
 //!
 //! Bound: the deck, the sites where its elements were written, the package's slide names, the
-//! font set and the font files are shared, not copied (the session makes the font files again
-//! only when a font file of the deck changed, [`Session::font_files`]); the unread fonts are one
+//! font set, the font files and the slide key index are shared, not copied (the session makes
+//! the font files again only when a font file of the deck changed, [`Session::font_files`], and
+//! the index only when the slide count or a key at an index changed, [`Session::slide_keys`]); the unread fonts are one
 //! entry per font part or file the deck supplies; the variant settings shared; the placed
 //! problems one entry per diagnostic of a build that failed; the changes one entry per slide
 //! the builds since the snapshot before changed. Nothing else in a snapshot grows with the
@@ -26,6 +27,7 @@ use crate::cache::PartChanges;
 use crate::font_files::FontFiles;
 use crate::lock::Holder;
 use crate::session::PackageNames;
+use crate::slide_keys::SlideKeys;
 use crate::state::{BuildState, SourceState};
 
 /// What a window draws of one build: the deck of the last build that succeeded and what the
@@ -70,6 +72,9 @@ pub struct Snapshot<P> {
     /// The slides whose applied values changed since the snapshot before
     /// ([`Session::take_changes`]), for a cache of values computed from them to drop.
     pub changes: PartChanges,
+    /// The slides of the deck by key ([`Session::slide_keys`]), shared until a build changes
+    /// the slide count or the key or slide layout at an index.
+    pub slide_keys: Arc<SlideKeys>,
     /// Whether the session holds a PPTX package read from memory ([`Session::holds_package`]).
     pub holds_package: bool,
     /// Whether a change waits to be written into that package ([`Session::package_changed`]).
@@ -112,6 +117,7 @@ impl<P> Snapshot<P> {
             source,
             drawn_changes,
             changes,
+            slide_keys: Arc::clone(session.slide_keys()),
             holds_package: session.holds_package(),
             package_changed: session.package_changed(),
             variants: Arc::clone(session.variants()),

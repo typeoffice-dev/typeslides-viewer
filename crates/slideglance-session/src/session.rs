@@ -28,6 +28,7 @@ use crate::lock::Holder;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::lock::WriteLock;
 use crate::patch::SourcePatch;
+use crate::slide_keys::{ChangeWork, Fresh, SlideKeys};
 use crate::state::{BuildState, SourceState, State};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::watch::{DRAIN_INTERVAL, FolderWatch, Report, Waker};
@@ -157,6 +158,10 @@ pub struct Session {
     drawn_changes: PartChanges,
     /// The font files of the last build that succeeded ([`Session::font_files`]).
     font_files: Arc<FontFiles>,
+    /// The slides of the last build that succeeded by key ([`Session::slide_keys`]).
+    slide_keys: Arc<SlideKeys>,
+    /// What reading the builds' changes cost ([`Session::change_work`]).
+    change_work: ChangeWork,
     /// Whether a font file changed since `font_files` was read.
     fonts_stale: bool,
     /// Whether the session only views the deck: it takes changes made from outside and
@@ -248,6 +253,8 @@ impl Session {
             drawn_changes: PartChanges::default(),
             font_files: FontFiles::none(),
             fonts_stale: true,
+            slide_keys: Arc::default(),
+            change_work: ChangeWork::default(),
             viewing: false,
             variant: VariantSelection::default(),
             variants: Arc::default(),
@@ -1350,17 +1357,41 @@ impl Session {
         }
     }
 
-    /// Takes `built` as the session's build: the slides it changed, and the font files it was
-    /// made with where one changed since they were read.
-    pub(crate) fn take_built(&mut self, built: Built) {
-        let (changes, drawn) = match &self.built {
-            Some(old) => {
-                let applied = PartChanges::between(old, &built);
-                let drawn = PartChanges::drawn_between(old, &built, &applied);
+    /// Takes `built` as the session's build: the slides it changed, read from its `fresh`
+    /// slides ([`Memo::fresh_slides`]) when they are known against the session's build and no
+    /// key names two slides, from every slide otherwise; its slide key index; and the font
+    /// files it was made with where one changed since they were read.
+    pub(crate) fn take_built(&mut self, built: Built, fresh: Option<&[usize]>) {
+        let keys = match (fresh, &self.built) {
+            (Some(fresh), Some(_)) => SlideKeys::after(&self.slide_keys, &built.deck, fresh),
+            _ => Arc::new(SlideKeys::of(&built.deck)),
+        };
+        let (changes, drawn) = match (&self.built, fresh) {
+            (Some(old), Some(fresh))
+                if !self.slide_keys.has_shared_keys() && !keys.has_shared_keys() =>
+            {
+                let read = Fresh {
+                    old,
+                    new: &built,
+                    fresh,
+                    old_keys: &self.slide_keys,
+                    new_keys: &keys,
+                };
+                let applied = read.between(&mut self.change_work);
+                let drawn = read.drawn_between(&applied, &mut self.change_work);
                 (applied, drawn)
             }
-            None => (PartChanges::everything(), PartChanges::everything()),
+            (Some(old), _) => {
+                let (applied, compared) = PartChanges::between_counting(old, &built);
+                let drawn = PartChanges::drawn_between(old, &built, &applied);
+                self.change_work.whole_walks += 1;
+                self.change_work.slides_read += built.deck.slides.len() as u64;
+                self.change_work.slides_compared += compared as u64;
+                (applied, drawn)
+            }
+            (None, _) => (PartChanges::everything(), PartChanges::everything()),
         };
+        self.slide_keys = keys;
         self.part_changes.merge(changes);
         self.drawn_changes.merge(drawn);
         self.built = Some(built);
@@ -1368,6 +1399,17 @@ impl Session {
         if std::mem::take(&mut self.fonts_stale) {
             self.font_files = FontFiles::read(&self.files, &self.font_files);
         }
+    }
+
+    /// The slides of the last build that succeeded by key, shared until a build changes the
+    /// slide count or the key or slide layout at an index.
+    pub fn slide_keys(&self) -> &Arc<SlideKeys> {
+        &self.slide_keys
+    }
+
+    /// What reading the builds' changes cost so far.
+    pub fn change_work(&self) -> ChangeWork {
+        self.change_work
     }
 
     /// The deck's own font files as the last build that succeeded read them: the files under
@@ -1395,6 +1437,13 @@ impl Session {
         if config_read {
             self.read_variants();
         }
+        // The memo names the slides its build made fresh against the build it keeps: read
+        // against the session's build when that is the very build.
+        let fresh_known = self
+            .built
+            .as_ref()
+            .zip(self.memo.kept())
+            .is_some_and(|(shown, kept)| Arc::ptr_eq(&shown.deck, &kept.deck));
         match self
             .memo
             .build_variant_stepping(
@@ -1406,7 +1455,10 @@ impl Session {
             )
             .await
         {
-            Ok(built) => self.take_built(built),
+            Ok(built) => {
+                let fresh = fresh_known.then(|| self.memo.fresh_slides().to_vec());
+                self.take_built(built, fresh.as_deref());
+            }
             Err(e) => self.problem = Some(e),
         }
         // The build shares the files' store: one release covers the files, the build the memo
