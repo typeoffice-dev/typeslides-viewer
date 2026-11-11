@@ -19,6 +19,10 @@ breaking change to it. Versions follow the workspace's.
   `Event::Done { id, result }`, followed by `Event::Built` when the job succeeded. `Event`,
   `OpenError`, `Job` and `RequestId` build on every target. `Event::Done` is a new variant: a
   match over `Event` takes it.
+- `Opening::Write(path)` opens a deck folder to write it on a `SessionThread`, through the new
+  `Session::open_following(root, fonts, progress)` (`Session::open` is the same without progress);
+  a folder another session writes is answered `Event::Opened(Err(OpenError::Session(
+  SessionError::Locked { holder })))`.
 - `Snapshot::changes` (the slides whose applied values changed, `Session::take_changes`),
   `Snapshot::holds_package` and `Snapshot::package_changed`. `Snapshot::take` takes both change
   lists once per build; nothing else empties them.
