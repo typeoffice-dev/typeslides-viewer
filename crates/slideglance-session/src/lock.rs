@@ -37,16 +37,23 @@ pub const LOCK_FILE: &str = ".slideglance/lock";
 /// and its program's file name, which a file system bounds at 255 bytes.
 pub const HOLDER_BYTES: u64 = 4096;
 
-/// The process that holds a deck's write lock.
+/// The process that holds a deck's write lock, or in the browser the tab that does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Holder {
+    /// The process id; 0 for a browser tab, which has none to give.
     pub pid: u32,
+    /// The program's file name, or the holding tab's title.
     pub program: String,
+    /// For a browser tab, when it took the lock, as the tab recorded it.
+    pub tab_opened: Option<String>,
 }
 
 impl fmt::Display for Holder {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{} (process {})", self.program, self.pid)
+        match &self.tab_opened {
+            Some(opened) => write!(f, "{} (a browser tab, since {opened})", self.program),
+            None => write!(f, "{} (process {})", self.program, self.pid),
+        }
     }
 }
 
@@ -80,6 +87,7 @@ impl Holder {
         Holder {
             pid: std::process::id(),
             program,
+            tab_opened: None,
         }
     }
 
@@ -104,6 +112,7 @@ impl Holder {
         Some(Holder {
             pid: pid?,
             program: program?,
+            tab_opened: None,
         })
     }
 }
@@ -192,6 +201,7 @@ mod tests {
         let h = Holder {
             pid: 42,
             program: "slideglance editor".into(),
+            tab_opened: None,
         };
         assert_eq!(Holder::read(&h.write()), Some(h));
         assert_eq!(Holder::read(""), None);
@@ -231,6 +241,7 @@ mod tests {
             Some(Holder {
                 pid: 7,
                 program: "editor".into()
+                tab_opened: None,
             })
         );
     }

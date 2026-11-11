@@ -21,6 +21,8 @@ use slideglance_model::linked::LinkedSource;
 use slideglance_pptx::{PackageOrigin, ReadLimits, Unlocking};
 
 use crate::SessionError;
+#[cfg(target_arch = "wasm32")]
+use crate::browser::{BrowserFolder, BrowserLock, BrowserPlace, BrowserPoll, BrowserWrites};
 use crate::cache::PartChanges;
 use crate::font_files::FontFiles;
 use crate::history::{Change, ElementPatches, Entry, History, Origin, Part, PartError};
@@ -188,6 +190,9 @@ pub struct Session {
     /// The ink edits written into a PPTX file in the background.
     #[cfg(not(target_arch = "wasm32"))]
     inks: ink::InkWrites,
+    /// The browser folder a writing session in the browser writes ([`Session::open_browser`]).
+    #[cfg(target_arch = "wasm32")]
+    browser: Option<BrowserPlace>,
 }
 
 /// What a locator names a viewed package's slides by (`slideglance_doc::DeckOrigin::Package`):
@@ -267,6 +272,8 @@ impl Session {
             stashed: None,
             #[cfg(not(target_arch = "wasm32"))]
             inks: ink::InkWrites::default(),
+            #[cfg(target_arch = "wasm32")]
+            browser: None,
         }
     }
 
@@ -351,6 +358,70 @@ impl Session {
         session.viewing = true;
         session.read_writer();
         Ok(session)
+    }
+
+    /// Opens the deck folder `folder` in the browser to write it: takes the deck's Web Locks
+    /// lock, reads every file of the folder and builds them in steps between frames, reporting
+    /// into `progress` (viewer.md 「웹의 쓰기 세션」). Each change is noted for the host to write
+    /// ([`Session::take_writes`]); a local folder's outside changes are read through
+    /// [`Session::outside_poll`].
+    ///
+    /// # Errors
+    ///
+    /// [`SessionError::Locked`] when another tab of the browser writes the deck, naming it as
+    /// far as its record does; [`SessionError::Browser`] when the folder cannot be read.
+    #[cfg(target_arch = "wasm32")]
+    pub async fn open_browser(
+        folder: BrowserFolder,
+        fonts: Option<Arc<AppFonts>>,
+        progress: Option<Arc<BuildProgress>>,
+    ) -> Result<Self, SessionError> {
+        let lock = BrowserLock::take(&folder).await?;
+        let files = folder.read_all().await?;
+        let mut session = Session::with_sources_stepping(
+            Sources::from_files(files),
+            slideglance_doc::ENTRY,
+            fonts,
+            progress,
+        )
+        .await;
+        session.browser = Some(BrowserPlace {
+            folder,
+            _lock: lock,
+            unwritten: Default::default(),
+        });
+        Ok(session)
+    }
+
+    /// The files the changes since the last call touched, with the bytes the session holds for
+    /// them, for the host to write into the browser folder before it answers the job
+    /// ([`BrowserWrites::write`]); `None` when nothing waits or the session writes no browser
+    /// folder. When the writes fail, [`Session::refuse_writes`] takes back what the folder
+    /// holds.
+    #[cfg(target_arch = "wasm32")]
+    pub fn take_writes(&mut self) -> Option<BrowserWrites> {
+        let place = self.browser.as_ref()?;
+        let paths = std::mem::take(&mut *place.unwritten.borrow_mut());
+        if paths.is_empty() {
+            return None;
+        }
+        let files = paths
+            .into_iter()
+            .map(|path| {
+                let bytes = self.files.read(&path).ok().map(|b| b.to_vec());
+                (path, bytes)
+            })
+            .collect();
+        Some(place.folder.writes(files))
+    }
+
+    /// A look at what other programs changed in the local browser folder since the session
+    /// last read or wrote it, which the host reads every [`QUIET`](crate::QUIET) while idle and
+    /// gives to [`Session::take_outside`]; `None` for a folder of the origin private file
+    /// system, which only this tab writes, and for a session that writes no browser folder.
+    #[cfg(target_arch = "wasm32")]
+    pub fn outside_poll(&self) -> Option<BrowserPoll> {
+        self.browser.as_ref()?.folder.poll()
     }
 
     /// A session over files held in memory that only views them: every change is refused
@@ -1025,6 +1096,71 @@ impl Session {
         if changes.is_empty() && lost.is_empty() {
             return Ok(false);
         }
+        self.take_outside_changes(changes, lost)
+    }
+
+    /// Takes a change made to the deck's files from outside: each file at a path of `files` now
+    /// holds those bytes, `None` for one taken out. Enters the history as one step
+    /// ([`Origin::External`]) for a session that writes its deck, and builds again; answers
+    /// whether anything differed from what the session holds. A file whose released bytes
+    /// cannot be read again is taken whole, and the history before it is dropped.
+    pub fn take_outside(
+        &mut self,
+        files: BTreeMap<String, Option<Vec<u8>>>,
+    ) -> Result<bool, SessionError> {
+        let mut changes = Vec::new();
+        let mut lost = Vec::new();
+        for (path, now) in files {
+            if !inside_deck(&path) {
+                return Err(SessionError::BadPath(path));
+            }
+            let held = match self.files.read(&path) {
+                Ok(held) => Some(held.to_vec()),
+                Err(AssetError::Unknown(_)) => None,
+                Err(_) => {
+                    lost.push((path, now));
+                    continue;
+                }
+            };
+            changes.extend(Change::between(&path, held.as_deref(), now.as_deref()));
+        }
+        if changes.is_empty() && lost.is_empty() {
+            return Ok(false);
+        }
+        self.take_outside_changes(changes, lost)
+    }
+
+    /// Takes back what the deck's folder holds at the paths of `folder` after writes that did
+    /// not reach it, so the session holds what the folder does: the edit that made them is
+    /// refused. The history is dropped, as its steps no longer follow from the files; the deck
+    /// is built again.
+    pub fn refuse_writes(
+        &mut self,
+        folder: BTreeMap<String, Option<Vec<u8>>>,
+    ) -> Result<(), SessionError> {
+        let mut touched = BTreeSet::new();
+        for (path, now) in folder {
+            if !inside_deck(&path) {
+                return Err(SessionError::BadPath(path));
+            }
+            match now {
+                Some(bytes) => self.files.replace(&path, bytes),
+                None => self.files.remove_unread(&path),
+            }
+            touched.insert(path);
+        }
+        self.history.clear();
+        self.mark(touched);
+        self.build();
+        Ok(())
+    }
+
+    /// Applies outside `changes`, and takes the `lost` files whole, as one step.
+    fn take_outside_changes(
+        &mut self,
+        changes: Vec<Change>,
+        lost: Vec<(String, Option<Vec<u8>>)>,
+    ) -> Result<bool, SessionError> {
         let mut touched: BTreeSet<String> = changes.iter().map(|c| c.file().to_string()).collect();
         if !lost.is_empty() {
             // The step cannot be undone, so no step before it can be either.
@@ -1346,8 +1482,13 @@ impl Session {
     #[cfg(target_arch = "wasm32")]
     fn write_back(&self, _paths: &BTreeSet<String>) {}
 
+    /// Notes `paths` for the host to write into the browser folder
+    /// ([`Session::take_writes`]); a deck in memory has nowhere to write them.
     #[cfg(target_arch = "wasm32")]
-    fn write(&self, _paths: &BTreeSet<String>) -> Result<(), SessionError> {
+    fn write(&self, paths: &BTreeSet<String>) -> Result<(), SessionError> {
+        if let Some(place) = &self.browser {
+            place.unwritten.borrow_mut().extend(paths.iter().cloned());
+        }
         Ok(())
     }
 

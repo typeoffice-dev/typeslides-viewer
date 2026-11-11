@@ -7,6 +7,7 @@ breaking change to it. Versions follow the workspace's.
 
 ### Changed
 
+- `Holder` gains `tab_opened`, the time a browser tab took the lock (`None` for a process).
 - `Snapshot::files` (every file of the deck) is replaced by `Snapshot::font_files`, an
   `Arc<FontFiles>` of the deck's own font files under `fonts/`, which the session reads again only
   when a build was told a font file changed (`Session::font_files`) and every snapshot shares until
@@ -26,6 +27,17 @@ breaking change to it. Versions follow the workspace's.
 - `Session::set_ink_of_slides(&[(slide, &[InkEdit])])` keeps several slides' ink as one step of
   the history of a session that writes its deck, built once; each slide's change is the one
   `Session::set_slide_ink` makes of the same edits.
+- The writing session in the browser (wasm): `Session::open_browser(BrowserFolder, fonts, progress)`
+  over a folder the person picked (`BrowserFolder::local`, File System Access) or a folder of the
+  origin private file system (`BrowserFolder::private`), under the deck's Web Locks lock: a second
+  tab is refused with `SessionError::Locked`, whose `Holder` names the holding tab
+  (`Holder::tab_opened`). Each change is noted for the host to write: `Session::take_writes`
+  gives `BrowserWrites`, whose `write()` the host awaits before it answers the job; a refused
+  write gives `WriteFailure`, and `Session::refuse_writes` takes back what the folder holds and
+  drops the history. A local folder's outside changes come from `Session::outside_poll`
+  (`BrowserPoll::read`, every `QUIET`) and enter through `Session::take_outside`, which the
+  desktop's watch uses too. `SessionError::Locked` builds on every target; `SessionError::Browser`
+  is the browser's refusal. `QUIET` builds on every target.
 - `SlideKeys`, the slides of a build by key and by slide layout, held by the session
   (`Session::slide_keys`) and shared by `Snapshot::slide_keys` until a build changes the slide count
   or the key or slide layout at an index. The session reads a build's changes from the slides the

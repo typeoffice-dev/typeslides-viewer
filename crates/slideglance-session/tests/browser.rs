@@ -1,0 +1,199 @@
+//! The writing session over a browser folder, run in a browser
+//! (`testing/browser-session/run.sh`): it reads the folder and builds, writes each edit's files
+//! into it, refuses a second tab through the deck's Web Locks lock with the holding tab named,
+//! and on a local folder reads what another program changed as a change from outside.
+#![cfg(target_arch = "wasm32")]
+
+use js_sys::{Date, Promise};
+use slideglance_doc::Files;
+use slideglance_session::{BrowserFolder, Origin, Session, SessionError, SourcePatch};
+use wasm_bindgen::JsCast;
+use wasm_bindgen_futures::JsFuture;
+use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
+use web_sys::{FileSystemDirectoryHandle, FileSystemRemoveOptions, window};
+
+wasm_bindgen_test_configure!(run_in_browser);
+
+/// The session tests' deck, as its folder holds it.
+fn deck() -> Files {
+    let mut files = Files::new();
+    let text = [
+        ("deck.tsx", include_str!("deck/deck.tsx")),
+        ("theme.ts", include_str!("deck/theme.ts")),
+        (
+            "masters/corporate.tsx",
+            include_str!("deck/masters/corporate.tsx"),
+        ),
+        ("slides/one.tsx", include_str!("deck/slides/one.tsx")),
+        ("slides/two.tsx", include_str!("deck/slides/two.tsx")),
+    ];
+    for (path, source) in text {
+        files.insert(path.to_owned(), source.as_bytes().to_vec());
+    }
+    files.insert(
+        "img/a.png".to_owned(),
+        include_bytes!("deck/img/a.png").to_vec(),
+    );
+    files
+}
+
+/// A private folder of its own holding the deck.
+async fn seeded(name: &str) -> BrowserFolder {
+    let name = format!("{name}-{}", Date::now() as u64);
+    let folder = BrowserFolder::private(&name).await.unwrap();
+    folder.put(&deck()).await.unwrap();
+    folder
+}
+
+/// Waits `ms` milliseconds, so a file written after carries a later modification time.
+async fn pause(ms: i32) {
+    let promise = Promise::new(&mut |resolve, _| {
+        window()
+            .unwrap()
+            .set_timeout_with_callback_and_timeout_and_arguments_0(&resolve, ms)
+            .unwrap();
+    });
+    JsFuture::from(promise).await.unwrap();
+}
+
+fn retitle(s: &Session, title: &str) -> SourcePatch {
+    let file = "slides/two.tsx";
+    let text = String::from_utf8(s.files().read(file).unwrap().to_vec()).unwrap();
+    let start = text.find("<Title>").unwrap() + "<Title>".len();
+    let end = start + text[start..].find("</Title>").unwrap();
+    SourcePatch {
+        file: file.to_owned(),
+        range: start..end,
+        text: title.to_owned(),
+    }
+}
+
+#[wasm_bindgen_test]
+async fn an_edit_is_written_into_the_folder_it_was_read_from() {
+    let folder = seeded("edit").await;
+    let mut s = Session::open_browser(folder.clone(), None, None)
+        .await
+        .unwrap();
+    assert_eq!(s.built().unwrap().deck.slides.len(), 2);
+    assert!(s.take_writes().is_none(), "opening writes nothing");
+    s.edit(&[retitle(&s, "Written")]).unwrap();
+    let writes = s.take_writes().expect("the edit waits to be written");
+    assert_eq!(writes.paths().collect::<Vec<_>>(), ["slides/two.tsx"]);
+    assert!(writes.write().await.is_ok());
+    let read = BrowserFolder::private(folder.name())
+        .await
+        .unwrap()
+        .read_all()
+        .await
+        .unwrap();
+    let text = String::from_utf8(read["slides/two.tsx"].clone()).unwrap();
+    assert!(text.contains("<Title>Written</Title>"), "{text}");
+    assert!(s.take_writes().is_none(), "taken once");
+}
+
+#[wasm_bindgen_test]
+async fn a_second_tab_is_refused_with_the_holder_named_until_the_first_lets_go() {
+    let folder = seeded("lock").await;
+    let first = Session::open_browser(folder.clone(), None, None)
+        .await
+        .unwrap();
+    match Session::open_browser(folder.clone(), None, None).await {
+        Err(SessionError::Locked { holder: Some(h) }) => {
+            assert!(h.tab_opened.is_some(), "{h:?}");
+            assert!(h.to_string().contains("browser tab"), "{h}");
+        }
+        Err(e) => panic!("refused for another reason: {e}"),
+        Ok(_) => panic!("a second writer opened the deck"),
+    }
+    drop(first);
+    // The lock lets go when the callback's promise settles, a task later.
+    pause(20).await;
+    assert!(Session::open_browser(folder, None, None).await.is_ok());
+}
+
+#[wasm_bindgen_test]
+async fn a_local_folder_changed_from_outside_rebuilds_the_slide_it_changed() {
+    let private = seeded("outside").await;
+    let folder = BrowserFolder::local(private.handle().clone());
+    let mut s = Session::open_browser(folder, None, None).await.unwrap();
+    s.take_drawn_changes();
+    // The session's own write is no change from outside.
+    s.edit(&[retitle(&s, "Own")]).unwrap();
+    s.take_writes().unwrap().write().await.ok().unwrap();
+    s.take_drawn_changes();
+    let seen = s.outside_poll().unwrap().read().await.unwrap();
+    assert!(seen.is_empty(), "{:?}", seen.keys().collect::<Vec<_>>());
+    pause(20).await;
+    let text = String::from_utf8(s.files().read("slides/two.tsx").unwrap().to_vec()).unwrap();
+    let outside = Files::from([(
+        "slides/two.tsx".to_owned(),
+        text.replace("<Title>Own</Title>", "<Title>Outside</Title>")
+            .into_bytes(),
+    )]);
+    BrowserFolder::local(private.handle().clone())
+        .put(&outside)
+        .await
+        .unwrap();
+    let changed = s.outside_poll().unwrap().read().await.unwrap();
+    assert_eq!(changed.keys().collect::<Vec<_>>(), ["slides/two.tsx"]);
+    assert!(s.take_outside(changed).unwrap());
+    assert_eq!(
+        s.take_drawn_changes().slides.iter().collect::<Vec<_>>(),
+        ["two"]
+    );
+    assert_eq!(
+        s.history().entries().last().map(|e| e.origin.clone()),
+        Some(Origin::External)
+    );
+}
+
+#[wasm_bindgen_test]
+async fn a_private_folder_is_written_by_its_tab_alone() {
+    let folder = seeded("private").await;
+    let s = Session::open_browser(folder, None, None).await.unwrap();
+    assert!(s.outside_poll().is_none());
+}
+
+#[wasm_bindgen_test]
+async fn a_write_the_folder_refuses_is_answered_with_its_reason() {
+    let folder = seeded("refused").await;
+    let mut s = Session::open_browser(folder.clone(), None, None)
+        .await
+        .unwrap();
+    // The folder taken away under the session: its handle writes nothing.
+    assert!(
+        remove_private(folder.name()).await,
+        "the folder was removed"
+    );
+    s.edit(&[retitle(&s, "Lost")]).unwrap();
+    let failure = s
+        .take_writes()
+        .unwrap()
+        .write()
+        .await
+        .expect_err("the folder is gone");
+    assert!(matches!(failure.reason, SessionError::Browser { .. }));
+    s.refuse_writes(failure.folder).unwrap();
+    assert!(
+        s.history().entries().is_empty(),
+        "the history no longer follows"
+    );
+}
+
+/// Removes the private deck folder `name` with everything in it.
+async fn remove_private(name: &str) -> bool {
+    let root: FileSystemDirectoryHandle =
+        JsFuture::from(window().unwrap().navigator().storage().get_directory())
+            .await
+            .unwrap()
+            .unchecked_into();
+    let decks: FileSystemDirectoryHandle = JsFuture::from(root.get_directory_handle("slideglance"))
+        .await
+        .unwrap()
+        .unchecked_into();
+    let options = FileSystemRemoveOptions::new();
+    options.set_recursive(true);
+    JsFuture::from(decks.remove_entry_with_options(name, &options))
+        .await
+        .is_ok()
+}

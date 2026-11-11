@@ -5576,6 +5576,7 @@ name = "slideglance-session"
 version = "0.1.0-preview.23"
 dependencies = [
  "cpu-time",
+ "js-sys",
  "libc",
  "log",
  "notify",
@@ -5586,6 +5587,10 @@ dependencies = [
  "slideglance-model",
  "slideglance-pptx",
  "slideglance-registry",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "wasm-bindgen-test",
+ "web-sys",
  "zip",
 ]
 

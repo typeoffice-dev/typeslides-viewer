@@ -139,8 +139,10 @@ pub fn pptx_export_error(error: &PptxExportError) -> Message {
 #[must_use]
 pub fn session_error(error: &SessionError) -> Message {
     match error {
-        #[cfg(not(target_arch = "wasm32"))]
         SessionError::Locked { .. } => Message::from(keys::VIEWER_REASON_LOCKED),
+        // A browser folder the browser refused to read or write.
+        #[cfg(target_arch = "wasm32")]
+        SessionError::Browser { .. } => Message::from(keys::VIEWER_REASON_FOLDER_UNREADABLE),
         #[cfg(not(target_arch = "wasm32"))]
         SessionError::Io { .. } => Message::from(keys::VIEWER_REASON_FOLDER_UNREADABLE),
         #[cfg(not(target_arch = "wasm32"))]

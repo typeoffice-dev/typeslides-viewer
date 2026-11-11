@@ -40,14 +40,11 @@ use slideglance_doc::{BuildProgress, DocError, InkEdit, VariantSelection};
 use slideglance_font::AppFonts;
 use slideglance_pptx::{CryptoError, PackageOrigin, PptxError, ReadLimits, Unlocking};
 
-use crate::event::{Event, OpenError};
+use crate::event::{Event, OpenError, QUIET};
 use crate::snapshot::Snapshot;
 use crate::state::BuildState;
 use crate::watch::Waker;
 use crate::{Job, RequestId, Session};
-
-/// How long the deck must go without a change before the thread builds what changed.
-pub const QUIET: Duration = Duration::from_millis(500);
 
 /// What the thread opens.
 #[derive(Clone, Debug)]

@@ -5,12 +5,17 @@
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use slideglance_doc::{DocError, InkEdit, VariantSelection};
 use slideglance_pptx::Unlocking;
 
 use crate::snapshot::Snapshot;
 use crate::{InkSaved, Saved, Session, SessionError};
+
+/// How long the deck must go without a change before the session builds what changed, and
+/// how often a browser host reads a local folder for changes made from outside.
+pub const QUIET: Duration = Duration::from_millis(500);
 
 /// The number a window gives a [`Job`] it asks a session to run, which the answer
 /// ([`Event::Done`]) carries back.
