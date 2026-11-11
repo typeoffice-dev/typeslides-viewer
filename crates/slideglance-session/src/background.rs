@@ -40,10 +40,11 @@ use slideglance_doc::{BuildProgress, DocError, InkEdit, VariantSelection};
 use slideglance_font::AppFonts;
 use slideglance_pptx::{CryptoError, PackageOrigin, PptxError, ReadLimits, Unlocking};
 
+use crate::event::{Event, OpenError};
 use crate::snapshot::Snapshot;
 use crate::state::BuildState;
 use crate::watch::Waker;
-use crate::{InkSaved, Saved, Session, SessionError};
+use crate::{Job, RequestId, Session};
 
 /// How long the deck must go without a change before the thread builds what changed.
 pub const QUIET: Duration = Duration::from_millis(500);
@@ -58,58 +59,6 @@ pub enum Opening {
     /// A PPTX file that may be encrypted with a password, decrypted with what the
     /// [`Unlocking`] holds and imported within these limits ([`Session::view_pptx_unlocked`]).
     PptxUnlocked(PathBuf, ReadLimits, Unlocking),
-}
-
-/// Why the thread could not open the deck.
-#[derive(Debug)]
-pub enum OpenError {
-    /// The folder could not be read or watched.
-    Session(SessionError),
-    /// The PPTX file could not be imported.
-    Doc(DocError),
-}
-
-/// What the thread tells the window.
-pub enum Event<P> {
-    /// The deck opened and built: its first snapshot, or why it did not open.
-    Opened(Result<Snapshot<P>, OpenError>),
-    /// A change from outside was built: the new snapshot.
-    Built(Snapshot<P>),
-    /// A change from outside waits until the window applies it ([`SessionThread::hold`]).
-    Waiting,
-    /// The watch failed; the deck stays as it was built.
-    Failed(SessionError),
-    /// The slides asked to be hidden or shown again ([`SessionThread::set_slides_hidden`]):
-    /// where the change was kept, or why it was refused. A change kept is followed by the
-    /// snapshot of its build ([`Event::Built`]).
-    Hidden {
-        slides: BTreeSet<usize>,
-        hidden: bool,
-        result: Result<Saved, SessionError>,
-    },
-    /// The PPTX file viewed changed on disk and fails its integrity check, which the person had
-    /// waived for the bytes it had before: it is not imported, and the window asks again. The
-    /// unlocking holds the password alone.
-    Unverified { file: PathBuf, unlocking: Unlocking },
-    /// The deck is built in another document variant ([`SessionThread::set_variant`]); the
-    /// snapshot of its build follows ([`Event::Built`]).
-    Variant(VariantSelection),
-    /// A slide's ink asked to change ([`SessionThread::set_slide_ink`]): where the change was
-    /// kept and the files it added, or why it was refused. A change kept is followed by the
-    /// snapshot of its build ([`Event::Built`]).
-    Ink {
-        slide: usize,
-        edits: Vec<InkEdit>,
-        result: Result<InkSaved, SessionError>,
-    },
-    /// The PPTX file could not take ink edits the thread answered: every edit answered with a
-    /// ticket of `from` on ([`InkSaved::ticket`]) is taken back from the deck and the build,
-    /// and `reason` is why the file could not be written. Followed by the snapshot of the
-    /// build without them ([`Event::Built`]).
-    InkUnsaved { from: u64, reason: SessionError },
-    /// A write of the PPTX file's ink dropped the digital signature the file carried, as
-    /// PowerPoint drops it; the edits answered stand.
-    InkSignatureDropped,
 }
 
 /// What the window tells the thread.
@@ -133,6 +82,8 @@ enum Command {
     SetInk { slide: usize, edits: Vec<InkEdit> },
     /// The writer of the PPTX file's ink ended a write.
     InkWritten,
+    /// Run a job on the session.
+    Run { id: RequestId, job: Job },
     /// The window dropped its end: end the thread.
     Stop,
 }
@@ -145,7 +96,8 @@ pub struct SessionThread<P> {
     waker: Arc<Mutex<Option<Waker>>>,
     /// The ink edits answered and not yet in the file, as the thread last counted them.
     unwritten: Arc<AtomicUsize>,
-    /// The writes asked of the thread that it has not finished: ink edits and hidden marks.
+    /// The writes asked of the thread that it has not finished: ink edits, hidden marks and
+    /// jobs.
     asked: Arc<AtomicUsize>,
     thread: Option<JoinHandle<()>>,
 }
@@ -239,6 +191,15 @@ impl<P: Send + 'static> SessionThread<P> {
         let _ = self.commands.send(Command::SetInk { slide, edits });
     }
 
+    /// Runs `job` on the session in the order the commands were given: the thread answers
+    /// [`Event::Done`] with `id`, and the snapshot of the build ([`Event::Built`]) when the job
+    /// succeeded. The window keeps drawing the snapshot before until then.
+    pub fn run(&self, id: RequestId, job: Job) {
+        self.asked.fetch_add(1, Ordering::AcqRel);
+        // A thread that ended takes no job, and its window is told by the events ending.
+        let _ = self.commands.send(Command::Run { id, job });
+    }
+
     /// Builds the deck in `selection` from now on ([`Session::set_variant`]); the thread answers
     /// [`Event::Variant`] and the snapshot of the build ([`Event::Built`]).
     pub fn set_variant(&self, selection: VariantSelection) {
@@ -289,26 +250,26 @@ impl<P> Worker<P> {
     }
 
     fn run(self, opening: Opening, fonts: Option<Arc<AppFonts>>, progress: Arc<BuildProgress>) {
-        let opened = match opening {
-            Opening::Folder(root) => {
-                Session::view_following(&root, fonts, Some(progress)).map_err(OpenError::Session)
-            }
-            Opening::Pptx(file, limits) => Session::view_pptx_following(
-                PackageOrigin::File(file),
-                &limits,
-                fonts,
-                Some(progress),
-            )
-            .map_err(OpenError::Doc),
-            Opening::PptxUnlocked(file, limits, unlocking) => Session::view_pptx_unlocked(
-                PackageOrigin::File(file),
-                &limits,
-                &unlocking,
-                fonts,
-                Some(progress),
-            )
-            .map_err(OpenError::Doc),
-        };
+        let opened =
+            match opening {
+                Opening::Folder(root) => Session::view_following(&root, fonts, Some(progress))
+                    .map_err(OpenError::Session),
+                Opening::Pptx(file, limits) => Session::view_pptx_following(
+                    PackageOrigin::File(file),
+                    &limits,
+                    fonts,
+                    Some(progress),
+                )
+                .map_err(OpenError::Doc),
+                Opening::PptxUnlocked(file, limits, unlocking) => Session::view_pptx_unlocked(
+                    PackageOrigin::File(file),
+                    &limits,
+                    &unlocking,
+                    fonts,
+                    Some(progress),
+                )
+                .map_err(OpenError::Doc),
+            };
         let mut session = match opened {
             Ok(session) => session,
             Err(e) => {
@@ -443,6 +404,17 @@ impl<P> Worker<P> {
                         return;
                     }
                     if !self.unsaved(session) {
+                        return;
+                    }
+                }
+                Ok(Command::Run { id, job }) => {
+                    let result = job(session);
+                    self.asked.fetch_sub(1, Ordering::AcqRel);
+                    let kept = result.is_ok();
+                    if !self.send(Event::Done { id, result }) {
+                        return;
+                    }
+                    if kept && !self.send(Event::Built(Snapshot::take(session, self.describe))) {
                         return;
                     }
                 }
