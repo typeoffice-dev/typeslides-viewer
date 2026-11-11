@@ -23,13 +23,14 @@
 //! waits for the writes first. At most [`UNWRITTEN_LIMIT`] edits wait for the writer: the edit
 //! past it waits for the writes before it is made.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::Path;
 
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_doc::write_by_rename;
-use slideglance_doc::{InkEdit, ink_part, slide_ink_edit};
+use slideglance_doc::{AssetError, InkChange, InkEdit, Sources, ink_part, slide_ink_edit};
+use slideglance_model::assets::{DeckFiles, FileBytes};
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_pptx::{InkPartEdit, ReadLimits, set_slide_ink};
 
@@ -121,30 +122,8 @@ impl Session {
             true => self.finish_ink_writes(),
             false => self.settle_ink_writes(),
         }
-        let taken = self.package_names();
-        let built = match (&self.built, &self.problem) {
-            (Some(built), None) => built,
-            _ => return Err(SessionError::Unbuilt),
-        };
-        let change = slide_ink_edit(built, &self.files, slide, edits, &|asset| {
-            taken.contains(&ink_part(asset))
-        })
-        .map_err(SessionError::Ink)?;
-        let mut changes: Vec<Change> = change
-            .patches
-            .iter()
-            .map(|p| {
-                Change::Patch(SourcePatch {
-                    file: p.file.clone(),
-                    range: p.range.clone(),
-                    text: p.text.clone(),
-                })
-            })
-            .collect();
-        changes.extend(change.files.iter().map(|(file, bytes)| Change::Write {
-            file: file.clone(),
-            bytes: bytes.clone(),
-        }));
+        let (changes, mut made) = self.ink_changes(&[(slide, edits)])?;
+        let change = made.pop().ok_or(SessionError::Unbuilt)?;
         #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
         let mut saved = InkSaved {
             saved: self.saved_to(),
@@ -199,6 +178,118 @@ impl Session {
             saved.saved = Saved::FileSignatureDropped;
         }
         Ok(saved)
+    }
+
+    /// Applies each slide's edits to its ink as one step of the history: one undo takes the
+    /// whole change back. Each slide's change is the one [`Session::set_slide_ink`] makes of
+    /// the same edits (the same InkML part and ink element); the deck is built once, which
+    /// builds again the slides whose sources changed. Refused, with nothing changed, as
+    /// [`Session::set_slide_ink`] refuses any of the slides, and for a session that only views
+    /// its deck ([`SessionError::Viewing`]), which keeps ink slide by slide.
+    pub fn set_ink_of_slides(
+        &mut self,
+        slides: &[(usize, &[InkEdit])],
+    ) -> Result<Vec<String>, SessionError> {
+        self.writable()?;
+        let (changes, made) = self.ink_changes(slides)?;
+        if !changes.is_empty() {
+            self.change(changes, Origin::Edit, Vec::new())?;
+        }
+        Ok(made.into_iter().flat_map(|c| c.added).collect())
+    }
+
+    /// The changes of the sources that apply each slide's edits to its ink, in the order they
+    /// apply, with each slide's change in the order `slides` names them. The source files are
+    /// taken in the order `slides` first names them, and within one file the slides from the
+    /// one whose source stands last back to the first, each read from the sources the ones
+    /// before it changed: a slide's change never moves where another slide's source stands,
+    /// and a part one adds is a name the next does not take. Slides kept one by one in that
+    /// order with [`Session::set_slide_ink`] make the same files.
+    fn ink_changes(
+        &mut self,
+        slides: &[(usize, &[InkEdit])],
+    ) -> Result<(Vec<Change>, Vec<InkChange>), SessionError> {
+        let taken = self.package_names();
+        let built = match (&self.built, &self.problem) {
+            (Some(built), None) => built,
+            _ => return Err(SessionError::Unbuilt),
+        };
+        let place = |slide: usize| {
+            built
+                .sites
+                .slides
+                .get(slide)
+                .and_then(|site| site.source.as_ref())
+                .map(|s| (s.file.clone(), s.line, s.column))
+        };
+        // The files in the order `slides` first names them, and within a file the slides from
+        // the last source back to the first.
+        let mut files: Vec<Option<String>> = Vec::new();
+        let placed: Vec<(usize, Option<(String, u32, u32)>)> = slides
+            .iter()
+            .map(|&(slide, _)| {
+                let at = place(slide);
+                let file = at.as_ref().map(|(f, _, _)| f.clone());
+                if !files.contains(&file) {
+                    files.push(file);
+                }
+                (slide, at)
+            })
+            .collect();
+        let mut order: Vec<usize> = (0..slides.len()).collect();
+        order.sort_by(|&a, &b| {
+            let file = |i: usize| {
+                let named = placed[i].1.as_ref().map(|(f, _, _)| f.clone());
+                files.iter().position(|f| *f == named)
+            };
+            file(a)
+                .cmp(&file(b))
+                .then_with(|| placed[b].1.cmp(&placed[a].1))
+        });
+        let mut overlay = Overlay {
+            base: &self.files,
+            changed: BTreeMap::new(),
+        };
+        let mut changes = Vec::new();
+        let mut made: Vec<Option<InkChange>> = vec![None; slides.len()];
+        for at in order {
+            let (slide, edits) = slides[at];
+            let change = slide_ink_edit(built, &overlay, slide, edits, &|asset| {
+                taken.contains(&ink_part(asset))
+            })
+            .map_err(SessionError::Ink)?;
+            for p in &change.patches {
+                let text = overlay
+                    .text(&p.file)
+                    .ok_or_else(|| SessionError::BadPath(p.file.clone()))?;
+                let mut text = text;
+                if !text.is_char_boundary(p.range.start)
+                    || !text.is_char_boundary(p.range.end)
+                    || p.range.end > text.len()
+                    || p.range.start > p.range.end
+                {
+                    return Err(SessionError::BadPath(p.file.clone()));
+                }
+                text.replace_range(p.range.clone(), &p.text);
+                overlay
+                    .changed
+                    .insert(p.file.clone(), Some(text.into_bytes()));
+                changes.push(Change::Patch(SourcePatch {
+                    file: p.file.clone(),
+                    range: p.range.clone(),
+                    text: p.text.clone(),
+                }));
+            }
+            for (file, bytes) in &change.files {
+                overlay.changed.insert(file.clone(), bytes.clone());
+                changes.push(Change::Write {
+                    file: file.clone(),
+                    bytes: bytes.clone(),
+                });
+            }
+            made[at] = Some(change);
+        }
+        Ok((changes, made.into_iter().flatten().collect()))
     }
 
     /// Writes the ink of the PPTX file the session views on a thread of its own from now on:
@@ -454,4 +545,47 @@ fn write_package(
         write_by_rename(file, &written.bytes).map_err(io)?;
     }
     Ok((Stamp::of(file).map_err(io)?, !written.warnings.is_empty()))
+}
+
+/// The session's files with the changes of the slides an ink change took before, read as the
+/// sources of the next slide.
+struct Overlay<'f> {
+    base: &'f Sources,
+    /// The files changed so far, `None` for one taken out.
+    changed: BTreeMap<String, Option<Vec<u8>>>,
+}
+
+impl Overlay<'_> {
+    /// The text of `file` as the changes so far left it.
+    fn text(&self, file: &str) -> Option<String> {
+        let bytes = self.read(file).ok()?;
+        String::from_utf8(bytes.to_vec()).ok()
+    }
+}
+
+impl DeckFiles for Overlay<'_> {
+    fn paths(&self) -> Box<dyn Iterator<Item = &str> + '_> {
+        let base = DeckFiles::paths(self.base).filter(|p| !self.changed.contains_key(*p));
+        let added = self
+            .changed
+            .iter()
+            .filter(|(_, bytes)| bytes.is_some())
+            .map(|(p, _)| p.as_str());
+        Box::new(base.chain(added))
+    }
+
+    fn contains(&self, path: &str) -> bool {
+        match self.changed.get(path) {
+            Some(bytes) => bytes.is_some(),
+            None => DeckFiles::contains(self.base, path),
+        }
+    }
+
+    fn read(&self, path: &str) -> Result<FileBytes<'_>, AssetError> {
+        match self.changed.get(path) {
+            Some(Some(bytes)) => Ok(FileBytes::Borrowed(bytes)),
+            Some(None) => Err(AssetError::Unknown(path.to_owned())),
+            None => DeckFiles::read(self.base, path),
+        }
+    }
 }

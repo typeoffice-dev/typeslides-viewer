@@ -23,6 +23,9 @@ breaking change to it. Versions follow the workspace's.
   `Session::open_following(root, fonts, progress)` (`Session::open` is the same without progress);
   a folder another session writes is answered `Event::Opened(Err(OpenError::Session(
   SessionError::Locked { holder })))`.
+- `Session::set_ink_of_slides(&[(slide, &[InkEdit])])` keeps several slides' ink as one step of
+  the history of a session that writes its deck, built once; each slide's change is the one
+  `Session::set_slide_ink` makes of the same edits.
 - `Snapshot::changes` (the slides whose applied values changed, `Session::take_changes`),
   `Snapshot::holds_package` and `Snapshot::package_changed`. `Snapshot::take` takes both change
   lists once per build; nothing else empties them.

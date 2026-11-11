@@ -1090,3 +1090,77 @@ fn an_ink_part_the_editor_changes_is_read_again_as_an_outside_edit_of_its_slide(
     );
     equals_full_build(&viewer);
 }
+
+/// The show's ink kept on several slides of a deck a session writes is one step of its
+/// history, built once, each slide changed as keeping its ink alone changes it; one undo takes
+/// the whole keep back.
+#[test]
+fn ink_kept_on_several_slides_is_one_step_and_each_slide_as_kept_alone() {
+    let first = [InkEdit::Add {
+        traces: vec![stroke(2_540_160.0)],
+    }];
+    let second = [InkEdit::Add {
+        traces: vec![stroke(3_810_240.0), stroke(5_080_320.0)],
+    }];
+    let mut s = Session::from_files(imported(), ENTRY, None);
+    let (steps, work) = (s.history().entries().len(), s.work());
+    let added = s
+        .set_ink_of_slides(&[(0, &first[..]), (1, &second[..])])
+        .unwrap();
+    assert_eq!(added.len(), 2, "one part per slide: {added:?}");
+    assert_eq!(parts(s.built()), vec![1, 1]);
+    assert_eq!(s.history().entries().len(), steps + 1, "one step");
+    let after = s.work();
+    assert_eq!(after.builds - work.builds, 1, "built once");
+    assert_eq!(
+        after.slides_built - work.slides_built,
+        2,
+        "the two slides with strokes"
+    );
+    equals_full_build(&s);
+
+    // Each slide alone, kept one after the other, writes the same files.
+    let mut alone = Session::from_files(imported(), ENTRY, None);
+    alone.set_slide_ink(0, &first).unwrap();
+    alone.set_slide_ink(1, &second).unwrap();
+    let mut paths: Vec<&str> = s.files().paths();
+    paths.sort_unstable();
+    let mut alone_paths: Vec<&str> = alone.files().paths();
+    alone_paths.sort_unstable();
+    assert_eq!(paths, alone_paths);
+    for path in paths {
+        assert_eq!(
+            s.files().read(path).unwrap().to_vec(),
+            alone.files().read(path).unwrap().to_vec(),
+            "{path}"
+        );
+    }
+
+    assert!(s.undo().unwrap());
+    assert_eq!(parts(s.built()), vec![0, 0], "one undo takes both back");
+    equals_full_build(&s);
+}
+
+/// A keep one slide of which cannot take changes nothing, and a session that views its deck
+/// keeps ink slide by slide.
+#[test]
+fn ink_kept_on_several_slides_is_refused_whole() {
+    let edits = [InkEdit::Add {
+        traces: vec![stroke(2_540_160.0)],
+    }];
+    let mut s = Session::from_files(imported(), ENTRY, None);
+    let steps = s.history().entries().len();
+    let refused = s.set_ink_of_slides(&[(0, &edits[..]), (9, &edits[..])]);
+    assert!(
+        matches!(refused, Err(SessionError::Ink(InkEditError::NoSlide(9)))),
+        "{refused:?}"
+    );
+    assert_eq!(parts(s.built()), vec![0, 0], "nothing kept");
+    assert_eq!(s.history().entries().len(), steps);
+
+    let mut viewer = Session::view_files(imported(), ENTRY, None);
+    assert!(matches!(
+        viewer.set_ink_of_slides(&[(0, &edits[..])]),
+        Err(SessionError::Viewing)
+    ));
+}
