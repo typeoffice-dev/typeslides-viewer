@@ -16,6 +16,7 @@ slideglance-doc.workspace = true
 slideglance-registry.workspace = true
 slideglance-pptx.workspace = true
 slideglance-font.workspace = true
+slideglance-lang.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 notify.workspace = true

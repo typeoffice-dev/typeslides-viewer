@@ -15,6 +15,12 @@ breaking change to it. Versions follow the workspace's.
 
 ### Added
 
+- `Session::value_source(element, path)` answers where a value of the evaluated tree was written
+  and its chip (`slideglance_lang::ValueSource`), read through a `slideglance_lang::SourceIndex`
+  the session brings to each tree it installs, in the same step; `Session::source_index_work` and
+  `Session::source_index_held` give what the index did and holds. `ValueSourceError` says why
+  there is no answer: no evaluated tree (`Unevaluated`), a document variant other than the default
+  (`Variant`, refused), or the query's own refusal (`Query`).
 - `SessionThread::run(id, job)` runs a `Job` (`Box<dyn FnOnce(&mut Session) -> Result<(),
   SessionError> + Send>`) on the session in the order of the thread's other commands and answers
   `Event::Done { id, result }`, followed by `Event::Built` when the job succeeded. `Event`,
