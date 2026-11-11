@@ -594,3 +594,49 @@ fn a_drop_in_a_layout_is_one_edit_that_rebuilds_and_redraws_one_slide() {
     let c = s.layout.frame(&plan(s, "c")).unwrap();
     assert!(a.x > c.x, "{a:?} {c:?}");
 }
+
+/// The layout names the elements whose text the build fits, which a composing overlay fits
+/// again as the build will: a layout item, and a free shape that asks to shrink its text or
+/// to resize to it. A shape that states its fitted values without asking, and one with no
+/// autofit, are drawn as written.
+#[test]
+fn the_layout_names_the_elements_whose_text_the_build_fits() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/layout");
+    let mut files = slideglance_doc::read_folder(&root).unwrap();
+    let slide = r#"import { Box, P, Shape, Slide, TextBox } from "@slideglance/components";
+
+export default function Second() {
+  return (
+    <Slide layout="blank" key="second">
+      <Box key="row2" position="absolute" inset="1cm auto auto 1cm" width="16cm" height="4cm"
+           flexDirection="row" gap="1cm">
+        <TextBox key="item" width="6cm" height="3cm"><P>Item words</P></TextBox>
+      </Box>
+      <TextBox key="shrink" autofit="shrink"
+               frame={{ x: "1cm", y: "8cm", width: "6cm", height: "1.5cm" }}>
+        <P>Words that ask the build to shrink them</P>
+      </TextBox>
+      <TextBox key="grow" autofit="shape" frame={{ x: "8cm", y: "8cm", width: "6cm" }}>
+        <P>Words that ask the box to fit them</P>
+      </TextBox>
+      <TextBox key="stated" shape={{ txBody: { bodyPr: { normAutofit: { fontScale: "62.5%" } } } }}
+               frame={{ x: "15cm", y: "8cm", width: "6cm", height: "1.5cm" }}>
+        <P>Words drawn at the scale they state</P>
+      </TextBox>
+      <Shape key="plain" geometry="rect" frame={{ x: "22cm", y: "8cm", width: "4cm", height: "3cm" }} />
+    </Slide>
+  );
+}
+"#;
+    files.insert("slides/second.tsx".into(), slide.as_bytes().to_vec());
+    let session = Session::from_files(files, ENTRY, Some(app_fonts()));
+    assert!(session.problem().is_none(), "{:?}", session.problem());
+    let layout = SlideLayout::of(session.built().unwrap(), 1).unwrap();
+    let refits = |key: &str| layout.refits(&NodeKey::new(key).unwrap());
+    // A box with one item draws the item in its place.
+    assert!(refits("second/0"), "the layout item");
+    assert!(refits("second/1"), "the shape asking to shrink");
+    assert!(refits("second/2"), "the shape asking to resize");
+    assert!(!refits("second/3"), "the shape stating its scale");
+    assert!(!refits("second/4"), "the shape with no autofit");
+}

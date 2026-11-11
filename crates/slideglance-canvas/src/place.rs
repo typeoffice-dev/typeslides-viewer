@@ -9,9 +9,9 @@
 //! the build that redrew the slide, as the canvas draws the slide again
 //! ([`crate::CanvasState::invalidate`]).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use slideglance_doc::Built;
+use slideglance_doc::{Built, autofit_placed};
 use slideglance_draw::{NodeKey, Point, Rect};
 use slideglance_layout::{Arrangement, Axis, Frame, Laid, NodeKind};
 use slideglance_registry::layout::{Element, PartRef, PlanKey};
@@ -74,6 +74,8 @@ pub struct SlideLayout {
     /// group.
     plans: BTreeMap<NodeKey, PlanKey>,
     elements: BTreeMap<PlanKey, NodeKey>,
+    /// The drawn elements whose text the build fits ([`autofit_placed`]).
+    refits: BTreeSet<NodeKey>,
 }
 
 impl SlideLayout {
@@ -104,11 +106,16 @@ impl SlideLayout {
             }
         }
         let elements = plans.iter().map(|(k, p)| (p.clone(), k.clone())).collect();
+        let refits = autofit_placed(built, index)
+            .iter()
+            .filter_map(|l| key_at(l))
+            .collect();
         Some(SlideLayout {
             slide,
             laid: info.laid.clone(),
             plans,
             elements,
+            refits,
         })
     }
 
@@ -116,6 +123,13 @@ impl SlideLayout {
     #[must_use]
     pub fn plan(&self, key: &NodeKey) -> Option<&PlanKey> {
         self.plans.get(key)
+    }
+
+    /// Whether the build fits the text of the drawn element `key` (a `Box` leaf, or a shape
+    /// that asks for `autofit`), which a composing overlay then fits again as the build will.
+    #[must_use]
+    pub fn refits(&self, key: &NodeKey) -> bool {
+        self.refits.contains(key)
     }
 
     /// The drawn element the layout node `plan` stands for.
