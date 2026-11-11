@@ -14,6 +14,11 @@ breaking change to it. Versions follow the workspace's.
 
 ### Added
 
+- `SessionThread::run(id, job)` runs a `Job` (`Box<dyn FnOnce(&mut Session) -> Result<(),
+  SessionError> + Send>`) on the session in the order of the thread's other commands and answers
+  `Event::Done { id, result }`, followed by `Event::Built` when the job succeeded. `Event`,
+  `OpenError`, `Job` and `RequestId` build on every target. `Event::Done` is a new variant: a
+  match over `Event` takes it.
 - `Snapshot::changes` (the slides whose applied values changed, `Session::take_changes`),
   `Snapshot::holds_package` and `Snapshot::package_changed`. `Snapshot::take` takes both change
   lists once per build; nothing else empties them.

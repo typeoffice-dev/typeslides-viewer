@@ -209,6 +209,8 @@ impl Viewer {
                     self.ink_unsaved(&reason);
                 }
                 Event::InkSignatureDropped => self.ink_signature_dropped(),
+                // A job this window asked: the build that follows is its own.
+                Event::Done { result, .. } => self.own_build = result.is_ok(),
                 // A variant this window picked is no change from outside either.
                 Event::Variant(_) => self.own_build = true,
                 Event::Waiting => self.refresh.waiting = true,

@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use common::deck_copy;
 use slideglance_doc::{Axis, CONFIG, DocError, VariantSelection};
 use slideglance_model::assets::DeckFiles;
-use slideglance_session::{Event, Opening, QUIET, SessionThread, Snapshot};
+use slideglance_session::{Event, Opening, QUIET, SessionError, SessionThread, Snapshot};
 
 /// How long the tests wait for an event before they call it lost.
 const PATIENCE: Duration = Duration::from_secs(30);
@@ -41,6 +41,7 @@ fn next_built(thread: &SessionThread<String>) -> Snapshot<String> {
         Some(Event::Ink { .. }) => panic!("no ink was asked to change"),
         Some(Event::InkUnsaved { .. }) => panic!("no ink was written"),
         Some(Event::InkSignatureDropped) => panic!("no ink was written"),
+        Some(Event::Done { .. }) => panic!("no job was run"),
         Some(Event::Unverified { .. }) => panic!("no package was viewed"),
         None => panic!("no build came"),
     }
@@ -289,4 +290,57 @@ fn font_files_read_again_k_times_let_the_earlier_ones_go() {
     let held = earlier.iter().filter(|w| w.upgrade().is_some()).count();
     assert_eq!(held, 1, "only the last font files are held");
     assert_eq!(Arc::strong_count(s.font_files()), 1, "by the session alone");
+}
+
+#[test]
+fn a_job_the_viewing_session_cannot_take_answers_its_reason_and_builds_nothing() {
+    let root = deck_copy("background-job-refused");
+    let (thread, _) = start(&root);
+    thread.run(7, Box::new(|session| session.edit(&[])));
+    match thread.wait_event(PATIENCE) {
+        Some(Event::Done { id, result }) => {
+            assert_eq!(id, 7);
+            assert!(
+                matches!(result, Err(SessionError::Viewing)),
+                "a deck opened for viewing takes no edit: {result:?}"
+            );
+        }
+        _ => panic!("the job was not answered"),
+    }
+    let more = events_within(&thread, QUIET * 2);
+    assert!(more.is_empty(), "a refused job builds nothing");
+}
+
+#[test]
+fn jobs_run_in_the_order_given_each_answered_then_built() {
+    let root = deck_copy("background-job-order");
+    let (thread, _) = start(&root);
+    let (sent, values) = std::sync::mpsc::channel();
+    for id in 1..=3 {
+        let sent = sent.clone();
+        thread.run(
+            id,
+            Box::new(move |session| {
+                let slides = session.built().map_or(0, |b| b.deck.slides.len());
+                sent.send((id, slides)).map_err(|_| SessionError::Unbuilt)
+            }),
+        );
+    }
+    let mut events = Vec::new();
+    while events.len() < 6 {
+        match thread.wait_event(PATIENCE) {
+            Some(Event::Done { id, result }) => {
+                assert!(result.is_ok());
+                events.push(format!("done {id}"));
+            }
+            Some(Event::Built(_)) => events.push("built".to_owned()),
+            _ => panic!("a job was not answered: {events:?}"),
+        }
+    }
+    assert_eq!(
+        events,
+        ["done 1", "built", "done 2", "built", "done 3", "built"]
+    );
+    let read: Vec<(u64, usize)> = values.try_iter().collect();
+    assert_eq!(read, [(1, 2), (2, 2), (3, 2)], "each job read the session");
 }
