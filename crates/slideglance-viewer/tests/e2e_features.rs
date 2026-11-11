@@ -291,11 +291,18 @@ fn the_frames_kittests_draw_are_in_the_mockup_list() {
 
 /// Every item is covered by a scenario or waits for a task, never both; whatever is shipped
 /// (a command the viewer carries, a frame a kittest draws) is covered; every entry names an
-/// item of the list, and a waiting entry names a plan task.
+/// item of the list, and a waiting entry names a plan task. A frame only a host app turns on
+/// (`host_only`) is held by its kittest and needs neither.
 #[test]
 fn every_feature_has_a_scenario_or_the_task_that_builds_it() {
     let items = items();
     let coverage = json("coverage.json");
+    let host_only: BTreeSet<&str> = coverage["host_only"]
+        .as_array()
+        .expect("host_only is a list")
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
     let mut covered: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut failures = Vec::new();
     for (scenario, spec) in coverage["scenarios"]
@@ -347,7 +354,9 @@ fn every_feature_has_a_scenario_or_the_task_that_builds_it() {
             (None, Some(task)) if *shipped => failures.push(format!(
                 "{item} is shipped but has no scenario (waits for {task})"
             )),
-            (None, None) => failures.push(format!("{item} has no scenario and no task")),
+            (None, None) if !host_only.contains(item.as_str()) => {
+                failures.push(format!("{item} has no scenario and no task"));
+            }
             _ => {}
         }
     }
