@@ -225,7 +225,7 @@ impl Session {
         // The files in the order `slides` first names them, and within a file the slides from
         // the last source back to the first.
         let mut files: Vec<Option<String>> = Vec::new();
-        let placed: Vec<(usize, Option<(String, u32, u32)>)> = slides
+        let placed: Vec<(usize, Option<SourcePlace>)> = slides
             .iter()
             .map(|&(slide, _)| {
                 let at = place(slide);
@@ -546,6 +546,9 @@ fn write_package(
     }
     Ok((Stamp::of(file).map_err(io)?, !written.warnings.is_empty()))
 }
+
+/// Where a slide's source stands: its file, line and column.
+type SourcePlace = (String, u32, u32);
 
 /// The session's files with the changes of the slides an ink change took before, read as the
 /// sources of the next slide.

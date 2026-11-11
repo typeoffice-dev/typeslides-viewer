@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use common::deck_copy;
 use slideglance_doc::DocError;
 use slideglance_session::{
-    Event, OpenError, Opening, Origin, QUIET, Session, SessionError, SessionThread, Snapshot,
+    Event, Job, OpenError, Opening, Origin, QUIET, Session, SessionError, SessionThread, Snapshot,
     SourcePatch,
 };
 
@@ -48,9 +48,7 @@ fn events_within(thread: &SessionThread<String>, span: Duration) -> Vec<Event<St
 }
 
 /// A job retitling slide two as one edit of its source.
-fn retitle_job(
-    title: &'static str,
-) -> Box<dyn FnOnce(&mut Session) -> Result<(), SessionError> + Send> {
+fn retitle_job(title: &'static str) -> Job {
     Box::new(move |session| {
         let file = "slides/two.tsx";
         let text = String::from_utf8(session.files().read(file).unwrap().to_vec()).unwrap();
