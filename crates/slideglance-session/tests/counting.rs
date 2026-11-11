@@ -121,7 +121,8 @@ fn entry_of(order: &[usize]) -> String {
 }
 
 #[test]
-fn reorders_additions_removals_a_failed_build_and_fonts_read_what_every_slide_compared_finds() {
+fn reorders_additions_removals_a_failed_build_and_a_font_file_read_what_every_slide_compared_finds()
+{
     let mut s = Session::from_files(common::deck_of(6), ENTRY, None);
     let set = |order: Vec<usize>| {
         move |s: &mut Session| {
@@ -160,16 +161,15 @@ fn reorders_additions_removals_a_failed_build_and_fonts_read_what_every_slide_co
         },
         "the keys told apart again",
     );
+    let builds = s.work().builds;
     agrees(
         &mut s,
         |s| s.set_file("fonts/extra.ttf", Some(vec![1, 2, 3])).unwrap(),
         "a font file arrives",
     );
-    let builds = s.work().builds;
-    agrees(&mut s, Session::faces_arrived, "the app's faces arrived");
     assert!(
         s.work().builds > builds,
-        "the faces arriving built the deck again"
+        "a font file arriving builds the deck again"
     );
     agrees(
         &mut s,
