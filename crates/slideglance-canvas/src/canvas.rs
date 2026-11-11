@@ -23,7 +23,8 @@ use slideglance_raster::ImageCache;
 use slideglance_render::RenderOptions;
 
 use crate::ahead::Need;
-use crate::drawn::{Ahead, CanvasError, DrawnSlide, SlideCache};
+use crate::composed::{ComposeWork, ComposedSlide, composition_range, wanted};
+use crate::drawn::{Ahead, CanvasError, DrawnSlide, SlideCache, picture_scale};
 use crate::edit::{Drag, Dragged, EditState, Handle, Intent, Trigger, Words, box_of, top_level};
 use crate::handle::handles;
 use crate::highlight::Highlight;
@@ -81,6 +82,8 @@ pub struct CanvasState {
     /// How edit mode's overlay is drawn, or that it is not drawn.
     pub overlay_style: OverlayStyle,
     cache: SlideCache,
+    /// The slide shown drawn with the edits of words not built yet.
+    composed: ComposedSlide,
     played: PlayedCache,
     /// When and where read mode's last primary press was, to tell a double click where the
     /// host gives no click counts.
@@ -88,6 +91,8 @@ pub struct CanvasState {
     /// The click count the system gave each primary press since the last frame, in order
     /// ([`CanvasState::press_counts`]).
     click_counts: VecDeque<u32>,
+    /// Where the input method's candidates were last placed while words are edited.
+    ime_rect: Option<Rect>,
 }
 
 impl CanvasState {
@@ -125,6 +130,13 @@ impl CanvasState {
     /// The cache of the show's played slides, to set the time its animated GIFs stand at.
     pub fn played_mut(&mut self) -> &mut PlayedCache {
         &mut self.played
+    }
+
+    /// What drawing the edits of words not built yet has cost since the canvas was made: the
+    /// elements drawn again alone and the boxes of the picture rastered again.
+    #[must_use]
+    pub fn compose_work(&self) -> ComposeWork {
+        self.composed.work()
     }
 
     /// The drawings and pictures kept.
@@ -349,19 +361,42 @@ impl Overlay {
             && let Some(body) = slide.body(&w.key, w.cell)
         {
             let selected = w.selection();
-            overlay.selection = body
-                .selection_rects(selected)
-                .iter()
-                .map(|r| r.quad.corners.map(screen))
-                .collect();
-            if selected.is_empty() {
-                overlay.caret = body
-                    .caret(w.cursor.pos)
-                    .map(|c| [screen(c.from), screen(c.to)]);
+            match &w.composition {
+                // The words are drawn with the composition in place of the selection: it is
+                // underlined, its clause being converted more thickly, the caret stands after
+                // it, and the input method's candidates go to the clause or, without one, to
+                // the caret.
+                Some(c) => {
+                    let (range, active) =
+                        composition_range(selected.start, &c.text, c.active.as_ref());
+                    overlay.composition = body
+                        .composition_marks(range, active)
+                        .iter()
+                        .map(|m| ([screen(m.from), screen(m.to)], m.active))
+                        .collect();
+                    overlay.caret = body
+                        .caret(range.end)
+                        .map(|c| [screen(c.from), screen(c.to)]);
+                    overlay.ime_caret = body
+                        .caret(active.map_or(range.end, |a| a.start))
+                        .map(|c| [screen(c.from), screen(c.to)]);
+                }
+                None => {
+                    overlay.selection = body
+                        .selection_rects(selected)
+                        .iter()
+                        .map(|r| r.quad.corners.map(screen))
+                        .collect();
+                    if selected.is_empty() {
+                        overlay.caret = body
+                            .caret(w.cursor.pos)
+                            .map(|c| [screen(c.from), screen(c.to)]);
+                    }
+                    overlay.ime_caret = body
+                        .caret(w.cursor.pos)
+                        .map(|c| [screen(c.from), screen(c.to)]);
+                }
             }
-            overlay.ime_caret = body
-                .caret(w.cursor.pos)
-                .map(|c| [screen(c.from), screen(c.to)]);
         }
         overlay
     }
@@ -851,15 +886,17 @@ impl<'a, 'o> Canvas<'a, 'o> {
         }
         // A played position is drawn already; the element under the pointer is read off the
         // slide at rest either way.
+        let mut picture_size = None;
         let picture = match played {
             true => None,
             false => match state
                 .cache
                 .picture(ui.ctx(), self.deck, self.index, &options, scale)
             {
-                Ok((texture, _)) => {
+                Ok((texture, pixels)) => {
                     let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
                     painter.image(texture, t.slide_rect(size), uv, Color32::WHITE);
+                    picture_size = Some(pixels);
                     Some(texture)
                 }
                 Err(e) => {
@@ -868,6 +905,9 @@ impl<'a, 'o> Canvas<'a, 'o> {
                 }
             },
         };
+        // The pixels the edits of words not built yet change lie over the picture and under
+        // everything drawn after it; they are known once this frame's input is taken.
+        let composed_slot = (self.mode == Mode::Edit).then(|| painter.add(Shape::Noop));
         for h in &state.highlights {
             h.paint(&painter, |x, y| t.to_screen(x, y), t.scale);
         }
@@ -883,18 +923,41 @@ impl<'a, 'o> Canvas<'a, 'o> {
             }
             return out;
         }
+        let base = drawn;
+        let composed = |state: &mut CanvasState| {
+            let wanted = wanted(&state.edit);
+            state.composed.drawn(
+                self.deck,
+                self.index,
+                &base,
+                &options,
+                (wanted, self.layout),
+            )
+        };
+        let mut drawn = match composed(state) {
+            Ok(d) => d,
+            Err(e) => {
+                out.error = Some(e);
+                return out;
+            }
+        };
         out.hovered = pointer.and_then(|p| {
             let (x, y) = t.to_slide(p);
             drawn.target(x, y, zoomed).map(|hit| hit.key)
         });
 
-        let laid = Laid {
-            drawn: &drawn,
-            layout: self.layout,
-        };
-        let slide: &dyn Answers = &laid;
         let handle_size = state.overlay_style.handle_size;
-        let before = Overlay::of(&state.edit, slide, &t, size, None).with_handle_size(handle_size);
+        let before = Overlay::of(
+            &state.edit,
+            &Laid {
+                drawn: &drawn,
+                layout: self.layout,
+            },
+            &t,
+            size,
+            None,
+        )
+        .with_handle_size(handle_size);
         // The modifiers held at the press and the place it landed, as the press event reports
         // them: the pointer can have moved on by the time this frame is drawn.
         let press = Pointed::of_frame(ui).into_iter().find_map(|e| match e {
@@ -910,9 +973,30 @@ impl<'a, 'o> Canvas<'a, 'o> {
             let handle = before.handle_at(p);
             let (x, y) = t.to_slide(p);
             let target = drawn.target(x, y, zoomed);
+            let slide = Laid {
+                drawn: &drawn,
+                layout: self.layout,
+            };
             out.intents
-                .extend(state.edit.press(slide, target, (x, y), handle, modifiers));
+                .extend(state.edit.press(&slide, target, (x, y), handle, modifiers));
         }
+        // Each event reads the words as the events before it left them.
+        let recompose = |state: &mut CanvasState, out: &mut CanvasOutput| match composed(state) {
+            Ok(d) => Some(d),
+            Err(e) => {
+                out.error = Some(e);
+                None
+            }
+        };
+        let Some(now) = recompose(state, &mut out) else {
+            return out;
+        };
+        drawn = now;
+        let laid = Laid {
+            drawn: &drawn,
+            layout: self.layout,
+        };
+        let slide: &dyn Answers = &laid;
         let at = out.response.interact_pointer_pos().or(pointer);
         let modifiers = ui.input(|i| i.modifiers);
         if ui.input(|i| i.pointer.primary_down())
@@ -939,41 +1023,94 @@ impl<'a, 'o> Canvas<'a, 'o> {
             };
             ui.memory_mut(|m| m.set_focus_lock_filter(out.response.id, filter));
             for event in ui.input(|i| i.filtered_events(&filter)) {
+                let Some(now) = recompose(state, &mut out) else {
+                    return out;
+                };
+                let slide = Laid {
+                    drawn: &now,
+                    layout: self.layout,
+                };
                 out.intents
-                    .extend(state.edit.event(&event, slide, |k| drawn.holds_text(k)));
+                    .extend(state.edit.event(&event, &slide, |k| now.holds_text(k)));
             }
-        } else if let Some(words) = &mut state.edit.editing {
+        } else if state.edit.editing.is_some() {
             // Keyboard focus left the words while an input method was composing.
-            out.intents.extend(words.end(Trigger::FocusLost));
+            out.intents.extend(state.edit.interrupt(Trigger::FocusLost));
+        }
+        // An edit settled between frames hands out the one waiting after it.
+        out.intents.extend(state.edit.next_edit());
+        let Some(drawn) = recompose(state, &mut out) else {
+            return out;
+        };
+        let slide = Laid {
+            drawn: &drawn,
+            layout: self.layout,
+        };
+        if let (Some(slot), Some(pixels)) = (composed_slot, picture_size) {
+            let side = ui.ctx().input(|i| i.max_texture_side) as f64;
+            let drawn_at = (picture_scale(size, scale, side), pixels);
+            let (x0, y0) = t.to_slide(rect.min);
+            let (x1, y1) = t.to_slide(rect.max);
+            let shown = SlideRect::new(x0, y0, x1 - x0, y1 - y0);
+            match state
+                .composed
+                .picture(ui.ctx(), drawn_at, shown, state.cache.images())
+            {
+                Ok(Some((texture, place))) => {
+                    let r = t.slide_rect(size);
+                    let at =
+                        |u: f32, v: f32| pos2(r.min.x + u * r.width(), r.min.y + v * r.height());
+                    let screen = Rect::from_min_max(
+                        at(place.min.x, place.min.y),
+                        at(place.max.x, place.max.y),
+                    );
+                    let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+                    let mut mesh = Mesh::with_texture(texture.id());
+                    mesh.add_rect_with_uv(screen, uv, Color32::WHITE);
+                    painter.set(slot, Shape::mesh(mesh));
+                }
+                Ok(None) => {}
+                Err(e) => out.error = Some(e),
+            }
         }
         let dragged = at.and_then(|p| {
             state
                 .edit
-                .dragged_with(slide, t.to_slide(p), zoomed, modifiers)
+                .dragged_with(&slide, t.to_slide(p), zoomed, modifiers)
         });
-        out.overlay = Overlay::of(&state.edit, slide, &t, size, dragged.as_ref())
+        out.overlay = Overlay::of(&state.edit, &slide, &t, size, dragged.as_ref())
             .with_handle_size(handle_size);
         out.overlay.paint(&painter, picture, &state.overlay_style);
-        // An input method places its candidates beside the caret while words are edited.
+        // An input method places its candidates beside the caret while words are edited, and
+        // stays asked for as long as they are: without an answer the platform turns it off
+        // and drops what it composes. Where the body answers no caret the candidates keep the
+        // place they had, else go to the words' frame.
         let interrupt = state
             .edit
             .editing
             .as_mut()
             .is_some_and(Words::take_interrupt);
-        if let Some([a, b]) = out
-            .overlay
-            .ime_caret
-            .or_else(|| out.overlay.composition.last().map(|(segment, _)| *segment))
-            && out.response.has_focus()
-        {
+        if state.edit.editing.is_some() && out.response.has_focus() {
+            let answered = out
+                .overlay
+                .ime_caret
+                .or_else(|| out.overlay.composition.last().map(|(segment, _)| *segment))
+                .map(|[a, b]| Rect::from_two_pos(a, b));
+            let cursor_rect = answered
+                .or(state.ime_rect)
+                .or_else(|| out.overlay.editing.map(|q| Rect::from_points(&q)))
+                .unwrap_or(rect);
+            state.ime_rect = Some(cursor_rect);
             ui.ctx().output_mut(|o| {
                 o.ime = Some(IMEOutput {
                     purpose: IMEPurpose::Normal,
                     rect,
-                    cursor_rect: Rect::from_two_pos(a, b),
+                    cursor_rect,
                     should_interrupt_composition: interrupt,
                 });
             });
+        } else {
+            state.ime_rect = None;
         }
         out
     }

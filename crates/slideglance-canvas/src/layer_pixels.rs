@@ -130,6 +130,37 @@ fn reach_of(item: &Item, at: Affine) -> Reach {
     }
 }
 
+/// What the group keyed `key` among `items` (at any depth, each group's transform taken in)
+/// can draw, in slide px; `None` when no group is so keyed or it draws nothing.
+pub(crate) fn reach_of_key(items: &[Item], key: &str) -> Option<SlideRect> {
+    fn find(items: &[Item], key: &str, at: Affine) -> Option<Reach> {
+        items.iter().find_map(|item| match item {
+            Item::Group(g) if g.key.as_ref().is_some_and(|k| k.as_str() == key) => {
+                Some(reach_of(item, at))
+            }
+            Item::Group(g) => find(&g.items, key, at.then(g.transform)),
+            _ => None,
+        })
+    }
+    match find(items, key, Affine::IDENTITY)? {
+        Reach::Inside(r) => Some(r),
+        Reach::Nothing => None,
+    }
+}
+
+/// The items of `items` that can draw inside `r` (slide px), in order: the others leave every
+/// pixel there as it is, so drawing these alone gives the same pixels there.
+pub(crate) fn items_reaching(items: &[Item], r: SlideRect) -> Vec<Item> {
+    items
+        .iter()
+        .filter(|item| match reach_of(item, Affine::IDENTITY) {
+            Reach::Inside(b) => intersect(b, r).is_some(),
+            Reach::Nothing => false,
+        })
+        .cloned()
+        .collect()
+}
+
 fn inflate(r: SlideRect, by: f64) -> SlideRect {
     SlideRect::new(r.x - by, r.y - by, r.width + 2.0 * by, r.height + 2.0 * by)
 }

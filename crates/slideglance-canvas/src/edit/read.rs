@@ -39,8 +39,8 @@ impl EditState {
                 _ => words.cell,
             };
             if let Some(body) = slide.body(&words.key, cell) {
-                let (ended, pos) = words.end_before(Trigger::Click, body.hit(point(at)));
-                out.extend(ended);
+                let pos = body.hit(point(at));
+                out.extend(words.end(Trigger::Click));
                 if cell == words.cell {
                     words.place(pos, modifiers.shift);
                 } else {
