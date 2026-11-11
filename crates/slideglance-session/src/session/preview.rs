@@ -251,19 +251,9 @@ impl Session {
     fn install(&mut self, built: Result<Built, DocError>) {
         match built {
             Ok(built) => {
-                let old = self.built.take();
-                let (changes, drawn) = match &old {
-                    Some(old) => {
-                        let applied = PartChanges::between(old, &built);
-                        let drawn = PartChanges::drawn_between(old, &built, &applied);
-                        (applied, drawn)
-                    }
-                    None => (PartChanges::everything(), PartChanges::everything()),
-                };
-                self.part_changes.merge(changes);
-                self.drawn_changes.merge(drawn);
-                self.built = Some(built);
-                self.problem = None;
+                // A preview and the whole after it are each read from every file.
+                self.fonts_stale = true;
+                self.take_built(built);
             }
             Err(e) => {
                 self.part_changes.merge(PartChanges::everything());

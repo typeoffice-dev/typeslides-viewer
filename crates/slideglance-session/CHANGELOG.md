@@ -5,8 +5,18 @@ breaking change to it. Versions follow the workspace's.
 
 ## Unreleased
 
+### Changed
+
+- `Snapshot::files` (every file of the deck) is replaced by `Snapshot::font_files`, an
+  `Arc<FontFiles>` of the deck's own font files under `fonts/`, which the session reads again only
+  when a build was told a font file changed (`Session::font_files`) and every snapshot shares until
+  then. A snapshot no longer copies the module sources.
+
 ### Added
 
+- `Snapshot::changes` (the slides whose applied values changed, `Session::take_changes`),
+  `Snapshot::holds_package` and `Snapshot::package_changed`. `Snapshot::take` takes both change
+  lists once per build; nothing else empties them.
 - `Session::edit_changes(&[Change])` applies file creation, deletion, text patches and writes of
   files that are not text as one step of the history, atomically, with one build.
   `Session::evaluated()` lends the tree the last build evaluated from the files held.

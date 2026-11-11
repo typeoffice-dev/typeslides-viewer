@@ -3,16 +3,18 @@
 //! session lives on another thread ([`crate::SessionThread`]) holds the snapshots it is sent;
 //! one whose session it owns takes a snapshot after each build ([`Snapshot::take`]).
 //!
-//! Bound: the deck, the sites where its elements were written, the package's slide names and the
-//! font set are shared, not copied; the files are a
-//! clone of the module sources and of the other files' shared store; the unread fonts are one
-//! entry per font part or file the deck supplies; the variant settings shared; the placed problems one entry per diagnostic
-//! of a build that failed.
+//! Bound: the deck, the sites where its elements were written, the package's slide names, the
+//! font set and the font files are shared, not copied (the session makes the font files again
+//! only when a font file of the deck changed, [`Session::font_files`]); the unread fonts are one
+//! entry per font part or file the deck supplies; the variant settings shared; the placed
+//! problems one entry per diagnostic of a build that failed; the changes one entry per slide
+//! the builds since the snapshot before changed. Nothing else in a snapshot grows with the
+//! number of slides or with the module sources.
 
 use std::sync::Arc;
 
 use slideglance_doc::{
-    DocError, FolderFace, PlacedDiagnostic, Sources, UnreadFace, VariantSelection, VariantSettings,
+    DocError, FolderFace, PlacedDiagnostic, UnreadFace, VariantSelection, VariantSettings,
 };
 use slideglance_font::AppFonts;
 use slideglance_model::deck::Deck;
@@ -21,6 +23,7 @@ use slideglance_registry::Sites;
 
 use crate::Session;
 use crate::cache::PartChanges;
+use crate::font_files::FontFiles;
 use crate::lock::Holder;
 use crate::session::PackageNames;
 use crate::state::{BuildState, SourceState};
@@ -37,8 +40,9 @@ pub struct Snapshot<P> {
     /// What names the slides of the PPTX package viewed, as a locator names them; `None` for a
     /// deck folder.
     pub package: Option<Arc<PackageNames>>,
-    /// The deck's files as they were built.
-    pub files: Sources,
+    /// The deck's own font files as the last build that succeeded read them: what its text is
+    /// drawn through beside its embedded faces and the app font set ([`Session::font_files`]).
+    pub font_files: Arc<FontFiles>,
     /// The app font set the deck is measured in.
     pub fonts: Option<Arc<AppFonts>>,
     /// Where the deck's linked pictures are read from ([`Session::linked`]).
@@ -60,8 +64,16 @@ pub struct Snapshot<P> {
     pub writer: Option<Holder>,
     /// Where the deck is read from.
     pub source: SourceState,
-    /// The slides whose drawing changed since the snapshot before.
+    /// The slides whose drawing changed since the snapshot before
+    /// ([`Session::take_drawn_changes`]), for a canvas to draw again.
     pub drawn_changes: PartChanges,
+    /// The slides whose applied values changed since the snapshot before
+    /// ([`Session::take_changes`]), for a cache of values computed from them to drop.
+    pub changes: PartChanges,
+    /// Whether the session holds a PPTX package read from memory ([`Session::holds_package`]).
+    pub holds_package: bool,
+    /// Whether a change waits to be written into that package ([`Session::package_changed`]).
+    pub package_changed: bool,
     /// The deck's document variants ([`Session::variants`]).
     pub variants: Arc<VariantSettings>,
     /// The document variant the deck was built in ([`Session::variant`]).
@@ -69,17 +81,19 @@ pub struct Snapshot<P> {
 }
 
 impl<P> Snapshot<P> {
-    /// What `session` holds now, its drawn changes taken, its problems said by `describe`.
+    /// What `session` holds now, its changes taken, its problems said by `describe`. Costs
+    /// nothing that grows with the deck: what it holds of the build is shared, and the changes
+    /// are the slides the builds since the snapshot before changed.
     pub fn take(session: &mut Session, describe: fn(&DocError) -> P) -> Self {
         let drawn_changes = session.take_drawn_changes();
-        session.take_changes();
+        let changes = session.take_changes();
         let state = session.state();
         let (build, writer, source) = (state.build, state.writer.cloned(), state.source);
         Snapshot {
             deck: session.built().map(|b| Arc::clone(&b.deck)),
             sites: session.built().map(|b| Arc::clone(&b.sites)),
             package: session.package().cloned(),
-            files: session.files().clone(),
+            font_files: Arc::clone(session.font_files()),
             fonts: session.fonts().cloned(),
             linked: session.linked().cloned(),
             unread_faces: session
@@ -97,6 +111,9 @@ impl<P> Snapshot<P> {
             writer,
             source,
             drawn_changes,
+            changes,
+            holds_package: session.holds_package(),
+            package_changed: session.package_changed(),
             variants: Arc::clone(session.variants()),
             variant: session.variant().clone(),
         }
