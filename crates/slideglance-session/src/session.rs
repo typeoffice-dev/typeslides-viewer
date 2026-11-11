@@ -305,8 +305,21 @@ impl Session {
     /// when they are loaded.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn open(root: &Path, fonts: Option<Arc<AppFonts>>) -> Result<Self, SessionError> {
+        Session::open_following(root, fonts, None)
+    }
+
+    /// [`Session::open`], its first build reporting its step and the slides it built into
+    /// `progress`, which another thread reads ([`BuildState::of`]); the builds after it
+    /// report nothing. The write lock is taken before anything is read, so a deck another
+    /// session writes is refused at once.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn open_following(
+        root: &Path,
+        fonts: Option<Arc<AppFonts>>,
+        progress: Option<Arc<BuildProgress>>,
+    ) -> Result<Self, SessionError> {
         let lock = WriteLock::acquire(root)?;
-        Session::from_folder(root, fonts, Some(lock), None)
+        Session::from_folder(root, fonts, Some(lock), progress)
     }
 
     /// Opens the deck folder `root` to view it: watches it, reads its files and builds them

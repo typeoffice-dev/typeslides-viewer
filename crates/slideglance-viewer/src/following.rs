@@ -125,7 +125,7 @@ impl Viewer {
         let fonts = self.opening.fonts.clone();
         let unlocking = match &opening {
             Opening::PptxUnlocked(_, _, unlocking) => unlocking.clone(),
-            Opening::Folder(_) | Opening::Pptx(..) => Unlocking::default(),
+            Opening::Folder(_) | Opening::Write(_) | Opening::Pptx(..) => Unlocking::default(),
         };
         let Ok(thread) = SessionThread::start(opening, fonts, reason::doc_error) else {
             return false;

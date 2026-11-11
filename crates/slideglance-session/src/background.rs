@@ -54,6 +54,10 @@ pub const QUIET: Duration = Duration::from_millis(500);
 pub enum Opening {
     /// A deck folder, viewed ([`Session::view`]).
     Folder(PathBuf),
+    /// A deck folder, opened to write it under its write lock ([`Session::open`]); refused
+    /// with the holder named when another session writes it
+    /// (`SessionError::Locked`).
+    Write(PathBuf),
     /// A PPTX file, imported within these limits ([`Session::view_pptx`]).
     Pptx(PathBuf, ReadLimits),
     /// A PPTX file that may be encrypted with a password, decrypted with what the
@@ -253,6 +257,8 @@ impl<P> Worker<P> {
         let opened =
             match opening {
                 Opening::Folder(root) => Session::view_following(&root, fonts, Some(progress))
+                    .map_err(OpenError::Session),
+                Opening::Write(root) => Session::open_following(&root, fonts, Some(progress))
                     .map_err(OpenError::Session),
                 Opening::Pptx(file, limits) => Session::view_pptx_following(
                     PackageOrigin::File(file),
