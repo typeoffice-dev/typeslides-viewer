@@ -6,10 +6,12 @@
 mod common;
 
 use std::path::Path;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use common::deck_copy;
 use slideglance_doc::{Axis, CONFIG, DocError, VariantSelection};
+use slideglance_model::assets::DeckFiles;
 use slideglance_session::{Event, Opening, QUIET, SessionThread, Snapshot};
 
 /// How long the tests wait for an event before they call it lost.
@@ -66,10 +68,9 @@ fn retitle(root: &Path, title: &str) {
 
 fn holds_title(snapshot: &Snapshot<String>, title: &str) -> bool {
     snapshot
-        .files
-        .modules()
-        .get("slides/two.tsx")
-        .is_some_and(|bytes| String::from_utf8_lossy(bytes).contains(title))
+        .deck
+        .as_ref()
+        .is_some_and(|deck| format!("{deck:?}").contains(title))
 }
 
 #[test]
@@ -218,4 +219,74 @@ fn a_variant_picked_is_answered_then_built_and_writes_nothing() {
         events_within(&thread, QUIET * 3).is_empty(),
         "the pick wrote nothing for the watch to take"
     );
+}
+
+#[test]
+fn a_snapshot_shares_the_font_files_until_a_build_reads_a_changed_one() {
+    let mut s = common::session();
+    let first = Snapshot::<String>::take(&mut s, describe);
+    s.set_file("slides/one.tsx", Some(retitled_one(&s, "Edited")))
+        .unwrap();
+    let second = Snapshot::<String>::take(&mut s, describe);
+    assert!(
+        Arc::ptr_eq(&first.font_files, &second.font_files),
+        "no font file changed, so the files are not read again"
+    );
+    s.set_file("fonts/extra.ttf", Some(vec![1, 2, 3])).unwrap();
+    let third = Snapshot::<String>::take(&mut s, describe);
+    assert!(
+        !Arc::ptr_eq(&second.font_files, &third.font_files),
+        "a font file arrived, so the files are read again"
+    );
+    assert!(third.font_files.contains("fonts/extra.ttf"));
+    s.set_file("img/extra.png", Some(common::blue_png()))
+        .unwrap();
+    let fourth = Snapshot::<String>::take(&mut s, describe);
+    assert!(
+        Arc::ptr_eq(&third.font_files, &fourth.font_files),
+        "a picture is not a font file"
+    );
+}
+
+/// The source of `slides/one.tsx` with its title replaced by `title`.
+fn retitled_one(s: &slideglance_session::Session, title: &str) -> Vec<u8> {
+    let source = String::from_utf8(s.files().read("slides/one.tsx").unwrap().to_vec()).unwrap();
+    source.replace("분기 보고", title).into_bytes()
+}
+
+#[test]
+fn a_snapshot_takes_the_changes_of_the_builds_since_the_one_before() {
+    let mut s = common::session();
+    let _ = Snapshot::<String>::take(&mut s, describe);
+    s.set_file("slides/one.tsx", Some(retitled_one(&s, "Edited")))
+        .unwrap();
+    let edited = Snapshot::<String>::take(&mut s, describe);
+    assert_eq!(edited.changes.slides.iter().collect::<Vec<_>>(), ["one"]);
+    assert_eq!(
+        edited.drawn_changes.slides.iter().collect::<Vec<_>>(),
+        ["one"]
+    );
+    assert!(!edited.changes.all && !edited.drawn_changes.all);
+    let again = Snapshot::<String>::take(&mut s, describe);
+    assert!(
+        again.changes.is_empty() && again.drawn_changes.is_empty(),
+        "each build's changes are taken once"
+    );
+}
+
+/// Changing a font file K times leaves the session holding the font files of the last change
+/// alone: each earlier set is let go once no snapshot holds it.
+#[test]
+fn font_files_read_again_k_times_let_the_earlier_ones_go() {
+    let mut s = common::session();
+    let mut earlier = Vec::new();
+    for k in 0..20u8 {
+        s.set_file("fonts/extra.ttf", Some(vec![k, 1, 2, 3]))
+            .unwrap();
+        let snapshot = Snapshot::<String>::take(&mut s, describe);
+        earlier.push(Arc::downgrade(&snapshot.font_files));
+    }
+    let held = earlier.iter().filter(|w| w.upgrade().is_some()).count();
+    assert_eq!(held, 1, "only the last font files are held");
+    assert_eq!(Arc::strong_count(s.font_files()), 1, "by the session alone");
 }

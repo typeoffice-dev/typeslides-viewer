@@ -10,7 +10,8 @@ use slideglance_doc::steps::block_on;
 use slideglance_doc::{
     AssetError, Axis, BuildProgress, Built, CONFIG, Changed, DiagnosticPlace, DocError, Evaluated,
     Files, ImportForm, ImportOptions, Memo, PlacedDiagnostic, Sources, VariantSelection,
-    VariantSettings, Work, deck_config, import_pptx_deferred, place_diagnostics, variant_settings,
+    VariantSettings, Work, deck_config, import_pptx_deferred, is_font_path, place_diagnostics,
+    variant_settings,
 };
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_doc::{LinkedReader, disk_path, read_deck_file, remove_deck_file, write_deck_file};
@@ -21,6 +22,7 @@ use slideglance_pptx::{PackageOrigin, ReadLimits, Unlocking};
 
 use crate::SessionError;
 use crate::cache::PartChanges;
+use crate::font_files::FontFiles;
 use crate::history::{Change, ElementPatches, Entry, History, Origin, Part, PartError};
 use crate::lock::Holder;
 #[cfg(not(target_arch = "wasm32"))]
@@ -153,6 +155,10 @@ pub struct Session {
     /// The slides whose drawing the builds since the last [`Session::take_drawn_changes`]
     /// changed.
     drawn_changes: PartChanges,
+    /// The font files of the last build that succeeded ([`Session::font_files`]).
+    font_files: Arc<FontFiles>,
+    /// Whether a font file changed since `font_files` was read.
+    fonts_stale: bool,
     /// Whether the session only views the deck: it takes changes made from outside and
     /// refuses every change of its own.
     viewing: bool,
@@ -240,6 +246,8 @@ impl Session {
             changed: Changed::All,
             part_changes: PartChanges::default(),
             drawn_changes: PartChanges::default(),
+            font_files: FontFiles::none(),
+            fonts_stale: true,
             viewing: false,
             variant: VariantSelection::default(),
             variants: Arc::default(),
@@ -1329,6 +1337,32 @@ impl Session {
         }
     }
 
+    /// Takes `built` as the session's build: the slides it changed, and the font files it was
+    /// made with where one changed since they were read.
+    pub(crate) fn take_built(&mut self, built: Built) {
+        let (changes, drawn) = match &self.built {
+            Some(old) => {
+                let applied = PartChanges::between(old, &built);
+                let drawn = PartChanges::drawn_between(old, &built, &applied);
+                (applied, drawn)
+            }
+            None => (PartChanges::everything(), PartChanges::everything()),
+        };
+        self.part_changes.merge(changes);
+        self.drawn_changes.merge(drawn);
+        self.built = Some(built);
+        self.problem = None;
+        if std::mem::take(&mut self.fonts_stale) {
+            self.font_files = FontFiles::read(&self.files, &self.font_files);
+        }
+    }
+
+    /// The deck's own font files as the last build that succeeded read them: the files under
+    /// its `fonts/` folder, shared until a build reads a changed one.
+    pub fn font_files(&self) -> &Arc<FontFiles> {
+        &self.font_files
+    }
+
     /// Builds the files through the fast path, in the variant viewed.
     fn build(&mut self) {
         block_on(self.build_stepping());
@@ -1340,6 +1374,10 @@ impl Session {
         let config_read = match &changed {
             Changed::All => true,
             Changed::Files(paths) => paths.contains(CONFIG),
+        };
+        self.fonts_stale |= match &changed {
+            Changed::All => true,
+            Changed::Files(paths) => paths.iter().any(|p| is_font_path(p)),
         };
         if config_read {
             self.read_variants();
@@ -1355,20 +1393,7 @@ impl Session {
             )
             .await
         {
-            Ok(built) => {
-                let (changes, drawn) = match &self.built {
-                    Some(old) => {
-                        let applied = PartChanges::between(old, &built);
-                        let drawn = PartChanges::drawn_between(old, &built, &applied);
-                        (applied, drawn)
-                    }
-                    None => (PartChanges::everything(), PartChanges::everything()),
-                };
-                self.part_changes.merge(changes);
-                self.drawn_changes.merge(drawn);
-                self.built = Some(built);
-                self.problem = None;
-            }
+            Ok(built) => self.take_built(built),
             Err(e) => self.problem = Some(e),
         }
         // The build shares the files' store: one release covers the files, the build the memo

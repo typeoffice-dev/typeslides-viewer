@@ -16,7 +16,7 @@ use slideglance_doc::{Built, ENTRY, InkEdit};
 use slideglance_model::ink::{InkBrush, InkPoint, InkTrace};
 use slideglance_model::schema::p;
 use slideglance_pptx::{PackageOrigin, ReadLimits, Unlocking, encrypt, is_encrypted, unlock};
-use slideglance_session::{Session, SessionError};
+use slideglance_session::{Session, SessionError, Snapshot};
 
 fn package() -> Vec<u8> {
     slideglance_doc::export_pptx(&deck_files(), ENTRY, None).unwrap()
@@ -548,4 +548,19 @@ fn a_protected_package_opened_though_its_integrity_failed_is_never_sealed_again(
         Err(SessionError::Unverified)
     ));
     assert!(s.package_changed(), "the change still waits");
+}
+
+/// A snapshot says whether the session holds a package from memory and whether a change waits
+/// to be written into it.
+#[test]
+fn a_snapshot_says_whether_a_change_waits_for_the_package() {
+    let mut s = viewed(&package());
+    let first = Snapshot::<String>::take(&mut s, |e| e.to_string());
+    assert!(first.holds_package && !first.package_changed);
+    s.set_slides_hidden(&BTreeSet::from([0]), true).unwrap();
+    let hidden = Snapshot::<String>::take(&mut s, |e| e.to_string());
+    assert!(hidden.holds_package && hidden.package_changed);
+    let mut folder = common::session();
+    let none = Snapshot::<String>::take(&mut folder, |e| e.to_string());
+    assert!(!none.holds_package && !none.package_changed);
 }

@@ -33,6 +33,7 @@
 #[cfg(not(target_arch = "wasm32"))]
 mod background;
 mod cache;
+mod font_files;
 mod history;
 mod lock;
 mod patch;
@@ -49,6 +50,7 @@ use std::path::PathBuf;
 #[cfg(not(target_arch = "wasm32"))]
 pub use background::{Event, OpenError, Opening, QUIET, SessionThread};
 pub use cache::{AppliedCache, NodePath, PartChanges};
+pub use font_files::FontFiles;
 pub use history::{
     Change, ElementPatches, Entry, HISTORY_LIMIT, History, Origin, Part, PartError, TYPING_PAUSE,
 };

@@ -17,7 +17,7 @@ use slideglance_registry::Sites;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_session::SourceState;
 use slideglance_session::{
-    BuildState, Holder, PackageNames, PartChanges, Session, Snapshot, Sources,
+    BuildState, FontFiles, Holder, PackageNames, PartChanges, Session, Snapshot,
 };
 
 use crate::build_state::{BuildError, build_errors};
@@ -86,10 +86,10 @@ impl Shown {
         &self.snapshot.variant
     }
 
-    /// The presentation's files as they were built.
+    /// The presentation's own font files as its last build read them.
     #[must_use]
-    pub fn files(&self) -> &Sources {
-        &self.snapshot.files
+    pub fn font_files(&self) -> &Arc<FontFiles> {
+        &self.snapshot.font_files
     }
 
     /// Where the presentation's linked pictures are read from.
