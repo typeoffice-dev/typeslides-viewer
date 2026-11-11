@@ -185,7 +185,7 @@ use slideglance_render::UiLanguage;
 use slideglance_session::DRAIN_INTERVAL;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_session::SessionThread;
-use slideglance_session::{FontFiles, Holder, Session};
+use slideglance_session::{Holder, Session};
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::following::{PendingOpen, Refresh};
@@ -449,10 +449,6 @@ pub struct Viewer {
     /// The font files under the deck folder's `fonts/` the build shown was measured with, which
     /// the next build's are compared with ([`Viewer::rebuilt`]).
     folder_seen: Vec<FolderFace>,
-    /// The font files and the app font set, with its generation, the deck's faces in `fonts`
-    /// were made from: they are made again only when one of these changes or a build changes
-    /// every slide.
-    fonts_made_of: Option<FontsMadeOf>,
     view: View,
     slide: usize,
     /// The index and key of the slide shown when the last drain began, so a build that drops
@@ -700,7 +696,6 @@ impl Default for Viewer {
             installed_seen: InstalledSeen::default(),
             installed_changed: None,
             folder_seen: Vec::new(),
-            fonts_made_of: None,
             view: View::Normal,
             slide: 0,
             slide_seen: None,
@@ -1391,37 +1386,15 @@ impl Viewer {
             self.canvas.invalidate(changes.all, &changes.slides);
         }
         let drawn = render_language(self.l10n.language());
-        let made_of = FontsMadeOf {
-            files: Arc::clone(session.font_files()),
-            app: session.fonts().cloned(),
-            generation: session.fonts().map_or(0, |f| f.generation()),
-        };
-        match session.built() {
-            None => {
-                self.fonts = None;
-                self.fonts_made_of = None;
-            }
-            Some(built) => {
-                let kept = !changes.all
-                    && self.fonts.is_some()
-                    && self
-                        .fonts_made_of
-                        .as_ref()
-                        .is_some_and(|m| m.same(&made_of));
-                if !kept {
-                    self.fonts = Some(DeckFonts::new(
-                        &built.deck,
-                        &**session.font_files(),
-                        session.fonts(),
-                    ));
-                    self.fonts_made_of = Some(made_of);
-                }
-                if let Some(Ok(fonts)) = &mut self.fonts {
+        self.fonts = session.built().map(|built| {
+            DeckFonts::new(&built.deck, &**session.font_files(), session.fonts()).map(
+                |mut fonts| {
                     fonts.set_ui_language(drawn);
                     fonts.set_linked(session.linked().cloned());
-                }
-            }
-        }
+                    fonts
+                },
+            )
+        });
         // A font file that arrived under the deck folder's `fonts/` since the build before, or
         // left it, is a font change like an installed one: the slides whose text named one of
         // its families are drawn again, in the faces read now.
@@ -1655,22 +1628,4 @@ fn shown_in_show(deck: &Deck, index: usize) -> bool {
     deck.slides
         .get(index)
         .is_some_and(|s| s.slide.show != Some(false))
-}
-
-/// What the deck's faces ([`DeckFonts`]) were made from.
-struct FontsMadeOf {
-    files: Arc<FontFiles>,
-    app: Option<Arc<AppFonts>>,
-    generation: u64,
-}
-
-impl FontsMadeOf {
-    fn same(&self, other: &FontsMadeOf) -> bool {
-        let same_app = match (&self.app, &other.app) {
-            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
-            (None, None) => true,
-            _ => false,
-        };
-        Arc::ptr_eq(&self.files, &other.files) && same_app && self.generation == other.generation
-    }
 }
