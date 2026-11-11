@@ -16,6 +16,7 @@ use slideglance_doc::{
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_doc::{LinkedReader, disk_path, read_deck_file, remove_deck_file, write_deck_file};
 use slideglance_font::AppFonts;
+use slideglance_lang::SourceIndex;
 use slideglance_model::assets::ASSET_BUDGET;
 use slideglance_model::linked::LinkedSource;
 use slideglance_pptx::{PackageOrigin, ReadLimits, Unlocking};
@@ -38,6 +39,7 @@ use crate::watch::{DRAIN_INTERVAL, FolderWatch, Report, Waker};
 mod held;
 mod hidden;
 mod preview;
+mod source_index;
 pub use preview::{Completed, Completion};
 mod ink;
 #[cfg(not(target_arch = "wasm32"))]
@@ -193,6 +195,12 @@ pub struct Session {
     /// The browser folder a writing session in the browser writes ([`Session::open_browser`]).
     #[cfg(target_arch = "wasm32")]
     browser: Option<BrowserPlace>,
+    /// The value chip query's index, brought to each tree the session installs
+    /// ([`Session::value_source`]).
+    source_index: SourceIndex,
+    /// The files written since `source_index` was last brought to a tree: `None` once a build
+    /// of every file came between.
+    index_changed: Option<BTreeSet<String>>,
 }
 
 /// What a locator names a viewed package's slides by (`slideglance_doc::DeckOrigin::Package`):
@@ -274,6 +282,8 @@ impl Session {
             inks: ink::InkWrites::default(),
             #[cfg(target_arch = "wasm32")]
             browser: None,
+            source_index: SourceIndex::default(),
+            index_changed: None,
         }
     }
 
@@ -1608,6 +1618,11 @@ impl Session {
             }
             Err(e) => self.problem = Some(e),
         }
+        // The index follows the tree in the step that installs it.
+        self.update_source_index(match &changed {
+            Changed::All => None,
+            Changed::Files(paths) => Some(paths),
+        });
         // The build shares the files' store: one release covers the files, the build the memo
         // keeps and the one the session shows.
         self.files.release();

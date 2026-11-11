@@ -73,6 +73,7 @@ pub use session::{InkLost, UNWRITTEN_LIMIT};
 pub use slide_keys::{ChangeWork, SlideKeys};
 pub use slideglance_doc::{BuildPhase, BuildProgress, Changed, Sources, Work};
 use slideglance_doc::{HiddenError, InkEditError};
+use slideglance_lang::QueryError;
 use slideglance_model::assets::AssetError;
 use slideglance_pptx::{InkError, ShownError};
 pub use snapshot::Snapshot;
@@ -163,6 +164,35 @@ impl fmt::Display for SessionError {
 }
 
 impl std::error::Error for SessionError {}
+
+/// Why [`Session::value_source`] gives no answer.
+#[derive(Debug)]
+pub enum ValueSourceError {
+    /// No tree stands for the files held: the deck was never built, or its files fail before
+    /// evaluation, or the rest of a first build after its preview is still being made.
+    Unevaluated,
+    /// The session builds in a document variant other than the default, whose tree carries
+    /// values the variant's files write; the query answers in the default variant only.
+    Variant,
+    /// The query refused: no element at the path.
+    Query(QueryError),
+}
+
+impl fmt::Display for ValueSourceError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ValueSourceError::Unevaluated => {
+                f.write_str("no evaluated tree stands for the deck's current sources")
+            }
+            ValueSourceError::Variant => {
+                f.write_str("values are found in the default document variant only")
+            }
+            ValueSourceError::Query(e) => write!(f, "{e}"),
+        }
+    }
+}
+
+impl std::error::Error for ValueSourceError {}
 
 impl From<PatchError> for SessionError {
     fn from(e: PatchError) -> Self {

@@ -262,5 +262,7 @@ impl Session {
                 self.problem = Some(e);
             }
         }
+        // A preview and the whole after it are each read from every file.
+        self.update_source_index(None);
     }
 }
