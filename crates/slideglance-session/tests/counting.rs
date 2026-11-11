@@ -80,11 +80,6 @@ fn agrees(s: &mut Session, step: impl FnOnce(&mut Session), what: &str) {
     let applied = PartChanges::between(&old, &new);
     let drawn = PartChanges::drawn_between(&old, &new, &applied);
     let (got_applied, got_drawn) = (s.take_changes(), s.take_drawn_changes());
-    if old.deck == new.deck && got_applied.is_empty() {
-        // A build that gave the kept build again changed nothing.
-        assert!(got_drawn.is_empty(), "{what}");
-        return;
-    }
     assert_eq!(got_applied, applied, "{what}: applied");
     assert_eq!(got_drawn, drawn, "{what}: drawn");
 }
@@ -170,7 +165,12 @@ fn reorders_additions_removals_a_failed_build_and_fonts_read_what_every_slide_co
         |s| s.set_file("fonts/extra.ttf", Some(vec![1, 2, 3])).unwrap(),
         "a font file arrives",
     );
+    let builds = s.work().builds;
     agrees(&mut s, Session::faces_arrived, "the app's faces arrived");
+    assert!(
+        s.work().builds > builds,
+        "the faces arriving built the deck again"
+    );
     agrees(
         &mut s,
         |s| {
@@ -188,4 +188,21 @@ fn reorders_additions_removals_a_failed_build_and_fonts_read_what_every_slide_co
         |s| s.edit(&[retitle(s, 2, "After")]).unwrap(),
         "one edit after",
     );
+}
+
+/// Reordering the deck K times leaves the session holding the index of the last order alone:
+/// each earlier index is let go once no snapshot holds it.
+#[test]
+fn k_reorders_hold_one_slide_key_index() {
+    let mut s = Session::from_files(common::deck_of(6), ENTRY, None);
+    let mut earlier = Vec::new();
+    for k in 0..12 {
+        let order: Vec<usize> = (0..6).map(|i| (i + k) % 6).collect();
+        s.set_file(ENTRY, Some(entry_of(&order).into_bytes()))
+            .unwrap();
+        earlier.push(Arc::downgrade(s.slide_keys()));
+    }
+    let held = earlier.iter().filter(|w| w.upgrade().is_some()).count();
+    assert_eq!(held, 1, "only the last index is held");
+    assert_eq!(s.slide_keys().len(), 6);
 }

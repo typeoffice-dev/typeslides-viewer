@@ -10,7 +10,7 @@
 //! programs changed ([`crate::Session::outside_poll`], [`BrowserPoll::read`]) every
 //! [`crate::QUIET`] while it is idle.
 //!
-//! Bound: one modification time per file of the folder; the paths a change touched until the
+//! Bound: one modification time and size per file of the folder; the paths a change touched until the
 //! host takes them; the lock and its holder record while the session lives.
 
 use std::cell::RefCell;
@@ -57,14 +57,14 @@ enum Kind {
     Private,
 }
 
-/// A deck folder in the browser, with the modification time of each file as the session last
-/// read or wrote it.
+/// A deck folder in the browser, with the modification time and size of each file as the
+/// session last read or wrote it.
 #[derive(Clone)]
 pub struct BrowserFolder {
     handle: FileSystemDirectoryHandle,
     kind: Kind,
     name: String,
-    modified: Rc<RefCell<BTreeMap<String, f64>>>,
+    modified: Rc<RefCell<BTreeMap<String, Mark>>>,
 }
 
 impl BrowserFolder {
@@ -129,7 +129,7 @@ impl BrowserFolder {
         let mut modified = BTreeMap::new();
         for (path, handle) in self.list().await? {
             let file = file_of(&handle, &path).await?;
-            modified.insert(path.clone(), file.last_modified());
+            modified.insert(path.clone(), Mark::of(&file));
             files.insert(path.clone(), bytes_of(&file, &path).await?);
         }
         *self.modified.borrow_mut() = modified;
@@ -221,7 +221,7 @@ impl BrowserFolder {
         let file = file_of(&handle, path).await?;
         self.modified
             .borrow_mut()
-            .insert(path.to_owned(), file.last_modified());
+            .insert(path.to_owned(), Mark::of(&file));
         Ok(())
     }
 
@@ -243,6 +243,23 @@ impl BrowserFolder {
             }
         }
         Ok((Some(folder), name))
+    }
+}
+
+/// What tells a file's content changed without reading it: its modification time and size. A
+/// program that keeps a file's time but changes its length is still seen.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Mark {
+    at: f64,
+    size: f64,
+}
+
+impl Mark {
+    fn of(file: &File) -> Mark {
+        Mark {
+            at: file.last_modified(),
+            size: file.size(),
+        }
     }
 }
 
@@ -311,7 +328,8 @@ pub struct BrowserPoll {
 }
 
 impl BrowserPoll {
-    /// The files whose modification time differs from the one recorded, with their bytes now,
+    /// The files whose modification time or size differs from the one recorded, with their
+    /// bytes now,
     /// and `None` for the files recorded that the folder no longer has; records the times read.
     ///
     /// # Errors
@@ -323,7 +341,7 @@ impl BrowserPoll {
         let mut seen = BTreeSet::new();
         for (path, handle) in listed {
             let file = file_of(&handle, &path).await?;
-            let at = file.last_modified();
+            let at = Mark::of(&file);
             seen.insert(path.clone());
             let known = self.folder.modified.borrow().get(&path).copied();
             if known == Some(at) {

@@ -44,6 +44,17 @@ process.on("exit", stop);
 
 let browser;
 let code = 1;
+// A run stopped from outside closes Chrome and the runner before it ends, as one that finishes.
+for (const signal of ["SIGTERM", "SIGINT"]) {
+  process.on(signal, async () => {
+    try {
+      await browser?.close();
+    } finally {
+      stop();
+      process.exit(130);
+    }
+  });
+}
 try {
   const url = await new Promise((resolve, reject) => {
     let seen = "";

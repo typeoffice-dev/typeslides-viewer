@@ -1164,3 +1164,33 @@ fn ink_kept_on_several_slides_is_refused_whole() {
         Err(SessionError::Viewing)
     ));
 }
+
+/// A slide named twice in one keep takes both lists of edits in the order given, as keeping the
+/// two lists together on the slide does.
+#[test]
+fn a_slide_named_twice_takes_both_lists_of_edits() {
+    let first = [InkEdit::Add {
+        traces: vec![stroke(2_540_160.0)],
+    }];
+    let second = [InkEdit::Add {
+        traces: vec![stroke(3_810_240.0)],
+    }];
+    let mut twice = Session::from_files(imported(), ENTRY, None);
+    twice
+        .set_ink_of_slides(&[(0, &first[..]), (0, &second[..])])
+        .unwrap();
+    let mut together = Session::from_files(imported(), ENTRY, None);
+    let both: Vec<InkEdit> = first.iter().chain(&second).cloned().collect();
+    together.set_ink_of_slides(&[(0, &both[..])]).unwrap();
+    let mut paths: Vec<&str> = twice.files().paths();
+    paths.sort_unstable();
+    for path in paths {
+        assert_eq!(
+            twice.files().read(path).unwrap().to_vec(),
+            together.files().read(path).unwrap().to_vec(),
+            "{path}"
+        );
+    }
+    assert_eq!(twice.history().entries().len(), 1);
+    equals_full_build(&twice);
+}
