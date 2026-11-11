@@ -148,13 +148,16 @@ fn element(s: &Session, i: usize, pick: impl Fn(&Node) -> bool) -> String {
         .expect("the slide holds the node")
 }
 
+/// An edit made through the session.
+type Step = dyn Fn(&mut Session);
+
 #[test]
 fn the_index_answers_as_the_free_query_after_every_kind_of_edit() {
     let mut s = Session::from_files(deck(6), ENTRY, None);
     assert!(s.problem().is_none(), "{:?}", s.problem());
     // Filled before the edits, so each answer after them comes through an update.
     assert!(agrees(&mut s, "fresh") > 0);
-    let steps: Vec<(&str, Box<dyn Fn(&mut Session)>)> = vec![
+    let steps: Vec<(&str, Box<Step>)> = vec![
         (
             "a word inserted in a slide's title",
             Box::new(|s: &mut Session| {
