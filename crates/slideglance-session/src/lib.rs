@@ -21,6 +21,10 @@
 //! removed keeps its last build and is followed again when it is back, and a PPTX file viewed
 //! ([`Session::view_pptx`]) is imported again when it changes. [`Session::state`] gives what
 //! the screens draw of all of it.
+//! In the browser a deck folder (File System Access, or the origin private file system) is
+//! opened to write it with `Session::open_browser`, under the deck's Web Locks lock; the host
+//! writes each change's files into the folder before it answers, and reads a local folder's
+//! outside changes into the same history ([`Session::take_outside`]).
 //! The [`AppliedCache`] keeps values computed from applied values per node of the slides in use.
 //!
 //! # Embedding API
@@ -32,6 +36,8 @@
 
 #[cfg(not(target_arch = "wasm32"))]
 mod background;
+#[cfg(target_arch = "wasm32")]
+mod browser;
 mod cache;
 mod event;
 mod font_files;
@@ -50,9 +56,11 @@ use std::fmt;
 use std::path::PathBuf;
 
 #[cfg(not(target_arch = "wasm32"))]
-pub use background::{Opening, QUIET, SessionThread};
+pub use background::{Opening, SessionThread};
+#[cfg(target_arch = "wasm32")]
+pub use browser::{BrowserFolder, BrowserPoll, BrowserWrites, WriteFailure};
 pub use cache::{AppliedCache, NodePath, PartChanges};
-pub use event::{Event, Job, OpenError, RequestId};
+pub use event::{Event, Job, OpenError, QUIET, RequestId};
 pub use font_files::FontFiles;
 pub use history::{
     Change, ElementPatches, Entry, HISTORY_LIMIT, History, Origin, Part, PartError, TYPING_PAUSE,
@@ -75,10 +83,13 @@ pub use watch::{DRAIN_INTERVAL, WATCH_CAPACITY, Waker};
 /// Why a session could not open a deck or take a change.
 #[derive(Debug)]
 pub enum SessionError {
-    /// Another session holds the deck's write lock: the holder its lock file names, or `None`
-    /// when it has not written its name yet.
-    #[cfg(not(target_arch = "wasm32"))]
+    /// Another session holds the deck's write lock: the holder its lock file names (in the
+    /// browser, the tab the lock's record names), or `None` when it has not written its name
+    /// yet.
     Locked { holder: Option<Holder> },
+    /// The browser refused to read or write a file or folder of the deck at `path`.
+    #[cfg(target_arch = "wasm32")]
+    Browser { path: String, message: String },
     /// A file of the deck could not be read or written.
     #[cfg(not(target_arch = "wasm32"))]
     Io {
@@ -119,13 +130,15 @@ pub enum SessionError {
 impl fmt::Display for SessionError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            #[cfg(not(target_arch = "wasm32"))]
             SessionError::Locked { holder: Some(h) } => {
                 write!(f, "the deck is open for writing in {h}")
             }
-            #[cfg(not(target_arch = "wasm32"))]
             SessionError::Locked { holder: None } => {
                 f.write_str("the deck is open for writing in another session")
+            }
+            #[cfg(target_arch = "wasm32")]
+            SessionError::Browser { path, message } => {
+                write!(f, "the browser refused {path}: {message}")
             }
             #[cfg(not(target_arch = "wasm32"))]
             SessionError::Io { path, error } => write!(f, "{}: {error}", path.display()),
