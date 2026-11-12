@@ -4,10 +4,10 @@
 //! pieces (the composed drawing, the box it reaches, the box's raster on the picture's grid) on
 //! the test deck in `tests/composing`.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use slideglance_doc::ENTRY;
+use slideglance_doc::{ENTRY, Files};
 use slideglance_draw::{NodeKey, Rect as SlideRect};
 use slideglance_font::{AppFonts, DirectorySource};
 use slideglance_model::deck::Deck;
@@ -25,14 +25,23 @@ use crate::place::SlideLayout;
 
 const FILE: &str = "slides/bodies.tsx";
 
-fn session() -> Session {
+/// The files of the composing test deck.
+pub(super) fn deck_files() -> Files {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/composing");
-    let files = slideglance_doc::read_folder(&root).unwrap();
-    let dir = std::env::var_os("SLIDEGLANCE_FONTS").expect(
+    slideglance_doc::read_folder(&root).unwrap()
+}
+
+/// The app font set's folder.
+pub(super) fn font_dir() -> PathBuf {
+    std::env::var_os("SLIDEGLANCE_FONTS").map(PathBuf::from).expect(
         "SLIDEGLANCE_FONTS names the app font set; run slideglance-builder's scripts/fetch-fonts.py",
-    );
-    let app = Arc::new(AppFonts::new(DirectorySource::new(dir)).unwrap());
-    Session::from_files(files, ENTRY, Some(app))
+    )
+}
+
+/// The composing test deck over the app font set, writable.
+pub(super) fn session() -> Session {
+    let app = Arc::new(AppFonts::new(DirectorySource::new(font_dir())).unwrap());
+    Session::from_files(deck_files(), ENTRY, Some(app))
 }
 
 /// One composition: the text `text` composed at character `offset` of the paragraph written

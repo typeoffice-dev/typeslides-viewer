@@ -83,7 +83,11 @@ pub fn harness_covered(
         .build_ui_state(
             move |ui, s: &mut State| {
                 let deck = &s.session.built().unwrap().deck;
-                let options = s.fonts.options();
+                // Edit mode draws through the chain's memo, as an editing host does.
+                let options = match s.mode {
+                    Mode::Edit => s.fonts.edit_options(),
+                    _ => s.fonts.options(),
+                };
                 let out = Canvas::new(deck, s.index, &options)
                     .mode(s.mode)
                     .show(ui, &mut s.canvas);

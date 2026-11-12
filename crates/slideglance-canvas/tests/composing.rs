@@ -765,6 +765,7 @@ fn a_composition_key_in_a_long_paragraph_draws_one_element_and_one_box() {
     // The paragraph runs past its frame; the caret goes inside it, where a press lands.
     enter(&mut h, &long, 0, length / 4);
     let work = h.state().canvas.compose_work();
+    let laid = h.state().fonts.memo().work();
     let events = ["ㅎ", "하", "한", "한ㄱ", "한그", "한글"];
     let mut times = Vec::new();
     for text in events {
@@ -779,6 +780,23 @@ fn a_composition_key_in_a_long_paragraph_draws_one_element_and_one_box() {
         "one element drawn again an event"
     );
     assert_eq!(now.rastered - work.rastered, 6, "one box rastered an event");
+    // Through the chain's memo a key lays out and measures the lines it changed, not the
+    // paragraph: a Hangul insertion can push every later break, so the lines laid are bounded
+    // by the paragraph's lines after the edit, the runs measured by the pieces of those lines.
+    let after = h.state().fonts.memo().work();
+    let (lines, reused, measured) = (
+        after.wrap.lines_laid - laid.wrap.lines_laid,
+        after.wrap.lines_reused - laid.wrap.lines_reused,
+        after.measured - laid.measured,
+    );
+    eprintln!(
+        "six keys through the memo: {lines} lines laid, {reused} reused, {measured} runs measured"
+    );
+    assert!(
+        reused > lines,
+        "the keys reuse most lines: {lines} laid, {reused} reused"
+    );
+    assert!(measured <= 6 * 16, "{measured} runs measured in six keys");
     times.sort_by(f64::total_cmp);
     let idle = idle_frames(&mut h);
     eprintln!("idle frame with the composition kept: median {idle:.1} ms");

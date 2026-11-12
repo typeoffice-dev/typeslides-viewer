@@ -1,13 +1,14 @@
 //! What a deck's words are drawn with: the resolver chain its layout measured them with and
 //! the substitution table, made once for a build and lent to every drawing of its slides.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use slideglance_doc::{DeckFiles, LayoutFailure, text_resolver};
 use slideglance_font::{AppFonts, CjkPlatform, FontMapping, FontResolver, default_font_mapping};
 use slideglance_model::deck::Deck;
 use slideglance_model::linked::LinkedSource;
 use slideglance_render::{RenderOptions, TextFonts, UiLanguage};
+use slideglance_text::LayoutMemo;
 
 /// The faces a build's words are drawn in. Made again when the build changes, since the
 /// deck's embedded faces and the fonts in its folder are part of the chain. A copy shares
@@ -22,6 +23,52 @@ pub struct DeckFonts {
     ui_language: UiLanguage,
     /// Where the files the deck's pictures link are read from; `None` reaches none.
     linked: Option<Arc<dyn LinkedSource>>,
+    /// What edit mode's drawings through the chain keep from one drawing to the next
+    /// ([`DeckFonts::edit_options`]): made with the chain and dropped with it, and cleared when
+    /// the app set's faces it reads change under it ([`chain_stamp`]). A copy shares it. Held:
+    /// the bounds of [`LayoutMemo`].
+    memo: Arc<ChainMemo>,
+}
+
+/// A [`LayoutMemo`] with the stamp of the faces its answers were measured in.
+struct ChainMemo {
+    memo: LayoutMemo,
+    app: Option<Arc<AppFonts>>,
+    /// The [`chain_stamp`] of `app` the memo's answers were measured at.
+    seen: Mutex<(u64, u64)>,
+}
+
+/// What of the app font set a chain reads can change while the chain stands: the faces that
+/// arrived ([`AppFonts::generation`]) and the installed faces read again (the generation of
+/// `InstalledFonts::index`). The deck's own faces and its folder's are read when the chain is
+/// made, so a change of theirs makes a new chain.
+fn chain_stamp(app: Option<&Arc<AppFonts>>) -> (u64, u64) {
+    app.map_or((0, 0), |app| {
+        let installed = app.installed().map_or(0, |i| i.index().generation());
+        (app.generation(), installed)
+    })
+}
+
+impl ChainMemo {
+    fn new(app: Option<&Arc<AppFonts>>) -> Self {
+        ChainMemo {
+            memo: LayoutMemo::default(),
+            app: app.cloned(),
+            seen: Mutex::new(chain_stamp(app)),
+        }
+    }
+
+    /// The memo, cleared first when the faces the chain reads changed since its answers were
+    /// measured.
+    fn current(&self) -> &LayoutMemo {
+        let now = chain_stamp(self.app.as_ref());
+        let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
+        if *seen != now {
+            self.memo.clear();
+            *seen = now;
+        }
+        &self.memo
+    }
 }
 
 impl DeckFonts {
@@ -44,6 +91,7 @@ impl DeckFonts {
             mapping: default_font_mapping(),
             ui_language: UiLanguage::default(),
             linked: None,
+            memo: Arc::new(ChainMemo::new(app)),
         })
     }
 
@@ -82,5 +130,25 @@ impl DeckFonts {
             linked: self.linked.as_deref(),
             ..RenderOptions::default()
         }
+    }
+
+    /// The options edit mode draws the slide it edits with: [`Self::options`] keeping, through
+    /// [`RenderOptions::text_memo`], the runs measured and the lines laid from one drawing to
+    /// the next, so a drawing after a typed letter or a composition key lays out and measures
+    /// again only the lines it changed. The drawing is the one [`Self::options`] makes. Only
+    /// edit mode passes them: a view, a show or an export draws each text once, and its
+    /// drawings would push the edited paragraph's lines out of the memo's bound.
+    #[must_use]
+    pub fn edit_options(&self) -> RenderOptions<'_> {
+        RenderOptions {
+            text_memo: self.resolver.as_ref().map(|_| self.memo.current()),
+            ..self.options()
+        }
+    }
+
+    /// What edit mode's drawings keep ([`Self::edit_options`]), as they last left it.
+    #[must_use]
+    pub fn memo(&self) -> &LayoutMemo {
+        &self.memo.memo
     }
 }

@@ -15,7 +15,9 @@
 //! drawing list copied with the element put in it (a walk over the slide's items, none of them
 //! drawn or outlined again), and the box the element reaches (no larger than what is shown)
 //! rastered from the items that reach it. The deck, the session and every other slide are not
-//! touched.
+//! touched. Drawn with the options edit mode passes (`DeckFonts::edit_options`), the body is
+//! laid out through the font chain's memo: only the lines the key changed are laid out and only
+//! their runs measured, the rest read from the drawing before.
 //!
 //! Bound: one drawing and one picture of a box, for the slide shown; both are dropped when no
 //! edit is left, and made again when the edits, the slide's drawing or the picture's scale
@@ -302,5 +304,7 @@ fn intersect(a: SlideRect, b: SlideRect) -> Option<SlideRect> {
     (x1 > x0 && y1 > y0).then(|| SlideRect::new(x0, y0, x1 - x0, y1 - y0))
 }
 
+#[cfg(test)]
+mod memo_tests;
 #[cfg(test)]
 mod tests;
