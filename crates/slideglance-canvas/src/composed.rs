@@ -25,7 +25,8 @@
 //!
 //! Bound: one drawing and one picture of a box (its texture, no pixels kept besides), for the
 //! slide shown; both are dropped when no edit is left. The texture is rastered whole again when
-//! the box, the picture's size or its scale change.
+//! the slide is drawn again (a build landed, its faces changed), or the box, the picture's size
+//! or its scale change.
 
 use std::ops::Range;
 use std::sync::Arc;
@@ -195,8 +196,14 @@ impl ComposedSlide {
             })
             .flatten()
             .reduce(SlideRect::union);
-        // The box's texture stays, to be drawn again where this drawing differs from it.
-        let picture = self.made.take().and_then(|m| m.picture);
+        // The box's texture stays over the same drawing of the slide, to be drawn again where
+        // this drawing differs from it. Over another (a build landed) it is rastered whole: the
+        // drawings name their faces by family, which a build can read from other files.
+        let picture = self
+            .made
+            .take()
+            .filter(|m| Arc::ptr_eq(&m.base, base))
+            .and_then(|m| m.picture);
         self.made = Some(Made {
             base: Arc::clone(base),
             wanted,
