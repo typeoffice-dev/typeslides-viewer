@@ -15,14 +15,14 @@ use common::app_fonts;
 use egui::{Event, Key, Modifiers, Pos2, pos2};
 use harness::{State, click, harness_of, state_of};
 use slideglance_canvas::{
-    Answers, DeckFonts, Dragged, DrawnSlide, EditState, Editing, Handle, Intent, Mode, Overlay,
-    Settled, Side, SlideCache, SlideTransform, Target,
+    Answers, DeckFonts, Dragged, DrawnSlide, EditState, Editing, End, Handle, Intent, Mode,
+    Overlay, Settled, Side, SlideCache, SlideTransform, Target,
 };
 use slideglance_doc::ENTRY;
 use slideglance_draw::{NodeKey, Point};
 use slideglance_render::RenderOptions;
 use slideglance_render::boxes::ElementBox;
-use slideglance_render::boxes::edit::{ElementGeometry, SlideSite};
+use slideglance_render::boxes::edit::{ElementGeometry, ElementKind, SlideSite};
 use slideglance_session::{Session, SourcePatch};
 use slideglance_text::editing::{Placed, TextPos, TextSpan};
 
@@ -173,6 +173,29 @@ fn locks_and_kept_content_take_away_the_handles_of_what_they_forbid() {
         &k,
     );
     assert_eq!(h, [Handle::Rotate, Handle::Adjust(0)]);
+}
+
+/// A selected connector shows its two ends and its adjust handles and no rotation handle, as
+/// PowerPoint 16.114 draws a selected straight, elbow or curved connector, turned or not,
+/// though its rotate commands turn one without `noRot`.
+#[test]
+fn a_connector_has_its_ends_and_no_rotation_handle() {
+    let handles = drawn(1);
+    let connectors: Vec<NodeKey> = handles
+        .elements()
+        .iter()
+        .filter(|e| e.key == e.top && e.kind == ElementKind::Connector)
+        .map(|e| key(&e.key))
+        .collect();
+    assert!(!connectors.is_empty(), "the handles slide holds connectors");
+    for k in &connectors {
+        let h = handles_of(&*handles, k);
+        assert!(
+            h.contains(&Handle::End(End::Start)) && h.contains(&Handle::End(End::End)),
+            "{k:?}: {h:?}"
+        );
+        assert!(!h.contains(&Handle::Rotate), "{k:?}: {h:?}");
+    }
 }
 
 #[test]
