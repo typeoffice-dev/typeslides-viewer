@@ -10,7 +10,7 @@
 mod common;
 mod harness;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use std::path::Path;
 
@@ -823,6 +823,79 @@ fn a_composition_key_in_a_long_paragraph_draws_one_element_and_one_box() {
 /// One composition key in a box of a slide holding 300 text boxes: what it draws is one element
 /// and one box, and its time (the slide's drawing taken over with the element put in it) is
 /// printed for the report.
+/// The screen after a series of keys, each drawing again only the rows it changed over the box's
+/// texture, is the screen of the last key rastered whole: the same pixels, byte for byte.
+#[test]
+fn keys_drawing_their_rows_again_show_the_box_the_last_key_rasters_whole() {
+    let long = NodeKey::new("long/0").unwrap();
+    let screen = |keys: &[&str]| {
+        let mut s = state_with(0);
+        s.index = 1;
+        s.canvas.overlay_style = OverlayStyle {
+            painted: false,
+            ..OverlayStyle::default()
+        };
+        let mut h = harness_of(s);
+        h.run();
+        enter(&mut h, &long, 0, 500);
+        let mut pixels = Vec::new();
+        for text in keys {
+            let before = h.state().canvas.compose_work().pixels;
+            preedit(&mut h, text, None);
+            pixels.push(h.state().canvas.compose_work().pixels - before);
+        }
+        (h.render().unwrap(), pixels)
+    };
+    let (series, pixels) = screen(&["ㅎ", "하", "한", "한ㄱ", "한그"]);
+    let (whole, first) = screen(&["한그"]);
+    assert!(
+        pixels[1..].iter().any(|&p| p < first[0]),
+        "some keys draw only their rows again: {pixels:?} against {first:?}"
+    );
+    let apart = series
+        .pixels()
+        .zip(whole.pixels())
+        .filter(|(a, b)| a != b)
+        .count();
+    assert_eq!(
+        apart, 0,
+        "the rows drawn again stand where the box has them"
+    );
+}
+
+/// A slide drawn again while a composition stands (a build landed, the installed faces changed)
+/// may be drawn in faces read from other files under the same names, which its items name
+/// alike: the next key rasters the box whole, not only the rows where the items differ.
+#[test]
+fn a_key_after_the_slide_is_drawn_again_rasters_the_box_whole() {
+    let mut h = harness_of(state_with(0));
+    enter(&mut h, &free(), 0, 5);
+    let mut pixels = Vec::new();
+    let key = |h: &mut Harness<'static, State>, text: &str| {
+        let before = h.state().canvas.compose_work().pixels;
+        preedit(h, text, None);
+        h.state().canvas.compose_work().pixels - before
+    };
+    pixels.push(key(&mut h, "ㅎ"));
+    pixels.push(key(&mut h, "하"));
+    // The installed faces change under the slide's families: the canvas drops its drawing
+    // (`SlideCache::invalidate_installed` drops it so) and the build's chain is made again.
+    let s = h.state_mut();
+    let slide = s.session.built().unwrap().deck.slides[0].key.clone();
+    s.canvas.invalidate(false, &BTreeSet::from([slide]));
+    let built = s.session.built().unwrap();
+    s.fonts = DeckFonts::new(&built.deck, s.session.files(), s.session.fonts()).unwrap();
+    pixels.push(key(&mut h, "한"));
+    assert!(
+        pixels[1] < pixels[0],
+        "the second key draws its rows: {pixels:?}"
+    );
+    assert_eq!(
+        pixels[2], pixels[0],
+        "the key after the build rasters the box whole: {pixels:?}"
+    );
+}
+
 #[test]
 fn a_composition_key_on_a_crowded_slide_draws_one_element_and_one_box() {
     let mut files = deck_files();
