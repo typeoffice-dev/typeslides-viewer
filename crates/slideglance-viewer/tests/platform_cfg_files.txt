@@ -31,7 +31,6 @@ settings_ui.rs | availability
 shell.rs | files
 show.rs | files
 show_pen.rs | test
-shown.rs | threads
 stepped.rs | threads
 unlocking.rs | files
 variants.rs | threads

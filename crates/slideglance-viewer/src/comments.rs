@@ -20,13 +20,14 @@ use slideglance_look::tokens::window::COMMENTS_WIDTH;
 use slideglance_look::widgets::{Edge, Surface, WindowLayout};
 use slideglance_model::deck::{Deck, Slide};
 use slideglance_model::schema::{p, p188};
+use slideglance_panels::Shown;
+use slideglance_panels::keys::{VIEWER_SLIDES_LOCATION, VIEWER_SLIDES_LOCATION_SLIDE};
 
 use crate::Viewer;
 use crate::components::{CommentsAnswer, CommentsList, ThreadCard};
 use crate::keys::{
     VIEWER_COMMENTS_AUTHOR_UNKNOWN, VIEWER_COMMENTS_CLOSE, VIEWER_COMMENTS_NEXT,
     VIEWER_COMMENTS_PANE_NAME, VIEWER_COMMENTS_PREVIOUS, VIEWER_COMMENTS_RESOLVED,
-    VIEWER_SLIDES_LOCATION, VIEWER_SLIDES_LOCATION_SLIDE,
 };
 
 /// How long the element a thread points at stays outlined after the thread is pressed, in
@@ -452,7 +453,7 @@ impl Viewer {
             return;
         };
         self.comments.current = Some(i);
-        self.slide = thread.slide;
+        self.deck_view.slide = thread.slide;
         self.comments.flash = thread
             .element
             .and_then(|id| self.element_box(thread.slide, id))
@@ -464,11 +465,16 @@ impl Viewer {
     fn element_box(&mut self, slide: usize, id: i64) -> Option<Rect> {
         let deck = self.deck_arc()?;
         let (key, _) = element_key(deck.slides.get(slide)?, id)?;
-        let Some(Ok(fonts)) = &self.fonts else {
+        let Some(Ok(fonts)) = self.shown.as_ref().and_then(Shown::deck_fonts) else {
             return None;
         };
         let options = fonts.options();
-        let drawn: Arc<DrawnSlide> = self.canvas.cache_mut().drawn(&deck, slide, &options).ok()?;
+        let drawn: Arc<DrawnSlide> = self
+            .deck_view
+            .canvas
+            .cache_mut()
+            .drawn(&deck, slide, &options)
+            .ok()?;
         drawn.element_box(&key).and_then(|b| b.rect)
     }
 

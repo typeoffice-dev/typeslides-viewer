@@ -39,10 +39,10 @@ impl Viewer {
         if !self.drawer_open {
             return;
         }
-        let before = self.slide;
+        let before = self.deck_view.slide;
         let id = Id::unique("slideglance-viewer drawer");
         let answer = Drawer::new(id).show(ctx, |ui| self.slide_list(ui, false));
-        if answer.closed || self.slide != before {
+        if answer.closed || self.deck_view.slide != before {
             self.drawer_open = false;
         }
     }

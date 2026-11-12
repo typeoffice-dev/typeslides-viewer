@@ -13,6 +13,7 @@ use slideglance_l10n::{Args, Language, Localizer, Message};
 use slideglance_model::deck::{Deck, Slide};
 use slideglance_model::read_part;
 use slideglance_model::schema::p;
+use slideglance_panels::Shown;
 use slideglance_pdf::{PdfError, PdfOptions, PdfOutput, PdfPage, export};
 use slideglance_render::{RenderError, RenderOptions, Rendered, render_slide};
 
@@ -243,7 +244,7 @@ impl Viewer {
     pub fn export_pdf(&self, hidden: bool) -> Result<PdfOutput, PdfExportError> {
         let session = self.shown.as_ref().ok_or(PdfExportError::NotBuilt)?;
         let deck = &session.built().ok_or(PdfExportError::NotBuilt)?.deck;
-        let fonts = match &self.fonts {
+        let fonts = match self.shown.as_ref().and_then(Shown::deck_fonts) {
             Some(Ok(fonts)) => fonts,
             Some(Err(e)) => return Err(PdfExportError::Fonts(e.to_string())),
             None => return Err(PdfExportError::NotBuilt),

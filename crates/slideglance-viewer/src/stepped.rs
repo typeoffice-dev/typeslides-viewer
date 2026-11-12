@@ -32,7 +32,6 @@ use web_time::Instant;
 
 use crate::recent::{RecentKind, presentation_name};
 use crate::refusal::OpenRefusal;
-use crate::shown::Shown;
 use crate::unlocking::LockedFrom;
 use crate::{Viewer, reason};
 
@@ -205,14 +204,14 @@ impl Viewer {
             return;
         };
         let jumped = session.jump(completing.completion, &wanted);
-        self.shown = Some(Shown::of(session));
+        crate::take_shown(&mut self.shown, session, self.l10n.language());
         self.completion_waiting_since = None;
         match jumped {
             Some(completion) => self.completing = Some(Completing { completion, wanted }),
             None => self.frame.completed = true,
         }
         // A slide that waited for faces is drawn again, whether or not the build changed it.
-        self.canvas.cache_mut().retry_failed();
+        self.deck_view.canvas.cache_mut().retry_failed();
         self.forget_ahead();
         self.rebuilt(true);
     }
@@ -264,7 +263,7 @@ impl Viewer {
         self.completion_waiting_since = None;
         if let Some(session) = &mut self.session {
             session.finish(done);
-            self.shown = Some(Shown::of(session));
+            crate::take_shown(&mut self.shown, session, self.l10n.language());
         }
         self.rebuilt(true);
         self.frame.completed = true;

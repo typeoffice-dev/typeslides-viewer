@@ -33,7 +33,7 @@ use crate::components::CaptionLine;
 use crate::components::{MediaBar, MediaBarNames, MediaBarPress};
 use crate::keys;
 use crate::links::file_name;
-use crate::shown::Shown;
+use slideglance_panels::Shown;
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::link_target::{confirmed_of, lexical_of};

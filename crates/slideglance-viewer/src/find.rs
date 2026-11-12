@@ -12,6 +12,7 @@ use slideglance_canvas::Highlight;
 use slideglance_draw::Rect;
 use slideglance_l10n::Args;
 use slideglance_model::deck::Deck;
+use slideglance_panels::Shown;
 use slideglance_render::RenderOptions;
 use slideglance_render::boxes::search::SearchExcerpt;
 
@@ -82,10 +83,10 @@ impl Viewer {
         self.hit = self
             .hits
             .iter()
-            .position(|h| h.slide >= self.slide)
+            .position(|h| h.slide >= self.deck_view.slide)
             .or(if self.hits.is_empty() { None } else { Some(0) });
         if let Some(i) = self.hit {
-            self.slide = self.hits[i].slide;
+            self.deck_view.slide = self.hits[i].slide;
             self.open_notes_for_hit(i);
         }
         self.found_none = self.hits.is_empty();
@@ -94,7 +95,7 @@ impl Viewer {
 
     /// Adds the hits of the query at `places` of the slide at `slide`: its own words, its notes.
     fn search_slide(&mut self, deck: &Deck, slide: usize, places: &[HitPlace]) {
-        let Some(Ok(fonts)) = &self.fonts else {
+        let Some(Ok(fonts)) = self.shown.as_ref().and_then(Shown::deck_fonts) else {
             return;
         };
         // The faces are shared: the copy lets the search borrow the viewer while it draws.
@@ -111,7 +112,12 @@ impl Viewer {
 
     /// Adds the hits of the query in the words the slide at `slide` draws.
     fn search_words(&mut self, deck: &Deck, slide: usize, key: &str, options: &RenderOptions<'_>) {
-        match self.canvas.cache_mut().drawn(deck, slide, options) {
+        match self
+            .deck_view
+            .canvas
+            .cache_mut()
+            .drawn(deck, slide, options)
+        {
             Ok(drawn) => {
                 for (nth, found) in drawn.text().search(&self.query).into_iter().enumerate() {
                     self.hits.push(Hit {
@@ -131,7 +137,12 @@ impl Viewer {
     /// Adds the hits of the query in the notes of the slide at `slide`, set at the pane's width.
     fn search_notes(&mut self, deck: &Deck, slide: usize, key: &str, options: &RenderOptions<'_>) {
         let pane = self.notes_pane.options();
-        match self.canvas.notes.drawn(deck, slide, &pane, options) {
+        match self
+            .deck_view
+            .canvas
+            .notes
+            .drawn(deck, slide, &pane, options)
+        {
             Ok(notes) => {
                 for (nth, found) in notes.text().search(&self.query).into_iter().enumerate() {
                     self.hits.push(Hit {
@@ -214,7 +225,11 @@ impl Viewer {
                     .iter()
                     .position(|h| h.key == key && h.place == place && h.nth == nth)
             })
-            .or_else(|| self.hits.iter().position(|h| h.slide >= self.slide))
+            .or_else(|| {
+                self.hits
+                    .iter()
+                    .position(|h| h.slide >= self.deck_view.slide)
+            })
             .or(if self.hits.is_empty() { None } else { Some(0) });
         self.found_none = self.hits.is_empty();
         self.mark_hits();
@@ -240,7 +255,7 @@ impl Viewer {
             return;
         };
         self.hit = Some(i);
-        self.slide = hit.slide;
+        self.deck_view.slide = hit.slide;
         self.open_notes_for_hit(i);
         self.mark_hits();
     }
@@ -269,16 +284,16 @@ impl Viewer {
         let mut marks: Vec<Highlight> = Vec::new();
         if !self.view.is_show() {
             for (i, h) in self.hits.iter().enumerate() {
-                if h.slide == self.slide && h.place == HitPlace::Slide {
+                if h.slide == self.deck_view.slide && h.place == HitPlace::Slide {
                     let current = self.hit == Some(i);
                     marks.extend(h.boxes.iter().map(|r| hit_mark(theme, *r, current)));
                 }
             }
-            if let Some(flash) = self.comments.flash_on(self.slide) {
+            if let Some(flash) = self.comments.flash_on(self.deck_view.slide) {
                 marks.push(element_mark(theme, flash));
             }
         }
-        self.canvas.highlights = marks;
+        self.deck_view.canvas.highlights = marks;
     }
 
     /// The marks the notes pane draws on the notes of the slide shown, the current hit outlined.
@@ -287,7 +302,7 @@ impl Viewer {
         self.hits
             .iter()
             .enumerate()
-            .filter(|(_, h)| h.slide == self.slide && h.place == HitPlace::Notes)
+            .filter(|(_, h)| h.slide == self.deck_view.slide && h.place == HitPlace::Notes)
             .flat_map(|(i, h)| {
                 let current = self.hit == Some(i);
                 h.boxes.iter().map(move |r| hit_mark(theme, *r, current))

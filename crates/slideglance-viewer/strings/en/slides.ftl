@@ -11,8 +11,6 @@ viewer-slides-open-in-editor = Open in Editor
 viewer-editor-open-failed = The presentation “{ $name }” could not be opened in the editor.
 viewer-slides-rebuild-broken-message = Slide { $number } is being edited, so the last built slides are shown.
 viewer-slides-failed-title = Slide { $number } could not be drawn
-viewer-slides-location = Slide { $number } · { $name }
-viewer-slides-location-slide = Slide { $number }
 
 ## Names of the list and its entries, for screen readers and tooltips
 viewer-slides-list-name = Slides

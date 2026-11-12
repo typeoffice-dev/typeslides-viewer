@@ -780,7 +780,10 @@ impl Viewer {
     /// effects are read again only when the slide or the selection is not the one last decided
     /// for, so a frame with the selection at rest compares two short lists.
     fn note_effect_selection(&mut self) {
-        let seen = (self.slide, self.canvas.edit.selected.clone());
+        let seen = (
+            self.deck_view.slide,
+            self.deck_view.canvas.edit.selected.clone(),
+        );
         if self.frame.effect_seen.as_ref() == Some(&seen) {
             return;
         }
@@ -792,7 +795,7 @@ impl Viewer {
         }
         self.frame.effect_told = shape.clone();
         self.frame.push(FrameEvent::EffectSelected {
-            slide: self.slide,
+            slide: self.deck_view.slide,
             index: now.map(|(index, _)| index),
             shape,
         });
@@ -887,10 +890,14 @@ impl Viewer {
         self.want_slide(index);
         let deck = self.deck_arc().ok_or(PrepareError::NoDeck)?;
         let scale = self.frame.shown_scale.ok_or(PrepareError::NotReady)?;
-        let ahead =
-            self.canvas
-                .cache_mut()
-                .picture_ahead(ctx, &deck, index, scale, Need::Ahead, true);
+        let ahead = self.deck_view.canvas.cache_mut().picture_ahead(
+            ctx,
+            &deck,
+            index,
+            scale,
+            Need::Ahead,
+            true,
+        );
         match ahead {
             Ahead::Drawn(_) => {
                 self.frame.preparing.remove(&index);

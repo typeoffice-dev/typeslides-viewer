@@ -131,7 +131,6 @@ mod show_ink;
 mod show_media;
 mod show_pen;
 mod show_tools;
-mod shown;
 mod sorter;
 mod stepped;
 mod unlocking;
@@ -161,8 +160,8 @@ use std::time::Instant;
 use egui::{Context, InputOptions, Rect, Theme, Ui, Vec2};
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_canvas::DrawSource;
-use slideglance_canvas::{CanvasError, CanvasState, DeckFonts, Skipped, Zoom};
-use slideglance_doc::{FolderFace, LayoutFailure, folder_faces_changed};
+use slideglance_canvas::{CanvasError, CanvasState, Skipped, Zoom};
+use slideglance_doc::{FolderFace, folder_faces_changed};
 use slideglance_draw::NodeKey;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_font::InstalledSeen;
@@ -175,6 +174,7 @@ use slideglance_look::tokens::window::SLIDE_LIST_WIDTH;
 use slideglance_look::wheel::WheelPager;
 use slideglance_look::widgets::{MessageKind, focus_ring};
 use slideglance_model::deck::Deck;
+use slideglance_panels::{DeckView, Shown};
 use slideglance_pdf::PdfOutput;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_pptx::Unlocking;
@@ -185,14 +185,13 @@ use slideglance_render::UiLanguage;
 use slideglance_session::DRAIN_INTERVAL;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_session::SessionThread;
-use slideglance_session::{Holder, Session};
+use slideglance_session::{Holder, Session, Snapshot};
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::following::{PendingOpen, Refresh};
 use crate::font_fetch::FontDownloads;
 
 use crate::settings::{OpenView, OpenZoom, Section};
-use crate::shown::Shown;
 
 use crate::components::NUMBER_COLUMN;
 
@@ -316,12 +315,14 @@ pub(crate) fn wake_window(ctx: &Context) -> impl Fn() + Send + Sync + 'static {
 }
 
 /// The screen text the viewer shows: `slideglance-l10n`'s (units), `slideglance-look`'s (the
-/// start page, the recent list and the widgets) and its own.
+/// start page, the recent list and the widgets), `slideglance-panels`'s (the shared panels) and
+/// its own.
 #[must_use]
-pub fn resources() -> [&'static Resources; 3] {
+pub fn resources() -> [&'static Resources; 4] {
     [
         &slideglance_l10n::RESOURCES,
         &slideglance_look::RESOURCES,
+        &slideglance_panels::RESOURCES,
         &RESOURCES,
     ]
 }
@@ -385,8 +386,8 @@ pub struct Viewer {
     /// Whether the pending open's thread asks for frames.
     #[cfg(not(target_arch = "wasm32"))]
     pending_waking: bool,
-    fonts: Option<Result<DeckFonts, LayoutFailure>>,
-    canvas: CanvasState,
+    /// The view state the panels share: the slide shown and the window's canvas.
+    deck_view: DeckView,
     /// Whether a text field had the keyboard in the last frame: its own ⌘C copies then, so the
     /// menu's 「복사」 is off and leaves the key to it.
     typing: bool,
@@ -450,7 +451,6 @@ pub struct Viewer {
     /// the next build's are compared with ([`Viewer::rebuilt`]).
     folder_seen: Vec<FolderFace>,
     view: View,
-    slide: usize,
     /// The index and key of the slide shown when the last drain began, so a build that drops
     /// that slide can show the one before it.
     slide_seen: Option<(usize, String)>,
@@ -668,8 +668,7 @@ impl Default for Viewer {
             pending: None,
             #[cfg(not(target_arch = "wasm32"))]
             pending_waking: false,
-            fonts: None,
-            canvas: CanvasState::default(),
+            deck_view: DeckView::default(),
             typing: false,
             pasted: None,
             locator_bar: None,
@@ -697,7 +696,6 @@ impl Default for Viewer {
             installed_changed: None,
             folder_seen: Vec::new(),
             view: View::Normal,
-            slide: 0,
             slide_seen: None,
             query: String::new(),
             hits: Vec::new(),
@@ -827,7 +825,7 @@ impl Viewer {
     /// place of a cache of this window's own: the canvas of every presentation this window
     /// opens draws through it.
     pub fn share_images(&mut self, images: Arc<ImageCache>) {
-        self.canvas.share_images(Arc::clone(&images));
+        self.deck_view.canvas.share_images(Arc::clone(&images));
         self.images = Some(images);
     }
 
@@ -836,7 +834,10 @@ impl Viewer {
         self.completing = None;
         self.completion_waiting_since = None;
         self.refusal = None;
-        self.shown = Some(Shown::of(&mut session));
+        self.shown = Some(Shown::new(
+            Snapshot::take(&mut session, reason::doc_error),
+            render_language(self.l10n.language()),
+        ));
         self.session = Some(session);
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -873,7 +874,7 @@ impl Viewer {
         let started: Option<usize> = None;
         #[cfg_attr(target_arch = "wasm32", allow(clippy::unnecessary_literal_unwrap))]
         {
-            self.slide = started.unwrap_or(0);
+            self.deck_view.slide = started.unwrap_or(0);
         }
         self.folded.clear();
         self.list_motion.start_from_top();
@@ -899,12 +900,12 @@ impl Viewer {
         self.slide_problem = None;
         self.notice = None;
         self.fitted = None;
-        self.canvas = CanvasState::default();
+        self.deck_view.canvas = CanvasState::default();
         if let (OpenZoom::Last, Some(scale)) = (self.settings.open_zoom, self.settings.last_zoom) {
-            self.canvas.zoom = Zoom::Scale(scale);
+            self.deck_view.canvas.zoom = Zoom::Scale(scale);
         }
         if let Some(images) = &self.images {
-            self.canvas.share_images(Arc::clone(images));
+            self.deck_view.canvas.share_images(Arc::clone(images));
         }
         // A session handed over comes from no path; [`Viewer::open_path`] names its own after.
         #[cfg(not(target_arch = "wasm32"))]
@@ -945,11 +946,11 @@ impl Viewer {
         }
         if let Some(session) = &mut self.session {
             session.faces_arrived();
-            self.shown = Some(Shown::of(session));
+            take_shown(&mut self.shown, session, self.l10n.language());
         }
         // A slide that waited for these faces is drawn again, whether or not the build
         // changed it.
-        self.canvas.cache_mut().retry_failed();
+        self.deck_view.canvas.cache_mut().retry_failed();
         self.forget_ahead();
         self.rebuilt(true);
     }
@@ -1046,11 +1047,12 @@ impl Viewer {
     pub fn set_language(&mut self, language: Language) {
         self.l10n.set_language(language);
         let drawn = render_language(language);
-        if let Some(Ok(fonts)) = &mut self.fonts
-            && fonts.ui_language() != drawn
+        if self
+            .shown
+            .as_mut()
+            .is_some_and(|shown| shown.set_ui_language(drawn))
         {
-            fonts.set_ui_language(drawn);
-            self.canvas.invalidate(true, &BTreeSet::new());
+            self.deck_view.canvas.invalidate(true, &BTreeSet::new());
             self.forget_ahead();
             #[cfg(not(target_arch = "wasm32"))]
             self.share_build();
@@ -1111,13 +1113,13 @@ impl Viewer {
     /// showed while it shows its end.
     #[must_use]
     pub fn slide(&self) -> usize {
-        self.slide
+        self.deck_view.slide
     }
 
     /// The canvas's state.
     #[must_use]
     pub fn canvas(&self) -> &CanvasState {
-        &self.canvas
+        &self.deck_view.canvas
     }
 
     /// The hits of the last search and the one shown.
@@ -1259,13 +1261,13 @@ impl Viewer {
     pub(crate) fn remember_slide(&mut self) {
         self.slide_seen = self
             .deck()
-            .and_then(|deck| deck.slides.get(self.slide))
-            .map(|slide| (self.slide, slide.key.clone()));
+            .and_then(|deck| deck.slides.get(self.deck_view.slide))
+            .map(|slide| (self.deck_view.slide, slide.key.clone()));
     }
 
     /// Shows the slide `index`, kept within the deck.
     pub fn go_to(&mut self, index: usize) {
-        self.slide = index.min(self.slide_count().saturating_sub(1));
+        self.deck_view.slide = index.min(self.slide_count().saturating_sub(1));
         self.mark_hits();
     }
 
@@ -1311,7 +1313,7 @@ impl Viewer {
         self.drained = Some(now);
         match session.poll() {
             Ok(true) => {
-                self.shown = Some(Shown::of(session));
+                take_shown(&mut self.shown, session, self.l10n.language());
                 self.rebuilt(false);
             }
             Ok(false) => {}
@@ -1381,20 +1383,7 @@ impl Viewer {
             ));
         }
         self.skipped_bar = None;
-        let changed = !changes.is_empty();
-        if changed {
-            self.canvas.invalidate(changes.all, &changes.slides);
-        }
-        let drawn = render_language(self.l10n.language());
-        self.fonts = session.built().map(|built| {
-            DeckFonts::new(&built.deck, &**session.font_files(), session.fonts()).map(
-                |mut fonts| {
-                    fonts.set_ui_language(drawn);
-                    fonts.set_linked(session.linked().cloned());
-                    fonts
-                },
-            )
-        });
+        let changed = self.deck_view.rebuilt(&changes);
         // A font file that arrived under the deck folder's `fonts/` since the build before, or
         // left it, is a font change like an installed one: the slides whose text named one of
         // its families are drawn again, in the faces read now.
@@ -1412,7 +1401,9 @@ impl Viewer {
         }
         // The font change is dropped whatever the build changed.
         #[cfg(not(target_arch = "wasm32"))]
-        if self.drop_installed_change() | changed || self.canvas.cache().source().is_none() {
+        if self.drop_installed_change() | changed
+            || self.deck_view.canvas.cache().source().is_none()
+        {
             self.share_build();
         }
         #[cfg(target_arch = "wasm32")]
@@ -1425,12 +1416,12 @@ impl Viewer {
         }
         // The slide shown taken out of the deck: the slide before it is shown.
         if let (Some((index, key)), Some(deck)) = (self.slide_seen.take(), &deck)
-            && self.slide == index
+            && self.deck_view.slide == index
             && !deck.slides.iter().any(|slide| slide.key == key)
         {
-            self.slide = index.saturating_sub(1);
+            self.deck_view.slide = index.saturating_sub(1);
         }
-        self.go_to(self.slide);
+        self.go_to(self.deck_view.slide);
         if changed {
             // What this window did itself (ink, slides hidden, a variant, faces that arrived) is
             // no change from outside: it is neither marked 「방금 바뀜」 nor followed.
@@ -1449,8 +1440,16 @@ impl Viewer {
             return false;
         };
         match families {
-            Some(families) => self.canvas.cache_mut().invalidate_installed(&families),
-            None => self.canvas.cache_mut().invalidate(true, &BTreeSet::new()),
+            Some(families) => self
+                .deck_view
+                .canvas
+                .cache_mut()
+                .invalidate_installed(&families),
+            None => self
+                .deck_view
+                .canvas
+                .cache_mut()
+                .invalidate(true, &BTreeSet::new()),
         }
         true
     }
@@ -1461,14 +1460,17 @@ impl Viewer {
     #[cfg(not(target_arch = "wasm32"))]
     fn share_build(&mut self) {
         let Some(session) = &self.shown else {
-            self.canvas.cache_mut().set_source(None);
+            self.deck_view.canvas.cache_mut().set_source(None);
             return;
         };
-        let (Some(built), Some(Ok(fonts))) = (session.built(), &self.fonts) else {
+        let (Some(built), Some(Ok(fonts))) = (
+            session.built(),
+            self.shown.as_ref().and_then(Shown::deck_fonts),
+        ) else {
             return;
         };
         let source = DrawSource::new(Arc::clone(&built.deck), fonts.clone());
-        self.canvas.cache_mut().set_source(Some(source));
+        self.deck_view.canvas.cache_mut().set_source(Some(source));
     }
 
     /// Draws the viewer in `ui`, in its view or the page open over it and in its look, which
@@ -1526,7 +1528,7 @@ impl Viewer {
             ui.ctx().options_mut(|o| o.zoom_with_keyboard = false);
         }
         self.font_report
-            .refresh(self.shown.as_ref(), self.canvas.cache());
+            .refresh(self.shown.as_ref(), self.deck_view.canvas.cache());
         // A show moves to this frame's time before the frame's keys move it on.
         self.show_tick(ui.ctx());
         self.pump_ink();
@@ -1541,7 +1543,9 @@ impl Viewer {
     /// finger, and the list shown kept its rows. A slide can take a few hundred milliseconds
     /// to draw in a browser, so a scroll in progress is never held up by one.
     fn draw_ahead(&mut self, ctx: &Context) {
-        let (Some(session), Some(Ok(fonts))) = (&self.shown, &self.fonts) else {
+        let (Some(session), Some(Ok(fonts))) =
+            (&self.shown, self.shown.as_ref().and_then(Shown::deck_fonts))
+        else {
             return;
         };
         let Some(built) = session.built() else {
@@ -1561,7 +1565,7 @@ impl Viewer {
             self.moved_at = now;
         }
         let still = now - self.moved_at >= STILL_AFTER;
-        self.canvas.cache_mut().pump(
+        self.deck_view.canvas.cache_mut().pump(
             ctx,
             &built.deck,
             &fonts.options(),
@@ -1588,7 +1592,7 @@ impl Viewer {
                     &Args::new().message("reason", problem.clone()),
                 ));
             }
-            if let Some(Err(_)) = &self.fonts {
+            if let Some(Err(_)) = self.shown.as_ref().and_then(Shown::deck_fonts) {
                 return Some(self.l10n.text(keys::VIEWER_DECK_FACES));
             }
         }
@@ -1598,7 +1602,7 @@ impl Viewer {
     /// The scale the normal view shows its slide at, as a percentage; `None` before a fitted
     /// slide was first drawn.
     fn zoom_label(&self) -> Option<ScreenText> {
-        let scale = match self.canvas.zoom {
+        let scale = match self.deck_view.canvas.zoom {
             Zoom::Fit => self.fitted?,
             Zoom::Scale(s) => s,
         };
@@ -1615,10 +1619,29 @@ const STILL_AFTER: f64 = 0.25;
 
 /// The language the renderer draws its own text in (a chart's display-unit name) for the UI
 /// language: the pseudo language draws English, whose text it stretches.
-fn render_language(language: Language) -> UiLanguage {
+pub(crate) fn render_language(language: Language) -> UiLanguage {
     match language {
         Language::Korean => UiLanguage::Korean,
         Language::English | Language::Pseudo => UiLanguage::English,
+    }
+}
+
+/// Takes into `shown` what `session` holds now, its changes taken: the next build of the
+/// presentation shown, or the first when none is shown.
+pub(crate) fn take_shown(shown: &mut Option<Shown>, session: &mut Session, language: Language) {
+    adopt_snapshot(shown, Snapshot::take(session, reason::doc_error), language);
+}
+
+/// Takes `snapshot` into `shown`: the next build of the presentation shown, or the first when
+/// none is shown.
+pub(crate) fn adopt_snapshot(
+    shown: &mut Option<Shown>,
+    snapshot: Snapshot<Message>,
+    language: Language,
+) {
+    match shown {
+        Some(shown) => shown.update(snapshot),
+        None => *shown = Some(Shown::new(snapshot, render_language(language))),
     }
 }
 

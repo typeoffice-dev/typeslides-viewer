@@ -36,6 +36,7 @@ use slideglance_look::tokens::{presenter as p, show};
 use slideglance_look::widgets::{
     PresenterLayout, Surface, WindowLayout, scrolled, scrolled_across,
 };
+use slideglance_panels::Shown;
 use slideglance_playback::{Input, Position};
 
 use crate::commands::{Command, PRESENTER_BOTTOM, PRESENTER_TOP};
@@ -908,13 +909,15 @@ impl Viewer {
     /// in the accent border and scrolled to when it changes; only the previews on the screen
     /// are asked of the canvas. The slide pressed.
     fn strip(&mut self, ui: &mut Ui, l: &PresenterLayout) -> Option<usize> {
-        let (Some(session), Some(Ok(_))) = (&self.shown, &self.fonts) else {
+        let (Some(session), Some(Ok(_))) =
+            (&self.shown, self.shown.as_ref().and_then(Shown::deck_fonts))
+        else {
             return None;
         };
         let deck = Arc::clone(&session.built()?.deck);
         let (tile, step) = l.strip_tile();
         let scale = l.size(1.0);
-        let (width, _) = self.canvas.cache().size_ahead(&deck, 0);
+        let (width, _) = self.deck_view.canvas.cache().size_ahead(&deck, 0);
         let pixels = f64::from(tile.x * ui.ctx().pixels_per_point()) / width.max(1.0);
         let current = self.showing();
         let moved = self.show.as_mut().is_some_and(|s| {
@@ -924,7 +927,7 @@ impl Viewer {
         });
         let strip = l.strip();
         let mut pressed = None;
-        let (canvas, l10n) = (&mut self.canvas, &self.l10n);
+        let (canvas, l10n) = (&mut self.deck_view.canvas, &self.l10n);
         place(
             ui,
             "strip",

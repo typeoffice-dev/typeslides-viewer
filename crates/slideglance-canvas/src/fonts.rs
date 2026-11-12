@@ -3,7 +3,7 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use slideglance_doc::{DeckFiles, LayoutFailure, text_resolver};
+use slideglance_doc::{DeckFaces, DeckFiles, LayoutFailure, text_resolver_with};
 use slideglance_font::{AppFonts, CjkPlatform, FontMapping, FontResolver, default_font_mapping};
 use slideglance_model::deck::Deck;
 use slideglance_model::linked::LinkedSource;
@@ -91,8 +91,25 @@ impl DeckFonts {
         files: &dyn DeckFiles,
         app: Option<&Arc<AppFonts>>,
     ) -> Result<Self, LayoutFailure> {
+        DeckFonts::with_faces(deck, files, app, &mut DeckFaces::default())
+    }
+
+    /// [`DeckFonts::new`] taking the deck's own faces (its embedded fonts and the files under
+    /// `fonts/`) from `faces` where their content is unchanged and keeping what it parses
+    /// there (`slideglance_doc::text_resolver_with`): a window that makes the chain again for
+    /// every build of one deck parses only the fonts whose content changed.
+    ///
+    /// # Errors
+    ///
+    /// [`LayoutFailure`] when one of the deck's faces does not parse.
+    pub fn with_faces(
+        deck: &Deck,
+        files: &dyn DeckFiles,
+        app: Option<&Arc<AppFonts>>,
+        faces: &mut DeckFaces,
+    ) -> Result<Self, LayoutFailure> {
         let resolver = app
-            .map(|app| text_resolver(deck, files, app).map(Arc::from))
+            .map(|app| text_resolver_with(deck, files, app, faces).map(Arc::from))
             .transpose()?;
         Ok(DeckFonts {
             resolver,
