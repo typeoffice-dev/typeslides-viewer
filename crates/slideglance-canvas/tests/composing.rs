@@ -673,6 +673,44 @@ fn a_press_ends_the_composition_and_asks_the_platform_to_end_its_own() {
 }
 
 #[test]
+fn the_input_method_stays_asked_for_while_the_window_is_not_focused() {
+    let mut h = harness_of(state_with(0));
+    enter(&mut h, &free(), 0, 5);
+    preedit(&mut h, "한", None);
+    // The focus loss commits the composition and asks the platform to end its own, in an
+    // output that keeps the input method on.
+    h.input_mut().focused = false;
+    frame(&mut h, [Event::WindowFocused(false)]);
+    let ime = h
+        .output()
+        .platform_output
+        .ime
+        .expect("asked for at the focus loss");
+    assert!(
+        ime.should_interrupt_composition,
+        "the focus loss interrupts the input method"
+    );
+    assert_eq!(replaces(&h), [(span(at(0, 5), at(0, 5)), "한".to_string())]);
+    for _ in 0..3 {
+        h.run();
+        assert!(ime_asked(&h), "every frame the window is not focused");
+    }
+    // Back in focus, the first key composes in the words where the commit left the caret.
+    h.input_mut().focused = true;
+    frame(&mut h, [Event::WindowFocused(true)]);
+    assert!(ime_asked(&h));
+    preedit(&mut h, "ㄱ", None);
+    commit(&mut h, "ㄱ");
+    assert_eq!(
+        unsettled(&h),
+        [
+            (span(at(0, 5), at(0, 5)), "한".to_string()),
+            (span(at(0, 6), at(0, 6)), "ㄱ".to_string()),
+        ]
+    );
+}
+
+#[test]
 fn delete_surrounding_is_one_edit_of_the_words_drawn_with_the_commit_before_it() {
     let mut h = harness_of(state_with(0));
     enter(&mut h, &free(), 0, 5);
