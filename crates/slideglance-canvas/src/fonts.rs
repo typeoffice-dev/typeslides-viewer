@@ -43,10 +43,18 @@ struct ChainMemo {
 /// `InstalledFonts::index`). The deck's own faces and its folder's are read when the chain is
 /// made, so a change of theirs makes a new chain.
 fn chain_stamp(app: Option<&Arc<AppFonts>>) -> (u64, u64) {
-    app.map_or((0, 0), |app| {
-        let installed = app.installed().map_or(0, |i| i.index().generation());
-        (app.generation(), installed)
-    })
+    app.map_or((0, 0), |app| (app.generation(), installed_generation(app)))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn installed_generation(app: &AppFonts) -> u64 {
+    app.installed().map_or(0, |i| i.index().generation())
+}
+
+/// The web build reads no installed faces.
+#[cfg(target_arch = "wasm32")]
+fn installed_generation(_: &AppFonts) -> u64 {
+    0
 }
 
 impl ChainMemo {
