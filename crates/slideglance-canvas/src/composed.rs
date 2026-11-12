@@ -13,15 +13,19 @@
 //!
 //! One composition event: one body laid out, one element drawn and outlined, the slide's
 //! drawing list copied with the element put in it (a walk over the slide's items, none of them
-//! drawn or outlined again), and the box the element reaches (no larger than what is shown)
-//! rastered from the items that reach it. The deck, the session and every other slide are not
-//! touched. Drawn with the options edit mode passes (`DeckFonts::edit_options`), the body is
-//! laid out through the font chain's memo: only the lines the key changed are laid out and only
-//! their runs measured, the rest read from the drawing before.
+//! drawn or outlined again), and the pixels the key changed rastered again. Drawn with the
+//! options edit mode passes (`DeckFonts::edit_options`), the body is laid out through the font
+//! chain's memo: only the lines the key changed are laid out and only their runs measured, the
+//! rest read from the drawing before. The first event rasters the box the element reaches (no
+//! larger than what is shown) from the items that reach it; an event after it, on the same box,
+//! rasters only the rows from the box's top to the last row where its drawing differs from the
+//! one the box's texture holds, with the items that can draw in the rows it changed, and lays
+//! those rows over the texture ([`band`]). The deck, the session and every other slide are not
+//! touched.
 //!
-//! Bound: one drawing and one picture of a box, for the slide shown; both are dropped when no
-//! edit is left, and made again when the edits, the slide's drawing or the picture's scale
-//! change.
+//! Bound: one drawing and one picture of a box (its texture, no pixels kept besides), for the
+//! slide shown; both are dropped when no edit is left. The texture is rastered whole again when
+//! the box, the picture's size or its scale change.
 
 use std::ops::Range;
 use std::sync::Arc;
@@ -33,6 +37,7 @@ use slideglance_raster::ImageCache;
 use slideglance_render::{Composed, Composing, RenderOptions, render_composing};
 use slideglance_text::editing::{TextPos, TextSpan};
 
+use self::band::{Change, changed, items_within};
 use crate::drawn::{CanvasError, DrawnSlide};
 use crate::edit::EditState;
 use crate::layer_pixels::{PixelBox, box_bytes, items_reaching, reach_of_key};
@@ -48,7 +53,8 @@ pub(crate) struct Wanted {
 }
 
 /// What [`ComposedSlide`] has done since it was made, counted: the elements it drew again
-/// alone, the boxes it rastered and their pixels.
+/// alone, the targets it rastered (a whole box, or the rows of one a key changed) and their
+/// pixels.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ComposeWork {
     pub composed: u64,
@@ -79,6 +85,8 @@ struct Laid {
     size: [usize; 2],
     target: PixelBox,
     texture: TextureHandle,
+    /// The drawing whose pixels the texture holds.
+    of: Arc<DrawnSlide>,
 }
 
 /// The edits `edit` draws over the slide: those handed out and not settled, then the
@@ -187,12 +195,14 @@ impl ComposedSlide {
             })
             .flatten()
             .reduce(SlideRect::union);
+        // The box's texture stays, to be drawn again where this drawing differs from it.
+        let picture = self.made.take().and_then(|m| m.picture);
         self.made = Some(Made {
             base: Arc::clone(base),
             wanted,
             drawn: Arc::clone(&drawn),
             reach,
-            picture: None,
+            picture,
         });
         Ok(drawn)
     }
@@ -222,11 +232,36 @@ impl ComposedSlide {
         };
         let kept = made
             .picture
-            .as_ref()
+            .as_mut()
             .filter(|p| p.scale == scale && p.size == size && p.target == target);
-        let texture = match kept {
-            Some(p) => p.texture.clone(),
-            None => {
+        // A texture of the same box drawn from another drawing is drawn again where the two
+        // drawings differ: the rows from the top of what changed to its bottom.
+        let rows = kept
+            .as_ref()
+            .map(|p| match Arc::ptr_eq(&p.of, &made.drawn) {
+                true => Change::Same,
+                false => changed(p.of.list(), made.drawn.list()),
+            });
+        let texture = match (kept, rows) {
+            (Some(p), Some(Change::Same)) => {
+                p.of = Arc::clone(&made.drawn);
+                p.texture.clone()
+            }
+            (Some(p), Some(Change::Within(r))) => {
+                if let Some(rows) = device_rows(r, scale, target) {
+                    // The target rastered runs from the box's top to the last row changed.
+                    let (start, end) = (rows.start, rows.end);
+                    let image =
+                        raster_rows(made.drawn.list(), &made.drawn, scale, target, rows, images)?;
+                    self.work.rastered += 1;
+                    self.work.pixels += ((target[2] - target[0]) * end) as u64;
+                    p.texture
+                        .set_partial([0, start], image, TextureOptions::LINEAR);
+                }
+                p.of = Arc::clone(&made.drawn);
+                p.texture.clone()
+            }
+            _ => {
                 let image = raster_box(made.drawn.list(), &made.drawn, scale, target, images)?;
                 self.work.rastered += 1;
                 self.work.pixels += (box_bytes(target) / 4) as u64;
@@ -237,6 +272,7 @@ impl ComposedSlide {
                     size,
                     target,
                     texture: texture.clone(),
+                    of: Arc::clone(&made.drawn),
                 });
                 texture
             }
@@ -259,6 +295,52 @@ fn device_box(r: SlideRect, scale: f64, size: [usize; 2]) -> Option<PixelBox> {
     let x1 = edge((r.right() * scale).ceil() + 2.0, size[0]);
     let y1 = edge((r.bottom() * scale).ceil() + 2.0, size[1]);
     (x1 > x0 && y1 > y0).then_some([x0, y0, x1, y1])
+}
+
+/// The rows of `target` (from its top) that `r` (slide px) reaches at `scale`, with two pixels
+/// for the edges' smoothing; `None` for none.
+fn device_rows(r: SlideRect, scale: f64, target: PixelBox) -> Option<Range<usize>> {
+    let row = |v: f64| (v.max(0.0) as usize).clamp(target[1], target[3]) - target[1];
+    let rows = row((r.y * scale).floor() - 2.0)..row((r.bottom() * scale).ceil() + 2.0);
+    (!rows.is_empty()).then_some(rows)
+}
+
+/// The rows `rows` of [`raster_box`]'s pixels of `target`, byte for byte: the box's own
+/// transform into a target of its width cut at the last row, with only the items that can draw
+/// in those rows ([`items_within`]).
+fn raster_rows(
+    list: &DisplayList,
+    drawn: &DrawnSlide,
+    scale: f64,
+    target: PixelBox,
+    rows: Range<usize>,
+    images: &ImageCache,
+) -> Result<egui::ColorImage, CanvasError> {
+    let w = target[2] - target[0];
+    let at = Affine::translate(-(target[0] as f64), -(target[1] as f64))
+        .then(Affine::scale(scale, scale));
+    let inside = SlideRect::new(
+        target[0] as f64 / scale,
+        (target[1] + rows.start) as f64 / scale,
+        w as f64 / scale,
+        (rows.end - rows.start) as f64 / scale,
+    );
+    let items = items_within(&list.items, inside);
+    let raster = slideglance_raster::render_items_cached(
+        list,
+        drawn.rendered.faces.as_slice(),
+        &items,
+        at,
+        u32::try_from(w).unwrap_or(u32::MAX),
+        u32::try_from(rows.end).unwrap_or(u32::MAX),
+        Some(images),
+    )
+    .map_err(CanvasError::Raster)?;
+    let from = rows.start * w * 4;
+    Ok(egui::ColorImage::from_rgba_premultiplied(
+        [w, rows.end - rows.start],
+        &raster.premultiplied()[from..],
+    ))
 }
 
 /// The pixels of `target`, a box of the slide's picture at `scale`, of the slide drawn as
@@ -304,6 +386,7 @@ fn intersect(a: SlideRect, b: SlideRect) -> Option<SlideRect> {
     (x1 > x0 && y1 > y0).then(|| SlideRect::new(x0, y0, x1 - x0, y1 - y0))
 }
 
+mod band;
 #[cfg(test)]
 mod memo_tests;
 #[cfg(test)]
