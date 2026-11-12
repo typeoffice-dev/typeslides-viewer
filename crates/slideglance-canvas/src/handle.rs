@@ -128,7 +128,9 @@ pub enum Handle {
 }
 
 /// Every handle of `e` on the slide, at `scale` screen points a slide px. A connector has its
-/// two ends and its adjust handles; a graphic frame its sides; a group its sides and the
+/// two ends and its adjust handles, and no rotation handle: PowerPoint turns a connector without
+/// `noRot` through its rotate commands but draws no rotation handle on a selected one, straight,
+/// elbow or curved, turned or not; a graphic frame its sides; a group its sides and the
 /// rotation handle; a shape or a picture its sides, the rotation handle and its adjust handles.
 /// A lock or kept content leaves out the handles of what it forbids.
 #[must_use]
