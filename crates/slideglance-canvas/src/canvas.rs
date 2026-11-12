@@ -1085,13 +1085,18 @@ impl<'a, 'o> Canvas<'a, 'o> {
         // An input method places its candidates beside the caret while words are edited, and
         // stays asked for as long as they are: without an answer the platform turns it off
         // and drops what it composes. Where the body answers no caret the candidates keep the
-        // place they had, else go to the words' frame.
+        // place they had, else go to the words' frame. It stays asked for while the window is
+        // not focused too (egui's own text fields do the same): the platform answers a frame
+        // without it by turning the input method off, and a key that reaches the window before
+        // the next frame turns it on again would then pass uncomposed. The composition itself
+        // is ended at the focus loss above, and the interrupt it asks for is handed on here.
         let interrupt = state
             .edit
             .editing
             .as_mut()
             .is_some_and(Words::take_interrupt);
-        if state.edit.editing.is_some() && out.response.has_focus() {
+        let owns_ime = ui.memory(|m| m.owns_ime_events(out.response.id));
+        if state.edit.editing.is_some() && owns_ime {
             let answered = out
                 .overlay
                 .ime_caret
