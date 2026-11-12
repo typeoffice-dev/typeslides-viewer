@@ -70,6 +70,15 @@ pub(crate) fn reach(items: &[Item], scale: f64, size: [u32; 2]) -> Option<PixelB
     }
 }
 
+/// What `item` can draw in slide px, `at` mapping its space to the slide's; `None` for
+/// nothing.
+pub(crate) fn item_reach(item: &Item, at: Affine) -> Option<SlideRect> {
+    match reach_of(item, at) {
+        Reach::Inside(r) => Some(r),
+        Reach::Nothing => None,
+    }
+}
+
 /// What `item` can draw in slide px, `at` mapping its space to the slide's.
 fn reach_of(item: &Item, at: Affine) -> Reach {
     match item {

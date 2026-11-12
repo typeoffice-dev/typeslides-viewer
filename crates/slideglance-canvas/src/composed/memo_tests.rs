@@ -15,7 +15,11 @@ use slideglance_session::Session;
 use slideglance_text::editing::TextPos;
 
 use super::tests::{deck_files, font_dir, session};
-use super::{ComposedSlide, wanted};
+use slideglance_draw::Rect as SlideRect;
+use slideglance_raster::ImageCache;
+
+use super::band::{Change, changed};
+use super::{ComposedSlide, device_box, device_rows, intersect, raster_box, raster_rows, wanted};
 use crate::drawn::{DrawnSlide, draw_slide};
 use crate::edit::{Composition, EditState, Words};
 use crate::fonts::DeckFonts;
@@ -248,5 +252,92 @@ fn the_memo_holds_the_same_over_many_keys() {
     assert!(
         held.windows(2).skip(1).all(|w| w[0] == w[1]),
         "the memo holds the same after each word: {held:?}"
+    );
+}
+
+/// The box's pixels with the rows a key changed drawn again over those of the drawing before
+/// are, byte for byte, the box rastered whole from the key's drawing: for the key series at the
+/// start, the middle and the end of every element holding words, at one and two device pixels
+/// a slide px.
+#[test]
+fn rows_drawn_again_are_the_boxs_rows_byte_for_byte() {
+    let session = session();
+    let built = session.built().unwrap();
+    let deck = Arc::clone(&built.deck);
+    let fonts = DeckFonts::new(&deck, session.files(), session.fonts()).unwrap();
+    let images = ImageCache::new(1 << 24);
+    let (mut redrawn, mut whole) = (0, 0);
+    for index in 0..deck.slides.len() {
+        let layout = SlideLayout::of(built, index);
+        let options = edit(fonts.edit_options());
+        let base = Arc::new(draw_slide(&deck, index, &options).unwrap());
+        let (w, h) = base.size();
+        for (key, cell, length) in bodies(&base) {
+            for offset in [0, length / 2, length] {
+                let at = TextPos::new(0, offset);
+                let mut composed = ComposedSlide::default();
+                let mut before = Arc::clone(&base);
+                for text in KEYS {
+                    let e = composing(&key, cell, at, text);
+                    let now = composed
+                        .drawn(&deck, index, &base, &options, (wanted(&e), layout.as_ref()))
+                        .unwrap();
+                    let reach = composed.made.as_ref().and_then(|m| m.reach).unwrap();
+                    for scale in [1.0, 2.0] {
+                        let size = [(w * scale).ceil() as usize, (h * scale).ceil() as usize];
+                        let shown = SlideRect::new(0.0, 0.0, w, h);
+                        let Some(target) =
+                            intersect(reach, shown).and_then(|r| device_box(r, scale, size))
+                        else {
+                            continue;
+                        };
+                        let place = format!(
+                            "slide {index} {key:?} {cell:?} at {offset}, {text:?} at {scale}"
+                        );
+                        let expected =
+                            raster_box(now.list(), &now, scale, target, &images).unwrap();
+                        let mut laid =
+                            raster_box(before.list(), &before, scale, target, &images).unwrap();
+                        match changed(before.list(), now.list()) {
+                            Change::Same => {}
+                            Change::Anywhere => {
+                                whole += 1;
+                                continue;
+                            }
+                            Change::Within(r) => {
+                                let Some(rows) = device_rows(r, scale, target) else {
+                                    continue;
+                                };
+                                redrawn += 1;
+                                let band = raster_rows(
+                                    now.list(),
+                                    &now,
+                                    scale,
+                                    target,
+                                    rows.clone(),
+                                    &images,
+                                )
+                                .unwrap();
+                                let width = target[2] - target[0];
+                                laid.pixels[rows.start * width..rows.end * width]
+                                    .copy_from_slice(&band.pixels);
+                            }
+                        }
+                        let differ = laid
+                            .pixels
+                            .iter()
+                            .zip(&expected.pixels)
+                            .filter(|(a, b)| a != b)
+                            .count();
+                        assert_eq!(differ, 0, "{place}: the box with its rows drawn again");
+                    }
+                    before = now;
+                }
+            }
+        }
+    }
+    assert!(
+        redrawn > 100 && whole == 0,
+        "rows drawn again {redrawn} times, whole boxes {whole}"
     );
 }

@@ -768,11 +768,23 @@ fn a_composition_key_in_a_long_paragraph_draws_one_element_and_one_box() {
     let laid = h.state().fonts.memo().work();
     let events = ["ㅎ", "하", "한", "한ㄱ", "한그", "한글"];
     let mut times = Vec::new();
+    let mut pixels = Vec::new();
     for text in events {
+        let before = h.state().canvas.compose_work().pixels;
         let started = Instant::now();
         preedit(&mut h, text, None);
         times.push(started.elapsed().as_secs_f64() * 1000.0);
+        pixels.push(h.state().canvas.compose_work().pixels - before);
     }
+    // The first key rasters the box the element reaches; each key after it only the rows from
+    // the box's top to the last row it changed, which is the whole box when the key moves a
+    // line break and every later break with it.
+    eprintln!("pixels rastered a key: {pixels:?}");
+    assert!(
+        pixels[1..].iter().all(|&p| p <= pixels[0])
+            && pixels[1..].iter().filter(|&&p| p < pixels[0]).count() >= 3,
+        "the keys after the first raster less than the box: {pixels:?}"
+    );
     let now = h.state().canvas.compose_work();
     assert_eq!(
         now.composed - work.composed,
