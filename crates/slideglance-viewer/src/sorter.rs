@@ -18,6 +18,7 @@ use slideglance_look::tokens::slides::{
     SECTION_HEIGHT, SECTION_INSET, SORTER_ROW_GAP, SORTER_TOP, SORTER_WIDTH, sorter_row,
 };
 use slideglance_look::widgets::{Notice, SectionedList, Surface, WindowLayout};
+use slideglance_panels::Shown;
 
 use crate::commands::{Command, Notation};
 use crate::components::{NumberPlace, SlideTile, thumbnail_height};
@@ -26,8 +27,8 @@ use crate::keys::{
     VIEWER_SLIDE_HIDDEN, VIEWER_SLIDES_EMPTY_TITLE, VIEWER_SLIDES_EMPTY_TITLE__HINT,
 };
 use crate::normal::{TileParts, tile_parts};
-use crate::sections::slide_runs;
 use crate::{Viewer, shown_in_show};
+use slideglance_panels::slide_runs;
 
 impl Viewer {
     /// The slide sorter.
@@ -64,20 +65,22 @@ impl Viewer {
             )
         });
         if right {
-            self.go_to(self.slide + 1);
+            self.go_to(self.deck_view.slide + 1);
         } else if left {
-            self.go_to(self.slide.saturating_sub(1));
+            self.go_to(self.deck_view.slide.saturating_sub(1));
         } else if down {
-            self.go_to(self.slide + columns);
-        } else if up && self.slide >= columns {
-            self.go_to(self.slide - columns);
+            self.go_to(self.deck_view.slide + columns);
+        } else if up && self.deck_view.slide >= columns {
+            self.go_to(self.deck_view.slide - columns);
         } else if open {
             self.run(ui.ctx(), Command::Normal);
         }
     }
 
     fn grid(&mut self, ui: &mut Ui) {
-        let (Some(session), Some(Ok(_))) = (&self.shown, &self.fonts) else {
+        let (Some(session), Some(Ok(_))) =
+            (&self.shown, self.shown.as_ref().and_then(Shown::deck_fonts))
+        else {
             return;
         };
         let Some(built) = session.built() else {
@@ -91,7 +94,7 @@ impl Viewer {
             ui.add(empty);
             return;
         }
-        let (width, slide_height) = self.canvas.cache().size_ahead(deck, 0);
+        let (width, slide_height) = self.deck_view.canvas.cache().size_ahead(deck, 0);
         let height = thumbnail_height(SORTER_WIDTH, width, slide_height);
         let size = vec2(SORTER_WIDTH, height);
         let (columns, space) = sorter_row(ui.available_width());
@@ -114,7 +117,7 @@ impl Viewer {
         let downloads = &self.font_downloads;
         let waits = |groups: &[String]| groups.iter().any(|g| downloads.missing(g));
         let form = self.form();
-        let (canvas, l10n, chosen) = (&mut self.canvas, &self.l10n, self.slide);
+        let (canvas, l10n, chosen) = (&mut self.deck_view.canvas, &self.l10n, self.deck_view.slide);
         let (look, chosen_set) = (&self.look, &self.picked);
         let notation = Notation::of(ui.ctx());
         let (mut picked, mut opened, mut menu) = (None, None, None);
@@ -189,7 +192,7 @@ impl Viewer {
             .ahead(&response.shown, response.screenful, row_slides.len())
         {
             for index in row_slides[row].clone() {
-                let _ = self.canvas.cache_mut().picture_ahead(
+                let _ = self.deck_view.canvas.cache_mut().picture_ahead(
                     &ctx,
                     deck,
                     index,

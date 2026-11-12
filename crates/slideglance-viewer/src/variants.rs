@@ -160,7 +160,7 @@ impl Viewer {
             return;
         };
         session.set_variant(selection);
-        self.shown = Some(crate::shown::Shown::of(session));
+        crate::take_shown(&mut self.shown, session, self.l10n.language());
         self.rebuilt(true);
     }
 }

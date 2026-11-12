@@ -58,9 +58,9 @@ use crate::keys::{
 };
 use crate::reason;
 use crate::refusal::ReadingBar;
-use crate::sections::slide_runs;
-use crate::shown::Shown;
 use crate::{THUMBNAIL_WIDTH, View, Viewer, shown_in_show};
+use slideglance_panels::Shown;
+use slideglance_panels::slide_runs;
 
 /// What was pressed on the status bar's right group.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -388,9 +388,13 @@ impl Viewer {
     fn notes_rest(&self, body: Vec2, place: Placement) -> f32 {
         let aspect = self
             .deck()
-            .and_then(|d| d.slides.get(self.slide).map(|_| d))
+            .and_then(|d| d.slides.get(self.deck_view.slide).map(|_| d))
             .map(|d| {
-                let (w, h) = self.canvas.cache().size_ahead(d, self.slide);
+                let (w, h) = self
+                    .deck_view
+                    .canvas
+                    .cache()
+                    .size_ahead(d, self.deck_view.slide);
                 if w > 0.0 { (h / w) as f32 } else { 0.5625 }
             })
             .unwrap_or(0.5625);
@@ -494,7 +498,7 @@ impl Viewer {
                     let number = if count == 0 {
                         0.0
                     } else {
-                        self.slide as f64 + 1.0
+                        self.deck_view.slide as f64 + 1.0
                     };
                     let text = l10n.text_with(
                         VIEWER_SLIDE_POSITION,
@@ -656,7 +660,7 @@ impl Viewer {
         if self.deck().is_some() {
             let number = match count {
                 0 => 0.0,
-                _ => self.slide as f64 + 1.0,
+                _ => self.deck_view.slide as f64 + 1.0,
             };
             let position = self.l10n.text_with(
                 VIEWER_SLIDE_POSITION,
@@ -897,7 +901,7 @@ impl Viewer {
         };
         let form = self.form();
         let mut slider = ZoomSlider::new(&self.look, &ZOOM_STEPS, shown, percent, names)
-            .fitted(self.canvas.zoom == Zoom::Fit);
+            .fitted(self.deck_view.canvas.zoom == Zoom::Fit);
         // A touch screen narrower than the wide class changes the scale with two fingers.
         if form.touch() && form.width != WidthClass::Wide {
             slider = slider.compact();
@@ -931,7 +935,9 @@ impl Viewer {
             self.pending_list(ui, across);
             return;
         }
-        let (Some(session), Some(Ok(_))) = (&self.shown, &self.fonts) else {
+        let (Some(session), Some(Ok(_))) =
+            (&self.shown, self.shown.as_ref().and_then(Shown::deck_fonts))
+        else {
             return;
         };
         let Some(built) = session.built() else {
@@ -941,7 +947,7 @@ impl Viewer {
         if deck.slides.is_empty() {
             return;
         }
-        let (width, slide_height) = self.canvas.cache().size_ahead(deck, 0);
+        let (width, slide_height) = self.deck_view.canvas.cache().size_ahead(deck, 0);
         let preview = match across {
             true => touch::STRIP_PREVIEW.x,
             false => THUMBNAIL_WIDTH,
@@ -964,7 +970,7 @@ impl Viewer {
         let hits_on = |i: usize| counts.get(i).copied().unwrap_or(0);
         let downloads = &self.font_downloads;
         let waits = |groups: &[String]| groups.iter().any(|g| downloads.missing(g));
-        let (canvas, l10n, chosen) = (&mut self.canvas, &self.l10n, self.slide);
+        let (canvas, l10n, chosen) = (&mut self.deck_view.canvas, &self.l10n, self.deck_view.slide);
         let (look, chosen_set, changed) = (&self.look, &self.picked, &self.changed);
         let notation = Notation::of(ui.ctx());
         let mut picked = None;
@@ -1039,10 +1045,14 @@ impl Viewer {
             .list_motion
             .ahead(&list.shown, list.screenful, deck.slides.len())
         {
-            let _ =
-                self.canvas
-                    .cache_mut()
-                    .picture_ahead(&ctx, deck, index, scale, Need::Ahead, false);
+            let _ = self.deck_view.canvas.cache_mut().picture_ahead(
+                &ctx,
+                deck,
+                index,
+                scale,
+                Need::Ahead,
+                false,
+            );
         }
         self.fold_pressed(&runs, list);
         if let Some((index, modifiers)) = picked {
@@ -1128,12 +1138,14 @@ impl Viewer {
         self.preview_follow(ui.ctx());
         let shown_key = self
             .deck()
-            .and_then(|d| d.slides.get(self.slide))
+            .and_then(|d| d.slides.get(self.deck_view.slide))
             .map(|s| s.key.clone());
         if let Some(key) = shown_key {
             self.keep_selection_on(&key);
         }
-        let (Some(session), Some(Ok(fonts))) = (&self.shown, &self.fonts) else {
+        let (Some(session), Some(Ok(fonts))) =
+            (&self.shown, self.shown.as_ref().and_then(Shown::deck_fonts))
+        else {
             // The notices and the list of build errors are the frame's: a frameless viewer
             // draws none, and says it in its events and state.
             if self.frame.on {
@@ -1210,9 +1222,9 @@ impl Viewer {
         // its words to copy them (viewer.md 「텍스트 선택과 복사」).
         let label = self.slide_label();
         // A slide whose ink is replayed is drawn without it.
-        let deck_now = self.replay_deck(&built.deck, self.slide);
+        let deck_now = self.replay_deck(&built.deck, self.deck_view.slide);
         let playing = self.preview_drawn();
-        let canvas = Canvas::new(&deck_now, self.slide, &options)
+        let canvas = Canvas::new(&deck_now, self.deck_view.slide, &options)
             .mode(Mode::Read)
             .label(label.as_str())
             .reading(self.settings.announce)
@@ -1226,9 +1238,9 @@ impl Viewer {
             Some((timeline, at)) => canvas.playing(Playing::Step { timeline, at }),
             None => canvas,
         };
-        let out = canvas.show(ui, &mut self.canvas);
+        let out = canvas.show(ui, &mut self.deck_view.canvas);
         if playing.is_some() {
-            self.preview_left_out(self.slide, &out.skipped);
+            self.preview_left_out(self.deck_view.slide, &out.skipped);
         }
         let waiting_fonts = matches!(
             &out.error,
@@ -1237,7 +1249,7 @@ impl Viewer {
         self.frame.note_drawing(
             DrawnAt {
                 show: false,
-                slide: self.slide,
+                slide: self.deck_view.slide,
                 step: None,
             },
             out.waiting || out.standing || waiting_fonts,
@@ -1250,16 +1262,24 @@ impl Viewer {
         if out.waiting
             && let Some(t) = out.transform
         {
-            let size = self.canvas.cache().size_ahead(&deck_now, self.slide);
+            let size = self
+                .deck_view
+                .canvas
+                .cache()
+                .size_ahead(&deck_now, self.deck_view.slide);
             ui.put(t.slide_rect(size), PendingSlide);
         }
         if let (Some(error), Some(t)) = (&out.error, out.transform)
             && !matches!(error, CanvasError::Render(RenderError::Waiting(_)))
         {
-            let size = self.canvas.cache().size_ahead(&deck_now, self.slide);
+            let size = self
+                .deck_view
+                .canvas
+                .cache()
+                .size_ahead(&deck_now, self.deck_view.slide);
             let title = self.l10n.text_with(
                 VIEWER_SLIDES_FAILED_TITLE,
-                &Args::new().number("number", self.slide as f64 + 1.0),
+                &Args::new().number("number", self.deck_view.slide as f64 + 1.0),
             );
             let reason = self.l10n.message(&reason::canvas_error(error));
             ui.add(FailedSlide::new(
@@ -1269,7 +1289,7 @@ impl Viewer {
                 t.slide_rect(size),
             ));
         }
-        if self.canvas.zoom == Zoom::Fit
+        if self.deck_view.canvas.zoom == Zoom::Fit
             && let Some(t) = out.transform
         {
             self.fitted = Some(t.scale);
@@ -1277,10 +1297,14 @@ impl Viewer {
         if !out.fits
             && let Some(t) = out.transform
         {
-            let size = self.canvas.cache().size_ahead(&deck_now, self.slide);
+            let size = self
+                .deck_view
+                .canvas
+                .cache()
+                .size_ahead(&deck_now, self.deck_view.slide);
             let scrolled = SlideScrollBars::new(out.response.rect, t.slide_rect(size)).show(ui);
             if scrolled != Vec2::ZERO {
-                self.canvas.pan += scrolled;
+                self.deck_view.canvas.pan += scrolled;
             }
         }
         // A slide waiting for its fonts is not drawn in another face: its card says why, and
@@ -1288,13 +1312,21 @@ impl Viewer {
         if let (Some(CanvasError::Render(RenderError::Waiting(groups))), Some(t)) =
             (&out.error, out.transform)
         {
-            let size = self.canvas.cache().size_ahead(&deck_now, self.slide);
+            let size = self
+                .deck_view
+                .canvas
+                .cache()
+                .size_ahead(&deck_now, self.deck_view.slide);
             let groups = groups.clone();
-            self.waiting_card(ui, t.slide_rect(size), self.slide, &groups, true);
+            self.waiting_card(ui, t.slide_rect(size), self.deck_view.slide, &groups, true);
         }
-        self.drew(self.slide, out.error.as_ref());
+        self.drew(self.deck_view.slide, out.error.as_ref());
         if let Some(t) = out.transform {
-            let size = self.canvas.cache().size_ahead(&deck_now, self.slide);
+            let size = self
+                .deck_view
+                .canvas
+                .cache()
+                .size_ahead(&deck_now, self.deck_view.slide);
             let slide_rect = t.slide_rect(size);
             // A drawing tool on takes the presses over the slide; with none (or the part
             // eraser) a press on a stroke picks it, and the strokes drawn and not yet written
@@ -1305,7 +1337,7 @@ impl Viewer {
                 self.normal_ink(ui, &out.response, t);
                 self.draw_pending(ui, out.response.rect, slide_rect);
             }
-            self.draw_replay(ui, self.slide, slide_rect, out.response.rect);
+            self.draw_replay(ui, self.deck_view.slide, slide_rect, out.response.rect);
             self.animation_tags(ui, &t);
             // The ink bar and the view bar are the frame's: a host draws its own from the
             // state and runs the tool commands.

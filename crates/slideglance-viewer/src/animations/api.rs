@@ -32,7 +32,7 @@ impl Viewer {
         }
         // The timeline kept for the slide shown is the one the pane reads; another slide's is
         // read for this call.
-        let lowered = match (index == self.slide, &self.animations.timeline) {
+        let lowered = match (index == self.deck_view.slide, &self.animations.timeline) {
             (true, Some((key, tl))) if deck.slides.get(index).is_some_and(|s| s.key == *key) => {
                 self.lowered_with(index, Some(tl))
             }
@@ -41,7 +41,7 @@ impl Viewer {
                 self.lowered_with(index, tl.as_ref())
             }
         };
-        let shown = index == self.slide;
+        let shown = index == self.deck_view.slide;
         Ok(effects
             .iter()
             .enumerate()
@@ -67,7 +67,7 @@ impl Viewer {
     /// on the canvas, and that shape's id.
     #[must_use]
     pub fn selected_effect(&self) -> Option<(usize, String)> {
-        if self.canvas.edit.selected.is_empty() {
+        if self.deck_view.canvas.edit.selected.is_empty() {
             return None;
         }
         self.slide_effects()
@@ -90,7 +90,7 @@ impl Viewer {
             return Err(EffectsError::NotNormal);
         }
         match shape {
-            None => self.canvas.edit.selected.clear(),
+            None => self.deck_view.canvas.edit.selected.clear(),
             Some(shape) => {
                 let key = self
                     .slide_effects()

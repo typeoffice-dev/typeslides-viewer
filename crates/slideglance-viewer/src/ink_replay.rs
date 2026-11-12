@@ -198,7 +198,7 @@ impl Viewer {
         };
         let slide = match self.view {
             View::Show => self.showing(),
-            View::Normal => Some(self.slide),
+            View::Normal => Some(self.deck_view.slide),
             _ => None,
         };
         slide.is_some_and(|i| has_ink(deck, i))
@@ -212,7 +212,7 @@ impl Viewer {
         }
         let slide = match self.view {
             View::Show => self.showing(),
-            View::Normal => Some(self.slide),
+            View::Normal => Some(self.deck_view.slide),
             _ => None,
         };
         let (Some(slide), Some(deck)) = (slide, self.deck_arc()) else {

@@ -23,6 +23,7 @@ use slideglance_look::tokens::touch;
 use slideglance_look::widgets::MenuKind;
 use slideglance_model::deck::Deck;
 use slideglance_model::ink::InkEffect;
+use slideglance_panels::Shown;
 use slideglance_playback::ShowSettings;
 use slideglance_render::slide_size;
 
@@ -929,7 +930,7 @@ impl Viewer {
         else {
             return;
         };
-        let Some(drawn) = self.canvas.cache().kept(key, index) else {
+        let Some(drawn) = self.deck_view.canvas.cache().kept(key, index) else {
             return;
         };
         let text = drawn.text();
@@ -1002,12 +1003,14 @@ impl Viewer {
             return false;
         }
         let ratio = self.slide_ratio_known();
-        let built = match (&self.shown, &self.fonts) {
+        let built = match (&self.shown, self.shown.as_ref().and_then(Shown::deck_fonts)) {
             (Some(session), Some(Ok(_))) => session.built(),
             _ => None,
         };
         let heading = self.l10n.text(VIEWER_SHOW_ALL_TITLE);
-        let (Some(built), Some(Ok(fonts))) = (built, &self.fonts) else {
+        let (Some(built), Some(Ok(fonts))) =
+            (built, self.shown.as_ref().and_then(Shown::deck_fonts))
+        else {
             ShowGrid::new(heading, ratio).show(ui);
             return true;
         };
@@ -1023,7 +1026,7 @@ impl Viewer {
             None => (None, Vec::new()),
         };
         let count = deck.slides.len();
-        let (canvas, l10n) = (&mut self.canvas, &self.l10n);
+        let (canvas, l10n) = (&mut self.deck_view.canvas, &self.l10n);
         let scale_of =
             |cache: &mut SlideCache, index: usize| match cache.size(&deck, index, &options) {
                 Ok((w, _)) => f64::from(width * ppp) / w.max(1.0),
@@ -1076,8 +1079,8 @@ impl Viewer {
         };
         for row in ahead {
             for index in row * GRID_COLUMNS..((row + 1) * GRID_COLUMNS).min(count) {
-                let scale = scale_of(self.canvas.cache_mut(), index);
-                let _ = self.canvas.cache_mut().picture_ahead(
+                let scale = scale_of(self.deck_view.canvas.cache_mut(), index);
+                let _ = self.deck_view.canvas.cache_mut().picture_ahead(
                     &ctx,
                     &deck,
                     index,

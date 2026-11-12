@@ -13,6 +13,7 @@ use slideglance_look::palette::{LIGHT, colors};
 use slideglance_look::tokens::text::NOTES as NOTES_TEXT;
 use slideglance_look::tokens::window::{NOTES_HEIGHT, NOTES_INSET, NOTES_MAX, NOTES_MIN};
 use slideglance_look::widgets::{Edge, Surface, WindowLayout};
+use slideglance_panels::Shown;
 use slideglance_render::NotesPaneOptions;
 
 use crate::Viewer;
@@ -117,7 +118,9 @@ impl Viewer {
         // A theme switch sets the notes again in the other theme's ink; the notes cache keys its
         // drawings by the pane options, so each slide's notes are drawn again once.
         self.notes_pane.ink = ink_of(colors(ui).notes_ink.to_array());
-        let (Some(session), Some(Ok(fonts))) = (&self.shown, &self.fonts) else {
+        let (Some(session), Some(Ok(fonts))) =
+            (&self.shown, self.shown.as_ref().and_then(Shown::deck_fonts))
+        else {
             return;
         };
         let Some(built) = session.built() else {
@@ -127,20 +130,29 @@ impl Viewer {
         let options = fonts.options();
         let pane = self.notes_pane.options();
         let scale = f64::from(POINTS_PER_PX * ui.ctx().pixels_per_point());
-        let (has_text, size) = match self.canvas.notes.drawn(&deck, self.slide, &pane, &options) {
-            Ok(drawn) => (drawn.has_text, drawn.size()),
-            Err(_) => (false, (0.0, 0.0)),
-        };
+        let (has_text, size) =
+            match self
+                .deck_view
+                .canvas
+                .notes
+                .drawn(&deck, self.deck_view.slide, &pane, &options)
+            {
+                Ok(drawn) => (drawn.has_text, drawn.size()),
+                Err(_) => (false, (0.0, 0.0)),
+            };
         let points = vec2(size.0 as f32, size.1 as f32) * POINTS_PER_PX;
         let marks = self.notes_marks();
         let name = self.l10n.text(VIEWER_NOTES_PANE_NAME);
         let view = match has_text {
             true => {
-                match self
-                    .canvas
-                    .notes
-                    .picture(ui.ctx(), &deck, self.slide, &pane, &options, scale)
-                {
+                match self.deck_view.canvas.notes.picture(
+                    ui.ctx(),
+                    &deck,
+                    self.deck_view.slide,
+                    &pane,
+                    &options,
+                    scale,
+                ) {
                     Ok((texture, _)) => {
                         NotesView::picture(name, texture, points, POINTS_PER_PX, marks)
                     }

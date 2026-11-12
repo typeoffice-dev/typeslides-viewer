@@ -22,7 +22,6 @@ use slideglance_session::{Saved, SessionError};
 
 use crate::commands::{Command, Notation, SLIDE_LIST_MENU, left_out_of_menus, shortcut_text};
 use crate::keys::{VIEWER_HIDE_FAILED, VIEWER_HIDE_MEMORY, VIEWER_SIGNATURE_DROPPED};
-use crate::shown::Shown;
 use crate::{Viewer, reason, shown_in_show};
 
 /// The slides a command acts on: `picked` when it holds any, else the slide `shown`.
@@ -99,7 +98,7 @@ impl Viewer {
     /// list or in 「여러 슬라이드」, else the slide shown.
     #[must_use]
     pub fn slide_targets(&self) -> BTreeSet<usize> {
-        targets_of(&self.picked, self.slide)
+        targets_of(&self.picked, self.deck_view.slide)
     }
 
     /// The slides picked in the slide list or in 「여러 슬라이드」 besides the one shown.
@@ -120,16 +119,19 @@ impl Viewer {
     pub fn pick_slide(&mut self, index: usize, modifiers: Modifiers) {
         if modifiers.command {
             if self.picked.is_empty() {
-                self.picked.insert(self.slide);
+                self.picked.insert(self.deck_view.slide);
             }
             if !self.picked.remove(&index) {
                 self.picked.insert(index);
             }
-            if self.picked.len() == 1 && self.picked.contains(&self.slide) {
+            if self.picked.len() == 1 && self.picked.contains(&self.deck_view.slide) {
                 self.picked.clear();
             }
         } else if modifiers.shift {
-            let (from, to) = (self.slide.min(index), self.slide.max(index));
+            let (from, to) = (
+                self.deck_view.slide.min(index),
+                self.deck_view.slide.max(index),
+            );
             self.picked = (from..=to).collect();
         } else {
             self.picked.clear();
@@ -174,7 +176,7 @@ impl Viewer {
         };
         let result = session.set_slides_hidden(&slides, hidden);
         if result.is_ok() {
-            self.shown = Some(Shown::of(session));
+            crate::take_shown(&mut self.shown, session, self.l10n.language());
             self.rebuilt(true);
         }
         self.hidden_answered(result);

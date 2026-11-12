@@ -31,15 +31,19 @@ use crate::keys::{VIEWER_LOCATOR_CHANGED, VIEWER_LOCATOR_INVALID, VIEWER_LOCATOR
 impl Viewer {
     /// Whether one element of the slide shown is selected.
     pub(crate) fn has_selection(&self) -> bool {
-        self.canvas.edit.selected_one().is_some()
+        self.deck_view.canvas.edit.selected_one().is_some()
     }
 
     /// The words selected on the slide shown, read off the drawing the canvas keeps.
     fn selected_words(&self) -> Option<String> {
         let deck = self.deck()?;
-        let slide = deck.slides.get(self.slide)?;
-        let drawn = self.canvas.cache().kept(&slide.key, self.slide)?;
-        self.canvas.edit.selected_text(drawn)
+        let slide = deck.slides.get(self.deck_view.slide)?;
+        let drawn = self
+            .deck_view
+            .canvas
+            .cache()
+            .kept(&slide.key, self.deck_view.slide)?;
+        self.deck_view.canvas.edit.selected_text(drawn)
     }
 
     /// The origin locators of the presentation shown are written against.
@@ -60,7 +64,7 @@ impl Viewer {
         let deck = self.deck()?;
         let sites = self.shown.as_ref()?.sites()?;
         let origin = self.origin()?;
-        locate_in(deck, sites, self.slide, location, &origin).map(|l| l.to_string())
+        locate_in(deck, sites, self.deck_view.slide, location, &origin).map(|l| l.to_string())
     }
 
     /// What `command`, one of the copy commands, puts on the clipboard; `None` when it has
@@ -69,14 +73,14 @@ impl Viewer {
         if command == Command::CopySlideLocation {
             return self.located(&[]);
         }
-        let key = self.canvas.edit.selected_one()?;
+        let key = self.deck_view.canvas.edit.selected_one()?;
         let deck = self.deck()?;
-        let location = key_location(deck, self.slide, key.as_str())?;
+        let location = key_location(deck, self.deck_view.slide, key.as_str())?;
         match command {
             Command::Copy => self
                 .selected_words()
-                .or_else(|| element_text(deck, self.slide, &location)),
-            Command::CopyText => element_text(deck, self.slide, &location),
+                .or_else(|| element_text(deck, self.deck_view.slide, &location)),
+            Command::CopyText => element_text(deck, self.deck_view.slide, &location),
             Command::CopyLocation => self.located(&location),
             _ => None,
         }
@@ -101,7 +105,7 @@ impl Viewer {
     /// `detail` on the web), which tells the canvas a double or triple click by the events'
     /// own times ([`slideglance_canvas::CanvasState::press_counts`]).
     pub fn press_counts(&mut self, counts: impl IntoIterator<Item = u32>) {
-        self.canvas.press_counts(counts);
+        self.deck_view.canvas.press_counts(counts);
     }
 
     /// Runs 「붙여 넣은 위치로 이동」 with the text the platform's paste brought: a locator
@@ -138,11 +142,11 @@ impl Viewer {
             }
         };
         self.go_to(resolved.slide);
-        self.canvas.edit.clear();
+        self.deck_view.canvas.edit.clear();
         if let Some((location, _)) = &resolved.element {
             let path: Vec<String> = location.iter().map(usize::to_string).collect();
             if let Ok(key) = NodeKey::new(format!("{slide_key}/{}", path.join("."))) {
-                self.canvas.edit.selected = vec![key];
+                self.deck_view.canvas.edit.selected = vec![key];
             }
         }
         self.locator_bar = (resolved.same_content == Some(false)).then(|| {
@@ -159,13 +163,13 @@ impl Viewer {
 
     /// Drops the selection when the slide shown is no longer the one it was made on.
     pub(crate) fn keep_selection_on(&mut self, slide_key: &str) {
-        let on = self.canvas.edit.selected.first().is_none_or(|k| {
+        let on = self.deck_view.canvas.edit.selected.first().is_none_or(|k| {
             k.as_str()
                 .strip_prefix(slide_key)
                 .is_some_and(|rest| rest.starts_with('/'))
         });
         if !on {
-            self.canvas.edit.clear();
+            self.deck_view.canvas.edit.clear();
         }
     }
 }

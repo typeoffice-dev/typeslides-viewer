@@ -128,7 +128,7 @@ impl Viewer {
         };
         let request = WindowRequest::NewWindow {
             path: path.to_path_buf(),
-            slide: self.slide,
+            slide: self.deck_view.slide,
         };
         self.windows.requests.push(request);
     }

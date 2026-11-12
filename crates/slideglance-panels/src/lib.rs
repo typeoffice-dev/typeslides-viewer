@@ -1,0 +1,37 @@
+//! The deck panels the viewer and the editor both place (viewer.md 「공용 패널」). Each app holds
+//! its own session; what the two share is here: the build a window shows ([`Shown`]), the view
+//! state its panels read together ([`DeckView`]), what the app hands them besides
+//! ([`PanelEnv`]), and the panels, which draw from those three and return answers the app applies
+//! to its own session. A panel changes on its own only the view state no app reacts to (scroll,
+//! a folded section, a pane's size); everything else is an answer.
+//!
+//! **Boundary.** The crate reads the session's value types (`Snapshot`, `BuildState`,
+//! `PartChanges`, `SessionError`) and never names the session or its thread, nor an app's
+//! command type: a menu row or a status cell is a value the app gives, and the answer hands its
+//! identifier back. A test reads every source of the crate for the names it must not use.
+//!
+//! **Live editing.** One edit reaches the panels as one snapshot: [`Shown::update`] makes the
+//! deck's faces through the faces kept by content, makes the section runs again only when the
+//! slides' keys or the sections changed, and counts one generation; [`DeckView::rebuilt`] has
+//! the canvas drop the slides the build changed. Nothing a frame draws is made from the whole
+//! deck again.
+//!
+//! **Screen text.** Every text the panels show is a key of their `strings/<language>/*.ftl`
+//! ([`RESOURCES`]), which each app's localizer loads beside its own.
+
+mod build_errors;
+mod env;
+mod sections;
+mod shown;
+mod view;
+
+mod l10n {
+    include!(concat!(env!("OUT_DIR"), "/l10n.rs"));
+}
+
+pub use build_errors::{BuildError, build_errors};
+pub use env::PanelEnv;
+pub use l10n::{RESOURCES, keys};
+pub use sections::{SlideRun, slide_runs};
+pub use shown::{Shown, ShownBuilt};
+pub use view::DeckView;

@@ -88,7 +88,7 @@ impl Viewer {
         }
         let shown_changed = deck
             .slides
-            .get(self.slide)
+            .get(self.deck_view.slide)
             .is_some_and(|s| changed.contains(&s.key));
         if self.settings.follow_changes
             && !self.view.is_show()

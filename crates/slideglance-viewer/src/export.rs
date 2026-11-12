@@ -26,6 +26,7 @@ use egui::Context;
 use slideglance_canvas::DeckFonts;
 use slideglance_l10n::{Args, Localizer, Message, ScreenText};
 use slideglance_model::deck::Deck;
+use slideglance_panels::Shown;
 use slideglance_pdf::{PdfError, PdfOutput, Undrawn, UndrawnKind};
 
 use crate::Viewer;
@@ -377,7 +378,7 @@ impl Viewer {
     pub fn pdf_snapshot(&self, hidden: bool) -> Result<PdfSnapshot, PdfExportError> {
         let session = self.shown.as_ref().ok_or(PdfExportError::NotBuilt)?;
         let built = session.built().ok_or(PdfExportError::NotBuilt)?;
-        let fonts = match &self.fonts {
+        let fonts = match self.shown.as_ref().and_then(Shown::deck_fonts) {
             Some(Ok(fonts)) => fonts.clone(),
             Some(Err(e)) => return Err(PdfExportError::Fonts(e.to_string())),
             None => return Err(PdfExportError::NotBuilt),
