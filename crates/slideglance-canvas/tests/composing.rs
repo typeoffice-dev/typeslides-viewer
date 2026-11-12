@@ -268,6 +268,10 @@ fn a_commit_stays_drawn_with_its_caret_until_its_build_lands_and_then_nothing_mo
     assert!(h.state().canvas.edit.settled());
     assert_eq!(h.state().overlay.caret, pending, "the caret does not jump");
     let built = h.render().unwrap();
+    // The overlay's box is rastered through a transform moved by whole pixels and the build's
+    // picture whole; the engine's `f32` device coordinates round some edge pixels of the two a
+    // level apart (`RASTER_LEVELS` in the canvas's composed tests). Laying the box over the
+    // picture adds no difference: a box spanning the whole picture shows it exactly.
     let apart = built
         .pixels()
         .zip(shown.pixels())
@@ -275,7 +279,7 @@ fn a_commit_stays_drawn_with_its_caret_until_its_build_lands_and_then_nothing_mo
         .count();
     assert_eq!(
         apart, 0,
-        "the build shows what the overlay showed, within the one level a box rastered apart differs by at its edges"
+        "the build shows what the overlay showed, within the one level a box rastered apart rounds to at its edges"
     );
 }
 

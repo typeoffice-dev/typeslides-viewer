@@ -70,11 +70,14 @@ fn drawn_of(deck: &Deck, fonts: &DeckFonts) -> Arc<DrawnSlide> {
 /// What a composition of `case` shows and what its commit's build shows, at `scale`, over the
 /// part `shown` of the slide (all of it for `None`): the picture while composing (the slide's
 /// picture with the composed box laid over it), the picture after the commit, the picture
-/// before it, and the box rastered.
+/// before it, the box rastered from the composed drawing and from the commit's drawing, and
+/// where the box lies.
 struct Pictures {
     composing: Vec<u8>,
     committed: Vec<u8>,
     before: Vec<u8>,
+    composed_box: Vec<u8>,
+    committed_box: Vec<u8>,
     size: [usize; 2],
     target: [usize; 4],
 }
@@ -160,10 +163,23 @@ fn pictures(case: Case, scale: f64, shown: Option<SlideRect>) -> Pictures {
     let after = drawn_of(&built, &fonts);
     let (committed, after_size) = picture(&after, scale);
     assert_eq!(after_size, size);
+    let bytes = |image: egui::ColorImage| -> Vec<u8> {
+        image.pixels.iter().flat_map(|p| p.to_array()).collect()
+    };
+    let committed_box = raster_box(
+        after.list(),
+        &after,
+        scale,
+        target,
+        &ImageCache::new(1 << 24),
+    )
+    .unwrap();
     Pictures {
         composing,
         committed,
         before,
+        composed_box: bytes(patch),
+        committed_box: bytes(committed_box),
         size,
         target,
     }
@@ -179,15 +195,34 @@ fn differing(a: &[u8], b: &[u8], size: [usize; 2], area: [usize; 4], by: u8) -> 
 }
 
 /// How far a box rastered apart may stand from the same pixels of the whole picture, in levels
-/// a channel: the same drawing rastered whole and as a box at a whole-pixel offset differs in a
-/// few edge pixels by one level (43 pixels at four times, at most one level).
+/// a channel. The raster engine holds device coordinates as `f32` from its target's corner, so
+/// the box, drawn through a transform moved by whole pixels, rounds a coordinate on a finer
+/// step wherever the move takes it below a power of two (or moves the engine's 4 px tiles
+/// against it); an edge pixel's coverage can then round to the next level. Never more than
+/// one: the slide of these tests differs in 5 pixels at scale 1 and 312 at scale 4 for a box
+/// moved 64 px, every one by a single level.
 const RASTER_LEVELS: u8 = 1;
 
 /// Composing `case` shows, over the part of the slide shown, the picture its commit builds,
-/// and the commit changes the picture there.
+/// and the commit changes the picture there: the box rastered from the composed drawing is,
+/// byte for byte, the box rastered the same way from the commit's drawing, and the slide's
+/// picture with it laid over stands within [`RASTER_LEVELS`] of the commit's whole picture.
 fn shows_the_commit(case: Case, scale: f64, shown: Option<SlideRect>) {
     let p = pictures(case, scale, shown);
     let area = p.target;
+    let box_size = [area[2] - area[0], area[3] - area[1]];
+    assert_eq!(
+        differing(
+            &p.composed_box,
+            &p.committed_box,
+            box_size,
+            [0, 0, box_size[0], box_size[1]],
+            0,
+        ),
+        0,
+        "{} at {scale}: the composed box is the commit's box, exactly",
+        case.key
+    );
     assert!(
         differing(&p.before, &p.committed, p.size, area, RASTER_LEVELS) > 0,
         "{}: the commit changes the picture",
