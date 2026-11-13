@@ -35,7 +35,7 @@
 //! - [`CommandButton`]: a command's button where a bar places it, drawn with the look's
 //!   toolbar button, status segment or button.
 //! - [`ShortcutSheet`]: the keyboard shortcuts page.
-//! - [`PageTitle`], [`SettingGroup`], [`Crumb`], [`AboutCard`]: the parts of the settings and
+//! - [`SettingGroup`], [`Crumb`], [`AboutCard`]: the parts of the settings and
 //!   about pages.
 //! - [`LicenseTable`]: the open-source license list.
 //!
@@ -265,11 +265,6 @@ pub const CATALOGUE: &[ViewerWidget] = &[
         widget: "ShortcutSheet",
         parts: &["SheetGroup", "SheetRow"],
         mockup: "vwKeys (.vw-ktab .vw-kg)",
-    },
-    ViewerWidget {
-        widget: "PageTitle",
-        parts: &[],
-        mockup: "vwSettings's `.bs-page h3`",
     },
     ViewerWidget {
         widget: "SettingGroup",

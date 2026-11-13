@@ -65,10 +65,7 @@ const GALLERY: &[(&str, &[&str])] = &[
     ),
     ("viewer_command_buttons", &["CommandButton"]),
     ("viewer_shortcut_sheet", &["ShortcutSheet"]),
-    (
-        "viewer_settings_parts",
-        &["PageTitle", "SettingGroup", "Crumb"],
-    ),
+    ("viewer_settings_parts", &["SettingGroup", "Crumb"]),
     ("viewer_about_card", &["AboutCard"]),
     ("viewer_notes_view", &["NotesView"]),
     ("viewer_find_results", &["FindResults"]),

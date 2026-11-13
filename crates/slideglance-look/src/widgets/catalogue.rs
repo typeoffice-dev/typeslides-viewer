@@ -195,6 +195,11 @@ pub const CATALOGUE: &[CatalogueEntry] = &[
         mockup: ".bs-page as backstage places it",
     },
     CatalogueEntry {
+        widget: "PageTitle",
+        parts: &[],
+        mockup: ".bs-page h3 (vwSettings, backstage)",
+    },
+    CatalogueEntry {
         widget: "info_page_with_side",
         parts: &["Columns"],
         mockup: ".bs-page with its summary column, as wide as --side-max",
