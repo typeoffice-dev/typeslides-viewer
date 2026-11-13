@@ -6,13 +6,9 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use egui::{
-    Color32, ColorImage, Frame, Rect, Stroke, TextureHandle, TextureOptions, Theme, Ui, vec2,
-};
+use egui::{Color32, ColorImage, Frame, Rect, TextureHandle, TextureOptions, Theme, Ui, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use slideglance_canvas::Highlight;
-use slideglance_draw::Rect as DrawRect;
 use slideglance_font::AppFonts;
 use slideglance_l10n::{Args, Key, Language, Localizer};
 use slideglance_look::palette::colors;
@@ -21,11 +17,10 @@ use slideglance_look::{Look, tokens};
 
 use super::{
     AboutCard, BlankScreen, BuildFailure, CATALOGUE, CommandButton, CommentsList, Crumb, EndScreen,
-    ErrorRow, FailedSlide, GridSlide, InkLayer, LicenseRow, LicenseTable, NextEnd, NotesView,
-    PageTitle, Place, PresenterButton, PresenterLine, PresenterProgress, PresenterText,
-    PresenterTool, SettingGroup, SheetGroup, SheetRow, ShortcutSheet, ShowGrid, ShowMenuRow,
-    ShowToolButton, ShowTools, SlideScrollBars, StripTile, ThreadCard, TriggerSpot, show_menu,
-    test_app_fonts,
+    ErrorRow, FailedSlide, GridSlide, InkLayer, LicenseRow, LicenseTable, NextEnd, PageTitle,
+    Place, PresenterButton, PresenterLine, PresenterProgress, PresenterText, PresenterTool,
+    SettingGroup, SheetGroup, SheetRow, ShortcutSheet, ShowGrid, ShowMenuRow, ShowToolButton,
+    ShowTools, SlideScrollBars, StripTile, ThreadCard, TriggerSpot, show_menu, test_app_fonts,
 };
 use crate::about::{APP_NAME, LOGO_SVG};
 use crate::commands::{Command, Notation, shortcut_text};
@@ -68,7 +63,6 @@ const GALLERY: &[(&str, &[&str])] = &[
         &["PageTitle", "SettingGroup", "Crumb"],
     ),
     ("viewer_about_card", &["AboutCard"]),
-    ("viewer_notes_view", &["NotesView"]),
     ("viewer_comments_list", &["CommentsList"]),
     ("viewer_scroll_bars", &["SlideScrollBars"]),
     ("viewer_license_table", &["LicenseTable"]),
@@ -756,38 +750,6 @@ fn license_table_snapshot() {
         });
     });
     h.snapshot("viewer_license_table");
-}
-
-#[test]
-fn notes_view_snapshot() {
-    let mut h = harness(640.0, 200.0, |ui, s| {
-        let texture = picture(ui, s).id();
-        let name = s.l10n.text(Key::message("viewer-notes-pane-name"));
-        let empty = s.l10n.text(Key::message("viewer-notes-empty-message"));
-        let select = colors(ui).select;
-        let marks = vec![
-            Highlight::boxed(
-                DrawRect::new(20.0, 20.0, 60.0, 20.0),
-                select.gamma_multiply(tokens::find::CURRENT_OPACITY),
-            )
-            .stroke(Stroke::new(tokens::find::CURRENT_OUTLINE, select)),
-        ];
-        ui.horizontal_top(|ui| {
-            ui.allocate_ui(vec2(300.0, 160.0), |ui| {
-                ui.add(NotesView::picture(
-                    name.clone(),
-                    texture,
-                    vec2(160.0, 90.0),
-                    0.75,
-                    marks,
-                ));
-            });
-            ui.allocate_ui(vec2(300.0, 160.0), |ui| {
-                ui.add(NotesView::empty(name, empty))
-            });
-        });
-    });
-    h.snapshot("viewer_notes_view");
 }
 
 #[test]

@@ -22,7 +22,7 @@ impl Viewer {
     }
 
     /// Tells the last slide a search could not draw, and marks the hits.
-    fn searched(&mut self, failures: Vec<SearchFailure>) {
+    pub(crate) fn searched(&mut self, failures: Vec<SearchFailure>) {
         if let Some((slide, e)) = failures.last() {
             self.slide_problem = Some((*slide, slide_failed(*slide, e)));
         }
@@ -35,13 +35,6 @@ impl Viewer {
         let failures = self
             .deck_view
             .search_again(self.shown.as_ref(), all, changed);
-        self.searched(failures);
-    }
-
-    /// After the notes pane's width changed: the notes hits are found again where the notes
-    /// stand at the new width.
-    pub(crate) fn search_notes_again(&mut self) {
-        let failures = self.deck_view.search_notes_again(self.shown.as_ref());
         self.searched(failures);
     }
 
@@ -76,11 +69,6 @@ impl Viewer {
             }
         }
         self.deck_view.canvas.highlights = marks;
-    }
-
-    /// The marks the notes pane draws on the notes of the slide shown, the current hit outlined.
-    pub(crate) fn notes_marks(&self) -> Vec<Highlight> {
-        self.deck_view.notes_marks(self.theme)
     }
 
     /// Takes the theme `ui` draws in, marking the hits again in its colours when it changed.

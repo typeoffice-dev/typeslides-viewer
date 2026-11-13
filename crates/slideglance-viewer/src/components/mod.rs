@@ -2,7 +2,6 @@
 //! widgets (viewer.md 「위젯」). A screen draws these and the look's widgets and nothing else;
 //! when the editor needs one of these it moves into `slideglance-look`.
 //!
-//! - [`NotesView`]: the speaker notes of the slide shown, as the canvas drew them.
 //! - [`CommentsList`]: the comments pane's header, steps and thread cards.
 //! - [`FailedSlide`]: the white card in the place of a slide that could not be drawn.
 //! - [`BuildFailure`]: the slide area of a presentation that did not build, with its errors.
@@ -65,7 +64,7 @@ pub(crate) use failure::{BuildFailure, ErrorRow, FailedSlide};
 pub(crate) use font_table::{FontGroupRow, FontGroupState, FontGroupTable};
 pub(crate) use license_table::{LicenseRow, LicenseTable};
 pub use media_bar::{CaptionLine, ClickHighlight, MediaBar, MediaBarNames, MediaBarPress};
-pub use panes::{CommentsAnswer, CommentsList, NotesView, SlideScrollBars, ThreadCard};
+pub use panes::{CommentsAnswer, CommentsList, SlideScrollBars, ThreadCard};
 pub(crate) use presenter::{
     NextEnd, PresenterButton, PresenterLine, PresenterProgress, PresenterText, PresenterTool,
     StripTile,
@@ -268,11 +267,6 @@ pub const CATALOGUE: &[ViewerWidget] = &[
         widget: "AboutCard",
         parts: &[],
         mockup: "vwAbout (.vw-about, .vw-logo, .vw-ver, dl, .vw-acts2)",
-    },
-    ViewerWidget {
-        widget: "NotesView",
-        parts: &[],
-        mockup: "vwNotes (.notes.ro)",
     },
     ViewerWidget {
         widget: "CommentsList",

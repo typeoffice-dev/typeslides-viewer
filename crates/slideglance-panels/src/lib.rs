@@ -45,7 +45,7 @@ pub use list::{
     SorterState, THUMBNAIL_WIDTH, TileMenu, TileParts, list_leading, list_sections, shown_in_show,
     slide_list, targets_of, tile_menu, tile_parts, toggle_fold,
 };
-pub use notes::{NotesPane, POINTS_PER_PX, ink_of};
+pub use notes::{NotesAnswer, NotesPane, POINTS_PER_PX, notes_body, notes_pane};
 pub use sections::{SlideRun, slide_runs};
 pub use shown::{Shown, ShownBuilt};
 pub use status::{
