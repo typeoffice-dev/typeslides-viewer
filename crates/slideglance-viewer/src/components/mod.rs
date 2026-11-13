@@ -2,7 +2,6 @@
 //! widgets (viewer.md 「위젯」). A screen draws these and the look's widgets and nothing else;
 //! when the editor needs one of these it moves into `slideglance-look`.
 //!
-//! - [`CommentsList`]: the comments pane's header, steps and thread cards.
 //! - [`FailedSlide`]: the white card in the place of a slide that could not be drawn.
 //! - [`BuildFailure`]: the slide area of a presentation that did not build, with its errors.
 //! - [`EndScreen`]: the show's black end screen with its line of text.
@@ -48,8 +47,8 @@ mod font_table;
 mod ink;
 mod license_table;
 mod media_bar;
-mod panes;
 mod presenter;
+mod scroll_bars;
 mod settings_parts;
 mod shortcut_sheet;
 mod show_bar;
@@ -64,11 +63,11 @@ pub(crate) use failure::{BuildFailure, ErrorRow, FailedSlide};
 pub(crate) use font_table::{FontGroupRow, FontGroupState, FontGroupTable};
 pub(crate) use license_table::{LicenseRow, LicenseTable};
 pub use media_bar::{CaptionLine, ClickHighlight, MediaBar, MediaBarNames, MediaBarPress};
-pub use panes::{CommentsAnswer, CommentsList, SlideScrollBars, ThreadCard};
 pub(crate) use presenter::{
     NextEnd, PresenterButton, PresenterLine, PresenterProgress, PresenterText, PresenterTool,
     StripTile,
 };
+pub use scroll_bars::SlideScrollBars;
 pub(crate) use settings_parts::{AboutCard, Crumb, PageTitle, SettingGroup};
 pub(crate) use shortcut_sheet::{SheetGroup, SheetRow, ShortcutSheet};
 pub(crate) use show_bar::{
@@ -267,11 +266,6 @@ pub const CATALOGUE: &[ViewerWidget] = &[
         widget: "AboutCard",
         parts: &[],
         mockup: "vwAbout (.vw-about, .vw-logo, .vw-ver, dl, .vw-acts2)",
-    },
-    ViewerWidget {
-        widget: "CommentsList",
-        parts: &["ThreadCard", "CommentsAnswer"],
-        mockup: "vgComments (.pn-pane, .pn-th)",
     },
     ViewerWidget {
         widget: "SlideScrollBars",

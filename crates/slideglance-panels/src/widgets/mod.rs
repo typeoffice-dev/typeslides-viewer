@@ -6,6 +6,7 @@
 //!   picture is the canvas's texture; the tile places it and draws its border and marks.
 //! - [`PendingSlide`]: the hatched place of a slide whose picture is still being drawn.
 //! - [`NotesView`]: the speaker notes of the slide shown, as the canvas drew them.
+//! - [`CommentsList`]: the comments pane's header, steps and thread cards.
 //! - [`FindResults`]: the find's results list over the slide area; [`hit_mark`] and
 //!   [`element_mark`]: the marks the find and a comment's element put on the slide.
 //!
@@ -16,6 +17,7 @@
     reason = "the panels' widget module draws its widgets with egui itself, as slideglance-look does"
 )]
 
+mod comments_list;
 mod find_results;
 mod notes_view;
 mod slide_tile;
@@ -33,6 +35,7 @@ use slideglance_font::{AppFonts, DirectorySource};
 #[cfg(test)]
 use slideglance_l10n::Resources;
 
+pub use comments_list::{CommentsAnswer, CommentsList, ThreadCard};
 pub use find_results::{FindResults, ResultRow, element_mark, hit_mark};
 pub use notes_view::NotesView;
 pub use slide_tile::{
@@ -68,6 +71,11 @@ pub const CATALOGUE: &[PanelWidget] = &[
         widget: "NotesView",
         parts: &[],
         mockup: "vwNotes (.notes.ro)",
+    },
+    PanelWidget {
+        widget: "CommentsList",
+        parts: &["ThreadCard", "CommentsAnswer"],
+        mockup: "vgComments (.pn-pane, .pn-th)",
     },
     PanelWidget {
         widget: "FindResults",

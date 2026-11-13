@@ -403,7 +403,8 @@ impl Viewer {
                     let spec = command.spec();
                     // 「메모」 stands only when the presentation has comments.
                     if !spec.on_this_platform()
-                        || (command == Command::Comments && self.comments.threads.is_empty())
+                        || (command == Command::Comments
+                            && self.deck_view.comments.threads.is_empty())
                         || (command == Command::Animations
                             && !(self.animations.open || self.slide_animated()))
                     {
@@ -741,7 +742,8 @@ impl Viewer {
                 // 「메모」 stands only when the presentation has comments (viewer.md 「메모 창」);
                 // the phone keeps it and the view buttons in 「더 보기」.
                 Slot::Command(Command::Comments, _)
-                    if (self.comments.threads.is_empty() && self.reading.is_none()) || phone => {}
+                    if (self.deck_view.comments.threads.is_empty() && self.reading.is_none())
+                        || phone => {}
                 // 「애니메이션」 stands where the slide shown has animations, or while its
                 // display is on, so it can be turned off (viewer.md 「애니메이션 표시」).
                 Slot::Command(Command::Animations, _)

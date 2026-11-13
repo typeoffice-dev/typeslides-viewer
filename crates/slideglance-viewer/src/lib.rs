@@ -172,7 +172,7 @@ use slideglance_look::gesture::{DoublePressReader, SwipeReader};
 use slideglance_look::wheel::WheelPager;
 use slideglance_look::widgets::{MessageKind, focus_ring};
 use slideglance_model::deck::Deck;
-use slideglance_panels::{DeckView, Shown, shown_in_show};
+use slideglance_panels::{CommentsPane, DeckView, Shown, shown_in_show};
 use slideglance_pdf::PdfOutput;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_pptx::Unlocking;
@@ -613,8 +613,6 @@ pub struct Viewer {
     /// The decoded pictures this window shares with the app's other windows, kept for the
     /// canvas each presentation opened starts again with.
     images: Option<Arc<ImageCache>>,
-    /// The comments pane and the threads it shows.
-    comments: comments::CommentsPane,
     animations: animations::AnimationDisplay,
     /// What the viewer keeps when it runs without its frame ([`frameless`]).
     frame: frameless::Frame,
@@ -747,7 +745,6 @@ impl Default for Viewer {
             #[cfg(not(target_arch = "wasm32"))]
             windows: windows::Windows::default(),
             images: None,
-            comments: comments::CommentsPane::default(),
             animations: animations::AnimationDisplay::default(),
             frame: frameless::Frame::default(),
             theme: Theme::Light,
@@ -843,7 +840,7 @@ impl Viewer {
         self.deck_view.find.forget_hits();
         self.deck_view.changed.clear();
         self.deck_view.notes.open = self.settings.show_notes;
-        self.comments = comments::CommentsPane::default();
+        self.deck_view.comments = CommentsPane::default();
         self.message = None;
         // A refusal still up came after this presentation was chosen (opening it closed the
         // ones before, [`Viewer::open_path`]): a path that is none named after it on the
@@ -867,7 +864,8 @@ impl Viewer {
             self.reset_export();
         }
         self.rebuilt(false);
-        self.comments.open = self.settings.open_comments && !self.comments.threads.is_empty();
+        self.deck_view.comments.open =
+            self.settings.open_comments && !self.deck_view.comments.threads.is_empty();
         // A host of a frameless viewer decides the tags itself and keeps its choice across
         // presentations.
         if !self.frame.on {
@@ -1361,8 +1359,6 @@ impl Viewer {
         #[cfg(target_arch = "wasm32")]
         self.drop_installed_change();
         let deck = self.deck_arc();
-        self.comments
-            .rebuilt(deck.as_deref(), changes.all, &changes.slides);
         if changed {
             self.search_again(changes.all, &changes.slides);
         }
