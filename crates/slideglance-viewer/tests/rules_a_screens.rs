@@ -24,10 +24,6 @@ fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-fn src_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("src")
-}
-
 /// A line that branches on the platform: an attribute or a macro on the operating system, the
 /// architecture, or the unix and windows families.
 fn branches_on_platform(line: &str) -> bool {
@@ -105,29 +101,31 @@ fn branches_stand_in_their_files(krate: &str, root: &Path, declared: &str) {
     );
 }
 
-/// The viewer places nothing itself: it depends on no crate that lays out slides or text, and
-/// names none in its sources, so slide pictures, find boxes and link areas are what the render
-/// crate returns.
+/// The viewer and the shared panels place nothing themselves: they depend on no crate that lays
+/// out slides or text, and name none in their sources, so slide pictures, find boxes and link
+/// areas are what the render crate returns.
 #[test]
 fn the_viewer_depends_on_no_layout_crate_and_names_none() {
-    let manifest =
-        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml")).unwrap();
-    let mut files = Vec::new();
-    sources(&src_dir(), &mut files);
-    for banned in ["layout", "text"] {
-        let krate = format!("slideglance-{banned}");
-        let name = krate.replace('-', "_");
-        assert!(
-            !manifest.lines().any(|l| l.trim_start().starts_with(&krate)),
-            "Cargo.toml depends on {krate}"
-        );
-        for file in &files {
-            let text = std::fs::read_to_string(file).unwrap();
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    for member in ["slideglance-viewer", "slideglance-panels"] {
+        let manifest = std::fs::read_to_string(crates.join(member).join("Cargo.toml")).unwrap();
+        let mut files = Vec::new();
+        sources(&crates.join(member).join("src"), &mut files);
+        for banned in ["layout", "text"] {
+            let krate = format!("slideglance-{banned}");
+            let name = krate.replace('-', "_");
             assert!(
-                !text.contains(&format!("{name}::")) && !text.contains(&format!("use {name}")),
-                "{} names {name}",
-                file.display()
+                !manifest.lines().any(|l| l.trim_start().starts_with(&krate)),
+                "{member}'s Cargo.toml depends on {krate}"
             );
+            for file in &files {
+                let text = std::fs::read_to_string(file).unwrap();
+                assert!(
+                    !text.contains(&format!("{name}::")) && !text.contains(&format!("use {name}")),
+                    "{} names {name}",
+                    file.display()
+                );
+            }
         }
     }
 }

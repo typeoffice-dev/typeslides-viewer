@@ -24,8 +24,8 @@ fn font_dir() -> PathBuf {
         .expect("SLIDEGLANCE_FONTS names the app font set")
 }
 
-/// A deck of `n` slides, `slides/s<i>.tsx` each a title and a text box, with a font file of its
-/// own under `fonts/` the deck's faces are parsed from.
+/// A deck of `n` slides, `slides/s<i>.tsx` each a title and a text box, all under one section
+/// named 「Part」, with a font file of its own under `fonts/` the deck's faces are parsed from.
 fn deck_of(n: usize) -> Files {
     let deck = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../slideglance-session/tests/deck");
     let mut files = slideglance_doc::read_folder(&deck).expect("the session's test deck reads");
@@ -46,10 +46,10 @@ fn deck_of(n: usize) -> Files {
         uses.push_str(&format!("    <S{i} />\n"));
     }
     let deck = format!(
-        "import {{ Presentation }} from \"@slideglance/components\";\n\
+        "import {{ Presentation, Section }} from \"@slideglance/components\";\n\
          import {{ CorporateMaster }} from \"./masters/corporate\";\n{imports}\n\
          export default (\n  <Presentation slideSize={{{{ width: \"33.867cm\", height: \"19.05cm\" }}}}>\n    \
-         <CorporateMaster />\n{uses}  </Presentation>\n);\n"
+         <CorporateMaster />\n    <Section name=\"Part\">\n{uses}    </Section>\n  </Presentation>\n);\n"
     );
     files.insert("deck.tsx".to_owned(), deck.into_bytes());
     files
@@ -69,7 +69,7 @@ fn retitle(s: &Session, i: usize, title: &str) -> SourcePatch {
 }
 
 /// Edits the slide `i` to `title` and hands the build to the panels as an app does: the snapshot
-/// into `shown`, then the view state's build hook and the find's search of the changed slides.
+/// into `shown`, then the view state's build hook, which has the find search the changed slides.
 /// The keys of the slides the canvas was told to drop.
 fn edit(
     s: &mut Session,
@@ -81,9 +81,8 @@ fn edit(
     s.edit(&[retitle(s, i, title)]).expect("the edit applies");
     shown.update(Snapshot::take(s, doc_error));
     let changes = shown.take_drawn_changes();
-    view.rebuilt(shown, &changes);
-    let failures = view.search_again(Some(shown), changes.all, &changes.slides);
-    assert!(failures.is_empty(), "every slide searched draws");
+    let rebuilt = view.rebuilt(shown, &changes);
+    assert!(rebuilt.failures.is_empty(), "every slide searched draws");
     (changes.all, changes.slides.into_iter().collect())
 }
 
@@ -158,6 +157,47 @@ fn one_edit_redraws_one_slide_through_the_panels_in_a_deck_of_20_and_of_200() {
             after.whole_walks - work.whole_walks
         );
         assert_eq!(after.slides_read - work.slides_read, 1, "{n} slides");
+        assert!(
+            after.slides_compared - work.slides_compared <= 1,
+            "{n} slides"
+        );
         assert_eq!(after.whole_walks, work.whole_walks, "{n} slides");
     }
+}
+
+/// A section renamed keeps every slide and its key, so the slide key index stays; the section
+/// runs are made again from the build's sections, and the slide list's header reads the new name.
+#[test]
+fn a_renamed_section_makes_the_runs_again_while_the_keys_stay() {
+    let fonts = Arc::new(
+        AppFonts::new(DirectorySource::new(font_dir())).expect("the app font set's lock reads"),
+    );
+    let mut s = Session::from_files(deck_of(20), ENTRY, Some(fonts));
+    let mut shown = Shown::new(Snapshot::take(&mut s, doc_error), UiLanguage::default());
+    let mut view = DeckView::default();
+    let changes = shown.take_drawn_changes();
+    view.rebuilt(&shown, &changes);
+    edit(&mut s, &mut shown, &mut view, 3, "Slide warm");
+    let names = |shown: &Shown| -> Vec<Option<String>> {
+        shown.runs().iter().map(|run| run.name.clone()).collect()
+    };
+    assert_eq!(names(&shown), [Some("Part".to_owned())]);
+    let (runs, keys) = (shown.runs_made(), Arc::clone(shown.slide_keys()));
+    let source = String::from_utf8(s.files().read("deck.tsx").unwrap().to_vec()).unwrap();
+    let from = source.find("name=\"Part\"").unwrap() + "name=\"".len();
+    s.edit(&[SourcePatch {
+        file: "deck.tsx".to_owned(),
+        range: from..from + "Part".len(),
+        text: "Results".to_owned(),
+    }])
+    .expect("the edit applies");
+    shown.update(Snapshot::take(&mut s, doc_error));
+    let changes = shown.take_drawn_changes();
+    view.rebuilt(&shown, &changes);
+    assert!(
+        Arc::ptr_eq(&keys, shown.slide_keys()),
+        "the key index is kept"
+    );
+    assert_eq!(shown.runs_made(), runs + 1, "the runs are made again");
+    assert_eq!(names(&shown), [Some("Results".to_owned())]);
 }

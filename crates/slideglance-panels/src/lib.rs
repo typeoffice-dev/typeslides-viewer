@@ -43,7 +43,7 @@ pub use comments::{
     has_comments, threads,
 };
 pub use env::{FontWaits, PanelEnv};
-pub use find::{Find, Hit, HitPlace, SearchFailure, find_results};
+pub use find::{Find, FindAnswer, Hit, HitPlace, SearchFailure, find_results};
 pub use l10n::{RESOURCES, keys};
 pub use list::{
     LIST_GAP, ListMotion, ListState, MenuRow, SlideListAnswer, SlideListOptions, SlideMenu,
@@ -56,4 +56,4 @@ pub use shown::{Shown, ShownBuilt};
 pub use status::{
     AppCell, StatusAnswer, StatusCell, ZoomCell, ZoomStep, error_count, language_name, status_bar,
 };
-pub use view::{DeckView, Panel};
+pub use view::{DeckView, Panel, Rebuilt};

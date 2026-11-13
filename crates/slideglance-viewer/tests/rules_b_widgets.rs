@@ -1,11 +1,13 @@
 //! How the apps' widgets are kept (viewer.md 「모양」 위젯): written once, in the look when both
-//! apps use them and in the viewer's component module when only the viewer does, each named in
-//! a catalogue with the mockup drawing it follows, and UI text laid out by egui alone.
+//! apps use them, in the shared panels' widget module when the panels draw them, and in the
+//! viewer's component module when only the viewer does, each named in a catalogue with the mockup
+//! drawing it follows, and UI text laid out by egui alone.
 
 use std::collections::BTreeSet;
 use std::path::Path;
 
 use slideglance_look::widgets::CATALOGUE as LOOK;
+use slideglance_panels::widgets::CATALOGUE as PANELS;
 use slideglance_viewer::components::CATALOGUE as VIEWER;
 
 fn root() -> &'static Path {
@@ -39,21 +41,30 @@ fn types_of(folder: &Path) -> BTreeSet<String> {
     names
 }
 
-/// A widget is defined once: no type of the look's widgets is defined again in the viewer's
-/// components, and no widget stands in both catalogues.
+/// A widget is defined once: no type is defined in two of the look's widgets, the panels'
+/// widgets and the viewer's components, and no widget stands in two catalogues.
 #[test]
 fn a_widget_is_written_once_in_the_look_or_in_the_viewers_components() {
     let look = types_of(&root().join("slideglance-look/src/widgets"));
+    let panels = types_of(&root().join("slideglance-panels/src/widgets"));
     let viewer = types_of(&root().join("slideglance-viewer/src/components"));
     assert!(
-        look.len() > 20 && viewer.len() > 10,
-        "{} {}",
+        look.len() > 20 && panels.len() > 5 && viewer.len() > 10,
+        "{} {} {}",
         look.len(),
+        panels.len(),
         viewer.len()
     );
-    let twice: Vec<&String> = look.intersection(&viewer).collect();
-    assert!(twice.is_empty(), "defined in both places: {twice:?}");
+    for (a, b, what) in [
+        (&look, &viewer, "the look and the viewer"),
+        (&look, &panels, "the look and the panels"),
+        (&panels, &viewer, "the panels and the viewer"),
+    ] {
+        let twice: Vec<&String> = a.intersection(b).collect();
+        assert!(twice.is_empty(), "defined in {what}: {twice:?}");
+    }
     let in_look: BTreeSet<&str> = LOOK.iter().map(|e| e.widget).collect();
+    let in_panels: BTreeSet<&str> = PANELS.iter().map(|e| e.widget).collect();
     let in_viewer: BTreeSet<&str> = VIEWER.iter().map(|e| e.widget).collect();
     assert_eq!(
         in_look.len(),
@@ -61,21 +72,39 @@ fn a_widget_is_written_once_in_the_look_or_in_the_viewers_components() {
         "a widget listed twice in the look"
     );
     assert_eq!(
+        in_panels.len(),
+        PANELS.len(),
+        "a widget listed twice in the panels"
+    );
+    assert_eq!(
         in_viewer.len(),
         VIEWER.len(),
         "a widget listed twice in the viewer"
     );
-    let both: Vec<&&str> = in_look.intersection(&in_viewer).collect();
-    assert!(both.is_empty(), "catalogued in both: {both:?}");
+    for (a, b, what) in [
+        (&in_look, &in_viewer, "the look and the viewer"),
+        (&in_look, &in_panels, "the look and the panels"),
+        (&in_panels, &in_viewer, "the panels and the viewer"),
+    ] {
+        let both: Vec<&&str> = a.intersection(b).collect();
+        assert!(both.is_empty(), "catalogued in {what}: {both:?}");
+    }
 }
 
-/// Every widget of both catalogues says which mockup drawing it follows.
+/// Every widget of the catalogues says which mockup drawing it follows.
 #[test]
 fn every_widget_names_the_mockup_drawing_it_follows() {
     for entry in LOOK {
         assert!(
             entry.mockup.trim().len() > 8,
             "the look's {} names no mockup drawing",
+            entry.widget
+        );
+    }
+    for entry in PANELS {
+        assert!(
+            entry.mockup.trim().len() > 8,
+            "the panels' {} names no mockup drawing",
             entry.widget
         );
     }
@@ -88,11 +117,15 @@ fn every_widget_names_the_mockup_drawing_it_follows() {
     }
 }
 
-/// UI text is laid out by egui: neither the look nor the viewer's screens call the builder's text
-/// layout, which lays out slide text only.
+/// UI text is laid out by egui: neither the look, the panels nor the viewer's screens call the
+/// builder's text layout, which lays out slide text only.
 #[test]
 fn ui_text_is_laid_out_by_egui_and_only_slide_text_by_the_builder() {
-    for krate in ["slideglance-look", "slideglance-viewer"] {
+    for krate in [
+        "slideglance-look",
+        "slideglance-panels",
+        "slideglance-viewer",
+    ] {
         let manifest = std::fs::read_to_string(root().join(krate).join("Cargo.toml")).unwrap();
         let dependencies = manifest
             .split("[dev-dependencies]")

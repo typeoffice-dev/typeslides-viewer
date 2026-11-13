@@ -2,11 +2,9 @@
 //! (`slideglance_panels::Find`) driven from the viewer's find field, the marks the slide draws for
 //! its hits and a comment's element, and the results list over the slide area.
 
-use std::collections::BTreeSet;
-
 use egui::{Rect as ScreenRect, Theme, Ui};
+use slideglance_panels::{FindAnswer, PanelEnv, SearchFailure, find_results};
 pub use slideglance_panels::{Hit, HitPlace};
-use slideglance_panels::{PanelEnv, SearchFailure, find_results};
 
 use crate::show::slide_failed;
 use crate::{View, Viewer};
@@ -25,15 +23,6 @@ impl Viewer {
             self.slide_problem = Some((*slide, slide_failed(*slide, e)));
         }
         self.mark_hits();
-    }
-
-    /// After a build that changed `changed` (every slide when `all`): the hits of the slides it
-    /// changed are searched again and the others kept.
-    pub(crate) fn search_again(&mut self, all: bool, changed: &BTreeSet<String>) {
-        let failures = self
-            .deck_view
-            .search_again(self.shown.as_ref(), all, changed);
-        self.searched(failures);
     }
 
     /// Shows the next hit, or the previous one.
@@ -88,7 +77,7 @@ impl Viewer {
             form: self.form,
             waits: &self.font_downloads,
         };
-        if let Some(i) = find_results(ui, &mut self.deck_view, &env, place) {
+        if let Some(FindAnswer::ShowHit(i)) = find_results(ui, &mut self.deck_view, &env, place) {
             self.show_hit(i);
         }
     }
