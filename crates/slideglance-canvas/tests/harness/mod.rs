@@ -77,9 +77,24 @@ pub fn harness_covered(
     step: f32,
     cover: Option<egui::Rect>,
 ) -> Harness<'static, State> {
+    harness_built(state, step, cover, 1.0)
+}
+
+/// [`harness_of`] on a display of `pixels_per_point` physical pixels a point.
+pub fn harness_dense(state: State, pixels_per_point: f32) -> Harness<'static, State> {
+    harness_built(state, 0.25, None, pixels_per_point)
+}
+
+fn harness_built(
+    state: State,
+    step: f32,
+    cover: Option<egui::Rect>,
+    pixels_per_point: f32,
+) -> Harness<'static, State> {
     Harness::builder()
         .with_step_dt(step)
         .with_size(vec2(1280.0, 720.0))
+        .with_pixels_per_point(pixels_per_point)
         .build_ui_state(
             move |ui, s: &mut State| {
                 let deck = &s.session.built().unwrap().deck;
