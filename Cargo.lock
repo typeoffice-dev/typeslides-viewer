@@ -5180,6 +5180,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "slideglance-apphost"
+version = "0.1.0-preview.23"
+dependencies = [
+ "dirs",
+ "icu_calendar",
+ "icu_datetime",
+ "jiff",
+ "serde",
+ "serde_json",
+ "slideglance-l10n",
+ "unicode-normalization",
+ "web-sys",
+]
+
+[[package]]
 name = "slideglance-author"
 version = "0.1.0-preview.10"
 source = "git+https://github.com/SlideGlance/slideglance-builder?rev=20d0a310315da6d7d85794ea6dcf052de4d0db7e#20d0a310315da6d7d85794ea6dcf052de4d0db7e"
@@ -5678,7 +5693,6 @@ dependencies = [
  "flexi_logger",
  "getrandom 0.4.3",
  "icu_calendar",
- "icu_datetime",
  "image",
  "jiff",
  "js-sys",
@@ -5689,6 +5703,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "slideglance-apphost",
  "slideglance-author",
  "slideglance-canvas",
  "slideglance-color",
