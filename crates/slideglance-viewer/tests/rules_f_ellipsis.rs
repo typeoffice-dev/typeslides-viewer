@@ -31,6 +31,10 @@ const CUTTING: [(&str, &str); 5] = [
 /// The files that hold the helper the others cut with.
 const HELPERS: [&str; 1] = ["slideglance-look/src/widgets/mod.rs"];
 
+/// The files that read whether a layout was cut to report it, and cut nothing: the fit check
+/// the screen tests run (`slideglance_look::fit`).
+const CHECKS: [&str; 1] = ["slideglance-look/src/fit.rs"];
+
 fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
     for entry in std::fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
@@ -84,6 +88,7 @@ fn only_a_name_a_location_and_a_status_sentence_are_shortened_each_with_its_tool
         .iter()
         .map(|(file, _)| (*file).to_owned())
         .chain(HELPERS.iter().map(|f| (*f).to_owned()))
+        .chain(CHECKS.iter().map(|f| (*f).to_owned()))
         .collect();
     assert_eq!(found, allowed, "the files that shorten a text");
 }

@@ -67,7 +67,7 @@ pub use overlay::{Drawer, OverlayResponse, Sheet};
 pub use page_title::PageTitle;
 pub use popover::{Report, ReportAnswer, ReportRow, ReportSection, report_frame};
 pub use presenter::PresenterLayout;
-pub use settings::SettingRow;
+pub use settings::{SettingGroup, SettingRow};
 pub use side_menu::{SideMenu, SideMenuAnswer, SideMenuEntry};
 pub use start::{RecentAction, RecentEntry, RecentKind, RecentList, StartAction, StartPage};
 pub use status::{StatusSegment, StatusState, status_bar_frame, status_group};

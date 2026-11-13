@@ -10,6 +10,11 @@ repository.workspace = true
 [lints]
 workspace = true
 
+[features]
+# The fit check the screen tests of both apps read their frames with (`slideglance_look::fit`),
+# on the desktop targets, where those tests run.
+fit = []
+
 [dependencies]
 slideglance-font.workspace = true
 slideglance-l10n = { workspace = true, features = ["egui"] }
@@ -21,6 +26,9 @@ fearless_simd.workspace = true
 
 [build-dependencies]
 slideglance-l10n-build.workspace = true
+
+[dev-dependencies]
+slideglance-look = { path = ".", features = ["fit"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 egui_kittest = { workspace = true, features = ["wgpu", "snapshot"] }
