@@ -20,7 +20,7 @@ use slideglance_session::PartChanges;
 
 use crate::changed::ChangedMarks;
 use crate::comments::CommentsPane;
-use crate::find::Find;
+use crate::find::{Find, SearchFailure};
 use crate::list::{ListState, SorterState, targets_of};
 use crate::notes::NotesPane;
 use crate::shown::Shown;
@@ -36,6 +36,15 @@ pub enum Panel {
     Sorter,
     /// The app's centre slide (the viewer's normal view, the editor's edit canvas).
     Canvas,
+}
+
+/// What [`DeckView::rebuilt`] did with a build.
+#[derive(Debug)]
+pub struct Rebuilt {
+    /// Whether the build changed a slide.
+    pub changed: bool,
+    /// The slides the find could not draw to search again.
+    pub failures: Vec<SearchFailure>,
 }
 
 /// What the panels of one window share while a presentation is open.
@@ -71,19 +80,34 @@ pub struct DeckView {
 
 impl DeckView {
     /// After a build of `shown` that changed `changes`: the canvas drops the slides it changed,
-    /// which every view then draws again from the new build, the picks keep to the slides the
-    /// deck still has, and the comment threads of the slides it changed are read again. Whether
-    /// the build changed a slide.
-    pub fn rebuilt(&mut self, shown: &Shown, changes: &PartChanges) -> bool {
+    /// which every view then draws again from the new build; the picks keep to the slides the
+    /// deck still has; the comment threads and the find's hits of the slides it changed are read
+    /// again and the others kept; the slide shown is kept within the deck; and the generations
+    /// the panels drew are let go until they draw this build. What it did.
+    pub fn rebuilt(&mut self, shown: &Shown, changes: &PartChanges) -> Rebuilt {
         let deck = shown.built().map(|b| b.deck.as_ref());
         let count = deck.map_or(0, |d| d.slides.len());
         self.picked.retain(|&i| i < count);
+        self.slide = self.slide.min(count.saturating_sub(1));
+        self.drawn.clear();
         let changed = !changes.is_empty();
         if changed {
             self.canvas.invalidate(changes.all, &changes.slides);
         }
         self.comments.rebuilt(deck, changes.all, &changes.slides);
-        changed
+        let failures = match changed {
+            true => self.search_again(Some(shown), changes.all, &changes.slides),
+            false => Vec::new(),
+        };
+        Rebuilt { changed, failures }
+    }
+
+    /// Shows the slide `index` of `shown`, kept within the deck.
+    pub fn go_to(&mut self, shown: Option<&Shown>, index: usize) {
+        let count = shown
+            .and_then(Shown::built)
+            .map_or(0, |b| b.deck.slides.len());
+        self.slide = index.min(count.saturating_sub(1));
     }
 
     /// Notes that `panel` drew the build of `shown`'s generation: every panel drawing in one

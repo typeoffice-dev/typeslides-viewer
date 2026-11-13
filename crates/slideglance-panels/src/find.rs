@@ -124,6 +124,13 @@ impl Find {
     }
 }
 
+/// What the results list answers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FindAnswer {
+    /// The row of the hit `i` was pressed: the app shows it ([`DeckView::show_hit`]).
+    ShowHit(usize),
+}
+
 /// A slide the find could not draw to search, and why.
 pub type SearchFailure = (usize, CanvasError);
 
@@ -410,14 +417,13 @@ impl DeckView {
 
 /// The results list while a search found something, in `place` or at the slide area's top right
 /// (mockup `.vw-fres`); under the touch tablet's find popup while it is open (viewer.md 「너비
-/// 등급과 터치 배치」 도구 막대). The hit whose row was pressed: the app shows it
-/// ([`DeckView::show_hit`]).
+/// 등급과 터치 배치」 도구 막대). What was pressed.
 pub fn find_results(
     ui: &mut Ui,
     view: &mut DeckView,
     env: &PanelEnv<'_>,
     place: Option<ScreenRect>,
-) -> Option<usize> {
+) -> Option<FindAnswer> {
     if view.find.hits.is_empty() {
         return None;
     }
@@ -461,5 +467,5 @@ pub fn find_results(
     if let Some(place) = place {
         results = results.placed(place);
     }
-    results.show(ui)
+    results.show(ui).map(FindAnswer::ShowHit)
 }

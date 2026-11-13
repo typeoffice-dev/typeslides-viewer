@@ -1227,7 +1227,7 @@ impl Viewer {
 
     /// Shows the slide `index`, kept within the deck.
     pub fn go_to(&mut self, index: usize) {
-        self.deck_view.slide = index.min(self.slide_count().saturating_sub(1));
+        self.deck_view.go_to(self.shown.as_ref(), index);
         self.mark_hits();
     }
 
@@ -1342,7 +1342,8 @@ impl Viewer {
             ));
         }
         self.skipped_bar = None;
-        let changed = self.deck_view.rebuilt(session, &changes);
+        let rebuilt = self.deck_view.rebuilt(session, &changes);
+        let changed = rebuilt.changed;
         // A font file that arrived under the deck folder's `fonts/` since the build before, or
         // left it, is a font change like an installed one: the slides whose text named one of
         // its families are drawn again, in the faces read now.
@@ -1368,9 +1369,7 @@ impl Viewer {
         #[cfg(target_arch = "wasm32")]
         self.drop_installed_change();
         let deck = self.deck_arc();
-        if changed {
-            self.search_again(changes.all, &changes.slides);
-        }
+        self.searched(rebuilt.failures);
         // The slide shown taken out of the deck: the slide before it is shown.
         if let (Some((index, key)), Some(deck)) = (self.slide_seen.take(), &deck)
             && self.deck_view.slide == index
