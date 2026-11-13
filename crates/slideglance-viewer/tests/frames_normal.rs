@@ -14,6 +14,7 @@
 mod pseudo;
 mod support;
 
+use slideglance_panels::keys::VIEWER_COMMENTS_PANE_NAME;
 use slideglance_panels::keys::VIEWER_FIND_RESULTS_NAME;
 use slideglance_panels::keys::{VIEWER_NOTES_PANE_NAME, VIEWER_NOTES_RESIZE_NAME};
 use std::path::Path;
@@ -25,7 +26,6 @@ use slideglance_canvas::Zoom;
 use slideglance_l10n::{Key, Language, Localizer};
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use slideglance_viewer::commands::Command;
-use slideglance_viewer::keys::VIEWER_COMMENTS_PANE_NAME;
 use slideglance_viewer::{Viewer, resources};
 use support::{Framed, commented_deck, deck_in, framed, scratch, settle, status_bar, viewer_in};
 

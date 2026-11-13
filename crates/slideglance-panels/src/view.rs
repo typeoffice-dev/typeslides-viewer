@@ -1,6 +1,7 @@
 //! The view state the panels of one window share (viewer.md 「공용 패널」 `DeckView`): the slide
 //! shown, the slides picked, the sections folded, what the slide list and the sorter keep, the
-//! slides marked 「방금 바뀜」, the find and its hits, the notes pane's size, and the window's one canvas state, whose slide pictures the centre
+//! slides marked 「방금 바뀜」, the find and its hits, the notes pane's size, the comment threads,
+//! and the window's one canvas state, whose slide pictures the centre
 //! slide, the previews and the notes are drawn from. It holds no session.
 //!
 //! One build reaches it once ([`DeckView::rebuilt`]): the canvas drops the slides the build
@@ -17,6 +18,7 @@ use slideglance_canvas::CanvasState;
 use slideglance_session::PartChanges;
 
 use crate::changed::ChangedMarks;
+use crate::comments::CommentsPane;
 use crate::find::Find;
 use crate::list::{ListState, SorterState, targets_of};
 use crate::notes::NotesPane;
@@ -43,6 +45,9 @@ pub struct DeckView {
     pub find: Find,
     /// The speaker notes pane: open, its size and the notes' ink.
     pub notes: NotesPane,
+    /// The comments pane: open, the threads of the build shown, the one shown and the element
+    /// outlined for a moment.
+    pub comments: CommentsPane,
     /// The window's canvas: the slide pictures, the notes drawings and the played slides every
     /// view draws through, one bound and one invalidation for all of them.
     pub canvas: CanvasState,
@@ -50,15 +55,18 @@ pub struct DeckView {
 
 impl DeckView {
     /// After a build of `shown` that changed `changes`: the canvas drops the slides it changed,
-    /// which every view then draws again from the new build, and the picks keep to the slides
-    /// the deck still has. Whether the build changed a slide.
+    /// which every view then draws again from the new build, the picks keep to the slides the
+    /// deck still has, and the comment threads of the slides it changed are read again. Whether
+    /// the build changed a slide.
     pub fn rebuilt(&mut self, shown: &Shown, changes: &PartChanges) -> bool {
-        let count = shown.built().map_or(0, |b| b.deck.slides.len());
+        let deck = shown.built().map(|b| b.deck.as_ref());
+        let count = deck.map_or(0, |d| d.slides.len());
         self.picked.retain(|&i| i < count);
         let changed = !changes.is_empty();
         if changed {
             self.canvas.invalidate(changes.all, &changes.slides);
         }
+        self.comments.rebuilt(deck, changes.all, &changes.slides);
         changed
     }
 

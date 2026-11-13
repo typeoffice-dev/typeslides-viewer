@@ -5,8 +5,6 @@
 use std::collections::BTreeSet;
 
 use egui::{Rect as ScreenRect, Theme, Ui};
-use slideglance_canvas::Highlight;
-use slideglance_panels::widgets::element_mark;
 pub use slideglance_panels::{Hit, HitPlace};
 use slideglance_panels::{PanelEnv, SearchFailure, find_results};
 
@@ -60,15 +58,7 @@ impl Viewer {
     /// Marks on the canvas the hits on the slide shown, the current one outlined, and the
     /// element a comment points at; a show marks none.
     pub(crate) fn mark_hits(&mut self) {
-        let theme = self.theme;
-        let mut marks: Vec<Highlight> = Vec::new();
-        if !self.view.is_show() {
-            marks = self.deck_view.slide_marks(theme);
-            if let Some(flash) = self.comments.flash_on(self.deck_view.slide) {
-                marks.push(element_mark(theme, flash));
-            }
-        }
-        self.deck_view.canvas.highlights = marks;
+        self.deck_view.mark(self.theme, self.view.is_show());
     }
 
     /// Takes the theme `ui` draws in, marking the hits again in its colours when it changed.

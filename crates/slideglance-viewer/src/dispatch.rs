@@ -84,7 +84,7 @@ impl Viewer {
             }
             Need::ShownSlide => self.targets_hold(false),
             Need::HiddenSlide => self.targets_hold(true),
-            Need::Comments => !self.comments.threads.is_empty(),
+            Need::Comments => !self.deck_view.comments.threads.is_empty(),
             Need::Drawer => {
                 self.slide_count() > 0 && Placement::of(self.form()).list == ListPlace::Drawer
             }
@@ -194,7 +194,9 @@ impl Viewer {
             Command::ShowHidden => self.settings.show_hidden,
             Command::Notes => self.view == View::Normal && self.notes_open_here(),
             Command::SlideList => self.drawer_open,
-            Command::Comments => self.comments.open && !self.comments.threads.is_empty(),
+            Command::Comments => {
+                self.deck_view.comments.open && !self.deck_view.comments.threads.is_empty()
+            }
             Command::Animations => self.view == View::Normal && self.animations.open,
             Command::Pen
             | Command::Highlighter
@@ -402,7 +404,7 @@ impl Viewer {
             Command::OpenInNewWindow | Command::NewWindow | Command::NextWindow => return false,
             Command::Notes => self.toggle_notes(),
             Command::SlideList => self.drawer_open = !self.drawer_open,
-            Command::Comments => self.comments.open = !self.comments.open,
+            Command::Comments => self.deck_view.comments.open = !self.deck_view.comments.open,
             Command::Animations => self.animations.open = !self.animations.open,
             Command::GoToNumber
             | Command::AllSlides

@@ -1,4 +1,4 @@
-//! The comments read from the deck: the element a moniker names and the key it is drawn by.
+//! The comments read from the deck: the key an element is drawn by, and a thread pressed.
 
 use std::path::{Path, PathBuf};
 
@@ -7,7 +7,10 @@ use slideglance_doc::ENTRY;
 use slideglance_font::{AppFonts, DirectorySource};
 use slideglance_session::Session;
 
-use super::*;
+use std::sync::Arc;
+
+use slideglance_model::schema::p;
+use slideglance_panels::{FLASH_SECONDS, Note, Thread, element_key};
 
 /// The app font set the tests measure text in (`SLIDEGLANCE_FONTS`).
 fn app_fonts() -> Arc<AppFonts> {
@@ -15,18 +18,6 @@ fn app_fonts() -> Arc<AppFonts> {
         .map(PathBuf::from)
         .expect("SLIDEGLANCE_FONTS names the app font set");
     Arc::new(AppFonts::new(DirectorySource::new(dir)).expect("the app font set's lock reads"))
-}
-
-#[test]
-fn a_moniker_list_names_the_element_after_the_document_and_the_slide() {
-    let list = [
-        r#"<pc:docMk xmlns:pc="urn:pc"/>"#,
-        r#"<pc:sldMk xmlns:pc="urn:pc" cId="0" sldId="256"/>"#,
-        r#"<ac:spMk xmlns:ac="urn:ac" id="7" creationId="{A1}"/>"#,
-    ];
-    assert_eq!(element_id(list.into_iter()), Some(7));
-    assert_eq!(element_id([list[0], list[1]].into_iter()), None);
-    assert_eq!(attribute(r#"ac:spMk cId="3" id="12""#, "id"), Some("12"));
 }
 
 /// The key [`element_key`] gives an element is the one the renderer gives its group, so a
@@ -99,7 +90,7 @@ fn a_thread_pressed_outlines_its_element_for_a_moment_and_then_lets_go() {
         date: None,
         text: "Check this.".to_owned(),
     };
-    viewer.comments.threads.push(Thread {
+    viewer.deck_view.comments.threads.push(Thread {
         slide: 1,
         key: deck.slides[1].key.clone(),
         comment: note,
@@ -109,14 +100,21 @@ fn a_thread_pressed_outlines_its_element_for_a_moment_and_then_lets_go() {
     });
     viewer.show_thread(0);
     assert_eq!(viewer.slide(), 1, "the thread's slide is shown");
-    let (slide, rect, started) = viewer.comments.flash.expect("the element is outlined");
+    let (slide, rect, started) = viewer
+        .deck_view
+        .comments
+        .flash
+        .expect("the element is outlined");
     assert_eq!(slide, 1);
     assert!(rect.width > 0.0 && rect.height > 0.0, "{rect:?}");
     assert_eq!(started, None, "its time starts on the first frame");
     let ctx = egui::Context::default();
     viewer.follow_flash(10.0, &ctx);
     viewer.follow_flash(10.0 + FLASH_SECONDS - 0.1, &ctx);
-    assert!(viewer.comments.flash_on(1).is_some(), "still outlined");
+    assert!(
+        viewer.deck_view.comments.flash_on(1).is_some(),
+        "still outlined"
+    );
     viewer.follow_flash(10.0 + FLASH_SECONDS + 0.1, &ctx);
-    assert!(viewer.comments.flash_on(1).is_none(), "let go");
+    assert!(viewer.deck_view.comments.flash_on(1).is_none(), "let go");
 }

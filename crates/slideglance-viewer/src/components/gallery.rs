@@ -16,11 +16,11 @@ use slideglance_look::widgets::{Button, Logo, SettingRow, Surface, button_row};
 use slideglance_look::{Look, tokens};
 
 use super::{
-    AboutCard, BlankScreen, BuildFailure, CATALOGUE, CommandButton, CommentsList, Crumb, EndScreen,
-    ErrorRow, FailedSlide, GridSlide, InkLayer, LicenseRow, LicenseTable, NextEnd, PageTitle,
-    Place, PresenterButton, PresenterLine, PresenterProgress, PresenterText, PresenterTool,
-    SettingGroup, SheetGroup, SheetRow, ShortcutSheet, ShowGrid, ShowMenuRow, ShowToolButton,
-    ShowTools, SlideScrollBars, StripTile, ThreadCard, TriggerSpot, show_menu, test_app_fonts,
+    AboutCard, BlankScreen, BuildFailure, CATALOGUE, CommandButton, Crumb, EndScreen, ErrorRow,
+    FailedSlide, GridSlide, InkLayer, LicenseRow, LicenseTable, NextEnd, PageTitle, Place,
+    PresenterButton, PresenterLine, PresenterProgress, PresenterText, PresenterTool, SettingGroup,
+    SheetGroup, SheetRow, ShortcutSheet, ShowGrid, ShowMenuRow, ShowToolButton, ShowTools,
+    SlideScrollBars, StripTile, TriggerSpot, show_menu, test_app_fonts,
 };
 use crate::about::{APP_NAME, LOGO_SVG};
 use crate::commands::{Command, Notation, shortcut_text};
@@ -63,7 +63,6 @@ const GALLERY: &[(&str, &[&str])] = &[
         &["PageTitle", "SettingGroup", "Crumb"],
     ),
     ("viewer_about_card", &["AboutCard"]),
-    ("viewer_comments_list", &["CommentsList"]),
     ("viewer_scroll_bars", &["SlideScrollBars"]),
     ("viewer_license_table", &["LicenseTable"]),
 ];
@@ -753,56 +752,6 @@ fn license_table_snapshot() {
 }
 
 #[test]
-fn comments_list_snapshot() {
-    let mut h = harness(320.0, 420.0, |ui, s| {
-        let l10n = &s.l10n;
-        let text = |key: &'static str| l10n.text(Key::message(key));
-        let place = l10n.text_with(
-            Key::message("viewer-slides-location"),
-            &Args::new().number("number", 3.0).text("name", "매출"),
-        );
-        let cards = vec![
-            ThreadCard {
-                author: "박서연".to_owned(),
-                initials: None,
-                when: Some(l10n.number(2026.0, Some(0))),
-                place: place.clone(),
-                text: "412억은 결산 확정치인가요?".to_owned(),
-                replies: vec![("김민준".to_owned(), None, "확정치입니다.".to_owned())],
-                resolved: false,
-            },
-            ThreadCard {
-                author: "최도윤".to_owned(),
-                initials: Some("CD".to_owned()),
-                when: None,
-                place,
-                text: "요약을 고쳐 주세요.".to_owned(),
-                replies: Vec::new(),
-                resolved: true,
-            },
-        ];
-        Frame::new()
-            .fill(Surface::Pane.fill(colors(ui)))
-            .show(ui, |ui| {
-                ui.set_min_size(ui.available_size());
-                CommentsList::new(
-                    &s.look,
-                    text("viewer-comments-pane-name"),
-                    text("viewer-comments-close"),
-                    [
-                        text("viewer-comments-previous"),
-                        text("viewer-comments-next"),
-                    ],
-                    &cards,
-                    Some(0),
-                )
-                .show(ui);
-            });
-    });
-    h.snapshot("viewer_comments_list");
-}
-
-#[test]
 fn scroll_bars_snapshot() {
     let mut h = harness(320.0, 200.0, |ui, _| {
         Frame::new()
@@ -841,7 +790,7 @@ fn every_viewer_widget_is_catalogued_and_in_the_gallery() {
     }
     let source = [
         include_str!("mod.rs"),
-        include_str!("panes.rs"),
+        include_str!("scroll_bars.rs"),
         include_str!("show_layers.rs"),
         include_str!("show_bar.rs"),
     ]

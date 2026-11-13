@@ -21,6 +21,7 @@
 
 mod build_errors;
 mod changed;
+mod comments;
 mod env;
 mod find;
 mod list;
@@ -37,6 +38,10 @@ mod l10n {
 
 pub use build_errors::{BuildError, build_errors};
 pub use changed::{CHANGED_SECONDS, ChangedMarks};
+pub use comments::{
+    CommentsPane, FLASH_SECONDS, Note, Thread, comments_pane, element_found, element_key,
+    has_comments, threads,
+};
 pub use env::{FontWaits, PanelEnv};
 pub use find::{Find, Hit, HitPlace, SearchFailure, find_results};
 pub use l10n::{RESOURCES, keys};
