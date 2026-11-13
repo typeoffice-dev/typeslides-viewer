@@ -4,6 +4,7 @@
 
 mod support;
 
+use slideglance_panels::keys::VIEWER_SLIDE_POSITION;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -16,8 +17,7 @@ use slideglance_l10n::{Args, Language, Localizer, Message};
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use slideglance_viewer::build_state::writer_message;
 use slideglance_viewer::keys::{
-    VIEWER_PDF_DONE, VIEWER_SLIDE_POSITION, VIEWER_STATUS_FONTS_INSTALLED,
-    VIEWER_STATUS_FONTS_SUBSTITUTED,
+    VIEWER_PDF_DONE, VIEWER_STATUS_FONTS_INSTALLED, VIEWER_STATUS_FONTS_SUBSTITUTED,
 };
 use slideglance_viewer::{Viewer, resources};
 use support::{Framed, fonts_with, framed, hold_lock, installed_in, scratch, settle, viewer_in};

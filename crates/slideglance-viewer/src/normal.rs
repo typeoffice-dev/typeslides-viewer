@@ -1,11 +1,12 @@
 //! The normal view: the toolbar and the status bar (each laid out by the command table), the
 //! slide list and the slide, and the find across the slides.
 
+use slideglance_panels::keys::VIEWER_SLIDE_POSITION;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use egui::{Context, Key, Modifiers, Response, Ui, Vec2, vec2};
-use slideglance_canvas::{Canvas, CanvasError, Mode, Playing, ZOOM_STEPS, Zoom};
+use slideglance_canvas::{Canvas, CanvasError, Mode, Playing, Zoom};
 use slideglance_l10n::Args;
 use slideglance_look::Icon;
 use slideglance_look::form::{Form, WidthClass};
@@ -17,7 +18,7 @@ use slideglance_look::wheel::{Pages, Turn};
 use slideglance_look::widgets::{
     ContextRow, Edge, FindField, FindStep, FindSteps, Label, ListSection, Notice, Report,
     SectionedList, StatusSegment, StatusState, Surface, Tone, Toolbar, ToolbarCommand, ToolbarItem,
-    WindowLayout, ZoomAnswer, ZoomNames, ZoomSlider, context_menu, report_frame, status_group,
+    WindowLayout, context_menu, report_frame, status_group,
 };
 use slideglance_render::RenderError;
 
@@ -39,15 +40,13 @@ use crate::hosts::StatusPopover;
 use crate::keys::VIEWER_SLIDES_NO_DECK_TITLE;
 use crate::keys::{
     VIEWER_COMMAND_ZOOM_FIT, VIEWER_COMMAND_ZOOM_IN, VIEWER_COMMAND_ZOOM_OUT, VIEWER_FIND_CLOSE,
-    VIEWER_FIND_COUNT, VIEWER_FIND_HIT, VIEWER_FIND_NONE, VIEWER_SLIDE_POSITION,
-    VIEWER_SLIDES_EMPTY_TITLE, VIEWER_SLIDES_EMPTY_TITLE__HINT, VIEWER_SLIDES_NOT_BUILT_TITLE,
-    VIEWER_ZOOM_SLIDER,
+    VIEWER_FIND_COUNT, VIEWER_FIND_HIT, VIEWER_FIND_NONE, VIEWER_SLIDES_EMPTY_TITLE,
+    VIEWER_SLIDES_EMPTY_TITLE__HINT, VIEWER_SLIDES_NOT_BUILT_TITLE,
 };
 use crate::keys::{
     VIEWER_FONTS_INSTALLED_TURN_OFF, VIEWER_SLIDES_BUILD_FAILED_TITLE,
     VIEWER_SLIDES_BUILD_FAILED_TITLE__HINT, VIEWER_SLIDES_FAILED_TITLE,
-    VIEWER_SLIDES_OPEN_IN_EDITOR, VIEWER_STATUS_ERRORS, VIEWER_STATUS_FONTS_INSTALLED,
-    VIEWER_STATUS_FONTS_SUBSTITUTED,
+    VIEWER_SLIDES_OPEN_IN_EDITOR, VIEWER_STATUS_FONTS_INSTALLED, VIEWER_STATUS_FONTS_SUBSTITUTED,
 };
 #[cfg(target_arch = "wasm32")]
 use crate::keys::{
@@ -60,24 +59,20 @@ use crate::refusal::ReadingBar;
 use crate::{THUMBNAIL_WIDTH, View, Viewer};
 use slideglance_panels::Shown;
 use slideglance_panels::{
-    LIST_GAP, PanelEnv, SlideListAnswer, SlideListOptions, list_leading, slide_list,
+    LIST_GAP, PanelEnv, SlideListAnswer, SlideListOptions, StatusAnswer, StatusCell, ZoomCell,
+    ZoomStep, list_leading, slide_list, status_bar,
 };
 
-/// What was pressed on the status bar's right group.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// What a cell the viewer draws on the status bar answers.
 enum StatusPress {
-    /// A command's button, or the zoom control's 「−」, 「+」 or fit button.
+    /// A command's button.
     Command(Command),
-    /// The zoom slider, at this step.
-    Zoom(f32),
-}
-
-/// The status bar's indicators that open a popover, each the response it opens from.
-pub(crate) struct StatusAnchors {
-    fonts: Option<Response>,
-    installed: Option<Response>,
+    /// 「글꼴 대체 n」, which its popover opens from.
+    Fonts(Response),
+    /// 「이 컴퓨터의 글꼴 n」, which its popover opens from.
+    Installed(Response),
     /// 「받지 않은 글꼴 n」, whose press brings the confirmation bar back.
-    missing: Option<Response>,
+    Missing(Response),
 }
 
 /// What a toolbar button means: a command of the table, or the phone find bar's 「닫기」.
@@ -321,25 +316,50 @@ impl Viewer {
         if !self.placement().status {
             return;
         }
-        let (anchors, pressed) =
-            layout.status_bar(|ui| self.status_left(ui), |ui| self.status_right(ui));
-        if anchors.missing.is_some_and(|r| r.clicked()) {
-            self.font_downloads.later = false;
-        }
-        if let Some(anchor) = anchors.fonts {
-            self.font_popover(&anchor);
-        }
-        if let Some(anchor) = anchors.installed {
-            self.installed_popover(&anchor);
-        }
-        match pressed {
-            Some(StatusPress::Command(command)) => {
-                self.run(ctx, command);
+        let downloads = &self.font_downloads;
+        let waits = |groups: &[String]| groups.iter().any(|g| downloads.missing(g));
+        let env = PanelEnv {
+            look: &self.look,
+            l10n: &self.l10n,
+            form: self.form,
+            waits: &waits,
+        };
+        let answers = status_bar(
+            layout,
+            self.shown.as_ref(),
+            &self.deck_view,
+            &env,
+            self.status_left(),
+            self.status_right(),
+        );
+        let mut presses = Vec::new();
+        for answer in answers {
+            match answer {
+                StatusAnswer::App(press) => presses.push(press),
+                StatusAnswer::Zoom(step) => presses.push(StatusPress::Command(match step {
+                    ZoomStep::Fit => Command::ZoomFit,
+                    ZoomStep::In => Command::ZoomIn,
+                    ZoomStep::Out => Command::ZoomOut,
+                    ZoomStep::Scale(scale) => {
+                        self.zoom_to(scale);
+                        continue;
+                    }
+                })),
             }
-            Some(StatusPress::Zoom(scale)) => {
-                self.zoom_to(scale);
+        }
+        for press in presses {
+            match press {
+                StatusPress::Missing(response) => {
+                    if response.clicked() {
+                        self.font_downloads.later = false;
+                    }
+                }
+                StatusPress::Fonts(anchor) => self.font_popover(&anchor),
+                StatusPress::Installed(anchor) => self.installed_popover(&anchor),
+                StatusPress::Command(command) => {
+                    self.run(ctx, command);
+                }
             }
-            None => {}
         }
     }
 
@@ -561,66 +581,51 @@ impl Viewer {
     /// program writing the presentation, the fonts, how far a PDF export has come) and what the
     /// status line says. The start page's holds no slide position, and a presentation that did
     /// not build none either; one without slides stands at 「슬라이드 0/0」.
-    fn status_left(&self, ui: &mut Ui) -> StatusAnchors {
-        let count = self.slide_count();
-        if self.deck().is_some() {
-            let number = match count {
-                0 => 0.0,
-                _ => self.deck_view.slide as f64 + 1.0,
-            };
-            let position = self.l10n.text_with(
-                VIEWER_SLIDE_POSITION,
-                &Args::new()
-                    .number("number", number)
-                    .number("count", count as f64),
-            );
-            ui.add(StatusSegment::new(&self.look, position));
-        }
-        let form = self.form();
+    fn status_left(&self) -> Vec<StatusCell<'_, StatusPress>> {
+        let mut cells = vec![StatusCell::Position];
         // The narrow class and the phone leave the language out (viewer.md 「너비 등급과 터치
         // 배치」 상태 표시줄, 「휴대폰 등급」).
-        if !form.narrow() {
-            ui.add(StatusSegment::new(&self.look, self.language_name()));
+        if !self.form().narrow() {
+            cells.push(StatusCell::Language);
         }
-        if let Some(count) = self.error_count() {
-            let errors = self.l10n.text_with(
-                VIEWER_STATUS_ERRORS,
-                &Args::new().number("count", count as f64),
-            );
-            ui.add(StatusSegment::new(&self.look, errors));
-        }
-        if let Some(writer) = self.shown.as_ref().and_then(Shown::writer) {
-            let text = self.l10n.message(&writer_message(writer));
-            ui.add(
-                self.indicator(StatusSegment::indicator(&self.look, Icon::Edit, text))
-                    .state(StatusState::Accent),
-            );
-        }
-        let missing = self.fonts_status(ui);
-        let fonts = self.font_indicator(ui);
-        let installed = self.installed_indicator(ui);
-        #[cfg(not(target_arch = "wasm32"))]
-        if let Some(text) = self.export_progress() {
-            ui.add(self.indicator(StatusSegment::indicator(
-                &self.look,
-                Icon::ArrowExport,
-                text,
-            )));
-        }
-        // The browser reads a presentation once and watches nothing (viewer.md 「웹」).
-        #[cfg(target_arch = "wasm32")]
-        if self.shown.is_some() {
-            let snapshot = self.l10n.text(VIEWER_STATUS_SNAPSHOT);
-            ui.add(self.indicator(StatusSegment::indicator(&self.look, Icon::Info, snapshot)));
-        }
-        if let Some(text) = self.status() {
-            ui.add(StatusSegment::new(&self.look, text));
-        }
-        StatusAnchors {
-            fonts,
-            installed,
-            missing,
-        }
+        cells.push(StatusCell::Errors);
+        cells.push(StatusCell::App(Box::new(|ui: &mut Ui| {
+            if let Some(writer) = self.shown.as_ref().and_then(Shown::writer) {
+                let text = self.l10n.message(&writer_message(writer));
+                ui.add(
+                    self.indicator(StatusSegment::indicator(&self.look, Icon::Edit, text))
+                        .state(StatusState::Accent),
+                );
+            }
+            self.fonts_status(ui).map(StatusPress::Missing)
+        })));
+        cells.push(StatusCell::App(Box::new(|ui: &mut Ui| {
+            self.font_indicator(ui).map(StatusPress::Fonts)
+        })));
+        cells.push(StatusCell::App(Box::new(|ui: &mut Ui| {
+            self.installed_indicator(ui).map(StatusPress::Installed)
+        })));
+        cells.push(StatusCell::App(Box::new(|ui: &mut Ui| {
+            #[cfg(not(target_arch = "wasm32"))]
+            if let Some(text) = self.export_progress() {
+                ui.add(self.indicator(StatusSegment::indicator(
+                    &self.look,
+                    Icon::ArrowExport,
+                    text,
+                )));
+            }
+            // The browser reads a presentation once and watches nothing (viewer.md 「웹」).
+            #[cfg(target_arch = "wasm32")]
+            if self.shown.is_some() {
+                let snapshot = self.l10n.text(VIEWER_STATUS_SNAPSHOT);
+                ui.add(self.indicator(StatusSegment::indicator(&self.look, Icon::Info, snapshot)));
+            }
+            if let Some(text) = self.status() {
+                ui.add(StatusSegment::new(&self.look, text));
+            }
+            None
+        })));
+        cells
     }
 
     /// An indicator as this form shows it: its icon alone in the narrow class, whole elsewhere
@@ -631,14 +636,6 @@ impl Viewer {
             true => segment.icon_only(),
             false => segment,
         }
-    }
-
-    /// How many errors the slide area lists while the files have never built; `None` once
-    /// they have, or while nothing is shown.
-    fn error_count(&self) -> Option<usize> {
-        let shown = self.shown.as_ref()?;
-        (shown.build() == BuildState::Failed && shown.built().is_none())
-            .then(|| shown.errors().len())
     }
 
     /// 「이 컴퓨터의 글꼴 n」 while a slide drawn so far was drawn in a font installed on the
@@ -733,13 +730,13 @@ impl Viewer {
 
     /// The status bar's right group, the table's status slots: 「노트」 · 「메모」, the view
     /// buttons and, in the normal view, the zoom control; what was pressed.
-    fn status_right(&self, ui: &mut Ui) -> Option<StatusPress> {
+    fn status_right(&self) -> Vec<StatusCell<'_, StatusPress>> {
         // The start page's status bar holds only the status line; a presentation being opened
         // has the groups, its commands dimmed until its slides are there.
         if self.shown.is_none() && self.reading.is_none() {
-            return None;
+            return Vec::new();
         }
-        let mut pressed = None;
+        let mut cells = Vec::new();
         let phone = self.form().phone;
         let mut slots = STATUS_BAR.iter().peekable();
         while let Some(slot) = slots.next() {
@@ -754,9 +751,10 @@ impl Viewer {
                     if phone || !(self.animations.open || self.slide_animated()) => {}
                 Slot::IconOnly(..) if phone => {}
                 Slot::Command(command, label) => {
-                    if self.draw_command(ui, Place::Status, command, label, false) {
-                        pressed = Some(StatusPress::Command(command));
-                    }
+                    cells.push(StatusCell::App(Box::new(move |ui: &mut Ui| {
+                        self.draw_command(ui, Place::Status, command, label, false)
+                            .then_some(StatusPress::Command(command))
+                    })));
                 }
                 Slot::IconOnly(command, label) => {
                     // The view buttons stand side by side as one segment (mockup `.status
@@ -766,69 +764,37 @@ impl Viewer {
                         group.push((*next, *next_label));
                         slots.next();
                     }
-                    status_group(ui, |ui| {
-                        for (command, label) in group {
-                            if self.draw_command(ui, Place::StatusIcon, command, label, false) {
-                                pressed = Some(StatusPress::Command(command));
+                    cells.push(StatusCell::App(Box::new(move |ui: &mut Ui| {
+                        status_group(ui, |ui| {
+                            let mut pressed = None;
+                            for (command, label) in group {
+                                if self.draw_command(ui, Place::StatusIcon, command, label, false) {
+                                    pressed = Some(StatusPress::Command(command));
+                                }
                             }
-                        }
-                    });
+                            pressed
+                        })
+                    })));
                 }
-                Slot::Zoom => {
-                    if let Some(press) = self.zoom_control(ui) {
-                        pressed = Some(press);
-                    }
+                // The zoom control stands in the normal view.
+                Slot::Zoom if self.view == View::Normal => {
+                    cells.push(StatusCell::Zoom(ZoomCell {
+                        shown: self.shown_scale(),
+                        percent: self.zoom_scale(),
+                        zoom_out: self.l10n.text(VIEWER_COMMAND_ZOOM_OUT),
+                        zoom_in: self.l10n.text(VIEWER_COMMAND_ZOOM_IN),
+                        fit: self.l10n.text(VIEWER_COMMAND_ZOOM_FIT),
+                    }));
                 }
-                Slot::Separator
+                Slot::Zoom
+                | Slot::Separator
                 | Slot::Find
                 | Slot::Menu(_)
                 | Slot::Position
                 | Slot::FindButton => {}
             }
         }
-        pressed
-    }
-
-    /// The zoom control of the normal view: its 「−」 and 「+」 are 「축소」 and 「확대」, its
-    /// fit button 「창에 맞춤」, its slider a step of the zoom.
-    fn zoom_control(&self, ui: &mut Ui) -> Option<StatusPress> {
-        if self.view != View::Normal {
-            return None;
-        }
-        let shown = self.shown_scale();
-        // Before a slide is drawn (none built, none in the presentation) no scale is known.
-        let percent = self.zoom_label();
-        let l10n = &self.l10n;
-        let names = ZoomNames {
-            zoom_out: l10n.text(VIEWER_COMMAND_ZOOM_OUT),
-            zoom_in: l10n.text(VIEWER_COMMAND_ZOOM_IN),
-            slider: l10n.text(VIEWER_ZOOM_SLIDER),
-            fit: l10n.text(VIEWER_COMMAND_ZOOM_FIT),
-        };
-        let form = self.form();
-        let mut slider = ZoomSlider::new(&self.look, &ZOOM_STEPS, shown, percent, names)
-            .fitted(self.deck_view.canvas.zoom == Zoom::Fit);
-        // A touch screen narrower than the wide class changes the scale with two fingers.
-        if form.touch() && form.width != WidthClass::Wide {
-            slider = slider.compact();
-        }
-        let answer = slider.show(ui)?;
-        // 「−」 and 「+」 answer the step next to the scale shown, which is what 「축소」 and
-        // 「확대」 show; any other step is the slider's.
-        let step = |larger| match Zoom::step(shown, larger) {
-            Zoom::Scale(scale) => Some(scale),
-            Zoom::Fit => None,
-        };
-        Some(match answer {
-            ZoomAnswer::Fit => StatusPress::Command(Command::ZoomFit),
-            ZoomAnswer::Scale(scale) if Some(scale) == step(true) => {
-                StatusPress::Command(Command::ZoomIn)
-            }
-            ZoomAnswer::Scale(scale) if Some(scale) == step(false) => {
-                StatusPress::Command(Command::ZoomOut)
-            }
-            ZoomAnswer::Scale(scale) => StatusPress::Zoom(scale),
-        })
+        cells
     }
 
     /// The slide list ([`slideglance_panels::slide_list`]), or the hatched previews while a

@@ -11,6 +11,7 @@
 //! time, so no clock is read on the drawing path. The keys and the press that step a show are
 //! the command table's ([`crate::commands`]).
 
+use slideglance_panels::keys::VIEWER_SLIDE_POSITION;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;
@@ -47,7 +48,7 @@ use crate::components::{
 use crate::frameless::{DrawnAt, FrameEvent, ShowClick, ShowEnd};
 use crate::keys::{
     VIEWER_SHOW_AT_END, VIEWER_SHOW_ENDED, VIEWER_SHOW_ENDED__TOUCH, VIEWER_SHOW_TRIGGER,
-    VIEWER_SLIDE_FAILED, VIEWER_SLIDE_POSITION, VIEWER_SLIDES_FAILED_TITLE, VIEWER_SLIDES_SHOWN,
+    VIEWER_SLIDE_FAILED, VIEWER_SLIDES_FAILED_TITLE, VIEWER_SLIDES_SHOWN,
 };
 use crate::media::{HostCommand, shape_rect};
 use crate::play::{Drawn, Playback};

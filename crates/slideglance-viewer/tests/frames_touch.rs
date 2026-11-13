@@ -52,6 +52,7 @@
 mod pseudo;
 mod support;
 
+use slideglance_panels::keys::VIEWER_SLIDE_POSITION;
 use std::path::PathBuf;
 
 use egui::epaint::MarginF32;
@@ -65,7 +66,7 @@ use slideglance_l10n::{Args, Language, Localizer, Message};
 use slideglance_look::form::{InputKind, Metrics, StatusBarSize, WidthClass};
 use slideglance_viewer::about::AboutInfo;
 use slideglance_viewer::commands::Command;
-use slideglance_viewer::keys::{VIEWER_PDF_DOWNLOADED, VIEWER_SLIDE_POSITION};
+use slideglance_viewer::keys::VIEWER_PDF_DOWNLOADED;
 use slideglance_viewer::{View, Viewer, resources};
 use support::touch::{finger, tap};
 use support::{

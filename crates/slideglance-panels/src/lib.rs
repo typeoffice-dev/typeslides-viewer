@@ -25,6 +25,7 @@ mod env;
 mod list;
 mod sections;
 mod shown;
+mod status;
 mod view;
 pub mod widgets;
 
@@ -43,4 +44,7 @@ pub use list::{
 };
 pub use sections::{SlideRun, slide_runs};
 pub use shown::{Shown, ShownBuilt};
+pub use status::{
+    AppCell, StatusAnswer, StatusCell, ZoomCell, ZoomStep, error_count, language_name, status_bar,
+};
 pub use view::DeckView;

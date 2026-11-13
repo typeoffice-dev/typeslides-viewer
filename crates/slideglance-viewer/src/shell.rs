@@ -8,8 +8,7 @@ use slideglance_look::widgets::{TitleBar, TitleBarResponse, ToolbarCommand, Wind
 
 use crate::commands::Command;
 use crate::keys::{
-    VIEWER_PRESENTER_TITLE, VIEWER_READING_TITLE, VIEWER_STATUS_LANGUAGE, VIEWER_TITLE_READ_ONLY,
-    VIEWER_WINDOW_TITLE,
+    VIEWER_PRESENTER_TITLE, VIEWER_READING_TITLE, VIEWER_TITLE_READ_ONLY, VIEWER_WINDOW_TITLE,
 };
 use crate::{View, Viewer};
 
@@ -123,14 +122,5 @@ impl Viewer {
         return self.presentation_name();
         #[cfg(target_arch = "wasm32")]
         None
-    }
-
-    /// The UI language as the status bar names it: in itself, so a user who cannot read the UI
-    /// finds their own (「한국어」, 「English」).
-    pub(crate) fn language_name(&self) -> ScreenText {
-        self.l10n.text_with(
-            VIEWER_STATUS_LANGUAGE,
-            &Args::new().text("name", self.l10n.language().native_name()),
-        )
     }
 }
