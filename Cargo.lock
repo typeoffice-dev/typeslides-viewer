@@ -5415,6 +5415,7 @@ dependencies = [
  "slideglance-font",
  "slideglance-l10n",
  "slideglance-l10n-build",
+ "slideglance-look",
  "usvg",
  "vello_cpu 0.3.0",
  "wasm-bindgen-test",
