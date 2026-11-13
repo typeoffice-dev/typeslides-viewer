@@ -465,6 +465,42 @@ fn a_commit_hands_the_texts_its_composition_showed_as_steps() {
     );
 }
 
+/// A commit with no `Preedit` of its text before it (winit's order for an input method whose
+/// last key changed the syllable, Korean 3-set): a split is read from the syllables, so 가
+/// after ㄱ is no split and 가 after 간 is one.
+#[test]
+fn a_split_is_read_from_the_syllables_not_from_the_order_of_the_events() {
+    let mut h = harness_of(state_with(0));
+    enter(&mut h, &free(), 0, 5);
+    for text in ["ㄱ", "가"] {
+        preedit(&mut h, text, None);
+    }
+    commit(&mut h, "가");
+    // 낙 and a vowel: the input method shows 나 and commits it.
+    for text in ["ㄴ", "나", "낙", "나"] {
+        preedit(&mut h, text, None);
+    }
+    commit(&mut h, "나");
+    let held: Vec<_> = h
+        .state()
+        .canvas
+        .edit
+        .unsettled()
+        .map(|e| e.steps.clone().map(|s| (s.texts, s.joins, s.splits)))
+        .collect();
+    assert_eq!(
+        held,
+        [
+            Some((vec!["ㄱ".to_string()], false, false)),
+            Some((
+                vec!["ㄴ".to_string(), "나".to_string(), "낙".to_string()],
+                true,
+                true
+            )),
+        ]
+    );
+}
+
 /// A key typed between two compositions ends what the commit before it left open, and the
 /// texts of a composition in another script are no steps of their own.
 #[test]
