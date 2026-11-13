@@ -158,7 +158,7 @@ impl<'u> WindowLayout<'u> {
         Panel::top(id)
             .resizable(false)
             .exact_size(bar.height() + f32::from(band.top))
-            .show_separator_line(!bar.dark())
+            .show_separator_line(bar.lined())
             .frame(
                 Frame::new()
                     .fill(bar.fill(colors(self.ui)))
@@ -339,7 +339,34 @@ impl<'u> WindowLayout<'u> {
         surface: Surface,
         add: impl FnOnce(&mut Ui) -> R,
     ) -> R {
-        let id = self.part_id("pane", edge);
+        self.sized("pane", edge, width, surface, true, add)
+    }
+
+    /// A band `size` points across at `edge` on `surface`, with no line between it and the part
+    /// inside it: the editor's tab row and ribbon, which continue the title bar's chrome
+    /// (mockup `.tabrow`, `.ribbon`).
+    pub fn chrome_band<R>(
+        &mut self,
+        edge: Edge,
+        size: f32,
+        surface: Surface,
+        add: impl FnOnce(&mut Ui) -> R,
+    ) -> R {
+        self.sized("chrome band", edge, size, surface, false, add)
+    }
+
+    /// A part of `kind` `size` points across at `edge` on `surface`, with the line between it
+    /// and the part inside it when `line`.
+    fn sized<R>(
+        &mut self,
+        kind: &'static str,
+        edge: Edge,
+        size: f32,
+        surface: Surface,
+        line: bool,
+        add: impl FnOnce(&mut Ui) -> R,
+    ) -> R {
+        let id = self.part_id(kind, edge);
         let band = self.band(Some(edge));
         let panel = match edge {
             Edge::Top => Panel::top(id),
@@ -349,7 +376,8 @@ impl<'u> WindowLayout<'u> {
         };
         panel
             .resizable(false)
-            .exact_size(width + along(band, edge))
+            .exact_size(size + along(band, edge))
+            .show_separator_line(line)
             .frame(surface.frame(colors(self.ui)).inner_margin(band))
             .show(self.ui, add)
             .inner

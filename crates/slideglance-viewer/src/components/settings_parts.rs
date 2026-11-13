@@ -1,34 +1,19 @@
-//! The parts of the settings and about pages that only the viewer draws: the page's title, a
-//! group of settings under its title, the breadcrumb above the license list and the about card.
+//! The parts of the settings and about pages that only the viewer draws: a group of settings
+//! under its title, the breadcrumb above the license list and the about card. The page's title
+//! is the look's ([`PageTitle`]), which the editor's 파일 tab draws too.
 
 use egui::{
-    Align, FontFamily, FontId, Label as EguiLabel, Layout, Rect, Response, RichText, Role, Sense,
-    Ui, Widget, WidgetInfo, pos2, vec2,
+    Align, FontFamily, FontId, Label as EguiLabel, Layout, Rect, RichText, Role, Sense, Ui,
+    WidgetInfo, pos2, vec2,
 };
 use slideglance_l10n::ScreenText;
 use slideglance_look::fonts::bold;
 use slideglance_look::form::Form;
 use slideglance_look::palette::colors;
-use slideglance_look::tokens::{about, page, settings, text};
+use slideglance_look::tokens::{about, settings, text};
 use slideglance_look::widgets::Logo;
+pub(crate) use slideglance_look::widgets::PageTitle;
 use slideglance_look::{Icon, IconSize, Look};
-
-/// The title of an information page: 24 points, bold, with the space the page keeps under it
-/// (viewer.md 「정보 쪽」, mockup `.bs-page h3`).
-#[derive(Debug)]
-pub(crate) struct PageTitle(pub ScreenText);
-
-impl Widget for PageTitle {
-    fn ui(self, ui: &mut Ui) -> Response {
-        let rich = RichText::new(self.0.as_str())
-            .size(text::PAGE_TITLE)
-            .family(bold())
-            .color(colors(ui).ink);
-        let response = ui.add(EguiLabel::new(rich).selectable(false).extend());
-        ui.add_space(page::TITLE_GAP);
-        response
-    }
-}
 
 /// A group of settings: its title, bold, with the rows it holds drawn by the caller, and the
 /// space that keeps it from the next group (mockup `.vw-sg`).

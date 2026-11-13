@@ -52,6 +52,8 @@ pub struct TitleBar<'a, A> {
     reading: bool,
     /// The presenter view's bar in a window: the reading view's on the presenter view's dark.
     dark: bool,
+    /// The part under it continues its colour with no line between them (the editor's tab row).
+    joined: bool,
 }
 
 impl<'a, A: Clone> TitleBar<'a, A> {
@@ -74,6 +76,7 @@ impl<'a, A: Clone> TitleBar<'a, A> {
             state: None,
             reading: false,
             dark: false,
+            joined: false,
         }
     }
 
@@ -114,6 +117,20 @@ impl<'a, A: Clone> TitleBar<'a, A> {
     #[must_use]
     pub fn dark(&self) -> bool {
         self.dark
+    }
+
+    /// Draws no line under the bar: the part under it continues its colour (the editor's tab
+    /// row, mockup `.titlebar` over `.tabrow`).
+    #[must_use]
+    pub fn joined(mut self) -> Self {
+        self.joined = true;
+        self
+    }
+
+    /// Whether the bar draws a line under it.
+    #[must_use]
+    pub fn lined(&self) -> bool {
+        !self.dark && !self.joined
     }
 
     /// The bar's colour.

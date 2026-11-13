@@ -65,3 +65,9 @@ star_emphasis
 star_off
 cursor_click
 arrow_flow_up_right
+save
+home
+position_to_front
+rotate_right
+flip_horizontal
+flip_vertical

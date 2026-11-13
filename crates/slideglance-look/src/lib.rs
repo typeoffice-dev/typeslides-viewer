@@ -29,8 +29,8 @@
 //!
 //! **Memory.** The style and the font definitions are held once; the font bytes are the app
 //! font set's, shared. The icon textures are bounded by every icon at every size and scale,
-//! `Icon::ALL.len()` x [`IconSize::ALL`] x [`Scale::ALL`] (528 textures of at most 56 x 56
-//! pixels), and held until the look is dropped.
+//! `Icon::ALL.len()` x [`IconSize::ALL`] x [`Scale::ALL`] textures of at most 96 x 96 pixels
+//! (the largest size at 2x), and held until the look is dropped.
 
 pub mod fonts;
 pub mod form;

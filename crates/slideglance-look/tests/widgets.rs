@@ -23,12 +23,12 @@ use slideglance_l10n::{Key, Language, Localizer, ScreenText};
 use slideglance_look::form::{Form, InputKind};
 use slideglance_look::tokens::show;
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
-use slideglance_look::widgets::page::info_page_with_side;
+use slideglance_look::widgets::page::{info_page, info_page_with_side};
 use slideglance_look::widgets::{
     Bar, Button, CATALOGUE, Checkbox, ContextRow, Dialog, DialogButton, DialogHost, DialogKind,
     DialogSpec, Drawer, Edge, FindField, Label, ListSection, MenuItem, MenuKind, MessageBar,
-    MessageHost, MessageKind, Notice, PopoverHost, RecentEntry, RecentKind, RecentList, Report,
-    ReportRow, ReportSection, SectionName, SectionedList, SettingRow, Sheet, SideMenu,
+    MessageHost, MessageKind, Notice, PageTitle, PopoverHost, RecentEntry, RecentKind, RecentList,
+    Report, ReportRow, ReportSection, SectionName, SectionedList, SettingRow, Sheet, SideMenu,
     SideMenuAnswer, SideMenuEntry, StartAction, StartPage, StatusSegment, StatusState, Surface,
     TextField, TitleBar, Tone, Toolbar, ToolbarButton, ToolbarCommand, ToolbarItem, VariantAxis,
     VariantBar, WarningLine, WindowLayout, ZoomNames, ZoomSlider, button_row, context_menu,
@@ -39,7 +39,7 @@ use slideglance_look::widgets::{
     Dropdown, FoldSection, KeyCap, KeyRow, Logo, Swatches, key_card, key_columns, rasterize_logo,
     scrolled_across,
 };
-use slideglance_look::{Icon, Look};
+use slideglance_look::{Icon, Look, keys};
 
 use common::copy;
 
@@ -320,7 +320,7 @@ fn toolbar_in_the_narrowest_window_snapshot() {
 #[test]
 fn toolbar_more_menu_snapshot() {
     let mut h = harness(300.0, 340.0, 1.0, |ui, s| toolbar(ui, s, true));
-    let more = common::localizer(language()).text(slideglance_look::keys::LOOK_TOOLBAR_MORE);
+    let more = common::localizer(language()).text(keys::LOOK_TOOLBAR_MORE);
     h.get_by_label(more.as_str()).click();
     h.run();
     finish(&mut h, "toolbar_more");
@@ -1378,6 +1378,35 @@ fn start_page_in_a_small_window_snapshot() {
     );
 }
 
+/// A hint the app gives stands beside 「찾아보기…」 in place of the drop hint; without one the
+/// page says the drop hint.
+#[test]
+fn the_start_page_says_the_hint_the_app_gives() {
+    let given = Rc::new(Cell::new(true));
+    let with_hint = Rc::clone(&given);
+    let mut h = harness(1600.0, 500.0, 1.0, move |ui, s| {
+        let mut page = StartPage::new(&s.look, &s.l10n, &[]);
+        if with_hint.get() {
+            page = page.hint(copy(&s.l10n, "w-find"));
+        }
+        page.show(ui);
+    });
+    h.run();
+    let (hint, drop) = {
+        let s = h.state();
+        (
+            copy(&s.l10n, "w-find").as_str().to_owned(),
+            s.l10n.text(keys::LOOK_START_DROP).as_str().to_owned(),
+        )
+    };
+    assert!(h.query_by_label(&hint).is_some());
+    assert!(h.query_by_label(&drop).is_none());
+    given.set(false);
+    h.run();
+    assert!(h.query_by_label(&hint).is_none());
+    assert!(h.query_by_label(&drop).is_some());
+}
+
 /// The start page with no recent presentation (「뷰어 · 최근 목록 없음」), under the one message
 /// bar drawn in the page's flow, which pushes the page down (「뷰어 · 최근 목록을 읽을 수 없음」).
 #[test]
@@ -1836,6 +1865,7 @@ const GALLERY: &[(&str, &[&str])] = &[
         "info_page_side",
         &["info_page_with_side", "SettingRow", "Label"],
     ),
+    ("page_title", &["info_page", "PageTitle", "Label"]),
     (
         "window_layout",
         &[
@@ -1980,6 +2010,19 @@ fn info_page_with_a_side_column_snapshot() {
     finish(&mut h, "info_page_side");
 }
 
+/// An information page's title above its first paragraph.
+#[test]
+fn page_title_snapshot() {
+    let mut h = harness(900.0, 160.0, 1.0, |ui, s| {
+        let l10n = &s.l10n;
+        info_page(ui, |ui| {
+            ui.add(PageTitle(copy(l10n, "w-page-title")));
+            ui.add(Label::new(copy(l10n, "w-language-description")).wrap());
+        });
+    });
+    finish(&mut h, "page_title");
+}
+
 /// Every frame of the gallery drawn in the pseudo language (English stretched 1.4 times), in
 /// Korean and in English: no text is cut, runs off the screen or lies over another.
 #[test]
@@ -2040,6 +2083,7 @@ fn every_gallery_frame_fits_in_every_language() {
             "info_page_with_a_side_column_snapshot",
             info_page_with_a_side_column_snapshot,
         ),
+        ("page_title_snapshot", page_title_snapshot),
         (
             "start_page_in_a_small_window_snapshot",
             start_page_in_a_small_window_snapshot,

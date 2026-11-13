@@ -42,6 +42,7 @@ w-settings-menu = Settings…
 w-recent-count = Number of recent presentations
 w-open-at-start = At startup
 w-start-page = Show the start page
+w-page-title = Save
 w-notes-pane = Show the notes pane
 w-language-row = Display language
 w-language-description = The language of menus, buttons and messages. Slide content and exported PDFs do not change.
