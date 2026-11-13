@@ -21,7 +21,7 @@ use slideglance_look::tokens::slides::{
 };
 use slideglance_look::widgets::{Notice, SectionedList, Surface, WindowLayout};
 use slideglance_panels::{
-    FontWaits, Shown, TileParts, list_sections, tile_menu, tile_parts, toggle_fold,
+    FontWaits, Panel, Shown, TileParts, list_sections, tile_menu, tile_parts, toggle_fold,
 };
 
 use crate::commands::{Command, Notation};
@@ -89,6 +89,7 @@ impl Viewer {
             return;
         };
         let deck = &built.deck;
+        self.deck_view.drew(Panel::Sorter, session);
         if deck.slides.is_empty() {
             let empty = Notice::new(self.l10n.text(VIEWER_SLIDES_EMPTY_TITLE))
                 .icon(&self.look, Icon::SlideText)
