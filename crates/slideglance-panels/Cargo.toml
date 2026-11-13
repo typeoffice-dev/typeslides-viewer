@@ -20,6 +20,8 @@ slideglance-doc.workspace = true
 slideglance-font.workspace = true
 slideglance-registry.workspace = true
 slideglance-render.workspace = true
+slideglance-draw.workspace = true
+slideglance-color.workspace = true
 egui.workspace = true
 
 [build-dependencies]

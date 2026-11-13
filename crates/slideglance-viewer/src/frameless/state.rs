@@ -292,10 +292,10 @@ impl Viewer {
                 .edit
                 .selected_one()
                 .map(|key| key.as_str().to_owned()),
-            find: (!self.query.is_empty()).then(|| FindState {
-                query: self.query.clone(),
-                count: self.hits.len(),
-                index: self.hit,
+            find: (!self.deck_view.find.query.is_empty()).then(|| FindState {
+                query: self.deck_view.find.query.clone(),
+                count: self.deck_view.find.hits().len(),
+                index: self.deck_view.find.hit,
             }),
             show: self.show_state(),
             show_hidden: self.settings.show_hidden,

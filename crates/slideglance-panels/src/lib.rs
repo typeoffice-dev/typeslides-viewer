@@ -22,7 +22,9 @@
 mod build_errors;
 mod changed;
 mod env;
+mod find;
 mod list;
+mod notes;
 mod sections;
 mod shown;
 mod status;
@@ -35,13 +37,15 @@ mod l10n {
 
 pub use build_errors::{BuildError, build_errors};
 pub use changed::{CHANGED_SECONDS, ChangedMarks};
-pub use env::PanelEnv;
+pub use env::{FontWaits, PanelEnv};
+pub use find::{Find, Hit, HitPlace, SearchFailure, find_results};
 pub use l10n::{RESOURCES, keys};
 pub use list::{
     LIST_GAP, ListMotion, ListState, MenuRow, SlideListAnswer, SlideListOptions, SlideMenu,
     SorterState, THUMBNAIL_WIDTH, TileMenu, TileParts, list_leading, list_sections, shown_in_show,
     slide_list, targets_of, tile_menu, tile_parts, toggle_fold,
 };
+pub use notes::{NotesPane, POINTS_PER_PX, ink_of};
 pub use sections::{SlideRun, slide_runs};
 pub use shown::{Shown, ShownBuilt};
 pub use status::{

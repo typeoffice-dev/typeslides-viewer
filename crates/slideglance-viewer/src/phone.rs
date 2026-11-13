@@ -19,7 +19,7 @@ impl Viewer {
         match Placement::of(self.form()).notes {
             NotesPlace::Sheet => self.notes_sheet_open,
             NotesPlace::Pane | NotesPlace::Rest | NotesPlace::Results | NotesPlace::Folded => {
-                self.notes_pane.open
+                self.deck_view.notes.open
             }
         }
     }
@@ -29,7 +29,7 @@ impl Viewer {
         match Placement::of(self.form()).notes {
             NotesPlace::Sheet => self.notes_sheet_open = !self.notes_sheet_open,
             NotesPlace::Pane | NotesPlace::Rest | NotesPlace::Results | NotesPlace::Folded => {
-                self.notes_pane.open = !self.notes_pane.open;
+                self.deck_view.notes.open = !self.deck_view.notes.open;
             }
         }
     }

@@ -1,6 +1,6 @@
 //! The view state the panels of one window share (viewer.md 「공용 패널」 `DeckView`): the slide
 //! shown, the slides picked, the sections folded, what the slide list and the sorter keep, the
-//! slides marked 「방금 바뀜」, and the window's one canvas state, whose slide pictures the centre
+//! slides marked 「방금 바뀜」, the find and its hits, the notes pane's size, and the window's one canvas state, whose slide pictures the centre
 //! slide, the previews and the notes are drawn from. It holds no session.
 //!
 //! One build reaches it once ([`DeckView::rebuilt`]): the canvas drops the slides the build
@@ -8,7 +8,7 @@
 //!
 //! Bound: the canvas state's ([`slideglance_canvas::SlideCache`], the notes and played caches),
 //! the picked slides (at most the deck's slide count), the folded sections (at most the deck's
-//! sections) and the marks [`ChangedMarks`] bounds.
+//! sections), the marks [`ChangedMarks`] bounds and the hits of one search ([`Find`]).
 
 use std::collections::BTreeSet;
 
@@ -17,7 +17,9 @@ use slideglance_canvas::CanvasState;
 use slideglance_session::PartChanges;
 
 use crate::changed::ChangedMarks;
+use crate::find::Find;
 use crate::list::{ListState, SorterState, targets_of};
+use crate::notes::NotesPane;
 use crate::shown::Shown;
 
 /// What the panels of one window share while a presentation is open.
@@ -37,6 +39,10 @@ pub struct DeckView {
     pub sorter: SorterState,
     /// The slides that just changed from outside.
     pub changed: ChangedMarks,
+    /// The find: the words searched for and the hits.
+    pub find: Find,
+    /// The speaker notes pane: open, its size and the notes' ink.
+    pub notes: NotesPane,
     /// The window's canvas: the slide pictures, the notes drawings and the played slides every
     /// view draws through, one bound and one invalidation for all of them.
     pub canvas: CanvasState,
