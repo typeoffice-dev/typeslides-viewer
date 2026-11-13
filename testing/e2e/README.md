@@ -80,9 +80,10 @@ adds its scenario in the same change.
 `driver.mjs` exports what another app's lane needs to drive its own binary the way this lane
 drives the viewer, imported from this checkout and never copied: `desktopLane` and `App` (the
 signed scratch bundle, the background launch, the accessibility driver, the pid records and the
-sweep), the mockup comparisons (`compareTexts`, `compareBlocks`, `Mockup`) and the feature list's
-readers (`mockupFrames`, `planTasks`). Nothing in it imports Playwright: the caller hands in its
-browser.
+sweep), the mockup comparisons (`compareTexts`, `compareBlocks`, `Mockup`), the feature list's
+readers (`mockupFrames`, `planTasks`), the shipped text (`readStrings`, `text`, `prefix`) and the
+text recogniser a page without a tree is read with (`readLines`, `holds`). Nothing in it imports
+Playwright: the caller hands in its browser.
 
 A lane names its app by an identity (`desktop/identity.mjs`): the scratch bundle's name,
 identifier and executable, the app data folder, the folder its pids are recorded in and the
