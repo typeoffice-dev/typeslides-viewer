@@ -20,7 +20,7 @@ use egui::{Event, ImeEvent, Key, Modifiers, Pos2};
 use egui_kittest::Harness;
 use harness::{State, click, frame, harness_of};
 use slideglance_canvas::{
-    CanvasState, DeckFonts, Intent, Mode, OverlayStyle, Settled, SlideCache, UNSETTLED_LIMIT,
+    CanvasState, DeckFonts, Intent, Mode, OverlayStyle, Settled, SlideCache, Steps, UNSETTLED_LIMIT,
 };
 use slideglance_doc::ENTRY;
 use slideglance_draw::NodeKey;
@@ -336,6 +336,7 @@ fn a_refused_edit_is_taken_back_with_the_edits_and_the_caret_after_it() {
             cell: None,
             range: span(at(0, 5), at(0, 5)),
             text: "x".into(),
+            steps: Some(Steps::default()),
         }),
         "the edit after the refused one goes where it stands without it"
     );
@@ -404,6 +405,103 @@ fn a_two_set_final_consonant_moves_to_the_next_syllable() {
         "the composition stands after the commit"
     );
     assert_eq!(h.state().overlay.composition.len(), 1);
+}
+
+/// The steps each commit hands with its text, for macOS's Korean 2-set as recorded
+/// (`hang-2set-space`, `hang-2set-final-moves`): the texts the composition showed, and whether
+/// the key that committed the syllable before started it (`joins`) or split it (`splits`).
+#[test]
+fn a_commit_hands_the_texts_its_composition_showed_as_steps() {
+    let mut h = harness_of(state_with(0));
+    enter(&mut h, &free(), 0, 5);
+    // The edits wait to settle: the first is handed out, all are held in order.
+    let steps = |h: &Harness<'static, State>| -> Vec<(String, Option<Steps>)> {
+        h.state()
+            .canvas
+            .edit
+            .unsettled()
+            .map(|e| (e.text.clone(), e.steps.clone()))
+            .collect()
+    };
+    let of = |texts: &[&str], joins: bool, splits: bool| {
+        Some(Steps {
+            texts: texts.iter().map(|t| (*t).to_owned()).collect(),
+            joins,
+            splits,
+        })
+    };
+    // 한글 and a space: ㄱ commits 한 and starts the next composition; the space is committed
+    // with 글.
+    for text in ["ㅎ", "하", "한", "한"] {
+        preedit(&mut h, text, None);
+    }
+    commit(&mut h, "한");
+    for text in ["ㄱ", "그", "글", "글 "] {
+        preedit(&mut h, text, None);
+    }
+    commit(&mut h, "글 ");
+    // 간 and ㅏ: the key commits 가 and starts 나.
+    h.event(Event::Key {
+        key: Key::Space,
+        physical_key: None,
+        pressed: false,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    });
+    for text in ["ㄱ", "가", "간", "가"] {
+        preedit(&mut h, text, None);
+    }
+    commit(&mut h, "가");
+    preedit(&mut h, "나", None);
+    commit(&mut h, "나");
+    assert_eq!(
+        steps(&h),
+        [
+            ("한".to_string(), of(&["ㅎ", "하"], false, false)),
+            ("글 ".to_string(), of(&["ㄱ", "그", "글"], true, false)),
+            ("가".to_string(), of(&["ㄱ", "가", "간"], false, true)),
+            ("나".to_string(), of(&[], true, false)),
+        ]
+    );
+}
+
+/// A key typed between two compositions ends what the commit before it left open, and the
+/// texts of a composition in another script are no steps of their own.
+#[test]
+fn a_typed_key_or_another_script_hands_no_joined_steps() {
+    let mut h = harness_of(state_with(0));
+    enter(&mut h, &free(), 0, 5);
+    for text in ["ㅎ", "하", "한", "한"] {
+        preedit(&mut h, text, None);
+    }
+    commit(&mut h, "한");
+    h.event(Event::Text("1".into()));
+    h.run();
+    for text in ["に", "にほ", "にほん", "日本"] {
+        preedit(&mut h, text, None);
+    }
+    commit(&mut h, "日本");
+    let held: Vec<_> = h
+        .state()
+        .canvas
+        .edit
+        .unsettled()
+        .map(|e| (e.text.clone(), e.steps.clone()))
+        .collect();
+    assert_eq!(
+        held,
+        [
+            (
+                "한".to_string(),
+                Some(Steps {
+                    texts: vec!["ㅎ".into(), "하".into()],
+                    ..Steps::default()
+                })
+            ),
+            ("1".to_string(), None),
+            ("日本".to_string(), Some(Steps::default())),
+        ]
+    );
 }
 
 #[test]

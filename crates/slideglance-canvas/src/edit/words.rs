@@ -7,11 +7,16 @@
 //! (`Writing::arrow`), Backspace and Delete take the grapheme `move_caret` steps over. Edit
 //! mode counts places only to put the caret after the text it asked to write, so the caret
 //! stands there when the slide comes back built.
+//!
+//! A composition is committed with the texts it showed on its way ([`Steps`]): PowerPoint's
+//! undo takes a Hangul composition back one of them at a time, and the owner of the deck
+//! records one step of its history for each.
 
 use std::ops::Range;
 
 use egui::{Event, ImeEvent, Key, Modifiers};
 use slideglance_draw::NodeKey;
+use slideglance_font::is_hangul_codepoint;
 use slideglance_text::editing::{
     Arrow, ArrowModifier, Cursor, Heading, Placed, TextPos, TextSpan, Unit,
 };
@@ -25,6 +30,28 @@ use super::{Editing, Intent};
 pub struct Composition {
     pub text: String,
     pub active: Option<Range<usize>>,
+}
+
+/// How an input method composed the text of an [`Intent::Replace`], for the step or steps the
+/// owner of the deck records of it. PowerPoint takes a Hangul composition back one text at a
+/// time (after 한글 and a space, undo gives 한글, 한그, 한ㄱ, 한, 하) and the composition of
+/// another script whole (viewer.md 「입력기 조합」 실행 취소 단위).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Steps {
+    /// The texts the composition showed before the committed one, oldest first, each a step
+    /// of its own: those of a Hangul composition. Empty for a composition that is one step.
+    pub texts: Vec<String>,
+    /// The first text was made by the key that committed the composition before this one and
+    /// started this one (한 and ㄱ: 한 is committed, ㄱ composes). Undo of the first step
+    /// selects the syllable committed with it, or, after a split, takes both back as one step.
+    pub joins: bool,
+    /// The committed text is what such a key left of the composition (간 and ㅏ commit 가).
+    pub splits: bool,
+}
+
+/// Whether `text` is Hangul alone: syllables and jamo, as an input method composes them.
+fn hangul(text: &str) -> bool {
+    !text.is_empty() && text.chars().all(|c| is_hangul_codepoint(u32::from(c)))
 }
 
 /// Whether a composition that something other than the input method ends is kept or dropped.
@@ -109,6 +136,22 @@ pub struct Words {
     committed: Option<String>,
     /// The input method's composition has to be interrupted in the next frame's output.
     interrupt: bool,
+    /// The texts the composition showed before the one it shows now, oldest first.
+    shown: Vec<String>,
+    /// Whether the composition's first text came from the key that committed the one before it.
+    joins: bool,
+    /// The composition the input method just emptied, as [`Words::shown`] with its last text
+    /// and [`Words::joins`]: the `Commit` that follows an empty `Preedit` takes its steps
+    /// from it.
+    emptied: Option<(Vec<String>, bool)>,
+    /// Whether the input method's last `Preedit` of a text changed the composing text. The
+    /// `Commit` of a text just changed is a key's doing (간 and ㅏ: 가, then 나); the commit of
+    /// a text that stood is preceded by a `Preedit` of the same text.
+    changed: bool,
+    /// Whether the commit just made was ended by a key that starts the next composition (the
+    /// syllable stood or a key split it, and nothing followed it): the composition that starts
+    /// next, with nothing typed in between, joins it.
+    split: bool,
 }
 
 impl Words {
@@ -124,6 +167,11 @@ impl Words {
             composition: None,
             committed: None,
             interrupt: false,
+            shown: Vec::new(),
+            joins: false,
+            emptied: None,
+            changed: false,
+            split: false,
         }
     }
 
@@ -150,6 +198,15 @@ impl Words {
         }
     }
 
+    /// Selects from `anchor` to `caret`, as the owner of the deck asks after a step of its
+    /// history it took back or made again; a composition's split is no longer open.
+    pub fn select(&mut self, anchor: TextPos, caret: TextPos) {
+        self.anchor = anchor;
+        self.cursor = Cursor::from(caret);
+        self.split = false;
+        self.emptied = None;
+    }
+
     /// Selects the whole body.
     fn select_all(&mut self, body: &Placed<'_>) {
         self.anchor = body.body().start();
@@ -169,9 +226,17 @@ impl Words {
         {
             out.extend(self.end(trigger));
         }
+        // Anything typed that is not the input method's closes what its last commit left open.
+        if matches!(
+            event,
+            Event::Text(_) | Event::Paste(_) | Event::Key { pressed: true, .. }
+        ) {
+            self.split = false;
+            self.emptied = None;
+        }
         out.extend(match event {
             Event::Text(text) | Event::Paste(text) if !text.is_empty() => {
-                Some(self.replace(self.selection(), text))
+                Some(self.replace(self.selection(), text, None))
             }
             Event::Ime(ime) => self.compose(ime, body),
             Event::Key {
@@ -192,11 +257,18 @@ impl Words {
     pub fn end(&mut self, trigger: Trigger) -> Option<Intent> {
         let composition = self.composition.take()?;
         self.interrupt = true;
+        let (shown, joins) = (std::mem::take(&mut self.shown), self.joins);
+        (self.changed, self.split, self.emptied) = (false, false, None);
         match trigger.ending() {
             Ending::Cancel => None,
             Ending::Commit => {
                 self.committed = Some(composition.text.clone());
-                Some(self.replace(self.selection(), &composition.text))
+                let steps = Steps {
+                    texts: shown.into_iter().filter(|t| hangul(t)).collect(),
+                    joins,
+                    splits: false,
+                };
+                Some(self.replace(self.selection(), &composition.text, Some(steps)))
             }
         }
     }
@@ -238,9 +310,11 @@ impl Words {
             Key::Home => self.step(Unit::LineStart, Heading::Backward, modifiers.shift, body),
             Key::End => self.step(Unit::LineEnd, Heading::Forward, modifiers.shift, body),
             Key::A if modifiers.command => self.select_all(body),
-            Key::Enter if modifiers.shift => return Some(self.replace(self.selection(), "\u{b}")),
-            Key::Enter => return Some(self.replace(self.selection(), "\n")),
-            Key::Tab => return Some(self.replace(self.selection(), "\t")),
+            Key::Enter if modifiers.shift => {
+                return Some(self.replace(self.selection(), "\u{b}", None));
+            }
+            Key::Enter => return Some(self.replace(self.selection(), "\n", None)),
+            Key::Tab => return Some(self.replace(self.selection(), "\t", None)),
             Key::Backspace | Key::Delete => {
                 let mut range = self.selection();
                 if range.is_empty() {
@@ -255,7 +329,7 @@ impl Words {
                 if range.is_empty() {
                     return None;
                 }
-                return Some(self.replace(range, ""));
+                return Some(self.replace(range, "", None));
             }
             _ => {}
         }
@@ -283,7 +357,8 @@ impl Words {
     /// An input method's event. A `Preedit` changes what is composing and writes nothing; the
     /// empty one drops it (a composition committed arrives as the empty one followed by the
     /// `Commit`, and the commit replaces the selection, which composing never moved). A
-    /// `Commit` is the one edit.
+    /// `Commit` is the one edit, handed back with the texts the composition showed
+    /// ([`Steps`]).
     fn compose(&mut self, ime: &ImeEvent, body: &Placed<'_>) -> Option<Intent> {
         match ime {
             ImeEvent::Preedit {
@@ -291,10 +366,35 @@ impl Words {
                 active_range_chars,
             } => {
                 self.committed = None;
-                self.composition = (!text.is_empty()).then(|| Composition {
-                    text: text.clone(),
-                    active: active_range_chars.clone(),
-                });
+                if text.is_empty() {
+                    // Dropped, or about to be committed: its texts wait for the `Commit`.
+                    if let Some(composition) = self.composition.take() {
+                        let mut shown = std::mem::take(&mut self.shown);
+                        shown.push(composition.text);
+                        self.emptied = Some((shown, self.joins));
+                    }
+                    return None;
+                }
+                self.emptied = None;
+                match &mut self.composition {
+                    Some(composition) => {
+                        self.changed = composition.text != *text;
+                        if self.changed {
+                            let before = std::mem::replace(&mut composition.text, text.clone());
+                            self.shown.push(before);
+                        }
+                        composition.active.clone_from(active_range_chars);
+                    }
+                    None => {
+                        self.shown.clear();
+                        self.joins = std::mem::take(&mut self.split);
+                        self.changed = true;
+                        self.composition = Some(Composition {
+                            text: text.clone(),
+                            active: active_range_chars.clone(),
+                        });
+                    }
+                }
                 None
             }
             ImeEvent::Commit(text) => {
@@ -303,26 +403,61 @@ impl Words {
                 if text.is_empty() {
                     return None;
                 }
-                self.composition = None;
+                let composed = match self.composition.take() {
+                    Some(composition) => {
+                        let mut shown = std::mem::take(&mut self.shown);
+                        shown.push(composition.text);
+                        Some((shown, self.joins))
+                    }
+                    None => self.emptied.take(),
+                };
+                self.emptied = None;
+                let changed = std::mem::take(&mut self.changed);
                 if self.committed.take().as_deref() == Some(text.as_str()) {
                     return None;
                 }
-                Some(self.replace(self.selection(), text))
+                let mut stood_commit = false;
+                let steps = composed.map_or_else(Steps::default, |(mut shown, joins)| {
+                    // The committed text is the last one shown, or one more (a conversion).
+                    let stood = shown.last() == Some(text);
+                    if stood {
+                        shown.pop();
+                    }
+                    // A key that takes the syllable's final consonant to the next syllable
+                    // shows the syllable without it and commits that at once; a text typed
+                    // after the syllable (글 and a space) extends what stood.
+                    let splits = stood
+                        && changed
+                        && hangul(text)
+                        && shown
+                            .last()
+                            .is_some_and(|b| hangul(b) && !text.starts_with(b.as_str()));
+                    // The syllable stood when the key came, or the key split it: the key may
+                    // start the next composition. A text the key added (a space) ends it.
+                    stood_commit = (splits || (stood && !changed)) && hangul(text);
+                    Steps {
+                        texts: shown.into_iter().filter(|t| hangul(t)).collect(),
+                        joins,
+                        splits,
+                    }
+                });
+                self.split = stood_commit;
+                Some(self.replace(self.selection(), text, Some(steps)))
             }
             ImeEvent::DeleteSurrounding {
                 before_chars,
                 after_chars,
             } => {
                 let range = body.surrounding(self.cursor.pos, *before_chars, *after_chars);
-                (!range.is_empty()).then(|| self.replace(range, ""))
+                (!range.is_empty()).then(|| self.replace(range, "", None))
             }
             _ => None,
         }
     }
 
     /// The edit replacing `range` with `text`, the caret put after the text and nothing left
-    /// selected.
-    fn replace(&mut self, range: TextSpan, text: &str) -> Intent {
+    /// selected; `steps` for the text of a composition.
+    fn replace(&mut self, range: TextSpan, text: &str, steps: Option<Steps>) -> Intent {
         let after = after(range.start, text);
         self.place(after, false);
         Intent::Replace {
@@ -330,6 +465,7 @@ impl Words {
             cell: self.cell,
             range,
             text: text.to_owned(),
+            steps,
         }
     }
 }
