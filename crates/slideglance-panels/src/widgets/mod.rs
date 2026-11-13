@@ -9,6 +9,9 @@
 //! - [`CommentsList`]: the comments pane's header, steps and thread cards.
 //! - [`FindResults`]: the find's results list over the slide area; [`hit_mark`] and
 //!   [`element_mark`]: the marks the find and a comment's element put on the slide.
+//! - [`AnimationTag`], [`EffectItemRow`], [`EffectTools`], [`EffectAddList`],
+//!   [`EffectSettings`], [`SecondsField`]: the animation pane's order tag, effect row and edit
+//!   controls, which the viewer's pane and the editor's pane each compose.
 //!
 //! [`CATALOGUE`] lists them with the mockup helper each matches.
 #![allow(
@@ -17,6 +20,7 @@
     reason = "the panels' widget module draws its widgets with egui itself, as slideglance-look does"
 )]
 
+mod animation_parts;
 mod comments_list;
 mod find_results;
 mod notes_view;
@@ -35,6 +39,11 @@ use slideglance_font::{AppFonts, DirectorySource};
 #[cfg(test)]
 use slideglance_l10n::Resources;
 
+pub use animation_parts::{
+    AnimationTag, EffectAddList, EffectChange, EffectDetail, EffectEditNames, EffectItem,
+    EffectItemRow, EffectSettings, EffectTool, EffectTools, SIDES, SecondsField, class_color,
+    class_icon, tag_places,
+};
 pub use comments_list::{CommentsAnswer, CommentsList, ThreadCard};
 pub use find_results::{FindResults, ResultRow, element_mark, hit_mark};
 pub use notes_view::NotesView;
@@ -81,6 +90,36 @@ pub const CATALOGUE: &[PanelWidget] = &[
         widget: "FindResults",
         parts: &["ResultRow"],
         mockup: "「뷰어 · 슬라이드에서 찾기」's .vw-fres",
+    },
+    PanelWidget {
+        widget: "AnimationTag",
+        parts: &[],
+        mockup: "vaTags (79-viewer-animations.js)",
+    },
+    PanelWidget {
+        widget: "EffectItemRow",
+        parts: &["EffectItem"],
+        mockup: "vaRow (79-viewer-animations.js)",
+    },
+    PanelWidget {
+        widget: "EffectTools",
+        parts: &["EffectTool", "EffectEditNames"],
+        mockup: "vaeBar (79-viewer-animations-edit.js)",
+    },
+    PanelWidget {
+        widget: "EffectAddList",
+        parts: &[],
+        mockup: "vaeAdd (79-viewer-animations-edit.js)",
+    },
+    PanelWidget {
+        widget: "EffectSettings",
+        parts: &["EffectDetail", "EffectChange"],
+        mockup: "vaeFold and vaeField (79-viewer-animations-edit.js)",
+    },
+    PanelWidget {
+        widget: "SecondsField",
+        parts: &[],
+        mockup: "vaeField (79-viewer-animations-edit.js)",
     },
 ];
 

@@ -8,46 +8,13 @@
 //! queued, and the build it causes is the session's one-slide fast path.
 
 use slideglance_author::edit::{EffectEdit, EffectValue};
-use slideglance_draw::NodeKey;
-use slideglance_l10n::{Key, ScreenText};
+use slideglance_l10n::ScreenText;
 use slideglance_model::effects::EffectStart;
-use slideglance_registry::layout::PartRef;
-use slideglance_registry::{Source, effect_presets};
+use slideglance_panels::widgets::{EffectDetail, SIDES};
+use slideglance_panels::{EffectTarget, effect_edit_names, effect_presets_named, effect_target};
 
-use crate::components::{EditNames, EditPane, EffectDetail, PaneEdit, SIDES};
-use crate::keys::{
-    VIEWER_ANIMATIONS_ADD, VIEWER_ANIMATIONS_DELAY, VIEWER_ANIMATIONS_DELETE,
-    VIEWER_ANIMATIONS_DURATION, VIEWER_ANIMATIONS_EARLIER, VIEWER_ANIMATIONS_EFFECT_APPEAR,
-    VIEWER_ANIMATIONS_EFFECT_FADE, VIEWER_ANIMATIONS_EFFECT_FADEOUT,
-    VIEWER_ANIMATIONS_EFFECT_FLOATIN, VIEWER_ANIMATIONS_EFFECT_FLYIN,
-    VIEWER_ANIMATIONS_EFFECT_SPLIT, VIEWER_ANIMATIONS_EFFECT_WIPE, VIEWER_ANIMATIONS_EFFECT_ZOOM,
-    VIEWER_ANIMATIONS_FROM, VIEWER_ANIMATIONS_LATER, VIEWER_ANIMATIONS_OPTIONS,
-    VIEWER_ANIMATIONS_SIDE_BOTTOM, VIEWER_ANIMATIONS_SIDE_LEFT, VIEWER_ANIMATIONS_SIDE_RIGHT,
-    VIEWER_ANIMATIONS_SIDE_TOP, VIEWER_ANIMATIONS_START, VIEWER_ANIMATIONS_START_AFTER,
-    VIEWER_ANIMATIONS_START_CLICK, VIEWER_ANIMATIONS_START_WITH, VIEWER_ANIMATIONS_TIMING,
-};
+use crate::components::{EditPane, PaneEdit};
 use crate::{View, Viewer};
-
-/// The key of the text that names the effect component `name`.
-fn effect_key(name: &str) -> Option<Key> {
-    Some(match name {
-        "Appear" => VIEWER_ANIMATIONS_EFFECT_APPEAR,
-        "Fade" => VIEWER_ANIMATIONS_EFFECT_FADE,
-        "FlyIn" => VIEWER_ANIMATIONS_EFFECT_FLYIN,
-        "Wipe" => VIEWER_ANIMATIONS_EFFECT_WIPE,
-        "Zoom" => VIEWER_ANIMATIONS_EFFECT_ZOOM,
-        "Split" => VIEWER_ANIMATIONS_EFFECT_SPLIT,
-        "FloatIn" => VIEWER_ANIMATIONS_EFFECT_FLOATIN,
-        "FadeOut" => VIEWER_ANIMATIONS_EFFECT_FADEOUT,
-        _ => return None,
-    })
-}
-
-/// How an effect names a shape ([`Viewer::selected_shape`]).
-enum SelectedShape {
-    Key(String),
-    Written(Source),
-}
 
 impl Viewer {
     /// Turns edit mode's controls of the animation pane on or off. They are off for a viewer
@@ -75,35 +42,11 @@ impl Viewer {
         std::mem::take(&mut self.animations.requests)
     }
 
-    /// How an effect names the shape selected on the canvas: by the `key` the source of the
-    /// slide shown gives it, or, for a shape written without one, by the place of its element in
-    /// the slide's own source, where the edit writes a key first. None when no shape is selected
-    /// or the shape is written inside a function component, which other calls share.
-    fn selected_shape(&self) -> Option<SelectedShape> {
-        let selected: &NodeKey = self.deck_view.canvas.edit.selected.first()?;
-        let slide = self.deck()?.slides.get(self.deck_view.slide)?;
-        let path = selected
-            .as_str()
-            .strip_prefix(slide.key.as_str())?
-            .strip_prefix('/')?;
-        let location: Vec<usize> = path
-            .split('.')
-            .map(str::parse)
-            .collect::<Result<_, _>>()
-            .ok()?;
-        let sites = self.shown.as_ref()?.sites()?;
-        let site = &sites
-            .shapes
-            .iter()
-            .find(|s| s.part == PartRef::Slide(self.deck_view.slide) && s.location == location)?
-            .site;
-        if let Some(key) = site.element.as_ref().and_then(|e| e.key.clone()) {
-            return Some(SelectedShape::Key(key));
-        }
-        match (&site.source, site.call_stack.is_empty()) {
-            (Some(source), true) => Some(SelectedShape::Written(source.clone())),
-            _ => None,
-        }
+    /// How an effect names the shape selected on the canvas ([`effect_target`]); none when
+    /// no shape is selected or the shape cannot take one.
+    fn selected_shape(&self) -> Option<EffectTarget> {
+        let selected = self.deck_view.canvas.edit.selected.first()?;
+        effect_target(self.shown.as_ref()?, self.deck_view.slide, selected)
     }
 
     /// The edit controls of the pane for `selected`, the index of the selected row.
@@ -111,32 +54,10 @@ impl Viewer {
         if !self.animations.editing || self.view != View::Normal {
             return None;
         }
-        let l = &self.l10n;
-        let names = EditNames {
-            delete: l.text(VIEWER_ANIMATIONS_DELETE),
-            earlier: l.text(VIEWER_ANIMATIONS_EARLIER),
-            later: l.text(VIEWER_ANIMATIONS_LATER),
-            add: l.text(VIEWER_ANIMATIONS_ADD),
-            options: l.text(VIEWER_ANIMATIONS_OPTIONS),
-            timing: l.text(VIEWER_ANIMATIONS_TIMING),
-            start: l.text(VIEWER_ANIMATIONS_START),
-            starts: [
-                l.text(VIEWER_ANIMATIONS_START_CLICK),
-                l.text(VIEWER_ANIMATIONS_START_WITH),
-                l.text(VIEWER_ANIMATIONS_START_AFTER),
-            ],
-            delay: l.text(VIEWER_ANIMATIONS_DELAY),
-            duration: l.text(VIEWER_ANIMATIONS_DURATION),
-            from: l.text(VIEWER_ANIMATIONS_FROM),
-            sides: [
-                l.text(VIEWER_ANIMATIONS_SIDE_TOP),
-                l.text(VIEWER_ANIMATIONS_SIDE_RIGHT),
-                l.text(VIEWER_ANIMATIONS_SIDE_BOTTOM),
-                l.text(VIEWER_ANIMATIONS_SIDE_LEFT),
-            ],
-        };
-        let presets: Vec<ScreenText> = effect_presets()
-            .filter_map(|p| effect_key(p.name).map(|k| l.text(k)))
+        let names = effect_edit_names(&self.l10n);
+        let presets: Vec<ScreenText> = effect_presets_named(&self.l10n)
+            .into_iter()
+            .map(|(_, text)| text)
             .collect();
         let detail = selected.and_then(|i| {
             let (key, all) = self.animations.details.as_ref()?;
@@ -201,7 +122,10 @@ impl Viewer {
                 set(index, "duration", seconds.map(EffectValue::Number))
             }
             PaneEdit::Add(preset) => {
-                let Some(component) = effect_presets().nth(preset).map(|p| p.name) else {
+                let Some(component) = effect_presets_named(&self.l10n)
+                    .get(preset)
+                    .map(|(name, _)| *name)
+                else {
                     return;
                 };
                 let Some(shape) = self.selected_shape() else {
@@ -212,13 +136,13 @@ impl Viewer {
                     .map(|(i, _)| i + 1)
                     .filter(|i| *i <= self.slide_effects().len());
                 match shape {
-                    SelectedShape::Key(target) => EffectEdit::Add {
+                    EffectTarget::Key(target) => EffectEdit::Add {
                         index: after,
                         component: component.to_string(),
                         target,
                         from: None,
                     },
-                    SelectedShape::Written(shape) => EffectEdit::AddForShape {
+                    EffectTarget::Written(shape) => EffectEdit::AddForShape {
                         index: after,
                         component: component.to_string(),
                         shape,
