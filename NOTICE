@@ -15,7 +15,7 @@ Fluent UI System Icons
   License: MIT
   Used for: icons
   Source: the npm package @fluentui/svg-icons (https://github.com/microsoft/fluentui-system-icons),
-  the regular designs of the icons the viewer uses, copied unchanged to
+  the regular designs of the icons the viewer and the editor use, copied unchanged to
   crates/slideglance-look/icons/*.svg.
 
   MIT License

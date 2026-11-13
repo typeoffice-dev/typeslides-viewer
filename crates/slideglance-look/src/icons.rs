@@ -47,13 +47,15 @@ pub enum IconSize {
     S20,
     /// 28: the presenter view's bottom tools and the show controls (viewer.md 「치수」).
     S28,
+    /// 32: a large button of the editor's ribbon (mockup `.big .bi svg`).
+    S32,
     /// 48: a slide that could not be drawn (viewer.md 「치수」 창 · 그리지 못한 슬라이드).
     S48,
 }
 
 impl IconSize {
     /// Every size, smallest first.
-    pub const ALL: [IconSize; 8] = [
+    pub const ALL: [IconSize; 9] = [
         IconSize::S12,
         IconSize::S14,
         IconSize::S15,
@@ -61,6 +63,7 @@ impl IconSize {
         IconSize::S18,
         IconSize::S20,
         IconSize::S28,
+        IconSize::S32,
         IconSize::S48,
     ];
 
@@ -76,6 +79,7 @@ impl IconSize {
             IconSize::S18 => icon::S18,
             IconSize::S20 => icon::S20,
             IconSize::S28 => icon::S28,
+            IconSize::S32 => icon::S32,
             IconSize::S48 => icon::S48,
         }
     }
