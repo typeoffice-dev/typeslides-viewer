@@ -1511,6 +1511,33 @@ fn title_bar_snapshot() {
     finish_allowing_ellipsis(&mut h, "title_bar", &["w-doc-long"], &[]);
 }
 
+/// The title stays out of the room kept at the bar's right end for what the app draws over it:
+/// a short name moves left of the room, a long one is cut there.
+#[test]
+fn a_title_stands_left_of_the_room_kept_at_the_right() {
+    const KEPT: f32 = 330.0;
+    for name in ["w-doc-name", "w-doc-long"] {
+        let mut h = harness(700.0, 60.0, 1.0, move |ui, s| {
+            let (look, l10n) = (&s.look, &s.l10n);
+            let mut layout = WindowLayout::new(ui, "kept title bar");
+            layout.title_bar(
+                TitleBar::<u8>::new(look, WINDOW_BUTTONS_WIDTH, copy(l10n, name))
+                    .state(copy(l10n, "w-read-only"))
+                    .keep_right(KEPT),
+            );
+            layout.body(Surface::Workspace, |_| {});
+        });
+        h.run_steps(2);
+        let text = copy(&h.state().l10n, name);
+        let title = h.get_by_label(text.as_str()).rect();
+        let edge = h.ctx.content_rect().right() - KEPT;
+        assert!(
+            title.right() <= edge + 0.5,
+            "{name}: the title {title:?} runs into the room kept from {edge}"
+        );
+    }
+}
+
 /// The window the layout makes: the toolbar, the status bar, a slide list of sections at the
 /// left (the second folded), a pane at the right with a rule and a scrolled part, the body,
 /// and the one message bar over it.

@@ -38,7 +38,9 @@ pub struct TitleBarResponse<A> {
 /// The title bar: `buttons` after the window buttons' room, and the document `icon`, its name and
 /// its state (「· 읽기 전용」) in the middle of the window (mockup `titlebar`, `.doc-title`). The
 /// name is cut with an ellipsis, its whole text the tooltip, when the window leaves it too little
-/// room; the state is never cut.
+/// room; the state is never cut. What the app draws over the bar's right end (the editor's find
+/// and command search) keeps its room ([`TitleBar::keep_right`]): the title moves left of it,
+/// then its name is cut.
 #[derive(Debug)]
 pub struct TitleBar<'a, A> {
     look: &'a Look,
@@ -54,6 +56,8 @@ pub struct TitleBar<'a, A> {
     dark: bool,
     /// The part under it continues its colour with no line between them (the editor's tab row).
     joined: bool,
+    /// The room at the right end that the app draws over and the title stays out of.
+    right: f32,
 }
 
 impl<'a, A: Clone> TitleBar<'a, A> {
@@ -77,7 +81,16 @@ impl<'a, A: Clone> TitleBar<'a, A> {
             reading: false,
             dark: false,
             joined: false,
+            right: 0.0,
         }
+    }
+
+    /// Keeps `width` points at the bar's right end for what the app draws over it: the title
+    /// stands left of it.
+    #[must_use]
+    pub fn keep_right(mut self, width: f32) -> Self {
+        self.right = width.max(0.0);
+        self
     }
 
     /// The reading view's bar showing `title` (「슬라이드 쇼 - [이름]」): 32 high in white, the
@@ -231,8 +244,8 @@ impl<'a, A: Clone> TitleBar<'a, A> {
         response
     }
 
-    /// The document's icon, name and state, centred on `area` and starting no further left than
-    /// `left`.
+    /// The document's icon, name and state, centred on `area`, starting no further left than
+    /// `left` and ending no further right than the room kept at the right end.
     fn title(&self, ui: &Ui, area: Rect, left: f32) -> Response {
         let icon_side = f32::from(IconSize::S16.points());
         let state = self.state.as_ref().map(|s| {
@@ -245,13 +258,14 @@ impl<'a, A: Clone> TitleBar<'a, A> {
             )
         });
         let state_width = state.as_ref().map_or(0.0, |g| TITLE_GAP + g.size().x);
-        let room = (area.right() - left - icon_side - TITLE_GAP - state_width).max(0.0);
+        let right = (area.right() - self.right).max(left);
+        let room = (right - left - icon_side - TITLE_GAP - state_width).max(0.0);
         let name_galley = line_within(ui, &self.name, text::LARGE, colors(ui).ink, room);
         let width = icon_side + TITLE_GAP + name_galley.size().x + state_width;
-        let x = (area.center().x - width / 2.0).max(left);
+        let x = (area.center().x - width / 2.0).min(right - width).max(left);
         let rect = Rect::from_min_size(
             pos2(x, area.top()),
-            vec2(width.min(area.right() - x), area.height()),
+            vec2(width.min(right - x), area.height()),
         );
         let painter = ui.painter();
         let mid = area.center().y;
