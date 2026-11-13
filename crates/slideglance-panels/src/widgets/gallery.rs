@@ -6,24 +6,27 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use egui::{Color32, ColorImage, Frame, TextureHandle, TextureOptions, Theme, Ui, vec2};
+use egui::{Color32, ColorImage, Frame, Stroke, TextureHandle, TextureOptions, Theme, Ui, vec2};
 use egui_kittest::Harness;
+use slideglance_canvas::Highlight;
+use slideglance_draw::Rect as DrawRect;
 use slideglance_font::AppFonts;
 use slideglance_l10n::{Args, Key, Language, Localizer};
-use slideglance_look::Look;
 use slideglance_look::palette::colors;
 use slideglance_look::widgets::Surface;
+use slideglance_look::{Look, tokens};
 use slideglance_render::boxes::search::SearchExcerpt;
 
 use super::{
-    CATALOGUE, FindResults, NumberPlace, PendingSlide, ResultRow, SlideTile, test_app_fonts,
-    test_resources,
+    CATALOGUE, FindResults, NotesView, NumberPlace, PendingSlide, ResultRow, SlideTile,
+    test_app_fonts, test_resources,
 };
 
 /// Which snapshot draws which widget of the catalogue.
 const GALLERY: &[(&str, &[&str])] = &[
     ("viewer_slide_tiles", &["SlideTile", "PendingSlide"]),
     ("viewer_find_results", &["FindResults"]),
+    ("viewer_notes_view", &["NotesView"]),
 ];
 
 struct State {
@@ -180,6 +183,38 @@ fn find_results_snapshot() {
 }
 
 #[test]
+fn notes_view_snapshot() {
+    let mut h = harness(640.0, 200.0, |ui, s| {
+        let texture = picture(ui, s).id();
+        let name = s.l10n.text(Key::message("viewer-notes-pane-name"));
+        let empty = s.l10n.text(Key::message("viewer-notes-empty-message"));
+        let select = colors(ui).select;
+        let marks = vec![
+            Highlight::boxed(
+                DrawRect::new(20.0, 20.0, 60.0, 20.0),
+                select.gamma_multiply(tokens::find::CURRENT_OPACITY),
+            )
+            .stroke(Stroke::new(tokens::find::CURRENT_OUTLINE, select)),
+        ];
+        ui.horizontal_top(|ui| {
+            ui.allocate_ui(vec2(300.0, 160.0), |ui| {
+                ui.add(NotesView::picture(
+                    name.clone(),
+                    texture,
+                    vec2(160.0, 90.0),
+                    0.75,
+                    marks,
+                ));
+            });
+            ui.allocate_ui(vec2(300.0, 160.0), |ui| {
+                ui.add(NotesView::empty(name, empty))
+            });
+        });
+    });
+    h.snapshot("viewer_notes_view");
+}
+
+#[test]
 fn every_panel_widget_is_catalogued_and_in_the_gallery() {
     let snapshots = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/snapshots");
     let drawn: Vec<&str> = GALLERY
@@ -203,6 +238,7 @@ fn every_panel_widget_is_catalogued_and_in_the_gallery() {
         include_str!("mod.rs"),
         include_str!("slide_tile.rs"),
         include_str!("find_results.rs"),
+        include_str!("notes_view.rs"),
     ]
     .concat();
     let defined: Vec<&str> = source
