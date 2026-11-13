@@ -288,8 +288,8 @@ impl History {
     /// patch just applied, into the text `node` at time `at`. It extends the open typed run
     /// when it goes into the same text, at the caret the run left, less than [`TYPING_PAUSE`]
     /// after the last letter, and is of the run's kind (typed letters extend a run of typed
-    /// letters, deleted ones a run of deletions); otherwise it opens a new run as an entry of
-    /// its own.
+    /// letters, letters deleted with Backspace a run of deletions); otherwise it opens a new run
+    /// as an entry of its own. A letter deleted after the caret (Delete) is one step each.
     pub fn record_typed(
         &mut self,
         back: SourcePatch,
@@ -303,7 +303,14 @@ impl History {
             run.node == node
                 && run.file == typed.file
                 && run.deletes == deletes
-                && (typed.range.start == run.caret || typed.range.end == run.caret)
+                // One character on from the run's caret: a letter typed at it, or the letter
+                // before it deleted (Backspace). A letter deleted after it (Delete) leaves the
+                // caret where it was and is a step of its own, as in PowerPoint.
+                && if deletes {
+                    typed.range.end == run.caret
+                } else {
+                    typed.range.start == run.caret
+                }
                 && at >= run.at
                 && at - run.at < TYPING_PAUSE
         }) && self.redo.is_empty()
@@ -332,15 +339,6 @@ impl History {
                 {
                     first.range = back.range.clone();
                     first.text.insert_str(0, &back.text);
-                }
-                // The letter after them (Delete).
-                Some(Change::Patch(first))
-                    if deletes
-                        && first.file == back.file
-                        && first.range.is_empty()
-                        && back.range.start == first.range.start =>
-                {
-                    first.text.push_str(&back.text);
                 }
                 _ => top.changes.insert(0, Change::Patch(back)),
             }
