@@ -15,15 +15,8 @@ viewer-slides-failed-title = Slide { $number } could not be drawn
 ## Names of the list and its entries, for screen readers and tooltips
 viewer-slides-list-name = Slides
 viewer-slides-slide-name = Slide { $number }
-viewer-slides-state-hidden = Hidden slide
-viewer-slides-state-failed = Could not be drawn
 viewer-slides-state-font-missing = Font not downloaded
 viewer-slides-state-building = Being drawn
 viewer-slides-section-collapse = Collapse section
 viewer-slides-section-expand = Expand section
 viewer-slides-shown = Slide { $number }
-viewer-slides-state-changed = Just changed
-viewer-slides-state-hits = { $count ->
-        [one] 1 result
-       *[other] { $count } results
-    }

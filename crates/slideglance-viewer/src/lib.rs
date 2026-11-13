@@ -117,7 +117,6 @@ pub mod presenter;
 pub mod reason;
 pub mod recent;
 mod refusal;
-mod sections;
 pub mod settings;
 mod settings_fonts;
 mod settings_show;
@@ -170,11 +169,10 @@ use slideglance_l10n::{Args, FALLBACK, Language, Localizer, Message, Resources, 
 use slideglance_look::Look;
 use slideglance_look::form::Form;
 use slideglance_look::gesture::{DoublePressReader, SwipeReader};
-use slideglance_look::tokens::window::SLIDE_LIST_WIDTH;
 use slideglance_look::wheel::WheelPager;
 use slideglance_look::widgets::{MessageKind, focus_ring};
 use slideglance_model::deck::Deck;
-use slideglance_panels::{DeckView, Shown};
+use slideglance_panels::{DeckView, Shown, shown_in_show};
 use slideglance_pdf::PdfOutput;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_pptx::Unlocking;
@@ -192,8 +190,6 @@ use crate::following::{PendingOpen, Refresh};
 use crate::font_fetch::FontDownloads;
 
 use crate::settings::{OpenView, OpenZoom, Section};
-
-use crate::components::NUMBER_COLUMN;
 
 pub use comments::{Note, Thread, has_comments, threads};
 pub use dispatch::{OpenRequest, Page};
@@ -219,6 +215,7 @@ pub use show::clock;
 /// How much a still frame of the show draws ahead ([`Viewer::set_ahead`]).
 pub use slideglance_canvas::AheadLimits;
 pub use slideglance_canvas::{IMAGE_BUDGET, ImageCache};
+pub use slideglance_panels::THUMBNAIL_WIDTH;
 
 /// What a PPTX opened in the browser may inflate. A wasm32 page addresses at most 4 GiB.
 /// The browser holds the package's bytes it was given, once: its pictures, media and other
@@ -330,13 +327,6 @@ pub fn resources() -> [&'static Resources; 4] {
 /// The most slide and cause pairs [`Viewer::skipped_causes`] keeps.
 const SKIPPED_KEPT: usize = 256;
 
-/// How wide the slide list draws a slide, in screen points: the list's width (viewer.md 「창
-/// 구성」 슬라이드 목록: 너비 252) less the number column and the margin right of the previews.
-pub const THUMBNAIL_WIDTH: f32 = SLIDE_LIST_WIDTH - NUMBER_COLUMN - LIST_MARGIN;
-
-/// The space the slide list keeps right of its previews.
-const LIST_MARGIN: f32 = 39.0;
-
 /// How the viewer shows the deck.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum View {
@@ -398,8 +388,6 @@ pub struct Viewer {
     locator_bar: Option<(MessageKind, Message)>,
     /// What opening the presentation shown tells: that it was repaired as it opened.
     open_notice: Option<(MessageKind, Message)>,
-    /// The slides picked in the slide list or in 「여러 슬라이드」 ([`Viewer::pick_slide`]).
-    picked: BTreeSet<usize>,
     /// What came of the last 「슬라이드 숨기기」 or 「숨기기 취소」, on the message bar until it
     /// is closed or the next one answers.
     hide_bar: Option<(MessageKind, Message)>,
@@ -462,17 +450,6 @@ pub struct Viewer {
     show: Option<show::Show>,
     /// How much a still frame of the show draws ahead.
     ahead: AheadLimits,
-    /// The sorter's columns in its last frame, which its up and down keys step by.
-    sorter_columns: usize,
-    /// The names of the deck's sections folded under their headers in the slide list and the
-    /// sorter alike, until another presentation opens.
-    folded: Vec<String>,
-    /// How the slide list and the sorter's rows moved, which decides what is drawn ahead.
-    list_motion: normal::ListMotion,
-    /// The slide the slide list was last scrolled to follow: a slide that is another one in the
-    /// next frame scrolls the list to it.
-    list_followed: Option<usize>,
-    sorter_motion: normal::ListMotion,
     /// When a list last scrolled, a press or a finger last moved, in egui's input time.
     moved_at: f64,
     /// The finger a swipe on the normal view's slide is read from.
@@ -647,8 +624,6 @@ pub struct Viewer {
     /// The comments pane and the threads it shows.
     comments: comments::CommentsPane,
     animations: animations::AnimationDisplay,
-    /// The slides that just changed from outside.
-    changed: changed::ChangedMarks,
     /// What the viewer keeps when it runs without its frame ([`frameless`]).
     frame: frameless::Frame,
     /// The theme the last frame drew in, whose selection colour the find's marks take.
@@ -673,7 +648,6 @@ impl Default for Viewer {
             pasted: None,
             locator_bar: None,
             open_notice: None,
-            picked: BTreeSet::new(),
             hide_bar: None,
             skipped_bar: None,
             ink: ink_edit::InkEditor::default(),
@@ -703,11 +677,6 @@ impl Default for Viewer {
             hit: None,
             show: None,
             ahead: show::AHEAD,
-            sorter_columns: 1,
-            folded: Vec::new(),
-            list_motion: normal::ListMotion::default(),
-            list_followed: None,
-            sorter_motion: normal::ListMotion::default(),
             moved_at: f64::NEG_INFINITY,
             slide_swipes: SwipeReader::default(),
             double_presses: DoublePressReader::default(),
@@ -794,7 +763,6 @@ impl Default for Viewer {
             notes_pane: notes_pane::NotesPane::default(),
             comments: comments::CommentsPane::default(),
             animations: animations::AnimationDisplay::default(),
-            changed: changed::ChangedMarks::default(),
             frame: frameless::Frame::default(),
             theme: Theme::Light,
         }
@@ -852,7 +820,7 @@ impl Viewer {
         self.locator_bar = None;
         self.open_notice = None;
         self.font_downloads.later = false;
-        self.picked.clear();
+        self.deck_view.picked.clear();
         self.hide_bar = None;
         self.skipped_bar = None;
         self.memory_told = false;
@@ -876,9 +844,9 @@ impl Viewer {
         {
             self.deck_view.slide = started.unwrap_or(0);
         }
-        self.folded.clear();
-        self.list_motion.start_from_top();
-        self.sorter_motion.start_from_top();
+        self.deck_view.folded.clear();
+        self.deck_view.list.motion.start_from_top();
+        self.deck_view.sorter.motion.start_from_top();
         self.view = match (started, self.settings.open_view) {
             (Some(_), _) => View::Normal,
             (None, OpenView::Sorter) => View::Sorter,
@@ -888,7 +856,7 @@ impl Viewer {
         self.show = None;
         self.hits.clear();
         self.hit = None;
-        self.changed.clear();
+        self.deck_view.changed.clear();
         self.notes_pane.open = self.settings.show_notes;
         self.comments = comments::CommentsPane::default();
         self.message = None;
@@ -1348,7 +1316,6 @@ impl Viewer {
         };
         let changes = session.take_drawn_changes();
         let count = session.built().map_or(0, |b| b.deck.slides.len());
-        self.picked.retain(|&i| i < count);
         let changed: Vec<usize> = session.built().map_or(Vec::new(), |b| {
             b.deck
                 .slides
@@ -1383,7 +1350,7 @@ impl Viewer {
             ));
         }
         self.skipped_bar = None;
-        let changed = self.deck_view.rebuilt(&changes);
+        let changed = self.deck_view.rebuilt(session, &changes);
         // A font file that arrived under the deck folder's `fonts/` since the build before, or
         // left it, is a font change like an installed one: the slides whose text named one of
         // its families are drawn again, in the faces read now.
@@ -1552,8 +1519,8 @@ impl Viewer {
             return;
         };
         let moved = match (self.page, self.view) {
-            (None, View::Normal) => self.list_motion.moved,
-            (None, View::Sorter) => self.sorter_motion.moved,
+            (None, View::Normal) => self.deck_view.list.motion.moved,
+            (None, View::Sorter) => self.deck_view.sorter.motion.moved,
             _ => false,
         };
         let (now, moving) = ctx.input(|i| {
@@ -1643,12 +1610,4 @@ pub(crate) fn adopt_snapshot(
         Some(shown) => shown.update(snapshot),
         None => *shown = Some(Shown::new(snapshot, render_language(language))),
     }
-}
-
-/// Whether the slide at `index` of `deck` takes part in a show: every slide but those the
-/// deck hides (`p:sld` `show="0"`).
-fn shown_in_show(deck: &Deck, index: usize) -> bool {
-    deck.slides
-        .get(index)
-        .is_some_and(|s| s.slide.show != Some(false))
 }

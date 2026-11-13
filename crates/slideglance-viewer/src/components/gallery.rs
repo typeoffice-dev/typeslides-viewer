@@ -23,10 +23,10 @@ use slideglance_render::boxes::search::SearchExcerpt;
 use super::{
     AboutCard, BlankScreen, BuildFailure, CATALOGUE, CommandButton, CommentsList, Crumb, EndScreen,
     ErrorRow, FailedSlide, FindResults, GridSlide, InkLayer, LicenseRow, LicenseTable, NextEnd,
-    NotesView, NumberPlace, PageTitle, PendingSlide, Place, PresenterButton, PresenterLine,
-    PresenterProgress, PresenterText, PresenterTool, ResultRow, SettingGroup, SheetGroup, SheetRow,
-    ShortcutSheet, ShowGrid, ShowMenuRow, ShowToolButton, ShowTools, SlideScrollBars, SlideTile,
-    StripTile, ThreadCard, TriggerSpot, show_menu, test_app_fonts,
+    NotesView, PageTitle, Place, PresenterButton, PresenterLine, PresenterProgress, PresenterText,
+    PresenterTool, ResultRow, SettingGroup, SheetGroup, SheetRow, ShortcutSheet, ShowGrid,
+    ShowMenuRow, ShowToolButton, ShowTools, SlideScrollBars, StripTile, ThreadCard, TriggerSpot,
+    show_menu, test_app_fonts,
 };
 use crate::about::{APP_NAME, LOGO_SVG};
 use crate::commands::{Command, Notation, shortcut_text};
@@ -36,7 +36,6 @@ use slideglance_look::Icon;
 
 /// Which snapshot draws which widget of the catalogue.
 const GALLERY: &[(&str, &[&str])] = &[
-    ("viewer_slide_tiles", &["SlideTile", "PendingSlide"]),
     ("viewer_failed_slide", &["FailedSlide"]),
     ("viewer_build_failure", &["BuildFailure"]),
     ("viewer_end_screen", &["EndScreen"]),
@@ -125,63 +124,6 @@ fn picture(ui: &Ui, s: &mut State) -> TextureHandle {
                 .load_texture("gallery slide", image, TextureOptions::LINEAR)
         })
         .clone()
-}
-
-#[test]
-fn slide_tiles_snapshot() {
-    let mut h = harness(1360.0, 340.0, |ui, s| {
-        let texture = picture(ui, s).id();
-        let number = |n: f64| s.l10n.number(n, Some(0));
-        Frame::new()
-            .fill(Surface::Panel.fill(colors(ui)))
-            .show(ui, |ui| {
-                ui.set_min_size(ui.available_size());
-                ui.horizontal_top(|ui| {
-                    ui.spacing_mut().item_spacing.x = 24.0;
-                    let size = vec2(160.0, 90.0);
-                    ui.add(SlideTile::new(Some(texture), size, number(1.0)));
-                    ui.add(SlideTile::new(Some(texture), size, number(2.0)).chosen(true));
-                    ui.add(SlideTile::new(Some(texture), size, number(3.0)).hidden(true));
-                    ui.add(
-                        SlideTile::new(None, size, number(4.0)).number_place(NumberPlace::Below),
-                    );
-                    ui.add(SlideTile::new(None, size, number(5.0)).pending(true));
-                    ui.add(SlideTile::new(None, size, number(6.0)).failed(Some(&s.look)));
-                    ui.allocate_ui(size, |ui| ui.add(PendingSlide));
-                });
-                ui.add_space(24.0);
-                ui.horizontal_top(|ui| {
-                    ui.spacing_mut().item_spacing.x = 24.0;
-                    let size = vec2(160.0, 90.0);
-                    let look = &s.look;
-                    let hits = Some(s.l10n.number(3.0, Some(0)));
-                    let changed = Some(s.l10n.text(Key::message("viewer-slides-state-changed")));
-                    ui.add(
-                        SlideTile::new(Some(texture), size, number(6.0))
-                            .look(look)
-                            .hits(hits.clone()),
-                    );
-                    ui.add(
-                        SlideTile::new(Some(texture), size, number(7.0))
-                            .look(look)
-                            .changed(changed.clone()),
-                    );
-                    ui.add(
-                        SlideTile::new(Some(texture), size, number(8.0))
-                            .look(look)
-                            .hits(hits)
-                            .changed(changed),
-                    );
-                    ui.add(
-                        SlideTile::new(Some(texture), size, number(9.0))
-                            .look(look)
-                            .hidden(true),
-                    );
-                    ui.add(SlideTile::new(None, size, number(10.0)).failed(Some(look)));
-                });
-            });
-    });
-    h.snapshot("viewer_slide_tiles");
 }
 
 #[test]
@@ -985,7 +927,6 @@ fn every_viewer_widget_is_catalogued_and_in_the_gallery() {
     }
     let source = [
         include_str!("mod.rs"),
-        include_str!("slide_tile.rs"),
         include_str!("panes.rs"),
         include_str!("show_layers.rs"),
         include_str!("show_bar.rs"),
