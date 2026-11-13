@@ -21,6 +21,8 @@
 mod pseudo;
 mod support;
 
+use slideglance_panels::keys::VIEWER_NOTES_PANE_NAME;
+use slideglance_panels::keys::VIEWER_STATUS_LANGUAGE;
 use std::path::Path;
 
 use egui::{
@@ -35,8 +37,8 @@ use slideglance_look::tokens::show::{READING_TITLE_GAP, READING_TITLE_HEIGHT};
 use slideglance_look::tokens::toolbar::TOOLBAR_HEIGHT;
 use slideglance_look::tokens::window::{TITLE_BAR_HEIGHT, WINDOW_BUTTONS_WIDTH};
 use slideglance_viewer::keys::{
-    VIEWER_COMMAND_FIND, VIEWER_COMMAND_OPEN, VIEWER_FIND_NONE, VIEWER_NOTES_PANE_NAME,
-    VIEWER_READING_TITLE, VIEWER_STATUS_LANGUAGE, VIEWER_TITLE_READ_ONLY, VIEWER_WINDOW_TITLE,
+    VIEWER_COMMAND_FIND, VIEWER_COMMAND_OPEN, VIEWER_FIND_NONE, VIEWER_READING_TITLE,
+    VIEWER_TITLE_READ_ONLY, VIEWER_WINDOW_TITLE,
 };
 use slideglance_viewer::settings::Appearance;
 use slideglance_viewer::{View, Viewer, resources};
@@ -739,8 +741,28 @@ fn the_status_bar_names_the_ui_language_in_itself() {
     }
 }
 
-/// The slides the window asks for are drawn after its first frames: until they land the previews
-/// and the slide stand as hatched places.
+/// What [`the_slides_are_hatched_until_they_are_drawn_snapshot`] draws: nothing until `shown`, so
+/// the test chooses the frame that first shows the viewer.
+struct Unshown {
+    viewer: Viewer,
+    ready: bool,
+    shown: bool,
+}
+
+/// The slides the window asks for are drawn after the frame that asks for them: in that frame the
+/// previews and the slide stand as hatched places.
+///
+/// The frame held is the first one that shows the viewer, the only one no drawing thread can
+/// reach: the viewer hands a frame's requests to the threads after it has drawn the frame
+/// (`Viewer::show` ends in the pump), so a picture lands in a later pass at the earliest and is
+/// drawn in the pass after that. The first frame is two passes (the status bar measures its
+/// right group and asks for the frame again), and the second draws before its own pump. The
+/// frames before it set the fonts and draw nothing, so the frame held is laid out in the app's
+/// fonts.
+///
+/// In this frame the status bar's right group stands where the first pass measured it, with the
+/// dash the zoom control draws for a scale not known yet: the fitted scale is known from the
+/// second pass on, and the group takes the percentage's width in the frame after.
 #[test]
 fn the_slides_are_hatched_until_they_are_drawn_snapshot() {
     let frame = "뷰어 · 슬라이드를 그리는 중";
@@ -750,7 +772,52 @@ fn the_slides_are_hatched_until_they_are_drawn_snapshot() {
     support::opened(&mut viewer);
     viewer.draw_title_bar(WINDOW_BUTTONS_WIDTH);
     viewer.go_to(2);
-    let mut h = harness_in(viewer, Language::Korean, support::board::window(frame));
+    viewer.set_language(Language::Korean);
+    let size = support::board::window(frame);
+    let mut h = Harness::builder()
+        .with_size(vec2(size.0, size.1))
+        .with_pixels_per_point(1.0)
+        .build_ui_state(
+            |ui, s: &mut Unshown| {
+                if !s.ready {
+                    let language = s.viewer.language();
+                    s.viewer
+                        .look_mut()
+                        .set_fonts(ui.ctx(), &common::app_fonts(), language);
+                    s.viewer.look().apply(ui.ctx());
+                    s.ready = true;
+                }
+                if s.shown {
+                    s.viewer.show(ui);
+                }
+            },
+            Unshown {
+                viewer,
+                ready: false,
+                shown: false,
+            },
+        );
+    h.run();
+    let cache = h.state().viewer.canvas().cache();
+    assert_eq!(
+        (cache.ahead_count(), cache.work().rastered),
+        ((0, 0), 0),
+        "no picture is asked for before the viewer is shown"
+    );
+    let before = h.ctx.cumulative_pass_nr();
+    h.state_mut().shown = true;
+    h.step();
+    // A third pass would draw after the second's pump, which can take a picture.
+    let passes = h.ctx.cumulative_pass_nr() - before;
+    assert!(
+        passes <= 2,
+        "the first frame is {passes} passes: a picture can land before the last"
+    );
+    assert_ne!(
+        h.state().viewer.canvas().cache().ahead_count(),
+        (0, 0),
+        "the frame asked for its slides"
+    );
     support::board::hold(&mut h, frame, &support::board::Options::new());
     h.snapshot("shell_drawing");
 }

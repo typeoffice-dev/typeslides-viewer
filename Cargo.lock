@@ -5472,6 +5472,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "slideglance-panels"
+version = "0.1.0-preview.23"
+dependencies = [
+ "egui",
+ "egui_kittest",
+ "slideglance-canvas",
+ "slideglance-color",
+ "slideglance-doc",
+ "slideglance-draw",
+ "slideglance-font",
+ "slideglance-l10n",
+ "slideglance-l10n-build",
+ "slideglance-look",
+ "slideglance-model",
+ "slideglance-registry",
+ "slideglance-render",
+ "slideglance-session",
+]
+
+[[package]]
 name = "slideglance-pdf"
 version = "0.1.0-preview.10"
 source = "git+https://github.com/SlideGlance/slideglance-builder?rev=20d0a310315da6d7d85794ea6dcf052de4d0db7e#20d0a310315da6d7d85794ea6dcf052de4d0db7e"
@@ -5678,6 +5698,7 @@ dependencies = [
  "slideglance-l10n-build",
  "slideglance-look",
  "slideglance-model",
+ "slideglance-panels",
  "slideglance-pdf",
  "slideglance-playback",
  "slideglance-pptx",

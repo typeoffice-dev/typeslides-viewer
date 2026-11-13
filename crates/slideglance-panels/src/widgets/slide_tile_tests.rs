@@ -15,8 +15,7 @@ use slideglance_look::widgets::Surface;
 use slideglance_look::{Look, tokens};
 
 use super::{NumberPlace, SlideTile};
-use crate::components::test_app_fonts;
-use crate::resources;
+use crate::widgets::{test_app_fonts, test_resources};
 
 const SIZE: egui::Vec2 = vec2(160.0, 90.0);
 /// The test picture: the palette's accent, a colour that no surface of the tile shares.
@@ -61,7 +60,7 @@ fn drawn() -> (egui::ColorImage, Vec<Rect>, Color32) {
                         ui.set_min_size(ui.available_size());
                         ui.horizontal_top(|ui| {
                             ui.spacing_mut().item_spacing.x = 24.0;
-                            let l10n = Localizer::new(Language::Korean, &resources());
+                            let l10n = Localizer::new(Language::Korean, &test_resources());
                             let number = || l10n.number(10.0, Some(0));
                             let tile = SlideTile::new(Some(texture), SIZE, number())
                                 .number_place(NumberPlace::Below);

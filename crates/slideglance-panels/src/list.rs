@@ -1,0 +1,405 @@
+//! The slide list (viewer.md 「창 구성」 슬라이드 목록, 「공용 패널」 패널과 답) and what it shares
+//! with the sorter: a slide's preview parts from what the canvas answered, the sections folded as
+//! the user left them, how a list of previews moved, and the slide menu built from the rows the
+//! app gives.
+//!
+//! What one edit does through the list: the build that carries it has the canvas drop that one
+//! slide ([`crate::DeckView::rebuilt`]); the next frame draws the previews on the screen from the
+//! canvas, which draws the changed slide again and serves the others it keeps, and reads the
+//! section runs the build made once ([`crate::Shown::runs`]). A frame makes nothing from the whole
+//! deck.
+//!
+//! Bound: the previews on the screen and a screenful past each end of them, drawn through the
+//! window's canvas ([`slideglance_canvas::SlideCache`]).
+
+use std::collections::BTreeSet;
+use std::mem;
+use std::ops::Range;
+
+use egui::{Modifiers, Response, TextureId, Ui, vec2};
+use slideglance_canvas::{Ahead, CanvasError, Need};
+use slideglance_l10n::Args;
+use slideglance_look::Look;
+use slideglance_look::tokens::slides::{LIST_HEADER_GAP, SECTION_INSET};
+use slideglance_look::tokens::touch;
+use slideglance_look::tokens::window::SLIDE_LIST_WIDTH;
+use slideglance_look::widgets::{
+    ContextRow, ListResponse, ListSection, SectionName, SectionedList, context_menu,
+};
+use slideglance_model::deck::Deck;
+use slideglance_render::RenderError;
+
+use crate::keys::{
+    VIEWER_SLIDES_STATE_CHANGED, VIEWER_SLIDES_STATE_FAILED, VIEWER_SLIDES_STATE_HIDDEN,
+    VIEWER_SLIDES_STATE_HITS,
+};
+use crate::sections::SlideRun;
+use crate::widgets::{NUMBER_COLUMN, NumberPlace, SlideTile, thumbnail_height};
+use crate::{DeckView, Panel, PanelEnv, Shown};
+
+/// How wide the slide list draws a slide, in screen points: the list's width (viewer.md 「창
+/// 구성」 슬라이드 목록: 너비 252) less the number column and the margin right of the previews.
+pub const THUMBNAIL_WIDTH: f32 = SLIDE_LIST_WIDTH - NUMBER_COLUMN - LIST_MARGIN;
+
+/// The space the slide list keeps right of its previews.
+const LIST_MARGIN: f32 = 39.0;
+
+/// The space between two previews of the slide list.
+pub const LIST_GAP: f32 = 18.0;
+
+/// The space the slide list leaves above its first section or preview, and under each section
+/// header (viewer.md 「치수」 슬라이드 목록 · 첫 미리 보기). A first section's header stands
+/// [`SECTION_INSET`] below the list's top; a list with no header above its first preview leaves
+/// the same two spaces, so the preview stands where it does under a header less the header's own
+/// height.
+#[must_use]
+pub fn list_leading(first_is_named: bool) -> (f32, f32) {
+    match first_is_named {
+        true => (SECTION_INSET, LIST_HEADER_GAP),
+        false => (SECTION_INSET + LIST_HEADER_GAP, LIST_HEADER_GAP),
+    }
+}
+
+/// Whether the slide at `index` of `deck` takes part in a show: every slide but those the
+/// deck hides (`p:sld` `show="0"`).
+#[must_use]
+pub fn shown_in_show(deck: &Deck, index: usize) -> bool {
+    deck.slides
+        .get(index)
+        .is_some_and(|s| s.slide.show != Some(false))
+}
+
+/// What a slide's preview shows for what the canvas answered of it.
+pub struct TileParts {
+    pub picture: Option<TextureId>,
+    /// Still being drawn, or waiting for faces on their way: hatched.
+    pub pending: bool,
+    /// Could not be drawn: `image_off`.
+    pub failed: bool,
+    /// Waits for a font group the user has to confirm: `text_font`.
+    pub no_font: bool,
+}
+
+/// The parts of a preview for `ahead`; `waits` tells whether a slide waiting for groups waits
+/// for one the user has to confirm, so its preview is marked with the fonts icon, while one
+/// whose faces are on their way stays hatched (viewer.md 「글꼴」).
+#[must_use]
+pub fn tile_parts(ahead: Ahead, waits: impl Fn(&[String]) -> bool) -> TileParts {
+    let (picture, pending, failed, no_font) = match ahead {
+        Ahead::Drawn(t) | Ahead::Standing(t) => (Some(t), false, false, false),
+        Ahead::Waiting => (None, true, false, false),
+        Ahead::Failed(CanvasError::Render(RenderError::Waiting(groups))) => match waits(&groups) {
+            true => (None, false, false, true),
+            false => (None, true, false, false),
+        },
+        Ahead::Failed(_) => (None, false, true, false),
+    };
+    TileParts {
+        picture,
+        pending,
+        failed,
+        no_font,
+    }
+}
+
+/// How a list of previews moved from one frame to the next: the rows it showed last, which
+/// way it last scrolled, and whether the last frame showed other rows than the one before.
+#[derive(Clone, Debug, Default)]
+pub struct ListMotion {
+    last: Range<usize>,
+    down: bool,
+    pub moved: bool,
+    /// Whether the list's next frame scrolls it back to its start.
+    from_top: bool,
+}
+
+impl ListMotion {
+    /// Makes the list's next frame start from its top: another presentation opened over it.
+    pub fn start_from_top(&mut self) {
+        self.from_top = true;
+    }
+
+    /// Whether the list's frame now drawn starts from its top; asked once for each opening.
+    pub fn take_top(&mut self) -> bool {
+        mem::take(&mut self.from_top)
+    }
+
+    /// After a frame that showed the rows `shown` of `count`, `screenful` rows being one screen:
+    /// the rows to draw next, a screenful past the end the list last scrolled toward, nearest
+    /// first, then a screenful past the other end.
+    pub fn ahead(&mut self, shown: &Range<usize>, screenful: usize, count: usize) -> Vec<usize> {
+        self.moved = *shown != self.last;
+        if shown.start != self.last.start {
+            self.down = shown.start > self.last.start;
+        }
+        self.last = shown.clone();
+        if shown.is_empty() {
+            return Vec::new();
+        }
+        let after = shown.end..(shown.end + screenful).min(count);
+        let before = shown.start.saturating_sub(screenful)..shown.start;
+        match self.down {
+            true => after.chain(before.rev()).collect(),
+            false => before.rev().chain(after).collect(),
+        }
+    }
+}
+
+/// What the slide list keeps between frames.
+#[derive(Clone, Debug, Default)]
+pub struct ListState {
+    /// How its rows moved, which decides what is drawn ahead.
+    pub motion: ListMotion,
+    /// The slide the list was last scrolled to follow: a slide that is another one in the next
+    /// frame scrolls the list to it.
+    pub followed: Option<usize>,
+}
+
+/// What the sorter keeps between frames.
+#[derive(Clone, Debug)]
+pub struct SorterState {
+    /// How its rows moved, which decides what is drawn ahead.
+    pub motion: ListMotion,
+    /// Its columns in its last frame, which its up and down keys step by.
+    pub columns: usize,
+}
+
+impl Default for SorterState {
+    fn default() -> Self {
+        SorterState {
+            motion: ListMotion::default(),
+            columns: 1,
+        }
+    }
+}
+
+/// The list sections of `runs`, each of `rows(run)` rows, `folded` naming the sections folded.
+#[must_use]
+pub fn list_sections(
+    runs: &[SlideRun],
+    folded: &[String],
+    rows: impl Fn(&SlideRun) -> usize,
+) -> Vec<ListSection> {
+    runs.iter()
+        .map(|run| match &run.name {
+            Some(name) => ListSection::named(SectionName::Written(name.clone()), rows(run))
+                .collapsed(folded.contains(name)),
+            None => ListSection::rows(rows(run)),
+        })
+        .collect()
+}
+
+/// Folds or unfolds in `folded` the section of `runs` whose header `response` says was pressed.
+pub fn toggle_fold(folded: &mut Vec<String>, runs: &[SlideRun], response: &ListResponse) {
+    let Some(name) = response
+        .toggled
+        .and_then(|index| runs.get(index))
+        .and_then(|run| run.name.clone())
+    else {
+        return;
+    };
+    match folded.iter().position(|n| *n == name) {
+        Some(at) => {
+            folded.remove(at);
+        }
+        None => folded.push(name),
+    }
+}
+
+/// The slides a command of the slide menu acts on: `picked` when it holds any, else the slide
+/// `shown`.
+#[must_use]
+pub fn targets_of(picked: &BTreeSet<usize>, shown: usize) -> BTreeSet<usize> {
+    match picked.is_empty() {
+        true => BTreeSet::from([shown]),
+        false => picked.clone(),
+    }
+}
+
+/// One row of a menu the app gives a panel: the app's identifier for it and the row as the menu
+/// draws it (its name, its shortcut, whether it runs). The answer hands the identifier back.
+#[derive(Clone, Debug)]
+pub struct MenuRow<R> {
+    pub id: R,
+    pub row: ContextRow,
+}
+
+/// The rows of the slide menu for the slides it acts on, as the app gives them.
+pub type SlideMenu<'a, R> = &'a dyn Fn(&BTreeSet<usize>) -> Vec<MenuRow<R>>;
+
+/// What a secondary press on a slide of a list asked for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TileMenu<R> {
+    /// The slide pressed.
+    pub slide: usize,
+    /// The row chosen, once one is.
+    pub row: Option<R>,
+}
+
+/// The slide menu of the slide `slide` of a list, opened on `response`: its rows, which `menu`
+/// gives for the slides they act on, the picked slides when `slide` is one of them, else
+/// `slide` alone.
+pub fn tile_menu<R: Copy>(
+    look: &Look,
+    response: &Response,
+    picked: &BTreeSet<usize>,
+    shown: usize,
+    slide: usize,
+    menu: SlideMenu<'_, R>,
+) -> Option<TileMenu<R>> {
+    let targets = targets_of(picked, shown);
+    let targets = match targets.contains(&slide) {
+        true => targets,
+        false => BTreeSet::from([slide]),
+    };
+    let rows = menu(&targets);
+    let shown_rows: Vec<ContextRow> = rows.iter().map(|r| r.row.clone()).collect();
+    let chosen = context_menu(look, response, &shown_rows).map(|i| rows[i].id);
+    (response.secondary_clicked() || chosen.is_some()).then_some(TileMenu { slide, row: chosen })
+}
+
+/// What the slide list answers: a slide pressed, or its menu.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SlideListAnswer<R> {
+    /// The slide pressed with the modifiers held. A plain press goes to that slide.
+    Pick { slide: usize, modifiers: Modifiers },
+    /// A secondary press on the slide, with the row chosen once one is.
+    Menu { slide: usize, row: Option<R> },
+}
+
+/// What the app tells the slide list besides the build and the view state.
+pub struct SlideListOptions<'a, R> {
+    /// The strip under the slide: the same previews side by side, 160 wide with their numbers
+    /// under them (viewer.md 「터치 치수」 슬라이드 띠).
+    pub across: bool,
+    /// The rows of the slide menu.
+    pub menu: SlideMenu<'a, R>,
+}
+
+/// The slide list: the previews on the screen drawn ahead ([`Need::Shown`]), hatched until they
+/// land, and a screenful past each end of them asked for next ([`Need::Ahead`]), the way it last
+/// scrolled first. A section header pressed folds or unfolds it in the view state; a press on a
+/// preview and its menu are answered.
+pub fn slide_list<R: Copy>(
+    ui: &mut Ui,
+    shown: &Shown,
+    view: &mut DeckView,
+    env: &PanelEnv<'_>,
+    options: &SlideListOptions<'_, R>,
+) -> Vec<SlideListAnswer<R>> {
+    let mut answers = Vec::new();
+    let (Some(built), Some(Ok(_))) = (shown.built(), shown.deck_fonts()) else {
+        return answers;
+    };
+    let deck = &built.deck;
+    if deck.slides.is_empty() {
+        return answers;
+    }
+    view.drew(Panel::SlideList, shown);
+    let across = options.across;
+    let (width, slide_height) = view.canvas.cache().size_ahead(deck, 0);
+    let preview = match across {
+        true => touch::STRIP_PREVIEW.x,
+        false => THUMBNAIL_WIDTH,
+    };
+    let height = thumbnail_height(preview, width, slide_height);
+    let size = vec2(preview, height);
+    let runs = shown.runs();
+    let sections = list_sections(runs, &view.folded, |run| run.len);
+    let scale = f64::from(preview * ui.ctx().pixels_per_point()) / width.max(1.0);
+    let extent = match across {
+        true => preview + touch::STRIP_GAP,
+        false => height + LIST_GAP,
+    };
+    let place = match across {
+        true => NumberPlace::BelowCentred,
+        false => NumberPlace::Beside,
+    };
+    let (look, l10n) = (env.look, env.l10n);
+    let chosen = view.slide;
+    // The list follows the slide shown: when it is another slide than the one the list was
+    // last scrolled to, the list scrolls to it (a slide already in view moves nothing).
+    let follow = (view.list.followed != Some(chosen)).then_some(chosen);
+    view.list.followed = Some(chosen);
+    let mut list = SectionedList::new(look, "slide list", &sections, extent)
+        .scroll_to(follow)
+        .from_top(view.list.motion.take_top());
+    match across {
+        true => list = list.across().inset(touch::STRIP_INSET),
+        false => {
+            let (top, gap) = list_leading(runs.first().is_some_and(|run| run.name.is_some()));
+            list = list.top(top).header_gap(gap);
+        }
+    }
+    let (canvas, picked, changed, find) =
+        (&mut view.canvas, &view.picked, &view.changed, &view.find);
+    let response = list.show(ui, |ui, row| {
+        let index = row.index;
+        let ahead =
+            canvas
+                .cache_mut()
+                .picture_ahead(ui.ctx(), deck, index, scale, Need::Shown, false);
+        let TileParts {
+            picture,
+            pending,
+            failed,
+            no_font,
+        } = tile_parts(ahead, |groups| env.waits.waits_for_user(groups));
+        let hidden = !shown_in_show(deck, index);
+        let hits = find.hits_on(index);
+        let just_changed = changed.holds(&deck.slides[index].key);
+        let mut states = Vec::new();
+        if hidden {
+            states.push(l10n.text(VIEWER_SLIDES_STATE_HIDDEN));
+        }
+        if failed {
+            states.push(l10n.text(VIEWER_SLIDES_STATE_FAILED));
+        }
+        if hits > 0 {
+            states.push(l10n.text_with(
+                VIEWER_SLIDES_STATE_HITS,
+                &Args::new().number("count", hits as f64),
+            ));
+        }
+        if just_changed {
+            states.push(l10n.text(VIEWER_SLIDES_STATE_CHANGED));
+        }
+        let tile = SlideTile::new(picture, size, l10n.number(index as f64 + 1.0, Some(0)))
+            .look(look)
+            .number_place(place)
+            .pending(pending)
+            .failed(failed.then_some(look))
+            .no_font(no_font.then_some(look))
+            .chosen(index == chosen || picked.contains(&index))
+            .hidden(hidden)
+            .hits((hits > 0).then(|| l10n.number(hits as f64, Some(0))))
+            .changed(just_changed.then(|| l10n.text(VIEWER_SLIDES_STATE_CHANGED)))
+            .states(states);
+        let response = ui.add(tile);
+        if response.clicked() {
+            answers.push(SlideListAnswer::Pick {
+                slide: index,
+                modifiers: ui.input(|i| i.modifiers),
+            });
+        }
+        if let Some(asked) = tile_menu(look, &response, picked, chosen, index, options.menu) {
+            answers.push(SlideListAnswer::Menu {
+                slide: asked.slide,
+                row: asked.row,
+            });
+        }
+    });
+    let ctx = ui.ctx().clone();
+    for index in view
+        .list
+        .motion
+        .ahead(&response.shown, response.screenful, deck.slides.len())
+    {
+        let _ = view
+            .canvas
+            .cache_mut()
+            .picture_ahead(&ctx, deck, index, scale, Need::Ahead, false);
+    }
+    toggle_fold(&mut view.folded, runs, &response);
+    answers
+}

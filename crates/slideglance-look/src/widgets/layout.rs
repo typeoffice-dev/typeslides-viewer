@@ -11,6 +11,8 @@ use std::fmt::{self, Debug, Formatter};
 
 use std::ops::RangeInclusive;
 
+use egui::emath::TSTransform;
+use egui::layers::{PaintList, ShapeIdx};
 use egui::{
     Align, AsIdSalt, CentralPanel, Color32, CornerRadius, CursorIcon, Frame, Id, Layout, Margin,
     Panel, Rect, Response, Role, ScrollArea, Sense, Stroke, Ui, UiBuilder, Vec2, WidgetInfo, pos2,
@@ -279,12 +281,44 @@ impl<'u> WindowLayout<'u> {
                         .layout(Layout::left_to_right(Align::Center)),
                 );
                 right_ui.spacing_mut().item_spacing.x = gap;
+                // Nothing of the group is left unpainted for standing past the bar's end while
+                // its width is not known: it paints as far as it is laid out, and what it
+                // painted is cut to the bar below, where it ends.
+                let bar_clip = ui.clip_rect();
+                let mut whole = bar_clip;
+                whole.max.x = whole.max.x.max(right_rect.max.x);
+                right_ui.set_clip_rect(whole);
+                let layer = ui.layer_id();
+                let first_shape = ui
+                    .ctx()
+                    .graphics(|g| g.get(layer).map_or(ShapeIdx(0), PaintList::next_idx));
                 let r = right(&mut right_ui);
                 let used = right_ui.min_rect().width();
-                if (used - right_width).abs() > 0.5 {
+                let stale = (used - right_width).abs() > 0.5;
+                // A group laid out from a width it no longer has (none measured yet, or its
+                // content changed since the last pass, as a scale that becomes known between
+                // two passes of one frame does) is moved so that what it painted ends at the
+                // bar's right end in this pass too: the pass asked for below can be refused.
+                let shift =
+                    stale.then(|| TSTransform::from_translation(vec2(right_width - used, 0.0)));
+                ui.ctx().graphics_mut(|g| {
+                    let shapes = g.entry(layer);
+                    for index in first_shape.0..shapes.next_idx().0 {
+                        shapes.mutate_shape(ShapeIdx(index), |painted| {
+                            if let Some(shift) = shift {
+                                painted.transform(shift);
+                            }
+                            painted.clip_rect = painted.clip_rect.intersect(bar_clip);
+                        });
+                    }
+                });
+                if stale {
                     ui.data_mut(|d| d.insert_temp(measured, used));
                     ui.ctx()
                         .request_discard("the status bar's right group took its width");
+                    // The parts' own rectangles (pointer, screen reader) stand where they were
+                    // laid out until the next frame lays them out at the group's width.
+                    ui.ctx().request_repaint();
                 }
                 let left_rect = Rect::from_min_max(
                     area.min,

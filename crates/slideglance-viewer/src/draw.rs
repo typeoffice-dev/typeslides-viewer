@@ -106,13 +106,13 @@ impl Viewer {
     /// The deck index of the slide the ink is drawn on: the show's, or the normal view's.
     pub(crate) fn ink_slide(&self) -> Option<usize> {
         self.showing()
-            .or_else(|| (self.view == View::Normal).then_some(self.slide))
+            .or_else(|| (self.view == View::Normal).then_some(self.deck_view.slide))
     }
 
     /// The name the screen reader gives the slide: 「슬라이드 n」, with a drawing tool on 「슬라이드 n,
     /// 펜」 and how many strokes the slide holds.
     pub(crate) fn slide_label(&self) -> ScreenText {
-        let number = (self.slide + 1) as f64;
+        let number = (self.deck_view.slide + 1) as f64;
         let key = match self.tool_command() {
             None => {
                 return self
@@ -196,7 +196,7 @@ impl Viewer {
         let Some(deck) = self.deck() else {
             return;
         };
-        let started = starting_ink(deck, self.slide, &self.settings);
+        let started = starting_ink(deck, self.deck_view.slide, &self.settings);
         let tools = &mut self.drawing.tools;
         tools.pen = started.pen;
         tools.highlighter = started.highlighter;
@@ -230,8 +230,8 @@ impl Viewer {
 
     /// Drops the element and the words selected on the slide: a tool on takes the press.
     fn clear_selection(&mut self) {
-        self.canvas.edit.selected.clear();
-        self.canvas.edit.editing = None;
+        self.deck_view.canvas.edit.selected.clear();
+        self.deck_view.canvas.edit.editing = None;
     }
 
     /// Runs the drawing command `command` over the normal view's tools; whether it ran.
@@ -333,7 +333,7 @@ impl Viewer {
                 Sense::drag(),
             );
             if response.dragged() {
-                self.canvas.pan -= response.drag_delta();
+                self.deck_view.canvas.pan -= response.drag_delta();
             }
             ui.ctx().set_cursor_icon(CursorIcon::Grab);
             return;

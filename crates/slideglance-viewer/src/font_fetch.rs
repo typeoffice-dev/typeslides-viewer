@@ -19,6 +19,7 @@
 //! Bound: one group fetched at a time, the queue at most every group of the lock once, a file
 //! read up to the size the lock states.
 
+use slideglance_panels::FontWaits;
 use std::collections::VecDeque;
 use std::io;
 use std::sync::Arc;
@@ -361,6 +362,12 @@ pub struct FontDownloads {
     /// window fetched into the shared store is built with too.
     #[cfg(not(target_arch = "wasm32"))]
     seen: u64,
+}
+
+impl FontWaits for FontDownloads {
+    fn waits_for_user(&self, groups: &[String]) -> bool {
+        groups.iter().any(|g| self.missing(g))
+    }
 }
 
 impl FontDownloads {

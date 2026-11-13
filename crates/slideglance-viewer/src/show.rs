@@ -11,6 +11,7 @@
 //! time, so no clock is read on the drawing path. The keys and the press that step a show are
 //! the command table's ([`crate::commands`]).
 
+use slideglance_panels::keys::VIEWER_SLIDE_POSITION;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;
@@ -20,7 +21,6 @@ use crate::show_bars::{Bar, BarDrag};
 use crate::show_ink::{ShowInk, Tool};
 use crate::show_pen::starting_ink;
 use crate::show_tools::ToolsShown;
-use crate::shown::Shown;
 use egui::{
     Context, CursorIcon, PointerButton, Popup, Pos2, Rect, Response, Role, Sense, Ui, UiBuilder,
     Vec2, WidgetInfo, vec2,
@@ -33,6 +33,7 @@ use slideglance_look::gesture::SwipeReader;
 use slideglance_look::tokens::show::READING_BAR_HEIGHT;
 use slideglance_look::wheel::{Pages, Turn, WheelPager};
 use slideglance_look::widgets::{Label, Surface, Tone, WindowLayout};
+use slideglance_panels::Shown;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_playback::Cues;
 use slideglance_playback::{
@@ -47,7 +48,7 @@ use crate::components::{
 use crate::frameless::{DrawnAt, FrameEvent, ShowClick, ShowEnd};
 use crate::keys::{
     VIEWER_SHOW_AT_END, VIEWER_SHOW_ENDED, VIEWER_SHOW_ENDED__TOUCH, VIEWER_SHOW_TRIGGER,
-    VIEWER_SLIDE_FAILED, VIEWER_SLIDE_POSITION, VIEWER_SLIDES_FAILED_TITLE, VIEWER_SLIDES_SHOWN,
+    VIEWER_SLIDE_FAILED, VIEWER_SLIDES_FAILED_TITLE, VIEWER_SLIDES_SHOWN,
 };
 use crate::media::{HostCommand, shape_rect};
 use crate::play::{Drawn, Playback};
@@ -172,15 +173,15 @@ impl Viewer {
             let hidden_shown = self.settings.show_hidden;
             let playback = self.deck().map(|deck| {
                 (
-                    Playback::new(deck, self.slide, reduced, hidden_shown),
-                    starting_ink(deck, self.slide, &self.settings),
+                    Playback::new(deck, self.deck_view.slide, reduced, hidden_shown),
+                    starting_ink(deck, self.deck_view.slide, &self.settings),
                     ShowSettings::of(deck).media_controls(),
                 )
             });
             let presenting = self.presenting();
             if let Some((playback, ink, media_controls)) = playback {
                 if let Some(i) = playback.slide() {
-                    self.slide = i;
+                    self.deck_view.slide = i;
                 }
                 self.show = Some(Show {
                     playback,
@@ -251,7 +252,7 @@ impl Viewer {
                 .deck()
                 .and_then(|deck| deck.slides.get(show.playback.slide().unwrap_or(0)))
                 .map_or_else(String::new, |slide| slide.key.clone());
-            self.canvas.release_show(&keep);
+            self.deck_view.canvas.release_show(&keep);
             // What the show plays stops with it.
             show.playback.end_media();
             if let Some(host) = &self.media_host {
@@ -343,7 +344,7 @@ impl Viewer {
     #[must_use]
     pub fn notes(&self) -> Option<String> {
         let deck = self.deck()?;
-        let notes = deck.slides.get(self.slide)?.notes.as_ref()?;
+        let notes = deck.slides.get(self.deck_view.slide)?.notes.as_ref()?;
         notes_text(&notes.notes)
     }
 
@@ -389,7 +390,7 @@ impl Viewer {
         };
         show.playback.input(&built.deck, input, None);
         if let Some(i) = show.playback.slide() {
-            self.slide = i;
+            self.deck_view.slide = i;
         }
     }
 
@@ -407,7 +408,7 @@ impl Viewer {
         // What was drawn ahead of the edit is drawn again.
         show.ahead_drawn = None;
         if let Some(i) = show.playback.slide() {
-            self.slide = i;
+            self.deck_view.slide = i;
         }
     }
 
@@ -422,7 +423,7 @@ impl Viewer {
         let now = ctx.input(|i| i.time);
         show.playback.tick(&built.deck, now);
         if let Some(i) = show.playback.slide() {
-            self.slide = i;
+            self.deck_view.slide = i;
         }
     }
 
@@ -464,7 +465,7 @@ impl Viewer {
             None => {}
         }
         // An animated GIF of the slide shown draws its next frame when it is due.
-        if let Some(ms) = self.canvas.played().next_gif() {
+        if let Some(ms) = self.deck_view.canvas.played().next_gif() {
             ctx.request_repaint_after(Duration::from_millis(ms.max(1)));
         }
     }
@@ -903,9 +904,11 @@ impl Viewer {
             return Some(drawn);
         }
         let (index, from) = (*index, *from);
-        let (Some(session), Some(show), Some(Ok(fonts))) =
-            (&self.shown, &mut self.show, &self.fonts)
-        else {
+        let (Some(session), Some(show), Some(Ok(fonts))) = (
+            &self.shown,
+            &mut self.show,
+            self.shown.as_ref().and_then(Shown::deck_fonts),
+        ) else {
             return Some(drawn);
         };
         let deck = Arc::clone(&session.built()?.deck);
@@ -915,7 +918,7 @@ impl Viewer {
             .zoom(Zoom::Fit)
             .playing(playing)
             .ahead()
-            .ready(ctx, rect, &mut self.canvas);
+            .ready(ctx, rect, &mut self.deck_view.canvas);
         let waits = match ready {
             Ok(ready) => !ready,
             // A change whose drawing stopped part way is passed over to its slide, its
@@ -949,10 +952,12 @@ impl Viewer {
     /// show stands still, after it has stood still a moment, so a frame that moves is not
     /// slowed.
     fn prepare_ahead(&mut self, ctx: &Context, rect: Rect) {
-        let threads = self.canvas.cache().source().is_some();
-        let (Some(session), Some(show), Some(Ok(fonts))) =
-            (&self.shown, &mut self.show, &self.fonts)
-        else {
+        let threads = self.deck_view.canvas.cache().source().is_some();
+        let (Some(session), Some(show), Some(Ok(fonts))) = (
+            &self.shown,
+            &mut self.show,
+            self.shown.as_ref().and_then(Shown::deck_fonts),
+        ) else {
             return;
         };
         let Some(built) = session.built() else {
@@ -1001,7 +1006,7 @@ impl Viewer {
                 .zoom(Zoom::Fit)
                 .playing(playing)
                 .ahead()
-                .prepared(ctx, rect, &mut self.canvas, self.ahead);
+                .prepared(ctx, rect, &mut self.deck_view.canvas, self.ahead);
             match prepared {
                 Ok(Prepared::Ready) => {}
                 // A scene refused for want of room is asked for again in later frames, once
@@ -1058,7 +1063,9 @@ impl Viewer {
             Drawn::Step { index, .. } | Drawn::Transition { index, .. } => *index,
             Drawn::End => return self.end_screen(ui).then_some(None),
         };
-        let (Some(session), Some(Ok(fonts))) = (&self.shown, &self.fonts) else {
+        let (Some(session), Some(Ok(fonts))) =
+            (&self.shown, self.shown.as_ref().and_then(Shown::deck_fonts))
+        else {
             return None;
         };
         // The build's deck and the fonts are shared copies, so the status line can be told how
@@ -1077,7 +1084,7 @@ impl Viewer {
         // The animated GIFs of the show's own slide stand at the time it has been shown.
         if main && let Some(show) = &self.show {
             let since = show.playback.slide_ms();
-            self.canvas.played_mut().set_since(since);
+            self.deck_view.canvas.played_mut().set_since(since);
         }
         let canvas = Canvas::new(&deck, index, &options)
             .zoom(Zoom::Fit)
@@ -1095,11 +1102,11 @@ impl Viewer {
             false => (space, space),
         };
         let out = if place == fitted {
-            canvas.show(ui, &mut self.canvas)
+            canvas.show(ui, &mut self.deck_view.canvas)
         } else {
             let mut zoomed = ui.new_child(UiBuilder::new().max_rect(place));
             zoomed.set_clip_rect(space.intersect(ui.clip_rect()));
-            let out = canvas.show(&mut zoomed, &mut self.canvas);
+            let out = canvas.show(&mut zoomed, &mut self.deck_view.canvas);
             ui.allocate_rect(space, Sense::hover());
             out
         };
@@ -1153,11 +1160,11 @@ impl Viewer {
         {
             // A slide waiting for its fonts says so on the show's black (viewer.md 「슬라이드
             // 쇼와 발표자 보기」 받지 않은 글꼴).
-            let size = self.canvas.cache().size_ahead(&deck, index);
+            let size = self.deck_view.canvas.cache().size_ahead(&deck, index);
             let groups = groups.clone();
             self.waiting_card(ui, t.slide_rect(size), index, &groups, false);
         } else if let (Some(error), Some(t)) = (&out.error, out.transform) {
-            let size = self.canvas.cache().size_ahead(&deck, index);
+            let size = self.deck_view.canvas.cache().size_ahead(&deck, index);
             let title = self.l10n.text_with(
                 VIEWER_SLIDES_FAILED_TITLE,
                 &Args::new().number("number", index as f64 + 1.0),
@@ -1187,14 +1194,19 @@ impl Viewer {
             .show
             .as_ref()
             .is_some_and(|s| s.playback.has_hover_sounds());
-        let cache = self.canvas.cache();
+        let cache = self.deck_view.canvas.cache();
         let drawn_here = cache.source().is_none()
             || key.is_some_and(|k| cache.kept(k, index).is_some())
             || press.is_some()
             || !triggers.is_empty()
             || hovers;
         let rest = match drawn_here {
-            true => self.canvas.cache_mut().drawn(&deck, index, &options).ok(),
+            true => self
+                .deck_view
+                .canvas
+                .cache_mut()
+                .drawn(&deck, index, &options)
+                .ok(),
             false => None,
         };
         let (Some(t), Some(rest)) = (out.transform, rest) else {

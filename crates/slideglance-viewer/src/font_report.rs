@@ -30,7 +30,7 @@ use crate::keys::{
     VIEWER_FONTS_UNREAD_MISSING, VIEWER_FONTS_UNREAD_NOT_A_FONT, VIEWER_FONTS_UNREAD_NOT_ENABLED,
     VIEWER_FONTS_UNREAD_ROW, VIEWER_FONTS_UNREAD_TITLE, VIEWER_PDF_INSTALLED,
 };
-use crate::shown::Shown;
+use slideglance_panels::Shown;
 
 /// A font the presentation supplies that was not read: its name and why.
 #[derive(Clone, Debug, PartialEq, Eq)]

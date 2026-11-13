@@ -1,23 +1,24 @@
 //! The normal view: the toolbar and the status bar (each laid out by the command table), the
 //! slide list and the slide, and the find across the slides.
 
-use std::mem;
-use std::ops::Range;
+use slideglance_panels::keys::VIEWER_SLIDE_POSITION;
+use std::collections::BTreeSet;
+use std::sync::Arc;
 
-use egui::{Context, Key, Modifiers, Response, TextureId, Ui, Vec2, vec2};
-use slideglance_canvas::{Ahead, Canvas, CanvasError, Mode, Need, Playing, ZOOM_STEPS, Zoom};
+use egui::{Context, Key, Modifiers, Response, Ui, Vec2, vec2};
+use slideglance_canvas::{Canvas, CanvasError, Mode, Playing, Zoom};
 use slideglance_l10n::Args;
 use slideglance_look::Icon;
 use slideglance_look::form::{Form, WidthClass};
 use slideglance_look::palette::colors_of;
-use slideglance_look::tokens::slides::{FIT_MARGIN, LIST_HEADER_GAP, SECTION_INSET, SLIDE_SHADOW};
+use slideglance_look::tokens::slides::{FIT_MARGIN, SLIDE_SHADOW};
 use slideglance_look::tokens::touch;
 use slideglance_look::tokens::window::{NOTES_MIN, SLIDE_LIST_WIDTH};
 use slideglance_look::wheel::{Pages, Turn};
 use slideglance_look::widgets::{
     ContextRow, Edge, FindField, FindStep, FindSteps, Label, ListSection, Notice, Report,
     SectionedList, StatusSegment, StatusState, Surface, Tone, Toolbar, ToolbarCommand, ToolbarItem,
-    WindowLayout, ZoomAnswer, ZoomNames, ZoomSlider, context_menu, report_frame, status_group,
+    WindowLayout, context_menu, report_frame, status_group,
 };
 use slideglance_render::RenderError;
 
@@ -31,24 +32,21 @@ use crate::commands::{
 };
 use crate::components::{
     BuildFailure, ErrorRow, FailedSlide, NumberPlace, PendingSlide, Place, SlideScrollBars,
-    SlideTile, thumbnail_height,
+    SlideTile,
 };
-use crate::hiding::tile_menu;
+use crate::hiding::slide_menu_rows;
 use crate::hosts::StatusPopover;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::keys::VIEWER_SLIDES_NO_DECK_TITLE;
 use crate::keys::{
     VIEWER_COMMAND_ZOOM_FIT, VIEWER_COMMAND_ZOOM_IN, VIEWER_COMMAND_ZOOM_OUT, VIEWER_FIND_CLOSE,
-    VIEWER_FIND_COUNT, VIEWER_FIND_HIT, VIEWER_FIND_NONE, VIEWER_SLIDE_POSITION,
-    VIEWER_SLIDES_EMPTY_TITLE, VIEWER_SLIDES_EMPTY_TITLE__HINT, VIEWER_SLIDES_NOT_BUILT_TITLE,
-    VIEWER_SLIDES_STATE_CHANGED, VIEWER_SLIDES_STATE_FAILED, VIEWER_SLIDES_STATE_HIDDEN,
-    VIEWER_SLIDES_STATE_HITS, VIEWER_ZOOM_SLIDER,
+    VIEWER_FIND_COUNT, VIEWER_FIND_HIT, VIEWER_FIND_NONE, VIEWER_SLIDES_EMPTY_TITLE,
+    VIEWER_SLIDES_EMPTY_TITLE__HINT, VIEWER_SLIDES_NOT_BUILT_TITLE,
 };
 use crate::keys::{
     VIEWER_FONTS_INSTALLED_TURN_OFF, VIEWER_SLIDES_BUILD_FAILED_TITLE,
     VIEWER_SLIDES_BUILD_FAILED_TITLE__HINT, VIEWER_SLIDES_FAILED_TITLE,
-    VIEWER_SLIDES_OPEN_IN_EDITOR, VIEWER_STATUS_ERRORS, VIEWER_STATUS_FONTS_INSTALLED,
-    VIEWER_STATUS_FONTS_SUBSTITUTED,
+    VIEWER_SLIDES_OPEN_IN_EDITOR, VIEWER_STATUS_FONTS_INSTALLED, VIEWER_STATUS_FONTS_SUBSTITUTED,
 };
 #[cfg(target_arch = "wasm32")]
 use crate::keys::{
@@ -58,72 +56,23 @@ use crate::keys::{
 };
 use crate::reason;
 use crate::refusal::ReadingBar;
-use crate::sections::slide_runs;
-use crate::shown::Shown;
-use crate::{THUMBNAIL_WIDTH, View, Viewer, shown_in_show};
+use crate::{THUMBNAIL_WIDTH, View, Viewer};
+use slideglance_panels::Shown;
+use slideglance_panels::{
+    LIST_GAP, Panel, PanelEnv, SlideListAnswer, SlideListOptions, StatusAnswer, StatusCell,
+    ZoomCell, ZoomStep, list_leading, slide_list, status_bar,
+};
 
-/// What was pressed on the status bar's right group.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// What a cell the viewer draws on the status bar answers.
 enum StatusPress {
-    /// A command's button, or the zoom control's 「−」, 「+」 or fit button.
+    /// A command's button.
     Command(Command),
-    /// The zoom slider, at this step.
-    Zoom(f32),
-}
-
-/// The status bar's indicators that open a popover, each the response it opens from.
-pub(crate) struct StatusAnchors {
-    fonts: Option<Response>,
-    installed: Option<Response>,
+    /// 「글꼴 대체 n」, which its popover opens from.
+    Fonts(Response),
+    /// 「이 컴퓨터의 글꼴 n」, which its popover opens from.
+    Installed(Response),
     /// 「받지 않은 글꼴 n」, whose press brings the confirmation bar back.
-    missing: Option<Response>,
-}
-
-/// What a slide's preview shows for what the canvas answered of it.
-pub(crate) struct TileParts {
-    pub picture: Option<TextureId>,
-    /// Still being drawn, or waiting for faces on their way: hatched.
-    pub pending: bool,
-    /// Could not be drawn: `image_off`.
-    pub failed: bool,
-    /// Waits for a font group the user has to confirm: `text_font`.
-    pub no_font: bool,
-}
-
-/// The parts of a preview for `ahead`; `waits` tells whether a slide waiting for groups waits
-/// for one the user has to confirm, so its preview is marked with the fonts icon, while one
-/// whose faces are on their way stays hatched (viewer.md 「글꼴」).
-pub(crate) fn tile_parts(ahead: Ahead, waits: impl Fn(&[String]) -> bool) -> TileParts {
-    let (picture, pending, failed, no_font) = match ahead {
-        Ahead::Drawn(t) | Ahead::Standing(t) => (Some(t), false, false, false),
-        Ahead::Waiting => (None, true, false, false),
-        Ahead::Failed(CanvasError::Render(RenderError::Waiting(groups))) => match waits(&groups) {
-            true => (None, false, false, true),
-            false => (None, true, false, false),
-        },
-        Ahead::Failed(_) => (None, false, true, false),
-    };
-    TileParts {
-        picture,
-        pending,
-        failed,
-        no_font,
-    }
-}
-
-/// The space between two previews of the slide list.
-const LIST_GAP: f32 = 18.0;
-
-/// The space the slide list leaves above its first section or preview, and under each section
-/// header (viewer.md 「치수」 슬라이드 목록 · 첫 미리 보기). A first section's header stands
-/// [`SECTION_INSET`] below the list's top; a list with no header above its first preview leaves
-/// the same two spaces, so the preview stands where it does under a header less the header's own
-/// height.
-fn list_leading(first_is_named: bool) -> (f32, f32) {
-    match first_is_named {
-        true => (SECTION_INSET, LIST_HEADER_GAP),
-        false => (SECTION_INSET + LIST_HEADER_GAP, LIST_HEADER_GAP),
-    }
+    Missing(Response),
 }
 
 /// What a toolbar button means: a command of the table, or the phone find bar's 「닫기」.
@@ -232,54 +181,6 @@ fn center_size(layout: &WindowLayout<'_>) -> Vec2 {
     layout.available_size()
 }
 
-/// How a list of previews moved from one frame to the next: the rows it showed last, which
-/// way it last scrolled, and whether the last frame showed other rows than the one before.
-#[derive(Clone, Debug, Default)]
-pub(crate) struct ListMotion {
-    last: Range<usize>,
-    down: bool,
-    pub(crate) moved: bool,
-    /// Whether the list's next frame scrolls it back to its start.
-    from_top: bool,
-}
-
-impl ListMotion {
-    /// Makes the list's next frame start from its top: another presentation opened over it.
-    pub(crate) fn start_from_top(&mut self) {
-        self.from_top = true;
-    }
-
-    /// Whether the list's frame now drawn starts from its top; asked once for each opening.
-    pub(crate) fn take_top(&mut self) -> bool {
-        mem::take(&mut self.from_top)
-    }
-
-    /// After a frame that showed the rows `shown` of `count`, `screenful` rows being one screen:
-    /// the rows to draw next, a screenful past the end the list last scrolled toward, nearest
-    /// first, then a screenful past the other end.
-    pub(crate) fn ahead(
-        &mut self,
-        shown: &Range<usize>,
-        screenful: usize,
-        count: usize,
-    ) -> Vec<usize> {
-        self.moved = *shown != self.last;
-        if shown.start != self.last.start {
-            self.down = shown.start > self.last.start;
-        }
-        self.last = shown.clone();
-        if shown.is_empty() {
-            return Vec::new();
-        }
-        let after = shown.end..(shown.end + screenful).min(count);
-        let before = shown.start.saturating_sub(screenful)..shown.start;
-        match self.down {
-            true => after.chain(before.rev()).collect(),
-            false => before.rev().chain(after).collect(),
-        }
-    }
-}
-
 impl Viewer {
     /// The normal view.
     pub(crate) fn normal(&mut self, ui: &mut Ui) {
@@ -303,10 +204,10 @@ impl Viewer {
             return;
         }
         let now = ctx.input(|i| i.time);
-        self.changed.follow(now, &ctx);
+        self.deck_view.changed.follow(now, &ctx);
         self.follow_flash(now, &ctx);
         if self.page.is_none()
-            && !self.query.is_empty()
+            && !self.deck_view.find.query.is_empty()
             && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
         {
             self.close_find();
@@ -388,9 +289,13 @@ impl Viewer {
     fn notes_rest(&self, body: Vec2, place: Placement) -> f32 {
         let aspect = self
             .deck()
-            .and_then(|d| d.slides.get(self.slide).map(|_| d))
+            .and_then(|d| d.slides.get(self.deck_view.slide).map(|_| d))
             .map(|d| {
-                let (w, h) = self.canvas.cache().size_ahead(d, self.slide);
+                let (w, h) = self
+                    .deck_view
+                    .canvas
+                    .cache()
+                    .size_ahead(d, self.deck_view.slide);
                 if w > 0.0 { (h / w) as f32 } else { 0.5625 }
             })
             .unwrap_or(0.5625);
@@ -411,25 +316,51 @@ impl Viewer {
         if !self.placement().status {
             return;
         }
-        let (anchors, pressed) =
-            layout.status_bar(|ui| self.status_left(ui), |ui| self.status_right(ui));
-        if anchors.missing.is_some_and(|r| r.clicked()) {
-            self.font_downloads.later = false;
+        let env = PanelEnv {
+            look: &self.look,
+            l10n: &self.l10n,
+            form: self.form,
+            waits: &self.font_downloads,
+        };
+        let answers = status_bar(
+            layout,
+            self.shown.as_ref(),
+            &self.deck_view,
+            &env,
+            self.status_left(),
+            self.status_right(),
+        );
+        if let Some(shown) = &self.shown {
+            self.deck_view.drew(Panel::StatusBar, shown);
         }
-        if let Some(anchor) = anchors.fonts {
-            self.font_popover(&anchor);
-        }
-        if let Some(anchor) = anchors.installed {
-            self.installed_popover(&anchor);
-        }
-        match pressed {
-            Some(StatusPress::Command(command)) => {
-                self.run(ctx, command);
+        let mut presses = Vec::new();
+        for answer in answers {
+            match answer {
+                StatusAnswer::App(press) => presses.push(press),
+                StatusAnswer::Zoom(step) => presses.push(StatusPress::Command(match step {
+                    ZoomStep::Fit => Command::ZoomFit,
+                    ZoomStep::In => Command::ZoomIn,
+                    ZoomStep::Out => Command::ZoomOut,
+                    ZoomStep::Scale(scale) => {
+                        self.zoom_to(scale);
+                        continue;
+                    }
+                })),
             }
-            Some(StatusPress::Zoom(scale)) => {
-                self.zoom_to(scale);
+        }
+        for press in presses {
+            match press {
+                StatusPress::Missing(response) => {
+                    if response.clicked() {
+                        self.font_downloads.later = false;
+                    }
+                }
+                StatusPress::Fonts(anchor) => self.font_popover(&anchor),
+                StatusPress::Installed(anchor) => self.installed_popover(&anchor),
+                StatusPress::Command(command) => {
+                    self.run(ctx, command);
+                }
             }
-            None => {}
         }
     }
 
@@ -475,7 +406,8 @@ impl Viewer {
                     let spec = command.spec();
                     // 「메모」 stands only when the presentation has comments.
                     if !spec.on_this_platform()
-                        || (command == Command::Comments && self.comments.threads.is_empty())
+                        || (command == Command::Comments
+                            && self.deck_view.comments.threads.is_empty())
                         || (command == Command::Animations
                             && !(self.animations.open || self.slide_animated()))
                     {
@@ -494,7 +426,7 @@ impl Viewer {
                     let number = if count == 0 {
                         0.0
                     } else {
-                        self.slide as f64 + 1.0
+                        self.deck_view.slide as f64 + 1.0
                     };
                     let text = l10n.text_with(
                         VIEWER_SLIDE_POSITION,
@@ -520,8 +452,8 @@ impl Viewer {
     fn toolbar(&mut self, ctx: &Context, layout: &mut WindowLayout<'_>) {
         let l10n = &self.l10n;
         let mut after = Vec::new();
-        match (self.hits.len(), self.hit) {
-            (0, _) if self.found_none => {
+        match (self.deck_view.find.hits().len(), self.deck_view.find.hit) {
+            (0, _) if self.deck_view.find.found_none => {
                 after.push(Label::new(l10n.text(VIEWER_FIND_NONE)).tone(Tone::Error));
             }
             (0, _) => {}
@@ -540,7 +472,7 @@ impl Viewer {
                 after.push(Label::new(found).tone(Tone::Secondary));
             }
         }
-        let mut query = self.query.clone();
+        let mut query = self.deck_view.find.query.clone();
         // 「슬라이드에서 찾기」 (Command::Find) gives the field the keyboard.
         let focus = std::mem::take(&mut self.find_focus);
         // The field is named and hinted as its command, 「슬라이드에서 찾기」, with its key; a
@@ -564,7 +496,7 @@ impl Viewer {
         }
         // The previous and next result buttons stand beside a search's count (viewer.md 「찾기」
         // 결과 있음, 결과 없음).
-        if !self.hits.is_empty() || self.found_none {
+        if !self.deck_view.find.hits().is_empty() || self.deck_view.find.found_none {
             find = find.steps(FindSteps {
                 previous: l10n.text(Command::PreviousResult.spec().label),
                 next: l10n.text(Command::NextResult.spec().label),
@@ -608,7 +540,7 @@ impl Viewer {
             None => {}
         }
         if let Some(popup) = answer.find_popup {
-            self.find_popup = Some(popup);
+            self.deck_view.find.popup = Some(popup);
         }
         match answer.step {
             Some(FindStep::Previous) => {
@@ -623,7 +555,7 @@ impl Viewer {
             self.text_field = Some(field.rect);
             let entered = field.lost_focus() && field.ctx.input(|i| i.key_pressed(Key::Enter));
             if entered {
-                match query == self.query && !self.hits.is_empty() {
+                match query == self.deck_view.find.query && !self.deck_view.find.hits().is_empty() {
                     true => {
                         let command = match field.ctx.input(|i| i.modifiers.shift) {
                             true => Command::PreviousResult,
@@ -634,13 +566,12 @@ impl Viewer {
                     false => self.search(&query),
                 }
                 field.request_focus();
-            } else if query != self.query {
+            } else if query != self.deck_view.find.query {
                 // The hits are the text searched before: a changed text is searched on Return,
                 // never stepped through as that text's hits.
-                self.query = query;
-                self.found_none = false;
-                self.hits.clear();
-                self.hit = None;
+                self.deck_view.find.query = query;
+                self.deck_view.find.found_none = false;
+                self.deck_view.find.forget_hits();
                 self.mark_hits();
             }
         }
@@ -651,66 +582,51 @@ impl Viewer {
     /// program writing the presentation, the fonts, how far a PDF export has come) and what the
     /// status line says. The start page's holds no slide position, and a presentation that did
     /// not build none either; one without slides stands at 「슬라이드 0/0」.
-    fn status_left(&self, ui: &mut Ui) -> StatusAnchors {
-        let count = self.slide_count();
-        if self.deck().is_some() {
-            let number = match count {
-                0 => 0.0,
-                _ => self.slide as f64 + 1.0,
-            };
-            let position = self.l10n.text_with(
-                VIEWER_SLIDE_POSITION,
-                &Args::new()
-                    .number("number", number)
-                    .number("count", count as f64),
-            );
-            ui.add(StatusSegment::new(&self.look, position));
-        }
-        let form = self.form();
+    fn status_left(&self) -> Vec<StatusCell<'_, StatusPress>> {
+        let mut cells = vec![StatusCell::Position];
         // The narrow class and the phone leave the language out (viewer.md 「너비 등급과 터치
         // 배치」 상태 표시줄, 「휴대폰 등급」).
-        if !form.narrow() {
-            ui.add(StatusSegment::new(&self.look, self.language_name()));
+        if !self.form().narrow() {
+            cells.push(StatusCell::Language);
         }
-        if let Some(count) = self.error_count() {
-            let errors = self.l10n.text_with(
-                VIEWER_STATUS_ERRORS,
-                &Args::new().number("count", count as f64),
-            );
-            ui.add(StatusSegment::new(&self.look, errors));
-        }
-        if let Some(writer) = self.shown.as_ref().and_then(Shown::writer) {
-            let text = self.l10n.message(&writer_message(writer));
-            ui.add(
-                self.indicator(StatusSegment::indicator(&self.look, Icon::Edit, text))
-                    .state(StatusState::Accent),
-            );
-        }
-        let missing = self.fonts_status(ui);
-        let fonts = self.font_indicator(ui);
-        let installed = self.installed_indicator(ui);
-        #[cfg(not(target_arch = "wasm32"))]
-        if let Some(text) = self.export_progress() {
-            ui.add(self.indicator(StatusSegment::indicator(
-                &self.look,
-                Icon::ArrowExport,
-                text,
-            )));
-        }
-        // The browser reads a presentation once and watches nothing (viewer.md 「웹」).
-        #[cfg(target_arch = "wasm32")]
-        if self.shown.is_some() {
-            let snapshot = self.l10n.text(VIEWER_STATUS_SNAPSHOT);
-            ui.add(self.indicator(StatusSegment::indicator(&self.look, Icon::Info, snapshot)));
-        }
-        if let Some(text) = self.status() {
-            ui.add(StatusSegment::new(&self.look, text));
-        }
-        StatusAnchors {
-            fonts,
-            installed,
-            missing,
-        }
+        cells.push(StatusCell::Errors);
+        cells.push(StatusCell::App(Box::new(|ui: &mut Ui| {
+            if let Some(writer) = self.shown.as_ref().and_then(Shown::writer) {
+                let text = self.l10n.message(&writer_message(writer));
+                ui.add(
+                    self.indicator(StatusSegment::indicator(&self.look, Icon::Edit, text))
+                        .state(StatusState::Accent),
+                );
+            }
+            self.fonts_status(ui).map(StatusPress::Missing)
+        })));
+        cells.push(StatusCell::App(Box::new(|ui: &mut Ui| {
+            self.font_indicator(ui).map(StatusPress::Fonts)
+        })));
+        cells.push(StatusCell::App(Box::new(|ui: &mut Ui| {
+            self.installed_indicator(ui).map(StatusPress::Installed)
+        })));
+        cells.push(StatusCell::App(Box::new(|ui: &mut Ui| {
+            #[cfg(not(target_arch = "wasm32"))]
+            if let Some(text) = self.export_progress() {
+                ui.add(self.indicator(StatusSegment::indicator(
+                    &self.look,
+                    Icon::ArrowExport,
+                    text,
+                )));
+            }
+            // The browser reads a presentation once and watches nothing (viewer.md 「웹」).
+            #[cfg(target_arch = "wasm32")]
+            if self.shown.is_some() {
+                let snapshot = self.l10n.text(VIEWER_STATUS_SNAPSHOT);
+                ui.add(self.indicator(StatusSegment::indicator(&self.look, Icon::Info, snapshot)));
+            }
+            if let Some(text) = self.status() {
+                ui.add(StatusSegment::new(&self.look, text));
+            }
+            None
+        })));
+        cells
     }
 
     /// An indicator as this form shows it: its icon alone in the narrow class, whole elsewhere
@@ -721,14 +637,6 @@ impl Viewer {
             true => segment.icon_only(),
             false => segment,
         }
-    }
-
-    /// How many errors the slide area lists while the files have never built; `None` once
-    /// they have, or while nothing is shown.
-    fn error_count(&self) -> Option<usize> {
-        let shown = self.shown.as_ref()?;
-        (shown.build() == BuildState::Failed && shown.built().is_none())
-            .then(|| shown.errors().len())
     }
 
     /// 「이 컴퓨터의 글꼴 n」 while a slide drawn so far was drawn in a font installed on the
@@ -823,13 +731,13 @@ impl Viewer {
 
     /// The status bar's right group, the table's status slots: 「노트」 · 「메모」, the view
     /// buttons and, in the normal view, the zoom control; what was pressed.
-    fn status_right(&self, ui: &mut Ui) -> Option<StatusPress> {
+    fn status_right(&self) -> Vec<StatusCell<'_, StatusPress>> {
         // The start page's status bar holds only the status line; a presentation being opened
         // has the groups, its commands dimmed until its slides are there.
         if self.shown.is_none() && self.reading.is_none() {
-            return None;
+            return Vec::new();
         }
-        let mut pressed = None;
+        let mut cells = Vec::new();
         let phone = self.form().phone;
         let mut slots = STATUS_BAR.iter().peekable();
         while let Some(slot) = slots.next() {
@@ -837,16 +745,18 @@ impl Viewer {
                 // 「메모」 stands only when the presentation has comments (viewer.md 「메모 창」);
                 // the phone keeps it and the view buttons in 「더 보기」.
                 Slot::Command(Command::Comments, _)
-                    if (self.comments.threads.is_empty() && self.reading.is_none()) || phone => {}
+                    if (self.deck_view.comments.threads.is_empty() && self.reading.is_none())
+                        || phone => {}
                 // 「애니메이션」 stands where the slide shown has animations, or while its
                 // display is on, so it can be turned off (viewer.md 「애니메이션 표시」).
                 Slot::Command(Command::Animations, _)
                     if phone || !(self.animations.open || self.slide_animated()) => {}
                 Slot::IconOnly(..) if phone => {}
                 Slot::Command(command, label) => {
-                    if self.draw_command(ui, Place::Status, command, label, false) {
-                        pressed = Some(StatusPress::Command(command));
-                    }
+                    cells.push(StatusCell::App(Box::new(move |ui: &mut Ui| {
+                        self.draw_command(ui, Place::Status, command, label, false)
+                            .then_some(StatusPress::Command(command))
+                    })));
                 }
                 Slot::IconOnly(command, label) => {
                     // The view buttons stand side by side as one segment (mockup `.status
@@ -856,200 +766,72 @@ impl Viewer {
                         group.push((*next, *next_label));
                         slots.next();
                     }
-                    status_group(ui, |ui| {
-                        for (command, label) in group {
-                            if self.draw_command(ui, Place::StatusIcon, command, label, false) {
-                                pressed = Some(StatusPress::Command(command));
+                    cells.push(StatusCell::App(Box::new(move |ui: &mut Ui| {
+                        status_group(ui, |ui| {
+                            let mut pressed = None;
+                            for (command, label) in group {
+                                if self.draw_command(ui, Place::StatusIcon, command, label, false) {
+                                    pressed = Some(StatusPress::Command(command));
+                                }
                             }
-                        }
-                    });
+                            pressed
+                        })
+                    })));
                 }
-                Slot::Zoom => {
-                    if let Some(press) = self.zoom_control(ui) {
-                        pressed = Some(press);
-                    }
+                // The zoom control stands in the normal view.
+                Slot::Zoom if self.view == View::Normal => {
+                    cells.push(StatusCell::Zoom(ZoomCell {
+                        shown: self.shown_scale(),
+                        percent: self.zoom_scale(),
+                        zoom_out: self.l10n.text(VIEWER_COMMAND_ZOOM_OUT),
+                        zoom_in: self.l10n.text(VIEWER_COMMAND_ZOOM_IN),
+                        fit: self.l10n.text(VIEWER_COMMAND_ZOOM_FIT),
+                    }));
                 }
-                Slot::Separator
+                Slot::Zoom
+                | Slot::Separator
                 | Slot::Find
                 | Slot::Menu(_)
                 | Slot::Position
                 | Slot::FindButton => {}
             }
         }
-        pressed
+        cells
     }
 
-    /// The zoom control of the normal view: its 「−」 and 「+」 are 「축소」 and 「확대」, its
-    /// fit button 「창에 맞춤」, its slider a step of the zoom.
-    fn zoom_control(&self, ui: &mut Ui) -> Option<StatusPress> {
-        if self.view != View::Normal {
-            return None;
-        }
-        let shown = self.shown_scale();
-        // Before a slide is drawn (none built, none in the presentation) no scale is known.
-        let percent = self.zoom_label();
-        let l10n = &self.l10n;
-        let names = ZoomNames {
-            zoom_out: l10n.text(VIEWER_COMMAND_ZOOM_OUT),
-            zoom_in: l10n.text(VIEWER_COMMAND_ZOOM_IN),
-            slider: l10n.text(VIEWER_ZOOM_SLIDER),
-            fit: l10n.text(VIEWER_COMMAND_ZOOM_FIT),
-        };
-        let form = self.form();
-        let mut slider = ZoomSlider::new(&self.look, &ZOOM_STEPS, shown, percent, names)
-            .fitted(self.canvas.zoom == Zoom::Fit);
-        // A touch screen narrower than the wide class changes the scale with two fingers.
-        if form.touch() && form.width != WidthClass::Wide {
-            slider = slider.compact();
-        }
-        let answer = slider.show(ui)?;
-        // 「−」 and 「+」 answer the step next to the scale shown, which is what 「축소」 and
-        // 「확대」 show; any other step is the slider's.
-        let step = |larger| match Zoom::step(shown, larger) {
-            Zoom::Scale(scale) => Some(scale),
-            Zoom::Fit => None,
-        };
-        Some(match answer {
-            ZoomAnswer::Fit => StatusPress::Command(Command::ZoomFit),
-            ZoomAnswer::Scale(scale) if Some(scale) == step(true) => {
-                StatusPress::Command(Command::ZoomIn)
-            }
-            ZoomAnswer::Scale(scale) if Some(scale) == step(false) => {
-                StatusPress::Command(Command::ZoomOut)
-            }
-            ZoomAnswer::Scale(scale) => StatusPress::Zoom(scale),
-        })
-    }
-
-    /// The slide list: the previews on the screen drawn ahead ([`Need::Shown`]), hatched
-    /// until they land, and a screenful past each end of them asked for next
-    /// ([`Need::Ahead`]), the way it last scrolled first. `across`, it is the strip under the
-    /// slide: the same previews side by side, 160 wide with their numbers under them
-    /// (viewer.md 「터치 치수」 슬라이드 띠).
+    /// The slide list ([`slideglance_panels::slide_list`]), or the hatched previews while a
+    /// presentation's first build runs; `across`, it is the strip under the slide. A press on a
+    /// preview picks it ([`Viewer::pick_slide`]); a row of its menu runs through the command table.
     pub(crate) fn slide_list(&mut self, ui: &mut Ui, across: bool) {
-        if self.shown.is_none() {
+        let Some(shown) = &self.shown else {
             self.pending_list(ui, across);
             return;
-        }
-        let (Some(session), Some(Ok(_))) = (&self.shown, &self.fonts) else {
-            return;
-        };
-        let Some(built) = session.built() else {
-            return;
-        };
-        let deck = &built.deck;
-        if deck.slides.is_empty() {
-            return;
-        }
-        let (width, slide_height) = self.canvas.cache().size_ahead(deck, 0);
-        let preview = match across {
-            true => touch::STRIP_PREVIEW.x,
-            false => THUMBNAIL_WIDTH,
-        };
-        let height = thumbnail_height(preview, width, slide_height);
-        let size = vec2(preview, height);
-        let runs = slide_runs(deck);
-        let sections = self.list_sections(&runs, |run| run.len);
-        let scale = f64::from(preview * ui.ctx().pixels_per_point()) / width.max(1.0);
-        let extent = match across {
-            true => preview + touch::STRIP_GAP,
-            false => height + LIST_GAP,
-        };
-        let place = match across {
-            true => NumberPlace::BelowCentred,
-            false => NumberPlace::Beside,
         };
         let copy = self.enabled(Command::CopySlideLocation);
-        let counts: Vec<usize> = (0..deck.slides.len()).map(|i| self.hits_on(i)).collect();
-        let hits_on = |i: usize| counts.get(i).copied().unwrap_or(0);
-        let downloads = &self.font_downloads;
-        let waits = |groups: &[String]| groups.iter().any(|g| downloads.missing(g));
-        let (canvas, l10n, chosen) = (&mut self.canvas, &self.l10n, self.slide);
-        let (look, chosen_set, changed) = (&self.look, &self.picked, &self.changed);
         let notation = Notation::of(ui.ctx());
-        let mut picked = None;
-        let mut menu = None;
-        let mut list = SectionedList::new(look, "slide list", &sections, extent);
-        // The list follows the slide shown: when it is another slide than the one the list was
-        // last scrolled to, the list scrolls to it (a slide already in view moves nothing).
-        let follow = (self.list_followed != Some(chosen)).then_some(chosen);
-        self.list_followed = Some(chosen);
-        list = list.scroll_to(follow).from_top(self.list_motion.take_top());
-        match across {
-            true => list = list.across().inset(touch::STRIP_INSET),
-            false => {
-                let (top, gap) = list_leading(runs.first().is_some_and(|run| run.name.is_some()));
-                list = list.top(top).header_gap(gap);
-            }
-        }
-        let list = list.show(ui, |ui, row| {
-            let index = row.index;
-            let shown =
-                canvas
-                    .cache_mut()
-                    .picture_ahead(ui.ctx(), deck, index, scale, Need::Shown, false);
-            let TileParts {
-                picture,
-                pending,
-                failed,
-                no_font,
-            } = tile_parts(shown, waits);
-            let hidden = !shown_in_show(deck, index);
-            let hits = hits_on(index);
-            let just_changed = changed.holds(&deck.slides[index].key);
-            let mut states = Vec::new();
-            if hidden {
-                states.push(l10n.text(VIEWER_SLIDES_STATE_HIDDEN));
-            }
-            if failed {
-                states.push(l10n.text(VIEWER_SLIDES_STATE_FAILED));
-            }
-            if hits > 0 {
-                states.push(l10n.text_with(
-                    VIEWER_SLIDES_STATE_HITS,
-                    &Args::new().number("count", hits as f64),
-                ));
-            }
-            if just_changed {
-                states.push(l10n.text(VIEWER_SLIDES_STATE_CHANGED));
-            }
-            let tile = SlideTile::new(picture, size, l10n.number(index as f64 + 1.0, Some(0)))
-                .look(look)
-                .number_place(place)
-                .pending(pending)
-                .failed(failed.then_some(look))
-                .no_font(no_font.then_some(look))
-                .chosen(index == chosen || chosen_set.contains(&index))
-                .hidden(hidden)
-                .hits((hits > 0).then(|| l10n.number(hits as f64, Some(0))))
-                .changed(just_changed.then(|| l10n.text(VIEWER_SLIDES_STATE_CHANGED)))
-                .states(states);
-            let response = ui.add(tile);
-            if response.clicked() {
-                picked = Some((index, ui.input(|i| i.modifiers)));
-            }
-            if let Some(asked) = tile_menu(
-                look, l10n, notation, &response, deck, chosen_set, chosen, index, copy,
-            ) {
-                menu = Some(asked);
-            }
-        });
+        let l10n = &self.l10n;
+        let deck = shown.built().map(|b| Arc::clone(&b.deck));
+        let menu = |targets: &BTreeSet<usize>| match &deck {
+            Some(deck) => slide_menu_rows(l10n, notation, deck, targets, copy),
+            None => Vec::new(),
+        };
+        let env = PanelEnv {
+            look: &self.look,
+            l10n,
+            form: self.form,
+            waits: &self.font_downloads,
+        };
+        let options = SlideListOptions {
+            across,
+            menu: &menu,
+        };
+        let answers = slide_list(ui, shown, &mut self.deck_view, &env, &options);
         let ctx = ui.ctx().clone();
-        for index in self
-            .list_motion
-            .ahead(&list.shown, list.screenful, deck.slides.len())
-        {
-            let _ =
-                self.canvas
-                    .cache_mut()
-                    .picture_ahead(&ctx, deck, index, scale, Need::Ahead, false);
-        }
-        self.fold_pressed(&runs, list);
-        if let Some((index, modifiers)) = picked {
-            self.pick_slide(index, modifiers);
-        }
-        if let Some(menu) = menu {
-            self.tile_menu_pressed(&ctx, menu);
+        for answer in answers {
+            match answer {
+                SlideListAnswer::Pick { slide, modifiers } => self.pick_slide(slide, modifiers),
+                SlideListAnswer::Menu { slide, row } => self.tile_menu_pressed(&ctx, slide, row),
+            }
         }
     }
 
@@ -1119,7 +901,7 @@ impl Viewer {
         let ctx = ui.ctx().clone();
         self.follow_theme(ui);
         let now = ctx.input(|i| i.time);
-        self.changed.follow(now, &ctx);
+        self.deck_view.changed.follow(now, &ctx);
         self.follow_flash(now, &ctx);
         WindowLayout::new(ui, "normal").body(Surface::Workspace, |ui| self.slide_view(ui));
     }
@@ -1128,12 +910,14 @@ impl Viewer {
         self.preview_follow(ui.ctx());
         let shown_key = self
             .deck()
-            .and_then(|d| d.slides.get(self.slide))
+            .and_then(|d| d.slides.get(self.deck_view.slide))
             .map(|s| s.key.clone());
         if let Some(key) = shown_key {
             self.keep_selection_on(&key);
         }
-        let (Some(session), Some(Ok(fonts))) = (&self.shown, &self.fonts) else {
+        let (Some(session), Some(Ok(fonts))) =
+            (&self.shown, self.shown.as_ref().and_then(Shown::deck_fonts))
+        else {
             // The notices and the list of build errors are the frame's: a frameless viewer
             // draws none, and says it in its events and state.
             if self.frame.on {
@@ -1204,15 +988,16 @@ impl Viewer {
             ui.add(empty);
             return;
         }
+        self.deck_view.drew(Panel::Canvas, session);
         let options = fonts.options();
         // The zoom keys are the command table's (ZoomIn, ZoomOut, ZoomFit), and so is the
         // slide a swipe moves to (viewer.md 「터치 제스처」). A press selects an element and
         // its words to copy them (viewer.md 「텍스트 선택과 복사」).
         let label = self.slide_label();
         // A slide whose ink is replayed is drawn without it.
-        let deck_now = self.replay_deck(&built.deck, self.slide);
+        let deck_now = self.replay_deck(&built.deck, self.deck_view.slide);
         let playing = self.preview_drawn();
-        let canvas = Canvas::new(&deck_now, self.slide, &options)
+        let canvas = Canvas::new(&deck_now, self.deck_view.slide, &options)
             .mode(Mode::Read)
             .label(label.as_str())
             .reading(self.settings.announce)
@@ -1226,9 +1011,9 @@ impl Viewer {
             Some((timeline, at)) => canvas.playing(Playing::Step { timeline, at }),
             None => canvas,
         };
-        let out = canvas.show(ui, &mut self.canvas);
+        let out = canvas.show(ui, &mut self.deck_view.canvas);
         if playing.is_some() {
-            self.preview_left_out(self.slide, &out.skipped);
+            self.preview_left_out(self.deck_view.slide, &out.skipped);
         }
         let waiting_fonts = matches!(
             &out.error,
@@ -1237,7 +1022,7 @@ impl Viewer {
         self.frame.note_drawing(
             DrawnAt {
                 show: false,
-                slide: self.slide,
+                slide: self.deck_view.slide,
                 step: None,
             },
             out.waiting || out.standing || waiting_fonts,
@@ -1250,16 +1035,24 @@ impl Viewer {
         if out.waiting
             && let Some(t) = out.transform
         {
-            let size = self.canvas.cache().size_ahead(&deck_now, self.slide);
+            let size = self
+                .deck_view
+                .canvas
+                .cache()
+                .size_ahead(&deck_now, self.deck_view.slide);
             ui.put(t.slide_rect(size), PendingSlide);
         }
         if let (Some(error), Some(t)) = (&out.error, out.transform)
             && !matches!(error, CanvasError::Render(RenderError::Waiting(_)))
         {
-            let size = self.canvas.cache().size_ahead(&deck_now, self.slide);
+            let size = self
+                .deck_view
+                .canvas
+                .cache()
+                .size_ahead(&deck_now, self.deck_view.slide);
             let title = self.l10n.text_with(
                 VIEWER_SLIDES_FAILED_TITLE,
-                &Args::new().number("number", self.slide as f64 + 1.0),
+                &Args::new().number("number", self.deck_view.slide as f64 + 1.0),
             );
             let reason = self.l10n.message(&reason::canvas_error(error));
             ui.add(FailedSlide::new(
@@ -1269,7 +1062,7 @@ impl Viewer {
                 t.slide_rect(size),
             ));
         }
-        if self.canvas.zoom == Zoom::Fit
+        if self.deck_view.canvas.zoom == Zoom::Fit
             && let Some(t) = out.transform
         {
             self.fitted = Some(t.scale);
@@ -1277,10 +1070,14 @@ impl Viewer {
         if !out.fits
             && let Some(t) = out.transform
         {
-            let size = self.canvas.cache().size_ahead(&deck_now, self.slide);
+            let size = self
+                .deck_view
+                .canvas
+                .cache()
+                .size_ahead(&deck_now, self.deck_view.slide);
             let scrolled = SlideScrollBars::new(out.response.rect, t.slide_rect(size)).show(ui);
             if scrolled != Vec2::ZERO {
-                self.canvas.pan += scrolled;
+                self.deck_view.canvas.pan += scrolled;
             }
         }
         // A slide waiting for its fonts is not drawn in another face: its card says why, and
@@ -1288,13 +1085,21 @@ impl Viewer {
         if let (Some(CanvasError::Render(RenderError::Waiting(groups))), Some(t)) =
             (&out.error, out.transform)
         {
-            let size = self.canvas.cache().size_ahead(&deck_now, self.slide);
+            let size = self
+                .deck_view
+                .canvas
+                .cache()
+                .size_ahead(&deck_now, self.deck_view.slide);
             let groups = groups.clone();
-            self.waiting_card(ui, t.slide_rect(size), self.slide, &groups, true);
+            self.waiting_card(ui, t.slide_rect(size), self.deck_view.slide, &groups, true);
         }
-        self.drew(self.slide, out.error.as_ref());
+        self.drew(self.deck_view.slide, out.error.as_ref());
         if let Some(t) = out.transform {
-            let size = self.canvas.cache().size_ahead(&deck_now, self.slide);
+            let size = self
+                .deck_view
+                .canvas
+                .cache()
+                .size_ahead(&deck_now, self.deck_view.slide);
             let slide_rect = t.slide_rect(size);
             // A drawing tool on takes the presses over the slide; with none (or the part
             // eraser) a press on a stroke picks it, and the strokes drawn and not yet written
@@ -1305,7 +1110,7 @@ impl Viewer {
                 self.normal_ink(ui, &out.response, t);
                 self.draw_pending(ui, out.response.rect, slide_rect);
             }
-            self.draw_replay(ui, self.slide, slide_rect, out.response.rect);
+            self.draw_replay(ui, self.deck_view.slide, slide_rect, out.response.rect);
             self.animation_tags(ui, &t);
             // The ink bar and the view bar are the frame's: a host draws its own from the
             // state and runs the tool commands.
