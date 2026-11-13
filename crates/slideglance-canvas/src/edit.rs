@@ -48,11 +48,16 @@ use slideglance_text::editing::TextSpan;
 pub use crate::handle::{End, Handle, Side};
 use crate::hit::{Answers, Target};
 use crate::place::Place;
+
+/// The degrees ⌥← and ⌥→ turn an element by.
+const TURN_STEP: f64 = 15.0;
 pub use drag::{Drag, Dragged};
+pub use nudge::Nudge;
 use words::uncarried;
 pub use words::{Composition, Ending, Trigger, Words};
 
 mod drag;
+mod nudge;
 mod read;
 mod words;
 
@@ -146,6 +151,8 @@ pub struct EditState {
     pub drag: Option<Drag>,
     /// The edits of words asked for and not settled.
     pub unsettled: UnsettledEdits,
+    /// How far the next arrow press moves the selection.
+    pub nudge: Nudge,
 }
 
 /// Every [`Intent::Replace`] asked for and not settled ([`EditState::settle`]), oldest first.
@@ -503,8 +510,9 @@ impl EditState {
     ///
     /// Inside words, Escape leaves them and keeps the element selected; every other event is
     /// the words' ([`Words`]). Outside words: an arrow key nudges the selected elements by one
-    /// slide px (a layout item selected alone trades places with its neighbour along the flow
-    /// instead, [`crate::SlideLayout::step`]), Tab and ⇧Tab select the next and the previous element drawn on the slide
+    /// screen point at the scale the slide is drawn at, further while it is held ([`Nudge`]; a
+    /// layout item selected alone trades places with its neighbour along the flow instead,
+    /// [`crate::SlideLayout::step`]), ⌥← and ⌥→ turn the one element selected 15 degrees, Tab and ⇧Tab select the next and the previous element drawn on the slide
     /// (wrapping), ⌘A selects every element drawn on the slide, Enter enters the words of the
     /// one element selected with the caret at their end, and Escape clears the selection.
     pub fn event(
@@ -616,12 +624,30 @@ impl EditState {
                 }
                 _ => None,
             },
+            // ⌥← and ⌥→ turn the one element selected a step (OfficeArt
+            // `Art::RotateInfoCommand`: 15 degrees; PowerPoint 16.114 turned a shape 15 degrees
+            // clockwise on ⌥→ and back on ⌥←).
+            Key::ArrowLeft | Key::ArrowRight if modifiers.alt => {
+                let [turned] = self.selected.as_slice() else {
+                    return None;
+                };
+                let e = slide.element(turned)?;
+                let step = if *key == Key::ArrowRight {
+                    TURN_STEP
+                } else {
+                    -TURN_STEP
+                };
+                Some(Intent::Rotate {
+                    key: turned.clone(),
+                    rotation: (e.frame.rotation + step).rem_euclid(360.0),
+                })
+            }
             Key::ArrowLeft | Key::ArrowRight | Key::ArrowUp | Key::ArrowDown => {
                 let keys = movable(slide, &self.selected);
                 if keys.is_empty() {
                     return None;
                 }
-                let (dx, dy) = match key {
+                let (sx, sy) = match key {
                     Key::ArrowLeft => (-1.0, 0.0),
                     Key::ArrowRight => (1.0, 0.0),
                     Key::ArrowUp => (0.0, -1.0),
@@ -632,14 +658,19 @@ impl EditState {
                 if let ([key], Some(layout)) = (self.selected.as_slice(), slide.layout())
                     && layout.container_of(key).is_some()
                 {
-                    let axis = if dx != 0.0 { Axis::Row } else { Axis::Column };
-                    let to = layout.step(key, axis, dx + dy > 0.0)?;
+                    let axis = if sx != 0.0 { Axis::Row } else { Axis::Column };
+                    let to = layout.step(key, axis, sx + sy > 0.0)?;
                     return Some(Intent::Place {
                         keys: vec![key.clone()],
                         to,
                     });
                 }
-                Some(Intent::Move { keys, dx, dy })
+                let step = self.nudge.step();
+                Some(Intent::Move {
+                    keys,
+                    dx: sx * step,
+                    dy: sy * step,
+                })
             }
             _ => None,
         }
