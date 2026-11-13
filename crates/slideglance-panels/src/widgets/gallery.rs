@@ -17,10 +17,14 @@ use slideglance_look::widgets::Surface;
 use slideglance_look::{Look, tokens};
 use slideglance_render::boxes::search::SearchExcerpt;
 
+use slideglance_model::effects::{EffectClass, EffectStart};
+
 use super::{
-    CATALOGUE, CommentsList, FindResults, NotesView, NumberPlace, PendingSlide, ResultRow,
-    SlideTile, ThreadCard, test_app_fonts, test_resources,
+    AnimationTag, CATALOGUE, CommentsList, EffectAddList, EffectDetail, EffectItem, EffectItemRow,
+    EffectSettings, EffectTools, FindResults, NotesView, NumberPlace, PendingSlide, ResultRow,
+    SecondsField, SlideTile, ThreadCard, test_app_fonts, test_resources,
 };
+use crate::effect_edit_names;
 
 /// Which snapshot draws which widget of the catalogue.
 const GALLERY: &[(&str, &[&str])] = &[
@@ -28,6 +32,17 @@ const GALLERY: &[(&str, &[&str])] = &[
     ("viewer_find_results", &["FindResults"]),
     ("viewer_notes_view", &["NotesView"]),
     ("viewer_comments_list", &["CommentsList"]),
+    (
+        "viewer_animation_parts",
+        &[
+            "AnimationTag",
+            "EffectItemRow",
+            "EffectTools",
+            "EffectAddList",
+            "EffectSettings",
+            "SecondsField",
+        ],
+    ),
 ];
 
 struct State {
@@ -266,6 +281,121 @@ fn comments_list_snapshot() {
 }
 
 #[test]
+fn animation_parts_snapshot() {
+    let mut h = harness(640.0, 420.0, |ui, s| {
+        let names = effect_edit_names(&s.l10n);
+        let text = |key: &'static str| s.l10n.text(Key::message(key));
+        let item = |step, start, class, shape: &str, selected, lowered| EffectItem {
+            step,
+            start,
+            class,
+            text: shape.to_owned(),
+            name: s.l10n.text(Key::message("viewer-animations-delete")),
+            selected,
+            lowered,
+            preserved: None,
+        };
+        let items = [
+            item(
+                1,
+                EffectStart::Click,
+                EffectClass::Entrance,
+                "제목 1",
+                false,
+                false,
+            ),
+            item(
+                1,
+                EffectStart::With,
+                EffectClass::Emphasis,
+                "매출 412억 원",
+                true,
+                false,
+            ),
+            item(
+                1,
+                EffectStart::After,
+                EffectClass::Exit,
+                "그림 3",
+                false,
+                false,
+            ),
+            item(
+                2,
+                EffectStart::Click,
+                EffectClass::MotionPath,
+                "화살표",
+                false,
+                true,
+            ),
+            EffectItem {
+                preserved: Some(text("viewer-animations-preserved")),
+                ..item(
+                    2,
+                    EffectStart::With,
+                    EffectClass::Other,
+                    "소용돌이 · 출처",
+                    false,
+                    false,
+                )
+            },
+        ];
+        let hint = text("viewer-animations-row-left-out");
+        let presets = [
+            text("viewer-animations-effect-fade"),
+            text("viewer-animations-effect-flyin"),
+        ];
+        let detail = EffectDetail {
+            index: 1,
+            start: EffectStart::With,
+            delay: 0.5,
+            duration: Some(1.0),
+            side: Some(1),
+            editable: true,
+        };
+        Frame::new()
+            .fill(Surface::Pane.fill(colors(ui)))
+            .show(ui, |ui| {
+                ui.set_min_size(ui.available_size());
+                ui.horizontal_top(|ui| {
+                    ui.vertical(|ui| {
+                        ui.set_width(300.0);
+                        ui.horizontal(|ui| {
+                            ui.add(AnimationTag::new(0, text("viewer-animations-delete")));
+                            ui.add(
+                                AnimationTag::new(1, text("viewer-animations-delete")).lit(true),
+                            );
+                            ui.add(AnimationTag::new(12, text("viewer-animations-delete")));
+                        });
+                        ui.add_space(8.0);
+                        ui.horizontal(|ui| {
+                            EffectTools::new(&s.look, &names, true, false, true).show(ui);
+                        });
+                        ui.add_space(6.0);
+                        EffectAddList::new(&s.look, &names.add, &presets).show(ui);
+                        EffectAddList::new(&s.look, &names.add, &presets)
+                            .enabled(false)
+                            .show(ui);
+                        ui.add_space(8.0);
+                        ui.spacing_mut().item_spacing.y = 0.0;
+                        for item in &items {
+                            ui.add(EffectItemRow::new(&s.look, item).hint(&hint));
+                        }
+                    });
+                    ui.vertical(|ui| {
+                        ui.set_width(300.0);
+                        EffectSettings::new(&s.look, &names, &detail, true).show(ui);
+                        ui.add_space(8.0);
+                        SecondsField::new(&s.look, ui.scope_id().with("lone"), &names.delay, 0.0)
+                            .show(ui);
+                    });
+                });
+            });
+    });
+    h.snapshot("viewer_animation_parts");
+}
+
+#[test]
 fn every_panel_widget_is_catalogued_and_in_the_gallery() {
     let snapshots = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/snapshots");
     let drawn: Vec<&str> = GALLERY
@@ -291,6 +421,7 @@ fn every_panel_widget_is_catalogued_and_in_the_gallery() {
         include_str!("find_results.rs"),
         include_str!("notes_view.rs"),
         include_str!("comments_list.rs"),
+        include_str!("animation_parts.rs"),
     ]
     .concat();
     let defined: Vec<&str> = source

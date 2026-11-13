@@ -11,12 +11,12 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use image::RgbaImage;
 use slideglance_l10n::{Args, Language, Localizer};
+use slideglance_panels::keys::VIEWER_ANIMATIONS_ROW;
 use slideglance_session::Session;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::frameless::{
     CallArgs, CallError, EffectInfo, EffectsEnd, EffectsError, FrameEvent,
 };
-use slideglance_viewer::keys::VIEWER_ANIMATIONS_ROW;
 use slideglance_viewer::{View, Viewer, resources};
 use support::{Framed, framed, scratch, settle, viewer_in};
 
