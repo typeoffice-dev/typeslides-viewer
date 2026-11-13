@@ -68,7 +68,7 @@ impl Viewer {
         let needed = match when.needs {
             Need::Nothing => true,
             Need::Slides => self.slide_count() > 0,
-            Need::Hits => !self.hits.is_empty(),
+            Need::Hits => !self.deck_view.find.hits().is_empty(),
             Need::Opener => self.open_answered,
             Need::Recent => self.has_recent(),
             Need::NewWindow | Need::OtherWindow | Need::RecentWindow => {
@@ -84,7 +84,7 @@ impl Viewer {
             }
             Need::ShownSlide => self.targets_hold(false),
             Need::HiddenSlide => self.targets_hold(true),
-            Need::Comments => !self.comments.threads.is_empty(),
+            Need::Comments => !self.deck_view.comments.threads.is_empty(),
             Need::Drawer => {
                 self.slide_count() > 0 && Placement::of(self.form()).list == ListPlace::Drawer
             }
@@ -194,7 +194,9 @@ impl Viewer {
             Command::ShowHidden => self.settings.show_hidden,
             Command::Notes => self.view == View::Normal && self.notes_open_here(),
             Command::SlideList => self.drawer_open,
-            Command::Comments => self.comments.open && !self.comments.threads.is_empty(),
+            Command::Comments => {
+                self.deck_view.comments.open && !self.deck_view.comments.threads.is_empty()
+            }
             Command::Animations => self.view == View::Normal && self.animations.open,
             Command::Pen
             | Command::Highlighter
@@ -331,15 +333,16 @@ impl Viewer {
             Command::Sorter => self.set_view(View::Sorter),
             Command::Reading => self.set_view(View::Reading),
             Command::ZoomIn | Command::ZoomOut => {
-                self.canvas.zoom = Zoom::step(self.shown_scale(), command == Command::ZoomIn);
+                self.deck_view.canvas.zoom =
+                    Zoom::step(self.shown_scale(), command == Command::ZoomIn);
                 self.remember_zoom();
             }
             Command::ZoomFit => {
-                self.canvas.zoom = Zoom::Fit;
+                self.deck_view.canvas.zoom = Zoom::Fit;
                 self.remember_zoom();
             }
-            Command::NextSlide => self.go_to(self.slide + 1),
-            Command::PreviousSlide => self.go_to(self.slide.saturating_sub(1)),
+            Command::NextSlide => self.go_to(self.deck_view.slide + 1),
+            Command::PreviousSlide => self.go_to(self.deck_view.slide.saturating_sub(1)),
             Command::FirstSlide | Command::LastSlide => {
                 let last = command == Command::LastSlide;
                 match self.view.is_show() {
@@ -401,7 +404,7 @@ impl Viewer {
             Command::OpenInNewWindow | Command::NewWindow | Command::NextWindow => return false,
             Command::Notes => self.toggle_notes(),
             Command::SlideList => self.drawer_open = !self.drawer_open,
-            Command::Comments => self.comments.open = !self.comments.open,
+            Command::Comments => self.deck_view.comments.open = !self.deck_view.comments.open,
             Command::Animations => self.animations.open = !self.animations.open,
             Command::GoToNumber
             | Command::AllSlides
@@ -463,7 +466,7 @@ impl Viewer {
     /// The scale the slide is shown at in the normal view: the zoom's, or the fitted scale of
     /// the last frame; 100 % before the slide was first drawn fitted.
     pub(crate) fn shown_scale(&self) -> f32 {
-        match self.canvas.zoom {
+        match self.deck_view.canvas.zoom {
             Zoom::Scale(scale) => scale,
             Zoom::Fit => self.fitted.unwrap_or(1.0),
         }
@@ -638,7 +641,7 @@ impl Viewer {
         if !self.enabled(Command::ZoomIn) {
             return false;
         }
-        self.canvas.zoom = Zoom::Scale(scale);
+        self.deck_view.canvas.zoom = Zoom::Scale(scale);
         self.remember_zoom();
         true
     }
@@ -647,7 +650,7 @@ impl Viewer {
     /// Shows the slide of the normal view at `scale` (screen points per slide pixel, kept within
     /// the zoom steps' ends), or fitted to the area for `None`; what the zoom commands set.
     pub fn set_zoom(&mut self, scale: Option<f32>) {
-        self.canvas.zoom = match scale {
+        self.deck_view.canvas.zoom = match scale {
             Some(scale) if scale.is_finite() => {
                 let (first, last) = (ZOOM_STEPS[0], ZOOM_STEPS[ZOOM_STEPS.len() - 1]);
                 Zoom::Scale(scale.clamp(first, last))
@@ -658,7 +661,7 @@ impl Viewer {
     }
 
     fn remember_zoom(&mut self) {
-        let last = match self.canvas.zoom {
+        let last = match self.deck_view.canvas.zoom {
             Zoom::Scale(scale) => Some(scale),
             Zoom::Fit => None,
         };

@@ -31,9 +31,9 @@ use slideglance_session::{Event, OpenError, Opening, SessionThread, SourceState}
 
 use crate::recent::{RecentKind, presentation_name};
 use crate::refusal::{OpenRefusal, Reading};
-use crate::shown::Shown;
 use crate::unlocking::{LockedFrom, path_name};
 use crate::{View, Viewer, keys, reason, wake_window};
+use slideglance_panels::Shown;
 
 /// How long the header says a change from outside was taken.
 pub const UPDATED_FOR: Duration = Duration::from_secs(3);
@@ -182,7 +182,7 @@ impl Viewer {
                         self.gone_closed = false;
                     }
                     self.remember_slide();
-                    self.shown = Some(Shown::new(snapshot));
+                    crate::adopt_snapshot(&mut self.shown, snapshot, self.l10n.language());
                     self.message = None;
                     self.rebuilt(self.own_build);
                     // Slides this window hid or showed and a variant it picked are no change
@@ -277,7 +277,10 @@ impl Viewer {
             Ok(snapshot) => {
                 self.gone_closed = false;
                 self.session = None;
-                self.shown = Some(Shown::new(snapshot));
+                self.shown = Some(Shown::new(
+                    snapshot,
+                    crate::render_language(self.l10n.language()),
+                ));
                 self.thread = Some(thread);
                 self.show_opened();
                 self.tell_if_repaired(&unlocking, path_name(&path));

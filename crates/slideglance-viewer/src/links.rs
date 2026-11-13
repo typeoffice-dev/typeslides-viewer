@@ -359,7 +359,7 @@ impl Viewer {
         };
         show.playback.follow(&built.deck, jump, None);
         if let Some(i) = show.playback.slide() {
-            self.slide = i;
+            self.deck_view.slide = i;
         }
     }
 

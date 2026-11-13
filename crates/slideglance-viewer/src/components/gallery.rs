@@ -6,27 +6,21 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use egui::{
-    Color32, ColorImage, Frame, Rect, Stroke, TextureHandle, TextureOptions, Theme, Ui, vec2,
-};
+use egui::{Color32, ColorImage, Frame, Rect, TextureHandle, TextureOptions, Theme, Ui, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use slideglance_canvas::Highlight;
-use slideglance_draw::Rect as DrawRect;
 use slideglance_font::AppFonts;
 use slideglance_l10n::{Args, Key, Language, Localizer};
 use slideglance_look::palette::colors;
 use slideglance_look::widgets::{Button, Logo, SettingRow, Surface, button_row};
 use slideglance_look::{Look, tokens};
-use slideglance_render::boxes::search::SearchExcerpt;
 
 use super::{
-    AboutCard, BlankScreen, BuildFailure, CATALOGUE, CommandButton, CommentsList, Crumb, EndScreen,
-    ErrorRow, FailedSlide, FindResults, GridSlide, InkLayer, LicenseRow, LicenseTable, NextEnd,
-    NotesView, NumberPlace, PageTitle, PendingSlide, Place, PresenterButton, PresenterLine,
-    PresenterProgress, PresenterText, PresenterTool, ResultRow, SettingGroup, SheetGroup, SheetRow,
-    ShortcutSheet, ShowGrid, ShowMenuRow, ShowToolButton, ShowTools, SlideScrollBars, SlideTile,
-    StripTile, ThreadCard, TriggerSpot, show_menu, test_app_fonts,
+    AboutCard, BlankScreen, BuildFailure, CATALOGUE, CommandButton, Crumb, EndScreen, ErrorRow,
+    FailedSlide, GridSlide, InkLayer, LicenseRow, LicenseTable, NextEnd, PageTitle, Place,
+    PresenterButton, PresenterLine, PresenterProgress, PresenterText, PresenterTool, SettingGroup,
+    SheetGroup, SheetRow, ShortcutSheet, ShowGrid, ShowMenuRow, ShowToolButton, ShowTools,
+    SlideScrollBars, StripTile, TriggerSpot, show_menu, test_app_fonts,
 };
 use crate::about::{APP_NAME, LOGO_SVG};
 use crate::commands::{Command, Notation, shortcut_text};
@@ -36,7 +30,6 @@ use slideglance_look::Icon;
 
 /// Which snapshot draws which widget of the catalogue.
 const GALLERY: &[(&str, &[&str])] = &[
-    ("viewer_slide_tiles", &["SlideTile", "PendingSlide"]),
     ("viewer_failed_slide", &["FailedSlide"]),
     ("viewer_build_failure", &["BuildFailure"]),
     ("viewer_end_screen", &["EndScreen"]),
@@ -67,9 +60,6 @@ const GALLERY: &[(&str, &[&str])] = &[
     ("viewer_shortcut_sheet", &["ShortcutSheet"]),
     ("viewer_settings_parts", &["Crumb"]),
     ("viewer_about_card", &["AboutCard"]),
-    ("viewer_notes_view", &["NotesView"]),
-    ("viewer_find_results", &["FindResults"]),
-    ("viewer_comments_list", &["CommentsList"]),
     ("viewer_scroll_bars", &["SlideScrollBars"]),
     ("viewer_license_table", &["LicenseTable"]),
 ];
@@ -122,63 +112,6 @@ fn picture(ui: &Ui, s: &mut State) -> TextureHandle {
                 .load_texture("gallery slide", image, TextureOptions::LINEAR)
         })
         .clone()
-}
-
-#[test]
-fn slide_tiles_snapshot() {
-    let mut h = harness(1360.0, 340.0, |ui, s| {
-        let texture = picture(ui, s).id();
-        let number = |n: f64| s.l10n.number(n, Some(0));
-        Frame::new()
-            .fill(Surface::Panel.fill(colors(ui)))
-            .show(ui, |ui| {
-                ui.set_min_size(ui.available_size());
-                ui.horizontal_top(|ui| {
-                    ui.spacing_mut().item_spacing.x = 24.0;
-                    let size = vec2(160.0, 90.0);
-                    ui.add(SlideTile::new(Some(texture), size, number(1.0)));
-                    ui.add(SlideTile::new(Some(texture), size, number(2.0)).chosen(true));
-                    ui.add(SlideTile::new(Some(texture), size, number(3.0)).hidden(true));
-                    ui.add(
-                        SlideTile::new(None, size, number(4.0)).number_place(NumberPlace::Below),
-                    );
-                    ui.add(SlideTile::new(None, size, number(5.0)).pending(true));
-                    ui.add(SlideTile::new(None, size, number(6.0)).failed(Some(&s.look)));
-                    ui.allocate_ui(size, |ui| ui.add(PendingSlide));
-                });
-                ui.add_space(24.0);
-                ui.horizontal_top(|ui| {
-                    ui.spacing_mut().item_spacing.x = 24.0;
-                    let size = vec2(160.0, 90.0);
-                    let look = &s.look;
-                    let hits = Some(s.l10n.number(3.0, Some(0)));
-                    let changed = Some(s.l10n.text(Key::message("viewer-slides-state-changed")));
-                    ui.add(
-                        SlideTile::new(Some(texture), size, number(6.0))
-                            .look(look)
-                            .hits(hits.clone()),
-                    );
-                    ui.add(
-                        SlideTile::new(Some(texture), size, number(7.0))
-                            .look(look)
-                            .changed(changed.clone()),
-                    );
-                    ui.add(
-                        SlideTile::new(Some(texture), size, number(8.0))
-                            .look(look)
-                            .hits(hits)
-                            .changed(changed),
-                    );
-                    ui.add(
-                        SlideTile::new(Some(texture), size, number(9.0))
-                            .look(look)
-                            .hidden(true),
-                    );
-                    ui.add(SlideTile::new(None, size, number(10.0)).failed(Some(look)));
-                });
-            });
-    });
-    h.snapshot("viewer_slide_tiles");
 }
 
 #[test]
@@ -816,134 +749,6 @@ fn license_table_snapshot() {
 }
 
 #[test]
-fn notes_view_snapshot() {
-    let mut h = harness(640.0, 200.0, |ui, s| {
-        let texture = picture(ui, s).id();
-        let name = s.l10n.text(Key::message("viewer-notes-pane-name"));
-        let empty = s.l10n.text(Key::message("viewer-notes-empty-message"));
-        let select = colors(ui).select;
-        let marks = vec![
-            Highlight::boxed(
-                DrawRect::new(20.0, 20.0, 60.0, 20.0),
-                select.gamma_multiply(tokens::find::CURRENT_OPACITY),
-            )
-            .stroke(Stroke::new(tokens::find::CURRENT_OUTLINE, select)),
-        ];
-        ui.horizontal_top(|ui| {
-            ui.allocate_ui(vec2(300.0, 160.0), |ui| {
-                ui.add(NotesView::picture(
-                    name.clone(),
-                    texture,
-                    vec2(160.0, 90.0),
-                    0.75,
-                    marks,
-                ));
-            });
-            ui.allocate_ui(vec2(300.0, 160.0), |ui| {
-                ui.add(NotesView::empty(name, empty))
-            });
-        });
-    });
-    h.snapshot("viewer_notes_view");
-}
-
-fn excerpt(before: &str, matched: &str, after: &str) -> SearchExcerpt {
-    SearchExcerpt {
-        before: before.to_owned(),
-        matched: matched.to_owned(),
-        after: after.to_owned(),
-        cut_before: false,
-        cut_after: true,
-    }
-}
-
-#[test]
-fn find_results_snapshot() {
-    let mut h = harness(420.0, 260.0, |ui, s| {
-        let l10n = &s.l10n;
-        let place = |key: &'static str, n: f64| {
-            l10n.text_with(Key::message(key), &Args::new().number("number", n))
-        };
-        let rows = vec![
-            ResultRow {
-                place: place("viewer-find-result-slide", 2.0),
-                excerpt: excerpt("", "매출", " 412억 원, 전년 같은 분기보다"),
-            },
-            ResultRow {
-                place: place("viewer-find-result-slide", 3.0),
-                excerpt: excerpt("3분기 ", "매출", "은 신규 계약"),
-            },
-            ResultRow {
-                place: place("viewer-find-result-notes", 3.0),
-                excerpt: excerpt("", "매출", "은 신규 계약 34건이"),
-            },
-        ];
-        let title = l10n.text_with(
-            Key::message("viewer-find-results-title"),
-            &Args::new().text("name", "매출").number("count", 3.0),
-        );
-        let name = l10n.text(Key::message("viewer-find-results-name"));
-        Frame::new()
-            .fill(Surface::Workspace.fill(colors(ui)))
-            .show(ui, |ui| {
-                ui.set_min_size(ui.available_size());
-                FindResults::new(&s.look, name, title, &rows, Some(1)).show(ui);
-            });
-    });
-    h.snapshot("viewer_find_results");
-}
-
-#[test]
-fn comments_list_snapshot() {
-    let mut h = harness(320.0, 420.0, |ui, s| {
-        let l10n = &s.l10n;
-        let text = |key: &'static str| l10n.text(Key::message(key));
-        let place = l10n.text_with(
-            Key::message("viewer-slides-location"),
-            &Args::new().number("number", 3.0).text("name", "매출"),
-        );
-        let cards = vec![
-            ThreadCard {
-                author: "박서연".to_owned(),
-                initials: None,
-                when: Some(l10n.number(2026.0, Some(0))),
-                place: place.clone(),
-                text: "412억은 결산 확정치인가요?".to_owned(),
-                replies: vec![("김민준".to_owned(), None, "확정치입니다.".to_owned())],
-                resolved: false,
-            },
-            ThreadCard {
-                author: "최도윤".to_owned(),
-                initials: Some("CD".to_owned()),
-                when: None,
-                place,
-                text: "요약을 고쳐 주세요.".to_owned(),
-                replies: Vec::new(),
-                resolved: true,
-            },
-        ];
-        Frame::new()
-            .fill(Surface::Pane.fill(colors(ui)))
-            .show(ui, |ui| {
-                ui.set_min_size(ui.available_size());
-                CommentsList::new(
-                    &s.look,
-                    text("viewer-comments-pane-name"),
-                    text("viewer-comments-close"),
-                    [
-                        text("viewer-comments-previous"),
-                        text("viewer-comments-next"),
-                    ],
-                    &cards,
-                    Some(0),
-                )
-                .show(ui);
-            });
-    });
-    h.snapshot("viewer_comments_list");
-}
-
-#[test]
 fn scroll_bars_snapshot() {
     let mut h = harness(320.0, 200.0, |ui, _| {
         Frame::new()
@@ -982,8 +787,7 @@ fn every_viewer_widget_is_catalogued_and_in_the_gallery() {
     }
     let source = [
         include_str!("mod.rs"),
-        include_str!("slide_tile.rs"),
-        include_str!("panes.rs"),
+        include_str!("scroll_bars.rs"),
         include_str!("show_layers.rs"),
         include_str!("show_bar.rs"),
     ]

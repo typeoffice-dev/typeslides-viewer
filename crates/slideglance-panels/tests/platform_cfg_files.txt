@@ -1,0 +1,5 @@
+# The source files of this crate that branch on the platform (target_os, target_arch, unix,
+# windows), by the category viewer.md 「화면 원칙」 names. A file with such a branch that is not
+# listed, or a listed file without one, fails the viewer's rules_a_screens, which reads this list
+# beside its own.
+# file | category

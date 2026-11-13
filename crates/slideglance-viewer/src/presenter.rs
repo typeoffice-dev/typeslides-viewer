@@ -21,6 +21,8 @@
 //! another slide redraws only its strip preview, and the next slide when it is that one. The
 //! strip asks the canvas only for the previews it shows.
 
+use slideglance_panels::keys::VIEWER_NOTES_EMPTY_MESSAGE;
+use slideglance_panels::keys::VIEWER_SLIDE_POSITION;
 use std::mem::swap;
 use std::sync::Arc;
 use std::time::Duration;
@@ -36,6 +38,7 @@ use slideglance_look::tokens::{presenter as p, show};
 use slideglance_look::widgets::{
     PresenterLayout, Surface, WindowLayout, scrolled, scrolled_across,
 };
+use slideglance_panels::Shown;
 use slideglance_playback::{Input, Position};
 
 use crate::commands::{Command, PRESENTER_BOTTOM, PRESENTER_TOP};
@@ -44,10 +47,9 @@ use crate::components::{
     StripTile,
 };
 use crate::keys::{
-    VIEWER_NOTES_EMPTY_MESSAGE, VIEWER_PRESENTER_CLOCK_NAME, VIEWER_PRESENTER_ELAPSED_NAME,
-    VIEWER_PRESENTER_END_LABEL, VIEWER_PRESENTER_NEXT_HEADING, VIEWER_PRESENTER_PAUSED,
-    VIEWER_PRESENTER_PROGRESS_NAME, VIEWER_READING_TITLE, VIEWER_SHOW_AT_END,
-    VIEWER_SLIDE_POSITION, VIEWER_SLIDES_SHOWN, VIEWER_WINDOW_TITLE,
+    VIEWER_PRESENTER_CLOCK_NAME, VIEWER_PRESENTER_ELAPSED_NAME, VIEWER_PRESENTER_END_LABEL,
+    VIEWER_PRESENTER_NEXT_HEADING, VIEWER_PRESENTER_PAUSED, VIEWER_PRESENTER_PROGRESS_NAME,
+    VIEWER_READING_TITLE, VIEWER_SHOW_AT_END, VIEWER_SLIDES_SHOWN, VIEWER_WINDOW_TITLE,
 };
 use crate::play::Drawn;
 use crate::settings::ShowDisplay;
@@ -908,13 +910,15 @@ impl Viewer {
     /// in the accent border and scrolled to when it changes; only the previews on the screen
     /// are asked of the canvas. The slide pressed.
     fn strip(&mut self, ui: &mut Ui, l: &PresenterLayout) -> Option<usize> {
-        let (Some(session), Some(Ok(_))) = (&self.shown, &self.fonts) else {
+        let (Some(session), Some(Ok(_))) =
+            (&self.shown, self.shown.as_ref().and_then(Shown::deck_fonts))
+        else {
             return None;
         };
         let deck = Arc::clone(&session.built()?.deck);
         let (tile, step) = l.strip_tile();
         let scale = l.size(1.0);
-        let (width, _) = self.canvas.cache().size_ahead(&deck, 0);
+        let (width, _) = self.deck_view.canvas.cache().size_ahead(&deck, 0);
         let pixels = f64::from(tile.x * ui.ctx().pixels_per_point()) / width.max(1.0);
         let current = self.showing();
         let moved = self.show.as_mut().is_some_and(|s| {
@@ -924,7 +928,7 @@ impl Viewer {
         });
         let strip = l.strip();
         let mut pressed = None;
-        let (canvas, l10n) = (&mut self.canvas, &self.l10n);
+        let (canvas, l10n) = (&mut self.deck_view.canvas, &self.l10n);
         place(
             ui,
             "strip",

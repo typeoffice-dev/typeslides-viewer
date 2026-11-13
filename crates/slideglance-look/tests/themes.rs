@@ -8,17 +8,22 @@ use std::path::{Path, PathBuf};
 use egui::{Color32, Theme};
 use slideglance_look::palette::Palette;
 
-/// The folders whose sources draw: the look's widgets and style, the viewer's screens and
-/// components, and the apps. The palette and the tokens are where colours are written.
-const DRAWING: [&str; 4] = [
+/// The folders whose sources draw: the look's widgets and style, the shared panels and their
+/// widgets, the viewer's screens and components, and the apps. The palette and the tokens are
+/// where colours are written.
+const DRAWING: [&str; 5] = [
     "slideglance-look/src/widgets",
     "slideglance-look/src/style.rs",
+    "slideglance-panels/src",
     "slideglance-viewer/src",
     "../apps",
 ];
 
-/// Test-only sources under those folders: the component gallery paints a sample picture.
-const TEST_ONLY: [&str; 1] = ["slideglance-viewer/src/components/gallery.rs"];
+/// Test-only sources under those folders: the widget galleries paint a sample picture.
+const TEST_ONLY: [&str; 2] = [
+    "slideglance-viewer/src/components/gallery.rs",
+    "slideglance-panels/src/widgets/gallery.rs",
+];
 
 fn sources(path: &Path, out: &mut Vec<PathBuf>) {
     if path.is_file() {

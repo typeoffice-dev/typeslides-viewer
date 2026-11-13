@@ -2,12 +2,6 @@
 //! widgets (viewer.md 「위젯」). A screen draws these and the look's widgets and nothing else;
 //! when the editor needs one of these it moves into `slideglance-look`.
 //!
-//! - [`SlideTile`]: a slide's preview with its number, in the slide list and the sorter. The
-//!   picture is the canvas's texture; the tile places it and draws its border and marks.
-//! - [`PendingSlide`]: the hatched place of a slide whose picture is still being drawn.
-//! - [`NotesView`]: the speaker notes of the slide shown, as the canvas drew them.
-//! - [`FindResults`]: the find's results list over the slide area.
-//! - [`CommentsList`]: the comments pane's header, steps and thread cards.
 //! - [`FailedSlide`]: the white card in the place of a slide that could not be drawn.
 //! - [`BuildFailure`]: the slide area of a presentation that did not build, with its errors.
 //! - [`EndScreen`]: the show's black end screen with its line of text.
@@ -52,13 +46,12 @@ mod font_table;
 mod ink;
 mod license_table;
 mod media_bar;
-mod panes;
 mod presenter;
+mod scroll_bars;
 mod settings_parts;
 mod shortcut_sheet;
 mod show_bar;
 mod show_layers;
-mod slide_tile;
 
 pub use animations::{
     AnimationList, AnimationNames, AnimationTag, AnimationsAnswer, EditNames, EditPane,
@@ -69,14 +62,11 @@ pub(crate) use failure::{BuildFailure, ErrorRow, FailedSlide};
 pub(crate) use font_table::{FontGroupRow, FontGroupState, FontGroupTable};
 pub(crate) use license_table::{LicenseRow, LicenseTable};
 pub use media_bar::{CaptionLine, ClickHighlight, MediaBar, MediaBarNames, MediaBarPress};
-pub use panes::{
-    CommentsAnswer, CommentsList, FindResults, NotesView, ResultRow, SlideScrollBars, ThreadCard,
-    element_mark, hit_mark,
-};
 pub(crate) use presenter::{
     NextEnd, PresenterButton, PresenterLine, PresenterProgress, PresenterText, PresenterTool,
     StripTile,
 };
+pub use scroll_bars::SlideScrollBars;
 pub(crate) use settings_parts::{AboutCard, Crumb, PageTitle, SettingGroup};
 pub(crate) use shortcut_sheet::{SheetGroup, SheetRow, ShortcutSheet};
 pub(crate) use show_bar::{
@@ -87,8 +77,9 @@ pub(crate) use show_layers::{
     BlankScreen, GridKey, GridSlide, InkLayer, InkPick, ReplayLayer, RulerView, ShowGrid,
     ShowMenuPressed, ShowMenuRow, effect_color, long_press_menu, show_menu, tool_menu,
 };
-pub(crate) use slide_tile::thumbnail_height;
-pub use slide_tile::{NUMBER_COLUMN, NumberPlace, PendingSlide, SlideTile};
+pub use slideglance_panels::widgets::{
+    NUMBER_COLUMN, NumberPlace, PendingSlide, SlideTile, thumbnail_height,
+};
 
 #[cfg(test)]
 mod gallery;
@@ -135,16 +126,6 @@ pub struct ViewerWidget {
 
 /// Every widget of this module.
 pub const CATALOGUE: &[ViewerWidget] = &[
-    ViewerWidget {
-        widget: "SlideTile",
-        parts: &["NumberPlace"],
-        mockup: "vwThumbs (.vw-thumbs .th) and the sorter's tiles",
-    },
-    ViewerWidget {
-        widget: "PendingSlide",
-        parts: &[],
-        mockup: "vwThumbs's pending preview (.vw-thumbs .vw-ph)",
-    },
     ViewerWidget {
         widget: "FailedSlide",
         parts: &[],
@@ -274,21 +255,6 @@ pub const CATALOGUE: &[ViewerWidget] = &[
         widget: "AboutCard",
         parts: &[],
         mockup: "vwAbout (.vw-about, .vw-logo, .vw-ver, dl, .vw-acts2)",
-    },
-    ViewerWidget {
-        widget: "NotesView",
-        parts: &[],
-        mockup: "vwNotes (.notes.ro)",
-    },
-    ViewerWidget {
-        widget: "FindResults",
-        parts: &["ResultRow"],
-        mockup: "「뷰어 · 슬라이드에서 찾기」's .vw-fres",
-    },
-    ViewerWidget {
-        widget: "CommentsList",
-        parts: &["ThreadCard", "CommentsAnswer"],
-        mockup: "vgComments (.pn-pane, .pn-th)",
     },
     ViewerWidget {
         widget: "SlideScrollBars",

@@ -59,6 +59,7 @@ fn only_a_name_a_location_and_a_status_sentence_are_shortened_each_with_its_tool
     let mut files = Vec::new();
     for member in [
         "slideglance-look",
+        "slideglance-panels",
         "slideglance-viewer",
         "slideglance-canvas",
     ] {

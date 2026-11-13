@@ -1,8 +1,5 @@
-# The speaker notes pane and the comments pane.
+# The comments pane.
 
-viewer-notes-pane-name = 발표자 노트
-viewer-notes-empty-message = 이 슬라이드에는 발표자 노트가 없습니다.
-viewer-notes-resize-name = 발표자 노트 창 크기 조절
 viewer-comments-pane-name = 메모
 viewer-comments-slide = 슬라이드 { $number }
 viewer-comments-replies = 답글 { $count }개

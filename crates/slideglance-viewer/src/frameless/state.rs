@@ -264,7 +264,7 @@ impl Viewer {
     /// the hidden slides are kept per build, and the rest are single fields.
     #[must_use]
     pub fn frame_state(&self) -> FrameState {
-        let scale = match self.canvas.zoom {
+        let scale = match self.deck_view.canvas.zoom {
             Zoom::Scale(scale) => Some(scale),
             Zoom::Fit => self.fitted,
         };
@@ -273,7 +273,7 @@ impl Viewer {
         FrameState {
             slides: self.slide_count(),
             hidden: self.frame.skipped.list(),
-            slide: self.slide,
+            slide: self.deck_view.slide,
             mode: match self.view {
                 View::Normal => FrameMode::Normal,
                 View::Sorter => FrameMode::Sorter,
@@ -281,20 +281,21 @@ impl Viewer {
                 View::Show | View::Presenter => FrameMode::Show,
             },
             zoom: ZoomState {
-                fit: self.canvas.zoom == Zoom::Fit,
+                fit: self.deck_view.canvas.zoom == Zoom::Fit,
                 scale,
                 min: first,
                 max: last,
             },
             selection: self
+                .deck_view
                 .canvas
                 .edit
                 .selected_one()
                 .map(|key| key.as_str().to_owned()),
-            find: (!self.query.is_empty()).then(|| FindState {
-                query: self.query.clone(),
-                count: self.hits.len(),
-                index: self.hit,
+            find: (!self.deck_view.find.query.is_empty()).then(|| FindState {
+                query: self.deck_view.find.query.clone(),
+                count: self.deck_view.find.hits().len(),
+                index: self.deck_view.find.hit,
             }),
             show: self.show_state(),
             show_hidden: self.settings.show_hidden,

@@ -39,7 +39,6 @@ use crate::keys::{
     VIEWER_SIGNATURE_DROPPED,
 };
 use crate::show_ink::{InkColor, ShowInk, Stroke, Width};
-use crate::shown::Shown;
 use crate::{Viewer, reason};
 
 /// What the text a copy of ink puts on the platform's clipboard starts with.
@@ -127,7 +126,7 @@ impl Viewer {
         };
         let result = session.set_slide_ink(asked.slide, &asked.edits);
         if result.is_ok() {
-            self.shown = Some(Shown::of(session));
+            crate::take_shown(&mut self.shown, session, self.l10n.language());
             self.rebuilt(true);
         }
         self.ink_answered(result);
@@ -513,7 +512,7 @@ impl Viewer {
         // a line on it that names what was copied.
         ctx.copy_text(format!("{INK_CLIPBOARD_TEXT}: {} strokes", copied.len()));
         self.ink.clipboard = copied;
-        self.ink.clip_slide = self.showing().or(Some(self.slide));
+        self.ink.clip_slide = self.showing().or(Some(self.deck_view.slide));
         true
     }
 
@@ -521,7 +520,7 @@ impl Viewer {
     /// one and the pen's in another, moved half a centimetre down and right on the slide they
     /// were copied from.
     pub(crate) fn paste_ink(&mut self) -> bool {
-        let slide = self.showing().unwrap_or(self.slide);
+        let slide = self.showing().unwrap_or(self.deck_view.slide);
         let offset = match self.ink.clip_slide == Some(slide) {
             true => PASTE_OFFSET_EMU,
             false => 0.0,
@@ -637,7 +636,7 @@ impl Viewer {
         let Some(deck) = self.deck_arc() else {
             return;
         };
-        let index = self.slide;
+        let index = self.deck_view.slide;
         self.ink.keep_pick(&deck, index);
         let holds_ink = !self.ink.parts(&deck, index).is_empty();
         // An eraser's ring is drawn over a slide with no ink as well.
@@ -762,7 +761,7 @@ impl Viewer {
                     }
                     _ => {}
                 }
-                self.canvas.edit.clear();
+                self.deck_view.canvas.edit.clear();
             }
         }
         if !self.ink.picked.is_empty() {

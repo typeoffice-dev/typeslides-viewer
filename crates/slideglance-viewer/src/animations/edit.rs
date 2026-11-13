@@ -61,7 +61,7 @@ impl Viewer {
     pub fn set_effect_details(&mut self, details: Vec<EffectDetail>) {
         let Some(key) = self
             .deck()
-            .and_then(|d| d.slides.get(self.slide))
+            .and_then(|d| d.slides.get(self.deck_view.slide))
             .map(|s| s.key.clone())
         else {
             return;
@@ -80,8 +80,8 @@ impl Viewer {
     /// the slide's own source, where the edit writes a key first. None when no shape is selected
     /// or the shape is written inside a function component, which other calls share.
     fn selected_shape(&self) -> Option<SelectedShape> {
-        let selected: &NodeKey = self.canvas.edit.selected.first()?;
-        let slide = self.deck()?.slides.get(self.slide)?;
+        let selected: &NodeKey = self.deck_view.canvas.edit.selected.first()?;
+        let slide = self.deck()?.slides.get(self.deck_view.slide)?;
         let path = selected
             .as_str()
             .strip_prefix(slide.key.as_str())?
@@ -95,7 +95,7 @@ impl Viewer {
         let site = &sites
             .shapes
             .iter()
-            .find(|s| s.part == PartRef::Slide(self.slide) && s.location == location)?
+            .find(|s| s.part == PartRef::Slide(self.deck_view.slide) && s.location == location)?
             .site;
         if let Some(key) = site.element.as_ref().and_then(|e| e.key.clone()) {
             return Some(SelectedShape::Key(key));
@@ -140,7 +140,7 @@ impl Viewer {
             .collect();
         let detail = selected.and_then(|i| {
             let (key, all) = self.animations.details.as_ref()?;
-            let slide = self.deck()?.slides.get(self.slide)?;
+            let slide = self.deck()?.slides.get(self.deck_view.slide)?;
             let rows = self.slide_effects().len();
             (key == &slide.key && all.len() == rows)
                 .then(|| all.get(i).cloned())
@@ -158,7 +158,7 @@ impl Viewer {
 
     /// Turns what the pane asked for into the change it states and queues it for the host.
     pub(super) fn request_pane_edit(&mut self, edit: PaneEdit) {
-        let slide = self.slide;
+        let slide = self.deck_view.slide;
         let set = |index: usize, name: &str, value: Option<EffectValue>| EffectEdit::Set {
             index,
             name: name.to_string(),

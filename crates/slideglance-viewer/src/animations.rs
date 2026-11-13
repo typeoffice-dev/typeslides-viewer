@@ -151,10 +151,10 @@ impl Viewer {
     /// [`EffectsError`] when no slide is shown or its timeline cannot be read.
     pub(crate) fn start_preview(&mut self, from: usize) -> Result<(), EffectsError> {
         let deck = self.deck().ok_or(EffectsError::NoDeck)?;
-        let timeline = SlideTimeline::read(deck, self.slide)
+        let timeline = SlideTimeline::read(deck, self.deck_view.slide)
             .map_err(|e| EffectsError::CannotPlay(e.to_string()))?;
         self.animations.preview = Some(Preview {
-            slide: self.slide,
+            slide: self.deck_view.slide,
             timeline: Arc::new(timeline),
             step: from,
             t: 0,
@@ -179,7 +179,7 @@ impl Viewer {
         };
         let stopped = ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
         let now = ctx.input(|i| i.time);
-        let ended = match (stopped, preview.slide != self.slide) {
+        let ended = match (stopped, preview.slide != self.deck_view.slide) {
             (true, _) => Some(EffectsEnd::Escape),
             (false, true) => Some(EffectsEnd::Slide),
             (false, false) => (!preview.tick(now)).then_some(EffectsEnd::Settled),
@@ -219,7 +219,7 @@ impl Viewer {
     fn lowered(&mut self) -> BTreeSet<String> {
         let Some(key) = self
             .deck()
-            .and_then(|d| d.slides.get(self.slide))
+            .and_then(|d| d.slides.get(self.deck_view.slide))
             .map(|s| s.key.clone())
         else {
             return BTreeSet::new();
@@ -230,7 +230,7 @@ impl Viewer {
             .as_ref()
             .is_none_or(|(k, _)| *k != key)
             && let Some(deck) = self.deck()
-            && let Ok(tl) = SlideTimeline::read(deck, self.slide)
+            && let Ok(tl) = SlideTimeline::read(deck, self.deck_view.slide)
         {
             self.animations.timeline = Some((key, Arc::new(tl)));
         }
@@ -239,7 +239,7 @@ impl Viewer {
             .timeline
             .as_ref()
             .map(|(_, t)| Arc::clone(t));
-        self.lowered_with(self.slide, timeline.as_deref())
+        self.lowered_with(self.deck_view.slide, timeline.as_deref())
     }
 
     /// The `p:cNvPr` ids of the shapes slide `index` has an effect for that `timeline` (the
@@ -289,14 +289,14 @@ impl Viewer {
     /// Whether the slide shown has an animation.
     pub(crate) fn slide_animated(&self) -> bool {
         self.deck()
-            .and_then(|d| d.slides.get(self.slide))
+            .and_then(|d| d.slides.get(self.deck_view.slide))
             .and_then(|s| s.slide.timing.as_deref())
             .is_some_and(|t| !effect_rows(t).is_empty())
     }
 
     /// The effects of the slide shown, in order, each with its shape.
     fn slide_effects(&self) -> Vec<Effect> {
-        self.effects_of(self.slide)
+        self.effects_of(self.deck_view.slide)
     }
 
     /// The effects of slide `index`, in order, each with its shape.
@@ -340,7 +340,7 @@ impl Viewer {
 
     /// Whether the shape `key` is selected on the canvas, or one of its members is.
     fn shape_selected(&self, key: &NodeKey) -> bool {
-        self.canvas.edit.selected.iter().any(|s| {
+        self.deck_view.canvas.edit.selected.iter().any(|s| {
             s == key
                 || s.as_str()
                     .strip_prefix(key.as_str())
@@ -350,7 +350,7 @@ impl Viewer {
 
     /// Selects the shape `key` on the canvas.
     fn select_shape(&mut self, key: NodeKey) {
-        self.canvas.edit.selected = vec![key];
+        self.deck_view.canvas.edit.selected = vec![key];
     }
 
     /// The names the row's selector reads for how an effect starts and what it does.
@@ -495,10 +495,15 @@ impl Viewer {
             return;
         }
         let effects = self.slide_effects();
-        let Some(slide) = self.deck().and_then(|d| d.slides.get(self.slide)) else {
+        let Some(slide) = self.deck().and_then(|d| d.slides.get(self.deck_view.slide)) else {
             return;
         };
-        let Some(drawn) = self.canvas.cache().kept(&slide.key, self.slide) else {
+        let Some(drawn) = self
+            .deck_view
+            .canvas
+            .cache()
+            .kept(&slide.key, self.deck_view.slide)
+        else {
             return;
         };
         // Each shape's tags, in the order of its effects.

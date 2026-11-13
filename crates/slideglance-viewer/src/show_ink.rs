@@ -39,7 +39,7 @@ use crate::ink_edit::now_ms;
 use crate::ink_ruler::{Edge, Ruler};
 use crate::ink_segments::{Sheet, WORK_LIMIT};
 use crate::ink_shapes::recognised;
-use crate::normal::ListMotion;
+use slideglance_panels::ListMotion;
 
 /// The most strokes a slide keeps: a stroke past it takes the place of the slide's oldest.
 pub(crate) const MAX_STROKES: usize = 1024;
