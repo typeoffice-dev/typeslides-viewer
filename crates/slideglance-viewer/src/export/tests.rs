@@ -23,6 +23,7 @@ use super::{
 };
 use crate::commands::Command;
 use crate::hosts::{ExportDialog, ViewerDialog};
+use crate::jobs::waker;
 use crate::{PdfExportError, Viewer};
 
 #[path = "../../../slideglance-canvas/tests/common/mod.rs"]
@@ -75,21 +76,28 @@ fn running(v: &mut Viewer, done: usize, total: usize) -> (Answers, Arc<AtomicBoo
     let job = v
         .export
         .jobs
-        .start(&Context::default(), "test-export", total, move |control| {
-            control.report(done);
-            reported.send(()).unwrap();
-            loop {
-                match answer.recv_timeout(Duration::from_millis(2)) {
-                    Ok(end) => return end,
-                    Err(RecvTimeoutError::Timeout) if control.cancelled() => {
-                        seen.store(true, Ordering::Relaxed);
-                        return Err(ExportCause::Interrupted);
+        .start(
+            waker(&Context::default()),
+            "test-export",
+            total,
+            move |control| {
+                control.report(done);
+                reported.send(()).unwrap();
+                loop {
+                    match answer.recv_timeout(Duration::from_millis(2)) {
+                        Ok(end) => return end,
+                        Err(RecvTimeoutError::Timeout) if control.cancelled() => {
+                            seen.store(true, Ordering::Relaxed);
+                            return Err(ExportCause::Interrupted);
+                        }
+                        Err(RecvTimeoutError::Timeout) => {}
+                        Err(RecvTimeoutError::Disconnected) => {
+                            panic!("the test dropped the answer")
+                        }
                     }
-                    Err(RecvTimeoutError::Timeout) => {}
-                    Err(RecvTimeoutError::Disconnected) => panic!("the test dropped the answer"),
                 }
-            }
-        })
+            },
+        )
         .unwrap();
     saw.recv_timeout(Duration::from_secs(2)).unwrap();
     v.export.stage = Stage::Running(Run {

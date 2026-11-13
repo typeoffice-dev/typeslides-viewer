@@ -24,6 +24,7 @@ slideglance-l10n-build = { path = "crates/slideglance-l10n-build", version = "0.
 slideglance-about-build = { path = "crates/slideglance-about-build", version = "0.1.0-preview.23" }
 slideglance-look = { path = "crates/slideglance-look", version = "0.1.0-preview.23" }
 slideglance-panels = { path = "crates/slideglance-panels", version = "0.1.0-preview.23" }
+slideglance-apphost = { path = "crates/slideglance-apphost", version = "0.1.0-preview.23" }
 # slideglance-builder, pinned to one commit. Side by side under one folder, that folder's
 # .cargo/config.toml patches these to the sibling checkout.
 slideglance-model = { git = "https://github.com/SlideGlance/slideglance-builder", rev = "20d0a310315da6d7d85794ea6dcf052de4d0db7e" }
