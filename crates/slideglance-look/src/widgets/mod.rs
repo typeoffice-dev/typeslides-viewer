@@ -9,6 +9,7 @@ mod command_bar;
 mod dialog;
 mod dropdown;
 mod field;
+mod field_compose;
 mod focus;
 mod fold;
 mod host;
