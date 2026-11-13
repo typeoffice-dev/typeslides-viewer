@@ -18,7 +18,7 @@ use crate::font_fetch::{FontPlace, GroupState};
 use crate::fonts_ui::{group_name, place_summary};
 use crate::keys;
 #[cfg(not(target_arch = "wasm32"))]
-use crate::opening::location;
+use crate::recent::location;
 
 /// What the user did in the 「글꼴」 section beside the installed fonts row.
 #[derive(Clone, Debug, PartialEq, Eq)]
