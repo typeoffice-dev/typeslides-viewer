@@ -35,8 +35,7 @@
 //! - [`CommandButton`]: a command's button where a bar places it, drawn with the look's
 //!   toolbar button, status segment or button.
 //! - [`ShortcutSheet`]: the keyboard shortcuts page.
-//! - [`SettingGroup`], [`Crumb`], [`AboutCard`]: the parts of the settings and
-//!   about pages.
+//! - [`Crumb`], [`AboutCard`]: the parts of the settings and about pages.
 //! - [`LicenseTable`]: the open-source license list.
 //!
 //! [`CATALOGUE`] lists them with the mockup helper each matches.
@@ -265,11 +264,6 @@ pub const CATALOGUE: &[ViewerWidget] = &[
         widget: "ShortcutSheet",
         parts: &["SheetGroup", "SheetRow"],
         mockup: "vwKeys (.vw-ktab .vw-kg)",
-    },
-    ViewerWidget {
-        widget: "SettingGroup",
-        parts: &[],
-        mockup: "vwSetGroup (.vw-sg, .vw-sg h4)",
     },
     ViewerWidget {
         widget: "Crumb",
