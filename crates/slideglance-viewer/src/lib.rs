@@ -61,7 +61,7 @@ mod clip;
 pub mod commands;
 pub mod comments;
 pub mod components;
-pub use components::{EffectDetail, SIDES};
+pub use slideglance_panels::widgets::{EffectDetail, SIDES};
 mod dispatch;
 mod download;
 mod draw;

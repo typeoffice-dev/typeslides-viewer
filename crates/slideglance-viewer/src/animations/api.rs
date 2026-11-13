@@ -5,6 +5,7 @@
 //! Cost: a call reads one slide's timing tree (and, for the rows' playable flags, its timeline);
 //! nothing grows with the deck and nothing is kept between calls.
 
+use slideglance_panels::effect_codes;
 use slideglance_playback::SlideTimeline;
 
 use crate::frameless::{EffectInfo, EffectsError};
@@ -46,7 +47,7 @@ impl Viewer {
             .iter()
             .enumerate()
             .map(|(i, e)| {
-                let (start, class) = Self::row_codes(&e.row);
+                let (start, class) = effect_codes(&e.row);
                 EffectInfo {
                     index: i,
                     shape: e.row.spid.clone(),
