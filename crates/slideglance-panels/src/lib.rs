@@ -19,6 +19,7 @@
 //! **Screen text.** Every text the panels show is a key of their `strings/<language>/*.ftl`
 //! ([`RESOURCES`]), which each app's localizer loads beside its own.
 
+mod animations;
 mod build_errors;
 mod changed;
 mod comments;
@@ -36,6 +37,10 @@ mod l10n {
     include!(concat!(env!("OUT_DIR"), "/l10n.rs"));
 }
 
+pub use animations::{
+    EffectTarget, PlacedTag, SlideEffect, animation_tags, effect_codes, effect_edit_names,
+    effect_items, effect_presets_named, effect_target, shape_selected, slide_effects,
+};
 pub use build_errors::{BuildError, build_errors};
 pub use changed::{CHANGED_SECONDS, ChangedMarks};
 pub use comments::{

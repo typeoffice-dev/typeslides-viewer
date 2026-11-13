@@ -150,7 +150,8 @@ fn a_typed_letter_is_one_replace_that_redraws_one_slide_with_the_caret_after_it(
                 key: note(),
                 cell: None,
                 range: TextSpan::between(typed, typed),
-                text: letter.into()
+                text: letter.into(),
+                steps: None,
             })
         );
         assert_eq!(
