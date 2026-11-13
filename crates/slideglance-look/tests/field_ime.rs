@@ -1,0 +1,250 @@
+//! An input method's composition in the text field, the one input widget of both apps: the
+//! composing text is shown and is no value until it is committed, so the owner sees one change a
+//! commit whatever the number of composing keys (the find field searches once a syllable, not
+//! once a jamo); Escape, Enter, a press in the field and keyboard focus moving to another field
+//! end it with its text kept, as `slideglance_canvas::Trigger::ending` says, and ask the platform
+//! to drop its own copy; the input method's commit of a text the field already kept is not
+//! written twice. The frames are the shapes macOS (winit) and Chrome (eframe's text agent) send,
+//! as recorded for the canvas (`slideglance-editor` crates/slideglance-ui/tests/ime).
+#![cfg(not(target_arch = "wasm32"))]
+
+mod common;
+
+use std::sync::Arc;
+
+use egui::{Event, ImeEvent, Key, Modifiers, PointerButton, Pos2, Rect, Theme, vec2};
+use egui_kittest::Harness;
+use slideglance_font::AppFonts;
+use slideglance_l10n::{Language, Localizer};
+use slideglance_look::Look;
+use slideglance_look::widgets::TextField;
+
+struct State {
+    look: Look,
+    l10n: Localizer,
+    app: Arc<AppFonts>,
+    ready: bool,
+    first: String,
+    second: String,
+    /// The frames the first field answered changed in.
+    changes: usize,
+    /// The first field's and the second's rectangles as last drawn.
+    rects: [Rect; 2],
+    focus_first: bool,
+}
+
+fn harness(first: &str) -> Harness<'static, State> {
+    let state = State {
+        look: Look::new(),
+        l10n: common::localizer(Language::Korean),
+        app: common::app_fonts(),
+        ready: false,
+        first: first.to_owned(),
+        second: String::new(),
+        changes: 0,
+        rects: [Rect::NOTHING; 2],
+        focus_first: true,
+    };
+    let mut h = Harness::builder()
+        .with_theme(Theme::Light)
+        .with_size(vec2(600.0, 120.0))
+        .build_ui_state(
+            |ui, s: &mut State| {
+                if !s.ready {
+                    let app = Arc::clone(&s.app);
+                    s.look.set_fonts(ui.ctx(), &app, Language::Korean);
+                    s.look.apply(ui.ctx());
+                    s.ready = true;
+                }
+                let name = common::copy(&s.l10n, "w-find");
+                let first = ui.add(TextField::new(&s.look, &mut s.first, name.clone(), 240.0));
+                if std::mem::take(&mut s.focus_first) {
+                    first.request_focus();
+                }
+                if first.changed() {
+                    s.changes += 1;
+                }
+                let second = ui.add(TextField::new(&s.look, &mut s.second, name, 240.0));
+                s.rects = [first.rect, second.rect];
+            },
+            state,
+        );
+    h.run();
+    h
+}
+
+/// Delivers `events` as the events of one frame.
+fn frame(h: &mut Harness<'static, State>, events: impl IntoIterator<Item = Event>) {
+    h.input_mut().events.extend(events);
+    h.run();
+}
+
+fn preedit(text: &str) -> Event {
+    Event::Ime(ImeEvent::Preedit {
+        text: text.into(),
+        active_range_chars: None,
+    })
+}
+
+fn commit(text: &str) -> Event {
+    Event::Ime(ImeEvent::Commit(text.into()))
+}
+
+fn key(key: Key) -> Event {
+    Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    }
+}
+
+fn press(h: &mut Harness<'static, State>, at: Pos2) {
+    h.hover_at(at);
+    h.run();
+    for pressed in [true, false] {
+        frame(
+            h,
+            [Event::PointerButton {
+                pos: at,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            }],
+        );
+    }
+}
+
+fn interrupted(h: &Harness<'static, State>) -> bool {
+    h.output()
+        .platform_output
+        .ime
+        .is_some_and(|ime| ime.should_interrupt_composition)
+}
+
+/// 한글 typed in two-set Korean as macOS sends it: a syllable's commit comes in the frame of the
+/// key that starts the next one.
+#[test]
+fn a_composition_is_no_value_until_it_is_committed() {
+    let mut h = harness("분기 ");
+    for text in ["ㅎ", "하", "한"] {
+        frame(&mut h, [preedit(text)]);
+        assert_eq!(h.state().first, "분기 ", "{text}: no value yet");
+    }
+    frame(
+        &mut h,
+        [preedit(""), commit("한"), preedit(""), preedit("ㄱ")],
+    );
+    assert_eq!(h.state().first, "분기 한");
+    for text in ["그", "글"] {
+        frame(&mut h, [preedit(text)]);
+        assert_eq!(h.state().first, "분기 한", "{text}");
+    }
+    frame(
+        &mut h,
+        [preedit("글 "), preedit(""), commit("글 "), preedit("")],
+    );
+    assert_eq!(h.state().first, "분기 한글 ");
+    // Seven composing keys, two commits: the owner saw two changes.
+    assert_eq!(h.state().changes, 2);
+}
+
+/// Chrome sends the commit alone, after the last preedit; Safari's page empties a composition
+/// with an empty commit.
+#[test]
+fn a_web_commit_is_one_change_and_an_empty_commit_drops_the_composition() {
+    let mut h = harness("");
+    frame(&mut h, [preedit("ㅎ")]);
+    frame(&mut h, [preedit("한")]);
+    frame(&mut h, [commit("한")]);
+    assert_eq!(h.state().first, "한");
+    frame(&mut h, [preedit("ㄱ")]);
+    frame(&mut h, [commit("")]);
+    assert_eq!(h.state().first, "한");
+    frame(&mut h, [Event::Text("a".into())]);
+    assert_eq!(
+        h.state().first,
+        "한a",
+        "the composition left nothing behind"
+    );
+    assert_eq!(h.state().changes, 2);
+}
+
+#[test]
+fn escape_ends_the_composition_with_its_text_kept_and_a_later_commit_is_not_written_twice() {
+    let mut h = harness("");
+    frame(&mut h, [preedit("한")]);
+    frame(&mut h, [key(Key::Escape)]);
+    assert_eq!(h.state().first, "한", "Escape keeps it");
+    // The input method commits what it held once it hears of it: written once.
+    h.state_mut().focus_first = true;
+    h.run();
+    frame(&mut h, [commit("한")]);
+    assert_eq!(h.state().first, "한");
+}
+
+#[test]
+fn a_commit_with_enter_in_one_frame_is_the_value_the_enter_reads() {
+    let mut h = harness("");
+    frame(&mut h, [preedit("한")]);
+    frame(
+        &mut h,
+        [preedit(""), commit("한"), preedit(""), key(Key::Enter)],
+    );
+    assert_eq!(h.state().first, "한");
+}
+
+#[test]
+fn a_press_in_the_field_ends_the_composition_where_it_stands() {
+    let mut h = harness("분기");
+    frame(&mut h, [preedit("한")]);
+    let rect = h.state().rects[0];
+    press(&mut h, Pos2::new(rect.left() + 8.0, rect.center().y));
+    assert_eq!(h.state().first, "분기한", "kept where it stood");
+    // The press asked the platform to drop its own copy (the frame of the press).
+    // What is composed next goes where the press put the cursor, the kept syllable once.
+    frame(&mut h, [preedit("ㄱ")]);
+    frame(&mut h, [preedit(""), commit("ㄱ")]);
+    assert_eq!(
+        h.state().first.matches('한').count(),
+        1,
+        "{}",
+        h.state().first
+    );
+    assert_eq!(h.state().first.chars().count(), 4, "{}", h.state().first);
+}
+
+#[test]
+fn the_platform_is_asked_to_drop_its_composition_when_the_field_ends_it() {
+    let mut h = harness("");
+    frame(&mut h, [preedit("한")]);
+    assert!(!interrupted(&h));
+    let rect = h.state().rects[0];
+    let at = Pos2::new(rect.right() - 8.0, rect.center().y);
+    h.hover_at(at);
+    h.run();
+    // One frame only: the frame of the press.
+    h.input_mut().events.push(Event::PointerButton {
+        pos: at,
+        button: PointerButton::Primary,
+        pressed: true,
+        modifiers: Modifiers::NONE,
+    });
+    h.step();
+    assert!(interrupted(&h), "interrupted in the frame that ended it");
+    assert_eq!(h.state().first, "한");
+}
+
+#[test]
+fn focus_moving_to_another_field_commits_the_composition() {
+    let mut h = harness("");
+    frame(&mut h, [preedit("한")]);
+    let rect = h.state().rects[1];
+    press(&mut h, rect.center());
+    assert_eq!(h.state().first, "한", "kept in the field it was typed in");
+    frame(&mut h, [preedit("가")]);
+    frame(&mut h, [preedit(""), commit("가")]);
+    assert_eq!(h.state().second, "가");
+    assert_eq!(h.state().first, "한");
+}

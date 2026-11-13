@@ -1,8 +1,11 @@
 //! The text field: 26 points high, a `#C8C8C8` border, and when it has the focus the accent
-//! border with a ring of the light accent (viewer.md 「위젯」 글자 칸).
+//! border with a ring of the light accent (viewer.md 「위젯」 글자 칸). It is the one input
+//! widget of both apps: an input method's composition in it follows the canvas's rules
+//! (`field_compose`), so the owner's value changes only when a composition is committed.
 
 use std::sync::Arc;
 
+use egui::response::Flags;
 use egui::{
     Align2, CornerRadius, CursorIcon, FontFamily, FontId, Frame, Galley, Margin, Rect, Response,
     Role, Sense, Shape, Stroke, StrokeKind, TextEdit, Ui, UiBuilder, Widget, WidgetInfo, pos2,
@@ -10,6 +13,7 @@ use egui::{
 };
 use slideglance_l10n::ScreenText;
 
+use super::field_compose::FieldComposition;
 use crate::Look;
 use crate::form::Metrics;
 use crate::icons::{Icon, IconSize};
@@ -92,6 +96,7 @@ impl<'a> TextField<'a> {
 impl Widget for TextField<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let height = HEIGHT.max(Metrics::of(ui).min_target);
+        let edit_id = ui.next_auto_id().with("text");
         let (rect, _) = ui.allocate_exact_size(vec2(self.width, height), Sense::hover());
         let frame = ui.painter().add(Shape::Noop);
         let ring = ui.painter().add(Shape::Noop);
@@ -116,8 +121,12 @@ impl Widget for TextField<'_> {
         });
         let inner = Rect::from_min_max(pos2(left, rect.top()), pos2(right, rect.bottom()));
         let font = FontId::new(text::BODY, FontFamily::Proportional);
-        let empty = self.text.is_empty();
-        let edit = TextEdit::singleline(self.text)
+        let mut composing = FieldComposition::load(ui, edit_id);
+        composing.before(ui, edit_id, inner, self.text);
+        // The hint gives way to a composition as it does to a value.
+        let empty = self.text.is_empty() && !composing.composing();
+        let edit = TextEdit::singleline(composing.shown())
+            .id(edit_id)
             .password(self.masked)
             .frame(Frame::NONE)
             .font(font)
@@ -126,10 +135,18 @@ impl Widget for TextField<'_> {
             .margin(Margin::ZERO)
             .align(Align2::LEFT_CENTER);
         let mut child = ui.new_child(UiBuilder::new().max_rect(inner));
-        let response = child
-            .add_enabled(self.enabled, edit)
-            .on_hover_cursor(CursorIcon::Text);
+        let output = child.add_enabled_ui(self.enabled, |ui| edit.show(ui)).inner;
+        let mut response = output.response.response.on_hover_cursor(CursorIcon::Text);
         let focused = response.has_focus();
+        let value = composing.after(ui, focused, output.cursor_range);
+        // Changed only when the value the owner holds changes: a composing key changes what
+        // the field shows, not its value.
+        let changed = value != *self.text;
+        response.flags.set(Flags::CHANGED, changed);
+        if changed {
+            *self.text = value;
+        }
+        composing.store(ui, edit_id);
         // The hint is drawn here rather than by the text edit, which would shorten it: the
         // toolbar widens the field to its hint instead (viewer.md 「위젯」: widgets never cut
         // the app's words).
