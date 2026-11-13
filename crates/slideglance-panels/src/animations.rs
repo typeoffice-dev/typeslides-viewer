@@ -288,8 +288,9 @@ pub enum EffectTarget {
 }
 
 /// How an effect added on slide `slide` of the build `shown` names the shape `selected` (a key
-/// of the drawing); none when the shape is written inside a function component, which other
-/// calls share, or is not the slide's.
+/// of the drawing); none when the shape is not the slide's, or is written where one edit of it
+/// would change more than this shape: inside a function component the slide calls, or once for
+/// several shapes (a `map`). Reads the slide's own sites only.
 #[must_use]
 pub fn effect_target(shown: &Shown, slide: usize, selected: &NodeKey) -> Option<EffectTarget> {
     let deck = &shown.built()?.deck;
@@ -304,16 +305,14 @@ pub fn effect_target(shown: &Shown, slide: usize, selected: &NodeKey) -> Option<
         .collect::<Result<_, _>>()
         .ok()?;
     let sites = shown.sites()?;
-    let site = &sites
-        .shapes
-        .iter()
-        .find(|s| s.part == PartRef::Slide(slide) && s.location == location)?
-        .site;
+    let part = PartRef::Slide(slide);
+    let site = &sites.shape_at(part, &location)?.site;
     if let Some(key) = site.element.as_ref().and_then(|e| e.key.clone()) {
         return Some(EffectTarget::Key(key));
     }
-    match (&site.source, site.call_stack.is_empty()) {
-        (Some(source), true) => Some(EffectTarget::Written(source.clone())),
-        _ => None,
-    }
+    let source = site.source.as_ref()?;
+    let slide_calls = &sites.slides.get(slide)?.call_stack;
+    let once = site.call_stack == *slide_calls
+        && sites.written_through(part, source, &site.call_stack) == 1;
+    once.then(|| EffectTarget::Written(source.clone()))
 }
