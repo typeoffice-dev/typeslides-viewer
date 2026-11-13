@@ -364,6 +364,18 @@ fn the_size_tokens_are_viewer_mds() {
             ],
         ),
         (
+            &["창", "애니메이션 창 보존된 효과 표시"],
+            vec![
+                format!("글자 {}", number(animations::MARK_TEXT)),
+                format!("좌우 여백 {}", number(animations::MARK_PAD)),
+                format!("둥근 모서리 {}", animations::MARK_RADIUS),
+                format!("이름 뒤 {}", number(animations::ROW_GAP)),
+                hex(animations::MARK_INK),
+                hex(animations::MARK_EDGE),
+                hex(animations::MARK_FILL),
+            ],
+        ),
+        (
             &["창", "슬라이드 목록 첫 미리 보기"],
             vec![
                 format!("위 {}", number(slides::LIST_FIRST)),
