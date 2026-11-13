@@ -20,18 +20,27 @@
 //! ([`RESOURCES`]), which each app's localizer loads beside its own.
 
 mod build_errors;
+mod changed;
 mod env;
+mod list;
 mod sections;
 mod shown;
 mod view;
+pub mod widgets;
 
 mod l10n {
     include!(concat!(env!("OUT_DIR"), "/l10n.rs"));
 }
 
 pub use build_errors::{BuildError, build_errors};
+pub use changed::{CHANGED_SECONDS, ChangedMarks};
 pub use env::PanelEnv;
 pub use l10n::{RESOURCES, keys};
+pub use list::{
+    LIST_GAP, ListMotion, ListState, MenuRow, SlideListAnswer, SlideListOptions, SlideMenu,
+    SorterState, THUMBNAIL_WIDTH, TileMenu, TileParts, list_leading, list_sections, shown_in_show,
+    slide_list, targets_of, tile_menu, tile_parts, toggle_fold,
+};
 pub use sections::{SlideRun, slide_runs};
 pub use shown::{Shown, ShownBuilt};
 pub use view::DeckView;

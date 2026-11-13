@@ -1,16 +1,16 @@
 //! The normal view: the toolbar and the status bar (each laid out by the command table), the
 //! slide list and the slide, and the find across the slides.
 
-use std::mem;
-use std::ops::Range;
+use std::collections::BTreeSet;
+use std::sync::Arc;
 
-use egui::{Context, Key, Modifiers, Response, TextureId, Ui, Vec2, vec2};
-use slideglance_canvas::{Ahead, Canvas, CanvasError, Mode, Need, Playing, ZOOM_STEPS, Zoom};
+use egui::{Context, Key, Modifiers, Response, Ui, Vec2, vec2};
+use slideglance_canvas::{Canvas, CanvasError, Mode, Playing, ZOOM_STEPS, Zoom};
 use slideglance_l10n::Args;
 use slideglance_look::Icon;
 use slideglance_look::form::{Form, WidthClass};
 use slideglance_look::palette::colors_of;
-use slideglance_look::tokens::slides::{FIT_MARGIN, LIST_HEADER_GAP, SECTION_INSET, SLIDE_SHADOW};
+use slideglance_look::tokens::slides::{FIT_MARGIN, SLIDE_SHADOW};
 use slideglance_look::tokens::touch;
 use slideglance_look::tokens::window::{NOTES_MIN, SLIDE_LIST_WIDTH};
 use slideglance_look::wheel::{Pages, Turn};
@@ -31,9 +31,9 @@ use crate::commands::{
 };
 use crate::components::{
     BuildFailure, ErrorRow, FailedSlide, NumberPlace, PendingSlide, Place, SlideScrollBars,
-    SlideTile, thumbnail_height,
+    SlideTile,
 };
-use crate::hiding::tile_menu;
+use crate::hiding::slide_menu_rows;
 use crate::hosts::StatusPopover;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::keys::VIEWER_SLIDES_NO_DECK_TITLE;
@@ -41,8 +41,7 @@ use crate::keys::{
     VIEWER_COMMAND_ZOOM_FIT, VIEWER_COMMAND_ZOOM_IN, VIEWER_COMMAND_ZOOM_OUT, VIEWER_FIND_CLOSE,
     VIEWER_FIND_COUNT, VIEWER_FIND_HIT, VIEWER_FIND_NONE, VIEWER_SLIDE_POSITION,
     VIEWER_SLIDES_EMPTY_TITLE, VIEWER_SLIDES_EMPTY_TITLE__HINT, VIEWER_SLIDES_NOT_BUILT_TITLE,
-    VIEWER_SLIDES_STATE_CHANGED, VIEWER_SLIDES_STATE_FAILED, VIEWER_SLIDES_STATE_HIDDEN,
-    VIEWER_SLIDES_STATE_HITS, VIEWER_ZOOM_SLIDER,
+    VIEWER_ZOOM_SLIDER,
 };
 use crate::keys::{
     VIEWER_FONTS_INSTALLED_TURN_OFF, VIEWER_SLIDES_BUILD_FAILED_TITLE,
@@ -58,9 +57,11 @@ use crate::keys::{
 };
 use crate::reason;
 use crate::refusal::ReadingBar;
-use crate::{THUMBNAIL_WIDTH, View, Viewer, shown_in_show};
+use crate::{THUMBNAIL_WIDTH, View, Viewer};
 use slideglance_panels::Shown;
-use slideglance_panels::slide_runs;
+use slideglance_panels::{
+    LIST_GAP, PanelEnv, SlideListAnswer, SlideListOptions, list_leading, slide_list,
+};
 
 /// What was pressed on the status bar's right group.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -77,53 +78,6 @@ pub(crate) struct StatusAnchors {
     installed: Option<Response>,
     /// 「받지 않은 글꼴 n」, whose press brings the confirmation bar back.
     missing: Option<Response>,
-}
-
-/// What a slide's preview shows for what the canvas answered of it.
-pub(crate) struct TileParts {
-    pub picture: Option<TextureId>,
-    /// Still being drawn, or waiting for faces on their way: hatched.
-    pub pending: bool,
-    /// Could not be drawn: `image_off`.
-    pub failed: bool,
-    /// Waits for a font group the user has to confirm: `text_font`.
-    pub no_font: bool,
-}
-
-/// The parts of a preview for `ahead`; `waits` tells whether a slide waiting for groups waits
-/// for one the user has to confirm, so its preview is marked with the fonts icon, while one
-/// whose faces are on their way stays hatched (viewer.md 「글꼴」).
-pub(crate) fn tile_parts(ahead: Ahead, waits: impl Fn(&[String]) -> bool) -> TileParts {
-    let (picture, pending, failed, no_font) = match ahead {
-        Ahead::Drawn(t) | Ahead::Standing(t) => (Some(t), false, false, false),
-        Ahead::Waiting => (None, true, false, false),
-        Ahead::Failed(CanvasError::Render(RenderError::Waiting(groups))) => match waits(&groups) {
-            true => (None, false, false, true),
-            false => (None, true, false, false),
-        },
-        Ahead::Failed(_) => (None, false, true, false),
-    };
-    TileParts {
-        picture,
-        pending,
-        failed,
-        no_font,
-    }
-}
-
-/// The space between two previews of the slide list.
-const LIST_GAP: f32 = 18.0;
-
-/// The space the slide list leaves above its first section or preview, and under each section
-/// header (viewer.md 「치수」 슬라이드 목록 · 첫 미리 보기). A first section's header stands
-/// [`SECTION_INSET`] below the list's top; a list with no header above its first preview leaves
-/// the same two spaces, so the preview stands where it does under a header less the header's own
-/// height.
-fn list_leading(first_is_named: bool) -> (f32, f32) {
-    match first_is_named {
-        true => (SECTION_INSET, LIST_HEADER_GAP),
-        false => (SECTION_INSET + LIST_HEADER_GAP, LIST_HEADER_GAP),
-    }
 }
 
 /// What a toolbar button means: a command of the table, or the phone find bar's 「닫기」.
@@ -232,54 +186,6 @@ fn center_size(layout: &WindowLayout<'_>) -> Vec2 {
     layout.available_size()
 }
 
-/// How a list of previews moved from one frame to the next: the rows it showed last, which
-/// way it last scrolled, and whether the last frame showed other rows than the one before.
-#[derive(Clone, Debug, Default)]
-pub(crate) struct ListMotion {
-    last: Range<usize>,
-    down: bool,
-    pub(crate) moved: bool,
-    /// Whether the list's next frame scrolls it back to its start.
-    from_top: bool,
-}
-
-impl ListMotion {
-    /// Makes the list's next frame start from its top: another presentation opened over it.
-    pub(crate) fn start_from_top(&mut self) {
-        self.from_top = true;
-    }
-
-    /// Whether the list's frame now drawn starts from its top; asked once for each opening.
-    pub(crate) fn take_top(&mut self) -> bool {
-        mem::take(&mut self.from_top)
-    }
-
-    /// After a frame that showed the rows `shown` of `count`, `screenful` rows being one screen:
-    /// the rows to draw next, a screenful past the end the list last scrolled toward, nearest
-    /// first, then a screenful past the other end.
-    pub(crate) fn ahead(
-        &mut self,
-        shown: &Range<usize>,
-        screenful: usize,
-        count: usize,
-    ) -> Vec<usize> {
-        self.moved = *shown != self.last;
-        if shown.start != self.last.start {
-            self.down = shown.start > self.last.start;
-        }
-        self.last = shown.clone();
-        if shown.is_empty() {
-            return Vec::new();
-        }
-        let after = shown.end..(shown.end + screenful).min(count);
-        let before = shown.start.saturating_sub(screenful)..shown.start;
-        match self.down {
-            true => after.chain(before.rev()).collect(),
-            false => before.rev().chain(after).collect(),
-        }
-    }
-}
-
 impl Viewer {
     /// The normal view.
     pub(crate) fn normal(&mut self, ui: &mut Ui) {
@@ -303,7 +209,7 @@ impl Viewer {
             return;
         }
         let now = ctx.input(|i| i.time);
-        self.changed.follow(now, &ctx);
+        self.deck_view.changed.follow(now, &ctx);
         self.follow_flash(now, &ctx);
         if self.page.is_none()
             && !self.query.is_empty()
@@ -925,141 +831,43 @@ impl Viewer {
         })
     }
 
-    /// The slide list: the previews on the screen drawn ahead ([`Need::Shown`]), hatched
-    /// until they land, and a screenful past each end of them asked for next
-    /// ([`Need::Ahead`]), the way it last scrolled first. `across`, it is the strip under the
-    /// slide: the same previews side by side, 160 wide with their numbers under them
-    /// (viewer.md 「터치 치수」 슬라이드 띠).
+    /// The slide list ([`slideglance_panels::slide_list`]), or the hatched previews while a
+    /// presentation's first build runs; `across`, it is the strip under the slide. A press on a
+    /// preview picks it ([`Viewer::pick_slide`]); a row of its menu runs through the command table.
     pub(crate) fn slide_list(&mut self, ui: &mut Ui, across: bool) {
-        if self.shown.is_none() {
+        let Some(shown) = &self.shown else {
             self.pending_list(ui, across);
             return;
-        }
-        let (Some(session), Some(Ok(_))) =
-            (&self.shown, self.shown.as_ref().and_then(Shown::deck_fonts))
-        else {
-            return;
-        };
-        let Some(built) = session.built() else {
-            return;
-        };
-        let deck = &built.deck;
-        if deck.slides.is_empty() {
-            return;
-        }
-        let (width, slide_height) = self.deck_view.canvas.cache().size_ahead(deck, 0);
-        let preview = match across {
-            true => touch::STRIP_PREVIEW.x,
-            false => THUMBNAIL_WIDTH,
-        };
-        let height = thumbnail_height(preview, width, slide_height);
-        let size = vec2(preview, height);
-        let runs = slide_runs(deck);
-        let sections = self.list_sections(&runs, |run| run.len);
-        let scale = f64::from(preview * ui.ctx().pixels_per_point()) / width.max(1.0);
-        let extent = match across {
-            true => preview + touch::STRIP_GAP,
-            false => height + LIST_GAP,
-        };
-        let place = match across {
-            true => NumberPlace::BelowCentred,
-            false => NumberPlace::Beside,
         };
         let copy = self.enabled(Command::CopySlideLocation);
-        let counts: Vec<usize> = (0..deck.slides.len()).map(|i| self.hits_on(i)).collect();
-        let hits_on = |i: usize| counts.get(i).copied().unwrap_or(0);
+        let notation = Notation::of(ui.ctx());
+        let (l10n, hits) = (&self.l10n, &self.hits);
+        let deck = shown.built().map(|b| Arc::clone(&b.deck));
+        let menu = |targets: &BTreeSet<usize>| match &deck {
+            Some(deck) => slide_menu_rows(l10n, notation, deck, targets, copy),
+            None => Vec::new(),
+        };
+        let hits_on = |slide: usize| hits.iter().filter(|h| h.slide == slide).count();
         let downloads = &self.font_downloads;
         let waits = |groups: &[String]| groups.iter().any(|g| downloads.missing(g));
-        let (canvas, l10n, chosen) = (&mut self.deck_view.canvas, &self.l10n, self.deck_view.slide);
-        let (look, chosen_set, changed) = (&self.look, &self.picked, &self.changed);
-        let notation = Notation::of(ui.ctx());
-        let mut picked = None;
-        let mut menu = None;
-        let mut list = SectionedList::new(look, "slide list", &sections, extent);
-        // The list follows the slide shown: when it is another slide than the one the list was
-        // last scrolled to, the list scrolls to it (a slide already in view moves nothing).
-        let follow = (self.list_followed != Some(chosen)).then_some(chosen);
-        self.list_followed = Some(chosen);
-        list = list.scroll_to(follow).from_top(self.list_motion.take_top());
-        match across {
-            true => list = list.across().inset(touch::STRIP_INSET),
-            false => {
-                let (top, gap) = list_leading(runs.first().is_some_and(|run| run.name.is_some()));
-                list = list.top(top).header_gap(gap);
-            }
-        }
-        let list = list.show(ui, |ui, row| {
-            let index = row.index;
-            let shown =
-                canvas
-                    .cache_mut()
-                    .picture_ahead(ui.ctx(), deck, index, scale, Need::Shown, false);
-            let TileParts {
-                picture,
-                pending,
-                failed,
-                no_font,
-            } = tile_parts(shown, waits);
-            let hidden = !shown_in_show(deck, index);
-            let hits = hits_on(index);
-            let just_changed = changed.holds(&deck.slides[index].key);
-            let mut states = Vec::new();
-            if hidden {
-                states.push(l10n.text(VIEWER_SLIDES_STATE_HIDDEN));
-            }
-            if failed {
-                states.push(l10n.text(VIEWER_SLIDES_STATE_FAILED));
-            }
-            if hits > 0 {
-                states.push(l10n.text_with(
-                    VIEWER_SLIDES_STATE_HITS,
-                    &Args::new().number("count", hits as f64),
-                ));
-            }
-            if just_changed {
-                states.push(l10n.text(VIEWER_SLIDES_STATE_CHANGED));
-            }
-            let tile = SlideTile::new(picture, size, l10n.number(index as f64 + 1.0, Some(0)))
-                .look(look)
-                .number_place(place)
-                .pending(pending)
-                .failed(failed.then_some(look))
-                .no_font(no_font.then_some(look))
-                .chosen(index == chosen || chosen_set.contains(&index))
-                .hidden(hidden)
-                .hits((hits > 0).then(|| l10n.number(hits as f64, Some(0))))
-                .changed(just_changed.then(|| l10n.text(VIEWER_SLIDES_STATE_CHANGED)))
-                .states(states);
-            let response = ui.add(tile);
-            if response.clicked() {
-                picked = Some((index, ui.input(|i| i.modifiers)));
-            }
-            if let Some(asked) = tile_menu(
-                look, l10n, notation, &response, deck, chosen_set, chosen, index, copy,
-            ) {
-                menu = Some(asked);
-            }
-        });
+        let env = PanelEnv {
+            look: &self.look,
+            l10n,
+            form: self.form,
+            waits: &waits,
+        };
+        let options = SlideListOptions {
+            across,
+            hits: &hits_on,
+            menu: &menu,
+        };
+        let answers = slide_list(ui, shown, &mut self.deck_view, &env, &options);
         let ctx = ui.ctx().clone();
-        for index in self
-            .list_motion
-            .ahead(&list.shown, list.screenful, deck.slides.len())
-        {
-            let _ = self.deck_view.canvas.cache_mut().picture_ahead(
-                &ctx,
-                deck,
-                index,
-                scale,
-                Need::Ahead,
-                false,
-            );
-        }
-        self.fold_pressed(&runs, list);
-        if let Some((index, modifiers)) = picked {
-            self.pick_slide(index, modifiers);
-        }
-        if let Some(menu) = menu {
-            self.tile_menu_pressed(&ctx, menu);
+        for answer in answers {
+            match answer {
+                SlideListAnswer::Pick { slide, modifiers } => self.pick_slide(slide, modifiers),
+                SlideListAnswer::Menu { slide, row } => self.tile_menu_pressed(&ctx, slide, row),
+            }
         }
     }
 
@@ -1129,7 +937,7 @@ impl Viewer {
         let ctx = ui.ctx().clone();
         self.follow_theme(ui);
         let now = ctx.input(|i| i.time);
-        self.changed.follow(now, &ctx);
+        self.deck_view.changed.follow(now, &ctx);
         self.follow_flash(now, &ctx);
         WindowLayout::new(ui, "normal").body(Surface::Workspace, |ui| self.slide_view(ui));
     }

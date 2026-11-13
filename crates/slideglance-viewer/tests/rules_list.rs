@@ -8,7 +8,8 @@ use std::time::{Duration, Instant};
 use egui::Role;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_l10n::{Args, Language, Localizer};
-use slideglance_viewer::keys::{VIEWER_SLIDE_POSITION, VIEWER_SLIDES_STATE_HIDDEN};
+use slideglance_panels::keys::VIEWER_SLIDES_STATE_HIDDEN;
+use slideglance_viewer::keys::VIEWER_SLIDE_POSITION;
 use slideglance_viewer::{THUMBNAIL_WIDTH, resources};
 use support::{Framed, deck_in, framed, framed_unrun, scratch, settle, viewer_in};
 

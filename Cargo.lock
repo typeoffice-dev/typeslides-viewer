@@ -5476,6 +5476,7 @@ name = "slideglance-panels"
 version = "0.1.0-preview.23"
 dependencies = [
  "egui",
+ "egui_kittest",
  "slideglance-canvas",
  "slideglance-doc",
  "slideglance-font",

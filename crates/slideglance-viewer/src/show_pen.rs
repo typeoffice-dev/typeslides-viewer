@@ -44,11 +44,11 @@ use crate::keys::{
     VIEWER_SHOW_COLOR_YELLOW, VIEWER_SHOW_WIDTH_MEDIUM, VIEWER_SHOW_WIDTH_THICK,
     VIEWER_SHOW_WIDTH_THIN,
 };
-use crate::normal::ListMotion;
 use crate::pointer_path::Stretch;
 use crate::settings::{EraserSize, InkColour, LaserColour, Settings};
 use crate::show_ink::{Blank, InkColor, Nib, ShowInk, SlideZoom, Stroke, Tool, Width};
 use crate::{View, Viewer, shown_in_show};
+use slideglance_panels::ListMotion;
 
 /// The names of the pen's colours, in the order of `slideglance_look::tokens::show::INK_COLORS`.
 const INK_COLOR_NAMES: [TextKey; 6] = [

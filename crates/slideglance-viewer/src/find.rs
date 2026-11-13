@@ -310,11 +310,6 @@ impl Viewer {
             .collect()
     }
 
-    /// The number of hits on each slide, which the slide list's badges show.
-    pub(crate) fn hits_on(&self, slide: usize) -> usize {
-        self.hits.iter().filter(|h| h.slide == slide).count()
-    }
-
     /// Takes the theme `ui` draws in, marking the hits again in its colours when it changed.
     pub(crate) fn follow_theme(&mut self, ui: &Ui) {
         let theme: Theme = ui.ctx().theme();

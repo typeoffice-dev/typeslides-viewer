@@ -1,15 +1,24 @@
 //! The view state the panels of one window share (viewer.md 「공용 패널」 `DeckView`): the slide
-//! shown and the window's one canvas state, whose slide pictures the centre slide, the previews
-//! and the notes are drawn from. It holds no session: an app makes one for each presentation it
-//! opens and lets it go when the presentation closes.
+//! shown, the slides picked, the sections folded, what the slide list and the sorter keep, the
+//! slides marked 「방금 바뀜」, and the window's one canvas state, whose slide pictures the centre
+//! slide, the previews and the notes are drawn from. It holds no session.
 //!
 //! One build reaches it once ([`DeckView::rebuilt`]): the canvas drops the slides the build
-//! changed, and nothing else is made again.
+//! changed and the picks keep to the slides the deck still has; nothing else is made again.
 //!
-//! Bound: the canvas state's ([`slideglance_canvas::SlideCache`], the notes and played caches).
+//! Bound: the canvas state's ([`slideglance_canvas::SlideCache`], the notes and played caches),
+//! the picked slides (at most the deck's slide count), the folded sections (at most the deck's
+//! sections) and the marks [`ChangedMarks`] bounds.
 
+use std::collections::BTreeSet;
+
+use egui::Modifiers;
 use slideglance_canvas::CanvasState;
 use slideglance_session::PartChanges;
+
+use crate::changed::ChangedMarks;
+use crate::list::{ListState, SorterState, targets_of};
+use crate::shown::Shown;
 
 /// What the panels of one window share while a presentation is open.
 #[derive(Default)]
@@ -17,19 +26,68 @@ pub struct DeckView {
     /// The slide shown, from 0. In a show, the slide the show stands on, or the last one it
     /// showed while it shows its end.
     pub slide: usize,
+    /// The slides picked in the slide list or in the sorter besides the one shown.
+    pub picked: BTreeSet<usize>,
+    /// The names of the deck's sections folded under their headers in the slide list and the
+    /// sorter alike.
+    pub folded: Vec<String>,
+    /// What the slide list keeps between frames.
+    pub list: ListState,
+    /// What the sorter keeps between frames.
+    pub sorter: SorterState,
+    /// The slides that just changed from outside.
+    pub changed: ChangedMarks,
     /// The window's canvas: the slide pictures, the notes drawings and the played slides every
     /// view draws through, one bound and one invalidation for all of them.
     pub canvas: CanvasState,
 }
 
 impl DeckView {
-    /// After a build that changed `changes`: the canvas drops the slides it changed, which every
-    /// view then draws again from the new build. Whether the build changed a slide.
-    pub fn rebuilt(&mut self, changes: &PartChanges) -> bool {
+    /// After a build of `shown` that changed `changes`: the canvas drops the slides it changed,
+    /// which every view then draws again from the new build, and the picks keep to the slides
+    /// the deck still has. Whether the build changed a slide.
+    pub fn rebuilt(&mut self, shown: &Shown, changes: &PartChanges) -> bool {
+        let count = shown.built().map_or(0, |b| b.deck.slides.len());
+        self.picked.retain(|&i| i < count);
         let changed = !changes.is_empty();
         if changed {
             self.canvas.invalidate(changes.all, &changes.slides);
         }
         changed
+    }
+
+    /// A press on the slide `index` of a list, with `modifiers` held: adds it to the picked
+    /// slides or takes it out (⌘), or picks the slides from the one shown to it (⇧); a plain
+    /// press picks it alone, and answers it as the slide to show.
+    pub fn pick(&mut self, index: usize, modifiers: Modifiers) -> Option<usize> {
+        if modifiers.command {
+            if self.picked.is_empty() {
+                self.picked.insert(self.slide);
+            }
+            if !self.picked.remove(&index) {
+                self.picked.insert(index);
+            }
+            if self.picked.len() == 1 && self.picked.contains(&self.slide) {
+                self.picked.clear();
+            }
+            None
+        } else if modifiers.shift {
+            let (from, to) = (self.slide.min(index), self.slide.max(index));
+            self.picked = (from..=to).collect();
+            None
+        } else {
+            self.picked.clear();
+            Some(index)
+        }
+    }
+
+    /// A list's slide menu opened on `slide`: the slide is picked alone unless it is one of the
+    /// slides the menu acts on; the slide to show then.
+    pub fn menu_opened(&mut self, slide: usize) -> Option<usize> {
+        if targets_of(&self.picked, self.slide).contains(&slide) {
+            return None;
+        }
+        self.picked.clear();
+        Some(slide)
     }
 }

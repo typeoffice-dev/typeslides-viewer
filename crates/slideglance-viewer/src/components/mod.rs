@@ -2,9 +2,6 @@
 //! widgets (viewer.md 「위젯」). A screen draws these and the look's widgets and nothing else;
 //! when the editor needs one of these it moves into `slideglance-look`.
 //!
-//! - [`SlideTile`]: a slide's preview with its number, in the slide list and the sorter. The
-//!   picture is the canvas's texture; the tile places it and draws its border and marks.
-//! - [`PendingSlide`]: the hatched place of a slide whose picture is still being drawn.
 //! - [`NotesView`]: the speaker notes of the slide shown, as the canvas drew them.
 //! - [`FindResults`]: the find's results list over the slide area.
 //! - [`CommentsList`]: the comments pane's header, steps and thread cards.
@@ -59,7 +56,6 @@ mod settings_parts;
 mod shortcut_sheet;
 mod show_bar;
 mod show_layers;
-mod slide_tile;
 
 pub use animations::{
     AnimationList, AnimationNames, AnimationTag, AnimationsAnswer, EditNames, EditPane,
@@ -88,8 +84,9 @@ pub(crate) use show_layers::{
     BlankScreen, GridKey, GridSlide, InkLayer, InkPick, ReplayLayer, RulerView, ShowGrid,
     ShowMenuPressed, ShowMenuRow, effect_color, long_press_menu, show_menu, tool_menu,
 };
-pub(crate) use slide_tile::thumbnail_height;
-pub use slide_tile::{NUMBER_COLUMN, NumberPlace, PendingSlide, SlideTile};
+pub use slideglance_panels::widgets::{
+    NUMBER_COLUMN, NumberPlace, PendingSlide, SlideTile, thumbnail_height,
+};
 
 #[cfg(test)]
 mod gallery;
@@ -136,16 +133,6 @@ pub struct ViewerWidget {
 
 /// Every widget of this module.
 pub const CATALOGUE: &[ViewerWidget] = &[
-    ViewerWidget {
-        widget: "SlideTile",
-        parts: &["NumberPlace"],
-        mockup: "vwThumbs (.vw-thumbs .th) and the sorter's tiles",
-    },
-    ViewerWidget {
-        widget: "PendingSlide",
-        parts: &[],
-        mockup: "vwThumbs's pending preview (.vw-thumbs .vw-ph)",
-    },
     ViewerWidget {
         widget: "FailedSlide",
         parts: &[],

@@ -1,0 +1,169 @@
+//! The gallery of the panels' own widgets: every widget of [`CATALOGUE`] drawn in its variants
+//! and states with the look's UI fonts, a snapshot of each written to `tests/snapshots/`
+//! (`UPDATE_SNAPSHOTS=1` writes them anew), and a widget this module defines but the catalogue
+//! or the gallery lacks fails a test.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use egui::{Color32, ColorImage, Frame, TextureHandle, TextureOptions, Theme, Ui, vec2};
+use egui_kittest::Harness;
+use slideglance_font::AppFonts;
+use slideglance_l10n::{Key, Language, Localizer};
+use slideglance_look::Look;
+use slideglance_look::palette::colors;
+use slideglance_look::widgets::Surface;
+
+use super::{CATALOGUE, NumberPlace, PendingSlide, SlideTile, test_app_fonts, test_resources};
+
+/// Which snapshot draws which widget of the catalogue.
+const GALLERY: &[(&str, &[&str])] = &[("viewer_slide_tiles", &["SlideTile", "PendingSlide"])];
+
+struct State {
+    look: Look,
+    l10n: Localizer,
+    app: Arc<AppFonts>,
+    picture: Option<TextureHandle>,
+}
+
+fn harness(
+    width: f32,
+    height: f32,
+    mut draw: impl FnMut(&mut Ui, &mut State) + 'static,
+) -> Harness<'static, State> {
+    let state = State {
+        look: Look::new(),
+        l10n: Localizer::new(Language::Korean, &test_resources()),
+        app: test_app_fonts(),
+        picture: None,
+    };
+    let mut h = Harness::builder()
+        .with_theme(Theme::Light)
+        .with_size(vec2(width, height))
+        .build_ui_state(
+            move |ui, s: &mut State| {
+                if s.look.fonts().is_none() {
+                    let app = Arc::clone(&s.app);
+                    s.look.set_fonts(ui.ctx(), &app, Language::Korean);
+                }
+                s.look.apply_once(ui.ctx());
+                draw(ui, s);
+            },
+            state,
+        );
+    h.run();
+    h
+}
+
+/// A slide picture standing in for the canvas's: a plain 16:9 image.
+fn picture(ui: &Ui, s: &mut State) -> TextureHandle {
+    s.picture
+        .get_or_insert_with(|| {
+            let image = ColorImage::new(
+                [160, 90],
+                vec![Color32::from_rgb(0xDD, 0xE6, 0xF3); 160 * 90],
+            );
+            ui.ctx()
+                .load_texture("gallery slide", image, TextureOptions::LINEAR)
+        })
+        .clone()
+}
+
+#[test]
+fn slide_tiles_snapshot() {
+    let mut h = harness(1360.0, 340.0, |ui, s| {
+        let texture = picture(ui, s).id();
+        let number = |n: f64| s.l10n.number(n, Some(0));
+        Frame::new()
+            .fill(Surface::Panel.fill(colors(ui)))
+            .show(ui, |ui| {
+                ui.set_min_size(ui.available_size());
+                ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing.x = 24.0;
+                    let size = vec2(160.0, 90.0);
+                    ui.add(SlideTile::new(Some(texture), size, number(1.0)));
+                    ui.add(SlideTile::new(Some(texture), size, number(2.0)).chosen(true));
+                    ui.add(SlideTile::new(Some(texture), size, number(3.0)).hidden(true));
+                    ui.add(
+                        SlideTile::new(None, size, number(4.0)).number_place(NumberPlace::Below),
+                    );
+                    ui.add(SlideTile::new(None, size, number(5.0)).pending(true));
+                    ui.add(SlideTile::new(None, size, number(6.0)).failed(Some(&s.look)));
+                    ui.allocate_ui(size, |ui| ui.add(PendingSlide));
+                });
+                ui.add_space(24.0);
+                ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing.x = 24.0;
+                    let size = vec2(160.0, 90.0);
+                    let look = &s.look;
+                    let hits = Some(s.l10n.number(3.0, Some(0)));
+                    let changed = Some(s.l10n.text(Key::message("viewer-slides-state-changed")));
+                    ui.add(
+                        SlideTile::new(Some(texture), size, number(6.0))
+                            .look(look)
+                            .hits(hits.clone()),
+                    );
+                    ui.add(
+                        SlideTile::new(Some(texture), size, number(7.0))
+                            .look(look)
+                            .changed(changed.clone()),
+                    );
+                    ui.add(
+                        SlideTile::new(Some(texture), size, number(8.0))
+                            .look(look)
+                            .hits(hits)
+                            .changed(changed),
+                    );
+                    ui.add(
+                        SlideTile::new(Some(texture), size, number(9.0))
+                            .look(look)
+                            .hidden(true),
+                    );
+                    ui.add(SlideTile::new(None, size, number(10.0)).failed(Some(look)));
+                });
+            });
+    });
+    h.snapshot("viewer_slide_tiles");
+}
+
+#[test]
+fn every_panel_widget_is_catalogued_and_in_the_gallery() {
+    let snapshots = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/snapshots");
+    let drawn: Vec<&str> = GALLERY
+        .iter()
+        .flat_map(|(_, w)| w.iter().copied())
+        .collect();
+    for entry in CATALOGUE {
+        assert!(
+            drawn.contains(&entry.widget),
+            "{} is in no gallery snapshot",
+            entry.widget
+        );
+    }
+    for (name, _) in GALLERY {
+        assert!(
+            snapshots.join(format!("{name}.png")).is_file(),
+            "the gallery names {name}, which no snapshot wrote"
+        );
+    }
+    let source = [include_str!("mod.rs"), include_str!("slide_tile.rs")].concat();
+    let defined: Vec<&str> = source
+        .lines()
+        .filter_map(|l| {
+            let rest = l
+                .strip_prefix("pub struct ")
+                .or_else(|| l.strip_prefix("pub enum "))?;
+            rest.split(|c: char| !c.is_alphanumeric() && c != '_')
+                .next()
+        })
+        .filter(|name| *name != "PanelWidget")
+        .collect();
+    for name in defined {
+        assert!(
+            CATALOGUE
+                .iter()
+                .any(|e| e.widget == name || e.parts.contains(&name)),
+            "{name} is defined in the widget module but not in its CATALOGUE"
+        );
+    }
+}

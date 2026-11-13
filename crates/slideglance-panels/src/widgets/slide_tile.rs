@@ -335,7 +335,7 @@ impl Widget for PendingSlide {
 }
 
 /// Hatches `rect`: stripes of [`slides::PENDING_WIDTH`] in two greys at 135 degrees.
-pub(super) fn hatch(painter: &Painter, rect: Rect) {
+pub fn hatch(painter: &Painter, rect: Rect) {
     let painter = painter.with_clip_rect(rect.intersect(painter.clip_rect()));
     painter.rect_filled(
         rect,
@@ -390,7 +390,7 @@ const SLIDE_ASPECT: (f64, f64) = (914_400.0 / 51_206_400.0, 51_206_400.0 / 914_4
 /// How tall a preview `preview_width` points wide stands for a slide `width` × `height`: the
 /// slide's aspect within [`SLIDE_ASPECT`], or 3:4 when the size gives none.
 #[must_use]
-pub(crate) fn thumbnail_height(preview_width: f32, width: f64, height: f64) -> f32 {
+pub fn thumbnail_height(preview_width: f32, width: f64, height: f64) -> f32 {
     let aspect = height / width;
     let aspect = match aspect.is_finite() && aspect > 0.0 {
         true => aspect.clamp(SLIDE_ASPECT.0, SLIDE_ASPECT.1),

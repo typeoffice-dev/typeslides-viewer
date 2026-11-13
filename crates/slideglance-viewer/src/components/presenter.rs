@@ -11,6 +11,7 @@ use egui::{
 use slideglance_l10n::ScreenText;
 use slideglance_look::tokens::{AS_DRAWN, DISABLED_OPACITY, presenter as p, show};
 use slideglance_look::{Icon, IconSize, Look};
+use slideglance_panels::widgets::hatch;
 
 /// The icon texture drawn for an icon `side` points large: the smallest of the look's sizes at
 /// least that large, else the largest.
@@ -459,7 +460,7 @@ impl Widget for StripTile {
                 let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
                 painter.image(texture, picture, uv, tint);
             }
-            None => super::slide_tile::hatch(painter, picture),
+            None => hatch(painter, picture),
         }
         painter.rect_stroke(
             picture,
