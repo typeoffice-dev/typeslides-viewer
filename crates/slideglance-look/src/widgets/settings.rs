@@ -1,14 +1,16 @@
 //! The settings row: its name and description on the left, its value on the right (viewer.md
-//! 「위젯」 설정 행).
+//! 「위젯」 설정 행), and the group of rows under its title, which the viewer's settings and the
+//! editor's options both draw.
 
 use egui::{
-    Align, FontFamily, FontId, Layout, Rect, Response, Role, Sense, Stroke, Ui, UiBuilder, pos2,
-    vec2,
+    Align, FontFamily, FontId, Label as EguiLabel, Layout, Rect, Response, RichText, Role, Sense,
+    Stroke, Ui, UiBuilder, pos2, vec2,
 };
 use slideglance_l10n::ScreenText;
 
 use super::{Checkbox, describe, name};
 use crate::Look;
+use crate::fonts::bold;
 use crate::form::Form;
 use crate::palette::colors;
 use crate::tokens::settings::*;
@@ -197,5 +199,41 @@ impl SettingRow {
             describe(&response, d);
         }
         (response, inner)
+    }
+}
+
+/// A group of settings: its title, bold, with the rows it holds drawn by the caller, and the
+/// space that keeps it from the next group (mockup `.vw-sg`).
+#[derive(Debug)]
+pub struct SettingGroup {
+    title: Option<ScreenText>,
+}
+
+impl SettingGroup {
+    /// A group with no title.
+    #[must_use]
+    pub fn untitled() -> Self {
+        SettingGroup { title: None }
+    }
+
+    /// A group titled `title`.
+    #[must_use]
+    pub fn titled(title: ScreenText) -> Self {
+        SettingGroup { title: Some(title) }
+    }
+
+    /// Draws the group, its rows drawn by `rows`.
+    pub fn show<R>(self, ui: &mut Ui, rows: impl FnOnce(&mut Ui) -> R) -> R {
+        if let Some(title) = &self.title {
+            let rich = RichText::new(title.as_str())
+                .size(GROUP_TITLE)
+                .family(bold())
+                .color(colors(ui).ink);
+            ui.add(EguiLabel::new(rich).selectable(false).extend());
+            ui.add_space(GROUP_TITLE_GAP);
+        }
+        let inner = rows(ui);
+        ui.add_space(GROUP_GAP);
+        inner
     }
 }

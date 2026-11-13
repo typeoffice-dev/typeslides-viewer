@@ -44,6 +44,7 @@ w-open-at-start = At startup
 w-start-page = Show the start page
 w-page-title = Save
 w-notes-pane = Show the notes pane
+w-language-group = Language
 w-language-row = Display language
 w-language-description = The language of menus, buttons and messages. Slide content and exported PDFs do not change.
 w-system-language = Use the system language (English)

@@ -165,6 +165,11 @@ pub const CATALOGUE: &[CatalogueEntry] = &[
         mockup: "vwSetRow (parts/70-viewer.js, .vw-sr) and, as `checkbox`, vwSetCheck (.vw-sr.vw-chk)",
     },
     CatalogueEntry {
+        widget: "SettingGroup",
+        parts: &[],
+        mockup: "vwSetGroup (parts/70-viewer.js, .vw-sg, .vw-sg h4)",
+    },
+    CatalogueEntry {
         widget: "SideMenu",
         parts: &["SideMenuEntry", "SideMenuAnswer"],
         mockup: "vwSettings's .bs-menu (template.html .bs-menu, .bs-menu span, span.on, hr)",

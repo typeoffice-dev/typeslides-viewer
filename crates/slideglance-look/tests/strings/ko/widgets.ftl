@@ -44,6 +44,7 @@ w-open-at-start = 시작할 때
 w-start-page = 시작 쪽 표시
 w-page-title = 저장
 w-notes-pane = 발표자 노트 창 표시
+w-language-group = 언어
 w-language-row = 표시 언어
 w-language-description = 메뉴, 단추, 메시지에 쓰는 언어입니다. 슬라이드 내용과 내보낸 PDF는 바뀌지 않습니다.
 w-system-language = 시스템 언어 사용(한국어)
