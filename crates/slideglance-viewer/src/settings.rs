@@ -2,7 +2,8 @@
 //! the app data ([`crate::app_data`]) in two documents.
 //!
 //! - [`DisplayLanguage`] (`language.json`): the UI language, `null` for the system language.
-//!   The editor reads and writes the same document, so the language is one value for both apps.
+//!   The editor reads and writes the same document, so the language is one value for both apps;
+//!   the document is `slideglance-apphost`'s.
 //! - [`Settings`] (`settings.json`): the viewer's own values. A value only appears here when a
 //!   part of the viewer reads it; the settings page shows no setting before something does.
 //!
@@ -12,6 +13,7 @@
 
 use egui::ThemePreference;
 use serde::{Deserialize, Serialize};
+pub use slideglance_apphost::language::{DisplayLanguage, LANGUAGE_FILE, LANGUAGE_SCHEMA};
 use slideglance_canvas::ZOOM_STEPS;
 use slideglance_l10n::{Language, Message, choose};
 use slideglance_look::form::StatusBarSize;
@@ -19,10 +21,6 @@ use slideglance_look::form::StatusBarSize;
 use crate::Viewer;
 use crate::app_data::{Document, Fallback, Notified};
 use crate::keys;
-
-/// The name of the language document's file and its schema version.
-pub const LANGUAGE_FILE: &str = "language.json";
-pub const LANGUAGE_SCHEMA: u32 = 1;
 
 /// The name of the viewer's settings file and its schema version.
 pub const SETTINGS_FILE: &str = "settings.json";
@@ -33,43 +31,6 @@ pub const RECENT_COUNTS: [usize; 3] = [5, 10, 20];
 
 /// The count the start page shows until the settings say otherwise.
 pub const DEFAULT_RECENT_COUNT: usize = 10;
-
-/// The display language the user chose: one of [`Language::CHOOSABLE`] by its tag, or none,
-/// which follows the system's languages.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct DisplayLanguage {
-    language: Option<String>,
-}
-
-impl DisplayLanguage {
-    /// The language chosen, `None` for the system language.
-    #[must_use]
-    pub fn chosen(&self) -> Option<Language> {
-        let tag = self.language.as_deref()?;
-        Language::CHOOSABLE.into_iter().find(|l| l.tag() == tag)
-    }
-
-    /// The document that chooses `language`; the system language for `None`.
-    #[must_use]
-    pub fn of(language: Option<Language>) -> Self {
-        DisplayLanguage {
-            language: language.map(|l| l.tag().to_owned()),
-        }
-    }
-}
-
-impl Document for DisplayLanguage {
-    const NAME: &'static str = LANGUAGE_FILE;
-    const SCHEMA: u32 = LANGUAGE_SCHEMA;
-
-    /// A tag that names no language the user can choose is the system language.
-    fn bound(&mut self) {
-        if self.chosen().is_none() {
-            self.language = None;
-        }
-    }
-}
 
 impl Notified for DisplayLanguage {
     fn fallback_message(fallback: &Fallback) -> Message {
@@ -807,22 +768,6 @@ mod tests {
             };
             settings.bound();
             assert_eq!(settings.recent_count, bound, "{stored}");
-        }
-    }
-
-    #[test]
-    fn a_language_tag_the_user_cannot_choose_is_the_system_language() {
-        for (tag, chosen) in [
-            ("ko", Some(Language::Korean)),
-            ("en", Some(Language::English)),
-            ("en-XA", None),
-            ("fr", None),
-        ] {
-            let mut document = DisplayLanguage {
-                language: Some(tag.to_owned()),
-            };
-            document.bound();
-            assert_eq!(document.chosen(), chosen, "{tag}");
         }
     }
 

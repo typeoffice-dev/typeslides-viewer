@@ -11,10 +11,16 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_author::edit::EffectEdit;
 use slideglance_doc::ENTRY;
-use slideglance_l10n::Language;
+use slideglance_l10n::{Language, Localizer};
+use slideglance_panels::keys::{
+    VIEWER_ANIMATIONS_ADD, VIEWER_ANIMATIONS_DELAY, VIEWER_ANIMATIONS_DELETE,
+    VIEWER_ANIMATIONS_DURATION, VIEWER_ANIMATIONS_EARLIER, VIEWER_ANIMATIONS_EFFECT_FLYIN,
+    VIEWER_ANIMATIONS_LATER, VIEWER_ANIMATIONS_OPTIONS, VIEWER_ANIMATIONS_START,
+    VIEWER_ANIMATIONS_TIMING,
+};
 use slideglance_session::Session;
 use slideglance_viewer::commands::Command;
-use slideglance_viewer::{EffectDetail, Viewer};
+use slideglance_viewer::{EffectDetail, Viewer, resources};
 use support::motion::MotionDeck;
 use support::{Framed, common, framed, scratch, settle};
 
@@ -137,18 +143,18 @@ fn the_timing_section_shows_the_values_the_host_gave() {
 #[test]
 fn every_edit_text_is_in_both_languages() {
     for language in [Language::Korean, Language::English] {
-        let l10n = slideglance_l10n::Localizer::new(language, &slideglance_viewer::resources());
+        let l10n = Localizer::new(language, &resources());
         for key in [
-            slideglance_viewer::keys::VIEWER_ANIMATIONS_DELETE,
-            slideglance_viewer::keys::VIEWER_ANIMATIONS_EARLIER,
-            slideglance_viewer::keys::VIEWER_ANIMATIONS_LATER,
-            slideglance_viewer::keys::VIEWER_ANIMATIONS_ADD,
-            slideglance_viewer::keys::VIEWER_ANIMATIONS_OPTIONS,
-            slideglance_viewer::keys::VIEWER_ANIMATIONS_TIMING,
-            slideglance_viewer::keys::VIEWER_ANIMATIONS_START,
-            slideglance_viewer::keys::VIEWER_ANIMATIONS_DELAY,
-            slideglance_viewer::keys::VIEWER_ANIMATIONS_DURATION,
-            slideglance_viewer::keys::VIEWER_ANIMATIONS_EFFECT_FLYIN,
+            VIEWER_ANIMATIONS_DELETE,
+            VIEWER_ANIMATIONS_EARLIER,
+            VIEWER_ANIMATIONS_LATER,
+            VIEWER_ANIMATIONS_ADD,
+            VIEWER_ANIMATIONS_OPTIONS,
+            VIEWER_ANIMATIONS_TIMING,
+            VIEWER_ANIMATIONS_START,
+            VIEWER_ANIMATIONS_DELAY,
+            VIEWER_ANIMATIONS_DURATION,
+            VIEWER_ANIMATIONS_EFFECT_FLYIN,
         ] {
             assert!(!l10n.text(key).as_str().is_empty(), "{language:?}");
         }

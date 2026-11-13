@@ -54,10 +54,7 @@ mod shortcut_sheet;
 mod show_bar;
 mod show_layers;
 
-pub use animations::{
-    AnimationList, AnimationNames, AnimationTag, AnimationsAnswer, EditNames, EditPane,
-    EffectDetail, EffectItem, PaneEdit, SIDES, class_icon, tag_places,
-};
+pub use animations::{AnimationList, AnimationNames, AnimationsAnswer, EditPane, PaneEdit};
 pub(crate) use command_button::{CommandButton, Place};
 pub(crate) use failure::{BuildFailure, ErrorRow, FailedSlide};
 pub(crate) use font_table::{FontGroupRow, FontGroupState, FontGroupTable};

@@ -144,6 +144,7 @@ impl Session {
                 origin: Origin::Edit,
                 changes,
                 parts: Vec::new(),
+                mark: None,
             };
             let back = entry.apply(&mut self.files)?;
             let touched = entry.files();
@@ -161,6 +162,7 @@ impl Session {
             origin: Origin::Edit,
             changes,
             parts: Vec::new(),
+            mark: None,
         };
         let back = entry.apply(&mut self.files)?;
         let touched = entry.files();
