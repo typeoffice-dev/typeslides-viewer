@@ -21,6 +21,7 @@
 //! another slide redraws only its strip preview, and the next slide when it is that one. The
 //! strip asks the canvas only for the previews it shows.
 
+use slideglance_panels::keys::VIEWER_SLIDE_POSITION;
 use std::mem::swap;
 use std::sync::Arc;
 use std::time::Duration;
@@ -47,8 +48,8 @@ use crate::components::{
 use crate::keys::{
     VIEWER_NOTES_EMPTY_MESSAGE, VIEWER_PRESENTER_CLOCK_NAME, VIEWER_PRESENTER_ELAPSED_NAME,
     VIEWER_PRESENTER_END_LABEL, VIEWER_PRESENTER_NEXT_HEADING, VIEWER_PRESENTER_PAUSED,
-    VIEWER_PRESENTER_PROGRESS_NAME, VIEWER_READING_TITLE, VIEWER_SHOW_AT_END,
-    VIEWER_SLIDE_POSITION, VIEWER_SLIDES_SHOWN, VIEWER_WINDOW_TITLE,
+    VIEWER_PRESENTER_PROGRESS_NAME, VIEWER_READING_TITLE, VIEWER_SHOW_AT_END, VIEWER_SLIDES_SHOWN,
+    VIEWER_WINDOW_TITLE,
 };
 use crate::play::Drawn;
 use crate::settings::ShowDisplay;

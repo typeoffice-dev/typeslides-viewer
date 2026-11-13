@@ -4,6 +4,7 @@
 //! tests share ([`export`]) and a finger on a harness ([`touch`]).
 #![allow(dead_code)]
 
+use slideglance_panels::keys::VIEWER_ZOOM_SLIDER;
 use std::fs::{File, OpenOptions};
 use std::io::{Cursor, Read, Write};
 use std::path::{Path, PathBuf};
@@ -40,7 +41,7 @@ use slideglance_viewer::app_data::AppData;
 use slideglance_viewer::commands::{Command, STATUS_BAR, Slot};
 use slideglance_viewer::font_store::FontStore;
 use slideglance_viewer::keys::{
-    VIEWER_COMMAND_ZOOM_FIT, VIEWER_COMMAND_ZOOM_IN, VIEWER_COMMAND_ZOOM_OUT, VIEWER_ZOOM_SLIDER,
+    VIEWER_COMMAND_ZOOM_FIT, VIEWER_COMMAND_ZOOM_IN, VIEWER_COMMAND_ZOOM_OUT,
 };
 use slideglance_viewer::{Viewer, resources};
 use zip::write::SimpleFileOptions;

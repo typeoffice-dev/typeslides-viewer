@@ -21,6 +21,7 @@
 mod pseudo;
 mod support;
 
+use slideglance_panels::keys::VIEWER_STATUS_LANGUAGE;
 use std::path::Path;
 
 use egui::{
@@ -36,7 +37,7 @@ use slideglance_look::tokens::toolbar::TOOLBAR_HEIGHT;
 use slideglance_look::tokens::window::{TITLE_BAR_HEIGHT, WINDOW_BUTTONS_WIDTH};
 use slideglance_viewer::keys::{
     VIEWER_COMMAND_FIND, VIEWER_COMMAND_OPEN, VIEWER_FIND_NONE, VIEWER_NOTES_PANE_NAME,
-    VIEWER_READING_TITLE, VIEWER_STATUS_LANGUAGE, VIEWER_TITLE_READ_ONLY, VIEWER_WINDOW_TITLE,
+    VIEWER_READING_TITLE, VIEWER_TITLE_READ_ONLY, VIEWER_WINDOW_TITLE,
 };
 use slideglance_viewer::settings::Appearance;
 use slideglance_viewer::{View, Viewer, resources};

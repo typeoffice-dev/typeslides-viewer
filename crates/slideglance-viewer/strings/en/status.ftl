@@ -1,7 +1,4 @@
-# The status bar's segments: the UI language, named in itself (its native name fills $name),
-# and the indicators, shown only while they hold.
-
-viewer-status-language = { $name }
+# The status bar's segments: the indicators, shown only while they hold.
 
 viewer-status-building = Making slides · { $number }/{ $count }
 viewer-status-editing = Being edited in { $name }
@@ -16,4 +13,3 @@ viewer-status-importing = Importing the PPTX
 viewer-status-running = Reading the presentation
 viewer-status-laying-out = Laying out the slides
 viewer-status-snapshot = Presentation as opened
-viewer-status-errors = Errors { $count }

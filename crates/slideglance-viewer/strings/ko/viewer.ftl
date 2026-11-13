@@ -3,7 +3,6 @@
 viewer-window-title = SlideGlance Viewer
 
 ## Navigation and zoom
-viewer-slide-position = 슬라이드 { $number }/{ $count }
 viewer-slide-hidden = { $number } (숨김)
 viewer-hide-failed = 슬라이드를 숨기거나 표시하지 못했습니다. { $reason }
 viewer-signature-dropped = 이 파일은 디지털 서명이 있고, 이 변경으로 서명 대상 파트가 바뀌어 서명을 제거했습니다.
@@ -11,8 +10,6 @@ viewer-hide-memory = 이 프레젠테이션은 파일에 저장되지 않으므�
 viewer-ink-failed = 잉크를 저장하지 못했습니다. { $reason }
 viewer-ink-memory = 이 프레젠테이션은 파일에 저장되지 않으므로 잉크는 이 창을 닫으면 사라집니다.
 viewer-ink-full = 이 슬라이드에는 잉크를 더 그릴 수 없습니다.
-viewer-zoom-percent = { $percent }%
-viewer-zoom-slider = 확대/축소
 viewer-find-hit = { $index }/{ $count }
 viewer-find-count = { $count }개 찾음
 viewer-find-none = 결과 없음

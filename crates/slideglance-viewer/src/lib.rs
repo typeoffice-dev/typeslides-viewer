@@ -1566,17 +1566,13 @@ impl Viewer {
         self.notice.as_ref().map(|n| self.l10n.message(n))
     }
 
-    /// The scale the normal view shows its slide at, as a percentage; `None` before a fitted
-    /// slide was first drawn.
-    fn zoom_label(&self) -> Option<ScreenText> {
-        let scale = match self.deck_view.canvas.zoom {
-            Zoom::Fit => self.fitted?,
-            Zoom::Scale(s) => s,
-        };
-        Some(self.l10n.text_with(
-            keys::VIEWER_ZOOM_PERCENT,
-            &Args::new().number("percent", (f64::from(scale) * 100.0).round()),
-        ))
+    /// The scale the normal view shows its slide at, which the zoom control names as a
+    /// percentage; `None` before a fitted slide was first drawn.
+    fn zoom_scale(&self) -> Option<f32> {
+        match self.deck_view.canvas.zoom {
+            Zoom::Fit => self.fitted,
+            Zoom::Scale(s) => Some(s),
+        }
     }
 }
 
