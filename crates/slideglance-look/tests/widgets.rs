@@ -23,12 +23,12 @@ use slideglance_l10n::{Key, Language, Localizer, ScreenText};
 use slideglance_look::form::{Form, InputKind};
 use slideglance_look::tokens::show;
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
-use slideglance_look::widgets::page::info_page_with_side;
+use slideglance_look::widgets::page::{info_page, info_page_with_side};
 use slideglance_look::widgets::{
     Bar, Button, CATALOGUE, Checkbox, ContextRow, Dialog, DialogButton, DialogHost, DialogKind,
     DialogSpec, Drawer, Edge, FindField, Label, ListSection, MenuItem, MenuKind, MessageBar,
-    MessageHost, MessageKind, Notice, PopoverHost, RecentEntry, RecentKind, RecentList, Report,
-    ReportRow, ReportSection, SectionName, SectionedList, SettingRow, Sheet, SideMenu,
+    MessageHost, MessageKind, Notice, PageTitle, PopoverHost, RecentEntry, RecentKind, RecentList,
+    Report, ReportRow, ReportSection, SectionName, SectionedList, SettingRow, Sheet, SideMenu,
     SideMenuAnswer, SideMenuEntry, StartAction, StartPage, StatusSegment, StatusState, Surface,
     TextField, TitleBar, Tone, Toolbar, ToolbarButton, ToolbarCommand, ToolbarItem, VariantAxis,
     VariantBar, WarningLine, WindowLayout, ZoomNames, ZoomSlider, button_row, context_menu,
@@ -1836,6 +1836,7 @@ const GALLERY: &[(&str, &[&str])] = &[
         "info_page_side",
         &["info_page_with_side", "SettingRow", "Label"],
     ),
+    ("page_title", &["info_page", "PageTitle", "Label"]),
     (
         "window_layout",
         &[
@@ -1980,6 +1981,19 @@ fn info_page_with_a_side_column_snapshot() {
     finish(&mut h, "info_page_side");
 }
 
+/// An information page's title above its first paragraph.
+#[test]
+fn page_title_snapshot() {
+    let mut h = harness(900.0, 160.0, 1.0, |ui, s| {
+        let l10n = &s.l10n;
+        info_page(ui, |ui| {
+            ui.add(PageTitle(copy(l10n, "w-page-title")));
+            ui.add(Label::new(copy(l10n, "w-language-description")).wrap());
+        });
+    });
+    finish(&mut h, "page_title");
+}
+
 /// Every frame of the gallery drawn in the pseudo language (English stretched 1.4 times), in
 /// Korean and in English: no text is cut, runs off the screen or lies over another.
 #[test]
@@ -2040,6 +2054,7 @@ fn every_gallery_frame_fits_in_every_language() {
             "info_page_with_a_side_column_snapshot",
             info_page_with_a_side_column_snapshot,
         ),
+        ("page_title_snapshot", page_title_snapshot),
         (
             "start_page_in_a_small_window_snapshot",
             start_page_in_a_small_window_snapshot,
