@@ -44,6 +44,8 @@ breaking change to it. Versions follow the workspace's.
   (`BrowserPoll::read`, every `QUIET`) and enter through `Session::take_outside`, which the
   desktop's watch uses too. `SessionError::Locked` builds on every target; `SessionError::Browser`
   is the browser's refusal. `QUIET` builds on every target.
+- `BrowserFolder::private_names()` lists the deck folders of the origin private file system, and
+  `BrowserFolder::remove_private(name)` removes one with its files (wasm).
 - `SlideKeys`, the slides of a build by key and by slide layout, held by the session
   (`Session::slide_keys`) and shared by `Snapshot::slide_keys` until a build changes the slide count
   or the key or slide layout at an index. The session reads a build's changes from the slides the
