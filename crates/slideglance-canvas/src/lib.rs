@@ -64,8 +64,9 @@ pub use drawn::{
     Ahead, CacheWork, CanvasError, DRAWN_LIMIT, DrawnSlide, PICTURE_BUDGET, SlideCache,
 };
 pub use edit::{
-    Attach, Composition, Drag, Dragged, EditState, Editing, End, Ending, Flip, Handle, Intent,
-    SITE_REACH, Settled, Side, Steps, Trigger, UNSETTLED_LIMIT, Unsettled, UnsettledEdits, Words,
+    Attach, Composer, Composition, Drag, Dragged, EditState, Editing, End, Ended, Ending, Flip,
+    Handle, Intent, SITE_REACH, Settled, Side, Steps, Trigger, UNSETTLED_LIMIT, Unsettled,
+    UnsettledEdits, Words, trigger_of,
 };
 pub use fonts::DeckFonts;
 pub use handle::ROTATION_REACH;
