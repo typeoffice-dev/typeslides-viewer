@@ -322,6 +322,7 @@ pub struct StartPage<'a> {
     l10n: &'a Localizer,
     recent: &'a [RecentEntry],
     row_menu: Option<ScreenText>,
+    hint: Option<ScreenText>,
 }
 
 impl<'a> StartPage<'a> {
@@ -333,7 +334,16 @@ impl<'a> StartPage<'a> {
             l10n,
             recent,
             row_menu: None,
+            hint: None,
         }
+    }
+
+    /// Says `hint` beside 「찾아보기…」 in place of the drop hint, for an app whose 「찾아보기…」
+    /// opens something else or that takes no drop (the web editor).
+    #[must_use]
+    pub fn hint(mut self, hint: ScreenText) -> Self {
+        self.hint = Some(hint);
+        self
     }
 
     /// Gives each row of the recent list a shortcut menu of one item named `item`
@@ -354,7 +364,10 @@ impl<'a> StartPage<'a> {
             let mut action = None;
             // The drop hint stands beside 「찾아보기…」 while it fits there on one line, and
             // under it, wrapped at the column, when it does not.
-            let hint = self.l10n.text(keys::LOOK_START_DROP);
+            let hint = self
+                .hint
+                .clone()
+                .unwrap_or_else(|| self.l10n.text(keys::LOOK_START_DROP));
             let column = ui.available_width();
             let one_line = line(
                 ui,
