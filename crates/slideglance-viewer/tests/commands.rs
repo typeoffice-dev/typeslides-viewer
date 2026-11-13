@@ -1254,7 +1254,7 @@ fn every_entry_point_runs_a_command_through_dispatch() {
         ("show.rs", "self.run(ui.ctx(), command)"),
         ("show.rs", "self.run(&ctx, command)"),
         ("normal.rs", "Some(Pressed::Command(command)) => {"),
-        ("normal.rs", "Some(StatusPress::Command(command)) => {"),
+        ("normal.rs", "StatusPress::Command(command) => {"),
         ("normal.rs", "self.run(ctx, command)"),
         ("normal.rs", "self.swiped(ui.ctx(), swipe)"),
         ("gestures.rs", "Some(command) => self.run(ctx, command)"),
