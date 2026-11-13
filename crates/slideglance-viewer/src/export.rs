@@ -31,7 +31,7 @@ use slideglance_pdf::{PdfError, PdfOutput, Undrawn, UndrawnKind};
 
 use crate::Viewer;
 use crate::hosts::{ExportDialog, ViewerDialog};
-use crate::jobs::{JobControl, JobEnd, JobId, JobRunner};
+use crate::jobs::{self, JobControl, JobEnd, JobId, JobRunner};
 use crate::keys;
 use crate::pdf::{Notices, PdfExportError, build_pdf, exported_slides};
 use crate::settings::PdfFolder;
@@ -561,12 +561,12 @@ impl Viewer {
         };
         let total = snapshot.page_count();
         let replace = form.replace;
-        let started =
-            self.export
-                .jobs
-                .start(ctx, "slideglance-pdf-export", total, move |control| {
-                    run(&snapshot, &target, replace, control)
-                });
+        let started = self.export.jobs.start(
+            jobs::waker(ctx),
+            "slideglance-pdf-export",
+            total,
+            move |control| run(&snapshot, &target, replace, control),
+        );
         match started {
             Ok(job) => self.export.stage = Stage::Running(Run { form, total, job }),
             Err(_) => {
@@ -580,7 +580,7 @@ impl Viewer {
 
     /// Takes the end of a running export, and asks for the next look while it runs.
     pub(crate) fn poll_export(&mut self, ctx: &Context) {
-        let ends = self.export.jobs.poll(ctx);
+        let ends = jobs::poll(&mut self.export.jobs, ctx);
         let Stage::Running(run) = &self.export.stage else {
             return;
         };
