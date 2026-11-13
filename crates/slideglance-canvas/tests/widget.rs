@@ -334,3 +334,38 @@ fn a_drag_moves_by_the_distance_from_where_the_press_landed_though_the_pointer_m
         other => panic!("{other:?}"),
     }
 }
+
+#[test]
+fn an_arrow_moves_one_screen_point_and_option_turns_the_element_a_step() {
+    let mut h = harness(Mode::Edit);
+    h.run();
+    let (key, _) = smallest(h.state());
+    let t = h.state().transform.unwrap();
+    let at = off_words(h.state(), &key);
+    click(&mut h, at, Modifiers::NONE);
+    h.key_press(Key::ArrowRight);
+    h.run();
+    let scale = f64::from(t.scale);
+    match h.state().intents.last() {
+        Some(Intent::Move { keys, dx, dy }) => {
+            assert_eq!(keys, slice::from_ref(&key));
+            assert!((dx * scale - 1.0).abs() < 1e-9, "{dx} at {scale}");
+            assert_eq!(*dy, 0.0);
+        }
+        other => panic!("{other:?}"),
+    }
+    h.key_press_modifiers(Modifiers::ALT, Key::ArrowRight);
+    h.run();
+    assert!(
+        matches!(h.state().intents.last(), Some(Intent::Rotate { key: k, rotation }) if *k == key && *rotation == 15.0),
+        "{:?}",
+        h.state().intents.last()
+    );
+    h.key_press_modifiers(Modifiers::ALT, Key::ArrowLeft);
+    h.run();
+    assert!(
+        matches!(h.state().intents.last(), Some(Intent::Rotate { rotation, .. }) if *rotation == 345.0),
+        "{:?}",
+        h.state().intents.last()
+    );
+}

@@ -412,8 +412,10 @@ fn an_arrow_along_the_flow_trades_a_row_item_with_its_neighbour_and_across_it_do
     // The free shape is nudged.
     click(&mut h, (22.0, 13.5));
     key(&mut h, Key::ArrowRight);
+    // One screen point at the scale the slide is drawn at.
+    let scale = f64::from(h.state().transform.unwrap().scale);
     assert!(
-        matches!(last(&h), Intent::Move { dx, .. } if dx == 1.0),
+        matches!(last(&h), Intent::Move { dx, .. } if (dx * scale - 1.0).abs() < 1e-9),
         "{:?}",
         last(&h)
     );
