@@ -32,6 +32,8 @@
 //! `Icon::ALL.len()` x [`IconSize::ALL`] x [`Scale::ALL`] textures of at most 96 x 96 pixels
 //! (the largest size at 2x), and held until the look is dropped.
 
+#[cfg(all(feature = "fit", not(target_arch = "wasm32")))]
+pub mod fit;
 pub mod fonts;
 pub mod form;
 pub mod gesture;

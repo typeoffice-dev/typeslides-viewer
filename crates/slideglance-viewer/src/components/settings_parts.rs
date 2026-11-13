@@ -1,6 +1,7 @@
-//! The parts of the settings and about pages that only the viewer draws: a group of settings
-//! under its title, the breadcrumb above the license list and the about card. The page's title
-//! is the look's ([`PageTitle`]), which the editor's 파일 tab draws too.
+//! The parts of the settings and about pages that only the viewer draws: the breadcrumb above
+//! the license list and the about card. The page's title and a group of settings under its
+//! title are the look's ([`PageTitle`], [`SettingGroup`]), which the editor's 파일 tab draws
+//! too.
 
 use egui::{
     Align, FontFamily, FontId, Label as EguiLabel, Layout, Rect, RichText, Role, Sense, Ui,
@@ -10,44 +11,10 @@ use slideglance_l10n::ScreenText;
 use slideglance_look::fonts::bold;
 use slideglance_look::form::Form;
 use slideglance_look::palette::colors;
-use slideglance_look::tokens::{about, settings, text};
+use slideglance_look::tokens::{about, text};
 use slideglance_look::widgets::Logo;
-pub(crate) use slideglance_look::widgets::PageTitle;
+pub(crate) use slideglance_look::widgets::{PageTitle, SettingGroup};
 use slideglance_look::{Icon, IconSize, Look};
-
-/// A group of settings: its title, bold, with the rows it holds drawn by the caller, and the
-/// space that keeps it from the next group (mockup `.vw-sg`).
-#[derive(Debug)]
-pub(crate) struct SettingGroup {
-    title: Option<ScreenText>,
-}
-
-impl SettingGroup {
-    /// A group with no title.
-    pub(crate) fn untitled() -> Self {
-        SettingGroup { title: None }
-    }
-
-    /// A group titled `title`.
-    pub(crate) fn titled(title: ScreenText) -> Self {
-        SettingGroup { title: Some(title) }
-    }
-
-    /// Draws the group, its rows drawn by `rows`.
-    pub(crate) fn show<R>(self, ui: &mut Ui, rows: impl FnOnce(&mut Ui) -> R) -> R {
-        if let Some(title) = &self.title {
-            let rich = RichText::new(title.as_str())
-                .size(settings::GROUP_TITLE)
-                .family(bold())
-                .color(colors(ui).ink);
-            ui.add(EguiLabel::new(rich).selectable(false).extend());
-            ui.add_space(settings::GROUP_TITLE_GAP);
-        }
-        let inner = rows(ui);
-        ui.add_space(settings::GROUP_GAP);
-        inner
-    }
-}
 
 /// The path above a page one level down: the parent's name as a link, an arrow and the page's
 /// own name (mockup `.vw-crumb`). Says whether the parent was pressed.

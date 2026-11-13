@@ -61,6 +61,7 @@ web-time.workspace = true
 slideglance-l10n-build.workspace = true
 
 [dev-dependencies]
+slideglance-look = { workspace = true, features = ["fit"] }
 unicode-normalization.workspace = true
 cfb.workspace = true
 slideglance-l10n-build.workspace = true

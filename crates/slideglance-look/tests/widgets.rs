@@ -28,12 +28,12 @@ use slideglance_look::widgets::{
     Bar, Button, CATALOGUE, Checkbox, ContextRow, Dialog, DialogButton, DialogHost, DialogKind,
     DialogSpec, Drawer, Edge, FindField, Label, ListSection, MenuItem, MenuKind, MessageBar,
     MessageHost, MessageKind, Notice, PageTitle, PopoverHost, RecentEntry, RecentKind, RecentList,
-    Report, ReportRow, ReportSection, SectionName, SectionedList, SettingRow, Sheet, SideMenu,
-    SideMenuAnswer, SideMenuEntry, StartAction, StartPage, StatusSegment, StatusState, Surface,
-    TextField, TitleBar, Tone, Toolbar, ToolbarButton, ToolbarCommand, ToolbarItem, VariantAxis,
-    VariantBar, WarningLine, WindowLayout, ZoomNames, ZoomSlider, button_row, context_menu,
-    focus_ring, focus_shown, menu_frame, menu_separator, report_frame, rule, scrolled,
-    status_group,
+    Report, ReportRow, ReportSection, SectionName, SectionedList, SettingGroup, SettingRow, Sheet,
+    SideMenu, SideMenuAnswer, SideMenuEntry, StartAction, StartPage, StatusSegment, StatusState,
+    Surface, TextField, TitleBar, Tone, Toolbar, ToolbarButton, ToolbarCommand, ToolbarItem,
+    VariantAxis, VariantBar, WarningLine, WindowLayout, ZoomNames, ZoomSlider, button_row,
+    context_menu, focus_ring, focus_shown, menu_frame, menu_separator, report_frame, rule,
+    scrolled, status_group,
 };
 use slideglance_look::widgets::{
     Dropdown, FoldSection, KeyCap, KeyRow, Logo, Swatches, key_card, key_columns, rasterize_logo,
@@ -745,6 +745,34 @@ fn settings_rows_snapshot() {
             });
     });
     finish(&mut h, "settings_rows");
+}
+
+/// A group of settings under its title, bold, and a group with none: the title stands over the
+/// first row's line, and a group keeps its space from the next.
+#[test]
+fn setting_groups_snapshot() {
+    let mut h = harness(1000.0, 230.0, 1.0, |ui, s| {
+        let (look, l10n) = (&s.look, &s.l10n);
+        let [on, ..] = &mut s.checks;
+        Frame::new()
+            .fill(colors(ui).panel)
+            .inner_margin(12)
+            .show(ui, |ui| {
+                ui.set_min_size(ui.available_size());
+                ui.spacing_mut().item_spacing.y = 0.0;
+                SettingGroup::titled(copy(l10n, "w-language-group")).show(ui, |ui| {
+                    SettingRow::new(copy(l10n, "w-language-row"))
+                        .description(copy(l10n, "w-language-description"))
+                        .show(ui, |ui| {
+                            ui.add(Button::secondary(look, copy(l10n, "w-system-language")))
+                        });
+                });
+                SettingGroup::untitled().show(ui, |ui| {
+                    SettingRow::new(copy(l10n, "w-notes-pane")).checkbox(ui, look, on);
+                });
+            });
+    });
+    finish(&mut h, "setting_groups");
 }
 
 /// The keyboard sheet's cards side by side, a long list of keys wrapping in its cap, a row of
@@ -1483,6 +1511,33 @@ fn title_bar_snapshot() {
     finish_allowing_ellipsis(&mut h, "title_bar", &["w-doc-long"], &[]);
 }
 
+/// The title stays out of the room kept at the bar's right end for what the app draws over it:
+/// a short name moves left of the room, a long one is cut there.
+#[test]
+fn a_title_stands_left_of_the_room_kept_at_the_right() {
+    const KEPT: f32 = 330.0;
+    for name in ["w-doc-name", "w-doc-long"] {
+        let mut h = harness(700.0, 60.0, 1.0, move |ui, s| {
+            let (look, l10n) = (&s.look, &s.l10n);
+            let mut layout = WindowLayout::new(ui, "kept title bar");
+            layout.title_bar(
+                TitleBar::<u8>::new(look, WINDOW_BUTTONS_WIDTH, copy(l10n, name))
+                    .state(copy(l10n, "w-read-only"))
+                    .keep_right(KEPT),
+            );
+            layout.body(Surface::Workspace, |_| {});
+        });
+        h.run_steps(2);
+        let text = copy(&h.state().l10n, name);
+        let title = h.get_by_label(text.as_str()).rect();
+        let edge = h.ctx.content_rect().right() - KEPT;
+        assert!(
+            title.right() <= edge + 0.5,
+            "{name}: the title {title:?} runs into the room kept from {edge}"
+        );
+    }
+}
+
 /// The window the layout makes: the toolbar, the status bar, a slide list of sections at the
 /// left (the second folded), a pane at the right with a rule and a scrolled part, the body,
 /// and the one message bar over it.
@@ -1839,6 +1894,7 @@ const GALLERY: &[(&str, &[&str])] = &[
     ("checkboxes", &["Checkbox"]),
     ("swatches", &["Swatches", "scrolled_across", "Label"]),
     ("settings_rows", &["SettingRow"]),
+    ("setting_groups", &["SettingGroup", "SettingRow"]),
     ("settings_checkbox_rows", &["SettingRow", "Checkbox"]),
     ("side_menu", &["SideMenu", "WindowLayout"]),
     ("dropdown", &["Dropdown", "MenuItem", "menu_frame"]),
@@ -2058,6 +2114,7 @@ fn every_gallery_frame_fits_in_every_language() {
         ("checkboxes_snapshot", checkboxes_snapshot),
         ("swatches_snapshot", swatches_snapshot),
         ("settings_rows_snapshot", settings_rows_snapshot),
+        ("setting_groups_snapshot", setting_groups_snapshot),
         (
             "settings_checkbox_rows_snapshot",
             settings_checkbox_rows_snapshot,
