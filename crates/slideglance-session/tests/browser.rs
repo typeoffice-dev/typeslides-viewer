@@ -164,6 +164,24 @@ async fn a_private_folder_is_written_by_its_tab_alone() {
 }
 
 #[wasm_bindgen_test]
+async fn the_private_decks_are_listed_until_one_is_removed() {
+    let folder = seeded("listed").await;
+    let name = folder.name().to_owned();
+    let names = BrowserFolder::private_names().await.unwrap();
+    assert!(names.contains(&name), "{names:?}");
+    assert!(names.windows(2).all(|w| w[0] <= w[1]), "in name order");
+    BrowserFolder::remove_private(&name).await.unwrap();
+    assert!(
+        !BrowserFolder::private_names()
+            .await
+            .unwrap()
+            .contains(&name)
+    );
+    // A folder already gone is removed.
+    BrowserFolder::remove_private(&name).await.unwrap();
+}
+
+#[wasm_bindgen_test]
 async fn a_write_the_folder_refuses_is_answered_with_its_reason() {
     let folder = seeded("refused").await;
     let mut s = Session::open_browser(folder.clone(), None, None)
