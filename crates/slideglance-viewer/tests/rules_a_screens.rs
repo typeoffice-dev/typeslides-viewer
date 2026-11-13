@@ -35,8 +35,8 @@ fn branches_on_platform(line: &str) -> bool {
 }
 
 /// Platform branches stand only in the files of `platform_cfg_files.txt`, each filed under one of
-/// the categories viewer.md names; a file listed there holds one. The viewer and the shared panels
-/// keep a list each, beside their tests.
+/// the categories viewer.md names; a file listed there holds one. The viewer, the shared panels
+/// and the app host keep a list each, beside their tests.
 #[test]
 fn platform_branches_stand_only_in_the_files_of_the_declared_categories() {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
@@ -45,6 +45,10 @@ fn platform_branches_stand_only_in_the_files_of_the_declared_categories() {
         (
             "slideglance-panels",
             include_str!("../../slideglance-panels/tests/platform_cfg_files.txt"),
+        ),
+        (
+            "slideglance-apphost",
+            include_str!("../../slideglance-apphost/tests/platform_cfg_files.txt"),
         ),
     ];
     for (krate, declared) in lists {
