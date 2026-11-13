@@ -39,7 +39,7 @@ use crate::app_data::Document;
 use crate::commands::Command;
 use crate::font_store::FontStore;
 #[cfg(not(target_arch = "wasm32"))]
-use crate::jobs::{JobControl, JobEnd, JobId, JobRunner};
+use crate::jobs::{self, JobControl, JobEnd, JobId, JobRunner};
 use crate::keys;
 
 /// Why a group could not be fetched.
@@ -592,7 +592,7 @@ impl FontDownloads {
     pub fn poll(&mut self, ctx: &Context) -> Polled {
         let mut polled = Polled::default();
         if let Some(jobs) = &mut self.jobs {
-            for (id, end) in jobs.poll(ctx) {
+            for (id, end) in jobs::poll(jobs, ctx) {
                 let ours = self.running.as_ref().is_some_and(|r| r.job == Some(id));
                 if !ours {
                     continue;
@@ -656,7 +656,7 @@ impl FontDownloads {
             let jobs = self.jobs.get_or_insert_with(|| JobRunner::new(1));
             let work = fetch_group(store, transport, files, urls);
             match jobs.start(
-                ctx,
+                jobs::waker(ctx),
                 "font fetch",
                 usize::try_from(total).unwrap_or(usize::MAX),
                 work,
