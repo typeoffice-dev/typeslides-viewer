@@ -33,9 +33,9 @@ pub struct Composition {
 }
 
 /// How an input method composed the text of an [`Intent::Replace`], for the step or steps the
-/// owner of the deck records of it. PowerPoint takes a Hangul composition back one text at a
-/// time (after 한글 and a space, undo gives 한글, 한그, 한ㄱ, 한, 하) and the composition of
-/// another script whole (viewer.md 「입력기 조합」 실행 취소 단위).
+/// owner of the deck records of it. A Hangul composition is taken back one text at a time, as
+/// PowerPoint does (after 한글 and a space, undo gives 한글, 한그, 한ㄱ, 한, 하); the
+/// composition of another script is one step (viewer.md 「입력기 조합」 「실행 취소 단위」).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Steps {
     /// The texts the composition showed before the committed one, oldest first, each a step
@@ -47,6 +47,26 @@ pub struct Steps {
     pub joins: bool,
     /// The committed text is what such a key left of the composition (간 and ㅏ commit 가).
     pub splits: bool,
+}
+
+/// Whether `committed` is `before` with the final consonant of its last syllable taken off,
+/// whole or in part (간 to 가, 닭 to 달): what a key that starts the next syllable with that
+/// consonant leaves.
+fn split_off(before: &str, committed: &str) -> bool {
+    const FIRST: u32 = 0xAC00;
+    const LAST: u32 = 0xD7A3;
+    const FINALS: u32 = 28;
+    let (mut b, mut c) = (before.chars(), committed.chars());
+    let (Some(last_b), Some(last_c)) = (b.next_back(), c.next_back()) else {
+        return false;
+    };
+    let (sb, sc) = (u32::from(last_b), u32::from(last_c));
+    b.as_str() == c.as_str()
+        && (FIRST..=LAST).contains(&sb)
+        && (FIRST..=LAST).contains(&sc)
+        && (sb - FIRST) / FINALS == (sc - FIRST) / FINALS
+        && !(sb - FIRST).is_multiple_of(FINALS)
+        && (sc - FIRST) % FINALS < (sb - FIRST) % FINALS
 }
 
 /// Whether `text` is Hangul alone: syllables and jamo, as an input method composes them.
@@ -144,10 +164,6 @@ pub struct Words {
     /// and [`Words::joins`]: the `Commit` that follows an empty `Preedit` takes its steps
     /// from it.
     emptied: Option<(Vec<String>, bool)>,
-    /// Whether the input method's last `Preedit` of a text changed the composing text. The
-    /// `Commit` of a text just changed is a key's doing (간 and ㅏ: 가, then 나); the commit of
-    /// a text that stood is preceded by a `Preedit` of the same text.
-    changed: bool,
     /// Whether the commit just made was ended by a key that starts the next composition (the
     /// syllable stood or a key split it, and nothing followed it): the composition that starts
     /// next, with nothing typed in between, joins it.
@@ -170,7 +186,6 @@ impl Words {
             shown: Vec::new(),
             joins: false,
             emptied: None,
-            changed: false,
             split: false,
         }
     }
@@ -258,7 +273,7 @@ impl Words {
         let composition = self.composition.take()?;
         self.interrupt = true;
         let (shown, joins) = (std::mem::take(&mut self.shown), self.joins);
-        (self.changed, self.split, self.emptied) = (false, false, None);
+        (self.split, self.emptied) = (false, None);
         match trigger.ending() {
             Ending::Cancel => None,
             Ending::Commit => {
@@ -378,8 +393,7 @@ impl Words {
                 self.emptied = None;
                 match &mut self.composition {
                     Some(composition) => {
-                        self.changed = composition.text != *text;
-                        if self.changed {
+                        if composition.text != *text {
                             let before = std::mem::replace(&mut composition.text, text.clone());
                             self.shown.push(before);
                         }
@@ -388,7 +402,6 @@ impl Words {
                     None => {
                         self.shown.clear();
                         self.joins = std::mem::take(&mut self.split);
-                        self.changed = true;
                         self.composition = Some(Composition {
                             text: text.clone(),
                             active: active_range_chars.clone(),
@@ -412,7 +425,6 @@ impl Words {
                     None => self.emptied.take(),
                 };
                 self.emptied = None;
-                let changed = std::mem::take(&mut self.changed);
                 if self.committed.take().as_deref() == Some(text.as_str()) {
                     return None;
                 }
@@ -424,17 +436,11 @@ impl Words {
                         shown.pop();
                     }
                     // A key that takes the syllable's final consonant to the next syllable
-                    // shows the syllable without it and commits that at once; a text typed
-                    // after the syllable (글 and a space) extends what stood.
-                    let splits = stood
-                        && changed
-                        && hangul(text)
-                        && shown
-                            .last()
-                            .is_some_and(|b| hangul(b) && !text.starts_with(b.as_str()));
-                    // The syllable stood when the key came, or the key split it: the key may
-                    // start the next composition. A text the key added (a space) ends it.
-                    stood_commit = (splits || (stood && !changed)) && hangul(text);
+                    // shows the syllable without it and commits that at once (간 and ㅏ: 가).
+                    let splits = stood && shown.last().is_some_and(|b| split_off(b, text));
+                    // The key that committed a Hangul text may start the next composition; a
+                    // text the key added (a space) ends it.
+                    stood_commit = stood && hangul(text);
                     Steps {
                         texts: shown.into_iter().filter(|t| hangul(t)).collect(),
                         joins,
