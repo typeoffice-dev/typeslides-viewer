@@ -162,9 +162,10 @@ mod typing {
         assert!(text(&s).contains("매출 증가ade"));
     }
 
-    /// The letters after the caret, deleted one after another (Delete), are one step too.
+    /// PowerPoint 16.114: a, b, c, d, Left twice, Delete twice, then ⌘Z gives abd, then abcd:
+    /// each letter deleted after the caret (Delete) is a step of its own.
     #[test]
-    fn letters_deleted_after_the_caret_are_one_step() {
+    fn each_letter_deleted_after_the_caret_is_a_step() {
         let mut s = session();
         let at = after(&s, "매출 ");
         let before = text(&s);
@@ -178,8 +179,9 @@ mod typing {
                 .unwrap();
         }
         assert!(!text(&s).contains("증가"));
-        assert_eq!(s.history().depth(), (1, 0));
-        assert_eq!(s.history().entries()[0].changes.len(), 1);
+        assert_eq!(s.history().depth(), (2, 0));
+        s.undo().unwrap();
+        assert!(text(&s).contains("매출 가"), "{}", text(&s));
         s.undo().unwrap();
         assert_eq!(text(&s), before);
     }
