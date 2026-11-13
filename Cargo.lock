@@ -5427,6 +5427,7 @@ dependencies = [
  "fearless_simd 0.7.0",
  "libm",
  "serde_json",
+ "slideglance-canvas",
  "slideglance-font",
  "slideglance-l10n",
  "slideglance-l10n-build",
