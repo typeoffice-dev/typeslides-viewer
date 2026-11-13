@@ -26,11 +26,13 @@ use crate::SessionError;
 use crate::browser::{BrowserFolder, BrowserLock, BrowserPlace, BrowserPoll, BrowserWrites};
 use crate::cache::PartChanges;
 use crate::font_files::FontFiles;
-use crate::history::{Change, ElementPatches, Entry, History, Origin, Part, PartError};
+use crate::history::{
+    Change, ComposedWords, ElementPatches, Entry, History, Origin, Part, PartError,
+};
 use crate::lock::Holder;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::lock::WriteLock;
-use crate::patch::SourcePatch;
+use crate::patch::{PatchError, SourcePatch};
 use crate::slide_keys::{ChangeWork, Fresh, SlideKeys};
 use crate::state::{BuildState, SourceState, State};
 #[cfg(not(target_arch = "wasm32"))]
@@ -968,6 +970,38 @@ impl Session {
         Ok(())
     }
 
+    /// Applies the text an input method composed and committed, and builds again: one patch
+    /// (the committed text's, the last of `words.texts`) and one build, and one step of the
+    /// history for each text the composition showed ([`History::record_composed`]), so undo
+    /// takes them back one at a time. The steps end the open typed run.
+    pub fn type_composed(&mut self, words: &ComposedWords<'_>) -> Result<(), SessionError> {
+        self.writable()?;
+        let Some(committed) = words.texts.last() else {
+            return Ok(());
+        };
+        let patch = &committed.patch;
+        let steps = {
+            let base = self.files.read(&patch.file).map_err(|e| match e {
+                AssetError::Unknown(_) => PatchError::NoFile(patch.file.clone()),
+                other => PatchError::Unreadable(other),
+            })?;
+            let base =
+                std::str::from_utf8(&base).map_err(|_| PatchError::NotText(patch.file.clone()))?;
+            words.steps(base)
+        };
+        let back = patch.apply(&mut self.files)?;
+        let touched = BTreeSet::from([patch.file.clone()]);
+        if let Err(e) = self.write(&touched) {
+            back.apply(&mut self.files)?;
+            return Err(e);
+        }
+        self.history
+            .record_composed(steps, words.joins, words.node, words.at);
+        self.mark(touched);
+        self.build();
+        Ok(())
+    }
+
     /// Ends the open typed run: the caret moved or the text lost focus.
     pub fn break_typing(&mut self) {
         self.history.break_run();
@@ -1193,6 +1227,7 @@ impl Session {
             origin: Origin::External,
             changes,
             parts: Vec::new(),
+            mark: None,
         }
         .apply(&mut self.files)?;
         // A session that only views its deck never undoes, so it keeps no history.
@@ -1431,6 +1466,7 @@ impl Session {
             origin,
             changes,
             parts,
+            mark: None,
         };
         let back = entry.apply(&mut self.files)?;
         let touched = entry.files();

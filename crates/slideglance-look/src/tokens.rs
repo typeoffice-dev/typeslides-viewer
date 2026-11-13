@@ -1281,6 +1281,14 @@ pub mod animations {
     pub const EXIT: Color32 = Color32::from_rgb(0xC4, 0x2B, 0x1C);
     pub const PATH: Color32 = Color32::from_rgb(0x1B, 0x6E, 0xC2);
     pub const OTHER: Color32 = Color32::from_rgb(0x6E, 0x6E, 0x6E);
+    /// The mark after the name of a preserved effect's row: its text size, its padding at
+    /// either side, its corner radius, its text, edge and fill (mockup `.chip.def`).
+    pub const MARK_TEXT: f32 = 10.5;
+    pub const MARK_PAD: f32 = 5.0;
+    pub const MARK_RADIUS: u8 = 9;
+    pub const MARK_INK: Color32 = Color32::from_rgb(0x6B, 0x6B, 0x6B);
+    pub const MARK_EDGE: Color32 = Color32::from_rgb(0xD0, 0xD0, 0xD0);
+    pub const MARK_FILL: Color32 = Color32::from_rgb(0xF4, 0xF4, 0xF4);
 }
 
 /// A folding section of a pane (the animation pane's 「효과 옵션」, 「타이밍」, 「트리거」).

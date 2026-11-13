@@ -431,6 +431,7 @@ fn a_press_in_a_table_picks_its_cell_and_the_cells_words_are_edited() {
             cell: Some((1, 1)),
             range: TextSpan::between(w.cursor.pos, w.cursor.pos),
             text: "x".into(),
+            steps: None,
         })
     );
     // The editing frame is the cell's.

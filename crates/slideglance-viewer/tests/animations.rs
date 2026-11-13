@@ -11,9 +11,14 @@ mod support;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_doc::ENTRY;
-use slideglance_l10n::Language;
+use slideglance_l10n::{Language, Localizer};
+use slideglance_panels::keys::VIEWER_ANIMATIONS_TAG_AUTO;
 use slideglance_session::Session;
 use slideglance_viewer::commands::Command;
+use slideglance_viewer::keys::{
+    VIEWER_ANIMATIONS_CLOSE, VIEWER_ANIMATIONS_EMPTY, VIEWER_ANIMATIONS_PANE_NAME,
+    VIEWER_ANIMATIONS_PLAY_ALL, VIEWER_COMMAND_ANIMATIONS, VIEWER_SETTINGS_OPEN_ANIMATIONS,
+};
 use slideglance_viewer::{Viewer, resources};
 use support::motion::MotionDeck;
 use support::{Framed, common, framed, scratch, settle};
@@ -115,15 +120,15 @@ fn a_row_pressed_selects_its_shape_and_a_selected_shape_lights_its_row() {
 fn every_animation_text_is_in_both_languages() {
     let _ = resources();
     for language in [Language::Korean, Language::English] {
-        let l10n = slideglance_l10n::Localizer::new(language, &resources());
+        let l10n = Localizer::new(language, &resources());
         for key in [
-            slideglance_viewer::keys::VIEWER_COMMAND_ANIMATIONS,
-            slideglance_viewer::keys::VIEWER_ANIMATIONS_PANE_NAME,
-            slideglance_viewer::keys::VIEWER_ANIMATIONS_PLAY_ALL,
-            slideglance_viewer::keys::VIEWER_ANIMATIONS_CLOSE,
-            slideglance_viewer::keys::VIEWER_ANIMATIONS_EMPTY,
-            slideglance_viewer::keys::VIEWER_ANIMATIONS_TAG_AUTO,
-            slideglance_viewer::keys::VIEWER_SETTINGS_OPEN_ANIMATIONS,
+            VIEWER_COMMAND_ANIMATIONS,
+            VIEWER_ANIMATIONS_PANE_NAME,
+            VIEWER_ANIMATIONS_PLAY_ALL,
+            VIEWER_ANIMATIONS_CLOSE,
+            VIEWER_ANIMATIONS_EMPTY,
+            VIEWER_ANIMATIONS_TAG_AUTO,
+            VIEWER_SETTINGS_OPEN_ANIMATIONS,
         ] {
             let text = l10n.text(key);
             assert!(!text.as_str().is_empty(), "{language:?}");

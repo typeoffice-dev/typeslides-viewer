@@ -25,7 +25,6 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use egui::Ui;
 use icu_calendar::{Date, Iso};
-use icu_datetime::input::Time;
 use slideglance_doc::ENTRY;
 use slideglance_font::AppFonts;
 use slideglance_l10n::{Args, DateTime, ScreenText};
@@ -38,29 +37,16 @@ use slideglance_session::Opening as OpenTarget;
 #[cfg(doc)]
 use slideglance_session::Session;
 
-use crate::app_data::Fallback;
 use crate::commands::Command;
 use crate::keys;
+pub(crate) use crate::recent::local_civil;
 use crate::recent::{
-    RECENT_MAX, RECENT_SHOWN, RecentEntry, RecentKind, RecentList, presentation_name, shown,
-    shown_name,
+    self, RECENT_MAX, RECENT_SHOWN, RecentChange, RecentEntry, RecentKind, RecentList, RecentRow,
+    local_date_time, presentation_name, rows, shown,
 };
 use crate::refusal::{OpenRefusal, is_pptx_extension};
 use crate::settings::Startup;
 use crate::{READ_LIMITS, Viewer, reason};
-
-/// One row of the start page's recent list.
-#[derive(Clone, Debug, PartialEq)]
-pub struct RecentRow {
-    /// The folder's name or the file's name without its extension, as written.
-    pub name: String,
-    /// The folder it is in, the home folder written `~`.
-    pub location: String,
-    /// When it was last changed, on the system's clock in its time zone; `None` when the
-    /// system does not say.
-    pub modified: Option<DateTime>,
-    pub kind: RecentKind,
-}
 
 /// The start page's rows written in one language on one day.
 struct Written {
@@ -214,19 +200,9 @@ impl Viewer {
     pub fn recent_rows(&mut self) -> &[RecentRow] {
         let shown = self.opening.shown;
         let list = &self.opening.list;
-        self.opening.rows.get_or_insert_with(|| {
-            let home = dirs::home_dir();
-            list.entries()
-                .iter()
-                .take(shown)
-                .map(|entry| RecentRow {
-                    name: entry.name(),
-                    location: location(entry.path.parent().unwrap_or(&entry.path), home.as_deref()),
-                    modified: modified(&entry.path, entry.kind).and_then(local_date_time),
-                    kind: entry.kind,
-                })
-                .collect()
-        })
+        self.opening
+            .rows
+            .get_or_insert_with(|| rows(list, shown, ENTRY))
     }
 
     /// Draws the start page in `ui` (「뷰어 · 프레젠테이션 없음」) with the bar over it, and does
@@ -429,75 +405,24 @@ impl Viewer {
     }
 
     /// Applies `change` to the list the app data holds now (the editor may have written it
-    /// since) and keeps the result; to the list held when there is no app data or its copy
-    /// does not read. A list a newer app wrote is left as it is and nothing is applied. A list that cannot be stored is kept for this window, and the window
-    /// tells it ([`Viewer::data_saved`]).
+    /// since) and keeps the result ([`recent::change`]). A list a newer app wrote is left as it is and
+    /// nothing is applied. A list that cannot be stored is kept for this window, and the window
+    /// tells it.
     fn change_recent(&mut self, change: impl FnOnce(&mut RecentList)) {
         self.opening.forget_rows();
-        let stored = self.app_data().map(|data| data.load::<RecentList>());
-        // A newer app's list is kept as it is and this window adds nothing to it.
-        if let Some(loaded) = &stored
-            && let Some(fallback @ Fallback::Newer { .. }) = &loaded.fallback
-        {
-            self.data_notices.loaded::<RecentList>(Some(fallback));
-            self.opening.list = RecentList::default();
-            return;
+        match recent::change(self.app_data(), &self.opening.list, change) {
+            RecentChange::Newer(fallback) => {
+                self.data_fell_back::<RecentList>(&fallback);
+                self.opening.list = RecentList::default();
+            }
+            RecentChange::Applied { list, saved } => {
+                if let Some(result) = saved {
+                    self.data_saved_as::<RecentList>(&result);
+                }
+                self.opening.list = list;
+            }
         }
-        let stored = stored.filter(|loaded| loaded.fallback.is_none());
-        let mut list = match stored {
-            Some(loaded) => loaded.value,
-            None => self.opening.list.clone(),
-        };
-        change(&mut list);
-        self.data_saved(&list);
-        self.opening.list = list;
     }
-}
-
-/// `path` as the start page shows it: below the home folder `home` as `~/…`.
-pub(crate) fn location(path: &Path, home: Option<&Path>) -> String {
-    match home.and_then(|h| path.strip_prefix(h).ok()) {
-        Some(rest) if rest.as_os_str().is_empty() => "~".to_string(),
-        Some(rest) => format!("~/{}", shown_name(&rest.to_string_lossy())),
-        None => shown_name(&path.to_string_lossy()),
-    }
-}
-
-/// When the presentation at `path` last changed: a file's modification time, and for a
-/// folder the later of the folder's and its deck module's.
-fn modified(path: &Path, kind: RecentKind) -> Option<SystemTime> {
-    let at = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
-    match kind {
-        RecentKind::Pptx => at(path),
-        RecentKind::Folder => at(path).max(at(&path.join(ENTRY))),
-    }
-}
-
-/// `at` in the system's time zone.
-pub(crate) fn local_civil(at: SystemTime) -> Option<jiff::civil::DateTime> {
-    let zoned = jiff::Timestamp::try_from(at)
-        .ok()?
-        .to_zoned(jiff::tz::TimeZone::system());
-    Some(zoned.datetime())
-}
-
-/// `at` on the system's clock in the system's time zone, to the second.
-fn local_date_time(at: SystemTime) -> Option<DateTime> {
-    let civil = local_civil(at)?;
-    let date = Date::try_new_iso(
-        i32::from(civil.year()),
-        u8::try_from(civil.month()).ok()?,
-        u8::try_from(civil.day()).ok()?,
-    )
-    .ok()?;
-    let time = Time::try_new(
-        u8::try_from(civil.hour()).ok()?,
-        u8::try_from(civil.minute()).ok()?,
-        u8::try_from(civil.second()).ok()?,
-        0,
-    )
-    .ok()?;
-    Some(DateTime { date, time })
 }
 
 #[cfg(test)]
@@ -543,21 +468,6 @@ mod tests {
             Err(OpenRefusal::NotAPresentation { .. })
         ));
         std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn a_path_below_home_is_written_from_the_tilde() {
-        let home = Path::new("/Users/someone");
-        assert_eq!(
-            location(Path::new("/Users/someone/Decks/q"), Some(home)),
-            "~/Decks/q"
-        );
-        assert_eq!(location(Path::new("/Users/someone"), Some(home)), "~");
-        assert_eq!(
-            location(Path::new("/Volumes/x/q"), Some(home)),
-            "/Volumes/x/q"
-        );
-        assert_eq!(location(Path::new("/Volumes/x/q"), None), "/Volumes/x/q");
     }
 
     /// A presentation changed today is dated 「오늘」 with its time, relative to the local day the
@@ -634,13 +544,5 @@ mod tests {
             "the dropped entry is not drawn: {names:?}"
         );
         std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn the_unix_epoch_is_a_civil_date() {
-        let at = local_date_time(UNIX_EPOCH).unwrap();
-        // 1970-01-01 at UTC and east of it, 1969-12-31 west of it.
-        let year = at.date.era_year().extended_year;
-        assert!(year == 1970 || year == 1969, "{year}");
     }
 }

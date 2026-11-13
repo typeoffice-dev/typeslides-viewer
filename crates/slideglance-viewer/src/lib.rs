@@ -61,7 +61,7 @@ mod clip;
 pub mod commands;
 pub mod comments;
 pub mod components;
-pub use components::{EffectDetail, SIDES};
+pub use slideglance_panels::widgets::{EffectDetail, SIDES};
 mod dispatch;
 mod download;
 mod draw;
@@ -206,10 +206,10 @@ pub use hosts::{BarCommand, StatusPopover};
 pub use l10n::{RESOURCES, keys};
 #[cfg(not(target_arch = "wasm32"))]
 pub use links::LinkHost;
-#[cfg(not(target_arch = "wasm32"))]
-pub use opening::RecentRow;
 pub use pdf::PdfExportError;
 pub use pptx_export::{PPTX_NAME, PptxExportError, pptx_download_notice};
+#[cfg(not(target_arch = "wasm32"))]
+pub use recent::RecentRow;
 pub use refusal::{OpenAgain, OpenRefusal, PPTX_EXTENSIONS, Reading, is_pptx_extension};
 pub use show::clock;
 /// How much a still frame of the show draws ahead ([`Viewer::set_ahead`]).
@@ -598,7 +598,7 @@ pub struct Viewer {
     /// Whether the about page copied the version text since it was opened.
     version_copied: bool,
     /// What the window tells of the app data.
-    data_notices: app_data::DataNotices,
+    data_notices: app_data::DataNotices<Message>,
     #[cfg(not(target_arch = "wasm32"))]
     drained: Option<Instant>,
     /// Whether the session's watch asks the window for a frame when it takes a change.
