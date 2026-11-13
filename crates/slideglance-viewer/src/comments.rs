@@ -36,7 +36,7 @@ impl Viewer {
             form: self.form,
             waits: &self.font_downloads,
         };
-        let Some(answer) = comments_pane(layout, shown, &self.deck_view, &env) else {
+        let Some(answer) = comments_pane(layout, shown, &mut self.deck_view, &env) else {
             return;
         };
         match answer {

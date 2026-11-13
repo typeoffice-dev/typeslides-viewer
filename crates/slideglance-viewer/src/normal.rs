@@ -59,8 +59,8 @@ use crate::refusal::ReadingBar;
 use crate::{THUMBNAIL_WIDTH, View, Viewer};
 use slideglance_panels::Shown;
 use slideglance_panels::{
-    LIST_GAP, PanelEnv, SlideListAnswer, SlideListOptions, StatusAnswer, StatusCell, ZoomCell,
-    ZoomStep, list_leading, slide_list, status_bar,
+    LIST_GAP, Panel, PanelEnv, SlideListAnswer, SlideListOptions, StatusAnswer, StatusCell,
+    ZoomCell, ZoomStep, list_leading, slide_list, status_bar,
 };
 
 /// What a cell the viewer draws on the status bar answers.
@@ -330,6 +330,9 @@ impl Viewer {
             self.status_left(),
             self.status_right(),
         );
+        if let Some(shown) = &self.shown {
+            self.deck_view.drew(Panel::StatusBar, shown);
+        }
         let mut presses = Vec::new();
         for answer in answers {
             match answer {
@@ -985,6 +988,7 @@ impl Viewer {
             ui.add(empty);
             return;
         }
+        self.deck_view.drew(Panel::Canvas, session);
         let options = fonts.options();
         // The zoom keys are the command table's (ZoomIn, ZoomOut, ZoomFit), and so is the
         // slide a swipe moves to (viewer.md 「터치 제스처」). A press selects an element and

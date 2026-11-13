@@ -56,4 +56,4 @@ pub use shown::{Shown, ShownBuilt};
 pub use status::{
     AppCell, StatusAnswer, StatusCell, ZoomCell, ZoomStep, error_count, language_name, status_bar,
 };
-pub use view::DeckView;
+pub use view::{DeckView, Panel};

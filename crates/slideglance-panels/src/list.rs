@@ -35,7 +35,7 @@ use crate::keys::{
 };
 use crate::sections::SlideRun;
 use crate::widgets::{NUMBER_COLUMN, NumberPlace, SlideTile, thumbnail_height};
-use crate::{DeckView, PanelEnv, Shown};
+use crate::{DeckView, Panel, PanelEnv, Shown};
 
 /// How wide the slide list draws a slide, in screen points: the list's width (viewer.md 「창
 /// 구성」 슬라이드 목록: 너비 252) less the number column and the margin right of the previews.
@@ -295,6 +295,7 @@ pub fn slide_list<R: Copy>(
     if deck.slides.is_empty() {
         return answers;
     }
+    view.drew(Panel::SlideList, shown);
     let across = options.across;
     let (width, slide_height) = view.canvas.cache().size_ahead(deck, 0);
     let preview = match across {

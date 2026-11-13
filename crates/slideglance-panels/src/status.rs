@@ -76,7 +76,9 @@ pub enum StatusAnswer<R> {
 }
 
 /// The status bar at the bottom of `layout`: the cells of `left` at its left end and those of
-/// `right` at its right end, both left to right; what the cells answered, in their order.
+/// `right` at its right end, both left to right; what the cells answered, in their order. The
+/// app's cells borrow the app while the bar draws, so the app notes the generation the bar drew
+/// ([`DeckView::drew`] with [`crate::Panel::StatusBar`]) once the bar answered.
 pub fn status_bar<R>(
     layout: &mut WindowLayout<'_>,
     shown: Option<&Shown>,

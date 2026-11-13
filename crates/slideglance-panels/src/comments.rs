@@ -31,7 +31,7 @@ use crate::keys::{
     VIEWER_SLIDES_LOCATION, VIEWER_SLIDES_LOCATION_SLIDE,
 };
 use crate::widgets::{CommentsAnswer, CommentsList, ThreadCard, element_mark};
-use crate::{DeckView, PanelEnv, Shown};
+use crate::{DeckView, Panel, PanelEnv, Shown};
 
 /// How long the element a thread points at stays outlined after the thread is pressed, in
 /// seconds of egui's input time.
@@ -346,12 +346,14 @@ fn author_name(l10n: &Localizer, note: &Note) -> String {
 pub fn comments_pane(
     layout: &mut WindowLayout<'_>,
     shown: &Shown,
-    view: &DeckView,
+    view: &mut DeckView,
     env: &PanelEnv<'_>,
 ) -> Option<CommentsAnswer> {
     if !view.comments.open || view.comments.threads.is_empty() {
         return None;
     }
+    view.drew(Panel::Comments, shown);
+    let view = &*view;
     layout.pane(Edge::Right, COMMENTS_WIDTH, Surface::Pane, |ui| {
         comments_list(ui, shown, view, env)
     })

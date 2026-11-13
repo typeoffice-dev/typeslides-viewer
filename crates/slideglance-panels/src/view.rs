@@ -9,9 +9,10 @@
 //!
 //! Bound: the canvas state's ([`slideglance_canvas::SlideCache`], the notes and played caches),
 //! the picked slides (at most the deck's slide count), the folded sections (at most the deck's
-//! sections), the marks [`ChangedMarks`] bounds and the hits of one search ([`Find`]).
+//! sections), the marks [`ChangedMarks`] bounds, the hits of one search ([`Find`]) and one
+//! generation for each [`Panel`].
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use egui::Modifiers;
 use slideglance_canvas::CanvasState;
@@ -23,6 +24,19 @@ use crate::find::Find;
 use crate::list::{ListState, SorterState, targets_of};
 use crate::notes::NotesPane;
 use crate::shown::Shown;
+
+/// What draws from the build shown in a window: the shared panels and the app's centre slide,
+/// each noting the generation of [`Shown`] it drew ([`DeckView::drew`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Panel {
+    SlideList,
+    Notes,
+    Comments,
+    StatusBar,
+    Sorter,
+    /// The app's centre slide (the viewer's normal view, the editor's edit canvas).
+    Canvas,
+}
 
 /// What the panels of one window share while a presentation is open.
 #[derive(Default)]
@@ -51,6 +65,8 @@ pub struct DeckView {
     /// The window's canvas: the slide pictures, the notes drawings and the played slides every
     /// view draws through, one bound and one invalidation for all of them.
     pub canvas: CanvasState,
+    /// The generation of the build shown each panel last drew, one entry per panel.
+    drawn: BTreeMap<Panel, u64>,
 }
 
 impl DeckView {
@@ -68,6 +84,18 @@ impl DeckView {
         }
         self.comments.rebuilt(deck, changes.all, &changes.slides);
         changed
+    }
+
+    /// Notes that `panel` drew the build of `shown`'s generation: every panel drawing in one
+    /// frame draws the same one.
+    pub fn drew(&mut self, panel: Panel, shown: &Shown) {
+        self.drawn.insert(panel, shown.generation());
+    }
+
+    /// The generation of the build shown each panel last drew.
+    #[must_use]
+    pub fn drawn(&self) -> &BTreeMap<Panel, u64> {
+        &self.drawn
     }
 
     /// A press on the slide `index` of a list, with `modifiers` held: adds it to the picked

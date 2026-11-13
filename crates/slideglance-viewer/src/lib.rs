@@ -149,7 +149,7 @@ mod l10n {
     include!(concat!(env!("OUT_DIR"), "/l10n.rs"));
 }
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -172,7 +172,7 @@ use slideglance_look::gesture::{DoublePressReader, SwipeReader};
 use slideglance_look::wheel::WheelPager;
 use slideglance_look::widgets::{MessageKind, focus_ring};
 use slideglance_model::deck::Deck;
-use slideglance_panels::{CommentsPane, DeckView, Shown, shown_in_show};
+use slideglance_panels::{CommentsPane, DeckView, Panel, Shown, shown_in_show};
 use slideglance_pdf::PdfOutput;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_pptx::Unlocking;
@@ -1065,6 +1065,15 @@ impl Viewer {
     #[must_use]
     pub fn slide(&self) -> usize {
         self.deck_view.slide
+    }
+
+    /// The generation of the build shown, counted from the presentation's opening, and the
+    /// generation each panel and the centre slide last drew: in one frame they all draw the
+    /// same build.
+    #[must_use]
+    pub fn generations(&self) -> Option<(u64, &BTreeMap<Panel, u64>)> {
+        let shown = self.shown.as_ref()?;
+        Some((shown.generation(), self.deck_view.drawn()))
     }
 
     /// The canvas's state.
