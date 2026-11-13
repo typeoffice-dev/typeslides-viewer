@@ -442,11 +442,7 @@ pub struct Viewer {
     /// The index and key of the slide shown when the last drain began, so a build that drops
     /// that slide can show the one before it.
     slide_seen: Option<(usize, String)>,
-    query: String,
-    hits: Vec<Hit>,
     /// Whether the last search found nothing, until the query changes.
-    found_none: bool,
-    hit: Option<usize>,
     show: Option<show::Show>,
     /// How much a still frame of the show draws ahead.
     ahead: AheadLimits,
@@ -587,10 +583,8 @@ pub struct Viewer {
     /// Whether the phone's slide list drawer and notes sheet are open.
     drawer_open: bool,
     notes_sheet_open: bool,
-    /// Whether the phone's find bar stands in the toolbar's place, and where the find field's
-    /// popup stood this frame (the touch tablet's), for the results list under it.
+    /// Whether the phone's find bar stands in the toolbar's place.
     find_bar: bool,
-    find_popup: Option<Rect>,
     /// Whether the narrow layout's settings show their menu page rather than a section's.
     settings_menu_page: bool,
     /// The shape a press in the show landed on while 「트리거 재생」 runs for it.
@@ -619,8 +613,6 @@ pub struct Viewer {
     /// The decoded pictures this window shares with the app's other windows, kept for the
     /// canvas each presentation opened starts again with.
     images: Option<Arc<ImageCache>>,
-    /// The speaker notes pane of the normal view.
-    notes_pane: notes_pane::NotesPane,
     /// The comments pane and the threads it shows.
     comments: comments::CommentsPane,
     animations: animations::AnimationDisplay,
@@ -671,10 +663,6 @@ impl Default for Viewer {
             folder_seen: Vec::new(),
             view: View::Normal,
             slide_seen: None,
-            query: String::new(),
-            hits: Vec::new(),
-            found_none: false,
-            hit: None,
             show: None,
             ahead: show::AHEAD,
             moved_at: f64::NEG_INFINITY,
@@ -744,7 +732,6 @@ impl Default for Viewer {
             drawer_open: false,
             notes_sheet_open: false,
             find_bar: false,
-            find_popup: None,
             settings_menu_page: false,
 
             about: None,
@@ -760,7 +747,6 @@ impl Default for Viewer {
             #[cfg(not(target_arch = "wasm32"))]
             windows: windows::Windows::default(),
             images: None,
-            notes_pane: notes_pane::NotesPane::default(),
             comments: comments::CommentsPane::default(),
             animations: animations::AnimationDisplay::default(),
             frame: frameless::Frame::default(),
@@ -854,10 +840,9 @@ impl Viewer {
             (None, OpenView::Normal | OpenView::Last) => View::Normal,
         };
         self.show = None;
-        self.hits.clear();
-        self.hit = None;
+        self.deck_view.find.forget_hits();
         self.deck_view.changed.clear();
-        self.notes_pane.open = self.settings.show_notes;
+        self.deck_view.notes.open = self.settings.show_notes;
         self.comments = comments::CommentsPane::default();
         self.message = None;
         // A refusal still up came after this presentation was chosen (opening it closed the
@@ -1093,7 +1078,7 @@ impl Viewer {
     /// The hits of the last search and the one shown.
     #[must_use]
     pub fn hits(&self) -> (&[Hit], Option<usize>) {
-        (&self.hits, self.hit)
+        (self.deck_view.find.hits(), self.deck_view.find.hit)
     }
 
     /// Where the last frame drew a field that takes text (the find field), in points: what a

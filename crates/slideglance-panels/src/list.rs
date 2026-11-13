@@ -272,8 +272,6 @@ pub struct SlideListOptions<'a, R> {
     /// The strip under the slide: the same previews side by side, 160 wide with their numbers
     /// under them (viewer.md 「터치 치수」 슬라이드 띠).
     pub across: bool,
-    /// How many find hits stand on each slide, which its preview's badge shows.
-    pub hits: &'a dyn Fn(usize) -> usize,
     /// The rows of the slide menu.
     pub menu: SlideMenu<'a, R>,
 }
@@ -332,7 +330,8 @@ pub fn slide_list<R: Copy>(
             list = list.top(top).header_gap(gap);
         }
     }
-    let (canvas, picked, changed) = (&mut view.canvas, &view.picked, &view.changed);
+    let (canvas, picked, changed, find) =
+        (&mut view.canvas, &view.picked, &view.changed, &view.find);
     let response = list.show(ui, |ui, row| {
         let index = row.index;
         let ahead =
@@ -344,9 +343,9 @@ pub fn slide_list<R: Copy>(
             pending,
             failed,
             no_font,
-        } = tile_parts(ahead, env.waits);
+        } = tile_parts(ahead, |groups| env.waits.waits_for_user(groups));
         let hidden = !shown_in_show(deck, index);
-        let hits = (options.hits)(index);
+        let hits = find.hits_on(index);
         let just_changed = changed.holds(&deck.slides[index].key);
         let mut states = Vec::new();
         if hidden {

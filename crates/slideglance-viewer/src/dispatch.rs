@@ -68,7 +68,7 @@ impl Viewer {
         let needed = match when.needs {
             Need::Nothing => true,
             Need::Slides => self.slide_count() > 0,
-            Need::Hits => !self.hits.is_empty(),
+            Need::Hits => !self.deck_view.find.hits().is_empty(),
             Need::Opener => self.open_answered,
             Need::Recent => self.has_recent(),
             Need::NewWindow | Need::OtherWindow | Need::RecentWindow => {

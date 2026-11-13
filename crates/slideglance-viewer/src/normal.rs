@@ -207,7 +207,7 @@ impl Viewer {
         self.deck_view.changed.follow(now, &ctx);
         self.follow_flash(now, &ctx);
         if self.page.is_none()
-            && !self.query.is_empty()
+            && !self.deck_view.find.query.is_empty()
             && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
         {
             self.close_find();
@@ -316,13 +316,11 @@ impl Viewer {
         if !self.placement().status {
             return;
         }
-        let downloads = &self.font_downloads;
-        let waits = |groups: &[String]| groups.iter().any(|g| downloads.missing(g));
         let env = PanelEnv {
             look: &self.look,
             l10n: &self.l10n,
             form: self.form,
-            waits: &waits,
+            waits: &self.font_downloads,
         };
         let answers = status_bar(
             layout,
@@ -450,8 +448,8 @@ impl Viewer {
     fn toolbar(&mut self, ctx: &Context, layout: &mut WindowLayout<'_>) {
         let l10n = &self.l10n;
         let mut after = Vec::new();
-        match (self.hits.len(), self.hit) {
-            (0, _) if self.found_none => {
+        match (self.deck_view.find.hits().len(), self.deck_view.find.hit) {
+            (0, _) if self.deck_view.find.found_none => {
                 after.push(Label::new(l10n.text(VIEWER_FIND_NONE)).tone(Tone::Error));
             }
             (0, _) => {}
@@ -470,7 +468,7 @@ impl Viewer {
                 after.push(Label::new(found).tone(Tone::Secondary));
             }
         }
-        let mut query = self.query.clone();
+        let mut query = self.deck_view.find.query.clone();
         // 「슬라이드에서 찾기」 (Command::Find) gives the field the keyboard.
         let focus = std::mem::take(&mut self.find_focus);
         // The field is named and hinted as its command, 「슬라이드에서 찾기」, with its key; a
@@ -494,7 +492,7 @@ impl Viewer {
         }
         // The previous and next result buttons stand beside a search's count (viewer.md 「찾기」
         // 결과 있음, 결과 없음).
-        if !self.hits.is_empty() || self.found_none {
+        if !self.deck_view.find.hits().is_empty() || self.deck_view.find.found_none {
             find = find.steps(FindSteps {
                 previous: l10n.text(Command::PreviousResult.spec().label),
                 next: l10n.text(Command::NextResult.spec().label),
@@ -538,7 +536,7 @@ impl Viewer {
             None => {}
         }
         if let Some(popup) = answer.find_popup {
-            self.find_popup = Some(popup);
+            self.deck_view.find.popup = Some(popup);
         }
         match answer.step {
             Some(FindStep::Previous) => {
@@ -553,7 +551,7 @@ impl Viewer {
             self.text_field = Some(field.rect);
             let entered = field.lost_focus() && field.ctx.input(|i| i.key_pressed(Key::Enter));
             if entered {
-                match query == self.query && !self.hits.is_empty() {
+                match query == self.deck_view.find.query && !self.deck_view.find.hits().is_empty() {
                     true => {
                         let command = match field.ctx.input(|i| i.modifiers.shift) {
                             true => Command::PreviousResult,
@@ -564,13 +562,12 @@ impl Viewer {
                     false => self.search(&query),
                 }
                 field.request_focus();
-            } else if query != self.query {
+            } else if query != self.deck_view.find.query {
                 // The hits are the text searched before: a changed text is searched on Return,
                 // never stepped through as that text's hits.
-                self.query = query;
-                self.found_none = false;
-                self.hits.clear();
-                self.hit = None;
+                self.deck_view.find.query = query;
+                self.deck_view.find.found_none = false;
+                self.deck_view.find.forget_hits();
                 self.mark_hits();
             }
         }
@@ -807,24 +804,20 @@ impl Viewer {
         };
         let copy = self.enabled(Command::CopySlideLocation);
         let notation = Notation::of(ui.ctx());
-        let (l10n, hits) = (&self.l10n, &self.hits);
+        let l10n = &self.l10n;
         let deck = shown.built().map(|b| Arc::clone(&b.deck));
         let menu = |targets: &BTreeSet<usize>| match &deck {
             Some(deck) => slide_menu_rows(l10n, notation, deck, targets, copy),
             None => Vec::new(),
         };
-        let hits_on = |slide: usize| hits.iter().filter(|h| h.slide == slide).count();
-        let downloads = &self.font_downloads;
-        let waits = |groups: &[String]| groups.iter().any(|g| downloads.missing(g));
         let env = PanelEnv {
             look: &self.look,
             l10n,
             form: self.form,
-            waits: &waits,
+            waits: &self.font_downloads,
         };
         let options = SlideListOptions {
             across,
-            hits: &hits_on,
             menu: &menu,
         };
         let answers = slide_list(ui, shown, &mut self.deck_view, &env, &options);

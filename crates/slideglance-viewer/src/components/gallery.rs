@@ -18,15 +18,14 @@ use slideglance_l10n::{Args, Key, Language, Localizer};
 use slideglance_look::palette::colors;
 use slideglance_look::widgets::{Button, Logo, SettingRow, Surface, button_row};
 use slideglance_look::{Look, tokens};
-use slideglance_render::boxes::search::SearchExcerpt;
 
 use super::{
     AboutCard, BlankScreen, BuildFailure, CATALOGUE, CommandButton, CommentsList, Crumb, EndScreen,
-    ErrorRow, FailedSlide, FindResults, GridSlide, InkLayer, LicenseRow, LicenseTable, NextEnd,
-    NotesView, PageTitle, Place, PresenterButton, PresenterLine, PresenterProgress, PresenterText,
-    PresenterTool, ResultRow, SettingGroup, SheetGroup, SheetRow, ShortcutSheet, ShowGrid,
-    ShowMenuRow, ShowToolButton, ShowTools, SlideScrollBars, StripTile, ThreadCard, TriggerSpot,
-    show_menu, test_app_fonts,
+    ErrorRow, FailedSlide, GridSlide, InkLayer, LicenseRow, LicenseTable, NextEnd, NotesView,
+    PageTitle, Place, PresenterButton, PresenterLine, PresenterProgress, PresenterText,
+    PresenterTool, SettingGroup, SheetGroup, SheetRow, ShortcutSheet, ShowGrid, ShowMenuRow,
+    ShowToolButton, ShowTools, SlideScrollBars, StripTile, ThreadCard, TriggerSpot, show_menu,
+    test_app_fonts,
 };
 use crate::about::{APP_NAME, LOGO_SVG};
 use crate::commands::{Command, Notation, shortcut_text};
@@ -70,7 +69,6 @@ const GALLERY: &[(&str, &[&str])] = &[
     ),
     ("viewer_about_card", &["AboutCard"]),
     ("viewer_notes_view", &["NotesView"]),
-    ("viewer_find_results", &["FindResults"]),
     ("viewer_comments_list", &["CommentsList"]),
     ("viewer_scroll_bars", &["SlideScrollBars"]),
     ("viewer_license_table", &["LicenseTable"]),
@@ -790,52 +788,6 @@ fn notes_view_snapshot() {
         });
     });
     h.snapshot("viewer_notes_view");
-}
-
-fn excerpt(before: &str, matched: &str, after: &str) -> SearchExcerpt {
-    SearchExcerpt {
-        before: before.to_owned(),
-        matched: matched.to_owned(),
-        after: after.to_owned(),
-        cut_before: false,
-        cut_after: true,
-    }
-}
-
-#[test]
-fn find_results_snapshot() {
-    let mut h = harness(420.0, 260.0, |ui, s| {
-        let l10n = &s.l10n;
-        let place = |key: &'static str, n: f64| {
-            l10n.text_with(Key::message(key), &Args::new().number("number", n))
-        };
-        let rows = vec![
-            ResultRow {
-                place: place("viewer-find-result-slide", 2.0),
-                excerpt: excerpt("", "매출", " 412억 원, 전년 같은 분기보다"),
-            },
-            ResultRow {
-                place: place("viewer-find-result-slide", 3.0),
-                excerpt: excerpt("3분기 ", "매출", "은 신규 계약"),
-            },
-            ResultRow {
-                place: place("viewer-find-result-notes", 3.0),
-                excerpt: excerpt("", "매출", "은 신규 계약 34건이"),
-            },
-        ];
-        let title = l10n.text_with(
-            Key::message("viewer-find-results-title"),
-            &Args::new().text("name", "매출").number("count", 3.0),
-        );
-        let name = l10n.text(Key::message("viewer-find-results-name"));
-        Frame::new()
-            .fill(Surface::Workspace.fill(colors(ui)))
-            .show(ui, |ui| {
-                ui.set_min_size(ui.available_size());
-                FindResults::new(&s.look, name, title, &rows, Some(1)).show(ui);
-            });
-    });
-    h.snapshot("viewer_find_results");
 }
 
 #[test]

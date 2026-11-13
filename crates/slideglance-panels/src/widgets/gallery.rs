@@ -9,15 +9,22 @@ use std::sync::Arc;
 use egui::{Color32, ColorImage, Frame, TextureHandle, TextureOptions, Theme, Ui, vec2};
 use egui_kittest::Harness;
 use slideglance_font::AppFonts;
-use slideglance_l10n::{Key, Language, Localizer};
+use slideglance_l10n::{Args, Key, Language, Localizer};
 use slideglance_look::Look;
 use slideglance_look::palette::colors;
 use slideglance_look::widgets::Surface;
+use slideglance_render::boxes::search::SearchExcerpt;
 
-use super::{CATALOGUE, NumberPlace, PendingSlide, SlideTile, test_app_fonts, test_resources};
+use super::{
+    CATALOGUE, FindResults, NumberPlace, PendingSlide, ResultRow, SlideTile, test_app_fonts,
+    test_resources,
+};
 
 /// Which snapshot draws which widget of the catalogue.
-const GALLERY: &[(&str, &[&str])] = &[("viewer_slide_tiles", &["SlideTile", "PendingSlide"])];
+const GALLERY: &[(&str, &[&str])] = &[
+    ("viewer_slide_tiles", &["SlideTile", "PendingSlide"]),
+    ("viewer_find_results", &["FindResults"]),
+];
 
 struct State {
     look: Look,
@@ -126,6 +133,52 @@ fn slide_tiles_snapshot() {
     h.snapshot("viewer_slide_tiles");
 }
 
+fn excerpt(before: &str, matched: &str, after: &str) -> SearchExcerpt {
+    SearchExcerpt {
+        before: before.to_owned(),
+        matched: matched.to_owned(),
+        after: after.to_owned(),
+        cut_before: false,
+        cut_after: true,
+    }
+}
+
+#[test]
+fn find_results_snapshot() {
+    let mut h = harness(420.0, 260.0, |ui, s| {
+        let l10n = &s.l10n;
+        let place = |key: &'static str, n: f64| {
+            l10n.text_with(Key::message(key), &Args::new().number("number", n))
+        };
+        let rows = vec![
+            ResultRow {
+                place: place("viewer-find-result-slide", 2.0),
+                excerpt: excerpt("", "매출", " 412억 원, 전년 같은 분기보다"),
+            },
+            ResultRow {
+                place: place("viewer-find-result-slide", 3.0),
+                excerpt: excerpt("3분기 ", "매출", "은 신규 계약"),
+            },
+            ResultRow {
+                place: place("viewer-find-result-notes", 3.0),
+                excerpt: excerpt("", "매출", "은 신규 계약 34건이"),
+            },
+        ];
+        let title = l10n.text_with(
+            Key::message("viewer-find-results-title"),
+            &Args::new().text("name", "매출").number("count", 3.0),
+        );
+        let name = l10n.text(Key::message("viewer-find-results-name"));
+        Frame::new()
+            .fill(Surface::Workspace.fill(colors(ui)))
+            .show(ui, |ui| {
+                ui.set_min_size(ui.available_size());
+                FindResults::new(&s.look, name, title, &rows, Some(1)).show(ui);
+            });
+    });
+    h.snapshot("viewer_find_results");
+}
+
 #[test]
 fn every_panel_widget_is_catalogued_and_in_the_gallery() {
     let snapshots = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/snapshots");
@@ -146,7 +199,12 @@ fn every_panel_widget_is_catalogued_and_in_the_gallery() {
             "the gallery names {name}, which no snapshot wrote"
         );
     }
-    let source = [include_str!("mod.rs"), include_str!("slide_tile.rs")].concat();
+    let source = [
+        include_str!("mod.rs"),
+        include_str!("slide_tile.rs"),
+        include_str!("find_results.rs"),
+    ]
+    .concat();
     let defined: Vec<&str> = source
         .lines()
         .filter_map(|l| {

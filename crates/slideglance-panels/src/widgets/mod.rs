@@ -5,6 +5,8 @@
 //! - [`SlideTile`]: a slide's preview with its number, in the slide list and the sorter. The
 //!   picture is the canvas's texture; the tile places it and draws its border and marks.
 //! - [`PendingSlide`]: the hatched place of a slide whose picture is still being drawn.
+//! - [`FindResults`]: the find's results list over the slide area; [`hit_mark`] and
+//!   [`element_mark`]: the marks the find and a comment's element put on the slide.
 //!
 //! [`CATALOGUE`] lists them with the mockup helper each matches.
 #![allow(
@@ -13,6 +15,7 @@
     reason = "the panels' widget module draws its widgets with egui itself, as slideglance-look does"
 )]
 
+mod find_results;
 mod slide_tile;
 
 #[cfg(test)]
@@ -28,6 +31,7 @@ use slideglance_font::{AppFonts, DirectorySource};
 #[cfg(test)]
 use slideglance_l10n::Resources;
 
+pub use find_results::{FindResults, ResultRow, element_mark, hit_mark};
 pub use slide_tile::{
     NUMBER_COLUMN, NumberPlace, PendingSlide, SlideTile, hatch, thumbnail_height,
 };
@@ -56,6 +60,11 @@ pub const CATALOGUE: &[PanelWidget] = &[
         widget: "PendingSlide",
         parts: &[],
         mockup: "vwThumbs's pending preview (.vw-thumbs .vw-ph)",
+    },
+    PanelWidget {
+        widget: "FindResults",
+        parts: &["ResultRow"],
+        mockup: "「뷰어 · 슬라이드에서 찾기」's .vw-fres",
     },
 ];
 

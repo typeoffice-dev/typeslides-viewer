@@ -20,7 +20,9 @@ use slideglance_look::tokens::slides::{
     SECTION_HEIGHT, SECTION_INSET, SORTER_ROW_GAP, SORTER_TOP, SORTER_WIDTH, sorter_row,
 };
 use slideglance_look::widgets::{Notice, SectionedList, Surface, WindowLayout};
-use slideglance_panels::{Shown, TileParts, list_sections, tile_menu, tile_parts, toggle_fold};
+use slideglance_panels::{
+    FontWaits, Shown, TileParts, list_sections, tile_menu, tile_parts, toggle_fold,
+};
 
 use crate::commands::{Command, Notation};
 use crate::components::{NumberPlace, SlideTile, thumbnail_height};
@@ -117,7 +119,7 @@ impl Viewer {
         });
         let copy = self.enabled(Command::CopySlideLocation);
         let downloads = &self.font_downloads;
-        let waits = |groups: &[String]| groups.iter().any(|g| downloads.missing(g));
+        let waits = |groups: &[String]| downloads.waits_for_user(groups);
         let form = self.form();
         let (canvas, l10n, chosen) = (&mut self.deck_view.canvas, &self.l10n, self.deck_view.slide);
         let (look, chosen_set) = (&self.look, &self.deck_view.picked);
