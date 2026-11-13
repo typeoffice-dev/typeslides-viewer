@@ -260,8 +260,11 @@ impl BrowserFolder {
             .await
             .map_err(|e| browser(path, &e))?
             .unchecked_into();
+        // The bytes are copied out of the module's memory first: a view of it may be read after
+        // the call returns, when the memory has moved on (WebKit reads it so, and writes what
+        // the memory holds by then).
         let written = stream
-            .write_with_u8_array(bytes)
+            .write_with_js_u8_array(&Uint8Array::from(bytes))
             .map_err(|e| browser(path, &e))?;
         JsFuture::from(written)
             .await
