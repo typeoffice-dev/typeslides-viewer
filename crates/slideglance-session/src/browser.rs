@@ -27,8 +27,8 @@ use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{
     File, FileSystemDirectoryHandle, FileSystemFileHandle, FileSystemGetDirectoryOptions,
-    FileSystemGetFileOptions, FileSystemHandle, FileSystemHandleKind, FileSystemWritableFileStream,
-    window,
+    FileSystemGetFileOptions, FileSystemHandle, FileSystemHandleKind, FileSystemRemoveOptions,
+    FileSystemWritableFileStream, window,
 };
 
 use crate::SessionError;
@@ -94,6 +94,57 @@ impl BrowserFolder {
             name: name.to_owned(),
             modified: Rc::default(),
         })
+    }
+
+    /// The names of the deck folders of the origin private file system, in name order: the
+    /// decks the browser holds for a person whose browser has no folder access.
+    ///
+    /// # Errors
+    ///
+    /// [`SessionError::Browser`] when the browser refuses the file system or its listing.
+    pub async fn private_names() -> Result<Vec<String>, SessionError> {
+        let root = private_root().await?;
+        let entries: AsyncIterator = root.entries();
+        let mut names = Vec::new();
+        loop {
+            let next = JsFuture::from(entries.next().map_err(|e| browser(PRIVATE_ROOT, &e))?)
+                .await
+                .map_err(|e| browser(PRIVATE_ROOT, &e))?;
+            if Reflect::get(&next, &"done".into())
+                .ok()
+                .and_then(|d| d.as_bool())
+                .unwrap_or(true)
+            {
+                break;
+            }
+            let pair: Array = Reflect::get(&next, &"value".into())
+                .map_err(|e| browser(PRIVATE_ROOT, &e))?
+                .unchecked_into();
+            let handle: FileSystemHandle = pair.get(1).unchecked_into();
+            let name = pair.get(0).as_string().unwrap_or_default();
+            if handle.kind() == FileSystemHandleKind::Directory && !name.starts_with('.') {
+                names.push(name);
+            }
+        }
+        names.sort();
+        Ok(names)
+    }
+
+    /// Removes the deck folder `name` of the origin private file system with every file in
+    /// it, as an import that did not finish leaves it; a folder already gone is removed.
+    ///
+    /// # Errors
+    ///
+    /// [`SessionError::Browser`] when the browser refuses the removal.
+    pub async fn remove_private(name: &str) -> Result<(), SessionError> {
+        let root = private_root().await?;
+        let options = FileSystemRemoveOptions::new();
+        options.set_recursive(true);
+        match JsFuture::from(root.remove_entry_with_options(name, &options)).await {
+            Ok(_) => Ok(()),
+            Err(e) if is_not_found(&e) => Ok(()),
+            Err(e) => Err(browser(name, &e)),
+        }
     }
 
     /// The name of the folder.
@@ -209,8 +260,11 @@ impl BrowserFolder {
             .await
             .map_err(|e| browser(path, &e))?
             .unchecked_into();
+        // The bytes are copied out of the module's memory first: a view of it may be read after
+        // the call returns, when the memory has moved on (WebKit reads it so, and writes what
+        // the memory holds by then).
         let written = stream
-            .write_with_u8_array(bytes)
+            .write_with_js_u8_array(&Uint8Array::from(bytes))
             .map_err(|e| browser(path, &e))?;
         JsFuture::from(written)
             .await
@@ -525,6 +579,15 @@ async fn bytes_of(file: &File, path: &str) -> Result<Vec<u8>, SessionError> {
         .await
         .map_err(|e| browser(path, &e))?;
     Ok(Uint8Array::new(&buffer).to_vec())
+}
+
+/// Whether the browser's error says the entry is not there (a `DOMException` named
+/// `NotFoundError`).
+fn is_not_found(error: &JsValue) -> bool {
+    Reflect::get(error, &"name".into())
+        .ok()
+        .and_then(|n| n.as_string())
+        .is_some_and(|n| n == "NotFoundError")
 }
 
 /// The browser's refusal at `path`.
