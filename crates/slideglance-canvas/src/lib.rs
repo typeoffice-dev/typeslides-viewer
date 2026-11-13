@@ -65,7 +65,7 @@ pub use drawn::{
 };
 pub use edit::{
     Attach, Composition, Drag, Dragged, EditState, Editing, End, Ending, Flip, Handle, Intent,
-    SITE_REACH, Settled, Side, Trigger, UNSETTLED_LIMIT, Unsettled, UnsettledEdits, Words,
+    SITE_REACH, Settled, Side, Steps, Trigger, UNSETTLED_LIMIT, Unsettled, UnsettledEdits, Words,
 };
 pub use fonts::DeckFonts;
 pub use handle::ROTATION_REACH;
