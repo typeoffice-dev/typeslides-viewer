@@ -6,12 +6,17 @@
 //!
 //! One operation is one step (interactions.md 「원칙」, 「한 번의 조작은 실행 취소 한 단계다」): a
 //! typed run, the letters typed one after another into the same text, extends its open entry
-//! instead of recording one per letter, and an agent edit that changes several elements is one
-//! entry whose parts can each be reverted on their own (agents-ui.md 「요소별 되돌리기」).
+//! instead of recording one per letter, a run of deletions is a step of its own, and an agent
+//! edit that changes several elements is one entry whose parts can each be reverted on their
+//! own (agents-ui.md 「요소별 되돌리기」). Text an input method composed is one step for each
+//! text the composition showed ([`History::record_composed`]): an undo takes one jamo of a
+//! Hangul syllable back, as PowerPoint does.
 //!
-//! Bound: the history holds at most [`History::limit`] bytes of change text. When an entry
-//! would pass it, the oldest undo entries are dropped first; the redo entries are dropped by
-//! every new entry, as they no longer follow from the sources.
+//! Bound: the history holds at most [`History::limit`] bytes, counting each entry's change
+//! text and the memory the entry itself takes ([`Entry::size`]), so a step that changes one
+//! letter is counted too. When an entry would pass the limit, the oldest undo entries are
+//! dropped first; the redo entries are dropped by every new entry, as they no longer follow
+//! from the sources.
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -22,7 +27,11 @@ use slideglance_doc::Sources;
 
 use crate::patch::{PatchError, SourcePatch};
 
-/// The bytes of change text a history holds by default.
+mod composed;
+
+pub use composed::{ComposedStep, ComposedText, ComposedWords, Mark, Taken};
+
+/// The bytes a history holds by default.
 pub const HISTORY_LIMIT: usize = 32 << 20;
 
 /// One change to the deck's files.
@@ -91,7 +100,8 @@ impl Change {
     }
 }
 
-/// The longest pause between two typed letters that keeps them in one typed run.
+/// The pause between two typed letters that ends a typed run: a shorter one keeps them in it.
+/// PowerPoint 16.114 keeps a pause of 1.5 s and ends the run at 2.0 s.
 pub const TYPING_PAUSE: Duration = Duration::from_secs(2);
 
 /// Where an entry of the history came from.
@@ -123,6 +133,9 @@ pub struct Entry {
     pub changes: Vec<Change>,
     /// The elements an agent edit changed, each with its changes; empty for other entries.
     pub parts: Vec<Part>,
+    /// Where the step's text stands in the words it was composed into; none for a step that
+    /// is no step of a composition.
+    pub mark: Option<Mark>,
 }
 
 /// The patches of an agent edit that change one element.
@@ -162,8 +175,13 @@ impl Entry {
         self.changes.iter().map(|c| c.file().to_string()).collect()
     }
 
-    fn size(&self) -> usize {
-        self.changes.iter().map(Change::size).sum()
+    /// The bytes the entry holds, which the history's bound counts: its change text and
+    /// paths, and the memory of the entry, of each change and of its mark, so a step of one
+    /// letter is not counted as that letter alone.
+    pub fn size(&self) -> usize {
+        let changes: usize = self.changes.iter().map(Change::size).sum();
+        let mark = self.mark.as_ref().map_or(0, |m| m.key.len());
+        size_of::<Entry>() + self.changes.len() * size_of::<Change>() + changes + mark
     }
 
     /// Applies the entry's changes and returns the entry that reverses it. When a change
@@ -197,6 +215,7 @@ impl Entry {
             origin: self.origin.clone(),
             changes: inverse,
             parts,
+            mark: self.mark.clone(),
         })
     }
 
@@ -216,6 +235,9 @@ struct Run {
     caret: usize,
     /// When the last letter was typed.
     at: Duration,
+    /// Whether the run deletes letters (Backspace, Delete) or types them: a run is of one
+    /// kind, as PowerPoint's is.
+    deletes: bool,
 }
 
 /// The undo and redo stacks.
@@ -225,7 +247,10 @@ pub struct History {
     redo: Vec<Entry>,
     /// The typed run the top undo entry is open for.
     run: Option<Run>,
-    /// The bytes of change text the stacks may hold together.
+    /// Whether the last change of the stacks was an undo (true) or a redo (false); none after
+    /// anything else.
+    taken: Option<bool>,
+    /// The bytes the stacks may hold together.
     limit: usize,
 }
 
@@ -241,6 +266,7 @@ impl History {
             undo: Vec::new(),
             redo: Vec::new(),
             run: None,
+            taken: None,
             limit,
         }
     }
@@ -249,6 +275,7 @@ impl History {
     /// The entry is a step of its own: it ends the open typed run.
     pub fn record(&mut self, entry: Entry) {
         self.run = None;
+        self.taken = None;
         if entry.changes.is_empty() {
             return;
         }
@@ -259,8 +286,10 @@ impl History {
 
     /// Records the change that undoes one typed letter (or a deleted one): `typed` is the
     /// patch just applied, into the text `node` at time `at`. It extends the open typed run
-    /// when it goes into the same text, at the caret the run left, within [`TYPING_PAUSE`]
-    /// of the last letter; otherwise it opens a new run as an entry of its own.
+    /// when it goes into the same text, at the caret the run left, less than [`TYPING_PAUSE`]
+    /// after the last letter, and is of the run's kind (typed letters extend a run of typed
+    /// letters, deleted ones a run of deletions); otherwise it opens a new run as an entry of
+    /// its own.
     pub fn record_typed(
         &mut self,
         back: SourcePatch,
@@ -269,33 +298,49 @@ impl History {
         at: Duration,
     ) {
         let caret = typed.range.start + typed.text.len();
+        let deletes = typed.text.is_empty() && !typed.range.is_empty();
         let extends = self.run.as_ref().is_some_and(|run| {
             run.node == node
                 && run.file == typed.file
+                && run.deletes == deletes
                 && (typed.range.start == run.caret || typed.range.end == run.caret)
-                && at.saturating_sub(run.at) <= TYPING_PAUSE
                 && at >= run.at
+                && at - run.at < TYPING_PAUSE
         }) && self.redo.is_empty()
             && !self.undo.is_empty();
         if extends {
+            self.taken = None;
             let top = self.undo.last_mut().expect("an open run has its entry");
+            // A typed run that goes on from a composition's space is no step of the composition.
+            top.mark = None;
             // Undo applies the newest letter's inverse first.
             match top.changes.first_mut() {
                 Some(Change::Patch(first))
-                    if first.file == back.file
+                    if !deletes
+                        && first.file == back.file
                         && back.range.start == first.range.end
                         && back.text.is_empty() =>
                 {
                     first.range.end = back.range.end;
                 }
-                // A letter deleted again that the run itself typed.
+                // The letter before the ones the run deleted (Backspace).
                 Some(Change::Patch(first))
-                    if first.file == back.file
-                        && back.range.is_empty()
-                        && back.range.start >= first.range.start
-                        && back.range.start + back.text.len() == first.range.end =>
+                    if deletes
+                        && first.file == back.file
+                        && first.range.is_empty()
+                        && back.range.start + back.text.len() == first.range.start =>
                 {
-                    first.range.end = back.range.start;
+                    first.range = back.range.clone();
+                    first.text.insert_str(0, &back.text);
+                }
+                // The letter after them (Delete).
+                Some(Change::Patch(first))
+                    if deletes
+                        && first.file == back.file
+                        && first.range.is_empty()
+                        && back.range.start == first.range.start =>
+                {
+                    first.text.push_str(&back.text);
                 }
                 _ => top.changes.insert(0, Change::Patch(back)),
             }
@@ -305,6 +350,7 @@ impl History {
                 origin: Origin::Edit,
                 changes: vec![Change::Patch(back)],
                 parts: Vec::new(),
+                mark: None,
             });
         }
         if self.undo.is_empty() {
@@ -315,6 +361,7 @@ impl History {
             file: typed.file.clone(),
             caret,
             at,
+            deletes,
         });
     }
 
@@ -400,6 +447,7 @@ impl History {
             Ok(back) => {
                 let touched = entry.files();
                 self.redo.push(back);
+                self.taken = Some(true);
                 Ok(Some(touched))
             }
             Err(e) => {
@@ -420,6 +468,7 @@ impl History {
             Ok(back) => {
                 let touched = entry.files();
                 self.undo.push(back);
+                self.taken = Some(false);
                 self.trim();
                 Ok(Some(touched))
             }
@@ -434,18 +483,18 @@ impl History {
     /// from the sources.
     pub fn clear(&mut self) {
         self.run = None;
+        self.taken = None;
         self.undo.clear();
         self.redo.clear();
     }
 
-    /// Sets the bytes of change text the stacks may hold, dropping the oldest undo steps
-    /// past it.
+    /// Sets the bytes the stacks may hold, dropping the oldest undo steps past it.
     pub fn set_limit(&mut self, limit: usize) {
         self.limit = limit;
         self.trim();
     }
 
-    /// The bytes of change text the stacks may hold.
+    /// The bytes the stacks may hold.
     pub fn limit(&self) -> usize {
         self.limit
     }
@@ -460,7 +509,7 @@ impl History {
         (self.undo.len(), self.redo.len())
     }
 
-    /// The bytes of change text held.
+    /// The bytes held, as [`Entry::size`] counts them.
     pub fn size(&self) -> usize {
         self.undo.iter().chain(&self.redo).map(Entry::size).sum()
     }
@@ -515,6 +564,7 @@ mod tests {
             origin: Origin::Edit,
             changes: vec![back],
             parts: Vec::new(),
+            mark: None,
         });
     }
 
@@ -548,7 +598,10 @@ mod tests {
     #[test]
     fn the_oldest_steps_go_first_past_the_limit() {
         let mut files = Sources::from_files(Files::from([("a.tsx".to_string(), Vec::new())]));
-        let mut history = History::new(40);
+        // Each undo entry removes one letter: the entry, its one change, the empty text and
+        // the 5-byte path. The limit holds eight of them.
+        let one = size_of::<Entry>() + size_of::<Change>() + "a.tsx".len();
+        let mut history = History::new(8 * one);
         for i in 0..10 {
             let len = files.read("a.tsx").unwrap().len();
             step(
@@ -561,8 +614,7 @@ mod tests {
                 }),
             );
         }
-        // Each undo entry removes one letter: the empty text and the 5-byte path.
-        assert!(history.size() <= 40, "{}", history.size());
+        assert_eq!(history.size(), 8 * one);
         assert_eq!(history.depth(), (8, 0));
         while history.undo(&mut files).unwrap().is_some() {}
         assert_eq!(

@@ -50,7 +50,7 @@ use crate::hit::{Answers, Target};
 use crate::place::Place;
 pub use drag::{Drag, Dragged};
 use words::uncarried;
-pub use words::{Composition, Ending, Trigger, Words};
+pub use words::{Composition, Ending, Steps, Trigger, Words};
 
 mod drag;
 mod read;
@@ -85,12 +85,15 @@ pub enum Intent {
     Connect { key: NodeKey, end: End, to: Attach },
     /// Replace the characters `range` of the element's words, or of its table cell `cell`
     /// (row, grid column), with `text`: a `\n` in it starts a paragraph, a `\u{b}` breaks the
-    /// line.
+    /// line. `steps` is there for text an input method composed, with the texts the
+    /// composition showed on its way: the steps of the history the edit is ([`Steps`]). Typed
+    /// text and keys have none and follow the rules of a typed run.
     Replace {
         key: NodeKey,
         cell: Option<(usize, usize)>,
         range: TextSpan,
         text: String,
+        steps: Option<Steps>,
     },
     /// Mirror the elements, each across its own centre.
     Flip { keys: Vec<NodeKey>, flip: Flip },
@@ -171,6 +174,7 @@ pub struct Unsettled {
     pub cell: Option<(usize, usize)>,
     pub range: TextSpan,
     pub text: String,
+    pub steps: Option<Steps>,
 }
 
 /// How the owner of the deck answered the oldest [`Intent::Replace`] it was handed
@@ -217,6 +221,7 @@ impl EditState {
             cell: head.cell,
             range: head.range,
             text: head.text.clone(),
+            steps: head.steps.clone(),
         })
     }
 
@@ -257,6 +262,7 @@ impl EditState {
                     cell,
                     range,
                     text,
+                    steps,
                 } => {
                     if self.unsettled.queue.len() >= UNSETTLED_LIMIT {
                         self.dropped(&key, cell, range, &text);
@@ -267,6 +273,7 @@ impl EditState {
                         cell,
                         range,
                         text,
+                        steps,
                     });
                     out.extend(self.next_edit());
                 }

@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use common::deck_copy;
 use slideglance_model::assets::AssetId;
-use slideglance_session::{Session, SessionError, SourcePatch};
+use slideglance_session::{Change, Entry, Session, SessionError, SourcePatch};
 
 /// Waits until the watch has reported a change the session took, for up to ten seconds.
 fn take_outside_change(s: &mut Session) -> bool {
@@ -96,7 +96,11 @@ fn a_change_made_from_outside_enters_the_history_and_builds() {
     );
     assert_ne!(s.built().unwrap().deck, before, "the change was built");
     assert_eq!(s.history().depth(), (1, 0));
-    assert!(s.history().size() < 64, "kept as the smallest patch");
+    let entry = size_of::<Entry>() + size_of::<Change>();
+    assert!(
+        s.history().size() < entry + 64,
+        "kept as the smallest patch"
+    );
 
     // Undo takes the outside change back like any other step, on disk as well.
     s.undo().unwrap();

@@ -3,6 +3,7 @@
 mod common;
 
 use common::{Rng, next_step, session};
+use slideglance_session::{Change, Entry};
 
 #[test]
 fn undoing_every_edit_gives_back_the_original_bytes_and_redoing_them_the_edited() {
@@ -49,9 +50,11 @@ fn an_edit_is_recorded_as_the_smallest_patch() {
         .unwrap();
     s.undo().unwrap();
     s.redo().unwrap();
-    // The undo entry holds the two replaced letters, not the file.
+    // The undo entry holds the two replaced letters, not the file: its own memory, its one
+    // change, the path and the letters.
+    let entry = size_of::<Entry>() + size_of::<Change>();
     assert!(
-        s.history().size() < 40,
+        s.history().size() < entry + 40,
         "{} bytes held for a two-letter edit",
         s.history().size()
     );
@@ -124,22 +127,59 @@ mod typing {
         assert_eq!(text(&s), typed);
     }
 
+    /// PowerPoint 16.114: abc, Backspace, d is three steps (typed, deleted, typed), and the
+    /// letters a run of Backspace deletes are one.
     #[test]
-    fn letters_deleted_inside_the_run_stay_in_its_step() {
+    fn typed_letters_and_deleted_ones_are_runs_of_their_own() {
         let mut s = session();
         let before = text(&s);
         let at = after(&s, "매출 증가");
         let caret = type_run(&mut s, "n", at, "abc", Duration::ZERO);
-        let delete = SourcePatch {
+        let delete = |caret: usize| SourcePatch {
             file: FILE.into(),
             range: caret - 1..caret,
             text: String::new(),
         };
-        s.type_text(&delete, "n", Duration::from_millis(400))
+        s.type_text(&delete(caret), "n", Duration::from_millis(400))
             .unwrap();
-        type_run(&mut s, "n", caret - 1, "d", Duration::from_millis(500));
-        assert!(text(&s).contains("매출 증가abd"));
+        s.type_text(&delete(caret - 1), "n", Duration::from_millis(500))
+            .unwrap();
+        type_run(&mut s, "n", caret - 2, "de", Duration::from_millis(600));
+        assert!(text(&s).contains("매출 증가ade"));
+        assert_eq!(s.history().depth(), (3, 0));
+        assert_eq!(
+            s.history().entries()[1].changes.len(),
+            1,
+            "the two deleted letters are one change"
+        );
+        s.undo().unwrap();
+        assert!(text(&s).contains("매출 증가a<"), "{}", text(&s));
+        s.undo().unwrap();
+        assert!(text(&s).contains("매출 증가abc"));
+        s.undo().unwrap();
+        assert_eq!(text(&s), before);
+        while s.redo().unwrap() {}
+        assert!(text(&s).contains("매출 증가ade"));
+    }
+
+    /// The letters after the caret, deleted one after another (Delete), are one step too.
+    #[test]
+    fn letters_deleted_after_the_caret_are_one_step() {
+        let mut s = session();
+        let at = after(&s, "매출 ");
+        let before = text(&s);
+        for k in 0..2 {
+            let delete = SourcePatch {
+                file: FILE.into(),
+                range: at..at + "증".len(),
+                text: String::new(),
+            };
+            s.type_text(&delete, "n", Duration::from_millis(100 * k))
+                .unwrap();
+        }
+        assert!(!text(&s).contains("증가"));
         assert_eq!(s.history().depth(), (1, 0));
+        assert_eq!(s.history().entries()[0].changes.len(), 1);
         s.undo().unwrap();
         assert_eq!(text(&s), before);
     }
@@ -183,11 +223,24 @@ mod typing {
         type_run(&mut s, "n", caret, "c", late);
         assert_eq!(s.history().depth(), (2, 0));
         let caret = caret + 1;
-        type_run(&mut s, "n", caret, "d", late + TYPING_PAUSE);
+        type_run(
+            &mut s,
+            "n",
+            caret,
+            "d",
+            late + TYPING_PAUSE - Duration::from_millis(1),
+        );
         assert_eq!(
             s.history().depth(),
             (2, 0),
-            "a pause of exactly the limit keeps the run"
+            "a pause under the limit keeps the run"
+        );
+        let late = late + TYPING_PAUSE - Duration::from_millis(1);
+        type_run(&mut s, "n", caret + 1, "e", late + TYPING_PAUSE);
+        assert_eq!(
+            s.history().depth(),
+            (3, 0),
+            "a pause of the limit ends it (PowerPoint 16.114: 2.0 s ends the run)"
         );
     }
 
@@ -223,21 +276,9 @@ mod typing {
         let start = after(&s, "매출 증가");
         let caret = type_run(&mut s, "n", start, "a", Duration::ZERO);
         let first = s.history().size();
-        let mut caret = caret;
-        for k in 1..1000u64 {
-            let at = Duration::from_millis(100 * k);
-            if k % 3 == 0 {
-                let delete = SourcePatch {
-                    file: FILE.into(),
-                    range: caret - 1..caret,
-                    text: String::new(),
-                };
-                s.type_text(&delete, "n", at).unwrap();
-                caret -= 1;
-            } else {
-                s.type_text(&insert(caret, "x"), "n", at).unwrap();
-                caret += 1;
-            }
+        for (k, at) in (1..1000u64).zip(caret..) {
+            s.type_text(&insert(at, "x"), "n", Duration::from_millis(100 * k))
+                .unwrap();
         }
         assert_eq!(s.history().depth(), (1, 0));
         assert_eq!(
@@ -246,6 +287,374 @@ mod typing {
             "the run's step does not grow with its letters"
         );
         assert_eq!(s.history().entries()[0].changes.len(), 1);
+    }
+
+    /// A run of deletions holds the letters it deleted, in one change.
+    #[test]
+    fn a_long_run_of_deletions_holds_its_letters_in_one_change() {
+        let mut s = session();
+        let start = after(&s, "매출 증가");
+        let mut caret = type_run(&mut s, "n", start, &"x".repeat(300), Duration::ZERO);
+        s.break_typing();
+        let typed = s.history().size();
+        for k in 0..300u64 {
+            let delete = SourcePatch {
+                file: FILE.into(),
+                range: caret - 1..caret,
+                text: String::new(),
+            };
+            s.type_text(&delete, "n", Duration::from_millis(100 * k))
+                .unwrap();
+            caret -= 1;
+        }
+        assert_eq!(s.history().depth(), (2, 0));
+        assert_eq!(s.history().entries()[1].changes.len(), 1);
+        assert_eq!(
+            s.history().size(),
+            2 * typed + 300,
+            "an entry like the typed run's, and the 300 letters"
+        );
+    }
+}
+
+/// Text an input method composed: one patch and one build a commit, one step of the history
+/// for each text the composition showed (PowerPoint 16.114, Korean 2-set: after 한글 and a
+/// space, undo gives 한글, 한그, 한ㄱ, 한, 하).
+mod composed {
+    use std::time::Duration;
+
+    use slideglance_session::{ComposedText, ComposedWords, Session, SourcePatch};
+
+    use super::common::{compare, session};
+
+    const FILE: &str = "slides/one.tsx";
+
+    fn text(s: &Session) -> String {
+        String::from_utf8(s.files().read(FILE).unwrap().to_vec()).unwrap()
+    }
+
+    /// The note's first paragraph as the source holds it.
+    fn note(s: &Session) -> String {
+        let text = text(s);
+        let from = text.find("매출 증가").unwrap();
+        let to = from + text[from..].find('<').unwrap();
+        text[from..to].to_owned()
+    }
+
+    /// Commits the composition that showed `texts` (the last is the committed one) at the
+    /// character `offset` of the note's first paragraph, in place of `replaced` characters.
+    fn commit(
+        s: &mut Session,
+        offset: usize,
+        replaced: usize,
+        texts: &[&str],
+        flags: (bool, bool),
+    ) {
+        commit_at(s, Duration::ZERO, (offset, replaced), texts, flags);
+    }
+
+    /// [`commit`] at time `at` of the typing clock.
+    fn commit_at(
+        s: &mut Session,
+        at: Duration,
+        (offset, replaced): (usize, usize),
+        texts: &[&str],
+        (joins, splits): (bool, bool),
+    ) {
+        let source = text(s);
+        let paragraph = source.find("매출 증가").unwrap();
+        let byte = |chars: usize| {
+            paragraph
+                + source[paragraph..]
+                    .char_indices()
+                    .nth(chars)
+                    .map(|(at, _)| at)
+                    .unwrap()
+        };
+        let texts: Vec<ComposedText> = texts
+            .iter()
+            .map(|t| ComposedText {
+                patch: SourcePatch {
+                    file: FILE.into(),
+                    range: byte(offset)..byte(offset + replaced),
+                    text: (*t).to_owned(),
+                },
+                chars: t.chars().count(),
+            })
+            .collect();
+        s.type_composed(&ComposedWords {
+            key: "one/note",
+            cell: None,
+            node: "n",
+            at,
+            paragraph: 0,
+            offset,
+            replaced,
+            texts: &texts,
+            joins,
+            splits,
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn a_commit_is_one_build_and_every_text_it_showed_is_a_step_of_one_build() {
+        let mut s = session();
+        let before = text(&s);
+        let work = s.work();
+        commit(&mut s, 5, 0, &["ㅎ", "하", "한"], (false, false));
+        commit(&mut s, 6, 0, &["ㄱ", "그", "글", "글 "], (false, false));
+        assert_eq!(note(&s), "매출 증가한글 ");
+        let committed = s.work();
+        assert_eq!(committed.evaluations - work.evaluations, 2, "one a commit");
+        assert_eq!(committed.slides_built - work.slides_built, 2);
+        assert_eq!(s.history().depth(), (7, 0));
+        compare(&s).unwrap();
+        let mut seen = Vec::new();
+        for _ in 0..7 {
+            let at = s.work();
+            assert!(s.undo().unwrap());
+            let now = s.work();
+            assert_eq!(now.evaluations - at.evaluations, 1, "an undo is one patch");
+            assert_eq!(now.slides_built - at.slides_built, 1, "and one slide built");
+            compare(&s).unwrap();
+            seen.push(note(&s));
+        }
+        assert_eq!(
+            seen,
+            [
+                "매출 증가한글",
+                "매출 증가한그",
+                "매출 증가한ㄱ",
+                "매출 증가한",
+                "매출 증가하",
+                "매출 증가ㅎ",
+                "매출 증가"
+            ]
+        );
+        assert_eq!(text(&s), before);
+        let mut again = Vec::new();
+        while s.redo().unwrap() {
+            compare(&s).unwrap();
+            again.push(note(&s));
+        }
+        seen.reverse();
+        seen.remove(0);
+        seen.push("매출 증가한글 ".into());
+        assert_eq!(again, seen, "redo makes one step again each");
+    }
+
+    #[test]
+    fn the_step_taken_tells_the_app_what_to_select() {
+        let mut s = session();
+        commit(&mut s, 5, 0, &["ㅎ", "하", "한"], (false, false));
+        s.undo().unwrap();
+        let taken = s.history().taken().unwrap();
+        assert!(taken.undone);
+        assert_eq!(taken.mark.key, "one/note");
+        assert_eq!(
+            (taken.mark.offset, taken.mark.before),
+            (5, 1),
+            "하 restored"
+        );
+        s.redo().unwrap();
+        let taken = s.history().taken().unwrap();
+        assert!(!taken.undone);
+        assert_eq!(
+            taken.mark.offset + taken.mark.after,
+            6,
+            "the caret after 한"
+        );
+        // A new step: nothing is taken.
+        commit(&mut s, 6, 0, &["ㄱ"], (false, false));
+        assert!(s.history().taken().is_none());
+    }
+
+    /// 간 and ㅏ: the key commits 가 and starts 나; undo takes 가나 back to 간.
+    #[test]
+    fn a_key_that_moves_the_final_consonant_on_is_one_step() {
+        let mut s = session();
+        commit(&mut s, 5, 0, &["ㄱ", "가", "간", "가"], (false, true));
+        commit(&mut s, 6, 0, &["나"], (true, false));
+        assert_eq!(note(&s), "매출 증가가나");
+        assert_eq!(s.history().depth(), (4, 0));
+        s.undo().unwrap();
+        assert_eq!(note(&s), "매출 증가간");
+        compare(&s).unwrap();
+        s.redo().unwrap();
+        assert_eq!(note(&s), "매출 증가가나");
+        compare(&s).unwrap();
+    }
+
+    /// The composition of a script that is one step: its committed text alone.
+    #[test]
+    fn a_composition_of_one_text_is_one_step_and_ends_the_typed_run() {
+        let mut s = session();
+        let source = text(&s);
+        let at = source.find("매출 증가").unwrap() + "매출 증가".len();
+        let typed = SourcePatch {
+            file: FILE.into(),
+            range: at..at,
+            text: "a".into(),
+        };
+        s.type_text(&typed, "n", Duration::ZERO).unwrap();
+        commit(&mut s, 6, 0, &["你"], (false, false));
+        commit(&mut s, 7, 0, &["好"], (false, false));
+        assert_eq!(note(&s), "매출 증가a你好");
+        assert_eq!(s.history().depth(), (3, 0), "the run, 你 and 好");
+        assert!(s.history().typing().is_none());
+        s.undo().unwrap();
+        assert_eq!(note(&s), "매출 증가a你");
+    }
+
+    /// The byte after the note's first paragraph's character `chars`.
+    fn byte_at(s: &Session, chars: usize) -> usize {
+        let source = text(s);
+        let paragraph = source.find("매출 증가").unwrap();
+        paragraph
+            + source[paragraph..]
+                .char_indices()
+                .nth(chars)
+                .map(|(at, _)| at)
+                .unwrap()
+    }
+
+    fn typed(s: &mut Session, chars: usize, letter: &str, at: Duration) {
+        let byte = byte_at(s, chars);
+        let patch = SourcePatch {
+            file: FILE.into(),
+            range: byte..byte,
+            text: letter.into(),
+        };
+        s.type_text(&patch, "n", at).unwrap();
+    }
+
+    /// PowerPoint 16.114: 한, a space, 1, 2 and a space, then ⌘Z gives 한. The space that
+    /// committed 한 opens a typed run the letters after it extend.
+    #[test]
+    fn letters_typed_after_the_committing_space_are_one_step_with_it() {
+        let mut s = session();
+        let ms = Duration::from_millis;
+        commit_at(
+            &mut s,
+            ms(0),
+            (5, 0),
+            &["ㅎ", "하", "한", "한 "],
+            (false, false),
+        );
+        for (k, letter) in ["1", "2", " "].into_iter().enumerate() {
+            typed(&mut s, 7 + k, letter, ms(250 * (k as u64 + 1)));
+        }
+        assert_eq!(note(&s), "매출 증가한 12 ");
+        assert_eq!(s.history().depth(), (4, 0), "ㅎ, 하, 한 and the run");
+        assert!(s.undo().unwrap());
+        assert_eq!(note(&s), "매출 증가한");
+        assert!(s.history().taken().is_none(), "a typed run selects nothing");
+        compare(&s).unwrap();
+        assert!(s.undo().unwrap());
+        assert_eq!(note(&s), "매출 증가하");
+        while s.redo().unwrap() {}
+        assert_eq!(note(&s), "매출 증가한 12 ");
+        compare(&s).unwrap();
+    }
+
+    /// PowerPoint 16.114: 가, a space, 나 and a space, then ⌘Z five times gives 가␠나, 가␠ㄴ,
+    /// 가, ㄱ and nothing: the first jamo of 나 is one step with the space before it.
+    #[test]
+    fn the_first_jamo_after_a_typed_run_is_one_step_with_it() {
+        let mut s = session();
+        let ms = Duration::from_millis;
+        commit_at(&mut s, ms(0), (5, 0), &["ㄱ", "가", "가 "], (false, false));
+        commit_at(
+            &mut s,
+            ms(250),
+            (7, 0),
+            &["ㄴ", "나", "나 "],
+            (false, false),
+        );
+        assert_eq!(note(&s), "매출 증가가 나 ");
+        let mut seen = Vec::new();
+        while s.undo().unwrap() {
+            compare(&s).unwrap();
+            seen.push(note(&s));
+        }
+        assert_eq!(
+            seen,
+            [
+                "매출 증가가 나",
+                "매출 증가가 ㄴ",
+                "매출 증가가",
+                "매출 증가ㄱ",
+                "매출 증가"
+            ]
+        );
+        let mut again = Vec::new();
+        while s.redo().unwrap() {
+            again.push(note(&s));
+        }
+        assert_eq!(
+            again,
+            [
+                "매출 증가ㄱ",
+                "매출 증가가",
+                "매출 증가가 ㄴ",
+                "매출 증가가 나",
+                "매출 증가가 나 "
+            ]
+        );
+    }
+
+    /// PowerPoint 16.114: 한글 and a space, then ⌘Z four times selects 글, 글, 글 and 한 (the
+    /// key ㄱ committed 한 and started 글, so its step's undo leaves 한 selected).
+    #[test]
+    fn the_first_step_of_a_composition_started_by_a_commit_selects_that_syllable() {
+        let mut s = session();
+        commit(&mut s, 5, 0, &["ㅎ", "하", "한"], (false, false));
+        commit(&mut s, 6, 0, &["ㄱ", "그", "글", "글 "], (true, false));
+        let mut selected = Vec::new();
+        for _ in 0..4 {
+            s.undo().unwrap();
+            let mark = s.history().taken().unwrap().mark;
+            selected.push((note(&s), mark.offset, mark.before));
+        }
+        assert_eq!(
+            selected,
+            [
+                (String::from("매출 증가한글"), 6, 1),
+                (String::from("매출 증가한그"), 6, 1),
+                (String::from("매출 증가한ㄱ"), 6, 1),
+                (String::from("매출 증가한"), 5, 1),
+            ]
+        );
+        s.redo().unwrap();
+        let mark = s.history().taken().unwrap().mark;
+        assert_eq!(mark.offset + mark.after, 7, "the caret after ㄱ");
+    }
+
+    /// The space alone undone leaves the syllable it committed selected (PowerPoint 16.114:
+    /// 한글 and a space, ⌘Z: 한글 with 글 selected), and a first jamo after a pause of the
+    /// limit is a step of its own.
+    #[test]
+    fn the_space_is_a_step_that_selects_its_syllable_and_a_pause_ends_its_run() {
+        let mut s = session();
+        commit(&mut s, 5, 0, &["ㅎ", "하", "한"], (false, false));
+        commit(&mut s, 6, 0, &["ㄱ", "그", "글", "글 "], (false, false));
+        s.undo().unwrap();
+        assert_eq!(note(&s), "매출 증가한글");
+        let taken = s.history().taken().unwrap();
+        assert_eq!(
+            (taken.mark.offset, taken.mark.before),
+            (6, 1),
+            "글 selected"
+        );
+        s.redo().unwrap();
+        let late = Duration::from_secs(2);
+        commit_at(&mut s, late, (8, 0), &["ㄷ"], (false, false));
+        assert_eq!(
+            s.history().depth(),
+            (8, 0),
+            "ㄷ after a pause of 2 s is a step of its own"
+        );
     }
 }
 

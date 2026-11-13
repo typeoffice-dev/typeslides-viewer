@@ -63,7 +63,8 @@ pub use cache::{AppliedCache, NodePath, PartChanges};
 pub use event::{Event, Job, OpenError, QUIET, RequestId};
 pub use font_files::FontFiles;
 pub use history::{
-    Change, ElementPatches, Entry, HISTORY_LIMIT, History, Origin, Part, PartError, TYPING_PAUSE,
+    Change, ComposedStep, ComposedText, ComposedWords, ElementPatches, Entry, HISTORY_LIMIT,
+    History, Mark, Origin, Part, PartError, TYPING_PAUSE, Taken,
 };
 pub use lock::{HOLDER_BYTES, Holder, LOCK_FILE};
 pub use patch::{PatchError, SourcePatch};
