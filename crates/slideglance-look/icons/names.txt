@@ -71,3 +71,9 @@ position_to_front
 rotate_right
 flip_horizontal
 flip_vertical
+layer
+paint_bucket
+slide_layout
+arrow_reset
+paint_brush
+slide_multiple

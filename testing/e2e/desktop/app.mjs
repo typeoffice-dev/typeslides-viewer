@@ -1,6 +1,7 @@
 // One run of the desktop viewer for a scenario: the release binary wrapped in an app bundle in
 // the scratch folder, started without activation (launch.swift), its app data under a scratch
-// HOME, and driven through the accessibility driver (ax-driver.swift).
+// HOME, and driven through the accessibility driver (ax-driver.swift). Another app's lane runs
+// its own binary the same way under its own identity (identity.mjs, driver.mjs).
 //
 // A covered eframe window runs no UI pass (eframe 0.37 runs only `App::logic` while its window
 // is occluded, and AccessKit publishes nothing new either), so the viewer has to be in front to
@@ -23,10 +24,8 @@ import {
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { readPng } from "../lib/png.mjs";
+import { VIEWER } from "./identity.mjs";
 import { alive, reap, record } from "./registry.mjs";
-
-/// The bundle identifier of the scratch bundle; never the shipped app's.
-const BUNDLE_ID = "dev.slideglance.viewer.e2e";
 
 /// The code-signing identity the scratch bundle is signed with on every run: a self-signed
 /// certificate of this Mac's login keychain (`signing-identity.sh` makes it). Its private key
@@ -53,26 +52,27 @@ const CAPTURE_TIMEOUT_MS = 20000;
 /// How long `codesign` may take: a keychain prompt waiting for the person is a failure, not a wait.
 const SIGN_TIMEOUT_MS = 60000;
 
-/// Wraps `binary` in `<dir>/SlideGlance Viewer E2E.app`, once per lane.
-export function bundle(binary, dir) {
-  const app = join(dir, "SlideGlance Viewer E2E.app");
+/// Wraps `binary` in `<dir>/<identity.bundleName>.app` (the viewer's unless given), once per
+/// lane.
+export function bundle(binary, dir, identity = VIEWER) {
+  const app = join(dir, `${identity.bundleName}.app`);
   const macos = join(app, "Contents", "MacOS");
   mkdirSync(macos, { recursive: true });
-  copyFileSync(binary, join(macos, "slideglance-viewer"));
+  copyFileSync(binary, join(macos, identity.executable));
   writeFileSync(
     join(app, "Contents", "Info.plist"),
     `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleExecutable</key><string>slideglance-viewer</string>
-<key>CFBundleIdentifier</key><string>${BUNDLE_ID}</string>
-<key>CFBundleName</key><string>SlideGlance Viewer E2E</string>
+<key>CFBundleExecutable</key><string>${identity.executable}</string>
+<key>CFBundleIdentifier</key><string>${identity.bundleId}</string>
+<key>CFBundleName</key><string>${identity.bundleName}</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 `,
   );
-  sign(app);
+  sign(app, identity.bundleId);
   return app;
 }
 
@@ -100,16 +100,16 @@ export function identityHash() {
   return hash;
 }
 
-/// The designated requirement of the scratch bundle: its identifier and the signing
-/// certificate's hash, never the code's own hash, so that macOS (TCC) sees the same client
-/// across builds.
-export function designatedRequirement(hash) {
-  return `designated => identifier "${BUNDLE_ID}" and certificate leaf = H"${hash.toLowerCase()}"`;
+/// The designated requirement of a scratch bundle identified `bundleId` (the viewer's unless
+/// given): its identifier and the signing certificate's hash, never the code's own hash, so
+/// that macOS (TCC) sees the same client across builds.
+export function designatedRequirement(hash, bundleId = VIEWER.bundleId) {
+  return `designated => identifier "${bundleId}" and certificate leaf = H"${hash.toLowerCase()}"`;
 }
 
-/// Signs `app` with the signing identity, a fixed identifier and the certificate-based
-/// designated requirement, and checks the result; throws when any step fails.
-function sign(app) {
+/// Signs `app` with the signing identity, the fixed identifier `bundleId` and the
+/// certificate-based designated requirement, and checks the result; throws when any step fails.
+function sign(app, bundleId) {
   const hash = identityHash();
   try {
     execFileSync(
@@ -119,8 +119,8 @@ function sign(app) {
         "--sign",
         hash,
         "--identifier",
-        BUNDLE_ID,
-        `-r=${designatedRequirement(hash)}`,
+        bundleId,
+        `-r=${designatedRequirement(hash, bundleId)}`,
         app,
       ],
       { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: SIGN_TIMEOUT_MS },
@@ -208,7 +208,7 @@ export class App {
     // A launcher that printed no pid started nothing the lane could name; pid 0 would be this
     // process's own group.
     if (!Number.isInteger(pid) || pid <= 0) throw new StepError(`the launcher printed no pid for ${lane.app}`);
-    record(pid, process.pid);
+    record(pid, process.pid, lane.identity);
     lane.started.add(pid);
     const app = new App(lane, pid, home, before);
     try {
@@ -520,14 +520,14 @@ export class App {
       await this.driver.ask({ op: "activate", pid: this.front.pid });
       this.driver.close();
     }
-    // Ended by its pid after its command line has been read back as the lane's viewer.
-    await reap(this.pid);
+    // Ended by its pid after its command line has been read back as the lane's app.
+    await reap(this.pid, this.lane.identity);
     this.lane.started.delete(this.pid);
   }
 
   /// A file of the app data folder, or null when it is not there.
   appData(name) {
-    const file = join(this.home, "Library", "Application Support", "SlideGlance", name);
+    const file = join(this.home, "Library", "Application Support", this.lane.identity.appData, name);
     return existsSync(file) ? readFileSync(file, "utf8") : null;
   }
 }
