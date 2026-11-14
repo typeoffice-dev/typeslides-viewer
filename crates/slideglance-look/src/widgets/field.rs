@@ -138,7 +138,7 @@ impl Widget for TextField<'_> {
         let output = child.add_enabled_ui(self.enabled, |ui| edit.show(ui)).inner;
         let mut response = output.response.response.on_hover_cursor(CursorIcon::Text);
         let focused = response.has_focus();
-        let value = composing.after(ui, focused, output.cursor_range);
+        let value = composing.after(ui, edit_id, focused, output.cursor_range);
         // Changed only when the value the owner holds changes: a composing key changes what
         // the field shows, not its value.
         let changed = value != *self.text;

@@ -31,6 +31,8 @@ struct State {
     /// The first field's and the second's rectangles as last drawn.
     rects: [Rect; 2],
     focus_first: bool,
+    /// Whether the first field is drawn this frame.
+    show_first: bool,
 }
 
 fn harness(first: &str) -> Harness<'static, State> {
@@ -44,6 +46,7 @@ fn harness(first: &str) -> Harness<'static, State> {
         changes: 0,
         rects: [Rect::NOTHING; 2],
         focus_first: true,
+        show_first: true,
     };
     let mut h = Harness::builder()
         .with_theme(Theme::Light)
@@ -57,15 +60,28 @@ fn harness(first: &str) -> Harness<'static, State> {
                     s.ready = true;
                 }
                 let name = common::copy(&s.l10n, "w-find");
-                let first = ui.add(TextField::new(&s.look, &mut s.first, name.clone(), 240.0));
-                if std::mem::take(&mut s.focus_first) {
-                    first.request_focus();
+                // Each field in a scope of its own, as the apps place them (a toolbar, a pane,
+                // a dialog): hiding one leaves the other's identity alone.
+                if s.show_first {
+                    let first = ui
+                        .push_id("first", |ui| {
+                            ui.add(TextField::new(&s.look, &mut s.first, name.clone(), 240.0))
+                        })
+                        .inner;
+                    if std::mem::take(&mut s.focus_first) {
+                        first.request_focus();
+                    }
+                    if first.changed() {
+                        s.changes += 1;
+                    }
+                    s.rects[0] = first.rect;
                 }
-                if first.changed() {
-                    s.changes += 1;
-                }
-                let second = ui.add(TextField::new(&s.look, &mut s.second, name, 240.0));
-                s.rects = [first.rect, second.rect];
+                let second = ui
+                    .push_id("second", |ui| {
+                        ui.add(TextField::new(&s.look, &mut s.second, name, 240.0))
+                    })
+                    .inner;
+                s.rects[1] = second.rect;
             },
             state,
         );
@@ -202,7 +218,14 @@ fn a_press_in_the_field_ends_the_composition_where_it_stands() {
     let rect = h.state().rects[0];
     press(&mut h, Pos2::new(rect.left() + 8.0, rect.center().y));
     assert_eq!(h.state().first, "분기한", "kept where it stood");
-    // The press asked the platform to drop its own copy (the frame of the press).
+    // An input method that still held the syllable commits it at its next event, as winit
+    // without the discard and the web's text agent do: it is not written a second time.
+    frame(&mut h, [preedit(""), commit("한")]);
+    assert_eq!(
+        h.state().first,
+        "분기한",
+        "the input method's commit dropped"
+    );
     // What is composed next goes where the press put the cursor, the kept syllable once.
     frame(&mut h, [preedit("ㄱ")]);
     frame(&mut h, [preedit(""), commit("ㄱ")]);
@@ -247,6 +270,65 @@ fn focus_moving_to_another_field_commits_the_composition() {
     frame(&mut h, [preedit(""), commit("가")]);
     assert_eq!(h.state().second, "가");
     assert_eq!(h.state().first, "한");
+}
+
+fn select_all() -> Event {
+    Event::Key {
+        key: Key::A,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::COMMAND,
+    }
+}
+
+/// A composition over selected text stands in its place on screen, and the selected text stays
+/// the value until the composition is committed; one the input method takes back gives the
+/// selection back.
+#[test]
+fn a_composition_over_a_selection_replaces_it_only_when_committed() {
+    let mut h = harness("분기 보고");
+    frame(&mut h, [select_all()]);
+    for text in ["ㄱ", "가"] {
+        frame(&mut h, [preedit(text)]);
+        assert_eq!(
+            h.state().first,
+            "분기 보고",
+            "{text}: the selection is still the value"
+        );
+    }
+    assert_eq!(h.state().changes, 0);
+    frame(&mut h, [preedit(""), commit("가")]);
+    assert_eq!(h.state().first, "가");
+    assert_eq!(h.state().changes, 1);
+    // Taken back by the input method: the selection again, selected, so a letter replaces it.
+    let mut h = harness("분기 보고");
+    frame(&mut h, [select_all()]);
+    frame(&mut h, [preedit("ㄱ")]);
+    frame(&mut h, [preedit("")]);
+    assert_eq!(h.state().first, "분기 보고");
+    frame(&mut h, [Event::Text("x".into())]);
+    assert_eq!(
+        h.state().first,
+        "x",
+        "the selection was given back selected"
+    );
+}
+
+/// A field that is not drawn while a composition stands (its pane or dialog closed) keeps
+/// nothing of it: shown again, it holds the owner's value and nothing of the old composition.
+#[test]
+fn a_field_drawn_again_after_a_frame_away_holds_no_old_composition() {
+    let mut h = harness("");
+    frame(&mut h, [preedit("한")]);
+    h.state_mut().show_first = false;
+    h.run();
+    h.state_mut().show_first = true;
+    h.state_mut().focus_first = true;
+    h.run();
+    assert_eq!(h.state().first, "");
+    frame(&mut h, [Event::Text("a".into())]);
+    assert_eq!(h.state().first, "a");
 }
 
 /// The find field of 「리본과 창 · 찾기 칸의 입력기 조합」: 「매출 」 typed and 「증」 composing,
