@@ -599,6 +599,7 @@ fn text_fields_snapshot() {
                     let mut faint = String::new();
                     ui.add(
                         TextField::new(look, &mut faint, copy(l10n, "w-find"), 240.0)
+                            .id_salt("disabled")
                             .hint(copy(l10n, "w-find"))
                             .enabled(false),
                     );
