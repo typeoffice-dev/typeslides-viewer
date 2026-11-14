@@ -824,6 +824,7 @@ impl Viewer {
         let options = SlideListOptions {
             across,
             menu: &menu,
+            editing: None,
         };
         let answers = slide_list(ui, shown, &mut self.deck_view, &env, &options);
         let ctx = ui.ctx().clone();
@@ -831,6 +832,11 @@ impl Viewer {
             match answer {
                 SlideListAnswer::Pick { slide, modifiers } => self.pick_slide(slide, modifiers),
                 SlideListAnswer::Menu { slide, row } => self.tile_menu_pressed(&ctx, slide, row),
+                // Editing is off in the viewer: the list answers none of these.
+                SlideListAnswer::Reorder { .. }
+                | SlideListAnswer::SectionMenu { .. }
+                | SlideListAnswer::MoveSection { .. }
+                | SlideListAnswer::RenameSection { .. } => {}
             }
         }
     }
@@ -1180,6 +1186,7 @@ impl Viewer {
                 text: self.l10n.text(c.spec().label),
                 shortcut: shortcut_text(&self.l10n, *c, notation),
                 enabled: self.enabled(*c),
+                reason: None,
             })
             .collect();
         if let Some(i) = context_menu(&self.look, response, &rows) {

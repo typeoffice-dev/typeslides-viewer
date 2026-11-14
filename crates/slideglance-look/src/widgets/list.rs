@@ -6,16 +6,20 @@
 use std::ops::Range;
 
 use egui::{
-    AsIdSalt, CornerRadius, FontFamily, FontId, Id, Rect, Response, Role, ScrollArea, Sense,
-    Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
+    AsIdSalt, CornerRadius, FontFamily, FontId, Id, Key, Pos2, Rect, Response, Role, ScrollArea,
+    Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
 use slideglance_l10n::ScreenText;
 
+use super::field::TextField;
+use super::menu::{ContextRow, context_menu};
 use crate::Look;
 use crate::form::Metrics;
 use crate::icons::{Icon, IconSize};
 use crate::palette::colors;
-use crate::tokens::slides::{SECTION_HEIGHT, SECTION_INSET, SECTION_TEXT};
+use crate::tokens::slides::{
+    DRAG_SCROLL_EDGE, DRAG_SCROLL_STEP, DROP_LINE, SECTION_HEIGHT, SECTION_INSET, SECTION_TEXT,
+};
 use crate::tokens::{LINE_WIDTH, touch};
 
 /// A section's name: screen text the app provides, or a name the presentation gives it.
@@ -87,6 +91,43 @@ pub struct ListRow {
     pub index: usize,
 }
 
+/// Where something dragged over a list would drop.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ListPlace {
+    /// Among the rows of the section `section`, before its row `row`; its row count stands
+    /// after its last row. A folded section takes what is dropped on its header after its last
+    /// row.
+    Row { section: usize, row: usize },
+    /// Before the section `section`; the section count stands after the last section.
+    Section(usize),
+}
+
+/// What is being dragged over a list, which decides the places it answers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ListDrag {
+    /// Rows the caller's own rows started to drag.
+    Rows,
+    /// The section `.0`, by its header.
+    Section(usize),
+}
+
+/// What a section header's menu answered: the section it was opened on, and the row pressed
+/// once one is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HeaderMenu {
+    pub section: usize,
+    pub row: Option<usize>,
+}
+
+/// How a section's name field ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Renamed {
+    /// Return, or a press outside the field: the name typed is the section's.
+    Done,
+    /// Escape: the name stays as it was.
+    Cancelled,
+}
+
 /// What a list's user did this frame, and what it showed.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ListResponse {
@@ -97,11 +138,31 @@ pub struct ListResponse {
     pub shown: Range<usize>,
     /// How many rows the screen holds at once: the list's height in rows.
     pub screenful: usize,
+    /// While something is dragged over the list ([`SectionedList::dragging`]): the place under
+    /// the pointer, where the list drew its drop line.
+    pub drop: Option<ListPlace>,
+    /// Whether the pointer was let go this frame, which ends a drag wherever it stands.
+    pub released: bool,
+    /// The section whose header started to be dragged this frame.
+    pub header_drag: Option<usize>,
+    /// A section header's menu, opened this frame or a row pressed in it.
+    pub header_menu: Option<HeaderMenu>,
+    /// How the name field ended this frame ([`SectionedList::renaming`]).
+    pub renamed: Option<Renamed>,
+}
+
+/// The rows of a section header's menu for the section it is opened on.
+pub type HeaderRows<'a> = &'a dyn Fn(usize) -> Vec<ContextRow>;
+
+/// The name field a section header shows in place of its name while it is renamed.
+struct Renaming<'a> {
+    section: usize,
+    name: &'a mut String,
+    label: ScreenText,
 }
 
 /// A scrolled list of sections, each a header and rows of one height. The caller keeps which
 /// sections are folded and draws each row it is asked for.
-#[derive(Debug)]
 pub struct SectionedList<'a> {
     look: &'a Look,
     id: Id,
@@ -113,6 +174,23 @@ pub struct SectionedList<'a> {
     from_top: bool,
     across: bool,
     inset: Vec2,
+    dragging: Option<ListDrag>,
+    drop_offset: f32,
+    header_rows: Option<HeaderRows<'a>>,
+    headers_drag: bool,
+    renaming: Option<Renaming<'a>>,
+}
+
+impl std::fmt::Debug for SectionedList<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SectionedList")
+            .field("id", &self.id)
+            .field("sections", &self.sections)
+            .field("row_height", &self.row_height)
+            .field("dragging", &self.dragging)
+            .field("renaming", &self.renaming.as_ref().map(|r| r.section))
+            .finish_non_exhaustive()
+    }
 }
 
 impl<'a> SectionedList<'a> {
@@ -135,7 +213,57 @@ impl<'a> SectionedList<'a> {
             from_top: false,
             across: false,
             inset: Vec2::ZERO,
+            dragging: None,
+            drop_offset: 0.0,
+            header_rows: None,
+            headers_drag: false,
+            renaming: None,
         }
+    }
+
+    /// Something is dragged over the list: it answers the place under the pointer
+    /// ([`ListResponse::drop`]), draws the drop line there and scrolls while the pointer is
+    /// near its top or bottom edge. Rows drop between rows; a section drops between sections.
+    #[must_use]
+    pub fn dragging(mut self, drag: Option<ListDrag>) -> Self {
+        self.dragging = drag;
+        self
+    }
+
+    /// Draws the drop line between two rows `offset` points before the second one starts: half
+    /// the space a row leaves after its content, so the line stands in that space.
+    #[must_use]
+    pub fn drop_offset(mut self, offset: f32) -> Self {
+        self.drop_offset = offset;
+        self
+    }
+
+    /// Gives every section header a menu of `rows`, opened by a secondary press on it
+    /// ([`ListResponse::header_menu`]).
+    #[must_use]
+    pub fn header_menu(mut self, rows: HeaderRows<'a>) -> Self {
+        self.header_rows = Some(rows);
+        self
+    }
+
+    /// Lets a section header be dragged ([`ListResponse::header_drag`]).
+    #[must_use]
+    pub fn headers_drag(mut self, yes: bool) -> Self {
+        self.headers_drag = yes;
+        self
+    }
+
+    /// Shows a field editing `name` in place of the name of the section `section`, named
+    /// `label` for screen readers: it takes the keyboard when it appears, and Return, a press
+    /// outside it and Escape end it ([`ListResponse::renamed`]).
+    #[must_use]
+    pub fn renaming(mut self, section: usize, name: &'a mut String, label: ScreenText) -> Self {
+        self.renaming = Some(Renaming {
+            section,
+            name,
+            label,
+        });
+        self
     }
 
     /// Leaves `inset` around the rows inside the scrolled space: across, the strip's 12 at its
@@ -226,9 +354,17 @@ impl<'a> SectionedList<'a> {
 
     /// Draws the list in `ui`'s space, each visible row through `row` in a space as wide as
     /// the list and as high as a row (across: as high as the list and as wide as a row).
-    pub fn show(self, ui: &mut Ui, mut row: impl FnMut(&mut Ui, ListRow)) -> ListResponse {
+    pub fn show(mut self, ui: &mut Ui, mut row: impl FnMut(&mut Ui, ListRow)) -> ListResponse {
         let (starts, total) = self.offsets(ui);
-        let mut response = ListResponse::default();
+        let mut response = ListResponse {
+            released: ui.input(|i| i.pointer.any_released()),
+            ..ListResponse::default()
+        };
+        let mut renaming = self.renaming.take();
+        if renaming.is_none() {
+            // A field the caller let go of without its answer starts afresh the next time.
+            ui.data_mut(|d| d.remove::<usize>(self.id.with("renaming")));
+        }
         let target = self
             .scroll_to
             .and_then(|index| self.row_span(ui, &starts, index));
@@ -275,18 +411,52 @@ impl<'a> SectionedList<'a> {
                 if let Some((from, to)) = target {
                     ui.scroll_to_rect(at(origin, from, to - from, cross), None);
                 }
+                if let Some(drag) = self.dragging {
+                    // Only a pointer over the list drops there: let go elsewhere, nothing moves.
+                    let pointer = ui
+                        .input(|i| i.pointer.latest_pos())
+                        .filter(|p| ui.clip_rect().contains(*p));
+                    if let Some(pointer) = pointer {
+                        self.scroll_near_edge(ui, pointer, viewport.translate(origin.to_vec2()));
+                        let along = match across {
+                            true => pointer.x - origin.x,
+                            false => pointer.y - origin.y,
+                        };
+                        response.drop = self.place_at(ui, &starts, total, drag, along);
+                        if let Some(place) = response.drop {
+                            let line = self.line_at(ui, &starts, total, place);
+                            let rect = at(origin, line - DROP_LINE / 2.0, DROP_LINE, cross);
+                            ui.painter().rect_filled(rect, 0.0, colors(ui).accent);
+                        }
+                    }
+                }
                 let mut first_index = 0;
                 for (s, section) in self.sections.iter().enumerate() {
                     let mut y = starts[s];
                     if let Some(section_name) = &section.name {
                         let extent = self.header_extent(ui, section_name);
                         let rect = at(origin, y, extent, cross);
-                        if viewport.translate(origin.to_vec2()).intersects(rect)
-                            && self
-                                .header(ui, rect, section_name, section.collapsed, s)
-                                .clicked()
-                        {
-                            response.toggled = Some(s);
+                        let field = renaming.as_mut().filter(|r| r.section == s);
+                        if let Some(field) = field {
+                            response.renamed = self.name_field(ui, rect, field);
+                        } else if viewport.translate(origin.to_vec2()).intersects(rect) {
+                            let header = self.header(ui, rect, section_name, section.collapsed, s);
+                            if header.clicked() {
+                                response.toggled = Some(s);
+                            }
+                            if self.headers_drag && header.drag_started() {
+                                response.header_drag = Some(s);
+                            }
+                            if let Some(rows) = self.header_rows {
+                                let rows = rows(s);
+                                let chosen = context_menu(self.look, &header, &rows);
+                                if header.secondary_clicked() || chosen.is_some() {
+                                    response.header_menu = Some(HeaderMenu {
+                                        section: s,
+                                        row: chosen,
+                                    });
+                                }
+                            }
                         }
                         y += extent + self.header_gap;
                     }
@@ -325,6 +495,156 @@ impl<'a> SectionedList<'a> {
                 }
             });
         response
+    }
+
+    /// Scrolls the list while `pointer` is within [`DRAG_SCROLL_EDGE`] of the start or the end
+    /// of `view` (the visible part, in screen space), toward that edge.
+    fn scroll_near_edge(&self, ui: &mut Ui, pointer: Pos2, view: Rect) {
+        let (at, from, to) = match self.across {
+            true => (pointer.x, view.left(), view.right()),
+            false => (pointer.y, view.top(), view.bottom()),
+        };
+        let step = if at < from + DRAG_SCROLL_EDGE && at >= from - DRAG_SCROLL_EDGE {
+            DRAG_SCROLL_STEP
+        } else if at > to - DRAG_SCROLL_EDGE && at <= to + DRAG_SCROLL_EDGE {
+            -DRAG_SCROLL_STEP
+        } else {
+            return;
+        };
+        let delta = match self.across {
+            true => vec2(step, 0.0),
+            false => vec2(0.0, step),
+        };
+        ui.scroll_with_delta(delta);
+        ui.ctx().request_repaint();
+    }
+
+    /// Where the header of each section ends along the list and its rows start.
+    fn rows_start(&self, ui: &Ui, starts: &[f32], section: usize) -> f32 {
+        let header = self.sections[section]
+            .name
+            .as_ref()
+            .map_or(0.0, |name| self.header_extent(ui, name) + self.header_gap);
+        starts[section] + header
+    }
+
+    /// Where the section `section` ends along the list: where the next one starts, or the
+    /// list's end less its trailing inset.
+    fn section_end(&self, starts: &[f32], total: f32, section: usize) -> f32 {
+        let lead = match self.across {
+            true => self.inset.x,
+            false => self.inset.y,
+        };
+        starts.get(section + 1).copied().unwrap_or(total - lead)
+    }
+
+    /// The place `along` (points from the list's start) stands at for `drag`.
+    fn place_at(
+        &self,
+        ui: &Ui,
+        starts: &[f32],
+        total: f32,
+        drag: ListDrag,
+        along: f32,
+    ) -> Option<ListPlace> {
+        let count = self.sections.len();
+        if count == 0 {
+            return None;
+        }
+        // The section the pointer stands in: the last one starting at or before it.
+        let section = starts.partition_point(|s| *s <= along).saturating_sub(1);
+        match drag {
+            ListDrag::Section(_) => {
+                // Before this section in its first half, before the next one in its second.
+                let start = starts[section];
+                let end = self.section_end(starts, total, section);
+                Some(ListPlace::Section(match along < (start + end) / 2.0 {
+                    true => section,
+                    false => section + 1,
+                }))
+            }
+            ListDrag::Rows => {
+                let s = &self.sections[section];
+                let rows_start = self.rows_start(ui, starts, section);
+                if along < rows_start {
+                    // Over a header: a folded section takes the rows after its last row; an
+                    // open one before its first row, unless the pointer stands in the header's
+                    // first half, which is after the last row of the section before.
+                    if s.collapsed {
+                        return Some(ListPlace::Row {
+                            section,
+                            row: s.rows,
+                        });
+                    }
+                    let middle = (starts[section] + rows_start) / 2.0;
+                    if along < middle && section > 0 {
+                        let before = &self.sections[section - 1];
+                        return Some(ListPlace::Row {
+                            section: section - 1,
+                            row: before.rows,
+                        });
+                    }
+                    return Some(ListPlace::Row { section, row: 0 });
+                }
+                if s.collapsed {
+                    return Some(ListPlace::Row {
+                        section,
+                        row: s.rows,
+                    });
+                }
+                let row = ((along - rows_start) / self.row_height).round().max(0.0) as usize;
+                Some(ListPlace::Row {
+                    section,
+                    row: row.min(s.rows),
+                })
+            }
+        }
+    }
+
+    /// Where along the list the drop line of `place` stands.
+    fn line_at(&self, ui: &Ui, starts: &[f32], total: f32, place: ListPlace) -> f32 {
+        match place {
+            ListPlace::Section(section) => match starts.get(section) {
+                Some(start) => *start,
+                None => self.section_end(starts, total, self.sections.len() - 1),
+            },
+            ListPlace::Row { section, row } => {
+                let s = &self.sections[section];
+                let rows_start = self.rows_start(ui, starts, section);
+                if s.collapsed {
+                    return rows_start;
+                }
+                rows_start + self.row_height * row as f32 - self.drop_offset
+            }
+        }
+    }
+
+    /// The name field over the header `rect` of the section `field` renames: it takes the
+    /// keyboard the frame it appears, and answers how it ended once it lets the keyboard go.
+    fn name_field(&self, ui: &mut Ui, rect: Rect, field: &mut Renaming<'_>) -> Option<Renamed> {
+        let inner = rect.shrink2(vec2(SECTION_INSET, 0.0));
+        let mut child = ui.new_child(UiBuilder::new().max_rect(inner));
+        let edit = child.add(TextField::new(
+            self.look,
+            field.name,
+            field.label.clone(),
+            inner.width(),
+        ));
+        let started = self.id.with("renaming");
+        let first = ui.data(|d| d.get_temp::<usize>(started)) != Some(field.section);
+        if first {
+            ui.data_mut(|d| d.insert_temp(started, field.section));
+            edit.request_focus();
+            return None;
+        }
+        if !edit.lost_focus() {
+            return None;
+        }
+        ui.data_mut(|d| d.remove::<usize>(started));
+        Some(match ui.input(|i| i.key_pressed(Key::Escape)) {
+            true => Renamed::Cancelled,
+            false => Renamed::Done,
+        })
     }
 
     /// The stretch along the list to bring into view for the row `index` (counted across
@@ -380,7 +700,11 @@ impl<'a> SectionedList<'a> {
             }
             false => rect,
         };
-        let response = ui.interact(rect, self.id.with(("header", index)), Sense::click());
+        let sense = match self.headers_drag {
+            true => Sense::click_and_drag(),
+            false => Sense::click(),
+        };
+        let response = ui.interact(rect, self.id.with(("header", index)), sense);
         if response.hovered() {
             ui.painter().rect_filled(rect, 0.0, colors(ui).hover);
         }

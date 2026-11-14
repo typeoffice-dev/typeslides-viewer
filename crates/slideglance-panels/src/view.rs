@@ -147,6 +147,13 @@ impl DeckView {
         }
     }
 
+    /// Shows a field editing the name of the section `section` (by its place among the deck's
+    /// sections) in place of its header in the slide list, starting from `name`; the list
+    /// answers the name typed ([`crate::SlideListAnswer::RenameSection`]) when the field ends.
+    pub fn rename_section(&mut self, section: usize, name: String) {
+        self.list.renaming = Some(crate::list::SectionRename { section, name });
+    }
+
     /// A list's slide menu opened on `slide`: the slide is picked alone unless it is one of the
     /// slides the menu acts on; the slide to show then.
     pub fn menu_opened(&mut self, slide: usize) -> Option<usize> {

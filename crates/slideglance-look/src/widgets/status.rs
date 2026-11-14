@@ -3,6 +3,7 @@
 use egui::{Align, CornerRadius, Frame, Layout, Response, Role, Sense, Ui, Widget, pos2, vec2};
 use slideglance_l10n::ScreenText;
 
+use super::menu::why_disabled;
 use super::{line_within, name};
 use crate::Look;
 use crate::form::Metrics;
@@ -52,6 +53,7 @@ pub struct StatusSegment<'a> {
     state: StatusState,
     enabled: bool,
     clickable: bool,
+    reason: Option<ScreenText>,
 }
 
 impl<'a> StatusSegment<'a> {
@@ -66,6 +68,7 @@ impl<'a> StatusSegment<'a> {
             state: StatusState::Plain,
             enabled: true,
             clickable: false,
+            reason: None,
         }
     }
 
@@ -117,6 +120,14 @@ impl<'a> StatusSegment<'a> {
     #[must_use]
     pub fn enabled(mut self, enabled: bool) -> Self {
         self.enabled = enabled;
+        self
+    }
+
+    /// Why a disabled segment cannot be pressed, shown under the pointer in place of its
+    /// text's tip.
+    #[must_use]
+    pub fn reason(mut self, reason: Option<ScreenText>) -> Self {
+        self.reason = reason;
         self
     }
 }
@@ -194,8 +205,12 @@ impl Widget for StatusSegment<'_> {
                 ui.painter().galley(at, galley, color);
             }
         }
-        if !self.show_text || cut {
-            response = response.on_hover_text(self.text.as_str());
+        match self.reason.filter(|_| !self.enabled) {
+            Some(reason) => response = why_disabled(response, reason),
+            None if !self.show_text || cut => {
+                response = response.on_hover_text(self.text.as_str());
+            }
+            None => {}
         }
         let kind = if self.clickable {
             Role::Button

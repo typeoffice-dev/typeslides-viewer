@@ -1151,6 +1151,13 @@ pub mod slides {
     /// 슬라이드 · 섹션 머리글: 왼쪽 6, 위 6).
     pub const SECTION_HEIGHT: f32 = 24.0;
     pub const SECTION_INSET: f32 = 6.0;
+    /// The line a list draws where dragged slides or a dragged section would drop, in the
+    /// accent colour (viewer.md 「치수」 여러 슬라이드 · 끌어 놓을 자리).
+    pub const DROP_LINE: f32 = 2.0;
+    /// How near a list's top or bottom edge a drag scrolls the list toward it, and how far it
+    /// scrolls in one frame there (viewer.md 「치수」 여러 슬라이드 · 끌어 놓을 자리).
+    pub const DRAG_SCROLL_EDGE: f32 = 32.0;
+    pub const DRAG_SCROLL_STEP: f32 = 12.0;
     /// Where the sorter's first row stands: 40 from the workspace's top (viewer.md 「치수」 여러
     /// 슬라이드 · 미리 보기).
     pub const SORTER_TOP: f32 = 40.0;
