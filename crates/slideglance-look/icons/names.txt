@@ -95,3 +95,6 @@ slide_layout
 arrow_reset
 paint_brush
 slide_multiple
+position_to_back
+align_left
+group
