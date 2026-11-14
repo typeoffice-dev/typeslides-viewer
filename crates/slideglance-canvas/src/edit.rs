@@ -135,7 +135,18 @@ pub enum Intent {
     /// Insert what the caller is dragging in ([`EditState::start_insert`]): into a layout
     /// container at `to`, or free with its top left at the slide point `at` where `to` is none.
     Insert { at: (f64, f64), to: Option<Place> },
+    /// Draw what the caller armed ([`EditState::start_draw`]) over the box from the slide point
+    /// `from` to the slide point `to` (its corners in either order, ⇧ held making it square),
+    /// or at `from` in its own default size where `to` is none: a press released where it was.
+    Draw {
+        from: (f64, f64),
+        to: Option<(f64, f64)>,
+    },
 }
+
+/// How far, in screen points, a press of a draw armed may move and still be a click, which
+/// draws in the default size.
+pub const DRAW_CLICK: f64 = 3.0;
 
 /// Which way a flip mirrors an element.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -179,6 +190,9 @@ pub struct EditState {
     /// The linked text of the slide shown, which its owner names after each build: the caret
     /// steps over each run as one piece and the overlay marks it.
     pub linked: Vec<LinkedText>,
+    /// Whether a draw is armed: the next press starts drawing what the caller inserts
+    /// ([`EditState::start_draw`]) instead of selecting.
+    pub armed: bool,
 }
 
 /// Every [`Intent::Replace`] asked for and not settled ([`EditState::settle`]), oldest first.
@@ -387,6 +401,16 @@ impl EditState {
         modifiers: Modifiers,
     ) -> Vec<Intent> {
         let mut out = Vec::new();
+        // A draw armed takes the press wherever it lands: the words being edited are left and
+        // the selection kept until the drawn element replaces it.
+        if self.armed {
+            if let Some(mut words) = self.editing.take() {
+                out.extend(words.end(Trigger::LeaveWords));
+                out.push(Intent::Text(None));
+            }
+            self.drag = Some(Drag::Draw { from: at });
+            return out;
+        }
         if let Some(words) = &mut self.editing {
             if inside_element(slide, &words.key, at) {
                 // Another cell of the table being edited takes the caret.
@@ -520,6 +544,21 @@ impl EditState {
         self.drag = Some(Drag::Insert);
     }
 
+    /// Arms a draw of something the caller inserts, such as a shape of the gallery or a text
+    /// box: the next press on the slide starts it, a drag sizes it and its release hands back
+    /// [`Intent::Draw`]. Escape, or [`EditState::stop_draw`], disarms it.
+    pub fn start_draw(&mut self) {
+        self.armed = true;
+    }
+
+    /// Disarms a draw armed and drops one in progress.
+    pub fn stop_draw(&mut self) {
+        self.armed = false;
+        if matches!(self.drag, Some(Drag::Draw { .. })) {
+            self.drag = None;
+        }
+    }
+
     /// The element a press on `t` takes, whether the press is on its drawn characters and the
     /// table cell it is in: the outermost group a member is drawn in, unless that group or one
     /// of its members is selected.
@@ -607,6 +646,11 @@ impl EditState {
         match key {
             Key::Escape => {
                 self.drag = None;
+                // Escape disarms a draw before it clears the selection.
+                if self.armed {
+                    self.armed = false;
+                    return None;
+                }
                 if self.selected.is_empty() {
                     return None;
                 }

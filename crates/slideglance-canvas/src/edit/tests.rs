@@ -430,3 +430,77 @@ fn an_element_off_the_slide_is_selected_and_moved_like_any_other() {
         })
     );
 }
+
+#[test]
+fn a_draw_armed_takes_the_next_press_and_hands_back_the_box_dragged() {
+    let slide = boxes();
+    let mut s = EditState::default();
+    s.selected = vec![key("p")];
+    s.start_draw();
+    // The press lands on an element and selects nothing: it starts the draw.
+    assert!(press(&mut s, &slide, (10.0, 10.0), Modifiers::NONE).is_empty());
+    assert_eq!(s.selected, vec![key("p")]);
+    assert_eq!(
+        s.dragged(&slide, (60.0, 30.0), 1.0, false),
+        Some(Dragged::Draw(Rect::new(10.0, 10.0, 50.0, 20.0)))
+    );
+    // ⇧ makes it square on the longer side, towards the pointer.
+    assert_eq!(
+        s.dragged(&slide, (60.0, 30.0), 1.0, true),
+        Some(Dragged::Draw(Rect::new(10.0, 10.0, 50.0, 50.0)))
+    );
+    assert_eq!(
+        release(&mut s, &slide, (60.0, 30.0)),
+        Some(Intent::Draw {
+            from: (10.0, 10.0),
+            to: Some((60.0, 30.0)),
+        })
+    );
+    // One draw a time: the next press selects again.
+    assert!(!s.armed);
+    press(&mut s, &slide, (210.0, 10.0), Modifiers::NONE);
+    assert_eq!(
+        s.drag.as_ref().map(|d| matches!(d, Drag::Draw { .. })),
+        Some(false)
+    );
+}
+
+#[test]
+fn a_press_released_where_it_was_draws_in_the_default_size() {
+    let slide = boxes();
+    let mut s = EditState::default();
+    s.start_draw();
+    press(&mut s, &slide, (300.0, 300.0), Modifiers::NONE);
+    // Less than `DRAW_CLICK` screen points away at scale 1.
+    assert_eq!(
+        s.release(&slide, (301.0, 301.0), 1.0, false),
+        Some(Intent::Draw {
+            from: (300.0, 300.0),
+            to: None,
+        })
+    );
+    // The same slide distance at a larger scale is a drag.
+    s.start_draw();
+    press(&mut s, &slide, (300.0, 300.0), Modifiers::NONE);
+    assert_eq!(
+        s.release(&slide, (301.0, 301.0), 4.0, false),
+        Some(Intent::Draw {
+            from: (300.0, 300.0),
+            to: Some((301.0, 301.0)),
+        })
+    );
+}
+
+#[test]
+fn escape_disarms_a_draw_and_keeps_the_selection() {
+    let slide = boxes();
+    let mut s = EditState::default();
+    s.selected = vec![key("p")];
+    s.start_draw();
+    assert!(
+        s.event(&pressed(Key::Escape, Modifiers::NONE), &slide, |_| false)
+            .is_empty()
+    );
+    assert!(!s.armed);
+    assert_eq!(s.selected, vec![key("p")]);
+}
