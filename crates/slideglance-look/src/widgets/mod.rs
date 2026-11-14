@@ -59,7 +59,10 @@ pub use host::{
 };
 pub use keys::{KeyCap, KeyRow, key_card, key_columns};
 pub use layout::{Edge, Surface, WindowLayout, button_row, rule, scrolled, scrolled_across};
-pub use list::{ListResponse, ListRow, ListSection, SectionName, SectionedList};
+pub use list::{
+    HeaderMenu, HeaderRows, ListDrag, ListPlace, ListResponse, ListRow, ListSection, Renamed,
+    SectionName, SectionedList,
+};
 pub use logo::{Logo, LogoError, rasterize_logo};
 pub use menu::{ContextRow, MenuItem, MenuKind, context_menu, menu_frame, menu_separator};
 pub use message::{MessageBar, MessageBarResponse, MessageKind};
