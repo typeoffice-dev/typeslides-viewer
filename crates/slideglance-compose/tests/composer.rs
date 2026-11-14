@@ -64,3 +64,18 @@ fn every_trigger_keeps_the_composing_text() {
         );
     }
 }
+
+/// macOS commits with an empty `Preedit` and the `Commit` in one frame: the empty one before the
+/// input method's duplicate does not let it through.
+#[test]
+fn the_empty_preedit_before_a_duplicate_commit_keeps_it_dropped() {
+    let (mut c, mut composition) = (Composer::default(), None);
+    showing(&mut c, &mut composition, &["한"]);
+    c.end(&mut composition, Trigger::Click);
+    c.preedit(&mut composition, "", None);
+    assert_eq!(c.commit(&mut composition, "한"), None);
+    // A new composition lets the same text through again.
+    showing(&mut c, &mut composition, &["ㅎ", "한"]);
+    c.preedit(&mut composition, "", None);
+    assert!(c.commit(&mut composition, "한").is_some());
+}

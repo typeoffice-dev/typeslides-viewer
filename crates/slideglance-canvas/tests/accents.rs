@@ -9,9 +9,10 @@
 //!   `insertText("´")` and `insertText("x")` inside one key (measured, text-dead-x.log). winit
 //!   clears its marked text only after the key, so both inserts arrive as commits:
 //!   `Preedit("")`, `Commit("´")`, `Preedit("")`, `Commit("x")` (winit's `insertText:` read).
-//! - Chrome and Firefox on macOS: a dead key opens a composition, so eframe's text agent sends
-//!   `Preedit("´")`, `Preedit("é")` and, at `compositionend`, `Commit("é")` (built from eframe
-//!   0.37's text agent and the order of composition events; not recorded).
+//! - The web: a browser that reports a dead key as a composition has eframe 0.37's text agent
+//!   send `Preedit("´")`, `Preedit("é")` and, at `compositionend`, `Commit("é")` (built from the
+//!   text agent's source; not recorded); one that sends only an `input` event makes the letter
+//!   typed text.
 //! - Safari's page empties a composition with an empty `Commit` alone when its last jamo is
 //!   taken back (egui 0.37's text edit notes): the composition is dropped and nothing written.
 //!

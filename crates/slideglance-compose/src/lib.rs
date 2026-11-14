@@ -191,7 +191,6 @@ impl Composer {
         text: &str,
         active: Option<&Range<usize>>,
     ) {
-        self.committed = None;
         if text.is_empty() {
             // Dropped, or about to be committed: its texts wait for the `Commit`.
             if let Some(composition) = composition.take() {
@@ -201,6 +200,9 @@ impl Composer {
             }
             return;
         }
+        // A text composing again: a commit of the text ended before is the input method's own
+        // from here on. The empty `Preedit` before a commit (macOS sends the pair) keeps it.
+        self.committed = None;
         self.emptied = None;
         match composition {
             Some(composition) => {
