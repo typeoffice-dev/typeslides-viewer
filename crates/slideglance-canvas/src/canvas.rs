@@ -217,6 +217,8 @@ pub struct Overlay {
     pub ghosts: Vec<Ghost>,
     /// The rectangle a drag is drawing.
     pub marquee: Option<Rect>,
+    /// The box an armed draw is sizing: the outline of the element it draws.
+    pub drawn: Option<Rect>,
     /// The boxes of the elements drawn wholly outside the slide, where its picture shows
     /// nothing of them.
     pub off_slide: Vec<Rect>,
@@ -272,6 +274,10 @@ impl Overlay {
             Some(Dragged::Maps(maps)) => maps,
             Some(Dragged::Marquee(r)) => {
                 overlay.marquee = Some(t.rect_to_screen(*r));
+                &[]
+            }
+            Some(Dragged::Draw(r)) => {
+                overlay.drawn = Some(t.rect_to_screen(*r));
                 &[]
             }
             Some(Dragged::End {
@@ -481,6 +487,12 @@ impl Overlay {
         if let Some(r) = self.marquee {
             painter.rect_filled(r, 0.0, accent.gamma_multiply(style.marquee_fill));
             painter.rect_stroke(r, 0.0, line, StrokeKind::Inside);
+        }
+        if let Some(r) = self.drawn {
+            painter.extend(dashed(
+                &r_corners(r),
+                Stroke::new(style.frame_stroke, accent),
+            ));
         }
         if let Some((r, taken)) = self.cells {
             let fill = match taken {

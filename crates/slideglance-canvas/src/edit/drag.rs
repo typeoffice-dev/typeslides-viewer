@@ -8,8 +8,8 @@ use slideglance_draw::{Affine, NodeKey, Point, Rect};
 use slideglance_render::boxes::edit::{ElementFrame, OutlinePart};
 
 use super::{
-    Attach, EditState, End, Intent, SITE_REACH, Side, box_of, inside, linked, locks, point,
-    spanned, top_level,
+    Attach, DRAW_CLICK, EditState, End, Intent, SITE_REACH, Side, box_of, inside, linked, locks,
+    point, spanned, top_level,
 };
 use crate::handle::{adjusted, end_point, reframed, resized, rotated};
 use crate::hit::Answers;
@@ -53,6 +53,8 @@ pub enum Drag {
     Words,
     /// Carries in something the caller inserts ([`EditState::start_insert`]).
     Insert,
+    /// Draws something the caller armed ([`EditState::start_draw`]) from the press.
+    Draw { from: (f64, f64) },
 }
 
 /// What a drag in progress would leave at the slide point the pointer is at.
@@ -80,6 +82,8 @@ pub enum Dragged {
     },
     /// The rectangle being drawn.
     Marquee(Rect),
+    /// The box an armed draw would draw over.
+    Draw(Rect),
     /// A drop in a layout container: the elements carried, each with the map from where it is
     /// drawn to under the pointer (none for something being inserted), and where the drop
     /// would put them.
@@ -205,6 +209,10 @@ impl EditState {
                 })
             }
             Drag::Marquee { from, .. } => Some(Dragged::Marquee(spanned(*from, at))),
+            Drag::Draw { from } => Some(Dragged::Draw(spanned(
+                *from,
+                drawn_corner(*from, at, modifiers.shift),
+            ))),
             Drag::Words => None,
         }
     }
@@ -320,8 +328,27 @@ impl EditState {
                 Some(Intent::Select(self.selected.clone()))
             }
             Drag::Words => None,
+            Drag::Draw { from } => {
+                self.armed = false;
+                let far = (at.0 - from.0).hypot(at.1 - from.1) * scale;
+                Some(Intent::Draw {
+                    from,
+                    to: (far >= DRAW_CLICK).then(|| drawn_corner(from, at, modifiers.shift)),
+                })
+            }
         }
     }
+}
+
+/// The corner opposite `from` a draw dragged to `at` gives: `at` itself, or with `square` (⇧)
+/// the corner of the square on the longer side, towards `at`.
+fn drawn_corner(from: (f64, f64), at: (f64, f64), square: bool) -> (f64, f64) {
+    if !square {
+        return at;
+    }
+    let (dx, dy) = (at.0 - from.0, at.1 - from.1);
+    let side = dx.abs().max(dy.abs());
+    (from.0 + side.copysign(dx), from.1 + side.copysign(dy))
 }
 
 /// Where moving the elements `keys` to the slide point `at` would leave them, the slide shown

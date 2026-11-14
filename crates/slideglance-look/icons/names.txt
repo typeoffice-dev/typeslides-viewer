@@ -99,3 +99,11 @@ position_to_back
 align_left
 group
 image
+clipboard_paste
+cut
+copy
+textbox
+slide_add
+lock_closed
+lock_open
+eye
