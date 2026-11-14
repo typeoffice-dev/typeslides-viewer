@@ -85,7 +85,7 @@ mod tests {
         let mut deck = Deck::default();
         for (name, keys) in sections {
             for key in *keys {
-                deck.slides.push(Arc::new(Slide {
+                deck.slides.push(Arc::from(Slide {
                     key: (*key).to_string(),
                     ..Slide::default()
                 }));

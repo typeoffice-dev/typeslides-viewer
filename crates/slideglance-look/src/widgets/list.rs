@@ -412,7 +412,10 @@ impl<'a> SectionedList<'a> {
                     ui.scroll_to_rect(at(origin, from, to - from, cross), None);
                 }
                 if let Some(drag) = self.dragging {
-                    let pointer = ui.input(|i| i.pointer.latest_pos());
+                    // Only a pointer over the list drops there: let go elsewhere, nothing moves.
+                    let pointer = ui
+                        .input(|i| i.pointer.latest_pos())
+                        .filter(|p| ui.clip_rect().contains(*p));
                     if let Some(pointer) = pointer {
                         self.scroll_near_edge(ui, pointer, viewport.translate(origin.to_vec2()));
                         let along = match across {

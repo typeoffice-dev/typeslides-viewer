@@ -512,6 +512,7 @@ pub fn slide_list<R: Copy>(
             drag_started,
             rename,
             response: &response,
+            escaped: ui.input(|i| i.key_pressed(egui::Key::Escape)),
         };
         edited(view, options, edits, &mut answers);
         if view.list.dragging.is_some() {
@@ -528,6 +529,8 @@ struct Edits<'r> {
     drag_started: Option<usize>,
     rename: Option<SectionRename>,
     response: &'r ListResponse,
+    /// Escape was pressed this frame.
+    escaped: bool,
 }
 
 /// What the editing parts of the slide list answered this frame, and the drag and the name
@@ -545,6 +548,7 @@ fn edited<R: Copy>(
         drag_started,
         rename,
         response,
+        escaped,
     } = edits;
     if let Some(slide) = drag_started {
         let targets = targets_of(&view.picked, chosen);
@@ -559,6 +563,10 @@ fn edited<R: Copy>(
         .and_then(|run| run.section)
     {
         view.list.dragging = Some(Dragging::Section(section));
+    }
+    // Escape gives the drag up: nothing moves.
+    if escaped {
+        view.list.dragging = None;
     }
     if response.released
         && let Some(dragging) = view.list.dragging.take()
