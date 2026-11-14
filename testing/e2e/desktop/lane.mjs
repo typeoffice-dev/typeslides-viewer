@@ -1,6 +1,7 @@
 // What every desktop scenario shares: the driver and the launcher compiled once, the release
 // binary wrapped in a scratch app bundle, the app font set, the way the lane shares the screen
-// (app.mjs) and the apps it started, which `close` ends whatever happened.
+// (app.mjs) and the apps it started, which `close` ends whatever happened. The lane wraps the
+// viewer unless an `identity` (identity.mjs) names another app.
 
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
@@ -8,13 +9,14 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { bundle } from "./app.mjs";
+import { VIEWER } from "./identity.mjs";
 import { commandLine, forget, isLaneViewer, leftRunning, reap } from "./registry.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
 /// Compiles the helpers into `scratch` (the Swift driver and launcher, the Objective-C virtual
-/// display) and wraps `binary`.
-export function desktopLane({ binary, scratch, fonts }) {
+/// display) and wraps `binary` as the app `identity` names.
+export function desktopLane({ binary, scratch, fonts, identity = VIEWER }) {
   mkdirSync(scratch, { recursive: true });
   const driver = join(scratch, "ax-driver");
   const launcher = join(scratch, "launch");
@@ -34,7 +36,8 @@ export function desktopLane({ binary, scratch, fonts }) {
     execFileSync("clang", ["-O2", "-fobjc-arc", "-framework", "Foundation", "-framework", "CoreGraphics", join(HERE, "virtual-display.m"), "-o", virtualDisplay]);
   }
   const lane = {
-    app: bundle(binary, scratch),
+    app: bundle(binary, scratch, identity),
+    identity,
     binary,
     driver,
     launcher,
@@ -108,12 +111,12 @@ export function desktopLane({ binary, scratch, fonts }) {
     async sweep() {
       const ended = [];
       for (const pid of [...lane.started]) {
-        const r = await reap(pid);
+        const r = await reap(pid, identity);
         if (r.result === "killed") ended.push({ pid, command: r.command });
       }
       lane.started.clear();
-      for (const { pid } of leftRunning(process.pid)) {
-        const r = await reap(pid);
+      for (const { pid } of leftRunning(process.pid, { identity })) {
+        const r = await reap(pid, identity);
         if (r.result === "killed") ended.push({ pid, command: r.command });
       }
       // A display a scenario added and did not remove would stay for the next scenarios.
@@ -132,27 +135,27 @@ export function desktopLane({ binary, scratch, fonts }) {
     },
     /// Ends the running viewers this lane did not record as started (a launch that gave no pid).
     async reapUnknown() {
-      for (const { pid } of leftRunning(process.pid)) {
-        if (!lane.started.has(pid)) await reap(pid);
+      for (const { pid } of leftRunning(process.pid, { identity })) {
+        if (!lane.started.has(pid)) await reap(pid, identity);
       }
     },
     /// The viewers an earlier lane left running, as { pid, command }.
     strays() {
-      return leftRunning(process.pid, { earlier: true });
+      return leftRunning(process.pid, { earlier: true, identity });
     },
     /// Ends every app the lane started that is still running (synchronously: it runs on the
     /// signals that end the lane), then the displays it added.
     close() {
       for (const pid of lane.started) {
         const command = commandLine(pid);
-        if (isLaneViewer(command)) {
+        if (isLaneViewer(command, identity)) {
           try {
             process.kill(pid, "SIGKILL");
           } catch {
             // Gone between the check and the kill.
           }
         }
-        forget(pid);
+        forget(pid, identity);
       }
       lane.started.clear();
       for (const child of lane.displays) {
