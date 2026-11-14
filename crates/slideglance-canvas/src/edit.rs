@@ -51,13 +51,12 @@ use crate::place::Place;
 
 /// The degrees ⌥← and ⌥→ turn an element by.
 const TURN_STEP: f64 = 15.0;
-pub use compose::{Composer, Composition, Ended, Ending, Steps, Trigger, trigger_of};
 pub use drag::{Drag, Dragged};
 pub use nudge::Nudge;
+pub use slideglance_compose::{Composer, Composition, Ended, Ending, Steps, Trigger, trigger_of};
 pub use words::Words;
 use words::uncarried;
 
-mod compose;
 mod drag;
 mod nudge;
 mod read;

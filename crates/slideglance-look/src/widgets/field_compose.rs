@@ -1,5 +1,5 @@
 //! An input method's composition in a text field, read by the rules the canvas reads its words
-//! by (`slideglance_canvas::Composer` and the ending table `Trigger::ending`): the composing
+//! by (`slideglance_compose::Composer` and the ending table `Trigger::ending`): the composing
 //! text is shown in the field and is no value until it is committed. The field's owner sees its
 //! value change once, at the commit; Escape, Enter, a press in the field, keyboard focus leaving
 //! it (a press elsewhere, another field taking the keyboard) and the owner changing the value
@@ -14,7 +14,7 @@
 use egui::text::{CCursor, CCursorRange};
 use egui::text_edit::TextEditState;
 use egui::{Event, Id, ImeEvent, Rect, Ui};
-use slideglance_canvas::{Composer, Composition, Ended, Trigger, trigger_of};
+use slideglance_compose::{Composer, Composition, Ended, Trigger, trigger_of};
 
 /// What a field keeps of a composition between frames.
 #[derive(Clone, Debug, Default)]

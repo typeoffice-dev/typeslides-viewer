@@ -1,0 +1,15 @@
+[package]
+name = "slideglance-compose"
+description = "How an input method's composition is read from egui's events, wherever words are typed: the canvas's text bodies and the apps' text fields"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+slideglance-font.workspace = true
+egui.workspace = true

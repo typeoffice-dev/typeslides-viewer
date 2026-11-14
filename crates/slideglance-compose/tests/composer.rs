@@ -1,0 +1,66 @@
+//! The composer alone, as both the canvas and the text field read it: a commit hands the steps
+//! of the texts the composition showed, a commit the composer already made is dropped once, an
+//! empty commit drops what is composing, and every trigger of the ending table keeps the text.
+
+use slideglance_compose::{Composer, Composition, Ended, Steps, Trigger};
+
+fn showing(composer: &mut Composer, composition: &mut Option<Composition>, texts: &[&str]) {
+    for text in texts {
+        composer.preedit(composition, text, None);
+    }
+}
+
+#[test]
+fn a_hangul_commit_hands_the_texts_it_showed_as_steps() {
+    let (mut c, mut composition) = (Composer::default(), None);
+    showing(&mut c, &mut composition, &["ㅎ", "하", "한"]);
+    c.preedit(&mut composition, "", None);
+    let steps = c.commit(&mut composition, "한").expect("a commit");
+    assert_eq!(
+        steps,
+        Steps {
+            texts: vec!["ㅎ".into(), "하".into()],
+            joins: false,
+            splits: false,
+        }
+    );
+    assert!(composition.is_none());
+}
+
+#[test]
+fn a_commit_the_composer_made_is_dropped_once() {
+    let (mut c, mut composition) = (Composer::default(), None);
+    showing(&mut c, &mut composition, &["한"]);
+    assert!(matches!(
+        c.end(&mut composition, Trigger::Escape),
+        Some(Ended::Committed { ref text, .. }) if text == "한"
+    ));
+    assert!(c.take_interrupt(), "the platform is told once");
+    assert!(!c.take_interrupt());
+    assert_eq!(c.commit(&mut composition, "한"), None, "the duplicate");
+    assert!(c.commit(&mut composition, "한").is_some(), "only once");
+}
+
+#[test]
+fn an_empty_commit_drops_the_composition() {
+    let (mut c, mut composition) = (Composer::default(), None);
+    showing(&mut c, &mut composition, &["ㅎ"]);
+    assert_eq!(c.commit(&mut composition, ""), None);
+    assert!(composition.is_none());
+    assert_eq!(c.end(&mut composition, Trigger::FocusLost), None);
+}
+
+#[test]
+fn every_trigger_keeps_the_composing_text() {
+    for trigger in Trigger::ALL {
+        let (mut c, mut composition) = (Composer::default(), None);
+        showing(&mut c, &mut composition, &["に", "にほ"]);
+        assert!(
+            matches!(
+                c.end(&mut composition, trigger),
+                Some(Ended::Committed { ref text, .. }) if text == "にほ"
+            ),
+            "{trigger:?}"
+        );
+    }
+}

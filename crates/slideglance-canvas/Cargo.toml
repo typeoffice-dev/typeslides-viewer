@@ -11,6 +11,7 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
+slideglance-compose.workspace = true
 slideglance-model.workspace = true
 slideglance-doc.workspace = true
 slideglance-font.workspace = true
