@@ -27,7 +27,7 @@ use crate::browser::{BrowserFolder, BrowserLock, BrowserPlace, BrowserPoll, Brow
 use crate::cache::PartChanges;
 use crate::font_files::FontFiles;
 use crate::history::{
-    Change, ComposedWords, ElementPatches, Entry, History, Origin, Part, PartError,
+    Change, ComposedWords, ElementPatches, Entry, History, Origin, Part, PartError, Typing,
 };
 use crate::lock::Holder;
 #[cfg(not(target_arch = "wasm32"))]
@@ -965,6 +965,46 @@ impl Session {
             return Err(e);
         }
         self.history.record_typed(back, patch, node, at);
+        self.mark(touched);
+        self.build();
+        Ok(())
+    }
+
+    /// Applies one typed edit written as several patches (a paragraph break, which writes the
+    /// paragraph's tags around the caret, and the import of the component it names), in order,
+    /// and builds again once. It is one step of the history with the letters typed before and
+    /// after it when it continues the open typed run ([`History::record_typing`]). All or
+    /// nothing: a patch that does not apply leaves the files, the history and the build as
+    /// they were.
+    pub fn type_patches(
+        &mut self,
+        patches: &[SourcePatch],
+        typing: &Typing<'_>,
+    ) -> Result<(), SessionError> {
+        self.writable()?;
+        if patches.is_empty() {
+            return Ok(());
+        }
+        let mut backs: Vec<SourcePatch> = Vec::with_capacity(patches.len());
+        for patch in patches {
+            match patch.apply(&mut self.files) {
+                Ok(back) => backs.push(back),
+                Err(e) => {
+                    for back in backs.iter().rev() {
+                        back.apply(&mut self.files)?;
+                    }
+                    return Err(e.into());
+                }
+            }
+        }
+        let touched: BTreeSet<String> = patches.iter().map(|p| p.file.clone()).collect();
+        if let Err(e) = self.write(&touched) {
+            for back in backs.iter().rev() {
+                back.apply(&mut self.files)?;
+            }
+            return Err(e);
+        }
+        self.history.record_typing(backs, typing);
         self.mark(touched);
         self.build();
         Ok(())

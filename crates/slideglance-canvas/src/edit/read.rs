@@ -9,7 +9,7 @@
 use egui::{Event, Key, Modifiers};
 use slideglance_draw::NodeKey;
 
-use super::{Drag, EditState, Intent, Trigger, Words, inside_element, point};
+use super::{Drag, EditState, Intent, Trigger, Words, inside_element, linked, point};
 use crate::drawn::DrawnSlide;
 use crate::hit::{Answers, Target};
 
@@ -42,7 +42,9 @@ impl EditState {
                 let pos = body.hit(point(at));
                 out.extend(words.end(Trigger::Click));
                 if cell == words.cell {
-                    words.place(pos, modifiers.shift);
+                    // A click inside linked text puts the caret at its nearer edge.
+                    let spans = linked::spans_of(&self.linked, &words.key, cell);
+                    words.place(linked::out_of(&spans, pos, None), modifiers.shift);
                 } else {
                     *words = Words::at(words.key.clone(), cell, pos);
                     out.push(Intent::Text(Some(words.editing())));

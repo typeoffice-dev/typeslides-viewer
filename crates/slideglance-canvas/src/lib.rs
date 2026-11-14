@@ -47,6 +47,7 @@ mod highlight;
 mod hit;
 mod host_pixels;
 mod layer_pixels;
+mod linked_marks;
 mod notes;
 mod place;
 mod played;
@@ -65,8 +66,8 @@ pub use drawn::{
 };
 pub use edit::{
     Attach, Composition, Drag, Dragged, EditState, Editing, End, Ending, Flip, Handle, Intent,
-    SCALE_STEP, SITE_REACH, Settled, Side, Steps, Trigger, UNSETTLED_LIMIT, Unsettled,
-    UnsettledEdits, Words,
+    LinkKind, LinkedText, SCALE_STEP, SITE_REACH, Settled, Side, Steps, Trigger, UNSETTLED_LIMIT,
+    Unsettled, UnsettledEdits, Words,
 };
 pub use fonts::DeckFonts;
 pub use handle::ROTATION_REACH;
@@ -76,6 +77,7 @@ pub use host_pixels::{
     Answer as PixelsAnswer, MAX_PENDING_PIXEL_BYTES, MAX_PIXEL_REQUESTS, MAX_PIXELS_AREA,
     MAX_PIXELS_SIDE, Pixels,
 };
+pub use linked_marks::LinkedMark;
 pub use notes::{DrawnNotes, NOTES_LIMIT, NotesCache};
 pub use place::{Drop, LEAVE_REACH, Mark, Place, SlideLayout};
 pub use played::{
