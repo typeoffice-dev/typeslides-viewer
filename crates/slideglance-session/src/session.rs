@@ -1106,6 +1106,80 @@ impl Session {
         self.change(changes, origin, Vec::new())
     }
 
+    /// Applies an agent's changes of every kind (a file created or removed, a text range
+    /// patched, a non-text file written) as one step of the history labelled with the agent's
+    /// name, each of `parts` naming the changes of one element so it can be reverted on its own
+    /// ([`Session::revert_part`]); a change no part names belongs to the step alone.
+    ///
+    /// The changes are built before anything is written: `judge` reads the session with them
+    /// built (its build, problem and evaluated tree) and refuses them by returning its reason.
+    /// A refused change is taken back from the files held and built again, and leaves the deck
+    /// folder and the history as they were; the reason is returned. A kept change is written
+    /// and recorded, and `Ok(None)` returned. The builds are the fast path's: the changes'
+    /// modules, and those importing them, once forward and, when refused, once back.
+    ///
+    /// # Errors
+    ///
+    /// [`SessionError::Viewing`] for a session that only views; [`SessionError::BadPath`] for a
+    /// write that leaves the deck; [`SessionError::Part`] for a part naming no change; what a
+    /// change that does not apply or a write that fails refuses. The files held, the folder
+    /// and the history are then as they were.
+    pub fn agent_changes<R>(
+        &mut self,
+        name: &str,
+        changes: Vec<Change>,
+        parts: Vec<Part>,
+        judge: impl FnOnce(&Session) -> Option<R>,
+    ) -> Result<Option<R>, SessionError> {
+        self.writable()?;
+        for change in &changes {
+            if let Change::Write { file, .. } = change
+                && !inside_deck(file)
+            {
+                return Err(SessionError::BadPath(file.clone()));
+            }
+        }
+        if parts
+            .iter()
+            .flat_map(|p| &p.changes)
+            .any(|&i| i >= changes.len())
+        {
+            return Err(SessionError::Part(PartError::Missing));
+        }
+        if changes.is_empty() {
+            return Ok(None);
+        }
+        let entry = Entry {
+            origin: Origin::Agent {
+                name: name.to_string(),
+            },
+            changes,
+            parts,
+            mark: None,
+        };
+        let back = entry.apply(&mut self.files)?;
+        let touched = entry.files();
+        self.mark(touched.clone());
+        self.build();
+        if let Some(reason) = judge(self) {
+            back.apply(&mut self.files)?;
+            self.mark(touched);
+            self.build();
+            return Ok(Some(reason));
+        }
+        if let Err(e) = self.write(&touched) {
+            // Put the files held back, then the folder, then the build: a refused write
+            // leaves none of them changed.
+            back.apply(&mut self.files)?;
+            self.write_back(&touched);
+            self.mark(touched);
+            self.build();
+            return Err(e);
+        }
+        self.history.record(back);
+        Ok(None)
+    }
+
     /// Sets a file's bytes, or removes it (`None`), as one step of the history; a text file is
     /// recorded as the smallest patch between its old and new text.
     pub fn set_file(&mut self, path: &str, bytes: Option<Vec<u8>>) -> Result<(), SessionError> {
