@@ -256,8 +256,18 @@ pub const CATALOGUE: &[CatalogueEntry] = &[
     },
     CatalogueEntry {
         widget: "SectionedList",
-        parts: &["ListSection", "SectionName", "ListRow", "ListResponse"],
-        mockup: "vwThumbs (.thumbs, .sect)",
+        parts: &[
+            "ListSection",
+            "SectionName",
+            "ListRow",
+            "ListResponse",
+            "ListDrag",
+            "ListPlace",
+            "HeaderMenu",
+            "HeaderRows",
+            "Renamed",
+        ],
+        mockup: "vwThumbs (.thumbs, .sect); the editor's slList (parts/94-editor-slides.js: .sl-drop, .sl-field)",
     },
     CatalogueEntry {
         widget: "MessageHost",

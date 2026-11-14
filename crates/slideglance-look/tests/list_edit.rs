@@ -91,9 +91,14 @@ fn harness() -> Harness<'static, State> {
                 if let Some(section) = s.renaming {
                     list = list.renaming(section, &mut s.name, text("w-section-name"));
                 }
-                let response = list.show(ui, |ui, _| {
-                    ui.allocate_space(ui.available_size());
-                });
+                // The list takes the window's top 360 points; below it is outside the list.
+                let response = ui
+                    .allocate_ui(vec2(300.0, 360.0), |ui| {
+                        list.show(ui, |ui, _| {
+                            ui.allocate_space(ui.available_size());
+                        })
+                    })
+                    .inner;
                 s.seen.push(response.clone());
                 s.last = response;
             },
@@ -167,6 +172,10 @@ fn rows_dragged_over_the_list_drop_at_the_side_of_each_header_they_stand_on() {
     assert_eq!(h.state().last.drop, Some(ListPlace::Section(0)));
     move_to(&mut h, at(c.bottom() - 2.0));
     assert_eq!(h.state().last.drop, Some(ListPlace::Section(4)));
+    // Let go outside the list, nothing is dropped.
+    h.state_mut().dragging = Some(ListDrag::Rows);
+    move_to(&mut h, at(390.0));
+    assert_eq!(h.state().last.drop, None, "outside the list");
     // Nothing dragged, nothing dropped; the release of the pointer is told.
     h.state_mut().dragging = None;
     move_to(&mut h, at(a.center().y));
