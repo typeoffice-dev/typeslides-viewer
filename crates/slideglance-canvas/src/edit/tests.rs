@@ -143,7 +143,7 @@ fn a_drag_moves_the_element_by_how_far_the_pointer_went() {
 }
 
 #[test]
-fn shift_and_command_presses_add_and_take_out_and_a_drag_moves_them_all() {
+fn shift_and_command_presses_add_a_release_in_place_takes_out_and_a_drag_moves_them_all() {
     let boxes = boxes();
     let mut s = EditState::default();
     press(&mut s, &boxes, (10.0, 10.0), Modifiers::NONE);
@@ -159,15 +159,22 @@ fn shift_and_command_presses_add_and_take_out_and_a_drag_moves_them_all() {
         "a member's group"
     );
     release(&mut s, &boxes, (20.0, 120.0));
+    // ⌘ on an element selected: a drag moves the whole selection with it (PowerPoint 16.114
+    // moved it), and only a release where it was pressed takes it out.
+    assert_eq!(press(&mut s, &boxes, (10.0, 10.0), Modifiers::COMMAND), []);
     assert_eq!(
-        press(&mut s, &boxes, (10.0, 10.0), Modifiers::SHIFT),
-        [Intent::Select(keys(&["p", "g"]))],
-        "a second press takes it out"
+        release(&mut s, &boxes, (13.0, 14.0)),
+        Some(Intent::Move {
+            keys: keys(&["t", "p", "g"]),
+            dx: 3.0,
+            dy: 4.0
+        })
     );
+    assert_eq!(press(&mut s, &boxes, (10.0, 10.0), Modifiers::SHIFT), []);
     assert_eq!(
-        release(&mut s, &boxes, (30.0, 30.0)),
-        None,
-        "and drags nothing"
+        release(&mut s, &boxes, (10.0, 10.0)),
+        Some(Intent::Select(keys(&["p", "g"]))),
+        "a second press released in place takes it out"
     );
     // A plain press on a selected element keeps the selection and moves every element in it.
     assert_eq!(press(&mut s, &boxes, (220.0, 20.0), Modifiers::NONE), []);
