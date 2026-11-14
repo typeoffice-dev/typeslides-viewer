@@ -95,3 +95,4 @@ slide_layout
 arrow_reset
 paint_brush
 slide_multiple
+image
