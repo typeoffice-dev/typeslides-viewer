@@ -64,7 +64,7 @@ pub use event::{Event, Job, OpenError, QUIET, RequestId};
 pub use font_files::FontFiles;
 pub use history::{
     Change, ComposedStep, ComposedText, ComposedWords, ElementPatches, Entry, HISTORY_LIMIT,
-    History, Mark, Origin, Part, PartError, TYPING_PAUSE, Taken,
+    History, Mark, Origin, Part, PartError, TYPING_PAUSE, Taken, Typing,
 };
 pub use lock::{HOLDER_BYTES, Holder, LOCK_FILE};
 pub use patch::{PatchError, SourcePatch};

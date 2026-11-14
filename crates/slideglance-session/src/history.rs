@@ -225,6 +225,25 @@ impl Entry {
     }
 }
 
+/// One typed edit, as the history tells a typed run by it.
+#[derive(Debug, Clone, Copy)]
+pub struct Typing<'a> {
+    /// The text the edit goes into, by its identifier from provenance.
+    pub node: &'a str,
+    /// The file its patches write.
+    pub file: &'a str,
+    /// Where the edit continues from, in the file before it: the start of the typed text, or
+    /// the end of the letters a Backspace deleted. A typed run is extended when it is the
+    /// run's caret.
+    pub from: usize,
+    /// Where the next letter goes, in the file the edit wrote.
+    pub caret: usize,
+    /// Whether the edit deletes letters and types none.
+    pub deletes: bool,
+    /// When it was typed.
+    pub at: Duration,
+}
+
 /// The typed run an entry on top of the undo stack is open for.
 #[derive(Debug, Clone)]
 struct Run {
@@ -297,32 +316,60 @@ impl History {
         node: &str,
         at: Duration,
     ) {
-        let caret = typed.range.start + typed.text.len();
         let deletes = typed.text.is_empty() && !typed.range.is_empty();
+        let typing = Typing {
+            node,
+            file: &typed.file,
+            // One character on from the run's caret: a letter typed at it, or the letter
+            // before it deleted (Backspace). A letter deleted after it (Delete) leaves the
+            // caret where it was and is a step of its own, as in PowerPoint.
+            from: if deletes {
+                typed.range.end
+            } else {
+                typed.range.start
+            },
+            caret: typed.range.start + typed.text.len(),
+            deletes,
+            at,
+        };
+        self.record_typing(vec![back], &typing);
+    }
+
+    /// Records the changes that undo one typed edit written as several patches of one file (a
+    /// paragraph break, which writes the paragraph's tags around the caret): `backs` undo the
+    /// patches in the order they were applied. The edit extends the open typed run as a typed
+    /// letter does ([`History::record_typed`]) when it continues from the run's caret
+    /// (`typing.from`), and leaves the run's caret at `typing.caret`, where the next letter
+    /// goes in the file the patches wrote. PowerPoint keeps letters typed before and after a
+    /// Return in one step (measured on 16.114: ab, Return, cd is one undo).
+    pub fn record_typing(&mut self, backs: Vec<SourcePatch>, typing: &Typing<'_>) {
+        let Typing {
+            node,
+            file,
+            from,
+            caret,
+            deletes,
+            at,
+        } = *typing;
         let extends = self.run.as_ref().is_some_and(|run| {
             run.node == node
-                && run.file == typed.file
+                && run.file == file
                 && run.deletes == deletes
-                // One character on from the run's caret: a letter typed at it, or the letter
-                // before it deleted (Backspace). A letter deleted after it (Delete) leaves the
-                // caret where it was and is a step of its own, as in PowerPoint.
-                && if deletes {
-                    typed.range.end == run.caret
-                } else {
-                    typed.range.start == run.caret
-                }
+                && from == run.caret
                 && at >= run.at
                 && at - run.at < TYPING_PAUSE
         }) && self.redo.is_empty()
             && !self.undo.is_empty();
+        // Undo applies the newest edit's inverse first, and an edit's patches back to front.
+        let mut backs = backs;
+        backs.reverse();
         if extends {
             self.taken = None;
             let top = self.undo.last_mut().expect("an open run has its entry");
             // A typed run that goes on from a composition's space is no step of the composition.
             top.mark = None;
-            // Undo applies the newest letter's inverse first.
-            match top.changes.first_mut() {
-                Some(Change::Patch(first))
+            match (top.changes.first_mut(), backs.as_slice()) {
+                (Some(Change::Patch(first)), [back])
                     if !deletes
                         && first.file == back.file
                         && back.range.start == first.range.end
@@ -331,7 +378,7 @@ impl History {
                     first.range.end = back.range.end;
                 }
                 // The letter before the ones the run deleted (Backspace).
-                Some(Change::Patch(first))
+                (Some(Change::Patch(first)), [back])
                     if deletes
                         && first.file == back.file
                         && first.range.is_empty()
@@ -340,13 +387,16 @@ impl History {
                     first.range = back.range.clone();
                     first.text.insert_str(0, &back.text);
                 }
-                _ => top.changes.insert(0, Change::Patch(back)),
+                _ => {
+                    top.changes
+                        .splice(0..0, backs.into_iter().map(Change::Patch));
+                }
             }
             self.trim();
         } else {
             self.record(Entry {
                 origin: Origin::Edit,
-                changes: vec![Change::Patch(back)],
+                changes: backs.into_iter().map(Change::Patch).collect(),
                 parts: Vec::new(),
                 mark: None,
             });
@@ -356,7 +406,7 @@ impl History {
         }
         self.run = Some(Run {
             node: node.to_string(),
-            file: typed.file.clone(),
+            file: file.to_string(),
             caret,
             at,
             deletes,
