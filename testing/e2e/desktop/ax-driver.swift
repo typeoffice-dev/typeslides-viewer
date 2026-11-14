@@ -16,6 +16,8 @@
 //   raise                     AXRaise on the main window: drawn above the others, not activated
 //   key    code [mods]        a key down and up posted to the app (mods: cmd shift alt ctrl)
 //   path   points             a left-button drag through the screen points [[x, y], ...]
+//   drag   x y x2 y2 [steps] [mods]  a left-button drag from (x, y) to (x2, y2), the modifier keys
+//                             `mods` held from the press to the release (cmd shift alt ctrl)
 //   scroll x y events [gap]   scroll events at the screen point (x, y) with the pointer there, `gap`
 //                             ms apart: each {"unit": "line"|"pixel", "dy", "dx"?, "phase"?,
 //                             "momentum"?} with the NSEvent phase and momentum phase numbers
@@ -375,14 +377,17 @@ func path(_ points: [CGPoint], release: Bool = true, gap: UInt32 = 30_000) -> Bo
 /// The time between the phases of `drag`, in microseconds.
 let DRAG_PHASE_PAUSE: useconds_t = 400_000
 
-func drag(from: CGPoint, to: CGPoint, steps: Int) -> Bool {
+/// `mods` are held from the press to the release (⌥ copies, ⌘ takes an item out of its layout).
+func drag(from: CGPoint, to: CGPoint, steps: Int, mods: [String] = []) -> Bool {
     guard let source = CGEventSource(stateID: .hidSystemState) else { return false }
+    let flags = mods.reduce(CGEventFlags()) { $0.union(keyMods[$1] ?? []) }
     func send(_ type: CGEventType, _ at: CGPoint) -> Bool {
         guard let e = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: at, mouseButton: .left)
         else { return false }
         // A drag starts with a single press (see `pointer`).
         if type != .mouseMoved {
             e.setIntegerValueField(.mouseEventClickState, value: 1)
+            e.flags = flags
         }
         e.post(tap: .cghidEventTap)
         usleep(30_000)
@@ -402,7 +407,7 @@ func drag(from: CGPoint, to: CGPoint, steps: Int) -> Bool {
     }
     usleep(DRAG_PHASE_PAUSE)
     guard send(.leftMouseUp, to) else { return false }
-    logEvent("drag from \(from.x),\(from.y) to \(to.x),\(to.y)", to: pid)
+    logEvent("drag from \(from.x),\(from.y) to \(to.x),\(to.y) \(mods.joined(separator: "+"))", to: pid)
     return true
 }
 
@@ -479,7 +484,7 @@ func answer(_ req: [String: Any]) -> [String: Any] {
     case "drag":
         let from = CGPoint(x: req["x"] as? Double ?? 0, y: req["y"] as? Double ?? 0)
         let to = CGPoint(x: req["x2"] as? Double ?? 0, y: req["y2"] as? Double ?? 0)
-        return ["ok": drag(from: from, to: to, steps: req["steps"] as? Int ?? 8)]
+        return ["ok": drag(from: from, to: to, steps: req["steps"] as? Int ?? 8, mods: req["mods"] as? [String] ?? [])]
     case "path":
         let raw = req["points"] as? [[Double]] ?? []
         return ["ok": path(raw.filter { $0.count == 2 }.map { CGPoint(x: $0[0], y: $0[1]) }, release: req["release"] as? Bool ?? true, gap: UInt32((req["gapMs"] as? Int ?? 30) * 1000))]

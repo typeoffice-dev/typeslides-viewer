@@ -368,10 +368,11 @@ export class App {
     await this.checkFocus(step ?? `${count} clicks at ${x},${y}`);
   }
 
-  /// Drags with the left button from the screen point `from` to `to`.
-  async drag(from, to, step) {
+  /// Drags with the left button from the screen point `from` to `to`, `mods` (`cmd`, `shift`,
+  /// `alt`, `ctrl`) held from the press to the release.
+  async drag(from, to, step, mods = []) {
     await this.ensureFront(step ?? `drag ${from} to ${to}`);
-    const r = await this.driver.ask({ op: "drag", x: from[0], y: from[1], x2: to[0], y2: to[1] });
+    const r = await this.driver.ask({ op: "drag", x: from[0], y: from[1], x2: to[0], y2: to[1], mods });
     if (!r.ok) throw new StepError(`${step ?? "drag"} ${from} to ${to}: ${r.error ?? "not posted"}`);
     await this.checkFocus(step ?? `drag ${from} to ${to}`);
   }
