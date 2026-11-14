@@ -1038,6 +1038,35 @@ fn a_disabled_dropdown_is_disabled_to_a_screen_reader() {
     }
 }
 
+/// A dropdown with none of its options chosen shows its text, a screen reader hears that text
+/// and not the first option, and its list marks no name.
+#[test]
+fn a_dropdown_with_none_chosen_names_what_it_shows() {
+    use egui_kittest::kittest::NodeT;
+    let mut h = harness(420.0, 240.0, 1.0, move |ui, s| {
+        let (look, l10n) = (&s.look, &s.l10n);
+        let options = vec![
+            (0, copy(l10n, "w-system-language")),
+            (1, l10n.language_name(Language::English)),
+        ];
+        let _ = Dropdown::new(look, copy(l10n, "w-language-row"), options, 0, 280.0)
+            .unchosen(l10n.language_name(Language::Korean))
+            .show(ui);
+    });
+    let korean = h
+        .get_by_role(egui::Role::ComboBox)
+        .accesskit_node()
+        .label()
+        .unwrap_or_default();
+    assert!(korean.ends_with(": 한국어"), "{korean}");
+    h.get_by_role(egui::Role::ComboBox).click();
+    h.run();
+    let checked = h
+        .query_all_by(|n| n.toggled() == Some(egui::accesskit::Toggled::True))
+        .count();
+    assert_eq!(checked, 0, "no name is marked");
+}
+
 /// A text a frame draws: what it says, where it starts, its font family and its width.
 #[derive(Debug)]
 struct PlacedText {
