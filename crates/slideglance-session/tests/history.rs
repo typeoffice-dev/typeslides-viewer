@@ -127,6 +127,75 @@ mod typing {
         assert_eq!(text(&s), typed);
     }
 
+    /// PowerPoint 16.114: ab, Return, cd is one undo step. The Return is written as two
+    /// patches (the paragraph's closing and opening tags at the caret, and a mark later in the
+    /// file standing for an import), and the letters after it continue the run from the caret
+    /// the break left.
+    #[test]
+    fn a_paragraph_break_typed_inside_a_run_is_one_step_with_its_letters() {
+        use slideglance_session::Typing;
+        let mut s = session();
+        let before = text(&s);
+        let builds = s.work().builds;
+        let at = after(&s, "매출 증가");
+        let caret = type_run(&mut s, "body", at, "ab", Duration::ZERO);
+        let close_open = "</P>\n        <P>";
+        let end = text(&s).len();
+        let patches = [
+            SourcePatch {
+                file: FILE.into(),
+                range: end..end,
+                text: "\n".into(),
+            },
+            insert(caret, close_open),
+        ];
+        s.type_patches(
+            &patches,
+            &Typing {
+                node: "body",
+                file: FILE,
+                from: caret,
+                caret: caret + close_open.len(),
+                deletes: false,
+                at: Duration::from_millis(200),
+            },
+        )
+        .unwrap();
+        type_run(
+            &mut s,
+            "body",
+            caret + close_open.len(),
+            "cd",
+            Duration::from_millis(300),
+        );
+        assert!(
+            text(&s).contains("<P>매출 증가ab</P>\n        <P>cd</P>"),
+            "{}",
+            text(&s)
+        );
+        assert_eq!(s.history().depth(), (1, 0), "ab, Return, cd are one step");
+        assert_eq!(s.work().builds - builds, 5, "every edit builds once");
+        let typed = text(&s);
+        assert!(s.undo().unwrap());
+        assert_eq!(text(&s), before);
+        assert!(s.redo().unwrap());
+        assert_eq!(text(&s), typed);
+        // A break that does not continue from the run's caret is a step of its own.
+        s.type_patches(
+            &[insert(at, close_open)],
+            &Typing {
+                node: "body",
+                file: FILE,
+                from: at,
+                caret: at + close_open.len(),
+                deletes: false,
+                at: Duration::from_millis(400),
+            },
+        )
+        .unwrap();
+        assert_eq!(s.history().depth(), (2, 0));
+    }
+
     /// PowerPoint 16.114: abc, Backspace, d is three steps (typed, deleted, typed), and the
     /// letters a run of Backspace deletes are one.
     #[test]
