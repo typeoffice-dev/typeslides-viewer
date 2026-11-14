@@ -456,11 +456,13 @@ fn context_area(ui: &mut Ui, s: &mut State) {
             text: copy(&s.l10n, "w-about"),
             shortcut: Some(copy(&s.l10n, "w-key-settings")),
             enabled: true,
+            reason: None,
         },
         ContextRow {
             text: copy(&s.l10n, "w-export"),
             shortcut: None,
             enabled: false,
+            reason: None,
         },
     ];
     if let Some(i) = context_menu(&s.look, &response, &rows) {

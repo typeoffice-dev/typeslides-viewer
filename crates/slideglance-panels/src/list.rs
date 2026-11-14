@@ -16,15 +16,16 @@ use std::collections::BTreeSet;
 use std::mem;
 use std::ops::Range;
 
-use egui::{Modifiers, Response, TextureId, Ui, vec2};
+use egui::{CursorIcon, Modifiers, Response, TextureId, Ui, vec2};
 use slideglance_canvas::{Ahead, CanvasError, Need};
-use slideglance_l10n::Args;
+use slideglance_l10n::{Args, ScreenText};
 use slideglance_look::Look;
 use slideglance_look::tokens::slides::{LIST_HEADER_GAP, SECTION_INSET};
 use slideglance_look::tokens::touch;
 use slideglance_look::tokens::window::SLIDE_LIST_WIDTH;
 use slideglance_look::widgets::{
-    ContextRow, ListResponse, ListSection, SectionName, SectionedList, context_menu,
+    ContextRow, ListDrag, ListPlace, ListResponse, ListSection, Renamed, SectionName,
+    SectionedList, context_menu,
 };
 use slideglance_model::deck::Deck;
 use slideglance_render::RenderError;
@@ -145,6 +146,23 @@ impl ListMotion {
     }
 }
 
+/// What is being dragged in the slide list.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Dragging {
+    /// These slides, by their places in the deck.
+    Slides(BTreeSet<usize>),
+    /// This section, by its place among the deck's sections.
+    Section(usize),
+}
+
+/// A section's name being edited in the slide list: the section, by its place among the deck's
+/// sections, and the name typed so far.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SectionRename {
+    pub section: usize,
+    pub name: String,
+}
+
 /// What the slide list keeps between frames.
 #[derive(Clone, Debug, Default)]
 pub struct ListState {
@@ -153,6 +171,12 @@ pub struct ListState {
     /// The slide the list was last scrolled to follow: a slide that is another one in the next
     /// frame scrolls the list to it.
     pub followed: Option<usize>,
+    /// What is being dragged, from the press that started the drag until the pointer is let
+    /// go.
+    pub dragging: Option<Dragging>,
+    /// The section whose name the list edits in place of its header, while the app has one
+    /// renamed ([`crate::DeckView::rename_section`]).
+    pub renaming: Option<SectionRename>,
 }
 
 /// What the sorter keeps between frames.
@@ -258,13 +282,50 @@ pub fn tile_menu<R: Copy>(
     (response.secondary_clicked() || chosen.is_some()).then_some(TileMenu { slide, row: chosen })
 }
 
-/// What the slide list answers: a slide pressed, or its menu.
+/// Where dragged slides are dropped: before the slide at `before` in the deck's order (the
+/// slide count: after the last), as slides of the section `section` (by its place among the
+/// deck's sections; none for no section). At a section boundary the side of the header the
+/// pointer stood on decides the section, so the place before a section's first slide and the
+/// place after the section before's last slide are told apart.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SlidePlace {
+    pub before: usize,
+    pub section: Option<usize>,
+}
+
+/// What the slide list answers: a slide pressed, or its menu; with editing on, slides dragged
+/// to another place and what was done to a section by its header.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SlideListAnswer<R> {
     /// The slide pressed with the modifiers held. A plain press goes to that slide.
     Pick { slide: usize, modifiers: Modifiers },
     /// A secondary press on the slide, with the row chosen once one is.
     Menu { slide: usize, row: Option<R> },
+    /// The slides `slides` dragged and dropped at `to`.
+    Reorder {
+        slides: BTreeSet<usize>,
+        to: SlidePlace,
+    },
+    /// A secondary press on the header of the section `section`, with the row chosen once one
+    /// is.
+    SectionMenu { section: usize, row: Option<R> },
+    /// The section `section` dragged by its header and dropped before the section `before`
+    /// (none: after the last).
+    MoveSection {
+        section: usize,
+        before: Option<usize>,
+    },
+    /// The name of the section `section` edited to `name` (Return or a press outside the
+    /// field); an edit given up with Escape answers nothing.
+    RenameSection { section: usize, name: String },
+}
+
+/// What an app that edits gives the slide list: the rows of a section header's menu for the
+/// section (by its place among the deck's sections) and the name screen readers read for the
+/// field a section is renamed in. With it, slides and named sections can be dragged.
+pub struct ListEditing<'a, R> {
+    pub section_menu: &'a dyn Fn(usize) -> Vec<MenuRow<R>>,
+    pub rename_label: ScreenText,
 }
 
 /// What the app tells the slide list besides the build and the view state.
@@ -274,6 +335,8 @@ pub struct SlideListOptions<'a, R> {
     pub across: bool,
     /// The rows of the slide menu.
     pub menu: SlideMenu<'a, R>,
+    /// Editing: none for an app that only views (the viewer app), which drags nothing.
+    pub editing: Option<ListEditing<'a, R>>,
 }
 
 /// The slide list: the previews on the screen drawn ahead ([`Need::Shown`]), hatched until they
@@ -331,6 +394,43 @@ pub fn slide_list<R: Copy>(
             list = list.top(top).header_gap(gap);
         }
     }
+    let editing = options.editing.as_ref();
+    let header_rows = |section: usize| -> Vec<ContextRow> {
+        let Some(editing) = editing else {
+            return Vec::new();
+        };
+        match runs.get(section).and_then(|run| run.section) {
+            Some(section) => (editing.section_menu)(section)
+                .into_iter()
+                .map(|r| r.row)
+                .collect(),
+            None => Vec::new(),
+        }
+    };
+    if editing.is_some() {
+        list = list
+            .header_menu(&header_rows)
+            .headers_drag(true)
+            .drop_offset(LIST_GAP / 2.0)
+            .dragging(match &view.list.dragging {
+                Some(Dragging::Slides(_)) => Some(ListDrag::Rows),
+                Some(Dragging::Section(section)) => runs
+                    .iter()
+                    .position(|run| run.section == Some(*section))
+                    .map(ListDrag::Section),
+                None => None,
+            });
+    }
+    let renamed_run = view
+        .list
+        .renaming
+        .as_ref()
+        .and_then(|r| runs.iter().position(|run| run.section == Some(r.section)));
+    let mut rename = view.list.renaming.clone();
+    if let (Some(editing), Some(run), Some(r)) = (editing, renamed_run, rename.as_mut()) {
+        list = list.renaming(run, &mut r.name, editing.rename_label.clone());
+    }
+    let mut drag_started: Option<usize> = None;
     let (canvas, picked, changed, find) =
         (&mut view.canvas, &view.picked, &view.changed, &view.find);
     let response = list.show(ui, |ui, row| {
@@ -374,8 +474,12 @@ pub fn slide_list<R: Copy>(
             .hidden(hidden)
             .hits((hits > 0).then(|| l10n.number(hits as f64, Some(0))))
             .changed(just_changed.then(|| l10n.text(VIEWER_SLIDES_STATE_CHANGED)))
-            .states(states);
+            .states(states)
+            .draggable(editing.is_some());
         let response = ui.add(tile);
+        if response.drag_started() {
+            drag_started = Some(index);
+        }
         if response.clicked() {
             answers.push(SlideListAnswer::Pick {
                 slide: index,
@@ -401,5 +505,117 @@ pub fn slide_list<R: Copy>(
             .picture_ahead(&ctx, deck, index, scale, Need::Ahead, false);
     }
     toggle_fold(&mut view.folded, runs, &response);
+    if editing.is_some() {
+        let edits = Edits {
+            runs,
+            chosen,
+            drag_started,
+            rename,
+            response: &response,
+        };
+        edited(view, options, edits, &mut answers);
+        if view.list.dragging.is_some() {
+            ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
+        }
+    }
     answers
+}
+
+/// What the slide list's frame left for its editing parts to answer.
+struct Edits<'r> {
+    runs: &'r [SlideRun],
+    chosen: usize,
+    drag_started: Option<usize>,
+    rename: Option<SectionRename>,
+    response: &'r ListResponse,
+}
+
+/// What the editing parts of the slide list answered this frame, and the drag and the name
+/// field they keep in `view` for the next: a drag of slides or of a section started, dropped or
+/// let go outside the list, a section header's menu, and the name field ended.
+fn edited<R: Copy>(
+    view: &mut DeckView,
+    options: &SlideListOptions<'_, R>,
+    edits: Edits<'_>,
+    answers: &mut Vec<SlideListAnswer<R>>,
+) {
+    let Edits {
+        runs,
+        chosen,
+        drag_started,
+        rename,
+        response,
+    } = edits;
+    if let Some(slide) = drag_started {
+        let targets = targets_of(&view.picked, chosen);
+        view.list.dragging = Some(Dragging::Slides(match targets.contains(&slide) {
+            true => targets,
+            false => BTreeSet::from([slide]),
+        }));
+    }
+    if let Some(section) = response
+        .header_drag
+        .and_then(|run| runs.get(run))
+        .and_then(|run| run.section)
+    {
+        view.list.dragging = Some(Dragging::Section(section));
+    }
+    if response.released
+        && let Some(dragging) = view.list.dragging.take()
+    {
+        match (dragging, response.drop) {
+            (Dragging::Slides(slides), Some(ListPlace::Row { section, row })) => {
+                if let Some(run) = runs.get(section) {
+                    answers.push(SlideListAnswer::Reorder {
+                        slides,
+                        to: SlidePlace {
+                            before: run.start + row.min(run.len),
+                            section: run.section,
+                        },
+                    });
+                }
+            }
+            (Dragging::Section(section), Some(ListPlace::Section(run))) => {
+                answers.push(SlideListAnswer::MoveSection {
+                    section,
+                    before: runs[run.min(runs.len())..]
+                        .iter()
+                        .find_map(|run| run.section),
+                });
+            }
+            _ => {}
+        }
+    }
+    if let Some(menu) = response.header_menu
+        && let Some(section) = runs.get(menu.section).and_then(|run| run.section)
+        && let Some(editing) = &options.editing
+    {
+        let row = menu
+            .row
+            .and_then(|i| (editing.section_menu)(section).get(i).map(|r| r.id));
+        answers.push(SlideListAnswer::SectionMenu { section, row });
+    }
+    match (response.renamed, rename) {
+        (Some(Renamed::Done), Some(r)) => {
+            view.list.renaming = None;
+            let old = runs
+                .iter()
+                .find(|run| run.section == Some(r.section))
+                .and_then(|run| run.name.clone());
+            if let Some(old) = old
+                && old != r.name
+            {
+                if view.folded.contains(&old) {
+                    view.folded.push(r.name.clone());
+                }
+                answers.push(SlideListAnswer::RenameSection {
+                    section: r.section,
+                    name: r.name,
+                });
+            }
+        }
+        (Some(Renamed::Cancelled), _) => view.list.renaming = None,
+        (None, Some(r)) => view.list.renaming = Some(r),
+        (_, None) => {}
+    }
 }
