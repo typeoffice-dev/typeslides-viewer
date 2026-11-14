@@ -7,9 +7,9 @@ use std::sync::Arc;
 
 use egui::response::Flags;
 use egui::{
-    Align2, CornerRadius, CursorIcon, FontFamily, FontId, Frame, Galley, Margin, Rect, Response,
-    Role, Sense, Shape, Stroke, StrokeKind, TextEdit, Ui, UiBuilder, Widget, WidgetInfo, pos2,
-    vec2,
+    Align2, AsIdSalt, CornerRadius, CursorIcon, FontFamily, FontId, Frame, Galley, IdSalt, Margin,
+    Rect, Response, Role, Sense, Shape, Stroke, StrokeKind, TextEdit, Ui, UiBuilder, Widget,
+    WidgetInfo, pos2, vec2,
 };
 use slideglance_l10n::ScreenText;
 
@@ -37,6 +37,8 @@ pub struct TextField<'a> {
     width: f32,
     enabled: bool,
     masked: bool,
+    /// What tells this field apart from the other fields of its parent: its name unless given.
+    id_salt: Option<IdSalt>,
 }
 
 impl<'a> TextField<'a> {
@@ -53,7 +55,19 @@ impl<'a> TextField<'a> {
             width,
             enabled: true,
             masked: false,
+            id_salt: None,
         }
+    }
+
+    /// Tells this field apart from another field of the same name in the same parent. A field's
+    /// identity (its focus, its cursor and the composition an input method stands in it) is its
+    /// parent's stable id and its name, so a field that appears or disappears beside it does not
+    /// move that state to another field; two fields of one name in one parent each give a salt
+    /// (egui's id clash check marks the pair otherwise).
+    #[must_use]
+    pub fn id_salt(mut self, salt: impl AsIdSalt) -> Self {
+        self.id_salt = Some(IdSalt::new(salt));
+        self
     }
 
     /// Masks what is typed: a password field.
@@ -96,7 +110,13 @@ impl<'a> TextField<'a> {
 impl Widget for TextField<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let height = HEIGHT.max(Metrics::of(ui).min_target);
-        let edit_id = ui.next_auto_id().with("text");
+        let salt = self
+            .id_salt
+            .unwrap_or_else(|| IdSalt::new(self.name.as_str()));
+        let edit_id = ui
+            .scope_id()
+            .with("slideglance_look::TextField")
+            .with_salt(salt);
         let (rect, _) = ui.allocate_exact_size(vec2(self.width, height), Sense::hover());
         let frame = ui.painter().add(Shape::Noop);
         let ring = ui.painter().add(Shape::Noop);
