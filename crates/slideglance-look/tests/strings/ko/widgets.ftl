@@ -113,3 +113,7 @@ w-variants-language-shown = 언어: 기본
 w-variants-default = 기본
 w-variants-note = 보는 변형만 바뀝니다. 프레젠테이션은 바뀌지 않습니다.
 w-english = English
+w-section-rename = 섹션 이름 바꾸기
+w-section-up = 위로 섹션 이동
+w-section-first = 첫 섹션입니다
+w-section-name = 섹션 이름

@@ -113,3 +113,7 @@ w-variants-language-shown = Language: Default
 w-variants-default = Default
 w-variants-note = Only what you view changes. The presentation is not changed.
 w-english = English
+w-section-rename = Rename Section
+w-section-up = Move Section Up
+w-section-first = This is the first section
+w-section-name = Section name
