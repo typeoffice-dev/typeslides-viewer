@@ -19,6 +19,7 @@ all = { level = "warn", priority = -1 }
 slideglance-session = { path = "crates/slideglance-session", version = "0.1.0-preview.23" }
 slideglance-viewer = { path = "crates/slideglance-viewer", version = "0.1.0-preview.23" }
 slideglance-canvas = { path = "crates/slideglance-canvas", version = "0.1.0-preview.23" }
+slideglance-compose = { path = "crates/slideglance-compose", version = "0.1.0-preview.23" }
 slideglance-l10n = { path = "crates/slideglance-l10n", version = "0.1.0-preview.23" }
 slideglance-l10n-build = { path = "crates/slideglance-l10n-build", version = "0.1.0-preview.23" }
 slideglance-about-build = { path = "crates/slideglance-about-build", version = "0.1.0-preview.23" }

@@ -59,8 +59,9 @@ pub const SCALE_STEP: f64 = 1.1;
 pub use drag::{Drag, Dragged};
 pub use linked::{LinkKind, LinkedText};
 pub use nudge::Nudge;
+pub use slideglance_compose::{Composer, Composition, Ended, Ending, Steps, Trigger, trigger_of};
+pub use words::Words;
 use words::uncarried;
-pub use words::{Composition, Ending, Steps, Trigger, Words};
 
 mod drag;
 mod linked;

@@ -5215,6 +5215,7 @@ dependencies = [
  "image",
  "libm",
  "slideglance-color",
+ "slideglance-compose",
  "slideglance-doc",
  "slideglance-draw",
  "slideglance-font",
@@ -5236,6 +5237,14 @@ version = "0.1.0-preview.10"
 source = "git+https://github.com/SlideGlance/slideglance-builder?rev=8d1e6457d3a719cc8f182ab6138ecb1388154cb1#8d1e6457d3a719cc8f182ab6138ecb1388154cb1"
 dependencies = [
  "libm",
+]
+
+[[package]]
+name = "slideglance-compose"
+version = "0.1.0-preview.23"
+dependencies = [
+ "egui",
+ "slideglance-font",
 ]
 
 [[package]]
@@ -5427,6 +5436,7 @@ dependencies = [
  "fearless_simd 0.7.0",
  "libm",
  "serde_json",
+ "slideglance-compose",
  "slideglance-font",
  "slideglance-l10n",
  "slideglance-l10n-build",
