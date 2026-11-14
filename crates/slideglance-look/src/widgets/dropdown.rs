@@ -34,6 +34,9 @@ pub struct Dropdown<'a, T> {
     enabled: bool,
     /// What the box shows in place of the chosen name (the variant bar's 「크기: 기본」).
     shown: Option<ScreenText>,
+    /// Whether no option is chosen: the box shows `shown`, screen readers hear it, and the
+    /// list marks no name.
+    none: bool,
     height: f32,
     radius: u8,
 }
@@ -57,6 +60,7 @@ impl<'a, T: Clone> Dropdown<'a, T> {
             width,
             enabled: true,
             shown: None,
+            none: false,
             height: HEIGHT,
             radius: RADIUS,
         }
@@ -66,6 +70,15 @@ impl<'a, T: Clone> Dropdown<'a, T> {
     #[must_use]
     pub fn shown(mut self, text: ScreenText) -> Self {
         self.shown = Some(text);
+        self
+    }
+
+    /// Chooses none of the options and shows `text` (values that differ, a value the options
+    /// do not hold); screen readers hear `text` and the list marks no name.
+    #[must_use]
+    pub fn unchosen(mut self, text: ScreenText) -> Self {
+        self.shown = Some(text);
+        self.none = true;
         self
     }
 
@@ -171,11 +184,15 @@ impl<'a, T: Clone> Dropdown<'a, T> {
                 );
             }
         }
-        // A screen reader hears the name and the chosen name, whatever the box shows.
-        let value = self
-            .options
-            .get(self.chosen)
-            .map_or("", |(_, name)| name.as_str());
+        // A screen reader hears the name and the chosen name, whatever the box shows; with none
+        // chosen, what the box shows.
+        let value = match (self.none, &self.shown) {
+            (true, Some(text)) => text.as_str(),
+            _ => self
+                .options
+                .get(self.chosen)
+                .map_or("", |(_, name)| name.as_str()),
+        };
         let label = format!("{}: {value}", self.name.as_str());
         let enabled = self.enabled;
         response.widget_info(move || WidgetInfo::labeled(Role::ComboBox, enabled, label.clone()));
@@ -208,7 +225,7 @@ fn pick<T: Clone>(dropdown: &Dropdown<'_, T>, response: &Response, width: f32) -
             ui.set_min_width(width - 2.0 * LINE_WIDTH);
             for (index, (value, name)) in dropdown.options.iter().enumerate() {
                 let row = MenuItem::new(dropdown.look, MenuKind::Light, name.clone())
-                    .checked(index == dropdown.chosen);
+                    .checked(!dropdown.none && index == dropdown.chosen);
                 if ui.add(row).clicked() {
                     picked = Some(value.clone());
                     // A pick closes the list however it was made: a screen reader's press is
