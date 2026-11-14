@@ -55,6 +55,7 @@ pub struct SlideTile<'a> {
     hits: Option<ScreenText>,
     changed: Option<ScreenText>,
     states: Vec<ScreenText>,
+    draggable: bool,
 }
 
 impl<'a> SlideTile<'a> {
@@ -76,7 +77,16 @@ impl<'a> SlideTile<'a> {
             hits: None,
             changed: None,
             states: Vec::new(),
+            draggable: false,
         }
+    }
+
+    /// Lets the tile be dragged as well as pressed: an app that reorders slides by dragging
+    /// them (viewer.md 「공용 패널」 `Reorder`).
+    #[must_use]
+    pub fn draggable(mut self, yes: bool) -> Self {
+        self.draggable = yes;
+        self
     }
 
     /// The look whose icons draw the hidden and failed marks; without it they are left out.
@@ -239,7 +249,11 @@ fn badge(
 impl Widget for SlideTile<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let outer = SlideTile::outer_size(self.size, self.place);
-        let (rect, response) = ui.allocate_exact_size(outer, Sense::click());
+        let sense = match self.draggable {
+            true => Sense::click_and_drag(),
+            false => Sense::click(),
+        };
+        let (rect, response) = ui.allocate_exact_size(outer, sense);
         if ui.is_rect_visible(rect) {
             let picture = match self.place {
                 NumberPlace::Beside => {

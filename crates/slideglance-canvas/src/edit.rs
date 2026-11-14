@@ -42,7 +42,7 @@ use egui::{Event, Key, Modifiers};
 use slideglance_draw::{NodeKey, Point, Rect};
 use slideglance_layout::Axis;
 use slideglance_render::boxes::ElementBox;
-use slideglance_render::boxes::edit::{ElementFrame, Locks};
+use slideglance_render::boxes::edit::{ElementFrame, ElementKind, Locks};
 use slideglance_text::editing::TextSpan;
 
 pub use crate::handle::{End, Handle, Side};
@@ -51,6 +51,11 @@ use crate::place::Place;
 
 /// The degrees ⌥← and ⌥→ turn an element by.
 const TURN_STEP: f64 = 15.0;
+
+/// What ⇧→ and ⇧↑ multiply the width and the height by, and ⇧← and ⇧↓ divide them by: PowerPoint
+/// 16.114 grew a shape 120 pt wide to 132 pt about its centre per press, at any zoom and with no
+/// speeding up while the key is held.
+pub const SCALE_STEP: f64 = 1.1;
 pub use drag::{Drag, Dragged};
 pub use linked::{LinkKind, LinkedText};
 pub use nudge::Nudge;
@@ -84,6 +89,18 @@ pub enum Intent {
     Resize { key: NodeKey, frame: ElementFrame },
     /// Turn the element to `rotation` degrees clockwise.
     Rotate { key: NodeKey, rotation: f64 },
+    /// Turn the elements `by` degrees clockwise, each about its own centre (⌥← and ⌥→).
+    Turn { keys: Vec<NodeKey>, by: f64 },
+    /// Multiply the width of each element by `x` and its height by `y`, each about its own
+    /// centre (⇧ and an arrow key).
+    Scale { keys: Vec<NodeKey>, x: f64, y: f64 },
+    /// Copy the elements, each copy standing `(dx, dy)` slide px from its source: a move drag
+    /// released with ⌥ or ⌃ held.
+    Copy {
+        keys: Vec<NodeKey>,
+        dx: f64,
+        dy: f64,
+    },
     /// Give the element's geometry these adjust values.
     Adjust {
         key: NodeKey,
@@ -527,8 +544,9 @@ impl EditState {
     /// the words' ([`Words`]). Outside words: an arrow key nudges the selected elements by one
     /// screen point at the scale the slide is drawn at, further while it is held ([`Nudge`]; a
     /// layout item selected alone trades places with its neighbour along the flow instead,
-    /// [`crate::SlideLayout::step`]), ⌥← and ⌥→ turn the one element selected 15 degrees, Tab and ⇧Tab select the next and the previous element drawn on the slide
-    /// (wrapping), ⌘A selects every element drawn on the slide, Enter enters the words of the
+    /// [`crate::SlideLayout::step`]), ⇧ and an arrow key size the selected elements a step about
+    /// their centres ([`SCALE_STEP`]), ⌥← and ⌥→ turn them 15 degrees each about its own centre,
+    /// Tab and ⇧Tab select the next and the previous element drawn on the slide (wrapping), ⌘A selects every element drawn on the slide, Enter enters the words of the
     /// one element selected with the caret at their end, and Escape clears the selection.
     pub fn event(
         &mut self,
@@ -640,23 +658,38 @@ impl EditState {
                 }
                 _ => None,
             },
-            // ⌥← and ⌥→ turn the one element selected a step (OfficeArt
-            // `Art::RotateInfoCommand`: 15 degrees; PowerPoint 16.114 turned a shape 15 degrees
-            // clockwise on ⌥→ and back on ⌥←).
+            // ⌥← and ⌥→ turn the selected elements a step, each about its own centre (OfficeArt
+            // `Art::RotateInfoCommand`: 15 degrees; PowerPoint 16.114 turned two shapes 15
+            // degrees clockwise on ⌥→ and back on ⌥←, and left one locked against rotation
+            // where it was).
             Key::ArrowLeft | Key::ArrowRight if modifiers.alt => {
-                let [turned] = self.selected.as_slice() else {
+                let keys = turnable(slide, &self.selected);
+                if keys.is_empty() {
                     return None;
-                };
-                let e = slide.element(turned)?;
-                let step = if *key == Key::ArrowRight {
+                }
+                let by = if *key == Key::ArrowRight {
                     TURN_STEP
                 } else {
                     -TURN_STEP
                 };
-                Some(Intent::Rotate {
-                    key: turned.clone(),
-                    rotation: (e.frame.rotation + step).rem_euclid(360.0),
-                })
+                Some(Intent::Turn { keys, by })
+            }
+            // ⇧ and an arrow key size the selected elements a step about their centres; with ⌘,
+            // ⌥ or ⌃ held as well the chord is another command's.
+            Key::ArrowLeft | Key::ArrowRight | Key::ArrowUp | Key::ArrowDown
+                if modifiers.shift && !modifiers.command && !modifiers.alt && !modifiers.ctrl =>
+            {
+                let keys = resizable(slide, &self.selected);
+                if keys.is_empty() {
+                    return None;
+                }
+                let (x, y) = match key {
+                    Key::ArrowRight => (SCALE_STEP, 1.0),
+                    Key::ArrowLeft => (1.0 / SCALE_STEP, 1.0),
+                    Key::ArrowUp => (1.0, SCALE_STEP),
+                    _ => (1.0, 1.0 / SCALE_STEP),
+                };
+                Some(Intent::Scale { keys, x, y })
             }
             Key::ArrowLeft | Key::ArrowRight | Key::ArrowUp | Key::ArrowDown => {
                 let keys = movable(slide, &self.selected);
@@ -722,6 +755,29 @@ pub(crate) fn locks(slide: &dyn Answers, key: &NodeKey) -> Locks {
 fn movable(slide: &dyn Answers, keys: &[NodeKey]) -> Vec<NodeKey> {
     keys.iter()
         .filter(|k| !locks(slide, k).no_move)
+        .cloned()
+        .collect()
+}
+
+/// The elements of `keys` a turn takes: those with edit geometry that are not locked against
+/// rotation, hold no content kept as written and are no graphic frame (a table, a chart, a
+/// SmartArt diagram), which PowerPoint never turns. A connector turns by its own lock.
+fn turnable(slide: &dyn Answers, keys: &[NodeKey]) -> Vec<NodeKey> {
+    keys.iter()
+        .filter(|k| {
+            slide
+                .element(k)
+                .is_some_and(|e| !e.locks.no_rot && !e.preserved && e.kind != ElementKind::Frame)
+        })
+        .cloned()
+        .collect()
+}
+
+/// The elements of `keys` a step of size takes: those with edit geometry not locked against
+/// resizing.
+fn resizable(slide: &dyn Answers, keys: &[NodeKey]) -> Vec<NodeKey> {
+    keys.iter()
+        .filter(|k| slide.element(k).is_some_and(|e| !e.locks.no_resize))
         .cloned()
         .collect()
 }
