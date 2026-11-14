@@ -89,3 +89,9 @@ text_align_right
 text_align_justify
 text_align_distributed
 text_font_size
+layer
+paint_bucket
+slide_layout
+arrow_reset
+paint_brush
+slide_multiple
