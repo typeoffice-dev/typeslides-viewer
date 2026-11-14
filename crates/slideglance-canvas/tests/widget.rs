@@ -357,15 +357,99 @@ fn an_arrow_moves_one_screen_point_and_option_turns_the_element_a_step() {
     h.key_press_modifiers(Modifiers::ALT, Key::ArrowRight);
     h.run();
     assert!(
-        matches!(h.state().intents.last(), Some(Intent::Rotate { key: k, rotation }) if *k == key && *rotation == 15.0),
+        matches!(h.state().intents.last(), Some(Intent::Turn { keys, by }) if keys == slice::from_ref(&key) && *by == 15.0),
         "{:?}",
         h.state().intents.last()
     );
     h.key_press_modifiers(Modifiers::ALT, Key::ArrowLeft);
     h.run();
     assert!(
-        matches!(h.state().intents.last(), Some(Intent::Rotate { rotation, .. }) if *rotation == 345.0),
+        matches!(h.state().intents.last(), Some(Intent::Turn { by, .. }) if *by == -15.0),
         "{:?}",
         h.state().intents.last()
     );
+}
+
+#[test]
+fn shift_and_an_arrow_size_the_element_a_tenth_about_its_centre() {
+    let mut h = harness(Mode::Edit);
+    h.run();
+    let (key, _) = smallest(h.state());
+    let at = off_words(h.state(), &key);
+    click(&mut h, at, Modifiers::NONE);
+    let step = slideglance_canvas::SCALE_STEP;
+    for (arrow, x, y) in [
+        (Key::ArrowRight, step, 1.0),
+        (Key::ArrowLeft, 1.0 / step, 1.0),
+        (Key::ArrowUp, 1.0, step),
+        (Key::ArrowDown, 1.0, 1.0 / step),
+    ] {
+        h.key_press_modifiers(Modifiers::SHIFT, arrow);
+        h.run();
+        assert_eq!(
+            h.state().intents.last(),
+            Some(&Intent::Scale {
+                keys: vec![key.clone()],
+                x,
+                y
+            }),
+            "{arrow:?}"
+        );
+    }
+    // With ⌘ as well the chord is another command's: no step of size.
+    let before = h.state().intents.len();
+    h.key_press_modifiers(Modifiers::SHIFT.plus(Modifiers::COMMAND), Key::ArrowUp);
+    h.run();
+    assert!(
+        !h.state().intents[before..]
+            .iter()
+            .any(|i| matches!(i, Intent::Scale { .. })),
+        "{:?}",
+        &h.state().intents[before..]
+    );
+}
+
+#[test]
+fn a_drag_with_option_or_control_held_copies_and_with_neither_moves() {
+    for (modifiers, copies) in [
+        (Modifiers::ALT, true),
+        (Modifiers::CTRL, true),
+        (Modifiers::NONE, false),
+    ] {
+        let mut h = harness(Mode::Edit);
+        h.run();
+        let (key, _) = smallest(h.state());
+        let from = off_words(h.state(), &key);
+        let to = from + vec2(40.0, 20.0);
+        click(&mut h, from, Modifiers::NONE);
+        h.hover_at(from);
+        h.run();
+        // The modifiers are held through the press, the move and the release.
+        for event in [
+            egui::Event::PointerButton {
+                pos: from,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers,
+            },
+            egui::Event::PointerMoved(to),
+            egui::Event::PointerButton {
+                pos: to,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers,
+            },
+        ] {
+            h.event_modifiers(event, modifiers);
+            h.run();
+        }
+        h.run();
+        match h.state().intents.last() {
+            Some(Intent::Copy { keys, .. }) if copies => assert_eq!(keys, slice::from_ref(&key)),
+            Some(Intent::Move { keys, .. }) if !copies => {
+                assert_eq!(keys, slice::from_ref(&key));
+            }
+            other => panic!("{modifiers:?}: {other:?}"),
+        }
+    }
 }

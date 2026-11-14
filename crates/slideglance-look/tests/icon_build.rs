@@ -34,7 +34,7 @@ fn copy(name: &str) -> PathBuf {
 #[test]
 fn the_crate_folder_passes() {
     let sets = read(&crate_icons()).expect("the crate's icons pass the check");
-    assert_eq!(sets.len(), 73);
+    assert_eq!(sets.len(), 76);
     assert!(
         sets.iter()
             .all(|s| s.designs.iter().any(|(d, _)| *d == icons::BASE))

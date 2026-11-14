@@ -226,7 +226,8 @@ impl EditState {
 
     /// [`EditState::release`] with the modifiers held, as [`EditState::dragged_with`] reads
     /// them. A move of layout items or over a layout container is handed back as a drop in
-    /// the layout ([`Intent::Place`]) or out of it ([`Intent::Free`]); something inserted, as
+    /// the layout ([`Intent::Place`]) or out of it ([`Intent::Free`]); a move of free elements
+    /// with ⌥ or ⌃ held, as a copy ([`Intent::Copy`]); something inserted, as
     /// [`Intent::Insert`].
     pub fn release_with(
         &mut self,
@@ -242,7 +243,12 @@ impl EditState {
                 if keys.is_empty() || (dx == 0.0 && dy == 0.0) {
                     return None;
                 }
+                // ⌥ or ⌃ held copies what is dragged (PowerPoint 16.114 left the source and
+                // put a copy at the drop with either held, and moved with ⌘ held). ⌃ is the
+                // copy modifier only where it is not the command key.
+                let copy = modifiers.alt || (modifiers.ctrl && !modifiers.command);
                 Some(match moved(slide, &keys, at, scale, modifiers.command) {
+                    Moved::Plain if copy => Intent::Copy { keys, dx, dy },
                     Moved::Plain => Intent::Move { keys, dx, dy },
                     Moved::Into(drop) => Intent::Place {
                         keys,

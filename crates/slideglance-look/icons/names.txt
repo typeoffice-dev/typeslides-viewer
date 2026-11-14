@@ -71,3 +71,6 @@ position_to_front
 rotate_right
 flip_horizontal
 flip_vertical
+position_to_back
+align_left
+group
