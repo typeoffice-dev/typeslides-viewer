@@ -157,8 +157,9 @@ pub fn context_menu(look: &Look, response: &Response, rows: &[ContextRow]) -> Op
     Popup::context_menu(response).frame(frame).show(|ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         for (i, row) in rows.iter().enumerate() {
-            let mut item =
-                MenuItem::new(look, MenuKind::Light, row.text.clone()).enabled(row.enabled);
+            let mut item = MenuItem::new(look, MenuKind::Light, row.text.clone())
+                .enabled(row.enabled)
+                .reason(row.reason.clone());
             if let Some(s) = &row.shortcut {
                 item = item.shortcut(s.clone());
             }
@@ -178,6 +179,9 @@ pub struct ContextRow {
     pub text: ScreenText,
     pub shortcut: Option<ScreenText>,
     pub enabled: bool,
+    /// Why the row is disabled, shown under the pointer; none for a row the app gives no
+    /// reason for.
+    pub reason: Option<ScreenText>,
 }
 
 /// A menu row: an optional icon, its name and its shortcut at the right end.
@@ -190,6 +194,7 @@ pub struct MenuItem<'a> {
     shortcut: Option<ScreenText>,
     checked: Option<bool>,
     enabled: bool,
+    reason: Option<ScreenText>,
 }
 
 impl<'a> MenuItem<'a> {
@@ -204,6 +209,7 @@ impl<'a> MenuItem<'a> {
             shortcut: None,
             checked: None,
             enabled: true,
+            reason: None,
         }
     }
 
@@ -234,6 +240,14 @@ impl<'a> MenuItem<'a> {
     #[must_use]
     pub fn enabled(mut self, enabled: bool) -> Self {
         self.enabled = enabled;
+        self
+    }
+
+    /// Why a disabled row cannot be pressed, shown under the pointer while it rests on the
+    /// row (mockup 「흐린 명령의 이유」).
+    #[must_use]
+    pub fn reason(mut self, reason: Option<ScreenText>) -> Self {
+        self.reason = reason;
         self
     }
 }
@@ -325,6 +339,15 @@ impl Widget for MenuItem<'_> {
             }
             None => name(&response, Role::Button, self.enabled, &self.text),
         }
-        response
+        match (self.enabled, self.reason) {
+            (false, Some(reason)) => why_disabled(response, reason),
+            _ => response,
+        }
     }
+}
+
+/// `response` of a disabled control, telling `reason` under the pointer: a disabled control
+/// senses hover only, so the tip shows while the pointer rests on it.
+pub(crate) fn why_disabled(response: Response, reason: ScreenText) -> Response {
+    response.on_hover_text(reason.as_str())
 }
