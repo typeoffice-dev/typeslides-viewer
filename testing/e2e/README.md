@@ -75,6 +75,24 @@ every change. The lane also fails when `coverage.json` names a scenario the lane
 (or the reverse) and when a waiting item's task is ticked in the plan: a task that ships an item
 adds its scenario in the same change.
 
+## The driver as a library
+
+`driver.mjs` exports what another app's lane needs to drive its own binary the way this lane
+drives the viewer, imported from this checkout and never copied: `desktopLane` and `App` (the
+signed scratch bundle, the background launch, the accessibility driver, the pid records and the
+sweep), the mockup comparisons (`compareTexts`, `compareBlocks`, `Mockup`), the feature list's
+readers (`mockupFrames`, `planTasks`), the shipped text (`readStrings`, `text`, `prefix`) and the
+text recogniser a page without a tree is read with (`readLines`, `holds`). Nothing in it imports
+Playwright: the caller hands in its browser.
+
+A lane names its app by an identity (`desktop/identity.mjs`): the scratch bundle's name,
+identifier and executable, the app data folder, the folder its pids are recorded in and the
+shipped bundle a scenario may make. `VIEWER` is this lane's and the default everywhere; another
+lane passes `desktopLane({ ..., identity })`, and its records, command lines and designated
+requirement never name the viewer's. `mockupFrames(browser, pages, keep)` and
+`planTasks(plan, pattern)` take that lane's frame filter and task pattern. `node --test
+testing/e2e/desktop/identity.test.mjs` checks the two lanes stay apart.
+
 ## Desktop
 
 `desktop/ax-driver.swift` acts on one app by pid through the accessibility API only: AXPress,
