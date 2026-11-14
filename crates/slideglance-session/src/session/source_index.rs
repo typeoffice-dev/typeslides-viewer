@@ -11,6 +11,7 @@ use std::collections::BTreeSet;
 
 use slideglance_doc::DocError;
 use slideglance_lang::{SourceIndexHeld, SourceIndexWork, ValueSource};
+use slideglance_registry::Shared;
 
 use super::Session;
 use crate::ValueSourceError;
@@ -46,6 +47,24 @@ impl Session {
         self.source_index
             .value_source(&self.files, &tree.root, element, path)
             .map_err(ValueSourceError::Query)
+    }
+
+    /// The node of the evaluated tree at element path `element`, found through the session's
+    /// value index as [`Session::value_source`] finds it: the piece of the tree the path stands
+    /// in, then the walk inside that piece, so one lookup after one edit costs the element's
+    /// piece and not the deck. None where no tree stands for the files held, in a document
+    /// variant other than the default, and for a path that names no node.
+    pub fn evaluated_node(&mut self, element: &str) -> Option<Shared> {
+        if !self.variant.is_default() {
+            return None;
+        }
+        let tree = match &self.problem {
+            None | Some(DocError::Model(_)) => self.memo.evaluated(),
+            Some(_) => None,
+        }?;
+        self.source_index
+            .locate(&self.files, &tree.root, element)
+            .map(|(node, _)| node)
     }
 
     /// What the session's value index did so far ([`Session::value_source`]).

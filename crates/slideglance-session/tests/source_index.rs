@@ -360,3 +360,54 @@ fn a_document_variant_other_than_the_default_is_refused() {
     s.set_variant(VariantSelection::default());
     agrees(&mut s, "back in the default variant");
 }
+
+/// The node the index finds for an element after an edit, and the index's work for it, on the
+/// last slide of a deck of `count`.
+fn node_after_an_edit(count: usize) -> (SourceIndexWork, bool) {
+    let mut s = Session::from_files(deck(count), ENTRY, None);
+    assert!(s.problem().is_none(), "{:?}", s.problem());
+    let last = count - 1;
+    let badge = element(&s, last, |n| n.key.as_deref() == Some("badge"));
+    // Warm: the parts filled by a lookup before the edit.
+    s.evaluated_node(&badge).expect("the badge");
+    let p = replace(
+        &s,
+        &format!("slides/s{last}.tsx"),
+        "first</Title>",
+        "second</Title>",
+    );
+    s.edit(&[p]).unwrap();
+    let before = s.source_index_work();
+    let node = s.evaluated_node(&badge).expect("the badge after the edit");
+    let after = s.source_index_work();
+    let work = SourceIndexWork {
+        modules_read: after.modules_read - before.modules_read,
+        calls_resolved: after.calls_resolved - before.calls_resolved,
+        pieces_made: after.pieces_made - before.pieces_made,
+        nodes_walked: after.nodes_walked - before.nodes_walked,
+    };
+    let tree = &s.evaluated().unwrap().root;
+    let mut all = Vec::new();
+    nodes(tree, &mut all);
+    let same = all
+        .iter()
+        .find(|n| n.path.to_string() == badge)
+        .is_some_and(|n| **n == *node);
+    (work, same)
+}
+
+#[test]
+fn a_node_is_found_through_the_index_at_the_cost_of_its_piece() {
+    let (small, small_same) = node_after_an_edit(20);
+    let (large, large_same) = node_after_an_edit(200);
+    let (larger, larger_same) = node_after_an_edit(400);
+    assert!(
+        small_same && large_same && larger_same,
+        "the node the tree holds"
+    );
+    assert_eq!(small, large, "the index's work at 20 slides and at 200");
+    assert_eq!(small, larger, "the index's work at 20 slides and at 400");
+    // The lookup is the index's: it walks the element's piece, and makes no piece of the deck.
+    assert!(small.nodes_walked > 0, "{small:?}");
+    assert_eq!(small.pieces_made, 0, "{small:?}");
+}
