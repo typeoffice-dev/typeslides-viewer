@@ -52,11 +52,13 @@ use crate::place::Place;
 /// The degrees ⌥← and ⌥→ turn an element by.
 const TURN_STEP: f64 = 15.0;
 pub use drag::{Drag, Dragged};
+pub use linked::{LinkKind, LinkedText};
 pub use nudge::Nudge;
 use words::uncarried;
 pub use words::{Composition, Ending, Steps, Trigger, Words};
 
 mod drag;
+mod linked;
 mod nudge;
 mod read;
 mod words;
@@ -156,6 +158,9 @@ pub struct EditState {
     pub unsettled: UnsettledEdits,
     /// How far the next arrow press moves the selection.
     pub nudge: Nudge,
+    /// The linked text of the slide shown, which its owner names after each build: the caret
+    /// steps over each run as one piece and the overlay marks it.
+    pub linked: Vec<LinkedText>,
 }
 
 /// Every [`Intent::Replace`] asked for and not settled ([`EditState::settle`]), oldest first.
@@ -377,7 +382,9 @@ impl EditState {
                     let pos = body.hit(point(at));
                     out.extend(words.end(Trigger::Click));
                     if cell == words.cell {
-                        words.place(pos, modifiers.shift);
+                        // A click inside linked text puts the caret at its nearer edge.
+                        let spans = linked::spans_of(&self.linked, &words.key, cell);
+                        words.place(linked::out_of(&spans, pos, None), modifiers.shift);
                     } else {
                         *words = Words::at(words.key.clone(), cell, pos);
                         out.push(Intent::Text(Some(words.editing())));
@@ -554,7 +561,8 @@ impl EditState {
             let Some(body) = slide.body(&words.key, words.cell) else {
                 return Vec::new();
             };
-            return words.event(event, &body);
+            let spans = linked::spans_of(&self.linked, &words.key, words.cell);
+            return words.event(event, &body, &spans);
         }
         self.event_outside(event, slide, holds_text)
             .into_iter()
