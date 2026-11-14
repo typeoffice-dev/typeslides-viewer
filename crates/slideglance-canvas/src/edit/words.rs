@@ -8,136 +8,19 @@
 //! mode counts places only to put the caret after the text it asked to write, so the caret
 //! stands there when the slide comes back built.
 //!
-//! A composition is committed with the texts it showed on its way ([`Steps`]): PowerPoint's
-//! undo takes a Hangul composition back one of them at a time, and the owner of the deck
-//! records one step of its history for each.
-
-use std::ops::Range;
+//! A composition is read by the [`Composer`] every text field of the apps reads it with, and
+//! committed with the texts it showed on its way ([`Steps`]): PowerPoint's undo takes a Hangul
+//! composition back one of them at a time, and the owner of the deck records one step of its
+//! history for each.
 
 use egui::{Event, ImeEvent, Key, Modifiers};
 use slideglance_draw::NodeKey;
-use slideglance_font::is_hangul_codepoint;
 use slideglance_text::editing::{
     Arrow, ArrowModifier, Cursor, Heading, Placed, TextPos, TextSpan, Unit,
 };
 
 use super::{Editing, Intent, linked};
-
-/// What an input method is composing: the text it asks to show in place of the selection, and
-/// the clause being converted (character offsets into `text`). The words themselves are not
-/// changed: the composition is an overlay until it is committed.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Composition {
-    pub text: String,
-    pub active: Option<Range<usize>>,
-}
-
-/// How an input method composed the text of an [`Intent::Replace`], for the step or steps the
-/// owner of the deck records of it. A Hangul composition is taken back one text at a time, as
-/// PowerPoint does (after 한글 and a space, undo gives 한글, 한그, 한ㄱ, 한, 하); the
-/// composition of another script is one step (viewer.md 「입력기 조합」 「실행 취소 단위」).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Steps {
-    /// The texts the composition showed before the committed one, oldest first, each a step
-    /// of its own: those of a Hangul composition. Empty for a composition that is one step.
-    pub texts: Vec<String>,
-    /// The first text was made by the key that committed the composition before this one and
-    /// started this one (한 and ㄱ: 한 is committed, ㄱ composes). Undo of the first step
-    /// selects the syllable committed with it, or, after a split, takes both back as one step.
-    pub joins: bool,
-    /// The committed text is what such a key left of the composition (간 and ㅏ commit 가).
-    pub splits: bool,
-}
-
-/// Whether `committed` is `before` with the final consonant of its last syllable taken off,
-/// whole or in part (간 to 가, 닭 to 달): what a key that starts the next syllable with that
-/// consonant leaves.
-fn split_off(before: &str, committed: &str) -> bool {
-    const FIRST: u32 = 0xAC00;
-    const LAST: u32 = 0xD7A3;
-    const FINALS: u32 = 28;
-    let (mut b, mut c) = (before.chars(), committed.chars());
-    let (Some(last_b), Some(last_c)) = (b.next_back(), c.next_back()) else {
-        return false;
-    };
-    let (sb, sc) = (u32::from(last_b), u32::from(last_c));
-    b.as_str() == c.as_str()
-        && (FIRST..=LAST).contains(&sb)
-        && (FIRST..=LAST).contains(&sc)
-        && (sb - FIRST) / FINALS == (sc - FIRST) / FINALS
-        && !(sb - FIRST).is_multiple_of(FINALS)
-        && (sc - FIRST) % FINALS < (sb - FIRST) % FINALS
-}
-
-/// Whether `text` is Hangul alone: syllables and jamo, as an input method composes them.
-fn hangul(text: &str) -> bool {
-    !text.is_empty() && text.chars().all(|c| is_hangul_codepoint(u32::from(c)))
-}
-
-/// Whether a composition that something other than the input method ends is kept or dropped.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Ending {
-    /// The composing text is written as one replace.
-    Commit,
-    /// The composing text is dropped; nothing is written.
-    Cancel,
-}
-
-/// What ends a composition without the input method's own `Commit` or empty `Preedit`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Trigger {
-    Undo,
-    Redo,
-    AgentEdit,
-    OutsideEdit,
-    Click,
-    SelectionChange,
-    LeaveWords,
-    Caret,
-    Enter,
-    Escape,
-    FocusLost,
-    InputSource,
-}
-
-impl Trigger {
-    /// Every trigger, so a test can walk the table.
-    pub const ALL: [Trigger; 12] = [
-        Trigger::Undo,
-        Trigger::Redo,
-        Trigger::AgentEdit,
-        Trigger::OutsideEdit,
-        Trigger::Click,
-        Trigger::SelectionChange,
-        Trigger::LeaveWords,
-        Trigger::Caret,
-        Trigger::Enter,
-        Trigger::Escape,
-        Trigger::FocusLost,
-        Trigger::InputSource,
-    ];
-
-    /// What the trigger does to the composing text. This is the one place that decides it:
-    /// composing letters are never lost unless PowerPoint's measured behaviour for the trigger
-    /// is to drop them.
-    #[must_use]
-    pub const fn ending(self) -> Ending {
-        match self {
-            Trigger::Undo
-            | Trigger::Redo
-            | Trigger::AgentEdit
-            | Trigger::OutsideEdit
-            | Trigger::Click
-            | Trigger::SelectionChange
-            | Trigger::LeaveWords
-            | Trigger::Caret
-            | Trigger::Enter
-            | Trigger::Escape
-            | Trigger::FocusLost
-            | Trigger::InputSource => Ending::Commit,
-        }
-    }
-}
+use slideglance_compose::{Composer, Composition, Ended, Steps, Trigger, trigger_of};
 
 /// The words being edited.
 #[derive(Clone, Debug, PartialEq)]
@@ -151,23 +34,8 @@ pub struct Words {
     /// The other end of the selection; the caret's place for none.
     pub anchor: TextPos,
     pub composition: Option<Composition>,
-    /// The text the canvas itself committed when it ended the last composition: the input
-    /// method's own `Commit` of the same text that follows is dropped, once.
-    committed: Option<String>,
-    /// The input method's composition has to be interrupted in the next frame's output.
-    interrupt: bool,
-    /// The texts the composition showed before the one it shows now, oldest first.
-    shown: Vec<String>,
-    /// Whether the composition's first text came from the key that committed the one before it.
-    joins: bool,
-    /// The composition the input method just emptied, as [`Words::shown`] with its last text
-    /// and [`Words::joins`]: the `Commit` that follows an empty `Preedit` takes its steps
-    /// from it.
-    emptied: Option<(Vec<String>, bool)>,
-    /// Whether the commit just made was ended by a key that starts the next composition (the
-    /// syllable stood or a key split it, and nothing followed it): the composition that starts
-    /// next, with nothing typed in between, joins it.
-    split: bool,
+    /// What the words keep of the input method's work besides the composition.
+    composer: Composer,
 }
 
 impl Words {
@@ -181,12 +49,7 @@ impl Words {
             cursor: Cursor::from(pos),
             anchor: pos,
             composition: None,
-            committed: None,
-            interrupt: false,
-            shown: Vec::new(),
-            joins: false,
-            emptied: None,
-            split: false,
+            composer: Composer::default(),
         }
     }
 
@@ -218,8 +81,7 @@ impl Words {
     pub fn select(&mut self, anchor: TextPos, caret: TextPos) {
         self.anchor = anchor;
         self.cursor = Cursor::from(caret);
-        self.split = false;
-        self.emptied = None;
+        self.composer.typed();
     }
 
     /// Selects the whole body.
@@ -254,8 +116,7 @@ impl Words {
             event,
             Event::Text(_) | Event::Paste(_) | Event::Key { pressed: true, .. }
         ) {
-            self.split = false;
-            self.emptied = None;
+            self.composer.typed();
         }
         out.extend(match event {
             Event::Text(text) | Event::Paste(text) if !text.is_empty() => {
@@ -278,20 +139,10 @@ impl Words {
     /// composition is interrupted in the next frame's output either way. Nothing without a
     /// composition.
     pub fn end(&mut self, trigger: Trigger) -> Option<Intent> {
-        let composition = self.composition.take()?;
-        self.interrupt = true;
-        let (shown, joins) = (std::mem::take(&mut self.shown), self.joins);
-        (self.split, self.emptied) = (false, None);
-        match trigger.ending() {
-            Ending::Cancel => None,
-            Ending::Commit => {
-                self.committed = Some(composition.text.clone());
-                let steps = Steps {
-                    texts: shown.into_iter().filter(|t| hangul(t)).collect(),
-                    joins,
-                    splits: false,
-                };
-                Some(self.replace(self.selection(), &composition.text, Some(steps)))
+        match self.composer.end(&mut self.composition, trigger)? {
+            Ended::Cancelled => None,
+            Ended::Committed { text, steps } => {
+                Some(self.replace(self.selection(), &text, Some(steps)))
             }
         }
     }
@@ -301,12 +152,12 @@ impl Words {
     pub(crate) fn undo_edit(&mut self, range: TextSpan, text: &str) {
         self.cursor = Cursor::from(uncarried(self.cursor.pos, range, text));
         self.anchor = uncarried(self.anchor, range, text);
-        self.committed = None;
+        self.composer.forget_commit();
     }
 
     /// Whether the input method's composition has to be interrupted, once.
     pub(crate) fn take_interrupt(&mut self) -> bool {
-        std::mem::take(&mut self.interrupt)
+        self.composer.take_interrupt()
     }
 
     fn key(
@@ -410,85 +261,21 @@ impl Words {
         }
     }
 
-    /// An input method's event. A `Preedit` changes what is composing and writes nothing; the
-    /// empty one drops it (a composition committed arrives as the empty one followed by the
-    /// `Commit`, and the commit replaces the selection, which composing never moved). A
-    /// `Commit` is the one edit, handed back with the texts the composition showed
-    /// ([`Steps`]).
+    /// An input method's event, read by the [`Composer`]: a `Preedit` changes what is
+    /// composing and writes nothing, a `Commit` is the one edit, replacing the selection
+    /// (which composing never moved) with the texts the composition showed ([`Steps`]).
     fn compose(&mut self, ime: &ImeEvent, body: &Placed<'_>) -> Option<Intent> {
         match ime {
             ImeEvent::Preedit {
                 text,
                 active_range_chars,
             } => {
-                self.committed = None;
-                if text.is_empty() {
-                    // Dropped, or about to be committed: its texts wait for the `Commit`.
-                    if let Some(composition) = self.composition.take() {
-                        let mut shown = std::mem::take(&mut self.shown);
-                        shown.push(composition.text);
-                        self.emptied = Some((shown, self.joins));
-                    }
-                    return None;
-                }
-                self.emptied = None;
-                match &mut self.composition {
-                    Some(composition) => {
-                        if composition.text != *text {
-                            let before = std::mem::replace(&mut composition.text, text.clone());
-                            self.shown.push(before);
-                        }
-                        composition.active.clone_from(active_range_chars);
-                    }
-                    None => {
-                        self.shown.clear();
-                        self.joins = std::mem::take(&mut self.split);
-                        self.composition = Some(Composition {
-                            text: text.clone(),
-                            active: active_range_chars.clone(),
-                        });
-                    }
-                }
+                self.composer
+                    .preedit(&mut self.composition, text, active_range_chars.as_ref());
                 None
             }
             ImeEvent::Commit(text) => {
-                // An empty commit (a composition reset by the page) carries nothing and is not
-                // the duplicate of a commit the canvas made.
-                if text.is_empty() {
-                    return None;
-                }
-                let composed = match self.composition.take() {
-                    Some(composition) => {
-                        let mut shown = std::mem::take(&mut self.shown);
-                        shown.push(composition.text);
-                        Some((shown, self.joins))
-                    }
-                    None => self.emptied.take(),
-                };
-                self.emptied = None;
-                if self.committed.take().as_deref() == Some(text.as_str()) {
-                    return None;
-                }
-                let mut stood_commit = false;
-                let steps = composed.map_or_else(Steps::default, |(mut shown, joins)| {
-                    // The committed text is the last one shown, or one more (a conversion).
-                    let stood = shown.last() == Some(text);
-                    if stood {
-                        shown.pop();
-                    }
-                    // A key that takes the syllable's final consonant to the next syllable
-                    // shows the syllable without it and commits that at once (간 and ㅏ: 가).
-                    let splits = stood && shown.last().is_some_and(|b| split_off(b, text));
-                    // The key that committed a Hangul text may start the next composition; a
-                    // text the key added (a space) ends it.
-                    stood_commit = stood && hangul(text);
-                    Steps {
-                        texts: shown.into_iter().filter(|t| hangul(t)).collect(),
-                        joins,
-                        splits,
-                    }
-                });
-                self.split = stood_commit;
+                let steps = self.composer.commit(&mut self.composition, text)?;
                 Some(self.replace(self.selection(), text, Some(steps)))
             }
             ImeEvent::DeleteSurrounding {
@@ -564,24 +351,6 @@ fn deleted(pos: TextPos, key: Key, modifiers: Modifiers, body: &Placed<'_>) -> O
         }
     }
     Some(range)
-}
-
-/// What a key or text event ends a standing composition as, when it reaches the words.
-fn trigger_of(event: &Event) -> Option<Trigger> {
-    match event {
-        Event::Text(_) | Event::Paste(_) => Some(Trigger::Caret),
-        Event::Key {
-            key,
-            pressed: true,
-            modifiers,
-            ..
-        } => Some(match key {
-            Key::Enter => Trigger::Enter,
-            Key::A if modifiers.command => Trigger::SelectionChange,
-            _ => Trigger::Caret,
-        }),
-        _ => None,
-    }
 }
 
 /// Where the place `pos` of a body with `text` written over `range` stands once that edit is
