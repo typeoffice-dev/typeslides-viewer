@@ -191,12 +191,14 @@ impl<'a> AnimationList<'a> {
                             text: self.names.play_from.clone(),
                             shortcut: None,
                             enabled: !self.names.playing,
+                            reason: None,
                         }];
                         if let Some(edit) = &self.edit {
                             rows.push(ContextRow {
                                 text: edit.names.delete.clone(),
                                 shortcut: None,
                                 enabled: !self.names.playing,
+                                reason: None,
                             });
                         }
                         match context_menu(self.look, &response, &rows) {
