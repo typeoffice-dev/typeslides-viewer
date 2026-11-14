@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use egui::{Color32, ColorImage, Frame, Stroke, TextureHandle, TextureOptions, Theme, Ui, vec2};
 use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable as _;
 use slideglance_canvas::Highlight;
 use slideglance_draw::Rect as DrawRect;
 use slideglance_font::AppFonts;
@@ -278,6 +279,61 @@ fn comments_list_snapshot() {
             });
     });
     h.snapshot("viewer_comments_list");
+}
+
+/// Without its header the list keeps its steps and cards and draws no name and no close button
+/// of its own: a host's header (the editor's right pane) names and closes it.
+#[test]
+fn the_comments_list_without_its_header_keeps_its_steps_and_cards() {
+    for headless in [false, true] {
+        let h = harness(320.0, 300.0, move |ui, s| {
+            let text = |key: &'static str| s.l10n.text(Key::message(key));
+            let cards = [ThreadCard {
+                author: "김민준".to_owned(),
+                initials: None,
+                when: None,
+                place: text("viewer-comments-pane-name"),
+                text: "확정치입니다.".to_owned(),
+                replies: Vec::new(),
+                resolved: false,
+            }];
+            let list = CommentsList::new(
+                &s.look,
+                text("viewer-comments-pane-name"),
+                text("viewer-comments-close"),
+                [
+                    text("viewer-comments-previous"),
+                    text("viewer-comments-next"),
+                ],
+                &cards,
+                None,
+            );
+            match headless {
+                true => list.headless().show(ui),
+                false => list.show(ui),
+            };
+        });
+        let close = h.state().l10n.text(Key::message("viewer-comments-close"));
+        let previous = h
+            .state()
+            .l10n
+            .text(Key::message("viewer-comments-previous"));
+        assert_eq!(
+            h.query_by_label(close.as_str()).is_some(),
+            !headless,
+            "the close button stands only in the list's own header"
+        );
+        assert!(
+            h.query_all_by_label_contains(previous.as_str())
+                .next()
+                .is_some()
+        );
+        assert!(
+            h.query_all_by_label_contains("확정치입니다.")
+                .next()
+                .is_some()
+        );
+    }
 }
 
 #[test]

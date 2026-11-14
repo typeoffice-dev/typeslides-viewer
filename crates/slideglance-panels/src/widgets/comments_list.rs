@@ -39,7 +39,8 @@ pub enum CommentsAnswer {
 }
 
 /// The comments pane's content: the header 「메모」 with its close button, 「이전」 · 「다음」, and
-/// the threads' cards in slide order, the current one lit.
+/// the threads' cards in slide order, the current one lit. A host that draws the header itself
+/// takes the content without it ([`CommentsList::headless`]).
 #[derive(Debug)]
 pub struct CommentsList<'a> {
     look: &'a Look,
@@ -48,6 +49,7 @@ pub struct CommentsList<'a> {
     steps: [ScreenText; 2],
     cards: &'a [ThreadCard],
     current: Option<usize>,
+    header: bool,
 }
 
 /// The pane's padding, its header's text size, a card's padding, the space between cards and
@@ -81,7 +83,16 @@ impl<'a> CommentsList<'a> {
             steps,
             cards,
             current,
+            header: true,
         }
+    }
+
+    /// The content without the header: a host's header names the pane and closes it (the
+    /// editor's right pane, whose tabs hold every pane open).
+    #[must_use]
+    pub fn headless(mut self) -> Self {
+        self.header = false;
+        self
     }
 
     /// Draws the pane's content; what was pressed.
@@ -92,20 +103,23 @@ impl<'a> CommentsList<'a> {
         Frame::new()
             .inner_margin(Margin::same(PANE_PADDING as i8))
             .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    let title = RichText::new(self.title.as_str())
-                        .size(HEADER_TEXT)
-                        .family(bold())
-                        .color(p.ink);
-                    ui.add(EguiLabel::new(title).selectable(false));
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        let close = ToolbarButton::icon_only(self.look, Icon::Dismiss, self.close);
-                        if ui.add(close).clicked() {
-                            answer = Some(CommentsAnswer::Close);
-                        }
+                if self.header {
+                    ui.horizontal(|ui| {
+                        let title = RichText::new(self.title.as_str())
+                            .size(HEADER_TEXT)
+                            .family(bold())
+                            .color(p.ink);
+                        ui.add(EguiLabel::new(title).selectable(false));
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            let close =
+                                ToolbarButton::icon_only(self.look, Icon::Dismiss, self.close);
+                            if ui.add(close).clicked() {
+                                answer = Some(CommentsAnswer::Close);
+                            }
+                        });
                     });
-                });
-                ui.add_space(CARD_GAP);
+                    ui.add_space(CARD_GAP);
+                }
                 ui.horizontal(|ui| {
                     let previous = Button::secondary(self.look, previous).icon(Icon::ChevronUp);
                     if ui.add(previous).clicked() {
