@@ -77,25 +77,72 @@ pub fn slide_runs(deck: &Deck) -> Vec<SlideRun> {
 mod tests {
     use std::sync::Arc;
 
-    use slideglance_model::deck::{Deck, Section, Slide};
+    use slideglance_doc::{ENTRY, Files, build};
 
     use super::*;
 
-    fn deck(sections: &[(&str, &[&str])]) -> Deck {
-        let mut deck = Deck::default();
-        for (name, keys) in sections {
-            for key in *keys {
-                deck.slides.push(Arc::from(Slide {
-                    key: (*key).to_string(),
-                    ..Slide::default()
-                }));
-            }
-            deck.sections.push(Section {
-                name: (*name).to_string(),
-                slides: keys.iter().map(|k| (*k).to_string()).collect(),
-            });
-        }
-        deck
+    /// A master with a theme and one blank slide layout `l`.
+    const MASTER: &str = r#"import { Layout, Master, Theme } from "@slideglance/components";
+
+const rgb = (val: string) => ({ srgbClr: { val } });
+const phClr = { schemeClr: { val: "phClr" as const } };
+
+export function M() {
+  return (
+    <Master id="m">
+      <Theme
+        name="T"
+        themeElements={{
+          clrScheme: {
+            name: "T",
+            dk1: rgb("000000"), lt1: rgb("FFFFFF"), dk2: rgb("44546A"), lt2: rgb("E7E6E6"),
+            accent1: rgb("4472C4"), accent2: rgb("ED7D31"), accent3: rgb("A5A5A5"),
+            accent4: rgb("FFC000"), accent5: rgb("5B9BD5"), accent6: rgb("70AD47"),
+            hlink: rgb("0563C1"), folHlink: rgb("954F72"),
+          },
+          fontScheme: {
+            name: "T",
+            majorFont: { latin: { typeface: "Calibri Light" }, ea: { typeface: "" }, cs: { typeface: "" } },
+            minorFont: { latin: { typeface: "Calibri" }, ea: { typeface: "" }, cs: { typeface: "" } },
+          },
+          fmtScheme: {
+            name: "T",
+            fillStyleLst: { solidFill: [phClr, phClr, phClr] },
+            lnStyleLst: { ln: [{ w: "0.5pt", solidFill: phClr }, { w: "1pt", solidFill: phClr }, { w: "1.5pt", solidFill: phClr }] },
+            effectStyleLst: { effectStyle: [{ effectLst: true }, { effectLst: true }, { effectLst: true }] },
+            bgFillStyleLst: { solidFill: [phClr, phClr, phClr] },
+          },
+        }}
+      />
+      <Layout id="l" name="Blank" type="blank" />
+    </Master>
+  );
+}
+"#;
+
+    /// The deck the TSX `list` (the children of `Presentation` after its master) builds.
+    fn deck(list: &str) -> Deck {
+        let entry = format!(
+            r#"import {{ Presentation, Section, Slide }} from "@slideglance/components";
+import {{ M }} from "./master";
+
+export default (
+  <Presentation slideSize={{{{ width: "960pt", height: "540pt" }}}}>
+    <M />
+{list}
+  </Presentation>
+);
+"#
+        );
+        let mut files = Files::new();
+        files.insert(ENTRY.to_string(), entry.into_bytes());
+        files.insert("master.tsx".to_string(), MASTER.as_bytes().to_vec());
+        let built = build(&files, ENTRY, None).expect("the test deck builds");
+        Arc::unwrap_or_clone(built.deck)
+    }
+
+    fn slide(key: &str) -> String {
+        format!(r#"<Slide layout="l" key="{key}" />"#)
     }
 
     fn run(name: &str, section: usize, start: usize, len: usize) -> SlideRun {
@@ -109,15 +156,18 @@ mod tests {
 
     #[test]
     fn a_section_holding_no_slide_is_a_run_of_none_in_the_order_of_sections() {
-        let runs = slide_runs(&deck(&[
-            ("빈 앞", &[]),
-            ("가", &["a", "b"]),
-            ("빈", &[]),
-            ("나", &["c"]),
-            ("빈 끝", &[]),
-        ]));
+        let list = format!(
+            r#"<Section name="빈 앞" />
+<Section name="가">{}{}</Section>
+<Section name="빈" />
+<Section name="나">{}</Section>
+<Section name="빈 끝" />"#,
+            slide("a"),
+            slide("b"),
+            slide("c")
+        );
         assert_eq!(
-            runs,
+            slide_runs(&deck(&list)),
             [
                 run("빈 앞", 0, 0, 0),
                 run("가", 1, 0, 2),
@@ -127,10 +177,9 @@ mod tests {
             ]
         );
         // A deck without sections is one run with no header.
-        let mut plain = deck(&[("가", &["a", "b"])]);
-        plain.sections.clear();
+        let plain = format!("{}{}", slide("a"), slide("b"));
         assert_eq!(
-            slide_runs(&plain),
+            slide_runs(&deck(&plain)),
             [SlideRun {
                 name: None,
                 section: None,
