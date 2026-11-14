@@ -29,6 +29,7 @@ use crate::edit::{Drag, Dragged, EditState, Handle, Intent, Trigger, Words, box_
 use crate::handle::handles;
 use crate::highlight::Highlight;
 use crate::hit::{Answers, Laid};
+use crate::linked_marks::{self, LinkedMark};
 use crate::notes::NotesCache;
 use crate::place::{Mark, SlideLayout};
 use crate::played::{PlayedCache, Playing, Prepared, moving_keys};
@@ -241,6 +242,8 @@ pub struct Overlay {
     pub cells: Option<(Rect, bool)>,
     /// The outline an adjust drag would leave, path by path, and whether each path closes.
     pub adjusted: Vec<(Vec<Pos2>, bool)>,
+    /// The marks of the slide's linked text.
+    pub linked: Vec<LinkedMark>,
 }
 
 impl Overlay {
@@ -357,6 +360,7 @@ impl Overlay {
             .iter()
             .filter_map(|(key, m)| ghost(box_of(boxes, key)?, *m, bounds, t))
             .collect();
+        overlay.linked = linked_marks::marks(edit, slide, &screen);
         if let Some(w) = words
             && let Some(body) = slide.body(&w.key, w.cell)
         {
@@ -460,6 +464,7 @@ impl Overlay {
                 painter.add(Shape::mesh(mesh));
             }
         }
+        linked_marks::paint(&self.linked, painter, style);
         for q in &self.selection {
             painter.add(Shape::convex_polygon(
                 q.to_vec(),
