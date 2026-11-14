@@ -244,9 +244,10 @@ impl EditState {
                 if keys.is_empty() || (dx == 0.0 && dy == 0.0) {
                     return None;
                 }
-                // ⌥ or ⌃ held copies what is dragged (PowerPoint 16.114 left the source and
-                // put a copy at the drop with either held, and moved with ⌘ held). ⌃ is the
-                // copy modifier only where it is not the command key.
+                // ⌥ or ⌃ held copies what is dragged (OfficeArt `Art::ShapeTracker::RunCommand`
+                // runs its copy command when the drag's Option or Control flag is set; PowerPoint
+                // 16.114 left the source and put a copy at the drop with either held, and moved
+                // with ⌘ held). ⌃ is the copy modifier only where it is not the command key.
                 let copy = modifiers.alt || (modifiers.ctrl && !modifiers.command);
                 Some(match moved(slide, &keys, at, scale, modifiers.command) {
                     Moved::Plain if copy => Intent::Copy { keys, dx, dy },
