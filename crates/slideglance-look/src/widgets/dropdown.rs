@@ -177,12 +177,12 @@ impl<'a, T: Clone> Dropdown<'a, T> {
             .get(self.chosen)
             .map_or("", |(_, name)| name.as_str());
         let label = format!("{}: {value}", self.name.as_str());
-        response.widget_info(move || WidgetInfo::labeled(Role::ComboBox, true, label.clone()));
+        let enabled = self.enabled;
+        response.widget_info(move || WidgetInfo::labeled(Role::ComboBox, enabled, label.clone()));
         let picked = pick(&self, &response, width);
         // Whether the list is open as this frame leaves it: a press this frame opened or
         // closed it.
         let open = Popup::is_id_open(ui.ctx(), list);
-        let enabled = self.enabled;
         ui.ctx().accesskit_node_builder(response.id, |node| {
             node.set_expanded(open);
             if enabled {

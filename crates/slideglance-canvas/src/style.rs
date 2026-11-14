@@ -56,6 +56,13 @@ pub struct OverlayStyle {
     pub handle_shape: HandleShape,
     /// The radius of a connection site, in screen points.
     pub site_radius: f32,
+    /// The colours linked text is marked with: a document variable's, a data read's and a
+    /// computed value's (components-ui.md 「연결된 글자 표시」, the value chips' colours).
+    pub linked_variable: Color32,
+    pub linked_data: Color32,
+    pub linked_computed: Color32,
+    /// How strongly a link's colour tints its text (0 to 1).
+    pub linked_fill: f32,
 }
 
 impl Default for OverlayStyle {
@@ -79,6 +86,10 @@ impl Default for OverlayStyle {
             handle_size: 7.0,
             handle_shape: HandleShape::Mixed,
             site_radius: 3.0,
+            linked_variable: Color32::from_rgb(0x6d, 0x28, 0xd9),
+            linked_data: Color32::from_rgb(0x15, 0x80, 0x3d),
+            linked_computed: Color32::from_rgb(0x6b, 0x6b, 0x6b),
+            linked_fill: 0.14,
         }
     }
 }
