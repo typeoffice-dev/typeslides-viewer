@@ -33,6 +33,9 @@ struct State {
     focus_first: bool,
     /// Whether the first field is drawn this frame.
     show_first: bool,
+    /// Whether a row of another field stands above the first one this frame.
+    row_above: bool,
+    above: String,
 }
 
 fn harness(first: &str) -> Harness<'static, State> {
@@ -47,6 +50,8 @@ fn harness(first: &str) -> Harness<'static, State> {
         rects: [Rect::NOTHING; 2],
         focus_first: true,
         show_first: true,
+        row_above: false,
+        above: String::new(),
     };
     let mut h = Harness::builder()
         .with_theme(Theme::Light)
@@ -59,15 +64,15 @@ fn harness(first: &str) -> Harness<'static, State> {
                     s.look.apply(ui.ctx());
                     s.ready = true;
                 }
+                // The fields share one parent, as the fields of a pane or a dialog do; each is
+                // told apart by its name.
                 let name = common::copy(&s.l10n, "w-find");
-                // Each field in a scope of its own, as the apps place them (a toolbar, a pane,
-                // a dialog): hiding one leaves the other's identity alone.
+                if s.row_above {
+                    let other = common::copy(&s.l10n, "w-password");
+                    ui.add(TextField::new(&s.look, &mut s.above, other, 240.0));
+                }
                 if s.show_first {
-                    let first = ui
-                        .push_id("first", |ui| {
-                            ui.add(TextField::new(&s.look, &mut s.first, name.clone(), 240.0))
-                        })
-                        .inner;
+                    let first = ui.add(TextField::new(&s.look, &mut s.first, name, 240.0));
                     if std::mem::take(&mut s.focus_first) {
                         first.request_focus();
                     }
@@ -76,11 +81,8 @@ fn harness(first: &str) -> Harness<'static, State> {
                     }
                     s.rects[0] = first.rect;
                 }
-                let second = ui
-                    .push_id("second", |ui| {
-                        ui.add(TextField::new(&s.look, &mut s.second, name, 240.0))
-                    })
-                    .inner;
+                let file = common::copy(&s.l10n, "w-pdf-file-name");
+                let second = ui.add(TextField::new(&s.look, &mut s.second, file, 240.0));
                 s.rects[1] = second.rect;
             },
             state,
@@ -329,6 +331,24 @@ fn a_field_drawn_again_after_a_frame_away_holds_no_old_composition() {
     assert_eq!(h.state().first, "");
     frame(&mut h, [Event::Text("a".into())]);
     assert_eq!(h.state().first, "a");
+}
+
+/// A row that appears above a field while it composes (a bar or another field shown above it)
+/// leaves the composition in its field: the field is known by its parent and its name, not by
+/// where it stands among its siblings.
+#[test]
+fn a_row_appearing_above_a_composing_field_leaves_the_composition_in_it() {
+    let mut h = harness("분기 ");
+    frame(&mut h, [preedit("ㅎ")]);
+    frame(&mut h, [preedit("한")]);
+    h.state_mut().row_above = true;
+    h.run();
+    assert_eq!(h.state().first, "분기 ", "still composing, no value yet");
+    assert_eq!(h.state().above, "", "the row above took nothing");
+    frame(&mut h, [preedit(""), commit("한")]);
+    assert_eq!(h.state().first, "분기 한");
+    assert_eq!(h.state().above, "");
+    assert_eq!(h.state().second, "");
 }
 
 /// The find field of 「리본과 창 · 찾기 칸의 입력기 조합」: 「매출 」 typed and 「증」 composing,
