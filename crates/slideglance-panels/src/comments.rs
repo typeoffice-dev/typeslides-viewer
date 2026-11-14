@@ -355,16 +355,34 @@ pub fn comments_pane(
     view.drew(Panel::Comments, shown);
     let view = &*view;
     layout.pane(Edge::Right, COMMENTS_WIDTH, Surface::Pane, |ui| {
-        comments_list(ui, shown, view, env)
+        comments_list(ui, shown, view, env, true)
     })
 }
 
-/// The pane's header, its 「이전」 · 「다음」 and the threads' cards.
+/// The comments pane's content without its header, drawn into `ui`, the area of a host whose
+/// own header names the pane and closes it (the editor's right pane, where the pane is one tab
+/// of several), when open and the deck has comments; what was pressed in it, applied as
+/// [`comments_pane`]'s answer is (a host's header answers the close).
+pub fn comments_body(
+    ui: &mut Ui,
+    shown: &Shown,
+    view: &mut DeckView,
+    env: &PanelEnv<'_>,
+) -> Option<CommentsAnswer> {
+    if !view.comments.open || view.comments.threads.is_empty() {
+        return None;
+    }
+    view.drew(Panel::Comments, shown);
+    comments_list(ui, shown, view, env, false)
+}
+
+/// The pane's header (when `header`), its 「이전」 · 「다음」 and the threads' cards.
 fn comments_list(
     ui: &mut Ui,
     shown: &Shown,
     view: &DeckView,
     env: &PanelEnv<'_>,
+    header: bool,
 ) -> Option<CommentsAnswer> {
     let l10n = env.l10n;
     let deck = shown.built().map(|b| b.deck.as_ref());
@@ -414,7 +432,7 @@ fn comments_list(
             }
         })
         .collect();
-    CommentsList::new(
+    let list = CommentsList::new(
         env.look,
         l10n.text(VIEWER_COMMENTS_PANE_NAME),
         l10n.text(VIEWER_COMMENTS_CLOSE),
@@ -424,8 +442,11 @@ fn comments_list(
         ],
         &cards,
         view.comments.current,
-    )
-    .show(ui)
+    );
+    match header {
+        true => list.show(ui),
+        false => list.headless().show(ui),
+    }
 }
 
 impl DeckView {
