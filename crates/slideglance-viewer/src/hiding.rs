@@ -55,6 +55,7 @@ pub(crate) fn slide_menu_rows(
                     text: l10n.text(command.spec().label),
                     shortcut: shortcut_text(l10n, command, notation),
                     enabled,
+                    reason: None,
                 },
             })
         })
