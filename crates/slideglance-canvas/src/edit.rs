@@ -437,9 +437,10 @@ impl EditState {
         let before = self.selected.clone();
         let hit = target.map(|t| self.level(slide.boxes(), t));
         match (hit, toggle) {
-            // ⌘ or ⇧ on an element already selected: a drag moves the whole selection with it
-            // (PowerPoint 16.114 moved it on a ⌘ drag), and only a release without a move
-            // takes it out of the selection.
+            // ⌘ or ⇧ on an element already selected: a drag moves the whole selection with it,
+            // and only a release without a move takes it out of the selection (PowerPoint
+            // 16.114, A and B selected: a ⌘ or ⇧ drag of A moved both and kept both selected; a
+            // ⌘ or ⇧ click on A left B alone selected).
             (Some((key, ..)), true) => match self.selected.contains(&key) {
                 true => {
                     self.drag = Some(Drag::Move {
