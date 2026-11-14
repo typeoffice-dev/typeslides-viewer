@@ -1019,6 +1019,23 @@ fn a_dropdown_answers_the_value_pressed() {
     assert_eq!(answers.take(), Some(Some(Language::English)));
 }
 
+/// A dropdown that cannot be used says so to a screen reader, as it draws itself dimmed.
+#[test]
+fn a_disabled_dropdown_is_disabled_to_a_screen_reader() {
+    use egui_kittest::kittest::NodeT;
+    for enabled in [true, false] {
+        let h = harness(420.0, 200.0, 1.0, move |ui, s| {
+            let (look, l10n) = (&s.look, &s.l10n);
+            let options = vec![(0, copy(l10n, "w-system-language"))];
+            let _ = Dropdown::new(look, copy(l10n, "w-language-row"), options, 0, 280.0)
+                .enabled(enabled)
+                .show(ui);
+        });
+        let node = h.get_by_role(egui::Role::ComboBox);
+        assert_eq!(node.accesskit_node().is_disabled(), !enabled);
+    }
+}
+
 /// A text a frame draws: what it says, where it starts, its font family and its width.
 #[derive(Debug)]
 struct PlacedText {
