@@ -19,8 +19,8 @@ use slideglance_text::editing::{
     Arrow, ArrowModifier, Cursor, Heading, Placed, TextPos, TextSpan, Unit,
 };
 
-use super::compose::{Composer, Composition, Ended, Steps, Trigger, trigger_of};
 use super::{Editing, Intent};
+use slideglance_compose::{Composer, Composition, Ended, Steps, Trigger, trigger_of};
 
 /// The words being edited.
 #[derive(Clone, Debug, PartialEq)]

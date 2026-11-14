@@ -2,7 +2,7 @@
 //! composing text is shown and is no value until it is committed, so the owner sees one change a
 //! commit whatever the number of composing keys (the find field searches once a syllable, not
 //! once a jamo); Escape, Enter, a press in the field and keyboard focus moving to another field
-//! end it with its text kept, as `slideglance_canvas::Trigger::ending` says, and ask the platform
+//! end it with its text kept, as `slideglance_compose::Trigger::ending` says, and ask the platform
 //! to drop its own copy; the input method's commit of a text the field already kept is not
 //! written twice. The frames are the shapes macOS (winit) and Chrome (eframe's text agent) send,
 //! as recorded for the canvas (`slideglance-editor` crates/slideglance-ui/tests/ime).
@@ -247,4 +247,16 @@ fn focus_moving_to_another_field_commits_the_composition() {
     frame(&mut h, [preedit(""), commit("가")]);
     assert_eq!(h.state().second, "가");
     assert_eq!(h.state().first, "한");
+}
+
+/// The find field of 「리본과 창 · 찾기 칸의 입력기 조합」: 「매출 」 typed and 「증」 composing,
+/// underlined in the field, the value still 「매출 」.
+#[test]
+fn composing_field_snapshot() {
+    let mut h = harness("매출 ");
+    for text in ["ㅈ", "즈", "증"] {
+        frame(&mut h, [preedit(text)]);
+    }
+    assert_eq!(h.state().first, "매출 ");
+    h.snapshot("text_field_composing");
 }

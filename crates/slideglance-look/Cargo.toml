@@ -18,8 +18,8 @@ fit = []
 [dependencies]
 slideglance-font.workspace = true
 # The rules an input method's composition is read by in the text field, the ones the canvas
-# reads its words by (`slideglance_canvas::Composer`, `Trigger::ending`).
-slideglance-canvas.workspace = true
+# reads its words by (`slideglance_compose::Composer`, `Trigger::ending`).
+slideglance-compose.workspace = true
 slideglance-l10n = { workspace = true, features = ["egui"] }
 # The base fonts are egui's own faces (`fonts::base_fonts`).
 egui = { workspace = true, features = ["default_fonts"] }
