@@ -8,8 +8,8 @@ use slideglance_draw::{Affine, NodeKey, Point, Rect};
 use slideglance_render::boxes::edit::{ElementFrame, OutlinePart};
 
 use super::{
-    Attach, EditState, End, Intent, SITE_REACH, Side, box_of, inside, locks, point, spanned,
-    top_level,
+    Attach, EditState, End, Intent, SITE_REACH, Side, box_of, inside, linked, locks, point,
+    spanned, top_level,
 };
 use crate::handle::{adjusted, end_point, reframed, resized, rotated};
 use crate::hit::Answers;
@@ -101,7 +101,7 @@ enum Moved {
 
 impl EditState {
     /// While words are being selected by a drag, puts the caret at the place under the slide
-    /// point `at`.
+    /// point `at`, the nearer edge of linked text it falls inside.
     pub fn drag_words(&mut self, slide: &dyn Answers, at: (f64, f64)) {
         if self.drag != Some(Drag::Words) {
             return;
@@ -109,7 +109,8 @@ impl EditState {
         if let Some(words) = &mut self.editing
             && let Some(body) = slide.body(&words.key, words.cell)
         {
-            words.place(body.hit(point(at)), true);
+            let spans = linked::spans_of(&self.linked, &words.key, words.cell);
+            words.place(linked::out_of(&spans, body.hit(point(at)), None), true);
         }
     }
 
