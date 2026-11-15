@@ -198,7 +198,9 @@ pub fn canvas_error(error: &CanvasError) -> Message {
         // Only a host's request for pixels fails so; no screen draws it.
         | CanvasError::BadWidth(_)
         | CanvasError::NoSize
-        | CanvasError::Busy => Message::from(keys::VIEWER_REASON_SLIDE),
+        | CanvasError::Busy
+        // Only a layout gallery asks for a layout's picture; no screen of the viewer draws one.
+        | CanvasError::NoLayout(_, _) => Message::from(keys::VIEWER_REASON_SLIDE),
     }
 }
 
