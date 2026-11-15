@@ -517,6 +517,25 @@ impl SlideCache {
         )
     }
 
+    /// The kept picture of the slide layout at `layout` of the master at `master` of `deck`,
+    /// `width` pixels wide, or none when it is not drawn at that size; never draws
+    /// ([`LayoutPictures::kept_picture`]).
+    ///
+    /// # Errors
+    ///
+    /// [`CanvasError::NoLayout`] when the layout is not in the deck.
+    pub fn kept_layout_picture(
+        &mut self,
+        ctx: &Context,
+        deck: &Arc<Deck>,
+        master: usize,
+        layout: usize,
+        width: usize,
+    ) -> Result<Option<(TextureId, [usize; 2])>, CanvasError> {
+        self.layouts
+            .kept_picture(ctx, deck, (master, layout), width)
+    }
+
     /// The pictures of the slide layouts the cache keeps.
     #[must_use]
     pub fn layouts(&self) -> &LayoutPictures {
