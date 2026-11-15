@@ -19,6 +19,7 @@ use slideglance_look::Look;
 use slideglance_look::widgets::MessageKind;
 use slideglance_model::deck::Deck;
 use slideglance_panels::DeckView;
+use slideglance_panels::show::ink::kept::{kept_parts, rgb_of};
 use slideglance_panels::show::strokes::ShowInk;
 use slideglance_panels::show::{
     AUDIENCE, Bar, Caption, FramelessEvent, Gesture, KeptInk, MediaFile, MediaHost, MediaKey,
@@ -643,10 +644,8 @@ impl Viewer {
                 continue;
             };
             // One edit per slide: its highlighter's part and its pen's.
-            self.ink.add_parts(
-                slide,
-                crate::ink_edit::kept_parts(&strokes, height, crate::inking::rgb_of),
-            );
+            self.ink
+                .add_parts(slide, kept_parts(&strokes, height, rgb_of));
         }
     }
 

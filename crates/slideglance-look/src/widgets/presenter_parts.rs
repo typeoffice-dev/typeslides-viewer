@@ -1,17 +1,18 @@
 //! The parts of the presenter view (viewer.md 「치수」 발표자 보기), each drawn at the size its
-//! screen gives it ([`slideglance_look::widgets::PresenterLayout`]): the top tools, the icon
+//! screen gives it ([`crate::widgets::PresenterLayout`]): the top tools, the icon
 //! buttons, its text, the progress bar, the separating lines, the end of the show in the next
 //! slide's place and the previews of the slide strip.
 
-use super::hatch;
 use egui::text::LayoutJob;
 use egui::{
-    Align2, Color32, CornerRadius, FontFamily, FontId, Rect, Response, Role, Sense, Stroke,
+    Align, Align2, Color32, CornerRadius, FontFamily, FontId, Rect, Response, Role, Sense, Stroke,
     StrokeKind, TextureId, Ui, Vec2, Widget, WidgetInfo, pos2, vec2,
 };
 use slideglance_l10n::ScreenText;
-use slideglance_look::tokens::{AS_DRAWN, DISABLED_OPACITY, presenter as p, show};
-use slideglance_look::{Icon, IconSize, Look};
+
+use super::hatch;
+use crate::tokens::{AS_DRAWN, DISABLED_OPACITY, presenter as p, show};
+use crate::{Icon, IconSize, Look};
 
 /// The icon texture drawn for an icon `side` points large: the smallest of the look's sizes at
 /// least that large, else the largest.
@@ -342,7 +343,7 @@ impl Widget for PresenterLine {
 }
 
 /// The next slide's place after the last: black, `text` (「슬라이드 쇼 끝」) centred in `size`
-/// points of `#A3A3A3`.
+/// points of `#A3A3A3`, its lines broken at the place's width when it is longer.
 #[derive(Debug)]
 pub struct NextEnd {
     text: Option<ScreenText>,
@@ -377,13 +378,29 @@ impl Widget for NextEnd {
         let Some(text) = self.text else {
             return response;
         };
-        ui.painter().text(
-            rect.center(),
-            Align2::CENTER_CENTER,
-            text.as_str(),
-            FontId::new(self.size, FontFamily::Proportional),
-            show::TEXT,
-        );
+        let font = FontId::new(self.size, FontFamily::Proportional);
+        let width = ui
+            .painter()
+            .layout_no_wrap(text.as_str().to_owned(), font.clone(), show::TEXT)
+            .size()
+            .x;
+        if width <= rect.width() {
+            ui.painter().text(
+                rect.center(),
+                Align2::CENTER_CENTER,
+                text.as_str(),
+                font,
+                show::TEXT,
+            );
+        } else {
+            let mut job =
+                LayoutJob::simple(text.as_str().to_owned(), font, show::TEXT, rect.width());
+            job.halign = Align::Center;
+            let galley = ui.painter().layout_job(job);
+            let top = rect.center().y - galley.size().y / 2.0;
+            ui.painter()
+                .galley(pos2(rect.center().x, top), galley, show::TEXT);
+        }
         let name = text.as_str().to_owned();
         response.widget_info(move || WidgetInfo::labeled(Role::Label, true, name.clone()));
         response

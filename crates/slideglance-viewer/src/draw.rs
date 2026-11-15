@@ -20,8 +20,7 @@ use slideglance_model::ink::{InkEffect, InkRasterOp};
 use crate::commands::Command;
 use crate::components::InkLayer;
 use crate::frameless::InkTarget;
-use crate::ink_edit::kept_parts;
-use crate::inking::{rgb_of, slide_height_emu};
+use crate::inking::slide_height_emu;
 use crate::keys::{
     VIEWER_DRAW_AREA_ERASER, VIEWER_DRAW_AREA_HIGHLIGHTER, VIEWER_DRAW_AREA_PART_ERASER,
     VIEWER_DRAW_AREA_PEN, VIEWER_DRAW_AREA_PENCIL, VIEWER_DRAW_AREA_SEGMENT_ERASER,
@@ -31,6 +30,7 @@ use crate::{View, Viewer};
 use slideglance_panels::keys::VIEWER_SLIDES_SHOWN;
 use slideglance_panels::show::Bar;
 use slideglance_panels::show::NormalInk;
+use slideglance_panels::show::ink::kept::{kept_parts, rgb_of};
 use slideglance_panels::show::starting_ink;
 use slideglance_panels::show::strokes::{ShowInk, Tool};
 

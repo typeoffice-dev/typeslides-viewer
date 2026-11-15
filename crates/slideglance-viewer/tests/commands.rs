@@ -1114,8 +1114,8 @@ const SOURCES: &[(&str, &str)] = &[
         include_str!("../src/components/mod.rs"),
     ),
     (
-        "panels widgets/command_button.rs",
-        include_str!("../../slideglance-panels/src/widgets/command_button.rs"),
+        "look widgets/command_button.rs",
+        include_str!("../../slideglance-look/src/widgets/command_button.rs"),
     ),
     (
         "components/shortcut_sheet.rs",

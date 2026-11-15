@@ -24,7 +24,7 @@ use super::cx::ShowCx;
 use super::platform::HOST_DRAWS_CAPTIONS;
 pub use super::platform::MediaFile;
 use crate::keys;
-use crate::widgets::{CaptionLine, MediaBar, MediaBarNames, MediaBarPress};
+use slideglance_look::widgets::{CaptionLine, MediaBar, MediaBarNames, MediaBarPress};
 
 /// A caption track as the host receives it.
 #[derive(Clone, Debug, PartialEq, Eq)]

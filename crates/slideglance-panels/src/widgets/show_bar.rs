@@ -9,15 +9,13 @@ use egui::{
     Role, Sense, Stroke, Ui, Vec2, Widget, WidgetInfo, pos2, vec2,
 };
 use slideglance_l10n::ScreenText;
-use slideglance_look::tokens::{LINE_WIDTH, show, touch};
+use slideglance_look::tokens::{LINE_WIDTH, show};
+use slideglance_look::widgets::{BarMetrics, allocate_item};
 use slideglance_look::{Icon, IconSize, Look};
 
 use super::show_layers::ink_color;
-use crate::show::prefs::{BarPlace, BarSize, Edge};
+use crate::show::prefs::{BarPlace, Edge};
 use crate::show::strokes::InkColor;
-
-/// The grip's short side against the button's: 16 of 44 points at the large size.
-const GRIP_SHARE: f32 = 16.0 / 44.0;
 
 /// The grip's icon.
 const GRIP_ICON: f32 = 20.0;
@@ -34,76 +32,6 @@ pub struct BarContent {
     pub rules: usize,
     /// Extra length past the buttons (a named button's label), in points.
     pub extra: f32,
-}
-
-/// How large a show toolbar's parts draw at one of the sizes (viewer.md 「치수」 도구 막대 크기).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct BarMetrics {
-    /// A button's side, in points.
-    pub button: f32,
-    /// The bar's padding, in points.
-    pub padding: f32,
-    /// The gap between its items, in points: with touch input at least the touch gap, and wide
-    /// enough that neighbouring touch targets stand a whole target apart.
-    pub gap: f32,
-    /// The icons' size.
-    pub icon: IconSize,
-    /// The side of each item's touch target, in points: the touch target with touch input, the
-    /// button with a pointer. A target larger than its button reaches past it on every side.
-    pub target: f32,
-    /// Whether the input is touch: only then is the grip widened to keep the touch targets
-    /// apart.
-    pub touch: bool,
-}
-
-impl BarMetrics {
-    /// The metrics at `size`, with touch input or a pointer.
-    #[must_use]
-    pub fn of(size: BarSize, touch: bool) -> BarMetrics {
-        let i = size.index();
-        let button = show::BAR_BUTTONS[i];
-        let (gap, target) = match touch {
-            true => (touch::GAP.max(touch::TARGET - button), touch::TARGET),
-            false => (show::BAR_GAP[i], button),
-        };
-        BarMetrics {
-            button,
-            padding: show::BAR_PADDING[i],
-            gap,
-            icon: [IconSize::S18, IconSize::S20, IconSize::S28][i],
-            target,
-            touch,
-        }
-    }
-
-    /// The grip's short side: 16 of 44 of a button with a pointer; wide enough with touch input
-    /// that its touch target and the first button's stand a whole target apart.
-    #[must_use]
-    pub fn grip(&self) -> f32 {
-        let drawn = (self.button * GRIP_SHARE).round();
-        match self.touch {
-            true => drawn.max(2.0 * (self.target - self.gap) - self.button),
-            false => drawn,
-        }
-    }
-
-    /// The touch target around an item drawn at `rect`: at least [`BarMetrics::target`] on each
-    /// side, centred on the item.
-    #[must_use]
-    pub fn hit(&self, rect: Rect) -> Rect {
-        let grow = vec2(
-            ((self.target - rect.width()) / 2.0).max(0.0),
-            ((self.target - rect.height()) / 2.0).max(0.0),
-        );
-        rect.expand2(grow)
-    }
-}
-
-/// Takes `size` for a bar item and senses `sense` over its touch target ([`BarMetrics::hit`]);
-/// the rect the item draws in and the response of its target.
-pub fn allocate_item(ui: &mut Ui, size: Vec2, m: BarMetrics, sense: Sense) -> (Rect, Response) {
-    let (id, rect) = ui.allocate_space(size);
-    (rect, ui.interact(m.hit(rect), id, sense))
 }
 
 /// The size of a bar holding `content`, upright or across, folded to its grip or not.
@@ -476,6 +404,7 @@ impl Widget for BarRule {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::show::prefs::BarSize;
 
     const LARGE: BarMetrics = BarMetrics {
         button: 44.0,
@@ -562,7 +491,7 @@ mod tests {
             place(Edge::Left, 0.5),
             content,
             phone,
-            BarMetrics::of(BarSize::Small, true),
+            BarMetrics::of(BarSize::Small.scale(), true),
         );
         assert_eq!(p.edge, Edge::Top);
         assert_eq!(
@@ -570,7 +499,7 @@ mod tests {
                 place(Edge::Left, 0.5),
                 content,
                 SCREEN,
-                BarMetrics::of(BarSize::Small, true)
+                BarMetrics::of(BarSize::Small.scale(), true)
             )
             .edge,
             Edge::Left
@@ -584,7 +513,7 @@ mod tests {
             rules: 3,
             extra: 0.0,
         };
-        let m = BarMetrics::of(BarSize::Small, true);
+        let m = BarMetrics::of(BarSize::Small.scale(), true);
         let sideways = Rect::from_min_size(Pos2::ZERO, vec2(852.0, 393.0));
         let upright = Rect::from_min_size(Pos2::ZERO, vec2(300.0, 852.0));
         // Left and right bars that do not fit the screen's height lie along the top, centred.
@@ -619,7 +548,10 @@ mod tests {
 
 #[cfg(test)]
 mod size_tests {
+    use slideglance_look::tokens::touch;
+
     use super::*;
+    use crate::show::prefs::BarSize;
 
     #[test]
     fn a_smaller_size_draws_a_smaller_bar() {
@@ -630,7 +562,7 @@ mod size_tests {
         };
         let sizes: Vec<Vec2> = BarSize::ALL
             .into_iter()
-            .map(|s| bar_size(content, false, BarMetrics::of(s, false), false))
+            .map(|s| bar_size(content, false, BarMetrics::of(s.scale(), false), false))
             .collect();
         assert!(
             sizes[0].x < sizes[1].x && sizes[1].x < sizes[2].x,
@@ -642,7 +574,7 @@ mod size_tests {
     #[test]
     fn touch_targets_stand_a_whole_target_apart_at_every_size() {
         for size in BarSize::ALL {
-            let m = BarMetrics::of(size, true);
+            let m = BarMetrics::of(size.scale(), true);
             assert_eq!(m.target, touch::TARGET);
             assert!(m.button + m.gap >= touch::TARGET, "{size:?} {m:?}");
             assert!(
@@ -652,15 +584,15 @@ mod size_tests {
             let hit = m.hit(Rect::from_min_size(Pos2::ZERO, Vec2::splat(m.button)));
             assert_eq!(hit.size(), Vec2::splat(touch::TARGET.max(m.button)));
         }
-        let small = BarMetrics::of(BarSize::Small, true);
+        let small = BarMetrics::of(BarSize::Small.scale(), true);
         assert_eq!((small.button, small.gap, small.grip()), (32.0, 12.0, 32.0));
     }
 
     #[test]
     fn a_pointer_bar_has_the_grip_of_viewer_md_and_touch_widens_it() {
-        let grips = BarSize::ALL.map(|size| BarMetrics::of(size, false).grip());
+        let grips = BarSize::ALL.map(|size| BarMetrics::of(size.scale(), false).grip());
         assert_eq!(grips, [12.0, 14.0, 16.0]);
-        let normal = BarMetrics::of(BarSize::Medium, false);
+        let normal = BarMetrics::of(BarSize::Medium.scale(), false);
         // The ink tools bar: 15 buttons, 3 rules (frame 「뷰어 웹 · 슬라이드 쇼 · 도구 막대」).
         let ink = BarContent {
             buttons: 15,
@@ -668,6 +600,6 @@ mod size_tests {
             extra: 0.0,
         };
         assert_eq!(bar_size(ink, true, normal, false).y, 653.0);
-        assert!(BarMetrics::of(BarSize::Medium, true).grip() > normal.grip());
+        assert!(BarMetrics::of(BarSize::Medium.scale(), true).grip() > normal.grip());
     }
 }

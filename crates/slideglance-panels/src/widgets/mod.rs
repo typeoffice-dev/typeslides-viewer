@@ -12,20 +12,15 @@
 //! - [`AnimationTag`], [`EffectItemRow`], [`EffectTools`], [`EffectAddList`],
 //!   [`EffectSettings`], [`SecondsField`]: the animation pane's order tag, effect row and edit
 //!   controls, which the viewer's pane and the editor's pane each compose.
-//! - [`FailedSlide`]: the white card in the place of a slide that could not be drawn;
-//!   [`BuildFailure`]: the slide area of a presentation that did not build, with its errors.
-//! - [`CommandButton`]: a command's button where a bar places it, drawn with the look's
-//!   toolbar button, status segment or button.
-//! - The show's parts (viewer.md 「쇼와 발표자 보기」): [`EndScreen`], its black end screen;
-//!   [`ShowTools`] and [`ShowToolButton`], the show tools bar and its buttons; [`ShowBar`],
-//!   [`BarGrip`], [`InkDotButton`] and [`BarRule`], the two toolbars along a screen edge;
-//!   [`InkLayer`], the ink and the laser pointer over the slide; [`BlankScreen`], the black or
-//!   white screen; [`ShowGrid`], the all-slides grid; [`show_menu`] and [`tool_menu`], the pen
-//!   menu, the 「기타 슬라이드 쇼 옵션」 menu and the ink menu; [`InkPick`], the picked stroke's
-//!   outline; [`MediaBar`], [`CaptionLine`] and [`ClickHighlight`], a playing medium's controls,
-//!   its caption and the outline of a shape held pressed; [`TriggerSpot`], the place of a trigger
-//!   shape; [`PresenterTool`], [`PresenterButton`], [`PresenterText`], [`PresenterProgress`],
-//!   [`PresenterLine`], [`NextEnd`] and [`StripTile`], the parts of the presenter view.
+//! - The show's bars and layers (viewer.md 「쇼와 발표자 보기」): [`ShowBar`], [`BarGrip`],
+//!   [`InkDotButton`] and [`BarRule`], the two toolbars along a screen edge, placed by the show's
+//!   bar settings; [`InkLayer`], the ink and the laser pointer over the slide;
+//!   [`BlankScreen`], the black or white screen; [`ShowGrid`], the all-slides grid; [`show_menu`]
+//!   and [`tool_menu`], the pen menu, the 「기타 슬라이드 쇼 옵션」 menu and the ink menu;
+//!   [`InkPick`], the picked stroke's outline.
+//!
+//! The show's end screen, tools bar and buttons, a medium's controls, the presenter view's parts,
+//! a command's button and a failed slide's card are the look's widgets (`slideglance_look::widgets`).
 //!
 //! [`CATALOGUE`] lists them with the mockup helper each matches.
 #![allow(
@@ -35,17 +30,12 @@
 )]
 
 mod animation_parts;
-mod command_button;
 mod comments_list;
-mod failure;
 mod find_results;
 mod ink;
-mod media_bar;
 mod notes_view;
-mod presenter;
 mod show_bar;
 mod show_layers;
-mod show_parts;
 mod slide_tile;
 
 #[cfg(test)]
@@ -66,28 +56,18 @@ pub use animation_parts::{
     EffectItemRow, EffectSettings, EffectTool, EffectTools, SIDES, SecondsField, class_color,
     class_icon, tag_places,
 };
-pub use command_button::{CommandButton, Place};
 pub use comments_list::{CommentWriting, CommentsAnswer, CommentsList, DraftCard, ThreadCard};
-pub use failure::{BuildFailure, ErrorRow, FailedSlide};
 pub use find_results::{FindResults, ResultRow, element_mark, hit_mark};
-pub use media_bar::{CaptionLine, ClickHighlight, MediaBar, MediaBarNames, MediaBarPress};
 pub use notes_view::NotesView;
-pub use presenter::{
-    NextEnd, PresenterButton, PresenterLine, PresenterProgress, PresenterText, PresenterTool,
-    StripTile,
-};
 pub use show_bar::{
-    BarContent, BarGrip, BarMetrics, BarRule, InkDotButton, ShowBar, allocate_item, bar_rect,
-    bar_size, clear_of, dropped_place, fitting,
+    BarContent, BarGrip, BarRule, InkDotButton, ShowBar, bar_rect, bar_size, clear_of,
+    dropped_place, fitting,
 };
 pub use show_layers::{
     BlankScreen, GridKey, GridSlide, InkLayer, InkPick, ReplayLayer, RulerView, ShowGrid,
     ShowMenuPressed, ShowMenuRow, effect_color, ink_color, long_press_menu, show_menu, tool_menu,
 };
-pub use show_parts::{EndScreen, ShowToolButton, ShowTools, TriggerSpot, named_extra};
-pub use slide_tile::{
-    NUMBER_COLUMN, NumberPlace, PendingSlide, SlideTile, hatch, thumbnail_height,
-};
+pub use slide_tile::{NUMBER_COLUMN, NumberPlace, PendingSlide, SlideTile, thumbnail_height};
 
 /// One widget of this module, as the look's catalogue lists its own: the widget, the values that
 /// shape it, and the mockup helper drawing the same part. The module's gallery test draws every
@@ -165,26 +145,6 @@ pub const CATALOGUE: &[PanelWidget] = &[
         mockup: "vaeField (79-viewer-animations-edit.js)",
     },
     PanelWidget {
-        widget: "FailedSlide",
-        parts: &[],
-        mockup: "the failed slide's card (.vw-fail)",
-    },
-    PanelWidget {
-        widget: "BuildFailure",
-        parts: &["ErrorRow"],
-        mockup: "vwEmpty with the list of errors (.vw-empty, .vw-diag)",
-    },
-    PanelWidget {
-        widget: "EndScreen",
-        parts: &[],
-        mockup: "vwShow's end screen (.vw-endtxt)",
-    },
-    PanelWidget {
-        widget: "ShowTools",
-        parts: &["ShowToolButton"],
-        mockup: "vwCtl (.vw-ctl)",
-    },
-    PanelWidget {
         widget: "InkLayer",
         parts: &["RulerView", "ReplayLayer"],
         mockup: "VW_INK, .vg-hl and .vg-laser over vwShow",
@@ -211,7 +171,7 @@ pub const CATALOGUE: &[PanelWidget] = &[
     },
     PanelWidget {
         widget: "ShowBar",
-        parts: &["BarContent", "BarMetrics"],
+        parts: &["BarContent"],
         mockup: "vwbBar (.vwb-bar, .vwb-bar.v)",
     },
     PanelWidget {
@@ -233,51 +193,6 @@ pub const CATALOGUE: &[PanelWidget] = &[
         widget: "InkPick",
         parts: &[],
         mockup: "VW_INK_PICK (.vw-inkpick)",
-    },
-    PanelWidget {
-        widget: "TriggerSpot",
-        parts: &[],
-        mockup: "none: a trigger shape draws as the slide draws it; PowerPoint shows the hand pointer over it",
-    },
-    PanelWidget {
-        widget: "PresenterTool",
-        parts: &[],
-        mockup: "vwPresenter's .vw-tbar",
-    },
-    PanelWidget {
-        widget: "PresenterButton",
-        parts: &[],
-        mockup: "vwPresenter's .vw-tools, .vw-timer svg, .vw-nav svg, .vw-fsz",
-    },
-    PanelWidget {
-        widget: "PresenterText",
-        parts: &[],
-        mockup: "vwPresenter: .vw-timer, .vw-clock, .vw-nl, .vw-pos, .vw-paused, .vw-notes",
-    },
-    PanelWidget {
-        widget: "PresenterProgress",
-        parts: &[],
-        mockup: "vwPresenter's .vw-prog",
-    },
-    PanelWidget {
-        widget: "PresenterLine",
-        parts: &[],
-        mockup: "vwPresenter's .vw-vline, .vw-hline",
-    },
-    PanelWidget {
-        widget: "NextEnd",
-        parts: &[],
-        mockup: "vwPresenter's .vw-next.vw-endn",
-    },
-    PanelWidget {
-        widget: "StripTile",
-        parts: &[],
-        mockup: "vwPresenter's .vw-strip .vw-st2",
-    },
-    PanelWidget {
-        widget: "CommandButton",
-        parts: &["Place"],
-        mockup: "vwPresenter's .vw-tbar, vwShow's step tools, statusbar .seg and .vb, .pbtn",
     },
 ];
 

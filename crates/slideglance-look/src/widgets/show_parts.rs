@@ -3,16 +3,108 @@
 
 use egui::{
     Align2, Area, Context, CornerRadius, CursorIcon, FontFamily, FontId, Frame, Id, InnerResponse,
-    Order, Pos2, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui, Widget, WidgetInfo, pos2,
-    vec2,
+    Order, Pos2, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui, Vec2, Widget, WidgetInfo,
+    pos2, vec2,
 };
 use slideglance_l10n::ScreenText;
-use slideglance_look::form::Metrics;
-use slideglance_look::palette::colors;
-use slideglance_look::tokens::{DISABLED_OPACITY, LINE_WIDTH, show, touch};
-use slideglance_look::{Icon, IconSize, Look};
 
-use super::show_bar::{BarMetrics, allocate_item};
+use crate::form::Metrics;
+use crate::palette::colors;
+use crate::tokens::{DISABLED_OPACITY, LINE_WIDTH, show, touch};
+use crate::{Icon, IconSize, Look};
+
+/// The grip's short side against the button's: 16 of 44 points at the large size.
+const GRIP_SHARE: f32 = 16.0 / 44.0;
+
+/// The three sizes a show toolbar draws at, smallest first (viewer.md 「치수」 도구 막대 크기): the
+/// columns of `show::BAR_BUTTONS`, `show::BAR_PADDING` and `show::BAR_GAP`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BarScale {
+    Small,
+    Medium,
+    Large,
+}
+
+impl BarScale {
+    /// Its column in the size tokens.
+    fn index(self) -> usize {
+        match self {
+            BarScale::Small => 0,
+            BarScale::Medium => 1,
+            BarScale::Large => 2,
+        }
+    }
+}
+
+/// How large a show toolbar's parts draw at one of the sizes (viewer.md 「치수」 도구 막대 크기).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BarMetrics {
+    /// A button's side, in points.
+    pub button: f32,
+    /// The bar's padding, in points.
+    pub padding: f32,
+    /// The gap between its items, in points: with touch input at least the touch gap, and wide
+    /// enough that neighbouring touch targets stand a whole target apart.
+    pub gap: f32,
+    /// The icons' size.
+    pub icon: IconSize,
+    /// The side of each item's touch target, in points: the touch target with touch input, the
+    /// button with a pointer. A target larger than its button reaches past it on every side.
+    pub target: f32,
+    /// Whether the input is touch: only then is the grip widened to keep the touch targets
+    /// apart.
+    pub touch: bool,
+}
+
+impl BarMetrics {
+    /// The metrics at `scale`, with touch input or a pointer.
+    #[must_use]
+    pub fn of(scale: BarScale, touch: bool) -> BarMetrics {
+        let i = scale.index();
+        let button = show::BAR_BUTTONS[i];
+        let (gap, target) = match touch {
+            true => (touch::GAP.max(touch::TARGET - button), touch::TARGET),
+            false => (show::BAR_GAP[i], button),
+        };
+        BarMetrics {
+            button,
+            padding: show::BAR_PADDING[i],
+            gap,
+            icon: [IconSize::S18, IconSize::S20, IconSize::S28][i],
+            target,
+            touch,
+        }
+    }
+
+    /// The grip's short side: 16 of 44 of a button with a pointer; wide enough with touch input
+    /// that its touch target and the first button's stand a whole target apart.
+    #[must_use]
+    pub fn grip(&self) -> f32 {
+        let drawn = (self.button * GRIP_SHARE).round();
+        match self.touch {
+            true => drawn.max(2.0 * (self.target - self.gap) - self.button),
+            false => drawn,
+        }
+    }
+
+    /// The touch target around an item drawn at `rect`: at least [`BarMetrics::target`] on each
+    /// side, centred on the item.
+    #[must_use]
+    pub fn hit(&self, rect: Rect) -> Rect {
+        let grow = vec2(
+            ((self.target - rect.width()) / 2.0).max(0.0),
+            ((self.target - rect.height()) / 2.0).max(0.0),
+        );
+        rect.expand2(grow)
+    }
+}
+
+/// Takes `size` for a bar item and senses `sense` over its touch target ([`BarMetrics::hit`]);
+/// the rect the item draws in and the response of its target.
+pub fn allocate_item(ui: &mut Ui, size: Vec2, m: BarMetrics, sense: Sense) -> (Rect, Response) {
+    let (id, rect) = ui.allocate_space(size);
+    (rect, ui.interact(m.hit(rect), id, sense))
+}
 
 /// The show's end screen: black, its line 28 points large and 64 points from the top,
 /// centred (viewer.md 「치수」 슬라이드 쇼 · 끝 화면 문구).
