@@ -100,6 +100,29 @@ pub struct LayoutPictures {
     work: LayoutWork,
 }
 
+/// The master and the layout at `at` of `deck`, the scale a picture `width` pixels wide is
+/// drawn at (at most as wide as the screen's largest texture) and its size in pixels.
+fn place<'d>(
+    ctx: &Context,
+    deck: &'d Deck,
+    at: (usize, usize),
+    width: usize,
+) -> Result<(&'d Master, &'d Layout, f64, [usize; 2]), CanvasError> {
+    let (master, layout) = at;
+    let m = deck
+        .masters
+        .get(master)
+        .ok_or(CanvasError::NoLayout(master, layout))?;
+    let l = m
+        .layouts
+        .get(layout)
+        .ok_or(CanvasError::NoLayout(master, layout))?;
+    let (w, h) = slide_size(deck);
+    let side = ctx.input(|i| i.max_texture_side) as f64;
+    let scale = picture_scale((w, h), width as f64 / w, side);
+    Ok((m, l, scale, [pixels(w * scale), pixels(h * scale)]))
+}
+
 impl LayoutPictures {
     /// The picture of the layout at `at.1` of the master at `at.0` of `deck`, `width`
     /// pixels wide (and at most as wide as the screen's largest texture), uploaded to `ctx`,
@@ -119,30 +142,12 @@ impl LayoutPictures {
         options: &RenderOptions<'_>,
         images: &ImageCache,
     ) -> Result<(TextureId, [usize; 2]), CanvasError> {
-        let (master, layout) = at;
-        self.hold_to(deck);
-        let m = deck
-            .masters
-            .get(master)
-            .ok_or(CanvasError::NoLayout(master, layout))?;
-        let l = m
-            .layouts
-            .get(layout)
-            .ok_or(CanvasError::NoLayout(master, layout))?;
-        let (w, h) = slide_size(deck);
-        let side = ctx.input(|i| i.max_texture_side) as f64;
-        let scale = picture_scale((w, h), width as f64 / w, side);
-        let size = [pixels(w * scale), pixels(h * scale)];
-        self.clock += 1;
-        let key = (m.key.clone(), l.key.clone());
-        if let Some((texture, used)) = self
-            .kept
-            .get_mut(&key)
-            .and_then(|k| k.pictures.get_mut(&size))
-        {
-            *used = self.clock;
-            return Ok((texture.id(), size));
+        if let Some(kept) = self.kept_picture(ctx, deck, at, width)? {
+            return Ok(kept);
         }
+        let (master, layout) = at;
+        let (m, l, scale, size) = place(ctx, deck, at, width)?;
+        let key = (m.key.clone(), l.key.clone());
         let rendered = render_layout(deck, master, layout, options).map_err(CanvasError::Render)?;
         self.work.drawn += 1;
         let raster = slideglance_raster::render_cached(
@@ -176,6 +181,35 @@ impl LayoutPictures {
             }
         }
         Ok((id, drawn_size))
+    }
+
+    /// The kept picture of the layout at `at.1` of the master at `at.0` of `deck`, `width`
+    /// pixels wide, and its size in pixels, or none when it is not drawn at that size: never
+    /// draws, so a caller can spread the drawing of many layouts over frames.
+    ///
+    /// # Errors
+    ///
+    /// [`CanvasError::NoLayout`] when the master or the layout is not in the deck.
+    pub fn kept_picture(
+        &mut self,
+        ctx: &Context,
+        deck: &Arc<Deck>,
+        at: (usize, usize),
+        width: usize,
+    ) -> Result<Option<(TextureId, [usize; 2])>, CanvasError> {
+        self.hold_to(deck);
+        let (m, l, _, size) = place(ctx, deck, at, width)?;
+        self.clock += 1;
+        let clock = self.clock;
+        let key = (m.key.clone(), l.key.clone());
+        Ok(self
+            .kept
+            .get_mut(&key)
+            .and_then(|k| k.pictures.get_mut(&size))
+            .map(|(texture, used)| {
+                *used = clock;
+                (texture.id(), size)
+            }))
     }
 
     /// Holds the kept pictures to the build `deck`, once per build: a layout whose parts
