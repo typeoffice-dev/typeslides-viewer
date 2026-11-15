@@ -2,7 +2,7 @@ use egui::{Event, Key, Modifiers};
 use slideglance_draw::{Affine, NodeKey, Rect};
 use slideglance_render::boxes::edit::{ElementGeometry, SlideSite};
 use slideglance_render::boxes::{ElementBox, element_at};
-use slideglance_text::editing::Placed;
+use slideglance_text::editing::{Cursor, Placed, TextPos};
 
 use super::*;
 use crate::hit::Target;
@@ -514,4 +514,86 @@ fn escape_disarms_a_draw_and_keeps_the_selection() {
     );
     assert!(!s.armed);
     assert_eq!(s.selected, vec![key("p")]);
+}
+
+/// A secondary press at `at` on `slide`, landing where the slide says.
+fn context(s: &mut EditState, slide: &Boxes, at: (f64, f64)) -> Vec<Intent> {
+    let target = slide.target(at.0, at.1, 1.0);
+    s.context_press(slide, target, at)
+}
+
+#[test]
+fn a_secondary_press_selects_an_element_outside_the_selection_alone() {
+    let slide = boxes();
+    let mut s = EditState {
+        selected: vec![key("t")],
+        ..Default::default()
+    };
+    assert_eq!(
+        context(&mut s, &slide, (210.0, 10.0)),
+        vec![Intent::Select(vec![key("p")])]
+    );
+    assert_eq!(s.selected, vec![key("p")]);
+    assert!(s.drag.is_none());
+}
+
+#[test]
+fn a_secondary_press_on_an_element_selected_keeps_the_selection() {
+    let slide = boxes();
+    let mut s = EditState {
+        selected: vec![key("t"), key("p")],
+        ..Default::default()
+    };
+    assert!(context(&mut s, &slide, (10.0, 10.0)).is_empty());
+    assert_eq!(s.selected, vec![key("t"), key("p")]);
+    assert!(s.drag.is_none());
+}
+
+#[test]
+fn a_secondary_press_where_no_element_is_clears_the_selection() {
+    let slide = boxes();
+    let mut s = EditState {
+        selected: vec![key("t")],
+        ..Default::default()
+    };
+    assert_eq!(
+        context(&mut s, &slide, (500.0, 500.0)),
+        vec![Intent::Select(Vec::new())]
+    );
+    assert!(s.selected.is_empty());
+}
+
+#[test]
+fn a_secondary_press_selects_a_group_before_its_member() {
+    let slide = boxes();
+    let mut s = EditState::default();
+    context(&mut s, &slide, (15.0, 115.0));
+    assert_eq!(s.selected, vec![key("g")]);
+    // On a member of the group selected it keeps the group, where a primary press steps in.
+    assert!(context(&mut s, &slide, (15.0, 115.0)).is_empty());
+    assert_eq!(s.selected, vec![key("g")]);
+    press(&mut s, &slide, (15.0, 115.0), Modifiers::NONE);
+    assert_eq!(s.selected, vec![key("g.1")]);
+}
+
+#[test]
+fn a_secondary_press_inside_the_words_edited_keeps_them_edited() {
+    let slide = boxes();
+    let caret = TextPos::new(0, 3);
+    let mut s = EditState {
+        selected: vec![key("t")],
+        editing: Some(Words::at(key("t"), None, caret)),
+        ..Default::default()
+    };
+    assert!(context(&mut s, &slide, (50.0, 20.0)).is_empty());
+    let words = s.editing.as_ref().expect("still editing");
+    assert_eq!(words.anchor, caret);
+    assert_eq!(words.cursor, Cursor::from(caret));
+    assert_eq!(s.selected, vec![key("t")]);
+    // Outside the element it leaves the words and selects what it landed on.
+    let out = context(&mut s, &slide, (210.0, 10.0));
+    assert!(s.editing.is_none());
+    assert_eq!(s.selected, vec![key("p")]);
+    assert_eq!(out.first(), Some(&Intent::Select(vec![key("p")])));
+    assert!(out.contains(&Intent::Text(None)));
 }

@@ -25,15 +25,15 @@ use slideglance_look::tokens::show;
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use slideglance_look::widgets::page::{info_page, info_page_with_side};
 use slideglance_look::widgets::{
-    Bar, Button, CATALOGUE, Checkbox, ContextRow, Dialog, DialogButton, DialogHost, DialogKind,
-    DialogSpec, Drawer, Edge, FindField, Label, ListSection, MenuItem, MenuKind, MessageBar,
-    MessageHost, MessageKind, Notice, PageTitle, PopoverHost, RecentEntry, RecentKind, RecentList,
-    Report, ReportRow, ReportSection, SectionName, SectionedList, SettingGroup, SettingRow, Sheet,
-    SideMenu, SideMenuAnswer, SideMenuEntry, StartAction, StartPage, StatusSegment, StatusState,
-    Surface, TextField, TitleBar, Tone, Toolbar, ToolbarButton, ToolbarCommand, ToolbarItem,
-    VariantAxis, VariantBar, WarningLine, WindowLayout, ZoomNames, ZoomSlider, button_row,
-    context_menu, focus_ring, focus_shown, menu_frame, menu_separator, report_frame, rule,
-    scrolled, status_group,
+    Bar, Button, CATALOGUE, Checkbox, ContextItem, ContextRow, Dialog, DialogButton, DialogHost,
+    DialogKind, DialogSpec, Drawer, Edge, FindField, Label, ListSection, MenuItem, MenuKind,
+    MessageBar, MessageHost, MessageKind, Notice, PageTitle, PopoverHost, RecentEntry, RecentKind,
+    RecentList, Report, ReportRow, ReportSection, SectionName, SectionedList, SettingGroup,
+    SettingRow, Sheet, SideMenu, SideMenuAnswer, SideMenuEntry, StartAction, StartPage,
+    StatusSegment, StatusState, Surface, TextField, TitleBar, Tone, Toolbar, ToolbarButton,
+    ToolbarCommand, ToolbarItem, VariantAxis, VariantBar, WarningLine, WindowLayout, ZoomNames,
+    ZoomSlider, button_row, context_menu, context_menu_items, focus_ring, focus_shown, menu_frame,
+    menu_separator, report_frame, rule, scrolled, status_group,
 };
 use slideglance_look::widgets::{
     Dropdown, FoldSection, KeyCap, KeyRow, Logo, Swatches, key_card, key_columns, rasterize_logo,
@@ -520,6 +520,82 @@ fn a_context_menu_answers_the_row_pressed_and_closes_on_escape() {
     h.key_press(egui::Key::Escape);
     h.run();
     assert!(h.query_by_label(&about).is_none(), "Escape closes the menu");
+}
+
+/// A slide-sized area whose secondary click opens a menu of rows in two groups, the first row
+/// with its icon, and a row that opens a submenu of one row; the row pressed (its id) is written
+/// to the state's text. The doubled line and the one at the end are not drawn.
+fn context_items_area(ui: &mut Ui, s: &mut State) {
+    let (_, response) = ui.allocate_exact_size(vec2(400.0, 300.0), egui::Sense::click());
+    let row = |l10n: &Localizer, id: &'static str, enabled: bool| ContextRow {
+        text: copy(l10n, id),
+        shortcut: None,
+        enabled,
+        reason: None,
+    };
+    let l10n = &s.l10n;
+    let items = [
+        ContextItem::Row {
+            id: 1,
+            row: ContextRow {
+                shortcut: Some(copy(l10n, "w-key-settings")),
+                ..row(l10n, "w-about", true)
+            },
+            icon: Some(Icon::Copy),
+        },
+        ContextItem::row(2, row(l10n, "w-export", false)),
+        ContextItem::Separator,
+        ContextItem::Separator,
+        ContextItem::Submenu {
+            row: row(l10n, "w-open", true),
+            icon: None,
+            items: vec![ContextItem::row(3, row(l10n, "w-open-other", true))],
+        },
+        ContextItem::Separator,
+    ];
+    if let Some(id) = context_menu_items(&s.look, &response, &items) {
+        s.text = id.to_string();
+    }
+}
+
+#[test]
+fn context_menu_items_snapshot() {
+    let mut h = harness(620.0, 320.0, 1.0, context_items_area);
+    secondary_click(&mut h, egui::pos2(40.0, 40.0));
+    let open = copy(&h.state().l10n, "w-open").as_str().to_owned();
+    let at = h.get_by_label(&open).rect().center();
+    h.hover_at(at);
+    h.run();
+    h.run();
+    finish(&mut h, "context_menu_items");
+}
+
+#[test]
+fn a_context_menu_submenu_row_answers_its_id() {
+    let mut h = harness(620.0, 320.0, 1.0, context_items_area);
+    secondary_click(&mut h, egui::pos2(40.0, 40.0));
+    let (open, other) = {
+        let l10n = &h.state().l10n;
+        (
+            copy(l10n, "w-open").as_str().to_owned(),
+            copy(l10n, "w-open-other").as_str().to_owned(),
+        )
+    };
+    assert!(
+        h.query_by_label(&other).is_none(),
+        "the submenu waits for the pointer"
+    );
+    let at = h.get_by_label(&open).rect().center();
+    h.hover_at(at);
+    h.run();
+    h.run();
+    h.get_by_label(&other).click();
+    h.run();
+    assert_eq!(h.state().text, "3");
+    assert!(
+        h.query_by_label(&open).is_none(),
+        "a pressed row closes the menu"
+    );
 }
 
 #[test]
@@ -1938,6 +2014,10 @@ const GALLERY: &[(&str, &[&str])] = &[
     ("dialog", &["Dialog", "TextField", "Checkbox"]),
     ("menus", &["menu_frame", "MenuItem", "menu_separator"]),
     ("context_menu", &["context_menu", "MenuItem", "menu_frame"]),
+    (
+        "context_menu_items",
+        &["context_menu_items", "MenuItem", "menu_separator"],
+    ),
     ("buttons", &["Button", "button_row"]),
     ("text_fields", &["TextField"]),
     ("checkboxes", &["Checkbox"]),
@@ -2158,6 +2238,7 @@ fn every_gallery_frame_fits_in_every_language() {
         ("dialog_snapshot", dialog_snapshot),
         ("menus_snapshot", menus_snapshot),
         ("context_menu_snapshot", context_menu_snapshot),
+        ("context_menu_items_snapshot", context_menu_items_snapshot),
         ("buttons_snapshot", buttons_snapshot),
         ("text_fields_snapshot", text_fields_snapshot),
         ("checkboxes_snapshot", checkboxes_snapshot),

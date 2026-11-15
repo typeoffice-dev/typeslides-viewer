@@ -65,7 +65,10 @@ pub use list::{
     SectionName, SectionedList,
 };
 pub use logo::{Logo, LogoError, rasterize_logo};
-pub use menu::{ContextRow, MenuItem, MenuKind, context_menu, menu_frame, menu_separator};
+pub use menu::{
+    ContextItem, ContextRow, MenuItem, MenuKind, context_menu, context_menu_items, menu_frame,
+    menu_separator,
+};
 pub use message::{MessageBar, MessageBarResponse, MessageKind};
 pub use overlay::{Drawer, OverlayResponse, Sheet};
 pub use page_title::PageTitle;

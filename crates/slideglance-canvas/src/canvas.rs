@@ -11,9 +11,9 @@ use std::sync::Arc;
 use egui::epaint::Vertex;
 use egui::output::IMEOutput;
 use egui::{
-    Color32, Context, EventFilter, IMEPurpose, Id, Key, KeyboardShortcut, Mesh, Modifiers, Painter,
-    PointerButton, Pos2, Rect, Response, Role, Sense, Shadow, Shape, Stroke, StrokeKind, TextureId,
-    Ui, UiBuilder, Vec2, WidgetInfo, pos2,
+    Color32, Context, Event, EventFilter, IMEPurpose, Id, Key, KeyboardShortcut, Mesh, Modifiers,
+    Painter, PointerButton, Pos2, Rect, Response, Role, Sense, Shadow, Shape, Stroke, StrokeKind,
+    TextureId, Ui, UiBuilder, Vec2, WidgetInfo, pos2,
 };
 use slideglance_draw::{Affine, NodeKey, Point, Rect as SlideRect};
 use slideglance_model::deck::Deck;
@@ -25,7 +25,9 @@ use slideglance_render::RenderOptions;
 use crate::ahead::Need;
 use crate::composed::{ComposeWork, ComposedSlide, composition_range, wanted};
 use crate::drawn::{Ahead, CanvasError, DrawnSlide, SlideCache, picture_scale};
-use crate::edit::{Drag, Dragged, EditState, Handle, Intent, Trigger, Words, box_of, top_level};
+use crate::edit::{
+    Asked, Drag, Dragged, EditState, Handle, Intent, Trigger, Words, box_of, top_level,
+};
 use crate::handle::handles;
 use crate::highlight::Highlight;
 use crate::hit::{Answers, Laid};
@@ -986,6 +988,25 @@ impl<'a, 'o> Canvas<'a, 'o> {
             } if lands(ui, &out.response, rect, at) => Some((modifiers, at)),
             _ => None,
         });
+        // A secondary press selects what the shortcut menu the host opens then acts on.
+        let context = Pointed::of_frame(ui).into_iter().find_map(|e| match e {
+            Pointed::Press {
+                button: PointerButton::Secondary,
+                at,
+                ..
+            } if lands(ui, &out.response, rect, at) => Some(at),
+            _ => None,
+        });
+        if let Some(p) = context {
+            let (x, y) = t.to_slide(p);
+            let target = drawn.target(x, y, zoomed);
+            let slide = Laid {
+                drawn: &drawn,
+                layout: self.layout,
+            };
+            out.intents
+                .extend(state.edit.context_press(&slide, target, (x, y)));
+        }
         if let Some((modifiers, p)) = press {
             out.response.request_focus();
             let handle = before.handle_at(p);
@@ -1031,6 +1052,23 @@ impl<'a, 'o> Canvas<'a, 'o> {
                     .edit
                     .release_with(slide, t.to_slide(p), zoomed, modifiers),
             );
+        }
+        // A menu row asked for the words: answered as the key that does the same.
+        if let Some(asked) = state.edit.asked.take() {
+            let key = match asked {
+                Asked::EnterWords => Key::Enter,
+                Asked::LeaveWords => Key::Escape,
+            };
+            let event = Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            };
+            out.intents
+                .extend(state.edit.event(&event, slide, |k| drawn.holds_text(k)));
+            out.response.request_focus();
         }
         if out.response.has_focus() {
             let filter = EventFilter {

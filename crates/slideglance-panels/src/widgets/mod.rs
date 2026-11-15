@@ -67,7 +67,7 @@ pub use animation_parts::{
     class_icon, tag_places,
 };
 pub use command_button::{CommandButton, Place};
-pub use comments_list::{CommentsAnswer, CommentsList, ThreadCard};
+pub use comments_list::{CommentWriting, CommentsAnswer, CommentsList, DraftCard, ThreadCard};
 pub use failure::{BuildFailure, ErrorRow, FailedSlide};
 pub use find_results::{FindResults, ResultRow, element_mark, hit_mark};
 pub use media_bar::{CaptionLine, ClickHighlight, MediaBar, MediaBarNames, MediaBarPress};
@@ -121,7 +121,12 @@ pub const CATALOGUE: &[PanelWidget] = &[
     },
     PanelWidget {
         widget: "CommentsList",
-        parts: &["ThreadCard", "CommentsAnswer"],
+        parts: &[
+            "ThreadCard",
+            "CommentsAnswer",
+            "CommentWriting",
+            "DraftCard",
+        ],
         mockup: "vgComments (.pn-pane, .pn-th)",
     },
     PanelWidget {

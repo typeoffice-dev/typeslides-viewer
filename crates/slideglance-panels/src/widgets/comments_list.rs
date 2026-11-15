@@ -1,14 +1,14 @@
 //! The comments pane's threads (mockup `vgComments`, `.pn-pane`).
 
 use egui::{
-    Align, Align2, Color32, CornerRadius, FontFamily, FontId, Frame, Label as EguiLabel, Layout,
-    Margin, Response, RichText, Role, ScrollArea, Sense, Stroke, Ui, WidgetInfo, vec2,
+    Align, Align2, Color32, CornerRadius, FontFamily, FontId, Frame, Key, Label as EguiLabel,
+    Layout, Margin, Response, RichText, Role, ScrollArea, Sense, Stroke, Ui, WidgetInfo, vec2,
 };
 use slideglance_l10n::ScreenText;
 use slideglance_look::fonts::bold;
 use slideglance_look::palette::colors;
 use slideglance_look::tokens::LINE_WIDTH;
-use slideglance_look::widgets::{Button, ToolbarButton};
+use slideglance_look::widgets::{Button, TextField, ToolbarButton};
 use slideglance_look::{Icon, Look};
 
 /// One thread of the comments pane: its comment's author, date and place, its text and its
@@ -36,6 +36,36 @@ pub enum CommentsAnswer {
     Next,
     /// A thread, by its index.
     Thread(usize),
+    /// 「새 메모」: start writing a comment on the slide shown.
+    NewComment,
+    /// 「게시」 on the comment being written, or Return in its field: post it.
+    Post,
+    /// 「취소」 on the comment being written, or Escape in its field: drop it.
+    Cancel,
+}
+
+/// What the pane draws for writing comments, in an app that writes them: the 「새 메모」 button
+/// before 「이전」 · 「다음」, and while one is written, its card at the top of the threads.
+#[derive(Debug)]
+pub struct CommentWriting<'a> {
+    pub new_comment: ScreenText,
+    pub draft: Option<DraftCard<'a>>,
+}
+
+/// The card of the comment being written (mockup 「리본과 창 · 메모 창 · 새 메모」): its author and
+/// place as a thread's card has them, the field holding its words, 「게시」 and 「취소」.
+#[derive(Debug)]
+pub struct DraftCard<'a> {
+    pub author: String,
+    pub initials: Option<String>,
+    pub place: ScreenText,
+    pub text: &'a mut String,
+    /// The field's name for screen readers and its hint while empty.
+    pub field: ScreenText,
+    pub post: ScreenText,
+    pub cancel: ScreenText,
+    /// Whether the field takes the keyboard this frame (the card just opened).
+    pub focus: bool,
 }
 
 /// The comments pane's content: the header 「메모」 with its close button, 「이전」 · 「다음」, and
@@ -50,6 +80,7 @@ pub struct CommentsList<'a> {
     cards: &'a [ThreadCard],
     current: Option<usize>,
     header: bool,
+    writing: Option<CommentWriting<'a>>,
 }
 
 /// The pane's padding, its header's text size, a card's padding, the space between cards and
@@ -84,7 +115,15 @@ impl<'a> CommentsList<'a> {
             cards,
             current,
             header: true,
+            writing: None,
         }
+    }
+
+    /// Draws the 「새 메모」 button and the card of a comment being written.
+    #[must_use]
+    pub fn writing(mut self, writing: CommentWriting<'a>) -> Self {
+        self.writing = Some(writing);
+        self
     }
 
     /// The content without the header: a host's header names the pane and closes it (the
@@ -120,7 +159,16 @@ impl<'a> CommentsList<'a> {
                     });
                     ui.add_space(CARD_GAP);
                 }
+                let mut draft = None;
                 ui.horizontal(|ui| {
+                    if let Some(writing) = self.writing {
+                        let new =
+                            Button::primary(self.look, writing.new_comment).icon(Icon::Comment);
+                        if ui.add(new).clicked() {
+                            answer = Some(CommentsAnswer::NewComment);
+                        }
+                        draft = writing.draft;
+                    }
                     let previous = Button::secondary(self.look, previous).icon(Icon::ChevronUp);
                     if ui.add(previous).clicked() {
                         answer = Some(CommentsAnswer::Previous);
@@ -135,6 +183,12 @@ impl<'a> CommentsList<'a> {
                     .id_salt("slideglance-viewer comments")
                     .auto_shrink(false)
                     .show(ui, |ui| {
+                        if let Some(card) = draft {
+                            if let Some(a) = draft_card(self.look, ui, card) {
+                                answer = Some(a);
+                            }
+                            ui.add_space(CARD_GAP);
+                        }
                         for (i, card) in self.cards.iter().enumerate() {
                             if thread_card(ui, card, self.current == Some(i)).clicked() {
                                 answer = Some(CommentsAnswer::Thread(i));
@@ -145,6 +199,54 @@ impl<'a> CommentsList<'a> {
             });
         answer
     }
+}
+
+/// The card of the comment being written; what was pressed in it.
+fn draft_card(look: &Look, ui: &mut Ui, card: DraftCard<'_>) -> Option<CommentsAnswer> {
+    let p = colors(ui);
+    let mut answer = None;
+    Frame::new()
+        .fill(p.panel)
+        .stroke(Stroke::new(LINE_WIDTH, p.accent))
+        .corner_radius(CornerRadius::same(CARD_RADIUS))
+        .inner_margin(Margin::same(CARD_PADDING as i8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 6.0;
+            who(ui, &card.author, card.initials.as_deref(), None, |c| c);
+            let place = RichText::new(card.place.as_str())
+                .size(CARD_SMALL)
+                .color(p.ink_2);
+            ui.add(EguiLabel::new(place).selectable(false));
+            let width = ui.available_width();
+            let field = TextField::new(look, card.text, card.field.clone(), width).hint(card.field);
+            let response = ui.add(field);
+            if card.focus {
+                response.request_focus();
+            }
+            if response.lost_focus() {
+                ui.input(|i| {
+                    if i.key_pressed(Key::Enter) {
+                        answer = Some(CommentsAnswer::Post);
+                    } else if i.key_pressed(Key::Escape) {
+                        answer = Some(CommentsAnswer::Cancel);
+                    }
+                });
+            }
+            ui.horizontal(|ui| {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let post =
+                        Button::primary(look, card.post).enabled(!card.text.trim().is_empty());
+                    if ui.add(post).clicked() {
+                        answer = Some(CommentsAnswer::Post);
+                    }
+                    if ui.add(Button::secondary(look, card.cancel)).clicked() {
+                        answer = Some(CommentsAnswer::Cancel);
+                    }
+                });
+            });
+        });
+    answer
 }
 
 /// One thread's card, lit when `current`.

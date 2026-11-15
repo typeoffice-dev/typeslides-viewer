@@ -1,6 +1,10 @@
 //! Popovers and menus: the light one of the window (viewer.md 「위젯」 팝오버와 메뉴) and the
 //! dark one of the presenter view and the show controls (viewer.md 「치수」 발표자 보기 · 메뉴).
 
+use std::mem;
+
+use egui::containers::menu::{MenuConfig, SubMenu};
+use egui::style::StyleModifier;
 use egui::{
     Color32, CornerRadius, FontFamily, Frame, Popup, Response, Role, Sense, Stroke, Ui, Widget,
     WidgetInfo, pos2, vec2,
@@ -152,25 +156,142 @@ pub fn menu_separator(ui: &mut Ui, kind: MenuKind) -> Response {
 /// row drawn faint. Escape or a press outside closes it, as a pressed row does. Answers the
 /// index of the row pressed this frame.
 pub fn context_menu(look: &Look, response: &Response, rows: &[ContextRow]) -> Option<usize> {
+    let items: Vec<ContextItem<usize>> = rows
+        .iter()
+        .enumerate()
+        .map(|(i, row)| ContextItem::row(i, row.clone()))
+        .collect();
+    context_menu_items(look, response, &items)
+}
+
+/// An entry of a shortcut menu drawn by [`context_menu_items`]: a row the app names by `id`,
+/// a line between groups of rows, or a row that opens a submenu of its own entries while the
+/// pointer rests on it (mockup `mi(.., { k: "›" })`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ContextItem<R> {
+    /// A row; pressing it answers `id`.
+    Row {
+        id: R,
+        row: ContextRow,
+        icon: Option<Icon>,
+    },
+    /// The line between two groups of rows.
+    Separator,
+    /// A row that opens `items`; its own `shortcut` is not drawn (the chevron stands there).
+    Submenu {
+        row: ContextRow,
+        icon: Option<Icon>,
+        items: Vec<ContextItem<R>>,
+    },
+}
+
+impl<R> ContextItem<R> {
+    /// The row `row` answering `id`, without an icon.
+    #[must_use]
+    pub fn row(id: R, row: ContextRow) -> Self {
+        ContextItem::Row {
+            id,
+            row,
+            icon: None,
+        }
+    }
+}
+
+/// The light menu a secondary click on `response` opens at the pointer, holding `items`: rows,
+/// lines between groups and submenus. Answers the `id` of the row pressed, in the menu or in one
+/// of its submenus. A line at the start or the end of a menu, or next to another, is not drawn.
+pub fn context_menu_items<R: Copy>(
+    look: &Look,
+    response: &Response,
+    items: &[ContextItem<R>],
+) -> Option<R> {
     let frame = menu_frame(MenuKind::Light, colors_of(&response.ctx));
     let mut pressed = None;
     Popup::context_menu(response).frame(frame).show(|ui| {
-        ui.spacing_mut().item_spacing.y = 0.0;
-        for (i, row) in rows.iter().enumerate() {
-            let mut item = MenuItem::new(look, MenuKind::Light, row.text.clone())
-                .enabled(row.enabled)
-                .reason(row.reason.clone());
-            if let Some(s) = &row.shortcut {
-                item = item.shortcut(s.clone());
-            }
-            if ui.add(item).clicked() {
-                pressed = Some(i);
-                // A row pressed by a screen reader is no pointer click: close the menu here.
-                ui.close();
-            }
-        }
+        pressed = menu_entries(look, ui, items);
     });
     pressed
+}
+
+/// Draws `items` as the rows of the menu `ui` stands in; the `id` of the row pressed.
+fn menu_entries<R: Copy>(look: &Look, ui: &mut Ui, items: &[ContextItem<R>]) -> Option<R> {
+    ui.spacing_mut().item_spacing.y = 0.0;
+    // A menu with an icon on any row keeps the icon's place on every row (mockup `mi("", ..)`).
+    let icons = items.iter().any(|i| {
+        matches!(
+            i,
+            ContextItem::Row { icon: Some(_), .. } | ContextItem::Submenu { icon: Some(_), .. }
+        )
+    });
+    let mut pressed = None;
+    let mut line = false;
+    let mut drawn = false;
+    for item in items {
+        if matches!(item, ContextItem::Separator) {
+            line = drawn;
+            continue;
+        }
+        if mem::take(&mut line) {
+            menu_separator(ui, MenuKind::Light);
+        }
+        drawn = true;
+        match item {
+            ContextItem::Separator => {}
+            ContextItem::Row { id, row, icon } => {
+                let mut entry = MenuItem::new(look, MenuKind::Light, row.text.clone())
+                    .enabled(row.enabled)
+                    .reason(row.reason.clone());
+                if let Some(s) = &row.shortcut {
+                    entry = entry.shortcut(s.clone());
+                }
+                entry = match icon {
+                    Some(i) => entry.icon(*i),
+                    None if icons => entry.icon_place(),
+                    None => entry,
+                };
+                if ui.add(entry).clicked() {
+                    pressed = Some(*id);
+                    // A row pressed by a screen reader is no pointer click: close the menu here.
+                    ui.close();
+                }
+            }
+            ContextItem::Submenu { row, icon, items } => {
+                let mut entry = MenuItem::new(look, MenuKind::Light, row.text.clone())
+                    .enabled(row.enabled)
+                    .reason(row.reason.clone())
+                    .submenu();
+                entry = match icon {
+                    Some(i) => entry.icon(*i),
+                    None if icons => entry.icon_place(),
+                    None => entry,
+                };
+                let opener = ui.add(entry);
+                if row.enabled {
+                    let config = MenuConfig::default().style(light_menu_style(colors(ui)));
+                    SubMenu::new().config(config).show(ui, &opener, |ui| {
+                        if let Some(id) = menu_entries(look, ui, items) {
+                            pressed = Some(id);
+                            ui.close();
+                        }
+                    });
+                }
+            }
+        }
+    }
+    pressed
+}
+
+/// The style a submenu of the light menu is drawn in: egui frames a submenu from its style,
+/// so its fill, border, corner, shadow and margin are those of [`menu_frame`]'s light menu.
+fn light_menu_style(p: &Palette) -> StyleModifier {
+    let (fill, border) = (p.panel, p.popover_border);
+    StyleModifier::new(move |style| {
+        style.visuals.window_fill = fill;
+        style.visuals.window_stroke = Stroke::new(LINE_WIDTH, border);
+        style.visuals.menu_corner_radius = CornerRadius::same(popover::RADIUS);
+        style.visuals.popup_shadow = popover::SHADOW;
+        style.spacing.menu_margin = popover::MARGIN;
+    })
 }
 
 /// A row of a [`context_menu`].
@@ -195,6 +316,8 @@ pub struct MenuItem<'a> {
     checked: Option<bool>,
     enabled: bool,
     reason: Option<ScreenText>,
+    submenu: bool,
+    icon_place: bool,
 }
 
 impl<'a> MenuItem<'a> {
@@ -210,7 +333,25 @@ impl<'a> MenuItem<'a> {
             checked: None,
             enabled: true,
             reason: None,
+            submenu: false,
+            icon_place: false,
         }
+    }
+
+    /// Keeps the place of an icon before the name of a row drawn without one, so its name lines
+    /// up under the names of the rows of its menu that have icons.
+    #[must_use]
+    pub fn icon_place(mut self) -> Self {
+        self.icon_place = true;
+        self
+    }
+
+    /// Makes the row open a submenu: a chevron stands at its right end in place of a shortcut.
+    #[must_use]
+    pub fn submenu(mut self) -> Self {
+        self.submenu = true;
+        self.shortcut = None;
+        self
     }
 
     /// Draws `icon` before the name.
@@ -276,13 +417,16 @@ impl Widget for MenuItem<'_> {
             true => None,
             false => self.checked.map(|_| Icon::Checkmark),
         };
-        let icon_width = self
-            .icon
-            .or(mark)
-            .map_or(0.0, |_| f32::from(icon.points()) + menu::ICON_GAP);
-        let shortcut_width = shortcut
-            .as_ref()
-            .map_or(0.0, |g| menu::SHORTCUT_GAP + g.size().x);
+        let icon_width = match self.icon.or(mark).is_some() || self.icon_place {
+            true => f32::from(icon.points()) + menu::ICON_GAP,
+            false => 0.0,
+        };
+        let chevron = f32::from(IconSize::S16.points());
+        let shortcut_width = match (&shortcut, self.submenu) {
+            (Some(g), _) => menu::SHORTCUT_GAP + g.size().x,
+            (None, true) => menu::SHORTCUT_GAP + chevron,
+            (None, false) => 0.0,
+        };
         let content = m.padding.0 * 2.0 + icon_width + galley.size().x + shortcut_width;
         // A row is as wide as the widest row of its menu when the menu lays its rows out
         // justified, as egui's menus do.
@@ -328,6 +472,20 @@ impl Widget for MenuItem<'_> {
                     rect.center().y - g.size().y / 2.0,
                 );
                 ui.painter().galley(at, g, m.faint);
+            }
+            if self.submenu {
+                let at = pos2(
+                    rect.right() - m.padding.0 - chevron,
+                    rect.center().y - chevron / 2.0,
+                );
+                self.look.paint_icon(
+                    ui,
+                    Icon::ChevronRight,
+                    IconSize::S16,
+                    at,
+                    m.faint,
+                    self.enabled,
+                );
             }
         }
         match self.checked {
