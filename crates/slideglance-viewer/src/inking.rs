@@ -30,16 +30,17 @@ use crate::frameless::{FrameEvent, InkTarget};
 use crate::hosts::ViewerDialog;
 use crate::ink_edit::{
     EMU_PER_PX, InkEditor, PASTE_OFFSET_EMU, PICK_REACH_PX, Picked, erase_segments, erase_traces,
-    kept_parts, now_ms, recoloured, rewidthed,
+    kept_parts, recoloured, rewidthed,
 };
-use crate::ink_select::{Dragging, HANDLE_REACH, start};
 use crate::keys::{
     VIEWER_INK_FAILED, VIEWER_INK_FULL, VIEWER_INK_MEMORY, VIEWER_SHOW_KEEP_INK,
     VIEWER_SHOW_KEEP_INK_DETAIL, VIEWER_SHOW_KEEP_INK_NO, VIEWER_SHOW_KEEP_INK_YES,
     VIEWER_SIGNATURE_DROPPED,
 };
-use crate::show_ink::{InkColor, ShowInk, Stroke, Width};
 use crate::{Viewer, reason};
+use slideglance_panels::show::ink::select::{Dragging, HANDLE_REACH, start};
+use slideglance_panels::show::platform::now_ms;
+use slideglance_panels::show::strokes::{InkColor, ShowInk, Stroke, Width};
 
 /// What the text a copy of ink puts on the platform's clipboard starts with.
 pub(crate) const INK_CLIPBOARD_TEXT: &str = "SlideGlance ink";

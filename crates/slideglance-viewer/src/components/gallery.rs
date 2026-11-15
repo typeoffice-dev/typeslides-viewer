@@ -217,7 +217,7 @@ fn show_bars_snapshot() {
         bar_size,
     };
     use crate::settings::{BarPlace, BarSize, Edge};
-    use crate::show_ink::InkColor;
+    use slideglance_panels::show::strokes::InkColor;
     let mut h = harness(640.0, 420.0, |ui, s| {
         let screen = ui.max_rect();
         let m = BarMetrics::of(BarSize::Large, false);
@@ -331,8 +331,8 @@ fn ink_pick_outlines_the_box_and_marks_the_four_corners() {
 
 #[test]
 fn show_ink_snapshot() {
-    use crate::show_ink::{InkColor, Nib, Stroke as InkStroke, Width};
     use egui::pos2;
+    use slideglance_panels::show::strokes::{InkColor, Nib, Stroke as InkStroke, Width};
     let strokes = vec![
         InkStroke {
             nib: Nib::Pen,
@@ -344,7 +344,7 @@ fn show_ink_snapshot() {
         },
         InkStroke {
             nib: Nib::Highlighter,
-            color: crate::show_ink::HIGHLIGHTER_YELLOW,
+            color: slideglance_panels::show::strokes::HIGHLIGHTER_YELLOW,
             width: Width::Medium,
             points: vec![pos2(0.2, 0.6), pos2(1.2, 0.6)],
             force: Vec::new(),
@@ -785,13 +785,7 @@ fn every_viewer_widget_is_catalogued_and_in_the_gallery() {
             "the gallery names {name}, which no snapshot wrote"
         );
     }
-    let source = [
-        include_str!("mod.rs"),
-        include_str!("scroll_bars.rs"),
-        include_str!("show_layers.rs"),
-        include_str!("show_bar.rs"),
-    ]
-    .concat();
+    let source = [include_str!("mod.rs"), include_str!("scroll_bars.rs")].concat();
     let defined: Vec<&str> = source
         .lines()
         .filter_map(|l| {

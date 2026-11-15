@@ -1,5 +1,5 @@
 //! Drawing in the normal view (viewer.md 「기본 보기에서 그리기」): the tools of the ink tools
-//! bar over the slide the canvas draws, with the show's tools state ([`crate::show_ink`]) and the
+//! bar over the slide the canvas draws, with the show's tools state ([`slideglance_panels::show::strokes`]) and the
 //! show's reading of the pointer ([`crate::show_pen`]), and the strokes drawn on their way to
 //! the presentation: each gesture's strokes stay on the screen as pending ink while
 //! [`crate::ink_edit::InkEditor`] asks the session to write them (one write at a time, the
@@ -28,9 +28,9 @@ use crate::keys::{
     VIEWER_DRAW_AREA_SELECT, VIEWER_SLIDES_SHOWN,
 };
 use crate::show_bars::Bar;
-use crate::show_ink::{ShowInk, Tool};
 use crate::show_pen::starting_ink;
 use crate::{View, Viewer};
+use slideglance_panels::show::strokes::{ShowInk, Tool};
 
 /// The normal view's drawing state beside the tools: the tool the next 「그리기」 turns on, how
 /// many strokes of each slide were handed to the editor already, and whether the touch that
@@ -479,20 +479,21 @@ mod tests {
     use super::*;
     use crate::ink_edit::SLIDE_STROKES;
     use crate::keys::VIEWER_INK_FULL;
-    use crate::show_ink::{InkColor, Nib, Width};
     use slideglance_l10n::Message;
     use slideglance_look::widgets::MessageKind;
+    use slideglance_panels::show::strokes::{InkColor, Nib, Width};
 
     /// A stroke of the pen drawn at `at`, the way a drag over the slide makes one.
     fn draw_stroke(v: &mut Viewer, key: &str, at: f32) {
         let tools = &mut v.drawing.tools.ink;
-        tools.start(
+        tools.start_pressed(
             key,
             (Nib::Pen, InkColor::Menu(0), Width::Medium),
             pos2(at, 10.0),
+            None,
             0.0,
         );
-        tools.extend(pos2(at + 40.0, 30.0), 10.0, false);
+        tools.extend_pressed(pos2(at + 40.0, 30.0), None, 10.0, false);
         tools.end(20.0);
     }
 

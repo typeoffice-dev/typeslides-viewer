@@ -19,8 +19,8 @@ use crate::normal::{ListPlace, Placement};
 use crate::refusal::OpenAgain;
 use crate::settings::{OpenView, Section};
 use crate::show_bars::Bar;
-use crate::show_ink::Tool;
 use crate::{View, Viewer};
+use slideglance_panels::show::strokes::Tool;
 
 /// The drawing commands whose keys only a show reads: in the normal view ⌘A is the find field's
 /// and a plain E is one key press from clearing a slide's ink (viewer.md 「기본 보기에서 그리기」).
@@ -601,6 +601,7 @@ impl Viewer {
                 taken.push(index);
             }
         }
+        self.run_deferred(&ctx);
         if !taken.is_empty() {
             ui.input_mut(|i| {
                 let mut index = 0;

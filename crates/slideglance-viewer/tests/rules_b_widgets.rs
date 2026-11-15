@@ -49,7 +49,7 @@ fn a_widget_is_written_once_in_the_look_or_in_the_viewers_components() {
     let panels = types_of(&root().join("slideglance-panels/src/widgets"));
     let viewer = types_of(&root().join("slideglance-viewer/src/components"));
     assert!(
-        look.len() > 20 && panels.len() > 5 && viewer.len() > 10,
+        look.len() > 20 && panels.len() > 5 && viewer.len() > 5,
         "{} {} {}",
         look.len(),
         panels.len(),

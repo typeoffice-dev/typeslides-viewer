@@ -1110,8 +1110,8 @@ const SOURCES: &[(&str, &str)] = &[
         include_str!("../src/components/mod.rs"),
     ),
     (
-        "components/command_button.rs",
-        include_str!("../src/components/command_button.rs"),
+        "panels widgets/command_button.rs",
+        include_str!("../../slideglance-panels/src/widgets/command_button.rs"),
     ),
     (
         "components/shortcut_sheet.rs",
@@ -1251,8 +1251,7 @@ fn every_entry_point_runs_a_command_through_dispatch() {
             "dispatch.rs",
             ".is_some_and(|command| self.run(ctx, command))",
         ),
-        ("show.rs", "self.run(ui.ctx(), command)"),
-        ("show.rs", "self.run(&ctx, command)"),
+        ("show.rs", "self.run(ctx, command)"),
         ("normal.rs", "Some(Pressed::Command(command)) => {"),
         ("normal.rs", "StatusPress::Command(command) => {"),
         ("normal.rs", "self.run(ctx, command)"),

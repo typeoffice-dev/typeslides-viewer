@@ -4,7 +4,7 @@
 use egui::Color32;
 use slideglance_look::tokens::show::{INK_COLORS, LASER_COLORS};
 
-use crate::settings::{InkColour, LaserColour};
+use crate::show::prefs::{InkColour, LaserColour};
 
 impl InkColour {
     /// The colour as the pen inks it.

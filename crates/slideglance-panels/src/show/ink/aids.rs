@@ -2,24 +2,24 @@
 //! held straight and snapped to 45° steps, a stroke held still at its end made straight when it
 //! nearly is, every stroke smoothed once, a highlighter stroke over words laid on their lines,
 //! and the part of a stroke an eraser touches taken out (the segment eraser's is in
-//! `ink_segments`). Each works on points in one space (slide heights or slide pixels), so the
+//! `super::segments`). Each works on points in one space (slide heights or slide pixels), so the
 //! show, the presenter view and the normal view share them.
 
 use egui::{Pos2, Rect, Vec2, pos2, vec2};
 
-use crate::ink_segments::bounds_of;
+use super::segments::bounds_of;
 
 /// The share of a stroke's length its farthest point may stand off the line between its ends
 /// for a held stroke to be made straight.
-pub(crate) const STRAIGHT_TOLERANCE: f32 = 0.08;
+pub const STRAIGHT_TOLERANCE: f32 = 0.08;
 
 /// How long a pointer stays still at a stroke's end before the stroke is made straight, in
 /// seconds.
-pub(crate) const HOLD_TO_STRAIGHTEN: f64 = 0.6;
+pub const HOLD_TO_STRAIGHTEN: f64 = 0.6;
 
 /// The point a straight line from `from` toward `to` ends at: `to` projected on the nearest of
 /// the eight directions 45° apart.
-pub(crate) fn snapped(from: Pos2, to: Pos2) -> Pos2 {
+pub fn snapped(from: Pos2, to: Pos2) -> Pos2 {
     let d = to - from;
     if d == Vec2::ZERO {
         return to;
@@ -33,7 +33,7 @@ pub(crate) fn snapped(from: Pos2, to: Pos2) -> Pos2 {
 /// The line between the ends of `points` when the stroke nearly is one: its farthest point
 /// stands within [`STRAIGHT_TOLERANCE`] of its length off that line. `None` for a stroke too
 /// short to tell, or one that bends.
-pub(crate) fn straightened(points: &[Pos2]) -> Option<[Pos2; 2]> {
+pub fn straightened(points: &[Pos2]) -> Option<[Pos2; 2]> {
     let (first, last) = (*points.first()?, *points.last()?);
     let chord = last - first;
     let length = chord.length();
@@ -50,7 +50,7 @@ pub(crate) fn straightened(points: &[Pos2]) -> Option<[Pos2; 2]> {
 
 /// `points` smoothed once: each inner point is averaged with its neighbours (a quarter each, a
 /// half itself); the ends stay where they are.
-pub(crate) fn smoothed(points: &[Pos2]) -> Vec<Pos2> {
+pub fn smoothed(points: &[Pos2]) -> Vec<Pos2> {
     if points.len() < 3 {
         return points.to_vec();
     }
@@ -72,7 +72,7 @@ pub(crate) fn smoothed(points: &[Pos2]) -> Vec<Pos2> {
 /// added are two per segment at most whatever the stroke's size: a stroke read from a file with
 /// far-flung points costs no more than any other. Points that are not finite are left out.
 /// `None` when the eraser touches nothing, or its reach is not a positive finite length.
-pub(crate) fn erased(points: &[Pos2], at: Pos2, reach: f32) -> Option<Vec<Vec<Pos2>>> {
+pub fn erased(points: &[Pos2], at: Pos2, reach: f32) -> Option<Vec<Vec<Pos2>>> {
     if !(reach.is_finite() && reach > 0.0 && at.x.is_finite() && at.y.is_finite()) {
         return None;
     }
@@ -126,7 +126,7 @@ pub(crate) fn erased(points: &[Pos2], at: Pos2, reach: f32) -> Option<Vec<Vec<Po
 /// The points an eraser passes between `from` and `to`, `to` last: the line is cut into steps
 /// of at most `step` so a quick move leaves no gap an eraser's circle could slip through. At
 /// most [`SWEEP_LIMIT`] points come back; a longer line is cut into that many equal steps.
-pub(crate) fn swept(from: Pos2, to: Pos2, step: f32) -> Vec<Pos2> {
+pub fn swept(from: Pos2, to: Pos2, step: f32) -> Vec<Pos2> {
     let length = (to - from).length();
     if !(length.is_finite() && step.is_finite() && step > 0.0) || length <= step {
         return vec![to];
@@ -138,7 +138,7 @@ pub(crate) fn swept(from: Pos2, to: Pos2, step: f32) -> Vec<Pos2> {
 }
 
 /// The most points [`swept`] gives for one move.
-pub(crate) const SWEEP_LIMIT: usize = 256;
+pub const SWEEP_LIMIT: usize = 256;
 
 /// The part of the segment `a` to `b` within `reach` of `at`, as the segment's parameters where
 /// it enters and leaves that circle, clipped to the segment; `None` when it stays outside.
@@ -164,7 +164,7 @@ fn circle_span(a: Pos2, b: Pos2, at: Pos2, reach: f32) -> Option<(f32, f32)> {
 }
 
 /// How far `at` lies from the segment `a` to `b`.
-pub(crate) fn distance_to_segment(at: Pos2, a: Pos2, b: Pos2) -> f32 {
+pub fn distance_to_segment(at: Pos2, a: Pos2, b: Pos2) -> f32 {
     let ab = b - a;
     let length = ab.length_sq();
     let t = if length > 0.0 {
@@ -176,7 +176,7 @@ pub(crate) fn distance_to_segment(at: Pos2, a: Pos2, b: Pos2) -> f32 {
 }
 
 /// Whether `at` lies within `reach` of the stroke along `points`.
-pub(crate) fn touches(points: &[Pos2], at: Pos2, reach: f32) -> bool {
+pub fn touches(points: &[Pos2], at: Pos2, reach: f32) -> bool {
     match points {
         [] => false,
         [one] => one.distance(at) <= reach,
@@ -188,17 +188,17 @@ pub(crate) fn touches(points: &[Pos2], at: Pos2, reach: f32) -> bool {
 
 /// The characters of one element's words a stroke passes over, by their place in its words.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Passed {
-    pub(crate) key: String,
-    pub(crate) from: usize,
-    pub(crate) to: usize,
+pub struct Passed {
+    pub key: String,
+    pub from: usize,
+    pub to: usize,
 }
 
 /// The element whose words a highlighter stroke along `points` passes over most, and the range
 /// of them from the first to the last it touches: `chars` are each character's element key and
 /// box, in each element's drawing order, in the space of `points`. `None` when the stroke
 /// touches no character.
-pub(crate) fn passed_words<'a>(
+pub fn passed_words<'a>(
     points: &[Pos2],
     chars: impl IntoIterator<Item = (&'a str, Rect)>,
 ) -> Option<Passed> {
@@ -276,7 +276,7 @@ fn segment_crosses(a: Pos2, b: Pos2, rect: Rect) -> bool {
 
 /// The straight highlighter strokes that cover the line boxes `lines`: one along each line's
 /// middle, from its left to its right edge.
-pub(crate) fn line_strokes(lines: &[Rect]) -> Vec<[Pos2; 2]> {
+pub fn line_strokes(lines: &[Rect]) -> Vec<[Pos2; 2]> {
     lines
         .iter()
         .filter(|r| r.width() > 0.0 && r.height() > 0.0)

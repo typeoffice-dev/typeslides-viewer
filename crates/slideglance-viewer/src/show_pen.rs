@@ -2,7 +2,7 @@
 //! show tools bar and their menus, the ink and the laser pointer over the slide, the slide
 //! zoom, the black and white screens, the all-slides grid and the keys the show reads before
 //! the command table: digits then Return, a key over a blank screen, Escape over a tool and
-//! the arrows over a zoomed slide. The state is [`crate::show_ink`]'s.
+//! the arrows over a zoomed slide. The state is [`slideglance_panels::show::strokes`]'s.
 //!
 //! Live editing: a writer's edit redraws the slide as before; the ink is kept by slide key and
 //! drawn again over the new picture, its cost the strokes of the slide shown; the grid asks the
@@ -32,10 +32,7 @@ use crate::components::{
     BlankScreen, GridKey, GridSlide, InkLayer, RulerView, ShowGrid, ShowMenuPressed, ShowMenuRow,
     ShowToolButton, show_menu, tool_menu,
 };
-use crate::ink_aids::{line_strokes, passed_words};
 use crate::ink_edit::{PICK_REACH_PX, Picked, px_points};
-use crate::ink_ruler::{self, Edge, Ruler};
-use crate::ink_select::{Dragging, HANDLE_REACH, Lasso, SelectDrag, start};
 use crate::inking::slide_height_emu;
 use crate::keys::{
     VIEWER_COMMAND_RULER, VIEWER_PRESENTER_INK_COLOR, VIEWER_PRESENTER_PEN_WIDTH,
@@ -44,11 +41,16 @@ use crate::keys::{
     VIEWER_SHOW_COLOR_YELLOW, VIEWER_SHOW_WIDTH_MEDIUM, VIEWER_SHOW_WIDTH_THICK,
     VIEWER_SHOW_WIDTH_THIN,
 };
-use crate::pointer_path::Stretch;
 use crate::settings::{EraserSize, InkColour, LaserColour, Settings};
-use crate::show_ink::{Blank, InkColor, Nib, ShowInk, SlideZoom, Stroke, Tool, Width};
 use crate::{View, Viewer, shown_in_show};
 use slideglance_panels::ListMotion;
+use slideglance_panels::show::ink::aids::{line_strokes, passed_words};
+use slideglance_panels::show::ink::path::Stretch;
+use slideglance_panels::show::ink::ruler::{self as ink_ruler, Edge, Ruler};
+use slideglance_panels::show::ink::select::{Dragging, HANDLE_REACH, Lasso, SelectDrag, start};
+use slideglance_panels::show::strokes::{
+    Blank, InkColor, Nib, ShowInk, SlideZoom, Stroke, Tool, Width,
+};
 
 /// The names of the pen's colours, in the order of `slideglance_look::tokens::show::INK_COLORS`.
 const INK_COLOR_NAMES: [TextKey; 6] = [
@@ -438,7 +440,7 @@ impl Viewer {
             if !tools.digits.is_empty() {
                 match key {
                     Key::Enter if plain => {
-                        self.run(ctx, Command::GoToNumber);
+                        self.defer(Command::GoToNumber);
                         taken.push(i);
                         continue;
                     }
@@ -1274,7 +1276,7 @@ impl Viewer {
         };
         match pressed {
             ShowMenuPressed::Row(0) => {
-                self.run(&ctx, Command::DeleteInk);
+                self.defer(Command::DeleteInk);
             }
             ShowMenuPressed::Row(1) => {
                 self.copy_picked_ink(&ctx);
@@ -1283,7 +1285,7 @@ impl Viewer {
                 self.paste_ink();
             }
             ShowMenuPressed::Row(_) => {
-                self.run(&ctx, Command::PartEraser);
+                self.defer(Command::PartEraser);
             }
             ShowMenuPressed::Color(i) => {
                 self.recolour_picked(i);

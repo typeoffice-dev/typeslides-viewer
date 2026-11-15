@@ -86,14 +86,9 @@ mod frames_building;
 mod gestures;
 mod hiding;
 mod hosts;
-mod ink_aids;
 mod ink_edit;
 pub use ink_edit::SLIDE_STROKES;
 mod ink_replay;
-mod ink_ruler;
-mod ink_segments;
-mod ink_select;
-mod ink_shapes;
 mod inking;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod jobs;
@@ -110,8 +105,6 @@ pub mod online_video;
 mod opening;
 mod pdf;
 mod phone;
-mod play;
-mod pointer_path;
 mod pptx_export;
 pub mod presenter;
 pub mod reason;
@@ -126,10 +119,7 @@ mod shell;
 mod shortcuts;
 mod show;
 mod show_bars;
-mod show_ink;
-mod show_media;
 mod show_pen;
-mod show_tools;
 mod sorter;
 mod stepped;
 mod unlocking;
@@ -172,6 +162,7 @@ use slideglance_look::gesture::{DoublePressReader, SwipeReader};
 use slideglance_look::wheel::WheelPager;
 use slideglance_look::widgets::{MessageKind, focus_ring};
 use slideglance_model::deck::Deck;
+use slideglance_panels::show::ink::path::PointerPath;
 use slideglance_panels::{CommentsPane, DeckView, Panel, Shown, shown_in_show};
 use slideglance_pdf::PdfOutput;
 #[cfg(not(target_arch = "wasm32"))]
@@ -418,7 +409,7 @@ pub struct Viewer {
     /// The pressure of the pen touching the page, where the page tells it ([`Viewer::set_pen`]).
     pen_pressure: Option<f32>,
     /// The press of the drawing tool in use, as the frames' events tell it.
-    pointer: pointer_path::PointerPath,
+    pointer: PointerPath,
     /// Whether the next build from the session's thread is its answer to slides hidden or
     /// shown, which the header does not call a change from outside.
     #[cfg(not(target_arch = "wasm32"))]
@@ -618,6 +609,9 @@ pub struct Viewer {
     frame: frameless::Frame,
     /// The theme the last frame drew in, whose selection colour the find's marks take.
     theme: Theme,
+    /// The commands the show's parts pressed this frame, run once the part that drew them is
+    /// done ([`Viewer::run_deferred`]).
+    deferred: Vec<commands::Command>,
 }
 
 impl Default for Viewer {
@@ -648,7 +642,7 @@ impl Default for Viewer {
             ink_memory_told: false,
             ink_target: frameless::InkTarget::default(),
             pen_pressure: None,
-            pointer: pointer_path::PointerPath::default(),
+            pointer: PointerPath::default(),
             download_bar: None,
             memory_told: false,
             #[cfg(not(target_arch = "wasm32"))]
@@ -748,6 +742,7 @@ impl Default for Viewer {
             animations: animations::AnimationDisplay::default(),
             frame: frameless::Frame::default(),
             theme: Theme::Light,
+            deferred: Vec::new(),
         }
     }
 }
@@ -1453,6 +1448,7 @@ impl Viewer {
             (None, View::Sorter) => self.sorter(ui),
             (None, View::Reading | View::Show | View::Presenter) => self.show_view(ui),
         }
+        self.run_deferred(ui.ctx());
         self.draw_ahead(ui.ctx());
         self.show_dialogs(ui.ctx());
         self.show_download_dialog(ui.ctx());
