@@ -31,12 +31,12 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_font::AppFonts;
 use slideglance_l10n::{Args, Key, Language, Localizer};
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
+use slideglance_panels::keys::VIEWER_SLIDES_SHOWN;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::font_fetch::{FetchFailure, FontTransport};
 use slideglance_viewer::keys::{
     VIEWER_FONTS_CANCEL, VIEWER_FONTS_CONFIRM_DOWNLOAD_START, VIEWER_FONTS_CONFIRM_START,
     VIEWER_FONTS_CONFIRM_TITLE, VIEWER_FONTS_DOWNLOAD, VIEWER_FONTS_MISSING_TITLE,
-    VIEWER_SLIDES_SHOWN,
 };
 use slideglance_viewer::settings::Section;
 use slideglance_viewer::{Page, View, Viewer, resources};

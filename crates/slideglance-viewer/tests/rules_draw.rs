@@ -10,10 +10,11 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_l10n::{Args, Language, Localizer};
 use slideglance_look::widgets::MessageKind;
+use slideglance_panels::keys::VIEWER_SLIDES_SHOWN;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::keys::{
     VIEWER_COMMAND_RULER, VIEWER_DRAW_AREA_HIGHLIGHTER, VIEWER_DRAW_AREA_PEN,
-    VIEWER_SIGNATURE_DROPPED, VIEWER_SLIDES_SHOWN,
+    VIEWER_SIGNATURE_DROPPED,
 };
 use slideglance_viewer::{Page, resources};
 use support::draw::{WINDOW, drawing, run, traces, until};

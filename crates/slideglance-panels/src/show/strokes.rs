@@ -38,6 +38,7 @@ use super::ink::ruler::{Edge, Ruler};
 use super::ink::segments::{Sheet, WORK_LIMIT};
 use super::ink::shapes::recognised;
 use super::platform::now_ms;
+use super::rows::ShowSlot;
 use crate::ListMotion;
 use crate::widgets::GridKey;
 
@@ -786,6 +787,29 @@ impl Default for ShowInk {
 }
 
 impl ShowInk {
+    /// Whether the tool, the aid or the screen the show slot `slot` turns on is on.
+    #[must_use]
+    pub fn slot_on(&self, slot: ShowSlot) -> bool {
+        match slot {
+            ShowSlot::Pen => self.tool == Tool::Pen && self.effect != Some(InkEffect::Pencil),
+            ShowSlot::Pencil => self.tool == Tool::Pen && self.effect == Some(InkEffect::Pencil),
+            ShowSlot::Highlighter => self.tool == Tool::Highlighter,
+            ShowSlot::Eraser => self.tool == Tool::Eraser,
+            ShowSlot::PartEraser => self.tool == Tool::PartEraser,
+            ShowSlot::SegmentEraser => self.tool == Tool::SegmentEraser,
+            ShowSlot::InkSelect => self.tool == Tool::Select,
+            ShowSlot::StraightLine => self.straight,
+            ShowSlot::Ruler => self.ruler.is_some(),
+            ShowSlot::ShapeRecognition => self.ink.recognise,
+            ShowSlot::Laser => self.tool == Tool::Laser,
+            ShowSlot::SlideZoom => self.tool == Tool::Zoom || self.zoom.is_some(),
+            ShowSlot::AllSlides => self.grid,
+            ShowSlot::BlackScreen => self.blank == Some(Blank::Black),
+            ShowSlot::WhiteScreen => self.blank == Some(Blank::White),
+            _ => false,
+        }
+    }
+
     /// The tools of a show starting with the pen `pen` and the laser `laser`.
     pub fn new(pen: InkColor, laser: usize) -> Self {
         ShowInk {

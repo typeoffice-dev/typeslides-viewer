@@ -31,10 +31,12 @@ use egui_kittest::kittest::Queryable;
 use slideglance_l10n::{Key, Language, Localizer};
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use slideglance_look::widgets::PresenterLayout;
+use slideglance_panels::keys::{
+    VIEWER_PRESENTER_END_LABEL, VIEWER_PRESENTER_NEXT_HEADING, VIEWER_PRESENTER_PAUSED,
+};
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::keys::{
     VIEWER_COMMAND_NEXT, VIEWER_COMMAND_PAUSE_TIMER, VIEWER_COMMAND_RESUME_TIMER,
-    VIEWER_PRESENTER_END_LABEL, VIEWER_PRESENTER_NEXT_HEADING, VIEWER_PRESENTER_PAUSED,
 };
 use slideglance_viewer::presenter::{DisplayHost, DisplayInfo, Screens};
 use slideglance_viewer::settings::ShowDisplay;

@@ -3,7 +3,7 @@
 //! with a grip that moves it to another edge, opens its menu (the four edges │ 「고정」 │
 //! 「접기」 · 「닫기」) and unfolds it when folded; the ink bar's 「색과 굵기」 picker.
 //!
-//! A bar that is not pinned shows while the show tools would (slideglance_panels::show::tools); a pinned one
+//! A bar that is not pinned shows while the show tools would (`super::tools`); a pinned one
 //! shows while the show does. A bar closed shows again from 「기타 슬라이드 쇼 옵션」 or its key.
 //! Every change of place, pin, fold or opening is kept in the settings at once.
 //!
@@ -20,17 +20,18 @@ use egui::{Context, Id, Popup, Rect, Response, Ui, Vec2, vec2};
 use slideglance_l10n::Key as TextKey;
 use slideglance_look::Icon;
 use slideglance_look::tokens::show::{BAR_MARGIN, PEN_WIDTHS};
+use slideglance_model::ink::InkEffect;
 
-use crate::commands::{Command, Notation, shortcut_text};
-use crate::components::{
-    BarContent, BarGrip, BarMetrics, BarRule, InkDotButton, ShowBar, ShowMenuPressed, ShowMenuRow,
-    ShowToolButton, bar_rect, bar_size, clear_of, dropped_place, fitting, long_press_menu,
-    named_extra, show_menu, tool_menu,
-};
+use super::answers::ShowAnswer;
+use super::cx::{ShowCx, ShowPrefs};
+use super::pen::BAR;
+use super::prefs::{BarPlace, BarSize, DrawBars, Edge, EraserSize, InkColour, ShowBars};
+use super::rows::ShowSlot;
+use super::state::View;
+use super::strokes::{EFFECT_PENS, InkColor, Tool, Width};
 use crate::keys::{
-    VIEWER_COMMAND_INK_BAR, VIEWER_COMMAND_TOOLS_BAR, VIEWER_COMMAND_VIEW_BAR, VIEWER_DRAW_MORE,
-    VIEWER_DRAW_TOUCH, VIEWER_SHOW_BAR_CLOSE, VIEWER_SHOW_BAR_FOLD, VIEWER_SHOW_BAR_GRIP,
-    VIEWER_SHOW_BAR_PIN, VIEWER_SHOW_BAR_TO_BOTTOM, VIEWER_SHOW_BAR_TO_LEFT,
+    VIEWER_DRAW_MORE, VIEWER_DRAW_TOUCH, VIEWER_SHOW_BAR_CLOSE, VIEWER_SHOW_BAR_FOLD,
+    VIEWER_SHOW_BAR_GRIP, VIEWER_SHOW_BAR_PIN, VIEWER_SHOW_BAR_TO_BOTTOM, VIEWER_SHOW_BAR_TO_LEFT,
     VIEWER_SHOW_BAR_TO_RIGHT, VIEWER_SHOW_BAR_TO_TOP, VIEWER_SHOW_COLOR_WIDTH,
     VIEWER_SHOW_EFFECT_BRONZE, VIEWER_SHOW_EFFECT_GALAXY, VIEWER_SHOW_EFFECT_GOLD,
     VIEWER_SHOW_EFFECT_LAVA, VIEWER_SHOW_EFFECT_OCEAN, VIEWER_SHOW_EFFECT_RAINBOW,
@@ -38,10 +39,11 @@ use crate::keys::{
     VIEWER_SHOW_ERASER_MEDIUM, VIEWER_SHOW_ERASER_SIZE, VIEWER_SHOW_ERASER_SMALL,
     VIEWER_SHOW_INK_EFFECTS,
 };
-use crate::settings::{BarPlace, BarSize, Edge, EraserSize, InkColour, Settings};
-use crate::{View, Viewer};
-use slideglance_model::ink::InkEffect;
-use slideglance_panels::show::strokes::{EFFECT_PENS, InkColor, Tool, Width};
+use crate::widgets::{
+    BarContent, BarGrip, BarMetrics, BarRule, InkDotButton, ShowBar, ShowMenuPressed, ShowMenuRow,
+    ShowToolButton, bar_rect, bar_size, clear_of, dropped_place, fitting, long_press_menu,
+    named_extra, show_menu, tool_menu,
+};
 
 /// The names of the effect pens, in the order of [`EFFECT_PENS`].
 const EFFECT_NAMES: [TextKey; 8] = [
@@ -54,13 +56,12 @@ const EFFECT_NAMES: [TextKey; 8] = [
     VIEWER_SHOW_EFFECT_ROSE_GOLD,
     VIEWER_SHOW_EFFECT_BRONZE,
 ];
-use crate::show_pen::BAR;
 
 /// An item of the ink tools bar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum InkBarItem {
+pub enum InkBarItem {
     /// A command's button.
-    Button(Command),
+    Button(ShowSlot),
     /// The 「색과 굵기」 button.
     Dot,
     /// The rule between groups.
@@ -70,72 +71,72 @@ pub(crate) enum InkBarItem {
 }
 
 /// The ink tools bar's items (mockup `VWB_INK`).
-pub(crate) const INK_BAR: [InkBarItem; 18] = [
-    InkBarItem::Button(Command::Pen),
-    InkBarItem::Button(Command::Pencil),
-    InkBarItem::Button(Command::Highlighter),
-    InkBarItem::Button(Command::Eraser),
-    InkBarItem::Button(Command::PartEraser),
-    InkBarItem::Button(Command::SegmentEraser),
-    InkBarItem::Button(Command::InkSelect),
+pub const INK_BAR: [InkBarItem; 18] = [
+    InkBarItem::Button(ShowSlot::Pen),
+    InkBarItem::Button(ShowSlot::Pencil),
+    InkBarItem::Button(ShowSlot::Highlighter),
+    InkBarItem::Button(ShowSlot::Eraser),
+    InkBarItem::Button(ShowSlot::PartEraser),
+    InkBarItem::Button(ShowSlot::SegmentEraser),
+    InkBarItem::Button(ShowSlot::InkSelect),
     InkBarItem::Rule,
     InkBarItem::Dot,
     InkBarItem::Rule,
-    InkBarItem::Button(Command::StraightLine),
-    InkBarItem::Button(Command::Ruler),
-    InkBarItem::Button(Command::ShapeRecognition),
+    InkBarItem::Button(ShowSlot::StraightLine),
+    InkBarItem::Button(ShowSlot::Ruler),
+    InkBarItem::Button(ShowSlot::ShapeRecognition),
     InkBarItem::Rule,
-    InkBarItem::Button(Command::InkReplay),
-    InkBarItem::Button(Command::UndoInk),
-    InkBarItem::Button(Command::RedoInk),
-    InkBarItem::Button(Command::ClearInk),
+    InkBarItem::Button(ShowSlot::InkReplay),
+    InkBarItem::Button(ShowSlot::UndoInk),
+    InkBarItem::Button(ShowSlot::RedoInk),
+    InkBarItem::Button(ShowSlot::ClearInk),
 ];
 
 /// The ink tools bar where it does not fit in one line: the aids and the history's ends
 /// (mockup `VWN_INK_FIT`) behind 「더 보기」.
-pub(crate) const INK_BAR_FIT: [InkBarItem; 13] = [
-    InkBarItem::Button(Command::Pen),
-    InkBarItem::Button(Command::Pencil),
-    InkBarItem::Button(Command::Highlighter),
-    InkBarItem::Button(Command::Eraser),
-    InkBarItem::Button(Command::PartEraser),
-    InkBarItem::Button(Command::SegmentEraser),
-    InkBarItem::Button(Command::InkSelect),
+pub const INK_BAR_FIT: [InkBarItem; 13] = [
+    InkBarItem::Button(ShowSlot::Pen),
+    InkBarItem::Button(ShowSlot::Pencil),
+    InkBarItem::Button(ShowSlot::Highlighter),
+    InkBarItem::Button(ShowSlot::Eraser),
+    InkBarItem::Button(ShowSlot::PartEraser),
+    InkBarItem::Button(ShowSlot::SegmentEraser),
+    InkBarItem::Button(ShowSlot::InkSelect),
     InkBarItem::Rule,
     InkBarItem::Dot,
     InkBarItem::Rule,
     InkBarItem::More,
-    InkBarItem::Button(Command::UndoInk),
-    InkBarItem::Button(Command::RedoInk),
+    InkBarItem::Button(ShowSlot::UndoInk),
+    InkBarItem::Button(ShowSlot::RedoInk),
 ];
 
 /// What 「더 보기」 of the ink tools bar opens, in the bar's order, a rule after the aids.
-pub(crate) const INK_BAR_MORE: [Option<Command>; 6] = [
-    Some(Command::StraightLine),
-    Some(Command::Ruler),
-    Some(Command::ShapeRecognition),
+pub const INK_BAR_MORE: [Option<ShowSlot>; 6] = [
+    Some(ShowSlot::StraightLine),
+    Some(ShowSlot::Ruler),
+    Some(ShowSlot::ShapeRecognition),
     None,
-    Some(Command::InkReplay),
-    Some(Command::ClearInk),
+    Some(ShowSlot::InkReplay),
+    Some(ShowSlot::ClearInk),
 ];
 
 /// The view tools bar's buttons, each with its icon (mockup `VWN_VIEW`), a rule between the
 /// groups.
-pub(crate) const VIEW_BAR: [(Option<Command>, Option<Icon>); 8] = [
-    (Some(Command::PreviousSlide), Some(Icon::ChevronLeft)),
-    (Some(Command::NextSlide), Some(Icon::ChevronRight)),
+pub const VIEW_BAR: [(Option<ShowSlot>, Option<Icon>); 8] = [
+    (Some(ShowSlot::PreviousSlide), Some(Icon::ChevronLeft)),
+    (Some(ShowSlot::NextSlide), Some(Icon::ChevronRight)),
     (None, None),
-    (Some(Command::ZoomIn), Some(Icon::ZoomIn)),
-    (Some(Command::ZoomOut), Some(Icon::ZoomOut)),
-    (Some(Command::ZoomFit), Some(Icon::ZoomFit)),
+    (Some(ShowSlot::ZoomIn), Some(Icon::ZoomIn)),
+    (Some(ShowSlot::ZoomOut), Some(Icon::ZoomOut)),
+    (Some(ShowSlot::ZoomFit), Some(Icon::ZoomFit)),
     (None, None),
-    (Some(Command::FromCurrent), Some(Icon::Play)),
+    (Some(ShowSlot::FromCurrent), Some(Icon::Play)),
 ];
 
 /// One of the bars: the show's two, the normal view's ink tools bar (the show's ink tools
 /// bar, at the place the settings keep for its view) and its view tools bar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Bar {
+pub enum Bar {
     /// The show tools bar.
     Controls,
     /// The ink tools bar.
@@ -154,16 +155,22 @@ impl Bar {
     }
 
     /// The bar's place in `settings`, in the normal view's (`normal`) or the show's.
-    fn place_in(self, settings: &Settings, normal: bool) -> BarPlace {
+    fn place_in(self, settings: &ShowPrefs, normal: bool) -> BarPlace {
+        self.place(&settings.show_bars, &settings.draw_bars, normal)
+    }
+
+    /// The bar's place in the show's bars or the normal view's (`normal`).
+    #[must_use]
+    pub fn place(self, show: &ShowBars, draw: &DrawBars, normal: bool) -> BarPlace {
         match (self, normal) {
-            (Bar::Controls, _) => settings.show_bars.controls,
-            (Bar::Ink, false) => settings.show_bars.ink,
-            (Bar::Ink, true) => settings.draw_bars.ink,
-            (Bar::View, _) => settings.draw_bars.view,
+            (Bar::Controls, _) => show.controls,
+            (Bar::Ink, false) => show.ink,
+            (Bar::Ink, true) => draw.ink,
+            (Bar::View, _) => draw.view,
         }
     }
 
-    fn place_mut(self, settings: &mut Settings, normal: bool) -> &mut BarPlace {
+    fn place_mut(self, settings: &mut ShowPrefs, normal: bool) -> &mut BarPlace {
         match (self, normal) {
             (Bar::Controls, _) => &mut settings.show_bars.controls,
             (Bar::Ink, false) => &mut settings.show_bars.ink,
@@ -175,10 +182,10 @@ impl Bar {
 
 /// A grip being dragged: its bar and where the bar would stand if dropped now.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct BarDrag {
-    pub(crate) bar: Bar,
-    pub(crate) edge: Edge,
-    pub(crate) along: f32,
+pub struct BarDrag {
+    pub bar: Bar,
+    pub edge: Edge,
+    pub along: f32,
 }
 
 /// What a grip's menu sets.
@@ -191,15 +198,15 @@ enum BarAction {
     TouchDraw,
 }
 
-impl Viewer {
+impl<R: Copy + PartialEq> ShowCx<'_, R> {
     /// Whether the bars stand over the normal view's slide area, not over a show.
     fn normal_host(&self) -> bool {
-        self.view == View::Normal
+        *self.view == View::Normal
     }
 
     /// The place `bar` is set to, in the settings of the host it stands in.
     fn bar_place(&self, bar: Bar) -> BarPlace {
-        bar.place_in(&self.settings, self.normal_host())
+        bar.place_in(self.prefs, self.normal_host())
     }
 
     /// The content of the ink bar showing `items`, to size it.
@@ -266,16 +273,13 @@ impl Viewer {
 
     /// The show tools bar's content: with touch input 「쇼 마침」 first, named.
     fn controls_content(&self, ctx: &Context) -> BarContent {
-        let extra = match self.touch_input {
-            true => named_extra(
-                ctx,
-                self.l10n.text(Command::EndShow.spec().label).as_str(),
-                self.bar_metrics(),
-            ),
-            false => 0.0,
+        let end = self.rows.get(ShowSlot::EndShow).map(|r| r.label.clone());
+        let extra = match (self.opts.touch, end) {
+            (true, Some(end)) => named_extra(ctx, end.as_str(), self.bar_metrics()),
+            _ => 0.0,
         };
         BarContent {
-            buttons: BAR.len() + usize::from(self.touch_input),
+            buttons: BAR.len() + usize::from(self.opts.touch),
             rules: 0,
             extra,
         }
@@ -291,30 +295,31 @@ impl Viewer {
     }
 
     /// Whether the bar `bar` is open in the settings.
-    pub(crate) fn bar_open(&self, bar: Bar) -> bool {
+    #[must_use]
+    pub fn bar_open(&self, bar: Bar) -> bool {
         self.bar_place(bar).open
     }
 
     /// Opens or closes the bar `bar`; with touch input the show tools bar folds instead of
     /// closing, so it can always be reached. Closing the normal view's ink bar turns its
     /// drawing tool off.
-    pub(crate) fn toggle_bar(&mut self, bar: Bar) {
+    pub fn toggle_bar(&mut self, bar: Bar) {
         let open = !self.bar_open(bar);
         let normal = self.normal_host();
-        self.change_settings(|s| bar.place_mut(s, normal).open = open);
+        self.change_prefs(|s| bar.place_mut(s, normal).open = open);
         if !open && normal && bar == Bar::Ink {
-            self.draw_off();
+            self.answers.push(ShowAnswer::DrawOff);
         }
     }
 
     fn act_on_bar(&mut self, bar: Bar, action: BarAction) {
-        let touch = self.touch_input;
+        let touch = self.opts.touch;
         let normal = self.normal_host();
         if action == BarAction::TouchDraw {
-            self.change_settings(|s| s.touch_draw = !s.touch_draw);
+            self.change_prefs(|s| s.touch_draw = !s.touch_draw);
             return;
         }
-        self.change_settings(|s| {
+        self.change_prefs(|s| {
             let place = bar.place_mut(s, normal);
             match action {
                 BarAction::Dock(edge) => {
@@ -329,23 +334,27 @@ impl Viewer {
             }
         });
         if action == BarAction::Close && normal && bar == Bar::Ink {
-            self.draw_off();
+            self.answers.push(ShowAnswer::DrawOff);
         }
     }
 
     /// The grip being dragged now, in the show or over the normal view.
     fn bar_drag(&self) -> Option<BarDrag> {
         match self.normal_host() {
-            true => self.draw_drag,
+            true => self.normal.as_deref().and_then(|n| n.drag),
             false => self.show.as_ref().and_then(|s| s.bar_drag),
         }
     }
 
     fn set_bar_drag(&mut self, drag: Option<BarDrag>) {
         match self.normal_host() {
-            true => self.draw_drag = drag,
+            true => {
+                if let Some(normal) = self.normal.as_deref_mut() {
+                    normal.drag = drag;
+                }
+            }
             false => {
-                if let Some(show) = &mut self.show {
+                if let Some(show) = self.show.as_mut() {
                     show.bar_drag = drag;
                 }
             }
@@ -356,13 +365,13 @@ impl Viewer {
     /// whether the show tools would show now. Answers the command pressed and whether the
     /// pointer stands over a bar. Over the normal view the bars are the ink tools bar and the
     /// view tools bar, which show while they are open.
-    pub(crate) fn show_bars(
+    pub fn show_bars(
         &mut self,
         ctx: &Context,
         screen: Rect,
         slide: Rect,
         shown: bool,
-    ) -> (Option<Command>, bool) {
+    ) -> (Option<ShowSlot>, bool) {
         let mut pressed = None;
         let mut over = false;
         let other = match self.normal_host() {
@@ -403,7 +412,7 @@ impl Viewer {
             self.bar_metrics(),
             place.folded,
         );
-        let band = (self.touch_input && !self.normal_host()).then_some(slide);
+        let band = (self.opts.touch && !self.normal_host()).then_some(slide);
         let area = match bar {
             Bar::Ink => self.ink_room(screen),
             _ => screen,
@@ -411,15 +420,15 @@ impl Viewer {
         bar_rect(area, &place, size, band)
     }
 
-    /// The bar `bar` alone, as [`Viewer::show_bars`] draws it.
-    pub(crate) fn show_bars_only(
+    /// The bar `bar` alone, as [`ShowCx::show_bars`] draws it.
+    pub fn show_bars_only(
         &mut self,
         ctx: &Context,
         bar: Bar,
         screen: Rect,
         slide: Rect,
         shown: bool,
-    ) -> (Option<Command>, bool) {
+    ) -> (Option<ShowSlot>, bool) {
         let place = self.placed(bar, screen);
         if !place.open || !(shown || place.pinned) {
             return (None, false);
@@ -454,7 +463,7 @@ impl Viewer {
         screen: Rect,
         slide: Rect,
         avoid: Option<Rect>,
-    ) -> (Option<Command>, bool) {
+    ) -> (Option<ShowSlot>, bool) {
         let upright = place.edge.upright();
         let content = self.content_of(ctx, bar, screen);
         let mut rect = self.bar_rect_of(ctx, bar, place, screen, slide);
@@ -464,16 +473,20 @@ impl Viewer {
         let m = self.bar_metrics();
         let across = bar_size(content, false, m, false);
         let standing = bar_size(content, true, m, false);
-        let name = self.l10n.text(match bar {
-            Bar::Controls => VIEWER_COMMAND_TOOLS_BAR,
-            Bar::Ink => VIEWER_COMMAND_INK_BAR,
-            Bar::View => VIEWER_COMMAND_VIEW_BAR,
-        });
+        let slot = match bar {
+            Bar::Controls => ShowSlot::ToolsBar,
+            Bar::Ink => ShowSlot::InkBar,
+            Bar::View => ShowSlot::ViewBar,
+        };
+        let name = self
+            .rows
+            .get(slot)
+            .map_or_else(|| self.l10n.text(VIEWER_SHOW_BAR_GRIP), |r| r.label.clone());
         let drawn = ShowBar::new(bar.id(), rect, upright, m)
             .named(name)
             .show(ctx, |ui| {
                 let grip = ui.add(BarGrip::new(
-                    &self.look,
+                    self.look,
                     upright,
                     m,
                     self.l10n.text(VIEWER_SHOW_BAR_GRIP),
@@ -504,7 +517,7 @@ impl Viewer {
         screen: Rect,
         across: Vec2,
         standing: Vec2,
-    ) -> Option<Command> {
+    ) -> Option<ShowSlot> {
         let normal = self.normal_host();
         if grip.dragged()
             && let Some(at) = grip.interact_pointer_pos()
@@ -516,7 +529,7 @@ impl Viewer {
             && let Some(drag) = self.bar_drag()
         {
             self.set_bar_drag(None);
-            self.change_settings(|s| {
+            self.change_prefs(|s| {
                 let p = drag.bar.place_mut(s, normal);
                 p.edge = drag.edge;
                 p.along = drag.along;
@@ -526,7 +539,7 @@ impl Viewer {
         }
         if place.folded {
             if grip.clicked() {
-                self.change_settings(|s| bar.place_mut(s, normal).folded = false);
+                self.change_prefs(|s| bar.place_mut(s, normal).folded = false);
             }
             return None;
         }
@@ -565,27 +578,23 @@ impl Viewer {
             actions.push(Some(BarAction::Pin));
             rows.push(ShowMenuRow::Separator);
             actions.push(None);
-        } else if self.touch_input && bar == Bar::Ink {
-            rows.push(item(
-                VIEWER_DRAW_TOUCH,
-                Some(self.settings.touch_draw),
-                true,
-            ));
+        } else if self.opts.touch && bar == Bar::Ink {
+            rows.push(item(VIEWER_DRAW_TOUCH, Some(self.prefs.touch_draw), true));
             actions.push(Some(BarAction::TouchDraw));
             rows.push(ShowMenuRow::Separator);
             actions.push(None);
         }
         rows.push(item(VIEWER_SHOW_BAR_FOLD, None, true));
         actions.push(Some(BarAction::Fold));
-        if !(self.touch_input && bar == Bar::Controls) {
+        if !(self.opts.touch && bar == Bar::Controls) {
             rows.push(item(VIEWER_SHOW_BAR_CLOSE, None, true));
             actions.push(Some(BarAction::Close));
         }
         // A press opens the menu as a menu button does; with touch input only a long press
         // does (viewer.md 「보기」 막대 손잡이).
-        let pressed = match self.touch_input {
-            true => long_press_menu(&self.look, grip, &rows),
-            false => show_menu(&self.look, grip, &rows),
+        let pressed = match self.opts.touch {
+            true => long_press_menu(self.look, grip, &rows),
+            false => show_menu(self.look, grip, &rows),
         };
         match pressed? {
             ShowMenuPressed::Row(i) => actions.get(i).copied().flatten(),
@@ -595,19 +604,19 @@ impl Viewer {
 
     /// The show tools bar's buttons: with touch input 「쇼 마침」 named first, then PowerPoint's
     /// seven; the command pressed.
-    fn controls_buttons(&mut self, ui: &mut Ui) -> Option<Command> {
+    fn controls_buttons(&mut self, ui: &mut Ui) -> Option<ShowSlot> {
         let mut pressed = None;
-        if self.touch_input {
-            let spec = Command::EndShow.spec();
-            if let Some(icon) = spec.icon {
-                let m = self.bar_metrics();
-                let button = ShowToolButton::new(&self.look, icon, self.l10n.text(spec.label))
-                    .metrics(m)
-                    .named(true)
-                    .enabled(self.enabled(Command::EndShow));
-                if ui.add(button).clicked() {
-                    pressed = Some(Command::EndShow);
-                }
+        if self.opts.touch
+            && let Some(row) = self.rows.get(ShowSlot::EndShow)
+            && let Some(icon) = row.icon
+        {
+            let m = self.bar_metrics();
+            let button = ShowToolButton::new(self.look, icon, row.label.clone())
+                .metrics(m)
+                .named(true)
+                .enabled(row.enabled);
+            if ui.add(button).clicked() {
+                pressed = Some(ShowSlot::EndShow);
             }
         }
         self.show_tool_buttons(ui).or(pressed)
@@ -615,17 +624,19 @@ impl Viewer {
 
     /// The view tools bar's buttons (mockup `VWN_VIEW`): the slide steps │ the zoom │ the show
     /// from the slide shown; the command pressed.
-    fn view_buttons(&mut self, ui: &mut Ui, upright: bool) -> Option<Command> {
+    fn view_buttons(&mut self, ui: &mut Ui, upright: bool) -> Option<ShowSlot> {
         let mut pressed = None;
         for (command, icon) in VIEW_BAR {
             let (Some(command), Some(icon)) = (command, icon) else {
                 ui.add(BarRule::new(upright, self.bar_metrics().button));
                 continue;
             };
-            let button =
-                ShowToolButton::new(&self.look, icon, self.l10n.text(command.spec().label))
-                    .metrics(self.bar_metrics())
-                    .enabled(self.enabled(command));
+            let Some(row) = self.rows.get(command) else {
+                continue;
+            };
+            let button = ShowToolButton::new(self.look, icon, row.label.clone())
+                .metrics(self.bar_metrics())
+                .enabled(row.enabled);
             if ui.add(button).clicked() {
                 pressed = Some(command);
             }
@@ -636,7 +647,12 @@ impl Viewer {
     /// The ink tools bar's buttons (mockup `VWB_INK`) as `items` give them; the command
     /// pressed. A colour or a width picked is applied here; a tool's button pressed while the
     /// tool is on turns it off.
-    fn ink_buttons(&mut self, ui: &mut Ui, upright: bool, items: &[InkBarItem]) -> Option<Command> {
+    fn ink_buttons(
+        &mut self,
+        ui: &mut Ui,
+        upright: bool,
+        items: &[InkBarItem],
+    ) -> Option<ShowSlot> {
         let mut pressed = None;
         for item in items {
             let command = match *item {
@@ -670,7 +686,7 @@ impl Viewer {
                 InkBarItem::More => {
                     let response = ui.add(
                         ShowToolButton::new(
-                            &self.look,
+                            self.look,
                             Icon::MoreHorizontal,
                             self.l10n.text(VIEWER_DRAW_MORE),
                         )
@@ -683,26 +699,28 @@ impl Viewer {
                 }
                 InkBarItem::Button(command) => command,
             };
-            let spec = command.spec();
-            let Some(icon) = spec.icon else {
+            let Some(row) = self.rows.get(command) else {
+                continue;
+            };
+            let Some(icon) = row.icon else {
                 continue;
             };
             let m = self.bar_metrics();
             let on = self.tool_on(command);
-            let button = ShowToolButton::new(&self.look, icon, self.l10n.text(spec.label))
+            let button = ShowToolButton::new(self.look, icon, row.label.clone())
                 .metrics(m)
-                .enabled(self.enabled(command))
+                .enabled(row.enabled)
                 .toggled(self.tool_state(command));
             if ui.add(button).clicked() {
                 pressed = Some(match (on, command) {
-                    (true, Command::Pen | Command::Pencil | Command::Highlighter)
+                    (true, ShowSlot::Pen | ShowSlot::Pencil | ShowSlot::Highlighter)
                     | (
                         true,
-                        Command::Eraser
-                        | Command::PartEraser
-                        | Command::SegmentEraser
-                        | Command::InkSelect,
-                    ) => Command::PenOff,
+                        ShowSlot::Eraser
+                        | ShowSlot::PartEraser
+                        | ShowSlot::SegmentEraser
+                        | ShowSlot::InkSelect,
+                    ) => ShowSlot::PenOff,
                     _ => command,
                 });
             }
@@ -712,28 +730,28 @@ impl Viewer {
 
     /// The menu under 「더 보기」 of the ink tools bar: the aids and the replay and clearing
     /// the bar leaves out where it does not fit; the command pressed.
-    fn ink_more(&self, response: &Response) -> Option<Command> {
-        let ctx = response.ctx.clone();
-        let mut commands: Vec<Option<Command>> = Vec::new();
+    fn ink_more(&self, response: &Response) -> Option<ShowSlot> {
+        let mut commands: Vec<Option<ShowSlot>> = Vec::new();
         let rows: Vec<ShowMenuRow> = INK_BAR_MORE
             .iter()
-            .map(|c| match c {
+            .filter_map(|c| match c {
                 Some(command) => {
+                    let row = self.rows.get(*command)?;
                     commands.push(Some(*command));
-                    ShowMenuRow::Item {
-                        text: self.l10n.text(command.spec().label),
-                        shortcut: shortcut_text(&self.l10n, *command, Notation::of(&ctx)),
+                    Some(ShowMenuRow::Item {
+                        text: row.label.clone(),
+                        shortcut: row.keys.clone(),
                         checked: self.checked_tool(*command),
-                        enabled: self.enabled(*command),
-                    }
+                        enabled: row.enabled,
+                    })
                 }
                 None => {
                     commands.push(None);
-                    ShowMenuRow::Separator
+                    Some(ShowMenuRow::Separator)
                 }
             })
             .collect();
-        match tool_menu(&self.look, response, self.menu_kind(), false, &rows)? {
+        match tool_menu(self.look, response, self.menu_kind(), false, &rows)? {
             ShowMenuPressed::Row(i) => commands.get(i).copied().flatten(),
             _ => None,
         }
@@ -741,22 +759,22 @@ impl Viewer {
 
     /// Whether the checkable tool `command` of a menu is on, as a check mark; `None` where it
     /// has none.
-    fn checked_tool(&self, command: Command) -> Option<bool> {
+    fn checked_tool(&self, command: ShowSlot) -> Option<bool> {
         matches!(
             command,
-            Command::StraightLine | Command::Ruler | Command::ShapeRecognition
+            ShowSlot::StraightLine | ShowSlot::Ruler | ShowSlot::ShapeRecognition
         )
         .then(|| self.tool_on(command))
     }
 
     /// The show toolbars' metrics at the size the settings keep, the device's own when none.
-    pub(crate) fn bar_metrics(&self) -> BarMetrics {
+    pub fn bar_metrics(&self) -> BarMetrics {
         let size = self
-            .settings
+            .prefs
             .show_bars
             .size
-            .unwrap_or(BarSize::default_for(self.touch_input));
-        BarMetrics::of(size, self.touch_input)
+            .unwrap_or(BarSize::default_for(self.opts.touch));
+        BarMetrics::of(size, self.opts.touch)
     }
 
     /// The colour and the width the 「색과 굵기」 dot shows: the tool's own (the highlighter's
@@ -776,7 +794,6 @@ impl Viewer {
     /// widths and the part eraser's sizes. A colour or a width picked goes to the tool on (the
     /// pen when none draws) and is kept in the settings; a size goes to the part eraser.
     fn ink_picker(&mut self, response: &Response) {
-        let ctx = response.ctx.clone();
         let (chosen, width) = match self.tools() {
             Some(t) => {
                 let c = match t.tool {
@@ -793,10 +810,11 @@ impl Viewer {
             }
             None => (0, Width::Medium),
         };
-        let size = self.settings.eraser_size;
+        let size = self.prefs.eraser_size;
         let effect = self
-            .show_ink()
-            .and_then(|t| t.effect)
+            .show
+            .as_ref()
+            .and_then(|s| s.ink.effect)
             .and_then(|e| EFFECT_PENS.iter().position(|p| *p == e))
             .unwrap_or(usize::MAX);
         let rows = vec![
@@ -820,8 +838,7 @@ impl Viewer {
                 chosen: EraserSize::ALL.iter().position(|s| *s == size).unwrap_or(1),
             },
         ];
-        let _ = &ctx;
-        match tool_menu(&self.look, response, self.menu_kind(), false, &rows) {
+        match tool_menu(self.look, response, self.menu_kind(), false, &rows) {
             Some(ShowMenuPressed::Color(i)) => self.pick_color(i),
             Some(ShowMenuPressed::Width(i)) => {
                 if let Some(w) = Width::ALL.get(i).copied() {
@@ -837,7 +854,7 @@ impl Viewer {
             }
             Some(ShowMenuPressed::Size(i)) => {
                 if let Some(s) = EraserSize::ALL.get(i).copied() {
-                    self.change_settings(|st| st.eraser_size = s);
+                    self.change_prefs(|st| st.eraser_size = s);
                 }
             }
             _ => {}
@@ -846,7 +863,7 @@ impl Viewer {
 
     /// The colour `index` of the six picked: the highlighter's while the highlighter is on, the
     /// pen's otherwise, which turns the pen on when no drawing tool is; kept in the settings.
-    pub(crate) fn pick_color(&mut self, index: usize) {
+    pub fn pick_color(&mut self, index: usize) {
         let Some(colour) = InkColour::ALL.get(index).copied() else {
             return;
         };
@@ -855,7 +872,7 @@ impl Viewer {
         };
         if tools.tool == Tool::Highlighter {
             tools.highlighter = InkColor::Menu(index);
-            self.change_settings(|s| s.highlighter_colour = Some(colour));
+            self.change_prefs(|s| s.highlighter_colour = Some(colour));
             return;
         }
         tools.pen = InkColor::Menu(index);
@@ -866,12 +883,12 @@ impl Viewer {
         if tools.tool != Tool::Pen {
             tools.choose(Tool::Pen, false);
         }
-        self.change_settings(|s| s.pen_colour = colour);
+        self.change_prefs(|s| s.pen_colour = colour);
     }
 
     /// The width `width` picked for the pen and the highlighter, which turns the pen on when no
     /// drawing tool is; kept in the settings.
-    pub(crate) fn pick_width(&mut self, width: Width) {
+    pub fn pick_width(&mut self, width: Width) {
         let Some(tools) = self.tools_mut() else {
             return;
         };
@@ -879,7 +896,7 @@ impl Viewer {
         if tools.tool != Tool::Pen && tools.tool != Tool::Highlighter {
             tools.choose(Tool::Pen, false);
         }
-        self.change_settings(|s| s.pen_width = width);
+        self.change_prefs(|s| s.pen_width = width);
     }
 }
 

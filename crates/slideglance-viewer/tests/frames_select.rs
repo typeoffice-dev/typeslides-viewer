@@ -27,10 +27,11 @@ use egui_kittest::kittest::Queryable;
 use slideglance_doc::{Locator, LocatorElement};
 use slideglance_l10n::{Args, Language, Localizer};
 use slideglance_look::widgets::MessageKind;
+use slideglance_panels::keys::VIEWER_SLIDES_SHOWN;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::keys::{
     VIEWER_COMMAND_COPY_LOCATION, VIEWER_COMMAND_COPY_SLIDE_LOCATION, VIEWER_COMMAND_COPY_TEXT,
-    VIEWER_LOCATOR_CHANGED, VIEWER_LOCATOR_INVALID, VIEWER_LOCATOR_NOT_FOUND, VIEWER_SLIDES_SHOWN,
+    VIEWER_LOCATOR_CHANGED, VIEWER_LOCATOR_INVALID, VIEWER_LOCATOR_NOT_FOUND,
 };
 use slideglance_viewer::{Viewer, resources};
 use support::{Framed, deck_in, framed, framed_stepping, pptx_in, scratch, viewer_in};

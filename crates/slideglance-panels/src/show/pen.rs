@@ -23,33 +23,33 @@ use slideglance_look::tokens::touch;
 use slideglance_look::widgets::MenuKind;
 use slideglance_model::deck::Deck;
 use slideglance_model::ink::InkEffect;
-use slideglance_panels::Shown;
 use slideglance_playback::ShowSettings;
 use slideglance_render::slide_size;
 
-use crate::commands::{Command, Gesture, Notation, gesture_command, shortcut_text};
-use crate::components::{
-    BlankScreen, GridKey, GridSlide, InkLayer, RulerView, ShowGrid, ShowMenuPressed, ShowMenuRow,
-    ShowToolButton, show_menu, tool_menu,
-};
-use crate::ink_edit::{PICK_REACH_PX, Picked, px_points};
-use crate::inking::slide_height_emu;
+use super::answers::{SavedInkEdit, ShowAnswer};
+use super::cx::{Picked, ShowCx, ShowPrefs};
+use super::ink::aids::{line_strokes, passed_words};
+use super::ink::geometry::{PICK_REACH_PX, px_points, slide_height_emu};
+use super::ink::path::Stretch;
+use super::ink::ruler::{self as ink_ruler, Edge, Ruler};
+use super::ink::select::{Dragging, HANDLE_REACH, Lasso, SelectDrag, start};
+use super::prefs::{EraserSize, InkColour, LaserColour};
+use super::rows::{Gesture, ShowSlot};
+use super::state::View;
+use super::strokes::{Blank, InkColor, Nib, ShowInk, SlideZoom, Stroke, Tool, Width};
+use crate::ListMotion;
 use crate::keys::{
-    VIEWER_COMMAND_RULER, VIEWER_PRESENTER_INK_COLOR, VIEWER_PRESENTER_PEN_WIDTH,
-    VIEWER_SHOW_ALL_HIDDEN, VIEWER_SHOW_ALL_TITLE, VIEWER_SHOW_COLOR_BLACK, VIEWER_SHOW_COLOR_BLUE,
+    VIEWER_PRESENTER_INK_COLOR, VIEWER_PRESENTER_PEN_WIDTH, VIEWER_SHOW_ALL_HIDDEN,
+    VIEWER_SHOW_ALL_TITLE, VIEWER_SHOW_COLOR_BLACK, VIEWER_SHOW_COLOR_BLUE,
     VIEWER_SHOW_COLOR_GREEN, VIEWER_SHOW_COLOR_RED, VIEWER_SHOW_COLOR_WHITE,
     VIEWER_SHOW_COLOR_YELLOW, VIEWER_SHOW_WIDTH_MEDIUM, VIEWER_SHOW_WIDTH_THICK,
     VIEWER_SHOW_WIDTH_THIN,
 };
-use crate::settings::{EraserSize, InkColour, LaserColour, Settings};
-use crate::{View, Viewer, shown_in_show};
-use slideglance_panels::ListMotion;
-use slideglance_panels::show::ink::aids::{line_strokes, passed_words};
-use slideglance_panels::show::ink::path::Stretch;
-use slideglance_panels::show::ink::ruler::{self as ink_ruler, Edge, Ruler};
-use slideglance_panels::show::ink::select::{Dragging, HANDLE_REACH, Lasso, SelectDrag, start};
-use slideglance_panels::show::strokes::{
-    Blank, InkColor, Nib, ShowInk, SlideZoom, Stroke, Tool, Width,
+use crate::list::shown_in_show;
+use crate::shown::Shown;
+use crate::widgets::{
+    BlankScreen, GridKey, GridSlide, InkLayer, RulerView, ShowGrid, ShowMenuPressed, ShowMenuRow,
+    ShowToolButton, show_menu, tool_menu,
 };
 
 /// The names of the pen's colours, in the order of `slideglance_look::tokens::show::INK_COLORS`.
@@ -71,29 +71,29 @@ const WIDTH_NAMES: [TextKey; 3] = [
 
 /// The show tools bar's buttons after 「쇼 마침」 (with touch input) in their order (mockup
 /// `vwCtl`).
-pub(crate) const BAR: [Command; 7] = [
-    Command::Previous,
-    Command::Next,
-    Command::Pen,
-    Command::Laser,
-    Command::SlideZoom,
-    Command::AllSlides,
-    Command::MoreOptions,
+pub const BAR: [ShowSlot; 7] = [
+    ShowSlot::Previous,
+    ShowSlot::Next,
+    ShowSlot::Pen,
+    ShowSlot::Laser,
+    ShowSlot::SlideZoom,
+    ShowSlot::AllSlides,
+    ShowSlot::MoreOptions,
 ];
 
 /// The rows of the 「기타 슬라이드 쇼 옵션」 menu, `None` a separator (viewer.md 「보기」 발표자
 /// 보기, 「쇼 도구 막대와 잉크 도구 막대」): the two bars are checked while they are open.
-const MORE: [Option<Command>; 10] = [
-    Some(Command::BlackScreen),
-    Some(Command::WhiteScreen),
+const MORE: [Option<ShowSlot>; 10] = [
+    Some(ShowSlot::BlackScreen),
+    Some(ShowSlot::WhiteScreen),
     None,
-    Some(Command::ToolsBar),
-    Some(Command::InkBar),
+    Some(ShowSlot::ToolsBar),
+    Some(ShowSlot::InkBar),
     None,
-    Some(Command::HidePresenter),
-    Some(Command::SwapDisplays),
+    Some(ShowSlot::HidePresenter),
+    Some(ShowSlot::SwapDisplays),
     None,
-    Some(Command::EndShow),
+    Some(ShowSlot::EndShow),
 ];
 
 /// The places of [`MORE`] holding the two bars' rows and the separator after them, which the
@@ -102,8 +102,8 @@ const MORE_BARS: std::ops::Range<usize> = 3..6;
 
 /// `rows` without the separators that no longer divide two rows: none leads, none ends and no two
 /// stand together.
-fn without_empty_groups(rows: Vec<Option<Command>>) -> Vec<Option<Command>> {
-    let mut out: Vec<Option<Command>> = Vec::with_capacity(rows.len());
+fn without_empty_groups(rows: Vec<Option<ShowSlot>>) -> Vec<Option<ShowSlot>> {
+    let mut out: Vec<Option<ShowSlot>> = Vec::with_capacity(rows.len());
     for row in rows {
         if row.is_none() && out.last().is_none_or(Option::is_none) {
             continue;
@@ -129,7 +129,8 @@ fn to_rect(r: SlideRect) -> Rect {
 /// settings' 「펜 색」 (the last colour picked); the laser pointer in 「레이저 포인터 색」
 /// (PowerPoint 16.114 draws it red whatever `p14:laserClr` says, measured); the highlighter's
 /// colour and the width last picked.
-pub(crate) fn starting_ink(deck: &Deck, index: usize, settings: &Settings) -> ShowInk {
+#[must_use]
+pub fn starting_ink(deck: &Deck, index: usize, settings: &ShowPrefs) -> ShowInk {
     let chosen = InkColour::ALL
         .iter()
         .position(|c| *c == settings.pen_colour)
@@ -153,6 +154,13 @@ pub(crate) fn starting_ink(deck: &Deck, index: usize, settings: &Settings) -> Sh
     }
     ink.width = settings.pen_width;
     ink
+}
+
+/// How far the part eraser of `size` reaches, in screen points.
+#[must_use]
+pub fn eraser_reach(size: EraserSize) -> f32 {
+    let at = EraserSize::ALL.iter().position(|s| *s == size).unwrap_or(1);
+    ERASER_REACHES[at]
 }
 
 /// The digit a key types, if it types one.
@@ -184,10 +192,10 @@ fn arrow(key: Key) -> Option<Vec2> {
     }
 }
 
-impl Viewer {
+impl<R: Copy + PartialEq> ShowCx<'_, R> {
     /// Turns the ruler a step: a degree, or to the next multiple of 15° with ⇧ held, clockwise
     /// or not. Says whether there was a ruler.
-    pub(crate) fn turn_ruler(&mut self, ctx: &Context, clockwise: bool) -> bool {
+    pub fn turn_ruler(&mut self, ctx: &Context, clockwise: bool) -> bool {
         let coarse = ctx.input(|i| i.modifiers.shift);
         let Some(tools) = self.tools_mut() else {
             return false;
@@ -201,7 +209,7 @@ impl Viewer {
 
     /// Turns the ruler by this frame's wheel when the pointer is over its body, where the wheel
     /// turns the ruler and not the slides; says whether the pointer is over it.
-    pub(crate) fn wheel_on_ruler(&mut self, ctx: &Context) -> bool {
+    pub fn wheel_on_ruler(&mut self, ctx: &Context) -> bool {
         if !self.ruler_under_pointer(ctx) {
             return false;
         }
@@ -233,9 +241,9 @@ impl Viewer {
     /// The ruler of the show or of the normal view with the pointer over its body, for the
     /// wheel that turns it instead of the slides.
     pub(crate) fn ruler_under_pointer(&self, ctx: &Context) -> bool {
-        let place = match &self.show {
+        let place = match self.show.as_ref() {
             Some(show) => show.fitted,
-            None => self.drawing.place,
+            None => self.normal.as_deref().and_then(|n| n.place),
         };
         let (Some(tools), Some(fitted)) = (self.tools(), place) else {
             return false;
@@ -246,16 +254,6 @@ impl Viewer {
         ruler.contains(((p - fitted.min) / fitted.height().max(1.0)).to_pos2())
     }
 
-    /// The tools of the show; `None` with no show. The reading view reads only the digits
-    /// typed: its commands turn no tool on.
-    pub(crate) fn show_ink(&self) -> Option<&ShowInk> {
-        self.show.as_ref().map(|s| &s.ink)
-    }
-
-    pub(crate) fn show_ink_mut(&mut self) -> Option<&mut ShowInk> {
-        self.show.as_mut().map(|s| &mut s.ink)
-    }
-
     /// The key of the slide the show stands on.
     pub(crate) fn shown_key(&self) -> Option<String> {
         let index = self.ink_slide()?;
@@ -263,64 +261,45 @@ impl Viewer {
     }
 
     /// Whether the slide the show stands on holds ink.
-    pub(crate) fn has_ink(&self) -> bool {
+    pub fn has_ink(&self) -> bool {
         let (Some(tools), Some(key)) = (self.tools(), self.shown_key()) else {
             return false;
         };
-        tools.ink.has(&key) || (self.view == View::Normal && self.ink.holds_ink())
+        tools.ink.has(&key)
+            || (*self.view == View::Normal && self.saved.as_deref().is_some_and(|s| s.holds_ink()))
     }
 
     /// Whether the tool command `command` is on.
-    pub(crate) fn tool_on(&self, command: Command) -> bool {
-        let Some(tools) = self.tools() else {
-            return false;
-        };
-        match command {
-            Command::Pen => tools.tool == Tool::Pen && tools.effect != Some(InkEffect::Pencil),
-            Command::Pencil => tools.tool == Tool::Pen && tools.effect == Some(InkEffect::Pencil),
-            Command::Highlighter => tools.tool == Tool::Highlighter,
-            Command::Eraser => tools.tool == Tool::Eraser,
-            Command::PartEraser => tools.tool == Tool::PartEraser,
-            Command::SegmentEraser => tools.tool == Tool::SegmentEraser,
-            Command::InkSelect => tools.tool == Tool::Select,
-            Command::StraightLine => tools.straight,
-            Command::Ruler => tools.ruler.is_some(),
-            Command::ShapeRecognition => tools.ink.recognise,
-            Command::Laser => tools.tool == Tool::Laser,
-            Command::SlideZoom => tools.tool == Tool::Zoom || tools.zoom.is_some(),
-            Command::AllSlides => tools.grid,
-            Command::BlackScreen => tools.blank == Some(Blank::Black),
-            Command::WhiteScreen => tools.blank == Some(Blank::White),
-            _ => false,
-        }
+    pub fn tool_on(&self, command: ShowSlot) -> bool {
+        self.tools().is_some_and(|tools| tools.slot_on(command))
     }
 
     /// The pressed state of the bar button of `command`: `Some` for a tool or a picker that is on
     /// or off, `None` for a button that only runs (the steps, the history, the end).
-    pub(crate) fn tool_state(&self, command: Command) -> Option<bool> {
+    pub fn tool_state(&self, command: ShowSlot) -> Option<bool> {
         matches!(
             command,
-            Command::Pen
-                | Command::Pencil
-                | Command::Highlighter
-                | Command::Eraser
-                | Command::PartEraser
-                | Command::SegmentEraser
-                | Command::InkSelect
-                | Command::StraightLine
-                | Command::Ruler
-                | Command::ShapeRecognition
-                | Command::Laser
-                | Command::SlideZoom
-                | Command::AllSlides
-                | Command::BlackScreen
-                | Command::WhiteScreen
+            ShowSlot::Pen
+                | ShowSlot::Pencil
+                | ShowSlot::Highlighter
+                | ShowSlot::Eraser
+                | ShowSlot::PartEraser
+                | ShowSlot::SegmentEraser
+                | ShowSlot::InkSelect
+                | ShowSlot::StraightLine
+                | ShowSlot::Ruler
+                | ShowSlot::ShapeRecognition
+                | ShowSlot::Laser
+                | ShowSlot::SlideZoom
+                | ShowSlot::AllSlides
+                | ShowSlot::BlackScreen
+                | ShowSlot::WhiteScreen
         )
         .then(|| self.tool_on(command))
     }
 
     /// Runs the show tool `command` and says whether it ran.
-    pub(crate) fn run_show_tool(&mut self, command: Command) -> bool {
+    pub fn run_show_tool(&mut self, command: ShowSlot) -> bool {
         let count = self.slide_count();
         let key = self.shown_key();
         // The slide's width over its height, which the ruler is laid out in.
@@ -329,7 +308,7 @@ impl Viewer {
             return false;
         };
         match command {
-            Command::GoToNumber => {
+            ShowSlot::GoToNumber => {
                 let Some(index) = tools.digits.take(count) else {
                     return false;
                 };
@@ -337,53 +316,53 @@ impl Viewer {
                 tools.grid = false;
                 self.show_input_go(index);
             }
-            Command::AllSlides => {
+            ShowSlot::AllSlides => {
                 tools.ink.finish();
                 tools.grid = !tools.grid;
                 tools.grid_chosen = None;
                 tools.grid_keys.clear();
                 tools.grid_motion = ListMotion::default();
             }
-            Command::BlackScreen => tools.cover(Blank::Black),
-            Command::WhiteScreen => tools.cover(Blank::White),
-            Command::Pen => {
+            ShowSlot::BlackScreen => tools.cover(Blank::Black),
+            ShowSlot::WhiteScreen => tools.cover(Blank::White),
+            ShowSlot::Pen => {
                 tools.effect = None;
                 tools.choose(Tool::Pen, false);
             }
-            Command::Pencil => {
+            ShowSlot::Pencil => {
                 tools.effect = Some(InkEffect::Pencil);
                 tools.choose(Tool::Pen, false);
             }
-            Command::Highlighter => tools.choose(Tool::Highlighter, false),
-            Command::Eraser => tools.choose(Tool::Eraser, false),
-            Command::PartEraser => tools.choose(Tool::PartEraser, false),
-            Command::SegmentEraser => tools.choose(Tool::SegmentEraser, false),
-            Command::InkSelect => tools.choose(Tool::Select, false),
-            Command::StraightLine => tools.straight = !tools.straight,
-            Command::Ruler => {
+            ShowSlot::Highlighter => tools.choose(Tool::Highlighter, false),
+            ShowSlot::Eraser => tools.choose(Tool::Eraser, false),
+            ShowSlot::PartEraser => tools.choose(Tool::PartEraser, false),
+            ShowSlot::SegmentEraser => tools.choose(Tool::SegmentEraser, false),
+            ShowSlot::InkSelect => tools.choose(Tool::Select, false),
+            ShowSlot::StraightLine => tools.straight = !tools.straight,
+            ShowSlot::Ruler => {
                 tools.ruler = match tools.ruler {
                     Some(_) => None,
                     None => Some(Ruler::centred(ratio)),
                 };
                 tools.ruler_grab = None;
             }
-            Command::ShapeRecognition => tools.ink.recognise = !tools.ink.recognise,
-            Command::PenOff => tools.choose(Tool::Arrow, false),
-            Command::Laser => tools.choose(Tool::Laser, true),
-            Command::SlideZoom => {
+            ShowSlot::ShapeRecognition => tools.ink.recognise = !tools.ink.recognise,
+            ShowSlot::PenOff => tools.choose(Tool::Arrow, false),
+            ShowSlot::Laser => tools.choose(Tool::Laser, true),
+            ShowSlot::SlideZoom => {
                 if tools.zoom.is_some() {
                     tools.choose(Tool::Arrow, false);
                 } else {
                     tools.choose(Tool::Zoom, true);
                 }
             }
-            Command::ClearInk => {
+            ShowSlot::ClearInk => {
                 let Some(key) = key else {
                     return false;
                 };
                 tools.ink.clear(&key);
             }
-            Command::MoreOptions => tools.more_asked = true,
+            ShowSlot::MoreOptions => tools.more_asked = true,
             _ => return false,
         }
         true
@@ -393,7 +372,7 @@ impl Viewer {
     /// over the grid only Escape and G, which close it; digits, and Return after them; any key
     /// over a blank screen, which only uncovers it; Escape over a tool, a zoom, a blank screen
     /// or the grid; the arrows over a zoomed slide. Answers the indices of the events taken.
-    pub(crate) fn show_keys(&mut self, ctx: &Context, events: &[Event]) -> Vec<usize> {
+    pub fn show_keys(&mut self, ctx: &Context, events: &[Event]) -> Vec<usize> {
         let mut taken = Vec::new();
         let screen = ctx.content_rect();
         for (i, event) in events.iter().enumerate() {
@@ -440,7 +419,7 @@ impl Viewer {
             if !tools.digits.is_empty() {
                 match key {
                     Key::Enter if plain => {
-                        self.defer(Command::GoToNumber);
+                        self.press(ShowSlot::GoToNumber);
                         taken.push(i);
                         continue;
                     }
@@ -475,21 +454,23 @@ impl Viewer {
     /// place) within `space` over the slide fitted at `fitted`, and reads the tool's presses
     /// and drags over it. The eraser, the part eraser and 「잉크 선택」 reach the presentation's
     /// own ink too, whose edits are asked of the session at once (viewer.md 「잉크 편집」).
-    pub(crate) fn ink_over(&mut self, ui: &mut Ui, space: Rect, fitted: Rect, slide: Rect) {
+    pub fn ink_over(&mut self, ui: &mut Ui, space: Rect, fitted: Rect, slide: Rect) {
         let Some(key) = self.shown_key() else {
             return;
         };
         let (Some(index), Some(deck)) = (self.ink_slide(), self.deck_arc()) else {
             return;
         };
-        if self.show.is_none() {
-            self.drawing.place = Some(slide);
+        if self.show.is_none()
+            && let Some(normal) = self.normal.as_deref_mut()
+        {
+            normal.place = Some(slide);
         }
         // Slide pixels per screen point, and the slide's height in slide pixels.
         let slide_px = slide_size(&deck).1 as f32;
         let per_point = slide_px / slide.height().max(1.0);
         let picked = self.picked_screen_box(&deck, &key, slide);
-        let dragging = self.ink.dragging.clone();
+        let dragging = self.picks.dragging.clone();
         let preview = match (&dragging, picked) {
             (Some(d), Some(r)) => Some(d.preview(r)),
             _ => picked,
@@ -498,7 +479,10 @@ impl Viewer {
             .as_ref()
             .map_or_else(Vec::new, |d| d.lasso().to_vec());
         let ratio = 1.0 / self.slide_ratio_known().max(0.1);
-        let ruler_name = self.l10n.text(VIEWER_COMMAND_RULER);
+        let ruler_name = self.rows.get(ShowSlot::Ruler).map_or_else(
+            || self.l10n.text(VIEWER_SHOW_ALL_TITLE),
+            |r| r.label.clone(),
+        );
         let Some(tools) = self.tools() else {
             return;
         };
@@ -638,7 +622,13 @@ impl Viewer {
                     {
                         self.lay_on_words(&key, index, at, slide_px);
                     }
-                    self.tell_strokes(index, &key, before);
+                    if self.opts.frameless {
+                        self.answers.push(ShowAnswer::Strokes {
+                            slide: index,
+                            key: key.clone(),
+                            before,
+                        });
+                    }
                 }
             }
             Tool::Eraser => {
@@ -647,14 +637,19 @@ impl Viewer {
                         .tools_mut()
                         .is_some_and(|t| t.ink.erase(&key, to_slide(p), reach));
                     // The presentation's strokes the drag touches go together when it ends.
-                    if !erased {
-                        self.ink
-                            .erase_pick(&deck, index, to_px(p), ERASER_REACH * per_point);
+                    if !erased && let Some(saved) = self.saved.as_deref_mut() {
+                        saved.erase_pick(&deck, index, to_px(p), ERASER_REACH * per_point);
                     }
                 }
-                if stretch.ended {
-                    let picks = self.ink.take_erase_picks();
-                    self.erase_deck_strokes(&deck, index, &picks);
+                if stretch.ended
+                    && let Some(saved) = self.saved.as_deref_mut()
+                {
+                    let picks = saved.take_erase_picks();
+                    self.answers
+                        .push(ShowAnswer::SavedInk(SavedInkEdit::EraseStrokes {
+                            slide: index,
+                            picks,
+                        }));
                 }
             }
             Tool::PartEraser => {
@@ -663,12 +658,21 @@ impl Viewer {
                         if let Some(t) = self.tools_mut() {
                             t.ink.erase_part(&key, to_slide(p), part);
                         }
-                        self.ink.erase_along(to_px(p));
+                        if let Some(saved) = self.saved.as_deref_mut() {
+                            saved.erase_along(to_px(p));
+                        }
                     }
                 }
-                if stretch.ended {
-                    let path = self.ink.take_erase_path();
-                    self.erase_deck_ink(&deck, index, &path, part_reach * per_point);
+                if stretch.ended
+                    && let Some(saved) = self.saved.as_deref_mut()
+                {
+                    let path = saved.take_erase_path();
+                    self.answers
+                        .push(ShowAnswer::SavedInk(SavedInkEdit::ErasePart {
+                            slide: index,
+                            path,
+                            reach: part_reach * per_point,
+                        }));
                 }
             }
             Tool::SegmentEraser => {
@@ -677,12 +681,21 @@ impl Viewer {
                         if let Some(t) = self.tools_mut() {
                             t.ink.erase_segment(&key, to_slide(p), part);
                         }
-                        self.ink.erase_along(to_px(p));
+                        if let Some(saved) = self.saved.as_deref_mut() {
+                            saved.erase_along(to_px(p));
+                        }
                     }
                 }
-                if stretch.ended {
-                    let path = self.ink.take_erase_path();
-                    self.erase_deck_segments(&deck, index, &path, part_reach * per_point);
+                if stretch.ended
+                    && let Some(saved) = self.saved.as_deref_mut()
+                {
+                    let path = saved.take_erase_path();
+                    self.answers
+                        .push(ShowAnswer::SavedInk(SavedInkEdit::EraseSegments {
+                            slide: index,
+                            path,
+                            reach: part_reach * per_point,
+                        }));
                 }
             }
             Tool::Select => {
@@ -734,7 +747,7 @@ impl Viewer {
         let h = slide.height().max(1.0);
         let mut boxes: Vec<Rect> = Vec::new();
         if let Some(tools) = self.tools() {
-            for p in &self.ink.picked {
+            for p in &self.picks.picked {
                 if let Picked::Show { key: k, index } = p
                     && k == key
                     && let Some(stroke) = tools.ink.strokes(key).get(*index)
@@ -749,11 +762,20 @@ impl Viewer {
             }
         }
         let on_slide = self
-            .ink
-            .picked_deck()
-            .first()
-            .is_some_and(|(s, _, _)| Some(*s) == self.ink_slide());
-        if on_slide && let Some(px) = self.ink.picked_box(deck) {
+            .picks
+            .picked
+            .iter()
+            .find_map(|p| match p {
+                Picked::Deck { slide, .. } => Some(*slide),
+                Picked::Show { .. } => None,
+            })
+            .is_some_and(|s| Some(s) == self.ink_slide());
+        let picked = self.picks.picked.clone();
+        let saved_box = match (on_slide, self.saved.as_deref_mut()) {
+            (true, Some(saved)) => saved.picked_box(deck, &picked),
+            _ => None,
+        };
+        if let Some(px) = saved_box {
             let per = h / (slide_size(deck).1 as f32).max(1.0);
             boxes.push(Rect::from_min_max(
                 slide.min + px.min.to_vec2() * per,
@@ -785,12 +807,14 @@ impl Viewer {
                 key: key.to_owned(),
                 index: i,
             }),
-            None => self.ink.deck_stroke_at(
-                deck,
-                index,
-                ((at - slide.min) * per_point).to_pos2(),
-                PICK_REACH_PX,
-            ),
+            None => self.saved.as_deref_mut().and_then(|saved| {
+                saved.stroke_at(
+                    deck,
+                    index,
+                    ((at - slide.min) * per_point).to_pos2(),
+                    PICK_REACH_PX,
+                )
+            }),
         }
     }
 
@@ -808,7 +832,7 @@ impl Viewer {
         let per = h / (slide_size(deck).1 as f32).max(1.0);
         let mut picked = Vec::new();
         let Some(lasso) = Lasso::new(lasso) else {
-            self.ink.picked = picked;
+            self.picks.picked = picked;
             return;
         };
         if let Some(tools) = self.tools() {
@@ -826,7 +850,12 @@ impl Viewer {
                 }
             }
         }
-        for part in self.ink.parts(deck, index).to_vec() {
+        let parts = self
+            .saved
+            .as_deref_mut()
+            .map(|saved| saved.parts(deck, index).to_vec())
+            .unwrap_or_default();
+        for part in parts {
             for (i, trace) in part.traces.iter().enumerate() {
                 let points: Vec<Pos2> = px_points(trace)
                     .iter()
@@ -841,7 +870,7 @@ impl Viewer {
                 }
             }
         }
-        self.ink.picked = picked;
+        self.picks.picked = picked;
     }
 
     /// The show's 「잉크 선택」 over the slide `key` (deck index `index`) standing at `slide`
@@ -868,12 +897,12 @@ impl Viewer {
             if !over(picked, p)
                 && let Some(hit) = self.stroke_under(deck, key, index, slide, p)
             {
-                self.ink.picked = vec![hit];
+                self.picks.picked = vec![hit];
                 boxed = self.picked_screen_box(deck, key, slide);
             }
-            self.ink.dragging = start(p, boxed, true).map(|drag| Dragging { drag, to: p });
+            self.picks.dragging = start(p, boxed, true).map(|drag| Dragging { drag, to: p });
         }
-        if let Some(d) = self.ink.dragging.as_mut() {
+        if let Some(d) = self.picks.dragging.as_mut() {
             // The press of the frame that began the drag is its start, not a move.
             for p in stretch.points.iter().skip(usize::from(stretch.began)) {
                 d.to(*p);
@@ -881,7 +910,7 @@ impl Viewer {
         }
         // A press that went nowhere is a click: the click's own rules take it.
         let finished = if stretch.ended {
-            self.ink.dragging.take().filter(Dragging::travelled)
+            self.picks.dragging.take().filter(Dragging::travelled)
         } else {
             None
         };
@@ -894,10 +923,12 @@ impl Viewer {
                 _ if d.moves() => {
                     let h = slide.height().max(1.0);
                     let per = h / (slide_size(deck).1 as f32).max(1.0);
-                    let to_screen = move |px: Pos2| slide.min + px.to_vec2() * per;
-                    let to_px = move |at: Pos2| ((at - slide.min) / per).to_pos2();
-                    let d = &d;
-                    self.transform_picked(move |px| to_px(d.map(to_screen(px))));
+                    self.answers
+                        .push(ShowAnswer::SavedInk(SavedInkEdit::Transform {
+                            slide_min: slide.min,
+                            per,
+                            drag: d.clone(),
+                        }));
                 }
                 _ => {}
             }
@@ -906,18 +937,19 @@ impl Viewer {
         {
             let hit = self.stroke_under(deck, key, index, slide, p);
             match (hit, shift && response.clicked()) {
-                (Some(h), true) => match self.ink.picked.iter().position(|q| *q == h) {
+                (Some(h), true) => match self.picks.picked.iter().position(|q| *q == h) {
                     Some(i) => {
-                        self.ink.picked.remove(i);
+                        self.picks.picked.remove(i);
                     }
-                    None => self.ink.picked.push(h),
+                    None => self.picks.picked.push(h),
                 },
-                (Some(h), false) if !over(picked, p) => self.ink.picked = vec![h],
-                (None, _) if response.clicked() && !over(picked, p) => self.ink.picked.clear(),
+                (Some(h), false) if !over(picked, p) => self.picks.picked = vec![h],
+                (None, _) if response.clicked() && !over(picked, p) => self.picks.picked.clear(),
                 _ => {}
             }
         }
-        if !self.ink.picked.is_empty() || !self.ink.clipboard.is_empty() {
+        let clip = self.saved.as_deref().is_some_and(|s| s.has_clip());
+        if !self.picks.picked.is_empty() || clip {
             self.ink_menu(response, self.menu_kind());
         }
     }
@@ -932,7 +964,7 @@ impl Viewer {
         else {
             return;
         };
-        let Some(drawn) = self.deck_view.canvas.cache().kept(key, index) else {
+        let Some(drawn) = self.canvas.cache().kept(key, index) else {
             return;
         };
         let text = drawn.text();
@@ -984,10 +1016,13 @@ impl Viewer {
             return false;
         };
         let command = match blank {
-            Blank::Black => Command::BlackScreen,
-            Blank::White => Command::WhiteScreen,
+            Blank::Black => ShowSlot::BlackScreen,
+            Blank::White => ShowSlot::WhiteScreen,
         };
-        let name = self.l10n.text(command.spec().label);
+        let name = self.rows.get(command).map_or_else(
+            || self.l10n.text(VIEWER_SHOW_ALL_TITLE),
+            |r| r.label.clone(),
+        );
         if ui
             .add(BlankScreen::new(blank == Blank::White, name))
             .clicked()
@@ -1005,14 +1040,12 @@ impl Viewer {
             return false;
         }
         let ratio = self.slide_ratio_known();
-        let built = match (&self.shown, self.shown.as_ref().and_then(Shown::deck_fonts)) {
+        let built = match (self.shown, self.shown.and_then(Shown::deck_fonts)) {
             (Some(session), Some(Ok(_))) => session.built(),
             _ => None,
         };
         let heading = self.l10n.text(VIEWER_SHOW_ALL_TITLE);
-        let (Some(built), Some(Ok(fonts))) =
-            (built, self.shown.as_ref().and_then(Shown::deck_fonts))
-        else {
+        let (Some(built), Some(Ok(fonts))) = (built, self.shown.and_then(Shown::deck_fonts)) else {
             ShowGrid::new(heading, ratio).show(ui);
             return true;
         };
@@ -1028,7 +1061,7 @@ impl Viewer {
             None => (None, Vec::new()),
         };
         let count = deck.slides.len();
-        let (canvas, l10n) = (&mut self.deck_view.canvas, &self.l10n);
+        let (canvas, l10n) = (&mut self.canvas, &self.l10n);
         let scale_of =
             |cache: &mut SlideCache, index: usize| match cache.size(&deck, index, &options) {
                 Ok((w, _)) => f64::from(width * ppp) / w.max(1.0),
@@ -1081,8 +1114,8 @@ impl Viewer {
         };
         for row in ahead {
             for index in row * GRID_COLUMNS..((row + 1) * GRID_COLUMNS).min(count) {
-                let scale = scale_of(self.deck_view.canvas.cache_mut(), index);
-                let _ = self.deck_view.canvas.cache_mut().picture_ahead(
+                let scale = scale_of(self.canvas.cache_mut(), index);
+                let _ = self.canvas.cache_mut().picture_ahead(
                     &ctx,
                     &deck,
                     index,
@@ -1103,26 +1136,28 @@ impl Viewer {
 
     /// The show tools bar's buttons after 「쇼 마침」: the steps, the pen with its menu, the
     /// laser, the zoom, the grid and the 「기타 슬라이드 쇼 옵션」 menu; the command pressed.
-    pub(crate) fn show_tool_buttons(&mut self, ui: &mut Ui) -> Option<Command> {
+    pub(crate) fn show_tool_buttons(&mut self, ui: &mut Ui) -> Option<ShowSlot> {
         let mut pressed = None;
         for command in BAR {
-            let spec = command.spec();
-            let Some(icon) = spec.icon else {
+            let Some(row) = self.rows.get(command) else {
+                continue;
+            };
+            let Some(icon) = row.icon else {
                 continue;
             };
             let m = self.bar_metrics();
-            let button = ShowToolButton::new(&self.look, icon, self.l10n.text(spec.label))
+            let button = ShowToolButton::new(self.look, icon, row.label.clone())
                 .metrics(m)
-                .enabled(self.enabled(command))
+                .enabled(row.enabled)
                 .toggled(self.tool_state(command));
             let response = ui.add(button);
             match command {
-                Command::Pen => {
+                ShowSlot::Pen => {
                     if let Some(c) = self.pen_menu(&response) {
                         pressed = Some(c);
                     }
                 }
-                Command::MoreOptions => {
+                ShowSlot::MoreOptions => {
                     if let Some(tools) = self.tools_mut() {
                         tools.more_drawn = true;
                     }
@@ -1143,7 +1178,7 @@ impl Viewer {
                 }
             }
             // The phone held upright ends the first row after the steps.
-            if command == Command::Next && self.show_tool_rows() {
+            if command == ShowSlot::Next && self.show_tool_rows() {
                 ui.end_row();
             }
         }
@@ -1157,50 +1192,64 @@ impl Viewer {
     }
 
     /// A row of a show tools menu for `command`.
-    fn menu_row(&self, ctx: &Context, command: Command, checks: bool) -> ShowMenuRow {
-        ShowMenuRow::Item {
-            text: self.l10n.text(command.spec().label),
-            shortcut: shortcut_text(&self.l10n, command, Notation::of(ctx)),
-            checked: checks.then(|| self.checked(command)),
-            enabled: self.enabled(command),
-        }
+    fn menu_row(&self, command: ShowSlot, checks: bool) -> Option<ShowMenuRow> {
+        let row = self.rows.get(command)?;
+        Some(ShowMenuRow::Item {
+            text: row.label.clone(),
+            shortcut: row.keys.clone(),
+            checked: checks.then_some(row.checked),
+            enabled: row.enabled,
+        })
     }
 
     /// The pen menu under the pen's button `response` (mockup `VW_PEN_MENU`): 「펜」 ·
     /// 「형광펜」 · 「지우개」 · 「부분 지우개」 · 「잉크 선택」 │ 「잉크 색」 · 「펜 굵기」 ·
     /// 「직선」 │ 「슬라이드의 모든 잉크 지우기」 · 「펜 끄기」. A colour or a width pressed
     /// becomes the pen's; the command of a row pressed is answered.
-    pub(crate) fn pen_menu(&mut self, response: &Response) -> Option<Command> {
-        let ctx = response.ctx.clone();
+    pub(crate) fn pen_menu(&mut self, response: &Response) -> Option<ShowSlot> {
         let tools = [
-            Command::Pen,
-            Command::Highlighter,
-            Command::Eraser,
-            Command::PartEraser,
-            Command::SegmentEraser,
-            Command::InkSelect,
+            ShowSlot::Pen,
+            ShowSlot::Highlighter,
+            ShowSlot::Eraser,
+            ShowSlot::PartEraser,
+            ShowSlot::SegmentEraser,
+            ShowSlot::InkSelect,
         ];
-        let ends = [Command::ClearInk, Command::PenOff];
         let chosen = match self.tools().map(|t| t.pen) {
             Some(InkColor::Menu(i)) => i,
             _ => usize::MAX,
         };
         let width = self.tools().map_or(Width::Medium, |t| t.width);
-        let mut rows: Vec<ShowMenuRow> = tools
-            .iter()
-            .map(|c| self.menu_row(&ctx, *c, true))
-            .collect();
+        // Each row and the command it runs; the colours, the widths and the rules run none.
+        let mut rows: Vec<ShowMenuRow> = Vec::new();
+        let mut slots: Vec<Option<ShowSlot>> = Vec::new();
+        for slot in tools {
+            if let Some(row) = self.menu_row(slot, true) {
+                rows.push(row);
+                slots.push(Some(slot));
+            }
+        }
         rows.push(ShowMenuRow::Separator);
+        slots.push(None);
         rows.push(self.colors_row(chosen));
+        slots.push(None);
         rows.push(self.widths_row(width));
-        let straight = rows.len();
-        rows.push(self.menu_row(&ctx, Command::StraightLine, true));
-        let ruler = rows.len();
-        rows.push(self.menu_row(&ctx, Command::Ruler, true));
+        slots.push(None);
+        for slot in [ShowSlot::StraightLine, ShowSlot::Ruler] {
+            if let Some(row) = self.menu_row(slot, true) {
+                rows.push(row);
+                slots.push(Some(slot));
+            }
+        }
         rows.push(ShowMenuRow::Separator);
-        let first_end = rows.len();
-        rows.extend(ends.iter().map(|c| self.menu_row(&ctx, *c, false)));
-        match show_menu(&self.look, response, &rows)? {
+        slots.push(None);
+        for slot in [ShowSlot::ClearInk, ShowSlot::PenOff] {
+            if let Some(row) = self.menu_row(slot, false) {
+                rows.push(row);
+                slots.push(Some(slot));
+            }
+        }
+        match show_menu(self.look, response, &rows)? {
             ShowMenuPressed::Color(i) => {
                 if let Some(tools) = self.tools_mut()
                     && i < INK_COLORS.len()
@@ -1222,10 +1271,7 @@ impl Viewer {
                 }
                 None
             }
-            ShowMenuPressed::Row(i) if i < tools.len() => tools.get(i).copied(),
-            ShowMenuPressed::Row(i) if i == straight => Some(Command::StraightLine),
-            ShowMenuPressed::Row(i) if i == ruler => Some(Command::Ruler),
-            ShowMenuPressed::Row(i) => ends.get(i.checked_sub(first_end)?).copied(),
+            ShowMenuPressed::Row(i) => slots.get(i).copied().flatten(),
             ShowMenuPressed::Size(_) | ShowMenuPressed::Effect(_) => None,
         }
     }
@@ -1251,86 +1297,86 @@ impl Viewer {
     /// The ink menu a secondary press on the picked strokes opens over `response` (viewer.md
     /// 「잉크 편집」): 「잉크 삭제」 · 「잉크 복사」 · 「잉크 붙여넣기」 │ 「잉크 색」 · 「펜 굵기」 │
     /// 「부분 지우개」.
-    pub(crate) fn ink_menu(&mut self, response: &Response, kind: MenuKind) {
-        let ctx = response.ctx.clone();
-        let picked = !self.ink.picked.is_empty();
-        let clip = !self.ink.clipboard.is_empty();
-        let item = |viewer: &Viewer, command: Command, enabled: bool| ShowMenuRow::Item {
-            text: viewer.l10n.text(command.spec().label),
-            shortcut: shortcut_text(&viewer.l10n, command, Notation::of(&ctx)),
-            checked: None,
-            enabled,
+    pub fn ink_menu(&mut self, response: &Response, kind: MenuKind) {
+        let picked = !self.picks.picked.is_empty();
+        let clip = self.saved.as_deref().is_some_and(|s| s.has_clip());
+        let item = |cx: &Self, slot: ShowSlot, enabled: bool| match cx.rows.get(slot) {
+            Some(row) => ShowMenuRow::Item {
+                text: row.label.clone(),
+                shortcut: row.keys.clone(),
+                checked: None,
+                enabled,
+            },
+            None => ShowMenuRow::Separator,
         };
+        let part = self
+            .menu_row(ShowSlot::PartEraser, true)
+            .unwrap_or(ShowMenuRow::Separator);
         let rows = vec![
-            item(self, Command::DeleteInk, picked),
-            item(self, Command::CopyInk, picked),
-            item(self, Command::PasteInk, clip),
+            item(self, ShowSlot::DeleteInk, picked),
+            item(self, ShowSlot::CopyInk, picked),
+            item(self, ShowSlot::PasteInk, clip),
             ShowMenuRow::Separator,
             self.colors_row(usize::MAX),
             self.widths_row(Width::Medium),
             ShowMenuRow::Separator,
-            self.menu_row(&ctx, Command::PartEraser, true),
+            part,
         ];
-        let Some(pressed) = tool_menu(&self.look, response, kind, true, &rows) else {
+        let Some(pressed) = tool_menu(self.look, response, kind, true, &rows) else {
             return;
         };
-        match pressed {
+        let edit = match pressed {
             ShowMenuPressed::Row(0) => {
-                self.defer(Command::DeleteInk);
+                self.press(ShowSlot::DeleteInk);
+                None
             }
-            ShowMenuPressed::Row(1) => {
-                self.copy_picked_ink(&ctx);
-            }
-            ShowMenuPressed::Row(2) => {
-                self.paste_ink();
-            }
+            ShowMenuPressed::Row(1) => Some(SavedInkEdit::Copy),
+            ShowMenuPressed::Row(2) => Some(SavedInkEdit::Paste),
             ShowMenuPressed::Row(_) => {
-                self.defer(Command::PartEraser);
+                self.press(ShowSlot::PartEraser);
+                None
             }
-            ShowMenuPressed::Color(i) => {
-                self.recolour_picked(i);
-            }
-            ShowMenuPressed::Width(i) => {
-                if let Some(w) = Width::ALL.get(i) {
-                    self.rewidth_picked(*w);
-                }
-            }
-            ShowMenuPressed::Size(_) | ShowMenuPressed::Effect(_) => {}
+            ShowMenuPressed::Color(i) => Some(SavedInkEdit::Recolour(i)),
+            ShowMenuPressed::Width(i) => Width::ALL.get(i).map(|w| SavedInkEdit::Rewidth(*w)),
+            ShowMenuPressed::Size(_) | ShowMenuPressed::Effect(_) => None,
+        };
+        if let Some(edit) = edit {
+            self.answers.push(ShowAnswer::SavedInk(edit));
         }
     }
 
     /// The 「기타 슬라이드 쇼 옵션」 menu under its button `response` (mockup `VW_MORE`):
     /// 「검은 화면」 · 「흰 화면」 │ 「발표자 보기 숨기기」 or 「발표자 보기 표시」 · 「화면 전환」 │
     /// 「쇼 마침」; the command pressed.
-    pub(crate) fn more_menu(&mut self, response: &Response) -> Option<Command> {
-        let ctx = response.ctx.clone();
-        let bars = self.view == View::Show;
-        let commands: Vec<Option<Command>> = MORE
+    pub(crate) fn more_menu(&mut self, response: &Response) -> Option<ShowSlot> {
+        let bars = *self.view == View::Show;
+        let commands: Vec<Option<ShowSlot>> = MORE
             .iter()
             .enumerate()
             .filter(|(i, _)| bars || !MORE_BARS.contains(i))
             .map(|(_, c)| match c {
                 // A show whose presenter view is hidden offers it back.
-                Some(Command::HidePresenter) if !self.enabled(Command::HidePresenter) => {
-                    Some(Command::ShowPresenter)
+                Some(ShowSlot::HidePresenter) if !self.rows.enabled(ShowSlot::HidePresenter) => {
+                    Some(ShowSlot::ShowPresenter)
                 }
                 other => *other,
             })
-            // The web viewer has no second display and no presenter view to hide or show.
-            .filter(|c| c.is_none_or(|c| c.spec().on_this_platform()))
+            // A command the app does not offer (the web viewer has no second display and no
+            // presenter view to hide or show) has no row.
+            .filter(|c| c.is_none_or(|c| self.rows.get(c).is_some()))
             .collect();
         let commands = without_empty_groups(commands);
         let rows: Vec<ShowMenuRow> = commands
             .iter()
             .map(|c| match c {
                 Some(c) => {
-                    let checks = matches!(c, Command::ToolsBar | Command::InkBar);
-                    self.menu_row(&ctx, *c, checks)
+                    let checks = matches!(c, ShowSlot::ToolsBar | ShowSlot::InkBar);
+                    self.menu_row(*c, checks).unwrap_or(ShowMenuRow::Separator)
                 }
                 None => ShowMenuRow::Separator,
             })
             .collect();
-        match show_menu(&self.look, response, &rows)? {
+        match show_menu(self.look, response, &rows)? {
             ShowMenuPressed::Row(i) => commands.get(i).copied().flatten(),
             ShowMenuPressed::Color(_)
             | ShowMenuPressed::Width(_)
@@ -1344,9 +1390,9 @@ impl Viewer {
     /// the pointer, as does the command when the bar is closed or hidden. The tools that read
     /// a secondary click themselves (the slide zoom, 「잉크 선택」) keep it. The command a row
     /// pressed.
-    pub(crate) fn show_more_at_pointer(&mut self, ui: &mut Ui) -> Option<Command> {
+    pub(crate) fn show_more_at_pointer(&mut self, ui: &mut Ui) -> Option<ShowSlot> {
         let ctx = ui.ctx().clone();
-        let tools = self.show_ink_mut()?;
+        let tools = self.show.as_mut().map(|s| &mut s.ink)?;
         if std::mem::take(&mut tools.more_drawn) {
             tools.more_at = None;
             return None;
@@ -1372,7 +1418,7 @@ impl Viewer {
         );
         let id = Popup::default_response_id(&anchor);
         if !Popup::is_id_open(&ctx, id) {
-            let tools = self.show_ink_mut()?;
+            let tools = self.show.as_mut().map(|s| &mut s.ink)?;
             if std::mem::replace(&mut tools.more_open, true) {
                 tools.more_at = None;
                 tools.more_open = false;
@@ -1384,16 +1430,12 @@ impl Viewer {
     }
 
     /// How far the part eraser reaches at the size the settings keep, in screen points.
-    pub(crate) fn part_eraser_reach(&self) -> f32 {
-        let size = EraserSize::ALL
-            .iter()
-            .position(|s| *s == self.settings.eraser_size)
-            .unwrap_or(1);
-        ERASER_REACHES[size]
+    pub fn part_eraser_reach(&self) -> f32 {
+        eraser_reach(self.prefs.eraser_size)
     }
 
     /// Whether a press on the show's slide is the tool's rather than a step.
-    pub(crate) fn tool_takes_presses(&self) -> bool {
+    pub fn tool_takes_presses(&self) -> bool {
         self.tools().is_some_and(|t| {
             t.tool.takes_presses() || t.zoom.is_some() || t.held_laser || t.swallow_press
         })
@@ -1402,17 +1444,19 @@ impl Viewer {
     /// The touch gestures of the show (viewer.md 「터치 제스처」), read before the frame draws:
     /// two fingers drawn together open the grid, spread they zoom the slide about their middle,
     /// and one finger held still is the laser pointer while it stays down, its release no step.
-    pub(crate) fn show_gestures(&mut self, ctx: &Context) {
-        if !matches!(self.view, View::Show | View::Presenter) {
+    pub fn show_gestures(&mut self, ctx: &Context) {
+        if !matches!(*self.view, View::Show | View::Presenter) {
             return;
         }
         // A gesture reaches the show only where the gesture table gives it its command and
         // the command table enables that command.
-        let allowed = |v: &Viewer, gesture: Gesture, command: Command| {
-            gesture_command(v.view, gesture) == Some(command) && v.enabled(command)
+        let allowed = |cx: &Self, gesture: Gesture, slot: ShowSlot| {
+            cx.rows.gesture(gesture).is_some()
+                && cx.rows.gesture(gesture) == cx.rows.id(slot)
+                && cx.rows.enabled(slot)
         };
-        let zooms = allowed(self, Gesture::Spread, Command::SlideZoom);
-        let lasers = allowed(self, Gesture::LongPress, Command::Laser);
+        let zooms = allowed(self, Gesture::Spread, ShowSlot::SlideZoom);
+        let lasers = allowed(self, Gesture::LongPress, ShowSlot::Laser);
         let fitted = self.show.as_ref().and_then(|s| s.fitted);
         let (multi, held, down) = ctx.input(|i| {
             let p = &i.pointer;
@@ -1477,7 +1521,7 @@ impl Viewer {
             ctx.request_repaint_after(Duration::from_secs_f64(touch::LONG_PRESS));
         }
         if let Some(gesture) = command {
-            self.gesture(ctx, gesture);
+            self.gesture(gesture);
         }
     }
 }
@@ -1488,41 +1532,22 @@ mod tests {
 
     #[test]
     fn a_separator_stays_only_between_two_rows() {
-        let black = Some(Command::BlackScreen);
-        let end = Some(Command::EndShow);
+        let black = Some(ShowSlot::BlackScreen);
+        let end = Some(ShowSlot::EndShow);
         let rows = vec![
             None,
             black,
             None,
             None,
-            Some(Command::ToolsBar),
+            Some(ShowSlot::ToolsBar),
             None,
             end,
             None,
         ];
         assert_eq!(
             without_empty_groups(rows),
-            vec![black, None, Some(Command::ToolsBar), None, end]
+            vec![black, None, Some(ShowSlot::ToolsBar), None, end]
         );
         assert!(without_empty_groups(vec![None, None]).is_empty());
-    }
-
-    #[test]
-    fn the_more_menu_of_this_build_has_only_commands_it_carries() {
-        let rows: Vec<Option<Command>> = MORE
-            .iter()
-            .filter(|c| c.is_none_or(|c| c.spec().on_this_platform()))
-            .copied()
-            .collect();
-        let has = |c: Command| rows.contains(&Some(c));
-        assert_eq!(
-            has(Command::HidePresenter),
-            cfg!(not(target_arch = "wasm32"))
-        );
-        assert_eq!(
-            has(Command::SwapDisplays),
-            cfg!(not(target_arch = "wasm32"))
-        );
-        assert!(has(Command::EndShow));
     }
 }

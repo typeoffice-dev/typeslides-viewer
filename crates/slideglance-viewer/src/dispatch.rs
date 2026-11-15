@@ -8,7 +8,6 @@
 
 use egui::{Context, Event, Key, Modifiers, Popup, Ui, ViewportCommand};
 use slideglance_canvas::{ZOOM_STEPS, Zoom};
-use slideglance_draw::NodeKey;
 use slideglance_l10n::Key as TextKey;
 
 use crate::commands::{Chord, Command, Input, Need, Notation, commands, shortcut_text};
@@ -18,8 +17,8 @@ use crate::frameless;
 use crate::normal::{ListPlace, Placement};
 use crate::refusal::OpenAgain;
 use crate::settings::{OpenView, Section};
-use crate::show_bars::Bar;
 use crate::{View, Viewer};
+use slideglance_panels::show::Bar;
 use slideglance_panels::show::strokes::Tool;
 
 /// The drawing commands whose keys only a show reads: in the normal view ⌘A is the find field's
@@ -55,6 +54,16 @@ impl Viewer {
     /// there. A command whose behaviour the viewer does not carry is never enabled.
     #[must_use]
     pub fn enabled(&self, command: Command) -> bool {
+        let trigger = self
+            .deck_view
+            .show
+            .as_ref()
+            .is_some_and(|s| s.trigger_press().is_some());
+        self.enabled_with(command, trigger)
+    }
+
+    /// Whether `command` runs now, a press on a trigger shape under way (`trigger`) or not.
+    pub(crate) fn enabled_with(&self, command: Command, trigger: bool) -> bool {
         let spec = command.spec();
         let when = spec.when;
         if self.completing.is_some()
@@ -76,10 +85,11 @@ impl Viewer {
             }
             Need::About => self.about.is_some(),
             Need::Package => self.holds_package(),
-            Need::Trigger => self.trigger_press.is_some(),
+            Need::Trigger => trigger,
             // A text field with the keyboard copies its own selection.
             Need::Selection => {
-                (self.has_selection() || (command == Command::Copy && !self.ink.picked.is_empty()))
+                (self.has_selection()
+                    || (command == Command::Copy && !self.ink.picks.picked.is_empty()))
                     && !(command == Command::Copy && self.typing)
             }
             Need::ShownSlide => self.targets_hold(false),
@@ -99,7 +109,7 @@ impl Viewer {
             }
             Need::Ink => self.has_ink(),
             Need::Media => self.has_media(),
-            Need::InkPicked => !self.ink.picked.is_empty(),
+            Need::InkPicked => !self.ink.picks.picked.is_empty(),
             Need::InkUndo => {
                 self.ink.can_undo() || self.holds_strokes().is_some_and(|t| t.ink.can_undo())
             }
@@ -218,7 +228,9 @@ impl Viewer {
             }
             Command::ToolsBar => self.view.is_show() && self.bar_open(Bar::Controls),
             Command::ViewBar => self.view == View::Normal && self.bar_open(Bar::View),
-            Command::Draw => self.view == View::Normal && self.drawing.tools.tool != Tool::Arrow,
+            Command::Draw => {
+                self.view == View::Normal && self.drawing.ink.tools.tool != Tool::Arrow
+            }
             Command::PartEraser => match self.view {
                 View::Normal if !self.bar_open(Bar::Ink) => self.ink.erasing,
                 _ => self.tool_on(command),
@@ -482,35 +494,11 @@ impl Viewer {
     }
 
     /// The enabled command a press `input` gives, the first in table order.
-    fn for_input(&self, input: Input) -> Option<Command> {
+    pub(crate) fn for_input(&self, input: Input) -> Option<Command> {
         commands()
             .filter(|s| s.inputs.contains(&input))
             .map(|s| s.command)
             .find(|c| self.enabled(*c))
-    }
-
-    /// A press on the slide a show draws: follows the link pressed ([`crate::links`]), or runs
-    /// the command the table gives the press ([`Input::Click`]), 「다음」 in the shows, and says
-    /// whether one ran.
-    pub(crate) fn slide_pressed(&mut self, ctx: &Context) -> bool {
-        if let Some(link) = self.links.take_pressed() {
-            self.follow_link(ctx, &link);
-            return true;
-        }
-        self.for_input(Input::Click)
-            .is_some_and(|command| self.run(ctx, command))
-    }
-
-    /// A press on the shape `key` of the slide a show draws, which starts one of its trigger
-    /// sequences: runs the command the table gives the press ([`Input::ShapeClick`]),
-    /// 「트리거 재생」, and says whether it played.
-    pub(crate) fn shape_pressed(&mut self, ctx: &Context, key: &NodeKey) -> bool {
-        self.trigger_press = Some(key.clone());
-        let played = self
-            .for_input(Input::ShapeClick)
-            .is_some_and(|command| self.run(ctx, command));
-        self.trigger_press = None;
-        played
     }
 
     /// The keyboard of this frame, read against the command table before anything else
@@ -601,7 +589,6 @@ impl Viewer {
                 taken.push(index);
             }
         }
-        self.run_deferred(&ctx);
         if !taken.is_empty() {
             ui.input_mut(|i| {
                 let mut index = 0;

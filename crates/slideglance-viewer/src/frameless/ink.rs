@@ -166,7 +166,7 @@ impl Viewer {
             snap_to_text: !tools.not_laid_on_words,
             touch: self.settings.touch_draw,
             target: self.ink_target,
-            selection: self.ink.picked.len(),
+            selection: self.ink.picks.picked.len(),
         })
     }
 
@@ -211,6 +211,7 @@ impl Viewer {
             return Vec::new();
         };
         self.drawing
+            .ink
             .tools
             .ink
             .strokes(&key)
@@ -234,9 +235,9 @@ impl Viewer {
             .iter()
             .filter_map(|s| stroke_of(s, height))
             .collect();
-        self.drawing.tools.ink.load(&key, made);
+        self.drawing.ink.tools.ink.load(&key, made);
         // What is loaded is not asked of the presentation.
-        let held = self.drawing.tools.ink.strokes(&key).len();
+        let held = self.drawing.ink.tools.ink.strokes(&key).len();
         self.drawing.sent.insert(key, held);
         true
     }

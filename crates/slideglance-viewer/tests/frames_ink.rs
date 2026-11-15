@@ -40,8 +40,8 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_l10n::{Args, Language, Localizer};
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
+use slideglance_panels::keys::VIEWER_SLIDES_SHOWN;
 use slideglance_viewer::commands::Command;
-use slideglance_viewer::keys::VIEWER_SLIDES_SHOWN;
 use slideglance_viewer::settings::Edge;
 use slideglance_viewer::{View, Viewer, resources};
 use support::{Framed, framed, scratch, viewer_in};
@@ -986,7 +986,7 @@ fn the_bars_the_picker_and_the_bar_menu_fit_in_every_language() {
                 .as_str()
                 .to_owned()
         };
-        h.query_all_by_label(&text(slideglance_viewer::keys::VIEWER_SHOW_BAR_GRIP))
+        h.query_all_by_label(&text(slideglance_panels::keys::VIEWER_SHOW_BAR_GRIP))
             .next()
             .expect("the ink bar's grip")
             .click();
@@ -995,7 +995,7 @@ fn the_bars_the_picker_and_the_bar_menu_fit_in_every_language() {
         h.key_press(Key::Escape);
         h.run();
         stir(&mut h);
-        h.get_by_label(&text(slideglance_viewer::keys::VIEWER_SHOW_COLOR_WIDTH))
+        h.get_by_label(&text(slideglance_panels::keys::VIEWER_SHOW_COLOR_WIDTH))
             .click();
         h.run();
         pseudo::assert_fits(h.output(), screen, &format!("picker, {language:?}"));
