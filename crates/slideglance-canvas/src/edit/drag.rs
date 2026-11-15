@@ -342,7 +342,7 @@ impl EditState {
             Drag::Words => None,
             Drag::Draw { from } => {
                 self.armed = false;
-                let far = (at.0 - from.0).hypot(at.1 - from.1) * scale;
+                let far = libm::hypot(at.0 - from.0, at.1 - from.1) * scale;
                 Some(Intent::Draw {
                     from,
                     to: (far >= DRAW_CLICK).then(|| drawn_corner(from, at, modifiers.shift)),

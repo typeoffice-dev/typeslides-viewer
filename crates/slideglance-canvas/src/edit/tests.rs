@@ -441,8 +441,10 @@ fn an_element_off_the_slide_is_selected_and_moved_like_any_other() {
 #[test]
 fn a_draw_armed_takes_the_next_press_and_hands_back_the_box_dragged() {
     let slide = boxes();
-    let mut s = EditState::default();
-    s.selected = vec![key("p")];
+    let mut s = EditState {
+        selected: vec![key("p")],
+        ..Default::default()
+    };
     s.start_draw();
     // The press lands on an element and selects nothing: it starts the draw.
     assert!(press(&mut s, &slide, (10.0, 10.0), Modifiers::NONE).is_empty());
@@ -501,8 +503,10 @@ fn a_press_released_where_it_was_draws_in_the_default_size() {
 #[test]
 fn escape_disarms_a_draw_and_keeps_the_selection() {
     let slide = boxes();
-    let mut s = EditState::default();
-    s.selected = vec![key("p")];
+    let mut s = EditState {
+        selected: vec![key("p")],
+        ..Default::default()
+    };
     s.start_draw();
     assert!(
         s.event(&pressed(Key::Escape, Modifiers::NONE), &slide, |_| false)
