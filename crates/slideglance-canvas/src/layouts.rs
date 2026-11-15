@@ -3,7 +3,8 @@
 //! parts they are drawn from stay the same.
 //!
 //! A picture is held to the parts it was drawn from (its master's own part, theme and relations,
-//! the layout, the slide size), checked once per build the deck comes from: a build that changed a
+//! the layout, the slide size, the contents of the files they name), checked once per build the
+//! deck comes from: a build that changed a
 //! slide keeps every picture, one that changed a layout or its master drops that layout's
 //! pictures alone, so an edit of the deck redraws no layout it did not touch.
 
@@ -11,15 +12,17 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Weak};
 
 use egui::{ColorImage, Context, TextureHandle, TextureId, TextureOptions};
-use slideglance_model::deck::{Deck, Layout, Master, Relationship};
+use slideglance_model::assets::AssetId;
+use slideglance_model::deck::{Deck, Layout, Master, RelTarget, Relationship};
 use slideglance_model::schema::{a, p};
 use slideglance_raster::ImageCache;
 use slideglance_render::{RenderOptions, render_layout, slide_size};
 
 use crate::drawn::{CanvasError, picture_scale, pixels};
 
-/// What a layout's picture is drawn from: its master's own parts and the layout, as the build
-/// held them when it was drawn.
+/// What a layout's picture is drawn from: its master's own parts, the layout and the contents
+/// of the files they name (a picture replaced under the same name), as the build held them when
+/// it was drawn.
 #[derive(PartialEq)]
 struct Drawn {
     master: p::SlideMaster,
@@ -28,6 +31,22 @@ struct Drawn {
     theme_rels: Vec<Relationship>,
     layout: Layout,
     size: (f64, f64),
+    files: Vec<Option<AssetId>>,
+}
+
+/// The identities of the contents of the files the master, its theme and the layout name, in
+/// the order they name them: none for a name the deck holds no file at.
+fn files(deck: &Deck, master: &Master, layout: &Layout) -> Vec<Option<AssetId>> {
+    master
+        .rels
+        .iter()
+        .chain(&master.theme_rels)
+        .chain(&layout.rels)
+        .filter_map(|r| match &r.target {
+            RelTarget::Asset(path) => Some(deck.assets.id(path)),
+            _ => None,
+        })
+        .collect()
 }
 
 impl Drawn {
@@ -39,6 +58,7 @@ impl Drawn {
             theme_rels: master.theme_rels.clone(),
             layout: layout.clone(),
             size: slide_size(deck),
+            files: files(deck, master, layout),
         }
     }
 
@@ -49,6 +69,7 @@ impl Drawn {
             && self.theme_rels == master.theme_rels
             && self.layout == *layout
             && self.size == slide_size(deck)
+            && self.files == files(deck, master, layout)
     }
 }
 
