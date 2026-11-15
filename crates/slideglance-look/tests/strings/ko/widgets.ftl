@@ -117,3 +117,38 @@ w-section-rename = 섹션 이름 바꾸기
 w-section-up = 위로 섹션 이동
 w-section-first = 첫 섹션입니다
 w-section-name = 섹션 이름
+
+w-failed-title = 슬라이드 { $number }{ JOSA($number, "을") } 그리지 못했습니다
+w-failed-reason = 이 슬라이드의 그림을 읽을 수 없습니다. 그림을 고치면 다시 그립니다.
+w-build-failed = 프레젠테이션을 만들지 못했습니다
+    .hint = 원문을 고치면 프레젠테이션을 다시 만들어 슬라이드를 그립니다.
+w-diagnostic = { $code ->
+    [module-unresolved] 가져오는 모듈을 찾을 수 없습니다.
+    [part-invalid] 슬라이드의 내용을 읽을 수 없습니다.
+   *[other] 원문에 문제가 있습니다.
+}
+w-location = 슬라이드 { $number } · { $name }
+w-show-ended = 슬라이드 쇼를 마쳤습니다. 클릭하면 끝냅니다.
+w-previous = 이전
+w-next = 다음
+w-shortcuts = 키보드 바로 가기
+    .tips = 팁
+w-swap-displays = 화면 전환
+w-resume-timer = 타이머 계속
+w-restart-timer = 타이머 다시 시작
+w-paused = 일시 중지됨
+w-pen = 펜
+w-laser = 레이저 포인터
+w-position = 슬라이드 { $number }/{ $count }
+w-notes-larger = 노트 글자 크게
+w-next-heading = 다음 슬라이드
+w-notes-empty = 이 슬라이드에는 발표자 노트가 없습니다.
+w-show-end-label = 슬라이드 쇼 끝
+w-find-in-slides = 슬라이드에서 찾기
+w-media-play = 재생
+w-media-pause = 일시 중지
+w-media-back = 0.25초 뒤로 이동
+w-media-forward = 0.25초 앞으로 이동
+w-media-mute = 음소거
+w-media-unmute = 음소거 해제
+w-media-progress = 재생 위치

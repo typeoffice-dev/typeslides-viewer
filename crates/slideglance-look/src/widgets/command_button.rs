@@ -6,9 +6,9 @@
 
 use egui::{Response, Ui, Widget};
 use slideglance_l10n::ScreenText;
-use slideglance_look::Icon;
-use slideglance_look::Look;
-use slideglance_look::widgets::{Button, StatusSegment, StatusState, ToolbarButton};
+
+use super::{Button, StatusSegment, StatusState, ToolbarButton};
+use crate::{Icon, Look};
 
 /// Where a command's button stands, which decides the widget it is drawn with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
