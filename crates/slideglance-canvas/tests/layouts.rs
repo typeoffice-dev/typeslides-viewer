@@ -142,6 +142,18 @@ fn every_layout_is_drawn_once_per_size_and_released_with_the_galleries() {
         6,
         "the size used last is kept"
     );
+    // The kept pictures are found without drawing; one not drawn at a size is none.
+    let built = deck(&s);
+    let blank = at(&built, "blank");
+    let kept = cache
+        .kept_layout_picture(&ctx, &built, blank.0, blank.1, WIDTH * 2)
+        .unwrap();
+    assert_eq!(kept.map(|(_, size)| size[0]), Some(WIDTH * 2));
+    let none = cache
+        .kept_layout_picture(&ctx, &built, blank.0, blank.1, WIDTH * 5)
+        .unwrap();
+    assert!(none.is_none());
+    assert_eq!(cache.layouts().work().drawn, 6, "looking draws nothing");
     cache.release_layouts();
     assert_eq!(cache.layouts().kept(), 0);
     let fonts = DeckFonts::new(&s.built().unwrap().deck, s.files(), s.fonts()).unwrap();
