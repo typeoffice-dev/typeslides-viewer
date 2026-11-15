@@ -47,9 +47,6 @@ viewer-reason-no-random = The browser gave no random numbers to protect the file
 viewer-reason-ink-authored = Slide { $number } was written by hand, not imported from a PPTX file, so it cannot hold ink.
 
 ## A slide
-viewer-reason-slide = The picture of this slide cannot be read. Fixing the picture draws it again.
-viewer-reason-slide-waiting = It was not drawn because its font is missing.
-viewer-reason-slide-unsupported = This slide holds something the viewer cannot draw yet.
 
 ## Fonts
 viewer-reason-deck-font = A font of the presentation cannot be read.

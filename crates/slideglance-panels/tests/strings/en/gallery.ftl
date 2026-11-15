@@ -1,7 +1,6 @@
 # The viewer's wording the gallery of the show's widgets draws, for the tests only: the commands
 # are the viewer's, which its command table names.
 
-viewer-reason-slide = The picture of this slide cannot be read. Fixing the picture draws it again.
 viewer-slides-build-failed-title = The presentation could not be built
     .hint = Fixing the source builds the presentation again and draws the slides.
 viewer-command-end-show = End Show

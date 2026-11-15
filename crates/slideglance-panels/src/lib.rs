@@ -31,6 +31,7 @@ mod env;
 mod find;
 mod list;
 mod notes;
+pub mod reason;
 mod sections;
 pub mod show;
 mod shown;
