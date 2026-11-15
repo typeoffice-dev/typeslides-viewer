@@ -1,5 +1,5 @@
 //! The secondary press in edit mode (the one that opens a shortcut menu): it selects what the
-//! menu then acts on, as PowerPoint 16.114 does (measured, wt/menus-pane.notes.md): a press on an
+//! menu then acts on, as PowerPoint 16.114 does (measured with its shape menu): a press on an
 //! element outside the selection selects that element alone, a press on an element already
 //! selected keeps the selection as it is, a press inside the words being edited keeps them edited
 //! with the caret where it was, and a press on the slide where no element is clears the
