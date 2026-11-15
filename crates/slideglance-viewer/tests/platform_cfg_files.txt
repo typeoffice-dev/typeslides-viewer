@@ -12,6 +12,7 @@ font_store.rs | files
 fonts_ui.rs | availability
 hiding.rs | threads
 hosts.rs | dialog
+ink_edit.rs | threads
 inking.rs | threads
 lib.rs | availability
 link_target.rs | files

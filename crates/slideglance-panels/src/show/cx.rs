@@ -64,6 +64,29 @@ pub struct ShowPrefs {
     pub announce: bool,
 }
 
+impl Default for ShowPrefs {
+    /// The settings a show starts with before anyone chose (설정 › 슬라이드 쇼's defaults).
+    fn default() -> Self {
+        ShowPrefs {
+            show_hidden: false,
+            show_display: ShowDisplay::Auto,
+            presenter_view: true,
+            end_black: true,
+            show_tools: ToolsBar::OnMove,
+            laser_colour: LaserColour::Red,
+            pen_colour: InkColour::Red,
+            highlighter_colour: None,
+            pen_width: PenWidth::Medium,
+            eraser_size: EraserSize::Medium,
+            show_bars: ShowBars::default(),
+            draw_bars: DrawBars::default(),
+            touch_draw: true,
+            timer_starts: true,
+            announce: true,
+        }
+    }
+}
+
 /// What the app knows of the window and the device for one call.
 #[derive(Clone, Debug)]
 pub struct ShowOptions {
