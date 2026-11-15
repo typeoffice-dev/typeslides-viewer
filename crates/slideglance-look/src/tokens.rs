@@ -466,6 +466,8 @@ pub mod checkbox {
     pub const HEIGHT: f32 = 22.0;
     /// The space between a label and its description.
     pub const DESCRIPTION_GAP: f32 = 2.0;
+    /// The length of the bar a mixed box shows.
+    pub const MIXED_BAR: f32 = 7.0;
 }
 
 /// The settings row (viewer.md 「위젯」 설정 행; mockup `.vw-sr`, `.vw-sr small`).

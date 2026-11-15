@@ -76,3 +76,56 @@ fn descriptions_reach_the_screen_reader() {
         );
     }
 }
+
+struct Mixed {
+    look: Look,
+    l10n: Localizer,
+    app: Arc<AppFonts>,
+    on: bool,
+    mixed: bool,
+}
+
+/// A checkbox over values that differ reads as mixed, and a press checks it.
+#[test]
+fn a_mixed_checkbox_reads_as_mixed_and_a_press_checks_it() {
+    let state = Mixed {
+        look: Look::new(),
+        l10n: common::localizer(Language::Korean),
+        app: common::app_fonts(),
+        on: false,
+        mixed: true,
+    };
+    let mut h = Harness::builder()
+        .with_theme(Theme::Light)
+        .with_size(vec2(600.0, 200.0))
+        .build_ui_state(
+            |ui, s: &mut Mixed| {
+                if s.look.fonts().is_none() {
+                    let app = Arc::clone(&s.app);
+                    s.look.set_fonts(ui.ctx(), &app, Language::Korean);
+                }
+                s.look.apply_once(ui.ctx());
+                let response = ui.add(
+                    Checkbox::new(&s.look, &mut s.on, copy(&s.l10n, "w-pdf-hidden")).mixed(s.mixed),
+                );
+                if response.changed() {
+                    s.mixed = false;
+                }
+            },
+            state,
+        );
+    h.run();
+    let name = copy(&h.state().l10n, "w-pdf-hidden").as_str().to_owned();
+    assert_eq!(
+        h.get_by_label(&name).accesskit_node().toggled(),
+        Some(egui::accesskit::Toggled::Mixed)
+    );
+    h.get_by_label(&name).click();
+    h.run();
+    assert!(h.state().on, "a press on a mixed box checks it");
+    assert!(!h.state().mixed);
+    assert_eq!(
+        h.get_by_label(&name).accesskit_node().toggled(),
+        Some(egui::accesskit::Toggled::True)
+    );
+}
