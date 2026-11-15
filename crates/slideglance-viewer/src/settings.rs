@@ -17,6 +17,7 @@ pub use slideglance_apphost::language::{DisplayLanguage, LANGUAGE_FILE, LANGUAGE
 use slideglance_canvas::ZOOM_STEPS;
 use slideglance_l10n::{Language, Message, choose};
 use slideglance_look::form::StatusBarSize;
+use slideglance_panels::show::ShowPrefs;
 pub use slideglance_panels::show::prefs::{
     BarPlace, BarSize, DrawBars, Edge, EraserSize, InkColour, LaserColour, PenWidth, ShowBars,
     ShowDisplay, ToolsBar,
@@ -234,6 +235,8 @@ pub enum OpenZoom {
 
 impl Default for Settings {
     fn default() -> Self {
+        // The show's values start where the shared show's do.
+        let show = ShowPrefs::default();
         Settings {
             appearance: Appearance::default(),
             startup: Startup::default(),
@@ -242,20 +245,20 @@ impl Default for Settings {
             pdf_hidden: false,
             pdf_open: false,
             motion: Motion::default(),
-            show_hidden: false,
-            show_display: ShowDisplay::Auto,
-            presenter_view: true,
-            end_black: true,
-            show_tools: ToolsBar::OnMove,
-            laser_colour: LaserColour::Red,
-            pen_colour: InkColour::Red,
-            highlighter_colour: None,
-            pen_width: PenWidth::Medium,
-            eraser_size: EraserSize::Medium,
-            show_bars: ShowBars::default(),
-            draw_bars: DrawBars::default(),
-            touch_draw: true,
-            timer_starts: true,
+            show_hidden: show.show_hidden,
+            show_display: show.show_display,
+            presenter_view: show.presenter_view,
+            end_black: show.end_black,
+            show_tools: show.show_tools,
+            laser_colour: show.laser_colour,
+            pen_colour: show.pen_colour,
+            highlighter_colour: show.highlighter_colour,
+            pen_width: show.pen_width,
+            eraser_size: show.eraser_size,
+            show_bars: show.show_bars,
+            draw_bars: show.draw_bars,
+            touch_draw: show.touch_draw,
+            timer_starts: show.timer_starts,
             auto_apply: true,
             installed_fonts: true,
             open_view: OpenView::Normal,
@@ -268,7 +271,7 @@ impl Default for Settings {
             status_bar: StatusBarSize::Standard,
             last_view: OpenView::Normal,
             last_zoom: None,
-            announce: true,
+            announce: show.announce,
             focus_always: false,
         }
     }
