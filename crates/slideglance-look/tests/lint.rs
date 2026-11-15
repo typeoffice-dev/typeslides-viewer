@@ -57,8 +57,8 @@ fn the_look_the_canvas_and_the_embedding_carry_the_workspaces_entries_without_th
 const WRITTEN_ENTRIES: [&str; 6] = [
     "Label::written(",
     "SectionName::Written(",
-    "PresenterText::Clock(",
-    "PresenterText::Notes(",
+    "PresenterText::elapsed(",
+    "PresenterText::notes(",
     "name: \"",
     "location: \"",
 ];

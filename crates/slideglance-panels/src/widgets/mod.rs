@@ -12,16 +12,15 @@
 //! - [`AnimationTag`], [`EffectItemRow`], [`EffectTools`], [`EffectAddList`],
 //!   [`EffectSettings`], [`SecondsField`]: the animation pane's order tag, effect row and edit
 //!   controls, which the viewer's pane and the editor's pane each compose.
-//! - The show's parts that take the show's own types (viewer.md 「쇼와 발표자 보기」): [`ShowBar`],
-//!   [`BarGrip`], [`InkDotButton`] and [`BarRule`], the two toolbars along a screen edge, placed by
-//!   the show's bar settings; [`InkLayer`], the ink and the laser pointer over the slide;
+//! - The show's bars and layers (viewer.md 「쇼와 발표자 보기」): [`ShowBar`], [`BarGrip`],
+//!   [`InkDotButton`] and [`BarRule`], the two toolbars along a screen edge, placed by the show's
+//!   bar settings; [`InkLayer`], the ink and the laser pointer over the slide;
 //!   [`BlankScreen`], the black or white screen; [`ShowGrid`], the all-slides grid; [`show_menu`]
 //!   and [`tool_menu`], the pen menu, the 「기타 슬라이드 쇼 옵션」 menu and the ink menu;
 //!   [`InkPick`], the picked stroke's outline.
 //!
-//! The show's parts that take plain values (its end screen, tools bar and buttons, a medium's
-//! controls, the presenter view's parts, a command's button, a failed slide's card) are the
-//! look's widgets (`slideglance_look::widgets`).
+//! The show's end screen, tools bar and buttons, a medium's controls, the presenter view's parts,
+//! a command's button and a failed slide's card are the look's widgets (`slideglance_look::widgets`).
 //!
 //! [`CATALOGUE`] lists them with the mockup helper each matches.
 #![allow(
