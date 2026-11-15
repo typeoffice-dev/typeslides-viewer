@@ -17,15 +17,14 @@ use std::sync::Arc;
 
 use egui::Context;
 #[cfg(not(target_arch = "wasm32"))]
-use egui::OpenUrl;
-#[cfg(not(target_arch = "wasm32"))]
 use egui::Ui;
-use slideglance_draw::{Link, Run, SlideJump};
+use slideglance_draw::{Link, SlideJump};
 use slideglance_l10n::{Args, Message};
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_l10n::{Localizer, ScreenText};
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_look::widgets::{DialogButton, DialogKind, DialogOutcome, DialogSpec, Label, Tone};
+use slideglance_panels::show::{Follow, LinkRequest, follow, open_web};
 
 use crate::frameless::{FrameEvent, LinkEvent};
 #[cfg(not(target_arch = "wasm32"))]
@@ -35,11 +34,7 @@ use crate::keys;
 use crate::link_target::{Refusal, confirmed, lexical, unasked};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::recent::RecentKind;
-use crate::web_address::WebAddress;
 use crate::{View, Viewer};
-
-/// The schemes a link opens in the system's browser.
-const WEB_SCHEMES: [&str; 3] = ["http:", "https:", "mailto:"];
 
 /// What the system does for a link the person confirmed. The desktop app implements it.
 #[cfg(not(target_arch = "wasm32"))]
@@ -50,21 +45,6 @@ pub trait LinkHost: Send + Sync {
     ///
     /// The error of the system call that failed.
     fn open(&self, file: &Path) -> io::Result<()>;
-}
-
-/// What a pressed link asks the viewer for, beyond moving the show or opening a web page.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) enum LinkRequest {
-    /// A file, the path as the deck states it.
-    File { file: String },
-    /// Another presentation, at slide `slide` when the link names one.
-    Presentation { file: String, slide: Option<u32> },
-    /// A program to run, which the viewer does not.
-    Program(String),
-    /// A macro to run, which the viewer does not.
-    Macro(String),
-    /// An embedded object's action, which the viewer does not run.
-    Verb,
 }
 
 /// The dialog a pressed link shows.
@@ -92,71 +72,6 @@ pub(crate) enum LinkDialog {
     Remote,
     /// Nothing where the link points.
     Missing { file: String, looked: PathBuf },
-}
-
-/// What a press on a link asks for.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) enum Follow {
-    /// A move through the show.
-    Jump(SlideJump),
-    /// A web page or a mail address, parsed and written out again, opened in the system's
-    /// browser.
-    Web(WebAddress),
-    /// A request the viewer answers with a dialog.
-    Ask(LinkRequest),
-    /// Nothing: a link whose scheme runs code (`javascript:`) is never followed.
-    Refused,
-}
-
-/// Opens the checked web address in a new tab. In a browser the tab gets no `window.opener` and
-/// no referrer (`noopener,noreferrer`): eframe 0.37.0's own opener is `window.open(url,
-/// "_blank")`, which passes neither, so a page a deck names could navigate the page that opened
-/// it. Elsewhere the system opens it.
-fn open_web(ctx: &Context, address: &WebAddress) {
-    #[cfg(target_arch = "wasm32")]
-    {
-        let _ = ctx;
-        let opened = web_sys::window().map(|window| {
-            window.open_with_url_and_target_and_features(
-                address.as_str(),
-                "_blank",
-                "noopener,noreferrer",
-            )
-        });
-        if let Some(Err(e)) = opened {
-            web_sys::console::warn_1(&e);
-        }
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    ctx.open_url(OpenUrl::new_tab(address.as_str()));
-}
-
-/// What a press on `link` asks for. A URL that names no web scheme is a file, as
-/// PowerPoint opens a hyperlink to a document on the disk.
-pub(crate) fn follow(link: &Link) -> Follow {
-    if link.runs_code() {
-        return Follow::Refused;
-    }
-    match link {
-        Link::Slide(jump) => Follow::Jump(*jump),
-        Link::Url(url) => {
-            let lower = url.trim_start().to_ascii_lowercase();
-            if WEB_SCHEMES.iter().any(|s| lower.starts_with(s)) {
-                // An address that fails the check is not followed, and is no file either.
-                WebAddress::parse_link(url).map_or(Follow::Refused, Follow::Web)
-            } else {
-                Follow::Ask(LinkRequest::File { file: url.clone() })
-            }
-        }
-        Link::File(file) => Follow::Ask(LinkRequest::File { file: file.clone() }),
-        Link::Presentation { path, slide } => Follow::Ask(LinkRequest::Presentation {
-            file: path.clone(),
-            slide: slide.map(|s| s.get()),
-        }),
-        Link::Run(Run::Program(program)) => Follow::Ask(LinkRequest::Program(program.clone())),
-        Link::Run(Run::Macro(name)) => Follow::Ask(LinkRequest::Macro(name.clone())),
-        Link::Run(Run::OleVerb(_)) => Follow::Ask(LinkRequest::Verb),
-    }
 }
 
 /// The name a dialog shows for the file `file` names: its last path segment, decoded.
@@ -545,6 +460,9 @@ mod tests {
     use egui::{OutputCommand, RawInput};
 
     use super::*;
+    use slideglance_draw::Run;
+
+    use crate::web_address::WebAddress;
 
     /// A frameless viewer tells the host every link that is not to a slide, as the address
     /// written out again or the name the deck states, and tells it nothing of a link that runs
