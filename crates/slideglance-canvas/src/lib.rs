@@ -47,6 +47,7 @@ mod highlight;
 mod hit;
 mod host_pixels;
 mod layer_pixels;
+mod layouts;
 mod linked_marks;
 mod notes;
 mod place;
@@ -77,6 +78,7 @@ pub use host_pixels::{
     Answer as PixelsAnswer, MAX_PENDING_PIXEL_BYTES, MAX_PIXEL_REQUESTS, MAX_PIXELS_AREA,
     MAX_PIXELS_SIDE, Pixels,
 };
+pub use layouts::{LAYOUT_SIZES_KEPT, LayoutPictures, LayoutWork};
 pub use linked_marks::LinkedMark;
 pub use notes::{DrawnNotes, NOTES_LIMIT, NotesCache};
 pub use place::{Drop, LEAVE_REACH, Mark, Place, SlideLayout};
