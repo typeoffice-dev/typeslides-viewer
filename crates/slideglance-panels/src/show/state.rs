@@ -10,6 +10,7 @@ use slideglance_look::wheel::WheelPager;
 use slideglance_model::deck::Deck;
 use slideglance_playback::{MediaState, PlayerId, Position, TriggerAt};
 
+use super::answers::ShowEndCause;
 use super::bars::BarDrag;
 use super::links::Links;
 use super::platform::CaptionTracks;
@@ -99,7 +100,7 @@ pub struct ShowState {
     pub(crate) trigger_press: Option<NodeKey>,
     /// Why the show is ending, once its end was asked for: a question about its ink may come
     /// between.
-    pub(crate) end_cause: Option<super::answers::ShowEndCause>,
+    pub(crate) end_cause: Option<ShowEndCause>,
 }
 
 impl ShowState {
