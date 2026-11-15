@@ -10,9 +10,10 @@ use egui::{
     Response, Role, Sense, Stroke, Ui, Vec2, Widget, WidgetInfo, pos2, vec2,
 };
 use slideglance_l10n::ScreenText;
-use slideglance_look::tokens::show;
-use slideglance_look::tokens::{LINE_WIDTH, icon};
-use slideglance_look::{Icon, IconSize, Look};
+
+use crate::tokens::show;
+use crate::tokens::{LINE_WIDTH, icon};
+use crate::{Icon, IconSize, Look};
 
 /// The names the bar's buttons and track carry for the tooltip and the screen reader.
 #[derive(Clone, Debug)]

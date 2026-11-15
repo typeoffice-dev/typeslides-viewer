@@ -8,23 +8,12 @@ use egui::{
     StrokeKind, Ui, Widget, WidgetInfo, pos2, vec2,
 };
 use slideglance_l10n::ScreenText;
-use slideglance_look::fonts::bold;
-use slideglance_look::palette::{LIGHT, colors};
-use slideglance_look::tokens::{
-    LINE_WIDTH, NOTICE_GAP, NOTICE_WIDTH, errors, slides, text as text_size,
-};
-use slideglance_look::widgets::Button;
-use slideglance_look::{Icon, IconSize, Look};
 
-/// Gives the screen reader node of `response` the description `text`.
-fn describe(response: &Response, text: &ScreenText) {
-    let description = text.as_str().to_owned();
-    response
-        .ctx
-        .accesskit_node_builder(response.id, move |node| {
-            node.set_description(description);
-        });
-}
+use super::{Button, describe};
+use crate::fonts::bold;
+use crate::palette::{LIGHT, colors};
+use crate::tokens::{LINE_WIDTH, NOTICE_GAP, NOTICE_WIDTH, errors, slides, text as text_size};
+use crate::{Icon, IconSize, Look};
 
 /// Paints `galley` in `color` centred on `x`, its top at `y`; answers its height.
 fn centred(ui: &Ui, galley: Arc<Galley>, color: Color32, x: f32, y: f32) -> f32 {

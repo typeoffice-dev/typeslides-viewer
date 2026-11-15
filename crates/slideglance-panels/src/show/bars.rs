@@ -40,10 +40,10 @@ use crate::keys::{
     VIEWER_SHOW_INK_EFFECTS,
 };
 use crate::widgets::{
-    BarContent, BarGrip, BarMetrics, BarRule, InkDotButton, ShowBar, ShowMenuPressed, ShowMenuRow,
-    ShowToolButton, bar_rect, bar_size, clear_of, dropped_place, fitting, long_press_menu,
-    named_extra, show_menu, tool_menu,
+    BarContent, BarGrip, BarRule, InkDotButton, ShowBar, ShowMenuPressed, ShowMenuRow, bar_rect,
+    bar_size, clear_of, dropped_place, fitting, long_press_menu, show_menu, tool_menu,
 };
+use slideglance_look::widgets::{BarMetrics, ShowToolButton, named_extra};
 
 /// The names of the effect pens, in the order of [`EFFECT_PENS`].
 const EFFECT_NAMES: [TextKey; 8] = [
@@ -774,7 +774,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
             .show_bars
             .size
             .unwrap_or(BarSize::default_for(self.opts.touch));
-        BarMetrics::of(size, self.opts.touch)
+        BarMetrics::of(size.scale(), self.opts.touch)
     }
 
     /// The colour and the width the 「색과 굵기」 dot shows: the tool's own (the highlighter's

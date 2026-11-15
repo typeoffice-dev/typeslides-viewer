@@ -6,6 +6,8 @@
 mod common;
 #[path = "common/pseudo.rs"]
 mod pseudo;
+#[path = "widgets/show_widgets.rs"]
+mod show_widgets;
 
 use slideglance_look::palette::colors;
 use std::cell::Cell;
@@ -2063,6 +2065,29 @@ const GALLERY: &[(&str, &[&str])] = &[
         ],
     ),
     ("dialog_host", &["DialogHost", "Checkbox", "Label"]),
+    ("viewer_failed_slide", &["FailedSlide"]),
+    ("viewer_build_failure", &["BuildFailure"]),
+    ("viewer_end_screen", &["EndScreen"]),
+    ("viewer_trigger_spot", &["TriggerSpot"]),
+    ("viewer_show_tools", &["ShowTools", "CommandButton"]),
+    (
+        "viewer_presenter_parts",
+        &[
+            "PresenterTool",
+            "PresenterButton",
+            "PresenterText",
+            "PresenterProgress",
+            "PresenterLine",
+            "NextEnd",
+            "StripTile",
+            "hatch",
+        ],
+    ),
+    ("viewer_command_buttons", &["CommandButton"]),
+    (
+        "viewer_media_parts",
+        &["MediaBar", "CaptionLine", "ClickHighlight"],
+    ),
     (
         "report_popover",
         &["PopoverHost", "Report", "report_frame", "StatusSegment"],
@@ -2279,6 +2304,38 @@ fn every_gallery_frame_fits_in_every_language() {
             "start_page_empty_under_a_bar_snapshot",
             start_page_empty_under_a_bar_snapshot,
         ),
+        (
+            "show_widgets::failed_slide_snapshot",
+            show_widgets::failed_slide_snapshot,
+        ),
+        (
+            "show_widgets::build_failure_snapshot",
+            show_widgets::build_failure_snapshot,
+        ),
+        (
+            "show_widgets::end_screen_snapshot",
+            show_widgets::end_screen_snapshot,
+        ),
+        (
+            "show_widgets::trigger_spot_snapshot",
+            show_widgets::trigger_spot_snapshot,
+        ),
+        (
+            "show_widgets::show_tools_snapshot",
+            show_widgets::show_tools_snapshot,
+        ),
+        (
+            "show_widgets::presenter_parts_snapshot",
+            show_widgets::presenter_parts_snapshot,
+        ),
+        (
+            "show_widgets::command_buttons_snapshot",
+            show_widgets::command_buttons_snapshot,
+        ),
+        (
+            "show_widgets::media_parts_snapshot",
+            show_widgets::media_parts_snapshot,
+        ),
     ];
     let mut failures = Vec::new();
     pseudo::every_language(|language| {
@@ -2300,16 +2357,24 @@ fn every_gallery_frame_fits_in_every_language() {
 #[test]
 fn the_language_run_draws_every_snapshot_test() {
     let source = include_str!("widgets.rs");
-    let tests: Vec<&str> = source
+    let parts = include_str!("widgets/show_widgets.rs");
+    let tests: Vec<String> = source
         .lines()
         .filter_map(|l| l.strip_prefix("fn ")?.strip_suffix("_snapshot() {"))
+        .map(str::to_owned)
+        .chain(parts.lines().filter_map(|l| {
+            let name = l
+                .strip_prefix("pub(super) fn ")?
+                .strip_suffix("_snapshot() {")?;
+            Some(format!("show_widgets::{name}"))
+        }))
         .collect();
     let run = source
         .split("fn every_gallery_frame_fits_in_every_language")
         .nth(1)
         .and_then(|rest| rest.split("fn the_language_run").next())
         .unwrap_or_default();
-    let missing: Vec<&&str> = tests
+    let missing: Vec<&String> = tests
         .iter()
         .filter(|t| !run.contains(&format!("\"{t}_snapshot\"")))
         .collect();

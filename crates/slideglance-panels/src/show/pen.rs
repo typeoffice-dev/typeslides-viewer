@@ -50,8 +50,9 @@ use crate::list::shown_in_show;
 use crate::shown::Shown;
 use crate::widgets::{
     BlankScreen, GridKey, GridSlide, InkLayer, RulerView, ShowGrid, ShowMenuPressed, ShowMenuRow,
-    ShowToolButton, show_menu, tool_menu,
+    show_menu, tool_menu,
 };
+use slideglance_look::widgets::ShowToolButton;
 
 /// The names of the pen's colours, in the order of `slideglance_look::tokens::show::INK_COLORS`.
 const INK_COLOR_NAMES: [TextKey; 6] = [

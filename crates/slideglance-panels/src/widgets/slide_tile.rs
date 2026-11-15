@@ -1,16 +1,15 @@
 //! A slide's preview in the slide list and the sorter, with its marks (mockup `vwThumbs`), and
 //! the hatched place of a slide whose picture is still being drawn.
 
-use std::f32::consts::SQRT_2;
-
 use egui::{
-    Align2, Color32, CornerRadius, FontFamily, FontId, Painter, Pos2, Rect, Response, Role, Sense,
+    Align2, Color32, CornerRadius, FontFamily, FontId, Painter, Rect, Response, Role, Sense,
     Stroke, StrokeKind, TextureId, Ui, Vec2, Widget, WidgetInfo, pos2, vec2,
 };
 use slideglance_l10n::ScreenText;
-use slideglance_look::palette::{colors, colors_of};
+use slideglance_look::palette::colors;
 use slideglance_look::tokens::find::{BADGE_HEIGHT, BADGE_INSET, BADGE_PADDING, BADGE_TEXT};
 use slideglance_look::tokens::{AS_DRAWN, LINE_WIDTH, slides};
+use slideglance_look::widgets::hatch;
 use slideglance_look::{Icon, IconSize, Look};
 
 /// Where a tile puts a slide's number.
@@ -346,55 +345,6 @@ impl Widget for PendingSlide {
         hatch(ui.painter(), rect);
         response
     }
-}
-
-/// Hatches `rect`: stripes of [`slides::PENDING_WIDTH`] in two greys at 135 degrees.
-pub fn hatch(painter: &Painter, rect: Rect) {
-    let painter = painter.with_clip_rect(rect.intersect(painter.clip_rect()));
-    painter.rect_filled(
-        rect,
-        CornerRadius::ZERO,
-        colors_of(painter.ctx()).slide_pending,
-    );
-    let stroke = Stroke::new(
-        slides::PENDING_WIDTH,
-        colors_of(painter.ctx()).slide_pending_stripe,
-    );
-    for line in pending_stripes(rect) {
-        painter.line_segment(line, stroke);
-    }
-}
-
-/// The most stripes [`pending_stripes`] answers: a preview at the widest and tallest slide size
-/// `p:sldSz` allows ([`thumbnail_height`]) needs well under this many.
-pub(super) const MAX_STRIPES: usize = 4096;
-
-/// The centre lines of the dark stripes [`hatch`] draws over `rect`, each to be clipped by the
-/// rectangle, at most [`MAX_STRIPES`]; none for a rectangle whose corners are not finite or that
-/// has no area.
-pub(super) fn pending_stripes(rect: Rect) -> Vec<[Pos2; 2]> {
-    if !(rect.min.is_finite() && rect.max.is_finite())
-        || rect.width() <= 0.0
-        || rect.height() <= 0.0
-    {
-        return Vec::new();
-    }
-    let width = slides::PENDING_WIDTH;
-    // Each dark stripe runs up and to the right, its centre line where x + y is the same; from
-    // the top left corner a light stripe comes first, and the two repeat every two widths
-    // measured across them (x + y grows by the square root of 2 a point across).
-    let (from, to) = (rect.left() + rect.top(), rect.right() + rect.bottom());
-    let mut out = Vec::new();
-    let mut c = from + 1.5 * width * SQRT_2;
-    while c - width * SQRT_2 < to && out.len() < MAX_STRIPES {
-        // The line x + y = c across the rectangle's corners' span.
-        out.push([
-            pos2(c - rect.bottom() - width * 2.0, rect.bottom() + width * 2.0),
-            pos2(c - rect.top() + width * 2.0, rect.top() - width * 2.0),
-        ]);
-        c += 2.0 * width * SQRT_2;
-    }
-    out
 }
 
 /// The tallest and the widest a slide is against its width: `p:sldSz` holds each side between
