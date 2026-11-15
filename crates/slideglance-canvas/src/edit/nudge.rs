@@ -1,7 +1,6 @@
 //! How far an arrow key moves the selected elements, as PowerPoint moves them: one screen
 //! point at the scale the slide is drawn at, whatever the zoom, and further while a key is
-//! held down (OfficeArt `Art::NudgeInfoCommand::GetNudgeAmount`; PowerPoint 16.114 moved a
-//! shape 1 pt at 100 %, 2 pt at 50 % and 0.5 pt at 200 % per press, ⌘ and ⌃ held alike).
+//! held down (PowerPoint 16.114 moved a shape 1 pt at 100 %, 2 pt at 50 % and 0.5 pt at 200 % per press, ⌘ and ⌃ held alike).
 //!
 //! A press that follows the one before it within [`SERIES`] seconds counts on in one series:
 //! the press numbered `n` of a series moves `min(MOST, (n + 2) / 3)` screen points, so a

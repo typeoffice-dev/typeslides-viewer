@@ -11,8 +11,7 @@
 //! a held line is snapped to 45° steps and a stroke held still at its end is made straight when
 //! it nearly is ([`super::ink::aids`]).
 //!
-//! Measured on PowerPoint 16.114 (synthesized input and screen captures; REA could not reach
-//! the show's input handling in the stripped main binary):
+//! Measured on PowerPoint 16.114 (synthesized input and screen captures):
 //!
 //! - digits then Return go to that slide, a hidden one too; 0 goes to the first, a number past
 //!   the last to the last; any other key drops the digits and does what it does, Backspace
