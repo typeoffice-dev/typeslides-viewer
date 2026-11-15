@@ -344,10 +344,7 @@ impl Viewer {
             Tool::Zoom => "zoom",
         });
         let media = self
-            .show
-            .as_ref()
-            .map(|s| s.playback.media_states())
-            .unwrap_or_default()
+            .show_media()
             .into_iter()
             .map(|m| ShowMedia {
                 id: player_name(&m.id),

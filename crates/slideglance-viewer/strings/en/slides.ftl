@@ -10,7 +10,6 @@ viewer-slides-build-failed-title = The presentation could not be built
 viewer-slides-open-in-editor = Open in Editor
 viewer-editor-open-failed = The presentation “{ $name }” could not be opened in the editor.
 viewer-slides-rebuild-broken-message = Slide { $number } is being edited, so the last built slides are shown.
-viewer-slides-failed-title = Slide { $number } could not be drawn
 
 ## Names of the list and its entries, for screen readers and tooltips
 viewer-slides-list-name = Slides
@@ -19,4 +18,3 @@ viewer-slides-state-font-missing = Font not downloaded
 viewer-slides-state-building = Being drawn
 viewer-slides-section-collapse = Collapse section
 viewer-slides-section-expand = Expand section
-viewer-slides-shown = Slide { $number }

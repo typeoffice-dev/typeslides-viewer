@@ -19,7 +19,6 @@ use crate::download::download_spec;
 use crate::export::{Form, LeftOut, LeftOutKind, Stage, cause_text};
 use crate::fonts_ui::fonts_spec;
 use crate::hosts::{ExportDialog, ViewerDialog, failure_body, failure_spec};
-use crate::inking::{keep_body, keep_spec};
 use crate::keys::{
     VIEWER_PDF_CANCEL, VIEWER_PDF_DIALOG, VIEWER_PDF_DONE, VIEWER_PDF_DONE_PARTLY,
     VIEWER_PDF_EXISTS, VIEWER_PDF_EXISTS__HINT, VIEWER_PDF_EXISTS_TITLE, VIEWER_PDF_FAILURE,
@@ -34,6 +33,7 @@ use crate::unlocking::{
     password_body, password_spec, repair_body, repair_spec, unverified_body, unverified_spec,
 };
 use crate::variants::combination_name;
+use slideglance_panels::show::{keep_ink_body, keep_ink_spec};
 
 /// The width of the file name field and the location button: what is left of the export
 /// dialog after the labels' column and the body's margins.
@@ -109,7 +109,7 @@ impl Viewer {
                 ViewerDialog::Download(form) => download_spec(l10n, form),
                 ViewerDialog::Password(_) => password_spec(l10n),
                 ViewerDialog::Unverified(_) => unverified_spec(l10n),
-                ViewerDialog::KeepInk => keep_spec(l10n),
+                ViewerDialog::KeepInk => keep_ink_spec(l10n),
                 ViewerDialog::Repair(_) => repair_spec(l10n),
             },
             |dialog, ui| match dialog {
@@ -132,7 +132,7 @@ impl Viewer {
                 ViewerDialog::Failure(problem) => failure_body(ui, l10n, problem),
                 ViewerDialog::Fonts(_) => {}
                 ViewerDialog::Download(_) => {}
-                ViewerDialog::KeepInk => keep_body(ui, l10n),
+                ViewerDialog::KeepInk => keep_ink_body(ui, l10n),
                 ViewerDialog::Password(form) => password_body(ui, look, l10n, form),
                 ViewerDialog::Unverified(_) => unverified_body(ui, l10n),
                 ViewerDialog::Repair(name) => repair_body(ui, l10n, name),

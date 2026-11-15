@@ -23,6 +23,7 @@ use crate::comments::CommentsPane;
 use crate::find::{Find, SearchFailure};
 use crate::list::{ListState, SorterState, targets_of};
 use crate::notes::NotesPane;
+use crate::show::ShowState;
 use crate::shown::Shown;
 
 /// What draws from the build shown in a window: the shared panels and the app's centre slide,
@@ -74,6 +75,8 @@ pub struct DeckView {
     /// The window's canvas: the slide pictures, the notes drawings and the played slides every
     /// view draws through, one bound and one invalidation for all of them.
     pub canvas: CanvasState,
+    /// The reading view, the slide show or the presenter view in progress ([`crate::show`]).
+    pub show: Option<ShowState>,
     /// The generation of the build shown each panel last drew, one entry per panel.
     drawn: BTreeMap<Panel, u64>,
 }
@@ -93,6 +96,13 @@ impl DeckView {
         let changed = !changes.is_empty();
         if changed {
             self.canvas.invalidate(changes.all, &changes.slides);
+            // A show reads the timing of the slides the build changed again and stays on its
+            // step; nothing of the other slides is read.
+            if let (Some(show), Some(deck)) = (self.show.as_mut(), deck)
+                && let Some(i) = show.edited(deck, changes.all, &changes.slides)
+            {
+                self.slide = i;
+            }
         }
         self.comments.rebuilt(deck, changes.all, &changes.slides);
         let failures = match changed {

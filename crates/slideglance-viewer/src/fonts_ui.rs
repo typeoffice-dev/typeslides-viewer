@@ -15,10 +15,10 @@ use egui::{Context, Rect, Response, Ui};
 use slideglance_canvas::CanvasError;
 use slideglance_font::WaitingGroup;
 use slideglance_l10n::{Args, Key, Localizer, Message};
-use slideglance_look::Icon;
 use slideglance_look::widgets::{
     DialogButton, DialogKind, DialogOutcome, DialogSpec, Label, StatusSegment, StatusState, Tone,
 };
+use slideglance_look::{Icon, Look};
 use slideglance_render::RenderError;
 
 use crate::Viewer;
@@ -340,17 +340,12 @@ impl Viewer {
 
     /// Where the group `id` is downloaded from: what the lock, the mirror or the page names.
     fn group_place(&self, id: &str) -> FontPlace {
-        self.font_downloads
-            .place_of(id)
-            .unwrap_or_else(|| FontPlace::Lock(Vec::new()))
+        group_place(&self.font_downloads, id)
     }
 
     /// The size of the group `id`, from the lock.
     fn group_bytes(&self, id: &str) -> u64 {
-        self.font_downloads
-            .store()
-            .and_then(|s| s.group(id))
-            .map_or(0, |g| g.bytes)
+        group_bytes(&self.font_downloads, id)
     }
 
     /// 「글꼴 받는 중 n%」 while a group is fetched, else 「받지 않은 글꼴 n」 while the
@@ -390,25 +385,14 @@ impl Viewer {
         )
     }
 
-    /// Whether the drawing `error` is a slide waiting for font groups the user has to confirm
-    /// or has not asked for yet: a slide whose faces are on their way (a group being fetched,
-    /// the app's own on the web) is not asked about.
+    /// Whether `error` is a slide waiting for groups the user is asked to fetch: one of them
+    /// is missing and none is being fetched.
     pub(crate) fn asks_for_fonts(&self, error: Option<&CanvasError>) -> bool {
-        let Some(CanvasError::Render(RenderError::Waiting(groups))) = error else {
-            return false;
-        };
-        let missing = groups.iter().any(|g| self.font_downloads.missing(g));
-        let fetching = self
-            .font_downloads
-            .progress()
-            .is_some_and(|(g, _, _)| groups.iter().any(|m| *m == g));
-        missing && !fetching
+        asks_for_fonts(&self.font_downloads, error)
     }
 
     /// The card in the place of slide `index`, over `rect`, which failed waiting for
-    /// `groups`: that a group was not fetched, with 「받기」 when `offer` (the normal view; a
-    /// show only says it), that it is being fetched, or that the app's own faces are still on
-    /// their way (web). Answers the card's response.
+    /// `groups` ([`waiting_card`]); its 「받기」 fetches them.
     pub(crate) fn waiting_card(
         &mut self,
         ui: &mut Ui,
@@ -417,57 +401,13 @@ impl Viewer {
         groups: &[String],
         offer: bool,
     ) -> Response {
-        let number = Args::new().number("number", (index + 1) as f64);
-        let missing: Vec<&String> = groups
-            .iter()
-            .filter(|g| self.font_downloads.missing(g))
-            .collect();
-        let fetching = self
-            .font_downloads
-            .progress()
-            .is_some_and(|(g, _, _)| missing.iter().any(|m| *m == g));
-        let card = if missing.is_empty() || fetching {
-            // The faces are on their way: the app's own on the web, or the group being fetched.
-            match self.fonts_problem() {
-                Some(_) if missing.is_empty() => FailedSlide::new(
-                    &self.look,
-                    self.l10n
-                        .text_with(keys::VIEWER_FONTS_MISSING_TITLE, &number),
-                    self.l10n.text(keys::VIEWER_REASON_SLIDE_WAITING),
-                    rect,
-                ),
-                _ => FailedSlide::new(
-                    &self.look,
-                    self.l10n.text(keys::VIEWER_FONTS_DOWNLOADING_TITLE),
-                    self.l10n
-                        .text_with(keys::VIEWER_FONTS_DOWNLOADING_TITLE__HINT, &number),
-                    rect,
-                ),
-            }
-            .icon(Icon::TextFont)
-        } else {
-            let group = missing[0];
-            let args = group_args(
-                group,
-                self.group_bytes(group),
-                place_message(&self.group_place(group)),
-            )
-            .number("number", (index + 1) as f64);
-            let card = FailedSlide::new(
-                &self.look,
-                self.l10n
-                    .text_with(keys::VIEWER_FONTS_MISSING_TITLE, &number),
-                self.l10n
-                    .text_with(keys::VIEWER_FONTS_MISSING_TITLE__HINT, &args),
-                rect,
-            )
-            .icon(Icon::TextFont);
-            match offer {
-                true => card.action(self.l10n.text(keys::VIEWER_FONTS_DOWNLOAD)),
-                false => card,
-            }
-        };
-        let (response, pressed) = card.show(ui);
+        let (response, pressed) = waiting_card(
+            ui,
+            (&self.look, &self.l10n),
+            (&self.font_downloads, self.fonts_problem.as_ref()),
+            (rect, index, groups),
+            offer,
+        );
         if pressed {
             self.fetch_missing_fonts();
         }
@@ -603,4 +543,89 @@ pub(crate) fn fonts_body(ui: &mut Ui, l10n: &Localizer, missing: &[(WaitingGroup
         &Args::new().number("count", slides.len() as f64),
     );
     ui.add(Label::new(hint).tone(Tone::Secondary).wrap());
+}
+
+/// Whether `error` is a slide waiting for groups the user is asked to fetch, as `downloads`
+/// stand: one of them is missing and none is being fetched.
+pub(crate) fn asks_for_fonts(downloads: &FontDownloads, error: Option<&CanvasError>) -> bool {
+    let Some(CanvasError::Render(RenderError::Waiting(groups))) = error else {
+        return false;
+    };
+    let missing = groups.iter().any(|g| downloads.missing(g));
+    let fetching = downloads
+        .progress()
+        .is_some_and(|(g, _, _)| groups.iter().any(|m| *m == g));
+    missing && !fetching
+}
+
+/// The card in the place of slide `index`, over `rect`, which failed waiting for `groups`, in
+/// `look` and `l10n` as `downloads` and the app fonts' `problem` stand: that a group was not
+/// fetched, with 「받기」 when `offer` (the normal view; a show only says it), that it is being
+/// fetched, or that the app's own faces are still on their way (web). Answers the card's
+/// response and whether 「받기」 was pressed.
+pub(crate) fn waiting_card(
+    ui: &mut Ui,
+    (look, l10n): (&Look, &Localizer),
+    (downloads, problem): (&FontDownloads, Option<&Message>),
+    (rect, index, groups): (Rect, usize, &[String]),
+    offer: bool,
+) -> (Response, bool) {
+    let number = Args::new().number("number", (index + 1) as f64);
+    let missing: Vec<&String> = groups.iter().filter(|g| downloads.missing(g)).collect();
+    let fetching = downloads
+        .progress()
+        .is_some_and(|(g, _, _)| missing.iter().any(|m| *m == g));
+    let card = if missing.is_empty() || fetching {
+        // The faces are on their way: the app's own on the web, or the group being fetched.
+        match problem {
+            Some(_) if missing.is_empty() => FailedSlide::new(
+                look,
+                l10n.text_with(keys::VIEWER_FONTS_MISSING_TITLE, &number),
+                l10n.text(keys::VIEWER_REASON_SLIDE_WAITING),
+                rect,
+            ),
+            _ => FailedSlide::new(
+                look,
+                l10n.text(keys::VIEWER_FONTS_DOWNLOADING_TITLE),
+                l10n.text_with(keys::VIEWER_FONTS_DOWNLOADING_TITLE__HINT, &number),
+                rect,
+            ),
+        }
+        .icon(Icon::TextFont)
+    } else {
+        let group = missing[0];
+        let args = group_args(
+            group,
+            group_bytes(downloads, group),
+            place_message(&group_place(downloads, group)),
+        )
+        .number("number", (index + 1) as f64);
+        let card = FailedSlide::new(
+            look,
+            l10n.text_with(keys::VIEWER_FONTS_MISSING_TITLE, &number),
+            l10n.text_with(keys::VIEWER_FONTS_MISSING_TITLE__HINT, &args),
+            rect,
+        )
+        .icon(Icon::TextFont);
+        match offer {
+            true => card.action(l10n.text(keys::VIEWER_FONTS_DOWNLOAD)),
+            false => card,
+        }
+    };
+    card.show(ui)
+}
+
+/// Where the group `id` is fetched from, as `downloads` know it.
+fn group_place(downloads: &FontDownloads, id: &str) -> FontPlace {
+    downloads
+        .place_of(id)
+        .unwrap_or_else(|| FontPlace::Lock(Vec::new()))
+}
+
+/// The size of the group `id`, from the lock `downloads` read.
+fn group_bytes(downloads: &FontDownloads, id: &str) -> u64 {
+    downloads
+        .store()
+        .and_then(|s| s.group(id))
+        .map_or(0, |g| g.bytes)
 }

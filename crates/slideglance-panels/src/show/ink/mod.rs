@@ -2,9 +2,10 @@
 //! (viewer.md 「펜 보조 기능」, 「잉크 편집」): straightening, smoothing and snapping
 //! ([`aids`]), the ruler ([`ruler`]), the segment eraser's crossings ([`segments`]), shape
 //! recognition ([`shapes`]), the ink select tool's handles and lasso ([`select`]) and the path of
-//! a press a tool owns ([`path`]).
+//! a press a tool owns ([`path`]), and where a slide's saved strokes stand ([`geometry`]).
 
 pub mod aids;
+pub mod geometry;
 pub mod path;
 pub mod ruler;
 pub mod segments;

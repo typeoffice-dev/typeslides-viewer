@@ -732,23 +732,8 @@ pub const TOOLBAR: &[Slot] = &[
     Slot::IconOnly(C::Settings, None),
 ];
 
-/// A touch gesture the command table answers (viewer.md 「터치 제스처」). Presses on buttons,
-/// rows and previews are their widgets' own and are not listed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Gesture {
-    SwipeLeft,
-    SwipeRight,
-    SwipeUp,
-    SwipeDown,
-    /// Two quick presses on the same place.
-    DoublePress,
-    /// Two fingers drawn together.
-    Pinch,
-    /// Two fingers spread apart.
-    Spread,
-    /// One finger held still.
-    LongPress,
-}
+/// A touch gesture the command table answers (viewer.md 「터치 제스처」), the shared show's.
+pub use slideglance_panels::show::Gesture;
 
 /// One row of the gesture table: the views it is read in, the gesture and the command it
 /// runs, which runs only where the command table enables it.

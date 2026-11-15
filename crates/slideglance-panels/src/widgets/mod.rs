@@ -59,7 +59,7 @@ use std::sync::Arc;
 #[cfg(test)]
 use slideglance_font::{AppFonts, DirectorySource};
 #[cfg(test)]
-use slideglance_l10n::Resources;
+use slideglance_l10n::{ResourceFile, Resources};
 
 pub use animation_parts::{
     AnimationTag, EffectAddList, EffectChange, EffectDetail, EffectEditNames, EffectItem,
@@ -181,7 +181,7 @@ pub const CATALOGUE: &[PanelWidget] = &[
     },
     PanelWidget {
         widget: "InkLayer",
-        parts: &[],
+        parts: &["RulerView", "ReplayLayer"],
         mockup: "VW_INK, .vg-hl and .vg-laser over vwShow",
     },
     PanelWidget {
@@ -287,10 +287,30 @@ pub(crate) fn test_app_fonts() -> Arc<AppFonts> {
 
 /// The screen text the crate's own kittests draw: the units', the look's and the panels'.
 #[cfg(test)]
-pub(crate) fn test_resources() -> [&'static Resources; 3] {
+pub(crate) fn test_resources() -> [&'static Resources; 4] {
     [
         &slideglance_l10n::RESOURCES,
         &slideglance_look::RESOURCES,
         &crate::RESOURCES,
+        &GALLERY_COPY,
     ]
 }
+
+/// The viewer's wording the gallery of the show's widgets draws: the commands the viewer's
+/// command table names, for the tests only.
+#[cfg(test)]
+static GALLERY_COPY: Resources = Resources::new(
+    "slideglance-panels gallery",
+    &[
+        ResourceFile::new(
+            "ko",
+            "gallery.ftl",
+            include_str!("../../tests/strings/ko/gallery.ftl"),
+        ),
+        ResourceFile::new(
+            "en",
+            "gallery.ftl",
+            include_str!("../../tests/strings/en/gallery.ftl"),
+        ),
+    ],
+);
