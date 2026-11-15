@@ -542,6 +542,8 @@ fn web_notice(request: &LinkRequest) -> Message {
 mod tests {
     use std::num::NonZeroU32;
 
+    use egui::{OutputCommand, RawInput};
+
     use super::*;
 
     /// A frameless viewer tells the host every link that is not to a slide, as the address
@@ -605,7 +607,7 @@ mod tests {
         viewer.set_links_open(open);
         viewer.view = View::Show;
         let ctx = Context::default();
-        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+        let mut out = ctx.run_ui(RawInput::default(), |ui| {
             viewer.follow_link(ui.ctx(), link);
         });
         // The textures a pass made are given up, as a window would after drawing them.
@@ -614,7 +616,7 @@ mod tests {
             .commands
             .iter()
             .filter_map(|c| match c {
-                egui::OutputCommand::OpenUrl(open) => Some(open.url.clone()),
+                OutputCommand::OpenUrl(open) => Some(open.url.clone()),
                 _ => None,
             })
             .collect()

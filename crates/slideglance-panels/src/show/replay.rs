@@ -6,6 +6,7 @@
 //! the slide without ink is the deck's slide with its ink parts taken out, under a key of its
 //! own so the canvas's drawings of the slide are not shared with it.
 
+use std::cmp::Ordering;
 use std::sync::Arc;
 
 use egui::{Context, Rect, Ui};
@@ -73,9 +74,9 @@ pub(crate) fn plan(mut traces: Vec<InkTrace>, height: f64) -> Vec<Planned> {
     // `sort_by` is stable: strokes of one time keep the file's order.
     traces.sort_by(|a, b| match (a.at, b.at) {
         (Some(x), Some(y)) => x.total_cmp(&y),
-        (Some(_), None) => std::cmp::Ordering::Less,
-        (None, Some(_)) => std::cmp::Ordering::Greater,
-        (None, None) => std::cmp::Ordering::Equal,
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => Ordering::Equal,
     });
     let durations: Vec<f64> = traces
         .iter()

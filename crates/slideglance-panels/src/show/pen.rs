@@ -8,6 +8,7 @@
 //! drawn again over the new picture, its cost the strokes of the slide shown; the grid asks the
 //! canvas cache for the pictures it keeps, so an edit redraws only the changed slides' tiles.
 
+use std::ops::Range;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -98,7 +99,7 @@ const MORE: [Option<ShowSlot>; 10] = [
 
 /// The places of [`MORE`] holding the two bars' rows and the separator after them, which the
 /// presenter view leaves out: it has neither bar.
-const MORE_BARS: std::ops::Range<usize> = 3..6;
+const MORE_BARS: Range<usize> = 3..6;
 
 /// `rows` without the separators that no longer divide two rows: none leads, none ends and no two
 /// stand together.

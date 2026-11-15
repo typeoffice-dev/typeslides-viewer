@@ -8,22 +8,25 @@
 //! changed slides.
 
 use std::collections::BTreeSet;
+#[cfg(not(target_arch = "wasm32"))]
+use std::path::PathBuf;
 use std::sync::Arc;
 
-use egui::{Context, Ui, ViewportBuilder, ViewportId};
-use slideglance_canvas::{CanvasError, Skipped};
-use slideglance_l10n::{Args, Localizer, Message};
+use egui::{Context, Event, Pos2, Rect, Ui, ViewportBuilder, ViewportId};
+use slideglance_canvas::{AheadLimits, CanvasError, Skipped};
+use slideglance_l10n::{Args, Key, Localizer, Message};
 use slideglance_look::Look;
 use slideglance_look::widgets::MessageKind;
 use slideglance_model::deck::Deck;
 use slideglance_panels::DeckView;
 use slideglance_panels::show::strokes::ShowInk;
 use slideglance_panels::show::{
-    AUDIENCE, Bar, Caption, FramelessEvent, Gesture, KeptInk, MediaFile, MediaKey, SavedInkEdit,
-    ShowAnswer, ShowCx, ShowEndCause, ShowHost, ShowOptions, ShowPrefs, ShowRow, ShowRows,
-    ShowSlot, ShowStart, ShowState, TitleBarSpec, View, eraser_reach, slide_has_ink,
+    AUDIENCE, Bar, Caption, FramelessEvent, Gesture, KeptInk, MediaFile, MediaHost, MediaKey,
+    MediaState, SavedInkEdit, Screens, ShowAnswer, ShowCx, ShowEndCause, ShowHost, ShowOptions,
+    ShowPrefs, ShowRow, ShowRows, ShowSlot, ShowStart, ShowState, TitleBarSpec, View, eraser_reach,
+    slide_has_ink,
 };
-use slideglance_playback::{CaptionTrack, MediaSource};
+use slideglance_playback::{CaptionTrack, MediaSource, Position, TriggerAt};
 
 use crate::commands::{
     Command, Input, Notation, PRESENTER_TOP, Slot, gesture_command, shortcut_text,
@@ -34,6 +37,8 @@ use crate::keys::{
     VIEWER_PRESENTER_TITLE, VIEWER_READING_TITLE, VIEWER_SLIDE_FAILED, VIEWER_SLIDE_PARTIAL,
     VIEWER_WINDOW_TITLE,
 };
+#[cfg(not(target_arch = "wasm32"))]
+use crate::recent::RecentKind;
 use crate::{Viewer, reason};
 
 /// The show's slots and the viewer's command in each.
@@ -148,7 +153,7 @@ pub(crate) struct ShowRecords<'a> {
     pub(crate) skipped_seen: &'a mut BTreeSet<(String, String)>,
     pub(crate) skipped_bar: &'a mut Option<(MessageKind, Message)>,
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) opened: Option<(std::path::PathBuf, crate::recent::RecentKind)>,
+    pub(crate) opened: Option<(PathBuf, RecentKind)>,
 }
 
 impl ShowRecords<'_> {
@@ -218,7 +223,7 @@ impl ShowHost for ShowRecords<'_> {
         crate::fonts_ui::asks_for_fonts(self.font_downloads, error)
     }
 
-    fn waiting_card(&mut self, ui: &mut Ui, rect: egui::Rect, slide: usize, groups: &[String]) {
+    fn waiting_card(&mut self, ui: &mut Ui, rect: Rect, slide: usize, groups: &[String]) {
         let _ = crate::fonts_ui::waiting_card(
             ui,
             (self.look, self.l10n),
@@ -347,21 +352,20 @@ impl Viewer {
     /// the platform `ctx` runs on.
     fn show_command_rows(&self, ctx: &Context) -> ShowRows<Command> {
         let notation = Notation::of(ctx);
-        let row =
-            |command: Command, label: Option<slideglance_l10n::Key>| -> Option<ShowRow<Command>> {
-                let spec = command.spec();
-                if !spec.on_this_platform() {
-                    return None;
-                }
-                Some(ShowRow {
-                    id: command,
-                    label: self.l10n.text(label.unwrap_or(spec.label)),
-                    icon: spec.icon,
-                    keys: shortcut_text(&self.l10n, command, notation),
-                    enabled: self.enabled(command),
-                    checked: self.checked(command),
-                })
-            };
+        let row = |command: Command, label: Option<Key>| -> Option<ShowRow<Command>> {
+            let spec = command.spec();
+            if !spec.on_this_platform() {
+                return None;
+            }
+            Some(ShowRow {
+                id: command,
+                label: self.l10n.text(label.unwrap_or(spec.label)),
+                icon: spec.icon,
+                keys: shortcut_text(&self.l10n, command, notation),
+                enabled: self.enabled(command),
+                checked: self.checked(command),
+            })
+        };
         let mut rows = ShowRows::default();
         for (slot, command) in SLOTS {
             if let Some(r) = row(command, None) {
@@ -523,8 +527,8 @@ impl Viewer {
                 per,
                 drag,
             } => {
-                let to_screen = move |px: egui::Pos2| slide_min + px.to_vec2() * per;
-                let to_px = move |at: egui::Pos2| ((at - slide_min) / per).to_pos2();
+                let to_screen = move |px: Pos2| slide_min + px.to_vec2() * per;
+                let to_px = move |at: Pos2| ((at - slide_min) / per).to_pos2();
                 let drag = &drag;
                 self.transform_picked(move |px| to_px(drag.map(to_screen(px))));
             }
@@ -655,14 +659,14 @@ impl Viewer {
 
     /// Where the show stands in the deck's show plan.
     #[must_use]
-    pub fn show_position(&self) -> Option<&slideglance_playback::Position> {
+    pub fn show_position(&self) -> Option<&Position> {
         Some(self.deck_view.show.as_ref()?.position())
     }
 
     /// The trigger sequences played on the slide the show stands on, in the order they were
     /// started; `None` with no show.
     #[must_use]
-    pub fn show_triggers(&self) -> Option<&[slideglance_playback::TriggerAt]> {
+    pub fn show_triggers(&self) -> Option<&[TriggerAt]> {
         Some(self.deck_view.show.as_ref()?.played_triggers())
     }
 
@@ -711,13 +715,13 @@ impl Viewer {
 
     /// Sets how much a still frame of the show draws ahead: a host whose frames share one thread
     /// with the drawing keeps it to rasters it can make within a frame.
-    pub fn set_ahead(&mut self, ahead: slideglance_canvas::AheadLimits) {
+    pub fn set_ahead(&mut self, ahead: AheadLimits) {
         self.ahead = ahead;
     }
 
     /// The displays the show stands on, when it stands on two.
     #[must_use]
-    pub fn show_screens(&self) -> Option<slideglance_panels::show::Screens> {
+    pub fn show_screens(&self) -> Option<Screens> {
         self.deck_view.show.as_ref()?.presenting().screens
     }
 
@@ -747,7 +751,7 @@ impl Viewer {
 
     /// The media of the show playing or paused, with where each stands; empty with no show.
     #[must_use]
-    pub fn show_media(&self) -> Vec<slideglance_panels::show::MediaState> {
+    pub fn show_media(&self) -> Vec<MediaState> {
         self.deck_view
             .show
             .as_ref()
@@ -761,7 +765,7 @@ impl Viewer {
     }
 
     /// Sets what plays the show's video and sound.
-    pub fn set_media_host(&mut self, host: Arc<dyn slideglance_panels::show::MediaHost>) {
+    pub fn set_media_host(&mut self, host: Arc<dyn MediaHost>) {
         self.media_host = Some(host);
     }
 
@@ -874,7 +878,7 @@ impl Viewer {
 
     /// The keys the show reads before the command table, which this frame's `events` give;
     /// the indices of the events taken.
-    pub(crate) fn show_keys(&mut self, ctx: &Context, events: &[egui::Event]) -> Vec<usize> {
+    pub(crate) fn show_keys(&mut self, ctx: &Context, events: &[Event]) -> Vec<usize> {
         self.with_show(Some(ctx), |cx| cx.show_keys(ctx, events))
     }
 
@@ -884,7 +888,7 @@ impl Viewer {
     }
 
     /// Opens or closes the bar `bar`.
-    pub(crate) fn toggle_bar(&mut self, bar: slideglance_panels::show::Bar) {
+    pub(crate) fn toggle_bar(&mut self, bar: Bar) {
         self.with_show(None, |cx| cx.toggle_bar(bar));
     }
 

@@ -1,15 +1,16 @@
 //! What the show answers its app ([`ShowAnswer`]) and the little it asks of it while it draws
 //! ([`ShowHost`]).
 
-use egui::{Rect, Ui};
+use egui::{Pos2, Rect, Ui};
 use slideglance_canvas::{CanvasError, Skipped};
 use slideglance_draw::{Link, NodeKey};
 use slideglance_l10n::Message;
 use slideglance_model::deck::Deck;
 use slideglance_playback::{CaptionTrack, MediaSource};
 
+use super::ink::select::Dragging;
 use super::media_frame::{Caption, MediaFile};
-use super::strokes::Stroke;
+use super::strokes::{Stroke, Width};
 
 /// What the show leaves to the app, in the order it happened, once the call that drew or moved
 /// it returns.
@@ -67,22 +68,22 @@ pub enum SavedInkEdit {
     /// The part eraser passed along `path` (slide pixels) reaching `reach`.
     ErasePart {
         slide: usize,
-        path: Vec<egui::Pos2>,
+        path: Vec<Pos2>,
         reach: f32,
     },
     /// The segment eraser passed along `path` (slide pixels) reaching `reach`.
     EraseSegments {
         slide: usize,
-        path: Vec<egui::Pos2>,
+        path: Vec<Pos2>,
         reach: f32,
     },
     /// The strokes picked moved or were sized: each point (slide pixels) through the drag's
     /// map, given as the screen's place of the slide (`slide_min`, points per slide pixel
     /// `per`) and the drag.
     Transform {
-        slide_min: egui::Pos2,
+        slide_min: Pos2,
         per: f32,
-        drag: super::ink::select::Dragging,
+        drag: Dragging,
     },
     /// The ink menu's 「잉크 복사」.
     Copy,
@@ -91,7 +92,7 @@ pub enum SavedInkEdit {
     /// The ink menu's colour `index` for the strokes picked.
     Recolour(usize),
     /// The ink menu's width for the strokes picked.
-    Rewidth(super::strokes::Width),
+    Rewidth(Width),
 }
 
 /// The show's strokes the app keeps when the show ends ([`super::ShowCx::finish_show`]): for each

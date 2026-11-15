@@ -26,7 +26,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use egui::{
-    Align, Id, Layout, Rect, Response, Ui, UiBuilder, Vec2, ViewportCommand, ViewportId, vec2,
+    Align, Context, Id, Layout, Rect, Response, Ui, UiBuilder, Vec2, ViewportCommand, ViewportId,
+    vec2,
 };
 use slideglance_canvas::{Ahead, Need};
 use slideglance_draw::NodeKey;
@@ -371,7 +372,7 @@ impl<R: Copy + PartialEq> ShowCx<'_, R> {
     /// on). The app draws [`ShowCx::audience`] in it, ordered in front without taking the
     /// keyboard, after [`ShowCx::return_keyboard`].
     #[must_use]
-    pub fn audience_screens(&self, ctx: &egui::Context) -> Option<Screens> {
+    pub fn audience_screens(&self, ctx: &Context) -> Option<Screens> {
         if *self.view != View::Presenter || ctx.embed_viewports() {
             return None;
         }

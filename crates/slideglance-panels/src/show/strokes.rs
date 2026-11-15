@@ -1124,10 +1124,7 @@ mod tests {
         let fitted = Rect::from_min_size(pos2(100.0, 50.0), vec2(1600.0, 900.0));
         let mut zoom = SlideZoom::at(fitted, fitted.center());
         let before = zoom.rect(fitted);
-        assert_eq!(
-            before.size(),
-            fitted.size() * slideglance_look::tokens::show::SLIDE_ZOOM
-        );
+        assert_eq!(before.size(), fitted.size() * SLIDE_ZOOM);
         zoom.drag(fitted, vec2(-120.0, 30.0));
         let dragged = zoom.rect(fitted);
         assert!(
