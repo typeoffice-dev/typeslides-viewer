@@ -21,6 +21,7 @@ use slideglance_look::Look;
 use slideglance_look::form::Form;
 use slideglance_look::widgets::MenuKind;
 use slideglance_model::deck::Deck;
+use slideglance_panels::keys::VIEWER_REASON_SLIDE;
 use slideglance_panels::show::ink::path::PointerPath;
 use slideglance_panels::show::{
     AHEAD, Caption, InkPicks, MediaFile, ShowCx, ShowHost, ShowOptions, ShowPrefs, ShowRows,
@@ -30,7 +31,6 @@ use slideglance_panels::{DeckView, Shown};
 use slideglance_playback::{CaptionTrack, MediaSource};
 use slideglance_render::UiLanguage;
 use slideglance_session::{Session, Snapshot, SourcePatch};
-use slideglance_viewer::keys::VIEWER_REASON_SLIDE;
 use slideglance_viewer::reason::doc_error;
 use slideglance_viewer::resources;
 
