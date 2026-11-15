@@ -63,6 +63,7 @@ pub use slideglance_compose::{Composer, Composition, Ended, Ending, Steps, Trigg
 pub use words::Words;
 use words::uncarried;
 
+mod context;
 mod drag;
 mod linked;
 mod nudge;
