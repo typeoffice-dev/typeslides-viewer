@@ -8,29 +8,29 @@
 //! quadrilateral (four), squared to the axes when every side lies within [`AXIS_SLACK`] of one.
 //! A closed stroke with no corner whose points stand within [`ROUND_SLACK`] of the ellipse fitted
 //! to its box becomes that ellipse. An open stroke is a line when it nearly is one
-//! ([`crate::ink_aids::straightened`]), and an arrow when its simplified path is one long shaft
+//! ([`super::aids::straightened`]), and an arrow when its simplified path is one long shaft
 //! with two short barbs at one end. Each works on points in one space (slide heights or pixels).
 
 use egui::{Pos2, Rect, Vec2, pos2, vec2};
 
-use crate::ink_aids::{distance_to_segment, straightened};
+use super::aids::{distance_to_segment, straightened};
 
 /// The share of a stroke's length within which its ends meet for it to be closed.
-pub(crate) const CLOSE_SHARE: f32 = 0.15;
+pub const CLOSE_SHARE: f32 = 0.15;
 
 /// The simplification tolerance as a share of the stroke box's diagonal.
-pub(crate) const SIMPLIFY_SHARE: f32 = 0.06;
+pub const SIMPLIFY_SHARE: f32 = 0.06;
 
 /// The turn, in degrees, past which a vertex of the simplified stroke is a corner.
-pub(crate) const CORNER_TURN: f32 = 35.0;
+pub const CORNER_TURN: f32 = 35.0;
 
 /// The angle, in degrees, within which every side of a quadrilateral lies along an axis for it
 /// to become an axis-aligned rectangle.
-pub(crate) const AXIS_SLACK: f32 = 10.0;
+pub const AXIS_SLACK: f32 = 10.0;
 
 /// The mean distance of the points from the fitted ellipse, as a share of its smaller radius,
 /// within which a round stroke is that ellipse.
-pub(crate) const ROUND_SLACK: f32 = 0.18;
+pub const ROUND_SLACK: f32 = 0.18;
 
 /// The longest a barb may be against the shaft.
 const BARB_SHARE: f32 = 0.45;
@@ -40,7 +40,7 @@ const ELLIPSE_POINTS: usize = 64;
 
 /// The shape a stroke was recognised as.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) enum Shape {
+pub enum Shape {
     Line([Pos2; 2]),
     /// The shaft from its tail to its tip, and the head from one barb's end through the tip to
     /// the other's.
@@ -57,7 +57,7 @@ pub(crate) enum Shape {
 impl Shape {
     /// The strokes the shape is written as, each a closed outline drawn through its first point
     /// again, an open line, or the arrow's shaft and head.
-    pub(crate) fn strokes(&self) -> Vec<Vec<Pos2>> {
+    pub fn strokes(&self) -> Vec<Vec<Pos2>> {
         match self {
             Shape::Line(ends) => vec![ends.to_vec()],
             Shape::Arrow { shaft, head } => vec![shaft.to_vec(), head.to_vec()],
@@ -83,7 +83,7 @@ impl Shape {
 }
 
 /// The shape `points` were drawn near, or `None` when they are none of them.
-pub(crate) fn recognised(points: &[Pos2]) -> Option<Shape> {
+pub fn recognised(points: &[Pos2]) -> Option<Shape> {
     if points.len() < 3 {
         return None;
     }

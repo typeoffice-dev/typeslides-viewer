@@ -636,15 +636,15 @@ impl Viewer {
             .notes()
             .map(|text| text.lines().map(str::to_owned).collect())
             .unwrap_or_default();
-        let show = self.show.as_ref()?;
+        let show = self.deck_view.show.as_ref()?;
         Some(PresenterData {
             slide,
             step,
             steps: self.frame.steps,
             next,
             notes,
-            elapsed_ms: show.playback.show_ms(),
-            slide_ms: show.playback.slide_ms(),
+            elapsed_ms: show.show_ms(),
+            slide_ms: show.slide_ms(),
         })
     }
 
@@ -684,13 +684,13 @@ impl Viewer {
 
     /// How many steps the slide the show stands on has; 0 with no show or on its end screen.
     fn show_steps(&mut self) -> usize {
-        let (Some(session), Some(show)) = (&self.shown, &mut self.show) else {
+        let (Some(session), Some(show)) = (&self.shown, &mut self.deck_view.show) else {
             return 0;
         };
         let Some(built) = session.built() else {
             return 0;
         };
-        show.playback.steps(&built.deck).unwrap_or(0)
+        show.steps(&built.deck).unwrap_or(0)
     }
 
     /// Takes the events of the frames since the last call, oldest first.

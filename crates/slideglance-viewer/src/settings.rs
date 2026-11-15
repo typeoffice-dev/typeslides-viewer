@@ -17,6 +17,11 @@ pub use slideglance_apphost::language::{DisplayLanguage, LANGUAGE_FILE, LANGUAGE
 use slideglance_canvas::ZOOM_STEPS;
 use slideglance_l10n::{Language, Message, choose};
 use slideglance_look::form::StatusBarSize;
+use slideglance_panels::show::ShowPrefs;
+pub use slideglance_panels::show::prefs::{
+    BarPlace, BarSize, DrawBars, Edge, EraserSize, InkColour, LaserColour, PenWidth, ShowBars,
+    ShowDisplay, ToolsBar,
+};
 
 use crate::Viewer;
 use crate::app_data::{Document, Fallback, Notified};
@@ -104,240 +109,6 @@ pub enum Motion {
     /// Reduces them when the system asks for reduced motion.
     #[default]
     System,
-}
-
-/// The display a slide show is shown on (설정 › 슬라이드 쇼 「쇼를 띄울 디스플레이」, desktop).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum ShowDisplay {
-    /// A display that is not the main one, when there is one.
-    #[default]
-    Auto,
-    /// The display of this name, while it is connected; else as [`ShowDisplay::Auto`].
-    Named(String),
-}
-
-/// When the slide show's tools bar shows with a pointer (설정 › 슬라이드 쇼 「쇼 도구 표시」).
-/// Touch input shows it on every press whatever this says.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum ToolsBar {
-    /// For a while after the pointer moves.
-    #[default]
-    OnMove,
-    /// Never.
-    Never,
-}
-
-/// The laser pointer's colour (설정 › 슬라이드 쇼 「레이저 포인터 색」).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum LaserColour {
-    #[default]
-    Red,
-    Green,
-    Blue,
-}
-
-/// The pen's ink colour a show starts with (설정 › 슬라이드 쇼 「펜 색」): the pen menu's six.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum InkColour {
-    /// `#D13438`.
-    #[default]
-    Red,
-    /// `#0063B1`.
-    Blue,
-    /// `#107C10`.
-    Green,
-    /// `#FFB900`.
-    Yellow,
-    /// `#000000`.
-    Black,
-    /// `#FFFFFF`.
-    White,
-}
-
-impl InkColour {
-    /// Every colour, in the pen menu's order.
-    pub const ALL: [InkColour; 6] = [
-        InkColour::Red,
-        InkColour::Blue,
-        InkColour::Green,
-        InkColour::Yellow,
-        InkColour::Black,
-        InkColour::White,
-    ];
-}
-
-/// How wide the pen and the highlighter draw: the pen menu's three widths, the middle one
-/// PowerPoint's.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum PenWidth {
-    Thin,
-    #[default]
-    Medium,
-    Thick,
-}
-
-impl PenWidth {
-    pub const ALL: [PenWidth; 3] = [PenWidth::Thin, PenWidth::Medium, PenWidth::Thick];
-
-    /// How many times the middle width it is.
-    #[must_use]
-    pub fn factor(self) -> f32 {
-        match self {
-            PenWidth::Thin => 0.5,
-            PenWidth::Medium => 1.0,
-            PenWidth::Thick => 2.0,
-        }
-    }
-}
-
-/// How far the part eraser reaches: the picker's three sizes, the middle one the eraser's reach.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum EraserSize {
-    Small,
-    #[default]
-    Medium,
-    Large,
-}
-
-impl EraserSize {
-    pub const ALL: [EraserSize; 3] = [EraserSize::Small, EraserSize::Medium, EraserSize::Large];
-}
-
-/// A screen edge a show toolbar stands along (viewer.md 「쇼 도구 막대와 잉크 도구 막대」): a bar
-/// along the top or the bottom lies across, one along the left or the right stands upright.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Edge {
-    Top,
-    Bottom,
-    Left,
-    Right,
-}
-
-impl Edge {
-    pub const ALL: [Edge; 4] = [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right];
-
-    /// Whether a bar along it stands upright.
-    #[must_use]
-    pub fn upright(self) -> bool {
-        matches!(self, Edge::Left | Edge::Right)
-    }
-}
-
-/// Where a show toolbar stands and how it shows.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct BarPlace {
-    pub edge: Edge,
-    /// Where along its edge the bar stands: 0 at the edge's start (left or top), 1 at its end,
-    /// as a share of the room the bar leaves.
-    pub along: f32,
-    /// Whether it stays while the pointer stands still.
-    pub pinned: bool,
-    /// Whether only its grip shows.
-    pub folded: bool,
-    /// Whether it shows at all.
-    pub open: bool,
-}
-
-/// How large the show's two toolbars draw (설정 › 슬라이드 쇼 「도구 막대 크기」).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum BarSize {
-    Small,
-    Medium,
-    Large,
-}
-
-impl BarSize {
-    pub const ALL: [BarSize; 3] = [BarSize::Small, BarSize::Medium, BarSize::Large];
-
-    /// The size a device starts with: small with touch input, out of the slide's way; medium
-    /// with a pointer.
-    #[must_use]
-    pub fn default_for(touch: bool) -> BarSize {
-        match touch {
-            true => BarSize::Small,
-            false => BarSize::Medium,
-        }
-    }
-
-    /// Its place among the sizes, smallest first.
-    #[must_use]
-    pub fn index(self) -> usize {
-        match self {
-            BarSize::Small => 0,
-            BarSize::Medium => 1,
-            BarSize::Large => 2,
-        }
-    }
-}
-
-/// The show's two toolbars.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct ShowBars {
-    /// The show tools bar: the steps, the pen, the laser, the zoom, the grid and the options.
-    pub controls: BarPlace,
-    /// The ink tools bar.
-    pub ink: BarPlace,
-    /// How large both draw; `None` is the device's own size ([`BarSize::default_for`]).
-    pub size: Option<BarSize>,
-}
-
-impl Default for ShowBars {
-    fn default() -> Self {
-        let bar = |edge, along| BarPlace {
-            edge,
-            along,
-            pinned: false,
-            folded: false,
-            open: true,
-        };
-        ShowBars {
-            controls: bar(Edge::Bottom, 0.0),
-            ink: bar(Edge::Left, 0.5),
-            size: None,
-        }
-    }
-}
-
-/// The normal view's two toolbars (viewer.md 「기본 보기에서 그리기」): the ink tools bar and the
-/// view tools bar, each closed until 「그리기」 or its command opens it. They share
-/// [`ShowBars::size`] with the show's.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct DrawBars {
-    /// The ink tools bar.
-    pub ink: BarPlace,
-    /// The view tools bar: the slide steps, the zoom and the show.
-    pub view: BarPlace,
-}
-
-impl Default for DrawBars {
-    fn default() -> Self {
-        let bar = |edge, along| BarPlace {
-            edge,
-            along,
-            pinned: false,
-            folded: false,
-            open: false,
-        };
-        DrawBars {
-            ink: bar(Edge::Left, 0.5),
-            view: bar(Edge::Bottom, 0.0),
-        }
-    }
-}
-
-impl LaserColour {
-    /// Every colour, in the settings' order.
-    pub const ALL: [LaserColour; 3] = [LaserColour::Red, LaserColour::Green, LaserColour::Blue];
 }
 
 /// The viewer's settings.
@@ -464,6 +235,8 @@ pub enum OpenZoom {
 
 impl Default for Settings {
     fn default() -> Self {
+        // The show's values start where the shared show's do.
+        let show = ShowPrefs::default();
         Settings {
             appearance: Appearance::default(),
             startup: Startup::default(),
@@ -472,20 +245,20 @@ impl Default for Settings {
             pdf_hidden: false,
             pdf_open: false,
             motion: Motion::default(),
-            show_hidden: false,
-            show_display: ShowDisplay::Auto,
-            presenter_view: true,
-            end_black: true,
-            show_tools: ToolsBar::OnMove,
-            laser_colour: LaserColour::Red,
-            pen_colour: InkColour::Red,
-            highlighter_colour: None,
-            pen_width: PenWidth::Medium,
-            eraser_size: EraserSize::Medium,
-            show_bars: ShowBars::default(),
-            draw_bars: DrawBars::default(),
-            touch_draw: true,
-            timer_starts: true,
+            show_hidden: show.show_hidden,
+            show_display: show.show_display,
+            presenter_view: show.presenter_view,
+            end_black: show.end_black,
+            show_tools: show.show_tools,
+            laser_colour: show.laser_colour,
+            pen_colour: show.pen_colour,
+            highlighter_colour: show.highlighter_colour,
+            pen_width: show.pen_width,
+            eraser_size: show.eraser_size,
+            show_bars: show.show_bars,
+            draw_bars: show.draw_bars,
+            touch_draw: show.touch_draw,
+            timer_starts: show.timer_starts,
             auto_apply: true,
             installed_fonts: true,
             open_view: OpenView::Normal,
@@ -498,7 +271,7 @@ impl Default for Settings {
             status_bar: StatusBarSize::Standard,
             last_view: OpenView::Normal,
             last_zoom: None,
-            announce: true,
+            announce: show.announce,
             focus_always: false,
         }
     }

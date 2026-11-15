@@ -22,23 +22,20 @@
 
 use std::collections::VecDeque;
 use std::sync::Arc;
-#[cfg(not(target_arch = "wasm32"))]
-use std::time::{SystemTime, UNIX_EPOCH};
 
-use egui::{Pos2, Rect, pos2};
+use egui::{Pos2, Rect};
 use slideglance_doc::InkEdit;
 use slideglance_model::deck::Deck;
 use slideglance_model::ink::{InkBrush, InkEffect, InkPoint, InkRasterOp, InkTip, InkTrace};
 use slideglance_render::{PlacedInk, slide_inks};
-#[cfg(target_arch = "wasm32")]
-use web_time::{SystemTime, UNIX_EPOCH};
 
 use crate::components::effect_color;
-use crate::ink_aids::{erased, swept, touches};
-use crate::ink_segments::{Sheet, WORK_LIMIT, bounds_of};
-use crate::ink_select::Dragging;
-use crate::show_ink::MAX_STROKES;
-use crate::show_ink::{InkColor, Nib, Stroke, Width};
+use slideglance_panels::show::ink::aids::{erased, swept, touches};
+pub(crate) use slideglance_panels::show::ink::geometry::{EMU_PER_PX, PICK_REACH_PX, px_points};
+use slideglance_panels::show::ink::segments::{Sheet, WORK_LIMIT, bounds_of};
+use slideglance_panels::show::strokes::MAX_STROKES;
+use slideglance_panels::show::strokes::{InkColor, Nib, Stroke, Width};
+use slideglance_panels::show::{InkPicks, Picked, SavedInk};
 
 /// The most steps the window undoes, and the most it redoes.
 pub(crate) const HISTORY_LIMIT: usize = 100;
@@ -74,20 +71,6 @@ pub(crate) fn effect_rgb(effect: InkEffect) -> [u8; 3] {
 /// The highlighter's flat nib PowerPoint keeps, in EMU: 0.08819 cm wide and 0.35278 cm high
 /// (2.5 by 10 points).
 pub(crate) const HIGHLIGHTER_EMU: (f64, f64) = (0.08819 * 360_000.0, 0.35278 * 360_000.0);
-
-/// The time now, in milliseconds since the Unix epoch (UTC): what a stroke is kept with.
-#[must_use]
-pub(crate) fn now_ms() -> f64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0.0, |d| (d.as_secs_f64() * 1000.0).floor())
-}
-
-/// How far from a stroke a press picks it, in slide pixels (3 pt at 96 dpi).
-pub(crate) const PICK_REACH_PX: f32 = 4.0;
-
-/// EMU per slide pixel.
-pub(crate) const EMU_PER_PX: f64 = 9525.0;
 
 /// The most the part eraser's path may step between two points, in slide pixels.
 const ERASE_STEP_PX: f32 = 3.0;
@@ -190,21 +173,6 @@ pub(crate) struct Asked {
     pub(crate) purpose: Purpose,
 }
 
-/// A stroke picked: one of the show's strokes, or one of a presentation's content part. The
-/// strokes picked together stand on one slide.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Picked {
-    Show {
-        key: String,
-        index: usize,
-    },
-    Deck {
-        slide: usize,
-        asset: String,
-        trace: usize,
-    },
-}
-
 /// The placed parts of one slide of one build.
 #[derive(Clone, Debug)]
 struct Placed {
@@ -217,14 +185,12 @@ struct Placed {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct InkEditor {
     placed: Option<Placed>,
-    /// The strokes picked, on one slide.
-    pub(crate) picked: Vec<Picked>,
+    /// The strokes picked, on one slide, and a drag moving, sizing or lassoing them.
+    pub(crate) picks: InkPicks,
     /// The strokes copied, in EMU on their slide, the highlighter's and the pen's alike.
     pub(crate) clipboard: Vec<InkTrace>,
     /// The slide the strokes were copied from.
     pub(crate) clip_slide: Option<usize>,
-    /// A drag moving, sizing or lassoing ink, under way.
-    pub(crate) dragging: Option<Dragging>,
     /// Whether a drag over the slide in the normal view takes away the part of a stroke it
     /// touches.
     pub(crate) erasing: bool,
@@ -370,8 +336,13 @@ impl InkEditor {
 
     /// The box around the picked strokes of the presentation, in slide pixels.
     pub(crate) fn picked_box(&mut self, deck: &Arc<Deck>) -> Option<Rect> {
-        let picks: Vec<(usize, String, usize)> = self
-            .picked
+        let picked = self.picks.picked.clone();
+        self.picked_box_of(deck, &picked)
+    }
+
+    /// The box around the strokes of the presentation among `picked`, in slide pixels.
+    fn picked_box_of(&mut self, deck: &Arc<Deck>, picked: &[Picked]) -> Option<Rect> {
+        let picks: Vec<(usize, String, usize)> = picked
             .iter()
             .filter_map(|p| match p {
                 Picked::Deck {
@@ -400,7 +371,7 @@ impl InkEditor {
 
     /// The picked strokes of the presentation, each with its part and place in it.
     pub(crate) fn picked_deck(&self) -> Vec<(usize, String, usize)> {
-        Self::picked_deck_of(&self.picked)
+        Self::picked_deck_of(&self.picks.picked)
     }
 
     /// The strokes of the presentation among `picked`, each with its part and place in it.
@@ -420,7 +391,7 @@ impl InkEditor {
 
     /// Drops the picks whose slide or stroke is gone from `deck`.
     pub(crate) fn keep_pick(&mut self, deck: &Arc<Deck>, shown: usize) {
-        let picked = std::mem::take(&mut self.picked);
+        let picked = std::mem::take(&mut self.picks.picked);
         let kept = picked
             .into_iter()
             .filter(|p| match p {
@@ -438,7 +409,7 @@ impl InkEditor {
                 Picked::Show { .. } => true,
             })
             .collect();
-        self.picked = kept;
+        self.picks.picked = kept;
     }
 
     /// One step changing several parts of the slide `slide` of `deck`: `change` gets every part
@@ -869,7 +840,7 @@ impl InkEditor {
         let Some(step) = self.undo.pop() else {
             return false;
         };
-        self.picked.clear();
+        self.picks.picked.clear();
         let mut step = step;
         let mut olds = Vec::new();
         for change in &mut step.parts {
@@ -891,7 +862,7 @@ impl InkEditor {
         let Some(step) = self.redo.pop() else {
             return false;
         };
-        self.picked.clear();
+        self.picks.picked.clear();
         let mut step = step;
         let mut olds = Vec::new();
         for change in &mut step.parts {
@@ -923,7 +894,7 @@ impl InkEditor {
         self.refused = true;
         self.drew.clear();
         self.awaiting = None;
-        self.picked.clear();
+        self.picks.picked.clear();
         self.placed = None;
     }
 
@@ -940,7 +911,8 @@ impl InkEditor {
             self.erase_picks.clear();
         }
         let gone = |s: &Step| rebuilt(s.slide);
-        self.picked
+        self.picks
+            .picked
             .retain(|p| !matches!(p, Picked::Deck { slide, .. } if rebuilt(*slide)));
         self.undo.retain(|s| !gone(s));
         self.redo.retain(|s| !gone(s));
@@ -963,15 +935,6 @@ fn push_bounded(list: &mut Vec<Step>, step: Step) {
     while points > HISTORY_POINTS && list.len() > 1 {
         points -= list.remove(0).points();
     }
-}
-
-/// A trace's points in slide pixels.
-pub(crate) fn px_points(trace: &InkTrace) -> Vec<Pos2> {
-    trace
-        .points
-        .iter()
-        .map(|p| pos2((p.x / EMU_PER_PX) as f32, (p.y / EMU_PER_PX) as f32))
-        .collect()
 }
 
 /// A trace the part eraser works on: the trace, its points in slide pixels once an eraser came
@@ -1202,10 +1165,55 @@ pub(crate) fn rewidthed(brush: &InkBrush, width: Width) -> InkBrush {
     }
 }
 
+impl SavedInk for InkEditor {
+    fn has_clip(&self) -> bool {
+        !self.clipboard.is_empty()
+    }
+
+    fn holds_ink(&self) -> bool {
+        InkEditor::holds_ink(self)
+    }
+
+    fn parts(&mut self, deck: &Arc<Deck>, slide: usize) -> &[PlacedInk] {
+        InkEditor::parts(self, deck, slide)
+    }
+
+    fn stroke_at(
+        &mut self,
+        deck: &Arc<Deck>,
+        slide: usize,
+        at: Pos2,
+        reach: f32,
+    ) -> Option<Picked> {
+        self.deck_stroke_at(deck, slide, at, reach)
+    }
+
+    fn picked_box(&mut self, deck: &Arc<Deck>, picked: &[Picked]) -> Option<Rect> {
+        self.picked_box_of(deck, picked)
+    }
+
+    fn erase_pick(&mut self, deck: &Arc<Deck>, slide: usize, at: Pos2, reach: f32) {
+        InkEditor::erase_pick(self, deck, slide, at, reach);
+    }
+
+    fn take_erase_picks(&mut self) -> Vec<(String, usize)> {
+        InkEditor::take_erase_picks(self)
+    }
+
+    fn erase_along(&mut self, at: Pos2) {
+        InkEditor::erase_along(self, at);
+    }
+
+    fn take_erase_path(&mut self) -> Vec<Pos2> {
+        InkEditor::take_erase_path(self)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::show_ink::HIGHLIGHTER_YELLOW;
+    use egui::pos2;
+    use slideglance_panels::show::strokes::HIGHLIGHTER_YELLOW;
 
     fn trace(y: f64) -> InkTrace {
         InkTrace {
@@ -1485,19 +1493,22 @@ mod tests {
     #[test]
     fn picked_ink_of_a_slide_rebuilt_from_outside_is_let_go() {
         let mut e = InkEditor {
-            picked: vec![
-                picked_on(0, 0),
-                picked_on(1, 0),
-                Picked::Show {
-                    key: "s".into(),
-                    index: 0,
-                },
-            ],
+            picks: InkPicks {
+                picked: vec![
+                    picked_on(0, 0),
+                    picked_on(1, 0),
+                    Picked::Show {
+                        key: "s".into(),
+                        index: 0,
+                    },
+                ],
+                ..InkPicks::default()
+            },
             ..InkEditor::default()
         };
         e.forget_changed(false, &[1]);
         assert_eq!(e.picked_deck(), [(0, "ink/ink0.xml".to_string(), 0)]);
-        assert_eq!(e.picked.len(), 2, "the show's stroke stays");
+        assert_eq!(e.picks.picked.len(), 2, "the show's stroke stays");
         e.own = Some(0);
         e.forget_changed(false, &[0]);
         assert_eq!(
@@ -1507,7 +1518,7 @@ mod tests {
         );
         e.forget_changed(true, &[]);
         assert!(e.picked_deck().is_empty(), "every slide rebuilt");
-        assert_eq!(e.picked.len(), 1, "the show's stroke stays");
+        assert_eq!(e.picks.picked.len(), 1, "the show's stroke stays");
     }
 
     /// Another presentation shown lets go of every step, every pick and every request.
@@ -1517,11 +1528,11 @@ mod tests {
         e.add(0, vec![trace(0.0)]);
         e.next().unwrap();
         e.answered(Some(&["ink/ink1.xml".to_string()]));
-        e.picked = vec![picked_on(0, 0)];
+        e.picks.picked = vec![picked_on(0, 0)];
         assert!(e.can_undo());
         e.reset();
         assert!(!e.can_undo() && !e.can_redo());
-        assert!(e.picked.is_empty());
+        assert!(e.picks.picked.is_empty());
         assert!(e.idle(), "nothing is asked of the session");
     }
 
@@ -1533,12 +1544,12 @@ mod tests {
             e.add(0, vec![trace(i as f64)]);
             e.next().unwrap();
             e.answered(Some(&[format!("ink/ink{i}.xml")]));
-            e.picked.push(picked_on(0, 0));
+            e.picks.picked.push(picked_on(0, 0));
             assert!(e.undo.len() <= HISTORY_LIMIT);
             // The edit was this window's own; the next build of the slide is from outside.
             e.forget_changed(false, &[0]);
             e.forget_changed(false, &[0]);
-            assert!(e.picked.is_empty(), "the picks went with the rebuild");
+            assert!(e.picks.picked.is_empty(), "the picks went with the rebuild");
             assert!(e.undo.is_empty(), "so did the steps of the slide");
         }
         assert!(e.drew.is_empty());

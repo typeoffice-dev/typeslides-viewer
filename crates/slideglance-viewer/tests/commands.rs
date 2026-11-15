@@ -1103,15 +1103,19 @@ const SOURCES: &[(&str, &str)] = &[
     ("hiding.rs", include_str!("../src/hiding.rs")),
     ("pdf.rs", include_str!("../src/pdf.rs")),
     ("shortcuts.rs", include_str!("../src/shortcuts.rs")),
-    ("show.rs", include_str!("../src/show.rs")),
+    ("show_host.rs", include_str!("../src/show_host.rs")),
+    (
+        "panels show/view.rs",
+        include_str!("../../slideglance-panels/src/show/view.rs"),
+    ),
     ("sorter.rs", include_str!("../src/sorter.rs")),
     (
         "components/mod.rs",
         include_str!("../src/components/mod.rs"),
     ),
     (
-        "components/command_button.rs",
-        include_str!("../src/components/command_button.rs"),
+        "panels widgets/command_button.rs",
+        include_str!("../../slideglance-panels/src/widgets/command_button.rs"),
     ),
     (
         "components/shortcut_sheet.rs",
@@ -1143,7 +1147,13 @@ const ACTIONS: &[(&str, &[(&str, &str)])] = &[
     (".request_open(", &[]),
     ("page = Some(", &[]),
     ("ViewportCommand::Close", &[]),
-    (".set_view(", &[]),
+    (
+        ".set_view(",
+        &[(
+            "show_host.rs",
+            "the viewer's show behaviour hands the command to the shared show it wraps",
+        )],
+    ),
     (
         "canvas.zoom = ",
         &[(
@@ -1151,14 +1161,32 @@ const ACTIONS: &[(&str, &[(&str, &str)])] = &[
             "a presentation opens at the last zoom when the settings ask for it",
         )],
     ),
-    (".step_to_end(", &[]),
-    (".advance(", &[]),
+    (
+        ".step_to_end(",
+        &[(
+            "show_host.rs",
+            "the viewer's show behaviour hands the command to the shared show it wraps",
+        )],
+    ),
+    (
+        ".advance(",
+        &[(
+            "show_host.rs",
+            "the viewer's show behaviour hands the command to the shared show it wraps",
+        )],
+    ),
     (
         ".end_show(",
-        &[(
-            "show.rs",
-            "a show ends when another view is set and when it steps past its end",
-        )],
+        &[
+            (
+                "show_host.rs",
+                "the viewer's show behaviour hands the command to the shared show it wraps",
+            ),
+            (
+                "panels show/view.rs",
+                "a show ends when another view is set and when it steps past its end",
+            ),
+        ],
     ),
     (
         ".go_to(",
@@ -1246,13 +1274,7 @@ fn every_entry_point_runs_a_command_through_dispatch() {
     // The places a command is pressed or typed hand it to Viewer::run.
     for (file, entry) in [
         ("dispatch.rs", "self.run(&ctx, command)"),
-        ("show.rs", "self.slide_pressed(ctx)"),
-        (
-            "dispatch.rs",
-            ".is_some_and(|command| self.run(ctx, command))",
-        ),
-        ("show.rs", "self.run(ui.ctx(), command)"),
-        ("show.rs", "self.run(&ctx, command)"),
+        ("show_host.rs", "self.run(ctx, command)"),
         ("normal.rs", "Some(Pressed::Command(command)) => {"),
         ("normal.rs", "StatusPress::Command(command) => {"),
         ("normal.rs", "self.run(ctx, command)"),

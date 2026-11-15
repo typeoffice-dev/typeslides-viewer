@@ -21,16 +21,14 @@ local_fs.rs | files
 media.rs | files
 normal.rs | availability
 pptx_export.rs | device
-presenter.rs | clock
 reason.rs | files
 refusal.rs | threads
 settings.rs | availability
 settings_fonts.rs | availability
 settings_show.rs | availability
 settings_ui.rs | availability
+show_host.rs | files
 shell.rs | files
-show.rs | files
-show_pen.rs | test
 stepped.rs | threads
 unlocking.rs | files
 variants.rs | threads

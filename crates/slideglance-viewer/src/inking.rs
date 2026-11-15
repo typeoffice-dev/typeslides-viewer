@@ -14,12 +14,9 @@ use std::sync::Arc;
 use egui::{Context, Pos2, Rect, Response, Ui, pos2};
 use slideglance_canvas::SlideTransform;
 use slideglance_doc::InkEditError;
-use slideglance_l10n::Localizer;
 use slideglance_l10n::{Args, Message};
 use slideglance_look::tokens::show::INK_COLORS;
-use slideglance_look::widgets::{
-    DialogButton, DialogKind, DialogOutcome, DialogSpec, Label, MenuKind, MessageKind,
-};
+use slideglance_look::widgets::{DialogOutcome, MenuKind, MessageKind};
 use slideglance_model::deck::Deck;
 use slideglance_model::ink::{InkPoint, InkRasterOp, InkTrace};
 use slideglance_render::slide_size;
@@ -29,17 +26,19 @@ use crate::components::InkPick;
 use crate::frameless::{FrameEvent, InkTarget};
 use crate::hosts::ViewerDialog;
 use crate::ink_edit::{
-    EMU_PER_PX, InkEditor, PASTE_OFFSET_EMU, PICK_REACH_PX, Picked, erase_segments, erase_traces,
-    kept_parts, now_ms, recoloured, rewidthed,
+    EMU_PER_PX, InkEditor, PASTE_OFFSET_EMU, PICK_REACH_PX, erase_segments, erase_traces,
+    kept_parts, recoloured, rewidthed,
 };
-use crate::ink_select::{Dragging, HANDLE_REACH, start};
 use crate::keys::{
-    VIEWER_INK_FAILED, VIEWER_INK_FULL, VIEWER_INK_MEMORY, VIEWER_SHOW_KEEP_INK,
-    VIEWER_SHOW_KEEP_INK_DETAIL, VIEWER_SHOW_KEEP_INK_NO, VIEWER_SHOW_KEEP_INK_YES,
-    VIEWER_SIGNATURE_DROPPED,
+    VIEWER_INK_FAILED, VIEWER_INK_FULL, VIEWER_INK_MEMORY, VIEWER_SIGNATURE_DROPPED,
 };
-use crate::show_ink::{InkColor, ShowInk, Stroke, Width};
 use crate::{Viewer, reason};
+use slideglance_panels::show::Picked;
+pub(crate) use slideglance_panels::show::ink::geometry::slide_height_emu;
+use slideglance_panels::show::ink::select::{Dragging, HANDLE_REACH, start};
+use slideglance_panels::show::platform::now_ms;
+use slideglance_panels::show::strokes::{InkColor, ShowInk, Stroke, Width};
+use slideglance_panels::show::{keep_ink_body, keep_ink_spec};
 
 /// What the text a copy of ink puts on the platform's clipboard starts with.
 pub(crate) const INK_CLIPBOARD_TEXT: &str = "SlideGlance ink";
@@ -53,24 +52,6 @@ pub(crate) fn rgb_of(color: InkColor) -> [u8; 3] {
         }
         InkColor::Rgb(r, g, b) => [r, g, b],
     }
-}
-
-/// The keep prompt (PowerPoint 16.114's, measured): its question as the title, 「아니요」 and
-/// 「예」, 「예」 the primary button.
-pub(crate) fn keep_spec(l10n: &Localizer) -> DialogSpec {
-    DialogSpec {
-        title: l10n.text(VIEWER_SHOW_KEEP_INK),
-        kind: DialogKind::Question,
-        buttons: vec![
-            DialogButton::secondary(l10n.text(VIEWER_SHOW_KEEP_INK_NO)),
-            DialogButton::primary(l10n.text(VIEWER_SHOW_KEEP_INK_YES)),
-        ],
-    }
-}
-
-/// Draws what the keep prompt says beside its question: what each answer does with the ink.
-pub(crate) fn keep_body(ui: &mut Ui, l10n: &Localizer) {
-    ui.add(Label::new(l10n.text(VIEWER_SHOW_KEEP_INK_DETAIL)).wrap());
 }
 
 /// What a frameless viewer's host is told of how the session answered an ink edit.
@@ -100,11 +81,6 @@ fn ink_event(slide: Option<usize>, result: &Result<InkSaved, SessionError>) -> F
             message: e.to_string(),
         },
     }
-}
-
-/// The height of the slides of `deck`, in EMU.
-pub(crate) fn slide_height_emu(deck: &Deck) -> f64 {
-    slide_size(deck).1 * EMU_PER_PX
 }
 
 impl Viewer {
@@ -243,10 +219,12 @@ impl Viewer {
             return;
         }
         let (look, l10n) = (&self.look, &self.l10n);
-        let outcome =
-            self.hosts
-                .dialogs
-                .show(ctx, look, |_| keep_spec(l10n), |_, ui| keep_body(ui, l10n));
+        let outcome = self.hosts.dialogs.show(
+            ctx,
+            look,
+            |_| keep_ink_spec(l10n),
+            |_, ui| keep_ink_body(ui, l10n),
+        );
         let keep = match outcome {
             Some(DialogOutcome::Pressed(_, 1)) => true,
             Some(DialogOutcome::Pressed(..) | DialogOutcome::Dismissed(_)) => false,
@@ -262,39 +240,14 @@ impl Viewer {
     /// Acts on the answer to the keep prompt: keeps the show's ink in the presentation or
     /// drops it, and ends the show.
     pub(crate) fn answer_keep_ink(&mut self, keep: bool) {
-        self.keep_show_ink(keep);
-        self.finish_show();
-    }
-
-    /// Keeps the show's ink in the presentation (`keep`) or drops it: each slide's strokes
-    /// one content part of that slide.
-    pub(crate) fn keep_show_ink(&mut self, keep: bool) {
-        let Some(deck) = self.deck_arc() else {
-            return;
-        };
-        let Some(show) = self.show.as_mut() else {
-            return;
-        };
-        let taken = show.ink.ink.take_all();
-        if !keep {
-            return;
-        }
-        let height = slide_height_emu(&deck);
-        for (key, strokes) in taken {
-            let Some(slide) = deck.slides.iter().position(|s| s.key == key) else {
-                continue;
-            };
-            // One edit per slide: its highlighter's part and its pen's.
-            self.ink
-                .add_parts(slide, kept_parts(&strokes, height, rgb_of));
-        }
+        self.finish_show(keep);
     }
 
     /// 「잉크 실행 취소」: in a show the show's own last change of its ink first, then the window's
     /// last edit of the presentation's ink.
     pub(crate) fn undo_ink(&mut self) -> bool {
         if self.holds_strokes().is_some_and(|t| t.ink.can_undo()) {
-            self.ink.picked.clear();
+            self.ink.picks.picked.clear();
             return self.tools_mut().and_then(|t| t.ink.undo()).is_some();
         }
         self.ink.undo()
@@ -313,7 +266,7 @@ impl Viewer {
     /// 「잉크 다시 실행」: the show's own change undone last first, then the window's.
     pub(crate) fn redo_ink(&mut self) -> bool {
         if self.holds_strokes().is_some_and(|t| t.ink.can_redo()) {
-            self.ink.picked.clear();
+            self.ink.picks.picked.clear();
             return self.tools_mut().and_then(|t| t.ink.redo()).is_some();
         }
         self.ink.redo()
@@ -322,7 +275,7 @@ impl Viewer {
     /// Deletes the strokes picked: the show's, and the presentation's in one edit (a part goes
     /// with its last trace).
     pub(crate) fn delete_picked_ink(&mut self) -> bool {
-        let picked = std::mem::take(&mut self.ink.picked);
+        let picked = std::mem::take(&mut self.ink.picks.picked);
         self.change_strokes(
             &picked,
             |strokes, indices| {
@@ -345,7 +298,7 @@ impl Viewer {
     /// Gives the strokes picked the colour at `index` of the pen's colours, a highlighter's too.
     pub(crate) fn recolour_picked(&mut self, index: usize) -> bool {
         let rgb = rgb_of(InkColor::Menu(index));
-        let picked = self.ink.picked.clone();
+        let picked = self.ink.picks.picked.clone();
         self.change_strokes(
             &picked,
             |strokes, indices| {
@@ -367,7 +320,7 @@ impl Viewer {
 
     /// Gives the strokes picked the width `width`.
     pub(crate) fn rewidth_picked(&mut self, width: Width) -> bool {
-        let picked = self.ink.picked.clone();
+        let picked = self.ink.picks.picked.clone();
         self.change_strokes(
             &picked,
             |strokes, indices| {
@@ -395,7 +348,7 @@ impl Viewer {
             return false;
         };
         let height = slide_size(&deck).1 as f32;
-        let picked = self.ink.picked.clone();
+        let picked = self.ink.picks.picked.clone();
         self.change_strokes(
             &picked,
             |strokes, indices| {
@@ -496,7 +449,7 @@ impl Viewer {
         }
         let height = slide_height_emu(&deck);
         if let Some(tools) = self.show_ink() {
-            for p in &self.ink.picked {
+            for p in &self.ink.picks.picked {
                 if let Picked::Show { key, index } = p
                     && let Some(stroke) = tools.ink.strokes(key).get(*index)
                 {
@@ -640,7 +593,7 @@ impl Viewer {
         self.ink.keep_pick(&deck, index);
         let holds_ink = !self.ink.parts(&deck, index).is_empty();
         // An eraser's ring is drawn over a slide with no ink as well.
-        if !holds_ink && self.ink.picked.is_empty() && !self.ink.erasing {
+        if !holds_ink && self.ink.picks.picked.is_empty() && !self.ink.erasing {
             return;
         }
         let scale = t.scale.max(f32::EPSILON);
@@ -670,7 +623,7 @@ impl Viewer {
                 .map(|r| Rect::from_min_max(to_screen(r.min), to_screen(r.max)))
         };
         let picked = screen_box(&mut self.ink);
-        let preview = match (&self.ink.dragging, picked) {
+        let preview = match (&self.ink.picks.dragging, picked) {
             (Some(d), Some(r)) => Some(d.preview(r)),
             _ => picked,
         };
@@ -686,7 +639,7 @@ impl Viewer {
                         .filter(|_| erasing)
                         .map(|p| (p, self.part_eraser_reach())),
                 )
-                .sense(erasing || hit.is_some() || over_pick || self.ink.dragging.is_some()),
+                .sense(erasing || hit.is_some() || over_pick || self.ink.picks.dragging.is_some()),
         );
         if erasing {
             // The eraser's press is read from the frame's events, as the drawing tools' are: its
@@ -730,19 +683,20 @@ impl Viewer {
                 let over_origin = picked.is_some_and(|r| r.expand(HANDLE_REACH).contains(origin));
                 let mut boxed = picked;
                 if !over_origin && let Some(h) = grabbed {
-                    self.ink.picked = vec![h];
+                    self.ink.picks.picked = vec![h];
                     boxed = screen_box(&mut self.ink);
                 }
-                self.ink.dragging =
+                self.ink.picks.dragging =
                     start(origin, boxed, false).map(|drag| Dragging { drag, to: p });
             }
-            if let (Some(d), Some(p)) =
-                (self.ink.dragging.as_mut(), response.interact_pointer_pos())
-            {
+            if let (Some(d), Some(p)) = (
+                self.ink.picks.dragging.as_mut(),
+                response.interact_pointer_pos(),
+            ) {
                 d.to(p);
             }
             if response.drag_stopped()
-                && let Some(d) = self.ink.dragging.take()
+                && let Some(d) = self.ink.picks.dragging.take()
             {
                 if d.moves() {
                     let d = &d;
@@ -750,22 +704,23 @@ impl Viewer {
                 }
             } else if response.clicked() || response.secondary_clicked() {
                 match (hit, shift && response.clicked()) {
-                    (Some(h), true) => match self.ink.picked.iter().position(|q| *q == h) {
+                    (Some(h), true) => match self.ink.picks.picked.iter().position(|q| *q == h) {
                         Some(i) => {
-                            self.ink.picked.remove(i);
+                            self.ink.picks.picked.remove(i);
                         }
-                        None => self.ink.picked.push(h),
+                        None => self.ink.picks.picked.push(h),
                     },
                     (hit, _) if hit.is_some() || !over_pick => {
-                        self.ink.picked = hit.into_iter().collect();
+                        self.ink.picks.picked = hit.into_iter().collect();
                     }
                     _ => {}
                 }
                 self.deck_view.canvas.edit.clear();
             }
         }
-        if !self.ink.picked.is_empty() {
-            self.ink_menu(&response, MenuKind::Light);
+        if !self.ink.picks.picked.is_empty() {
+            let ctx = ui.ctx().clone();
+            self.with_show(Some(&ctx), |cx| cx.ink_menu(&response, MenuKind::Light));
         }
     }
 }

@@ -7,8 +7,8 @@ use std::collections::BTreeSet;
 use slideglance_canvas::{ZOOM_STEPS, Zoom};
 use slideglance_playback::{MediaKind, PlayerId, Position};
 
-use crate::show_ink::{Blank, Tool};
 use slideglance_model::ink::InkEffect;
+use slideglance_panels::show::strokes::{Blank, Tool};
 
 use super::InkState;
 use crate::commands::Command;
@@ -344,10 +344,7 @@ impl Viewer {
             Tool::Zoom => "zoom",
         });
         let media = self
-            .show
-            .as_ref()
-            .map(|s| s.playback.media_states())
-            .unwrap_or_default()
+            .show_media()
             .into_iter()
             .map(|m| ShowMedia {
                 id: player_name(&m.id),

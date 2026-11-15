@@ -1,7 +1,9 @@
 //! The normal view: the toolbar and the status bar (each laid out by the command table), the
 //! slide list and the slide, and the find across the slides.
 
+use crate::show_host::command_of;
 use slideglance_panels::keys::VIEWER_SLIDE_POSITION;
+use slideglance_panels::show::replayed_deck;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -45,8 +47,8 @@ use crate::keys::{
 };
 use crate::keys::{
     VIEWER_FONTS_INSTALLED_TURN_OFF, VIEWER_SLIDES_BUILD_FAILED_TITLE,
-    VIEWER_SLIDES_BUILD_FAILED_TITLE__HINT, VIEWER_SLIDES_FAILED_TITLE,
-    VIEWER_SLIDES_OPEN_IN_EDITOR, VIEWER_STATUS_FONTS_INSTALLED, VIEWER_STATUS_FONTS_SUBSTITUTED,
+    VIEWER_SLIDES_BUILD_FAILED_TITLE__HINT, VIEWER_SLIDES_OPEN_IN_EDITOR,
+    VIEWER_STATUS_FONTS_INSTALLED, VIEWER_STATUS_FONTS_SUBSTITUTED,
 };
 #[cfg(target_arch = "wasm32")]
 use crate::keys::{
@@ -58,6 +60,7 @@ use crate::reason;
 use crate::refusal::ReadingBar;
 use crate::{THUMBNAIL_WIDTH, View, Viewer};
 use slideglance_panels::Shown;
+use slideglance_panels::keys::VIEWER_SLIDES_FAILED_TITLE;
 use slideglance_panels::{
     LIST_GAP, Panel, PanelEnv, SlideListAnswer, SlideListOptions, StatusAnswer, StatusCell,
     ZoomCell, ZoomStep, list_leading, slide_list, status_bar,
@@ -1001,7 +1004,7 @@ impl Viewer {
         // its words to copy them (viewer.md 「텍스트 선택과 복사」).
         let label = self.slide_label();
         // A slide whose ink is replayed is drawn without it.
-        let deck_now = self.replay_deck(&built.deck, self.deck_view.slide);
+        let deck_now = replayed_deck(self.replay.as_ref(), &built.deck, self.deck_view.slide);
         let playing = self.preview_drawn();
         let canvas = Canvas::new(&deck_now, self.deck_view.slide, &options)
             .mode(Mode::Read)
@@ -1116,14 +1119,20 @@ impl Viewer {
                 self.normal_ink(ui, &out.response, t);
                 self.draw_pending(ui, out.response.rect, slide_rect);
             }
-            self.draw_replay(ui, self.deck_view.slide, slide_rect, out.response.rect);
+            let ctx = ui.ctx().clone();
+            let shown = self.deck_view.slide;
+            self.with_show(Some(&ctx), |cx| {
+                cx.draw_replay(ui, shown, slide_rect, out.response.rect);
+            });
             self.animation_tags(ui, &t);
             // The ink bar and the view bar are the frame's: a host draws its own from the
             // state and runs the tool commands.
             if !self.frame.on {
-                let (command, _) = self.show_bars(ui.ctx(), out.response.rect, slide_rect, true);
-                if let Some(command) = command {
-                    self.run(ui.ctx(), command);
+                let area = out.response.rect;
+                let (slot, _) =
+                    self.with_show(Some(&ctx), |cx| cx.show_bars(&ctx, area, slide_rect, true));
+                if let Some(command) = slot.and_then(command_of) {
+                    self.run(&ctx, command);
                 }
             }
         }
@@ -1153,7 +1162,8 @@ impl Viewer {
             }
         });
         // Over the ruler the wheel turns the ruler and no slide.
-        let turns = match self.wheel_on_ruler(ui.ctx()) {
+        let ctx = ui.ctx().clone();
+        let turns = match self.with_show(Some(&ctx), |cx| cx.wheel_on_ruler(&ctx)) {
             true => Vec::new(),
             false => turns,
         };

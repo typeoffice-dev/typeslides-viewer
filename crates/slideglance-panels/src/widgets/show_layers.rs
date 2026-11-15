@@ -17,21 +17,21 @@ use slideglance_look::palette::colors_of;
 use slideglance_look::tokens::{LINE_WIDTH, menu, show};
 use slideglance_look::widgets::{MenuItem, MenuKind, menu_frame, menu_separator};
 
-use crate::ink_ruler::{self, Ruler};
-use crate::show_ink::{EFFECT_PENS, InkColor, Nib, Stroke as InkStroke};
+use crate::show::ink::ruler::{self, Ruler};
+use crate::show::strokes::{EFFECT_PENS, InkColor, Nib, Stroke as InkStroke};
 use slideglance_model::ink::{InkEffect, InkPoint, InkRasterOp, InkTip, InkTrace};
 
 /// The colour `color` draws in.
 /// The colour an effect pen draws in: its swatch's; the pencil draws in the pen's colour, which
 /// it is never asked for (black then).
-pub(crate) fn effect_color(effect: InkEffect) -> Color32 {
+pub fn effect_color(effect: InkEffect) -> Color32 {
     EFFECT_PENS
         .iter()
         .position(|e| *e == effect)
         .map_or(show::INK_COLORS[4], |i| show::EFFECT_COLORS[i])
 }
 
-pub(crate) fn ink_color(color: InkColor) -> Color32 {
+pub fn ink_color(color: InkColor) -> Color32 {
     match color {
         InkColor::Menu(i) => show::INK_COLORS
             .get(i)
@@ -59,11 +59,11 @@ pub struct InkLayer<'a> {
 
 /// The ruler to draw over the ink and what the screen reader calls it.
 #[derive(Clone)]
-pub(crate) struct RulerView {
-    pub(crate) ruler: Ruler,
+pub struct RulerView {
+    pub ruler: Ruler,
     /// A millimetre of the slide in slide heights.
-    pub(crate) mm: f32,
-    pub(crate) name: ScreenText,
+    pub mm: f32,
+    pub name: ScreenText,
 }
 
 impl<'a> InkLayer<'a> {
@@ -85,7 +85,7 @@ impl<'a> InkLayer<'a> {
 
     /// The ruler laid over the ink (viewer.md 「펜 보조 기능」 자).
     #[must_use]
-    pub(crate) fn ruler(mut self, ruler: Option<RulerView>) -> Self {
+    pub fn ruler(mut self, ruler: Option<RulerView>) -> Self {
         self.ruler = ruler;
         self
     }
@@ -239,13 +239,13 @@ fn draw_ruler(painter: &Painter, slide: Rect, view: &RulerView) -> Rect {
         Stroke::new(LINE_WIDTH, ink),
     ));
     let (axis, normal) = (ruler.axis(), ruler.normal());
-    let half = ink_ruler::THICKNESS / 2.0;
+    let half = ruler::THICKNESS / 2.0;
     let min_gap = 3.0 / h.max(1.0);
     let numbers = view.mm * 10.0 * h >= 24.0;
-    let number_font = FontId::proportional(ink_ruler::THICKNESS * h * show::RULER_NUMBER);
-    for (offset, tick) in ink_ruler::marks(view.mm, min_gap) {
-        let along = offset - ink_ruler::LENGTH / 2.0;
-        let long = ink_ruler::THICKNESS * show::RULER_MARKS[tick];
+    let number_font = FontId::proportional(ruler::THICKNESS * h * show::RULER_NUMBER);
+    for (offset, tick) in ruler::marks(view.mm, min_gap) {
+        let along = offset - ruler::LENGTH / 2.0;
+        let long = ruler::THICKNESS * show::RULER_MARKS[tick];
         for side in [-1.0_f32, 1.0] {
             let base = ruler.center + axis * along + normal * (side * half);
             let tip = base - normal * (side * long);
@@ -257,7 +257,7 @@ fn draw_ruler(painter: &Painter, slide: Rect, view: &RulerView) -> Rect {
         if tick == 2 && numbers {
             let at = ruler.center
                 + axis * along
-                + normal * (-half + ink_ruler::THICKNESS * (show::RULER_MARKS[2] + 0.2));
+                + normal * (-half + ruler::THICKNESS * (show::RULER_MARKS[2] + 0.2));
             painter.text(
                 to_screen(at),
                 Align2::CENTER_CENTER,
@@ -271,7 +271,7 @@ fn draw_ruler(painter: &Painter, slide: Rect, view: &RulerView) -> Rect {
         to_screen(ruler.center),
         Align2::CENTER_CENTER,
         format!("{}°", ruler.degrees()),
-        FontId::proportional(ink_ruler::THICKNESS * h * show::RULER_ANGLE),
+        FontId::proportional(ruler::THICKNESS * h * show::RULER_ANGLE),
         ink,
     );
     bounds
@@ -280,7 +280,7 @@ fn draw_ruler(painter: &Painter, slide: Rect, view: &RulerView) -> Rect {
 /// The ink a replay has drawn so far over the slide standing at `slide` (viewer.md 「잉크 재생」):
 /// each stroke of the presentation as far as `share` of its length, in its own brush. `height`
 /// is the slide's height in EMU, which the strokes' points are laid out in.
-pub(crate) struct ReplayLayer<'a> {
+pub struct ReplayLayer<'a> {
     slide: Rect,
     clip: Rect,
     strokes: &'a [(InkTrace, f64)],
@@ -289,12 +289,7 @@ pub(crate) struct ReplayLayer<'a> {
 
 impl<'a> ReplayLayer<'a> {
     #[must_use]
-    pub(crate) fn new(
-        slide: Rect,
-        clip: Rect,
-        strokes: &'a [(InkTrace, f64)],
-        height: f64,
-    ) -> Self {
+    pub fn new(slide: Rect, clip: Rect, strokes: &'a [(InkTrace, f64)], height: f64) -> Self {
         ReplayLayer {
             slide,
             clip,
@@ -536,7 +531,7 @@ impl Widget for InkPick {
 
 /// The selection-colour outline around the picked strokes' box `rect` and its four resize
 /// handles (viewer.md 「치수」 고른 잉크, 크기 조절 핸들).
-pub(crate) fn ink_pick(painter: &Painter, rect: Rect) {
+pub fn ink_pick(painter: &Painter, rect: Rect) {
     let color = colors_of(painter.ctx()).select;
     painter.rect_stroke(
         rect,
@@ -564,7 +559,7 @@ pub(crate) fn ink_pick(painter: &Painter, rect: Rect) {
 
 /// The lasso a drag draws through `points` (screen points): a dashed line in the selection
 /// colour (viewer.md 「치수」 올가미).
-pub(crate) fn ink_lasso(painter: &Painter, points: &[Pos2]) {
+pub fn ink_lasso(painter: &Painter, points: &[Pos2]) {
     if points.len() < 2 {
         return;
     }
