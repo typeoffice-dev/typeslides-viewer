@@ -56,6 +56,7 @@ const TURN_STEP: f64 = 15.0;
 /// 16.114 grew a shape 120 pt wide to 132 pt about its centre per press, at any zoom and with no
 /// speeding up while the key is held.
 pub const SCALE_STEP: f64 = 1.1;
+pub use context::Asked;
 pub use drag::{Drag, Dragged};
 pub use linked::{LinkKind, LinkedText};
 pub use nudge::Nudge;
@@ -194,6 +195,9 @@ pub struct EditState {
     /// Whether a draw is armed: the next press starts drawing what the caller inserts
     /// ([`EditState::start_draw`]) instead of selecting.
     pub armed: bool,
+    /// What the owner asked of the words outside a pointer or a key ([`EditState::ask`]),
+    /// answered at the next draw.
+    pub asked: Option<Asked>,
 }
 
 /// Every [`Intent::Replace`] asked for and not settled ([`EditState::settle`]), oldest first.

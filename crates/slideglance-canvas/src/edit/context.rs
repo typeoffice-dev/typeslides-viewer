@@ -10,7 +10,23 @@
 use super::{EditState, Intent, Trigger, inside_element};
 use crate::hit::{Answers, Target};
 
+/// What the owner of the deck asks of edit mode outside a pointer or a key, from a menu row:
+/// entering the words of the one element selected with the caret at their end (「텍스트 편집」,
+/// as Enter does) or leaving the words being edited with the element kept selected (「텍스트
+/// 편집 끝내기」, as Escape does). The canvas answers at its next draw, where the slide's
+/// answers are at hand, through the same path as the key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Asked {
+    EnterWords,
+    LeaveWords,
+}
+
 impl EditState {
+    /// Asks for `asked` at the next draw.
+    pub fn ask(&mut self, asked: Asked) {
+        self.asked = Some(asked);
+    }
+
     /// A secondary press at the slide point `at` in edit mode; `target` is the element it landed
     /// on. Hands back the selection it makes, if it changes one.
     pub fn context_press(
