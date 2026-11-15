@@ -1,0 +1,127 @@
+//! A draft: a value dragged on a slider is built as it moves, through the fast path, and
+//! becomes one step of the history only when it is let go.
+
+mod common;
+
+use common::{compare, deck_copy, session};
+use slideglance_session::{Change, Session, SourcePatch};
+
+const FILE: &str = "slides/one.tsx";
+
+fn text(s: &Session) -> String {
+    String::from_utf8(s.files().read(FILE).unwrap().to_vec()).unwrap()
+}
+
+/// The patch that writes `to` over the first `from` of the slide's source as it stands.
+fn replace(s: &Session, from: &str, to: &str) -> Change {
+    let source = text(s);
+    let start = source.find(from).unwrap();
+    Change::Patch(SourcePatch {
+        file: FILE.into(),
+        range: start..start + from.len(),
+        text: to.into(),
+    })
+}
+
+#[test]
+fn a_dragged_value_is_built_at_each_step_and_kept_as_one_step() {
+    let mut s = session();
+    let original = text(&s);
+    // Three steps of a drag, each written over the value the step before it wrote.
+    for (from, to) in [
+        ("매출 증가", "매출 증가 1"),
+        ("매출 증가 1", "매출 증가 12"),
+        ("매출 증가 12", "매출 증가 123"),
+    ] {
+        let change = replace(&s, from, to);
+        s.draft(&[change]).unwrap();
+        assert!(s.has_draft());
+        assert!(text(&s).contains(to));
+        compare(&s).unwrap();
+    }
+    assert_eq!(
+        s.history().depth(),
+        (0, 0),
+        "a draft records no step while it moves"
+    );
+    assert!(s.keep_draft().unwrap());
+    assert!(!s.has_draft());
+    assert_eq!(s.history().depth(), (1, 0), "a kept draft is one step");
+    assert!(text(&s).contains("매출 증가 123"));
+    compare(&s).unwrap();
+    assert!(s.undo().unwrap());
+    assert_eq!(text(&s), original, "one undo takes the whole drag back");
+    compare(&s).unwrap();
+    assert!(s.redo().unwrap());
+    assert!(text(&s).contains("매출 증가 123"));
+}
+
+#[test]
+fn a_dropped_draft_leaves_the_files_and_the_history_as_they_were() {
+    let mut s = session();
+    let original = text(&s);
+    let built = s.built().cloned();
+    let change = replace(&s, "매출 증가", "매출 감소");
+    s.draft(&[change]).unwrap();
+    assert_ne!(text(&s), original);
+    assert!(s.drop_draft().unwrap());
+    assert_eq!(text(&s), original);
+    assert_eq!(s.history().depth(), (0, 0));
+    assert_eq!(
+        s.built().cloned(),
+        built,
+        "the build is the one before the draft"
+    );
+    assert!(!s.drop_draft().unwrap(), "no draft is open any more");
+}
+
+#[test]
+fn a_draft_back_to_its_start_keeps_no_step() {
+    let mut s = session();
+    let there = replace(&s, "매출 증가", "매출 감소");
+    s.draft(&[there]).unwrap();
+    let back = replace(&s, "매출 감소", "매출 증가");
+    s.draft(&[back]).unwrap();
+    assert!(!s.keep_draft().unwrap(), "nothing changed in the end");
+    assert_eq!(s.history().depth(), (0, 0));
+}
+
+#[test]
+fn another_edit_keeps_an_open_draft_first() {
+    let mut s = session();
+    let original = text(&s);
+    let dragged = replace(&s, "매출 증가", "매출 감소");
+    s.draft(&[dragged]).unwrap();
+    let typed = replace(&s, "매출 감소", "매출 감소함");
+    let Change::Patch(typed) = typed else {
+        unreachable!()
+    };
+    s.edit(&[typed]).unwrap();
+    assert!(!s.has_draft());
+    assert_eq!(s.history().depth(), (2, 0), "the draft, then the edit");
+    s.undo().unwrap();
+    assert!(text(&s).contains("매출 감소") && !text(&s).contains("매출 감소함"));
+    s.undo().unwrap();
+    assert_eq!(text(&s), original);
+}
+
+#[test]
+fn a_draft_is_written_into_the_folder_only_when_it_is_kept() {
+    let root = deck_copy("draft-written");
+    let mut s = Session::open(&root, None).unwrap();
+    let on_disk = || std::fs::read_to_string(root.join(FILE)).unwrap();
+    let before = on_disk();
+    let change = replace(&s, "매출 증가", "매출 감소");
+    s.draft(&[change]).unwrap();
+    assert_eq!(on_disk(), before, "a draft writes nothing");
+    s.keep_draft().unwrap();
+    assert!(on_disk().contains("매출 감소"), "a kept draft is written");
+}
+
+#[test]
+fn a_viewing_session_takes_no_draft() {
+    let mut s = Session::view_files(common::deck_files(), slideglance_doc::ENTRY, None);
+    let change = replace(&s, "매출 증가", "매출 감소");
+    assert!(s.draft(&[change]).is_err());
+    assert!(!s.has_draft());
+}

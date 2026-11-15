@@ -1,5 +1,7 @@
-//! The checkbox of settings rows and dialogs (viewer.md 「위젯」 확인란).
+//! The checkbox of settings rows and dialogs (viewer.md 「위젯」 확인란), and its mixed state
+//! for a value several things hold differently.
 
+use egui::accesskit::Toggled;
 use egui::{
     Color32, CornerRadius, FontFamily, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui, Widget,
     WidgetInfo, pos2, vec2,
@@ -16,7 +18,9 @@ use crate::tokens::{DISABLED_OPACITY, LINE_WIDTH, PROSE_WIDTH, text};
 
 /// A checkbox toggling `checked`, labelled `text`, with an optional description under the
 /// label, wrapped at [`PROSE_WIDTH`] and given to screen readers as the checkbox's
-/// description. Checked, the box takes the accent colour with a white `checkmark`.
+/// description. Checked, the box takes the accent colour with a white `checkmark`. Mixed (the
+/// things it is about hold the value differently), the box takes the accent colour with a white
+/// bar, screen readers hear it as mixed, and a press checks it.
 #[derive(Debug)]
 pub struct Checkbox<'a> {
     look: &'a Look,
@@ -24,6 +28,7 @@ pub struct Checkbox<'a> {
     text: ScreenText,
     description: Option<ScreenText>,
     enabled: bool,
+    mixed: bool,
 }
 
 impl<'a> Checkbox<'a> {
@@ -36,7 +41,15 @@ impl<'a> Checkbox<'a> {
             text,
             description: None,
             enabled: true,
+            mixed: false,
         }
+    }
+
+    /// Shows the mixed state in place of `checked`: a press then checks it.
+    #[must_use]
+    pub fn mixed(mut self, mixed: bool) -> Self {
+        self.mixed = mixed;
+        self
     }
 
     /// Shows `description` under the label, as a settings row does.
@@ -94,9 +107,11 @@ impl Widget for Checkbox<'_> {
         };
         let (rect, mut response) = ui.allocate_exact_size(size, sense);
         if response.clicked() {
-            *self.checked = !*self.checked;
+            *self.checked = self.mixed || !*self.checked;
             response.mark_changed();
         }
+        // The state drawn is the one before the press, as the frame shows it.
+        let mixed = self.mixed && !response.changed();
         if ui.is_rect_visible(rect) {
             let first_line = if description.is_some() {
                 rect.top() + label.size().y / 2.0
@@ -113,7 +128,14 @@ impl Widget for Checkbox<'_> {
                 }
             };
             let radius = CornerRadius::same(RADIUS);
-            if *self.checked {
+            if mixed {
+                ui.painter()
+                    .rect_filled(box_rect, radius, dim(colors(ui).accent));
+                let bar =
+                    Rect::from_center_size(box_rect.center(), vec2(MIXED_BAR, LINE_WIDTH * 2.0));
+                ui.painter()
+                    .rect_filled(bar, CornerRadius::same(1), colors(ui).on_accent);
+            } else if *self.checked {
                 ui.painter()
                     .rect_filled(box_rect, radius, dim(colors(ui).accent));
                 let side = f32::from(IconSize::S12.points());
@@ -150,6 +172,11 @@ impl Widget for Checkbox<'_> {
         response.widget_info(move || {
             WidgetInfo::selected(Role::CheckBox, enabled, checked, name.clone())
         });
+        if mixed {
+            response.ctx.accesskit_node_builder(response.id, |node| {
+                node.set_toggled(Toggled::Mixed);
+            });
+        }
         if let Some(d) = &self.description {
             describe(&response, d);
         }

@@ -38,6 +38,7 @@ use crate::state::{BuildState, SourceState, State};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::watch::{DRAIN_INTERVAL, FolderWatch, Report, Waker};
 
+mod draft;
 mod held;
 mod hidden;
 mod preview;
@@ -203,6 +204,8 @@ pub struct Session {
     /// The files written since `source_index` was last brought to a tree: `None` once a build
     /// of every file came between.
     index_changed: Option<BTreeSet<String>>,
+    /// The change a drag shows before it is let go ([`Session::draft`]).
+    draft: Option<draft::Draft>,
 }
 
 /// What a locator names a viewed package's slides by (`slideglance_doc::DeckOrigin::Package`):
@@ -286,6 +289,7 @@ impl Session {
             browser: None,
             source_index: SourceIndex::default(),
             index_changed: None,
+            draft: None,
         }
     }
 
@@ -958,6 +962,7 @@ impl Session {
         at: Duration,
     ) -> Result<(), SessionError> {
         self.writable()?;
+        self.settle_draft()?;
         let back = patch.apply(&mut self.files)?;
         let touched = BTreeSet::from([patch.file.clone()]);
         if let Err(e) = self.write(&touched) {
@@ -982,6 +987,7 @@ impl Session {
         typing: &Typing<'_>,
     ) -> Result<(), SessionError> {
         self.writable()?;
+        self.settle_draft()?;
         if patches.is_empty() {
             return Ok(());
         }
@@ -1016,6 +1022,7 @@ impl Session {
     /// takes them back one at a time. The steps end the open typed run.
     pub fn type_composed(&mut self, words: &ComposedWords<'_>) -> Result<(), SessionError> {
         self.writable()?;
+        self.settle_draft()?;
         let Some(committed) = words.texts.last() else {
             return Ok(());
         };
@@ -1201,6 +1208,7 @@ impl Session {
     /// Undoes the latest step. `Ok(false)` when there is none.
     pub fn undo(&mut self) -> Result<bool, SessionError> {
         self.writable()?;
+        self.settle_draft()?;
         let Some(touched) = self.history.undo(&mut self.files)? else {
             return Ok(false);
         };
@@ -1211,6 +1219,7 @@ impl Session {
     /// Redoes the latest undone step. `Ok(false)` when there is none.
     pub fn redo(&mut self) -> Result<bool, SessionError> {
         self.writable()?;
+        self.settle_draft()?;
         let Some(touched) = self.history.redo(&mut self.files)? else {
             return Ok(false);
         };
@@ -1223,6 +1232,10 @@ impl Session {
     /// anything differed.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn sync(&mut self, paths: &BTreeSet<String>) -> Result<bool, SessionError> {
+        if self.root().is_none() {
+            return Ok(false);
+        }
+        self.settle_draft()?;
         let Some(root) = self.root() else {
             return Ok(false);
         };
@@ -1272,6 +1285,7 @@ impl Session {
         &mut self,
         files: BTreeMap<String, Option<Vec<u8>>>,
     ) -> Result<bool, SessionError> {
+        self.settle_draft()?;
         let mut changes = Vec::new();
         let mut lost = Vec::new();
         for (path, now) in files {
@@ -1576,6 +1590,7 @@ impl Session {
         origin: Origin,
         parts: Vec<Part>,
     ) -> Result<(), SessionError> {
+        self.settle_draft()?;
         let entry = Entry {
             origin,
             changes,
