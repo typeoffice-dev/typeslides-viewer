@@ -56,7 +56,7 @@ pub use answers::{
 pub use bars::{Bar, BarDrag, INK_BAR, INK_BAR_FIT, InkBarItem};
 pub use cx::{InkPicks, NormalInk, Picked, SavedInk, ShowCx, ShowOptions, ShowPrefs, TitleBarSpec};
 pub use keep::{keep_ink_body, keep_ink_spec};
-pub use links::Links;
+pub use links::{Follow, LinkRequest, Links, follow, open_web};
 pub use media_frame::{
     Caption, HostCommand, MediaFile, MediaHost, MediaKey, MediaKind, MediaState, PlayerId,
     shape_rect,

@@ -7,9 +7,15 @@
 use std::fmt;
 use std::sync::{Arc, Weak};
 
+use egui::Context;
+#[cfg(not(target_arch = "wasm32"))]
+use egui::OpenUrl;
+
 use slideglance_canvas::DrawnSlide;
-use slideglance_draw::Link;
+use slideglance_draw::{Link, Run, SlideJump};
 use slideglance_render::boxes::links::{LinkArea, link_areas};
+
+use super::web_address::WebAddress;
 
 /// The links of the slide shown and the link pressed this frame.
 ///
@@ -62,5 +68,88 @@ impl Links {
     /// The link pressed this frame, taken.
     pub fn take_pressed(&mut self) -> Option<Link> {
         self.pressed.take()
+    }
+}
+
+/// The schemes a link opens in the system's browser.
+const WEB_SCHEMES: [&str; 3] = ["http:", "https:", "mailto:"];
+
+/// What a pressed link asks the app for, beyond moving the show or opening a web page.
+#[derive(Clone, Debug, PartialEq)]
+pub enum LinkRequest {
+    /// A file, the path as the deck states it.
+    File { file: String },
+    /// Another presentation, at slide `slide` when the link names one.
+    Presentation { file: String, slide: Option<u32> },
+    /// A program to run, which no app runs.
+    Program(String),
+    /// A macro to run, which no app runs.
+    Macro(String),
+    /// An embedded object's action, which no app runs.
+    Verb,
+}
+
+/// What a press on a link asks for.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Follow {
+    /// A move through the show.
+    Jump(SlideJump),
+    /// A web page or a mail address, parsed and written out again, opened in the system's
+    /// browser.
+    Web(WebAddress),
+    /// A request the app answers with a dialog.
+    Ask(LinkRequest),
+    /// Nothing: a link whose scheme runs code (`javascript:`) is never followed.
+    Refused,
+}
+
+/// Opens the checked web address in a new tab. In a browser the tab gets no `window.opener` and
+/// no referrer (`noopener,noreferrer`): eframe 0.37.0's own opener is `window.open(url,
+/// "_blank")`, which passes neither, so a page a deck names could navigate the page that opened
+/// it. Elsewhere the system opens it.
+pub fn open_web(ctx: &Context, address: &WebAddress) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = ctx;
+        let opened = web_sys::window().map(|window| {
+            window.open_with_url_and_target_and_features(
+                address.as_str(),
+                "_blank",
+                "noopener,noreferrer",
+            )
+        });
+        if let Some(Err(e)) = opened {
+            web_sys::console::warn_1(&e);
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    ctx.open_url(OpenUrl::new_tab(address.as_str()));
+}
+
+/// What a press on `link` asks for. A URL that names no web scheme is a file, as
+/// PowerPoint opens a hyperlink to a document on the disk.
+pub fn follow(link: &Link) -> Follow {
+    if link.runs_code() {
+        return Follow::Refused;
+    }
+    match link {
+        Link::Slide(jump) => Follow::Jump(*jump),
+        Link::Url(url) => {
+            let lower = url.trim_start().to_ascii_lowercase();
+            if WEB_SCHEMES.iter().any(|s| lower.starts_with(s)) {
+                // An address that fails the check is not followed, and is no file either.
+                WebAddress::parse_link(url).map_or(Follow::Refused, Follow::Web)
+            } else {
+                Follow::Ask(LinkRequest::File { file: url.clone() })
+            }
+        }
+        Link::File(file) => Follow::Ask(LinkRequest::File { file: file.clone() }),
+        Link::Presentation { path, slide } => Follow::Ask(LinkRequest::Presentation {
+            file: path.clone(),
+            slide: slide.map(|s| s.get()),
+        }),
+        Link::Run(Run::Program(program)) => Follow::Ask(LinkRequest::Program(program.clone())),
+        Link::Run(Run::Macro(name)) => Follow::Ask(LinkRequest::Macro(name.clone())),
+        Link::Run(Run::OleVerb(_)) => Follow::Ask(LinkRequest::Verb),
     }
 }
