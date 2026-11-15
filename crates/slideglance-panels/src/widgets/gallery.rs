@@ -3,7 +3,9 @@
 //! (`UPDATE_SNAPSHOTS=1` writes them anew), and a widget this module defines but the catalogue
 //! or the gallery lacks fails a test.
 
+use std::cell::RefCell;
 use std::path::Path;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use egui::{Color32, ColorImage, Frame, Stroke, TextureHandle, TextureOptions, Theme, Ui, vec2};
@@ -21,9 +23,10 @@ use slideglance_render::boxes::search::SearchExcerpt;
 use slideglance_model::effects::{EffectClass, EffectStart};
 
 use super::{
-    AnimationTag, CATALOGUE, CommentsList, EffectAddList, EffectDetail, EffectItem, EffectItemRow,
-    EffectSettings, EffectTools, FindResults, NotesView, NumberPlace, PendingSlide, ResultRow,
-    SecondsField, SlideTile, ThreadCard, test_app_fonts, test_resources,
+    AnimationTag, CATALOGUE, CommentWriting, CommentsAnswer, CommentsList, DraftCard,
+    EffectAddList, EffectDetail, EffectItem, EffectItemRow, EffectSettings, EffectTools,
+    FindResults, NotesView, NumberPlace, PendingSlide, ResultRow, SecondsField, SlideTile,
+    ThreadCard, test_app_fonts, test_resources,
 };
 use crate::effect_edit_names;
 
@@ -33,6 +36,10 @@ const GALLERY: &[(&str, &[&str])] = &[
     ("viewer_find_results", &["FindResults"]),
     ("viewer_notes_view", &["NotesView"]),
     ("viewer_comments_list", &["CommentsList"]),
+    (
+        "viewer_comments_writing",
+        &["CommentsList", "CommentWriting", "DraftCard"],
+    ),
     (
         "viewer_animation_parts",
         &[
@@ -279,6 +286,99 @@ fn comments_list_snapshot() {
             });
     });
     h.snapshot("viewer_comments_list");
+}
+
+/// The pane of an app that writes comments, with a comment being written: 「새 메모」 before the
+/// steps, and the new comment's card above the threads holding the words typed so far.
+fn writing_pane(ui: &mut Ui, s: &mut State, draft: &mut String, answers: &mut Vec<CommentsAnswer>) {
+    let l10n = &s.l10n;
+    let text = |key: &'static str| l10n.text(Key::message(key));
+    let place = l10n.text_with(
+        Key::message("viewer-slides-location-slide"),
+        &Args::new().number("number", 3.0),
+    );
+    let cards = [ThreadCard {
+        author: "최도윤".to_owned(),
+        initials: Some("CD".to_owned()),
+        when: None,
+        place: place.clone(),
+        text: "요약을 고쳐 주세요.".to_owned(),
+        replies: Vec::new(),
+        resolved: false,
+    }];
+    Frame::new()
+        .fill(Surface::Pane.fill(colors(ui)))
+        .show(ui, |ui| {
+            ui.set_min_size(ui.available_size());
+            let list = CommentsList::new(
+                &s.look,
+                text("viewer-comments-pane-name"),
+                text("viewer-comments-close"),
+                [
+                    text("viewer-comments-previous"),
+                    text("viewer-comments-next"),
+                ],
+                &cards,
+                None,
+            )
+            .headless()
+            .writing(CommentWriting {
+                new_comment: text("viewer-comments-new"),
+                draft: Some(DraftCard {
+                    author: "박서연".to_owned(),
+                    initials: None,
+                    place,
+                    text: draft,
+                    field: text("viewer-comments-field"),
+                    post: text("viewer-comments-post"),
+                    cancel: text("viewer-comments-cancel"),
+                    focus: false,
+                }),
+            });
+            answers.extend(list.show(ui));
+        });
+}
+
+#[test]
+fn comments_writing_snapshot() {
+    let mut draft = "12%는 잠정치인가요?".to_owned();
+    let mut h = harness(320.0, 420.0, move |ui, s| {
+        writing_pane(ui, s, &mut draft, &mut Vec::new());
+    });
+    h.run();
+    h.snapshot("viewer_comments_writing");
+}
+
+/// 「게시」 waits for words; with words it answers `Post`, and 「취소」 answers `Cancel`.
+#[test]
+fn the_comment_written_is_posted_once_it_holds_words() {
+    let answers = Rc::new(RefCell::new(Vec::new()));
+    let words = Rc::new(RefCell::new(String::new()));
+    let (a, w) = (answers.clone(), words.clone());
+    let mut h = harness(320.0, 420.0, move |ui, s| {
+        let mut out = Vec::new();
+        writing_pane(ui, s, &mut w.borrow_mut(), &mut out);
+        a.borrow_mut().extend(out);
+    });
+    let post = h.state().l10n.text(Key::message("viewer-comments-post"));
+    let cancel = h.state().l10n.text(Key::message("viewer-comments-cancel"));
+    h.get_by_label(post.as_str()).click();
+    h.run();
+    assert!(
+        answers.borrow().is_empty(),
+        "an empty comment is not posted"
+    );
+    words.borrow_mut().push_str("확인했습니다");
+    h.run();
+    h.get_by_label(post.as_str()).click();
+    h.run();
+    assert_eq!(answers.borrow().as_slice(), [CommentsAnswer::Post]);
+    h.get_by_label(cancel.as_str()).click();
+    h.run();
+    assert_eq!(
+        answers.borrow().as_slice(),
+        [CommentsAnswer::Post, CommentsAnswer::Cancel]
+    );
 }
 
 /// Without its header the list keeps its steps and cards and draws no name and no close button

@@ -44,7 +44,7 @@ pub use animation_parts::{
     EffectItemRow, EffectSettings, EffectTool, EffectTools, SIDES, SecondsField, class_color,
     class_icon, tag_places,
 };
-pub use comments_list::{CommentsAnswer, CommentsList, ThreadCard};
+pub use comments_list::{CommentWriting, CommentsAnswer, CommentsList, DraftCard, ThreadCard};
 pub use find_results::{FindResults, ResultRow, element_mark, hit_mark};
 pub use notes_view::NotesView;
 pub use slide_tile::{
@@ -83,7 +83,12 @@ pub const CATALOGUE: &[PanelWidget] = &[
     },
     PanelWidget {
         widget: "CommentsList",
-        parts: &["ThreadCard", "CommentsAnswer"],
+        parts: &[
+            "ThreadCard",
+            "CommentsAnswer",
+            "CommentWriting",
+            "DraftCard",
+        ],
         mockup: "vgComments (.pn-pane, .pn-th)",
     },
     PanelWidget {

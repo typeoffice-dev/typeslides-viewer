@@ -135,6 +135,11 @@ pub const CATALOGUE: &[CatalogueEntry] = &[
         mockup: ".vw-ddm of 「뷰어 · 요소 바로 가기 메뉴」",
     },
     CatalogueEntry {
+        widget: "context_menu_items",
+        parts: &["ContextItem"],
+        mockup: ".dropmenu of 「리본과 창 · 도형 바로 가기 메뉴」: mi rows, hr lines and the › rows that open a submenu",
+    },
+    CatalogueEntry {
         widget: "menu_separator",
         parts: &[],
         mockup: "hr in .popmenu and in VW_MORE",

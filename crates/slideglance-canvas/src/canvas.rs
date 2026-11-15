@@ -986,6 +986,25 @@ impl<'a, 'o> Canvas<'a, 'o> {
             } if lands(ui, &out.response, rect, at) => Some((modifiers, at)),
             _ => None,
         });
+        // A secondary press selects what the shortcut menu the host opens then acts on.
+        let context = Pointed::of_frame(ui).into_iter().find_map(|e| match e {
+            Pointed::Press {
+                button: PointerButton::Secondary,
+                at,
+                ..
+            } if lands(ui, &out.response, rect, at) => Some(at),
+            _ => None,
+        });
+        if let Some(p) = context {
+            let (x, y) = t.to_slide(p);
+            let target = drawn.target(x, y, zoomed);
+            let slide = Laid {
+                drawn: &drawn,
+                layout: self.layout,
+            };
+            out.intents
+                .extend(state.edit.context_press(&slide, target, (x, y)));
+        }
         if let Some((modifiers, p)) = press {
             out.response.request_focus();
             let handle = before.handle_at(p);

@@ -24,8 +24,8 @@ use slideglance_look::tokens::slides::{LIST_HEADER_GAP, SECTION_INSET};
 use slideglance_look::tokens::touch;
 use slideglance_look::tokens::window::SLIDE_LIST_WIDTH;
 use slideglance_look::widgets::{
-    ContextRow, ListDrag, ListPlace, ListResponse, ListSection, Renamed, SectionName,
-    SectionedList, context_menu,
+    ContextItem, ContextRow, ListDrag, ListPlace, ListResponse, ListSection, Renamed, SectionName,
+    SectionedList, context_menu_items,
 };
 use slideglance_model::deck::Deck;
 use slideglance_render::RenderError;
@@ -248,8 +248,15 @@ pub struct MenuRow<R> {
     pub row: ContextRow,
 }
 
-/// The rows of the slide menu for the slides it acts on, as the app gives them.
-pub type SlideMenu<'a, R> = &'a dyn Fn(&BTreeSet<usize>) -> Vec<MenuRow<R>>;
+impl<R> From<MenuRow<R>> for ContextItem<R> {
+    fn from(r: MenuRow<R>) -> Self {
+        ContextItem::row(r.id, r.row)
+    }
+}
+
+/// The entries of the slide menu for the slides it acts on, as the app gives them: rows, the
+/// lines between their groups and submenus.
+pub type SlideMenu<'a, R> = &'a dyn Fn(&BTreeSet<usize>) -> Vec<ContextItem<R>>;
 
 /// What a secondary press on a slide of a list asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -276,9 +283,7 @@ pub fn tile_menu<R: Copy>(
         true => targets,
         false => BTreeSet::from([slide]),
     };
-    let rows = menu(&targets);
-    let shown_rows: Vec<ContextRow> = rows.iter().map(|r| r.row.clone()).collect();
-    let chosen = context_menu(look, response, &shown_rows).map(|i| rows[i].id);
+    let chosen = context_menu_items(look, response, &menu(&targets));
     (response.secondary_clicked() || chosen.is_some()).then_some(TileMenu { slide, row: chosen })
 }
 
