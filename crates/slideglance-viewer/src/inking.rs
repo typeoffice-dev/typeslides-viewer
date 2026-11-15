@@ -15,7 +15,6 @@ use egui::{Context, Pos2, Rect, Response, Ui, pos2};
 use slideglance_canvas::SlideTransform;
 use slideglance_doc::InkEditError;
 use slideglance_l10n::{Args, Message};
-use slideglance_look::tokens::show::INK_COLORS;
 use slideglance_look::widgets::{DialogOutcome, MenuKind, MessageKind};
 use slideglance_model::deck::Deck;
 use slideglance_model::ink::{InkPoint, InkRasterOp, InkTrace};
@@ -27,7 +26,7 @@ use crate::frameless::{FrameEvent, InkTarget};
 use crate::hosts::ViewerDialog;
 use crate::ink_edit::{
     EMU_PER_PX, InkEditor, PASTE_OFFSET_EMU, PICK_REACH_PX, erase_segments, erase_traces,
-    kept_parts, recoloured, rewidthed,
+    recoloured, rewidthed,
 };
 use crate::keys::{
     VIEWER_INK_FAILED, VIEWER_INK_FULL, VIEWER_INK_MEMORY, VIEWER_SIGNATURE_DROPPED,
@@ -35,6 +34,7 @@ use crate::keys::{
 use crate::{Viewer, reason};
 use slideglance_panels::show::Picked;
 pub(crate) use slideglance_panels::show::ink::geometry::slide_height_emu;
+use slideglance_panels::show::ink::kept::{kept_parts, rgb_of};
 use slideglance_panels::show::ink::select::{Dragging, HANDLE_REACH, start};
 use slideglance_panels::show::platform::now_ms;
 use slideglance_panels::show::strokes::{InkColor, ShowInk, Stroke, Width};
@@ -42,17 +42,6 @@ use slideglance_panels::show::{keep_ink_body, keep_ink_spec};
 
 /// What the text a copy of ink puts on the platform's clipboard starts with.
 pub(crate) const INK_CLIPBOARD_TEXT: &str = "SlideGlance ink";
-
-/// The colour `color` is kept in.
-pub(crate) fn rgb_of(color: InkColor) -> [u8; 3] {
-    match color {
-        InkColor::Menu(i) => {
-            let c = INK_COLORS.get(i).copied().unwrap_or(INK_COLORS[0]);
-            [c.r(), c.g(), c.b()]
-        }
-        InkColor::Rgb(r, g, b) => [r, g, b],
-    }
-}
 
 /// What a frameless viewer's host is told of how the session answered an ink edit.
 fn ink_event(slide: Option<usize>, result: &Result<InkSaved, SessionError>) -> FrameEvent {
