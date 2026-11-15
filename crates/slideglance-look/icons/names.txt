@@ -107,3 +107,7 @@ slide_add
 lock_closed
 lock_open
 eye
+text_effects
+text_paragraph
+link
+comment_add

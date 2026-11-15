@@ -15,7 +15,7 @@ use std::collections::BTreeSet;
 
 use egui::{Context, Modifiers};
 use slideglance_l10n::{Args, Localizer, Message};
-use slideglance_look::widgets::{ContextRow, MessageKind};
+use slideglance_look::widgets::{ContextItem, ContextRow, MessageKind};
 use slideglance_model::deck::Deck;
 use slideglance_panels::{MenuRow, targets_of};
 use slideglance_session::{Saved, SessionError};
@@ -40,7 +40,7 @@ pub(crate) fn slide_menu_rows(
     deck: &Deck,
     targets: &BTreeSet<usize>,
     copy: bool,
-) -> Vec<MenuRow<Command>> {
+) -> Vec<ContextItem<Command>> {
     SLIDE_LIST_MENU
         .iter()
         .filter_map(|&command| {
@@ -49,14 +49,16 @@ pub(crate) fn slide_menu_rows(
                 Command::UnhideSlide => holds(deck, targets, true),
                 _ => copy,
             };
-            (!left_out_of_menus(command, enabled)).then(|| MenuRow {
-                id: command,
-                row: ContextRow {
-                    text: l10n.text(command.spec().label),
-                    shortcut: shortcut_text(l10n, command, notation),
-                    enabled,
-                    reason: None,
-                },
+            (!left_out_of_menus(command, enabled)).then(|| {
+                ContextItem::from(MenuRow {
+                    id: command,
+                    row: ContextRow {
+                        text: l10n.text(command.spec().label),
+                        shortcut: shortcut_text(l10n, command, notation),
+                        enabled,
+                        reason: None,
+                    },
+                })
             })
         })
         .collect()

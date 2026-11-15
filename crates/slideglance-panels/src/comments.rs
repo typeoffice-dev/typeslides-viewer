@@ -12,6 +12,7 @@
 //! slides holding them; the outline is one box, released when its time passes.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::mem;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -30,7 +31,12 @@ use crate::keys::{
     VIEWER_COMMENTS_PANE_NAME, VIEWER_COMMENTS_PREVIOUS, VIEWER_COMMENTS_RESOLVED,
     VIEWER_SLIDES_LOCATION, VIEWER_SLIDES_LOCATION_SLIDE,
 };
-use crate::widgets::{CommentsAnswer, CommentsList, ThreadCard, element_mark};
+use crate::keys::{
+    VIEWER_COMMENTS_CANCEL, VIEWER_COMMENTS_FIELD, VIEWER_COMMENTS_NEW, VIEWER_COMMENTS_POST,
+};
+use crate::widgets::{
+    CommentWriting, CommentsAnswer, CommentsList, DraftCard, ThreadCard, element_mark,
+};
 use crate::{DeckView, Panel, PanelEnv, Shown};
 
 /// How long the element a thread points at stays outlined after the thread is pressed, in
@@ -278,6 +284,24 @@ pub struct CommentsPane {
     pub current: Option<usize>,
     /// The element outlined on its slide, by the slide's key, until this input time.
     pub flash: Option<(usize, Rect, Option<f64>)>,
+    /// The comment being written, in an app that writes comments.
+    pub draft: Option<CommentDraft>,
+}
+
+/// A comment being written: the slide it goes on, its words so far, and whether its field takes
+/// the keyboard at the next frame.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CommentDraft {
+    pub slide: usize,
+    pub text: String,
+    pub focus: bool,
+}
+
+/// Who writes the comments of an app that writes them: the author a new comment's card names.
+#[derive(Clone, Copy, Debug)]
+pub struct CommentWriter<'a> {
+    pub author: &'a str,
+    pub initials: Option<&'a str>,
 }
 
 impl CommentsPane {
@@ -297,6 +321,7 @@ impl CommentsPane {
         let Some(deck) = deck else {
             *self = CommentsPane {
                 open: self.open,
+                draft: self.draft.take(),
                 ..CommentsPane::default()
             };
             return;
@@ -305,7 +330,7 @@ impl CommentsPane {
             self.threads = threads(deck);
         } else if !changed.is_empty() {
             let mut kept: BTreeMap<String, Vec<Thread>> = BTreeMap::new();
-            for t in std::mem::take(&mut self.threads) {
+            for t in mem::take(&mut self.threads) {
                 kept.entry(t.key.clone()).or_default().push(t);
             }
             for (index, slide) in deck.slides.iter().enumerate() {
@@ -353,36 +378,40 @@ pub fn comments_pane(
         return None;
     }
     view.drew(Panel::Comments, shown);
-    let view = &*view;
     layout.pane(Edge::Right, COMMENTS_WIDTH, Surface::Pane, |ui| {
-        comments_list(ui, shown, view, env, true)
+        comments_list(ui, shown, &mut *view, env, true, None)
     })
 }
 
 /// The comments pane's content without its header, drawn into `ui`, the area of a host whose
 /// own header names the pane and closes it (the editor's right pane, where the pane is one tab
-/// of several), when open and the deck has comments; what was pressed in it, applied as
-/// [`comments_pane`]'s answer is (a host's header answers the close).
+/// of several), when open and the deck has comments or one is being written; what was pressed in
+/// it, applied as [`comments_pane`]'s answer is (a host's header answers the close). An app that
+/// writes comments gives its `writer`: the pane then draws 「새 메모」 and the card of the comment
+/// being written ([`DeckView::start_comment`]), and answers `NewComment`, `Post` and `Cancel`.
 pub fn comments_body(
     ui: &mut Ui,
     shown: &Shown,
     view: &mut DeckView,
     env: &PanelEnv<'_>,
+    writer: Option<CommentWriter<'_>>,
 ) -> Option<CommentsAnswer> {
-    if !view.comments.open || view.comments.threads.is_empty() {
+    let writing = writer.is_some() && view.comments.draft.is_some();
+    if !view.comments.open || (view.comments.threads.is_empty() && !writing) {
         return None;
     }
     view.drew(Panel::Comments, shown);
-    comments_list(ui, shown, view, env, false)
+    comments_list(ui, shown, view, env, false, writer)
 }
 
 /// The pane's header (when `header`), its 「이전」 · 「다음」 and the threads' cards.
 fn comments_list(
     ui: &mut Ui,
     shown: &Shown,
-    view: &DeckView,
+    view: &mut DeckView,
     env: &PanelEnv<'_>,
     header: bool,
+    writer: Option<CommentWriter<'_>>,
 ) -> Option<CommentsAnswer> {
     let l10n = env.l10n;
     let deck = shown.built().map(|b| b.deck.as_ref());
@@ -432,7 +461,8 @@ fn comments_list(
             }
         })
         .collect();
-    let list = CommentsList::new(
+    let current = view.comments.current;
+    let mut list = CommentsList::new(
         env.look,
         l10n.text(VIEWER_COMMENTS_PANE_NAME),
         l10n.text(VIEWER_COMMENTS_CLOSE),
@@ -441,8 +471,27 @@ fn comments_list(
             l10n.text(VIEWER_COMMENTS_NEXT),
         ],
         &cards,
-        view.comments.current,
+        current,
     );
+    if let Some(writer) = writer {
+        let draft = view.comments.draft.as_mut().map(|d| DraftCard {
+            author: writer.author.to_owned(),
+            initials: writer.initials.map(str::to_owned),
+            place: l10n.text_with(
+                VIEWER_SLIDES_LOCATION_SLIDE,
+                &Args::new().number("number", d.slide as f64 + 1.0),
+            ),
+            text: &mut d.text,
+            field: l10n.text(VIEWER_COMMENTS_FIELD),
+            post: l10n.text(VIEWER_COMMENTS_POST),
+            cancel: l10n.text(VIEWER_COMMENTS_CANCEL),
+            focus: mem::take(&mut d.focus),
+        });
+        list = list.writing(CommentWriting {
+            new_comment: l10n.text(VIEWER_COMMENTS_NEW),
+            draft,
+        });
+    }
     match header {
         true => list.show(ui),
         false => list.headless().show(ui),
@@ -450,6 +499,24 @@ fn comments_list(
 }
 
 impl DeckView {
+    /// Starts writing a comment on the slide at `slide`: the comments pane opens with the new
+    /// comment's card at its top, its field taking the keyboard. A comment already being written
+    /// keeps its words and moves to `slide`.
+    pub fn start_comment(&mut self, slide: usize) {
+        self.comments.open = true;
+        let draft = self
+            .comments
+            .draft
+            .get_or_insert_with(CommentDraft::default);
+        draft.slide = slide;
+        draft.focus = true;
+    }
+
+    /// Ends writing the comment (posted or dropped); the words written, if any.
+    pub fn end_comment(&mut self) -> Option<CommentDraft> {
+        self.comments.draft.take()
+    }
+
     /// Steps to the next thread, or the previous one, and shows it.
     pub fn step_thread(&mut self, shown: &Shown, forward: bool) {
         let n = self.comments.threads.len();
