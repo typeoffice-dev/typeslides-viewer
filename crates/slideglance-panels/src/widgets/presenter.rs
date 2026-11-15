@@ -3,6 +3,7 @@
 //! buttons, its text, the progress bar, the separating lines, the end of the show in the next
 //! slide's place and the previews of the slide strip.
 
+use super::hatch;
 use egui::text::LayoutJob;
 use egui::{
     Align2, Color32, CornerRadius, FontFamily, FontId, Rect, Response, Role, Sense, Stroke,
@@ -11,7 +12,6 @@ use egui::{
 use slideglance_l10n::ScreenText;
 use slideglance_look::tokens::{AS_DRAWN, DISABLED_OPACITY, presenter as p, show};
 use slideglance_look::{Icon, IconSize, Look};
-use slideglance_panels::widgets::hatch;
 
 /// The icon texture drawn for an icon `side` points large: the smallest of the look's sizes at
 /// least that large, else the largest.

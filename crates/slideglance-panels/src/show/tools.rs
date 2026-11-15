@@ -18,7 +18,7 @@ use slideglance_look::tokens::show::TOOLS_SHOWN;
 
 /// Whether the show tools bar shows, and until when.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct ToolsShown {
+pub struct ToolsShown {
     /// egui's input time until which the bar shows, in seconds; `None` before the first frame.
     until: Option<f64>,
     /// Where the pointer was last seen, on the screen it was seen over: a pointer position on
@@ -29,7 +29,7 @@ pub(crate) struct ToolsShown {
 impl ToolsShown {
     /// Reads a frame's input at `now` over `screen`: the show's first frame, a pointer that
     /// moved and a touch show the bar; a press, a key and the wheel do not.
-    pub(crate) fn read(&mut self, events: &[Event], screen: Rect, now: f64) {
+    pub fn read(&mut self, events: &[Event], screen: Rect, now: f64) {
         if self.until.is_none() {
             self.until = Some(now + TOOLS_SHOWN);
         }
@@ -56,7 +56,7 @@ impl ToolsShown {
 
     /// The pointer stands over the bar at `now`: it keeps showing until the pointer has left it
     /// [`TOOLS_SHOWN`].
-    pub(crate) fn hovered(&mut self, now: f64) {
+    pub fn hovered(&mut self, now: f64) {
         self.stir(now);
     }
 
@@ -68,7 +68,7 @@ impl ToolsShown {
     }
 
     /// How long the bar still shows at `now`, in seconds; `None` while it is hidden.
-    pub(crate) fn left(&self, now: f64) -> Option<f64> {
+    pub fn left(&self, now: f64) -> Option<f64> {
         self.until.filter(|u| now < *u).map(|u| u - now)
     }
 }

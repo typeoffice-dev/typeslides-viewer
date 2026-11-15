@@ -5,17 +5,34 @@
 //! and the deck's parsed faces are kept. The session's own reading of the build is counted too
 //! (its `ChangeWork`): one slide read and no walk over every slide.
 //!
+//! A show open adds the show's own reading of an edit: the timing of the slides the build changed,
+//! nothing else of the deck.
+//!
 //! These drive a session, so they stand in the viewer's tests: the panels' sources never name it.
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use slideglance_canvas::{CanvasError, Skipped};
 use slideglance_doc::{ENTRY, Files, face_parses};
 use slideglance_font::{AppFonts, DirectorySource};
+use slideglance_l10n::{Language, Localizer, Message};
+use slideglance_look::Look;
+use slideglance_look::form::Form;
+use slideglance_look::widgets::MenuKind;
+use slideglance_model::deck::Deck;
+use slideglance_panels::show::ink::path::PointerPath;
+use slideglance_panels::show::{
+    AHEAD, Caption, InkPicks, MediaFile, ShowCx, ShowHost, ShowOptions, ShowPrefs, ShowRows,
+    ShowStart, ShowState, View, WindowScreen,
+};
 use slideglance_panels::{DeckView, Shown};
+use slideglance_playback::{CaptionTrack, MediaSource};
 use slideglance_render::UiLanguage;
 use slideglance_session::{Session, Snapshot, SourcePatch};
+use slideglance_viewer::keys::VIEWER_REASON_SLIDE;
 use slideglance_viewer::reason::doc_error;
+use slideglance_viewer::resources;
 
 /// The app font set the slides are measured and drawn in (`SLIDEGLANCE_FONTS`).
 fn font_dir() -> PathBuf {
@@ -200,4 +217,140 @@ fn a_renamed_section_makes_the_runs_again_while_the_keys_stay() {
     );
     assert_eq!(shown.runs_made(), runs + 1, "the runs are made again");
     assert_eq!(names(&shown), [Some("Results".to_owned())]);
+}
+
+/// The app's records a show writes while it draws, which these tests do not read.
+struct Records;
+
+impl ShowHost for Records {
+    fn drew(&mut self, _: usize, _: Option<&CanvasError>) {}
+
+    fn drew_without(&mut self, _: usize, _: &str, _: &[Skipped]) {}
+
+    fn asks_for_fonts(&self, _: Option<&CanvasError>) -> bool {
+        false
+    }
+
+    fn waiting_card(&mut self, _: &mut egui::Ui, _: egui::Rect, _: usize, _: &[String]) {}
+
+    fn failed_reason(&self, _: &CanvasError) -> Message {
+        Message::from(VIEWER_REASON_SLIDE)
+    }
+
+    fn media_file(&self, _: &Deck, _: &MediaSource) -> Result<MediaFile, Message> {
+        Err(Message::from(VIEWER_REASON_SLIDE))
+    }
+
+    fn captions(&self, _: &Deck, _: &[CaptionTrack]) -> Vec<Caption> {
+        Vec::new()
+    }
+}
+
+/// Runs `f` on the shared show of `view` over `shown`, as an app does with its own state.
+fn with_show<T>(
+    shown: &Shown,
+    view: &mut DeckView,
+    app_view: &mut View,
+    f: impl FnOnce(&mut ShowCx<'_, u8>) -> T,
+) -> T {
+    let look = Look::new();
+    let l10n = Localizer::new(Language::Korean, &resources());
+    let mut prefs = ShowPrefs::default();
+    let opts = ShowOptions {
+        touch: false,
+        reduced_motion: false,
+        frameless: false,
+        keep_pointer: false,
+        keeps_ink: true,
+        ahead: AHEAD,
+        title_bar: None,
+        window: WindowScreen::Window,
+        menu: MenuKind::Dark,
+    };
+    let rows = ShowRows::default();
+    let (mut picks, mut pointer, mut replay) = (InkPicks::default(), PointerPath::default(), None);
+    let DeckView {
+        show,
+        canvas,
+        slide,
+        ..
+    } = view;
+    let mut cx = ShowCx {
+        shown: Some(shown),
+        view: app_view,
+        show,
+        canvas,
+        slide,
+        look: &look,
+        l10n: &l10n,
+        form: Form::default(),
+        prefs: &mut prefs,
+        opts: &opts,
+        rows: &rows,
+        normal: None,
+        picks: &mut picks,
+        saved: None,
+        pointer: &mut pointer,
+        pen_pressure: None,
+        replay: &mut replay,
+        media: None,
+        host: &mut Records,
+        answers: Vec::new(),
+    };
+    f(&mut cx)
+}
+
+/// One edit with a show open, on a deck of 20 slides and of 200: the build hook has the show read
+/// the timing of the edited slide again and nothing else of the deck; the show stays on the
+/// slide and step it stands on; the canvas drops the edited slide alone; an edit of the slide the
+/// show stands on keeps it there too.
+#[test]
+fn a_show_open_reads_the_edited_slide_again_in_a_deck_of_20_and_of_200() {
+    let fonts = Arc::new(
+        AppFonts::new(DirectorySource::new(font_dir())).expect("the app font set's lock reads"),
+    );
+    for n in [20, 200] {
+        let mut s = Session::from_files(deck_of(n), ENTRY, Some(Arc::clone(&fonts)));
+        let mut shown = Shown::new(Snapshot::take(&mut s, doc_error), UiLanguage::default());
+        let mut view = DeckView::default();
+        let changes = shown.take_drawn_changes();
+        view.rebuilt(&shown, &changes);
+        view.go_to(Some(&shown), 3);
+        let mut app_view = View::Normal;
+        with_show(&shown, &mut view, &mut app_view, |cx| {
+            cx.set_view(View::Show, &ShowStart::default());
+        });
+        assert_eq!(app_view, View::Show, "{n} slides: the show runs");
+        // A first edit settles what the first build after opening makes once.
+        edit(&mut s, &mut shown, &mut view, n / 2, "Slide warm");
+        let position = view.show.as_ref().map(|show| show.position().clone());
+        let held = view.show.as_ref().map(ShowState::timelines);
+        let drawn = view.canvas.cache().work().drawn;
+
+        let (all, dropped) = edit(&mut s, &mut shown, &mut view, n / 2, "Slide edited");
+
+        assert!(!all, "{n} slides: one slide changed");
+        assert_eq!(dropped, vec![format!("s{}", n / 2)], "{n} slides");
+        assert_eq!(
+            view.show.as_ref().map(|show| show.position().clone()),
+            position,
+            "{n} slides: the show stays where it stands"
+        );
+        assert_eq!(view.slide, 3, "{n} slides: on its slide");
+        assert_eq!(
+            view.show.as_ref().map(ShowState::timelines),
+            held,
+            "{n} slides: no timeline of another slide read or let go"
+        );
+        assert_eq!(
+            view.canvas.cache().work().drawn,
+            drawn,
+            "{n} slides: nothing drawn by the build itself"
+        );
+        // The slide the show stands on edited: the show reads it again and stays on it.
+        let (_, dropped) = edit(&mut s, &mut shown, &mut view, 3, "Slide shown edited");
+        assert_eq!(dropped, vec!["s3".to_owned()], "{n} slides");
+        assert_eq!(view.show.as_ref().and_then(ShowState::slide), Some(3));
+        assert_eq!(view.slide, 3, "{n} slides: on its slide");
+    }
 }

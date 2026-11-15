@@ -19,6 +19,10 @@
 //! **Screen text.** Every text the panels show is a key of their `strings/<language>/*.ftl`
 //! ([`RESOURCES`]), which each app's localizer loads beside its own.
 
+// The show's ink replay shares a copy of the deck, and the deck model nests deep enough that the
+// compiler checks the copy is `Send` past its default depth.
+#![recursion_limit = "256"]
+
 mod animations;
 mod build_errors;
 mod changed;
@@ -28,6 +32,7 @@ mod find;
 mod list;
 mod notes;
 mod sections;
+pub mod show;
 mod shown;
 mod status;
 mod view;

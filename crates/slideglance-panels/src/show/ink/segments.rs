@@ -16,7 +16,7 @@ use egui::{Pos2, Rect, pos2};
 
 /// The most work one sheet does for the erases of one edit: a segment compared with another, a
 /// grid cell visited and a segment entered in the grid each count one.
-pub(crate) const WORK_LIMIT: u64 = 4_000_000;
+pub const WORK_LIMIT: u64 = 4_000_000;
 
 /// The most cells a segment is entered in; a longer one is kept in a list every look reads.
 const MAX_CELLS_PER_SEGMENT: i64 = 16;
@@ -75,7 +75,7 @@ impl Line {
 }
 
 /// The box `points` lie in; [`Rect::NOTHING`] for none.
-pub(crate) fn bounds_of(points: &[Pos2]) -> Rect {
+pub fn bounds_of(points: &[Pos2]) -> Rect {
     points.iter().fold(Rect::NOTHING, |r, p| Rect {
         min: pos2(r.min.x.min(p.x), r.min.y.min(p.y)),
         max: pos2(r.max.x.max(p.x), r.max.y.max(p.y)),
@@ -115,7 +115,7 @@ struct OverLimit;
 
 /// The strokes of one slide as lines, the segment eraser's place to work on.
 #[derive(Debug)]
-pub(crate) struct Sheet {
+pub struct Sheet {
     lines: Vec<Line>,
     /// For each line the sheet was made with, the live lines that make it up now, in order.
     chains: Vec<Vec<usize>>,
@@ -129,7 +129,7 @@ pub(crate) struct Sheet {
 impl Sheet {
     /// A sheet of `lines`, each its points and half the widest part of its nib, with at most
     /// `limit` work for what is erased from it.
-    pub(crate) fn new(lines: Vec<(Vec<Pos2>, f32)>, limit: u64) -> Sheet {
+    pub fn new(lines: Vec<(Vec<Pos2>, f32)>, limit: u64) -> Sheet {
         let count = lines.len();
         Sheet {
             lines: lines
@@ -147,13 +147,13 @@ impl Sheet {
 
     /// How much work the erases made so far took.
     #[cfg(test)]
-    pub(crate) fn work(&self) -> u64 {
+    pub fn work(&self) -> u64 {
         self.work
     }
 
     /// What is left of the line `owner` the sheet was made with: `None` when no erase touched
     /// it, else the runs, in order, that make it up (none when all of it went).
-    pub(crate) fn left(&self, owner: usize) -> Option<Vec<&[Pos2]>> {
+    pub fn left(&self, owner: usize) -> Option<Vec<&[Pos2]>> {
         self.touched.get(owner).copied().unwrap_or(false).then(|| {
             self.chains[owner]
                 .iter()
@@ -173,7 +173,7 @@ impl Sheet {
     /// Takes from every line an eraser at `at` reaching `reach` (plus the line's nib) touches the
     /// segment it holds, and says whether any was touched. The crossings are those of the lines
     /// as they stood before this erase.
-    pub(crate) fn erase(&mut self, at: Pos2, reach: f32) -> bool {
+    pub fn erase(&mut self, at: Pos2, reach: f32) -> bool {
         if !(reach.is_finite() && reach > 0.0 && at.x.is_finite() && at.y.is_finite()) {
             return false;
         }

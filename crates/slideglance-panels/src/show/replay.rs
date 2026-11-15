@@ -6,15 +6,19 @@
 //! the slide without ink is the deck's slide with its ink parts taken out, under a key of its
 //! own so the canvas's drawings of the slide are not shared with it.
 
+use std::cmp::Ordering;
 use std::sync::Arc;
 
-use egui::Context;
+use egui::{Context, Rect, Ui};
 use slideglance_model::deck::{Deck, RelKind};
 use slideglance_model::ink::InkTrace;
 use slideglance_model::schema::p;
 use slideglance_render::slide_inks;
 
-use crate::{View, Viewer};
+use super::cx::ShowCx;
+use super::ink::geometry::slide_height_emu;
+use super::state::View;
+use crate::widgets::ReplayLayer;
 
 /// How long a stroke takes to draw per slide height of its length, and the least and the most
 /// it takes, in seconds.
@@ -70,9 +74,9 @@ pub(crate) fn plan(mut traces: Vec<InkTrace>, height: f64) -> Vec<Planned> {
     // `sort_by` is stable: strokes of one time keep the file's order.
     traces.sort_by(|a, b| match (a.at, b.at) {
         (Some(x), Some(y)) => x.total_cmp(&y),
-        (Some(_), None) => std::cmp::Ordering::Less,
-        (None, Some(_)) => std::cmp::Ordering::Greater,
-        (None, None) => std::cmp::Ordering::Equal,
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => Ordering::Equal,
     });
     let durations: Vec<f64> = traces
         .iter()
@@ -106,7 +110,7 @@ pub(crate) fn plan(mut traces: Vec<InkTrace>, height: f64) -> Vec<Planned> {
 
 /// A replay under way.
 #[derive(Clone, Debug)]
-pub(crate) struct Replay {
+pub struct Replay {
     /// The slide replayed.
     pub(crate) slide: usize,
     /// The deck with that slide drawn without its ink.
@@ -166,7 +170,7 @@ pub(crate) fn without_ink(deck: &Deck, index: usize) -> Option<Deck> {
 
 /// Whether the slide at `index` has a content part of ink in its own shape tree: what the
 /// command's enabled state asks each frame, so it reads no InkML.
-pub(crate) fn has_ink(deck: &Deck, index: usize) -> bool {
+pub fn slide_has_ink(deck: &Deck, index: usize) -> bool {
     let Some(slide) = deck.slides.get(index) else {
         return false;
     };
@@ -189,30 +193,41 @@ pub(crate) fn has_ink(deck: &Deck, index: usize) -> bool {
     })
 }
 
-impl Viewer {
+/// The deck the slide at `index` is drawn from: with the slide's ink out while `replay` replays
+/// it.
+#[must_use]
+pub fn replayed_deck(replay: Option<&Replay>, deck: &Arc<Deck>, index: usize) -> Arc<Deck> {
+    match replay {
+        Some(r) if r.slide == index => Arc::clone(&r.deck),
+        _ => Arc::clone(deck),
+    }
+}
+
+impl<R: Copy + PartialEq> ShowCx<'_, R> {
     /// Whether the slide the window or the show stands on holds ink to replay, and a view that
     /// replays it.
-    pub(crate) fn can_replay_ink(&self) -> bool {
+    #[must_use]
+    pub fn can_replay_ink(&self) -> bool {
         let Some(deck) = self.deck() else {
             return false;
         };
-        let slide = match self.view {
+        let slide = match *self.view {
             View::Show => self.showing(),
-            View::Normal => Some(self.deck_view.slide),
+            View::Normal => Some(*self.slide),
             _ => None,
         };
-        slide.is_some_and(|i| has_ink(deck, i))
+        slide.is_some_and(|i| slide_has_ink(deck, i))
     }
 
     /// Starts replaying the ink of the slide shown, or stops the replay under way.
-    pub(crate) fn replay_ink(&mut self, ctx: &Context) -> bool {
+    pub fn replay_ink(&mut self, ctx: &Context) -> bool {
         if self.replay.take().is_some() {
             ctx.request_repaint();
             return true;
         }
-        let slide = match self.view {
+        let slide = match *self.view {
             View::Show => self.showing(),
-            View::Normal => Some(self.deck_view.slide),
+            View::Normal => Some(*self.slide),
             _ => None,
         };
         let (Some(slide), Some(deck)) = (slide, self.deck_arc()) else {
@@ -222,14 +237,14 @@ impl Viewer {
             .into_iter()
             .flat_map(|p| p.traces)
             .collect();
-        let height = crate::inking::slide_height_emu(&deck);
+        let height = slide_height_emu(&deck);
         let (Some(without), plan) = (without_ink(&deck, slide), plan(traces, height)) else {
             return false;
         };
         if plan.is_empty() {
             return false;
         }
-        self.replay = Some(Replay {
+        *self.replay = Some(Replay {
             slide,
             deck: Arc::new(without),
             plan,
@@ -242,30 +257,19 @@ impl Viewer {
 
     /// Draws the replay's strokes over the slide standing at `slide`, kept within `clip`, for
     /// the frame at `now`; a replay of another slide than `index` ends.
-    pub(crate) fn draw_replay(
-        &mut self,
-        ui: &mut egui::Ui,
-        index: usize,
-        slide: egui::Rect,
-        clip: egui::Rect,
-    ) {
+    pub fn draw_replay(&mut self, ui: &mut Ui, index: usize, slide: Rect, clip: Rect) {
         if self.replay.as_ref().is_some_and(|r| r.slide != index) {
-            self.replay = None;
+            *self.replay = None;
         }
         let now = ui.input(|i| i.time);
         if let Some((strokes, height)) = self.replayed(ui.ctx(), now) {
-            ui.add(crate::components::ReplayLayer::new(
-                slide, clip, &strokes, height,
-            ));
+            ui.add(ReplayLayer::new(slide, clip, &strokes, height));
         }
     }
 
     /// The deck the slide at `index` is drawn from: with the slide's ink out while it replays.
-    pub(crate) fn replay_deck(&self, deck: &Arc<Deck>, index: usize) -> Arc<Deck> {
-        match &self.replay {
-            Some(r) if r.slide == index => Arc::clone(&r.deck),
-            _ => Arc::clone(deck),
-        }
+    pub fn replay_deck(&self, deck: &Arc<Deck>, index: usize) -> Arc<Deck> {
+        replayed_deck(self.replay.as_ref(), deck, index)
     }
 
     /// The strokes the replay has drawn now, with the slide's height in EMU, for the frame at
@@ -279,7 +283,7 @@ impl Viewer {
         let started = *replay.started.get_or_insert(now);
         let t = now - started;
         if replay.over(t) {
-            self.replay = None;
+            *self.replay = None;
             ctx.request_repaint();
             return None;
         }

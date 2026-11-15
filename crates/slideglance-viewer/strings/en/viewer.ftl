@@ -16,9 +16,6 @@ viewer-find-none = No results
 
 ## Slide show, reading and presenter views
 viewer-show-notes = Speaker Notes
-viewer-show-at-end = End of Show
-viewer-show-ended = End of slide show. Click to exit.
-    .touch = End of slide show. Tap to exit.
 
 ## What the status line says
 viewer-deck-problem = The presentation could not be built. { $reason }
@@ -46,8 +43,6 @@ viewer-refresh-details-ok = OK
 viewer-locator-invalid = The pasted text isn't a slide or element location.
 viewer-locator-not-found = Nothing in this presentation matches the pasted location.
 viewer-locator-changed = Slide { $number } has changed since its location was copied.
-viewer-draw-more = More
-viewer-draw-touch = Draw with Touch
 viewer-draw-area-pen = Slide { $number }, Pen, { $count ->
     [one] { $count } ink stroke
    *[other] { $count } ink strokes

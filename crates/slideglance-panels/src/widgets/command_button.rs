@@ -12,7 +12,7 @@ use slideglance_look::widgets::{Button, StatusSegment, StatusState, ToolbarButto
 
 /// Where a command's button stands, which decides the widget it is drawn with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Place {
+pub enum Place {
     /// The toolbar, its icon and name.
     Toolbar,
     /// The toolbar, its icon alone.
@@ -24,7 +24,7 @@ pub(crate) enum Place {
 }
 
 /// The button of one command, drawn from the values the command table and the viewer give.
-pub(crate) struct CommandButton<'a> {
+pub struct CommandButton<'a> {
     look: &'a Look,
     place: Place,
     icon: Option<Icon>,
@@ -37,7 +37,7 @@ pub(crate) struct CommandButton<'a> {
 
 impl<'a> CommandButton<'a> {
     /// The button named `text` with `icon`, placed at `place`.
-    pub(crate) fn new(look: &'a Look, place: Place, icon: Option<Icon>, text: ScreenText) -> Self {
+    pub fn new(look: &'a Look, place: Place, icon: Option<Icon>, text: ScreenText) -> Self {
         CommandButton {
             look,
             place,
@@ -51,25 +51,25 @@ impl<'a> CommandButton<'a> {
     }
 
     /// Whether the command is on.
-    pub(crate) fn on(mut self, on: bool) -> Self {
+    pub fn on(mut self, on: bool) -> Self {
         self.on = on;
         self
     }
 
     /// Whether the command runs now; a disabled button is drawn faint and takes no press.
-    pub(crate) fn enabled(mut self, enabled: bool) -> Self {
+    pub fn enabled(mut self, enabled: bool) -> Self {
         self.enabled = enabled;
         self
     }
 
     /// Draws a toolbar button on the dark surface of the presenter view and the show.
-    pub(crate) fn dark(mut self, dark: bool) -> Self {
+    pub fn dark(mut self, dark: bool) -> Self {
         self.dark = dark;
         self
     }
 
     /// The command's keys, shown when the pointer rests on the button.
-    pub(crate) fn keys(mut self, keys: Option<ScreenText>) -> Self {
+    pub fn keys(mut self, keys: Option<ScreenText>) -> Self {
         self.keys = keys;
         self
     }

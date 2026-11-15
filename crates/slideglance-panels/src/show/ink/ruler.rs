@@ -6,24 +6,24 @@
 use egui::{Pos2, Vec2, pos2, vec2};
 
 /// The ruler's length and thickness, in slide heights (viewer.md 「치수」 자).
-pub(crate) const LENGTH: f32 = 1.0;
-pub(crate) const THICKNESS: f32 = 0.09;
+pub const LENGTH: f32 = 1.0;
+pub const THICKNESS: f32 = 0.09;
 
 /// How far outside a long edge, and beyond an end, a stroke may start and still follow the edge,
 /// in slide heights.
-pub(crate) const EDGE_REACH: f32 = 0.02;
+pub const EDGE_REACH: f32 = 0.02;
 
 /// How near a multiple of [`COARSE_STEP`] a turned ruler is drawn at that multiple, in degrees.
-pub(crate) const MAGNET: f32 = 2.0;
+pub const MAGNET: f32 = 2.0;
 
 /// What a key turns the ruler by, in degrees: a step, and with ⇧ a coarse step.
-pub(crate) const FINE_STEP: f32 = 1.0;
-pub(crate) const COARSE_STEP: f32 = 15.0;
+pub const FINE_STEP: f32 = 1.0;
+pub const COARSE_STEP: f32 = 15.0;
 
 /// How many degrees a wheel's point or line or page turns the ruler by.
-pub(crate) const WHEEL_POINT: f32 = 0.05;
-pub(crate) const WHEEL_LINE: f32 = 1.0;
-pub(crate) const WHEEL_PAGE: f32 = 15.0;
+pub const WHEEL_POINT: f32 = 0.05;
+pub const WHEEL_LINE: f32 = 1.0;
+pub const WHEEL_PAGE: f32 = 15.0;
 
 fn radians(degrees: f32) -> f32 {
     degrees.to_radians()
@@ -31,9 +31,9 @@ fn radians(degrees: f32) -> f32 {
 
 /// The ruler on the slide: where its middle stands and the angle it was turned to.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Ruler {
+pub struct Ruler {
     /// The middle of the bar, in slide heights from the slide's top left.
-    pub(crate) center: Pos2,
+    pub center: Pos2,
     /// The angle a gesture turned it to, before the magnet; kept apart so turning on past a
     /// multiple of 15° is not held there by the magnet.
     turned: f32,
@@ -43,7 +43,7 @@ pub(crate) struct Ruler {
 
 impl Ruler {
     /// A ruler lying level in the middle of a slide of ratio `ratio` (width over height).
-    pub(crate) fn centred(ratio: f32) -> Ruler {
+    pub fn centred(ratio: f32) -> Ruler {
         Ruler {
             center: pos2(ratio.max(0.1) / 2.0, 0.5),
             turned: 0.0,
@@ -54,7 +54,7 @@ impl Ruler {
     /// The angle it is drawn and followed at, in `[0, π)`: the ruler is the same turned half a
     /// way round. A ruler turned by a gesture takes the multiple of 15° it is within
     /// [`MAGNET`] of.
-    pub(crate) fn angle(&self) -> f32 {
+    pub fn angle(&self) -> f32 {
         let a = self.turned.rem_euclid(std::f32::consts::PI);
         if self.exact {
             return a;
@@ -70,36 +70,36 @@ impl Ruler {
     }
 
     /// The angle in whole degrees, `0` to `179`.
-    pub(crate) fn degrees(&self) -> u32 {
+    pub fn degrees(&self) -> u32 {
         (self.angle().to_degrees().round() as u32) % 180
     }
 
     /// The direction along the bar.
-    pub(crate) fn axis(&self) -> Vec2 {
+    pub fn axis(&self) -> Vec2 {
         let a = self.angle();
         vec2(libm::cosf(a), libm::sinf(a))
     }
 
     /// The direction across the bar, from its top edge toward its bottom edge when level.
-    pub(crate) fn normal(&self) -> Vec2 {
+    pub fn normal(&self) -> Vec2 {
         let axis = self.axis();
         vec2(-axis.y, axis.x)
     }
 
     /// `p` in the bar's own frame: how far along and how far across, from its middle.
-    pub(crate) fn local(&self, p: Pos2) -> Vec2 {
+    pub fn local(&self, p: Pos2) -> Vec2 {
         let d = p - self.center;
         vec2(d.dot(self.axis()), d.dot(self.normal()))
     }
 
     /// Whether `p` lies on the bar itself, where a press takes the bar.
-    pub(crate) fn contains(&self, p: Pos2) -> bool {
+    pub fn contains(&self, p: Pos2) -> bool {
         let l = self.local(p);
         l.x.abs() <= LENGTH / 2.0 && l.y.abs() <= THICKNESS / 2.0
     }
 
     /// The corners of the bar, clockwise from the top left when level.
-    pub(crate) fn corners(&self) -> [Pos2; 4] {
+    pub fn corners(&self) -> [Pos2; 4] {
         let (a, n) = (
             self.axis() * (LENGTH / 2.0),
             self.normal() * (THICKNESS / 2.0),
@@ -114,7 +114,7 @@ impl Ruler {
 
     /// The long edge a stroke started at `p` follows: `-1` the top one when level, `1` the
     /// bottom one; `None` when `p` stands on the bar or too far from both edges.
-    pub(crate) fn edge_at(&self, p: Pos2) -> Option<f32> {
+    pub fn edge_at(&self, p: Pos2) -> Option<f32> {
         let l = self.local(p);
         let off = l.y.abs() - THICKNESS / 2.0;
         (l.x.abs() <= LENGTH / 2.0 + EDGE_REACH && off > 0.0 && off <= EDGE_REACH)
@@ -122,13 +122,13 @@ impl Ruler {
     }
 
     /// The point on the edge `side` nearest `p`, kept between the bar's ends.
-    pub(crate) fn on_edge(&self, side: f32, p: Pos2) -> Pos2 {
+    pub fn on_edge(&self, side: f32, p: Pos2) -> Pos2 {
         let along = self.local(p).x.clamp(-LENGTH / 2.0, LENGTH / 2.0);
         self.center + self.axis() * along + self.normal() * (side * THICKNESS / 2.0)
     }
 
     /// The ruler moved to put its middle at `center`, kept on a slide of ratio `ratio`.
-    pub(crate) fn placed(mut self, center: Pos2, ratio: f32) -> Ruler {
+    pub fn placed(mut self, center: Pos2, ratio: f32) -> Ruler {
         self.center = pos2(
             center.x.clamp(0.0, ratio.max(0.1)),
             center.y.clamp(0.0, 1.0),
@@ -137,7 +137,7 @@ impl Ruler {
     }
 
     /// The ruler turned by a gesture by `radians`.
-    pub(crate) fn turned_by(mut self, radians: f32) -> Ruler {
+    pub fn turned_by(mut self, radians: f32) -> Ruler {
         if radians.is_finite() {
             self.turned += radians;
             self.exact = false;
@@ -147,7 +147,7 @@ impl Ruler {
 
     /// The ruler turned by a key a step toward `clockwise` or against it: one degree, or the
     /// next multiple of 15° when `coarse`; the angle is then exactly that.
-    pub(crate) fn stepped(mut self, clockwise: bool, coarse: bool) -> Ruler {
+    pub fn stepped(mut self, clockwise: bool, coarse: bool) -> Ruler {
         let now = self.angle().to_degrees();
         let sign = if clockwise { 1.0 } else { -1.0 };
         let next = if coarse {
@@ -172,14 +172,14 @@ impl Ruler {
 /// A stroke following a ruler's edge: the ruler as it stood when the stroke started, so turning
 /// it on halfway leaves the stroke where it was, and the edge's side.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Edge {
+pub struct Edge {
     ruler: Ruler,
     side: f32,
 }
 
 impl Edge {
     /// The edge of `ruler` a stroke started at `p` follows, if it follows one.
-    pub(crate) fn at(ruler: &Ruler, p: Pos2) -> Option<Edge> {
+    pub fn at(ruler: &Ruler, p: Pos2) -> Option<Edge> {
         ruler.edge_at(p).map(|side| Edge {
             ruler: *ruler,
             side,
@@ -187,7 +187,7 @@ impl Edge {
     }
 
     /// Where a stroke passing `p` stands: on the edge.
-    pub(crate) fn follow(&self, p: Pos2) -> Pos2 {
+    pub fn follow(&self, p: Pos2) -> Pos2 {
         self.ruler.on_edge(self.side, p)
     }
 }
@@ -196,7 +196,7 @@ impl Edge {
 /// and how long it is as a share of the thickness (`tick` 0 a millimetre's, 1 five, 2 a
 /// centimetre's, which is also numbered). `mm` is a millimetre in slide heights; marks closer
 /// than `min_gap` apart are left out, a millimetre's before a centimetre's.
-pub(crate) fn marks(mm: f32, min_gap: f32) -> Vec<(f32, usize)> {
+pub fn marks(mm: f32, min_gap: f32) -> Vec<(f32, usize)> {
     if !(mm.is_finite() && mm > 0.0) {
         return Vec::new();
     }

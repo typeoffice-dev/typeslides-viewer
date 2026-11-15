@@ -8,8 +8,8 @@ use egui::{Event, OutputCommand, Pos2, Rect, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_l10n::{Args, Language, Localizer};
+use slideglance_panels::keys::VIEWER_SLIDES_SHOWN;
 use slideglance_viewer::commands::COMMANDS;
-use slideglance_viewer::keys::VIEWER_SLIDES_SHOWN;
 use slideglance_viewer::resources;
 use support::{Framed, deck_in, framed, scratch, viewer_in};
 

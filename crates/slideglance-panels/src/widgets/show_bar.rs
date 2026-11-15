@@ -12,9 +12,9 @@ use slideglance_l10n::ScreenText;
 use slideglance_look::tokens::{LINE_WIDTH, show, touch};
 use slideglance_look::{Icon, IconSize, Look};
 
-use crate::components::show_layers::ink_color;
-use crate::settings::{BarPlace, BarSize, Edge};
-use crate::show_ink::InkColor;
+use super::show_layers::ink_color;
+use crate::show::prefs::{BarPlace, BarSize, Edge};
+use crate::show::strokes::InkColor;
 
 /// The grip's short side against the button's: 16 of 44 points at the large size.
 const GRIP_SHARE: f32 = 16.0 / 44.0;
@@ -389,12 +389,7 @@ pub struct InkDotButton {
 
 impl InkDotButton {
     #[must_use]
-    pub(crate) fn new(
-        color: InkColor,
-        diameter: f32,
-        metrics: BarMetrics,
-        text: ScreenText,
-    ) -> Self {
+    pub fn new(color: InkColor, diameter: f32, metrics: BarMetrics, text: ScreenText) -> Self {
         InkDotButton {
             color,
             diameter,

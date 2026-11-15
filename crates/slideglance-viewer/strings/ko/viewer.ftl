@@ -16,9 +16,6 @@ viewer-find-none = 결과 없음
 
 ## Slide show, reading and presenter views
 viewer-show-notes = 발표자 노트
-viewer-show-at-end = 쇼 끝
-viewer-show-ended = 슬라이드 쇼를 마쳤습니다. 클릭하면 끝냅니다.
-    .touch = 슬라이드 쇼를 마쳤습니다. 화면을 누르면 끝냅니다.
 
 ## What the status line says
 viewer-deck-problem = 프레젠테이션을 만들지 못했습니다. { $reason }
@@ -46,8 +43,6 @@ viewer-refresh-details-ok = 확인
 viewer-locator-invalid = 붙여 넣은 텍스트는 슬라이드나 요소의 위치가 아닙니다.
 viewer-locator-not-found = 붙여 넣은 위치에 맞는 슬라이드나 요소가 이 프레젠테이션에 없습니다.
 viewer-locator-changed = 위치를 복사한 뒤 슬라이드 { $number }의 내용이 바뀌었습니다.
-viewer-draw-more = 더 보기
-viewer-draw-touch = 터치로 그리기
 viewer-draw-area-pen = 슬라이드 { $number }, 펜, 잉크 획 { $count }개
 viewer-draw-area-pencil = 슬라이드 { $number }, 연필, 잉크 획 { $count }개
 viewer-draw-area-highlighter = 슬라이드 { $number }, 형광펜, 잉크 획 { $count }개

@@ -6,7 +6,7 @@ use egui::{Rect as ScreenRect, Theme, Ui};
 use slideglance_panels::{FindAnswer, PanelEnv, SearchFailure, find_results};
 pub use slideglance_panels::{Hit, HitPlace};
 
-use crate::show::slide_failed;
+use crate::show_host::slide_failed;
 use crate::{View, Viewer};
 
 impl Viewer {

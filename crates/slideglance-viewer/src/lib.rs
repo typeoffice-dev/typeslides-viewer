@@ -86,14 +86,8 @@ mod frames_building;
 mod gestures;
 mod hiding;
 mod hosts;
-mod ink_aids;
 mod ink_edit;
 pub use ink_edit::SLIDE_STROKES;
-mod ink_replay;
-mod ink_ruler;
-mod ink_segments;
-mod ink_select;
-mod ink_shapes;
 mod inking;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod jobs;
@@ -110,8 +104,6 @@ pub mod online_video;
 mod opening;
 mod pdf;
 mod phone;
-mod play;
-mod pointer_path;
 mod pptx_export;
 pub mod presenter;
 pub mod reason;
@@ -124,17 +116,11 @@ mod settings_ui;
 mod settings_view;
 mod shell;
 mod shortcuts;
-mod show;
-mod show_bars;
-mod show_ink;
-mod show_media;
-mod show_pen;
-mod show_tools;
+mod show_host;
 mod sorter;
 mod stepped;
 mod unlocking;
 mod variants;
-mod web_address;
 #[cfg(target_arch = "wasm32")]
 pub mod web_media;
 #[cfg(target_arch = "wasm32")]
@@ -161,7 +147,6 @@ use egui::{Context, InputOptions, Rect, Theme, Ui, Vec2};
 use slideglance_canvas::DrawSource;
 use slideglance_canvas::{CanvasError, CanvasState, Skipped, Zoom};
 use slideglance_doc::{FolderFace, folder_faces_changed};
-use slideglance_draw::NodeKey;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_font::InstalledSeen;
 use slideglance_font::{AppFontError, AppFonts};
@@ -172,6 +157,8 @@ use slideglance_look::gesture::{DoublePressReader, SwipeReader};
 use slideglance_look::wheel::WheelPager;
 use slideglance_look::widgets::{MessageKind, focus_ring};
 use slideglance_model::deck::Deck;
+use slideglance_panels::show::ink::path::PointerPath;
+use slideglance_panels::show::{Replay, web_address};
 use slideglance_panels::{CommentsPane, DeckView, Panel, Shown, shown_in_show};
 use slideglance_pdf::PdfOutput;
 #[cfg(not(target_arch = "wasm32"))]
@@ -211,11 +198,11 @@ pub use pptx_export::{PPTX_NAME, PptxExportError, pptx_download_notice};
 #[cfg(not(target_arch = "wasm32"))]
 pub use recent::RecentRow;
 pub use refusal::{OpenAgain, OpenRefusal, PPTX_EXTENSIONS, Reading, is_pptx_extension};
-pub use show::clock;
 /// How much a still frame of the show draws ahead ([`Viewer::set_ahead`]).
 pub use slideglance_canvas::AheadLimits;
 pub use slideglance_canvas::{IMAGE_BUDGET, ImageCache};
 pub use slideglance_panels::THUMBNAIL_WIDTH;
+pub use slideglance_panels::show::clock;
 
 /// What a PPTX opened in the browser may inflate. A wasm32 page addresses at most 4 GiB.
 /// The browser holds the package's bytes it was given, once: its pictures, media and other
@@ -324,31 +311,8 @@ pub fn resources() -> [&'static Resources; 4] {
     ]
 }
 
-/// The most slide and cause pairs [`Viewer::skipped_causes`] keeps.
-const SKIPPED_KEPT: usize = 256;
-
-/// How the viewer shows the deck.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum View {
-    /// The slide shown, with the slide list beside it.
-    Normal,
-    /// Every slide as a picture in a grid.
-    Sorter,
-    /// The slides one by one, fitted to the window, with a bar to step through them.
-    Reading,
-    /// The slides one by one on the whole screen.
-    Show,
-    /// The slide shown, the next one, its notes and the time the show has run.
-    Presenter,
-}
-
-impl View {
-    /// Whether the view steps through the slides as a show does.
-    #[must_use]
-    pub fn is_show(self) -> bool {
-        matches!(self, View::Reading | View::Show | View::Presenter)
-    }
-}
+/// How the viewer shows the deck, as PowerPoint names its views.
+pub use slideglance_panels::show::View;
 
 /// The viewer's state: the session it shows, the view and the slide shown, the canvas, the
 /// find, a show in progress, the page open over the view and the look its widgets draw in.
@@ -404,13 +368,11 @@ pub struct Viewer {
     ink: ink_edit::InkEditor,
     /// The normal view's drawing tools and the strokes drawn in it ([`crate::draw`]).
     drawing: draw::Drawing,
-    /// The grip of a normal view bar being dragged, and where its bar would stand.
-    draw_drag: Option<show_bars::BarDrag>,
     /// What came of the last ink edit, on the message bar until it is closed or the next one
     /// answers.
     ink_bar: Option<(MessageKind, Message)>,
     /// The replay of a slide's ink under way (viewer.md 「잉크 재생」).
-    replay: Option<ink_replay::Replay>,
+    replay: Option<Replay>,
     /// Whether the bar said once that this presentation's ink lives in memory only.
     ink_memory_told: bool,
     /// Where the strokes drawn go: into the presentation, or to the host of a frameless viewer.
@@ -418,7 +380,7 @@ pub struct Viewer {
     /// The pressure of the pen touching the page, where the page tells it ([`Viewer::set_pen`]).
     pen_pressure: Option<f32>,
     /// The press of the drawing tool in use, as the frames' events tell it.
-    pointer: pointer_path::PointerPath,
+    pointer: PointerPath,
     /// Whether the next build from the session's thread is its answer to slides hidden or
     /// shown, which the header does not call a change from outside.
     #[cfg(not(target_arch = "wasm32"))]
@@ -442,8 +404,6 @@ pub struct Viewer {
     /// The index and key of the slide shown when the last drain began, so a build that drops
     /// that slide can show the one before it.
     slide_seen: Option<(usize, String)>,
-    /// Whether the last search found nothing, until the query changes.
-    show: Option<show::Show>,
     /// How much a still frame of the show draws ahead.
     ahead: AheadLimits,
     /// When a list last scrolled, a press or a finger last moved, in egui's input time.
@@ -519,7 +479,6 @@ pub struct Viewer {
     /// How the system's displays are read ([`Viewer::set_display_host`]).
     display_host: Option<Arc<dyn presenter::DisplayHost>>,
     /// The displays read as a show starts, kept until that show's screens are decided.
-    start_displays: Option<Vec<presenter::DisplayInfo>>,
     /// What plays the show's video and sound ([`Viewer::set_media_host`]).
     media_host: Option<Arc<dyn media::MediaHost>>,
     /// How the time of day is read when a show starts ([`Viewer::set_time_of_day`]).
@@ -552,7 +511,8 @@ pub struct Viewer {
     /// What 「글꼴 대체 n」 and its popover show, folded again when a build or a drawing moves it.
     font_report: FontReport,
     /// The links of the slide a show shows, and the link pressed this frame.
-    links: links::Links,
+    #[cfg(not(target_arch = "wasm32"))]
+    link_host: Option<Arc<dyn links::LinkHost>>,
     /// Where the documents the apps keep are read and written.
     app_data: Option<app_data::AppData>,
     /// The settings in force.
@@ -588,7 +548,6 @@ pub struct Viewer {
     /// Whether the narrow layout's settings show their menu page rather than a section's.
     settings_menu_page: bool,
     /// The shape a press in the show landed on while 「트리거 재생」 runs for it.
-    trigger_press: Option<NodeKey>,
     /// Whether the system asks for reduced motion; `None` until the app tells.
     system_motion: Option<bool>,
     /// What the app gave the about page.
@@ -642,13 +601,12 @@ impl Default for Viewer {
             skipped_bar: None,
             ink: ink_edit::InkEditor::default(),
             drawing: draw::Drawing::default(),
-            draw_drag: None,
             ink_bar: None,
             replay: None,
             ink_memory_told: false,
             ink_target: frameless::InkTarget::default(),
             pen_pressure: None,
-            pointer: pointer_path::PointerPath::default(),
+            pointer: PointerPath::default(),
             download_bar: None,
             memory_told: false,
             #[cfg(not(target_arch = "wasm32"))]
@@ -661,8 +619,7 @@ impl Default for Viewer {
             folder_seen: Vec::new(),
             view: View::Normal,
             slide_seen: None,
-            show: None,
-            ahead: show::AHEAD,
+            ahead: slideglance_panels::show::AHEAD,
             moved_at: f64::NEG_INFINITY,
             slide_swipes: SwipeReader::default(),
             double_presses: DoublePressReader::default(),
@@ -696,9 +653,8 @@ impl Default for Viewer {
             l10n: Localizer::new(FALLBACK, &resources()),
             screen: presenter::WindowScreen::Window,
             display_host: None,
-            start_displays: None,
             media_host: None,
-            time_of_day: presenter::system_time_of_day,
+            time_of_day: slideglance_panels::show::platform::system_time_of_day,
             fullscreen_seen: None,
             page: None,
             find_focus: false,
@@ -711,7 +667,8 @@ impl Default for Viewer {
             title_bar: None,
             hosts: hosts::Hosts::default(),
             font_report: FontReport::default(),
-            links: links::Links::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            link_host: None,
             app_data: None,
             settings: settings::Settings::default(),
             language_choice: settings::DisplayLanguage::default(),
@@ -719,7 +676,6 @@ impl Default for Viewer {
             restart_notice: false,
             system_languages: Vec::new(),
             system_motion: None,
-            trigger_press: None,
             touch_input: false,
             pointer_device: true,
             layout_size: None,
@@ -836,7 +792,7 @@ impl Viewer {
             (None, OpenView::Last) if self.settings.last_view == OpenView::Sorter => View::Sorter,
             (None, OpenView::Normal | OpenView::Last) => View::Normal,
         };
-        self.show = None;
+        self.deck_view.show = None;
         self.deck_view.find.forget_hits();
         self.deck_view.changed.clear();
         self.deck_view.notes.open = self.settings.show_notes;
@@ -1132,18 +1088,7 @@ impl Viewer {
     /// Notes how drawing the slide `index` went: a failure is told in the status line, and a
     /// slide drawn takes back what was told of it.
     pub fn drew(&mut self, index: usize, error: Option<&CanvasError>) {
-        match error {
-            Some(e) => self.slide_problem = Some((index, show::slide_failed(index, e))),
-            None => {
-                if self
-                    .slide_problem
-                    .as_ref()
-                    .is_some_and(|(i, _)| *i == index)
-                {
-                    self.slide_problem = None;
-                }
-            }
-        }
+        self.records().note_drew(index, error);
     }
 
     /// Notes that the slide `index` was drawn without the elements `skipped` names: each slide
@@ -1158,35 +1103,7 @@ impl Viewer {
         else {
             return;
         };
-        for one in skipped {
-            let cause = one.error.to_string();
-            if self.skipped_seen.len() < SKIPPED_KEPT
-                && self.skipped_seen.insert((slide.clone(), cause.clone()))
-            {
-                self.skipped_bar = Some((
-                    MessageKind::Info,
-                    Message::new(
-                        keys::VIEWER_SLIDE_PARTIAL,
-                        Args::new().number("number", index as f64 + 1.0),
-                    ),
-                ));
-                #[cfg(not(target_arch = "wasm32"))]
-                log::warn!("slide {slide}: an element is left out of the show: {cause}");
-                #[cfg(target_arch = "wasm32")]
-                web_sys::console::warn_1(
-                    &format!("slide {slide}: an element is left out of the show: {cause}").into(),
-                );
-            }
-        }
-        if !skipped.is_empty() {
-            self.slide_problem = Some((
-                index,
-                Message::new(
-                    keys::VIEWER_SLIDE_PARTIAL,
-                    Args::new().number("number", index as f64 + 1.0),
-                ),
-            ));
-        }
+        self.records().note_drew_without(index, &slide, skipped);
     }
 
     /// The slides and causes a played position left an element out for, each once, in order.
@@ -1384,7 +1301,11 @@ impl Viewer {
             if !own {
                 self.note_changes(changes.all, &changes.slides);
             }
-            self.show_edited(changes.all, &changes.slides);
+            // The show read the timing of the slides the build changed again (`DeckView::rebuilt`)
+            // and stands on its slide.
+            if let Some(i) = self.showing() {
+                self.deck_view.slide = i;
+            }
         }
     }
 

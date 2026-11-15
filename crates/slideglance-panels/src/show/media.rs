@@ -19,7 +19,7 @@ use slideglance_playback::{
 
 /// The media of one show.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct ShowMedia {
+pub struct ShowMedia {
     clock: MediaClock,
     /// The slide the clock was told the show entered.
     slide: Option<usize>,
@@ -37,7 +37,7 @@ pub(crate) struct ShowMedia {
 
 impl ShowMedia {
     /// The media of a show that plays narrations when `narrations` is on.
-    pub(crate) fn new(narrations: bool) -> Self {
+    pub fn new(narrations: bool) -> Self {
         Self {
             clock: MediaClock::new(narrations),
             ..Self::default()
@@ -45,36 +45,36 @@ impl ShowMedia {
     }
 
     /// When the show entered the slide shown, on the show clock.
-    pub(crate) fn entered(&self) -> u64 {
+    pub fn entered(&self) -> u64 {
         self.entered
     }
 
     /// The sound of the slide shown.
-    pub(crate) fn sound(&self) -> Option<&SlideSound> {
+    pub fn sound(&self) -> Option<&SlideSound> {
         self.sound.as_ref()
     }
 
     /// The media playing or paused at `now`.
-    pub(crate) fn states(&self, now: u64) -> Vec<MediaState> {
+    pub fn states(&self, now: u64) -> Vec<MediaState> {
         self.clock.states(now)
     }
 
     /// When the clock has something to answer next, in ms after `now`.
-    pub(crate) fn wait(&self, now: u64) -> Option<u32> {
+    pub fn wait(&self, now: u64) -> Option<u32> {
         self.clock
             .next_change(now)
             .map(|t| u32::try_from(t.saturating_sub(now)).unwrap_or(u32::MAX))
     }
 
     /// The commands for the media host since the last call.
-    pub(crate) fn take_commands(&mut self) -> Vec<PlayerCommand> {
+    pub fn take_commands(&mut self) -> Vec<PlayerCommand> {
         std::mem::take(&mut self.outbox)
     }
 
     /// Tells the clock where the show stands at `now`: a slide entered, a step or a trigger
     /// click started (each at `now` less the time into it); answers the media events due on
     /// the slide shown.
-    pub(crate) fn follow(
+    pub fn follow(
         &mut self,
         deck: &Deck,
         position: &Position,
@@ -134,7 +134,7 @@ impl ShowMedia {
     }
 
     /// The show ends at `now`: what plays stops.
-    pub(crate) fn end(&mut self, now: u64) {
+    pub fn end(&mut self, now: u64) {
         let events = self.clock.stop_all(now);
         self.take(events);
         self.slide = None;
@@ -142,14 +142,14 @@ impl ShowMedia {
 
     /// Click `click` of trigger sequence `sequence`, which plays no new click, is pressed again
     /// at `now`: its media commands play again.
-    pub(crate) fn replay(&mut self, sequence: usize, click: usize, now: u64) {
+    pub fn replay(&mut self, sequence: usize, click: usize, now: u64) {
         self.clock.trigger(sequence, click, now);
         let events = self.clock.advance(now);
         self.take(events);
     }
 
     /// The slide `slide` was edited: its sound and media calls are read again.
-    pub(crate) fn edited(&mut self, deck: &Deck, slide: usize, timeline: Option<&SlideTimeline>) {
+    pub fn edited(&mut self, deck: &Deck, slide: usize, timeline: Option<&SlideTimeline>) {
         if self.slide != Some(slide) {
             return;
         }
@@ -162,7 +162,7 @@ impl ShowMedia {
     /// The shape `spid` of the slide shown is pressed at `now` with no trigger sequence taking
     /// the press: its hyperlink's sound plays and, on a media object whose hyperlink plays it
     /// (`ppaction://media`), the media plays or pauses. `true` when the press did something.
-    pub(crate) fn press(&mut self, spid: &str, now: u64) -> bool {
+    pub fn press(&mut self, spid: &str, now: u64) -> bool {
         let Some(sound) = &self.sound else {
             return false;
         };
@@ -185,7 +185,7 @@ impl ShowMedia {
     }
 
     /// The pointer moved onto the shape `spid` at `now`: its hover sound plays.
-    pub(crate) fn hover(&mut self, spid: &str, now: u64) {
+    pub fn hover(&mut self, spid: &str, now: u64) {
         let plays = self
             .sound
             .as_ref()
@@ -200,7 +200,7 @@ impl ShowMedia {
 
     /// The media host reports that `ended` reached the end of their files at `now`; answers
     /// the media events that follow.
-    pub(crate) fn ended(&mut self, ended: &[PlayerId], now: u64) -> Vec<Fired> {
+    pub fn ended(&mut self, ended: &[PlayerId], now: u64) -> Vec<Fired> {
         for id in ended {
             self.clock.ended(id, now);
         }
@@ -209,49 +209,49 @@ impl ShowMedia {
     }
 
     /// The player reports the lengths of the files it opened.
-    pub(crate) fn lengths(&mut self, lengths: &[(PlayerId, f64)]) {
+    pub fn lengths(&mut self, lengths: &[(PlayerId, f64)]) {
         for (id, length) in lengths {
             self.clock.set_length(id, *length);
         }
     }
 
     /// The controls pause or play `id` at `now`.
-    pub(crate) fn set_paused(&mut self, id: &PlayerId, paused: bool, now: u64) {
+    pub fn set_paused(&mut self, id: &PlayerId, paused: bool, now: u64) {
         self.clock.set_paused(id, paused, now);
         let events = self.clock.advance(now);
         self.take(events);
     }
 
     /// The controls move `id` to `to` ms into its file at `now`.
-    pub(crate) fn seek(&mut self, id: &PlayerId, to: f64, now: u64) {
+    pub fn seek(&mut self, id: &PlayerId, to: f64, now: u64) {
         self.clock.seek(id, to, now);
         let events = self.clock.advance(now);
         self.take(events);
     }
 
     /// The controls stop `id` at `now`; answers the media events that follow.
-    pub(crate) fn stop(&mut self, id: &PlayerId, now: u64) -> Vec<Fired> {
+    pub fn stop(&mut self, id: &PlayerId, now: u64) -> Vec<Fired> {
         self.clock.stop_media(id, now);
         let events = self.clock.advance(now);
         self.take(events)
     }
 
     /// The controls set the volume of `id`.
-    pub(crate) fn set_volume(&mut self, id: &PlayerId, volume: f64, now: u64) {
+    pub fn set_volume(&mut self, id: &PlayerId, volume: f64, now: u64) {
         self.clock.set_volume(id, volume, now);
         let events = self.clock.advance(now);
         self.take(events);
     }
 
     /// The controls mute `id` or sound it again.
-    pub(crate) fn set_mute(&mut self, id: &PlayerId, mute: bool, now: u64) {
+    pub fn set_mute(&mut self, id: &PlayerId, mute: bool, now: u64) {
         self.clock.set_mute(id, mute, now);
         let events = self.clock.advance(now);
         self.take(events);
     }
 
     /// The bookmarks of the media `id` plays, by their time in the file in ms.
-    pub(crate) fn bookmark_times(&self, id: &PlayerId) -> Vec<f64> {
+    pub fn bookmark_times(&self, id: &PlayerId) -> Vec<f64> {
         self.clock.bookmarks(id).iter().map(|b| b.at).collect()
     }
 

@@ -12,21 +12,20 @@
 use std::io;
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Weak};
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::Arc;
 
 use egui::Context;
 #[cfg(not(target_arch = "wasm32"))]
 use egui::OpenUrl;
 #[cfg(not(target_arch = "wasm32"))]
 use egui::Ui;
-use slideglance_canvas::DrawnSlide;
 use slideglance_draw::{Link, Run, SlideJump};
 use slideglance_l10n::{Args, Message};
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_l10n::{Localizer, ScreenText};
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_look::widgets::{DialogButton, DialogKind, DialogOutcome, DialogSpec, Label, Tone};
-use slideglance_render::boxes::links::{LinkArea, link_areas};
 
 use crate::frameless::{FrameEvent, LinkEvent};
 #[cfg(not(target_arch = "wasm32"))]
@@ -226,61 +225,15 @@ fn refused(refusal: Refusal, link: &str) -> LinkDialog {
     }
 }
 
-/// The links of the slide shown and the link pressed this frame.
-///
-/// Bound: the link areas of one drawing, released when the next slide's drawing replaces it;
-/// the drawing itself is held weakly, so the canvas's cache still releases it.
-#[derive(Default)]
-pub(crate) struct Links {
-    areas: Option<(Weak<DrawnSlide>, Vec<LinkArea>)>,
-    pressed: Option<Link>,
-    #[cfg(not(target_arch = "wasm32"))]
-    host: Option<Arc<dyn LinkHost>>,
-}
-
-impl Links {
-    /// The link at the slide point `(x, y)` of `drawn`, its areas read again when `drawn` is
-    /// not the drawing they were read from.
-    pub(crate) fn at(&mut self, drawn: &Arc<DrawnSlide>, x: f64, y: f64) -> Option<Link> {
-        let same = self
-            .areas
-            .as_ref()
-            .is_some_and(|(held, _)| Weak::ptr_eq(held, &Arc::downgrade(drawn)));
-        if !same {
-            let rendered = &drawn.rendered;
-            let areas = link_areas(&rendered.list, rendered.faces.as_slice()).unwrap_or_default();
-            self.areas = Some((Arc::downgrade(drawn), areas));
-        }
-        let (_, areas) = self.areas.as_ref()?;
-        areas
-            .iter()
-            .rev()
-            .find(|a| {
-                let r = a.area;
-                x >= r.x && x <= r.right() && y >= r.y && y <= r.bottom()
-            })
-            .map(|a| a.link.clone())
-    }
-
-    /// Keeps `link` as pressed this frame.
-    pub(crate) fn press(&mut self, link: Link) {
-        self.pressed = Some(link);
-    }
-
-    /// The link pressed this frame, taken.
-    pub(crate) fn take_pressed(&mut self) -> Option<Link> {
-        self.pressed.take()
-    }
-}
-
 impl Viewer {
     /// Sets what opens the files and presentations links name once the person confirms.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn set_link_host(&mut self, host: Arc<dyn LinkHost>) {
-        self.links.host = Some(host);
+        self.link_host = Some(host);
     }
 
-    /// Follows `link`, pressed in a show.
+    /// Follows `link`, pressed in a show, which the show leaves to the viewer: a link out of the
+    /// presentation (a link to a slide the show follows itself).
     pub(crate) fn follow_link(&mut self, ctx: &Context, link: &Link) {
         if !matches!(self.view, View::Show | View::Reading | View::Presenter) {
             return;
@@ -351,16 +304,7 @@ impl Viewer {
 
     /// Moves the show as `jump` asks, through the show's playback, which keeps its route.
     pub(crate) fn jump(&mut self, jump: SlideJump) {
-        let (Some(session), Some(show)) = (&self.shown, &mut self.show) else {
-            return;
-        };
-        let Some(built) = session.built() else {
-            return;
-        };
-        show.playback.follow(&built.deck, jump, None);
-        if let Some(i) = show.playback.slide() {
-            self.deck_view.slide = i;
-        }
+        self.with_show(None, |cx| cx.jump(jump));
     }
 
     /// Opens the dialog `request` calls for; in a browser, which opens no file and runs
@@ -441,8 +385,7 @@ impl Viewer {
             return;
         }
         let opened = self
-            .links
-            .host
+            .link_host
             .as_ref()
             .is_some_and(|host| host.open(&target).is_ok());
         if !opened {
@@ -599,6 +542,8 @@ fn web_notice(request: &LinkRequest) -> Message {
 mod tests {
     use std::num::NonZeroU32;
 
+    use egui::{OutputCommand, RawInput};
+
     use super::*;
 
     /// A frameless viewer tells the host every link that is not to a slide, as the address
@@ -662,7 +607,7 @@ mod tests {
         viewer.set_links_open(open);
         viewer.view = View::Show;
         let ctx = Context::default();
-        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+        let mut out = ctx.run_ui(RawInput::default(), |ui| {
             viewer.follow_link(ui.ctx(), link);
         });
         // The textures a pass made are given up, as a window would after drawing them.
@@ -671,7 +616,7 @@ mod tests {
             .commands
             .iter()
             .filter_map(|c| match c {
-                egui::OutputCommand::OpenUrl(open) => Some(open.url.clone()),
+                OutputCommand::OpenUrl(open) => Some(open.url.clone()),
                 _ => None,
             })
             .collect()
