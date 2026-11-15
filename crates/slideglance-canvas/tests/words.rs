@@ -11,7 +11,9 @@ mod harness;
 use egui::{Event, ImeEvent, Key, Modifiers, Pos2};
 use egui_kittest::Harness;
 use harness::{State, click, harness_of, state};
-use slideglance_canvas::{DeckFonts, Editing, Ending, Intent, Mode, Settled, SlideCache, Trigger};
+use slideglance_canvas::{
+    Asked, DeckFonts, Editing, Ending, Intent, Mode, Settled, SlideCache, Trigger,
+};
 use slideglance_draw::NodeKey;
 use slideglance_render::RenderOptions;
 use slideglance_session::SourcePatch;
@@ -461,4 +463,52 @@ fn a_drag_over_words_selects_them_and_typing_replaces_the_selection() {
     apply_last(&mut h);
     h.run();
     assert_eq!(editing(&h), TextPos::new(1, 5));
+}
+
+/// 「텍스트 편집 끝내기」 and 「텍스트 편집」 from a menu ask the canvas, which answers at its next
+/// draw as Escape and Enter do: the words are left with the note kept selected, then entered
+/// again with the caret at their end.
+#[test]
+fn a_menu_asks_to_leave_the_words_and_to_enter_them_again() {
+    let mut h = harness_of(state(Mode::Edit, 0, true));
+    enter_words(&mut h);
+    assert!(h.state().canvas.edit.editing.is_some());
+    h.state_mut().canvas.edit.ask(Asked::LeaveWords);
+    h.run();
+    assert!(h.state().canvas.edit.editing.is_none());
+    assert_eq!(h.state().canvas.edit.selected, vec![note()]);
+    assert_eq!(h.state().canvas.edit.asked, None);
+    h.state_mut().canvas.edit.ask(Asked::EnterWords);
+    h.run();
+    let words = h.state().canvas.edit.editing.as_ref().expect("entered");
+    assert_eq!(words.key, note());
+    assert!(
+        h.state()
+            .intents
+            .iter()
+            .any(|i| matches!(i, Intent::Text(Some(_))))
+    );
+}
+
+/// A secondary press on the note while nothing is selected selects it and starts no drag; one
+/// on the slide where no element is clears the selection.
+#[test]
+fn a_secondary_press_selects_the_element_under_it_in_edit_mode() {
+    let mut h = harness_of(state(Mode::Edit, 0, true));
+    h.run();
+    let at = on_char(h.state(), 1, 0.5);
+    h.hover_at(at);
+    h.run();
+    for pressed in [true, false] {
+        h.event(Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Secondary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        });
+        h.run();
+    }
+    assert_eq!(h.state().canvas.edit.selected, vec![note()]);
+    assert!(h.state().canvas.edit.drag.is_none());
+    assert!(h.state().canvas.edit.editing.is_none());
 }
