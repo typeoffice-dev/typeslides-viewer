@@ -5503,6 +5503,9 @@ version = "0.1.0-preview.23"
 dependencies = [
  "egui",
  "egui_kittest",
+ "jiff",
+ "libm",
+ "serde",
  "slideglance-canvas",
  "slideglance-color",
  "slideglance-doc",
@@ -5512,9 +5515,12 @@ dependencies = [
  "slideglance-l10n-build",
  "slideglance-look",
  "slideglance-model",
+ "slideglance-playback",
  "slideglance-registry",
  "slideglance-render",
  "slideglance-session",
+ "url",
+ "web-time",
 ]
 
 [[package]]
