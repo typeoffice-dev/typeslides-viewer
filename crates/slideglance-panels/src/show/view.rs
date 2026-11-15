@@ -48,7 +48,7 @@ use crate::keys::{
     VIEWER_SLIDE_POSITION, VIEWER_SLIDES_FAILED_TITLE, VIEWER_SLIDES_SHOWN,
 };
 use crate::shown::Shown;
-use crate::widgets::{
+use slideglance_look::widgets::{
     ClickHighlight, CommandButton, EndScreen, FailedSlide, Place, ShowToolButton, ShowTools,
     TriggerSpot,
 };

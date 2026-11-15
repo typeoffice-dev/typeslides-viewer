@@ -8,9 +8,7 @@ use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use egui::{
-    Color32, ColorImage, Frame, Rect, Stroke, TextureHandle, TextureOptions, Theme, Ui, vec2,
-};
+use egui::{Color32, ColorImage, Frame, Stroke, TextureHandle, TextureOptions, Theme, Ui, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use slideglance_canvas::Highlight;
@@ -26,16 +24,14 @@ use slideglance_render::boxes::search::SearchExcerpt;
 use slideglance_model::effects::{EffectClass, EffectStart};
 
 use super::{
-    AnimationTag, BlankScreen, BuildFailure, CATALOGUE, CommandButton, CommentWriting,
-    CommentsAnswer, CommentsList, DraftCard, EffectAddList, EffectDetail, EffectItem,
-    EffectItemRow, EffectSettings, EffectTools, EndScreen, ErrorRow, FailedSlide, FindResults,
-    GridSlide, InkLayer, NextEnd, NotesView, NumberPlace, PendingSlide, Place, PresenterButton,
-    PresenterLine, PresenterProgress, PresenterText, PresenterTool, ResultRow, SecondsField,
-    ShowGrid, ShowMenuRow, ShowToolButton, ShowTools, SlideTile, StripTile, ThreadCard,
-    TriggerSpot, show_menu, test_app_fonts, test_resources,
+    AnimationTag, BlankScreen, CATALOGUE, CommentWriting, CommentsAnswer, CommentsList, DraftCard,
+    EffectAddList, EffectDetail, EffectItem, EffectItemRow, EffectSettings, EffectTools,
+    FindResults, GridSlide, InkLayer, NotesView, NumberPlace, PendingSlide, ResultRow,
+    SecondsField, ShowGrid, ShowMenuRow, SlideTile, ThreadCard, show_menu, test_app_fonts,
+    test_resources,
 };
 use crate::effect_edit_names;
-use crate::show::clock;
+use slideglance_look::widgets::ShowToolButton;
 
 /// Which snapshot draws which widget of the catalogue.
 const GALLERY: &[(&str, &[&str])] = &[
@@ -43,11 +39,6 @@ const GALLERY: &[(&str, &[&str])] = &[
     ("viewer_find_results", &["FindResults"]),
     ("viewer_notes_view", &["NotesView"]),
     ("viewer_comments_list", &["CommentsList"]),
-    ("viewer_failed_slide", &["FailedSlide"]),
-    ("viewer_build_failure", &["BuildFailure"]),
-    ("viewer_end_screen", &["EndScreen"]),
-    ("viewer_trigger_spot", &["TriggerSpot"]),
-    ("viewer_show_tools", &["ShowTools"]),
     ("viewer_show_ink", &["InkLayer"]),
     ("viewer_blank_screen", &["BlankScreen"]),
     ("viewer_show_grid", &["ShowGrid"]),
@@ -57,19 +48,6 @@ const GALLERY: &[(&str, &[&str])] = &[
         &["ShowBar", "BarGrip", "InkDotButton", "BarRule"],
     ),
     ("viewer_ink_pick", &["InkPick"]),
-    (
-        "viewer_presenter_parts",
-        &[
-            "PresenterTool",
-            "PresenterButton",
-            "PresenterText",
-            "PresenterProgress",
-            "PresenterLine",
-            "NextEnd",
-            "StripTile",
-        ],
-    ),
-    ("viewer_command_buttons", &["CommandButton"]),
     (
         "viewer_comments_writing",
         &["CommentsList", "CommentWriting", "DraftCard"],
@@ -586,112 +564,14 @@ fn animation_parts_snapshot() {
 }
 
 #[test]
-fn failed_slide_snapshot() {
-    let mut h = harness(640.0, 400.0, |ui, s| {
-        let rect = Rect::from_min_size(ui.min_rect().min + vec2(40.0, 40.0), vec2(560.0, 315.0));
-        let title = s.l10n.text_with(
-            Key::message("viewer-slides-failed-title"),
-            &Args::new().number("number", 3.0),
-        );
-        let reason = s.l10n.text(Key::message("viewer-reason-slide"));
-        ui.add(FailedSlide::new(&s.look, title, reason, rect));
-    });
-    h.snapshot("viewer_failed_slide");
-}
-
-#[test]
-fn build_failure_snapshot() {
-    let mut h = harness(1000.0, 480.0, |ui, s| {
-        let title = s
-            .l10n
-            .text(Key::message("viewer-slides-build-failed-title"));
-        let hint = s
-            .l10n
-            .text(Key::attribute("viewer-slides-build-failed-title", "hint"));
-        let rows = [
-            ErrorRow {
-                sentence: s.l10n.text_with(
-                    Key::message("viewer-diagnostic"),
-                    &Args::new().text("code", "part-invalid"),
-                ),
-                place: Some(
-                    s.l10n.text_with(
-                        Key::message("viewer-slides-location"),
-                        &Args::new()
-                            .number("number", 3.0)
-                            .text("name", "분기 핵심 지표"),
-                    ),
-                ),
-            },
-            ErrorRow {
-                sentence: s.l10n.text_with(
-                    Key::message("viewer-diagnostic"),
-                    &Args::new().text("code", "module-unresolved"),
-                ),
-                place: None,
-            },
-        ];
-        ui.add(BuildFailure::new(&s.look, title, hint, &rows));
-    });
-    h.snapshot("viewer_build_failure");
-}
-
-#[test]
-fn end_screen_snapshot() {
-    let mut h = harness(760.0, 240.0, |ui, s| {
-        let text = s.l10n.text(Key::message("viewer-show-ended"));
-        ui.add(EndScreen::new(text));
-    });
-    h.snapshot("viewer_end_screen");
-}
-
-#[test]
-fn trigger_spot_snapshot() {
-    let mut h = harness(320.0, 200.0, |ui, _| {
-        let rect = Rect::from_min_size(ui.min_rect().min + vec2(40.0, 40.0), vec2(160.0, 90.0));
-        let response = ui.add(TriggerSpot::new(rect, "Button".to_owned()));
-        response.request_focus();
-    });
-    h.get_by_label("Button");
-    h.snapshot("viewer_trigger_spot");
-}
-
-#[test]
-fn show_tools_snapshot() {
-    let mut h = harness(420.0, 160.0, |ui, s| {
-        let screen = ui.max_rect();
-        let ctx = ui.ctx().clone();
-        ShowTools::new(screen).show(&ctx, |ui| {
-            let end = s.l10n.text(Key::message("viewer-command-end-show"));
-            ui.add(
-                CommandButton::new(&s.look, Place::Toolbar, Some(Icon::DismissCircle), end)
-                    .dark(true),
-            );
-            for (icon, key) in [
-                (Icon::ChevronLeft, "viewer-command-previous"),
-                (Icon::ChevronRight, "viewer-command-next"),
-            ] {
-                let text = s.l10n.text(Key::message(key));
-                ui.add(
-                    CommandButton::new(&s.look, Place::ToolbarIcon, Some(icon), text).dark(true),
-                );
-            }
-        });
-    });
-    h.snapshot("viewer_show_tools");
-}
-
-#[test]
 fn show_bars_snapshot() {
-    use super::{
-        BarContent, BarGrip, BarMetrics, BarRule, InkDotButton, ShowBar, ShowToolButton, bar_rect,
-        bar_size,
-    };
+    use super::{BarContent, BarGrip, BarRule, InkDotButton, ShowBar, bar_rect, bar_size};
     use crate::show::prefs::{BarPlace, BarSize, Edge};
     use crate::show::strokes::InkColor;
+    use slideglance_look::widgets::{BarMetrics, ShowToolButton};
     let mut h = harness(640.0, 420.0, |ui, s| {
         let screen = ui.max_rect();
-        let m = BarMetrics::of(BarSize::Large, false);
+        let m = BarMetrics::of(BarSize::Large.scale(), false);
         let ctx = ui.ctx().clone();
         let content = BarContent {
             buttons: 4,
@@ -925,134 +805,6 @@ fn show_menu_snapshot() {
     h.snapshot("viewer_show_menu");
 }
 
-/// The presenter view's parts at the size the display they were read on gives them: the top
-/// tools, the timer's text and buttons with 「일시 중지됨」, the time of day, the position with its
-/// progress, 「이전」 off and 「다음」, a bottom tool on and off, the heading, notes and the line
-/// for no notes, a separating line, the end of the show in the next slide's place, and strip
-/// previews (the slide shown, a hidden one, one still drawn).
-#[test]
-fn presenter_parts_snapshot() {
-    let mut h = harness(900.0, 420.0, |ui, s| {
-        let texture = picture(ui, s).id();
-        let t = |key: &'static str| s.l10n.text(Key::message(key));
-        let look = &s.look;
-        Surface::Presenter.frame(colors(ui)).show(ui, |ui| {
-            ui.set_min_size(ui.available_size());
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = 14.0;
-                ui.add(PresenterTool::new(look, Icon::DismissCircle, t("viewer-command-end-show"), 1.0));
-                ui.add(PresenterTool::new(look, Icon::Info, s.l10n.text(Key::attribute("viewer-command-shortcuts", "tips")), 1.0));
-                ui.add(
-                    PresenterTool::new(look, Icon::ArrowSwap, t("viewer-command-swap-displays"), 1.0)
-                        .enabled(false),
-                );
-            });
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 18.0;
-                ui.add(PresenterText::elapsed(clock(482.0), 1.0));
-                let icon = vec2(20.0, 20.0);
-                ui.add(PresenterButton::new(look, Icon::Play, t("viewer-command-resume-timer"), icon, 20.0).timer());
-                ui.add(
-                    PresenterButton::new(look, Icon::ArrowCounterclockwise, t("viewer-command-restart-timer"), icon, 20.0)
-                        .timer(),
-                );
-                ui.add(PresenterText::paused(t("viewer-presenter-paused"), 1.0));
-                ui.add(PresenterText::time_of_day(s.l10n.time_of_day(14, 40), 1.0));
-            });
-            ui.horizontal(|ui| {
-                let tool = vec2(30.0, 35.0);
-                ui.add(PresenterButton::new(look, Icon::Pen, t("viewer-command-pen"), tool, 28.0).tool().on(true));
-                ui.add(PresenterButton::new(look, Icon::Cursor, t("viewer-command-laser"), tool, 28.0).tool());
-                let step = vec2(19.0, 34.0);
-                ui.add(
-                    PresenterButton::new(look, Icon::ChevronLeft, t("viewer-command-previous"), step, 34.0)
-                        .step()
-                        .enabled(false),
-                );
-                ui.vertical(|ui| {
-                    ui.add(PresenterText::position(
-                        s.l10n.text_with(
-                            Key::message("viewer-slide-position"),
-                            &Args::new().number("number", 3.0).number("count", 5.0),
-                        ),
-                        1.0,
-                    ));
-                    ui.allocate_ui(vec2(110.0, 7.5), |ui| ui.add(PresenterProgress::new(0.6)));
-                });
-                ui.add(PresenterButton::new(look, Icon::ChevronRight, t("viewer-command-next"), step, 34.0).step());
-                ui.add(
-                    PresenterButton::new(look, Icon::FontIncrease, t("viewer-command-notes-larger"), vec2(20.0, 20.0), 20.0)
-                        .notes_size(),
-                );
-            });
-            ui.horizontal_top(|ui| {
-                ui.vertical(|ui| {
-                    ui.set_width(300.0);
-                    ui.add(PresenterText::heading(t("viewer-presenter-next-heading"), 1.0));
-                    ui.add(PresenterText::notes(
-                        "매출은 신규 계약 34건이 이끌었다고 설명한다. 4분기 막대는 예상치이므로 회색으로 \
-                         표시했다는 점을 말한다.",
-                        22.0,
-                    ));
-                    ui.allocate_ui(vec2(300.0, 1.0), |ui| ui.add(PresenterLine));
-                    ui.add(PresenterText::no_notes(t("viewer-notes-empty-message"), 22.0));
-                });
-                ui.allocate_ui(vec2(220.0, 124.0), |ui| {
-                    ui.add(NextEnd::new(t("viewer-presenter-end-label"), 22.0))
-                });
-                let size = vec2(104.0, 58.5);
-                let name = |n: &str| n.to_owned();
-                ui.add(StripTile::new(Some(texture), size, s.l10n.number(1.0, Some(0)), name("1"), 1.0).current(true));
-                ui.add(StripTile::new(Some(texture), size, s.l10n.number(2.0, Some(0)), name("2"), 1.0).hidden(true));
-                ui.add(StripTile::new(None, size, s.l10n.number(3.0, Some(0)), name("3"), 1.0));
-            });
-        });
-    });
-    h.snapshot("viewer_presenter_parts");
-}
-
-/// A command's button in each place a bar puts one, on, plain and disabled: the toolbar with its
-/// name and as its icon, the presenter view's dark tools, the status bar's segment and icon
-/// button, and the reading view's button.
-#[test]
-fn command_buttons_snapshot() {
-    let mut h = harness(760.0, 260.0, |ui, s| {
-        let text = |id| s.l10n.text(Key::message(id));
-        let keys = || Some(text("viewer-command-find"));
-        let row = |ui: &mut Ui, place, icon, dark| {
-            for (on, enabled) in [(true, true), (false, true), (false, false)] {
-                ui.add(
-                    CommandButton::new(&s.look, place, icon, text("viewer-command-normal"))
-                        .on(on)
-                        .enabled(enabled)
-                        .dark(dark)
-                        .keys(keys()),
-                );
-            }
-        };
-        Frame::new()
-            .fill(Surface::Chrome.fill(colors(ui)))
-            .show(ui, |ui| {
-                ui.set_min_width(ui.available_width());
-                ui.horizontal(|ui| row(ui, Place::Toolbar, Some(Icon::SlideText), false));
-                ui.horizontal(|ui| row(ui, Place::ToolbarIcon, Some(Icon::SlideText), false));
-            });
-        Surface::Presenter.frame(colors(ui)).show(ui, |ui| {
-            ui.set_min_width(ui.available_width());
-            ui.horizontal(|ui| row(ui, Place::Toolbar, Some(Icon::DismissCircle), true));
-        });
-        Frame::new()
-            .fill(Surface::Panel.fill(colors(ui)))
-            .show(ui, |ui| {
-                ui.set_min_width(ui.available_width());
-                ui.horizontal(|ui| row(ui, Place::Status, Some(Icon::Notebook), false));
-                ui.horizontal(|ui| row(ui, Place::StatusIcon, Some(Icon::SlideGrid), false));
-                ui.horizontal(|ui| row(ui, Place::Toolbar, None, false));
-            });
-    });
-    h.snapshot("viewer_command_buttons");
-}
-
 #[test]
 fn every_panel_widget_is_catalogued_and_in_the_gallery() {
     let snapshots = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/snapshots");
@@ -1080,12 +832,8 @@ fn every_panel_widget_is_catalogued_and_in_the_gallery() {
         include_str!("notes_view.rs"),
         include_str!("comments_list.rs"),
         include_str!("animation_parts.rs"),
-        include_str!("command_button.rs"),
-        include_str!("failure.rs"),
-        include_str!("presenter.rs"),
         include_str!("show_bar.rs"),
         include_str!("show_layers.rs"),
-        include_str!("show_parts.rs"),
     ]
     .concat();
     let defined: Vec<&str> = source

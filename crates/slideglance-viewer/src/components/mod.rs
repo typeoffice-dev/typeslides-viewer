@@ -1,8 +1,8 @@
 //! The viewer's own widgets: what only the viewer draws, built from the look's tokens and
 //! widgets (viewer.md 「위젯」). A screen draws these and the look's widgets and nothing else;
 //! when the editor needs one of these it moves into `slideglance-look`, or into
-//! `slideglance-panels` when it reads a deck type. The show's widgets are the panels', which this
-//! module re-exports.
+//! `slideglance-panels` when it reads a deck type. The show's widgets are the look's and the
+//! panels', which this module re-exports.
 //!
 //! - [`AnimationList`]: the viewer's animation pane.
 //! - [`FontGroupTable`]: the font groups of the fonts page.
@@ -30,15 +30,17 @@ pub(crate) use license_table::{LicenseRow, LicenseTable};
 pub use scroll_bars::SlideScrollBars;
 pub(crate) use settings_parts::{AboutCard, Crumb, PageTitle, SettingGroup};
 pub(crate) use shortcut_sheet::{SheetGroup, SheetRow, ShortcutSheet};
+pub use slideglance_look::widgets::{
+    BarMetrics, BuildFailure, CaptionLine, ClickHighlight, CommandButton, EndScreen, ErrorRow,
+    FailedSlide, MediaBar, MediaBarNames, MediaBarPress, NextEnd, Place, PresenterButton,
+    PresenterLine, PresenterProgress, PresenterText, PresenterTool, ShowToolButton, ShowTools,
+    StripTile, TriggerSpot, allocate_item, named_extra,
+};
 pub use slideglance_panels::widgets::{
-    BarContent, BarGrip, BarMetrics, BarRule, BlankScreen, BuildFailure, CaptionLine,
-    ClickHighlight, CommandButton, EndScreen, ErrorRow, FailedSlide, GridKey, GridSlide,
-    InkDotButton, InkLayer, InkPick, MediaBar, MediaBarNames, MediaBarPress, NUMBER_COLUMN,
-    NextEnd, NumberPlace, PendingSlide, Place, PresenterButton, PresenterLine, PresenterProgress,
-    PresenterText, PresenterTool, ReplayLayer, RulerView, ShowBar, ShowGrid, ShowMenuPressed,
-    ShowMenuRow, ShowToolButton, ShowTools, SlideTile, StripTile, TriggerSpot, allocate_item,
-    bar_rect, bar_size, clear_of, dropped_place, effect_color, fitting, long_press_menu,
-    named_extra, show_menu, thumbnail_height, tool_menu,
+    BarContent, BarGrip, BarRule, BlankScreen, GridKey, GridSlide, InkDotButton, InkLayer, InkPick,
+    NUMBER_COLUMN, NumberPlace, PendingSlide, ReplayLayer, RulerView, ShowBar, ShowGrid,
+    ShowMenuPressed, ShowMenuRow, SlideTile, bar_rect, bar_size, clear_of, dropped_place,
+    effect_color, fitting, long_press_menu, show_menu, thumbnail_height, tool_menu,
 };
 
 #[cfg(test)]

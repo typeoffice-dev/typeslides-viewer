@@ -1,9 +1,10 @@
 //! The show's settings values (viewer.md 「설정」 슬라이드 쇼, 「쇼 도구 막대와 잉크 도구 막대」): the
-//! values an app keeps in its settings document and hands the show each frame
-//! ([`super::ShowOptions`]), and the show answers a change of with [`super::ShowAnswer::Setting`].
-//! Their serialized forms are the settings document's.
+//! values an app keeps in its settings document and hands the show in [`super::ShowPrefs`], which
+//! the show changes when a menu of the show sets one. Their serialized forms are the settings
+//! document's.
 
 use serde::{Deserialize, Serialize};
+use slideglance_look::widgets::BarScale;
 
 /// The display a slide show is shown on (설정 › 슬라이드 쇼 「쇼를 띄울 디스플레이」, desktop).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -163,6 +164,16 @@ impl BarSize {
         match touch {
             true => BarSize::Small,
             false => BarSize::Medium,
+        }
+    }
+
+    /// The size the look draws the toolbars at.
+    #[must_use]
+    pub fn scale(self) -> BarScale {
+        match self {
+            BarSize::Small => BarScale::Small,
+            BarSize::Medium => BarScale::Medium,
+            BarSize::Large => BarScale::Large,
         }
     }
 

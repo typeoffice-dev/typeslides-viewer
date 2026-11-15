@@ -52,7 +52,7 @@ use crate::keys::{
 };
 use crate::list::shown_in_show;
 use crate::shown::Shown;
-use crate::widgets::{
+use slideglance_look::widgets::{
     NextEnd, PresenterButton, PresenterLine, PresenterProgress, PresenterText, PresenterTool,
     StripTile,
 };

@@ -117,3 +117,38 @@ w-section-rename = Rename Section
 w-section-up = Move Section Up
 w-section-first = This is the first section
 w-section-name = Section name
+
+w-failed-title = Slide { $number } could not be drawn
+w-failed-reason = The picture of this slide cannot be read. Fixing the picture draws it again.
+w-build-failed = The presentation could not be built
+    .hint = Fixing the source builds the presentation again and draws the slides.
+w-diagnostic = { $code ->
+    [module-unresolved] A module the source imports cannot be found.
+    [part-invalid] The content of a part cannot be read.
+   *[other] The source has a problem.
+}
+w-location = Slide { $number } · { $name }
+w-show-ended = End of slide show. Click to exit.
+w-previous = Previous
+w-next = Next
+w-shortcuts = Keyboard Shortcuts
+    .tips = Tips
+w-swap-displays = Swap Displays
+w-resume-timer = Resume Timer
+w-restart-timer = Restart Timer
+w-paused = Paused
+w-pen = Pen
+w-laser = Laser Pointer
+w-position = Slide { $number } of { $count }
+w-notes-larger = Make Notes Text Larger
+w-next-heading = Next Slide
+w-notes-empty = This slide has no speaker notes.
+w-show-end-label = End of Slide Show
+w-find-in-slides = Find in Slides
+w-media-play = Play
+w-media-pause = Pause
+w-media-back = Move back 0.25 seconds
+w-media-forward = Move forward 0.25 seconds
+w-media-mute = Mute
+w-media-unmute = Unmute
+w-media-progress = Playback position
