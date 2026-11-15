@@ -170,7 +170,48 @@ impl SlideLayout {
         if root && !self.arranges_children(container, dragged) {
             return None;
         }
+        // A container spanning the slide is under every point across it: there it takes a drop
+        // only over the items it lays out.
+        let inside =
+            |r: Rect| at.0 >= r.x && at.0 <= r.right() && at.1 >= r.y && at.1 <= r.bottom();
+        if !self.drop_area(container).is_some_and(inside) {
+            return None;
+        }
         self.drop_in(container, at, dragged)
+    }
+
+    /// The area, in slide px, a drop goes into `container` within: its frame, save along an
+    /// axis the container spans the whole slide on (the slide root, a `Box` written with no
+    /// position or size, which a column stretches over the slide's height), where a person sees
+    /// it only as its items: there the area is the bounds of its in-flow children (the frame
+    /// while it has none). A layout item dragged past this area by more than [`LEAVE_REACH`]
+    /// is taken out of the layout.
+    #[must_use]
+    pub fn drop_area(&self, container: &PlanKey) -> Option<Rect> {
+        let frame = rect(self.laid.frames.get(container)?);
+        let slide = rect(self.laid.frames.get(&self.laid.root)?);
+        let node = self.laid.nodes.get(container)?;
+        let Some(items) = node
+            .children
+            .iter()
+            .filter(|c| self.laid.nodes.get(*c).is_some_and(|n| n.in_flow))
+            .filter_map(|c| self.laid.frames.get(c))
+            .map(rect)
+            .reduce(Rect::union)
+        else {
+            return Some(frame);
+        };
+        let wide = frame.x == slide.x && frame.width == slide.width;
+        let tall = frame.y == slide.y && frame.height == slide.height;
+        let (x, width) = match wide {
+            true => (items.x, items.width),
+            false => (frame.x, frame.width),
+        };
+        let (y, height) = match tall {
+            true => (items.y, items.height),
+            false => (frame.y, frame.height),
+        };
+        Some(Rect::new(x, y, width, height))
     }
 
     /// What a drop at the slide point `at` into `container` would do, the dragged layout nodes

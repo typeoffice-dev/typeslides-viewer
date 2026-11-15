@@ -642,3 +642,34 @@ export default function Second() {
     assert!(!refits("second/3"), "the shape stating its scale");
     assert!(!refits("second/4"), "the shape with no autofit");
 }
+
+/// A row written with no position or size is laid out over the slide's height, but a person sees
+/// only its items: an item dragged well away from them is taken out to a free place, a drop
+/// among them still goes into the row, and a free drag over the empty slide is not a drop
+/// into it.
+#[test]
+fn an_item_of_a_row_over_the_whole_slide_is_taken_out_away_from_its_items() {
+    let mut h = harness_on(2, 2);
+    let s = h.state();
+    let row = s.layout.frame(&plan(s, "wide")).unwrap();
+    assert!(
+        row.height > 18.0 * CM,
+        "the row spreads over the slide's height: {row:?}"
+    );
+    // s1 stands at (0, 0) to (4, 3) cm, s2 at (5, 0) to (9, 3) cm. Far below them: taken out.
+    drag(&mut h, (2.0, 1.5), (2.0, 12.0), Modifiers::NONE);
+    let s = h.state();
+    assert!(
+        matches!(last(&h), Intent::Free { ref keys, .. } if *keys == vec![element(s, "s1")]),
+        "{:?}",
+        last(&h)
+    );
+    // Past s2, among the items' row: still a place in the row.
+    drag(&mut h, (2.0, 1.5), (8.5, 1.5), Modifiers::NONE);
+    let s = h.state();
+    assert!(
+        matches!(last(&h), Intent::Place { to: Place::Among { ref container, .. }, .. } if *container == plan(s, "wide")),
+        "{:?}",
+        last(&h)
+    );
+}

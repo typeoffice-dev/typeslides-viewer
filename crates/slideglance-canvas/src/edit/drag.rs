@@ -18,10 +18,13 @@ use crate::place::{Drop, LEAVE_REACH};
 /// What a drag in progress does. Every place is a slide point, where the press was.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Drag {
-    /// Moves the elements.
+    /// Moves the elements. `toggled` is the element a ⌘ or ⇧ press found already selected:
+    /// the drag moves it with the others, and a release where the press was takes it out of
+    /// the selection.
     Move {
         keys: Vec<NodeKey>,
         from: (f64, f64),
+        toggled: Option<NodeKey>,
     },
     /// Resizes the element by a side or a corner of its box.
     Resize {
@@ -147,7 +150,7 @@ impl EditState {
     ) -> Option<Dragged> {
         let snap = modifiers.shift;
         match self.drag.as_ref()? {
-            Drag::Move { keys, from } => {
+            Drag::Move { keys, from, .. } => {
                 let by = Affine::translate(at.0 - from.0, at.1 - from.1);
                 let maps = keys
                     .iter()
@@ -247,9 +250,18 @@ impl EditState {
     ) -> Option<Intent> {
         let snap = modifiers.shift;
         match self.drag.take()? {
-            Drag::Move { keys, from } => {
+            Drag::Move {
+                keys,
+                from,
+                toggled,
+            } => {
                 let (dx, dy) = (at.0 - from.0, at.1 - from.1);
-                if keys.is_empty() || (dx == 0.0 && dy == 0.0) {
+                if dx == 0.0 && dy == 0.0 {
+                    let key = toggled?;
+                    self.selected.retain(|k| *k != key);
+                    return Some(Intent::Select(self.selected.clone()));
+                }
+                if keys.is_empty() {
                     return None;
                 }
                 // ⌥ or ⌃ held copies what is dragged (OfficeArt `Art::ShapeTracker::RunCommand`
@@ -354,8 +366,9 @@ fn drawn_corner(from: (f64, f64), at: (f64, f64), square: bool) -> (f64, f64) {
 /// Where moving the elements `keys` to the slide point `at` would leave them, the slide shown
 /// at `scale` screen points a slide px; `free` (⌘) keeps them off any layout container. A
 /// layout container under the point takes them; failing that, a layout item goes back into
-/// its own container within [`LEAVE_REACH`] of its frame and is taken out past it, and a free
-/// element stays free.
+/// its own container within [`LEAVE_REACH`] of the area a drop goes into it within
+/// ([`crate::SlideLayout::drop_area`]: the items of a container over the whole slide) and is taken
+/// out past it, and a free element stays free.
 fn moved(slide: &dyn Answers, keys: &[NodeKey], at: (f64, f64), scale: f64, free: bool) -> Moved {
     let Some(layout) = slide.layout() else {
         return Moved::Plain;
@@ -379,7 +392,7 @@ fn moved(slide: &dyn Answers, keys: &[NodeKey], at: (f64, f64), scale: f64, free
     } else {
         0.0
     };
-    let near = layout.frame(container).is_some_and(|r| {
+    let near = layout.drop_area(container).is_some_and(|r| {
         at.0 >= r.x - reach
             && at.0 <= r.right() + reach
             && at.1 >= r.y - reach
