@@ -29,9 +29,9 @@
 //! the legacy binary Office formats, which can hold macros, included. PowerPoint 16.114 is more
 //! lenient: it opens `bmp`, `wri`, `txt`, `htm`, `html`, `gif`, `jpg` and `jpeg`, and a kind the
 //! system marks safe, without asking, and opens every other kind once the person confirms its
-//! security prompt. The viewer asks for every kind, opens only the allowlist, and leaves out `htm`
-//! and `html`, which run scripts in the browser that opens them. A link may point anywhere on the
-//! computer's own disks; the confirmation shows the whole path.
+//! security prompt (measured: a `txt` link opened unasked, a `pptx` link prompted). The viewer asks for every kind, opens only the allowlist, and
+//! leaves out `htm` and `html`, which run scripts in the browser that opens them. A link may point anywhere on
+//! the computer's own disks; the confirmation shows the whole path.
 
 use std::path::{Component, Path, PathBuf};
 
@@ -51,8 +51,8 @@ pub(crate) const OPENED: [&str; 34] = [
 
 /// The kinds a link opens without asking, by lowercase extension: those PowerPoint 16.114 opens
 /// without its security prompt (`bmp`, `wri`, `txt`, `htm`, `html`, `gif`, `jpg`, `jpeg`) that
-/// are also in [`OPENED`]. A kind PowerPoint opens unasked only because the system marks it
-/// safe is asked about here.
+/// are also in [`OPENED`]. A kind PowerPoint opens unasked only because the system marks it safe
+/// is asked about here.
 pub(crate) const UNASKED: [&str; 5] = ["txt", "bmp", "gif", "jpg", "jpeg"];
 
 /// Whether `path` is of a kind a link opens without asking ([`UNASKED`]).

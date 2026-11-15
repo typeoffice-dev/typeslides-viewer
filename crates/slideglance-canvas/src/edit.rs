@@ -716,9 +716,9 @@ impl EditState {
                 }
                 _ => None,
             },
-            // ⌥← and ⌥→ turn the selected elements a step, each about its own centre
-            // (PowerPoint 16.114 turned two shapes 15 degrees clockwise on ⌥→ and back on ⌥←,
-            // and left one locked against rotation where it was).
+            // ⌥← and ⌥→ turn the selected elements a step, each about its own centre (15 degrees:
+            // PowerPoint 16.114 turned two shapes 15 degrees clockwise on ⌥→ and back on ⌥←, and left one locked against rotation
+            // where it was).
             Key::ArrowLeft | Key::ArrowRight if modifiers.alt => {
                 let keys = turnable(slide, &self.selected);
                 if keys.is_empty() {
