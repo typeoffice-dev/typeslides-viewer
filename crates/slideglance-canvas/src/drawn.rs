@@ -48,6 +48,7 @@ use slideglance_text::editing::Placed;
 use crate::ahead::DRAWERS;
 use crate::ahead::{DrawSource, Drawers, Job, Landed, Need, Request, draw_job};
 use crate::host_pixels::{Answer, HostPixels, MAX_PIXELS_SIDE, Pixels, Wanted, pixel_size};
+use crate::layouts::LayoutPictures;
 
 /// The most slides whose drawing the canvas keeps: the slide a show shows, the ones a press on
 /// and a press back move to, which it draws ahead, and the presenter view's next, with room for
@@ -94,6 +95,8 @@ pub enum CanvasError {
     Busy,
     /// An element drawn with edits not built yet could not be put into its slide's drawing.
     Merge(MergeError),
+    /// The deck has no slide layout at this index of the master at this index.
+    NoLayout(usize, usize),
 }
 
 impl fmt::Display for CanvasError {
@@ -117,6 +120,14 @@ impl fmt::Display for CanvasError {
             CanvasError::NoSize => write!(f, "the slide has no size to draw at"),
             CanvasError::Busy => write!(f, "too many slides wait to be drawn"),
             CanvasError::Merge(e) => write!(f, "{e}"),
+            CanvasError::NoLayout(m, l) => {
+                write!(
+                    f,
+                    "the deck has no slide layout {} of master {}",
+                    l + 1,
+                    m + 1
+                )
+            }
         }
     }
 }
@@ -334,6 +345,8 @@ pub struct SlideCache {
     failed: BTreeMap<(String, usize), (u64, CanvasError)>,
     /// What a host asked to be rastered for its own screen ([`SlideCache::want_pixels`]).
     host: HostPixels,
+    /// The pictures of the deck's slide layouts ([`SlideCache::layout_picture`]).
+    layouts: LayoutPictures,
 }
 
 /// What a [`SlideCache`] has done since it was made, counted rather than timed: the slides it
@@ -476,6 +489,43 @@ impl SlideCache {
         );
         self.release_pictures();
         Ok((id, drawn_size))
+    }
+
+    /// The picture of the slide layout at `layout` of the master at `master` of `deck`, `width`
+    /// pixels wide, as the galleries of 「새 슬라이드」 and 「레이아웃」 show it ([`LayoutPictures`]),
+    /// drawn with the cache's decoded pictures.
+    ///
+    /// # Errors
+    ///
+    /// [`CanvasError`] when the layout is not in the deck or cannot be drawn.
+    pub fn layout_picture(
+        &mut self,
+        ctx: &Context,
+        deck: &Arc<Deck>,
+        master: usize,
+        layout: usize,
+        width: usize,
+        options: &RenderOptions<'_>,
+    ) -> Result<(TextureId, [usize; 2]), CanvasError> {
+        self.layouts.picture(
+            ctx,
+            deck,
+            (master, layout),
+            width,
+            options,
+            &self.ahead.images,
+        )
+    }
+
+    /// The pictures of the slide layouts the cache keeps.
+    #[must_use]
+    pub fn layouts(&self) -> &LayoutPictures {
+        &self.layouts
+    }
+
+    /// Drops the pictures of the slide layouts: the galleries showing them closed.
+    pub fn release_layouts(&mut self) {
+        self.layouts.release();
     }
 
     /// The decoded pictures the cache draws with, which a drawing of its own reuses.
@@ -1151,7 +1201,7 @@ pub(crate) fn picture_scale(size: (f64, f64), scale: f64, side: f64) -> f64 {
 }
 
 /// A length in device pixels as the raster backend rounds it: to the nearest, at least one.
-fn pixels(v: f64) -> usize {
+pub(crate) fn pixels(v: f64) -> usize {
     v.round().max(1.0) as usize
 }
 
