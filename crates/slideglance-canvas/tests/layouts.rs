@@ -2,6 +2,7 @@
 //! once per layout and size, kept through an edit of a slide, and drawn again for the layout an
 //! edit changed alone.
 
+use std::io::Cursor;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
@@ -9,6 +10,7 @@ use std::time::Instant;
 mod common;
 
 use common::app_fonts;
+use image::{ImageFormat, Rgb, RgbImage};
 use slideglance_canvas::{CanvasError, DeckFonts, LAYOUT_SIZES_KEPT, SlideCache};
 use slideglance_doc::ENTRY;
 use slideglance_model::deck::Deck;
@@ -17,6 +19,15 @@ use slideglance_session::{Session, SourcePatch};
 const MASTER: &str = "masters/corporate.tsx";
 const OPENING: &str = r#"<Layout id="title-content" name="제목 및 내용" type="obj">"#;
 const WIDTH: usize = 160;
+const MARK: &str = "img/mark.png";
+
+/// A 4 × 4 picture of one colour, as PNG bytes.
+fn png(rgb: [u8; 3]) -> Vec<u8> {
+    let picture = RgbImage::from_pixel(4, 4, Rgb(rgb));
+    let mut bytes = Cursor::new(Vec::new());
+    picture.write_to(&mut bytes, ImageFormat::Png).unwrap();
+    bytes.into_inner()
+}
 
 /// The test deck with a second layout, 「빈 화면」, that draws a band of its own.
 fn session() -> Session {
@@ -27,8 +38,11 @@ fn session() -> Session {
     let blank = r#"<Layout id="blank" name="빈 화면" type="blank">
         <Shape key="band" geometry="rect" fill={{ scheme: "accent2" }} line="none"
                frame={{ x: "0cm", y: "0cm", width: "33.87cm", height: "2cm" }} />
+        <Picture key="mark" src="img/mark.png" geometry="rect"
+                 frame={{ x: "30cm", y: "16cm", width: "2cm", height: "2cm" }} />
       </Layout>
       "#;
+    files.insert(MARK.to_string(), png([200, 30, 30]));
     files.insert(
         MASTER.to_string(),
         master
@@ -187,4 +201,21 @@ fn an_edit_of_a_layout_redraws_that_layout_alone() {
         "「빈 화면」 drawn again, 「제목 및 내용」 kept"
     );
     assert_eq!(cache.layouts().kept(), 2);
+}
+
+/// A picture of a layout replaced under the same name draws that layout again.
+#[test]
+fn a_picture_replaced_under_its_name_redraws_its_layout() {
+    let mut s = session();
+    let ctx = egui::Context::default();
+    let mut cache = SlideCache::default();
+    draw_all(&ctx, &s, &mut cache, WIDTH);
+    s.set_file(MARK, Some(png([30, 30, 200]))).unwrap();
+    assert!(s.problem().is_none(), "{:?}", s.problem());
+    draw_all(&ctx, &s, &mut cache, WIDTH);
+    assert_eq!(
+        cache.layouts().work().drawn,
+        3,
+        "「빈 화면」 drawn again, 「제목 및 내용」 kept"
+    );
 }
