@@ -23,6 +23,12 @@ slideglance-render.workspace = true
 slideglance-draw.workspace = true
 slideglance-color.workspace = true
 egui.workspace = true
+slideglance-playback.workspace = true
+serde.workspace = true
+libm.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+web-time.workspace = true
 
 [build-dependencies]
 slideglance-l10n-build.workspace = true

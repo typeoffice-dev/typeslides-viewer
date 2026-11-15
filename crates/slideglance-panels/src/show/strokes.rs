@@ -6,10 +6,10 @@
 //! slides leaves each slide's ink on it, and it is held in slide heights (a point's x and y
 //! divided by the slide's height), so the show, the presenter view and a zoomed slide draw the
 //! same strokes at their own sizes. Each slide holds at most [`MAX_STROKES`] strokes and each
-//! stroke [`MAX_POINTS`] points; when the show ends the viewer asks whether to keep them, keeps
+//! stroke [`MAX_POINTS`] points; when the show ends the app asks whether to keep them, keeps
 //! or drops them, and lets them go (viewer.md 「잉크 저장」). A stroke is smoothed when it ends,
 //! a held line is snapped to 45° steps and a stroke held still at its end is made straight when
-//! it nearly is ([`crate::ink_aids`]).
+//! it nearly is ([`super::ink::aids`]).
 //!
 //! Measured on PowerPoint 16.114 (synthesized input and screen captures; REA could not reach
 //! the show's input handling in the stripped main binary):
@@ -33,30 +33,30 @@ use egui::{Pos2, Rect, Vec2, ViewportId, pos2, vec2};
 use slideglance_look::tokens::show::{SLIDE_ZOOM, ZOOM_ARROW_STEP};
 use slideglance_model::ink::InkEffect;
 
-use crate::components::GridKey;
-use crate::ink_aids::{HOLD_TO_STRAIGHTEN, erased, smoothed, snapped, straightened, touches};
-use crate::ink_edit::now_ms;
-use crate::ink_ruler::{Edge, Ruler};
-use crate::ink_segments::{Sheet, WORK_LIMIT};
-use crate::ink_shapes::recognised;
-use slideglance_panels::ListMotion;
+use super::ink::aids::{HOLD_TO_STRAIGHTEN, erased, smoothed, snapped, straightened, touches};
+use super::ink::ruler::{Edge, Ruler};
+use super::ink::segments::{Sheet, WORK_LIMIT};
+use super::ink::shapes::recognised;
+use super::platform::now_ms;
+use crate::ListMotion;
+use crate::widgets::GridKey;
 
 /// The most strokes a slide keeps: a stroke past it takes the place of the slide's oldest.
-pub(crate) const MAX_STROKES: usize = 1024;
+pub const MAX_STROKES: usize = 1024;
 /// The most points a stroke keeps: a drag past it draws no further.
-pub(crate) const MAX_POINTS: usize = 4096;
+pub const MAX_POINTS: usize = 4096;
 
 /// The most steps the show's own undo keeps.
-pub(crate) const UNDO_STEPS: usize = 100;
+pub const UNDO_STEPS: usize = 100;
 
 /// The most points the show's undo steps hold together; past it the oldest steps go.
-pub(crate) const UNDO_POINTS: usize = 1 << 20;
+pub const UNDO_POINTS: usize = 1 << 20;
 /// The most digits typed before Return that are read.
 const MAX_DIGITS: usize = 6;
 
 /// What the pointer does on the show's slide.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum Tool {
+pub enum Tool {
     /// A press steps on.
     #[default]
     Arrow,
@@ -80,7 +80,7 @@ pub(crate) enum Tool {
 
 impl Tool {
     /// Whether a press on the slide is the tool's, not a step.
-    pub(crate) fn takes_presses(self) -> bool {
+    pub fn takes_presses(self) -> bool {
         self != Tool::Arrow
     }
 }
@@ -88,17 +88,17 @@ impl Tool {
 /// A pen colour: one of the pen menu's (`slideglance_look::tokens::show::INK_COLORS`), or
 /// the one the deck's show settings state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum InkColor {
+pub enum InkColor {
     Menu(usize),
     Rgb(u8, u8, u8),
 }
 
 /// The highlighter's own colour, `#FFFF00`.
-pub(crate) const HIGHLIGHTER_YELLOW: InkColor = InkColor::Rgb(0xFF, 0xFF, 0x00);
+pub const HIGHLIGHTER_YELLOW: InkColor = InkColor::Rgb(0xFF, 0xFF, 0x00);
 
 /// How a stroke's nib draws.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Nib {
+pub enum Nib {
     /// A round nib, opaque.
     Pen,
     /// A flat nib standing upright, translucent.
@@ -109,7 +109,7 @@ pub(crate) enum Nib {
 
 /// The effect pens the picker offers, in the order of their swatches
 /// (`slideglance_look::tokens::show::EFFECT_COLORS`); the pencil has a button of its own.
-pub(crate) const EFFECT_PENS: [InkEffect; 8] = [
+pub const EFFECT_PENS: [InkEffect; 8] = [
     InkEffect::Galaxy,
     InkEffect::Rainbow,
     InkEffect::Gold,
@@ -122,38 +122,38 @@ pub(crate) const EFFECT_PENS: [InkEffect; 8] = [
 
 impl Nib {
     /// Whether the nib draws as a pen does: the plain pen and the effect pens.
-    pub(crate) fn pen_like(self) -> bool {
+    pub fn pen_like(self) -> bool {
         !matches!(self, Nib::Highlighter)
     }
 }
 
 /// How wide the pen draws (the setting's type, so the last width picked is kept).
-pub(crate) use crate::settings::PenWidth as Width;
+pub use super::prefs::PenWidth as Width;
 
 /// One stroke of ink: its nib, its colour (the highlighter has its own), its width and its
 /// points in slide heights.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Stroke {
-    pub(crate) nib: Nib,
-    pub(crate) color: InkColor,
-    pub(crate) width: Width,
-    pub(crate) points: Vec<Pos2>,
+pub struct Stroke {
+    pub nib: Nib,
+    pub color: InkColor,
+    pub width: Width,
+    pub points: Vec<Pos2>,
     /// The pressure at each point (0 to 1) where the pen or the finger gave it, as many as the
     /// points; empty when the pointer gave none.
-    pub(crate) force: Vec<f32>,
+    pub force: Vec<f32>,
     /// When the stroke was started, in milliseconds since the Unix epoch (UTC): the time it is
     /// kept with and replayed by.
-    pub(crate) at: Option<f64>,
+    pub at: Option<f64>,
 }
 
 impl Stroke {
     /// Whether `at` (in slide heights) lies within `reach` of the stroke's line.
-    pub(crate) fn touches(&self, at: Pos2, reach: f32) -> bool {
+    pub fn touches(&self, at: Pos2, reach: f32) -> bool {
         touches(&self.points, at, reach)
     }
 
     /// Half the widest part of the stroke's nib, in slide heights.
-    pub(crate) fn reach(&self) -> f32 {
+    pub fn reach(&self) -> f32 {
         nib_reach(self.nib) * self.width.factor()
     }
 
@@ -163,7 +163,7 @@ impl Stroke {
     }
 
     /// The stroke through `points` with its nib, colour and width, at its mean pressure.
-    pub(crate) fn along(&self, points: Vec<Pos2>) -> Stroke {
+    pub fn along(&self, points: Vec<Pos2>) -> Stroke {
         let force = self
             .mean_force()
             .map_or_else(Vec::new, |f| vec![f; points.len()]);
@@ -191,15 +191,15 @@ struct Drawing {
 
 /// The ink of the show, per slide key.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Ink {
+pub struct Ink {
     slides: HashMap<String, Vec<Stroke>>,
     /// The stroke a drag draws now, and the slide it is on.
     drawing: Option<Drawing>,
     /// Whether a pen stroke near a shape becomes that shape when it ends (「도형 인식」).
-    pub(crate) recognise: bool,
+    pub recognise: bool,
     /// Whether a stroke held still at its end is not made straight (a host's option; the
     /// default is that it is).
-    pub(crate) hold_not_straightened: bool,
+    pub hold_not_straightened: bool,
     /// The show's own undo: each step a slide's strokes before a change, the last last.
     undo: Vec<(String, Vec<Stroke>)>,
     /// The steps undone, the last undone last.
@@ -212,17 +212,17 @@ pub(crate) struct Ink {
 impl Ink {
     /// How many strokes of the slide `key` went out of its list to make room for new ones since
     /// this was last asked, and forgets them.
-    pub(crate) fn take_dropped(&mut self, key: &str) -> usize {
+    pub fn take_dropped(&mut self, key: &str) -> usize {
         self.dropped.remove(key).unwrap_or(0)
     }
 
     /// The strokes kept on the slide `key`.
-    pub(crate) fn strokes(&self, key: &str) -> &[Stroke] {
+    pub fn strokes(&self, key: &str) -> &[Stroke] {
         self.slides.get(key).map_or(&[], Vec::as_slice)
     }
 
     /// The stroke a drag draws on the slide `key`, if one does.
-    pub(crate) fn drawing(&self, key: &str) -> Option<&Stroke> {
+    pub fn drawing(&self, key: &str) -> Option<&Stroke> {
         self.drawing
             .as_ref()
             .filter(|d| d.key == key)
@@ -230,14 +230,14 @@ impl Ink {
     }
 
     /// Whether the slide `key` holds ink.
-    pub(crate) fn has(&self, key: &str) -> bool {
+    pub fn has(&self, key: &str) -> bool {
         self.slides.get(key).is_some_and(|s| !s.is_empty())
     }
 
     /// Starts a stroke of `nib`, `color` and `width` at `at` on the slide `key` at the time
     /// `now`.
     #[cfg(test)]
-    pub(crate) fn start(
+    pub fn start(
         &mut self,
         key: &str,
         (nib, color, width): (Nib, InkColor, Width),
@@ -249,7 +249,7 @@ impl Ink {
 
     /// Starts a stroke as [`Ink::start`] does, with the pressure `force` at its first point
     /// when the pointer gives one.
-    pub(crate) fn start_pressed(
+    pub fn start_pressed(
         &mut self,
         key: &str,
         (nib, color, width): (Nib, InkColor, Width),
@@ -275,7 +275,7 @@ impl Ink {
 
     /// Takes the stroke just started along `edge` of the ruler: its first point goes onto the
     /// edge and every point after it, until the stroke ends.
-    pub(crate) fn follow_edge(&mut self, edge: Edge) {
+    pub fn follow_edge(&mut self, edge: Edge) {
         if let Some(drawing) = &mut self.drawing {
             if let Some(first) = drawing.stroke.points.first_mut() {
                 *first = edge.follow(*first);
@@ -287,19 +287,13 @@ impl Ink {
     /// Takes the stroke being drawn on to `at` at the time `now`; held `straight`, the stroke
     /// is the line from its start toward `at`, snapped to 45° steps.
     #[cfg(test)]
-    pub(crate) fn extend(&mut self, at: Pos2, now: f64, straight: bool) {
+    pub fn extend(&mut self, at: Pos2, now: f64, straight: bool) {
         self.extend_pressed(at, None, now, straight);
     }
 
     /// Takes the stroke on as [`Ink::extend`] does, with the pressure `force` at `at` when the
     /// pointer gives one.
-    pub(crate) fn extend_pressed(
-        &mut self,
-        at: Pos2,
-        force: Option<f32>,
-        now: f64,
-        straight: bool,
-    ) {
+    pub fn extend_pressed(&mut self, at: Pos2, force: Option<f32>, now: f64, straight: bool) {
         let Some(drawing) = &mut self.drawing else {
             return;
         };
@@ -336,7 +330,7 @@ impl Ink {
     /// [`MAX_STROKES`]: smoothed, and made straight when its pointer stood still at its end
     /// for [`HOLD_TO_STRAIGHTEN`] up to `now` and it nearly is a line. Answers the slide and
     /// the stroke's place among its strokes.
-    pub(crate) fn end(&mut self, now: f64) -> Option<(String, usize)> {
+    pub fn end(&mut self, now: f64) -> Option<(String, usize)> {
         let Drawing {
             key,
             mut stroke,
@@ -399,17 +393,17 @@ impl Ink {
     }
 
     /// Whether the show's own undo holds a step.
-    pub(crate) fn can_undo(&self) -> bool {
+    pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
     }
 
     /// Whether a step undone can be done again.
-    pub(crate) fn can_redo(&self) -> bool {
+    pub fn can_redo(&self) -> bool {
         !self.redo.is_empty()
     }
 
     /// Puts the last step's slide back as it was before its change; answers its slide.
-    pub(crate) fn undo(&mut self) -> Option<String> {
+    pub fn undo(&mut self) -> Option<String> {
         self.drawing = None;
         let (key, before) = self.undo.pop()?;
         let now = self.slides.insert(key.clone(), before).unwrap_or_default();
@@ -418,7 +412,7 @@ impl Ink {
     }
 
     /// Does the last step undone again; answers its slide.
-    pub(crate) fn redo(&mut self) -> Option<String> {
+    pub fn redo(&mut self) -> Option<String> {
         self.drawing = None;
         let (key, after) = self.redo.pop()?;
         let now = self.slides.insert(key.clone(), after).unwrap_or_default();
@@ -428,12 +422,12 @@ impl Ink {
 
     /// Keeps the stroke being drawn as [`Ink::end`] does when something other than the drag
     /// ends it: smoothed, never made straight.
-    pub(crate) fn finish(&mut self) {
+    pub fn finish(&mut self) {
         self.end(f64::NEG_INFINITY);
     }
 
     /// Puts `strokes` in place of the stroke at `index` of the slide `key`.
-    pub(crate) fn replace(&mut self, key: &str, index: usize, strokes: Vec<Stroke>) {
+    pub fn replace(&mut self, key: &str, index: usize, strokes: Vec<Stroke>) {
         if index < self.strokes(key).len() {
             self.record(key);
         }
@@ -447,7 +441,7 @@ impl Ink {
 
     /// Takes away the part of every stroke of the slide `key` that `at` lies within `reach`
     /// of, leaving the rest of each as strokes of their own, and says whether any was touched.
-    pub(crate) fn erase_part(&mut self, key: &str, at: Pos2, reach: f32) -> bool {
+    pub fn erase_part(&mut self, key: &str, at: Pos2, reach: f32) -> bool {
         self.record(key);
         let touched = self.erase_part_unrecorded(key, at, reach);
         if !touched {
@@ -479,7 +473,7 @@ impl Ink {
     /// Takes away the segment of every stroke of the slide `key` that `at` lies within `reach`
     /// of: the stretch between the places it crosses the slide's other strokes; says whether
     /// any was touched.
-    pub(crate) fn erase_segment(&mut self, key: &str, at: Pos2, reach: f32) -> bool {
+    pub fn erase_segment(&mut self, key: &str, at: Pos2, reach: f32) -> bool {
         self.record(key);
         let touched = self.erase_segment_unrecorded(key, at, reach);
         if !touched {
@@ -515,7 +509,7 @@ impl Ink {
     }
 
     /// The stroke of the slide `key` that `at` lies within `reach` of, the last drawn first.
-    pub(crate) fn stroke_at(&self, key: &str, at: Pos2, reach: f32) -> Option<usize> {
+    pub fn stroke_at(&self, key: &str, at: Pos2, reach: f32) -> Option<usize> {
         self.strokes(key)
             .iter()
             .rposition(|s| s.touches(at, reach + s.reach()))
@@ -523,7 +517,7 @@ impl Ink {
 
     /// Changes several strokes of the slide `key` as one undo step: `change` gets the slide's
     /// strokes.
-    pub(crate) fn change_all(&mut self, key: &str, change: impl FnOnce(&mut Vec<Stroke>)) {
+    pub fn change_all(&mut self, key: &str, change: impl FnOnce(&mut Vec<Stroke>)) {
         self.record(key);
         let strokes = self.slides.entry(key.to_owned()).or_default();
         let before = strokes.clone();
@@ -536,7 +530,7 @@ impl Ink {
 
     /// Puts `strokes` as the strokes of the slide `key`, forgetting what was undone and redone:
     /// the strokes a host gives back to be shown.
-    pub(crate) fn load(&mut self, key: &str, mut strokes: Vec<Stroke>) {
+    pub fn load(&mut self, key: &str, mut strokes: Vec<Stroke>) {
         self.undo.clear();
         self.redo.clear();
         strokes.truncate(MAX_STROKES);
@@ -551,7 +545,7 @@ impl Ink {
     }
 
     /// Takes every slide's strokes, by slide key, leaving no ink.
-    pub(crate) fn take_all(&mut self) -> Vec<(String, Vec<Stroke>)> {
+    pub fn take_all(&mut self) -> Vec<(String, Vec<Stroke>)> {
         self.drawing = None;
         self.undo.clear();
         self.redo.clear();
@@ -562,13 +556,13 @@ impl Ink {
     }
 
     /// Whether any slide holds ink.
-    pub(crate) fn any(&self) -> bool {
+    pub fn any(&self) -> bool {
         self.slides.values().any(|s| !s.is_empty())
     }
 
     /// Takes away every stroke of the slide `key` that `at` lies within `reach` of, and says
     /// whether one went.
-    pub(crate) fn erase(&mut self, key: &str, at: Pos2, reach: f32) -> bool {
+    pub fn erase(&mut self, key: &str, at: Pos2, reach: f32) -> bool {
         if !self
             .strokes(key)
             .iter()
@@ -585,13 +579,13 @@ impl Ink {
     }
 
     /// Drops the stroke being drawn without keeping it: two fingers took the slide over.
-    pub(crate) fn cancel(&mut self) {
+    pub fn cancel(&mut self) {
         self.drawing = None;
     }
 
     /// Lets go of the first `n` strokes of the slide `key`, which the presentation holds now
     /// (the normal view's pending ink).
-    pub(crate) fn release(&mut self, key: &str, n: usize) {
+    pub fn release(&mut self, key: &str, n: usize) {
         if let Some(strokes) = self.slides.get_mut(key) {
             strokes.drain(..n.min(strokes.len()));
             if strokes.is_empty() {
@@ -601,13 +595,13 @@ impl Ink {
     }
 
     /// Forgets the undo and redo steps: the normal view's edits are the window's ink editor's.
-    pub(crate) fn forget_history(&mut self) {
+    pub fn forget_history(&mut self) {
         self.undo.clear();
         self.redo.clear();
     }
 
     /// Takes away all of the slide `key`'s ink.
-    pub(crate) fn clear(&mut self, key: &str) {
+    pub fn clear(&mut self, key: &str) {
         if !self.strokes(key).is_empty() {
             self.record(key);
         }
@@ -619,7 +613,7 @@ impl Ink {
 
     /// How many strokes the show keeps in all.
     #[cfg(test)]
-    pub(crate) fn count(&self) -> usize {
+    pub fn count(&self) -> usize {
         self.slides.values().map(Vec::len).sum()
     }
 }
@@ -635,7 +629,7 @@ fn nib_reach(nib: Nib) -> f32 {
 
 /// A slide magnified [`SLIDE_ZOOM`] times about a point of it.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct SlideZoom {
+pub struct SlideZoom {
     /// The point that stays where it was, in slide heights.
     focus: Pos2,
     /// How far the magnified slide was moved since, in slide heights of the slide as fitted.
@@ -644,7 +638,7 @@ pub(crate) struct SlideZoom {
 
 impl SlideZoom {
     /// The zoom about the point `at` of the slide fitted to `fitted`.
-    pub(crate) fn at(fitted: Rect, at: Pos2) -> Self {
+    pub fn at(fitted: Rect, at: Pos2) -> Self {
         let h = fitted.height().max(1.0);
         SlideZoom {
             focus: pos2((at.x - fitted.left()) / h, (at.y - fitted.top()) / h),
@@ -654,7 +648,7 @@ impl SlideZoom {
 
     /// Where the magnified slide stands for the slide fitted to `fitted`: its focus stays in
     /// place, moved by the drags, and it covers the whole of `fitted`.
-    pub(crate) fn rect(&self, fitted: Rect) -> Rect {
+    pub fn rect(&self, fitted: Rect) -> Rect {
         let h = fitted.height();
         let focus = fitted.min + self.focus.to_vec2() * h;
         let min = focus + (fitted.min - focus) * SLIDE_ZOOM + self.moved * h;
@@ -668,7 +662,7 @@ impl SlideZoom {
     }
 
     /// Moves the magnified slide by `by` screen points, for the slide fitted to `fitted`.
-    pub(crate) fn drag(&mut self, fitted: Rect, by: Vec2) {
+    pub fn drag(&mut self, fitted: Rect, by: Vec2) {
         let shown = self.rect(fitted);
         let h = fitted.height().max(1.0);
         self.moved += by / h;
@@ -679,47 +673,47 @@ impl SlideZoom {
 
     /// Moves the magnified slide one arrow step `toward` (x and y each -1, 0 or 1) on a screen
     /// `width` wide: the slide moves the other way, so the view goes toward it.
-    pub(crate) fn step(&mut self, fitted: Rect, toward: Vec2, width: f32) {
+    pub fn step(&mut self, fitted: Rect, toward: Vec2, width: f32) {
         self.drag(fitted, -toward * width * ZOOM_ARROW_STEP);
     }
 }
 
 /// The colour that covers the slide.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Blank {
+pub enum Blank {
     Black,
     White,
 }
 
 /// The slide number typed before Return.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Digits(String);
+pub struct Digits(String);
 
 impl Digits {
     /// Takes the digit `d` (0-9).
-    pub(crate) fn push(&mut self, d: u8) {
+    pub fn push(&mut self, d: u8) {
         if self.0.len() < MAX_DIGITS {
             self.0.push(char::from(b'0' + d.min(9)));
         }
     }
 
-    pub(crate) fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
 
     /// The digits typed so far.
-    pub(crate) fn text(&self) -> &str {
+    pub fn text(&self) -> &str {
         &self.0
     }
 
-    pub(crate) fn clear(&mut self) {
+    pub fn clear(&mut self) {
         self.0.clear();
     }
 
     /// The deck index the digits go to in a deck of `count` slides: 0 goes to the first, a
     /// number past the last to the last; `None` with no digits or no slides. The digits are
     /// dropped.
-    pub(crate) fn take(&mut self, count: usize) -> Option<usize> {
+    pub fn take(&mut self, count: usize) -> Option<usize> {
         let number: usize = std::mem::take(&mut self.0).parse().ok()?;
         (count > 0).then(|| number.clamp(1, count) - 1)
     }
@@ -728,61 +722,61 @@ impl Digits {
 /// The show's tools: the one the pointer works with, the ink, the laser's place, the zoom, the
 /// blank screen, the grid and the digits typed.
 #[derive(Clone, Debug)]
-pub(crate) struct ShowInk {
-    pub(crate) tool: Tool,
+pub struct ShowInk {
+    pub tool: Tool,
     /// The pen's colour.
-    pub(crate) pen: InkColor,
+    pub pen: InkColor,
     /// The highlighter's colour: its own yellow, or one of the pen menu's picked for it.
-    pub(crate) highlighter: InkColor,
+    pub highlighter: InkColor,
     /// The ink effect the pen draws with (the pencil, an effect pen), or none for the plain pen.
-    pub(crate) effect: Option<InkEffect>,
+    pub effect: Option<InkEffect>,
     /// The laser pointer's colour, by its place in the laser's colours.
-    pub(crate) laser: usize,
-    pub(crate) ink: Ink,
+    pub laser: usize,
+    pub ink: Ink,
     /// Where the laser pointer stands, in slide heights of the slide shown.
-    pub(crate) pointer: Option<Pos2>,
+    pub pointer: Option<Pos2>,
     /// The surface (window) whose pointer stands at [`ShowInk::pointer`]: the others draw the
     /// dot there and do not clear it.
-    pub(crate) pointer_on: Option<ViewportId>,
-    pub(crate) zoom: Option<SlideZoom>,
-    pub(crate) blank: Option<Blank>,
+    pub pointer_on: Option<ViewportId>,
+    pub zoom: Option<SlideZoom>,
+    pub blank: Option<Blank>,
     /// Whether the all-slides grid covers the show.
-    pub(crate) grid: bool,
+    pub grid: bool,
     /// The slide the grid's keys chose, none until a key moves the choice; and the keys
     /// pressed over the grid this frame.
-    pub(crate) grid_chosen: Option<usize>,
-    pub(crate) grid_keys: Vec<GridKey>,
+    pub grid_chosen: Option<usize>,
+    pub grid_keys: Vec<GridKey>,
     /// Which way the grid's rows last scrolled, for the rows drawn ahead.
-    pub(crate) grid_motion: ListMotion,
-    pub(crate) digits: Digits,
+    pub grid_motion: ListMotion,
+    pub digits: Digits,
     /// Whether the 「기타 슬라이드 쇼 옵션」 command asked for its menu to open.
-    pub(crate) more_asked: bool,
+    pub more_asked: bool,
     /// Whether the show tools bar drew the 「기타 슬라이드 쇼 옵션」 button this frame.
-    pub(crate) more_drawn: bool,
+    pub more_drawn: bool,
     /// Where the menu of that command stands while the bar's button is not on screen: the
     /// pointer's place when it opened.
-    pub(crate) more_at: Option<Pos2>,
+    pub more_at: Option<Pos2>,
     /// Whether that menu has been opened, so that its closing ends it.
-    pub(crate) more_open: bool,
+    pub more_open: bool,
     /// The slide the tools last stood on.
     at: Option<usize>,
     /// How far two fingers on the screen were drawn together or spread since they touched.
-    pub(crate) pinch: Option<f32>,
+    pub pinch: Option<f32>,
     /// Whether a finger held down is the laser pointer, and whether the press it ends takes no
     /// step.
-    pub(crate) held_laser: bool,
-    pub(crate) swallow_press: bool,
+    pub held_laser: bool,
+    pub swallow_press: bool,
     /// The pen's width.
-    pub(crate) width: Width,
+    pub width: Width,
     /// Whether the touch tool bar's 「직선」 holds lines straight, as ⇧ does.
-    pub(crate) straight: bool,
+    pub straight: bool,
     /// Whether a highlighter stroke is not laid on the words it passed over (a host's option;
     /// the default is that it is).
-    pub(crate) not_laid_on_words: bool,
+    pub not_laid_on_words: bool,
     /// The ruler lying on the slide (viewer.md 「펜 보조 기능」), none while 「자」 is off, and
     /// what the press that took it stands off its middle by, in slide heights.
-    pub(crate) ruler: Option<Ruler>,
-    pub(crate) ruler_grab: Option<Vec2>,
+    pub ruler: Option<Ruler>,
+    pub ruler_grab: Option<Vec2>,
 }
 
 impl Default for ShowInk {
@@ -793,7 +787,7 @@ impl Default for ShowInk {
 
 impl ShowInk {
     /// The tools of a show starting with the pen `pen` and the laser `laser`.
-    pub(crate) fn new(pen: InkColor, laser: usize) -> Self {
+    pub fn new(pen: InkColor, laser: usize) -> Self {
         ShowInk {
             tool: Tool::Arrow,
             pen,
@@ -827,7 +821,7 @@ impl ShowInk {
     }
 
     /// Turns `tool` on, or back to the arrow when it is on already and `toggles`.
-    pub(crate) fn choose(&mut self, tool: Tool, toggles: bool) {
+    pub fn choose(&mut self, tool: Tool, toggles: bool) {
         self.ink.finish();
         self.tool = match toggles && self.tool == tool {
             true => Tool::Arrow,
@@ -844,7 +838,7 @@ impl ShowInk {
 
     /// Covers the slide with `blank`, or uncovers it when it is covered already: B again
     /// uncovers, and so does W over black.
-    pub(crate) fn cover(&mut self, blank: Blank) {
+    pub fn cover(&mut self, blank: Blank) {
         self.blank = match self.blank {
             Some(_) => None,
             None => Some(blank),
@@ -853,7 +847,7 @@ impl ShowInk {
 
     /// What Escape does before it ends the show: closes the grid, uncovers the slide, leaves
     /// the zoom, turns the tool off; `false` when there is none of these.
-    pub(crate) fn escape(&mut self) -> bool {
+    pub fn escape(&mut self) -> bool {
         if self.grid {
             self.grid = false;
         } else if self.blank.is_some() {
@@ -870,7 +864,7 @@ impl ShowInk {
 
     /// The show stands on slide `at` (`None` at its end): when it is another slide than
     /// before, what the tools held for the slide ends ([`ShowInk::left_slide`]).
-    pub(crate) fn follow(&mut self, at: Option<usize>) {
+    pub fn follow(&mut self, at: Option<usize>) {
         if self.at != at {
             self.at = at;
             self.left_slide();
@@ -878,7 +872,7 @@ impl ShowInk {
     }
 
     /// The show went to another slide: the zoom and a stroke being drawn end there.
-    pub(crate) fn left_slide(&mut self) {
+    pub fn left_slide(&mut self) {
         self.ink.finish();
         self.zoom = None;
         self.pointer = None;
@@ -889,7 +883,7 @@ impl ShowInk {
     /// slide, `None` where it is not over it. A show on two displays draws the slide on each:
     /// the dot follows the pointer of the surface it is over, and a surface the pointer is not
     /// over leaves it where the other put it. Answers whether the dot moved.
-    pub(crate) fn follow_laser(&mut self, surface: ViewportId, pointer: Option<Pos2>) -> bool {
+    pub fn follow_laser(&mut self, surface: ViewportId, pointer: Option<Pos2>) -> bool {
         match pointer {
             Some(at) => {
                 if self.pointer == Some(at) && self.pointer_on == Some(surface) {

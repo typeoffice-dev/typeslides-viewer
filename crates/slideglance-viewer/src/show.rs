@@ -5,7 +5,7 @@
 //! 「다음」 and 「이전」 step through a slide's click steps before they go to another slide; the
 //! steps' animations, the transitions between slides, the deck's timings, its loop and kiosk
 //! settings and its trigger sequences play by egui's input time through the one playback
-//! ([`crate::play`]), and the canvas draws each position it answers. A frame is asked for only
+//! ([`slideglance_panels::show::play`]), and the canvas draws each position it answers. A frame is asked for only
 //! while something moves or when the next change is due, so a show standing still draws
 //! nothing. The presenter view's clock counts from the show's first frame by the same input
 //! time, so no clock is read on the drawing path. The keys and the press that step a show are
@@ -18,9 +18,7 @@ use std::time::Duration;
 
 use crate::ink_edit::Picked;
 use crate::show_bars::{Bar, BarDrag};
-use crate::show_ink::{ShowInk, Tool};
 use crate::show_pen::starting_ink;
-use crate::show_tools::ToolsShown;
 use egui::{
     Context, CursorIcon, PointerButton, Popup, Pos2, Rect, Response, Role, Sense, Ui, UiBuilder,
     Vec2, WidgetInfo, vec2,
@@ -34,6 +32,8 @@ use slideglance_look::tokens::show::READING_BAR_HEIGHT;
 use slideglance_look::wheel::{Pages, Turn, WheelPager};
 use slideglance_look::widgets::{Label, Surface, Tone, WindowLayout};
 use slideglance_panels::Shown;
+use slideglance_panels::show::strokes::{ShowInk, Tool};
+use slideglance_panels::show::tools::ToolsShown;
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_playback::Cues;
 use slideglance_playback::{
@@ -51,10 +51,10 @@ use crate::keys::{
     VIEWER_SLIDE_FAILED, VIEWER_SLIDES_FAILED_TITLE, VIEWER_SLIDES_SHOWN,
 };
 use crate::media::{HostCommand, shape_rect};
-use crate::play::{Drawn, Playback};
 use crate::presenter::Presenting;
 use crate::settings::ToolsBar;
 use crate::{View, Viewer, reason};
+use slideglance_panels::show::play::{Drawn, Playback};
 
 /// A show in progress.
 #[derive(Clone, Debug)]
@@ -510,7 +510,7 @@ impl Viewer {
                 Turn::Next => Command::Next,
                 Turn::Previous => Command::Previous,
             };
-            self.run(ui.ctx(), command);
+            self.defer(command);
         }
         let now = ui.input(|i| i.time);
         let starts = self.settings.timer_starts;
@@ -521,6 +521,8 @@ impl Viewer {
             show.ink.follow(at);
         }
         self.show_gestures(ui.ctx());
+        // The steps the input above asked for move the show before it draws.
+        self.run_deferred(ui.ctx());
         if let Some(show) = &mut self.show {
             show.presenting.frame(now, starts);
             show.elapsed = show.presenting.timer.map_or(0.0, |t| t.elapsed(now));
@@ -547,7 +549,20 @@ impl Viewer {
             .as_ref()
             .is_some_and(|s| !s.media_rects.is_empty());
         self.show_media_frame(ui.ctx(), drawn);
+        self.run_deferred(ui.ctx());
         self.ask_frame(ui.ctx());
+    }
+
+    /// Keeps `command` to run once the show's part that pressed it is drawn.
+    pub(crate) fn defer(&mut self, command: Command) {
+        self.deferred.push(command);
+    }
+
+    /// Runs the commands kept by [`Viewer::defer`], in the order they were pressed.
+    pub(crate) fn run_deferred(&mut self, ctx: &Context) {
+        for command in std::mem::take(&mut self.deferred) {
+            self.run(ctx, command);
+        }
     }
 
     /// Ends the show when it stands on its end screen and 「검은 화면으로 끝내기」 is off, and
@@ -624,7 +639,7 @@ impl Viewer {
         let tools = self.show_tools(&ctx, screen);
         let more = self.show_more_at_pointer(ui);
         if let Some(command) = tools.or(more) {
-            self.run(&ctx, command);
+            self.defer(command);
         } else if let Some(on) = pressed {
             self.show_pressed(&ctx, on.as_ref());
         }
@@ -648,7 +663,7 @@ impl Viewer {
         let bars = self.settings.show_bars;
         let pinned = [bars.controls, bars.ink].iter().any(|b| b.open && b.pinned);
         if left.is_none() && !pinned {
-            // The pointer hides with the bars (crate::show_tools); a touch screen has none to hide.
+            // The pointer hides with the bars (slideglance_panels::show::tools); a touch screen has none to hide.
             if !self.touch_input && !self.tool_takes_presses() {
                 ctx.set_cursor_icon(CursorIcon::None);
             }
@@ -732,7 +747,7 @@ impl Viewer {
         );
         let ctx = layout_ctx;
         for command in [back, exit].into_iter().flatten() {
-            self.run(&ctx, command);
+            self.defer(command);
         }
         let mut pressed = None;
         layout.body(Surface::Show, |ui| {
@@ -781,7 +796,7 @@ impl Viewer {
                 .inner;
         }
         if let Some(command) = asked {
-            self.run(&ctx, command);
+            self.defer(command);
         } else if let Some(on) = pressed {
             self.show_pressed(&ctx, on.as_ref());
         }

@@ -22,23 +22,19 @@
 
 use std::collections::VecDeque;
 use std::sync::Arc;
-#[cfg(not(target_arch = "wasm32"))]
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use egui::{Pos2, Rect, pos2};
 use slideglance_doc::InkEdit;
 use slideglance_model::deck::Deck;
 use slideglance_model::ink::{InkBrush, InkEffect, InkPoint, InkRasterOp, InkTip, InkTrace};
 use slideglance_render::{PlacedInk, slide_inks};
-#[cfg(target_arch = "wasm32")]
-use web_time::{SystemTime, UNIX_EPOCH};
 
 use crate::components::effect_color;
-use crate::ink_aids::{erased, swept, touches};
-use crate::ink_segments::{Sheet, WORK_LIMIT, bounds_of};
-use crate::ink_select::Dragging;
-use crate::show_ink::MAX_STROKES;
-use crate::show_ink::{InkColor, Nib, Stroke, Width};
+use slideglance_panels::show::ink::aids::{erased, swept, touches};
+use slideglance_panels::show::ink::segments::{Sheet, WORK_LIMIT, bounds_of};
+use slideglance_panels::show::ink::select::Dragging;
+use slideglance_panels::show::strokes::MAX_STROKES;
+use slideglance_panels::show::strokes::{InkColor, Nib, Stroke, Width};
 
 /// The most steps the window undoes, and the most it redoes.
 pub(crate) const HISTORY_LIMIT: usize = 100;
@@ -74,14 +70,6 @@ pub(crate) fn effect_rgb(effect: InkEffect) -> [u8; 3] {
 /// The highlighter's flat nib PowerPoint keeps, in EMU: 0.08819 cm wide and 0.35278 cm high
 /// (2.5 by 10 points).
 pub(crate) const HIGHLIGHTER_EMU: (f64, f64) = (0.08819 * 360_000.0, 0.35278 * 360_000.0);
-
-/// The time now, in milliseconds since the Unix epoch (UTC): what a stroke is kept with.
-#[must_use]
-pub(crate) fn now_ms() -> f64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0.0, |d| (d.as_secs_f64() * 1000.0).floor())
-}
 
 /// How far from a stroke a press picks it, in slide pixels (3 pt at 96 dpi).
 pub(crate) const PICK_REACH_PX: f32 = 4.0;
@@ -1205,7 +1193,7 @@ pub(crate) fn rewidthed(brush: &InkBrush, width: Width) -> InkBrush {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::show_ink::HIGHLIGHTER_YELLOW;
+    use slideglance_panels::show::strokes::HIGHLIGHTER_YELLOW;
 
     fn trace(y: f64) -> InkTrace {
         InkTrace {

@@ -3,3 +3,4 @@
 # listed, or a listed file without one, fails the viewer's rules_a_screens, which reads this list
 # beside its own.
 # file | category
+show/platform.rs | clock

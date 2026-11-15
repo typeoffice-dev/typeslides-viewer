@@ -1,9 +1,9 @@
-//! A show's playback (`docs/design/playback.md`, 「뷰어가 하는 일」): the viewer holds one
+//! A show's playback (`docs/design/playback.md`, 「뷰어가 하는 일」): the show holds one
 //! position of the deck's show plan and moves it by the show's inputs and by egui's input time,
 //! turned into whole ms; `slideglance-playback` answers every move and every drawing, and
 //! when the show next changes, which is the only time a frame is asked for.
 //!
-//! With 「애니메이션과 화면 전환」 reduced ([`crate::settings::Motion`]) the steps still
+//! With 「애니메이션과 화면 전환」 reduced (the app's motion setting, [`super::ShowOptions::reduced_motion`]) the steps still
 //! advance, by clicks and by the deck's timings alike, but each is drawn at its end and a
 //! slide comes in without its transition: the position is held at the end of its step.
 //!
@@ -28,11 +28,11 @@ use slideglance_playback::{
     ShowSettings, SlideSound, SlideTimeline, Timelines, TriggerAt, TriggerEvent,
 };
 
-use crate::show_media::ShowMedia;
+use super::media::ShowMedia;
 
 /// What the show draws at its position.
 #[derive(Clone, Debug)]
-pub(crate) enum Drawn {
+pub enum Drawn {
     /// The slide `index` at `at` of `timeline`.
     Step {
         index: usize,
@@ -54,7 +54,7 @@ pub(crate) enum Drawn {
 
 /// A show's playback.
 #[derive(Clone, Debug)]
-pub(crate) struct Playback {
+pub struct Playback {
     plan: ShowPlan,
     position: Position,
     /// The way the show came: a custom show a link started and the slide viewed before, which
@@ -94,7 +94,7 @@ const MEDIA_ROUNDS: usize = 8;
 impl Playback {
     /// The show of `deck` from the slide `start`, or the first slide after it the show plays,
     /// or its first; with the hidden slides played in their places when `hidden_shown`.
-    pub(crate) fn new(deck: &Deck, start: usize, reduced: bool, hidden_shown: bool) -> Self {
+    pub fn new(deck: &Deck, start: usize, reduced: bool, hidden_shown: bool) -> Self {
         let mut plan = ShowPlan::new(deck);
         plan.set_hidden_shown(deck, hidden_shown);
         let order = plan.order();
@@ -129,7 +129,7 @@ impl Playback {
     }
 
     /// The slide the show stands on or comes into; `None` on its end.
-    pub(crate) fn slide(&self) -> Option<usize> {
+    pub fn slide(&self) -> Option<usize> {
         match self.position {
             Position::Step { slide, .. } | Position::Transition { slide, .. } => Some(slide),
             Position::End => None,
@@ -138,49 +138,49 @@ impl Playback {
 
     /// How many steps the slide the show stands on has (step 0 and one per click); `None` on
     /// the end screen or where the slide's timeline cannot be read.
-    pub(crate) fn steps(&mut self, deck: &Deck) -> Option<usize> {
+    pub fn steps(&mut self, deck: &Deck) -> Option<usize> {
         let slide = self.slide()?;
         self.timelines.get(deck, slide).ok().map(|t| t.steps())
     }
 
     /// The trigger sequences played on the slide shown, in the order they were started.
-    pub(crate) fn played_triggers(&self) -> &[TriggerAt] {
+    pub fn played_triggers(&self) -> &[TriggerAt] {
         &self.triggers
     }
 
-    pub(crate) fn position(&self) -> &Position {
+    pub fn position(&self) -> &Position {
         &self.position
     }
 
-    pub(crate) fn plan(&self) -> &ShowPlan {
+    pub fn plan(&self) -> &ShowPlan {
         &self.plan
     }
 
     /// The frames the show asked for so far.
-    pub(crate) fn asked(&self) -> u64 {
+    pub fn asked(&self) -> u64 {
         self.asked
     }
 
     /// The timelines the show holds.
-    pub(crate) fn held(&self) -> usize {
+    pub fn held(&self) -> usize {
         self.timelines.held()
     }
 
     /// Whether the steps are drawn at their end.
     /// Plays the hidden slides in their places from now on, or leaves them out; the show
     /// stays on the slide it stands on, hidden or not, and goes on from it in the new order.
-    pub(crate) fn set_hidden_shown(&mut self, deck: &Deck, shown: bool) {
+    pub fn set_hidden_shown(&mut self, deck: &Deck, shown: bool) {
         self.plan.set_hidden_shown(deck, shown);
     }
 
-    pub(crate) fn set_reduced(&mut self, deck: &Deck, reduced: bool) {
+    pub fn set_reduced(&mut self, deck: &Deck, reduced: bool) {
         self.reduced = reduced;
         self.hold(deck);
     }
 
     /// The screen has drawn the slides of the transition the show stands in: its time passes
     /// from now on.
-    pub(crate) fn change_drawn(&mut self) {
+    pub fn change_drawn(&mut self) {
         if let Position::Transition { slide, from, .. } = self.position {
             self.change_drawn = Some((slide, from));
         }
@@ -188,7 +188,7 @@ impl Playback {
 
     /// Passes over the transition the show stands in to its slide's first step, as a click
     /// does: its slides cannot be drawn.
-    pub(crate) fn pass_change(&mut self, deck: &Deck) {
+    pub fn pass_change(&mut self, deck: &Deck) {
         if matches!(self.position, Position::Transition { .. }) {
             self.position = self
                 .plan
@@ -199,7 +199,7 @@ impl Playback {
 
     /// Whether the show stands in a transition whose slides the screen has not drawn yet,
     /// held at the time it stands at.
-    pub(crate) fn waits(&self) -> bool {
+    pub fn waits(&self) -> bool {
         match self.position {
             Position::Transition { slide, from, .. } => self.change_drawn != Some((slide, from)),
             _ => false,
@@ -207,7 +207,7 @@ impl Playback {
     }
 
     /// Moves the show by `input`, as of egui's input time `now`.
-    pub(crate) fn input(&mut self, deck: &Deck, input: Input, now: Option<f64>) {
+    pub fn input(&mut self, deck: &Deck, input: Input, now: Option<f64>) {
         let before = self.slide();
         self.position = self
             .plan
@@ -223,14 +223,14 @@ impl Playback {
 
     /// Moves the show as a link's `jump` asks, through the plan and the show's route, as of
     /// egui's input time `now`.
-    pub(crate) fn follow(&mut self, deck: &Deck, jump: SlideJump, now: Option<f64>) {
+    pub fn follow(&mut self, deck: &Deck, jump: SlideJump, now: Option<f64>) {
         self.input(deck, Input::Jump(jump), now);
     }
 
     /// Moves the show to egui's input time `now`: the time passed since the last frame, in
     /// whole ms, goes to the plan, which plays the steps and the transitions and advances by
     /// the deck's timings; a kiosk show left without input for its restart time starts again.
-    pub(crate) fn tick(&mut self, deck: &Deck, now: f64) {
+    pub fn tick(&mut self, deck: &Deck, now: f64) {
         let Some(last) = self.clock.replace(now) else {
             self.input_at.get_or_insert(now);
             self.started = Some(now);
@@ -287,7 +287,7 @@ impl Playback {
     }
 
     /// The show clock: ms since the show's first frame, as of the last frame.
-    pub(crate) fn show_ms(&self) -> u64 {
+    pub fn show_ms(&self) -> u64 {
         match (self.clock, self.started) {
             (Some(now), Some(start)) => ((now - start).max(0.0) * 1000.0).round() as u64,
             _ => 0,
@@ -296,7 +296,7 @@ impl Playback {
 
     /// How long the slide the show stands on has been shown, in ms of the show clock: from the
     /// start of the transition into it.
-    pub(crate) fn slide_ms(&self) -> u64 {
+    pub fn slide_ms(&self) -> u64 {
         self.show_ms().saturating_sub(self.media.entered())
     }
 
@@ -337,28 +337,28 @@ impl Playback {
     }
 
     /// The show ends: every media object and sound stops.
-    pub(crate) fn end_media(&mut self) {
+    pub fn end_media(&mut self) {
         let now = self.show_ms();
         self.media.end(now);
     }
 
     /// The commands for the media host since the last frame.
-    pub(crate) fn media_commands(&mut self) -> Vec<PlayerCommand> {
+    pub fn media_commands(&mut self) -> Vec<PlayerCommand> {
         self.media.take_commands()
     }
 
     /// The media playing or paused, for the show's media controls.
-    pub(crate) fn media_states(&self) -> Vec<MediaState> {
+    pub fn media_states(&self) -> Vec<MediaState> {
         self.media.states(self.show_ms())
     }
 
     /// The sound of the slide shown: its media objects, hyperlink sounds and camera feeds.
-    pub(crate) fn sound(&self) -> Option<&SlideSound> {
+    pub fn sound(&self) -> Option<&SlideSound> {
         self.media.sound()
     }
 
     /// The media host reports that `ended` reached the end of their files.
-    pub(crate) fn media_ended(&mut self, deck: &Deck, ended: &[PlayerId]) {
+    pub fn media_ended(&mut self, deck: &Deck, ended: &[PlayerId]) {
         let now = self.show_ms();
         let fired = self.media.ended(ended, now);
         if self.fire_media(fired) {
@@ -368,7 +368,7 @@ impl Playback {
 
     /// A press on the element `key` that no trigger sequence took: its hyperlink's sound, or
     /// the play and pause of its media; `true` when it did something.
-    pub(crate) fn media_press(&mut self, deck: &Deck, key: &NodeKey) -> bool {
+    pub fn media_press(&mut self, deck: &Deck, key: &NodeKey) -> bool {
         let Position::Step { slide, .. } = self.position else {
             return false;
         };
@@ -380,24 +380,24 @@ impl Playback {
     }
 
     /// The media host reports the lengths of the files its players opened.
-    pub(crate) fn media_lengths(&mut self, lengths: &[(PlayerId, f64)]) {
+    pub fn media_lengths(&mut self, lengths: &[(PlayerId, f64)]) {
         self.media.lengths(lengths);
     }
 
     /// The media controls pause or play `id`.
-    pub(crate) fn media_paused(&mut self, id: &PlayerId, paused: bool) {
+    pub fn media_paused(&mut self, id: &PlayerId, paused: bool) {
         let now = self.show_ms();
         self.media.set_paused(id, paused, now);
     }
 
     /// The media controls move `id` to `to` ms into its file.
-    pub(crate) fn media_seek(&mut self, id: &PlayerId, to: f64) {
+    pub fn media_seek(&mut self, id: &PlayerId, to: f64) {
         let now = self.show_ms();
         self.media.seek(id, to, now);
     }
 
     /// The media controls stop `id`.
-    pub(crate) fn media_stop(&mut self, deck: &Deck, id: &PlayerId) {
+    pub fn media_stop(&mut self, deck: &Deck, id: &PlayerId) {
         let now = self.show_ms();
         let fired = self.media.stop(id, now);
         if self.fire_media(fired) {
@@ -406,19 +406,19 @@ impl Playback {
     }
 
     /// The media controls set the volume of `id`.
-    pub(crate) fn media_volume(&mut self, id: &PlayerId, volume: f64) {
+    pub fn media_volume(&mut self, id: &PlayerId, volume: f64) {
         let now = self.show_ms();
         self.media.set_volume(id, volume, now);
     }
 
     /// The media controls mute `id` or sound it again.
-    pub(crate) fn media_mute(&mut self, id: &PlayerId, mute: bool) {
+    pub fn media_mute(&mut self, id: &PlayerId, mute: bool) {
         let now = self.show_ms();
         self.media.set_mute(id, mute, now);
     }
 
     /// The bookmarks of the media `id` plays, by their time in the file.
-    pub(crate) fn media_bookmarks(&self, id: &PlayerId) -> Vec<f64> {
+    pub fn media_bookmarks(&self, id: &PlayerId) -> Vec<f64> {
         self.media.bookmark_times(id)
     }
 
@@ -463,7 +463,7 @@ impl Playback {
 
     /// How long until the show next changes, in ms, `Some(0)` when something moves now and
     /// `None` when nothing is due; counted as a frame asked for unless `None`.
-    pub(crate) fn due(&mut self, deck: &Deck) -> Option<u32> {
+    pub fn due(&mut self, deck: &Deck) -> Option<u32> {
         let due = self.wait(deck);
         if due.is_some() {
             self.asked += 1;
@@ -472,7 +472,7 @@ impl Playback {
     }
 
     /// How long until the show next changes, as [`Playback::due`] answers it, uncounted.
-    pub(crate) fn wait(&mut self, deck: &Deck) -> Option<u32> {
+    pub fn wait(&mut self, deck: &Deck) -> Option<u32> {
         let due = match self.position {
             // A transition waiting for its slides is woken by their landing.
             Position::Transition { .. } if self.waits() => None,
@@ -505,7 +505,7 @@ impl Playback {
     }
 
     /// What the show draws at its position.
-    pub(crate) fn drawn(&mut self, deck: &Deck) -> Drawn {
+    pub fn drawn(&mut self, deck: &Deck) -> Drawn {
         match self.position {
             Position::Step { slide, step, t, .. } => match self.timelines.get(deck, slide) {
                 Ok(timeline) => Drawn::Step {
@@ -559,7 +559,7 @@ impl Playback {
     /// What the presenter view shows as coming next: the step after the one shown at its end,
     /// or after the slide's last step the slide the show moves to at its first step's start;
     /// [`Drawn::End`] after the last slide.
-    pub(crate) fn preview(&mut self, deck: &Deck) -> Drawn {
+    pub fn preview(&mut self, deck: &Deck) -> Drawn {
         let current = match self.position {
             Position::Transition { slide, .. } => Position::Step {
                 slide,
@@ -600,7 +600,7 @@ impl Playback {
     /// moves to at the step it ended on. A transition is read as the first step it ends on, so
     /// what follows is drawn ahead while it plays. Nothing before a step of the same slide, or
     /// past the end.
-    pub(crate) fn ahead(&mut self, deck: &Deck) -> Vec<Drawn> {
+    pub fn ahead(&mut self, deck: &Deck) -> Vec<Drawn> {
         let here = match self.position {
             Position::Step { .. } => self.position.clone(),
             Position::Transition { slide, .. } => Position::Step {
@@ -649,14 +649,14 @@ impl Playback {
     /// A press on the element `key` of the slide shown: when it starts one of the slide's
     /// trigger sequences, or plays its next click, that is played and `true` is answered;
     /// `false` leaves the press to the show.
-    pub(crate) fn press(&mut self, deck: &Deck, key: &NodeKey) -> bool {
+    pub fn press(&mut self, deck: &Deck, key: &NodeKey) -> bool {
         self.fire(deck, key, TriggerEvent::Click)
     }
 
     /// The input `event` on the element `key` of the slide shown: when one of the slide's
     /// trigger sequences waits for it, that sequence plays (or its next click) and `true` is
     /// answered.
-    pub(crate) fn fire(&mut self, deck: &Deck, key: &NodeKey, event: TriggerEvent) -> bool {
+    pub fn fire(&mut self, deck: &Deck, key: &NodeKey, event: TriggerEvent) -> bool {
         let Position::Step { slide, .. } = self.position else {
             return false;
         };
@@ -691,7 +691,7 @@ impl Playback {
     /// Whether the slide shown has a shape whose hyperlink plays a sound when the pointer comes
     /// onto it (`a:hlinkHover`), which the show follows the pointer for with no trigger sequence
     /// to name that shape.
-    pub(crate) fn has_hover_sounds(&self) -> bool {
+    pub fn has_hover_sounds(&self) -> bool {
         self.media.sound().is_some_and(|s| !s.hovers.is_empty())
     }
 
@@ -699,7 +699,7 @@ impl Playback {
     /// off a shape fires [`TriggerEvent::PointerOut`] on it and moving onto one
     /// [`TriggerEvent::PointerOver`] (`p:cond evt="onMouseOut"`, `"onMouseOver"`); `true` when a
     /// sequence played. A pointer standing still fires nothing.
-    pub(crate) fn pointer_on(&mut self, deck: &Deck, key: Option<&NodeKey>) -> bool {
+    pub fn pointer_on(&mut self, deck: &Deck, key: Option<&NodeKey>) -> bool {
         let Position::Step { slide, .. } = self.position else {
             self.pointed = None;
             return false;
@@ -731,7 +731,7 @@ impl Playback {
 
     /// Whether one of the shown slide's trigger sequences starts on `event` on the element
     /// `key`.
-    pub(crate) fn awaits(&mut self, deck: &Deck, key: &NodeKey, event: &TriggerEvent) -> bool {
+    pub fn awaits(&mut self, deck: &Deck, key: &NodeKey, event: &TriggerEvent) -> bool {
         let Position::Step { slide, .. } = self.position else {
             return false;
         };
@@ -748,11 +748,7 @@ impl Playback {
 
     /// The shape (`p:cNvPr@id`) of the slide shown the element `key` draws, and that slide's
     /// timeline.
-    pub(crate) fn shape_at(
-        &mut self,
-        deck: &Deck,
-        key: &NodeKey,
-    ) -> Option<(String, Arc<SlideTimeline>)> {
+    pub fn shape_at(&mut self, deck: &Deck, key: &NodeKey) -> Option<(String, Arc<SlideTimeline>)> {
         let Position::Step { slide, .. } = self.position else {
             return None;
         };
@@ -788,7 +784,7 @@ impl Playback {
     /// The shapes of the slide shown whose press starts one of its trigger sequences, or plays
     /// its next click: each one's render key and the name the deck gives it (`p:cNvPr@name`).
     /// None while a transition plays or past the end.
-    pub(crate) fn triggers(&mut self, deck: &Deck) -> Vec<(String, Option<String>)> {
+    pub fn triggers(&mut self, deck: &Deck) -> Vec<(String, Option<String>)> {
         let Position::Step { slide, .. } = self.position else {
             return Vec::new();
         };
@@ -811,7 +807,7 @@ impl Playback {
     /// After a build that redrew the slides `changed`, or every slide: their summaries are read
     /// again and their timelines dropped, and the show stays where it stands, on the slide's
     /// last step when the edit took the step away and on its end when it took the slide away.
-    pub(crate) fn edited(&mut self, deck: &Deck, all: bool, changed: &BTreeSet<String>) {
+    pub fn edited(&mut self, deck: &Deck, all: bool, changed: &BTreeSet<String>) {
         // The slides of a transition the edit redrew are drawn again before it plays on.
         self.change_drawn = None;
         if all || self.slides != deck.slides.len() {

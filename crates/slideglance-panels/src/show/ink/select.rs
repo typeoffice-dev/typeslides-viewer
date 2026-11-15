@@ -8,17 +8,17 @@ use std::cell::Cell;
 
 use egui::{Pos2, Rect, Vec2};
 
-use crate::ink_segments::bounds_of;
+use super::segments::bounds_of;
 
 /// How near a corner of the picked box a press takes its handle, in screen points.
-pub(crate) const HANDLE_REACH: f32 = 8.0;
+pub const HANDLE_REACH: f32 = 8.0;
 
 /// The most points a lasso keeps.
 const LASSO_LIMIT: usize = 4096;
 
 /// What a drag over picked ink does.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) enum SelectDrag {
+pub enum SelectDrag {
     /// Moves the picked strokes from where it started.
     Move { from: Pos2 },
     /// Sizes them about `anchor`, the corner opposite the handle it started on.
@@ -29,9 +29,9 @@ pub(crate) enum SelectDrag {
 
 /// A drag under way: what it does and where its pointer stands.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Dragging {
-    pub(crate) drag: SelectDrag,
-    pub(crate) to: Pos2,
+pub struct Dragging {
+    pub drag: SelectDrag,
+    pub to: Pos2,
 }
 
 /// How far a press may go and still be a click, in points.
@@ -39,7 +39,7 @@ const CLICK_REACH: f32 = 6.0;
 
 /// The drag a press at `at` starts over the picked box `picked`: a handle sizes, the inside
 /// moves, and elsewhere a lasso when `lasso` allows one.
-pub(crate) fn start(at: Pos2, picked: Option<Rect>, lasso: bool) -> Option<SelectDrag> {
+pub fn start(at: Pos2, picked: Option<Rect>, lasso: bool) -> Option<SelectDrag> {
     if let Some(r) = picked {
         let corners = [
             (r.left_top(), r.right_bottom()),
@@ -65,7 +65,7 @@ pub(crate) fn start(at: Pos2, picked: Option<Rect>, lasso: bool) -> Option<Selec
 
 impl Dragging {
     /// The pointer moved to `at`.
-    pub(crate) fn to(&mut self, at: Pos2) {
+    pub fn to(&mut self, at: Pos2) {
         self.to = at;
         if let SelectDrag::Lasso(points) = &mut self.drag
             && points.len() < LASSO_LIMIT
@@ -88,7 +88,7 @@ impl Dragging {
 
     /// Where a point at `p` goes once the drag ends: moved, or scaled about the anchor; a lasso
     /// moves nothing.
-    pub(crate) fn map(&self, p: Pos2) -> Pos2 {
+    pub fn map(&self, p: Pos2) -> Pos2 {
         match &self.drag {
             SelectDrag::Move { from } => p + (self.to - *from),
             SelectDrag::Resize { anchor, from } => {
@@ -99,12 +99,12 @@ impl Dragging {
     }
 
     /// The picked box `picked` where the drag would leave it.
-    pub(crate) fn preview(&self, picked: Rect) -> Rect {
+    pub fn preview(&self, picked: Rect) -> Rect {
         Rect::from_two_pos(self.map(picked.min), self.map(picked.max))
     }
 
     /// The lasso drawn so far.
-    pub(crate) fn lasso(&self) -> &[Pos2] {
+    pub fn lasso(&self) -> &[Pos2] {
         match &self.drag {
             SelectDrag::Lasso(points) => points,
             _ => &[],
@@ -112,7 +112,7 @@ impl Dragging {
     }
 
     /// Whether the press went anywhere: one that did not is a click, whatever tool it began.
-    pub(crate) fn travelled(&self) -> bool {
+    pub fn travelled(&self) -> bool {
         match &self.drag {
             SelectDrag::Lasso(points) => points
                 .first()
@@ -122,7 +122,7 @@ impl Dragging {
     }
 
     /// Whether the drag moves the strokes: it went somewhere.
-    pub(crate) fn moves(&self) -> bool {
+    pub fn moves(&self) -> bool {
         match &self.drag {
             SelectDrag::Move { from } => (self.to - *from) != Vec2::ZERO,
             SelectDrag::Resize { anchor, from } => {
@@ -136,7 +136,7 @@ impl Dragging {
 /// A lasso as a polygon read quickly: its edges are listed by the bands of height they span, so
 /// a point is tested against the few edges at its height, not every edge of the ring.
 #[derive(Debug)]
-pub(crate) struct Lasso {
+pub struct Lasso {
     ring: Vec<Pos2>,
     bounds: Rect,
     bands: Vec<Vec<usize>>,
@@ -147,7 +147,7 @@ pub(crate) struct Lasso {
 impl Lasso {
     /// The lasso through `ring`; `None` for fewer than three points or points that are not
     /// finite.
-    pub(crate) fn new(ring: &[Pos2]) -> Option<Lasso> {
+    pub fn new(ring: &[Pos2]) -> Option<Lasso> {
         if ring.len() < 3 || ring.iter().any(|p| !(p.x.is_finite() && p.y.is_finite())) {
             return None;
         }
@@ -179,7 +179,7 @@ impl Lasso {
     }
 
     /// Whether the lasso holds more than half of `points`.
-    pub(crate) fn holds(&self, points: &[Pos2]) -> bool {
+    pub fn holds(&self, points: &[Pos2]) -> bool {
         let mut inside = 0;
         for (seen, p) in points.iter().enumerate() {
             if self.contains(*p) {
@@ -196,7 +196,7 @@ impl Lasso {
 
     /// How many edges were tested against a point so far.
     #[cfg(test)]
-    pub(crate) fn tested(&self) -> u64 {
+    pub fn tested(&self) -> u64 {
         self.tested.get()
     }
 

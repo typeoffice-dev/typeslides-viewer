@@ -365,7 +365,7 @@ pub enum Need {
     InkClip,
     /// Ink on the slide shown that a replay draws again.
     InkReplay,
-    /// The ruler on the slide of the show ([`crate::show_ink::ShowInk::ruler`]).
+    /// The ruler on the slide of the show ([`slideglance_panels::show::strokes::ShowInk::ruler`]).
     Ruler,
     /// A slide to draw ink on, and in the normal view a window that is no phone's.
     Drawable,

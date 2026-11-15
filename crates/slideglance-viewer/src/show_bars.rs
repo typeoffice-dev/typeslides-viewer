@@ -3,7 +3,7 @@
 //! with a grip that moves it to another edge, opens its menu (the four edges │ 「고정」 │
 //! 「접기」 · 「닫기」) and unfolds it when folded; the ink bar's 「색과 굵기」 picker.
 //!
-//! A bar that is not pinned shows while the show tools would (crate::show_tools); a pinned one
+//! A bar that is not pinned shows while the show tools would (slideglance_panels::show::tools); a pinned one
 //! shows while the show does. A bar closed shows again from 「기타 슬라이드 쇼 옵션」 or its key.
 //! Every change of place, pin, fold or opening is kept in the settings at once.
 //!
@@ -39,9 +39,9 @@ use crate::keys::{
     VIEWER_SHOW_INK_EFFECTS,
 };
 use crate::settings::{BarPlace, BarSize, Edge, EraserSize, InkColour, Settings};
-use crate::show_ink::{EFFECT_PENS, InkColor, Tool, Width};
 use crate::{View, Viewer};
 use slideglance_model::ink::InkEffect;
+use slideglance_panels::show::strokes::{EFFECT_PENS, InkColor, Tool, Width};
 
 /// The names of the effect pens, in the order of [`EFFECT_PENS`].
 const EFFECT_NAMES: [TextKey; 8] = [

@@ -6,8 +6,8 @@ use super::{ArgValue, CallArgs, CallError, FrameEvent};
 use crate::Viewer;
 use crate::inking::rgb_of;
 use crate::settings::EraserSize;
-use crate::show_ink::{InkColor, MAX_POINTS, Nib, Stroke, Tool, Width};
 use slideglance_model::ink::InkEffect;
+use slideglance_panels::show::strokes::{InkColor, MAX_POINTS, Nib, Stroke, Tool, Width};
 use slideglance_render::slide_size;
 
 /// Where the strokes drawn go.

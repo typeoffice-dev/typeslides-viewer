@@ -9,7 +9,7 @@ use egui::{Event, PointerButton, Pos2};
 
 /// What the pointer did in one frame while a press that the tool owns was down.
 #[derive(Debug, Default, PartialEq)]
-pub(crate) struct Stretch {
+pub struct Stretch {
     /// The press began in this frame: `points[0]` is where.
     pub began: bool,
     /// The places the pointer took in this frame in order, from the press when it began here;
@@ -21,7 +21,7 @@ pub(crate) struct Stretch {
 
 /// Where a press owned by a tool stands from one frame to the next.
 #[derive(Debug, Default)]
-pub(crate) struct PointerPath {
+pub struct PointerPath {
     down: bool,
     last: Pos2,
 }
@@ -29,19 +29,19 @@ pub(crate) struct PointerPath {
 impl PointerPath {
     /// Whether an owned press is down.
     #[cfg(test)]
-    pub(crate) fn is_down(&self) -> bool {
+    pub fn is_down(&self) -> bool {
         self.down
     }
 
     /// Lets go of a press (the tool changed, the view changed): its end is not told.
-    pub(crate) fn drop_press(&mut self) {
+    pub fn drop_press(&mut self) {
         self.down = false;
     }
 
     /// Reads one frame's `events`. A press counts when `owns` says the place it came at belongs
     /// to the tool (the top layer there is the slide's and the place is on it); the moves and the
     /// release that follow count whatever they come over. Linear in the frame's events.
-    pub(crate) fn read(&mut self, events: &[Event], owns: impl Fn(Pos2) -> bool) -> Stretch {
+    pub fn read(&mut self, events: &[Event], owns: impl Fn(Pos2) -> bool) -> Stretch {
         let mut stretch = Stretch::default();
         for event in events {
             match event {

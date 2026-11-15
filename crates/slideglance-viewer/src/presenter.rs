@@ -51,10 +51,10 @@ use crate::keys::{
     VIEWER_PRESENTER_NEXT_HEADING, VIEWER_PRESENTER_PAUSED, VIEWER_PRESENTER_PROGRESS_NAME,
     VIEWER_READING_TITLE, VIEWER_SHOW_AT_END, VIEWER_SLIDES_SHOWN, VIEWER_WINDOW_TITLE,
 };
-use crate::play::Drawn;
 use crate::settings::ShowDisplay;
 use crate::show::clock;
 use crate::{View, Viewer, shown_in_show};
+use slideglance_panels::show::play::Drawn;
 
 /// The viewport the slide show stands in beside the presenter view.
 pub const AUDIENCE: &str = "slideglance-audience";
@@ -493,6 +493,7 @@ impl Viewer {
             let grid = self.presenter_hidden();
             self.slide_show_with(ui, grid);
         }
+        self.run_deferred(ui.ctx());
     }
 
     /// The presenter view: in the window it has a title bar of its own clear of the window's
@@ -786,7 +787,7 @@ impl Viewer {
             self.show_go(index);
         }
         for command in commands {
-            self.run(&ctx, command);
+            self.defer(command);
         }
         pressed
     }

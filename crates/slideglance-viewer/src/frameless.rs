@@ -707,6 +707,7 @@ impl Viewer {
             View::Sorter => self.frameless_sorter(ui),
             View::Reading | View::Show | View::Presenter => self.show_view(ui),
         }
+        self.run_deferred(ui.ctx());
         self.draw_ahead(ui.ctx());
         self.collect_events();
     }

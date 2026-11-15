@@ -28,6 +28,7 @@ mod find;
 mod list;
 mod notes;
 mod sections;
+pub mod show;
 mod shown;
 mod status;
 mod view;
