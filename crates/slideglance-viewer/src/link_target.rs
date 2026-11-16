@@ -27,10 +27,11 @@
 //! The list of kinds opened is an allowlist of documents without macros, pictures, sound and
 //! video. Everything else is refused, macro-enabled Office formats (`docm`, `xlsm`, `pptm`) and
 //! the legacy binary Office formats, which can hold macros, included. PowerPoint 16.114 is more
-//! lenient: it opens `bmp`, `wri`, `txt`, `htm`, `html`, `gif`, `jpg` and `jpeg`, and a kind the
-//! system marks safe, without asking, and opens every other kind once the person confirms its
-//! security prompt (measured: a `txt` link opened unasked, a `pptx` link prompted). The viewer asks for every kind, opens only the allowlist, and
-//! leaves out `htm` and `html`, which run scripts in the browser that opens them. A link may point anywhere on
+//! lenient: in a slide show it opens `bmp`, `wri`, `txt`, `htm`, `html`, `gif`, `jpg`, `jpeg` and
+//! `pptx` without asking (a presentation as a show of its own), and asks before `png`, `pdf` and
+//! `rtf` (measured in PowerPoint 16.114 by pressing a file link of each kind in a show,
+//! `testing/powerpoint-probes/file-links`). The viewer asks for every other kind, opens only the
+//! allowlist, and leaves out `htm` and `html`, which run scripts in the browser that opens them. A link may point anywhere on
 //! the computer's own disks; the confirmation shows the whole path.
 
 use std::path::{Component, Path, PathBuf};
@@ -50,10 +51,9 @@ pub(crate) const OPENED: [&str; 34] = [
 ];
 
 /// The kinds a link opens without asking, by lowercase extension: those PowerPoint 16.114 opens
-/// without its security prompt (`bmp`, `wri`, `txt`, `htm`, `html`, `gif`, `jpg`, `jpeg`) that
-/// are also in [`OPENED`]. A kind PowerPoint opens unasked only because the system marks it safe
-/// is asked about here.
-pub(crate) const UNASKED: [&str; 5] = ["txt", "bmp", "gif", "jpg", "jpeg"];
+/// without its security prompt (`bmp`, `wri`, `txt`, `htm`, `html`, `gif`, `jpg`, `jpeg`, `pptx`)
+/// that are also in [`OPENED`].
+pub(crate) const UNASKED: [&str; 6] = ["txt", "bmp", "gif", "jpg", "jpeg", "pptx"];
 
 /// Whether `path` is of a kind a link opens without asking ([`UNASKED`]).
 pub(crate) fn unasked(path: &Path) -> bool {
@@ -479,10 +479,12 @@ mod tests {
 
     #[test]
     fn only_the_kinds_powerpoint_also_opens_unasked_skip_the_question() {
-        for name in ["a.txt", "a.BMP", "a.gif", "a.jpg", "a.JPEG"] {
+        for name in ["a.txt", "a.BMP", "a.gif", "a.jpg", "a.JPEG", "a.pptx"] {
             assert!(unasked(Path::new(name)), "{name}");
         }
-        for name in ["a.pdf", "a.html", "a.htm", "a.wri", "a.docx", "a"] {
+        for name in [
+            "a.pdf", "a.png", "a.rtf", "a.html", "a.htm", "a.wri", "a.docx", "a",
+        ] {
             assert!(!unasked(Path::new(name)), "{name}");
         }
     }
