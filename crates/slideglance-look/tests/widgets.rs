@@ -21,11 +21,12 @@ use egui::{FontFamily, Frame, FullOutput, Id, Pos2, Rect, Role, Shape, Theme, Ui
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_font::AppFonts;
-use slideglance_l10n::{Key, Language, Localizer, ScreenText};
+use slideglance_l10n::{Args, Key, Language, Localizer, ScreenText};
 use slideglance_look::form::{Form, InputKind};
 use slideglance_look::tokens::show;
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use slideglance_look::widgets::page::{info_page, info_page_with_side};
+use slideglance_look::widgets::{AboutCard, Crumb, LicenseRow, LicenseTable};
 use slideglance_look::widgets::{
     Bar, Button, CATALOGUE, Checkbox, ContextItem, ContextRow, Dialog, DialogButton, DialogHost,
     DialogKind, DialogSpec, Drawer, Edge, FindField, Label, ListSection, MenuItem, MenuKind,
@@ -41,7 +42,7 @@ use slideglance_look::widgets::{
     Dropdown, FoldSection, KeyCap, KeyRow, Logo, Swatches, key_card, key_columns, rasterize_logo,
     scrolled_across,
 };
-use slideglance_look::{Icon, Look, keys};
+use slideglance_look::{Icon, Look, keys, tokens};
 
 use common::copy;
 
@@ -900,7 +901,7 @@ fn key_cards_snapshot() {
 }
 
 /// The SlideGlance logo, as the viewer embeds it.
-const LOGO: &str = include_str!("../../slideglance-viewer/assets/slideglance-icon.svg");
+const LOGO: &str = include_str!("../assets/slideglance-icon.svg");
 
 #[test]
 fn side_menu_snapshot() {
@@ -969,6 +970,37 @@ fn dropdown_snapshot() {
     h.get_by_role(egui::Role::ComboBox).click();
     h.run();
     finish(&mut h, "dropdown");
+}
+
+/// A dropdown whose options stand in named groups: each group's name over its first option.
+#[test]
+fn dropdown_headings_snapshot() {
+    let mut h = harness(420.0, 260.0, 1.0, |ui, s| {
+        let (look, l10n) = (&s.look, &s.l10n);
+        Frame::new()
+            .fill(colors(ui).panel)
+            .inner_margin(12)
+            .show(ui, |ui| {
+                ui.set_min_size(ui.available_size());
+                let options = vec![
+                    (Some(Language::Korean), l10n.language_name(Language::Korean)),
+                    (
+                        Some(Language::English),
+                        l10n.language_name(Language::English),
+                    ),
+                    (None, copy(l10n, "w-system-language")),
+                ];
+                let _ = Dropdown::new(look, copy(l10n, "w-language-row"), options, 0, 280.0)
+                    .headings(vec![
+                        (0, copy(l10n, "w-language-row")),
+                        (2, copy(l10n, "w-system-language")),
+                    ])
+                    .show(ui);
+            });
+    });
+    h.get_by_role(egui::Role::ComboBox).click();
+    h.run();
+    finish(&mut h, "dropdown_headings");
 }
 
 /// The phone's drawer along the window's left over its whole height and its sheet along the
@@ -1098,6 +1130,41 @@ fn a_dropdown_answers_the_value_pressed() {
     h.get_by_label("English").click();
     h.run();
     assert_eq!(answers.take(), Some(Some(Language::English)));
+}
+
+/// A dropdown's group headings stand in its list as headings for a screen reader and choose
+/// nothing; the options under them answer as before.
+#[test]
+fn a_dropdown_heading_names_its_group_and_chooses_nothing() {
+    use egui_kittest::kittest::NodeT;
+    let answers = Rc::new(Cell::new(None));
+    let seen = Rc::clone(&answers);
+    let mut h = harness(420.0, 260.0, 1.0, move |ui, s| {
+        let (look, l10n) = (&s.look, &s.l10n);
+        let options = vec![
+            (0, l10n.language_name(Language::English)),
+            (1, l10n.language_name(Language::Korean)),
+        ];
+        if let Some(picked) = Dropdown::new(look, copy(l10n, "w-language-row"), options, 0, 280.0)
+            .headings(vec![(1, copy(l10n, "w-system-language"))])
+            .show(ui)
+        {
+            seen.set(Some(picked));
+        }
+    });
+    h.get_by_role(egui::Role::ComboBox).click();
+    h.run();
+    let heading = h.get_by_role(egui::Role::Heading);
+    assert_eq!(
+        heading.accesskit_node().label().as_deref(),
+        Some("시스템 언어 사용(한국어)")
+    );
+    heading.click();
+    h.run();
+    assert_eq!(answers.take(), None, "a heading chooses nothing");
+    h.get_by_label("한국어").click();
+    h.run();
+    assert_eq!(answers.take(), Some(1));
 }
 
 /// A dropdown that cannot be used says so to a screen reader, as it draws itself dimmed.
@@ -1982,6 +2049,9 @@ fn pointer_state_snapshots() {
 
 /// Which snapshot draws which widget of the catalogue.
 const GALLERY: &[(&str, &[&str])] = &[
+    ("crumb", &["Crumb"]),
+    ("about_card", &["AboutCard"]),
+    ("license_table", &["LicenseTable"]),
     ("title_bar", &["TitleBar", "ToolbarButton"]),
     ("focus_ring", &["focus_ring", "Button"]),
     (
@@ -2029,6 +2099,10 @@ const GALLERY: &[(&str, &[&str])] = &[
     ("settings_checkbox_rows", &["SettingRow", "Checkbox"]),
     ("side_menu", &["SideMenu", "WindowLayout"]),
     ("dropdown", &["Dropdown", "MenuItem", "menu_frame"]),
+    (
+        "dropdown_headings",
+        &["Dropdown", "MenuItem", "menu_frame", "menu_heading"],
+    ),
     ("variant_bar", &["VariantBar", "WindowLayout", "Dropdown"]),
     ("drawer", &["Drawer", "Label"]),
     ("sheet", &["Sheet", "Label"]),
@@ -2233,6 +2307,136 @@ fn page_title_snapshot() {
     finish(&mut h, "page_title");
 }
 
+/// The path above a page one level down: the about page's name as a link, an arrow and the
+/// license list's name.
+#[test]
+fn crumb_snapshot() {
+    let mut h = harness(600.0, 80.0, 1.0, |ui, s| {
+        let l10n = &s.l10n;
+        info_page(ui, |ui| {
+            Crumb::new(
+                &s.look,
+                copy(l10n, "w-section-about"),
+                l10n.text(keys::ABOUT_LICENSES_HEADING),
+            )
+            .show(ui);
+        });
+    });
+    finish(&mut h, "crumb");
+}
+
+/// The about card: the logo, the name, the version, three facts and the buttons.
+#[test]
+fn about_card_snapshot() {
+    let mut h = harness(900.0, 260.0, 1.0, |ui, s| {
+        let l10n = &s.l10n;
+        info_page(ui, |ui| {
+            let version = l10n.text_with(
+                keys::ABOUT_VERSION,
+                &Args::new()
+                    .text("version", "1.0.0-alpha.0")
+                    .text("commit", "702c12f"),
+            );
+            let facts = vec![
+                (
+                    l10n.text(keys::ABOUT_LABEL_MADE_BY),
+                    l10n.text(keys::ABOUT_MADE_BY),
+                ),
+                (
+                    l10n.text(keys::ABOUT_LABEL_COPYRIGHT),
+                    l10n.text(keys::ABOUT_COPYRIGHT),
+                ),
+                (
+                    copy(l10n, "w-about-label-license"),
+                    copy(l10n, "w-about-license"),
+                ),
+            ];
+            let logo = Logo::new(
+                MARK_SVG,
+                l10n.text(keys::ABOUT_LOGO_NAME),
+                tokens::about::LOGO,
+            );
+            AboutCard::new(logo, "SlideGlance Viewer", version, facts).show(ui, |ui| {
+                button_row(ui, |ui| {
+                    for text in [
+                        l10n.text(keys::ABOUT_OPEN_SOURCE),
+                        copy(l10n, "w-about-repository"),
+                        l10n.text(keys::ABOUT_COPY_INFO),
+                    ] {
+                        ui.add(Button::secondary(&s.look, text));
+                    }
+                });
+            });
+        });
+    });
+    finish(&mut h, "about_card");
+}
+
+/// The license table: its header, rows cut with an ellipsis, the open row with its license
+/// text and the row of the other libraries.
+#[test]
+fn license_table_snapshot() {
+    let mut h = harness(900.0, 330.0, 1.0, |ui, s| {
+        let l10n = &s.l10n;
+        let row = |name: &str, license: &str, used_by| LicenseRow {
+            name: name.to_owned(),
+            license: license.to_owned(),
+            used_by,
+        };
+        let rows = vec![
+            row(
+                "egui · eframe",
+                "MIT OR Apache-2.0",
+                Some(l10n.text(keys::ABOUT_LICENSES_USE_SCREEN)),
+            ),
+            row(
+                "taffy",
+                "MIT",
+                Some(l10n.text(keys::ABOUT_LICENSES_USE_LAYOUT)),
+            ),
+            row(
+                LONG_LIBRARY,
+                "MIT OR Apache-2.0 OR Unicode-3.0",
+                Some(copy(l10n, "w-licenses-use-app-fonts")),
+            ),
+            row(
+                "QuickJS",
+                "MIT",
+                Some(l10n.text(keys::ABOUT_LICENSES_USE_SCRIPT)),
+            ),
+            row("그 밖의 라이브러리 212개", "", None),
+        ];
+        let table = LicenseTable {
+            headers: [
+                l10n.text(keys::ABOUT_LICENSES_COLUMN_NAME),
+                l10n.text(keys::ABOUT_LICENSES_COLUMN_LICENSE),
+                l10n.text(keys::ABOUT_LICENSES_COLUMN_USED_BY),
+            ],
+            rows: &rows,
+            no_text: l10n.text(keys::ABOUT_LICENSES_NO_TEXT),
+        };
+        let mut open = Some(1);
+        Frame::new().fill(Surface::Panel.fill(colors(ui))).show(ui, |ui| {
+            ui.set_min_size(ui.available_size());
+            table.show(ui, &mut open, |_| {
+                Some("MIT License\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software.")
+            });
+        });
+    });
+    finish_allowing_ellipsis(
+        &mut h,
+        "license_table",
+        &["w-licenses-use-app-fonts"],
+        &[LONG_LIBRARY, "MIT OR Apache-2.0 OR Unicode-3.0"],
+    );
+}
+
+/// A library name longer than the license table's first column.
+const LONG_LIBRARY: &str = "a-library-with-a-name-that-is-far-too-long-for-its-column";
+
+/// The SlideGlance mark the about card's snapshot draws.
+const MARK_SVG: &str = include_str!("../assets/slideglance-mark.svg");
+
 /// Every frame of the gallery drawn in the pseudo language (English stretched 1.4 times), in
 /// Korean and in English: no text is cut, runs off the screen or lies over another.
 #[test]
@@ -2276,6 +2480,7 @@ fn every_gallery_frame_fits_in_every_language() {
         ),
         ("side_menu_snapshot", side_menu_snapshot),
         ("dropdown_snapshot", dropdown_snapshot),
+        ("dropdown_headings_snapshot", dropdown_headings_snapshot),
         ("variant_bar_snapshot", variant_bar_snapshot),
         ("drawer_snapshot", drawer_snapshot),
         ("sheet_snapshot", sheet_snapshot),
@@ -2296,6 +2501,9 @@ fn every_gallery_frame_fits_in_every_language() {
             info_page_with_a_side_column_snapshot,
         ),
         ("page_title_snapshot", page_title_snapshot),
+        ("crumb_snapshot", crumb_snapshot),
+        ("about_card_snapshot", about_card_snapshot),
+        ("license_table_snapshot", license_table_snapshot),
         (
             "start_page_in_a_small_window_snapshot",
             start_page_in_a_small_window_snapshot,

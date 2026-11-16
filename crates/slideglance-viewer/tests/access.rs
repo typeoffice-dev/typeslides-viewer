@@ -49,7 +49,7 @@ const LICENSES: &[License] = &[License {
 const GROUPS: &[LicenseGroup] = &[LicenseGroup {
     name: "egui · eframe",
     license: "MIT OR Apache-2.0",
-    uses: &["viewer-licenses-use-screen"],
+    uses: &["about-licenses-use-screen"],
     members: &[0],
 }];
 

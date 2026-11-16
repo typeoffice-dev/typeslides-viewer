@@ -152,3 +152,9 @@ w-media-forward = Move forward 0.25 seconds
 w-media-mute = Mute
 w-media-unmute = Unmute
 w-media-progress = Playback position
+
+w-about-label-license = License
+w-about-license = Released under the MIT License.
+w-about-repository = GitHub Repository
+# The license table's row whose use may end in an ellipsis.
+w-licenses-use-app-fonts = App font set

@@ -152,3 +152,9 @@ w-media-forward = 0.25초 앞으로 이동
 w-media-mute = 음소거
 w-media-unmute = 음소거 해제
 w-media-progress = 재생 위치
+
+w-about-label-license = 라이선스
+w-about-license = MIT 라이선스로 배포합니다.
+w-about-repository = GitHub 저장소
+# The license table's row whose use may end in an ellipsis.
+w-licenses-use-app-fonts = 앱 글꼴 묶음

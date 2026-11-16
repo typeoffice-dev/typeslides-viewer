@@ -2,7 +2,7 @@ How the about page's open-source list groups the material it lists (viewer.md �
 라이선스). Each block is one row of the list: a line with its name, then two indented lines. The
 Members line names the crates of Cargo.lock and the blocks of NOTICE the row stands for (a name
 ending in * stands for every name that starts with what comes before it); the Uses line names what
-the row is used for, by ids whose names are the app's text viewer-licenses-use-<id>. The rows are
+the row is used for, by ids whose names are the look's text about-licenses-use-<id>. The rows are
 listed in this order; whatever no row names is counted in one last row of the other libraries,
 which shows each of them with its license text. The desktop and the web app read this file and
 ship different crates, so a member may name a crate only one of them ships; a row must name
