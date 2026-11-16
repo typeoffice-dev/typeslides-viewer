@@ -2,6 +2,7 @@
 //! [`ScreenText`] and draws from the tokens; none keeps state between frames beyond what egui
 //! keeps for focus and pointer.
 
+mod about;
 mod button;
 mod catalogue;
 mod checkbox;
@@ -18,6 +19,7 @@ mod hatch;
 mod host;
 mod keys;
 mod layout;
+mod license_table;
 mod list;
 mod logo;
 mod media_bar;
@@ -50,6 +52,7 @@ use egui::{
 };
 use slideglance_l10n::ScreenText;
 
+pub use about::{AboutCard, Crumb};
 pub use button::Button;
 pub use catalogue::{CATALOGUE, CatalogueEntry};
 pub use checkbox::Checkbox;
@@ -69,6 +72,7 @@ pub use host::{
 };
 pub use keys::{KeyCap, KeyRow, key_card, key_columns};
 pub use layout::{Edge, Surface, WindowLayout, button_row, rule, scrolled, scrolled_across};
+pub use license_table::{LicenseRow, LicenseTable};
 pub use list::{
     HeaderMenu, HeaderRows, ListDrag, ListPlace, ListResponse, ListRow, ListSection, Renamed,
     SectionName, SectionedList,
