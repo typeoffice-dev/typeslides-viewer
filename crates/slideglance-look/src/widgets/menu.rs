@@ -151,6 +151,33 @@ pub fn menu_separator(ui: &mut Ui, kind: MenuKind) -> Response {
     response
 }
 
+/// The name of a group of menu rows, standing over the group's first row (a 재질 list's
+/// 「기본」 · 「특수 효과」 · 「반투명」): drawn in the menu's faint ink and bold, not pressed, not
+/// reached by the keyboard, and read by screen readers as a heading named `text`.
+pub fn menu_heading(ui: &mut Ui, kind: MenuKind, text: &ScreenText) -> Response {
+    let m = kind.metrics_in(ui);
+    let galley = line(ui, text, m.text, bold(), m.faint);
+    let mut width = (m.padding.0 * 2.0 + galley.size().x).max(m.min_width);
+    if ui.layout().horizontal_justify() {
+        width = width.max(ui.available_width());
+    }
+    let height = m.padding.1 * 2.0 + galley.size().y;
+    let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+    if ui.is_rect_visible(rect) {
+        ui.painter().galley(
+            pos2(
+                rect.left() + m.padding.0,
+                rect.center().y - galley.size().y / 2.0,
+            ),
+            galley,
+            m.faint,
+        );
+    }
+    let label = text.as_str().to_string();
+    response.widget_info(move || WidgetInfo::labeled(Role::Heading, true, label.clone()));
+    response
+}
+
 /// The light menu a secondary click on `response` opens at the pointer (viewer.md 「위젯」
 /// 바로 가기 메뉴; mockup `.vw-ddm`), a row for each of `rows` with its shortcut, a disabled
 /// row drawn faint. Escape or a press outside closes it, as a pressed row does. Answers the
