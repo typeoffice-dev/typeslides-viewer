@@ -4,7 +4,10 @@
 //!
 //! A press that follows the one before it within [`SERIES`] seconds counts on in one series:
 //! the press numbered `n` of a series moves `min(MOST, (n + 2) / 3)` screen points, so a
-//! single press moves one and a key held down speeds up by a point every third repeat. The
+//! single press moves one and a key held down speeds up by a point every third repeat
+//! (measured in PowerPoint 16.114 at zoom 100: 36 presses 40 ms apart moved a shape 225 pt, which
+//! the top of 10 gives and 234 pt without it; six presses 100 ms apart moved 9 pt and six 155 ms
+//! or more apart 6 pt, `testing/powerpoint-probes/nudge-series` in the builder). The
 //! canvas has no grid to snap to, so ⌘ and ⌃ (PowerPoint's steps that pass over its grid) move
 //! the same distance.
 
