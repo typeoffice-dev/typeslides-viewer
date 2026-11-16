@@ -2,6 +2,7 @@
 
 viewer-settings-title = 설정
 viewer-settings-back = 돌아가기
+viewer-settings-sections = 설정 절
 viewer-settings-section-general = 일반
 viewer-settings-section-view = 보기
 viewer-settings-section-show = 슬라이드 쇼

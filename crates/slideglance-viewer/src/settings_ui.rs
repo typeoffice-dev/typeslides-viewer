@@ -43,7 +43,7 @@ use crate::keys::{
     VIEWER_SETTINGS_PDF_HIDDEN, VIEWER_SETTINGS_PDF_HIDDEN__DESCRIPTION,
     VIEWER_SETTINGS_SECTION_ABOUT, VIEWER_SETTINGS_SECTION_ACCESSIBILITY,
     VIEWER_SETTINGS_SECTION_FONTS, VIEWER_SETTINGS_SECTION_GENERAL, VIEWER_SETTINGS_SECTION_PDF,
-    VIEWER_SETTINGS_SECTION_SHOW, VIEWER_SETTINGS_SECTION_VIEW,
+    VIEWER_SETTINGS_SECTION_SHOW, VIEWER_SETTINGS_SECTION_VIEW, VIEWER_SETTINGS_SECTIONS,
 };
 use crate::settings::{Appearance, Motion, Section};
 #[cfg(not(target_arch = "wasm32"))]
@@ -146,7 +146,9 @@ impl Viewer {
             entries.push(SideMenuEntry::Separator);
             entries.push(row(Section::About));
         }
-        SideMenu::new(look, l10n.text(VIEWER_SETTINGS_BACK), entries).chosen(chosen)
+        SideMenu::new(look, l10n.text(VIEWER_SETTINGS_BACK), entries)
+            .name(l10n.text(VIEWER_SETTINGS_SECTIONS))
+            .chosen(chosen)
     }
 
     /// The settings page at `section`, over the whole window.

@@ -74,6 +74,7 @@ w-back = 돌아가기
 w-section-general = 일반
 w-section-pdf = PDF 내보내기
 w-section-about = 정보
+w-sections = 설정 절
 w-pdf-hidden-setting = 숨긴 슬라이드 포함
 w-pdf-hidden-description = 내보내기 대화상자의 처음 값입니다. 대화상자에서 바꾼 값은 그 내보내기에만 쓰입니다.
 w-logo-name = SlideGlance 로고

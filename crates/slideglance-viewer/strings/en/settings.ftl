@@ -2,6 +2,7 @@
 
 viewer-settings-title = Settings
 viewer-settings-back = Back
+viewer-settings-sections = Settings sections
 viewer-settings-section-general = General
 viewer-settings-section-view = View
 viewer-settings-section-show = Slide Show

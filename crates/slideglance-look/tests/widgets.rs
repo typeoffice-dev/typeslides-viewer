@@ -397,6 +397,40 @@ fn dialog_snapshot() {
     finish(&mut h, "dialog");
 }
 
+/// The dialog stands in the accessibility tree as a dialog named by its title, holding its
+/// heading, its body and its buttons.
+#[test]
+fn the_dialog_is_a_dialog_named_by_its_title_that_holds_its_controls() {
+    let mut h = harness(800.0, 420.0, 1.0, |ui, s| {
+        let (look, l10n) = (&s.look, &s.l10n);
+        Dialog::new(
+            look,
+            egui::Id::unique("named dialog"),
+            copy(l10n, "w-export"),
+        )
+        .button(DialogButton::secondary(copy(l10n, "w-cancel")))
+        .button(DialogButton::primary(copy(l10n, "w-export-button")))
+        .show(ui.ctx(), |ui| {
+            ui.label(copy(l10n, "w-pdf-note"));
+        });
+    });
+    h.run();
+    let dialog = h.get_by_role_and_label(Role::Dialog, "PDF로 내보내기");
+    for control in ["취소", "내보내기"] {
+        let button = dialog.get_by_role_and_label(Role::Button, control);
+        assert!(
+            dialog.rect().contains_rect(button.rect()),
+            "the dialog covers 「{control}」"
+        );
+    }
+    dialog.get_by_label("PDF로 내보내기");
+    assert_eq!(
+        h.query_all_by_role(Role::Dialog).count(),
+        1,
+        "one dialog node"
+    );
+}
+
 #[test]
 fn menus_snapshot() {
     let mut h = harness(820.0, 420.0, 1.0, |ui, s| {
@@ -944,6 +978,39 @@ fn the_side_menu_answers_the_row_pressed_and_the_back_row() {
     h.get_by_label("돌아가기").click();
     h.run();
     assert_eq!(answers.take(), Some(SideMenuAnswer::Back));
+}
+
+/// The menu's rows, the back row with them, stand in a named tab list that covers them.
+#[test]
+fn the_side_menu_holds_its_rows_in_a_named_tab_list_that_covers_them() {
+    use egui_kittest::kittest::NodeT;
+    let h = harness(320.0, 330.0, 1.0, |ui, s| {
+        let (look, l10n) = (&s.look, &s.l10n);
+        let entries = vec![
+            SideMenuEntry::Row(1, Icon::Settings, copy(l10n, "w-section-general")),
+            SideMenuEntry::Separator,
+            SideMenuEntry::Row(3, Icon::Info, copy(l10n, "w-section-about")),
+        ];
+        let _: Option<SideMenuAnswer<i32>> = SideMenu::new(look, copy(l10n, "w-back"), entries)
+            .name(copy(l10n, "w-sections"))
+            .chosen(1)
+            .show(ui);
+    });
+    let list = h.get_by_role_and_label(Role::TabList, "설정 절");
+    let rows: Vec<_> = list.query_all_by_role(Role::Tab).collect();
+    assert_eq!(rows.len(), 3, "the back row and the two rows");
+    for row in rows {
+        assert!(
+            list.rect().contains_rect(row.rect()),
+            "the list covers {:?}",
+            row.accesskit_node().label()
+        );
+    }
+    assert_eq!(
+        h.query_all_by_role(Role::Tab).count(),
+        3,
+        "no row outside the list"
+    );
 }
 
 #[test]

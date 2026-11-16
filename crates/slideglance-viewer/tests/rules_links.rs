@@ -9,7 +9,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use egui::{Event, Modifiers, PointerButton, pos2};
+use egui::{Event, Modifiers, PointerButton, Role, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_l10n::Language;
@@ -77,7 +77,7 @@ fn a_relative_file_link_asks_with_its_whole_path_and_opens_on_confirmation() {
     let host = Arc::new(Recording::default());
     let mut h = pressed(&dir, "data/report.pdf", &host);
     let whole = dir.join("data/report.pdf").display().to_string();
-    h.get_by_label("파일을 여시겠습니까?");
+    h.get_by_role_and_label(Role::Dialog, "파일을 여시겠습니까?");
     h.get_by_label(&whole);
     assert!(
         host.0.lock().unwrap().is_empty(),
@@ -125,7 +125,7 @@ fn a_missing_file_is_told_with_the_place_that_was_looked_in() {
     let mut h = pressed(&dir, "gone.pdf", &host);
     h.get_by_label("열기").click();
     h.run();
-    h.get_by_label("파일을 찾을 수 없습니다");
+    h.get_by_role_and_label(Role::Dialog, "파일을 찾을 수 없습니다");
     h.get_by_label(&dir.join("gone.pdf").display().to_string());
     assert!(host.0.lock().unwrap().is_empty());
 }
