@@ -7,16 +7,12 @@
 //! its repository (`slideglance-about-build`). The data types are the look's, which the editor's
 //! about page reads too.
 
-pub use slideglance_look::about::{AboutInfo, License, LicenseGroup, Use, UsedBy};
+pub use slideglance_look::about::{AboutInfo, LOGO_SVG, License, LicenseGroup, Use, UsedBy};
 
 use crate::Viewer;
 
 /// The app's name. It is the product's name and is never translated.
 pub const APP_NAME: &str = "SlideGlance Viewer";
-
-/// The app's logo: the SlideGlance mark (`SlideGlance/slideglance` `apps/landing/icon.svg`, MIT,
-/// © SimpleCORE Inc.; `NOTICE` names its source).
-pub const LOGO_SVG: &str = include_str!("../assets/slideglance-icon.svg");
 
 /// The app's icon: the logo drawn at 1024 px inside the 100 px margin of a macOS app icon,
 /// with transparent rounded corners (the 1024 px image of `apps/desktop/packaging/AppIcon.icns`).

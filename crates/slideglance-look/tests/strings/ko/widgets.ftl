@@ -153,23 +153,8 @@ w-media-mute = 음소거
 w-media-unmute = 음소거 해제
 w-media-progress = 재생 위치
 
-w-licenses-heading = 오픈 소스 라이선스
-w-about-logo-name = SlideGlance 로고
-w-about-version = 버전 { $version } ({ $commit })
-w-about-label-made-by = 제작
-w-about-made-by = SimpleCORE
-w-about-label-copyright = 저작권
-w-about-copyright = © 2026 SimpleCORE Inc.
 w-about-label-license = 라이선스
 w-about-license = MIT 라이선스로 배포합니다.
-w-about-open-source = 오픈 소스 라이선스
 w-about-repository = GitHub 저장소
-w-about-copy-info = 버전 정보 복사
-w-licenses-column-name = 이름
-w-licenses-column-license = 라이선스
-w-licenses-column-used-by = 쓰는 곳
+# The license table's row whose use may end in an ellipsis.
 w-licenses-use-app-fonts = 앱 글꼴 묶음
-w-licenses-use-screen = 화면과 창
-w-licenses-use-layout = 배치
-w-licenses-use-script = 프레젠테이션 평가
-w-licenses-no-text = 이 항목의 패키지에는 라이선스 파일이 없습니다. 라이선스는 「라이선스」 열의 표기를 따릅니다.

@@ -153,23 +153,8 @@ w-media-mute = Mute
 w-media-unmute = Unmute
 w-media-progress = Playback position
 
-w-licenses-heading = Open-Source Licenses
-w-about-logo-name = SlideGlance logo
-w-about-version = Version { $version } ({ $commit })
-w-about-label-made-by = Made by
-w-about-made-by = SimpleCORE
-w-about-label-copyright = Copyright
-w-about-copyright = © 2026 SimpleCORE Inc.
 w-about-label-license = License
 w-about-license = Released under the MIT License.
-w-about-open-source = Open-Source Licenses
 w-about-repository = GitHub Repository
-w-about-copy-info = Copy Version Info
-w-licenses-column-name = Name
-w-licenses-column-license = License
-w-licenses-column-used-by = Used by
+# The license table's row whose use may end in an ellipsis.
 w-licenses-use-app-fonts = App font set
-w-licenses-use-screen = Screens and windows
-w-licenses-use-layout = Layout
-w-licenses-use-script = Evaluating presentations
-w-licenses-no-text = This entry's package carries no license file. Its license is the one named in the License column.

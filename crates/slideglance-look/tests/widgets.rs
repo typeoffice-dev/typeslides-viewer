@@ -901,7 +901,7 @@ fn key_cards_snapshot() {
 }
 
 /// The SlideGlance logo, as the viewer embeds it.
-const LOGO: &str = include_str!("../../slideglance-viewer/assets/slideglance-icon.svg");
+const LOGO: &str = include_str!("../assets/slideglance-icon.svg");
 
 #[test]
 fn side_menu_snapshot() {
@@ -2247,7 +2247,7 @@ fn crumb_snapshot() {
             Crumb::new(
                 &s.look,
                 copy(l10n, "w-section-about"),
-                copy(l10n, "w-licenses-heading"),
+                l10n.text(keys::ABOUT_LICENSES_HEADING),
             )
             .show(ui);
         });
@@ -2262,31 +2262,38 @@ fn about_card_snapshot() {
         let l10n = &s.l10n;
         info_page(ui, |ui| {
             let version = l10n.text_with(
-                Key::message("w-about-version"),
+                keys::ABOUT_VERSION,
                 &Args::new()
                     .text("version", "1.0.0-alpha.0")
                     .text("commit", "702c12f"),
             );
-            let facts = [
-                ("w-about-label-made-by", "w-about-made-by"),
-                ("w-about-label-copyright", "w-about-copyright"),
-                ("w-about-label-license", "w-about-license"),
-            ]
-            .map(|(label, value)| (copy(l10n, label), copy(l10n, value)))
-            .to_vec();
+            let facts = vec![
+                (
+                    l10n.text(keys::ABOUT_LABEL_MADE_BY),
+                    l10n.text(keys::ABOUT_MADE_BY),
+                ),
+                (
+                    l10n.text(keys::ABOUT_LABEL_COPYRIGHT),
+                    l10n.text(keys::ABOUT_COPYRIGHT),
+                ),
+                (
+                    copy(l10n, "w-about-label-license"),
+                    copy(l10n, "w-about-license"),
+                ),
+            ];
             let logo = Logo::new(
                 MARK_SVG,
-                copy(l10n, "w-about-logo-name"),
+                l10n.text(keys::ABOUT_LOGO_NAME),
                 tokens::about::LOGO,
             );
             AboutCard::new(logo, "SlideGlance Viewer", version, facts).show(ui, |ui| {
                 button_row(ui, |ui| {
-                    for id in [
-                        "w-about-open-source",
-                        "w-about-repository",
-                        "w-about-copy-info",
+                    for text in [
+                        l10n.text(keys::ABOUT_OPEN_SOURCE),
+                        copy(l10n, "w-about-repository"),
+                        l10n.text(keys::ABOUT_COPY_INFO),
                     ] {
-                        ui.add(Button::secondary(&s.look, copy(l10n, id)));
+                        ui.add(Button::secondary(&s.look, text));
                     }
                 });
             });
@@ -2310,25 +2317,33 @@ fn license_table_snapshot() {
             row(
                 "egui · eframe",
                 "MIT OR Apache-2.0",
-                Some(copy(l10n, "w-licenses-use-screen")),
+                Some(l10n.text(keys::ABOUT_LICENSES_USE_SCREEN)),
             ),
-            row("taffy", "MIT", Some(copy(l10n, "w-licenses-use-layout"))),
+            row(
+                "taffy",
+                "MIT",
+                Some(l10n.text(keys::ABOUT_LICENSES_USE_LAYOUT)),
+            ),
             row(
                 LONG_LIBRARY,
                 "MIT OR Apache-2.0 OR Unicode-3.0",
                 Some(copy(l10n, "w-licenses-use-app-fonts")),
             ),
-            row("QuickJS", "MIT", Some(copy(l10n, "w-licenses-use-script"))),
+            row(
+                "QuickJS",
+                "MIT",
+                Some(l10n.text(keys::ABOUT_LICENSES_USE_SCRIPT)),
+            ),
             row("그 밖의 라이브러리 212개", "", None),
         ];
         let table = LicenseTable {
             headers: [
-                copy(l10n, "w-licenses-column-name"),
-                copy(l10n, "w-licenses-column-license"),
-                copy(l10n, "w-licenses-column-used-by"),
+                l10n.text(keys::ABOUT_LICENSES_COLUMN_NAME),
+                l10n.text(keys::ABOUT_LICENSES_COLUMN_LICENSE),
+                l10n.text(keys::ABOUT_LICENSES_COLUMN_USED_BY),
             ],
             rows: &rows,
-            no_text: copy(l10n, "w-licenses-no-text"),
+            no_text: l10n.text(keys::ABOUT_LICENSES_NO_TEXT),
         };
         let mut open = Some(1);
         Frame::new().fill(Surface::Panel.fill(colors(ui))).show(ui, |ui| {
