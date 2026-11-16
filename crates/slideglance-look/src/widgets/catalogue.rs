@@ -18,6 +18,21 @@ pub struct CatalogueEntry {
 /// Every widget of the look.
 pub const CATALOGUE: &[CatalogueEntry] = &[
     CatalogueEntry {
+        widget: "Crumb",
+        parts: &[],
+        mockup: "「뷰어 · 설정 · 오픈 소스 라이선스」's .vw-crumb",
+    },
+    CatalogueEntry {
+        widget: "AboutCard",
+        parts: &[],
+        mockup: "vwAbout (.vw-about, .vw-logo, .vw-ver, dl, .vw-acts2) in 「뷰어 · 설정 · 정보」 and ebAbout in 「파일과 문서 · 옵션 · 정보」",
+    },
+    CatalogueEntry {
+        widget: "LicenseTable",
+        parts: &["LicenseRow"],
+        mockup: "「뷰어 · 설정 · 오픈 소스 라이선스」's .vw-lic",
+    },
+    CatalogueEntry {
         widget: "Drawer",
         parts: &["OverlayResponse"],
         mockup: "the phone's slide list drawer (parts/79-viewer-touch-phone.js) in 「뷰어 휴대폰 · 슬라이드 목록 서랍」",

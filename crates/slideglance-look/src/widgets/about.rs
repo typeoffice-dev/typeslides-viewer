@@ -1,32 +1,31 @@
-//! The parts of the settings and about pages that only the viewer draws: the breadcrumb above
-//! the license list and the about card. The page's title and a group of settings under its
-//! title are the look's ([`PageTitle`], [`SettingGroup`]), which the editor's 파일 tab draws
-//! too.
+//! The parts of an app's settings and about pages that the look's page widgets do not draw:
+//! the path above a page one level down ([`Crumb`]) and the about card ([`AboutCard`]), which
+//! the viewer's settings and the editor's 「옵션」 draw alike.
 
 use egui::{
     Align, FontFamily, FontId, Label as EguiLabel, Layout, Rect, RichText, Role, Sense, Ui,
     WidgetInfo, pos2, vec2,
 };
 use slideglance_l10n::ScreenText;
-use slideglance_look::fonts::bold;
-use slideglance_look::form::Form;
-use slideglance_look::palette::colors;
-use slideglance_look::tokens::{about, text};
-use slideglance_look::widgets::Logo;
-pub(crate) use slideglance_look::widgets::{PageTitle, SettingGroup};
-use slideglance_look::{Icon, IconSize, Look};
+
+use crate::fonts::bold;
+use crate::form::Form;
+use crate::palette::colors;
+use crate::tokens::{about, text};
+use crate::widgets::Logo;
+use crate::{Icon, IconSize, Look};
 
 /// The path above a page one level down: the parent's name as a link, an arrow and the page's
 /// own name (mockup `.vw-crumb`). Says whether the parent was pressed.
 #[derive(Debug)]
-pub(crate) struct Crumb<'a> {
+pub struct Crumb<'a> {
     look: &'a Look,
     parent: ScreenText,
     current: ScreenText,
 }
 
 impl<'a> Crumb<'a> {
-    pub(crate) fn new(look: &'a Look, parent: ScreenText, current: ScreenText) -> Self {
+    pub fn new(look: &'a Look, parent: ScreenText, current: ScreenText) -> Self {
         Crumb {
             look,
             parent,
@@ -35,7 +34,7 @@ impl<'a> Crumb<'a> {
     }
 
     /// Draws the path; whether the parent's name was pressed.
-    pub(crate) fn show(self, ui: &mut Ui) -> bool {
+    pub fn show(self, ui: &mut Ui) -> bool {
         let font = |ui: &Ui, text: &ScreenText, color| {
             ui.painter().layout_no_wrap(
                 text.as_str().to_owned(),
@@ -88,7 +87,7 @@ impl<'a> Crumb<'a> {
 /// The about card: the logo, the app's name, its version, a list of facts and the buttons
 /// below them, laid out as the mockup's `.vw-about` (viewer.md 「정보 쪽」).
 #[derive(Debug)]
-pub(crate) struct AboutCard {
+pub struct AboutCard {
     logo: Logo,
     name: &'static str,
     version: ScreenText,
@@ -98,7 +97,7 @@ pub(crate) struct AboutCard {
 impl AboutCard {
     /// The card of the app called `name` (the product's name, which is not translated) with
     /// its `logo`, its `version` line and the `facts` as label and value.
-    pub(crate) fn new(
+    pub fn new(
         logo: Logo,
         name: &'static str,
         version: ScreenText,
@@ -114,7 +113,7 @@ impl AboutCard {
 
     /// Draws the card, the buttons under the facts drawn by `actions`.
     /// On a phone the logo stands above the text (viewer.md 「휴대폰 등급」 설정).
-    pub(crate) fn show<R>(self, ui: &mut Ui, actions: impl FnOnce(&mut Ui) -> R) -> R {
+    pub fn show<R>(self, ui: &mut Ui, actions: impl FnOnce(&mut Ui) -> R) -> R {
         let layout = match Form::get(ui.ctx()).phone {
             true => Layout::top_down(Align::Min),
             false => Layout::left_to_right(Align::Min),

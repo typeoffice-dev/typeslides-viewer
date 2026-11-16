@@ -21,11 +21,12 @@ use egui::{FontFamily, Frame, FullOutput, Id, Pos2, Rect, Role, Shape, Theme, Ui
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_font::AppFonts;
-use slideglance_l10n::{Key, Language, Localizer, ScreenText};
+use slideglance_l10n::{Args, Key, Language, Localizer, ScreenText};
 use slideglance_look::form::{Form, InputKind};
 use slideglance_look::tokens::show;
 use slideglance_look::tokens::window::WINDOW_BUTTONS_WIDTH;
 use slideglance_look::widgets::page::{info_page, info_page_with_side};
+use slideglance_look::widgets::{AboutCard, Crumb, LicenseRow, LicenseTable};
 use slideglance_look::widgets::{
     Bar, Button, CATALOGUE, Checkbox, ContextItem, ContextRow, Dialog, DialogButton, DialogHost,
     DialogKind, DialogSpec, Drawer, Edge, FindField, Label, ListSection, MenuItem, MenuKind,
@@ -41,7 +42,7 @@ use slideglance_look::widgets::{
     Dropdown, FoldSection, KeyCap, KeyRow, Logo, Swatches, key_card, key_columns, rasterize_logo,
     scrolled_across,
 };
-use slideglance_look::{Icon, Look, keys};
+use slideglance_look::{Icon, Look, keys, tokens};
 
 use common::copy;
 
@@ -1982,6 +1983,9 @@ fn pointer_state_snapshots() {
 
 /// Which snapshot draws which widget of the catalogue.
 const GALLERY: &[(&str, &[&str])] = &[
+    ("crumb", &["Crumb"]),
+    ("about_card", &["AboutCard"]),
+    ("license_table", &["LicenseTable"]),
     ("title_bar", &["TitleBar", "ToolbarButton"]),
     ("focus_ring", &["focus_ring", "Button"]),
     (
@@ -2233,6 +2237,121 @@ fn page_title_snapshot() {
     finish(&mut h, "page_title");
 }
 
+/// The path above a page one level down: the about page's name as a link, an arrow and the
+/// license list's name.
+#[test]
+fn crumb_snapshot() {
+    let mut h = harness(600.0, 80.0, 1.0, |ui, s| {
+        let l10n = &s.l10n;
+        info_page(ui, |ui| {
+            Crumb::new(
+                &s.look,
+                copy(l10n, "w-section-about"),
+                copy(l10n, "w-licenses-heading"),
+            )
+            .show(ui);
+        });
+    });
+    finish(&mut h, "crumb");
+}
+
+/// The about card: the logo, the name, the version, three facts and the buttons.
+#[test]
+fn about_card_snapshot() {
+    let mut h = harness(900.0, 260.0, 1.0, |ui, s| {
+        let l10n = &s.l10n;
+        info_page(ui, |ui| {
+            let version = l10n.text_with(
+                Key::message("w-about-version"),
+                &Args::new()
+                    .text("version", "1.0.0-alpha.0")
+                    .text("commit", "702c12f"),
+            );
+            let facts = [
+                ("w-about-label-made-by", "w-about-made-by"),
+                ("w-about-label-copyright", "w-about-copyright"),
+                ("w-about-label-license", "w-about-license"),
+            ]
+            .map(|(label, value)| (copy(l10n, label), copy(l10n, value)))
+            .to_vec();
+            let logo = Logo::new(
+                MARK_SVG,
+                copy(l10n, "w-about-logo-name"),
+                tokens::about::LOGO,
+            );
+            AboutCard::new(logo, "SlideGlance Viewer", version, facts).show(ui, |ui| {
+                button_row(ui, |ui| {
+                    for id in [
+                        "w-about-open-source",
+                        "w-about-repository",
+                        "w-about-copy-info",
+                    ] {
+                        ui.add(Button::secondary(&s.look, copy(l10n, id)));
+                    }
+                });
+            });
+        });
+    });
+    finish(&mut h, "about_card");
+}
+
+/// The license table: its header, rows cut with an ellipsis, the open row with its license
+/// text and the row of the other libraries.
+#[test]
+fn license_table_snapshot() {
+    let mut h = harness(900.0, 330.0, 1.0, |ui, s| {
+        let l10n = &s.l10n;
+        let row = |name: &str, license: &str, used_by| LicenseRow {
+            name: name.to_owned(),
+            license: license.to_owned(),
+            used_by,
+        };
+        let rows = vec![
+            row(
+                "egui · eframe",
+                "MIT OR Apache-2.0",
+                Some(copy(l10n, "w-licenses-use-screen")),
+            ),
+            row("taffy", "MIT", Some(copy(l10n, "w-licenses-use-layout"))),
+            row(
+                LONG_LIBRARY,
+                "MIT OR Apache-2.0 OR Unicode-3.0",
+                Some(copy(l10n, "w-licenses-use-app-fonts")),
+            ),
+            row("QuickJS", "MIT", Some(copy(l10n, "w-licenses-use-script"))),
+            row("그 밖의 라이브러리 212개", "", None),
+        ];
+        let table = LicenseTable {
+            headers: [
+                copy(l10n, "w-licenses-column-name"),
+                copy(l10n, "w-licenses-column-license"),
+                copy(l10n, "w-licenses-column-used-by"),
+            ],
+            rows: &rows,
+            no_text: copy(l10n, "w-licenses-no-text"),
+        };
+        let mut open = Some(1);
+        Frame::new().fill(Surface::Panel.fill(colors(ui))).show(ui, |ui| {
+            ui.set_min_size(ui.available_size());
+            table.show(ui, &mut open, |_| {
+                Some("MIT License\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software.")
+            });
+        });
+    });
+    finish_allowing_ellipsis(
+        &mut h,
+        "license_table",
+        &["w-licenses-use-app-fonts"],
+        &[LONG_LIBRARY, "MIT OR Apache-2.0 OR Unicode-3.0"],
+    );
+}
+
+/// A library name longer than the license table's first column.
+const LONG_LIBRARY: &str = "a-library-with-a-name-that-is-far-too-long-for-its-column";
+
+/// The SlideGlance mark the about card's snapshot draws.
+const MARK_SVG: &str = include_str!("../assets/slideglance-mark.svg");
+
 /// Every frame of the gallery drawn in the pseudo language (English stretched 1.4 times), in
 /// Korean and in English: no text is cut, runs off the screen or lies over another.
 #[test]
@@ -2296,6 +2415,9 @@ fn every_gallery_frame_fits_in_every_language() {
             info_page_with_a_side_column_snapshot,
         ),
         ("page_title_snapshot", page_title_snapshot),
+        ("crumb_snapshot", crumb_snapshot),
+        ("about_card_snapshot", about_card_snapshot),
+        ("license_table_snapshot", license_table_snapshot),
         (
             "start_page_in_a_small_window_snapshot",
             start_page_in_a_small_window_snapshot,

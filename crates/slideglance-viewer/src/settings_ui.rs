@@ -604,7 +604,7 @@ impl Viewer {
                 Intent::ShowLicenses => self.open_page(Page::Licenses),
                 Intent::CopyVersion => {
                     if let Some(about) = &self.about {
-                        ctx.copy_text(about.version_text());
+                        ctx.copy_text(about.version_text(APP_NAME));
                         self.version_copied = true;
                     }
                 }
@@ -843,7 +843,7 @@ mod tests {
         assert!(
             commands.iter().any(|c| matches!(
                 c,
-                OutputCommand::CopyText(text) if *text == ABOUT.version_text()
+                OutputCommand::CopyText(text) if *text == ABOUT.version_text(APP_NAME)
             )),
             "{commands:?}"
         );
