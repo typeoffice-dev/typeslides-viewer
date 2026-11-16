@@ -4,6 +4,10 @@
 //! (`slideglance-about-build`); the viewer and the editor draw it with the same widgets
 //! ([`crate::widgets::AboutCard`], [`crate::widgets::LicenseTable`]).
 
+/// The app's logo: the SlideGlance mark (`SlideGlance/slideglance` `apps/landing/icon.svg`, MIT,
+/// © SimpleCORE Inc.; `NOTICE` names its source).
+pub const LOGO_SVG: &str = include_str!("../assets/slideglance-icon.svg");
+
 /// What the app gives the about page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AboutInfo {
