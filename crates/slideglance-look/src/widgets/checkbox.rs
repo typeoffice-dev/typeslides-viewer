@@ -3,12 +3,12 @@
 
 use egui::accesskit::Toggled;
 use egui::{
-    Color32, CornerRadius, FontFamily, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui, Widget,
-    WidgetInfo, pos2, vec2,
+    Color32, CornerRadius, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui, Widget, WidgetInfo,
+    pos2, vec2,
 };
 use slideglance_l10n::ScreenText;
 
-use super::{describe, line, wrapped};
+use super::{describe, wrapped};
 use crate::Look;
 use crate::form::Metrics;
 use crate::icons::{Icon, IconSize};
@@ -74,8 +74,9 @@ impl Widget for Checkbox<'_> {
         } else {
             colors(ui).ink_3
         };
-        let label = line(ui, &self.text, text::SMALL, FontFamily::Proportional, ink);
         let wrap_at = (ui.available_width() - BOX - GAP).clamp(0.0, PROSE_WIDTH);
+        // A name longer than the room wraps under itself, the box beside its first line.
+        let label = wrapped(ui, &self.text, text::SMALL, ink, wrap_at);
         let description = self.description.as_ref().map(|d| {
             wrapped(
                 ui,
@@ -113,10 +114,10 @@ impl Widget for Checkbox<'_> {
         // The state drawn is the one before the press, as the frame shows it.
         let mixed = self.mixed && !response.changed();
         if ui.is_rect_visible(rect) {
-            let first_line = if description.is_some() {
-                rect.top() + label.size().y / 2.0
-            } else {
-                rect.center().y
+            let first_line = match (description.is_some(), label.rows.as_slice()) {
+                (false, [_]) => rect.center().y,
+                (_, [first, ..]) => rect.top() + first.height() / 2.0,
+                (_, []) => rect.center().y,
             };
             let box_rect =
                 Rect::from_min_size(pos2(rect.left(), first_line - BOX / 2.0), vec2(BOX, BOX));
@@ -157,7 +158,11 @@ impl Widget for Checkbox<'_> {
                 );
             }
             let x = box_rect.right() + GAP;
-            let label_top = first_line - label.size().y / 2.0;
+            // A name on one line stands centred on its box; a longer one starts at the top.
+            let label_top = match (description.is_some(), label.rows.len()) {
+                (false, 1) => first_line - label.size().y / 2.0,
+                _ => rect.top(),
+            };
             let label_height = label.size().y;
             ui.painter().galley(pos2(x, label_top), label, ink);
             if let Some(d) = description {
