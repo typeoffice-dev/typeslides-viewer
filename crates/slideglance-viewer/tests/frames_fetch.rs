@@ -25,7 +25,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use egui::{Rect, Theme, pos2, vec2};
+use egui::{Rect, Role, Theme, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_font::AppFonts;
@@ -406,7 +406,7 @@ fn question() {
     let dir = scratch("frame-fetch-question");
     let mut h = question_state(&dir, Language::Korean, WINDOW);
     assert_eq!(h.state().viewer.view(), View::Normal);
-    h.get_by_label(&korean(VIEWER_FONTS_CONFIRM_TITLE));
+    h.get_by_role_and_label(Role::Dialog, &korean(VIEWER_FONTS_CONFIRM_TITLE));
     h.snapshot("fonts_fetch_question");
     // 「그대로 시작」 starts the show, the slide that waits standing as a card on its black.
     h.get_by_label(&korean(VIEWER_FONTS_CONFIRM_START)).click();
@@ -470,7 +470,7 @@ fn touch_question((name, _): (&str, (f32, f32))) {
         ),
     };
     let mut h = touch_question_state(&dir, Language::Korean, size);
-    h.get_by_label(&korean(VIEWER_FONTS_CONFIRM_TITLE));
+    h.get_by_role_and_label(Role::Dialog, &korean(VIEWER_FONTS_CONFIRM_TITLE));
     // The slides the frame names and the numbers of its list are its example deck's.
     let options = support::board::Options::new().ignore(&[
         "2",
@@ -500,7 +500,7 @@ fn touch_question((name, _): (&str, (f32, f32))) {
     assert_eq!(h.state().viewer.view(), View::Normal);
     // The question closes by its buttons only: a press outside leaves it.
     touch::tap(&mut h, pos2(size.0 / 2.0, 30.0));
-    h.get_by_label(&korean(VIEWER_FONTS_CONFIRM_TITLE));
+    h.get_by_role_and_label(Role::Dialog, &korean(VIEWER_FONTS_CONFIRM_TITLE));
 }
 
 #[test]
@@ -522,7 +522,7 @@ fn touch_questions_fit_in_every_language() {
             // The page's texts under it (the phone's sheet covers the notes and the status bar)
             // are covered, not cut.
             let frame = h
-                .get_by_label(&title)
+                .get_by_role_and_label(Role::Label, &title)
                 .rect()
                 .union(h.get_by_label(&cancel).rect());
             let found: Vec<_> = pseudo::findings(h.output(), screen)

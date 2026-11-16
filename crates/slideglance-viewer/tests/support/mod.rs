@@ -29,7 +29,7 @@ pub mod show;
 pub mod signed;
 pub mod touch;
 
-use egui::{Rect, Theme, pos2};
+use egui::{Rect, Role, Theme, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use serde_json::Value;
@@ -80,7 +80,7 @@ pub fn assert_dialog_layout(title: Rect, body: Rect, buttons: &[Rect]) {
 pub fn assert_dialog_body<S>(h: &Harness<'_, S>, title: &str, body: &str, buttons: &[&str]) {
     let buttons: Vec<Rect> = buttons.iter().map(|b| h.get_by_label(b).rect()).collect();
     assert_dialog_layout(
-        h.get_by_label(title).rect(),
+        h.get_by_role_and_label(Role::Label, title).rect(),
         h.get_by_label(body).rect(),
         &buttons,
     );

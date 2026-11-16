@@ -1,7 +1,9 @@
 //! The backstage menu: the column left of the settings page (and of the editor's 파일 tab)
 //! with a back row on top, a row for each section and separators between the groups of rows.
 
-use egui::{FontFamily, Rect, Response, Role, Sense, Stroke, Ui, WidgetInfo, pos2, vec2};
+use egui::{
+    FontFamily, Rect, Response, Role, Sense, Stroke, Ui, UiBuilder, WidgetInfo, pos2, vec2,
+};
 use slideglance_l10n::ScreenText;
 
 use super::line;
@@ -34,13 +36,15 @@ pub enum SideMenuAnswer<T> {
 /// The menu: the back row (a left chevron and its name), a separator, the entries in order.
 /// The chosen row is white with a border of the accent colour at its left edge and its name in
 /// bold; the others take the pointer-over colour under the pointer. Screen readers read the
-/// rows as tabs, the chosen one selected.
+/// rows as tabs, the chosen one selected, held by a tab list that covers them, named by
+/// [`SideMenu::name`].
 #[derive(Debug)]
 pub struct SideMenu<'a, T> {
     look: &'a Look,
     back: ScreenText,
     entries: Vec<SideMenuEntry<T>>,
     chosen: Option<T>,
+    name: Option<ScreenText>,
 }
 
 impl<'a, T: Copy + PartialEq> SideMenu<'a, T> {
@@ -52,7 +56,15 @@ impl<'a, T: Copy + PartialEq> SideMenu<'a, T> {
             back,
             entries,
             chosen: None,
+            name: None,
         }
+    }
+
+    /// Names the tab list that holds the rows, as a screen reader reads it.
+    #[must_use]
+    pub fn name(mut self, name: ScreenText) -> Self {
+        self.name = Some(name);
+        self
     }
 
     /// Marks the row that chooses `chosen`.
@@ -64,9 +76,23 @@ impl<'a, T: Copy + PartialEq> SideMenu<'a, T> {
 
     /// Draws the menu as wide as `ui`, and answers the row pressed.
     pub fn show(self, ui: &mut Ui) -> Option<SideMenuAnswer<T>> {
-        let mut answer = None;
         ui.spacing_mut().item_spacing.y = ROW_GAP;
         ui.add_space(MENU_PADDING - ROW_GAP);
+        let shown = ui.scope_builder(UiBuilder::new(), |ui| self.rows(ui));
+        // The rows' scope is the tab list: it holds them and covers them.
+        let label = self
+            .name
+            .as_ref()
+            .map_or_else(String::new, |n| n.as_str().to_owned());
+        shown
+            .response
+            .widget_info(move || WidgetInfo::labeled(Role::TabList, true, label.clone()));
+        shown.inner
+    }
+
+    /// The back row, a separator and the entries, one under another.
+    fn rows(&self, ui: &mut Ui) -> Option<SideMenuAnswer<T>> {
+        let mut answer = None;
         if self.row(ui, Icon::ChevronLeft, &self.back, false) {
             answer = Some(SideMenuAnswer::Back);
         }
