@@ -77,7 +77,7 @@ pub use logo::{Logo, LogoError, rasterize_logo};
 pub use media_bar::{CaptionLine, ClickHighlight, MediaBar, MediaBarNames, MediaBarPress};
 pub use menu::{
     ContextItem, ContextRow, MenuItem, MenuKind, context_menu, context_menu_items, menu_frame,
-    menu_separator,
+    menu_heading, menu_separator,
 };
 pub use message::{MessageBar, MessageBarResponse, MessageKind};
 pub use overlay::{Drawer, OverlayResponse, Sheet};

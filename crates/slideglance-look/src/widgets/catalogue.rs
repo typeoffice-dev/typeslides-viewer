@@ -145,6 +145,11 @@ pub const CATALOGUE: &[CatalogueEntry] = &[
         mockup: "hr in .popmenu and in VW_MORE",
     },
     CatalogueEntry {
+        widget: "menu_heading",
+        parts: &[],
+        mockup: "the group names of a list (.pn-ddh in parts/90-panels.js) in 「리본과 창 · 서식 창 · 재질 목록」",
+    },
+    CatalogueEntry {
         widget: "Button",
         parts: &[],
         mockup: ".pbtn and .pbtn.primary, as fxMsgbar and vwEmpty place them",

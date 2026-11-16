@@ -971,6 +971,37 @@ fn dropdown_snapshot() {
     finish(&mut h, "dropdown");
 }
 
+/// A dropdown whose options stand in named groups: each group's name over its first option.
+#[test]
+fn dropdown_headings_snapshot() {
+    let mut h = harness(420.0, 260.0, 1.0, |ui, s| {
+        let (look, l10n) = (&s.look, &s.l10n);
+        Frame::new()
+            .fill(colors(ui).panel)
+            .inner_margin(12)
+            .show(ui, |ui| {
+                ui.set_min_size(ui.available_size());
+                let options = vec![
+                    (Some(Language::Korean), l10n.language_name(Language::Korean)),
+                    (
+                        Some(Language::English),
+                        l10n.language_name(Language::English),
+                    ),
+                    (None, copy(l10n, "w-system-language")),
+                ];
+                let _ = Dropdown::new(look, copy(l10n, "w-language-row"), options, 0, 280.0)
+                    .headings(vec![
+                        (0, copy(l10n, "w-language-row")),
+                        (2, copy(l10n, "w-system-language")),
+                    ])
+                    .show(ui);
+            });
+    });
+    h.get_by_role(egui::Role::ComboBox).click();
+    h.run();
+    finish(&mut h, "dropdown_headings");
+}
+
 /// The phone's drawer along the window's left over its whole height and its sheet along the
 /// bottom, each over its backdrop (viewer.md 「휴대폰 등급」).
 #[test]
@@ -1098,6 +1129,41 @@ fn a_dropdown_answers_the_value_pressed() {
     h.get_by_label("English").click();
     h.run();
     assert_eq!(answers.take(), Some(Some(Language::English)));
+}
+
+/// A dropdown's group headings stand in its list as headings for a screen reader and choose
+/// nothing; the options under them answer as before.
+#[test]
+fn a_dropdown_heading_names_its_group_and_chooses_nothing() {
+    use egui_kittest::kittest::NodeT;
+    let answers = Rc::new(Cell::new(None));
+    let seen = Rc::clone(&answers);
+    let mut h = harness(420.0, 260.0, 1.0, move |ui, s| {
+        let (look, l10n) = (&s.look, &s.l10n);
+        let options = vec![
+            (0, l10n.language_name(Language::English)),
+            (1, l10n.language_name(Language::Korean)),
+        ];
+        if let Some(picked) = Dropdown::new(look, copy(l10n, "w-language-row"), options, 0, 280.0)
+            .headings(vec![(1, copy(l10n, "w-system-language"))])
+            .show(ui)
+        {
+            seen.set(Some(picked));
+        }
+    });
+    h.get_by_role(egui::Role::ComboBox).click();
+    h.run();
+    let heading = h.get_by_role(egui::Role::Heading);
+    assert_eq!(
+        heading.accesskit_node().label().as_deref(),
+        Some("시스템 언어 사용(한국어)")
+    );
+    heading.click();
+    h.run();
+    assert_eq!(answers.take(), None, "a heading chooses nothing");
+    h.get_by_label("한국어").click();
+    h.run();
+    assert_eq!(answers.take(), Some(1));
 }
 
 /// A dropdown that cannot be used says so to a screen reader, as it draws itself dimmed.
@@ -2029,6 +2095,10 @@ const GALLERY: &[(&str, &[&str])] = &[
     ("settings_checkbox_rows", &["SettingRow", "Checkbox"]),
     ("side_menu", &["SideMenu", "WindowLayout"]),
     ("dropdown", &["Dropdown", "MenuItem", "menu_frame"]),
+    (
+        "dropdown_headings",
+        &["Dropdown", "MenuItem", "menu_frame", "menu_heading"],
+    ),
     ("variant_bar", &["VariantBar", "WindowLayout", "Dropdown"]),
     ("drawer", &["Drawer", "Label"]),
     ("sheet", &["Sheet", "Label"]),
@@ -2276,6 +2346,7 @@ fn every_gallery_frame_fits_in_every_language() {
         ),
         ("side_menu_snapshot", side_menu_snapshot),
         ("dropdown_snapshot", dropdown_snapshot),
+        ("dropdown_headings_snapshot", dropdown_headings_snapshot),
         ("variant_bar_snapshot", variant_bar_snapshot),
         ("drawer_snapshot", drawer_snapshot),
         ("sheet_snapshot", sheet_snapshot),
