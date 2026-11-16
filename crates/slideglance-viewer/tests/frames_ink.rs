@@ -35,7 +35,7 @@ mod support;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use egui::{Event, Key, Modifiers, PointerButton, Pos2, Rect, pos2, vec2};
+use egui::{Event, Key, Modifiers, PointerButton, Pos2, Rect, Role, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_l10n::{Args, Language, Localizer};
@@ -205,7 +205,10 @@ fn the_show_s_ink_is_kept_in_the_file_and_its_prompt_drops_it_on_no() {
     run(&mut h, Command::Highlighter);
     pen_line(&mut h, 0.2, 0.6, 0.7);
     run(&mut h, Command::EndShow);
-    assert!(h.query_by_label("잉크 주석을 유지하시겠습니까?").is_some());
+    assert!(
+        h.query_by_role_and_label(Role::Dialog, "잉크 주석을 유지하시겠습니까?")
+            .is_some()
+    );
     h.get_by_label("예").click();
     h.run();
     until(&mut h, |v| parts(v) == 2);
@@ -485,7 +488,7 @@ fn ruler_snapshot() {
 
 /// The ruler's node, a slider named 「자」 (the ink tools bar's button has the name too).
 fn ruler_node<'a>(h: &'a Harness<'static, Framed>) -> egui_kittest::Node<'a> {
-    h.query_all_by_role_and_label(egui::accesskit::Role::Slider, "자")
+    h.query_all_by_role_and_label(Role::Slider, "자")
         .next()
         .expect("the ruler's node")
 }
@@ -574,7 +577,10 @@ fn return_keeps_the_show_s_ink_as_the_prompt_s_default() {
     run(&mut h, Command::Pen);
     pen_line(&mut h, 0.2, 0.6, 0.5);
     run(&mut h, Command::EndShow);
-    assert!(h.query_by_label("잉크 주석을 유지하시겠습니까?").is_some());
+    assert!(
+        h.query_by_role_and_label(Role::Dialog, "잉크 주석을 유지하시겠습니까?")
+            .is_some()
+    );
     h.key_press(Key::Enter);
     h.run();
     until(&mut h, |v| parts(v) == 1);
@@ -859,7 +865,7 @@ fn the_ink_bar_folds_moves_closes_and_opens_again() {
 /// The row of a menu named `name`: the bar of that name is a toolbar with the same name.
 fn row<'h>(h: &'h Harness<'static, Framed>, name: &'h str) -> egui_kittest::Node<'h> {
     h.query_all_by_label(name)
-        .find(|n| n.accesskit_node().role() != egui::Role::Toolbar)
+        .find(|n| n.accesskit_node().role() != Role::Toolbar)
         .unwrap_or_else(|| panic!("no menu row named {name}"))
 }
 
@@ -1270,7 +1276,7 @@ fn pen_menu_tools_snapshot() {
     let mut h = framed(v, Language::Korean, WINDOW);
     show(&mut h);
     stir(&mut h);
-    h.query_all_by_role_and_label(egui::accesskit::Role::Button, "펜")
+    h.query_all_by_role_and_label(Role::Button, "펜")
         .last()
         .expect("the show tools bar's pen")
         .click();

@@ -3,7 +3,7 @@
 
 use egui::{
     Align, Align2, Context, CornerRadius, Frame, Id, Layout, Margin, Modal, Rect, RichText, Sense,
-    Stroke, Ui, Vec2, Widget, vec2,
+    Stroke, Ui, Vec2, Widget, accesskit, vec2,
 };
 use slideglance_l10n::ScreenText;
 
@@ -149,11 +149,16 @@ impl<'a> Dialog<'a> {
             .corner_radius(radius)
             .shadow(SHADOW)
             .inner_margin(Margin::ZERO);
-        let mut modal = Modal::new(self.id).backdrop_color(BACKDROP).frame(frame);
+        // Screen readers and the accessibility tree read the box as a dialog named by its title,
+        // holding its heading, its body and its buttons.
+        let mut area = Modal::default_area(self.id).accessible_name(self.title.as_str());
         if sheet {
-            modal =
-                modal.area(Modal::default_area(self.id).anchor(Align2::CENTER_BOTTOM, Vec2::ZERO));
+            area = area.anchor(Align2::CENTER_BOTTOM, Vec2::ZERO);
         }
+        let modal = Modal::new(self.id)
+            .area(area)
+            .backdrop_color(BACKDROP)
+            .frame(frame);
         let mut pressed = None;
         let stacked = form.narrow();
         let modal = modal.show(ctx, |ui| {
@@ -223,6 +228,17 @@ impl<'a> Dialog<'a> {
                 }
             });
             inner
+        });
+        // The dialog's node is the modal area's (its id is the dialog's); the area gives it no
+        // extent of its own, so it takes the box's.
+        let rect = modal.response.rect;
+        ctx.accesskit_node_builder(self.id, |node| {
+            node.set_bounds(accesskit::Rect {
+                x0: rect.min.x.into(),
+                y0: rect.min.y.into(),
+                x1: rect.max.x.into(),
+                y1: rect.max.y.into(),
+            });
         });
         // On a touch screen a question closes by its buttons alone, as a dialog or as a sheet
         // (mockup 「뷰어 태블릿 · 대화상자 · 좁은 폭」, 「뷰어 휴대폰 · 대화상자 시트」).

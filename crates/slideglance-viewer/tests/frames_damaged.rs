@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use egui::{Context, Key, Rect, pos2, vec2};
+use egui::{Context, Key, Rect, Role, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_l10n::{Language, Localizer};
@@ -103,19 +103,21 @@ fn repair(h: &mut Harness<'static, Framed>) {
 }
 
 fn asks_repair(h: &Harness<'static, Framed>) -> bool {
-    h.query_by_label("프레젠테이션 복구").is_some()
+    h.query_by_role_and_label(Role::Dialog, "프레젠테이션 복구")
+        .is_some()
 }
 
 #[test]
 fn repair_question() {
     let mut h = harness(question_state(&scratch("damaged-frame-question")));
     assert_eq!(title(&h), "SlideGlance Viewer");
-    h.get_by_label("프레젠테이션 복구");
+    h.get_by_role_and_label(Role::Dialog, "프레젠테이션 복구");
     h.get_by_label_contains(FILE);
     h.get_by_label("취소");
     h.get_by_label("복구");
     support::assert_dialog_layout(
-        h.get_by_label("프레젠테이션 복구").rect(),
+        h.get_by_role_and_label(Role::Label, "프레젠테이션 복구")
+            .rect(),
         h.get_by_label_contains(FILE).rect(),
         &[h.get_by_label("취소").rect(), h.get_by_label("복구").rect()],
     );

@@ -127,7 +127,7 @@ fn title(h: &Harness<'static, Framed>) -> String {
 fn password() {
     let mut h = harness(password_state(&scratch("unlock-frame-password")));
     assert_eq!(title(&h), "SlideGlance Viewer");
-    h.get_by_label("열기 암호");
+    h.get_by_role_and_label(Role::Dialog, "열기 암호");
     h.get_by_label(FILE);
     let field = h.get_by_role_and_label(Role::PasswordInput, "암호");
     assert!(field.is_focused());
@@ -187,7 +187,7 @@ fn unverified_question() {
         "unlock-frame-unverified",
     )));
     to_question(&mut h);
-    h.get_by_label("신뢰할 수 없는 파일");
+    h.get_by_role_and_label(Role::Dialog, "신뢰할 수 없는 파일");
     h.get_by_label("아니요");
     h.get_by_label("예");
     support::assert_dialog_body(
@@ -386,7 +386,7 @@ fn the_integrity_question_opens_the_file_only_on_yes() {
     let file = unverified_pptx_in(&dir, "Plan 2026.pptx", PASSWORD);
     let mut h = shown_then_asked(&dir, &file);
     give(&mut h, PASSWORD);
-    h.get_by_label("신뢰할 수 없는 파일");
+    h.get_by_role_and_label(Role::Dialog, "신뢰할 수 없는 파일");
     h.get_by_label("아니요").click();
     h.run();
     assert!(h.query_by_label("신뢰할 수 없는 파일").is_none());
@@ -481,7 +481,8 @@ fn refresh(h: &mut Harness<'static, Framed>) {
 
 /// Whether the integrity question is up.
 fn asks_integrity(h: &Harness<'static, Framed>) -> bool {
-    h.query_by_label("신뢰할 수 없는 파일").is_some()
+    h.query_by_role_and_label(Role::Dialog, "신뢰할 수 없는 파일")
+        .is_some()
 }
 
 /// The answer 「예」 is for the bytes the file had: a save with the same bytes asks nothing, and
