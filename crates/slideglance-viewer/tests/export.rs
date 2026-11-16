@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use egui::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_session::{DRAIN_INTERVAL, Session};
@@ -77,7 +78,7 @@ fn names(folder: &Path) -> Vec<String> {
 
 /// The dialog's file name field.
 fn name_field<'a>(w: &'a Harness<'_, Viewer>) -> egui_kittest::Node<'a> {
-    w.get_by_role_and_label(egui::accesskit::Role::TextInput, "파일 이름")
+    w.get_by_role_and_label(Role::TextInput, "파일 이름")
 }
 
 fn folder_name(folder: &Path) -> String {
@@ -291,7 +292,7 @@ fn a_file_of_that_name_is_asked_about_and_replaced_only_when_the_user_says_so() 
     w.step();
     assert_eq!(w.state().pdf_export_stage(), ExportStage::Overwrite);
     w.run();
-    w.get_by_label("같은 이름의 파일이 있습니다");
+    w.get_by_role_and_label(Role::Dialog, "같은 이름의 파일이 있습니다");
     w.get_by_label(&format!(
         "「deck.pdf」 파일이 {} 폴더에 이미 있습니다. 바꾸시겠습니까?",
         folder_name(&out)
@@ -315,7 +316,8 @@ fn a_file_of_that_name_is_asked_about_and_replaced_only_when_the_user_says_so() 
     assert_eq!(w.state().pdf_export_stage(), ExportStage::Overwrite);
     w.run();
     assert_dialog_layout(
-        w.get_by_label("같은 이름의 파일이 있습니다").rect(),
+        w.get_by_role_and_label(Role::Label, "같은 이름의 파일이 있습니다")
+            .rect(),
         w.get_by_label_contains("바꾸시겠습니까?").rect(),
         &[w.get_by_label("바꾸기").rect()],
     );

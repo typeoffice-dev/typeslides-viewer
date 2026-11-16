@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use egui::{Color32, ColorImage, Frame, Stroke, TextureHandle, TextureOptions, Theme, Ui, vec2};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable as _;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use slideglance_canvas::Highlight;
 use slideglance_draw::Rect as DrawRect;
 use slideglance_font::AppFonts;
@@ -561,6 +561,49 @@ fn animation_parts_snapshot() {
             });
     });
     h.snapshot("viewer_animation_parts");
+}
+
+/// A preserved effect's row says its mark to screen readers as its description; another row
+/// carries none.
+#[test]
+fn a_preserved_effect_row_describes_its_mark() {
+    let h = harness(320.0, 80.0, |ui, s| {
+        let text = |key: &'static str| s.l10n.text(Key::message(key));
+        let row = |name: &'static str, preserved| EffectItem {
+            step: 1,
+            start: EffectStart::Click,
+            class: EffectClass::Emphasis,
+            text: name.to_owned(),
+            name: s.l10n.text(Key::message(name)),
+            selected: false,
+            lowered: false,
+            preserved,
+        };
+        ui.spacing_mut().item_spacing.y = 0.0;
+        let kept = row(
+            "viewer-animations-delete",
+            Some(text("viewer-animations-preserved")),
+        );
+        let written = row("viewer-animations-later", None);
+        ui.add(EffectItemRow::new(&s.look, &kept));
+        ui.add(EffectItemRow::new(&s.look, &written));
+    });
+    let mark = h
+        .state()
+        .l10n
+        .text(Key::message("viewer-animations-preserved"));
+    let kept = h
+        .state()
+        .l10n
+        .text(Key::message("viewer-animations-delete"));
+    let written = h.state().l10n.text(Key::message("viewer-animations-later"));
+    let node = h.get_by_label(kept.as_str());
+    assert_eq!(
+        node.accesskit_node().description(),
+        Some(mark.as_str().to_owned())
+    );
+    let node = h.get_by_label(written.as_str());
+    assert_eq!(node.accesskit_node().description(), None);
 }
 
 #[test]

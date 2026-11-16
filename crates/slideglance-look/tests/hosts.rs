@@ -6,7 +6,7 @@ mod common;
 
 use std::sync::Arc;
 
-use egui::{Key as EguiKey, Theme, Ui, vec2};
+use egui::{Key as EguiKey, Role, Theme, Ui, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_font::AppFonts;
@@ -250,7 +250,7 @@ fn question_height(first: Option<bool>) -> f32 {
     h.state_mut().dialogs.open(false);
     h.run();
     let title = h
-        .get_by_label(copy(&h.state().l10n, "w-fetch").as_str())
+        .get_by_role_and_label(Role::Label, copy(&h.state().l10n, "w-fetch").as_str())
         .rect();
     let button = h
         .get_by_label(copy(&h.state().l10n, "w-later").as_str())

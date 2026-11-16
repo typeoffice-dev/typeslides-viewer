@@ -3,7 +3,7 @@
 
 mod support;
 
-use egui::{Event, pos2};
+use egui::{Event, Role, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_l10n::{Language, Localizer};
@@ -75,7 +75,7 @@ fn a_phone_asks_whether_to_keep_the_ink_in_a_sheet_with_the_same_words() {
     press(&mut h, pos2(280.0, 420.0), false);
     h.run();
     run(&mut h, Command::EndShow);
-    let title = h.get_by_label("잉크 주석을 유지하시겠습니까?");
+    let title = h.get_by_role_and_label(Role::Label, "잉크 주석을 유지하시겠습니까?");
     h.get_by_label("「예」는 쇼에서 그린 잉크를 프레젠테이션에 저장하고, 「아니요」는 버립니다.");
     h.get_by_label("아니요");
     let yes = h.get_by_label("예");

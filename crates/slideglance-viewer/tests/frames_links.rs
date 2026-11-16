@@ -16,7 +16,7 @@
 mod pseudo;
 mod support;
 
-use egui::{Event, Modifiers, PointerButton, pos2};
+use egui::{Event, Modifiers, PointerButton, Role, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use slideglance_l10n::Language;
@@ -85,7 +85,7 @@ fn a_file_link_asks_before_it_opens() {
     let frame = "뷰어 · 슬라이드 쇼 · 파일 링크 확인";
     let target = format!("{DOCS}/분기 실적.xlsx");
     let h = pressed(package("ppaction://hlinkfile", Some(&target)), frame);
-    h.get_by_label("파일을 여시겠습니까?");
+    h.get_by_role_and_label(Role::Dialog, "파일을 여시겠습니까?");
     held(h, frame, "links_file");
 }
 
@@ -97,7 +97,7 @@ fn a_link_to_another_presentation_asks_before_it_opens() {
         package("ppaction://hlinkpres?slideindex=2", Some(&target)),
         frame,
     );
-    h.get_by_label("프레젠테이션을 여시겠습니까?");
+    h.get_by_role_and_label(Role::Dialog, "프레젠테이션을 여시겠습니까?");
     held(h, frame, "links_presentation");
 }
 
@@ -108,7 +108,7 @@ fn a_program_link_is_told_and_not_run() {
         package("ppaction://program", Some("/Applications/계산기.app")),
         frame,
     );
-    h.get_by_label("프로그램을 실행하지 않습니다");
+    h.get_by_role_and_label(Role::Dialog, "프로그램을 실행하지 않습니다");
     held(h, frame, "links_program");
 }
 
@@ -119,7 +119,7 @@ fn a_macro_link_is_told_and_not_run() {
         package("ppaction://macro?name=Module1.ShowTotals", None),
         frame,
     );
-    h.get_by_label("매크로를 실행하지 않습니다");
+    h.get_by_role_and_label(Role::Dialog, "매크로를 실행하지 않습니다");
     held(h, frame, "links_macro");
 }
 
@@ -127,7 +127,7 @@ fn a_macro_link_is_told_and_not_run() {
 fn an_object_action_link_is_told_and_not_run() {
     let frame = "뷰어 · 슬라이드 쇼 · 개체 동작 링크";
     let h = pressed(package("ppaction://ole?verb=1", None), frame);
-    h.get_by_label("개체 동작을 실행하지 않습니다");
+    h.get_by_role_and_label(Role::Dialog, "개체 동작을 실행하지 않습니다");
     held(h, frame, "links_verb");
 }
 
@@ -138,7 +138,7 @@ fn a_file_that_is_not_there_is_told_after_the_question() {
     let mut h = pressed(package("ppaction://hlinkfile", Some(&target)), frame);
     h.get_by_label("열기").click();
     h.run();
-    h.get_by_label("파일을 찾을 수 없습니다");
+    h.get_by_role_and_label(Role::Dialog, "파일을 찾을 수 없습니다");
     held(h, frame, "links_missing");
 }
 
@@ -147,7 +147,7 @@ fn a_file_of_a_kind_links_do_not_open_is_told() {
     let frame = "뷰어 · 슬라이드 쇼 · 열지 않는 파일";
     let target = "/Users/kim/Documents/집계.xlsm";
     let h = pressed(package("ppaction://hlinkfile", Some(target)), frame);
-    h.get_by_label("파일을 열지 않습니다");
+    h.get_by_role_and_label(Role::Dialog, "파일을 열지 않습니다");
     held(h, frame, "links_kind");
 }
 
@@ -158,7 +158,7 @@ fn a_file_on_another_computer_is_told() {
         package("ppaction://hlinkfile", Some("//서버/공유/보고.docx")),
         frame,
     );
-    h.get_by_label("이 위치는 열지 않습니다");
+    h.get_by_role_and_label(Role::Dialog, "이 위치는 열지 않습니다");
     held(h, frame, "links_remote");
 }
 

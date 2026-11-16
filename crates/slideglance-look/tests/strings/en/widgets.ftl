@@ -74,6 +74,7 @@ w-back = Back
 w-section-general = General
 w-section-pdf = PDF Export
 w-section-about = About
+w-sections = Settings sections
 w-pdf-hidden-setting = Include hidden slides
 w-pdf-hidden-description = The starting value of the export dialog. A value changed in the dialog applies to that export only.
 w-logo-name = SlideGlance logo

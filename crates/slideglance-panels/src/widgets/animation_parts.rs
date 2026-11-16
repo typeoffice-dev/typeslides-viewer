@@ -286,6 +286,15 @@ impl Widget for EffectItemRow<'_> {
         response.widget_info(move || {
             WidgetInfo::selected(Role::ListItem, true, selected, name.clone())
         });
+        // The mark painted after the name is the row's description to screen readers.
+        if let Some(mark) = &item.preserved {
+            let description = mark.as_str().to_owned();
+            response
+                .ctx
+                .accesskit_node_builder(response.id, move |node| {
+                    node.set_description(description);
+                });
+        }
         response
     }
 }
