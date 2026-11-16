@@ -4,13 +4,13 @@
 
 use egui::accesskit::Action;
 use egui::{
-    CornerRadius, FontFamily, Popup, Response, Role, Sense, Stroke, StrokeKind, Ui, WidgetInfo,
-    pos2, vec2,
+    CornerRadius, FontFamily, Popup, PopupCloseBehavior, Response, Role, Sense, Stroke, StrokeKind,
+    Ui, WidgetInfo, pos2, vec2,
 };
 use slideglance_l10n::ScreenText;
 
 use super::line;
-use super::menu::{MenuItem, MenuKind, menu_frame};
+use super::menu::{MenuItem, MenuKind, menu_frame, menu_heading};
 use crate::Look;
 use crate::form::Metrics;
 use crate::icons::{Icon, IconSize};
@@ -39,6 +39,8 @@ pub struct Dropdown<'a, T> {
     none: bool,
     height: f32,
     radius: u8,
+    /// The names of groups of options, each standing over the option at its index.
+    headings: Vec<(usize, ScreenText)>,
 }
 
 impl<'a, T: Clone> Dropdown<'a, T> {
@@ -63,6 +65,7 @@ impl<'a, T: Clone> Dropdown<'a, T> {
             none: false,
             height: HEIGHT,
             radius: RADIUS,
+            headings: Vec::new(),
         }
     }
 
@@ -88,6 +91,15 @@ impl<'a, T: Clone> Dropdown<'a, T> {
     pub fn size(mut self, height: f32, radius: u8) -> Self {
         self.height = height;
         self.radius = radius;
+        self
+    }
+
+    /// Names groups of the options in the list: each heading stands over the option at its
+    /// index, is not chosen nor reached by the keyboard, and screen readers read it as a
+    /// heading.
+    #[must_use]
+    pub fn headings(mut self, headings: Vec<(usize, ScreenText)>) -> Self {
+        self.headings = headings;
         self
     }
 
@@ -214,7 +226,10 @@ impl<'a, T: Clone> Dropdown<'a, T> {
 /// The list under `response` while it is open, and the value pressed in it.
 fn pick<T: Clone>(dropdown: &Dropdown<'_, T>, response: &Response, width: f32) -> Option<T> {
     let mut picked = None;
+    // A press in the list closes it only on an option (each pick closes it): a heading pressed
+    // leaves it open.
     Popup::menu(response)
+        .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
         .frame(menu_frame(MenuKind::Light, colors_of(&response.ctx)))
         .gap(LIST_GAP)
         .width(width)
@@ -224,6 +239,9 @@ fn pick<T: Clone>(dropdown: &Dropdown<'_, T>, response: &Response, width: f32) -
             // As wide as the box, less the list's border.
             ui.set_min_width(width - 2.0 * LINE_WIDTH);
             for (index, (value, name)) in dropdown.options.iter().enumerate() {
+                for (_, heading) in dropdown.headings.iter().filter(|(at, _)| *at == index) {
+                    menu_heading(ui, MenuKind::Light, heading);
+                }
                 let row = MenuItem::new(dropdown.look, MenuKind::Light, name.clone())
                     .checked(!dropdown.none && index == dropdown.chosen);
                 if ui.add(row).clicked() {
