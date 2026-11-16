@@ -10,6 +10,13 @@
 
 use egui::{Context, OpenUrl, Ui};
 use slideglance_l10n::{Args, Key, Language, Localizer};
+use slideglance_look::keys::{
+    ABOUT_COPIED_MESSAGE, ABOUT_COPY_INFO, ABOUT_COPYRIGHT, ABOUT_LABEL_COPYRIGHT,
+    ABOUT_LABEL_MADE_BY, ABOUT_LICENSES_COLUMN_LICENSE, ABOUT_LICENSES_COLUMN_NAME,
+    ABOUT_LICENSES_COLUMN_USED_BY, ABOUT_LICENSES_HEADING, ABOUT_LICENSES_NO_TEXT,
+    ABOUT_LICENSES_OTHERS, ABOUT_LICENSES_USES, ABOUT_LOGO_NAME, ABOUT_MADE_BY, ABOUT_OPEN_SOURCE,
+    ABOUT_VERSION, ABOUT_VERSION_ONLY,
+};
 use slideglance_look::tokens::backstage::MENU_WIDTH;
 use slideglance_look::tokens::settings::SETTING_VALUE_WIDTH;
 use slideglance_look::widgets::page::info_page;
@@ -23,12 +30,7 @@ use crate::about::{APP_NAME, License, REPOSITORY};
 use crate::commands::Command;
 use crate::components::{AboutCard, Crumb, LicenseRow, LicenseTable, PageTitle, SettingGroup};
 use crate::keys::{
-    VIEWER_ABOUT_COPIED_MESSAGE, VIEWER_ABOUT_COPY_INFO, VIEWER_ABOUT_COPYRIGHT,
-    VIEWER_ABOUT_LABEL_COPYRIGHT, VIEWER_ABOUT_LABEL_LICENSE, VIEWER_ABOUT_LABEL_MADE_BY,
-    VIEWER_ABOUT_LICENSE, VIEWER_ABOUT_LOGO_NAME, VIEWER_ABOUT_MADE_BY, VIEWER_ABOUT_OPEN_SOURCE,
-    VIEWER_ABOUT_REPOSITORY, VIEWER_ABOUT_VERSION, VIEWER_ABOUT_VERSION_ONLY,
-    VIEWER_LICENSES_COLUMN_LICENSE, VIEWER_LICENSES_COLUMN_NAME, VIEWER_LICENSES_COLUMN_USED_BY,
-    VIEWER_LICENSES_HEADING, VIEWER_LICENSES_NO_TEXT, VIEWER_LICENSES_OTHERS, VIEWER_LICENSES_USES,
+    VIEWER_ABOUT_LABEL_LICENSE, VIEWER_ABOUT_LICENSE, VIEWER_ABOUT_REPOSITORY,
     VIEWER_SETTINGS_A11Y_ANNOUNCE, VIEWER_SETTINGS_A11Y_ANNOUNCE__DESCRIPTION,
     VIEWER_SETTINGS_A11Y_FOCUS, VIEWER_SETTINGS_A11Y_FOCUS__DESCRIPTION,
     VIEWER_SETTINGS_A11Y_MOTION, VIEWER_SETTINGS_A11Y_MOTION__DESCRIPTION,
@@ -389,25 +391,19 @@ impl Viewer {
         };
         let version = match about.commit {
             Some(commit) => l10n.text_with(
-                VIEWER_ABOUT_VERSION,
+                ABOUT_VERSION,
                 &Args::new()
                     .text("version", about.version)
                     .text("commit", commit),
             ),
             None => l10n.text_with(
-                VIEWER_ABOUT_VERSION_ONLY,
+                ABOUT_VERSION_ONLY,
                 &Args::new().text("version", about.version),
             ),
         };
         let facts = vec![
-            (
-                l10n.text(VIEWER_ABOUT_LABEL_MADE_BY),
-                l10n.text(VIEWER_ABOUT_MADE_BY),
-            ),
-            (
-                l10n.text(VIEWER_ABOUT_LABEL_COPYRIGHT),
-                l10n.text(VIEWER_ABOUT_COPYRIGHT),
-            ),
+            (l10n.text(ABOUT_LABEL_MADE_BY), l10n.text(ABOUT_MADE_BY)),
+            (l10n.text(ABOUT_LABEL_COPYRIGHT), l10n.text(ABOUT_COPYRIGHT)),
             (
                 l10n.text(VIEWER_ABOUT_LABEL_LICENSE),
                 l10n.text(VIEWER_ABOUT_LICENSE),
@@ -415,13 +411,13 @@ impl Viewer {
         ];
         let logo = Logo::new(
             crate::about::LOGO_SVG,
-            l10n.text(VIEWER_ABOUT_LOGO_NAME),
+            l10n.text(ABOUT_LOGO_NAME),
             slideglance_look::tokens::about::LOGO,
         );
         AboutCard::new(logo, APP_NAME, version, facts).show(ui, |ui| {
             button_row(ui, |ui| {
                 if ui
-                    .add(Button::secondary(look, l10n.text(VIEWER_ABOUT_OPEN_SOURCE)))
+                    .add(Button::secondary(look, l10n.text(ABOUT_OPEN_SOURCE)))
                     .clicked()
                 {
                     intents.push(Intent::ShowLicenses);
@@ -433,15 +429,13 @@ impl Viewer {
                     intents.push(Intent::OpenRepository);
                 }
                 if ui
-                    .add(Button::secondary(look, l10n.text(VIEWER_ABOUT_COPY_INFO)))
+                    .add(Button::secondary(look, l10n.text(ABOUT_COPY_INFO)))
                     .clicked()
                 {
                     intents.push(Intent::CopyVersion);
                 }
                 if self.version_copied {
-                    ui.add(
-                        Label::new(l10n.text(VIEWER_ABOUT_COPIED_MESSAGE)).tone(Tone::Secondary),
-                    );
+                    ui.add(Label::new(l10n.text(ABOUT_COPIED_MESSAGE)).tone(Tone::Secondary));
                 }
             });
         });
@@ -479,20 +473,20 @@ impl Viewer {
                     let crumb = Crumb::new(
                         look,
                         l10n.text(VIEWER_SETTINGS_SECTION_ABOUT),
-                        l10n.text(VIEWER_LICENSES_HEADING),
+                        l10n.text(ABOUT_LICENSES_HEADING),
                     );
                     if crumb.show(ui) {
                         intents.push(Intent::Section(Section::About));
                     }
-                    ui.add(PageTitle(l10n.text(VIEWER_LICENSES_HEADING)));
+                    ui.add(PageTitle(l10n.text(ABOUT_LICENSES_HEADING)));
                     let table = LicenseTable {
                         headers: [
-                            l10n.text(VIEWER_LICENSES_COLUMN_NAME),
-                            l10n.text(VIEWER_LICENSES_COLUMN_LICENSE),
-                            l10n.text(VIEWER_LICENSES_COLUMN_USED_BY),
+                            l10n.text(ABOUT_LICENSES_COLUMN_NAME),
+                            l10n.text(ABOUT_LICENSES_COLUMN_LICENSE),
+                            l10n.text(ABOUT_LICENSES_COLUMN_USED_BY),
                         ],
                         rows: &licenses.rows,
-                        no_text: l10n.text(VIEWER_LICENSES_NO_TEXT),
+                        no_text: l10n.text(ABOUT_LICENSES_NO_TEXT),
                     };
                     let bodies = &licenses.bodies;
                     table.show(ui, &mut licenses.open, |index| {
@@ -518,7 +512,7 @@ impl Viewer {
             return;
         };
         let l10n = &self.l10n;
-        let no_text = l10n.text(VIEWER_LICENSES_NO_TEXT);
+        let no_text = l10n.text(ABOUT_LICENSES_NO_TEXT);
         let mut rows = Vec::new();
         let mut bodies = Vec::new();
         for group in about.groups {
@@ -530,7 +524,7 @@ impl Viewer {
                 .collect();
             let used_by = (!names.is_empty()).then(|| {
                 l10n.text_with(
-                    VIEWER_LICENSES_USES,
+                    ABOUT_LICENSES_USES,
                     &Args::new().text("names", names.join(", ")),
                 )
             });
@@ -551,7 +545,7 @@ impl Viewer {
             rows.push(LicenseRow {
                 name: l10n
                     .text_with(
-                        VIEWER_LICENSES_OTHERS,
+                        ABOUT_LICENSES_OTHERS,
                         &Args::new().number("count", others.len() as f64),
                     )
                     .as_str()
@@ -604,7 +598,7 @@ impl Viewer {
                 Intent::ShowLicenses => self.open_page(Page::Licenses),
                 Intent::CopyVersion => {
                     if let Some(about) = &self.about {
-                        ctx.copy_text(about.version_text());
+                        ctx.copy_text(about.version_text(APP_NAME));
                         self.version_copied = true;
                     }
                 }
@@ -806,13 +800,13 @@ mod tests {
         LicenseGroup {
             name: "egui · eframe",
             license: "MIT OR Apache-2.0",
-            uses: &["viewer-licenses-use-screen"],
+            uses: &["about-licenses-use-screen"],
             members: &[0],
         },
         LicenseGroup {
             name: "Fluent UI System Icons",
             license: "MIT",
-            uses: &["viewer-licenses-use-icons", "viewer-licenses-use-svg"],
+            uses: &["about-licenses-use-icons", "about-licenses-use-svg"],
             members: &[2],
         },
     ];
@@ -843,7 +837,7 @@ mod tests {
         assert!(
             commands.iter().any(|c| matches!(
                 c,
-                OutputCommand::CopyText(text) if *text == ABOUT.version_text()
+                OutputCommand::CopyText(text) if *text == ABOUT.version_text(APP_NAME)
             )),
             "{commands:?}"
         );

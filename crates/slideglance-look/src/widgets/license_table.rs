@@ -6,21 +6,21 @@
 
 use std::sync::Arc;
 
+use crate::palette::colors;
+use crate::tokens::table::*;
+use crate::tokens::{LINE_WIDTH, text};
+use crate::widgets::table_cells;
 use egui::text::{LayoutJob, TextWrapping};
 use egui::{
     Color32, FontFamily, FontId, Galley, Rect, Response, Role, ScrollArea, Sense, Ui, WidgetInfo,
     pos2, vec2,
 };
 use slideglance_l10n::ScreenText;
-use slideglance_look::palette::colors;
-use slideglance_look::tokens::table::*;
-use slideglance_look::tokens::{LINE_WIDTH, text};
-use slideglance_look::widgets::table_cells;
 
 /// One row of the table. The name, license and use are shown as written or as the app wrote
 /// them; a row cut short at the column's end shows all of it as its tooltip.
 #[derive(Clone, Debug)]
-pub(crate) struct LicenseRow {
+pub struct LicenseRow {
     /// The material's name with its version.
     pub name: String,
     /// Its license expression.
@@ -30,7 +30,7 @@ pub(crate) struct LicenseRow {
 }
 
 /// The table, drawn from the texts it is given.
-pub(crate) struct LicenseTable<'a> {
+pub struct LicenseTable<'a> {
     /// The headers of the three columns.
     pub headers: [ScreenText; 3],
     pub rows: &'a [LicenseRow],
@@ -42,7 +42,7 @@ impl LicenseTable<'_> {
     /// Draws the table in a scrolled area filling `ui`. `open` is the row whose license text
     /// is shown; `text_of` gives the text of the row at an index, `None` when it has none.
     /// Pressing a row opens it and pressing the open row closes it.
-    pub(crate) fn show<'t>(
+    pub fn show<'t>(
         self,
         ui: &mut Ui,
         open: &mut Option<usize>,

@@ -33,12 +33,12 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use slideglance_l10n::Language;
 use slideglance_l10n::Localizer;
+use slideglance_look::keys::ABOUT_COPY_INFO;
 use slideglance_look::tokens::window::{TITLE_BAR_HEIGHT, WINDOW_BUTTONS_WIDTH};
 use slideglance_look::widgets::MessageKind;
 use slideglance_session::Session;
 use slideglance_viewer::about::{AboutInfo, License, LicenseGroup, Use, UsedBy};
 use slideglance_viewer::commands::Command;
-use slideglance_viewer::keys::VIEWER_ABOUT_COPY_INFO;
 use slideglance_viewer::settings::{
     Appearance, Motion, OpenView, OpenZoom, PdfFolder, Section, Startup,
 };
@@ -102,19 +102,19 @@ const GROUPS: &[LicenseGroup] = &[
     LicenseGroup {
         name: "egui · eframe",
         license: "MIT OR Apache-2.0",
-        uses: &["viewer-licenses-use-screen"],
+        uses: &["about-licenses-use-screen"],
         members: &[0],
     },
     LicenseGroup {
         name: "Fluent UI System Icons",
         license: "MIT",
-        uses: &["viewer-licenses-use-icons"],
+        uses: &["about-licenses-use-icons"],
         members: &[2],
     },
     LicenseGroup {
         name: "taffy",
         license: "MIT",
-        uses: &["viewer-licenses-use-layout"],
+        uses: &["about-licenses-use-layout"],
         members: &[1],
     },
 ];
@@ -232,7 +232,7 @@ fn about_copied_state(
 ) -> Harness<'static, Framed> {
     let mut h = about_page(dir, language, size);
     let copy = Localizer::new(language, &resources())
-        .text(VIEWER_ABOUT_COPY_INFO)
+        .text(ABOUT_COPY_INFO)
         .as_str()
         .to_owned();
     h.get_by_role_and_label(egui::Role::Button, &copy).click();
@@ -746,7 +746,7 @@ fn the_license_list_draws_the_rows_in_view_only() {
             .map(|k| LicenseGroup {
                 name: Box::leak(format!("library-{k:04}").into_boxed_str()),
                 license: "MIT",
-                uses: &["viewer-licenses-use-layout"],
+                uses: &["about-licenses-use-layout"],
                 members: Box::leak(vec![k].into_boxed_slice()),
             })
             .collect::<Vec<_>>()

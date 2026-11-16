@@ -7,8 +7,6 @@
 //! - [`AnimationList`]: the viewer's animation pane.
 //! - [`FontGroupTable`]: the font groups of the fonts page.
 //! - [`ShortcutSheet`]: the keyboard shortcuts page.
-//! - [`Crumb`], [`AboutCard`]: the parts of the settings and about pages.
-//! - [`LicenseTable`]: the open-source license list.
 //!
 //! [`CATALOGUE`] lists them with the mockup helper each matches.
 #![allow(
@@ -19,17 +17,16 @@
 
 mod animations;
 mod font_table;
-mod license_table;
 mod scroll_bars;
-mod settings_parts;
 mod shortcut_sheet;
 
 pub use animations::{AnimationList, AnimationNames, AnimationsAnswer, EditPane, PaneEdit};
 pub(crate) use font_table::{FontGroupRow, FontGroupState, FontGroupTable};
-pub(crate) use license_table::{LicenseRow, LicenseTable};
 pub use scroll_bars::SlideScrollBars;
-pub(crate) use settings_parts::{AboutCard, Crumb, PageTitle, SettingGroup};
 pub(crate) use shortcut_sheet::{SheetGroup, SheetRow, ShortcutSheet};
+pub(crate) use slideglance_look::widgets::{
+    AboutCard, Crumb, LicenseRow, LicenseTable, PageTitle, SettingGroup,
+};
 pub use slideglance_look::widgets::{
     BarMetrics, BuildFailure, CaptionLine, ClickHighlight, CommandButton, EndScreen, ErrorRow,
     FailedSlide, MediaBar, MediaBarNames, MediaBarPress, NextEnd, Place, PresenterButton,
@@ -84,23 +81,8 @@ pub const CATALOGUE: &[ViewerWidget] = &[
         mockup: "vwKeys (.vw-ktab .vw-kg)",
     },
     ViewerWidget {
-        widget: "Crumb",
-        parts: &[],
-        mockup: "「뷰어 · 설정 · 오픈 소스 라이선스」's .vw-crumb",
-    },
-    ViewerWidget {
-        widget: "AboutCard",
-        parts: &[],
-        mockup: "vwAbout (.vw-about, .vw-logo, .vw-ver, dl, .vw-acts2)",
-    },
-    ViewerWidget {
         widget: "SlideScrollBars",
         parts: &[],
         mockup: "「뷰어 · 확대」's .vw-sb",
-    },
-    ViewerWidget {
-        widget: "LicenseTable",
-        parts: &["LicenseRow"],
-        mockup: "「뷰어 · 설정 · 오픈 소스 라이선스」's .vw-lic",
     },
 ];
