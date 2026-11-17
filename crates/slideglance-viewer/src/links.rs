@@ -18,22 +18,22 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use egui::Context;
-#[cfg(not(target_arch = "wasm32"))]
-use egui::Ui;
 use slideglance_draw::{Link, SlideJump};
+#[cfg(target_arch = "wasm32")]
 use slideglance_l10n::{Args, Message};
 #[cfg(not(target_arch = "wasm32"))]
-use slideglance_l10n::{Localizer, ScreenText};
+use slideglance_look::widgets::DialogOutcome;
 #[cfg(not(target_arch = "wasm32"))]
-use slideglance_look::widgets::{DialogButton, DialogKind, DialogOutcome, DialogSpec, Label, Tone};
+pub(crate) use slideglance_panels::show::link_dialog::{
+    LinkDialog, MountTable, link_body_ui, link_spec,
+};
 #[cfg(not(target_arch = "wasm32"))]
-use slideglance_panels::show::LINKED_DEPTH;
+use slideglance_panels::show::link_dialog::{dialog_for, refused};
+#[cfg(all(test, not(target_arch = "wasm32")))]
+use slideglance_panels::show::link_target::Refusal;
 use slideglance_panels::show::link_target::file_name;
 #[cfg(not(target_arch = "wasm32"))]
-use slideglance_panels::show::link_target::{
-    Mount, Refusal, SystemProbe, confirmed, lexical, mounts, plays, proven_local, slide_named,
-    unasked,
-};
+use slideglance_panels::show::link_target::{confirmed, plays, unasked};
 use slideglance_panels::show::{Follow, LinkRequest, follow, open_web};
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_pptx::Unlocking;
@@ -41,6 +41,7 @@ use slideglance_pptx::Unlocking;
 use crate::frameless::{FrameEvent, LinkEvent};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::hosts::ViewerDialog;
+#[cfg(target_arch = "wasm32")]
 use crate::keys;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::recent::RecentKind;
@@ -55,81 +56,6 @@ pub trait LinkHost: Send + Sync {
     ///
     /// The error of the system call that failed.
     fn open(&self, file: &Path) -> io::Result<()>;
-}
-
-/// The dialog a pressed link shows.
-#[cfg(not(target_arch = "wasm32"))]
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) enum LinkDialog {
-    /// The question before a file or another presentation opens: its whole path, and the link
-    /// as the deck states it. The file system is asked about the path only once the person
-    /// confirms.
-    Open {
-        link: String,
-        path: PathBuf,
-        presentation: bool,
-        slide: Option<u32>,
-    },
-    /// A program the link asks to run, which the viewer does not.
-    Program(String),
-    /// A macro the link asks to run, which the viewer does not.
-    Macro(String),
-    /// An embedded object's action the link asks to run, which the viewer does not.
-    Verb,
-    /// A file of a kind links do not open.
-    Kind { name: String },
-    /// A file on another computer, a network share or a device.
-    Remote,
-    /// Nothing where the link points.
-    Missing { file: String, looked: PathBuf },
-    /// A presentation a link plays that could not be read: its name and, when the import said,
-    /// the sentence of its kind of failure.
-    Unreadable {
-        name: String,
-        reason: Option<Message>,
-    },
-    /// A link pressed in the deepest linked show the viewer plays.
-    Depth,
-}
-
-/// The dialog `request` shows once its target is checked: a file or presentation becomes the
-/// question with its resolved path, or the reason it is not opened.
-#[cfg(not(target_arch = "wasm32"))]
-fn dialog_for(request: LinkRequest, base: Option<&Path>) -> LinkDialog {
-    let (link, presentation, slide) = match request {
-        LinkRequest::File { file } => (file, false, None),
-        LinkRequest::Presentation { file, slide } => (file, true, slide),
-        LinkRequest::Program(program) => return LinkDialog::Program(program),
-        LinkRequest::Macro(name) => return LinkDialog::Macro(name),
-        LinkRequest::Verb => return LinkDialog::Verb,
-    };
-    // A presentation named with a slide after `#` is that presentation at that slide.
-    let (target, slide) = match slide_named(&link) {
-        Some((file, named)) => (file.to_owned(), named.or(slide)),
-        None => (link.clone(), slide),
-    };
-    match lexical(&target, base) {
-        Ok(path) => LinkDialog::Open {
-            link,
-            path,
-            presentation,
-            slide,
-        },
-        Err(refusal) => refused(refusal, &link),
-    }
-}
-
-/// The dialog that says why `link` is not opened.
-#[cfg(not(target_arch = "wasm32"))]
-fn refused(refusal: Refusal, link: &str) -> LinkDialog {
-    match refusal {
-        Refusal::Remote => LinkDialog::Remote,
-        Refusal::Kind { name } => LinkDialog::Kind { name },
-        Refusal::Missing { looked } => LinkDialog::Missing {
-            file: file_name(link),
-            looked,
-        },
-    }
 }
 
 impl Viewer {
@@ -331,35 +257,6 @@ impl Viewer {
     }
 }
 
-/// The system's table of mounts as the show running read it: read at the first link press that
-/// needs it and kept until the show ends, so a show asks the system for it once. `None` inside
-/// when it could not be read: nothing is proven local then.
-#[cfg(not(target_arch = "wasm32"))]
-#[derive(Default)]
-pub(crate) struct MountTable(Option<Option<Vec<Mount>>>);
-
-#[cfg(not(target_arch = "wasm32"))]
-impl MountTable {
-    /// Whether `path` is proven to lie on this computer's own disks without reading anything of
-    /// it on another mount (`slideglance_panels::show::link_target::proven_local`).
-    fn proves_local(&mut self, path: &Path) -> bool {
-        let table = self.0.get_or_insert_with(|| mounts().ok());
-        table
-            .as_deref()
-            .is_some_and(|table| proven_local(path, table, &SystemProbe).is_ok())
-    }
-
-    /// Lets the table go: the show ended.
-    pub(crate) fn forget(&mut self) {
-        self.0 = None;
-    }
-
-    /// Whether the table was read during this show.
-    pub(crate) fn read(&self) -> bool {
-        self.0.is_some()
-    }
-}
-
 /// The folder a relative link of the presentation opened at `opened` is read in: the PPTX
 /// file's folder, or the presentation folder.
 #[cfg(not(target_arch = "wasm32"))]
@@ -368,141 +265,6 @@ pub(crate) fn link_folder(opened: Option<(&Path, RecentKind)>) -> Option<PathBuf
         Some((deck, RecentKind::Pptx)) => deck.parent().map(Path::to_path_buf),
         Some((folder, RecentKind::Folder)) => Some(folder.to_path_buf()),
         None => None,
-    }
-}
-
-/// The title, width and buttons of the link dialog `dialog`, its primary button last.
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn link_spec(l10n: &Localizer, dialog: &LinkDialog) -> DialogSpec {
-    let ok = || vec![DialogButton::primary(l10n.text(keys::VIEWER_LINK_OK))];
-    let (title, buttons) = match dialog {
-        LinkDialog::Open { presentation, .. } => (
-            if *presentation {
-                keys::VIEWER_LINK_PRESENTATION_TITLE
-            } else {
-                keys::VIEWER_LINK_FILE_TITLE
-            },
-            vec![
-                DialogButton::secondary(l10n.text(keys::VIEWER_LINK_CANCEL)),
-                DialogButton::primary(l10n.text(keys::VIEWER_LINK_OPEN)),
-            ],
-        ),
-        LinkDialog::Program(_) => (keys::VIEWER_LINK_PROGRAM_TITLE, ok()),
-        LinkDialog::Macro(_) => (keys::VIEWER_LINK_MACRO_TITLE, ok()),
-        LinkDialog::Verb => (keys::VIEWER_LINK_VERB_TITLE, ok()),
-        LinkDialog::Kind { .. } => (keys::VIEWER_LINK_KIND_TITLE, ok()),
-        LinkDialog::Remote => (keys::VIEWER_LINK_REMOTE_TITLE, ok()),
-        LinkDialog::Missing { .. } => (keys::VIEWER_LINK_MISSING_TITLE, ok()),
-        LinkDialog::Unreadable { .. } => (keys::VIEWER_LINK_UNREADABLE_TITLE, ok()),
-        LinkDialog::Depth => (keys::VIEWER_LINK_DEPTH_TITLE, ok()),
-    };
-    DialogSpec {
-        title: l10n.text(title),
-        kind: DialogKind::Question,
-        buttons,
-    }
-}
-
-/// One paragraph of a link dialog.
-#[cfg(not(target_arch = "wasm32"))]
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) enum Line {
-    /// The app's own text, the secondary hint when `true`.
-    Text(ScreenText, bool),
-    /// A path the deck's link resolves to, shown as written: it is the deck's, not the app's.
-    Path(String),
-}
-
-/// Draws what the link dialog `dialog` says.
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn link_body_ui(ui: &mut Ui, l10n: &Localizer, dialog: &LinkDialog) {
-    for line in link_body(l10n, dialog) {
-        match line {
-            Line::Text(text, hint) => {
-                let label = Label::new(text).wrap();
-                ui.add(if hint {
-                    label.tone(Tone::Secondary)
-                } else {
-                    label
-                });
-            }
-            Line::Path(path) => {
-                ui.add(Label::written(path).wrap());
-            }
-        }
-    }
-}
-
-/// What the link dialog `dialog` says, paragraph by paragraph.
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn link_body(l10n: &Localizer, dialog: &LinkDialog) -> Vec<Line> {
-    let text = |message: Message| Line::Text(l10n.message(&message), false);
-    let key = |key| Line::Text(l10n.text(key), false);
-    let hint = |key| Line::Text(l10n.text(key), true);
-    let named = |key, name: &str| text(Message::new(key, Args::new().text("name", name)));
-    match dialog {
-        LinkDialog::Open {
-            path,
-            presentation,
-            slide,
-            ..
-        } => {
-            let said = match (presentation, slide) {
-                (false, _) => key(keys::VIEWER_LINK_FILE),
-                (true, None) => key(keys::VIEWER_LINK_PRESENTATION),
-                (true, Some(slide)) => text(Message::new(
-                    keys::VIEWER_LINK_PRESENTATION_SLIDE,
-                    Args::new().number("number", f64::from(*slide)),
-                )),
-            };
-            vec![
-                said,
-                Line::Path(path.display().to_string()),
-                hint(keys::VIEWER_LINK_OPEN_HINT),
-            ]
-        }
-        LinkDialog::Program(program) => vec![
-            named(keys::VIEWER_LINK_PROGRAM, &file_name(program)),
-            hint(keys::VIEWER_LINK_PROGRAM_HINT),
-        ],
-        LinkDialog::Macro(name) => vec![
-            named(keys::VIEWER_LINK_MACRO, name),
-            hint(keys::VIEWER_LINK_MACRO_HINT),
-        ],
-        LinkDialog::Verb => vec![
-            key(keys::VIEWER_LINK_VERB),
-            hint(keys::VIEWER_LINK_VERB_HINT),
-        ],
-        LinkDialog::Kind { name } => vec![
-            named(keys::VIEWER_LINK_KIND, name),
-            hint(keys::VIEWER_LINK_KIND_HINT),
-        ],
-        LinkDialog::Remote => vec![
-            key(keys::VIEWER_LINK_REMOTE),
-            hint(keys::VIEWER_LINK_REMOTE_HINT),
-        ],
-        LinkDialog::Missing { file, looked } => vec![
-            text(Message::new(
-                keys::VIEWER_LINK_MISSING,
-                Args::new().text("file", file.as_str()),
-            )),
-            hint(keys::VIEWER_LINK_MISSING_WHERE),
-            Line::Path(looked.display().to_string()),
-        ],
-        LinkDialog::Unreadable { name, reason } => {
-            let mut lines = vec![named(keys::VIEWER_LINK_UNREADABLE, name)];
-            if let Some(reason) = reason {
-                lines.push(Line::Text(l10n.message(reason), true));
-            }
-            lines
-        }
-        LinkDialog::Depth => vec![
-            text(Message::new(
-                keys::VIEWER_LINK_DEPTH,
-                Args::new().number("count", LINKED_DEPTH as f64),
-            )),
-            hint(keys::VIEWER_LINK_DEPTH_HINT),
-        ],
     }
 }
 

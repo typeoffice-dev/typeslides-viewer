@@ -1,31 +1,7 @@
 # Why something failed, one sentence for each kind of failure. A message that reports a
 # failure holds one of these as its $reason; the apps never show an error's own text.
 
-## The presentation's source
-viewer-reason-source = { $count ->
-        [one] The source has one problem.
-       *[other] The source has { $count } problems.
-    }
-viewer-reason-script = The script of the presentation did not run.
-viewer-reason-structure = The slides, slide layouts and masters of the presentation do not fit together.
-viewer-reason-layout = The slides could not be laid out.
-
 ## A PPTX file
-viewer-reason-encrypted = The file is protected with a password.
-viewer-reason-wrong-password = The password is incorrect.
-viewer-reason-integrity = The file may have been changed without permission or damaged.
-viewer-reason-encryption-unsupported = The file is encrypted in a way the viewer does not support.
-viewer-reason-encryption-damaged = The encrypted file is damaged.
-viewer-reason-old-format = The file is in a presentation format too old for the viewer to open. Open it in a current presentation app and save it in a newer format.
-viewer-reason-needs-repair = The file needs repair before it can be opened.
-viewer-reason-not-package = The file is not a PPTX file or it is damaged.
-viewer-reason-read-failed = The file could not be read.
-viewer-reason-no-presentation = The file holds no presentation.
-viewer-reason-too-large = The file is larger than the { $size } MB the viewer opens.
-viewer-reason-too-much-content = The file holds more content than the viewer reads ({ $size } MB).
-viewer-reason-too-much-structure = The slide data of the file is larger than the viewer reads ({ $size } MB).
-viewer-reason-part-too-large = A picture or other file of the presentation is larger than the viewer loads at once ({ $size } MB).
-viewer-reason-too-many-parts = The file is made of more parts than the viewer reads.
 viewer-reason-asset = A picture or other file of the presentation could not be loaded.
 
 ## A presentation folder
@@ -60,8 +36,3 @@ viewer-reason-pdf-slide = Slide { $number } could not be drawn. { $reason }
 viewer-reason-pdf-page = Page { $number } holds a drawing, picture or link the PDF cannot hold.
 viewer-reason-write = The file could not be written. Check that the folder exists and can be written to.
 viewer-reason-write-denied = The folder cannot be written to. Choose another folder.
-
-## Anything else
-viewer-reason-unknown = An unexpected problem occurred.
-viewer-reason-merge-parts = The edit could not be written into the presentation's file: its parts or relationships do not fit the change.
-viewer-reason-merge-strict = The file is saved as Strict Open XML, into which an edit cannot be written in place. Save it in the usual presentation format and open that.

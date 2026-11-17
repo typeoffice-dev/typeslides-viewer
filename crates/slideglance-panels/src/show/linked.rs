@@ -39,9 +39,9 @@ use crate::shown::Shown;
 /// How many linked shows may stand over the show of the presentation shown: a link pressed in
 /// the deepest one opens nothing. Each linked presentation is read within the read limits of a
 /// presentation the person opens, which are sized so that one presentation stays within the
-/// app's memory budget (`DESKTOP_READ_LIMITS`, `BROWSER_READ_LIMITS` of the viewer). On the
-/// desktop two stand over the one shown, three such presentations at worst, which covers the two
-/// levels PowerPoint 16.114 was measured to play (a linked show linking a third presentation). A
+/// app's memory budget (the session's `DESKTOP_READ_LIMITS` and `BROWSER_READ_LIMITS`). On
+/// the desktop two stand over the one shown, three such presentations at worst, which covers the
+/// two levels PowerPoint 16.114 was measured to play (a linked show linking a third presentation). A
 /// browser page addresses at most 4 GiB and one presentation at its limits costs about 1.7 GiB,
 /// so one stands there. A deck is untrusted input, and two decks that link each other would
 /// otherwise open each other without end.
