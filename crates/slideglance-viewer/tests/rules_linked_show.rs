@@ -17,11 +17,13 @@ use std::time::{Duration, Instant};
 use egui::{Event, Key, Modifiers, PointerButton, Role, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
+use slideglance_doc::import_pptx;
 use slideglance_l10n::Language;
+use slideglance_panels::show::link_target::mounts;
 use slideglance_viewer::commands::Command;
 use slideglance_viewer::{LinkHost, View};
-use support::link_deck::link_package;
-use support::{Framed, encrypted, framed, scratch, settle, viewer_in};
+use support::link_deck::{link_package, rewrite};
+use support::{Framed, common, encrypted, framed, scratch, settle, viewer_in};
 
 /// What the system was asked to open: nothing, for a presentation the show plays.
 #[derive(Default)]
@@ -400,4 +402,218 @@ fn a_link_in_the_reading_view_plays_there() {
     assert_eq!(h.state().viewer.linked_depth(), 1);
     assert_eq!(h.state().viewer.linked_showing(), Some(0));
     assert_eq!(h.state().viewer.view(), View::Reading);
+}
+
+/// A linked presentation is read only and stays its own: the recent list, the window's title and
+/// the presentation shown are as they were once its show ended.
+#[test]
+fn a_linked_presentation_reaches_nothing_of_the_one_shown() {
+    let dir = folder("rules-linked-isolated");
+    std::fs::write(dir.join("other.pptx"), file_link("deck.pptx")).unwrap();
+    let host = Arc::new(Recording::default());
+    let mut h = show_of(&dir, file_link("other.pptx"), &host);
+    let rows = |h: &mut Harness<'static, Framed>| {
+        h.state_mut()
+            .viewer
+            .recent_rows()
+            .iter()
+            .map(|r| format!("{r:?}"))
+            .collect::<Vec<_>>()
+    };
+    let recent = rows(&mut h);
+    let title = h.state().viewer.window_title();
+    let other = std::fs::read(dir.join("other.pptx")).unwrap();
+    press_link(&mut h);
+    until_read(&mut h);
+    assert_eq!(h.state().viewer.linked_depth(), 1);
+    key(&mut h, Key::Escape);
+    assert_eq!(rows(&mut h), recent, "the recent list");
+    assert_eq!(h.state().viewer.window_title(), title, "the title");
+    assert_eq!(
+        std::fs::read(dir.join("other.pptx")).unwrap(),
+        other,
+        "the linked file is not written"
+    );
+    assert_eq!(h.state().viewer.showing(), Some(0));
+}
+
+/// A link inside a linked presentation to a file the show does not play keeps the question,
+/// with the path read beside the linked presentation.
+#[test]
+fn a_file_link_inside_a_linked_presentation_is_asked_beside_it() {
+    let dir = folder("rules-linked-inner-file");
+    std::fs::create_dir_all(dir.join("sub")).unwrap();
+    std::fs::write(dir.join("sub/other.pptx"), file_link("report.pdf")).unwrap();
+    std::fs::write(dir.join("sub/report.pdf"), b"%PDF").unwrap();
+    let host = Arc::new(Recording::default());
+    let mut h = show_of(&dir, file_link("sub/other.pptx"), &host);
+    press_link(&mut h);
+    until_read(&mut h);
+    press_link(&mut h);
+    h.get_by_role_and_label(Role::Dialog, "파일을 여시겠습니까?");
+    h.get_by_label(&dir.join("sub/report.pdf").display().to_string());
+    assert!(host.0.lock().unwrap().is_empty(), "nothing opens unasked");
+}
+
+/// A link to a web address naming a presentation is no file of this computer: it is followed as
+/// the web address it is, and nothing is read for the show.
+#[test]
+fn a_web_address_to_a_presentation_is_not_read_for_the_show() {
+    let dir = folder("rules-linked-web");
+    let host = Arc::new(Recording::default());
+    let mut h = show_of(&dir, file_link("https://example.com/other.pptx"), &host);
+    press_link(&mut h);
+    assert!(!h.state().viewer.linked_reading(), "nothing is read");
+    assert_eq!(h.state().viewer.linked_depth(), 0);
+    assert!(host.0.lock().unwrap().is_empty());
+}
+
+/// A presentation on a mount that is not local (an automount point, a network share) is not
+/// proven to lie on this computer's own disks: it is asked about with its path, and nothing of it
+/// is read before the answer. The mount is one this computer's table lists; a computer that lists
+/// none has nothing to show here.
+#[test]
+fn a_presentation_on_a_mount_that_is_not_local_is_asked_about() {
+    let Some(mount) = mounts()
+        .ok()
+        .and_then(|table| table.into_iter().find(|m| !m.local))
+    else {
+        return;
+    };
+    let target = mount.on.join("sg-not-there").join("other.pptx");
+    let dir = folder("rules-linked-not-local");
+    let host = Arc::new(Recording::default());
+    let link = format!("file://{}", target.display());
+    let mut h = show_of(&dir, file_link(&link), &host);
+    press_link(&mut h);
+    h.get_by_role_and_label(Role::Dialog, "파일을 여시겠습니까?");
+    h.get_by_label(&target.display().to_string());
+    assert!(!h.state().viewer.linked_reading());
+    assert_eq!(h.state().viewer.linked_depth(), 0);
+}
+
+/// A presentation given as files (a browser page's picked folder) plays a presentation of that
+/// folder its link names, built between the frames, as a page does.
+#[test]
+fn a_folder_given_as_files_plays_a_presentation_of_the_folder() {
+    let mut files = import_pptx(&file_link("talks/other.pptx"))
+        .expect("imported")
+        .files;
+    files.insert("talks/other.pptx".to_owned(), file_link("third.pptx"));
+    files.insert("talks/third.pptx".to_owned(), file_link("other.pptx"));
+    let mut viewer = viewer_in(&folder("rules-linked-folder"));
+    assert!(viewer.open_files("deck", files, Some(common::app_fonts())));
+    viewer.go_to(0);
+    viewer.set_view(View::Show);
+    let mut h = framed(viewer, Language::Korean, (1280.0, 800.0));
+    settle(&mut h, |s| &s.viewer);
+    let build = |h: &mut Harness<'static, Framed>| {
+        let end = Instant::now() + Duration::from_secs(120);
+        let ctx = h.ctx.clone();
+        while h.state().viewer.linked_building() {
+            assert!(
+                Instant::now() < end,
+                "the linked presentation was never built"
+            );
+            h.state_mut().viewer.logic(&ctx);
+            h.step();
+        }
+        settle(h, |s| &s.viewer);
+    };
+    press_link(&mut h);
+    build(&mut h);
+    assert_eq!(h.state().viewer.linked_depth(), 1);
+    assert_eq!(
+        h.state().viewer.linked_name().as_deref(),
+        Some("other.pptx")
+    );
+    // Its link is read beside it, in the folder below.
+    press_link(&mut h);
+    build(&mut h);
+    assert_eq!(
+        h.state().viewer.linked_name().as_deref(),
+        Some("third.pptx")
+    );
+    key(&mut h, Key::Escape);
+    key(&mut h, Key::Escape);
+    assert_eq!(h.state().viewer.linked_depth(), 0);
+    assert_eq!(h.state().viewer.view(), View::Show);
+}
+
+/// The show under a linked show stops where it stands: the linking slide's own time does not
+/// pass while it is covered, and goes on from there once the linked show ends, as PowerPoint
+/// 16.114 took a timed linking slide up.
+#[test]
+fn the_linking_slides_time_does_not_pass_under_a_linked_show() {
+    let dir = folder("rules-linked-timed");
+    std::fs::write(dir.join("other.pptx"), file_link("deck.pptx")).unwrap();
+    // The linking slide moves on by itself after 3 s.
+    let package = rewrite(file_link("other.pptx"), |name, data| {
+        if name != "ppt/slides/slide1.xml" {
+            return data;
+        }
+        let text = String::from_utf8(data).expect("utf-8");
+        let transition = r#"<p:transition advClick="1" advTm="3000"/>"#;
+        match text.find("</p:clrMapOvr>") {
+            Some(at) => {
+                let at = at + "</p:clrMapOvr>".len();
+                format!("{}{transition}{}", &text[..at], &text[at..])
+            }
+            None => text.replacen("</p:sld>", &format!("{transition}</p:sld>"), 1),
+        }
+        .into_bytes()
+    });
+    let host = Arc::new(Recording::default());
+    // The show starts once the window is drawn, so the slide's own time starts at the press.
+    let file = dir.join("deck.pptx");
+    std::fs::write(&file, package).unwrap();
+    let mut viewer = viewer_in(&dir);
+    viewer.set_link_host(host.clone());
+    viewer.open_path(&file);
+    support::opened(&mut viewer);
+    viewer.go_to(0);
+    let mut h = framed(viewer, Language::Korean, (1280.0, 800.0));
+    settle(&mut h, |s| &s.viewer);
+    h.state_mut().viewer.set_view(View::Show);
+    h.step();
+    press_link(&mut h);
+    // The window's clock stands while the linked presentation is read, which takes a moment on
+    // a computer and many frames of this harness.
+    let ctx = h.ctx.clone();
+    let end = Instant::now() + Duration::from_secs(120);
+    while h.state().viewer.linked_reading() {
+        assert!(
+            Instant::now() < end,
+            "the linked presentation was never read"
+        );
+        h.state_mut().viewer.logic(&ctx);
+        sleep(Duration::from_millis(10));
+    }
+    h.step();
+    assert_eq!(h.state().viewer.linked_depth(), 1);
+    assert_eq!(
+        h.state().viewer.showing(),
+        Some(0),
+        "the linking slide is covered"
+    );
+    // Five seconds under the linked show: more than the linking slide's time.
+    for _ in 0..20 {
+        h.step();
+    }
+    key(&mut h, Key::Escape);
+    assert_eq!(h.state().viewer.linked_depth(), 0);
+    h.step();
+    assert_eq!(
+        h.state().viewer.showing(),
+        Some(0),
+        "the covered time did not pass on the linking slide"
+    );
+    for _ in 0..32 {
+        h.step();
+    }
+    assert_ne!(
+        h.state().viewer.showing(),
+        Some(0),
+        "its own time went on once it was taken up"
+    );
 }

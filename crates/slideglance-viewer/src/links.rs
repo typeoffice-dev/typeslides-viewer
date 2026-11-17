@@ -2,10 +2,11 @@
 //! the pointer is a pointing hand, and a press follows it. A slide jump, a custom show and the
 //! last slide viewed move the show through the playback's show plan and the show's route; a
 //! web address opens in the system's browser. A file or another presentation is checked first
-//! (`crate::link_target`: a local document, picture, sound or video only). A presentation the
-//! show plays (`crate::linked_target`) opens at once as a show of its own, read by the viewer's
-//! own session; any other file opens only after the person confirms its whole resolved path, in
-//! the system's app for it. A program, a macro and an object's action are never run, and a
+//! (`slideglance_panels::show::link_target`: a local document, picture, sound or video only). A
+//! presentation the show plays opens at once as a show of its own, read by the viewer's own
+//! session, when its path is proven to lie on this computer's own disks without reading it; any
+//! other file, and one on a network share or not proven local, opens only after the person
+//! confirms its whole resolved path, in the system's app for it. A program, a macro and an object's action are never run, and a
 //! dialog says what the link asked for. The areas a press is tested against are the drawing's
 //! own (`slideglance_render::boxes::links`), read once per drawing of the slide shown.
 
@@ -27,6 +28,11 @@ use slideglance_l10n::{Localizer, ScreenText};
 use slideglance_look::widgets::{DialogButton, DialogKind, DialogOutcome, DialogSpec, Label, Tone};
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_panels::show::LINKED_DEPTH;
+use slideglance_panels::show::link_target::file_name;
+#[cfg(not(target_arch = "wasm32"))]
+use slideglance_panels::show::link_target::{
+    Refusal, SystemProbe, confirmed, lexical, mounts, plays, proven_local, slide_named, unasked,
+};
 use slideglance_panels::show::{Follow, LinkRequest, follow, open_web};
 #[cfg(not(target_arch = "wasm32"))]
 use slideglance_pptx::Unlocking;
@@ -35,10 +41,6 @@ use crate::frameless::{FrameEvent, LinkEvent};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::hosts::ViewerDialog;
 use crate::keys;
-#[cfg(not(target_arch = "wasm32"))]
-use crate::link_target::{Refusal, confirmed, lexical, unasked};
-#[cfg(not(target_arch = "wasm32"))]
-use crate::linked_target::{plays, slide_named};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::recent::RecentKind;
 use crate::{View, Viewer};
@@ -89,41 +91,10 @@ pub(crate) enum LinkDialog {
     Depth,
 }
 
-/// The name a dialog shows for the file `file` names: its last path segment, decoded.
-pub(crate) fn file_name(file: &str) -> String {
-    let decoded = percent_decoded(file.strip_prefix("file://").unwrap_or(file));
-    decoded
-        .rsplit(['/', '\\'])
-        .find(|s| !s.is_empty())
-        .unwrap_or(&decoded)
-        .to_owned()
-}
-
-/// `text` with its `%XX` escapes decoded as UTF-8; an escape that is not one is kept as it is.
-pub(crate) fn percent_decoded(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        let hex = |b: u8| (b as char).to_digit(16);
-        if bytes[i] == b'%'
-            && i + 2 < bytes.len()
-            && let (Some(h), Some(l)) = (hex(bytes[i + 1]), hex(bytes[i + 2]))
-        {
-            out.push((h * 16 + l) as u8);
-            i += 3;
-            continue;
-        }
-        out.push(bytes[i]);
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
 /// The dialog `request` shows once its target is checked: a file or presentation becomes the
 /// question with its resolved path, or the reason it is not opened.
 #[cfg(not(target_arch = "wasm32"))]
-fn dialog_for(request: LinkRequest, opened: Option<(&Path, RecentKind)>) -> LinkDialog {
+fn dialog_for(request: LinkRequest, base: Option<&Path>) -> LinkDialog {
     let (link, presentation, slide) = match request {
         LinkRequest::File { file } => (file, false, None),
         LinkRequest::Presentation { file, slide } => (file, true, slide),
@@ -136,7 +107,7 @@ fn dialog_for(request: LinkRequest, opened: Option<(&Path, RecentKind)>) -> Link
         Some((file, named)) => (file.to_owned(), named.or(slide)),
         None => (link.clone(), slide),
     };
-    match lexical(&target, opened) {
+    match lexical(&target, base) {
         Ok(path) => LinkDialog::Open {
             link,
             path,
@@ -245,25 +216,35 @@ impl Viewer {
     /// Opens the dialog `request` calls for; in a browser, which opens no file and runs
     /// nothing, the status line says what the link asked for.
     fn ask_link(&mut self, request: LinkRequest) {
+        // A presentation given as files plays a presentation of its folder.
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.opened().is_none() && self.open_linked_in_folder(&request) {
+            return;
+        }
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let dialog = dialog_for(request, self.link_base());
-            match &dialog {
-                // A presentation the show plays, and a kind PowerPoint opens without asking: the
-                // press is the confirmation.
-                LinkDialog::Open { path, .. } if plays(path) => self.open_linked(&dialog),
+            let base = self.link_base();
+            let dialog = dialog_for(request, base.as_deref());
+            let skips = match &dialog {
                 LinkDialog::Open {
-                    path,
-                    presentation: false,
-                    ..
-                } if unasked(path) => self.open_linked(&dialog),
+                    path, presentation, ..
+                } => plays(path) || (!presentation && unasked(path)),
+                _ => false,
+            };
+            // A presentation the show plays, and a kind PowerPoint opens without asking, take the
+            // press as the confirmation, once their path is proven to lie on this computer's own
+            // disks from the mount table alone; any other is asked about first.
+            match &dialog {
+                LinkDialog::Open { path, .. } if skips && proven_on_this_computer(path) => {
+                    self.open_linked(&dialog);
+                }
                 _ => self.hosts.dialogs.open(ViewerDialog::Link(dialog)),
             }
         }
         // A browser plays a presentation of the folder it was given, and says why it opens
         // nothing else.
         #[cfg(target_arch = "wasm32")]
-        if !self.open_linked_web(&request) {
+        if !self.open_linked_in_folder(&request) {
             self.notify(web_notice(&request));
         }
     }
@@ -289,7 +270,7 @@ impl Viewer {
 
     /// Opens the file the question `dialog` asked about, or the file of a kind opened unasked
     /// whose link was pressed. Only now is the file system asked:
-    /// the path is resolved and checked (`crate::link_target::confirmed`); a path that
+    /// the path is resolved and checked (`slideglance_panels::show::link_target::confirmed`); a path that
     /// resolves to another file is asked about again with that file's path, and one that fails a
     /// check says why.
     #[cfg(not(target_arch = "wasm32"))]
@@ -346,6 +327,24 @@ impl Viewer {
                     looked: target,
                 }));
         }
+    }
+}
+
+/// Whether `path` is proven to lie on this computer's own disks without reading anything of it
+/// on another mount (`slideglance_panels::show::link_target::proven_local`).
+#[cfg(not(target_arch = "wasm32"))]
+fn proven_on_this_computer(path: &Path) -> bool {
+    mounts().is_ok_and(|table| proven_local(path, &table, &SystemProbe).is_ok())
+}
+
+/// The folder a relative link of the presentation opened at `opened` is read in: the PPTX
+/// file's folder, or the presentation folder.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn link_folder(opened: Option<(&Path, RecentKind)>) -> Option<PathBuf> {
+    match opened {
+        Some((deck, RecentKind::Pptx)) => deck.parent().map(Path::to_path_buf),
+        Some((folder, RecentKind::Folder)) => Some(folder.to_path_buf()),
+        None => None,
     }
 }
 
@@ -801,18 +800,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_file_is_named_by_its_last_segment_decoded() {
-        assert_eq!(
-            file_name("file:///Users/a/My%20Report.xlsx"),
-            "My Report.xlsx"
-        );
-        assert_eq!(file_name("..\\data\\q3.xlsx"), "q3.xlsx");
-        assert_eq!(file_name("plain.txt"), "plain.txt");
-        assert_eq!(percent_decoded("100%"), "100%");
-        assert_eq!(percent_decoded("%E2%80%9C"), "\u{201c}");
-    }
-
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn a_file_link_asks_with_its_whole_path_or_says_why_not() {
@@ -821,7 +808,7 @@ mod tests {
         let dir = std::fs::canonicalize(&dir).expect("resolved");
         std::fs::write(dir.join("notes.txt"), "x").expect("written");
         std::fs::write(dir.join("plan.docm"), "x").expect("written");
-        let opened = Some((dir.as_path(), RecentKind::Folder));
+        let opened = Some(dir.as_path());
         let file = |f: &str| LinkRequest::File { file: f.to_owned() };
         assert_eq!(
             dialog_for(file("notes.txt"), opened),

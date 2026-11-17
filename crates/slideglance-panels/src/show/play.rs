@@ -279,6 +279,23 @@ impl Playback {
         self.hold(deck);
     }
 
+    /// Takes the show's clock up again at egui's input time `now` after a time it was not
+    /// moved (a linked show covered it): the time between counts for nothing, so the slide's
+    /// timings and the media clock go on from where they stood.
+    pub fn rest_until(&mut self, now: f64) {
+        let Some(last) = self.clock else {
+            return;
+        };
+        let gap = (now - last).max(0.0);
+        self.clock = Some(now);
+        if let Some(start) = &mut self.started {
+            *start += gap;
+        }
+        if let Some(input) = &mut self.input_at {
+            *input += gap;
+        }
+    }
+
     /// Holds the position where motion settings put it and tells the media clock where the
     /// show stands.
     fn hold(&mut self, deck: &Deck) {

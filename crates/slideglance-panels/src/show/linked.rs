@@ -30,7 +30,9 @@
 use std::sync::Arc;
 
 use slideglance_canvas::{CanvasState, ImageCache};
+use slideglance_playback::PlayerId;
 
+use super::media_frame::{HostCommand, MediaHost};
 use super::state::{ShowState, View};
 use crate::shown::Shown;
 
@@ -49,6 +51,154 @@ pub const LINKED_DEPTH: usize = 2;
 /// (see the desktop's).
 #[cfg(target_arch = "wasm32")]
 pub const LINKED_DEPTH: usize = 1;
+
+/// How far apart the slide numbers of the players of two shows stand in the media host: a
+/// linked show's players are numbered past every slide the show under it can hold.
+const PLAYERS_APART: usize = 1 << 24;
+
+/// The app's media host as the linked show `depth` deep (from 1) plays through it: the
+/// players of that show are told apart from those of the shows under it, whose players they
+/// would otherwise take over when both decks hold media on a slide of the same number.
+pub struct LinkedMedia<'a> {
+    inner: &'a dyn MediaHost,
+    offset: usize,
+}
+
+impl<'a> LinkedMedia<'a> {
+    /// `inner` for the linked show `depth` deep.
+    #[must_use]
+    pub fn new(inner: &'a dyn MediaHost, depth: usize) -> Self {
+        LinkedMedia {
+            inner,
+            offset: depth * PLAYERS_APART,
+        }
+    }
+
+    fn outward(&self, id: PlayerId) -> PlayerId {
+        match id {
+            PlayerId::Media { slide, spid } => PlayerId::Media {
+                slide: slide + self.offset,
+                spid,
+            },
+            PlayerId::Transition { slide } => PlayerId::Transition {
+                slide: slide + self.offset,
+            },
+            PlayerId::Link { slide, spid } => PlayerId::Link {
+                slide: slide + self.offset,
+                spid,
+            },
+        }
+    }
+
+    /// The show's own id of a player the host reports, `None` for one of another show.
+    fn inward(&self, id: PlayerId) -> Option<PlayerId> {
+        let own = |slide: usize| {
+            (slide >= self.offset && slide < self.offset + PLAYERS_APART)
+                .then(|| slide - self.offset)
+        };
+        Some(match id {
+            PlayerId::Media { slide, spid } => PlayerId::Media {
+                slide: own(slide)?,
+                spid,
+            },
+            PlayerId::Transition { slide } => PlayerId::Transition { slide: own(slide)? },
+            PlayerId::Link { slide, spid } => PlayerId::Link {
+                slide: own(slide)?,
+                spid,
+            },
+        })
+    }
+}
+
+impl MediaHost for LinkedMedia<'_> {
+    fn command(&self, command: HostCommand) {
+        let command = match command {
+            HostCommand::Start {
+                id,
+                file,
+                kind,
+                from,
+                gain,
+                looped,
+                full_screen,
+                captions,
+            } => HostCommand::Start {
+                id: self.outward(id),
+                file,
+                kind,
+                from,
+                gain,
+                looped,
+                full_screen,
+                captions,
+            },
+            HostCommand::Pause { id, at } => HostCommand::Pause {
+                id: self.outward(id),
+                at,
+            },
+            HostCommand::Resume { id, from } => HostCommand::Resume {
+                id: self.outward(id),
+                from,
+            },
+            HostCommand::Seek { id, to } => HostCommand::Seek {
+                id: self.outward(id),
+                to,
+            },
+            HostCommand::Gain { id, gain } => HostCommand::Gain {
+                id: self.outward(id),
+                gain,
+            },
+            HostCommand::Stop { id } => HostCommand::Stop {
+                id: self.outward(id),
+            },
+            HostCommand::Place { id, rect, origin } => HostCommand::Place {
+                id: self.outward(id),
+                rect,
+                origin,
+            },
+            HostCommand::Camera {
+                slide,
+                spid,
+                rect,
+                origin,
+            } => HostCommand::Camera {
+                slide: slide + self.offset,
+                spid,
+                rect,
+                origin,
+            },
+        };
+        self.inner.command(command);
+    }
+
+    fn ended(&self) -> Vec<PlayerId> {
+        self.inner
+            .ended()
+            .into_iter()
+            .filter_map(|id| self.inward(id))
+            .collect()
+    }
+
+    fn closed(&self) -> Vec<PlayerId> {
+        self.inner
+            .closed()
+            .into_iter()
+            .filter_map(|id| self.inward(id))
+            .collect()
+    }
+
+    fn lengths(&self) -> Vec<(PlayerId, f64)> {
+        self.inner
+            .lengths()
+            .into_iter()
+            .filter_map(|(id, ms)| Some((self.inward(id)?, ms)))
+            .collect()
+    }
+
+    fn wants_focus(&self) -> bool {
+        self.inner.wants_focus()
+    }
+}
 
 /// The parts of a presentation's show a [`super::ShowCx`] borrows: its build, the view, the
 /// show in progress, the canvas and the slide shown.
@@ -211,5 +361,58 @@ impl LinkedShows {
         let mut all = std::mem::take(&mut self.stack);
         all.reverse();
         all
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use super::*;
+
+    /// A media host that notes the commands it is given and reports what it is told to.
+    #[derive(Default)]
+    struct Noting {
+        commands: Mutex<Vec<HostCommand>>,
+        ended: Mutex<Vec<PlayerId>>,
+    }
+
+    impl MediaHost for Noting {
+        fn command(&self, command: HostCommand) {
+            self.commands.lock().unwrap().push(command);
+        }
+
+        fn ended(&self) -> Vec<PlayerId> {
+            std::mem::take(&mut *self.ended.lock().unwrap())
+        }
+    }
+
+    /// A linked show's players reach the host apart from the players of the show under it, and
+    /// what the host reports of them comes back under their own ids; the others' are not its.
+    #[test]
+    fn a_linked_shows_players_stand_apart_from_the_ones_under_it() {
+        let host = Noting::default();
+        let linked = LinkedMedia::new(&host, 1);
+        let own = PlayerId::Media {
+            slide: 1,
+            spid: "5".to_owned(),
+        };
+        linked.command(HostCommand::Pause {
+            id: own.clone(),
+            at: 0.0,
+        });
+        let sent = host.commands.lock().unwrap().clone();
+        let HostCommand::Pause { id, .. } = &sent[0] else {
+            panic!("a pause: {sent:?}");
+        };
+        assert_ne!(*id, own, "told apart from slide 1 of the show under it");
+        host.ended.lock().unwrap().extend([
+            id.clone(),
+            PlayerId::Media {
+                slide: 1,
+                spid: "5".to_owned(),
+            },
+        ]);
+        assert_eq!(linked.ended(), vec![own], "only its own, under its own id");
     }
 }

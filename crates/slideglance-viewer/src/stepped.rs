@@ -274,9 +274,27 @@ impl Viewer {
     }
 }
 
+/// Steps `build` for the time a frame gives a build ([`completion_budget`]); what it ended with,
+/// or `None` while it goes on.
+pub(crate) fn step_for_a_frame<T>(
+    build: Pin<&mut (dyn Future<Output = T> + '_)>,
+    ctx: &Context,
+) -> Option<T> {
+    let until = Instant::now() + completion_budget(ctx);
+    let mut build = build;
+    loop {
+        if let Some(ended) = step(build.as_mut()) {
+            return Some(ended);
+        }
+        if Instant::now() >= until {
+            return None;
+        }
+    }
+}
+
 /// The time a frame gives the rest of a presentation's build: [`STEP_BUDGET`], more while the
 /// person gives the window no input.
-pub(crate) fn completion_budget(ctx: &Context) -> Duration {
+fn completion_budget(ctx: &Context) -> Duration {
     let idle = ctx.input(|i| i.events.is_empty() && !i.pointer.is_moving());
     if idle { IDLE_STEP_BUDGET } else { STEP_BUDGET }
 }

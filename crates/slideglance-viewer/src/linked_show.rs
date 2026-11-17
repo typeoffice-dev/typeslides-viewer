@@ -1,18 +1,21 @@
-//! A presentation a link opened in a show, read by the viewer's own session and played by the
-//! shared show as a show of its own (viewer.md 「연결된 프레젠테이션」,
-//! `slideglance_panels::show::LinkedShows`).
+//! The viewer's host of the presentations a link opens in a show (viewer.md 「연결된
+//! 프레젠테이션」): the shared reader (`slideglance_session::LinkedReader`) reads each, the shared
+//! show plays it (`slideglance_panels::show::LinkedShows`), and the viewer answers what goes
+//! wrong with its dialogs.
 //!
-//! A file link or a hyperlink whose file is a presentation the show plays ([`plays`]), and a link
-//! to a slide of one, is not asked about: the press opens it, as PowerPoint 16.114 does. The path
-//! goes through the same checks as every linked file (`crate::link_target`) and the package
+//! A file link or a hyperlink whose file is a presentation the show plays, and a link to a slide
+//! of one, is not asked about once its path is proven to lie on this computer's own disks: the
+//! press opens it, as PowerPoint 16.114 does. The path goes through the same checks as every
+//! linked file (`slideglance_panels::show::link_target`) and the package
 //! through the same read limits as a presentation the person opens ([`crate::READ_LIMITS`]), on a
 //! session thread of its own; one that asks for its password, fails its integrity check or needs
 //! repair is answered with the dialogs a presentation opened by the person gets, and any other
 //! failure with a link dialog that says why. The show that linked it stays on the linking slide
 //! while the presentation is read; a press on another link meanwhile opens nothing.
 //!
-//! The linked presentation is never written, watched for changes or added to the recent list.
-//! Its session thread holds every change made on the disk and is let go when its show ends.
+//! The linked presentation is read only: never written, never watched for changes the show takes,
+//! never added to the recent list, and nothing of it reaches the session of the presentation
+//! shown or what the viewer keeps of it. Its thread is let go when its show ends.
 //!
 //! Live editing: a linked show is no edit and is not edited. An edit of the presentation shown
 //! made while a linked show runs reaches that presentation's own show and canvas only, through
@@ -29,43 +32,16 @@ use slideglance_l10n::Message;
 use slideglance_panels::Shown;
 use slideglance_panels::show::LinkedShow;
 use slideglance_pptx::Unlocking;
-use slideglance_session::{Event, OpenError, Opening, SessionThread};
+use slideglance_session::{LinkedRead, LinkedReader, OpenError};
 
 use crate::hosts::ViewerDialog;
-use crate::links::LinkDialog;
+use crate::links::{LinkDialog, link_folder};
 use crate::recent::RecentKind;
 use crate::unlocking::{LockedFrom, path_name};
 use crate::{READ_LIMITS, Viewer, reason, render_language, wake_window};
 
-/// The presentation being read for a link.
-struct Reading {
-    thread: SessionThread<Message>,
-    path: PathBuf,
-    /// The slide to start on, from 0.
-    slide: usize,
-    unlocking: Unlocking,
-    waking: bool,
-}
-
-/// The viewer's side of the linked shows: the session thread of each, in the order of the
-/// shared stack, and the one being read.
-#[derive(Default)]
-pub(crate) struct LinkedSessions {
-    threads: Vec<(SessionThread<Message>, PathBuf)>,
-    reading: Option<Reading>,
-}
-
-impl LinkedSessions {
-    /// The file of the linked show on top.
-    pub(crate) fn top_path(&self) -> Option<&Path> {
-        self.threads.last().map(|(_, path)| path.as_path())
-    }
-
-    /// Whether a presentation is being read for a link.
-    pub(crate) fn reading(&self) -> bool {
-        self.reading.is_some()
-    }
-}
+/// The viewer's reader of linked presentations.
+pub(crate) type LinkedSessions = LinkedReader<Message>;
 
 impl Viewer {
     /// Whether a presentation is being read for a link pressed in the show.
@@ -90,7 +66,11 @@ impl Viewer {
         // show to the first slide, one to a presentation under it opens nothing (measured in
         // PowerPoint 16.114: a presentation linking itself went to its first slide; a linked
         // presentation's link to the one that linked it left the linked show as it stood).
-        match self.playing(&path) {
+        let root = self
+            .opened()
+            .filter(|(_, kind)| *kind == RecentKind::Pptx)
+            .map(|(p, _)| p.to_path_buf());
+        match self.linked_sessions.playing(&path, root.as_deref()) {
             Some(true) => {
                 self.step_to_end(false);
                 return;
@@ -105,73 +85,47 @@ impl Viewer {
             return;
         }
         let fonts = self.opening.fonts.clone();
-        let opening = Opening::PptxUnlocked(path.clone(), READ_LIMITS, unlocking.clone());
-        let Ok(thread) = SessionThread::start(opening, fonts, reason::doc_error) else {
+        let slide = slide.map_or(0, |s| s.saturating_sub(1) as usize);
+        let started = self.linked_sessions.start(
+            path.clone(),
+            slide,
+            (READ_LIMITS, unlocking),
+            fonts,
+            reason::doc_error,
+        );
+        if started.is_err() {
             self.hosts
                 .dialogs
                 .open(ViewerDialog::Link(LinkDialog::Unreadable {
                     name: path_name(&path),
                     reason: None,
                 }));
-            return;
-        };
-        let slide = slide.map_or(0, |s| s.saturating_sub(1) as usize);
-        self.linked_sessions.reading = Some(Reading {
-            thread,
-            path,
-            slide,
-            unlocking,
-            waking: false,
-        });
+        }
     }
 
-    /// Takes what the linked presentations' threads reported: the one being read opens as a
-    /// show of its own on top of the show, or is answered; the others' events are let go, as
-    /// their changes on the disk are held.
+    /// Takes what the reader reported: the presentation being read opens as a show of its own on
+    /// top of the show, or is answered.
     pub(crate) fn follow_linked(&mut self, ctx: &Context) {
-        for (thread, _) in &self.linked_sessions.threads {
-            let _ = thread.events();
-        }
-        let Some(reading) = &mut self.linked_sessions.reading else {
+        let Some(read) = self.linked_sessions.poll(|| Arc::new(wake_window(ctx))) else {
             return;
         };
-        if !reading.waking {
-            reading.thread.set_waker(Arc::new(wake_window(ctx)));
-            reading.waking = true;
-        }
-        let mut answer = None;
-        for event in reading.thread.events() {
-            if let Event::Opened(opened) = event {
-                answer = Some(opened);
-            }
-        }
-        let Some(opened) = answer else {
-            return;
-        };
-        let Some(Reading {
-            thread,
-            path,
-            slide,
-            unlocking,
-            ..
-        }) = self.linked_sessions.reading.take()
-        else {
-            return;
-        };
-        match opened {
-            Ok(snapshot) => {
-                // A linked presentation is shown as read: what changes on the disk meanwhile
-                // waits on its thread until its show ends.
-                thread.hold(true);
-                let shown = Shown::new(snapshot, render_language(self.l10n.language()));
+        match read {
+            LinkedRead::Opened {
+                snapshot,
+                path,
+                slide,
+            } => {
+                let shown = Shown::new(*snapshot, render_language(self.l10n.language()));
                 let linked = LinkedShow::new(shown, path_name(&path), slide, self.images.clone());
+                // The show on screen stops where it stands under the linked one.
+                self.with_show(None, |cx| cx.cover_show());
                 if self.linked.push(linked).is_err() {
+                    self.linked_sessions.pop();
                     self.hosts
                         .dialogs
                         .open(ViewerDialog::Link(LinkDialog::Depth));
                     return;
                 }
-                self.linked_sessions.threads.push((thread, path));
                 self.start_linked_show();
                 // A presentation whose first build made no deck has no show to play: it is
                 // taken off at once and told.
@@ -187,10 +141,15 @@ impl Viewer {
                 }
                 ctx.request_repaint();
             }
-            Err(OpenError::Doc(error)) => {
+            LinkedRead::Refused {
+                error: OpenError::Doc(error),
+                path,
+                slide,
+                unlocking,
+            } => {
                 self.refuse_package(&error, LockedFrom::Linked { path, slide }, unlocking);
             }
-            Err(OpenError::Session(_)) => {
+            LinkedRead::Refused { path, .. } => {
                 self.hosts
                     .dialogs
                     .open(ViewerDialog::Link(LinkDialog::Unreadable {
@@ -213,39 +172,31 @@ impl Viewer {
     /// it is played again where it stood.
     pub(crate) fn linked_show_ended(&mut self) {
         self.linked.pop();
-        self.linked_sessions.threads.pop();
+        self.linked_sessions.pop();
     }
 
     /// Lets every linked show and the presentation being read go: the show of the presentation
     /// shown ended, or another presentation is shown.
     pub(crate) fn forget_linked_shows(&mut self) {
         self.linked.clear();
-        self.linked_sessions.threads.clear();
-        self.linked_sessions.reading = None;
+        self.linked_sessions.clear();
     }
 
-    /// Where the presentation at `path` (resolved) already plays: `Some(true)` when its show is
-    /// the one on screen, `Some(false)` when it stands under it, `None` when it plays nowhere.
-    fn playing(&self, path: &Path) -> Option<bool> {
-        let same = |other: &Path| std::fs::canonicalize(other).is_ok_and(|p| p == path);
-        let root = self
-            .opened()
-            .filter(|(_, kind)| *kind == RecentKind::Pptx)
-            .is_some_and(|(p, _)| same(p));
-        let threads = &self.linked_sessions.threads;
-        match threads.iter().rposition(|(_, p)| same(p)) {
-            Some(i) => Some(i + 1 == threads.len()),
-            None if root => Some(threads.is_empty()),
-            None => None,
+    /// The file of the presentation whose show is on screen, and its kind: the linked
+    /// presentation on top, or the presentation shown. Its media and captions are read beside it.
+    pub(crate) fn presentation_on_screen(&self) -> Option<(PathBuf, RecentKind)> {
+        match self.linked_sessions.top_path() {
+            Some(path) => Some((path.to_path_buf(), RecentKind::Pptx)),
+            None => self.opened().map(|(p, k)| (p.to_path_buf(), k)),
         }
     }
 
-    /// The presentation a link in the show on screen is read beside: the linked presentation
-    /// on top, or the presentation shown.
-    pub(crate) fn link_base(&self) -> Option<(&Path, RecentKind)> {
+    /// The folder a link in the show on screen is read in: the linked presentation's on top, or
+    /// the presentation shown's.
+    pub(crate) fn link_base(&self) -> Option<PathBuf> {
         match self.linked_sessions.top_path() {
-            Some(path) => Some((path, RecentKind::Pptx)),
-            None => self.opened(),
+            Some(path) => path.parent().map(Path::to_path_buf),
+            None => link_folder(self.opened()),
         }
     }
 }

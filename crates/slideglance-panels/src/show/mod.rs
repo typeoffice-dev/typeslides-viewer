@@ -24,8 +24,10 @@
 //! the show's bars run through [`ShowCx::run_show_tool`] and [`ShowCx::presenter_command`].
 //!
 //! **Linked shows.** A presentation a link opens in a show plays as a show of its own over it
-//! ([`LinkedShows`]): the app reads it, and hands the top one's [`ShowParts`] to the `ShowCx` it
-//! builds until its show ends.
+//! ([`LinkedShows`]): the app reads it (`slideglance_session::LinkedReader`), checks its path
+//! ([`link_target`]), covers the show under it ([`ShowCx::cover_show`]) and hands the top one's
+//! [`ShowParts`] and its media host ([`LinkedMedia`]) to the `ShowCx` it builds until its show
+//! ends.
 //!
 //! **Live editing.** One edit reaches a show as one build: [`crate::DeckView::rebuilt`] has the
 //! show read the timing of the slides the build changed again ([`ShowState::edited`]) and stay
@@ -45,6 +47,7 @@ mod answers;
 mod bars;
 mod cx;
 mod keep;
+pub mod link_target;
 mod linked;
 mod links;
 mod media_frame;
@@ -61,7 +64,7 @@ pub use answers::{
 pub use bars::{Bar, BarDrag, INK_BAR, INK_BAR_FIT, InkBarItem};
 pub use cx::{InkPicks, NormalInk, Picked, SavedInk, ShowCx, ShowOptions, ShowPrefs, TitleBarSpec};
 pub use keep::{keep_ink_body, keep_ink_spec};
-pub use linked::{LINKED_DEPTH, LinkedShow, LinkedShows, ShowParts};
+pub use linked::{LINKED_DEPTH, LinkedMedia, LinkedShow, LinkedShows, ShowParts};
 pub use links::{Follow, LinkRequest, Links, follow, open_web};
 pub use media_frame::{
     Caption, HostCommand, MediaFile, MediaHost, MediaKey, MediaKind, MediaState, PlayerId,

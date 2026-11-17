@@ -22,10 +22,10 @@ use slideglance_panels::DeckView;
 use slideglance_panels::show::ink::kept::{kept_parts, rgb_of};
 use slideglance_panels::show::strokes::ShowInk;
 use slideglance_panels::show::{
-    AUDIENCE, Bar, Caption, FramelessEvent, Gesture, KeptInk, MediaFile, MediaHost, MediaKey,
-    MediaState, SavedInkEdit, Screens, ShowAnswer, ShowCx, ShowEndCause, ShowHost, ShowOptions,
-    ShowParts, ShowPrefs, ShowRow, ShowRows, ShowSlot, ShowStart, ShowState, TitleBarSpec, View,
-    eraser_reach, slide_has_ink,
+    AUDIENCE, Bar, Caption, FramelessEvent, Gesture, KeptInk, LinkedMedia, MediaFile, MediaHost,
+    MediaKey, MediaState, SavedInkEdit, Screens, ShowAnswer, ShowCx, ShowEndCause, ShowHost,
+    ShowOptions, ShowParts, ShowPrefs, ShowRow, ShowRows, ShowSlot, ShowStart, ShowState,
+    TitleBarSpec, View, eraser_reach, slide_has_ink,
 };
 use slideglance_playback::{CaptionTrack, MediaSource, Position, TriggerAt};
 
@@ -413,8 +413,14 @@ impl Viewer {
         let mut prefs = self.show_prefs();
         let mut picks = std::mem::take(&mut self.ink.picks);
         #[cfg(not(target_arch = "wasm32"))]
-        let opened = self.link_base().map(|(p, k)| (p.to_path_buf(), k));
+        let opened = self.presentation_on_screen();
         let media = self.media_host.clone();
+        // A linked show's players are told apart from those of the shows under it.
+        let depth = self.linked.depth();
+        let linked_media = media
+            .as_deref()
+            .filter(|_| linked)
+            .map(|host| LinkedMedia::new(host, depth));
         let (out, answers) = {
             let DeckView {
                 show,
@@ -464,7 +470,10 @@ impl Viewer {
                 pointer: &mut self.pointer,
                 pen_pressure: self.pen_pressure,
                 replay: &mut self.replay,
-                media: media.as_deref(),
+                media: match &linked_media {
+                    Some(host) => Some(host as &dyn MediaHost),
+                    None => media.as_deref(),
+                },
                 host: &mut records,
                 answers: Vec::new(),
             };
@@ -542,19 +551,21 @@ impl Viewer {
     /// The linked show on top ended: it is taken off, and the show under it plays again where
     /// it stood.
     fn linked_ended(&mut self) {
-        #[cfg(not(target_arch = "wasm32"))]
-        self.linked_show_ended();
-        #[cfg(target_arch = "wasm32")]
-        self.linked_web_ended();
+        if self.linked_folder.holds() {
+            self.linked_folder_ended();
+        } else {
+            #[cfg(not(target_arch = "wasm32"))]
+            self.linked_show_ended();
+        }
     }
 
     /// Lets every linked show go: the show of the presentation shown ended, or another
     /// presentation is shown.
     pub(crate) fn forget_linked(&mut self) {
+        self.forget_linked_folder();
+        self.linked.clear();
         #[cfg(not(target_arch = "wasm32"))]
         self.forget_linked_shows();
-        #[cfg(target_arch = "wasm32")]
-        self.forget_linked_web();
     }
 
     /// The show on screen: the linked show on top, or the presentation's own.
