@@ -8,3 +8,5 @@ show/link_target.rs | files
 show/link_target/local_fs.rs | files
 show/linked.rs | device
 show/links.rs | availability
+show/mod.rs | files
+stepping.rs | threads
